@@ -669,6 +669,7 @@ async fn player_deletes_its_account() {
     let page = browser.get("/").await.body;
     assert!(page.contains("No chat, ends <time"), "{page}");
     assert!(!page.contains("zq secret reason"));
+    assert!(page.contains("once your restrictions end") && !page.contains("action=\"/delete\""));
     assert_eq!(browser.submit("/delete", right).await.status, 409);
     let unmute = Request::AccountUnmute(AccountParams { account });
     admin.call(&unmute).await.unwrap();

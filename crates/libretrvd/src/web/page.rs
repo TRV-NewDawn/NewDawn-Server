@@ -544,6 +544,19 @@ trades and moderation records.</p>\
 }
 
 fn delete(view: &Overview, csrf: &str, refused: Option<&Refusal>) -> String {
+    let first = if view.playing.is_some() {
+        Some("Log out of the game first.")
+    } else if !view.sanctions.is_empty() {
+        Some("You can delete it once your restrictions end.")
+    } else {
+        None
+    };
+    if let Some(first) = first {
+        return format!(
+            "<section id=\"delete\" class=\"danger\"><h2>Delete account</h2>\
+<p>Your characters, items and login are erased for good. {first}</p></section>"
+        );
+    }
     let confirm = format!("Type {} to confirm", view.called());
     let fields = [
         Field {
@@ -564,18 +577,11 @@ fn delete(view: &Overview, csrf: &str, refused: Option<&Refusal>) -> String {
     let fields = fields
         .iter()
         .map(|field| field.html(FormName::Delete, refused));
-    let first = if view.playing.is_some() {
-        "<p class=\"hint\">Log out of the game first.</p>"
-    } else if !view.sanctions.is_empty() {
-        "<p class=\"hint\">You can delete it once your restrictions end.</p>"
-    } else {
-        ""
-    };
     format!(
         "<section id=\"delete\" class=\"danger\"><h2>Delete account</h2>\
 <p>Your characters, items and login are erased for good.</p>\
 <details class=\"change\"{}>{}\
-<form method=\"post\" action=\"/delete\">{csrf}{first}{}\
+<form method=\"post\" action=\"/delete\">{csrf}{}\
 <p class=\"hint\">Currency, trade and club records stay under your account number, without your \
 name.</p><button class=\"danger\">Delete account</button></form></details></section>",
         open(refused),

@@ -70,7 +70,7 @@ a { color: var(--link); font-weight: 600; text-underline-offset: 3px; }
 body:not(:has(.jump)) .board { padding-inline: max(20px, calc((100% - 420px) / 2)); }
 .board .brand { margin-bottom: 18px; font-size: 18px; font-weight: 650; }
 .board > h1 { font-size: 30px; letter-spacing: -.015em; }
-.plate { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 14px; padding: 16px 20px; border-radius: 6px; background: var(--plate); color: var(--plate-ink); }
+.plate { --ring: #174236; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 2px 14px; padding: 16px 20px; border-radius: 6px; background: var(--plate); color: var(--plate-ink); }
 .plate h1 { font-size: 26px; letter-spacing: -.01em; }
 .plate > p { grid-column: 2; color: var(--plate-ink-2); }
 .plate > .leave { grid-column: 3; grid-row: 1 / 3; }
