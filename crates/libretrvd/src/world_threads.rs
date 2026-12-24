@@ -116,6 +116,13 @@ impl WorldThreads {
         pool.map_or(0, |pool| pool.queued() as u64)
     }
 
+    /// The names of the dungeon kits the adventure worlds place.
+    pub(crate) fn dungeon_kits(&self) -> Vec<String> {
+        let recipe = self.recipe();
+        let kits = recipe.adventure.dungeons.list().iter();
+        kits.map(|kit| kit.name.clone()).collect()
+    }
+
     fn recipe(&self) -> std::sync::MutexGuard<'_, HostRecipe> {
         self.recipe
             .lock()

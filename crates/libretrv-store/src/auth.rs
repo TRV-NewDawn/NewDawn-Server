@@ -596,7 +596,9 @@ impl Auth<'_> {
                     params![account, sign_up.login_name, sign_up.password_hash, Ts(now)],
                 )?;
                 let revoked = revoke_all(&tx, account, now)?;
-                let note = format!("login set by a setup code; {revoked} ticket(s) revoked");
+                let note = format!(
+                    "login set by a setup code on the account page; {revoked} ticket(s) revoked"
+                );
                 audit::note(&tx, actor, "auth.setup", &account.audit_target(), &note)?;
                 SignedUp::SetUp { account }
             }
@@ -623,7 +625,7 @@ impl Auth<'_> {
                     None => "open sign-up".to_owned(),
                 };
                 let wait = if approved { "" } else { "; waits for approval" };
-                let note = format!("signed up by {how}{wait}");
+                let note = format!("signed up on the account page by {how}{wait}");
                 audit::note(&tx, actor, "auth.signup", &account.audit_target(), &note)?;
                 SignedUp::Created { account, approved }
             }
@@ -945,7 +947,9 @@ impl Auth<'_> {
             return Err(StoreError::AccountNotFound(account));
         }
         let revoked = revoke_all(&tx, account, now)?;
-        let note = format!("password changed; {revoked} ticket(s) revoked");
+        let note = format!(
+            "password changed by its player on the account page; {revoked} ticket(s) revoked"
+        );
         audit::note(&tx, actor, "auth.password", &account.audit_target(), &note)?;
         tx.commit()?;
         Ok(revoked)
@@ -1068,10 +1072,21 @@ impl Auth<'_> {
 
     /// Revokes every live ticket of `account`. Audited as `auth.revoke`. Returns how many.
     pub fn revoke_tickets(&mut self, actor: Actor, account: AccountId) -> Result<usize> {
+        self.revoke(actor, account, "")
+    }
+
+    /// Revokes every live ticket of `account` as [`Auth::revoke_tickets`] does, as its player
+    /// signed out everywhere on the account page (the audit row says so).
+    pub fn sign_out_everywhere(&mut self, account: AccountId) -> Result<usize> {
+        let by = "signed out everywhere by its player on the account page; ";
+        self.revoke(Actor::server(), account, by)
+    }
+
+    fn revoke(&mut self, actor: Actor, account: AccountId, by: &str) -> Result<usize> {
         let tx = self.store.conn.transaction()?;
         accounts::ensure_exists(&tx, account)?;
         let revoked = revoke_all(&tx, account, ts::now())?;
-        let note = format!("{revoked} ticket(s) revoked");
+        let note = format!("{by}{revoked} ticket(s) revoked");
         audit::note(&tx, actor, "auth.revoke", &account.audit_target(), &note)?;
         tx.commit()?;
         Ok(revoked)

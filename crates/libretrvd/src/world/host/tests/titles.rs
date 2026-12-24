@@ -159,6 +159,18 @@ fn admin_title_survives_relog() {
     };
     assert!(!meets(&f, gate("hastitle", EITHER, 0)));
 
+    // `name.search` lists every title of the service.
+    let titles = f.host.names_of(libretrv_admin::NameSearchKind::Title, None);
+    let mut titles: Vec<String> = titles
+        .unwrap()
+        .into_iter()
+        .map(|(title, _)| title)
+        .collect();
+    titles.sort();
+    let mut service = [EITHER, PREFIX];
+    service.sort_unstable();
+    assert_eq!(titles, service);
+
     // An admin's grant: listed, new; the colour shown to both.
     let grant = (Some(EITHER), Some((9, 7)), false);
     (f.host

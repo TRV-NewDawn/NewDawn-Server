@@ -15,13 +15,13 @@ use libretrv_admin::results::{
 };
 use libretrv_admin::{
     AccountParams, AccountRef, AdminError, DeniedListParams, DenyParams, KickParams, KickTo,
-    LockParams, MotdParams, MuteChannelName, NoteParams, PlayerCommandParams, ReportResolveParams,
-    ReportsListParams, SHUTDOWN_SECONDS_DEFAULT, ServerSayParams, ShutdownParams, UndenyParams,
-    to_result,
+    LockParams, MotdParams, MuteChannelName, NoteParams, NoticeParams, PlayerCommandParams,
+    ReportResolveParams, ReportsListParams, SHUTDOWN_SECONDS_DEFAULT, ServerSayParams,
+    ShutdownParams, UndenyParams, to_result,
 };
 use libretrv_store::{
     AccountId, Actor, AddressBanRow, MuteChannel, NewSanction, NoteRow, ReportRow, SanctionKind,
-    SanctionRow, ServerSetting, Store, StoreError,
+    SanctionRow, ServerSetting, SiteSetting, Store, StoreError,
 };
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -571,6 +571,24 @@ impl Backend {
         to_result(&self.server_state().await?)
     }
 
+    /// `server.notice`.
+    pub(super) async fn notice(
+        &self,
+        actor: Actor,
+        params: NoticeParams,
+    ) -> Result<Value, AdminError> {
+        let text = params.text.map(|text| text.as_str().to_owned());
+        let kept = text.clone();
+        self.store(move |store| {
+            Ok(store
+                .moderation()
+                .set_site_setting(actor, SiteSetting::Notice, kept.as_deref())?)
+        })
+        .await?;
+        self.shared.moderation.set_notice(text);
+        to_result(&self.server_state().await?)
+    }
+
     /// `server.lock`.
     pub(super) async fn lock(&self, actor: Actor, params: LockParams) -> Result<Value, AdminError> {
         let value = params.on.then_some("1");
@@ -617,6 +635,7 @@ impl Backend {
         Ok(ServerState {
             locked: moderation.locked(),
             motd: moderation.motd(),
+            notice: moderation.notice(),
             shutdown: moderation.countdown().map(|(at, restart)| ShutdownInfo {
                 at: timestamp(at),
                 seconds_left: u64::try_from((at - now).whole_seconds().max(0)).unwrap_or(0),

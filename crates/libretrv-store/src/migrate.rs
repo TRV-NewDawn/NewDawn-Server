@@ -70,6 +70,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(46, "0046_contest_standings.sql"),
     migration!(47, "0047_delve_world.sql"),
     migration!(48, "0048_geode_cave.sql"),
+    migration!(49, "0049_site_settings.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -215,6 +216,7 @@ mod tests {
                 "referrals",
                 "sanctions",
                 "server_settings",
+                "site_settings",
                 "spam_reports",
                 "titles",
                 "tower_arrivals",

@@ -348,6 +348,22 @@ impl Minigames {
         map_file(&self.root, map)
     }
 
+    /// The maps [`Minigames::pvp_map`] finds, by name.
+    #[must_use]
+    pub fn pvp_maps(&self) -> Vec<String> {
+        let files = std::fs::read_dir(&self.root)
+            .inspect_err(|error| warn!(%error, "the dungeon archive's poi folder does not read"));
+        let mut maps: Vec<String> = (files.into_iter().flatten().flatten())
+            .filter_map(|file| {
+                let name = file.file_name().into_string().ok()?;
+                Some(name.strip_suffix(".blueprint")?.to_owned())
+            })
+            .filter(|map| self.pvp_map(map).is_some())
+            .collect();
+        maps.sort();
+        maps
+    }
+
     /// The game of the challenge `key`, in any case.
     #[must_use]
     pub fn game(&self, key: &str) -> Option<&Game> {

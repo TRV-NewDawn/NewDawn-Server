@@ -222,6 +222,10 @@ pub struct AuthStatus {
     pub signup: String,
     /// Whether a new sign-up waits for approval, as in force.
     pub approval: bool,
+    /// Whether trvd's web page takes sign-ups (`auth.web_signup`); an open sign-up is then on that
+    /// page alone, not in the game's login window.
+    #[serde(default)]
+    pub web_signup: bool,
     /// The settings an admin switched over trvd.yaml's (`signup`, `approval`).
     #[serde(default)]
     pub switched: Vec<String>,
@@ -517,6 +521,24 @@ pub struct ItemMatch {
     pub category: String,
     /// Whether the query is its whole name, prefab stem or path.
     pub exact: bool,
+}
+
+/// Result of `name.search`: the names found, those that start with the query first.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NameMatches {
+    /// The names, at most the limit asked.
+    pub names: Vec<NameMatch>,
+    /// How many names match in all.
+    pub total: u32,
+}
+
+/// One name `name.search` found.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NameMatch {
+    /// The name, as the setting method takes it.
+    pub name: String,
+    /// What the game calls it, when it has a text.
+    pub text: Option<String>,
 }
 
 /// Result of `import.status`, `import.arm`, `import.cancel` and `import.skip`.
@@ -2552,7 +2574,7 @@ pub struct ShutdownInfo {
     pub restart: bool,
 }
 
-/// Result of `server.state`, `server.lock`, `server.motd` and `server.shutdown`.
+/// Result of `server.state`, `server.lock`, `server.motd`, `server.notice` and `server.shutdown`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServerState {
     /// Whether logins are kept to staff and chat admins, by `server.lock` or a countdown's last
@@ -2560,6 +2582,8 @@ pub struct ServerState {
     pub locked: bool,
     /// The message of the day.
     pub motd: Option<String>,
+    /// The notice on the account site's sign-in and sign-up pages.
+    pub notice: Option<String>,
     /// The countdown, when one runs.
     pub shutdown: Option<ShutdownInfo>,
     /// Spam reports still open.

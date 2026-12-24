@@ -12,7 +12,7 @@ use super::{Backend, JobError, label};
 impl Backend {
     /// `account.rename`: the name set by the game's rules ([`libretrv_store::Accounts::rename`]),
     /// or with `next_login` freed ([`libretrv_store::Accounts::require_rename`]); then the club
-    /// books and any session ([`crate::renames::renamed_by_admin`]).
+    /// books and any session ([`crate::renames::renamed_outside`]).
     pub(super) async fn rename(
         &self,
         actor: Actor,
@@ -34,7 +34,7 @@ impl Backend {
             .await?
             .ok_or_else(|| AdminError::not_found(format!("account #{}", id.0)))?;
         let name = account.display_name.as_deref();
-        let ended = crate::renames::renamed_by_admin(&self.shared, id, name);
+        let ended = crate::renames::renamed_outside(&self.shared, id, name);
         to_result(&Renamed {
             account: label(&account),
             ended: u32::try_from(ended).unwrap_or(u32::MAX),
@@ -68,7 +68,7 @@ impl Backend {
         if apply {
             for account in &accounts {
                 let id = super::local_account(account.id);
-                crate::renames::renamed_by_admin(&self.shared, id, None);
+                crate::renames::renamed_outside(&self.shared, id, None);
             }
         }
         to_result(&Reclaimed {

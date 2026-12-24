@@ -13,9 +13,10 @@ use libretrv_admin::{
     CollectableKey, CollectionKindName, ContainerName, DEFAULT_SOCKET_PATH, DisplayName, Emote,
     EntityRef, GARDEN_AGE_MAX, GEAR_LEVEL_MAX, GEM_LEVEL_MAX, GEM_TIER_MAX, GRANT_MAX, GearType,
     GlyphAccountId, ITEM_SEARCH_MAX, InvalidValue, ItemQuery, ItemSearchKind, MASTERY_GRANT_MAX,
-    MASTERY_LEVEL_MAX, MergeMode, MobName, PUPPET_SPAWN_MAX, PendingToken, PrefabPath,
-    PuppetAction, StatGiven, StyleName, TelemetryWindow, TowerDifficulty, WALLET_GRANT_MAX,
-    WorldKind, WorldName, WorldRef, XP_GRANT_MAX, parse_rarity,
+    MASTERY_LEVEL_MAX, MergeMode, MobName, NAME_SEARCH_MAX, NameSearchKind, NoticeText,
+    PUPPET_SPAWN_MAX, PendingToken, PrefabPath, PuppetAction, StatGiven, StyleName,
+    TelemetryWindow, TowerDifficulty, WALLET_GRANT_MAX, WorldKind, WorldName, WorldRef,
+    XP_GRANT_MAX, parse_rarity,
 };
 
 /// The help's word on ITEM, for the top level and each command that takes an item.
@@ -161,6 +162,27 @@ pub enum Command {
     /// Give, take and list a player's items (a player in a world sees a change at once).
     #[command(subcommand)]
     Item(ItemCommand),
+    /// List the names another command takes, those that start with the words first.
+    #[command(after_help = NAMES_HELP)]
+    Names {
+        /// Which names.
+        #[arg(value_name = "KIND", value_parser = quiet::<NameSearchKind>())]
+        kind: NameSearchKind,
+        /// Words of the name or of its text, quoted if more than one.
+        #[arg(value_name = "QUERY", default_value = "")]
+        query: String,
+        /// The progression system of a star, or the collection kind of a collectable.
+        #[arg(long, value_name = "NAME")]
+        within: Option<String>,
+        /// At most this many.
+        #[arg(
+            long,
+            value_name = "N",
+            default_value_t = 30,
+            value_parser = clap::value_parser!(u32).range(1..=i64::from(NAME_SEARCH_MAX))
+        )]
+        limit: u32,
+    },
     /// Give a player gear.
     #[command(subcommand)]
     Gear(GearCommand),
@@ -303,6 +325,15 @@ pub enum ServerCommand {
         /// The line, quoted; leave it out with --clear.
         #[arg(value_parser = quiet::<ChatText>(), required_unless_present = "clear")]
         text: Option<ChatText>,
+        /// Clear it.
+        #[arg(long, conflicts_with = "text")]
+        clear: bool,
+    },
+    /// Set the notice on the account site's sign-in and sign-up pages, or clear it.
+    Notice {
+        /// The notice, quoted, at most 6 lines; leave it out with --clear.
+        #[arg(value_parser = quiet::<NoticeText>(), required_unless_present = "clear")]
+        text: Option<NoticeText>,
         /// Clear it.
         #[arg(long, conflicts_with = "text")]
         clear: bool,
@@ -547,6 +578,9 @@ pub enum ItemCommand {
     },
 }
 
+const NAMES_HELP: &str = "KIND is star, adventure, story_step, counter, badge, title, gift, \
+     product, entitlement, dungeon, costume, command, collectable, gem_ability or pvp_map.";
+
 /// The kinds of items `item find` looks at.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
 pub enum ItemKindArg {
@@ -559,6 +593,8 @@ pub enum ItemKindArg {
     Equipment,
     /// What a player's bags hold, which `item grant` gives.
     Holdable,
+    /// What `world place` places.
+    Placeable,
 }
 
 impl From<ItemKindArg> for ItemSearchKind {
@@ -569,6 +605,7 @@ impl From<ItemKindArg> for ItemSearchKind {
             ItemKindArg::Gem => Self::Gem,
             ItemKindArg::Equipment => Self::Equipment,
             ItemKindArg::Holdable => Self::Holdable,
+            ItemKindArg::Placeable => Self::Placeable,
         }
     }
 }
@@ -1423,9 +1460,11 @@ pub enum AuthCommand {
     /// Show the auth mode, the sign-up rules in force, the key exchange and the counts.
     Status,
     /// Switch sign-up to open, by invite or off, and approval of each sign-up on or off; the
-    /// switch is kept over trvd.yaml's auth.signup and auth.approval.
+    /// switch is kept over trvd.yaml's auth.signup and auth.approval. trvd's web page follows it at
+    /// once.
     Signup {
-        /// open: anyone may sign up; invite: a code is needed; off: nobody signs up.
+        /// open: anyone may sign up, on trvd's web page alone while auth.web_signup is on, else in
+        /// game; invite: a code is needed, in game or on that page; off: nobody signs up.
         #[arg(value_enum)]
         mode: SignupArg,
         /// Each new sign-up waits for `account allow-pending signup-<id>`.

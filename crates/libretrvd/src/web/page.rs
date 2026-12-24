@@ -1,8 +1,14 @@
-//! The account page: one HTML page, no script, the password change form, the sign-up form (sign
-//! up or set a login with a code) only with `auth.web_signup`, and a line of what the last form
-//! did.
+//! The account page as HTML: the sign-in page, the sign-up page and a signed-in player's own page.
+//! No script; the style is `page.css`, inlined.
+
+use std::fmt::Write as _;
 
 use libretrv_admin::http::Response;
+use libretrv_store::auth::TicketRow;
+use libretrv_store::{AccountId, MuteChannel, SanctionKind, SanctionRow};
+use time::format_description::well_known::Rfc3339;
+use time::macros::format_description;
+use time::{Duration, OffsetDateTime};
 
 use crate::identity::SignUpRules;
 
@@ -10,74 +16,764 @@ use crate::identity::SignUpRules;
 const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; \
      base-uri 'none'; frame-ancestors 'none'";
 
-/// What the last form did, shown above the forms.
-pub(crate) enum Notice<'a> {
-    None,
-    Done(&'a str),
-    Refused(&'a str),
+const TITLE: &str = "LibreTRV account";
+
+/// The inputs' types and rules.
+const LOGIN: &str = "type=\"text\" autocomplete=\"username\" autocapitalize=\"none\" \
+     spellcheck=\"false\"";
+const NEW_LOGIN: &str = "type=\"text\" autocomplete=\"username\" autocapitalize=\"none\" \
+     spellcheck=\"false\" minlength=\"3\" maxlength=\"24\" \
+     pattern=\"[A-Za-z0-9][A-Za-z0-9_.\\-]*\"";
+const PASSWORD: &str = "type=\"password\" autocomplete=\"current-password\"";
+/// No `maxlength`: it would cut a pasted password short unseen.
+const NEW_PASSWORD: &str = "type=\"password\" autocomplete=\"new-password\" minlength=\"8\"";
+const CODE: &str = "type=\"text\" autocomplete=\"off\" autocapitalize=\"characters\" \
+     spellcheck=\"false\"";
+const NEW_NAME: &str = "type=\"text\" autocomplete=\"off\" autocapitalize=\"none\" \
+     spellcheck=\"false\" minlength=\"3\" maxlength=\"19\" pattern=\"[A-Za-z0-9_]*\"";
+const NAME_AGAIN: &str = "type=\"text\" autocomplete=\"off\" autocapitalize=\"none\" \
+     spellcheck=\"false\"";
+
+const NEW_LOGIN_HINT: &str = "3 to 24 letters, digits, _ - or . starting with a letter or a \
+     digit; other players never see it.";
+const NEW_PASSWORD_HINT: &str = "8 to 128 characters.";
+const CODE_HINT: &str = "The code your admin gave you.";
+const CODE_USE: &str = "<p>A setup or reset code sets a new login name and password for an \
+     account you already have.</p>";
+
+/// The page's forms with fields; its word starts its fields' ids.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum FormName {
+    SignIn,
+    /// The sign-up under the rules in force.
+    SignUp,
+    /// The sign-up page's own form for a setup code.
+    Code,
+    Name,
+    Password,
+    Delete,
 }
 
-/// The sign-up form under `rules`.
-fn sign_up_form(rules: SignUpRules) -> String {
-    let code = if rules.open() {
-        "Sign-up is open: leave the code empty, or type a setup code your admin gave you."
-    } else {
-        "Sign-up needs a code: an invite, or a setup code for an account you already have."
+impl FormName {
+    pub(super) fn word(self) -> &'static str {
+        match self {
+            Self::SignIn => "signin",
+            Self::SignUp => "signup",
+            Self::Code => "code",
+            Self::Name => "name",
+            Self::Password => "password",
+            Self::Delete => "delete",
+        }
+    }
+}
+
+/// A form trvd refused.
+#[derive(Debug)]
+pub(super) struct Refusal {
+    /// The answer's status.
+    pub(super) status: u16,
+    /// The form; `None` for the whole page.
+    pub(super) form: Option<FormName>,
+    /// The field at fault; `None` when no one field is.
+    pub(super) field: Option<&'static str>,
+    /// Why, in one sentence.
+    pub(super) why: String,
+    /// The name typed, shown again.
+    pub(super) typed: String,
+}
+
+/// What the last form did.
+pub(super) enum Notice {
+    None,
+    Done(&'static str),
+    Refused(Refusal),
+}
+
+impl Notice {
+    fn status(&self) -> u16 {
+        match self {
+            Self::Refused(refusal) => refusal.status,
+            _ => 200,
+        }
+    }
+
+    /// The refusal of `form`, if it was refused.
+    fn of(&self, form: FormName) -> Option<&Refusal> {
+        match self {
+            Self::Refused(refusal) if refusal.form == Some(form) => Some(refusal),
+            _ => None,
+        }
+    }
+}
+
+/// How a player signs up now, and what the admin tells who is not signed in.
+pub(super) struct SignUps {
+    /// The rules in force.
+    pub(super) rules: SignUpRules,
+    /// Those of the game's login window (`Shared::login_window_rules`).
+    pub(super) in_game: SignUpRules,
+    /// Whether this site signs up (`auth.web_signup`).
+    pub(super) here: bool,
+    /// The site's notice (`server.notice`).
+    pub(super) site_notice: Option<String>,
+}
+
+/// What a signed-in player's page shows.
+pub(super) struct Overview {
+    pub(super) now: OffsetDateTime,
+    pub(super) account: AccountId,
+    pub(super) name: Option<String>,
+    pub(super) login_name: String,
+    pub(super) approved: bool,
+    pub(super) member_since: OffsetDateTime,
+    pub(super) last_login: Option<OffsetDateTime>,
+    pub(super) playing: Option<Playing>,
+    pub(super) mastery: i32,
+    pub(super) credits: i64,
+    pub(super) cubits: i64,
+    /// Its clubs and invites, each with the rank held.
+    pub(super) clubs: Vec<(String, u8)>,
+    pub(super) tickets: Vec<TicketRow>,
+    pub(super) sanctions: Vec<SanctionRow>,
+}
+
+/// A player's session in the game.
+pub(super) struct Playing {
+    pub(super) since: OffsetDateTime,
+    /// The place it is in; `None` while it logs in.
+    pub(super) place: Option<String>,
+}
+
+impl Overview {
+    /// The name in game, else the login name.
+    pub(super) fn called(&self) -> &str {
+        self.name.as_deref().unwrap_or(&self.login_name)
+    }
+}
+
+/// The page of a browser not signed in.
+pub(super) fn sign_in_page(ups: &SignUps, notice: &Notice) -> Response {
+    let refused = notice.of(FormName::SignIn);
+    let login = Field {
+        name: "login",
+        label: "Login name",
+        hint: "",
+        input: LOGIN,
+        value: refused.map(|refusal| refusal.typed.as_str()),
     };
-    let wait = if rules.approval {
-        " A new account waits for the admin's approval before it logs in."
+    let password = Field {
+        name: "password",
+        label: "Password",
+        hint: "",
+        input: PASSWORD,
+        value: None,
+    };
+    let new = if ups.here && ups.rules.admission().invites {
+        "<section id=\"new\"><h2>New here?</h2><p>Make an account on this site, then log in to \
+the game with it.</p><p><a href=\"/join\">Create an account</a></p></section>"
+    } else {
+        ""
+    };
+    let main = format!(
+        "{}{}<section id=\"signin\"><h2>Sign in</h2>\
+<p>Use the login name and password you type in the game&#39;s login window.</p>\
+<form method=\"post\" action=\"/signin\">{}{}<button>Sign in</button></form></section>{new}",
+        notice_line(notice),
+        site_notice(ups),
+        login.html(FormName::SignIn, refused),
+        password.html(FormName::SignIn, refused),
+    );
+    let footer = format!("{}{}", first_login(ups, false), forgot(ups.here));
+    signed_out(TITLE, &main, &footer, notice.status())
+}
+
+/// The sign-up page.
+pub(super) fn join_page(ups: &SignUps, notice: &Notice) -> Response {
+    let admission = ups.rules.admission();
+    let wait = if admission.approval {
+        "<p>The admin lets each new player in before the first login.</p>"
+    } else {
+        ""
+    };
+    let sign_up = if admission.open {
+        format!(
+            "<section id=\"signup\"><h2>Create an account</h2>\
+<p>Choose the login name and password you will type in the game&#39;s login window.</p>{wait}{}\
+<details class=\"change\" id=\"code\"{}><summary>I have a code from the admin</summary>\
+{CODE_USE}{}</details></section>",
+            sign_up_form(FormName::SignUp, None, notice),
+            open(notice.of(FormName::Code)),
+            sign_up_form(FormName::Code, Some(CODE_HINT), notice),
+        )
+    } else if admission.invites {
+        let hint = "An invite, or a setup or reset code for an account you already have.";
+        format!(
+            "<section id=\"signup\"><h2>Create an account</h2>\
+<p>You need an invite code from the admin.</p>{wait}{}</section>",
+            sign_up_form(FormName::SignUp, Some(hint), notice),
+        )
+    } else {
+        format!(
+            "<section id=\"signup\"><h2>Sign-ups are closed</h2><p>Nobody new can join now.</p>\
+</section><section id=\"code\"><h2>I have a code from the admin</h2>{CODE_USE}{}</section>",
+            sign_up_form(FormName::Code, Some(CODE_HINT), notice),
+        )
+    };
+    let main = format!(
+        "{}{}{sign_up}<p><a href=\"/\">Back to sign in</a></p>",
+        notice_line(notice),
+        site_notice(ups),
+    );
+    let footer = format!("{}{}", first_login(ups, true), forgot(ups.here));
+    let title = "LibreTRV: create an account";
+    signed_out(title, &main, &footer, notice.status())
+}
+
+/// The fields of `/register` as `form`, with a code field when `code` hints at one.
+fn sign_up_form(form: FormName, code: Option<&str>, notice: &Notice) -> String {
+    let refused = notice.of(form);
+    let (label, button) = match form {
+        FormName::Code => ("Code", "Set my login"),
+        _ => ("Invite code", "Create account"),
+    };
+    let code = code.map(|hint| Field {
+        name: "code",
+        label,
+        hint,
+        input: CODE,
+        value: None,
+    });
+    let new = [
+        Field {
+            name: "login",
+            label: "Login name",
+            hint: NEW_LOGIN_HINT,
+            input: NEW_LOGIN,
+            value: refused.map(|refusal| refusal.typed.as_str()),
+        },
+        Field {
+            name: "password",
+            label: "Password",
+            hint: NEW_PASSWORD_HINT,
+            input: NEW_PASSWORD,
+            value: None,
+        },
+        Field {
+            name: "password2",
+            label: "Password again",
+            hint: "",
+            input: NEW_PASSWORD,
+            value: None,
+        },
+    ];
+    let fields = new
+        .iter()
+        .chain(&code)
+        .map(|field| field.html(form, refused));
+    format!(
+        "<form method=\"post\" action=\"/register\">{}<button>{button}</button></form>",
+        fields.collect::<String>()
+    )
+}
+
+/// A page of a browser not signed in.
+fn signed_out(title: &str, main: &str, footer: &str, status: u16) -> Response {
+    let footer = format!("<footer>{footer}</footer>");
+    document(title, "<h1>Your account</h1>", main, &footer, status)
+}
+
+/// A new player's first login in the game, by the rules in force; nothing while sign-up is off.
+/// `joining` on the sign-up page itself.
+fn first_login(ups: &SignUps, joining: bool) -> String {
+    let (game, here) = (ups.in_game.admission(), ups.rules.admission());
+    let start = "<li>Start TRV from the LibreTRV launch kit your admin gave you.</li>";
+    let new_login = "<li>Type a new login name (3 to 24 letters, digits, _ - .) and password \
+         (8 or more characters) in the game&#39;s login window.</li>";
+    let mut title = "Your first login in the game";
+    let steps = if game.open {
+        format!("{start}{new_login}<li>Type the name you want in game in the box that opens.</li>")
+    } else if game.invites {
+        if ups.here {
+            title = "Or sign up in the game";
+        }
+        format!(
+            "{start}{new_login}<li>Type your invite code in the box that opens.</li>\
+<li>Choose your name in game.</li>"
+        )
+    } else if ups.here && here.invites {
+        let join = if joining {
+            ""
+        } else {
+            "<li><a href=\"/join\">Create an account</a> on this site.</li>"
+        };
+        format!(
+            "{join}{start}\
+<li>Log in with your new login name and password.</li><li>Choose your name in game.</li>"
+        )
+    } else {
+        return String::new();
+    };
+    format!("<section id=\"first\"><h2>{title}</h2><ol>{steps}</ol></section>")
+}
+
+/// How to get back in with a forgotten password; on this site too while it signs up.
+fn forgot(here: bool) -> String {
+    let here = if here {
+        " You can also <a href=\"/join#code\">use the code on this site</a>."
     } else {
         ""
     };
     format!(
-        "<form method=\"post\" action=\"/register\"><h2>Sign up</h2><p>{code}{wait}</p>\
-<label for=\"code\">Code</label><input id=\"code\" name=\"code\" autocomplete=\"off\">\
-<label for=\"login\">Login name (3 to 24 letters, digits, _ - .; private, never shown in game)</label>\
-<input id=\"login\" name=\"login\" autocomplete=\"username\" required>\
-<label for=\"password\">Password (8 to 128 characters)</label>\
-<input id=\"password\" name=\"password\" type=\"password\" autocomplete=\"new-password\" required>\
-<label for=\"password2\">Password again</label>\
-<input id=\"password2\" name=\"password2\" type=\"password\" autocomplete=\"new-password\" required>\
-<button>Sign up</button></form>"
+        "<section id=\"forgot\"><h2>Forgot your password?</h2>\
+<p>Ask your admin for a reset code, then log in to the game with your login name and a new \
+password, and type the code in the box that opens.{here}</p></section>"
     )
 }
 
-/// The page with `notice`, as answer `status`; with the sign-up form under `form`'s rules.
-pub(crate) fn page(status: u16, form: Option<SignUpRules>, notice: &Notice<'_>) -> Response {
-    let sign_up = form.map(sign_up_form).unwrap_or_default();
-    let notice = match notice {
-        Notice::None => String::new(),
-        Notice::Done(text) => format!("<p class=\"done\">{}</p>", escape(text)),
-        Notice::Refused(text) => format!("<p class=\"refused\">{}</p>", escape(text)),
+/// A signed-in player's page, its forms carrying `csrf`.
+pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Response {
+    let csrf = format!("<input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">");
+    let (state, line) = match (&view.playing, view.last_login) {
+        (Some(playing), _) => {
+            let line = match &playing.place {
+                Some(place) => format!(
+                    "Playing for {}, now in {}",
+                    span(view.now - playing.since),
+                    escape(place)
+                ),
+                None => "Logging in to the game".to_owned(),
+            };
+            ("in", line)
+        }
+        (None, Some(at)) => (
+            "out",
+            format!("Not playing, last login {}", when(at, view.now)),
+        ),
+        (None, None) => ("out", "Not playing, no login in the game yet".to_owned()),
     };
+    let header = format!(
+        "<div class=\"plate {state}\"><span class=\"lamp\" aria-hidden=\"true\"></span>\
+<h1>{}</h1><p>{line}</p>\
+<form class=\"leave\" method=\"post\" action=\"/signout\">{csrf}\
+<button class=\"quiet\">Sign out</button></form></div>",
+        escape(view.called())
+    );
+    let main = format!(
+        "<nav class=\"jump\" aria-label=\"On this page\"><ul>\
+<li><a href=\"#about\">Overview</a></li><li><a href=\"#logins\">Game logins</a></li>\
+<li><a href=\"#name\">Name in game</a></li><li><a href=\"#password\">Password</a></li>\
+<li><a href=\"#data\">Your data</a></li><li><a href=\"#delete\">Delete account</a></li>\
+</ul></nav>{}{}{}{}{}{}{}{}",
+        notice_line(notice),
+        held(view),
+        about(view),
+        logins(view, &csrf),
+        name(view, &csrf, notice.of(FormName::Name)),
+        password(view, &csrf, notice.of(FormName::Password)),
+        data(&csrf),
+        delete(view, &csrf, notice.of(FormName::Delete)),
+    );
+    document(TITLE, &header, &main, "", notice.status())
+}
+
+/// What keeps the player from something now, lit above the sections.
+fn held(view: &Overview) -> String {
+    let mut lines = Vec::new();
+    if !view.approved {
+        lines.push("Your account waits for the admin to let you in.".to_owned());
+    }
+    lines.extend(view.sanctions.iter().map(|row| {
+        let ends = match row.ends_at {
+            Some(at) => format!("ends {}", when(at, view.now)),
+            None => "no end set".to_owned(),
+        };
+        format!("{}, {ends}.", sanction(row))
+    }));
+    if lines.is_empty() {
+        return String::new();
+    }
+    format!(
+        "<div class=\"notice held\"><span class=\"lamp\" aria-hidden=\"true\"></span>\
+<ul><li>{}</li></ul></div>",
+        lines.join("</li><li>")
+    )
+}
+
+fn about(view: &Overview) -> String {
+    let clubs = view.clubs.iter().map(|(name, rank)| {
+        let rank = rank_name(*rank);
+        format!("<li>{}, {rank}</li>", escape(name))
+    });
+    let clubs = match view.clubs.len() {
+        0 => "None".to_owned(),
+        _ => format!("<ul>{}</ul>", clubs.collect::<String>()),
+    };
+    let chosen = view.name.as_deref().map(escape);
+    let last = view.last_login.map(|at| when(at, view.now));
+    let facts = [
+        (
+            "Name in game",
+            chosen.unwrap_or_else(|| "Not chosen yet".into()),
+        ),
+        ("Login name", escape(&view.login_name)),
+        ("Account number", view.account.0.to_string()),
+        ("Member since", when(view.member_since, view.now)),
+        (
+            "Last login in the game",
+            last.unwrap_or_else(|| "Never".into()),
+        ),
+        ("Mastery Rank", view.mastery.to_string()),
+        ("Credits", grouped(view.credits)),
+        ("Cubits", grouped(view.cubits)),
+        ("Clubs", clubs),
+    ];
+    let facts = facts
+        .into_iter()
+        .map(|(term, fact)| format!("<div><dt>{term}</dt><dd>{fact}</dd></div>"));
+    format!(
+        "<section id=\"about\"><h2>Overview</h2><dl class=\"facts\">{}</dl>\
+<p class=\"hint\">Mastery Rank, credits and cubits are as the game last saved them.</p></section>",
+        facts.collect::<String>()
+    )
+}
+
+fn logins(view: &Overview, csrf: &str) -> String {
+    let rows = view.tickets.iter().map(|ticket| {
+        let used = ticket.first_used_at.map(|at| when(at, view.now));
+        format!(
+            "<tr><td data-label=\"Made\">{}</td><td data-label=\"Address\">{}</td>\
+<td data-label=\"First used\">{}</td><td data-label=\"Ends\">{}</td></tr>",
+            when(ticket.issued_at, view.now),
+            escape(ticket.address.as_deref().unwrap_or("Not kept")),
+            used.unwrap_or_else(|| "Not yet".into()),
+            when(ticket.expires_at, view.now),
+        )
+    });
+    let table = match view.tickets.len() {
+        0 => "<p>No game login is open.</p>".to_owned(),
+        _ => format!(
+            "<p>Each of these was made in the game&#39;s login window and lets you in until it \
+ends.</p>\
+<table><thead><tr><th scope=\"col\">Made</th><th scope=\"col\">Address</th>\
+<th scope=\"col\">First used</th><th scope=\"col\">Ends</th></tr></thead>\
+<tbody>{}</tbody></table>",
+            rows.collect::<String>()
+        ),
+    };
+    format!(
+        "<section id=\"logins\"><h2>Game logins</h2>{table}\
+<form method=\"post\" action=\"/signout-everywhere\">{csrf}\
+<p class=\"hint\">Signing out everywhere logs you out of the game and every other browser, and keeps \
+this one signed in.</p><button class=\"quiet\">Sign out everywhere</button></form></section>"
+    )
+}
+
+fn name(view: &Overview, csrf: &str, refused: Option<&Refusal>) -> String {
+    let field = Field {
+        name: "name",
+        label: "New name",
+        hint: "3 to 19 letters, digits or underscores.",
+        input: NEW_NAME,
+        value: refused.map(|refusal| refusal.typed.as_str()),
+    };
+    let playing = match view.playing {
+        Some(_) => "<p class=\"hint\">This logs you out of the game.</p>",
+        None => "",
+    };
+    format!(
+        "<section id=\"name\"><h2>Name in game</h2><p>Other players see this name.</p>\
+<details class=\"change\"{}>{}\
+<form method=\"post\" action=\"/name\">{csrf}{}{playing}<button>Change name</button></form>\
+</details></section>",
+        open(refused),
+        unfolds("Change name"),
+        field.html(FormName::Name, refused),
+    )
+}
+
+fn password(view: &Overview, csrf: &str, refused: Option<&Refusal>) -> String {
+    let fields = [
+        Field {
+            name: "password",
+            label: "Password now",
+            hint: "",
+            input: PASSWORD,
+            value: None,
+        },
+        Field {
+            name: "new_password",
+            label: "New password",
+            hint: NEW_PASSWORD_HINT,
+            input: NEW_PASSWORD,
+            value: None,
+        },
+        Field {
+            name: "new_password2",
+            label: "New password again",
+            hint: "",
+            input: NEW_PASSWORD,
+            value: None,
+        },
+    ];
+    let fields = fields
+        .iter()
+        .map(|field| field.html(FormName::Password, refused));
+    // The hidden login name tells a password manager whose password this is.
+    format!(
+        "<section id=\"password\"><h2>Password</h2>\
+<p>You type it here and in the game&#39;s login window.</p>\
+<details class=\"change\"{}>{}\
+<form method=\"post\" action=\"/password\">{csrf}\
+<input type=\"text\" autocomplete=\"username\" value=\"{}\" hidden>{}\
+<p class=\"hint\">This logs you out of the game and every other browser.</p>\
+<button>Change password</button></form></details></section>",
+        open(refused),
+        unfolds("Change password"),
+        escape(&view.login_name),
+        fields.collect::<String>(),
+    )
+}
+
+fn data(csrf: &str) -> String {
+    format!(
+        "<section id=\"data\"><h2>Your data</h2>\
+<p>Download your characters, items, currency, clubs and logins as a JSON file, without friends, \
+trades and moderation records.</p>\
+<form method=\"post\" action=\"/data\">{csrf}<button class=\"quiet\">Download your data</button></form></section>"
+    )
+}
+
+fn delete(view: &Overview, csrf: &str, refused: Option<&Refusal>) -> String {
+    let confirm = format!("Type {} to confirm", view.called());
+    let fields = [
+        Field {
+            name: "password",
+            label: "Password",
+            hint: "",
+            input: PASSWORD,
+            value: None,
+        },
+        Field {
+            name: "name",
+            label: &confirm,
+            hint: "",
+            input: NAME_AGAIN,
+            value: refused.map(|refusal| refusal.typed.as_str()),
+        },
+    ];
+    let fields = fields
+        .iter()
+        .map(|field| field.html(FormName::Delete, refused));
+    let first = if view.playing.is_some() {
+        "<p class=\"hint\">Log out of the game first.</p>"
+    } else if !view.sanctions.is_empty() {
+        "<p class=\"hint\">You can delete it once your restrictions end.</p>"
+    } else {
+        ""
+    };
+    format!(
+        "<section id=\"delete\" class=\"danger\"><h2>Delete account</h2>\
+<p>Your characters, items and login are erased for good.</p>\
+<details class=\"change\"{}>{}\
+<form method=\"post\" action=\"/delete\">{csrf}{first}{}\
+<p class=\"hint\">Currency, trade and club records stay under your account number, without your \
+name.</p><button class=\"danger\">Delete account</button></form></details></section>",
+        open(refused),
+        unfolds("Delete this account"),
+        fields.collect::<String>(),
+    )
+}
+
+/// One field of a form.
+struct Field<'a> {
+    name: &'static str,
+    label: &'a str,
+    /// What it takes, empty for nothing to say.
+    hint: &'a str,
+    /// The input's type and rules.
+    input: &'a str,
+    value: Option<&'a str>,
+}
+
+impl Field<'_> {
+    fn html(&self, form: FormName, refused: Option<&Refusal>) -> String {
+        let id = format!("{}-{}", form.word(), self.name);
+        let refused = refused.filter(|refusal| refusal.field == Some(self.name));
+        let mut lines = String::new();
+        let mut described = Vec::new();
+        if !self.hint.is_empty() {
+            let hint = escape(self.hint);
+            let _ = write!(lines, "<p class=\"hint\" id=\"{id}-hint\">{hint}</p>");
+            described.push(format!("{id}-hint"));
+        }
+        if let Some(refusal) = refused {
+            let why = escape(&refusal.why);
+            let _ = write!(lines, "<p class=\"error\" id=\"{id}-error\">{why}</p>");
+            described.push(format!("{id}-error"));
+        }
+        let mut input = self.input.to_owned();
+        if let Some(value) = self.value {
+            let _ = write!(input, " value=\"{}\"", escape(value));
+        }
+        if !described.is_empty() {
+            let _ = write!(input, " aria-describedby=\"{}\"", described.join(" "));
+        }
+        if refused.is_some() {
+            input.push_str(" aria-invalid=\"true\" autofocus");
+        }
+        format!(
+            "<div class=\"field\"><label for=\"{id}\">{}</label>\
+<input id=\"{id}\" name=\"{}\" {input} required>{lines}</div>",
+            escape(self.label),
+            self.name,
+        )
+    }
+}
+
+/// The site's notice, a paragraph per line; blank lines are passed over.
+fn site_notice(ups: &SignUps) -> String {
+    let Some(notice) = &ups.site_notice else {
+        return String::new();
+    };
+    let lines = notice.lines().filter(|line| !line.trim().is_empty());
+    let lines: String = lines
+        .map(|line| format!("<p>{}</p>", escape(line)))
+        .collect();
+    format!("<section class=\"site-notice\" aria-label=\"Notice\">{lines}</section>")
+}
+
+/// The line above the sections. A refusal beside a field is told here too, with the way to it.
+fn notice_line(notice: &Notice) -> String {
+    let refusal = match notice {
+        Notice::None => return String::new(),
+        Notice::Done(text) => {
+            let text = escape(text);
+            return format!("<p class=\"notice done\" role=\"status\">{text}</p>");
+        }
+        Notice::Refused(refusal) => refusal,
+    };
+    let text = match (refusal.form, refusal.field) {
+        (Some(form), Some(field)) => {
+            let what = match form {
+                FormName::SignIn => "You are not signed in.",
+                FormName::SignUp => "Your account was not made.",
+                FormName::Code => "Your login was not set.",
+                FormName::Name => "Your name was not changed.",
+                FormName::Password => "Your password was not changed.",
+                FormName::Delete => "Your account was not deleted.",
+            };
+            format!("{what} <a href=\"#{}-{field}\">See why</a>", form.word())
+        }
+        _ => escape(&refusal.why),
+    };
+    format!("<p class=\"notice refused\" role=\"alert\">{text}</p>")
+}
+
+/// The button that unfolds a change, and folds it again as Cancel.
+fn unfolds(label: &str) -> String {
+    format!(
+        "<summary><span class=\"do\">{label}</span><span class=\"cancel\">Cancel</span></summary>"
+    )
+}
+
+fn open(refused: Option<&Refusal>) -> &'static str {
+    if refused.is_some() { " open" } else { "" }
+}
+
+fn document(title: &str, header: &str, main: &str, footer: &str, status: u16) -> Response {
     let body = format!(
         "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
-<title>LibreTRV account</title><style>\
-body{{font:16px/1.5 system-ui,sans-serif;max-width:34em;margin:2em auto;padding:0 1em;color:#222;background:#fafafa}}\
-form{{background:#fff;border:1px solid #ddd;border-radius:6px;padding:1em;margin:1em 0}}\
-label{{display:block;margin:.5em 0 .1em}}input{{width:100%;padding:.4em;box-sizing:border-box}}\
-button{{margin-top:1em;padding:.5em 1.2em}}.done{{color:#155724}}.refused{{color:#a00}}\
-@media (prefers-color-scheme:dark){{body{{color:#ddd;background:#181818}}form{{background:#222;border-color:#444}}}}\
-</style></head><body><h1>LibreTRV account</h1>{notice}\
-<p>New here? Start TRV from the LibreTRV launch kit your admin gave you. At your first login, \
-type a new login name (3 to 24 letters, digits, _ - .) and password (8 or more characters) in \
-the game's login window, then your invite code in the box that opens. Your name in game is chosen \
-there next.</p>{sign_up}\
-<form method=\"post\" action=\"/password\"><h2>Change your password</h2>\
-<label for=\"plogin\">Login name</label><input id=\"plogin\" name=\"login\" autocomplete=\"username\" required>\
-<label for=\"old\">Password</label>\
-<input id=\"old\" name=\"password\" type=\"password\" autocomplete=\"current-password\" required>\
-<label for=\"new\">New password</label>\
-<input id=\"new\" name=\"new_password\" type=\"password\" autocomplete=\"new-password\" required>\
-<label for=\"new2\">New password again</label>\
-<input id=\"new2\" name=\"new_password2\" type=\"password\" autocomplete=\"new-password\" required>\
-<button>Change it</button></form>\
-<p>Forgot your password? Ask your admin for a reset code, then log in with your login name and a \
-new password, and type the code in the box that opens.</p>\
-</body></html>\n"
+<title>{title}</title><style>{}</style></head><body>\
+<header class=\"board\"><p class=\"brand\">LibreTRV</p>{header}</header>\
+<main>{main}</main>{footer}</body></html>\n",
+        include_str!("page.css")
     );
     Response::new(status, "text/html; charset=utf-8", body).with_policy(PAGE_POLICY)
+}
+
+/// A club rank as the game shows it (`libretrv_world::clubs::Rank`).
+fn rank_name(rank: u8) -> &'static str {
+    match rank {
+        1 => "invited",
+        2 => "Initiate",
+        3 => "Member",
+        4 => "Captain",
+        5 => "Enforcer",
+        6 => "Officer",
+        7 => "VP",
+        8 => "President",
+        _ => "no rank",
+    }
+}
+
+/// What a sanction keeps the player from; never its reason.
+fn sanction(row: &SanctionRow) -> &'static str {
+    match (row.kind, row.channel) {
+        (SanctionKind::Ban, _) => "Banned from the game",
+        (SanctionKind::Trade, _) => "No trading",
+        (SanctionKind::Kick, _) => "Logged out",
+        (SanctionKind::Mute, None) => "No chat",
+        (SanctionKind::Mute, Some(MuteChannel::Say)) => "No local chat",
+        (SanctionKind::Mute, Some(MuteChannel::World)) => "No world chat",
+        (SanctionKind::Mute, Some(MuteChannel::Global)) => "No global chat",
+        (SanctionKind::Mute, Some(MuteChannel::Club)) => "No club chat",
+        (SanctionKind::Mute, Some(MuteChannel::Whisper)) => "No whispers",
+    }
+}
+
+/// `n` with its thousands apart.
+fn grouped(n: i64) -> String {
+    let digits = n.to_string();
+    let mut out = String::new();
+    for (at, digit) in digits.chars().enumerate() {
+        if at > 0 && (digits.len() - at).is_multiple_of(3) {
+            out.push(',');
+        }
+        out.push(digit);
+    }
+    out
+}
+
+/// `at` as a time beside `now`, its UTC date on hover.
+fn when(at: OffsetDateTime, now: OffsetDateTime) -> String {
+    let relative = if at > now {
+        format!("in {}", span(at - now))
+    } else if now - at < Duration::MINUTE {
+        "just now".to_owned()
+    } else {
+        format!("{} ago", span(now - at))
+    };
+    let at = at.to_offset(time::UtcOffset::UTC);
+    let at = at.replace_nanosecond(0).unwrap_or(at);
+    let date =
+        format_description!("[day padding:none] [month repr:long] [year], [hour]:[minute] UTC");
+    match (at.format(&Rfc3339), at.format(&date)) {
+        (Ok(machine), Ok(title)) => {
+            format!("<time datetime=\"{machine}\" title=\"{title}\">{relative}</time>")
+        }
+        _ => relative,
+    }
+}
+
+/// `long` in its largest unit, to the nearest.
+fn span(long: Duration) -> String {
+    const HOUR: i64 = 60;
+    const DAY: i64 = 24 * HOUR;
+    let minutes = long.whole_minutes();
+    let units = [
+        (365 * DAY, "year"),
+        (30 * DAY, "month"),
+        (DAY, "day"),
+        (HOUR, "hour"),
+        (1, "minute"),
+    ];
+    let Some((size, unit)) = units.into_iter().find(|&(size, _)| minutes >= size) else {
+        return "less than a minute".to_owned();
+    };
+    let count = (minutes + size / 2) / size;
+    let plural = if count == 1 { "" } else { "s" };
+    format!("{count} {unit}{plural}")
 }
 
 /// `text` with the five HTML specials escaped.
@@ -94,4 +790,34 @@ fn escape(text: &str) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn times_and_numbers_read_plainly() {
+        let now = OffsetDateTime::UNIX_EPOCH + Duration::days(1_000);
+        let ago = |long| when(now - long, now);
+        assert_eq!(
+            ago(Duration::hours(3)),
+            "<time datetime=\"1972-09-26T21:00:00Z\" title=\"26 September 1972, 21:00 UTC\">\
+3 hours ago</time>"
+        );
+        for (long, text) in [
+            (Duration::seconds(59), "just now"),
+            (Duration::seconds(60), "1 minute ago"),
+            (Duration::days(40), "1 month ago"),
+            (Duration::seconds(-7_199), "in 2 hours"),
+            (Duration::days(800), "2 years ago"),
+            (Duration::days(-2), "in 2 days"),
+            (Duration::seconds(-5), "in less than a minute"),
+        ] {
+            assert!(ago(long).contains(&format!(">{text}<")), "{text}");
+        }
+        assert_eq!(grouped(0), "0");
+        assert_eq!(grouped(999), "999");
+        assert_eq!(grouped(1_234_567), "1,234,567");
+    }
 }

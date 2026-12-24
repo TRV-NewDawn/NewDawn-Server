@@ -54,7 +54,7 @@ fn name_in(store: &mut Store, account: AccountId) -> String {
 }
 
 /// `account`'s Mastery Rank as the store keeps it, 1 at least (the entry's floor).
-fn mastery_in(store: &mut Store, account: AccountId) -> i32 {
+pub(crate) fn mastery_in(store: &mut Store, account: AccountId) -> i32 {
     let stored = store.profile().extra(account, MASTERY_KEY).ok().flatten();
     let level = stored.and_then(|value| value.get("level").and_then(serde_json::Value::as_i64));
     i32::try_from(level.unwrap_or(1).max(1)).unwrap_or(i32::MAX)

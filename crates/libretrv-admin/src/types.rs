@@ -894,6 +894,58 @@ impl fmt::Debug for ChatText {
     }
 }
 
+/// Longest notice `server.notice` takes, in characters.
+pub const NOTICE_MAX: usize = 500;
+
+/// Most lines of a notice.
+pub const NOTICE_LINES_MAX: usize = 6;
+
+/// The account site's notice (`server.notice`): 1 to [`NOTICE_MAX`] characters after trimming, on
+/// at most [`NOTICE_LINES_MAX`] lines, no control characters but the line breaks.
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct NoticeText(String);
+
+impl NoticeText {
+    /// Trims and validates a notice.
+    pub fn new(text: impl Into<String>) -> Result<Self, InvalidValue> {
+        let text = text.into();
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return Err(InvalidValue::new("a notice is empty"));
+        }
+        if trimmed.chars().count() > NOTICE_MAX {
+            return Err(InvalidValue::new(format!(
+                "a notice is longer than {NOTICE_MAX} characters"
+            )));
+        }
+        if trimmed.split('\n').count() > NOTICE_LINES_MAX {
+            return Err(InvalidValue::new(format!(
+                "a notice has more than {NOTICE_LINES_MAX} lines"
+            )));
+        }
+        if trimmed.chars().any(|c| c.is_control() && c != '\n') {
+            return Err(InvalidValue::new(
+                "a notice contains control characters other than line breaks",
+            ));
+        }
+        Ok(Self(trimmed.to_owned()))
+    }
+
+    /// The notice as text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+string_conversions!(NoticeText);
+
+impl fmt::Debug for NoticeText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "NoticeText({} chars)", self.0.chars().count())
+    }
+}
+
 /// The chat channel a puppet says a line on (`puppet.act` `say`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1504,6 +1556,25 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn notice_keeps_its_lines() {
+        let notice = NoticeText::new(" Test phase\nMay be wiped \n").unwrap();
+        assert_eq!(notice.as_str(), "Test phase\nMay be wiped");
+        assert!(NoticeText::new("z".repeat(NOTICE_MAX)).is_ok());
+        assert!(NoticeText::new(["z"; NOTICE_LINES_MAX].join("\n")).is_ok());
+        for refused in [
+            "",
+            " \n ",
+            "a\tb",
+            "a\r\nb",
+            &"z".repeat(NOTICE_MAX + 1),
+            &["z"; NOTICE_LINES_MAX + 1].join("\n"),
+        ] {
+            let refused = json!(refused);
+            assert!(serde_json::from_value::<NoticeText>(refused).is_err());
+        }
+    }
 
     #[test]
     fn account_ref_id_or_name() {

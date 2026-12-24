@@ -194,6 +194,11 @@ impl Claims {
         self.claims.get(key)
     }
 
+    /// Every template's key, in order.
+    pub fn keys(&self) -> impl Iterator<Item = &str> {
+        self.claims.keys().map(String::as_str)
+    }
+
     /// How many claims there are.
     #[must_use]
     pub fn len(&self) -> usize {

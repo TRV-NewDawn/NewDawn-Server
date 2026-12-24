@@ -75,12 +75,26 @@ everywhere.
    each sign-up for your approval, add `--approval on` or set `auth.approval: true`; it shows in
    `trvctl account pending` as `signup-<id>`. A sign-up not finished within
    `auth.signup_window` (15 minutes) lapses and frees its username; `trvctl account list` shows
-   one in progress as "(signing up)". trvd's web page shows a sign-up form only with
-   `auth.web_signup: true`.
+   one in progress as "(signing up)".
+
+   trvd's web page (`auth.public_url`) takes sign-ups too with `auth.web_signup: true`, at `/join`,
+   and follows `trvctl auth signup` at once. By invite, players sign up in the game's login window
+   or on the page. Open, they sign up on the page alone, and the login window takes only existing
+   logins and setup codes; without `auth.web_signup` an open sign-up stays in the login window.
+   Each address gets 10 sign-ups an hour, refused ones counted.
 5. Accounts from before the switch keep their profiles: `trvctl account setup-code <account>`
    gives a one-use code that the player types in the box after a new username and password.
    `trvctl account password-reset <account>` gives the same kind of code for a forgotten
-   password (one day by default).
+   password (one day by default). With `auth.web_signup: true` both also work at `/join`.
+6. On the web page a player signs in with its login name and password. It sees its account and its
+   game logins, signs out everywhere, changes its name in game and its password, downloads its data
+   and deletes its account. It cannot delete the account while it plays or while a ban, mute or
+   trade block is in force. The audit log has each change (`trvctl audit tail`). `trvctl auth
+   revoke` and `trvctl account deny` end its sign-ins on the page too. Browsers keep that sign-in
+   only over HTTPS.
+7. `trvctl server notice "Test phase: accounts may be wiped."` puts a notice on the web page's
+   sign-in and sign-up pages at once, up to 500 characters on 6 lines, and `trvctl server notice
+   --clear` takes it off. It survives a restart.
 
 A crash report from the game still goes to the game's own crash server, with the LibreTRV account
 id as its user id.

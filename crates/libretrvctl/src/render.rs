@@ -9,7 +9,7 @@ use libretrv_admin::results::{
     ClubSummary, CollectionListReport, CollectionReport, CornerstoneImported, DungeonList,
     DungeonPlaced, DungeonSummary, Given, HeldItem, Histogram, ImportStatus, InventoryReport,
     ItemMatch, ItemMatches, MadeItem, MasteryProgress, MasteryReport, MessageCount, Metrics,
-    NetBytes, NetReport, ObjectPlaced, OutboxCounts, PendingLogin, ProfileResetReport,
+    NameMatches, NetBytes, NetReport, ObjectPlaced, OutboxCounts, PendingLogin, ProfileResetReport,
     ProtectedArea, PuppetStatus, ServerStatus, TelemetryReport, WorldAssignment,
     WorldProtectionReport, WorldPvpReport, WorldRegenReport, WorldResetReport, WorldSummary,
     WorldTravel, ZoneReport,
@@ -849,9 +849,15 @@ pub(crate) fn auth_status(
     } else {
         format!(" ({} switched by an admin)", status.switched.join(", "))
     };
+    let place = match (status.signup.as_str(), status.web_signup) {
+        ("off", _) => "",
+        ("open", true) => " on the web page",
+        (_, true) => " in game or on the web page",
+        (_, false) => " in game",
+    };
     writeln!(
         out,
-        "auth {}: sign-up {}, approval {}{switched}; key exchange {}\n{} login(s), {} waiting \
+        "auth {}: sign-up {}{place}, approval {}{switched}; key exchange {}\n{} login(s), {} waiting \
          for approval, {} live ticket(s)",
         status.mode,
         status.signup,
@@ -1887,6 +1893,23 @@ pub(crate) fn item_matches(out: &mut dyn Write, found: &ItemMatches) -> io::Resu
     Ok(())
 }
 
+/// `names`.
+pub(crate) fn name_matches(out: &mut dyn Write, found: &NameMatches) -> io::Result<()> {
+    if found.names.is_empty() {
+        return writeln!(out, "no name matches");
+    }
+    let mut table = Table::new(["NAME", "TEXT"]);
+    for found in &found.names {
+        table.row([found.name.clone(), or_dash(found.text.as_deref())]);
+    }
+    table.write(out)?;
+    let shown = found.names.len();
+    if usize::try_from(found.total).unwrap_or(usize::MAX) > shown {
+        writeln!(out, "{shown} of {} matches shown", found.total)?;
+    }
+    Ok(())
+}
+
 /// The numbered list of items to choose from; `more` when there were more than it lists.
 pub(crate) fn item_choices(
     out: &mut dyn Write,
@@ -2192,7 +2215,7 @@ pub(crate) fn announced(
     writeln!(out, "the line went to {} player(s)", announced.players)
 }
 
-/// `server state`, `lock`, `unlock`, `motd` and `shutdown`.
+/// `server state`, `lock`, `unlock`, `motd`, `notice` and `shutdown`.
 pub(crate) fn server_state(
     out: &mut dyn Write,
     state: &libretrv_admin::results::ServerState,
@@ -2206,6 +2229,13 @@ pub(crate) fn server_state(
     match &state.motd {
         Some(motd) => writeln!(out, "message of the day: {}", clean(motd))?,
         None => writeln!(out, "message of the day: none")?,
+    }
+    match &state.notice {
+        Some(notice) => {
+            let lines: Vec<String> = notice.lines().map(clean).collect();
+            writeln!(out, "account site notice: {}", lines.join("\n  "))?;
+        }
+        None => writeln!(out, "account site notice: none")?,
     }
     match &state.shutdown {
         Some(shutdown) => {
@@ -2292,6 +2322,37 @@ pub(crate) fn backup(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn auth_status_says_where_players_sign_up() {
+        for (mode, web_signup, line) in [
+            ("open", true, "sign-up open on the web page, approval off;"),
+            ("open", false, "sign-up open in game, approval off;"),
+            (
+                "invite",
+                true,
+                "sign-up invite in game or on the web page, approval off;",
+            ),
+            ("invite", false, "sign-up invite in game, approval off;"),
+            ("off", true, "sign-up off, approval off;"),
+        ] {
+            let status = libretrv_admin::results::AuthStatus {
+                mode: "libre".into(),
+                signup: mode.into(),
+                approval: false,
+                web_signup,
+                switched: Vec::new(),
+                key_exchange: "off".into(),
+                logins: 0,
+                awaiting: 0,
+                live_tickets: 0,
+            };
+            let mut out = Vec::new();
+            auth_status(&mut out, &status).unwrap();
+            let out = String::from_utf8(out).unwrap();
+            assert!(out.contains(line), "{out}");
+        }
+    }
 
     #[test]
     fn item_reports_list_their_slots() {

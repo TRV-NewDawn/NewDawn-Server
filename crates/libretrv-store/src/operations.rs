@@ -1,6 +1,6 @@
 //! Admin operations on a whole account: restore a snapshot of its profile, export everything
-//! the store holds about it, and erase it on request. Also a claim given to many accounts at
-//! once.
+//! the store holds about it, and erase it on request. Also what a player downloads of its own
+//! account, and a claim given to many accounts at once.
 
 use rusqlite::{Connection, OptionalExtension, params, types::ValueRef};
 use serde_json::{Map, Value, json};
@@ -14,6 +14,7 @@ use crate::error::{Result, StoreError};
 use crate::ids::AccountId;
 use crate::items::{self, ItemRow};
 use crate::ledger::ItemSource;
+use crate::moderation::SanctionKind;
 use crate::profile::{
     self, CANONICAL_FORMAT, Character, CollectionEntry, InventoryItem, ProfileMeta, Profiles,
 };
@@ -36,6 +37,37 @@ const SECRET_COLUMNS: [&str; 1] = ["password_hash"];
 const SETUP_CODE_ACCOUNT: (&str, &str) = ("auth_codes", "account_id");
 /// The tables never exported: login tickets and codes, which are credentials.
 const SECRET_TABLES: [&str; 2] = ["auth_tickets", "auth_codes"];
+/// What a player downloads of its own account ([`Store::export_for_player`]): each table, the
+/// column naming the account, and a column naming another player, which is left out.
+const PLAYER_TABLES: [(&str, &str, Option<&str>); 27] = [
+    ("account_entitlements", "account_id", None),
+    ("account_logins", "account_id", None),
+    ("board_scores", "account_id", None),
+    ("characters", "account_id", None),
+    ("claims", "account_id", None),
+    ("club_donations", "account_id", None),
+    ("club_members", "account_id", None),
+    ("code_redemptions", "account_id", None),
+    ("collections", "account_id", None),
+    ("contest_standings", "account_id", None),
+    ("cornerstone_slots", "account_id", None),
+    ("cornerstones", "account_id", None),
+    ("inventory", "account_id", None),
+    ("item_ledger", "account_id", None),
+    ("items", "account_id", None),
+    ("login_addresses", "account_id", None),
+    ("market_listings", "account_id", Some("buyer")),
+    ("market_log", "account_id", None),
+    ("name_colours", "account_id", None),
+    ("placed_objects", "owner_id", None),
+    ("player_metrics", "account_id", None),
+    ("profile_meta", "account_id", None),
+    ("referrals", "account_id", Some("inviter_id")),
+    ("titles", "account_id", None),
+    ("wallet_ledger", "account_id", None),
+    ("wallets", "account_id", None),
+    ("world_likes", "account_id", None),
+];
 /// A blob longer than this is exported as its length and SHA-256 (a cornerstone's voxels).
 const BLOB_INLINE: usize = 1024;
 
@@ -79,8 +111,15 @@ fn account_columns(conn: &Connection) -> Result<Vec<(String, String, bool)>> {
     Ok(columns.collect::<rusqlite::Result<_>>()?)
 }
 
-/// The rows of `table` whose `column` is `account`, each an object by column name.
-fn rows_of(conn: &Connection, table: &str, column: &str, account: AccountId) -> Result<Vec<Value>> {
+/// The rows of `table` whose `column` is `account`, each an object by column name, without the
+/// column `dropped`.
+fn rows_of(
+    conn: &Connection,
+    table: &str,
+    column: &str,
+    account: AccountId,
+    dropped: Option<&str>,
+) -> Result<Vec<Value>> {
     let mut statement = conn.prepare(&format!("SELECT * FROM {table} WHERE {column} = ?1"))?;
     let names: Vec<String> = statement
         .column_names()
@@ -92,7 +131,7 @@ fn rows_of(conn: &Connection, table: &str, column: &str, account: AccountId) -> 
     while let Some(row) = rows.next()? {
         let mut object = Map::new();
         for (index, name) in names.iter().enumerate() {
-            if SECRET_COLUMNS.contains(&name.as_str()) {
+            if SECRET_COLUMNS.contains(&name.as_str()) || dropped == Some(name.as_str()) {
                 continue;
             }
             let value = match row.get_ref(index)? {
@@ -129,7 +168,7 @@ impl Store {
             if SECRET_TABLES.contains(&table.as_str()) {
                 continue;
             }
-            let rows = rows_of(conn, &table, &column, account)?;
+            let rows = rows_of(conn, &table, &column, account, None)?;
             if !rows.is_empty() {
                 tables.insert(format!("{table}.{column}"), Value::Array(rows));
             }
@@ -149,10 +188,55 @@ impl Store {
         }))
     }
 
+    /// What `account`'s player downloads of it, as JSON: the account and, by table, its own rows
+    /// of `PLAYER_TABLES`, with no other player's id and nothing the admins wrote about it.
+    pub fn export_for_player(&mut self, account: AccountId) -> Result<Value> {
+        let found = self
+            .accounts()
+            .get(account)?
+            .ok_or(StoreError::AccountNotFound(account))?;
+        let mut tables = Map::new();
+        for (table, column, dropped) in PLAYER_TABLES {
+            let rows = rows_of(&self.conn, table, column, account, dropped)?;
+            if !rows.is_empty() {
+                tables.insert(table.to_owned(), Value::Array(rows));
+            }
+        }
+        let format = |at| crate::ts::format(at).ok();
+        Ok(json!({
+            "account": {
+                "id": account.0,
+                "display_name": found.display_name,
+                "created_at": format(found.created_at),
+                "last_login": found.last_login.and_then(format),
+            },
+            "exported_at": format(crate::ts::now()),
+            "tables": tables,
+        }))
+    }
+
     /// Erases `account` in one transaction with `actor`'s audit row: each balance
     /// closed in the ledger, its own rows deleted, the others kept or emptied, and the account
     /// left nameless and denied.
     pub fn erase_account(&mut self, actor: Actor, account: AccountId) -> Result<EraseReport> {
+        self.erase(actor, account, "")
+    }
+
+    /// Erases `account` as [`Store::erase_account`] does, as its player asked on the account page
+    /// (the audit row says so); `None`, with nothing erased, while a ban, a mute or a trade block
+    /// of it is in force.
+    pub fn erase_own_account(&mut self, account: AccountId) -> Result<Option<EraseReport>> {
+        let now = crate::ts::now();
+        for kind in [SanctionKind::Ban, SanctionKind::Mute, SanctionKind::Trade] {
+            if !self.moderation().in_force(account, kind, now)?.is_empty() {
+                return Ok(None);
+            }
+        }
+        let by = "by its player on the account page; ";
+        self.erase(Actor::server(), account, by).map(Some)
+    }
+
+    fn erase(&mut self, actor: Actor, account: AccountId, by: &str) -> Result<EraseReport> {
         let tx = self.conn.transaction()?;
         accounts::ensure_exists(&tx, account)?;
         tx.pragma_update(None, "defer_foreign_keys", "ON")?;
@@ -196,7 +280,7 @@ impl Store {
             [account],
         )?;
         let note = format!(
-            "{} rows deleted, {} emptied, {} kept under the id",
+            "{by}{} rows deleted, {} emptied, {} kept under the id",
             report.deleted, report.emptied, report.kept
         );
         audit::note(&tx, actor, ERASE_ACTION, &account.audit_target(), &note)?;
@@ -384,5 +468,60 @@ impl crate::Claims<'_> {
         audit::note(&tx, actor, GIFT_ALL_ACTION, "accounts", note)?;
         tx.commit()?;
         Ok(seqs)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// What names an account and a player does not download ([`PLAYER_TABLES`]): what others wrote
+    /// about it, what names other players, credentials, and copies of what it does download.
+    const KEPT_BACK: [(&str, &str); 21] = [
+        ("account_notes", "account_id"),
+        ("address_bans", "account_id"),
+        ("auth_codes", "account_id"),
+        ("auth_codes", "inviter_id"),
+        ("auth_tickets", "account_id"),
+        ("club_accounts", "account_id"),
+        ("club_blocks", "account_id"),
+        ("club_fixtures", "placed_by"),
+        ("club_heroes", "summoner"),
+        ("club_zone_builders", "account_id"),
+        ("friends", "account_id"),
+        ("friends", "other_id"),
+        ("import_staging", "account_id"),
+        ("market_listings", "buyer"),
+        ("profile_snapshots", "account_id"),
+        ("referrals", "inviter_id"),
+        ("sanctions", "account_id"),
+        ("spam_reports", "reported_id"),
+        ("spam_reports", "reporter_id"),
+        ("trade_log", "account_a"),
+        ("trade_log", "account_b"),
+    ];
+
+    /// A new column naming an account must be put in one list or the other.
+    #[test]
+    fn every_account_column_is_downloaded_or_kept_back() {
+        let store = Store::open_in_memory().unwrap();
+        let mut decided: Vec<(String, String)> = PLAYER_TABLES
+            .iter()
+            .map(|&(table, column, _)| (table, column))
+            .chain(KEPT_BACK)
+            .map(|(table, column)| (table.to_owned(), column.to_owned()))
+            .collect();
+        decided.sort();
+        let columns: Vec<_> = account_columns(&store.conn)
+            .unwrap()
+            .into_iter()
+            .map(|(table, column, _)| (table, column))
+            .collect();
+        assert_eq!(columns, decided);
+        for (table, _, dropped) in PLAYER_TABLES {
+            for (of, column) in KEPT_BACK {
+                assert!(of != table || dropped == Some(column), "{table}.{column}");
+            }
+        }
     }
 }

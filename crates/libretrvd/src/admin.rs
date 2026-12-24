@@ -47,6 +47,7 @@ use crate::world_threads::SEAT_WAIT;
 mod auth;
 mod grants;
 mod moderation;
+mod names;
 mod operations;
 mod renames;
 
@@ -1580,7 +1581,7 @@ impl Backend {
                 }
                 to_result(&summary(&account))
             }
-            Request::AuthTicket(params) => self.auth_ticket(params).await,
+            Request::AuthTicket(params) => self.auth_ticket(actor, params).await,
             Request::AuthRevoke(params) => self.auth_revoke(actor, params).await,
             Request::AccountBan(params) => {
                 let (account, reason) = (params.account, params.reason);
@@ -1640,6 +1641,7 @@ impl Backend {
             Request::ReportsResolve(params) => self.resolve(actor, params).await,
             Request::ServerSay(params) => self.say(actor, params).await,
             Request::ServerMotd(params) => self.motd(actor, params).await,
+            Request::ServerNotice(params) => self.notice(actor, params).await,
             Request::ServerLock(params) => self.lock(actor, params).await,
             Request::ServerShutdown(params) => self.shutdown(actor, params).await,
             Request::ServerState => to_result(&self.server_state().await?),
@@ -2519,6 +2521,9 @@ impl Backend {
                         }
                     })?;
                 info!(%actor, mode, world = %report.world, "a PvP match opened by an admin");
+                let note = format!("mode:{mode} map:{} kills:{}", report.map, report.kills);
+                self.audit_target(actor, "pvp.open", format!("world:{}", report.world.0), note)
+                    .await;
                 to_result(&report)
             }
             Request::PvpShow => to_result(&crate::travel::pvp_reports(&self.shared).await),
@@ -2622,6 +2627,7 @@ impl Backend {
                     ItemSearchKind::Gem => ItemKind::Gem,
                     ItemSearchKind::Equipment => ItemKind::Equipment,
                     ItemSearchKind::Holdable => ItemKind::Holdable,
+                    ItemSearchKind::Placeable => ItemKind::Placeable,
                 };
                 let limit = usize::try_from(params.limit.unwrap_or(ITEM_SEARCH_LIMIT))
                     .unwrap_or(usize::MAX);
@@ -2657,6 +2663,7 @@ impl Backend {
                     total: u32::try_from(found.total).unwrap_or(u32::MAX),
                 })
             }
+            Request::NameSearch(params) => self.name_search(params).await,
             Request::AuditTail(params) => {
                 let n = usize::try_from(params.n).unwrap_or(usize::MAX);
                 let prefix = params.action_prefix;
@@ -3109,7 +3116,12 @@ impl Backend {
     /// Writes the audit row of a change to account `id`'s world, logging a failure (as
     /// `world.tp` does).
     async fn audit_account(&self, actor: Actor, action: &'static str, id: AccountId, note: String) {
-        let target = format!("account:{}", id.0);
+        self.audit_target(actor, action, format!("account:{}", id.0), note)
+            .await;
+    }
+
+    /// [`Backend::audit_account`] on any `target`.
+    async fn audit_target(&self, actor: Actor, action: &'static str, target: String, note: String) {
         let written = self
             .store(move |store| Ok(audit(store, actor, action, &target, &note)?))
             .await;

@@ -6,12 +6,78 @@ mod support;
 use libretrv_client::TestIdentity;
 use libretrv_codec::{LocalTicket, verify_signed_ticket};
 use libretrv_store::auth::{CodeKind, NewCode, digest};
-use libretrv_store::{Actor, LIBRE_ID_BASE, Store};
+use libretrv_store::{AccountId, Actor, LIBRE_ID_BASE, Store};
 use support::e2e::{config_for, login_with};
-use support::web::{get, post};
+use support::web::{Browser, get, get_with, post, post_with};
 use support::*;
 
 const TICKET_KEY: [u8; libretrv_codec::SIGNING_KEY_LEN] = [9; libretrv_codec::SIGNING_KEY_LEN];
+
+/// The fields of the sign-up form, with a code or, as open sign-up has it, without one.
+fn sign_up(code: &str, login: &str) -> String {
+    let code = match code {
+        "" => String::new(),
+        code => format!("code={code}&"),
+    };
+    format!("{code}login={login}&password=correct+horse&password2=correct+horse")
+}
+
+/// What the login window posts.
+fn window(login: &str, password: &str) -> String {
+    format!("username={login}&password={password}&channel=131")
+}
+
+/// A whole account of login name and name `name`, with the password "old horse 1"; its invite
+/// `code` first, when it signs up with one.
+fn whole_account(store: &mut Store, name: &str, code: Option<[u8; 32]>) -> AccountId {
+    use argon2::PasswordHasher;
+    use libretrv_store::auth::{Admission, SignUp};
+
+    let hash = argon2::Argon2::default()
+        .hash_password_with_salt(b"old horse 1", &[7; 16])
+        .unwrap()
+        .to_string();
+    let sign_up = SignUp {
+        login_name: name,
+        password_hash: &hash,
+        code,
+        admission: Admission {
+            open: true,
+            invites: true,
+            approval: false,
+        },
+    };
+    let made = store.auth().sign_up(Actor::server(), &sign_up).unwrap();
+    let named = store
+        .accounts()
+        .choose_name(Actor::server(), made.account(), name);
+    named.unwrap().unwrap();
+    made.account()
+}
+
+/// A server with the account page and, account 1, "Newbie" of [`whole_account`].
+async fn with_newbie() -> Harness {
+    Harness::start_with(Options {
+        auth: Some(libretrvd::AuthSettings::libre(&TICKET_KEY).with_web_signup()),
+        prepare: Some(Box::new(|store| {
+            whole_account(store, "Newbie", None);
+        })),
+        ..Options::default()
+    })
+    .await
+}
+
+/// "Newbie" in the game, through the login window.
+async fn play(harness: &Harness) -> libretrv_client::Session {
+    let answer = post(
+        harness.auth_addr(),
+        "/auth/v1_2",
+        &window("Newbie", "old+horse+1"),
+    )
+    .await;
+    let config = config_for(TestIdentity::issued(&answer.body).unwrap());
+    login_with(harness.as_addr(), config).await
+}
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn login_endpoint_matches_client() {
@@ -42,8 +108,10 @@ async fn login_endpoint_matches_client() {
     let form =
         format!("code=7kq2+m9xd+4rtv+8wzl&login=Newbie&password={password}&password2={password}");
     let signed_up = post(endpoint, "/register", &form).await;
-    assert_eq!(signed_up.status, 200, "{}", signed_up.body);
-    assert!(signed_up.body.contains("Your account is made"));
+    assert_eq!(signed_up.status, 303, "{}", signed_up.body);
+    assert_eq!(signed_up.header("location"), Some("/?done=made"));
+    let page = get(endpoint, "/?done=made").await;
+    assert!(page.body.contains("Your account is made. Log in with it"));
 
     // The login window's post: a ticket trvd signed, its email the login name, bound to the
     // asker's address, that logs in to a world.
@@ -92,9 +160,6 @@ async fn invite_spent_once_and_audited() {
     .await;
     let endpoint = harness.auth_addr();
     let mut admin = harness.admin().await;
-    let sign_up = |code: &str, login: &str| {
-        format!("code={code}&login={login}&password=correct+horse&password2=correct+horse")
-    };
 
     // An invite of one use takes one sign-up.
     let invite: CodeIssued = admin
@@ -107,10 +172,10 @@ async fn invite_spent_once_and_audited() {
         .await
         .unwrap();
     let first = post(endpoint, "/register", &sign_up(&invite.code, "First")).await;
-    assert_eq!(first.status, 200, "{}", first.body);
+    assert_eq!(first.header("location"), Some("/?done=made"));
     let again = post(endpoint, "/register", &sign_up(&invite.code, "Second")).await;
     assert_eq!(again.status, 400);
-    assert!(again.body.contains("the code is not valid"));
+    assert!(again.body.contains("The code is not valid."));
 
     // Open sign-up with approval: a sign-up waits, its right password gets a ticket whose AS login
     // waits in the pending queue (crate::signup), and allow-pending lets it in.
@@ -123,7 +188,7 @@ async fn invite_spent_once_and_audited() {
         .unwrap();
     assert_eq!((status.signup.as_str(), status.approval), ("open", true));
     let waiting = post(endpoint, "/register", &sign_up("", "Waiting")).await;
-    assert!(waiting.body.contains("waits for the admin's approval"));
+    assert_eq!(waiting.header("location"), Some("/?done=waiting"));
     let login = "username=Waiting&password=correct+horse&channel=131";
     let held = post(endpoint, "/auth/v1_2", login).await;
     assert_eq!(held.status, 200);
@@ -156,7 +221,7 @@ async fn invite_spent_once_and_audited() {
         .await
         .unwrap();
     let set = post(endpoint, "/register", &sign_up(&setup.code, "OldHand")).await;
-    assert!(set.body.contains("Your login is set"), "{}", set.body);
+    assert_eq!(set.header("location"), Some("/?done=set"), "{}", set.body);
     let accounts: Vec<AccountSummary> = admin.call_as(&Request::AccountList).await.unwrap();
     let veteran = accounts
         .iter()
@@ -248,57 +313,35 @@ async fn lapsed_sign_up_frees_name() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn reset_code_sets_password() {
-    use argon2::PasswordHasher;
     use libretrv_admin::results::CodeIssued;
-    use libretrv_admin::{AccountId, AccountRef, Request, SetupCodeParams};
+    use libretrv_admin::{AccountRef, Request, SetupCodeParams};
     use libretrv_client::Event;
-    use libretrv_store::auth::{Admission, SignUp};
 
-    // A whole account with its name and its first password.
-    let prepare: Prepare = Box::new(|store| {
-        let hash = argon2::Argon2::default()
-            .hash_password_with_salt(b"old horse 1", &[7; 16])
-            .unwrap()
-            .to_string();
-        let open = Admission {
-            open: true,
-            invites: true,
-            approval: false,
-        };
-        let sign_up = SignUp {
-            login_name: "Newbie",
-            password_hash: &hash,
-            code: None,
-            admission: open,
-        };
-        let made = store.auth().sign_up(Actor::server(), &sign_up).unwrap();
-        let named = store
-            .accounts()
-            .choose_name(Actor::server(), made.account(), "Newbie");
-        named.unwrap().unwrap();
-    });
     let harness = Harness::start_with(Options {
         auth: Some(libretrvd::AuthSettings::libre(&TICKET_KEY)),
-        prepare: Some(prepare),
+        prepare: Some(Box::new(|store| {
+            whole_account(store, "Newbie", None);
+        })),
         ..Options::default()
     })
     .await;
     let endpoint = harness.auth_addr();
 
-    // auth.web_signup is off by default: the page has the password form and no sign-up.
+    // auth.web_signup is off by default: the page signs in and does not sign up.
     let page = get(endpoint, "/").await;
     assert_eq!(page.status, 200);
-    assert!(page.body.contains("action=\"/password\""));
-    assert!(!page.body.contains("action=\"/register\""));
-    let form = "code=&login=Other&password=correct+horse&password2=correct+horse";
-    assert_eq!(post(endpoint, "/register", form).await.status, 404);
+    assert!(page.body.contains("action=\"/signin\""));
+    assert!(!page.body.contains("/join"));
+    assert_eq!(get(endpoint, "/join").await.status, 404);
+    let form = sign_up("", "Other");
+    assert_eq!(post(endpoint, "/register", &form).await.status, 404);
 
     // `trvctl account password-reset`: with its code live, the login name and a new password get
     // a ticket whose login waits for the code in the name box, which sets the new password.
     let mut admin = harness.admin().await;
     let reset: CodeIssued = admin
         .call_as(&Request::AccountSetupCode(SetupCodeParams {
-            account: AccountRef::Id(AccountId(1)),
+            account: AccountRef::Id(libretrv_admin::AccountId(1)),
             days: Some(1),
         }))
         .await
@@ -325,4 +368,550 @@ async fn reset_code_sets_password() {
     assert!(again.body.contains("<accountStatus>ACTIVE</accountStatus>"));
     let old = "username=Newbie&password=old+horse+1&channel=131";
     assert_eq!(post(endpoint, "/auth/v1_2", old).await.status, 401);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn page_signs_in_and_guards_its_forms() {
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+
+    let mut browser = Browser::new(endpoint);
+    let wrong = "login=Newbie&password=wrong+horse";
+    let refused = browser.post("/signin", wrong).await;
+    assert_eq!(refused.status, 401);
+    assert!(refused.body.contains("id=\"signin-password-error\""));
+    assert!(refused.header("set-cookie").is_none());
+    let unknown = browser.post("/signin", "login=Zq&password=wrong+horse");
+    assert_eq!(unknown.await.status, 401);
+
+    let right = "login=newbie&password=old+horse+1";
+    let answer = browser.post("/signin", right).await;
+    assert_eq!((answer.status, answer.header("location")), (303, Some("/")));
+    let cookie = answer.header("set-cookie").unwrap();
+    let (value, attributes) = cookie.split_once("; ").unwrap();
+    assert_eq!(value.strip_prefix("__Host-trv=").unwrap().len(), 64);
+    assert_eq!(attributes, "Path=/; Secure; HttpOnly; SameSite=Strict");
+    let page = browser.get("/").await;
+    assert_eq!(page.status, 200);
+    assert!(page.body.contains("<h1>Newbie</h1>"));
+    assert!(page.body.contains("Not playing"));
+    assert!(!page.body.contains("<script") && !page.body.contains("Forgot your password?"));
+
+    // A form without the page's token, or with another one, changes nothing.
+    for body in ["name=Renamed", "csrf=00&name=Renamed"] {
+        let refused = browser.post("/name", body).await;
+        assert_eq!(refused.status, 403, "{body}");
+    }
+    // Nor does a form another site posts, a sign-in among them; the game's login window sends no
+    // such header and is not asked.
+    let csrf = browser.csrf().await;
+    let form = format!("csrf={csrf}&name=Renamed");
+    for site in ["cross-site", "same-site"] {
+        let headers = [
+            ("Cookie", browser.cookie.as_str()),
+            ("Sec-Fetch-Site", site),
+        ];
+        for (path, body) in [
+            ("/name", form.as_str()),
+            ("/signin", right),
+            ("/register", ""),
+        ] {
+            let refused = post_with(endpoint, path, &headers, body).await;
+            assert_eq!(refused.status, 403, "{site} {path}");
+        }
+        let game = window("Newbie", "old+horse+1");
+        let answer = post_with(endpoint, "/auth/v1_2", &headers, &game).await;
+        assert_eq!(answer.status, 200);
+    }
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let account = store.accounts().get(AccountId(1)).unwrap().unwrap();
+    assert_eq!(account.display_name.as_deref(), Some("Newbie"));
+
+    // What a form did is told by trvd's own words, and not for a link on another site.
+    let told = browser.get("/?done=name").await;
+    assert!(told.body.contains("Your name in game is changed."));
+    let made_up = browser.get("/?done=Zq%20made%20up").await;
+    assert!(!made_up.body.contains("class=\"notice"));
+    let from_elsewhere = [("Sec-Fetch-Site", "cross-site")];
+    let linked = get_with(endpoint, "/?done=deleted", &from_elsewhere).await;
+    assert!(!linked.body.contains("Your account is deleted"));
+
+    // Signing out ends the sign-in, not just the cookie.
+    let before = browser.cookie.clone();
+    let out = browser.submit("/signout", "").await;
+    assert_eq!(out.header("location"), Some("/?done=signed-out"));
+    assert!(out.header("set-cookie").unwrap().contains("Max-Age=0"));
+    browser.cookie = before;
+    assert!(!browser.is_signed_in().await);
+    let late = browser.post("/name", &form).await;
+    assert_eq!(late.status, 401);
+    assert!(late.body.contains("action=\"/signin\""));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sign_ins_end_with_the_password_a_revoke_and_a_deny() {
+    use libretrv_admin::{AccountParams, AccountRef, Request};
+
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+    let newbie = AccountParams {
+        account: AccountRef::Id(libretrv_admin::AccountId(1)),
+    };
+
+    // A password change keeps its browser under a new sign-in and ends the other browser, the
+    // tickets and the session in the game.
+    let mut here = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let there = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let player = play(&harness).await;
+    harness.wait_for_sessions(1).await;
+    let page = here.get("/").await.body;
+    assert!(page.contains("class=\"plate in\""), "{page}");
+    assert!(page.contains("now in the hub"), "{page}");
+    assert!(page.contains("<td data-label=\"Made\">"), "{page}");
+    for (fields, field) in [
+        ("new_password=short&new_password2=short", "new_password"),
+        (
+            "new_password=new+horse+2&new_password2=new+horse+3",
+            "new_password2",
+        ),
+        (
+            "new_password=new+horse+2&new_password2=new+horse+2",
+            "password",
+        ),
+    ] {
+        let form = format!("password=wrong+horse&{fields}");
+        let refused = here.submit("/password", &form).await;
+        assert!(matches!(refused.status, 400 | 401));
+        let error = format!("id=\"password-{field}-error\"");
+        assert!(refused.body.contains(&error), "{field}");
+        assert!(refused.body.contains("<details class=\"change\" open>"));
+    }
+    let before = here.cookie.clone();
+    let form = "password=old+horse+1&new_password=new+horse+2&new_password2=new+horse+2";
+    let changed = here.submit("/password", form).await;
+    assert_eq!(changed.header("location"), Some("/?done=password"));
+    assert_ne!(here.cookie, before);
+    assert!(here.is_signed_in().await);
+    assert!(!there.is_signed_in().await);
+    let mut old = Browser::new(endpoint);
+    old.cookie = before;
+    assert!(!old.is_signed_in().await);
+    harness.wait_for_sessions(0).await;
+    drop(player);
+    let page = here.get("/").await.body;
+    assert!(page.contains("No game login is open."), "{page}");
+
+    // Signing out everywhere ends the other browser and the tickets, not this one.
+    let there = Browser::signed_in(endpoint, "Newbie", "new+horse+2").await;
+    let game = window("Newbie", "new+horse+2");
+    assert_eq!(post(endpoint, "/auth/v1_2", &game).await.status, 200);
+    let out = here.submit("/signout-everywhere", "").await;
+    assert_eq!(out.header("location"), Some("/?done=everywhere"));
+    assert!(here.is_signed_in().await && !there.is_signed_in().await);
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let now = time::OffsetDateTime::now_utc();
+    let live = store.auth().live_tickets(Some(AccountId(1)), now).unwrap();
+    assert!(live.is_empty());
+
+    // Each of the two is in the audit log as the player's.
+    for action in ["auth.password", "auth.revoke"] {
+        let audit = store.audit().tail(1, Some(action)).unwrap();
+        assert_eq!(audit[0].target.as_deref(), Some("account:1"));
+        let note = audit[0].note.as_deref().unwrap();
+        assert!(note.contains("by its player on the account page"), "{note}");
+    }
+
+    // A password set out of the page's sight (a reset code's, say) ends every sign-in.
+    let hash = store.auth().login("Newbie").unwrap().unwrap().password_hash;
+    store
+        .auth()
+        .set_password(Actor::server(), AccountId(1), &hash.replace("m=", "m=0"))
+        .unwrap();
+    assert!(!here.is_signed_in().await);
+    store
+        .auth()
+        .set_password(Actor::server(), AccountId(1), &hash)
+        .unwrap();
+    assert!(!here.is_signed_in().await, "ended, not paused");
+
+    // So do an admin's revoke and deny, and a denied player does not sign in again.
+    let mut admin = harness.admin().await;
+    let here = Browser::signed_in(endpoint, "Newbie", "new+horse+2").await;
+    let revoke = Request::AuthRevoke(newbie.clone());
+    admin.call(&revoke).await.unwrap();
+    assert!(!here.is_signed_in().await);
+    let here = Browser::signed_in(endpoint, "Newbie", "new+horse+2").await;
+    admin.call(&Request::AccountDeny(newbie)).await.unwrap();
+    assert!(!here.is_signed_in().await);
+    let form = "login=Newbie&password=new+horse+2";
+    let refused = Browser::new(endpoint).post("/signin", form).await;
+    assert_eq!(refused.status, 403);
+    assert!(refused.body.contains("This account is turned off"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn player_renames_itself() {
+    let harness = with_newbie().await;
+    harness.allow_and_skip(900_000_000_000_301, "Veteran").await;
+    let mut browser = Browser::signed_in(harness.auth_addr(), "Newbie", "old+horse+1").await;
+    let player = play(&harness).await;
+    harness.wait_for_sessions(1).await;
+    for (name, why) in [
+        ("Zq", "too short"),
+        ("Zq+name", "only letters"),
+        ("veteran", "another player"),
+        ("Newbie", "yours already"),
+    ] {
+        let refused = browser.submit("/name", &format!("name={name}")).await;
+        assert_eq!(refused.status, 400, "{name}");
+        assert!(refused.body.contains("id=\"name-name-error\""), "{name}");
+        assert!(refused.body.contains(why), "{name}");
+    }
+    harness.wait_for_sessions(1).await;
+    let renamed = browser.submit("/name", "name=Zq_Renamed").await;
+    assert_eq!(renamed.header("location"), Some("/?done=name"));
+    assert!(browser.get("/").await.body.contains("<h1>Zq_Renamed</h1>"));
+    harness.wait_for_sessions(0).await;
+    drop(player);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn player_downloads_its_data_alone() {
+    // A veteran whose invite "Newbie" came by, who reported it and is its friend; and a note.
+    let harness = Harness::start_with(Options {
+        auth: Some(libretrvd::AuthSettings::libre(&TICKET_KEY)),
+        prepare: Some(Box::new(|store| {
+            let admin = Actor::Admin { uid: 1, pid: 1 };
+            let veteran = store
+                .accounts()
+                .allow(admin, "900000000000301", Some("Zq_Veteran"))
+                .unwrap()
+                .id;
+            let invite = NewCode {
+                kind: CodeKind::Invite,
+                code: digest("zq invite"),
+                account: None,
+                uses: 1,
+                expires_at: None,
+                note: None,
+                inviter: Some(veteran),
+                claim: None,
+            };
+            store.auth().create_code(admin, &invite).unwrap();
+            let newbie = whole_account(store, "Newbie", Some(digest("zq invite")));
+            store.friends().request(newbie, veteran, 1_000).unwrap();
+            let mut moderation = store.moderation();
+            moderation.report(admin, veteran, newbie).unwrap();
+            moderation
+                .note(admin, newbie, "uid 1", "zq secret note")
+                .unwrap();
+        })),
+        ..Options::default()
+    })
+    .await;
+    let mut browser = Browser::signed_in(harness.auth_addr(), "Newbie", "old+horse+1").await;
+    let file = browser.submit("/data", "").await;
+    assert_eq!(file.status, 200);
+    assert_eq!(
+        file.header("content-disposition"),
+        Some("attachment; filename=\"libretrv-Newbie.json\"")
+    );
+    let data: serde_json::Value = serde_json::from_str(&file.body).unwrap();
+    assert_eq!(data["account"]["display_name"], "Newbie");
+    assert_eq!(data["tables"]["account_logins"][0]["login_name"], "Newbie");
+    assert!(data["tables"]["referrals"][0]["signed_up_at"].is_string());
+    for hidden in [
+        "zq secret note",
+        "argon2",
+        "inviter_id",
+        "reporter_id",
+        "other_id",
+        "Zq_Veteran",
+        "spam_reports",
+    ] {
+        assert!(!file.body.contains(hidden), "{hidden}");
+    }
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let audit = store.audit().tail(1, Some("account.export")).unwrap();
+    assert!(audit[0].target.as_deref().unwrap().starts_with("account:"));
+    let note = audit[0].note.as_deref().unwrap();
+    assert!(note.contains("by its player"), "{note}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn player_deletes_its_account() {
+    use libretrv_admin::{AccountParams, AccountRef, MuteParams, Request};
+
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+    let account = AccountRef::Id(libretrv_admin::AccountId(1));
+    let mut admin = harness.admin().await;
+    let mut browser = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let right = "password=old+horse+1&name=Newbie";
+
+    let other_name = "password=old+horse+1&name=newbie";
+    let refused = browser.submit("/delete", other_name).await;
+    assert_eq!(refused.status, 400);
+    assert!(refused.body.contains("id=\"delete-name-error\""));
+    let refused = browser
+        .submit("/delete", "password=wrong+horse&name=Newbie")
+        .await;
+    assert_eq!(refused.status, 401);
+    assert!(refused.body.contains("id=\"delete-password-error\""));
+
+    let mute = MuteParams {
+        account: account.clone(),
+        reason: "zq secret reason".into(),
+        minutes: Some(120),
+        channel: None,
+    };
+    admin.call(&Request::AccountMute(mute)).await.unwrap();
+    let page = browser.get("/").await.body;
+    assert!(page.contains("No chat, ends <time"), "{page}");
+    assert!(!page.contains("zq secret reason"));
+    assert_eq!(browser.submit("/delete", right).await.status, 409);
+    let unmute = Request::AccountUnmute(AccountParams { account });
+    admin.call(&unmute).await.unwrap();
+
+    let player = play(&harness).await;
+    harness.wait_for_sessions(1).await;
+    let refused = browser.submit("/delete", right).await;
+    assert_eq!(refused.status, 409);
+    assert!(refused.body.contains("while you are in the game"));
+    player.close().await;
+    harness.wait_for_sessions(0).await;
+
+    let other = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let deleted = browser.submit("/delete", right).await;
+    assert_eq!(deleted.header("location"), Some("/?done=deleted"));
+    assert!(!other.is_signed_in().await);
+    let mut store = Store::open(&harness.db_path).unwrap();
+    assert!(store.auth().login("Newbie").unwrap().is_none());
+    let left = store.accounts().get(AccountId(1)).unwrap().unwrap();
+    assert!(left.display_name.is_none() && !left.allowed);
+    let audit = store.audit().tail(1, Some("account.delete")).unwrap();
+    let note = audit[0].note.as_deref().unwrap();
+    assert!(note.starts_with("by its player"), "{note}");
+}
+
+/// Switches sign-up over the admin socket, as `trvctl auth signup` does.
+async fn switch(harness: &Harness, mode: libretrv_admin::SignupMode, approval: bool) {
+    let params = libretrv_admin::AuthSignupParams {
+        mode: Some(mode),
+        approval: Some(approval),
+    };
+    let request = libretrv_admin::Request::AuthSignup(params);
+    let status: libretrv_admin::results::AuthStatus =
+        harness.admin().await.call_as(&request).await.unwrap();
+    assert!(status.web_signup);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn join_page_follows_the_switch() {
+    use libretrv_admin::SignupMode;
+
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+    let register = |login: &'static str| async move {
+        let form = sign_up("", login);
+        post(endpoint, "/register", &form).await
+    };
+    let approved = |login: &str| {
+        let mut store = Store::open(&harness.db_path).unwrap();
+        let login = store.auth().login(login).unwrap();
+        login.map(|login| login.approved)
+    };
+    let link = "<a href=\"/join\">Create an account</a>";
+
+    // By invite, the default: a required code.
+    let page = get(endpoint, "/join").await;
+    assert_eq!(page.status, 200);
+    assert!(page.body.contains("id=\"signup-code\""));
+    assert!(!page.body.contains("id=\"code-code\""));
+    assert!(!page.body.contains("lets each new player in"));
+    assert!(page.body.contains("Or sign up in the game"));
+    assert!(get(endpoint, "/").await.body.contains(link));
+    let refused = register("First").await;
+    assert_eq!(refused.status, 400);
+    assert!(refused.body.contains("id=\"signup-code-error\""));
+    assert!(refused.body.contains("value=\"First\""));
+    assert_eq!(approved("First"), None);
+
+    // Open: no code asked, a setup code in a form of its own.
+    switch(&harness, SignupMode::Open, false).await;
+    let page = get(endpoint, "/join").await.body;
+    assert!(!page.contains("id=\"signup-code\""));
+    assert!(page.contains("<details class=\"change\" id=\"code\"><summary>"));
+    assert!(page.contains("id=\"code-code\""));
+    assert!(page.contains("Your first login in the game") && !page.contains(link));
+    let made = register("First").await;
+    assert_eq!(made.header("location"), Some("/?done=made"));
+    assert_eq!(approved("First"), Some(true));
+
+    // With approval the new login waits.
+    switch(&harness, SignupMode::Open, true).await;
+    let page = get(endpoint, "/join").await.body;
+    assert!(page.contains("lets each new player in"));
+    let waits = register("Second").await;
+    assert_eq!(waits.header("location"), Some("/?done=waiting"));
+    assert_eq!(approved("Second"), Some(false));
+    let browser = Browser::signed_in(endpoint, "Second", "correct+horse").await;
+    let page = browser.get("/").await.body;
+    assert!(page.contains("Your account waits for the admin to let you in."));
+
+    // Off: only a setup code.
+    switch(&harness, SignupMode::Off, false).await;
+    let page = get(endpoint, "/join").await.body;
+    assert!(page.contains("Sign-ups are closed"));
+    assert!(!page.contains("id=\"signup-login\""));
+    assert!(page.contains("id=\"code-code\""));
+    assert!(!get(endpoint, "/").await.body.contains(link));
+    let refused = register("Third").await;
+    assert_eq!(refused.status, 403);
+    assert_eq!(approved("Third"), None);
+
+    // Four sign-ups counted so far, the refused ones too: open sign-up takes six more this hour.
+    switch(&harness, SignupMode::Open, false).await;
+    for at in 0..8 {
+        let form = sign_up("", &format!("Burst{at}"));
+        let answer = post(endpoint, "/register", &form).await;
+        assert_eq!(answer.status, if at < 6 { 303 } else { 429 }, "{at}");
+    }
+    assert_eq!(approved("Burst5"), Some(true));
+    assert_eq!(approved("Burst6"), None);
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let audit = store.audit().tail(1, Some("auth.signup")).unwrap();
+    let note = "signed up on the account page by open sign-up";
+    assert!(audit[0].note.as_deref().unwrap().starts_with(note));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn notice_shows_until_cleared() {
+    use libretrv_admin::Request;
+    use libretrv_admin::results::ServerState;
+    use serde_json::json;
+
+    let mut harness = with_newbie().await;
+    let set = async |harness: &Harness, params| {
+        let request = Request::from_method_params("server.notice", Some(params)).unwrap();
+        let state: ServerState = harness.admin().await.call_as(&request).await.unwrap();
+        state.notice
+    };
+    for page in ["/", "/join"] {
+        let page = get(harness.auth_addr(), page).await.body;
+        assert!(!page.contains("aria-label=\"Notice\""));
+    }
+
+    let notice = "Test phase: <b>accounts</b>\n\nmay be wiped & \"reset\"";
+    let kept = set(&harness, json!({"text": notice})).await;
+    assert_eq!(kept.as_deref(), Some(notice));
+    let shown = "<section class=\"site-notice\" aria-label=\"Notice\">\
+<p>Test phase: &lt;b&gt;accounts&lt;/b&gt;</p>\
+<p>may be wiped &amp; &quot;reset&quot;</p></section><section id=\"sign";
+    for page in ["/", "/join"] {
+        assert!(get(harness.auth_addr(), page).await.body.contains(shown));
+    }
+    let wrong = "login=Newbie&password=wrong+horse";
+    let refused = post(harness.auth_addr(), "/signin", wrong).await;
+    assert!(refused.body.contains(shown));
+    let browser = Browser::signed_in(harness.auth_addr(), "Newbie", "old+horse+1").await;
+    assert!(!browser.get("/").await.body.contains("Test phase"));
+
+    // Kept over a restart, until it is cleared.
+    harness.restart().await;
+    let state: ServerState = (harness.admin().await)
+        .call_as(&Request::ServerState)
+        .await
+        .unwrap();
+    assert_eq!(state.notice.as_deref(), Some(notice));
+    assert!(get(harness.auth_addr(), "/").await.body.contains(shown));
+    assert_eq!(set(&harness, json!({})).await, None);
+    for page in ["/", "/join"] {
+        let page = get(harness.auth_addr(), page).await.body;
+        assert!(!page.contains("aria-label=\"Notice\""));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn login_window_signs_up_by_the_mode() {
+    use libretrv_admin::results::CodeIssued;
+    use libretrv_admin::{AccountRef, InviteCreateParams, Request, SetupCodeParams, SignupMode};
+
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+    let mut admin = harness.admin().await;
+    let begun = |login: &str| {
+        let mut store = Store::open(&harness.db_path).unwrap();
+        let login = store.auth().login(login).unwrap();
+        login.is_some_and(|login| login.is_provisional())
+    };
+
+    // By invite, the web page's sign-up on: the login window begins one, as ever.
+    let invite = Request::InviteCreate(InviteCreateParams {
+        uses: 1,
+        days: Some(7),
+        note: None,
+        inviter: None,
+    });
+    let _: CodeIssued = admin.call_as(&invite).await.unwrap();
+    let answer = post(endpoint, "/auth/v1_2", &window("Zq_One", "correct+horse")).await;
+    assert_eq!(answer.status, 200);
+    assert!(begun("Zq_One"));
+
+    // Open, on the web page alone: an unknown name is a wrong password, and leaves no account.
+    switch(&harness, SignupMode::Open, false).await;
+    let unknown = post(endpoint, "/auth/v1_2", &window("Zq_Two", "correct+horse")).await;
+    let wrong = post(endpoint, "/auth/v1_2", &window("Newbie", "wrong+horse")).await;
+    assert_eq!(unknown.status, 401);
+    assert_eq!(
+        (unknown.status, &unknown.headers, &unknown.body),
+        (wrong.status, &wrong.headers, &wrong.body)
+    );
+    let mut store = Store::open(&harness.db_path).unwrap();
+    assert!(store.auth().login("Zq_Two").unwrap().is_none());
+    assert!(store.accounts().get(AccountId(3)).unwrap().is_none());
+
+    // A setup code still works there: it moves the login typed onto its account.
+    let veteran = harness.allow_and_skip(900_000_000_000_301, "Veteran").await;
+    let setup: CodeIssued = admin
+        .call_as(&Request::AccountSetupCode(SetupCodeParams {
+            account: AccountRef::Id(libretrv_admin::AccountId(veteran)),
+            days: None,
+        }))
+        .await
+        .unwrap();
+    let answer = post(endpoint, "/auth/v1_2", &window("OldHand", "correct+horse")).await;
+    assert_eq!(answer.status, 200);
+    let mut config = config_for(TestIdentity::issued(&answer.body).unwrap());
+    // The test client answers each text of the box; the name typed first is refused.
+    config.names = vec!["Zq_Name".into(), setup.code.clone(), "spare".into()];
+    drop(login_with(harness.as_addr(), config).await);
+    let moved = store.auth().login("OldHand").unwrap().unwrap();
+    assert_eq!(moved.account.0.unsigned_abs(), veteran);
+    assert!(!moved.is_provisional());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn open_sign_up_stays_in_game_without_the_web_page() {
+    use libretrv_admin::{AuthSignupParams, Request, SignupMode};
+
+    let harness = Harness::start_with(Options {
+        auth: Some(libretrvd::AuthSettings::libre(&TICKET_KEY)),
+        ..Options::default()
+    })
+    .await;
+    let open = Request::AuthSignup(AuthSignupParams {
+        mode: Some(SignupMode::Open),
+        approval: None,
+    });
+    harness.admin().await.call(&open).await.unwrap();
+    let form = window("Newbie", "correct+horse");
+    let begun = post(harness.auth_addr(), "/auth/v1_2", &form).await;
+    assert_eq!(begun.status, 200);
+    let mut config = config_for(TestIdentity::issued(&begun.body).unwrap());
+    config.names = vec!["Zq_Newbie".to_owned()];
+    drop(login_with(harness.as_addr(), config).await);
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let login = store.auth().login("Newbie").unwrap().unwrap();
+    assert!(!login.is_provisional());
 }

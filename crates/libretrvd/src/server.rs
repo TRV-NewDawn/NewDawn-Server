@@ -1146,13 +1146,15 @@ impl ServerBuilder {
             .call(prepare_store)
             .await
             .map_err(|error| StartError::StoreThread(error.to_string()))??;
-        // The maintenance lock and the message of the day an admin set (`crate::moderation`).
-        let (locked, motd) = store
+        // The maintenance lock, the message of the day and the account site's notice an admin
+        // set (`crate::moderation`).
+        let (locked, motd, notice) = store
             .call(|store| {
                 let mut switches = store.moderation();
                 let locked = switches.setting(libretrv_store::ServerSetting::Locked)?;
                 let motd = switches.setting(libretrv_store::ServerSetting::Motd)?;
-                Ok::<_, StoreError>((locked.is_some(), motd))
+                let notice = switches.site_setting(libretrv_store::SiteSetting::Notice)?;
+                Ok::<_, StoreError>((locked.is_some(), motd, notice))
             })
             .await
             .map_err(|error| StartError::StoreThread(error.to_string()))??;
@@ -1164,6 +1166,7 @@ impl ServerBuilder {
             db_path.clone(),
             locked,
             motd,
+            notice,
             self.address_days,
         );
         // The sign-up rules: trvd.yaml's, under what an admin switched (`auth.signup`).
@@ -1842,6 +1845,7 @@ impl ServerBuilder {
                 crate::kx::EXCHANGES_PER_MINUTE,
             ),
             auth: self.auth,
+            web_sessions: crate::web::session::WebSessions::default(),
             worlds: manager,
             acl: Acl::new(self.allowed_cidrs.clone()),
             limiter: ConnLimiter::new(self.limits.connections_per_ip),
@@ -2169,6 +2173,8 @@ pub(crate) struct Shared {
     pub(crate) pending: PendingLogins,
     /// Who may log in and how (`auth`, [`crate::identity`]).
     pub(crate) auth: crate::identity::AuthSettings,
+    /// Who is signed in to the account page (`crate::web`).
+    pub(crate) web_sessions: crate::web::session::WebSessions,
     /// The sign-up rules in force ([`Shared::sign_up_rules`]).
     sign_up: Mutex<crate::identity::SignUpRules>,
     /// The key exchanges each address ran in the last minute (`crate::kx`).
@@ -2336,6 +2342,14 @@ impl Shared {
     /// or what an admin switched them to (`auth.signup`, kept in the store).
     pub(crate) fn sign_up_rules(&self) -> crate::identity::SignUpRules {
         *lock(&self.sign_up)
+    }
+
+    /// The rules the game's login window signs up by (`crate::web`, `crate::signup`): those in
+    /// force, but nobody new in ([`crate::config::SignupMode::Off`]) while sign-up is open and
+    /// trvd's web page takes sign-ups (`auth.web_signup`), so that players join there alone. With
+    /// that page off, an open sign-up stays in the game, the one way to join.
+    pub(crate) fn login_window_rules(&self) -> crate::identity::SignUpRules {
+        self.sign_up_rules().in_login_window(self.auth.web_signup)
     }
 
     /// Changes the sign-up rules in force with `change`; returns them.

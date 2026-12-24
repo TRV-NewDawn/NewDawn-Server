@@ -22,16 +22,19 @@ pub enum ItemKind {
     /// The items a player's containers hold, that a grant gives: those whose category puts them
     /// in a bag ([`ContainerKind::for_category`]), not the bar's collectables and abilities.
     Holdable,
+    /// The items that place an object ([`crate::ObjectCatalog::item`]).
+    Placeable,
 }
 
 impl ItemKind {
-    fn takes(self, item: &ItemDef) -> bool {
+    fn takes(self, content: &WorldContent, item: &ItemDef) -> bool {
         match self {
             Self::Any => true,
             Self::Gear => item.gear.is_some() && item.path.starts_with("equipment/"),
             Self::Gem => item.gem.is_some(),
             Self::Equipment => item.equip.is_some(),
             Self::Holdable => ContainerKind::for_category(&item.category) != ContainerKind::Bar,
+            Self::Placeable => content.objects.item(&item.path).is_some(),
         }
     }
 }
@@ -74,7 +77,7 @@ impl WorldContent {
             .items
             .items
             .iter()
-            .filter(|item| kind.takes(item))
+            .filter(|item| kind.takes(self, item))
             .filter_map(|item| {
                 let name = self.names.get(&item.name_key);
                 let lower = name.map(|name| name.to_lowercase()).unwrap_or_default();
@@ -241,6 +244,41 @@ mod tests {
             .iter()
             .map(|item| item.prefab.as_str())
             .collect()
+    }
+
+    /// `placeable` finds what an admin's `world.place_object` takes: an item whose object is there.
+    #[test]
+    fn placeable_places_an_object() {
+        use libretrv_content::tables::{PlaceableItem, PlaceableItems, PlacementMaterial};
+        let placeable = |path: &str| PlaceableItem {
+            path: path.to_owned(),
+            material: PlacementMaterial {
+                block_type: 4,
+                flags: 0,
+                value: 1,
+            },
+            places: Some(path.to_owned()),
+        };
+        let items = PlaceableItems {
+            items: vec![
+                placeable("placeable/deco/zq_bench"),
+                placeable("placeable/deco/zq_gone"),
+            ],
+        };
+        let paths = [
+            "placeable/deco/zq_bench",
+            "placeable/deco/zq_gone",
+            "placeable/block/zq_stone",
+        ];
+        let content = content();
+        let there = |path: &str| path != "placeable/deco/zq_gone";
+        let objects = crate::ObjectCatalog::from_items(&items, &content.blocks, there);
+        let content = content
+            .with_items(ItemCatalog::from_items(paths.map(ItemDef::new).to_vec()))
+            .with_objects(objects);
+        assert_eq!(content.find_items("zq", ItemKind::Any, 10).total, 3);
+        let found = content.find_items("zq", ItemKind::Placeable, 10);
+        assert_eq!(prefabs(&found), ["placeable/deco/zq_bench"]);
     }
 
     #[test]

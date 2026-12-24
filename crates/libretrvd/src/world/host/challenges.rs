@@ -866,11 +866,15 @@ impl WorldHost {
     /// its own end; audited.
     pub(crate) fn stop_challenge(&mut self, store: &mut Store, actor: Actor) -> ChallengeReport {
         let wall = self.registry.wall_ms(Instant::now());
-        *self.held() = match self.schedule.window_ends(wall) {
-            Some(until_ms) => Override::Stopped { until_ms },
-            None => Override::None,
+        let (held, note) = match self.schedule.window_ends(wall) {
+            Some(until_ms) => (
+                Override::Stopped { until_ms },
+                "the scheduled run kept off until its end",
+            ),
+            None => (Override::None, "no scheduled run was on"),
         };
-        audit_challenge(store, actor, "challenge.stop", "challenge", "");
+        *self.held() = held;
+        audit_challenge(store, actor, "challenge.stop", "challenge", note);
         self.challenge_report()
     }
 }

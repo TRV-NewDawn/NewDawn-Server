@@ -261,8 +261,9 @@ impl WorldHost {
                 (set.unwrap_or(left), false)
             }
         };
-        if minutes.is_some() {
-            super::progress::audit_progress(store, actor, "rested.set", account, "");
+        if let Some(minutes) = minutes {
+            let note = format!("minutes:{minutes}");
+            super::progress::audit_progress(store, actor, "rested.set", account, &note);
         }
         Ok(RestedShown {
             left_ms,

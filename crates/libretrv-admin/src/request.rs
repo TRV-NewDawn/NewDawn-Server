@@ -9,8 +9,8 @@ use crate::grants::{GearType, GemAbility, GemElement, GemSize, StatGiven};
 use crate::types::{
     Aabb, AccountRef, AreaId, ChatChannel, ChatText, ClassName, CollectableKey, CollectionKindName,
     ContainerName, DisplayName, Emote, EntityRef, GlyphAccountId, InvalidValue, ItemQuery,
-    MergeMode, MobName, MobRole, PendingToken, PrefabPath, StyleName, TowerDifficulty, WorldKind,
-    WorldName, WorldRef, check_free_text,
+    MergeMode, MobName, MobRole, NoticeText, PendingToken, PrefabPath, StyleName, TowerDifficulty,
+    WorldKind, WorldName, WorldRef, check_free_text,
 };
 use crate::wire::AdminError;
 
@@ -19,6 +19,12 @@ pub const AUDIT_TAIL_MAX: u32 = 10_000;
 
 /// Most matches `item.search` returns.
 pub const ITEM_SEARCH_MAX: u32 = 500;
+
+/// Most names `name.search` returns.
+pub const NAME_SEARCH_MAX: u32 = 50;
+
+/// Longest query of `name.search`, in characters.
+pub const NAME_QUERY_MAX: usize = 64;
 
 /// Largest distance from 0, in blocks, of a point in `puppet.act` (`goto`, `teleport`).
 pub const PUPPET_COORDINATE_MAX: f32 = 1.0e6;
@@ -107,7 +113,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 145] = [
+pub const METHODS: [&str; 147] = [
     "status",
     "server.metrics",
     "server.net",
@@ -189,6 +195,7 @@ pub const METHODS: [&str; 145] = [
     "collection.remove",
     "collection.list",
     "item.search",
+    "name.search",
     "audit.tail",
     "mob.list",
     "mob.spawn",
@@ -238,6 +245,7 @@ pub const METHODS: [&str; 145] = [
     "reports.resolve",
     "server.say",
     "server.motd",
+    "server.notice",
     "server.lock",
     "server.shutdown",
     "server.state",
@@ -641,6 +649,11 @@ pub enum Request {
     /// [`ItemMatches`](crate::results::ItemMatches).
     #[serde(rename = "item.search")]
     ItemSearch(ItemSearchParams),
+    /// `name.search`: the names a setting method takes, of one kind, whose name or text holds
+    /// every word of `query`, ignoring case, those that start with it first; returns
+    /// [`NameMatches`](crate::results::NameMatches).
+    #[serde(rename = "name.search")]
+    NameSearch(NameSearchParams),
     /// `audit.tail`: the last `n` audit rows, oldest first; returns a list of
     /// [`AuditEntry`](crate::results::AuditEntry).
     #[serde(rename = "audit.tail")]
@@ -857,6 +870,10 @@ pub enum Request {
     /// absent; returns [`ServerState`](crate::results::ServerState).
     #[serde(rename = "server.motd")]
     ServerMotd(MotdParams),
+    /// `server.notice`: set the notice on the account site's sign-in and sign-up pages, or clear
+    /// it when `text` is absent; returns [`ServerState`](crate::results::ServerState).
+    #[serde(rename = "server.notice")]
+    ServerNotice(NoticeParams),
     /// `server.lock`: restrict logins to staff and chat admins (on) or open them again (off).
     /// The setting survives a restart. Returns [`ServerState`](crate::results::ServerState).
     #[serde(rename = "server.lock")]
@@ -1177,6 +1194,15 @@ pub struct MotdParams {
     /// The line; absent, the message of the day is cleared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<ChatText>,
+}
+
+/// Parameters of `server.notice`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NoticeParams {
+    /// The notice; absent, it is cleared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<NoticeText>,
 }
 
 /// Parameters of `server.lock`.
@@ -2301,6 +2327,8 @@ pub enum ItemSearchKind {
     /// What a player's containers hold, that `inventory.grant` gives (not the bar's
     /// collectables and abilities).
     Holdable,
+    /// What `world.place_object` places.
+    Placeable,
 }
 
 /// Parameters of `item.search`.
@@ -2315,6 +2343,149 @@ pub struct ItemSearchParams {
     /// At most this many matches, 1 to [`ITEM_SEARCH_MAX`]; 50 when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub limit: Option<u32>,
+}
+
+/// What `name.search` lists: each kind's names are those its setting method takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NameSearchKind {
+    /// The nodes of the progression system `within` (`progression.set`).
+    Star,
+    /// The adventures (`adventures.grant`).
+    Adventure,
+    /// The story's steps, in its order (`goldenthread.set`).
+    StoryStep,
+    /// The counters (`metrics.set`).
+    Counter,
+    /// The badge groups (`badges.grant`).
+    Badge,
+    /// The titles (`titles.grant`).
+    Title,
+    /// The claim templates (`claims.grant` and `redeem.create`).
+    Gift,
+    /// The store's products (`store.grant`).
+    Product,
+    /// The store's named lists (`store.grant`).
+    Entitlement,
+    /// The dungeon kits (`world.dungeon_place`).
+    Dungeon,
+    /// The costumes (`puppet.act` `costume`, for a puppet of the costume's class whose account
+    /// owns it).
+    Costume,
+    /// The `!` commands (`player.command`).
+    Command,
+    /// The collectables of the kind `within` (`collection.grant`).
+    Collectable,
+    /// The big gems' abilities (`gem.grant`).
+    GemAbility,
+    /// The PvP maps (`pvp.open`).
+    PvpMap,
+}
+
+impl NameSearchKind {
+    /// Every kind, in this order.
+    pub const ALL: [Self; 15] = [
+        Self::Star,
+        Self::Adventure,
+        Self::StoryStep,
+        Self::Counter,
+        Self::Badge,
+        Self::Title,
+        Self::Gift,
+        Self::Product,
+        Self::Entitlement,
+        Self::Dungeon,
+        Self::Costume,
+        Self::Command,
+        Self::Collectable,
+        Self::GemAbility,
+        Self::PvpMap,
+    ];
+
+    /// Its name as the wire and trvctl write it.
+    #[must_use]
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Star => "star",
+            Self::Adventure => "adventure",
+            Self::StoryStep => "story_step",
+            Self::Counter => "counter",
+            Self::Badge => "badge",
+            Self::Title => "title",
+            Self::Gift => "gift",
+            Self::Product => "product",
+            Self::Entitlement => "entitlement",
+            Self::Dungeon => "dungeon",
+            Self::Costume => "costume",
+            Self::Command => "command",
+            Self::Collectable => "collectable",
+            Self::GemAbility => "gem_ability",
+            Self::PvpMap => "pvp_map",
+        }
+    }
+}
+
+impl std::str::FromStr for NameSearchKind {
+    type Err = InvalidValue;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        Self::ALL
+            .into_iter()
+            .find(|kind| kind.as_str() == text)
+            .ok_or_else(|| InvalidValue::new("not a kind of names trvd lists"))
+    }
+}
+
+/// Parameters of `name.search`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NameSearchParams {
+    /// Which names.
+    pub kind: NameSearchKind,
+    /// The words to find, at most [`NAME_QUERY_MAX`] characters; empty lists the first names.
+    #[serde(default)]
+    pub query: String,
+    /// The progression system of a `star` or the [`CollectionKindName`] of a `collectable`, which
+    /// both need; no other kind takes one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub within: Option<String>,
+    /// At most this many names, 1 to [`NAME_SEARCH_MAX`]; 30 when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub limit: Option<u32>,
+}
+
+impl NameSearchParams {
+    fn check(&self) -> Result<(), InvalidValue> {
+        if self.query.chars().count() > NAME_QUERY_MAX {
+            return Err(InvalidValue::new(format!(
+                "a query is at most {NAME_QUERY_MAX} characters"
+            )));
+        }
+        if self
+            .limit
+            .is_some_and(|limit| !(1..=NAME_SEARCH_MAX).contains(&limit))
+        {
+            return Err(InvalidValue::new(format!(
+                "limit must be between 1 and {NAME_SEARCH_MAX}"
+            )));
+        }
+        match (self.kind, self.within.as_deref()) {
+            (NameSearchKind::Star, Some(system)) => check_free_text("within", system),
+            (NameSearchKind::Collectable, Some(kind)) => {
+                kind.parse::<CollectionKindName>().map(drop)
+            }
+            (NameSearchKind::Star, None) => {
+                Err(InvalidValue::new("star needs within, a progression system"))
+            }
+            (NameSearchKind::Collectable, None) => Err(InvalidValue::new(
+                "collectable needs within, a collection kind",
+            )),
+            (_, Some(_)) => Err(InvalidValue::new(
+                "within goes with star and collectable alone",
+            )),
+            (_, None) => Ok(()),
+        }
+    }
 }
 
 /// Parameters of `puppet.act`.
@@ -2879,6 +3050,7 @@ impl Request {
             Self::CollectionRemove(_) => "collection.remove",
             Self::CollectionList(_) => "collection.list",
             Self::ItemSearch(_) => "item.search",
+            Self::NameSearch(_) => "name.search",
             Self::AuditTail(_) => "audit.tail",
             Self::MobList => "mob.list",
             Self::MobSpawn(_) => "mob.spawn",
@@ -2928,6 +3100,7 @@ impl Request {
             Self::ReportsResolve(_) => "reports.resolve",
             Self::ServerSay(_) => "server.say",
             Self::ServerMotd(_) => "server.motd",
+            Self::ServerNotice(_) => "server.notice",
             Self::ServerLock(_) => "server.lock",
             Self::ServerShutdown(_) => "server.shutdown",
             Self::ServerState => "server.state",
@@ -2974,6 +3147,7 @@ impl Request {
             | Self::InventoryList(_)
             | Self::CollectionList(_)
             | Self::ItemSearch(_)
+            | Self::NameSearch(_)
             | Self::AuditTail(_)
             | Self::MobList
             | Self::PlayerWhere(_)
@@ -3085,6 +3259,7 @@ impl Request {
             | Self::ReportsResolve(_)
             | Self::ServerSay(_)
             | Self::ServerMotd(_)
+            | Self::ServerNotice(_)
             | Self::ServerLock(_)
             | Self::ServerShutdown(_)
             | Self::ServerBackup
@@ -3424,6 +3599,7 @@ impl Request {
                     "limit must be between 1 and {ITEM_SEARCH_MAX}"
                 )))
             }
+            Self::NameSearch(params) => params.check(),
             Self::AuditTail(params) if !(1..=AUDIT_TAIL_MAX).contains(&params.n) => Err(
                 InvalidValue::new(format!("n must be between 1 and {AUDIT_TAIL_MAX}")),
             ),
@@ -3943,6 +4119,16 @@ mod tests {
                 }),
                 json!({"method": "item.search", "params": {"query": "zq party hat",
                        "kind": "gear", "limit": 20}}),
+            ),
+            (
+                Request::NameSearch(NameSearchParams {
+                    kind: NameSearchKind::Collectable,
+                    query: "zq wings".to_owned(),
+                    within: Some("wings".to_owned()),
+                    limit: Some(10),
+                }),
+                json!({"method": "name.search", "params": {"kind": "collectable",
+                       "query": "zq wings", "within": "wings", "limit": 10}}),
             ),
             (
                 Request::GemGrant(GemGrantParams {
@@ -4498,6 +4684,12 @@ mod tests {
                 json!({"method": "server.motd", "params": {}}),
             ),
             (
+                Request::ServerNotice(NoticeParams {
+                    text: Some(NoticeText::new("Test phase\nMay be wiped").unwrap()),
+                }),
+                json!({"method": "server.notice", "params": {"text": "Test phase\nMay be wiped"}}),
+            ),
+            (
                 Request::ServerLock(LockParams { on: true }),
                 json!({"method": "server.lock", "params": {"on": true}}),
             ),
@@ -4812,6 +5004,7 @@ mod tests {
             "reports.resolve",
             "server.say",
             "server.motd",
+            "server.notice",
             "server.lock",
             "server.shutdown",
             "server.backup",
@@ -4868,6 +5061,46 @@ mod tests {
         )
         .unwrap_err();
         assert_eq!(err.code, AdminError::INVALID_PARAMS);
+    }
+
+    /// Of the kinds of `name.search`, a star and a collectable alone name what they are of; the
+    /// query and the limit keep to their bounds.
+    #[test]
+    fn name_search_checks_within_and_bounds() {
+        let ask = |params: Value| {
+            Request::from_method_params("name.search", Some(params)).and_then(|request| {
+                request.validate()?;
+                Ok(request)
+            })
+        };
+        let refused = |params: Value| {
+            let error = ask(params.clone()).expect_err(&params.to_string());
+            assert_eq!(error.code, AdminError::INVALID_PARAMS, "{params}");
+        };
+        for kind in NameSearchKind::ALL {
+            assert_eq!(serde_json::to_value(kind).unwrap(), json!(kind.as_str()));
+            assert_eq!(kind.as_str().parse(), Ok(kind));
+            let within = match kind {
+                NameSearchKind::Star => "standard",
+                NameSearchKind::Collectable => "wings",
+                _ => {
+                    ask(json!({"kind": kind, "query": ""})).unwrap();
+                    refused(json!({"kind": kind, "query": "", "within": "wings"}));
+                    continue;
+                }
+            };
+            ask(json!({"kind": kind, "query": "", "within": within})).unwrap();
+            refused(json!({"kind": kind, "query": ""}));
+        }
+        refused(json!({"kind": "collectable", "query": "", "within": "zq"}));
+        refused(json!({"kind": "zq", "query": ""}));
+        let title =
+            |query: String, limit: u32| json!({"kind": "title", "query": query, "limit": limit});
+        ask(title("\u{e9}".repeat(NAME_QUERY_MAX), NAME_SEARCH_MAX)).unwrap();
+        ask(title(String::new(), 1)).unwrap();
+        refused(title("a".repeat(NAME_QUERY_MAX + 1), 1));
+        refused(title(String::new(), 0));
+        refused(title(String::new(), NAME_SEARCH_MAX + 1));
     }
 
     #[test]

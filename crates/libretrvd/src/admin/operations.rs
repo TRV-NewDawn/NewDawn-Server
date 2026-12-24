@@ -8,7 +8,7 @@ use libretrv_admin::operations::{
     TradeHistoryParams, TradeHistoryRow, TradedStack, WalletFlowRow,
 };
 use libretrv_admin::{AccountRef, AdminError, Timestamp, to_result};
-use libretrv_store::{AccountId, Actor};
+use libretrv_store::{AccountId, Actor, EraseReport, Store, StoreError};
 use serde_json::Value;
 use tracing::info;
 
@@ -126,7 +126,8 @@ impl Backend {
         self.store(move |store| {
             existing(store, id)?;
             let export = store.export_account(id)?;
-            audit(store, actor, "account.export", &id.to_string(), "exported")?;
+            let target = format!("account:{}", id.0);
+            audit(store, actor, "account.export", &target, "exported")?;
             Ok(export)
         })
         .await
@@ -140,19 +141,10 @@ impl Backend {
         params: DeleteParams,
     ) -> Result<Value, AdminError> {
         let id = self.account_id(params.account).await?;
-        let what = "delete it";
-        self.offline(id, what)?;
         let erased = self
-            .for_account(id, move |store, host| {
-                if host.session_of_account(id).is_some() {
-                    return Ok(None);
-                }
-                existing(store, id)?;
-                host.discard_unsaved(id);
-                Ok(Some(store.erase_account(actor, id)?))
-            })
+            .erase(id, move |store| store.erase_account(actor, id).map(Some))
             .await?
-            .ok_or_else(|| Self::online(id, what))?;
+            .ok_or_else(|| Self::online(id, "delete it"))?;
         info!(account = %id, deleted = erased.deleted, "account erased by an admin");
         to_result(&DeleteResult {
             account: super::admin_account(id),
@@ -160,6 +152,38 @@ impl Backend {
             emptied: erased.emptied,
             kept: erased.kept,
         })
+    }
+
+    /// Erases `id` with `erase`, an admin's or the account page's, on the thread where its joins
+    /// run, and ends its sign-ins on that page; `None` while it is online or when `erase` left it.
+    pub(crate) async fn erase<F>(
+        &self,
+        id: AccountId,
+        erase: F,
+    ) -> Result<Option<EraseReport>, AdminError>
+    where
+        F: FnOnce(&mut Store) -> Result<Option<EraseReport>, StoreError> + Send + 'static,
+    {
+        if self.offline(id, "delete it").is_err() {
+            return Ok(None);
+        }
+        let erased = self
+            .for_account(id, move |store, host| {
+                if host.session_of_account(id).is_some() {
+                    return Ok(None);
+                }
+                existing(store, id)?;
+                let erased = erase(store)?;
+                if erased.is_some() {
+                    host.discard_unsaved(id);
+                }
+                Ok(erased)
+            })
+            .await?;
+        if erased.is_some() {
+            self.shared.web_sessions.end_account(id);
+        }
+        Ok(erased)
     }
 
     /// `economy.flow`: the item and currency ledgers' newest rows of the account. A world writes

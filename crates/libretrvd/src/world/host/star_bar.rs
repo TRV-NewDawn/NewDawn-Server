@@ -155,6 +155,19 @@ pub(crate) struct DailySet {
     pub(crate) login_day: Option<u32>,
 }
 
+impl DailySet {
+    /// What it sets, for the audit row.
+    fn note(self) -> String {
+        let set = [
+            self.new_day.then(|| "new_day".to_owned()),
+            self.stars.map(|stars| format!("stars:{stars}")),
+            self.fills.map(|fills| format!("fills:{fills}")),
+            self.login_day.map(|day| format!("login_day:{day}")),
+        ];
+        set.into_iter().flatten().collect::<Vec<_>>().join(" ")
+    }
+}
+
 impl WorldHost {
     /// When the game day now ends, by the registry's wall clock.
     pub(super) fn star_day(&self) -> Option<i64> {
@@ -493,7 +506,7 @@ impl WorldHost {
         // A day refused after the bar was stored still audits the bar.
         let days = self.set_login_day(store, account, set.login_day);
         if bar_set || (set.login_day.is_some() && days.is_ok()) {
-            super::progress::audit_progress(store, actor, "daily.set", account, "");
+            super::progress::audit_progress(store, actor, "daily.set", account, &set.note());
         }
         Ok((bar, days?, session.is_some()))
     }

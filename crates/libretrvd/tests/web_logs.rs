@@ -1,0 +1,106 @@
+//! What the account page logs of a refusal: the address and, for a login trvd has, its account;
+//! never the login name, the password or the code typed.
+
+mod support;
+
+use libretrv_store::{Actor, Store};
+use support::web::{Browser, post};
+use support::*;
+use tracing_subscriber::layer::SubscriberExt;
+use tracing_subscriber::util::SubscriberInitExt;
+
+/// An account with the login "Zqlogin" and the password "old horse 1".
+fn prepare(store: &mut Store) {
+    use argon2::PasswordHasher;
+    use libretrv_store::auth::{Admission, SignUp};
+
+    let hash = argon2::Argon2::default()
+        .hash_password_with_salt(b"old horse 1", &[7; 16])
+        .unwrap()
+        .to_string();
+    let sign_up = SignUp {
+        login_name: "Zqlogin",
+        password_hash: &hash,
+        code: None,
+        admission: Admission {
+            open: true,
+            invites: true,
+            approval: false,
+        },
+    };
+    store.auth().sign_up(Actor::server(), &sign_up).unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn refusals_log_the_address_and_nothing_typed() {
+    let captured = Captured::default();
+    let sink = captured.clone();
+    tracing_subscriber::registry()
+        .with(tracing_subscriber::EnvFilter::new("trace"))
+        .with(
+            tracing_subscriber::fmt::layer()
+                .with_ansi(false)
+                .with_writer(move || sink.clone()),
+        )
+        .init();
+
+    let key = [9; libretrv_codec::SIGNING_KEY_LEN];
+    let harness = Harness::start_with(Options {
+        auth: Some(libretrvd::AuthSettings::libre(&key).with_web_signup()),
+        prepare: Some(Box::new(prepare)),
+        ..Options::default()
+    })
+    .await;
+    let endpoint = harness.auth_addr();
+
+    let mut browser = Browser::signed_in(endpoint, "Zqlogin", "old+horse+1").await;
+    let unknown = "login=Zqtypedname&password=Zqtypedword";
+    assert_eq!(post(endpoint, "/signin", unknown).await.status, 401);
+    let wrong = "login=Zqlogin&password=Zqtypedword";
+    assert_eq!(post(endpoint, "/signin", wrong).await.status, 401);
+    let form = "password=Zqtypedword&new_password=Zqnewword1&new_password2=Zqnewword1";
+    assert_eq!(browser.submit("/password", form).await.status, 401);
+    let code = "code=ZQTYPEDCODE&login=Zqother&password=Zqnewword1&password2=Zqnewword1";
+    assert_eq!(post(endpoint, "/register", code).await.status, 400);
+    let made_up = "code=ZQZQ-ZQZQ-ZQZQ-ZQZQ&login=Zqother&password=Zqnewword1&password2=Zqnewword1";
+    assert_eq!(post(endpoint, "/register", made_up).await.status, 400);
+
+    let log = captured.text();
+    let lines = |what: &str| -> Vec<&str> {
+        let lines = log.lines().filter(|line| line.contains(what));
+        lines.collect()
+    };
+    let refused = lines("account page: a password refused");
+    assert_eq!(refused.len(), 3, "{refused:#?}");
+    for (line, account, form) in [
+        (refused[0], false, "signin"),
+        (refused[1], true, "signin"),
+        (refused[2], true, "password"),
+    ] {
+        assert!(
+            line.contains(" INFO ") && line.contains("peer=127.0.0.1"),
+            "{line}"
+        );
+        assert_eq!(line.contains("account=1"), account, "{line}");
+        assert!(line.contains(&format!("form=\"{form}\"")), "{line}");
+    }
+    let refused = lines("account page: a sign-up refused");
+    assert_eq!(refused.len(), 2, "{refused:#?}");
+    for line in refused {
+        assert!(
+            line.contains("peer=127.0.0.1") && line.contains("field=\"code\""),
+            "{line}"
+        );
+    }
+    let log = log.to_ascii_lowercase();
+    for typed in [
+        "zqtypedname",
+        "zqtypedword",
+        "zqnewword1",
+        "zqtypedcode",
+        "zqzq",
+        "zqlogin",
+    ] {
+        assert!(!log.contains(typed), "{typed}");
+    }
+}

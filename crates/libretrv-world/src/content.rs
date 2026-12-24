@@ -89,6 +89,9 @@ pub struct WorldContent {
     /// of a club's world and the roster mobs' ([`WorldContent::mob_name`]), from the language
     /// table; empty unless given ([`WorldContent::find_items`] then matches prefabs alone).
     pub names: BTreeMap<String, String>,
+    /// The whole language table, which an admin's lists of names read ([`WorldContent::text`]);
+    /// empty unless read from the install.
+    pub language: Arc<LanguageTable>,
     /// What each mob of the data's roster is from its prefab ([`crate::mobs::MobKind::of`]),
     /// for those whose prefab is a creature's; empty unless read from the install, when every mob
     /// is born a plain melee mob.
@@ -265,6 +268,7 @@ impl WorldContent {
             styles: BTreeMap::new(),
             style_groups: BTreeMap::new(),
             names: BTreeMap::new(),
+            language: Arc::default(),
             mob_kinds: BTreeMap::new(),
             abilities: AbilityUses::default(),
             prefabs: Prefabs::default(),
@@ -519,6 +523,14 @@ impl WorldContent {
     #[must_use]
     pub fn item_name(&self, def: &libretrv_content::tables::ItemDef) -> Option<&str> {
         self.names.get(&def.name_key).map(String::as_str)
+    }
+
+    /// The text of the language key `key`: a display name, else the language table's.
+    #[must_use]
+    pub fn text(&self, key: &str) -> Option<&str> {
+        let name = self.names.get(key).map(String::as_str);
+        name.or_else(|| self.language.get(key))
+            .filter(|text| !text.is_empty())
     }
 
     /// This content with `objects` as its object items.
@@ -815,6 +827,7 @@ impl WorldContent {
             styles,
             style_groups,
             names,
+            language: Arc::new(language),
             mob_kinds,
             abilities,
             prefabs,

@@ -95,7 +95,11 @@ fn fallback_name(account: AccountId) -> String {
 impl Backend {
     /// `auth.ticket`: a ticket for `params.account`, signed as the login endpoint signs, bound to
     /// no address.
-    pub(super) async fn auth_ticket(&self, params: AccountParams) -> Result<Value, AdminError> {
+    pub(super) async fn auth_ticket(
+        &self,
+        actor: Actor,
+        params: AccountParams,
+    ) -> Result<Value, AdminError> {
         let id = self.account_id(params.account).await?;
         let key = self.libre_key()?;
         let lifetime = self.shared.auth.ticket_lifetime;
@@ -120,6 +124,9 @@ impl Backend {
                 };
                 let now = time::OffsetDateTime::now_utc();
                 let ticket = tickets::issue(store, &key, holder, None, (now, lifetime), None)?;
+                let note = format!("a ticket issued for {} h", lifetime.whole_hours());
+                let target = format!("account:{}", id.0);
+                super::audit(store, actor, "auth.ticket", &target, &note)?;
                 Ok((ticket, now.saturating_add(lifetime)))
             })
             .await?;
@@ -131,7 +138,8 @@ impl Backend {
         })
     }
 
-    /// `auth.revoke`: every live ticket of `params.account` revoked, its session ended.
+    /// `auth.revoke`: every live ticket of `params.account` revoked, its session and its sign-ins
+    /// on the account page ended.
     pub(super) async fn auth_revoke(
         &self,
         actor: Actor,
@@ -145,6 +153,7 @@ impl Backend {
             .shared
             .registry
             .end_account(id, "its tickets were revoked");
+        self.shared.web_sessions.end_account(id);
         to_result(&RevokedTickets {
             account: admin_account(id),
             tickets: u32::try_from(tickets).unwrap_or(u32::MAX),
@@ -180,6 +189,7 @@ impl Backend {
             .to_owned(),
             signup: rules.mode_word().to_owned(),
             approval: rules.approval,
+            web_signup: self.shared.auth.web_signup,
             switched: settings.into_iter().map(|setting| setting.name).collect(),
             key_exchange: match self.shared.auth.key_exchange {
                 KeyExchangeMode::Off => "off",

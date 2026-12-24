@@ -551,6 +551,12 @@ async fn pvp_match_pays_battle_xp() {
         .await
         .unwrap();
     assert_eq!((opened.phase.as_str(), opened.kills), ("lobby", 2));
+    let mut store = libretrv_store::Store::open(&harness.db_path).unwrap();
+    let audit = store.audit().tail(1, Some("pvp.open")).unwrap();
+    let target = format!("world:{}", opened.world.0);
+    assert_eq!(audit[0].target.as_deref(), Some(target.as_str()));
+    let note = "mode:dm_2 map:e_g_pvp_test kills:2";
+    assert_eq!(audit[0].note.as_deref(), Some(note));
     let match_now = || async {
         let shown: Vec<PvpReport> = harness
             .admin()

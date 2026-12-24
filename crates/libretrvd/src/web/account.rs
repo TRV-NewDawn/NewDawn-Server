@@ -1,0 +1,519 @@
+//! What a player does on the account page: signs in and out, sees its account, renames itself,
+//! changes its password, downloads its data and deletes its account.
+
+use std::net::IpAddr;
+use std::sync::Arc;
+use std::time::Instant;
+
+use libretrv_admin::http::{Request, Response};
+use libretrv_store::auth::Login;
+use libretrv_store::{AccountId, Actor, NameRefusal, SanctionKind, Store, StoreError, WorldKind};
+use time::OffsetDateTime;
+use tracing::info;
+
+use super::form::Form;
+use super::page::{self, FormName, Notice, Overview, Playing, Refusal};
+use super::session::{Session, no_cookie};
+use super::{Web, check, failed, refusal, see, sentence, sign_ups};
+use crate::identity::{SignUpError, Verdict, password};
+use crate::server::Shared;
+use crate::world::Instance;
+
+/// A signed-in browser.
+struct Visitor {
+    session: Session,
+    login: Login,
+}
+
+/// The browser `request`'s cookie signs in. Its login is read again: a sign-in ends once the
+/// login is gone, denied or under another password. `Err` answers for a store that failed.
+async fn visitor(shared: &Shared, request: &Request) -> Result<Option<Visitor>, Response> {
+    let Some(session) = shared.web_sessions.of(request, Instant::now()) else {
+        return Ok(None);
+    };
+    let account = session.account;
+    let read = shared
+        .store
+        .call(move |store| store.auth().login_of(account))
+        .await;
+    match read {
+        Ok(Ok(Some(login))) if session.fits(&login) => Ok(Some(Visitor { session, login })),
+        Ok(Ok(_)) => {
+            shared.web_sessions.end(&session);
+            Ok(None)
+        }
+        _ => Err(failed()),
+    }
+}
+
+/// What `/?done=` says to a browser signed in or not; a word trvd does not send says nothing.
+fn done(word: &str, signed_in: bool) -> Notice {
+    let text = match (word, signed_in) {
+        ("name", true) => "Your name in game is changed.",
+        ("password", true) => {
+            "Your password is changed, and the game and your other browsers are signed out."
+        }
+        ("everywhere", true) => "The game and your other browsers are signed out.",
+        ("signed-out", false) => "You are signed out.",
+        ("deleted", false) => "Your account is deleted.",
+        ("made", false) => "Your account is made. Log in with it in the game's window.",
+        ("waiting", false) => {
+            "Your account is made and waits for the admin's approval; then log in with it in the \
+             game's window."
+        }
+        ("set", false) => "Your login is set. Log in with it in the game's window.",
+        _ => return Notice::None,
+    };
+    Notice::Done(text)
+}
+
+/// `GET /`: the player's page when signed in, else the sign-in page; with what the form that led
+/// here did, unless another site did.
+pub(super) async fn front(shared: &Shared, request: &Request) -> Response {
+    let query = request.query.as_deref().unwrap_or_default();
+    let query = Form::parse(query.as_bytes());
+    let word = if super::from_elsewhere(request) {
+        ""
+    } else {
+        query.text("done")
+    };
+    match visitor(shared, request).await {
+        Ok(Some(visitor)) => show(shared, &visitor, &done(word, true)).await,
+        Ok(None) => page::sign_in_page(&sign_ups(shared), &done(word, false)),
+        Err(answer) => answer,
+    }
+}
+
+/// The player's page with `notice`.
+async fn show(shared: &Shared, visitor: &Visitor, notice: &Notice) -> Response {
+    let login = visitor.login.clone();
+    let now = OffsetDateTime::now_utc();
+    let playing = playing(shared, login.account);
+    let read = shared
+        .store
+        .call(move |store| overview(store, login, playing, now))
+        .await;
+    match read {
+        Ok(Ok(view)) => page::account_page(&view, &visitor.session.csrf(), notice),
+        _ => failed(),
+    }
+}
+
+fn overview(
+    store: &mut Store,
+    login: Login,
+    playing: Option<Playing>,
+    now: OffsetDateTime,
+) -> Result<Overview, StoreError> {
+    let id = login.account;
+    let account = store
+        .accounts()
+        .get(id)?
+        .ok_or(StoreError::AccountNotFound(id))?;
+    let wallet = store.wallets().get(id)?;
+    let mut clubs = Vec::new();
+    for member in store.clubs().clubs_of(id)? {
+        if let Some(club) = store.clubs().get(member.club)? {
+            clubs.push((club.name, member.rank));
+        }
+    }
+    let mut sanctions = Vec::new();
+    for kind in [SanctionKind::Ban, SanctionKind::Mute, SanctionKind::Trade] {
+        sanctions.extend(store.moderation().in_force(id, kind, now)?);
+    }
+    Ok(Overview {
+        now,
+        account: id,
+        name: account.display_name,
+        login_name: login.login_name,
+        approved: login.approved,
+        member_since: account.created_at,
+        last_login: account.last_login,
+        playing,
+        mastery: crate::friends::mastery_in(store, id),
+        credits: wallet.credits,
+        cubits: wallet.cubits,
+        clubs,
+        tickets: store.auth().live_tickets(Some(id), now)?,
+        sanctions,
+    })
+}
+
+/// `account`'s session in the game, if it has one.
+fn playing(shared: &Shared, account: AccountId) -> Option<Playing> {
+    let sessions = shared.registry.summaries();
+    let session = sessions.iter().find(|s| s.account.id == account)?;
+    let place = session.world_name.is_some().then(|| {
+        let world = shared.worlds.of_account(account);
+        world.map_or_else(|| "a world".to_owned(), |(_, world)| place(shared, &world))
+    });
+    Some(Playing {
+        since: session.started.into(),
+        place,
+    })
+}
+
+/// What a player calls `instance`'s world.
+fn place(shared: &Shared, instance: &Instance) -> String {
+    let world = &instance.world;
+    let place = match world.kind {
+        WorldKind::Hub => "the hub",
+        WorldKind::Adventure => "an adventure world",
+        WorldKind::Cornerstone => "a cornerstone",
+        WorldKind::Run | WorldKind::TowerLobby => "the Shadow Tower",
+        WorldKind::SkyRealm => "the Sky Realm",
+        WorldKind::Minigame => "a coin game",
+        WorldKind::GeodeHub => "the Geode hub",
+        WorldKind::GeodeCave => "a Geode cave",
+        WorldKind::Tutorial => "the tutorial",
+        WorldKind::Delve => "a delve",
+        WorldKind::Club | WorldKind::VaultClub => {
+            let book = shared.clubs.read();
+            let club = book
+                .club_of_world(world.id)
+                .and_then(|club| book.club(club));
+            return club.map_or_else(
+                || "a club world".to_owned(),
+                |club| format!("the club world of {}", club.name),
+            );
+        }
+    };
+    place.to_owned()
+}
+
+/// `POST /signin`: a right password signs the browser in, in place of who was.
+pub(super) async fn sign_in(
+    shared: &Arc<Shared>,
+    web: &Web,
+    client: IpAddr,
+    request: &Request,
+) -> Response {
+    let form = Form::parse(&request.body);
+    let login_name = form.text("login").trim();
+    let refuse = |status, field, why: &str| {
+        let mut refused = refusal(status, FormName::SignIn, field, why);
+        refused.typed = login_name.to_owned();
+        page::sign_in_page(&sign_ups(shared), &Notice::Refused(refused))
+    };
+    let login = match check(
+        shared,
+        web,
+        client,
+        FormName::SignIn,
+        login_name,
+        form.text("password"),
+    )
+    .await
+    {
+        Some(Verdict::Accepted(login)) if login.is_provisional() => {
+            info!(peer = %client, account = %login.account, "account page: an unfinished sign-up may not sign in");
+            let why = "Finish signing up in the game first, then sign in here.";
+            return refuse(403, None, why);
+        }
+        Some(Verdict::Accepted(login)) => login,
+        Some(Verdict::NotAuthorized { .. }) => {
+            return refuse(403, None, "This account is turned off; ask your admin.");
+        }
+        Some(Verdict::Refused | Verdict::Locked) => {
+            let why = "That login name and password do not match, or the login is locked for 15 \
+                 minutes after too many tries.";
+            return refuse(401, Some("password"), why);
+        }
+        None => {
+            let (status, why) = unchecked(web, client);
+            return refuse(status, None, why);
+        }
+    };
+    let Ok(cookie) = shared.web_sessions.start(&login, Instant::now()) else {
+        return failed();
+    };
+    if let Some(before) = shared.web_sessions.of(request, Instant::now()) {
+        shared.web_sessions.end(&before);
+    }
+    info!(account = %login.account, "account page: signed in");
+    Response::new(303, "text/plain; charset=utf-8", "")
+        .with_header("Location", "/")
+        .with_header("Set-Cookie", cookie)
+}
+
+/// Why [`check`] gave no verdict to `client`.
+fn unchecked(web: &Web, client: IpAddr) -> (u16, &'static str) {
+    if web.failures.full(client, tokio::time::Instant::now()) {
+        let why = "Too many wrong passwords from this address; wait a minute and try again.";
+        (429, why)
+    } else {
+        (503, "The server failed; try again later.")
+    }
+}
+
+/// A form of the player's page: refused unless the browser is signed in and the page sent it.
+pub(super) async fn act(
+    shared: &Arc<Shared>,
+    web: &Web,
+    client: IpAddr,
+    request: &Request,
+) -> Response {
+    let whole = |status, why: &str| {
+        Notice::Refused(Refusal {
+            status,
+            form: None,
+            field: None,
+            why: why.to_owned(),
+            typed: String::new(),
+        })
+    };
+    let visitor = match visitor(shared, request).await {
+        Ok(Some(visitor)) => visitor,
+        Ok(None) => {
+            let notice = whole(401, "You were signed out; sign in again.");
+            return page::sign_in_page(&sign_ups(shared), &notice);
+        }
+        Err(answer) => return answer,
+    };
+    let form = Form::parse(&request.body);
+    if !visitor.session.asked_by(form.text("csrf")) {
+        let notice = whole(
+            403,
+            "This page was out of date and nothing changed; try again.",
+        );
+        return show(shared, &visitor, &notice).await;
+    }
+    let answer = match request.path.as_str() {
+        "/signout" => {
+            shared.web_sessions.end(&visitor.session);
+            info!(account = %visitor.login.account, "account page: signed out");
+            Ok(see("signed-out").with_header("Set-Cookie", no_cookie()))
+        }
+        "/signout-everywhere" => sign_out_everywhere(shared, &visitor).await,
+        "/password" => change_password(shared, web, client, &visitor, &form).await,
+        "/name" => rename(shared, &visitor, &form).await,
+        "/data" => download(shared, &visitor).await,
+        "/delete" => delete(shared, web, client, &visitor, &form).await,
+        _ => Ok(Response::text(404, "not found")),
+    };
+    match answer {
+        Ok(answer) => answer,
+        Err(refused) => show(shared, &visitor, &Notice::Refused(refused)).await,
+    }
+}
+
+/// `Ok` when `typed` is the visitor's password ([`check`]); else the refusal of `form`.
+async fn prove(
+    shared: &Arc<Shared>,
+    web: &Web,
+    client: IpAddr,
+    visitor: &Visitor,
+    form: FormName,
+    typed: &str,
+) -> Result<Login, Refusal> {
+    let mine = &visitor.login;
+    match check(shared, web, client, form, &mine.login_name, typed).await {
+        Some(Verdict::Accepted(login)) if login.account == mine.account => Ok(login),
+        Some(_) => {
+            let why = "That is not your password, or your login is locked for 15 minutes after \
+                 too many tries.";
+            Err(refusal(401, form, Some("password"), why))
+        }
+        None => {
+            let (status, why) = unchecked(web, client);
+            Err(refusal(status, form, None, why))
+        }
+    }
+}
+
+/// Ends the account's tickets, its session in the game and its other browsers.
+async fn sign_out_everywhere(shared: &Arc<Shared>, visitor: &Visitor) -> Result<Response, Refusal> {
+    let account = visitor.login.account;
+    let revoked = shared
+        .store
+        .call(move |store| store.auth().sign_out_everywhere(account))
+        .await;
+    if !matches!(revoked, Ok(Ok(_))) {
+        return Ok(failed());
+    }
+    shared
+        .registry
+        .end_account(account, "its player signed out everywhere");
+    shared.web_sessions.end_others(&visitor.session);
+    info!(account = %account, "account page: signed out everywhere");
+    Ok(see("everywhere"))
+}
+
+/// Sets the password typed, which ends the tickets, the session in the game and every browser but
+/// this one, whose sign-in is made anew.
+async fn change_password(
+    shared: &Arc<Shared>,
+    web: &Web,
+    client: IpAddr,
+    visitor: &Visitor,
+    form: &Form,
+) -> Result<Response, Refusal> {
+    let refuse = |field, error: SignUpError| {
+        let why = sentence(&error.to_string());
+        Err(refusal(400, FormName::Password, Some(field), &why))
+    };
+    let new = form.text("new_password");
+    if !password::acceptable(new) {
+        return refuse("new_password", SignUpError::Password);
+    }
+    if new != form.text("new_password2") {
+        return refuse("new_password2", SignUpError::Mismatch);
+    }
+    let typed = form.text("password");
+    let login = prove(shared, web, client, visitor, FormName::Password, typed).await?;
+    let Some(hash) = web.hash(new).await else {
+        return Ok(failed());
+    };
+    let (account, set) = (login.account, hash.clone());
+    let changed = shared
+        .store
+        .call(move |store| store.auth().set_password(Actor::server(), account, &set))
+        .await;
+    let Ok(Ok(revoked)) = changed else {
+        return Ok(failed());
+    };
+    shared.registry.end_account(account, "its password changed");
+    shared.web_sessions.end_account(account);
+    info!(account = %account, revoked, "account page: password changed");
+    let renewed = Login {
+        password_hash: hash,
+        ..login
+    };
+    let cookie = shared.web_sessions.start(&renewed, Instant::now());
+    Ok(see("password").with_header("Set-Cookie", cookie.unwrap_or_else(|_| no_cookie())))
+}
+
+/// Gives the player the name typed.
+async fn rename(shared: &Arc<Shared>, visitor: &Visitor, form: &Form) -> Result<Response, Refusal> {
+    let account = visitor.login.account;
+    let name = form.text("name").trim().to_owned();
+    let wanted = name.clone();
+    let renamed = match crate::auth::inappropriate(&name) {
+        Some(refused) => Err(refused),
+        None => {
+            let renamed = shared
+                .store
+                .call(move |store| store.accounts().rename_on_page(account, &wanted))
+                .await;
+            match renamed {
+                Ok(Ok(renamed)) => renamed,
+                _ => return Ok(failed()),
+            }
+        }
+    };
+    if let Err(refused) = renamed {
+        let why = match refused {
+            NameRefusal::TooShort => "That name is too short; use at least 3 characters.",
+            NameRefusal::TooLong => "That name is too long; use at most 19 characters.",
+            NameRefusal::InvalidCharacter => "Use only letters, digits and underscores.",
+            NameRefusal::Taken => "That name is yours already or another player's.",
+            NameRefusal::Named | NameRefusal::Inappropriate => {
+                "That name is not allowed; choose another."
+            }
+        };
+        let mut refused = refusal(400, FormName::Name, Some("name"), why);
+        refused.typed = name;
+        return Err(refused);
+    }
+    crate::renames::renamed_outside(shared, account, Some(&name));
+    info!(account = %account, "account page: name changed");
+    Ok(see("name"))
+}
+
+/// The player's data ([`Store::export_for_player`]) as a file.
+async fn download(shared: &Arc<Shared>, visitor: &Visitor) -> Result<Response, Refusal> {
+    let account = visitor.login.account;
+    let read = shared
+        .store
+        .call(move |store| {
+            let export = store.export_for_player(account)?;
+            let note = "downloaded by its player on the account page";
+            let target = format!("account:{}", account.0);
+            crate::admin::audit(store, Actor::server(), "account.export", &target, note)?;
+            Ok::<_, StoreError>(export)
+        })
+        .await;
+    let Ok(Ok(export)) = read else {
+        return Ok(failed());
+    };
+    let Ok(body) = serde_json::to_vec_pretty(&export) else {
+        return Ok(failed());
+    };
+    let name = export["account"]["display_name"].as_str();
+    let name: String = name
+        .unwrap_or_default()
+        .chars()
+        .filter(|c| c.is_ascii_alphanumeric() || *c == '_')
+        .collect();
+    let name = if name.is_empty() {
+        account.0.to_string()
+    } else {
+        name
+    };
+    info!(account = %account, "account page: data downloaded");
+    Ok(
+        Response::new(200, "application/json; charset=utf-8", body).with_header(
+            "Content-Disposition",
+            format!("attachment; filename=\"libretrv-{name}.json\""),
+        ),
+    )
+}
+
+/// Erases the account, once its password and its name are typed.
+async fn delete(
+    shared: &Arc<Shared>,
+    web: &Web,
+    client: IpAddr,
+    visitor: &Visitor,
+    form: &Form,
+) -> Result<Response, Refusal> {
+    let account = visitor.login.account;
+    let typed = form.text("name").trim();
+    let with_name = |mut refused: Refusal| {
+        refused.typed = typed.to_owned();
+        refused
+    };
+    let read = shared
+        .store
+        .call(move |store| store.accounts().get(account))
+        .await;
+    let Ok(Ok(Some(stored))) = read else {
+        return Ok(failed());
+    };
+    let called = stored
+        .display_name
+        .as_deref()
+        .unwrap_or(&visitor.login.login_name);
+    if typed != called {
+        let why = format!("Type {called} exactly as it is written.");
+        let refused = refusal(400, FormName::Delete, Some("name"), &why);
+        return Err(with_name(refused));
+    }
+    prove(
+        shared,
+        web,
+        client,
+        visitor,
+        FormName::Delete,
+        form.text("password"),
+    )
+    .await
+    .map_err(with_name)?;
+    let backend = crate::admin::Backend::new(Arc::clone(shared));
+    let erased = backend
+        .erase(account, move |store| store.erase_own_account(account))
+        .await;
+    match erased {
+        Ok(Some(erased)) => {
+            info!(account = %account, deleted = erased.deleted, "account erased by its player");
+            Ok(see("deleted").with_header("Set-Cookie", no_cookie()))
+        }
+        Ok(None) => {
+            let why = "You cannot delete your account while you are in the game or under a \
+                 restriction.";
+            let refused = refusal(409, FormName::Delete, None, why);
+            Err(with_name(refused))
+        }
+        Err(_) => Ok(failed()),
+    }
+}

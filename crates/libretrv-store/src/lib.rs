@@ -166,7 +166,7 @@ pub use market::{
 pub use metrics::{Metrics, Ranked, Score, Standing};
 pub use moderation::{
     AddressBanRow, AltRow, Moderation, MuteChannel, NOTE_MAX, NewSanction, NoteRow, ReportRow,
-    SanctionKind, SanctionRow, ServerSetting,
+    SanctionKind, SanctionRow, ServerSetting, SiteSetting,
 };
 pub use objects::{MAX_OBJECT_PATH, NewObject, OBJECT_ROTATIONS, PlacedObject, PlacedObjects};
 pub use operations::{ERASE_ACTION, EraseReport, GIFT_ALL_ACTION, RESTORE_ACTION, RestoreReport};

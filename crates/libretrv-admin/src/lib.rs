@@ -47,8 +47,9 @@ pub use request::{
 };
 pub use request::{
     BanParams, KickParams, KickTo, LockParams, MotdParams, MuteChannelName, MuteParams,
-    ReportResolveParams, ReportsListParams, SANCTION_MINUTES_MAX, SANCTION_REASON_MAX,
-    SHUTDOWN_SECONDS_DEFAULT, SHUTDOWN_SECONDS_MAX, ServerSayParams, ShutdownParams,
+    NoticeParams, ReportResolveParams, ReportsListParams, SANCTION_MINUTES_MAX,
+    SANCTION_REASON_MAX, SHUTDOWN_SECONDS_DEFAULT, SHUTDOWN_SECONDS_MAX, ServerSayParams,
+    ShutdownParams,
 };
 pub use request::{CHALLENGE_MINUTES_MAX, ChallengeStartParams, GoldenThreadParams};
 pub use request::{
@@ -65,6 +66,7 @@ pub use request::{
 };
 pub use request::{LISTING_ID_CHARS, ListingStateName, MarketCancelParams, MarketListParams};
 pub use request::{NAME_COLOUR_DAYS_MAX, TitlesGrantParams};
+pub use request::{NAME_QUERY_MAX, NAME_SEARCH_MAX, NameSearchKind, NameSearchParams};
 pub use request::{PVP_KILLS_MAX, PVP_MINUTES_MAX, PvpOpenParams};
 pub use request::{RECLAIM_DAYS_DEFAULT, RECLAIM_DAYS_MIN, ReclaimParams, RenameParams};
 pub use request::{
@@ -79,7 +81,7 @@ pub use types::{
     CollectionKindName, ContainerName, DisplayName, Emote, EntityRef, GlyphAccountId, ImportState,
     InvalidValue, ItemQuery, MAX_CHAT_CHARS, MAX_CLASS_NAME_CHARS, MAX_COLLECTABLE_KEY_CHARS,
     MAX_ITEM_QUERY_CHARS, MAX_MOB_NAME_CHARS, MAX_PREFAB_CHARS, MAX_STYLE_CHARS, MergeMode,
-    MobName, MobRole, PendingToken, PrefabPath, StyleName, Timestamp, TowerDifficulty, WorldId,
-    WorldKind, WorldName, WorldRef,
+    MobName, MobRole, NOTICE_LINES_MAX, NOTICE_MAX, NoticeText, PendingToken, PrefabPath,
+    StyleName, Timestamp, TowerDifficulty, WorldId, WorldKind, WorldName, WorldRef,
 };
 pub use wire::{AdminError, MAX_LINE_BYTES, Response};

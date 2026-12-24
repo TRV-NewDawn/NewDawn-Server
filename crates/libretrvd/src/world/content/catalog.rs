@@ -1326,6 +1326,16 @@ impl Catalog {
         self.products.get(id)
     }
 
+    /// Every product [`Catalog::product`] finds, by id.
+    pub(crate) fn products(&self) -> impl Iterator<Item = &Product> {
+        self.products.values()
+    }
+
+    /// Every named list [`Catalog::list`] finds, by id.
+    pub(crate) fn lists(&self) -> impl Iterator<Item = &Product> {
+        self.lists.values()
+    }
+
     /// Each costume the products give, as trvd's players own it, with the styles they list with
     /// it: what owning the costume owns (`crate::world::host`'s costume pieces).
     #[must_use]

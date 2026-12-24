@@ -96,6 +96,8 @@ pub(crate) struct Moderation {
     /// A countdown's lock, from its last minute on; in memory only.
     closing: AtomicBool,
     motd: Mutex<Option<String>>,
+    /// The account site's notice (`crate::web`).
+    notice: Mutex<Option<String>>,
     countdown: Mutex<Option<Countdown>>,
     /// Cancelled when a countdown comes due: `RunningServer::run_until` stops then.
     pub(crate) stop: CancellationToken,
@@ -117,6 +119,7 @@ impl Moderation {
         db_path: Option<PathBuf>,
         locked: bool,
         motd: Option<String>,
+        notice: Option<String>,
         address_days: u32,
     ) -> Self {
         Self {
@@ -125,6 +128,7 @@ impl Moderation {
             locked: AtomicBool::new(locked),
             closing: AtomicBool::new(false),
             motd: Mutex::new(motd),
+            notice: Mutex::new(notice),
             countdown: Mutex::new(None),
             stop: CancellationToken::new(),
             restart: Arc::new(AtomicBool::new(false)),
@@ -177,6 +181,14 @@ impl Moderation {
 
     pub(crate) fn set_motd(&self, motd: Option<String>) {
         *lock(&self.motd) = motd;
+    }
+
+    pub(crate) fn notice(&self) -> Option<String> {
+        lock(&self.notice).clone()
+    }
+
+    pub(crate) fn set_notice(&self, notice: Option<String>) {
+        *lock(&self.notice) = notice;
     }
 
     /// The countdown's end and whether it is a restart, when one runs.

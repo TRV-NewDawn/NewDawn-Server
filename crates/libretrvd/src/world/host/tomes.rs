@@ -31,6 +31,18 @@ pub(crate) struct TomeSet {
     pub(crate) clear: bool,
 }
 
+impl TomeSet {
+    /// What it sets, for the audit row.
+    fn note(&self) -> String {
+        let set = [
+            self.charge.map(|charge| format!("charge:{charge}")),
+            self.auto.map(|auto| format!("auto:{auto}")),
+            self.clear.then(|| "clear".to_owned()),
+        ];
+        set.into_iter().flatten().collect::<Vec<_>>().join(" ")
+    }
+}
+
 /// The tome on a player's bar, or the auto-use item it wears, whose fill pays a claim
 /// ([`WorldHost::tome_on_bar`], [`WorldHost::auto_use_worn`]).
 pub(super) struct OnBar {
@@ -300,7 +312,7 @@ impl WorldHost {
             store
                 .profile()
                 .set_extras(account, &[(TOMES_KEY, &value)])?;
-            super::progress::audit_progress(store, actor, "tome.set", account, "");
+            super::progress::audit_progress(store, actor, "tome.set", account, &set.note());
             let own = session.and_then(|session| Some((session, self.members.get(&session)?)));
             let own = own.map(|(session, member)| (session, member.entity.0));
             if let Some((session, own)) = own

@@ -158,6 +158,21 @@ pub(super) struct Listed {
     pub(super) element: Val,
 }
 
+/// Refuses a gift whose claim `element` would wait hidden behind a level.
+fn gift_shows(element: &Val) -> Result<(), GiftRefusal> {
+    let Val::Obj(element) = element else {
+        return Err(GiftRefusal::Guarded);
+    };
+    let level = element.get(0, 1).and_then(|claim| match claim {
+        Val::Obj(claim) => claim.get(0, 12).cloned(),
+        _ => None,
+    });
+    if matches!(level, Some(Val::Int(level)) if level > 0) {
+        return Err(GiftRefusal::Hidden);
+    }
+    Ok(())
+}
+
 /// Trims `listed`, a window's claims, to the [`CLAIMS_KEPT`] the window lists (0x15e,
 /// `FUN_1401910d0`) after an addition. The oldest receipt (a claim claimed or expired) goes first.
 /// The oldest waiting claim goes only when every one waits, and the store keeps it for the next
@@ -262,15 +277,10 @@ impl WorldHost {
     /// `row` as its window lists it; `None`, logged, when it does not fit its class.
     pub(super) fn listed(&self, row: &ClaimRow) -> Option<Listed> {
         let templates = &self.registry.content().claims;
-        let built = match (&row.template, &row.adhoc) {
-            (Some(key), _) => protocol::claim_element(row, key, templates.get(key)?),
-            (None, Some(adhoc)) => serde_json::from_value::<AdHoc>(adhoc.clone())
-                .ok()
-                .and_then(|adhoc| protocol::adhoc_element(row, &adhoc.items, &adhoc.text))
-                .map(|element| (protocol::ADHOC_CLASS, element)),
-            (None, None) => None,
-        };
-        let Some((class, element)) = built else {
+        if (row.template.as_ref()).is_some_and(|key| templates.get(key).is_none()) {
+            return None;
+        }
+        let Some((class, element)) = self.element_of(row) else {
             let template = row.template.as_deref().unwrap_or("ad-hoc");
             warn!(template, "a claim does not fit its class; not listed");
             return None;
@@ -282,6 +292,27 @@ impl WorldHost {
             waiting: row.state == UNCLAIMED,
             element,
         })
+    }
+
+    /// `row`'s class and its element; `None` when it does not fit its class.
+    fn element_of(&self, row: &ClaimRow) -> Option<(&'static str, Val)> {
+        let templates = &self.registry.content().claims;
+        match (&row.template, &row.adhoc) {
+            (Some(key), _) => protocol::claim_element(row, key, templates.get(key)?),
+            (None, Some(adhoc)) => serde_json::from_value::<AdHoc>(adhoc.clone())
+                .ok()
+                .and_then(|adhoc| protocol::adhoc_element(row, &adhoc.items, &adhoc.text))
+                .map(|element| (protocol::ADHOC_CLASS, element)),
+            (None, None) => None,
+        }
+    }
+
+    /// Whether an admin's gift of the claim template `key` at `now` is not refused
+    /// ([`WorldHost::gift_claim`]); unlike it, logs nothing.
+    pub(super) fn gives_template(&self, key: &str, now: i64) -> bool {
+        let row = self.waiting(key, now);
+        let element = row.and_then(|row| Some(self.element_of(&row)?.1));
+        element.is_some_and(|element| gift_shows(&element).is_ok())
     }
 
     /// A new waiting claim of the template `key` given at `now`, its expiry the template's; `None`
@@ -636,16 +667,7 @@ impl WorldHost {
     /// hidden behind a level.
     fn gift_listed(&self, row: &ClaimRow) -> Result<Listed, GiftRefusal> {
         let listed = self.listed(row).ok_or(GiftRefusal::Guarded)?;
-        let Val::Obj(element) = &listed.element else {
-            return Err(GiftRefusal::Guarded);
-        };
-        let level = element.get(0, 1).and_then(|claim| match claim {
-            Val::Obj(claim) => claim.get(0, 12).cloned(),
-            _ => None,
-        });
-        if matches!(level, Some(Val::Int(level)) if level > 0) {
-            return Err(GiftRefusal::Hidden);
-        }
+        gift_shows(&listed.element)?;
         Ok(listed)
     }
 

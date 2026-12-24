@@ -1,7 +1,9 @@
 //! Whole-account operations (`crate::operations`, `crate::ledger`): the item ledger, a restore,
 //! an export and an erasure.
 
-use libretrv_store::{Currency, ERASE_ACTION, ItemRow, RESTORE_ACTION};
+use libretrv_store::{
+    Actor, Currency, ERASE_ACTION, ItemRow, NameRefusal, NewSanction, RESTORE_ACTION, SanctionKind,
+};
 
 use crate::common::*;
 
@@ -78,4 +80,69 @@ fn trace_restore_export_erase() {
     assert_eq!(tables, ["wallet_ledger.account_id"]);
     assert_eq!(store.profile().canonical_json(other).unwrap(), other_before);
     assert_eq!(audit_rows(&mut store).last().unwrap().action, ERASE_ACTION);
+}
+
+/// What the account page does with an account: a rename, a download and an erasure.
+#[test]
+fn player_renames_downloads_and_erases_itself() {
+    let (mut store, account) = store_with_account();
+    first_import(&mut store, account);
+    let other = store.accounts().allow(admin(), "5647382910", Some("Other"));
+    let other = other.unwrap().id;
+
+    let refused = store.accounts().rename_on_page(account, "other").unwrap();
+    assert_eq!(refused, Err(NameRefusal::Taken));
+    store
+        .accounts()
+        .rename_on_page(account, "Zq_New")
+        .unwrap()
+        .unwrap();
+    let audited = audit_rows(&mut store).pop().unwrap();
+    assert_eq!(audited.action, "account.rename");
+    let note = "renamed by its player on the account page";
+    assert_eq!(audited.note.as_deref(), Some(note));
+
+    // The download: its own rows, never its Glyph id, a note on it or who is its friend.
+    store
+        .items()
+        .write(account, &[bag(1, "item/a", 5)], &[])
+        .unwrap();
+    store
+        .moderation()
+        .note(admin(), account, "uid 1", "zq secret note")
+        .unwrap();
+    store.friends().request(account, other, 1_000).unwrap();
+    let export = store.export_for_player(account).unwrap();
+    assert_eq!(export["account"]["display_name"], "Zq_New");
+    assert!(export["tables"]["items"].is_array());
+    for table in ["account_notes", "friends"] {
+        assert!(export["tables"].get(table).is_none(), "{table}");
+    }
+    assert!(!export.to_string().contains("zq secret note"));
+    assert!(!export.to_string().contains(GLYPH_ID));
+
+    // No erasure while a mute holds; then one, audited as the player's.
+    let mute = NewSanction {
+        kind: SanctionKind::Mute,
+        channel: None,
+        reason: "zq",
+        ends_at: None,
+    };
+    store
+        .moderation()
+        .sanction(admin(), account, &mute)
+        .unwrap();
+    assert!(store.erase_own_account(account).unwrap().is_none());
+    assert!(!store.profile().load(account).unwrap().is_empty());
+    store
+        .moderation()
+        .lift(admin(), account, SanctionKind::Mute)
+        .unwrap();
+    let erased = store.erase_own_account(account).unwrap().unwrap();
+    assert!(erased.deleted > 0);
+    assert!(store.profile().load(account).unwrap().is_empty());
+    let audited = audit_rows(&mut store).pop().unwrap();
+    assert_eq!(audited.action, ERASE_ACTION);
+    assert!(matches!(audited.actor, Actor::Server { .. }));
+    assert!(audited.note.unwrap().starts_with("by its player"));
 }

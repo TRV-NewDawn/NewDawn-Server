@@ -251,6 +251,15 @@ impl AdminBackend for Fake {
                 note: Some("evil \u{1b}[31m note".to_owned()),
             }]),
             Request::ItemSearch(params) => to_result(&search(params.query.as_str())),
+            Request::NameSearch(_) => to_result(&json!({
+                "names": [{"name": "zq_title", "text": "The Zq"}, {"name": "zq_other", "text": null}],
+                "total": 9,
+            })),
+            Request::ServerNotice(params) => {
+                let text = params.text.map(|text| text.as_str().to_owned());
+                to_result(&json!({"locked": false, "motd": null, "notice": text,
+                    "shutdown": null, "open_reports": 0}))
+            }
             Request::InventoryGrant(params) => {
                 to_result(&granted(&params.prefab.to_string(), None))
             }
@@ -1188,6 +1197,30 @@ fn granted_requests(seen: &[Request]) -> Vec<&Request> {
     seen.iter()
         .filter(|request| !matches!(request, Request::ItemSearch(_)))
         .collect()
+}
+
+#[tokio::test]
+async fn names_and_notice_are_shown() {
+    let h = Harness::start().await;
+    let result = h.run(&["names", "title", "zq"]).await;
+    assert_eq!(result.code, EXIT_OK, "{}", result.err);
+    assert!(result.out.contains("zq_title"), "{}", result.out);
+    assert!(result.out.contains("The Zq"), "{}", result.out);
+    assert!(
+        result.out.contains("2 of 9 matches shown"),
+        "{}",
+        result.out
+    );
+    let result = h
+        .run(&["server", "notice", "Test phase\nMay be wiped"])
+        .await;
+    let shown = "account site notice: Test phase\n  May be wiped\n";
+    assert!(result.out.contains(shown), "{}", result.out);
+    let result = h.run(&["server", "notice", "--clear"]).await;
+    let shown = "account site notice: none\n";
+    assert!(result.out.contains(shown), "{}", result.out);
+    let result = h.run(&["server", "notice", "1\n2\n3\n4\n5\n6\n7"]).await;
+    assert!(result.err.contains("more than 6 lines"), "{}", result.err);
 }
 
 #[tokio::test]

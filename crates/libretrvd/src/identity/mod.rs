@@ -265,6 +265,15 @@ impl SignUpRules {
         }
     }
 
+    /// The rules in the game's login window (`Shared::login_window_rules`), with trvd's web page
+    /// taking sign-ups or not.
+    pub(crate) fn in_login_window(mut self, web_signup: bool) -> Self {
+        if self.open() && web_signup {
+            self.mode = SignupMode::Off;
+        }
+        self
+    }
+
     /// The word trvd.yaml and the admin use for the mode.
     pub(crate) fn mode_word(self) -> &'static str {
         match self.mode {

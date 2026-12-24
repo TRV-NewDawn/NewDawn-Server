@@ -1,8 +1,10 @@
 //! trvd's login endpoint and account page (`listen.auth`, `auth.mode: libre`), plain HTTP behind
 //! Caddy or `tailscale serve`.
 
+mod account;
 mod form;
 mod page;
+pub(crate) mod session;
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -10,7 +12,8 @@ use std::time::Duration;
 
 use ipnet::IpNet;
 use libretrv_admin::http::{self, Method, Request, Response};
-use libretrv_store::auth::{Login, SignedUp};
+use libretrv_store::AccountId;
+use libretrv_store::auth::{AuthRefusal, Login, SignedUp};
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
@@ -23,7 +26,7 @@ use crate::identity::{self, Lookup, SignUpError, Verdict, password};
 use crate::net::{PerAddress, canonical_ip};
 use crate::server::Shared;
 use form::Form;
-use page::{Notice, page};
+use page::{FormName, Notice, Refusal, SignUps};
 
 /// Failed password checks an address may make in a minute.
 pub(crate) const FAILURES_PER_MINUTE: usize = 5;
@@ -124,24 +127,78 @@ fn client_address(peer: IpAddr, request: &Request, trusted: &[IpNet]) -> IpAddr 
 }
 
 async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Request) -> Response {
-    let rules = shared.sign_up_rules();
-    let form = shared.auth.web_signup.then_some(rules);
+    let web_signup = shared.auth.web_signup;
     match (request.method, request.path.as_str()) {
-        (Method::Get, "/") => page(200, form, &Notice::None),
         (Method::Post, "/auth/v1_2") => {
             login(shared, web, client, &Form::parse(&request.body)).await
         }
-        (Method::Post, "/register") if form.is_some() => {
-            let (status, notice) = sign_up(shared, web, client, &Form::parse(&request.body)).await;
-            page(status, form, &notice.as_notice())
+        (Method::Post, _) if from_elsewhere(request) => {
+            Response::text(403, "this form came from another site")
         }
-        (Method::Post, "/password") => {
-            let (status, notice) =
-                change_password(shared, web, client, &Form::parse(&request.body)).await;
-            page(status, form, &notice.as_notice())
+        (Method::Get, "/") => account::front(shared, request).await,
+        (Method::Get, "/join") if web_signup => page::join_page(&sign_ups(shared), &Notice::None),
+        (Method::Post, "/register") if web_signup => {
+            match sign_up(shared, web, client, &Form::parse(&request.body)).await {
+                Ok(done) => see(done),
+                Err(refused) => {
+                    let field = refused.field.unwrap_or_default();
+                    info!(peer = %client, field, why = refused.why, "account page: a sign-up refused");
+                    page::join_page(&sign_ups(shared), &Notice::Refused(refused))
+                }
+            }
         }
+        (Method::Post, "/signin") => account::sign_in(shared, web, client, request).await,
+        (
+            Method::Post,
+            "/signout" | "/signout-everywhere" | "/password" | "/name" | "/data" | "/delete",
+        ) => account::act(shared, web, client, request).await,
         _ => Response::text(404, "not found"),
     }
+}
+
+/// Whether the browser says another site made `request`. `Origin` cannot tell: the pages' own
+/// forms send `null`, under their `Referrer-Policy`.
+fn from_elsewhere(request: &Request) -> bool {
+    let site = request.header("sec-fetch-site");
+    site.is_some_and(|site| !matches!(site, "same-origin" | "none"))
+}
+
+/// How a player signs up now and the site's notice, for the pages.
+fn sign_ups(shared: &Shared) -> SignUps {
+    SignUps {
+        rules: shared.sign_up_rules(),
+        in_game: shared.login_window_rules(),
+        here: shared.auth.web_signup,
+        site_notice: shared.moderation.notice(),
+    }
+}
+
+/// The way back to the page after a form, which says `done` there (`account::done`).
+fn see(done: &str) -> Response {
+    Response::new(303, "text/plain; charset=utf-8", "")
+        .with_header("Location", format!("/?done={done}"))
+}
+
+fn failed() -> Response {
+    Response::text(503, "the server failed; try again later")
+}
+
+/// The refusal of `form`, for `field` when one is at fault.
+fn refusal(status: u16, form: FormName, field: Option<&'static str>, why: &str) -> Refusal {
+    Refusal {
+        status,
+        form: Some(form),
+        field,
+        why: why.to_owned(),
+        typed: String::new(),
+    }
+}
+
+/// An error's `text` as a sentence.
+fn sentence(text: &str) -> String {
+    let mut chars = text.chars();
+    let first = chars.next().map(|c| c.to_ascii_uppercase());
+    first.into_iter().chain(chars).chain(['.']).collect()
 }
 
 /// The answer to a refused login: the same for every reason.
@@ -178,15 +235,21 @@ impl Web {
     }
 }
 
-/// A password check of `login_name` from `client`: the verdict, or `None` when the address is
-/// past its limit or trvd failed. A failure counts against the address.
+/// The account page's password check of `login_name` from `client` for `form`: the verdict, or
+/// `None` when the address is past its limit or trvd failed. A failure counts against the address
+/// and is logged, never with the login name typed: people type their password there.
 async fn check(
     shared: &Arc<Shared>,
     web: &Web,
     client: IpAddr,
+    form: FormName,
     login_name: &str,
     typed: &str,
-) -> Option<(Verdict, Option<Login>)> {
+) -> Option<Verdict> {
+    let refused = |account: Option<AccountId>, why: &str| {
+        let account = account.map(tracing::field::display);
+        info!(peer = %client, account, form = form.word(), why, "account page: a password refused");
+    };
     if web.failures.full(client, Instant::now()) {
         info!(peer = %client, "login endpoint: an address past its failed checks; refused unhashed");
         return None;
@@ -199,9 +262,10 @@ async fn check(
         .await;
     let login = match looked {
         Ok(Ok(Lookup::Check(login))) => login,
-        Ok(Ok(Lookup::Locked(_))) => {
+        Ok(Ok(Lookup::Locked(login))) => {
             web.failures.note(client, Instant::now());
-            return Some((Verdict::Locked, None));
+            refused(Some(login.account), "locked");
+            return Some(Verdict::Locked);
         }
         _ => return None,
     };
@@ -211,17 +275,22 @@ async fn check(
             login.as_ref().map(|login| login.password_hash.clone()),
         )
         .await;
-    let kept = login.clone();
+    let account = login.as_ref().map(|login| login.account);
     let verdict = shared
         .store
         .call(move |store| identity::conclude(store, login, matched, now))
         .await
         .ok()?
         .ok()?;
-    if matches!(verdict, Verdict::Refused | Verdict::Locked) {
-        web.failures.note(client, Instant::now());
+    match verdict {
+        Verdict::Accepted(_) => {}
+        Verdict::NotAuthorized { reason, .. } => refused(account, reason),
+        Verdict::Refused | Verdict::Locked => {
+            web.failures.note(client, Instant::now());
+            refused(account, "wrong");
+        }
     }
-    Some((verdict, kept))
+    Some(verdict)
 }
 
 async fn login(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> Response {
@@ -323,7 +392,7 @@ async fn begin_sign_up(
     let Some(key) = shared.auth.ticket_key.clone() else {
         return refused();
     };
-    let rules = shared.sign_up_rules();
+    let rules = shared.login_window_rules();
     let now = time::OffsetDateTime::now_utc();
     let may = shared
         .store
@@ -382,48 +451,75 @@ async fn reset(
     Some(issue(shared, &key, client, login, Some(hash)).await)
 }
 
-/// What a form did, for the page.
-enum Outcome {
-    Done(String),
-    Refused(String),
-}
-
-impl Outcome {
-    fn as_notice(&self) -> Notice<'_> {
-        match self {
-            Self::Done(text) => Notice::Done(text),
-            Self::Refused(text) => Notice::Refused(text),
-        }
-    }
-}
-
-async fn sign_up(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> (u16, Outcome) {
+/// `POST /register`: the sign-up of `form` under the rules in force; the word [`see`] takes. Each
+/// one whose name and passwords fit counts against its address, with a code or without.
+async fn sign_up(
+    shared: &Arc<Shared>,
+    web: &Web,
+    client: IpAddr,
+    form: &Form,
+) -> Result<&'static str, Refusal> {
+    let rules = shared.sign_up_rules();
+    let admission = rules.admission();
+    let which = match (admission.open, admission.invites) {
+        (true, _) if form.get("code").is_none() => FormName::SignUp,
+        (false, true) => FormName::SignUp,
+        _ => FormName::Code,
+    };
+    let login_name = form.text("login").trim();
+    let refuse = |status, field, why: &str| Refusal {
+        typed: login_name.to_owned(),
+        ..refusal(status, which, field, why)
+    };
     if shared.auth.ticket_key.is_none() {
-        return (
-            503,
-            Outcome::Refused("sign-up is off: auth.mode is glyph".into()),
-        );
+        return Err(refuse(503, None, "Sign-up is off: auth.mode is glyph."));
     }
     let now = Instant::now();
     if web.sign_ups.full(client, now) {
-        let text = "too many sign-ups from this address; try again in an hour";
-        return (429, Outcome::Refused(text.into()));
+        let why = "Too many sign-ups from this address; try again in an hour.";
+        return Err(refuse(429, None, why));
     }
-    let fields = identity::read_sign_up(
-        form.text("login"),
+    let wrong = |error: &SignUpError| {
+        let field = match error {
+            SignUpError::Name | SignUpError::Refused(AuthRefusal::NameTaken) => Some("login"),
+            SignUpError::Password => Some("password"),
+            SignUpError::Mismatch => Some("password2"),
+            SignUpError::CodeForm
+            | SignUpError::Refused(AuthRefusal::CodeRequired | AuthRefusal::CodeRefused) => {
+                Some("code")
+            }
+            SignUpError::Refused(_) | SignUpError::Failed => None,
+        };
+        let status = if *error == SignUpError::Failed {
+            503
+        } else {
+            400
+        };
+        refuse(status, field, &sentence(&error.to_string()))
+    };
+    let checked = identity::read_sign_up(
+        login_name,
         form.text("password"),
         form.text("password2"),
         form.text("code"),
-    );
-    let checked = match fields {
-        Ok(checked) => checked,
-        Err(error) => return (400, Outcome::Refused(error.to_string())),
-    };
+    )
+    .map_err(|error| wrong(&error))?;
     web.sign_ups.note(client, now);
+    if checked.code.is_none() && which == FormName::Code {
+        let (status, why) = if admission.open {
+            (400, "Type the code your admin gave you.")
+        } else {
+            let why = "Sign-ups are closed; only a code for an account you already have works now.";
+            (403, why)
+        };
+        return Err(refuse(status, Some("code"), why));
+    }
+    if checked.code.is_none() && !admission.open {
+        return Err(wrong(&SignUpError::Refused(AuthRefusal::CodeRequired)));
+    }
     let Some(hash) = web.hash(checked.password).await else {
-        return (503, Outcome::Refused(SignUpError::Failed.to_string()));
+        return Err(wrong(&SignUpError::Failed));
     };
-    let rules = shared.sign_up_rules();
     let (name, code) = (checked.login_name.to_owned(), checked.code);
     let done = shared
         .store
@@ -433,71 +529,12 @@ async fn sign_up(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -
     match done {
         Ok(SignedUp::Created { account, approved }) => {
             info!(account = %account, approved, "sign-up: account made");
-            let text = if approved {
-                "Your account is made. Log in with it in the game's window."
-            } else {
-                "Your account is made and waits for the admin's approval; then log in with it in \
-                 the game's window."
-            };
-            (200, Outcome::Done(text.into()))
+            Ok(if approved { "made" } else { "waiting" })
         }
         Ok(SignedUp::SetUp { account }) => {
             info!(account = %account, "sign-up: a setup code set a login");
-            let text = "Your login is set. Log in with it in the game's window.";
-            (200, Outcome::Done(text.into()))
+            Ok("set")
         }
-        Err(error) => (400, Outcome::Refused(error.to_string())),
-    }
-}
-
-async fn change_password(
-    shared: &Arc<Shared>,
-    web: &Web,
-    client: IpAddr,
-    form: &Form,
-) -> (u16, Outcome) {
-    let new = form.text("new_password");
-    if !password::acceptable(new) {
-        return (400, Outcome::Refused(SignUpError::Password.to_string()));
-    }
-    if new != form.text("new_password2") {
-        return (400, Outcome::Refused(SignUpError::Mismatch.to_string()));
-    }
-    let checked = check(
-        shared,
-        web,
-        client,
-        form.text("login"),
-        form.text("password"),
-    )
-    .await;
-    let account = match checked {
-        Some((Verdict::Accepted(login), _)) => login.account,
-        Some((Verdict::NotAuthorized { account, .. }, _)) => account,
-        _ => {
-            let text =
-                "the login name or the password is wrong, or the login is locked for a while";
-            return (401, Outcome::Refused(text.into()));
-        }
-    };
-    let Some(hash) = web.hash(new).await else {
-        return (503, Outcome::Refused(SignUpError::Failed.to_string()));
-    };
-    let changed = shared
-        .store
-        .call(move |store| {
-            store
-                .auth()
-                .set_password(libretrv_store::Actor::server(), account, &hash)
-        })
-        .await;
-    match changed {
-        Ok(Ok(revoked)) => {
-            shared.registry.end_account(account, "its password changed");
-            info!(account = %account, revoked, "password changed");
-            let text = "Your password is changed; log in again with the new one.";
-            (200, Outcome::Done(text.into()))
-        }
-        _ => (503, Outcome::Refused(SignUpError::Failed.to_string())),
+        Err(error) => Err(wrong(&error)),
     }
 }

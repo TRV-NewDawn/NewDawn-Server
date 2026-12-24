@@ -206,7 +206,7 @@ fn refusal_or(done: Result<Entry, StoreError>) -> Result<Entry, StoreError> {
 async fn code_box(shared: &Arc<Shared>, conn: &mut Conn, held: &Held) -> Result<Passed, ConnError> {
     let connection = held.reserved.id;
     conn.send(&protocol::name_prompt(connection)).await?;
-    if let Some(text) = opening(held.gate, shared.sign_up_rules()) {
+    if let Some(text) = opening(held.gate, shared.login_window_rules()) {
         conn.send(&protocol::name_answer(connection, Some(text)))
             .await?;
     }
@@ -221,7 +221,7 @@ async fn code_box(shared: &Arc<Shared>, conn: &mut Conn, held: &Held) -> Result<
             .await
             .map_err(|_| ConnError::Ended("nothing was typed in the box in time"))??;
         let (gate, account) = (held.gate, held.account.clone());
-        let (rules, now) = (shared.sign_up_rules(), OffsetDateTime::now_utc());
+        let (rules, now) = (shared.login_window_rules(), OffsetDateTime::now_utc());
         let entered = shared
             .store
             .call(move |store| enter(store, gate, &account, &typed, rules, now))
@@ -464,5 +464,70 @@ pub(crate) async fn next_entry(
             Some(typed) => return Ok(typed),
             None => debug!("session data at the name box that is no entry; skipped"),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use libretrv_store::auth::{CodeKind, NewCode};
+
+    use super::*;
+    use crate::config::SignupMode;
+
+    /// While sign-up is open and trvd's web page takes it, a sign-up begun in the login window
+    /// before completes with a setup code alone, not with a name or an invite made before.
+    #[test]
+    fn open_sign_up_on_the_web_takes_only_setup_codes_in_game() {
+        let mut store = Store::open_in_memory().unwrap();
+        let admin = Actor::Admin { uid: 1000, pid: 1 };
+        let veteran = store.accounts().allow(admin, "900000000000301", None);
+        let veteran = veteran.unwrap().id;
+        let mut code = |kind, account| {
+            let text = codes::new_code().unwrap();
+            let new = NewCode {
+                kind,
+                code: codes::digest(&text).unwrap(),
+                account,
+                uses: 1,
+                expires_at: None,
+                note: None,
+                inviter: None,
+                claim: None,
+            };
+            store.auth().create_code(admin, &new).unwrap();
+            text
+        };
+        let invite = code(CodeKind::Invite, None);
+        let setup = code(CodeKind::Setup, Some(veteran));
+        let now = OffsetDateTime::now_utc();
+        let until = now + time::Duration::minutes(15);
+        let hash = crate::identity::password::hash("correct horse").unwrap();
+        let begun = store.auth().begin_sign_up("Newbie", &hash, until).unwrap();
+        let account = AccountInfo {
+            id: begun.account,
+            label: None,
+            ticket: None,
+        };
+        let open = SignUpRules {
+            mode: SignupMode::Open,
+            approval: false,
+        };
+        let rules = open.in_login_window(true);
+        for typed in ["Zq_Name", &invite] {
+            let entry = enter(&mut store, Gate::SignUp, &account, typed, rules, now);
+            assert_eq!(entry.unwrap(), Entry::Wrong, "{typed}");
+        }
+        let held = store.auth().login("Newbie").unwrap().unwrap();
+        assert!(held.is_provisional());
+        let entry = enter(&mut store, Gate::SignUp, &account, &setup, rules, now);
+        assert_eq!(entry.unwrap(), Entry::Bound(veteran));
+
+        // Without that page an open sign-up stays in the game, and an invite's rules never change.
+        assert_eq!(open.in_login_window(false), open);
+        let invited = SignUpRules {
+            mode: SignupMode::Invite,
+            approval: true,
+        };
+        assert_eq!(invited.in_login_window(true), invited);
     }
 }

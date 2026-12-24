@@ -296,6 +296,28 @@ fn parse(text: &str, data: &Data) -> Option<Result<Command, CommandError>> {
     })
 }
 
+/// The commands [`parse`] knows, each with its usage.
+pub(crate) fn commands() -> [(&'static str, &'static str); 16] {
+    [
+        ("!help", "Usage: !help"),
+        ("!where", "Usage: !where"),
+        ("!spawn", SPAWN_USAGE),
+        ("!despawn", "Usage: !despawn"),
+        ("!titan", TITAN_USAGE.as_str()),
+        ("!dungeon", DUNGEON_USAGE),
+        ("!arrival", ARRIVAL_USAGE),
+        ("!pvp", PVP_USAGE),
+        ("!protection", PROTECTION_USAGE),
+        ("!probe", PROBE_USAGE),
+        ("!stamp", STAMP_USAGE),
+        ("!unstamp", "Usage: !unstamp"),
+        ("!blueprints", BLUEPRINTS_USAGE),
+        ("!pickup", "Usage: !pickup"),
+        ("!give", GIVE_USAGE),
+        ("!drop", DROP_USAGE),
+    ]
+}
+
 const GIVE_USAGE: &str = "Usage: !give <prefab> [count]";
 
 const DROP_USAGE: &str = "Usage: !drop <prefab> [count]";
@@ -1833,6 +1855,28 @@ mod tests {
             !reply.text.contains("secret"),
             "the reason stays in the log"
         );
+    }
+
+    /// [`commands`] is every command of the help but the tower's and the moderators', which
+    /// `player.command` does not run.
+    #[test]
+    fn commands_are_those_parse_knows() {
+        for (name, usage) in commands() {
+            assert!(
+                !matches!(parse(name), None | Some(Err(CommandError::Unknown))),
+                "{name}"
+            );
+            assert!(usage.starts_with(&format!("Usage: {name}")), "{usage}");
+        }
+        let help = help_text(Data::builtin());
+        let (ours, _) = help.split_once("; moderation:").unwrap();
+        let named: Vec<&str> = (ours.split_whitespace())
+            .filter(|word| word.starts_with('!'))
+            .map(|word| word.trim_end_matches(','))
+            .filter(|word| *word != "!floor")
+            .collect();
+        assert_eq!(named, commands().map(|(name, _)| name));
+        assert_eq!(parse("!floor 1"), Some(Err(CommandError::Unknown)));
     }
 
     #[test]

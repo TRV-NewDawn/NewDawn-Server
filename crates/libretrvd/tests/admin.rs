@@ -14,6 +14,7 @@ use libretrv_admin::{
     WorldProtectionParams, WorldPvpParams, WorldRef, WorldResetParams, WorldUnprotectParams,
 };
 use libretrv_store::{Actor, Character, ImportKind, ProfileMeta, StagedRow, Store};
+use serde_json::json;
 
 use support::*;
 
@@ -455,6 +456,75 @@ async fn every_method_writes_audit() {
     ]));
     assert!(imports.windows(2).all(|pair| pair[0].id < pair[1].id));
     harness.stop().await;
+}
+
+/// Changes of many kinds leave an audit entry each, with its target and what changed.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn changes_leave_an_audit_entry() {
+    let key = [9; libretrv_codec::SIGNING_KEY_LEN];
+    let harness = Harness::start_with(Options {
+        auth: Some(libretrvd::AuthSettings::libre(&key)),
+        prepare: Some(Box::new(prepare)),
+        ..Options::default()
+    })
+    .await;
+    let mut admin = harness.admin().await;
+    for (method, params, target, note) in [
+        (
+            "wallet.grant",
+            json!({"account": 1, "currency": "credits", "amount": 50}),
+            "account:1",
+            "+50 ",
+        ),
+        ("invite.create", json!({"uses": 2}), "", "2"),
+        (
+            "daily.set",
+            json!({"account": 1, "stars": 3, "new_day": true}),
+            "account:1",
+            "new_day stars:3",
+        ),
+        (
+            "tome.set",
+            json!({"account": 1, "charge": 5, "clear": true}),
+            "account:1",
+            "charge:5 clear",
+        ),
+        (
+            "rested.set",
+            json!({"account": 1, "minutes": 30}),
+            "account:1",
+            "minutes:30",
+        ),
+        ("challenge.stop", json!(null), "challenge", "scheduled run"),
+        (
+            "account.mute",
+            json!({"account": 1, "reason": "zq", "minutes": 5}),
+            "account:1",
+            "",
+        ),
+        ("auth.ticket", json!({"account": 1}), "account:1", "ticket"),
+        (
+            "account.export",
+            json!({"account": 1}),
+            "account:1",
+            "exported",
+        ),
+        ("server.say", json!({"text": "hello"}), "server", "players"),
+        ("server.notice", json!({"text": "hello"}), "server", "set"),
+        ("server.notice", json!({}), "server", "cleared"),
+    ] {
+        let mut request = json!({"method": method});
+        if !params.is_null() {
+            request["params"] = params;
+        }
+        let request: Request = serde_json::from_value(request).unwrap();
+        admin.call(&request).await.unwrap();
+        let row = last_audit(&mut admin).await;
+        assert_eq!(row.action, method);
+        assert!(row.target.unwrap().contains(target), "{method}");
+        let told = row.note.unwrap();
+        assert!(!told.is_empty() && told.contains(note), "{method}: {told}");
+    }
 }
 
 /// Glyph id of an account denied while its first import was staged.

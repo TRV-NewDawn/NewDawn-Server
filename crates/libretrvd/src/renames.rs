@@ -89,10 +89,11 @@ pub(crate) async fn logged_in(shared: &Shared, account: AccountId) {
     }
 }
 
-/// After an admin's rename of `account` (`crate::admin`): its club places under `name` (`None`
-/// while it chooses one at its next login), and any session of its ended for its player to come
-/// back under it. The sessions ended.
-pub(crate) fn renamed_by_admin(shared: &Shared, account: AccountId, name: Option<&str>) -> usize {
+/// After a rename of `account` out of the game, by an admin (`crate::admin`) or by its player on
+/// the account page (`crate::web`): its club places under `name` (`None` while it chooses one at
+/// its next login), and any session of its ended for its player to come back under it. The
+/// sessions ended.
+pub(crate) fn renamed_outside(shared: &Shared, account: AccountId, name: Option<&str>) -> usize {
     crate::clubs::member_renamed(shared, account, name);
     shared.registry.end_account(account, RENAMED)
 }

@@ -257,6 +257,8 @@ pub enum RenameBy {
     Card,
     /// An admin renamed the account.
     Admin,
+    /// The player renamed itself on the account page.
+    Page,
 }
 
 /// Renames `id` to `name` within `conn`'s transaction, which the caller commits on `Ok(Ok)`.
@@ -285,6 +287,7 @@ pub(crate) fn rename_in(
     let note = match by {
         RenameBy::Card => "renamed in game with a Name Change Card",
         RenameBy::Admin => "renamed by an admin",
+        RenameBy::Page => "renamed by its player on the account page",
     };
     audit::note(conn, actor, "account.rename", &id.audit_target(), note)?;
     Ok(Ok(()))
@@ -414,6 +417,22 @@ impl Accounts<'_> {
         if renamed.is_ok() {
             tx.commit()?;
             info!(account = %id, %actor, "the account was renamed by an admin");
+        }
+        Ok(renamed)
+    }
+
+    /// Renames `id` to `name` by the rules of [`Accounts::rename`], as its player asked on the
+    /// account page.
+    pub fn rename_on_page(
+        &mut self,
+        id: AccountId,
+        name: &str,
+    ) -> Result<std::result::Result<(), NameRefusal>> {
+        let tx = self.store.conn.transaction()?;
+        let renamed = rename_in(&tx, Actor::server(), id, name, RenameBy::Page)?;
+        if renamed.is_ok() {
+            tx.commit()?;
+            info!(account = %id, "the account was renamed on the account page");
         }
         Ok(renamed)
     }
