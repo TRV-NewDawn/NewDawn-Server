@@ -586,19 +586,7 @@ function moderation(p, record) {
       timed({
         title: 'Keep from trading', text: 'No trading posts and no Marketplace. A trade they are in ends.', method: 'account.trade_block', fixed, submit: 'Block trading',
         fields: [reason('Tried to cheat in a trade')], done: (r, { minutes }) => `${p.name} is kept from trading ${spanText(minutes)}.`, then: refresh,
-      }, '10080')),
-    actions(
-      timed({
-        title: 'Ban', text: 'They leave the game at once and cannot log in.', method: 'account.ban', fixed, fields: [reason('Kept insulting others')],
-        confirm: ({ minutes }) => ({ title: `Ban ${p.name} ${spanText(minutes)}?`, text: `They leave the game at once and cannot log in ${minutes === undefined ? 'until someone lifts the ban' : 'until it ends'}.`, button: 'Ban' }),
-        done: settled(p, (r, { minutes }) => `${p.name} is banned ${spanText(minutes)}.`), then: refresh,
       }, '10080'),
-      timed({
-        title: 'Block their addresses', text: 'Refuses every connection from the internet addresses they logged in from.', method: 'access.deny', fixed, submit: 'Block them',
-        fields: [reason('Came back on a new account')],
-        confirm: ({ minutes }) => ({ title: `Block the addresses of ${p.name} ${spanText(minutes)}?`, text: 'Everyone who plays from the same address is logged off and kept out too, such as others in the same home.', button: 'Block them' }),
-        done: settled(p, ({ bans, ended }) => (bans.length ? `Blocked ${plural(bans.length, 'address', 'addresses')}, logged off ${plural(ended, 'player')}.` : 'No address of theirs is kept, so nothing was blocked.')), then: refresh,
-      }, '43200'),
       {
         title: 'Rename', text: 'Gives them another name.', method: 'account.rename', fixed,
         fields: [{ name: 'name', label: 'New name', max: NAME_MAX, help: '3 to 19 letters, digits or _, not taken by anyone else.' }],
@@ -610,6 +598,18 @@ function moderation(p, record) {
         confirm: { title: `Free the name ${p.name}?`, text: p.session ? 'They are logged off, and anyone can take the name from now on.' : 'Anyone can take it from now on.', button: 'Free their name' },
         done: settled(p, () => `${p.name} chooses a new name at their next login.`), then: refresh,
       } : null),
+    actions(
+      timed({
+        title: 'Ban', text: 'They leave the game at once and cannot log in.', method: 'account.ban', fixed, fields: [reason('Kept insulting others')],
+        confirm: ({ minutes }) => ({ title: `Ban ${p.name} ${spanText(minutes)}?`, text: `They leave the game at once and cannot log in ${minutes === undefined ? 'until someone lifts the ban' : 'until it ends'}.`, button: 'Ban' }),
+        done: settled(p, (r, { minutes }) => `${p.name} is banned ${spanText(minutes)}.`), then: refresh,
+      }, '10080'),
+      timed({
+        title: 'Block their addresses', text: 'Refuses every connection from the internet addresses they logged in from.', method: 'access.deny', fixed, submit: 'Block them',
+        fields: [reason('Came back on a new account')],
+        confirm: ({ minutes }) => ({ title: `Block the addresses of ${p.name} ${spanText(minutes)}?`, text: 'Everyone who plays from the same address is logged off and kept out too, such as others in the same home.', button: 'Block them' }),
+        done: settled(p, ({ bans, ended }) => (bans.length ? `Blocked ${plural(bans.length, 'address', 'addresses')}, logged off ${plural(ended, 'player')}.` : 'No address of theirs is kept, so nothing was blocked.')), then: refresh,
+      }, '43200')),
     section({ title: 'Notes' }, load(() => Promise.all([record(), people()]), notesTable)),
     section({ title: 'History' }, load(history, historyTable)),
     section({ title: 'Others from the same address', text: 'Other accounts that logged in from an internet address they used. It may be one person, or people in one home.' }, load(() => Promise.all([record(), people()]), altsTable)),

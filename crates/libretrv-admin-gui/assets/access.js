@@ -101,7 +101,7 @@ function siteNotice({ notice: text }) {
   return el('div', { class: 'described' },
     form({
       title: 'Save the notice', method: 'server.notice', submit: 'Save',
-      fields: [{ name: 'text', type: 'long', label: text ? 'Shown now' : 'No notice is shown now', value: text || undefined, max: NOTICE_MAX, help: 'Plain text, up to 6 lines.' }],
+      fields: [{ name: 'text', type: 'long', label: 'Notice', value: text || undefined, max: NOTICE_MAX, help: `Plain text, up to 6 lines. ${text ? 'The page shows one now.' : 'The page shows none now.'}` }],
       done: () => 'The account web page shows it now.', then: refresh,
       extra: text ? quick({ title: 'Take it away', method: 'server.notice', fixed: {}, done: () => 'The notice is gone.', then: refresh }) : null,
     }));
