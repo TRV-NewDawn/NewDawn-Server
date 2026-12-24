@@ -186,6 +186,8 @@ async fn page_drives_admin_socket() {
         socket: socket.clone(),
         listen: "0.0.0.0:0".parse().unwrap(),
         allow_remote: false,
+        token: None,
+        user_header: None,
     })
     .await;
     assert!(matches!(
@@ -197,6 +199,8 @@ async fn page_drives_admin_socket() {
         socket: socket.clone(),
         listen: "127.0.0.1:0".parse().unwrap(),
         allow_remote: false,
+        token: None,
+        user_header: None,
     })
     .await
     .unwrap();
@@ -234,7 +238,7 @@ async fn page_drives_admin_socket() {
             .contains(&format!("content=\"{}\"", browser.token))
     );
     assert!(page.header("content-security-policy").is_some());
-    for asset in ["/app.js", "/app.css"] {
+    for asset in ["/app.js", "/ui.js", "/app.css"] {
         assert_eq!(browser.get(asset, true).await.status, 200, "{asset}");
     }
     assert_eq!(browser.get("/nothing", true).await.status, 404);
@@ -469,6 +473,8 @@ async fn call_without_trvd_reports_unreachable() {
         socket: sock_dir.path().join("absent.sock"),
         listen: "127.0.0.1:0".parse().unwrap(),
         allow_remote: false,
+        token: None,
+        user_header: None,
     })
     .await
     .unwrap();

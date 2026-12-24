@@ -6,6 +6,7 @@ use std::process::ExitCode;
 
 use clap::Parser;
 use libretrv_admin::DEFAULT_SOCKET_PATH;
+use libretrv_admin_gui::auth::Token;
 use libretrv_admin_gui::{DEFAULT_LISTEN, Gui, Settings};
 
 /// LibreTRV admin web page: trvd's admin methods over its admin socket.
@@ -22,6 +23,19 @@ struct Cli {
     /// traffic sees the token.
     #[arg(long)]
     allow_remote: bool,
+    /// The access token, 64 hex digits, for a reverse proxy that presents it; a fresh one is made
+    /// and printed without it. Given, it is not printed.
+    #[arg(
+        long,
+        env = "TRV_ADMIN_TOKEN",
+        hide_env_values = true,
+        value_name = "HEX"
+    )]
+    token: Option<Token>,
+    /// The request header in which a reverse proxy names its signed-in user, for the log. The proxy
+    /// must set it on every request, or a browser could.
+    #[arg(long, env = "TRV_ADMIN_USER_HEADER", value_name = "NAME")]
+    user_header: Option<String>,
 }
 
 fn main() -> ExitCode {
@@ -41,10 +55,13 @@ fn main() -> ExitCode {
 }
 
 async fn run(cli: Cli) -> ExitCode {
+    let given = cli.token.is_some();
     let gui = match Gui::bind(Settings {
         socket: cli.socket.clone(),
         listen: cli.listen,
         allow_remote: cli.allow_remote,
+        token: cli.token,
+        user_header: cli.user_header.map(|name| name.to_ascii_lowercase()),
     })
     .await
     {
@@ -60,11 +77,15 @@ async fn run(cli: Cli) -> ExitCode {
             gui.local_addr()
         );
     }
+    let open = if given {
+        format!("http://{}/ (with the token given)", gui.local_addr())
+    } else {
+        gui.start_url()
+    };
     println!(
-        "trv-admin-gui: admin socket {}\ntrv-admin-gui: open {}\n\
+        "trv-admin-gui: admin socket {}\ntrv-admin-gui: open {open}\n\
          trv-admin-gui: Ctrl-C stops it",
         cli.socket.display(),
-        gui.start_url()
     );
     gui.serve_until(shutdown()).await;
     ExitCode::SUCCESS

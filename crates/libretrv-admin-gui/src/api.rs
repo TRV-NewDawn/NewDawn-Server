@@ -6,8 +6,9 @@ use libretrv_admin::{
     AUDIT_TAIL_MAX, AdminError, CLASS_LEVEL_MAX, CollectionKindName, ContainerName, Emote,
     GEAR_LEVEL_MAX, GEM_LEVEL_MAX, GEM_TIER_MAX, GIVEN_STATS_MAX, GRANT_MAX, GearType, GemElement,
     GemSize, ITEM_SEARCH_MAX, MASTERY_GRANT_MAX, MASTERY_LEVEL_MAX, METHODS, MOB_SPAWN_MAX,
-    PUPPET_ATTACK_MAX_SECONDS, PUPPET_ATTACK_MIN_SECONDS, PUPPET_SPAWN_MAX, PUPPET_WANDER_MAX,
-    RARITY_MAX, RARITY_NAMES, Request, StatName, WORLD_TIER_MAX, XP_GRANT_MAX,
+    NAME_QUERY_MAX, NAME_SEARCH_MAX, NameSearchKind, PUPPET_ATTACK_MAX_SECONDS,
+    PUPPET_ATTACK_MIN_SECONDS, PUPPET_SPAWN_MAX, PUPPET_WANDER_MAX, RARITY_MAX, RARITY_NAMES,
+    Request, StatName, WORLD_TIER_MAX, XP_GRANT_MAX,
 };
 use serde::Deserialize;
 use serde_json::{Value, json};
@@ -73,7 +74,7 @@ pub fn build_request(body: &[u8]) -> Result<Request, AdminError> {
 
 /// Whether the request changes nothing (an `import.apply` dry run, a `gear.restat` without
 /// `apply`).
-fn is_dry_run(request: &Request) -> bool {
+pub(crate) fn is_dry_run(request: &Request) -> bool {
     match request {
         Request::ImportApply(params) => params.dry_run,
         Request::GearRestat(params) => !params.apply,
@@ -121,7 +122,8 @@ pub fn meta() -> Value {
         "containers": names(ContainerName::ALL),
         "emotes": names(Emote::ALL),
         "chat_channels": ["say", "world"],
-        "item_search_kinds": ["any", "gear", "gem", "equipment", "holdable"],
+        "item_search_kinds": ["any", "gear", "gem", "equipment", "holdable", "placeable"],
+        "name_search_kinds": names(NameSearchKind::ALL),
         "privileges": ["staff", "player", "developer"],
         "collections_modes": ["earned", "all"],
         "currencies": ["credits", "cubits"],
@@ -148,6 +150,8 @@ pub fn meta() -> Value {
             "puppet_spawn_max": PUPPET_SPAWN_MAX,
             "mob_spawn_max": MOB_SPAWN_MAX,
             "item_search_max": ITEM_SEARCH_MAX,
+            "name_search_max": NAME_SEARCH_MAX,
+            "name_query_max": NAME_QUERY_MAX,
             "audit_tail_max": AUDIT_TAIL_MAX,
             "puppet_wander_max": PUPPET_WANDER_MAX,
             "puppet_attack_min_seconds": PUPPET_ATTACK_MIN_SECONDS,
@@ -363,6 +367,9 @@ mod tests {
         }
         for name in meta["item_search_kinds"].as_array().unwrap() {
             serde_json::from_value::<libretrv_admin::ItemSearchKind>(name.clone()).unwrap();
+        }
+        for name in meta["name_search_kinds"].as_array().unwrap() {
+            serde_json::from_value::<NameSearchKind>(name.clone()).unwrap();
         }
         for name in meta["world_kinds"].as_array().unwrap() {
             serde_json::from_value::<libretrv_admin::WorldKind>(name.clone()).unwrap();

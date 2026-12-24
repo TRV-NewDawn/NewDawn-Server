@@ -3,6 +3,7 @@
 
 mod api;
 pub mod auth;
+mod log;
 
 use std::future::Future;
 use std::net::SocketAddr;
@@ -20,7 +21,21 @@ use crate::auth::Token;
 use libretrv_admin::http::{self, Method, Response};
 
 const INDEX_HTML: &str = include_str!("../assets/index.html");
-const APP_JS: &str = include_str!("../assets/app.js");
+/// The page's scripts by path: the shell, its kit and one module per area.
+const SCRIPTS: [(&str, &str); 12] = [
+    ("/app.js", include_str!("../assets/app.js")),
+    ("/ui.js", include_str!("../assets/ui.js")),
+    ("/overview.js", include_str!("../assets/overview.js")),
+    ("/players.js", include_str!("../assets/players.js")),
+    ("/items.js", include_str!("../assets/items.js")),
+    ("/progress.js", include_str!("../assets/progress.js")),
+    ("/give.js", include_str!("../assets/give.js")),
+    ("/worlds.js", include_str!("../assets/worlds.js")),
+    ("/clubs.js", include_str!("../assets/clubs.js")),
+    ("/access.js", include_str!("../assets/access.js")),
+    ("/server.js", include_str!("../assets/server.js")),
+    ("/tools.js", include_str!("../assets/tools.js")),
+];
 const APP_CSS: &str = include_str!("../assets/app.css");
 
 /// Where the page's token goes in [`INDEX_HTML`].
@@ -44,6 +59,10 @@ pub struct Settings {
     pub listen: SocketAddr,
     /// Whether a non-loopback listen address is taken.
     pub allow_remote: bool,
+    /// The token to use; a fresh one when absent.
+    pub token: Option<Token>,
+    /// The header a reverse proxy names its signed-in user in (lower case), for the log.
+    pub user_header: Option<String>,
 }
 
 /// Why the GUI did not start.
@@ -75,6 +94,7 @@ struct State {
     token: Token,
     local: SocketAddr,
     allow_remote: bool,
+    user_header: Option<String>,
 }
 
 /// The GUI, bound and ready to serve.
@@ -85,12 +105,15 @@ pub struct Gui {
 }
 
 impl Gui {
-    /// Binds the listen address of `settings` and makes a fresh token.
+    /// Binds the listen address of `settings`, with its token or a fresh one.
     pub async fn bind(settings: Settings) -> Result<Self, StartError> {
         if !auth::listen_allowed(settings.listen, settings.allow_remote) {
             return Err(StartError::NotLoopback(settings.listen));
         }
-        let token = Token::random()?;
+        let token = match settings.token {
+            Some(token) => token,
+            None => Token::random()?,
+        };
         let listener =
             TcpListener::bind(settings.listen)
                 .await
@@ -109,6 +132,7 @@ impl Gui {
                 token,
                 local,
                 allow_remote: settings.allow_remote,
+                user_header: settings.user_header,
             }),
         })
     }
@@ -176,6 +200,15 @@ async fn serve_connection(state: &State, mut stream: TcpStream) {
 const NO_TOKEN: &str = "This page needs the link trv-admin-gui printed when it started \
      (http://.../?token=...). Open that link again.";
 
+/// The script or stylesheet at `path`: its content type and text.
+fn asset(path: &str) -> Option<(&'static str, &'static str)> {
+    if path == "/app.css" {
+        return Some(("text/css; charset=utf-8", APP_CSS));
+    }
+    let (_, text) = SCRIPTS.iter().find(|(name, _)| *name == path)?;
+    Some(("text/javascript; charset=utf-8", text))
+}
+
 /// Answers one request; the access rules are in [`auth`].
 async fn route(state: &State, request: &http::Request) -> Response {
     let host = request.header("host");
@@ -189,6 +222,15 @@ async fn route(state: &State, request: &http::Request) -> Response {
         .header("cookie")
         .and_then(auth::cookie_token)
         .is_some_and(|token| state.token.matches(token));
+    if request.method == Method::Get
+        && let Some((kind, text)) = asset(&request.path)
+    {
+        return if cookie_ok {
+            Response::new(200, kind, text)
+        } else {
+            Response::text(401, NO_TOKEN)
+        };
+    }
     match (request.method, request.path.as_str()) {
         (Method::Get, "/") => {
             if let Some(token) = request.query.as_deref().and_then(auth::query_token) {
@@ -209,13 +251,6 @@ async fn route(state: &State, request: &http::Request) -> Response {
                 INDEX_HTML.replace(TOKEN_SLOT, state.token.as_str()),
             )
         }
-        (Method::Get, "/app.js") if cookie_ok => {
-            Response::new(200, "text/javascript; charset=utf-8", APP_JS)
-        }
-        (Method::Get, "/app.css") if cookie_ok => {
-            Response::new(200, "text/css; charset=utf-8", APP_CSS)
-        }
-        (Method::Get, "/app.js" | "/app.css") => Response::text(401, NO_TOKEN),
         (Method::Get, "/api/meta") if header_ok => Response::json(200, &api::meta()),
         (Method::Post, "/api/call") if header_ok => call(state, request).await,
         (_, "/api/meta" | "/api/call") => Response::json(
@@ -244,11 +279,24 @@ async fn call(state: &State, request: &http::Request) -> Response {
         Err(error) => return Response::json(400, &api::error_json(&error)),
     };
     let method = admin_request.method();
+    let user = state
+        .user_header
+        .as_deref()
+        .and_then(|name| request.header(name));
     let outcome = tokio::time::timeout(CALL_TIMEOUT, async {
         let mut client = AdminClient::connect(&state.socket).await?;
         client.call(&admin_request).await
     })
     .await;
+    if admin_request.is_mutating() && !api::is_dry_run(&admin_request) {
+        let done = match &outcome {
+            Ok(Ok(_)) => Ok(()),
+            Ok(Err(ClientError::Rpc(error))) => Err(error.category()),
+            Ok(Err(_)) => Err("no connection to trvd"),
+            Err(_) => Err("no answer from trvd"),
+        };
+        println!("{}", log::line(user, &admin_request, done));
+    }
     match outcome {
         Ok(Ok(result)) => Response::json(200, &api::result_json(method, result)),
         Ok(Err(ClientError::Rpc(error))) => Response::json(200, &api::error_json(&error)),
@@ -272,12 +320,27 @@ mod tests {
     use super::*;
 
     #[test]
-    fn page_has_card_per_method() {
+    fn page_calls_every_method() {
         for method in libretrv_admin::METHODS {
+            let quoted = format!("'{method}'");
+            let mut areas = SCRIPTS.iter().filter(|(path, _)| *path != "/app.js");
             assert!(
-                APP_JS.contains(&format!("method: '{method}'")),
-                "no card for {method}"
+                areas.any(|(_, text)| text.contains(&quoted)),
+                "no area of the page calls {method}"
             );
+        }
+    }
+
+    #[test]
+    fn scripts_import_served_ones() {
+        for (path, text) in SCRIPTS {
+            for from in text.split(" from './").skip(1) {
+                let name = from.split('\'').next().unwrap();
+                assert!(
+                    asset(&format!("/{name}")).is_some(),
+                    "{path} imports {name}"
+                );
+            }
         }
     }
 
@@ -285,17 +348,25 @@ mod tests {
     fn local_page_reads_token_once() {
         assert_eq!(INDEX_HTML.matches(TOKEN_SLOT).count(), 1);
         assert!(INDEX_HTML.contains("src=\"/app.js\"") && INDEX_HTML.contains("href=\"/app.css\""));
-        for (name, text) in [
-            ("index.html", INDEX_HTML),
-            ("app.js", APP_JS),
-            ("app.css", APP_CSS),
-        ] {
+        for (name, text) in [("index.html", INDEX_HTML), ("app.css", APP_CSS)]
+            .into_iter()
+            .chain(SCRIPTS)
+        {
             for needle in ["http:", "https:", "//cdn", "@import", "url("] {
                 assert!(!text.contains(needle), "{name} holds {needle}");
             }
         }
         // Results go into the page as text only.
-        assert!(!APP_JS.contains("innerHTML") && !APP_JS.contains("outerHTML"));
-        assert!(!APP_JS.contains("eval(") && !APP_JS.contains("document.write"));
+        for (name, text) in SCRIPTS {
+            for needle in [
+                "innerHTML",
+                "outerHTML",
+                "insertAdjacentHTML",
+                "eval(",
+                "document.write",
+            ] {
+                assert!(!text.contains(needle), "{name} holds {needle}");
+            }
+        }
     }
 }

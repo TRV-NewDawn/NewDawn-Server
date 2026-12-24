@@ -20,6 +20,23 @@ pub struct Token(String);
 #[error("no randomness for the access token")]
 pub struct RandomError;
 
+/// A given token has another shape than the ones made here.
+#[derive(Debug, thiserror::Error)]
+#[error("the access token must be 64 hex digits")]
+pub struct TokenShapeError;
+
+impl std::str::FromStr for Token {
+    type Err = TokenShapeError;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        if text.len() == 2 * TOKEN_BYTES && text.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+            Ok(Self(text.to_owned()))
+        } else {
+            Err(TokenShapeError)
+        }
+    }
+}
+
 impl Token {
     /// A fresh token from the system's random source.
     pub fn random() -> Result<Self, RandomError> {
@@ -155,6 +172,8 @@ mod tests {
         assert_eq!(query_token("x=1&token=abc"), Some("abc"));
         assert_eq!(query_token("xtoken=abc"), None);
         let token = Token::random().unwrap();
+        assert_eq!(token.as_str().parse::<Token>().unwrap(), token);
+        assert!("".parse::<Token>().is_err() && "g".repeat(64).parse::<Token>().is_err());
         let cookie = set_cookie(&token);
         assert!(cookie.contains("HttpOnly") && cookie.contains("SameSite=Strict"));
         assert_eq!(

@@ -13,31 +13,89 @@ trv-admin-gui --socket /run/trvd/admin.sock
 ```
 
 It prints a link, `http://127.0.0.1:8790/?token=...`. Open that link in a browser on the same host. Ctrl-C stops it.
+The token is new at every start unless `--token` gives one.
 
 - `--socket PATH`: trvd's admin socket (also `TRVD_ADMIN_SOCK`; default `/run/trvd/admin.sock`).
 - `--listen ADDR`: where the page is served, `127.0.0.1:8790` by default. A non-loopback address is refused.
 - `--allow-remote`: take a non-loopback address. The page is plain HTTP, so the token can be seen on the network.
   An SSH tunnel to the loopback address is the safer way to reach it from another machine.
+- `--token HEX`: a fixed token of 64 hex digits, for a reverse proxy that presents it (better as `TRV_ADMIN_TOKEN`,
+  which other users of the host cannot read). It is not printed.
+- `--user-header NAME`: the request header in which that proxy names its signed-in user, for the log (also
+  `TRV_ADMIN_USER_HEADER`). The proxy must set it on every request, or a browser could.
 
-## What it covers
+## Log
 
-One tab per area; each card is one admin method, and every call's JSON result goes to the log on the right.
+Every change writes one line on stdout, whether trvd took it or not. Whoever runs the GUI stamps and keeps it:
 
-| Tab | Methods |
-|---|---|
-| Server | `status`, `audit.tail`, `server.metrics`, `server.net` |
-| Telemetry | `telemetry.report` as four cards (summary, calls with an "unanswered only" box, issues with their samples, usage with the histograms), each with a window of 1h, 24h, 7d, 30d or all; `telemetry.export`, the JSON shown with a copy button. Telemetry holds no player, account, address or health |
-| Accounts | `account.list`, `import.status`, `account.privilege`, `account.collections` (the all-collections test switch), `account.reset_profile`, `account.allow`, `account.deny`, `account.pending`, `account.allow_pending`, `import.arm`, `import.cancel`, `import.apply`, `import.skip` |
-| Sign-up | `auth.status`, `auth.signup` (open, by invite or off, approval on or off, kept over trvd.yaml), `invite.create` (the code shown once; an inviter counts its sign-ups as referrals), `invite.list`, `invite.revoke` (redeem codes too), `redeem.create` (a code whose claim each of N players redeems once with `/redeem`), `account.setup_code` (a setup or password-reset code for the name box), `auth.sessions` (live tickets), `auth.ticket` (a signed ticket for a test client), `auth.revoke`; waiting sign-ups are in Accounts' `account.pending` as `signup-<id>` |
-| Players | who is online and where (`status` with `player.where`), `xp.grant`, `level.set`, `subclass.set`, `progression.show`, `progression.set`, `mastery.grant`, `mastery.set`, `wallet.grant`, `store.grant`, `claims.list`, `claims.grant`, `metrics.show`, `metrics.set` (a dragon's souls as `DragonSouls4`), `badges.list`, `badges.grant`, `titles.list`, `titles.grant`, `adventures.show`, `adventures.grant`, `adventures.complete`, `boards.show`, `boards.clear`, `daily.set`, `tome.set`, `rested.set` |
-| Items | `item.search` with a pick list, `inventory.grant`, `gear.grant` (a piece named or random, every value optional, force), `gem.grant` (by element and size, or named), `inventory.list`, `inventory.remove`, `gear.restat` (a dry run unless its box is ticked) |
-| Collections | `collection.list` (the switch, then per kind how many the account owns and which ones it earned without the switch, defaults marked), `collection.grant`, `collection.remove` |
-| Worlds | `world.list`, `challenge.show`, `challenge.start`, `challenge.stop` (the hourly challenge, in every world), `pvp.show`, `pvp.open` (a PvP match), `world.tp`, `world.assign`, `world.create`, `world.pvp`, `world.protection`, `world.zone`, `world.dungeons`, `world.dungeon_place`, `world.place_object`, `cornerstone.import` (a file the page reads), `world.areas`, `world.protect`, `world.unprotect`, `world.reset`, `world.regen` |
-| Mobs | `mob.list`, `mob.spawn`, `mob.titan`, `mob.despawn`, `mob.kill`, `tower.run` (the dungeon sweep's run of one kit's room) |
-| Puppets | `puppet.list`, `puppet.add`, `puppet.status`, `puppet.remove`, `puppet.act` (every action), chat lines |
+```
+admin=aallyn method=account.ban account=3 done
+admin=aallyn method=account.unban account=9 refused="not found"
+```
 
-The bar at the top holds the current account, world and puppet; clicking a row of a list sets them, and new cards
-start with them filled in.
+It names the admin, the method and the target, never a text, a code or an outside account id. Reads are not logged.
+trvd's audit log has every change it took, whichever tool it came from.
+
+## What is where
+
+The areas are in the rail at the left; on a phone the first four are at the foot of the screen and the rest under More.
+Each opens on what is true now, with the actions below it and those that cannot be undone last. An action asks for its
+values with lists of players, worlds and items, so no id has to be known. The page leaves out what trvd does not serve
+on its socket (`admin.role`): on the moderator socket it shows moderation alone.
+
+| Area | Page | What is there |
+|---|---|---|
+| Overview | | Who is in and where, what needs an admin, the last changes; `status`, `server.state`, `server.say` |
+| Players | List | Everyone, in or out: `account.list`, `account.reclaim_names` |
+| | Spam reports | `reports.list`, `reports.resolve` |
+| | Trades | `trade.list`, `trade.history`, `market.list`, `market.cancel` |
+| One player | Summary | `account.record`, `player.where`, `world.tp`, `economy.flow` |
+| | Moderation | `account.sanctions`, `account.ban`, `account.unban`, `account.mute`, `account.unmute`, `account.trade_block`, `account.trade_unblock`, `account.note`, `account.rename`, `session.kick`, `access.deny` for their addresses |
+| | Items | `inventory.list`, `inventory.remove`, `claims.list`, `collection.list`, `collection.grant`, `collection.remove`, `account.collections` (the all-collections test switch), and a way to give them something |
+| | Progress | Classes, mastery and the Star Chart: `xp.grant`, `level.set`, `subclass.set`, `mastery.grant`, `mastery.set`, `progression.show`, `progression.set`. Badges, titles, adventures and the story: `badges.list`, `badges.grant`, `titles.list`, `titles.grant`, `adventures.show`, `adventures.grant`, `adventures.complete`, `goldenthread.show`, `goldenthread.set`, `goldenthread.reset`. Star Bar, tomes, rested time, garden, crafting, cornerstone and counters: `daily.set`, `tome.set`, `rested.set`, `garden.list`, `garden.age`, `crafting.skill`, `cornerstone.import` (a file the page reads), `metrics.show`, `metrics.set` |
+| | Logins | `account.setup_code` (a setup or password-reset code), `auth.ticket` (a signed ticket for a test client), their `auth.sessions` and `auth.revoke` |
+| | Account | `account.privilege`, `world.assign`, `player.command`, `account.snapshots`, `account.restore`, `import.status`, `import.arm`, `import.apply`, `import.cancel`, `import.skip`, `account.export` (a downloaded file), `account.deny`, `account.reset_profile`, `account.delete` |
+| Give | | One tab per kind: `inventory.grant`, `gear.grant`, `gem.grant`, `wallet.grant`, `store.grant`, `claims.grant`, `claims.grant_all`; `item.search` fills the item lists and `name.search` the other names (titles, badges, counters, kits, costumes and more); `gear.restat` shows what it would change before it does |
+| Worlds | List | `world.list`, `world.create` |
+| | Events | `challenge.show`, `challenge.start`, `challenge.stop` (the hourly challenge, in every world), `pvp.show`, `pvp.open` (a PvP match) |
+| | Leaderboards | `boards.show`, `boards.clear` |
+| One world | Summary | Who is there, `world.tp`, `world.assign`, `world.pvp`, `world.protection` |
+| | Build | `world.areas`, `world.protect`, `world.unprotect`, `world.place_object`, `world.dungeons`, `world.dungeon_place`, `world.zone`, `world.reset`, `world.regen` |
+| | Creatures | `mob.spawn`, `mob.titan`, `mob.kill`, `mob.despawn`, beside someone who is there |
+| Clubs | | `club.list`, `club.detached`, `club.restore`, `club.purge`; on a club's own page `club.show` and `club.disband` |
+| Access | Sign-ups | `auth.status`, `auth.signup`, `account.pending`, `account.allow_pending` |
+| | Codes | `invite.list`, `invite.create` (the code shown once; an inviter counts its sign-ups as referrals), `invite.revoke` (setup and redeem codes too), `redeem.create` (a code whose claim each of N players redeems once with `/redeem`) |
+| | Blocked addresses | `access.denied`, `access.deny`, `access.undeny` |
+| | Logins | `auth.sessions` (live tickets), `auth.revoke`, `account.allow` |
+| Server | Server | `status`, `server.state`, `server.say`, `server.motd`, `server.notice` (the notice on the account site's sign-in and sign-up pages), `server.lock`, `server.backup`, `server.reload` (what took effect and what waits for a restart), `server.shutdown` with a countdown that can be called off |
+| | Health | `server.metrics`, `server.net` |
+| | Telemetry | `telemetry.report` as four tabs (summary, calls, issues, use) over 1h, 24h, 7d, 30d or all, and `telemetry.export` as a downloaded file. Telemetry holds no player, account, address or health |
+| | Audit log | `audit.tail`, by kind of change |
+| Test tools | Puppets | `puppet.list`, `puppet.add`, `puppet.status`, `puppet.act` (every action), `puppet.remove` |
+| | Creatures | `mob.list`, and the creature actions of a world beside anyone |
+| | Shadow Tower | `tower.run` (the dungeon sweep's run of one kit's room) |
+
+The search box at the top (`/` or Ctrl+K) finds players, worlds, items to give and every action by what it does or by
+its method name.
+
+Activity, at the foot of the rail or under More, lists what the page changed or asked for since it was opened, newest
+first, each with its method, parameters and trvd's JSON result. Reads that only draw a page are left out. The list is in
+the browser alone and empties on a reload; the audit log is the lasting record.
+
+### Who can sign up
+
+Access opens on this choice. It is `auth.signup`, takes effect at once and is kept over trvd.yaml; the page says when
+the two differ.
+
+- **Only with an invite code**, the default: a new player types a new name and password in the game's login window, then
+  the code. The account web page takes the code too when `auth.web_signup` is true.
+- **Anyone, without a code**: new players sign up by themselves on the account web page, and the game's login window
+  signs up nobody new; it takes only existing logins and setup codes. With `auth.web_signup: false` there is no web
+  form, so an open sign-up stays in the login window. The page says which holds.
+- **Nobody**: no new players. Setup and reset codes for existing ones still work.
+
+With "Let each new player in myself" (`auth.approval`) every sign-up waits on the same page until an admin lets it in,
+which is worth ticking when anyone can sign up.
 
 The admin methods `mob.list`, `mob.spawn`, `mob.despawn` and `player.where` do for an account's player what the
 player's `!spawn`, `!despawn` and `!where` chat commands do. trvd audits spawns and despawns.
@@ -47,13 +105,13 @@ Still only chat commands, with no admin method: `!drop` (loot on the ground), `!
 
 ## Safety
 
-- Every request needs the token printed at start. The link sets it as an `HttpOnly`, `SameSite=Strict` cookie for the
+- Every request needs the token. The printed link sets it as an `HttpOnly`, `SameSite=Strict` cookie for the
   page, and every API call also carries it in a header that another site's page cannot send, so no other web page can
   drive the GUI (CSRF). A `Host` header that does not name the loopback address and the GUI's port is refused (DNS
   rebinding), and so is an `Origin` other than the page's.
 - The page loads nothing from elsewhere; its script and style are built into the binary and run under a strict
   content security policy.
-- Destructive calls (regenerate, reset, reset profile, remove, deny, unprotect, despawn, an import that is not a dry
-  run) ask first, and the GUI refuses them unless the page says the admin agreed.
-- Results are trvd's admin results: a player's health only as a percentage, outside account ids masked. The log hides
-  the outside id of `account.allow` and the text of a puppet's chat line. The GUI logs no request, parameter or result.
+- Destructive calls (such as regenerate, reset, delete, remove, ban, kick, block, unprotect, disband, purge, shut down
+  or an import that is not a dry run) ask first, and the GUI refuses them unless the page says the admin agreed.
+- Results are trvd's admin results: a player's health only as a percentage, outside account ids masked. The activity
+  list hides the outside id of `account.allow`, chat lines, codes and tickets.
