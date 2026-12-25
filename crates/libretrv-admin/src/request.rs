@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 195] = [
+pub const METHODS: [&str; 199] = [
     "status",
     "server.metrics",
     "server.net",
@@ -268,6 +268,10 @@ pub const METHODS: [&str; 195] = [
     "session.kick",
     "reports.list",
     "reports.resolve",
+    "bugs.list",
+    "bugs.show",
+    "bugs.set",
+    "bugs.delete",
     "watch.list",
     "watch.show",
     "watch.gains",
@@ -1004,6 +1008,22 @@ pub enum Request {
     /// [`ReportInfo`](crate::results::ReportInfo).
     #[serde(rename = "reports.resolve")]
     ReportsResolve(ReportResolveParams),
+    /// `bugs.list`: list the bug reports that players sent from the launcher, open ones or all,
+    /// newest first, each by its first words; returns a list of
+    /// [`BugReport`](crate::results::BugReport).
+    #[serde(rename = "bugs.list")]
+    BugsList(BugsListParams),
+    /// `bugs.show`: show a bug report with its log and details; returns
+    /// [`BugReport`](crate::results::BugReport).
+    #[serde(rename = "bugs.show")]
+    BugsShow(BugParams),
+    /// `bugs.set`: say how a bug report stands, which its player sees in the launcher; returns
+    /// [`BugReport`](crate::results::BugReport).
+    #[serde(rename = "bugs.set")]
+    BugsSet(BugSetParams),
+    /// `bugs.delete`: delete a bug report; returns the open ones as `bugs.list` does.
+    #[serde(rename = "bugs.delete")]
+    BugsDelete(BugParams),
     /// `watch.list`: list the accounts whose player's client did what a fair one does not, or
     /// that share an address with a banned account, the strongest signals first; returns
     /// [`WatchList`](crate::results::WatchList).
@@ -1518,6 +1538,60 @@ pub struct ReportResolveParams {
     pub id: u64,
     /// What came of it, at most [`SANCTION_REASON_MAX`] characters.
     pub outcome: String,
+}
+
+/// How a bug report stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BugStateName {
+    /// Nobody dealt with it yet.
+    Open,
+    /// It is fixed.
+    Fixed,
+    /// Nothing will be done about it.
+    Closed,
+}
+
+impl BugStateName {
+    /// Its name, as written.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Fixed => "fixed",
+            Self::Closed => "closed",
+        }
+    }
+}
+
+/// Parameters of `bugs.list`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BugsListParams {
+    /// Fixed and closed ones too.
+    #[serde(default)]
+    pub all: bool,
+}
+
+/// Parameters of `bugs.show` and `bugs.delete`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BugParams {
+    /// The report's id (`bugs.list`).
+    pub id: u64,
+}
+
+/// Parameters of `bugs.set`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BugSetParams {
+    /// The report's id (`bugs.list`).
+    pub id: u64,
+    /// How it stands now.
+    pub state: BugStateName,
+    /// What the player reads about it, at most 300 characters; absent, none, and an
+    /// earlier answer goes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
 }
 
 /// The most days a `watch` method looks back.
@@ -3714,6 +3788,10 @@ impl Request {
             Self::SessionKick(_) => "session.kick",
             Self::ReportsList(_) => "reports.list",
             Self::ReportsResolve(_) => "reports.resolve",
+            Self::BugsList(_) => "bugs.list",
+            Self::BugsShow(_) => "bugs.show",
+            Self::BugsSet(_) => "bugs.set",
+            Self::BugsDelete(_) => "bugs.delete",
             Self::WatchList(_) => "watch.list",
             Self::WatchShow(_) => "watch.show",
             Self::WatchGains(_) => "watch.gains",
@@ -3777,6 +3855,8 @@ impl Request {
             | Self::AccessDenied(_)
             | Self::AccountSanctions(_)
             | Self::ReportsList(_)
+            | Self::BugsList(_)
+            | Self::BugsShow(_)
             | Self::WatchList(_)
             | Self::WatchShow(_)
             | Self::WatchGains(_)
@@ -3934,6 +4014,8 @@ impl Request {
             | Self::AccountUnmute(_)
             | Self::SessionKick(_)
             | Self::ReportsResolve(_)
+            | Self::BugsSet(_)
+            | Self::BugsDelete(_)
             | Self::WatchReview(_)
             | Self::ServerSay(_)
             | Self::ServerMotd(_)
@@ -5539,6 +5621,27 @@ mod tests {
                 json!({"method": "reports.resolve", "params": {"id": 4, "outcome": "muted"}}),
             ),
             (
+                Request::BugsList(BugsListParams { all: true }),
+                json!({"method": "bugs.list", "params": {"all": true}}),
+            ),
+            (
+                Request::BugsShow(BugParams { id: 4 }),
+                json!({"method": "bugs.show", "params": {"id": 4}}),
+            ),
+            (
+                Request::BugsSet(BugSetParams {
+                    id: 4,
+                    state: BugStateName::Fixed,
+                    answer: Some("Thanks".to_owned()),
+                }),
+                json!({"method": "bugs.set",
+                       "params": {"id": 4, "state": "fixed", "answer": "Thanks"}}),
+            ),
+            (
+                Request::BugsDelete(BugParams { id: 4 }),
+                json!({"method": "bugs.delete", "params": {"id": 4}}),
+            ),
+            (
                 Request::WatchList(WatchListParams {
                     days: 7,
                     all: false,
@@ -6024,6 +6127,8 @@ mod tests {
             "account.unmute",
             "session.kick",
             "reports.resolve",
+            "bugs.set",
+            "bugs.delete",
             "watch.review",
             "server.say",
             "server.motd",

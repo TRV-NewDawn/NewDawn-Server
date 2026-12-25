@@ -67,11 +67,11 @@ pub use request::{
     MailSetParams, MailTestParams, SetupCodeParams, SignupMode,
 };
 pub use request::{
-    BanParams, BannerParams, DiscordAppParams, KickParams, KickTo, LockParams, ModAllowParams,
-    ModBanParams, MotdParams, MuteChannelName, MuteParams, NextBuildParams, NoticeParams,
-    ReportResolveParams, ReportsListParams, SANCTION_MINUTES_MAX, SANCTION_REASON_MAX,
-    SHUTDOWN_SECONDS_DEFAULT, SHUTDOWN_SECONDS_MAX, ServerSayParams, ShutdownParams,
-    SitePageParams, SiteThemeParams,
+    BanParams, BannerParams, BugParams, BugSetParams, BugStateName, BugsListParams,
+    DiscordAppParams, KickParams, KickTo, LockParams, ModAllowParams, ModBanParams, MotdParams,
+    MuteChannelName, MuteParams, NextBuildParams, NoticeParams, ReportResolveParams,
+    ReportsListParams, SANCTION_MINUTES_MAX, SANCTION_REASON_MAX, SHUTDOWN_SECONDS_DEFAULT,
+    SHUTDOWN_SECONDS_MAX, ServerSayParams, ShutdownParams, SitePageParams, SiteThemeParams,
 };
 pub use request::{CHALLENGE_MINUTES_MAX, ChallengeStartParams, GoldenThreadParams};
 pub use request::{

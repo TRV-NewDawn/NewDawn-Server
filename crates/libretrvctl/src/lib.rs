@@ -817,6 +817,20 @@ fn mod_request(verb: ModCommand) -> Request {
         ModCommand::Resolve { id, outcome } => {
             Request::ReportsResolve(ReportResolveParams { id, outcome })
         }
+        ModCommand::Bugs { all } => Request::BugsList(libretrv_admin::BugsListParams { all }),
+        ModCommand::Bug { id } => Request::BugsShow(libretrv_admin::BugParams { id }),
+        ModCommand::BugSet { id, state, answer } => {
+            Request::BugsSet(libretrv_admin::BugSetParams {
+                id,
+                state: match state {
+                    cli::BugStateArg::Open => libretrv_admin::BugStateName::Open,
+                    cli::BugStateArg::Fixed => libretrv_admin::BugStateName::Fixed,
+                    cli::BugStateArg::Closed => libretrv_admin::BugStateName::Closed,
+                },
+                answer,
+            })
+        }
+        ModCommand::BugDelete { id } => Request::BugsDelete(libretrv_admin::BugParams { id }),
         ModCommand::Watch { account, days, all } => match account {
             Some(account) => Request::WatchShow(WatchShowParams { account, days }),
             None => Request::WatchList(WatchListParams { days, all }),
@@ -2283,6 +2297,13 @@ fn print_result(
         Request::ReportsResolve(_) => show(out, err, value, |out, report: &ReportInfo| {
             render::reports(out, std::slice::from_ref(report))
         }),
+        Request::BugsList(_) | Request::BugsDelete(_) => show(
+            out,
+            err,
+            value,
+            |out, list: &Vec<libretrv_admin::results::BugReport>| render::bugs(out, list),
+        ),
+        Request::BugsShow(_) | Request::BugsSet(_) => show(out, err, value, render::bug),
         Request::WatchList(_) => show(out, err, value, render::watch_list),
         Request::WatchShow(_) => show(out, err, value, render::watch_show),
         Request::WatchGains(_) => show(
@@ -2778,6 +2799,11 @@ mod tests {
             "mod watch Rick --days 30" => {"method": "watch.show",
                 "params": {"account": "Rick", "days": 30}},
             "mod gains --limit 5" => {"method": "watch.gains", "params": {"days": 7, "limit": 5}},
+            "mod bugs --all" => {"method": "bugs.list", "params": {"all": true}},
+            "mod bug 4" => {"method": "bugs.show", "params": {"id": 4}},
+            "mod bug-set 4 fixed --answer Thanks" => {"method": "bugs.set",
+                "params": {"id": 4, "state": "fixed", "answer": "Thanks"}},
+            "mod bug-delete 4" => {"method": "bugs.delete", "params": {"id": 4}},
             "mod review 3 harmless --note lag" => {"method": "watch.review",
                 "params": {"account": 3, "note": "lag", "verdict": "harmless"}},
             "server notice 'Test phase'" => {"method": "server.notice",

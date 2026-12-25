@@ -139,6 +139,7 @@ function areaPage(title, lead, current, ...children) {
     { href: '#/players', label: 'Everyone' },
     can('sanctions.list') ? { href: '#/players/held', label: 'Bans and mutes' } : null,
     can('reports.list') ? { href: '#/players/reports', label: 'Spam reports' } : null,
+    can('bugs.list') ? { href: '#/players/bugs', label: 'Bug reports' } : null,
     can('watch.list') ? { href: '#/players/watch', label: 'Watch' } : null,
     TRADES.some(can) ? { href: '#/players/trades', label: can('market.list') ? 'Trades and market' : 'Trades' } : null,
   ].filter(Boolean).map((tab) => ({ ...tab, current: tab.href === current }));
@@ -290,6 +291,51 @@ function reportsPage({ show }) {
       load(() => get({ all: false }), drawOpen)),
     all ? section({ title: 'Resolved' }, load(() => get({ all: true }),
       ([rows, players]) => reportsTable(rows.filter((r) => r.resolved_at), players, 'No report has been resolved yet.'))) : null);
+}
+
+// ----- bug reports -------------------------------------------------------------------------
+
+const BUG_STATES = { open: ['Open', 'wait'], fixed: ['Fixed', 'quiet'], closed: ['Closed', 'quiet'] };
+const ANSWER_MAX = 300;
+
+function bugsTable(rows, none) {
+  return table({
+    rows, none, filter: true, open: (b) => `#/players/bugs/${b.id}`,
+    columns: [
+      { title: 'What happened', main: true, value: (b) => b.said },
+      { title: 'Sent', value: (b) => when(b.created_at) },
+      { title: 'State', value: (b) => tag(...BUG_STATES[b.state]) },
+    ],
+  });
+}
+
+function bugPage(id) {
+  const draw = (bug) => [
+    section({ title: 'What happened' },
+      el('pre', {}, bug.said),
+      el('p', { class: 'aside' }, 'Sent ', when(bug.created_at), bug.changed_at ? [', set ', when(bug.changed_at)] : null, '. ', tag(...BUG_STATES[bug.state]))),
+    can('bugs.set') ? section({ title: 'Answer it', text: 'The player sees the state and the answer in the launcher.' },
+      form({
+        title: 'Save the answer', method: 'bugs.set', submit: 'Save', fixed: { id: bug.id },
+        fields: [
+          { name: 'state', label: 'State', type: 'choice', value: bug.state, options: [['open', 'Open', 'It is still to be done.'], ['fixed', 'Fixed', 'It works again, or will with the next update.'], ['closed', 'Closed', 'Nothing will be done about it.']] },
+          { name: 'answer', label: 'Answer', optional: true, value: bug.answer || undefined, max: ANSWER_MAX },
+        ],
+        done: () => 'Saved.', then: refresh,
+        extra: quick({ title: 'Delete the report', label: 'Delete', kind: 'danger', method: 'bugs.delete', fixed: { id: bug.id }, done: () => 'The report is deleted.', then: () => go('#/players/bugs') }),
+      })) : null,
+    section({ title: 'Log and details', text: 'What the launcher put to it, as the player saw it before sending.' }, bug.details ? el('pre', { tabindex: 0 }, bug.details) : empty('The player sent none.')),
+  ];
+  return areaPage(`Bug report ${id}`, 'A player sent it from the launcher. It names no account.', '#/players/bugs',
+    load(() => read('bugs.show', { id: Number(id) }), draw));
+}
+
+function bugsPage({ show }) {
+  if (show && show !== 'all') return bugPage(show);
+  const all = show === 'all';
+  return areaPage('Bug reports', 'What players sent from the launcher. A report is kept for 180 days.', '#/players/bugs',
+    section({ title: all ? 'All' : 'Open', actions: [link(all ? '#/players/bugs' : '#/players/bugs/all', all ? 'Show open ones only' : 'Show fixed and closed ones too')] },
+      load(() => read('bugs.list', { all }), (rows) => bugsTable(rows, all ? 'No report is kept.' : 'No report is open.'))));
 }
 
 // ----- what the server saw of players ------------------------------------------------------
@@ -1089,6 +1135,7 @@ export const routes = {
   'players/to/:section': listPage,
   'players/held': heldPage,
   'players/reports/:show?': reportsPage,
+  'players/bugs/:show?': bugsPage,
   'players/watch/:show?': watchPage,
   'players/trades/:account?': tradesPage,
   'players/:id/:section?': playerPage,
@@ -1105,6 +1152,7 @@ export const places = [
   { title: 'Bans and mutes in force', words: 'banned muted trade block sanctions unban unmute lift end', href: '#/players/held', method: 'sanctions.list' },
   { title: 'Spam reports', words: 'chat reported open resolved', href: '#/players/reports', method: 'reports.list' },
   { title: 'Resolve a spam report', words: 'close outcome', href: '#/players/reports', method: 'reports.resolve' },
+  { title: 'Bug reports', words: 'launcher problem crash log error fixed answer', href: '#/players/bugs', method: 'bugs.list' },
   { title: 'Watch', words: 'cheat cheating hack hacker speed teleport suspicious signals', href: '#/players/watch', method: 'watch.list' },
   { title: 'Largest gains from play', words: 'farm bot dupe items suspicious economy', href: '#/players/watch', method: 'watch.gains' },
   { title: 'What the server saw of a player', words: 'cheat hack signals evidence', method: 'watch.show', ...MODERATION },

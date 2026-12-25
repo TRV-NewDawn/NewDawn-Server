@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 
 /// Methods that take something away for good or put many players out: the page asks before it
 /// sends one, and this server refuses one that does not say `"confirmed": true`.
-pub const DESTRUCTIVE: [&str; 25] = [
+pub const DESTRUCTIVE: [&str; 26] = [
     "account.reset_profile",
     "account.restore",
     "account.delete",
@@ -36,6 +36,7 @@ pub const DESTRUCTIVE: [&str; 25] = [
     "boards.clear",
     "club.disband",
     "club.purge",
+    "bugs.delete",
     "gear.restat",
     "account.reclaim_names",
     "access.deny",

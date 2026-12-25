@@ -107,6 +107,7 @@ pub mod app_usage;
 pub mod audit;
 pub mod auth;
 pub mod backup;
+pub mod bug_reports;
 pub mod chunks;
 pub mod claims;
 pub mod club_fixtures;
@@ -150,6 +151,7 @@ pub use auth::{
     Admission, Auth, AuthRefusal, Awaiting, CodeKind, CodeRow, LIBRE_ID_BASE, Login, NewCode,
     Setting, SignUp, SignUpStep, SignUpWeek, SignedUp, TicketRow,
 };
+pub use bug_reports::{BUG_ANSWER_MAX, BUGS_KEPT_FOR, BUGS_MAX, BugReports, BugRow, BugState};
 pub use chunks::{ChunkEdit, ChunkEdits};
 pub use claims::{ClaimRow, ClaimWrite, Claims};
 pub use club_fixtures::{ClubFixtureRows, FixtureChange, FixturePlace, FixtureRow};
@@ -496,6 +498,11 @@ impl Store {
     /// What trvd saw of accounts that a fair player's client does not do ([`signals`]).
     pub fn signals(&mut self) -> Signals<'_> {
         Signals { store: self }
+    }
+
+    /// The bug reports that players sent from the launcher.
+    pub fn bug_reports(&mut self) -> BugReports<'_> {
+        BugReports { store: self }
     }
 
     /// Persisted chunk edits.

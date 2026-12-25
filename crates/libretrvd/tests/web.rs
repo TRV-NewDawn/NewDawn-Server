@@ -2453,6 +2453,90 @@ async fn the_launcher_hears_of_banned_mods() {
     );
 }
 
+/// A report from the launcher is kept without a name, answered by an admin, and seen by its key.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_launcher_reports_a_bug() {
+    use libretrv_admin::results::BugReport;
+    use libretrv_admin::{BugParams, BugSetParams, BugStateName, BugsListParams, Request};
+    use serde_json::{Value, json};
+
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+    let send = async |report: Value| post(endpoint, "/launcher/bugs", &report.to_string()).await;
+    let stands = async |keys: &[&str]| -> Value {
+        let asked = json!({ "keys": keys }).to_string();
+        let answer = post(endpoint, "/launcher/bugs/state", &asked).await;
+        assert_eq!(answer.status, 200, "{}", answer.body);
+        serde_json::from_str::<Value>(&answer.body).unwrap()["reports"].clone()
+    };
+    for (bad, status) in [
+        (json!({}), 400),
+        (json!({"said": " \n"}), 400),
+        (json!({"said": "a\u{1b}[2J"}), 400),
+        (json!({"said": "a", "details": "\u{0}"}), 400),
+        (json!({"said": "a".repeat(2001)}), 413),
+        (
+            json!({"said": "a", "details": "a".repeat(32 * 1024 + 1)}),
+            413,
+        ),
+    ] {
+        assert_eq!(send(bad.clone()).await.status, status, "{bad:.60}");
+    }
+    let elsewhere = [("Sec-Fetch-Site", "cross-site")];
+    let refused = post_with(endpoint, "/launcher/bugs", &elsewhere, r#"{"said":"a"}"#).await;
+    assert_eq!(refused.status, 403);
+
+    let said = format!("It stops.\n{}", "é".repeat(300));
+    let sent = send(json!({"said": said, "details": "Launcher 1\nline"})).await;
+    assert_eq!(sent.status, 200, "{}", sent.body);
+    let key = serde_json::from_str::<Value>(&sent.body).unwrap()["key"].clone();
+    let key = key.as_str().unwrap();
+    assert_eq!(key.len(), 64);
+    assert_eq!(
+        stands(&[key, "another"]).await,
+        json!([{"state": "open"}, {"state": "gone"}])
+    );
+
+    let mut admin = harness.admin().await;
+    let list = Request::BugsList(BugsListParams::default());
+    let open: Vec<BugReport> = admin.call_as(&list).await.unwrap();
+    assert_eq!((open.len(), &open[0].details), (1, &None));
+    assert_eq!(open[0].said.chars().count(), 203, "its first words");
+    let id = open[0].id;
+    let show = Request::BugsShow(BugParams { id });
+    let whole: BugReport = admin.call_as(&show).await.unwrap();
+    assert_eq!(whole.said, said);
+    assert_eq!(whole.details.as_deref(), Some("Launcher 1\nline"));
+    let set = Request::BugsSet(BugSetParams {
+        id,
+        state: BugStateName::Fixed,
+        answer: Some("Update the launcher.".to_owned()),
+    });
+    let _: BugReport = admin.call_as(&set).await.unwrap();
+    assert_eq!(
+        stands(&[key]).await,
+        json!([{"state": "fixed", "answer": "Update the launcher."}])
+    );
+    assert!(
+        admin
+            .call_as::<Vec<BugReport>>(&list)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let _: Vec<BugReport> = admin
+        .call_as(&Request::BugsDelete(BugParams { id }))
+        .await
+        .unwrap();
+    assert_eq!(stands(&[key]).await, json!([{"state": "gone"}]));
+    assert!(admin.call(&show).await.is_err());
+
+    for _ in 0..4 {
+        assert_eq!(send(json!({"said": "again"})).await.status, 200);
+    }
+    assert_eq!(send(json!({"said": "again"})).await.status, 429);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_pages_wear_a_theme() {
     use libretrv_admin::Request;

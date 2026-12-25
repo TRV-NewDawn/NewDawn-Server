@@ -2644,6 +2644,45 @@ pub(crate) fn reports(
     table.write(out)
 }
 
+/// `mod bugs` and `mod bug-delete`.
+pub(crate) fn bugs(
+    out: &mut dyn Write,
+    bugs: &[libretrv_admin::results::BugReport],
+) -> io::Result<()> {
+    if bugs.is_empty() {
+        return writeln!(out, "no bug reports");
+    }
+    let mut table = Table::new(["ID", "SENT", "STATE", "WHAT HAPPENED"]).right_aligned(&[0]);
+    for bug in bugs {
+        table.row([
+            bug.id.to_string(),
+            bug.created_at.to_string(),
+            bug.state.as_str().to_owned(),
+            clean(&bug.said.replace('\n', " ")),
+        ]);
+    }
+    table.write(out)
+}
+
+/// `mod bug` and `mod bug-set`.
+pub(crate) fn bug(out: &mut dyn Write, bug: &libretrv_admin::results::BugReport) -> io::Result<()> {
+    let state = bug.state.as_str();
+    writeln!(out, "#{} {state}, sent {}", bug.id, bug.created_at)?;
+    if let Some(answer) = &bug.answer {
+        writeln!(out, "answer: {}", clean(answer))?;
+    }
+    for text in [Some(&bug.said), bug.details.as_ref()]
+        .into_iter()
+        .flatten()
+    {
+        writeln!(out)?;
+        for line in text.lines() {
+            writeln!(out, "{}", clean(line))?;
+        }
+    }
+    Ok(())
+}
+
 /// `server say`.
 pub(crate) fn announced(
     out: &mut dyn Write,

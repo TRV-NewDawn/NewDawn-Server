@@ -86,6 +86,7 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | Players | List | Everyone, in or out, or only those in now, banned, new or long away: `account.list`, `account.reclaim_names` |
 | | Bans and mutes | Every ban, mute and trade block in force, who made it, and a button that ends it: `sanctions.list`, `sanctions.lift` |
 | | Spam reports | `reports.list`, `reports.resolve` |
+| | Bug reports | What players sent from the launcher: `bugs.list`, `bugs.show`, `bugs.set` (open, fixed or closed, and an answer that the player reads), `bugs.delete` |
 | | Watch | `watch.list` (what players' clients did that a fair one does not), `watch.gains` (the largest gains of an item from play) |
 | | Trades | `trade.list`, `trade.history`, `market.list`, `market.cancel` |
 | One player | Summary | `account.record`, `account.about`, `player.where`, `world.tp`, `economy.flow` |

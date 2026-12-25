@@ -27,6 +27,9 @@ const ARMED: &str = "800000000000305";
 /// one armed for the relay.
 fn prepare(store: &mut Store) {
     let admin = Actor::Admin { uid: 0, pid: 1 };
+    let sent = std::time::SystemTime::now().into();
+    let bug = store.bug_reports().file(&[7; 32], "It stops.", "", sent);
+    assert_eq!(bug.unwrap(), Some(1));
     let account = store
         .accounts()
         .allow(admin, STAGED, Some("Staged"))
@@ -498,6 +501,13 @@ async fn changes_leave_an_audit_entry() {
             "minutes:30",
         ),
         ("challenge.stop", json!(null), "challenge", "scheduled run"),
+        (
+            "bugs.set",
+            json!({"id": 1, "state": "fixed"}),
+            "server",
+            "report 1 is fixed",
+        ),
+        ("bugs.delete", json!({"id": 1}), "server", "report 1"),
         (
             "account.mute",
             json!({"account": 1, "reason": "zq", "minutes": 5}),

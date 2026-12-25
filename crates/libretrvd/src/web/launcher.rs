@@ -77,6 +77,7 @@ pub(super) fn details(shared: &Shared) -> Response {
         return failed();
     };
     answer["account"] = true.into();
+    answer["bug_reports"] = true.into();
     let site = shared.moderation.site();
     if !site.banned_mods.is_empty()
         && let Ok(banned) = serde_json::to_value(&*site.banned_mods)
