@@ -210,30 +210,31 @@ pub(super) fn at_host(shared: &Shared) -> String {
 /// The mail with a sign-up's `code`; one that says so when another account has the address
 /// (`taken`), as the page may not.
 fn code_mail(shared: &Shared, to: &str, code: &str, taken: bool) -> Mail {
-    let (name, at) = (&shared.auth.name, at_host(shared));
-    let (subject, text) = if taken {
-        (
-            format!("{name}: you already have an account"),
-            format!(
-                "Someone, maybe you, asked for a new account{at} with this address. An account \
-                 has it already, so no new one is made.\n\nIf you forgot your password, ask the \
-                 admin for a reset code.\n"
-            ),
-        )
-    } else {
-        (
-            format!("{name}: your code is {code}"),
-            format!(
-                "Your code is {code}\n\nType it on the page{at} where you asked for an account. \
-                 It works for 15 minutes.\n\nIf it was not you, ignore this mail: no account is \
-                 made without the code.\n"
-            ),
-        )
-    };
+    let at = at_host(shared);
+    if taken {
+        return Mail {
+            to: to.to_owned(),
+            title: "you already have an account".to_owned(),
+            lines: vec![
+                format!(
+                    "Someone, maybe you, asked for a new account{at} with this address. An \
+                     account has it already, so no new one is made."
+                ),
+                "If you forgot your password, ask the admin for a reset code.".to_owned(),
+            ],
+            code: None,
+            unasked: "If it was not you, ignore this mail.".to_owned(),
+        };
+    }
     Mail {
         to: to.to_owned(),
-        subject,
-        text,
+        title: "finish your account".to_owned(),
+        lines: vec![format!(
+            "Type this code on the page{at} where you asked for an account."
+        )],
+        code: Some(code.to_owned()),
+        unasked: "If it was not you, ignore this mail: no account is made without the code."
+            .to_owned(),
     }
 }
 

@@ -106,11 +106,10 @@ impl Backend {
             .ok_or_else(|| AdminError::internal("the test could not start"))?;
         let mail = Mail {
             to,
-            subject: format!("{}: your test code is {code}", self.shared.auth.name),
-            text: format!(
-                "The mail server works.\n\nType {code} in the admin page to finish. It works for \
-                 15 minutes.\n"
-            ),
+            title: "the mail server works".to_owned(),
+            lines: vec!["Type this code in the admin page to finish.".to_owned()],
+            code: Some(code),
+            unasked: "If you did not ask for a test, ignore this mail.".to_owned(),
         };
         if let Err(why) = self.shared.send_mail(mail).await {
             tests.end(&());

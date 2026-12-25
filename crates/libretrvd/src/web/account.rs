@@ -502,29 +502,26 @@ async fn new_address(
         }
         Err(_) => return Ok(failed()),
     };
-    let (name, at) = (&shared.auth.name, at_host(shared));
+    let at = at_host(shared);
     // The page may not say that another account has the address; the mail does.
-    let (subject, text) = if taken {
-        (
-            format!("{name}: another account has this address"),
-            format!(
-                "Someone, maybe you, asked to use this address for another account{at}. An \
-                 account has it already, so nothing changes.\n"
-            ),
-        )
+    let (title, line, code) = if taken {
+        let line = format!(
+            "Someone, maybe you, asked to use this address for another account{at}. An account \
+             has it already, so nothing changes."
+        );
+        ("another account has this address", line, None)
     } else {
-        (
-            format!("{name}: your code is {code}"),
-            format!(
-                "Your code is {code}\n\nType it on your account page{at} to use this address for \
-                 your account. It works for 15 minutes.\n\nIf it was not you, ignore this mail.\n"
-            ),
-        )
+        let line = format!(
+            "Type this code on your account page{at} to use this address for your account."
+        );
+        ("check your new address", line, Some(code))
     };
     let mail = Mail {
         to: email.clone(),
-        subject,
-        text,
+        title: title.to_owned(),
+        lines: vec![line],
+        code,
+        unasked: "If it was not you, ignore this mail.".to_owned(),
     };
     if !send(shared, mail).await {
         ups.addresses.end(&key);
@@ -579,12 +576,14 @@ async fn prove_address(
     if let Some(before) = before {
         let mail = Mail {
             to: before,
-            subject: format!("{}: your account has a new address", shared.auth.name),
-            text: format!(
+            title: "your account has a new address".to_owned(),
+            lines: vec![format!(
                 "Your account{} now uses another email address, and this one no longer belongs to \
-                 it.\n\nIf it was not you, change your password there and tell the admin.\n",
+                 it.",
                 at_host(shared)
-            ),
+            )],
+            code: None,
+            unasked: "If it was not you, change your password there and tell the admin.".to_owned(),
         };
         let shared = Arc::clone(shared);
         shared.tracker.clone().spawn(async move {

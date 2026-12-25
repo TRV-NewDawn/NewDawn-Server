@@ -3,14 +3,15 @@
 
 use std::time::Duration;
 
-use lettre::message::Mailbox;
-use lettre::message::header::ContentType;
+use lettre::message::{Mailbox, MultiPart};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::extension::ClientId;
 use lettre::{Address, Message, SmtpTransport, Transport};
 use libretrv_admin::MailSecurity;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
+
+use crate::web::escape;
 
 /// How long the mail server may take for each step.
 const STEP: Duration = Duration::from_secs(10);
@@ -39,8 +40,87 @@ pub(crate) struct Mailer {
 /// One mail.
 pub(crate) struct Mail {
     pub(crate) to: String,
-    pub(crate) subject: String,
-    pub(crate) text: String,
+    /// What it is about, after the server's name in its subject.
+    pub(crate) title: String,
+    /// What comes before the code, a paragraph each.
+    pub(crate) lines: Vec<String>,
+    pub(crate) code: Option<String>,
+    /// What to do when it was not the reader who asked.
+    pub(crate) unasked: String,
+}
+
+impl Mail {
+    fn subject(&self, name: &str) -> String {
+        match &self.code {
+            Some(code) => format!("{name}: your code is {code}"),
+            None => format!("{name}: {}", self.title),
+        }
+    }
+
+    fn text(&self, name: &str, host: Option<&str>) -> String {
+        let code = self.code.as_ref();
+        let code = code.map(|code| format!("Your code is {code}\n\n{CODE_LASTS}\n\n"));
+        format!(
+            "{}\n\n{}{}\n\n{}\n",
+            self.lines.join("\n\n"),
+            code.unwrap_or_default(),
+            self.unasked,
+            foot(name, host),
+        )
+    }
+
+    fn html(&self, name: &str, host: Option<&str>) -> String {
+        let mut body = String::new();
+        let mut line = |text: &str, ink: &str| {
+            let text = escape(text);
+            body.push_str(&format!(
+                "<p style=\"margin:0 0 16px;color:{ink}\">\n{text}</p>\n"
+            ));
+        };
+        self.lines.iter().for_each(|text| line(text, "#17261f"));
+        if let Some(code) = &self.code {
+            body.push_str(&format!(
+                "<p style=\"margin:0 0 8px;padding:18px 12px;background:#fdf0cf;\n\
+border-radius:6px;font-family:Consolas,Menlo,monospace;font-size:32px;\nline-height:38px;\
+letter-spacing:6px;font-weight:bold;text-align:center\">{}</p>\n\
+<p style=\"margin:0 0 20px;font-size:14px;color:#4d6057\">\n{CODE_LASTS}</p>\n",
+                escape(code)
+            ));
+        }
+        body.push_str(&format!(
+            "<p style=\"margin:0;color:#4d6057\">\n{}</p>",
+            escape(&self.unasked)
+        ));
+        let lead = self.lines.first().map(String::as_str).unwrap_or_default();
+        [
+            ("{title}", escape(&capital(&self.title))),
+            ("{lead}", escape(lead)),
+            ("{name}", escape(name)),
+            ("{foot}", escape(&foot(name, host))),
+            ("{body}", body),
+        ]
+        .iter()
+        .fold(
+            include_str!("mail.html").to_owned(),
+            |html, (hole, text)| html.replace(hole, text),
+        )
+    }
+}
+
+const CODE_LASTS: &str = "It works for 15 minutes. Never give it to anyone who asks for it.";
+
+/// Who sent it and why it cannot be answered.
+fn foot(name: &str, host: Option<&str>) -> String {
+    let at = host.map_or_else(String::new, |host| format!(" ({host})"));
+    format!(
+        "Sent by {name}{at}, an unofficial private server for Trove. Nobody reads answers to this address."
+    )
+}
+
+fn capital(text: &str) -> String {
+    let mut chars = text.chars();
+    let first = chars.next().map(|c| c.to_ascii_uppercase());
+    first.into_iter().chain(chars).collect()
 }
 
 impl Mailer {
@@ -76,10 +156,12 @@ impl Mailer {
         Message::builder()
             .from(from)
             .to(Mailbox::new(None, address(&mail.to)?))
-            .subject(mail.subject)
+            .subject(mail.subject(name))
             .message_id(Some(format!("<{}@{place}>", hex::encode(id))))
-            .header(ContentType::TEXT_PLAIN)
-            .body(mail.text)
+            .multipart(MultiPart::alternative_plain_html(
+                mail.text(name, host),
+                mail.html(name, host),
+            ))
             .map_err(|error| error.to_string())
     }
 
@@ -124,5 +206,34 @@ fn why(server: &str, error: &lettre::transport::smtp::Error) -> String {
         format!("cannot send through {server}: {error}")
     } else {
         format!("cannot reach {server}: {cause}")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_mail_says_the_same_as_text_and_as_a_page() {
+        let mail = Mail {
+            to: "a@example.org".to_owned(),
+            title: "sign in <now>".to_owned(),
+            lines: vec!["One & two.".to_owned()],
+            code: Some("012345".to_owned()),
+            unasked: "Ignore it.".to_owned(),
+        };
+        let (text, html) = (mail.text("Zq", Some("zq.example")), mail.html("Zq", None));
+        assert!(text.contains("One & two.") && text.contains("012345"));
+        assert!(text.contains("Sent by Zq (zq.example)"));
+        for part in [
+            "Sign in &lt;now&gt;",
+            "One &amp; two.",
+            ">012345<",
+            "Ignore it.",
+        ] {
+            assert!(html.contains(part), "{part}");
+        }
+        assert!(!html.contains("{title}") && !html.contains("http"));
+        assert_eq!(mail.subject("Zq"), "Zq: your code is 012345");
     }
 }

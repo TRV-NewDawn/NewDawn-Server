@@ -32,6 +32,7 @@ use crate::net::{PerAddress, canonical_ip};
 use crate::server::Shared;
 use crate::signals::Kind;
 use form::Form;
+pub(crate) use page::escape;
 use page::{FormName, Refusal, SignUps};
 
 /// Failed password checks an address may make in a minute.
