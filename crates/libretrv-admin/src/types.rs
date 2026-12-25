@@ -1073,6 +1073,66 @@ impl SitePage {
     pub const ALL: [Self; 3] = [Self::Rules, Self::Privacy, Self::Terms];
 }
 
+/// The themes of the account site and the launcher, by season and by event, and what they are called.
+pub const THEMES: [(&str, &str); 14] = [
+    ("winter", "Winter"),
+    ("spring", "Spring"),
+    ("summer", "Summer"),
+    ("autumn", "Autumn"),
+    ("renewus", "Renewus"),
+    ("lunar", "Lunar New Year"),
+    ("hearts", "Heckbugs In Love"),
+    ("qubeslick", "St. Qubeslick"),
+    ("bunfest", "Bunfest"),
+    ("splendid", "Splendid Summer"),
+    ("sunfest", "Sunfest"),
+    ("shadowseve", "Shadow's Eve"),
+    ("turkeytopia", "Turkeytopia"),
+    ("snowfest", "Snowfest"),
+];
+
+/// The name of one of the [`THEMES`].
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct ThemeName(String);
+
+impl ThemeName {
+    /// Takes a theme's name.
+    pub fn new(name: impl Into<String>) -> Result<Self, InvalidValue> {
+        let name = name.into();
+        if THEMES.iter().any(|(key, _)| *key == name) {
+            return Ok(Self(name));
+        }
+        let names: Vec<_> = THEMES.iter().map(|(key, _)| *key).collect();
+        Err(InvalidValue::new(format!(
+            "a theme is one of {}",
+            names.join(", ")
+        )))
+    }
+}
+
+impl TryFrom<String> for ThemeName {
+    type Error = InvalidValue;
+
+    fn try_from(name: String) -> Result<Self, InvalidValue> {
+        Self::new(name)
+    }
+}
+
+impl std::str::FromStr for ThemeName {
+    type Err = InvalidValue;
+
+    fn from_str(name: &str) -> Result<Self, InvalidValue> {
+        Self::new(name)
+    }
+}
+
+impl From<ThemeName> for String {
+    fn from(name: ThemeName) -> Self {
+        name.0
+    }
+}
+
 /// Longest text `site.page_set` takes, in characters.
 pub const PAGE_MAX: usize = 15_000;
 

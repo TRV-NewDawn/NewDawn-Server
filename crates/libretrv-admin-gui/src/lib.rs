@@ -231,13 +231,16 @@ async fn serve_connection(state: &State, mut stream: TcpStream, peer: IpAddr) {
 const NO_TOKEN: &str = "This page needs the link trv-admin-gui printed when it started \
      (http://.../?token=...). Open that link again.";
 
-/// The script or stylesheet at `path`: its content type and text.
-fn asset(path: &str) -> Option<(&'static str, &'static str)> {
+/// The script, stylesheet or picture at `path`: its content type and text.
+fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     if path == "/app.css" {
-        return Some(("text/css; charset=utf-8", APP_CSS));
+        return Some(("text/css; charset=utf-8", APP_CSS.as_bytes()));
+    }
+    if path == "/icon.png" {
+        return Some(("image/png", include_bytes!("../assets/icon.png")));
     }
     let (_, text) = SCRIPTS.iter().find(|(name, _)| *name == path)?;
-    Some(("text/javascript; charset=utf-8", text))
+    Some(("text/javascript; charset=utf-8", text.as_bytes()))
 }
 
 /// Answers one request; the access rules are in [`auth`].

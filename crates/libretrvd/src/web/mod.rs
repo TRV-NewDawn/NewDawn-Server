@@ -9,6 +9,7 @@ mod form;
 mod free;
 mod join;
 pub(crate) mod launcher;
+mod looks;
 mod page;
 pub(crate) mod pages;
 pub(crate) mod proofs;
@@ -132,6 +133,7 @@ async fn answer(shared: &Arc<Shared>, web: &Web, mut stream: TcpStream, peer: So
             } else {
                 route(shared, web, client, &request).await
             };
+            let response = looks::dress(shared, &request, response);
             debug!(path = %request.path, status = response.status, "login endpoint");
             response
         }
@@ -172,6 +174,7 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         (Method::Post, _) if from_elsewhere(request) => {
             Response::text(403, "this form came from another site")
         }
+        (Method::Post, "/look") => looks::pick(&Form::parse(&request.body)),
         (Method::Get, "/launcher.json") => launcher::details(shared),
         (Method::Post, "/launcher/signin") => {
             launcher::sign_in(shared, web, client, &Form::parse(&request.body)).await
@@ -230,10 +233,9 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             | "/two-factor/recovery"
             | "/two-factor/off",
         ) => account::act(shared, web, client, request).await,
-        (Method::Get, path) => match written(shared, path) {
-            Some(answer) => answer,
-            None => Response::text(404, "not found"),
-        },
+        (Method::Get, path) => looks::icon(path)
+            .or_else(|| written(shared, path))
+            .unwrap_or_else(|| Response::text(404, "not found")),
         _ => Response::text(404, "not found"),
     }
 }

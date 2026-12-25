@@ -2676,6 +2676,10 @@ pub struct ServerState {
     /// The page the banner opens.
     #[serde(default)]
     pub banner_link: Option<String>,
+    /// The theme an admin set for the account site and the launcher; `None` while it follows the
+    /// running event and the season.
+    #[serde(default)]
+    pub theme: Option<String>,
     /// The countdown, when one runs.
     pub shutdown: Option<ShutdownInfo>,
     /// Why the last backup failed, when it did.

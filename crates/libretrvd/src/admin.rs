@@ -1694,6 +1694,7 @@ impl Backend {
             Request::ServerMotd(params) => self.motd(actor, params).await,
             Request::ServerNotice(params) => self.notice(actor, params).await,
             Request::SitePages => self.site_pages(),
+            Request::SiteTheme(params) => self.site_theme(actor, params).await,
             Request::SitePageSet(params) => self.site_page_set(actor, params).await,
             Request::ServerBanner(params) => self.banner(actor, params).await,
             Request::ServerLock(params) => self.lock(actor, params).await,

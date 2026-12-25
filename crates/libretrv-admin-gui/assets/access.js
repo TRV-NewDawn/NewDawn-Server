@@ -145,6 +145,21 @@ function siteNotice({ notice: text }) {
     }));
 }
 
+const THEMES = [
+  ['winter', 'Winter'], ['spring', 'Spring'], ['summer', 'Summer'], ['autumn', 'Autumn'], ['renewus', 'Renewus'],
+  ['lunar', 'Lunar New Year'], ['hearts', 'Heckbugs In Love'], ['qubeslick', 'St. Qubeslick'], ['bunfest', 'Bunfest'],
+  ['splendid', 'Splendid Summer'], ['sunfest', 'Sunfest'], ['shadowseve', "Shadow's Eve"], ['turkeytopia', 'Turkeytopia'], ['snowfest', 'Snowfest'],
+];
+
+function siteTheme({ theme }) {
+  return el('div', { class: 'described' },
+    form({
+      title: 'Save the theme', method: 'site.theme', submit: 'Save',
+      fields: [{ name: 'theme', type: 'select', label: 'Theme', options: THEMES, value: theme || undefined, optional: true, placeholder: 'Follow the event or the season' }],
+      done: (now) => (now.theme ? 'The theme is set.' : 'The theme follows the event or the season.'), then: refresh,
+    }));
+}
+
 function banner({ banner: picture, banner_link: opens }) {
   return el('div', { class: 'described' },
     form({
@@ -203,6 +218,7 @@ function settings() {
     section({ title: 'Who can sign up' }, load(() => read('auth.status'), signup, { lines: 5 })),
     can('server.notice') && can('server.state') ? section({ title: 'Notice for everyone who signs in or signs up', text: 'It stands at the top of the account web page before the forms, and in the launcher.' }, load(() => read('server.state'), siteNotice)) : null,
     can('server.banner') && can('server.state') ? section({ title: 'Banner in the launcher', text: 'The picture at the top of the launcher.' }, load(() => read('server.state'), banner)) : null,
+    can('site.theme') && can('server.state') ? section({ title: 'Theme', text: 'The colours of the account web page and the launcher. Each player can choose another one.' }, load(() => read('server.state'), siteTheme)) : null,
     sitePages(),
   ];
 }

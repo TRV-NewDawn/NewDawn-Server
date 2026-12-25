@@ -97,6 +97,7 @@ pub(crate) struct Site {
     pub(crate) notice: Option<String>,
     pub(crate) banner: Option<String>,
     pub(crate) banner_link: Option<String>,
+    pub(crate) theme: Option<String>,
     pub(crate) pages: SitePages,
 }
 

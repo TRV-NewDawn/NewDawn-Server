@@ -2573,6 +2573,9 @@ pub(crate) fn server_state(
         }
         None => writeln!(out, "account site notice: none")?,
     }
+    if let Some(theme) = &state.theme {
+        writeln!(out, "theme: {}", clean(theme))?;
+    }
     if let Some(banner) = &state.banner {
         writeln!(out, "launcher banner: {}", clean(banner))?;
     }

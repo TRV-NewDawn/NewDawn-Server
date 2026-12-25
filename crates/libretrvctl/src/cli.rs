@@ -15,7 +15,7 @@ use libretrv_admin::{
     GearType, GlyphAccountId, ITEM_SEARCH_MAX, InvalidValue, ItemQuery, ItemSearchKind,
     MASTERY_GRANT_MAX, MASTERY_LEVEL_MAX, MergeMode, MobName, NAME_SEARCH_MAX, NameSearchKind,
     NoticeText, PUPPET_SPAWN_MAX, PageText, PendingToken, PlainWord, PrefabPath, PuppetAction,
-    RedirectAddress, SitePage, StatGiven, StyleName, TelemetryWindow, TowerDifficulty,
+    RedirectAddress, SitePage, StatGiven, StyleName, TelemetryWindow, ThemeName, TowerDifficulty,
     WALLET_GRANT_MAX, WebAddress, WorldKind, WorldName, WorldRef, XP_GRANT_MAX, parse_rarity,
 };
 
@@ -358,6 +358,16 @@ pub enum ServerCommand {
         /// Clear it, so that the page is not shown.
         #[arg(long, conflicts_with = "text")]
         clear: bool,
+    },
+    /// Set the theme of the account site and the launcher.
+    Theme {
+        /// winter, spring, summer, autumn, or an event's: renewus, lunar, hearts, qubeslick,
+        /// bunfest, splendid, sunfest, shadowseve, turkeytopia, snowfest.
+        #[arg(value_parser = quiet::<ThemeName>(), required_unless_present = "auto")]
+        theme: Option<ThemeName>,
+        /// Follow the running event and the season.
+        #[arg(long, conflicts_with = "theme")]
+        auto: bool,
     },
     /// Set the picture that the launcher shows, or clear it.
     Banner {

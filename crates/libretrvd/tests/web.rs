@@ -1932,3 +1932,63 @@ async fn mailed_code_is_asked_until_it_is_turned_off() {
     let again = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
     assert!(again.is_signed_in().await);
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_pages_wear_a_theme() {
+    use libretrv_admin::Request;
+    use libretrv_admin::results::ServerState;
+    use serde_json::{Value, json};
+
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+    let set = async |params: Value| {
+        let request = Request::from_method_params("site.theme", Some(params)).unwrap();
+        let state: ServerState = harness.admin().await.call_as(&request).await.unwrap();
+        state.theme
+    };
+    let page = get(endpoint, "/").await.body;
+    assert!(page.contains("action=\"/look\"") && page.contains("/icon-32.png"));
+    assert!(!page.contains("<!--"));
+    assert_eq!(
+        set(json!({"theme": "lunar"})).await.as_deref(),
+        Some("lunar")
+    );
+    let lunar = "--board:#5a1a1c";
+    assert!(get(endpoint, "/signin").await.body.contains(lunar));
+
+    let same = [("Sec-Fetch-Site", "same-origin")];
+    let picked = post_with(endpoint, "/look", &same, "theme=winter&back=%2Fsignin").await;
+    assert_eq!(picked.header("location"), Some("/signin"));
+    let cookie = picked
+        .header("set-cookie")
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap();
+    let own = get_with(endpoint, "/", &[("Cookie", cookie)]).await.body;
+    assert!(own.contains("--board:#1b3346") && !own.contains(lunar));
+    let away = post_with(
+        endpoint,
+        "/look",
+        &same,
+        "theme=x&back=https%3A%2F%2Fexample.org",
+    )
+    .await;
+    assert_eq!(away.header("location"), Some("/"));
+    assert!(away.header("set-cookie").unwrap().contains("Max-Age=0"));
+
+    assert_eq!(set(json!({})).await, None);
+    let wrong = Some(json!({"theme": "x"}));
+    assert!(Request::from_method_params("site.theme", wrong).is_err());
+
+    let browser = [("Accept", "text/html,*/*")];
+    let lost = get_with(endpoint, "/nowhere", &browser).await;
+    assert_eq!(lost.status, 404);
+    assert!(lost.body.contains("Page not found"));
+    assert_eq!(get(endpoint, "/nowhere").await.body, "not found");
+    let icon = get(endpoint, "/icon-512.png").await;
+    assert_eq!(
+        (icon.status, icon.header("content-type")),
+        (200, Some("image/png"))
+    );
+}

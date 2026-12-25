@@ -84,6 +84,7 @@ pub(super) fn details(shared: &Shared) -> Response {
         ("banner", site.banner),
         ("banner_link", site.banner_link),
         ("sign_up", join),
+        ("theme", Some(super::looks::theme(shared).to_owned())),
     ] {
         if let Some(value) = value {
             answer[name] = value.into();

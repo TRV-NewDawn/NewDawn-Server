@@ -1178,6 +1178,7 @@ impl ServerBuilder {
                     notice: site(libretrv_store::SiteSetting::Notice)?,
                     banner: site(libretrv_store::SiteSetting::Banner)?,
                     banner_link: site(libretrv_store::SiteSetting::BannerLink)?,
+                    theme: site(libretrv_store::SiteSetting::Theme)?,
                     pages,
                 };
                 Ok::<_, StoreError>((locked.is_some(), motd, site, web_setup))

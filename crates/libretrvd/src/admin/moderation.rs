@@ -17,7 +17,7 @@ use libretrv_admin::{
     AccountParams, AccountRef, AdminError, BannerParams, DeniedListParams, DenyParams, KickParams,
     KickTo, LockParams, MotdParams, MuteChannelName, NoteParams, NoticeParams, PlayerCommandParams,
     ReportResolveParams, ReportsListParams, SHUTDOWN_SECONDS_DEFAULT, SanctionLiftParams,
-    ServerSayParams, ShutdownParams, UndenyParams, to_result,
+    ServerSayParams, ShutdownParams, SiteThemeParams, UndenyParams, to_result,
 };
 use libretrv_store::{
     AccountId, Actor, AddressBanRow, MuteChannel, NewSanction, NoteRow, ReportRow, SanctionKind,
@@ -698,6 +698,23 @@ impl Backend {
         to_result(&self.server_state().await?)
     }
 
+    /// `site.theme`.
+    pub(super) async fn site_theme(
+        &self,
+        actor: Actor,
+        params: SiteThemeParams,
+    ) -> Result<Value, AdminError> {
+        let theme = params.theme.map(String::from);
+        let kept = theme.clone();
+        self.store(move |store| {
+            let settings = [(SiteSetting::Theme, kept.as_deref())];
+            Ok(store.moderation().set_site_settings(actor, &settings)?)
+        })
+        .await?;
+        self.shared.moderation.set_site(|site| site.theme = theme);
+        to_result(&self.server_state().await?)
+    }
+
     /// `server.lock`.
     pub(super) async fn lock(&self, actor: Actor, params: LockParams) -> Result<Value, AdminError> {
         let value = params.on.then_some("1");
@@ -748,6 +765,7 @@ impl Backend {
             notice: site.notice,
             banner: site.banner,
             banner_link: site.banner_link,
+            theme: site.theme,
             shutdown: moderation.countdown().map(|(at, restart)| ShutdownInfo {
                 at: timestamp(at),
                 seconds_left: u64::try_from((at - now).whole_seconds().max(0)).unwrap_or(0),

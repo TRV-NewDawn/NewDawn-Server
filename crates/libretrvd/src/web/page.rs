@@ -23,30 +23,35 @@ use crate::identity::SignUpRules;
 use crate::two_factor::{Method, SettingUp, secret_text};
 
 /// The policy of the page: inline style, forms to this server, nothing else.
-const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; \
+const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; \
      base-uri 'none'; frame-ancestors 'none'";
 
 /// The policy of the front page, whose picture may be anywhere.
-const LANDING_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src https:; \
+const LANDING_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; \
      form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// The policy of the sign-up form, whose script asks whether a name is free.
-const JOIN_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; \
+const JOIN_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; \
      connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// The policy of the page that a mailed link opens, whose script posts the link's key.
-const LINK_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; \
+const LINK_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; \
      form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// The policy of a form with the human check: its script and frame come from Cloudflare.
-const CAPTCHA_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; \
+const CAPTCHA_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; \
      script-src 'self' https://challenges.cloudflare.com; connect-src 'self'; frame-src https://challenges.cloudflare.com; \
      form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 const HEAD: &str = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\
-<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">";
+<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><!--head-->";
 
-const TITLE: &str = "LibreTRV account";
+/// Where [`super::looks`] puts the theme and the icon, and the server's name. Text of others is
+/// escaped, so it never holds them.
+pub(super) const HEAD_MARK: &str = "<!--head-->";
+pub(super) const SERVER: &str = "<!--server-->";
+
+const TITLE: &str = "<!--server--> account";
 
 /// The inputs' types and rules.
 const LOGIN: &str = "type=\"text\" autocomplete=\"username\" autocapitalize=\"none\" \
@@ -504,7 +509,7 @@ pub(super) fn join_page(ups: &SignUps, notice: &Notice) -> Response {
         forgot(ups),
         page_links(&ups.pages)
     );
-    let title = "LibreTRV: create an account";
+    let title = "<!--server-->: create an account";
     let heading = match ups.new_here() {
         true => "Create an account",
         false => "Your account",
@@ -547,7 +552,7 @@ spam folder first.</p><button class=\"quiet\">Send another code</button></form><
         escape(address),
         code.html(FormName::Proof, refused),
     );
-    let title = "LibreTRV: check your mail";
+    let title = "<!--server-->: check your mail";
     signed_out(title, "Create an account", &main, "", notice.status())
 }
 
@@ -644,7 +649,7 @@ pub(super) fn written_page(page: SitePage, text: &str, pages: &[SitePage]) -> Re
         .filter(|other| *other != page)
         .collect();
     let main = format!("{}{}", super::pages::html(text), page_links(&others));
-    signed_out(&format!("LibreTRV: {title}"), title, &main, "", 200)
+    signed_out(&format!("<!--server-->: {title}"), title, &main, "", 200)
 }
 
 /// What a new player may read first, each page opened beside the form.
@@ -711,7 +716,7 @@ code.</p></section><p><a href=\"/signin\">Sign in</a></p>",
         notice_line(notice),
     );
     let page = signed_out(
-        "LibreTRV: forgotten login",
+        "<!--server-->: forgotten login",
         "Forgotten login name or password",
         &main,
         "",
@@ -746,7 +751,7 @@ pub(super) fn link_page() -> Response {
 <script src=\"/reset.js\" defer></script><p><a href=\"/forgot\">Ask for another mail</a></p>",
         token.html(FormName::Link, None),
     );
-    let title = "LibreTRV: set a new password";
+    let title = "<!--server-->: set a new password";
     signed_out(title, "Set a new password", &main, "", 200).with_policy(LINK_POLICY)
 }
 
@@ -833,7 +838,7 @@ pub(super) fn reset_page(
         notice_line(notice),
         fields.collect::<String>(),
     );
-    let title = "LibreTRV: set a new password";
+    let title = "<!--server-->: set a new password";
     signed_out(title, "Set a new password", &main, "", notice.status())
 }
 
@@ -1351,7 +1356,7 @@ your account.</p></section><p><a href=\"/signin\">Sign in to another account</a>
         }
         .html(FormName::SecondStep, refused),
     );
-    let title = "LibreTRV: type your code";
+    let title = "<!--server-->: type your code";
     signed_out(title, "Your account", &main, "", notice.status())
 }
 
@@ -1373,7 +1378,13 @@ Print them or write them down: this page shows them only now.</p><ul class=\"cod
 <p><a class=\"button\" href=\"/#two-factor\">I have kept them</a></p></section>",
         notice_line(&Notice::Done(done)),
     );
-    signed_out("LibreTRV: recovery codes", "Your account", &main, "", 200)
+    signed_out(
+        "<!--server-->: recovery codes",
+        "Your account",
+        &main,
+        "",
+        200,
+    )
 }
 
 /// The account's email address and, while this site can mail, its change; nothing for a player who
@@ -1536,7 +1547,7 @@ You can withdraw it on your account page at any time.</p>\
     // A browser holds a form's redirect to the policy too.
     let policy = PAGE_POLICY.replace("form-action 'self'", &format!("form-action 'self' {back}"));
     document(
-        "LibreTRV: share your data?",
+        "<!--server-->: share your data?",
         &header,
         &main,
         "",
@@ -1553,7 +1564,7 @@ pub(super) fn wrong_ask_page(status: u16, why: &str) -> Response {
         notice_line(&whole(status, why))
     );
     signed_out(
-        "LibreTRV: this app cannot ask",
+        "<!--server-->: this app cannot ask",
         "Your account",
         &main,
         "",
@@ -1564,14 +1575,14 @@ pub(super) fn wrong_ask_page(status: u16, why: &str) -> Response {
 /// A page that goes on to `address`, of this site.
 pub(super) fn onward_page(address: &str) -> Response {
     let main = format!("<p><a href=\"{}\">Continue</a></p>", escape(address));
-    signed_out("LibreTRV", "Your account", &main, "", 200)
+    signed_out(SERVER, "Your account", &main, "", 200)
         .with_header("Refresh", format!("0; url={address}"))
 }
 
 /// The page of the API.
 pub(super) fn api_page(server: &str, main: &str) -> Response {
     let header = format!("<h1>API</h1><p>Data of {}, as JSON.</p>", escape(server));
-    document("LibreTRV API", &header, main, "", 200)
+    document("<!--server--> API", &header, main, "", 200)
 }
 
 fn data(csrf: &str) -> String {
@@ -1744,11 +1755,27 @@ fn open(refused: Option<&Refusal>) -> &'static str {
 fn document(title: &str, header: &str, main: &str, footer: &str, status: u16) -> Response {
     let body = format!(
         "{HEAD}<title>{title}</title><style>{}</style></head><body>\
-<header class=\"board\"><p class=\"brand\"><a href=\"/\">LibreTRV</a></p>{header}</header>\
+<header class=\"board\"><p class=\"brand\"><a href=\"/\">{SERVER}</a></p>{header}</header>\
 <main>{main}</main>{footer}</body></html>\n",
         include_str!("page.css")
     );
     Response::new(status, "text/html; charset=utf-8", body).with_policy(PAGE_POLICY)
+}
+
+/// The page in place of a refusal in plain text.
+pub(super) fn refusal_page(status: u16, why: &str) -> Response {
+    let (heading, why) = match status {
+        404 => ("Page not found", "There is no page at this address."),
+        403 => ("Not allowed", why),
+        500.. => ("Something went wrong", why),
+        _ => ("That did not work", why),
+    };
+    let main = format!(
+        "<section><p>{}</p><p><a href=\"/\">Go to the front page</a></p></section>",
+        escape(&super::sentence(why))
+    );
+    let title = format!("<!--server-->: {}", heading.to_lowercase());
+    signed_out(&title, heading, &main, "", status)
 }
 
 /// A club rank as the game shows it (`libretrv_world::clubs::Rank`).

@@ -526,6 +526,9 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
         ServerCommand::Motd { text, .. } => Request::ServerMotd(MotdParams { text }),
         ServerCommand::Notice { text, .. } => Request::ServerNotice(NoticeParams { text }),
         ServerCommand::Pages => Request::SitePages,
+        ServerCommand::Theme { theme, .. } => {
+            Request::SiteTheme(libretrv_admin::SiteThemeParams { theme })
+        }
         ServerCommand::Page { page, text, .. } => Request::SitePageSet(SitePageParams {
             page: page.into(),
             text,
@@ -2053,6 +2056,7 @@ fn print_result(
         Request::ServerMotd(_)
         | Request::ServerNotice(_)
         | Request::ServerBanner(_)
+        | Request::SiteTheme(_)
         | Request::ServerLock(_)
         | Request::ServerShutdown(_)
         | Request::ServerState => show(out, err, value, render::server_state),
@@ -2537,6 +2541,8 @@ mod tests {
             "server banner https://example.org/a.png --link https://example.org/news" =>
                 {"method": "server.banner", "params": {
                     "picture": "https://example.org/a.png", "link": "https://example.org/news"}},
+            "server theme lunar" => {"method": "site.theme", "params": {"theme": "lunar"}},
+            "server theme --auto" => {"method": "site.theme", "params": {}},
             "server banner --clear" => {"method": "server.banner", "params": {}},
             "auth signup open --web on" => {"method": "auth.signup",
                 "params": {"mode": "open", "web": true}},

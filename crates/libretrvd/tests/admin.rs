@@ -514,6 +514,7 @@ async fn changes_leave_an_audit_entry() {
         ("server.say", json!({"text": "hello"}), "server", "players"),
         ("server.notice", json!({"text": "hello"}), "server", "set"),
         ("server.notice", json!({}), "server", "cleared"),
+        ("site.theme", json!({"theme": "winter"}), "server", "set"),
         (
             "site.page_set",
             json!({"page": "rules", "text": "hello"}),

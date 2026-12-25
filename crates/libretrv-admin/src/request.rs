@@ -12,7 +12,7 @@ use crate::types::{
     Aabb, AccountRef, AreaId, ChatChannel, ChatText, ClassName, CollectableKey, CollectionKindName,
     ContainerName, DisplayName, Emote, EntityRef, GlyphAccountId, InvalidValue, ItemQuery,
     MergeMode, MobName, MobRole, NoticeText, PageText, PendingToken, PlainWord, PrefabPath, Secret,
-    SitePage, StyleName, TowerDifficulty, WebAddress, WorldKind, WorldName, WorldRef,
+    SitePage, StyleName, ThemeName, TowerDifficulty, WebAddress, WorldKind, WorldName, WorldRef,
     check_free_text,
 };
 use crate::wire::AdminError;
@@ -116,7 +116,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 183] = [
+pub const METHODS: [&str; 184] = [
     "status",
     "server.metrics",
     "server.net",
@@ -269,6 +269,7 @@ pub const METHODS: [&str; 183] = [
     "server.banner",
     "site.pages",
     "site.page_set",
+    "site.theme",
     "server.lock",
     "server.shutdown",
     "server.state",
@@ -1001,6 +1002,11 @@ pub enum Request {
     /// [`SitePages`](crate::results::SitePages).
     #[serde(rename = "site.page_set")]
     SitePageSet(SitePageParams),
+    /// `site.theme`: set the theme of the account site and the launcher, or let it follow the
+    /// running event and the season when `theme` is absent; returns
+    /// [`ServerState`](crate::results::ServerState).
+    #[serde(rename = "site.theme")]
+    SiteTheme(SiteThemeParams),
     /// `server.banner`: set the picture that the launcher shows and the page it opens, or clear
     /// both when `picture` is absent; returns [`ServerState`](crate::results::ServerState).
     #[serde(rename = "server.banner")]
@@ -1570,6 +1576,15 @@ pub struct SitePageParams {
     /// Its text; absent, the page is not shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<PageText>,
+}
+
+/// Parameters of `site.theme`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SiteThemeParams {
+    /// The theme; absent, it follows the running event and the season.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<ThemeName>,
 }
 
 /// Parameters of `server.banner`.
@@ -3597,6 +3612,7 @@ impl Request {
             Self::ServerNotice(_) => "server.notice",
             Self::SitePages => "site.pages",
             Self::SitePageSet(_) => "site.page_set",
+            Self::SiteTheme(_) => "site.theme",
             Self::ServerBanner(_) => "server.banner",
             Self::ServerLock(_) => "server.lock",
             Self::ServerShutdown(_) => "server.shutdown",
@@ -3800,6 +3816,7 @@ impl Request {
             | Self::ServerMotd(_)
             | Self::ServerNotice(_)
             | Self::SitePageSet(_)
+            | Self::SiteTheme(_)
             | Self::ServerBanner(_)
             | Self::ServerLock(_)
             | Self::ServerShutdown(_)
@@ -5801,6 +5818,7 @@ mod tests {
             "server.motd",
             "server.notice",
             "site.page_set",
+            "site.theme",
             "server.banner",
             "server.lock",
             "server.shutdown",

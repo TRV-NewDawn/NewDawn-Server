@@ -201,7 +201,7 @@ body:not(:has(.jump)):has(.words) .board { padding-inline: max(20px, calc((100% 
 /* The front page */
 .brand a { color: inherit; text-decoration: none; }
 .button { display: inline-flex; align-items: center; justify-content: center; min-height: 48px; padding: 10px 24px; border: 1px solid var(--lamp); border-radius: 6px; background: var(--lamp); color: var(--lamp-ink); text-decoration: none; }
-.button:hover { background: #ffc957; }
+.button:hover { background: color-mix(in srgb, var(--lamp), white 22%); }
 .button:active { translate: 0 1px; }
 .button.second { border-color: var(--board-2); background: transparent; color: #eef6f0; }
 .button.second:hover { background: rgb(238 246 240 / .12); }
@@ -251,3 +251,14 @@ body.landing:not(:has(.jump)) .board { --ring: var(--lamp); padding: 0; }
   form[action="/register"], form[action="/code"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px 24px; }
   form[action="/register"] > :not(.field), form[action="/code"] > :not(.field) { grid-column: 1 / -1; }
 }
+
+/* The theme's land under the board, and what falls over it */
+.board { position: relative; isolation: isolate; overflow: clip; }
+.board::before { content: ""; position: absolute; z-index: -1; inset: -240px 0 0; opacity: .45; background: radial-gradient(circle at 18px 40px, var(--fall, transparent) var(--fall-size, 0px), transparent 0), radial-gradient(circle at 96px 150px, var(--fall, transparent) var(--fall-size, 0px), transparent 0), radial-gradient(circle at 163px 88px, var(--fall, transparent) var(--fall-size, 0px), transparent 0), radial-gradient(circle at 205px 210px, var(--fall, transparent) var(--fall-size, 0px), transparent 0); background-size: 240px 240px; }
+.board::after { content: ""; position: absolute; inset: auto 0 0; height: 12px; background: linear-gradient(var(--land-1, transparent) 4px, var(--land-2, transparent) 4px 8px, var(--land-3, transparent) 8px); }
+@keyframes fall { to { transform: translateY(240px); } }
+@media (prefers-reduced-motion: no-preference) { .board::before { animation: fall var(--fall-time, 0s) linear infinite; } }
+
+/* The visitor's own theme */
+.look { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; grid-column: 1 / -1; padding: 20px; border-top: 1px solid var(--line); font-size: 15px; color: var(--ink-2); }
+.look select { width: auto; max-width: 100%; }
