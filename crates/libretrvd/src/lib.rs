@@ -23,6 +23,7 @@ pub(crate) mod identity;
 pub(crate) mod kx;
 pub mod logging;
 pub(crate) mod mail;
+pub(crate) mod mailing;
 pub mod moderation;
 pub(crate) mod net;
 pub mod notify;

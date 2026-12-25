@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 217] = [
+pub const METHODS: [&str; 221] = [
     "status",
     "server.metrics",
     "server.net",
@@ -337,10 +337,14 @@ pub const METHODS: [&str; 217] = [
     "schedule.save",
     "schedule.pause",
     "schedule.delete",
+    "mail.preview",
+    "mail.send",
+    "mail.mailings",
+    "mail.stop",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 32] = [
+const PARAMLESS: [&str; 33] = [
     "feature.list",
     "mods.banned",
     "signups.numbers",
@@ -373,6 +377,7 @@ const PARAMLESS: [&str; 32] = [
     "server.backup",
     "admin.role",
     "schedule.list",
+    "mail.mailings",
 ];
 
 /// One admin request.
@@ -1247,6 +1252,20 @@ pub enum Request {
     /// `schedule.delete`: forget a planned task; returns [`Schedule`](crate::schedule::Schedule).
     #[serde(rename = "schedule.delete")]
     ScheduleDelete(crate::schedule::ScheduleDeleteParams),
+    /// `mail.preview`: what a mail to one player, or to all who agreed to news, says and how many get it;
+    /// returns [`MailPreview`](crate::mailing::MailPreview).
+    #[serde(rename = "mail.preview")]
+    MailPreview(crate::mailing::MailPreviewParams),
+    /// `mail.send`: mail one player, or start a mailing to all who agreed to news; returns
+    /// [`Mailings`](crate::mailing::Mailings).
+    #[serde(rename = "mail.send")]
+    MailSend(crate::mailing::MailSendParams),
+    /// `mail.mailings`: the mailings and how far each is; returns [`Mailings`](crate::mailing::Mailings).
+    #[serde(rename = "mail.mailings")]
+    MailMailings,
+    /// `mail.stop`: send no more mails of a mailing; returns [`Mailings`](crate::mailing::Mailings).
+    #[serde(rename = "mail.stop")]
+    MailStop(crate::mailing::MailStopParams),
     /// `signups.numbers`: how many people signed up in each of the last weeks and how far they came;
     /// returns [`SignupNumbers`](crate::results::SignupNumbers).
     #[serde(rename = "signups.numbers")]
@@ -3960,6 +3979,10 @@ impl Request {
             Self::ScheduleSave(_) => "schedule.save",
             Self::SchedulePause(_) => "schedule.pause",
             Self::ScheduleDelete(_) => "schedule.delete",
+            Self::MailPreview(_) => "mail.preview",
+            Self::MailSend(_) => "mail.send",
+            Self::MailMailings => "mail.mailings",
+            Self::MailStop(_) => "mail.stop",
             Self::SignupsNumbers => "signups.numbers",
             Self::AccountAbout(_) => "account.about",
             Self::ServerHealth(_) => "server.health",
@@ -4058,6 +4081,8 @@ impl Request {
             | Self::AccountSignIns(_)
             | Self::AppealsList(_)
             | Self::EconomyWatch(_)
+            | Self::MailMailings
+            | Self::MailPreview(_)
             | Self::ScheduleList
             | Self::ApiRequests(_)
             | Self::SignupsNumbers
@@ -4068,6 +4093,8 @@ impl Request {
             | Self::AppealsAnswer(_)
             | Self::ApiRequestAnswer(_)
             | Self::ApiAppVerify(_)
+            | Self::MailStop(_)
+            | Self::MailSend(_)
             | Self::ScheduleDelete(_)
             | Self::SchedulePause(_)
             | Self::ScheduleSave(_)
@@ -4225,6 +4252,8 @@ impl Request {
             }) if check_reason("told", told).is_err() => check_reason("told", told),
             Self::AppealsAnswer(params) => check_reply(&params.text),
             Self::ScheduleSave(params) => params.check(),
+            Self::MailPreview(params) => params.check(),
+            Self::MailSend(params) => params.check(),
             Self::ApiRequestAnswer(crate::app_requests::ApiRequestAnswerParams {
                 text: Some(text),
                 ..
@@ -6129,6 +6158,28 @@ mod tests {
                 json!({"method": "schedule.delete", "params": {"id": 1}}),
             ),
             (
+                Request::MailPreview(crate::mailing::MailPreviewParams {
+                    title: "Zq".to_owned(),
+                    text: "Hello".to_owned(),
+                    account: None,
+                }),
+                json!({"method": "mail.preview", "params": {"title": "Zq", "text": "Hello"}}),
+            ),
+            (
+                Request::MailSend(crate::mailing::MailSendParams {
+                    title: "Zq".to_owned(),
+                    text: "Hello".to_owned(),
+                    account: None,
+                    receivers: Some(3),
+                }),
+                json!({"method": "mail.send", "params": {"title": "Zq", "text": "Hello", "receivers": 3}}),
+            ),
+            (Request::MailMailings, json!({"method": "mail.mailings"})),
+            (
+                Request::MailStop(crate::mailing::MailStopParams { id: 1 }),
+                json!({"method": "mail.stop", "params": {"id": 1}}),
+            ),
+            (
                 Request::SignupsNumbers,
                 json!({"method": "signups.numbers"}),
             ),
@@ -6472,6 +6523,8 @@ mod tests {
             "schedule.save",
             "schedule.pause",
             "schedule.delete",
+            "mail.send",
+            "mail.stop",
             "api.app_verify",
             "admins.add",
             "admins.set",

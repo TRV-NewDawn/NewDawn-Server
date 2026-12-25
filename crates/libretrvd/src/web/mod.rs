@@ -15,6 +15,7 @@ mod join;
 pub(crate) mod launcher;
 mod launcher_account;
 mod looks;
+mod news_mail;
 pub(crate) mod open;
 mod page;
 pub(crate) mod pages;
@@ -193,6 +194,10 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         (Method::Post, "/auth/v1_2") => {
             login(shared, web, client, &Form::parse(&request.body)).await
         }
+        // Mail programs post it by themselves, from anywhere.
+        (Method::Get | Method::Post, crate::mailing::STOP) => {
+            news_mail::stop(shared, request).await
+        }
         (Method::Post, _) if from_elsewhere(request) => {
             Response::text(403, "this form came from another site")
         }
@@ -271,6 +276,7 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             | "/name"
             | "/data"
             | "/privacy"
+            | "/news-mail"
             | "/apps/withdraw"
             | "/devices/end"
             | "/delete"

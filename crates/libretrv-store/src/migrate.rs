@@ -94,6 +94,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(70, "0070_status.sql"),
     migration!(71, "0071_news.sql"),
     migration!(72, "0072_scheduler.sql"),
+    migration!(73, "0073_player_mail.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -241,6 +242,8 @@ mod tests {
                 "lb_state",
                 "load_samples",
                 "login_addresses",
+                "mailing_receivers",
+                "mailings",
                 "mails",
                 "market_days",
                 "market_listings",
@@ -248,6 +251,7 @@ mod tests {
                 "money_days",
                 "name_colours",
                 "news",
+                "news_agreements",
                 "oauth_app_days",
                 "oauth_apps",
                 "oauth_devices",

@@ -248,6 +248,7 @@ fn code_mail(shared: &Shared, to: &str, code: &str, taken: bool) -> Mail {
     let at = at_host(shared);
     if taken {
         return Mail {
+            unsubscribe: None,
             to: to.to_owned(),
             title: "you already have an account".to_owned(),
             lines: vec![
@@ -269,6 +270,7 @@ fn code_mail(shared: &Shared, to: &str, code: &str, taken: bool) -> Mail {
         };
     }
     Mail {
+        unsubscribe: None,
         to: to.to_owned(),
         title: "finish your account".to_owned(),
         lines: vec![format!(

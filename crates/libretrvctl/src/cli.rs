@@ -307,6 +307,9 @@ pub enum Command {
     /// List the Marketplace's listings, or cancel one.
     #[command(subcommand)]
     Market(MarketCommand),
+    /// Write a mail to one player, or news to all who agreed to it.
+    #[command(subcommand)]
+    Mail(WriteCommand),
     /// Plan something for later, once or again and again, and read what ran.
     #[command(subcommand)]
     Schedule(ScheduleCommand),
@@ -1737,6 +1740,41 @@ pub enum FeatureCommand {
         /// Their names, as `feature list` shows them.
         #[arg(value_name = "FEATURE", required = true, value_parser = quiet::<Feature>())]
         features: Vec<Feature>,
+    },
+}
+
+/// `mail` verbs.
+#[derive(Debug, Subcommand)]
+pub enum WriteCommand {
+    /// Show a mail to one player; with --yes send it to the address they confirmed.
+    To {
+        /// The account.
+        #[arg(value_parser = quiet::<AccountRef>())]
+        account: AccountRef,
+        /// What it is about, quoted.
+        title: String,
+        /// Its text, quoted, a paragraph for each line.
+        text: String,
+        /// Send it.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Show a mail to all who agreed to news, and how many they are; with --receivers send it.
+    News {
+        /// What it is about, quoted.
+        title: String,
+        /// Its text, quoted, a paragraph for each line.
+        text: String,
+        /// Send it to that many: the number shown without this. Refused when it is another by now.
+        #[arg(long, value_name = "N")]
+        receivers: Option<u32>,
+    },
+    /// List the mailings and how far each is.
+    List,
+    /// Send no more mails of a mailing.
+    Stop {
+        /// The mailing's id (`mail list`).
+        id: u64,
     },
 }
 

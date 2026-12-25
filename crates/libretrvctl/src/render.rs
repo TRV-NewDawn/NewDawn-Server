@@ -2748,6 +2748,48 @@ pub(crate) fn bug(out: &mut dyn Write, bug: &libretrv_admin::results::BugReport)
     Ok(())
 }
 
+/// `mail to` and `mail news`, before they are sent.
+pub(crate) fn mail_preview(
+    out: &mut dyn Write,
+    mail: &libretrv_admin::mailing::MailPreview,
+) -> io::Result<()> {
+    writeln!(out, "not sent; it would go to {}", mail.receivers)?;
+    writeln!(out, "Subject: {}\n\n{}", mail.subject, mail.text.trim_end())
+}
+
+/// The other `mail` verbs.
+pub(crate) fn mailings(
+    out: &mut dyn Write,
+    mailings: &libretrv_admin::mailing::Mailings,
+) -> io::Result<()> {
+    writeln!(
+        out,
+        "{} get news by mail; one goes out every {} seconds, at most {} a day",
+        mailings.receivers, mailings.pause_seconds, mailings.per_day
+    )?;
+    if mailings.mailings.is_empty() {
+        return Ok(());
+    }
+    let header = [
+        "ID", "STARTED (UTC)", "BY", "TITLE", "SENT", "WAITING", "FAILED", "NOT SENT", "STOPPED",
+    ];
+    let mut table = Table::new(header).right_aligned(&[0, 4, 5, 6, 7]);
+    for one in &mailings.mailings {
+        table.row([
+            one.id.to_string(),
+            one.at.to_string(),
+            one.by.clone(),
+            one.title.clone(),
+            one.sent.to_string(),
+            one.waiting.to_string(),
+            one.failed.to_string(),
+            one.left.to_string(),
+            if one.stopped { "yes" } else { "no" }.to_owned(),
+        ]);
+    }
+    table.write(out)
+}
+
 /// The `schedule` verbs.
 pub(crate) fn schedule(
     out: &mut dyn Write,

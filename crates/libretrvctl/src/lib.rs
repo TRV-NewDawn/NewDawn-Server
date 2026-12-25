@@ -55,7 +55,7 @@ use cli::{
     MailCommand, MarketCommand, MasteryCommand, MetricsCommand, MobCommand, ModCommand,
     MuteChannelArg, OnOff, PuppetCommand, PvpCommand, RedeemCommand, RepeatArg, RestedCommand,
     RoleArg, ScheduleCommand, SecurityArg, ServerCommand, SignupArg, StoreCommand, TaskArg, TaskWhen, TelemetryCommand, TitlesCommand,
-    TomeCommand, TradeCommand, WalletCommand, WorldCommand, XpCommand,
+    TomeCommand, TradeCommand, WalletCommand, WorldCommand, WriteCommand, XpCommand,
 };
 
 /// Success.
@@ -393,6 +393,40 @@ fn feature_request(verb: FeatureCommand) -> Request {
         FeatureCommand::List => Request::FeatureList,
         FeatureCommand::On { features } => set(true, features),
         FeatureCommand::Off { features } => set(false, features),
+    }
+}
+
+/// The request of a `mail` verb.
+fn write_request(verb: WriteCommand) -> Request {
+    use libretrv_admin::mailing::{MailPreviewParams, MailSendParams, MailStopParams};
+    let (title, text, account, receivers, send) = match verb {
+        WriteCommand::List => return Request::MailMailings,
+        WriteCommand::Stop { id } => return Request::MailStop(MailStopParams { id }),
+        WriteCommand::To {
+            account,
+            title,
+            text,
+            yes,
+        } => (title, text, Some(account), None, yes),
+        WriteCommand::News {
+            title,
+            text,
+            receivers,
+        } => (title, text, None, receivers, receivers.is_some()),
+    };
+    if send {
+        Request::MailSend(MailSendParams {
+            title,
+            text,
+            account,
+            receivers,
+        })
+    } else {
+        Request::MailPreview(MailPreviewParams {
+            title,
+            text,
+            account,
+        })
     }
 }
 
@@ -1114,6 +1148,7 @@ fn plan(command: Command) -> Result<Plan, Failure> {
         }
         Command::Admin(verb) => admin_request(verb),
         Command::Feature(verb) => feature_request(verb),
+        Command::Mail(verb) => write_request(verb),
         Command::Schedule(verb) => schedule_request(verb)?,
         Command::Api(verb) => api_request(verb)?,
         Command::Invite(InviteCommand::Create {
@@ -2526,6 +2561,10 @@ fn print_result(
             show(out, err, value, render::account_email)
         }
         Request::FeatureList | Request::FeatureSet(_) => show(out, err, value, render::features),
+        Request::MailPreview(_) => show(out, err, value, render::mail_preview),
+        Request::MailMailings | Request::MailSend(_) | Request::MailStop(_) => {
+            show(out, err, value, render::mailings)
+        }
         Request::ScheduleList
         | Request::ScheduleSave(_)
         | Request::SchedulePause(_)

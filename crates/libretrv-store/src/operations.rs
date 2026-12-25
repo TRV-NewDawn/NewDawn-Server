@@ -41,8 +41,13 @@ pub const GIFT_ALL_ACTION: &str = "claims.grant_all";
 /// The tables whose rows an erasure keeps under the account's id: append-only ledgers, and the
 /// clubs' records of their members (`club_` tables).
 const KEPT: [&str; 3] = ["wallet_ledger", "trade_log", "market_log"];
-/// The columns never exported: a login's password hash and an app's secrets.
-const SECRET_COLUMNS: [&str; 3] = ["password_hash", "secret_hash", "old_secret_hash"];
+/// The columns never exported: a login's password hash, an app's secrets and what ends news by mail.
+const SECRET_COLUMNS: [&str; 4] = [
+    "password_hash",
+    "secret_hash",
+    "old_secret_hash",
+    "stop_key",
+];
 /// The column of a setup code's account, a credential of that account alone: an erasure deletes
 /// the code rather than empty it (its kind needs the account).
 const SETUP_CODE_ACCOUNT: (&str, &str) = ("auth_codes", "account_id");
@@ -60,7 +65,7 @@ const SECRET_TABLES: [&str; 8] = [
 ];
 /// What a player downloads of its own account ([`Store::export_for_player`]): each table, the
 /// column naming the account, and a column naming another player, which is left out.
-const PLAYER_TABLES: [(&str, &str, Option<&str>); 35] = [
+const PLAYER_TABLES: [(&str, &str, Option<&str>); 37] = [
     ("account_deletions", "account_id", None),
     ("account_emails", "account_id", None),
     ("account_entitlements", "account_id", None),
@@ -82,10 +87,12 @@ const PLAYER_TABLES: [(&str, &str, Option<&str>); 35] = [
     ("item_ledger", "account_id", None),
     ("items", "account_id", None),
     ("login_addresses", "account_id", None),
+    ("mailing_receivers", "account_id", None),
     ("mails", "account_id", None),
     ("market_listings", "account_id", Some("buyer")),
     ("market_log", "account_id", None),
     ("name_colours", "account_id", None),
+    ("news_agreements", "account_id", None),
     ("oauth_grants", "account_id", None),
     ("past_names", "account_id", None),
     ("placed_objects", "owner_id", None),

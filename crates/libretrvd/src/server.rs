@@ -1977,6 +1977,7 @@ impl ServerBuilder {
         crate::history::serve(&shared);
         crate::schedule::serve(&shared);
         crate::post::serve(&shared);
+        crate::mailing::serve(&shared);
         crate::web::deletions::serve(&shared);
         crate::web::api::serve_usage(&shared);
         crate::web::open::serve(&shared);

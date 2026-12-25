@@ -288,6 +288,7 @@ impl Shared {
             return Err(NOT_SENT);
         };
         let mail = Mail {
+            unsubscribe: None,
             to: to.to_owned(),
             title: "sign in".to_owned(),
             lines: vec!["Type this code where you were asked for it.".to_owned()],

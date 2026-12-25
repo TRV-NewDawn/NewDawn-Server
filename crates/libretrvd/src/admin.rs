@@ -57,6 +57,7 @@ mod history;
 mod moderation;
 pub(crate) mod mods;
 mod money;
+mod mailing;
 mod names;
 pub(crate) mod news;
 mod operations;
@@ -1692,6 +1693,10 @@ impl Backend {
             Request::ApiRequests(params) => self.app_requests(params).await,
             Request::ApiRequestAnswer(params) => self.answer_app_request(actor, params).await,
             Request::ApiAppVerify(params) => self.verify_app(actor, params).await,
+            Request::MailPreview(params) => self.mail_preview(params).await,
+            Request::MailSend(params) => self.mail_send(actor, params).await,
+            Request::MailMailings => self.mailings().await,
+            Request::MailStop(params) => self.mail_stop(actor, params).await,
             Request::ScheduleList => self.schedule().await,
             Request::ScheduleSave(params) => self.save_task(actor, params).await,
             Request::SchedulePause(params) => self.pause_task(actor, params).await,

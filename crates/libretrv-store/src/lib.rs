@@ -127,6 +127,7 @@ pub mod items;
 pub mod known_devices;
 pub mod ledger;
 pub mod likes;
+pub mod mailings;
 pub mod mails;
 pub mod market;
 pub mod metrics;
@@ -456,6 +457,11 @@ impl Store {
     /// The apps players asked for ([`app_requests`]).
     pub fn app_requests(&mut self) -> app_requests::AppRequests<'_> {
         app_requests::AppRequests { store: self }
+    }
+
+    /// The news that goes out by mail ([`mailings`]).
+    pub fn mailings(&mut self) -> mailings::Mailings<'_> {
+        mailings::Mailings { store: self }
     }
 
     /// What admins planned for later ([`schedule`]).

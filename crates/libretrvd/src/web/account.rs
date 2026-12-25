@@ -20,7 +20,7 @@ use super::form::Form;
 use super::join::{at_host, send};
 use super::page::{self, FormName, Landing, Notice, Overview, Playing, Refusal};
 use super::proofs::Typed;
-use super::session::{Session, SignedIn, no_cookie, sign_in_cookie};
+use super::session::{Session, SignedIn, new_token, no_cookie, sign_in_cookie};
 use super::two_factor;
 use super::{Web, check, failed, name_refused, refusal, see, sentence, sign_ups, to};
 use crate::identity::{SignUpError, Verdict, password};
@@ -97,6 +97,8 @@ pub(super) fn done(word: &str, signed_in: bool) -> Notice {
         ("everywhere", true) => "The game, your other browsers and your apps are signed out.",
         ("two-factor-off", true) => "2FA is off. Your password alone signs you in.",
         ("appeal", true) => "Your appeal is sent.",
+        ("news-mail", true) => "You get news by mail from now on.",
+        ("no-news-mail", true) => "You get no news by mail.",
         ("privacy", true) => "What others see of you is saved.",
         ("device", true) => "That device is signed out.",
         ("withdrawn", true) => "That app can no longer read your data.",
@@ -241,6 +243,7 @@ fn overview(
         shows: store.visibility().shows(id)?,
         sanctions,
         appeals: store.appeals().of(id)?,
+        news_mail: store.mailings().agreed(id)?,
     })
 }
 
@@ -470,6 +473,7 @@ pub(super) async fn perform(
 ) -> Result<Done, Refusal> {
     let needs = match path {
         "/name" => Some(Feature::NameChange),
+        "/news-mail" => Some(Feature::PlayerMail),
         "/data" => Some(Feature::DataDownload),
         "/appeal" => Some(Feature::Appeals),
         "/devices/end" => Some(Feature::Devices),
@@ -487,6 +491,7 @@ pub(super) async fn perform(
         "/name" => rename(shared, visitor, form).await,
         "/data" => download(shared, visitor).await,
         "/privacy" => show_or_hide(shared, visitor, form).await,
+        "/news-mail" => agree(shared, visitor, form).await,
         "/apps/withdraw" => withdraw(shared, visitor, form).await,
         "/devices/end" => devices::end(shared, visitor, form).await,
         "/delete" => delete(shared, web, client, visitor, form).await,
@@ -695,6 +700,7 @@ async fn new_address(
         ("check your new address", line, Some(code))
     };
     let mail = Mail {
+        unsubscribe: None,
         to: email.clone(),
         title: title.to_owned(),
         lines: vec![line],
@@ -819,6 +825,28 @@ async fn show_or_hide(
     }
     info!(account = %account, ?shows, "account page: what others see changed");
     Ok(Done::Said("privacy"))
+}
+
+/// Keeps whether the player agrees to news by mail.
+async fn agree(shared: &Arc<Shared>, visitor: &Visitor, form: &Form) -> Result<Done, Refusal> {
+    let (account, agrees) = (visitor.login.account, form.get("news").is_some());
+    let Ok(key) = new_token() else {
+        return Ok(Done::Failed);
+    };
+    let now = OffsetDateTime::now_utc();
+    let kept = shared
+        .store
+        .call(move |store| store.mailings().agree(account, agrees, &key, now))
+        .await;
+    if !matches!(kept, Ok(Ok(()))) {
+        return Ok(Done::Failed);
+    }
+    info!(account = %account, agrees, "account page: news by mail");
+    Ok(Done::Said(if agrees {
+        "news-mail"
+    } else {
+        "no-news-mail"
+    }))
 }
 
 /// Takes back what the player allowed the app named.

@@ -10,6 +10,7 @@ import * as items from './items.js';
 import * as progress from './progress.js';
 import { inboxPage } from './inbox.js';
 import { timeline } from './timeline.js';
+import { writeMail } from './mail.js';
 
 // libretrv-admin's own bounds, which META.limits does not hold.
 const MINUTES_MAX = 525600;
@@ -984,6 +985,7 @@ function account(p) {
       confirm: { title: `Turn off the 2FA of ${p.name}?`, text: 'Their password alone signs them in then. Make sure that it is really them who asks. They can turn it on again on their account page.', button: 'Turn it off' },
       done: () => `${p.name} signs in with the password alone now.`, then: refresh,
     }) : null)) : null,
+    can('mail.send') ? load(email, (r) => (r?.email ? section({ title: 'Write a mail', text: 'It goes to their confirmed address, at most 5 in a day.' }, writeMail(p)) : null)) : null,
     can('account.snapshots') ? section({ title: 'Copies of their profile', text: 'Taken before something replaced it, so that you can go back.' }, load(() => read('account.snapshots', fixed), (rows) => snapshots(p, rows))) : null,
     can('import.status') ? section({ title: 'Official profile', text: 'What they had on the official Trove servers, brought over to this one.' }, load(() => read('import.status', fixed), (status) => importPart(p, status))) : null,
     can('account.export') ? section({ title: 'Everything held about them', text: 'One file with all the server keeps of this account but its password, for when they ask for their data.' }, exportButton(p)) : null,

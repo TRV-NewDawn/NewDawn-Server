@@ -146,6 +146,9 @@ features! {
     /// What admins plan for later.
     Scheduler, "scheduler", "Scheduler",
         "Admins plan announcements, events, gifts, restarts and sign-ups for later, once or again and again.", [];
+    /// The mail that admins write to players.
+    PlayerMail, "player_mail", "Mail to players",
+        "Admins write a mail to one player, or news to all who agreed to it on the account page.", [Need::Site, Need::Mail];
 }
 
 impl Feature {
@@ -168,6 +171,7 @@ impl Feature {
                 "schedule.pause",
                 "schedule.delete",
             ],
+            Self::PlayerMail => &["mail.preview", "mail.send", "mail.mailings", "mail.stop"],
             Self::NameChange
             | Self::Devices
             | Self::DeviceMails
