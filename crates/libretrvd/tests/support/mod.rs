@@ -127,6 +127,8 @@ pub struct Options {
     /// Local account ids whose `!` chat lines are moderation commands (`admin.moderators`);
     /// none by default.
     pub moderators: Vec<i64>,
+    /// Days a login's address is kept (`admin.address_days`); trvd's default when `None`.
+    pub address_days: Option<u32>,
     /// The mobs `!spawn` brings into being (`libretrvd::world::content::MobCatalog::synthetic` for
     /// the observed births without an install); none by default, as on the placeholder content.
     pub mobs: Option<Arc<libretrvd::world::content::MobCatalog>>,
@@ -193,6 +195,7 @@ impl Default for Options {
             class_numbering: None,
             chat_accounts: Vec::new(),
             moderators: Vec::new(),
+            address_days: None,
             mobs: None,
             map_stream: None,
             adventure_stream: None,
@@ -228,6 +231,7 @@ struct Settings {
     class_numbering: Option<libretrvd::ClassNumbering>,
     chat_accounts: Vec<i64>,
     moderators: Vec<i64>,
+    address_days: Option<u32>,
     mobs: Option<Arc<libretrvd::world::content::MobCatalog>>,
     map_stream: Option<libretrvd::MapStreamSettings>,
     adventure_stream: Option<libretrvd::MapStreamSettings>,
@@ -316,6 +320,7 @@ impl Harness {
                 class_numbering: options.class_numbering,
                 chat_accounts: options.chat_accounts,
                 moderators: options.moderators,
+                address_days: options.address_days,
                 mobs: options.mobs,
                 map_stream: options.map_stream,
                 adventure_stream: options.adventure_stream,
@@ -368,6 +373,9 @@ impl Harness {
             .hub_entry(Arc::clone(&settings.content))
             .stream_pacing(settings.stream_pacing)
             .notifier(self.notifier.clone());
+        if let Some(days) = settings.address_days {
+            builder = builder.address_days(days);
+        }
         if let Some(cidrs) = &settings.allowed_cidrs {
             builder = builder.allowed_cidrs(cidrs.clone());
         }

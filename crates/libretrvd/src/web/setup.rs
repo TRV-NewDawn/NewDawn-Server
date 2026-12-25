@@ -30,6 +30,8 @@ const PER_DAY: usize = 200;
 const BACK_PER_HOUR: usize = 3;
 const BACK_PER_DAY: usize = 6;
 const BACK_IN_ALL: usize = 60;
+/// Mails about new devices to one account in a day.
+const DEVICES_PER_DAY: usize = 5;
 
 const DAY: Duration = Duration::from_secs(24 * 3600);
 
@@ -110,6 +112,7 @@ pub(crate) struct WebSignUps {
     in_all: [PerAddress<()>; 2],
     back: [PerAddress<AccountId>; 2],
     back_in_all: PerAddress<()>,
+    devices: PerAddress<AccountId>,
 }
 
 impl WebSignUps {
@@ -134,6 +137,7 @@ impl WebSignUps {
                 PerAddress::new(DAY, BACK_PER_DAY),
             ],
             back_in_all: PerAddress::new(Duration::from_secs(3600), BACK_IN_ALL),
+            devices: PerAddress::new(DAY, DEVICES_PER_DAY),
         }
     }
 
@@ -164,6 +168,12 @@ impl WebSignUps {
         self.to_one.iter().for_each(|sent| sent.note(key, now));
         self.in_all.iter().for_each(|sent| sent.note((), now));
         Ok(())
+    }
+
+    /// Counts a mail about a new device to `account`; whether one may go.
+    pub(crate) fn count_device(&self, account: AccountId) -> bool {
+        let max = self.devices.max();
+        self.devices.take(account, max, Instant::now()).passed
     }
 
     /// Counts a mail with a way back to `account`; whether one may go. Nobody is told of these

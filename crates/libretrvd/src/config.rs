@@ -84,6 +84,30 @@ pub struct ApiConfig {
     pub enabled: bool,
     /// The parts that do not; `trvctl api on PART` and `off PART` switch them.
     pub off: Vec<libretrv_admin::ApiPart>,
+    /// The one app that may read what happened on the server.
+    pub feed: Option<FeedConfig>,
+}
+
+/// `api.feed`: who reads the server's events, and which.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FeedConfig {
+    /// The app's `client_id`.
+    pub app: String,
+    /// The kinds of events it gets.
+    #[serde(deserialize_with = "feed_kinds")]
+    pub kinds: Vec<libretrv_store::EventKind>,
+}
+
+fn feed_kinds<'de, D: serde::Deserializer<'de>>(
+    from: D,
+) -> Result<Vec<libretrv_store::EventKind>, D::Error> {
+    let kinds = Vec::<String>::deserialize(from)?.into_iter().map(|name| {
+        let kind = name.parse::<libretrv_store::EventKind>().ok();
+        let kind = kind.filter(|kind| kind.is_for_staff());
+        kind.ok_or_else(|| serde::de::Error::custom(format!("{name} is no kind of the feed")))
+    });
+    kinds.collect()
 }
 
 /// `site`: the front page of the login endpoint.

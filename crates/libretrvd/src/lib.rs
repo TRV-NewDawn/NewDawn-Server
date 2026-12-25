@@ -14,6 +14,7 @@ pub(crate) mod clubs;
 pub mod config;
 pub mod content_pack;
 pub(crate) mod delves;
+pub(crate) mod events;
 pub(crate) mod friends;
 pub(crate) mod health;
 pub(crate) mod identity;

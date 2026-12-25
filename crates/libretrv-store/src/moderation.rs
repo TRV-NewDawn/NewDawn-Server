@@ -6,12 +6,14 @@
 use std::fmt;
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::json;
 use time::OffsetDateTime;
 use zeroize::Zeroizing;
 
 use crate::Store;
 use crate::audit::{self, Actor};
 use crate::error::{Result, StoreError};
+use crate::events::{self, EventKind};
 use crate::ids::AccountId;
 use crate::profile::map_account_fk;
 use crate::ts::{self, Ts};
@@ -286,6 +288,10 @@ pub enum SiteSetting {
     Terms,
     /// The theme of the account site and the launcher; without it, the event's or the season's.
     Theme,
+    /// The id of the Discord application that the launcher's status is shown under.
+    DiscordApp,
+    /// The banned mods, as trvd writes them ([`Moderation::set_banned_mods`]).
+    BannedMods,
     /// `"1"` while the gravest actions wait for a second admin ([`crate::Admins::ask_second`],
     /// which alone may set it).
     SecondAdmin,
@@ -308,6 +314,10 @@ impl SiteSecret {
         }
     }
 }
+
+/// The longest [`SiteSetting::BannedMods`]: launchers before 2026.12.12a read 64 KiB of
+/// `launcher.json`, and it is a part of that.
+pub const BANNED_MODS_MAX: usize = 40_000;
 
 /// The longest value of the other site settings.
 const SITE_VALUE_MAX: usize = 2000;
@@ -332,6 +342,8 @@ impl SiteSetting {
             Self::Privacy => "privacy",
             Self::Terms => "terms",
             Self::Theme => "theme",
+            Self::DiscordApp => "discord_app",
+            Self::BannedMods => "banned_mods",
             Self::SecondAdmin => "second_admin",
         }
     }
@@ -348,6 +360,8 @@ impl SiteSetting {
             Self::TwoFactor => "auth.two_factor",
             Self::Rules | Self::Privacy | Self::Terms => "site.page_set",
             Self::Theme => "site.theme",
+            Self::DiscordApp => "site.discord_app",
+            Self::BannedMods => "mods.ban",
             Self::SecondAdmin => "admins.second",
         }
     }
@@ -372,6 +386,7 @@ impl SiteSetting {
             Self::Rules | Self::Privacy | Self::Terms => {
                 check_text("a page", &value.replace('\n', " "), PAGE_MAX)
             }
+            Self::BannedMods => check_text("the list of banned mods", value, BANNED_MODS_MAX),
             Self::MailServer
             | Self::MailProven
             | Self::CaptchaKey
@@ -380,6 +395,7 @@ impl SiteSetting {
             | Self::ApiOff
             | Self::TwoFactor
             | Self::Theme
+            | Self::DiscordApp
             | Self::SecondAdmin => check_text("a site setting", value, SITE_VALUE_MAX),
         }
     }
@@ -537,6 +553,11 @@ fn ban_note(id: i64, ends_at: Option<OffsetDateTime>) -> String {
 }
 
 /// Writes one address ban and its audit row on `tx`.
+/// An end as an event has it, null for none.
+fn until(ends_at: Option<OffsetDateTime>) -> Option<String> {
+    ends_at.and_then(|end| ts::format(end).ok())
+}
+
 fn insert_ban(
     tx: &Connection,
     actor: Actor,
@@ -559,6 +580,8 @@ fn insert_ban(
     let id = tx.last_insert_rowid();
     let target = account.map_or_else(|| "server".to_owned(), AccountId::audit_target);
     audit::note(tx, actor, "access.deny", &target, &ban_note(id, ends_at))?;
+    let details = json!({ "network": true, "until": until(ends_at) });
+    events::record(tx, EventKind::Denied, account, &details)?;
     address_ban(tx, id)
 }
 
@@ -632,6 +655,16 @@ impl Moderation<'_> {
             &account.audit_target(),
             &note,
         )?;
+        let kind = match new.kind {
+            SanctionKind::Ban => Some(EventKind::Banned),
+            SanctionKind::Mute => Some(EventKind::Muted),
+            SanctionKind::Trade => Some(EventKind::TradeBlocked),
+            SanctionKind::Kick => None,
+        };
+        if let Some(kind) = kind {
+            let details = json!({ "until": until(ends_at) });
+            events::record(&tx, kind, Some(account), &details)?;
+        }
         let row = tx.query_row(
             &format!("SELECT {SANCTION_COLUMNS} FROM sanctions WHERE id = ?1"),
             [id],
@@ -758,6 +791,8 @@ impl Moderation<'_> {
             &reported.audit_target(),
             &note,
         )?;
+        let details = json!({ "report": id });
+        events::record(&tx, EventKind::PlayerReport, Some(reported), &details)?;
         let row = report(&tx, id)?;
         tx.commit()?;
         Ok(row)
@@ -1063,6 +1098,33 @@ impl Moderation<'_> {
         settings: &[(SiteSetting, Option<&str>)],
     ) -> Result<()> {
         self.set_site(actor, settings, &[])
+    }
+
+    /// Keeps the list of banned mods after `action`, with `note` in the audit log.
+    pub fn set_banned_mods(
+        &mut self,
+        actor: Actor,
+        action: &str,
+        note: &str,
+        list: Option<&str>,
+    ) -> Result<()> {
+        let setting = SiteSetting::BannedMods;
+        list.map_or(Ok(()), |list| setting.check(list))?;
+        let tx = self.store.conn.transaction()?;
+        match list {
+            Some(list) => tx.execute(
+                "INSERT INTO site_settings (name, value, set_at) VALUES (?1, ?2, ?3)
+                 ON CONFLICT (name) DO UPDATE SET value = ?2, set_at = ?3",
+                params![setting.name(), list, Ts(ts::now())],
+            )?,
+            None => tx.execute(
+                "DELETE FROM site_settings WHERE name = ?1",
+                [setting.name()],
+            )?,
+        };
+        audit::note(&tx, actor, action, "server", note)?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// [`Moderation::set_site_settings`], with `secrets` in the same transaction.

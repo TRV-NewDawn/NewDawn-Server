@@ -115,10 +115,12 @@ pub mod cornerstones;
 pub mod devices;
 mod encoding;
 mod error;
+pub mod events;
 pub mod friends;
 mod ids;
 pub mod import;
 pub mod items;
+pub mod known_devices;
 pub mod ledger;
 pub mod likes;
 pub mod mails;
@@ -159,6 +161,7 @@ pub use cornerstones::{
     Cornerstone, CornerstoneRevision, Cornerstones, SLOT_NAME_MAX, StagedCornerstone,
 };
 pub use error::{ErrorClass, Result, StoreError};
+pub use events::{Event, EventKind, EventPage, Events};
 pub use friends::{FriendRow, Friends, Relation, Removed};
 pub use ids::{AccountId, AreaId, ClubId, ObjectId, WorldId};
 pub use import::{
@@ -379,7 +382,10 @@ impl Store {
 
     /// trvd's own logins, issued tickets, invite and setup codes ([`auth`]).
     pub fn auth(&mut self) -> Auth<'_> {
-        Auth { store: self }
+        Auth {
+            store: self,
+            from: None,
+        }
     }
 
     /// Profile reads and gameplay writes (`upsert_*_local`).
@@ -425,6 +431,11 @@ impl Store {
     /// The Marketplace's listings ([`market`]).
     pub fn market(&mut self) -> Market<'_> {
         Market { store: self }
+    }
+
+    /// What happened on the server ([`events`]).
+    pub fn events(&mut self) -> Events<'_> {
+        Events { store: self }
     }
 
     /// What strangers see of players ([`visibility`]).

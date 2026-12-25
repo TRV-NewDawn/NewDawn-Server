@@ -127,8 +127,17 @@ system service, `deploy/system-service.md` has the commands in order.
    A mail that nobody waits for (these links, and the ones that tell a player its password, 2FA,
    address or account changed) is kept in trvd's database and tried again for a day when the mail
    server does not take it. What became of each mail stays for 30 days, without its address or text.
-6. On the web page a player signs in with its login name and password. It sees its account and its
-   game logins, signs out everywhere, changes its In-Game Name, its password and its email address,
+   A player with an address also gets a mail when a device that trvd has not seen signs in to its account, at most 5 a
+   day. The first device of an account is not told of. The link in it, "This wasn't me", asks once more and then signs
+   everyone out, ends the password and asks for a new one; it works for 7 days. It also puts back the email address, and
+   ends a 2FA and recovery codes, that were set from that device or one first seen after it, but nothing set from a
+   device known from before. The mail goes to the address from before that sign-in. 2FA that was turned off stays off, and an
+   account that a stranger asked to delete has to be kept by its player on the page. A browser is known by a cookie and
+   any device by its address, which trvd keeps as a digest for `admin.address_days`; with 0 only browsers
+   are told of, and never the launcher or the game's login window.
+6. On the web page a player signs in with its login name and password. It sees its account, its devices
+   (browsers, launchers and games, each with its own Sign out) and what happened to its security in the last year,
+   signs out everywhere, changes its In-Game Name, its password and its email address,
    downloads its data and deletes its account: that takes its 2FA code when it has one, and the
    account goes 7 days later, unless the player presses "Keep my account" first. It cannot ask for it
    while a ban, mute or trade block is in force, and is not erased while it plays. The audit log has each change (`trvctl audit tail`).

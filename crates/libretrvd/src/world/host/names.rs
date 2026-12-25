@@ -142,7 +142,7 @@ impl WorldHost {
         names
     }
 
-    pub(super) fn item_text(&self, path: &str) -> Option<String> {
+    pub(crate) fn item_text(&self, path: &str) -> Option<String> {
         let content = self.registry.content();
         let name = content.item_name(content.items.get(path)?);
         name.filter(|name| !name.is_empty()).map(str::to_owned)

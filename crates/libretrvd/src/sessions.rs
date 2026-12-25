@@ -1090,6 +1090,18 @@ impl Registry {
         sessions.len()
     }
 
+    /// Ends every session whose login ticket's token has the digest `ticket`.
+    pub(crate) fn end_ticket(&self, ticket: &[u8; 32], reason: &str) {
+        let sessions: Vec<Arc<Session>> = lock(&self.inner.slots)
+            .values()
+            .filter_map(|slot| slot.session.clone())
+            .filter(|session| session.account.ticket.as_ref() == Some(ticket))
+            .collect();
+        for session in &sessions {
+            self.end(session, reason);
+        }
+    }
+
     /// The session of local account `account` once its world login succeeded; `None` when it
     /// has none.
     pub(crate) fn in_world(&self, account: AccountId) -> Option<Arc<Session>> {

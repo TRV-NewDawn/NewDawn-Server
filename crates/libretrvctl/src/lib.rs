@@ -708,6 +708,26 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
         ServerCommand::Theme { theme, .. } => {
             Request::SiteTheme(libretrv_admin::SiteThemeParams { theme })
         }
+        ServerCommand::DiscordApp { app, .. } => {
+            Request::SiteDiscordApp(libretrv_admin::DiscordAppParams { app })
+        }
+        ServerCommand::BannedMods => Request::ModsBanned,
+        ServerCommand::BanMod {
+            name,
+            why,
+            id,
+            sha256,
+            path,
+        } => Request::ModsBan(libretrv_admin::ModBanParams {
+            name,
+            why,
+            id,
+            sha256,
+            path,
+        }),
+        ServerCommand::AllowMod { number } => {
+            Request::ModsAllow(libretrv_admin::ModAllowParams { number })
+        }
         ServerCommand::Page { page, text, .. } => Request::SitePageSet(SitePageParams {
             page: page.into(),
             text,
@@ -2274,10 +2294,14 @@ fn print_result(
         | Request::ServerNotice(_)
         | Request::ServerBanner(_)
         | Request::SiteTheme(_)
+        | Request::SiteDiscordApp(_)
         | Request::ServerLock(_)
         | Request::ServerShutdown(_)
         | Request::ServerState => show(out, err, value, render::server_state),
         Request::SitePages | Request::SitePageSet(_) => show(out, err, value, render::site_pages),
+        Request::ModsBanned | Request::ModsBan(_) | Request::ModsAllow(_) => {
+            show(out, err, value, render::banned_mods)
+        }
         Request::ServerBackup => show(out, err, value, render::backup),
         Request::SignupsNumbers => show(out, err, value, render::sign_ups),
         Request::AccountAbout(_) => show(out, err, value, render::about),
@@ -2764,6 +2788,10 @@ mod tests {
                 {"method": "server.banner", "params": {
                     "picture": "https://example.org/a.png", "link": "https://example.org/news"}},
             "server theme lunar" => {"method": "site.theme", "params": {"theme": "lunar"}},
+            "server discord-app 123456789012345678" => {"method": "site.discord_app", "params": {"app": "123456789012345678"}},
+            "server banned-mods" => {"method": "mods.banned"},
+            "server ban-mod Walls --mod amy/walls" => {"method": "mods.ban", "params": {"name": "Walls", "mod": "amy/walls"}},
+            "server allow-mod 2" => {"method": "mods.allow", "params": {"number": 2}},
             "server theme --auto" => {"method": "site.theme", "params": {}},
             "server banner --clear" => {"method": "server.banner", "params": {}},
             "auth signup open --web on" => {"method": "auth.signup",

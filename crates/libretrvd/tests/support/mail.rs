@@ -29,8 +29,13 @@ impl Arrived {
 
     /// The key of the link it carries that sets a new password, if any.
     pub fn key(&self) -> Option<String> {
+        self.key_at("/reset#")
+    }
+
+    /// The key of the link it carries to `place`, if any.
+    pub fn key_at(&self, place: &str) -> Option<String> {
         let words = self.words();
-        let (_, rest) = words.split_once("/reset#")?;
+        let (_, rest) = words.split_once(place)?;
         Some(rest.get(..64)?.to_owned())
     }
 }

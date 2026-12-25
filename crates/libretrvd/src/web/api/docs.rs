@@ -70,6 +70,10 @@ const PUBLIC: [(&str, &str); 16] = [
 /// Where an app's developer reads its numbers.
 const USAGE: &str = "/api/v1/app/usage";
 
+/// Where the server's own bot reads what happened; the page does not tell of it, as no other app may.
+#[cfg(test)]
+const FEED: &str = "/api/v1/app/events";
+
 /// The address that `scope` reads.
 fn address(scope: ApiScope) -> String {
     match scope {
@@ -185,6 +189,7 @@ mod tests {
                 REVOKE,
                 METADATA,
                 USAGE,
+                FEED,
                 DEVICE,
                 device::START,
             ])

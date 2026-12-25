@@ -50,6 +50,7 @@ mod auth;
 mod backups;
 mod grants;
 mod moderation;
+pub(crate) mod mods;
 mod names;
 mod operations;
 mod renames;
@@ -1695,6 +1696,10 @@ impl Backend {
             Request::ServerNotice(params) => self.notice(actor, params).await,
             Request::SitePages => self.site_pages(),
             Request::SiteTheme(params) => self.site_theme(actor, params).await,
+            Request::SiteDiscordApp(params) => self.discord_app(actor, params).await,
+            Request::ModsBanned => self.banned_mods(),
+            Request::ModsBan(params) => self.ban_mod(actor, params).await,
+            Request::ModsAllow(params) => self.allow_mod(actor, params).await,
             Request::SitePageSet(params) => self.site_page_set(actor, params).await,
             Request::ServerBanner(params) => self.banner(actor, params).await,
             Request::ServerLock(params) => self.lock(actor, params).await,

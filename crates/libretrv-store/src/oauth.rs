@@ -8,6 +8,7 @@ use time::{Duration, OffsetDateTime};
 use crate::Store;
 use crate::audit::{self, Actor};
 use crate::error::{Result, StoreError};
+use crate::events::{self, EventKind};
 use crate::ids::AccountId;
 use crate::moderation::check_text;
 use crate::ts::{self, Ts};
@@ -446,7 +447,8 @@ pub(crate) fn note_allowed(
         &account.audit_target(),
         &note,
     )?;
-    Ok(())
+    let details = serde_json::json!({ "app": app.id, "name": app.name });
+    events::record(conn, EventKind::AppAllowed, Some(account), &details)
 }
 
 /// Takes from app `app` and from what players allowed it the scopes not in `kept`; a consent without any ends.
@@ -732,8 +734,10 @@ impl OAuth<'_> {
         )?;
         if ended > 0 {
             let note = format!("app {app}");
-            let account = account.audit_target();
-            audit::note(&tx, Actor::server(), "api.withdraw", &account, &note)?;
+            let target = account.audit_target();
+            audit::note(&tx, Actor::server(), "api.withdraw", &target, &note)?;
+            let details = serde_json::json!({ "app": app, "name": app_by_id(&tx, app)?.name });
+            events::record(&tx, EventKind::AppWithdrawn, Some(account), &details)?;
         }
         tx.commit()?;
         Ok(ended > 0)

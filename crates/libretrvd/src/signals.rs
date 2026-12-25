@@ -304,6 +304,11 @@ pub(crate) async fn flush(shared: &Shared) {
     shared.signals.written(&grown, &ids);
     for ((account, kind, _), row) in &grown {
         let begun = row.id == 0 && kind.strength() == Strength::Strong;
+        if begun {
+            let details = serde_json::json!({ "signal": kind.as_str(), "words": kind.words() });
+            let what = libretrv_store::EventKind::CheatSignal;
+            crate::events::record(shared, what, Some(*account), details).await;
+        }
         if begun && *kind != Kind::Teleport {
             let line = format!("Watch: account {}: {}.", account.0, kind.words());
             crate::moderation::tell_admins(shared, &line);

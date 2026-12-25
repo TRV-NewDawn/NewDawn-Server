@@ -3,7 +3,7 @@ import {
   WHY,
   META, action, actions, activity, can, duration, el, facts, field, form, link, load, nameOf, notice, number, page, people, playerLink, plural, quick, read, refresh, secret, section, table, tag, when,
 } from './ui.js';
-import { pagePlaces, sitePages } from './pages.js';
+import { bannedMods, discordApp, pagePlaces, sitePages } from './pages.js';
 import { openSetup, ready } from './setup.js';
 
 // libretrv-admin's bounds that META.limits leaves out.
@@ -219,6 +219,8 @@ function settings() {
     can('server.notice') && can('server.state') ? section({ title: 'Notice for everyone who signs in or signs up', text: 'It stands at the top of the account web page before the forms, and in the launcher.' }, load(() => read('server.state'), siteNotice)) : null,
     can('server.banner') && can('server.state') ? section({ title: 'Banner in the launcher', text: 'The picture at the top of the launcher.' }, load(() => read('server.state'), banner)) : null,
     can('site.theme') && can('server.state') ? section({ title: 'Theme', text: 'The colours of the account web page and the launcher. Each player can choose another one.' }, load(() => read('server.state'), siteTheme)) : null,
+    bannedMods(),
+    discordApp(),
     sitePages(),
   ];
 }

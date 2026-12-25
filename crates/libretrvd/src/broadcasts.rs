@@ -5,7 +5,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
-use libretrv_store::AccountId;
+use libretrv_store::{AccountId, EventKind};
 use tokio::sync::mpsc::{UnboundedReceiver, UnboundedSender, unbounded_channel};
 use tracing::debug;
 
@@ -101,6 +101,16 @@ pub(crate) fn serve(shared: &Arc<Shared>, mut shouts: UnboundedReceiver<Shout>) 
             let Some(shout) = shout else {
                 break;
             };
+            if let Shout::Loot {
+                looter,
+                item,
+                source,
+                ..
+            } = &shout
+            {
+                let details = serde_json::json!({ "item": item, "source": source });
+                crate::events::record(&served, EventKind::RareDrop, Some(*looter), details).await;
+            }
             let told = tell(&served, &shout);
             debug!(told, "a broadcast told");
         }

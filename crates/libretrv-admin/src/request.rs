@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 190] = [
+pub const METHODS: [&str; 194] = [
     "status",
     "server.metrics",
     "server.net",
@@ -279,6 +279,10 @@ pub const METHODS: [&str; 190] = [
     "site.pages",
     "site.page_set",
     "site.theme",
+    "site.discord_app",
+    "mods.banned",
+    "mods.ban",
+    "mods.allow",
     "server.lock",
     "server.shutdown",
     "server.state",
@@ -313,7 +317,8 @@ pub const METHODS: [&str; 190] = [
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 28] = [
+const PARAMLESS: [&str; 29] = [
+    "mods.banned",
     "signups.numbers",
     "backups.list",
     "approvals.list",
@@ -1040,6 +1045,21 @@ pub enum Request {
     /// [`ServerState`](crate::results::ServerState).
     #[serde(rename = "site.theme")]
     SiteTheme(SiteThemeParams),
+    /// `site.discord_app`: set the Discord application under whose name players may show that they
+    /// play here, or clear it; returns [`ServerState`](crate::results::ServerState).
+    #[serde(rename = "site.discord_app")]
+    SiteDiscordApp(DiscordAppParams),
+    /// `mods.banned`: the mods that the launcher keeps out of the game; returns
+    /// [`BannedMods`](crate::results::BannedMods).
+    #[serde(rename = "mods.banned")]
+    ModsBanned,
+    /// `mods.ban`: ban a mod, or a file inside any mod; returns
+    /// [`BannedMods`](crate::results::BannedMods).
+    #[serde(rename = "mods.ban")]
+    ModsBan(ModBanParams),
+    /// `mods.allow`: take a ban off the list; returns [`BannedMods`](crate::results::BannedMods).
+    #[serde(rename = "mods.allow")]
+    ModsAllow(ModAllowParams),
     /// `server.banner`: set the picture that the launcher shows and the page it opens, or clear
     /// both when `picture` is absent; returns [`ServerState`](crate::results::ServerState).
     #[serde(rename = "server.banner")]
@@ -1609,6 +1629,44 @@ pub struct SitePageParams {
     /// Its text; absent, the page is not shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<PageText>,
+}
+
+/// Parameters of `site.discord_app`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiscordAppParams {
+    /// The application's id, 15 to 20 digits; absent, the launcher offers no Discord status.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub app: Option<String>,
+}
+
+/// Parameters of `mods.ban`. At least one of `mod`, `sha256` and `path`; a mod is banned when it
+/// fits all that are given.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModBanParams {
+    /// What players read it is, 1 to 60 characters.
+    pub name: String,
+    /// Why, for players, at most 120 characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// Its id on the Mods hub, `owner/name`.
+    #[serde(default, rename = "mod", skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// The SHA-256 of a whole mod file or of what a file inside a mod holds, in hexadecimal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    /// The game's file that a file inside a mod replaces.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
+/// Parameters of `mods.allow`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModAllowParams {
+    /// The ban's number in the list.
+    pub number: u32,
 }
 
 /// Parameters of `site.theme`.
@@ -3652,6 +3710,10 @@ impl Request {
             Self::SitePages => "site.pages",
             Self::SitePageSet(_) => "site.page_set",
             Self::SiteTheme(_) => "site.theme",
+            Self::SiteDiscordApp(_) => "site.discord_app",
+            Self::ModsBanned => "mods.banned",
+            Self::ModsBan(_) => "mods.ban",
+            Self::ModsAllow(_) => "mods.allow",
             Self::ServerBanner(_) => "server.banner",
             Self::ServerLock(_) => "server.lock",
             Self::ServerShutdown(_) => "server.shutdown",
@@ -3705,6 +3767,7 @@ impl Request {
             | Self::WatchGains(_)
             | Self::ServerState
             | Self::SitePages
+            | Self::ModsBanned
             | Self::TelemetryReport(_)
             | Self::TelemetryExport(_)
             | Self::AccountList
@@ -3862,6 +3925,9 @@ impl Request {
             | Self::ServerNotice(_)
             | Self::SitePageSet(_)
             | Self::SiteTheme(_)
+            | Self::SiteDiscordApp(_)
+            | Self::ModsBan(_)
+            | Self::ModsAllow(_)
             | Self::ServerBanner(_)
             | Self::ServerLock(_)
             | Self::ServerShutdown(_)
@@ -5501,6 +5567,25 @@ mod tests {
                 json!({"method": "server.notice", "params": {"text": "Test phase\nMay be wiped"}}),
             ),
             (Request::SitePages, json!({"method": "site.pages"})),
+            (Request::ModsBanned, json!({"method": "mods.banned"})),
+            (
+                Request::SiteDiscordApp(DiscordAppParams {
+                    app: Some("123456789012345678".to_owned()),
+                }),
+                json!({"method": "site.discord_app", "params": {"app": "123456789012345678"}}),
+            ),
+            (
+                Request::ModsBan(ModBanParams {
+                    name: "Wall Hack".to_owned(),
+                    id: Some("amy/walls".to_owned()),
+                    ..ModBanParams::default()
+                }),
+                json!({"method": "mods.ban", "params": {"name": "Wall Hack", "mod": "amy/walls"}}),
+            ),
+            (
+                Request::ModsAllow(ModAllowParams { number: 2 }),
+                json!({"method": "mods.allow", "params": {"number": 2}}),
+            ),
             (
                 Request::SiteTheme(SiteThemeParams {
                     theme: Some("winter".parse().unwrap()),
@@ -5923,6 +6008,9 @@ mod tests {
             "server.notice",
             "site.page_set",
             "site.theme",
+            "site.discord_app",
+            "mods.ban",
+            "mods.allow",
             "server.banner",
             "server.lock",
             "server.shutdown",

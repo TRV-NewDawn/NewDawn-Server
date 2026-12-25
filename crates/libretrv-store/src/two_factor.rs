@@ -1,9 +1,11 @@
 //! An account's second step after its password (`two_factor`, `recovery_codes`).
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::json;
 use zeroize::Zeroizing;
 
 use crate::auth::{Auth, revoke_all};
+use crate::events::{self, EventKind};
 use crate::ts::{self, Ts};
 use crate::{AccountId, Actor, Result, accounts, audit};
 
@@ -81,15 +83,19 @@ impl Auth<'_> {
         accounts::ensure_exists(&tx, account)?;
         let (key, step) = secret.map_or((None, 0), |(secret, step)| (Some(&secret[..]), step));
         tx.execute(
-            "INSERT INTO two_factor (account_id, secret, last_step, set_at) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT (account_id) DO UPDATE SET secret = ?2, last_step = ?3, set_at = ?4",
-            params![account, key, step, Ts(ts::now())],
+            "INSERT INTO two_factor (account_id, secret, last_step, set_at, set_from, codes_from)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?5) ON CONFLICT (account_id)
+             DO UPDATE SET secret = ?2, last_step = ?3, set_at = ?4, set_from = ?5,
+                 codes_from = ?5",
+            params![account, key, step, Ts(ts::now()), self.from.map(Ts)],
         )?;
         replace_codes(&tx, account, codes)?;
         revoke_all(&tx, account, ts::now())?;
         let note = if secret.is_some() { "app" } else { "email" };
         let target = account.audit_target();
         audit::note(&tx, actor, "auth.two_factor_set", &target, note)?;
+        let details = json!({ "now": note });
+        events::record(&tx, EventKind::TwoFactorChanged, Some(account), &details)?;
         tx.commit()?;
         Ok(())
     }
@@ -103,6 +109,8 @@ impl Auth<'_> {
         if had {
             let target = account.audit_target();
             audit::note(&tx, actor, "account.two_factor_off", &target, "")?;
+            let details = json!({ "now": "off" });
+            events::record(&tx, EventKind::TwoFactorChanged, Some(account), &details)?;
         }
         tx.commit()?;
         Ok(had)
@@ -117,8 +125,12 @@ impl Auth<'_> {
     ) -> Result<()> {
         let tx = self.store.conn.transaction()?;
         replace_codes(&tx, account, codes)?;
+        let sql = "UPDATE two_factor SET codes_from = ?2 WHERE account_id = ?1";
+        tx.execute(sql, params![account, self.from.map(Ts)])?;
         let target = account.audit_target();
         audit::note(&tx, actor, "auth.recovery_codes", &target, "")?;
+        let details = json!({ "now": "codes" });
+        events::record(&tx, EventKind::TwoFactorChanged, Some(account), &details)?;
         tx.commit()?;
         Ok(())
     }

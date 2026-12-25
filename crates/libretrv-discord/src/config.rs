@@ -1,0 +1,274 @@
+//! The bot's configuration, a YAML file. The two secrets are in files of their own, which it names.
+
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::time::Duration;
+
+use serde::{Deserialize, Deserializer};
+use zeroize::Zeroizing;
+
+#[derive(Debug, thiserror::Error)]
+pub enum ConfigError {
+    #[error("cannot read {0}: {1}")]
+    Read(PathBuf, std::io::Error),
+    #[error("the configuration is wrong: {0}")]
+    Yaml(#[from] serde_norway::Error),
+    #[error("{0}")]
+    Wrong(String),
+}
+
+/// A Discord id.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+pub struct Snowflake(pub u64);
+
+impl fmt::Display for Snowflake {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl std::str::FromStr for Snowflake {
+    type Err = std::num::ParseIntError;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        text.parse().map(Self)
+    }
+}
+
+impl<'de> Deserialize<'de> for Snowflake {
+    fn deserialize<D: Deserializer<'de>>(from: D) -> Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Written {
+            Number(u64),
+            Text(String),
+        }
+        match Written::deserialize(from)? {
+            Written::Number(id) => Ok(Self(id)),
+            Written::Text(id) => id.parse().map_err(serde::de::Error::custom),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Config {
+    pub discord: DiscordConfig,
+    pub trove: TroveConfig,
+    /// The file where the bot keeps its links and where it stands in the feed.
+    pub state: PathBuf,
+    /// What the staff is told; absent, nothing.
+    pub alerts: Option<AlertsConfig>,
+    #[serde(default)]
+    pub roles: RolesConfig,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiscordConfig {
+    pub application: Snowflake,
+    /// The one server the bot works in.
+    pub guild: Snowflake,
+    pub token_file: PathBuf,
+    /// The page that the bot names itself with to Discord, as Discord asks of every bot.
+    pub page: String,
+    #[serde(default = "discord_api")]
+    pub api: String,
+}
+
+fn discord_api() -> String {
+    "https://discord.com/api/v10".to_owned()
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TroveConfig {
+    /// Where trvd's web endpoint is for the bot, such as `http://trvd:8791`.
+    pub address: String,
+    /// The `client_id` of the bot's app.
+    pub app: String,
+    pub secret_file: PathBuf,
+}
+
+/// The kinds of the feed that the bot has words for.
+pub const KINDS: [&str; 16] = [
+    "sign_up",
+    "sign_up_waiting",
+    "new_device",
+    "disowned",
+    "banned",
+    "muted",
+    "trade_blocked",
+    "denied",
+    "player_report",
+    "cheat_signal",
+    "app_request",
+    "rare_drop",
+    "contest_won",
+    "backup_failed",
+    "server_up",
+    "server_down",
+];
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AlertsConfig {
+    /// The staff's channel.
+    pub channel: Snowflake,
+    /// The kinds of events told there ([`KINDS`]).
+    pub kinds: Vec<String>,
+    #[serde(default = "alert_seconds")]
+    pub every_seconds: u64,
+}
+
+fn alert_seconds() -> u64 {
+    10
+}
+
+/// Roles for linked players; without a rule the bot touches no role.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct RolesConfig {
+    /// A player gets the role of the highest level it has reached.
+    pub mastery: Vec<MasteryRole>,
+    pub clubs: Vec<ClubRole>,
+    /// How often a linked player is looked up again.
+    pub every_hours: u64,
+}
+
+impl Default for RolesConfig {
+    fn default() -> Self {
+        Self {
+            mastery: Vec::new(),
+            clubs: Vec::new(),
+            every_hours: 6,
+        }
+    }
+}
+
+impl RolesConfig {
+    #[must_use]
+    pub fn on(&self) -> bool {
+        !self.mastery.is_empty() || !self.clubs.is_empty()
+    }
+
+    #[must_use]
+    pub fn every(&self) -> Duration {
+        Duration::from_secs(self.every_hours * 3600)
+    }
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MasteryRole {
+    /// The mastery level from which a player has it.
+    pub level: i64,
+    pub role: Snowflake,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClubRole {
+    /// The club's number, as `/api/v1/clubs` has it.
+    pub club: i64,
+    pub role: Snowflake,
+}
+
+impl Config {
+    pub fn load(path: &Path) -> Result<Self, ConfigError> {
+        let text = std::fs::read_to_string(path)
+            .map_err(|error| ConfigError::Read(path.to_owned(), error))?;
+        Self::parse(&text)
+    }
+
+    pub fn parse(text: &str) -> Result<Self, ConfigError> {
+        let config: Self = serde_norway::from_str(text)?;
+        config.check()?;
+        Ok(config)
+    }
+
+    fn check(&self) -> Result<(), ConfigError> {
+        let wrong = |why: String| Err(ConfigError::Wrong(why));
+        let api = &self.discord.api;
+        if !(api.starts_with("https://") || is_local(api)) {
+            return wrong("discord.api must be https://".to_owned());
+        }
+        if !self.discord.page.starts_with("https://") {
+            return wrong("discord.page must be https://".to_owned());
+        }
+        let address = &self.trove.address;
+        if !(address.starts_with("http://") || address.starts_with("https://")) {
+            return wrong("trove.address must be http:// or https://".to_owned());
+        }
+        if let Some(alerts) = &self.alerts {
+            if let Some(kind) = alerts
+                .kinds
+                .iter()
+                .find(|kind| !KINDS.contains(&kind.as_str()))
+            {
+                return wrong(format!(
+                    "alerts.kinds: {kind} is no kind; they are {}",
+                    KINDS.join(", ")
+                ));
+            }
+            if !(5..=3600).contains(&alerts.every_seconds) {
+                return wrong("alerts.every_seconds is a number from 5 to 3600".to_owned());
+            }
+        }
+        // A sign-in that is not renewed for 30 days ends.
+        if !(1..=168).contains(&self.roles.every_hours) {
+            return wrong("roles.every_hours is a number from 1 to 168".to_owned());
+        }
+        Ok(())
+    }
+}
+
+/// Whether `address` is plain HTTP on this machine, as a stand-in of Discord's is in a test.
+pub(crate) fn is_local(address: &str) -> bool {
+    let rest = address
+        .strip_prefix("http://")
+        .or_else(|| address.strip_prefix("ws://"));
+    rest.is_some_and(|rest| rest.starts_with("127.0.0.1:"))
+}
+
+/// The secret in the file `path`.
+pub(crate) fn secret(path: &Path) -> Result<Zeroizing<String>, ConfigError> {
+    let text = std::fs::read_to_string(path).map(Zeroizing::new);
+    let text = text.map_err(|error| ConfigError::Read(path.to_owned(), error))?;
+    let secret = text.trim();
+    if secret.is_empty() || !secret.bytes().all(|byte| byte.is_ascii_graphic()) {
+        return Err(ConfigError::Wrong(format!(
+            "{} has no secret on one line",
+            path.display()
+        )));
+    }
+    Ok(Zeroizing::new(secret.to_owned()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const EXAMPLE: &str = include_str!("../../../deploy/discord-bot/bot.example.yaml");
+
+    #[test]
+    fn the_example_is_right_and_has_roles_off() {
+        let config = Config::parse(EXAMPLE).unwrap();
+        assert!(!config.roles.on());
+        assert_eq!(config.discord.api, discord_api());
+        assert!(config.alerts.is_some());
+    }
+
+    #[test]
+    fn a_wrong_setting_is_refused() {
+        for (from, to) in [
+            ("player_report", "password_changed"),
+            ("https://trv.example.org", "http://trv.example.org"),
+            ("state:", "stat:"),
+        ] {
+            assert!(EXAMPLE.contains(from), "{from}");
+            assert!(Config::parse(&EXAMPLE.replace(from, to)).is_err(), "{to}");
+        }
+        assert!(!is_local("http://127.0.0.1.example.org"));
+    }
+}
