@@ -85,7 +85,9 @@ pub(super) fn details(shared: &Shared) -> Response {
     }
     let joins = shared.web_joins() && shared.sign_up_rules().admission().invites;
     let join = joins.then(|| format!("{}/join", details.login));
+    let api = shared.api_on().then(|| details.login.clone());
     for (name, value) in [
+        ("api", api),
         ("notice", site.notice),
         ("banner", site.banner),
         ("banner_link", site.banner_link),
