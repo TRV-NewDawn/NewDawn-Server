@@ -12,8 +12,14 @@ const NAME_MAX: usize = 80;
 /// `text` with every mark of Discord's escaped, on one line and cut.
 #[must_use]
 pub fn plain(text: &str) -> String {
+    plain_to(text, NAME_MAX)
+}
+
+/// The same, cut after `most` characters.
+#[must_use]
+pub fn plain_to(text: &str, most: usize) -> String {
     let mut shown = String::with_capacity(text.len());
-    for c in text.chars().take(NAME_MAX) {
+    for c in text.chars().take(most) {
         match c {
             // Marks that turn the direction of what follows, or cannot be seen.
             '\u{200b}'..='\u{200f}'

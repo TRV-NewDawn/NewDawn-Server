@@ -10,7 +10,9 @@ use libretrv_discord::commands::Commands;
 use libretrv_discord::config::Config;
 use libretrv_discord::discord::Discord;
 use libretrv_discord::gateway;
+use libretrv_discord::guard::Guard;
 use libretrv_discord::links::Links;
+use libretrv_discord::moderation::{self, Moderation};
 use libretrv_discord::state::State;
 use libretrv_discord::trove::Trove;
 use tracing::{error, info};
@@ -46,14 +48,24 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         Arc::clone(&state),
         config.roles,
     ));
-    let commands = Arc::new(Commands::new(
-        Arc::clone(&discord),
-        Arc::clone(&trove),
-        Arc::clone(&links),
-    ));
-    discord.set_commands(&libretrv_discord::commands::described(
-        &config.discord.commands,
-    ))?;
+    let guard = config
+        .guard
+        .map(|guard| Guard::start(Arc::clone(&discord), Arc::clone(&state), guard));
+    let mut described = libretrv_discord::commands::described(&config.discord.commands);
+    if let (Some(all), Some(staff)) = (described.as_array_mut(), &config.moderation) {
+        all.extend(moderation::described(&staff.commands));
+    }
+    let moderation = config.moderation.map(|config| {
+        Moderation::new(
+            Arc::clone(&discord),
+            Arc::clone(&state),
+            guard.clone(),
+            config,
+        )
+    });
+    let commands = Commands::new(Arc::clone(&discord), Arc::clone(&trove), Arc::clone(&links));
+    let commands = Arc::new(commands.with_moderation(moderation));
+    discord.set_commands(&described)?;
     info!("the slash commands are set");
 
     if let Some(alerts) = config.alerts {
@@ -72,5 +84,5 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             std::thread::sleep(LINKS_EVERY);
         }
     });
-    Err(gateway::run(&discord, &commands).into())
+    Err(gateway::run(&discord, &commands, guard.as_deref()).into())
 }

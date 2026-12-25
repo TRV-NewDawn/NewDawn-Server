@@ -12,6 +12,7 @@ use crate::config::Snowflake;
 use crate::discord::Discord;
 use crate::links::Links;
 use crate::lock;
+use crate::moderation::Moderation;
 use crate::text::{MESSAGE_MAX, messages, moment, number, plain};
 use crate::trove::{Trove, TroveError, encoded};
 
@@ -71,6 +72,7 @@ pub struct Commands {
     discord: Arc<Discord>,
     trove: Arc<Trove>,
     links: Arc<Links>,
+    moderation: Option<Moderation>,
     working: AtomicUsize,
     asked: Mutex<HashMap<Snowflake, Vec<Instant>>>,
 }
@@ -105,9 +107,17 @@ impl Commands {
             discord,
             trove,
             links,
+            moderation: None,
             working: AtomicUsize::new(0),
             asked: Mutex::default(),
         }
+    }
+
+    /// Answers the staff's commands too.
+    #[must_use]
+    pub fn with_moderation(mut self, moderation: Option<Moderation>) -> Self {
+        self.moderation = moderation;
+        self
     }
 
     /// Answers `interaction` on a thread of its own.
@@ -150,12 +160,15 @@ impl Commands {
         let options = interaction["data"]["options"].as_array();
         let option = options.and_then(|options| options.first());
         let typed = option.map(|option| text_of(option, "value").trim().to_owned());
-        let private = matches!(name.as_str(), "link" | "unlink");
+        let moderation = self.moderation.as_ref().filter(|of| of.has(&name));
+        let private = moderation.is_some() || matches!(name.as_str(), "link" | "unlink");
         if let Err(error) = self.discord.hold_on(id, key, private) {
             warn!(command = name, %error, "a command was not answered");
             return;
         }
-        let text = if self.passes(user) {
+        let text = if let Some(moderation) = moderation {
+            moderation.run(user, &name, interaction)
+        } else if self.passes(user) {
             self.answer(user, &name, typed.as_deref().unwrap_or_default(), key)
         } else {
             "You asked many times; wait a minute.".to_owned()

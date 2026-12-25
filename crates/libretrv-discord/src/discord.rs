@@ -5,16 +5,22 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
+use time::OffsetDateTime;
+use time::format_description::well_known::Rfc3339;
 use ureq::Agent;
 use zeroize::Zeroizing;
 
 use crate::config::{ConfigError, DiscordConfig, Snowflake, secret};
+use crate::trove::encoded;
 use crate::{http, lock};
 
 /// Times a request is sent, while Discord says to wait.
 const TRIES: usize = 4;
 /// The longest wait that a request sits out.
 const WAIT_MAX: Duration = Duration::from_secs(60);
+
+/// Characters of a reason in the audit log, of which Discord takes 512.
+const WHY_MAX: usize = 400;
 
 /// A message hides the previews of links; only its reader sees an answer that is private.
 const NO_PREVIEWS: u64 = 1 << 2;
@@ -40,6 +46,81 @@ pub struct Discord {
     guild: Snowflake,
     /// Until when a route may not be asked.
     waits: Mutex<HashMap<String, Instant>>,
+}
+
+/// Discord's bits of what a role may do.
+pub(crate) mod may {
+    pub(crate) const KICK: u64 = 1 << 1;
+    pub(crate) const BAN: u64 = 1 << 2;
+    pub(crate) const ADMINISTRATOR: u64 = 1 << 3;
+    pub(crate) const MANAGE_CHANNELS: u64 = 1 << 4;
+    pub(crate) const MANAGE_SERVER: u64 = 1 << 5;
+    pub(crate) const WRITE: u64 = 1 << 11;
+    pub(crate) const MANAGE_MESSAGES: u64 = 1 << 13;
+    pub(crate) const MANAGE_ROLES: u64 = 1 << 28;
+    pub(crate) const WRITE_IN_THREADS: u64 = 1 << 38;
+    pub(crate) const TIME_OUT: u64 = 1 << 40;
+    pub(crate) const STAFF: u64 = KICK
+        | BAN
+        | ADMINISTRATOR
+        | MANAGE_CHANNELS
+        | MANAGE_SERVER
+        | MANAGE_MESSAGES
+        | MANAGE_ROLES
+        | TIME_OUT;
+}
+
+/// The server's owner, and its roles with their place and what they may do.
+pub(crate) struct Ranks {
+    pub(crate) server: String,
+    owner: Snowflake,
+    roles: HashMap<Snowflake, (i64, u64)>,
+}
+
+impl Ranks {
+    fn of(guild: &Value) -> Option<Self> {
+        let everyone = guild["id"].as_str();
+        let mut roles = HashMap::new();
+        for role in guild["roles"].as_array()? {
+            if role["id"].as_str() == everyone {
+                continue;
+            }
+            let may = role["permissions"].as_str()?.parse().ok()?;
+            let id = role["id"].as_str()?.parse().ok()?;
+            roles.insert(id, (role["position"].as_i64()?, may));
+        }
+        Some(Self {
+            server: guild["name"].as_str().unwrap_or("the server").to_owned(),
+            owner: guild["owner_id"].as_str()?.parse().ok()?,
+            roles,
+        })
+    }
+
+    /// The place of a user's highest role; the owner is above all.
+    pub(crate) fn place(&self, user: Snowflake, roles: &[Snowflake]) -> i64 {
+        if user == self.owner {
+            return i64::MAX;
+        }
+        let places = roles.iter().filter_map(|role| self.roles.get(role));
+        places.map(|(place, _)| *place).max().unwrap_or_default()
+    }
+
+    pub(crate) fn is_staff(&self, user: Snowflake, roles: &[Snowflake]) -> bool {
+        let mut held = roles.iter().filter_map(|role| self.roles.get(role));
+        user == self.owner || held.any(|(_, may)| may & may::STAFF != 0)
+    }
+}
+
+/// The ids in the list `ids`.
+pub(crate) fn snowflakes(ids: &Value) -> Vec<Snowflake> {
+    let ids = ids.as_array().into_iter().flatten();
+    ids.filter_map(|id| id.as_str()?.parse().ok()).collect()
+}
+
+/// `at`, in seconds since 1970, as Discord reads it.
+fn stamp(at: i64) -> Option<String> {
+    let at = OffsetDateTime::from_unix_timestamp(at).ok()?;
+    at.format(&Rfc3339).ok()
 }
 
 /// The one way a message is made: it mentions nobody.
@@ -91,12 +172,27 @@ impl Discord {
     }
 
     fn ask(&self, method: &str, path: &str, body: Option<&Value>) -> Result<Value, DiscordError> {
+        self.ask_for(method, path, body, None)
+    }
+
+    /// Asks with `why` for the server's audit log.
+    fn ask_for(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&Value>,
+        why: Option<&str>,
+    ) -> Result<Value, DiscordError> {
+        let why = why.map(|why| encoded(&why.chars().take(WHY_MAX).collect::<String>()));
         // An interaction's address holds its own key.
         let own = path.starts_with("/interactions/") || path.starts_with("/webhooks/");
         let token = Zeroizing::new(format!("Bot {}", *self.token));
         let mut headers = vec![("User-Agent", self.named.as_str())];
         if !own {
             headers.push(("Authorization", token.as_str()));
+        }
+        if let Some(why) = &why {
+            headers.push(("X-Audit-Log-Reason", why));
         }
         let address = format!("{}{path}", self.api);
         let route = route(method, path);
@@ -193,6 +289,152 @@ impl Discord {
     pub(crate) fn answer(&self, key: &str, text: &str) -> Result<(), DiscordError> {
         let path = format!("/webhooks/{}/{key}/messages/@original", self.application);
         self.ask("PATCH", &path, Some(&message(text))).map(|_| ())
+    }
+
+    /// Who has which place in the server, as it is now.
+    pub(crate) fn ranks(&self) -> Result<Ranks, DiscordError> {
+        let guild = self.ask("GET", &format!("/guilds/{}", self.guild), None)?;
+        Ranks::of(&guild).ok_or_else(|| DiscordError::Down("the server has no owner".to_owned()))
+    }
+
+    /// Keeps `member` silent until `until`, in seconds since 1970, or lets it speak again.
+    pub(crate) fn time_out(
+        &self,
+        member: Snowflake,
+        until: Option<i64>,
+        why: &str,
+    ) -> Result<(), DiscordError> {
+        let path = format!("/guilds/{}/members/{member}", self.guild);
+        let body = json!({ "communication_disabled_until": until.and_then(stamp) });
+        self.ask_for("PATCH", &path, Some(&body), Some(why))
+            .map(|_| ())
+    }
+
+    pub(crate) fn kick(&self, member: Snowflake, why: &str) -> Result<(), DiscordError> {
+        let path = format!("/guilds/{}/members/{member}", self.guild);
+        self.ask_for("DELETE", &path, None, Some(why)).map(|_| ())
+    }
+
+    /// Bans `user` and removes what it wrote in the last `delete_seconds`.
+    pub(crate) fn ban(
+        &self,
+        user: Snowflake,
+        delete_seconds: u64,
+        why: &str,
+    ) -> Result<(), DiscordError> {
+        let path = format!("/guilds/{}/bans/{user}", self.guild);
+        let body = json!({ "delete_message_seconds": delete_seconds });
+        self.ask_for("PUT", &path, Some(&body), Some(why))
+            .map(|_| ())
+    }
+
+    pub(crate) fn unban(&self, user: Snowflake, why: &str) -> Result<(), DiscordError> {
+        let path = format!("/guilds/{}/bans/{user}", self.guild);
+        self.ask_for("DELETE", &path, None, Some(why)).map(|_| ())
+    }
+
+    /// Bans up to 200 users at once; returns how many.
+    pub(crate) fn ban_all(&self, users: &[Snowflake], why: &str) -> Result<usize, DiscordError> {
+        let path = format!("/guilds/{}/bulk-ban", self.guild);
+        let users: Vec<String> = users.iter().map(ToString::to_string).collect();
+        let body = json!({ "user_ids": users, "delete_message_seconds": 3600 });
+        let done = self.ask_for("POST", &path, Some(&body), Some(why))?;
+        Ok(done["banned_users"].as_array().map_or(0, Vec::len))
+    }
+
+    /// Lets nobody join until `until`, or everyone again.
+    pub(crate) fn pause_invites(&self, until: Option<i64>) -> Result<(), DiscordError> {
+        let path = format!("/guilds/{}/incident-actions", self.guild);
+        let body = json!({ "invites_disabled_until": until.and_then(stamp) });
+        self.ask("PUT", &path, Some(&body)).map(|_| ())
+    }
+
+    /// The last 100 messages of `channel`, the newest first.
+    pub(crate) fn last_messages(&self, channel: Snowflake) -> Result<Vec<Value>, DiscordError> {
+        let path = format!("/channels/{channel}/messages?limit=100");
+        match self.ask("GET", &path, None)? {
+            Value::Array(messages) => Ok(messages),
+            _ => Err(DiscordError::Down("the messages are no list".to_owned())),
+        }
+    }
+
+    /// Removes at most 100 messages of `channel`, none older than 14 days.
+    pub(crate) fn remove(
+        &self,
+        channel: Snowflake,
+        messages: &[Snowflake],
+        why: &str,
+    ) -> Result<(), DiscordError> {
+        let of = format!("/channels/{channel}/messages");
+        match messages {
+            [] => return Ok(()),
+            [one] => self.ask_for("DELETE", &format!("{of}/{one}"), None, Some(why)),
+            many => {
+                let many: Vec<String> = many.iter().map(ToString::to_string).collect();
+                let body = json!({ "messages": many });
+                self.ask_for("POST", &format!("{of}/bulk-delete"), Some(&body), Some(why))
+            }
+        }
+        .map(|_| ())
+    }
+
+    /// Seconds that everyone waits between two messages in `channel`.
+    pub(crate) fn slow(
+        &self,
+        channel: Snowflake,
+        seconds: u64,
+        why: &str,
+    ) -> Result<(), DiscordError> {
+        let body = json!({ "rate_limit_per_user": seconds });
+        self.ask_for(
+            "PATCH",
+            &format!("/channels/{channel}"),
+            Some(&body),
+            Some(why),
+        )
+        .map(|_| ())
+    }
+
+    /// What `channel` allows everyone and denies them.
+    pub(crate) fn everyone_in(&self, channel: Snowflake) -> Result<(u64, u64), DiscordError> {
+        let channel = self.ask("GET", &format!("/channels/{channel}"), None)?;
+        let everyone = self.guild.to_string();
+        let rules = channel["permission_overwrites"].as_array();
+        let rule = rules
+            .into_iter()
+            .flatten()
+            .find(|rule| rule["id"] == *everyone);
+        let bits = |rule: &Value, name: &str| {
+            let bits = rule[name].as_str().and_then(|bits| bits.parse().ok());
+            bits.ok_or_else(|| DiscordError::Down("a permission is no number".to_owned()))
+        };
+        rule.map_or(Ok((0, 0)), |rule| {
+            Ok((bits(rule, "allow")?, bits(rule, "deny")?))
+        })
+    }
+
+    pub(crate) fn set_everyone_in(
+        &self,
+        channel: Snowflake,
+        (allow, deny): (u64, u64),
+        why: &str,
+    ) -> Result<(), DiscordError> {
+        let path = format!("/channels/{channel}/permissions/{}", self.guild);
+        if (allow, deny) == (0, 0) {
+            return self.ask_for("DELETE", &path, None, Some(why)).map(|_| ());
+        }
+        let body = json!({ "type": 0, "allow": allow.to_string(), "deny": deny.to_string() });
+        self.ask_for("PUT", &path, Some(&body), Some(why))
+            .map(|_| ())
+    }
+
+    /// Writes to `user` alone; Discord refuses it when the user takes no messages from the server.
+    pub(crate) fn tell(&self, user: Snowflake, text: &str) -> Result<(), DiscordError> {
+        let body = json!({ "recipient_id": user.to_string() });
+        let channel = self.ask("POST", "/users/@me/channels", Some(&body))?;
+        let channel = channel["id"].as_str().and_then(|id| id.parse().ok());
+        let channel = channel.ok_or_else(|| DiscordError::Down("no channel".to_owned()))?;
+        self.post(channel, text)
     }
 
     /// The roles of `member`; `None` when it is not in the server.

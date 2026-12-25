@@ -61,6 +61,109 @@ pub struct Config {
     pub alerts: Option<AlertsConfig>,
     #[serde(default)]
     pub roles: RolesConfig,
+    /// What keeps spammers and raids out; absent, nothing.
+    pub guard: Option<GuardConfig>,
+    /// The staff's commands; absent, there are none.
+    pub moderation: Option<ModerationConfig>,
+}
+
+/// Each part is on when it is there.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct GuardConfig {
+    /// The staff's channel, told of all that the guard does.
+    pub channel: Snowflake,
+    /// Roles it never acts against, besides the staff's own.
+    #[serde(default)]
+    pub spare: Vec<Snowflake>,
+    pub honeypot: Option<Honeypot>,
+    pub spam: Option<Spam>,
+    pub raid: Option<Raid>,
+    pub young: Option<Young>,
+}
+
+/// A channel in which nobody has a reason to write.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Honeypot {
+    pub channel: Snowflake,
+    #[serde(default)]
+    pub punish: Punish,
+    /// How far back Discord removes the messages of one who is kicked or banned.
+    #[serde(default = "a_day")]
+    pub delete_hours: u64,
+}
+
+fn a_day() -> u64 {
+    24
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Punish {
+    /// Silent for 28 days, the longest that Discord has.
+    #[default]
+    Timeout,
+    /// Banned and let back at once, which also removes the messages.
+    Kick,
+    Ban,
+}
+
+/// One user who writes in many channels at once.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Spam {
+    pub channels: usize,
+    pub seconds: u64,
+    pub timeout_minutes: u64,
+}
+
+impl Default for Spam {
+    fn default() -> Self {
+        Self {
+            channels: 4,
+            seconds: 15,
+            timeout_minutes: 1440,
+        }
+    }
+}
+
+/// Many who join at once.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Raid {
+    pub joins: usize,
+    pub seconds: u64,
+    /// How long nobody can join, and those who did are kept silent.
+    pub pause_minutes: u64,
+}
+
+impl Default for Raid {
+    fn default() -> Self {
+        Self {
+            joins: 10,
+            seconds: 60,
+            pause_minutes: 60,
+        }
+    }
+}
+
+/// Discord accounts made a short while ago.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Young {
+    pub days: u64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModerationConfig {
+    /// The staff's channel, told of every command that did something.
+    pub channel: Snowflake,
+    pub commands: Vec<String>,
+    /// Whether one who is warned or timed out gets a message that says why.
+    #[serde(default)]
+    pub tell_user: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -178,6 +281,33 @@ pub struct ClubRole {
     pub role: Snowflake,
 }
 
+impl GuardConfig {
+    fn check(&self) -> Result<(), String> {
+        let within = |name: &str, value: u64, from: u64, to: u64| {
+            let fits = (from..=to).contains(&value);
+            fits.then_some(())
+                .ok_or_else(|| format!("guard.{name} is a number from {from} to {to}"))
+        };
+        if let Some(honeypot) = &self.honeypot {
+            within("honeypot.delete_hours", honeypot.delete_hours, 0, 168)?;
+        }
+        if let Some(spam) = &self.spam {
+            within("spam.channels", spam.channels as u64, 2, 20)?;
+            within("spam.seconds", spam.seconds, 1, 300)?;
+            within("spam.timeout_minutes", spam.timeout_minutes, 1, 40_320)?;
+        }
+        if let Some(raid) = &self.raid {
+            within("raid.joins", raid.joins as u64, 3, 1000)?;
+            within("raid.seconds", raid.seconds, 1, 3600)?;
+            within("raid.pause_minutes", raid.pause_minutes, 1, 1440)?;
+        }
+        if let Some(young) = &self.young {
+            within("young.days", young.days, 1, 365)?;
+        }
+        Ok(())
+    }
+}
+
 impl Config {
     pub fn load(path: &Path) -> Result<Self, ConfigError> {
         let text = std::fs::read_to_string(path)
@@ -224,6 +354,29 @@ impl Config {
             }
             if !(5..=3600).contains(&alerts.every_seconds) {
                 return wrong("alerts.every_seconds is a number from 5 to 3600".to_owned());
+            }
+        }
+        if let Some(guard) = &self.guard {
+            guard.check().map_err(ConfigError::Wrong)?;
+        }
+        if let Some(moderation) = &self.moderation {
+            let known = crate::moderation::NAMES;
+            if let Some(name) = moderation
+                .commands
+                .iter()
+                .find(|name| !known.contains(&name.as_str()))
+            {
+                return wrong(format!(
+                    "moderation.commands: {name} is no command; they are {}",
+                    known.join(", ")
+                ));
+            }
+            let raid = self
+                .guard
+                .as_ref()
+                .is_some_and(|guard| guard.raid.is_some());
+            if !raid && moderation.commands.iter().any(|name| name == "raid") {
+                return wrong("moderation.commands: raid needs guard.raid".to_owned());
             }
         }
         // A sign-in that is not renewed for 30 days ends.
@@ -283,6 +436,26 @@ mod tests {
         assert_eq!(told[0]["name"], "event");
         let all = crate::commands::described(&all_commands());
         assert_eq!(all.as_array().unwrap().len(), 6);
+    }
+
+    #[test]
+    fn the_guard_and_the_staffs_commands_are_off_until_written() {
+        let config = Config::parse(EXAMPLE).unwrap();
+        assert!(config.guard.is_none() && config.moderation.is_none());
+        let with = |more: &str| Config::parse(&format!("{EXAMPLE}\n{more}\n"));
+        let config = with("guard: { channel: \"3\", honeypot: { channel: \"4\" }, raid: {} }");
+        let guard = config.unwrap().guard.unwrap();
+        assert_eq!(guard.honeypot.unwrap().punish, Punish::Timeout);
+        assert!(guard.spam.is_none() && guard.raid.unwrap().joins == 10);
+        for wrong in [
+            "guard: { channel: \"3\", spam: { channels: 1 } }",
+            "guard: { channel: \"3\", honeypot: { channel: \"4\", punish: jail } }",
+            "moderation: { channel: \"3\", commands: [warm] }",
+            "moderation: { channel: \"3\", commands: [raid] }",
+        ] {
+            assert!(with(wrong).is_err(), "{wrong}");
+        }
+        assert!(with("moderation: { channel: \"3\", commands: [warn] }").is_ok());
     }
 
     #[test]

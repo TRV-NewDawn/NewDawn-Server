@@ -12,12 +12,16 @@ trvd's database, admin socket or files.
 | `/top board` | The first ten of a leaderboard |
 | `/link`, `/unlink` | Links your Discord account to your player, or ends that |
 
-It connects to Discord's gateway itself, so it needs no open port and no address of its own on the internet. It asks for
-no intents: it never sees what people write.
+It can also [guard the Discord server](#the-guard) against spammers and raids, and has [commands for its
+staff](#moderation). Both are off until `bot.yaml` turns them on.
+
+It connects to Discord's gateway itself, so it needs no open port and no address of its own on the internet. It never sees
+what people write; only the guard lets it see who writes where, and who joins.
 
 ## Setting it up
 
-1. In Discord's developer portal make an application with a bot. Leave every privileged intent off. Copy the
+1. In Discord's developer portal make an application with a bot. Leave every privileged intent off, but
+   the one for server members when the guard looks at who joins. Copy the
    application's id, and put the bot's token alone in a file, `discord_token`.
 2. Invite it with `https://discord.com/oauth2/authorize?client_id=APPLICATION_ID&scope=bot%20applications.commands&permissions=0`.
    Then let it see and send messages in the staff channel, in that channel's permissions.
@@ -91,7 +95,51 @@ Give the bot the permission Manage Roles, and put its own role above those it gi
   next look, and links again with `/link`.
 - Players who linked before there were rules have to use `/link` once more.
 
+## The guard
+
+Off until `guard` in `bot.yaml` names its parts. It tells `guard.channel` of all that it does.
+
+| Part | What it does | Permissions |
+|---|---|---|
+| `honeypot` | Whoever writes in that channel is timed out for 28 days (`punish: timeout`), removed (`kick`) or banned (`ban`) | Moderate Members, Manage Messages; Ban Members for `kick` and `ban` |
+| `spam` | Whoever writes in several channels within seconds is timed out | Moderate Members, Manage Messages |
+| `raid` | When many join at once, nobody can join for `pause_minutes`, and those who did are timed out as long | Manage Server, Moderate Members |
+| `young` | Tells the staff of a new member whose Discord account is only days old | |
+
+- It removes what a caught user wrote in the last 10 minutes; with `kick` and `ban` Discord removes what it wrote in the
+  last `delete_hours`.
+- It leaves alone the owner, bots, everyone with a moderator's permission and the roles in `spare`, but tells the staff: a
+  moderator who writes in the trap may have lost the account.
+- For the honeypot make a channel in which everyone may write, say in its topic that nobody should, and turn off threads
+  there. Its place in the list does not matter to a bot.
+- `raid` and `young` need the Server Members intent in Discord's developer portal. Without it Discord closes the
+  connection with code 4014 and the bot stops.
+- Whom it held in a raid is forgotten when the bot restarts; their timeouts end by themselves.
+- The bot's own role has to be above those of the people it acts against.
+
+## Moderation
+
+Off until `moderation.commands` in `bot.yaml` names them. Only the one who types a command sees its answer;
+`moderation.channel` is told of each that did something, and Discord's audit log has who asked and why.
+
+| Command | Permission of who types it |
+|---|---|
+| `/warn`, `/timeout`, `/untimeout`, `/history` | Moderate Members |
+| `/kick` | Kick Members |
+| `/ban`, `/unban` | Ban Members |
+| `/purge` | Manage Messages |
+| `/slowmode` | Manage Channels |
+| `/lock`, `/unlock` | Manage Roles |
+| `/raid` | Manage Server; to ban those held also Ban Members |
+
+- The bot needs the same permissions, and a role above the user's. So does the one who types the command.
+- `/history` shows the last cases of a user, the guard's too. The bot keeps 50 of each user in its state file.
+- With `tell_user` one who is warned or timed out gets a message with the reason.
+- `/purge` leaves pinned messages, and those older than 14 days.
+- `/lock` keeps everyone from writing but the roles that the channel itself allows to, so moderators without such a rule
+  cannot write there either. `/unlock` opens only what `/lock` closed.
+
 ## Limits
 
 All commands together count as one address of the API, 60 requests a minute; the bot keeps an answer for a minute and takes
-10 commands a minute from one user. It mentions nobody, and shows names without their formatting.
+10 commands a minute from one user, but for the staff's. It mentions nobody, and shows names without their formatting.
