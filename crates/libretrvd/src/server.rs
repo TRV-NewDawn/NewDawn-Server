@@ -1975,6 +1975,7 @@ impl ServerBuilder {
         crate::web::deletions::serve(&shared);
         crate::web::api::serve_usage(&shared);
         crate::web::api::serve_prices(&shared);
+        crate::web::open::serve(&shared);
         crate::traffic::serve(&shared);
         crate::moderation::serve_backups(&shared);
         crate::moderation::serve_address_pruning(&shared);

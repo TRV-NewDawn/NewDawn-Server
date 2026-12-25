@@ -1227,7 +1227,13 @@ async fn the_sites_pages_follow_the_apis_switches() {
     for page in [&front, &events] {
         assert!(page.body.contains("href=\"/events\""));
     }
-    for page in ["/leaderboards", "/winners", "/winners/hall", "/market"] {
+    for page in [
+        "/leaderboards",
+        "/winners",
+        "/winners/hall",
+        "/market",
+        "/status",
+    ] {
         let answer = get(endpoint, page).await;
         assert_eq!(answer.status, 200, "{page}");
         assert!(answer.body.contains("<select id=\"look\""), "{page}");

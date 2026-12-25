@@ -18,7 +18,7 @@ use crate::admin::Backend;
 use crate::server::Shared;
 use crate::web::form::Form;
 use crate::web::page::rank_name;
-use crate::world::host::{ApiBoard, ApiContest, ApiPrice, ApiRanking, time_of};
+use crate::world::host::{ApiBoard, ApiContest, ApiPrice, ApiRanking, DAY_MS, time_of};
 
 /// How long a ranking is kept.
 const KEPT: Duration = Duration::from_secs(60);
@@ -169,7 +169,7 @@ pub(super) async fn read(
     query: &Form,
 ) -> Result<Value, Response> {
     let needs: &[ApiPart] = match parts {
-        ["status"] => &[ApiPart::Status],
+        ["status", ..] => &[ApiPart::Status],
         ["boards", ..] => &[ApiPart::Boards],
         ["players", "by-id", _, "boards"] | ["players", _, "boards"] => {
             &[ApiPart::Players, ApiPart::Boards]
@@ -187,6 +187,7 @@ pub(super) async fn read(
     match parts {
         ["openapi.json"] => Ok(super::docs::openapi(shared)),
         ["status"] => Ok(status(shared)),
+        ["status", "parts"] => status_parts(shared).await,
         ["scopes"] => Ok(scopes(shared)),
         ["boards"] => boards(shared, api)
             .await
@@ -227,6 +228,30 @@ fn status(shared: &Shared) -> Value {
         "players_online": shared.registry.summaries().len(),
         "started_at": started.map(|at| at.to_string()),
     })
+}
+
+/// Whether the server's parts work, and on the days before.
+async fn status_parts(shared: &Arc<Shared>) -> Result<Value, Response> {
+    let backend = Backend::new(Arc::clone(shared));
+    let read = backend.store(|store| Ok(store.status().parts()?));
+    let parts = read.await.map_err(|_| busy())?.into_iter().map(|part| {
+        let days = part.days.iter().map(|day| {
+            let at = time_of(day.day * DAY_MS);
+            json!({
+                "day": at.as_deref().and_then(|at| at.get(..10)),
+                "looks": day.looks,
+                "down": day.down,
+            })
+        });
+        json!({
+            "part": part.part.as_str(),
+            "state": part.state.as_str(),
+            "since": time_of(part.since),
+            "checked_at": time_of(part.checked_at),
+            "days": days.collect::<Vec<_>>(),
+        })
+    });
+    Ok(json!({"parts": parts.collect::<Vec<_>>()}))
 }
 
 fn scopes(shared: &Shared) -> Value {

@@ -12,10 +12,14 @@ use crate::server::Shared;
 use crate::web::page::{self, escape};
 
 /// What anyone may read.
-const PUBLIC: [(&str, &str); 19] = [
+const PUBLIC: [(&str, &str); 20] = [
     (
         "/api/v1/status",
         "The server's name, build and players online",
+    ),
+    (
+        "/api/v1/status/parts",
+        "Whether the game, signing in, downloads and mail work, now and on each of the last 90 days",
     ),
     ("/api/v1/boards", "The leaderboards"),
     (
@@ -108,7 +112,7 @@ pub(super) fn openapi(shared: &Shared) -> Value {
 /// Whether what the documented address `path` needs is on.
 fn on(shared: &Shared, path: &str) -> bool {
     let needs = |part: ApiPart| match part {
-        ApiPart::Status => path == "/api/v1/status",
+        ApiPart::Status => path.starts_with("/api/v1/status"),
         ApiPart::Boards => path.contains("/boards"),
         ApiPart::Players => path.starts_with("/api/v1/players"),
         ApiPart::Market => path.starts_with("/api/v1/market"),

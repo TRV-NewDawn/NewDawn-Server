@@ -78,7 +78,7 @@ fn class_name(number: i64) -> Option<&'static str> {
 
 /// How many of a player's trades an app reads.
 const TRADES: usize = 100;
-const DAY_MS: i64 = 86_400_000;
+pub(crate) const DAY_MS: i64 = 86_400_000;
 
 /// Unix milliseconds as text.
 pub(crate) fn time_of(ms: i64) -> Option<String> {

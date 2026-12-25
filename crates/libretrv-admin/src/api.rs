@@ -167,7 +167,9 @@ impl ApiPart {
     /// What it gives.
     pub fn text(self) -> &'static str {
         match self {
-            Self::Status => "The server's name, build and players online",
+            Self::Status => {
+                "The server's name, build and players online, and whether its parts work"
+            }
             Self::Boards => "The leaderboards",
             Self::Players => {
                 "What players see of each other: classes, mastery, power rank, badges, titles and club"

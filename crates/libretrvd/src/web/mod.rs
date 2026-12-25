@@ -12,7 +12,7 @@ mod join;
 pub(crate) mod launcher;
 mod launcher_account;
 mod looks;
-mod open;
+pub(crate) mod open;
 mod page;
 pub(crate) mod pages;
 pub(crate) mod proofs;

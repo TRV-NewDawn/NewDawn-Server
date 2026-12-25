@@ -29,6 +29,7 @@ gives general data alone.
 | Address | What it gives |
 |---|---|
 | `/api/v1/status` | The server's name, build, players online and when it started |
+| `/api/v1/status/parts` | Whether the game, signing in, downloads and mail work (`up`, `down`, or `unknown` when it could not be checked), and how many looks at each found it down on each of the last 90 days |
 | `/api/v1/boards` | The leaderboards |
 | `/api/v1/boards/{id}` | A leaderboard's places. `period` is `current` or `last`; `page` starts at 1 and `per_page` is at most 100 |
 | `/api/v1/players/{name}` | The classes, mastery, power rank, badges, titles and primary club of a player whose profile is public |

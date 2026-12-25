@@ -134,6 +134,7 @@ pub mod operations;
 pub mod profile;
 pub mod shop;
 pub mod signals;
+pub mod status;
 pub mod titles;
 pub mod trades;
 mod ts;
@@ -197,6 +198,7 @@ pub use shop::{
     STORE_GRANT_ACTION, Timed, WALLET_GRANT_ACTION, Wallet, Wallets,
 };
 pub use signals::{Gain, REVIEW_NOTE_MAX, SignalReview, SignalRow, Signals};
+pub use status::{PartStatus, Status, StatusDay, StatusPart, StatusState};
 pub use titles::{TitleRow, Titles, WORN_PREFIX, WORN_SUFFIX};
 pub use trades::{
     ChestStorage, Held, HeldChest, HeldRows, MovedStack, TRADE_ACTION, TradeEntry, Trades,
@@ -441,6 +443,11 @@ impl Store {
     /// What strangers see of players ([`visibility`]).
     pub fn visibility(&mut self) -> Visibility<'_> {
         Visibility { store: self }
+    }
+
+    /// Whether the server's parts work ([`status`]).
+    pub fn status(&mut self) -> Status<'_> {
+        Status { store: self }
     }
 
     /// What clubs' chests hold ([`ClubChestItems`]).

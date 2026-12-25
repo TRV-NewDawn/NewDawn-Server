@@ -85,6 +85,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(61, "0061_known_devices.sql"),
     migration!(62, "0062_contest_podiums.sql"),
     migration!(63, "0063_market_days.sql"),
+    migration!(64, "0064_status.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
