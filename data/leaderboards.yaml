@@ -5,66 +5,137 @@ cache_ms: 2000            # how long a world keeps a board's ranking
 favorites_max: 50         # the boards a player may keep as favourites
 grace_s: 60               # after a period ends, before it pays: every world has written it
 keep_weeks: 4             # how long the scores of an ended period are kept, and paid late
-# The contests, paid while trvd.yaml's leaderboards.contests is on: per period, each its boards and
-# their reward tiers [claim key, least score, worst rank (below 1 any), an int the client keeps (unknown)].
+# The contests, listed and paid while trvd.yaml's leaderboards.contests is on: the boards the live game's
+# contests named from 2026-06-10 to 2026-12-24, by id. A board trvd does not score yet (32000 Leviathans, 30002
+# and 30003 Bomber Royale, 30032 and 30033 the flags, 33001 and 33002 Hart-a-Phones) is left out until it does.
 contests:
-  daily: []
-  weekly:
+  daily: [32000]
+  # Every week. 1100, Club Power Rank, was not named in that span: kept for its claim.
+  weekly: [1, 20, 100, 1100, 2004, 21012, 33001, 33002, 50000]
+  # What each week named besides, in turn from the week that began at first_week (2026-06-08 11:00 UTC, in
+  # Unix ms), and again from the first after the last. The classes of Power Rank (1000 and the class) and Effort
+  # (4000 and the class) are the same three, Paragon's (5000 and the class) one of its own.
+  first_week: 1780916400000
+  weeks:
+    - [1001, 1005, 1013, 4001, 4005, 4013, 5007, 2014, 30002, 30004]
+    - [1000, 1009, 1014, 4000, 4009, 4014, 5013, 30003]
+    - [1002, 1011, 1017, 4002, 4011, 4017, 5006, 2014, 21004, 30004]
+    - [1004, 1010, 1016, 4004, 4010, 4016, 5001, 30001, 30002]
+    - [1001, 1007, 1012, 4001, 4007, 4012, 5003, 2014, 21004, 30003]
+    - [1002, 1009, 1015, 4002, 4009, 4015, 5008, 30004]
+    - [1001, 1008, 1013, 4001, 4008, 4013, 5016, 2014, 21004, 30001, 30002]
+    - [1003, 1007, 1011, 4003, 4007, 4011, 5017, 30003, 30004]
+    - [1005, 1006, 1010, 4005, 4006, 4010, 5015, 2014]
+    - [1012, 1013, 1016, 4012, 4013, 4016, 5010, 30001, 30002, 30004]
+    - [1005, 1010, 1017, 4005, 4010, 4017, 5002, 2014, 21004, 30003]
+    - [1000, 1006, 1015, 4000, 4006, 4015, 5005, 30001]
+    - [1008, 1013, 1017, 4008, 4013, 4017, 5000, 2014, 30002, 30004]
+    - [1002, 1005, 1014, 4002, 4005, 4014, 5014, 21004, 30003]
+    - [1000, 1003, 1011, 4000, 4003, 4011, 5011, 2014, 30001, 30004]
+    - [1003, 1005, 1010, 4003, 4005, 4010, 5012, 30001, 30002, 30004, 30012, 30022, 30032]
+    - [1002, 1015, 1016, 4002, 4015, 4016, 5002, 2014, 30003, 30013, 30023, 30033]
+    - [1000, 1009, 1011, 4000, 4009, 4011, 5014, 21004]
+    - [1007, 1010, 1012, 4007, 4010, 4012, 5008, 2014, 30001, 30002, 30004, 30012, 30022, 30032]
+    - [1002, 1003, 1004, 4002, 4003, 4004, 5015, 21004, 30003, 30013, 30023, 30033]
+    - [1000, 1009, 1013, 4000, 4009, 4013, 5001, 2014]
+    - [1014, 1015, 1016, 4014, 4015, 4016, 5009, 30001, 30002, 30004, 30012, 30022, 30032]
+    - [1001, 1006, 1008, 4001, 4006, 4008, 5005, 2014, 21004, 30003, 30013, 30023, 30033]
+    - [1005, 1011, 1017, 4005, 4011, 4017, 5004]
+    - [1008, 1014, 1015, 4008, 4014, 4015, 5003, 2014, 30002, 30004, 30012, 30022, 30032]
+    - [1010, 1011, 1016, 4010, 4011, 4016, 5000, 30001, 30003, 30013, 30023, 30033]
+    - [1001, 1005, 1012, 4001, 4005, 4012, 5013, 2014, 21004]
+    - [1004, 1007, 1013, 4004, 4007, 4013, 5010, 30002, 30004, 30012, 30022, 30032]
+    - [1002, 1009, 1017, 4002, 4009, 4017, 5011, 2014, 30001, 30003, 30013, 30023, 30033]
+  # The boards' reward tiers: [claim key, least score, worst rank (below 1 any), an int the client keeps
+  # (unknown; -1 where no capture shows it)]. A board gets the tiers of every row that names it.
+  # Captured: 1, 20, 100, Effort, Paragon. From the wiki's list of 2021, whose Effort tiers are the captured
+  # ones: 21004, 21012, 30001, 30004 and the items of 2004 and 2014. By their claims' names: the banners of the
+  # delves and the PvP boards.
+  rewards:
     # The mastery boards' name colours, to the 2,000 best (claims prefabs/claim/titles: Gold, and the two others).
-    - boards: [1]
-      tiers:
-        - [mastery_leaderboard_title, 1, 2000, 5000]
-    - boards: [100]
-      tiers:
-        - [total_mastery_leaderboard_title, 1, 2000, 5000]
-    - boards: [20]
-      tiers:
-        - [geode_mastery_leaderboard_title, 1, 2000, 5000]
+    - {boards: [1], tiers: [[mastery_leaderboard_title, 1, 2000, 5000]]}
+    - {boards: [100], tiers: [[total_mastery_leaderboard_title, 1, 2000, 5000]]}
+    - {boards: [20], tiers: [[geode_mastery_leaderboard_title, 1, 2000, 5000]]}
     # Club Power Rank's "Club Leader Aquamarine" (the claim, 7 days, and its texts). It goes to
     # every member whose primary club placed within the cut, the club's standing kept at the week's
     # end. The cut is 10 and the members, as the mastery boards' leaders are their top players. The
     # official cut is unknown.
-    - boards: [1100]
+    - {boards: [1100], tiers: [[club_leaderboard_title, 1, 10, 5000]]}
+    # Power Rank: the scores and ranks of a guide of 2016, the gifts chosen here (the live ones are unknown).
+    - boards: [1000, 1001, 1002, 1003, 1004, 1005, 1006, 1007, 1008, 1009, 1010, 1011, 1012, 1013, 1014, 1015, 1016, 1017]
       tiers:
-        - [club_leaderboard_title, 1, 10, 5000]
-    # Effort, three classes a week (wiki; seen one week of three).
+        - [contest_lootbox_dailychest_1, 2500, -1, -1]
+        - [contest_lootbox_dailychest_2, 5000, -1, -1]
+        - [contest_chaosvault_light_1, 1, 250, -1]
+        - [contest_chaosvault_light_2, 1, 25, -1]
+        - [contest_chaosvault_light_5, 1, 1, -1]
+    # Effort.
     - boards: [4000, 4001, 4002, 4003, 4004, 4005, 4006, 4007, 4008, 4009, 4010, 4011, 4012, 4013, 4014, 4015, 4016, 4017]
-      pick: 3
       tiers:
         - [contest_empowered_4, 75, -1, 100000]
         - [contest_item_crafting_boundbrilliance_7, 125, -1, 10000]
         - [contest_classgemkey_shard_4, 125, 250, 1000]
         - [contest_chaosvault_dark_13, 125, 25, 100]
         - [contest_shadowpinata_notrade_65, 125, 10, 10]
-    # Paragon levels of all classes.
-    - boards: [50000]
+    # Paragon levels, of all classes and of one; the best get a prime reward, the class's own on its board.
+    - boards: [50000, 5000, 5001, 5002, 5003, 5004, 5005, 5006, 5007, 5008, 5009, 5010, 5011, 5012, 5013, 5014, 5015, 5016, 5017]
       tiers:
         - [contest_empowered_4, 10, -1, 100000]
         - [contest_item_crafting_boundbrilliance_7, 15, -1, 10000]
         - [contest_classgemkey_shard_4, 20, 250, 1000]
         - [contest_chaosvault_dark_13, 20, 25, 100]
-        - [contest_item_prestige_reward_prime_cube, 20, 10, 10]
-    # Paragon levels of the Vanguardian.
-    - boards: [5015]
+    - {boards: [50000], tiers: [[contest_item_prestige_reward_prime_cube, 20, 10, 10]]}
+    - {boards: [5000], tiers: [[contest_item_prestige_reward_prime_knight, 20, 10, 10]]}
+    - {boards: [5001], tiers: [[contest_item_prestige_reward_prime_gunslinger, 20, 10, 10]]}
+    - {boards: [5002], tiers: [[contest_item_prestige_reward_prime_faetrickster, 20, 10, 10]]}
+    - {boards: [5003], tiers: [[contest_item_prestige_reward_prime_dracolyte, 20, 10, 10]]}
+    - {boards: [5004], tiers: [[contest_item_prestige_reward_prime_neonninja, 20, 10, 10]]}
+    - {boards: [5005], tiers: [[contest_item_prestige_reward_prime_candybarbarian, 20, 10, 10]]}
+    - {boards: [5006], tiers: [[contest_item_prestige_reward_prime_icemage, 20, 10, 10]]}
+    - {boards: [5007], tiers: [[contest_item_prestige_reward_prime_shadowhunter, 20, 10, 10]]}
+    - {boards: [5008], tiers: [[contest_item_prestige_reward_prime_piratelord, 20, 10, 10]]}
+    - {boards: [5009], tiers: [[contest_item_prestige_reward_prime_adventurer, 20, 10, 10]]}
+    - {boards: [5010], tiers: [[contest_item_prestige_reward_prime_tombraiser, 20, 10, 10]]}
+    - {boards: [5011], tiers: [[contest_item_prestige_reward_prime_lunarelancer, 20, 10, 10]]}
+    - {boards: [5012], tiers: [[contest_item_prestige_reward_prime_spirittank, 20, 10, 10]]}
+    - {boards: [5013], tiers: [[contest_item_prestige_reward_prime_chloromancer, 20, 10, 10]]}
+    - {boards: [5014], tiers: [[contest_item_prestige_reward_prime_dinotamer, 20, 10, 10]]}
+    - {boards: [5015], tiers: [[contest_item_prestige_reward_prime_crimefighter, 20, 10, 10]]}
+    - {boards: [5016], tiers: [[contest_item_prestige_reward_prime_bard, 20, 10, 10]]}
+    - {boards: [5017], tiers: [[contest_item_prestige_reward_prime_solarion, 20, 10, 10]]}
+    # The deepest challenge and private delves. The wiki gives both items of 2004 the rank 100; the vault's is
+    # taken as 16, as on its other delve boards.
+    - boards: [2004]
       tiers:
-        - [contest_empowered_4, 10, -1, 100000]
-        - [contest_item_crafting_boundbrilliance_7, 15, -1, 10000]
-        - [contest_classgemkey_shard_4, 20, 250, 1000]
-        - [contest_chaosvault_dark_13, 20, 25, 100]
-        - [contest_item_prestige_reward_prime_crimefighter, 20, 10, 10]
-    # Infinium mined in the week.
-    - boards: [10012]
+        - [contest_item_lootbox_delve_cache_25, 1, 100, -1]
+        - [contest_chaosvault_light_10, 1, 16, -1]
+        - [contest_delve_challenge_deepest_100, 1, 100, -1]
+        - [contest_delve_challenge_deepest_8, 1, 8, -1]
+    - boards: [2014]
       tiers:
-        - [contest_booster1_50, 100, -1, -1]
-        - [contest_booster2_20, 350, -1, -1]
-        - [contest_booster4_10, 350, 25000, 10000]
-        - [contest_empowered_1, 350, 2500, 1000]
-        - [contest_chaosvault_light_5, 350, 250, 50]
-    # Experience gained in the week.
-    - boards: [10019]
+        - [contest_item_lootbox_delve_cache_15, 1, 100, -1]
+        - [contest_item_consumable_head_big_1, 1, 16, -1]
+        - [contest_delve_private_deepest_100, 1, 100, -1]
+        - [contest_delve_private_deepest_8, 1, 8, -1]
+    # Experience earned for clubs.
+    - {boards: [21012], tiers: [[contest_chaoschest_gold_1, 1, 1000, -1]]}
+    # World bosses killed, companion eggs found, adventures completed.
+    - boards: [21004, 30004]
       tiers:
-        - [contest_booster5_mystic_1, 10000, -1, 0]
-        - [contest_lootbox_dailychest_1, 20000, -1, -1]
-        - [contest_lootbox_dailychest_1, 100000, -1, -1]
-        - [contest_lootbox_dailychest_1, 500000, -1, -1]
-        - [contest_lootbox_dailychest_2, 2500000, -1, -1]
+        - [contest_booster1_50, 15, -1, -1]
+        - [contest_booster2_20, 50, -1, -1]
+    - boards: [30001]
+      tiers:
+        - [contest_booster1_50, 25, -1, -1]
+        - [contest_booster2_20, 50, -1, -1]
+    - boards: [21004, 30001, 30004]
+      tiers:
+        - [contest_booster4_10, 1, 25000, 10000]
+        - [contest_empowered_1, 1, 2500, 1000]
+    - {boards: [21004, 30001], tiers: [[contest_chaosvault_light_5, 1, 250, 50]]}
+    - {boards: [30004], tiers: [[contest_pinata_crystal_notrade_25, 1, 250, 50]]}
+    # Deathmatch and Team Deathmatch, games won and kills.
+    - {boards: [30012], tiers: [[contest_dm_gameswon_100, 1, 100, -1], [contest_dm_gameswon_10, 1, 10, -1]]}
+    - {boards: [30013], tiers: [[contest_dm_mostkills_100, 1, 100, -1], [contest_dm_mostkills_10, 1, 10, -1]]}
+    - {boards: [30022], tiers: [[contest_tdm_gameswon_100, 1, 100, -1], [contest_tdm_gameswon_10, 1, 10, -1]]}
+    - {boards: [30023], tiers: [[contest_tdm_mostkills_100, 1, 100, -1], [contest_tdm_mostkills_10, 1, 10, -1]]}

@@ -26,66 +26,59 @@ const PAID_KEY: &str = "contests_paid";
 const CONTEST_TEXT: &str = "$Claims_ContestDescription";
 const WEEK_MS: i64 = 7 * 86_400_000;
 
-/// A contest of data/leaderboards.yaml: its boards, `pick` of them a period in turn when named,
-/// and its tiers.
+/// The tiers of the boards that name the same ones.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub(super) struct Contest {
+struct Rewards {
     boards: Vec<i64>,
-    #[serde(default)]
-    pick: Option<usize>,
     tiers: Vec<ContestTier>,
 }
 
-/// data/leaderboards.yaml's contests, by period.
+/// data/leaderboards.yaml's contests: the boards of a day's and of every week's, those each week
+/// names besides, in turn from `first_week`, and their tiers.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct ContestsFile {
-    daily: Vec<Contest>,
-    weekly: Vec<Contest>,
+    daily: Vec<i64>,
+    weekly: Vec<i64>,
+    /// When the first of `weeks` began, Unix milliseconds.
+    first_week: i64,
+    weeks: Vec<Vec<i64>>,
+    rewards: Vec<Rewards>,
 }
 
-/// The contests trvd lists and pays, each with its `KLeaderboardResetType`.
+/// The contests trvd lists and pays: the boards by period, and the tiers of each.
 #[derive(Debug, Default)]
 pub(crate) struct Contests {
-    contests: Vec<(i64, Contest)>,
+    daily: Vec<i64>,
+    weekly: Vec<i64>,
+    first_week: i64,
+    weeks: Vec<Vec<i64>>,
+    tiers: BTreeMap<i64, Vec<ContestTier>>,
 }
 
 impl Contests {
-    /// data/leaderboards.yaml's contests on the boards of `table` trvd tracks for their period,
-    /// each with the tiers whose claim `claims` has and whose items `refusal` gives no reason
-    /// against; what is left out is logged.
+    /// data/leaderboards.yaml's contests ([`Contests::of`]).
     pub(crate) fn load(
         table: &LeaderboardTable,
         claims: &Claims,
         refusal: impl Fn(&str) -> Option<&'static str>,
     ) -> Self {
-        let file = &data().contests;
-        let rows = [(1, &file.daily), (2, &file.weekly)].into_iter();
-        let rows: Vec<(i64, &Contest)> = rows
-            .flat_map(|(reset, contests)| contests.iter().map(move |c| (reset, c)))
-            .collect();
-        let named = rows.iter().flat_map(|(_, c)| c.boards.iter().copied());
-        let tracked = Boards::new(table, &named.collect());
-        let mut contests = Vec::new();
-        for (reset, contest) in rows {
-            let mut contest = contest.clone();
-            contest.boards.retain(|&board| {
-                // An all-time board in a weekly contest: its standing at the week's end
-                // (the captures' weekly mastery boards 1, 20 and 100), kept.
-                // Club Power Rank, summed live, likewise.
-                let of = tracked.reset(board);
-                let live = tracked.ranks_clubs(board) && reset == 2;
-                let kept = of == Some(reset) || (of == Some(0) && reset == 2) || live;
-                if !kept {
-                    warn!(
-                        board,
-                        "a contest's board trvd does not track for its period, left out"
-                    );
-                }
-                kept
-            });
-            contest.tiers.retain(|(key, ..)| {
+        Self::of(&data().contests, table, claims, refusal)
+    }
+
+    /// `file`'s contests on the boards of `table` trvd tracks for their period, each with the
+    /// tiers whose claim `claims` has and whose items `refusal` gives no reason against; what is
+    /// left out is logged.
+    pub(super) fn of(
+        file: &ContestsFile,
+        table: &LeaderboardTable,
+        claims: &Claims,
+        refusal: impl Fn(&str) -> Option<&'static str>,
+    ) -> Self {
+        let mut tiers = BTreeMap::<i64, Vec<ContestTier>>::new();
+        for row in &file.rewards {
+            let given = row.tiers.iter().filter(|(key, ..)| {
                 let why = match claims.get(key) {
                     None => Some("no claim template"),
                     Some(claim) => claim.items.iter().find_map(|(item, _)| refusal(item)),
@@ -95,32 +88,70 @@ impl Contests {
                 }
                 why.is_none()
             });
-            if !contest.boards.is_empty() && !contest.tiers.is_empty() {
-                contests.push((reset, contest));
+            let given: Vec<ContestTier> = given.cloned().collect();
+            for &board in &row.boards {
+                tiers.entry(board).or_default().extend_from_slice(&given);
             }
         }
-        Self { contests }
+        tiers.retain(|_, tiers| !tiers.is_empty());
+        let weekly = || file.weeks.iter().chain([&file.weekly]).flatten();
+        let named = file.daily.iter().chain(weekly()).copied().collect();
+        let tracked = Boards::new(table, &named);
+        // An all-time board in a weekly contest: its standing at the week's end (the captures'
+        // weekly mastery boards 1, 20 and 100), kept. Club Power Rank, summed live, likewise.
+        let scored = |reset: i64, board: i64| {
+            let of = tracked.reset(board);
+            let live = reset == 2 && (of == Some(0) || tracked.ranks_clubs(board));
+            of == Some(reset) || live
+        };
+        let mut left = BTreeSet::new();
+        let mut kept = |reset: i64, boards: &[i64]| {
+            let (kept, out): (Vec<i64>, Vec<i64>) = (boards.iter())
+                .partition(|&&board| scored(reset, board) && tiers.contains_key(&board));
+            left.extend(out);
+            kept
+        };
+        let daily = kept(1, &file.daily);
+        let weekly = kept(2, &file.weekly);
+        let weeks = file.weeks.iter().map(|week| kept(2, week)).collect();
+        if !left.is_empty() {
+            info!(boards = ?left, "contests on boards trvd does not score or reward, left out");
+        }
+        Self {
+            daily,
+            weekly,
+            first_week: file.first_week,
+            weeks,
+            tiers,
+        }
     }
 
     /// The boards the contests name.
     pub(crate) fn boards(&self) -> BTreeSet<i64> {
-        let boards = self.contests.iter().flat_map(|(_, c)| c.boards.iter());
-        boards.copied().collect()
+        let weeks = self.weeks.iter().chain([&self.daily, &self.weekly]);
+        weeks.flatten().copied().collect()
     }
 
     /// The contests of the period of `reset` that ends at `ends`: each board named then, with
     /// its tiers.
-    fn named(&self, reset: i64, ends: i64) -> Vec<(i64, &[ContestTier])> {
-        let length = next_reset(reset, ends).map_or(1, |next| next - ends);
-        let turn = usize::try_from(ends / length).unwrap_or_default();
-        let ours = self.contests.iter().filter(|(r, _)| *r == reset);
-        ours.flat_map(|(_, contest)| {
-            let len = contest.boards.len();
-            let pick = contest.pick.unwrap_or(len).min(len);
-            let board = move |i| contest.boards[(turn * pick + i) % len];
-            (0..pick).map(move |i| (board(i), contest.tiers.as_slice()))
-        })
-        .collect()
+    pub(super) fn named(&self, reset: i64, ends: i64) -> Vec<(i64, &[ContestTier])> {
+        let (every, turn): (&[i64], &[i64]) = match reset {
+            1 => (&self.daily, &[]),
+            2 => (&self.weekly, self.week(ends)),
+            _ => (&[], &[]),
+        };
+        let boards = every.iter().chain(turn);
+        let tiers = |&board| Some((board, self.tiers.get(&board)?.as_slice()));
+        boards.filter_map(tiers).collect()
+    }
+
+    /// What the week that ends at `ends` names besides every week's.
+    fn week(&self, ends: i64) -> &[i64] {
+        let gone = (ends - WEEK_MS - self.first_week).div_euclid(WEEK_MS);
+        let turn = i64::try_from(self.weeks.len()).ok();
+        let turn = turn.and_then(|len| gone.checked_rem_euclid(len));
+        let turn = turn.and_then(|turn| self.weeks.get(usize::try_from(turn).ok()?));
+        turn.map_or(&[], Vec::as_slice)
     }
 }
 

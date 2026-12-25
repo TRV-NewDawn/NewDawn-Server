@@ -251,9 +251,10 @@ world:
   # skylands: true
 
 leaderboards:
-  # The weekly contests (Effort, Paragon, Infinium and experience boards) with the official
-  # rewards, paid through the Claims window after each Monday 11:00 UTC: on by default, never for
-  # a week that ended before the first start with them on. `false` empties the Contests window.
+  # The weekly contests on the boards the live game named (Power Rank, Effort, Paragon, delves,
+  # PvP and others, data/leaderboards.yaml), paid through the Claims window after each Monday
+  # 11:00 UTC: on by default, never for a week that ended before the first start with them on.
+  # `false` empties the Contests window.
   contests: true
 
 telemetry:
