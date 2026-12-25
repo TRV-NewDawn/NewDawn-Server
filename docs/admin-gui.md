@@ -69,6 +69,7 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | | Codes | `invite.list`, `invite.create` (the code shown once; an inviter counts its sign-ups as referrals), `invite.revoke` (setup and redeem codes too), `redeem.create` (a code whose claim each of N players redeems once with `/redeem`) |
 | | Blocked addresses | `access.denied`, `access.deny`, `access.undeny` |
 | | Logins | `auth.sessions` (live tickets), `auth.revoke`, `account.allow` |
+| | Apps | `api.status`, `api.set` (the [HTTP API](api.md) or parts of it), `api.app_add` and `api.app_secret` (the secret shown once), `api.app_switch`, `api.app_remove` |
 | Server | Server | `status`, `server.state`, `server.say`, `server.motd`, `server.notice` (the notice on the account site's sign-in and sign-up pages), `server.banner` (the launcher's picture), `server.lock`, `server.backup`, `server.reload` (what took effect and what waits for a restart), `server.shutdown` with a countdown that can be called off |
 | | Health | `server.metrics`, `server.net` |
 | | Telemetry | `telemetry.report` as four tabs (summary, calls, issues, use) over 1h, 24h, 7d, 30d or all, and `telemetry.export` as a downloaded file. Telemetry holds no player, account, address or health |

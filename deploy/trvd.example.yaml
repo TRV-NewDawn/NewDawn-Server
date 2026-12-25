@@ -512,3 +512,12 @@ launcher:
   # Where trv-cdn serves the game's files, without a trailing /. Absent, the launcher takes a folder
   # that has them.
   # files: https://files.example.org
+
+# The HTTP API at auth.public_url/api: the server's status, leaderboards and what players see of each
+# other for anyone, and a player's own data for apps the player allowed (docs/api.md). `trvctl api on`
+# and `off` switch it over this.
+api:
+  enabled: false
+  # Parts that stay off while it is on: status, boards, players, or a player's own profile, inventory,
+  # currencies, playtime, claims, collections, stats or clubs.
+  off: []

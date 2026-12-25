@@ -1,0 +1,105 @@
+# The HTTP API
+
+trvd answers programs with JSON at `auth.public_url`, beside the account page. It is off until you set `api.enabled`
+in `trvd.yaml`, or switch it on while trvd runs:
+
+```sh
+trvctl api on
+trvctl api status
+```
+
+The switch is kept over the setting. While the API is off all its addresses answer 404. The admin page has the same
+under Access, Apps.
+
+Each part can be off alone: `status`, `boards`, `players`, and each scope below. `api.off` in `trvd.yaml` lists the ones
+that are off, and `trvctl` switches them:
+
+```sh
+trvctl api off inventory currencies
+trvctl api on inventory
+```
+
+A part that is off answers 404 with the error `off`, and an app cannot ask for its scope. With every scope off the API
+gives general data alone.
+
+`/api` is a page for people who write apps, and `/api/v1/openapi.json` describes every answer.
+
+## For everyone
+
+| Address | What it gives |
+|---|---|
+| `/api/v1/status` | The server's name, build, players online and when it started |
+| `/api/v1/boards` | The leaderboards |
+| `/api/v1/boards/{id}` | A leaderboard's places. `period` is `current` or `last`; `page` starts at 1 and `per_page` is at most 100 |
+| `/api/v1/players/{name}` | A player's classes, mastery, power rank and primary club |
+| `/api/v1/players/{name}/boards` | The player's places |
+| `/api/v1/players/by-id/{id}` | The same two by account number, also with `/boards` |
+| `/api/v1/scopes` | What an app may ask a player for |
+
+```sh
+curl 'https://trv.example.org/api/v1/boards/1100?per_page=10'
+```
+
+A player who may not log in, waits for approval or has no name yet is not there. Nobody can ask whether one player is
+online. Answers may be a minute old and carry an `ETag`.
+
+## With a player's consent
+
+An app that you registered asks a player for named scopes. The player signs in on the account page, sees what the app
+asks for, unticks what it should not get, and allows or refuses it. The account page lists the allowed apps and
+withdraws them. Changing the password or signing out everywhere withdraws them all.
+
+| Scope | Address | What it gives |
+|---|---|---|
+| `profile` | `/api/v1/me` | Name, account number, classes and levels, when the player joined and last logged in |
+| `inventory` | `/api/v1/me/inventory` | The items held |
+| `currencies` | `/api/v1/me/currencies` | Credits and cubits |
+| `playtime` | `/api/v1/me/playtime` | Seconds played |
+| `claims` | `/api/v1/me/claims` | The Claims window |
+| `collections` | `/api/v1/me/collections` | Collections, recipes, badges and titles, or one collection with `kind`, such as `?kind=mount` |
+| `stats` | `/api/v1/me/stats` | The game's counters |
+| `clubs` | `/api/v1/me/clubs` | Clubs and the rank in each |
+
+Each address needs its own scope. No scope gives the login name, the email address, IP addresses, the password,
+moderation notes or logs, and none changes anything.
+
+### Registering an app
+
+```sh
+trvctl api add 'Example app' --about 'Shows your collection on a page.' \
+    --redirect https://app.example.org/callback --scopes profile,collections
+```
+
+This prints its `client_id` and, this once, its `client_secret`. Add `--public` for an app that runs on players' devices
+or in their browsers: it gets no secret. A redirect address is `https://`, `http://` on `localhost` or `127.0.0.1`, or a
+scheme of the app's own with a dot in it (`org.example.app:/back`), and must match to the letter.
+
+`trvctl api disable ID` ends an app's tokens and stops it, `enable` lets it ask again, `secret` gives it another secret
+and `remove` forgets it. The audit log has each of these, and each consent and withdrawal.
+
+### Signing a player in
+
+It is OAuth 2.0 with the authorization code flow and PKCE. `/.well-known/oauth-authorization-server` has the addresses,
+which needs `auth.public_url`.
+
+1. Send the player to `/oauth/authorize` with `response_type=code`, `client_id`, `redirect_uri`, `scope` (names with
+   spaces between them), `state`, `code_challenge` and `code_challenge_method=S256`.
+2. The player comes back to `redirect_uri` with `code`, `state` and `iss`, or with `error`. The code works once, for 60
+   seconds.
+3. Post `grant_type=authorization_code`, `code`, `redirect_uri` and `code_verifier` to `/oauth/token`, with the app's id
+   and secret as HTTP Basic or as `client_id` and `client_secret`. The answer names the scopes the player allowed, which
+   may be fewer than you asked for.
+4. Send the access token as `Authorization: Bearer`. It works for 15 minutes.
+5. Post `grant_type=refresh_token` and `refresh_token` for a new pair. Each refresh token works once, within 30 days. A
+   second use ends every token of that consent, so keep the new one before you use it.
+6. Post a `token` to `/oauth/revoke` to end it.
+
+trvd keeps only the SHA-256 of codes, tokens and secrets.
+
+## Limits
+
+An address may ask 60 times a minute, and an app 120 times a minute for each player. The OAuth addresses take 30 requests
+a minute from one address. Past a limit the answer is 429 with `Retry-After`.
+
+An error is JSON with `error`, a word for programs, and `message`, a sentence. The OAuth addresses use OAuth's own
+`error` and `error_description`. Pages of any site may call the API, except for the consent page.

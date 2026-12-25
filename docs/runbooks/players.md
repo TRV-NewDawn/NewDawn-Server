@@ -120,7 +120,8 @@ system service, `deploy/system-service.md` has the commands in order.
    downloads its data and deletes its account. It cannot delete the account while it plays or while
    a ban, mute or trade block is in force. The audit log has each change (`trvctl audit tail`).
    `trvctl auth revoke` and `trvctl account deny` end its sign-ins on the page too. Browsers keep
-   that sign-in only over HTTPS.
+   that sign-in only over HTTPS. While the server's [HTTP API](../api.md) has apps, the page lists
+   the ones the player allowed to read its data, and withdraws them.
 7. `trvctl server notice "Test phase: accounts may be wiped."` puts a notice on the web page's
    sign-in and sign-up pages at once, up to 500 characters on 6 lines, and `trvctl server notice
    --clear` takes it off. It survives a restart.

@@ -79,7 +79,7 @@ trvctl account --help
 the tests, a release build and `tools/ops-selftest.sh`. Tests that need a game install read its path from
 `TRV_INSTALL` and are skipped without it.
 
-[docs/](docs/README.md) holds the admin page guide and the runbooks.
+[docs/](docs/README.md) holds the admin page guide, the HTTP API and the runbooks.
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists the code and format knowledge ported from other projects.
 
 ## License
