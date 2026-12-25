@@ -4,6 +4,7 @@
 
 pub mod access;
 pub mod api;
+pub mod bench;
 pub mod client;
 pub mod grants;
 pub mod http;
@@ -24,6 +25,10 @@ pub use api::{
     ApiAppLimitParams, ApiAppParams, ApiAppSecretParams, ApiAppSwitchParams, ApiAppUsage,
     ApiAppUsageParams, ApiPart, ApiPartInfo, ApiScope, ApiSetParams, ApiStatus, REDIRECT_MAX,
     RedirectAddress,
+};
+pub use bench::{
+    BENCH_MINUTES_MAX, BENCH_PLAYERS_MAX, BENCH_SECONDS_MAX, BenchActivity, BenchSetParams,
+    BenchShowParams, BenchStatus, BenchVerdict, BenchWindow,
 };
 pub use client::{AdminClient, ClientError};
 pub use grants::{

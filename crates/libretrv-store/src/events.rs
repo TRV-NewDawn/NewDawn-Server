@@ -483,6 +483,21 @@ mod tests {
     }
 
     #[test]
+    fn a_load_test_leaves_no_event() {
+        let mut store = Store::open_in_memory().unwrap();
+        let account = store.bench_accounts(1).unwrap()[0];
+        (store.events())
+            .record(EventKind::RareDrop, Some(account), &json!({}))
+            .unwrap();
+        let public = [EventKind::RareDrop];
+        let during = store.events().shown_after(0, &public, 9).unwrap();
+        assert_eq!(during.events, []);
+        store.wipe_bench_accounts().unwrap();
+        let after = store.events().shown_after(0, &public, 9).unwrap();
+        assert_eq!(after.events, []);
+    }
+
+    #[test]
     fn events_are_kept_as_long_as_their_kind() {
         let mut store = Store::open_in_memory().unwrap();
         let one = sign_up(&mut store, "ZqOne", false);

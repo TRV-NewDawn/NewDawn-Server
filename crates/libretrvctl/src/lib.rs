@@ -9,6 +9,7 @@ use std::fs;
 use std::io::{self, BufRead, IsTerminal, Read, Write};
 use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use clap::Parser;
 use libretrv_admin::results::{
@@ -36,6 +37,7 @@ use libretrv_admin::{
     ClaimsGrantParams, ClubParams, CraftingSkillParams, DailySetParams, GardenAgeParams,
     GoldenThreadParams, MetricsSetParams, RestedSetParams, TomeSetParams,
 };
+use libretrv_admin::{BENCH_MINUTES_MAX, BenchSetParams, BenchShowParams, BenchStatus};
 use libretrv_admin::{CurrencyName, PvpOpenParams, StoreGrantParams, WalletGrantParams};
 use libretrv_admin::{ListingStateName, MarketCancelParams, MarketListParams};
 use libretrv_admin::{TelemetryExportParams, TelemetryReportParams, TelemetrySection};
@@ -46,14 +48,14 @@ use serde_json::Value;
 pub use cli::Cli;
 use cli::{
     AccountCommand, AdminCommand, AdventuresCommand, ApiCommand, AuditCommand, AuthCommand,
-    BadgesCommand, BoardsCommand, CaptchaCommand, ChallengeCommand, ClaimsCommand, ClubCommand,
-    CollectionCommand, Command, CornerstoneCommand, CraftingCommand, DailyCommand, DungeonCommand,
-    GardenCommand, GearCommand, GemCommand, GoldenThreadCommand, ImportCommand, IncludeArg,
-    InviteCommand, ItemCommand, LevelCommand, ListingStateArg, MailCommand, MarketCommand,
-    MasteryCommand, MetricsCommand, MobCommand, ModCommand, MuteChannelArg, OnOff, PuppetCommand,
-    PvpCommand, RedeemCommand, RestedCommand, RoleArg, SecurityArg, ServerCommand, SignupArg,
-    StoreCommand, TelemetryCommand, TitlesCommand, TomeCommand, TradeCommand, WalletCommand,
-    WorldCommand, XpCommand,
+    BadgesCommand, BenchCommand, BoardsCommand, CaptchaCommand, ChallengeCommand, ClaimsCommand,
+    ClubCommand, CollectionCommand, Command, CornerstoneCommand, CraftingCommand, DailyCommand,
+    DungeonCommand, GardenCommand, GearCommand, GemCommand, GoldenThreadCommand, ImportCommand,
+    IncludeArg, InviteCommand, ItemCommand, LevelCommand, ListingStateArg, MailCommand,
+    MarketCommand, MasteryCommand, MetricsCommand, MobCommand, ModCommand, MuteChannelArg, OnOff,
+    PuppetCommand, PvpCommand, RedeemCommand, RestedCommand, RoleArg, SecurityArg, ServerCommand,
+    SignupArg, StoreCommand, TelemetryCommand, TitlesCommand, TomeCommand, TradeCommand,
+    WalletCommand, WorldCommand, XpCommand,
 };
 
 /// Success.
@@ -152,6 +154,13 @@ enum Plan {
     /// `auth mail set` and `auth captcha set`: the request, its secret still to be read from the
     /// input.
     Secret { request: Request },
+    /// `bench run`: the test at its first head count, all of them in turn, and the seconds
+    /// measured at each.
+    Bench {
+        start: BenchSetParams,
+        players: Vec<u32>,
+        hold: u32,
+    },
 }
 
 /// What a resolved item goes into.
@@ -318,6 +327,11 @@ where
             print_result(&mut io.out, &mut io.err, cli.json, &request, &value)?;
             Ok(())
         }
+        Plan::Bench {
+            start,
+            players,
+            hold,
+        } => bench(&cli.socket, io, cli.json, start, (players, hold)).await,
         Plan::Ticket { request, output } => {
             let value = call(&mut client, &request).await?;
             let issued: libretrv_admin::results::IssuedTicket =
@@ -454,6 +468,144 @@ fn read_secret<O, E: Write, R: BufRead>(
     if !line.is_empty() {
         let typed = libretrv_admin::Secret::new(line);
         *secret = Some(typed.map_err(|error| Failure::Usage(error.to_string()))?);
+    }
+    Ok(())
+}
+
+/// How often `bench run` looks how many players are in.
+const BENCH_POLL: Duration = Duration::from_millis(500);
+/// The longest it waits for a step's players to be in: a world past its limit takes them ever
+/// slower.
+const BENCH_ENTER: Duration = Duration::from_secs(60);
+
+/// `bench run`: each head count of `players` in turn, measured for `hold` seconds and printed. The
+/// players leave at the end, on an error and on Ctrl-C.
+async fn bench<O, E, R>(
+    socket: &Path,
+    io: &mut Io<O, E, R>,
+    json: bool,
+    start: BenchSetParams,
+    (players, hold): (Vec<u32>, u32),
+) -> Result<(), Failure>
+where
+    O: Write,
+    E: Write,
+    R: BufRead,
+{
+    let connect = || AdminClient::connect(socket);
+    let mut client = connect().await.map_err(Failure::Connect)?;
+    let running = call(&mut client, &Request::BenchShow(BenchShowParams::default())).await?;
+    if !running["world"].is_null() {
+        return Err(Failure::Usage(
+            "a load test runs already; `trvctl bench stop` ends it".to_owned(),
+        ));
+    }
+    call(&mut client, &Request::BenchSet(start)).await?;
+    let mut results = Vec::new();
+    let stepped = tokio::select! {
+        stepped = bench_steps(&mut client, io, json, (&players, hold), &mut results) => stepped,
+        _ = tokio::signal::ctrl_c() => {
+            writeln!(io.err, "stopping: the players leave")?;
+            Ok(())
+        }
+    };
+    // A connection of its own: a call the interrupt cut short may still answer on the other.
+    let mut client = connect().await.map_err(Failure::Connect)?;
+    call(&mut client, &Request::BenchStop).await?;
+    if json {
+        serde_json::to_writer_pretty(&mut io.out, &results)
+            .map_err(|error| Failure::Output(error.into()))?;
+        writeln!(io.out)?;
+    }
+    stepped
+}
+
+async fn bench_status(
+    client: &mut AdminClient,
+    seconds: Option<u32>,
+) -> Result<BenchStatus, Failure> {
+    let value = call(client, &Request::BenchShow(BenchShowParams { seconds })).await?;
+    serde_json::from_value(value).map_err(|error| Failure::Output(error.into()))
+}
+
+/// The test once it measured `hold` seconds of the players it has, or as far as it got when a world
+/// past its limit takes longer than [`BENCH_ENTER`] over it.
+async fn bench_measured(client: &mut AdminClient, hold: u32) -> Result<BenchStatus, Failure> {
+    let over = Instant::now() + BENCH_ENTER + Duration::from_secs(u64::from(hold));
+    loop {
+        let now = bench_status(client, Some(hold)).await?;
+        let seconds = now.window.as_ref().map_or(0.0, |window| window.seconds);
+        // The readings are a second apart, give or take.
+        if seconds > f64::from(hold) - 0.5 || Instant::now() >= over {
+            return Ok(now);
+        }
+        tokio::time::sleep(BENCH_POLL).await;
+    }
+}
+
+/// The test once it has `players`, no more can enter, or [`BENCH_ENTER`] is over.
+async fn bench_entered(client: &mut AdminClient, players: u32) -> Result<BenchStatus, Failure> {
+    let over = Instant::now() + BENCH_ENTER;
+    loop {
+        let now = bench_status(client, None).await?;
+        if now.players == players || now.trouble.is_some() || Instant::now() >= over {
+            return Ok(now);
+        }
+        tokio::time::sleep(BENCH_POLL).await;
+    }
+}
+
+async fn bench_steps<O, E, R>(
+    client: &mut AdminClient,
+    io: &mut Io<O, E, R>,
+    json: bool,
+    (players, hold): (&[u32], u32),
+    results: &mut Vec<BenchStatus>,
+) -> Result<(), Failure>
+where
+    O: Write,
+    E: Write,
+    R: BufRead,
+{
+    if !json {
+        render::bench_header(&mut io.out)?;
+        io.out.flush()?;
+    }
+    for (step, &players) in players.iter().enumerate() {
+        // The test started at the first.
+        if step > 0 {
+            let set = BenchSetParams {
+                players,
+                ..BenchSetParams::default()
+            };
+            call(client, &Request::BenchSet(set)).await?;
+        }
+        let now = bench_entered(client, players).await?;
+        // Those that got in are measured, and the run ends with them.
+        let short = (now.players != players && now.trouble.is_none()).then_some(now.players);
+        if let Some(got) = short {
+            let set = BenchSetParams {
+                players: got.max(1),
+                ..BenchSetParams::default()
+            };
+            call(client, &Request::BenchSet(set)).await?;
+            bench_entered(client, got.max(1)).await?;
+        }
+        let done = bench_measured(client, hold).await?;
+        if !json {
+            render::bench_row(&mut io.out, &done)?;
+            io.out.flush()?;
+        }
+        let trouble = done.trouble.as_deref().map(render::clean);
+        let slow = short.map(|got| {
+            let waited = BENCH_ENTER.as_secs();
+            format!("{got} of {players} got in within {waited} s")
+        });
+        results.push(done);
+        if let Some(why) = slow.or(trouble) {
+            writeln!(io.err, "no more players can enter: {why}")?;
+            break;
+        }
     }
     Ok(())
 }
@@ -1104,6 +1256,44 @@ fn plan(command: Command) -> Result<Plan, Failure> {
             name,
             visible,
         }),
+        Command::Bench(verb) => match verb {
+            BenchCommand::Run {
+                world,
+                players,
+                hold,
+                crowd,
+            } => {
+                // Long enough for every step, its players' way in and out included.
+                let steps = u32::try_from(players.len()).unwrap_or(u32::MAX);
+                let minutes = steps.saturating_mul(hold + 75) / 60 + 1;
+                let start = BenchSetParams {
+                    players: players[0],
+                    world: Some(world),
+                    activity: crowd.activity,
+                    hidden: crowd.hidden,
+                    minutes: Some(minutes.min(BENCH_MINUTES_MAX)),
+                };
+                return Ok(Plan::Bench {
+                    start,
+                    players,
+                    hold,
+                });
+            }
+            BenchCommand::Set {
+                players,
+                world,
+                minutes,
+                crowd,
+            } => Request::BenchSet(BenchSetParams {
+                players,
+                world,
+                activity: crowd.activity,
+                hidden: crowd.hidden,
+                minutes,
+            }),
+            BenchCommand::Show { seconds } => Request::BenchShow(BenchShowParams { seconds }),
+            BenchCommand::Stop => Request::BenchStop,
+        },
         Command::Puppet(PuppetCommand::List) => Request::PuppetList,
         Command::Puppet(PuppetCommand::Status { puppet }) => {
             Request::PuppetStatus(PuppetParams { puppet })
@@ -2155,6 +2345,9 @@ fn print_result(
             show(out, err, value, render::puppet)
         }
         Request::PuppetRemove(_) => show(out, err, value, render::puppet_removed),
+        Request::BenchSet(_) | Request::BenchShow(_) | Request::BenchStop => {
+            show(out, err, value, render::bench)
+        }
         Request::PuppetList => show(out, err, value, |out, list: &Vec<PuppetStatus>| {
             render::puppets(out, list)
         }),

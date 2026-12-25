@@ -12,8 +12,9 @@ use crate::ids::AccountId;
 use crate::ts::{self, Ts};
 
 /// Whether account `a` may be shown at all at `?1`: named, let in, whole, not banned
-/// and not about to be erased.
+/// not about to be erased and none of the load test's.
 const SHOWABLE: &str = "coalesce(a.display_name, '') <> '' AND a.allowed = 1
+    AND a.glyph_account_id NOT LIKE 'bench:%'
     AND NOT EXISTS (SELECT 1 FROM account_logins l WHERE l.account_id = a.id
         AND (l.approved = 0 OR l.provisional_until IS NOT NULL))
     AND NOT EXISTS (SELECT 1 FROM sanctions b WHERE b.account_id = a.id AND b.kind = 'ban'
