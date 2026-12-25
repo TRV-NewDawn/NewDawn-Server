@@ -860,7 +860,7 @@ fn first_login(ups: &SignUps, joining: bool) -> String {
         None => "<li>Start TRV from the LibreTRV launch kit your admin gave you.</li>".to_owned(),
     };
     let new_login = "<li>Type a new login name (3 to 24 letters, digits, _ - .) and password \
-         (8 or more characters) in the game&#39;s login window.</li>";
+         (8 or more characters, not an easily guessed one) in the game&#39;s login window.</li>";
     let mut title = "Your first login in the game";
     let steps = if game.open {
         format!("{start}{new_login}<li>Type the name you want in game in the box that opens.</li>")

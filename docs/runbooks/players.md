@@ -115,6 +115,16 @@ system service, `deploy/system-service.md` has the commands in order.
    gives a one-use code that the player types in the box after a new username and password.
    `trvctl account password-reset <account>` gives the same kind of code for a forgotten
    password (one day by default). With the web page's sign-up on both also work at `/join`.
+   A player whose account has an email address needs no code: once the mail server is tested and
+   `auth.public_url` is set, `/forgot` mails its login name and a link that sets a new password for
+   30 minutes. An address of the internet may ask 5 times an hour, an account gets 3 of these mails
+   an hour and 6 a day, and all accounts together 60 an hour. A new password may be neither a common
+   one nor close to the account's names, wherever it is set. The game's login window can only say that the
+   login failed; trvd's log has the reason.
+
+   A mail that nobody waits for (these links, and the ones that tell a player its password, 2FA,
+   address or account changed) is kept in trvd's database and tried again for a day when the mail
+   server does not take it. What became of each mail stays for 30 days, without its address or text.
 6. On the web page a player signs in with its login name and password. It sees its account and its
    game logins, signs out everywhere, changes its In-Game Name, its password and its email address,
    downloads its data and deletes its account. It cannot delete the account while it plays or while

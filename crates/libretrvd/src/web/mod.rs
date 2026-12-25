@@ -593,9 +593,13 @@ async fn begin_sign_up(
         .store
         .call(move |store| identity::may_begin_sign_up(store, rules, now))
         .await;
-    let weak = password::refusal(typed, &[login_name, &shared.auth.name]).is_some();
-    let fits = libretrv_store::auth::is_login_name(login_name) && !weak;
-    if !matches!(may, Ok(Ok(true))) || !fits || web.sign_ups.full(client, Instant::now()) {
+    let weak = password::refusal(typed, &[login_name, &shared.auth.name]);
+    let fits = libretrv_store::auth::is_login_name(login_name);
+    let may = matches!(may, Ok(Ok(true))) && fits;
+    if let Some(why) = weak.as_ref().filter(|_| may) {
+        info!(peer = %client, %why, "login endpoint: a sign-up's password refused");
+    }
+    if !may || weak.is_some() || web.sign_ups.full(client, Instant::now()) {
         // The same work as a wrong password.
         web.verify(typed, None).await;
         web.failures.note(client, Instant::now());
@@ -631,16 +635,16 @@ async fn reset(
     typed: &str,
 ) -> Option<Response> {
     let key = shared.auth.ticket_key.clone()?;
-    let refused = account::password_refusal(shared, login, typed).await;
-    if !matches!(refused, Ok(None)) {
-        return None;
-    }
     let (account, now) = (login.account, time::OffsetDateTime::now_utc());
     let pending = shared
         .store
         .call(move |store| store.auth().has_setup_code(Some(account), now))
         .await;
     if !matches!(pending, Ok(Ok(true))) {
+        return None;
+    }
+    if let Some(why) = account::password_refusal(shared, login, typed).await.ok()? {
+        info!(peer = %client, %account, %why, "login endpoint: a reset's new password refused");
         return None;
     }
     let hash = web.hash(typed).await?;
