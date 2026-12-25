@@ -216,6 +216,17 @@ fn player() -> Value {
     })
 }
 
+/// What a person reads in an answer: its sentence, or a card's title, text and footer.
+fn reads(answer: &Value) -> String {
+    let card = &answer["embeds"][0];
+    if card.is_null() {
+        return answer["content"].as_str().unwrap().to_owned();
+    }
+    let part = |part: &Value| part.as_str().unwrap_or_default().to_owned();
+    let (title, text) = (part(&card["title"]), part(&card["description"]));
+    format!("{title}\n{text}\n{}", part(&card["footer"]["text"]))
+}
+
 /// Types the command `name` over a gateway of the test's own; returns what the bot answered.
 fn typed(discord: &StandIn, bot: &Bot, name: &str, value: Option<&str>) -> Asked {
     let options: Vec<Value> = value
@@ -240,14 +251,16 @@ fn commands_answer_without_formatting_or_mentions_of_players() {
     let discord = StandIn::start(nothing);
     let trove = StandIn::start(|asked| match asked.line.as_str() {
         "GET /api/v1/players/Zq%5FOne" | "GET /api/v1/players/Zq_One" => (200, player()),
-        "GET /api/v1/market?per_page=10&name=zq%20ore" => (
+        "GET /api/v1/market?per_page=10&page=1&name=zq%20ore" => (
             200,
             json!({"total": 12, "items": [{
                 "item": "zq/ore", "name": "Zq *Ore*", "currency": "flux", "currency_name": "Flux",
                 "listings": 2, "count": 1500, "lowest_each": 2.5, "average_each": 3.0,
             }]}),
         ),
-        "GET /api/v1/market?per_page=10&name=none" => (200, json!({"total": 0, "items": []})),
+        "GET /api/v1/market?per_page=10&page=1&name=none" => {
+            (200, json!({"total": 0, "items": []}))
+        }
         "GET /api/v1/events?days=7&per_page=20" => (
             200,
             json!({"items": [
@@ -263,9 +276,17 @@ fn commands_answer_without_formatting_or_mentions_of_players() {
                 {"id": 3, "name": "Zq Deeds"},
             ]}),
         ),
-        "GET /api/v1/boards/1?per_page=10" | "GET /api/v1/boards/3?per_page=10" => (
+        "GET /api/v1/boards/1?per_page=10&page=1" => (
             200,
-            json!({"items": [{"position": 1, "rank": 1, "id": 5, "name": "Zq_One", "score": 1234567.0}]}),
+            json!({"board": {"name": "Zq Mastery"}, "total": 1, "items": [{"position": 1, "rank": 1, "id": 5, "name": "Zq_One", "score": 1234567.0}]}),
+        ),
+        "GET /api/v1/boards/3?per_page=10&page=1" => (
+            200,
+            json!({
+                "board": {"name": "Zq Deeds", "lowest_first": true}, "total": 11,
+                "period_ends_at": "1970-01-01T00:01:00Z",
+                "items": [{"position": 1, "rank": 1, "id": 5, "name": "Zq_One", "score": 83.4}],
+            }),
         ),
         _ => (404, json!({"error": "not_found", "message": "x"})),
     });
@@ -275,13 +296,13 @@ fn commands_answer_without_formatting_or_mentions_of_players() {
         assert!(!answered.headers.contains_key("authorization"));
         let answered = answered.json();
         assert_eq!(answered["allowed_mentions"], json!({"parse": []}));
-        answered["content"].as_str().unwrap().to_owned()
+        reads(&answered)
     };
     let shown = says("player", Some("Zq_One"));
     for part in [
-        "**Zq\\_One**",
-        "Mastery 250, Geode mastery 9",
-        "Power rank 41,234",
+        "Zq\\_One\n",
+        "Mastery **250**, Geode mastery **9**",
+        "Power rank **41,234**",
         "Club: \\*\\*Zq\\*\\* \\@everyone \\<\\@1\\>",
         "- Knight level 30",
     ] {
@@ -295,12 +316,16 @@ fn commands_answer_without_formatting_or_mentions_of_players() {
     assert!(says("player", None).contains("/link"));
     let price = says("price", Some("zq ore"));
     assert!(price.contains("**Zq \\*Ore\\***: from 2.50 Flux each, 3 on average, 1,500 for sale"));
-    assert!(price.contains("and 11 more"));
+    assert!(price.contains("Page 1 of 2"));
     assert_eq!(says("price", Some("none")), "Nobody sells none right now.");
-    assert_eq!(says("event", None), "**Zq Fest** is on until <t:60:f>");
+    assert_eq!(
+        says("event", None),
+        "Events\n## On now\n**Zq Fest**\nuntil <t:60:f>\n"
+    );
     // A whole name wins over a part of others.
-    assert!(says("top", Some("zq mastery")).ends_with("1\\. Zq\\_One: 1,234,567"));
-    assert!(says("top", Some("deeds")).starts_with("**Zq Deeds**"));
+    assert!(says("top", Some("zq mastery")).contains("1\\. **Zq\\_One**: 1,234,567"));
+    let deeds = says("top", Some("deeds"));
+    assert!(deeds.starts_with("Zq Deeds\n1\\. **Zq\\_One**: 1:23\nStarts again <t:60:f>"));
     assert!(says("top", None).starts_with("Which one? Zq Mastery, "));
 }
 
@@ -1076,4 +1101,152 @@ fn each_command_of_the_staff_asks_discord_for_its_permission() {
         }
     }
     assert!(moderation::described(&[]).is_empty());
+}
+
+/// Sends an interaction of the kind `kind`; returns what the bot called back with.
+fn acts(discord: &StandIn, bot: &Bot, kind: u64, data: &Value) -> (String, Value) {
+    let key = format!("key{}", discord.asked.lock().unwrap().len());
+    bot.commands.take(json!({
+        "id": "40", "type": kind, "token": key, "guild_id": "20",
+        "member": {"user": {"id": USER.to_string()}}, "data": data,
+    }));
+    let called = discord.wait_for(&format!("POST /interactions/40/{key}/callback"));
+    (key, called.json())
+}
+
+#[test]
+fn a_button_turns_the_page_and_a_made_up_one_does_nothing() {
+    let discord = StandIn::start(nothing);
+    let trove = StandIn::start(|asked| {
+        let board = json!({"id": 3, "name": "Zq Deeds"});
+        match asked.line.as_str() {
+            "GET /api/v1/boards/3?per_page=10&page=2" => (
+                200,
+                json!({"board": board, "total": 21, "items": [
+                    {"position": 11, "name": "Zq_Two", "score": 5.0},
+                ]}),
+            ),
+            "GET /api/v1/market?per_page=10&page=2&name=a%3Ab" => (
+                200,
+                json!({"total": 11, "items": [{"name": "Zq", "currency": "flux"}]}),
+            ),
+            _ => (404, json!({"error": "not_found"})),
+        }
+    });
+    let bot = bot(&discord, &trove, json!({}));
+    let press = |id: &str| {
+        let (key, called) = acts(&discord, &bot, 3, &json!({"custom_id": id}));
+        assert_eq!(called, json!({"type": 6}));
+        format!("PATCH /webhooks/10/{key}/messages/@original")
+    };
+    let turned = discord.wait_for(&press("top:2:3")).json();
+    assert!(reads(&turned).contains("11\\. **Zq\\_Two**: 5"));
+    let buttons = &turned["components"][0]["components"];
+    assert_eq!(buttons[0]["custom_id"], "top:1:3");
+    assert_eq!(buttons[1]["custom_id"], "top:3:3");
+    let turned = discord.wait_for(&press("price:2:a:b")).json();
+    assert_eq!(
+        turned["components"][0]["components"][0]["custom_id"],
+        "price:1:a:b"
+    );
+
+    let made_up = ["top:0:3", "top:2:../me", "me:1:3", "", "top:2:9"].map(press);
+    std::thread::sleep(Duration::from_millis(300));
+    for answer in made_up {
+        assert!(discord.got(&answer).is_empty(), "{answer}");
+    }
+}
+
+#[test]
+fn what_is_typed_gets_suggestions_without_asking_the_server_each_time() {
+    let discord = StandIn::start(nothing);
+    let trove = StandIn::start(|asked| match asked.line.as_str() {
+        "GET /api/v1/boards" => (
+            200,
+            json!({"boards": [{"name": "Old Zq"}, {"name": "Zq Deeds"}, {"name": "Other"}]}),
+        ),
+        "GET /api/v1/market?per_page=100&page=1" => (
+            200,
+            json!({"total": 2, "items": [{"name": "Zq Ore"}, {"name": "Zq Ore"}, {"name": null}]}),
+        ),
+        "GET /api/v1/players?name=zqo" => (
+            200,
+            json!({"items": [{"name": "ZqOne"}, {"name": "ZqOther"}]}),
+        ),
+        _ => (404, json!({"error": "not_found"})),
+    });
+    let bot = bot(&discord, &trove, json!({}));
+    let suggests = |name: &str, typed: &str| {
+        let options = json!([{"name": "x", "value": typed, "focused": true}]);
+        let data = json!({"name": name, "options": options});
+        let (_, called) = acts(&discord, &bot, 4, &data);
+        assert_eq!(called["type"], 8);
+        let choices = called["data"]["choices"].as_array().unwrap().clone();
+        let names = choices
+            .iter()
+            .map(|choice| choice["value"].as_str().unwrap().to_owned());
+        names.collect::<Vec<_>>()
+    };
+    for typed in ["z", "zq"] {
+        assert_eq!(suggests("top", typed), ["Zq Deeds", "Old Zq"]);
+    }
+    assert_eq!(suggests("price", "ore"), ["Zq Ore"]);
+    assert!(suggests("player", "zq").is_empty());
+    assert_eq!(suggests("player", "zqo"), ["ZqOne", "ZqOther"]);
+    assert_eq!(suggests("player", "zqon"), ["ZqOne"]);
+    assert!(suggests("player", "@@@").is_empty());
+    assert_eq!(trove.got("GET /api/v1/boards").len(), 1);
+    assert_eq!(trove.got("GET /api/v1/players").len(), 2);
+}
+
+#[test]
+fn the_status_tells_what_works() {
+    let discord = StandIn::start(nothing);
+    let trove = StandIn::start(|asked| match asked.line.as_str() {
+        "GET /api/v1/status" => (
+            200,
+            json!({"name": "Zq", "build": "zq-1", "players_online": 3, "started_at": "1970-01-01T00:01:00Z"}),
+        ),
+        "GET /api/v1/status/parts" => (
+            200,
+            json!({"parts": [
+                {"part": "game", "state": "up", "since": null},
+                {"part": "downloads", "state": "down", "since": "1970-01-01T00:01:00Z"},
+                {"part": "mail", "state": "unknown", "since": null},
+            ]}),
+        ),
+        _ => (404, json!({})),
+    });
+    let mut bot = bot(&discord, &trove, json!({}));
+    let said = reads(&typed(&discord, &bot, "status", None).json());
+    for part in [
+        "Something is wrong with Zq",
+        "The game works",
+        "Downloading does not work since <t:60:f>",
+        "Mail could not be checked",
+        "Players online: **3**",
+        "Build zq-1",
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+
+    // Without the part that is down all is well.
+    let mut config = bot.config.discord.clone();
+    config.status_parts = vec!["game".to_owned()];
+    bot.discord = Arc::new(Discord::new(&config).unwrap());
+    bot.commands = Arc::new(Commands::new(
+        Arc::clone(&bot.discord),
+        Arc::clone(&bot.trove),
+        Arc::clone(&bot.links),
+    ));
+    let said = reads(&typed(&discord, &bot, "status", None).json());
+    assert!(
+        said.starts_with("Zq is up") && !said.contains("Downloading"),
+        "{said}"
+    );
+
+    let trove = StandIn::start(|_| (500, json!({})));
+    let gone = self::bot(&discord, &trove, json!({}));
+    let said = reads(&typed(&discord, &gone, "status", None).json());
+    assert!(said.starts_with("The server does not answer"));
 }

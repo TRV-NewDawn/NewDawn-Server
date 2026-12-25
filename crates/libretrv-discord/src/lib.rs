@@ -6,6 +6,7 @@
 //! strangers and no port is opened.
 
 pub mod alerts;
+mod card;
 pub mod commands;
 pub mod config;
 pub mod discord;

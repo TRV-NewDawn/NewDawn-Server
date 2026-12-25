@@ -9,8 +9,11 @@ trvd's database, admin socket or files.
 | `/player name` | A player whose profile is public; without a name your own, once linked |
 | `/price item` | What the Marketplace asks for an item |
 | `/event` | The events that are on or start within a week |
-| `/top board` | The first ten of a leaderboard |
+| `/top board` | A leaderboard, ten places on a page |
+| `/status` | Whether the server's parts work, and how many play |
 | `/link`, `/unlink` | Links your Discord account to your player, or ends that |
+
+It suggests names while one types, and long answers have buttons for the next page.
 
 It can also [guard the Discord server](#the-guard) against spammers and raids, and has [commands for its
 staff](#moderation). Both are off until `bot.yaml` turns them on.
@@ -138,6 +141,12 @@ Off until `moderation.commands` in `bot.yaml` names them. Only the one who types
 - `/purge` leaves pinned messages, and those older than 14 days.
 - `/lock` keeps everyone from writing but the roles that the channel itself allows to, so moderators without such a rule
   cannot write there either. `/unlock` opens only what `/lock` closed.
+
+## What `/status` tells
+
+`discord.status_parts` in `bot.yaml` names the parts of the server's own status page that it shows: `game`, `sign_in`,
+`downloads` and `mail`. trvd looks at them itself, so leave out one that trvd cannot reach from where it runs, or it always
+reads as down.
 
 ## Limits
 

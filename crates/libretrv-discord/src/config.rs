@@ -178,8 +178,18 @@ pub struct DiscordConfig {
     /// The slash commands it answers; all of them when absent.
     #[serde(default = "all_commands")]
     pub commands: Vec<String>,
+    /// The parts of the server that `/status` tells of ([`PARTS`]).
+    #[serde(default = "all_parts")]
+    pub status_parts: Vec<String>,
     #[serde(default = "discord_api")]
     pub api: String,
+}
+
+/// What the server looks at in itself, as `/api/v1/status/parts` calls it.
+pub const PARTS: [&str; 4] = ["game", "sign_in", "downloads", "mail"];
+
+fn all_parts() -> Vec<String> {
+    PARTS.map(str::to_owned).to_vec()
 }
 
 fn discord_api() -> String {
@@ -337,6 +347,13 @@ impl Config {
                 crate::commands::NAMES.join(", ")
             ));
         }
+        let parts = &self.discord.status_parts;
+        if let Some(part) = parts.iter().find(|part| !PARTS.contains(&part.as_str())) {
+            return wrong(format!(
+                "discord.status_parts: {part} is no part; they are {}",
+                PARTS.join(", ")
+            ));
+        }
         let address = &self.trove.address;
         if !(address.starts_with("http://") || address.starts_with("https://")) {
             return wrong("trove.address must be http:// or https://".to_owned());
@@ -429,13 +446,16 @@ mod tests {
 
     #[test]
     fn commands_are_chosen() {
-        let few = EXAMPLE.replace("[player, price, event, top, link, unlink]", "[event]");
+        let few = EXAMPLE.replace(
+            "[player, price, event, top, status, link, unlink]",
+            "[event]",
+        );
         let few = Config::parse(&few).unwrap().discord.commands;
         let told = crate::commands::described(&few);
         assert_eq!(told.as_array().unwrap().len(), 1);
         assert_eq!(told[0]["name"], "event");
         let all = crate::commands::described(&all_commands());
-        assert_eq!(all.as_array().unwrap().len(), 6);
+        assert_eq!(all.as_array().unwrap().len(), 7);
     }
 
     #[test]
@@ -465,6 +485,7 @@ mod tests {
             ("https://trv.example.org", "http://trv.example.org"),
             ("state:", "stat:"),
             ("[player, price,", "[player, prize,"),
+            ("[game, sign_in,", "[game, sign_on,"),
         ] {
             assert!(EXAMPLE.contains(from), "{from}");
             assert!(Config::parse(&EXAMPLE.replace(from, to)).is_err(), "{to}");

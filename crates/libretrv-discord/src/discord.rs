@@ -10,6 +10,7 @@ use time::format_description::well_known::Rfc3339;
 use ureq::Agent;
 use zeroize::Zeroizing;
 
+use crate::card::Reply;
 use crate::config::{ConfigError, DiscordConfig, Snowflake, secret};
 use crate::trove::encoded;
 use crate::{http, lock};
@@ -44,6 +45,7 @@ pub struct Discord {
     named: String,
     application: Snowflake,
     guild: Snowflake,
+    parts: Vec<String>,
     /// Until when a route may not be asked.
     waits: Mutex<HashMap<String, Instant>>,
 }
@@ -124,7 +126,7 @@ fn stamp(at: i64) -> Option<String> {
 }
 
 /// The one way a message is made: it mentions nobody.
-fn message(text: &str) -> Value {
+pub(crate) fn message(text: &str) -> Value {
     json!({
         "content": text,
         "flags": NO_PREVIEWS,
@@ -154,6 +156,7 @@ impl Discord {
             ),
             application: config.application,
             guild: config.guild,
+            parts: config.status_parts.clone(),
             waits: Mutex::default(),
         })
     }
@@ -165,6 +168,11 @@ impl Discord {
     #[must_use]
     pub fn guild(&self) -> Snowflake {
         self.guild
+    }
+
+    /// Whether `/status` tells of `part`.
+    pub(crate) fn shows(&self, part: &str) -> bool {
+        self.parts.iter().any(|shown| shown == part)
     }
 
     pub(crate) fn api(&self) -> &str {
@@ -285,10 +293,31 @@ impl Discord {
         self.ask("POST", &path, Some(&body)).map(|_| ())
     }
 
-    /// Puts `text` in the place of that.
-    pub(crate) fn answer(&self, key: &str, text: &str) -> Result<(), DiscordError> {
+    /// Tells the one who pressed a button that its message changes.
+    pub(crate) fn pressed(&self, id: &str, key: &str) -> Result<(), DiscordError> {
+        let path = format!("/interactions/{id}/{key}/callback");
+        self.ask("POST", &path, Some(&json!({ "type": 6 })))
+            .map(|_| ())
+    }
+
+    /// Offers `choices` to one who is typing.
+    pub(crate) fn suggest(
+        &self,
+        id: &str,
+        key: &str,
+        choices: &[String],
+    ) -> Result<(), DiscordError> {
+        let path = format!("/interactions/{id}/{key}/callback");
+        let choices = choices.iter();
+        let choices = choices.map(|choice| json!({ "name": choice, "value": choice }));
+        let body = json!({ "type": 8, "data": { "choices": choices.collect::<Vec<_>>() } });
+        self.ask("POST", &path, Some(&body)).map(|_| ())
+    }
+
+    /// Puts `reply` in the place of that.
+    pub(crate) fn answer(&self, key: &str, reply: &Reply) -> Result<(), DiscordError> {
         let path = format!("/webhooks/{}/{key}/messages/@original", self.application);
-        self.ask("PATCH", &path, Some(&message(text))).map(|_| ())
+        self.ask("PATCH", &path, Some(&reply.message())).map(|_| ())
     }
 
     /// Who has which place in the server, as it is now.

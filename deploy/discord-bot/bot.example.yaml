@@ -9,7 +9,9 @@ discord:
   # The page that the bot names itself with to Discord: your server's website.
   page: https://trv.example.org
   # The slash commands it answers. An empty list leaves the alerts alone.
-  commands: [player, price, event, top, link, unlink]
+  commands: [player, price, event, top, status, link, unlink]
+  # The parts of the server that /status tells of.
+  status_parts: [game, sign_in, downloads, mail]
 
 trove:
   # trvd's web endpoint (listen.auth) as the bot's container reaches it.

@@ -124,7 +124,7 @@ impl Links {
             let Some(said) = links.wait_for(user, mine, &device, interval, until) else {
                 return;
             };
-            if let Err(error) = links.discord.answer(&key, &said) {
+            if let Err(error) = links.discord.answer(&key, &said.into()) {
                 warn!(%error, "how a link ended was not told");
             }
         });
