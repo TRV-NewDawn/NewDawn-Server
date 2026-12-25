@@ -1181,6 +1181,21 @@ pub(crate) fn api_app_issued(
     }
 }
 
+/// `api new-key`.
+pub(crate) fn api_openid_key(
+    out: &mut dyn Write,
+    made: &libretrv_admin::ApiOpenIdKey,
+) -> io::Result<()> {
+    writeln!(out, "new key {}", clean(&made.key))?;
+    match &made.old_until {
+        Some(until) => writeln!(out, "the old one stays on the list until {until}"),
+        None => writeln!(
+            out,
+            "the old one is off the list; a website may keep its own copy for a while"
+        ),
+    }
+}
+
 /// `auth sessions`.
 pub(crate) fn tickets(
     out: &mut dyn Write,

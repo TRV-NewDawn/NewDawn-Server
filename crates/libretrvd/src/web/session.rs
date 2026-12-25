@@ -81,9 +81,15 @@ pub(crate) struct Session {
     csrf: [u8; 32],
     password: [u8; 32],
     signed_in: SignedIn,
+    age: Duration,
 }
 
 impl Session {
+    /// How long ago it was made.
+    pub(crate) fn age(&self) -> Duration {
+        self.age
+    }
+
     /// What it was made from.
     pub(crate) fn signed_in(&self) -> SignedIn {
         self.signed_in.clone()
@@ -163,6 +169,7 @@ impl WebSessions {
             csrf: session.csrf,
             password: session.password,
             signed_in: session.signed_in.clone(),
+            age: now.duration_since(session.created),
         })
     }
 

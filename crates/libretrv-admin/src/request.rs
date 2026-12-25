@@ -8,7 +8,7 @@ use serde_json::{Map, Value};
 use crate::access::PersonRole;
 use crate::api::{
     ApiAppAddParams, ApiAppEditParams, ApiAppLimitParams, ApiAppParams, ApiAppSecretParams,
-    ApiAppSwitchParams, ApiAppUsageParams, ApiSetParams,
+    ApiAppSwitchParams, ApiAppUsageParams, ApiOpenIdKeyParams, ApiSetParams,
 };
 use crate::grants::{GearType, GemAbility, GemElement, GemSize, StatGiven};
 use crate::types::{
@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 215] = [
+pub const METHODS: [&str; 216] = [
     "status",
     "server.metrics",
     "server.net",
@@ -333,6 +333,7 @@ pub const METHODS: [&str; 215] = [
     "api.requests",
     "api.request_answer",
     "api.app_verify",
+    "api.openid_key",
     "invite.reward",
     "invite.reward_set",
 ];
@@ -1238,6 +1239,10 @@ pub enum Request {
     /// [`ApiApp`](crate::ApiApp).
     #[serde(rename = "api.app_verify")]
     ApiAppVerify(crate::app_requests::ApiAppVerifyParams),
+    /// `api.openid_key`: make another key that signs players in on other websites; returns
+    /// [`ApiOpenIdKey`](crate::ApiOpenIdKey).
+    #[serde(rename = "api.openid_key")]
+    ApiOpenIdKey(ApiOpenIdKeyParams),
     /// `signups.numbers`: how many people signed up in each of the last weeks and how far they came;
     /// returns [`SignupNumbers`](crate::results::SignupNumbers).
     #[serde(rename = "signups.numbers")]
@@ -3949,6 +3954,7 @@ impl Request {
             Self::ApiRequests(_) => "api.requests",
             Self::ApiRequestAnswer(_) => "api.request_answer",
             Self::ApiAppVerify(_) => "api.app_verify",
+            Self::ApiOpenIdKey(_) => "api.openid_key",
             Self::SignupsNumbers => "signups.numbers",
             Self::AccountAbout(_) => "account.about",
             Self::ServerHealth(_) => "server.health",
@@ -4057,6 +4063,7 @@ impl Request {
             | Self::AppealsAnswer(_)
             | Self::ApiRequestAnswer(_)
             | Self::ApiAppVerify(_)
+            | Self::ApiOpenIdKey(_)
             | Self::AccountDeny(_)
             | Self::AccountAllowPending(_)
             | Self::AccountResetProfile(_)
@@ -6110,6 +6117,10 @@ mod tests {
                 json!({"method": "api.app_verify", "params": {"id": 1, "verified": true}}),
             ),
             (
+                Request::ApiOpenIdKey(ApiOpenIdKeyParams { drop_old: true }),
+                json!({"method": "api.openid_key", "params": {"drop_old": true}}),
+            ),
+            (
                 Request::SignupsNumbers,
                 json!({"method": "signups.numbers"}),
             ),
@@ -6452,6 +6463,7 @@ mod tests {
             "appeals.answer",
             "api.request_answer",
             "api.app_verify",
+            "api.openid_key",
             "admins.add",
             "admins.set",
             "admins.remove",

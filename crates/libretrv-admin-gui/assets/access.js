@@ -640,7 +640,8 @@ function appForm(scopes, again, now) {
       now ? null : { name: 'public', type: 'bool', label: 'It runs on players\' devices or in their browsers, so it can keep no secret', optional: true },
     ],
     build: ({ name, about, homepage, redirects, public: open, ...ticked }) => {
-      const asked = scopes.map((scope) => scope.name).filter((scope) => ticked[`see_${scope}`]);
+      const unseen = (now?.scopes || []).filter((held) => !scopes.some((scope) => scope.name === held));
+      const asked = [...unseen, ...scopes.map((scope) => scope.name).filter((scope) => ticked[`see_${scope}`])];
       if (!asked.length) throw new Error('Tick at least one thing it may ask for.');
       const facts = { name, about, homepage, redirects: redirects.split(/\s+/).filter(Boolean), scopes: asked };
       return now ? { ...facts, no_homepage: !homepage } : { ...facts, public: !!open };
@@ -650,6 +651,17 @@ function appForm(scopes, again, now) {
       return lost.length ? { title: `Take scopes from ${now.name}?`, text: `It can read no player's ${lost.join(', ')} any more, whoever allowed it.`, button: 'Save' } : null;
     } : undefined,
     done: now ? (a) => `${a.name} is saved.` : appShown, then: again,
+  };
+}
+
+function openIdKey() {
+  return {
+    title: 'New key', method: 'api.openid_key', submit: 'Make a new key',
+    text: 'Makes another key that signs players in. Websites take it by themselves.',
+    fields: [{ name: 'drop_old', type: 'bool', label: 'Someone else has the old key, so take it off the list at once', optional: true, help: 'A website may keep its own copy of the list for a while.' }],
+    build: ({ drop_old: drop }) => ({ drop_old: !!drop }),
+    confirm: ({ drop_old: drop }) => (drop ? { title: 'Drop the old key?', text: 'Sign-ins that are under way fail and have to start again.', button: 'Make a new key' } : null),
+    done: ({ key, old_until: until }) => facts([['New key', el('code', {}, key)], ['The old one is on the list until', until ? when(until) : 'it is off the list']]),
   };
 }
 
@@ -706,6 +718,7 @@ function apps() {
     section({ title: 'Apps', text: 'Only an app registered here can ask players for their data.' }, list.node),
     editor,
     can('api.requests') ? section({ title: 'Requests', text: 'Apps that players asked for on the website.' }, requests.node) : null,
+    can('api.openid_key') ? section({ title: 'Sign-in for other websites', text: 'An app that may ask for openid lets players sign in on its website with their account here.' }, actions(openIdKey())) : null,
     can('api.app_add') ? section({ title: 'Register an app' }, load(() => read('api.status'), ({ parts: all }) => form(appForm(all.filter((part) => part.scope), () => list.again())))) : null);
 }
 
@@ -731,5 +744,6 @@ export const places = [
   { title: 'Requests for an app', words: 'developer ask approve refuse oauth api third party', href: '#/access/apps', method: 'api.requests' },
   { title: 'Answer a request for an app', words: 'developer approve refuse', href: '#/access/apps', method: 'api.request_answer' },
   { title: 'Verify an app', words: 'developer trusted mark known maker', href: '#/access/apps', method: 'api.app_verify' },
+  { title: 'Make a new key for sign-ins on other websites', words: 'openid connect oidc rotate signing jwks login', href: '#/access/apps', method: 'api.openid_key' },
   { title: 'Register an app', words: 'oauth api client id secret developer third party', href: '#/access/apps', method: 'api.app_add' },
 ];

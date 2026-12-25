@@ -221,7 +221,7 @@ async fn anyone_reads_what_players_see_of_each_other() {
         }
     }
     let scopes = json(&get(endpoint, "/api/v1/scopes").await);
-    assert_eq!(scopes["scopes"].as_array().unwrap().len(), 12);
+    assert_eq!(scopes["scopes"].as_array().unwrap().len(), 13);
     let described = get(endpoint, "/api/v1/openapi.json").await;
     assert!(
         described
@@ -1314,4 +1314,273 @@ async fn a_hidden_player_has_no_page_and_no_link() {
     for path in ["/players", "/players/Newbie"] {
         assert_eq!(get(endpoint, path).await.status, 404, "{path}");
     }
+}
+
+/// What `token` says, once the key of `keys` that it names is found to have signed it.
+fn claims(token: &str, keys: &Value) -> Option<Value> {
+    use base64ct::{Base64UrlUnpadded, Encoding};
+    use rsa::BoxedUint;
+    use rsa::pkcs1v15::{Signature, VerifyingKey};
+    use rsa::signature::Verifier;
+
+    let read = |part: &str| Base64UrlUnpadded::decode_vec(part).unwrap();
+    let (text, signed) = token.rsplit_once('.').unwrap();
+    let (head, body) = text.split_once('.').unwrap();
+    let head: Value = serde_json::from_slice(&read(head)).unwrap();
+    assert_eq!(head["alg"], "RS256");
+    let keys = keys["keys"].as_array().unwrap();
+    let key = keys.iter().find(|key| key["kid"] == head["kid"])?;
+    let number = |name: &str| BoxedUint::from_be_slice_vartime(&read(key[name].as_str().unwrap()));
+    let key = rsa::PublicKey::new(number("n"), number("e")).unwrap();
+    let signed = Signature::try_from(&*read(signed)).unwrap();
+    let key = VerifyingKey::<sha2::Sha256>::new(key);
+    key.verify(text.as_bytes(), &signed).ok()?;
+    Some(serde_json::from_slice(&read(body)).unwrap())
+}
+
+async fn website<'h>(harness: &'h Harness, scopes: &[&str]) -> App<'h> {
+    let app = json!({
+        "name": "Zq forum",
+        "about": "A forum.",
+        "redirects": [BACK],
+        "scopes": scopes,
+        "public": false,
+    });
+    let issued: ApiAppIssued = admin(harness, "api.app_add", app).await;
+    App {
+        harness,
+        id: issued.app.client_id,
+        secret: issued.secret.unwrap(),
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_website_signs_a_player_in() {
+    let harness = server(true).await;
+    let endpoint = harness.auth_addr();
+    let app = website(&harness, &["openid", "profile"]).await;
+    let other = website(&harness, &["openid"]).await;
+    let found = json(&get(endpoint, "/.well-known/openid-configuration").await);
+    let plain = json(&get(endpoint, "/.well-known/oauth-authorization-server").await);
+    assert_eq!(
+        (&found["issuer"], &plain["issuer"]),
+        (&json!(SITE), &json!(SITE))
+    );
+    assert_eq!(found["jwks_uri"], format!("{SITE}/oauth/jwks"));
+    assert_eq!(found["userinfo_endpoint"], format!("{SITE}/oauth/userinfo"));
+    assert_eq!(
+        found["id_token_signing_alg_values_supported"],
+        json!(["RS256"])
+    );
+    assert_eq!(found["code_challenge_methods_supported"], json!(["S256"]));
+    let keys = async || json(&get(endpoint, "/oauth/jwks").await);
+    let first = keys().await;
+    assert_eq!(first["keys"].as_array().unwrap().len(), 1);
+    assert!(first["keys"][0].get("d").is_none());
+
+    // The player reads that it is a sign-in, and has nothing to tick for it.
+    let mut browser = Browser::signed_in(endpoint, "zqlogin", "old+horse+1").await;
+    let asked = format!("{}&nonce=zq%26nonce", asks(&app.id, "openid+profile"));
+    let page = browser.get(&format!("/oauth/authorize?{asked}")).await.body;
+    assert!(page.contains("Zq forum wants to sign you in"), "{page}");
+    assert!(page.contains("name=\"see_profile\"") && !page.contains("see_openid"));
+    let code = consent(&mut browser, &asked, &[]).await;
+    let stolen = other.redeem(&code).await;
+    assert_eq!(json(&stolen)["error"], "invalid_grant");
+    let answer = app.redeem(&code).await;
+    assert_eq!(json(&answer)["scope"], "openid");
+    let (access, refresh) = tokens(&answer);
+    let token = json(&answer)["id_token"].as_str().unwrap().to_owned();
+    let mut says = claims(&token, &first).unwrap();
+    let number = |says: &Value, name: &str| says[name].as_i64().unwrap();
+    let now = time::OffsetDateTime::now_utc().unix_timestamp();
+    assert_eq!(number(&says, "exp") - number(&says, "iat"), 600);
+    assert!((now - 60..=now).contains(&number(&says, "iat")));
+    assert!((now - 60..=now).contains(&number(&says, "auth_time")));
+    for name in ["exp", "iat", "auth_time"] {
+        says.as_object_mut().unwrap().remove(name);
+    }
+    let who = json!({"sub": "1", "name": "Newbie", "preferred_username": "Newbie"});
+    let mut whole = who.clone();
+    whole["iss"] = json!(SITE);
+    whole["aud"] = json!(app.id);
+    whole["nonce"] = json!("zq&nonce");
+    assert_eq!(says, whole, "and nothing else");
+
+    // Its token reads who the player is and no more.
+    assert_eq!(json(&app.read("/oauth/userinfo", &access).await), who);
+    let bearer = format!("Bearer {access}");
+    let headers = [("Authorization", bearer.as_str())];
+    let posted = post_with(endpoint, "/oauth/userinfo", &headers, "").await;
+    assert_eq!(json(&posted), who);
+    assert_eq!(app.read("/api/v1/me", &access).await.status, 403);
+    assert_eq!(app.read("/api/v1/me/openid", &access).await.status, 404);
+    assert_eq!(get(endpoint, "/oauth/userinfo").await.status, 401);
+    let turned = app.refresh(&refresh).await;
+    assert!(json(&turned).get("id_token").is_none());
+    let again = app.redeem(&code).await;
+    assert_eq!(json(&again)["error"], "invalid_grant");
+    assert!(json(&again).get("id_token").is_none());
+    let (access, _) = tokens(&turned);
+    let ended = app.read("/oauth/userinfo", &access).await;
+    assert_eq!(ended.status, 401, "a code used twice ends what came of it");
+
+    // Another key: what the old one signed counts for a while, or not at all.
+    let made: Value = admin(&harness, "api.openid_key", json!({})).await;
+    let both = keys().await;
+    assert_eq!(both["keys"].as_array().unwrap().len(), 2);
+    assert_eq!(both["keys"][0]["kid"], made["key"]);
+    assert!(made["old_until"].is_string() && claims(&token, &both).is_some());
+    let plain = asks(&app.id, "openid");
+    let code = consent(&mut browser, &plain, &[]).await;
+    let second = json(&app.redeem(&code).await);
+    let second = second["id_token"].as_str().unwrap();
+    assert!(claims(second, &first).is_none());
+    assert!(claims(second, &both).unwrap().get("nonce").is_none());
+    let made: Value = admin(&harness, "api.openid_key", json!({"drop_old": true})).await;
+    let last = keys().await;
+    assert_eq!(last["keys"].as_array().unwrap().len(), 1);
+    assert!(made.get("old_until").is_none() && claims(second, &last).is_none());
+
+    // Without an In-Game Name there is only the number.
+    let mut browser = Browser::signed_in(endpoint, "zqnameless", "old+horse+1").await;
+    let code = consent(&mut browser, &plain, &[]).await;
+    let answer = json(&app.redeem(&code).await);
+    let says = claims(answer["id_token"].as_str().unwrap(), &last).unwrap();
+    assert_eq!(says["sub"], "2");
+    assert!(!says.to_string().contains("name"), "{says}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_website_may_ask_for_a_new_sign_in() {
+    let harness = server(true).await;
+    let endpoint = harness.auth_addr();
+    let app = website(&harness, &["openid", "stats"]).await;
+    let asked = asks(&app.id, "openid");
+    let mut browser = Browser::signed_in(endpoint, "zqlogin", "old+horse+1").await;
+    let ask = |more: &str| format!("/oauth/authorize?{asked}&{more}");
+
+    // Whether somebody is signed in stays unsaid.
+    let none = browser.get(&ask("prompt=none")).await;
+    assert_eq!(
+        led_to(&none, "error").as_deref(),
+        Some("interaction_required")
+    );
+    let stranger = get(endpoint, &ask("prompt=none")).await;
+    assert_eq!(stranger.header("location"), none.header("location"));
+    let twice = browser.get(&ask("nonce=a&nonce=b")).await;
+    assert_eq!(twice.status, 400);
+    let long = browser
+        .get(&ask(&format!("nonce={}", "a".repeat(1001))))
+        .await;
+    assert_eq!(led_to(&long, "error").as_deref(), Some("invalid_request"));
+
+    let page = browser.get(&ask("max_age=600")).await.body;
+    assert!(page.contains("wants to sign you in"));
+    for again in ["prompt=login", "max_age=0"] {
+        let page = browser.get(&ask(again)).await.body;
+        assert!(page.contains("name=\"next\"") && page.contains("name=\"password\""));
+        assert!(!page.contains(again), "{again} is done with the sign-in");
+    }
+
+    // What a library asks for by itself is left out, but not for an app that signs nobody in.
+    let forum = website(&harness, &["openid"]).await;
+    let usual = asks(&forum.id, "openid+profile+email");
+    let page = browser.get(&format!("/oauth/authorize?{usual}")).await.body;
+    assert!(page.contains("wants to sign you in") && !page.contains("see_profile"));
+    let code = consent(&mut browser, &usual, &["profile"]).await;
+    let answer = json(&forum.redeem(&code).await);
+    assert_eq!(answer["scope"], "openid");
+    assert!(answer["id_token"].is_string());
+    let usual = forum
+        .send("/oauth/device_authorization", "scope=openid+profile+email")
+        .await;
+    assert_eq!(usual.status, 200, "{}", usual.body);
+    let reader = website(&harness, &["stats"]).await;
+    for scope in ["openid+stats", "stats+email"] {
+        let asked = format!("/oauth/authorize?{}", asks(&reader.id, scope));
+        let refused = browser.get(&asked).await;
+        assert_eq!(led_to(&refused, "error").as_deref(), Some("invalid_scope"));
+    }
+
+    // A sign-in older than the app takes is made again.
+    tokio::time::sleep(std::time::Duration::from_millis(2100)).await;
+    let page = browser.get(&ask("max_age=1")).await.body;
+    assert!(page.contains("name=\"password\"") && page.contains("max_age=1"));
+
+    // On another device the player reads the same, and there is no nonce to hand on.
+    let start = app
+        .send("/oauth/device_authorization", "scope=openid")
+        .await;
+    let codes = json(&start);
+    let typed = format!("user_code={}", codes["user_code"].as_str().unwrap());
+    let page = browser.submit("/oauth/device", &typed).await.body;
+    assert!(page.contains("they would be signed in as you"), "{page}");
+    let allow = format!("{typed}&answer=allow");
+    assert_eq!(browser.submit("/oauth/device", &allow).await.status, 200);
+    let grant = encoded("urn:ietf:params:oauth:grant-type:device_code");
+    let device = codes["device_code"].as_str().unwrap();
+    let fields = format!("grant_type={grant}&device_code={device}");
+    let answer = json(&app.send("/oauth/token", &fields).await);
+    let keys = json(&get(endpoint, "/oauth/jwks").await);
+    let says = claims(answer["id_token"].as_str().unwrap(), &keys).unwrap();
+    assert_eq!((&says["sub"], &says["aud"]), (&json!("1"), &json!(app.id)));
+    assert!(says.get("nonce").is_none() && says.get("auth_time").is_none());
+
+    // Without openid the words mean nothing, as before.
+    let plain = format!("/oauth/authorize?{}&prompt=none", asks(&app.id, "stats"));
+    let page = browser.get(&plain).await.body;
+    assert!(page.contains("asks to see your data"), "{page}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_its_feature_nothing_tells_of_openid() {
+    let harness = server(true).await;
+    let endpoint = harness.auth_addr();
+    let app = website(&harness, &["openid", "profile"]).await;
+    let mut browser = Browser::signed_in(endpoint, "zqlogin", "old+horse+1").await;
+    let asked = asks(&app.id, "openid+profile");
+    let code = consent(&mut browser, &asked, &["profile"]).await;
+    let (access, _) = tokens(&app.redeem(&code).await);
+    let pages = ["/api", "/api/v1/scopes", "/api/v1/openapi.json"];
+    for page in pages {
+        assert!(get(endpoint, page).await.body.contains("openid"), "{page}");
+    }
+
+    let off = json!({"on": false, "features": ["openid"]});
+    let _: Value = admin(&harness, "feature.set", off).await;
+    for path in [
+        "/.well-known/openid-configuration",
+        "/oauth/jwks",
+        "/oauth/userinfo",
+    ] {
+        assert_eq!(app.read(path, &access).await.status, 404, "{path}");
+    }
+    for page in pages
+        .into_iter()
+        .chain(["/.well-known/oauth-authorization-server"])
+    {
+        let body = get(endpoint, page).await.body;
+        for word in ["openid", "id_token", "nonce", "jwks"] {
+            assert!(!body.contains(word), "{page} has {word}");
+        }
+    }
+    let status: ApiStatus = admin(&harness, "api.status", json!({})).await;
+    assert!(status.parts.iter().all(|part| part.name != "openid"));
+    let page = browser.get(&format!("/oauth/authorize?{asked}")).await.body;
+    assert!(page.contains("asks to see your data"), "{page}");
+    let code = consent(&mut browser, &asked, &["profile", "openid"]).await;
+    let answer = json(&app.redeem(&code).await);
+    assert_eq!(answer["scope"], "profile");
+    assert!(answer.get("id_token").is_none());
+    let request = Request::from_method_params("api.openid_key", Some(json!({}))).unwrap();
+    let refused = harness.admin().await.call(&request).await;
+    assert!(refused.is_err());
+
+    // A part switched meanwhile leaves the scope as it was.
+    let parts = json!({"on": false, "parts": ["stats"]});
+    let _: ApiStatus = admin(&harness, "api.set", parts).await;
+    let on = json!({"on": true, "features": ["openid"]});
+    let _: Value = admin(&harness, "feature.set", on).await;
+    assert_eq!(app.read("/oauth/userinfo", &access).await.status, 200);
 }

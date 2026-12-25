@@ -1705,6 +1705,7 @@ impl Backend {
             Request::ApiRequests(params) => self.app_requests(params).await,
             Request::ApiRequestAnswer(params) => self.answer_app_request(actor, params).await,
             Request::ApiAppVerify(params) => self.verify_app(actor, params).await,
+            Request::ApiOpenIdKey(params) => self.api_openid_key(actor, params).await,
             Request::AppealsList(params) => self.appeals(params).await,
             Request::AppealsAnswer(params) => self.answer_appeal(actor, params).await,
             Request::AccountTimeline(params) => self.timeline(params).await,

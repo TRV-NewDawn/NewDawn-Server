@@ -2,8 +2,9 @@
 
 use libretrv_admin::{
     AdminError, ApiApp, ApiAppAddParams, ApiAppEditParams, ApiAppIssued, ApiAppLimitParams,
-    ApiAppParams, ApiAppSecretParams, ApiAppSwitchParams, ApiAppUsage, ApiAppUsageParams, ApiPart,
-    ApiPartInfo, ApiScope, ApiSetParams, ApiStatus, Timestamp, to_result,
+    ApiAppParams, ApiAppSecretParams, ApiAppSwitchParams, ApiAppUsage, ApiAppUsageParams,
+    ApiOpenIdKeyParams, ApiPart, ApiPartInfo, ApiScope, ApiSetParams, ApiStatus, Timestamp,
+    to_result,
 };
 use libretrv_store::auth::digest;
 use libretrv_store::oauth::{App, AppEdit, NewApp};
@@ -61,6 +62,7 @@ impl Backend {
             switched: self.shared.web_sign_ups.setup().api.is_some(),
             address: site.map(|site| format!("{site}/api")),
             parts: ApiPart::all()
+                .filter(|part| self.shared.api_has(*part))
                 .map(|part| ApiPartInfo {
                     name: part.name().to_owned(),
                     text: part.text().to_owned(),
@@ -101,7 +103,7 @@ impl Backend {
             if parts.contains(part) {
                 !on
             } else {
-                !self.shared.api_part_on(*part)
+                !self.shared.api_part_switched(*part)
             }
         });
         let off: Vec<ApiPart> = off.collect();
@@ -254,6 +256,16 @@ impl Backend {
             id,
             days: crate::web::api::days_shown(used),
         })
+    }
+
+    /// `api.openid_key`.
+    pub(super) async fn api_openid_key(
+        &self,
+        actor: Actor,
+        ApiOpenIdKeyParams { drop_old }: ApiOpenIdKeyParams,
+    ) -> Result<Value, AdminError> {
+        let shared = &self.shared;
+        to_result(&shared.openid.renew(shared, actor, drop_old).await?)
     }
 
     /// `api.app_remove`.

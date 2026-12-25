@@ -8,14 +8,14 @@ use libretrv_admin::ApiScope;
 use libretrv_admin::http::{Method, Request, Response};
 use libretrv_store::auth::digest;
 use libretrv_store::devices::{DEVICE_EVERY, DEVICE_LIFE, Polled};
-use libretrv_store::oauth::App;
+use libretrv_store::oauth::{App, SignIn};
 use serde_json::json;
 use time::OffsetDateTime;
 use tokio::time::Instant;
 use tracing::info;
 
-use super::oauth::{SENT_ON, app_of, issued, made, new_tokens, refused, scopes_in, sent};
-use super::{Api, full, told};
+use super::oauth::{SENT_ON, allowed, app_of, asked_of, made, new_tokens, refused, sent};
+use super::{Api, full, openid, told};
 use crate::server::Shared;
 use crate::token::{RandomError, fill_random};
 use crate::web::account::{self, Visitor};
@@ -98,7 +98,7 @@ async fn begin(shared: &Arc<Shared>, app: &App, form: &Form) -> Response {
         return refused("temporarily_unavailable", "auth.public_url is not set");
     };
     let on = shared.api_scopes();
-    let asked = scopes_in(form.text("scope")).filter(|scopes| {
+    let asked = asked_of(shared, app, form.text("scope")).filter(|scopes| {
         let may = |scope: &ApiScope| app.scopes.iter().any(|may| may == scope.name());
         scopes.iter().all(may)
     });
@@ -153,7 +153,8 @@ pub(super) async fn poll(shared: &Arc<Shared>, app: &App, form: &Form) -> (Respo
     let answer = match polled.await {
         Ok(Ok(Polled::Done(account, scopes))) => {
             info!(account = %account, app = id, "API: tokens issued to a device");
-            issued(&access, &refresh, &scopes)
+            let of = (account, &*scopes);
+            openid::issued(shared, app, of, SignIn::default(), (&access, &refresh)).await
         }
         Ok(Ok(Polled::Pending)) => {
             let why = "the player did not answer yet";
@@ -279,8 +280,8 @@ async fn answer(
         Some("refuse") => false,
         _ => return show(Notice::None).await,
     };
-    let ticked = |scope: &&ApiScope| form.get(&page::scope_field(**scope)).is_some();
-    let scopes: Vec<String> = (asked.iter().filter(|_| allows).filter(ticked))
+    let scopes: Vec<String> = (asked.iter())
+        .filter(|scope| allows && allowed(form, **scope))
         .map(|scope| scope.name().to_owned())
         .collect();
     if allows && scopes.is_empty() {

@@ -128,6 +128,9 @@ features! {
     /// Players' requests for an app of the HTTP API.
     AppRequests, "app_requests", "App requests",
         "Players ask for an app of the HTTP API on the account page, and you approve or refuse it.", [Need::Site, Need::Api];
+    /// Sign-ins on other websites.
+    OpenId, "openid", "Sign-in for other websites",
+        "Players sign in on other websites with their account here, which tells them only the In-Game Name and account number.", [Need::Site, Need::Api, Need::SecureUrl];
     /// The charts of the admin page.
     Charts, "charts", "Charts",
         "Draws players, sign-ups, money and load over time in the admin page.", [];
@@ -175,6 +178,7 @@ impl Feature {
             Self::Appeals => &["appeals.list", "appeals.answer"],
             Self::AppRequests => &["api.requests", "api.request_answer"],
             Self::InviteLinks => &["invite.reward", "invite.reward_set"],
+            Self::OpenId => &["api.openid_key"],
             Self::Charts => &["server.history"],
             Self::MoneyWatch => &["economy.watch"],
             Self::News => &["news.list", "news.save", "news.delete"],

@@ -402,7 +402,7 @@ fn api_request(verb: ApiCommand) -> Result<Request, Failure> {
     };
     use libretrv_admin::{
         ApiAppAddParams, ApiAppEditParams, ApiAppLimitParams, ApiAppParams, ApiAppSecretParams,
-        ApiAppSwitchParams, ApiAppUsageParams, ApiSetParams,
+        ApiAppSwitchParams, ApiAppUsageParams, ApiOpenIdKeyParams, ApiSetParams,
     };
     Ok(match verb {
         ApiCommand::Status => Request::ApiStatus,
@@ -464,6 +464,7 @@ fn api_request(verb: ApiCommand) -> Result<Request, Failure> {
             keep_hours: keep,
         }),
         ApiCommand::Usage { id, days } => Request::ApiAppUsage(ApiAppUsageParams { id, days }),
+        ApiCommand::NewKey { drop_old } => Request::ApiOpenIdKey(ApiOpenIdKeyParams { drop_old }),
         ApiCommand::Remove { id, yes: true } => Request::ApiAppRemove(ApiAppParams { id }),
         ApiCommand::Remove { id, yes: false } => {
             return Err(Failure::Usage(format!(
@@ -2492,6 +2493,7 @@ fn print_result(
             },
         ),
         Request::ApiAppUsage(_) => show(out, err, value, render::api_app_usage),
+        Request::ApiOpenIdKey(_) => show(out, err, value, render::api_openid_key),
         Request::ApiAppEdit(_)
         | Request::ApiAppSwitch(_)
         | Request::ApiAppLimit(_)
@@ -3012,6 +3014,8 @@ mod tests {
             "api secret 2" => {"method": "api.app_secret", "params": {"id": 2}},
             "api usage 2 --days 7" => {"method": "api.app_usage", "params": {"id": 2, "days": 7}},
             "api remove 2" => {"usage": "api remove ends app 2 for every player who allowed it; re-run with --yes to confirm"},
+            "api new-key" => {"method": "api.openid_key", "params": {"drop_old": false}},
+            "api new-key --drop-old" => {"method": "api.openid_key", "params": {"drop_old": true}},
             "api remove 2 --yes" => {"method": "api.app_remove", "params": {"id": 2}},
             "account email Rick" => {"method": "account.email", "params": {"account": "Rick"}},
             "names title" => {"method": "name.search",

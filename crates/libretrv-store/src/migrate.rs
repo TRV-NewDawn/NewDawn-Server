@@ -96,6 +96,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(72, "0072_browser_trusts.sql"),
     migration!(73, "0073_invite_links.sql"),
     migration!(74, "0074_passkeys.sql"),
+    migration!(75, "0075_openid.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.

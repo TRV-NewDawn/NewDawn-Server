@@ -3136,6 +3136,33 @@
                 "S256"
               ]
             }
+          },
+          {
+            "name": "nonce",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "With openid: comes back in the id_token; at most 1000 characters."
+          },
+          {
+            "name": "prompt",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "With openid: login has the player sign in again. none always ends in interaction_required."
+          },
+          {
+            "name": "max_age",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer"
+            },
+            "description": "With openid: the most seconds since the player signed in."
           }
         ],
         "responses": {
@@ -3488,9 +3515,179 @@
         }
       }
     },
+    "/oauth/userinfo": {
+      "get": {
+        "summary": "Who you are: your In-Game Name and account number",
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Who"
+                }
+              }
+            },
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            }
+          },
+          "401": {
+            "description": "There is no token, or it does not work.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The player did not allow this scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing, or this server has that part off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; wait as Retry-After says.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            }
+          },
+          "503": {
+            "description": "The server is busy; try again soon.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "player": [
+              "openid"
+            ]
+          }
+        ]
+      }
+    },
+    "/oauth/jwks": {
+      "get": {
+        "summary": "The public keys that an id_token is checked with (RFC 7517)",
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing, or this server has that part off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The server is busy; try again soon.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/.well-known/oauth-authorization-server": {
       "get": {
         "summary": "The OAuth addresses (RFC 8414)",
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing, or this server has that part off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "The server is busy; try again soon.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/.well-known/openid-configuration": {
+      "get": {
+        "summary": "The addresses to sign players in with (OpenID Connect Discovery)",
         "responses": {
           "200": {
             "description": "It worked.",
@@ -4594,6 +4791,10 @@
           },
           "scope": {
             "type": "string"
+          },
+          "id_token": {
+            "type": "string",
+            "description": "With the scope openid and a code: who the player is, signed (OpenID Connect)."
           }
         }
       },
@@ -5306,6 +5507,26 @@
             }
           }
         }
+      },
+      "Who": {
+        "type": "object",
+        "required": [
+          "sub"
+        ],
+        "properties": {
+          "sub": {
+            "type": "string",
+            "description": "The account number, which never changes."
+          },
+          "name": {
+            "type": "string",
+            "description": "The In-Game Name, which can change; not there while the player has none."
+          },
+          "preferred_username": {
+            "type": "string",
+            "description": "The same as name."
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -5318,6 +5539,7 @@
             "tokenUrl": "{site}/oauth/token",
             "refreshUrl": "{site}/oauth/token",
             "scopes": {
+              "openid": "Who you are: your In-Game Name and account number",
               "profile": "Your name in game, account number, classes and levels, and when you joined and last logged in",
               "inventory": "The items in your bags and chests and what you wear",
               "currencies": "Your credits and cubits",

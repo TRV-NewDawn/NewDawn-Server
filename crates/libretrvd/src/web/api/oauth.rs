@@ -8,8 +8,9 @@ use std::sync::Arc;
 use base64ct::{Base64, Base64UrlUnpadded, Encoding};
 use libretrv_admin::http::{Method, Request, Response};
 use libretrv_admin::{ApiScope, RedirectAddress};
+use libretrv_store::StoreError;
 use libretrv_store::auth::digest;
-use libretrv_store::oauth::{ACCESS_LIFE, App, Consent, Exchange, NewTokens};
+use libretrv_store::oauth::{ACCESS_LIFE, App, Consent, Exchange, NewTokens, SignIn};
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tracing::{info, warn};
@@ -17,7 +18,9 @@ use zeroize::Zeroizing;
 
 use tokio::time::Instant;
 
-use super::{AUTHORIZE, Api, REVOKE, TOKEN, device, error, full, kept, past, told, too_many};
+use super::{
+    AUTHORIZE, Api, REVOKE, TOKEN, device, error, full, kept, openid, past, told, too_many,
+};
 use crate::net::{PerAddress, Taken};
 use crate::server::Shared;
 use crate::token::constant_time_eq;
@@ -27,14 +30,14 @@ use crate::web::page::{self, Asking, Notice, Way};
 use crate::web::session::new_token;
 use crate::web::{Web, failed, from_elsewhere, sign_ups};
 
-/// Longest `state` an app gets back.
+/// Longest `state` and `nonce` an app gets back.
 const STATE_MAX: usize = 1000;
 
 /// What a request to the consent page carries once it was sent on to itself.
 pub(super) const SENT_ON: &str = "sent_on=1";
 
 /// The parameters of [`AUTHORIZE`], none of them twice.
-const ASKED: [&str; 7] = [
+const ASKED: [&str; 10] = [
     "response_type",
     "client_id",
     "redirect_uri",
@@ -42,6 +45,9 @@ const ASKED: [&str; 7] = [
     "state",
     "code_challenge",
     "code_challenge_method",
+    "nonce",
+    "prompt",
+    "max_age",
 ];
 
 /// The start of each kind of token, by which a leaked one is known.
@@ -56,6 +62,70 @@ struct Ask {
     state: Option<String>,
     scopes: Vec<ApiScope>,
     challenge: [u8; 32],
+    wants: Wants,
+}
+
+/// What an app that asks for `openid` wants of the sign-in (OpenID Connect Core 3.1.2.1).
+#[derive(Default)]
+struct Wants {
+    nonce: Option<String>,
+    /// The player types the password again, whoever is signed in.
+    again: bool,
+    /// The most seconds since the player signed in.
+    max_age: Option<u64>,
+}
+
+impl Wants {
+    /// Reads `form`; `Err` is an error for the app, with why.
+    fn read(form: &Form) -> Result<Self, (&'static str, &'static str)> {
+        for (name, code) in [
+            ("request", "request_not_supported"),
+            ("request_uri", "request_uri_not_supported"),
+        ] {
+            if form.get(name).is_some() {
+                return Err((code, "send the parameters by themselves"));
+            }
+        }
+        let nonce = form.get("nonce").map(str::to_owned);
+        if nonce.as_ref().is_some_and(|nonce| nonce.len() > STATE_MAX) {
+            return Err(("invalid_request", "nonce is too long"));
+        }
+        let mut again = false;
+        let prompts: Vec<&str> = form.text("prompt").split_whitespace().collect();
+        for prompt in &prompts {
+            match *prompt {
+                "consent" => {}
+                "login" | "select_account" => again = true,
+                "none" if prompts.len() == 1 => {
+                    let why = "this server always asks the player";
+                    return Err(("interaction_required", why));
+                }
+                _ => {
+                    let why = "prompt is none, or of login, consent and select_account";
+                    return Err(("invalid_request", why));
+                }
+            }
+        }
+        let max_age = form.get("max_age").map(str::parse::<u64>).transpose();
+        let max_age = max_age.map_err(|_| ("invalid_request", "max_age is a number of seconds"))?;
+        Ok(Self {
+            nonce,
+            again: again || max_age == Some(0),
+            max_age,
+        })
+    }
+
+    /// Whether `visitor` has to sign in again first.
+    fn too_old(&self, visitor: &Visitor) -> bool {
+        let age = visitor.session.age().as_secs();
+        self.again || self.max_age.is_some_and(|max| age > max)
+    }
+}
+
+/// `query` for after the player signed in again, as it asked.
+fn signed_in_again(query: &str) -> String {
+    let done = |part: &&str| !part.starts_with("prompt=") && *part != "max_age=0";
+    query.split('&').filter(done).collect::<Vec<_>>().join("&")
 }
 
 /// `GET /.well-known/oauth-authorization-server`.
@@ -63,10 +133,13 @@ pub(super) fn metadata(shared: &Shared, request: &Request) -> Response {
     let Some(site) = &shared.auth.public_url else {
         return error(404, "not_found", "auth.public_url is not set");
     };
+    kept(request, &addresses(shared, site))
+}
+
+/// The addresses at `site`, for [`metadata`] and [`openid::config`].
+pub(super) fn addresses(shared: &Shared, site: &str) -> Value {
     let ways = ["client_secret_basic", "client_secret_post", "none"];
-    kept(
-        request,
-        &json!({
+    json!({
             "issuer": site,
             "authorization_endpoint": format!("{site}{AUTHORIZE}"),
             "token_endpoint": format!("{site}{TOKEN}"),
@@ -81,8 +154,7 @@ pub(super) fn metadata(shared: &Shared, request: &Request) -> Response {
             "code_challenge_methods_supported": ["S256"],
             "authorization_response_iss_parameter_supported": true,
             "service_documentation": format!("{site}/api"),
-        }),
-    )
+    })
 }
 
 /// The consent page and its form.
@@ -104,8 +176,15 @@ pub(super) async fn authorize(
                 return page::onward_page(&format!("{AUTHORIZE}?{query}&{SENT_ON}"));
             }
             match account::visitor(shared, request).await {
+                Ok(Some(visitor)) if ask.wants.too_old(&visitor) => {
+                    let next = signed_in_again(query);
+                    page::sign_in_on(&sign_ups(shared), &Notice::None, Some(&next))
+                }
                 Ok(Some(visitor)) => show(shared, &visitor, &ask, query, &Notice::None).await,
-                Ok(None) => page::sign_in_on(&sign_ups(shared), &Notice::None, Some(query)),
+                Ok(None) => {
+                    let next = signed_in_again(query);
+                    page::sign_in_on(&sign_ups(shared), &Notice::None, Some(&next))
+                }
                 Err(answer) => answer,
             }
         }
@@ -170,7 +249,7 @@ async fn read_ask(shared: &Shared, query: &str) -> Result<Ask, Response> {
             "code_challenge is a SHA-256 in base64url",
         );
     }
-    let Some(scopes) = scopes_in(form.text("scope")) else {
+    let Some(scopes) = asked_of(shared, &app, form.text("scope")) else {
         return back("invalid_scope", "scope names one that does not exist");
     };
     if scopes.is_empty()
@@ -191,12 +270,21 @@ async fn read_ask(shared: &Shared, query: &str) -> Result<Ask, Response> {
     if scopes.is_empty() {
         return back("invalid_scope", "this server has those scopes off");
     }
+    let wants = if scopes.contains(&ApiScope::Openid) {
+        match Wants::read(&form) {
+            Ok(wants) => wants,
+            Err((code, why)) => return back(code, why),
+        }
+    } else {
+        Wants::default()
+    };
     Ok(Ask {
         app,
         redirect,
         state,
         scopes,
         challenge,
+        wants,
     })
 }
 
@@ -208,6 +296,18 @@ pub(super) fn scopes_in(text: &str) -> Option<Vec<ApiScope>> {
         .into_iter()
         .filter(|scope| named.contains(scope));
     Some(scopes.collect())
+}
+
+/// The scopes that `text` asks of `app`'s players. Libraries for OpenID Connect ask for `profile` and `email` beside
+/// `openid` by themselves, so a sign-in leaves out what does not exist or `app` may not ask for.
+pub(super) fn asked_of(shared: &Shared, app: &App, text: &str) -> Option<Vec<ApiScope>> {
+    let may = |scope: &str| app.scopes.iter().any(|may| may == scope);
+    let sign_in = ApiScope::Openid.name();
+    if openid::on(shared) && may(sign_in) && text.split(' ').any(|word| word == sign_in) {
+        let known: Vec<&str> = text.split(' ').filter(|word| may(word)).collect();
+        return scopes_in(&known.join(" "));
+    }
+    scopes_in(text)
 }
 
 /// Sends the browser back to the app at `redirect` with `fields`, its `state` and who answers (RFC 9207).
@@ -292,8 +392,8 @@ async fn decide(shared: &Arc<Shared>, request: &Request) -> Response {
         ];
         return go_back(shared, &ask.redirect, state, &error);
     }
-    let ticked = |scope: &&ApiScope| form.get(&page::scope_field(**scope)).is_some();
-    let scopes: Vec<String> = (ask.scopes.iter().filter(ticked))
+    let scopes: Vec<String> = (ask.scopes.iter())
+        .filter(|scope| allowed(&form, **scope))
         .map(|scope| scope.name().to_owned())
         .collect();
     if scopes.is_empty() {
@@ -302,6 +402,14 @@ async fn decide(shared: &Arc<Shared>, request: &Request) -> Response {
     }
     let Ok(code) = made(CODE) else {
         return failed();
+    };
+    let sign_in = if ask.scopes.contains(&ApiScope::Openid) {
+        SignIn {
+            nonce: ask.wants.nonce,
+            at: Some(OffsetDateTime::now_utc() - visitor.session.age()),
+        }
+    } else {
+        SignIn::default()
     };
     let asked: Vec<String> = ask.scopes.iter().map(ToString::to_string).collect();
     let (hash, redirect, challenge) = (digest(&code), ask.redirect.clone(), ask.challenge);
@@ -316,6 +424,7 @@ async fn decide(shared: &Arc<Shared>, request: &Request) -> Response {
                 code: hash,
                 redirect: redirect.as_str(),
                 challenge,
+                sign_in: &sign_in,
             };
             store.oauth().allow(&consent, OffsetDateTime::now_utc())
         })
@@ -325,6 +434,11 @@ async fn decide(shared: &Arc<Shared>, request: &Request) -> Response {
     }
     info!(account = %account, app, "account page: an app allowed");
     go_back(shared, &ask.redirect, state, &[("code", &code)])
+}
+
+/// Whether the player who sent `form` allows `scope`: ticked it, or let the app sign it in.
+pub(super) fn allowed(form: &Form, scope: ApiScope) -> bool {
+    scope == ApiScope::Openid || form.get(&page::scope_field(scope)).is_some()
 }
 
 /// A new secret text that starts with `kind`.
@@ -505,16 +619,15 @@ pub(super) fn new_tokens()
     Ok((access, refresh, new))
 }
 
-/// The answer that gives an app its tokens.
-pub(super) fn issued(access: &str, refresh: &str, scopes: &[String]) -> Response {
-    let answer: Value = json!({
+/// What gives an app its tokens.
+pub(super) fn tokens(access: &str, refresh: &str, scopes: &[String]) -> Value {
+    json!({
         "access_token": access,
         "token_type": "Bearer",
         "expires_in": ACCESS_LIFE.whole_seconds(),
         "refresh_token": refresh,
         "scope": scopes.join(" "),
-    });
-    Response::json(200, &answer)
+    })
 }
 
 /// The tokens that `app` asks for in `form`.
@@ -536,7 +649,9 @@ async fn grant(shared: &Arc<Shared>, app: &App, form: &Form) -> Response {
             let redirect = form.text("redirect_uri").to_owned();
             let redeem = shared.store.call(move |store| {
                 let of = (redirect.as_str(), &challenge);
-                store.oauth().redeem(id, &code, of, &new, now)
+                let mut oauth = store.oauth();
+                let done = oauth.redeem(id, &code, of, &new, now)?;
+                Ok::<_, StoreError>((done, Some(oauth.sign_in_of(&code)?)))
             });
             redeem.await
         }
@@ -546,9 +661,10 @@ async fn grant(shared: &Arc<Shared>, app: &App, form: &Form) -> Response {
             };
             let scopes: Vec<String> = scopes.iter().map(ToString::to_string).collect();
             let token = digest(form.text("refresh_token"));
-            let turn = shared
-                .store
-                .call(move |store| store.oauth().refresh(id, &token, &scopes, &new, now));
+            let turn = shared.store.call(move |store| {
+                let turned = store.oauth().refresh(id, &token, &scopes, &new, now)?;
+                Ok((turned, None))
+            });
             turn.await
         }
         _ => {
@@ -557,16 +673,26 @@ async fn grant(shared: &Arc<Shared>, app: &App, form: &Form) -> Response {
         }
     };
     match done {
-        Ok(Ok(Exchange::Done(account, scopes))) => {
+        Ok(Ok((Exchange::Done(account, scopes), sign_in))) => {
             info!(account = %account, app = id, "API: tokens issued");
-            issued(&access, &refresh, &scopes)
+            match sign_in {
+                Some(sign_in) => {
+                    let of = (account, &*scopes);
+                    openid::issued(shared, app, of, sign_in, (&access, &refresh)).await
+                }
+                None => Response::json(200, &tokens(&access, &refresh, &scopes)),
+            }
         }
-        Ok(Ok(Exchange::Reused(account))) => {
+        Ok(Ok((Exchange::Reused(account), _))) => {
             warn!(account = %account, app = id, "API: a code or refresh token used twice; its tokens end");
             refused("invalid_grant", "it was used before, so its tokens ended")
         }
-        Ok(Ok(Exchange::Refused)) => refused("invalid_grant", "it does not work, or no longer"),
-        Ok(Ok(Exchange::Scope)) => refused("invalid_scope", "the player did not allow that scope"),
+        Ok(Ok((Exchange::Refused, _))) => {
+            refused("invalid_grant", "it does not work, or no longer")
+        }
+        Ok(Ok((Exchange::Scope, _))) => {
+            refused("invalid_scope", "the player did not allow that scope")
+        }
         _ => refused("temporarily_unavailable", "the server failed"),
     }
 }
@@ -618,6 +744,33 @@ mod tests {
         assert_eq!(scopes_in("").unwrap(), []);
         assert!(scopes_in("profile email").is_none());
         assert!(scopes_in("Profile").is_none());
+    }
+
+    #[test]
+    fn an_app_says_how_a_player_signs_in() {
+        let read = |query: &str| Wants::read(&Form::parse(query.as_bytes()));
+        let wants = read("nonce=a%26b&max_age=60&prompt=consent").ok().unwrap();
+        assert_eq!(wants.nonce.as_deref(), Some("a&b"));
+        assert_eq!((wants.again, wants.max_age), (false, Some(60)));
+        for again in ["prompt=login", "prompt=consent+select_account", "max_age=0"] {
+            assert!(read(again).ok().unwrap().again, "{again}");
+        }
+        for (wrong, code) in [
+            ("prompt=none", "interaction_required"),
+            ("prompt=none+login", "invalid_request"),
+            ("prompt=zq", "invalid_request"),
+            ("max_age=-1", "invalid_request"),
+            ("max_age=", "invalid_request"),
+            ("request=x", "request_not_supported"),
+            ("request_uri=x", "request_uri_not_supported"),
+        ] {
+            assert_eq!(read(wrong).err().unwrap().0, code, "{wrong}");
+        }
+        assert_eq!(
+            signed_in_again("scope=openid&prompt=login&state=prompt%3D&max_age=0"),
+            "scope=openid&state=prompt%3D"
+        );
+        assert_eq!(signed_in_again("a=1&max_age=60"), "a=1&max_age=60");
     }
 
     #[test]

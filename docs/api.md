@@ -75,6 +75,7 @@ withdraws them. Changing the password or signing out everywhere withdraws them a
 
 | Scope | Address | What it gives |
 |---|---|---|
+| `openid` | `/oauth/userinfo` | Account number and In-Game Name, to sign in on another website (see below) |
 | `profile` | `/api/v1/me` | Name, account number, classes and levels, when the player joined and last logged in |
 | `inventory` | `/api/v1/me/inventory` | The items held |
 | `currencies` | `/api/v1/me/currencies` | Credits and cubits |
@@ -136,6 +137,37 @@ which needs `auth.public_url`.
 5. Post `grant_type=refresh_token` and `refresh_token` for a new pair. Each refresh token works once, within 30 days. A
    second use ends every token of that consent, so keep the new one before you use it.
 6. Post a `token` to `/oauth/revoke` to end it.
+
+### Sign in on another website
+
+With the feature `openid` players sign in on other websites with their account here, by OpenID Connect. It needs the API,
+and `auth.public_url` with `https` and a host name:
+
+```sh
+trvctl feature on openid
+trvctl api add 'Example forum' --about 'The forum of the server.' \
+    --redirect https://forum.example.org/callback --scopes openid
+```
+
+Most libraries need only the address `https://trv.example.org`, the `client_id` and the `client_secret`. They read
+`/.well-known/openid-configuration` and do the rest. It is the sign-in above, with these on top:
+
+- An app that asks for the scope `openid` gets an `id_token` with the tokens of a code. It is signed with RS256 by a key
+  of `/oauth/jwks` and counts for 10 minutes. A refresh token gives no other one.
+- Libraries often ask for `profile` and `email` too. Beside `openid` a scope that does not exist, or that the app may not
+  ask for, is left out. `profile` is this server's own scope from the table above; the name comes with `openid` alone.
+- `sub` is the account number, which never changes. `name` and `preferred_username` are the In-Game Name, which can
+  change and is not there while the player has none. Know a player by `sub` alone.
+- `/oauth/userinfo` gives the same three to the access token. No login name or email address is ever given.
+- `nonce` comes back in the `id_token`. PKCE stays required.
+- `prompt=login` and `max_age` have the player sign in again. `prompt=none` always ends in `interaction_required`, since
+  the player answers each sign-in on the consent page.
+- An app on another device gets an `id_token` too, without `nonce` and `auth_time`.
+
+trvd makes the key when it is first needed and keeps it in its database, so it is in the backups too. `trvctl api new-key`
+makes another, and the old one stays in `/oauth/jwks` for 11 more minutes. `trvctl api new-key --drop-old` takes the old
+one out at once, for a key that someone else has. A website may keep its own copy of the list for a while and take the old
+key until it reads the list again, so tell those who run them. The admin page has both under Access, Apps.
 
 ### On a device without a browser
 

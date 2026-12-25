@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::{
     AUTHORIZE, DEVICE, METADATA, PRIVATE_PER_MINUTE, PUBLIC_PER_MINUTE, REVOKE,
-    SEARCHES_PER_MINUTE, TOKEN, device,
+    SEARCHES_PER_MINUTE, TOKEN, device, openid,
 };
 use crate::server::Shared;
 use crate::web::page::{self, escape};
@@ -98,6 +98,7 @@ const FEED: &str = "/api/v1/app/events";
 /// The address that `scope` reads.
 fn address(scope: ApiScope) -> String {
     match scope {
+        ApiScope::Openid => openid::USERINFO.to_owned(),
         ApiScope::Profile => "/api/v1/me".to_owned(),
         _ => format!("/api/v1/me/{scope}"),
     }
@@ -111,7 +112,26 @@ pub(super) fn openapi(shared: &Shared) -> Value {
     if let Some(paths) = whole["paths"].as_object_mut() {
         paths.retain(|path, _| on(shared, path));
     }
+    if !openid::on(shared) {
+        without_openid(&mut whole);
+    }
     whole
+}
+
+/// Takes from the description what [`openid`] adds to the addresses of plain OAuth.
+fn without_openid(whole: &mut Value) {
+    let own = ["nonce", "prompt", "max_age"];
+    if let Some(asked) = whole["paths"][AUTHORIZE]["get"]["parameters"].as_array_mut() {
+        asked.retain(|one| !own.iter().any(|name| one["name"] == *name));
+    }
+    let flow = &mut whole["components"]["securitySchemes"]["player"]["flows"]["authorizationCode"];
+    if let Some(scopes) = flow["scopes"].as_object_mut() {
+        scopes.remove(ApiScope::Openid.name());
+    }
+    let tokens = &mut whole["components"]["schemas"]["Tokens"]["properties"];
+    if let Some(tokens) = tokens.as_object_mut() {
+        tokens.remove("id_token");
+    }
 }
 
 /// Whether what the documented address `path` needs is on.
@@ -124,6 +144,9 @@ fn on(shared: &Shared, path: &str) -> bool {
         ApiPart::ClubList => path.starts_with("/api/v1/clubs"),
         ApiPart::Winners => path.starts_with("/api/v1/winners"),
         ApiPart::Events => path == "/api/v1/events",
+        ApiPart::Own(ApiScope::Openid) => {
+            [openid::CONFIG, openid::KEYS, openid::USERINFO].contains(&path)
+        }
         ApiPart::Own(scope) => path == address(scope),
     };
     if path.starts_with("/api/v1/news") && !crate::web::open::shown(shared, "/news") {
@@ -146,6 +169,24 @@ pub(super) fn page(shared: &Shared) -> Response {
             escape(scope.text()),
         )
     });
+    let sign_in = match openid::on(shared) {
+        true => format!(
+            "<section id=\"openid\"><h2>Sign in with {name}</h2>\
+<p>A website lets players sign in with their account here by OpenID Connect. <code>{config}</code> has the addresses; \
+most libraries need only that, the client_id and the client_secret.</p>\
+<ol><li>Ask for the scope openid, with others if you need them, and a nonce of your own.</li>\
+<li>The answer of <code>{TOKEN}</code> has an id_token beside the other tokens, signed with RS256 by a key of \
+<code>{keys}</code>. It counts for 10 minutes.</li>\
+<li>Its sub is the account number, which never changes. Its name and preferred_username are the In-Game Name, which \
+can change, and are not there while the player has none.</li></ol>\
+<p><code>{user}</code> gives the same to the access token. No login name or email address is ever given.</p></section>",
+            name = escape(&shared.auth.name),
+            config = openid::CONFIG,
+            keys = openid::KEYS,
+            user = openid::USERINFO,
+        ),
+        false => String::new(),
+    };
     let main = format!(
         "<section id=\"public\"><h2>For everyone</h2>\
 <p>These answer a GET with JSON and need no key.</p>\
@@ -165,7 +206,7 @@ code_challenge and code_challenge_method=S256.</li>\
 <li>The access token works for 15 minutes. Post grant_type=refresh_token and refresh_token for a new pair; the refresh \
 token before it stops working.</li>\
 <li>Post a token to <code>{REVOKE}</code> to end it.</li></ol>\
-<p>A player can withdraw an app at any time on the account page.</p></section>\
+<p>A player can withdraw an app at any time on the account page.</p></section>{sign_in}\
 <section id=\"devices\"><h2>On a device without a browser</h2>\
 <ol><li>Post client_id and scope to <code>{start}</code>. You get device_code, user_code and verification_uri.</li>\
 <li>Show the player user_code and <code>{DEVICE}</code> on this site, where they type it and allow the app.</li>\
@@ -216,6 +257,8 @@ mod tests {
                 FEED,
                 DEVICE,
                 device::START,
+                openid::CONFIG,
+                openid::KEYS,
             ])
             .collect();
         assert_eq!(described, served);

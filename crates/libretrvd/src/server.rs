@@ -1906,6 +1906,7 @@ impl ServerBuilder {
             telemetry,
             signals,
             api_usage: crate::web::api::Usage::default(),
+            openid: crate::web::api::OpenIdKeys::default(),
             hub_entry: entry,
             geode_entry: geode.map(|geode| geode.entry),
             caves: crate::world::host::geode::travel::CaveBook::default(),
@@ -2278,6 +2279,7 @@ pub(crate) struct Shared {
     pub(crate) signals: Arc<crate::signals::Signals>,
     /// What each app asked of the HTTP API (`crate::web::api`), until it is written.
     pub(crate) api_usage: crate::web::api::Usage,
+    pub(crate) openid: crate::web::api::OpenIdKeys,
     /// What a player entering a world gets, and the players trvd builds into it
     /// (`crate::world::game`, `crate::world::mapdata`).
     pub(crate) hub_entry: Arc<HubEntry>,

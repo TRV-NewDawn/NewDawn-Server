@@ -132,6 +132,15 @@ pub struct Grant {
     pub used_at: Option<OffsetDateTime>,
 }
 
+/// What a consent to `openid` hands on to its `id_token`.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct SignIn {
+    /// The app's own word for this sign-in.
+    pub nonce: Option<String>,
+    /// When the player signed in on the website.
+    pub at: Option<OffsetDateTime>,
+}
+
 /// A player's consent, with the code that tells the app.
 #[derive(Debug)]
 pub struct Consent<'a> {
@@ -149,6 +158,8 @@ pub struct Consent<'a> {
     pub redirect: &'a str,
     /// The SHA-256 of the app's `code_verifier`.
     pub challenge: [u8; 32],
+    /// For the `id_token`.
+    pub sign_in: &'a SignIn,
 }
 
 /// The digests of a new pair of tokens.
@@ -722,15 +733,17 @@ impl OAuth<'_> {
             now,
         )?;
         tx.execute(
-            "INSERT INTO oauth_tokens (hash, kind, grant_id, family, scopes, expires_at, redirect, challenge)
-             VALUES (?1, 'code', ?2, ?1, ?3, ?4, ?5, ?6)",
+            "INSERT INTO oauth_tokens (hash, kind, grant_id, family, scopes, expires_at, redirect, challenge, nonce, signed_in_at)
+             VALUES (?1, 'code', ?2, ?1, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 consent.code,
                 grant,
                 consent.scopes.join(" "),
                 Ts(now + CODE_LIFE),
                 consent.redirect,
-                consent.challenge
+                consent.challenge,
+                consent.sign_in.nonce,
+                consent.sign_in.at.map(Ts)
             ],
         )?;
         note_allowed(&tx, &app, consent.account, consent.scopes, "")?;
@@ -806,6 +819,19 @@ impl OAuth<'_> {
         };
         tx.commit()?;
         Ok(done)
+    }
+
+    /// What the code of digest `code` hands on ([`Consent::sign_in`]), also once it is redeemed.
+    pub fn sign_in_of(&self, code: &[u8; 32]) -> Result<SignIn> {
+        let sql = "SELECT nonce, signed_in_at FROM oauth_tokens WHERE hash = ?1 AND kind = 'code'";
+        let read = |row: &rusqlite::Row<'_>| {
+            Ok(SignIn {
+                nonce: row.get(0)?,
+                at: row.get::<_, Option<Ts>>(1)?.map(|ts| ts.0),
+            })
+        };
+        let found = self.store.conn.query_row(sql, [code], read).optional()?;
+        Ok(found.unwrap_or_default())
     }
 
     /// Exchanges the refresh token of digest `refresh` for `new`, at `now`: once, by its app. The access token is
@@ -970,6 +996,7 @@ mod tests {
             code: [code + 200; 32],
             redirect: BACK,
             challenge: CHALLENGE,
+            sign_in: &SignIn::default(),
         };
         store.oauth().allow(&consent, now).unwrap();
     }
@@ -989,6 +1016,7 @@ mod tests {
             code: [9; 32],
             redirect: BACK,
             challenge: CHALLENGE,
+            sign_in: &SignIn::default(),
         };
         store.oauth().allow(&consent, now).unwrap();
         let held = |store: &mut Store| {
@@ -1255,6 +1283,7 @@ mod tests {
             code: [9; 32],
             redirect: &other[0],
             challenge: CHALLENGE,
+            sign_in: &SignIn::default(),
         };
         assert!(oauth.allow(&consent, now).is_err(), "a page read before");
         let none = AppEdit {
@@ -1301,5 +1330,32 @@ mod tests {
             ..new_app("three")
         };
         assert!(store.oauth().add_app(admin(), &empty).is_err());
+    }
+
+    #[test]
+    fn a_code_hands_on_its_nonce_and_a_refresh_token_none() {
+        let (mut store, player, app) = store();
+        let now = ts::now();
+        let sign_in = SignIn {
+            nonce: Some("n &1".into()),
+            at: Some(now - Duration::hours(1)),
+        };
+        let all = scopes(&["profile"]);
+        let consent = Consent {
+            app,
+            account: player,
+            asked: &all,
+            scopes: &all,
+            code: [201; 32],
+            redirect: BACK,
+            challenge: CHALLENGE,
+            sign_in: &sign_in,
+        };
+        let mut oauth = store.oauth();
+        oauth.allow(&consent, now).unwrap();
+        let good = (BACK, &CHALLENGE);
+        (oauth.redeem(app, &[201; 32], good, &pair(1), now)).unwrap();
+        assert_eq!(oauth.sign_in_of(&[201; 32]).unwrap(), sign_in);
+        assert_eq!(oauth.sign_in_of(&[101; 32]).unwrap(), SignIn::default());
     }
 }

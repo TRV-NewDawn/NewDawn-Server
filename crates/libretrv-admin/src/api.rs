@@ -11,6 +11,8 @@ use crate::types::{InvalidValue, Timestamp, WebAddress, string_conversions};
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ApiScope {
+    /// The sign-in on another website ([`Feature::OpenId`](crate::Feature::OpenId)).
+    Openid,
     /// Who the player is.
     Profile,
     /// The items held.
@@ -39,7 +41,8 @@ pub enum ApiScope {
 
 impl ApiScope {
     /// Every scope, in the order a player reads them.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
+        Self::Openid,
         Self::Profile,
         Self::Inventory,
         Self::Currencies,
@@ -57,6 +60,7 @@ impl ApiScope {
     /// Its name on the wire.
     pub fn name(self) -> &'static str {
         match self {
+            Self::Openid => "openid",
             Self::Profile => "profile",
             Self::Inventory => "inventory",
             Self::Currencies => "currencies",
@@ -75,6 +79,7 @@ impl ApiScope {
     /// What it lets an app see, as the player who is asked reads it.
     pub fn text(self) -> &'static str {
         match self {
+            Self::Openid => "Who you are: your In-Game Name and account number",
             Self::Profile => {
                 "Your name in game, account number, classes and levels, and when you joined and last logged in"
             }
@@ -482,6 +487,28 @@ pub struct ApiAppParams {
 /// How many days of an app's numbers are kept.
 pub const APP_DAYS_MAX: u16 = 90;
 
+/// Parameters of `api.openid_key`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApiOpenIdKeyParams {
+    /// Whether the old key leaves the list of keys at once, for one that someone else has. A website may keep its
+    /// own copy of the list for a while.
+    #[serde(default)]
+    pub drop_old: bool,
+}
+
+/// Result of `api.openid_key`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApiOpenIdKey {
+    /// The new key's public id.
+    pub key: String,
+    /// When it was made.
+    pub made_at: Timestamp,
+    /// Until when websites still take what the old one signed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub old_until: Option<Timestamp>,
+}
+
 /// Parameters of `api.app_usage`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -694,6 +721,6 @@ mod tests {
             assert_eq!(part.name().parse::<ApiPart>().unwrap(), part);
             assert_eq!(serde_json::to_value(part).unwrap(), part.name());
         }
-        assert_eq!(ApiPart::all().count(), 19);
+        assert_eq!(ApiPart::all().count(), 20);
     }
 }

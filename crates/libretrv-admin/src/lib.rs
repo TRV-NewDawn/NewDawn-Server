@@ -30,8 +30,8 @@ pub use api::{
     APP_ABOUT_MAX, APP_DAYS_MAX, APP_NAME_MAX, APP_PER_MINUTE_MAX, APP_REDIRECTS_MAX,
     APP_SECRET_KEEP_MAX, ApiApp, ApiAppAddParams, ApiAppDay, ApiAppEditParams, ApiAppIssued,
     ApiAppLimitParams, ApiAppParams, ApiAppSecretParams, ApiAppSwitchParams, ApiAppUsage,
-    ApiAppUsageParams, ApiPart, ApiPartInfo, ApiScope, ApiSetParams, ApiStatus, REDIRECT_MAX,
-    RedirectAddress,
+    ApiAppUsageParams, ApiOpenIdKey, ApiOpenIdKeyParams, ApiPart, ApiPartInfo, ApiScope,
+    ApiSetParams, ApiStatus, REDIRECT_MAX, RedirectAddress,
 };
 pub use bench::{
     BENCH_MINUTES_MAX, BENCH_PLAYERS_MAX, BENCH_SECONDS_MAX, BenchActivity, BenchSetParams,

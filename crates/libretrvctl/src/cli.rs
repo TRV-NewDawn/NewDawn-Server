@@ -1744,15 +1744,15 @@ pub enum ApiCommand {
     Status,
     /// Switch the API or parts of it on, kept over trvd.yaml's api section.
     On {
-        /// Only these parts: status, boards, players, market, club_list, winners, events, profile, inventory,
-        /// currencies, playtime, claims, collections, stats, clubs, items, friends, trades, listings.
+        /// Only these parts: status, boards, players, market, club_list, winners, events, openid, profile,
+        /// inventory, currencies, playtime, claims, collections, stats, clubs, items, friends, trades, listings.
         #[arg(value_name = "PART", value_parser = quiet::<ApiPart>())]
         parts: Vec<ApiPart>,
     },
     /// Switch the API or parts of it off, kept over trvd.yaml's api section.
     Off {
-        /// Only these parts: status, boards, players, market, club_list, winners, events, profile, inventory,
-        /// currencies, playtime, claims, collections, stats, clubs, items, friends, trades, listings.
+        /// Only these parts: status, boards, players, market, club_list, winners, events, openid, profile,
+        /// inventory, currencies, playtime, claims, collections, stats, clubs, items, friends, trades, listings.
         #[arg(value_name = "PART", value_parser = quiet::<ApiPart>())]
         parts: Vec<ApiPart>,
     },
@@ -1796,7 +1796,7 @@ pub enum ApiCommand {
         /// An address players are sent back to, to the letter; give it once per address.
         #[arg(long, value_name = "ADDRESS", required = true, value_parser = quiet::<RedirectAddress>())]
         redirect: Vec<RedirectAddress>,
-        /// What it may ask for: profile, inventory, currencies, playtime, claims, collections, stats, clubs, items,
+        /// What it may ask for: openid, profile, inventory, currencies, playtime, claims, collections, stats, clubs, items,
         /// friends, trades, listings.
         #[arg(long, value_name = "SCOPE", required = true, value_delimiter = ',', value_parser = quiet::<ApiScope>())]
         scopes: Vec<ApiScope>,
@@ -1862,6 +1862,13 @@ pub enum ApiCommand {
         /// How many days, at most 90.
         #[arg(long, default_value_t = 30, value_name = "N")]
         days: u16,
+    },
+    /// Make another key that signs players in on other websites (feature `openid`).
+    NewKey {
+        /// Take the old key off the list at once, for one that someone else has. A website may keep its own copy of
+        /// the list for a while.
+        #[arg(long)]
+        drop_old: bool,
     },
     /// Remove an app with all that players allowed it. Requires --yes.
     Remove {

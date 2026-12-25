@@ -5,6 +5,7 @@ mod device;
 mod docs;
 mod feed;
 mod oauth;
+mod openid;
 mod private;
 mod public;
 mod usage;
@@ -15,10 +16,11 @@ use std::time::Duration;
 
 pub(super) use device::PAGE as DEVICE;
 use libretrv_admin::http::{Cache, Method, Request, Response};
-use libretrv_admin::{ApiPart, ApiScope};
+use libretrv_admin::{ApiPart, ApiScope, Feature};
 use libretrv_store::AccountId;
 use libretrv_store::auth::digest;
 pub(crate) use oauth::made;
+pub(crate) use openid::Keys as OpenIdKeys;
 pub(super) use public::{news, post};
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
@@ -121,6 +123,16 @@ impl Shared {
 
     /// Whether `part` of the API answers while it is on.
     pub(crate) fn api_part_on(&self, part: ApiPart) -> bool {
+        self.api_has(part) && self.api_part_switched(part)
+    }
+
+    /// Whether this server has `part` to switch.
+    pub(crate) fn api_has(&self, part: ApiPart) -> bool {
+        part != ApiPart::Own(ApiScope::Openid) || self.feature_on(Feature::OpenId)
+    }
+
+    /// Whether `part` is switched on, though it may lack its feature.
+    pub(crate) fn api_part_switched(&self, part: ApiPart) -> bool {
         let setup = self.web_sign_ups.setup();
         let off = setup.api_off.as_ref().unwrap_or(&self.auth.api_off);
         !off.contains(&part)
@@ -143,6 +155,7 @@ pub(super) async fn route(
     let path = request.path.as_str();
     let own = path == "/api"
         || path == METADATA
+        || (path == openid::CONFIG && openid::on(shared))
         || path.starts_with("/api/")
         || path.starts_with("/oauth/");
     if !own {
@@ -202,7 +215,8 @@ fn preflight() -> Response {
 async fn answer(shared: &Arc<Shared>, api: &Api, client: IpAddr, request: &Request) -> Response {
     let path = request.path.as_str();
     let post = matches!(path, TOKEN | REVOKE | device::START);
-    if post != (request.method == Method::Post) {
+    let either = path == openid::USERINFO && openid::on(shared);
+    if !either && post != (request.method == Method::Post) {
         let allow = if post { "POST" } else { "GET" };
         let why = format!("this address takes {allow}");
         return error(405, "method_not_allowed", &why).with_header("Allow", allow);
@@ -210,6 +224,7 @@ async fn answer(shared: &Arc<Shared>, api: &Api, client: IpAddr, request: &Reque
     match path {
         "/api" => return docs::page(shared),
         METADATA => return oauth::metadata(shared, request),
+        openid::CONFIG => return openid::config(shared, request),
         _ => {}
     }
     let Ok(Ok(_turn)) = tokio::time::timeout(TURN_WAIT, api.turns.acquire()).await else {
@@ -219,6 +234,10 @@ async fn answer(shared: &Arc<Shared>, api: &Api, client: IpAddr, request: &Reque
         TOKEN => oauth::token(shared, api, client, request).await,
         REVOKE => oauth::revoke(shared, api, client, request).await,
         device::START => device::start(shared, api, client, request).await,
+        openid::KEYS if openid::on(shared) => openid::keys(shared).await,
+        openid::USERINFO if either => {
+            private::own(shared, api, client, request, ApiScope::Openid).await
+        }
         _ => {
             let Some(rest) = path.strip_prefix("/api/v1/") else {
                 return not_found();

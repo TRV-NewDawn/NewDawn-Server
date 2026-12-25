@@ -1693,7 +1693,12 @@ pub(super) fn scope_field(scope: ApiScope) -> String {
 pub(super) fn consent_page(asking: &Asking<'_>, csrf: &str, notice: &Notice) -> Response {
     let app = asking.app;
     let name = escape(&app.name);
-    let scopes = asking.scopes.iter().map(|scope| {
+    let signs_in = asking.scopes.contains(&ApiScope::Openid);
+    let ticks = asking
+        .scopes
+        .iter()
+        .filter(|scope| **scope != ApiScope::Openid);
+    let scopes = ticks.map(|scope| {
         let field = scope_field(*scope);
         format!(
             "<li><input type=\"checkbox\" id=\"{field}\" name=\"{field}\" value=\"1\" checked>\
@@ -1701,6 +1706,25 @@ pub(super) fn consent_page(asking: &Asking<'_>, csrf: &str, notice: &Notice) -> 
             escape(scope.text())
         )
     });
+    let scopes = scopes.collect::<String>();
+    let scopes = match scopes.as_str() {
+        "" => String::new(),
+        list => format!(
+            "<fieldset class=\"scopes\"><legend>It may see</legend><ul>{list}</ul></fieldset>"
+        ),
+    };
+    let (title, asks, who) = match signs_in {
+        true => (
+            format!("Sign in to {name}?"),
+            "wants to sign you in",
+            "<p>It learns who you are: your In-Game Name and account number.</p>",
+        ),
+        false => ("Share your data?".to_owned(), "asks to see your data", ""),
+    };
+    let harm = match signs_in {
+        true => "they would be signed in as you",
+        false => "they would see your data",
+    };
     let homepage = app.homepage.as_deref().map(|page| {
         let page = escape(page);
         format!("<p>Its page is <a href=\"{page}\" rel=\"noreferrer\">{page}</a>.</p>")
@@ -1723,18 +1747,17 @@ pub(super) fn consent_page(asking: &Asking<'_>, csrf: &str, notice: &Notice) -> 
         None => (
             format!(
                 "<p class=\"notice\" role=\"note\">Only go on if you started this yourself, just now, and your \
-device shows the code {query}. If someone sent you the code or a link, refuse: they would see your data.</p>"
+device shows the code {query}. If someone sent you the code or a link, refuse: {harm}.</p>"
             ),
             "Then you go on at your device.".to_owned(),
         ),
     };
     let main = format!(
-        "{}<section id=\"consent\"><h2>{name} asks to see your data</h2>{verified}{warning}<p>{}</p>{}\
+        "{}<section id=\"consent\"><h2>{name} {asks}</h2>{verified}{warning}<p>{}</p>{}{who}\
 <form method=\"post\" action=\"{action}\">\
 <input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">\
 <input type=\"hidden\" name=\"{field}\" value=\"{query}\">\
-<fieldset class=\"scopes\"><legend>It may see</legend><ul>{}</ul></fieldset>\
-<p class=\"hint\">It never sees your login name, email address or password, and it can change nothing. \
+{scopes}<p class=\"hint\">It never sees your login name, email address or password, and it can change nothing. \
 You can withdraw it on your account page at any time.</p>\
 <p class=\"hint\">{leads}</p>\
 <div class=\"answers\"><button name=\"answer\" value=\"allow\">Allow</button>\
@@ -1742,14 +1765,16 @@ You can withdraw it on your account page at any time.</p>\
         notice_line(notice),
         escape(&app.about),
         homepage.unwrap_or_default(),
-        scopes.collect::<String>(),
     );
     let header = format!(
-        "<h1>Share your data?</h1><p>You are signed in as {}.</p>",
+        "<h1>{title}</h1><p>You are signed in as {}.</p>",
         escape(asking.player)
     );
     let page = document(
-        "<!--server-->: share your data?",
+        &match signs_in {
+            true => format!("<!--server-->: sign in to {name}?"),
+            false => "<!--server-->: share your data?".to_owned(),
+        },
         &header,
         &main,
         "",

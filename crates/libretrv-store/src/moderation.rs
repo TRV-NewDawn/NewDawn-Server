@@ -314,6 +314,8 @@ pub enum SiteSecret {
     MailPassword,
     /// The secret key of the human check.
     CaptchaSecret,
+    /// The keys that sign players in on other websites, as JSON.
+    OpenIdKeys,
 }
 
 impl SiteSecret {
@@ -321,6 +323,7 @@ impl SiteSecret {
         match self {
             Self::MailPassword => "mail_password",
             Self::CaptchaSecret => "captcha_secret",
+            Self::OpenIdKeys => "openid_keys",
         }
     }
 }
@@ -1132,6 +1135,19 @@ impl Moderation<'_> {
         let read = |row: &rusqlite::Row<'_>| Ok(Zeroizing::new(row.get(0)?));
         let conn = &self.store.conn;
         Ok(conn.query_row(sql, [secret.name()], read).optional()?)
+    }
+
+    /// Keeps `keys` as [`SiteSecret::OpenIdKeys`], with `note` in the audit log as `api.openid_key`.
+    pub fn renew_openid_keys(&mut self, actor: Actor, keys: &str, note: &str) -> Result<()> {
+        let tx = self.store.conn.transaction()?;
+        tx.execute(
+            "INSERT INTO site_secrets (name, value, set_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT (name) DO UPDATE SET value = ?2, set_at = ?3",
+            params![SiteSecret::OpenIdKeys.name(), keys, Ts(ts::now())],
+        )?;
+        audit::note(&tx, actor, "api.openid_key", "server", note)?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// Sets each of `settings` to its value, or clears it with `None`, all at once; audited once,

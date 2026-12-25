@@ -166,7 +166,11 @@ async fn ask(
         let why = format!("Write 1 to {APP_REDIRECTS_MAX} addresses.");
         return refuse(400, Some("redirects"), &why);
     }
-    if typed.scopes.is_empty() {
+    let on = |scope: &&ApiScope| shared.api_part_on(ApiPart::Own(**scope));
+    let scopes: Vec<String> = (typed.scopes.iter().filter(on))
+        .map(ToString::to_string)
+        .collect();
+    if scopes.is_empty() {
         return refuse(400, Some("scopes"), "Tick at least one.");
     }
     let now = Instant::now();
@@ -177,7 +181,6 @@ async fn ask(
     web.app_requests.note(client, now);
     let account = visitor.login.account;
     let (name, about, public) = (typed.name.clone(), typed.about.clone(), typed.public);
-    let scopes: Vec<String> = typed.scopes.iter().map(ToString::to_string).collect();
     let asked = shared
         .store
         .call(move |store| {

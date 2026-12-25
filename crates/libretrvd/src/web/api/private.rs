@@ -24,7 +24,7 @@ fn scope_of(parts: &[&str]) -> Option<ApiScope> {
         [part] => part
             .parse()
             .ok()
-            .filter(|scope| *scope != ApiScope::Profile),
+            .filter(|scope| !matches!(scope, ApiScope::Profile | ApiScope::Openid)),
         _ => None,
     }
 }
@@ -52,6 +52,17 @@ pub(super) async fn answer(
     if !shared.api_part_on(ApiPart::Own(scope)) {
         return part_off();
     }
+    own(shared, api, client, request, scope).await
+}
+
+/// What the player of `request`'s token lets its app see of `scope`.
+pub(super) async fn own(
+    shared: &Arc<Shared>,
+    api: &Api,
+    client: IpAddr,
+    request: &Request,
+    scope: ApiScope,
+) -> Response {
     let token = request.header("authorization").and_then(|value| {
         let (scheme, token) = value.split_once(' ')?;
         scheme.eq_ignore_ascii_case("bearer").then(|| token.trim())
@@ -124,6 +135,8 @@ async fn read_scope(
 ) -> Result<Value, AdminError> {
     let backend = Backend::new(Arc::clone(shared));
     match scope {
+        ApiScope::Openid => (super::openid::who(shared, id).await)
+            .ok_or_else(|| AdminError::internal("the account cannot be read")),
         ApiScope::Profile => {
             let read = backend.for_account(id, move |store, host| {
                 let Some(account) = store.accounts().get(id)? else {
@@ -232,7 +245,7 @@ mod tests {
 
     #[test]
     fn every_scope_has_one_address() {
-        for scope in ApiScope::ALL {
+        for scope in ApiScope::ALL.into_iter().skip(1) {
             let parts: &[&str] = match scope {
                 ApiScope::Profile => &[],
                 _ => &[scope.name()],
@@ -240,6 +253,7 @@ mod tests {
             assert_eq!(scope_of(parts), Some(scope));
         }
         assert_eq!(scope_of(&["profile"]), None);
+        assert_eq!(scope_of(&["openid"]), None);
         assert_eq!(scope_of(&["inventory", "x"]), None);
         assert_eq!(scope_of(&[""]), None);
     }
