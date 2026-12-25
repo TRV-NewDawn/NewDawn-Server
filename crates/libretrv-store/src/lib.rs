@@ -123,6 +123,7 @@ pub mod friends;
 pub mod history;
 mod ids;
 pub mod import;
+pub mod invites;
 pub mod items;
 pub mod known_devices;
 pub mod ledger;
@@ -400,6 +401,7 @@ impl Store {
         Auth {
             store: self,
             from: None,
+            invited: None,
         }
     }
 

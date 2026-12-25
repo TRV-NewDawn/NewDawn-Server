@@ -17,8 +17,9 @@ use zeroize::Zeroizing;
 
 use super::devices;
 use super::form::Form;
+use super::invites;
 use super::join::{at_host, send};
-use super::page::{self, FormName, Landing, Notice, Overview, Playing, Refusal};
+use super::page::{self, FormName, Invites, Landing, Notice, Overview, Playing, Refusal};
 use super::proofs::Typed;
 use super::session::{Session, SignedIn, no_cookie, sign_in_cookie};
 use super::two_factor;
@@ -96,6 +97,8 @@ pub(super) fn done(word: &str, signed_in: bool) -> Notice {
         ("email", true) => "Your email address is changed.",
         ("everywhere", true) => "The game, your other browsers and your apps are signed out.",
         ("two-factor-off", true) => "2FA is off. Your password alone signs you in.",
+        ("redeemed", true) => "Code redeemed. Its gift waits in your Claims window in the game.",
+        ("invite-link", true) => "Your new link is ready.",
         ("appeal", true) => "Your appeal is sent.",
         ("privacy", true) => "What others see of you is saved.",
         ("device", true) => "That device is signed out.",
@@ -164,6 +167,7 @@ pub(super) async fn view(shared: &Shared, visitor: &Visitor) -> Option<Overview>
     let now = OffsetDateTime::now_utc();
     let playing = playing(shared, login.account);
     let trusts = shared.feature_on(Feature::TrustedBrowsers);
+    let invites = shared.feature_on(Feature::InviteLinks);
     let read = shared
         .store
         .call(move |store| {
@@ -172,13 +176,28 @@ pub(super) async fn view(shared: &Shared, visitor: &Visitor) -> Option<Overview>
                 true => store.auth().trusts_of(login.account, now)?,
                 false => Vec::new(),
             };
-            Ok::<_, StoreError>((overview(store, login, playing, now)?, kept, trusts))
+            let link = match invites {
+                true => Some(store.auth().invite_link(login.account)?),
+                false => None,
+            };
+            let view = overview(store, login, playing, now)?;
+            Ok::<_, StoreError>((view, kept, trusts, link))
         })
         .await;
-    let (mut view, kept, trusts) = read.ok()?.ok()?;
+    let (mut view, kept, trusts, link) = read.ok()?.ok()?;
     view.devices = devices::list(shared, visitor, (kept, trusts), &view.tickets, now);
     let ups = &shared.web_sign_ups;
-    view.mails = ups.setup().proven;
+    let setup = ups.setup();
+    view.mails = setup.proven;
+    view.invites = link.map(|link| Invites {
+        link: link.token.and_then(|token| {
+            let site = shared.auth.public_url.as_deref()?;
+            Some(format!("{}/join?by={token}", site.trim_end_matches('/')))
+        }),
+        friends: [link.open, link.paid, link.shared],
+        reward: (setup.invite_reward).map(|reward| (reward.minutes, reward.mastery, reward.most)),
+        needs_code: !shared.sign_up_rules().open(),
+    });
     let now = tokio::time::Instant::now();
     view.proving = ups.addresses.address(&visitor.session.key(), now);
     view.two_factor_on = shared.two_factor_on();
@@ -247,6 +266,7 @@ fn overview(
         shows: store.visibility().shows(id)?,
         sanctions,
         appeals: store.appeals().of(id)?,
+        invites: None,
     })
 }
 
@@ -478,6 +498,8 @@ pub(super) async fn perform(
         "/name" => Some(Feature::NameChange),
         "/data" => Some(Feature::DataDownload),
         "/appeal" => Some(Feature::Appeals),
+        "/redeem" => Some(Feature::RedeemPage),
+        "/invite-link" => Some(Feature::InviteLinks),
         "/devices/end" => Some(Feature::Devices),
         "/delete" | "/delete/code" => Some(Feature::AccountDeletion),
         _ => None,
@@ -498,6 +520,8 @@ pub(super) async fn perform(
         "/delete" => delete(shared, web, client, visitor, form).await,
         "/delete/code" => mail_delete_code(shared, visitor).await,
         "/keep" => keep(shared, visitor).await,
+        "/redeem" => invites::redeem(shared, web, client, visitor, form).await,
+        "/invite-link" => invites::new_link(shared, visitor).await,
         "/appeal" => super::appeal::send(shared, web, client, visitor, form).await,
         "/two-factor" => two_factor::set_up(shared, web, client, visitor, form).await,
         "/two-factor/code" => two_factor::turn_on(shared, visitor, form).await,

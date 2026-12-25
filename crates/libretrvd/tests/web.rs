@@ -2078,7 +2078,13 @@ async fn a_trusted_browser_skips_the_code() {
         .iter()
         .filter(|(key, _)| key == "set-cookie");
     assert!(set.clone().count() > 0 && !set.clone().any(|(_, value)| value.contains("trust")));
-    assert!(!browser.get("/").await.body.contains(", which skips the 2FA code"));
+    assert!(
+        !browser
+            .get("/")
+            .await
+            .body
+            .contains(", which skips the 2FA code")
+    );
     let mut listed = Store::open(&harness.db_path).unwrap();
     let trusts = listed
         .auth()
@@ -3301,4 +3307,257 @@ async fn features_are_switched_alone() {
     }
     let refused = set(true, &["discord_bot"]).await.unwrap_err();
     assert!(refused.contains("needs the HTTP API"), "{refused}");
+}
+
+const ORE: &str = "item/crafting/zq_ore";
+
+/// A server on trv.example.org behind a proxy, whose game has [`ORE`].
+async fn with_ore(prepare: impl FnOnce(&mut Store) + Send + 'static) -> (Harness, MailSink) {
+    use libretrv_content::tables::{ItemCatalog, ItemDef};
+
+    let ore = ItemDef {
+        category: "Crafting".into(),
+        stackable: true,
+        ..ItemDef::new(ORE)
+    };
+    let content = std::sync::Arc::unwrap_or_clone(libretrvd::world::tables::placeholder());
+    let content = content.with_items(ItemCatalog::from_items(vec![ore]));
+    let mail = MailSink::start().await;
+    let port = mail.port;
+    let auth = libretrvd::AuthSettings::libre(&TICKET_KEY)
+        .with_api("https://trv.example.org")
+        .with_proxies("127.0.0.1/32".parse().unwrap())
+        .with_web_signup();
+    let harness = Harness::start_with(Options {
+        auth: Some(auth),
+        world_content: Some(std::sync::Arc::new(content)),
+        prepare: Some(Box::new(move |store| {
+            whole_account(store, "Newbie", None);
+            MailSink::prove(port, store);
+            prepare(store);
+        })),
+        ..Options::default()
+    })
+    .await;
+    (harness, mail)
+}
+
+async fn admin(harness: &Harness, request: serde_json::Value) -> Result<serde_json::Value, String> {
+    let request = serde_json::from_value(request).unwrap();
+    let answer = harness.admin().await.call(&request).await;
+    answer.map_err(|error| error.to_string())
+}
+
+async fn feature(harness: &Harness, name: &str, on: bool) {
+    let set =
+        serde_json::json!({"method": "feature.set", "params": {"on": on, "features": [name]}});
+    admin(harness, set).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_code_is_redeemed_on_the_page() {
+    use serde_json::json;
+
+    let (harness, _mail) = with_ore(|store| {
+        whole_account(store, "Banned", None);
+    })
+    .await;
+    let endpoint = harness.auth_addr();
+    let make = json!({"method": "redeem.create", "params": {
+        "items": [{"item": ORE, "count": 3}], "uses": 5, "code": "WINTER2026"}});
+    admin(&harness, make).await.unwrap();
+    let claims = |account| {
+        let mut store = Store::open(&harness.db_path).unwrap();
+        store.claims().list(AccountId(account)).unwrap().len()
+    };
+
+    let mut browser = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let unsent = browser.post("/redeem", "code=WINTER2026&csrf=0").await;
+    assert_eq!(unsent.status, 403);
+    let wrong = browser.submit("/redeem", "code=SUMMER2026").await;
+    assert_eq!(wrong.status, 400);
+    assert!(wrong.body.contains("That code is not valid."));
+    assert_eq!(claims(1), 0);
+    let done = browser.submit("/redeem", "code=winter-2026").await;
+    assert_eq!(
+        done.header("location"),
+        Some("/?done=redeemed"),
+        "{}",
+        done.body
+    );
+    assert_eq!(claims(1), 1);
+    let again = browser.submit("/redeem", "code=WINTER2026").await;
+    assert!(again.body.contains("You have redeemed that code already."));
+    assert_eq!(claims(1), 1);
+
+    let ban = json!({"method": "account.ban", "params": {"account": 2, "reason": "zq"}});
+    let mut banned = Browser::signed_in(endpoint, "Banned", "old+horse+1").await;
+    admin(&harness, ban).await.unwrap();
+    if banned.is_signed_in().await {
+        let refused = banned.submit("/redeem", "code=WINTER2026").await;
+        assert_eq!(refused.status, 403, "{}", refused.body);
+    }
+    assert_eq!(claims(2), 0);
+
+    feature(&harness, "redeem_page", false).await;
+    assert!(!browser.get("/").await.body.contains("redeem"));
+    let off = browser.submit("/redeem", "code=WINTER2026").await;
+    assert_eq!(off.status, 404);
+    feature(&harness, "redeem_page", true).await;
+
+    // 20 tries an hour, the right code among them.
+    for _ in 0..17 {
+        browser.submit("/redeem", "code=SUMMER2026").await;
+    }
+    let spent = browser.submit("/redeem", "code=SUMMER2026").await;
+    assert_eq!(spent.status, 429, "{}", spent.body);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_invite_link_names_the_inviter_alone() {
+    use libretrv_admin::SignupMode;
+
+    let (harness, mut mail) = with_ore(|store| {
+        let now = time::OffsetDateTime::now_utc();
+        let mut kept = store.moderation();
+        kept.logged_in_from(AccountId(1), "192.0.2.1", now).unwrap();
+    })
+    .await;
+    let endpoint = harness.auth_addr();
+    switch(&harness, SignupMode::Open, false).await;
+    let mut newbie = signed_in_from(endpoint, "192.0.2.1").await;
+    assert!(newbie.get("/").await.body.contains("Make my link"));
+    let made = newbie.submit("/invite-link", "").await;
+    assert_eq!(made.header("location"), Some("/?done=invite-link"));
+    let page = newbie.get("/").await.body;
+    let (_, link) = page
+        .split_once("value=\"https://trv.example.org/join?by=")
+        .unwrap();
+    let token = link.split('"').next().unwrap().to_owned();
+
+    let form = newbie.get(&format!("/join?by={token}")).await.body;
+    assert!(form.contains(&format!("name=\"by\" value=\"{token}\"")));
+    for not_one in ["0123456789abcdef", "%22%3E%3Cb%3E", ""] {
+        let form = newbie.get(&format!("/join?by={not_one}")).await.body;
+        assert!(!form.contains("name=\"by\""), "{not_one}");
+    }
+    // A refused form keeps it.
+    let mut friend = Browser::new(endpoint);
+    friend.from = "192.0.2.5";
+    let bad = format!("{}&by={token}", sign_up("", "Newbie"));
+    let refused = friend.post("/register", &bad).await;
+    assert_eq!(refused.status, 400);
+    assert!(refused.body.contains(&format!("value=\"{token}\"")));
+
+    let link = |store: &mut Store| store.auth().invite_link(AccountId(1)).unwrap();
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let by = |login| format!("{}&by={token}", sign_up("", login));
+    join(&mut friend, &mut mail, &by("Friend")).await;
+    assert_eq!(link(&mut store).open, 1);
+    let mut home = Browser::new(endpoint);
+    home.from = "192.0.2.1";
+    join(&mut home, &mut mail, &by("Selfsame")).await;
+    let brought = link(&mut store);
+    assert_eq!((brought.open, brought.shared), (1, 1));
+
+    // It opens nothing where a code is needed, nor does the one before another.
+    switch(&harness, SignupMode::Invite, false).await;
+    let refused = friend.post("/register", &by("Third")).await;
+    assert_eq!(refused.status, 400);
+    assert!(refused.body.contains("id=\"signup-code-error\""));
+    newbie.submit("/invite-link", "").await;
+    let form = newbie.get(&format!("/join?by={token}")).await.body;
+    assert!(!form.contains("name=\"by\""));
+
+    feature(&harness, "invite_links", false).await;
+    assert!(!newbie.get("/").await.body.contains("invite-link"));
+    assert_eq!(newbie.submit("/invite-link", "").await.status, 404);
+    let next = link(&mut store).token.unwrap();
+    let form = newbie.get(&format!("/join?by={next}")).await.body;
+    assert!(!form.contains("name=\"by\""));
+    let read = serde_json::json!({"method": "invite.reward"});
+    let refused = admin(&harness, read).await.unwrap_err();
+    assert!(refused.contains("Invite links is off"), "{refused}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_friend_who_played_brings_the_reward() {
+    use libretrv_store::SiteSetting;
+    use serde_json::json;
+
+    let reward = json!({"items": [{"item": ORE, "count": 3}], "minutes": 60, "most": 5});
+    let set = reward.to_string();
+    let (harness, _mail) = with_ore(move |store| {
+        let now = time::OffsetDateTime::now_utc();
+        let played = libretrv_content::tables::player_metric("SecondsLoggedIn").unwrap();
+        store
+            .auth()
+            .set_invite_link(AccountId(1), "0123456789abcdef", now)
+            .unwrap();
+        for (name, address, seconds) in [
+            ("Played", "192.0.2.5", 3600),
+            ("Idle", "192.0.2.6", 3599),
+            ("Same", "192.0.2.7", 3600),
+        ] {
+            let sign_up = libretrv_store::auth::SignUp {
+                player_name: Some(name),
+                login_name: name,
+                password_hash: "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHQ$aGFzaGhhc2hoYXNoaGFzaA",
+                code: None,
+                email: None,
+                admission: libretrv_store::auth::Admission {
+                    open: true,
+                    invites: true,
+                    approval: false,
+                },
+            };
+            let address: std::net::IpAddr = address.parse().unwrap();
+            let auth = store.auth();
+            let made = auth
+                .invited_by(AccountId(1), vec![address])
+                .sign_up(Actor::server(), &sign_up)
+                .unwrap()
+                .account();
+            let address = address.to_string();
+            (store.moderation().logged_in_from(made, &address, now)).unwrap();
+            let counted = [(made, vec![(played, seconds)])];
+            store.metrics().upsert(&counted, &[]).unwrap();
+        }
+        for (account, address) in [(1, "192.0.2.1"), (4, "192.0.2.1")] {
+            let mut kept = store.moderation();
+            kept.logged_in_from(AccountId(account), address, now)
+                .unwrap();
+        }
+        let setting = [(SiteSetting::InviteReward, Some(set.as_str()))];
+        let mut kept = store.moderation();
+        kept.set_site_settings(Actor::server(), &setting).unwrap();
+    })
+    .await;
+    let read = json!({"method": "invite.reward"});
+    let mut status = serde_json::Value::Null;
+    for _ in 0..100 {
+        status = admin(&harness, read.clone()).await.unwrap();
+        if status["paid"] == 1 && status["shared"] == 1 {
+            break;
+        }
+        tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+    }
+    assert_eq!(
+        (&status["open"], &status["paid"], &status["shared"]),
+        (&json!(1), &json!(1), &json!(1))
+    );
+    let mut store = Store::open(&harness.db_path).unwrap();
+    assert_eq!(store.claims().list(AccountId(1)).unwrap().len(), 1);
+
+    let lacks = json!({"method": "invite.reward_set", "params": {"reward":
+        {"items": [{"item": "item/zq_none", "count": 1}], "minutes": 60, "most": 5}}});
+    assert!(admin(&harness, lacks).await.is_err());
+    let clear = json!({"method": "invite.reward_set", "params": {"reward": null}});
+    assert!(
+        admin(&harness, clear)
+            .await
+            .unwrap()
+            .get("reward")
+            .is_none()
+    );
 }

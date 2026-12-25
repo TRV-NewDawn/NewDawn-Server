@@ -12,6 +12,7 @@ pub mod feature;
 pub mod grants;
 pub mod history;
 pub mod http;
+pub mod invites;
 pub mod money;
 pub mod operations;
 pub mod request;

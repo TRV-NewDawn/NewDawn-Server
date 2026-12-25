@@ -1,10 +1,12 @@
 //! What the web page needs to sign players up, as an admin set it up (`mail.set`, `captcha.set`,
 //! `auth.signup`), and the codes it mailed.
 
+use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use libretrv_admin::ApiPart;
+use libretrv_admin::invites::InviteReward;
 use libretrv_store::auth::digest;
 use libretrv_store::{AccountId, SiteSecret, SiteSetting, Store, StoreError};
 use tokio::sync::Notify;
@@ -53,6 +55,8 @@ pub(crate) struct Setup {
     /// Whether an admin typed back a code sent through the mail server.
     pub(crate) proven: bool,
     pub(crate) captcha: Option<Arc<Captcha>>,
+    /// What a player gets for a friend its link brought.
+    pub(crate) invite_reward: Option<Arc<InviteReward>>,
 }
 
 impl Setup {
@@ -80,6 +84,12 @@ impl Setup {
             features: (kept.site_setting(SiteSetting::Features)?)
                 .map(|kept| Switches::read(&kept))
                 .unwrap_or_default(),
+            invite_reward: (kept.site_setting(SiteSetting::InviteReward)?).and_then(|kept| {
+                serde_json::from_str::<InviteReward>(&kept)
+                    .inspect_err(|error| warn!(%error, "the reward for invites cannot be read"))
+                    .map(Arc::new)
+                    .ok()
+            }),
             proven: relay.is_some() && kept.site_setting(SiteSetting::MailProven)?.is_some(),
             mailer: relay.map(|relay| Arc::new(Mailer { relay, password })),
             captcha: site_key
@@ -98,6 +108,9 @@ pub(crate) struct Joining {
     pub(crate) hash: String,
     /// The digest of its invite.
     pub(crate) invite: Option<[u8; 32]>,
+    /// The invite link it came by, and the address it was asked from.
+    pub(crate) by: Option<String>,
+    pub(crate) client: IpAddr,
     /// Whether the address was another account's: no code is right for it.
     pub(crate) taken: bool,
 }

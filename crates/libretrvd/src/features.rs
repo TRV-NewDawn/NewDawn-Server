@@ -49,6 +49,8 @@ impl Shared {
             Need::Mail => self.web_sign_ups.setup().proven,
             Need::Api => self.api_on(),
             Need::Feed => self.auth.api_feed.is_some(),
+            Need::PublicUrl => self.auth.public_url.is_some(),
+            Need::Addresses => self.moderation.address_days > 0,
             Need::Feature(other) => self.feature_on(other),
         }
     }

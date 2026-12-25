@@ -913,6 +913,40 @@ pub(crate) fn account_email(
     writeln!(out, ", {two_factor}")
 }
 
+/// `invite reward`.
+pub(crate) fn invite_reward(
+    out: &mut dyn Write,
+    status: &libretrv_admin::invites::InviteRewardStatus,
+) -> io::Result<()> {
+    match &status.reward {
+        None => writeln!(out, "no reward is set")?,
+        Some(reward) => {
+            let gift = match &reward.template {
+                Some(key) => format!("the gift {}", clean(key)),
+                None => {
+                    let stacks = reward.items.iter();
+                    let stacks = stacks.map(|stack| format!("{} x{}", stack.item, stack.count));
+                    stacks.collect::<Vec<_>>().join(", ")
+                }
+            };
+            let rank = match reward.mastery {
+                0 => String::new(),
+                rank => format!(" and mastery rank {rank}"),
+            };
+            writeln!(
+                out,
+                "{gift} for each friend after {} minutes in the game{rank}, at most {} for one player",
+                reward.minutes, reward.most
+            )?;
+        }
+    }
+    writeln!(
+        out,
+        "{} friend(s) still to play, {} rewarded, {} sharing an address",
+        status.open, status.paid, status.shared
+    )
+}
+
 /// `invite create`, `redeem create`, `account setup-code`, `account password-reset`.
 pub(crate) fn code_issued(
     out: &mut dyn Write,

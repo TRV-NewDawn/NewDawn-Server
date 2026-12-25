@@ -12,6 +12,7 @@ use tokio::time::Instant;
 use tracing::{info, warn};
 
 use super::form::Form;
+use super::invites;
 use super::page::{self, FormName, Notice, Refusal};
 use super::proofs::{NotAgain, Typed};
 use super::session::{cookie, new_token, set_cookie, unset_cookie};
@@ -36,8 +37,11 @@ const FROM_HERE: &str = "Too many sign-ups from this address; try again in an ho
 const GLYPH: &str = "Sign-up is off: auth.mode is glyph.";
 
 /// `GET /join`.
-pub(super) fn form(shared: &Shared) -> Response {
-    page::join_page(&sign_ups(shared), &Notice::None)
+pub(super) async fn form(shared: &Shared, request: &Request) -> Response {
+    let query = Form::parse(request.query.as_deref().unwrap_or_default().as_bytes());
+    let mut ups = sign_ups(shared);
+    ups.by = invites::known(shared, query.text("by")).await;
+    page::join_page(&ups, &Notice::None)
 }
 
 /// `POST /register`: mails a code to the address typed, and asks for it.
@@ -47,17 +51,20 @@ pub(super) async fn register(
     client: IpAddr,
     form: &Form,
 ) -> Response {
-    match begin(shared, web, client, form).await {
+    let by = invites::known(shared, form.text("by")).await;
+    match begin(shared, web, client, form, by.clone()).await {
         Ok(token) => to("/join/code").with_header("Set-Cookie", set_cookie(COOKIE, &token)),
-        Err(refused) => again(shared, client, refused),
+        Err(refused) => again(shared, client, by, refused),
     }
 }
 
-/// The sign-up page after a refusal.
-fn again(shared: &Shared, client: IpAddr, refused: Refusal) -> Response {
+/// The sign-up page after a refusal, of one who came by the invite link `by`.
+fn again(shared: &Shared, client: IpAddr, by: Option<String>, refused: Refusal) -> Response {
     let field = refused.field.unwrap_or_default();
     info!(peer = %client, field, why = refused.why, "account page: a sign-up refused");
-    page::join_page(&sign_ups(shared), &Notice::Refused(refused))
+    let mut ups = sign_ups(shared);
+    ups.by = by;
+    page::join_page(&ups, &Notice::Refused(refused))
 }
 
 /// The refusal of `form` for `error`.
@@ -97,6 +104,7 @@ async fn begin(
     web: &Web,
     client: IpAddr,
     form: &Form,
+    by: Option<String>,
 ) -> Result<String, Refusal> {
     let login_name = form.text("login").trim();
     let player_name = form.text("name").trim();
@@ -183,6 +191,8 @@ async fn begin(
         player_name: player_name.to_owned(),
         hash,
         invite,
+        by,
+        client,
         taken,
     };
     let failed = |_| wrong(SignUpError::Failed);
@@ -317,7 +327,7 @@ pub(super) async fn prove(shared: &Arc<Shared>, client: IpAddr, request: &Reques
     };
     let start_again = |why| {
         let refused = refusal(400, FormName::SignUp, None, why);
-        again(shared, client, refused).with_header("Set-Cookie", unset_cookie(COOKIE))
+        again(shared, client, None, refused).with_header("Set-Cookie", unset_cookie(COOKIE))
     };
     let (joining, email) = match typed {
         Typed::Right(joining, email) => {
@@ -341,6 +351,12 @@ pub(super) async fn prove(shared: &Arc<Shared>, client: IpAddr, request: &Reques
     let name = joining.login_name.clone();
     let shown = joining.player_name.clone();
     let address = email.clone();
+    let by = joining.by.clone();
+    let inviter = match &by {
+        Some(by) => invites::inviter(shared, by).await,
+        None => None,
+    };
+    let invited = inviter.map(|inviter| (inviter, [joining.client, client]));
     let done = shared
         .store
         .call(move |store| {
@@ -354,6 +370,7 @@ pub(super) async fn prove(shared: &Arc<Shared>, client: IpAddr, request: &Reques
             let proven = Proven {
                 email: &address,
                 player_name: &player_name,
+                invited,
             };
             identity::finish_sign_up(store, rules, &login_name, invite, Some(proven), &hash)
         })
@@ -368,7 +385,7 @@ pub(super) async fn prove(shared: &Arc<Shared>, client: IpAddr, request: &Reques
                 email,
                 ..wrong(FormName::SignUp, &error)
             };
-            again(shared, client, refused)
+            again(shared, client, by, refused)
         }
     };
     answer.with_header("Set-Cookie", unset_cookie(COOKIE))
@@ -421,7 +438,7 @@ pub(super) async fn set_up(
 ) -> Response {
     match with_code(shared, web, client, form).await {
         Ok(done) => see(done),
-        Err(refused) => again(shared, client, refused),
+        Err(refused) => again(shared, client, None, refused),
     }
 }
 

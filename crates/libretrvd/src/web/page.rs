@@ -3,6 +3,7 @@
 
 mod appeal;
 mod developer;
+mod invites;
 mod security;
 
 use std::fmt::Write as _;
@@ -22,6 +23,7 @@ use time::{Duration, OffsetDateTime};
 use zeroize::Zeroizing;
 
 pub(super) use developer::{developer_page, secret_page};
+pub(super) use invites::Invites;
 pub(super) use security::{HISTORY, disown_page, disown_script, says};
 
 use super::devices::Device;
@@ -133,6 +135,7 @@ pub(super) enum FormName {
     /// The key of a new device's mail.
     Disown,
     Appeal,
+    Redeem,
     /// The request for an app.
     App,
 }
@@ -159,6 +162,7 @@ impl FormName {
             Self::Reset => "reset",
             Self::Disown => "disown",
             Self::Appeal => "appeal",
+            Self::Redeem => "redeem",
             Self::App => "app",
         }
     }
@@ -245,6 +249,8 @@ pub(super) struct SignUps {
     pub(super) launcher: Option<WebAddress>,
     /// Whether a forgotten login name or password comes back by mail.
     pub(super) mails_back: bool,
+    /// The invite link that led to the sign-up page.
+    pub(super) by: Option<String>,
     /// The rules, privacy and terms pages there are.
     pub(super) pages: Vec<SitePage>,
 }
@@ -318,6 +324,8 @@ pub(super) struct Overview {
     pub(super) sanctions: Vec<SanctionRow>,
     /// Its appeals against bans, the last first.
     pub(super) appeals: Vec<AppealRow>,
+    /// Its invite link, while links are on.
+    pub(super) invites: Option<Invites>,
     /// When it is erased, as its player asked.
     pub(super) erased_at: Option<OffsetDateTime>,
 }
@@ -652,12 +660,18 @@ fn sign_up_form(ups: &SignUps, notice: &Notice) -> String {
         input: CODE,
         value: None,
     };
+    let by = ups.by.as_ref().map_or_else(String::new, |by| {
+        format!(
+            "<p>A friend's link brought you here.</p><input type=\"hidden\" name=\"by\" value=\"{}\">",
+            escape(by)
+        )
+    });
     let invite = match ups.rules.admission().open {
         true => String::new(),
         false => invite.html(FormName::SignUp, refused),
     };
     format!(
-        "<form method=\"post\" action=\"/register\">{}{}{}{invite}{}{}<button>Mail me a code</button></form>\
+        "<form method=\"post\" action=\"/register\">{by}{}{}{}{invite}{}{}<button>Mail me a code</button></form>\
 <script src=\"/join.js\" defer></script>",
         player_name.html(FormName::SignUp, refused),
         email.html(FormName::SignUp, refused),
@@ -1020,7 +1034,7 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
 {}<li><a href=\"#about\">Overview</a></li><li><a href=\"#devices\">Your devices</a></li>\
 {}<li><a href=\"#password\">Password</a></li>{}{}\
 <li><a href=\"#privacy\">Privacy</a></li><li><a href=\"#apps\">Apps</a></li>{}{}{}\
-</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
+{}{}</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
         if bans.is_empty() {
             ""
         } else {
@@ -1053,10 +1067,23 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         } else {
             "<li><a href=\"#delete\">Delete account</a></li>"
         },
+        jump(
+            Feature::RedeemPage,
+            "<li><a href=\"#redeem\">Redeem a code</a></li>"
+        ),
+        jump(
+            Feature::InviteLinks,
+            "<li><a href=\"#invite\">Invite friends</a></li>"
+        ),
         notice_line(notice),
         held(view),
         bans,
         about(view),
+        part(
+            Feature::RedeemPage,
+            invites::redeem(&csrf, notice.of(FormName::Redeem))
+        ),
+        part(Feature::InviteLinks, invites::section(view, &csrf)),
         security::devices(view, &csrf),
         part(
             Feature::NameChange,
@@ -1913,6 +1940,7 @@ fn notice_line(notice: &Notice) -> String {
                 FormName::Recovery => "Your recovery codes were not changed.",
                 FormName::TwoFactorOff => "2FA was not turned off.",
                 FormName::Appeal => "Your appeal was not sent.",
+                FormName::Redeem => "The code was not redeemed.",
                 FormName::App => "Your request was not sent.",
                 FormName::Forgot => "No mail was asked for.",
                 FormName::Link | FormName::Reset | FormName::Disown => {

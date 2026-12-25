@@ -1044,6 +1044,37 @@ fn plan(command: Command) -> Result<Plan, Failure> {
         Command::Invite(InviteCommand::List) | Command::Redeem(RedeemCommand::List) => {
             Request::InviteList
         }
+        Command::Invite(InviteCommand::Reward { clear: true, .. }) => {
+            Request::InviteRewardSet(libretrv_admin::invites::InviteRewardSetParams {
+                reward: None,
+            })
+        }
+        Command::Invite(InviteCommand::Reward {
+            items,
+            template: None,
+            ..
+        }) if items.is_empty() => Request::InviteReward,
+        Command::Invite(InviteCommand::Reward {
+            items,
+            template,
+            text,
+            minutes,
+            mastery,
+            most,
+            clear: false,
+        }) => Request::InviteRewardSet(libretrv_admin::invites::InviteRewardSetParams {
+            reward: Some(libretrv_admin::invites::InviteReward {
+                template,
+                items: items
+                    .iter()
+                    .map(|stack| stack_arg(stack))
+                    .collect::<Result<_, _>>()?,
+                text,
+                minutes,
+                mastery,
+                most,
+            }),
+        }),
         Command::Invite(InviteCommand::Revoke { id })
         | Command::Redeem(RedeemCommand::Revoke { id }) => {
             Request::InviteRevoke(libretrv_admin::InviteRevokeParams { id })
@@ -2473,6 +2504,9 @@ fn print_result(
         }),
         Request::InviteCreate(_) | Request::RedeemCreate(_) | Request::AccountSetupCode(_) => {
             show(out, err, value, render::code_issued)
+        }
+        Request::InviteReward | Request::InviteRewardSet(_) => {
+            show(out, err, value, render::invite_reward)
         }
         Request::InviteList => show(out, err, value, |out, list: &Vec<CodeInfo>| {
             render::codes(out, list)

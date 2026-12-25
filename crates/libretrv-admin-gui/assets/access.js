@@ -351,6 +351,7 @@ function itemCode(then) {
 
 function codes() {
   const list = live(async () => ({ rows: await read('invite.list'), who: await names() }), (data) => codeTable(data, () => list.again()));
+  const reward = can('invite.reward') ? live(() => read('invite.reward'), (status) => inviteReward(status, () => reward.again())) : null;
   const hint = el('div', { hidden: true });
   read('auth.status').then(({ signup: mode }) => {
     if (mode === 'invite') return;
@@ -375,7 +376,43 @@ function codes() {
         title: 'For a ready-made gift', text: 'A code for one of the gifts that the game itself defines.', method: 'redeem.create', submit: 'Make the code',
         fields: [{ name: 'template', label: 'Gift', names: 'gift', placeholder: 'tome_flux', help: 'Its key in the game\'s own list of claims.' }, ...redeemFields()],
         done: shownOnce, then: () => list.again(),
-      })) : null);
+      })) : null,
+    can('invite.reward') ? section({ title: 'Reward for invited friends', text: 'What a player gets for each friend who signs up with their link and plays. Friends who share an address bring nothing.' }, reward.node) : null);
+}
+
+// ----- the reward for friends --------------------------------------------------------------
+
+const rewardFields = (now) => [
+  { name: 'minutes', type: 'int', label: 'Minutes the friend plays first', value: now?.minutes || 300, min: 10, max: 60000 },
+  { name: 'mastery', type: 'int', label: 'Mastery rank the friend reaches first', value: now?.mastery || 0, min: 0, max: 1000, help: '0 for none.' },
+  { name: 'most', type: 'int', label: 'Most rewards for one player', value: now?.most || 10, min: 1, max: 1000 },
+];
+
+function inviteReward({ reward: now, open, paid, shared }, then) {
+  const gift = stacks();
+  const set = { method: 'invite.reward_set', submit: 'Save', done: () => 'The reward is set.', then };
+  const ofItems = action({
+    ...set, title: 'Give items', text: 'Up to 10 kinds of item that you choose.',
+    fields: [{ name: 'text', type: 'select', label: 'Note on the gift', options: GIFT_TEXTS, value: now?.text || 'SpecialCampaignItem' }, ...rewardFields(now)],
+    build: (values) => ({ reward: { ...values, items: gift.read() } }),
+  });
+  if (ofItems) ofItems.querySelector('form').prepend(gift.node);
+  const given = !now ? 'Nothing yet' : now.template ? now.template : now.items.map((s) => `${number(s.count)} x ${s.item}`).join(', ');
+  return el('div', { class: 'described' },
+    facts([
+      ['Reward', given],
+      ['A friend first plays', now ? `${plural(now.minutes, 'minute')}${now.mastery ? ` and reaches mastery rank ${now.mastery}` : ''}` : 'No reward is set'],
+      ['Most for one player', now ? number(now.most) : 'No reward is set'],
+      ['Friends still to play', number(open)],
+      ['Friends rewarded', number(paid)],
+      ['Friends on the same connection', number(shared)],
+    ]),
+    actions(ofItems, {
+      ...set, title: 'Give a ready-made gift', text: 'One of the gifts that the game itself defines.',
+      fields: [{ name: 'template', label: 'Gift', names: 'gift', placeholder: 'tome_flux', help: 'Its key in the game\'s own list of claims.' }, ...rewardFields(now)],
+      build: (values) => ({ reward: values }),
+    }),
+    now ? quick({ title: 'Give nothing', method: 'invite.reward_set', fixed: { reward: null }, done: () => 'No reward is given.', then }) : null);
 }
 
 // ----- blocked addresses -------------------------------------------------------------------
@@ -683,6 +720,7 @@ export const places = [
   { title: 'Let in a waiting player', words: 'approve pending allow queue sign-up', href: '#/access', method: 'account.allow_pending' },
   { title: 'Sign-ups by week', words: 'numbers statistics funnel new players stay retention', href: '#/access', method: 'signups.numbers' },
   { title: 'Make an invite', words: 'invite code new player sign up friend referral', href: '#/access/codes', method: 'invite.create' },
+  { title: 'Reward for invited friends', words: 'invite link refer a friend referral gift', href: '#/access/codes', method: 'invite.reward' },
   { title: 'Make a redeem code', words: 'gift code promo coupon claim items', href: '#/access/codes', method: 'redeem.create' },
   { title: 'Codes and revoking them', words: 'invite list setup reset redeem revoke cancel', href: '#/access/codes', method: 'invite.list' },
   { title: 'Block an address', words: 'ip ban network deny range firewall', href: '#/access/blocks', method: 'access.deny' },

@@ -483,6 +483,8 @@ pub(crate) struct Proven<'a> {
     pub(crate) email: &'a str,
     /// The name others see in game.
     pub(crate) player_name: &'a str,
+    /// Whose invite link it came by, and the addresses it was made from.
+    pub(crate) invited: Option<(AccountId, [IpAddr; 2])>,
 }
 
 /// Writes a checked sign-up of `login_name` with `code` (its digest), whose password `hash` made
@@ -495,7 +497,11 @@ pub(crate) fn finish_sign_up(
     proven: Option<Proven<'_>>,
     hash: &str,
 ) -> Result<SignedUp, SignUpError> {
-    let done = store.auth().sign_up(
+    let mut auth = store.auth();
+    if let Some((inviter, addresses)) = proven.and_then(|proven| proven.invited) {
+        auth = auth.invited_by(inviter, addresses.to_vec());
+    }
+    let done = auth.sign_up(
         Actor::server(),
         &SignUp {
             login_name,

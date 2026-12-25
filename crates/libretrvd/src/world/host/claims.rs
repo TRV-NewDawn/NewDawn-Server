@@ -12,6 +12,7 @@ use libretrv_codec::RawMessage;
 use libretrv_entity::{Delta, Val};
 use libretrv_store::auth::AuthRefusal;
 use libretrv_store::claims::{CLAIMED, CLAIMS_KEPT, EXPIRED, UNCLAIMED};
+use libretrv_store::invites::Rewarded;
 use libretrv_store::{AccountId, Actor, ClaimRow, ClaimWrite, Store, StoreError};
 use libretrv_world::SessionId;
 use serde::{Deserialize, Serialize};
@@ -640,6 +641,50 @@ impl WorldHost {
             return Err(RedeemRefusal::TooSoon);
         }
         member.redeemed = Some(at);
+        self.redeem(store, account, code, at)
+    }
+
+    /// [`WorldHost::redeem_code`] for a player who need not be in a world.
+    pub(crate) fn redeem_on_site(
+        &mut self,
+        store: &mut Store,
+        account: AccountId,
+        code: Option<[u8; 32]>,
+        at: Instant,
+    ) -> Result<(), RedeemRefusal> {
+        match self.redeem_code(store, account, code, at) {
+            Err(RedeemRefusal::NotNow) if self.session_of_account(account).is_none() => {
+                self.redeem(store, account, code, at)
+            }
+            done => done,
+        }
+    }
+
+    /// The reward `gift` for the inviter of `friend`, once ([`libretrv_store::auth::Auth::reward_invite`]).
+    pub(crate) fn reward_invite(
+        &mut self,
+        store: &mut Store,
+        (friend, inviter): (AccountId, AccountId),
+        gift: &Gift,
+        most: u32,
+    ) -> Result<Rewarded, GiftRefusal> {
+        let mut row = self.gift_claim(gift, self.registry.wall_ms(Instant::now()))?;
+        let now = time::OffsetDateTime::now_utc();
+        let given = store.auth().reward_invite(friend, &row, most, now)?;
+        if let Rewarded::Paid(seq) = given {
+            row.seq = seq;
+            self.tell_new_claim(inviter, &row);
+        }
+        Ok(given)
+    }
+
+    fn redeem(
+        &mut self,
+        store: &mut Store,
+        account: AccountId,
+        code: Option<[u8; 32]>,
+        at: Instant,
+    ) -> Result<(), RedeemRefusal> {
         let code = code.ok_or(RedeemRefusal::Unknown)?;
         let refused = |error: StoreError| match error {
             StoreError::Auth(AuthRefusal::Redeemed) => RedeemRefusal::Redeemed,

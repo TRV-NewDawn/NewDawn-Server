@@ -303,6 +303,8 @@ pub enum SiteSetting {
     /// `"1"` while the gravest actions wait for a second admin ([`crate::Admins::ask_second`],
     /// which alone may set it).
     SecondAdmin,
+    /// What a player gets for a friend its invite link brought, as trvd writes it.
+    InviteReward,
 }
 
 /// A secret of the site settings. No list, log or export holds its value.
@@ -326,6 +328,9 @@ impl SiteSecret {
 /// The longest [`SiteSetting::BannedMods`]: launchers before 2026.12.12a read 64 KiB of
 /// `launcher.json`, and it is a part of that.
 pub const BANNED_MODS_MAX: usize = 40_000;
+
+/// The longest [`SiteSetting::InviteReward`].
+const REWARD_MAX: usize = 6000;
 
 /// The longest value of the other site settings.
 const SITE_VALUE_MAX: usize = 2000;
@@ -355,6 +360,7 @@ impl SiteSetting {
             Self::NextBuild => "next_build",
             Self::BannedMods => "banned_mods",
             Self::SecondAdmin => "second_admin",
+            Self::InviteReward => "invite_reward",
         }
     }
 
@@ -375,6 +381,7 @@ impl SiteSetting {
             Self::NextBuild => "site.next_build",
             Self::BannedMods => "mods.ban",
             Self::SecondAdmin => "admins.second",
+            Self::InviteReward => "invite.reward_set",
         }
     }
 
@@ -399,6 +406,7 @@ impl SiteSetting {
                 check_text("a page", &value.replace('\n', " "), PAGE_MAX)
             }
             Self::BannedMods => check_text("the list of banned mods", value, BANNED_MODS_MAX),
+            Self::InviteReward => check_text("a reward", value, REWARD_MAX),
             Self::MailServer
             | Self::MailProven
             | Self::CaptchaKey

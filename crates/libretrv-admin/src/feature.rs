@@ -19,6 +19,10 @@ pub enum Need {
     Api,
     /// trvd.yaml's `api.feed`.
     Feed,
+    /// trvd.yaml's `auth.public_url`.
+    PublicUrl,
+    /// The addresses that logins came from.
+    Addresses,
     /// Another feature.
     Feature(Feature),
 }
@@ -31,6 +35,8 @@ impl Need {
             Self::Mail => "a mail server that is set up and tested",
             Self::Api => "the HTTP API",
             Self::Feed => "api.feed in trvd.yaml",
+            Self::PublicUrl => "auth.public_url in trvd.yaml",
+            Self::Addresses => "admin.address_days above 0 in trvd.yaml",
             Self::Feature(feature) => feature.title(),
         }
     }
@@ -107,6 +113,12 @@ features! {
     /// Appeals of banned players.
     Appeals, "appeals", "Appeals",
         "Banned players read why on the account page and can write one appeal, which you answer in the inbox.", [Need::Site];
+    /// Redeem codes on the account page.
+    RedeemPage, "redeem_page", "Redeem codes on the website",
+        "Players redeem a code on the account page, without being in the game.", [Need::Site];
+    /// The players' invite links.
+    InviteLinks, "invite_links", "Invite links",
+        "Players invite friends with a link and get the reward you set once a friend has played.", [Need::Site, Need::PublicUrl, Need::Addresses];
     /// Players' requests for an app of the HTTP API.
     AppRequests, "app_requests", "App requests",
         "Players ask for an app of the HTTP API on the account page, and you approve or refuse it.", [Need::Site, Need::Api];
@@ -156,6 +168,7 @@ impl Feature {
             Self::ModBans => &["mods.banned", "mods.ban", "mods.allow"],
             Self::Appeals => &["appeals.list", "appeals.answer"],
             Self::AppRequests => &["api.requests", "api.request_answer"],
+            Self::InviteLinks => &["invite.reward", "invite.reward_set"],
             Self::Charts => &["server.history"],
             Self::MoneyWatch => &["economy.watch"],
             Self::News => &["news.list", "news.save", "news.delete"],
@@ -165,6 +178,7 @@ impl Feature {
             Self::NameChange
             | Self::Devices
             | Self::TrustedBrowsers
+            | Self::RedeemPage
             | Self::DeviceMails
             | Self::DataDownload
             | Self::AccountDeletion

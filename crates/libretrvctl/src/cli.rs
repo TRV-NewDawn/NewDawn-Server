@@ -1894,6 +1894,31 @@ pub enum InviteCommand {
     },
     /// List the invite and setup codes (without the codes).
     List,
+    /// Show or set what a player gets for each friend who came by its invite link and played
+    /// (feature `invite_links`); without anything to give it is shown.
+    Reward {
+        /// Each stack, PREFAB or PREFAB:COUNT, when not --template.
+        #[arg(value_name = "PREFAB[:COUNT]")]
+        items: Vec<String>,
+        /// A claim template's key (`tome_flux`) in place of items.
+        #[arg(long, value_name = "KEY", conflicts_with_all = ["items", "text"])]
+        template: Option<String>,
+        /// The items' claim text, the end of an `$AdHocClaim_` text.
+        #[arg(long, requires = "items")]
+        text: Option<String>,
+        /// The minutes the friend is in the game before.
+        #[arg(long, default_value_t = 300, value_name = "N")]
+        minutes: u32,
+        /// The mastery rank the friend reaches before; 0 for none.
+        #[arg(long, default_value_t = 0, value_name = "RANK")]
+        mastery: u32,
+        /// The most rewards one player gets.
+        #[arg(long, default_value_t = 10, value_name = "N")]
+        most: u32,
+        /// Give nothing from now on.
+        #[arg(long, conflicts_with_all = ["items", "template"])]
+        clear: bool,
+    },
     /// Make a code stop working.
     Revoke {
         /// The code's id (`invite list`).

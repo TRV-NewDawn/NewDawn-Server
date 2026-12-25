@@ -177,6 +177,17 @@ system service, `deploy/system-service.md` has the commands in order.
    beside what the others did. Signals are kept `admin.signal_days` (90), and moderators may use
    all of these. The admin page has them under Players, Watch.
 
+10. With the feature `redeem_page` players redeem a code on the account page too, in the game or not. An account and an
+    address may each try 20 in an hour.
+11. With the feature `invite_links` each player makes a link on the account page. Who signs up on the website with it is
+    its friend, as with an invite of `--inviter`; the link lets nobody in where sign-ups need a code.
+    `trvctl invite reward PREFAB:COUNT --minutes 300 --mastery 20 --most 10` (or `--template KEY`) sets what the player
+    gets in its Claims window for each friend, once that friend was in the game that long. trvd looks every 10 minutes.
+    A friend who shares an address with the player or with another of its friends brings nothing, nor does it count
+    toward the Refer-A-Friend badge, so it needs `admin.address_days` above 0. People of one household bring nothing
+    either. It does not stop someone who uses a VPN or a phone's connection and lets the game stand open for the time
+    set. `--clear` stops the rewards, and `trvctl invite reward` shows what is set and how many friends came.
+
 A crash report from the game still goes to the game's own crash server, with the LibreTRV account
 id as its user id.
 

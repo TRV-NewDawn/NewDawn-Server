@@ -17,6 +17,7 @@ use crate::error::{Result, StoreError};
 use crate::events::{self, EventKind, PasswordHow};
 use crate::ids::AccountId;
 use crate::import::ImportKind;
+use crate::invites;
 use crate::known_devices;
 use crate::ts::{self, Ts};
 
@@ -708,6 +709,8 @@ pub struct Auth<'s> {
     pub(crate) store: &'s mut Store,
     /// When the device was first seen that makes the changes ([`Auth::by_device`]).
     pub(crate) from: Option<OffsetDateTime>,
+    /// Whose invite link brought the sign-up, and the addresses it was made from ([`Auth::invited_by`]).
+    pub(crate) invited: Option<(AccountId, Vec<std::net::IpAddr>)>,
 }
 
 /// How far a sign-up on the web page came.
@@ -818,10 +821,15 @@ impl Auth<'_> {
                 if let Some(email) = sign_up.email {
                     write_email(&tx, account, email, now)?;
                 }
-                let how = match &code {
+                let mut how = match &code {
                     Some(code) => format!("invite {}{}", code.id, refer(&tx, account, code, now)?),
                     None => "open sign-up".to_owned(),
                 };
+                // A code that names its own inviter goes before the link.
+                let named = code.as_ref().is_some_and(|code| code.inviter.is_some());
+                if let Some((inviter, addresses)) = self.invited.take().filter(|_| !named) {
+                    how += &invites::refer_by_link(&tx, account, inviter, &addresses, now)?;
+                }
                 let wait = if approved { "" } else { "; waits for approval" };
                 let note = format!("signed up on the account page by {how}{wait}");
                 audit::note(&tx, actor, "auth.signup", &account.audit_target(), &note)?;
@@ -1615,6 +1623,9 @@ impl Auth<'_> {
         account: AccountId,
         now: OffsetDateTime,
     ) -> Result<Option<AccountId>> {
+        if !invites::may_count(&self.store.conn, account)? {
+            return Ok(None);
+        }
         let inviter = self
             .store
             .conn

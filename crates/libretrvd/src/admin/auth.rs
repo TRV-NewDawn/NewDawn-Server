@@ -2,6 +2,9 @@
 //! invite, setup and redeem codes, and approving sign-ups, which `account.pending` lists beside the
 //! refused Glyph logins under the token `signup-<account id>`.
 
+use std::sync::Arc;
+
+use libretrv_admin::invites::{InviteRewardSetParams, InviteRewardStatus};
 use libretrv_admin::operations::RedeemCreateParams;
 use libretrv_admin::results::{
     AccountSummary, AuthStatus, CodeInfo, CodeIssued, IssuedTicket, MailServerInfo, PendingLogin,
@@ -27,7 +30,7 @@ use crate::identity::tickets::{self, Holder};
 use crate::world::host::Gift;
 
 /// The `$AdHocClaim_` text's end of a redeem code's item claim without its own.
-const REDEEM_TEXT: &str = "SpecialCampaignItem";
+pub(super) const REDEEM_TEXT: &str = "SpecialCampaignItem";
 
 /// A code to make ([`Backend::make_code`]): what it is for and holds, and an admin's own redeem
 /// code; made when that is absent.
@@ -382,6 +385,55 @@ impl Backend {
         self.make_code(actor, making).await
     }
 
+    /// Refuses a gift the world host would not give or list.
+    async fn can_give(&self, gift: Gift) -> Result<(), AdminError> {
+        self.world(move |_, host| {
+            let checked = host.gift_claim(&gift, 0);
+            checked.map(drop).map_err(JobError::from)
+        })
+        .await
+    }
+
+    /// `invite.reward`.
+    pub(super) async fn invite_reward(&self) -> Result<Value, AdminError> {
+        let [open, paid, shared] = self
+            .store(|store| Ok(store.auth().invites_in_all()?))
+            .await?;
+        let reward = self.shared.web_sign_ups.setup().invite_reward;
+        to_result(&InviteRewardStatus {
+            reward: reward.map(|reward| (*reward).clone()),
+            open,
+            paid,
+            shared,
+        })
+    }
+
+    /// `invite.reward_set`.
+    pub(super) async fn invite_reward_set(
+        &self,
+        actor: Actor,
+        InviteRewardSetParams { reward }: InviteRewardSetParams,
+    ) -> Result<Value, AdminError> {
+        if let Some(reward) = &reward {
+            let text = reward.text.as_deref();
+            let gift = super::gift_of(reward.template.clone(), &reward.items, text)?;
+            self.can_give(gift).await?;
+        }
+        let kept = reward.as_ref().map(serde_json::to_string).transpose();
+        let kept = kept.map_err(|_| AdminError::internal("the reward does not write"))?;
+        self.store(move |store| {
+            let setting = [(SiteSetting::InviteReward, kept.as_deref())];
+            Ok(store.moderation().set_site_settings(actor, &setting)?)
+        })
+        .await?;
+        info!(
+            set = reward.is_some(),
+            "an admin changed the reward for invites"
+        );
+        (self.shared.web_sign_ups).set_setup(|setup| setup.invite_reward = reward.map(Arc::new));
+        self.invite_reward().await
+    }
+
     /// `redeem.create`: a redeem code for a claim the world host gives and lists, checked first
     /// as an admin's gift is (`WorldHost::gift_claim`).
     pub(super) async fn redeem_create(
@@ -389,25 +441,8 @@ impl Backend {
         actor: Actor,
         params: RedeemCreateParams,
     ) -> Result<Value, AdminError> {
-        let gift = match params.template {
-            Some(key) => Gift::Template(key),
-            None => {
-                let items = (params.items.iter())
-                    .map(|stack| (stack.item.as_str().to_owned(), stack.count))
-                    .collect();
-                Gift::AdHoc(super::adhoc_gift(
-                    items,
-                    params.text.as_deref(),
-                    REDEEM_TEXT,
-                )?)
-            }
-        };
-        let checked = gift.clone();
-        self.world(move |_, host| {
-            let checked = host.gift_claim(&checked, 0);
-            checked.map(drop).map_err(JobError::from)
-        })
-        .await?;
+        let gift = super::gift_of(params.template, &params.items, params.text.as_deref())?;
+        self.can_give(gift.clone()).await?;
         let claim = serde_json::to_string(&gift)
             .map_err(|_| AdminError::internal("a redeem code's claim does not write"))?;
         let chosen = params

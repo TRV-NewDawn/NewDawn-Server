@@ -718,6 +718,20 @@ fn adhoc_gift(
     })
 }
 
+/// The claim of the template `template`, else of `items` with the text `text`.
+pub(crate) fn gift_of(
+    template: Option<String>,
+    items: &[libretrv_admin::operations::Stack],
+    text: Option<&str>,
+) -> Result<Gift, AdminError> {
+    if let Some(key) = template {
+        return Ok(Gift::Template(key));
+    }
+    let items = items.iter();
+    let items = items.map(|stack| (stack.item.as_str().to_owned(), stack.count));
+    adhoc_gift(items.collect(), text, auth::REDEEM_TEXT).map(Gift::AdHoc)
+}
+
 /// The profession `name` names, case and underscores aside, and the game's name for it
 /// (`KProfession`).
 fn profession_named(name: &str) -> Option<(i64, &'static str)> {
@@ -1766,6 +1780,8 @@ impl Backend {
             Request::AuthSessions(params) => self.auth_sessions(params).await,
             Request::InviteCreate(params) => self.invite_create(actor, params).await,
             Request::InviteList => self.invite_list().await,
+            Request::InviteReward => self.invite_reward().await,
+            Request::InviteRewardSet(params) => self.invite_reward_set(actor, params).await,
             Request::InviteRevoke(params) => self.invite_revoke(actor, params).await,
             Request::RedeemCreate(params) => self.redeem_create(actor, params).await,
             Request::AccountSetupCode(params) => self.setup_code(actor, params).await,

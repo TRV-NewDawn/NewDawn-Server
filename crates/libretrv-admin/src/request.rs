@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 213] = [
+pub const METHODS: [&str; 215] = [
     "status",
     "server.metrics",
     "server.net",
@@ -333,10 +333,13 @@ pub const METHODS: [&str; 213] = [
     "api.requests",
     "api.request_answer",
     "api.app_verify",
+    "invite.reward",
+    "invite.reward_set",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 31] = [
+const PARAMLESS: [&str; 32] = [
+    "invite.reward",
     "feature.list",
     "mods.banned",
     "signups.numbers",
@@ -986,6 +989,14 @@ pub enum Request {
     /// list of [`CodeInfo`](crate::results::CodeInfo).
     #[serde(rename = "invite.list")]
     InviteList,
+    /// `invite.reward`: what players get for friends who came by their invite link; returns
+    /// [`InviteRewardStatus`](crate::invites::InviteRewardStatus).
+    #[serde(rename = "invite.reward")]
+    InviteReward,
+    /// `invite.reward_set`: set that reward, or none; returns
+    /// [`InviteRewardStatus`](crate::invites::InviteRewardStatus).
+    #[serde(rename = "invite.reward_set")]
+    InviteRewardSet(crate::invites::InviteRewardSetParams),
     /// `invite.revoke`: revoke an invite or setup code so it stops working; returns
     /// [`CodeInfo`](crate::results::CodeInfo).
     #[serde(rename = "invite.revoke")]
@@ -3878,6 +3889,8 @@ impl Request {
             Self::AuthSessions(_) => "auth.sessions",
             Self::InviteCreate(_) => "invite.create",
             Self::InviteList => "invite.list",
+            Self::InviteReward => "invite.reward",
+            Self::InviteRewardSet(_) => "invite.reward_set",
             Self::InviteRevoke(_) => "invite.revoke",
             Self::RedeemCreate(_) => "redeem.create",
             Self::AccountSetupCode(_) => "account.setup_code",
@@ -4036,6 +4049,7 @@ impl Request {
             | Self::EconomyWatch(_)
             | Self::ApiRequests(_)
             | Self::SignupsNumbers
+            | Self::InviteReward
             | Self::InviteList => false,
             Self::ImportApply(params) => !params.dry_run,
             Self::GearRestat(params) => params.apply,
@@ -4131,6 +4145,7 @@ impl Request {
             | Self::ApiAppRemove(_)
             | Self::InviteCreate(_)
             | Self::InviteRevoke(_)
+            | Self::InviteRewardSet(_)
             | Self::RedeemCreate(_)
             | Self::AccountSetupCode(_)
             | Self::AccountBan(_)
@@ -4394,6 +4409,7 @@ impl Request {
             Self::TradeHistory(params) => params.check(),
             Self::ClaimsGrantAll(params) => params.check(),
             Self::RedeemCreate(params) => params.check(),
+            Self::InviteRewardSet(params) => params.check(),
             Self::WorldCreate(params)
                 if matches!(
                     params.kind,
@@ -5749,6 +5765,21 @@ mod tests {
                        "count": 500}], "uses": 100, "days": 14, "code": "WINTER2026"}}),
             ),
             (Request::InviteList, json!({"method": "invite.list"})),
+            (Request::InviteReward, json!({"method": "invite.reward"})),
+            (
+                Request::InviteRewardSet(crate::invites::InviteRewardSetParams {
+                    reward: Some(crate::invites::InviteReward {
+                        template: Some("tome_flux".to_owned()),
+                        items: Vec::new(),
+                        text: None,
+                        minutes: 300,
+                        mastery: 20,
+                        most: 10,
+                    }),
+                }),
+                json!({"method": "invite.reward_set", "params": {"reward": {"template": "tome_flux",
+                       "minutes": 300, "mastery": 20, "most": 10}}}),
+            ),
             (
                 Request::InviteRevoke(InviteRevokeParams { id: 2 }),
                 json!({"method": "invite.revoke", "params": {"id": 2}}),
@@ -6383,6 +6414,7 @@ mod tests {
             "api.app_remove",
             "invite.create",
             "invite.revoke",
+            "invite.reward_set",
             "redeem.create",
             "account.setup_code",
             "account.ban",

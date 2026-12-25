@@ -11,6 +11,7 @@ pub(crate) mod devices;
 mod forgot;
 mod form;
 mod free;
+pub(crate) mod invites;
 mod join;
 pub(crate) mod launcher;
 mod launcher_account;
@@ -83,6 +84,9 @@ struct Web {
     appeals: PerAddress,
     /// Apps asked for.
     app_requests: PerAddress,
+    /// Redeem codes tried, by account and by address.
+    redeems: PerAddress<AccountId>,
+    redeemers: PerAddress,
     hashing: Semaphore,
     api: api::Api,
 }
@@ -99,6 +103,8 @@ pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
         bugs: PerAddress::new(Duration::from_secs(3600), bugs::SENT_PER_HOUR),
         appeals: PerAddress::new(Duration::from_secs(3600), appeal::SENT_PER_HOUR),
         app_requests: PerAddress::new(Duration::from_secs(3600), developer::ASKED_PER_HOUR),
+        redeems: PerAddress::new(Duration::from_secs(3600), invites::TRIES_PER_HOUR),
+        redeemers: PerAddress::new(Duration::from_secs(3600), invites::TRIES_PER_HOUR),
         hashing: Semaphore::new(HASHING),
         api: api::Api::default(),
     });
@@ -224,7 +230,7 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         (Method::Get, path @ ("/" | "/signin")) => {
             account::front(shared, request, path == "/").await
         }
-        (Method::Get, "/join") if page => join::form(shared),
+        (Method::Get, "/join") if page => join::form(shared, request).await,
         (Method::Get, "/join.js") if page => page::join_script(),
         (Method::Post, "/join/free") if page => {
             free::ask(shared, web, client, &Form::parse(&request.body)).await
@@ -277,6 +283,8 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             | "/delete/code"
             | "/keep"
             | "/appeal"
+            | "/redeem"
+            | "/invite-link"
             | "/two-factor"
             | "/two-factor/code"
             | "/two-factor/recovery"
@@ -318,6 +326,7 @@ fn sign_ups(shared: &Shared) -> SignUps {
         pages: site.pages.written(),
         launcher: shared.site.launcher.clone(),
         mails_back: shared.mails_back(),
+        by: None,
     }
 }
 

@@ -94,6 +94,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(70, "0070_status.sql"),
     migration!(71, "0071_news.sql"),
     migration!(72, "0072_browser_trusts.sql"),
+    migration!(73, "0073_invite_links.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -235,6 +236,7 @@ mod tests {
                 "friends",
                 "import_staging",
                 "inventory",
+                "invite_links",
                 "item_ledger",
                 "items",
                 "kept_sign_ins",
