@@ -2941,3 +2941,54 @@ async fn a_link_leaves_what_the_player_changed_from_a_browser_of_before() {
     let kept = store.auth().two_factor(AccountId(1)).unwrap();
     assert!(kept.is_some());
 }
+
+/// Each feature goes away alone when an admin switches it off, and comes back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn features_are_switched_alone() {
+    use serde_json::{Value, json};
+
+    let (harness, _mail) = with_newbie_and_mail().await;
+    let endpoint = harness.auth_addr();
+    let set = async |on: bool, features: &[&str]| -> Result<Value, String> {
+        let request = json!({"method": "feature.set", "params": {"on": on, "features": features}});
+        let request = serde_json::from_value(request).unwrap();
+        let answer = harness.admin().await.call(&request).await;
+        answer.map_err(|error| error.to_string())
+    };
+    let mut browser = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    for (feature, mark, path) in [
+        ("name_change", "action=\"/name\"", "/name"),
+        ("data_download", "action=\"/data\"", "/data"),
+        ("account_deletion", "action=\"/delete\"", "/delete"),
+        ("devices", "id=\"history\"", "/devices/end"),
+        ("themes", "action=\"/look\"", "/look"),
+    ] {
+        assert!(browser.get("/").await.body.contains(mark), "{feature} on");
+        let list = set(false, &[feature]).await.unwrap();
+        let on = |list: &Value| {
+            let all = list["features"].as_array().unwrap().iter();
+            let mut all = all.filter(|one| one["name"] == feature);
+            all.next().unwrap()["works"].clone()
+        };
+        assert_eq!(on(&list), false);
+        let page = browser.get("/").await;
+        assert_eq!(page.status, 200);
+        assert!(!page.body.contains(mark), "{feature} off");
+        assert!(page.body.contains("/signout-everywhere"));
+        assert_eq!(browser.submit(path, "").await.status, 404, "{feature}");
+        assert_eq!(on(&set(true, &[feature]).await.unwrap()), true);
+        assert!(browser.get("/").await.body.contains(mark), "{feature} back");
+    }
+    set(false, &["bug_reports", "launcher_account"])
+        .await
+        .unwrap();
+    for path in [
+        "/launcher/bugs",
+        "/launcher/bugs/state",
+        "/launcher/account/open",
+    ] {
+        assert_eq!(post(endpoint, path, "").await.status, 404, "{path}");
+    }
+    let refused = set(true, &["discord_bot"]).await.unwrap_err();
+    assert!(refused.contains("needs the HTTP API"), "{refused}");
+}

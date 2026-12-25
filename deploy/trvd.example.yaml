@@ -530,6 +530,12 @@ api:
   #   app: client-id-of-the-app
   #   kinds: [sign_up_waiting, player_report, cheat_signal, backup_failed, server_up, server_down]
 
+# The features that are on; the others are off. `trvctl feature list` shows them all with what each needs, and
+# `trvctl feature on` and `off` switch them over this while trvd runs, as the admin page's Server > Features does.
+# name_change, devices, device_mails, data_download, account_deletion, themes, launcher_account, bug_reports,
+# mod_bans, discord_bot, load_test
+features: []
+
 # The front page at auth.public_url, for a visitor who is not signed in.
 site:
   # Wide pictures at its top, a different one each day.

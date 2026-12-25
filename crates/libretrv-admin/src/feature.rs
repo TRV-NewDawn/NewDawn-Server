@@ -1,0 +1,215 @@
+//! The features an admin switches on and off while trvd runs. All are off until trvd.yaml's `features` or an
+//! admin says otherwise.
+
+use std::fmt;
+use std::str::FromStr;
+
+use serde::{Deserialize, Serialize};
+
+use crate::types::InvalidValue;
+
+/// Something a [`Feature`] does not work without.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Need {
+    /// The account web page.
+    Site,
+    /// A mail server that a test mail went through.
+    Mail,
+    /// The HTTP API.
+    Api,
+    /// trvd.yaml's `api.feed`.
+    Feed,
+    /// Another feature.
+    Feature(Feature),
+}
+
+impl Need {
+    /// What is needed, for whoever switches the feature.
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Site => "the account web page (auth.mode libre)",
+            Self::Mail => "a mail server that is set up and tested",
+            Self::Api => "the HTTP API",
+            Self::Feed => "api.feed in trvd.yaml",
+            Self::Feature(feature) => feature.title(),
+        }
+    }
+}
+
+macro_rules! features {
+    ($($(#[$doc:meta])* $feature:ident, $name:literal, $title:literal, $text:literal, [$($need:expr),*];)*) => {
+        /// A feature that is switched alone.
+        #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
+        #[serde(try_from = "String", into = "String")]
+        pub enum Feature { $($(#[$doc])* $feature,)* }
+
+        impl Feature {
+            /// Every feature, in the order the lists have.
+            pub const ALL: &[Self] = &[$(Self::$feature,)*];
+
+            /// Its name on the wire.
+            pub fn name(self) -> &'static str {
+                match self { $(Self::$feature => $name,)* }
+            }
+
+            /// What it is called.
+            pub fn title(self) -> &'static str {
+                match self { $(Self::$feature => $title,)* }
+            }
+
+            /// What it does.
+            pub fn text(self) -> &'static str {
+                match self { $(Self::$feature => $text,)* }
+            }
+
+            /// What it does not work without.
+            pub fn needs(self) -> &'static [Need] {
+                match self { $(Self::$feature => &[$($need),*],)* }
+            }
+        }
+    };
+}
+
+features! {
+    /// The account page renames.
+    NameChange, "name_change", "In-Game Name change",
+        "Players change their In-Game Name on the account page.", [Need::Site];
+    /// The list of what is signed in, and the security history.
+    Devices, "devices", "Devices and security history",
+        "Players see what is signed in to their account, sign single devices out and read their security history.", [Need::Site];
+    /// Mails about sign-ins from new devices.
+    DeviceMails, "device_mails", "Mails about new devices",
+        "Mails a player when a new device signs in, with a link for when it was not them.", [Need::Site, Need::Mail];
+    /// The download of a player's own data.
+    DataDownload, "data_download", "Data download",
+        "Players download what the server keeps about them.", [Need::Site];
+    /// The deletion of an account by its player.
+    AccountDeletion, "account_deletion", "Account deletion",
+        "Players delete their own account, 7 days after they ask.", [Need::Site];
+    /// The themes of the site and the launcher.
+    Themes, "themes", "Themes",
+        "The account page and the launcher wear the season's or the event's colours, and players pick their own.", [Need::Site];
+    /// The account page in the launcher.
+    LauncherAccount, "launcher_account", "Account in the launcher",
+        "Players manage their account in the launcher as on the account page.", [Need::Site];
+    /// Bug reports from the launcher.
+    BugReports, "bug_reports", "Bug reports",
+        "Players report problems from the launcher and read the answer there.", [Need::Site];
+    /// The list of mods the launcher turns off.
+    ModBans, "mod_bans", "Banned mods",
+        "The launcher turns the mods on your list off before the game starts.", [Need::Site];
+    /// Events for the Discord bot.
+    DiscordBot, "discord_bot", "Discord bot",
+        "Tells the Discord bot what happens on the server, for its alerts to staff.", [Need::Api, Need::Feed];
+    /// The load test.
+    LoadTest, "load_test", "Load test",
+        "Admins fill a world with test players to see how many it bears.", [];
+}
+
+impl fmt::Display for Feature {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str(self.name())
+    }
+}
+
+impl From<Feature> for String {
+    fn from(feature: Feature) -> Self {
+        feature.name().to_owned()
+    }
+}
+
+impl FromStr for Feature {
+    type Err = InvalidValue;
+
+    fn from_str(text: &str) -> Result<Self, Self::Err> {
+        let all = Self::ALL.iter().copied();
+        all.clone()
+            .find(|feature| feature.name() == text)
+            .ok_or_else(|| {
+                let names: Vec<_> = all.map(Self::name).collect();
+                InvalidValue::new(format!("no such feature; there are {}", names.join(", ")))
+            })
+    }
+}
+
+impl TryFrom<String> for Feature {
+    type Error = InvalidValue;
+
+    fn try_from(text: String) -> Result<Self, Self::Error> {
+        text.parse()
+    }
+}
+
+/// Parameters of `feature.set`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FeatureSetParams {
+    /// Whether they are on from now.
+    pub on: bool,
+    /// Which.
+    pub features: Vec<Feature>,
+}
+
+/// What a feature needs, as `feature.list` tells it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeatureNeed {
+    /// What.
+    pub text: String,
+    /// Whether it is there.
+    pub met: bool,
+}
+
+/// A feature, as `feature.list` tells it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeatureInfo {
+    /// Its name, for `feature.set`.
+    pub name: String,
+    /// What it is called.
+    pub title: String,
+    /// What it does.
+    pub text: String,
+    /// Whether it is switched on.
+    pub on: bool,
+    /// Whether it works: on, with all it needs.
+    pub works: bool,
+    /// What it needs.
+    pub needs: Vec<FeatureNeed>,
+    /// The method that switches it when `feature.set` does not.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub switch: Option<String>,
+}
+
+/// Result of `feature.list` and `feature.set`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FeatureList {
+    /// Every feature.
+    pub features: Vec<FeatureInfo>,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_feature_has_its_own_name() {
+        for feature in Feature::ALL {
+            assert_eq!(feature.name().parse::<Feature>().unwrap(), *feature);
+        }
+        assert!("nothing".parse::<Feature>().is_err());
+    }
+
+    #[test]
+    fn no_feature_waits_for_itself() {
+        fn walk(feature: Feature, depth: usize) {
+            assert!(depth < Feature::ALL.len(), "{feature} waits in a circle");
+            for need in feature.needs() {
+                if let Need::Feature(other) = need {
+                    walk(*other, depth + 1);
+                }
+            }
+        }
+        for feature in Feature::ALL {
+            walk(*feature, 0);
+        }
+    }
+}

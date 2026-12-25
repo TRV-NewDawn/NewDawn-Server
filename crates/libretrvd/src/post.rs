@@ -335,7 +335,8 @@ impl Shared {
         let Some((link, to)) = new.mail else {
             return;
         };
-        if !self.mails_back() || !self.web_sign_ups.count_device(account) {
+        let on = self.feature_on(libretrv_admin::Feature::DeviceMails);
+        if !on || !self.mails_back() || !self.web_sign_ups.count_device(account) {
             return;
         }
         let now = OffsetDateTime::now_utc();

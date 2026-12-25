@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 199] = [
+pub const METHODS: [&str; 201] = [
     "status",
     "server.metrics",
     "server.net",
@@ -254,6 +254,8 @@ pub const METHODS: [&str; 199] = [
     "api.app_secret",
     "api.app_remove",
     "api.app_usage",
+    "feature.list",
+    "feature.set",
     "auth.sessions",
     "invite.create",
     "invite.list",
@@ -322,7 +324,8 @@ pub const METHODS: [&str; 199] = [
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 29] = [
+const PARAMLESS: [&str; 30] = [
+    "feature.list",
     "mods.banned",
     "signups.numbers",
     "backups.list",
@@ -915,6 +918,14 @@ pub enum Request {
     /// returns [`AccountEmail`](crate::results::AccountEmail).
     #[serde(rename = "account.two_factor_off")]
     AccountTwoFactorOff(AccountParams),
+    /// `feature.list`: every feature, whether it is on and what it needs; returns
+    /// [`FeatureList`](crate::FeatureList).
+    #[serde(rename = "feature.list")]
+    FeatureList,
+    /// `feature.set`: switch features on or off, kept over trvd.yaml's `features`; returns
+    /// [`FeatureList`](crate::FeatureList).
+    #[serde(rename = "feature.set")]
+    FeatureSet(crate::FeatureSetParams),
     /// `api.status`: whether the HTTP API answers, its scopes and the registered apps; returns
     /// [`ApiStatus`](crate::ApiStatus).
     #[serde(rename = "api.status")]
@@ -3765,6 +3776,8 @@ impl Request {
             Self::AccountEmail(_) => "account.email",
             Self::AuthTwoFactor(_) => "auth.two_factor",
             Self::AccountTwoFactorOff(_) => "account.two_factor_off",
+            Self::FeatureList => "feature.list",
+            Self::FeatureSet(_) => "feature.set",
             Self::ApiStatus => "api.status",
             Self::ApiSet(_) => "api.set",
             Self::ApiAppAdd(_) => "api.app_add",
@@ -3904,6 +3917,7 @@ impl Request {
             | Self::ClubDetached
             | Self::AuthStatus
             | Self::ApiStatus
+            | Self::FeatureList
             | Self::ApiAppUsage(_)
             | Self::AccountEmail(_)
             | Self::AuthSessions(_)
@@ -3998,6 +4012,7 @@ impl Request {
             | Self::AuthTwoFactor(_)
             | Self::AccountTwoFactorOff(_)
             | Self::ApiSet(_)
+            | Self::FeatureSet(_)
             | Self::ApiAppAdd(_)
             | Self::ApiAppEdit(_)
             | Self::ApiAppSwitch(_)
@@ -5467,6 +5482,14 @@ mod tests {
                     account: AccountRef::Id(AccountId(3)),
                 }),
                 json!({"method": "account.two_factor_off", "params": {"account": 3}}),
+            ),
+            (Request::FeatureList, json!({"method": "feature.list"})),
+            (
+                Request::FeatureSet(crate::FeatureSetParams {
+                    on: true,
+                    features: vec![crate::Feature::Themes],
+                }),
+                json!({"method": "feature.set", "params": {"on": true, "features": ["themes"]}}),
             ),
             (Request::ApiStatus, json!({"method": "api.status"})),
             (

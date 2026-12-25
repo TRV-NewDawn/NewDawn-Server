@@ -9,6 +9,7 @@ const CHAT_LINE_MAX = 200;
 
 const TABS = [
   ['', 'Server', 'server.state'],
+  ['features', 'Features', 'feature.list'],
   ['health', 'Health', 'server.metrics'],
   ['backups', 'Backups', 'backups.list'],
   ['telemetry', 'Telemetry', 'telemetry.report'],
@@ -593,9 +594,42 @@ function audit() {
     section({ text: 'By an admin\'s name when this page was told it, else by the user on the host that the admin tool ran as. What players and the server did by themselves has the server\'s own.' }, el('div', { class: 'field' }, pick), holder));
 }
 
-export const routes = { server, 'server/health': healthPage, 'server/backups': backupsPage, 'server/telemetry/:section?': telemetry, 'server/audit': audit, 'server/admins': () => frame('admins', 'Who may use this page, and what each may do.', adminsPart()) };
+const SWITCHED_AT = { web_signup: '#/access', two_factor: '#/access', api: '#/access/apps' };
+
+function featureState(f) {
+  if (!f.on) return tag('off');
+  if (f.works) return tag('on', 'in');
+  const lacks = f.needs.filter((need) => !need.met).map((need) => need.text);
+  return el('span', {}, tag('waits', 'wait'), lacks.length ? ` for ${lacks.join(' and ')}` : null);
+}
+
+function featureTable({ features }) {
+  const needed = (f) => f.needs.map((need) => need.text).join(', ') || 'Nothing';
+  return table({
+    rows: features, none: 'No features.',
+    columns: [
+      { title: 'Feature', main: true, value: (f) => f.title },
+      { title: 'State', value: featureState },
+      { title: 'What it does', value: (f) => f.text },
+      { title: 'Needs', value: needed },
+    ],
+    buttons: (f) => {
+      if (f.switch) return [link(SWITCHED_AT[f.name], 'Set it up')];
+      return can('feature.set') ? [quick({
+        title: f.on ? 'Turn off' : 'Turn on', method: 'feature.set', fixed: { on: !f.on, features: [f.name] },
+        done: () => `${f.title} is ${f.on ? 'off' : 'on'}.`, then: refresh,
+      })] : [];
+    },
+  });
+}
+
+const featuresPage = () => frame('features', 'Each part of the server can be off alone. A switch here is kept over trvd.yaml.',
+  section({ title: 'Features', text: 'What a feature needs has to work before you can turn it on. What it kept stays while it is off.' }, load(() => read('feature.list'), featureTable)));
+
+export const routes = { server, 'server/features': featuresPage, 'server/health': healthPage, 'server/backups': backupsPage, 'server/telemetry/:section?': telemetry, 'server/audit': audit, 'server/admins': () => frame('admins', 'Who may use this page, and what each may do.', adminsPart()) };
 
 export const places = [
+  { title: 'Turn a feature on or off', words: 'switch module enable disable part themes devices bug reports discord bot load test', href: '#/server/features', method: 'feature.set' },
   { title: 'Server state', words: 'version uptime status motd locked', href: '#/server', method: 'server.state' },
   { title: 'Message of the day', words: 'motd welcome greeting', href: '#/server', method: 'server.motd' },
   { title: 'Lock or open logins', words: 'maintenance close door whitelist staff only', href: '#/server', method: 'server.lock' },

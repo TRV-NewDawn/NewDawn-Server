@@ -6,6 +6,7 @@ pub mod access;
 pub mod api;
 pub mod bench;
 pub mod client;
+pub mod feature;
 pub mod grants;
 pub mod http;
 pub mod operations;
@@ -31,6 +32,7 @@ pub use bench::{
     BenchShowParams, BenchStatus, BenchVerdict, BenchWindow,
 };
 pub use client::{AdminClient, ClientError};
+pub use feature::{Feature, FeatureInfo, FeatureList, FeatureNeed, FeatureSetParams, Need};
 pub use grants::{
     GearType, GemAbility, GemElement, GemShorthand, GemSize, MAX_GEM_ABILITY_CHARS, RARITY_NAMES,
     StatGiven, StatName, parse_rarity,

@@ -278,6 +278,8 @@ pub enum SiteSetting {
     Api,
     /// The names of the HTTP API's parts that are off, or `none`, over trvd.yaml's `api.off`.
     ApiOff,
+    /// The features an admin switched, as trvd writes them, over trvd.yaml's `features`.
+    Features,
     /// `"1"` while accounts may ask for a code after their password.
     TwoFactor,
     /// The text of the rules page.
@@ -339,6 +341,7 @@ impl SiteSetting {
             Self::WebSignup => "web_signup",
             Self::Api => "api",
             Self::ApiOff => "api_off",
+            Self::Features => "features",
             Self::TwoFactor => "two_factor",
             Self::Rules => "rules",
             Self::Privacy => "privacy",
@@ -360,6 +363,7 @@ impl SiteSetting {
             Self::CaptchaKey => "captcha.set",
             Self::WebSignup => "auth.signup_web",
             Self::Api | Self::ApiOff => "api.set",
+            Self::Features => "feature.set",
             Self::TwoFactor => "auth.two_factor",
             Self::Rules | Self::Privacy | Self::Terms => "site.page_set",
             Self::Theme => "site.theme",
@@ -397,6 +401,7 @@ impl SiteSetting {
             | Self::WebSignup
             | Self::Api
             | Self::ApiOff
+            | Self::Features
             | Self::TwoFactor
             | Self::Theme
             | Self::DiscordApp

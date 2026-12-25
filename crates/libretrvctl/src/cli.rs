@@ -11,8 +11,8 @@ use clap::{Parser, Subcommand, ValueEnum};
 use libretrv_admin::{
     AUDIT_TAIL_MAX, AccountRef, ApiPart, ApiScope, AreaId, CLASS_LEVEL_MAX, ChatChannel, ChatText,
     ClassName, CollectableKey, CollectionKindName, ContainerName, DEFAULT_SOCKET_PATH, DisplayName,
-    Emote, EntityRef, GARDEN_AGE_MAX, GEAR_LEVEL_MAX, GEM_LEVEL_MAX, GEM_TIER_MAX, GRANT_MAX,
-    GearType, GlyphAccountId, ITEM_SEARCH_MAX, InvalidValue, ItemQuery, ItemSearchKind,
+    Emote, EntityRef, Feature, GARDEN_AGE_MAX, GEAR_LEVEL_MAX, GEM_LEVEL_MAX, GEM_TIER_MAX,
+    GRANT_MAX, GearType, GlyphAccountId, ITEM_SEARCH_MAX, InvalidValue, ItemQuery, ItemSearchKind,
     MASTERY_GRANT_MAX, MASTERY_LEVEL_MAX, MergeMode, MobName, NAME_SEARCH_MAX, NameSearchKind,
     NoticeText, PUPPET_SPAWN_MAX, PageText, PendingToken, PlainWord, PrefabPath, PuppetAction,
     RedirectAddress, SitePage, StatGiven, StyleName, TelemetryWindow, ThemeName, TowerDifficulty,
@@ -147,6 +147,9 @@ pub enum Command {
     /// The people who use the admin panel in their own name, and their roles.
     #[command(subcommand)]
     Admin(AdminCommand),
+    /// The features: which are on, what each needs, and their switches.
+    #[command(subcommand)]
+    Feature(FeatureCommand),
     /// The HTTP API: its switch and the apps that may ask players for their data.
     #[command(subcommand)]
     Api(ApiCommand),
@@ -1654,6 +1657,25 @@ pub enum RoleArg {
     EventHost,
     /// Looking, without changing anything.
     ReadOnly,
+}
+
+/// `feature` verbs.
+#[derive(Debug, Subcommand)]
+pub enum FeatureCommand {
+    /// Show every feature, whether it is on and what it needs.
+    List,
+    /// Switch features on, kept over trvd.yaml's features.
+    On {
+        /// Their names, as `feature list` shows them.
+        #[arg(value_name = "FEATURE", required = true, value_parser = quiet::<Feature>())]
+        features: Vec<Feature>,
+    },
+    /// Switch features off, kept over trvd.yaml's features.
+    Off {
+        /// Their names, as `feature list` shows them.
+        #[arg(value_name = "FEATURE", required = true, value_parser = quiet::<Feature>())]
+        features: Vec<Feature>,
+    },
 }
 
 /// `api` verbs.

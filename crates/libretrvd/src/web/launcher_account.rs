@@ -8,8 +8,8 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Instant;
 
-use libretrv_admin::ApiScope;
 use libretrv_admin::http::{Request, Response};
+use libretrv_admin::{ApiScope, Feature};
 use libretrv_store::AccountId;
 use libretrv_store::auth::digest;
 use serde_json::{Value, json};
@@ -306,6 +306,7 @@ fn told(view: &Overview) -> Value {
             "here": device.here,
         })
     });
+    let listed = view.has(Feature::Devices);
     let history = view.history.iter().map(|event| {
         json!({ "at": time(Some(event.at)), "what": event.kind.as_str(), "says": page::says(event) })
     });
@@ -351,8 +352,8 @@ fn told(view: &Overview) -> Value {
         "cubits": view.cubits,
         "clubs": clubs.collect::<Vec<_>>(),
         "logins": logins.collect::<Vec<_>>(),
-        "devices": devices.collect::<Vec<_>>(),
-        "history": history.collect::<Vec<_>>(),
+        "devices": listed.then(|| devices.collect::<Vec<_>>()),
+        "history": listed.then(|| history.collect::<Vec<_>>()),
         "mails": view.mails,
         "email": view.email,
         "proving": view.proving,
@@ -362,5 +363,6 @@ fn told(view: &Overview) -> Value {
         "off_boards": view.shows.off_boards,
         "apps": apps.collect::<Vec<_>>(),
         "pages": pages.collect::<Vec<_>>(),
+        "features": view.features,
     })
 }

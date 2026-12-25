@@ -5,6 +5,7 @@
 use std::net::IpAddr;
 use std::sync::Arc;
 
+use libretrv_admin::Feature;
 use libretrv_admin::http::Response;
 use libretrv_store::auth::{Login, digest};
 use serde::Serialize;
@@ -76,10 +77,11 @@ pub(super) fn details(shared: &Shared) -> Response {
     let Ok(mut answer) = serde_json::to_value(details) else {
         return failed();
     };
-    answer["account"] = true.into();
-    answer["bug_reports"] = true.into();
+    answer["account"] = shared.feature_on(Feature::LauncherAccount).into();
+    answer["bug_reports"] = shared.feature_on(Feature::BugReports).into();
     let site = shared.moderation.site();
-    if !site.banned_mods.is_empty()
+    if shared.feature_on(Feature::ModBans)
+        && !site.banned_mods.is_empty()
         && let Ok(banned) = serde_json::to_value(&*site.banned_mods)
     {
         answer["banned_mods"] = banned;
@@ -87,6 +89,7 @@ pub(super) fn details(shared: &Shared) -> Response {
     let joins = shared.web_joins() && shared.sign_up_rules().admission().invites;
     let join = joins.then(|| format!("{}/join", details.login));
     let api = shared.api_on().then(|| details.login.clone());
+    let theme = (shared.feature_on(Feature::Themes)).then(|| super::looks::theme(shared));
     let next = site.next_build.filter(|next| *next != details.build);
     for (name, value) in [
         ("api", api),
@@ -96,7 +99,7 @@ pub(super) fn details(shared: &Shared) -> Response {
         ("sign_up", join),
         ("discord_app", site.discord_app),
         ("next_build", next),
-        ("theme", Some(super::looks::theme(shared).to_owned())),
+        ("theme", theme.map(str::to_owned)),
     ] {
         if let Some(value) = value {
             answer[name] = value.into();

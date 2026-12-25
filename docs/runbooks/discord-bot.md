@@ -30,7 +30,8 @@ no intents: it never sees what people write.
 
    Nobody is sent to the redirect address, since the bot uses the sign-in for devices. Put the `client_secret` that this
    prints alone in a file, `trove_secret`.
-4. For the alerts, name the app and the kinds of events it may read in `trvd.yaml`, and restart trvd:
+4. For the alerts, name the app and the kinds of events it may read in `trvd.yaml`, restart trvd, and switch
+   the feature on with `trvctl feature on discord_bot` (`off` stops the alerts at once):
 
    ```yaml
    api:

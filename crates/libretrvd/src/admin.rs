@@ -49,6 +49,7 @@ mod api;
 mod auth;
 mod backups;
 mod bugs;
+mod features;
 mod grants;
 mod moderation;
 pub(crate) mod mods;
@@ -1716,6 +1717,8 @@ impl Backend {
             Request::AccountReclaimNames(params) => self.reclaim_names(actor, params).await,
             Request::AuthStatus => self.auth_status().await,
             Request::AuthSignup(params) => self.auth_signup(actor, params).await,
+            Request::FeatureList => self.feature_list(),
+            Request::FeatureSet(params) => self.feature_set(actor, params).await,
             Request::ApiStatus => self.api_status().await,
             Request::ApiSet(params) => self.api_set(actor, params).await,
             Request::ApiAppAdd(params) => self.api_app_add(actor, params).await,
@@ -3324,6 +3327,9 @@ impl Backend {
         actor: Actor,
         params: libretrv_admin::BenchSetParams,
     ) -> Result<Value, AdminError> {
+        if params.players > 0 {
+            self.needs_feature(libretrv_admin::Feature::LoadTest)?;
+        }
         let world = match params.world {
             Some(world) => Some(
                 self.store(move |store| Ok(resolve_world(store, &world)?.id))

@@ -71,6 +71,9 @@ pub struct Config {
     /// The HTTP API at `listen.auth`.
     #[serde(default)]
     pub api: ApiConfig,
+    /// The features that are on; `trvctl feature on` and `off` switch them.
+    #[serde(default)]
+    pub features: Vec<libretrv_admin::Feature>,
     /// What the web site's front page shows.
     #[serde(default)]
     pub site: SiteConfig,

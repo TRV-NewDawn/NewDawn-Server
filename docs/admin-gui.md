@@ -109,6 +109,7 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | | Logins | `auth.sessions` (live tickets), `auth.revoke`, `account.allow` |
 | | Apps | `api.status`, `api.set` (the [HTTP API](api.md) or parts of it), `api.app_add` and `api.app_secret` (the secret shown once), `api.app_edit`, `api.app_limit`, `api.app_switch`, `api.app_usage`, `api.app_remove` |
 | Server | Server | `status`, `server.state`, `server.say`, `server.motd`, `server.notice` (the notice on the account site's sign-in and sign-up pages), `server.banner` (the launcher's picture), `server.lock`, `server.backup`, `server.reload` (what took effect and what waits for a restart), `server.shutdown` with a countdown that can be called off |
+| | Features | `feature.list`, `feature.set`: what each feature does and needs, and its switch. Sign-up on the account page, 2FA and the HTTP API are listed too, with a link to where they are set up |
 | | Health | `server.metrics`, `server.net` |
 | | Telemetry | `telemetry.report` as four tabs (summary, calls, issues, use) over 1h, 24h, 7d, 30d or all, and `telemetry.export` as a downloaded file. Telemetry holds no player, account, address or health |
 | | Services | On the Health page: mail, human check, file host, disk space and certificate, each with when it was checked: `server.health`. No mail is sent |

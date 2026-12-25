@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 use libretrv_admin::SitePage;
 use libretrv_admin::WebAddress;
 use libretrv_admin::http::Response;
-use libretrv_admin::{ApiScope, RedirectAddress};
+use libretrv_admin::{ApiScope, Feature, RedirectAddress};
 use libretrv_store::auth::TicketRow;
 use libretrv_store::oauth::{App, Grant};
 use libretrv_store::two_factor::{AppSecret, TwoFactor};
@@ -280,6 +280,8 @@ pub(super) struct Overview {
     pub(super) pages: Vec<SitePage>,
     /// The server's name, which an authenticator app shows.
     pub(super) server: String,
+    /// The features that are on.
+    pub(super) features: Vec<Feature>,
     /// Whether an admin lets accounts have a second step.
     pub(super) two_factor_on: bool,
     pub(super) two_factor: Option<TwoFactor>,
@@ -316,6 +318,11 @@ pub(super) struct Playing {
 }
 
 impl Overview {
+    /// Whether `feature` is on.
+    pub(super) fn has(&self, feature: Feature) -> bool {
+        self.features.contains(&feature)
+    }
+
     /// The name in game, else the login name.
     pub(super) fn called(&self) -> &str {
         self.name.as_deref().unwrap_or(&self.login_name)
@@ -979,12 +986,28 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         escape(view.called())
     );
     let email = email(view, &csrf, notice);
+    let part = |feature, html: String| {
+        if view.has(feature) {
+            html
+        } else {
+            String::new()
+        }
+    };
+    let jump = |feature, link| if view.has(feature) { link } else { "" };
+    let delete = match view.has(Feature::AccountDeletion) || view.erased_at.is_some() {
+        true => delete(view, &csrf, notice.of(FormName::Delete)),
+        false => String::new(),
+    };
     let main = format!(
         "<nav class=\"jump\" aria-label=\"On this page\"><ul>\
 <li><a href=\"#about\">Overview</a></li><li><a href=\"#devices\">Your devices</a></li>\
-<li><a href=\"#name\">In-Game Name</a></li><li><a href=\"#password\">Password</a></li>{}{}\
-<li><a href=\"#privacy\">Privacy</a></li><li><a href=\"#apps\">Apps</a></li><li><a href=\"#history\">Security history</a></li><li><a href=\"#data\">Your data</a></li><li><a href=\"#delete\">Delete account</a></li>\
+{}<li><a href=\"#password\">Password</a></li>{}{}\
+<li><a href=\"#privacy\">Privacy</a></li><li><a href=\"#apps\">Apps</a></li>{}{}{}\
 </ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}",
+        jump(
+            Feature::NameChange,
+            "<li><a href=\"#name\">In-Game Name</a></li>"
+        ),
         if view.two_factor_on {
             "<li><a href=\"#two-factor\">2FA</a></li>"
         } else {
@@ -995,19 +1018,35 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         } else {
             "<li><a href=\"#email\">Email</a></li>"
         },
+        jump(
+            Feature::Devices,
+            "<li><a href=\"#history\">Security history</a></li>"
+        ),
+        jump(
+            Feature::DataDownload,
+            "<li><a href=\"#data\">Your data</a></li>"
+        ),
+        if delete.is_empty() {
+            ""
+        } else {
+            "<li><a href=\"#delete\">Delete account</a></li>"
+        },
         notice_line(notice),
         held(view),
         about(view),
         security::devices(view, &csrf),
-        name(view, &csrf, notice.of(FormName::Name)),
+        part(
+            Feature::NameChange,
+            name(view, &csrf, notice.of(FormName::Name))
+        ),
         password(view, &csrf, notice.of(FormName::Password)),
         two_factor(view, &csrf, notice),
         email,
         privacy(view, &csrf),
         apps(view, &csrf),
-        security::history(view),
-        data(&csrf),
-        delete(view, &csrf, notice.of(FormName::Delete)),
+        part(Feature::Devices, security::history(view)),
+        part(Feature::DataDownload, data(&csrf)),
+        delete,
     );
     let footer = match page_links(&view.pages) {
         links if links.is_empty() => links,

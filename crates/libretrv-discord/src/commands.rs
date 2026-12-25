@@ -27,12 +27,15 @@ const LISTED: usize = 10;
 
 const DOWN: &str = "The server does not answer right now; try again in a while.";
 
-/// The commands as Discord is told of them.
+/// The commands there are.
+pub const NAMES: [&str; 6] = ["player", "price", "event", "top", "link", "unlink"];
+
+/// The commands of `chosen` as Discord is told of them; the others are gone from the server.
 #[must_use]
-pub fn described() -> Value {
+pub fn described(chosen: &[String]) -> Value {
     let text = |name: &str, about: &str, required: bool| json!({ "type": 3, "name": name, "description": about, "required": required, "max_length": 60 });
     let command = |name: &str, about: &str, options: Vec<Value>| json!({ "type": 1, "name": name, "description": about, "options": options });
-    json!([
+    let all = [
         command(
             "player",
             "Shows a player whose profile is public, or your own once you linked it.",
@@ -46,7 +49,7 @@ pub fn described() -> Value {
         command(
             "event",
             "Shows the events that are on or start within a week.",
-            vec![]
+            vec![],
         ),
         command(
             "top",
@@ -54,12 +57,14 @@ pub fn described() -> Value {
             vec![text(
                 "board",
                 "The leaderboard's name, or a part of it",
-                false
+                false,
             )],
         ),
         command("link", "Links your Discord account to your player.", vec![]),
         command("unlink", "Ends the link to your player.", vec![]),
-    ])
+    ];
+    let is_chosen = |command: &Value| chosen.iter().any(|name| command["name"] == **name);
+    all.into_iter().filter(is_chosen).collect()
 }
 
 pub struct Commands {

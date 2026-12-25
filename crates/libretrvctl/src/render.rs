@@ -983,6 +983,24 @@ pub(crate) fn codes(
     table.write(out)
 }
 
+/// `feature list`, `feature on`, `feature off`.
+pub(crate) fn features(out: &mut dyn Write, list: &libretrv_admin::FeatureList) -> io::Result<()> {
+    let mut table = Table::new(["FEATURE", "STATE", "WHAT IT DOES"]);
+    for feature in &list.features {
+        let lacks: Vec<_> = (feature.needs.iter())
+            .filter(|need| !need.met)
+            .map(|need| need.text.as_str())
+            .collect();
+        let state = match (feature.on, feature.works) {
+            (false, _) => "off".to_owned(),
+            (true, true) => "on".to_owned(),
+            (true, false) => format!("on, but needs {}", lacks.join(", ")),
+        };
+        table.row([feature.name.clone(), state, feature.text.clone()]);
+    }
+    table.write(out)
+}
+
 /// `api status`, `api on`, `api off`.
 pub(crate) fn api_status(
     out: &mut dyn Write,

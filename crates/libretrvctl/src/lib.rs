@@ -50,12 +50,12 @@ use cli::{
     AccountCommand, AdminCommand, AdventuresCommand, ApiCommand, AuditCommand, AuthCommand,
     BadgesCommand, BenchCommand, BoardsCommand, CaptchaCommand, ChallengeCommand, ClaimsCommand,
     ClubCommand, CollectionCommand, Command, CornerstoneCommand, CraftingCommand, DailyCommand,
-    DungeonCommand, GardenCommand, GearCommand, GemCommand, GoldenThreadCommand, ImportCommand,
-    IncludeArg, InviteCommand, ItemCommand, LevelCommand, ListingStateArg, MailCommand,
-    MarketCommand, MasteryCommand, MetricsCommand, MobCommand, ModCommand, MuteChannelArg, OnOff,
-    PuppetCommand, PvpCommand, RedeemCommand, RestedCommand, RoleArg, SecurityArg, ServerCommand,
-    SignupArg, StoreCommand, TelemetryCommand, TitlesCommand, TomeCommand, TradeCommand,
-    WalletCommand, WorldCommand, XpCommand,
+    DungeonCommand, FeatureCommand, GardenCommand, GearCommand, GemCommand, GoldenThreadCommand,
+    ImportCommand, IncludeArg, InviteCommand, ItemCommand, LevelCommand, ListingStateArg,
+    MailCommand, MarketCommand, MasteryCommand, MetricsCommand, MobCommand, ModCommand,
+    MuteChannelArg, OnOff, PuppetCommand, PvpCommand, RedeemCommand, RestedCommand, RoleArg,
+    SecurityArg, ServerCommand, SignupArg, StoreCommand, TelemetryCommand, TitlesCommand,
+    TomeCommand, TradeCommand, WalletCommand, WorldCommand, XpCommand,
 };
 
 /// Success.
@@ -387,6 +387,15 @@ fn person_role(role: RoleArg) -> libretrv_admin::PersonRole {
 }
 
 /// The request of an `api` verb.
+fn feature_request(verb: FeatureCommand) -> Request {
+    let set = |on, features| Request::FeatureSet(libretrv_admin::FeatureSetParams { on, features });
+    match verb {
+        FeatureCommand::List => Request::FeatureList,
+        FeatureCommand::On { features } => set(true, features),
+        FeatureCommand::Off { features } => set(false, features),
+    }
+}
+
 fn api_request(verb: ApiCommand) -> Result<Request, Failure> {
     use libretrv_admin::{
         ApiAppAddParams, ApiAppEditParams, ApiAppLimitParams, ApiAppParams, ApiAppSecretParams,
@@ -968,6 +977,7 @@ fn plan(command: Command) -> Result<Plan, Failure> {
             Request::AuthSessions(libretrv_admin::AuthSessionsParams { account })
         }
         Command::Admin(verb) => admin_request(verb),
+        Command::Feature(verb) => feature_request(verb),
         Command::Api(verb) => api_request(verb)?,
         Command::Invite(InviteCommand::Create {
             uses,
@@ -2346,6 +2356,7 @@ fn print_result(
         Request::AccountEmail(_) | Request::AccountTwoFactorOff(_) => {
             show(out, err, value, render::account_email)
         }
+        Request::FeatureList | Request::FeatureSet(_) => show(out, err, value, render::features),
         Request::ApiStatus | Request::ApiSet(_) => show(out, err, value, render::api_status),
         Request::ApiAppAdd(_) | Request::ApiAppSecret(_) => {
             show(out, err, value, render::api_app_issued)
@@ -2844,6 +2855,9 @@ mod tests {
             "account two-factor-off Rick" => {"method": "account.two_factor_off",
                 "params": {"account": "Rick"}},
             "auth captcha clear" => {"method": "captcha.set", "params": {}},
+            "feature list" => {"method": "feature.list"},
+            "feature off themes bug_reports" => {"method": "feature.set",
+                "params": {"on": false, "features": ["themes", "bug_reports"]}},
             "api status" => {"method": "api.status"},
             "api on" => {"method": "api.set", "params": {"on": true}},
             "api off inventory boards" => {"method": "api.set",

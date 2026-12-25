@@ -25,6 +25,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use ipnet::IpNet;
+use libretrv_admin::Feature;
 use libretrv_admin::http::{self, Method, Request, Response};
 use libretrv_store::auth::Login;
 use libretrv_store::{AccountId, NameRefusal};
@@ -180,7 +181,9 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         (Method::Post, _) if from_elsewhere(request) => {
             Response::text(403, "this form came from another site")
         }
-        (Method::Post, "/look") => looks::pick(&Form::parse(&request.body)),
+        (Method::Post, "/look") if shared.feature_on(Feature::Themes) => {
+            looks::pick(&Form::parse(&request.body))
+        }
         (Method::Get, "/launcher.json") => launcher::details(shared),
         (Method::Post, "/launcher/signin") => {
             launcher::sign_in(shared, web, client, &Form::parse(&request.body)).await
@@ -191,9 +194,16 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         (Method::Post, "/launcher/signout") => {
             launcher::sign_out(shared, &Form::parse(&request.body)).await
         }
-        (Method::Post, "/launcher/bugs") => bugs::send(shared, web, client, &request.body).await,
-        (Method::Post, "/launcher/bugs/state") => bugs::state(shared, &request.body).await,
-        (Method::Post, path) if path.starts_with(launcher_account::ROOT) => {
+        (Method::Post, "/launcher/bugs") if shared.feature_on(Feature::BugReports) => {
+            bugs::send(shared, web, client, &request.body).await
+        }
+        (Method::Post, "/launcher/bugs/state") if shared.feature_on(Feature::BugReports) => {
+            bugs::state(shared, &request.body).await
+        }
+        (Method::Post, path)
+            if path.starts_with(launcher_account::ROOT)
+                && shared.feature_on(Feature::LauncherAccount) =>
+        {
             launcher_account::answer(shared, web, client, request).await
         }
         (Method::Get, path @ ("/" | "/signin")) => {

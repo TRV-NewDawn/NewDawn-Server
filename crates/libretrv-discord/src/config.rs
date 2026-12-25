@@ -72,6 +72,9 @@ pub struct DiscordConfig {
     pub token_file: PathBuf,
     /// The page that the bot names itself with to Discord, as Discord asks of every bot.
     pub page: String,
+    /// The slash commands it answers; all of them when absent.
+    #[serde(default = "all_commands")]
+    pub commands: Vec<String>,
     #[serde(default = "discord_api")]
     pub api: String,
 }
@@ -196,6 +199,13 @@ impl Config {
         if !self.discord.page.starts_with("https://") {
             return wrong("discord.page must be https://".to_owned());
         }
+        let known = |name: &&String| crate::commands::NAMES.contains(&name.as_str());
+        if let Some(name) = self.discord.commands.iter().find(|name| !known(name)) {
+            return wrong(format!(
+                "discord.commands: {name} is no command; they are {}",
+                crate::commands::NAMES.join(", ")
+            ));
+        }
         let address = &self.trove.address;
         if !(address.starts_with("http://") || address.starts_with("https://")) {
             return wrong("trove.address must be http:// or https://".to_owned());
@@ -221,6 +231,10 @@ impl Config {
         }
         Ok(())
     }
+}
+
+fn all_commands() -> Vec<String> {
+    crate::commands::NAMES.map(str::to_owned).to_vec()
 }
 
 /// Whether `address` is plain HTTP on this machine, as a stand-in of Discord's is in a test.
@@ -260,11 +274,23 @@ mod tests {
     }
 
     #[test]
+    fn commands_are_chosen() {
+        let few = EXAMPLE.replace("[player, price, event, top, link, unlink]", "[event]");
+        let few = Config::parse(&few).unwrap().discord.commands;
+        let told = crate::commands::described(&few);
+        assert_eq!(told.as_array().unwrap().len(), 1);
+        assert_eq!(told[0]["name"], "event");
+        let all = crate::commands::described(&all_commands());
+        assert_eq!(all.as_array().unwrap().len(), 6);
+    }
+
+    #[test]
     fn a_wrong_setting_is_refused() {
         for (from, to) in [
             ("player_report", "password_changed"),
             ("https://trv.example.org", "http://trv.example.org"),
             ("state:", "stat:"),
+            ("[player, price,", "[player, prize,"),
         ] {
             assert!(EXAMPLE.contains(from), "{from}");
             assert!(Config::parse(&EXAMPLE.replace(from, to)).is_err(), "{to}");

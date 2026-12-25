@@ -39,6 +39,8 @@ pub struct AuthSettings {
     pub(crate) api: bool,
     /// The parts of it that are off, unless an admin switched them (`api.off`).
     pub(crate) api_off: Vec<libretrv_admin::ApiPart>,
+    /// The features that are on, unless an admin switched them (`features`).
+    pub(crate) features: Vec<libretrv_admin::Feature>,
     /// `api.feed`.
     pub(crate) api_feed: Option<crate::config::FeedConfig>,
     /// `auth.public_url`.
@@ -92,6 +94,7 @@ impl AuthSettings {
             web_signup: config.web_signup,
             api: false,
             api_off: Vec::new(),
+            features: Vec::new(),
             api_feed: None,
             public_url: config.public_url.clone(),
             public_host: config.public_url.as_deref().and_then(host_of),
@@ -115,15 +118,18 @@ impl AuthSettings {
         Ok(self)
     }
 
-    /// Libre mode with `ticket_key`, invite sign-up, no approval and trvd.yaml's other
-    /// defaults, for tests.
+    /// Libre mode with `ticket_key`, invite sign-up, no approval, every feature and trvd.yaml's
+    /// other defaults, for tests.
     #[must_use]
     pub fn libre(ticket_key: &[u8]) -> Self {
         let config = AuthConfig {
             mode: AuthMode::Libre,
             ..AuthConfig::default()
         };
-        Self::from_parts(&config, Some(ticket_key.to_vec()))
+        Self {
+            features: libretrv_admin::Feature::ALL.to_vec(),
+            ..Self::from_parts(&config, Some(ticket_key.to_vec()))
+        }
     }
 
     /// These settings with the web page on, for tests.
