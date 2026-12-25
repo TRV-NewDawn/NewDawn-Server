@@ -184,7 +184,16 @@ td .none { font-weight: 400; }
 tr:has(.row-buttons) td { vertical-align: middle; }
 .row-buttons { text-align: right; white-space: nowrap; }
 .row-buttons button { min-height: 32px; padding: 4px 12px; margin-left: 6px; }
-.filter { width: min(100%, 320px); margin-bottom: 10px; }
+.table-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin-bottom: 10px; }
+.table-tools > button { margin-left: auto; }
+.table-tools > select { width: auto; max-width: 100%; }
+.table-tools > .order { display: none; }
+.filter { width: min(100%, 320px); }
+button.sort { padding: 0; border: 0; border-radius: 2px; background: none; color: inherit; font: inherit; cursor: pointer; }
+button.sort:hover { color: var(--ink); text-decoration: underline; }
+[aria-sort] button.sort { color: var(--ink); font-weight: 600; }
+[aria-sort="ascending"] button.sort::after { content: " \2191"; }
+[aria-sort="descending"] button.sort::after { content: " \2193"; }
 .described, .described-part { display: grid; grid-template-columns: minmax(0, 1fr); gap: 14px; }
 .described-part { gap: 8px; }
 .plain-list li { padding: 5px 0; border-top: 1px solid var(--line); overflow-wrap: anywhere; }
@@ -372,6 +381,8 @@ dialog::backdrop { background: rgb(8 20 15 / .55); }
   .field.check { padding-top: 0; min-height: 44px; }
   .form-end button { width: 100%; }
   .filter { width: 100%; }
+  .table-tools > .order { display: block; }
+  .table-tools > select { flex: 1 1 40%; width: 100%; }
   .facts { grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); }
   #toasts { inset: auto 16px calc(80px + env(safe-area-inset-bottom)); justify-items: stretch; max-width: none; }
   .ask-buttons button { flex: 1; }
@@ -401,7 +412,7 @@ dialog::backdrop { background: rgb(8 20 15 / .55); }
   .compact td.main { grid-area: 1 / 1; font-size: 17px; color: var(--ink); }
   .compact td:nth-child(2 of :not(.main, .side)) { text-align: right; }
   .compact td.side { grid-area: 1 / 2; align-self: center; font-size: 16px; color: var(--ink); text-align: right; }
-  .compact .usual, .compact td .none { display: none; }
+  .compact .usual, .compact td .none, .compact td.wide { display: none; }
 }
 @media (pointer: coarse) { :root { --control: 44px; } }
 @media (prefers-reduced-motion: reduce) {

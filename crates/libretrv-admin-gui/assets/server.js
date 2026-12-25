@@ -151,9 +151,15 @@ function ms(ns) {
   return ns > 0 && ns < 1e4 ? 'under 0.01 ms' : `${number(ns / 1e6, ns < 1e7 ? 2 : 0)} ms`;
 }
 
-function busy(thread) {
+const inMs = (ns) => (ns === null || ns === undefined ? null : ns / 1e6);
+
+function shareOf(thread) {
   const spent = [thread.job, thread.tick, thread.think, thread.flush].reduce((sum, kind) => sum + kind.sum, 0);
-  const share = (spent * 100) / Math.max(thread.at_ns, 1);
+  return (spent * 100) / Math.max(thread.at_ns, 1);
+}
+
+function busy(thread) {
+  const share = shareOf(thread);
   return share > 0 && share < 0.1 ? 'under 0.1 %' : `${number(share, 1)} %`;
 }
 
@@ -170,10 +176,10 @@ function timesTable(rows, title) {
     columns: [
       { title, main: true, value: ([name]) => name },
       { title: 'Times', end: true, value: ([, t]) => number(t.count) },
-      { title: 'In all', end: true, value: ([, t]) => `${number(t.sum / 1e9, t.sum < 1e10 ? 2 : 0)} s` },
-      { title: 'Usual', end: true, value: ([, t]) => ms(percentile(t, 50)) },
-      { title: 'Slow', end: true, value: ([, t]) => ms(percentile(t, 99)) },
-      { title: 'Slowest', end: true, value: ([, t]) => ms(t.max) },
+      { title: 'In all', end: true, value: ([, t]) => `${number(t.sum / 1e9, t.sum < 1e10 ? 2 : 0)} s`, raw: ([, t]) => t.sum / 1e9, unit: 's' },
+      { title: 'Usual', end: true, value: ([, t]) => ms(percentile(t, 50)), raw: ([, t]) => inMs(percentile(t, 50)), unit: 'ms' },
+      { title: 'Slow', end: true, value: ([, t]) => ms(percentile(t, 99)), raw: ([, t]) => inMs(percentile(t, 99)), unit: 'ms' },
+      { title: 'Slowest', end: true, value: ([, t]) => ms(t.max), raw: ([, t]) => inMs(t.max), unit: 'ms' },
     ],
   });
 }
@@ -226,9 +232,9 @@ function health(metrics) {
         { title: 'World', main: true, value: (w) => w.name },
         { title: 'Kind', value: kindOf },
         { title: 'Players', end: true, value: (w) => number(w.players) },
-        { title: 'Creatures awake', end: true, value: (w) => `${number(w.mobs_awake)} of ${number(w.mobs)}` },
-        { title: 'A step takes', end: true, value: (w) => (w.ticks ? ms(w.tick_ns / w.ticks) : null) },
-        ...(threads.length ? [{ title: 'Busy', end: true, value: (w) => { const thread = threadOf(w); return thread ? busy(thread) : 'not known'; } }] : []),
+        { title: 'Creatures awake', end: true, value: (w) => `${number(w.mobs_awake)} of ${number(w.mobs)}`, raw: (w) => w.mobs_awake },
+        { title: 'A step takes', end: true, value: (w) => (w.ticks ? ms(w.tick_ns / w.ticks) : null), raw: (w) => (w.ticks ? inMs(w.tick_ns / w.ticks) : null), unit: 'ms' },
+        ...(threads.length ? [{ title: 'Busy', end: true, value: (w) => { const thread = threadOf(w); return thread ? busy(thread) : 'not known'; }, raw: (w) => { const thread = threadOf(w); return thread ? shareOf(thread) : null; }, unit: '%' }] : []),
       ],
     }),
     worlds.length ? folded('What each world sent', 'Messages, with movement among them, and map data to its players since it started.', table({
@@ -240,7 +246,7 @@ function health(metrics) {
         { title: 'Replaced', end: true, value: (w) => sent(w, 'replaced') },
         { title: 'Dropped', end: true, value: (w) => sent(w, 'dropped') },
         { title: 'Cut off', end: true, value: (w) => sent(w, 'closed') },
-        { title: 'Map columns', value: (w) => `${number(w.traffic.columns)}, ${number(w.columns_made)} made new` },
+        { title: 'Map columns', value: (w) => `${number(w.traffic.columns)}, ${number(w.columns_made)} made new`, raw: (w) => w.traffic.columns },
       ],
     })) : null),
     section({ title: 'Where the time goes', text: 'Since the server started. Half of the times were at or under the usual one, and 99 in 100 at or under the slow one.' }, threadsPart(metrics)));
@@ -262,8 +268,8 @@ function network(report) {
       columns: [
         { title: 'Player', main: true, value: (p) => playerLink(p.account) },
         { title: 'World', value: (p) => p.world || 'on the way' },
-        { title: 'Each second', value: (p) => `${bytes(p.rate.outbound)} sent, ${bytes(p.rate.inbound)} received` },
-        { title: 'In all', value: (p) => `${bytes(p.bytes.outbound)} sent, ${bytes(p.bytes.inbound)} received` },
+        { title: 'Each second', value: (p) => `${bytes(p.rate.outbound)} sent, ${bytes(p.rate.inbound)} received`, raw: (p) => p.rate.outbound + p.rate.inbound, unit: 'bytes' },
+        { title: 'In all', value: (p) => `${bytes(p.bytes.outbound)} sent, ${bytes(p.bytes.inbound)} received`, raw: (p) => p.bytes.outbound + p.bytes.inbound, unit: 'bytes' },
         { title: 'Ping', end: true, value: (p) => (p.rtt_ms === null || p.rtt_ms === undefined ? null : `${number(p.rtt_ms)}${p.rttvar_ms ? ` ± ${number(p.rttvar_ms)}` : ''} ms`) },
         { title: 'Sent again', end: true, value: (p) => (p.retransmit_percent === null || p.retransmit_percent === undefined ? null : `${number(p.retransmit_percent, 1)} %`) },
       ],
@@ -339,7 +345,7 @@ function issuesTable(rows) {
 }
 
 const peaks = (title, size, rows, unit) => (rows.length ? table({
-  rows, columns: [{ title, main: true, value: (r) => r.key }, { title: size, end: true, value: (r) => unit(r.peak) }],
+  rows, columns: [{ title, main: true, value: (r) => r.key }, { title: size, end: true, value: (r) => unit(r.peak), raw: (r) => r.peak }],
 }) : null);
 
 function summaryPart({ summary, from, to, skipped_lines }) {
@@ -413,6 +419,7 @@ function usagePart(report) {
   const unit = (name) => (/_ns$/.test(name) ? ms : /_ms$/.test(name) ? (v) => `${number(v)} ms` : /_s$/.test(name) ? duration : number);
   const hist = Object.entries(report.hist).filter(([, h]) => h.count);
   const at = (p) => ([name, h]) => unit(name)(percentile(h, p));
+  const peak = (p) => ([, h]) => percentile(h, p);
   return el('div', { class: 'page' },
     section({ title: 'What players used' }, table({
       rows: report.usage, filter: true, none: 'Nothing was counted in this time.',
@@ -420,8 +427,8 @@ function usagePart(report) {
         { title: 'What', value: (u) => words(u.what.replace(/_s$/, '_time')) },
         { title: 'Which', main: true, value: (u) => u.key },
         { title: 'Kind of world', value: (u) => u.world || 'any' },
-        { title: 'Times or how long', end: true, value: used },
-        { title: 'Highest', end: true, value: highest },
+        { title: 'Times or how long', end: true, value: used, raw: (row) => row.n, unit: 'a number or seconds' },
+        { title: 'Highest', end: true, value: highest, raw: (row) => row.peak },
       ],
     })),
     hist.length ? section({ title: 'Measured', text: 'Half were at or under the usual value, 9 in 10 under the high one, and 99 in 100 under the very high one.' }, table({
@@ -429,8 +436,8 @@ function usagePart(report) {
       columns: [
         { title: 'What', main: true, value: ([name]) => HISTOGRAMS[name] || words(name.replace(/_(ns|ms|s)$/, '')) },
         { title: 'Times', end: true, value: ([, h]) => number(h.count) },
-        { title: 'Usual', end: true, value: at(50) }, { title: 'High', end: true, value: at(90) }, { title: 'Very high', end: true, value: at(99) },
-        { title: 'Highest', end: true, value: ([name, h]) => unit(name)(h.max) },
+        { title: 'Usual', end: true, value: at(50), raw: peak(50) }, { title: 'High', end: true, value: at(90), raw: peak(90) }, { title: 'Very high', end: true, value: at(99), raw: peak(99) },
+        { title: 'Highest', end: true, value: ([name, h]) => unit(name)(h.max), raw: ([, h]) => h.max },
       ],
     })) : null);
 }

@@ -3,7 +3,7 @@
 import {
   WHY,
   action, actions, activity, api, bytes, can, columns, duration, el, empty, facts, field, form, go, link, load, nameOf, notice, number,
-  page, people, playerLink, plural, quick, read, refresh, secret, section, sentence, table, tag, toast, when, words, worlds,
+  page, people, playerLink, plural, quick, read, refresh, saveFile, secret, section, sentence, table, tag, toast, when, words, worlds,
 } from './ui.js';
 import { kindOf } from './overview.js';
 import * as items from './items.js';
@@ -130,12 +130,6 @@ function showTab(view) {
   });
 }
 
-function saveFile(name, type, text) {
-  const address = URL.createObjectURL(new Blob([text], { type }));
-  el('a', { href: address, download: name }).click();
-  setTimeout(() => URL.revokeObjectURL(address), 10000);
-}
-
 // ----- the area's pages --------------------------------------------------------------------
 
 const TRADES = ['trade.list', 'trade.history', 'market.list'];
@@ -155,7 +149,15 @@ function areaPage(title, lead, current, ...children) {
   return view;
 }
 
+const NEW_DAYS = 7;
+const AWAY_DAYS = 30;
+
+function daysSince(at) {
+  return (Date.now() - new Date(at)) / 86400000;
+}
+
 function stateOf(p) {
+  if (p.banned) return tagged('Banned', 'bad');
   if (!p.allowed) return tagged('Denied', 'bad');
   if (signingUp(p)) return tagged('Signing up');
   if (p.waiting) return tagged('Waiting for approval');
@@ -179,10 +181,18 @@ function listPage({ section: part } = {}) {
     rows: all, filter: true, compact: true,
     open: (p) => `#/players/${p.id}${wanted ? `/${wanted.key}` : ''}`,
     none: 'Nobody has an account yet. Players show here once they have signed up.',
+    views: [
+      ['In now', (p) => p.session],
+      ['Banned', (p) => p.banned],
+      [`New in the last ${NEW_DAYS} days`, (p) => daysSince(p.created_at) <= NEW_DAYS],
+      [`Away for ${AWAY_DAYS} days or more`, (p) => !p.session && daysSince(p.last_login || p.created_at) >= AWAY_DAYS],
+    ],
     columns: [
       { title: 'Player', main: true, value: lit },
       { title: 'Where', value: (p) => (p.session ? `${p.session.world || 'On the way'}, ${since(p.session)}` : 'Out') },
       all.some((p) => p.login) ? { title: 'Login name', value: loginName } : null,
+      { title: 'Last login', wide: true, value: (p) => when(p.last_login), raw: (p) => p.last_login && new Date(p.last_login) },
+      { title: 'Joined', wide: true, value: (p) => when(p.created_at) },
       { title: 'State', side: true, value: stateOf },
     ].filter(Boolean),
   });
@@ -396,7 +406,7 @@ function tradesNow([posts, all], id) {
         { title: 'Other player', value: (row) => playerLink(row.sides[1].account) },
         { title: 'Offers in return', value: (row) => offer(row.sides[1]) },
         { title: 'World', value: (row) => link(`#/worlds/${row.post.world}`, row.post.world_name) },
-        { title: 'Last change', value: (row) => `${duration(row.trade.idle_s)} ago` },
+        { title: 'Last change', value: (row) => `${duration(row.trade.idle_s)} ago`, raw: (row) => row.trade.idle_s, unit: 'seconds ago' },
       ],
     }) : null,
     waiting.map((post) => el('p', { class: 'aside' }, `${plural(post.pending, 'player')} at a trading post in ${post.world_name}, waiting for someone to trade with.`)),
@@ -873,7 +883,7 @@ function snapshots(p, rows) {
       columns: [
         { title: 'Taken', main: true, value: (s) => when(s.taken_at) },
         { title: 'Why', value: (s) => why(s.reason) },
-        { title: 'Size', end: true, value: (s) => bytes(s.bytes) },
+        { title: 'Size', end: true, value: (s) => bytes(s.bytes), raw: (s) => s.bytes, unit: 'bytes' },
       ],
       buttons: p.session || !can('account.restore') ? undefined : restore,
     }));

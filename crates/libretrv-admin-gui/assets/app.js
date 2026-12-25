@@ -149,12 +149,14 @@ function keep(old, node, active) {
     for (let up = other.parentElement; up && up !== node; up = up.parentElement) up.hidden = false;
     other.replaceWith(form);
   }
-  const filters = all(node, 'input.filter');
-  all(old, 'input.filter').forEach((box, i, boxes) => {
-    if (!box.value || filters.length !== boxes.length) return;
-    filters[i].value = box.value;
-    filters[i].dispatchEvent(new Event('input'));
-  });
+  const tables = all(node, '.table');
+  const place = new Map();
+  for (const was of all(old, '.table')) {
+    const nth = place.get(was.columns) || 0;
+    place.set(was.columns, nth + 1);
+    const other = tables.filter((one) => one.columns === was.columns)[nth];
+    if (other) other.choose(was.chosen());
+  }
 }
 
 // Lights the rows and facts the old page did not have; how long ago something was does not count.

@@ -296,19 +296,45 @@ export function plate(who, { detail, section: part } = {}) {
 // end (right-aligned numbers), main (the row's name)}; `open` gives a row's address or a function
 // to run; `buttons(row)` its actions. Past `more` rows a button shows the rest; `filter: true`
 // puts a box above that keeps the rows holding what is typed. `compact: true` gives a phone two
-// lines a row without labels: the main column with the `side` one at its right, then the others.
-export function table({ columns: cols, rows, open, buttons, none = 'Nothing here.', more = 50, filter = false, compact = false, caption }) {
+// lines a row without labels: the main column with the `side` one at its right, then the others
+// but the `wide` ones.
+//
+// A click on a column's title sorts by it: by its `raw(row)`, a value in `unit`, or by what it shows
+// when it has none.
+// `filter` also brings the button that saves the rows as CSV, and `views`, [[title, test(row)], ...],
+// a choice of which rows show.
+export function table({ columns: cols, rows, open, buttons, none = 'Nothing here.', more = 50, filter = false, views = [], compact = false, caption }) {
   if (!rows.length) return empty(none);
   const holder = el('div', { class: compact ? 'table compact' : 'table' });
   const texts = new Map();
   let typed = '';
   let shown = more;
+  let sorted = null;
+  let only = 0;
   const main = Math.max(0, cols.findIndex((c) => c.main));
+  const picked = () => {
+    let found = only ? rows.filter(views[only - 1][1]) : rows;
+    if (typed) {
+      found = found.filter((row) => {
+        if (!texts.has(row)) texts.set(row, cols.map((c) => { const v = c.value(row); return v instanceof Node ? v.textContent : v; }).join(' ').toLowerCase());
+        return texts.get(row).includes(typed);
+      });
+    }
+    return sorted ? inOrder(found, cols[sorted.by], sorted.down) : found;
+  };
+  // The first click on numbers and times shows the largest first.
+  const sortBy = (by) => {
+    const falls = rows.some((row) => ['number', 'object'].includes(typeof rawOf(cols[by], row)));
+    sorted = !sorted || sorted.by !== by ? { by, down: falls } : sorted.down === falls ? { by, down: !falls } : null;
+    draw();
+  };
+  const head = (c, i) => {
+    const down = sorted && sorted.by === i ? sorted.down : null;
+    return el('th', { scope: 'col', class: c.end ? 'end' : undefined, 'aria-sort': down === null ? undefined : down ? 'descending' : 'ascending' },
+      rows.length > 1 ? el('button', { type: 'button', class: 'sort', onclick: () => { sortBy(i); holder.querySelectorAll('.sort')[i]?.focus(); } }, c.title) : c.title);
+  };
   const draw = () => {
-    const found = typed ? rows.filter((row) => {
-      if (!texts.has(row)) texts.set(row, cols.map((c) => { const v = c.value(row); return v instanceof Node ? v.textContent : v; }).join(' ').toLowerCase());
-      return texts.get(row).includes(typed);
-    }) : rows;
+    const found = picked();
     const body = found.slice(0, shown).map((row) => {
       const target = open ? open(row) : null;
       return el('tr', { class: target ? 'opens' : undefined, onclick: target ? (event) => {
@@ -319,19 +345,75 @@ export function table({ columns: cols, rows, open, buttons, none = 'Nothing here
         const shownValue = value === undefined || value === null || value === '' ? el('span', { class: 'none' }, 'none') : value;
         const inner = i === main && typeof target === 'string' ? el('a', { href: target }, shownValue)
           : i === main && typeof target === 'function' ? el('button', { type: 'button', class: 'linklike', onclick: target }, shownValue) : shownValue;
-        return el('td', { class: [c.end && 'end', c.whole && 'whole', c.side && 'side', i === main && 'main'].filter(Boolean).join(' ') || undefined, 'data-label': c.title }, inner);
+        return el('td', { class: [c.end && 'end', c.whole && 'whole', c.side && 'side', c.wide && 'wide', i === main && 'main'].filter(Boolean).join(' ') || undefined, 'data-label': c.title }, inner);
       }), buttons ? el('td', { class: 'row-buttons' }, buttons(row)) : null);
     });
     holder.replaceChildren(
       found.length ? el('table', {}, caption ? el('caption', {}, caption) : null,
-        el('thead', {}, el('tr', {}, cols.map((c) => el('th', { scope: 'col', class: c.end ? 'end' : undefined }, c.title)), buttons ? el('th', { scope: 'col' }, el('span', { class: 'unseen' }, 'Actions')) : null)),
-        el('tbody', {}, body)) : empty(`Nothing matches "${typed}".`),
+        el('thead', {}, el('tr', {}, cols.map(head), buttons ? el('th', { scope: 'col' }, el('span', { class: 'unseen' }, 'Actions')) : null)),
+        el('tbody', {}, body)) : empty(typed ? `Nothing matches "${typed}".` : 'None of them now.'),
       found.length > shown ? el('button', { type: 'button', class: 'quiet', onclick: () => { shown += 200; draw(); } }, `Show more (${number(found.length - shown)} left)`) : '');
   };
+  const box = filter && rows.length >= 8 ? el('input', { type: 'search', class: 'filter', placeholder: 'Filter this list', 'aria-label': 'Filter this list', autocomplete: 'off', oninput: () => { typed = box.value.trim().toLowerCase(); shown = more; draw(); } }) : null;
+  const view = views.length ? el('select', { class: 'view', 'aria-label': 'Which ones to show', onchange: () => { only = Number(view.value); shown = more; draw(); } },
+    [['Everyone', () => true], ...views].map(([title, test], i) => el('option', { value: i }, `${title} (${number(rows.filter(test).length)})`))) : null;
+  // A phone has no column titles to press.
+  const order = rows.length >= 8 ? el('select', { class: 'order', 'aria-label': 'Sort by', onchange: () => {
+    const [by, down] = order.value.split(' ').map(Number);
+    sorted = order.value ? { by, down: !!down } : null;
+    draw();
+  } }, el('option', { value: '' }, 'Usual order'), cols.flatMap((c, i) => [el('option', { value: `${i} 0` }, `${c.title}, lowest first`), el('option', { value: `${i} 1` }, `${c.title}, highest first`)])) : null;
+  const save = filter ? el('button', { type: 'button', class: 'quiet', onclick: () => saveCsv(cols, picked()) }, 'Save as CSV') : null;
+  // What the admin chose here, for the same table on the page drawn anew.
+  holder.columns = cols.map((c) => c.title).join('|');
+  holder.chosen = () => ({ typed: box ? box.value : '', shown, sorted, only });
+  holder.choose = (was) => {
+    if (box) { box.value = was.typed; typed = was.typed.trim().toLowerCase(); }
+    if (view) { view.value = String(was.only); only = was.only; }
+    if (order && was.sorted) order.value = `${was.sorted.by} ${Number(was.sorted.down)}`;
+    ({ shown, sorted } = was);
+    draw();
+  };
   draw();
-  if (!filter || rows.length < 8) return holder;
-  const box = el('input', { type: 'search', class: 'filter', placeholder: 'Filter this list', 'aria-label': 'Filter this list', autocomplete: 'off', oninput: () => { typed = box.value.trim().toLowerCase(); shown = more; draw(); } });
-  return el('div', {}, box, holder);
+  return box || view || order || save ? el('div', {}, el('div', { class: 'table-tools' }, box, view, order, save), holder) : holder;
+}
+
+// What a cell sorts by and a CSV holds: a number, a Date, a text, or null when it is empty.
+function rawOf(c, row) {
+  const value = c.raw ? c.raw(row) : c.value(row);
+  if (value === undefined || value === null || value === '') return null;
+  if (typeof value === 'number' || value instanceof Date) return value;
+  if (value instanceof HTMLTimeElement) return new Date(value.dateTime);
+  const text = value instanceof Node ? value.textContent : Array.isArray(value) ? el('span', {}, value).textContent : String(value);
+  return /^[-+]?\d{1,3}(,\d{3})*(\.\d+)?$/.test(text) ? Number(text.replace(/,/g, '')) : text;
+}
+
+function inOrder(rows, c, down) {
+  const rank = (v) => (v === null ? 2 : typeof v === 'string' ? 1 : 0);
+  const compare = (a, b) => rank(a) - rank(b) || (a === null ? 0
+    : (typeof a === 'string' ? a.localeCompare(b, undefined, { numeric: true, sensitivity: 'base' }) : a - b) * (down ? -1 : 1));
+  return rows.map((row) => [rawOf(c, row), row]).sort((a, b) => compare(a[0], b[0])).map(([, row]) => row);
+}
+
+export function saveFile(name, type, text) {
+  const address = URL.createObjectURL(new Blob([text], { type }));
+  el('a', { href: address, download: name }).click();
+  setTimeout(() => URL.revokeObjectURL(address), 10000);
+}
+
+// A cell of a CSV. A spreadsheet runs a text that begins with one of these as a formula, so it gets
+// a quote in front.
+export function csvCell(value) {
+  if (value === null) return '';
+  if (typeof value === 'number') return String(value);
+  const text = value instanceof Date ? value.toISOString() : /^\s*[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+  return /[",\r\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
+}
+
+function saveCsv(cols, rows) {
+  const lines = [cols.map((c) => csvCell(c.unit ? `${c.title} (${c.unit})` : c.title)), ...rows.map((row) => cols.map((c) => csvCell(rawOf(c, row))))];
+  const name = document.title.split(',')[0].toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  saveFile(`${name}-${new Date().toISOString().slice(0, 10)}.csv`, 'text/csv;charset=utf-8', `\ufeff${lines.map((line) => line.join(',')).join('\r\n')}\r\n`);
 }
 
 // Draws `draw(await get())` in place, with grey bars while it waits and a way to try again when
