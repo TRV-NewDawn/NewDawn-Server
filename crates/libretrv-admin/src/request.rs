@@ -5461,6 +5461,12 @@ mod tests {
             ),
             (Request::SitePages, json!({"method": "site.pages"})),
             (
+                Request::SiteTheme(SiteThemeParams {
+                    theme: Some("winter".parse().unwrap()),
+                }),
+                json!({"method": "site.theme", "params": {"theme": "winter"}}),
+            ),
+            (
                 Request::SitePageSet(SitePageParams {
                     page: SitePage::Rules,
                     text: Some(PageText::new("# Rules\n- One").unwrap()),
