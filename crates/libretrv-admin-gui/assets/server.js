@@ -1,6 +1,6 @@
 // The server itself: its state and switches, how it is doing, its telemetry and the audit log.
 import {
-  META, actions, api, bytes, can, describe, duration, el, facts, field, icon, learnFeatures, load, me, notice, number, page, playerLink, plural, quick, read, refresh, section, sentence, table, tag, toast, when, words,
+  META, actions, api, bytes, can, describe, duration, el, facts, field, icon, learnFeatures, link, load, me, notice, number, page, playerLink, plural, quick, read, refresh, section, sentence, table, tag, toast, when, words,
 } from './ui.js';
 import { chart } from './chart.js';
 import { moneyPart } from './money.js';

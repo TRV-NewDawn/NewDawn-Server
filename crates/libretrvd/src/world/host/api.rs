@@ -197,6 +197,7 @@ impl WorldHost {
                 planned
                     .welcome
                     .and_then(|welcome| content.text(key(welcome)))
+                    .map(|text| text.replace("\\n", " "))
             };
             json!({
                 "kind": planned.kind,
