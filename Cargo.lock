@@ -1006,6 +1006,7 @@ name = "libretrv-cdn"
 version = "0.1.0"
 dependencies = [
  "clap",
+ "flate2",
  "hex",
  "serde",
  "serde_json",

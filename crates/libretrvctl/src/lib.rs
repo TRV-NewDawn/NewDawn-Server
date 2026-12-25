@@ -711,6 +711,9 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
         ServerCommand::DiscordApp { app, .. } => {
             Request::SiteDiscordApp(libretrv_admin::DiscordAppParams { app })
         }
+        ServerCommand::NextBuild { build, .. } => {
+            Request::SiteNextBuild(libretrv_admin::NextBuildParams { build })
+        }
         ServerCommand::BannedMods => Request::ModsBanned,
         ServerCommand::BanMod {
             name,
@@ -2295,6 +2298,7 @@ fn print_result(
         | Request::ServerBanner(_)
         | Request::SiteTheme(_)
         | Request::SiteDiscordApp(_)
+        | Request::SiteNextBuild(_)
         | Request::ServerLock(_)
         | Request::ServerShutdown(_)
         | Request::ServerState => show(out, err, value, render::server_state),
@@ -2789,6 +2793,8 @@ mod tests {
                     "picture": "https://example.org/a.png", "link": "https://example.org/news"}},
             "server theme lunar" => {"method": "site.theme", "params": {"theme": "lunar"}},
             "server discord-app 123456789012345678" => {"method": "site.discord_app", "params": {"app": "123456789012345678"}},
+            "server next-build LIVE-1" => {"method": "site.next_build", "params": {"build": "LIVE-1"}},
+            "server next-build --clear" => {"method": "site.next_build", "params": {}},
             "server banned-mods" => {"method": "mods.banned"},
             "server ban-mod Walls --mod amy/walls" => {"method": "mods.ban", "params": {"name": "Walls", "mod": "amy/walls"}},
             "server allow-mod 2" => {"method": "mods.allow", "params": {"number": 2}},

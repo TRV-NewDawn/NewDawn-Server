@@ -100,6 +100,7 @@ pub(crate) struct Site {
     pub(crate) banner_link: Option<String>,
     pub(crate) theme: Option<String>,
     pub(crate) discord_app: Option<String>,
+    pub(crate) next_build: Option<String>,
     pub(crate) banned_mods: Arc<Vec<BannedMod>>,
     pub(crate) pages: SitePages,
 }

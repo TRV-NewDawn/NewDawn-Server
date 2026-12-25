@@ -2725,6 +2725,9 @@ pub(crate) fn server_state(
     if let Some(theme) = &state.theme {
         writeln!(out, "theme: {}", clean(theme))?;
     }
+    if let Some(build) = &state.next_build {
+        writeln!(out, "next build: {}", clean(build))?;
+    }
     if let Some(app) = &state.discord_app {
         writeln!(out, "Discord application: {}", clean(app))?;
     }

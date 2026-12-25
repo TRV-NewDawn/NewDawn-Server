@@ -86,6 +86,7 @@ pub(super) fn details(shared: &Shared) -> Response {
     let joins = shared.web_joins() && shared.sign_up_rules().admission().invites;
     let join = joins.then(|| format!("{}/join", details.login));
     let api = shared.api_on().then(|| details.login.clone());
+    let next = site.next_build.filter(|next| *next != details.build);
     for (name, value) in [
         ("api", api),
         ("notice", site.notice),
@@ -93,6 +94,7 @@ pub(super) fn details(shared: &Shared) -> Response {
         ("banner_link", site.banner_link),
         ("sign_up", join),
         ("discord_app", site.discord_app),
+        ("next_build", next),
         ("theme", Some(super::looks::theme(shared).to_owned())),
     ] {
         if let Some(value) = value {

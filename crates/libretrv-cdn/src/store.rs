@@ -6,6 +6,9 @@ use std::io::{self, Read, Write};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use flate2::Compression;
+use flate2::read::GzDecoder;
+use flate2::write::GzEncoder;
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 
@@ -15,6 +18,10 @@ use crate::{Error, Result, parallel};
 /// What the game changes in its own folder: the launcher fetches these when they are missing and
 /// leaves them alone after that. A name that ends in `/` is a folder.
 const CHANGES: [&str; 2] = ["Trove.cfg", "XIGNCODE/"];
+
+/// What the name of a compressed copy ends in. Web servers know `.gz` and say it is encoded, which
+/// makes some programs unpack it on the way.
+const PACKED: &str = ".packed";
 
 /// `builds/<build>.json`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -31,6 +38,9 @@ pub struct Entry {
     /// The game changes the file itself ([`CHANGES`]).
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub changes: bool,
+    /// The bytes of its compressed copy, when it has one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub packed: Option<u64>,
 }
 
 /// What a command did to the folder.
@@ -44,6 +54,27 @@ pub struct Added {
     pub new_bytes: u64,
     /// The files whose size is not the one in Glyph's list.
     pub odd: Vec<String>,
+}
+
+/// What [`Store::pack`] found or made.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Packed {
+    /// The files with a compressed copy, of how many.
+    pub files: usize,
+    pub of: usize,
+    /// The bytes of those copies, and of the files they are of.
+    pub bytes: u64,
+    pub from: u64,
+}
+
+/// What goes when only some builds are kept ([`Store::waste`]).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Waste {
+    pub kept: Vec<String>,
+    pub builds: Vec<String>,
+    /// The objects that no kept list names.
+    pub files: Vec<PathBuf>,
+    pub bytes: u64,
 }
 
 /// A file on its way into the folder.
@@ -101,6 +132,16 @@ impl Store {
             .iter()
             .filter_map(|name| Some(name.strip_suffix(".json")?.to_owned()));
         Ok(builds.collect())
+    }
+
+    /// Whether trv-cdn made the list `name`. It leaves others, as the launcher's own signed
+    /// `launcher.json`, as they are, and keeps the files they name.
+    fn is_ours(&self, name: &str) -> bool {
+        self.glyphs(name).is_file()
+    }
+
+    fn glyphs(&self, build: &str) -> PathBuf {
+        self.root.join("glyph").join(format!("{build}.txt"))
     }
 
     /// The build `name`.
@@ -161,7 +202,10 @@ impl Store {
     fn fetched_before(&self) -> Result<HashMap<Listed, String>> {
         let mut have = HashMap::new();
         for name in self.builds()? {
-            let list = self.root.join("glyph").join(format!("{name}.txt"));
+            if !self.is_ours(&name) {
+                continue;
+            }
+            let list = self.glyphs(&name);
             let text = fs::read_to_string(&list).map_err(Error::file(&list))?;
             let files = self.build(&name)?.files;
             let hashes: BTreeMap<_, _> = (files.into_iter())
@@ -202,6 +246,7 @@ impl Store {
                 changes: changes(&file.path),
                 path: file.path.clone(),
                 size: put.size,
+                packed: size_of(&self.packed(&put.sha256)),
                 sha256: put.sha256,
             });
         }
@@ -210,31 +255,184 @@ impl Store {
             build: build.to_owned(),
             files,
         };
-        let list = serde_json::to_vec(&list).map_err(|error| Error::Other(error.to_string()))?;
-        let glyphs = self.root.join("glyph").join(format!("{build}.txt"));
-        self.write(&glyphs, text.as_bytes())?;
-        self.write(&path, &list)?;
+        self.write(&self.glyphs(build), text.as_bytes())?;
+        self.write_list(&path, &list)?;
         Ok(added)
+    }
+
+    fn write_list(&self, path: &Path, list: &Build) -> Result<()> {
+        let list = serde_json::to_vec(list).map_err(|error| Error::Other(error.to_string()))?;
+        self.write(path, &list)
+    }
+
+    /// Puts a compressed copy beside each file of `build`, or of every build, that gets smaller
+    /// by it, and names the copies in the lists.
+    pub fn pack(&self, build: Option<&str>) -> Result<Packed> {
+        let builds = match build {
+            Some(build) if !self.is_ours(build) => return Err(not_ours(build)),
+            Some(build) => vec![build.to_owned()],
+            None => self.builds()?,
+        };
+        let mut all = Packed::default();
+        let mut counted = BTreeSet::new();
+        for name in builds.iter().filter(|name| self.is_ours(name)) {
+            let mut list = self.build(name)?;
+            let files: BTreeMap<_, _> = (list.files.iter())
+                .map(|file| (file.sha256.clone(), file.size))
+                .collect();
+            let files: Vec<_> = files.into_iter().collect();
+            let sizes = parallel::map(&files, |(sha256, size)| self.pack_one(sha256, *size))?;
+            let mut packed = HashMap::new();
+            for ((sha256, size), copy) in files.into_iter().zip(sizes) {
+                if counted.insert(sha256.clone()) {
+                    all.of += 1;
+                    if let Some(copy) = copy {
+                        all.files += 1;
+                        all.bytes += copy;
+                        all.from += size;
+                    }
+                }
+                packed.insert(sha256, copy);
+            }
+            let before = list.clone();
+            for file in &mut list.files {
+                file.packed = packed.get(&file.sha256).copied().flatten();
+            }
+            if list != before {
+                self.write_list(&self.list_of(name)?, &list)?;
+            }
+        }
+        Ok(all)
+    }
+
+    /// The size of the compressed copy of the object `sha256`, made when it is not there; none
+    /// when it would save less than a tenth.
+    fn pack_one(&self, sha256: &str, size: u64) -> Result<Option<u64>> {
+        let place = self.packed(sha256);
+        if let Some(there) = size_of(&place) {
+            return Ok(Some(there));
+        }
+        let object = self.object(sha256);
+        let mut source = File::open(&object).map_err(Error::file(&object))?;
+        let (part, file) = self.part()?;
+        let mut packer = GzEncoder::new(file, Compression::best());
+        let done = copy(&mut source, &mut packer).and_then(|(hash, _)| {
+            let file = packer.finish()?;
+            file.sync_all()?;
+            Ok((hash, file.metadata()?.len()))
+        });
+        let kept = match done {
+            Ok((hash, packed)) if hash == sha256 && packed <= size / 10 * 9 => Ok(Some(packed)),
+            Ok((hash, _)) if hash == sha256 => Ok(None),
+            Ok(_) => Err(Error::Other(format!(
+                "{} is not the right file; repair it first",
+                object.display()
+            ))),
+            Err(error) => Err(Error::File(part.display().to_string(), error)),
+        };
+        if let Ok(Some(_)) = kept {
+            self.place(&part, &place)?;
+        } else {
+            fs::remove_file(&part).map_err(Error::file(&part))?;
+        }
+        kept
+    }
+
+    /// What goes when only the builds `keep` stay. Lists that trv-cdn did not make stay too.
+    pub fn waste(&self, keep: &[String]) -> Result<Waste> {
+        let all = self.builds()?;
+        if let Some(name) = keep.iter().find(|name| !all.contains(name)) {
+            return Err(Error::Other(format!("there is no build {name}")));
+        }
+        let (kept, builds): (Vec<_>, Vec<_>) =
+            (all.into_iter()).partition(|name| keep.contains(name) || !self.is_ours(name));
+        let mut needed = BTreeSet::new();
+        for name in &kept {
+            needed.extend(self.build(name)?.files.into_iter().map(|file| file.sha256));
+        }
+        let mut waste = Waste {
+            kept,
+            builds,
+            ..Waste::default()
+        };
+        let objects = self.root.join("objects");
+        for folder in names(&objects)? {
+            let folder = objects.join(folder);
+            if !folder.is_dir() {
+                continue;
+            }
+            for name in names(&folder)? {
+                let sha256 = name.strip_suffix(PACKED).unwrap_or(&name);
+                let is_hash = sha256.len() == 64 && sha256.bytes().all(|b| b.is_ascii_hexdigit());
+                if is_hash && !needed.contains(sha256) {
+                    let file = folder.join(&name);
+                    waste.bytes += size_of(&file).unwrap_or(0);
+                    waste.files.push(file);
+                }
+            }
+        }
+        Ok(waste)
+    }
+
+    /// Deletes `waste`: the lists first, so that none names a file that is gone.
+    pub fn clean(&self, waste: &Waste) -> Result<()> {
+        for build in &waste.builds {
+            let list = self.list_of(build)?;
+            fs::remove_file(&list).map_err(Error::file(&list))?;
+            let glyphs = self.glyphs(build);
+            fs::remove_file(&glyphs).map_err(Error::file(&glyphs))?;
+        }
+        for file in &waste.files {
+            fs::remove_file(file).map_err(Error::file(file))?;
+        }
+        Ok(())
     }
 
     /// The files of `build`, or of every build, that are missing or whose SHA-256 is wrong.
     pub fn check(&self, build: Option<&str>) -> Result<Vec<String>> {
-        let bad = self.bad(build)?;
-        Ok(bad.into_iter().map(|entry| entry.path).collect())
+        let bad = self.bad(build)?.into_iter().map(|entry| entry.path);
+        let copies = self.bad_copies(build)?.into_iter();
+        let copies = copies.map(|entry| format!("{} (its compressed copy)", entry.path));
+        Ok(bad.chain(copies).collect())
     }
 
-    fn bad(&self, build: Option<&str>) -> Result<Vec<Entry>> {
+    /// The files whose compressed copy is missing or does not hold them.
+    fn bad_copies(&self, build: Option<&str>) -> Result<Vec<Entry>> {
+        let packed: Vec<_> = (self.entries(build)?.into_iter())
+            .filter(|entry| entry.packed.is_some())
+            .collect();
+        let bad = parallel::map(&packed, |entry| {
+            let place = self.packed(&entry.sha256);
+            let hash = File::open(&place).and_then(|file| {
+                let mut file = GzDecoder::new(file).take(entry.size + 1);
+                copy(&mut file, &mut io::sink())
+            });
+            let right =
+                size_of(&place) == entry.packed && hash.is_ok_and(|(hash, _)| hash == entry.sha256);
+            Ok((!right).then(|| entry.clone()))
+        })?;
+        Ok(bad.into_iter().flatten().collect())
+    }
+
+    /// The files of `build`, or of every build, each once.
+    fn entries(&self, build: Option<&str>) -> Result<Vec<Entry>> {
         let builds = match build {
             Some(build) => vec![build.to_owned()],
             None => self.builds()?,
         };
-        let mut objects = BTreeMap::new();
+        let mut objects: BTreeMap<String, Entry> = BTreeMap::new();
         for build in builds {
             for file in self.build(&build)?.files {
-                objects.insert(file.sha256.clone(), file);
+                let packed = objects.get(&file.sha256).and_then(|other| other.packed);
+                let packed = file.packed.or(packed);
+                objects.insert(file.sha256.clone(), Entry { packed, ..file });
             }
         }
-        let objects: Vec<_> = objects.into_values().collect();
+        Ok(objects.into_values().collect())
+    }
+
+    fn bad(&self, build: Option<&str>) -> Result<Vec<Entry>> {
+        let objects = self.entries(build)?;
         let bad = parallel::map(&objects, |entry| {
             let object = self.object(&entry.sha256);
             let hash = File::open(&object).and_then(|mut file| copy(&mut file, &mut io::sink()));
@@ -272,7 +470,32 @@ impl Store {
             };
             Ok((!mended).then(|| entry.path.clone()))
         })?;
-        Ok(left.into_iter().flatten().collect())
+        let left: Vec<_> = left.into_iter().flatten().collect();
+        if left.is_empty() {
+            self.pack_again(build)?;
+        }
+        Ok(left)
+    }
+
+    /// Makes each missing or wrong compressed copy again from its file.
+    fn pack_again(&self, build: Option<&str>) -> Result<()> {
+        let bad = self.bad_copies(build)?;
+        if bad.is_empty() {
+            return Ok(());
+        }
+        for entry in &bad {
+            let place = self.packed(&entry.sha256);
+            if place.is_file() {
+                fs::remove_file(&place).map_err(Error::file(&place))?;
+            }
+        }
+        for name in self.builds()? {
+            let has = |file: &Entry| bad.iter().any(|bad| bad.sha256 == file.sha256);
+            if self.is_ours(&name) && self.build(&name)?.files.iter().any(has) {
+                self.pack(Some(&name))?;
+            }
+        }
+        Ok(())
     }
 
     /// Puts `source` in the place of `entry`'s file, if it is that file.
@@ -290,9 +513,12 @@ impl Store {
     /// Removes `build` and the files that no other build has; returns how many went.
     pub fn remove(&self, build: &str) -> Result<usize> {
         let gone = self.build(build)?.files;
+        if !self.is_ours(build) {
+            return Err(not_ours(build));
+        }
         let list = self.list_of(build)?;
         fs::remove_file(&list).map_err(Error::file(&list))?;
-        let glyphs = self.root.join("glyph").join(format!("{build}.txt"));
+        let glyphs = self.glyphs(build);
         fs::remove_file(&glyphs).map_err(Error::file(&glyphs))?;
         let mut kept = BTreeSet::new();
         for other in self.builds()? {
@@ -304,6 +530,10 @@ impl Store {
         for sha256 in &gone {
             let object = self.object(sha256);
             fs::remove_file(&object).map_err(Error::file(&object))?;
+            let packed = self.packed(sha256);
+            if packed.is_file() {
+                fs::remove_file(&packed).map_err(Error::file(&packed))?;
+            }
         }
         Ok(gone.len())
     }
@@ -352,6 +582,11 @@ impl Store {
         self.root.join("objects").join(folder).join(sha256)
     }
 
+    /// The compressed copy of an object.
+    fn packed(&self, sha256: &str) -> PathBuf {
+        self.object(&format!("{sha256}{PACKED}"))
+    }
+
     fn list_of(&self, build: &str) -> Result<PathBuf> {
         let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
         if build.is_empty() || build.starts_with('.') || !build.chars().all(plain) {
@@ -359,6 +594,16 @@ impl Store {
         }
         Ok(self.root.join("builds").join(format!("{build}.json")))
     }
+}
+
+fn not_ours(build: &str) -> Error {
+    Error::Other(format!("{build} is no build that trv-cdn added"))
+}
+
+/// The size of the file at `path`, none when it is not there.
+fn size_of(path: &Path) -> Option<u64> {
+    let about = fs::metadata(path).ok()?;
+    about.is_file().then_some(about.len())
 }
 
 fn changes(path: &str) -> bool {

@@ -102,6 +102,7 @@ fn the_newest_build_comes_from_glyph() {
     );
     let store = Store::open(&folder.path().join("store")).unwrap();
     store.add(&game_folder, None).unwrap();
+    launcher(&folder.path().join("store"));
 
     let (base, asked) = glyph(&[
         (
@@ -129,7 +130,7 @@ fn the_newest_build_comes_from_glyph() {
         !asked.iter().any(|path| path.contains("b%20c")),
         "it is here already"
     );
-    assert_eq!(store.builds().unwrap(), ["B-1", "B-2"]);
+    assert_eq!(store.builds().unwrap(), ["B-1", "B-2", "launcher"]);
 
     let (base, _) = glyph(&[
         ("/public/kiwi-live-us.txt", "B-3|content/live".to_owned()),
@@ -141,7 +142,108 @@ fn the_newest_build_comes_from_glyph() {
     ]);
     let refused = store.add_newest(&Glyph::at(&base)).unwrap_err().to_string();
     assert_eq!(refused, "a.exe came with 5 bytes in place of 9");
-    assert_eq!(store.builds().unwrap(), ["B-1", "B-2"]);
+    assert_eq!(store.builds().unwrap(), ["B-1", "B-2", "launcher"]);
+}
+
+/// A list that trv-cdn did not make, of one file, as the launcher's own.
+fn launcher(store: &Path) -> String {
+    use sha2::{Digest, Sha256};
+    let sha256 = hex::encode(Sha256::digest("launcher"));
+    let object = store.join("objects").join(&sha256[..2]).join(&sha256);
+    fs::create_dir_all(object.parent().unwrap()).unwrap();
+    fs::write(object, "launcher").unwrap();
+    let list = format!(
+        r#"{{"build":"2030.01.01a","files":[{{"path":"L.exe","size":8,"sha256":"{sha256}"}}],"signature":"ab"}}"#
+    );
+    fs::write(store.join("builds/launcher.json"), &list).unwrap();
+    list
+}
+
+#[test]
+fn files_get_compressed_copies() {
+    let folder = tempfile::tempdir().unwrap();
+    let (game_folder, root) = (folder.path().join("game"), folder.path().join("store"));
+    let long = "many words ".repeat(5000);
+    game(
+        &game_folder,
+        "B-1",
+        &[("a.txt", &long), ("b.txt", "short"), ("c.txt", &long)],
+    );
+    let store = Store::open(&root).unwrap();
+    store.add(&game_folder, None).unwrap();
+    let signed = launcher(&root);
+    let list = || fs::read_to_string(root.join("builds/B-1.json")).unwrap();
+    assert!(!list().contains("packed"));
+
+    let packed = store.pack(None).unwrap();
+    assert_eq!((packed.files, packed.of), (1, 2));
+    assert!(packed.from == long.len() as u64 && packed.bytes < packed.from / 10);
+    let files = store.build("B-1").unwrap().files;
+    assert_eq!(entry(&files, "a.txt").packed, Some(packed.bytes));
+    assert_eq!(entry(&files, "a.txt").packed, entry(&files, "c.txt").packed);
+    assert_eq!(entry(&files, "b.txt").packed, None);
+    assert_eq!(
+        fs::read_to_string(root.join("builds/launcher.json")).unwrap(),
+        signed,
+        "its signature stays"
+    );
+    assert!(store.pack(Some("launcher")).is_err() && store.remove("launcher").is_err());
+    let sha256 = &entry(&files, "a.txt").sha256;
+    let copy = root.join(format!("objects/{}/{sha256}.packed", &sha256[..2]));
+    assert_eq!(fs::metadata(&copy).unwrap().len(), packed.bytes);
+    assert!(store.check(None).unwrap().is_empty());
+
+    let before = list();
+    store.add(&game_folder, None).unwrap();
+    assert_eq!(list(), before, "a build added again knows its copies");
+
+    fs::write(&copy, "broken").unwrap();
+    assert_eq!(store.check(None).unwrap().len(), 1);
+    let source = Source::Game(&game_folder);
+    assert!(store.repair(None, &source).unwrap().is_empty());
+    assert!(store.check(None).unwrap().is_empty());
+
+    assert_eq!(store.remove("B-1").unwrap(), 2);
+    assert!(!copy.exists());
+    assert_eq!(store.builds().unwrap(), ["launcher"]);
+}
+
+#[test]
+fn cleaning_deletes_only_what_no_kept_build_needs() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().join("store");
+    let store = Store::open(&root).unwrap();
+    let long = "old words ".repeat(1000);
+    for (build, own) in [("B-1", long.as_str()), ("B-2", "two"), ("B-3", "three")] {
+        let from = folder.path().join(build);
+        game(&from, build, &[("a.exe", own), ("same.txt", "same")]);
+        store.add(&from, None).unwrap();
+    }
+    store.pack(None).unwrap();
+    launcher(&root);
+    let left = root.join("objects/ff").join("f".repeat(64));
+    fs::create_dir_all(left.parent().unwrap()).unwrap();
+    fs::write(&left, "of no build").unwrap();
+    let other = root.join("objects/ff/notes.txt");
+    fs::write(&other, "not a file of a build").unwrap();
+
+    let keep = |names: &[&str]| -> Vec<String> { names.iter().map(|&name| name.into()).collect() };
+    assert!(store.waste(&keep(&["B-3", "B-9"])).is_err());
+    let waste = store.waste(&keep(&["B-3"])).unwrap();
+    assert_eq!(waste.kept, ["B-3", "launcher"]);
+    assert_eq!(waste.builds, ["B-1", "B-2"]);
+    assert_eq!(waste.files.len(), 4, "two files, a copy and what was left");
+    assert_eq!(store.builds().unwrap().len(), 4, "nothing went yet");
+    assert!(left.exists());
+
+    store.clean(&waste).unwrap();
+    assert_eq!(store.builds().unwrap(), ["B-3", "launcher"]);
+    assert!(!left.exists() && other.exists());
+    assert!(store.check(None).unwrap().is_empty());
+    assert!(store.waste(&keep(&["B-3"])).unwrap().files.is_empty());
+
+    fs::write(root.join("builds/B-3.json"), "{").unwrap();
+    assert!(store.waste(&keep(&["B-3"])).is_err());
 }
 
 #[test]

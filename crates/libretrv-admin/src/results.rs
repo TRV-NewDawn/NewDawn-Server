@@ -2712,6 +2712,9 @@ pub struct ServerState {
     /// The Discord application under whose name players may show that they play here.
     #[serde(default)]
     pub discord_app: Option<String>,
+    /// The build that players may download ahead.
+    #[serde(default)]
+    pub next_build: Option<String>,
     /// The countdown, when one runs.
     pub shutdown: Option<ShutdownInfo>,
     /// Why the last backup failed, when it did.

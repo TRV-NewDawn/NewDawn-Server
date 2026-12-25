@@ -382,6 +382,15 @@ pub enum ServerCommand {
         #[arg(long, conflicts_with = "app")]
         clear: bool,
     },
+    /// Name the build that players may download ahead, or clear it.
+    NextBuild {
+        /// Its name on the file host, as trv-cdn lists it; leave it out with --clear.
+        #[arg(required_unless_present = "clear")]
+        build: Option<String>,
+        /// Clear it.
+        #[arg(long, conflicts_with = "build")]
+        clear: bool,
+    },
     /// Show the mods that the launcher keeps out of the game.
     BannedMods,
     /// Ban a mod, or a file inside any mod. It fits a mod that has all that you name.

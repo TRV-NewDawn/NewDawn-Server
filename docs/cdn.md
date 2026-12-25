@@ -7,6 +7,7 @@ game from, so that every player has the build your server speaks. Any web server
 |---|---|
 | `builds/<build>.json` | The build's files: path, size, SHA-256 and whether the game changes the file itself |
 | `objects/<first 2 digits>/<SHA-256>` | A file, kept once for all the builds that have it |
+| `objects/<first 2 digits>/<SHA-256>.packed` | The same file compressed with gzip, when `pack` made one; the build's list then has its size as `packed` |
 | `glyph/<build>.txt` | Glyph's own list of the build. trv-cdn reads it to know which files it already has |
 
 ## Filling it
@@ -31,6 +32,32 @@ build first and move trvd once it has a profile for it.
 
 `trv-cdn list` shows the builds, `check` reads every file again, and `remove <build>` deletes a build with the files no
 other build has.
+
+Once the new build is there, name it with `libretrvctl server next-build <build>`, or in the panel under Access. The
+launcher then downloads what is new in it while its game is not running, and puts it in the game when the server moves to
+that build. trvd stops naming it once it runs that build itself. Launchers that do not know of this go on as before.
+
+## Smaller downloads
+
+```sh
+trv-cdn --store /srv/trv-cdn pack
+```
+
+It puts a compressed copy beside each file that gets at least a tenth smaller, and names it in the build's list. Launchers
+that know of the copies fetch those and check what they unpack against the same SHA-256; older ones go on fetching the
+files themselves, which stay. The copies need room on the disk beside the files. Run it again after each `add` or `glyph`,
+since only files that an earlier build has too are compressed already. When you copy the folder to another machine, copy
+the `.packed` files as well, or run `pack` there.
+
+## Removing old builds
+
+```sh
+trv-cdn --store /srv/trv-cdn clean --keep '<build>'
+```
+
+It says which builds and files would go, and deletes nothing. With `--delete` it deletes them: every build that no
+`--keep` names, and every file that no build left has. Give `--keep` once for each build that a server still runs or is
+about to run. A list that trv-cdn did not make, as `builds/launcher.json`, always stays with its files.
 
 ## Handing it out
 

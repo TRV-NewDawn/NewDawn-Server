@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 194] = [
+pub const METHODS: [&str; 195] = [
     "status",
     "server.metrics",
     "server.net",
@@ -280,6 +280,7 @@ pub const METHODS: [&str; 194] = [
     "site.page_set",
     "site.theme",
     "site.discord_app",
+    "site.next_build",
     "mods.banned",
     "mods.ban",
     "mods.allow",
@@ -1049,6 +1050,10 @@ pub enum Request {
     /// play here, or clear it; returns [`ServerState`](crate::results::ServerState).
     #[serde(rename = "site.discord_app")]
     SiteDiscordApp(DiscordAppParams),
+    /// `site.next_build`: name the build that players may download ahead, or clear it; returns
+    /// [`ServerState`](crate::results::ServerState).
+    #[serde(rename = "site.next_build")]
+    SiteNextBuild(NextBuildParams),
     /// `mods.banned`: the mods that the launcher keeps out of the game; returns
     /// [`BannedMods`](crate::results::BannedMods).
     #[serde(rename = "mods.banned")]
@@ -1638,6 +1643,15 @@ pub struct DiscordAppParams {
     /// The application's id, 15 to 20 digits; absent, the launcher offers no Discord status.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
+}
+
+/// Parameters of `site.next_build`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NextBuildParams {
+    /// The build's name on the file host; absent, launchers download nothing ahead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<String>,
 }
 
 /// Parameters of `mods.ban`. At least one of `mod`, `sha256` and `path`; a mod is banned when it
@@ -3711,6 +3725,7 @@ impl Request {
             Self::SitePageSet(_) => "site.page_set",
             Self::SiteTheme(_) => "site.theme",
             Self::SiteDiscordApp(_) => "site.discord_app",
+            Self::SiteNextBuild(_) => "site.next_build",
             Self::ModsBanned => "mods.banned",
             Self::ModsBan(_) => "mods.ban",
             Self::ModsAllow(_) => "mods.allow",
@@ -3926,6 +3941,7 @@ impl Request {
             | Self::SitePageSet(_)
             | Self::SiteTheme(_)
             | Self::SiteDiscordApp(_)
+            | Self::SiteNextBuild(_)
             | Self::ModsBan(_)
             | Self::ModsAllow(_)
             | Self::ServerBanner(_)
@@ -5575,6 +5591,12 @@ mod tests {
                 json!({"method": "site.discord_app", "params": {"app": "123456789012345678"}}),
             ),
             (
+                Request::SiteNextBuild(NextBuildParams {
+                    build: Some("LIVE-1".to_owned()),
+                }),
+                json!({"method": "site.next_build", "params": {"build": "LIVE-1"}}),
+            ),
+            (
                 Request::ModsBan(ModBanParams {
                     name: "Wall Hack".to_owned(),
                     id: Some("amy/walls".to_owned()),
@@ -6009,6 +6031,7 @@ mod tests {
             "site.page_set",
             "site.theme",
             "site.discord_app",
+            "site.next_build",
             "mods.ban",
             "mods.allow",
             "server.banner",

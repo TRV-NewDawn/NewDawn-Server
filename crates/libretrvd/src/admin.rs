@@ -1697,6 +1697,7 @@ impl Backend {
             Request::SitePages => self.site_pages(),
             Request::SiteTheme(params) => self.site_theme(actor, params).await,
             Request::SiteDiscordApp(params) => self.discord_app(actor, params).await,
+            Request::SiteNextBuild(params) => self.next_build(actor, params).await,
             Request::ModsBanned => self.banned_mods(),
             Request::ModsBan(params) => self.ban_mod(actor, params).await,
             Request::ModsAllow(params) => self.allow_mod(actor, params).await,

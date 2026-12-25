@@ -522,6 +522,12 @@ async fn changes_leave_an_audit_entry() {
             "set",
         ),
         (
+            "site.next_build",
+            json!({"build": "LIVE-9"}),
+            "server",
+            "set",
+        ),
+        (
             "mods.ban",
             json!({"name": "Walls", "path": "ui/a.swf"}),
             "server",
