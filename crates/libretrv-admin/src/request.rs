@@ -9,8 +9,8 @@ use crate::grants::{GearType, GemAbility, GemElement, GemSize, StatGiven};
 use crate::types::{
     Aabb, AccountRef, AreaId, ChatChannel, ChatText, ClassName, CollectableKey, CollectionKindName,
     ContainerName, DisplayName, Emote, EntityRef, GlyphAccountId, InvalidValue, ItemQuery,
-    MergeMode, MobName, MobRole, NoticeText, PendingToken, PrefabPath, StyleName, TowerDifficulty,
-    WebAddress, WorldKind, WorldName, WorldRef, check_free_text,
+    MergeMode, MobName, MobRole, NoticeText, PendingToken, PlainWord, PrefabPath, Secret,
+    StyleName, TowerDifficulty, WebAddress, WorldKind, WorldName, WorldRef, check_free_text,
 };
 use crate::wire::AdminError;
 
@@ -113,7 +113,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 148] = [
+pub const METHODS: [&str; 157] = [
     "status",
     "server.metrics",
     "server.net",
@@ -229,6 +229,11 @@ pub const METHODS: [&str; 148] = [
     "auth.revoke",
     "auth.status",
     "auth.signup",
+    "mail.set",
+    "mail.test",
+    "mail.confirm",
+    "captcha.set",
+    "account.email",
     "auth.sessions",
     "invite.create",
     "invite.list",
@@ -243,6 +248,10 @@ pub const METHODS: [&str; 148] = [
     "session.kick",
     "reports.list",
     "reports.resolve",
+    "watch.list",
+    "watch.show",
+    "watch.gains",
+    "watch.review",
     "server.say",
     "server.motd",
     "server.notice",
@@ -799,11 +808,35 @@ pub enum Request {
     /// [`AuthStatus`](crate::results::AuthStatus).
     #[serde(rename = "auth.status")]
     AuthStatus,
-    /// `auth.signup`: switch sign-up between open and invite-only, and approval on or off. The
-    /// setting is persisted and overrides `auth.signup` and `auth.approval` in trvd.yaml. Returns
+    /// `auth.signup`: switch sign-up between open and invite-only, and approval and the web page
+    /// on or off. The setting is persisted and overrides `auth.signup`, `auth.approval` and
+    /// `auth.web_signup` in trvd.yaml. Open sign-up is on the web page alone, so it needs a proven
+    /// mail server (`mail.confirm`) and turns the page on. Returns
     /// [`AuthStatus`](crate::results::AuthStatus).
     #[serde(rename = "auth.signup")]
     AuthSignup(AuthSignupParams),
+    /// `mail.set`: set the mail server that sends the web page's codes, or clear it when `host`
+    /// is absent. It sends none before `mail.confirm`. Returns
+    /// [`AuthStatus`](crate::results::AuthStatus).
+    #[serde(rename = "mail.set")]
+    MailSet(MailSetParams),
+    /// `mail.test`: send a code to an address through that server; returns
+    /// [`AuthStatus`](crate::results::AuthStatus).
+    #[serde(rename = "mail.test")]
+    MailTest(MailTestParams),
+    /// `mail.confirm`: the code `mail.test` sent, which proves the server; returns
+    /// [`AuthStatus`](crate::results::AuthStatus).
+    #[serde(rename = "mail.confirm")]
+    MailConfirm(MailConfirmParams),
+    /// `captcha.set`: set the Cloudflare Turnstile keys of the web page's human check, once
+    /// Cloudflare knows the secret one, or clear them when both are absent; returns
+    /// [`AuthStatus`](crate::results::AuthStatus).
+    #[serde(rename = "captcha.set")]
+    CaptchaSet(CaptchaSetParams),
+    /// `account.email`: the email address an account proved on the web page; returns
+    /// [`AccountEmail`](crate::results::AccountEmail).
+    #[serde(rename = "account.email")]
+    AccountEmail(AccountParams),
     /// `auth.sessions`: list the live tickets, for one account or all, newest first; returns a
     /// list of [`TicketInfo`](crate::results::TicketInfo).
     #[serde(rename = "auth.sessions")]
@@ -863,6 +896,23 @@ pub enum Request {
     /// [`ReportInfo`](crate::results::ReportInfo).
     #[serde(rename = "reports.resolve")]
     ReportsResolve(ReportResolveParams),
+    /// `watch.list`: list the accounts whose player's client did what a fair one does not, or
+    /// that share an address with a banned account, the strongest signals first; returns
+    /// [`WatchList`](crate::results::WatchList).
+    #[serde(rename = "watch.list")]
+    WatchList(WatchListParams),
+    /// `watch.show`: show every signal of an account, newest first; returns
+    /// [`WatchShow`](crate::results::WatchShow).
+    #[serde(rename = "watch.show")]
+    WatchShow(WatchShowParams),
+    /// `watch.gains`: list the largest gains of an item from play, beside what the other
+    /// accounts gained of it; returns a list of [`WatchGain`](crate::results::WatchGain).
+    #[serde(rename = "watch.gains")]
+    WatchGains(WatchGainsParams),
+    /// `watch.review`: say what an account's signals so far were, which takes it off
+    /// `watch.list` until a new one; returns [`WatchReview`](crate::results::WatchReview).
+    #[serde(rename = "watch.review")]
+    WatchReview(WatchReviewParams),
     /// `server.say`: post a line in every player's chat, or in one world's chat; returns
     /// [`Announced`](crate::results::Announced).
     #[serde(rename = "server.say")]
@@ -1181,6 +1231,82 @@ pub struct ReportResolveParams {
     pub outcome: String,
 }
 
+/// The most days a `watch` method looks back.
+pub const WATCH_DAYS_MAX: u32 = 3650;
+
+/// The longest note of `watch.review`, in characters.
+pub const WATCH_NOTE_MAX: usize = 500;
+
+/// The most rows `watch.gains` returns.
+pub const WATCH_GAINS_MAX: u32 = 500;
+
+fn week() -> u32 {
+    7
+}
+
+fn fifty() -> u32 {
+    50
+}
+
+/// Parameters of `watch.list`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WatchListParams {
+    /// How far back, in days, 1 to [`WATCH_DAYS_MAX`]; 7 when absent.
+    #[serde(default = "week")]
+    pub days: u32,
+    /// The accounts reviewed since their last signal too.
+    #[serde(default)]
+    pub all: bool,
+}
+
+/// Parameters of `watch.show`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WatchShowParams {
+    /// The account.
+    pub account: AccountRef,
+    /// How far back, in days, 1 to [`WATCH_DAYS_MAX`]; 7 when absent.
+    #[serde(default = "week")]
+    pub days: u32,
+}
+
+/// Parameters of `watch.gains`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WatchGainsParams {
+    /// How far back, in days, 1 to [`WATCH_DAYS_MAX`]; 7 when absent. The item ledger keeps
+    /// `store.item_log_days`.
+    #[serde(default = "week")]
+    pub days: u32,
+    /// The most rows, 1 to [`WATCH_GAINS_MAX`]; 50 when absent.
+    #[serde(default = "fifty")]
+    pub limit: u32,
+}
+
+/// What an admin finds an account's signals to be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WatchVerdict {
+    /// The player cheats.
+    Cheating,
+    /// Lag, a fault of trvd's or a slip.
+    Harmless,
+}
+
+/// Parameters of `watch.review`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WatchReviewParams {
+    /// The account.
+    pub account: AccountRef,
+    /// What its signals are.
+    pub verdict: WatchVerdict,
+    /// Why, at most [`WATCH_NOTE_MAX`] characters.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+}
+
 /// Parameters of `server.say`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1312,6 +1438,96 @@ pub struct AuthSignupParams {
     /// Each new sign-up waits for an admin's approval; unchanged when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval: Option<bool>,
+    /// Whether trvd's web page takes sign-ups; unchanged when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub web: Option<bool>,
+}
+
+/// How trvd's connection to the mail server is kept private (`mail.set`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MailSecurity {
+    /// TLS after the greeting, required; port 587 as a rule.
+    #[default]
+    Starttls,
+    /// TLS from the start; port 465 as a rule.
+    Tls,
+    /// None, for a mail server on this machine; it takes no password.
+    None,
+}
+
+/// Parameters of `mail.set`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MailSetParams {
+    /// The mail server's host name; absent, the mail server is cleared.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub host: Option<PlainWord>,
+    /// Its port; 465 with `tls`, else 587, when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub port: Option<u16>,
+    /// `starttls` when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub security: Option<MailSecurity>,
+    /// The user name trvd signs in with; absent, it does not sign in.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub username: Option<PlainWord>,
+    /// Its password; absent, the one kept stays while the host and the user name do.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub password: Option<Secret>,
+    /// The address the mail is from.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub from: Option<PlainWord>,
+}
+
+impl MailSetParams {
+    fn check(&self) -> Result<(), InvalidValue> {
+        let why = if self.host.is_none() {
+            if *self == Self::default() {
+                return Ok(());
+            }
+            "mail.set needs a host"
+        } else if self.from.is_none() {
+            "mail.set needs a from address"
+        } else if self.port == Some(0) {
+            "a port is 1 to 65535"
+        } else if self.password.is_some() && self.username.is_none() {
+            "a password needs a user name"
+        } else if self.username.is_some() && self.security == Some(MailSecurity::None) {
+            "a password goes over starttls or tls alone"
+        } else {
+            return Ok(());
+        };
+        Err(InvalidValue::new(why))
+    }
+}
+
+/// Parameters of `mail.test`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MailTestParams {
+    /// The address the code goes to.
+    pub to: PlainWord,
+}
+
+/// Parameters of `mail.confirm`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MailConfirmParams {
+    /// The code from the test mail.
+    pub code: PlainWord,
+}
+
+/// Parameters of `captcha.set`: both keys, or neither.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CaptchaSetParams {
+    /// The widget's site key, which the page shows.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site_key: Option<PlainWord>,
+    /// The widget's secret key; absent, the one kept stays while the site key does.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub secret: Option<Secret>,
 }
 
 /// Parameters of `auth.sessions`.
@@ -3101,6 +3317,11 @@ impl Request {
             Self::AuthRevoke(_) => "auth.revoke",
             Self::AuthStatus => "auth.status",
             Self::AuthSignup(_) => "auth.signup",
+            Self::MailSet(_) => "mail.set",
+            Self::MailTest(_) => "mail.test",
+            Self::MailConfirm(_) => "mail.confirm",
+            Self::CaptchaSet(_) => "captcha.set",
+            Self::AccountEmail(_) => "account.email",
             Self::AuthSessions(_) => "auth.sessions",
             Self::InviteCreate(_) => "invite.create",
             Self::InviteList => "invite.list",
@@ -3115,6 +3336,10 @@ impl Request {
             Self::SessionKick(_) => "session.kick",
             Self::ReportsList(_) => "reports.list",
             Self::ReportsResolve(_) => "reports.resolve",
+            Self::WatchList(_) => "watch.list",
+            Self::WatchShow(_) => "watch.show",
+            Self::WatchGains(_) => "watch.gains",
+            Self::WatchReview(_) => "watch.review",
             Self::ServerSay(_) => "server.say",
             Self::ServerMotd(_) => "server.motd",
             Self::ServerNotice(_) => "server.notice",
@@ -3150,6 +3375,9 @@ impl Request {
             | Self::AccessDenied(_)
             | Self::AccountSanctions(_)
             | Self::ReportsList(_)
+            | Self::WatchList(_)
+            | Self::WatchShow(_)
+            | Self::WatchGains(_)
             | Self::ServerState
             | Self::TelemetryReport(_)
             | Self::TelemetryExport(_)
@@ -3190,6 +3418,7 @@ impl Request {
             | Self::ClubShow(_)
             | Self::ClubDetached
             | Self::AuthStatus
+            | Self::AccountEmail(_)
             | Self::AuthSessions(_)
             | Self::InviteList => false,
             Self::ImportApply(params) => !params.dry_run,
@@ -3265,6 +3494,10 @@ impl Request {
             | Self::AuthTicket(_)
             | Self::AuthRevoke(_)
             | Self::AuthSignup(_)
+            | Self::MailSet(_)
+            | Self::MailTest(_)
+            | Self::MailConfirm(_)
+            | Self::CaptchaSet(_)
             | Self::InviteCreate(_)
             | Self::InviteRevoke(_)
             | Self::RedeemCreate(_)
@@ -3275,6 +3508,7 @@ impl Request {
             | Self::AccountUnmute(_)
             | Self::SessionKick(_)
             | Self::ReportsResolve(_)
+            | Self::WatchReview(_)
             | Self::ServerSay(_)
             | Self::ServerMotd(_)
             | Self::ServerNotice(_)
@@ -3333,6 +3567,26 @@ impl Request {
                 InvalidValue::new("a command line starts with '!' (!help lists them)"),
             ),
             Self::ReportsResolve(params) => check_reason("outcome", &params.outcome),
+            Self::WatchList(WatchListParams { days, .. })
+            | Self::WatchShow(WatchShowParams { days, .. })
+            | Self::WatchGains(WatchGainsParams { days, .. })
+                if !(1..=WATCH_DAYS_MAX).contains(days) =>
+            {
+                Err(InvalidValue::new(format!(
+                    "days must be 1 to {WATCH_DAYS_MAX}"
+                )))
+            }
+            Self::WatchGains(params) if !(1..=WATCH_GAINS_MAX).contains(&params.limit) => Err(
+                InvalidValue::new(format!("limit must be 1 to {WATCH_GAINS_MAX}")),
+            ),
+            Self::WatchReview(params)
+                if params.note.chars().count() > WATCH_NOTE_MAX
+                    || params.note.chars().any(char::is_control) =>
+            {
+                Err(InvalidValue::new(format!(
+                    "a note holds at most {WATCH_NOTE_MAX} characters, none of them control characters"
+                )))
+            }
             Self::ServerShutdown(params)
                 if params.cancel && (params.seconds.is_some() || params.restart) =>
             {
@@ -3409,7 +3663,19 @@ impl Request {
             Self::AuthSignup(AuthSignupParams {
                 mode: None,
                 approval: None,
-            }) => Err(InvalidValue::new("auth.signup needs a mode or approval")),
+                web: None,
+            }) => Err(InvalidValue::new(
+                "auth.signup needs a mode, approval or web",
+            )),
+            Self::AuthSignup(AuthSignupParams {
+                mode: Some(SignupMode::Open),
+                web: Some(false),
+                ..
+            }) => Err(InvalidValue::new("open sign-up is on the web page alone")),
+            Self::MailSet(params) => params.check(),
+            Self::CaptchaSet(params) if params.site_key.is_none() && params.secret.is_some() => {
+                Err(InvalidValue::new("captcha.set needs a site key"))
+            }
             Self::ImportSkip(params) if !params.confirm => {
                 Err(InvalidValue::new("import.skip requires \"confirm\": true"))
             }
@@ -4600,8 +4866,48 @@ mod tests {
                 Request::AuthSignup(AuthSignupParams {
                     mode: Some(SignupMode::Open),
                     approval: Some(true),
+                    web: None,
                 }),
                 json!({"method": "auth.signup", "params": {"mode": "open", "approval": true}}),
+            ),
+            (
+                Request::MailSet(MailSetParams {
+                    host: Some(PlainWord::new("mail.example.org").unwrap()),
+                    security: Some(MailSecurity::Tls),
+                    username: Some(PlainWord::new("trv").unwrap()),
+                    password: Some(Secret::new("zq secret").unwrap()),
+                    from: Some(PlainWord::new("trv@example.org").unwrap()),
+                    ..MailSetParams::default()
+                }),
+                json!({"method": "mail.set", "params": {
+                    "host": "mail.example.org", "security": "tls", "username": "trv",
+                    "password": "zq secret", "from": "trv@example.org"}}),
+            ),
+            (
+                Request::MailTest(MailTestParams {
+                    to: PlainWord::new("me@example.org").unwrap(),
+                }),
+                json!({"method": "mail.test", "params": {"to": "me@example.org"}}),
+            ),
+            (
+                Request::MailConfirm(MailConfirmParams {
+                    code: PlainWord::new("012345").unwrap(),
+                }),
+                json!({"method": "mail.confirm", "params": {"code": "012345"}}),
+            ),
+            (
+                Request::CaptchaSet(CaptchaSetParams {
+                    site_key: Some(PlainWord::new("0xsite").unwrap()),
+                    secret: Some(Secret::new("0xsecret").unwrap()),
+                }),
+                json!({"method": "captcha.set", "params": {
+                    "site_key": "0xsite", "secret": "0xsecret"}}),
+            ),
+            (
+                Request::AccountEmail(AccountParams {
+                    account: AccountRef::Id(AccountId(3)),
+                }),
+                json!({"method": "account.email", "params": {"account": 3}}),
             ),
             (
                 Request::AuthSessions(AuthSessionsParams { account: None }),
@@ -4693,6 +4999,33 @@ mod tests {
                     outcome: "muted".to_owned(),
                 }),
                 json!({"method": "reports.resolve", "params": {"id": 4, "outcome": "muted"}}),
+            ),
+            (
+                Request::WatchList(WatchListParams {
+                    days: 7,
+                    all: false,
+                }),
+                json!({"method": "watch.list", "params": {"days": 7, "all": false}}),
+            ),
+            (
+                Request::WatchShow(WatchShowParams {
+                    account: AccountRef::Id(AccountId(3)),
+                    days: 30,
+                }),
+                json!({"method": "watch.show", "params": {"account": 3, "days": 30}}),
+            ),
+            (
+                Request::WatchGains(WatchGainsParams { days: 1, limit: 50 }),
+                json!({"method": "watch.gains", "params": {"days": 1, "limit": 50}}),
+            ),
+            (
+                Request::WatchReview(WatchReviewParams {
+                    account: AccountRef::Id(AccountId(3)),
+                    verdict: WatchVerdict::Harmless,
+                    note: "lag".to_owned(),
+                }),
+                json!({"method": "watch.review",
+                       "params": {"account": 3, "verdict": "harmless", "note": "lag"}}),
             ),
             (
                 Request::ServerSay(ServerSayParams {
@@ -5021,6 +5354,10 @@ mod tests {
             "auth.ticket",
             "auth.revoke",
             "auth.signup",
+            "mail.set",
+            "mail.test",
+            "mail.confirm",
+            "captcha.set",
             "invite.create",
             "invite.revoke",
             "redeem.create",
@@ -5031,6 +5368,7 @@ mod tests {
             "account.unmute",
             "session.kick",
             "reports.resolve",
+            "watch.review",
             "server.say",
             "server.motd",
             "server.notice",

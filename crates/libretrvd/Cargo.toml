@@ -57,6 +57,10 @@ base64ct.workspace = true
 hex.workspace = true
 # The client's key exchange ([KeyExchange] PublicKeyFile, crate::kx): an RSA key and its decryption.
 rsa.workspace = true
+# The web page's sign-ups: the codes it mails (crate::mail) and the human check (crate::captcha).
+lettre.workspace = true
+rustls.workspace = true
+ureq = { workspace = true, features = ["rustls-no-provider", "rustls-webpki-roots"] }
 
 [dev-dependencies]
 tempfile.workspace = true

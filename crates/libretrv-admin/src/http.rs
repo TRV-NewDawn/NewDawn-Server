@@ -240,6 +240,8 @@ pub struct Response {
     pub body: Vec<u8>,
     /// Its `Content-Security-Policy` ([`CONTENT_SECURITY_POLICY`] unless set).
     pub policy: &'static str,
+    /// Its `Referrer-Policy` (`no-referrer` unless set).
+    pub referrer: &'static str,
 }
 
 /// The policy every page of this server runs under: nothing from elsewhere, no frames, no forms
@@ -257,6 +259,7 @@ impl Response {
             headers: Vec::new(),
             body: body.into(),
             policy: CONTENT_SECURITY_POLICY,
+            referrer: "no-referrer",
         }
     }
 
@@ -264,6 +267,13 @@ impl Response {
     #[must_use]
     pub fn with_policy(mut self, policy: &'static str) -> Self {
         self.policy = policy;
+        self
+    }
+
+    /// The answer under another referrer policy.
+    #[must_use]
+    pub fn with_referrer(mut self, referrer: &'static str) -> Self {
+        self.referrer = referrer;
         self
     }
 
@@ -290,12 +300,13 @@ impl Response {
         let mut head = format!(
             "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n\
              Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\
-             Referrer-Policy: no-referrer\r\nX-Frame-Options: DENY\r\n\
+             Referrer-Policy: {}\r\nX-Frame-Options: DENY\r\n\
              Content-Security-Policy: {}\r\nConnection: close\r\n",
             self.status,
             reason(self.status),
             self.content_type,
             self.body.len(),
+            self.referrer,
             self.policy,
         );
         for (name, value) in &self.headers {

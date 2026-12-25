@@ -126,6 +126,7 @@ pub mod objects;
 pub mod operations;
 pub mod profile;
 pub mod shop;
+pub mod signals;
 pub mod titles;
 pub mod trades;
 mod ts;
@@ -166,7 +167,7 @@ pub use market::{
 pub use metrics::{Metrics, Ranked, Score, Standing};
 pub use moderation::{
     AddressBanRow, AltRow, Moderation, MuteChannel, NOTE_MAX, NewSanction, NoteRow, ReportRow,
-    SanctionKind, SanctionRow, ServerSetting, SiteSetting,
+    SanctionKind, SanctionRow, ServerSetting, SiteSecret, SiteSetting,
 };
 pub use objects::{MAX_OBJECT_PATH, NewObject, OBJECT_ROTATIONS, PlacedObject, PlacedObjects};
 pub use operations::{ERASE_ACTION, EraseReport, GIFT_ALL_ACTION, RESTORE_ACTION, RestoreReport};
@@ -179,6 +180,7 @@ pub use shop::{
     BALANCE_MAX, CLAIM_REASON, Currency, ITEM_REASON, PURCHASE_REASON, Purchase,
     STORE_GRANT_ACTION, Timed, WALLET_GRANT_ACTION, Wallet, Wallets,
 };
+pub use signals::{Gain, REVIEW_NOTE_MAX, SignalReview, SignalRow, Signals};
 pub use titles::{TitleRow, Titles, WORN_PREFIX, WORN_SUFFIX};
 pub use trades::{
     ChestStorage, Held, HeldChest, HeldRows, MovedStack, TRADE_ACTION, TradeEntry, Trades,
@@ -402,6 +404,11 @@ impl Store {
     /// Bans, mutes, kicks, spam reports and the server switches ([`moderation`]).
     pub fn moderation(&mut self) -> Moderation<'_> {
         Moderation { store: self }
+    }
+
+    /// What trvd saw of accounts that a fair player's client does not do ([`signals`]).
+    pub fn signals(&mut self) -> Signals<'_> {
+        Signals { store: self }
     }
 
     /// Persisted chunk edits.

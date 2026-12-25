@@ -50,6 +50,8 @@ mod moderation;
 mod names;
 mod operations;
 mod renames;
+mod site;
+mod watch;
 
 /// How many matches `item.search` returns when it is not told (`libretrv_admin::ITEM_SEARCH_MAX`
 /// at most).
@@ -1639,6 +1641,13 @@ impl Backend {
             Request::SessionKick(params) => self.kick(actor, params).await,
             Request::ReportsList(params) => self.reports(params).await,
             Request::ReportsResolve(params) => self.resolve(actor, params).await,
+            Request::WatchList(params) => self.watch_list(params).await,
+            Request::WatchShow(params) => self.watch_show(params).await,
+            Request::WatchGains(params) => self.watch_gains(params).await,
+            Request::WatchReview(params) => {
+                let author = self.author(actor);
+                self.watch_review(actor, author, params).await
+            }
             Request::ServerSay(params) => self.say(actor, params).await,
             Request::ServerMotd(params) => self.motd(actor, params).await,
             Request::ServerNotice(params) => self.notice(actor, params).await,
@@ -1651,6 +1660,11 @@ impl Backend {
             Request::AccountReclaimNames(params) => self.reclaim_names(actor, params).await,
             Request::AuthStatus => self.auth_status().await,
             Request::AuthSignup(params) => self.auth_signup(actor, params).await,
+            Request::MailSet(params) => self.mail_set(actor, params).await,
+            Request::MailTest(params) => self.mail_test(actor, params).await,
+            Request::MailConfirm(params) => self.mail_confirm(actor, params).await,
+            Request::CaptchaSet(params) => self.captcha_set(actor, params).await,
+            Request::AccountEmail(params) => self.account_email(params).await,
             Request::AuthSessions(params) => self.auth_sessions(params).await,
             Request::InviteCreate(params) => self.invite_create(actor, params).await,
             Request::InviteList => self.invite_list().await,

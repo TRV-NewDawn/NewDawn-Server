@@ -4,8 +4,8 @@
 
 use libretrv_admin::operations::RedeemCreateParams;
 use libretrv_admin::results::{
-    AccountSummary, AuthStatus, CodeInfo, CodeIssued, IssuedTicket, PendingLogin, RevokedTickets,
-    TicketInfo,
+    AccountSummary, AuthStatus, CodeInfo, CodeIssued, IssuedTicket, MailServerInfo, PendingLogin,
+    RevokedTickets, SignupSetup, TicketInfo,
 };
 use libretrv_admin::types::mask_identifier;
 use libretrv_admin::{
@@ -13,9 +13,10 @@ use libretrv_admin::{
     InviteRevokeParams, PendingToken, SetupCodeParams, SignupMode, to_result,
 };
 use libretrv_store::auth::{CodeKind, CodeRow, NewCode};
-use libretrv_store::{AccountId, Actor};
+use libretrv_store::{AccountId, Actor, SiteSetting};
 use serde_json::Value;
 use time::OffsetDateTime;
+use tokio::time::Instant;
 use tracing::info;
 use zeroize::Zeroizing;
 
@@ -166,7 +167,7 @@ impl Backend {
         to_result(&self.status_of_auth().await?)
     }
 
-    async fn status_of_auth(&self) -> Result<AuthStatus, AdminError> {
+    pub(super) async fn status_of_auth(&self) -> Result<AuthStatus, AdminError> {
         let now = OffsetDateTime::now_utc();
         let (settings, logins, awaiting, live) = self
             .store(move |store| {
@@ -181,6 +182,12 @@ impl Backend {
             .await?;
         let rules = self.shared.sign_up_rules();
         let count = |n: usize| u32::try_from(n).unwrap_or(u32::MAX);
+        let ups = &self.shared.web_sign_ups;
+        let setup = ups.setup();
+        let mut switched: Vec<String> = settings.into_iter().map(|setting| setting.name).collect();
+        if setup.web.is_some() {
+            switched.push("web".to_owned());
+        }
         Ok(AuthStatus {
             mode: match self.shared.auth.mode {
                 AuthMode::Glyph => "glyph",
@@ -189,8 +196,24 @@ impl Backend {
             .to_owned(),
             signup: rules.mode_word().to_owned(),
             approval: rules.approval,
-            web_signup: self.shared.auth.web_signup,
-            switched: settings.into_iter().map(|setting| setting.name).collect(),
+            web_signup: self.shared.web_page(),
+            setup: SignupSetup {
+                mail: setup.mailer.map(|mailer| MailServerInfo {
+                    host: mailer.relay.host.clone(),
+                    port: mailer.relay.port,
+                    security: mailer.relay.security,
+                    username: mailer.relay.username.clone(),
+                    password: mailer.password.is_some(),
+                    from: mailer.relay.from.clone(),
+                }),
+                mail_proven: setup.proven,
+                testing: ups.tests.address(&(), Instant::now()),
+                captcha: setup.captcha.map(|captcha| captcha.site_key.clone()),
+                host: self.shared.auth.public_host.clone(),
+                joins: self.shared.web_joins() && rules.admission().invites,
+                full: ups.full(),
+            },
+            switched,
             key_exchange: match self.shared.auth.key_exchange {
                 KeyExchangeMode::Off => "off",
                 KeyExchangeMode::Allow => "allow",
@@ -203,7 +226,8 @@ impl Backend {
         })
     }
 
-    /// `auth.signup`: the switch kept in the store and put in force at once.
+    /// `auth.signup`: the switch kept in the store and put in force at once. Open sign-up is on the
+    /// web page alone, so it turns the page on, and waits for the mail server that page needs.
     pub(super) async fn auth_signup(
         &self,
         actor: Actor,
@@ -214,6 +238,22 @@ impl Backend {
             SignupMode::Invite => crate::config::SignupMode::Invite,
             SignupMode::Open => crate::config::SignupMode::Open,
         });
+        let ups = &self.shared.web_sign_ups;
+        let opens = mode == Some(crate::config::SignupMode::Open);
+        if opens && !ups.setup().proven {
+            return Err(AdminError::invalid_state(
+                "open sign-up mails each player a code: set a mail server first and prove it with \
+                 a test mail (mail.set, mail.test, mail.confirm)",
+            ));
+        }
+        let page = self.shared.web_page();
+        let web = params.web.or((opens && !page).then_some(true));
+        let stays_open = mode.is_none() && self.shared.sign_up_rules().open();
+        if web == Some(false) && page && stays_open {
+            return Err(AdminError::invalid_state(
+                "open sign-up is on the web page alone: switch sign-up to invite or off first",
+            ));
+        }
         let changes = (mode, params.approval);
         self.store(move |store| {
             if let Some(mode) = changes.0 {
@@ -229,6 +269,11 @@ impl Backend {
                     .auth()
                     .set_setting(actor, "approval", &approval.to_string())?;
             }
+            if let Some(web) = web {
+                let value = if web { "1" } else { "0" };
+                let switch = [(SiteSetting::WebSignup, Some(value))];
+                store.moderation().set_site_settings(actor, &switch)?;
+            }
             Ok(())
         })
         .await?;
@@ -240,9 +285,13 @@ impl Backend {
                 rules.approval = approval;
             }
         });
+        if web.is_some() {
+            ups.set_setup(|setup| setup.web = web);
+        }
         info!(
             mode = rules.mode_word(),
             approval = rules.approval,
+            web = self.shared.web_page(),
             "an admin switched sign-up"
         );
         to_result(&self.status_of_auth().await?)

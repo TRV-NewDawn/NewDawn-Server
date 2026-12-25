@@ -3,6 +3,7 @@ import {
   WHY,
   META, action, actions, activity, can, duration, el, facts, field, form, link, load, nameOf, notice, number, page, people, playerLink, plural, quick, read, refresh, secret, section, table, tag, when,
 } from './ui.js';
+import { openSetup, ready } from './setup.js';
 
 // libretrv-admin's bounds that META.limits leaves out.
 const CODE_USES_MAX = 1000;
@@ -45,10 +46,8 @@ async function names() {
 
 function modes(status) {
   return [
-    ['invite', 'Only with an invite code', `A new player types a new name and password in the game's login window, then the code.${status.web_signup ? ' The account web page takes the code too.' : ''}`],
-    ['open', 'Anyone, without a code', status.web_signup
-      ? 'Players sign up on the account web page by themselves. The game\'s login window signs up nobody new.'
-      : 'Not available, because sign-up on the account web page is off (auth.web_signup in trvd.yaml).', !status.web_signup],
+    ['invite', 'Only with an invite code', `A new player types a new name and password in the game's login window, then the code.${status.setup.joins || (status.web_signup && ready(status)) ? ' The account web page takes the code too.' : ''}`],
+    ['open', 'Anyone, without a code', `Players sign up on the account web page with their email address. The game's login window signs up nobody new.${ready(status) ? '' : ' A window opens first to set it up.'}`],
     ['off', 'Nobody', 'No new players. Setup and reset codes for existing players still work.'],
   ];
 }
@@ -69,6 +68,11 @@ function signup(status) {
         { name: 'mode', type: 'choice', label: 'New accounts', options: modes(status), value: status.signup },
         { name: 'approval', type: 'bool', label: 'Let each new player in myself', help: 'They wait on this page until you let them in.', value: status.approval },
       ],
+      instead: ({ mode, approval }) => {
+        if (mode !== 'open' || mode === status.signup || ready(status)) return false;
+        openSetup(approval);
+        return true;
+      },
       build: ({ mode, approval }) => {
         const changed = {};
         if (mode !== status.signup) changed.mode = mode;
@@ -92,7 +96,24 @@ function signup(status) {
       done: (now) => NOW[now.signup] + (now.approval && now.signup !== 'off' ? ' Each one waits for you.' : ''),
       then: refresh,
     }),
-    status.switched.length ? el('p', { class: 'aside' }, `An admin set this while the server ran, so it counts over ${status.switched.map((name) => `auth.${name}`).join(' and ')} in trvd.yaml.`) : null);
+    status.mode === 'glyph' ? null : webPage(status),
+    status.switched.length ? el('p', { class: 'aside' }, `An admin set this while the server ran, so it counts over ${new Intl.ListFormat('en-GB').format(status.switched.map((name) => (name === 'web' ? 'auth.web_signup' : `auth.${name}`)))} in trvd.yaml.`) : null);
+}
+
+// What the account web page signs up with, and the way to change it.
+function webPage(status) {
+  const { mail, mail_proven: proven, captcha, joins, full } = status.setup;
+  const stopped = status.signup === 'open' && !proven;
+  return el('div', { class: 'described-part web-setup' },
+    el('h3', {}, 'Sign-up on the account web page'),
+    stopped ? notice('refused', 'Nobody can sign up: the mail server is not tested.') : null,
+    joins && full ? notice('plain', 'It sent as many codes as it may for now, so new players have to wait.') : null,
+    facts([
+      ['New accounts there', joins ? 'yes' : 'no'],
+      ['Codes are sent by', mail ? `${mail.host}${proven ? '' : ', not tested yet'}` : 'no mail server yet'],
+      ['Human check', captcha ? 'on' : 'off'],
+    ]),
+    can('mail.set') ? el('div', {}, el('button', { type: 'button', class: 'quiet', onclick: () => openSetup() }, mail ? 'Change the setup' : 'Set it up')) : null);
 }
 
 const NOTICE_MAX = 500;
@@ -113,7 +134,7 @@ function banner({ banner: picture, banner_link: opens }) {
     form({
       title: 'Save the banner', method: 'server.banner', submit: 'Save',
       fields: [
-        { name: 'picture', label: 'Address of the picture', value: picture || undefined, max: ADDRESS_MAX, help: 'A PNG, JPEG or WebP on an https:// address, about 1920 by 720.' },
+        { name: 'picture', label: 'Address of the picture', value: picture || undefined, max: ADDRESS_MAX, help: 'A PNG, JPEG or WebP at a secure web address, about 1920 by 720.' },
         { name: 'link', label: 'Page that it opens', value: opens || undefined, max: ADDRESS_MAX, optional: true },
       ],
       done: () => 'The launcher shows it from its next start.', then: refresh,
@@ -403,6 +424,7 @@ export const routes = { access, 'access/codes': codes, 'access/blocks': blocks, 
 
 export const places = [
   { title: 'Who can sign up', words: 'signup sign-ups register registration open invite only close new players approval approve account web page', href: '#/access', method: 'auth.signup' },
+  { title: 'Mail server for sign-up codes', words: 'email smtp verification code turnstile cloudflare captcha human check setup', href: '#/access', method: 'mail.set' },
   { title: 'Notice on the account page', words: 'banner warning message login sign up test phase wipe', href: '#/access', method: 'server.notice' },
   { title: 'Banner in the launcher', words: 'picture image launcher news', href: '#/access', method: 'server.banner' },
   { title: 'Let in a waiting player', words: 'approve pending allow queue sign-up', href: '#/access', method: 'account.allow_pending' },

@@ -1484,7 +1484,8 @@ pub fn prepare(config: &Config) -> Result<Prepared, StartupError> {
         "protocol profile selected"
     );
     let (keys, key_source) = load_keys(config, &profile)?;
-    let auth = crate::identity::AuthSettings::load(&config.auth).map_err(StartupError::Auth)?;
+    let mut auth = crate::identity::AuthSettings::load(&config.auth).map_err(StartupError::Auth)?;
+    auth.name.clone_from(&config.launcher.name);
     info!(mode = ?config.auth.mode, key_exchange = ?config.auth.key_exchange, "auth");
     // Read by steps 4 to 6, dropped when this returns.
     let install = SharedInstall::new(config);

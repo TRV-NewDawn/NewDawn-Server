@@ -62,7 +62,7 @@ function shownParams(params) {
   if (copy.glyph_account_id !== undefined) copy.glyph_account_id = '***';
   if (copy.action && copy.action.text !== undefined) copy.action.text = '(chat line not shown)';
   if (typeof copy.text === 'string') copy.text = `(${copy.text.length} characters)`;
-  if (copy.code !== undefined) copy.code = '(not kept)';
+  for (const key of ['code', 'password', 'secret']) if (copy[key] !== undefined) copy[key] = '(not kept)';
   return copy;
 }
 
@@ -440,7 +440,7 @@ export function confirmDialog({ title, text, button = 'Do it', danger = true, ty
 //
 // A field is {name, label, type, optional, value, options, help, placeholder, min, max}. It gives a
 // value, or undefined when left empty (an optional field is then left out of the params). Types:
-// text, long (several lines), int, float, bool, select, choice, account, world, puppet, mob, item, file,
+// text, email, digits, password, long (several lines), int, float, bool, select, choice, account, world, puppet, mob, item, file,
 // vec3, ivec3, ivec2, stats. Those that name something of the game suggest it as you type.
 
 function choices(spec) {
@@ -612,6 +612,12 @@ const makers = {
       },
     });
   },
+  email: (spec, id) => line(spec, id, { type: 'email', autocomplete: 'off', placeholder: spec.placeholder }),
+  digits: (spec, id) => line(spec, id, { inputmode: 'numeric', autocomplete: 'one-time-code' }),
+  password(spec, id) {
+    const input = el('input', { id, type: 'password', autocomplete: 'new-password', maxlength: spec.max });
+    return { node: input, read: () => input.value || undefined };
+  },
   long(spec, id) {
     const input = el('textarea', { id, rows: 3, placeholder: spec.placeholder, maxlength: spec.max }, spec.value);
     return { node: input, read: () => input.value.trim() || undefined };
@@ -701,6 +707,11 @@ const makers = {
   },
 };
 
+function line(spec, id, attrs) {
+  const input = el('input', { id, value: spec.value, maxlength: spec.max, ...attrs });
+  return { node: input, read: () => input.value.trim() || undefined };
+}
+
 function point(spec, id, axes, integer) {
   const inputs = axes.map((axis, i) => el('input', { id: i ? undefined : id, class: 'short', placeholder: axis, 'aria-label': axis, inputmode: 'text', autocomplete: 'off', value: spec.value ? spec.value[i] : undefined }));
   return { node: el('span', { class: 'point' }, inputs), focus: inputs[0], read: () => {
@@ -762,6 +773,7 @@ export function field(spec) {
 //   done     what to say or show once it worked: a text, a node, or nothing for the plain result
 //   then     run after it worked; `refresh` draws the page again
 //   extra    a node beside the button
+//   instead  given the values, does something else than the call and says so with true
 // It is null when trvd does not serve the method to this page.
 
 const NEEDS_CONFIRM_PARAM = ['world.reset', 'world.regen', 'account.reset_profile', 'account.restore', 'account.delete', 'import.skip'];
@@ -801,7 +813,7 @@ export function form(spec) {
   const fields = (spec.fields || []).filter(Boolean).map(field);
   const out = el('div', { class: 'outcome' });
   const danger = spec.danger ?? META.destructive.includes(spec.method);
-  const submit = el('button', { type: 'submit', class: danger ? 'danger' : 'main' }, spec.submit || spec.title);
+  const submit = el('button', { type: 'submit', class: spec.kind || (danger ? 'danger' : 'main') }, spec.submit || spec.title);
   const send = async (event) => {
     event.preventDefault();
     if (submit.disabled) return;
@@ -819,6 +831,7 @@ export function form(spec) {
       }
     }
     if (wrong) { wrong.focus(); return; }
+    if (spec.instead && spec.instead(values)) { node.dirty = false; return; }
     let params;
     try {
       const built = spec.build ? spec.build(values) : values;

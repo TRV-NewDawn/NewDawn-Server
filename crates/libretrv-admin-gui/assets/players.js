@@ -144,6 +144,7 @@ function areaPage(title, lead, current, ...children) {
   const tabs = [
     { href: '#/players', label: 'Everyone' },
     can('reports.list') ? { href: '#/players/reports', label: 'Spam reports' } : null,
+    can('watch.list') ? { href: '#/players/watch', label: 'Watch' } : null,
     TRADES.some(can) ? { href: '#/players/trades', label: can('market.list') ? 'Trades and market' : 'Trades' } : null,
   ].filter(Boolean).map((tab) => ({ ...tab, current: tab.href === current }));
   const view = page({ title, lead, tabs }, children);
@@ -250,6 +251,96 @@ function reportsPage({ show }) {
       load(() => get({ all: false }), drawOpen)),
     all ? section({ title: 'Resolved' }, load(() => get({ all: true }),
       ([rows, players]) => reportsTable(rows.filter((r) => r.resolved_at), players, 'No report has been resolved yet.'))) : null);
+}
+
+// ----- what the server saw of players ------------------------------------------------------
+
+const STRENGTHS = { strong: ['Strong', 'bad'], medium: ['Medium'], weak: ['Weak'], notice: ['Not their doing'] };
+const FAR = { teleport: 'by up to', speed: 'by up to', reach: 'from up to' };
+const GAIN_DAYS = 7;
+const WATCH_DAYS = 3650;
+
+function seenText(s) {
+  const far = s.blocks && FAR[s.kind] ? `, ${FAR[s.kind]} ${plural(Math.max(1, Math.round(s.blocks)), 'block')}` : '';
+  return `${s.what}${s.detail ? ` (${s.detail})` : ''}${far}`;
+}
+
+function strengthOf({ strength }) {
+  return STRENGTHS[strength] ? tagged(...STRENGTHS[strength]) : words(strength);
+}
+
+function besideBanned(banned, all) {
+  return ['Logged in from an address of a banned player, ', banned.flatMap((one, i) => [i ? ', ' : '', playerLink(named(all, one))])];
+}
+
+function reviewed(review, all) {
+  return el('p', { class: 'aside' }, `Reviewed as ${review.verdict} by `, author(review.author, all), ' ', when(review.at), review.note ? `. ${sentence(review.note)}` : '.');
+}
+
+function watchTable([{ accounts, signal_days: days }, all]) {
+  return table({
+    rows: accounts, filter: true, open: (w) => `#/players/${w.account.id}/moderation`,
+    none: days ? 'Nothing to look at. The server has seen no player do what a fair one does not.' : 'The server is set to keep nothing here (admin.signal_days).',
+    columns: [
+      { title: 'Player', main: true, value: (w) => nameOf(named(all, w.account)) },
+      { title: 'What was seen', value: (w) => lines(...w.signals.map((s) => `${seenText(s)}, ${plural(s.count, 'time')}`), ...(w.beside_banned.length ? [besideBanned(w.beside_banned, all)] : [])) },
+      { title: 'Last', value: (w) => (w.signals.length ? when(w.signals.map((s) => s.last_at).sort().pop()) : '') },
+      { title: 'Evidence', side: true, value: (w) => (w.banned ? tagged('Banned', 'bad') : w.signals.length ? strengthOf(w.signals[0]) : tagged('Medium')) },
+    ],
+  });
+}
+
+function gainsTable([gains, all]) {
+  return table({
+    rows: gains, filter: true, more: 10, none: `Nobody gained an item from play in the last ${plural(GAIN_DAYS, 'day')}.`, open: (g) => `#/players/${g.account.id}/items`,
+    columns: [
+      { title: 'Player', main: true, value: (g) => nameOf(named(all, g.account)) },
+      { title: 'Item', value: (g) => itemName(g.item) },
+      { title: 'Gained', end: true, value: (g) => number(g.gained) },
+      { title: 'The others', value: (g) => (g.others ? `${plural(g.others, 'player')}, typically ${number(g.median)}` : 'nobody else gained it') },
+    ],
+  });
+}
+
+function watchPage({ show }) {
+  const all = show === 'all';
+  return areaPage('Watch', 'What players\' games did that a fair one does not. Lag and faults of the server cause some of it, so look before you act. The server never bans anyone for it.', '#/players/watch',
+    section({ title: 'The last 7 days', actions: [link(all ? '#/players/watch' : '#/players/watch/all', all ? 'Hide reviewed ones' : 'Show reviewed ones too')] },
+      load(() => Promise.all([read('watch.list', { days: 7, all }), people()]), watchTable)),
+    can('watch.gains') ? section({ title: 'Largest gains from play', text: 'Who gained far more of an item than the others did, with what they used taken off. Playing a lot does this too.' },
+      load(async () => {
+        const [gains, players] = await Promise.all([read('watch.gains', { days: GAIN_DAYS, limit: 50 }), people()]);
+        await nameAll(gains.map((g) => g.item));
+        return [gains, players];
+      }, gainsTable)) : null);
+}
+
+// What was seen of one player, and the review of it.
+function watchPart(p, [shown, all]) {
+  const { signals, beside_banned: banned, review } = shown;
+  const table_ = table({
+    rows: signals, more: 10, none: shown.signal_days ? `Nothing in the last ${plural(shown.signal_days, 'day')}.` : 'The server is set to keep nothing here (admin.signal_days).',
+    columns: [
+      { title: 'What was seen', main: true, value: seenText },
+      { title: 'Times', end: true, value: (s) => number(s.count) },
+      { title: 'World', value: (s) => s.world || '' },
+      { title: 'Last', value: (s) => when(s.last_at) },
+      { title: 'Evidence', side: true, value: (s) => (s.counts ? strengthOf(s) : 'Too little to count') },
+    ],
+  });
+  return spaced(
+    review ? reviewed(review, all) : null,
+    banned.length ? el('p', { class: 'aside' }, besideBanned(banned, all), '. It may be one person, or people in one home.') : null,
+    table_,
+    signals.length || banned.length ? actions({
+      title: 'Review it', text: 'Takes them off the Watch page until something new is seen. It does not ban them.', method: 'watch.review', fixed: { account: p.id }, submit: 'Keep the review',
+      fields: [
+        { name: 'verdict', label: 'What it was', type: 'select', options: [['harmless', 'Harmless, such as lag'], ['cheating', 'Cheating']], value: 'harmless' },
+        { name: 'note', label: 'Why', max: NOTE_MAX, optional: true, recall: 'review', placeholder: 'Watched them play, it was lag' },
+      ],
+      done: () => 'Review kept.', then: refresh,
+    }) : null,
+  );
 }
 
 // ----- trades and the Marketplace ----------------------------------------------------------
@@ -572,6 +663,8 @@ function moderation(p, record) {
   const fixed = { account: p.id };
   return [
     section({ title: 'In force now' }, load(() => Promise.all([history(), can('access.denied') ? read('access.denied', { all: false }).catch(() => null) : []]), (got) => inForce(p, got))),
+    can('watch.show') ? section({ title: 'What the server saw', text: 'What their game did that a fair one does not. Lag causes some of it too.' },
+      load(() => Promise.all([read('watch.show', { account: p.id, days: WATCH_DAYS }), people()]), (got) => watchPart(p, got))) : null,
     actions(
       {
         title: 'Write a note', text: 'For the other admins and moderators. The player never sees it.', method: 'account.note', fixed, submit: 'Keep the note',
@@ -784,11 +877,13 @@ const RANK_CHOICES = [
 function account(p) {
   const fixed = { account: p.id };
   const rank = once(() => rankOf(p));
+  const email = once(async () => (can('account.email') ? read('account.email', fixed).then((r) => r.email || 'none', () => 'did not load') : null));
   const { session } = p;
   return [
-    section({}, load(rank, (known) => facts([
+    section({}, load(() => Promise.all([rank(), email()]), ([known, address]) => facts([
       ['Account number', String(p.id)],
       ['Login name', loginName(p) || 'none yet'],
+      ['Email address', address],
       ['Glyph account, partly hidden', p.masked_glyph_id],
       ['On the allow list', p.allowed ? 'yes' : 'no'],
       ['Rank', !known ? 'no change on record' : known.failed ? 'did not load' : [words(known.name), ', set ', when(known.at)]],
@@ -930,6 +1025,7 @@ export const routes = {
   players: listPage,
   'players/to/:section': listPage,
   'players/reports/:show?': reportsPage,
+  'players/watch/:show?': watchPage,
   'players/trades/:account?': tradesPage,
   'players/:id/:section?': playerPage,
 };
@@ -944,6 +1040,10 @@ export const places = [
   { title: 'Everyone', words: 'players accounts list who is in online offline', href: '#/players', method: 'account.list' },
   { title: 'Spam reports', words: 'chat reported open resolved', href: '#/players/reports', method: 'reports.list' },
   { title: 'Resolve a spam report', words: 'close outcome', href: '#/players/reports', method: 'reports.resolve' },
+  { title: 'Watch', words: 'cheat cheating hack hacker speed teleport suspicious signals', href: '#/players/watch', method: 'watch.list' },
+  { title: 'Largest gains from play', words: 'farm bot dupe items suspicious economy', href: '#/players/watch', method: 'watch.gains' },
+  { title: 'What the server saw of a player', words: 'cheat hack signals evidence', method: 'watch.show', ...MODERATION },
+  { title: 'Review what was seen of a player', words: 'cheat harmless lag verdict', method: 'watch.review', ...MODERATION },
   { title: 'Trades happening now', words: 'trading post swap running', href: '#/players/trades', method: 'trade.list' },
   { title: 'Finished trades', words: 'trading log swap history scam', href: '#/players/trades', method: 'trade.history' },
   { title: 'Marketplace listings', words: 'market sale auction selling price', href: '#/players/trades', method: 'market.list' },

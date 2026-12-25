@@ -8,6 +8,7 @@ use tracing::{info, warn};
 
 use super::{Delivery, Seat, WorldHost};
 use crate::protocol;
+use crate::signals::Kind;
 
 /// The movement speed stat (`libretrv_world::stats::NAMES`).
 const MOVEMENT_SPEED: usize = 8;
@@ -133,6 +134,12 @@ impl WorldHost {
         let (strikes, account, entity) = (member.moves.strikes, member.account, member.entity);
         let tell = member.moves.tell(arrived);
         self.count_desync("move_strike");
+        let kind = if past > TELEPORT_PAST {
+            Kind::Teleport
+        } else {
+            Kind::Speed
+        };
+        self.saw(session, kind, Some(f64::from(past)));
         if tell {
             warn!(%account, strikes, past, "a move past the player's speed");
             let what = if back.is_some() { "put back" } else { "logged" };

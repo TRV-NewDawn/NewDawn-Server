@@ -852,8 +852,8 @@ pub(crate) fn auth_status(
     let place = match (status.signup.as_str(), status.web_signup) {
         ("off", _) => "",
         ("open", true) => " on the web page",
-        (_, true) => " in game or on the web page",
-        (_, false) => " in game",
+        (_, true) if status.setup.joins => " in game or on the web page",
+        _ => " in game",
     };
     writeln!(
         out,
@@ -866,7 +866,42 @@ pub(crate) fn auth_status(
         status.logins,
         status.awaiting,
         status.live_tickets
+    )?;
+    let setup = &status.setup;
+    let mail = match &setup.mail {
+        None => "none; the web page makes no accounts without one (auth mail set)".to_owned(),
+        Some(mail) => {
+            let proof = match &setup.testing {
+                _ if setup.mail_proven => "proven".to_owned(),
+                Some(to) => format!("a test went to {}: auth mail confirm CODE", clean(to)),
+                None => "not proven yet: auth mail test ADDRESS".to_owned(),
+            };
+            let (host, from) = (clean(&mail.host), clean(&mail.from));
+            format!("{host}:{} as {from}, {proof}", mail.port)
+        }
+    };
+    let check = if setup.captcha.is_some() { "on" } else { "off" };
+    writeln!(
+        out,
+        "web page {}, new accounts there {}; mail server {mail}; human check {check}",
+        if status.web_signup { "on" } else { "off" },
+        match (setup.joins, setup.full) {
+            (true, true) => "paused: the most codes for now are sent",
+            (true, false) => "on",
+            (false, _) => "off",
+        }
     )
+}
+
+/// `account email`.
+pub(crate) fn account_email(
+    out: &mut dyn Write,
+    email: &libretrv_admin::results::AccountEmail,
+) -> io::Result<()> {
+    match &email.email {
+        Some(address) => writeln!(out, "account {}: {}", email.account, clean(address)),
+        None => writeln!(out, "account {} has no email address", email.account),
+    }
 }
 
 /// `invite create`, `redeem create`, `account setup-code`, `account password-reset`.
@@ -2055,6 +2090,129 @@ pub(crate) fn role(
     writeln!(out, "methods: {}", clean(&role.methods.join(", ")))
 }
 
+fn watch_table(signals: &[libretrv_admin::results::WatchSignal]) -> Table<6> {
+    let mut table =
+        Table::new(["SEEN", "TIMES", "BLOCKS", "WHAT", "WORLD", "LAST"]).right_aligned(&[1, 2]);
+    for signal in signals {
+        let blocks = signal.blocks.map(|blocks| format!("{blocks:.0}"));
+        let about = match signal.detail.as_str() {
+            "" => signal.what.clone(),
+            detail => format!("{} ({detail})", signal.what),
+        };
+        table.row([
+            clean(&signal.strength),
+            signal.count.to_string(),
+            blocks.unwrap_or_else(|| "-".to_owned()),
+            clean(&about),
+            signal
+                .world
+                .as_deref()
+                .map_or_else(|| "-".to_owned(), clean),
+            signal.last_at.to_string(),
+        ]);
+    }
+    table
+}
+
+fn beside(out: &mut dyn Write, banned: &[libretrv_admin::results::AccountLabel]) -> io::Result<()> {
+    if banned.is_empty() {
+        return Ok(());
+    }
+    let names: Vec<_> = banned.iter().map(ToString::to_string).collect();
+    writeln!(
+        out,
+        "shares an address with banned account {}",
+        names.join(", ")
+    )
+}
+
+/// `mod review`.
+pub(crate) fn watch_review(
+    out: &mut dyn Write,
+    review: &libretrv_admin::results::WatchReview,
+) -> io::Result<()> {
+    let verdict = match review.verdict {
+        libretrv_admin::WatchVerdict::Cheating => "cheating",
+        libretrv_admin::WatchVerdict::Harmless => "harmless",
+    };
+    let note = match review.note.as_str() {
+        "" => String::new(),
+        note => format!(": {}", clean(note)),
+    };
+    let (account, at, by) = (&review.account, &review.at, clean(&review.author));
+    writeln!(
+        out,
+        "account {account}: reviewed as {verdict} {at} by {by}{note}"
+    )
+}
+
+/// `mod watch`.
+pub(crate) fn watch_list(
+    out: &mut dyn Write,
+    list: &libretrv_admin::results::WatchList,
+) -> io::Result<()> {
+    if list.signal_days == 0 {
+        writeln!(out, "no signals are kept (admin.signal_days: 0)")?;
+    }
+    if list.accounts.is_empty() {
+        writeln!(out, "nothing to look at")?;
+    }
+    for watched in &list.accounts {
+        let banned = if watched.banned { " (banned)" } else { "" };
+        writeln!(out, "account {}{banned}", watched.account)?;
+        beside(out, &watched.beside_banned)?;
+        if let Some(review) = &watched.review {
+            watch_review(out, review)?;
+        }
+        if !watched.signals.is_empty() {
+            watch_table(&watched.signals).write(out)?;
+        }
+    }
+    if list.reviewed > 0 {
+        writeln!(out, "{} reviewed and quiet since (--all)", list.reviewed)?;
+    }
+    Ok(())
+}
+
+/// `mod watch ACCOUNT`.
+pub(crate) fn watch_show(
+    out: &mut dyn Write,
+    shown: &libretrv_admin::results::WatchShow,
+) -> io::Result<()> {
+    writeln!(out, "account {}", shown.account)?;
+    beside(out, &shown.beside_banned)?;
+    if let Some(review) = &shown.review {
+        watch_review(out, review)?;
+    }
+    if shown.signals.is_empty() {
+        return writeln!(out, "no signals (kept {} days)", shown.signal_days);
+    }
+    watch_table(&shown.signals).write(out)
+}
+
+/// `mod gains`.
+pub(crate) fn watch_gains(
+    out: &mut dyn Write,
+    gains: &[libretrv_admin::results::WatchGain],
+) -> io::Result<()> {
+    if gains.is_empty() {
+        return writeln!(out, "no gains");
+    }
+    let mut table =
+        Table::new(["ACCOUNT", "GAINED", "OTHERS", "MIDDLE", "ITEM"]).right_aligned(&[1, 2, 3]);
+    for gain in gains {
+        table.row([
+            gain.account.to_string(),
+            gain.gained.to_string(),
+            gain.others.to_string(),
+            gain.median
+                .map_or_else(|| "-".to_owned(), |median| median.to_string()),
+            clean(&gain.item),
+        ]);
+    }
+    table.write(out)
+}
+
 /// `mod record`.
 pub(crate) fn record(
     out: &mut dyn Write,
@@ -2347,6 +2505,10 @@ mod tests {
                 signup: mode.into(),
                 approval: false,
                 web_signup,
+                setup: libretrv_admin::results::SignupSetup {
+                    joins: web_signup && mode != "off",
+                    ..Default::default()
+                },
                 switched: Vec::new(),
                 key_exchange: "off".into(),
                 logins: 0,

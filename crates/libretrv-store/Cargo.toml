@@ -10,6 +10,7 @@ license.workspace = true
 workspace = true
 
 [dependencies]
+zeroize.workspace = true
 rusqlite.workspace = true
 thiserror.workspace = true
 serde.workspace = true

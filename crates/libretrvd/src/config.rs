@@ -781,6 +781,10 @@ pub struct AdminConfig {
     /// `access.deny --account`); 0 keeps none. Default 30.
     #[serde(default = "default_address_days")]
     pub address_days: u32,
+    /// Days the signals of `watch.list` are kept (`crate::signals`), at most 3650; 0 keeps none.
+    /// Default 90.
+    #[serde(default = "default_signal_days")]
+    pub signal_days: u32,
 }
 
 impl Default for AdminConfig {
@@ -793,6 +797,7 @@ impl Default for AdminConfig {
             mod_group: None,
             moderators: Vec::new(),
             address_days: default_address_days(),
+            signal_days: default_signal_days(),
         }
     }
 }
@@ -1085,6 +1090,10 @@ fn default_mod_socket() -> PathBuf {
 
 fn default_address_days() -> u32 {
     30
+}
+
+fn default_signal_days() -> u32 {
+    90
 }
 
 /// Loopback only: nobody else can connect until the configuration says so.
@@ -1827,6 +1836,9 @@ impl Config {
                 "admin.group",
                 "must be a group name (or null for no admin group)",
             );
+        }
+        if self.admin.signal_days > 3650 {
+            issues.push("admin.signal_days", "must be 0 to 3650");
         }
         if let Some(group) = &self.admin.mod_group
             && (group.is_empty() || group.contains([':', '\n', '\0']))

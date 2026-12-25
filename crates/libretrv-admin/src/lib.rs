@@ -42,8 +42,9 @@ pub use request::{
     CurrencyName, MetricsSetParams, StoreGrantParams, WALLET_GRANT_MAX, WalletGrantParams,
 };
 pub use request::{
-    AuthSessionsParams, AuthSignupParams, CODE_DAYS_MAX, INVITE_NOTE_MAX, INVITE_USES_MAX,
-    InviteCreateParams, InviteRevokeParams, SetupCodeParams, SignupMode,
+    AuthSessionsParams, AuthSignupParams, CODE_DAYS_MAX, CaptchaSetParams, INVITE_NOTE_MAX,
+    INVITE_USES_MAX, InviteCreateParams, InviteRevokeParams, MailConfirmParams, MailSecurity,
+    MailSetParams, MailTestParams, SetupCodeParams, SignupMode,
 };
 pub use request::{
     BanParams, BannerParams, KickParams, KickTo, LockParams, MotdParams, MuteChannelName,
@@ -72,6 +73,10 @@ pub use request::{RECLAIM_DAYS_DEFAULT, RECLAIM_DAYS_MIN, ReclaimParams, RenameP
 pub use request::{
     TelemetryExportParams, TelemetryReportParams, TelemetrySection, TelemetryWindow,
 };
+pub use request::{
+    WATCH_DAYS_MAX, WATCH_GAINS_MAX, WATCH_NOTE_MAX, WatchGainsParams, WatchListParams,
+    WatchReviewParams, WatchShowParams, WatchVerdict,
+};
 pub use server::{
     Actor, AdminBackend, DEFAULT_MOD_SOCKET_PATH, DEFAULT_SOCKET_PATH, SOCKET_MODE,
     bind_admin_socket, serve, to_result,
@@ -81,8 +86,8 @@ pub use types::{
     CollectionKindName, ContainerName, DisplayName, Emote, EntityRef, GlyphAccountId, ImportState,
     InvalidValue, ItemQuery, MAX_CHAT_CHARS, MAX_CLASS_NAME_CHARS, MAX_COLLECTABLE_KEY_CHARS,
     MAX_ITEM_QUERY_CHARS, MAX_MOB_NAME_CHARS, MAX_PREFAB_CHARS, MAX_STYLE_CHARS, MergeMode,
-    MobName, MobRole, NOTICE_LINES_MAX, NOTICE_MAX, NoticeText, PendingToken, PrefabPath,
-    StyleName, Timestamp, TowerDifficulty, WEB_ADDRESS_MAX, WebAddress, WorldId, WorldKind,
-    WorldName, WorldRef,
+    MobName, MobRole, NOTICE_LINES_MAX, NOTICE_MAX, NoticeText, PLAIN_WORD_MAX, PendingToken,
+    PlainWord, PrefabPath, SECRET_MAX, Secret, StyleName, Timestamp, TowerDifficulty,
+    WEB_ADDRESS_MAX, WebAddress, WorldId, WorldKind, WorldName, WorldRef,
 };
 pub use wire::{AdminError, MAX_LINE_BYTES, Response};

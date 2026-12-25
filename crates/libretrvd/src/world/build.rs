@@ -378,6 +378,12 @@ pub(crate) fn within_break_reach(at: [f32; 3], pos: [i32; 3]) -> bool {
     within(at, pos, BREAK_REACH)
 }
 
+/// How far the centre of the block at `pos` lies from `at`, in blocks.
+pub(crate) fn distance(at: [f32; 3], pos: [i32; 3]) -> f64 {
+    let [x, y, z] = [0, 1, 2].map(|i| f64::from(pos[i]) + 0.5 - f64::from(at[i]));
+    x.hypot(y).hypot(z)
+}
+
 fn within(at: [f32; 3], pos: [i32; 3], reach: f32) -> bool {
     let distance_squared: f64 = (0..3)
         .map(|i| {

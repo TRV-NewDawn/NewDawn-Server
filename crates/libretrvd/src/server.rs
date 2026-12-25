@@ -341,6 +341,8 @@ pub struct ServerBuilder {
     chat_moderators: Vec<AccountId>,
     /// Days a login's address is kept (`admin.address_days`).
     address_days: u32,
+    /// Days the signals are kept (`admin.signal_days`).
+    signal_days: u32,
     mobs: Option<Arc<MobCatalog>>,
     map_stream: Option<MapStreamSettings>,
     map_columns: Option<Arc<CapturedColumns>>,
@@ -464,6 +466,7 @@ impl ServerBuilder {
             chat_accounts: Vec::new(),
             chat_moderators: Vec::new(),
             address_days: 30,
+            signal_days: 90,
             mobs: None,
             map_stream: None,
             map_columns: None,
@@ -564,6 +567,7 @@ impl ServerBuilder {
                     .collect(),
             )
             .address_days(config.admin.address_days)
+            .signal_days(config.admin.signal_days)
             .limits(limits)
             .timeouts(timeouts);
         if mod_group.is_some() {
@@ -768,6 +772,13 @@ impl ServerBuilder {
     #[must_use]
     pub fn address_days(mut self, days: u32) -> Self {
         self.address_days = days;
+        self
+    }
+
+    /// Days the signals of `watch.list` are kept (`admin.signal_days`); 0 keeps none.
+    #[must_use]
+    pub fn signal_days(mut self, days: u32) -> Self {
+        self.signal_days = days;
         self
     }
 
@@ -1152,8 +1163,9 @@ impl ServerBuilder {
             .map_err(|error| StartError::StoreThread(error.to_string()))??;
         // The maintenance lock, the message of the day and the site settings an admin set
         // (`crate::moderation`).
-        let (locked, motd, site) = store
+        let (locked, motd, site, web_setup) = store
             .call(|store| {
+                let web_setup = crate::web::setup::Setup::load(store)?;
                 let mut switches = store.moderation();
                 let locked = switches.setting(libretrv_store::ServerSetting::Locked)?;
                 let motd = switches.setting(libretrv_store::ServerSetting::Motd)?;
@@ -1163,7 +1175,7 @@ impl ServerBuilder {
                     banner: site(libretrv_store::SiteSetting::Banner)?,
                     banner_link: site(libretrv_store::SiteSetting::BannerLink)?,
                 };
-                Ok::<_, StoreError>((locked.is_some(), motd, site))
+                Ok::<_, StoreError>((locked.is_some(), motd, site, web_setup))
             })
             .await
             .map_err(|error| StartError::StoreThread(error.to_string()))??;
@@ -1176,7 +1188,7 @@ impl ServerBuilder {
             locked,
             motd,
             site,
-            self.address_days,
+            (self.address_days, self.signal_days),
         );
         // The sign-up rules: trvd.yaml's, under what an admin switched (`auth.signup`).
         let switched = store
@@ -1624,6 +1636,7 @@ impl ServerBuilder {
         let challenge_override: Arc<Mutex<crate::world::content::Override>> = Arc::default();
         let pvp_open: Arc<Mutex<Option<crate::world::host::OpenMatch>>> = Arc::default();
         let telemetry = Telemetry::new(self.telemetry.clone(), self.build_profile.clone());
+        let signals = crate::signals::Signals::new(self.signal_days);
         // The live clubs, one book for the club service and every world host (crate::clubs).
         let club_data = content.data.clubs().clone();
         let mut book = store
@@ -1669,6 +1682,7 @@ impl ServerBuilder {
             live_events,
             minigames: minigames.clone(),
             telemetry: Arc::clone(&telemetry),
+            signals: Arc::clone(&signals),
             delve_sign,
             delves: delve_desk.link(),
         };
@@ -1856,6 +1870,7 @@ impl ServerBuilder {
             auth: self.auth,
             launcher: self.launcher,
             web_sessions: crate::web::session::WebSessions::default(),
+            web_sign_ups: crate::web::setup::WebSignUps::new(web_setup),
             worlds: manager,
             acl: Acl::new(self.allowed_cidrs.clone()),
             limiter: ConnLimiter::new(self.limits.connections_per_ip),
@@ -1874,6 +1889,7 @@ impl ServerBuilder {
             puppets: crate::world::puppets::Puppets::default(),
             counted: Counted::default(),
             telemetry,
+            signals,
             hub_entry: entry,
             geode_entry: geode.map(|geode| geode.entry),
             caves: crate::world::host::geode::travel::CaveBook::default(),
@@ -1940,6 +1956,7 @@ impl ServerBuilder {
         crate::club_hq::serve(&shared);
         crate::broadcasts::serve(&shared, shouts_heard);
         crate::telemetry::serve(&shared);
+        crate::signals::serve(&shared);
         crate::traffic::serve(&shared);
         crate::moderation::serve_backups(&shared);
         crate::moderation::serve_address_pruning(&shared);
@@ -2187,6 +2204,8 @@ pub(crate) struct Shared {
     pub(crate) launcher: Option<crate::web::launcher::Details>,
     /// Who is signed in to the account page (`crate::web`).
     pub(crate) web_sessions: crate::web::session::WebSessions,
+    /// The web page's sign-ups (`crate::web::setup`).
+    pub(crate) web_sign_ups: crate::web::setup::WebSignUps,
     /// The sign-up rules in force ([`Shared::sign_up_rules`]).
     sign_up: Mutex<crate::identity::SignUpRules>,
     /// The key exchanges each address ran in the last minute (`crate::kx`).
@@ -2225,6 +2244,8 @@ pub(crate) struct Shared {
     pub(crate) counted: Counted,
     /// What trvd records of the client's calls, its issues and its use (`crate::telemetry`).
     pub(crate) telemetry: Arc<Telemetry>,
+    /// What clients did that a fair one does not (`crate::signals`).
+    pub(crate) signals: Arc<crate::signals::Signals>,
     /// What a player entering a world gets, and the players trvd builds into it
     /// (`crate::world::game`, `crate::world::mapdata`).
     pub(crate) hub_entry: Arc<HubEntry>,
@@ -2357,11 +2378,11 @@ impl Shared {
     }
 
     /// The rules the game's login window signs up by (`crate::web`, `crate::signup`): those in
-    /// force, but nobody new in ([`crate::config::SignupMode::Off`]) while sign-up is open and
-    /// trvd's web page takes sign-ups (`auth.web_signup`), so that players join there alone. With
-    /// that page off, an open sign-up stays in the game, the one way to join.
+    /// force, but nobody new in ([`crate::config::SignupMode::Off`]) while sign-up is open and the
+    /// web page is on, where players prove an email address. With that page off, trvd.yaml's
+    /// `auth.signup: open` signs up in the game, the one way to join.
     pub(crate) fn login_window_rules(&self) -> crate::identity::SignUpRules {
-        self.sign_up_rules().in_login_window(self.auth.web_signup)
+        self.sign_up_rules().in_login_window(self.web_page())
     }
 
     /// Changes the sign-up rules in force with `change`; returns them.
@@ -2760,6 +2781,7 @@ impl RunningServer {
             );
         }
         shared.worlds.stop_threads().await;
+        crate::signals::flush(&shared).await;
         if let Some(actor) = self.store_actor.take() {
             actor.shutdown().await;
         }

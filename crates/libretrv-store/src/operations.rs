@@ -39,7 +39,8 @@ const SETUP_CODE_ACCOUNT: (&str, &str) = ("auth_codes", "account_id");
 const SECRET_TABLES: [&str; 3] = ["auth_tickets", "kept_sign_ins", "auth_codes"];
 /// What a player downloads of its own account ([`Store::export_for_player`]): each table, the
 /// column naming the account, and a column naming another player, which is left out.
-const PLAYER_TABLES: [(&str, &str, Option<&str>); 27] = [
+const PLAYER_TABLES: [(&str, &str, Option<&str>); 28] = [
+    ("account_emails", "account_id", None),
     ("account_entitlements", "account_id", None),
     ("account_logins", "account_id", None),
     ("board_scores", "account_id", None),
@@ -477,7 +478,7 @@ mod tests {
 
     /// What names an account and a player does not download ([`PLAYER_TABLES`]): what others wrote
     /// about it, what names other players, credentials, and copies of what it does download.
-    const KEPT_BACK: [(&str, &str); 22] = [
+    const KEPT_BACK: [(&str, &str); 24] = [
         ("account_notes", "account_id"),
         ("address_bans", "account_id"),
         ("auth_codes", "account_id"),
@@ -496,6 +497,8 @@ mod tests {
         ("profile_snapshots", "account_id"),
         ("referrals", "inviter_id"),
         ("sanctions", "account_id"),
+        ("signal_reviews", "account_id"),
+        ("signals", "account_id"),
         ("spam_reports", "reported_id"),
         ("spam_reports", "reporter_id"),
         ("trade_log", "account_a"),

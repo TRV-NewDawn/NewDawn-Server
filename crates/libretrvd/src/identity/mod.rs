@@ -30,8 +30,14 @@ pub struct AuthSettings {
     pub(crate) rules: SignUpRules,
     /// How long a sign-up by first login has to be completed (`auth.signup_window`).
     pub(crate) signup_window: time::Duration,
-    /// Whether the web page signs up (`auth.web_signup`).
+    /// Whether the web page is on, unless an admin switched it (`auth.web_signup`).
     pub(crate) web_signup: bool,
+    /// The host of `auth.public_url`.
+    pub(crate) public_host: Option<String>,
+    /// The server's name in its mail (`launcher.name`).
+    pub(crate) name: String,
+    /// Where the human check's answers are checked.
+    pub(crate) captcha_verify: String,
     pub(crate) ticket_lifetime: time::Duration,
     pub(crate) bind_address: bool,
     pub(crate) trusted_proxies: Vec<IpNet>,
@@ -73,6 +79,9 @@ impl AuthSettings {
             },
             signup_window: time::Duration::minutes(i64::from(config.signup_window)),
             web_signup: config.web_signup,
+            public_host: config.public_url.as_deref().and_then(host_of),
+            name: crate::config::LauncherConfig::default().name,
+            captcha_verify: crate::captcha::VERIFY.to_owned(),
             ticket_lifetime: time::Duration::hours(i64::from(config.ticket_lifetime_h)),
             bind_address: config.bind_ticket_address,
             trusted_proxies: config.trusted_proxies.clone(),
@@ -102,10 +111,24 @@ impl AuthSettings {
         Self::from_parts(&config, Some(ticket_key.to_vec()))
     }
 
-    /// These settings with the web page's sign-up form on, for tests.
+    /// These settings with the web page on, for tests.
     #[must_use]
     pub fn with_web_signup(mut self) -> Self {
         self.web_signup = true;
+        self
+    }
+
+    /// These settings with trvd.yaml's `auth.signup: open`, for tests.
+    #[must_use]
+    pub fn with_open_sign_up(mut self) -> Self {
+        self.rules.mode = SignupMode::Open;
+        self
+    }
+
+    /// These settings with the human check's answers checked at `verify`, for tests.
+    #[must_use]
+    pub fn with_captcha_at(mut self, verify: &str) -> Self {
+        verify.clone_into(&mut self.captcha_verify);
         self
     }
 
@@ -129,6 +152,16 @@ impl AuthSettings {
             AuthMode::Glyph => None,
         }
     }
+}
+
+/// The host in `url`, `http://` or `https://` and a host with or without a port.
+fn host_of(url: &str) -> Option<String> {
+    let (_, place) = url.split_once("://")?;
+    let host = match place.rsplit_once(':') {
+        Some((host, port)) if port.bytes().all(|b| b.is_ascii_digit()) => host,
+        _ => place,
+    };
+    Some(host.trim_end_matches('/').to_ascii_lowercase())
 }
 
 /// `trvd auth init`: writes into `dir` (made with mode 0700 when missing) the ticket signing key
@@ -266,9 +299,9 @@ impl SignUpRules {
     }
 
     /// The rules in the game's login window (`Shared::login_window_rules`), with trvd's web page
-    /// taking sign-ups or not.
-    pub(crate) fn in_login_window(mut self, web_signup: bool) -> Self {
-        if self.open() && web_signup {
+    /// on or not.
+    pub(crate) fn in_login_window(mut self, web_page: bool) -> Self {
+        if self.open() && web_page {
             self.mode = SignupMode::Off;
         }
         self
@@ -319,6 +352,9 @@ pub(crate) enum SignUpError {
     /// The two passwords typed differ.
     #[error("the two passwords differ")]
     Mismatch,
+    /// The email address is not one.
+    #[error("that is not an email address")]
+    Email,
     /// The code cannot be one trvd gives out.
     #[error("that code is not valid")]
     CodeForm,
@@ -381,6 +417,7 @@ pub(crate) fn finish_sign_up(
     rules: SignUpRules,
     login_name: &str,
     code: Option<[u8; 32]>,
+    email: Option<&str>,
     hash: &str,
 ) -> Result<SignedUp, SignUpError> {
     let done = store.auth().sign_up(
@@ -389,6 +426,7 @@ pub(crate) fn finish_sign_up(
             login_name,
             password_hash: hash,
             code,
+            email,
             admission: rules.admission(),
         },
     )?;
@@ -528,7 +566,8 @@ mod tests {
         let typed = code.to_lowercase().replace('-', " ");
         let form = read_sign_up("Newbie", "correct horse", "correct horse", &typed).unwrap();
         let hash = password::hash(form.password).unwrap();
-        let done = finish_sign_up(&mut store, rules, form.login_name, form.code, &hash).unwrap();
+        let done =
+            finish_sign_up(&mut store, rules, form.login_name, form.code, None, &hash).unwrap();
         let SignedUp::Created { account, approved } = done else {
             panic!("{done:?}")
         };
@@ -550,7 +589,7 @@ mod tests {
 
         // The invite was spent by the sign-up.
         let again = read_sign_up("Second", "correct horse", "correct horse", &code).unwrap();
-        let refused = finish_sign_up(&mut store, rules, again.login_name, again.code, &hash);
+        let refused = finish_sign_up(&mut store, rules, again.login_name, again.code, None, &hash);
         assert_eq!(refused, Err(SignUpError::Refused(AuthRefusal::CodeRefused)));
 
         // Ten wrong passwords lock it, the right one included, until the lock ends.

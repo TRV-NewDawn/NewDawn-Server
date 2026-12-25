@@ -5,7 +5,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::request::{KickTo, ListingStateName, MuteChannelName};
+use crate::request::{KickTo, ListingStateName, MuteChannelName, WatchVerdict};
 use crate::types::{
     Aabb, AccountId, AreaId, ContainerName, ImportState, MergeMode, Timestamp, WorldId, WorldKind,
 };
@@ -213,7 +213,53 @@ pub struct TicketInfo {
     pub first_used_at: Option<Timestamp>,
 }
 
-/// Result of `auth.status` and `auth.signup`.
+/// The mail server of `mail.set`, as `auth.status` shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MailServerInfo {
+    /// Its host name.
+    pub host: String,
+    /// Its port.
+    pub port: u16,
+    /// How the connection is kept private.
+    pub security: crate::MailSecurity,
+    /// The user name trvd signs in with.
+    pub username: Option<String>,
+    /// Whether trvd keeps a password for it.
+    pub password: bool,
+    /// The address the mail is from.
+    pub from: String,
+}
+
+/// What the web page needs to sign players up, and how far it is set up.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignupSetup {
+    /// The mail server that sends the codes.
+    pub mail: Option<MailServerInfo>,
+    /// Whether an admin typed back a code sent through it (`mail.confirm`).
+    pub mail_proven: bool,
+    /// The address of the test mail whose code is still to be typed back.
+    pub testing: Option<String>,
+    /// The site key of the human check; none asked without it.
+    pub captcha: Option<String>,
+    /// The web page's host name (`auth.public_url`), which the human check's widget must allow.
+    pub host: Option<String>,
+    /// Whether the page makes new accounts now.
+    pub joins: bool,
+    /// Whether the page sent the most codes it may for the hour or the day.
+    pub full: bool,
+}
+
+/// Result of `account.email`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountEmail {
+    /// The account.
+    pub account: AccountId,
+    /// The address its owner proved; none for an account made in the game.
+    pub email: Option<String>,
+}
+
+/// Result of `auth.status`, `auth.signup`, `mail.set`, `mail.test`, `mail.confirm` and
+/// `captcha.set`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthStatus {
     /// `glyph` or `libre`.
@@ -222,11 +268,14 @@ pub struct AuthStatus {
     pub signup: String,
     /// Whether a new sign-up waits for approval, as in force.
     pub approval: bool,
-    /// Whether trvd's web page takes sign-ups (`auth.web_signup`); an open sign-up is then on that
-    /// page alone, not in the game's login window.
+    /// Whether trvd's web page is on (`auth.web_signup`): it takes codes, and new accounts once
+    /// [`SignupSetup::joins`]. An open sign-up is on that page alone.
     #[serde(default)]
     pub web_signup: bool,
-    /// The settings an admin switched over trvd.yaml's (`signup`, `approval`).
+    /// What the page needs to make new accounts.
+    #[serde(default)]
+    pub setup: SignupSetup,
+    /// The settings an admin switched over trvd.yaml's (`signup`, `approval`, `web`).
     #[serde(default)]
     pub switched: Vec<String>,
     /// `off`, `allow` or `require`.
@@ -2667,6 +2716,118 @@ pub struct AltInfo {
     pub shared: u32,
     /// Its last login from one of them.
     pub last_seen: Timestamp,
+}
+
+/// One thing a player's client did that a fair one does not, repeats within 10 minutes in one
+/// world together.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchSignal {
+    /// Its kind: `teleport`, `shots`, `speed`, `reach`, `not_owned`, `timers`, `malformed`,
+    /// `velocity` or `passwords`.
+    pub kind: String,
+    /// How much it says: `strong`, `medium`, `weak`, or `notice` for one about the account and
+    /// not its player.
+    pub strength: String,
+    /// What it was, in words.
+    pub what: String,
+    /// What it was about, when that is known.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub detail: String,
+    /// The world it was in, when it was in one that still is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub world: Option<String>,
+    /// The first and the last time.
+    pub first_at: Timestamp,
+    /// The last time.
+    pub last_at: Timestamp,
+    /// How many times.
+    pub count: u32,
+    /// The farthest, in blocks: past what the speed allows for a move, from the player for a
+    /// block.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocks: Option<f64>,
+    /// Whether it came often enough to list its account.
+    pub counts: bool,
+}
+
+/// An admin's review of an account's signals.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WatchReview {
+    /// The account.
+    pub account: AccountLabel,
+    /// What its signals until then were.
+    pub verdict: WatchVerdict,
+    /// Why.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    /// Who said so: `uid 1000` through the admin socket, `account 3` in chat.
+    pub author: String,
+    /// When.
+    pub at: Timestamp,
+}
+
+/// One account of `watch.list`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchedAccount {
+    /// The account.
+    pub account: AccountLabel,
+    /// One entry a kind, the strongest first: its times together and the farthest of them.
+    #[serde(default)]
+    pub signals: Vec<WatchSignal>,
+    /// The banned accounts that logged in from one of its addresses.
+    #[serde(default)]
+    pub beside_banned: Vec<AccountLabel>,
+    /// Whether the account is banned now.
+    pub banned: bool,
+    /// Its last review.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<WatchReview>,
+}
+
+/// Result of `watch.list`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchList {
+    /// The accounts, the strongest signals first.
+    #[serde(default)]
+    pub accounts: Vec<WatchedAccount>,
+    /// The accounts left out because they were reviewed since.
+    pub reviewed: u32,
+    /// The days signals are kept (`admin.signal_days`); 0 keeps none.
+    pub signal_days: u32,
+}
+
+/// Result of `watch.show`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchShow {
+    /// The account.
+    pub account: AccountLabel,
+    /// Its signals, newest first.
+    #[serde(default)]
+    pub signals: Vec<WatchSignal>,
+    /// The banned accounts that logged in from one of its addresses.
+    #[serde(default)]
+    pub beside_banned: Vec<AccountLabel>,
+    /// Its last review.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<WatchReview>,
+    /// The days signals are kept (`admin.signal_days`); 0 keeps none.
+    pub signal_days: u32,
+}
+
+/// What an account gained of one item from play.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WatchGain {
+    /// The account.
+    pub account: AccountLabel,
+    /// The item's prefab.
+    pub item: String,
+    /// How many it gained, those it used taken off.
+    pub gained: i64,
+    /// How many other accounts gained it.
+    pub others: u32,
+    /// The middle one of the others' gains.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub median: Option<i64>,
 }
 
 /// Result of `account.record`: what moderation knows of an account.

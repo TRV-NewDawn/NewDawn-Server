@@ -1,0 +1,157 @@
+//! What the web page needs to sign players up, as an admin set it up (`mail.set`, `captcha.set`,
+//! `auth.signup`), and the codes it mailed.
+
+use std::sync::{Arc, Mutex};
+use std::time::Duration;
+
+use libretrv_store::auth::digest;
+use libretrv_store::{SiteSecret, SiteSetting, Store, StoreError};
+use tokio::time::Instant;
+use tracing::warn;
+
+use super::proofs::Proofs;
+use crate::captcha::Captcha;
+use crate::mail::{Mail, Mailer};
+use crate::net::{PerAddress, lock};
+use crate::server::Shared;
+
+/// Codes mailed to one address in a minute and in a day.
+const TO_ONE_PER_MINUTE: usize = 1;
+const TO_ONE_PER_DAY: usize = 5;
+
+/// Codes mailed in all in an hour and in a day.
+const PER_HOUR: usize = 60;
+const PER_DAY: usize = 200;
+
+const DAY: Duration = Duration::from_secs(24 * 3600);
+
+/// The settings, as the store keeps them.
+#[derive(Clone, Default)]
+pub(crate) struct Setup {
+    /// The admin's switch of the web page, over trvd.yaml's `auth.web_signup`.
+    pub(crate) web: Option<bool>,
+    pub(crate) mailer: Option<Arc<Mailer>>,
+    /// Whether an admin typed back a code sent through the mail server.
+    pub(crate) proven: bool,
+    pub(crate) captcha: Option<Arc<Captcha>>,
+}
+
+impl Setup {
+    /// Reads the settings from `store`; ones that cannot be read are warned of and left out.
+    pub(crate) fn load(store: &mut Store) -> Result<Self, StoreError> {
+        let mut kept = store.moderation();
+        let relay = kept.site_setting(SiteSetting::MailServer)?;
+        let relay = relay.and_then(|relay| {
+            serde_json::from_str(&relay)
+                .inspect_err(|error| warn!(%error, "the mail server kept cannot be read"))
+                .ok()
+        });
+        let password = kept.site_secret(SiteSecret::MailPassword)?;
+        let site_key = kept.site_setting(SiteSetting::CaptchaKey)?;
+        let secret = kept.site_secret(SiteSecret::CaptchaSecret)?;
+        Ok(Self {
+            web: (kept.site_setting(SiteSetting::WebSignup)?).map(|on| on == "1"),
+            proven: relay.is_some() && kept.site_setting(SiteSetting::MailProven)?.is_some(),
+            mailer: relay.map(|relay| Arc::new(Mailer { relay, password })),
+            captcha: site_key
+                .zip(secret)
+                .map(|(site_key, secret)| Arc::new(Captcha { site_key, secret })),
+        })
+    }
+}
+
+/// A sign-up that waits for its code.
+#[derive(Clone)]
+pub(crate) struct Joining {
+    pub(crate) login_name: String,
+    /// The password's hash.
+    pub(crate) hash: String,
+    /// The digest of its invite.
+    pub(crate) invite: Option<[u8; 32]>,
+    /// Whether the address was another account's: no code is right for it.
+    pub(crate) taken: bool,
+}
+
+/// The web page's sign-ups as they run.
+pub(crate) struct WebSignUps {
+    setup: Mutex<Setup>,
+    /// The new accounts waiting for their code, by the digest of their browser's cookie.
+    pub(super) joining: Proofs<[u8; 32], Joining>,
+    /// The new addresses of signed-in players, by their sign-in; whether another account has it.
+    pub(super) addresses: Proofs<[u8; 32], bool>,
+    /// The test mail of the admin.
+    pub(crate) tests: Proofs<(), ()>,
+    to_one: [PerAddress<[u8; 32]>; 2],
+    in_all: [PerAddress<()>; 2],
+}
+
+impl WebSignUps {
+    pub(crate) fn new(setup: Setup) -> Self {
+        Self {
+            setup: Mutex::new(setup),
+            joining: Proofs::default(),
+            addresses: Proofs::default(),
+            tests: Proofs::default(),
+            to_one: [
+                PerAddress::new(Duration::from_secs(60), TO_ONE_PER_MINUTE),
+                PerAddress::new(DAY, TO_ONE_PER_DAY),
+            ],
+            in_all: [
+                PerAddress::new(Duration::from_secs(3600), PER_HOUR),
+                PerAddress::new(DAY, PER_DAY),
+            ],
+        }
+    }
+
+    pub(crate) fn setup(&self) -> Setup {
+        lock(&self.setup).clone()
+    }
+
+    pub(crate) fn set_setup(&self, change: impl FnOnce(&mut Setup)) {
+        change(&mut lock(&self.setup));
+    }
+
+    /// Whether no more codes go out this hour or this day.
+    pub(crate) fn full(&self) -> bool {
+        let now = Instant::now();
+        self.in_all.iter().any(|sent| sent.full((), now))
+    }
+
+    /// Counts a mail to `to`, unless it or all of them are past a limit: then why not.
+    pub(super) fn count(&self, to: &str) -> Result<(), &'static str> {
+        let (key, now) = (digest(&to.to_ascii_lowercase()), Instant::now());
+        if self.to_one.iter().any(|sent| sent.full(key, now)) {
+            return Err("That address was sent a code just now or many today; try again later.");
+        }
+        if self.full() {
+            warn!("account page: no more codes are mailed for now; the limit is reached");
+            return Err("Too many people are signing up now; try again later.");
+        }
+        self.to_one.iter().for_each(|sent| sent.note(key, now));
+        self.in_all.iter().for_each(|sent| sent.note((), now));
+        Ok(())
+    }
+}
+
+impl Shared {
+    /// Whether the web page is on: it takes setup codes, and new accounts once it can
+    /// ([`Shared::web_joins`]).
+    pub(crate) fn web_page(&self) -> bool {
+        let switched = self.web_sign_ups.setup().web;
+        switched.unwrap_or(self.auth.web_signup)
+    }
+
+    /// Whether the web page makes new accounts: it is on and a proven mail server sends its codes.
+    pub(crate) fn web_joins(&self) -> bool {
+        self.web_page() && self.web_sign_ups.setup().proven
+    }
+
+    /// Sends `mail` through the mail server that is set; else why not, in words for an admin.
+    pub(crate) async fn send_mail(&self, mail: Mail) -> Result<(), String> {
+        let Some(mailer) = self.web_sign_ups.setup().mailer else {
+            return Err("no mail server is set".to_owned());
+        };
+        let host = self.auth.public_host.as_deref();
+        mailer.send(&self.auth.name, host, mail).await
+    }
+}

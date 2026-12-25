@@ -1,0 +1,432 @@
+//! The web page's sign-up: the form, the human check, and the code mailed to the address, which
+//! makes the account once typed back. And its form for a setup code, which needs no address.
+
+use std::net::IpAddr;
+use std::sync::Arc;
+
+use libretrv_admin::http::{Request, Response};
+use libretrv_store::StoreError;
+use libretrv_store::auth::{AuthRefusal, SignedUp, digest, is_email};
+use time::OffsetDateTime;
+use tokio::time::Instant;
+use tracing::{info, warn};
+
+use super::form::Form;
+use super::page::{self, FormName, Notice, Refusal};
+use super::proofs::{NotAgain, Typed};
+use super::session::{cookie, new_token, set_cookie, unset_cookie};
+use super::setup::Joining;
+use super::{Web, refusal, see, sentence, sign_ups};
+use crate::config::SignupMode;
+use crate::identity::{self, SignUpError, SignUpRules};
+use crate::mail::Mail;
+use crate::server::Shared;
+
+/// The cookie of a browser whose sign-up waits for its code.
+const COOKIE: &str = "__Host-trv-join";
+
+const NOT_SENT: &str = "The mail with your code could not be sent; try again later.";
+const FROM_HERE: &str = "Too many sign-ups from this address; try again in an hour.";
+const GLYPH: &str = "Sign-up is off: auth.mode is glyph.";
+
+/// `GET /join`.
+pub(super) fn form(shared: &Shared) -> Response {
+    page::join_page(&sign_ups(shared), &Notice::None)
+}
+
+/// `POST /register`: mails a code to the address typed, and asks for it.
+pub(super) async fn register(
+    shared: &Arc<Shared>,
+    web: &Web,
+    client: IpAddr,
+    form: &Form,
+) -> Response {
+    match begin(shared, web, client, form).await {
+        Ok(token) => to("/join/code").with_header("Set-Cookie", set_cookie(COOKIE, &token)),
+        Err(refused) => again(shared, client, refused),
+    }
+}
+
+/// The sign-up page after a refusal.
+fn again(shared: &Shared, client: IpAddr, refused: Refusal) -> Response {
+    let field = refused.field.unwrap_or_default();
+    info!(peer = %client, field, why = refused.why, "account page: a sign-up refused");
+    page::join_page(&sign_ups(shared), &Notice::Refused(refused))
+}
+
+/// The refusal of `form` for `error`.
+fn wrong(form: FormName, error: &SignUpError) -> Refusal {
+    let field = match error {
+        SignUpError::Name | SignUpError::Refused(AuthRefusal::NameTaken) => Some("login"),
+        SignUpError::Password => Some("password"),
+        SignUpError::Mismatch => Some("password2"),
+        SignUpError::Email | SignUpError::Refused(AuthRefusal::EmailTaken) => Some("email"),
+        SignUpError::CodeForm
+        | SignUpError::Refused(AuthRefusal::CodeRequired | AuthRefusal::CodeRefused) => {
+            Some("code")
+        }
+        SignUpError::Refused(_) | SignUpError::Failed => None,
+    };
+    let status = if *error == SignUpError::Failed {
+        503
+    } else {
+        400
+    };
+    refusal(status, form, field, &sentence(&error.to_string()))
+}
+
+/// Whether the web page makes new accounts now under `rules`.
+fn is_open_to_new(shared: &Shared, rules: SignUpRules) -> bool {
+    shared.web_joins() && rules.admission().invites
+}
+
+/// Checks the sign-up of `form` and mails its code; returns the browser's cookie.
+async fn begin(
+    shared: &Arc<Shared>,
+    web: &Web,
+    client: IpAddr,
+    form: &Form,
+) -> Result<String, Refusal> {
+    let login_name = form.text("login").trim();
+    let email = form.text("email").trim();
+    let typed = |refused: Refusal| Refusal {
+        typed: login_name.to_owned(),
+        email: email.to_owned(),
+        ..refused
+    };
+    let refuse = |status, field, why| Err(typed(refusal(status, FormName::SignUp, field, why)));
+    let wrong = |error: SignUpError| typed(wrong(FormName::SignUp, &error));
+    let rules = shared.sign_up_rules();
+    if shared.auth.ticket_key.is_none() {
+        return refuse(503, None, GLYPH);
+    }
+    if !is_open_to_new(shared, rules) {
+        return refuse(403, None, "Sign-ups on this site are closed.");
+    }
+    let now = Instant::now();
+    if web.sign_ups.full(client, now) {
+        return refuse(429, None, FROM_HERE);
+    }
+    let checked = identity::read_sign_up(
+        login_name,
+        form.text("password"),
+        form.text("password2"),
+        form.text("code"),
+    )
+    .map_err(wrong)?;
+    if !is_email(email) {
+        return Err(wrong(SignUpError::Email));
+    }
+    let open = rules.open();
+    if checked.code.is_none() && !open {
+        return Err(wrong(SignUpError::Refused(AuthRefusal::CodeRequired)));
+    }
+    web.sign_ups.note(client, now);
+    if let Some(captcha) = shared.web_sign_ups.setup().captcha {
+        let (verify, host) = (&shared.auth.captcha_verify, &shared.auth.public_host);
+        let answer = form.text("cf-turnstile-response");
+        match captcha.is_human(verify, answer, host.as_deref()).await {
+            Ok(true) => {}
+            Ok(false) => {
+                let why = "The check that you are human did not pass; try it again.";
+                return refuse(400, None, why);
+            }
+            Err(error) => {
+                warn!(%error, "account page: the human check failed");
+                let why = "The check that you are human does not answer now; try again later.";
+                return refuse(503, None, why);
+            }
+        }
+    }
+    let invite = checked.code;
+    let (name, address) = (login_name.to_owned(), email.to_owned());
+    let read = shared
+        .store
+        .call(move |store| {
+            let at = OffsetDateTime::now_utc();
+            store.auth().purge_provisional(at)?;
+            let auth = store.auth();
+            if let Some(invite) = &invite
+                && !auth.is_live_invite(invite, at)?
+            {
+                return Err(StoreError::Auth(AuthRefusal::CodeRefused));
+            }
+            if auth.login(&name)?.is_some() {
+                return Err(StoreError::Auth(AuthRefusal::NameTaken));
+            }
+            Ok(auth.email_owner(&address)?.is_some())
+        })
+        .await;
+    let taken = match read {
+        Ok(read) => read.map_err(|error| wrong(error.into()))?,
+        Err(_) => return Err(wrong(SignUpError::Failed)),
+    };
+    let Some(hash) = web.hash(checked.password).await else {
+        return Err(wrong(SignUpError::Failed));
+    };
+    if let Err(why) = shared.web_sign_ups.count(email) {
+        return refuse(429, None, why);
+    }
+    let joining = Joining {
+        login_name: login_name.to_owned(),
+        hash,
+        invite,
+        taken,
+    };
+    let failed = |_| wrong(SignUpError::Failed);
+    let token = new_token().map_err(failed)?;
+    let key = digest(&token);
+    let waiting = &shared.web_sign_ups.joining;
+    let started = waiting.start(key, joining, email, Instant::now());
+    let Some(code) = started.map_err(failed)? else {
+        let why = "Too many people are signing up now; try again later.";
+        return refuse(429, None, why);
+    };
+    if !send(shared, code_mail(shared, email, &code, taken)).await {
+        waiting.end(&key);
+        return refuse(503, None, NOT_SENT);
+    }
+    info!(peer = %client, "account page: a sign-up's code is mailed");
+    Ok(token.to_string())
+}
+
+/// Sends `mail` to a player; whether it went.
+pub(super) async fn send(shared: &Shared, mail: Mail) -> bool {
+    let sent = shared.send_mail(mail).await;
+    if let Err(why) = &sent {
+        // The rest is the mail server's own words, which may hold the address.
+        let why = why.split(": ").next().unwrap_or_default();
+        warn!(why, "account page: a mail could not be sent");
+    }
+    sent.is_ok()
+}
+
+/// " at <host>", where the web page is.
+pub(super) fn at_host(shared: &Shared) -> String {
+    let host = shared.auth.public_host.as_ref();
+    host.map_or_else(String::new, |host| format!(" at {host}"))
+}
+
+/// The mail with a sign-up's `code`; one that says so when another account has the address
+/// (`taken`), as the page may not.
+fn code_mail(shared: &Shared, to: &str, code: &str, taken: bool) -> Mail {
+    let (name, at) = (&shared.auth.name, at_host(shared));
+    let (subject, text) = if taken {
+        (
+            format!("{name}: you already have an account"),
+            format!(
+                "Someone, maybe you, asked for a new account{at} with this address. An account \
+                 has it already, so no new one is made.\n\nIf you forgot your password, ask the \
+                 admin for a reset code.\n"
+            ),
+        )
+    } else {
+        (
+            format!("{name}: your code is {code}"),
+            format!(
+                "Your code is {code}\n\nType it on the page{at} where you asked for an account. \
+                 It works for 15 minutes.\n\nIf it was not you, ignore this mail: no account is \
+                 made without the code.\n"
+            ),
+        )
+    };
+    Mail {
+        to: to.to_owned(),
+        subject,
+        text,
+    }
+}
+
+/// The key of the sign-up `request`'s browser waits with.
+fn key(request: &Request) -> Option<[u8; 32]> {
+    cookie(request, COOKIE).map(digest)
+}
+
+/// `GET /join/code`: asks for the code, once one was mailed.
+pub(super) fn code_form(shared: &Shared, request: &Request) -> Response {
+    let query = request.query.as_deref().unwrap_or_default();
+    let notice = match Form::parse(query.as_bytes()).text("done") {
+        "again" => Notice::Done("A new code is on its way; the one before no longer works."),
+        _ => Notice::None,
+    };
+    show_code_form(shared, request, &notice)
+}
+
+fn show_code_form(shared: &Shared, request: &Request, notice: &Notice) -> Response {
+    let waiting = &shared.web_sign_ups.joining;
+    let address = key(request).and_then(|key| waiting.address(&key, Instant::now()));
+    match address {
+        Some(address) => page::code_page(&address, notice),
+        None => to("/join"),
+    }
+}
+
+/// `POST /join/code`: the right code makes the account.
+pub(super) async fn prove(shared: &Arc<Shared>, client: IpAddr, request: &Request) -> Response {
+    let form = Form::parse(&request.body);
+    let typed = match key(request) {
+        Some(key) => {
+            let waiting = &shared.web_sign_ups.joining;
+            waiting.typed(&key, form.text("code"), Instant::now())
+        }
+        None => Typed::Gone,
+    };
+    let start_again = |why| {
+        let refused = refusal(400, FormName::SignUp, None, why);
+        again(shared, client, refused).with_header("Set-Cookie", unset_cookie(COOKIE))
+    };
+    let (joining, email) = match typed {
+        Typed::Right(joining, email) => (joining, email),
+        Typed::Wrong(0) => return start_again("Too many wrong codes; sign up again."),
+        Typed::Wrong(left) => {
+            info!(peer = %client, left, "account page: a wrong code from a mail");
+            let tries = if left == 1 { "try" } else { "tries" };
+            let why = format!("That is not the code in the mail; you have {left} {tries} left.");
+            let refused = refusal(400, FormName::Proof, Some("code"), &why);
+            return show_code_form(shared, request, &Notice::Refused(refused));
+        }
+        Typed::Gone => return start_again("That code no longer works; sign up again."),
+    };
+    let rules = shared.sign_up_rules();
+    if !is_open_to_new(shared, rules) {
+        return start_again("Sign-ups on this site are closed.");
+    }
+    let name = joining.login_name.clone();
+    let address = email.clone();
+    let done = shared
+        .store
+        .call(move |store| {
+            let Joining {
+                login_name,
+                hash,
+                invite,
+                ..
+            } = joining;
+            identity::finish_sign_up(store, rules, &login_name, invite, Some(&address), &hash)
+        })
+        .await
+        .unwrap_or(Err(SignUpError::Failed));
+    let answer = match done {
+        Ok(made) => see(signed_up(made)),
+        Err(error) => {
+            let refused = Refusal {
+                typed: name,
+                email,
+                ..wrong(FormName::SignUp, &error)
+            };
+            again(shared, client, refused)
+        }
+    };
+    answer.with_header("Set-Cookie", unset_cookie(COOKIE))
+}
+
+/// `POST /join/again`: mails another code.
+pub(super) async fn send_again(shared: &Arc<Shared>, request: &Request) -> Response {
+    let refuse = |status, why| {
+        let refused = refusal(status, FormName::Proof, None, why);
+        show_code_form(shared, request, &Notice::Refused(refused))
+    };
+    let Some(key) = key(request) else {
+        return to("/join");
+    };
+    let waiting = &shared.web_sign_ups.joining;
+    let (joining, email, code) = match waiting.again(&key, Instant::now()) {
+        Ok(again) => again,
+        Err(NotAgain::Gone) => return to("/join"),
+        Err(NotAgain::Soon) => {
+            return refuse(429, "Wait a minute before you ask for another code.");
+        }
+        Err(NotAgain::Spent) => {
+            let why = "No more codes are sent for this sign-up; use the last one.";
+            return refuse(429, why);
+        }
+    };
+    if let Err(why) = shared.web_sign_ups.count(&email) {
+        return refuse(429, why);
+    }
+    if send(shared, code_mail(shared, &email, &code, joining.taken)).await {
+        to("/join/code?done=again")
+    } else {
+        refuse(503, NOT_SENT)
+    }
+}
+
+/// `POST /code`: a setup or reset code sets the login of the account it is for.
+pub(super) async fn set_up(
+    shared: &Arc<Shared>,
+    web: &Web,
+    client: IpAddr,
+    form: &Form,
+) -> Response {
+    match with_code(shared, web, client, form).await {
+        Ok(done) => see(done),
+        Err(refused) => again(shared, client, refused),
+    }
+}
+
+async fn with_code(
+    shared: &Arc<Shared>,
+    web: &Web,
+    client: IpAddr,
+    form: &Form,
+) -> Result<&'static str, Refusal> {
+    let login_name = form.text("login").trim();
+    let typed = |refused: Refusal| Refusal {
+        typed: login_name.to_owned(),
+        ..refused
+    };
+    let wrong = |error: SignUpError| typed(wrong(FormName::Code, &error));
+    let refuse = |status, why| Err(typed(refusal(status, FormName::Code, None, why)));
+    if shared.auth.ticket_key.is_none() {
+        return refuse(503, GLYPH);
+    }
+    let now = Instant::now();
+    if web.sign_ups.full(client, now) {
+        return refuse(429, FROM_HERE);
+    }
+    let checked = identity::read_sign_up(
+        login_name,
+        form.text("password"),
+        form.text("password2"),
+        form.text("code"),
+    )
+    .map_err(wrong)?;
+    web.sign_ups.note(client, now);
+    let Some(code) = checked.code else {
+        return Err(wrong(SignUpError::CodeForm));
+    };
+    let Some(hash) = web.hash(checked.password).await else {
+        return Err(wrong(SignUpError::Failed));
+    };
+    let name = checked.login_name.to_owned();
+    // A setup code needs no sign-up to be on, and an invite makes no account without an address.
+    let rules = SignUpRules {
+        mode: SignupMode::Off,
+        approval: false,
+    };
+    let done = shared
+        .store
+        .call(move |store| identity::finish_sign_up(store, rules, &name, Some(code), None, &hash))
+        .await
+        .unwrap_or(Err(SignUpError::Failed));
+    done.map(signed_up).map_err(wrong)
+}
+
+/// Logs a finished sign-up; the word [`see`] takes.
+fn signed_up(done: SignedUp) -> &'static str {
+    match done {
+        SignedUp::Created { account, approved } => {
+            info!(account = %account, approved, "sign-up: account made");
+            if approved { "made" } else { "waiting" }
+        }
+        SignedUp::SetUp { account } => {
+            info!(account = %account, "sign-up: a setup code set a login");
+            "set"
+        }
+    }
+}
+
+/// The way to `path` of this site.
+fn to(path: &str) -> Response {
+    Response::new(303, "text/plain; charset=utf-8", "").with_header("Location", path)
+}

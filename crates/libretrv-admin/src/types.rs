@@ -894,6 +894,79 @@ impl fmt::Debug for ChatText {
     }
 }
 
+/// Longest [`Secret`], in characters.
+pub const SECRET_MAX: usize = 500;
+
+/// A password or key trvd keeps and never gives back (`mail.set`, `captcha.set`): 1 to
+/// [`SECRET_MAX`] characters, no control characters.
+#[derive(Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct Secret(String);
+
+impl Secret {
+    /// Validates a secret, taken as typed.
+    pub fn new(text: impl Into<String>) -> Result<Self, InvalidValue> {
+        let text = text.into();
+        if text.is_empty() || text.chars().count() > SECRET_MAX {
+            return Err(InvalidValue::new(format!(
+                "a password or key is 1 to {SECRET_MAX} characters"
+            )));
+        }
+        if text.chars().any(char::is_control) {
+            let why = "a password or key contains control characters";
+            return Err(InvalidValue::new(why));
+        }
+        Ok(Self(text))
+    }
+
+    /// The secret as text.
+    pub fn expose(&self) -> &str {
+        &self.0
+    }
+}
+
+string_conversions!(Secret);
+
+impl fmt::Debug for Secret {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.write_str("Secret(<hidden>)")
+    }
+}
+
+/// Longest [`PlainWord`], in characters.
+pub const PLAIN_WORD_MAX: usize = 254;
+
+/// A host name, an email address, a user name or a public key (`mail.set`, `captcha.set`): 1 to
+/// [`PLAIN_WORD_MAX`] characters after trimming, no spaces or control characters.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct PlainWord(String);
+
+impl PlainWord {
+    /// Trims and validates a word.
+    pub fn new(text: impl Into<String>) -> Result<Self, InvalidValue> {
+        let text = text.into();
+        let trimmed = text.trim();
+        if trimmed.is_empty() || trimmed.chars().count() > PLAIN_WORD_MAX {
+            return Err(InvalidValue::new(format!(
+                "a name, address or key is 1 to {PLAIN_WORD_MAX} characters"
+            )));
+        }
+        if trimmed.contains(|c: char| c.is_control() || c.is_whitespace()) {
+            let why = "a name, address or key has no spaces";
+            return Err(InvalidValue::new(why));
+        }
+        Ok(Self(trimmed.to_owned()))
+    }
+
+    /// The word as text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+string_conversions!(PlainWord);
+
 /// Longest address `server.banner` takes, in characters.
 pub const WEB_ADDRESS_MAX: usize = 300;
 

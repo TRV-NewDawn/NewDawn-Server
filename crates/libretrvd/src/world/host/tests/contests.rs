@@ -2,6 +2,86 @@
 
 use super::*;
 
+/// Every week the Paragon board; the experience board in turn, the week of 2026-11-02 its second.
+const FILE: &str = "
+daily: []
+weekly: [50000]
+first_week: 1793012400000
+weeks: [[], [10019, 32000]]
+rewards:
+  - {boards: [50000, 32000], tiers: [[contest_empowered_4, 10, -1, 100000]]}
+  - boards: [10019]
+    tiers:
+      - [contest_booster5_mystic_1, 10000, -1, 0]
+      - [contest_lootbox_dailychest_1, 20000, -1, -1]
+      - [contest_lootbox_dailychest_1, 100000, -1, -1]
+";
+
+/// The shipped weeks: each three classes of Power Rank and Effort and one Paragon board, the week
+/// of 2026-12-21 its last and the next its first, and a tier for every board trvd scores.
+#[test]
+fn weeks_follow_the_live_game() {
+    use libretrv_content::tables::{Board, BoardSource, Claim, Claims, LeaderboardTable};
+    let file = &super::super::boards::data().contests;
+    let text = include_str!("../../../../../../data/leaderboards.yaml");
+    let text: serde_json::Value = serde_norway::from_str(text).unwrap();
+    let ids = |value: &serde_json::Value| -> Vec<i64> {
+        let ids = value.as_array().unwrap().iter();
+        ids.map(|id| id.as_i64().unwrap()).collect()
+    };
+    let shipped = &text["contests"];
+    let weeks: Vec<Vec<i64>> = shipped["weeks"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(ids)
+        .collect();
+    for week in &weeks {
+        let classes = |base: i64| -> Vec<i64> {
+            let ours = week.iter().map(|id| id - base);
+            ours.filter(|class| (0..18).contains(class)).collect()
+        };
+        assert_eq!(classes(1000).len(), 3, "{week:?}");
+        assert_eq!(classes(1000), classes(4000), "{week:?}");
+        assert_eq!(classes(5000).len(), 1, "{week:?}");
+    }
+    let every = ids(&shipped["weekly"]);
+    let source = BoardSource::MetaExperience;
+    let board = |id| Board {
+        id,
+        name: String::new(),
+        reset: 0,
+        contest_only: false,
+        tracking: 0,
+        source: source.clone(),
+    };
+    let boards = weeks.iter().flatten().chain(&every);
+    let table = LeaderboardTable {
+        boards: boards.map(|&id| (id, board(id))).collect(),
+    };
+    let rewards = shipped["rewards"].as_array().unwrap().iter();
+    let tiers = rewards.flat_map(|row| row["tiers"].as_array().unwrap());
+    let claims = tiers.map(|tier| (tier[0].as_str().unwrap().to_owned(), Claim::default()));
+    let contests = Contests::of(file, &table, &Claims::from_claims(claims), |_| None);
+    let unscored = [30002, 30003, 30032, 30033, 33001, 33002];
+    let rewarded = |ids: &[i64]| -> Vec<i64> {
+        let ids = ids.iter().copied();
+        ids.filter(|id| !unscored.contains(id)).collect()
+    };
+    let named = |ends: i64| -> Vec<i64> {
+        let named = contests.named(2, ends).into_iter();
+        named.map(|(board, _)| board).collect()
+    };
+    const LAST: i64 = 1_798_455_600_000;
+    let week = 7 * 86_400_000;
+    let of = |turn: &[i64]| [rewarded(&every), rewarded(turn)].concat();
+    assert_eq!(named(LAST), of(&weeks[28]));
+    assert!(named(LAST).contains(&1017) && named(LAST).contains(&5011));
+    assert_eq!(named(LAST + week), of(&weeks[0]));
+    assert_eq!(named(LAST - 28 * week), of(&weeks[0]));
+    assert!(contests.named(1, LAST).is_empty());
+}
+
 /// A contest pays its tiers once after the week, and never for the weeks before.
 #[test]
 fn contest_pays_tiers_once() {
@@ -58,7 +138,8 @@ fn contest_pays_tiers_once() {
     let catalog = Catalog::load(classes, StoreData::builtin(), &content, &players);
     f.host.set_catalog(Arc::new(catalog.unwrap()));
     f.host.registry.set_wall_clock(Instant::now(), WEDNESDAY);
-    let contests = Contests::load(&content.leaderboards, &content.claims, |_| None);
+    let file = serde_norway::from_str(FILE).unwrap();
+    let contests = Contests::of(&file, &content.leaderboards, &content.claims, |_| None);
     f.host.set_contests(&mut f.store, Some(Arc::new(contests)));
     let alice = f.account("Alice");
     let week = 7 * 86_400_000;

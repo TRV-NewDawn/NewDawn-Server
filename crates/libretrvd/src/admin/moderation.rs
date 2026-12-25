@@ -105,7 +105,7 @@ fn canonical_network(text: &str) -> Result<String, AdminError> {
 }
 
 /// An account's label by id: its display name when it has one.
-fn label_of(
+pub(super) fn label_of(
     store: &mut Store,
     id: AccountId,
 ) -> Result<libretrv_admin::results::AccountLabel, JobError> {

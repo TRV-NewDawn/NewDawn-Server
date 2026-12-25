@@ -9,13 +9,14 @@ use std::time::Duration;
 
 use libretrv_admin::results::{
     AccountRecord, AccountSanctions, AddressBanInfo, Announced, BackupReport, Denied, Kicked,
-    Lifted, ReportInfo, RoleInfo, Sanctioned, ServerState,
+    Lifted, ReportInfo, RoleInfo, Sanctioned, ServerState, WatchList, WatchReview, WatchShow,
 };
 use libretrv_admin::{
     AccountParams, AccountPrivilegeParams, AccountRef, AdminError, BanParams, ChatText, DenyParams,
     InventoryGrantParams, KickParams, KickTo, LockParams, MotdParams, MuteParams, PrefabPath,
     PrivilegeName, ReportResolveParams, ReportsListParams, Request, Role, ServerSayParams,
-    ShutdownParams, UndenyParams,
+    ShutdownParams, UndenyParams, WatchListParams, WatchReviewParams, WatchShowParams,
+    WatchVerdict,
 };
 use libretrv_codec::generated::exe_103_457 as wire;
 use libretrv_codec::{Message, Secret};
@@ -467,4 +468,92 @@ async fn moderator_cannot_grant() {
         .unwrap();
     assert!(!lifted.in_force);
     enter(&harness, BETA, "b@example.invalid", 3).await;
+}
+
+async fn watched(admin: &mut libretrv_admin::AdminClient, all: bool) -> WatchList {
+    let list = Request::WatchList(WatchListParams { days: 7, all });
+    admin.call_as(&list).await.unwrap()
+}
+
+/// A client that moves across the map at once and asks for blocks far away is listed for the
+/// moderators, by name of what it did; a review takes it off until it does more. A login beside a
+/// banned account's is listed too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_cheating_client_is_listed_until_reviewed() {
+    let mut harness = Harness::start().await;
+    let alpha = harness.allow_and_skip(ALPHA, "Alpha").await;
+    let beta = harness.allow_and_skip(BETA, "Beta").await;
+    let mut admin = harness.admin().await;
+    assert_eq!(watched(&mut admin, false).await.accounts, []);
+
+    let mut player = enter(&harness, ALPHA, "a@example.invalid", 7001).await;
+    let actor = player.entity;
+    let mut time = 1.0;
+    let mut hop = async |player: &mut Player, x: f32| {
+        time += 0.2;
+        let update = movement_update(actor, [x, 80.0, 0.0], time);
+        player.world.send(&update).await;
+    };
+    // The entry excuses the first moves for a while.
+    let list = loop {
+        hop(&mut player, 4000.0).await;
+        hop(&mut player, 0.0).await;
+        tokio::time::sleep(Duration::from_millis(250)).await;
+        let list = watched(&mut admin, false).await;
+        if !list.accounts.is_empty() {
+            break list;
+        }
+    };
+    let [seen] = &list.accounts[..] else {
+        panic!("{list:?}");
+    };
+    assert_eq!(seen.account.id, libretrv_admin::AccountId(alpha));
+    let far = &seen.signals[0];
+    assert_eq!(
+        (far.kind.as_str(), far.strength.as_str()),
+        ("teleport", "strong")
+    );
+    assert!(far.blocks.is_some_and(|blocks| blocks > 3000.0), "{far:?}");
+    assert!(far.world.is_some() && far.counts);
+
+    let review = Request::WatchReview(WatchReviewParams {
+        account: account(alpha),
+        verdict: WatchVerdict::Cheating,
+        note: "flew".to_owned(),
+    });
+    let review: WatchReview = admin.call_as(&review).await.unwrap();
+    assert_eq!(
+        (review.verdict, review.note.as_str()),
+        (WatchVerdict::Cheating, "flew")
+    );
+    let list = watched(&mut admin, false).await;
+    assert_eq!((list.accounts.len(), list.reviewed), (0, 1));
+    let list = watched(&mut admin, true).await;
+    assert_eq!(list.accounts[0].review, Some(review));
+    hop(&mut player, 4000.0).await;
+    hop(&mut player, 0.0).await;
+    while watched(&mut admin, false).await.accounts.is_empty() {
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+
+    // Both logged in from this machine: with Alpha banned, Beta is beside it.
+    let _beta = enter(&harness, BETA, "b@example.invalid", 7002).await;
+    let ban = Request::AccountBan(BanParams {
+        account: account(alpha),
+        reason: "cheats".to_owned(),
+        minutes: None,
+    });
+    let _: Sanctioned = admin.call_as(&ban).await.unwrap();
+    let list = watched(&mut admin, false).await;
+    let shown: Vec<_> = (list.accounts.iter())
+        .map(|seen| (seen.account.id.0, seen.banned, seen.beside_banned.len()))
+        .collect();
+    assert_eq!(shown, [(alpha, true, 0), (beta, false, 1)]);
+    let show = Request::WatchShow(WatchShowParams {
+        account: account(beta),
+        days: 7,
+    });
+    let show: WatchShow = admin.call_as(&show).await.unwrap();
+    assert_eq!(show.beside_banned[0].id, libretrv_admin::AccountId(alpha));
+    harness.stop().await;
 }

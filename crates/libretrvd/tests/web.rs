@@ -8,18 +8,39 @@ use libretrv_codec::{LocalTicket, verify_signed_ticket};
 use libretrv_store::auth::{CodeKind, NewCode, digest};
 use libretrv_store::{AccountId, Actor, LIBRE_ID_BASE, Store};
 use support::e2e::{config_for, login_with};
-use support::web::{Browser, get, get_with, post, post_with};
+use support::mail::{MailSink, human_check};
+use support::web::{Answer, Browser, get, get_with, post, post_with};
 use support::*;
 
 const TICKET_KEY: [u8; libretrv_codec::SIGNING_KEY_LEN] = [9; libretrv_codec::SIGNING_KEY_LEN];
 
-/// The fields of the sign-up form, with a code or, as open sign-up has it, without one.
+/// The fields of the sign-up form, with a code or, as open sign-up has it, without one; and
+/// those of the form for a setup code, which has no address.
 fn sign_up(code: &str, login: &str) -> String {
     let code = match code {
         "" => String::new(),
         code => format!("code={code}&"),
     };
-    format!("{code}login={login}&password=correct+horse&password2=correct+horse")
+    format!(
+        "{code}login={login}&email={login}%40example.org&password=correct+horse&\
+         password2=correct+horse"
+    )
+}
+
+/// Signs up on the page: posts `form`, then the code in the mail that comes.
+async fn join(browser: &mut Browser, mail: &mut MailSink, form: &str) -> Answer {
+    let asked = browser.post("/register", form).await;
+    assert_eq!(
+        asked.header("location"),
+        Some("/join/code"),
+        "{}",
+        asked.body
+    );
+    let page = browser.get("/join/code").await;
+    assert!(page.body.contains("A code is on its way to"));
+    let arrived = mail.next().await;
+    let code = format!("code={}", arrived.code().unwrap());
+    browser.post("/join/code", &code).await
 }
 
 /// What the login window posts.
@@ -41,6 +62,7 @@ fn whole_account(store: &mut Store, name: &str, code: Option<[u8; 32]>) -> Accou
         login_name: name,
         password_hash: &hash,
         code,
+        email: None,
         admission: Admission {
             open: true,
             invites: true,
@@ -57,11 +79,25 @@ fn whole_account(store: &mut Store, name: &str, code: Option<[u8; 32]>) -> Accou
 
 /// A server with the account page and, account 1, "Newbie" of [`whole_account`].
 async fn with_newbie() -> Harness {
+    with_newbie_and_mail().await.0
+}
+
+/// [`with_newbie`] and the mail server it sends through.
+async fn with_newbie_and_mail() -> (Harness, MailSink) {
+    let mail = MailSink::start().await;
+    let port = mail.port;
+    let prepare = move |store: &mut Store| {
+        whole_account(store, "Newbie", None);
+        MailSink::prove(port, store);
+    };
+    (with_page(prepare).await, mail)
+}
+
+/// A server with the account page, its store prepared by `prepare`.
+async fn with_page(prepare: impl FnOnce(&mut Store) + Send + 'static) -> Harness {
     Harness::start_with(Options {
         auth: Some(libretrvd::AuthSettings::libre(&TICKET_KEY).with_web_signup()),
-        prepare: Some(Box::new(|store| {
-            whole_account(store, "Newbie", None);
-        })),
+        prepare: Some(Box::new(prepare)),
         ..Options::default()
     })
     .await
@@ -81,7 +117,10 @@ async fn play(harness: &Harness) -> libretrv_client::Session {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn login_endpoint_matches_client() {
-    let prepare: Prepare = Box::new(|store| {
+    let mut mail = MailSink::start().await;
+    let port = mail.port;
+    let harness = with_page(move |store| {
+        MailSink::prove(port, store);
         let invite = NewCode {
             kind: CodeKind::Invite,
             code: digest("7KQ2M9XD4RTV8WZ1"),
@@ -93,11 +132,6 @@ async fn login_endpoint_matches_client() {
             claim: None,
         };
         store.auth().create_code(Actor::server(), &invite).unwrap();
-    });
-    let harness = Harness::start_with(Options {
-        auth: Some(libretrvd::AuthSettings::libre(&TICKET_KEY).with_web_signup()),
-        prepare: Some(prepare),
-        ..Options::default()
     })
     .await;
     let endpoint = harness.auth_addr();
@@ -105,9 +139,11 @@ async fn login_endpoint_matches_client() {
     // Sign-up with the invite as typed (lower case, spaces, an L for a 1); the password holds
     // the form's specials.
     let password = "p%26ss%2Bw0rd+1";
-    let form =
-        format!("code=7kq2+m9xd+4rtv+8wzl&login=Newbie&password={password}&password2={password}");
-    let signed_up = post(endpoint, "/register", &form).await;
+    let form = format!(
+        "code=7kq2+m9xd+4rtv+8wzl&login=Newbie&email=new%40example.org&password={password}&\
+         password2={password}"
+    );
+    let signed_up = join(&mut Browser::new(endpoint), &mut mail, &form).await;
     assert_eq!(signed_up.status, 303, "{}", signed_up.body);
     assert_eq!(signed_up.header("location"), Some("/?done=made"));
     let page = get(endpoint, "/?done=made").await;
@@ -153,12 +189,11 @@ async fn invite_spent_once_and_audited() {
         PendingToken, Request, SetupCodeParams, SignupMode,
     };
 
-    let mut harness = Harness::start_with(Options {
-        auth: Some(libretrvd::AuthSettings::libre(&TICKET_KEY).with_web_signup()),
-        ..Options::default()
-    })
-    .await;
+    let mut mail = MailSink::start().await;
+    let port = mail.port;
+    let mut harness = with_page(move |store| MailSink::prove(port, store)).await;
     let endpoint = harness.auth_addr();
+    let mut browser = Browser::new(endpoint);
     let mut admin = harness.admin().await;
 
     // An invite of one use takes one sign-up.
@@ -171,11 +206,12 @@ async fn invite_spent_once_and_audited() {
         }))
         .await
         .unwrap();
-    let first = post(endpoint, "/register", &sign_up(&invite.code, "First")).await;
+    let first = join(&mut browser, &mut mail, &sign_up(&invite.code, "First")).await;
     assert_eq!(first.header("location"), Some("/?done=made"));
     let again = post(endpoint, "/register", &sign_up(&invite.code, "Second")).await;
     assert_eq!(again.status, 400);
     assert!(again.body.contains("The code is not valid."));
+    assert!(mail.is_quiet(), "no mail for a code that is spent");
 
     // Open sign-up with approval: a sign-up waits, its right password gets a ticket whose AS login
     // waits in the pending queue (crate::signup), and allow-pending lets it in.
@@ -183,11 +219,12 @@ async fn invite_spent_once_and_audited() {
         .call_as(&Request::AuthSignup(AuthSignupParams {
             mode: Some(SignupMode::Open),
             approval: Some(true),
+            web: None,
         }))
         .await
         .unwrap();
     assert_eq!((status.signup.as_str(), status.approval), ("open", true));
-    let waiting = post(endpoint, "/register", &sign_up("", "Waiting")).await;
+    let waiting = join(&mut browser, &mut mail, &sign_up("", "Waiting")).await;
     assert_eq!(waiting.header("location"), Some("/?done=waiting"));
     let login = "username=Waiting&password=correct+horse&channel=131";
     let held = post(endpoint, "/auth/v1_2", login).await;
@@ -220,7 +257,7 @@ async fn invite_spent_once_and_audited() {
         }))
         .await
         .unwrap();
-    let set = post(endpoint, "/register", &sign_up(&setup.code, "OldHand")).await;
+    let set = post(endpoint, "/code", &sign_up(&setup.code, "OldHand")).await;
     assert_eq!(set.header("location"), Some("/?done=set"), "{}", set.body);
     let accounts: Vec<AccountSummary> = admin.call_as(&Request::AccountList).await.unwrap();
     let veteran = accounts
@@ -303,6 +340,7 @@ async fn lapsed_sign_up_frees_name() {
         .call_as(&Request::AuthSignup(AuthSignupParams {
             mode: Some(SignupMode::Off),
             approval: None,
+            web: None,
         }))
         .await
         .unwrap();
@@ -768,6 +806,7 @@ async fn switch(harness: &Harness, mode: libretrv_admin::SignupMode, approval: b
     let params = libretrv_admin::AuthSignupParams {
         mode: Some(mode),
         approval: Some(approval),
+        web: None,
     };
     let request = libretrv_admin::Request::AuthSignup(params);
     let status: libretrv_admin::results::AuthStatus =
@@ -779,8 +818,9 @@ async fn switch(harness: &Harness, mode: libretrv_admin::SignupMode, approval: b
 async fn join_page_follows_the_switch() {
     use libretrv_admin::SignupMode;
 
-    let harness = with_newbie().await;
+    let (harness, mut mail) = with_newbie_and_mail().await;
     let endpoint = harness.auth_addr();
+    let mut browser = Browser::new(endpoint);
     let register = |login: &'static str| async move {
         let form = sign_up("", login);
         post(endpoint, "/register", &form).await
@@ -792,11 +832,11 @@ async fn join_page_follows_the_switch() {
     };
     let link = "<a href=\"/join\">Create an account</a>";
 
-    // By invite, the default: a required code.
+    // By invite, the default: a required code, a setup code in a form of its own.
     let page = get(endpoint, "/join").await;
     assert_eq!(page.status, 200);
     assert!(page.body.contains("id=\"signup-code\""));
-    assert!(!page.body.contains("id=\"code-code\""));
+    assert!(page.body.contains("id=\"code-code\""));
     assert!(!page.body.contains("lets each new player in"));
     assert!(page.body.contains("Or sign up in the game"));
     assert!(get(endpoint, "/").await.body.contains(link));
@@ -806,22 +846,29 @@ async fn join_page_follows_the_switch() {
     assert!(refused.body.contains("value=\"First\""));
     assert_eq!(approved("First"), None);
 
-    // Open: no code asked, a setup code in a form of its own.
+    // Open: no code asked.
     switch(&harness, SignupMode::Open, false).await;
     let page = get(endpoint, "/join").await.body;
     assert!(!page.contains("id=\"signup-code\""));
     assert!(page.contains("<details class=\"change\" id=\"code\"><summary>"));
     assert!(page.contains("id=\"code-code\""));
     assert!(page.contains("Your first login in the game") && !page.contains(link));
-    let made = register("First").await;
+    let made = join(&mut browser, &mut mail, &sign_up("", "First")).await;
     assert_eq!(made.header("location"), Some("/?done=made"));
     assert_eq!(approved("First"), Some(true));
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let audit = store.audit().tail(1, Some("auth.signup")).unwrap();
+    let note = "signed up on the account page by open sign-up";
+    assert!(audit[0].note.as_deref().unwrap().starts_with(note));
+    let first = store.auth().login("First").unwrap().unwrap().account;
+    let email = store.auth().email(first).unwrap();
+    assert_eq!(email.as_deref(), Some("First@example.org"));
 
     // With approval the new login waits.
     switch(&harness, SignupMode::Open, true).await;
     let page = get(endpoint, "/join").await.body;
     assert!(page.contains("lets each new player in"));
-    let waits = register("Second").await;
+    let waits = join(&mut browser, &mut mail, &sign_up("", "Second")).await;
     assert_eq!(waits.header("location"), Some("/?done=waiting"));
     assert_eq!(approved("Second"), Some(false));
     let browser = Browser::signed_in(endpoint, "Second", "correct+horse").await;
@@ -839,19 +886,15 @@ async fn join_page_follows_the_switch() {
     assert_eq!(refused.status, 403);
     assert_eq!(approved("Third"), None);
 
-    // Four sign-ups counted so far, the refused ones too: open sign-up takes six more this hour.
+    // Two sign-ups counted so far: open sign-up mails eight more codes this hour. Without its code
+    // none makes an account.
     switch(&harness, SignupMode::Open, false).await;
-    for at in 0..8 {
+    for at in 0..10 {
         let form = sign_up("", &format!("Burst{at}"));
         let answer = post(endpoint, "/register", &form).await;
-        assert_eq!(answer.status, if at < 6 { 303 } else { 429 }, "{at}");
+        assert_eq!(answer.status, if at < 8 { 303 } else { 429 }, "{at}");
     }
-    assert_eq!(approved("Burst5"), Some(true));
-    assert_eq!(approved("Burst6"), None);
-    let mut store = Store::open(&harness.db_path).unwrap();
-    let audit = store.audit().tail(1, Some("auth.signup")).unwrap();
-    let note = "signed up on the account page by open sign-up";
-    assert!(audit[0].note.as_deref().unwrap().starts_with(note));
+    assert_eq!(approved("Burst0"), None);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -1004,18 +1047,11 @@ async fn login_window_signs_up_by_the_mode() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn open_sign_up_stays_in_game_without_the_web_page() {
-    use libretrv_admin::{AuthSignupParams, Request, SignupMode};
-
     let harness = Harness::start_with(Options {
-        auth: Some(libretrvd::AuthSettings::libre(&TICKET_KEY)),
+        auth: Some(libretrvd::AuthSettings::libre(&TICKET_KEY).with_open_sign_up()),
         ..Options::default()
     })
     .await;
-    let open = Request::AuthSignup(AuthSignupParams {
-        mode: Some(SignupMode::Open),
-        approval: None,
-    });
-    harness.admin().await.call(&open).await.unwrap();
     let form = window("Newbie", "correct+horse");
     let begun = post(harness.auth_addr(), "/auth/v1_2", &form).await;
     assert_eq!(begun.status, 200);
@@ -1025,4 +1061,202 @@ async fn open_sign_up_stays_in_game_without_the_web_page() {
     let mut store = Store::open(&harness.db_path).unwrap();
     let login = store.auth().login("Newbie").unwrap().unwrap();
     assert!(!login.is_provisional());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn open_sign_up_waits_for_its_setup() {
+    use libretrv_admin::results::{AccountEmail, AuditEntry, AuthStatus};
+    use libretrv_admin::{AuditTailParams, Request};
+    use serde_json::json;
+
+    let mut mail = MailSink::start().await;
+    let verify = human_check("play.example.org").await;
+    let mut harness = Harness::start_with(Options {
+        auth: Some(libretrvd::AuthSettings::libre(&TICKET_KEY).with_captcha_at(&verify)),
+        ..Options::default()
+    })
+    .await;
+    let endpoint = harness.auth_addr();
+    let mut admin = harness.admin().await;
+    let request = |method: &str, params: serde_json::Value| -> Request {
+        serde_json::from_value(json!({"method": method, "params": params})).unwrap()
+    };
+    let open = request("auth.signup", json!({"mode": "open"}));
+
+    // Nothing opens without a mail server that works.
+    let refused = admin.call(&open).await.unwrap_err().to_string();
+    assert!(refused.contains("set a mail server first"), "{refused}");
+    assert_eq!(get(endpoint, "/join").await.status, 404);
+    let relay = json!({"host": "127.0.0.1", "port": mail.port, "security": "none",
+        "from": "no-reply@example.org"});
+    let set = request("mail.set", relay.clone());
+    let status: AuthStatus = admin.call_as(&set).await.unwrap();
+    assert!(status.setup.mail.is_some() && !status.setup.mail_proven);
+    assert!(admin.call(&open).await.is_err());
+
+    // The code of the test mail proves it.
+    let test = request("mail.test", json!({"to": "admin@example.org"}));
+    let status: AuthStatus = admin.call_as(&test).await.unwrap();
+    assert_eq!(status.setup.testing.as_deref(), Some("admin@example.org"));
+    let arrived = mail.next().await;
+    assert_eq!(arrived.to, "admin@example.org");
+    let code = arrived.code().unwrap().to_owned();
+    let other = if code == "000000" { "111111" } else { "000000" };
+    let wrong = request("mail.confirm", json!({"code": other}));
+    assert!(admin.call(&wrong).await.is_err());
+    let right = request("mail.confirm", json!({"code": code}));
+    let status: AuthStatus = admin.call_as(&right).await.unwrap();
+    assert!(status.setup.mail_proven && status.setup.testing.is_none());
+    let status: AuthStatus = admin.call_as(&set).await.unwrap();
+    assert!(status.setup.mail_proven, "the same server stays proven");
+
+    // The human check's secret key is one Cloudflare knows.
+    let keys = |secret: &str| json!({"site_key": "zq-site", "secret": secret});
+    let unknown = request("captcha.set", keys("zq-other"));
+    let refused = admin.call(&unknown).await.unwrap_err().to_string();
+    assert!(
+        refused.contains("does not know that secret key"),
+        "{refused}"
+    );
+    let known = request("captcha.set", keys("zq-secret"));
+    let status: AuthStatus = admin.call_as(&known).await.unwrap();
+    assert_eq!(status.setup.captcha.as_deref(), Some("zq-site"));
+    assert!(!status.setup.joins, "the page is off still");
+
+    // Open sign-up turns the page on, which cannot go off under it.
+    let status: AuthStatus = admin.call_as(&open).await.unwrap();
+    assert!(status.web_signup && status.setup.joins);
+    let off = request("auth.signup", json!({"web": false}));
+    assert!(admin.call(&off).await.is_err());
+
+    // The form has the check, under a policy that lets it in; no other page has.
+    let page = get(endpoint, "/join").await;
+    assert!(page.body.contains("data-sitekey=\"zq-site\""));
+    let policy = |answer: &Answer| {
+        let policy = answer.header("content-security-policy").unwrap();
+        policy.contains("https://challenges.cloudflare.com")
+    };
+    assert!(policy(&page) && !policy(&get(endpoint, "/").await));
+    assert_eq!(page.header("referrer-policy"), Some("strict-origin"));
+    let mut browser = Browser::new(endpoint);
+    let form = sign_up("", "Newbie");
+    for answer in ["", "&cf-turnstile-response=robot"] {
+        let refused = browser.post("/register", &format!("{form}{answer}")).await;
+        assert_eq!(refused.status, 400);
+        assert!(
+            refused
+                .body
+                .contains("The check that you are human did not pass")
+        );
+    }
+    assert!(mail.is_quiet());
+    let form = format!("{form}&cf-turnstile-response=human");
+    let made = join(&mut browser, &mut mail, &form).await;
+    assert_eq!(made.header("location"), Some("/?done=made"));
+    let email = request("account.email", json!({"account": "1"}));
+    let email: AccountEmail = admin.call_as(&email).await.unwrap();
+    assert_eq!(email.email.as_deref(), Some("Newbie@example.org"));
+
+    // It all outlives a restart, and each step is audited.
+    let tail = Request::AuditTail(AuditTailParams {
+        n: 50,
+        action_prefix: None,
+    });
+    let audit: Vec<AuditEntry> = admin.call_as(&tail).await.unwrap();
+    for action in [
+        "mail.set",
+        "mail.test",
+        "mail.confirm",
+        "captcha.set",
+        "auth.signup_mode",
+        "auth.signup_web",
+    ] {
+        assert!(audit.iter().any(|entry| entry.action == action), "{action}");
+    }
+    drop(admin);
+    harness.restart().await;
+    let mut admin = harness.admin().await;
+    let status: AuthStatus = admin.call_as(&Request::AuthStatus).await.unwrap();
+    assert!(status.web_signup && status.setup.joins);
+    assert_eq!(status.setup.captcha.as_deref(), Some("zq-site"));
+
+    // Another mail server is to be proven again: until then nobody new signs up.
+    let mut other = relay;
+    other["from"] = json!("other@example.org");
+    let status: AuthStatus = admin.call_as(&request("mail.set", other)).await.unwrap();
+    assert!(!status.setup.mail_proven && !status.setup.joins);
+    let endpoint = harness.auth_addr();
+    let page = get(endpoint, "/join").await.body;
+    assert!(page.contains("Nobody new can join now."), "{page}");
+    assert_eq!(post(endpoint, "/register", &form).await.status, 403);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn taken_address_reads_as_a_free_one() {
+    use libretrv_admin::SignupMode;
+
+    let (harness, mut mail) = with_newbie_and_mail().await;
+    let endpoint = harness.auth_addr();
+    switch(&harness, SignupMode::Open, false).await;
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let mut auth = store.auth();
+    let set = auth.set_email(Actor::server(), AccountId(1), "newbie@example.org");
+    assert_eq!(set.unwrap(), None);
+
+    let mut browser = Browser::new(endpoint);
+    let form = sign_up("", "Other").replace("Other%40", "NEWBIE%40");
+    let asked = browser.post("/register", &form).await;
+    assert_eq!(asked.header("location"), Some("/join/code"));
+    let page = browser.get("/join/code").await.body;
+    assert!(page.contains("A code is on its way to NEWBIE@example.org"));
+    let arrived = mail.next().await;
+    assert!(arrived.text.contains("you already have an account"));
+    assert_eq!(arrived.code(), None);
+    for left in (0..5).rev() {
+        let wrong = browser.post("/join/code", "code=123456").await;
+        assert_eq!(wrong.status, 400);
+        let says = if left == 0 {
+            "Too many wrong codes"
+        } else {
+            "That is not the code in the mail"
+        };
+        assert!(wrong.body.contains(says), "{left}");
+    }
+    assert!(store.auth().login("Other").unwrap().is_none());
+    let ended = browser.get("/join/code").await;
+    assert_eq!(ended.header("location"), Some("/join"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn player_proves_its_address() {
+    let (harness, mut mail) = with_newbie_and_mail().await;
+    let mut browser = Browser::signed_in(harness.auth_addr(), "Newbie", "old+horse+1").await;
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let mut kept = || store.auth().email(AccountId(1)).unwrap();
+    assert!(browser.get("/").await.body.contains("has no address yet"));
+
+    let wrong = "email=one%40example.org&password=wrong+horse";
+    assert_eq!(browser.submit("/email", wrong).await.status, 401);
+    let bad = "email=one&password=old+horse+1";
+    assert_eq!(browser.submit("/email", bad).await.status, 400);
+    assert!(mail.is_quiet());
+    for (address, before) in [("one", None), ("two", Some("one@example.org"))] {
+        let form = format!("email={address}%40example.org&password=old+horse+1");
+        let asked = browser.submit("/email", &form).await;
+        assert_eq!(asked.header("location"), Some("/?done=email-sent"));
+        let arrived = mail.next().await;
+        assert_eq!(arrived.to, format!("{address}@example.org"));
+        assert_eq!(
+            kept().as_deref(),
+            before,
+            "nothing changes without the code"
+        );
+        let code = format!("code={}", arrived.code().unwrap());
+        let done = browser.submit("/email/code", &code).await;
+        assert_eq!(done.header("location"), Some("/?done=email"));
+    }
+    assert_eq!(kept().as_deref(), Some("two@example.org"));
+    let told = mail.next().await;
+    assert_eq!(told.to, "one@example.org");
+    assert!(!told.text.contains("two@example.org"));
 }

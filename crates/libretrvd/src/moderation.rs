@@ -119,6 +119,8 @@ pub(crate) struct Moderation {
     denied: Mutex<Vec<(IpNet, Option<OffsetDateTime>)>>,
     /// Days a login's address is kept (`admin.address_days`); 0 keeps none.
     pub(crate) address_days: u32,
+    /// Days the signals are kept (`admin.signal_days`, `crate::signals`).
+    pub(crate) signal_days: u32,
 }
 
 impl Moderation {
@@ -128,11 +130,12 @@ impl Moderation {
         locked: bool,
         motd: Option<String>,
         site: Site,
-        address_days: u32,
+        (address_days, signal_days): (u32, u32),
     ) -> Self {
         Self {
             denied: Mutex::new(Vec::new()),
             address_days,
+            signal_days,
             locked: AtomicBool::new(locked),
             closing: AtomicBool::new(false),
             motd: Mutex::new(motd),
