@@ -25,10 +25,11 @@ trvctl bench stop
 In game an admin types `!bench 40`, `!bench 100 fight`, `!bench` for the numbers (some 15 s later) and `!bench 0` to stop; it runs in the
 world the admin stands in, its players gathered about that spot. A test left alone stops after 30 minutes (`--minutes`).
 
-`--do` picks what they do: `walk` about the spawn in sight of one another (the most movement to relay), `fight`, `roam`
-far out on their own (the most ground to make and send), or `mix`, the default: half fight, a quarter walk, a quarter
-roam. Real players never see the roaming ones, which skim the ground faster than a client can show; `--hidden` keeps the
-others from their sight too.
+The players come in waves of 8. Each wave runs out from where they gather, in all directions, turns round at the end
+and runs back to the start, again and again. `--do` picks how: `walk` runs 48 blocks out on foot, in sight of one another
+(the most movement to relay); `fight` does too, and stops for the mobs on its way; `roam` rides 400 blocks out on mounts
+(the most map to send); `mix`, the default, is half fight, a quarter walk, a quarter roam. `--hidden` keeps them all from
+the real players' sight.
 
 ## Read it
 
@@ -53,4 +54,4 @@ Upload is the other limit: SENT over the head count is what one player needs.
 
 The players use accounts of their own, which no login and no account list shows. What they earn is wiped when the test
 stops, or at the next start if trvd ended first. The mobs they kill are the world's, so a busy world is a poor place to
-test.
+test. No invasion comes to the world while a test runs, as each would bring an invader for every player.
