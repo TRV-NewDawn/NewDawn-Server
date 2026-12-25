@@ -728,25 +728,62 @@ async fn player_deletes_its_account() {
     let unmute = Request::AccountUnmute(AccountParams { account });
     admin.call(&unmute).await.unwrap();
 
-    let player = play(&harness).await;
-    harness.wait_for_sessions(1).await;
-    let refused = browser.submit("/delete", right).await;
-    assert_eq!(refused.status, 409);
-    assert!(refused.body.contains("while you are in the game"));
-    player.close().await;
-    harness.wait_for_sessions(0).await;
+    let asked = browser.submit("/delete", right).await;
+    assert_eq!(asked.header("location"), Some("/?done=delete-asked"));
+    let page = browser.get("/").await.body;
+    assert!(page.contains("Your account will be deleted <time") && page.contains("in the game"));
+    let store = Store::open(&harness.db_path).unwrap();
+    let due = store.erasure_of(AccountId(1)).unwrap().unwrap();
+    let left = due - time::OffsetDateTime::now_utc();
+    assert_eq!(left.whole_hours(), 7 * 24 - 1);
+    assert_eq!(
+        browser.submit("/keep", "").await.header("location"),
+        Some("/?done=kept")
+    );
+    assert_eq!(store.erasure_of(AccountId(1)).unwrap(), None);
+    assert!(browser.get("/").await.body.contains("action=\"/delete\""));
+}
 
-    let other = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
-    let deleted = browser.submit("/delete", right).await;
-    assert_eq!(deleted.header("location"), Some("/?done=deleted"));
-    assert!(!other.is_signed_in().await);
-    let mut store = Store::open(&harness.db_path).unwrap();
+/// An account is erased once its week is over, and one asks for its 2FA code first.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn deletion_comes_after_a_week() {
+    let (harness, mut mail, mut store) = with_way_back(|store| {
+        let week = time::Duration::days(8);
+        let asked = time::OffsetDateTime::now_utc() - week;
+        assert!(store.ask_erasure(AccountId(1), asked).unwrap());
+        whole_account(store, "Other", None);
+    })
+    .await;
+    let told = mail.next().await;
+    assert_eq!(told.to, "newbie@example.org");
+    assert!(told.words().contains("your account was deleted"));
     assert!(store.auth().login("Newbie").unwrap().is_none());
     let left = store.accounts().get(AccountId(1)).unwrap().unwrap();
     assert!(left.display_name.is_none() && !left.allowed);
     let audit = store.audit().tail(1, Some("account.delete")).unwrap();
     let note = audit[0].note.as_deref().unwrap();
     assert!(note.starts_with("by its player"), "{note}");
+
+    let other = store.auth().login("Other").unwrap().unwrap().account;
+    let mut auth = store.auth();
+    auth.set_email(Actor::server(), other, "other@example.org")
+        .unwrap();
+    auth.set_two_factor(Actor::server(), other, None, &[])
+        .unwrap();
+    switch_two_factor(&harness, true).await;
+    let mut browser = Browser::new(harness.auth_addr());
+    browser
+        .post("/signin", "login=Other&password=old+horse+1")
+        .await;
+    let code = mail.next().await.code().unwrap().to_owned();
+    browser.post("/signin/code", &format!("code={code}")).await;
+    assert!(browser.is_signed_in().await);
+    let form = "password=old+horse+1&name=Other";
+    let refused = browser.submit("/delete", form).await;
+    assert_eq!(refused.status, 401);
+    assert!(refused.body.contains("id=\"delete-code-error\""));
+    assert!(refused.body.contains("action=\"/delete/code\""));
+    assert_eq!(store.erasure_of(other).unwrap(), None);
 }
 
 /// Switches sign-up over the admin socket, as `trvctl auth signup` does.
@@ -1640,11 +1677,10 @@ async fn player_is_told_of_changes_by_mail() {
     told("2FA is off").await;
 
     let form = "name=Newbie&password=new+horse+2";
-    let gone = browser.submit("/delete", form).await;
-    assert_eq!(gone.header("location"), Some("/?done=deleted"));
-    told("your account was deleted").await;
-    let mut store = store;
-    assert_eq!(store.auth().email(AccountId(1)).unwrap(), None);
+    let asked = browser.submit("/delete", form).await;
+    assert_eq!(asked.header("location"), Some("/?done=delete-asked"));
+    told("your account will be deleted").await;
+    drop(store);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

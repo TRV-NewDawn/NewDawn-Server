@@ -31,3 +31,10 @@ CREATE TABLE password_resets (
 ) STRICT, WITHOUT ROWID;
 
 CREATE INDEX password_resets_by_account ON password_resets (account_id);
+
+-- The accounts whose players asked to have them erased, each until its week to change one's mind is over.
+CREATE TABLE account_deletions (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts (id),
+    asked_at   TEXT    NOT NULL,
+    due_at     TEXT    NOT NULL
+) STRICT;

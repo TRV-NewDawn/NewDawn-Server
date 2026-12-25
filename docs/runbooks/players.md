@@ -127,8 +127,9 @@ system service, `deploy/system-service.md` has the commands in order.
    server does not take it. What became of each mail stays for 30 days, without its address or text.
 6. On the web page a player signs in with its login name and password. It sees its account and its
    game logins, signs out everywhere, changes its In-Game Name, its password and its email address,
-   downloads its data and deletes its account. It cannot delete the account while it plays or while
-   a ban, mute or trade block is in force. The audit log has each change (`trvctl audit tail`).
+   downloads its data and deletes its account: that takes its 2FA code when it has one, and the
+   account goes 7 days later, unless the player presses "Keep my account" first. It cannot ask for it
+   while a ban, mute or trade block is in force, and is not erased while it plays. The audit log has each change (`trvctl audit tail`).
    `trvctl auth revoke` and `trvctl account deny` end its sign-ins on the page too. Browsers keep
    that sign-in only over HTTPS. While the server's [HTTP API](../api.md) has apps, the page lists
    the ones the player allowed to read its data, and withdraws them.

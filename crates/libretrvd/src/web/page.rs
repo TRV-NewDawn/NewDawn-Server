@@ -277,6 +277,8 @@ pub(super) struct Overview {
     /// The apps it allows.
     pub(super) apps: Vec<Grant>,
     pub(super) sanctions: Vec<SanctionRow>,
+    /// When it is erased, as its player asked.
+    pub(super) erased_at: Option<OffsetDateTime>,
 }
 
 /// A player's session in the game.
@@ -748,6 +750,39 @@ pub(super) fn link_page() -> Response {
     signed_out(title, "Set a new password", &main, "", 200).with_policy(LINK_POLICY)
 }
 
+/// The field of `form` for a 2FA code, from an authenticator app or from a mail, and for the
+/// latter the form that has it mailed: it posts `hidden` to `mails_at`.
+fn code_too(
+    form: FormName,
+    refused: Option<&Refusal>,
+    app: bool,
+    mails_at: &str,
+    hidden: &str,
+) -> (String, String) {
+    let hint = if app {
+        "Your authenticator app shows it. A recovery code works too."
+    } else {
+        "Get it with the button above. A recovery code works too."
+    };
+    let field = Field {
+        name: "code",
+        label: "2FA code",
+        hint,
+        input: CODE_TOO,
+        value: None,
+    };
+    let again = if app {
+        String::new()
+    } else {
+        format!(
+            "<form method=\"post\" action=\"{mails_at}\">{hidden}\
+<p class=\"hint\">Your account has 2FA, so we ask for a code from a mail.</p>\
+<button class=\"quiet\">Mail me a code</button></form>"
+        )
+    };
+    (field.html(form, refused), again)
+}
+
 /// The page that sets the password of `login_name`, whose mailed link has the key `token`; it asks
 /// for the account's second step too, when it has one.
 pub(super) fn reset_page(
@@ -783,28 +818,8 @@ pub(super) fn reset_page(
     let (code, again) = match method {
         None => (String::new(), String::new()),
         Some(method) => {
-            let (hint, again) = match method {
-                Method::App => (
-                    "Your authenticator app shows it. A recovery code works too.",
-                    String::new(),
-                ),
-                Method::Email(_) => (
-                    "Get it with the button above. A recovery code works too.",
-                    format!(
-                        "<form method=\"post\" action=\"/reset/code\">{token}\
-<p class=\"hint\">Your account has 2FA, so we ask for a code from another mail.</p>\
-<button class=\"quiet\">Mail me a code</button></form>"
-                    ),
-                ),
-            };
-            let field = Field {
-                name: "code",
-                label: "2FA code",
-                hint,
-                input: CODE_TOO,
-                value: None,
-            };
-            (field.html(FormName::Reset, refused), again)
+            let app = matches!(method, Method::App);
+            code_too(FormName::Reset, refused, app, "/reset/code", &token)
         }
     };
     let name = escape(login_name);
@@ -977,6 +992,12 @@ fn held(view: &Overview) -> String {
     let mut lines = Vec::new();
     if !view.approved {
         lines.push("Your account waits for the admin to let you in.".to_owned());
+    }
+    if let Some(at) = view.erased_at {
+        lines.push(format!(
+            "Your account will be deleted {}. <a href=\"#delete\">Keep it</a>",
+            when(at, view.now)
+        ));
     }
     lines.extend(view.sanctions.iter().map(|row| {
         let ends = match row.ends_at {
@@ -1563,19 +1584,25 @@ trades and moderation records.</p>\
 }
 
 fn delete(view: &Overview, csrf: &str, refused: Option<&Refusal>) -> String {
-    let first = if view.playing.is_some() {
-        Some("Log out of the game first.")
-    } else if !view.sanctions.is_empty() {
-        Some("You can delete it once your restrictions end.")
-    } else {
-        None
-    };
-    if let Some(first) = first {
+    if let Some(at) = view.erased_at {
         return format!(
-            "<section id=\"delete\" class=\"danger\"><h2>Delete account</h2>\
-<p>Your characters, items and login are erased for good. {first}</p></section>"
+            "<section id=\"delete\"><h2>Delete account</h2>\
+<p>Your account will be deleted {}, once you are out of the game. Until then it works as before.</p>\
+<form method=\"post\" action=\"/keep\">{csrf}<button>Keep my account</button></form></section>",
+            when(at, view.now)
         );
     }
+    if !view.sanctions.is_empty() {
+        return "<section id=\"delete\" class=\"danger\"><h2>Delete account</h2>\
+<p>Your characters, items and login are erased for good. You can delete it once your restrictions \
+end.</p></section>"
+            .to_owned();
+    }
+    let method = view.two_factor.as_ref().filter(|_| view.two_factor_on);
+    let (code, again) = match method.map(|set| set.secret.is_some()) {
+        None => (String::new(), String::new()),
+        Some(app) => code_too(FormName::Delete, refused, app, "/delete/code", csrf),
+    };
     let confirm = format!("Type {} to confirm", view.called());
     let fields = [
         Field {
@@ -1598,9 +1625,10 @@ fn delete(view: &Overview, csrf: &str, refused: Option<&Refusal>) -> String {
         .map(|field| field.html(FormName::Delete, refused));
     format!(
         "<section id=\"delete\" class=\"danger\"><h2>Delete account</h2>\
-<p>Your characters, items and login are erased for good.</p>\
-<details class=\"change\"{}>{}\
-<form method=\"post\" action=\"/delete\">{csrf}{}\
+<p>Your characters, items and login are erased for good, 7 days after you ask. You can change your \
+mind until then.</p>\
+<details class=\"change\"{}>{}{again}\
+<form method=\"post\" action=\"/delete\">{csrf}{}{code}\
 <p class=\"hint\">Currency, trade and club records stay under your account number, without your \
 name.</p><button class=\"danger\">Delete account</button></form></details></section>",
         open(refused),

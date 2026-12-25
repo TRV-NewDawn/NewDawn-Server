@@ -3,6 +3,7 @@
 
 mod account;
 pub(crate) mod api;
+pub(crate) mod deletions;
 mod forgot;
 mod form;
 mod free;
@@ -222,6 +223,8 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             | "/data"
             | "/apps/withdraw"
             | "/delete"
+            | "/delete/code"
+            | "/keep"
             | "/two-factor"
             | "/two-factor/code"
             | "/two-factor/recovery"

@@ -57,6 +57,8 @@ pub(crate) enum News {
     /// An admin turned its 2FA off.
     TwoFactorOffByAdmin,
     RecoveryCodeUsed,
+    /// Its player asked to have it erased.
+    DeletionAsked,
     Deleted,
 }
 
@@ -72,6 +74,7 @@ impl News {
             Self::TwoFactorOff => "2fa-off",
             Self::TwoFactorOffByAdmin => "2fa-off-by-admin",
             Self::RecoveryCodeUsed => "recovery-code-used",
+            Self::DeletionAsked => "deletion-asked",
             Self::Deleted => "account-deleted",
         }
     }
@@ -123,6 +126,12 @@ impl News {
                 "was opened with one of its recovery codes, which does not work again.",
                 "If it was not you, change your password now, make new recovery codes and tell the \
                  admin.",
+            ),
+            Self::DeletionAsked => (
+                "your account will be deleted",
+                "will be deleted in 7 days and works as before until then. To keep it, sign in on \
+                 the site and press \"Keep my account\".",
+                "If it was not you, keep the account and change your password now.",
             ),
             Self::Deleted => (
                 "your account was deleted",

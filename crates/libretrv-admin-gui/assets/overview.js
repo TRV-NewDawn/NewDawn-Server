@@ -72,7 +72,7 @@ function needs({ rows, motd }) {
 // What the audit log calls an action, as a person says it; '@' stands for whom or what it was
 // done to.
 const DONE = {
-  'account.allow': 'Let @ in', 'account.ban': 'Banned @', 'account.collections': 'Switched all collections for @', 'account.delete': 'Deleted @',
+  'account.allow': 'Let @ in', 'account.ban': 'Banned @', 'account.delete_asked': '@ asked to delete the account', 'account.kept': '@ kept the account after all', 'account.collections': 'Switched all collections for @', 'account.delete': 'Deleted @',
   'account.deny': 'Took @ off the allow list', 'account.export': 'Exported the data of @', 'account.mute': 'Muted @', 'account.name': '@ chose a name',
   'account.note': 'Wrote a note on @', 'account.privilege': 'Changed the rank of @', 'account.reclaim_name': 'Freed the unused name of @', 'account.rename': 'Renamed @',
   'account.setup_code': 'Made a password code for @', 'account.reset_profile': 'Reset the profile of @', 'account.restore': 'Restored a snapshot of @', 'account.trade_block': 'Blocked @ from trading',

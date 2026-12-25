@@ -22,7 +22,7 @@ use crate::identity::{SignUpError, Verdict, password};
 use crate::mail::Mail;
 use crate::post::News;
 use crate::server::Shared;
-use crate::two_factor::StoreFailed;
+use crate::two_factor::{Method, StoreFailed};
 use crate::world::Instance;
 
 /// A signed-in browser.
@@ -69,7 +69,10 @@ fn done(word: &str, signed_in: bool) -> Notice {
         ("two-factor-off", true) => "2FA is off. Your password alone signs you in.",
         ("withdrawn", true) => "That app can no longer read your data.",
         ("signed-out", false) => "You are signed out.",
-        ("deleted", false) => "Your account is deleted.",
+        ("delete-asked", true) => {
+            "Your account will be deleted in 7 days. You can still change your mind here."
+        }
+        ("kept", true) => "Your account stays.",
         ("made", false) => {
             "Your account is made. Log in to the game with your login name and password, not your \
              In-Game Name."
@@ -172,6 +175,7 @@ fn overview(
         email: store.auth().email(id)?,
         proving: None,
         mails: false,
+        erased_at: store.erasure_of(id)?,
         pages: Vec::new(),
         server: String::new(),
         two_factor_on: false,
@@ -377,6 +381,8 @@ pub(super) async fn act(
         "/data" => download(shared, &visitor).await,
         "/apps/withdraw" => withdraw(shared, &visitor, &form).await,
         "/delete" => delete(shared, web, client, &visitor, &form).await,
+        "/delete/code" => return mail_delete_code(shared, &visitor).await,
+        "/keep" => keep(shared, &visitor).await,
         "/two-factor" => two_factor::set_up(shared, web, client, &visitor, &form).await,
         "/two-factor/code" => two_factor::turn_on(shared, &visitor, &form).await,
         "/two-factor/recovery" => two_factor::recovery(shared, web, client, &visitor, &form).await,
@@ -740,7 +746,7 @@ async fn download(shared: &Arc<Shared>, visitor: &Visitor) -> Result<Response, R
     )
 }
 
-/// Erases the account, once its password and its name are typed.
+/// Has the account erased in a week, once its password, its name and its 2FA code are typed.
 async fn delete(
     shared: &Arc<Shared>,
     web: &Web,
@@ -770,31 +776,65 @@ async fn delete(
         let refused = refusal(400, FormName::Delete, Some("name"), &why);
         return Err(with_name(refused));
     }
-    prove(
-        shared,
-        web,
-        client,
-        visitor,
-        FormName::Delete,
-        form.text("password"),
-    )
-    .await
-    .map_err(with_name)?;
-    let backend = crate::admin::Backend::new(Arc::clone(shared));
-    let erased = backend
-        .erase(account, move |store| store.erase_own_account(account))
-        .await;
-    match erased {
-        Ok(Some(erased)) => {
-            info!(account = %account, deleted = erased.deleted, "account erased by its player");
-            Ok(see("deleted").with_header("Set-Cookie", no_cookie()))
-        }
-        Ok(None) => {
-            let why = "You cannot delete your account while you are in the game or under a \
-                 restriction.";
-            let refused = refusal(409, FormName::Delete, None, why);
-            Err(with_name(refused))
-        }
-        Err(_) => Ok(failed()),
+    let password = form.text("password");
+    prove(shared, web, client, visitor, FormName::Delete, password)
+        .await
+        .map_err(with_name)?;
+    let Ok(method) = shared.second_step(account).await else {
+        return Ok(failed());
+    };
+    if method.is_some()
+        && let Err(why) = shared.check_second_step(account, form.text("code")).await
+    {
+        let refused = refusal(401, FormName::Delete, Some("code"), why);
+        return Err(with_name(refused));
     }
+    let asked = shared
+        .store
+        .call(move |store| store.ask_erasure(account, OffsetDateTime::now_utc()))
+        .await;
+    match asked {
+        Ok(Ok(true)) => {}
+        Ok(Ok(false)) => {
+            let why = "You cannot delete your account while it is under a restriction.";
+            let refused = refusal(409, FormName::Delete, None, why);
+            return Err(with_name(refused));
+        }
+        _ => return Ok(failed()),
+    }
+    info!(account = %account, "account page: the player asked to delete its account");
+    shared.tell(account, News::DeletionAsked, None).await;
+    Ok(see("delete-asked"))
+}
+
+/// Mails the 2FA code that deleting asks for.
+async fn mail_delete_code(shared: &Shared, visitor: &Visitor) -> Response {
+    let account = visitor.login.account;
+    let notice = match shared.second_step(account).await {
+        Ok(Some(Method::Email(address))) => {
+            match shared.mail_second_step(account, &address).await {
+                Ok(()) => Notice::Done("A code is on its way."),
+                Err(why) => page::whole(429, why),
+            }
+        }
+        Ok(_) => Notice::None,
+        Err(_) => return failed(),
+    };
+    show(shared, visitor, &notice).await
+}
+
+/// Calls the deletion off.
+async fn keep(shared: &Shared, visitor: &Visitor) -> Result<Response, Refusal> {
+    let account = visitor.login.account;
+    let kept = shared
+        .store
+        .call(move |store| store.keep_account(account))
+        .await;
+    let Ok(Ok(kept)) = kept else {
+        return Ok(failed());
+    };
+    if kept {
+        info!(account = %account, "account page: the player keeps its account");
+    }
+    Ok(see("kept"))
 }

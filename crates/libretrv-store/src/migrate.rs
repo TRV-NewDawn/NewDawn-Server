@@ -173,6 +173,7 @@ mod tests {
         assert_eq!(
             tables,
             [
+                "account_deletions",
                 "account_emails",
                 "account_entitlements",
                 "account_logins",

@@ -174,7 +174,9 @@ pub use moderation::{
     SanctionKind, SanctionRow, ServerSetting, SiteSecret, SiteSetting,
 };
 pub use objects::{MAX_OBJECT_PATH, NewObject, OBJECT_ROTATIONS, PlacedObject, PlacedObjects};
-pub use operations::{ERASE_ACTION, EraseReport, GIFT_ALL_ACTION, RESTORE_ACTION, RestoreReport};
+pub use operations::{
+    ERASE_ACTION, EraseReport, GIFT_ALL_ACTION, MIND_CHANGE, RESTORE_ACTION, RestoreReport,
+};
 pub use profile::{
     BADGE_COLLECTION, CLASS_COLLECTION, Character, CollectionEntry, InventoryItem, MarkerWork,
     Profile, ProfileMeta, ProfileSnapshot, Profiles, RECIPE_COLLECTION, RESET_ACTION, ResetReport,

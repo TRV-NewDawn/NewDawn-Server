@@ -1964,6 +1964,7 @@ impl ServerBuilder {
         crate::telemetry::serve(&shared);
         crate::signals::serve(&shared);
         crate::post::serve(&shared);
+        crate::web::deletions::serve(&shared);
         crate::traffic::serve(&shared);
         crate::moderation::serve_backups(&shared);
         crate::moderation::serve_address_pruning(&shared);
