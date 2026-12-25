@@ -158,6 +158,9 @@ features! {
     /// The public events as they happen.
     LiveFeed, "live_feed", "Live feed",
         "Other sites and programs can listen to rare drops, contests and the server's state as they happen.", [Need::Api];
+    /// The part of the API's page that sends requests.
+    ApiTry, "api_try", "Try the API",
+        "The API's page sends requests and shows them in five programming languages.", [Need::Site, Need::Api];
 }
 
 impl Feature {
@@ -192,6 +195,7 @@ impl Feature {
             ],
             Self::NameChange
             | Self::LiveFeed
+            | Self::ApiTry
             | Self::Devices
             | Self::DeviceMails
             | Self::DataDownload

@@ -39,7 +39,8 @@ const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-sr
 const LANDING_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; \
      form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
-/// The policy of the sign-up form, whose script asks whether a name is free.
+/// The policy of the sign-up form, whose script asks whether a name is free, and of the API's page while it can
+/// send requests.
 const JOIN_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; \
      connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
@@ -1794,10 +1795,15 @@ pub(super) fn onward_page(address: &str) -> Response {
         .with_header("Refresh", format!("0; url={address}"))
 }
 
-/// The page of the API.
-pub(super) fn api_page(server: &str, main: &str) -> Response {
+/// The page of the API; `scripted` when it can send requests.
+pub(super) fn api_page(server: &str, main: &str, scripted: bool) -> Response {
     let header = format!("<h1>API</h1><p>Data of {}, as JSON.</p>", escape(server));
-    document("<!--server--> API", &header, main, "", 200)
+    let page = document("<!--server--> API", &header, main, "", 200);
+    if scripted {
+        page.with_policy(JOIN_POLICY)
+    } else {
+        page
+    }
 }
 
 fn data(csrf: &str) -> String {

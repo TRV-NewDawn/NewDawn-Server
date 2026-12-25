@@ -67,6 +67,52 @@ async fn server(on: bool) -> Harness {
     .await
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_page_sends_requests_while_that_is_on() {
+    let harness = server(true).await;
+    let addr = harness.auth_addr();
+    let policy = "content-security-policy";
+    let page = get(addr, "/api").await;
+    assert!(
+        page.header(policy)
+            .unwrap()
+            .contains("script-src 'self'; connect-src 'self';")
+    );
+    assert_eq!(page.body.matches("<script").count(), 1);
+    assert!(
+        page.body
+            .contains("curl &#39;https://trv.example.org/api/v1/status&#39;")
+    );
+    for language in ["JavaScript", "Python", "C#", "Rust"] {
+        assert!(
+            page.body
+                .contains(&format!("<summary>{language}</summary>"))
+        );
+    }
+    assert!(
+        page.body.contains("<option data-fields=\"[{"),
+        "{}",
+        page.body
+    );
+    assert!(!page.body.contains("/api/v1/live</option>"));
+    let script = get(addr, "/api/try.js").await;
+    assert_eq!(script.status, 200);
+    assert!(
+        script
+            .header("content-type")
+            .unwrap()
+            .starts_with("text/javascript")
+    );
+
+    let off = json!({"on": false, "features": ["api_try"]});
+    let _: Value = admin(&harness, "feature.set", off).await;
+    let page = get(addr, "/api").await;
+    assert_eq!(page.status, 200);
+    assert!(!page.header(policy).unwrap().contains("script-src"));
+    assert!(!page.body.contains("try.js") && !page.body.contains("Try it"));
+    assert_eq!(get(addr, "/api/try.js").await.status, 404);
+}
+
 async fn admin<T: serde::de::DeserializeOwned>(
     harness: &Harness,
     method: &str,

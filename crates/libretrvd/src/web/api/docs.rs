@@ -6,7 +6,7 @@ use serde_json::Value;
 
 use super::{
     AUTHORIZE, DEVICE, METADATA, PRIVATE_PER_MINUTE, PUBLIC_PER_MINUTE, REVOKE,
-    SEARCHES_PER_MINUTE, TOKEN, device, live,
+    SEARCHES_PER_MINUTE, TOKEN, device, examples, live,
 };
 use crate::server::Shared;
 use crate::web::page::{self, escape};
@@ -141,8 +141,9 @@ fn on(shared: &Shared, path: &str) -> bool {
 
 /// `GET /api`.
 pub(super) fn page(shared: &Shared) -> Response {
-    let public = PUBLIC.iter().filter(|(path, _)| on(shared, path));
-    let rows = public.map(|(path, what)| {
+    let public = || PUBLIC.iter().filter(|(path, _)| on(shared, path));
+    let tries = examples::section(shared, public().map(|(path, _)| *path));
+    let rows = public().map(|(path, what)| {
         format!("<tr><td data-label=\"Address\"><code>{path}</code></td><td data-label=\"What\">{what}</td></tr>")
     });
     let scopes = shared.api_scopes().into_iter().map(|scope| {
@@ -157,7 +158,7 @@ pub(super) fn page(shared: &Shared) -> Response {
         "<section id=\"public\"><h2>For everyone</h2>\
 <p>These answer a GET with JSON and need no key.</p>\
 <table><thead><tr><th scope=\"col\">Address</th><th scope=\"col\">What it gives</th></tr></thead>\
-<tbody>{}</tbody></table></section>\
+<tbody>{}</tbody></table></section>{tries}\
 <section id=\"private\"><h2>With a player&#39;s consent</h2>\
 <p>An app that the admin registered sends the player to <code>{AUTHORIZE}</code>. The player picks what the app may \
 see, and the app gets a token that reads only that. Send it as <code>Authorization: Bearer</code>.</p>\
@@ -192,7 +193,7 @@ its requests, its errors and how often it was past its limit. Send client_id and
         start = device::START,
         grant = device::GRANT,
     );
-    page::api_page(&shared.auth.name, &main)
+    page::api_page(&shared.auth.name, &main, !tries.is_empty())
 }
 
 #[cfg(test)]

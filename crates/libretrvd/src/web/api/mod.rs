@@ -3,6 +3,7 @@
 
 mod device;
 mod docs;
+mod examples;
 mod feed;
 pub(super) mod live;
 mod oauth;
@@ -212,6 +213,7 @@ async fn answer(shared: &Arc<Shared>, api: &Api, client: IpAddr, request: &Reque
     match path {
         "/api" => return docs::page(shared),
         METADATA => return oauth::metadata(shared, request),
+        examples::SCRIPT => return examples::script(shared).unwrap_or_else(not_found),
         _ => {}
     }
     let Ok(Ok(_turn)) = tokio::time::timeout(TURN_WAIT, api.turns.acquire()).await else {

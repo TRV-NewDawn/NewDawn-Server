@@ -24,6 +24,9 @@ gives general data alone.
 
 `/api` is a page for people who write apps, and `/api/v1/openapi.json` describes every answer.
 
+With the feature `api_try` on, the page `/api` of the site sends requests to the addresses that anyone may read, and shows
+each as curl, JavaScript, Python, C# and Rust. It asks for no key or token.
+
 ## For everyone
 
 | Address | What it gives |
