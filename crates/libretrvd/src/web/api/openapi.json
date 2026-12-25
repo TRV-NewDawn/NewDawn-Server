@@ -1596,6 +1596,74 @@
         ]
       }
     },
+    "/api/v1/live": {
+      "get": {
+        "summary": "The public events as they happen, as server-sent events",
+        "description": "Each event has its kind as its name, and JSON as its data. A program that sends Last-Event-ID, as browsers do by themselves, gets what it missed in the last hour. Rare drops and contests name only players whose profile is public and who are on the leaderboards.",
+        "responses": {
+          "200": {
+            "description": "It worked. The answer goes on until one side ends it.",
+            "content": {
+              "text/event-stream": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Something in the request is wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing, or this server has that part off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests or listeners; wait as Retry-After says.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "kinds",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Of rare_drop, contest_won, server_up and server_down those to tell of, with commas between; all without it."
+          },
+          {
+            "name": "Last-Event-ID",
+            "in": "header",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "The id of the last event that arrived."
+          }
+        ]
+      }
+    },
     "/api/v1/scopes": {
       "get": {
         "summary": "What an app may ask a player for",

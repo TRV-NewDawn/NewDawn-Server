@@ -16,6 +16,7 @@ mod join;
 pub(crate) mod launcher;
 mod launcher_account;
 mod looks;
+mod news_mail;
 pub(crate) mod open;
 mod page;
 pub(crate) mod pages;
@@ -36,7 +37,7 @@ use libretrv_store::auth::Login;
 use libretrv_store::{AccountId, NameRefusal};
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
-use tokio::sync::Semaphore;
+use tokio::sync::{OwnedSemaphorePermit, Semaphore};
 use tokio::time::Instant;
 use tracing::{debug, info, warn};
 use zeroize::Zeroizing;
@@ -136,8 +137,7 @@ pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
                     }
                     let (shared, web) = (Arc::clone(&shared), Arc::clone(&web));
                     shared.tracker.clone().spawn(async move {
-                        answer(&shared, &web, stream, peer).await;
-                        drop(permit);
+                        answer(&shared, &web, stream, peer, permit).await;
                     });
                 }
                 Err(error) => {
@@ -150,7 +150,13 @@ pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
     });
 }
 
-async fn answer(shared: &Arc<Shared>, web: &Web, mut stream: TcpStream, peer: SocketAddr) {
+async fn answer(
+    shared: &Arc<Shared>,
+    web: &Web,
+    mut stream: TcpStream,
+    peer: SocketAddr,
+    permit: OwnedSemaphorePermit,
+) {
     let mut head_only = false;
     let response = match http::read_request(&mut stream).await {
         Ok(request) => {
@@ -158,6 +164,18 @@ async fn answer(shared: &Arc<Shared>, web: &Web, mut stream: TcpStream, peer: So
             let client = client_address(peer.ip(), &request, &shared.auth.trusted_proxies);
             let response = if shared.moderation.denies(client) {
                 Response::text(403, "this address is blocked")
+            } else if request.method == Method::Get
+                && request.path == api::live::PATH
+                && api::live::on(shared)
+            {
+                match api::live::open(shared, &web.api, client, &request).await {
+                    Ok(listener) => {
+                        // It stays long, and has a limit of its own.
+                        drop(permit);
+                        return listener.run(stream).await;
+                    }
+                    Err(refused) => refused.with_header("Access-Control-Allow-Origin", "*"),
+                }
             } else {
                 route(shared, web, client, &request).await
             };
@@ -201,6 +219,10 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
     match (request.method, request.path.as_str()) {
         (Method::Post, "/auth/v1_2") => {
             login(shared, web, client, &Form::parse(&request.body)).await
+        }
+        // Mail programs post it by themselves, from anywhere.
+        (Method::Get | Method::Post, crate::mailing::STOP) => {
+            news_mail::stop(shared, request).await
         }
         (Method::Post, _) if from_elsewhere(request) => {
             Response::text(403, "this form came from another site")
@@ -290,6 +312,7 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             | "/name"
             | "/data"
             | "/privacy"
+            | "/news-mail"
             | "/apps/withdraw"
             | "/devices/end"
             | "/delete"

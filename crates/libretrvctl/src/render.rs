@@ -2567,6 +2567,55 @@ pub(crate) fn watch_list(
     Ok(())
 }
 
+/// `mod links`.
+pub(crate) fn links(out: &mut dyn Write, map: &libretrv_admin::links::LinkMap) -> io::Result<()> {
+    use libretrv_admin::links::LinkKind;
+    if map.links.is_empty() {
+        writeln!(out, "no links")?;
+    } else {
+        let who = |id: u64| {
+            let found = map.accounts.iter().find(|one| one.account.id.0 == id);
+            found.map_or_else(
+                || format!("#{id}"),
+                |one| {
+                    let banned = if one.banned { " (banned)" } else { "" };
+                    format!("{}{banned}", one.account)
+                },
+            )
+        };
+        let mut table = Table::new(["ACCOUNT", "LINK", "TIMES", "ACCOUNT"]).right_aligned(&[2]);
+        for link in &map.links {
+            let kind = match link.kind {
+                LinkKind::Address => "shares addresses with",
+                LinkKind::Invite => "invited",
+                LinkKind::Gifts => "gave for nothing to",
+            };
+            table.row([
+                who(link.from),
+                kind.to_owned(),
+                link.count.to_string(),
+                who(link.to),
+            ]);
+        }
+        table.write(out)?;
+        writeln!(
+            out,
+            "a hint, not proof: families and friends have these too"
+        )?;
+    }
+    if map.left_out > 0 {
+        writeln!(out, "{} linked accounts more, not shown", map.left_out)?;
+    }
+    if map.crowded > 0 {
+        writeln!(
+            out,
+            "{} addresses passed over: more than {} accounts used each",
+            map.crowded, map.address_accounts_max
+        )?;
+    }
+    Ok(())
+}
+
 /// `mod watch ACCOUNT`.
 pub(crate) fn watch_show(
     out: &mut dyn Write,
@@ -2795,6 +2844,186 @@ pub(crate) fn bug(out: &mut dyn Write, bug: &libretrv_admin::results::BugReport)
         }
     }
     Ok(())
+}
+
+/// `mail to` and `mail news`, before they are sent.
+pub(crate) fn mail_preview(
+    out: &mut dyn Write,
+    mail: &libretrv_admin::mailing::MailPreview,
+) -> io::Result<()> {
+    writeln!(out, "not sent; it would go to {}", mail.receivers)?;
+    writeln!(out, "Subject: {}\n\n{}", mail.subject, mail.text.trim_end())
+}
+
+/// The other `mail` verbs.
+pub(crate) fn mailings(
+    out: &mut dyn Write,
+    mailings: &libretrv_admin::mailing::Mailings,
+) -> io::Result<()> {
+    writeln!(
+        out,
+        "{} get news by mail; one goes out every {} seconds, at most {} a day",
+        mailings.receivers, mailings.pause_seconds, mailings.per_day
+    )?;
+    if mailings.mailings.is_empty() {
+        return Ok(());
+    }
+    let header = [
+        "ID",
+        "STARTED (UTC)",
+        "BY",
+        "TITLE",
+        "SENT",
+        "WAITING",
+        "FAILED",
+        "NOT SENT",
+        "STOPPED",
+    ];
+    let mut table = Table::new(header).right_aligned(&[0, 4, 5, 6, 7]);
+    for one in &mailings.mailings {
+        table.row([
+            one.id.to_string(),
+            one.at.to_string(),
+            one.by.clone(),
+            one.title.clone(),
+            one.sent.to_string(),
+            one.waiting.to_string(),
+            one.failed.to_string(),
+            one.left.to_string(),
+            if one.stopped { "yes" } else { "no" }.to_owned(),
+        ]);
+    }
+    table.write(out)
+}
+
+/// The `webhook` verbs.
+pub(crate) fn webhooks(
+    out: &mut dyn Write,
+    list: &libretrv_admin::webhooks::Webhooks,
+) -> io::Result<()> {
+    use libretrv_admin::webhooks::HookFormat;
+    if let Some(secret) = &list.secret {
+        writeln!(out, "secret (shown only now): {secret}")?;
+    }
+    if list.webhooks.is_empty() {
+        writeln!(out, "no webhooks")?;
+    } else {
+        let header = [
+            "ID",
+            "NAME",
+            "HOST",
+            "FORMAT",
+            "KINDS",
+            "STATE",
+            "LAST TOLD",
+        ];
+        let mut table = Table::new(header).right_aligned(&[0]);
+        for hook in &list.webhooks {
+            table.row([
+                hook.id.to_string(),
+                hook.name.clone(),
+                hook.host.clone(),
+                match hook.format {
+                    HookFormat::Json => "json",
+                    HookFormat::Discord => "discord",
+                }
+                .to_owned(),
+                hook.kinds.join(","),
+                match (hook.on, hook.why.is_empty()) {
+                    (true, true) => "on".to_owned(),
+                    (true, false) => format!("on, {} tries failed: {}", hook.tries, hook.why),
+                    (false, true) => "off".to_owned(),
+                    (false, false) => format!("off: {}", hook.why),
+                },
+                hook.sent
+                    .map_or_else(|| "never".to_owned(), |at| at.to_string()),
+            ]);
+        }
+        table.write(out)?;
+    }
+    writeln!(out, "kinds: {}", list.kinds.join(" "))
+}
+
+/// `webhook test`.
+pub(crate) fn webhook_tested(
+    out: &mut dyn Write,
+    tested: &libretrv_admin::webhooks::WebhookTested,
+) -> io::Result<()> {
+    if tested.ok {
+        writeln!(out, "it took the test")
+    } else {
+        writeln!(out, "it did not take the test: {}", tested.why)
+    }
+}
+
+/// The `schedule` verbs.
+pub(crate) fn schedule(
+    out: &mut dyn Write,
+    schedule: &libretrv_admin::schedule::Schedule,
+) -> io::Result<()> {
+    use libretrv_admin::schedule::{Repeat, RunOutcome};
+    if schedule.tasks.is_empty() {
+        writeln!(out, "nothing is planned")?;
+    } else {
+        let header = [
+            "ID",
+            "NAME",
+            "DOES",
+            "WITH",
+            "NEXT",
+            "ZONE",
+            "REPEATS",
+            "RIGHTS OF",
+        ];
+        let mut table = Table::new(header).right_aligned(&[0]);
+        for task in &schedule.tasks {
+            table.row([
+                task.id.to_string(),
+                task.name.clone(),
+                task.method.clone(),
+                task.params.to_string(),
+                match (&task.next_there, task.paused) {
+                    (Some(next), _) => next.clone(),
+                    (None, true) => "paused".to_owned(),
+                    (None, false) => "over".to_owned(),
+                },
+                task.zone.clone(),
+                match task.repeat {
+                    Repeat::Once => "no",
+                    Repeat::Daily => "daily",
+                    Repeat::Weekly => "weekly",
+                }
+                .to_owned(),
+                task.author.clone(),
+            ]);
+        }
+        table.write(out)?;
+    }
+    if schedule.log.is_empty() {
+        return Ok(());
+    }
+    writeln!(out)?;
+    let mut table = Table::new(["DUE (UTC)", "TASK", "DOES", "CAME OF IT"]);
+    for run in &schedule.log {
+        let outcome = match run.outcome {
+            RunOutcome::Ran => "ran",
+            RunOutcome::Waiting => "waits for a second admin",
+            RunOutcome::Failed => "failed",
+            RunOutcome::Skipped => "skipped",
+            RunOutcome::Unknown => "not known, the server stopped",
+        };
+        table.row([
+            run.due.to_string(),
+            run.name.clone(),
+            run.method.clone(),
+            if run.why.is_empty() {
+                outcome.to_owned()
+            } else {
+                format!("{outcome}: {}", run.why)
+            },
+        ]);
+    }
+    table.write(out)
 }
 
 /// `mod appeals`.

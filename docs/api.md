@@ -24,6 +24,9 @@ gives general data alone.
 
 `/api` is a page for people who write apps, and `/api/v1/openapi.json` describes every answer.
 
+With the feature `api_try` on, the page `/api` of the site sends requests to the addresses that anyone may read, and shows
+each as curl, JavaScript, Python, C# and Rust. It asks for no key or token.
+
 ## For everyone
 
 | Address | What it gives |
@@ -47,6 +50,7 @@ gives general data alone.
 | `/api/v1/events` | The seasons, events, bonuses, merchants' visits and sales that are on or start within `days` (30, at most 90) |
 | `/api/v1/news` | The news and patch notes an admin wrote, the newest first, each with its first words. There as long as the API is on |
 | `/api/v1/news/{id}` | One of those with its whole text: plain text in which `# ` and `## ` start headings, `- ` list items and `[words](address)` is a link, which may lead to a page of this site |
+| `/api/v1/live` | Rare drops, contests won and the server's state [as they happen](#live) |
 | `/api/v1/scopes` | What an app may ask a player for |
 
 The long lists take `page` and `per_page` as a leaderboard does.
@@ -66,6 +70,31 @@ and has this part, the server looks at the prices every hour and keeps them for 
 its item, whatever its stats. Vault clubs are not listed. A contest has its winners a short while after it ends; the
 contest of clubs is left out, since the server keeps its members' places and not the club's. Past contests are kept for good
 since the update that began to keep them, and from up to four weeks before it.
+
+### Live
+
+With the feature `live_feed` on, `/api/v1/live` stays open and tells what happens, as
+[server-sent events](https://html.spec.whatwg.org/multipage/server-sent-events.html):
+
+```
+id: 1800036000000000
+event: rare_drop
+data: {"at":"2027-01-15T18:00:00Z","details":{"item":"item/example","item_name":"Example","source":"..."},"kind":"rare_drop","player":{"id":7,"name":"Rick"}}
+```
+
+The kinds are `rare_drop`, `contest_won`, `server_up` and `server_down`; `?kinds=rare_drop,contest_won` picks some. Rare
+drops come while the part `players` is on, contests with `winners` and the server's state with `status`. Only players whose
+profile is public and who are on the leaderboards are named, and the events of others are left out.
+
+```js
+const feed = new EventSource('https://trv.example.org/api/v1/live');
+feed.addEventListener('rare_drop', (event) => console.log(JSON.parse(event.data)));
+```
+
+Every 20 seconds a line with a colon alone says that the connection is alive. Who connects again with `Last-Event-ID`, as
+browsers do by themselves, gets what it missed in the last hour; so `server_down` arrives once the server is up again. An
+address may have 4 of them open and all together 200. The server ends one that does not read for 10 seconds, or when the feed
+is switched off.
 
 ## With a player's consent
 

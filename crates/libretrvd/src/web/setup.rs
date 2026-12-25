@@ -127,6 +127,8 @@ pub(crate) struct WebSignUps {
     pub(crate) two_factor: Steps,
     /// Told of each mail queued ([`crate::post`]).
     pub(crate) queued: Notify,
+    /// Told of each mailing started ([`crate::mailing`]).
+    pub(crate) news: Notify,
     to_one: [PerAddress<[u8; 32]>; 2],
     in_all: [PerAddress<()>; 2],
     back: [PerAddress<AccountId>; 2],
@@ -143,6 +145,7 @@ impl WebSignUps {
             tests: Proofs::default(),
             two_factor: Steps::default(),
             queued: Notify::new(),
+            news: Notify::new(),
             to_one: [
                 PerAddress::new(Duration::from_secs(60), TO_ONE_PER_MINUTE),
                 PerAddress::new(DAY, TO_ONE_PER_DAY),

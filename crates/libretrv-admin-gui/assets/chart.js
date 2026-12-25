@@ -6,7 +6,7 @@ const TOP = 12;
 const FOOT = 26;
 const SVG = 'http://www.w3.org/2000/svg';
 
-function svg(tag, attrs = {}, ...children) {
+export function svg(tag, attrs = {}, ...children) {
   const node = document.createElementNS(SVG, tag);
   for (const [key, value] of Object.entries(attrs)) node.setAttribute(key, value);
   node.append(...children);

@@ -427,8 +427,8 @@ dialog::backdrop { background: rgb(8 20 15 / .55); }
 }
 
 /* Charts */
-:root { --chart-0: #0f8a63; --chart-1: #b85a14; }
-@media (prefers-color-scheme: dark) { :root { --chart-0: #1fa07a; --chart-1: #d4752a; } }
+:root { --chart-0: #0f8a63; --chart-1: #b85a14; --chart-2: #5a55b5; }
+@media (prefers-color-scheme: dark) { :root { --chart-0: #1fa07a; --chart-1: #d4752a; --chart-2: #9a94ea; } }
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; align-items: start; }
 .chart { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
 .charts + .hint { margin-top: 12px; }
@@ -444,11 +444,26 @@ dialog::backdrop { background: rgb(8 20 15 / .55); }
 .plot .line, .key path { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
 .plot .line.s0, .key.s0 path { stroke: var(--chart-0); }
 .plot .line.s1, .key.s1 path { stroke: var(--chart-1); stroke-dasharray: 5 4; }
+.key.s2 path { stroke: var(--chart-2); stroke-dasharray: 1 4; }
+.links .plot { overflow-x: auto; }
+.links .plot svg { width: 100%; min-width: 620px; height: auto; }
+.links .line { stroke-width: 2; }
+.links .s0 .line { stroke: var(--chart-0); }
+.links .s1 .line { stroke: var(--chart-1); stroke-dasharray: 7 5; }
+.links .s2 .line { stroke: var(--chart-2); stroke-dasharray: 1 5; }
+.links .s1 .arrow { fill: var(--chart-1); }
+.links .s2 .arrow { fill: var(--chart-2); }
+.links .account { cursor: pointer; }
+.links .account circle, .links .account rect { fill: var(--ink-2); stroke: var(--panel); stroke-width: 2; }
+.links .banned rect { fill: var(--bad); }
+.links .chosen circle, .links .chosen rect { stroke: var(--lamp); stroke-width: 4; }
+.links .account text { fill: var(--ink); paint-order: stroke; stroke: var(--panel); stroke-width: 3; }
 .plot .dot { stroke: var(--panel); stroke-width: 2; }
 .plot .dot.s0 { fill: var(--chart-0); }
 .plot .dot.s1 { fill: var(--chart-1); }
 @media (forced-colors: active) {
   .plot text { fill: CanvasText; }
   .plot .line, .key path { stroke: CanvasText; }
-  .plot .dot { fill: CanvasText; }
+  .plot .dot, .links .arrow, .links .account circle, .links .account rect { fill: CanvasText; }
+  .links .account text { stroke: Canvas; }
 }

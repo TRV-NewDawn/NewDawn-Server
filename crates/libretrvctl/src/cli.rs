@@ -307,6 +307,15 @@ pub enum Command {
     /// List the Marketplace's listings, or cancel one.
     #[command(subcommand)]
     Market(MarketCommand),
+    /// Write a mail to one player, or news to all who agreed to it.
+    #[command(subcommand)]
+    Mail(WriteCommand),
+    /// Tell other programs what happens on the server.
+    #[command(subcommand)]
+    Webhook(WebhookCommand),
+    /// Plan something for later, once or again and again, and read what ran.
+    #[command(subcommand)]
+    Schedule(ScheduleCommand),
     /// Read the audit log.
     #[command(subcommand)]
     Audit(AuditCommand),
@@ -639,6 +648,12 @@ pub enum ModCommand {
         /// The accounts reviewed since their last signal too.
         #[arg(long, conflicts_with = "account")]
         all: bool,
+    },
+    /// List what accounts have in common: addresses, invites and one-sided trades. A hint, not proof.
+    Links {
+        /// Only what is within two steps of this account.
+        #[arg(value_parser = quiet::<AccountRef>())]
+        account: Option<AccountRef>,
     },
     /// List the largest gains of an item from play, beside what the other accounts gained of it.
     Gains {
@@ -1734,6 +1749,239 @@ pub enum FeatureCommand {
         /// Their names, as `feature list` shows them.
         #[arg(value_name = "FEATURE", required = true, value_parser = quiet::<Feature>())]
         features: Vec<Feature>,
+    },
+}
+
+/// `mail` verbs.
+#[derive(Debug, Subcommand)]
+pub enum WriteCommand {
+    /// Show a mail to one player; with --yes send it to the address they confirmed.
+    To {
+        /// The account.
+        #[arg(value_parser = quiet::<AccountRef>())]
+        account: AccountRef,
+        /// What it is about, quoted.
+        title: String,
+        /// Its text, quoted, a paragraph for each line.
+        text: String,
+        /// Send it.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Show a mail to all who agreed to news, and how many they are; with --receivers send it.
+    News {
+        /// What it is about, quoted.
+        title: String,
+        /// Its text, quoted, a paragraph for each line.
+        text: String,
+        /// Send it to that many: the number shown without this. Refused when it is another by now.
+        #[arg(long, value_name = "N")]
+        receivers: Option<u32>,
+    },
+    /// List the mailings and how far each is.
+    List,
+    /// Send no more mails of a mailing.
+    Stop {
+        /// The mailing's id (`mail list`).
+        id: u64,
+    },
+}
+
+/// `webhook` verbs.
+#[derive(Debug, Subcommand)]
+pub enum WebhookCommand {
+    /// Show the webhooks, how each does, and the kinds of events there are.
+    List,
+    /// Add a webhook. Its https address is read from the input, and its secret is shown once.
+    Add {
+        /// What it is called.
+        name: String,
+        /// The kinds of events it is told of, with commas between them.
+        #[arg(long, value_delimiter = ',', required = true)]
+        kinds: Vec<String>,
+        /// How it is told.
+        #[arg(long, value_enum, default_value = "json")]
+        format: HookFormatArg,
+    },
+    /// Change a webhook. An address in the input replaces the one it has; an empty line keeps that.
+    Edit {
+        /// The webhook's id.
+        id: u64,
+        /// What it is called.
+        name: String,
+        /// The kinds of events it is told of, with commas between them.
+        #[arg(long, value_delimiter = ',', required = true)]
+        kinds: Vec<String>,
+        /// How it is told.
+        #[arg(long, value_enum)]
+        format: HookFormatArg,
+    },
+    /// Give a webhook another secret, shown once. The one before stops at once.
+    Secret {
+        /// The webhook's id.
+        id: u64,
+    },
+    /// Tell a webhook what happens from now on.
+    On {
+        /// The webhook's id.
+        id: u64,
+    },
+    /// Tell a webhook nothing more.
+    Off {
+        /// The webhook's id.
+        id: u64,
+    },
+    /// Send a webhook a test.
+    Test {
+        /// The webhook's id.
+        id: u64,
+    },
+    /// Forget a webhook.
+    Delete {
+        /// The webhook's id.
+        id: u64,
+    },
+}
+
+/// How a webhook is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum HookFormatArg {
+    /// The event as JSON.
+    Json,
+    /// A message as Discord takes it.
+    Discord,
+}
+
+/// `schedule` verbs.
+#[derive(Debug, Subcommand)]
+pub enum ScheduleCommand {
+    /// Show the planned tasks and the last runs.
+    List,
+    /// Plan a task: `schedule add Evening --at 2027-01-15T18:00 --zone Europe/Lisbon say Hello`.
+    Add {
+        #[command(flatten)]
+        when: TaskWhen,
+        #[command(subcommand)]
+        what: TaskArg,
+    },
+    /// Give a task another name, time and work; it runs with your rights from then.
+    Edit {
+        /// The task's id.
+        id: u64,
+        #[command(flatten)]
+        when: TaskWhen,
+        #[command(subcommand)]
+        what: TaskArg,
+    },
+    /// Let a task rest.
+    Pause {
+        /// The task's id.
+        id: u64,
+    },
+    /// Let a task go on with its next time.
+    Resume {
+        /// The task's id.
+        id: u64,
+    },
+    /// Forget a task.
+    Delete {
+        /// The task's id.
+        id: u64,
+    },
+}
+
+/// A task's name and time.
+#[derive(Debug, clap::Args)]
+pub struct TaskWhen {
+    /// What it is called.
+    pub name: String,
+    /// When it runs first, by the clock of the time zone: 2027-01-15T18:00.
+    #[arg(long, value_name = "TIME")]
+    pub at: String,
+    /// The time zone, such as Europe/Lisbon.
+    #[arg(long, value_name = "ZONE")]
+    pub zone: String,
+    /// How often it runs.
+    #[arg(long, value_enum, default_value = "once")]
+    pub repeat: RepeatArg,
+}
+
+/// How often a task runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum RepeatArg {
+    /// At its time alone.
+    Once,
+    /// Every day at that time.
+    Daily,
+    /// Every week on that weekday and time.
+    Weekly,
+}
+
+/// What a task does.
+#[derive(Debug, Subcommand)]
+pub enum TaskArg {
+    /// Put a line in every player's chat, or in one world's.
+    Say {
+        /// The line, quoted.
+        #[arg(value_parser = quiet::<ChatText>())]
+        text: ChatText,
+        /// Only this world's players (id or name).
+        #[arg(long)]
+        world: Option<WorldRef>,
+    },
+    /// Start a challenge.
+    Challenge {
+        /// Its key, e.g. candy_quest (`challenge show` lists the rotation).
+        key: String,
+        /// How long it runs, 1 to 120; 20 without it.
+        #[arg(long, value_name = "N")]
+        minutes: Option<u32>,
+    },
+    /// Stop the challenge.
+    ChallengeStop,
+    /// Open a PvP match.
+    Pvp {
+        /// Its mode: dm_10, dm_2, teamdm_3v3 or teamdm_5v5.
+        mode: String,
+        /// A PvP map of the dungeon archive.
+        #[arg(long, value_name = "MAP")]
+        map: Option<String>,
+        /// The kills that win, 1 to 500.
+        #[arg(long, value_name = "N")]
+        kills: Option<u32>,
+        /// The longest play, 1 to 60 minutes.
+        #[arg(long, value_name = "N")]
+        minutes: Option<u32>,
+    },
+    /// Turn PvP in a world on or off.
+    WorldPvp {
+        /// The world, by id or name.
+        world: WorldRef,
+        #[arg(value_enum, value_name = "on|off")]
+        state: OnOff,
+    },
+    /// Give every player a gift.
+    Gift {
+        /// Each stack, PREFAB or PREFAB:COUNT.
+        #[arg(required = true, value_name = "PREFAB[:COUNT]")]
+        items: Vec<String>,
+        /// Its text, the end of an `$AdHocClaim_` text.
+        #[arg(long)]
+        text: Option<String>,
+        /// The days it waits, 1 to 365.
+        #[arg(long, value_name = "DAYS")]
+        days: Option<u32>,
+    },
+    /// Open or close sign-ups.
+    SignUp {
+        #[arg(value_enum)]
+        mode: SignupArg,
+    },
+    /// Restart the server after a countdown.
+    Restart {
+        /// How long before it players are warned, at least 60; 300 without it.
+        #[arg(long, value_name = "N")]
+        seconds: Option<u32>,
     },
 }
 

@@ -44,7 +44,8 @@ const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-sr
 const LANDING_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; \
      form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
-/// The policy of the sign-up form, whose script asks whether a name is free.
+/// The policy of the sign-up form, whose script asks whether a name is free, and of the API's page while it can
+/// send requests.
 const JOIN_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; \
      connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
@@ -338,6 +339,8 @@ pub(super) struct Overview {
     pub(super) invites: Option<Invites>,
     /// Its passkeys, while they are on.
     pub(super) passkeys: Vec<PasskeyRow>,
+    /// Whether it agreed to news by mail.
+    pub(super) news_mail: bool,
     /// When it is erased, as its player asked.
     pub(super) erased_at: Option<OffsetDateTime>,
 }
@@ -1587,11 +1590,50 @@ fn email(view: &Overview, csrf: &str, notice: &Notice) -> String {
     };
     format!(
         "<section id=\"email\"><h2>Email</h2>{now}{}<details class=\"change\"{}>{}\
-<form method=\"post\" action=\"/email\">{csrf}{}<button>Mail me a code</button></form></details></section>",
+<form method=\"post\" action=\"/email\">{csrf}{}<button>Mail me a code</button></form></details>{}</section>",
         proof.unwrap_or_default(),
         open(refused),
         unfolds(label),
         fields.collect::<String>(),
+        news_mail(view, csrf),
+    )
+}
+
+/// The player's choice to get news by mail, once it has an address.
+fn news_mail(view: &Overview, csrf: &str) -> String {
+    if !view.has(Feature::PlayerMail) || view.email.is_none() {
+        return String::new();
+    }
+    let on = if view.news_mail { " checked" } else { "" };
+    format!(
+        "<form method=\"post\" action=\"/news-mail\">{csrf}\
+<fieldset class=\"scopes\"><legend>News by mail</legend><ul><li>\
+<input type=\"checkbox\" id=\"news\" name=\"news\" value=\"1\"{on}>\
+<label for=\"news\">Mail me news about this server</label></li></ul></fieldset>\
+<p class=\"hint\">Each mail has a link that ends it.</p><button>Save</button></form>"
+    )
+}
+
+/// The page of a news mail's link, which ends the news of who has `key`; once that is `done` it says so.
+pub(super) fn stop_news_page(key: &str, done: bool) -> Response {
+    let main = if done {
+        "<section><p>You get no more news by mail. You can turn it on again on your account page.</p>\
+<p><a href=\"/\">Go to the front page</a></p></section>"
+            .to_owned()
+    } else {
+        format!(
+            "<section><p>You agreed to news by mail on your account page.</p>\
+<form method=\"post\" action=\"{}?key={}\"><button>Mail me no more news</button></form></section>",
+            crate::mailing::STOP,
+            escape(key)
+        )
+    };
+    signed_out(
+        "<!--server-->: news by mail",
+        "News by mail",
+        &main,
+        "",
+        200,
     )
 }
 
@@ -1848,10 +1890,15 @@ pub(super) fn onward_page(address: &str) -> Response {
         .with_header("Refresh", format!("0; url={address}"))
 }
 
-/// The page of the API.
-pub(super) fn api_page(server: &str, main: &str) -> Response {
+/// The page of the API; `scripted` when it can send requests.
+pub(super) fn api_page(server: &str, main: &str, scripted: bool) -> Response {
     let header = format!("<h1>API</h1><p>Data of {}, as JSON.</p>", escape(server));
-    document("<!--server--> API", &header, main, "", 200)
+    let page = document("<!--server--> API", &header, main, "", 200);
+    if scripted {
+        page.with_policy(JOIN_POLICY)
+    } else {
+        page
+    }
 }
 
 fn data(csrf: &str) -> String {

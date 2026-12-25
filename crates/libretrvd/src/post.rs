@@ -4,8 +4,10 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use libretrv_admin::{AdminError, Feature, to_result};
 use libretrv_store::auth::{Login, digest, is_email};
 use libretrv_store::known_devices::NewDevice;
+use libretrv_store::mailings::ADMIN_MAIL;
 use libretrv_store::{AccountId, DueMail, Store, StoreError};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -281,12 +283,39 @@ impl Shared {
         sent
     }
 
-    async fn deliver(&self, mail: Mail) -> Result<(), String> {
+    pub(crate) async fn deliver(&self, mail: Mail) -> Result<(), String> {
         let Some(mailer) = self.web_sign_ups.setup().mailer else {
             return Err("no mail server is set".to_owned());
         };
         let host = self.auth.public_host.as_deref();
         mailer.send(&self.auth.name, host, mail).await
+    }
+
+    /// What is queued of a mail that an admin writes to one player.
+    pub(crate) fn words_to_one(&self, title: &str, text: &str) -> Result<String, AdminError> {
+        to_result(&Words {
+            title: title.to_owned(),
+            lines: crate::mailing::paragraphs(text),
+            unasked: crate::mailing::TO_ONE.to_owned(),
+            device_link: None,
+        })
+        .map(|words| words.to_string())
+    }
+
+    /// Whether `due`, which an admin wrote, may still go: the feature is on and the address is the player's.
+    async fn still_theirs(&self, due: &DueMail) -> Result<bool, String> {
+        let (Some(account), true) = (due.account, self.feature_on(Feature::PlayerMail)) else {
+            return Ok(false);
+        };
+        let now = self
+            .store
+            .call(move |store| store.auth().email(account))
+            .await;
+        match now {
+            Ok(Ok(now)) => Ok(now.as_ref() == Some(&due.to)),
+            Ok(Err(error)) => Err(error.to_string()),
+            Err(_) => Err("the store is gone".to_owned()),
+        }
     }
 
     /// Mails `news` about `account` to `to`, or to the address it proved, if it has one.
@@ -384,6 +413,7 @@ impl Shared {
         };
         let link = format!("{}/reset#{}", site.trim_end_matches('/'), *token);
         Ok(Some(Mail {
+            unsubscribe: None,
             to: due.to.clone(),
             title: "sign in again".to_owned(),
             lines: vec![
@@ -405,7 +435,7 @@ impl Shared {
         let Some((link, to)) = new.mail else {
             return;
         };
-        let on = self.feature_on(libretrv_admin::Feature::DeviceMails);
+        let on = self.feature_on(Feature::DeviceMails);
         if !on || !self.mails_back() || !self.web_sign_ups.count_device(account) {
             return;
         }
@@ -473,6 +503,9 @@ impl Shared {
         if due.kind == WAY_BACK {
             return self.way_back(due).await;
         }
+        if due.kind == ADMIN_MAIL && !self.still_theirs(due).await? {
+            return Ok(None);
+        }
         let words: Words = serde_json::from_str(&due.content).map_err(|e| e.to_string())?;
         let link = match words.device_link {
             None => None,
@@ -484,6 +517,7 @@ impl Shared {
             }
         };
         Ok(Some(Mail {
+            unsubscribe: None,
             to: due.to.clone(),
             title: words.title,
             lines: words.lines,
@@ -551,6 +585,13 @@ impl Shared {
 
     async fn prune_mails(&self) {
         let now = OffsetDateTime::now_utc();
+        let mailings = self
+            .store
+            .call(move |store| store.mailings().prune(now))
+            .await;
+        if let Ok(Err(error)) = mailings {
+            warn!(%error, "old mailings were not dropped");
+        }
         match self.store.call(move |store| store.mails().prune(now)).await {
             Ok(Ok(0)) | Err(_) => {}
             Ok(Ok(rows)) => info!(rows, "the notes of old mails were dropped"),

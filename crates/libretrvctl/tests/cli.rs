@@ -396,6 +396,44 @@ impl AdminBackend for Fake {
                 },
                 gained: 12_119_650,
             }),
+            Request::MailPreview(_) => Ok(json!({
+                "receivers": 3, "subject": "Zq: Hi", "text": "Hello\n",
+            })),
+            Request::MailSend(_) => Ok(json!({
+                "receivers": 3, "per_day": 500, "pause_seconds": 30,
+                "mailings": [{
+                    "id": 1, "title": "Hi", "text": "Hello", "at": at(1_000_000_000), "by": "admin Rick",
+                    "stopped": false, "waiting": 3, "sent": 0, "failed": 0, "left": 0,
+                }],
+            })),
+            Request::WatchLinks(_) => Ok(json!({
+                "accounts": [
+                    {"account": {"id": 1, "name": "Rick"}, "banned": false},
+                    {"account": {"id": 2, "name": "Morty"}, "banned": true},
+                ],
+                "links": [{"from": 1, "to": 2, "kind": "gifts", "count": 4}],
+                "left_out": 3, "crowded": 0, "address_accounts_max": 8, "gifts_min": 3, "gift_days": 90,
+            })),
+            Request::WebhookList | Request::WebhookSave(_) => Ok(json!({
+                "webhooks": [{
+                    "id": 1, "name": "Zq", "host": "hooks.example.org", "format": "discord",
+                    "kinds": ["rare_drop"], "by": "uid 0", "on": true, "sent": null, "tries": 2,
+                    "next": at(1_000_000_000), "why": "it answered 500",
+                }],
+                "kinds": ["rare_drop", "server_up"], "secret": "whsec_enE=",
+            })),
+            Request::ScheduleList | Request::ScheduleSave(_) => Ok(json!({
+                "now": at(1_000_000_000),
+                "tasks": [{
+                    "id": 1, "name": "Zq", "method": "server.say", "params": {"text": "hi"},
+                    "at": "2027-01-15T18:00", "zone": "Europe/Lisbon", "repeat": "weekly", "paused": false,
+                    "next": at(1_800_000_000), "next_there": "2027-01-15 18:00 +00:00", "author": "Rick",
+                }],
+                "log": [{
+                    "task": 1, "name": "Zq", "method": "server.say", "due": at(1_000_000_000),
+                    "outcome": "skipped", "why": "the server was down at its time",
+                }],
+            })),
             other => Err(AdminError::internal(format!(
                 "fake backend does not handle {}",
                 other.method()
@@ -1507,5 +1545,110 @@ async fn account_collections_switch() {
     };
     assert_eq!(all.mode, libretrv_admin::CollectionsMode::All);
     assert_eq!(earned.mode, libretrv_admin::CollectionsMode::Earned);
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn mail_is_shown_before_it_is_sent() {
+    let h = Harness::start().await;
+    for shown in [
+        &["mail", "news", "Hi", "Hello"][..],
+        &["mail", "to", "7", "Hi", "Hello"],
+    ] {
+        let shown = h.run(shown).await;
+        assert_eq!(shown.code, EXIT_OK, "{}", shown.err);
+        assert!(shown.out.contains("not sent; it would go to 3"));
+    }
+    let news = ["mail", "news", "Hi", "Hello", "--receivers", "3"];
+    let sent = h.run(&news).await;
+    assert_eq!(sent.code, EXIT_OK, "{}", sent.err);
+    assert!(sent.out.contains("admin Rick"), "{}", sent.out);
+    h.run(&["mail", "to", "7", "Hi", "Hello", "--yes"]).await;
+    let seen = h.seen();
+    assert!(matches!(
+        seen.as_slice(),
+        [
+            Request::MailPreview(_),
+            Request::MailPreview(_),
+            Request::MailSend(news),
+            Request::MailSend(one),
+        ] if news.receivers == Some(3) && one.account.is_some()
+    ));
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn links_are_a_hint() {
+    let h = Harness::start().await;
+    let shown = h.run(&["mod", "links", "1"]).await;
+    assert_eq!(shown.code, EXIT_OK, "{}", shown.err);
+    for part in [
+        "gave for nothing to",
+        "(banned)",
+        "not proof",
+        "3 linked accounts more",
+    ] {
+        assert!(shown.out.contains(part), "{part}: {}", shown.out);
+    }
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn webhook_reads_its_address_from_the_input() {
+    let h = Harness::start().await;
+    let add = ["webhook", "add", "Zq", "--kinds", "rare_drop,server_up"];
+    let address = "https://hooks.example.org/zq-token";
+    let added = h.run_with(&add, format!("{address}\n"), false).await;
+    assert_eq!(added.code, EXIT_OK, "{}", added.err);
+    assert!(added.out.contains("whsec_enE=") && added.out.contains("2 tries failed"));
+    assert!(!added.out.contains("zq-token") && !added.err.contains("zq-token"));
+    assert_eq!(h.run_with(&add, "\n", false).await.code, EXIT_USAGE);
+    let edit = ["webhook", "edit", "1", "Zq", "--kinds", "server_up"];
+    assert_eq!(h.run_with(&edit, "\n", false).await.code, EXIT_USAGE);
+    let edit = [&edit[..], &["--format", "discord"]].concat();
+    assert_eq!(h.run_with(&edit, "\n", false).await.code, EXIT_OK);
+    let seen = h.seen();
+    let [Request::WebhookSave(made), Request::WebhookSave(kept)] = seen.as_slice() else {
+        panic!("unexpected requests {seen:?}");
+    };
+    assert_eq!(made.url.as_ref().unwrap().0, address);
+    assert_eq!(made.kinds, ["rare_drop", "server_up"]);
+    assert_eq!((kept.id, &kept.url), (Some(1), &None));
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn schedule_plans_what_another_method_does() {
+    let h = Harness::start().await;
+    let when = ["--at", "2027-01-15T18:00", "--zone", "Europe/Lisbon"];
+    let with = |more: &[&'static str]| [&["schedule", "add", "Zq"][..], &when, more].concat();
+    let added = h.run(&with(&["--repeat", "weekly", "say", "hi"])).await;
+    assert_eq!(added.code, EXIT_OK, "{}", added.err);
+    assert!(
+        added
+            .out
+            .contains("2027-01-15 18:00 +00:00  Europe/Lisbon  weekly")
+    );
+    assert!(added.out.contains("skipped: the server was down"));
+    let restart = h.run(&with(&["restart"])).await;
+    assert_eq!(restart.code, EXIT_OK, "{}", restart.err);
+    for refused in [
+        with(&["restart", "--seconds", "5"]),
+        with(&["account", "delete"]),
+        vec!["schedule", "add", "Zq", "say", "hi"],
+    ] {
+        assert_eq!(h.run(&refused).await.code, EXIT_USAGE, "{refused:?}");
+    }
+    let seen = h.seen();
+    let [
+        Request::ScheduleSave(said),
+        Request::ScheduleSave(restarted),
+    ] = seen.as_slice()
+    else {
+        panic!("unexpected requests {seen:?}");
+    };
+    assert_eq!(said.params, Some(json!({"text": "hi"})));
+    assert_eq!(restarted.method, "server.shutdown");
+    assert_eq!(restarted.params.as_ref().unwrap()["restart"], true);
     h.stop().await;
 }

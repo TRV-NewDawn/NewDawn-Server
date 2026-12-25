@@ -52,7 +52,7 @@ export async function api(method, params, { confirmed = false, quiet = false } =
     reply = { ok: false, error: { category: 'network', message: 'No answer. Check your connection, or sign in again by reloading the page.' } };
   }
   if (!quiet) {
-    activity.unshift({ at: new Date(), method, params: shownParams(params), reply: shownReply(reply) });
+    activity.unshift({ at: new Date(), method, params: shownParams(params, method), reply: shownReply(reply) });
     activity.length = Math.min(activity.length, 200);
     document.dispatchEvent(new Event('activity'));
     forget();
@@ -68,13 +68,13 @@ export async function read(method, params) {
 }
 
 // What the activity list keeps of a request: no Glyph id, no chat line.
-function shownParams(params) {
+function shownParams(params, method) {
   if (params === undefined) return undefined;
   const copy = JSON.parse(JSON.stringify(params));
   if (copy.glyph_account_id !== undefined) copy.glyph_account_id = '***';
   if (copy.action && copy.action.text !== undefined) copy.action.text = '(chat line not shown)';
   if (typeof copy.text === 'string') copy.text = `(${copy.text.length} characters)`;
-  for (const key of ['code', 'password', 'secret']) if (copy[key] !== undefined) copy[key] = '(not kept)';
+  for (const key of ['code', 'password', 'secret', ...(method === 'webhook.save' ? ['url'] : [])]) if (copy[key] !== undefined) copy[key] = '(not kept)';
   return copy;
 }
 
@@ -715,6 +715,11 @@ const makers = {
   long(spec, id) {
     const input = el('textarea', { id, rows: 3, placeholder: spec.placeholder, maxlength: spec.max }, spec.value);
     return { node: input, read: () => input.value.trim() || undefined };
+  },
+  // A day and a time by the clock of some place, as '2027-01-15T18:00'.
+  clock(spec, id) {
+    const input = el('input', { id, type: 'datetime-local', value: spec.value });
+    return { node: input, read: () => input.value.slice(0, 16) || undefined };
   },
   int(spec, id) {
     const input = el('input', { id, class: 'short', inputmode: spec.min < 0 ? 'text' : 'numeric', value: spec.value, placeholder: spec.placeholder, autocomplete: 'off' });

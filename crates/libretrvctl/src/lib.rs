@@ -20,6 +20,9 @@ use libretrv_admin::results::{
     AddressBanInfo, AdminInfo, AdminsReport, ApprovalInfo, CodeInfo, ListingReport, ReportInfo,
     SanctionInfo, TicketInfo, TradePostReport,
 };
+use libretrv_admin::webhooks::{
+    HookAddress, HookFormat, WebhookParams, WebhookSaveParams, WebhookSwitchParams,
+};
 use libretrv_admin::{
     Aabb, AccountAllowParams, AccountParams, AccountRef, AccountResetProfileParams, AdminClient,
     AllowPendingParams, AuditTailParams, ClientError, CollectionListParams, CollectionParams,
@@ -51,11 +54,12 @@ use cli::{
     BadgesCommand, BenchCommand, BoardsCommand, CaptchaCommand, ChallengeCommand, ClaimsCommand,
     ClubCommand, CollectionCommand, Command, CornerstoneCommand, CraftingCommand, DailyCommand,
     DungeonCommand, FeatureCommand, GardenCommand, GearCommand, GemCommand, GoldenThreadCommand,
-    ImportCommand, IncludeArg, InviteCommand, ItemCommand, LevelCommand, ListingStateArg,
-    MailCommand, MarketCommand, MasteryCommand, MetricsCommand, MobCommand, ModCommand,
-    MuteChannelArg, OnOff, PuppetCommand, PvpCommand, RedeemCommand, RestedCommand, RoleArg,
-    SecurityArg, ServerCommand, SignupArg, StoreCommand, TelemetryCommand, TitlesCommand,
-    TomeCommand, TradeCommand, WalletCommand, WorldCommand, XpCommand,
+    HookFormatArg, ImportCommand, IncludeArg, InviteCommand, ItemCommand, LevelCommand,
+    ListingStateArg, MailCommand, MarketCommand, MasteryCommand, MetricsCommand, MobCommand,
+    ModCommand, MuteChannelArg, OnOff, PuppetCommand, PvpCommand, RedeemCommand, RepeatArg,
+    RestedCommand, RoleArg, ScheduleCommand, SecurityArg, ServerCommand, SignupArg, StoreCommand,
+    TaskArg, TaskWhen, TelemetryCommand, TitlesCommand, TomeCommand, TradeCommand, WalletCommand,
+    WebhookCommand, WorldCommand, WriteCommand, XpCommand,
 };
 
 /// Success.
@@ -396,6 +400,129 @@ fn feature_request(verb: FeatureCommand) -> Request {
     }
 }
 
+/// The request of a `mail` verb.
+fn write_request(verb: WriteCommand) -> Request {
+    use libretrv_admin::mailing::{MailPreviewParams, MailSendParams, MailStopParams};
+    let (title, text, account, receivers, send) = match verb {
+        WriteCommand::List => return Request::MailMailings,
+        WriteCommand::Stop { id } => return Request::MailStop(MailStopParams { id }),
+        WriteCommand::To {
+            account,
+            title,
+            text,
+            yes,
+        } => (title, text, Some(account), None, yes),
+        WriteCommand::News {
+            title,
+            text,
+            receivers,
+        } => (title, text, None, receivers, receivers.is_some()),
+    };
+    if send {
+        Request::MailSend(MailSendParams {
+            title,
+            text,
+            account,
+            receivers,
+        })
+    } else {
+        Request::MailPreview(MailPreviewParams {
+            title,
+            text,
+            account,
+        })
+    }
+}
+
+/// The request of a `schedule` verb.
+fn schedule_request(verb: ScheduleCommand) -> Result<Request, Failure> {
+    use libretrv_admin::schedule::{ScheduleDeleteParams, SchedulePauseParams};
+    Ok(match verb {
+        ScheduleCommand::List => Request::ScheduleList,
+        ScheduleCommand::Add { when, what } => task_request(None, when, what)?,
+        ScheduleCommand::Edit { id, when, what } => task_request(Some(id), when, what)?,
+        ScheduleCommand::Pause { id } => {
+            Request::SchedulePause(SchedulePauseParams { id, paused: true })
+        }
+        ScheduleCommand::Resume { id } => {
+            Request::SchedulePause(SchedulePauseParams { id, paused: false })
+        }
+        ScheduleCommand::Delete { id } => Request::ScheduleDelete(ScheduleDeleteParams { id }),
+    })
+}
+
+fn task_request(id: Option<u64>, when: TaskWhen, what: TaskArg) -> Result<Request, Failure> {
+    use libretrv_admin::schedule::{Repeat, ScheduleSaveParams};
+    let request = match what {
+        TaskArg::Say { text, world } => {
+            Request::ServerSay(libretrv_admin::ServerSayParams { text, world })
+        }
+        TaskArg::Challenge { key, minutes } => {
+            Request::ChallengeStart(libretrv_admin::ChallengeStartParams { key, minutes })
+        }
+        TaskArg::ChallengeStop => Request::ChallengeStop,
+        TaskArg::Pvp {
+            mode,
+            map,
+            kills,
+            minutes,
+        } => Request::PvpOpen(libretrv_admin::PvpOpenParams {
+            mode,
+            map,
+            kills,
+            minutes,
+        }),
+        TaskArg::WorldPvp { world, state } => Request::WorldPvp(libretrv_admin::WorldPvpParams {
+            world,
+            enabled: state == OnOff::On,
+        }),
+        TaskArg::Gift { items, text, days } => {
+            Request::ClaimsGrantAll(libretrv_admin::operations::GrantAllParams {
+                items: items
+                    .iter()
+                    .map(|stack| stack_arg(stack))
+                    .collect::<Result<_, _>>()?,
+                text,
+                days,
+            })
+        }
+        TaskArg::SignUp { mode } => Request::AuthSignup(libretrv_admin::AuthSignupParams {
+            mode: Some(signup_mode(mode)),
+            approval: None,
+            web: None,
+        }),
+        TaskArg::Restart { seconds } => Request::ServerShutdown(libretrv_admin::ShutdownParams {
+            seconds,
+            restart: true,
+            cancel: false,
+        }),
+    };
+    let method = request.method().to_owned();
+    let mut wire =
+        serde_json::to_value(&request).map_err(|error| Failure::Usage(error.to_string()))?;
+    Ok(Request::ScheduleSave(ScheduleSaveParams {
+        id,
+        name: when.name,
+        at: when.at,
+        zone: when.zone,
+        repeat: match when.repeat {
+            RepeatArg::Once => Repeat::Once,
+            RepeatArg::Daily => Repeat::Daily,
+            RepeatArg::Weekly => Repeat::Weekly,
+        },
+        method,
+        params: wire.get_mut("params").map(serde_json::Value::take),
+    }))
+}
+
+fn signup_mode(mode: SignupArg) -> libretrv_admin::SignupMode {
+    match mode {
+        SignupArg::Open => libretrv_admin::SignupMode::Open,
+        SignupArg::Invite => libretrv_admin::SignupMode::Invite,
+        SignupArg::Off => libretrv_admin::SignupMode::Off,
+    }
+}
+
 fn api_request(verb: ApiCommand) -> Result<Request, Failure> {
     use libretrv_admin::app_requests::{
         ApiAppVerifyParams, ApiRequestAnswerParams, ApiRequestsParams,
@@ -475,11 +602,61 @@ fn api_request(verb: ApiCommand) -> Result<Request, Failure> {
     })
 }
 
+fn webhook_request(verb: WebhookCommand) -> Request {
+    let save = |id, name, kinds, format| {
+        Request::WebhookSave(WebhookSaveParams {
+            id,
+            name,
+            url: None,
+            format: match format {
+                HookFormatArg::Json => HookFormat::Json,
+                HookFormatArg::Discord => HookFormat::Discord,
+            },
+            kinds,
+        })
+    };
+    match verb {
+        WebhookCommand::List => Request::WebhookList,
+        WebhookCommand::Add {
+            name,
+            kinds,
+            format,
+        } => save(None, name, kinds, format),
+        WebhookCommand::Edit {
+            id,
+            name,
+            kinds,
+            format,
+        } => save(Some(id), name, kinds, format),
+        WebhookCommand::Secret { id } => Request::WebhookSecret(WebhookParams { id }),
+        WebhookCommand::On { id } => Request::WebhookSwitch(WebhookSwitchParams { id, on: true }),
+        WebhookCommand::Off { id } => Request::WebhookSwitch(WebhookSwitchParams { id, on: false }),
+        WebhookCommand::Test { id } => Request::WebhookTest(WebhookParams { id }),
+        WebhookCommand::Delete { id } => Request::WebhookDelete(WebhookParams { id }),
+    }
+}
+
 /// Reads the secret of `request` as a line of the input; an empty one leaves it out.
 fn read_secret<O, E: Write, R: BufRead>(
     io: &mut Io<O, E, R>,
     request: &mut Request,
 ) -> Result<(), Failure> {
+    if let Request::WebhookSave(params) = request {
+        if io.interactive {
+            write!(io.err, "The address (it shows as you type): ")?;
+            io.err.flush()?;
+        }
+        let mut line = String::new();
+        io.input.read_line(&mut line).map_err(Failure::Input)?;
+        let line = line.trim();
+        if !line.is_empty() {
+            params.url = Some(HookAddress(line.to_owned()));
+        } else if params.id.is_none() {
+            let why = "the webhook's address goes into the input";
+            return Err(Failure::Usage(why.to_owned()));
+        }
+        return Ok(());
+    }
     let (what, secret) = match request {
         Request::MailSet(params) => ("password", &mut params.password),
         Request::CaptchaSet(params) => ("secret key", &mut params.secret),
@@ -894,6 +1071,9 @@ fn mod_request(verb: ModCommand) -> Request {
             Some(account) => Request::WatchShow(WatchShowParams { account, days }),
             None => Request::WatchList(WatchListParams { days, all }),
         },
+        ModCommand::Links { account } => {
+            Request::WatchLinks(libretrv_admin::links::WatchLinksParams { account })
+        }
         ModCommand::Gains { days, limit } => Request::WatchGains(WatchGainsParams { days, limit }),
         ModCommand::Review {
             account,
@@ -1017,11 +1197,7 @@ fn plan(command: Command) -> Result<Plan, Failure> {
             approval,
             web,
         }) => Request::AuthSignup(libretrv_admin::AuthSignupParams {
-            mode: Some(match mode {
-                SignupArg::Open => libretrv_admin::SignupMode::Open,
-                SignupArg::Invite => libretrv_admin::SignupMode::Invite,
-                SignupArg::Off => libretrv_admin::SignupMode::Off,
-            }),
+            mode: Some(signup_mode(mode)),
             approval: approval.map(|state| state == OnOff::On),
             web: web.map(|state| state == OnOff::On),
         }),
@@ -1030,6 +1206,18 @@ fn plan(command: Command) -> Result<Plan, Failure> {
         }
         Command::Admin(verb) => admin_request(verb),
         Command::Feature(verb) => feature_request(verb),
+        Command::Mail(verb) => write_request(verb),
+        Command::Schedule(verb) => schedule_request(verb)?,
+        Command::Webhook(verb) => match webhook_request(verb) {
+            Request::WebhookSave(params) => {
+                let request = Request::WebhookSave(params);
+                request
+                    .validate()
+                    .map_err(|error| Failure::Usage(error.message))?;
+                return Ok(Plan::Secret { request });
+            }
+            request => request,
+        },
         Command::Api(verb) => api_request(verb)?,
         Command::Invite(InviteCommand::Create {
             uses,
@@ -2423,6 +2611,7 @@ fn print_result(
         Request::BugsShow(_) | Request::BugsSet(_) => show(out, err, value, render::bug),
         Request::WatchList(_) => show(out, err, value, render::watch_list),
         Request::WatchShow(_) => show(out, err, value, render::watch_show),
+        Request::WatchLinks(_) => show(out, err, value, render::links),
         Request::WatchGains(_) => show(
             out,
             err,
@@ -2472,6 +2661,20 @@ fn print_result(
             show(out, err, value, render::account_email)
         }
         Request::FeatureList | Request::FeatureSet(_) => show(out, err, value, render::features),
+        Request::MailPreview(_) => show(out, err, value, render::mail_preview),
+        Request::MailMailings | Request::MailSend(_) | Request::MailStop(_) => {
+            show(out, err, value, render::mailings)
+        }
+        Request::WebhookList
+        | Request::WebhookSave(_)
+        | Request::WebhookSecret(_)
+        | Request::WebhookSwitch(_)
+        | Request::WebhookDelete(_) => show(out, err, value, render::webhooks),
+        Request::WebhookTest(_) => show(out, err, value, render::webhook_tested),
+        Request::ScheduleList
+        | Request::ScheduleSave(_)
+        | Request::SchedulePause(_)
+        | Request::ScheduleDelete(_) => show(out, err, value, render::schedule),
         Request::ApiStatus | Request::ApiSet(_) => show(out, err, value, render::api_status),
         Request::ApiAppAdd(_) | Request::ApiAppSecret(_) => {
             show(out, err, value, render::api_app_issued)

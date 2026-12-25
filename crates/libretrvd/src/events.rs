@@ -4,12 +4,15 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use libretrv_store::{AccountId, EventKind};
+use libretrv_admin::Timestamp;
+use libretrv_store::events::Event;
+use libretrv_store::{AccountId, EventKind, Store, StoreError};
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tracing::{info, warn};
 
 use crate::server::Shared;
+use crate::world::host::WorldHost;
 
 /// How often the old events are dropped.
 const PRUNE: Duration = Duration::from_secs(3600);
@@ -44,6 +47,33 @@ pub(crate) async fn started(shared: &Shared) {
     let crashed = matches!(last, Ok(Ok(Some(EventKind::ServerUp))));
     let details = json!({ "after_crash": crashed });
     record(shared, EventKind::ServerUp, None, details).await;
+}
+
+/// `event` as other programs read it: with its player's name and what its item is called.
+pub(crate) fn told(store: &mut Store, host: &WorldHost, event: Event) -> Result<Value, StoreError> {
+    let player = match event.account {
+        None => Value::Null,
+        Some(account) => {
+            let held = store.accounts().get(account)?;
+            json!({ "id": account.0, "name": held.and_then(|held| held.display_name) })
+        }
+    };
+    let mut details = event.details;
+    let item = details["item"].as_str();
+    if let Some(name) = item.and_then(|item| host.item_text(item)) {
+        details["item_name"] = Value::from(name);
+    }
+    Ok(json!({
+        "id": event.id,
+        "kind": event.kind.as_str(),
+        "at": time_text(event.at),
+        "player": player,
+        "details": details,
+    }))
+}
+
+pub(crate) fn time_text(at: OffsetDateTime) -> Option<String> {
+    Timestamp::from_unix_seconds(at.unix_timestamp()).map(|at| at.to_string())
 }
 
 /// Drops the events kept long enough, now and then every [`PRUNE`] while trvd runs.

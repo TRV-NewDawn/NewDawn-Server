@@ -1885,6 +1885,8 @@ impl ServerBuilder {
             site: self.site,
             web_sessions: crate::web::session::WebSessions::default(),
             web_sign_ups: crate::web::setup::WebSignUps::new(web_setup),
+            live: crate::web::api::Live::default(),
+            webhooks: crate::webhooks::Sender::default(),
             worlds: manager,
             acl: Acl::new(self.allowed_cidrs.clone()),
             limiter: ConnLimiter::new(self.limits.connections_per_ip),
@@ -1976,10 +1978,14 @@ impl ServerBuilder {
         crate::signals::serve(&shared);
         crate::events::serve(&shared);
         crate::history::serve(&shared);
+        crate::schedule::serve(&shared);
         crate::post::serve(&shared);
+        crate::mailing::serve(&shared);
+        crate::webhooks::serve(&shared);
         crate::web::deletions::serve(&shared);
         crate::web::invites::serve(&shared);
         crate::web::api::serve_usage(&shared);
+        crate::web::api::serve_live(&shared);
         crate::web::open::serve(&shared);
         crate::traffic::serve(&shared);
         crate::moderation::serve_backups(&shared);
@@ -2235,6 +2241,10 @@ pub(crate) struct Shared {
     pub(crate) web_sessions: crate::web::session::WebSessions,
     /// The web page's sign-ups (`crate::web::setup`).
     pub(crate) web_sign_ups: crate::web::setup::WebSignUps,
+    /// Who listens to the public events.
+    pub(crate) live: crate::web::api::Live,
+    /// What tells other programs of events.
+    pub(crate) webhooks: crate::webhooks::Sender,
     /// The sign-up rules in force ([`Shared::sign_up_rules`]).
     sign_up: Mutex<crate::identity::SignUpRules>,
     /// The key exchanges each address ran in the last minute (`crate::kx`).
@@ -2844,6 +2854,7 @@ impl RunningServer {
         shared.api_usage.flush(&shared.store).await;
         let down = libretrv_store::EventKind::ServerDown;
         crate::events::record(&shared, down, None, serde_json::json!({})).await;
+        crate::webhooks::farewell(&shared).await;
         if let Some(actor) = self.store_actor.take() {
             actor.shutdown().await;
         }

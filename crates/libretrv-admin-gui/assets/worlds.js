@@ -523,7 +523,7 @@ function challenge(report, again) {
 }
 
 // The modes of data/minigames.yaml.
-const PVP_MODES = [
+export const PVP_MODES = [
   ['dm_10', 'Everyone for themselves, up to 10 players'], ['dm_2', 'One against one'],
   ['teamdm_3v3', 'Teams, 3 against 3'], ['teamdm_5v5', 'Teams, 5 against 5'],
 ];

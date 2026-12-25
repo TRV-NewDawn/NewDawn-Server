@@ -3,7 +3,9 @@
 
 mod device;
 mod docs;
+mod examples;
 mod feed;
+pub(super) mod live;
 mod oauth;
 mod openid;
 mod private;
@@ -19,6 +21,7 @@ use libretrv_admin::http::{Cache, Method, Request, Response};
 use libretrv_admin::{ApiPart, ApiScope, Feature};
 use libretrv_store::AccountId;
 use libretrv_store::auth::digest;
+pub(crate) use live::{Live, serve as serve_live};
 pub(crate) use oauth::made;
 pub(crate) use openid::Keys as OpenIdKeys;
 pub(super) use public::{news, post};
@@ -225,6 +228,7 @@ async fn answer(shared: &Arc<Shared>, api: &Api, client: IpAddr, request: &Reque
         "/api" => return docs::page(shared),
         METADATA => return oauth::metadata(shared, request),
         openid::CONFIG => return openid::config(shared, request),
+        examples::SCRIPT => return examples::script(shared).unwrap_or_else(not_found),
         _ => {}
     }
     let Ok(Ok(_turn)) = tokio::time::timeout(TURN_WAIT, api.turns.acquire()).await else {

@@ -5,6 +5,7 @@ import {
 } from './ui.js';
 import { bannedMods, discordApp, news, nextBuild, pagePlaces, sitePages } from './pages.js';
 import { openSetup, ready } from './setup.js';
+import { mailPart } from './mail.js';
 
 // libretrv-admin's bounds that META.limits leaves out.
 const CODE_USES_MAX = 1000;
@@ -21,6 +22,7 @@ const TABS = [
   ['blocks', 'Blocked addresses', 'access.denied'],
   ['logins', 'Logins', 'auth.sessions'],
   ['apps', 'Apps', 'api.status'],
+  ['mail', 'Mail', 'mail.mailings'],
 ];
 
 function frame(current, lead, ...parts) {
@@ -722,11 +724,14 @@ function apps() {
     can('api.app_add') ? section({ title: 'Register an app' }, load(() => read('api.status'), ({ parts: all }) => form(appForm(all.filter((part) => part.scope), () => list.again())))) : null);
 }
 
-export const routes = { access, 'access/codes': codes, 'access/blocks': blocks, 'access/logins': logins, 'access/apps': apps };
+const mail = () => frame('mail', 'News to the players who agreed to it on their account page. Write to one player from their own page.', mailPart());
+
+export const routes = { 'access/mail': mail, access, 'access/codes': codes, 'access/blocks': blocks, 'access/logins': logins, 'access/apps': apps };
 
 export const places = [
   { title: 'Who can sign up', words: 'signup sign-ups register registration open invite only close new players approval approve account web page', href: '#/access', method: 'auth.signup' },
   { title: 'Mail server for sign-up codes', words: 'email smtp verification code turnstile cloudflare captcha human check setup', href: '#/access', method: 'mail.set' },
+  { title: 'Mail to players', words: 'news newsletter email write send mailing', href: '#/access/mail', method: 'mail.mailings' },
   { title: 'Notice on the account page', words: 'banner warning message login sign up test phase wipe', href: '#/access', method: 'server.notice' },
   { title: 'Banner in the launcher', words: 'picture image launcher news', href: '#/access', method: 'server.banner' },
   ...pagePlaces,

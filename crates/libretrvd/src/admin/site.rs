@@ -108,6 +108,7 @@ impl Backend {
             .map_err(|error| AdminError::internal(error.to_string()))?
             .ok_or_else(|| AdminError::internal("the test could not start"))?;
         let mail = Mail {
+            unsubscribe: None,
             to,
             title: "the mail server works".to_owned(),
             lines: vec!["Type this code in the admin page to finish.".to_owned()],

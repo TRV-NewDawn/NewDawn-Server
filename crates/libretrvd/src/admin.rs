@@ -54,6 +54,8 @@ mod bugs;
 mod features;
 mod grants;
 mod history;
+mod links;
+mod mailing;
 mod moderation;
 pub(crate) mod mods;
 mod money;
@@ -61,9 +63,11 @@ mod names;
 pub(crate) mod news;
 mod operations;
 mod renames;
+mod schedule;
 mod site;
 mod timeline;
 mod watch;
+mod webhooks;
 
 /// How many matches `item.search` returns when it is not told (`libretrv_admin::ITEM_SEARCH_MAX`
 /// at most).
@@ -1706,6 +1710,20 @@ impl Backend {
             Request::ApiRequestAnswer(params) => self.answer_app_request(actor, params).await,
             Request::ApiAppVerify(params) => self.verify_app(actor, params).await,
             Request::ApiOpenIdKey(params) => self.api_openid_key(actor, params).await,
+            Request::MailPreview(params) => self.mail_preview(params).await,
+            Request::MailSend(params) => self.mail_send(actor, params).await,
+            Request::MailMailings => self.mailings().await,
+            Request::MailStop(params) => self.mail_stop(actor, params).await,
+            Request::WebhookList => self.webhooks(None).await,
+            Request::WebhookSave(params) => self.save_webhook(actor, params).await,
+            Request::WebhookSecret(params) => self.webhook_secret(actor, params).await,
+            Request::WebhookSwitch(params) => self.switch_webhook(actor, params).await,
+            Request::WebhookTest(params) => self.test_webhook(params).await,
+            Request::WebhookDelete(params) => self.delete_webhook(actor, params).await,
+            Request::ScheduleList => self.schedule().await,
+            Request::ScheduleSave(params) => self.save_task(actor, params).await,
+            Request::SchedulePause(params) => self.pause_task(actor, params).await,
+            Request::ScheduleDelete(params) => self.delete_task(actor, params).await,
             Request::AppealsList(params) => self.appeals(params).await,
             Request::AppealsAnswer(params) => self.answer_appeal(actor, params).await,
             Request::AccountTimeline(params) => self.timeline(params).await,
@@ -1730,6 +1748,7 @@ impl Backend {
             Request::BugsDelete(params) => self.delete_bug(actor, params).await,
             Request::WatchList(params) => self.watch_list(params).await,
             Request::WatchShow(params) => self.watch_show(params).await,
+            Request::WatchLinks(params) => self.watch_links(params).await,
             Request::WatchGains(params) => self.watch_gains(params).await,
             Request::WatchReview(params) => {
                 let author = self.author(actor).await?;
@@ -3767,6 +3786,25 @@ impl Backend {
     }
 }
 
+impl Backend {
+    /// Runs `request`, or keeps it until a second admin agrees when it needs one.
+    pub(crate) async fn run_or_wait(
+        &self,
+        actor: Actor,
+        request: Request,
+    ) -> Result<Value, AdminError> {
+        if let Actor::Person { id, .. } = actor
+            && libretrv_admin::needs_second(&request)
+            && self
+                .store(|store| Ok(store.admins().second_asked()?))
+                .await?
+        {
+            return Err(self.ask_second(actor, id, &request).await?);
+        }
+        self.dispatch(actor, request).await
+    }
+}
+
 impl AdminBackend for Backend {
     async fn handle(
         &self,
@@ -3777,15 +3815,7 @@ impl AdminBackend for Backend {
         if let Request::ApprovalsAgree(params) = request {
             return self.approval_agreed(actor, params).await;
         }
-        if let Actor::Person { id, .. } = actor
-            && libretrv_admin::needs_second(&request)
-            && self
-                .store(|store| Ok(store.admins().second_asked()?))
-                .await?
-        {
-            return Err(self.ask_second(actor, id, &request).await?);
-        }
-        self.dispatch(actor, request).await
+        self.run_or_wait(actor, request).await
     }
 
     async fn person(&self, login: String) -> Result<libretrv_admin::Person, AdminError> {

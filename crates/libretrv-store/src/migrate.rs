@@ -97,6 +97,9 @@ const MIGRATIONS: &[Migration] = &[
     migration!(73, "0073_invite_links.sql"),
     migration!(74, "0074_passkeys.sql"),
     migration!(75, "0075_openid.sql"),
+    migration!(76, "0076_scheduler.sql"),
+    migration!(77, "0077_player_mail.sql"),
+    migration!(78, "0078_webhooks.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -246,6 +249,8 @@ mod tests {
                 "lb_state",
                 "load_samples",
                 "login_addresses",
+                "mailing_receivers",
+                "mailings",
                 "mails",
                 "market_days",
                 "market_listings",
@@ -253,6 +258,7 @@ mod tests {
                 "money_days",
                 "name_colours",
                 "news",
+                "news_agreements",
                 "oauth_app_days",
                 "oauth_apps",
                 "oauth_devices",
@@ -271,6 +277,8 @@ mod tests {
                 "recovery_codes",
                 "referrals",
                 "sanctions",
+                "schedule_runs",
+                "scheduled_tasks",
                 "server_settings",
                 "sign_up_counts",
                 "signal_reviews",
@@ -286,6 +294,7 @@ mod tests {
                 "two_factor",
                 "wallet_ledger",
                 "wallets",
+                "webhooks",
                 "world_dungeons",
                 "world_garden",
                 "world_likes",

@@ -3,6 +3,7 @@
 
 use std::time::Duration;
 
+use lettre::message::header::{HeaderName, HeaderValue};
 use lettre::message::{Mailbox, MultiPart};
 use lettre::transport::smtp::authentication::Credentials;
 use lettre::transport::smtp::extension::ClientId;
@@ -49,27 +50,32 @@ pub(crate) struct Mail {
     pub(crate) link: Option<(&'static str, String)>,
     /// What to do when it was not the reader who asked.
     pub(crate) unasked: String,
+    /// Where a mail the reader agreed to is ended, for good and at once.
+    pub(crate) unsubscribe: Option<String>,
 }
 
 impl Mail {
-    fn subject(&self, name: &str) -> String {
+    pub(crate) fn subject(&self, name: &str) -> String {
         match &self.code {
             Some(code) => format!("{name}: your code is {code}"),
             None => format!("{name}: {}", self.title),
         }
     }
 
-    fn text(&self, name: &str, host: Option<&str>) -> String {
+    pub(crate) fn text(&self, name: &str, host: Option<&str>) -> String {
         let code = self.code.as_ref();
         let code = code.map(|code| format!("Your code is {code}\n\n{CODE_LASTS}\n\n"));
         let link = self.link.as_ref();
         let link = link.map(|(words, to)| format!("{words}:\n{to}\n\n"));
+        let stop = self.unsubscribe.as_ref();
+        let stop = stop.map(|to| format!("\n\n{STOP_WORDS}:\n{to}"));
         format!(
-            "{}\n\n{}{}{}\n\n{}\n",
+            "{}\n\n{}{}{}{}\n\n{}\n",
             self.lines.join("\n\n"),
             code.unwrap_or_default(),
             link.unwrap_or_default(),
             self.unasked,
+            stop.unwrap_or_default(),
             foot(name, host),
         )
     }
@@ -107,6 +113,12 @@ If the button does nothing, copy this address into your browser:\n{to}</p>\n",
             "<p style=\"margin:0;color:#4d6057\">\n{}</p>",
             escape(&self.unasked)
         ));
+        if let Some(to) = &self.unsubscribe {
+            body.push_str(&format!(
+                "\n<p style=\"margin:8px 0 0\"><a href=\"{}\" style=\"color:#174236\">{STOP_WORDS}</a></p>",
+                escape(to)
+            ));
+        }
         let lead = self.lines.first().map(String::as_str).unwrap_or_default();
         [
             ("{title}", escape(&capital(&self.title))),
@@ -122,6 +134,8 @@ If the button does nothing, copy this address into your browser:\n{to}</p>\n",
         )
     }
 }
+
+const STOP_WORDS: &str = "Get no more of these mails";
 
 const CODE_LASTS: &str = "It works for 15 minutes. Never give it to anyone who asks for it.";
 
@@ -183,7 +197,24 @@ impl Mailer {
         let mut id = [0u8; 16];
         crate::token::fill_random(&mut id).map_err(|error| error.to_string())?;
         let place = host.unwrap_or(&self.relay.host);
-        Message::builder()
+        let mut message = Message::builder();
+        if let Some(to) = &mail.unsubscribe {
+            let headers = [
+                (
+                    HeaderName::new_from_ascii_str("List-Unsubscribe"),
+                    format!("<{to}>"),
+                ),
+                (
+                    HeaderName::new_from_ascii_str("List-Unsubscribe-Post"),
+                    "List-Unsubscribe=One-Click".to_owned(),
+                ),
+            ];
+            for (header, value) in headers {
+                let value = HeaderValue::dangerous_new_pre_encoded(header, value.clone(), value);
+                message = message.raw_header(value);
+            }
+        }
+        message
             .from(from)
             .to(Mailbox::new(None, address(&mail.to)?))
             .subject(mail.subject(name))
@@ -246,6 +277,7 @@ mod tests {
     #[test]
     fn a_mail_says_the_same_as_text_and_as_a_page() {
         let mail = Mail {
+            unsubscribe: None,
             to: "a@example.org".to_owned(),
             title: "sign in <now>".to_owned(),
             lines: vec!["One & two.".to_owned()],
@@ -278,5 +310,37 @@ mod tests {
             html.contains("href=\"https://zq.example/reset#0a\"") && html.contains("Go &lt;on&gt;")
         );
         assert_eq!(mail.subject("Zq"), "Zq: sign in <now>");
+        assert!(!text.contains(STOP_WORDS) && !html.contains(STOP_WORDS));
+    }
+
+    #[test]
+    fn news_says_how_to_end_it() {
+        let relay = Relay {
+            host: "mail.example".to_owned(),
+            port: 25,
+            security: MailSecurity::None,
+            username: None,
+            from: "no-reply@example.org".to_owned(),
+        };
+        let mailer = Mailer {
+            relay,
+            password: None,
+        };
+        let stop = format!("https://zq.example/unsubscribe?key={}", "a1".repeat(32));
+        let mail = Mail {
+            unsubscribe: Some(stop.clone()),
+            to: "a@example.org".to_owned(),
+            title: "news".to_owned(),
+            lines: vec!["One.".to_owned()],
+            code: None,
+            link: None,
+            unasked: "You agreed.".to_owned(),
+        };
+        assert!(mail.text("Zq", None).contains(&stop));
+        assert!(mail.html("Zq", None).contains(&escape(&stop)));
+        let message = mailer.message("Zq", None, mail).unwrap().formatted();
+        let message = String::from_utf8(message).unwrap();
+        assert!(message.contains(&format!("List-Unsubscribe: <{stop}>\r\n")));
+        assert!(message.contains("List-Unsubscribe-Post: List-Unsubscribe=One-Click\r\n"));
     }
 }

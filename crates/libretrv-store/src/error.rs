@@ -113,6 +113,10 @@ pub enum StoreError {
     #[error("appeal {0} is answered already")]
     AppealAnswered(i64),
 
+    /// No planned task has this id.
+    #[error("task {0} not found")]
+    TaskNotFound(i64),
+
     /// No request for an app has this id.
     #[error("app request {0} not found")]
     AppRequestNotFound(i64),
@@ -244,6 +248,7 @@ impl StoreError {
             | Self::BugNotFound(_)
             | Self::SanctionNotFound(_)
             | Self::AppealNotFound(_)
+            | Self::TaskNotFound(_)
             | Self::AppRequestNotFound(_)
             | Self::AdminNotFound(_)
             | Self::ApprovalNotFound(_)

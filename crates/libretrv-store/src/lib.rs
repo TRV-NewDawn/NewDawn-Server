@@ -128,6 +128,8 @@ pub mod items;
 pub mod known_devices;
 pub mod ledger;
 pub mod likes;
+pub mod links;
+pub mod mailings;
 pub mod mails;
 pub mod market;
 pub mod metrics;
@@ -140,6 +142,7 @@ pub mod objects;
 pub mod operations;
 pub mod passkeys;
 pub mod profile;
+pub mod schedule;
 pub mod shop;
 pub mod signals;
 pub mod status;
@@ -150,6 +153,7 @@ pub mod trusts;
 mod ts;
 pub mod two_factor;
 pub mod visibility;
+pub mod webhooks;
 pub mod worlds;
 
 pub use accounts::{Account, Accounts, CHOSEN_NAME_LEN, NameRefusal, RenameBy, mask_glyph_id};
@@ -459,6 +463,21 @@ impl Store {
     /// The apps players asked for ([`app_requests`]).
     pub fn app_requests(&mut self) -> app_requests::AppRequests<'_> {
         app_requests::AppRequests { store: self }
+    }
+
+    /// The news that goes out by mail ([`mailings`]).
+    pub fn mailings(&mut self) -> mailings::Mailings<'_> {
+        mailings::Mailings { store: self }
+    }
+
+    /// The addresses told of events ([`webhooks`]).
+    pub fn webhooks(&mut self) -> webhooks::Webhooks<'_> {
+        webhooks::Webhooks { store: self }
+    }
+
+    /// What admins planned for later ([`schedule`]).
+    pub fn schedule(&mut self) -> schedule::Schedule<'_> {
+        schedule::Schedule { store: self }
     }
 
     /// What banned players wrote about their bans ([`appeals`]).

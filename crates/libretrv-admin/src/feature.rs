@@ -167,6 +167,24 @@ features! {
     /// The load test.
     LoadTest, "load_test", "Load test",
         "Admins fill a world with test players to see how many it bears.", [];
+    /// What admins plan for later.
+    Scheduler, "scheduler", "Scheduler",
+        "Admins plan announcements, events, gifts, restarts and sign-ups for later, once or again and again.", [];
+    /// The mail that admins write to players.
+    PlayerMail, "player_mail", "Mail to players",
+        "Admins write a mail to one player, or news to all who agreed to it on the account page.", [Need::Site, Need::Mail];
+    /// The map of links between accounts.
+    AccountLinks, "account_links", "Links between players",
+        "Draws which players share an address, invited each other or give things away one way, in the admin page.", [];
+    /// The addresses of other programs that are told of events.
+    Webhooks, "webhooks", "Webhooks",
+        "Tells other programs, such as a Discord channel, what happens on the server.", [];
+    /// The public events as they happen.
+    LiveFeed, "live_feed", "Live feed",
+        "Other sites and programs can listen to rare drops, contests and the server's state as they happen.", [Need::Api];
+    /// The part of the API's page that sends requests.
+    ApiTry, "api_try", "Try the API",
+        "The API's page sends requests and shows them in five programming languages.", [Need::Site, Need::Api];
 }
 
 impl Feature {
@@ -185,7 +203,25 @@ impl Feature {
             Self::Timeline => &["account.timeline", "account.sign_ins"],
             // bench.stop stays, for a test that runs when it is switched off.
             Self::LoadTest => &["bench.set"],
+            Self::Scheduler => &[
+                "schedule.list",
+                "schedule.save",
+                "schedule.pause",
+                "schedule.delete",
+            ],
+            Self::PlayerMail => &["mail.preview", "mail.send", "mail.mailings", "mail.stop"],
+            Self::AccountLinks => &["watch.links"],
+            Self::Webhooks => &[
+                "webhook.list",
+                "webhook.save",
+                "webhook.secret",
+                "webhook.switch",
+                "webhook.test",
+                "webhook.delete",
+            ],
             Self::NameChange
+            | Self::LiveFeed
+            | Self::ApiTry
             | Self::Devices
             | Self::TrustedBrowsers
             | Self::Passkeys

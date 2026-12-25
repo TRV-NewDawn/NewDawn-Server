@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 216] = [
+pub const METHODS: [&str; 231] = [
     "status",
     "server.metrics",
     "server.net",
@@ -336,10 +336,25 @@ pub const METHODS: [&str; 216] = [
     "api.openid_key",
     "invite.reward",
     "invite.reward_set",
+    "schedule.list",
+    "schedule.save",
+    "schedule.pause",
+    "schedule.delete",
+    "mail.preview",
+    "mail.send",
+    "mail.mailings",
+    "mail.stop",
+    "watch.links",
+    "webhook.list",
+    "webhook.save",
+    "webhook.secret",
+    "webhook.switch",
+    "webhook.test",
+    "webhook.delete",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 32] = [
+const PARAMLESS: [&str; 35] = [
     "invite.reward",
     "feature.list",
     "mods.banned",
@@ -372,6 +387,9 @@ const PARAMLESS: [&str; 32] = [
     "news.list",
     "server.backup",
     "admin.role",
+    "schedule.list",
+    "mail.mailings",
+    "webhook.list",
 ];
 
 /// One admin request.
@@ -1243,6 +1261,60 @@ pub enum Request {
     /// [`ApiOpenIdKey`](crate::ApiOpenIdKey).
     #[serde(rename = "api.openid_key")]
     ApiOpenIdKey(ApiOpenIdKeyParams),
+    /// `schedule.list`: what is planned for later, and the last runs; returns
+    /// [`Schedule`](crate::schedule::Schedule).
+    #[serde(rename = "schedule.list")]
+    ScheduleList,
+    /// `schedule.save`: plan another method for later, once or again and again, with the rights of who
+    /// saves it; returns [`Schedule`](crate::schedule::Schedule).
+    #[serde(rename = "schedule.save")]
+    ScheduleSave(crate::schedule::ScheduleSaveParams),
+    /// `schedule.pause`: let a planned task rest, or go on with its next time; returns
+    /// [`Schedule`](crate::schedule::Schedule).
+    #[serde(rename = "schedule.pause")]
+    SchedulePause(crate::schedule::SchedulePauseParams),
+    /// `schedule.delete`: forget a planned task; returns [`Schedule`](crate::schedule::Schedule).
+    #[serde(rename = "schedule.delete")]
+    ScheduleDelete(crate::schedule::ScheduleDeleteParams),
+    /// `mail.preview`: what a mail to one player, or to all who agreed to news, says and how many get it;
+    /// returns [`MailPreview`](crate::mailing::MailPreview).
+    #[serde(rename = "mail.preview")]
+    MailPreview(crate::mailing::MailPreviewParams),
+    /// `mail.send`: mail one player, or start a mailing to all who agreed to news; returns
+    /// [`Mailings`](crate::mailing::Mailings).
+    #[serde(rename = "mail.send")]
+    MailSend(crate::mailing::MailSendParams),
+    /// `mail.mailings`: the mailings and how far each is; returns [`Mailings`](crate::mailing::Mailings).
+    #[serde(rename = "mail.mailings")]
+    MailMailings,
+    /// `mail.stop`: send no more mails of a mailing; returns [`Mailings`](crate::mailing::Mailings).
+    #[serde(rename = "mail.stop")]
+    MailStop(crate::mailing::MailStopParams),
+    /// `watch.links`: which accounts share an address, invited one another or trade one way; returns
+    /// [`LinkMap`](crate::links::LinkMap).
+    #[serde(rename = "watch.links")]
+    WatchLinks(crate::links::WatchLinksParams),
+    /// `webhook.list`: the addresses that are told of events, without the addresses themselves; returns
+    /// [`Webhooks`](crate::webhooks::Webhooks).
+    #[serde(rename = "webhook.list")]
+    WebhookList,
+    /// `webhook.save`: add a webhook, whose secret is shown only then, or change one; returns
+    /// [`Webhooks`](crate::webhooks::Webhooks).
+    #[serde(rename = "webhook.save")]
+    WebhookSave(crate::webhooks::WebhookSaveParams),
+    /// `webhook.secret`: give a webhook another secret, shown only now; returns
+    /// [`Webhooks`](crate::webhooks::Webhooks).
+    #[serde(rename = "webhook.secret")]
+    WebhookSecret(crate::webhooks::WebhookParams),
+    /// `webhook.switch`: switch a webhook on or off; returns [`Webhooks`](crate::webhooks::Webhooks).
+    #[serde(rename = "webhook.switch")]
+    WebhookSwitch(crate::webhooks::WebhookSwitchParams),
+    /// `webhook.test`: send a webhook a test; returns [`WebhookTested`](crate::webhooks::WebhookTested).
+    #[serde(rename = "webhook.test")]
+    WebhookTest(crate::webhooks::WebhookParams),
+    /// `webhook.delete`: forget a webhook; returns [`Webhooks`](crate::webhooks::Webhooks).
+    #[serde(rename = "webhook.delete")]
+    WebhookDelete(crate::webhooks::WebhookParams),
     /// `signups.numbers`: how many people signed up in each of the last weeks and how far they came;
     /// returns [`SignupNumbers`](crate::results::SignupNumbers).
     #[serde(rename = "signups.numbers")]
@@ -3955,6 +4027,21 @@ impl Request {
             Self::ApiRequestAnswer(_) => "api.request_answer",
             Self::ApiAppVerify(_) => "api.app_verify",
             Self::ApiOpenIdKey(_) => "api.openid_key",
+            Self::ScheduleList => "schedule.list",
+            Self::ScheduleSave(_) => "schedule.save",
+            Self::SchedulePause(_) => "schedule.pause",
+            Self::ScheduleDelete(_) => "schedule.delete",
+            Self::MailPreview(_) => "mail.preview",
+            Self::MailSend(_) => "mail.send",
+            Self::MailMailings => "mail.mailings",
+            Self::MailStop(_) => "mail.stop",
+            Self::WatchLinks(_) => "watch.links",
+            Self::WebhookList => "webhook.list",
+            Self::WebhookSave(_) => "webhook.save",
+            Self::WebhookSecret(_) => "webhook.secret",
+            Self::WebhookSwitch(_) => "webhook.switch",
+            Self::WebhookTest(_) => "webhook.test",
+            Self::WebhookDelete(_) => "webhook.delete",
             Self::SignupsNumbers => "signups.numbers",
             Self::AccountAbout(_) => "account.about",
             Self::ServerHealth(_) => "server.health",
@@ -4053,6 +4140,11 @@ impl Request {
             | Self::AccountSignIns(_)
             | Self::AppealsList(_)
             | Self::EconomyWatch(_)
+            | Self::WebhookList
+            | Self::WatchLinks(_)
+            | Self::MailMailings
+            | Self::MailPreview(_)
+            | Self::ScheduleList
             | Self::ApiRequests(_)
             | Self::SignupsNumbers
             | Self::InviteReward
@@ -4064,6 +4156,16 @@ impl Request {
             | Self::ApiRequestAnswer(_)
             | Self::ApiAppVerify(_)
             | Self::ApiOpenIdKey(_)
+            | Self::WebhookDelete(_)
+            | Self::WebhookTest(_)
+            | Self::WebhookSwitch(_)
+            | Self::WebhookSecret(_)
+            | Self::WebhookSave(_)
+            | Self::MailStop(_)
+            | Self::MailSend(_)
+            | Self::ScheduleDelete(_)
+            | Self::SchedulePause(_)
+            | Self::ScheduleSave(_)
             | Self::AccountDeny(_)
             | Self::AccountAllowPending(_)
             | Self::AccountResetProfile(_)
@@ -4218,6 +4320,10 @@ impl Request {
                 told: Some(told), ..
             }) if check_reason("told", told).is_err() => check_reason("told", told),
             Self::AppealsAnswer(params) => check_reply(&params.text),
+            Self::ScheduleSave(params) => params.check(),
+            Self::WebhookSave(params) => params.check(),
+            Self::MailPreview(params) => params.check(),
+            Self::MailSend(params) => params.check(),
             Self::ApiRequestAnswer(crate::app_requests::ApiRequestAnswerParams {
                 text: Some(text),
                 ..
@@ -6116,6 +6222,85 @@ mod tests {
                 }),
                 json!({"method": "api.app_verify", "params": {"id": 1, "verified": true}}),
             ),
+            (Request::ScheduleList, json!({"method": "schedule.list"})),
+            (
+                Request::ScheduleSave(crate::schedule::ScheduleSaveParams {
+                    id: None,
+                    name: "Evening".to_owned(),
+                    at: "2027-01-15T18:00".to_owned(),
+                    zone: "Europe/Lisbon".to_owned(),
+                    repeat: crate::schedule::Repeat::Weekly,
+                    method: "server.say".to_owned(),
+                    params: Some(json!({"text": "Hello"})),
+                }),
+                json!({"method": "schedule.save", "params": {"name": "Evening", "at": "2027-01-15T18:00", "zone": "Europe/Lisbon", "repeat": "weekly", "method": "server.say", "params": {"text": "Hello"}}}),
+            ),
+            (
+                Request::SchedulePause(crate::schedule::SchedulePauseParams {
+                    id: 1,
+                    paused: true,
+                }),
+                json!({"method": "schedule.pause", "params": {"id": 1, "paused": true}}),
+            ),
+            (
+                Request::ScheduleDelete(crate::schedule::ScheduleDeleteParams { id: 1 }),
+                json!({"method": "schedule.delete", "params": {"id": 1}}),
+            ),
+            (
+                Request::MailPreview(crate::mailing::MailPreviewParams {
+                    title: "Zq".to_owned(),
+                    text: "Hello".to_owned(),
+                    account: None,
+                }),
+                json!({"method": "mail.preview", "params": {"title": "Zq", "text": "Hello"}}),
+            ),
+            (
+                Request::MailSend(crate::mailing::MailSendParams {
+                    title: "Zq".to_owned(),
+                    text: "Hello".to_owned(),
+                    account: None,
+                    receivers: Some(3),
+                }),
+                json!({"method": "mail.send", "params": {"title": "Zq", "text": "Hello", "receivers": 3}}),
+            ),
+            (Request::MailMailings, json!({"method": "mail.mailings"})),
+            (
+                Request::MailStop(crate::mailing::MailStopParams { id: 1 }),
+                json!({"method": "mail.stop", "params": {"id": 1}}),
+            ),
+            (
+                Request::WatchLinks(crate::links::WatchLinksParams { account: None }),
+                json!({"method": "watch.links", "params": {}}),
+            ),
+            (Request::WebhookList, json!({"method": "webhook.list"})),
+            (
+                Request::WebhookSave(crate::webhooks::WebhookSaveParams {
+                    id: None,
+                    name: "Zq".to_owned(),
+                    url: Some(crate::webhooks::HookAddress(
+                        "https://hooks.example.org/zq".to_owned(),
+                    )),
+                    format: crate::webhooks::HookFormat::Discord,
+                    kinds: vec!["rare_drop".to_owned()],
+                }),
+                json!({"method": "webhook.save", "params": {"name": "Zq", "url": "https://hooks.example.org/zq", "format": "discord", "kinds": ["rare_drop"]}}),
+            ),
+            (
+                Request::WebhookSecret(crate::webhooks::WebhookParams { id: 1 }),
+                json!({"method": "webhook.secret", "params": {"id": 1}}),
+            ),
+            (
+                Request::WebhookSwitch(crate::webhooks::WebhookSwitchParams { id: 1, on: true }),
+                json!({"method": "webhook.switch", "params": {"id": 1, "on": true}}),
+            ),
+            (
+                Request::WebhookTest(crate::webhooks::WebhookParams { id: 1 }),
+                json!({"method": "webhook.test", "params": {"id": 1}}),
+            ),
+            (
+                Request::WebhookDelete(crate::webhooks::WebhookParams { id: 1 }),
+                json!({"method": "webhook.delete", "params": {"id": 1}}),
+            ),
             (
                 Request::ApiOpenIdKey(ApiOpenIdKeyParams { drop_old: true }),
                 json!({"method": "api.openid_key", "params": {"drop_old": true}}),
@@ -6462,6 +6647,16 @@ mod tests {
             "sanctions.lift",
             "appeals.answer",
             "api.request_answer",
+            "schedule.save",
+            "schedule.pause",
+            "schedule.delete",
+            "mail.send",
+            "mail.stop",
+            "webhook.save",
+            "webhook.secret",
+            "webhook.switch",
+            "webhook.test",
+            "webhook.delete",
             "api.app_verify",
             "api.openid_key",
             "admins.add",
