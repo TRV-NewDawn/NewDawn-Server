@@ -19,6 +19,7 @@ fn game(root: &Path, build: &str, files: &[(&str, &str)]) {
         let (path, size) = (path.replace('/', "\\"), text.len());
         list.push_str(&format!("{path}:{}:{size}\r\n", mark(text)));
     }
+    list.push_str("f\n");
     fs::write(root.join("manifest.txt"), list).unwrap();
 }
 

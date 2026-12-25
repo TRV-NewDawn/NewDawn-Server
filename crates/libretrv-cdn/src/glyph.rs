@@ -28,7 +28,8 @@ pub fn read_list(text: &str) -> Result<(String, Vec<Listed>)> {
     let build = lines.next().and_then(|line| line.strip_prefix("version "));
     let build = build.ok_or_else(|| bad("it names no version"))?.trim();
     let mut files = Vec::new();
-    for line in lines.map(str::trim).filter(|line| !line.is_empty()) {
+    // Glyph ends its lists with a line that is no file: a lone "f".
+    for line in lines.map(str::trim).filter(|line| line.contains(':')) {
         let mut parts = line.rsplitn(3, ':');
         let (size, hash, path) = (parts.next(), parts.next(), parts.next());
         let size = size.and_then(|size| size.parse().ok());
