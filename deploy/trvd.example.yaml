@@ -483,3 +483,13 @@ auth:
   # kit's server.pem) at the start of every connection, after which a passive listener cannot
   # read the session. Require it on a public server.
   key_exchange: off
+
+# What the LibreTRV launcher (https://github.com/AallynReed/LibreTRV-Launcher) learns at
+# auth.public_url/launcher.json: the addresses above, the notice and the banner set in the admin page,
+# and these. A player signs in there, and the launcher starts the game signed in.
+launcher:
+  # The server's name, in the launcher's title.
+  name: LibreTRV
+  # Where trv-cdn serves the game's files, without a trailing /. Absent, the launcher takes a folder
+  # that has them.
+  # files: https://files.example.org

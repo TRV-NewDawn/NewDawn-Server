@@ -318,6 +318,7 @@ pub struct ServerBuilder {
     keys: FramingKeys,
     version_check: String,
     build_profile: Option<String>,
+    launcher: Option<crate::web::launcher::Details>,
     store: Option<StoreSource>,
     as_addrs: Vec<SocketAddr>,
     /// The login endpoint's listeners (`listen.auth`).
@@ -441,6 +442,7 @@ impl ServerBuilder {
             keys,
             version_check: version_check.into(),
             build_profile: None,
+            launcher: None,
             store: None,
             as_addrs: vec![SocketAddr::from((Ipv4Addr::LOCALHOST, 0))],
             auth_addrs: Vec::new(),
@@ -604,6 +606,8 @@ impl ServerBuilder {
         );
         builder.calendar = Arc::new(config.world.calendar());
         builder.map_deflate = config.world.map_deflate;
+        builder.launcher = (build_profile.as_deref())
+            .and_then(|build| crate::web::launcher::Details::of(config, build));
         builder.build_profile = build_profile;
         builder.telemetry = config.telemetry_settings();
         builder = builder.network(&config.network);
@@ -1146,15 +1150,20 @@ impl ServerBuilder {
             .call(prepare_store)
             .await
             .map_err(|error| StartError::StoreThread(error.to_string()))??;
-        // The maintenance lock, the message of the day and the account site's notice an admin
-        // set (`crate::moderation`).
-        let (locked, motd, notice) = store
+        // The maintenance lock, the message of the day and the site settings an admin set
+        // (`crate::moderation`).
+        let (locked, motd, site) = store
             .call(|store| {
                 let mut switches = store.moderation();
                 let locked = switches.setting(libretrv_store::ServerSetting::Locked)?;
                 let motd = switches.setting(libretrv_store::ServerSetting::Motd)?;
-                let notice = switches.site_setting(libretrv_store::SiteSetting::Notice)?;
-                Ok::<_, StoreError>((locked.is_some(), motd, notice))
+                let mut site = |setting| switches.site_setting(setting);
+                let site = crate::moderation::Site {
+                    notice: site(libretrv_store::SiteSetting::Notice)?,
+                    banner: site(libretrv_store::SiteSetting::Banner)?,
+                    banner_link: site(libretrv_store::SiteSetting::BannerLink)?,
+                };
+                Ok::<_, StoreError>((locked.is_some(), motd, site))
             })
             .await
             .map_err(|error| StartError::StoreThread(error.to_string()))??;
@@ -1166,7 +1175,7 @@ impl ServerBuilder {
             db_path.clone(),
             locked,
             motd,
-            notice,
+            site,
             self.address_days,
         );
         // The sign-up rules: trvd.yaml's, under what an admin switched (`auth.signup`).
@@ -1845,6 +1854,7 @@ impl ServerBuilder {
                 crate::kx::EXCHANGES_PER_MINUTE,
             ),
             auth: self.auth,
+            launcher: self.launcher,
             web_sessions: crate::web::session::WebSessions::default(),
             worlds: manager,
             acl: Acl::new(self.allowed_cidrs.clone()),
@@ -2173,6 +2183,8 @@ pub(crate) struct Shared {
     pub(crate) pending: PendingLogins,
     /// Who may log in and how (`auth`, [`crate::identity`]).
     pub(crate) auth: crate::identity::AuthSettings,
+    /// What `/launcher.json` says (`crate::web::launcher`).
+    pub(crate) launcher: Option<crate::web::launcher::Details>,
     /// Who is signed in to the account page (`crate::web`).
     pub(crate) web_sessions: crate::web::session::WebSessions,
     /// The sign-up rules in force ([`Shared::sign_up_rules`]).

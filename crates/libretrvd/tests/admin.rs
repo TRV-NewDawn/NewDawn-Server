@@ -512,6 +512,12 @@ async fn changes_leave_an_audit_entry() {
         ("server.say", json!({"text": "hello"}), "server", "players"),
         ("server.notice", json!({"text": "hello"}), "server", "set"),
         ("server.notice", json!({}), "server", "cleared"),
+        (
+            "server.banner",
+            json!({"picture": "https://example.org/a.png"}),
+            "server",
+            "set",
+        ),
     ] {
         let mut request = json!({"method": method});
         if !params.is_null() {

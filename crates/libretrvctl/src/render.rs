@@ -2237,6 +2237,12 @@ pub(crate) fn server_state(
         }
         None => writeln!(out, "account site notice: none")?,
     }
+    if let Some(banner) = &state.banner {
+        writeln!(out, "launcher banner: {}", clean(banner))?;
+    }
+    if let Some(link) = &state.banner_link {
+        writeln!(out, "launcher banner opens: {}", clean(link))?;
+    }
     match &state.shutdown {
         Some(shutdown) => {
             let restart = if shutdown.restart { " (restart)" } else { "" };

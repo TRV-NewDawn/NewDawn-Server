@@ -3,6 +3,7 @@
 
 mod account;
 mod form;
+pub(crate) mod launcher;
 mod page;
 pub(crate) mod session;
 
@@ -135,6 +136,16 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         (Method::Post, _) if from_elsewhere(request) => {
             Response::text(403, "this form came from another site")
         }
+        (Method::Get, "/launcher.json") => launcher::details(shared),
+        (Method::Post, "/launcher/signin") => {
+            launcher::sign_in(shared, web, client, &Form::parse(&request.body)).await
+        }
+        (Method::Post, "/launcher/resume") => {
+            launcher::resume(shared, client, &Form::parse(&request.body)).await
+        }
+        (Method::Post, "/launcher/signout") => {
+            launcher::sign_out(shared, &Form::parse(&request.body)).await
+        }
         (Method::Get, "/") => account::front(shared, request).await,
         (Method::Get, "/join") if web_signup => page::join_page(&sign_ups(shared), &Notice::None),
         (Method::Post, "/register") if web_signup => {
@@ -169,7 +180,7 @@ fn sign_ups(shared: &Shared) -> SignUps {
         rules: shared.sign_up_rules(),
         in_game: shared.login_window_rules(),
         here: shared.auth.web_signup,
-        site_notice: shared.moderation.notice(),
+        site_notice: shared.moderation.site().notice,
     }
 }
 
@@ -242,13 +253,13 @@ async fn check(
     shared: &Arc<Shared>,
     web: &Web,
     client: IpAddr,
-    form: FormName,
+    form: &'static str,
     login_name: &str,
     typed: &str,
 ) -> Option<Verdict> {
     let refused = |account: Option<AccountId>, why: &str| {
         let account = account.map(tracing::field::display);
-        info!(peer = %client, account, form = form.word(), why, "account page: a password refused");
+        info!(peer = %client, account, form, why, "account page: a password refused");
     };
     if web.failures.full(client, Instant::now()) {
         info!(peer = %client, "login endpoint: an address past its failed checks; refused unhashed");
@@ -359,6 +370,20 @@ async fn issue(
     login: &Login,
     resets: Option<String>,
 ) -> Response {
+    match make_ticket(shared, key, client, login, resets).await {
+        Some(ticket) => ticket_answer(&ticket),
+        None => Response::text(503, "the server failed"),
+    }
+}
+
+/// The ticket that [`issue`] answers with.
+async fn make_ticket(
+    shared: &Arc<Shared>,
+    key: &Arc<Zeroizing<Vec<u8>>>,
+    client: IpAddr,
+    login: &Login,
+    resets: Option<String>,
+) -> Option<libretrv_codec::LocalTicket> {
     let when = (time::OffsetDateTime::now_utc(), shared.auth.ticket_lifetime);
     let bound = shared.auth.bind_address.then_some(client);
     let (key, login) = (Arc::clone(key), login.clone());
@@ -373,9 +398,9 @@ async fn issue(
     match issued {
         Ok(Ok(ticket)) => {
             info!(account = %account, "login endpoint: ticket issued");
-            ticket_answer(&ticket)
+            Some(ticket)
         }
-        _ => Response::text(503, "the server failed"),
+        _ => None,
     }
 }
 

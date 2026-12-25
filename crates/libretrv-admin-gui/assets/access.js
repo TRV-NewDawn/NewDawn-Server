@@ -96,6 +96,7 @@ function signup(status) {
 }
 
 const NOTICE_MAX = 500;
+const ADDRESS_MAX = 300;
 
 function siteNotice({ notice: text }) {
   return el('div', { class: 'described' },
@@ -104,6 +105,19 @@ function siteNotice({ notice: text }) {
       fields: [{ name: 'text', type: 'long', label: 'Notice', value: text || undefined, max: NOTICE_MAX, help: `Plain text, up to 6 lines. ${text ? 'The page shows one now.' : 'The page shows none now.'}` }],
       done: () => 'The account web page shows it now.', then: refresh,
       extra: text ? quick({ title: 'Take it away', method: 'server.notice', fixed: {}, done: () => 'The notice is gone.', then: refresh }) : null,
+    }));
+}
+
+function banner({ banner: picture, banner_link: opens }) {
+  return el('div', { class: 'described' },
+    form({
+      title: 'Save the banner', method: 'server.banner', submit: 'Save',
+      fields: [
+        { name: 'picture', label: 'Address of the picture', value: picture || undefined, max: ADDRESS_MAX, help: 'A PNG, JPEG or WebP on an https:// address, about 1920 by 720.' },
+        { name: 'link', label: 'Page that it opens', value: opens || undefined, max: ADDRESS_MAX, optional: true },
+      ],
+      done: () => 'The launcher shows it from its next start.', then: refresh,
+      extra: picture ? quick({ title: 'Take it away', method: 'server.banner', fixed: {}, done: () => 'The banner is gone.', then: refresh }) : null,
     }));
 }
 
@@ -149,7 +163,8 @@ function access() {
 function settings() {
   return [
     section({ title: 'Who can sign up' }, load(() => read('auth.status'), signup, { lines: 5 })),
-    can('server.notice') && can('server.state') ? section({ title: 'Notice for everyone who signs in or signs up', text: 'It stands at the top of the account web page before the forms.' }, load(() => read('server.state'), siteNotice)) : null,
+    can('server.notice') && can('server.state') ? section({ title: 'Notice for everyone who signs in or signs up', text: 'It stands at the top of the account web page before the forms, and in the launcher.' }, load(() => read('server.state'), siteNotice)) : null,
+    can('server.banner') && can('server.state') ? section({ title: 'Banner in the launcher', text: 'The picture at the top of the launcher.' }, load(() => read('server.state'), banner)) : null,
   ];
 }
 
@@ -389,6 +404,7 @@ export const routes = { access, 'access/codes': codes, 'access/blocks': blocks, 
 export const places = [
   { title: 'Who can sign up', words: 'signup sign-ups register registration open invite only close new players approval approve account web page', href: '#/access', method: 'auth.signup' },
   { title: 'Notice on the account page', words: 'banner warning message login sign up test phase wipe', href: '#/access', method: 'server.notice' },
+  { title: 'Banner in the launcher', words: 'picture image launcher news', href: '#/access', method: 'server.banner' },
   { title: 'Let in a waiting player', words: 'approve pending allow queue sign-up', href: '#/access', method: 'account.allow_pending' },
   { title: 'Make an invite', words: 'invite code new player sign up friend referral', href: '#/access/codes', method: 'invite.create' },
   { title: 'Make a redeem code', words: 'gift code promo coupon claim items', href: '#/access/codes', method: 'redeem.create' },

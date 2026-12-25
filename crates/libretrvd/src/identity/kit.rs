@@ -46,9 +46,9 @@ password, and type the code in the box.
 /// `server.pem`.
 pub const KX_PUBLIC_FILE: &str = "kx-public.pem";
 
-/// `libre-server.cfg` of `config`: `AUTH_URL` from `auth.public_url`, `AS_ADDRESS` from
-/// `world.public_world_address` and the first `listen.as` port.
-pub fn server_cfg(config: &Config) -> Result<String, String> {
+/// Where `config`'s players log in and play: `auth.public_url`, and `world.public_world_address`
+/// with the first `listen.as` port.
+pub(crate) fn addresses(config: &Config) -> Result<(String, String), String> {
     let url = config.auth.public_url.as_deref().ok_or(
         "auth.public_url is not set: the kit needs the address players reach the login endpoint at",
     )?;
@@ -63,9 +63,15 @@ pub fn server_cfg(config: &Config) -> Result<String, String> {
         Ok(IpAddr::V6(ip)) => format!("[{ip}]"),
         _ => host.clone(),
     };
+    Ok((url.to_owned(), format!("{host}:{port}")))
+}
+
+/// `libre-server.cfg` of `config`: its [`addresses`].
+pub fn server_cfg(config: &Config) -> Result<String, String> {
+    let (url, address) = addresses(config)?;
     Ok(format!(
         "# The LibreTRV server the launch scripts start TRV against (`trvd auth kit`).\n\
-         AUTH_URL={url}\nAS_ADDRESS={host}:{port}\n"
+         AUTH_URL={url}\nAS_ADDRESS={address}\n"
     ))
 }
 

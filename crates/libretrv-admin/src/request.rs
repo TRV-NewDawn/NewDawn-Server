@@ -10,7 +10,7 @@ use crate::types::{
     Aabb, AccountRef, AreaId, ChatChannel, ChatText, ClassName, CollectableKey, CollectionKindName,
     ContainerName, DisplayName, Emote, EntityRef, GlyphAccountId, InvalidValue, ItemQuery,
     MergeMode, MobName, MobRole, NoticeText, PendingToken, PrefabPath, StyleName, TowerDifficulty,
-    WorldKind, WorldName, WorldRef, check_free_text,
+    WebAddress, WorldKind, WorldName, WorldRef, check_free_text,
 };
 use crate::wire::AdminError;
 
@@ -113,7 +113,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 147] = [
+pub const METHODS: [&str; 148] = [
     "status",
     "server.metrics",
     "server.net",
@@ -246,6 +246,7 @@ pub const METHODS: [&str; 147] = [
     "server.say",
     "server.motd",
     "server.notice",
+    "server.banner",
     "server.lock",
     "server.shutdown",
     "server.state",
@@ -874,6 +875,10 @@ pub enum Request {
     /// it when `text` is absent; returns [`ServerState`](crate::results::ServerState).
     #[serde(rename = "server.notice")]
     ServerNotice(NoticeParams),
+    /// `server.banner`: set the picture that the launcher shows and the page it opens, or clear
+    /// both when `picture` is absent; returns [`ServerState`](crate::results::ServerState).
+    #[serde(rename = "server.banner")]
+    ServerBanner(BannerParams),
     /// `server.lock`: restrict logins to staff and chat admins (on) or open them again (off).
     /// The setting survives a restart. Returns [`ServerState`](crate::results::ServerState).
     #[serde(rename = "server.lock")]
@@ -1203,6 +1208,18 @@ pub struct NoticeParams {
     /// The notice; absent, it is cleared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<NoticeText>,
+}
+
+/// Parameters of `server.banner`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BannerParams {
+    /// The picture's address; absent, the launcher shows the server's name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub picture: Option<WebAddress>,
+    /// The page a click on it opens.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link: Option<WebAddress>,
 }
 
 /// Parameters of `server.lock`.
@@ -3101,6 +3118,7 @@ impl Request {
             Self::ServerSay(_) => "server.say",
             Self::ServerMotd(_) => "server.motd",
             Self::ServerNotice(_) => "server.notice",
+            Self::ServerBanner(_) => "server.banner",
             Self::ServerLock(_) => "server.lock",
             Self::ServerShutdown(_) => "server.shutdown",
             Self::ServerState => "server.state",
@@ -3260,6 +3278,7 @@ impl Request {
             | Self::ServerSay(_)
             | Self::ServerMotd(_)
             | Self::ServerNotice(_)
+            | Self::ServerBanner(_)
             | Self::ServerLock(_)
             | Self::ServerShutdown(_)
             | Self::ServerBackup
@@ -3297,6 +3316,9 @@ impl Request {
                 reason, minutes, ..
             }) => check_sanction(reason, *minutes),
             Self::AccountNote(params) => check_note(&params.text),
+            Self::ServerBanner(params) if params.picture.is_none() && params.link.is_some() => Err(
+                InvalidValue::new("server.banner takes a link only with a picture"),
+            ),
             Self::AccessDeny(params) if params.network.is_some() == params.account.is_some() => {
                 Err(InvalidValue::new(
                     "access.deny takes a network or an account, one of the two",
@@ -4690,6 +4712,13 @@ mod tests {
                 json!({"method": "server.notice", "params": {"text": "Test phase\nMay be wiped"}}),
             ),
             (
+                Request::ServerBanner(BannerParams {
+                    picture: Some(WebAddress::new("https://example.org/a.png").unwrap()),
+                    link: None,
+                }),
+                json!({"method": "server.banner", "params": {"picture": "https://example.org/a.png"}}),
+            ),
+            (
                 Request::ServerLock(LockParams { on: true }),
                 json!({"method": "server.lock", "params": {"on": true}}),
             ),
@@ -5005,6 +5034,7 @@ mod tests {
             "server.say",
             "server.motd",
             "server.notice",
+            "server.banner",
             "server.lock",
             "server.shutdown",
             "server.backup",

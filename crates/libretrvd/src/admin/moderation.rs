@@ -14,8 +14,8 @@ use libretrv_admin::results::{
     Sanctioned, ServerState, ShutdownInfo,
 };
 use libretrv_admin::{
-    AccountParams, AccountRef, AdminError, DeniedListParams, DenyParams, KickParams, KickTo,
-    LockParams, MotdParams, MuteChannelName, NoteParams, NoticeParams, PlayerCommandParams,
+    AccountParams, AccountRef, AdminError, BannerParams, DeniedListParams, DenyParams, KickParams,
+    KickTo, LockParams, MotdParams, MuteChannelName, NoteParams, NoticeParams, PlayerCommandParams,
     ReportResolveParams, ReportsListParams, SHUTDOWN_SECONDS_DEFAULT, ServerSayParams,
     ShutdownParams, UndenyParams, to_result,
 };
@@ -582,10 +582,34 @@ impl Backend {
         self.store(move |store| {
             Ok(store
                 .moderation()
-                .set_site_setting(actor, SiteSetting::Notice, kept.as_deref())?)
+                .set_site_settings(actor, &[(SiteSetting::Notice, kept.as_deref())])?)
         })
         .await?;
-        self.shared.moderation.set_notice(text);
+        self.shared.moderation.set_site(|site| site.notice = text);
+        to_result(&self.server_state().await?)
+    }
+
+    /// `server.banner`.
+    pub(super) async fn banner(
+        &self,
+        actor: Actor,
+        params: BannerParams,
+    ) -> Result<Value, AdminError> {
+        let picture = params.picture.map(String::from);
+        let link = params.link.map(String::from);
+        let kept = (picture.clone(), link.clone());
+        self.store(move |store| {
+            let settings = [
+                (SiteSetting::Banner, kept.0.as_deref()),
+                (SiteSetting::BannerLink, kept.1.as_deref()),
+            ];
+            Ok(store.moderation().set_site_settings(actor, &settings)?)
+        })
+        .await?;
+        self.shared.moderation.set_site(|site| {
+            site.banner = picture;
+            site.banner_link = link;
+        });
         to_result(&self.server_state().await?)
     }
 
@@ -632,10 +656,13 @@ impl Backend {
             .await?;
         let moderation = &self.shared.moderation;
         let now = OffsetDateTime::now_utc();
+        let site = moderation.site();
         Ok(ServerState {
             locked: moderation.locked(),
             motd: moderation.motd(),
-            notice: moderation.notice(),
+            notice: site.notice,
+            banner: site.banner,
+            banner_link: site.banner_link,
             shutdown: moderation.countdown().map(|(at, restart)| ShutdownInfo {
                 at: timestamp(at),
                 seconds_left: u64::try_from((at - now).whole_seconds().max(0)).unwrap_or(0),

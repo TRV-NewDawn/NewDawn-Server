@@ -894,6 +894,43 @@ impl fmt::Debug for ChatText {
     }
 }
 
+/// Longest address `server.banner` takes, in characters.
+pub const WEB_ADDRESS_MAX: usize = 300;
+
+/// An `https://` address (`server.banner`), at most [`WEB_ADDRESS_MAX`] characters after trimming,
+/// without spaces, quotes or control characters.
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct WebAddress(String);
+
+impl WebAddress {
+    /// Trims and validates an address.
+    pub fn new(text: impl Into<String>) -> Result<Self, InvalidValue> {
+        let text = text.into();
+        let trimmed = text.trim();
+        let host = trimmed.strip_prefix("https://").unwrap_or_default();
+        if host.is_empty() || host.starts_with('/') {
+            return Err(InvalidValue::new("an address must start with https://"));
+        }
+        if trimmed.chars().count() > WEB_ADDRESS_MAX {
+            return Err(InvalidValue::new(format!(
+                "an address is longer than {WEB_ADDRESS_MAX} characters"
+            )));
+        }
+        if trimmed.contains(|c: char| c.is_control() || c.is_whitespace() || c == '"') {
+            return Err(InvalidValue::new("an address has no spaces or quotes"));
+        }
+        Ok(Self(trimmed.to_owned()))
+    }
+
+    /// The address as text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+string_conversions!(WebAddress);
+
 /// Longest notice `server.notice` takes, in characters.
 pub const NOTICE_MAX: usize = 500;
 

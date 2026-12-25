@@ -15,7 +15,7 @@ use libretrv_admin::{
     GlyphAccountId, ITEM_SEARCH_MAX, InvalidValue, ItemQuery, ItemSearchKind, MASTERY_GRANT_MAX,
     MASTERY_LEVEL_MAX, MergeMode, MobName, NAME_SEARCH_MAX, NameSearchKind, NoticeText,
     PUPPET_SPAWN_MAX, PendingToken, PrefabPath, PuppetAction, StatGiven, StyleName,
-    TelemetryWindow, TowerDifficulty, WALLET_GRANT_MAX, WorldKind, WorldName, WorldRef,
+    TelemetryWindow, TowerDifficulty, WALLET_GRANT_MAX, WebAddress, WorldKind, WorldName, WorldRef,
     XP_GRANT_MAX, parse_rarity,
 };
 
@@ -336,6 +336,18 @@ pub enum ServerCommand {
         text: Option<NoticeText>,
         /// Clear it.
         #[arg(long, conflicts_with = "text")]
+        clear: bool,
+    },
+    /// Set the picture that the launcher shows, or clear it.
+    Banner {
+        /// The picture's https:// address; leave it out with --clear.
+        #[arg(value_parser = quiet::<WebAddress>(), required_unless_present = "clear")]
+        picture: Option<WebAddress>,
+        /// The page that a click on it opens.
+        #[arg(long, value_parser = quiet::<WebAddress>(), conflicts_with = "clear")]
+        link: Option<WebAddress>,
+        /// Clear it.
+        #[arg(long, conflicts_with = "picture")]
         clear: bool,
     },
     /// Allow logins only for staff (privilege 400 or more) and admin.chat_accounts; everyone else

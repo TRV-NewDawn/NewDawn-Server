@@ -35,8 +35,8 @@ const SECRET_COLUMNS: [&str; 1] = ["password_hash"];
 /// The column of a setup code's account, a credential of that account alone: an erasure deletes
 /// the code rather than empty it (its kind needs the account).
 const SETUP_CODE_ACCOUNT: (&str, &str) = ("auth_codes", "account_id");
-/// The tables never exported: login tickets and codes, which are credentials.
-const SECRET_TABLES: [&str; 2] = ["auth_tickets", "auth_codes"];
+/// The tables never exported: login tickets, kept sign-ins and codes, which are credentials.
+const SECRET_TABLES: [&str; 3] = ["auth_tickets", "kept_sign_ins", "auth_codes"];
 /// What a player downloads of its own account ([`Store::export_for_player`]): each table, the
 /// column naming the account, and a column naming another player, which is left out.
 const PLAYER_TABLES: [(&str, &str, Option<&str>); 27] = [
@@ -477,7 +477,7 @@ mod tests {
 
     /// What names an account and a player does not download ([`PLAYER_TABLES`]): what others wrote
     /// about it, what names other players, credentials, and copies of what it does download.
-    const KEPT_BACK: [(&str, &str); 21] = [
+    const KEPT_BACK: [(&str, &str); 22] = [
         ("account_notes", "account_id"),
         ("address_bans", "account_id"),
         ("auth_codes", "account_id"),
@@ -491,6 +491,7 @@ mod tests {
         ("friends", "account_id"),
         ("friends", "other_id"),
         ("import_staging", "account_id"),
+        ("kept_sign_ins", "account_id"),
         ("market_listings", "buyer"),
         ("profile_snapshots", "account_id"),
         ("referrals", "inviter_id"),

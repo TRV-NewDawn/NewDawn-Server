@@ -552,12 +552,19 @@ fn drop_account(conn: &Connection, account: AccountId) -> Result<()> {
 }
 
 fn revoke_all(conn: &Connection, account: AccountId, now: OffsetDateTime) -> Result<usize> {
+    conn.execute("DELETE FROM kept_sign_ins WHERE account_id = ?1", [account])?;
     Ok(conn.execute(
         "UPDATE auth_tickets SET revoked_at = ?2
          WHERE account_id = ?1 AND revoked_at IS NULL AND expires_at > ?2",
         params![account, Ts(now)],
     )?)
 }
+
+/// How long a kept sign-in lasts from its last use.
+pub const KEPT_FOR: time::Duration = time::Duration::days(30);
+
+/// Most sign-ins kept of one account.
+const KEPT_SIGN_INS: i64 = 8;
 
 /// Login, ticket, code and setting operations; obtained from [`Store::auth`].
 pub struct Auth<'s> {
@@ -1055,6 +1062,63 @@ impl Auth<'_> {
         Ok(())
     }
 
+    /// Keeps a sign-in of `account` under its token's digest, in place of its oldest past
+    /// [`KEPT_SIGN_INS`].
+    pub fn keep_sign_in(
+        &mut self,
+        account: AccountId,
+        token_hash: &[u8; 32],
+        now: OffsetDateTime,
+    ) -> Result<()> {
+        let tx = self.store.conn.transaction()?;
+        accounts::ensure_exists(&tx, account)?;
+        tx.execute(
+            "DELETE FROM kept_sign_ins WHERE used_at <= ?1",
+            [Ts(now.saturating_sub(KEPT_FOR))],
+        )?;
+        tx.execute(
+            "DELETE FROM kept_sign_ins WHERE token_hash IN (
+                 SELECT token_hash FROM kept_sign_ins WHERE account_id = ?1
+                 ORDER BY used_at DESC LIMIT -1 OFFSET ?2)",
+            params![account, KEPT_SIGN_INS - 1],
+        )?;
+        tx.execute(
+            "INSERT INTO kept_sign_ins (token_hash, account_id, created_at, used_at)
+             VALUES (?1, ?2, ?3, ?3)",
+            params![&token_hash[..], account, Ts(now)],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The account of the sign-in kept under `token_hash`, which lasts [`KEPT_FOR`] from `now` on;
+    /// `None` once it has ended.
+    pub fn kept_sign_in(
+        &mut self,
+        token_hash: &[u8; 32],
+        now: OffsetDateTime,
+    ) -> Result<Option<AccountId>> {
+        Ok(self
+            .store
+            .conn
+            .query_row(
+                "UPDATE kept_sign_ins SET used_at = ?2 WHERE token_hash = ?1 AND used_at > ?3
+                 RETURNING account_id",
+                params![&token_hash[..], Ts(now), Ts(now.saturating_sub(KEPT_FOR))],
+                |row| row.get(0),
+            )
+            .optional()?)
+    }
+
+    /// Ends the sign-in kept under `token_hash`.
+    pub fn end_kept_sign_in(&mut self, token_hash: &[u8; 32]) -> Result<()> {
+        self.store.conn.execute(
+            "DELETE FROM kept_sign_ins WHERE token_hash = ?1",
+            [&token_hash[..]],
+        )?;
+        Ok(())
+    }
+
     /// The tickets that still log in at `now`, of `account` or of all, newest first.
     pub fn live_tickets(
         &self,
@@ -1345,6 +1409,25 @@ mod tests {
         ] {
             assert!(!is_login_name(bad), "{bad:?}");
         }
+    }
+
+    #[test]
+    fn kept_sign_ins_end_unused_and_past_eight() {
+        let mut store = Store::open_in_memory().unwrap();
+        let mine = store.accounts().allow(admin(), "123456789", None).unwrap();
+        let start = OffsetDateTime::now_utc();
+        let day = |days| start + time::Duration::days(days);
+        let mut auth = store.auth();
+        for number in 0..9u8 {
+            let at = start + time::Duration::seconds(number.into());
+            auth.keep_sign_in(mine.id, &[number; 32], at).unwrap();
+        }
+        assert_eq!(auth.kept_sign_in(&[0; 32], day(1)).unwrap(), None);
+        assert_eq!(auth.kept_sign_in(&[1; 32], day(1)).unwrap(), Some(mine.id));
+        assert_eq!(auth.kept_sign_in(&[1; 32], day(30)).unwrap(), Some(mine.id));
+        assert_eq!(auth.kept_sign_in(&[2; 32], day(31)).unwrap(), None);
+        auth.end_kept_sign_in(&[1; 32]).unwrap();
+        assert_eq!(auth.kept_sign_in(&[1; 32], day(31)).unwrap(), None);
     }
 
     #[test]
