@@ -4,12 +4,15 @@ use libretrv_admin::http::Response;
 use libretrv_admin::{ApiPart, ApiScope};
 use serde_json::Value;
 
-use super::{AUTHORIZE, METADATA, PRIVATE_PER_MINUTE, PUBLIC_PER_MINUTE, REVOKE, TOKEN};
+use super::{
+    AUTHORIZE, DEVICE, METADATA, PRIVATE_PER_MINUTE, PUBLIC_PER_MINUTE, REVOKE,
+    SEARCHES_PER_MINUTE, TOKEN, device,
+};
 use crate::server::Shared;
 use crate::web::page::{self, escape};
 
 /// What anyone may read.
-const PUBLIC: [(&str, &str); 9] = [
+const PUBLIC: [(&str, &str); 16] = [
     (
         "/api/v1/status",
         "The server's name, build and players online",
@@ -21,20 +24,51 @@ const PUBLIC: [(&str, &str); 9] = [
     ),
     (
         "/api/v1/players/{name}",
-        "A player's classes, mastery, power rank and club",
+        "The classes, mastery, power rank and club of a player whose profile is public",
     ),
     ("/api/v1/players/by-id/{id}", "The same, by account number"),
     (
         "/api/v1/players/{name}/boards",
-        "A player's places on the leaderboards",
+        "That player's places on the leaderboards",
     ),
     (
         "/api/v1/players/by-id/{id}/boards",
         "The same, by account number",
     ),
+    (
+        "/api/v1/players",
+        "The players with a public profile whose name starts with name, at least 3 letters; 20 at most",
+    ),
+    (
+        "/api/v1/market",
+        "What the Marketplace asks for each item; takes item, name, page and per_page",
+    ),
+    (
+        "/api/v1/clubs",
+        "The clubs, the highest level first; takes name, page and per_page",
+    ),
+    (
+        "/api/v1/clubs/{id}",
+        "A club, with the members whose profile is public",
+    ),
+    (
+        "/api/v1/winners",
+        "The contests that ended last and their first three",
+    ),
+    (
+        "/api/v1/winners/{board}",
+        "All winners of one of those contests; takes page and per_page",
+    ),
+    (
+        "/api/v1/events",
+        "What the event calendar has on and what comes next; takes days (30, at most 90), page and per_page",
+    ),
     ("/api/v1/scopes", "What an app may ask a player for"),
     ("/api/v1/openapi.json", "All of this as OpenAPI"),
 ];
+
+/// Where an app's developer reads its numbers.
+const USAGE: &str = "/api/v1/app/usage";
 
 /// The address that `scope` reads.
 fn address(scope: ApiScope) -> String {
@@ -60,7 +94,11 @@ fn on(shared: &Shared, path: &str) -> bool {
     let needs = |part: ApiPart| match part {
         ApiPart::Status => path == "/api/v1/status",
         ApiPart::Boards => path.contains("/boards"),
-        ApiPart::Players => path.starts_with("/api/v1/players/"),
+        ApiPart::Players => path.starts_with("/api/v1/players"),
+        ApiPart::Market => path == "/api/v1/market",
+        ApiPart::ClubList => path.starts_with("/api/v1/clubs"),
+        ApiPart::Winners => path.starts_with("/api/v1/winners"),
+        ApiPart::Events => path == "/api/v1/events",
         ApiPart::Own(scope) => path == address(scope),
     };
     ApiPart::all().all(|part| !needs(part) || shared.api_part_on(part))
@@ -100,12 +138,24 @@ code_challenge and code_challenge_method=S256.</li>\
 token before it stops working.</li>\
 <li>Post a token to <code>{REVOKE}</code> to end it.</li></ol>\
 <p>A player can withdraw an app at any time on the account page.</p></section>\
+<section id=\"devices\"><h2>On a device without a browser</h2>\
+<ol><li>Post client_id and scope to <code>{start}</code>. You get device_code, user_code and verification_uri.</li>\
+<li>Show the player user_code and <code>{DEVICE}</code> on this site, where they type it and allow the app.</li>\
+<li>Meanwhile post grant_type=<code>{grant}</code> and device_code to <code>{TOKEN}</code> every interval seconds. \
+authorization_pending means wait, and slow_down means wait 5 seconds longer each time from then on.</li></ol>\
+<p>A code works for 10 minutes and once.</p></section>\
 <section id=\"limits\"><h2>Limits and errors</h2>\
-<p>An address may ask {PUBLIC_PER_MINUTE} times a minute, and an app {PRIVATE_PER_MINUTE} times a minute for each \
-player. Past that the answer is 429 with Retry-After. Public answers may be a minute old.</p>\
+<p>An address may ask {PUBLIC_PER_MINUTE} times a minute, {SEARCHES_PER_MINUTE} of them searches for players, and an app {PRIVATE_PER_MINUTE} times a minute for each \
+player, unless the admin gave it another limit. Past that the answer is 429 with Retry-After. An app reads how it \
+stands in RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset, the seconds until it gets a request back. Public \
+answers may be a minute old and have these only past the limit.</p>\
+<p><code>{USAGE}</code> tells an app with a secret what it asked on each of the last days (30, or days, at most 90): \
+its requests, its errors and how often it was past its limit. Send client_id and client_secret as HTTP Basic.</p>\
 <p>An error is JSON with error, a word, and message, a sentence.</p></section>",
         rows.collect::<String>(),
         scopes.collect::<String>(),
+        start = device::START,
+        grant = device::GRANT,
     );
     page::api_page(&shared.auth.name, &main)
 }
@@ -129,7 +179,15 @@ mod tests {
         let served = PUBLIC.iter().map(|(path, _)| *path);
         let served: BTreeSet<&str> = served
             .chain(private.iter().map(String::as_str))
-            .chain([AUTHORIZE, TOKEN, REVOKE, METADATA])
+            .chain([
+                AUTHORIZE,
+                TOKEN,
+                REVOKE,
+                METADATA,
+                USAGE,
+                DEVICE,
+                device::START,
+            ])
             .collect();
         assert_eq!(described, served);
     }

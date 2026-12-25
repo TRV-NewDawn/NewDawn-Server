@@ -97,6 +97,22 @@ impl Listing {
     }
 }
 
+/// What an item is up for in one currency ([`Market::summary`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct Priced {
+    /// The item's prefab.
+    pub prefab: String,
+    /// The currency's item prefab.
+    pub currency: String,
+    pub listings: u32,
+    /// How many of it they hold together.
+    pub count: i64,
+    /// The lowest price of one.
+    pub lowest: f64,
+    /// The mean price of one.
+    pub mean: f64,
+}
+
 /// A search of the market ([`Market::search`]).
 #[derive(Clone, Copy, Debug)]
 pub struct Query<'a> {
@@ -424,6 +440,27 @@ impl Market<'_> {
             .zip(mean)
             .zip(high)
             .map(|((low, mean), high)| (found, [low, mean, high])))
+    }
+
+    /// What each item is up for in each currency, by item: the open listings shown by `shown_before` that end after
+    /// `now`, as [`Market::search`] shows them.
+    pub fn summary(&self, shown_before: i64, now: i64) -> Result<Vec<Priced>> {
+        let sql = "SELECT prefab, currency, count(*), sum(count), min(price * 1.0 / count),
+                    sum(price) * 1.0 / sum(count)
+             FROM market_listings WHERE state = 'open' AND listed_at <= ?1 AND ends_at > ?2
+             GROUP BY prefab, currency ORDER BY prefab, currency";
+        let mut statement = self.store.conn.prepare_cached(sql)?;
+        let rows = statement.query_map([shown_before, now], |row| {
+            Ok(Priced {
+                prefab: row.get(0)?,
+                currency: row.get(1)?,
+                listings: row.get(2)?,
+                count: row.get(3)?,
+                lowest: row.get(4)?,
+                mean: row.get(5)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// A new listing, open, with `held` (the seller's rows without the stack and the fee) in one

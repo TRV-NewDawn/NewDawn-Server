@@ -224,6 +224,7 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             | "/email/code"
             | "/name"
             | "/data"
+            | "/privacy"
             | "/apps/withdraw"
             | "/delete"
             | "/delete/code"

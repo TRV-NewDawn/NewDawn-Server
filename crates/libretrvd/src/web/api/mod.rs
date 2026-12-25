@@ -1,25 +1,30 @@
 //! trvd's HTTP API: JSON that anyone may read (`public`), and a player's own data for the apps the player allowed
 //! (`private`), who ask with OAuth (`oauth`). It answers while an admin has it on ([`Shared::api_on`]).
 
+mod device;
 mod docs;
 mod oauth;
 mod private;
 mod public;
+mod usage;
 
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+pub(super) use device::PAGE as DEVICE;
 use libretrv_admin::http::{Cache, Method, Request, Response};
 use libretrv_admin::{ApiPart, ApiScope};
+use libretrv_store::AccountId;
 use libretrv_store::auth::digest;
 pub(crate) use oauth::made;
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 use tokio::time::Instant;
+pub(crate) use usage::{Usage, days_shown, serve as serve_usage};
 
 use super::Web;
-use crate::net::{Counted, PerAddress};
+use crate::net::{Counted, PerAddress, Taken};
 use crate::server::Shared;
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -27,12 +32,22 @@ const MINUTE: Duration = Duration::from_secs(60);
 /// Public requests of an address in a minute.
 const PUBLIC_PER_MINUTE: usize = 60;
 
-/// Requests of an app for one player in a minute.
+/// Searches for players of an address in a minute, among its public requests.
+const SEARCHES_PER_MINUTE: usize = 20;
+
+/// Requests of an app for one player in a minute, unless it has a limit of its own.
 const PRIVATE_PER_MINUTE: usize = 120;
 
 /// Consents, codes and tokens an address sends in a minute, and tokens that do not work.
 const OAUTH_PER_MINUTE: usize = 30;
+/// Token requests of an app from one address; its own limit may only raise it, so that its players can sign in.
 const APP_PER_MINUTE: usize = 120;
+
+/// An app asks 12 times a minute for each player who has not answered yet.
+const POLLS_PER_MINUTE: usize = 600;
+const DEVICES_PER_MINUTE: usize = 10;
+const GUESSES: usize = 10;
+const GUESSES_WINDOW: Duration = Duration::from_secs(15 * 60);
 
 /// Requests worked on at once, and how long another waits for its turn.
 const TURNS: usize = 8;
@@ -45,14 +60,32 @@ pub(super) const AUTHORIZE: &str = "/oauth/authorize";
 const TOKEN: &str = "/oauth/token";
 const REVOKE: &str = "/oauth/revoke";
 
+/// Where a sign-in leads on to with `next`, the query of one of the two pages that ask a player.
+pub(super) fn onward(next: &str) -> String {
+    let page = if next.starts_with("user_code=") {
+        DEVICE
+    } else {
+        AUTHORIZE
+    };
+    format!("{page}?{next}")
+}
+
 /// What the API's requests share.
 pub(super) struct Api {
     public: PerAddress,
+    searches: PerAddress,
     private: PerAddress<(i64, i64)>,
     /// Consent answers, and token requests that name no app.
     oauth: PerAddress,
     /// Token requests of an app from one address.
     apps: PerAddress<(i64, IpAddr)>,
+    /// An app's questions from one address whether a player answered on another device.
+    polls: PerAddress<(i64, IpAddr)>,
+    /// Codes for another device that an address gets for apps without a secret.
+    devices: PerAddress,
+    /// Such codes typed that do not work, of a player and from an address.
+    guesses: PerAddress<AccountId>,
+    guesses_from: PerAddress,
     refused: PerAddress,
     turns: Semaphore,
     boards: tokio::sync::Mutex<public::Boards>,
@@ -62,9 +95,14 @@ impl Default for Api {
     fn default() -> Self {
         Self {
             public: PerAddress::new(MINUTE, PUBLIC_PER_MINUTE),
+            searches: PerAddress::new(MINUTE, SEARCHES_PER_MINUTE),
             private: PerAddress::new(MINUTE, PRIVATE_PER_MINUTE),
             oauth: PerAddress::new(MINUTE, OAUTH_PER_MINUTE),
             apps: PerAddress::new(MINUTE, APP_PER_MINUTE),
+            polls: PerAddress::new(MINUTE, POLLS_PER_MINUTE),
+            devices: PerAddress::new(MINUTE, DEVICES_PER_MINUTE),
+            guesses: PerAddress::new(GUESSES_WINDOW, GUESSES),
+            guesses_from: PerAddress::new(GUESSES_WINDOW, 3 * GUESSES),
             refused: PerAddress::new(MINUTE, OAUTH_PER_MINUTE),
             turns: Semaphore::new(TURNS),
             boards: tokio::sync::Mutex::default(),
@@ -110,9 +148,12 @@ pub(super) async fn route(
     if !shared.api_on() {
         return Some(error(404, "not_found", "this server's API is off"));
     }
-    // The one page of the API that acts for a signed-in browser: no other site may read it.
+    // The two pages of the API that act for a signed-in browser: no other site may read them.
     if path == AUTHORIZE {
         return Some(oauth::authorize(shared, web, client, request).await);
+    }
+    if path == DEVICE {
+        return Some(device::page(shared, web, client, request).await);
     }
     let answer = match request.method {
         Method::Options => preflight(),
@@ -122,7 +163,7 @@ pub(super) async fn route(
         .with_header("Access-Control-Allow-Origin", "*")
         .with_header(
             "Access-Control-Expose-Headers",
-            "ETag, Retry-After, WWW-Authenticate",
+            "ETag, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Retry-After, WWW-Authenticate",
         );
     Some(answer)
 }
@@ -139,7 +180,7 @@ fn preflight() -> Response {
 
 async fn answer(shared: &Arc<Shared>, api: &Api, client: IpAddr, request: &Request) -> Response {
     let path = request.path.as_str();
-    let post = matches!(path, TOKEN | REVOKE);
+    let post = matches!(path, TOKEN | REVOKE | device::START);
     if post != (request.method == Method::Post) {
         let allow = if post { "POST" } else { "GET" };
         let why = format!("this address takes {allow}");
@@ -154,25 +195,25 @@ async fn answer(shared: &Arc<Shared>, api: &Api, client: IpAddr, request: &Reque
         return busy();
     };
     match path {
-        TOKEN | REVOKE => {
-            if path == TOKEN {
-                oauth::token(shared, api, client, request).await
-            } else {
-                oauth::revoke(shared, api, client, request).await
-            }
-        }
+        TOKEN => oauth::token(shared, api, client, request).await,
+        REVOKE => oauth::revoke(shared, api, client, request).await,
+        device::START => device::start(shared, api, client, request).await,
         _ => {
             let Some(rest) = path.strip_prefix("/api/v1/") else {
                 return not_found();
             };
             let parts: Vec<&str> = rest.split('/').collect();
+            if parts == ["app", "usage"] {
+                return usage::answer(shared, api, client, request).await;
+            }
             if parts[0] == "me" {
                 return private::answer(shared, api, client, request, &parts[1..]).await;
             }
-            if full(&api.public, client) {
-                return too_many();
+            let taken = api.public.take(client, PUBLIC_PER_MINUTE, Instant::now());
+            if !taken.passed {
+                return past(taken);
             }
-            public::answer(shared, api, request, &parts).await
+            public::answer(shared, api, client, request, &parts).await
         }
     }
 }
@@ -202,6 +243,32 @@ fn part_off() -> Response {
 fn too_many() -> Response {
     error(429, "too_many_requests", "too many requests; wait a minute")
         .with_header("Retry-After", "60")
+}
+
+/// The refusal of a request past the limit that `taken` tells of.
+fn past(taken: Taken) -> Response {
+    let wait = seconds(taken.next);
+    let why = format!("too many requests; wait {wait} seconds");
+    told(
+        error(429, "too_many_requests", &why).with_header("Retry-After", wait.to_string()),
+        taken,
+    )
+}
+
+/// `answer` with how its app stands against its limit.
+fn told(answer: Response, taken: Taken) -> Response {
+    answer
+        .with_header("RateLimit-Limit", taken.max.to_string())
+        .with_header("RateLimit-Remaining", taken.left.to_string())
+        .with_header("RateLimit-Reset", seconds(taken.next).to_string())
+}
+
+/// `wait` in whole seconds, never too few.
+fn seconds(wait: Duration) -> u64 {
+    wait.as_millis()
+        .div_ceil(1000)
+        .try_into()
+        .unwrap_or(u64::MAX)
 }
 
 fn busy() -> Response {

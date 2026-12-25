@@ -78,7 +78,7 @@ mod carry;
 mod challenges;
 mod chaos_factor;
 mod identity;
-pub(crate) use api::{ApiBoard, ApiRanking, time_of};
+pub(crate) use api::{ApiBoard, ApiContest, ApiPrice, ApiRanking, time_of};
 pub(crate) use barbershop::HeadEdit;
 pub(crate) use challenges::ChallengeRefusal;
 mod claims;

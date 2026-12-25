@@ -518,8 +518,9 @@ launcher:
 # and `off` switch it over this.
 api:
   enabled: false
-  # Parts that stay off while it is on: status, boards, players, or a player's own profile, inventory,
-  # currencies, playtime, claims, collections, stats or clubs.
+  # Parts that stay off while it is on: status, boards, players, market, club_list, winners, events, or
+  # a player's own profile, inventory, currencies, playtime, claims, collections, stats, clubs, items,
+  # friends, trades or listings.
   off: []
 
 # The front page at auth.public_url, for a visitor who is not signed in.

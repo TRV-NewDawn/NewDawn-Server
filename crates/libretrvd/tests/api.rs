@@ -45,12 +45,23 @@ fn prepare(store: &mut Store) {
     }
 }
 
+/// [`prepare`], with account 1's profile public.
+fn prepare_public(store: &mut Store) {
+    prepare(store);
+    let shows = libretrv_store::Shows {
+        profile: true,
+        off_boards: false,
+    };
+    let one = libretrv_store::AccountId(1);
+    store.visibility().choose(one, shows).unwrap();
+}
+
 async fn server(on: bool) -> Harness {
     let auth = libretrvd::AuthSettings::libre(&[9; libretrv_codec::SIGNING_KEY_LEN]);
     let auth = if on { auth.with_api(SITE) } else { auth };
     Harness::start_with(Options {
         auth: Some(auth),
-        prepare: Some(Box::new(prepare)),
+        prepare: Some(Box::new(prepare_public)),
         ..Options::default()
     })
     .await
@@ -70,7 +81,7 @@ async fn register(harness: &Harness, public: bool) -> ApiAppIssued {
         "name": "Zq <app>",
         "about": "Shows things.",
         "redirects": [BACK],
-        "scopes": ["profile", "currencies", "inventory", "playtime", "claims", "collections", "stats", "clubs"],
+        "scopes": ["profile", "currencies", "inventory", "playtime", "claims", "collections", "stats", "clubs", "items", "friends", "trades", "listings"],
         "public": public,
     });
     admin(harness, "api.app_add", app).await
@@ -210,7 +221,7 @@ async fn anyone_reads_what_players_see_of_each_other() {
         }
     }
     let scopes = json(&get(endpoint, "/api/v1/scopes").await);
-    assert_eq!(scopes["scopes"].as_array().unwrap().len(), 8);
+    assert_eq!(scopes["scopes"].as_array().unwrap().len(), 12);
     let described = get(endpoint, "/api/v1/openapi.json").await;
     assert!(
         described
@@ -233,7 +244,130 @@ async fn anyone_reads_what_players_see_of_each_other() {
         answers.push(get(endpoint, "/api/v1/status").await);
     }
     let last = answers.last().unwrap();
-    assert_eq!((last.status, last.header("retry-after")), (429, Some("60")));
+    assert_eq!(
+        (last.status, last.header("ratelimit-remaining")),
+        (429, Some("0"))
+    );
+    let wait: u64 = last.header("retry-after").unwrap().parse().unwrap();
+    assert!((1..=60).contains(&wait), "{wait}");
+}
+
+/// [`prepare_public`], with a club of account 1 and of an invited account 2, and a vault club.
+fn prepare_clubs(store: &mut Store) {
+    prepare_public(store);
+    for (kind, name) in ["Zq Crew", "Zq Vault"].into_iter().enumerate() {
+        let club = libretrv_store::NewClub {
+            name: name.to_owned(),
+            kind: u8::try_from(kind).unwrap(),
+            creator: libretrv_store::AccountId(1),
+            primary: kind == 0,
+            position: i64::try_from(kind).unwrap(),
+            joined_at: 1_000,
+            template: 2,
+        };
+        store.clubs().create(Actor::server(), &club).unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn anyone_reads_clubs_prices_winners_events_and_finds_players() {
+    let auth = libretrvd::AuthSettings::libre(&[9; libretrv_codec::SIGNING_KEY_LEN]);
+    let harness = Harness::start_with(Options {
+        auth: Some(auth.with_api(SITE)),
+        prepare: Some(Box::new(prepare_clubs)),
+        ..Options::default()
+    })
+    .await;
+    let endpoint = harness.auth_addr();
+    let read = async |path: &str| {
+        let answer = get(endpoint, &format!("/api/v1/{path}")).await;
+        (answer.status, json(&answer))
+    };
+
+    let (_, clubs) = read("clubs?name=ZQ").await;
+    assert_eq!(clubs["total"], 1, "a vault club is not listed: {clubs}");
+    let crew = &clubs["items"][0];
+    assert_eq!(
+        (&crew["name"], &crew["members"]),
+        (&json!("Zq Crew"), &json!(1))
+    );
+    let page = format!("clubs/{}", crew["id"]);
+    let (_, club) = read(&page).await;
+    let newbie = json!([{"id": 1, "name": "Newbie", "rank": "President"}]);
+    assert_eq!(club["public_members"], newbie);
+    let mut browser = Browser::signed_in(endpoint, "zqlogin", "old+horse+1").await;
+    let (_, found) = read("players?name=new").await;
+    assert_eq!(found, json!({"items": [{"id": 1, "name": "Newbie"}]}));
+    browser.submit("/privacy", "").await;
+    let (_, club) = read(&page).await;
+    assert_eq!(
+        (&club["public_members"], &club["members"]),
+        (&json!([]), &json!(1))
+    );
+    let (_, found) = read("players?name=new").await;
+    assert_eq!(found, json!({"items": []}));
+
+    for (path, status) in [
+        ("clubs/999", 404),
+        ("clubs/x", 404),
+        ("players", 400),
+        ("players?name=%20ne%20", 400),
+        ("winners/1", 404),
+        ("events?days=0", 400),
+        ("market?page=0", 400),
+    ] {
+        assert_eq!(read(path).await.0, status, "{path}");
+    }
+    for (path, field) in [
+        ("market", "items"),
+        ("market?name=zq&item=zq", "items"),
+        ("winners", "contests"),
+        ("events?days=500", "items"),
+    ] {
+        let (status, answer) = read(path).await;
+        assert!(
+            status == 200 && answer[field].is_array(),
+            "{path}: {answer}"
+        );
+    }
+
+    let parts = json!({"on": false, "parts": ["club_list"]});
+    let _: ApiStatus = admin(&harness, "api.set", parts).await;
+    assert_eq!(read("clubs").await.1["error"], "off");
+
+    let mut last = 0;
+    for _ in 0..20 {
+        last = read("players?name=new").await.0;
+    }
+    assert_eq!(last, 429);
+    assert_eq!(read("status").await.0, 200);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_player_hides_and_shows_its_profile() {
+    let harness = server(true).await;
+    let endpoint = harness.auth_addr();
+    let mut browser = Browser::signed_in(endpoint, "zqlogin", "old+horse+1").await;
+    let page = browser.get("/").await.body;
+    assert!(page.contains("name=\"public_profile\" value=\"1\" checked"));
+    assert!(page.contains("name=\"off_boards\" value=\"1\">"));
+    assert_eq!(browser.post("/privacy", "").await.status, 403);
+    assert_eq!(get(endpoint, "/api/v1/players/Newbie").await.status, 200);
+
+    let hidden = browser.submit("/privacy", "off_boards=1").await;
+    assert_eq!(hidden.header("location"), Some("/?done=privacy"));
+    let nobody = get(endpoint, "/api/v1/players/ZqNobody").await;
+    assert_eq!(nobody.status, 404);
+    for path in ["Newbie", "by-id/1", "Newbie/boards", "by-id/1/boards"] {
+        let answer = get(endpoint, &format!("/api/v1/players/{path}")).await;
+        assert_eq!((answer.status, &answer.body), (404, &nobody.body), "{path}");
+    }
+    let page = browser.get("/").await.body;
+    assert!(page.contains("name=\"public_profile\" value=\"1\">"));
+    assert!(page.contains("name=\"off_boards\" value=\"1\" checked"));
+
+    browser.submit("/privacy", "public_profile=1").await;
+    assert_eq!(get(endpoint, "/api/v1/players/Newbie").await.status, 200);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -375,6 +509,10 @@ async fn every_scope_reads_its_own_data() {
         "collections",
         "stats",
         "clubs",
+        "items",
+        "friends",
+        "trades",
+        "listings",
     ];
     let mut browser = Browser::signed_in(harness.auth_addr(), "zqlogin", "old+horse+1").await;
     let code = consent(&mut browser, &asks(id, &all.join("+")), &all).await;
@@ -401,6 +539,10 @@ async fn every_scope_reads_its_own_data() {
         ("collections", "kinds"),
         ("stats", "stats"),
         ("clubs", "clubs"),
+        ("items", "items"),
+        ("friends", "friends"),
+        ("trades", "trades"),
+        ("listings", "listings"),
     ] {
         let answer = app.read(&format!("/api/v1/me/{scope}"), &access).await;
         assert_eq!(answer.status, 200, "{scope}: {}", answer.body);
@@ -410,6 +552,339 @@ async fn every_scope_reads_its_own_data() {
             answer.body
         );
     }
+}
+
+/// [`prepare_public`]; account 2 is a friend of account 1 and named "Zq_Friend", with a private profile, account 1
+/// asked account 3 to be one, and gave account 2 a piece of gear for a fish.
+fn prepare_friends(store: &mut Store) {
+    prepare_public(store);
+    let [one, two, three] = [1, 2, 3].map(libretrv_store::AccountId);
+    let third = SignUp {
+        player_name: Some("Zq_Third"),
+        login_name: "zqthird",
+        password_hash: "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHQ$aGFzaGhhc2hoYXNoaGFzaA",
+        code: None,
+        email: None,
+        admission: Admission {
+            open: true,
+            invites: true,
+            approval: false,
+        },
+    };
+    let made = store.auth().sign_up(Actor::server(), &third).unwrap();
+    assert_eq!(made.account(), three);
+    let named = store
+        .accounts()
+        .choose_name(Actor::server(), two, "Zq_Friend");
+    named.unwrap().unwrap();
+    store.friends().request(one, two, 900).unwrap();
+    assert!(store.friends().accept(two, one, 1_000).unwrap());
+    store.friends().request(one, three, 1_000).unwrap();
+    let stack = |prefab: &str, data| libretrv_store::MovedStack {
+        prefab: prefab.to_owned(),
+        count: 1,
+        data: Some(data),
+    };
+    let gear = json!({"gear": {"rarity": 0, "level": 7, "rolls": [], "stats": [], "look": null}});
+    let fish = json!({"fish": {"weight": 250, "size": 3, "version": 1}});
+    let gave: [&[_]; 2] = [
+        &[stack("zq/gear", json!({"item": gear, "locked": true}))],
+        &[stack("zq/fish", fish)],
+    ];
+    (store.trades())
+        .commit(&libretrv_store::Held::default(), [one, two], gave)
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn friends_and_trades_name_only_players_that_may_be_seen() {
+    let auth = libretrvd::AuthSettings::libre(&[9; libretrv_codec::SIGNING_KEY_LEN]);
+    let harness = Harness::start_with(Options {
+        auth: Some(auth.with_api(SITE)),
+        prepare: Some(Box::new(prepare_friends)),
+        ..Options::default()
+    })
+    .await;
+    let issued = register(&harness, false).await;
+    let app = App {
+        harness: &harness,
+        id: issued.app.client_id.clone(),
+        secret: issued.secret.unwrap(),
+    };
+    let mut browser = Browser::signed_in(harness.auth_addr(), "zqlogin", "old+horse+1").await;
+    let asked = asks(&app.id, "friends+trades");
+    let code = consent(&mut browser, &asked, &["friends", "trades"]).await;
+    let (access, _) = tokens(&app.redeem(&code).await);
+    let read = async |scope: &str| {
+        let answer = app.read(&format!("/api/v1/me/{scope}"), &access).await;
+        assert_eq!(answer.status, 200, "{}", answer.body);
+        json(&answer)[scope].clone()
+    };
+    let friend = json!([{"name": "Zq_Friend", "since": "1970-01-01T00:16:40Z"}]);
+    assert_eq!(read("friends").await, friend, "a request is no friend");
+    let trades = read("trades").await;
+    let trade = &trades[0];
+    assert_eq!(trade["with"], "Zq_Friend");
+    let gear = &trade["gave"][0]["details"];
+    assert_eq!((&gear["kind"], &gear["level"]), (&json!("gear"), &json!(7)));
+    let fish = json!({"kind": "fish", "pounds": 2.5, "size": "gold"});
+    assert_eq!(trade["got"][0]["details"], fish);
+
+    let ban = json!({"account": 2, "reason": "zq"});
+    admin::<Value>(&harness, "account.ban", ban).await;
+    assert_eq!(read("friends").await, json!([]));
+    assert_eq!(read("trades").await[0]["with"], Value::Null);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_app_reads_its_limit_and_may_have_its_own() {
+    let harness = server(true).await;
+    let endpoint = harness.auth_addr();
+    let issued = register(&harness, false).await;
+    let app = App {
+        harness: &harness,
+        id: issued.app.client_id.clone(),
+        secret: issued.secret.unwrap(),
+    };
+    let mut browser = Browser::signed_in(endpoint, "zqlogin", "old+horse+1").await;
+    let code = consent(&mut browser, &asks(&app.id, "profile"), &["profile"]).await;
+    let answer = app.redeem(&code).await;
+    assert_eq!(answer.header("ratelimit-limit"), Some("120"));
+    let (access, _) = tokens(&answer);
+    let me = app.read("/api/v1/me", &access).await;
+    let stands = |answer: &Answer| {
+        ["ratelimit-limit", "ratelimit-remaining"]
+            .map(|name| answer.header(name).unwrap().to_owned())
+    };
+    assert_eq!(stands(&me), ["120", "119"]);
+    let limit = |per_minute: Value| {
+        let params = json!({"id": issued.app.id, "per_minute": per_minute});
+        admin::<ApiApp>(&harness, "api.app_limit", params)
+    };
+    assert_eq!(limit(json!(3)).await.per_minute, Some(3));
+    let answer = app.read("/api/v1/me/clubs", &access).await;
+    assert_eq!(
+        (answer.status, stands(&answer)),
+        (403, ["3", "1"].map(str::to_owned))
+    );
+    assert_eq!(app.read("/api/v1/me", &access).await.status, 200);
+    let answer = app.read("/api/v1/me", &access).await;
+    assert_eq!(
+        (answer.status, stands(&answer)),
+        (429, ["3", "0"].map(str::to_owned))
+    );
+    assert_eq!(
+        answer.header("retry-after"),
+        answer.header("ratelimit-reset")
+    );
+    let answer = app.send("/oauth/revoke", "token=x").await;
+    assert_eq!(answer.header("ratelimit-limit"), Some("120"));
+    assert_eq!(limit(json!(500)).await.per_minute, Some(500));
+    assert_eq!(
+        stands(&app.read("/api/v1/me", &access).await),
+        ["500", "496"]
+    );
+    let answer = app.send("/oauth/revoke", "token=x").await;
+    assert_eq!(answer.header("ratelimit-limit"), Some("500"));
+
+    // Five reads, one of them without its scope and one past the limit, and three calls with the secret.
+    let numbers = json!({"requests": 8, "errors": 1, "limited": 1});
+    let used: libretrv_admin::ApiAppUsage =
+        admin(&harness, "api.app_usage", json!({"id": issued.app.id})).await;
+    let day = json!(used.days[0]);
+    for (name, count) in numbers.as_object().unwrap() {
+        assert_eq!(&day[name], count, "{name}: {day}");
+    }
+    let basic = |secret: &str| {
+        use base64ct::Encoding;
+        let pair = format!("{}:{secret}", app.id);
+        format!("Basic {}", base64ct::Base64::encode_string(pair.as_bytes()))
+    };
+    let own = async |secret: &str, query: &str| {
+        let basic = basic(secret);
+        let path = format!("/api/v1/app/usage{query}");
+        get_with(endpoint, &path, &[("Authorization", &basic)]).await
+    };
+    let answer = own(&app.secret, "").await;
+    assert_eq!(json(&answer)["days"], json!([day]));
+    assert_eq!(answer.header("cache-control"), Some("no-store"));
+    assert_eq!(own(&app.secret, "?days=91").await.status, 400);
+    assert_eq!(own("x", "").await.status, 401);
+    assert_eq!(get(endpoint, "/api/v1/app/usage").await.status, 401);
+    assert_eq!(limit(Value::Null).await.per_minute, None);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_app_is_changed_and_its_old_secret_works_for_a_while() {
+    let harness = server(true).await;
+    let endpoint = harness.auth_addr();
+    let issued = register(&harness, false).await;
+    let mut app = App {
+        harness: &harness,
+        id: issued.app.client_id.clone(),
+        secret: issued.secret.unwrap(),
+    };
+    let mut browser = Browser::signed_in(endpoint, "zqlogin", "old+horse+1").await;
+    let asked = asks(&app.id, "profile+stats");
+    let code = consent(&mut browser, &asked, &["profile", "stats"]).await;
+    let (access, refresh) = tokens(&app.redeem(&code).await);
+    let edit = json!({"id": issued.app.id, "name": "Zq next", "scopes": ["profile"]});
+    let edited: ApiApp = admin(&harness, "api.app_edit", edit).await;
+    assert_eq!((edited.name.as_str(), edited.players), ("Zq next", 1));
+    assert_eq!(edited.about, "Shows things.");
+    assert_eq!(app.read("/api/v1/me", &access).await.status, 200);
+    assert_eq!(app.read("/api/v1/me/stats", &access).await.status, 403);
+    assert!(browser.get("/").await.body.contains("Zq next"));
+
+    let renew = async |keep: u32| {
+        let params = json!({"id": issued.app.id, "keep_hours": keep});
+        admin::<ApiAppIssued>(&harness, "api.app_secret", params).await
+    };
+    let second = renew(24).await;
+    assert!(second.app.old_secret_until.is_some());
+    let (_, refresh) = tokens(&app.refresh(&refresh).await);
+    let first = std::mem::replace(&mut app.secret, second.secret.unwrap());
+    let (access, _) = tokens(&app.refresh(&refresh).await);
+    let third = renew(0).await;
+    assert_eq!(third.app.old_secret_until, None);
+    assert_eq!(app.read("/api/v1/me", &access).await.status, 401);
+    for (secret, status) in [
+        (first, 401),
+        (app.secret.clone(), 401),
+        (third.secret.unwrap(), 200),
+    ] {
+        app.secret = secret;
+        assert_eq!(app.send("/oauth/revoke", "token=x").await.status, status);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_player_allows_an_app_on_another_device() {
+    let harness = server(true).await;
+    let endpoint = harness.auth_addr();
+    let issued = register(&harness, false).await;
+    let app = App {
+        harness: &harness,
+        id: issued.app.client_id.clone(),
+        secret: issued.secret.unwrap(),
+    };
+    let start = async || {
+        let answer = app
+            .send("/oauth/device_authorization", "scope=profile+stats")
+            .await;
+        assert_eq!(answer.status, 200, "{}", answer.body);
+        let codes = json(&answer);
+        let text = |name: &str| codes[name].as_str().unwrap().to_owned();
+        assert_eq!(text("verification_uri"), format!("{SITE}/oauth/device"));
+        assert_eq!(
+            (&codes["interval"], &codes["expires_in"]),
+            (&json!(5), &json!(600))
+        );
+        (text("device_code"), text("user_code"))
+    };
+    let poll = async |device: &str| {
+        let grant = encoded("urn:ietf:params:oauth:grant-type:device_code");
+        let fields = format!("grant_type={grant}&device_code={device}");
+        app.send("/oauth/token", &fields).await
+    };
+    let error = |answer: &Answer| {
+        assert_eq!(answer.status, 400, "{}", answer.body);
+        json(answer)["error"].as_str().unwrap().to_owned()
+    };
+    for scope in ["", "scope=", "scope=profile+nothing"] {
+        let answer = app.send("/oauth/device_authorization", scope).await;
+        assert_eq!(error(&answer), "invalid_scope", "{scope}");
+    }
+
+    let (device, user) = start().await;
+    assert_eq!(error(&poll("x").await), "invalid_grant");
+    let waiting = poll(&device).await;
+    assert_eq!(error(&waiting), "authorization_pending");
+    assert_eq!(waiting.header("ratelimit-limit"), Some("600"));
+    assert_eq!(error(&poll(&device).await), "slow_down");
+    let used: libretrv_admin::ApiAppUsage =
+        admin(&harness, "api.app_usage", json!({"id": issued.app.id})).await;
+    assert_eq!(
+        (used.days[0].requests, used.days[0].errors),
+        (7, 4),
+        "waiting is no error"
+    );
+
+    // From another site, then signed in, with the code kept on the way.
+    let page = format!("/oauth/device?user_code={user}");
+    let bounced = get_with(endpoint, &page, &[("Sec-Fetch-Site", "cross-site")]).await;
+    let onward = format!("0; url={page}&sent_on=1");
+    assert_eq!(bounced.header("refresh"), Some(onward.as_str()));
+    assert_eq!(bounced.header("access-control-allow-origin"), None);
+    let next = encoded(&format!("user_code={user}"));
+    let mut browser = Browser::new(endpoint);
+    let form = format!("login=zqlogin&password=old+horse+1&next={next}");
+    let signed_in = browser.post("/signin", &form).await;
+    assert_eq!(signed_in.header("location"), Some(page.as_str()));
+    let filled = browser.get(&page).await;
+    assert!(
+        filled.body.contains(&format!("value=\"{user}\"")),
+        "{}",
+        filled.body
+    );
+    assert!(
+        !filled.body.contains("Zq &lt;app&gt;"),
+        "a link alone asks nothing"
+    );
+
+    let typed = format!("user_code={}", user.to_lowercase().replace('-', ""));
+    assert_eq!(browser.post("/oauth/device", &typed).await.status, 403);
+    let asked = browser.submit("/oauth/device", &typed).await;
+    assert_eq!(asked.status, 200);
+    for part in [
+        "Zq &lt;app&gt; asks",
+        "Only go on if you started this yourself",
+        "see_stats",
+        &user,
+    ] {
+        assert!(asked.body.contains(part), "{part}: {}", asked.body);
+    }
+    let nothing = browser
+        .submit("/oauth/device", &format!("{typed}&answer=allow"))
+        .await;
+    assert_eq!(nothing.status, 400);
+    let allow = format!("{typed}&answer=allow&see_profile=1&see_clubs=1");
+    let done = browser.submit("/oauth/device", &allow).await;
+    assert_eq!(
+        (done.status, done.header("location")),
+        (200, None),
+        "{}",
+        done.body
+    );
+    assert_eq!(
+        browser.submit("/oauth/device", &allow).await.status,
+        400,
+        "once"
+    );
+    assert!(browser.get("/").await.body.contains("Zq &lt;app&gt;"));
+
+    // Two more, one refused and one allowed.
+    let (second, user) = start().await;
+    let refuse = format!("user_code={user}&answer=refuse&see_profile=1");
+    assert_eq!(browser.submit("/oauth/device", &refuse).await.status, 200);
+    assert_eq!(error(&poll(&second).await), "access_denied");
+    let (third, user) = start().await;
+    let allow = format!("user_code={user}&answer=allow&see_profile=1&see_clubs=1");
+    assert_eq!(browser.submit("/oauth/device", &allow).await.status, 200);
+    let answer = poll(&third).await;
+    assert_eq!(json(&answer)["scope"], "profile");
+    let (access, _) = tokens(&answer);
+    assert_eq!(app.read("/api/v1/me", &access).await.status, 200);
+    assert_eq!(error(&poll(&third).await), "invalid_grant");
+
+    // Guesses run out, for a right code too. One was noted above for the code used twice.
+    let (_, user) = start().await;
+    for _ in 0..9 {
+        let answer = browser.submit("/oauth/device", "user_code=BCDF-GHJK").await;
+        assert_eq!(answer.status, 400);
+    }
+    let right = format!("user_code={user}");
+    assert_eq!(browser.submit("/oauth/device", &right).await.status, 429);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

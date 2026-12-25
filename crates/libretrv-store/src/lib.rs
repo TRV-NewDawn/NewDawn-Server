@@ -103,6 +103,7 @@ macro_rules! text_enum {
 
 pub mod accounts;
 pub mod admins;
+pub mod app_usage;
 pub mod audit;
 pub mod auth;
 pub mod backup;
@@ -111,6 +112,7 @@ pub mod claims;
 pub mod club_fixtures;
 pub mod clubs;
 pub mod cornerstones;
+pub mod devices;
 mod encoding;
 mod error;
 pub mod friends;
@@ -134,6 +136,7 @@ pub mod titles;
 pub mod trades;
 mod ts;
 pub mod two_factor;
+pub mod visibility;
 pub mod worlds;
 
 pub use accounts::{Account, Accounts, CHOSEN_NAME_LEN, NameRefusal, RenameBy, mask_glyph_id};
@@ -195,6 +198,7 @@ pub use titles::{TitleRow, Titles, WORN_PREFIX, WORN_SUFFIX};
 pub use trades::{
     ChestStorage, Held, HeldChest, HeldRows, MovedStack, TRADE_ACTION, TradeEntry, Trades,
 };
+pub use visibility::{Seen, Shows, Visibility};
 pub use worlds::{
     Aabb, GardenRow, InvalidAabb, MAX_TIER, NewWorld, PlacedDungeonRow, ProtectedArea,
     TerraformRow, TowerArrival, World, WorldKind, WorldReset, Worlds,
@@ -421,6 +425,11 @@ impl Store {
     /// The Marketplace's listings ([`market`]).
     pub fn market(&mut self) -> Market<'_> {
         Market { store: self }
+    }
+
+    /// What strangers see of players ([`visibility`]).
+    pub fn visibility(&mut self) -> Visibility<'_> {
+        Visibility { store: self }
     }
 
     /// What clubs' chests hold ([`ClubChestItems`]).

@@ -1579,15 +1579,15 @@ pub enum ApiCommand {
     Status,
     /// Switch the API or parts of it on, kept over trvd.yaml's api section.
     On {
-        /// Only these parts: status, boards, players, profile, inventory, currencies, playtime, claims,
-        /// collections, stats, clubs.
+        /// Only these parts: status, boards, players, market, club_list, winners, events, profile, inventory,
+        /// currencies, playtime, claims, collections, stats, clubs, items, friends, trades, listings.
         #[arg(value_name = "PART", value_parser = quiet::<ApiPart>())]
         parts: Vec<ApiPart>,
     },
     /// Switch the API or parts of it off, kept over trvd.yaml's api section.
     Off {
-        /// Only these parts: status, boards, players, profile, inventory, currencies, playtime, claims,
-        /// collections, stats, clubs.
+        /// Only these parts: status, boards, players, market, club_list, winners, events, profile, inventory,
+        /// currencies, playtime, claims, collections, stats, clubs, items, friends, trades, listings.
         #[arg(value_name = "PART", value_parser = quiet::<ApiPart>())]
         parts: Vec<ApiPart>,
     },
@@ -1601,7 +1601,8 @@ pub enum ApiCommand {
         /// An address players are sent back to, to the letter; give it once per address.
         #[arg(long, value_name = "ADDRESS", required = true, value_parser = quiet::<RedirectAddress>())]
         redirect: Vec<RedirectAddress>,
-        /// What it may ask for: profile, inventory, currencies, playtime, claims, collections, stats, clubs.
+        /// What it may ask for: profile, inventory, currencies, playtime, claims, collections, stats, clubs, items,
+        /// friends, trades, listings.
         #[arg(long, value_name = "SCOPE", required = true, value_delimiter = ',', value_parser = quiet::<ApiScope>())]
         scopes: Vec<ApiScope>,
         /// Its page.
@@ -1610,6 +1611,29 @@ pub enum ApiCommand {
         /// It runs on players' devices or in their browsers, so it gets no secret.
         #[arg(long)]
         public: bool,
+    },
+    /// Change an app; what you leave out stays. A scope it loses it can read of nobody any more.
+    Edit {
+        /// The app's id (`api status`).
+        id: i64,
+        /// Its name, which players see.
+        #[arg(long)]
+        name: Option<String>,
+        /// What it is for, in a sentence that players see.
+        #[arg(long, value_name = "TEXT")]
+        about: Option<String>,
+        /// An address players are sent back to, to the letter; give all of them, one at a time.
+        #[arg(long, value_name = "ADDRESS", value_parser = quiet::<RedirectAddress>())]
+        redirect: Vec<RedirectAddress>,
+        /// All it may ask for, as `api add` takes it.
+        #[arg(long, value_name = "SCOPE", value_delimiter = ',', value_parser = quiet::<ApiScope>())]
+        scopes: Vec<ApiScope>,
+        /// Its page.
+        #[arg(long, value_name = "ADDRESS", value_parser = quiet::<WebAddress>())]
+        homepage: Option<WebAddress>,
+        /// It has no page any more.
+        #[arg(long, conflicts_with = "homepage")]
+        no_homepage: bool,
     },
     /// Switch an app on again.
     Enable {
@@ -1621,10 +1645,28 @@ pub enum ApiCommand {
         /// The app's id (`api status`).
         id: i64,
     },
-    /// Give an app another secret, shown this once; the one before and its tokens end.
+    /// Give an app a limit of its own, or without a number the one that all have.
+    Limit {
+        /// The app's id (`api status`).
+        id: i64,
+        /// Requests a minute for one player, 1 to 6000.
+        per_minute: Option<u32>,
+    },
+    /// Give an app another secret, shown this once; the one before and its tokens end, unless you keep it.
     Secret {
         /// The app's id (`api status`).
         id: i64,
+        /// Let the one before work for this many hours more, at most 168; then the tokens stay.
+        #[arg(long, default_value_t = 0, value_name = "HOURS")]
+        keep: u32,
+    },
+    /// Show what an app asked day by day.
+    Usage {
+        /// The app's id (`api status`).
+        id: i64,
+        /// How many days, at most 90.
+        #[arg(long, default_value_t = 30, value_name = "N")]
+        days: u16,
     },
     /// Remove an app with all that players allowed it. Requires --yes.
     Remove {

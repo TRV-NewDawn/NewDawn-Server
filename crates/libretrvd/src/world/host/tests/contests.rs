@@ -240,6 +240,22 @@ fn contest_pays_tiers_once() {
         held.map(|row| row.count).sum::<u32>()
     };
     assert_eq!(coins(&mut f), 110);
+    let winners = |f: &mut Fixture| {
+        let contests = f.host.api_winners(&mut f.store).unwrap().into_iter();
+        let won = contests.flat_map(|contest| {
+            let board = contest.board;
+            (contest.winners.into_iter()).map(move |won| (board, won.rank, won.name, won.score))
+        });
+        won.collect::<Vec<_>>()
+    };
+    let first = (10019, 1, "Alice".to_owned(), 25_000.0);
+    assert_eq!(winners(&mut f), [first]);
+    let off = libretrv_store::Shows {
+        profile: true,
+        off_boards: true,
+    };
+    f.store.visibility().choose(alice, off).unwrap();
+    assert_eq!(winners(&mut f), []);
     at(&mut f, MONDAY + 63_000);
     f.host.leave(&mut f.store, SessionId(1));
     let _ = f.join(2, alice, 42);

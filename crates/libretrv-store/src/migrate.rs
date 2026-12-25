@@ -80,6 +80,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(56, "0056_past_names.sql"),
     migration!(57, "0057_mails.sql"),
     migration!(58, "0058_admins.sql"),
+    migration!(59, "0059_public_api.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -223,7 +224,9 @@ mod tests {
                 "market_listings",
                 "market_log",
                 "name_colours",
+                "oauth_app_days",
                 "oauth_apps",
+                "oauth_devices",
                 "oauth_grants",
                 "oauth_tokens",
                 "password_resets",

@@ -254,11 +254,13 @@ body.landing:not(:has(.jump)) .board { --ring: var(--lamp); padding: 0; }
 
 /* The theme's land under the board, and what falls over it */
 .board { position: relative; isolation: isolate; overflow: clip; }
-.board::before { content: ""; position: absolute; z-index: -1; inset: -240px 0 0; opacity: .45; background: radial-gradient(circle at 18px 40px, var(--fall, transparent) var(--fall-size, 0px), transparent 0), radial-gradient(circle at 96px 150px, var(--fall, transparent) var(--fall-size, 0px), transparent 0), radial-gradient(circle at 163px 88px, var(--fall, transparent) var(--fall-size, 0px), transparent 0), radial-gradient(circle at 205px 210px, var(--fall, transparent) var(--fall-size, 0px), transparent 0); background-size: 240px 240px; }
+.board::before { content: ""; position: absolute; z-index: -1; inset: -240px 0 0; opacity: .4; background: radial-gradient(circle at 23px 40px, var(--fall, transparent) calc(var(--fall-size, 0px) * 1), transparent 0) 0 0 / 370px 240px, radial-gradient(circle at 141px 187px, var(--fall, transparent) calc(var(--fall-size, 0px) * 1), transparent 0) 0 0 / 370px 240px, radial-gradient(circle at 262px 96px, var(--fall, transparent) calc(var(--fall-size, 0px) * 0.7), transparent 0) 0 0 / 370px 240px, radial-gradient(circle at 318px 221px, var(--fall, transparent) calc(var(--fall-size, 0px) * 1), transparent 0) 0 0 / 370px 240px, radial-gradient(circle at 61px 128px, var(--fall, transparent) calc(var(--fall-size, 0px) * 0.7), transparent 0) 0 0 / 530px 240px, radial-gradient(circle at 207px 18px, var(--fall, transparent) calc(var(--fall-size, 0px) * 1), transparent 0) 0 0 / 530px 240px, radial-gradient(circle at 389px 163px, var(--fall, transparent) calc(var(--fall-size, 0px) * 1), transparent 0) 0 0 / 530px 240px, radial-gradient(circle at 474px 71px, var(--fall, transparent) calc(var(--fall-size, 0px) * 0.7), transparent 0) 0 0 / 530px 240px; }
 .board::after { content: ""; position: absolute; inset: auto 0 0; height: 12px; background: linear-gradient(var(--land-1, transparent) 4px, var(--land-2, transparent) 4px 8px, var(--land-3, transparent) 8px); }
 @keyframes fall { to { transform: translateY(240px); } }
 @media (prefers-reduced-motion: no-preference) { .board::before { animation: fall var(--fall-time, 0s) linear infinite; } }
 
 /* The visitor's own theme */
 .look { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; grid-column: 1 / -1; padding: 20px; border-top: 1px solid var(--line); font-size: 15px; color: var(--ink-2); }
-.look select { width: auto; max-width: 100%; }
+.look select { width: auto; max-width: 100%; min-height: var(--control); padding: 0 12px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--panel); color: var(--ink); font: inherit; }
+.look button { border-color: var(--line-2); background: transparent; color: var(--ink); }
+.look button:hover { background: var(--panel); }
