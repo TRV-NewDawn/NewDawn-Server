@@ -1485,6 +1485,29 @@ pub enum ApiCommand {
         #[arg(long)]
         public: bool,
     },
+    /// Change an app; what you leave out stays. A scope it loses it can read of nobody any more.
+    Edit {
+        /// The app's id (`api status`).
+        id: i64,
+        /// Its name, which players see.
+        #[arg(long)]
+        name: Option<String>,
+        /// What it is for, in a sentence that players see.
+        #[arg(long, value_name = "TEXT")]
+        about: Option<String>,
+        /// An address players are sent back to, to the letter; give all of them, one at a time.
+        #[arg(long, value_name = "ADDRESS", value_parser = quiet::<RedirectAddress>())]
+        redirect: Vec<RedirectAddress>,
+        /// All it may ask for, as `api add` takes it.
+        #[arg(long, value_name = "SCOPE", value_delimiter = ',', value_parser = quiet::<ApiScope>())]
+        scopes: Vec<ApiScope>,
+        /// Its page.
+        #[arg(long, value_name = "ADDRESS", value_parser = quiet::<WebAddress>())]
+        homepage: Option<WebAddress>,
+        /// It has no page any more.
+        #[arg(long, conflicts_with = "homepage")]
+        no_homepage: bool,
+    },
     /// Switch an app on again.
     Enable {
         /// The app's id (`api status`).
@@ -1502,10 +1525,13 @@ pub enum ApiCommand {
         /// Requests a minute for one player, 1 to 6000.
         per_minute: Option<u32>,
     },
-    /// Give an app another secret, shown this once; the one before and its tokens end.
+    /// Give an app another secret, shown this once; the one before and its tokens end, unless you keep it.
     Secret {
         /// The app's id (`api status`).
         id: i64,
+        /// Let the one before work for this many hours more, at most 168; then the tokens stay.
+        #[arg(long, default_value_t = 0, value_name = "HOURS")]
+        keep: u32,
     },
     /// Remove an app with all that players allowed it. Requires --yes.
     Remove {

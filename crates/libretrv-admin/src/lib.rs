@@ -16,9 +16,10 @@ pub mod wire;
 
 pub use access::{Access, AccessPolicy, MODERATOR_METHODS, Role};
 pub use api::{
-    APP_ABOUT_MAX, APP_NAME_MAX, APP_PER_MINUTE_MAX, APP_REDIRECTS_MAX, ApiApp, ApiAppAddParams,
-    ApiAppIssued, ApiAppLimitParams, ApiAppParams, ApiAppSwitchParams, ApiPart, ApiPartInfo,
-    ApiScope, ApiSetParams, ApiStatus, REDIRECT_MAX, RedirectAddress,
+    APP_ABOUT_MAX, APP_NAME_MAX, APP_PER_MINUTE_MAX, APP_REDIRECTS_MAX, APP_SECRET_KEEP_MAX,
+    ApiApp, ApiAppAddParams, ApiAppEditParams, ApiAppIssued, ApiAppLimitParams, ApiAppParams,
+    ApiAppSecretParams, ApiAppSwitchParams, ApiPart, ApiPartInfo, ApiScope, ApiSetParams,
+    ApiStatus, REDIRECT_MAX, RedirectAddress,
 };
 pub use client::{AdminClient, ClientError};
 pub use grants::{

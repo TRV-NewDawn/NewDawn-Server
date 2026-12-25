@@ -1,11 +1,12 @@
 //! The admin methods of the HTTP API (`crate::web::api`): its switch and its apps.
 
 use libretrv_admin::{
-    AdminError, ApiApp, ApiAppAddParams, ApiAppIssued, ApiAppLimitParams, ApiAppParams,
-    ApiAppSwitchParams, ApiPart, ApiPartInfo, ApiSetParams, ApiStatus, Timestamp, to_result,
+    AdminError, ApiApp, ApiAppAddParams, ApiAppEditParams, ApiAppIssued, ApiAppLimitParams,
+    ApiAppParams, ApiAppSecretParams, ApiAppSwitchParams, ApiPart, ApiPartInfo, ApiScope,
+    ApiSetParams, ApiStatus, Timestamp, to_result,
 };
 use libretrv_store::auth::digest;
-use libretrv_store::oauth::{App, NewApp};
+use libretrv_store::oauth::{App, AppEdit, NewApp};
 use libretrv_store::{Actor, SiteSetting};
 use serde_json::Value;
 use tracing::info;
@@ -18,6 +19,8 @@ const CLIENT: &str = "trv-";
 const SECRET: &str = "trvs_";
 
 fn shown(app: App) -> ApiApp {
+    let old = app.old_secret.map(|(_, until)| until);
+    let old = old.filter(|until| *until > time::OffsetDateTime::now_utc());
     ApiApp {
         id: app.id,
         client_id: app.client_id,
@@ -32,7 +35,14 @@ fn shown(app: App) -> ApiApp {
             .unwrap_or_else(Timestamp::now),
         players: app.players,
         per_minute: app.per_minute,
+        old_secret_until: old.and_then(|at| Timestamp::from_unix_seconds(at.unix_timestamp())),
     }
+}
+
+fn names_of(mut scopes: Vec<ApiScope>) -> Vec<String> {
+    scopes.sort_unstable();
+    scopes.dedup();
+    scopes.iter().map(ToString::to_string).collect()
 }
 
 fn no_random(error: crate::token::RandomError) -> AdminError {
@@ -127,9 +137,6 @@ impl Backend {
             .store(move |store| {
                 let homepage = params.homepage.map(String::from);
                 let redirects = params.redirects.into_iter().map(String::from);
-                let mut scopes = params.scopes;
-                scopes.sort_unstable();
-                scopes.dedup();
                 let app = NewApp {
                     client_id: &client_id,
                     name: params.name.trim(),
@@ -137,7 +144,7 @@ impl Backend {
                     homepage: homepage.as_deref(),
                     secret: hash,
                     redirects: &redirects.collect::<Vec<_>>(),
-                    scopes: &scopes.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                    scopes: &names_of(params.scopes),
                 };
                 Ok(store.oauth().add_app(actor, &app)?)
             })
@@ -147,6 +154,37 @@ impl Backend {
             app: shown(made),
             secret: secret.map(|secret| secret.to_string()),
         })
+    }
+
+    /// `api.app_edit`.
+    pub(super) async fn api_app_edit(
+        &self,
+        actor: Actor,
+        params: ApiAppEditParams,
+    ) -> Result<Value, AdminError> {
+        let app = self
+            .store(move |store| {
+                let homepage = params.homepage.map(String::from);
+                let homepage = match (&homepage, params.no_homepage) {
+                    (None, false) => None,
+                    (page, _) => Some(page.as_deref()),
+                };
+                let redirects: Option<Vec<String>> = params
+                    .redirects
+                    .map(|list| list.into_iter().map(String::from).collect());
+                let scopes = params.scopes.map(names_of);
+                let edit = AppEdit {
+                    name: params.name.as_deref().map(str::trim),
+                    about: params.about.as_deref().map(str::trim),
+                    homepage,
+                    redirects: redirects.as_deref(),
+                    scopes: scopes.as_deref(),
+                };
+                Ok(store.oauth().edit_app(actor, params.id, &edit)?)
+            })
+            .await?;
+        info!(app = app.id, "an admin changed an app");
+        to_result(&shown(app))
     }
 
     /// `api.app_switch`.
@@ -179,14 +217,18 @@ impl Backend {
     pub(super) async fn api_app_secret(
         &self,
         actor: Actor,
-        params: ApiAppParams,
+        ApiAppSecretParams { id, keep_hours }: ApiAppSecretParams,
     ) -> Result<Value, AdminError> {
         let secret = made(SECRET).map_err(no_random)?;
         let hash = digest(&secret);
+        let keep = time::Duration::hours(keep_hours.into());
         let app = self
-            .store(move |store| Ok(store.oauth().renew_secret(actor, params.id, hash)?))
+            .store(move |store| Ok(store.oauth().renew_secret(actor, id, hash, keep)?))
             .await?;
-        info!(app = app.id, "an admin gave an app another secret");
+        info!(
+            app = app.id,
+            keep_hours, "an admin gave an app another secret"
+        );
         to_result(&ApiAppIssued {
             app: shown(app),
             secret: Some(secret.to_string()),

@@ -281,6 +281,9 @@ pub const APP_REDIRECTS_MAX: usize = 10;
 /// Most requests a minute that an app's own limit allows.
 pub const APP_PER_MINUTE_MAX: u32 = 6000;
 
+/// How many hours an app's old secret may work beside its new one, at most.
+pub const APP_SECRET_KEEP_MAX: u32 = 7 * 24;
+
 /// Parameters of `api.set`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -314,28 +317,92 @@ pub struct ApiAppAddParams {
 
 impl ApiAppAddParams {
     pub(crate) fn check(&self) -> Result<(), InvalidValue> {
-        for (what, text, max) in [
-            ("an app's name", &self.name, APP_NAME_MAX),
-            ("what an app is for", &self.about, APP_ABOUT_MAX),
-        ] {
-            if text.trim().is_empty()
-                || text.chars().count() > max
-                || text.chars().any(char::is_control)
-            {
-                return Err(InvalidValue::new(format!(
-                    "{what} is 1 to {max} characters, on one line"
-                )));
-            }
-        }
-        if !(1..=APP_REDIRECTS_MAX).contains(&self.redirects.len()) {
+        check_facts(
+            Some(&self.name),
+            Some(&self.about),
+            Some(&self.redirects),
+            Some(&self.scopes),
+        )
+    }
+}
+
+fn check_facts(
+    name: Option<&str>,
+    about: Option<&str>,
+    redirects: Option<&[RedirectAddress]>,
+    scopes: Option<&[ApiScope]>,
+) -> Result<(), InvalidValue> {
+    for (what, text, max) in [
+        ("an app's name", name, APP_NAME_MAX),
+        ("what an app is for", about, APP_ABOUT_MAX),
+    ] {
+        let Some(text) = text else { continue };
+        if text.trim().is_empty()
+            || text.chars().count() > max
+            || text.chars().any(char::is_control)
+        {
             return Err(InvalidValue::new(format!(
-                "an app has 1 to {APP_REDIRECTS_MAX} redirect addresses"
+                "{what} is 1 to {max} characters, on one line"
             )));
         }
-        if self.scopes.is_empty() {
-            return Err(InvalidValue::new("an app asks for at least one scope"));
+    }
+    if redirects.is_some_and(|list| !(1..=APP_REDIRECTS_MAX).contains(&list.len())) {
+        return Err(InvalidValue::new(format!(
+            "an app has 1 to {APP_REDIRECTS_MAX} redirect addresses"
+        )));
+    }
+    if scopes.is_some_and(<[ApiScope]>::is_empty) {
+        return Err(InvalidValue::new("an app asks for at least one scope"));
+    }
+    Ok(())
+}
+
+/// Parameters of `api.app_edit`: what is left out stays.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApiAppEditParams {
+    /// The app's id (`api.status`).
+    pub id: i64,
+    /// Its name.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// What it is for.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub about: Option<String>,
+    /// Its page.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub homepage: Option<WebAddress>,
+    /// It has no page any more.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub no_homepage: bool,
+    /// Where players may be sent back to, all of them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub redirects: Option<Vec<RedirectAddress>>,
+    /// What it may ask for, all of it. What it loses here it can read of nobody any more.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub scopes: Option<Vec<ApiScope>>,
+}
+
+impl ApiAppEditParams {
+    pub(crate) fn check(&self) -> Result<(), InvalidValue> {
+        if self.no_homepage && self.homepage.is_some() {
+            return Err(InvalidValue::new("an app has a page or none, not both"));
         }
-        Ok(())
+        let nothing = self.name.is_none()
+            && self.about.is_none()
+            && self.homepage.is_none()
+            && !self.no_homepage
+            && self.redirects.is_none()
+            && self.scopes.is_none();
+        if nothing {
+            return Err(InvalidValue::new("name something to change"));
+        }
+        check_facts(
+            self.name.as_deref(),
+            self.about.as_deref(),
+            self.redirects.as_deref(),
+            self.scopes.as_deref(),
+        )
     }
 }
 
@@ -349,7 +416,38 @@ pub struct ApiAppSwitchParams {
     pub on: bool,
 }
 
-/// Parameters of `api.app_secret` and `api.app_remove`.
+/// Parameters of `api.app_secret`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApiAppSecretParams {
+    /// The app's id (`api.status`).
+    pub id: i64,
+    /// For how many hours the secret before works too, at most [`APP_SECRET_KEEP_MAX`]. At 0 it and every token
+    /// end now.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub keep_hours: u32,
+}
+
+#[expect(
+    clippy::trivially_copy_pass_by_ref,
+    reason = "serde passes a reference"
+)]
+fn is_zero(hours: &u32) -> bool {
+    *hours == 0
+}
+
+impl ApiAppSecretParams {
+    pub(crate) fn check(&self) -> Result<(), InvalidValue> {
+        if self.keep_hours > APP_SECRET_KEEP_MAX {
+            return Err(InvalidValue::new(format!(
+                "the old secret works for {APP_SECRET_KEEP_MAX} hours at most"
+            )));
+        }
+        Ok(())
+    }
+}
+
+/// Parameters of `api.app_remove`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ApiAppParams {
@@ -407,6 +505,9 @@ pub struct ApiApp {
     /// Its own limit of requests a minute for one player; none for the one that all have.
     #[serde(default)]
     pub per_minute: Option<u32>,
+    /// Until when the secret before its last one works too.
+    #[serde(default)]
+    pub old_secret_until: Option<Timestamp>,
 }
 
 /// A part of the API, as `api.status` lists it.

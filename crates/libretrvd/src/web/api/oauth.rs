@@ -447,7 +447,13 @@ async fn named_app(shared: &Shared, request: &Request, form: &Form) -> Result<Ap
     };
     app.filter(|app| app.disabled_at.is_none())
         .filter(|app| match (&app.secret, &secret) {
-            (Some(kept), Some(typed)) => constant_time_eq(kept, &digest(typed)),
+            (Some(kept), Some(typed)) => {
+                let typed = digest(typed);
+                let now = OffsetDateTime::now_utc();
+                let old = app.old_secret.filter(|(_, until)| *until > now);
+                constant_time_eq(kept, &typed)
+                    || old.is_some_and(|(old, _)| constant_time_eq(&old, &typed))
+            }
             (None, None) => true,
             _ => false,
         })

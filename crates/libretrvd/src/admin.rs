@@ -1665,6 +1665,7 @@ impl Backend {
             Request::ApiSet(params) => self.api_set(actor, params).await,
             Request::ApiAppAdd(params) => self.api_app_add(actor, params).await,
             Request::ApiAppSwitch(params) => self.api_app_switch(actor, params).await,
+            Request::ApiAppEdit(params) => self.api_app_edit(actor, params).await,
             Request::ApiAppLimit(params) => self.api_app_limit(actor, params).await,
             Request::ApiAppSecret(params) => self.api_app_secret(actor, params).await,
             Request::ApiAppRemove(params) => self.api_app_remove(actor, params).await,

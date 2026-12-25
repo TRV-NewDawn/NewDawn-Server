@@ -6,7 +6,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use crate::api::{
-    ApiAppAddParams, ApiAppLimitParams, ApiAppParams, ApiAppSwitchParams, ApiSetParams,
+    ApiAppAddParams, ApiAppEditParams, ApiAppLimitParams, ApiAppParams, ApiAppSecretParams,
+    ApiAppSwitchParams, ApiSetParams,
 };
 use crate::grants::{GearType, GemAbility, GemElement, GemSize, StatGiven};
 use crate::types::{
@@ -116,7 +117,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 166] = [
+pub const METHODS: [&str; 167] = [
     "status",
     "server.metrics",
     "server.net",
@@ -242,6 +243,7 @@ pub const METHODS: [&str; 166] = [
     "api.status",
     "api.set",
     "api.app_add",
+    "api.app_edit",
     "api.app_switch",
     "api.app_limit",
     "api.app_secret",
@@ -870,6 +872,10 @@ pub enum Request {
     /// this once. Returns [`ApiAppIssued`](crate::ApiAppIssued).
     #[serde(rename = "api.app_add")]
     ApiAppAdd(ApiAppAddParams),
+    /// `api.app_edit`: change what an app is called, is for, goes back to and may ask for; returns
+    /// [`ApiApp`](crate::ApiApp).
+    #[serde(rename = "api.app_edit")]
+    ApiAppEdit(ApiAppEditParams),
     /// `api.app_switch`: switch an app on or off; off, its tokens end and it can ask nobody. Returns
     /// [`ApiApp`](crate::ApiApp).
     #[serde(rename = "api.app_switch")]
@@ -880,7 +886,7 @@ pub enum Request {
     /// `api.app_secret`: give an app another secret, which ends the one before and its tokens;
     /// returns [`ApiAppIssued`](crate::ApiAppIssued).
     #[serde(rename = "api.app_secret")]
-    ApiAppSecret(ApiAppParams),
+    ApiAppSecret(ApiAppSecretParams),
     /// `api.app_remove`: remove an app with all that players allowed it; returns
     /// [`ApiApp`](crate::ApiApp).
     #[serde(rename = "api.app_remove")]
@@ -3383,6 +3389,7 @@ impl Request {
             Self::ApiStatus => "api.status",
             Self::ApiSet(_) => "api.set",
             Self::ApiAppAdd(_) => "api.app_add",
+            Self::ApiAppEdit(_) => "api.app_edit",
             Self::ApiAppSwitch(_) => "api.app_switch",
             Self::ApiAppLimit(_) => "api.app_limit",
             Self::ApiAppSecret(_) => "api.app_secret",
@@ -3568,6 +3575,7 @@ impl Request {
             | Self::AccountTwoFactorOff(_)
             | Self::ApiSet(_)
             | Self::ApiAppAdd(_)
+            | Self::ApiAppEdit(_)
             | Self::ApiAppSwitch(_)
             | Self::ApiAppLimit(_)
             | Self::ApiAppSecret(_)
@@ -3748,7 +3756,9 @@ impl Request {
             }) => Err(InvalidValue::new("open sign-up is on the web page alone")),
             Self::MailSet(params) => params.check(),
             Self::ApiAppAdd(params) => params.check(),
+            Self::ApiAppEdit(params) => params.check(),
             Self::ApiAppLimit(params) => params.check(),
+            Self::ApiAppSecret(params) => params.check(),
             Self::CaptchaSet(params) if params.site_key.is_none() && params.secret.is_some() => {
                 Err(InvalidValue::new("captcha.set needs a site key"))
             }
@@ -5030,8 +5040,24 @@ mod tests {
                 json!({"method": "api.app_limit", "params": {"id": 2, "per_minute": 600}}),
             ),
             (
-                Request::ApiAppSecret(ApiAppParams { id: 2 }),
-                json!({"method": "api.app_secret", "params": {"id": 2}}),
+                Request::ApiAppEdit(ApiAppEditParams {
+                    id: 2,
+                    name: Some("Zq".to_owned()),
+                    about: None,
+                    homepage: None,
+                    no_homepage: true,
+                    redirects: None,
+                    scopes: Some(vec![ApiScope::Stats]),
+                }),
+                json!({"method": "api.app_edit",
+                       "params": {"id": 2, "name": "Zq", "no_homepage": true, "scopes": ["stats"]}}),
+            ),
+            (
+                Request::ApiAppSecret(ApiAppSecretParams {
+                    id: 2,
+                    keep_hours: 48,
+                }),
+                json!({"method": "api.app_secret", "params": {"id": 2, "keep_hours": 48}}),
             ),
             (
                 Request::ApiAppRemove(ApiAppParams { id: 2 }),
@@ -5490,6 +5516,7 @@ mod tests {
             "captcha.set",
             "api.set",
             "api.app_add",
+            "api.app_edit",
             "api.app_switch",
             "api.app_limit",
             "api.app_secret",

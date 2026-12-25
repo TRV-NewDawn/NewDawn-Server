@@ -600,6 +600,50 @@ async fn an_app_reads_its_limit_and_may_have_its_own() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_app_is_changed_and_its_old_secret_works_for_a_while() {
+    let harness = server(true).await;
+    let endpoint = harness.auth_addr();
+    let issued = register(&harness, false).await;
+    let mut app = App {
+        harness: &harness,
+        id: issued.app.client_id.clone(),
+        secret: issued.secret.unwrap(),
+    };
+    let mut browser = Browser::signed_in(endpoint, "zqlogin", "old+horse+1").await;
+    let asked = asks(&app.id, "profile+stats");
+    let code = consent(&mut browser, &asked, &["profile", "stats"]).await;
+    let (access, refresh) = tokens(&app.redeem(&code).await);
+    let edit = json!({"id": issued.app.id, "name": "Zq next", "scopes": ["profile"]});
+    let edited: ApiApp = admin(&harness, "api.app_edit", edit).await;
+    assert_eq!((edited.name.as_str(), edited.players), ("Zq next", 1));
+    assert_eq!(edited.about, "Shows things.");
+    assert_eq!(app.read("/api/v1/me", &access).await.status, 200);
+    assert_eq!(app.read("/api/v1/me/stats", &access).await.status, 403);
+    assert!(browser.get("/").await.body.contains("Zq next"));
+
+    let renew = async |keep: u32| {
+        let params = json!({"id": issued.app.id, "keep_hours": keep});
+        admin::<ApiAppIssued>(&harness, "api.app_secret", params).await
+    };
+    let second = renew(24).await;
+    assert!(second.app.old_secret_until.is_some());
+    let (_, refresh) = tokens(&app.refresh(&refresh).await);
+    let first = std::mem::replace(&mut app.secret, second.secret.unwrap());
+    let (access, _) = tokens(&app.refresh(&refresh).await);
+    let third = renew(0).await;
+    assert_eq!(third.app.old_secret_until, None);
+    assert_eq!(app.read("/api/v1/me", &access).await.status, 401);
+    for (secret, status) in [
+        (first, 401),
+        (app.secret.clone(), 401),
+        (third.secret.unwrap(), 200),
+    ] {
+        app.secret = secret;
+        assert_eq!(app.send("/oauth/revoke", "token=x").await.status, status);
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn each_part_is_switched_alone() {
     let harness = server(true).await;
     let endpoint = harness.auth_addr();

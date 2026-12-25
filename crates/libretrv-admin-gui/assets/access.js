@@ -440,6 +440,7 @@ function logins() {
 const APP_NAME_MAX = 50;
 const APP_ABOUT_MAX = 300;
 const REDIRECTS_MAX = 10;
+const PER_MINUTE_MAX = 6000;
 
 function apiSwitch({ on, switched, address }, again) {
   return el('div', { class: 'described' },
@@ -471,7 +472,7 @@ function partTable({ parts }, again) {
   });
 }
 
-function appTable({ apps }, again) {
+function appTable({ apps }, again, change) {
   return table({
     rows: apps, filter: true, none: 'No apps yet. The ones you register show up here.',
     columns: [
@@ -482,16 +483,13 @@ function appTable({ apps }, again) {
       { title: 'Goes back to', value: (a) => a.redirects.join(', ') },
       { title: 'Players', value: (a) => number(a.players) },
       { title: 'Limit', value: (a) => (a.per_minute ? `${number(a.per_minute)} a minute` : 'usual') },
+      { title: 'Old secret works until', value: (a) => (a.old_secret_until ? when(a.old_secret_until) : 'no old one') },
     ],
     buttons: (a) => [
+      can('api.app_edit') ? el('button', { type: 'button', class: 'quiet', onclick: () => change(a) }, 'Change') : null,
       quick({
         title: a.on ? 'Turn off' : 'Turn on', method: 'api.app_switch', fixed: { id: a.id, on: !a.on },
         done: () => (a.on ? `${a.name} can read nothing now.` : `${a.name} can ask players again.`), then: again,
-      }),
-      a.public ? null : quick({
-        title: 'New secret', method: 'api.app_secret', fixed: { id: a.id },
-        confirm: { title: `Make a new secret for ${a.name}?`, text: 'The secret it has now and all its tokens stop working at once. Its players have to allow it again.', button: 'Make a new secret' },
-        done: appShown,
       }),
       quick({
         title: 'Remove', method: 'api.app_remove', fixed: { id: a.id },
@@ -502,6 +500,29 @@ function appTable({ apps }, again) {
   });
 }
 
+const KEEP = [['0', 'Not at all'], ['1', '1 hour'], ['24', '1 day'], ['72', '3 days'], ['168', '7 days']];
+
+function appChange(a, scopes, again) {
+  const old = a.old_secret_until;
+  return section({ title: `Change ${a.name}` }, actions(
+    { ...appForm(scopes, again, a), open: true },
+    {
+      title: 'Its limit', text: 'How often it may ask for one player\'s data.', method: 'api.app_limit', fixed: { id: a.id }, submit: 'Save',
+      fields: [{ name: 'per_minute', type: 'int', label: 'Requests a minute', optional: true, min: 1, max: PER_MINUTE_MAX, value: a.per_minute || undefined, help: 'Leave it empty for the usual limit.' }],
+      done: () => `The limit of ${a.name} is saved.`, then: again,
+    },
+    a.public ? null : {
+      title: 'New secret', text: old ? 'Makes another secret. The one before the last still works for now.' : 'Makes another secret.', method: 'api.app_secret', fixed: { id: a.id }, submit: 'Make a new secret',
+      fields: [{ name: 'keep_hours', type: 'select', label: 'The secret it has now works for', value: '0', options: KEEP, indexed: true, help: 'With a time, its players stay signed in. Without one, it and all tokens stop working at once.' }],
+      confirm: ({ keep_hours: keep }) => ({
+        title: `Make a new secret for ${a.name}?`, button: 'Make a new secret',
+        text: keep ? 'Put the new one into the app before the time is over.' : 'The secret it has now and all its tokens stop working at once. Its players have to allow it again.',
+      }),
+      done: appShown, then: again,
+    },
+  ));
+}
+
 function appShown({ app, secret: made }) {
   return el('div', { class: 'described' },
     facts([['App', app.name], ['client_id', el('code', {}, app.client_id)]]),
@@ -509,35 +530,49 @@ function appShown({ app, secret: made }) {
     made ? secret(made) : null);
 }
 
-function appForm(scopes, again) {
-  return form({
-    title: 'Register an app', method: 'api.app_add', submit: 'Register',
+// Registers an app, or changes `now`.
+function appForm(scopes, again, now) {
+  return {
+    ...(now
+      ? { title: 'Name, addresses and scopes', text: 'What players see of it and what it may ask for.', method: 'api.app_edit', submit: 'Save', fixed: { id: now.id } }
+      : { title: 'Register an app', method: 'api.app_add', submit: 'Register' }),
     fields: [
-      { name: 'name', label: 'Name', max: APP_NAME_MAX, help: 'Players see it.' },
-      { name: 'about', label: 'What it is for', max: APP_ABOUT_MAX, help: 'One sentence. Players see it.' },
-      { name: 'homepage', label: 'Its page', optional: true, max: ADDRESS_MAX, placeholder: 'app.example.org, with https in front' },
-      { name: 'redirects', type: 'long', label: 'Where players go back to', max: 5000, placeholder: 'app.example.org/callback, with https in front', help: `The app's redirect_uri, to the letter. Up to ${REDIRECTS_MAX}, one a line.` },
-      ...scopes.map((scope) => ({ name: `see_${scope.name}`, type: 'bool', label: `May ask for ${scope.name}`, help: `Players read: ${scope.text}`, optional: true })),
-      { name: 'public', type: 'bool', label: 'It runs on players\' devices or in their browsers, so it can keep no secret', optional: true },
+      { name: 'name', label: 'Name', max: APP_NAME_MAX, value: now?.name, help: 'Players see it.' },
+      { name: 'about', label: 'What it is for', max: APP_ABOUT_MAX, value: now?.about, help: 'One sentence. Players see it.' },
+      { name: 'homepage', label: 'Its page', optional: true, max: ADDRESS_MAX, value: now?.homepage, placeholder: 'app.example.org, with https in front' },
+      { name: 'redirects', type: 'long', value: now?.redirects.join('\n'), label: 'Where players go back to', max: 5000, placeholder: 'app.example.org/callback, with https in front', help: `The app's redirect_uri, to the letter. Up to ${REDIRECTS_MAX}, one a line.` },
+      ...scopes.map((scope) => ({ name: `see_${scope.name}`, type: 'bool', label: `May ask for ${scope.name}`, help: `Players read: ${scope.text}`, optional: true, value: now?.scopes.includes(scope.name) })),
+      now ? null : { name: 'public', type: 'bool', label: 'It runs on players\' devices or in their browsers, so it can keep no secret', optional: true },
     ],
     build: ({ name, about, homepage, redirects, public: open, ...ticked }) => {
       const asked = scopes.map((scope) => scope.name).filter((scope) => ticked[`see_${scope}`]);
       if (!asked.length) throw new Error('Tick at least one thing it may ask for.');
-      return { name, about, homepage, redirects: redirects.split(/\s+/).filter(Boolean), scopes: asked, public: !!open };
+      const facts = { name, about, homepage, redirects: redirects.split(/\s+/).filter(Boolean), scopes: asked };
+      return now ? { ...facts, no_homepage: !homepage } : { ...facts, public: !!open };
     },
-    done: appShown, then: again,
-  });
+    confirm: now ? ({ scopes: kept }) => {
+      const lost = now.scopes.filter((scope) => !kept.includes(scope));
+      return lost.length ? { title: `Take scopes from ${now.name}?`, text: `It can read no player's ${lost.join(', ')} any more, whoever allowed it.`, button: 'Save' } : null;
+    } : undefined,
+    done: now ? (a) => `${a.name} is saved.` : appShown, then: again,
+  };
 }
 
 function apps() {
   const state = live(() => read('api.status'), (status) => apiSwitch(status, () => state.again()));
   const parts = live(() => read('api.status'), (status) => partTable(status, () => parts.again()));
-  const list = live(() => read('api.status'), (status) => appTable(status, () => list.again()));
+  const editor = el('div');
+  const list = live(() => read('api.status'), (status) => appTable(status, () => list.again(), (app) => {
+    editor.replaceChildren(appChange(app, status.parts.filter((part) => part.scope), () => list.again()));
+    editor.scrollIntoView({ block: 'nearest' });
+    editor.querySelector('input')?.focus();
+  }));
   return frame('apps', 'Programs can read data from this server, and a player\'s own data once that player allows it.',
     section({ title: 'API' }, state.node),
     section({ title: 'Parts', text: 'Each part can be off alone while the API is on.' }, parts.node),
     section({ title: 'Apps', text: 'Only an app registered here can ask players for their data.' }, list.node),
-    can('api.app_add') ? section({ title: 'Register an app' }, load(() => read('api.status'), ({ parts: all }) => appForm(all.filter((part) => part.scope), () => list.again()))) : null);
+    editor,
+    can('api.app_add') ? section({ title: 'Register an app' }, load(() => read('api.status'), ({ parts: all }) => form(appForm(all.filter((part) => part.scope), () => list.again())))) : null);
 }
 
 export const routes = { access, 'access/codes': codes, 'access/blocks': blocks, 'access/logins': logins, 'access/apps': apps };

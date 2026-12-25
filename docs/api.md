@@ -90,8 +90,14 @@ This prints its `client_id` and, this once, its `client_secret`. Add `--public` 
 or in their browsers: it gets no secret. A redirect address is `https://`, `http://` on `localhost` or `127.0.0.1`, or a
 scheme of the app's own with a dot in it (`org.example.app:/back`), and must match to the letter.
 
-`trvctl api disable ID` ends an app's tokens and stops it, `enable` lets it ask again, `secret` gives it another secret
-and `remove` forgets it. The audit log has each of these, and each consent and withdrawal.
+`trvctl api edit ID` changes its name, sentence, page, redirect addresses or scopes with the options that `add` takes. A
+scope it loses ends in what every player allowed it, and so does a sign-in on its way to an address it loses.
+
+`trvctl api secret ID --keep 48` gives it another secret and lets the one before work for 48 hours more, at most 168, so
+that you can change it in the app without a break. Without `--keep` the old secret and every token end at once.
+
+`trvctl api disable ID` ends an app's tokens and stops it, `enable` lets it ask again and `remove` forgets it. The admin
+page has all of this under Access, Apps. The audit log has each of these, and each consent and withdrawal.
 
 ### Signing a player in
 

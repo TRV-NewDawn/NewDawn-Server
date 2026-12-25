@@ -39,6 +39,9 @@ pub const APP_ADDRESS_MAX: usize = 500;
 /// Most redirect addresses of an app.
 pub const APP_REDIRECTS_MAX: usize = 10;
 
+/// How long an app's secret may work beside the one that took its place.
+pub const OLD_SECRET_LIFE_MAX: Duration = Duration::days(7);
+
 /// Most requests a minute that an app's own limit allows.
 pub const APP_PER_MINUTE_MAX: u32 = 6000;
 
@@ -61,6 +64,21 @@ pub struct NewApp<'a> {
     pub scopes: &'a [String],
 }
 
+/// What to change of an app; the rest stays.
+#[derive(Debug, Default)]
+pub struct AppEdit<'a> {
+    /// Its name.
+    pub name: Option<&'a str>,
+    /// What it is for.
+    pub about: Option<&'a str>,
+    /// Its page, or none any more.
+    pub homepage: Option<Option<&'a str>>,
+    /// The addresses a player may be sent back to.
+    pub redirects: Option<&'a [String]>,
+    /// The scopes it may ask for.
+    pub scopes: Option<&'a [String]>,
+}
+
 /// A registered app.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct App {
@@ -76,6 +94,8 @@ pub struct App {
     pub homepage: Option<String>,
     /// The digest of its secret.
     pub secret: Option<[u8; 32]>,
+    /// The digest of the secret before it, and until when that works too.
+    pub old_secret: Option<([u8; 32], OffsetDateTime)>,
     /// The addresses a player may be sent back to.
     pub redirects: Vec<String>,
     /// The scopes it may ask for.
@@ -194,9 +214,11 @@ fn list(text: &str) -> rusqlite::Result<Vec<String>> {
 const APP_COLUMNS: &str =
     "a.id, a.client_id, a.name, a.about, a.homepage, a.secret_hash, a.redirects, a.scopes,
      a.created_at, a.disabled_at, (SELECT count(*) FROM oauth_grants g WHERE g.app_id = a.id),
-     a.per_minute";
+     a.per_minute, a.old_secret_hash, a.old_secret_until";
 
 fn app_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<App> {
+    let old: Option<[u8; 32]> = row.get(12)?;
+    let until = row.get::<_, Option<Ts>>(13)?.map(|ts| ts.0);
     Ok(App {
         id: row.get(0)?,
         client_id: row.get(1)?,
@@ -204,6 +226,7 @@ fn app_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<App> {
         about: row.get(3)?,
         homepage: row.get(4)?,
         secret: row.get(5)?,
+        old_secret: old.zip(until),
         redirects: list(&row.get::<_, String>(6)?)?,
         scopes: list(&row.get::<_, String>(7)?)?,
         created_at: row.get::<_, Ts>(8)?.0,
@@ -352,6 +375,30 @@ fn check_app(app: &NewApp<'_>) -> Result<()> {
     Ok(())
 }
 
+/// Takes from app `app` and from what players allowed it the scopes not in `kept`; a consent without any ends.
+fn narrow_app(conn: &Connection, app: i64, kept: &[String]) -> Result<()> {
+    let mut read = conn.prepare("SELECT id, scopes FROM oauth_grants WHERE app_id = ?1")?;
+    let grants = read
+        .query_map([app], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<Vec<(i64, String)>>>()?;
+    for (grant, held) in grants {
+        let mut scopes = words(&held);
+        let before = scopes.len();
+        scopes.retain(|scope| kept.contains(scope));
+        if scopes.len() == before {
+            continue;
+        }
+        if scopes.is_empty() {
+            conn.execute("DELETE FROM oauth_grants WHERE id = ?1", [grant])?;
+            continue;
+        }
+        let sql = "UPDATE oauth_grants SET scopes = ?2 WHERE id = ?1";
+        conn.execute(sql, params![grant, scopes.join(" ")])?;
+        narrow_tokens(conn, grant, &scopes)?;
+    }
+    Ok(())
+}
+
 fn json(list: &[String]) -> Result<String> {
     serde_json::to_string(list).map_err(|error| StoreError::Corrupt(error.to_string()))
 }
@@ -441,18 +488,95 @@ impl OAuth<'_> {
         Ok(app)
     }
 
-    /// Gives app `id` another secret, audited as `api.app_secret`: the one before and every token end.
-    pub fn renew_secret(&mut self, actor: Actor, id: i64, secret: [u8; 32]) -> Result<App> {
+    /// Changes `edit` of app `id`, audited as `api.app_edit`. A scope it loses ends in every consent and token,
+    /// and a code on its way to an address it loses ends.
+    pub fn edit_app(&mut self, actor: Actor, id: i64, edit: &AppEdit<'_>) -> Result<App> {
         let tx = self.store.conn.transaction()?;
-        if app_by_id(&tx, id)?.secret.is_none() {
-            return Err(StoreError::InvalidInput(format!("app {id} has no secret")));
-        }
+        let before = app_by_id(&tx, id)?;
+        let after = NewApp {
+            client_id: &before.client_id,
+            name: edit.name.unwrap_or(&before.name),
+            about: edit.about.unwrap_or(&before.about),
+            homepage: edit.homepage.unwrap_or(before.homepage.as_deref()),
+            secret: before.secret,
+            redirects: edit.redirects.unwrap_or(&before.redirects),
+            scopes: edit.scopes.unwrap_or(&before.scopes),
+        };
+        check_app(&after)?;
+        let redirects = json(after.redirects)?;
         tx.execute(
-            "UPDATE oauth_apps SET secret_hash = ?2 WHERE id = ?1",
-            params![id, secret],
+            "UPDATE oauth_apps SET name = ?2, about = ?3, homepage = ?4, redirects = ?5, scopes = ?6
+             WHERE id = ?1",
+            params![
+                id,
+                after.name,
+                after.about,
+                after.homepage,
+                redirects,
+                json(after.scopes)?
+            ],
         )?;
-        end_tokens_of_app(&tx, id)?;
-        audit::note(&tx, actor, "api.app_secret", &target(id), "a new secret")?;
+        narrow_app(&tx, id, after.scopes)?;
+        tx.execute(
+            "DELETE FROM oauth_tokens WHERE kind = 'code' AND spent_at IS NULL
+                 AND grant_id IN (SELECT id FROM oauth_grants WHERE app_id = ?1)
+                 AND redirect NOT IN (SELECT value FROM json_each(?2))",
+            params![id, redirects],
+        )?;
+        let changed = [
+            ("name", before.name != after.name),
+            ("about", before.about != after.about),
+            ("homepage", before.homepage.as_deref() != after.homepage),
+            ("redirects", before.redirects != after.redirects),
+            ("scopes", before.scopes != after.scopes),
+        ];
+        let changed = changed.iter().filter(|(_, changed)| *changed);
+        let changed: Vec<&str> = changed.map(|(what, _)| *what).collect();
+        let mut note = format!("{}: {}", after.name, changed.join(" "));
+        if changed.contains(&"scopes") {
+            note = format!("{note}; may ask for {}", after.scopes.join(" "));
+        }
+        audit::note(&tx, actor, "api.app_edit", &target(id), &note)?;
+        let app = app_by_id(&tx, id)?;
+        tx.commit()?;
+        Ok(app)
+    }
+
+    /// Gives app `id` another secret, audited as `api.app_secret`. The one before works for `keep` more, at most
+    /// [`OLD_SECRET_LIFE_MAX`], and the tokens stay; without `keep` both end now.
+    pub fn renew_secret(
+        &mut self,
+        actor: Actor,
+        id: i64,
+        secret: [u8; 32],
+        keep: Duration,
+    ) -> Result<App> {
+        if keep.is_negative() || keep > OLD_SECRET_LIFE_MAX {
+            return Err(StoreError::InvalidInput(format!(
+                "the old secret works for {} days at most",
+                OLD_SECRET_LIFE_MAX.whole_days()
+            )));
+        }
+        let tx = self.store.conn.transaction()?;
+        let Some(before) = app_by_id(&tx, id)?.secret else {
+            return Err(StoreError::InvalidInput(format!("app {id} has no secret")));
+        };
+        let old = keep
+            .is_positive()
+            .then(|| (before, Ts(ts::now() + keep)))
+            .unzip();
+        tx.execute(
+            "UPDATE oauth_apps SET secret_hash = ?2, old_secret_hash = ?3, old_secret_until = ?4
+             WHERE id = ?1",
+            params![id, secret, old.0, old.1],
+        )?;
+        let note = if keep.is_positive() {
+            format!("a new secret; the old one works {} h", keep.whole_hours())
+        } else {
+            end_tokens_of_app(&tx, id)?;
+            "a new secret".to_owned()
+        };
+        audit::note(&tx, actor, "api.app_secret", &target(id), &note)?;
         let app = app_by_id(&tx, id)?;
         tx.commit()?;
         Ok(app)
@@ -473,6 +597,15 @@ impl OAuth<'_> {
         let tx = self.store.conn.transaction()?;
         forget_old(&tx, now)?;
         let app = app_by_id(&tx, consent.app)?;
+        // An admin may have changed it while the player read the page.
+        if app.disabled_at.is_some()
+            || !consent.scopes.iter().all(|s| app.scopes.contains(s))
+            || !app.redirects.iter().any(|known| known == consent.redirect)
+        {
+            return Err(StoreError::InvalidInput(
+                "the app may not ask for this any more".into(),
+            ));
+        }
         let before: Option<String> = tx
             .query_row(
                 "SELECT scopes FROM oauth_grants WHERE app_id = ?1 AND account_id = ?2",
@@ -919,7 +1052,14 @@ mod tests {
             store.oauth().switch_app(admin(), app, false).unwrap();
             store.oauth().switch_app(admin(), app, true).unwrap();
         });
-        ends(|store, _, app| drop(store.oauth().renew_secret(admin(), app, [9; 32]).unwrap()));
+        ends(|store, _, app| {
+            drop(
+                store
+                    .oauth()
+                    .renew_secret(admin(), app, [9; 32], Duration::ZERO)
+                    .unwrap(),
+            )
+        });
         ends(|store, _, app| drop(store.oauth().remove_app(admin(), app).unwrap()));
         ends(|store, _, app| store.oauth().revoke(app, &[101; 32]).unwrap());
         ends(|store, player, _| {
@@ -949,6 +1089,88 @@ mod tests {
             oauth.refresh(app, &[101; 32], &[], &pair(2), now).unwrap(),
             Exchange::Done(..)
         ));
+    }
+
+    #[test]
+    fn an_old_secret_works_until_its_end() {
+        let (mut store, player, app) = store();
+        let now = ts::now();
+        allow(&mut store, player, app, 1, now);
+        let mut oauth = store.oauth();
+        (oauth.redeem(app, &[201; 32], (BACK, &CHALLENGE), &pair(1), now)).unwrap();
+        let too_long = OLD_SECRET_LIFE_MAX + Duration::SECOND;
+        assert!(oauth.renew_secret(admin(), app, [2; 32], too_long).is_err());
+        let week = OLD_SECRET_LIFE_MAX;
+        let made = oauth.renew_secret(admin(), app, [2; 32], week).unwrap();
+        let (old, until) = made.old_secret.unwrap();
+        assert_eq!((made.secret, old), (Some([2; 32]), [1; 32]));
+        assert!((until - now - week).abs() < Duration::MINUTE);
+        assert!(oauth.bearer(&[1; 32], now).unwrap().is_some());
+        let made = (oauth.renew_secret(admin(), app, [3; 32], Duration::HOUR)).unwrap();
+        assert_eq!(made.old_secret.unwrap().0, [2; 32], "the first is gone");
+        let made = (oauth.renew_secret(admin(), app, [4; 32], Duration::ZERO)).unwrap();
+        assert_eq!((made.secret, made.old_secret), (Some([4; 32]), None));
+        assert_eq!(oauth.bearer(&[1; 32], now).unwrap(), None);
+    }
+
+    #[test]
+    fn an_edit_ends_what_the_app_loses() {
+        let (mut store, player, app) = store();
+        let now = ts::now();
+        allow(&mut store, player, app, 1, now);
+        let mut oauth = store.oauth();
+        (oauth.redeem(app, &[201; 32], (BACK, &CHALLENGE), &pair(1), now)).unwrap();
+        allow(&mut store, player, app, 2, now);
+        let mut oauth = store.oauth();
+        let named = AppEdit {
+            name: Some("Zq other"),
+            homepage: Some(Some("https://app.example.org")),
+            ..AppEdit::default()
+        };
+        let edited = oauth.edit_app(admin(), app, &named).unwrap();
+        assert_eq!(edited.name, "Zq other");
+        assert_eq!(edited.about, "Shows things.");
+        assert_eq!(edited.homepage.as_deref(), Some("https://app.example.org"));
+        let held = |oauth: &mut OAuth<'_>| {
+            let bearer = oauth.bearer(&[1; 32], now).unwrap();
+            bearer.map(|bearer| bearer.scopes)
+        };
+        assert_eq!(held(&mut oauth).unwrap().len(), 2);
+
+        let other = ["https://app.example.org/other".to_owned()];
+        let moved = AppEdit {
+            redirects: Some(&other),
+            ..AppEdit::default()
+        };
+        oauth.edit_app(admin(), app, &moved).unwrap();
+        let code = oauth.redeem(app, &[202; 32], (BACK, &CHALLENGE), &pair(2), now);
+        assert_eq!(code.unwrap(), Exchange::Refused);
+
+        for (kept, reads) in [("profile", Some(scopes(&["profile"]))), ("stats", None)] {
+            let kept = scopes(&[kept]);
+            let fewer = AppEdit {
+                scopes: Some(&kept),
+                ..AppEdit::default()
+            };
+            oauth.edit_app(admin(), app, &fewer).unwrap();
+            assert_eq!(held(&mut oauth), reads);
+        }
+        assert!(oauth.grants_of(player).unwrap().is_empty());
+        let consent = Consent {
+            app,
+            account: player,
+            asked: &scopes(&["profile"]),
+            scopes: &scopes(&["profile"]),
+            code: [9; 32],
+            redirect: &other[0],
+            challenge: CHALLENGE,
+        };
+        assert!(oauth.allow(&consent, now).is_err(), "a page read before");
+        let none = AppEdit {
+            scopes: Some(&[]),
+            ..AppEdit::default()
+        };
+        assert!(oauth.edit_app(admin(), app, &none).is_err());
     }
 
     #[test]
