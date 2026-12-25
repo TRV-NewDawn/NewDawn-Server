@@ -3,11 +3,14 @@
 
 mod account;
 pub(crate) mod api;
+pub(crate) mod deletions;
+mod forgot;
 mod form;
 mod free;
 mod join;
 pub(crate) mod launcher;
 mod page;
+pub(crate) mod pages;
 pub(crate) mod proofs;
 pub(crate) mod session;
 pub(crate) mod setup;
@@ -28,12 +31,14 @@ use tokio::time::Instant;
 use tracing::{debug, info, warn};
 use zeroize::Zeroizing;
 
+use crate::captcha::Action;
 use crate::identity::tickets::{self, Holder};
 use crate::identity::{self, Lookup, Verdict, password};
 use crate::net::{PerAddress, canonical_ip};
 use crate::server::Shared;
 use crate::signals::Kind;
 use form::Form;
+pub(crate) use join::at_host;
 pub(crate) use page::escape;
 use page::{FormName, Refusal, SignUps};
 
@@ -58,6 +63,8 @@ struct Web {
     /// Wrong passwords of one login from one address.
     guesses: PerAddress<(AccountId, IpAddr)>,
     sign_ups: PerAddress,
+    /// Mails with a way back in asked for (`forgot`).
+    forgot: PerAddress,
     /// Names asked about on the sign-up form.
     asked: PerAddress,
     hashing: Semaphore,
@@ -70,6 +77,7 @@ pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
         failures: PerAddress::new(Duration::from_secs(60), FAILURES_PER_MINUTE),
         guesses: PerAddress::new(Duration::from_secs(15 * 60), GUESSES),
         sign_ups: PerAddress::new(Duration::from_secs(3600), SIGN_UPS_PER_HOUR),
+        forgot: PerAddress::new(Duration::from_secs(3600), forgot::ASKED_PER_HOUR),
         asked: PerAddress::new(Duration::from_secs(60), free::ASKED_PER_MINUTE),
         hashing: Semaphore::new(HASHING),
         api: api::Api::default(),
@@ -194,6 +202,15 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         (Method::Post, "/signin") => account::sign_in(shared, web, client, request).await,
         (Method::Get, "/signin/code") => two_factor::form(shared, request).await,
         (Method::Post, "/signin/code") => two_factor::prove(shared, client, request).await,
+        (Method::Get, "/forgot") => forgot::form(shared, request.query.as_deref()),
+        (Method::Post, "/forgot") => {
+            forgot::ask(shared, web, client, &Form::parse(&request.body)).await
+        }
+        (Method::Get, "/reset") => forgot::link(),
+        (Method::Get, "/reset.js") => page::reset_script(),
+        (Method::Post, path @ ("/reset" | "/reset/code" | "/reset/password")) => {
+            forgot::act(shared, web, client, path, &Form::parse(&request.body)).await
+        }
         (Method::Post, "/signin/again") => two_factor::send_again(shared, request).await,
         (
             Method::Post,
@@ -206,13 +223,27 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             | "/data"
             | "/apps/withdraw"
             | "/delete"
+            | "/delete/code"
+            | "/keep"
             | "/two-factor"
             | "/two-factor/code"
             | "/two-factor/recovery"
             | "/two-factor/off",
         ) => account::act(shared, web, client, request).await,
+        (Method::Get, path) => match written(shared, path) {
+            Some(answer) => answer,
+            None => Response::text(404, "not found"),
+        },
         _ => Response::text(404, "not found"),
     }
+}
+
+/// The page at `path` whose text an admin set (`pages`), if any.
+fn written(shared: &Shared, path: &str) -> Option<Response> {
+    let page = pages::at(path)?;
+    let texts = shared.moderation.site().pages;
+    let text = texts.get(page)?;
+    Some(page::written_page(page, text, &texts.written()))
 }
 
 /// Whether the browser says another site made `request`. `Origin` cannot tell: the pages' own
@@ -225,14 +256,17 @@ fn from_elsewhere(request: &Request) -> bool {
 /// How a player signs up now and the site's notice, for the pages.
 fn sign_ups(shared: &Shared) -> SignUps {
     let captcha = shared.web_sign_ups.setup().captcha;
+    let site = shared.moderation.site();
     SignUps {
         rules: shared.sign_up_rules(),
         in_game: shared.login_window_rules(),
         here: shared.web_page(),
         joins: shared.web_joins(),
         captcha: captcha.map(|captcha| captcha.site_key.clone()),
-        site_notice: shared.moderation.site().notice,
+        site_notice: site.notice,
+        pages: site.pages.written(),
         launcher: shared.site.launcher.clone(),
+        mails_back: shared.mails_back(),
     }
 }
 
@@ -240,6 +274,35 @@ fn sign_ups(shared: &Shared) -> SignUps {
 fn see(done: &str) -> Response {
     Response::new(303, "text/plain; charset=utf-8", "")
         .with_header("Location", format!("/?done={done}"))
+}
+
+/// The way to `path` of this site.
+fn to(path: &str) -> Response {
+    Response::new(303, "text/plain; charset=utf-8", "").with_header("Location", path)
+}
+
+/// Whether a human sent `form`, when the human check is set; else the refusal's status and why.
+async fn human(shared: &Shared, form: &Form, action: Action) -> Result<(), (u16, &'static str)> {
+    let Some(captcha) = shared.web_sign_ups.setup().captcha else {
+        return Ok(());
+    };
+    let (verify, host) = (&shared.auth.captcha_verify, &shared.auth.public_host);
+    let answer = form.text("cf-turnstile-response");
+    match captcha
+        .is_human(verify, answer, host.as_deref(), action)
+        .await
+    {
+        Ok(true) => Ok(()),
+        Ok(false) => Err((
+            400,
+            "The check that you are human did not pass; try it again.",
+        )),
+        Err(error) => {
+            warn!(%error, "account page: the human check failed");
+            let why = "The check that you are human does not answer now; try again later.";
+            Err((503, why))
+        }
+    }
 }
 
 fn failed() -> Response {
@@ -533,8 +596,13 @@ async fn begin_sign_up(
         .store
         .call(move |store| identity::may_begin_sign_up(store, rules, now))
         .await;
-    let fits = libretrv_store::auth::is_login_name(login_name) && password::acceptable(typed);
-    if !matches!(may, Ok(Ok(true))) || !fits || web.sign_ups.full(client, Instant::now()) {
+    let weak = password::refusal(typed, &[login_name, &shared.auth.name]);
+    let fits = libretrv_store::auth::is_login_name(login_name);
+    let may = matches!(may, Ok(Ok(true))) && fits;
+    if let Some(why) = weak.as_ref().filter(|_| may) {
+        info!(peer = %client, %why, "login endpoint: a sign-up's password refused");
+    }
+    if !may || weak.is_some() || web.sign_ups.full(client, Instant::now()) {
         // The same work as a wrong password.
         web.verify(typed, None).await;
         web.failures.note(client, Instant::now());
@@ -570,15 +638,16 @@ async fn reset(
     typed: &str,
 ) -> Option<Response> {
     let key = shared.auth.ticket_key.clone()?;
-    if !password::acceptable(typed) {
-        return None;
-    }
     let (account, now) = (login.account, time::OffsetDateTime::now_utc());
     let pending = shared
         .store
         .call(move |store| store.auth().has_setup_code(Some(account), now))
         .await;
     if !matches!(pending, Ok(Ok(true))) {
+        return None;
+    }
+    if let Some(why) = account::password_refusal(shared, login, typed).await.ok()? {
+        info!(peer = %client, %account, %why, "login endpoint: a reset's new password refused");
         return None;
     }
     let hash = web.hash(typed).await?;

@@ -10,8 +10,9 @@ use crate::grants::{GearType, GemAbility, GemElement, GemSize, StatGiven};
 use crate::types::{
     Aabb, AccountRef, AreaId, ChatChannel, ChatText, ClassName, CollectableKey, CollectionKindName,
     ContainerName, DisplayName, Emote, EntityRef, GlyphAccountId, InvalidValue, ItemQuery,
-    MergeMode, MobName, MobRole, NoticeText, PendingToken, PlainWord, PrefabPath, Secret,
-    StyleName, TowerDifficulty, WebAddress, WorldKind, WorldName, WorldRef, check_free_text,
+    MergeMode, MobName, MobRole, NoticeText, PageText, PendingToken, PlainWord, PrefabPath, Secret,
+    SitePage, StyleName, TowerDifficulty, WebAddress, WorldKind, WorldName, WorldRef,
+    check_free_text,
 };
 use crate::wire::AdminError;
 
@@ -114,7 +115,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 165] = [
+pub const METHODS: [&str; 167] = [
     "status",
     "server.metrics",
     "server.net",
@@ -265,6 +266,8 @@ pub const METHODS: [&str; 165] = [
     "server.motd",
     "server.notice",
     "server.banner",
+    "site.pages",
+    "site.page_set",
     "server.lock",
     "server.shutdown",
     "server.state",
@@ -283,7 +286,7 @@ pub const METHODS: [&str; 165] = [
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 21] = [
+const PARAMLESS: [&str; 22] = [
     "status",
     "api.status",
     "auth.status",
@@ -303,6 +306,7 @@ const PARAMLESS: [&str; 21] = [
     "pvp.show",
     "trade.list",
     "server.state",
+    "site.pages",
     "server.backup",
     "admin.role",
 ];
@@ -967,6 +971,14 @@ pub enum Request {
     /// it when `text` is absent; returns [`ServerState`](crate::results::ServerState).
     #[serde(rename = "server.notice")]
     ServerNotice(NoticeParams),
+    /// `site.pages`: the texts of the account site's rules, privacy and terms pages; returns
+    /// [`SitePages`](crate::results::SitePages).
+    #[serde(rename = "site.pages")]
+    SitePages,
+    /// `site.page_set`: set the text of one of them, or clear it when `text` is absent; returns
+    /// [`SitePages`](crate::results::SitePages).
+    #[serde(rename = "site.page_set")]
+    SitePageSet(SitePageParams),
     /// `server.banner`: set the picture that the launcher shows and the page it opens, or clear
     /// both when `picture` is absent; returns [`ServerState`](crate::results::ServerState).
     #[serde(rename = "server.banner")]
@@ -1376,6 +1388,17 @@ pub struct NoticeParams {
     /// The notice; absent, it is cleared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<NoticeText>,
+}
+
+/// Parameters of `site.page_set`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SitePageParams {
+    /// Which page.
+    pub page: SitePage,
+    /// Its text; absent, the page is not shown.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<PageText>,
 }
 
 /// Parameters of `server.banner`.
@@ -3401,6 +3424,8 @@ impl Request {
             Self::ServerSay(_) => "server.say",
             Self::ServerMotd(_) => "server.motd",
             Self::ServerNotice(_) => "server.notice",
+            Self::SitePages => "site.pages",
+            Self::SitePageSet(_) => "site.page_set",
             Self::ServerBanner(_) => "server.banner",
             Self::ServerLock(_) => "server.lock",
             Self::ServerShutdown(_) => "server.shutdown",
@@ -3437,6 +3462,7 @@ impl Request {
             | Self::WatchShow(_)
             | Self::WatchGains(_)
             | Self::ServerState
+            | Self::SitePages
             | Self::TelemetryReport(_)
             | Self::TelemetryExport(_)
             | Self::AccountList
@@ -3578,6 +3604,7 @@ impl Request {
             | Self::ServerSay(_)
             | Self::ServerMotd(_)
             | Self::ServerNotice(_)
+            | Self::SitePageSet(_)
             | Self::ServerBanner(_)
             | Self::ServerLock(_)
             | Self::ServerShutdown(_)
@@ -5156,6 +5183,15 @@ mod tests {
                 }),
                 json!({"method": "server.notice", "params": {"text": "Test phase\nMay be wiped"}}),
             ),
+            (Request::SitePages, json!({"method": "site.pages"})),
+            (
+                Request::SitePageSet(SitePageParams {
+                    page: SitePage::Rules,
+                    text: Some(PageText::new("# Rules\n- One").unwrap()),
+                }),
+                json!({"method": "site.page_set",
+                       "params": {"page": "rules", "text": "# Rules\n- One"}}),
+            ),
             (
                 Request::ServerBanner(BannerParams {
                     picture: Some(WebAddress::new("https://example.org/a.png").unwrap()),
@@ -5491,6 +5527,7 @@ mod tests {
             "server.say",
             "server.motd",
             "server.notice",
+            "site.page_set",
             "server.banner",
             "server.lock",
             "server.shutdown",

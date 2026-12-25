@@ -45,6 +45,8 @@ pub(crate) struct Mail {
     /// What comes before the code, a paragraph each.
     pub(crate) lines: Vec<String>,
     pub(crate) code: Option<String>,
+    /// A button's words and where it leads.
+    pub(crate) link: Option<(&'static str, String)>,
     /// What to do when it was not the reader who asked.
     pub(crate) unasked: String,
 }
@@ -60,10 +62,13 @@ impl Mail {
     fn text(&self, name: &str, host: Option<&str>) -> String {
         let code = self.code.as_ref();
         let code = code.map(|code| format!("Your code is {code}\n\n{CODE_LASTS}\n\n"));
+        let link = self.link.as_ref();
+        let link = link.map(|(words, to)| format!("{words}:\n{to}\n\n"));
         format!(
-            "{}\n\n{}{}\n\n{}\n",
+            "{}\n\n{}{}{}\n\n{}\n",
             self.lines.join("\n\n"),
             code.unwrap_or_default(),
+            link.unwrap_or_default(),
             self.unasked,
             foot(name, host),
         )
@@ -85,6 +90,17 @@ border-radius:6px;font-family:Consolas,Menlo,monospace;font-size:32px;\nline-hei
 letter-spacing:6px;font-weight:bold;text-align:center\">{}</p>\n\
 <p style=\"margin:0 0 20px;font-size:14px;color:#4d6057\">\n{CODE_LASTS}</p>\n",
                 escape(code)
+            ));
+        }
+        if let Some((words, to)) = &self.link {
+            let to = escape(to);
+            body.push_str(&format!(
+                "<p style=\"margin:8px 0 16px\"><a href=\"{to}\" style=\"display:inline-block;\n\
+padding:12px 24px;background:#174236;border-radius:6px;color:#ffffff;\nfont-weight:bold;\
+text-decoration:none\">{}</a></p>\n\
+<p style=\"margin:0 0 20px;font-size:14px;color:#4d6057;\nword-break:break-all\">\n\
+If the button does nothing, copy this address into your browser:\n{to}</p>\n",
+                escape(words)
             ));
         }
         body.push_str(&format!(
@@ -220,6 +236,7 @@ mod tests {
             title: "sign in <now>".to_owned(),
             lines: vec!["One & two.".to_owned()],
             code: Some("012345".to_owned()),
+            link: None,
             unasked: "Ignore it.".to_owned(),
         };
         let (text, html) = (mail.text("Zq", Some("zq.example")), mail.html("Zq", None));
@@ -235,5 +252,17 @@ mod tests {
         }
         assert!(!html.contains("{title}") && !html.contains("http"));
         assert_eq!(mail.subject("Zq"), "Zq: your code is 012345");
+
+        let mail = Mail {
+            code: None,
+            link: Some(("Go <on>", "https://zq.example/reset#0a".to_owned())),
+            ..mail
+        };
+        let (text, html) = (mail.text("Zq", None), mail.html("Zq", None));
+        assert!(text.contains("https://zq.example/reset#0a\n"));
+        assert!(
+            html.contains("href=\"https://zq.example/reset#0a\"") && html.contains("Go &lt;on&gt;")
+        );
+        assert_eq!(mail.subject("Zq"), "Zq: sign in <now>");
     }
 }

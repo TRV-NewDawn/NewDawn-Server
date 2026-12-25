@@ -4,6 +4,7 @@
 
 use rusqlite::{Connection, OptionalExtension, params, types::ValueRef};
 use serde_json::{Map, Value, json};
+use time::OffsetDateTime;
 
 use crate::Store;
 use crate::accounts;
@@ -20,11 +21,18 @@ use crate::profile::{
     self, CANONICAL_FORMAT, Character, CollectionEntry, InventoryItem, ProfileMeta, Profiles,
 };
 use crate::shop::{self, Currency, Wallet};
+use crate::ts::Ts;
 
 /// The audit action of [`Profiles::restore`].
 pub const RESTORE_ACTION: &str = "account.restore";
 /// The audit action of [`Store::erase_account`].
 pub const ERASE_ACTION: &str = "account.delete";
+/// The audit action of [`Store::ask_erasure`].
+const ERASE_ASKED_ACTION: &str = "account.delete_asked";
+/// The audit action of [`Store::keep_account`].
+const KEEP_ACTION: &str = "account.kept";
+/// How long a player has to change its mind after [`Store::ask_erasure`].
+pub const MIND_CHANGE: time::Duration = time::Duration::days(7);
 /// The audit action of [`crate::Claims::add_to_many`].
 pub const GIFT_ALL_ACTION: &str = "claims.grant_all";
 
@@ -36,18 +44,20 @@ const SECRET_COLUMNS: [&str; 1] = ["password_hash"];
 /// The column of a setup code's account, a credential of that account alone: an erasure deletes
 /// the code rather than empty it (its kind needs the account).
 const SETUP_CODE_ACCOUNT: (&str, &str) = ("auth_codes", "account_id");
-/// The tables never exported: login tickets, kept sign-ins, codes and second steps, which are
-/// credentials.
-const SECRET_TABLES: [&str; 5] = [
+/// The tables never exported: login tickets, kept sign-ins, codes, links and second steps, which
+/// are credentials.
+const SECRET_TABLES: [&str; 6] = [
     "auth_tickets",
     "kept_sign_ins",
     "auth_codes",
+    "password_resets",
     "two_factor",
     "recovery_codes",
 ];
 /// What a player downloads of its own account ([`Store::export_for_player`]): each table, the
 /// column naming the account, and a column naming another player, which is left out.
-const PLAYER_TABLES: [(&str, &str, Option<&str>); 30] = [
+const PLAYER_TABLES: [(&str, &str, Option<&str>); 32] = [
+    ("account_deletions", "account_id", None),
     ("account_emails", "account_id", None),
     ("account_entitlements", "account_id", None),
     ("account_logins", "account_id", None),
@@ -65,6 +75,7 @@ const PLAYER_TABLES: [(&str, &str, Option<&str>); 30] = [
     ("item_ledger", "account_id", None),
     ("items", "account_id", None),
     ("login_addresses", "account_id", None),
+    ("mails", "account_id", None),
     ("market_listings", "account_id", Some("buyer")),
     ("market_log", "account_id", None),
     ("name_colours", "account_id", None),
@@ -233,15 +244,82 @@ impl Store {
         self.erase(actor, account, "")
     }
 
-    /// Erases `account` as [`Store::erase_account`] does, as its player asked on the account page
-    /// (the audit row says so); `None`, with nothing erased, while a ban, a mute or a trade block
-    /// of it is in force.
-    pub fn erase_own_account(&mut self, account: AccountId) -> Result<Option<EraseReport>> {
-        let now = crate::ts::now();
+    /// Has `account` erased [`MIND_CHANGE`] after `now`, as its player asks on the account page;
+    /// `false` while a ban, a mute or a trade block of it is in force. Asked again, the first time
+    /// counts.
+    pub fn ask_erasure(&mut self, account: AccountId, now: OffsetDateTime) -> Result<bool> {
+        if self.is_restricted(account, now)? {
+            return Ok(false);
+        }
+        let tx = self.conn.transaction()?;
+        let asked = tx.execute(
+            "INSERT INTO account_deletions (account_id, asked_at, due_at) VALUES (?1, ?2, ?3)
+             ON CONFLICT (account_id) DO NOTHING",
+            params![account, Ts(now), Ts(now.saturating_add(MIND_CHANGE))],
+        )?;
+        if asked > 0 {
+            let note = "asked by its player on the account page";
+            let target = account.audit_target();
+            audit::note(&tx, Actor::server(), ERASE_ASKED_ACTION, &target, note)?;
+        }
+        tx.commit()?;
+        Ok(true)
+    }
+
+    /// Calls off [`Store::ask_erasure`]; `false` when nobody asked.
+    pub fn keep_account(&mut self, account: AccountId) -> Result<bool> {
+        let tx = self.conn.transaction()?;
+        let sql = "DELETE FROM account_deletions WHERE account_id = ?1";
+        let kept = tx.execute(sql, [account])? > 0;
+        if kept {
+            let note = "its player changed its mind on the account page";
+            audit::note(
+                &tx,
+                Actor::server(),
+                KEEP_ACTION,
+                &account.audit_target(),
+                note,
+            )?;
+        }
+        tx.commit()?;
+        Ok(kept)
+    }
+
+    /// When `account` is erased, if its player asked for it.
+    pub fn erasure_of(&self, account: AccountId) -> Result<Option<OffsetDateTime>> {
+        let sql = "SELECT due_at FROM account_deletions WHERE account_id = ?1";
+        let read = |row: &rusqlite::Row<'_>| Ok(row.get::<_, Ts>(0)?.0);
+        Ok(self.conn.query_row(sql, [account], read).optional()?)
+    }
+
+    /// The accounts to erase at `now` ([`Store::ask_erasure`]).
+    pub fn erasures_due(&self, now: OffsetDateTime) -> Result<Vec<AccountId>> {
+        let sql = "SELECT account_id FROM account_deletions WHERE due_at <= ?1 ORDER BY due_at";
+        let mut read = self.conn.prepare(sql)?;
+        let rows = read.query_map([Ts(now)], |row| row.get(0))?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    fn is_restricted(&mut self, account: AccountId, now: OffsetDateTime) -> Result<bool> {
         for kind in [SanctionKind::Ban, SanctionKind::Mute, SanctionKind::Trade] {
             if !self.moderation().in_force(account, kind, now)?.is_empty() {
-                return Ok(None);
+                return Ok(true);
             }
+        }
+        Ok(false)
+    }
+
+    /// Erases `account` as [`Store::erase_account`] does, once the time its player has to change
+    /// its mind is over at `now` (the audit row says who asked); `None`, with nothing erased,
+    /// before that and while a ban, a mute or a trade block of it is in force.
+    pub fn erase_own_account(
+        &mut self,
+        account: AccountId,
+        now: OffsetDateTime,
+    ) -> Result<Option<EraseReport>> {
+        let due = self.erasure_of(account)?.is_some_and(|due| due <= now);
+        if !due || self.is_restricted(account, now)? {
+            return Ok(None);
         }
         let by = "by its player on the account page; ";
         self.erase(Actor::server(), account, by).map(Some)
@@ -252,6 +330,10 @@ impl Store {
         accounts::ensure_exists(&tx, account)?;
         tx.pragma_update(None, "defer_foreign_keys", "ON")?;
         shop::close(&tx, account, ERASE_ACTION)?;
+        tx.execute(
+            "DELETE FROM mails WHERE account_id = ?1 AND outcome = 'waiting'",
+            [account],
+        )?;
         let mut report = EraseReport::default();
         let columns = account_columns(&tx)?;
         let count = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
@@ -522,7 +604,7 @@ mod tests {
 
     /// What names an account and a player does not download ([`PLAYER_TABLES`]): what others wrote
     /// about it, what names other players, credentials, and copies of what it does download.
-    const KEPT_BACK: [(&str, &str); 26] = [
+    const KEPT_BACK: [(&str, &str); 27] = [
         ("account_notes", "account_id"),
         ("address_bans", "account_id"),
         ("auth_codes", "account_id"),
@@ -538,6 +620,7 @@ mod tests {
         ("import_staging", "account_id"),
         ("kept_sign_ins", "account_id"),
         ("market_listings", "buyer"),
+        ("password_resets", "account_id"),
         ("profile_snapshots", "account_id"),
         ("recovery_codes", "account_id"),
         ("referrals", "inviter_id"),

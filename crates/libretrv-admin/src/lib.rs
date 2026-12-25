@@ -56,7 +56,7 @@ pub use request::{
     BanParams, BannerParams, KickParams, KickTo, LockParams, MotdParams, MuteChannelName,
     MuteParams, NoticeParams, ReportResolveParams, ReportsListParams, SANCTION_MINUTES_MAX,
     SANCTION_REASON_MAX, SHUTDOWN_SECONDS_DEFAULT, SHUTDOWN_SECONDS_MAX, ServerSayParams,
-    ShutdownParams,
+    ShutdownParams, SitePageParams,
 };
 pub use request::{CHALLENGE_MINUTES_MAX, ChallengeStartParams, GoldenThreadParams};
 pub use request::{
@@ -92,8 +92,8 @@ pub use types::{
     CollectionKindName, ContainerName, DisplayName, Emote, EntityRef, GlyphAccountId, ImportState,
     InvalidValue, ItemQuery, MAX_CHAT_CHARS, MAX_CLASS_NAME_CHARS, MAX_COLLECTABLE_KEY_CHARS,
     MAX_ITEM_QUERY_CHARS, MAX_MOB_NAME_CHARS, MAX_PREFAB_CHARS, MAX_STYLE_CHARS, MergeMode,
-    MobName, MobRole, NOTICE_LINES_MAX, NOTICE_MAX, NoticeText, PLAIN_WORD_MAX, PendingToken,
-    PlainWord, PrefabPath, SECRET_MAX, Secret, StyleName, Timestamp, TowerDifficulty,
-    WEB_ADDRESS_MAX, WebAddress, WorldId, WorldKind, WorldName, WorldRef,
+    MobName, MobRole, NOTICE_LINES_MAX, NOTICE_MAX, NoticeText, PAGE_MAX, PLAIN_WORD_MAX, PageText,
+    PendingToken, PlainWord, PrefabPath, SECRET_MAX, Secret, SitePage, StyleName, Timestamp,
+    TowerDifficulty, WEB_ADDRESS_MAX, WebAddress, WorldId, WorldKind, WorldName, WorldRef,
 };
 pub use wire::{AdminError, MAX_LINE_BYTES, Response};

@@ -478,6 +478,7 @@ fn mail_plan(verb: MailCommand) -> Result<Plan, Failure> {
 fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
     use libretrv_admin::{
         BannerParams, LockParams, MotdParams, NoticeParams, ServerSayParams, ShutdownParams,
+        SitePageParams,
     };
     Ok(match verb {
         ServerCommand::Metrics => Request::ServerMetrics,
@@ -486,6 +487,11 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
         ServerCommand::Say { text, world } => Request::ServerSay(ServerSayParams { text, world }),
         ServerCommand::Motd { text, .. } => Request::ServerMotd(MotdParams { text }),
         ServerCommand::Notice { text, .. } => Request::ServerNotice(NoticeParams { text }),
+        ServerCommand::Pages => Request::SitePages,
+        ServerCommand::Page { page, text, .. } => Request::SitePageSet(SitePageParams {
+            page: page.into(),
+            text,
+        }),
         ServerCommand::Banner { picture, link, .. } => {
             Request::ServerBanner(BannerParams { picture, link })
         }
@@ -1969,6 +1975,7 @@ fn print_result(
         | Request::ServerLock(_)
         | Request::ServerShutdown(_)
         | Request::ServerState => show(out, err, value, render::server_state),
+        Request::SitePages | Request::SitePageSet(_) => show(out, err, value, render::site_pages),
         Request::ServerBackup => show(out, err, value, render::backup),
         Request::AccountRename(_) => show(out, err, value, render::renamed),
         Request::AccountReclaimNames(_) => show(out, err, value, render::reclaimed),
@@ -2435,6 +2442,11 @@ mod tests {
             "server notice 'Test phase'" => {"method": "server.notice",
                 "params": {"text": "Test phase"}},
             "server notice --clear" => {"method": "server.notice", "params": {}},
+            "server pages" => {"method": "site.pages"},
+            "server page rules 'Be kind'" => {"method": "site.page_set",
+                "params": {"page": "rules", "text": "Be kind"}},
+            "server page terms --clear" => {"method": "site.page_set",
+                "params": {"page": "terms"}},
             "server banner https://example.org/a.png --link https://example.org/news" =>
                 {"method": "server.banner", "params": {
                     "picture": "https://example.org/a.png", "link": "https://example.org/news"}},

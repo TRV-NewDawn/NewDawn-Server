@@ -13,7 +13,8 @@ use super::account::{Visitor, enter, prove as prove_password};
 use super::form::Form;
 use super::page::{self, FormName, Notice, Refusal};
 use super::session::{cookie, new_token, set_cookie};
-use super::{Web, failed, refusal, see};
+use super::{Web, failed, refusal, see, to};
+use crate::post::News;
 use crate::server::Shared;
 use crate::two_factor::{Method, SettingUp, Waiting, new_recovery_codes, new_secret};
 
@@ -21,10 +22,6 @@ use crate::two_factor::{Method, SettingUp, Waiting, new_recovery_codes, new_secr
 const COOKIE: &str = "__Host-trv-code";
 
 const CODE_PAGE: &str = "/signin/code";
-
-fn to(path: &str) -> Response {
-    Response::new(303, "text/plain; charset=utf-8", "").with_header("Location", path)
-}
 
 /// Holds a sign-in whose password was right until its code comes; `None` when it needs none.
 pub(super) async fn hold(shared: &Shared, login: &Login, next: Option<&str>) -> Option<Response> {
@@ -195,6 +192,7 @@ pub(super) async fn turn_on(
     }
     shared.web_sessions.end_others(&visitor.session);
     info!(%account, "account page: 2FA turned on");
+    shared.tell(account, News::TwoFactorOn, None).await;
     Ok(page::recovery_page(&codes, true))
 }
 
@@ -245,9 +243,12 @@ pub(super) async fn turn_off(
         .store
         .call(move |store| store.auth().end_two_factor(Actor::server(), account))
         .await;
-    if !matches!(ended, Ok(Ok(_))) {
+    let Ok(Ok(had)) = ended else {
         return Ok(failed());
+    };
+    if had {
+        info!(%account, "account page: 2FA turned off");
+        shared.tell(account, News::TwoFactorOff, None).await;
     }
-    info!(%account, "account page: 2FA turned off");
     Ok(see("two-factor-off"))
 }

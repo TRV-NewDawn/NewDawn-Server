@@ -3,6 +3,7 @@ import {
   WHY,
   META, action, actions, activity, can, duration, el, facts, field, form, link, load, nameOf, notice, number, page, people, playerLink, plural, quick, read, refresh, secret, section, table, tag, when,
 } from './ui.js';
+import { pagePlaces, sitePages } from './pages.js';
 import { openSetup, ready } from './setup.js';
 
 // libretrv-admin's bounds that META.limits leaves out.
@@ -201,6 +202,7 @@ function settings() {
     section({ title: 'Who can sign up' }, load(() => read('auth.status'), signup, { lines: 5 })),
     can('server.notice') && can('server.state') ? section({ title: 'Notice for everyone who signs in or signs up', text: 'It stands at the top of the account web page before the forms, and in the launcher.' }, load(() => read('server.state'), siteNotice)) : null,
     can('server.banner') && can('server.state') ? section({ title: 'Banner in the launcher', text: 'The picture at the top of the launcher.' }, load(() => read('server.state'), banner)) : null,
+    sitePages(),
   ];
 }
 
@@ -546,6 +548,7 @@ export const places = [
   { title: 'Mail server for sign-up codes', words: 'email smtp verification code turnstile cloudflare captcha human check setup', href: '#/access', method: 'mail.set' },
   { title: 'Notice on the account page', words: 'banner warning message login sign up test phase wipe', href: '#/access', method: 'server.notice' },
   { title: 'Banner in the launcher', words: 'picture image launcher news', href: '#/access', method: 'server.banner' },
+  ...pagePlaces,
   { title: 'Let in a waiting player', words: 'approve pending allow queue sign-up', href: '#/access', method: 'account.allow_pending' },
   { title: 'Make an invite', words: 'invite code new player sign up friend referral', href: '#/access/codes', method: 'invite.create' },
   { title: 'Make a redeem code', words: 'gift code promo coupon claim items', href: '#/access/codes', method: 'redeem.create' },

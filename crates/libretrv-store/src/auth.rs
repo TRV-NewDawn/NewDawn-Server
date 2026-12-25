@@ -469,6 +469,19 @@ pub(crate) fn login_of(conn: &Connection, account: AccountId) -> Result<Option<L
         .optional()?)
 }
 
+fn reset_of(
+    conn: &Connection,
+    token_hash: &[u8; 32],
+    now: OffsetDateTime,
+) -> Result<Option<Login>> {
+    let sql = "SELECT account_id FROM password_resets WHERE token_hash = ?1 AND expires_at > ?2";
+    let account = conn
+        .query_row(sql, params![&token_hash[..], Ts(now)], |row| row.get(0))
+        .optional()?;
+    let login = account.map_or(Ok(None), |account| login_of(conn, account))?;
+    Ok(login.filter(|login| login.allowed && !login.is_provisional()))
+}
+
 fn name_owner(conn: &Connection, login_name: &str) -> Result<Option<AccountId>> {
     Ok(conn
         .query_row(
@@ -632,12 +645,45 @@ fn drop_account(conn: &Connection, last_dropped: &mut i64, account: AccountId) -
     }
 }
 
+/// Ends the mailed links that set `account`'s password.
+fn end_links(conn: &Connection, account: AccountId) -> Result<()> {
+    let sql = "DELETE FROM password_resets WHERE account_id = ?1";
+    conn.execute(sql, [account])?;
+    Ok(())
+}
+
+/// Sets `account`'s password hash, clears its failed checks and ends what signed in with the one
+/// before; `how` is for the audit. Returns the tickets revoked.
+fn write_password(
+    conn: &Connection,
+    actor: Actor,
+    account: AccountId,
+    password_hash: &str,
+    how: &str,
+) -> Result<usize> {
+    check_password_hash(password_hash)?;
+    let now = ts::now();
+    let changed = conn.execute(
+        "UPDATE account_logins SET password_hash = ?2, failures = 0, locked_until = NULL,
+             changed_at = ?3 WHERE account_id = ?1",
+        params![account, password_hash, Ts(now)],
+    )?;
+    if changed == 0 {
+        return Err(StoreError::AccountNotFound(account));
+    }
+    let revoked = revoke_all(conn, account, now)?;
+    let note = format!("password {how}; {revoked} ticket(s) revoked");
+    audit::note(conn, actor, "auth.password", &account.audit_target(), &note)?;
+    Ok(revoked)
+}
+
 pub(crate) fn revoke_all(
     conn: &Connection,
     account: AccountId,
     now: OffsetDateTime,
 ) -> Result<usize> {
     conn.execute("DELETE FROM kept_sign_ins WHERE account_id = ?1", [account])?;
+    end_links(conn, account)?;
     crate::oauth::withdraw_all(conn, account)?;
     Ok(conn.execute(
         "UPDATE auth_tickets SET revoked_at = ?2
@@ -958,6 +1004,7 @@ impl Auth<'_> {
             [&token_hash[..]],
         )?;
         spend(&tx, &code)?;
+        end_links(&tx, account)?;
         let note = format!("password reset by a setup code in game; {revoked} ticket(s) revoked");
         audit::note(&tx, actor, "auth.password", &account.audit_target(), &note)?;
         tx.commit()?;
@@ -1022,6 +1069,7 @@ impl Auth<'_> {
         let before = self.email(account)?;
         let tx = self.store.conn.transaction()?;
         write_email(&tx, account, email, ts::now())?;
+        end_links(&tx, account)?;
         let note = if before.is_some() { "changed" } else { "set" };
         audit::note(&tx, actor, "auth.email", &account.audit_target(), note)?;
         tx.commit()?;
@@ -1097,24 +1145,57 @@ impl Auth<'_> {
         account: AccountId,
         password_hash: &str,
     ) -> Result<usize> {
-        check_password_hash(password_hash)?;
-        let now = ts::now();
         let tx = self.store.conn.transaction()?;
-        let changed = tx.execute(
-            "UPDATE account_logins SET password_hash = ?2, failures = 0, locked_until = NULL,
-                 changed_at = ?3 WHERE account_id = ?1",
-            params![account, password_hash, Ts(now)],
-        )?;
-        if changed == 0 {
-            return Err(StoreError::AccountNotFound(account));
-        }
-        let revoked = revoke_all(&tx, account, now)?;
-        let note = format!(
-            "password changed by its player on the account page; {revoked} ticket(s) revoked"
-        );
-        audit::note(&tx, actor, "auth.password", &account.audit_target(), &note)?;
+        let how = "changed by its player on the account page";
+        let revoked = write_password(&tx, actor, account, password_hash, how)?;
         tx.commit()?;
         Ok(revoked)
+    }
+
+    /// Keeps `token_hash`, of a link mailed to `account`'s player that sets its password until
+    /// `until`; links past their time at `now` go.
+    pub fn start_reset(
+        &mut self,
+        account: AccountId,
+        token_hash: &[u8; 32],
+        now: OffsetDateTime,
+        until: OffsetDateTime,
+    ) -> Result<()> {
+        let tx = self.store.conn.transaction()?;
+        tx.execute(
+            "DELETE FROM password_resets WHERE expires_at <= ?1",
+            [Ts(now)],
+        )?;
+        tx.execute(
+            "INSERT INTO password_resets (token_hash, account_id, expires_at) VALUES (?1, ?2, ?3)",
+            params![&token_hash[..], account, Ts(until)],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// The login whose password the link of `token_hash` sets at `now`; none for a denied one.
+    pub fn reset_of(&self, token_hash: &[u8; 32], now: OffsetDateTime) -> Result<Option<Login>> {
+        reset_of(&self.store.conn, token_hash, now)
+    }
+
+    /// Sets the password of the account whose link `token_hash` is ([`Auth::reset_of`]), as
+    /// [`Auth::set_password`] does, and spends its links. `None` when the link does not work.
+    pub fn reset_by_link(
+        &mut self,
+        actor: Actor,
+        token_hash: &[u8; 32],
+        password_hash: &str,
+        now: OffsetDateTime,
+    ) -> Result<Option<AccountId>> {
+        let tx = self.store.conn.transaction()?;
+        let Some(login) = reset_of(&tx, token_hash, now)? else {
+            return Ok(None);
+        };
+        let how = "reset by its player with a mailed link";
+        write_password(&tx, actor, login.account, password_hash, how)?;
+        tx.commit()?;
+        Ok(Some(login.account))
     }
 
     /// Approves a sign-up that waits ([`Auth::awaiting`]). Audited as `auth.approve`. Returns
@@ -1853,6 +1934,69 @@ mod tests {
         assert!(data.contains("three@example.org"));
         store.erase_account(admin(), second).unwrap();
         assert_eq!(store.auth().email(second).unwrap(), None);
+    }
+
+    #[test]
+    fn a_mailed_link_sets_one_password() {
+        let mut store = Store::open_in_memory().unwrap();
+        let account = store
+            .accounts()
+            .allow(admin(), "123456789", None)
+            .unwrap()
+            .id;
+        let now = ts::now();
+        let until = now + time::Duration::minutes(30);
+        let mut auth = store.auth();
+        let link = |auth: &mut Auth<'_>, n: u8| auth.start_reset(account, &[n; 32], now, until);
+        link(&mut auth, 1).unwrap();
+        assert!(auth.reset_of(&[1; 32], now).unwrap().is_none(), "no login");
+        let setup = NewCode {
+            kind: CodeKind::Setup,
+            code: digest("SETUP"),
+            account: Some(account),
+            uses: 1,
+            expires_at: None,
+            note: None,
+            inviter: None,
+            claim: None,
+        };
+        auth.create_code(admin(), &setup).unwrap();
+        let sign_up = SignUp {
+            player_name: None,
+            login_name: "first",
+            password_hash: HASH,
+            code: Some(digest("SETUP")),
+            email: None,
+            admission: Admission {
+                open: false,
+                invites: false,
+                approval: false,
+            },
+        };
+        auth.sign_up(Actor::server(), &sign_up).unwrap();
+        assert!(auth.reset_of(&[1; 32], now).unwrap().is_none(), "ended");
+
+        link(&mut auth, 2).unwrap();
+        link(&mut auth, 3).unwrap();
+        auth.keep_sign_in(account, &[9; 32], now).unwrap();
+        assert!(auth.reset_of(&[2; 32], until).unwrap().is_none(), "late");
+        let set = |auth: &mut Auth<'_>, n: u8| {
+            auth.reset_by_link(Actor::server(), &[n; 32], HASH, now)
+                .unwrap()
+        };
+        assert_eq!(set(&mut auth, 4), None);
+        assert_eq!(set(&mut auth, 2), Some(account));
+        assert_eq!(auth.kept_sign_in(&[9; 32], now).unwrap(), None);
+        for spent in [2, 3] {
+            assert_eq!(set(&mut auth, spent), None);
+        }
+
+        link(&mut auth, 5).unwrap();
+        auth.set_email(admin(), account, "one@example.org").unwrap();
+        assert_eq!(set(&mut auth, 5), None, "its address changed");
+        link(&mut auth, 6).unwrap();
+        store.accounts().deny(admin(), account).unwrap();
+        assert_eq!(set(&mut store.auth(), 6), None, "denied");
     }
 
     #[test]

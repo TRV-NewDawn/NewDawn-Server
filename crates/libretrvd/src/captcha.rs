@@ -1,4 +1,4 @@
-//! The human check of the web page's sign-up (`captcha.set`): Cloudflare Turnstile's widget, whose
+//! The human check of the web page (`captcha.set`): Cloudflare Turnstile's widget, whose
 //! answer trvd asks Cloudflare about. The player's address is not sent.
 
 use std::sync::Arc;
@@ -11,8 +11,21 @@ use zeroize::Zeroizing;
 /// Where Cloudflare says whether an answer is a human's.
 pub(crate) const VERIFY: &str = "https://challenges.cloudflare.com/turnstile/v0/siteverify";
 
-/// The action the widget names, and the answer must.
-pub(crate) const ACTION: &str = "sign-up";
+/// What the widget's answer is for: the widget names it, and the answer must.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Action {
+    SignUp,
+    Forgot,
+}
+
+impl Action {
+    pub(crate) fn word(self) -> &'static str {
+        match self {
+            Self::SignUp => "sign-up",
+            Self::Forgot => "forgot",
+        }
+    }
+}
 
 /// Longest answer of the widget.
 const TOKEN_MAX: usize = 2048;
@@ -42,19 +55,21 @@ struct Verdict {
 pub(crate) struct Unreachable(String);
 
 impl Captcha {
-    /// Whether `token` is the widget's answer for a human, on the page at `host`.
+    /// Whether `token` is the widget's answer for a human, for `action` on the page at
+    /// `host`.
     pub(crate) async fn is_human(
         &self,
         verify: &str,
         token: &str,
         host: Option<&str>,
+        action: Action,
     ) -> Result<bool, Unreachable> {
         if token.is_empty() || token.len() > TOKEN_MAX {
             return Ok(false);
         }
         let verdict = ask(verify, &self.secret, token).await?;
         let here = host.is_none_or(|host| verdict.hostname.as_deref() == Some(host));
-        Ok(verdict.success && here && verdict.action.as_deref() == Some(ACTION))
+        Ok(verdict.success && here && verdict.action.as_deref() == Some(action.word()))
     }
 
     /// Whether Cloudflare knows the secret key: it says so before it looks at the token.

@@ -1169,6 +1169,7 @@ impl ServerBuilder {
         let (locked, motd, site, web_setup) = store
             .call(|store| {
                 let web_setup = crate::web::setup::Setup::load(store)?;
+                let pages = crate::web::pages::SitePages::load(store)?;
                 let mut switches = store.moderation();
                 let locked = switches.setting(libretrv_store::ServerSetting::Locked)?;
                 let motd = switches.setting(libretrv_store::ServerSetting::Motd)?;
@@ -1177,6 +1178,7 @@ impl ServerBuilder {
                     notice: site(libretrv_store::SiteSetting::Notice)?,
                     banner: site(libretrv_store::SiteSetting::Banner)?,
                     banner_link: site(libretrv_store::SiteSetting::BannerLink)?,
+                    pages,
                 };
                 Ok::<_, StoreError>((locked.is_some(), motd, site, web_setup))
             })
@@ -1961,6 +1963,8 @@ impl ServerBuilder {
         crate::broadcasts::serve(&shared, shouts_heard);
         crate::telemetry::serve(&shared);
         crate::signals::serve(&shared);
+        crate::post::serve(&shared);
+        crate::web::deletions::serve(&shared);
         crate::traffic::serve(&shared);
         crate::moderation::serve_backups(&shared);
         crate::moderation::serve_address_pruning(&shared);

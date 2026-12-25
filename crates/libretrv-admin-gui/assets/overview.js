@@ -72,7 +72,7 @@ function needs({ rows, motd }) {
 // What the audit log calls an action, as a person says it; '@' stands for whom or what it was
 // done to.
 const DONE = {
-  'account.allow': 'Let @ in', 'account.ban': 'Banned @', 'account.collections': 'Switched all collections for @', 'account.delete': 'Deleted @',
+  'account.allow': 'Let @ in', 'account.ban': 'Banned @', 'account.delete_asked': '@ asked to delete the account', 'account.kept': '@ kept the account after all', 'account.collections': 'Switched all collections for @', 'account.delete': 'Deleted @',
   'account.deny': 'Took @ off the allow list', 'account.export': 'Exported the data of @', 'account.mute': 'Muted @', 'account.name': '@ chose a name',
   'account.note': 'Wrote a note on @', 'account.privilege': 'Changed the rank of @', 'account.reclaim_name': 'Freed the unused name of @', 'account.rename': 'Renamed @',
   'account.setup_code': 'Made a password code for @', 'account.reset_profile': 'Reset the profile of @', 'account.restore': 'Restored a snapshot of @', 'account.trade_block': 'Blocked @ from trading',
@@ -93,7 +93,7 @@ const DONE = {
   'gear.grant': 'Gave @ gear', 'gem.grant': 'Gave @ a gem', 'inventory.grant': 'Gave @ an item', 'inventory.remove': 'Took an item from @', 'invite.create': 'Made an invite code',
   'invite.revoke': 'Revoked a code', 'level.set': 'Set a class level of @', 'mastery.grant': 'Gave @ mastery', 'mastery.set': 'Set the mastery of @', 'mob.spawn': 'Spawned creatures beside @',
   'redeem.create': 'Made a redeem code', 'redeem.use': '@ redeemed a code', 'reports.resolve': 'Closed a spam report', 'watch.review': 'Reviewed what was seen of @', 'server.backup': 'Backed up the server', 'server.lock': 'Switched the login lock',
-  'server.motd': 'Changed the message of the day', 'server.notice': 'Changed the notice on the account page', 'server.banner': 'Changed the launcher\'s banner', 'server.reload': 'Reloaded the settings', 'server.say': 'Said something in chat', 'server.shutdown': 'Set or called off a shutdown', 'session.kick': 'Kicked @',
+  'server.motd': 'Changed the message of the day', 'server.notice': 'Changed the notice on the account page', 'site.page_set': 'Changed the rules, privacy or terms page', 'server.banner': 'Changed the launcher\'s banner', 'server.reload': 'Reloaded the settings', 'server.say': 'Said something in chat', 'server.shutdown': 'Set or called off a shutdown', 'session.kick': 'Kicked @',
   'store.grant': 'Gave @ a store product', 'titles.grant': 'Changed the titles of @', 'wallet.grant': 'Changed the wallet of @', 'world.create': 'Made the world @', 'world.delete': 'Removed the world @',
   'world.protect': 'Protected an area of @', 'world.unprotect': 'Unprotected an area of @', 'world.pvp': 'Switched PvP in @', 'world.protection': 'Switched protection in @', 'world.regenerate': 'Made the ground of @ anew',
   'world.reset': 'Discarded the block edits of @', 'world.tp': 'Moved @ to another place', 'xp.grant': 'Gave @ experience',

@@ -2,6 +2,7 @@
 //! tickets trvd signs for the game's own login window.
 
 pub(crate) mod codes;
+mod common;
 pub mod kit;
 pub(crate) mod password;
 pub(crate) mod tickets;
@@ -377,6 +378,12 @@ pub(crate) enum SignUpError {
     /// The password breaks the rules.
     #[error("a password is 8 to 128 characters")]
     Password,
+    /// The password is one that is guessed first.
+    #[error("that password is too common; choose another one")]
+    CommonPassword,
+    /// The password is close to a name or address others know.
+    #[error("that password is too close to your name, your address or this server's name")]
+    KnownPassword,
     /// The two passwords typed differ.
     #[error("the two passwords differ")]
     Mismatch,
@@ -411,18 +418,20 @@ pub(crate) struct SignUpForm<'a> {
     pub(crate) code: Option<[u8; 32]>,
 }
 
-/// Checks a sign-up's fields before anything is hashed or written.
+/// Checks a sign-up's fields before anything is hashed or written; the password may not be close
+/// to the login name or to `known`.
 pub(crate) fn read_sign_up<'a>(
     login_name: &'a str,
     password: &'a str,
     again: &str,
     code: &str,
+    known: &[&str],
 ) -> Result<SignUpForm<'a>, SignUpError> {
     if !libretrv_store::auth::is_login_name(login_name) {
         return Err(SignUpError::Name);
     }
-    if !password::acceptable(password) {
-        return Err(SignUpError::Password);
+    if let Some(refused) = password::refusal(password, &[known, &[login_name]].concat()) {
+        return Err(refused);
     }
     if password != again {
         return Err(SignUpError::Mismatch);
@@ -614,7 +623,7 @@ mod tests {
             approval: false,
         };
         let typed = code.to_lowercase().replace('-', " ");
-        let form = read_sign_up("Newbie", "correct horse", "correct horse", &typed).unwrap();
+        let form = read_sign_up("Newbie", "correct horse", "correct horse", &typed, &[]).unwrap();
         let hash = password::hash(form.password).unwrap();
         let done =
             finish_sign_up(&mut store, rules, form.login_name, form.code, None, &hash).unwrap();
@@ -638,7 +647,7 @@ mod tests {
         );
 
         // The invite was spent by the sign-up.
-        let again = read_sign_up("Second", "correct horse", "correct horse", &code).unwrap();
+        let again = read_sign_up("Second", "correct horse", "correct horse", &code, &[]).unwrap();
         let refused = finish_sign_up(&mut store, rules, again.login_name, again.code, None, &hash);
         assert_eq!(refused, Err(SignUpError::Refused(AuthRefusal::CodeRefused)));
 

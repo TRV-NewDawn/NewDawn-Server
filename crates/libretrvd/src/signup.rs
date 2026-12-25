@@ -18,6 +18,7 @@ use tracing::{debug, info, warn};
 use crate::auth::{AccountDecision, check_account_id, name_refusal_text};
 use crate::identity::{SignUpRules, codes};
 use crate::net::{Conn, ConnError};
+use crate::post::News;
 use crate::server::Shared;
 use crate::sessions::{AccountInfo, Reserved};
 use crate::two_factor::Method;
@@ -326,6 +327,7 @@ async fn code_box(shared: &Arc<Shared>, conn: &mut Conn, held: &Held) -> Result<
             }
             Entry::Bound(target) => {
                 info!(%account, %target, "a setup code in the box moved the sign-up's login");
+                shared.tell(target, News::PasswordByCode, None).await;
                 let bound = bind(shared, target, held.account.ticket).await;
                 let Some(bound) = bound else {
                     conn.send(&say("This account cannot log in now. Ask your admin."))
@@ -340,6 +342,7 @@ async fn code_box(shared: &Arc<Shared>, conn: &mut Conn, held: &Held) -> Result<
             }
             Entry::Reset => {
                 info!(%account, "a reset code in the box set the new password");
+                shared.tell(account, News::PasswordByCode, None).await;
                 conn.send(&protocol::name_answer(connection, None)).await?;
                 return Ok(Passed {
                     account: held.account.clone(),

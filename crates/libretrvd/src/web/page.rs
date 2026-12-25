@@ -1,8 +1,9 @@
 //! The account page as HTML: the sign-in page, the sign-up pages and a signed-in player's own page.
-//! No scripts but `join.js` and the human check's, both on the sign-up form; the style is `page.css`, inlined.
+//! No scripts but `join.js`, `reset.js` and the human check's; the style is `page.css`, inlined.
 
 use std::fmt::Write as _;
 
+use libretrv_admin::SitePage;
 use libretrv_admin::WebAddress;
 use libretrv_admin::http::Response;
 use libretrv_admin::{ApiScope, RedirectAddress};
@@ -15,7 +16,8 @@ use time::format_description::well_known::Rfc3339;
 use time::macros::format_description;
 use time::{Duration, OffsetDateTime};
 
-use crate::captcha;
+use super::pages::{path_of, title_of};
+use crate::captcha::Action;
 use crate::config::SiteConfig;
 use crate::identity::SignUpRules;
 use crate::two_factor::{Method, SettingUp, secret_text};
@@ -32,7 +34,11 @@ const LANDING_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img
 const JOIN_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; \
      connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
-/// The policy of the sign-up form with the human check: its script and frame come from Cloudflare.
+/// The policy of the page that a mailed link opens, whose script posts the link's key.
+const LINK_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; \
+     form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+
+/// The policy of a form with the human check: its script and frame come from Cloudflare.
 const CAPTCHA_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; \
      script-src 'self' https://challenges.cloudflare.com; connect-src 'self'; frame-src https://challenges.cloudflare.com; \
      form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
@@ -58,6 +64,13 @@ const PROOF: &str = "type=\"text\" inputmode=\"numeric\" autocomplete=\"one-time
      spellcheck=\"false\" maxlength=\"12\"";
 const SECOND_STEP: &str = "type=\"text\" autocomplete=\"one-time-code\" autocapitalize=\"characters\" \
      spellcheck=\"false\" maxlength=\"16\" autofocus";
+/// [`SECOND_STEP`] below other fields.
+const CODE_TOO: &str = "type=\"text\" autocomplete=\"one-time-code\" autocapitalize=\"characters\" \
+     spellcheck=\"false\" maxlength=\"16\"";
+const WHO: &str = "type=\"text\" autocomplete=\"username\" autocapitalize=\"none\" \
+     spellcheck=\"false\" maxlength=\"254\"";
+const LINK_KEY: &str = "type=\"text\" autocomplete=\"off\" autocapitalize=\"none\" \
+     spellcheck=\"false\" maxlength=\"64\"";
 const NEW_NAME: &str = "type=\"text\" autocomplete=\"off\" autocapitalize=\"none\" \
      spellcheck=\"false\" minlength=\"3\" maxlength=\"19\" pattern=\"[A-Za-z0-9_]*\"";
 const NAME_AGAIN: &str = "type=\"text\" autocomplete=\"off\" autocapitalize=\"none\" \
@@ -67,7 +80,7 @@ const NEW_LOGIN_HINT: &str = "What you sign in with; other players never see it.
      letters, digits, _ - or . starting with a letter or a digit.";
 const PLAYER_NAME_HINT: &str = "What other players call you; you do not sign in with it. 3 to 19 \
      letters, digits or _.";
-const NEW_PASSWORD_HINT: &str = "8 to 128 characters.";
+const NEW_PASSWORD_HINT: &str = "8 to 128 characters, and none that is easily guessed.";
 const CODE_HINT: &str = "The setup or reset code your admin gave you.";
 const CODE_USE: &str = "<p>A setup or reset code sets a new login name and password for an \
      account you already have.</p>";
@@ -97,6 +110,12 @@ pub(super) enum FormName {
     TwoFactorCode,
     Recovery,
     TwoFactorOff,
+    /// The question for a way back in by mail.
+    Forgot,
+    /// The key of a mailed link.
+    Link,
+    /// The new password of a mailed link.
+    Reset,
 }
 
 impl FormName {
@@ -116,6 +135,9 @@ impl FormName {
             Self::TwoFactorCode => "two-factor-code",
             Self::Recovery => "recovery",
             Self::TwoFactorOff => "two-factor-off",
+            Self::Forgot => "forgot",
+            Self::Link => "link",
+            Self::Reset => "reset",
         }
     }
 }
@@ -192,6 +214,10 @@ pub(super) struct SignUps {
     pub(super) site_notice: Option<String>,
     /// Where players download the launcher (`site.launcher`).
     pub(super) launcher: Option<WebAddress>,
+    /// Whether a forgotten login name or password comes back by mail.
+    pub(super) mails_back: bool,
+    /// The rules, privacy and terms pages there are.
+    pub(super) pages: Vec<SitePage>,
 }
 
 /// What the front page shows.
@@ -229,6 +255,8 @@ pub(super) struct Overview {
     pub(super) proving: Option<String>,
     /// Whether this site can mail a code.
     pub(super) mails: bool,
+    /// The rules, privacy and terms pages there are.
+    pub(super) pages: Vec<SitePage>,
     /// The server's name, which an authenticator app shows.
     pub(super) server: String,
     /// Whether an admin lets accounts have a second step.
@@ -249,6 +277,8 @@ pub(super) struct Overview {
     /// The apps it allows.
     pub(super) apps: Vec<Grant>,
     pub(super) sanctions: Vec<SanctionRow>,
+    /// When it is erased, as its player asked.
+    pub(super) erased_at: Option<OffsetDateTime>,
 }
 
 /// A player's session in the game.
@@ -359,12 +389,13 @@ carries over from Trove, and nothing you do here changes your Trove account. Cho
 nowhere else.</dd>{mods}\
 <dt>Is this official?</dt><dd>No. It is not affiliated with or endorsed by Gamigo or Trion Worlds. Trove \
 is a trademark of its owner.</dd></dl></section></main>\
-<footer>{}</footer></body></html>\n",
+<footer>{}{}</footer></body></html>\n",
         include_str!("page.css"),
         picture.unwrap_or_default(),
         download.unwrap_or_default(),
         site_notice(ups),
         source.unwrap_or_default(),
+        page_links(&ups.pages),
     );
     Response::new(200, "text/html; charset=utf-8", body).with_policy(LANDING_POLICY)
 }
@@ -404,16 +435,26 @@ the game with it.</p><p><a href=\"/join\">Create an account</a></p></section>"
     } else {
         ""
     };
+    let lost = if ups.mails_back {
+        "<p><a href=\"/forgot\">I forgot my login name or password</a></p>"
+    } else {
+        ""
+    };
     let main = format!(
         "{}{}<section id=\"signin\"><h2>Sign in</h2>\
 <p>Use the login name and password you play with.</p>\
-<form method=\"post\" action=\"/signin\">{next}{}{}<button>Sign in</button></form></section>{new}",
+<form method=\"post\" action=\"/signin\">{next}{}{}<button>Sign in</button></form>{lost}</section>{new}",
         notice_line(notice),
         site_notice(ups),
         login.html(FormName::SignIn, refused),
         password.html(FormName::SignIn, refused),
     );
-    let footer = format!("{}{}", first_login(ups, false), forgot(ups.here));
+    let footer = format!(
+        "{}{}{}",
+        first_login(ups, false),
+        forgot(ups),
+        page_links(&ups.pages)
+    );
     signed_out(TITLE, "Your account", &main, &footer, notice.status())
 }
 
@@ -457,7 +498,12 @@ pub(super) fn join_page(ups: &SignUps, notice: &Notice) -> Response {
         notice_line(notice),
         site_notice(ups),
     );
-    let footer = format!("{}{}", first_login(ups, true), forgot(ups.here));
+    let footer = format!(
+        "{}{}{}",
+        first_login(ups, true),
+        forgot(ups),
+        page_links(&ups.pages)
+    );
     let title = "LibreTRV: create an account";
     let heading = match ups.new_here() {
         true => "Create an account",
@@ -563,6 +609,67 @@ fn sign_up_form(ups: &SignUps, notice: &Notice) -> String {
         true => String::new(),
         false => invite.html(FormName::SignUp, refused),
     };
+    format!(
+        "<form method=\"post\" action=\"/register\">{}{}{}{invite}{}{}<button>Mail me a code</button></form>\
+<script src=\"/join.js\" defer></script>",
+        player_name.html(FormName::SignUp, refused),
+        email.html(FormName::SignUp, refused),
+        new_login(FormName::SignUp, refused),
+        before_sign_up(&ups.pages),
+        human_check(ups, Action::SignUp),
+    )
+}
+
+/// The links to the rules, privacy and terms pages in `pages`.
+fn page_links(pages: &[SitePage]) -> String {
+    if pages.is_empty() {
+        return String::new();
+    }
+    let links = pages.iter().map(|page| {
+        let (path, title) = (path_of(*page), title_of(*page));
+        format!("<li><a href=\"{path}\">{title}</a></li>")
+    });
+    format!(
+        "<nav class=\"pages\" aria-label=\"About this site\"><ul>{}</ul></nav>",
+        links.collect::<String>()
+    )
+}
+
+/// The rules, privacy or terms page, which says `text`.
+pub(super) fn written_page(page: SitePage, text: &str, pages: &[SitePage]) -> Response {
+    let title = title_of(page);
+    let others: Vec<_> = pages
+        .iter()
+        .copied()
+        .filter(|other| *other != page)
+        .collect();
+    let main = format!("{}{}", super::pages::html(text), page_links(&others));
+    signed_out(&format!("LibreTRV: {title}"), title, &main, "", 200)
+}
+
+/// What a new player may read first, each page opened beside the form.
+fn before_sign_up(pages: &[SitePage]) -> String {
+    let links = pages.iter().map(|page| {
+        let words = match page {
+            SitePage::Rules => "rules",
+            SitePage::Privacy => "privacy page",
+            SitePage::Terms => "terms",
+        };
+        let path = path_of(*page);
+        format!("<a href=\"{path}\" target=\"_blank\">{words}</a>")
+    });
+    match &links.collect::<Vec<_>>()[..] {
+        [] => String::new(),
+        [one] => format!("<p class=\"hint\">Read the {one} before you sign up.</p>"),
+        [first @ .., last] => format!(
+            "<p class=\"hint\">Read the {} and {last} before you sign up.</p>",
+            first.join(", ")
+        ),
+    }
+}
+
+/// The human check's widget, when one is set.
+fn human_check(ups: &SignUps, action: Action) -> String {
     let check = ups.captcha.as_ref().map(|key| {
         format!(
             "<div class=\"cf-turnstile\" data-sitekey=\"{}\" data-action=\"{}\"></div>\
@@ -570,17 +677,164 @@ fn sign_up_form(ups: &SignUps, notice: &Notice) -> String {
 it.</p></noscript>\
 <script src=\"https://challenges.cloudflare.com/turnstile/v0/api.js\" async defer></script>",
             escape(key),
-            captcha::ACTION,
+            action.word(),
         )
     });
-    format!(
-        "<form method=\"post\" action=\"/register\">{}{}{}{invite}{}<button>Mail me a code</button></form>\
-<script src=\"/join.js\" defer></script>",
-        player_name.html(FormName::SignUp, refused),
-        email.html(FormName::SignUp, refused),
-        new_login(FormName::SignUp, refused),
-        check.unwrap_or_default(),
-    )
+    check.unwrap_or_default()
+}
+
+/// The page that asks whom to mail a way back in.
+pub(super) fn forgot_page(ups: &SignUps, notice: &Notice) -> Response {
+    let refused = notice.of(FormName::Forgot);
+    let who = Field {
+        name: "who",
+        label: "Login name or email address",
+        hint: "The address you gave for your account.",
+        input: WHO,
+        value: refused.map(|refusal| refusal.typed.as_str()),
+    };
+    let form = if ups.mails_back {
+        format!(
+            "<section id=\"forgot\"><h2>Get a mail</h2>\
+<p>We mail you your login name and a link that sets a new password.</p>\
+<form method=\"post\" action=\"/forgot\">{}{}<button>Mail me</button></form></section>",
+            who.html(FormName::Forgot, refused),
+            human_check(ups, Action::Forgot),
+        )
+    } else {
+        String::new()
+    };
+    let main = format!(
+        "{}{form}<section id=\"no-mail\"><h2>No mail after a few minutes?</h2>\
+<p>Look in your spam folder first. If your account has no email address, ask your admin for a reset \
+code.</p></section><p><a href=\"/signin\">Sign in</a></p>",
+        notice_line(notice),
+    );
+    let page = signed_out(
+        "LibreTRV: forgotten login",
+        "Forgotten login name or password",
+        &main,
+        "",
+        notice.status(),
+    );
+    if ups.mails_back && ups.captcha.is_some() {
+        page.with_policy(CAPTCHA_POLICY)
+            .with_referrer("strict-origin")
+    } else {
+        page
+    }
+}
+
+/// `GET /reset.js`: the script of [`link_page`].
+pub(super) fn reset_script() -> Response {
+    let script = include_str!("reset.js");
+    Response::new(200, "text/javascript; charset=utf-8", script)
+}
+
+/// The page a mailed link opens, whose script goes on with the link's key at once.
+pub(super) fn link_page() -> Response {
+    let token = Field {
+        name: "token",
+        label: "Key of the link",
+        hint: "What comes after the # in the address of the link we mailed you.",
+        input: LINK_KEY,
+        value: None,
+    };
+    let main = format!(
+        "<section id=\"link\"><h2>Set a new password</h2>\
+<form method=\"post\" action=\"/reset\">{}<button>Go on</button></form></section>\
+<script src=\"/reset.js\" defer></script><p><a href=\"/forgot\">Ask for another mail</a></p>",
+        token.html(FormName::Link, None),
+    );
+    let title = "LibreTRV: set a new password";
+    signed_out(title, "Set a new password", &main, "", 200).with_policy(LINK_POLICY)
+}
+
+/// The field of `form` for a 2FA code, from an authenticator app or from a mail, and for the
+/// latter the form that has it mailed: it posts `hidden` to `mails_at`.
+fn code_too(
+    form: FormName,
+    refused: Option<&Refusal>,
+    app: bool,
+    mails_at: &str,
+    hidden: &str,
+) -> (String, String) {
+    let hint = if app {
+        "Your authenticator app shows it. A recovery code works too."
+    } else {
+        "Get it with the button above. A recovery code works too."
+    };
+    let field = Field {
+        name: "code",
+        label: "2FA code",
+        hint,
+        input: CODE_TOO,
+        value: None,
+    };
+    let again = if app {
+        String::new()
+    } else {
+        format!(
+            "<form method=\"post\" action=\"{mails_at}\">{hidden}\
+<p class=\"hint\">Your account has 2FA, so we ask for a code from a mail.</p>\
+<button class=\"quiet\">Mail me a code</button></form>"
+        )
+    };
+    (field.html(form, refused), again)
+}
+
+/// The page that sets the password of `login_name`, whose mailed link has the key `token`; it asks
+/// for the account's second step too, when it has one.
+pub(super) fn reset_page(
+    token: &str,
+    login_name: &str,
+    method: Option<&Method>,
+    notice: &Notice,
+) -> Response {
+    let refused = notice.of(FormName::Reset);
+    let token = format!(
+        "<input type=\"hidden\" name=\"token\" value=\"{}\">",
+        escape(token)
+    );
+    let fields = [
+        Field {
+            name: "password",
+            label: "New password",
+            hint: NEW_PASSWORD_HINT,
+            input: NEW_PASSWORD,
+            value: None,
+        },
+        Field {
+            name: "password2",
+            label: "New password again",
+            hint: "",
+            input: NEW_PASSWORD,
+            value: None,
+        },
+    ];
+    let fields = fields
+        .iter()
+        .map(|field| field.html(FormName::Reset, refused));
+    let (code, again) = match method {
+        None => (String::new(), String::new()),
+        Some(method) => {
+            let app = matches!(method, Method::App);
+            code_too(FormName::Reset, refused, app, "/reset/code", &token)
+        }
+    };
+    let name = escape(login_name);
+    let main = format!(
+        "{}<section id=\"reset\"><h2>Set a new password</h2>\
+<p>Your login name is <strong>{name}</strong>.</p>{again}\
+<form method=\"post\" action=\"/reset/password\">{token}\
+<input type=\"text\" autocomplete=\"username\" value=\"{name}\" hidden>{}{code}\
+<p class=\"hint\">This logs you out of the game and every browser, and withdraws your apps.</p>\
+<button>Set password</button></form></section>",
+        notice_line(notice),
+        fields.collect::<String>(),
+    );
+    let title = "LibreTRV: set a new password";
+    signed_out(title, "Set a new password", &main, "", notice.status())
 }
 
 /// The form of a setup or reset code (`/code`).
@@ -621,7 +875,7 @@ fn first_login(ups: &SignUps, joining: bool) -> String {
         None => "<li>Start TRV from the LibreTRV launch kit your admin gave you.</li>".to_owned(),
     };
     let new_login = "<li>Type a new login name (3 to 24 letters, digits, _ - .) and password \
-         (8 or more characters) in the game&#39;s login window.</li>";
+         (8 or more characters, not an easily guessed one) in the game&#39;s login window.</li>";
     let mut title = "Your first login in the game";
     let steps = if game.open {
         format!("{start}{new_login}<li>Type the name you want in game in the box that opens.</li>")
@@ -650,15 +904,21 @@ fn first_login(ups: &SignUps, joining: bool) -> String {
 }
 
 /// How to get back in with a forgotten password; on this site too while it signs up.
-fn forgot(here: bool) -> String {
-    let here = if here {
+fn forgot(ups: &SignUps) -> String {
+    let mail = if ups.mails_back {
+        "<p><a href=\"/forgot\">Get a mail</a> with your login name and a link that sets a new \
+password.</p><p>No email address on your account? "
+    } else {
+        "<p>"
+    };
+    let here = if ups.here {
         " You can also <a href=\"/join#code\">use the code on this site</a>."
     } else {
         ""
     };
     format!(
         "<section id=\"forgot\"><h2>Forgot your password?</h2>\
-<p>Ask your admin for a reset code, then log in to the game with your login name and a new \
+{mail}Ask your admin for a reset code, then log in to the game with your login name and a new \
 password, and type the code in the box that opens.{here}</p></section>"
     )
 }
@@ -720,7 +980,11 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         data(&csrf),
         delete(view, &csrf, notice.of(FormName::Delete)),
     );
-    document(TITLE, &header, &main, "", notice.status())
+    let footer = match page_links(&view.pages) {
+        links if links.is_empty() => links,
+        links => format!("<footer>{links}</footer>"),
+    };
+    document(TITLE, &header, &main, &footer, notice.status())
 }
 
 /// What keeps the player from something now, lit above the sections.
@@ -728,6 +992,12 @@ fn held(view: &Overview) -> String {
     let mut lines = Vec::new();
     if !view.approved {
         lines.push("Your account waits for the admin to let you in.".to_owned());
+    }
+    if let Some(at) = view.erased_at {
+        lines.push(format!(
+            "Your account will be deleted {}. <a href=\"#delete\">Keep it</a>",
+            when(at, view.now)
+        ));
     }
     lines.extend(view.sanctions.iter().map(|row| {
         let ends = match row.ends_at {
@@ -1314,19 +1584,25 @@ trades and moderation records.</p>\
 }
 
 fn delete(view: &Overview, csrf: &str, refused: Option<&Refusal>) -> String {
-    let first = if view.playing.is_some() {
-        Some("Log out of the game first.")
-    } else if !view.sanctions.is_empty() {
-        Some("You can delete it once your restrictions end.")
-    } else {
-        None
-    };
-    if let Some(first) = first {
+    if let Some(at) = view.erased_at {
         return format!(
-            "<section id=\"delete\" class=\"danger\"><h2>Delete account</h2>\
-<p>Your characters, items and login are erased for good. {first}</p></section>"
+            "<section id=\"delete\"><h2>Delete account</h2>\
+<p>Your account will be deleted {}, once you are out of the game. Until then it works as before.</p>\
+<form method=\"post\" action=\"/keep\">{csrf}<button>Keep my account</button></form></section>",
+            when(at, view.now)
         );
     }
+    if !view.sanctions.is_empty() {
+        return "<section id=\"delete\" class=\"danger\"><h2>Delete account</h2>\
+<p>Your characters, items and login are erased for good. You can delete it once your restrictions \
+end.</p></section>"
+            .to_owned();
+    }
+    let method = view.two_factor.as_ref().filter(|_| view.two_factor_on);
+    let (code, again) = match method.map(|set| set.secret.is_some()) {
+        None => (String::new(), String::new()),
+        Some(app) => code_too(FormName::Delete, refused, app, "/delete/code", csrf),
+    };
     let confirm = format!("Type {} to confirm", view.called());
     let fields = [
         Field {
@@ -1349,9 +1625,10 @@ fn delete(view: &Overview, csrf: &str, refused: Option<&Refusal>) -> String {
         .map(|field| field.html(FormName::Delete, refused));
     format!(
         "<section id=\"delete\" class=\"danger\"><h2>Delete account</h2>\
-<p>Your characters, items and login are erased for good.</p>\
-<details class=\"change\"{}>{}\
-<form method=\"post\" action=\"/delete\">{csrf}{}\
+<p>Your characters, items and login are erased for good, 7 days after you ask. You can change your \
+mind until then.</p>\
+<details class=\"change\"{}>{}{again}\
+<form method=\"post\" action=\"/delete\">{csrf}{}{code}\
 <p class=\"hint\">Currency, trade and club records stay under your account number, without your \
 name.</p><button class=\"danger\">Delete account</button></form></details></section>",
         open(refused),
@@ -1443,6 +1720,8 @@ fn notice_line(notice: &Notice) -> String {
                 FormName::TwoFactor | FormName::TwoFactorCode => "2FA was not turned on.",
                 FormName::Recovery => "Your recovery codes were not changed.",
                 FormName::TwoFactorOff => "2FA was not turned off.",
+                FormName::Forgot => "No mail was asked for.",
+                FormName::Link | FormName::Reset => "Your password was not changed.",
             };
             format!("{what} <a href=\"#{}-{field}\">See why</a>", form.word())
         }

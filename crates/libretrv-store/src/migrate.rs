@@ -78,6 +78,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(54, "0054_api_apps.sql"),
     migration!(55, "0055_two_factor.sql"),
     migration!(56, "0056_past_names.sql"),
+    migration!(57, "0057_mails.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -172,6 +173,7 @@ mod tests {
         assert_eq!(
             tables,
             [
+                "account_deletions",
                 "account_emails",
                 "account_entitlements",
                 "account_logins",
@@ -214,12 +216,14 @@ mod tests {
                 "kept_sign_ins",
                 "lb_state",
                 "login_addresses",
+                "mails",
                 "market_listings",
                 "market_log",
                 "name_colours",
                 "oauth_apps",
                 "oauth_grants",
                 "oauth_tokens",
+                "password_resets",
                 "past_names",
                 "placed_objects",
                 "player_metrics",

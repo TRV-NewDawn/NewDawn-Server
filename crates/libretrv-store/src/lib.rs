@@ -118,6 +118,7 @@ pub mod import;
 pub mod items;
 pub mod ledger;
 pub mod likes;
+pub mod mails;
 pub mod market;
 pub mod metrics;
 mod migrate;
@@ -162,6 +163,7 @@ pub use items::{
 };
 pub use ledger::{Flows, ItemFlow, ItemSource, Ledger, WalletFlow};
 pub use likes::Likes;
+pub use mails::{DueMail, MailOutcome, MailRow, Mails};
 pub use market::{
     Expect, LISTING_SLOTS, ListFilter, Listing, ListingState, MARKET_CANCEL_ACTION, MARKET_REASON,
     MAX_LISTING_COUNT, MAX_LISTING_PRICE, Market, MarketError, Query, Reclaim,
@@ -172,7 +174,9 @@ pub use moderation::{
     SanctionKind, SanctionRow, ServerSetting, SiteSecret, SiteSetting,
 };
 pub use objects::{MAX_OBJECT_PATH, NewObject, OBJECT_ROTATIONS, PlacedObject, PlacedObjects};
-pub use operations::{ERASE_ACTION, EraseReport, GIFT_ALL_ACTION, RESTORE_ACTION, RestoreReport};
+pub use operations::{
+    ERASE_ACTION, EraseReport, GIFT_ALL_ACTION, MIND_CHANGE, RESTORE_ACTION, RestoreReport,
+};
 pub use profile::{
     BADGE_COLLECTION, CLASS_COLLECTION, Character, CollectionEntry, InventoryItem, MarkerWork,
     Profile, ProfileMeta, ProfileSnapshot, Profiles, RECIPE_COLLECTION, RESET_ACTION, ResetReport,

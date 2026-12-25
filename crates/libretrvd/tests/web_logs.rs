@@ -94,6 +94,24 @@ async fn refusals_log_the_address_and_nothing_typed() {
     assert_eq!(made.header("location"), Some("/?done=made"));
 
     let mut browser = Browser::signed_in(endpoint, "Zqlogin", "old+horse+1").await;
+    let asked = post(
+        endpoint,
+        "/forgot",
+        "who=Zqjoined&cf-turnstile-response=human-forgot",
+    )
+    .await;
+    assert_eq!(asked.header("location"), Some("/forgot?done=sent"));
+    let key = mail.next().await.key().unwrap();
+    assert_eq!(
+        post(endpoint, "/reset", &format!("token={key}"))
+            .await
+            .status,
+        200
+    );
+    let form = format!("token={key}&password=Zqthirdword1&password2=Zqthirdword1");
+    let set = post(endpoint, "/reset/password", &form).await;
+    assert_eq!(set.header("location"), Some("/?done=reset"));
+    mail.next().await;
     let app = serde_json::json!({
         "name": "Zq app", "about": "Shows things.", "redirects": [support::web::BACK], "scopes": ["profile"],
     });
@@ -155,6 +173,8 @@ async fn refusals_log_the_address_and_nothing_typed() {
         "zqjoined",
         "zqaddress",
         "zq-secret",
+        "zqthirdword1",
+        &key,
         &mailed,
         &secret[5..],
         &given[5..],

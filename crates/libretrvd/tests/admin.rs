@@ -515,6 +515,12 @@ async fn changes_leave_an_audit_entry() {
         ("server.notice", json!({"text": "hello"}), "server", "set"),
         ("server.notice", json!({}), "server", "cleared"),
         (
+            "site.page_set",
+            json!({"page": "rules", "text": "hello"}),
+            "server",
+            "set",
+        ),
+        (
             "server.banner",
             json!({"picture": "https://example.org/a.png"}),
             "server",

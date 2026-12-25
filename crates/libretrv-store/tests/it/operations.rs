@@ -135,13 +135,26 @@ fn player_renames_downloads_and_erases_itself() {
         .moderation()
         .sanction(admin(), account, &mute)
         .unwrap();
-    assert!(store.erase_own_account(account).unwrap().is_none());
+    let now = time::OffsetDateTime::now_utc();
+    assert!(!store.ask_erasure(account, now).unwrap());
     assert!(!store.profile().load(account).unwrap().is_empty());
     store
         .moderation()
         .lift(admin(), account, SanctionKind::Mute)
         .unwrap();
-    let erased = store.erase_own_account(account).unwrap().unwrap();
+    // It waits a week, in which the player may change its mind.
+    let later = now + libretrv_store::MIND_CHANGE;
+    assert!(store.erase_own_account(account, later).unwrap().is_none());
+    assert!(store.ask_erasure(account, now).unwrap());
+    assert!(store.keep_account(account).unwrap() && !store.keep_account(account).unwrap());
+    assert_eq!(store.erasures_due(later).unwrap(), []);
+    assert!(store.ask_erasure(account, now).unwrap());
+    assert!(store.ask_erasure(account, later).unwrap());
+    assert_eq!(store.erasures_due(later).unwrap(), [account]);
+    let early = later - time::Duration::SECOND;
+    assert!(store.erase_own_account(account, early).unwrap().is_none());
+    let erased = store.erase_own_account(account, later).unwrap().unwrap();
+    assert_eq!(store.erasures_due(later).unwrap(), []);
     assert!(erased.deleted > 0);
     assert!(store.profile().load(account).unwrap().is_empty());
     let audited = audit_rows(&mut store).pop().unwrap();

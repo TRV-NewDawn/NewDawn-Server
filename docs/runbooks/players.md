@@ -115,10 +115,21 @@ system service, `deploy/system-service.md` has the commands in order.
    gives a one-use code that the player types in the box after a new username and password.
    `trvctl account password-reset <account>` gives the same kind of code for a forgotten
    password (one day by default). With the web page's sign-up on both also work at `/join`.
+   A player whose account has an email address needs no code: once the mail server is tested and
+   `auth.public_url` is set, `/forgot` mails its login name and a link that sets a new password for
+   30 minutes. An address of the internet may ask 5 times an hour, an account gets 3 of these mails
+   an hour and 6 a day, and all accounts together 60 an hour. A new password may be neither a common
+   one nor close to the account's names, wherever it is set. The game's login window can only say that the
+   login failed; trvd's log has the reason.
+
+   A mail that nobody waits for (these links, and the ones that tell a player its password, 2FA,
+   address or account changed) is kept in trvd's database and tried again for a day when the mail
+   server does not take it. What became of each mail stays for 30 days, without its address or text.
 6. On the web page a player signs in with its login name and password. It sees its account and its
    game logins, signs out everywhere, changes its In-Game Name, its password and its email address,
-   downloads its data and deletes its account. It cannot delete the account while it plays or while
-   a ban, mute or trade block is in force. The audit log has each change (`trvctl audit tail`).
+   downloads its data and deletes its account: that takes its 2FA code when it has one, and the
+   account goes 7 days later, unless the player presses "Keep my account" first. It cannot ask for it
+   while a ban, mute or trade block is in force, and is not erased while it plays. The audit log has each change (`trvctl audit tail`).
    `trvctl auth revoke` and `trvctl account deny` end its sign-ins on the page too. Browsers keep
    that sign-in only over HTTPS. While the server's [HTTP API](../api.md) has apps, the page lists
    the ones the player allowed to read its data, and withdraws them.
@@ -130,6 +141,12 @@ system service, `deploy/system-service.md` has the commands in order.
 8. `trvctl server notice "Test phase: accounts may be wiped."` puts a notice on the web page's
    sign-in and sign-up pages at once, up to 500 characters on 6 lines, and `trvctl server notice
    --clear` takes it off. It survives a restart.
+
+   `trvctl server page rules "$(cat rules.txt)"` sets the text of the page at `/rules`, and `privacy`
+   and `terms` those at `/privacy` and `/terms`, up to 15000 characters each. `# ` starts a heading,
+   `## ` a smaller one, `- ` a list item, and `[words](address)` is a link; nothing else is markup.
+   A page with text is linked at the foot of the site and on the sign-up form. `--clear` takes it
+   off, and `trvctl server pages` shows all three.
 
 9. `trvctl mod watch` lists the players whose game did what a fair one does not, and those who
    logged in from an address of a banned player, for the last 7 days (`--days`). `trvctl mod watch
