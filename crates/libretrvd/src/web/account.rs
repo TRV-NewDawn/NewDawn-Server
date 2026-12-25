@@ -7,7 +7,9 @@ use std::time::Instant;
 
 use libretrv_admin::http::{Request, Response};
 use libretrv_store::auth::{AuthRefusal, Login, is_email};
-use libretrv_store::{AccountId, Actor, NameRefusal, SanctionKind, Store, StoreError, WorldKind};
+use libretrv_store::{
+    AccountId, Actor, NameRefusal, SanctionKind, Shows, Store, StoreError, WorldKind,
+};
 use time::OffsetDateTime;
 use tracing::info;
 
@@ -65,6 +67,7 @@ fn done(word: &str, signed_in: bool) -> Notice {
         ("email", true) => "Your email address is changed.",
         ("everywhere", true) => "The game, your other browsers and your apps are signed out.",
         ("two-factor-off", true) => "2FA is off. Your password alone signs you in.",
+        ("privacy", true) => "What others see of you is saved.",
         ("withdrawn", true) => "That app can no longer read your data.",
         ("signed-out", false) => "You are signed out.",
         ("deleted", false) => "Your account is deleted.",
@@ -182,6 +185,7 @@ fn overview(
         clubs,
         tickets: store.auth().live_tickets(Some(id), now)?,
         apps: store.oauth().grants_of(id)?,
+        shows: store.visibility().shows(id)?,
         sanctions,
     })
 }
@@ -370,6 +374,7 @@ pub(super) async fn act(
         "/email/code" => prove_address(shared, &visitor, &form).await,
         "/name" => rename(shared, &visitor, &form).await,
         "/data" => download(shared, &visitor).await,
+        "/privacy" => show_or_hide(shared, &visitor, &form).await,
         "/apps/withdraw" => withdraw(shared, &visitor, &form).await,
         "/delete" => delete(shared, web, client, &visitor, &form).await,
         "/two-factor" => two_factor::set_up(shared, web, client, &visitor, &form).await,
@@ -657,6 +662,28 @@ async fn rename(shared: &Arc<Shared>, visitor: &Visitor, form: &Form) -> Result<
     crate::renames::renamed_outside(shared, account, Some(&name));
     info!(account = %account, "account page: name changed");
     Ok(see("name"))
+}
+
+/// Keeps what the player ticked under "Privacy".
+async fn show_or_hide(
+    shared: &Arc<Shared>,
+    visitor: &Visitor,
+    form: &Form,
+) -> Result<Response, Refusal> {
+    let account = visitor.login.account;
+    let shows = Shows {
+        profile: form.get("public_profile").is_some(),
+        off_boards: form.get("off_boards").is_some(),
+    };
+    let kept = shared
+        .store
+        .call(move |store| store.visibility().choose(account, shows))
+        .await;
+    if !matches!(kept, Ok(Ok(()))) {
+        return Ok(failed());
+    }
+    info!(account = %account, ?shows, "account page: what others see changed");
+    Ok(see("privacy"))
 }
 
 /// Takes back what the player allowed the app named.

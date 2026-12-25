@@ -1655,6 +1655,15 @@ fn board_1100_ranks_top_fifty() {
         answer.unknown_6.map(libretrv_codec::F64Bits::to_f64),
         Some(crew_score)
     );
+
+    // A player off the public boards takes no club with its number off them.
+    let off = libretrv_store::Shows {
+        profile: false,
+        off_boards: true,
+    };
+    f.store.visibility().choose(AccountId(crew.0), off).unwrap();
+    let (_, rows) = f.host.api_ranking(&mut f.store, 1100, false).unwrap();
+    assert!(rows.iter().any(|row| row.id == crew.0), "{rows:?}");
 }
 
 /// Club Power Rank's weekly contest (data/leaderboards.yaml) pays its tier, the "Club Leader

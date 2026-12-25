@@ -45,12 +45,23 @@ fn prepare(store: &mut Store) {
     }
 }
 
+/// [`prepare`], with account 1's profile public.
+fn prepare_public(store: &mut Store) {
+    prepare(store);
+    let shows = libretrv_store::Shows {
+        profile: true,
+        off_boards: false,
+    };
+    let one = libretrv_store::AccountId(1);
+    store.visibility().choose(one, shows).unwrap();
+}
+
 async fn server(on: bool) -> Harness {
     let auth = libretrvd::AuthSettings::libre(&[9; libretrv_codec::SIGNING_KEY_LEN]);
     let auth = if on { auth.with_api(SITE) } else { auth };
     Harness::start_with(Options {
         auth: Some(auth),
-        prepare: Some(Box::new(prepare)),
+        prepare: Some(Box::new(prepare_public)),
         ..Options::default()
     })
     .await
@@ -234,6 +245,33 @@ async fn anyone_reads_what_players_see_of_each_other() {
     }
     let last = answers.last().unwrap();
     assert_eq!((last.status, last.header("retry-after")), (429, Some("60")));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_player_hides_and_shows_its_profile() {
+    let harness = server(true).await;
+    let endpoint = harness.auth_addr();
+    let mut browser = Browser::signed_in(endpoint, "zqlogin", "old+horse+1").await;
+    let page = browser.get("/").await.body;
+    assert!(page.contains("name=\"public_profile\" value=\"1\" checked"));
+    assert!(page.contains("name=\"off_boards\" value=\"1\">"));
+    assert_eq!(browser.post("/privacy", "").await.status, 403);
+    assert_eq!(get(endpoint, "/api/v1/players/Newbie").await.status, 200);
+
+    let hidden = browser.submit("/privacy", "off_boards=1").await;
+    assert_eq!(hidden.header("location"), Some("/?done=privacy"));
+    let nobody = get(endpoint, "/api/v1/players/ZqNobody").await;
+    assert_eq!(nobody.status, 404);
+    for path in ["Newbie", "by-id/1", "Newbie/boards", "by-id/1/boards"] {
+        let answer = get(endpoint, &format!("/api/v1/players/{path}")).await;
+        assert_eq!((answer.status, &answer.body), (404, &nobody.body), "{path}");
+    }
+    let page = browser.get("/").await.body;
+    assert!(page.contains("name=\"public_profile\" value=\"1\">"));
+    assert!(page.contains("name=\"off_boards\" value=\"1\" checked"));
+
+    browser.submit("/privacy", "public_profile=1").await;
+    assert_eq!(get(endpoint, "/api/v1/players/Newbie").await.status, 200);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

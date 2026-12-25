@@ -78,6 +78,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(54, "0054_api_apps.sql"),
     migration!(55, "0055_two_factor.sql"),
     migration!(56, "0056_past_names.sql"),
+    migration!(57, "0057_public_api.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.

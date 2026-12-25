@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use libretrv_admin::http::{Request, Response};
 use libretrv_admin::{ApiPart, Timestamp};
-use libretrv_store::{Account, AccountId, Store, StoreError};
+use libretrv_store::{AccountId, Seen, Store, StoreError};
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
@@ -189,21 +189,14 @@ enum Asked {
 }
 
 impl Asked {
-    /// The account, when it has a name in game, may log in and is not banned.
-    fn find(&self, store: &mut Store) -> Result<Option<Account>, StoreError> {
-        let id = match self {
-            Self::Id(id) => *id,
-            Self::Name(name) => match store.friends().named(name)? {
-                Some((id, _)) => id,
-                None => return Ok(None),
-            },
+    /// The player, when its profile is for anyone ([`libretrv_store::visibility`]).
+    fn find(&self, store: &mut Store) -> Result<Option<Seen>, StoreError> {
+        let visibility = store.visibility();
+        let seen = match self {
+            Self::Id(id) => visibility.of(*id)?,
+            Self::Name(name) => visibility.named(name)?,
         };
-        let known = store.accounts().get(id)?;
-        let known = known.filter(|account| account.allowed && account.display_name.is_some());
-        let login = store.auth().login_of(id)?;
-        let whole = login.is_none_or(|login| login.approved && !login.is_provisional());
-        let shown = whole && !crate::moderation::banned(store, id)?;
-        Ok(known.filter(|_| shown))
+        Ok(seen.filter(|seen| seen.shows.profile))
     }
 }
 
@@ -223,11 +216,14 @@ async fn player(shared: &Arc<Shared>, who: Who<'_>) -> Result<Value, Response> {
     let asked = asked(who)?;
     let backend = Backend::new(Arc::clone(shared));
     let read = backend.world(move |store, host| {
-        let Some(account) = asked.find(store)? else {
+        let Some(seen) = asked.find(store)? else {
             return Ok(None);
         };
-        let name = account.display_name.as_deref();
-        Ok(Some(host.api_player(store, account.id, name)?))
+        Ok(Some(host.api_player(
+            store,
+            seen.account,
+            Some(&seen.name),
+        )?))
     });
     read.await.map_err(|_| busy())?.ok_or_else(no_player)
 }
@@ -236,14 +232,14 @@ async fn places(shared: &Arc<Shared>, api: &Api, who: Who<'_>) -> Result<Value, 
     let asked = asked(who)?;
     let backend = Backend::new(Arc::clone(shared));
     let read = backend.store(move |store| Ok(asked.find(store)?));
-    let account = read.await.map_err(|_| busy())?.ok_or_else(no_player)?;
+    let seen = read.await.map_err(|_| busy())?.ok_or_else(no_player)?;
     let mut places = Vec::new();
     for board in boards(shared, api).await?.iter() {
         if board.ranks != "players" {
             continue;
         }
         let ranking = ranking(shared, api, board.id, false).await?;
-        if let Some(row) = ranking.1.iter().find(|row| row.id == account.id.0) {
+        if let Some(row) = ranking.1.iter().find(|row| row.id == seen.account.0) {
             places.push(json!({
                 "board": board,
                 "position": row.position,
@@ -253,5 +249,5 @@ async fn places(shared: &Arc<Shared>, api: &Api, who: Who<'_>) -> Result<Value, 
             }));
         }
     }
-    Ok(json!({"id": account.id.0, "name": account.display_name, "places": places}))
+    Ok(json!({"id": seen.account.0, "name": seen.name, "places": places}))
 }

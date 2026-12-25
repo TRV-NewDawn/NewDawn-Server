@@ -9,7 +9,7 @@ use libretrv_admin::{ApiScope, RedirectAddress};
 use libretrv_store::auth::TicketRow;
 use libretrv_store::oauth::{App, Grant};
 use libretrv_store::two_factor::{AppSecret, TwoFactor};
-use libretrv_store::{AccountId, MuteChannel, SanctionKind, SanctionRow};
+use libretrv_store::{AccountId, MuteChannel, SanctionKind, SanctionRow, Shows};
 use qrcodegen::{QrCode, QrCodeEcc};
 use time::format_description::well_known::Rfc3339;
 use time::macros::format_description;
@@ -248,6 +248,8 @@ pub(super) struct Overview {
     pub(super) tickets: Vec<TicketRow>,
     /// The apps it allows.
     pub(super) apps: Vec<Grant>,
+    /// What it shows strangers.
+    pub(super) shows: Shows,
     pub(super) sanctions: Vec<SanctionRow>,
 }
 
@@ -696,8 +698,8 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         "<nav class=\"jump\" aria-label=\"On this page\"><ul>\
 <li><a href=\"#about\">Overview</a></li><li><a href=\"#logins\">Game logins</a></li>\
 <li><a href=\"#name\">In-Game Name</a></li><li><a href=\"#password\">Password</a></li>{}{}\
-<li><a href=\"#apps\">Apps</a></li><li><a href=\"#data\">Your data</a></li><li><a href=\"#delete\">Delete account</a></li>\
-</ul></nav>{}{}{}{}{}{}{}{}{}{}{}",
+<li><a href=\"#privacy\">Privacy</a></li><li><a href=\"#apps\">Apps</a></li><li><a href=\"#data\">Your data</a></li><li><a href=\"#delete\">Delete account</a></li>\
+</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}",
         if view.two_factor_on {
             "<li><a href=\"#two-factor\">2FA</a></li>"
         } else {
@@ -716,6 +718,7 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         password(view, &csrf, notice.of(FormName::Password)),
         two_factor(view, &csrf, notice),
         email,
+        privacy(view, &csrf),
         apps(view, &csrf),
         data(&csrf),
         delete(view, &csrf, notice.of(FormName::Delete)),
@@ -1170,6 +1173,34 @@ fn email(view: &Overview, csrf: &str, notice: &Notice) -> String {
         open(refused),
         unfolds(label),
         fields.collect::<String>(),
+    )
+}
+
+/// What strangers see of the player.
+fn privacy(view: &Overview, csrf: &str) -> String {
+    let choice = |name: &str, on: bool, text: &str| {
+        let on = if on { " checked" } else { "" };
+        format!(
+            "<li><input type=\"checkbox\" id=\"{name}\" name=\"{name}\" value=\"1\"{on}>\
+<label for=\"{name}\">{text}</label></li>"
+        )
+    };
+    format!(
+        "<section id=\"privacy\"><h2>Privacy</h2>\
+<form method=\"post\" action=\"/privacy\">{csrf}\
+<fieldset class=\"scopes\"><legend>What others see outside the game</legend><ul>{}{}</ul></fieldset>\
+<p class=\"hint\">Your profile is your In-Game Name, account number, classes, mastery, power rank and club. The \
+leaderboards in the game always have you.</p><button>Save</button></form></section>",
+        choice(
+            "public_profile",
+            view.shows.profile,
+            "Anyone may see my profile"
+        ),
+        choice(
+            "off_boards",
+            view.shows.off_boards,
+            "Leave me off public leaderboards"
+        ),
     )
 }
 

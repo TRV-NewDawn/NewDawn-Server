@@ -21,12 +21,12 @@ const PUBLIC: [(&str, &str); 9] = [
     ),
     (
         "/api/v1/players/{name}",
-        "A player's classes, mastery, power rank and club",
+        "The classes, mastery, power rank and club of a player whose profile is public",
     ),
     ("/api/v1/players/by-id/{id}", "The same, by account number"),
     (
         "/api/v1/players/{name}/boards",
-        "A player's places on the leaderboards",
+        "That player's places on the leaderboards",
     ),
     (
         "/api/v1/players/by-id/{id}/boards",

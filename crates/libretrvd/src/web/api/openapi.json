@@ -196,7 +196,7 @@
     },
     "/api/v1/players/{name}": {
       "get": {
-        "summary": "A player",
+        "summary": "A player whose profile is public",
         "responses": {
           "200": {
             "description": "It worked.",
@@ -209,7 +209,7 @@
             }
           },
           "404": {
-            "description": "There is no such thing, or this server has that part off.",
+            "description": "No public profile has this name or number, or this server has that part off.",
             "content": {
               "application/json": {
                 "schema": {
@@ -254,7 +254,7 @@
     },
     "/api/v1/players/by-id/{id}": {
       "get": {
-        "summary": "A player, by account number",
+        "summary": "A player whose profile is public, by account number",
         "responses": {
           "200": {
             "description": "It worked.",
@@ -267,7 +267,7 @@
             }
           },
           "404": {
-            "description": "There is no such thing, or this server has that part off.",
+            "description": "No public profile has this name or number, or this server has that part off.",
             "content": {
               "application/json": {
                 "schema": {
@@ -311,7 +311,7 @@
     },
     "/api/v1/players/{name}/boards": {
       "get": {
-        "summary": "A player's places on the leaderboards",
+        "summary": "The places of a player whose profile is public on the leaderboards",
         "responses": {
           "200": {
             "description": "It worked.",
@@ -324,7 +324,7 @@
             }
           },
           "404": {
-            "description": "There is no such thing, or this server has that part off.",
+            "description": "No public profile has this name or number, or this server has that part off.",
             "content": {
               "application/json": {
                 "schema": {
@@ -369,7 +369,7 @@
     },
     "/api/v1/players/by-id/{id}/boards": {
       "get": {
-        "summary": "A player's places on the leaderboards, by account number",
+        "summary": "The places of a player whose profile is public on the leaderboards, by account number",
         "responses": {
           "200": {
             "description": "It worked.",
@@ -382,7 +382,7 @@
             }
           },
           "404": {
-            "description": "There is no such thing, or this server has that part off.",
+            "description": "No public profile has this name or number, or this server has that part off.",
             "content": {
               "application/json": {
                 "schema": {

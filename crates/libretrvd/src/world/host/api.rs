@@ -69,7 +69,8 @@ impl WorldHost {
             .collect()
     }
 
-    /// The ranking of tracked board `board` now, or with `last` in the period before.
+    /// The ranking of tracked board `board` now, or with `last` in the period before, without the players who
+    /// want to be left off; the others keep their places.
     pub(crate) fn api_ranking(
         &mut self,
         store: &mut Store,
@@ -86,7 +87,12 @@ impl WorldHost {
             }
             Some(ends) => (ends, now),
         };
-        Ok((ends, self.ranked(store, board, wall)?))
+        let mut rows = self.ranked(store, board, wall)?;
+        if !self.boards.ranks_clubs(board) {
+            let off = store.visibility().off_boards()?;
+            rows.retain(|row| !off.contains(&AccountId(row.id)));
+        }
+        Ok((ends, rows))
     }
 
     /// What other players see of `account`, whose name is `name`.

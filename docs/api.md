@@ -31,7 +31,7 @@ gives general data alone.
 | `/api/v1/status` | The server's name, build, players online and when it started |
 | `/api/v1/boards` | The leaderboards |
 | `/api/v1/boards/{id}` | A leaderboard's places. `period` is `current` or `last`; `page` starts at 1 and `per_page` is at most 100 |
-| `/api/v1/players/{name}` | A player's classes, mastery, power rank and primary club |
+| `/api/v1/players/{name}` | The classes, mastery, power rank and primary club of a player whose profile is public |
 | `/api/v1/players/{name}/boards` | The player's places |
 | `/api/v1/players/by-id/{id}` | The same two by account number, also with `/boards` |
 | `/api/v1/scopes` | What an app may ask a player for |
@@ -40,8 +40,11 @@ gives general data alone.
 curl 'https://trv.example.org/api/v1/boards/1100?per_page=10'
 ```
 
-A player who may not log in, waits for approval or has no name yet is not there. Nobody can ask whether one player is
-online. Answers may be a minute old and carry an `ETag`.
+A player's profile is private until the player shows it to everyone, under Privacy on the account page. A private one
+answers 404 as if there were no such player. A player who may not log in, waits for approval, is banned or has no name yet
+is never there. The leaderboards list every player who may play, but those who chose there to be left off; the others keep
+the places they have in the game. Nobody can ask whether one player is online. Answers may be a minute old and carry an
+`ETag`.
 
 ## With a player's consent
 
