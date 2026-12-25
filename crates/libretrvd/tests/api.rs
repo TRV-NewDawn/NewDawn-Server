@@ -1232,7 +1232,12 @@ async fn the_sites_pages_follow_the_apis_switches() {
         assert_eq!(answer.status, 200, "{page}");
         assert!(answer.body.contains("<select id=\"look\""), "{page}");
     }
-    for page in ["/leaderboards/999999", "/leaderboards/x", "/winners/1", "/winners/past"] {
+    for page in [
+        "/leaderboards/999999",
+        "/leaderboards/x",
+        "/winners/1",
+        "/winners/past",
+    ] {
         assert_eq!(get(endpoint, page).await.status, 404, "{page}");
     }
     let off = json!({"on": false, "parts": ["events", "winners"]});

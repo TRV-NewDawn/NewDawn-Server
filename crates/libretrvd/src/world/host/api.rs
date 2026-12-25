@@ -198,7 +198,8 @@ impl WorldHost {
         account: AccountId,
         name: Option<&str>,
     ) -> Result<Value, StoreError> {
-        let boards = &self.registry.content().leaderboards.boards;
+        let content = self.registry.content();
+        let boards = &content.leaderboards.boards;
         let now = self.registry.wall_ms(Instant::now());
         let mut ranks = BTreeMap::new();
         for score in store.metrics().scores(account, now)? {
@@ -211,8 +212,11 @@ impl WorldHost {
         let classes: Vec<Value> = (store.profile().characters(account)?.into_iter())
             .filter_map(|class| {
                 let number = i64::from(class.class_id);
+                let key = class_name(number)?;
+                let class_entry = content.classes.by_key(&key.to_ascii_lowercase());
                 Some(json!({
-                    "class": class_name(number)?,
+                    "class": key,
+                    "name": class_entry.and_then(|entry| entry.display_name.as_ref()),
                     "level": class.level,
                     "paragon": class.prestige,
                     "power_rank": ranks.get(&number),
@@ -238,6 +242,30 @@ impl WorldHost {
             "classes": classes,
             "club": club.map(|(id, name)| json!({"id": id.0, "name": name})),
         }))
+    }
+
+    /// `account`'s badges, each at its highest rank, and its titles, the worn ones first.
+    pub(crate) fn api_honours(
+        &mut self,
+        store: &mut Store,
+        account: AccountId,
+    ) -> Result<(Vec<Value>, Vec<Value>), StoreError> {
+        let badges = self.badges_of(store, account)?;
+        let content = self.registry.content();
+        let badges = badges.into_iter().filter_map(|badge| {
+            let rank = badge.paid?;
+            let prefab = content.badges.prefab(&badge.group, rank);
+            let name = prefab.and_then(|prefab| self.item_text(prefab));
+            Some(json!({"badge": badge.group, "rank": rank, "name": name}))
+        });
+        let mut titles = store.titles().list(account)?;
+        titles.sort_by_key(|held| held.worn == 0);
+        let titles = titles.into_iter().map(|held| {
+            let known = self.titles.get(&held.title);
+            let name = known.and_then(|title| content.text(&title.name));
+            json!({"title": held.title, "name": name, "worn": held.worn != 0})
+        });
+        Ok((badges.collect(), titles.collect()))
     }
 
     /// `account`'s items, but those it deleted; with what was rolled on each when `whole`.

@@ -39,6 +39,9 @@ body.open:not(:has(.jump)) .board { padding: 0 max(20px, calc((100% - 980px) / 2
 .podium li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; overflow-wrap: anywhere; }
 .place, .score { color: var(--ink-2); }
 
+.find { grid-template-columns: minmax(0, 420px) auto; align-items: end; }
+.find .field:has(.hint) + button { align-self: center; }
+
 .pager { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; }
 .pager a { display: inline-flex; align-items: center; min-height: 44px; }
 .pager span { color: var(--ink-2); }
@@ -46,4 +49,5 @@ body.open:not(:has(.jump)) .board { padding: 0 max(20px, calc((100% - 980px) / 2
 @media (max-width: 560px) {
   .resets { grid-template-columns: minmax(0, 1fr); }
   .open .end { text-align: left; }
+  .find { grid-template-columns: minmax(0, 1fr); }
 }

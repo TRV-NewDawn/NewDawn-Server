@@ -31,7 +31,7 @@ gives general data alone.
 | `/api/v1/status` | The server's name, build, players online and when it started |
 | `/api/v1/boards` | The leaderboards |
 | `/api/v1/boards/{id}` | A leaderboard's places. `period` is `current` or `last`; `page` starts at 1 and `per_page` is at most 100 |
-| `/api/v1/players/{name}` | The classes, mastery, power rank and primary club of a player whose profile is public |
+| `/api/v1/players/{name}` | The classes, mastery, power rank, badges, titles and primary club of a player whose profile is public |
 | `/api/v1/players/{name}/boards` | The player's places |
 | `/api/v1/players/by-id/{id}` | The same two by account number, also with `/boards` |
 | `/api/v1/players?name=` | The players with a public profile whose name starts with it: at least 3 letters, and 20 players at most |

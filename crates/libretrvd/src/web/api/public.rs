@@ -489,11 +489,11 @@ async fn player(shared: &Arc<Shared>, who: Who<'_>) -> Result<Value, Response> {
         let Some(seen) = asked.find(store)? else {
             return Ok(None);
         };
-        Ok(Some(host.api_player(
-            store,
-            seen.account,
-            Some(&seen.name),
-        )?))
+        let mut player = host.api_player(store, seen.account, Some(&seen.name))?;
+        let (badges, titles) = host.api_honours(store, seen.account)?;
+        player["badges"] = json!(badges);
+        player["titles"] = json!(titles);
+        Ok(Some(player))
     });
     read.await.map_err(|_| busy())?.ok_or_else(no_player)
 }

@@ -1472,8 +1472,8 @@ fn privacy(view: &Overview, csrf: &str) -> String {
         "<section id=\"privacy\"><h2>Privacy</h2>\
 <form method=\"post\" action=\"/privacy\">{csrf}\
 <fieldset class=\"scopes\"><legend>What others see outside the game</legend><ul>{}{}</ul></fieldset>\
-<p class=\"hint\">Your profile is your In-Game Name, account number, classes, mastery, power rank and club. The \
-leaderboards in the game always have you.</p><button>Save</button></form></section>",
+<p class=\"hint\">Your profile is your In-Game Name, account number, classes, mastery, power rank, badges, titles and \
+club. The leaderboards in the game always have you.</p><button>Save</button></form></section>",
         choice(
             "public_profile",
             view.shows.profile,

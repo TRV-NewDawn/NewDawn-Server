@@ -3,6 +3,7 @@
 
 mod boards;
 mod events;
+mod players;
 mod winners;
 
 use std::collections::HashSet;
@@ -31,10 +32,11 @@ pub(super) const PER_MINUTE: usize = 60;
 const STYLE: &str = concat!(include_str!("../page.css"), include_str!("open.css"));
 
 /// The pages: the address each group starts at, its name, and the part of the API it shows.
-const PAGES: [(&str, &str, ApiPart); 3] = [
+const PAGES: [(&str, &str, ApiPart); 4] = [
     ("/events", "Events", ApiPart::Events),
     ("/leaderboards", "Leaderboards", ApiPart::Boards),
     ("/winners", "Winners", ApiPart::Winners),
+    ("/players", "Players", ApiPart::Players),
 ];
 
 /// A page, its text already HTML.
@@ -137,6 +139,8 @@ pub(super) async fn route(
         ["events"] => events::page(&ask).await,
         ["leaderboards"] => boards::list(&ask).await,
         ["leaderboards", id] => boards::page(&ask, id).await,
+        ["players"] => players::search(&ask).await,
+        ["players", name] => players::page(&ask, name).await,
         ["winners"] => winners::past(&ask).await,
         ["winners", "hall"] => winners::hall(&ask).await,
         ["winners", board] => winners::page(&ask, board).await,
@@ -246,6 +250,33 @@ fn club(row: &Value, linked: &HashSet<i64>) -> String {
         }
         _ => text(&row["name"]),
     }
+}
+
+/// The name in `row`, or its `key` as words.
+fn name_or(row: &Value, key: &str) -> String {
+    match row["name"].as_str() {
+        Some(name) if !name.is_empty() => escape(name),
+        _ => spoken(row[key].as_str().unwrap_or_default()),
+    }
+}
+
+/// A key of the game's files as words: `fast_fishing`, `DAYS_BADGE` or `LunarLancer`.
+fn spoken(key: &str) -> String {
+    let words = if key.contains('_') {
+        key.replace('_', " ").to_lowercase()
+    } else {
+        let mut words = String::new();
+        for c in key.chars() {
+            if c.is_ascii_uppercase() && !words.is_empty() {
+                words.push(' ');
+            }
+            words.push(c);
+        }
+        words
+    };
+    let mut chars = words.chars();
+    let first = chars.next().map(|c| c.to_ascii_uppercase());
+    escape(&first.into_iter().chain(chars).collect::<String>())
 }
 
 /// A whole number with its thousands apart; what is over a whole one is left out.

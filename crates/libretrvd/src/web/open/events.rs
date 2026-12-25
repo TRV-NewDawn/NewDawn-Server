@@ -5,7 +5,7 @@ use libretrv_world::crafting::next_reset;
 use serde_json::Value;
 use time::OffsetDateTime;
 
-use super::{Ask, Page, moment, pager, text, time_in};
+use super::{Ask, Page, moment, pager, spoken, text, time_in};
 use crate::web::page::{escape, span, when};
 
 /// How many days ahead the page looks.
@@ -129,14 +129,6 @@ fn entry(event: &Value, now: OffsetDateTime) -> String {
         escape(label),
         percent.unwrap_or_default()
     )
-}
-
-/// A key of the calendar as words.
-fn spoken(key: &str) -> String {
-    let words = key.replace('_', " ");
-    let mut chars = words.chars();
-    let first = chars.next().map(|c| c.to_ascii_uppercase());
-    escape(&first.into_iter().chain(chars).collect::<String>())
 }
 
 #[cfg(test)]

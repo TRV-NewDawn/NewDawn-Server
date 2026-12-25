@@ -236,7 +236,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Player"
+                  "$ref": "#/components/schemas/PublicPlayer"
                 }
               }
             }
@@ -305,7 +305,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/Player"
+                  "$ref": "#/components/schemas/PublicPlayer"
                 }
               }
             }
@@ -3397,6 +3397,13 @@
                 "class": {
                   "type": "string"
                 },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The class as the game names it."
+                },
                 "level": {
                   "type": "integer"
                 },
@@ -3423,6 +3430,126 @@
               },
               "name": {
                 "type": "string"
+              }
+            }
+          }
+        }
+      },
+      "PublicPlayer": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "integer"
+          },
+          "name": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "mastery": {
+            "type": "object",
+            "properties": {
+              "trv": {
+                "type": "integer"
+              },
+              "geode": {
+                "type": "integer"
+              },
+              "battle": {
+                "type": "integer"
+              }
+            }
+          },
+          "power_rank": {
+            "type": [
+              "integer",
+              "null"
+            ],
+            "description": "The highest of its classes."
+          },
+          "classes": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "class": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "description": "The class as the game names it."
+                },
+                "level": {
+                  "type": "integer"
+                },
+                "paragon": {
+                  "type": "integer"
+                },
+                "power_rank": {
+                  "type": [
+                    "integer",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "club": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "id": {
+                "type": "integer"
+              },
+              "name": {
+                "type": "string"
+              }
+            }
+          },
+          "badges": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "badge": {
+                  "type": "string"
+                },
+                "rank": {
+                  "type": "integer",
+                  "description": "From 0, the lowest."
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              }
+            }
+          },
+          "titles": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "title": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "worn": {
+                  "type": "boolean"
+                }
               }
             }
           }

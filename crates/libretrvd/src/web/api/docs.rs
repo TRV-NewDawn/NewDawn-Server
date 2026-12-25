@@ -24,7 +24,7 @@ const PUBLIC: [(&str, &str); 18] = [
     ),
     (
         "/api/v1/players/{name}",
-        "The classes, mastery, power rank and club of a player whose profile is public",
+        "The classes, mastery, power rank, badges, titles and club of a player whose profile is public",
     ),
     ("/api/v1/players/by-id/{id}", "The same, by account number"),
     (

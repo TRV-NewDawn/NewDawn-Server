@@ -170,10 +170,12 @@ impl ApiPart {
             Self::Status => "The server's name, build and players online",
             Self::Boards => "The leaderboards",
             Self::Players => {
-                "What players see of each other: classes, mastery, power rank and club"
+                "What players see of each other: classes, mastery, power rank, badges, titles and club"
             }
             Self::Market => "What the Marketplace asks for each item, without who sells it",
-            Self::ClubList => "The clubs, with their level and the members whose profile is public",
+            Self::ClubList => {
+                "The clubs, with their level and the members whose profile is public"
+            }
             Self::Winners => "Who won the last contests",
             Self::Events => "The events and bonuses that are on and that come next",
             Self::Own(scope) => scope.text(),

@@ -50,7 +50,7 @@ pub(super) fn list_view(found: &Value) -> Page {
     }
 }
 
-fn name(board: &Value) -> String {
+pub(super) fn name(board: &Value) -> String {
     match board["name"].as_str() {
         None | Some("") => format!("Leaderboard {}", board["id"]),
         Some(_) => text(&board["name"]),
