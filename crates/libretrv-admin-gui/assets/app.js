@@ -20,7 +20,7 @@ const AREAS = [
   { key: 'give', label: 'Give', icon: 'give', module: give, needs: ['inventory.grant'] },
   { key: 'worlds', label: 'Worlds', icon: 'worlds', module: area, needs: ['world.list'] },
   { key: 'clubs', label: 'Clubs', icon: 'clubs', module: clubs, needs: ['club.list'] },
-  { key: 'access', label: 'Access', icon: 'access', module: access, needs: ['auth.status', 'access.denied'] },
+  { key: 'access', label: 'Access', icon: 'access', module: access, needs: ['auth.status', 'access.denied', 'api.status'] },
   { key: 'server', label: 'Server', icon: 'server', module: server, needs: ['server.state'] },
   { key: 'tools', label: 'Test tools', icon: 'tools', module: tools, needs: ['puppet.list'] },
 ];

@@ -18,6 +18,7 @@ const TABS = [
   ['codes', 'Codes', 'invite.list'],
   ['blocks', 'Blocked addresses', 'access.denied'],
   ['logins', 'Logins', 'auth.sessions'],
+  ['apps', 'Apps', 'api.status'],
 ];
 
 function frame(current, lead, ...parts) {
@@ -420,7 +421,111 @@ function logins() {
     })) : null);
 }
 
-export const routes = { access, 'access/codes': codes, 'access/blocks': blocks, 'access/logins': logins };
+// ----- apps --------------------------------------------------------------------------------
+
+const APP_NAME_MAX = 50;
+const APP_ABOUT_MAX = 300;
+const REDIRECTS_MAX = 10;
+
+function apiSwitch({ on, switched, address }, again) {
+  return el('div', { class: 'described' },
+    el('p', {}, tag(on ? 'on' : 'off', on ? 'in' : 'quiet'), on
+      ? ' Anyone can read the server status, the leaderboards and what players see of each other. Apps can ask players for more.'
+      : ' No program can read data from this server.'),
+    on && address ? facts([['Address', link(address, address)]]) : null,
+    switched ? null : el('p', { class: 'hint' }, 'As trvd.yaml says (api.enabled). A switch here is kept over it.'),
+    el('div', {}, quick({
+      title: on ? 'Turn the API off' : 'Turn the API on', method: 'api.set', fixed: { on: !on }, kind: on ? 'quiet' : 'main',
+      confirm: on ? { title: 'Turn the API off?', text: 'Every app stops reading at once. What players allowed is kept for when you turn it on again.', button: 'Turn off', danger: false } : undefined,
+      done: () => (on ? 'The API is off.' : 'The API is on.'), then: again,
+    })));
+}
+
+function partTable({ parts }, again) {
+  return table({
+    rows: parts, none: 'No parts.',
+    columns: [
+      { title: 'Part', main: true, value: (p) => p.name },
+      { title: 'State', value: (p) => (p.on ? tag('on', 'in') : tag('off')) },
+      { title: 'Who reads it', value: (p) => (p.scope ? 'Apps the player allows' : 'Anyone') },
+      { title: 'What it gives', value: (p) => p.text },
+    ],
+    buttons: (p) => [quick({
+      title: p.on ? 'Turn off' : 'Turn on', method: 'api.set', fixed: { on: !p.on, parts: [p.name] },
+      done: () => `${p.name} is ${p.on ? 'off' : 'on'}.`, then: again,
+    })],
+  });
+}
+
+function appTable({ apps }, again) {
+  return table({
+    rows: apps, filter: true, none: 'No apps yet. The ones you register show up here.',
+    columns: [
+      { title: 'App', main: true, value: (a) => a.name },
+      { title: 'State', value: (a) => (a.on ? tag('on', 'in') : tag('off')) },
+      { title: 'client_id', whole: true, value: (a) => el('code', {}, a.client_id) },
+      { title: 'May ask for', value: (a) => a.scopes.join(', ') },
+      { title: 'Goes back to', value: (a) => a.redirects.join(', ') },
+      { title: 'Players', value: (a) => number(a.players) },
+    ],
+    buttons: (a) => [
+      quick({
+        title: a.on ? 'Turn off' : 'Turn on', method: 'api.app_switch', fixed: { id: a.id, on: !a.on },
+        done: () => (a.on ? `${a.name} can read nothing now.` : `${a.name} can ask players again.`), then: again,
+      }),
+      a.public ? null : quick({
+        title: 'New secret', method: 'api.app_secret', fixed: { id: a.id },
+        confirm: { title: `Make a new secret for ${a.name}?`, text: 'The secret it has now and all its tokens stop working at once. Its players have to allow it again.', button: 'Make a new secret' },
+        done: appShown,
+      }),
+      quick({
+        title: 'Remove', method: 'api.app_remove', fixed: { id: a.id },
+        confirm: { title: `Remove ${a.name}?`, text: 'It can read nothing any more, and what players allowed it is forgotten.', button: 'Remove' },
+        done: () => `${a.name} is removed.`, then: again,
+      }),
+    ],
+  });
+}
+
+function appShown({ app, secret: made }) {
+  return el('div', { class: 'described' },
+    facts([['App', app.name], ['client_id', el('code', {}, app.client_id)]]),
+    made ? el('p', {}, 'client_secret') : el('p', { class: 'hint' }, 'It has no secret, as it runs on players\' devices.'),
+    made ? secret(made) : null);
+}
+
+function appForm(scopes, again) {
+  return form({
+    title: 'Register an app', method: 'api.app_add', submit: 'Register',
+    fields: [
+      { name: 'name', label: 'Name', max: APP_NAME_MAX, help: 'Players see it.' },
+      { name: 'about', label: 'What it is for', max: APP_ABOUT_MAX, help: 'One sentence. Players see it.' },
+      { name: 'homepage', label: 'Its page', optional: true, max: ADDRESS_MAX, placeholder: 'app.example.org, with https in front' },
+      { name: 'redirects', type: 'long', label: 'Where players go back to', max: 5000, placeholder: 'app.example.org/callback, with https in front', help: `The app's redirect_uri, to the letter. Up to ${REDIRECTS_MAX}, one a line.` },
+      ...scopes.map((scope) => ({ name: `see_${scope.name}`, type: 'bool', label: `May ask for ${scope.name}`, help: `Players read: ${scope.text}`, optional: true })),
+      { name: 'public', type: 'bool', label: 'It runs on players\' devices or in their browsers, so it can keep no secret', optional: true },
+    ],
+    build: ({ name, about, homepage, redirects, public: open, ...ticked }) => {
+      const asked = scopes.map((scope) => scope.name).filter((scope) => ticked[`see_${scope}`]);
+      if (!asked.length) throw new Error('Tick at least one thing it may ask for.');
+      return { name, about, homepage, redirects: redirects.split(/\s+/).filter(Boolean), scopes: asked, public: !!open };
+    },
+    done: appShown, then: again,
+  });
+}
+
+function apps() {
+  const state = live(() => read('api.status'), (status) => apiSwitch(status, () => state.again()));
+  const parts = live(() => read('api.status'), (status) => partTable(status, () => parts.again()));
+  const list = live(() => read('api.status'), (status) => appTable(status, () => list.again()));
+  return frame('apps', 'Programs can read data from this server, and a player\'s own data once that player allows it.',
+    section({ title: 'API' }, state.node),
+    section({ title: 'Parts', text: 'Each part can be off alone while the API is on.' }, parts.node),
+    section({ title: 'Apps', text: 'Only an app registered here can ask players for their data.' }, list.node),
+    can('api.app_add') ? section({ title: 'Register an app' }, load(() => read('api.status'), ({ parts: all }) => appForm(all.filter((part) => part.scope), () => list.again()))) : null);
+}
+
+export const routes = { access, 'access/codes': codes, 'access/blocks': blocks, 'access/logins': logins, 'access/apps': apps };
 
 export const places = [
   { title: 'Who can sign up', words: 'signup sign-ups register registration open invite only close new players approval approve account web page', href: '#/access', method: 'auth.signup' },
@@ -435,4 +540,6 @@ export const places = [
   { title: 'Lift an address block', words: 'ip unban undeny blocked addresses', href: '#/access/blocks', method: 'access.undeny' },
   { title: 'Sign a player out', words: 'logout log out revoke tickets sessions logins', href: '#/access/logins', method: 'auth.revoke' },
   { title: 'Let in a Glyph account', words: 'allow list whitelist add account', href: '#/access/logins', method: 'account.allow' },
+  { title: 'Turn the API on or off', words: 'http json data leaderboards developers', href: '#/access/apps', method: 'api.set' },
+  { title: 'Register an app', words: 'oauth api client id secret developer third party', href: '#/access/apps', method: 'api.app_add' },
 ];

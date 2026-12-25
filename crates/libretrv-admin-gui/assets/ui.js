@@ -70,7 +70,7 @@ function shownParams(params) {
 function shownReply(reply) {
   if (!reply.ok || !reply.result || typeof reply.result !== 'object' || Array.isArray(reply.result)) return reply;
   const result = { ...reply.result };
-  for (const key of ['ticket', 'code']) if (typeof result[key] === 'string') result[key] = '(shown once, not kept)';
+  for (const key of ['ticket', 'code', 'secret']) if (typeof result[key] === 'string') result[key] = '(shown once, not kept)';
   return { ...reply, result };
 }
 
