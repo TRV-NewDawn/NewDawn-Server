@@ -1,6 +1,6 @@
 // The account web page's rules, privacy and terms, and what the launcher is told about mods and Discord.
 
-import { can, el, form, load, quick, read, refresh, section, table } from './ui.js';
+import { can, el, form, load, quick, read, refresh, section, table, when } from './ui.js';
 
 const PAGE_MAX = 15000;
 const PAGES = [
@@ -24,6 +24,32 @@ function editor(texts) {
 
 export function sitePages() {
   return can('site.pages') && can('site.page_set') ? section({ title: 'Rules, privacy and terms', text: 'Pages of the account web page, linked at its foot and where players sign up. A page without text is not shown.' }, load(() => read('site.pages'), editor)) : null;
+}
+
+const TITLE_MAX = 120;
+
+function post(one) {
+  const fixed = one ? { number: one.number } : {};
+  return form({
+    title: one ? 'Save the post' : 'Post', method: 'news.save', submit: one ? 'Save' : 'Post', fixed,
+    fields: [
+      { name: 'title', label: 'Title', value: one?.title, max: TITLE_MAX },
+      { name: 'kind', type: 'select', label: 'Kind', value: one?.kind || 'news', options: [['news', 'News'], ['patch_notes', 'Patch notes']] },
+      { name: 'text', type: 'long', label: 'Text', value: one?.text, max: PAGE_MAX, help: '"# " starts a heading, "## " a smaller one, "- " a list item, and [words](address) is a link.' },
+    ],
+    done: () => (one ? 'The post is changed.' : 'It is on the website now.'), then: refresh,
+    extra: one && can('news.delete') ? quick({ title: 'Delete it', method: 'news.delete', fixed, confirm: { title: 'Delete this post?', text: `"${one.title}" goes from the website and the launcher.`, button: 'Delete it' }, done: () => 'The post is deleted.', then: refresh }) : null,
+  });
+}
+
+function posts({ posts: all }) {
+  return el('div', { class: 'described' },
+    el('details', { class: 'more' }, el('summary', {}, 'Write a post'), post(null)),
+    all.length ? all.map((one) => el('details', { class: 'more' }, el('summary', {}, `${one.title}, `, when(one.posted_at)), post(one))) : el('p', { class: 'hint' }, 'Nothing is posted.'));
+}
+
+export function news() {
+  return can('news.list') && can('news.save') ? section({ title: 'News and patch notes', text: 'Players read them at /news on the website, in a feed reader and in the launcher.' }, load(() => read('news.list'), posts)) : null;
 }
 
 function banned({ mods }) {
@@ -73,5 +99,6 @@ export function discordApp() {
 export const pagePlaces = [
   { title: 'Banned mods', words: 'mod tmod tpack file hash cheat block launcher', href: '#/access', method: 'mods.ban' },
   { title: 'Discord status', words: 'rich presence application launcher', href: '#/access', method: 'site.discord_app' },
+  { title: 'News and patch notes', words: 'post announcement blog rss feed website launcher', href: '#/access', method: 'news.save' },
   { title: 'Rules, privacy and terms', words: 'legal policy conduct gdpr text page website footer', href: '#/access', method: 'site.page_set' },
 ];

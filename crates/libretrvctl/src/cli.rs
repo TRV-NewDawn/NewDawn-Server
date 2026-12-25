@@ -14,9 +14,10 @@ use libretrv_admin::{
     Emote, EntityRef, GARDEN_AGE_MAX, GEAR_LEVEL_MAX, GEM_LEVEL_MAX, GEM_TIER_MAX, GRANT_MAX,
     GearType, GlyphAccountId, ITEM_SEARCH_MAX, InvalidValue, ItemQuery, ItemSearchKind,
     MASTERY_GRANT_MAX, MASTERY_LEVEL_MAX, MergeMode, MobName, NAME_SEARCH_MAX, NameSearchKind,
-    NoticeText, PUPPET_SPAWN_MAX, PageText, PendingToken, PlainWord, PrefabPath, PuppetAction,
-    RedirectAddress, SitePage, StatGiven, StyleName, TelemetryWindow, ThemeName, TowerDifficulty,
-    WALLET_GRANT_MAX, WebAddress, WorldKind, WorldName, WorldRef, XP_GRANT_MAX, parse_rarity,
+    NewsTitle, NoticeText, PUPPET_SPAWN_MAX, PageText, PendingToken, PlainWord, PrefabPath,
+    PuppetAction, RedirectAddress, SitePage, StatGiven, StyleName, TelemetryWindow, ThemeName,
+    TowerDifficulty, WALLET_GRANT_MAX, WebAddress, WorldKind, WorldName, WorldRef, XP_GRANT_MAX,
+    parse_rarity,
 };
 use libretrv_admin::{BENCH_MINUTES_MAX, BENCH_PLAYERS_MAX, BENCH_SECONDS_MAX, BenchActivity};
 
@@ -406,6 +407,28 @@ pub enum ServerCommand {
     AllowMod {
         /// Its number in the list.
         number: u32,
+    },
+    /// Show the news and patch notes on the website.
+    News,
+    /// Post news on the website, or change a post.
+    PostNews {
+        /// Its title, quoted, at most 120 characters.
+        #[arg(value_parser = quiet::<NewsTitle>())]
+        title: NewsTitle,
+        /// Its text, quoted, with the marks that `server page` takes.
+        #[arg(value_parser = quiet::<PageText>())]
+        text: PageText,
+        /// These are patch notes.
+        #[arg(long)]
+        patch: bool,
+        /// Change the post with this number.
+        #[arg(long)]
+        number: Option<i64>,
+    },
+    /// Delete a post.
+    DeleteNews {
+        /// Its number in the list.
+        number: i64,
     },
     /// Set the picture that the launcher shows, or clear it.
     Banner {

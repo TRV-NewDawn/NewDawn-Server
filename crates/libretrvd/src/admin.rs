@@ -52,6 +52,7 @@ mod grants;
 mod moderation;
 pub(crate) mod mods;
 mod names;
+pub(crate) mod news;
 mod operations;
 mod renames;
 mod site;
@@ -1700,6 +1701,9 @@ impl Backend {
             Request::ModsBanned => self.banned_mods(),
             Request::ModsBan(params) => self.ban_mod(actor, params).await,
             Request::ModsAllow(params) => self.allow_mod(actor, params).await,
+            Request::NewsList => self.news(),
+            Request::NewsSave(params) => self.save_news(actor, params).await,
+            Request::NewsDelete(params) => self.delete_news(actor, params).await,
             Request::SitePageSet(params) => self.site_page_set(actor, params).await,
             Request::ServerBanner(params) => self.banner(actor, params).await,
             Request::ServerLock(params) => self.lock(actor, params).await,

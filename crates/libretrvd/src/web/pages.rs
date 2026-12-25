@@ -120,6 +120,28 @@ pub(super) fn html(text: &str) -> String {
     sections.collect()
 }
 
+/// The first line of `text` that is no heading, as plain words and cut to about `most` characters.
+pub(super) fn summary(text: &str, most: usize) -> String {
+    let mut lines = text.lines().map(str::trim);
+    let line =
+        lines.find(|line| !line.is_empty() && !line.starts_with("# ") && !line.starts_with("## "));
+    let line = line.unwrap_or_default();
+    let mut rest = line.strip_prefix("- ").unwrap_or(line);
+    let mut words = String::new();
+    while let Some((before, link)) = next_link(rest) {
+        words.push_str(before);
+        words.push_str(link.words);
+        rest = link.after;
+    }
+    words.push_str(rest);
+    let Some((end, _)) = words.char_indices().nth(most) else {
+        return words;
+    };
+    let cut = &words[..end];
+    let cut = cut.rsplit_once(' ').map_or(cut, |(whole, _)| whole);
+    format!("{}...", cut.trim_end_matches(['.', ',', ' ']))
+}
+
 /// `line` escaped, its links made ones.
 fn with_links(line: &str) -> String {
     let (mut html, mut rest) = (String::new(), line);
@@ -199,6 +221,14 @@ mod tests {
 <h3>Two</h3><p>See <a href=\"https://example.org/x?a=1&amp;b=2\">https://example.org/x?a=1&amp;b=2</a>.\
 </p></section>"
         );
+    }
+
+    #[test]
+    fn a_summary_is_the_first_words() {
+        let text = "# Zq\n\n- See [this](/join), one two three";
+        assert_eq!(summary(text, 100), "See this, one two three");
+        assert_eq!(summary(text, 12), "See this...");
+        assert_eq!(summary("# Zq", 12), "");
     }
 
     #[test]

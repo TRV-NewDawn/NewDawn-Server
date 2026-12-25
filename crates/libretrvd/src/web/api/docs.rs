@@ -12,7 +12,7 @@ use crate::server::Shared;
 use crate::web::page::{self, escape};
 
 /// What anyone may read.
-const PUBLIC: [(&str, &str); 20] = [
+const PUBLIC: [(&str, &str); 22] = [
     (
         "/api/v1/status",
         "The server's name, build and players online",
@@ -79,6 +79,11 @@ const PUBLIC: [(&str, &str); 20] = [
         "/api/v1/events",
         "What the event calendar has on and what comes next; takes days (30, at most 90), page and per_page",
     ),
+    (
+        "/api/v1/news",
+        "The news and patch notes, the newest first; takes page and per_page",
+    ),
+    ("/api/v1/news/{id}", "One of those with its whole text"),
     ("/api/v1/scopes", "What an app may ask a player for"),
     ("/api/v1/openapi.json", "All of this as OpenAPI"),
 ];

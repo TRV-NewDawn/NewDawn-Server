@@ -26,7 +26,7 @@ use crate::protocol;
 use crate::server::Shared;
 use crate::sessions::Session;
 use crate::web::pages::SitePages;
-use libretrv_admin::results::BannedMod;
+use libretrv_admin::results::{BannedMod, NewsPost};
 
 /// The official countdown before an update: the seconds left at each line and its key. The
 /// game's language file holds them and the client doesn't, so the server sends them. The
@@ -102,6 +102,8 @@ pub(crate) struct Site {
     pub(crate) discord_app: Option<String>,
     pub(crate) banned_mods: Arc<Vec<BannedMod>>,
     pub(crate) pages: SitePages,
+    /// The newest first.
+    pub(crate) news: Arc<Vec<NewsPost>>,
 }
 
 /// What trvd keeps of moderation in memory: the switches (read from the store at the start),

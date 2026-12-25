@@ -128,6 +128,7 @@ pub mod market;
 pub mod metrics;
 mod migrate;
 pub mod moderation;
+pub mod news;
 pub mod oauth;
 pub mod objects;
 pub mod operations;
@@ -184,6 +185,7 @@ pub use moderation::{
     AddressBanRow, AltRow, Moderation, MuteChannel, NOTE_MAX, NewSanction, NoteRow, ReportRow,
     SanctionKind, SanctionRow, ServerSetting, SiteSecret, SiteSetting,
 };
+pub use news::{NEWS_MAX, News, NewsKind, NewsPost};
 pub use objects::{MAX_OBJECT_PATH, NewObject, OBJECT_ROTATIONS, PlacedObject, PlacedObjects};
 pub use operations::{
     ERASE_ACTION, EraseReport, GIFT_ALL_ACTION, MIND_CHANGE, RESTORE_ACTION, RestoreReport,
@@ -443,6 +445,11 @@ impl Store {
     /// What strangers see of players ([`visibility`]).
     pub fn visibility(&mut self) -> Visibility<'_> {
         Visibility { store: self }
+    }
+
+    /// The news on the website ([`news`]).
+    pub fn news(&mut self) -> News<'_> {
+        News { store: self }
     }
 
     /// Whether the server's parts work ([`status`]).

@@ -5,6 +5,7 @@ mod boards;
 mod clubs;
 mod events;
 mod market;
+mod news;
 mod players;
 mod status;
 mod winners;
@@ -36,15 +37,17 @@ pub(super) const PER_MINUTE: usize = 60;
 
 const STYLE: &str = concat!(include_str!("../page.css"), include_str!("open.css"));
 
-/// The pages: the address each group starts at, its name, and the part of the API it shows.
-const PAGES: [(&str, &str, ApiPart); 7] = [
-    ("/events", "Events", ApiPart::Events),
-    ("/leaderboards", "Leaderboards", ApiPart::Boards),
-    ("/winners", "Winners", ApiPart::Winners),
-    ("/players", "Players", ApiPart::Players),
-    ("/clubs", "Clubs", ApiPart::ClubList),
-    ("/market", "Market", ApiPart::Market),
-    ("/status", "Status", ApiPart::Status),
+/// The pages: the address each group starts at, its name, and the part of the API it shows. The news has none: it
+/// is linked once there is any.
+const PAGES: [(&str, &str, Option<ApiPart>); 8] = [
+    ("/news", "News", None),
+    ("/events", "Events", Some(ApiPart::Events)),
+    ("/leaderboards", "Leaderboards", Some(ApiPart::Boards)),
+    ("/winners", "Winners", Some(ApiPart::Winners)),
+    ("/players", "Players", Some(ApiPart::Players)),
+    ("/clubs", "Clubs", Some(ApiPart::ClubList)),
+    ("/market", "Market", Some(ApiPart::Market)),
+    ("/status", "Status", Some(ApiPart::Status)),
 ];
 
 /// A page, its text already HTML.
@@ -128,13 +131,24 @@ pub(super) async fn route(
         );
         return Some(script.with_cache(Cache::Day));
     }
-    let (home, _, _) = PAGES.into_iter().find(|(home, ..)| {
+    if path == "/news.rss" {
+        let taken = web.pages.take(client, PER_MINUTE, Instant::now());
+        return Some(match taken.passed {
+            true => news::feed(shared),
+            false => api::past(taken),
+        });
+    }
+    let (home, _, part) = PAGES.into_iter().find(|(home, ..)| {
         let rest = path.strip_prefix(home);
         rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     })?;
     let taken = web.pages.take(client, PER_MINUTE, Instant::now());
     if !taken.passed {
         return Some(refused(shared, home, &api::past(taken)));
+    }
+    if part.is_some_and(|part| !shared.api_on() || !shared.api_part_on(part)) {
+        let off = Response::text(404, "this server does not show this page");
+        return Some(refused(shared, home, &off));
     }
     let ask = Ask {
         shared,
@@ -153,6 +167,8 @@ pub(super) async fn route(
         ["clubs", id] => clubs::page(&ask, id).await,
         ["market"] => market::list(&ask).await,
         ["market", "item"] => market::page(&ask).await,
+        ["news"] => news::list(&ask),
+        ["news", id] => news::page(&ask, id),
         ["status"] => status::page(&ask).await,
         ["winners"] => winners::past(&ask).await,
         ["winners", "hall"] => winners::hall(&ask).await,
@@ -160,14 +176,21 @@ pub(super) async fn route(
         _ => Err(Response::text(404, "there is no page at this address")),
     };
     Some(match page {
-        Ok(page) => document(&nav(shared, Some(home)), &page, 200),
+        Ok(page) => {
+            let feed = home == "/news" && shared.auth.public_url.is_some();
+            let head = if feed { news::HEAD } else { "" };
+            document(head, &nav(shared, Some(home)), &page, 200)
+        }
         Err(refusal) => refused(shared, home, &refusal),
     })
 }
 
 /// The links to the pages that are on, `here` marked; empty when none is.
 pub(super) fn nav(shared: &Shared, here: Option<&str>) -> String {
-    let on = |part: ApiPart| shared.api_on() && shared.api_part_on(part);
+    let on = |part: Option<ApiPart>| match part {
+        Some(part) => shared.api_on() && shared.api_part_on(part),
+        None => !shared.moderation.site().news.is_empty(),
+    };
     let pages = PAGES.into_iter().filter(|(.., part)| on(*part));
     links(pages.map(|(path, name, _)| (path, name)), here)
 }
@@ -188,10 +211,10 @@ fn links<'a>(pages: impl Iterator<Item = (&'a str, &'a str)>, here: Option<&str>
     format!("<nav class=\"pages\" aria-label=\"About the game\"><ul>{links}</ul></nav>")
 }
 
-fn document(nav: &str, page: &Page, status: u16) -> Response {
+fn document(head: &str, nav: &str, page: &Page, status: u16) -> Response {
     let Page { title, lead, main } = page;
     let body = format!(
-        "{HEAD}<title>{title}: {SERVER}</title><style>{STYLE}</style><script src=\"/times.js\" defer></script></head>\
+        "{HEAD}<title>{title}: {SERVER}</title><style>{STYLE}</style><script src=\"/times.js\" defer></script>{head}</head>\
 <body class=\"open\"><a class=\"skip\" href=\"#main\">Skip to the page</a>\
 <header class=\"board\"><div class=\"top\"><p class=\"brand\"><a href=\"/\">{SERVER}</a></p>\
 <a href=\"/signin\">Sign in</a></div><h1>{title}</h1><p>{lead}</p></header>{nav}\
@@ -218,7 +241,7 @@ fn refused(shared: &Shared, home: &str, refusal: &Response) -> Response {
         lead: escape(&super::sentence(&why)),
         main: "<p><a href=\"/\">Go to the front page</a></p>".to_owned(),
     };
-    let answer = document(&nav(shared, Some(home)), &page, refusal.status);
+    let answer = document("", &nav(shared, Some(home)), &page, refusal.status);
     let wait = refusal
         .headers
         .iter()

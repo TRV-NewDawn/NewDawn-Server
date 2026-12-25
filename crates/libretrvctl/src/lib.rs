@@ -728,6 +728,24 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
         ServerCommand::AllowMod { number } => {
             Request::ModsAllow(libretrv_admin::ModAllowParams { number })
         }
+        ServerCommand::News => Request::NewsList,
+        ServerCommand::PostNews {
+            title,
+            text,
+            patch,
+            number,
+        } => Request::NewsSave(libretrv_admin::NewsSaveParams {
+            number,
+            kind: match patch {
+                true => libretrv_admin::NewsKind::PatchNotes,
+                false => libretrv_admin::NewsKind::News,
+            },
+            title,
+            text,
+        }),
+        ServerCommand::DeleteNews { number } => {
+            Request::NewsDelete(libretrv_admin::NewsDeleteParams { number })
+        }
         ServerCommand::Page { page, text, .. } => Request::SitePageSet(SitePageParams {
             page: page.into(),
             text,
@@ -2302,6 +2320,9 @@ fn print_result(
         Request::ModsBanned | Request::ModsBan(_) | Request::ModsAllow(_) => {
             show(out, err, value, render::banned_mods)
         }
+        Request::NewsList | Request::NewsSave(_) | Request::NewsDelete(_) => {
+            show(out, err, value, render::news)
+        }
         Request::ServerBackup => show(out, err, value, render::backup),
         Request::SignupsNumbers => show(out, err, value, render::sign_ups),
         Request::AccountAbout(_) => show(out, err, value, render::about),
@@ -2792,6 +2813,9 @@ mod tests {
             "server banned-mods" => {"method": "mods.banned"},
             "server ban-mod Walls --mod amy/walls" => {"method": "mods.ban", "params": {"name": "Walls", "mod": "amy/walls"}},
             "server allow-mod 2" => {"method": "mods.allow", "params": {"number": 2}},
+            "server news" => {"method": "news.list"},
+            "server post-news 'Zq 1' 'Hello' --patch --number 2" => {"method": "news.save", "params": {"number": 2, "kind": "patch_notes", "title": "Zq 1", "text": "Hello"}},
+            "server delete-news 2" => {"method": "news.delete", "params": {"number": 2}},
             "server theme --auto" => {"method": "site.theme", "params": {}},
             "server banner --clear" => {"method": "server.banner", "params": {}},
             "auth signup open --web on" => {"method": "auth.signup",

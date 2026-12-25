@@ -529,6 +529,13 @@ async fn changes_leave_an_audit_entry() {
         ),
         ("mods.allow", json!({"number": 1}), "server", "Walls"),
         (
+            "news.save",
+            json!({"title": "Zq news", "text": "hello"}),
+            "server",
+            "Zq news",
+        ),
+        ("news.delete", json!({"number": 1}), "server", "Zq news"),
+        (
             "site.page_set",
             json!({"page": "rules", "text": "hello"}),
             "server",

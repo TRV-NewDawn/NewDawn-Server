@@ -19,6 +19,7 @@ use libretrv_admin::{ApiPart, ApiScope};
 use libretrv_store::AccountId;
 use libretrv_store::auth::digest;
 pub(crate) use oauth::made;
+pub(super) use public::{news, post};
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 use tokio::time::Instant;

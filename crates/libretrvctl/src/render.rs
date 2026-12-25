@@ -2677,6 +2677,25 @@ pub(crate) fn banned_mods(
     Ok(())
 }
 
+/// `server news`, `post-news` and `delete-news`.
+pub(crate) fn news(
+    out: &mut dyn Write,
+    news: &libretrv_admin::results::NewsPosts,
+) -> io::Result<()> {
+    if news.posts.is_empty() {
+        return writeln!(out, "nothing is posted");
+    }
+    for post in &news.posts {
+        let kind = match post.kind {
+            libretrv_admin::NewsKind::News => "news",
+            libretrv_admin::NewsKind::PatchNotes => "patch notes",
+        };
+        let title = clean(&post.title);
+        writeln!(out, "#{} {}  {kind}: {title}", post.number, post.posted_at)?;
+    }
+    Ok(())
+}
+
 /// `server pages` and `page`.
 pub(crate) fn site_pages(
     out: &mut dyn Write,

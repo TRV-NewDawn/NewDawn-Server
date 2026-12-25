@@ -86,6 +86,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(62, "0062_contest_podiums.sql"),
     migration!(63, "0063_market_days.sql"),
     migration!(64, "0064_status.sql"),
+    migration!(65, "0065_news.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -213,6 +214,7 @@ mod tests {
                 "clubs",
                 "code_redemptions",
                 "collections",
+                "contest_podiums",
                 "contest_standings",
                 "cornerstone_slots",
                 "cornerstones",
@@ -229,9 +231,11 @@ mod tests {
                 "lb_state",
                 "login_addresses",
                 "mails",
+                "market_days",
                 "market_listings",
                 "market_log",
                 "name_colours",
+                "news",
                 "oauth_app_days",
                 "oauth_apps",
                 "oauth_devices",
@@ -254,6 +258,8 @@ mod tests {
                 "site_secrets",
                 "site_settings",
                 "spam_reports",
+                "status_days",
+                "status_now",
                 "titles",
                 "tower_arrivals",
                 "trade_log",

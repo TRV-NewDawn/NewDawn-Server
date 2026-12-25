@@ -68,6 +68,9 @@ impl Details {
     }
 }
 
+/// How many posts of the site's news the launcher is told of.
+const NEWS: usize = 5;
+
 /// `GET /launcher.json`.
 pub(super) fn details(shared: &Shared) -> Response {
     let Some(details) = &shared.launcher else {
@@ -98,6 +101,18 @@ pub(super) fn details(shared: &Shared) -> Response {
         if let Some(value) = value {
             answer[name] = value.into();
         }
+    }
+    let news = site.news.iter().take(NEWS).map(|post| {
+        json!({
+            "title": post.title,
+            "kind": post.kind,
+            "posted_at": post.posted_at,
+            "url": format!("{}/news/{}", details.login, post.number),
+        })
+    });
+    let news: Vec<_> = news.collect();
+    if !news.is_empty() {
+        answer["news"] = news.into();
     }
     Response::json(200, &answer)
 }

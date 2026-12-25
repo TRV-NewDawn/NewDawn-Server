@@ -14,9 +14,9 @@ use crate::grants::{GearType, GemAbility, GemElement, GemSize, StatGiven};
 use crate::types::{
     Aabb, AccountRef, AreaId, ChatChannel, ChatText, ClassName, CollectableKey, CollectionKindName,
     ContainerName, DisplayName, Emote, EntityRef, GlyphAccountId, InvalidValue, ItemQuery,
-    MergeMode, MobName, MobRole, NoticeText, PageText, PendingToken, PlainWord, PrefabPath, Secret,
-    SitePage, StyleName, ThemeName, TowerDifficulty, WebAddress, WorldKind, WorldName, WorldRef,
-    check_free_text,
+    MergeMode, MobName, MobRole, NewsKind, NewsTitle, NoticeText, PageText, PendingToken,
+    PlainWord, PrefabPath, Secret, SitePage, StyleName, ThemeName, TowerDifficulty, WebAddress,
+    WorldKind, WorldName, WorldRef, check_free_text,
 };
 use crate::wire::AdminError;
 
@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 194] = [
+pub const METHODS: [&str; 197] = [
     "status",
     "server.metrics",
     "server.net",
@@ -283,6 +283,9 @@ pub const METHODS: [&str; 194] = [
     "mods.banned",
     "mods.ban",
     "mods.allow",
+    "news.list",
+    "news.save",
+    "news.delete",
     "server.lock",
     "server.shutdown",
     "server.state",
@@ -317,7 +320,7 @@ pub const METHODS: [&str; 194] = [
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 29] = [
+const PARAMLESS: [&str; 30] = [
     "mods.banned",
     "signups.numbers",
     "backups.list",
@@ -345,6 +348,7 @@ const PARAMLESS: [&str; 29] = [
     "trade.list",
     "server.state",
     "site.pages",
+    "news.list",
     "server.backup",
     "admin.role",
 ];
@@ -1060,6 +1064,17 @@ pub enum Request {
     /// `mods.allow`: take a ban off the list; returns [`BannedMods`](crate::results::BannedMods).
     #[serde(rename = "mods.allow")]
     ModsAllow(ModAllowParams),
+    /// `news.list`: the news and patch notes on the website; returns
+    /// [`NewsPosts`](crate::results::NewsPosts).
+    #[serde(rename = "news.list")]
+    NewsList,
+    /// `news.save`: post news or patch notes, or change a post; returns
+    /// [`NewsPosts`](crate::results::NewsPosts).
+    #[serde(rename = "news.save")]
+    NewsSave(NewsSaveParams),
+    /// `news.delete`: delete a post; returns [`NewsPosts`](crate::results::NewsPosts).
+    #[serde(rename = "news.delete")]
+    NewsDelete(NewsDeleteParams),
     /// `server.banner`: set the picture that the launcher shows and the page it opens, or clear
     /// both when `picture` is absent; returns [`ServerState`](crate::results::ServerState).
     #[serde(rename = "server.banner")]
@@ -1667,6 +1682,30 @@ pub struct ModBanParams {
 pub struct ModAllowParams {
     /// The ban's number in the list.
     pub number: u32,
+}
+
+/// Parameters of `news.save`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewsSaveParams {
+    /// The post to change; absent, a new one is posted.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub number: Option<i64>,
+    /// What it is about.
+    #[serde(default)]
+    pub kind: NewsKind,
+    /// Its title.
+    pub title: NewsTitle,
+    /// Its text, with the marks of the site's own pages.
+    pub text: PageText,
+}
+
+/// Parameters of `news.delete`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NewsDeleteParams {
+    /// The post's number.
+    pub number: i64,
 }
 
 /// Parameters of `site.theme`.
@@ -3714,6 +3753,9 @@ impl Request {
             Self::ModsBanned => "mods.banned",
             Self::ModsBan(_) => "mods.ban",
             Self::ModsAllow(_) => "mods.allow",
+            Self::NewsList => "news.list",
+            Self::NewsSave(_) => "news.save",
+            Self::NewsDelete(_) => "news.delete",
             Self::ServerBanner(_) => "server.banner",
             Self::ServerLock(_) => "server.lock",
             Self::ServerShutdown(_) => "server.shutdown",
@@ -3768,6 +3810,7 @@ impl Request {
             | Self::ServerState
             | Self::SitePages
             | Self::ModsBanned
+            | Self::NewsList
             | Self::TelemetryReport(_)
             | Self::TelemetryExport(_)
             | Self::AccountList
@@ -3928,6 +3971,8 @@ impl Request {
             | Self::SiteDiscordApp(_)
             | Self::ModsBan(_)
             | Self::ModsAllow(_)
+            | Self::NewsSave(_)
+            | Self::NewsDelete(_)
             | Self::ServerBanner(_)
             | Self::ServerLock(_)
             | Self::ServerShutdown(_)
@@ -5568,6 +5613,21 @@ mod tests {
             ),
             (Request::SitePages, json!({"method": "site.pages"})),
             (Request::ModsBanned, json!({"method": "mods.banned"})),
+            (Request::NewsList, json!({"method": "news.list"})),
+            (
+                Request::NewsSave(NewsSaveParams {
+                    number: Some(2),
+                    kind: NewsKind::PatchNotes,
+                    title: NewsTitle::new("Zq patch").unwrap(),
+                    text: PageText::new("- One").unwrap(),
+                }),
+                json!({"method": "news.save", "params": {"number": 2, "kind": "patch_notes",
+                       "title": "Zq patch", "text": "- One"}}),
+            ),
+            (
+                Request::NewsDelete(NewsDeleteParams { number: 2 }),
+                json!({"method": "news.delete", "params": {"number": 2}}),
+            ),
             (
                 Request::SiteDiscordApp(DiscordAppParams {
                     app: Some("123456789012345678".to_owned()),
@@ -6011,6 +6071,8 @@ mod tests {
             "site.discord_app",
             "mods.ban",
             "mods.allow",
+            "news.save",
+            "news.delete",
             "server.banner",
             "server.lock",
             "server.shutdown",

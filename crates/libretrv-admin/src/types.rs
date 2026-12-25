@@ -1136,7 +1136,7 @@ impl From<ThemeName> for String {
 /// Longest text `site.page_set` takes, in characters.
 pub const PAGE_MAX: usize = 15_000;
 
-/// The text of a [`SitePage`]: 1 to [`PAGE_MAX`] characters after trimming, no control characters
+/// The text of a [`SitePage`] or of a post (`news.save`): 1 to [`PAGE_MAX`] characters after trimming, no control characters
 /// but the line breaks.
 #[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(try_from = "String", into = "String")]
@@ -1176,6 +1176,50 @@ impl fmt::Debug for PageText {
         write!(f, "PageText({} chars)", self.0.chars().count())
     }
 }
+
+/// What a post of the site's news is about.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NewsKind {
+    /// News.
+    #[default]
+    News,
+    /// What a new version changes.
+    PatchNotes,
+}
+
+/// Longest title of a post, in characters.
+pub const NEWS_TITLE_MAX: usize = 120;
+
+/// The title of a post (`news.save`): 1 to [`NEWS_TITLE_MAX`] characters after trimming, no control
+/// characters.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct NewsTitle(String);
+
+impl NewsTitle {
+    /// Trims and validates a title.
+    pub fn new(title: impl Into<String>) -> Result<Self, InvalidValue> {
+        let title = title.into();
+        let trimmed = title.trim();
+        if trimmed.is_empty() || trimmed.chars().count() > NEWS_TITLE_MAX {
+            return Err(InvalidValue::new(format!(
+                "a title is 1 to {NEWS_TITLE_MAX} characters"
+            )));
+        }
+        if trimmed.chars().any(char::is_control) {
+            return Err(InvalidValue::new("a title contains control characters"));
+        }
+        Ok(Self(trimmed.to_owned()))
+    }
+
+    /// The title as text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+string_conversions!(NewsTitle);
 
 /// The chat channel a puppet says a line on (`puppet.act` `say`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]

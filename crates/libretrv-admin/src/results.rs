@@ -2676,6 +2676,30 @@ pub struct BannedMod {
     pub path: Option<String>,
 }
 
+/// Result of `news.list`, `news.save` and `news.delete`: every post, the newest first.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewsPosts {
+    /// The posts.
+    pub posts: Vec<NewsPost>,
+}
+
+/// A post of the website's news.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NewsPost {
+    /// Its number, which is in its address.
+    pub number: i64,
+    /// What it is about.
+    pub kind: crate::types::NewsKind,
+    /// Its title.
+    pub title: String,
+    /// Its text.
+    pub text: String,
+    /// When it was posted.
+    pub posted_at: Timestamp,
+    /// When it was changed last.
+    pub changed_at: Option<Timestamp>,
+}
+
 /// Result of `site.pages` and `site.page_set`: the texts of the account site's pages, `None` for
 /// one that is not shown.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -1112,6 +1112,54 @@ async fn written_pages_show_only_with_text() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn news_show_on_the_site_until_deleted() {
+    use libretrv_admin::Request;
+    use libretrv_admin::results::NewsPosts;
+    use serde_json::{Value, json};
+
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+    let ask = async |method: &str, params: Value| {
+        let request = Request::from_method_params(method, Some(params)).unwrap();
+        let answer: Result<NewsPosts, _> = harness.admin().await.call_as(&request).await;
+        answer.map(|news| news.posts)
+    };
+    assert!(!get(endpoint, "/").await.body.contains("href=\"/news\""));
+    assert_eq!(get(endpoint, "/news").await.status, 200);
+    let post = json!({"title": "<i>Zq</i>", "text": "# One\n- <b>two</b>"});
+    let posts = ask("news.save", post).await.unwrap();
+    assert_eq!((posts.len(), posts[0].number), (1, 1));
+    assert!(get(endpoint, "/").await.body.contains("href=\"/news\""));
+    let list = get(endpoint, "/news").await.body;
+    assert!(
+        list.contains("<a href=\"/news/1\">&lt;i&gt;Zq&lt;/i&gt;</a>") && !list.contains("<b>")
+    );
+    assert!(list.contains("&lt;b&gt;two"));
+    let page = get(endpoint, "/news/1").await;
+    assert_eq!(page.status, 200);
+    assert!(page.body.contains("<li>&lt;b&gt;two&lt;/b&gt;</li>"));
+    let change = json!({"number": 1, "kind": "patch_notes", "title": "Zq 2", "text": "x"});
+    ask("news.save", change).await.unwrap();
+    let page = get(endpoint, "/news/1").await.body;
+    assert!(page.contains("Patch notes") && page.contains("Changed"));
+    for wrong in [
+        json!({"title": " ", "text": "x"}),
+        json!({"title": "x", "text": ""}),
+    ] {
+        assert!(Request::from_method_params("news.save", Some(wrong)).is_err());
+    }
+    let missing = json!({"number": 9, "title": "x", "text": "x"});
+    assert!(ask("news.save", missing).await.is_err());
+    assert!(
+        ask("news.delete", json!({"number": 1}))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert_eq!(get(endpoint, "/news/1").await.status, 404);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn launcher_banner_is_kept_until_cleared() {
     use libretrv_admin::Request;
     use libretrv_admin::results::ServerState;

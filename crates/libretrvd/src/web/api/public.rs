@@ -18,6 +18,7 @@ use crate::admin::Backend;
 use crate::server::Shared;
 use crate::web::form::Form;
 use crate::web::page::rank_name;
+use crate::web::pages::summary;
 use crate::world::host::{ApiBoard, ApiContest, ApiPrice, ApiRanking, DAY_MS, time_of};
 
 /// How long a ranking is kept.
@@ -188,6 +189,8 @@ pub(super) async fn read(
         ["openapi.json"] => Ok(super::docs::openapi(shared)),
         ["status"] => Ok(status(shared)),
         ["status", "parts"] => status_parts(shared).await,
+        ["news"] => news(shared, query),
+        ["news", id] => post(shared, id),
         ["scopes"] => Ok(scopes(shared)),
         ["boards"] => boards(shared, api)
             .await
@@ -230,6 +233,9 @@ fn status(shared: &Shared) -> Value {
     })
 }
 
+/// Characters of a post that a list of them shows.
+const SUMMARY: usize = 200;
+
 /// Whether the server's parts work, and on the days before.
 async fn status_parts(shared: &Arc<Shared>) -> Result<Value, Response> {
     let backend = Backend::new(Arc::clone(shared));
@@ -252,6 +258,38 @@ async fn status_parts(shared: &Arc<Shared>) -> Result<Value, Response> {
         })
     });
     Ok(json!({"parts": parts.collect::<Vec<_>>()}))
+}
+
+/// The site's news, the newest first, each with its first words.
+pub(in crate::web) fn news(shared: &Shared, query: &Form) -> Result<Value, Response> {
+    let page = Page::asked(query)?;
+    let posts = shared.moderation.site().news;
+    Ok(page.of(posts.iter().map(|post| {
+        json!({
+            "id": post.number,
+            "kind": post.kind,
+            "title": post.title,
+            "summary": summary(&post.text, SUMMARY),
+            "posted_at": post.posted_at,
+            "changed_at": post.changed_at,
+        })
+    })))
+}
+
+/// One post of the news, whole.
+pub(in crate::web) fn post(shared: &Shared, id: &str) -> Result<Value, Response> {
+    let posts = shared.moderation.site().news;
+    let id = id.parse().ok();
+    let post = posts.iter().find(|post| Some(post.number) == id);
+    let post = post.ok_or_else(|| error(404, "not_found", "there is no such post"))?;
+    Ok(json!({
+        "id": post.number,
+        "kind": post.kind,
+        "title": post.title,
+        "text": post.text,
+        "posted_at": post.posted_at,
+        "changed_at": post.changed_at,
+    }))
 }
 
 fn scopes(shared: &Shared) -> Value {

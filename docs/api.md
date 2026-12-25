@@ -45,6 +45,8 @@ gives general data alone.
 | `/api/v1/winners/past` | The first three of every contest that ended, the last one first |
 | `/api/v1/winners/hall` | How often each player came first, second and third in those contests, and since when they count |
 | `/api/v1/events` | The seasons, events, bonuses, merchants' visits and sales that are on or start within `days` (30, at most 90) |
+| `/api/v1/news` | The news and patch notes an admin wrote, the newest first, each with its first words. There as long as the API is on |
+| `/api/v1/news/{id}` | One of those with its whole text: plain text in which `# ` and `## ` start headings, `- ` list items and `[words](address)` is a link, which may lead to a page of this site |
 | `/api/v1/scopes` | What an app may ask a player for |
 
 The long lists take `page` and `per_page` as a leaderboard does.

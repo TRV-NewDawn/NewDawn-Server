@@ -1170,6 +1170,7 @@ impl ServerBuilder {
             .call(|store| {
                 let web_setup = crate::web::setup::Setup::load(store)?;
                 let pages = crate::web::pages::SitePages::load(store)?;
+                let news = crate::admin::news::load(store)?;
                 let mut switches = store.moderation();
                 let locked = switches.setting(libretrv_store::ServerSetting::Locked)?;
                 let motd = switches.setting(libretrv_store::ServerSetting::Motd)?;
@@ -1184,6 +1185,7 @@ impl ServerBuilder {
                         libretrv_store::SiteSetting::BannedMods,
                     )?)),
                     pages,
+                    news: Arc::new(news),
                 };
                 Ok::<_, StoreError>((locked.is_some(), motd, site, web_setup))
             })

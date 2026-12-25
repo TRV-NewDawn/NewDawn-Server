@@ -64,6 +64,10 @@ body.open:not(:has(.jump)) .board { padding: 0 max(20px, calc((100% - 980px) / 2
 .strip .partly { fill: var(--line-2); }
 .strip .down { fill: var(--bad-text); }
 
+.news > li { display: grid; gap: 4px; padding: 18px 0; border-top: 1px solid var(--line); }
+.news > li:first-child { border-top: 0; padding-top: 0; }
+.news p { max-width: 68ch; overflow-wrap: anywhere; }
+
 .pager { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; }
 .pager a { display: inline-flex; align-items: center; min-height: 44px; }
 .pager span { color: var(--ink-2); }
