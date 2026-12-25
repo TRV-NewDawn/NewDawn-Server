@@ -2783,6 +2783,69 @@ async fn a_banned_player_reads_why_and_appeals_once() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_player_asks_for_an_app_and_makes_its_secret() {
+    use libretrv_admin::app_requests::{ApiRequestAnswerParams, ApiRequestsParams, AppRequestInfo};
+    use libretrv_admin::{ApiSetParams, Request};
+
+    let harness = with_page(|store| {
+        whole_account(store, "Newbie", None);
+        whole_account(store, "Other", None);
+    })
+    .await;
+    let endpoint = harness.auth_addr();
+    let mut admin = harness.admin().await;
+    let on = Request::ApiSet(ApiSetParams {
+        on: true,
+        parts: Vec::new(),
+    });
+    admin.call(&on).await.unwrap();
+    let mut page = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let mut other = Browser::signed_in(endpoint, "Other", "old+horse+1").await;
+    assert!(page.get("/developer").await.body.contains("id=\"ask\""));
+
+    let form =
+        "name=Zq+%3Cb%3E&about=Shows+zq.&homepage=&redirects=https%3A%2F%2Fapp.example.org%2Fback";
+    let none = page.submit("/developer", form).await;
+    assert_eq!(none.status, 400);
+    assert!(none.body.contains("id=\"app-scopes-error\"") && none.body.contains("Zq &lt;b&gt;"));
+    let form = format!("{form}&see_profile=1");
+    let sent = page.submit("/developer", &form).await;
+    assert_eq!(sent.header("location"), Some("/developer"));
+    assert_eq!(page.submit("/developer", &form).await.status, 409);
+
+    let list = Request::ApiRequests(ApiRequestsParams::default());
+    let open: Vec<AppRequestInfo> = admin.call_as(&list).await.unwrap();
+    assert_eq!((open.len(), open[0].scopes.len()), (1, 1));
+    let approve = Request::ApiRequestAnswer(ApiRequestAnswerParams {
+        id: open[0].id,
+        approve: true,
+        text: Some("Welcome.".to_owned()),
+    });
+    let made: AppRequestInfo = admin.call_as(&approve).await.unwrap();
+    let app = made.app.unwrap();
+    let shown = page.get("/developer").await.body;
+    assert!(shown.contains("Welcome.") && !shown.contains("trvs_") && !shown.contains("uid "));
+
+    let stolen = other
+        .submit("/developer/secret", &format!("app={app}"))
+        .await;
+    assert_eq!(stolen.status, 404);
+    let secret = page
+        .submit("/developer/secret", &format!("app={app}"))
+        .await;
+    assert_eq!(secret.status, 200);
+    assert!(secret.body.contains("trvs_"));
+    assert!(!page.get("/developer").await.body.contains("trvs_"));
+
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let asked = store
+        .events()
+        .after(0, &[EventKind::AppRequest], 9)
+        .unwrap();
+    assert_eq!(asked.events.len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_server_records_that_it_is_up() {
     let harness = with_newbie().await;
     let mut store = Store::open(&harness.db_path).unwrap();

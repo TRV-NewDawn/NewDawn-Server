@@ -2,6 +2,7 @@
 //! No scripts but `join.js`, `reset.js` and the human check's; the style is `page.css`, inlined.
 
 mod appeal;
+mod developer;
 mod security;
 
 use std::fmt::Write as _;
@@ -20,6 +21,7 @@ use time::macros::format_description;
 use time::{Duration, OffsetDateTime};
 use zeroize::Zeroizing;
 
+pub(super) use developer::{developer_page, secret_page};
 pub(super) use security::{HISTORY, disown_page, disown_script, says};
 
 use super::devices::Device;
@@ -131,6 +133,8 @@ pub(super) enum FormName {
     /// The key of a new device's mail.
     Disown,
     Appeal,
+    /// The request for an app.
+    App,
 }
 
 impl FormName {
@@ -155,6 +159,7 @@ impl FormName {
             Self::Reset => "reset",
             Self::Disown => "disown",
             Self::Appeal => "appeal",
+            Self::App => "app",
         }
     }
 }
@@ -1533,7 +1538,10 @@ fn apps(view: &Overview, csrf: &str) -> String {
             rows.collect::<String>()
         ),
     };
-    format!("<section id=\"apps\"><h2>Apps</h2>{table}</section>")
+    format!(
+        "<section id=\"apps\"><h2>Apps</h2>{table}\
+<p><a href=\"/developer\">Make your own app</a></p></section>"
+    )
 }
 
 /// An app's question to a player.
@@ -1580,6 +1588,11 @@ pub(super) fn consent_page(asking: &Asking<'_>, csrf: &str, notice: &Notice) -> 
         Way::Back(redirect) => (super::api::AUTHORIZE, "request", Some(redirect.source())),
         Way::Device => (super::api::DEVICE, "user_code", None),
     };
+    let verified = if app.verified {
+        "<p class=\"notice\" role=\"note\">Verified: the admins of this server know who makes this app.</p>"
+    } else {
+        ""
+    };
     let query = escape(asking.query);
     let (warning, leads) = match &back {
         Some(back) => (
@@ -1595,7 +1608,7 @@ device shows the code {query}. If someone sent you the code or a link, refuse: t
         ),
     };
     let main = format!(
-        "{}<section id=\"consent\"><h2>{name} asks to see your data</h2>{warning}<p>{}</p>{}\
+        "{}<section id=\"consent\"><h2>{name} asks to see your data</h2>{verified}{warning}<p>{}</p>{}\
 <form method=\"post\" action=\"{action}\">\
 <input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">\
 <input type=\"hidden\" name=\"{field}\" value=\"{query}\">\
@@ -1842,6 +1855,7 @@ fn notice_line(notice: &Notice) -> String {
                 FormName::Recovery => "Your recovery codes were not changed.",
                 FormName::TwoFactorOff => "2FA was not turned off.",
                 FormName::Appeal => "Your appeal was not sent.",
+                FormName::App => "Your request was not sent.",
                 FormName::Forgot => "No mail was asked for.",
                 FormName::Link | FormName::Reset | FormName::Disown => {
                     "Your password was not changed."

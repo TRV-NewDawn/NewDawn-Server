@@ -103,6 +103,7 @@ macro_rules! text_enum {
 
 pub mod accounts;
 pub mod admins;
+pub mod app_requests;
 pub mod app_usage;
 pub mod appeals;
 pub mod audit;
@@ -443,6 +444,11 @@ impl Store {
     /// What happened on the server ([`events`]).
     pub fn events(&mut self) -> Events<'_> {
         Events { store: self }
+    }
+
+    /// The apps players asked for ([`app_requests`]).
+    pub fn app_requests(&mut self) -> app_requests::AppRequests<'_> {
+        app_requests::AppRequests { store: self }
     }
 
     /// What banned players wrote about their bans ([`appeals`]).

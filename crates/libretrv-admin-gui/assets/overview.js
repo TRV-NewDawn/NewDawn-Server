@@ -38,11 +38,12 @@ function board([all, rooms]) {
 }
 
 async function waiting() {
-  const [state, pending, reports, appeals, money, access, watch, asked] = await Promise.all([
+  const [state, pending, reports, appeals, wanted, money, access, watch, asked] = await Promise.all([
     read('server.state').catch(() => null),
     can('account.pending') ? read('account.pending') : [],
     can('reports.list') ? read('reports.list', { all: false }) : [],
     can('appeals.list') ? read('appeals.list', { all: false }) : [],
+    can('api.requests') ? read('api.requests', { all: false }).catch(() => []) : [],
     can('economy.watch') ? read('economy.watch', { days: 2 }).catch(() => null) : null,
     can('auth.status') ? read('auth.status').catch(() => null) : null,
     can('watch.list') ? read('watch.list', { days: 7, all: false }).catch(() => null) : null,
@@ -64,6 +65,7 @@ async function waiting() {
   }
   if (appeals.length) rows.push(['wait', `${plural(appeals.length, 'appeal')} against a ban waiting for a reply`, link('#/players/reports', 'Read')]);
   if (reports.length) rows.push(['wait', `${plural(reports.length, 'spam report')} open`, link('#/players/reports', 'Read')]);
+  if (wanted.length) rows.push(['wait', `${plural(wanted.length, 'request')} for an app waiting for an answer`, link('#/access/apps', 'Look')]);
   if (money && money.jumps.length) rows.push(['wait', 'Far more money than usual moved today or yesterday', link('#/server/money', 'Look')]);
   const odd = watch ? watch.accounts.filter((w) => !w.banned && (w.beside_banned.length || w.signals.some((s) => s.strength === 'strong' || s.strength === 'medium'))) : [];
   if (odd.length) rows.push(['wait', `${plural(odd.length, 'player')} to look at, for what the server saw them do`, link('#/players/watch', 'Look')]);
@@ -89,7 +91,7 @@ const DONE = {
   'access.undeny': 'Unblocked an address', 'auth.password': '@ set a new password', 'auth.approve': 'Let @ in', 'auth.revoke': 'Signed @ out', 'auth.ticket': 'Made a test ticket for @', 'auth.setup': '@ set up a login', 'auth.signup': '@ signed up',
   'auth.signup_mode': 'Changed who can sign up', 'auth.signup_web': 'Switched sign-up on the web page', 'auth.email': '@ set an email address', 'auth.two_factor': 'Switched 2FA', 'auth.two_factor_set': '@ turned on 2FA', 'auth.recovery_codes': '@ got new recovery codes', 'account.two_factor_off': 'Turned off the 2FA of @',
   'mail.set': 'Changed the mail server', 'mail.test': 'Sent a test mail', 'mail.confirm': 'Tested the mail server', 'captcha.set': 'Changed the human check for sign-ups', 'api.set': 'Switched the API', 'api.app_add': 'Registered an app', 'api.app_edit': 'Changed an app', 'api.app_switch': 'Switched an app', 'api.app_limit': 'Changed the limit of an app', 'api.app_secret': 'Gave an app a new secret',
-  'api.app_remove': 'Removed an app', 'api.allow': '@ allowed an app', 'api.withdraw': '@ withdrew an app', 'claims.grant': 'Sent @ a gift', 'claims.grant_all': 'Sent everyone a gift', 'club.create': 'Club @ was founded',
+  'api.app_remove': 'Removed an app', 'api.request_answer': 'Answered the request of @ for an app', 'api.app_verify': 'Changed whether an app is verified', 'api.allow': '@ allowed an app', 'api.withdraw': '@ withdrew an app', 'claims.grant': 'Sent @ a gift', 'claims.grant_all': 'Sent everyone a gift', 'club.create': 'Club @ was founded',
   'club.disband': 'Club @ was disbanded', 'club.purge': 'Purged club @', 'club.restore': 'Restored club @', 'collection.grant': 'Gave @ collectables', 'collection.remove': 'Took collectables from @',
   'import.arm': 'Held @ for an import', 'import.apply': 'Brought over the official profile of @', 'import.apply_first': 'Brought over the official profile of @', 'import.cancel': 'Called off the import of @',
   'import.skip': 'Let @ in without an import', 'import.stage': 'Read the official profile of @',

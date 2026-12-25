@@ -1665,6 +1665,36 @@ pub enum ApiCommand {
         #[arg(value_name = "PART", value_parser = quiet::<ApiPart>())]
         parts: Vec<ApiPart>,
     },
+    /// List the apps that players asked for on the website, those without an answer (or all).
+    Requests {
+        /// Answered ones too.
+        #[arg(long)]
+        all: bool,
+    },
+    /// Register an app as its player asked; the player makes its secret on the website.
+    Approve {
+        /// The request's id.
+        id: u64,
+        /// What the player reads, quoted.
+        #[arg(long)]
+        text: Option<String>,
+    },
+    /// Refuse an app that a player asked for.
+    Refuse {
+        /// The request's id.
+        id: u64,
+        /// What the player reads, quoted.
+        #[arg(long)]
+        text: Option<String>,
+    },
+    /// Tell players that the admins know an app's maker.
+    Verify {
+        /// The app's id.
+        id: i64,
+        /// Take it back.
+        #[arg(long)]
+        off: bool,
+    },
     /// Register an app; its secret is shown this once.
     Add {
         /// Its name, which players see.

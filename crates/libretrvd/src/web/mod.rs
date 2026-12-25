@@ -5,6 +5,7 @@ mod account;
 pub(crate) mod api;
 mod appeal;
 pub(crate) mod deletions;
+mod developer;
 pub(crate) mod devices;
 mod forgot;
 mod form;
@@ -73,6 +74,8 @@ struct Web {
     asked: PerAddress,
     /// Appeals sent.
     appeals: PerAddress,
+    /// Apps asked for.
+    app_requests: PerAddress,
     hashing: Semaphore,
     api: api::Api,
 }
@@ -86,6 +89,7 @@ pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
         forgot: PerAddress::new(Duration::from_secs(3600), forgot::ASKED_PER_HOUR),
         asked: PerAddress::new(Duration::from_secs(60), free::ASKED_PER_MINUTE),
         appeals: PerAddress::new(Duration::from_secs(3600), appeal::SENT_PER_HOUR),
+        app_requests: PerAddress::new(Duration::from_secs(3600), developer::ASKED_PER_HOUR),
         hashing: Semaphore::new(HASHING),
         api: api::Api::default(),
     });
@@ -217,6 +221,9 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         (Method::Get, "/forgot") => forgot::form(shared, request.query.as_deref()),
         (Method::Post, "/forgot") => {
             forgot::ask(shared, web, client, &Form::parse(&request.body)).await
+        }
+        (Method::Get | Method::Post, developer::PAGE) | (Method::Post, developer::NEW_SECRET) => {
+            developer::answer(shared, web, client, request).await
         }
         (Method::Get, "/reset") => forgot::link(),
         (Method::Get, "/reset.js") => page::reset_script(),

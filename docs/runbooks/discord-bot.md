@@ -69,7 +69,7 @@ may know, and `alerts.kinds` in `bot.yaml`, which turns each kind on or off.
 | `appeal` | A banned player wrote about its ban |
 | `rare_drop`, `contest_won` | Only of players whose profile is public and who are on the leaderboards |
 | `backup_failed`, `server_up`, `server_down` | The server itself |
-| `app_request` | Not recorded yet |
+| `app_request` | A player asked for an API app on the website |
 
 The first start tells nothing of the past. After a pause the bot goes on where it stopped. With `server_down` on it also
 says when the server does not answer three times in a row.

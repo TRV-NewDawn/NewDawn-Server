@@ -45,7 +45,8 @@ use crate::world::puppets::{PuppetError, PuppetSpec};
 use crate::world_threads::SEAT_WAIT;
 
 mod admins;
-mod api;
+pub(crate) mod api;
+mod app_requests;
 mod appeals;
 mod auth;
 mod backups;
@@ -1678,6 +1679,9 @@ impl Backend {
                 Err(AdminError::internal("approvals.agree is the endpoint's"))
             }
             Request::ApprovalsRefuse(params) => self.approval_refused(actor, params).await,
+            Request::ApiRequests(params) => self.app_requests(params).await,
+            Request::ApiRequestAnswer(params) => self.answer_app_request(actor, params).await,
+            Request::ApiAppVerify(params) => self.verify_app(actor, params).await,
             Request::AppealsList(params) => self.appeals(params).await,
             Request::AppealsAnswer(params) => self.answer_appeal(actor, params).await,
             Request::AccountTimeline(params) => self.timeline(params).await,

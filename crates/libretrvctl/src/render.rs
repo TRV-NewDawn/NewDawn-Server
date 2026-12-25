@@ -1033,7 +1033,12 @@ pub(crate) fn api_apps(out: &mut dyn Write, apps: &[libretrv_admin::ApiApp]) -> 
             app.id.to_string(),
             app.name.clone(),
             app.client_id.clone(),
-            if app.on { "on" } else { "off" }.to_owned(),
+            match (app.on, app.verified) {
+                (true, true) => "on, verified",
+                (true, false) => "on",
+                (false, _) => "off",
+            }
+            .to_owned(),
             app.players.to_string(),
             app.per_minute
                 .map_or_else(|| "usual".to_owned(), |limit| format!("{limit}/min")),
@@ -1041,6 +1046,48 @@ pub(crate) fn api_apps(out: &mut dyn Write, apps: &[libretrv_admin::ApiApp]) -> 
         ]);
     }
     table.write(out)
+}
+
+/// `api requests`, `api approve` and `api refuse`.
+pub(crate) fn app_requests(
+    out: &mut dyn Write,
+    requests: &[libretrv_admin::app_requests::AppRequestInfo],
+) -> io::Result<()> {
+    use libretrv_admin::app_requests::AppRequestState;
+    if requests.is_empty() {
+        return writeln!(out, "no requests");
+    }
+    for request in requests {
+        let state = match (request.state, request.app) {
+            (AppRequestState::Open, _) => "open".to_owned(),
+            (AppRequestState::Approved, Some(app)) => format!("approved, app {app}"),
+            (AppRequestState::Approved, None) => "approved, app removed".to_owned(),
+            (AppRequestState::Refused, _) => "refused".to_owned(),
+        };
+        writeln!(
+            out,
+            "request {} of {}, {}: {state}",
+            request.id, request.account, request.created_at
+        )?;
+        writeln!(
+            out,
+            "    {}: {}",
+            clean(&request.name),
+            clean(&request.about)
+        )?;
+        writeln!(
+            out,
+            "    page: {}",
+            clean(&or_dash(request.homepage.as_ref()))
+        )?;
+        writeln!(out, "    back to: {}", clean(&request.redirects.join(" ")))?;
+        writeln!(out, "    asks for: {}", request.scopes.join(" "))?;
+        writeln!(out, "    keeps a secret: {}", yes_no(!request.public))?;
+        if let Some(reply) = &request.reply {
+            writeln!(out, "    reply: {}", clean(reply))?;
+        }
+    }
+    Ok(())
 }
 
 /// `api usage`.

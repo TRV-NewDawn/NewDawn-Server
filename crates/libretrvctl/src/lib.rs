@@ -388,12 +388,29 @@ fn person_role(role: RoleArg) -> libretrv_admin::PersonRole {
 
 /// The request of an `api` verb.
 fn api_request(verb: ApiCommand) -> Result<Request, Failure> {
+    use libretrv_admin::app_requests::{
+        ApiAppVerifyParams, ApiRequestAnswerParams, ApiRequestsParams,
+    };
     use libretrv_admin::{
         ApiAppAddParams, ApiAppEditParams, ApiAppLimitParams, ApiAppParams, ApiAppSecretParams,
         ApiAppSwitchParams, ApiAppUsageParams, ApiSetParams,
     };
     Ok(match verb {
         ApiCommand::Status => Request::ApiStatus,
+        ApiCommand::Requests { all } => Request::ApiRequests(ApiRequestsParams { all }),
+        ApiCommand::Approve { id, text } => Request::ApiRequestAnswer(ApiRequestAnswerParams {
+            id,
+            approve: true,
+            text,
+        }),
+        ApiCommand::Refuse { id, text } => Request::ApiRequestAnswer(ApiRequestAnswerParams {
+            id,
+            approve: false,
+            text,
+        }),
+        ApiCommand::Verify { id, off } => {
+            Request::ApiAppVerify(ApiAppVerifyParams { id, verified: !off })
+        }
         ApiCommand::On { parts } => Request::ApiSet(ApiSetParams { on: true, parts }),
         ApiCommand::Off { parts } => Request::ApiSet(ApiSetParams { on: false, parts }),
         ApiCommand::Add {
@@ -2370,10 +2387,27 @@ fn print_result(
         Request::ApiAppAdd(_) | Request::ApiAppSecret(_) => {
             show(out, err, value, render::api_app_issued)
         }
+        Request::ApiRequests(_) => show(
+            out,
+            err,
+            value,
+            |out, list: &Vec<libretrv_admin::app_requests::AppRequestInfo>| {
+                render::app_requests(out, list)
+            },
+        ),
+        Request::ApiRequestAnswer(_) => show(
+            out,
+            err,
+            value,
+            |out, one: &libretrv_admin::app_requests::AppRequestInfo| {
+                render::app_requests(out, std::slice::from_ref(one))
+            },
+        ),
         Request::ApiAppUsage(_) => show(out, err, value, render::api_app_usage),
         Request::ApiAppEdit(_)
         | Request::ApiAppSwitch(_)
         | Request::ApiAppLimit(_)
+        | Request::ApiAppVerify(_)
         | Request::ApiAppRemove(_) => show(out, err, value, |out, app: &libretrv_admin::ApiApp| {
             render::api_apps(out, std::slice::from_ref(app))
         }),

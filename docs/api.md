@@ -107,6 +107,11 @@ that you can change it in the app without a break. Without `--keep` the old secr
 `trvctl api disable ID` ends an app's tokens and stops it, `enable` lets it ask again and `remove` forgets it. The admin
 page has all of this under Access, Apps. The audit log has each of these, and each consent and withdrawal.
 
+A player can also ask for one on `/developer` of the website: name, purpose, addresses and scopes. It waits until an admin
+approves it in the panel or with `trvctl api approve ID`. The player then makes the secret on that page, where it is shown
+once, and can make another there, which ends the one before. A player has one open request at a time and three in a day.
+`trvctl api verify ID` marks an app whose maker the admins know; the page that asks a player for its data says so.
+
 ### Signing a player in
 
 It is OAuth 2.0 with the authorization code flow and PKCE. `/.well-known/oauth-authorization-server` has the addresses,

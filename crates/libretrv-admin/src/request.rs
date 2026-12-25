@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 200] = [
+pub const METHODS: [&str; 203] = [
     "status",
     "server.metrics",
     "server.net",
@@ -320,6 +320,9 @@ pub const METHODS: [&str; 200] = [
     "appeals.list",
     "appeals.answer",
     "economy.watch",
+    "api.requests",
+    "api.request_answer",
+    "api.app_verify",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
@@ -1161,6 +1164,18 @@ pub enum Request {
     /// a source moved far more than usual; returns [`MoneyWatch`](crate::money::MoneyWatch).
     #[serde(rename = "economy.watch")]
     EconomyWatch(crate::money::MoneyWatchParams),
+    /// `api.requests`: the apps players asked for; returns a list of
+    /// [`AppRequestInfo`](crate::app_requests::AppRequestInfo).
+    #[serde(rename = "api.requests")]
+    ApiRequests(crate::app_requests::ApiRequestsParams),
+    /// `api.request_answer`: register the app a player asked for, or refuse it; returns
+    /// [`AppRequestInfo`](crate::app_requests::AppRequestInfo).
+    #[serde(rename = "api.request_answer")]
+    ApiRequestAnswer(crate::app_requests::ApiRequestAnswerParams),
+    /// `api.app_verify`: mark an app as one whose maker the admins know, or not; returns
+    /// [`ApiApp`](crate::ApiApp).
+    #[serde(rename = "api.app_verify")]
+    ApiAppVerify(crate::app_requests::ApiAppVerifyParams),
     /// `signups.numbers`: how many people signed up in each of the last weeks and how far they came;
     /// returns [`SignupNumbers`](crate::results::SignupNumbers).
     #[serde(rename = "signups.numbers")]
@@ -3770,6 +3785,9 @@ impl Request {
             Self::AppealsList(_) => "appeals.list",
             Self::AppealsAnswer(_) => "appeals.answer",
             Self::EconomyWatch(_) => "economy.watch",
+            Self::ApiRequests(_) => "api.requests",
+            Self::ApiRequestAnswer(_) => "api.request_answer",
+            Self::ApiAppVerify(_) => "api.app_verify",
             Self::SignupsNumbers => "signups.numbers",
             Self::AccountAbout(_) => "account.about",
             Self::ServerHealth(_) => "server.health",
@@ -3864,12 +3882,15 @@ impl Request {
             | Self::AccountSignIns(_)
             | Self::AppealsList(_)
             | Self::EconomyWatch(_)
+            | Self::ApiRequests(_)
             | Self::SignupsNumbers
             | Self::InviteList => false,
             Self::ImportApply(params) => !params.dry_run,
             Self::GearRestat(params) => params.apply,
             Self::AccountAllow(_)
             | Self::AppealsAnswer(_)
+            | Self::ApiRequestAnswer(_)
+            | Self::ApiAppVerify(_)
             | Self::AccountDeny(_)
             | Self::AccountAllowPending(_)
             | Self::AccountResetProfile(_)
@@ -4017,6 +4038,18 @@ impl Request {
                 told: Some(told), ..
             }) if check_reason("told", told).is_err() => check_reason("told", told),
             Self::AppealsAnswer(params) => check_reply(&params.text),
+            Self::ApiRequestAnswer(crate::app_requests::ApiRequestAnswerParams {
+                text: Some(text),
+                ..
+            }) if text.trim().is_empty()
+                || text.chars().count() > crate::app_requests::REQUEST_REPLY_MAX
+                || text.chars().any(char::is_control) =>
+            {
+                Err(InvalidValue::new(format!(
+                    "a reply is 1 to {} characters, on one line",
+                    crate::app_requests::REQUEST_REPLY_MAX
+                )))
+            }
             Self::AccountBan(BanParams {
                 reason, minutes, ..
             })
@@ -5819,6 +5852,25 @@ mod tests {
                 json!({"method": "economy.watch", "params": {"days": 7}}),
             ),
             (
+                Request::ApiRequests(crate::app_requests::ApiRequestsParams { all: true }),
+                json!({"method": "api.requests", "params": {"all": true}}),
+            ),
+            (
+                Request::ApiRequestAnswer(crate::app_requests::ApiRequestAnswerParams {
+                    id: 2,
+                    approve: false,
+                    text: Some("Say more.".to_owned()),
+                }),
+                json!({"method": "api.request_answer", "params": {"id": 2, "approve": false, "text": "Say more."}}),
+            ),
+            (
+                Request::ApiAppVerify(crate::app_requests::ApiAppVerifyParams {
+                    id: 1,
+                    verified: true,
+                }),
+                json!({"method": "api.app_verify", "params": {"id": 1, "verified": true}}),
+            ),
+            (
                 Request::SignupsNumbers,
                 json!({"method": "signups.numbers"}),
             ),
@@ -6151,6 +6203,9 @@ mod tests {
             "access.deny",
             "access.undeny",
             "sanctions.lift",
+            "appeals.answer",
+            "api.request_answer",
+            "api.app_verify",
             "admins.add",
             "admins.set",
             "admins.remove",

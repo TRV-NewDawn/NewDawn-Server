@@ -15,10 +15,10 @@ use super::Backend;
 use crate::web::api::made;
 
 /// The start of an app's id and of its secret.
-const CLIENT: &str = "trv-";
-const SECRET: &str = "trvs_";
+pub(super) const CLIENT: &str = "trv-";
+pub(crate) const SECRET: &str = "trvs_";
 
-fn shown(app: App) -> ApiApp {
+pub(super) fn shown(app: App) -> ApiApp {
     let old = app.old_secret.map(|(_, until)| until);
     let old = old.filter(|until| *until > time::OffsetDateTime::now_utc());
     ApiApp {
@@ -35,6 +35,8 @@ fn shown(app: App) -> ApiApp {
             .unwrap_or_else(Timestamp::now),
         players: app.players,
         per_minute: app.per_minute,
+        owner: app.owner.map(super::admin_account),
+        verified: app.verified,
         old_secret_until: old.and_then(|at| Timestamp::from_unix_seconds(at.unix_timestamp())),
     }
 }
@@ -45,7 +47,7 @@ fn names_of(mut scopes: Vec<ApiScope>) -> Vec<String> {
     scopes.iter().map(ToString::to_string).collect()
 }
 
-fn no_random(error: crate::token::RandomError) -> AdminError {
+pub(super) fn no_random(error: crate::token::RandomError) -> AdminError {
     AdminError::internal(error.to_string())
 }
 
