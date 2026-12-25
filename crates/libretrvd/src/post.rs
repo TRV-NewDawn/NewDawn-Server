@@ -13,6 +13,7 @@ use tracing::{info, warn};
 
 use crate::mail::Mail;
 use crate::server::Shared;
+use crate::web::devices::DISOWN_LASTS;
 use crate::web::session::new_token;
 
 /// How often the mails that wait are looked at, unless one is queued.
@@ -25,8 +26,11 @@ const PRUNE: Duration = Duration::from_secs(3600);
 /// made as the mail goes out, so that the store never has it.
 const WAY_BACK: &str = "way-back";
 
-/// How long such a link works.
-const LINK_LASTS: time::Duration = time::Duration::minutes(30);
+/// The kind of the mails about a new device, whose link's key is made like that of [`WAY_BACK`].
+const NEW_DEVICE: &str = "new-device";
+
+/// How long the link of a way back works.
+pub(crate) const LINK_LASTS: time::Duration = time::Duration::minutes(30);
 
 /// Whether `login` may be mailed a way back.
 fn may_come_back(login: &Login) -> bool {
@@ -155,7 +159,7 @@ impl News {
     }
 }
 
-fn time_text(at: OffsetDateTime) -> String {
+pub(crate) fn time_text(at: OffsetDateTime) -> String {
     let form =
         format_description!("[day padding:none] [month repr:long] [year], [hour]:[minute] UTC");
     let at = at.to_offset(time::UtcOffset::UTC);
@@ -321,18 +325,102 @@ impl Shared {
         }))
     }
 
+    /// Mails `account` that `device`, not seen before, signed in to it; nothing when it has no address, no mail can
+    /// go, or it was mailed many times today.
+    pub(crate) async fn tell_new_device(&self, account: AccountId, device: &str) {
+        if !self.mails_back() || !self.web_sign_ups.count_device(account) {
+            return;
+        }
+        let now = OffsetDateTime::now_utc();
+        let words = Words {
+            title: "a new device signed in".to_owned(),
+            lines: vec![
+                format!(
+                    "Someone signed in to your account{} from a device that we have not seen before: {device}.",
+                    crate::web::at_host(self)
+                ),
+                format!("When: {}.", time_text(now)),
+                "If it was not you, the link below signs everyone out and asks you for a new password. It works for \
+                 7 days."
+                    .to_owned(),
+            ],
+            unasked: "If it was you, there is nothing to do.".to_owned(),
+        };
+        let queued = self
+            .store
+            .call(move |store| {
+                let Some(to) = store.auth().email(account)? else {
+                    return Ok(false);
+                };
+                let content = serde_json::to_string(&words)
+                    .map_err(|error| StoreError::InvalidInput(error.to_string()))?;
+                let mut mails = store.mails();
+                mails.queue(NEW_DEVICE, Some(account), &to, &content, now)?;
+                Ok::<_, StoreError>(true)
+            })
+            .await;
+        match queued {
+            Ok(Ok(true)) => self.web_sign_ups.queued.notify_one(),
+            Ok(Ok(false)) => {}
+            Ok(Err(error)) => warn!(%account, %error, "a new device was not mailed about"),
+            Err(_) => warn!(%account, "a new device was not mailed about: the store is gone"),
+        }
+    }
+
+    /// A new link for the mail `due` about a new device; `None` when the account may not sign in or has another
+    /// address since.
+    async fn disown_link(&self, due: &DueMail) -> Result<Option<String>, String> {
+        let (Some(account), Some(site)) = (due.account, self.auth.public_url.as_deref()) else {
+            return Ok(None);
+        };
+        let token = new_token().map_err(|error| error.to_string())?;
+        let (hash, to) = (digest(&token), due.to.clone());
+        let started = self
+            .store
+            .call(move |store| {
+                let mut auth = store.auth();
+                let here = auth.email(account)?.as_ref() == Some(&to);
+                let login = auth.login_of(account)?.filter(may_come_back);
+                if !here || login.is_none() {
+                    return Ok(false);
+                }
+                let now = OffsetDateTime::now_utc();
+                auth.start_device_link(account, &hash, now, now.saturating_add(DISOWN_LASTS))?;
+                Ok::<_, StoreError>(true)
+            })
+            .await;
+        match started {
+            Ok(Ok(true)) => Ok(Some(format!(
+                "{}/not-me#{}",
+                site.trim_end_matches('/'),
+                *token
+            ))),
+            Ok(Ok(false)) => Ok(None),
+            Ok(Err(error)) => Err(error.to_string()),
+            Err(_) => Err("the store is gone".to_owned()),
+        }
+    }
+
     /// What `due` says; `None` when it has nothing to say any more.
     async fn mail_of(&self, due: &DueMail) -> Result<Option<Mail>, String> {
         if due.kind == WAY_BACK {
             return self.way_back(due).await;
         }
+        let link = if due.kind == NEW_DEVICE {
+            let Some(link) = self.disown_link(due).await? else {
+                return Ok(None);
+            };
+            Some(("This wasn't me", link))
+        } else {
+            None
+        };
         let words: Words = serde_json::from_str(&due.content).map_err(|e| e.to_string())?;
         Ok(Some(Mail {
             to: due.to.clone(),
             title: words.title,
             lines: words.lines,
             code: None,
-            link: None,
+            link,
             unasked: words.unasked,
         }))
     }

@@ -14,7 +14,7 @@ use tracing::info;
 use zeroize::Zeroizing;
 
 use super::form::Form;
-use super::{Web, account, failed, make_ticket};
+use super::{Web, account, devices, failed, make_ticket};
 use crate::config::{AuthMode, Config, KeyExchangeMode};
 use crate::identity::{self, Verdict, kit};
 use crate::server::Shared;
@@ -170,6 +170,7 @@ pub(super) async fn sign_in(
     } else {
         None
     };
+    devices::signed_in(shared, &login, client, None, devices::LAUNCHER).await;
     info!(account = %login.account, kept = token.is_some(), "launcher: signed in");
     answer(shared, client, &login, token).await
 }

@@ -659,7 +659,11 @@ pub(crate) fn serve_address_pruning(shared: &Arc<Shared>) {
             let before = OffsetDateTime::now_utc() - time::Duration::days(days);
             let pruned = task
                 .store
-                .call(move |store| store.moderation().forget_addresses(before))
+                .call(move |store| {
+                    let now = OffsetDateTime::now_utc();
+                    let devices = store.auth().forget_devices(before, now)?;
+                    Ok::<_, StoreError>(store.moderation().forget_addresses(before)? + devices)
+                })
                 .await;
             match pruned {
                 Ok(Ok(0)) => {}

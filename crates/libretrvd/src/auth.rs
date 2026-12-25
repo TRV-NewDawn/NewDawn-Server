@@ -119,11 +119,12 @@ async fn run(shared: &Arc<Shared>, stream: TcpStream, peer: IpAddr, conn_id: u64
             return;
         }
         Ok(Ok(LoggedIn::Ready(accepted))) => accepted,
-        Ok(Ok(LoggedIn::Held(held))) => match pass_gate(shared, &mut conn, held).await {
+        Ok(Ok(LoggedIn::Held(held))) => match pass_gate(shared, &mut conn, held, peer).await {
             Some(accepted) => accepted,
             None => return,
         },
-        Ok(Ok(LoggedIn::Queued(queued))) => match wait_queue(shared, &mut conn, queued).await {
+        Ok(Ok(LoggedIn::Queued(queued))) => match wait_queue(shared, &mut conn, queued, peer).await
+        {
             Some(accepted) => accepted,
             None => return,
         },
@@ -193,7 +194,12 @@ enum LoggedIn {
 
 /// Waits `login`'s turn in the login queue (`crate::queue::wait_turn`), then holds it at its
 /// gate ([`pass_gate`]) or places and accepts it ([`place`]); `None` when the login ended there.
-async fn wait_queue(shared: &Arc<Shared>, conn: &mut Conn, login: QueuedLogin) -> Option<Accepted> {
+async fn wait_queue(
+    shared: &Arc<Shared>,
+    conn: &mut Conn,
+    login: QueuedLogin,
+    peer: IpAddr,
+) -> Option<Accepted> {
     let QueuedLogin {
         claim,
         account,
@@ -234,7 +240,7 @@ async fn wait_queue(shared: &Arc<Shared>, conn: &mut Conn, login: QueuedLogin) -
             masked,
             admission,
         };
-        return pass_gate(shared, conn, held).await;
+        return pass_gate(shared, conn, held, peer).await;
     }
     let placed = place_held(shared, claim, account, reserved, glyph, None).await;
     drop(admission);
@@ -250,7 +256,12 @@ async fn wait_queue(shared: &Arc<Shared>, conn: &mut Conn, login: QueuedLogin) -
 
 /// Holds `login` at its gate (`crate::signup::pass`), then places and accepts it ([`place`]);
 /// `None` when the login ended there.
-async fn pass_gate(shared: &Arc<Shared>, conn: &mut Conn, login: HeldLogin) -> Option<Accepted> {
+async fn pass_gate(
+    shared: &Arc<Shared>,
+    conn: &mut Conn,
+    login: HeldLogin,
+    peer: IpAddr,
+) -> Option<Accepted> {
     let HeldLogin {
         claim,
         held,
@@ -259,7 +270,7 @@ async fn pass_gate(shared: &Arc<Shared>, conn: &mut Conn, login: HeldLogin) -> O
         admission,
     } = login;
     let connection = held.reserved.id;
-    let passed = match crate::signup::pass(shared, conn, &held).await {
+    let passed = match crate::signup::pass(shared, conn, &held, peer).await {
         Ok(passed) => passed,
         Err(error) => {
             conn.end_reason("login_held");

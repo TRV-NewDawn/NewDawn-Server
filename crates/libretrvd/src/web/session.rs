@@ -30,13 +30,37 @@ const MOST: usize = 1024;
 #[derive(Default)]
 pub(crate) struct WebSessions(Mutex<HashMap<[u8; 32], Held>>);
 
+/// What a sign-in was made from.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) struct SignedIn {
+    /// Whether it is the launcher's account page.
+    pub(crate) launcher: bool,
+    pub(crate) name: String,
+    pub(crate) address: String,
+}
+
+/// A sign-in as its player's list has it.
+pub(crate) struct Listed {
+    pub(crate) key: [u8; 32],
+    /// The first 8 hex digits of its key, which open nothing.
+    pub(crate) id: String,
+    pub(crate) signed_in: SignedIn,
+    pub(crate) age: Duration,
+    pub(crate) idle: Duration,
+}
+
+fn short_id(key: &[u8; 32]) -> String {
+    hex::encode(&key[..4])
+}
+
 /// One sign-in.
-#[derive(Clone, Copy)]
+#[derive(Clone)]
 struct Held {
     account: AccountId,
     csrf: [u8; 32],
     /// The digest of the password hash it was made with: another one ends it.
     password: [u8; 32],
+    signed_in: SignedIn,
     created: Instant,
     seen: Instant,
 }
@@ -53,9 +77,15 @@ pub(crate) struct Session {
     pub(crate) account: AccountId,
     csrf: [u8; 32],
     password: [u8; 32],
+    signed_in: SignedIn,
 }
 
 impl Session {
+    /// What it was made from.
+    pub(crate) fn signed_in(&self) -> SignedIn {
+        self.signed_in.clone()
+    }
+
     /// The digest of the browser's cookie or the launcher's key.
     pub(crate) fn key(&self) -> [u8; 32] {
         self.key
@@ -79,10 +109,11 @@ impl Session {
 }
 
 impl WebSessions {
-    /// Signs `login` in; returns the key that names it.
+    /// Signs `login` in from `signed_in`; returns the key that names it.
     pub(crate) fn start(
         &self,
         login: &Login,
+        signed_in: SignedIn,
         now: Instant,
     ) -> Result<Zeroizing<String>, RandomError> {
         let mut csrf = [0u8; 32];
@@ -92,6 +123,7 @@ impl WebSessions {
             account: login.account,
             csrf,
             password: digest(&login.password_hash),
+            signed_in,
             created: now,
             seen: now,
         };
@@ -127,6 +159,7 @@ impl WebSessions {
             account: session.account,
             csrf: session.csrf,
             password: session.password,
+            signed_in: session.signed_in.clone(),
         })
     }
 
@@ -138,6 +171,35 @@ impl WebSessions {
     /// Ends every sign-in of `session`'s account but it.
     pub(crate) fn end_others(&self, session: &Session) {
         lock(&self.0).retain(|key, held| held.account != session.account || *key == session.key);
+    }
+
+    /// The live sign-ins of `account` at `now`, the last used first.
+    pub(crate) fn list(&self, account: AccountId, now: Instant) -> Vec<Listed> {
+        let held = lock(&self.0);
+        let theirs = held
+            .iter()
+            .filter(|(_, held)| held.account == account && held.live(now));
+        let mut listed: Vec<Listed> = theirs
+            .map(|(key, held)| Listed {
+                key: *key,
+                id: short_id(key),
+                signed_in: held.signed_in.clone(),
+                age: now.duration_since(held.created),
+                idle: now.duration_since(held.seen),
+            })
+            .collect();
+        listed.sort_by_key(|listed| listed.idle);
+        listed
+    }
+
+    /// Ends the sign-in `id` of `account` ([`Listed`]); whether it was the launcher's, `None` when there is none.
+    pub(crate) fn end_one(&self, account: AccountId, id: &str) -> Option<bool> {
+        let mut held = lock(&self.0);
+        let named = held
+            .iter()
+            .find(|(key, held)| held.account == account && short_id(key) == id);
+        let key = *named?.0;
+        held.remove(&key).map(|held| held.signed_in.launcher)
     }
 
     /// Ends every sign-in of `account`.
@@ -212,6 +274,32 @@ mod tests {
         }
     }
 
+    fn from() -> SignedIn {
+        SignedIn {
+            launcher: false,
+            name: "Zq".into(),
+            address: "192.0.2.1".into(),
+        }
+    }
+
+    #[test]
+    fn a_sign_in_ends_by_its_id_for_its_account_alone() {
+        let sessions = WebSessions::default();
+        let now = Instant::now();
+        let browser = with(&sessions.start(&login(1), from(), now).unwrap());
+        sessions.start(&login(1), from(), now).unwrap();
+        let mine = sessions.of(&browser, now).unwrap().key();
+        let listed = sessions.list(AccountId(1), now);
+        assert_eq!(listed.len(), 2);
+        assert!(sessions.list(AccountId(2), now).is_empty());
+        let id = listed.iter().find(|l| l.key == mine).unwrap().id.clone();
+        assert_eq!(sessions.end_one(AccountId(2), &id), None);
+        assert_eq!(sessions.end_one(AccountId(1), &id), Some(false));
+        assert_eq!(sessions.end_one(AccountId(1), &id), None);
+        assert!(sessions.of(&browser, now).is_none());
+        assert_eq!(sessions.list(AccountId(1), now).len(), 1);
+    }
+
     /// The request a browser makes whose cookie is `token`.
     fn with(token: &str) -> Request {
         Request {
@@ -228,12 +316,12 @@ mod tests {
     fn sign_ins_end_idle_old_and_past_the_cap() {
         let sessions = WebSessions::default();
         let start = Instant::now();
-        let browser = with(&sessions.start(&login(1), start).unwrap());
+        let browser = with(&sessions.start(&login(1), from(), start).unwrap());
         assert!(sessions.of(&browser, start + IDLE / 2).is_some());
         assert!(sessions.of(&browser, start + IDLE).is_some(), "seen since");
         assert!(sessions.of(&browser, start + IDLE * 3).is_none());
 
-        let browser = with(&sessions.start(&login(1), start).unwrap());
+        let browser = with(&sessions.start(&login(1), from(), start).unwrap());
         let mut now = start;
         while now + IDLE / 2 < start + LONGEST {
             now += IDLE / 2;
@@ -242,11 +330,11 @@ mod tests {
         assert!(sessions.of(&browser, start + LONGEST).is_none());
 
         // One account's ninth sign-in ends its first, never another account's.
-        let other = with(&sessions.start(&login(2), start).unwrap());
+        let other = with(&sessions.start(&login(2), from(), start).unwrap());
         let mut browsers = Vec::new();
         for at in 0..=MOST_OF_ONE {
             let now = start + Duration::from_secs(at as u64 + 1);
-            browsers.push(with(&sessions.start(&login(1), now).unwrap()));
+            browsers.push(with(&sessions.start(&login(1), from(), now).unwrap()));
         }
         let now = start + Duration::from_secs(60);
         assert!(sessions.of(&browsers[0], now).is_none());
@@ -259,7 +347,7 @@ mod tests {
         let sessions = WebSessions::default();
         let now = Instant::now();
         let session = sessions
-            .of(&with(&sessions.start(&login(1), now).unwrap()), now)
+            .of(&with(&sessions.start(&login(1), from(), now).unwrap()), now)
             .unwrap();
         assert!(session.fits(&login(1)));
         let changed = Login {

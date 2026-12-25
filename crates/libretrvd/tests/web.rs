@@ -6,7 +6,7 @@ mod support;
 use libretrv_client::TestIdentity;
 use libretrv_codec::{LocalTicket, verify_signed_ticket};
 use libretrv_store::auth::{CodeKind, NewCode, digest};
-use libretrv_store::{AccountId, Actor, LIBRE_ID_BASE, MailOutcome, Store};
+use libretrv_store::{AccountId, Actor, EventKind, LIBRE_ID_BASE, MailOutcome, Store};
 use support::e2e::{config_for, login_with};
 use support::mail::{MailSink, human_check};
 use support::web::{Answer, Browser, get, get_with, post, post_with};
@@ -517,7 +517,10 @@ async fn sign_ins_end_with_the_password_a_revoke_and_a_deny() {
     let page = here.get("/").await.body;
     assert!(page.contains("class=\"plate in\""), "{page}");
     assert!(page.contains("now in the hub"), "{page}");
-    assert!(page.contains("<td data-label=\"Made\">"), "{page}");
+    assert!(
+        page.contains("<td data-label=\"What\">The game, ends <time"),
+        "{page}"
+    );
     for (fields, field) in [
         ("new_password=short&new_password2=short", "new_password"),
         (
@@ -549,7 +552,7 @@ async fn sign_ins_end_with_the_password_a_revoke_and_a_deny() {
     harness.wait_for_sessions(0).await;
     drop(player);
     let page = here.get("/").await.body;
-    assert!(page.contains("No game login is open."), "{page}");
+    assert!(!page.contains("The game, ends"), "{page}");
 
     // Signing out everywhere ends the other browser and the tickets, not this one.
     let there = Browser::signed_in(endpoint, "Newbie", "new+horse+2").await;
@@ -1480,10 +1483,19 @@ async fn mails_wait_in_the_store_and_leave_a_note() {
 async fn with_way_back(
     prepare: impl FnOnce(&mut Store) + Send + 'static,
 ) -> (Harness, MailSink, Store) {
+    with_way_back_and(prepare, None).await
+}
+
+/// [`with_way_back`] with `admin.address_days`.
+async fn with_way_back_and(
+    prepare: impl FnOnce(&mut Store) + Send + 'static,
+    address_days: Option<u32>,
+) -> (Harness, MailSink, Store) {
     let mail = MailSink::start().await;
     let port = mail.port;
     let auth = libretrvd::AuthSettings::libre(&TICKET_KEY)
         .with_api("https://trv.example.org")
+        .with_proxies("127.0.0.1/32".parse().unwrap())
         .with_web_signup();
     let harness = Harness::start_with(Options {
         auth: Some(auth),
@@ -1495,6 +1507,7 @@ async fn with_way_back(
                 .unwrap();
             prepare(store);
         })),
+        address_days,
         ..Options::default()
     })
     .await;
@@ -2005,7 +2018,7 @@ async fn resumes(endpoint: std::net::SocketAddr, token: &str) -> bool {
 }
 
 /// Every way of the launcher's account page, but the first, that needs its sign-in.
-const LAUNCHER_PAGE: [&str; 18] = [
+const LAUNCHER_PAGE: [&str; 19] = [
     "",
     "/name",
     "/name/free",
@@ -2014,6 +2027,7 @@ const LAUNCHER_PAGE: [&str; 18] = [
     "/email/code",
     "/data",
     "/apps/withdraw",
+    "/devices/end",
     "/privacy",
     "/signout-everywhere",
     "/delete",
@@ -2066,7 +2080,15 @@ async fn launcher_page_opens_with_the_password_alone() {
         (&1.into(), &true.into())
     );
     assert!(account["member_since"].is_i64() && account["next_rename"].is_null());
-    for list in ["restrictions", "clubs", "logins", "apps", "pages"] {
+    for list in [
+        "restrictions",
+        "clubs",
+        "logins",
+        "devices",
+        "history",
+        "apps",
+        "pages",
+    ] {
         assert!(account[list].is_array(), "{list}");
     }
     assert!(
@@ -2436,4 +2458,270 @@ async fn the_pages_wear_a_theme() {
         (icon.status, icon.header("content-type")),
         (200, Some("image/png"))
     );
+}
+
+const PASSWORD: &str = "login=newbie&password=old+horse+1";
+
+/// A browser signed in as "Newbie" from the address `from`.
+async fn signed_in_from(endpoint: std::net::SocketAddr, from: &'static str) -> Browser {
+    let mut browser = Browser::new(endpoint);
+    browser.from = from;
+    let answer = browser.post("/signin", PASSWORD).await;
+    assert_eq!(answer.status, 303, "{}", answer.body);
+    browser
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_new_device_is_mailed_about_once() {
+    let (harness, mut mail, mut store) = with_way_back(|_| {}).await;
+    let endpoint = harness.auth_addr();
+    let mut home = signed_in_from(endpoint, "192.0.2.1").await;
+    let quiet = std::time::Duration::from_millis(300);
+    tokio::time::sleep(quiet).await;
+    assert!(mail.is_quiet(), "the first is no news");
+
+    let _away = signed_in_from(endpoint, "192.0.2.2").await;
+    let arrived = mail.next().await;
+    let words = arrived.words();
+    assert_eq!(arrived.to, "newbie@example.org");
+    for says in ["new device", "Firefox on Linux", "When: "] {
+        assert!(words.contains(says), "{says}: {words}");
+    }
+    assert!(!words.contains("192.0.2.2"));
+    assert!(arrived.key_at("https://trv.example.org/not-me#").is_some());
+
+    // The same address again, or the same browser from another one, is no news.
+    signed_in_from(endpoint, "192.0.2.2").await;
+    home.submit("/signout", "").await;
+    home.from = "192.0.2.3";
+    assert_eq!(home.post("/signin", PASSWORD).await.status, 303);
+    // The launcher from a known address, twice in a row; then from another one.
+    let known = [("X-Forwarded-For", "192.0.2.3")];
+    let other = [("X-Forwarded-For", "192.0.2.4")];
+    let form = "username=newbie&password=old+horse+1";
+    for path in ["/launcher/signin", "/launcher/account/open", "/auth/v1_2"] {
+        let answer = post_with(endpoint, path, &known, form).await;
+        assert_eq!(answer.status, 200, "{path}: {}", answer.body);
+    }
+    tokio::time::sleep(quiet).await;
+    assert!(mail.is_quiet());
+    for path in ["/launcher/signin", "/launcher/account/open", "/auth/v1_2"] {
+        post_with(endpoint, path, &other, form).await;
+    }
+    let arrived = mail.next().await;
+    assert!(arrived.words().contains("the LibreTRV Launcher"));
+    tokio::time::sleep(quiet).await;
+    assert!(mail.is_quiet(), "one mail of the three");
+
+    let new = store.events().of(AccountId(1), 99).unwrap();
+    let new = new
+        .iter()
+        .filter(|event| event.kind == EventKind::NewDevice);
+    assert_eq!(new.count(), 2);
+    let page = home.get("/").await.body;
+    assert!(page.contains("A new device signed in: the LibreTRV Launcher."));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_kept_addresses_a_browser_is_known_by_its_cookie_alone() {
+    let (harness, mut mail, _store) = with_way_back_and(|_| {}, Some(0)).await;
+    let endpoint = harness.auth_addr();
+    let mut home = signed_in_from(endpoint, "192.0.2.1").await;
+    home.submit("/signout", "").await;
+    home.from = "192.0.2.2";
+    assert_eq!(home.post("/signin", PASSWORD).await.status, 303);
+    let elsewhere = [("X-Forwarded-For", "192.0.2.3")];
+    let form = "username=newbie&password=old+horse+1";
+    let answer = post_with(endpoint, "/launcher/signin", &elsewhere, form).await;
+    assert_eq!(answer.status, 200, "{}", answer.body);
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(mail.is_quiet());
+    let _same_line = signed_in_from(endpoint, "192.0.2.1").await;
+    let arrived = mail.next().await;
+    assert!(arrived.words().contains("Firefox on Linux"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn this_was_not_me_signs_everyone_out() {
+    let (harness, mut mail, _store) = with_way_back(|_| {}).await;
+    let endpoint = harness.auth_addr();
+    let mine = signed_in_from(endpoint, "192.0.2.1").await;
+    let kept = kept_sign_in(endpoint, "old+horse+1", "").await;
+    let mut key = None;
+    while key.is_none() {
+        key = mail.next().await.key_at("/not-me#");
+    }
+    let key = key.unwrap();
+    let player = play(&harness).await;
+    harness.wait_for_sessions(1).await;
+    let mut thief = signed_in_from(endpoint, "192.0.2.9").await;
+
+    // Opening the link does nothing, and the thief cannot end it.
+    let page = get(endpoint, "/not-me").await;
+    assert_eq!(page.header("referrer-policy"), Some("no-referrer"));
+    assert!(page.body.contains("src=\"/not-me.js\"") && page.body.contains("action=\"/not-me\""));
+    let script = get(endpoint, "/not-me.js").await.body;
+    assert!(
+        !script.contains("ubmit"),
+        "a scanner that runs it sends nothing"
+    );
+    thief.submit("/signout-everywhere", "").await;
+    assert!(thief.is_signed_in().await && !mine.is_signed_in().await);
+    let wrong = post(endpoint, "/not-me", &format!("token={}", "0".repeat(64))).await;
+    assert_eq!(wrong.status, 400);
+    assert!(thief.is_signed_in().await);
+
+    let done = post(endpoint, "/not-me", &format!("token={key}")).await;
+    assert_eq!(done.status, 200, "{}", done.body);
+    assert!(done.body.contains("Everyone is signed out"));
+    assert!(!thief.is_signed_in().await && !resumes(endpoint, &kept).await);
+    harness.wait_for_sessions(0).await;
+    drop(player);
+    assert_eq!(thief.post("/signin", PASSWORD).await.status, 401);
+    let again = post(endpoint, "/not-me", &format!("token={key}")).await;
+    assert_eq!(again.status, 400, "once");
+
+    let (_, rest) = (done.body).split_once("name=\"token\" value=\"").unwrap();
+    let form = format!("token={}&{NEW_PASSWORD}", &rest[..64]);
+    let set = post(endpoint, "/reset/password", &form).await;
+    assert_eq!(set.header("location"), Some("/?done=reset"));
+    let back = Browser::signed_in(endpoint, "Newbie", "new+horse+2").await;
+    let page = back.get("/").await.body;
+    assert!(page.contains("You said that a sign-in was not yours"));
+}
+
+/// The ids of the devices of `account` (the launcher's JSON) of the kind `kind`, but its own.
+fn device_ids(account: &serde_json::Value, kind: &str) -> Vec<String> {
+    let devices = account["devices"].as_array().unwrap().iter();
+    let others = devices.filter(|device| device["kind"] == kind && device["here"] == false);
+    others
+        .map(|device| device["device"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn each_device_signs_out_by_itself() {
+    let harness = with_page(|store| {
+        whole_account(store, "Newbie", None);
+        whole_account(store, "Other", None);
+    })
+    .await;
+    let endpoint = harness.auth_addr();
+    let mut mine = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let there = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let mut other = Browser::signed_in(endpoint, "Other", "old+horse+1").await;
+    let kept = kept_sign_in(endpoint, "old+horse+1", "").await;
+    let player = play(&harness).await;
+    harness.wait_for_sessions(1).await;
+    let page = LauncherPage::open(endpoint, "old+horse+1").await;
+    let account = page.ask("", "").await.1["account"].clone();
+    let games = device_ids(&account, "game");
+    let (browsers, launchers) = (
+        device_ids(&account, "browser"),
+        device_ids(&account, "launcher"),
+    );
+    assert_eq!((browsers.len(), launchers.len(), games.len()), (2, 1, 2));
+
+    // Another player's page ends none of them.
+    for id in browsers.iter().chain(&launchers).chain(&games) {
+        let refused = other.submit("/devices/end", &format!("device={id}")).await;
+        assert_eq!(refused.status, 404, "{id}");
+    }
+    let shown = mine.get("/").await.body;
+    assert!(shown.contains("id=\"devices\"") && shown.contains("Firefox on Linux"));
+    let own = account["devices"].as_array().unwrap();
+    assert_eq!(
+        own.iter().filter(|device| device["here"] == true).count(),
+        1
+    );
+
+    // Each browser is the one that its own page does not offer to sign out.
+    let theirs = browsers.iter().find(|id| shown.contains(id.as_str()));
+    let ended = mine
+        .submit("/devices/end", &format!("device={}", theirs.unwrap()))
+        .await;
+    assert_eq!(ended.header("location"), Some("/?done=device"));
+    assert!(mine.is_signed_in().await && !there.is_signed_in().await);
+
+    assert!(resumes(endpoint, &kept).await);
+    let form = format!("device={}", launchers[0]);
+    page.done("/devices/end", &form, "device").await;
+    assert!(!resumes(endpoint, &kept).await);
+    page.refused("/devices/end", &form, 404, "unknown", "")
+        .await;
+
+    for game in &games {
+        let form = format!("device={game}");
+        page.done("/devices/end", &form, "device").await;
+    }
+    harness.wait_for_sessions(0).await;
+    drop(player);
+    let account = page.ask("", "").await.1["account"].clone();
+    let said: Vec<&str> = (account["history"].as_array().unwrap().iter())
+        .map(|event| event["says"].as_str().unwrap())
+        .collect();
+    let expected = [
+        "A game was signed out.",
+        "A game was signed out.",
+        "A launcher was signed out.",
+        "A browser was signed out.",
+        "Your account was made.",
+    ];
+    assert_eq!(said, expected);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_server_records_that_it_is_up() {
+    let harness = with_newbie().await;
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let kinds = [EventKind::ServerUp, EventKind::ServerDown];
+    let page = store.events().after(0, &kinds, 9).unwrap();
+    assert_eq!(page.events.len(), 1);
+    assert_eq!(page.events[0].kind, EventKind::ServerUp);
+    assert_eq!(page.events[0].details["after_crash"], false);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_password_without_its_second_step_is_no_sign_in_to_tell_of() {
+    let (harness, _mail, _store) = with_way_back(|_| {}).await;
+    let endpoint = harness.auth_addr();
+    switch_two_factor(&harness, true).await;
+    let mut home = signed_in_from(endpoint, "192.0.2.1").await;
+    let start = "how=app&password=old+horse+1";
+    assert_eq!(home.submit("/two-factor", start).await.status, 303);
+    let page = home.get("/").await.body;
+    let code = format!("code={}", app_code(&page, 0));
+    let codes = recovery_codes(&home.submit("/two-factor/code", &code).await.body);
+    let new_devices = || {
+        let events = store_events(&harness);
+        let new = events
+            .iter()
+            .filter(|event| event.kind == EventKind::NewDevice);
+        new.map(|event| event.details["device"].as_str().unwrap().to_owned())
+            .collect::<Vec<_>>()
+    };
+
+    let mut away = Browser::new(endpoint);
+    away.from = "192.0.2.2";
+    away.post("/signin", PASSWORD).await;
+    let window = post(endpoint, "/auth/v1_2", &window("newbie", "old+horse+1")).await;
+    assert_eq!(window.status, 200);
+    assert!(new_devices().is_empty());
+    let code = format!("code={}", codes[0]);
+    let entered = away.post("/signin/code", &code).await;
+    assert_eq!(entered.header("location"), Some("/"));
+    assert_eq!(new_devices(), ["Firefox on Linux"]);
+
+    let mut config = config_for(TestIdentity::issued(&window.body).unwrap());
+    config.names = vec![codes[1].replace('-', ""), "spare".to_owned()];
+    login_with(harness.as_addr(), config).await.close().await;
+    assert_eq!(
+        new_devices(),
+        ["the game's login window", "Firefox on Linux"]
+    );
+}
+
+fn store_events(harness: &Harness) -> Vec<libretrv_store::Event> {
+    let mut store = Store::open(&harness.db_path).unwrap();
+    store.events().of(AccountId(1), 99).unwrap()
 }

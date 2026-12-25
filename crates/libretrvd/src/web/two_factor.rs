@@ -91,7 +91,7 @@ pub(super) async fn prove(shared: &Shared, client: IpAddr, request: &Request) ->
         return ask(shared, &waits, &Notice::Refused(refused)).await;
     }
     shared.web_sign_ups.two_factor.end_wait(&key);
-    enter(shared, request, &waits.login, waits.next.as_deref())
+    enter(shared, client, request, &waits.login, waits.next.as_deref()).await
 }
 
 /// `POST /signin/again`: mails another code.

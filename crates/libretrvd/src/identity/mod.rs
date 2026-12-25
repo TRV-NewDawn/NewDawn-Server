@@ -138,6 +138,13 @@ impl AuthSettings {
         self
     }
 
+    /// These settings with a reverse proxy at `proxies` (`auth.trusted_proxies`), for tests.
+    #[must_use]
+    pub fn with_proxies(mut self, proxies: IpNet) -> Self {
+        self.trusted_proxies = vec![proxies];
+        self
+    }
+
     /// These settings with trvd.yaml's `auth.signup: open`, for tests.
     #[must_use]
     pub fn with_open_sign_up(mut self) -> Self {

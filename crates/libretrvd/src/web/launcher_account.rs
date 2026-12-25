@@ -17,11 +17,13 @@ use time::OffsetDateTime;
 use tracing::info;
 
 use super::account::{self, Done, TURNED_OFF, Visitor, WRONG_PASSWORD};
+use super::devices;
 use super::form::Form;
 use super::free::{self, Kind};
 use super::launcher::{keep, second_step};
-use super::page::{Notice, Overview, app_address, app_key, rank_name, sanction};
+use super::page::{self, Notice, Overview, app_address, app_key, rank_name, sanction};
 use super::pages::{path_of, title_of};
+use super::session::SignedIn;
 use super::{Web, sentence};
 use crate::server::Shared;
 use crate::two_factor::{SettingUp, TOO_MANY};
@@ -93,7 +95,13 @@ async fn open(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> R
         }
         Some(Err(_)) => return failed(),
     }
-    let Ok(token) = shared.web_sessions.start(&login, Instant::now()) else {
+    devices::signed_in(shared, &login, client, None, devices::LAUNCHER).await;
+    let from = SignedIn {
+        launcher: true,
+        name: "the account page in the LibreTRV Launcher".to_owned(),
+        address: client.to_string(),
+    };
+    let Ok(token) = (shared.web_sessions).start(&login, from, Instant::now()) else {
         return failed();
     };
     let Some(session) = shared.web_sessions.named(&token, Instant::now()) else {
@@ -285,6 +293,21 @@ fn told(view: &Overview) -> Value {
             "ends": time(Some(ticket.expires_at)),
         })
     });
+    let devices = view.devices.iter().map(|device| {
+        json!({
+            "device": device.id,
+            "kind": device.kind.as_str(),
+            "name": device.name,
+            "address": device.address,
+            "signed_in": time(Some(device.since)),
+            "last_used": time(device.used),
+            "ends": time(device.ends),
+            "here": device.here,
+        })
+    });
+    let history = view.history.iter().map(|event| {
+        json!({ "at": time(Some(event.at)), "what": event.kind.as_str(), "says": page::says(event) })
+    });
     let apps = view.apps.iter().map(|app| {
         let sees = app.scopes.iter();
         let sees = sees.map(|scope| match scope.parse::<ApiScope>() {
@@ -327,6 +350,8 @@ fn told(view: &Overview) -> Value {
         "cubits": view.cubits,
         "clubs": clubs.collect::<Vec<_>>(),
         "logins": logins.collect::<Vec<_>>(),
+        "devices": devices.collect::<Vec<_>>(),
+        "history": history.collect::<Vec<_>>(),
         "mails": view.mails,
         "email": view.email,
         "proving": view.proving,

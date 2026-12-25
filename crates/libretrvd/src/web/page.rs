@@ -1,6 +1,8 @@
 //! The account page as HTML: the sign-in page, the sign-up pages and a signed-in player's own page.
 //! No scripts but `join.js`, `reset.js` and the human check's; the style is `page.css`, inlined.
 
+mod security;
+
 use std::fmt::Write as _;
 
 use libretrv_admin::SitePage;
@@ -10,13 +12,16 @@ use libretrv_admin::{ApiScope, RedirectAddress};
 use libretrv_store::auth::TicketRow;
 use libretrv_store::oauth::{App, Grant};
 use libretrv_store::two_factor::{AppSecret, TwoFactor};
-use libretrv_store::{AccountId, MuteChannel, SanctionKind, SanctionRow, Shows};
+use libretrv_store::{AccountId, Event, MuteChannel, SanctionKind, SanctionRow, Shows};
 use qrcodegen::{QrCode, QrCodeEcc};
 use time::format_description::well_known::Rfc3339;
 use time::macros::format_description;
 use time::{Duration, OffsetDateTime};
 use zeroize::Zeroizing;
 
+pub(super) use security::{HISTORY, disown_page, disown_script, says};
+
+use super::devices::Device;
 use super::pages::{path_of, title_of};
 use crate::captcha::Action;
 use crate::config::SiteConfig;
@@ -122,6 +127,8 @@ pub(super) enum FormName {
     Link,
     /// The new password of a mailed link.
     Reset,
+    /// The key of a new device's mail.
+    Disown,
 }
 
 impl FormName {
@@ -144,6 +151,7 @@ impl FormName {
             Self::Forgot => "forgot",
             Self::Link => "link",
             Self::Reset => "reset",
+            Self::Disown => "disown",
         }
     }
 }
@@ -287,6 +295,10 @@ pub(super) struct Overview {
     /// Its clubs and invites, each with the rank held.
     pub(super) clubs: Vec<(String, u8)>,
     pub(super) tickets: Vec<TicketRow>,
+    /// What is signed in: the tickets, browsers and launchers.
+    pub(super) devices: Vec<Device>,
+    /// Its last security events.
+    pub(super) history: Vec<Event>,
     /// The apps it allows.
     pub(super) apps: Vec<Grant>,
     /// What it shows strangers.
@@ -969,10 +981,10 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
     let email = email(view, &csrf, notice);
     let main = format!(
         "<nav class=\"jump\" aria-label=\"On this page\"><ul>\
-<li><a href=\"#about\">Overview</a></li><li><a href=\"#logins\">Game logins</a></li>\
+<li><a href=\"#about\">Overview</a></li><li><a href=\"#devices\">Your devices</a></li>\
 <li><a href=\"#name\">In-Game Name</a></li><li><a href=\"#password\">Password</a></li>{}{}\
-<li><a href=\"#privacy\">Privacy</a></li><li><a href=\"#apps\">Apps</a></li><li><a href=\"#data\">Your data</a></li><li><a href=\"#delete\">Delete account</a></li>\
-</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}",
+<li><a href=\"#privacy\">Privacy</a></li><li><a href=\"#apps\">Apps</a></li><li><a href=\"#history\">Security history</a></li><li><a href=\"#data\">Your data</a></li><li><a href=\"#delete\">Delete account</a></li>\
+</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}",
         if view.two_factor_on {
             "<li><a href=\"#two-factor\">2FA</a></li>"
         } else {
@@ -986,13 +998,14 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         notice_line(notice),
         held(view),
         about(view),
-        logins(view, &csrf),
+        security::devices(view, &csrf),
         name(view, &csrf, notice.of(FormName::Name)),
         password(view, &csrf, notice.of(FormName::Password)),
         two_factor(view, &csrf, notice),
         email,
         privacy(view, &csrf),
         apps(view, &csrf),
+        security::history(view),
         data(&csrf),
         delete(view, &csrf, notice.of(FormName::Delete)),
     );
@@ -1067,37 +1080,6 @@ fn about(view: &Overview) -> String {
         "<section id=\"about\"><h2>Overview</h2><dl class=\"facts\">{}</dl>\
 <p class=\"hint\">Mastery Rank, credits and cubits are as the game last saved them.</p></section>",
         facts.collect::<String>()
-    )
-}
-
-fn logins(view: &Overview, csrf: &str) -> String {
-    let rows = view.tickets.iter().map(|ticket| {
-        let used = ticket.first_used_at.map(|at| when(at, view.now));
-        format!(
-            "<tr><td data-label=\"Made\">{}</td><td data-label=\"Address\">{}</td>\
-<td data-label=\"First used\">{}</td><td data-label=\"Ends\">{}</td></tr>",
-            when(ticket.issued_at, view.now),
-            escape(ticket.address.as_deref().unwrap_or("Not kept")),
-            used.unwrap_or_else(|| "Not yet".into()),
-            when(ticket.expires_at, view.now),
-        )
-    });
-    let table = match view.tickets.len() {
-        0 => "<p>No game login is open.</p>".to_owned(),
-        _ => format!(
-            "<p>Each of these was made in the game&#39;s login window and lets you in until it \
-ends.</p>\
-<table><thead><tr><th scope=\"col\">Made</th><th scope=\"col\">Address</th>\
-<th scope=\"col\">First used</th><th scope=\"col\">Ends</th></tr></thead>\
-<tbody>{}</tbody></table>",
-            rows.collect::<String>()
-        ),
-    };
-    format!(
-        "<section id=\"logins\"><h2>Game logins</h2>{table}\
-<form method=\"post\" action=\"/signout-everywhere\">{csrf}\
-<p class=\"hint\">Signing out everywhere logs you out of the game and every other browser, withdraws \
-your apps, and keeps this browser signed in.</p><button class=\"quiet\">Sign out everywhere</button></form></section>"
     )
 }
 
@@ -1843,7 +1825,9 @@ fn notice_line(notice: &Notice) -> String {
                 FormName::Recovery => "Your recovery codes were not changed.",
                 FormName::TwoFactorOff => "2FA was not turned off.",
                 FormName::Forgot => "No mail was asked for.",
-                FormName::Link | FormName::Reset => "Your password was not changed.",
+                FormName::Link | FormName::Reset | FormName::Disown => {
+                    "Your password was not changed."
+                }
             };
             format!("{what} <a href=\"#{}-{field}\">See why</a>", form.word())
         }
