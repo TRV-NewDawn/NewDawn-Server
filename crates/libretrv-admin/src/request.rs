@@ -115,7 +115,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 178] = [
+pub const METHODS: [&str; 179] = [
     "status",
     "server.metrics",
     "server.net",
@@ -294,6 +294,7 @@ pub const METHODS: [&str; 178] = [
     "backups.list",
     "backups.open",
     "backups.read",
+    "server.health",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
@@ -1056,6 +1057,10 @@ pub enum Request {
     /// [`CommandReply`](crate::results::CommandReply).
     #[serde(rename = "player.command")]
     PlayerCommand(PlayerCommandParams),
+    /// `server.health`: what trvd checks of the services it stands on, each when it was last looked at;
+    /// returns [`HealthReport`](crate::results::HealthReport).
+    #[serde(rename = "server.health")]
+    ServerHealth(HealthParams),
     /// `backups.read`: the next part of an open copy, for who opened it; returns
     /// [`BackupPart`](crate::results::BackupPart).
     #[serde(rename = "backups.read")]
@@ -1206,6 +1211,15 @@ pub struct BackupReadParams {
     pub handle: String,
     /// Where in the file the part starts.
     pub offset: u64,
+}
+
+/// Parameters of `server.health`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct HealthParams {
+    /// Whether to look again, unless trvd did in the last half minute; else what it saw in the
+    /// last ten minutes does.
+    pub again: bool,
 }
 
 /// Parameters of `sanctions.lift`.
@@ -3563,6 +3577,7 @@ impl Request {
             Self::AccessUndeny(_) => "access.undeny",
             Self::AccessDenied(_) => "access.denied",
             Self::PlayerCommand(_) => "player.command",
+            Self::ServerHealth(_) => "server.health",
             Self::BackupsRead(_) => "backups.read",
             Self::BackupsOpen(_) => "backups.open",
             Self::BackupsList => "backups.list",
@@ -3643,6 +3658,7 @@ impl Request {
             | Self::ApprovalsList
             | Self::BackupsList
             | Self::BackupsRead(_)
+            | Self::ServerHealth(_)
             | Self::InviteList => false,
             Self::ImportApply(params) => !params.dry_run,
             Self::GearRestat(params) => params.apply,
@@ -5420,6 +5436,10 @@ mod tests {
                     line: ChatText::new("!pickup").unwrap(),
                 }),
                 json!({"method": "player.command", "params": {"account": 3, "line": "!pickup"}}),
+            ),
+            (
+                Request::ServerHealth(HealthParams { again: true }),
+                json!({"method": "server.health", "params": {"again": true}}),
             ),
             (
                 Request::BackupsRead(BackupReadParams {

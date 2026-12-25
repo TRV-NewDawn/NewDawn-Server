@@ -65,25 +65,27 @@ impl Captcha {
     }
 }
 
+/// What asks other servers over the web, with the roots browsers have.
+pub(crate) fn web_agent() -> ureq::Agent {
+    let tls = TlsConfig::builder()
+        .root_certs(RootCerts::WebPki)
+        .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
+        .build();
+    ureq::Agent::config_builder()
+        .timeout_global(Some(TIMEOUT))
+        .http_status_as_error(false)
+        .tls_config(tls)
+        .build()
+        .into()
+}
+
 async fn ask(verify: &str, secret: &str, token: &str) -> Result<Verdict, Unreachable> {
     let verify = verify.to_owned();
     let secret = Zeroizing::new(secret.to_owned());
     let token = token.to_owned();
     let asked = tokio::task::spawn_blocking(move || {
-        let tls = TlsConfig::builder()
-            .root_certs(RootCerts::WebPki)
-            .unversioned_rustls_crypto_provider(Arc::new(
-                rustls::crypto::aws_lc_rs::default_provider(),
-            ))
-            .build();
-        let agent: ureq::Agent = ureq::Agent::config_builder()
-            .timeout_global(Some(TIMEOUT))
-            .http_status_as_error(false)
-            .tls_config(tls)
-            .build()
-            .into();
         let form = [("secret", secret.as_str()), ("response", &token)];
-        let mut answer = agent.post(&verify).send_form(form)?;
+        let mut answer = web_agent().post(&verify).send_form(form)?;
         answer.body_mut().with_config().limit(65_536).read_to_vec()
     });
     let body = match asked.await {

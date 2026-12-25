@@ -5,12 +5,13 @@ mod support;
 
 use libretrv_admin::results::{
     AccountSummary, AdminInfo, AdminsReport, ApprovalInfo, ApprovalRun, AuditEntry, BackupOpened,
-    BackupPart, BackupReport, BackupsReport, RoleInfo, Sanctioned,
+    BackupPart, BackupReport, BackupsReport, HealthPart, HealthReport, HealthState, RoleInfo,
+    Sanctioned,
 };
 use libretrv_admin::{
     AccountId, AccountRef, AdminAddParams, AdminClient, AdminError, AdminParams, AdminSetParams,
     AdminsSecondParams, ApprovalParams, AuditTailParams, BackupOpenParams, BackupReadParams,
-    BanParams, ClientError, PersonRole, Request,
+    BanParams, ClientError, HealthParams, PersonRole, Request,
 };
 use serde::de::DeserializeOwned;
 
@@ -259,4 +260,34 @@ async fn an_owner_downloads_a_backup() {
     std::fs::remove_file(&dir).unwrap();
     let list: BackupsReport = admin.call_as(&Request::BackupsList).await.unwrap();
     assert!(list.last_failure.is_some());
+}
+
+/// The services are looked at once, and not again at once; a mail server that is gone is told.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn health_tells_what_works() {
+    let harness = Harness::start().await;
+    let mut admin = harness.admin().await;
+    let free = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    let mail = serde_json::json!({
+        "host": "127.0.0.1", "port": port, "security": "none", "from": "a@example.org",
+    });
+    let mail = Request::from_method_params("mail.set", Some(mail)).unwrap();
+    admin.call(&mail).await.unwrap();
+    let health = |again| Request::ServerHealth(HealthParams { again });
+    let first: HealthReport = admin.call_as(&health(false)).await.unwrap();
+    let state = |part| (first.checks.iter().find(|check| check.part == part)).unwrap();
+    assert_eq!(state(HealthPart::Mail).state, HealthState::Bad);
+    assert!(state(HealthPart::Mail).detail.contains("cannot reach"));
+    for part in [
+        HealthPart::HumanCheck,
+        HealthPart::FileHost,
+        HealthPart::Certificate,
+    ] {
+        assert_eq!(state(part).state, HealthState::Off, "{part:?}");
+    }
+    assert!(state(HealthPart::Disk).detail.contains("GiB free"));
+    let again: HealthReport = admin.call_as(&health(true)).await.unwrap();
+    assert_eq!(again, first, "at most one look in half a minute");
 }

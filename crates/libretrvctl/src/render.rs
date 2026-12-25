@@ -2623,6 +2623,38 @@ pub(crate) fn reclaimed(
     Ok(())
 }
 
+/// `server health`.
+pub(crate) fn health(
+    out: &mut dyn Write,
+    report: &libretrv_admin::results::HealthReport,
+) -> io::Result<()> {
+    use libretrv_admin::results::{HealthPart, HealthState};
+    let mut table = Table::new(["PART", "STATE", "CHECKED", "DETAIL"]);
+    for check in &report.checks {
+        let part = match check.part {
+            HealthPart::Mail => "mail",
+            HealthPart::HumanCheck => "human check",
+            HealthPart::FileHost => "file host",
+            HealthPart::Disk => "disk",
+            HealthPart::Certificate => "certificate",
+        };
+        let state = match check.state {
+            HealthState::Good => "good",
+            HealthState::Soon => "look soon",
+            HealthState::Bad => "bad",
+            HealthState::Unknown => "unknown",
+            HealthState::Off => "off",
+        };
+        table.row([
+            part.to_owned(),
+            state.to_owned(),
+            check.checked_at.to_string(),
+            clean(&check.detail),
+        ]);
+    }
+    table.write(out)
+}
+
 /// `server backups`.
 pub(crate) fn backups(
     out: &mut dyn Write,

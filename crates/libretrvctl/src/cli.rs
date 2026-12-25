@@ -384,6 +384,13 @@ pub enum ServerCommand {
     Backup,
     /// List the copies kept, and the last one that failed.
     Backups,
+    /// What trvd checks itself: mail, the human check, the file host, disk space and its
+    /// certificate.
+    Health {
+        /// Look again now.
+        #[arg(long)]
+        again: bool,
+    },
 }
 
 /// `mod` verbs.

@@ -144,6 +144,20 @@ impl Mailer {
         }
     }
 
+    /// Whether the mail server answers and takes the sign-in, without a mail; else why not.
+    pub(crate) async fn check(&self, host: Option<&str>) -> Result<(), String> {
+        let transport = self.transport(host)?;
+        let server = format!("{}:{}", self.relay.host, self.relay.port);
+        let asking = tokio::task::spawn_blocking(move || transport.test_connection());
+        match tokio::time::timeout(LONGEST, asking).await {
+            Ok(Ok(Ok(true))) => Ok(()),
+            Ok(Ok(Ok(false))) => Err(format!("{server} answers, and takes no mail now")),
+            Ok(Ok(Err(error))) => Err(why(&server, &error)),
+            Ok(Err(_)) => Err("the check failed on the server itself".to_owned()),
+            Err(_) => Err(format!("{server} did not answer in time")),
+        }
+    }
+
     fn message(&self, name: &str, host: Option<&str>, mail: Mail) -> Result<Message, String> {
         let address = |text: &str| {
             text.parse::<Address>()

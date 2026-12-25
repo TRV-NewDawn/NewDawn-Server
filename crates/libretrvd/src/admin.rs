@@ -939,7 +939,7 @@ pub(crate) fn admin_account(id: AccountId) -> libretrv_admin::AccountId {
     libretrv_admin::AccountId(u64::try_from(id.0).unwrap_or(0))
 }
 
-fn timestamp(at: time::OffsetDateTime) -> Timestamp {
+pub(crate) fn timestamp(at: time::OffsetDateTime) -> Timestamp {
     Timestamp::from_system_time(SystemTime::from(at)).unwrap_or_else(Timestamp::now)
 }
 
@@ -1670,6 +1670,9 @@ impl Backend {
                 Err(AdminError::internal("approvals.agree is the endpoint's"))
             }
             Request::ApprovalsRefuse(params) => self.approval_refused(actor, params).await,
+            Request::ServerHealth(params) => {
+                to_result(&crate::health::report(&self.shared, params.again).await)
+            }
             Request::BackupsList => self.backups().await,
             Request::BackupsOpen(params) => self.backup_open(actor, params).await,
             Request::BackupsRead(params) => self.backup_read(actor, params).await,

@@ -56,6 +56,12 @@ impl Details {
         })
     }
 
+    /// Where the file host lists the files of the build played here (docs/cdn.md).
+    pub(crate) fn file_list(&self) -> Option<String> {
+        let files = self.files.as_ref()?;
+        Some(format!("{files}/builds/{}.json", self.build))
+    }
+
     /// Whether the launcher downloads the game.
     pub(super) fn has_files(&self) -> bool {
         self.files.is_some()
@@ -214,7 +220,11 @@ async fn answer(
         return failed();
     };
     let account = login.account;
-    let Ok(Ok(player)) = shared.store.call(move |store| store.accounts().get(account)).await else {
+    let Ok(Ok(player)) = shared
+        .store
+        .call(move |store| store.accounts().get(account))
+        .await
+    else {
         return failed();
     };
     let ticket = ticket.text();

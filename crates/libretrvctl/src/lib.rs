@@ -554,6 +554,9 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
         }
         ServerCommand::Backup => Request::ServerBackup,
         ServerCommand::Backups => Request::BackupsList,
+        ServerCommand::Health { again } => {
+            Request::ServerHealth(libretrv_admin::HealthParams { again })
+        }
     })
 }
 
@@ -2044,6 +2047,7 @@ fn print_result(
         | Request::ServerShutdown(_)
         | Request::ServerState => show(out, err, value, render::server_state),
         Request::ServerBackup => show(out, err, value, render::backup),
+        Request::ServerHealth(_) => show(out, err, value, render::health),
         Request::BackupsList => show(out, err, value, render::backups),
         // No verb: the files are on this host.
         Request::BackupsOpen(_) | Request::BackupsRead(_) => print_json(out, value),

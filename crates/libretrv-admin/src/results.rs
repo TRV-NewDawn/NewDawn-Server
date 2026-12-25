@@ -2765,6 +2765,58 @@ pub struct BackupPart {
     pub hex: String,
 }
 
+/// What `server.health` looks at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HealthPart {
+    /// The mail server (`mail.set`): it answers and takes the sign-in; no mail is sent.
+    Mail,
+    /// The human check (`captcha.set`): Cloudflare knows its keys.
+    HumanCheck,
+    /// The file host (`launcher.files`): it has the list of the build played here.
+    FileHost,
+    /// The free space of the disk the database is on.
+    Disk,
+    /// The certificate of `auth.public_url`.
+    Certificate,
+}
+
+/// How a part does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HealthState {
+    /// It works.
+    Good,
+    /// It works, and someone should look at it soon.
+    Soon,
+    /// It does not work.
+    Bad,
+    /// trvd could not find out, which can be its own network's fault.
+    Unknown,
+    /// It is not set up.
+    Off,
+}
+
+/// One part of `server.health`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HealthCheck {
+    /// What was looked at.
+    pub part: HealthPart,
+    /// How it does.
+    pub state: HealthState,
+    /// What trvd saw, a sentence.
+    pub detail: String,
+    /// When it looked.
+    pub checked_at: Timestamp,
+}
+
+/// Result of `server.health`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HealthReport {
+    /// The parts.
+    pub checks: Vec<HealthCheck>,
+}
+
 /// Result of `admin.role`: what the connection may do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoleInfo {

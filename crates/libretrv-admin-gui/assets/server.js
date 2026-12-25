@@ -1,6 +1,6 @@
 // The server itself: its state and switches, how it is doing, its telemetry and the audit log.
 import {
-  META, actions, bytes, can, describe, duration, el, facts, field, icon, load, me, notice, number, page, playerLink, plural, quick, read, refresh, section, table, toast, when, words,
+  META, actions, api, bytes, can, describe, duration, el, facts, field, icon, load, me, notice, number, page, playerLink, plural, quick, read, refresh, section, sentence, table, tag, toast, when, words,
 } from './ui.js';
 import { adminsPart } from './admins.js';
 import { auditEntries, auditText, kindOf } from './overview.js';
@@ -319,8 +319,37 @@ function network(report) {
     }));
 }
 
+// ----- the services it stands on -----------------------------------------------------------
+
+const SERVICES = { mail: 'Mail', human_check: 'Human check at sign-up', file_host: 'File host of the launcher', disk: 'Disk space', certificate: 'Certificate of the web address' };
+const STATES = { good: ['Works', 'quiet'], soon: ['Look soon', 'wait'], bad: ['Does not work', 'bad'], unknown: ['Could not tell', 'wait'], off: ['Not set up', 'quiet'] };
+
+function services(report) {
+  const again = el('button', { type: 'button', class: 'quiet' }, 'Check again');
+  const part = el('div', { class: 'described' },
+    table({
+      rows: report.checks, none: 'Nothing was checked.',
+      columns: [
+        { title: 'What', main: true, value: (c) => SERVICES[c.part] },
+        { title: 'State', value: (c) => { const [text, kind] = STATES[c.state]; return tag(text, kind); }, raw: (c) => STATES[c.state][0] },
+        { title: 'Seen', value: (c) => c.detail },
+        { title: 'Checked', value: (c) => when(c.checked_at) },
+      ],
+    }), again);
+  again.onclick = async () => {
+    again.disabled = true;
+    again.textContent = 'Checking';
+    const reply = await api('server.health', { again: true });
+    if (!reply.ok) { toast(sentence(reply.error.message), 'refused'); again.disabled = false; again.textContent = 'Check again'; return; }
+    toast('Checked. It looks at most twice a minute.');
+    part.replaceWith(services(reply.result));
+  };
+  return part;
+}
+
 function healthPage() {
-  return frame('health', 'Whether the server keeps up, world by world and player by player.',
+  return frame('health', 'Whether what the server needs works, and whether it keeps up.',
+    can('server.health') ? section({ title: 'Services', text: 'What the server checks itself, from where it runs.' }, load(() => read('server.health', { again: false }), services, { lines: 5 })) : null,
     load(() => read('server.metrics'), health, { lines: 8 }),
     can('server.net') ? section({ title: 'Network' }, load(() => read('server.net'), network, { lines: 5 })) : null);
 }
@@ -575,6 +604,7 @@ export const places = [
   { title: 'Reload the settings', words: 'config trvd.yaml apply', href: '#/server', method: 'server.reload' },
   { title: 'Restart the server', words: 'reboot shutdown countdown maintenance', href: '#/server', method: 'server.shutdown' },
   { title: 'Stop the server', words: 'shutdown turn off halt countdown', href: '#/server', method: 'server.shutdown' },
+  { title: 'Services', words: 'mail captcha human check file host cdn disk space certificate days check', href: '#/server/health', method: 'server.health' },
   { title: 'Server health', words: 'lag slow performance metrics busy tick threads', href: '#/server/health', method: 'server.metrics' },
   { title: 'Network per player', words: 'ping latency bandwidth traffic data', href: '#/server/health', method: 'server.net' },
   { title: 'Telemetry', words: 'calls issues usage crashes statistics', href: '#/server/telemetry', method: 'telemetry.report' },
