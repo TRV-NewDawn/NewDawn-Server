@@ -522,6 +522,13 @@ api:
   # a player's own profile, inventory, currencies, playtime, claims, collections, stats, clubs, items,
   # friends, trades or listings.
   off: []
+  # The one app that may read what happened on the server, such as the Discord bot
+  # (docs/runbooks/discord-bot.md), and the kinds of events it gets: sign_up, sign_up_waiting,
+  # new_device, disowned, banned, muted, trade_blocked, denied, player_report, cheat_signal,
+  # app_request, rare_drop, contest_won, backup_failed, server_up and server_down.
+  # feed:
+  #   app: client-id-of-the-app
+  #   kinds: [sign_up_waiting, player_report, cheat_signal, backup_failed, server_up, server_down]
 
 # The front page at auth.public_url, for a visitor who is not signed in.
 site:

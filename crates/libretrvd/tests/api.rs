@@ -1142,3 +1142,74 @@ async fn a_page_of_any_site_may_call_and_an_app_finds_its_way() {
     }
     assert_eq!(last, Some(429));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_feed_is_one_apps_and_names_no_hidden_player() {
+    use libretrv_store::auth::digest;
+    use libretrv_store::oauth::NewApp;
+    use libretrv_store::{AccountId, EventKind};
+
+    let kinds = [
+        EventKind::RareDrop,
+        EventKind::PlayerReport,
+        EventKind::ServerUp,
+    ];
+    let auth = libretrvd::AuthSettings::libre(&[9; libretrv_codec::SIGNING_KEY_LEN])
+        .with_api(SITE)
+        .with_feed("zqbot", &kinds);
+    let harness = Harness::start_with(Options {
+        auth: Some(auth),
+        prepare: Some(Box::new(|store| {
+            prepare_public(store);
+            for client_id in ["zqbot", "zqother"] {
+                let app = NewApp {
+                    client_id,
+                    name: client_id,
+                    about: "Tells the staff.",
+                    homepage: None,
+                    secret: Some(digest("zqsecret")),
+                    redirects: &[BACK.to_owned()],
+                    scopes: &["profile".to_owned()],
+                };
+                store.oauth().add_app(Actor::server(), &app).unwrap();
+            }
+        })),
+        ..Options::default()
+    })
+    .await;
+    let endpoint = harness.auth_addr();
+    let ask = async |app: &str, query: &str| {
+        use base64ct::Encoding;
+        let pair = base64ct::Base64::encode_string(format!("{app}:zqsecret").as_bytes());
+        let basic = format!("Basic {pair}");
+        let path = format!("/api/v1/app/events{query}");
+        get_with(endpoint, &path, &[("Authorization", &basic)]).await
+    };
+    assert_eq!(get(endpoint, "/api/v1/app/events").await.status, 401);
+    assert_eq!(ask("zqother", "").await.status, 403);
+    assert_eq!(ask("zqbot", "?after=-1").await.status, 400);
+
+    let here = json(&ask("zqbot", "").await);
+    assert_eq!(here["events"], json!([]));
+    assert_eq!(here["next"], here["newest"]);
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let (open, hidden) = (Some(AccountId(1)), Some(AccountId(2)));
+    let drop = json!({"item": "zq/none", "source": "zq/chest"});
+    for (kind, account, details) in [
+        (EventKind::RareDrop, open, &drop),
+        (EventKind::RareDrop, hidden, &drop),
+        (EventKind::PasswordChanged, open, &json!({"how": "page"})),
+        (EventKind::PlayerReport, hidden, &json!({"report": 7})),
+    ] {
+        store.events().record(kind, account, details).unwrap();
+    }
+    let read = json(&ask("zqbot", &format!("?after={}", here["next"])).await);
+    let events = read["events"].as_array().unwrap();
+    let kinds: Vec<_> = events.iter().map(|event| &event["kind"]).collect();
+    assert_eq!(kinds, ["rare_drop", "player_report"]);
+    assert_eq!(events[0]["player"], json!({"id": 1, "name": "Newbie"}));
+    assert_eq!(events[0]["details"], drop);
+    assert_eq!(events[1]["player"], json!({"id": 2, "name": null}));
+    let read = json(&ask("zqbot", &format!("?after={}", read["next"])).await);
+    assert_eq!(read["events"], json!([]));
+}

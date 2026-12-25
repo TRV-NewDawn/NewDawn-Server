@@ -3,6 +3,7 @@
 
 mod device;
 mod docs;
+mod feed;
 mod oauth;
 mod private;
 mod public;
@@ -205,6 +206,9 @@ async fn answer(shared: &Arc<Shared>, api: &Api, client: IpAddr, request: &Reque
             let parts: Vec<&str> = rest.split('/').collect();
             if parts == ["app", "usage"] {
                 return usage::answer(shared, api, client, request).await;
+            }
+            if parts == ["app", "events"] {
+                return feed::answer(shared, api, client, request).await;
             }
             if parts[0] == "me" {
                 return private::answer(shared, api, client, request, &parts[1..]).await;

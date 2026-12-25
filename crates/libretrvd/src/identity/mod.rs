@@ -39,6 +39,8 @@ pub struct AuthSettings {
     pub(crate) api: bool,
     /// The parts of it that are off, unless an admin switched them (`api.off`).
     pub(crate) api_off: Vec<libretrv_admin::ApiPart>,
+    /// `api.feed`.
+    pub(crate) api_feed: Option<crate::config::FeedConfig>,
     /// `auth.public_url`.
     pub(crate) public_url: Option<String>,
     /// The host of `auth.public_url`.
@@ -90,6 +92,7 @@ impl AuthSettings {
             web_signup: config.web_signup,
             api: false,
             api_off: Vec::new(),
+            api_feed: None,
             public_url: config.public_url.clone(),
             public_host: config.public_url.as_deref().and_then(host_of),
             name: crate::config::LauncherConfig::default().name,
@@ -135,6 +138,16 @@ impl AuthSettings {
     pub fn with_api(mut self, site: &str) -> Self {
         self.api = true;
         self.public_url = Some(site.to_owned());
+        self
+    }
+
+    /// These settings with `api.feed`, for tests.
+    #[must_use]
+    pub fn with_feed(mut self, app: &str, kinds: &[libretrv_store::EventKind]) -> Self {
+        self.api_feed = Some(crate::config::FeedConfig {
+            app: app.to_owned(),
+            kinds: kinds.to_vec(),
+        });
         self
     }
 

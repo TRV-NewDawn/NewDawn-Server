@@ -155,6 +155,25 @@ trvctl api usage ID --days 30
 The app's own developer reads the same at `/api/v1/app/usage?days=30`, with the app's `client_id` and `client_secret` as
 HTTP Basic. An app without a secret cannot, since anyone could ask in its name.
 
+## What happens on the server
+
+`/api/v1/app/events` tells one app what happened: sign-ups, reports, bans, rare drops, the server's own state. It is for
+your own staff, such as [the Discord bot](runbooks/discord-bot.md), and off until `api.feed` in `trvd.yaml` names the app
+and the kinds it gets:
+
+```yaml
+api:
+  feed:
+    app: client-id-of-the-app
+    kinds: [player_report, backup_failed]
+```
+
+The app sends its `client_id` and `client_secret` as HTTP Basic. Without `after` the answer has no events and `next`, where
+the stream stands; `?after=` with that `next` gives the events since, the oldest first and 200 at most, and another `next`.
+An `after` past `newest` is of another database. Rare drops and contests name only players whose profile is public and
+who are on the leaderboards. The other kinds name any player. What players do with their own password, address, 2FA and
+apps is never there.
+
 ## Limits
 
 An address may ask 60 times a minute, 20 of them searches for players, and an app 120 times a minute for each player. An
