@@ -22,7 +22,7 @@ pub const ACCESS_LIFE: Duration = Duration::minutes(15);
 pub const REFRESH_LIFE: Duration = Duration::days(30);
 
 /// How long what ended is remembered, so that its second use is known for one.
-const REMEMBERED: Duration = Duration::days(1);
+pub(crate) const REMEMBERED: Duration = Duration::days(1);
 
 /// How far apart a grant's `used_at` is written.
 const USED_STEP: Duration = Duration::hours(1);
@@ -198,7 +198,7 @@ struct TokenRow {
     challenge: Option<[u8; 32]>,
 }
 
-fn words(text: &str) -> Vec<String> {
+pub(crate) fn words(text: &str) -> Vec<String> {
     text.split(' ')
         .filter(|word| !word.is_empty())
         .map(str::to_owned)
@@ -236,7 +236,7 @@ fn app_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<App> {
     })
 }
 
-fn app_by_id(conn: &Connection, id: i64) -> Result<App> {
+pub(crate) fn app_by_id(conn: &Connection, id: i64) -> Result<App> {
     let sql = format!("SELECT {APP_COLUMNS} FROM oauth_apps a WHERE a.id = ?1");
     conn.query_row(&sql, [id], app_from_row)
         .optional()?
@@ -268,7 +268,7 @@ fn token(conn: &Connection, kind: &str, hash: &[u8; 32]) -> Result<Option<TokenR
     Ok(row)
 }
 
-fn may_log_in(conn: &Connection, account: AccountId) -> Result<bool> {
+pub(crate) fn may_log_in(conn: &Connection, account: AccountId) -> Result<bool> {
     let login = crate::auth::login_of(conn, account)?;
     if !login.is_some_and(|login| login.allowed && !login.is_provisional()) {
         return Ok(false);
@@ -305,7 +305,7 @@ fn end_family(conn: &Connection, family: &[u8; 32]) -> Result<()> {
     Ok(())
 }
 
-fn forget_old(conn: &Connection, now: OffsetDateTime) -> Result<()> {
+pub(crate) fn forget_old(conn: &Connection, now: OffsetDateTime) -> Result<()> {
     conn.execute(
         "DELETE FROM oauth_tokens WHERE expires_at <= ?1",
         [Ts(now - REMEMBERED)],
@@ -322,31 +322,42 @@ fn follow(
     new: &NewTokens,
     now: OffsetDateTime,
 ) -> Result<()> {
-    forget_old(conn, now)?;
     conn.execute(
         "UPDATE oauth_tokens SET spent_at = ?2 WHERE hash = ?1",
         params![hash, Ts(now)],
     )?;
+    issue(
+        conn,
+        (row.grant, &row.family),
+        (scopes, &row.scopes),
+        new,
+        now,
+    )
+}
+
+/// Stores the pair `new` of consent `grant` in `family`: the access token for the first of `scopes`, the refresh
+/// token for the second.
+pub(crate) fn issue(
+    conn: &Connection,
+    (grant, family): (i64, &[u8; 32]),
+    (access, refresh): (&[String], &[String]),
+    new: &NewTokens,
+    now: OffsetDateTime,
+) -> Result<()> {
+    forget_old(conn, now)?;
     for (hash, kind, scopes, life) in [
-        (new.access, "access", scopes, ACCESS_LIFE),
-        (new.refresh, "refresh", &row.scopes[..], REFRESH_LIFE),
+        (new.access, "access", access, ACCESS_LIFE),
+        (new.refresh, "refresh", refresh, REFRESH_LIFE),
     ] {
         conn.execute(
             "INSERT INTO oauth_tokens (hash, kind, grant_id, family, scopes, expires_at)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
-            params![
-                hash,
-                kind,
-                row.grant,
-                row.family,
-                scopes.join(" "),
-                Ts(now + life)
-            ],
+            params![hash, kind, grant, family, scopes.join(" "), Ts(now + life)],
         )?;
     }
     conn.execute(
         "UPDATE oauth_grants SET used_at = ?2 WHERE id = ?1",
-        params![row.grant, Ts(now)],
+        params![grant, Ts(now)],
     )?;
     Ok(())
 }
@@ -372,6 +383,69 @@ fn check_app(app: &NewApp<'_>) -> Result<()> {
             "an app asks for at least one scope".into(),
         ));
     }
+    Ok(())
+}
+
+fn no_more() -> StoreError {
+    StoreError::InvalidInput("the app may not ask for this any more".into())
+}
+
+/// Keeps that `account` allows `app` the second of the scopes `asked` and `scopes`, and of the first no more; the
+/// consent's number. An admin may have changed the app while the player read the page.
+pub(crate) fn agree(
+    conn: &Connection,
+    app: &App,
+    account: AccountId,
+    (asked, scopes): (&[String], &[String]),
+    now: OffsetDateTime,
+) -> Result<i64> {
+    if app.disabled_at.is_some() || !scopes.iter().all(|scope| app.scopes.contains(scope)) {
+        return Err(no_more());
+    }
+    let before: Option<String> = conn
+        .query_row(
+            "SELECT scopes FROM oauth_grants WHERE app_id = ?1 AND account_id = ?2",
+            params![app.id, account],
+            |row| row.get(0),
+        )
+        .optional()?;
+    let mut all = words(&before.unwrap_or_default());
+    let refused = |scope: &String| asked.contains(scope) && !scopes.contains(scope);
+    let narrower = all.iter().any(refused);
+    all.retain(|scope| !refused(scope));
+    for scope in scopes {
+        if !all.contains(scope) {
+            all.push(scope.clone());
+        }
+    }
+    let grant: i64 = conn.query_row(
+        "INSERT INTO oauth_grants (app_id, account_id, scopes, granted_at) VALUES (?1, ?2, ?3, ?4)
+         ON CONFLICT (app_id, account_id) DO UPDATE SET scopes = ?3, granted_at = ?4 RETURNING id",
+        params![app.id, account, all.join(" "), Ts(now)],
+        |row| row.get(0),
+    )?;
+    if narrower {
+        narrow_tokens(conn, grant, &all)?;
+    }
+    Ok(grant)
+}
+
+/// Audits that `account` allowed `app` `scopes`, `how` when not on the app's own way.
+pub(crate) fn note_allowed(
+    conn: &Connection,
+    app: &App,
+    account: AccountId,
+    scopes: &[String],
+    how: &str,
+) -> Result<()> {
+    let note = format!("app {} {}{how}: {}", app.id, app.name, scopes.join(" "));
+    audit::note(
+        conn,
+        Actor::server(),
+        "api.allow",
+        &account.audit_target(),
+        &note,
+    )?;
     Ok(())
 }
 
@@ -602,41 +676,16 @@ impl OAuth<'_> {
         let tx = self.store.conn.transaction()?;
         forget_old(&tx, now)?;
         let app = app_by_id(&tx, consent.app)?;
-        // An admin may have changed it while the player read the page.
-        if app.disabled_at.is_some()
-            || !consent.scopes.iter().all(|s| app.scopes.contains(s))
-            || !app.redirects.iter().any(|known| known == consent.redirect)
-        {
-            return Err(StoreError::InvalidInput(
-                "the app may not ask for this any more".into(),
-            ));
+        if !app.redirects.iter().any(|known| known == consent.redirect) {
+            return Err(no_more());
         }
-        let before: Option<String> = tx
-            .query_row(
-                "SELECT scopes FROM oauth_grants WHERE app_id = ?1 AND account_id = ?2",
-                params![app.id, consent.account],
-                |row| row.get(0),
-            )
-            .optional()?;
-        let mut all = words(&before.unwrap_or_default());
-        let refused =
-            |scope: &String| consent.asked.contains(scope) && !consent.scopes.contains(scope);
-        let narrower = all.iter().any(refused);
-        all.retain(|scope| !refused(scope));
-        for scope in consent.scopes {
-            if !all.contains(scope) {
-                all.push(scope.clone());
-            }
-        }
-        let grant: i64 = tx.query_row(
-            "INSERT INTO oauth_grants (app_id, account_id, scopes, granted_at) VALUES (?1, ?2, ?3, ?4)
-             ON CONFLICT (app_id, account_id) DO UPDATE SET scopes = ?3, granted_at = ?4 RETURNING id",
-            params![app.id, consent.account, all.join(" "), Ts(now)],
-            |row| row.get(0),
+        let grant = agree(
+            &tx,
+            &app,
+            consent.account,
+            (consent.asked, consent.scopes),
+            now,
         )?;
-        if narrower {
-            narrow_tokens(&tx, grant, &all)?;
-        }
         tx.execute(
             "INSERT INTO oauth_tokens (hash, kind, grant_id, family, scopes, expires_at, redirect, challenge)
              VALUES (?1, 'code', ?2, ?1, ?3, ?4, ?5, ?6)",
@@ -649,9 +698,7 @@ impl OAuth<'_> {
                 consent.challenge
             ],
         )?;
-        let note = format!("app {} {}: {}", app.id, app.name, consent.scopes.join(" "));
-        let account = consent.account.audit_target();
-        audit::note(&tx, Actor::server(), "api.allow", &account, &note)?;
+        note_allowed(&tx, &app, consent.account, consent.scopes, "")?;
         tx.commit()?;
         Ok(())
     }
@@ -803,6 +850,7 @@ fn end_tokens_of_app(conn: &Connection, app: i64) -> Result<()> {
         "DELETE FROM oauth_tokens WHERE grant_id IN (SELECT id FROM oauth_grants WHERE app_id = ?1)",
         [app],
     )?;
+    conn.execute("DELETE FROM oauth_devices WHERE app_id = ?1", [app])?;
     Ok(())
 }
 

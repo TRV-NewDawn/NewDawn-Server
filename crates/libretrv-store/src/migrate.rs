@@ -220,6 +220,7 @@ mod tests {
                 "name_colours",
                 "oauth_app_days",
                 "oauth_apps",
+                "oauth_devices",
                 "oauth_grants",
                 "oauth_tokens",
                 "past_names",

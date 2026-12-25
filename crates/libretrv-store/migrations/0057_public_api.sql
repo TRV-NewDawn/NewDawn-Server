@@ -20,3 +20,24 @@ CREATE TABLE oauth_app_days (
     limited  INTEGER NOT NULL,
     PRIMARY KEY (app_id, day)
 ) STRICT, WITHOUT ROWID;
+
+-- Sign-ins on another device (RFC 8628) that wait for their player or for their app: the SHA-256 of the code each has.
+-- `grant_id` and `granted` once the player allowed it.
+CREATE TABLE oauth_devices (
+    device_hash BLOB    PRIMARY KEY CHECK (length(device_hash) = 32),
+    user_hash   BLOB    NOT NULL UNIQUE CHECK (length(user_hash) = 32),
+    app_id      INTEGER NOT NULL REFERENCES oauth_apps (id) ON DELETE CASCADE,
+    scopes      TEXT    NOT NULL,
+    expires_at  TEXT    NOT NULL,
+    -- Seconds between two questions of the app, and when it asked last.
+    every       INTEGER NOT NULL,
+    asked_at    TEXT,
+    refused     INTEGER NOT NULL DEFAULT 0 CHECK (refused IN (0, 1)),
+    grant_id    INTEGER REFERENCES oauth_grants (id) ON DELETE CASCADE,
+    granted     TEXT,
+    CHECK ((grant_id IS NULL) = (granted IS NULL))
+) STRICT, WITHOUT ROWID;
+
+CREATE INDEX oauth_devices_by_app ON oauth_devices (app_id);
+CREATE INDEX oauth_devices_by_grant ON oauth_devices (grant_id);
+CREATE INDEX oauth_devices_by_age ON oauth_devices (expires_at);

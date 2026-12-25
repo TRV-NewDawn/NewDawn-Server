@@ -111,6 +111,7 @@ pub mod claims;
 pub mod club_fixtures;
 pub mod clubs;
 pub mod cornerstones;
+pub mod devices;
 mod encoding;
 mod error;
 pub mod friends;

@@ -116,6 +116,23 @@ which needs `auth.public_url`.
    second use ends every token of that consent, so keep the new one before you use it.
 6. Post a `token` to `/oauth/revoke` to end it.
 
+### On a device without a browser
+
+A program on a console, a chat bot or a command line shows the player a short code instead (RFC 8628).
+
+1. Post `client_id` and `scope` to `/oauth/device_authorization`, with the secret when the app has one. The answer has
+   `device_code`, `user_code`, `verification_uri`, `expires_in` (10 minutes) and `interval` (5 seconds).
+2. Show the player `user_code` and `verification_uri`, which is `/oauth/device` on the account page.
+   `verification_uri_complete` has the code filled in. The player signs in, checks the code and allows or refuses.
+3. Post `grant_type=urn:ietf:params:oauth:grant-type:device_code` and `device_code` to `/oauth/token` every `interval`
+   seconds. `authorization_pending` means that the player did not answer yet. `slow_down` adds 5 seconds to the interval
+   for good. `access_denied` and `expired_token` end it, and tokens come once.
+
+The code has 8 letters, without vowels and digits, and is read in any case. The page tells the player to go on only when
+they started this themselves. A player who types 10 codes that do not work, or an address with 30, waits 15 minutes. An
+app has at most 1000 codes waiting. An address gets 10 a minute for apps without a secret, and an app may ask for answers
+600 times a minute from one address.
+
 trvd keeps only the SHA-256 of codes, tokens and secrets.
 
 ## An app's numbers

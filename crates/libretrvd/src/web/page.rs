@@ -1244,10 +1244,18 @@ pub(super) struct Asking<'a> {
     pub(super) app: &'a App,
     /// The player's name.
     pub(super) player: &'a str,
-    pub(super) redirect: &'a RedirectAddress,
+    pub(super) way: Way<'a>,
     pub(super) scopes: &'a [ApiScope],
-    /// The query the app sent, which the form carries back.
+    /// The query the app sent or the code its device shows, which the form carries back.
     pub(super) query: &'a str,
+}
+
+/// How a player's answer gets to the app.
+pub(super) enum Way<'a> {
+    /// The browser goes back to this address.
+    Back(&'a RedirectAddress),
+    /// The app asks for it from another device.
+    Device,
 }
 
 /// The consent page's field of `scope`.
@@ -1271,39 +1279,94 @@ pub(super) fn consent_page(asking: &Asking<'_>, csrf: &str, notice: &Notice) -> 
         let page = escape(page);
         format!("<p>Its page is <a href=\"{page}\" rel=\"noreferrer\">{page}</a>.</p>")
     });
-    let back = asking.redirect.source();
+    let (action, field, back) = match &asking.way {
+        Way::Back(redirect) => (super::api::AUTHORIZE, "request", Some(redirect.source())),
+        Way::Device => (super::api::DEVICE, "user_code", None),
+    };
+    let query = escape(asking.query);
+    let (warning, leads) = match &back {
+        Some(back) => (
+            String::new(),
+            format!("You go back to {}.", escape(back.trim_end_matches(':'))),
+        ),
+        None => (
+            format!(
+                "<p class=\"notice\" role=\"note\">Only go on if you started this yourself, just now, and your \
+device shows the code {query}. If someone sent you the code or a link, refuse: they would see your data.</p>"
+            ),
+            "Then you go on at your device.".to_owned(),
+        ),
+    };
     let main = format!(
-        "{}<section id=\"consent\"><h2>{name} asks to see your data</h2><p>{}</p>{}\
-<form method=\"post\" action=\"/oauth/authorize\">\
+        "{}<section id=\"consent\"><h2>{name} asks to see your data</h2>{warning}<p>{}</p>{}\
+<form method=\"post\" action=\"{action}\">\
 <input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">\
-<input type=\"hidden\" name=\"request\" value=\"{}\">\
+<input type=\"hidden\" name=\"{field}\" value=\"{query}\">\
 <fieldset class=\"scopes\"><legend>It may see</legend><ul>{}</ul></fieldset>\
 <p class=\"hint\">It never sees your login name, email address or password, and it can change nothing. \
 You can withdraw it on your account page at any time.</p>\
-<p class=\"hint\">You go back to {}.</p>\
+<p class=\"hint\">{leads}</p>\
 <div class=\"answers\"><button name=\"answer\" value=\"allow\">Allow</button>\
 <button class=\"quiet\" name=\"answer\" value=\"refuse\">Refuse</button></div></form></section>",
         notice_line(notice),
         escape(&app.about),
         homepage.unwrap_or_default(),
-        escape(asking.query),
         scopes.collect::<String>(),
-        escape(back.trim_end_matches(':')),
     );
     let header = format!(
         "<h1>Share your data?</h1><p>You are signed in as {}.</p>",
         escape(asking.player)
     );
-    // A browser holds a form's redirect to the policy too.
-    let policy = PAGE_POLICY.replace("form-action 'self'", &format!("form-action 'self' {back}"));
-    document(
+    let page = document(
         "LibreTRV: share your data?",
         &header,
         &main,
         "",
         notice.status(),
+    );
+    let Some(back) = back else { return page };
+    // A browser holds a form's redirect to the policy too.
+    let own = format!("form-action 'self' {back}");
+    page.with_policy(PAGE_POLICY.replace("form-action 'self'", &own))
+}
+
+/// The page where a player types the `code` that another device shows.
+pub(super) fn device_page(code: &str, csrf: &str, notice: &Notice) -> Response {
+    let main = format!(
+        "{}<section id=\"device\"><h2>Type the code</h2>\
+<p>An app on another device shows a code of 8 letters.</p>\
+<form method=\"post\" action=\"{}\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">\
+<label for=\"user_code\">Code</label>\
+<input id=\"user_code\" name=\"user_code\" value=\"{}\" {CODE} required maxlength=\"12\" \
+aria-describedby=\"user_code-hint\">\
+<p class=\"hint\" id=\"user_code-hint\">Only type a code of an app that you started yourself.</p>\
+<button>Continue</button></form></section>",
+        notice_line(notice),
+        super::api::DEVICE,
+        escape(code),
+    );
+    let title = "LibreTRV: connect a device";
+    signed_out(title, "Connect a device", &main, "", notice.status())
+}
+
+/// The page after a player answered the app `app` of another device.
+pub(super) fn device_done_page(app: &str, allowed: bool) -> Response {
+    let app = escape(app);
+    let said = if allowed {
+        format!("{app} may see what you ticked. Go on at your device.")
+    } else {
+        format!("{app} sees nothing.")
+    };
+    let main = format!(
+        "<p class=\"notice done\" role=\"status\">{said}</p><p><a href=\"/\">To your account</a></p>"
+    );
+    signed_out(
+        "LibreTRV: connect a device",
+        "Connect a device",
+        &main,
+        "",
+        200,
     )
-    .with_policy(policy)
 }
 
 /// The page of an app's question that goes nowhere.

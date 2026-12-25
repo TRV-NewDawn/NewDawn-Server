@@ -472,6 +472,10 @@ impl<K: Counted> PerAddress<K> {
         }
     }
 
+    pub(crate) fn max(&self) -> usize {
+        self.max
+    }
+
     /// Notes an event of `ip` at `now`.
     pub(crate) fn note(&self, ip: K, now: Instant) {
         let mut seen = lock(&self.seen);

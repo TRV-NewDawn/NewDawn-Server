@@ -276,7 +276,7 @@ pub(super) async fn sign_in(
 }
 
 /// Signs the browser of `request` in, in place of who was, and leads it to the consent page of the
-/// query `next` or to its account.
+/// query `next` ([`super::api::onward`]) or to its account.
 pub(super) fn enter(
     shared: &Shared,
     request: &Request,
@@ -293,10 +293,7 @@ pub(super) fn enter(
     Response::new(303, "text/plain; charset=utf-8", "")
         .with_header(
             "Location",
-            next.map_or_else(
-                || "/".to_owned(),
-                |next| format!("{}?{next}", super::api::AUTHORIZE),
-            ),
+            next.map_or_else(|| "/".to_owned(), super::api::onward),
         )
         .with_header("Set-Cookie", cookie)
 }

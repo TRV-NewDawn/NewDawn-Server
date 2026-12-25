@@ -5,7 +5,8 @@ use libretrv_admin::{ApiPart, ApiScope};
 use serde_json::Value;
 
 use super::{
-    AUTHORIZE, METADATA, PRIVATE_PER_MINUTE, PUBLIC_PER_MINUTE, REVOKE, SEARCHES_PER_MINUTE, TOKEN,
+    AUTHORIZE, DEVICE, METADATA, PRIVATE_PER_MINUTE, PUBLIC_PER_MINUTE, REVOKE,
+    SEARCHES_PER_MINUTE, TOKEN, device,
 };
 use crate::server::Shared;
 use crate::web::page::{self, escape};
@@ -137,6 +138,12 @@ code_challenge and code_challenge_method=S256.</li>\
 token before it stops working.</li>\
 <li>Post a token to <code>{REVOKE}</code> to end it.</li></ol>\
 <p>A player can withdraw an app at any time on the account page.</p></section>\
+<section id=\"devices\"><h2>On a device without a browser</h2>\
+<ol><li>Post client_id and scope to <code>{start}</code>. You get device_code, user_code and verification_uri.</li>\
+<li>Show the player user_code and <code>{DEVICE}</code> on this site, where they type it and allow the app.</li>\
+<li>Meanwhile post grant_type=<code>{grant}</code> and device_code to <code>{TOKEN}</code> every interval seconds. \
+authorization_pending means wait, and slow_down means wait 5 seconds longer each time from then on.</li></ol>\
+<p>A code works for 10 minutes and once.</p></section>\
 <section id=\"limits\"><h2>Limits and errors</h2>\
 <p>An address may ask {PUBLIC_PER_MINUTE} times a minute, {SEARCHES_PER_MINUTE} of them searches for players, and an app {PRIVATE_PER_MINUTE} times a minute for each \
 player, unless the admin gave it another limit. Past that the answer is 429 with Retry-After. An app reads how it \
@@ -147,6 +154,8 @@ its requests, its errors and how often it was past its limit. Send client_id and
 <p>An error is JSON with error, a word, and message, a sentence.</p></section>",
         rows.collect::<String>(),
         scopes.collect::<String>(),
+        start = device::START,
+        grant = device::GRANT,
     );
     page::api_page(&shared.auth.name, &main)
 }
@@ -170,7 +179,15 @@ mod tests {
         let served = PUBLIC.iter().map(|(path, _)| *path);
         let served: BTreeSet<&str> = served
             .chain(private.iter().map(String::as_str))
-            .chain([AUTHORIZE, TOKEN, REVOKE, METADATA, USAGE])
+            .chain([
+                AUTHORIZE,
+                TOKEN,
+                REVOKE,
+                METADATA,
+                USAGE,
+                DEVICE,
+                device::START,
+            ])
             .collect();
         assert_eq!(described, served);
     }

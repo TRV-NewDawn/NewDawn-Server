@@ -2197,7 +2197,8 @@
                     "type": "string",
                     "enum": [
                       "authorization_code",
-                      "refresh_token"
+                      "refresh_token",
+                      "urn:ietf:params:oauth:grant-type:device_code"
                     ]
                   },
                   "code": {
@@ -2223,6 +2224,10 @@
                   "client_secret": {
                     "type": "string",
                     "description": "For an app that has one, unless it uses HTTP Basic."
+                  },
+                  "device_code": {
+                    "type": "string",
+                    "description": "For the device code grant."
                   }
                 },
                 "required": [
@@ -2292,6 +2297,128 @@
               },
               "RateLimit-Reset": {
                 "$ref": "#/components/headers/RateLimitReset"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/oauth/device_authorization": {
+      "post": {
+        "summary": "Start a sign-in on a device without a browser (RFC 8628)",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/x-www-form-urlencoded": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "client_id": {
+                    "type": "string"
+                  },
+                  "client_secret": {
+                    "type": "string"
+                  },
+                  "scope": {
+                    "type": "string",
+                    "description": "Names with spaces between them."
+                  }
+                },
+                "required": [
+                  "scope"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeviceCodes"
+                }
+              }
+            },
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            }
+          },
+          "400": {
+            "description": "Something in the request is wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "There is no token, or it does not work.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; wait as Retry-After says.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/oauth/device": {
+      "get": {
+        "summary": "The page where a player types the code of a device",
+        "parameters": [
+          {
+            "name": "user_code",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Fills the code in; the player still has to go on."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "A page for the player's browser.",
+            "content": {
+              "text/html": {
+                "schema": {
+                  "type": "string"
+                }
               }
             }
           }
@@ -3389,6 +3516,34 @@
                 }
               }
             }
+          }
+        }
+      },
+      "DeviceCodes": {
+        "type": "object",
+        "properties": {
+          "device_code": {
+            "type": "string"
+          },
+          "user_code": {
+            "type": "string",
+            "description": "What the player types: 8 letters with a dash in the middle."
+          },
+          "verification_uri": {
+            "type": "string",
+            "description": "Where the player types it."
+          },
+          "verification_uri_complete": {
+            "type": "string",
+            "description": "The same page with the code filled in."
+          },
+          "expires_in": {
+            "type": "integer",
+            "description": "Seconds the codes work."
+          },
+          "interval": {
+            "type": "integer",
+            "description": "Seconds between two questions of the app."
           }
         }
       }

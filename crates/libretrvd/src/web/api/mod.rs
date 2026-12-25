@@ -1,6 +1,7 @@
 //! trvd's HTTP API: JSON that anyone may read (`public`), and a player's own data for the apps the player allowed
 //! (`private`), who ask with OAuth (`oauth`). It answers while an admin has it on ([`Shared::api_on`]).
 
+mod device;
 mod docs;
 mod oauth;
 mod private;
@@ -11,8 +12,10 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
+pub(super) use device::PAGE as DEVICE;
 use libretrv_admin::http::{Cache, Method, Request, Response};
 use libretrv_admin::{ApiPart, ApiScope};
+use libretrv_store::AccountId;
 use libretrv_store::auth::digest;
 pub(crate) use oauth::made;
 use serde_json::{Value, json};
@@ -40,6 +43,12 @@ const OAUTH_PER_MINUTE: usize = 30;
 /// Token requests of an app from one address; its own limit may only raise it, so that its players can sign in.
 const APP_PER_MINUTE: usize = 120;
 
+/// An app asks 12 times a minute for each player who has not answered yet.
+const POLLS_PER_MINUTE: usize = 600;
+const DEVICES_PER_MINUTE: usize = 10;
+const GUESSES: usize = 10;
+const GUESSES_WINDOW: Duration = Duration::from_secs(15 * 60);
+
 /// Requests worked on at once, and how long another waits for its turn.
 const TURNS: usize = 8;
 const TURN_WAIT: Duration = Duration::from_secs(2);
@@ -51,6 +60,16 @@ pub(super) const AUTHORIZE: &str = "/oauth/authorize";
 const TOKEN: &str = "/oauth/token";
 const REVOKE: &str = "/oauth/revoke";
 
+/// Where a sign-in leads on to with `next`, the query of one of the two pages that ask a player.
+pub(super) fn onward(next: &str) -> String {
+    let page = if next.starts_with("user_code=") {
+        DEVICE
+    } else {
+        AUTHORIZE
+    };
+    format!("{page}?{next}")
+}
+
 /// What the API's requests share.
 pub(super) struct Api {
     public: PerAddress,
@@ -60,6 +79,13 @@ pub(super) struct Api {
     oauth: PerAddress,
     /// Token requests of an app from one address.
     apps: PerAddress<(i64, IpAddr)>,
+    /// An app's questions from one address whether a player answered on another device.
+    polls: PerAddress<(i64, IpAddr)>,
+    /// Codes for another device that an address gets for apps without a secret.
+    devices: PerAddress,
+    /// Such codes typed that do not work, of a player and from an address.
+    guesses: PerAddress<AccountId>,
+    guesses_from: PerAddress,
     refused: PerAddress,
     turns: Semaphore,
     boards: tokio::sync::Mutex<public::Boards>,
@@ -73,6 +99,10 @@ impl Default for Api {
             private: PerAddress::new(MINUTE, PRIVATE_PER_MINUTE),
             oauth: PerAddress::new(MINUTE, OAUTH_PER_MINUTE),
             apps: PerAddress::new(MINUTE, APP_PER_MINUTE),
+            polls: PerAddress::new(MINUTE, POLLS_PER_MINUTE),
+            devices: PerAddress::new(MINUTE, DEVICES_PER_MINUTE),
+            guesses: PerAddress::new(GUESSES_WINDOW, GUESSES),
+            guesses_from: PerAddress::new(GUESSES_WINDOW, 3 * GUESSES),
             refused: PerAddress::new(MINUTE, OAUTH_PER_MINUTE),
             turns: Semaphore::new(TURNS),
             boards: tokio::sync::Mutex::default(),
@@ -118,9 +148,12 @@ pub(super) async fn route(
     if !shared.api_on() {
         return Some(error(404, "not_found", "this server's API is off"));
     }
-    // The one page of the API that acts for a signed-in browser: no other site may read it.
+    // The two pages of the API that act for a signed-in browser: no other site may read them.
     if path == AUTHORIZE {
         return Some(oauth::authorize(shared, web, client, request).await);
+    }
+    if path == DEVICE {
+        return Some(device::page(shared, web, client, request).await);
     }
     let answer = match request.method {
         Method::Options => preflight(),
@@ -147,7 +180,7 @@ fn preflight() -> Response {
 
 async fn answer(shared: &Arc<Shared>, api: &Api, client: IpAddr, request: &Request) -> Response {
     let path = request.path.as_str();
-    let post = matches!(path, TOKEN | REVOKE);
+    let post = matches!(path, TOKEN | REVOKE | device::START);
     if post != (request.method == Method::Post) {
         let allow = if post { "POST" } else { "GET" };
         let why = format!("this address takes {allow}");
@@ -162,13 +195,9 @@ async fn answer(shared: &Arc<Shared>, api: &Api, client: IpAddr, request: &Reque
         return busy();
     };
     match path {
-        TOKEN | REVOKE => {
-            if path == TOKEN {
-                oauth::token(shared, api, client, request).await
-            } else {
-                oauth::revoke(shared, api, client, request).await
-            }
-        }
+        TOKEN => oauth::token(shared, api, client, request).await,
+        REVOKE => oauth::revoke(shared, api, client, request).await,
+        device::START => device::start(shared, api, client, request).await,
         _ => {
             let Some(rest) = path.strip_prefix("/api/v1/") else {
                 return not_found();

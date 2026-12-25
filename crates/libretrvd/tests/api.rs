@@ -669,6 +669,135 @@ async fn an_app_is_changed_and_its_old_secret_works_for_a_while() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_player_allows_an_app_on_another_device() {
+    let harness = server(true).await;
+    let endpoint = harness.auth_addr();
+    let issued = register(&harness, false).await;
+    let app = App {
+        harness: &harness,
+        id: issued.app.client_id.clone(),
+        secret: issued.secret.unwrap(),
+    };
+    let start = async || {
+        let answer = app
+            .send("/oauth/device_authorization", "scope=profile+stats")
+            .await;
+        assert_eq!(answer.status, 200, "{}", answer.body);
+        let codes = json(&answer);
+        let text = |name: &str| codes[name].as_str().unwrap().to_owned();
+        assert_eq!(text("verification_uri"), format!("{SITE}/oauth/device"));
+        assert_eq!(
+            (&codes["interval"], &codes["expires_in"]),
+            (&json!(5), &json!(600))
+        );
+        (text("device_code"), text("user_code"))
+    };
+    let poll = async |device: &str| {
+        let grant = encoded("urn:ietf:params:oauth:grant-type:device_code");
+        let fields = format!("grant_type={grant}&device_code={device}");
+        app.send("/oauth/token", &fields).await
+    };
+    let error = |answer: &Answer| {
+        assert_eq!(answer.status, 400, "{}", answer.body);
+        json(answer)["error"].as_str().unwrap().to_owned()
+    };
+    for scope in ["", "scope=", "scope=profile+nothing"] {
+        let answer = app.send("/oauth/device_authorization", scope).await;
+        assert_eq!(error(&answer), "invalid_scope", "{scope}");
+    }
+
+    let (device, user) = start().await;
+    assert_eq!(error(&poll("x").await), "invalid_grant");
+    let waiting = poll(&device).await;
+    assert_eq!(error(&waiting), "authorization_pending");
+    assert_eq!(waiting.header("ratelimit-limit"), Some("600"));
+    assert_eq!(error(&poll(&device).await), "slow_down");
+    let used: libretrv_admin::ApiAppUsage =
+        admin(&harness, "api.app_usage", json!({"id": issued.app.id})).await;
+    assert_eq!(
+        (used.days[0].requests, used.days[0].errors),
+        (7, 4),
+        "waiting is no error"
+    );
+
+    // From another site, then signed in, with the code kept on the way.
+    let page = format!("/oauth/device?user_code={user}");
+    let bounced = get_with(endpoint, &page, &[("Sec-Fetch-Site", "cross-site")]).await;
+    let onward = format!("0; url={page}&sent_on=1");
+    assert_eq!(bounced.header("refresh"), Some(onward.as_str()));
+    assert_eq!(bounced.header("access-control-allow-origin"), None);
+    let next = encoded(&format!("user_code={user}"));
+    let mut browser = Browser::new(endpoint);
+    let form = format!("login=zqlogin&password=old+horse+1&next={next}");
+    let signed_in = browser.post("/signin", &form).await;
+    assert_eq!(signed_in.header("location"), Some(page.as_str()));
+    let filled = browser.get(&page).await;
+    assert!(
+        filled.body.contains(&format!("value=\"{user}\"")),
+        "{}",
+        filled.body
+    );
+    assert!(
+        !filled.body.contains("Zq &lt;app&gt;"),
+        "a link alone asks nothing"
+    );
+
+    let typed = format!("user_code={}", user.to_lowercase().replace('-', ""));
+    assert_eq!(browser.post("/oauth/device", &typed).await.status, 403);
+    let asked = browser.submit("/oauth/device", &typed).await;
+    assert_eq!(asked.status, 200);
+    for part in [
+        "Zq &lt;app&gt; asks",
+        "Only go on if you started this yourself",
+        "see_stats",
+        &user,
+    ] {
+        assert!(asked.body.contains(part), "{part}: {}", asked.body);
+    }
+    let nothing = browser
+        .submit("/oauth/device", &format!("{typed}&answer=allow"))
+        .await;
+    assert_eq!(nothing.status, 400);
+    let allow = format!("{typed}&answer=allow&see_profile=1&see_clubs=1");
+    let done = browser.submit("/oauth/device", &allow).await;
+    assert_eq!(
+        (done.status, done.header("location")),
+        (200, None),
+        "{}",
+        done.body
+    );
+    assert_eq!(
+        browser.submit("/oauth/device", &allow).await.status,
+        400,
+        "once"
+    );
+    assert!(browser.get("/").await.body.contains("Zq &lt;app&gt;"));
+
+    // Two more, one refused and one allowed.
+    let (second, user) = start().await;
+    let refuse = format!("user_code={user}&answer=refuse&see_profile=1");
+    assert_eq!(browser.submit("/oauth/device", &refuse).await.status, 200);
+    assert_eq!(error(&poll(&second).await), "access_denied");
+    let (third, user) = start().await;
+    let allow = format!("user_code={user}&answer=allow&see_profile=1&see_clubs=1");
+    assert_eq!(browser.submit("/oauth/device", &allow).await.status, 200);
+    let answer = poll(&third).await;
+    assert_eq!(json(&answer)["scope"], "profile");
+    let (access, _) = tokens(&answer);
+    assert_eq!(app.read("/api/v1/me", &access).await.status, 200);
+    assert_eq!(error(&poll(&third).await), "invalid_grant");
+
+    // Guesses run out, for a right code too. One was noted above for the code used twice.
+    let (_, user) = start().await;
+    for _ in 0..9 {
+        let answer = browser.submit("/oauth/device", "user_code=BCDF-GHJK").await;
+        assert_eq!(answer.status, 400);
+    }
+    let right = format!("user_code={user}");
+    assert_eq!(browser.submit("/oauth/device", &right).await.status, 429);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn each_part_is_switched_alone() {
     let harness = server(true).await;
     let endpoint = harness.auth_addr();
