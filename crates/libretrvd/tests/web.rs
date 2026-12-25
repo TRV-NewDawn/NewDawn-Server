@@ -3154,7 +3154,7 @@ async fn features_are_switched_alone() {
     ] {
         assert_eq!(post(endpoint, path, "").await.status, 404, "{path}");
     }
-    let history = json!({"method": "server.history", "params": {}});
+    let history = json!({"method": "server.history", "params": {"days": 1}});
     let history = serde_json::from_value(history).unwrap();
     assert!(harness.admin().await.call(&history).await.is_ok());
     set(false, &["charts", "app_requests"]).await.unwrap();

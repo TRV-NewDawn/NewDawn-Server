@@ -15,8 +15,8 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use libretrv_admin::{ApiPart, Feature};
 use libretrv_admin::http::{Cache, Method, Request, Response};
+use libretrv_admin::{ApiPart, Feature};
 use libretrv_content::tables::ClubType;
 use libretrv_store::{AccountId, ClubId, Store, StoreError};
 use serde_json::Value;
@@ -45,13 +45,48 @@ const STYLE: &str = concat!(include_str!("../page.css"), include_str!("open.css"
 /// is linked once there is any.
 const PAGES: [(&str, &str, Feature, Option<ApiPart>); 8] = [
     ("/news", "News", Feature::News, None),
-    ("/events", "Events", Feature::Calendar, Some(ApiPart::Events)),
-    ("/leaderboards", "Leaderboards", Feature::Leaderboards, Some(ApiPart::Boards)),
-    ("/winners", "Winners", Feature::Winners, Some(ApiPart::Winners)),
-    ("/players", "Players", Feature::Profiles, Some(ApiPart::Players)),
-    ("/clubs", "Clubs", Feature::ClubPages, Some(ApiPart::ClubList)),
-    ("/market", "Market", Feature::MarketPage, Some(ApiPart::Market)),
-    ("/status", "Status", Feature::StatusPage, Some(ApiPart::Status)),
+    (
+        "/events",
+        "Events",
+        Feature::Calendar,
+        Some(ApiPart::Events),
+    ),
+    (
+        "/leaderboards",
+        "Leaderboards",
+        Feature::Leaderboards,
+        Some(ApiPart::Boards),
+    ),
+    (
+        "/winners",
+        "Winners",
+        Feature::Winners,
+        Some(ApiPart::Winners),
+    ),
+    (
+        "/players",
+        "Players",
+        Feature::Profiles,
+        Some(ApiPart::Players),
+    ),
+    (
+        "/clubs",
+        "Clubs",
+        Feature::ClubPages,
+        Some(ApiPart::ClubList),
+    ),
+    (
+        "/market",
+        "Market",
+        Feature::MarketPage,
+        Some(ApiPart::Market),
+    ),
+    (
+        "/status",
+        "Status",
+        Feature::StatusPage,
+        Some(ApiPart::Status),
+    ),
 ];
 
 /// Whether the page that starts at `home` is on. All that belongs to it asks here: its links, its part of the API, what

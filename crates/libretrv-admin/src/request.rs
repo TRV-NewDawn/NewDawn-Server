@@ -6292,6 +6292,7 @@ mod tests {
             .map(|(request, _)| request.method())
             .collect();
         let expected: BTreeSet<&str> = [
+            "feature.set",
             "account.allow",
             "account.deny",
             "account.allow_pending",

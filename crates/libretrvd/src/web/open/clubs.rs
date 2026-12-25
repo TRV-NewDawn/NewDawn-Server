@@ -75,11 +75,7 @@ pub(super) async fn page(ask: &Ask<'_>, id: &str) -> Result<Page, Response> {
             text(&member["rank"])
         )
     });
-    Ok(view(
-        &club,
-        &rows.collect::<String>(),
-        ask.on("/players"),
-    ))
+    Ok(view(&club, &rows.collect::<String>(), ask.on("/players")))
 }
 
 /// The club `club` with the rows of its members, who are left out when players have no pages.
