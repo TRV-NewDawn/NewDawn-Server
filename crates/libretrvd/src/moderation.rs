@@ -520,6 +520,10 @@ pub(crate) async fn backup(shared: &Shared) -> Result<backup::Written, BackupErr
         Ok(Err(error)) => Some(error.to_string()),
         Err(error) => Some(error.to_string()),
     };
+    if !matches!(written, Ok(Ok(_))) {
+        let failed = libretrv_store::EventKind::BackupFailed;
+        crate::events::record(shared, failed, None, serde_json::json!({})).await;
+    }
     match written {
         Ok(Ok(written)) => {
             info!(

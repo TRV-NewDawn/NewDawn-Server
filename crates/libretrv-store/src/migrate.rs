@@ -81,6 +81,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(57, "0057_mails.sql"),
     migration!(58, "0058_admins.sql"),
     migration!(59, "0059_public_api.sql"),
+    migration!(60, "0060_events.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -212,6 +213,7 @@ mod tests {
                 "cornerstone_slots",
                 "cornerstones",
                 "dead_residents",
+                "events",
                 "friends",
                 "import_staging",
                 "inventory",

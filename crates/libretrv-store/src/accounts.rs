@@ -3,12 +3,14 @@
 use std::fmt;
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::json;
 use time::OffsetDateTime;
 use tracing::{debug, info};
 
 use crate::Store;
 use crate::audit::{self, Actor};
 use crate::error::{Result, StoreError};
+use crate::events::{self, EventKind};
 use crate::ids::AccountId;
 use crate::import::{ImportKind, ImportState};
 use crate::ts::{self, Ts};
@@ -578,6 +580,9 @@ impl Accounts<'_> {
             "already denied"
         };
         audit::note(&tx, actor, "account.deny", &id.audit_target(), outcome)?;
+        if before.allowed {
+            events::record(&tx, EventKind::Denied, Some(id), &json!({}))?;
+        }
         let account = load(&tx, id)?;
         tx.commit()?;
         info!(account = %id, %actor, outcome, "account denied");

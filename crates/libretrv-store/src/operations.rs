@@ -334,6 +334,7 @@ impl Store {
             "DELETE FROM mails WHERE account_id = ?1 AND outcome = 'waiting'",
             [account],
         )?;
+        tx.execute("DELETE FROM events WHERE account_id = ?1", [account])?;
         let mut report = EraseReport::default();
         let columns = account_columns(&tx)?;
         let count = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
@@ -605,7 +606,7 @@ mod tests {
 
     /// What names an account and a player does not download ([`PLAYER_TABLES`]): what others wrote
     /// about it, what names other players, credentials, and copies of what it does download.
-    const KEPT_BACK: [(&str, &str); 27] = [
+    const KEPT_BACK: [(&str, &str); 28] = [
         ("account_notes", "account_id"),
         ("address_bans", "account_id"),
         ("auth_codes", "account_id"),
@@ -616,6 +617,7 @@ mod tests {
         ("club_fixtures", "placed_by"),
         ("club_heroes", "summoner"),
         ("club_zone_builders", "account_id"),
+        ("events", "account_id"),
         ("friends", "account_id"),
         ("friends", "other_id"),
         ("import_staging", "account_id"),

@@ -6,12 +6,14 @@
 use std::fmt;
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::json;
 use time::OffsetDateTime;
 use zeroize::Zeroizing;
 
 use crate::Store;
 use crate::audit::{self, Actor};
 use crate::error::{Result, StoreError};
+use crate::events::{self, EventKind};
 use crate::ids::AccountId;
 use crate::profile::map_account_fk;
 use crate::ts::{self, Ts};
@@ -537,6 +539,11 @@ fn ban_note(id: i64, ends_at: Option<OffsetDateTime>) -> String {
 }
 
 /// Writes one address ban and its audit row on `tx`.
+/// An end as an event has it, null for none.
+fn until(ends_at: Option<OffsetDateTime>) -> Option<String> {
+    ends_at.and_then(|end| ts::format(end).ok())
+}
+
 fn insert_ban(
     tx: &Connection,
     actor: Actor,
@@ -559,6 +566,8 @@ fn insert_ban(
     let id = tx.last_insert_rowid();
     let target = account.map_or_else(|| "server".to_owned(), AccountId::audit_target);
     audit::note(tx, actor, "access.deny", &target, &ban_note(id, ends_at))?;
+    let details = json!({ "network": true, "until": until(ends_at) });
+    events::record(tx, EventKind::Denied, account, &details)?;
     address_ban(tx, id)
 }
 
@@ -632,6 +641,16 @@ impl Moderation<'_> {
             &account.audit_target(),
             &note,
         )?;
+        let kind = match new.kind {
+            SanctionKind::Ban => Some(EventKind::Banned),
+            SanctionKind::Mute => Some(EventKind::Muted),
+            SanctionKind::Trade => Some(EventKind::TradeBlocked),
+            SanctionKind::Kick => None,
+        };
+        if let Some(kind) = kind {
+            let details = json!({ "until": until(ends_at) });
+            events::record(&tx, kind, Some(account), &details)?;
+        }
         let row = tx.query_row(
             &format!("SELECT {SANCTION_COLUMNS} FROM sanctions WHERE id = ?1"),
             [id],
@@ -758,6 +777,8 @@ impl Moderation<'_> {
             &reported.audit_target(),
             &note,
         )?;
+        let details = json!({ "report": id });
+        events::record(&tx, EventKind::PlayerReport, Some(reported), &details)?;
         let row = report(&tx, id)?;
         tx.commit()?;
         Ok(row)

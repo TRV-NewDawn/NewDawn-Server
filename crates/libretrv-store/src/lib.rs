@@ -115,6 +115,7 @@ pub mod cornerstones;
 pub mod devices;
 mod encoding;
 mod error;
+pub mod events;
 pub mod friends;
 mod ids;
 pub mod import;
@@ -159,6 +160,7 @@ pub use cornerstones::{
     Cornerstone, CornerstoneRevision, Cornerstones, SLOT_NAME_MAX, StagedCornerstone,
 };
 pub use error::{ErrorClass, Result, StoreError};
+pub use events::{Event, EventKind, EventPage, Events};
 pub use friends::{FriendRow, Friends, Relation, Removed};
 pub use ids::{AccountId, AreaId, ClubId, ObjectId, WorldId};
 pub use import::{
@@ -425,6 +427,11 @@ impl Store {
     /// The Marketplace's listings ([`market`]).
     pub fn market(&mut self) -> Market<'_> {
         Market { store: self }
+    }
+
+    /// What happened on the server ([`events`]).
+    pub fn events(&mut self) -> Events<'_> {
+        Events { store: self }
     }
 
     /// What strangers see of players ([`visibility`]).

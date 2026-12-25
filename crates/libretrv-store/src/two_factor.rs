@@ -1,9 +1,11 @@
 //! An account's second step after its password (`two_factor`, `recovery_codes`).
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::json;
 use zeroize::Zeroizing;
 
 use crate::auth::{Auth, revoke_all};
+use crate::events::{self, EventKind};
 use crate::ts::{self, Ts};
 use crate::{AccountId, Actor, Result, accounts, audit};
 
@@ -90,6 +92,8 @@ impl Auth<'_> {
         let note = if secret.is_some() { "app" } else { "email" };
         let target = account.audit_target();
         audit::note(&tx, actor, "auth.two_factor_set", &target, note)?;
+        let details = json!({ "now": note });
+        events::record(&tx, EventKind::TwoFactorChanged, Some(account), &details)?;
         tx.commit()?;
         Ok(())
     }
@@ -103,6 +107,8 @@ impl Auth<'_> {
         if had {
             let target = account.audit_target();
             audit::note(&tx, actor, "account.two_factor_off", &target, "")?;
+            let details = json!({ "now": "off" });
+            events::record(&tx, EventKind::TwoFactorChanged, Some(account), &details)?;
         }
         tx.commit()?;
         Ok(had)
@@ -119,6 +125,8 @@ impl Auth<'_> {
         replace_codes(&tx, account, codes)?;
         let target = account.audit_target();
         audit::note(&tx, actor, "auth.recovery_codes", &target, "")?;
+        let details = json!({ "now": "codes" });
+        events::record(&tx, EventKind::TwoFactorChanged, Some(account), &details)?;
         tx.commit()?;
         Ok(())
     }
