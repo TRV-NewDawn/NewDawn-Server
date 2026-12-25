@@ -518,7 +518,7 @@ async fn sign_ins_end_with_the_password_a_revoke_and_a_deny() {
     assert!(page.contains("class=\"plate in\""), "{page}");
     assert!(page.contains("now in the hub"), "{page}");
     assert!(
-        page.contains("<td data-label=\"What\">The game, ends <time"),
+        page.contains("<td data-label=\"What\"><span>The game, ends <time"),
         "{page}"
     );
     for (fields, field) in [
