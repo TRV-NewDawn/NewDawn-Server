@@ -71,13 +71,16 @@ impl std::fmt::Debug for AuthSettings {
 }
 
 impl Default for AuthSettings {
-    /// Glyph mode, for tests.
+    /// Glyph mode with every feature, for tests.
     fn default() -> Self {
         let config = AuthConfig {
             mode: AuthMode::Glyph,
             ..AuthConfig::default()
         };
-        Self::from_parts(&config, None)
+        Self {
+            features: libretrv_admin::Feature::ALL.to_vec(),
+            ..Self::from_parts(&config, None)
+        }
     }
 }
 

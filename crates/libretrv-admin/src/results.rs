@@ -2564,6 +2564,9 @@ pub struct SanctionInfo {
     /// Who made it (`uid 1000`, `account 3`, `admin Rick`), when known.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub author: Option<String>,
+    /// What its player reads of why, when anything.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told: Option<String>,
 }
 
 /// Result of `account.ban`, `account.mute` and `account.trade_block`.

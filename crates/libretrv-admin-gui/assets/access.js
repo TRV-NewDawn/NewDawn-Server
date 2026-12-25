@@ -1,7 +1,7 @@
 // Who gets in: sign-ups and the players waiting, codes, blocked addresses and the logins that hold.
 import {
   WHY,
-  META, action, actions, activity, can, duration, el, facts, field, form, link, load, nameOf, notice, number, page, people, playerLink, plural, quick, read, refresh, secret, section, table, tag, when,
+  META, action, actions, activity, can, duration, el, empty, facts, field, form, link, load, nameOf, notice, number, page, people, playerLink, plural, quick, read, refresh, secret, section, table, tag, when, words,
 } from './ui.js';
 import { bannedMods, discordApp, nextBuild, pagePlaces, sitePages } from './pages.js';
 import { openSetup, ready } from './setup.js';
@@ -11,6 +11,7 @@ const CODE_USES_MAX = 1000;
 const CODE_DAYS_MAX = 365;
 const NOTE_MAX = 64;
 const REASON_MAX = 200;
+const REPLY_MAX = 300;
 const NAME_MAX = 64;
 const STACKS_MAX = 10;
 
@@ -511,19 +512,19 @@ function partTable({ parts }, again) {
   });
 }
 
-function appTable({ apps }, again, change) {
+function appTable({ apps }, again, change, nameOfId) {
   return table({
     rows: apps, filter: true, none: 'No apps yet. The ones you register show up here.',
     columns: [
       { title: 'App', main: true, value: (a) => a.name },
-      { title: 'State', value: (a) => (a.on ? tag('on', 'in') : tag('off')) },
+      { title: 'State', value: (a) => el('span', {}, a.on ? tag('on', 'in') : tag('off'), a.verified ? ' verified' : null) },
+      { title: 'Made by', value: (a) => (a.owner ? playerLink(nameOfId(a.owner)) : 'the admins') },
       { title: 'client_id', whole: true, value: (a) => el('code', {}, a.client_id) },
       { title: 'May ask for', value: (a) => a.scopes.join(', ') },
-      { title: 'Goes back to', value: (a) => a.redirects.join(', ') },
       { title: 'Players', value: (a) => number(a.players) },
-      { title: 'Limit', value: (a) => (a.per_minute ? `${number(a.per_minute)} a minute` : 'usual') },
-      { title: 'Old secret works until', value: (a) => (a.old_secret_until ? when(a.old_secret_until) : 'no old one') },
-    ],
+      apps.some((a) => a.per_minute) ? { title: 'Limit', value: (a) => (a.per_minute ? `${number(a.per_minute)} a minute` : 'usual') } : null,
+      apps.some((a) => a.old_secret_until) ? { title: 'Old secret works until', value: (a) => (a.old_secret_until ? when(a.old_secret_until) : 'no old one') } : null,
+    ].filter(Boolean),
     buttons: (a) => [
       can('api.app_edit') ? el('button', { type: 'button', class: 'quiet', onclick: () => change(a) }, 'Change') : null,
       quick({
@@ -549,6 +550,11 @@ function appChange(a, scopes, again) {
       title: 'Its limit', text: 'How often it may ask for one player\'s data.', method: 'api.app_limit', fixed: { id: a.id }, submit: 'Save',
       fields: [{ name: 'per_minute', type: 'int', label: 'Requests a minute', optional: true, min: 1, max: PER_MINUTE_MAX, value: a.per_minute || undefined, help: 'Leave it empty for the usual limit.' }],
       done: () => `The limit of ${a.name} is saved.`, then: again,
+    },
+    {
+      title: a.verified ? 'Take back verified' : 'Verify', method: 'api.app_verify', fixed: { id: a.id, verified: !a.verified },
+      text: a.verified ? 'Players no longer read that you know who makes it.' : 'Players read that you know who makes it, when it asks for their data.',
+      done: () => (a.verified ? `${a.name} is no longer verified.` : `${a.name} is verified.`), then: again,
     },
     a.public ? null : {
       title: 'New secret', text: old ? 'Makes another secret. The one before the last still works for now.' : 'Makes another secret.', method: 'api.app_secret', fixed: { id: a.id }, submit: 'Make a new secret',
@@ -609,20 +615,59 @@ function appForm(scopes, again, now) {
   };
 }
 
+function openRequest(r, nameOfId, again) {
+  const owner = nameOfId(r.account.id);
+  const answer = (approve, title, text, kind) => ({
+    title, text, method: 'api.request_answer', fixed: { id: r.id, approve }, kind,
+    fields: [{ name: 'text', label: 'What they read', optional: true, max: REPLY_MAX, help: 'On the developer page of the website. Your name is not shown.' }],
+    done: () => (approve ? `${r.name} is registered.` : `${r.name} is refused.`), then: again,
+  });
+  return section({ title: r.name, text: r.about }, facts([
+    ['Asked by', playerLink(owner)], ['When', when(r.created_at)], ['Its page', r.homepage || 'none'], ['Goes back to', r.redirects.join(', ')],
+    ['Asks for', r.scopes.join(', ')], ['Keeps a secret', r.public ? 'no, it runs on players\' devices' : 'yes, which its player makes on the website'],
+  ]), actions(
+    answer(true, 'Approve', 'Registers it as asked. It can ask players for their data at once.'),
+    answer(false, 'Refuse', 'They can ask again.', 'quiet')));
+}
+
+function doneRequests(rows, nameOfId) {
+  return table({
+    rows, filter: true, none: 'No request has an answer yet.',
+    columns: [
+      { title: 'App', main: true, value: (r) => r.name },
+      { title: 'By', value: (r) => playerLink(nameOfId(r.account.id)) },
+      { title: 'Asked', value: (r) => when(r.created_at) },
+      { title: 'Answer', value: (r) => words(r.state) },
+      { title: 'They read', value: (r) => r.reply || null },
+      { title: 'Answered by', value: (r) => (r.answered_by || '').replace(/^admin /, '') || null },
+    ],
+  });
+}
+
+function requestList([rows, nameOfId], again) {
+  const open = rows.filter((r) => r.state === 'open');
+  const done = rows.filter((r) => r.state !== 'open').reverse();
+  return el('div', { class: 'page' },
+    open.length ? open.map((r) => openRequest(r, nameOfId, again)) : empty('No request is open. Players ask on the developer page of the website.'),
+    done.length ? doneRequests(done, nameOfId) : null);
+}
+
 function apps() {
   const state = live(() => read('api.status'), (status) => apiSwitch(status, () => state.again()));
   const parts = live(() => read('api.status'), (status) => partTable(status, () => parts.again()));
   const editor = el('div');
-  const list = live(() => read('api.status'), (status) => appTable(status, () => list.again(), (app) => {
+  const list = live(() => Promise.all([read('api.status'), names()]), ([status, nameOfId]) => appTable(status, () => list.again(), (app) => {
     editor.replaceChildren(appChange(app, status.parts.filter((part) => part.scope), () => list.again()));
     editor.scrollIntoView({ block: 'nearest' });
     editor.querySelector('input')?.focus();
-  }));
+  }, nameOfId));
+  const requests = can('api.requests') ? live(() => Promise.all([read('api.requests', { all: true }), names()]), (got) => requestList(got, () => { requests.again(); list.again(); })) : null;
   return frame('apps', 'Programs can read data from this server, and a player\'s own data once that player allows it.',
     section({ title: 'API' }, state.node),
     section({ title: 'Parts', text: 'Each part can be off alone while the API is on.' }, parts.node),
     section({ title: 'Apps', text: 'Only an app registered here can ask players for their data.' }, list.node),
     editor,
+    can('api.requests') ? section({ title: 'Requests', text: 'Apps that players asked for on the website.' }, requests.node) : null,
     can('api.app_add') ? section({ title: 'Register an app' }, load(() => read('api.status'), ({ parts: all }) => form(appForm(all.filter((part) => part.scope), () => list.again())))) : null);
 }
 
@@ -644,5 +689,8 @@ export const places = [
   { title: 'Sign a player out', words: 'logout log out revoke tickets sessions logins', href: '#/access/logins', method: 'auth.revoke' },
   { title: 'Let in a Glyph account', words: 'allow list whitelist add account', href: '#/access/logins', method: 'account.allow' },
   { title: 'Turn the API on or off', words: 'http json data leaderboards developers', href: '#/access/apps', method: 'api.set' },
+  { title: 'Requests for an app', words: 'developer ask approve refuse oauth api third party', href: '#/access/apps', method: 'api.requests' },
+  { title: 'Answer a request for an app', words: 'developer approve refuse', href: '#/access/apps', method: 'api.request_answer' },
+  { title: 'Verify an app', words: 'developer trusted mark known maker', href: '#/access/apps', method: 'api.app_verify' },
   { title: 'Register an app', words: 'oauth api client id secret developer third party', href: '#/access/apps', method: 'api.app_add' },
 ];

@@ -24,6 +24,7 @@ impl Backend {
             on: shared.feature_switched(*feature),
             works: shared.feature_on(*feature),
             needs: feature.needs().iter().copied().map(need).collect(),
+            methods: feature.methods().iter().map(ToString::to_string).collect(),
             switch: None,
         });
         // These were switched before there was a list, each by a method of its own.
@@ -62,6 +63,7 @@ impl Backend {
                     on,
                     works,
                     needs,
+                    methods: Vec::new(),
                     switch: Some(switch.to_owned()),
                 },
             );

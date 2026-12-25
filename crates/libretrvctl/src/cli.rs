@@ -316,6 +316,19 @@ pub enum Command {
 pub enum ServerCommand {
     /// Show how busy the world thread was since trvd started, and on what; it only reads.
     Metrics,
+    /// Show players, sign-ups, money and load day by day; it only reads.
+    History {
+        /// How many days back, today among them: 1 to 365.
+        #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u16).range(1..=365))]
+        days: u16,
+    },
+    /// Show where credits, cubits and flux came from and went, and the days on which a source moved
+    /// far more than usual; it only reads.
+    Money {
+        /// How many days back, today among them: 1 to 90.
+        #[arg(long, default_value_t = 7, value_parser = clap::value_parser!(u16).range(1..=90))]
+        days: u16,
+    },
     /// Read trvd.yaml and the data files of world.data_dir again. The keys that may change live
     /// take effect (access.allowed_cidrs, admin.chat_accounts, store.item_log_days,
     /// world.chaos_forge_event, world.data_dir). The others are listed as taking a restart. The
@@ -483,6 +496,9 @@ pub enum ModCommand {
         /// Minutes it lasts; for good without.
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..=i64::from(libretrv_admin::SANCTION_MINUTES_MAX)))]
         minutes: Option<u32>,
+        /// What the player reads of why on the account page, quoted; without, no reason.
+        #[arg(long)]
+        told: Option<String>,
     },
     /// Lift an account's bans.
     Unban {
@@ -536,6 +552,23 @@ pub enum ModCommand {
         /// Resolved ones too.
         #[arg(long)]
         all: bool,
+    },
+    /// List what banned players wrote about their bans, those without a reply (or all).
+    Appeals {
+        /// Answered ones too.
+        #[arg(long)]
+        all: bool,
+    },
+    /// Reply to an appeal; its player reads it on the account page and by mail.
+    Answer {
+        /// The appeal's id.
+        id: u64,
+        /// The reply, quoted.
+        #[arg(long)]
+        text: String,
+        /// End the ban now.
+        #[arg(long)]
+        lift: bool,
     },
     /// Close a spam report with what came of it.
     Resolve {
@@ -617,6 +650,9 @@ pub enum ModCommand {
         /// Minutes it lasts; for good without.
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..=i64::from(libretrv_admin::SANCTION_MINUTES_MAX)))]
         minutes: Option<u32>,
+        /// What the player reads of why on the account page, quoted; without, no reason.
+        #[arg(long)]
+        told: Option<String>,
     },
     /// Lift an account's trade blocks.
     TradeUnblock {
@@ -1697,6 +1733,36 @@ pub enum ApiCommand {
         #[arg(value_name = "PART", value_parser = quiet::<ApiPart>())]
         parts: Vec<ApiPart>,
     },
+    /// List the apps that players asked for on the website, those without an answer (or all).
+    Requests {
+        /// Answered ones too.
+        #[arg(long)]
+        all: bool,
+    },
+    /// Register an app as its player asked; the player makes its secret on the website.
+    Approve {
+        /// The request's id.
+        id: u64,
+        /// What the player reads, quoted.
+        #[arg(long)]
+        text: Option<String>,
+    },
+    /// Refuse an app that a player asked for.
+    Refuse {
+        /// The request's id.
+        id: u64,
+        /// What the player reads, quoted.
+        #[arg(long)]
+        text: Option<String>,
+    },
+    /// Tell players that the admins know an app's maker.
+    Verify {
+        /// The app's id.
+        id: i64,
+        /// Take it back.
+        #[arg(long)]
+        off: bool,
+    },
     /// Register an app; its secret is shown this once.
     Add {
         /// Its name, which players see.
@@ -1981,6 +2047,18 @@ pub enum AccountCommand {
         /// Local account id or display name.
         #[arg(value_parser = quiet::<AccountRef>())]
         account: AccountRef,
+    },
+    /// Show what happened to an account, the newest first: bans, notes, reports, admin actions, trades and rare drops.
+    Timeline {
+        /// Local account id or display name.
+        #[arg(value_parser = quiet::<AccountRef>())]
+        account: AccountRef,
+        /// Show instead where and how its player signed in, and what it changed of its security.
+        #[arg(long)]
+        sign_ins: bool,
+        /// How many entries, 1 to 200.
+        #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=200))]
+        limit: u32,
     },
     /// Allow a Glyph account to log in; creates its local account on first use.
     Allow {

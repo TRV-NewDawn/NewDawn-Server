@@ -4,15 +4,20 @@
 
 pub mod access;
 pub mod api;
+pub mod app_requests;
+pub mod appeals;
 pub mod bench;
 pub mod client;
 pub mod feature;
 pub mod grants;
+pub mod history;
 pub mod http;
+pub mod money;
 pub mod operations;
 pub mod request;
 pub mod results;
 pub mod server;
+pub mod timeline;
 pub mod types;
 pub mod wire;
 
@@ -37,6 +42,7 @@ pub use grants::{
     GearType, GemAbility, GemElement, GemShorthand, GemSize, MAX_GEM_ABILITY_CHARS, RARITY_NAMES,
     StatGiven, StatName, parse_rarity,
 };
+pub use history::{HISTORY_DAYS_MAX, HistoryParams};
 pub use request::{
     AUDIT_TAIL_MAX, AccountAllowParams, AccountCollectionsParams, AccountParams,
     AccountPrivilegeParams, AccountResetProfileParams, AllowPendingParams, AuditTailParams,

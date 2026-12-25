@@ -340,6 +340,7 @@ fn blocked_account_gets_cs_text() {
         channel: None,
         reason: "scam",
         ends_at: None,
+        told: None,
     };
     (f.store.moderation())
         .sanction(Actor::server(), alice, &block)

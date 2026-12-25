@@ -109,6 +109,10 @@ pub struct App {
     pub players: u32,
     /// Its own limit of requests a minute for one player.
     pub per_minute: Option<u32>,
+    /// The player it was made for.
+    pub owner: Option<AccountId>,
+    /// Whether the admins vouch for its maker.
+    pub verified: bool,
 }
 
 /// What a player allowed an app.
@@ -206,7 +210,7 @@ pub(crate) fn words(text: &str) -> Vec<String> {
         .collect()
 }
 
-fn list(text: &str) -> rusqlite::Result<Vec<String>> {
+pub(crate) fn list(text: &str) -> rusqlite::Result<Vec<String>> {
     serde_json::from_str(text).map_err(|error| {
         rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(error))
     })
@@ -215,7 +219,7 @@ fn list(text: &str) -> rusqlite::Result<Vec<String>> {
 const APP_COLUMNS: &str =
     "a.id, a.client_id, a.name, a.about, a.homepage, a.secret_hash, a.redirects, a.scopes,
      a.created_at, a.disabled_at, (SELECT count(*) FROM oauth_grants g WHERE g.app_id = a.id),
-     a.per_minute, a.old_secret_hash, a.old_secret_until";
+     a.per_minute, a.old_secret_hash, a.old_secret_until, a.owner_id, a.verified";
 
 fn app_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<App> {
     let old: Option<[u8; 32]> = row.get(12)?;
@@ -234,6 +238,8 @@ fn app_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<App> {
         disabled_at: row.get::<_, Option<Ts>>(9)?.map(|ts| ts.0),
         players: row.get(10)?,
         per_minute: row.get(11)?,
+        owner: row.get(14)?,
+        verified: row.get(15)?,
     })
 }
 
@@ -368,7 +374,7 @@ pub(crate) fn withdraw_all(conn: &Connection, account: AccountId) -> Result<usiz
     Ok(conn.execute("DELETE FROM oauth_grants WHERE account_id = ?1", [account])?)
 }
 
-fn check_app(app: &NewApp<'_>) -> Result<()> {
+pub(crate) fn check_app(app: &NewApp<'_>) -> Result<()> {
     check_text("an app's name", app.name, APP_NAME_MAX)?;
     check_text("what an app is for", app.about, APP_ABOUT_MAX)?;
     for address in app.redirects.iter().map(String::as_str).chain(app.homepage) {
@@ -385,6 +391,35 @@ fn check_app(app: &NewApp<'_>) -> Result<()> {
         ));
     }
     Ok(())
+}
+
+/// Registers `app` for `owner`, audited as `api.app_add`, in the caller's transaction.
+pub(crate) fn insert_app(
+    conn: &Connection,
+    actor: Actor,
+    app: &NewApp<'_>,
+    owner: Option<AccountId>,
+) -> Result<App> {
+    check_app(app)?;
+    conn.execute(
+        "INSERT INTO oauth_apps (client_id, name, about, homepage, secret_hash, redirects, scopes, created_at, owner_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        params![
+            app.client_id,
+            app.name,
+            app.about,
+            app.homepage,
+            app.secret,
+            json(app.redirects)?,
+            json(app.scopes)?,
+            Ts(ts::now()),
+            owner
+        ],
+    )?;
+    let made = app_by_id(conn, conn.last_insert_rowid())?;
+    let note = format!("{}: {}", made.name, made.scopes.join(" "));
+    audit::note(conn, actor, "api.app_add", &target(made.id), &note)?;
+    Ok(made)
 }
 
 fn no_more() -> StoreError {
@@ -475,7 +510,7 @@ fn narrow_app(conn: &Connection, app: i64, kept: &[String]) -> Result<()> {
     Ok(())
 }
 
-fn json(list: &[String]) -> Result<String> {
+pub(crate) fn json(list: &[String]) -> Result<String> {
     serde_json::to_string(list).map_err(|error| StoreError::Corrupt(error.to_string()))
 }
 
@@ -502,27 +537,25 @@ impl OAuth<'_> {
 
     /// Registers `app`, audited as `api.app_add`.
     pub fn add_app(&mut self, actor: Actor, app: &NewApp<'_>) -> Result<App> {
-        check_app(app)?;
         let tx = self.store.conn.transaction()?;
-        tx.execute(
-            "INSERT INTO oauth_apps (client_id, name, about, homepage, secret_hash, redirects, scopes, created_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
-            params![
-                app.client_id,
-                app.name,
-                app.about,
-                app.homepage,
-                app.secret,
-                json(app.redirects)?,
-                json(app.scopes)?,
-                Ts(ts::now())
-            ],
-        )?;
-        let made = app_by_id(&tx, tx.last_insert_rowid())?;
-        let note = format!("{}: {}", made.name, made.scopes.join(" "));
-        audit::note(&tx, actor, "api.app_add", &target(made.id), &note)?;
+        let made = insert_app(&tx, actor, app, None)?;
         tx.commit()?;
         Ok(made)
+    }
+
+    /// Marks app `id` as one whose maker the admins vouch for, or not, audited as `api.app_verify`.
+    pub fn verify_app(&mut self, actor: Actor, id: i64, verified: bool) -> Result<App> {
+        let tx = self.store.conn.transaction()?;
+        app_by_id(&tx, id)?;
+        tx.execute(
+            "UPDATE oauth_apps SET verified = ?2 WHERE id = ?1",
+            params![id, verified],
+        )?;
+        let note = if verified { "verified" } else { "not verified" };
+        audit::note(&tx, actor, "api.app_verify", &target(id), note)?;
+        let app = app_by_id(&tx, id)?;
+        tx.commit()?;
+        Ok(app)
     }
 
     /// Switches app `id` on or off, audited as `api.app_switch`. Off, its codes and tokens end.
@@ -978,6 +1011,7 @@ mod tests {
             channel: None,
             reason: "zq",
             ends_at: None,
+            told: None,
         };
         (store.moderation().sanction(admin(), player, &ban)).unwrap();
         assert_eq!((held(&mut store), score(&mut store)), (None, 0));

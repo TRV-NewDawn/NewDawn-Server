@@ -86,6 +86,7 @@ pub(crate) fn parse(name: &str, args: &str) -> Option<Result<Request, &'static s
                 account,
                 reason,
                 minutes,
+                told: None,
             };
             if name == "ban" {
                 Request::AccountBan(params)

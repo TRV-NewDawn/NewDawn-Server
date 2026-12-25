@@ -101,9 +101,55 @@ features! {
     /// Events for the Discord bot.
     DiscordBot, "discord_bot", "Discord bot",
         "Tells the Discord bot what happens on the server, for its alerts to staff.", [Need::Api, Need::Feed];
+    /// Appeals of banned players.
+    Appeals, "appeals", "Appeals",
+        "Banned players read why on the account page and can write one appeal, which you answer in the inbox.", [Need::Site];
+    /// Players' requests for an app of the HTTP API.
+    AppRequests, "app_requests", "App requests",
+        "Players ask for an app of the HTTP API on the account page, and you approve or refuse it.", [Need::Site, Need::Api];
+    /// The charts of the admin page.
+    Charts, "charts", "Charts",
+        "Draws players, sign-ups, money and load over time in the admin page.", [];
+    /// The watch over money.
+    MoneyWatch, "money_watch", "Money watch",
+        "Shows where credits, cubits and flux come from and go, and the days that stand out.", [];
+    /// A player's timeline.
+    Timeline, "timeline", "Player timeline",
+        "Lists what happened to a player by time, in the admin page.", [];
     /// The load test.
     LoadTest, "load_test", "Load test",
         "Admins fill a world with test players to see how many it bears.", [];
+}
+
+impl Feature {
+    /// The admin methods that are refused while it is off.
+    pub fn methods(self) -> &'static [&'static str] {
+        match self {
+            Self::BugReports => &["bugs.list", "bugs.show", "bugs.set", "bugs.delete"],
+            Self::ModBans => &["mods.banned", "mods.ban", "mods.allow"],
+            Self::Appeals => &["appeals.list", "appeals.answer"],
+            Self::AppRequests => &["api.requests", "api.request_answer"],
+            Self::Charts => &["server.history"],
+            Self::MoneyWatch => &["economy.watch"],
+            Self::Timeline => &["account.timeline", "account.sign_ins"],
+            // bench.stop stays, for a test that runs when it is switched off.
+            Self::LoadTest => &["bench.set"],
+            Self::NameChange
+            | Self::Devices
+            | Self::DeviceMails
+            | Self::DataDownload
+            | Self::AccountDeletion
+            | Self::Themes
+            | Self::LauncherAccount
+            | Self::DiscordBot => &[],
+        }
+    }
+
+    /// The feature that the admin method `method` belongs to.
+    pub fn of_method(method: &str) -> Option<Self> {
+        let mut all = Self::ALL.iter().copied();
+        all.find(|feature| feature.methods().contains(&method))
+    }
 }
 
 impl fmt::Display for Feature {
@@ -174,6 +220,9 @@ pub struct FeatureInfo {
     pub works: bool,
     /// What it needs.
     pub needs: Vec<FeatureNeed>,
+    /// The admin methods that are refused while it is off.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub methods: Vec<String>,
     /// The method that switches it when `feature.set` does not.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub switch: Option<String>,
@@ -196,6 +245,13 @@ mod tests {
             assert_eq!(feature.name().parse::<Feature>().unwrap(), *feature);
         }
         assert!("nothing".parse::<Feature>().is_err());
+    }
+
+    #[test]
+    fn its_methods_are_there() {
+        for method in Feature::ALL.iter().flat_map(|feature| feature.methods()) {
+            assert!(crate::request::METHODS.contains(method), "{method}");
+        }
     }
 
     #[test]

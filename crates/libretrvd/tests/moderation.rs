@@ -65,6 +65,7 @@ async fn login_checks_bans_and_motd() {
             account: account(alpha),
             reason: "spam".to_owned(),
             minutes: Some(60),
+            told: None,
         }))
         .await
         .unwrap();
@@ -295,6 +296,7 @@ async fn sanctions_in_force_are_listed_and_lifted() {
         account: account(alpha),
         reason: "cheating".to_owned(),
         minutes: None,
+        told: None,
     });
     let ban: Sanctioned = admin.call_as(&ban).await.unwrap();
 
@@ -588,6 +590,7 @@ async fn a_cheating_client_is_listed_until_reviewed() {
         account: account(alpha),
         reason: "cheats".to_owned(),
         minutes: None,
+        told: None,
     });
     let _: Sanctioned = admin.call_as(&ban).await.unwrap();
     let list = watched(&mut admin, false).await;

@@ -41,8 +41,8 @@ pub const GIFT_ALL_ACTION: &str = "claims.grant_all";
 /// The tables whose rows an erasure keeps under the account's id: append-only ledgers, and the
 /// clubs' records of their members (`club_` tables).
 const KEPT: [&str; 3] = ["wallet_ledger", "trade_log", "market_log"];
-/// The columns never exported: a login's password hash.
-const SECRET_COLUMNS: [&str; 1] = ["password_hash"];
+/// The columns never exported: a login's password hash and an app's secrets.
+const SECRET_COLUMNS: [&str; 3] = ["password_hash", "secret_hash", "old_secret_hash"];
 /// The column of a setup code's account, a credential of that account alone: an erasure deletes
 /// the code rather than empty it (its kind needs the account).
 const SETUP_CODE_ACCOUNT: (&str, &str) = ("auth_codes", "account_id");
@@ -60,11 +60,13 @@ const SECRET_TABLES: [&str; 8] = [
 ];
 /// What a player downloads of its own account ([`Store::export_for_player`]): each table, the
 /// column naming the account, and a column naming another player, which is left out.
-const PLAYER_TABLES: [(&str, &str, Option<&str>); 32] = [
+const PLAYER_TABLES: [(&str, &str, Option<&str>); 34] = [
     ("account_deletions", "account_id", None),
     ("account_emails", "account_id", None),
     ("account_entitlements", "account_id", None),
     ("account_logins", "account_id", None),
+    ("app_requests", "account_id", Some("answered_by")),
+    ("appeals", "account_id", Some("answered_by")),
     ("board_scores", "account_id", None),
     ("characters", "account_id", None),
     ("claims", "account_id", None),
@@ -670,7 +672,7 @@ mod tests {
 
     /// What names an account and a player does not download ([`PLAYER_TABLES`]): what others wrote
     /// about it, what names other players, credentials, and copies of what it does download.
-    const KEPT_BACK: [(&str, &str); 30] = [
+    const KEPT_BACK: [(&str, &str); 31] = [
         ("account_notes", "account_id"),
         ("address_bans", "account_id"),
         ("auth_codes", "account_id"),
@@ -689,6 +691,7 @@ mod tests {
         ("kept_sign_ins", "account_id"),
         ("known_devices", "account_id"),
         ("market_listings", "buyer"),
+        ("oauth_apps", "owner_id"),
         ("password_resets", "account_id"),
         ("profile_snapshots", "account_id"),
         ("recovery_codes", "account_id"),

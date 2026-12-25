@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 201] = [
+pub const METHODS: [&str; 210] = [
     "status",
     "server.metrics",
     "server.net",
@@ -321,6 +321,15 @@ pub const METHODS: [&str; 201] = [
     "server.health",
     "account.about",
     "signups.numbers",
+    "server.history",
+    "account.timeline",
+    "account.sign_ins",
+    "appeals.list",
+    "appeals.answer",
+    "economy.watch",
+    "api.requests",
+    "api.request_answer",
+    "api.app_verify",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
@@ -1167,6 +1176,42 @@ pub enum Request {
     /// [`CommandReply`](crate::results::CommandReply).
     #[serde(rename = "player.command")]
     PlayerCommand(PlayerCommandParams),
+    /// `server.history`: players, sign-ups, money and load over time; returns
+    /// [`ServerHistory`](crate::history::ServerHistory).
+    #[serde(rename = "server.history")]
+    ServerHistory(crate::history::HistoryParams),
+    /// `account.timeline`: what happened to an account, by time: sanctions, notes, reports, audit rows, trades and
+    /// events; returns [`Timeline`](crate::timeline::Timeline).
+    #[serde(rename = "account.timeline")]
+    AccountTimeline(crate::timeline::TimelineParams),
+    /// `account.sign_ins`: where and how the player of an account signed in, and what it changed of its security, by time;
+    /// returns [`Timeline`](crate::timeline::Timeline).
+    #[serde(rename = "account.sign_ins")]
+    AccountSignIns(crate::timeline::SignInsParams),
+    /// `appeals.list`: what banned players wrote about their bans; returns a list of
+    /// [`AppealInfo`](crate::appeals::AppealInfo).
+    #[serde(rename = "appeals.list")]
+    AppealsList(crate::appeals::AppealsListParams),
+    /// `appeals.answer`: reply to an appeal, which its player reads on the account page and by mail, and lift the ban or keep it;
+    /// returns [`AppealAnswered`](crate::appeals::AppealAnswered).
+    #[serde(rename = "appeals.answer")]
+    AppealsAnswer(crate::appeals::AppealAnswerParams),
+    /// `economy.watch`: where credits, cubits and flux came from and went over the last days, and the days on which
+    /// a source moved far more than usual; returns [`MoneyWatch`](crate::money::MoneyWatch).
+    #[serde(rename = "economy.watch")]
+    EconomyWatch(crate::money::MoneyWatchParams),
+    /// `api.requests`: the apps players asked for; returns a list of
+    /// [`AppRequestInfo`](crate::app_requests::AppRequestInfo).
+    #[serde(rename = "api.requests")]
+    ApiRequests(crate::app_requests::ApiRequestsParams),
+    /// `api.request_answer`: register the app a player asked for, or refuse it; returns
+    /// [`AppRequestInfo`](crate::app_requests::AppRequestInfo).
+    #[serde(rename = "api.request_answer")]
+    ApiRequestAnswer(crate::app_requests::ApiRequestAnswerParams),
+    /// `api.app_verify`: mark an app as one whose maker the admins know, or not; returns
+    /// [`ApiApp`](crate::ApiApp).
+    #[serde(rename = "api.app_verify")]
+    ApiAppVerify(crate::app_requests::ApiAppVerifyParams),
     /// `signups.numbers`: how many people signed up in each of the last weeks and how far they came;
     /// returns [`SignupNumbers`](crate::results::SignupNumbers).
     #[serde(rename = "signups.numbers")]
@@ -1450,6 +1495,10 @@ pub struct BanParams {
     /// Minutes it lasts, 1 to [`SANCTION_MINUTES_MAX`]; for good when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minutes: Option<u32>,
+    /// What the player reads of why on the account page, at most [`SANCTION_REASON_MAX`] characters; it is told of no
+    /// reason when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told: Option<String>,
 }
 
 /// A kind of chat a mute covers.
@@ -3836,6 +3885,15 @@ impl Request {
             Self::AccessUndeny(_) => "access.undeny",
             Self::AccessDenied(_) => "access.denied",
             Self::PlayerCommand(_) => "player.command",
+            Self::ServerHistory(_) => "server.history",
+            Self::AccountTimeline(_) => "account.timeline",
+            Self::AccountSignIns(_) => "account.sign_ins",
+            Self::AppealsList(_) => "appeals.list",
+            Self::AppealsAnswer(_) => "appeals.answer",
+            Self::EconomyWatch(_) => "economy.watch",
+            Self::ApiRequests(_) => "api.requests",
+            Self::ApiRequestAnswer(_) => "api.request_answer",
+            Self::ApiAppVerify(_) => "api.app_verify",
             Self::SignupsNumbers => "signups.numbers",
             Self::AccountAbout(_) => "account.about",
             Self::ServerHealth(_) => "server.health",
@@ -3928,11 +3986,20 @@ impl Request {
             | Self::BackupsRead(_)
             | Self::ServerHealth(_)
             | Self::AccountAbout(_)
+            | Self::ServerHistory(_)
+            | Self::AccountTimeline(_)
+            | Self::AccountSignIns(_)
+            | Self::AppealsList(_)
+            | Self::EconomyWatch(_)
+            | Self::ApiRequests(_)
             | Self::SignupsNumbers
             | Self::InviteList => false,
             Self::ImportApply(params) => !params.dry_run,
             Self::GearRestat(params) => params.apply,
             Self::AccountAllow(_)
+            | Self::AppealsAnswer(_)
+            | Self::ApiRequestAnswer(_)
+            | Self::ApiAppVerify(_)
             | Self::AccountDeny(_)
             | Self::AccountAllowPending(_)
             | Self::AccountResetProfile(_)
@@ -4078,6 +4145,25 @@ impl Request {
                 "days must be at least {RECLAIM_DAYS_MIN}"
             ))),
             Self::AccountBan(BanParams {
+                told: Some(told), ..
+            })
+            | Self::AccountTradeBlock(BanParams {
+                told: Some(told), ..
+            }) if check_reason("told", told).is_err() => check_reason("told", told),
+            Self::AppealsAnswer(params) => check_reply(&params.text),
+            Self::ApiRequestAnswer(crate::app_requests::ApiRequestAnswerParams {
+                text: Some(text),
+                ..
+            }) if text.trim().is_empty()
+                || text.chars().count() > crate::app_requests::REQUEST_REPLY_MAX
+                || text.chars().any(char::is_control) =>
+            {
+                Err(InvalidValue::new(format!(
+                    "a reply is 1 to {} characters, on one line",
+                    crate::app_requests::REQUEST_REPLY_MAX
+                )))
+            }
+            Self::AccountBan(BanParams {
                 reason, minutes, ..
             })
             | Self::AccountTradeBlock(BanParams {
@@ -4104,6 +4190,30 @@ impl Request {
                 InvalidValue::new("a command line starts with '!' (!help lists them)"),
             ),
             Self::ReportsResolve(params) => check_reason("outcome", &params.outcome),
+            Self::AccountTimeline(crate::timeline::TimelineParams {
+                limit: Some(limit), ..
+            })
+            | Self::AccountSignIns(crate::timeline::SignInsParams {
+                limit: Some(limit), ..
+            }) if !(1..=crate::timeline::TIMELINE_MAX).contains(limit) => Err(InvalidValue::new(
+                format!("limit must be 1 to {}", crate::timeline::TIMELINE_MAX),
+            )),
+            Self::EconomyWatch(params)
+                if !(1..=crate::money::MONEY_DAYS_MAX).contains(&params.days) =>
+            {
+                Err(InvalidValue::new(format!(
+                    "days must be 1 to {}",
+                    crate::money::MONEY_DAYS_MAX
+                )))
+            }
+            Self::ServerHistory(params)
+                if !(1..=crate::HISTORY_DAYS_MAX).contains(&params.days) =>
+            {
+                Err(InvalidValue::new(format!(
+                    "days must be 1 to {}",
+                    crate::HISTORY_DAYS_MAX
+                )))
+            }
             Self::AdminsSet(params) if params.name.is_none() && params.role.is_none() => {
                 Err(InvalidValue::new("admins.set takes a name or a role"))
             }
@@ -4556,6 +4666,18 @@ fn check_sanction(reason: &str, minutes: Option<u32>) -> Result<(), InvalidValue
         )),
         _ => Ok(()),
     }
+}
+
+/// Checks a reply: 1 to [`APPEAL_REPLY_MAX`](crate::appeals::APPEAL_REPLY_MAX) characters on any number of lines.
+fn check_reply(text: &str) -> Result<(), InvalidValue> {
+    let max = crate::appeals::APPEAL_REPLY_MAX;
+    let odd = |c: char| c.is_control() && !matches!(c, '\n' | '\r');
+    if text.trim().is_empty() || text.chars().count() > max || text.chars().any(odd) {
+        return Err(InvalidValue::new(format!(
+            "a reply must be 1 to {max} characters, without control characters but line ends"
+        )));
+    }
+    Ok(())
 }
 
 /// Checks a note: 1 to [`NOTE_TEXT_MAX`] characters, no control characters.
@@ -5598,9 +5720,10 @@ mod tests {
                     account: AccountRef::Id(AccountId(3)),
                     reason: "spam".to_owned(),
                     minutes: Some(60),
+                    told: Some("Play fair.".to_owned()),
                 }),
-                json!({"method": "account.ban",
-                       "params": {"account": 3, "reason": "spam", "minutes": 60}}),
+                json!({"method": "account.ban", "params": {"account": 3, "reason": "spam", "minutes": 60,
+                       "told": "Play fair."}}),
             ),
             (
                 Request::AccountUnban(account(3)),
@@ -5804,6 +5927,7 @@ mod tests {
                     account: AccountRef::Id(AccountId(3)),
                     reason: "scam".to_owned(),
                     minutes: None,
+                    told: None,
                 }),
                 json!({"method": "account.trade_block", "params": {"account": 3, "reason": "scam"}}),
             ),
@@ -5837,6 +5961,62 @@ mod tests {
                     line: ChatText::new("!pickup").unwrap(),
                 }),
                 json!({"method": "player.command", "params": {"account": 3, "line": "!pickup"}}),
+            ),
+            (
+                Request::ServerHistory(crate::history::HistoryParams { days: 30 }),
+                json!({"method": "server.history", "params": {"days": 30}}),
+            ),
+            (
+                Request::AccountTimeline(crate::timeline::TimelineParams {
+                    account: AccountRef::Id(AccountId(3)),
+                    kinds: vec![crate::timeline::TimelineKind::Note],
+                    before: None,
+                    limit: None,
+                }),
+                json!({"method": "account.timeline", "params": {"account": 3, "kinds": ["note"]}}),
+            ),
+            (
+                Request::AccountSignIns(crate::timeline::SignInsParams {
+                    account: AccountRef::Id(AccountId(3)),
+                    before: None,
+                    limit: Some(20),
+                }),
+                json!({"method": "account.sign_ins", "params": {"account": 3, "limit": 20}}),
+            ),
+            (
+                Request::AppealsList(crate::appeals::AppealsListParams { all: true }),
+                json!({"method": "appeals.list", "params": {"all": true}}),
+            ),
+            (
+                Request::AppealsAnswer(crate::appeals::AppealAnswerParams {
+                    id: 4,
+                    text: "Play fair.".to_owned(),
+                    lift: true,
+                }),
+                json!({"method": "appeals.answer", "params": {"id": 4, "text": "Play fair.", "lift": true}}),
+            ),
+            (
+                Request::EconomyWatch(crate::money::MoneyWatchParams { days: 7 }),
+                json!({"method": "economy.watch", "params": {"days": 7}}),
+            ),
+            (
+                Request::ApiRequests(crate::app_requests::ApiRequestsParams { all: true }),
+                json!({"method": "api.requests", "params": {"all": true}}),
+            ),
+            (
+                Request::ApiRequestAnswer(crate::app_requests::ApiRequestAnswerParams {
+                    id: 2,
+                    approve: false,
+                    text: Some("Say more.".to_owned()),
+                }),
+                json!({"method": "api.request_answer", "params": {"id": 2, "approve": false, "text": "Say more."}}),
+            ),
+            (
+                Request::ApiAppVerify(crate::app_requests::ApiAppVerifyParams {
+                    id: 1,
+                    verified: true,
+                }),
+                json!({"method": "api.app_verify", "params": {"id": 1, "verified": true}}),
             ),
             (
                 Request::SignupsNumbers,
@@ -6174,6 +6354,9 @@ mod tests {
             "access.deny",
             "access.undeny",
             "sanctions.lift",
+            "appeals.answer",
+            "api.request_answer",
+            "api.app_verify",
             "admins.add",
             "admins.set",
             "admins.remove",
@@ -6288,6 +6471,7 @@ mod tests {
                 account: AccountRef::Id(AccountId(1)),
                 reason: reason.to_owned(),
                 minutes,
+                told: None,
             })
             .validate()
         };

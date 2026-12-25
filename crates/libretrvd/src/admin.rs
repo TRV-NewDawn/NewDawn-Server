@@ -45,18 +45,23 @@ use crate::world::puppets::{PuppetError, PuppetSpec};
 use crate::world_threads::SEAT_WAIT;
 
 mod admins;
-mod api;
+pub(crate) mod api;
+mod app_requests;
+mod appeals;
 mod auth;
 mod backups;
 mod bugs;
 mod features;
 mod grants;
+mod history;
 mod moderation;
 pub(crate) mod mods;
+mod money;
 mod names;
 mod operations;
 mod renames;
 mod site;
+mod timeline;
 mod watch;
 
 /// How many matches `item.search` returns when it is not told (`libretrv_admin::ITEM_SEARCH_MAX`
@@ -1546,6 +1551,12 @@ impl Backend {
         actor: Actor,
         request: Request,
     ) -> Result<Value, AdminError> {
+        let stops = matches!(&request, Request::BenchSet(params) if params.players == 0);
+        if let Some(feature) = libretrv_admin::Feature::of_method(request.method())
+            && !stops
+        {
+            self.needs_feature(feature)?;
+        }
         match request {
             Request::Status => to_result(&self.status()),
             Request::ServerNet => to_result(&self.net()),
@@ -1617,6 +1628,7 @@ impl Backend {
                     account,
                     reason,
                     params.minutes,
+                    params.told,
                     None,
                 )
                 .await
@@ -1629,6 +1641,7 @@ impl Backend {
                     account,
                     reason,
                     params.minutes,
+                    None,
                     channel,
                 )
                 .await
@@ -1641,6 +1654,7 @@ impl Backend {
                     account,
                     reason,
                     params.minutes,
+                    params.told,
                     None,
                 )
                 .await
@@ -1673,6 +1687,14 @@ impl Backend {
                 Err(AdminError::internal("approvals.agree is the endpoint's"))
             }
             Request::ApprovalsRefuse(params) => self.approval_refused(actor, params).await,
+            Request::ApiRequests(params) => self.app_requests(params).await,
+            Request::ApiRequestAnswer(params) => self.answer_app_request(actor, params).await,
+            Request::ApiAppVerify(params) => self.verify_app(actor, params).await,
+            Request::AppealsList(params) => self.appeals(params).await,
+            Request::AppealsAnswer(params) => self.answer_appeal(actor, params).await,
+            Request::AccountTimeline(params) => self.timeline(params).await,
+            Request::AccountSignIns(params) => self.sign_ins(params).await,
+            Request::ServerHistory(params) => self.history(params).await,
             Request::SignupsNumbers => self.sign_up_numbers().await,
             Request::AccountAbout(params) => self.about(params).await,
             Request::ServerHealth(params) => {
@@ -2791,6 +2813,7 @@ impl Backend {
             Request::AccountRestore(params) => self.restore(actor, params).await,
             Request::AccountExport(params) => self.export(actor, params.account).await,
             Request::AccountDelete(params) => self.delete(actor, params).await,
+            Request::EconomyWatch(params) => self.money_watch(params).await,
             Request::EconomyFlow(params) => self.economy_flow(params).await,
             Request::TradeHistory(params) => self.trade_history(params).await,
             Request::ClaimsGrantAll(params) => self.grant_all(actor, params).await,
@@ -3327,9 +3350,6 @@ impl Backend {
         actor: Actor,
         params: libretrv_admin::BenchSetParams,
     ) -> Result<Value, AdminError> {
-        if params.players > 0 {
-            self.needs_feature(libretrv_admin::Feature::LoadTest)?;
-        }
         let world = match params.world {
             Some(world) => Some(
                 self.store(move |store| Ok(resolve_world(store, &world)?.id))

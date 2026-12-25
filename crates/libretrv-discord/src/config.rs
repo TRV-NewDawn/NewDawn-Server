@@ -94,7 +94,7 @@ pub struct TroveConfig {
 }
 
 /// The kinds of the feed that the bot has words for.
-pub const KINDS: [&str; 16] = [
+pub const KINDS: [&str; 17] = [
     "sign_up",
     "sign_up_waiting",
     "new_device",
@@ -105,6 +105,7 @@ pub const KINDS: [&str; 16] = [
     "denied",
     "player_report",
     "cheat_signal",
+    "appeal",
     "app_request",
     "rare_drop",
     "contest_won",

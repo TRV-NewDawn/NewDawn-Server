@@ -1,7 +1,9 @@
 // The server itself: its state and switches, how it is doing, its telemetry and the audit log.
 import {
-  META, actions, api, bytes, can, describe, duration, el, facts, field, icon, load, me, notice, number, page, playerLink, plural, quick, read, refresh, section, sentence, table, tag, toast, when, words,
+  META, actions, api, bytes, can, describe, duration, el, facts, field, icon, learnFeatures, load, me, notice, number, page, playerLink, plural, quick, read, refresh, section, sentence, table, tag, toast, when, words,
 } from './ui.js';
+import { chart } from './chart.js';
+import { moneyPart } from './money.js';
 import { adminsPart } from './admins.js';
 import { auditEntries, auditText, kindOf } from './overview.js';
 
@@ -11,6 +13,8 @@ const TABS = [
   ['', 'Server', 'server.state'],
   ['features', 'Features', 'feature.list'],
   ['health', 'Health', 'server.metrics'],
+  ['charts', 'Charts', 'server.history'],
+  ['money', 'Money', 'economy.watch'],
   ['backups', 'Backups', 'backups.list'],
   ['telemetry', 'Telemetry', 'telemetry.report'],
   ['audit', 'Audit log', 'audit.tail'],
@@ -355,6 +359,45 @@ function healthPage() {
     can('server.net') ? section({ title: 'Network' }, load(() => read('server.net'), network, { lines: 5 })) : null);
 }
 
+// ----- charts ------------------------------------------------------------------------------
+
+const REACHES = [['1', 'Last 24 hours'], ['7', 'Last 7 days'], ['30', 'Last 30 days'], ['90', 'Last 90 days'], ['365', 'Last year']];
+const MONEY = [
+  ['credits', 'Credits', 'What the store and the game gave and took.'],
+  ['cubits', 'Cubits', 'What the store and the game gave and took.'],
+  ['flux', 'Flux', 'What came into and left the bags of players. Put into a chest, it left.'],
+];
+let reach = '30';
+
+function charts({ step_s: step, load: looks, days, money }) {
+  const daily = (values) => days.map((d) => ({ at: `${d.day}T00:00:00Z`, values: values(d) }));
+  const moved = new Map(money.map((m) => [`${m.day} ${m.currency}`, m]));
+  const loads = [
+    chart({ title: 'Players in the game', step, series: ['Most at once', 'On average'], digits: 1, points: looks.map((l) => ({ at: l.at, values: [l.players_max, l.players] })) }),
+    chart({ title: 'Server load', text: 'How much of its time the busiest part of the server worked. Near 100 %, the game lags.', step, series: ['Busiest minute', 'On average'], unit: ' %', digits: 1, points: looks.map((l) => ({ at: l.at, values: [l.busy_max, l.busy] })) }),
+  ];
+  if (days.length < 2) return [el('div', { class: 'charts' }, loads), el('p', { class: 'hint' }, 'Sign-ups, returning players and money are counted by day: pick a longer time to see them.')];
+  return [
+    el('div', { class: 'charts' }, loads,
+      chart({ title: 'Sign-ups', text: 'New logins that still exist.', step: 86400, series: ['Sign-ups'], points: daily((d) => [d.sign_ups]) }),
+      chart({ title: 'Players by day', text: 'Returning players joined on an earlier day.', step: 86400, series: ['Players', 'Returning'], points: daily((d) => [d.players, d.returning]) }),
+      MONEY.map(([key, title, text]) => chart({
+        title, text, step: 86400, series: ['Came', 'Went'], none: 'None moved in this time.',
+        points: money.some((m) => m.currency === key) ? daily((d) => { const m = moved.get(`${d.day} ${key}`); return m ? [m.came, m.went] : [0, 0]; }) : [],
+      }))),
+    el('p', { class: 'hint' }, 'Days are in UTC, and today is not over yet. Money leaves out trades, the marketplace, and accounts put back, emptied or erased. Load tests do not count.'),
+  ];
+}
+
+function chartsPage() {
+  const holder = el('div', { class: 'page' });
+  const draw = () => holder.replaceChildren(load(() => read('server.history', { days: Number(reach) }), charts, { lines: 8 }));
+  const pick = el('select', { 'aria-label': 'Time shown', onchange: (event) => { reach = event.target.value; draw(); } },
+    REACHES.map(([value, text]) => el('option', { value, selected: value === reach }, text)));
+  draw();
+  return frame('charts', 'Players, sign-ups, money and load over time.', el('div', { class: 'table-tools' }, pick), holder);
+}
+
 // ----- telemetry ---------------------------------------------------------------------------
 
 const WINDOWS = [['1h', 'Last hour'], ['24h', 'Last 24 hours'], ['7d', 'Last 7 days'], ['30d', 'Last 30 days'], ['all', 'All of it']];
@@ -561,7 +604,7 @@ const KINDS = [
   ['', 'Everything'], ['account.', 'Accounts, bans and mutes'], ['session.', 'Kicks'], ['auth.', 'Logins and sign-ups'], ['invite.', 'Invites'], ['redeem.', 'Redeem codes'], ['api.', 'API and apps'],
   ['access.', 'Blocked addresses'], ['inventory.', 'Items'], ['gear.', 'Gear'], ['gem.', 'Gems'], ['collection.', 'Collections'], ['claims.', 'Gifts'], ['wallet.', 'Wallets'],
   ['store.', 'Store'], ['market.', 'Marketplace'], ['trade.', 'Trades'], ['xp.', 'Experience'], ['level.', 'Class levels'], ['mastery.', 'Mastery'], ['world.', 'Worlds'], ['mob.', 'Creatures'],
-  ['club.', 'Clubs'], ['server.', 'The server itself'], ['backups.', 'Downloaded backups'], ['admins.', 'Admins'], ['approvals.', 'What a second admin agreed to'], ['chat.', 'Chat commands and reports'], ['reports.', 'Closed reports'], ['bugs.', 'Bug reports'], ['import.', 'Imports'], ['puppet.', 'Test players'], ['tower.', 'Shadow Tower'],
+  ['club.', 'Clubs'], ['server.', 'The server itself'], ['backups.', 'Downloaded backups'], ['admins.', 'Admins'], ['approvals.', 'What a second admin agreed to'], ['chat.', 'Chat commands and reports'], ['reports.', 'Closed reports'], ['appeals.', 'Replies to appeals'], ['feature.', 'Features'], ['bugs.', 'Bug reports'], ['import.', 'Imports'], ['puppet.', 'Test players'], ['tower.', 'Shadow Tower'],
 ];
 const AUDIT_FIRST = 50;
 
@@ -617,7 +660,7 @@ function featureTable({ features }) {
       if (f.switch) return [link(SWITCHED_AT[f.name], 'Set it up')];
       return can('feature.set') ? [quick({
         title: f.on ? 'Turn off' : 'Turn on', method: 'feature.set', fixed: { on: !f.on, features: [f.name] },
-        done: () => `${f.title} is ${f.on ? 'off' : 'on'}.`, then: refresh,
+        done: () => `${f.title} is ${f.on ? 'off' : 'on'}.`, then: () => learnFeatures().then(refresh),
       })] : [];
     },
   });
@@ -626,7 +669,7 @@ function featureTable({ features }) {
 const featuresPage = () => frame('features', 'Each part of the server can be off alone. A switch here is kept over trvd.yaml.',
   section({ title: 'Features', text: 'What a feature needs has to work before you can turn it on. What it kept stays while it is off.' }, load(() => read('feature.list'), featureTable)));
 
-export const routes = { server, 'server/features': featuresPage, 'server/health': healthPage, 'server/backups': backupsPage, 'server/telemetry/:section?': telemetry, 'server/audit': audit, 'server/admins': () => frame('admins', 'Who may use this page, and what each may do.', adminsPart()) };
+export const routes = { server, 'server/features': featuresPage, 'server/health': healthPage, 'server/charts': chartsPage, 'server/money': () => frame('money', 'Where credits, cubits and flux come from and go.', moneyPart()), 'server/backups': backupsPage, 'server/telemetry/:section?': telemetry, 'server/audit': audit, 'server/admins': () => frame('admins', 'Who may use this page, and what each may do.', adminsPart()) };
 
 export const places = [
   { title: 'Turn a feature on or off', words: 'switch module enable disable part themes devices bug reports discord bot load test', href: '#/server/features', method: 'feature.set' },
@@ -640,6 +683,8 @@ export const places = [
   { title: 'Stop the server', words: 'shutdown turn off halt countdown', href: '#/server', method: 'server.shutdown' },
   { title: 'Services', words: 'mail captcha human check file host cdn disk space certificate days check', href: '#/server/health', method: 'server.health' },
   { title: 'Server health', words: 'lag slow performance metrics busy tick threads', href: '#/server/health', method: 'server.metrics' },
+  { title: 'Money watch', words: 'economy currency credits cubits flux inflation sources sinks jumps warning odd', href: '#/server/money', method: 'economy.watch' },
+  { title: 'Charts', words: 'graph statistics history players online sign-ups returning retention money economy load over time', href: '#/server/charts', method: 'server.history' },
   { title: 'Network per player', words: 'ping latency bandwidth traffic data', href: '#/server/health', method: 'server.net' },
   { title: 'Telemetry', words: 'calls issues usage crashes statistics', href: '#/server/telemetry', method: 'telemetry.report' },
   { title: 'Download the telemetry', words: 'export json file', href: '#/server/telemetry', method: 'telemetry.export' },

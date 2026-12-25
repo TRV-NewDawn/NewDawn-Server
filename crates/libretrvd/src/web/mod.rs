@@ -3,8 +3,10 @@
 
 mod account;
 pub(crate) mod api;
+mod appeal;
 mod bugs;
 pub(crate) mod deletions;
+mod developer;
 pub(crate) mod devices;
 mod forgot;
 mod form;
@@ -74,6 +76,10 @@ struct Web {
     asked: PerAddress,
     /// Bug reports sent from the launcher.
     bugs: PerAddress,
+    /// Appeals sent.
+    appeals: PerAddress,
+    /// Apps asked for.
+    app_requests: PerAddress,
     hashing: Semaphore,
     api: api::Api,
 }
@@ -87,6 +93,8 @@ pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
         forgot: PerAddress::new(Duration::from_secs(3600), forgot::ASKED_PER_HOUR),
         asked: PerAddress::new(Duration::from_secs(60), free::ASKED_PER_MINUTE),
         bugs: PerAddress::new(Duration::from_secs(3600), bugs::SENT_PER_HOUR),
+        appeals: PerAddress::new(Duration::from_secs(3600), appeal::SENT_PER_HOUR),
+        app_requests: PerAddress::new(Duration::from_secs(3600), developer::ASKED_PER_HOUR),
         hashing: Semaphore::new(HASHING),
         api: api::Api::default(),
     });
@@ -230,6 +238,11 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         (Method::Post, "/forgot") => {
             forgot::ask(shared, web, client, &Form::parse(&request.body)).await
         }
+        (Method::Get | Method::Post, developer::PAGE) | (Method::Post, developer::NEW_SECRET)
+            if shared.feature_on(Feature::AppRequests) =>
+        {
+            developer::answer(shared, web, client, request).await
+        }
         (Method::Get, "/reset") => forgot::link(),
         (Method::Get, "/reset.js") => page::reset_script(),
         (Method::Get, "/not-me") => devices::link(),
@@ -256,6 +269,7 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             | "/delete"
             | "/delete/code"
             | "/keep"
+            | "/appeal"
             | "/two-factor"
             | "/two-factor/code"
             | "/two-factor/recovery"

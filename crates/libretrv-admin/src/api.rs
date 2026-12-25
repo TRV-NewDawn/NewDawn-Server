@@ -578,6 +578,12 @@ pub struct ApiApp {
     /// Until when the secret before its last one works too.
     #[serde(default)]
     pub old_secret_until: Option<Timestamp>,
+    /// The player who asked for it; none for one an admin registered.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<crate::AccountId>,
+    /// Whether players read that the admins know its maker.
+    #[serde(default)]
+    pub verified: bool,
 }
 
 /// A part of the API, as `api.status` lists it.

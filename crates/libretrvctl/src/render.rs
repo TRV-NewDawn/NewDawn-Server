@@ -1051,7 +1051,12 @@ pub(crate) fn api_apps(out: &mut dyn Write, apps: &[libretrv_admin::ApiApp]) -> 
             app.id.to_string(),
             app.name.clone(),
             app.client_id.clone(),
-            if app.on { "on" } else { "off" }.to_owned(),
+            match (app.on, app.verified) {
+                (true, true) => "on, verified",
+                (true, false) => "on",
+                (false, _) => "off",
+            }
+            .to_owned(),
             app.players.to_string(),
             app.per_minute
                 .map_or_else(|| "usual".to_owned(), |limit| format!("{limit}/min")),
@@ -1059,6 +1064,48 @@ pub(crate) fn api_apps(out: &mut dyn Write, apps: &[libretrv_admin::ApiApp]) -> 
         ]);
     }
     table.write(out)
+}
+
+/// `api requests`, `api approve` and `api refuse`.
+pub(crate) fn app_requests(
+    out: &mut dyn Write,
+    requests: &[libretrv_admin::app_requests::AppRequestInfo],
+) -> io::Result<()> {
+    use libretrv_admin::app_requests::AppRequestState;
+    if requests.is_empty() {
+        return writeln!(out, "no requests");
+    }
+    for request in requests {
+        let state = match (request.state, request.app) {
+            (AppRequestState::Open, _) => "open".to_owned(),
+            (AppRequestState::Approved, Some(app)) => format!("approved, app {app}"),
+            (AppRequestState::Approved, None) => "approved, app removed".to_owned(),
+            (AppRequestState::Refused, _) => "refused".to_owned(),
+        };
+        writeln!(
+            out,
+            "request {} of {}, {}: {state}",
+            request.id, request.account, request.created_at
+        )?;
+        writeln!(
+            out,
+            "    {}: {}",
+            clean(&request.name),
+            clean(&request.about)
+        )?;
+        writeln!(
+            out,
+            "    page: {}",
+            clean(&or_dash(request.homepage.as_ref()))
+        )?;
+        writeln!(out, "    back to: {}", clean(&request.redirects.join(" ")))?;
+        writeln!(out, "    asks for: {}", request.scopes.join(" "))?;
+        writeln!(out, "    keeps a secret: {}", yes_no(!request.public))?;
+        if let Some(reply) = &request.reply {
+            writeln!(out, "    reply: {}", clean(reply))?;
+        }
+    }
+    Ok(())
 }
 
 /// `api usage`.
@@ -2701,6 +2748,49 @@ pub(crate) fn bug(out: &mut dyn Write, bug: &libretrv_admin::results::BugReport)
     Ok(())
 }
 
+/// `mod appeals`.
+pub(crate) fn appeals(
+    out: &mut dyn Write,
+    appeals: &[libretrv_admin::appeals::AppealInfo],
+) -> io::Result<()> {
+    if appeals.is_empty() {
+        return writeln!(out, "no appeals");
+    }
+    for appeal in appeals {
+        let until = appeal.ban.ends_at.as_ref();
+        let until = until.map_or_else(|| "for good".to_owned(), |at| format!("until {at}"));
+        writeln!(
+            out,
+            "appeal {} of {}, {}: banned {until} for {}",
+            appeal.id,
+            appeal.account,
+            appeal.created_at,
+            clean(&appeal.ban.reason)
+        )?;
+        writeln!(out, "    {}", clean(&appeal.text))?;
+        match &appeal.reply {
+            Some(reply) => writeln!(
+                out,
+                "    reply of {}{}: {}",
+                reply.at,
+                if reply.lifted { ", ban lifted" } else { "" },
+                clean(&reply.text)
+            )?,
+            None => writeln!(out, "    no reply yet")?,
+        }
+    }
+    Ok(())
+}
+
+/// `mod answer`.
+pub(crate) fn appeal_answered(
+    out: &mut dyn Write,
+    answered: &libretrv_admin::appeals::AppealAnswered,
+) -> io::Result<()> {
+    appeals(out, std::slice::from_ref(&answered.appeal))?;
+    writeln!(out, "mailed: {}", yes_no(answered.mailed))
+}
+
 /// `server say`.
 pub(crate) fn announced(
     out: &mut dyn Write,
@@ -2891,6 +2981,136 @@ pub(crate) fn sign_ups(
         "started and typed codes are counted since {}",
         numbers.counted_since.as_deref().unwrap_or("the first one")
     )
+}
+
+/// `account timeline`.
+pub(crate) fn timeline(
+    out: &mut dyn Write,
+    timeline: &libretrv_admin::timeline::Timeline,
+) -> io::Result<()> {
+    let mut table = Table::new(["WHEN", "KIND", "WHAT", "BY", "PLAYER", "MORE"]);
+    for entry in &timeline.entries {
+        let traded = |stacks: &[libretrv_admin::operations::TradedStack]| {
+            let stacks = stacks.iter();
+            let named: Vec<String> = stacks
+                .map(|stack| format!("{} {}", stack.count, stack.prefab))
+                .collect();
+            named.join(", ")
+        };
+        let more = if entry.kind == "trade" {
+            format!("gave {}; got {}", traded(&entry.gave), traded(&entry.got))
+        } else {
+            let details = entry.details.as_ref().map(ToString::to_string);
+            or_dash(entry.text.clone().or(details))
+        };
+        table.row([
+            entry.at.to_string(),
+            entry.kind.clone(),
+            entry.what.clone(),
+            or_dash(entry.by.clone()),
+            or_dash(entry.other.as_ref()),
+            more,
+        ]);
+    }
+    table.write(out)?;
+    if let Some(next) = &timeline.next {
+        writeln!(out, "there is more before {next}")?;
+    }
+    Ok(())
+}
+
+/// `server money`.
+pub(crate) fn money_watch(
+    out: &mut dyn Write,
+    watch: &libretrv_admin::money::MoneyWatch,
+) -> io::Result<()> {
+    let mut table = Table::new([
+        "CURRENCY",
+        "FROM",
+        "CAME",
+        "WENT",
+        "CAME BEFORE",
+        "WENT BEFORE",
+    ])
+    .right_aligned(&[2, 3, 4, 5]);
+    for flow in &watch.flows {
+        table.row([
+            flow.currency.clone(),
+            clean(&flow.reason),
+            flow.came.to_string(),
+            flow.went.to_string(),
+            flow.came_before.to_string(),
+            flow.went_before.to_string(),
+        ]);
+    }
+    table.write(out)?;
+    if watch.jumps.is_empty() {
+        return writeln!(out, "no day stands out");
+    }
+    for jump in &watch.jumps {
+        let movers: Vec<String> = (jump.movers.iter())
+            .map(|mover| format!("{} {}", mover.account, mover.amount))
+            .collect();
+        writeln!(
+            out,
+            "{}: {} {} {} by {}, usually {}; most by {}",
+            jump.day,
+            jump.amount,
+            jump.currency,
+            if jump.came { "came" } else { "went" },
+            clean(&jump.reason),
+            jump.usual,
+            if movers.is_empty() {
+                "not kept".to_owned()
+            } else {
+                movers.join(", ")
+            }
+        )?;
+    }
+    Ok(())
+}
+
+/// `server history`: a line a day.
+pub(crate) fn history(
+    out: &mut dyn Write,
+    history: &libretrv_admin::history::ServerHistory,
+) -> io::Result<()> {
+    let mut table = Table::new([
+        "DAY",
+        "SIGN-UPS",
+        "PLAYERS",
+        "RETURNING",
+        "MOST AT ONCE",
+        "BUSY MAX",
+        "CREDITS",
+        "CUBITS",
+        "FLUX",
+    ])
+    .right_aligned(&[1, 2, 3, 4, 5, 6, 7, 8]);
+    for day in &history.days {
+        let steps = || {
+            let at = history.load.iter();
+            at.filter(|step| step.at.to_string().starts_with(&day.day))
+        };
+        let money = |currency: &str| {
+            let mut rows = history.money.iter();
+            let row = rows.find(|row| row.day == day.day && row.currency == currency);
+            or_dash(row.map(|row| format!("+{} -{}", row.came, row.went)))
+        };
+        let busy = steps().map(|step| step.busy_max).reduce(f64::max);
+        table.row([
+            day.day.clone(),
+            day.sign_ups.to_string(),
+            or_dash(day.players),
+            or_dash(day.returning),
+            or_dash(steps().map(|step| step.players_max).max()),
+            or_dash(busy.map(|busy| format!("{busy:.1}%"))),
+            money("credits"),
+            money("cubits"),
+            money("flux"),
+        ]);
+    }
+    table.write(out)
 }
 
 /// `account about`.

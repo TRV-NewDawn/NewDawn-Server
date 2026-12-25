@@ -397,12 +397,29 @@ fn feature_request(verb: FeatureCommand) -> Request {
 }
 
 fn api_request(verb: ApiCommand) -> Result<Request, Failure> {
+    use libretrv_admin::app_requests::{
+        ApiAppVerifyParams, ApiRequestAnswerParams, ApiRequestsParams,
+    };
     use libretrv_admin::{
         ApiAppAddParams, ApiAppEditParams, ApiAppLimitParams, ApiAppParams, ApiAppSecretParams,
         ApiAppSwitchParams, ApiAppUsageParams, ApiSetParams,
     };
     Ok(match verb {
         ApiCommand::Status => Request::ApiStatus,
+        ApiCommand::Requests { all } => Request::ApiRequests(ApiRequestsParams { all }),
+        ApiCommand::Approve { id, text } => Request::ApiRequestAnswer(ApiRequestAnswerParams {
+            id,
+            approve: true,
+            text,
+        }),
+        ApiCommand::Refuse { id, text } => Request::ApiRequestAnswer(ApiRequestAnswerParams {
+            id,
+            approve: false,
+            text,
+        }),
+        ApiCommand::Verify { id, off } => {
+            Request::ApiAppVerify(ApiAppVerifyParams { id, verified: !off })
+        }
         ApiCommand::On { parts } => Request::ApiSet(ApiSetParams { on: true, parts }),
         ApiCommand::Off { parts } => Request::ApiSet(ApiSetParams { on: false, parts }),
         ApiCommand::Add {
@@ -708,6 +725,12 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
     };
     Ok(match verb {
         ServerCommand::Metrics => Request::ServerMetrics,
+        ServerCommand::Money { days } => {
+            Request::EconomyWatch(libretrv_admin::money::MoneyWatchParams { days })
+        }
+        ServerCommand::History { days } => {
+            Request::ServerHistory(libretrv_admin::HistoryParams { days })
+        }
         ServerCommand::Reload => Request::ServerReload,
         ServerCommand::State => Request::ServerState,
         ServerCommand::Say { text, world } => Request::ServerSay(ServerSayParams { text, world }),
@@ -792,10 +815,12 @@ fn mod_request(verb: ModCommand) -> Request {
             account,
             reason,
             minutes,
+            told,
         } => Request::AccountBan(BanParams {
             account,
             reason,
             minutes,
+            told,
         }),
         ModCommand::Unban { account } => Request::AccountUnban(AccountParams { account }),
         ModCommand::Mute {
@@ -823,6 +848,12 @@ fn mod_request(verb: ModCommand) -> Request {
             line,
         }),
         ModCommand::Reports { all } => Request::ReportsList(ReportsListParams { all }),
+        ModCommand::Appeals { all } => {
+            Request::AppealsList(libretrv_admin::appeals::AppealsListParams { all })
+        }
+        ModCommand::Answer { id, text, lift } => {
+            Request::AppealsAnswer(libretrv_admin::appeals::AppealAnswerParams { id, text, lift })
+        }
         ModCommand::Resolve { id, outcome } => {
             Request::ReportsResolve(ReportResolveParams { id, outcome })
         }
@@ -861,10 +892,12 @@ fn mod_request(verb: ModCommand) -> Request {
             account,
             reason,
             minutes,
+            told,
         } => Request::AccountTradeBlock(BanParams {
             account,
             reason,
             minutes,
+            told,
         }),
         ModCommand::TradeUnblock { account } => {
             Request::AccountTradeUnblock(AccountParams { account })
@@ -1025,6 +1058,23 @@ fn plan(command: Command) -> Result<Plan, Failure> {
             days: (days > 0).then_some(days),
         }),
         Command::Account(AccountCommand::List) => Request::AccountList,
+        Command::Account(AccountCommand::Timeline {
+            account,
+            sign_ins: true,
+            limit,
+        }) => Request::AccountSignIns(libretrv_admin::timeline::SignInsParams {
+            account,
+            before: None,
+            limit: Some(limit),
+        }),
+        Command::Account(AccountCommand::Timeline { account, limit, .. }) => {
+            Request::AccountTimeline(libretrv_admin::timeline::TimelineParams {
+                account,
+                kinds: Vec::new(),
+                before: None,
+                limit: Some(limit),
+            })
+        }
         Command::Account(AccountCommand::About { account }) => {
             Request::AccountAbout(AccountParams { account })
         }
@@ -2304,6 +2354,13 @@ fn print_result(
         Request::ReportsList(_) => show(out, err, value, |out, list: &Vec<ReportInfo>| {
             render::reports(out, list)
         }),
+        Request::AppealsList(_) => show(
+            out,
+            err,
+            value,
+            |out, list: &Vec<libretrv_admin::appeals::AppealInfo>| render::appeals(out, list),
+        ),
+        Request::AppealsAnswer(_) => show(out, err, value, render::appeal_answered),
         Request::ReportsResolve(_) => show(out, err, value, |out, report: &ReportInfo| {
             render::reports(out, std::slice::from_ref(report))
         }),
@@ -2338,6 +2395,11 @@ fn print_result(
             show(out, err, value, render::banned_mods)
         }
         Request::ServerBackup => show(out, err, value, render::backup),
+        Request::AccountTimeline(_) | Request::AccountSignIns(_) => {
+            show(out, err, value, render::timeline)
+        }
+        Request::EconomyWatch(_) => show(out, err, value, render::money_watch),
+        Request::ServerHistory(_) => show(out, err, value, render::history),
         Request::SignupsNumbers => show(out, err, value, render::sign_ups),
         Request::AccountAbout(_) => show(out, err, value, render::about),
         Request::ServerHealth(_) => show(out, err, value, render::health),
@@ -2361,10 +2423,27 @@ fn print_result(
         Request::ApiAppAdd(_) | Request::ApiAppSecret(_) => {
             show(out, err, value, render::api_app_issued)
         }
+        Request::ApiRequests(_) => show(
+            out,
+            err,
+            value,
+            |out, list: &Vec<libretrv_admin::app_requests::AppRequestInfo>| {
+                render::app_requests(out, list)
+            },
+        ),
+        Request::ApiRequestAnswer(_) => show(
+            out,
+            err,
+            value,
+            |out, one: &libretrv_admin::app_requests::AppRequestInfo| {
+                render::app_requests(out, std::slice::from_ref(one))
+            },
+        ),
         Request::ApiAppUsage(_) => show(out, err, value, render::api_app_usage),
         Request::ApiAppEdit(_)
         | Request::ApiAppSwitch(_)
         | Request::ApiAppLimit(_)
+        | Request::ApiAppVerify(_)
         | Request::ApiAppRemove(_) => show(out, err, value, |out, app: &libretrv_admin::ApiApp| {
             render::api_apps(out, std::slice::from_ref(app))
         }),

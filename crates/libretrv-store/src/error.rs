@@ -105,6 +105,22 @@ pub enum StoreError {
     #[error("sanction {0} is over already")]
     SanctionOver(i64),
 
+    /// No appeal has this id.
+    #[error("appeal {0} not found")]
+    AppealNotFound(i64),
+
+    /// The appeal has its answer.
+    #[error("appeal {0} is answered already")]
+    AppealAnswered(i64),
+
+    /// No request for an app has this id.
+    #[error("app request {0} not found")]
+    AppRequestNotFound(i64),
+
+    /// The request for an app has its answer.
+    #[error("app request {0} is answered already")]
+    AppRequestAnswered(i64),
+
     /// No admin has this id, or they were removed.
     #[error("admin {0} not found")]
     AdminNotFound(i64),
@@ -227,6 +243,8 @@ impl StoreError {
             | Self::ReportNotFound(_)
             | Self::BugNotFound(_)
             | Self::SanctionNotFound(_)
+            | Self::AppealNotFound(_)
+            | Self::AppRequestNotFound(_)
             | Self::AdminNotFound(_)
             | Self::ApprovalNotFound(_)
             | Self::AddressBanNotFound(_)
@@ -242,6 +260,8 @@ impl StoreError {
             | Self::InvalidStaging(_)
             | Self::ReportResolved(_)
             | Self::SanctionOver(_)
+            | Self::AppealAnswered(_)
+            | Self::AppRequestAnswered(_)
             | Self::AdminRefused(_)
             | Self::Auth(_)
             | Self::Market(MarketError::Taken | MarketError::WrongState) => ErrorClass::Refused,

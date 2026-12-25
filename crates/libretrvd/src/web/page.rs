@@ -1,6 +1,8 @@
 //! The account page as HTML: the sign-in page, the sign-up pages and a signed-in player's own page.
 //! No scripts but `join.js`, `reset.js` and the human check's; the style is `page.css`, inlined.
 
+mod appeal;
+mod developer;
 mod security;
 
 use std::fmt::Write as _;
@@ -12,13 +14,14 @@ use libretrv_admin::{ApiScope, Feature, RedirectAddress};
 use libretrv_store::auth::TicketRow;
 use libretrv_store::oauth::{App, Grant};
 use libretrv_store::two_factor::{AppSecret, TwoFactor};
-use libretrv_store::{AccountId, Event, MuteChannel, SanctionKind, SanctionRow, Shows};
+use libretrv_store::{AccountId, AppealRow, Event, MuteChannel, SanctionKind, SanctionRow, Shows};
 use qrcodegen::{QrCode, QrCodeEcc};
 use time::format_description::well_known::Rfc3339;
 use time::macros::format_description;
 use time::{Duration, OffsetDateTime};
 use zeroize::Zeroizing;
 
+pub(super) use developer::{developer_page, secret_page};
 pub(super) use security::{HISTORY, disown_page, disown_script, says};
 
 use super::devices::Device;
@@ -129,6 +132,9 @@ pub(super) enum FormName {
     Reset,
     /// The key of a new device's mail.
     Disown,
+    Appeal,
+    /// The request for an app.
+    App,
 }
 
 impl FormName {
@@ -152,6 +158,8 @@ impl FormName {
             Self::Link => "link",
             Self::Reset => "reset",
             Self::Disown => "disown",
+            Self::Appeal => "appeal",
+            Self::App => "app",
         }
     }
 }
@@ -306,6 +314,8 @@ pub(super) struct Overview {
     /// What it shows strangers.
     pub(super) shows: Shows,
     pub(super) sanctions: Vec<SanctionRow>,
+    /// Its appeals against bans, the last first.
+    pub(super) appeals: Vec<AppealRow>,
     /// When it is erased, as its player asked.
     pub(super) erased_at: Option<OffsetDateTime>,
 }
@@ -998,12 +1008,21 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         true => delete(view, &csrf, notice.of(FormName::Delete)),
         false => String::new(),
     };
+    let bans = part(
+        Feature::Appeals,
+        appeal::section(view, &csrf, notice.of(FormName::Appeal)),
+    );
     let main = format!(
         "<nav class=\"jump\" aria-label=\"On this page\"><ul>\
-<li><a href=\"#about\">Overview</a></li><li><a href=\"#devices\">Your devices</a></li>\
+{}<li><a href=\"#about\">Overview</a></li><li><a href=\"#devices\">Your devices</a></li>\
 {}<li><a href=\"#password\">Password</a></li>{}{}\
 <li><a href=\"#privacy\">Privacy</a></li><li><a href=\"#apps\">Apps</a></li>{}{}{}\
-</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}",
+</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
+        if bans.is_empty() {
+            ""
+        } else {
+            "<li><a href=\"#bans\">Ban</a></li>"
+        },
         jump(
             Feature::NameChange,
             "<li><a href=\"#name\">In-Game Name</a></li>"
@@ -1033,6 +1052,7 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         },
         notice_line(notice),
         held(view),
+        bans,
         about(view),
         security::devices(view, &csrf),
         part(
@@ -1072,7 +1092,14 @@ fn held(view: &Overview) -> String {
             Some(at) => format!("ends {}", when(at, view.now)),
             None => "no end set".to_owned(),
         };
-        format!("{}, {ends}.", sanction(row))
+        let more = match (&row.kind, &row.told) {
+            (SanctionKind::Ban, _) if view.has(Feature::Appeals) => {
+                " <a href=\"#bans\">Reason and appeal</a>".to_owned()
+            }
+            (_, Some(told)) => format!(" Reason: {}", escape(told)),
+            _ => String::new(),
+        };
+        format!("{}, {ends}.{more}", sanction(row))
     }));
     if lines.is_empty() {
         return String::new();
@@ -1555,7 +1582,14 @@ fn apps(view: &Overview, csrf: &str) -> String {
             rows.collect::<String>()
         ),
     };
-    format!("<section id=\"apps\"><h2>Apps</h2>{table}</section>")
+    let own = match view.has(Feature::AppRequests) {
+        true => "<p><a href=\"/developer\">Make your own app</a></p>",
+        false => "",
+    };
+    format!(
+        "<section id=\"apps\"><h2>Apps</h2>{table}\
+{own}</section>"
+    )
 }
 
 /// An app's question to a player.
@@ -1602,6 +1636,11 @@ pub(super) fn consent_page(asking: &Asking<'_>, csrf: &str, notice: &Notice) -> 
         Way::Back(redirect) => (super::api::AUTHORIZE, "request", Some(redirect.source())),
         Way::Device => (super::api::DEVICE, "user_code", None),
     };
+    let verified = if app.verified {
+        "<p class=\"notice\" role=\"note\">Verified: the admins of this server know who makes this app.</p>"
+    } else {
+        ""
+    };
     let query = escape(asking.query);
     let (warning, leads) = match &back {
         Some(back) => (
@@ -1617,7 +1656,7 @@ device shows the code {query}. If someone sent you the code or a link, refuse: t
         ),
     };
     let main = format!(
-        "{}<section id=\"consent\"><h2>{name} asks to see your data</h2>{warning}<p>{}</p>{}\
+        "{}<section id=\"consent\"><h2>{name} asks to see your data</h2>{verified}{warning}<p>{}</p>{}\
 <form method=\"post\" action=\"{action}\">\
 <input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">\
 <input type=\"hidden\" name=\"{field}\" value=\"{query}\">\
@@ -1863,6 +1902,8 @@ fn notice_line(notice: &Notice) -> String {
                 FormName::TwoFactor | FormName::TwoFactorCode => "2FA was not turned on.",
                 FormName::Recovery => "Your recovery codes were not changed.",
                 FormName::TwoFactorOff => "2FA was not turned off.",
+                FormName::Appeal => "Your appeal was not sent.",
+                FormName::App => "Your request was not sent.",
                 FormName::Forgot => "No mail was asked for.",
                 FormName::Link | FormName::Reset | FormName::Disown => {
                     "Your password was not changed."

@@ -96,6 +96,7 @@ pub(super) fn done(word: &str, signed_in: bool) -> Notice {
         ("email", true) => "Your email address is changed.",
         ("everywhere", true) => "The game, your other browsers and your apps are signed out.",
         ("two-factor-off", true) => "2FA is off. Your password alone signs you in.",
+        ("appeal", true) => "Your appeal is sent.",
         ("privacy", true) => "What others see of you is saved.",
         ("device", true) => "That device is signed out.",
         ("withdrawn", true) => "That app can no longer read your data.",
@@ -238,6 +239,7 @@ fn overview(
         apps: store.oauth().grants_of(id)?,
         shows: store.visibility().shows(id)?,
         sanctions,
+        appeals: store.appeals().of(id)?,
     })
 }
 
@@ -468,6 +470,7 @@ pub(super) async fn perform(
     let needs = match path {
         "/name" => Some(Feature::NameChange),
         "/data" => Some(Feature::DataDownload),
+        "/appeal" => Some(Feature::Appeals),
         "/devices/end" => Some(Feature::Devices),
         "/delete" | "/delete/code" => Some(Feature::AccountDeletion),
         _ => None,
@@ -488,6 +491,7 @@ pub(super) async fn perform(
         "/delete" => delete(shared, web, client, visitor, form).await,
         "/delete/code" => mail_delete_code(shared, visitor).await,
         "/keep" => keep(shared, visitor).await,
+        "/appeal" => super::appeal::send(shared, web, client, visitor, form).await,
         "/two-factor" => two_factor::set_up(shared, web, client, visitor, form).await,
         "/two-factor/code" => two_factor::turn_on(shared, visitor, form).await,
         "/two-factor/recovery" => two_factor::recovery(shared, web, client, visitor, form).await,

@@ -103,7 +103,9 @@ macro_rules! text_enum {
 
 pub mod accounts;
 pub mod admins;
+pub mod app_requests;
 pub mod app_usage;
+pub mod appeals;
 pub mod audit;
 pub mod auth;
 pub mod backup;
@@ -118,6 +120,7 @@ mod encoding;
 mod error;
 pub mod events;
 pub mod friends;
+pub mod history;
 mod ids;
 pub mod import;
 pub mod items;
@@ -129,12 +132,14 @@ pub mod market;
 pub mod metrics;
 mod migrate;
 pub mod moderation;
+pub mod money_watch;
 pub mod oauth;
 pub mod objects;
 pub mod operations;
 pub mod profile;
 pub mod shop;
 pub mod signals;
+pub mod timeline;
 pub mod titles;
 pub mod trades;
 mod ts;
@@ -146,6 +151,7 @@ pub use accounts::{Account, Accounts, CHOSEN_NAME_LEN, NameRefusal, RenameBy, ma
 pub use admins::{
     ADMIN_LOGIN_MAX, ADMIN_NAME_MAX, APPROVAL_LASTS, AdminRole, AdminRow, Admins, ApprovalRow,
 };
+pub use appeals::{APPEAL_MAX, Answer, AppealRow, Appeals};
 pub use audit::{Actor, Audit, AuditEntry, AuditRecord};
 pub use auth::{
     Admission, Auth, AuthRefusal, Awaiting, CodeKind, CodeRow, LIBRE_ID_BASE, Login, NewCode,
@@ -165,6 +171,7 @@ pub use cornerstones::{
 pub use error::{ErrorClass, Result, StoreError};
 pub use events::{Event, EventKind, EventPage, Events};
 pub use friends::{FriendRow, Friends, Relation, Removed};
+pub use history::{DayNumbers, HISTORY_DAYS, History, LoadStep, MoneyDay};
 pub use ids::{AccountId, AreaId, ClubId, ObjectId, WorldId};
 pub use import::{
     ApplyMode, ApplyOptions, ApplyReport, Import, ImportAction, ImportKind, ImportState,
@@ -199,6 +206,7 @@ pub use shop::{
     STORE_GRANT_ACTION, Timed, WALLET_GRANT_ACTION, Wallet, Wallets,
 };
 pub use signals::{Gain, REVIEW_NOTE_MAX, SignalReview, SignalRow, Signals};
+pub use timeline::{Moment, MomentKind};
 pub use titles::{TitleRow, Titles, WORN_PREFIX, WORN_SUFFIX};
 pub use trades::{
     ChestStorage, Held, HeldChest, HeldRows, MovedStack, TRADE_ACTION, TradeEntry, Trades,
@@ -438,6 +446,21 @@ impl Store {
     /// What happened on the server ([`events`]).
     pub fn events(&mut self) -> Events<'_> {
         Events { store: self }
+    }
+
+    /// The apps players asked for ([`app_requests`]).
+    pub fn app_requests(&mut self) -> app_requests::AppRequests<'_> {
+        app_requests::AppRequests { store: self }
+    }
+
+    /// What banned players wrote about their bans ([`appeals`]).
+    pub fn appeals(&mut self) -> Appeals<'_> {
+        Appeals { store: self }
+    }
+
+    /// Numbers over time ([`history`]).
+    pub fn history(&mut self) -> History<'_> {
+        History { store: self }
     }
 
     /// What strangers see of players ([`visibility`]).
