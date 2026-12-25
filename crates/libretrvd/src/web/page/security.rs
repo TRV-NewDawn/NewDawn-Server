@@ -85,11 +85,19 @@ pub(in crate::web) fn says(event: &Event) -> String {
             "code" => "Your password was changed with a code from an admin.".to_owned(),
             _ => "Your password was changed on the account page.".to_owned(),
         },
-        EventKind::EmailChanged => "Your email address was changed.".to_owned(),
+        EventKind::EmailChanged => match word("how") {
+            "back" => "Your email address from before that sign-in was put back.".to_owned(),
+            "removed" => {
+                "Your email address was removed; the one before belongs to another account now."
+                    .to_owned()
+            }
+            _ => "Your email address was changed.".to_owned(),
+        },
         EventKind::TwoFactorChanged => match word("now") {
             "app" => "2FA was turned on with an authenticator app.".to_owned(),
             "email" => "2FA was turned on with codes by mail.".to_owned(),
             "codes" => "New recovery codes were made.".to_owned(),
+            "no-codes" => "Recovery codes made after that sign-in were ended.".to_owned(),
             _ => "2FA was turned off.".to_owned(),
         },
         EventKind::AppAllowed => format!("You let {} read your data.", word("name")),
@@ -158,7 +166,8 @@ pub(in crate::web) fn disown_page() -> Response {
     };
     let main = format!(
         "<section id=\"not-me\"><h2>This wasn&#39;t me</h2>\
-<p>This signs everyone out of your account, withdraws your apps, ends your password and asks you for a new one.</p>\
+<p>This signs everyone out of your account, withdraws your apps, puts back the email address and 2FA from before \
+that sign-in, and asks you for a new password.</p>\
 <form method=\"post\" action=\"/not-me\">{}<button class=\"danger\">Sign everyone out</button></form></section>\
 <script src=\"/not-me.js\" defer></script>",
         token.html(FormName::Disown, None),

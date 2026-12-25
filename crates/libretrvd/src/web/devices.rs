@@ -9,17 +9,17 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use libretrv_admin::http::{Request, Response};
-use libretrv_store::EventKind;
 use libretrv_store::auth::{Login, TicketRow, digest};
 use libretrv_store::known_devices::{KeptSignIn, Mark};
+use libretrv_store::{EventKind, Store, StoreError};
 use serde_json::json;
-use time::{Duration, OffsetDateTime};
+use time::OffsetDateTime;
 use tracing::{info, warn};
 
 use super::account::{Done, Visitor};
 use super::form::Form;
 use super::page::{self, Notice, Refusal, whole};
-use super::session::{SignedIn, cookie, new_token, set_cookie};
+use super::session::{cookie, new_token, set_cookie};
 use super::{Web, failed, sign_ups};
 use crate::net::Counted;
 use crate::post::LINK_LASTS;
@@ -59,12 +59,36 @@ fn browser_name(agent: &str) -> String {
     system.map_or_else(|| name.to_owned(), |system| format!("{name} on {system}"))
 }
 
-/// The browser of `request`.
-pub(super) fn browser(request: &Request, client: IpAddr) -> SignedIn {
-    SignedIn {
-        launcher: false,
-        name: browser_name(request.header("user-agent").unwrap_or_default()),
-        address: client.to_string(),
+/// What the browser of `request` is called.
+pub(super) fn browser_of(request: &Request) -> String {
+    browser_name(request.header("user-agent").unwrap_or_default())
+}
+
+/// Who changes its account on the page, for the store to look at with the change.
+#[derive(Clone)]
+pub(super) struct Changer {
+    login: Login,
+    signed_in: OffsetDateTime,
+}
+
+impl Changer {
+    pub(super) fn of(visitor: &Visitor) -> Self {
+        Self {
+            login: visitor.login.clone(),
+            signed_in: visitor.session.signed_in().at,
+        }
+    }
+
+    /// Whether it is still signed in, as its password says; then its change is noted as that of its device.
+    pub(super) fn may_change(&self, store: &mut Store) -> Result<bool, StoreError> {
+        let account = self.login.account;
+        let mut auth = store.auth();
+        let now = auth.login_of(account)?;
+        if now.is_none_or(|now| now.password_hash != self.login.password_hash) {
+            return Ok(false);
+        }
+        auth.acts_from(account, self.signed_in, OffsetDateTime::now_utc())?;
+        Ok(true)
     }
 }
 
@@ -104,11 +128,11 @@ pub(crate) async fn signed_in(
         .call(move |store| (store.auth()).signed_in_from(account, &marks, &device, now))
         .await;
     match noted {
-        Ok(Ok(true)) => {
+        Ok(Ok(Some(new))) => {
             info!(%account, "a sign-in from a new device");
-            shared.tell_new_device(account, name).await;
+            shared.tell_new_device(account, name, new).await;
         }
-        Ok(Ok(false)) => {}
+        Ok(Ok(None)) => {}
         Ok(Err(error)) => warn!(%account, %error, "a sign-in's device was not noted"),
         Err(_) => warn!(%account, "a sign-in's device was not noted: the store is gone"),
     }
@@ -159,12 +183,17 @@ pub(super) async fn disown(
         _ => return failed(),
     };
     (shared.registry).end_account(account, "its player disowned a sign-in");
+    // What they had begun to set up goes with them.
+    for session in shared.web_sessions.list(account, Instant::now()) {
+        shared.web_sign_ups.addresses.end(&session.key);
+        shared.web_sign_ups.two_factor.end_set_up(&session.key);
+    }
     shared.web_sessions.end_account(account);
     info!(peer = %client, %account, "account page: a sign-in disowned; everything is signed out");
     let Ok(method) = shared.second_step(account).await else {
         return failed();
     };
-    let said = "Everyone is signed out and the old password no longer works. Set a new one now.";
+    let said = "Everyone is signed out and what they changed is undone. Set a new password now.";
     page::reset_page(
         &token,
         &login.login_name,
@@ -296,9 +325,6 @@ pub(super) async fn end(shared: &Shared, visitor: &Visitor, form: &Form) -> Resu
     info!(%account, what, "account page: a device signed out");
     Ok(Done::Said("device"))
 }
-
-/// How long the link of a new device's mail works.
-pub(crate) const DISOWN_LASTS: Duration = Duration::days(7);
 
 #[cfg(test)]
 mod tests {

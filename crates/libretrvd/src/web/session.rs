@@ -8,6 +8,7 @@ use std::time::{Duration, Instant};
 use libretrv_admin::http::Request;
 use libretrv_store::AccountId;
 use libretrv_store::auth::{Login, digest};
+use time::OffsetDateTime;
 use zeroize::Zeroizing;
 
 use crate::net::lock;
@@ -37,6 +38,8 @@ pub(crate) struct SignedIn {
     pub(crate) launcher: bool,
     pub(crate) name: String,
     pub(crate) address: String,
+    /// When its password was proven; a new password keeps it.
+    pub(crate) at: OffsetDateTime,
 }
 
 /// A sign-in as its player's list has it.
@@ -279,6 +282,7 @@ mod tests {
             launcher: false,
             name: "Zq".into(),
             address: "192.0.2.1".into(),
+            at: OffsetDateTime::UNIX_EPOCH,
         }
     }
 

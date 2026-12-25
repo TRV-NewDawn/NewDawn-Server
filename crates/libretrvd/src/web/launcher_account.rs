@@ -100,6 +100,7 @@ async fn open(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> R
         launcher: true,
         name: "the account page in the LibreTRV Launcher".to_owned(),
         address: client.to_string(),
+        at: OffsetDateTime::now_utc(),
     };
     let Ok(token) = (shared.web_sessions).start(&login, from, Instant::now()) else {
         return failed();

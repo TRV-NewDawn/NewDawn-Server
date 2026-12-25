@@ -106,7 +106,7 @@ fn email_owner(conn: &Connection, email: &str) -> Result<Option<AccountId>> {
 }
 
 /// Makes `email` the proven address of `account`.
-fn write_email(
+pub(crate) fn write_email(
     conn: &Connection,
     account: AccountId,
     email: &str,

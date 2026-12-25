@@ -19,7 +19,7 @@ use super::form::Form;
 use super::join::{at_host, send};
 use super::page::{self, FormName, Landing, Notice, Overview, Playing, Refusal};
 use super::proofs::Typed;
-use super::session::{Session, no_cookie, sign_in_cookie};
+use super::session::{Session, SignedIn, no_cookie, sign_in_cookie};
 use super::two_factor;
 use super::{Web, check, failed, name_refused, refusal, see, sentence, sign_ups, to};
 use crate::identity::{SignUpError, Verdict, password};
@@ -330,8 +330,16 @@ pub(super) async fn enter(
     login: &Login,
     next: Option<&str>,
 ) -> Response {
-    let browser = devices::browser(request, client);
-    let name = browser.name.clone();
+    let (mark, known) = devices::known_cookie(request).unzip();
+    let name = devices::browser_of(request);
+    devices::signed_in(shared, login, client, mark, &name).await;
+    // Made once the sign-in is noted: it is no older than a doubt about it.
+    let browser = SignedIn {
+        launcher: false,
+        name,
+        address: client.to_string(),
+        at: OffsetDateTime::now_utc(),
+    };
     let Ok(token) = (shared.web_sessions).start(login, browser, Instant::now()) else {
         return failed();
     };
@@ -339,8 +347,6 @@ pub(super) async fn enter(
         shared.web_sessions.end(&before);
     }
     info!(account = %login.account, "account page: signed in");
-    let (mark, known) = devices::known_cookie(request).unzip();
-    devices::signed_in(shared, login, client, mark, &name).await;
     let answer = Response::new(303, "text/plain; charset=utf-8", "")
         .with_header(
             "Location",
@@ -714,9 +720,15 @@ async fn prove_address(
             return refuse(FormName::Email, None, why);
         }
     };
+    let by = devices::Changer::of(visitor);
     let set = shared
         .store
-        .call(move |store| store.auth().set_email(Actor::server(), account, &email))
+        .call(move |store| {
+            if !by.may_change(store)? {
+                return Err(StoreError::AccountNotFound(account));
+            }
+            store.auth().set_email(Actor::server(), account, &email)
+        })
         .await;
     let before = match set {
         Ok(Ok(before)) => before,

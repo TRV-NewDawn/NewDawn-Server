@@ -10,6 +10,7 @@ use libretrv_store::auth::{Login, digest};
 use tracing::info;
 
 use super::account::{Done, Visitor, enter, prove as prove_password};
+use super::devices::Changer;
 use super::form::Form;
 use super::page::{self, FormName, Notice, Refusal};
 use super::session::{cookie, new_token, set_cookie};
@@ -172,22 +173,28 @@ pub(super) async fn turn_on(
     let Ok((codes, digests)) = new_recovery_codes() else {
         return Ok(Done::Failed);
     };
+    let by = Changer::of(visitor);
     let set = shared
         .store
         .call(move |store| {
-            let mut auth = store.auth();
+            let auth = store.auth();
             let secret = match &what {
                 SettingUp::App(secret) => Some((secret, step)),
                 SettingUp::Email(address) if auth.email(account)?.as_ref() == Some(address) => None,
                 SettingUp::Email(_) => return Ok(false),
             };
-            auth.set_two_factor(Actor::server(), account, secret, &digests)?;
+            if !by.may_change(store)? {
+                return Ok(false);
+            }
+            store
+                .auth()
+                .set_two_factor(Actor::server(), account, secret, &digests)?;
             Ok::<_, libretrv_store::StoreError>(true)
         })
         .await;
     match set {
         Ok(Ok(true)) => {}
-        Ok(Ok(false)) => return gone("Your email address changed; start again."),
+        Ok(Ok(false)) => return gone("Your email address or password changed; start again."),
         _ => return Ok(Done::Failed),
     }
     shared.web_sessions.end_others(&visitor.session);
@@ -210,13 +217,15 @@ pub(super) async fn recovery(
     let Ok((codes, digests)) = new_recovery_codes() else {
         return Ok(Done::Failed);
     };
+    let by = Changer::of(visitor);
     let set = shared
         .store
         .call(move |store| {
-            let mut auth = store.auth();
-            let has = auth.two_factor(account)?.is_some();
+            let has = store.auth().two_factor(account)?.is_some() && by.may_change(store)?;
             if has {
-                auth.set_recovery_codes(Actor::server(), account, &digests)?;
+                store
+                    .auth()
+                    .set_recovery_codes(Actor::server(), account, &digests)?;
             }
             Ok::<_, libretrv_store::StoreError>(has)
         })

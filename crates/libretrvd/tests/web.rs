@@ -2730,3 +2730,63 @@ fn store_events(harness: &Harness) -> Vec<libretrv_store::Event> {
     let mut store = Store::open(&harness.db_path).unwrap();
     store.events().of(AccountId(1), 99).unwrap()
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn this_was_not_me_undoes_the_thiefs_address_and_second_step() {
+    let (harness, mut mail, mut store) = with_way_back(|_| {}).await;
+    let endpoint = harness.auth_addr();
+    switch_two_factor(&harness, true).await;
+    signed_in_from(endpoint, "192.0.2.1").await;
+    let mut thief = signed_in_from(endpoint, "192.0.2.9").await;
+    let key = mail.next().await.key_at("/not-me#").unwrap();
+
+    let form = "email=thief%40example.org&password=old+horse+1";
+    let asked = thief.submit("/email", form).await;
+    assert_eq!(asked.header("location"), Some("/?done=email-sent"));
+    let code = format!("code={}", mail.next().await.code().unwrap());
+    let changed = thief.submit("/email/code", &code).await;
+    assert_eq!(changed.header("location"), Some("/?done=email"));
+    let start = "how=app&password=old+horse+1";
+    assert_eq!(thief.submit("/two-factor", start).await.status, 303);
+    let page = thief.get("/").await.body;
+    let code = format!("code={}", app_code(&page, 0));
+    assert_eq!(thief.submit("/two-factor/code", &code).await.status, 200);
+
+    let done = post(endpoint, "/not-me", &format!("token={key}")).await;
+    assert_eq!(done.status, 200, "{}", done.body);
+    assert!(!done.body.contains("name=\"code\""), "no 2FA is asked");
+    let address = store.auth().email(AccountId(1)).unwrap();
+    assert_eq!(address.as_deref(), Some("newbie@example.org"));
+    let (_, rest) = (done.body).split_once("name=\"token\" value=\"").unwrap();
+    let form = format!("token={}&{NEW_PASSWORD}", &rest[..64]);
+    let set = post(endpoint, "/reset/password", &form).await;
+    assert_eq!(set.header("location"), Some("/?done=reset"));
+    let back = Browser::signed_in(endpoint, "Newbie", "new+horse+2").await;
+    let page = back.get("/").await.body;
+    for says in [
+        "Your email address from before that sign-in was put back.",
+        "2FA was turned off.",
+    ] {
+        assert!(page.contains(says), "{says}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_link_leaves_what_the_player_changed_from_a_browser_of_before() {
+    let (harness, mut mail, mut store) = with_way_back(|_| {}).await;
+    let endpoint = harness.auth_addr();
+    switch_two_factor(&harness, true).await;
+    let mut home = signed_in_from(endpoint, "192.0.2.1").await;
+    signed_in_from(endpoint, "192.0.2.9").await;
+    let key = mail.next().await.key_at("/not-me#").unwrap();
+    let start = "how=app&password=old+horse+1";
+    assert_eq!(home.submit("/two-factor", start).await.status, 303);
+    let page = home.get("/").await.body;
+    let code = format!("code={}", app_code(&page, 0));
+    assert_eq!(home.submit("/two-factor/code", &code).await.status, 200);
+    let done = post(endpoint, "/not-me", &format!("token={key}")).await;
+    assert_eq!(done.status, 200, "{}", done.body);
+    assert!(done.body.contains("name=\"code\""), "its own 2FA is asked");
+    let kept = store.auth().two_factor(AccountId(1)).unwrap();
+    assert!(kept.is_some());
+}

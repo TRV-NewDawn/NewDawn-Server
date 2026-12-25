@@ -129,7 +129,10 @@ system service, `deploy/system-service.md` has the commands in order.
    server does not take it. What became of each mail stays for 30 days, without its address or text.
    A player with an address also gets a mail when a device that trvd has not seen signs in to its account, at most 5 a
    day. The first device of an account is not told of. The link in it, "This wasn't me", asks once more and then signs
-   everyone out, ends the password and asks for a new one; it works for 7 days. A browser is known by a cookie and
+   everyone out, ends the password and asks for a new one; it works for 7 days. It also puts back the email address, and
+   ends a 2FA and recovery codes, that were set since that sign-in, but nothing set after a device known from before
+   was used again. The mail goes to the address from before that sign-in. 2FA that was turned off stays off, and an
+   account that a stranger asked to delete has to be kept by its player on the page. A browser is known by a cookie and
    any device by its address, which trvd keeps as a digest for `admin.address_days`; with 0 only browsers
    are told of, and never the launcher or the game's login window.
 6. On the web page a player signs in with its login name and password. It sees its account, its devices
