@@ -319,6 +319,10 @@ admin:
   # Days each login's address is kept for alt links (`trvctl mod record`) and
   # `trvctl mod deny --account`; 0 keeps none.
   address_days: 30
+  # Days the signals of `trvctl mod watch` are kept, 0 to 3650: what a player's client did that a
+  # fair one does not (moves past its speed, shots past what a class fires, edits out of reach).
+  # trvd never acts on them by itself; 0 keeps none.
+  signal_days: 90
 
 access:
   # Source networks allowed to open AS and world connections. Checked by trvd in addition to

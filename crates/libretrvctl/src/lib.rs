@@ -486,7 +486,8 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
 fn mod_request(verb: ModCommand) -> Request {
     use libretrv_admin::{
         BanParams, KickParams, KickTo, MuteChannelName, MuteParams, ReportResolveParams,
-        ReportsListParams,
+        ReportsListParams, WatchGainsParams, WatchListParams, WatchReviewParams, WatchShowParams,
+        WatchVerdict,
     };
     match verb {
         ModCommand::Ban {
@@ -527,6 +528,23 @@ fn mod_request(verb: ModCommand) -> Request {
         ModCommand::Resolve { id, outcome } => {
             Request::ReportsResolve(ReportResolveParams { id, outcome })
         }
+        ModCommand::Watch { account, days, all } => match account {
+            Some(account) => Request::WatchShow(WatchShowParams { account, days }),
+            None => Request::WatchList(WatchListParams { days, all }),
+        },
+        ModCommand::Gains { days, limit } => Request::WatchGains(WatchGainsParams { days, limit }),
+        ModCommand::Review {
+            account,
+            verdict,
+            note,
+        } => Request::WatchReview(WatchReviewParams {
+            account,
+            verdict: match verdict {
+                cli::WatchVerdictArg::Cheating => WatchVerdict::Cheating,
+                cli::WatchVerdictArg::Harmless => WatchVerdict::Harmless,
+            },
+            note,
+        }),
         ModCommand::TradeBlock {
             account,
             reason,
@@ -1890,6 +1908,15 @@ fn print_result(
         Request::ReportsResolve(_) => show(out, err, value, |out, report: &ReportInfo| {
             render::reports(out, std::slice::from_ref(report))
         }),
+        Request::WatchList(_) => show(out, err, value, render::watch_list),
+        Request::WatchShow(_) => show(out, err, value, render::watch_show),
+        Request::WatchGains(_) => show(
+            out,
+            err,
+            value,
+            |out, gains: &Vec<libretrv_admin::results::WatchGain>| render::watch_gains(out, gains),
+        ),
+        Request::WatchReview(_) => show(out, err, value, render::watch_review),
         Request::ServerSay(_) => show(out, err, value, render::announced),
         Request::ServerMotd(_)
         | Request::ServerNotice(_)
@@ -2342,6 +2369,12 @@ mod tests {
                 {"kind": "equipment", "resolve": "zq party hat", "then": {"puppet": 1}},
             "item find 'party hat' --kind gear --limit 5" => {"method": "item.search",
                 "params": {"kind": "gear", "limit": 5, "query": "party hat"}},
+            "mod watch" => {"method": "watch.list", "params": {"all": false, "days": 7}},
+            "mod watch Rick --days 30" => {"method": "watch.show",
+                "params": {"account": "Rick", "days": 30}},
+            "mod gains --limit 5" => {"method": "watch.gains", "params": {"days": 7, "limit": 5}},
+            "mod review 3 harmless --note lag" => {"method": "watch.review",
+                "params": {"account": 3, "note": "lag", "verdict": "harmless"}},
             "server notice 'Test phase'" => {"method": "server.notice",
                 "params": {"text": "Test phase"}},
             "server notice --clear" => {"method": "server.notice", "params": {}},

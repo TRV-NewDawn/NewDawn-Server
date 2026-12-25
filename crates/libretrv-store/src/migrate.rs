@@ -73,6 +73,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(49, "0049_site_settings.sql"),
     migration!(50, "0050_kept_sign_ins.sql"),
     migration!(51, "0051_web_sign_up.sql"),
+    migration!(52, "0052_signals.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -220,6 +221,8 @@ mod tests {
                 "referrals",
                 "sanctions",
                 "server_settings",
+                "signal_reviews",
+                "signals",
                 "site_secrets",
                 "site_settings",
                 "spam_reports",

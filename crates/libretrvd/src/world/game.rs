@@ -57,6 +57,7 @@ use super::{Instance, inventory, log_end, net_event, shop};
 use crate::net::{Conn, ConnError};
 use crate::server::Shared;
 use crate::sessions::{Session, WorldGrant, WorldRefusal};
+use crate::signals::Kind;
 use crate::store_actor::WorldHandle;
 use crate::telemetry::{self, Outcome};
 use crate::world_threads::{SeatGuard, leave_job};
@@ -471,7 +472,7 @@ async fn in_game(
             tally.issue("pressure", "inbox_full", dropped);
         }
     }
-    count_noted(&mut conn, &mut entry);
+    count_noted(&player, &mut conn, &mut entry);
     conn.log_unparsed();
     drop(inbox);
     // The map-data connection follows this one.
@@ -920,13 +921,22 @@ async fn counted_net_event(
         };
         tally.event_done(call, event, rpc);
     }
-    count_noted(conn, entry);
+    count_noted(player, conn, entry);
     done
 }
 
-/// Gives the caps and desyncs the game actions met to the connection's tally.
-fn count_noted(conn: &mut Conn, entry: &mut Entry) {
+/// Gives the caps and desyncs the game actions met to the connection's tally, and the caps to the
+/// moderators' signals.
+fn count_noted(player: &Player<'_>, conn: &mut Conn, entry: &mut Entry) {
     let noted = entry.actions.take_noted();
+    for &(_, key, n) in &noted {
+        let kind = match key {
+            "shots_capped" => Kind::Shots,
+            "timers_full" => Kind::Timers,
+            _ => continue,
+        };
+        saw(player, kind, u32::try_from(n).unwrap_or(u32::MAX), "");
+    }
     if let Some(tally) = conn.tally() {
         for (class, key, n) in noted {
             tally.issue(class, key, n);
@@ -936,9 +946,18 @@ fn count_noted(conn: &mut Conn, entry: &mut Entry) {
 
 /// Counts `refusal` of the request being handled (`crate::telemetry`): by its type and variant
 /// ([`crate::telemetry::Telemetry::refused`]), and so that the request closes as refused.
-fn refused<T: std::fmt::Debug>(player: &Player<'_>, refusal: &T) {
+fn refused<T: std::fmt::Debug + 'static>(player: &Player<'_>, refusal: &T) {
     player.shared.telemetry.refused(refusal);
     player.refusals.fetch_add(1, Ordering::Relaxed);
+    if let Some(what) = crate::signals::not_owned(refusal) {
+        saw(player, Kind::NotOwned, 1, what);
+    }
+}
+
+/// Notes `kind` of the player for the moderators (`crate::signals`).
+fn saw(player: &Player<'_>, kind: Kind, count: u32, detail: &str) {
+    let of = (player.account, Some(player.instance.world.id));
+    player.shared.signals.saw(of, kind, count, None, detail);
 }
 
 /// `WORLD_NET_EVENT` from the client: `MovementUpdate` moves the player, `SetClass` switches
@@ -964,6 +983,7 @@ async fn net_event(
             debug!(%error, "WORLD_NET_EVENT does not decode");
             note_event(entry, &name, "net event that does not decode; ignored");
             entry.outcome = Outcome::Undecodable;
+            saw(player, Kind::Malformed, 1, &name);
             return Ok(());
         }
     };

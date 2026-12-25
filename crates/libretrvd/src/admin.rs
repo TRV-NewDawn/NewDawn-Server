@@ -51,6 +51,7 @@ mod names;
 mod operations;
 mod renames;
 mod site;
+mod watch;
 
 /// How many matches `item.search` returns when it is not told (`libretrv_admin::ITEM_SEARCH_MAX`
 /// at most).
@@ -1640,6 +1641,13 @@ impl Backend {
             Request::SessionKick(params) => self.kick(actor, params).await,
             Request::ReportsList(params) => self.reports(params).await,
             Request::ReportsResolve(params) => self.resolve(actor, params).await,
+            Request::WatchList(params) => self.watch_list(params).await,
+            Request::WatchShow(params) => self.watch_show(params).await,
+            Request::WatchGains(params) => self.watch_gains(params).await,
+            Request::WatchReview(params) => {
+                let author = self.author(actor);
+                self.watch_review(actor, author, params).await
+            }
             Request::ServerSay(params) => self.say(actor, params).await,
             Request::ServerMotd(params) => self.motd(actor, params).await,
             Request::ServerNotice(params) => self.notice(actor, params).await,

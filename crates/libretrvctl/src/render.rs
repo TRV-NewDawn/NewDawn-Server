@@ -2090,6 +2090,129 @@ pub(crate) fn role(
     writeln!(out, "methods: {}", clean(&role.methods.join(", ")))
 }
 
+fn watch_table(signals: &[libretrv_admin::results::WatchSignal]) -> Table<6> {
+    let mut table =
+        Table::new(["SEEN", "TIMES", "BLOCKS", "WHAT", "WORLD", "LAST"]).right_aligned(&[1, 2]);
+    for signal in signals {
+        let blocks = signal.blocks.map(|blocks| format!("{blocks:.0}"));
+        let about = match signal.detail.as_str() {
+            "" => signal.what.clone(),
+            detail => format!("{} ({detail})", signal.what),
+        };
+        table.row([
+            clean(&signal.strength),
+            signal.count.to_string(),
+            blocks.unwrap_or_else(|| "-".to_owned()),
+            clean(&about),
+            signal
+                .world
+                .as_deref()
+                .map_or_else(|| "-".to_owned(), clean),
+            signal.last_at.to_string(),
+        ]);
+    }
+    table
+}
+
+fn beside(out: &mut dyn Write, banned: &[libretrv_admin::results::AccountLabel]) -> io::Result<()> {
+    if banned.is_empty() {
+        return Ok(());
+    }
+    let names: Vec<_> = banned.iter().map(ToString::to_string).collect();
+    writeln!(
+        out,
+        "shares an address with banned account {}",
+        names.join(", ")
+    )
+}
+
+/// `mod review`.
+pub(crate) fn watch_review(
+    out: &mut dyn Write,
+    review: &libretrv_admin::results::WatchReview,
+) -> io::Result<()> {
+    let verdict = match review.verdict {
+        libretrv_admin::WatchVerdict::Cheating => "cheating",
+        libretrv_admin::WatchVerdict::Harmless => "harmless",
+    };
+    let note = match review.note.as_str() {
+        "" => String::new(),
+        note => format!(": {}", clean(note)),
+    };
+    let (account, at, by) = (&review.account, &review.at, clean(&review.author));
+    writeln!(
+        out,
+        "account {account}: reviewed as {verdict} {at} by {by}{note}"
+    )
+}
+
+/// `mod watch`.
+pub(crate) fn watch_list(
+    out: &mut dyn Write,
+    list: &libretrv_admin::results::WatchList,
+) -> io::Result<()> {
+    if list.signal_days == 0 {
+        writeln!(out, "no signals are kept (admin.signal_days: 0)")?;
+    }
+    if list.accounts.is_empty() {
+        writeln!(out, "nothing to look at")?;
+    }
+    for watched in &list.accounts {
+        let banned = if watched.banned { " (banned)" } else { "" };
+        writeln!(out, "account {}{banned}", watched.account)?;
+        beside(out, &watched.beside_banned)?;
+        if let Some(review) = &watched.review {
+            watch_review(out, review)?;
+        }
+        if !watched.signals.is_empty() {
+            watch_table(&watched.signals).write(out)?;
+        }
+    }
+    if list.reviewed > 0 {
+        writeln!(out, "{} reviewed and quiet since (--all)", list.reviewed)?;
+    }
+    Ok(())
+}
+
+/// `mod watch ACCOUNT`.
+pub(crate) fn watch_show(
+    out: &mut dyn Write,
+    shown: &libretrv_admin::results::WatchShow,
+) -> io::Result<()> {
+    writeln!(out, "account {}", shown.account)?;
+    beside(out, &shown.beside_banned)?;
+    if let Some(review) = &shown.review {
+        watch_review(out, review)?;
+    }
+    if shown.signals.is_empty() {
+        return writeln!(out, "no signals (kept {} days)", shown.signal_days);
+    }
+    watch_table(&shown.signals).write(out)
+}
+
+/// `mod gains`.
+pub(crate) fn watch_gains(
+    out: &mut dyn Write,
+    gains: &[libretrv_admin::results::WatchGain],
+) -> io::Result<()> {
+    if gains.is_empty() {
+        return writeln!(out, "no gains");
+    }
+    let mut table =
+        Table::new(["ACCOUNT", "GAINED", "OTHERS", "MIDDLE", "ITEM"]).right_aligned(&[1, 2, 3]);
+    for gain in gains {
+        table.row([
+            gain.account.to_string(),
+            gain.gained.to_string(),
+            gain.others.to_string(),
+            gain.median
+                .map_or_else(|| "-".to_owned(), |median| median.to_string()),
+            clean(&gain.item),
+        ]);
+    }
+    table.write(out)
+}
+
 /// `mod record`.
 pub(crate) fn record(
     out: &mut dyn Write,

@@ -113,7 +113,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 153] = [
+pub const METHODS: [&str; 157] = [
     "status",
     "server.metrics",
     "server.net",
@@ -248,6 +248,10 @@ pub const METHODS: [&str; 153] = [
     "session.kick",
     "reports.list",
     "reports.resolve",
+    "watch.list",
+    "watch.show",
+    "watch.gains",
+    "watch.review",
     "server.say",
     "server.motd",
     "server.notice",
@@ -892,6 +896,23 @@ pub enum Request {
     /// [`ReportInfo`](crate::results::ReportInfo).
     #[serde(rename = "reports.resolve")]
     ReportsResolve(ReportResolveParams),
+    /// `watch.list`: list the accounts whose player's client did what a fair one does not, or
+    /// that share an address with a banned account, the strongest signals first; returns
+    /// [`WatchList`](crate::results::WatchList).
+    #[serde(rename = "watch.list")]
+    WatchList(WatchListParams),
+    /// `watch.show`: show every signal of an account, newest first; returns
+    /// [`WatchShow`](crate::results::WatchShow).
+    #[serde(rename = "watch.show")]
+    WatchShow(WatchShowParams),
+    /// `watch.gains`: list the largest gains of an item from play, beside what the other
+    /// accounts gained of it; returns a list of [`WatchGain`](crate::results::WatchGain).
+    #[serde(rename = "watch.gains")]
+    WatchGains(WatchGainsParams),
+    /// `watch.review`: say what an account's signals so far were, which takes it off
+    /// `watch.list` until a new one; returns [`WatchReview`](crate::results::WatchReview).
+    #[serde(rename = "watch.review")]
+    WatchReview(WatchReviewParams),
     /// `server.say`: post a line in every player's chat, or in one world's chat; returns
     /// [`Announced`](crate::results::Announced).
     #[serde(rename = "server.say")]
@@ -1208,6 +1229,82 @@ pub struct ReportResolveParams {
     pub id: u64,
     /// What came of it, at most [`SANCTION_REASON_MAX`] characters.
     pub outcome: String,
+}
+
+/// The most days a `watch` method looks back.
+pub const WATCH_DAYS_MAX: u32 = 3650;
+
+/// The longest note of `watch.review`, in characters.
+pub const WATCH_NOTE_MAX: usize = 500;
+
+/// The most rows `watch.gains` returns.
+pub const WATCH_GAINS_MAX: u32 = 500;
+
+fn week() -> u32 {
+    7
+}
+
+fn fifty() -> u32 {
+    50
+}
+
+/// Parameters of `watch.list`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WatchListParams {
+    /// How far back, in days, 1 to [`WATCH_DAYS_MAX`]; 7 when absent.
+    #[serde(default = "week")]
+    pub days: u32,
+    /// The accounts reviewed since their last signal too.
+    #[serde(default)]
+    pub all: bool,
+}
+
+/// Parameters of `watch.show`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WatchShowParams {
+    /// The account.
+    pub account: AccountRef,
+    /// How far back, in days, 1 to [`WATCH_DAYS_MAX`]; 7 when absent.
+    #[serde(default = "week")]
+    pub days: u32,
+}
+
+/// Parameters of `watch.gains`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WatchGainsParams {
+    /// How far back, in days, 1 to [`WATCH_DAYS_MAX`]; 7 when absent. The item ledger keeps
+    /// `store.item_log_days`.
+    #[serde(default = "week")]
+    pub days: u32,
+    /// The most rows, 1 to [`WATCH_GAINS_MAX`]; 50 when absent.
+    #[serde(default = "fifty")]
+    pub limit: u32,
+}
+
+/// What an admin finds an account's signals to be.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WatchVerdict {
+    /// The player cheats.
+    Cheating,
+    /// Lag, a fault of trvd's or a slip.
+    Harmless,
+}
+
+/// Parameters of `watch.review`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WatchReviewParams {
+    /// The account.
+    pub account: AccountRef,
+    /// What its signals are.
+    pub verdict: WatchVerdict,
+    /// Why, at most [`WATCH_NOTE_MAX`] characters.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
 }
 
 /// Parameters of `server.say`.
@@ -3239,6 +3336,10 @@ impl Request {
             Self::SessionKick(_) => "session.kick",
             Self::ReportsList(_) => "reports.list",
             Self::ReportsResolve(_) => "reports.resolve",
+            Self::WatchList(_) => "watch.list",
+            Self::WatchShow(_) => "watch.show",
+            Self::WatchGains(_) => "watch.gains",
+            Self::WatchReview(_) => "watch.review",
             Self::ServerSay(_) => "server.say",
             Self::ServerMotd(_) => "server.motd",
             Self::ServerNotice(_) => "server.notice",
@@ -3274,6 +3375,9 @@ impl Request {
             | Self::AccessDenied(_)
             | Self::AccountSanctions(_)
             | Self::ReportsList(_)
+            | Self::WatchList(_)
+            | Self::WatchShow(_)
+            | Self::WatchGains(_)
             | Self::ServerState
             | Self::TelemetryReport(_)
             | Self::TelemetryExport(_)
@@ -3404,6 +3508,7 @@ impl Request {
             | Self::AccountUnmute(_)
             | Self::SessionKick(_)
             | Self::ReportsResolve(_)
+            | Self::WatchReview(_)
             | Self::ServerSay(_)
             | Self::ServerMotd(_)
             | Self::ServerNotice(_)
@@ -3462,6 +3567,26 @@ impl Request {
                 InvalidValue::new("a command line starts with '!' (!help lists them)"),
             ),
             Self::ReportsResolve(params) => check_reason("outcome", &params.outcome),
+            Self::WatchList(WatchListParams { days, .. })
+            | Self::WatchShow(WatchShowParams { days, .. })
+            | Self::WatchGains(WatchGainsParams { days, .. })
+                if !(1..=WATCH_DAYS_MAX).contains(days) =>
+            {
+                Err(InvalidValue::new(format!(
+                    "days must be 1 to {WATCH_DAYS_MAX}"
+                )))
+            }
+            Self::WatchGains(params) if !(1..=WATCH_GAINS_MAX).contains(&params.limit) => Err(
+                InvalidValue::new(format!("limit must be 1 to {WATCH_GAINS_MAX}")),
+            ),
+            Self::WatchReview(params)
+                if params.note.chars().count() > WATCH_NOTE_MAX
+                    || params.note.chars().any(char::is_control) =>
+            {
+                Err(InvalidValue::new(format!(
+                    "a note holds at most {WATCH_NOTE_MAX} characters, none of them control characters"
+                )))
+            }
             Self::ServerShutdown(params)
                 if params.cancel && (params.seconds.is_some() || params.restart) =>
             {
@@ -4876,6 +5001,33 @@ mod tests {
                 json!({"method": "reports.resolve", "params": {"id": 4, "outcome": "muted"}}),
             ),
             (
+                Request::WatchList(WatchListParams {
+                    days: 7,
+                    all: false,
+                }),
+                json!({"method": "watch.list", "params": {"days": 7, "all": false}}),
+            ),
+            (
+                Request::WatchShow(WatchShowParams {
+                    account: AccountRef::Id(AccountId(3)),
+                    days: 30,
+                }),
+                json!({"method": "watch.show", "params": {"account": 3, "days": 30}}),
+            ),
+            (
+                Request::WatchGains(WatchGainsParams { days: 1, limit: 50 }),
+                json!({"method": "watch.gains", "params": {"days": 1, "limit": 50}}),
+            ),
+            (
+                Request::WatchReview(WatchReviewParams {
+                    account: AccountRef::Id(AccountId(3)),
+                    verdict: WatchVerdict::Harmless,
+                    note: "lag".to_owned(),
+                }),
+                json!({"method": "watch.review",
+                       "params": {"account": 3, "verdict": "harmless", "note": "lag"}}),
+            ),
+            (
                 Request::ServerSay(ServerSayParams {
                     text: ChatText::new("Back soon").unwrap(),
                     world: None,
@@ -5216,6 +5368,7 @@ mod tests {
             "account.unmute",
             "session.kick",
             "reports.resolve",
+            "watch.review",
             "server.say",
             "server.motd",
             "server.notice",

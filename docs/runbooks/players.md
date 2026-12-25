@@ -117,5 +117,16 @@ everywhere.
    sign-in and sign-up pages at once, up to 500 characters on 6 lines, and `trvctl server notice
    --clear` takes it off. It survives a restart.
 
+8. `trvctl mod watch` lists the players whose game did what a fair one does not, and those who
+   logged in from an address of a banned player, for the last 7 days (`--days`). `trvctl mod watch
+   PLAYER` shows each time. Strong: a move over 64 blocks past what the speed allows, or shots
+   faster than any class fires. Medium: shorter moves past the speed, blocks out of reach, things
+   not owned, too many abilities at once. Weak: events trvd cannot read, or impossible velocities.
+   Lag and faults of trvd's own set some of these off, so trvd never kicks or bans for them: watch
+   the player first. `trvctl mod review PLAYER cheating|harmless --note WHY` takes a player off the
+   list until something new. `trvctl mod gains` lists who gained the most of an item from play
+   beside what the others did. Signals are kept `admin.signal_days` (90), and moderators may use
+   all of these. The admin page has them under Players, Watch.
+
 A crash report from the game still goes to the game's own crash server, with the LibreTRV account
 id as its user id.

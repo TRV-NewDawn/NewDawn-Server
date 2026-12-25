@@ -478,7 +478,7 @@ mod tests {
 
     /// What names an account and a player does not download ([`PLAYER_TABLES`]): what others wrote
     /// about it, what names other players, credentials, and copies of what it does download.
-    const KEPT_BACK: [(&str, &str); 22] = [
+    const KEPT_BACK: [(&str, &str); 24] = [
         ("account_notes", "account_id"),
         ("address_bans", "account_id"),
         ("auth_codes", "account_id"),
@@ -497,6 +497,8 @@ mod tests {
         ("profile_snapshots", "account_id"),
         ("referrals", "inviter_id"),
         ("sanctions", "account_id"),
+        ("signal_reviews", "account_id"),
+        ("signals", "account_id"),
         ("spam_reports", "reported_id"),
         ("spam_reports", "reporter_id"),
         ("trade_log", "account_a"),

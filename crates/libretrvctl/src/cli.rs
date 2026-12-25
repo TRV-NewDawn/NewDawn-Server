@@ -455,6 +455,40 @@ pub enum ModCommand {
         #[arg(long)]
         outcome: String,
     },
+    /// List the accounts whose player's client did what a fair one does not, the strongest signals
+    /// first, or show every signal of one account. Lag sets some off: look before you act.
+    Watch {
+        /// Local account id, or else its display name.
+        #[arg(value_parser = quiet::<AccountRef>())]
+        account: Option<AccountRef>,
+        /// How many days back.
+        #[arg(long, default_value_t = 7, value_parser = clap::value_parser!(u32).range(1..=i64::from(libretrv_admin::WATCH_DAYS_MAX)))]
+        days: u32,
+        /// The accounts reviewed since their last signal too.
+        #[arg(long, conflicts_with = "account")]
+        all: bool,
+    },
+    /// List the largest gains of an item from play, beside what the other accounts gained of it.
+    Gains {
+        /// How many days back (the item ledger keeps `store.item_log_days`).
+        #[arg(long, default_value_t = 7, value_parser = clap::value_parser!(u32).range(1..=i64::from(libretrv_admin::WATCH_DAYS_MAX)))]
+        days: u32,
+        /// The most rows.
+        #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=i64::from(libretrv_admin::WATCH_GAINS_MAX)))]
+        limit: u32,
+    },
+    /// Say what an account's signals so far were, which takes it off `mod watch` until a new one.
+    Review {
+        /// Local account id, or else its display name.
+        #[arg(value_parser = quiet::<AccountRef>())]
+        account: AccountRef,
+        /// What they were.
+        #[arg(value_enum)]
+        verdict: WatchVerdictArg,
+        /// Why, quoted.
+        #[arg(long, default_value = "")]
+        note: String,
+    },
     /// Stop an account from trading at trading posts and in the Marketplace, permanently or for
     /// some minutes. The player sees "your account has been blocked from trading".
     TradeBlock {
@@ -516,6 +550,15 @@ pub enum ModCommand {
         #[arg(long)]
         all: bool,
     },
+}
+
+/// What an account's signals were.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum WatchVerdictArg {
+    /// The player cheats.
+    Cheating,
+    /// Lag, a fault of the server's or a slip.
+    Harmless,
 }
 
 /// A kind of chat a mute covers.

@@ -51,6 +51,7 @@ use tokio::sync::mpsc::UnboundedSender;
 use tracing::{debug, error, info, trace, warn};
 
 use crate::protocol;
+use crate::signals::Kind;
 use crate::world::actions::{self, PickedSwings, PlannedSwing, SwingHit, SwingPlan, WorldClock};
 use crate::world::build::{self, BuildRequest};
 use crate::world::classes::ClassNumbering;
@@ -144,7 +145,7 @@ mod tally;
 pub(crate) mod terraform;
 mod tether;
 pub(crate) mod timed_loot;
-mod titles;
+pub(crate) mod titles;
 mod tomes;
 mod trade;
 mod unlocks;
@@ -676,6 +677,8 @@ pub(crate) struct HostRecipe {
     pub(crate) minigames: Option<Arc<crate::world::content::Minigames>>,
     /// The server's telemetry, which each host counts into ([`WorldHost::set_telemetry`]).
     pub(crate) telemetry: Arc<crate::telemetry::Telemetry>,
+    /// The signals its hosts add to (`crate::signals`).
+    pub(crate) signals: Arc<crate::signals::Signals>,
     /// The Public Delve Queue's sign link, with `world.delves` ([`WorldHost::set_delve_sign`]).
     pub(crate) delve_sign: Option<crate::delves::public::SignLink>,
     /// The Delves' desk, which the hub's gateways reach ([`WorldHost::set_delves`]).
@@ -728,6 +731,7 @@ impl HostRecipe {
         host.set_live_events(self.live_events.clone());
         host.set_minigames(self.minigames.clone());
         host.set_telemetry(Arc::clone(&self.telemetry));
+        host.signals = Arc::clone(&self.signals);
         host.set_clubs(Arc::clone(&self.clubs));
         host.set_club_posts(self.club_posts.clone());
         host.set_delve_sign(self.delve_sign.clone());
@@ -1471,6 +1475,8 @@ pub(crate) struct WorldHost {
     /// `None` while it is off ([`WorldHost::merge_telemetry`]).
     telemetry: Arc<crate::telemetry::Telemetry>,
     tally: Option<crate::telemetry::book::HostTally>,
+    /// What its players' clients did that a fair one does not (`crate::signals`).
+    signals: Arc<crate::signals::Signals>,
     /// The club book (`crate::clubs`), which 0x188 shows; none before [`WorldHost::set_clubs`].
     clubs: Option<libretrv_world::clubs::SharedClubs>,
     /// Where club log entries and club experience go ([`WorldHost::set_club_posts`]).
@@ -2062,6 +2068,7 @@ impl WorldHost {
             givers_told: adventures::GiversTold::default(),
             caves_read: adventures::CavesRead::default(),
             telemetry: Arc::clone(crate::telemetry::Telemetry::off()),
+            signals: Arc::default(),
             tally: None,
             clubs: None,
             club_posts: None,
@@ -3299,6 +3306,17 @@ impl WorldHost {
         }
     }
 
+    /// Notes `kind` of the player of `session` for the moderators (`crate::signals`).
+    pub(crate) fn saw(&self, session: SessionId, kind: Kind, worst: Option<f64>) {
+        if let Some(member) = self.members.get(&session)
+            && member.seat == Seat::Client
+        {
+            let world = self.registry.world_of(session);
+            self.signals
+                .saw((member.account, world), kind, 1, worst, "");
+        }
+    }
+
     /// Gives what the host counted since the last call to the telemetry's book: once a second,
     /// at the metrics copy, so the tick itself never takes the book's lock.
     pub(crate) fn merge_telemetry(&mut self) {
@@ -4148,6 +4166,7 @@ impl WorldHost {
         }
         if velocity.is_none() {
             self.count_desync("velocity_implausible");
+            self.saw(session, Kind::Velocity, None);
         }
         // MovementUpdate carries no facing: the one
         // `SetInput` gave ([`WorldHost::face`]).
@@ -7198,6 +7217,7 @@ impl WorldHost {
             BuildRequest::Destroy { pos } => {
                 if !build::within_break_reach(at, pos) {
                     debug!(session = %session, "block removal out of reach; the editor gets it back");
+                    self.saw(session, Kind::Reach, Some(build::distance(at, pos)));
                     self.show_cells(&[session], world, &[pos]);
                 } else if self.object_at(world, pos).is_some() {
                     self.break_object(store, world, session, pos, now);
@@ -7233,6 +7253,9 @@ impl WorldHost {
             .filter(|&&pos| build::within_break_reach(at, pos))
             .map(|&pos| build::block_pos(pos))
             .collect();
+        if let (true, Some(&pos)) = (reached.is_empty(), positions.first()) {
+            self.saw(session, Kind::Reach, Some(build::distance(at, pos)));
+        }
         match self.registry.hit_blocks(session, &reached, self.tool, now) {
             Ok(hits) => {
                 self.route(hits.events, None);
@@ -7547,6 +7570,7 @@ impl WorldHost {
         };
         if !build::within_reach(at, pos) {
             debug!(session = %session, "object placement out of reach; the placer gets the cell back");
+            self.saw(session, Kind::Reach, Some(build::distance(at, pos)));
             self.show_cells(&[session], world, &[pos]);
             return;
         }
@@ -7670,6 +7694,7 @@ impl WorldHost {
             return refused(self, "its blueprint does not read");
         };
         if !build::within_reach(at, pos) {
+            self.saw(session, Kind::Reach, Some(build::distance(at, pos)));
             return refused(self, "out of reach");
         }
         if self.placement_refused(session, item, pos).is_some() {

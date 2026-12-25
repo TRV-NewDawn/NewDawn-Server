@@ -5,7 +5,7 @@ use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
-use crate::request::{KickTo, ListingStateName, MuteChannelName};
+use crate::request::{KickTo, ListingStateName, MuteChannelName, WatchVerdict};
 use crate::types::{
     Aabb, AccountId, AreaId, ContainerName, ImportState, MergeMode, Timestamp, WorldId, WorldKind,
 };
@@ -2716,6 +2716,118 @@ pub struct AltInfo {
     pub shared: u32,
     /// Its last login from one of them.
     pub last_seen: Timestamp,
+}
+
+/// One thing a player's client did that a fair one does not, repeats within 10 minutes in one
+/// world together.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchSignal {
+    /// Its kind: `teleport`, `shots`, `speed`, `reach`, `not_owned`, `timers`, `malformed`,
+    /// `velocity` or `passwords`.
+    pub kind: String,
+    /// How much it says: `strong`, `medium`, `weak`, or `notice` for one about the account and
+    /// not its player.
+    pub strength: String,
+    /// What it was, in words.
+    pub what: String,
+    /// What it was about, when that is known.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub detail: String,
+    /// The world it was in, when it was in one that still is.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub world: Option<String>,
+    /// The first and the last time.
+    pub first_at: Timestamp,
+    /// The last time.
+    pub last_at: Timestamp,
+    /// How many times.
+    pub count: u32,
+    /// The farthest, in blocks: past what the speed allows for a move, from the player for a
+    /// block.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub blocks: Option<f64>,
+    /// Whether it came often enough to list its account.
+    pub counts: bool,
+}
+
+/// An admin's review of an account's signals.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WatchReview {
+    /// The account.
+    pub account: AccountLabel,
+    /// What its signals until then were.
+    pub verdict: WatchVerdict,
+    /// Why.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub note: String,
+    /// Who said so: `uid 1000` through the admin socket, `account 3` in chat.
+    pub author: String,
+    /// When.
+    pub at: Timestamp,
+}
+
+/// One account of `watch.list`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchedAccount {
+    /// The account.
+    pub account: AccountLabel,
+    /// One entry a kind, the strongest first: its times together and the farthest of them.
+    #[serde(default)]
+    pub signals: Vec<WatchSignal>,
+    /// The banned accounts that logged in from one of its addresses.
+    #[serde(default)]
+    pub beside_banned: Vec<AccountLabel>,
+    /// Whether the account is banned now.
+    pub banned: bool,
+    /// Its last review.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<WatchReview>,
+}
+
+/// Result of `watch.list`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchList {
+    /// The accounts, the strongest signals first.
+    #[serde(default)]
+    pub accounts: Vec<WatchedAccount>,
+    /// The accounts left out because they were reviewed since.
+    pub reviewed: u32,
+    /// The days signals are kept (`admin.signal_days`); 0 keeps none.
+    pub signal_days: u32,
+}
+
+/// Result of `watch.show`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct WatchShow {
+    /// The account.
+    pub account: AccountLabel,
+    /// Its signals, newest first.
+    #[serde(default)]
+    pub signals: Vec<WatchSignal>,
+    /// The banned accounts that logged in from one of its addresses.
+    #[serde(default)]
+    pub beside_banned: Vec<AccountLabel>,
+    /// Its last review.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub review: Option<WatchReview>,
+    /// The days signals are kept (`admin.signal_days`); 0 keeps none.
+    pub signal_days: u32,
+}
+
+/// What an account gained of one item from play.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct WatchGain {
+    /// The account.
+    pub account: AccountLabel,
+    /// The item's prefab.
+    pub item: String,
+    /// How many it gained, those it used taken off.
+    pub gained: i64,
+    /// How many other accounts gained it.
+    pub others: u32,
+    /// The middle one of the others' gains.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub median: Option<i64>,
 }
 
 /// Result of `account.record`: what moderation knows of an account.

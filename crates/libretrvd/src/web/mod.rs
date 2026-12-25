@@ -29,6 +29,7 @@ use crate::identity::tickets::{self, Holder};
 use crate::identity::{self, Lookup, Verdict, password};
 use crate::net::{PerAddress, canonical_ip};
 use crate::server::Shared;
+use crate::signals::Kind;
 use form::Form;
 use page::{FormName, Refusal, SignUps};
 
@@ -312,6 +313,11 @@ async fn check(
         Verdict::Refused | Verdict::Locked => {
             web.failures.note(client, Instant::now());
             refused(account, "wrong");
+            if let Some(account) = account {
+                shared
+                    .signals
+                    .saw((account, None), Kind::Passwords, 1, None, "");
+            }
         }
     }
     Some(verdict)
@@ -354,6 +360,10 @@ async fn login(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> 
         return answer;
     }
     let kept = login.clone();
+    if !matched {
+        let of = (login.account, None);
+        shared.signals.saw(of, Kind::Passwords, 1, None, "");
+    }
     let verdict = shared
         .store
         .call(move |store| identity::conclude(store, Some(login), matched, now))

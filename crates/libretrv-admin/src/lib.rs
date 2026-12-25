@@ -73,6 +73,10 @@ pub use request::{RECLAIM_DAYS_DEFAULT, RECLAIM_DAYS_MIN, ReclaimParams, RenameP
 pub use request::{
     TelemetryExportParams, TelemetryReportParams, TelemetrySection, TelemetryWindow,
 };
+pub use request::{
+    WATCH_DAYS_MAX, WATCH_GAINS_MAX, WATCH_NOTE_MAX, WatchGainsParams, WatchListParams,
+    WatchReviewParams, WatchShowParams, WatchVerdict,
+};
 pub use server::{
     Actor, AdminBackend, DEFAULT_MOD_SOCKET_PATH, DEFAULT_SOCKET_PATH, SOCKET_MODE,
     bind_admin_socket, serve, to_result,
