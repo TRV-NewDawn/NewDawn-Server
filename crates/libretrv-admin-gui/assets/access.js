@@ -124,11 +124,11 @@ function twoFactor({ two_factor: on, two_factor_accounts: count }) {
     el('h3', {}, 'Two-factor sign-in (2FA)'),
     el('p', {}, 'Each player can choose to type a code after the password, from an authenticator app or from their mail.'),
     facts([['2FA', on ? 'on' : 'off'], ['Players who set it up', number(count)]]),
-    quick({
+    el('div', {}, quick({
       title: on ? 'Turn it off' : 'Let players use it', method: 'auth.two_factor', fixed: { on: !on },
       confirm: on && count ? { title: 'Turn off 2FA?', text: `${plural(count, 'player')} will sign in with the password alone until you turn it on again.`, button: 'Turn it off' } : undefined,
       done: (now) => (now.two_factor ? 'Players can set up 2FA on their account page now.' : '2FA is off.'), then: refresh,
-    }));
+    })));
 }
 
 const NOTICE_MAX = 500;
