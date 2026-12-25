@@ -982,6 +982,7 @@ version = "0.1.0"
 dependencies = [
  "clap",
  "getrandom 0.4.3",
+ "hex",
  "libretrv-admin",
  "libretrv-client",
  "libretrv-content",

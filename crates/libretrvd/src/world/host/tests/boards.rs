@@ -565,4 +565,15 @@ fn friends_rank_among_themselves() {
     let rows = f.host.ranked(&mut f.store, -1, inside).unwrap();
     let rows = rows.iter().map(|row| (AccountId(row.id), row.score));
     assert_eq!(rows.collect::<Vec<_>>(), [(alice, 70.0)]);
+
+    // Off the public boards, Alice stays on the game's; Carol keeps her place.
+    let off = libretrv_store::Shows {
+        profile: true,
+        off_boards: true,
+    };
+    f.store.visibility().choose(alice, off).unwrap();
+    let (_, rows) = f.host.api_ranking(&mut f.store, -1, false).unwrap();
+    let rows = rows.iter().map(|row| (AccountId(row.id), row.position));
+    assert_eq!(rows.collect::<Vec<_>>(), [(carol, 2)]);
+    assert_eq!(f.host.ranked(&mut f.store, -1, wall).unwrap().len(), 2);
 }

@@ -145,6 +145,21 @@ function siteNotice({ notice: text }) {
     }));
 }
 
+const THEMES = [
+  ['winter', 'Winter'], ['spring', 'Spring'], ['summer', 'Summer'], ['autumn', 'Autumn'], ['renewus', 'Renewus'],
+  ['lunar', 'Lunar New Year'], ['hearts', 'Heckbugs In Love'], ['qubeslick', 'St. Qubeslick'], ['bunfest', 'Bunfest'],
+  ['splendid', 'Splendid Summer'], ['sunfest', 'Sunfest'], ['shadowseve', "Shadow's Eve"], ['turkeytopia', 'Turkeytopia'], ['snowfest', 'Snowfest'],
+];
+
+function siteTheme({ theme }) {
+  return el('div', { class: 'described' },
+    form({
+      title: 'Save the theme', method: 'site.theme', submit: 'Save',
+      fields: [{ name: 'theme', type: 'select', label: 'Theme', options: THEMES, value: theme || undefined, optional: true, placeholder: 'Follow the event or the season' }],
+      done: (now) => (now.theme ? 'The theme is set.' : 'The theme follows the event or the season.'), then: refresh,
+    }));
+}
+
 function banner({ banner: picture, banner_link: opens }) {
   return el('div', { class: 'described' },
     form({
@@ -193,7 +208,8 @@ function access() {
   return frame('', 'Who gets into the server, and how.', load(get, (rows) => {
     const queue = rows && section({ title: 'Waiting to be let in' }, waiting(rows));
     const first = rows && rows.length > 0;
-    return el('div', { class: 'page' }, first ? queue : null, settings(), first ? null : queue, now());
+    return el('div', { class: 'page' }, first ? queue : null, settings(), first ? null : queue, now(),
+      can('signups.numbers') ? section({ title: 'Sign-ups by week' }, load(() => read('signups.numbers'), numbers, { lines: 5 })) : null);
   }));
 }
 
@@ -202,7 +218,25 @@ function settings() {
     section({ title: 'Who can sign up' }, load(() => read('auth.status'), signup, { lines: 5 })),
     can('server.notice') && can('server.state') ? section({ title: 'Notice for everyone who signs in or signs up', text: 'It stands at the top of the account web page before the forms, and in the launcher.' }, load(() => read('server.state'), siteNotice)) : null,
     can('server.banner') && can('server.state') ? section({ title: 'Banner in the launcher', text: 'The picture at the top of the launcher.' }, load(() => read('server.state'), banner)) : null,
+    can('site.theme') && can('server.state') ? section({ title: 'Theme', text: 'The colours of the account web page and the launcher. Each player can choose another one.' }, load(() => read('server.state'), siteTheme)) : null,
     sitePages(),
+  ];
+}
+
+function numbers({ counted_since: since, weeks }) {
+  return [
+    table({
+      rows: weeks, none: 'Nothing yet.',
+      columns: [
+        { title: 'Week from', main: true, value: (w) => new Date(`${w.from}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', timeZone: 'UTC' }), raw: (w) => w.from },
+        { title: 'Asked for a code', end: true, value: (w) => number(w.started) },
+        { title: 'Typed it', end: true, value: (w) => number(w.proven) },
+        { title: 'New logins', end: true, value: (w) => number(w.joined) },
+        { title: 'Came into the game', end: true, value: (w) => number(w.played) },
+        { title: 'Played a week later', end: true, value: (w) => (w.stayed === null ? 'too early' : number(w.stayed)), raw: (w) => w.stayed },
+      ],
+    }),
+    el('p', { class: 'hint' }, `${since ? `Codes are counted since ${since}.` : 'No code was mailed since they are counted.'} New logins count those made in the game too.`),
   ];
 }
 
@@ -442,6 +476,7 @@ function logins() {
 const APP_NAME_MAX = 50;
 const APP_ABOUT_MAX = 300;
 const REDIRECTS_MAX = 10;
+const PER_MINUTE_MAX = 6000;
 
 function apiSwitch({ on, switched, address }, again) {
   return el('div', { class: 'described' },
@@ -473,7 +508,7 @@ function partTable({ parts }, again) {
   });
 }
 
-function appTable({ apps }, again) {
+function appTable({ apps }, again, change) {
   return table({
     rows: apps, filter: true, none: 'No apps yet. The ones you register show up here.',
     columns: [
@@ -483,22 +518,55 @@ function appTable({ apps }, again) {
       { title: 'May ask for', value: (a) => a.scopes.join(', ') },
       { title: 'Goes back to', value: (a) => a.redirects.join(', ') },
       { title: 'Players', value: (a) => number(a.players) },
+      { title: 'Limit', value: (a) => (a.per_minute ? `${number(a.per_minute)} a minute` : 'usual') },
+      { title: 'Old secret works until', value: (a) => (a.old_secret_until ? when(a.old_secret_until) : 'no old one') },
     ],
     buttons: (a) => [
+      can('api.app_edit') ? el('button', { type: 'button', class: 'quiet', onclick: () => change(a) }, 'Change') : null,
       quick({
         title: a.on ? 'Turn off' : 'Turn on', method: 'api.app_switch', fixed: { id: a.id, on: !a.on },
         done: () => (a.on ? `${a.name} can read nothing now.` : `${a.name} can ask players again.`), then: again,
-      }),
-      a.public ? null : quick({
-        title: 'New secret', method: 'api.app_secret', fixed: { id: a.id },
-        confirm: { title: `Make a new secret for ${a.name}?`, text: 'The secret it has now and all its tokens stop working at once. Its players have to allow it again.', button: 'Make a new secret' },
-        done: appShown,
       }),
       quick({
         title: 'Remove', method: 'api.app_remove', fixed: { id: a.id },
         confirm: { title: `Remove ${a.name}?`, text: 'It can read nothing any more, and what players allowed it is forgotten.', button: 'Remove' },
         done: () => `${a.name} is removed.`, then: again,
       }),
+    ],
+  });
+}
+
+const KEEP = [['0', 'Not at all'], ['1', '1 hour'], ['24', '1 day'], ['72', '3 days'], ['168', '7 days']];
+
+function appChange(a, scopes, again) {
+  const old = a.old_secret_until;
+  return section({ title: `Change ${a.name}` }, actions(
+    { ...appForm(scopes, again, a), open: true },
+    {
+      title: 'Its limit', text: 'How often it may ask for one player\'s data.', method: 'api.app_limit', fixed: { id: a.id }, submit: 'Save',
+      fields: [{ name: 'per_minute', type: 'int', label: 'Requests a minute', optional: true, min: 1, max: PER_MINUTE_MAX, value: a.per_minute || undefined, help: 'Leave it empty for the usual limit.' }],
+      done: () => `The limit of ${a.name} is saved.`, then: again,
+    },
+    a.public ? null : {
+      title: 'New secret', text: old ? 'Makes another secret. The one before the last still works for now.' : 'Makes another secret.', method: 'api.app_secret', fixed: { id: a.id }, submit: 'Make a new secret',
+      fields: [{ name: 'keep_hours', type: 'select', label: 'The secret it has now works for', value: '0', options: KEEP, indexed: true, help: 'With a time, its players stay signed in. Without one, it and all tokens stop working at once.' }],
+      confirm: ({ keep_hours: keep }) => ({
+        title: `Make a new secret for ${a.name}?`, button: 'Make a new secret',
+        text: keep ? 'Put the new one into the app before the time is over.' : 'The secret it has now and all its tokens stop working at once. Its players have to allow it again.',
+      }),
+      done: appShown, then: again,
+    },
+  ), can('api.app_usage') ? load(() => read('api.app_usage', { id: a.id }), appDays) : null);
+}
+
+function appDays({ days }) {
+  return table({
+    rows: days, caption: 'What it asked in the last 30 days', none: 'It asked nothing in the last 30 days.',
+    columns: [
+      { title: 'Day (UTC)', main: true, value: (d) => d.day },
+      { title: 'Requests', end: true, value: (d) => number(d.requests) },
+      { title: 'Errors', end: true, value: (d) => number(d.errors) },
+      { title: 'Past its limit', end: true, value: (d) => number(d.limited) },
     ],
   });
 }
@@ -510,35 +578,49 @@ function appShown({ app, secret: made }) {
     made ? secret(made) : null);
 }
 
-function appForm(scopes, again) {
-  return form({
-    title: 'Register an app', method: 'api.app_add', submit: 'Register',
+// Registers an app, or changes `now`.
+function appForm(scopes, again, now) {
+  return {
+    ...(now
+      ? { title: 'Name, addresses and scopes', text: 'What players see of it and what it may ask for.', method: 'api.app_edit', submit: 'Save', fixed: { id: now.id } }
+      : { title: 'Register an app', method: 'api.app_add', submit: 'Register' }),
     fields: [
-      { name: 'name', label: 'Name', max: APP_NAME_MAX, help: 'Players see it.' },
-      { name: 'about', label: 'What it is for', max: APP_ABOUT_MAX, help: 'One sentence. Players see it.' },
-      { name: 'homepage', label: 'Its page', optional: true, max: ADDRESS_MAX, placeholder: 'app.example.org, with https in front' },
-      { name: 'redirects', type: 'long', label: 'Where players go back to', max: 5000, placeholder: 'app.example.org/callback, with https in front', help: `The app's redirect_uri, to the letter. Up to ${REDIRECTS_MAX}, one a line.` },
-      ...scopes.map((scope) => ({ name: `see_${scope.name}`, type: 'bool', label: `May ask for ${scope.name}`, help: `Players read: ${scope.text}`, optional: true })),
-      { name: 'public', type: 'bool', label: 'It runs on players\' devices or in their browsers, so it can keep no secret', optional: true },
+      { name: 'name', label: 'Name', max: APP_NAME_MAX, value: now?.name, help: 'Players see it.' },
+      { name: 'about', label: 'What it is for', max: APP_ABOUT_MAX, value: now?.about, help: 'One sentence. Players see it.' },
+      { name: 'homepage', label: 'Its page', optional: true, max: ADDRESS_MAX, value: now?.homepage, placeholder: 'app.example.org, with https in front' },
+      { name: 'redirects', type: 'long', value: now?.redirects.join('\n'), label: 'Where players go back to', max: 5000, placeholder: 'app.example.org/callback, with https in front', help: `The app's redirect_uri, to the letter. Up to ${REDIRECTS_MAX}, one a line.` },
+      ...scopes.map((scope) => ({ name: `see_${scope.name}`, type: 'bool', label: `May ask for ${scope.name}`, help: `Players read: ${scope.text}`, optional: true, value: now?.scopes.includes(scope.name) })),
+      now ? null : { name: 'public', type: 'bool', label: 'It runs on players\' devices or in their browsers, so it can keep no secret', optional: true },
     ],
     build: ({ name, about, homepage, redirects, public: open, ...ticked }) => {
       const asked = scopes.map((scope) => scope.name).filter((scope) => ticked[`see_${scope}`]);
       if (!asked.length) throw new Error('Tick at least one thing it may ask for.');
-      return { name, about, homepage, redirects: redirects.split(/\s+/).filter(Boolean), scopes: asked, public: !!open };
+      const facts = { name, about, homepage, redirects: redirects.split(/\s+/).filter(Boolean), scopes: asked };
+      return now ? { ...facts, no_homepage: !homepage } : { ...facts, public: !!open };
     },
-    done: appShown, then: again,
-  });
+    confirm: now ? ({ scopes: kept }) => {
+      const lost = now.scopes.filter((scope) => !kept.includes(scope));
+      return lost.length ? { title: `Take scopes from ${now.name}?`, text: `It can read no player's ${lost.join(', ')} any more, whoever allowed it.`, button: 'Save' } : null;
+    } : undefined,
+    done: now ? (a) => `${a.name} is saved.` : appShown, then: again,
+  };
 }
 
 function apps() {
   const state = live(() => read('api.status'), (status) => apiSwitch(status, () => state.again()));
   const parts = live(() => read('api.status'), (status) => partTable(status, () => parts.again()));
-  const list = live(() => read('api.status'), (status) => appTable(status, () => list.again()));
+  const editor = el('div');
+  const list = live(() => read('api.status'), (status) => appTable(status, () => list.again(), (app) => {
+    editor.replaceChildren(appChange(app, status.parts.filter((part) => part.scope), () => list.again()));
+    editor.scrollIntoView({ block: 'nearest' });
+    editor.querySelector('input')?.focus();
+  }));
   return frame('apps', 'Programs can read data from this server, and a player\'s own data once that player allows it.',
     section({ title: 'API' }, state.node),
     section({ title: 'Parts', text: 'Each part can be off alone while the API is on.' }, parts.node),
     section({ title: 'Apps', text: 'Only an app registered here can ask players for their data.' }, list.node),
-    can('api.app_add') ? section({ title: 'Register an app' }, load(() => read('api.status'), ({ parts: all }) => appForm(all.filter((part) => part.scope), () => list.again()))) : null);
+    editor,
+    can('api.app_add') ? section({ title: 'Register an app' }, load(() => read('api.status'), ({ parts: all }) => form(appForm(all.filter((part) => part.scope), () => list.again())))) : null);
 }
 
 export const routes = { access, 'access/codes': codes, 'access/blocks': blocks, 'access/logins': logins, 'access/apps': apps };
@@ -550,6 +632,7 @@ export const places = [
   { title: 'Banner in the launcher', words: 'picture image launcher news', href: '#/access', method: 'server.banner' },
   ...pagePlaces,
   { title: 'Let in a waiting player', words: 'approve pending allow queue sign-up', href: '#/access', method: 'account.allow_pending' },
+  { title: 'Sign-ups by week', words: 'numbers statistics funnel new players stay retention', href: '#/access', method: 'signups.numbers' },
   { title: 'Make an invite', words: 'invite code new player sign up friend referral', href: '#/access/codes', method: 'invite.create' },
   { title: 'Make a redeem code', words: 'gift code promo coupon claim items', href: '#/access/codes', method: 'redeem.create' },
   { title: 'Codes and revoking them', words: 'invite list setup reset redeem revoke cancel', href: '#/access/codes', method: 'invite.list' },

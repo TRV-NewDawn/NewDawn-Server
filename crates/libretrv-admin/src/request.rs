@@ -5,13 +5,17 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::api::{ApiAppAddParams, ApiAppParams, ApiAppSwitchParams, ApiSetParams};
+use crate::access::PersonRole;
+use crate::api::{
+    ApiAppAddParams, ApiAppEditParams, ApiAppLimitParams, ApiAppParams, ApiAppSecretParams,
+    ApiAppSwitchParams, ApiAppUsageParams, ApiSetParams,
+};
 use crate::grants::{GearType, GemAbility, GemElement, GemSize, StatGiven};
 use crate::types::{
     Aabb, AccountRef, AreaId, ChatChannel, ChatText, ClassName, CollectableKey, CollectionKindName,
     ContainerName, DisplayName, Emote, EntityRef, GlyphAccountId, InvalidValue, ItemQuery,
     MergeMode, MobName, MobRole, NoticeText, PageText, PendingToken, PlainWord, PrefabPath, Secret,
-    SitePage, StyleName, TowerDifficulty, WebAddress, WorldKind, WorldName, WorldRef,
+    SitePage, StyleName, ThemeName, TowerDifficulty, WebAddress, WorldKind, WorldName, WorldRef,
     check_free_text,
 };
 use crate::wire::AdminError;
@@ -115,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 167] = [
+pub const METHODS: [&str; 187] = [
     "status",
     "server.metrics",
     "server.net",
@@ -241,9 +245,12 @@ pub const METHODS: [&str; 167] = [
     "api.status",
     "api.set",
     "api.app_add",
+    "api.app_edit",
     "api.app_switch",
+    "api.app_limit",
     "api.app_secret",
     "api.app_remove",
+    "api.app_usage",
     "auth.sessions",
     "invite.create",
     "invite.list",
@@ -268,6 +275,7 @@ pub const METHODS: [&str; 167] = [
     "server.banner",
     "site.pages",
     "site.page_set",
+    "site.theme",
     "server.lock",
     "server.shutdown",
     "server.state",
@@ -283,10 +291,31 @@ pub const METHODS: [&str; 167] = [
     "access.undeny",
     "access.denied",
     "player.command",
+    "sanctions.list",
+    "sanctions.lift",
+    "admins.list",
+    "admins.add",
+    "admins.set",
+    "admins.remove",
+    "admins.second",
+    "approvals.list",
+    "approvals.agree",
+    "approvals.refuse",
+    "backups.list",
+    "backups.open",
+    "backups.read",
+    "server.health",
+    "account.about",
+    "signups.numbers",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 22] = [
+const PARAMLESS: [&str; 27] = [
+    "signups.numbers",
+    "backups.list",
+    "approvals.list",
+    "admins.list",
+    "sanctions.list",
     "status",
     "api.status",
     "auth.status",
@@ -871,18 +900,28 @@ pub enum Request {
     /// this once. Returns [`ApiAppIssued`](crate::ApiAppIssued).
     #[serde(rename = "api.app_add")]
     ApiAppAdd(ApiAppAddParams),
+    /// `api.app_edit`: change what an app is called, is for, goes back to and may ask for; returns
+    /// [`ApiApp`](crate::ApiApp).
+    #[serde(rename = "api.app_edit")]
+    ApiAppEdit(ApiAppEditParams),
     /// `api.app_switch`: switch an app on or off; off, its tokens end and it can ask nobody. Returns
     /// [`ApiApp`](crate::ApiApp).
     #[serde(rename = "api.app_switch")]
     ApiAppSwitch(ApiAppSwitchParams),
+    /// `api.app_limit`: give an app a limit of its own; returns [`ApiApp`](crate::ApiApp).
+    #[serde(rename = "api.app_limit")]
+    ApiAppLimit(ApiAppLimitParams),
     /// `api.app_secret`: give an app another secret, which ends the one before and its tokens;
     /// returns [`ApiAppIssued`](crate::ApiAppIssued).
     #[serde(rename = "api.app_secret")]
-    ApiAppSecret(ApiAppParams),
+    ApiAppSecret(ApiAppSecretParams),
     /// `api.app_remove`: remove an app with all that players allowed it; returns
     /// [`ApiApp`](crate::ApiApp).
     #[serde(rename = "api.app_remove")]
     ApiAppRemove(ApiAppParams),
+    /// `api.app_usage`: what an app asked day by day; returns [`ApiAppUsage`](crate::ApiAppUsage).
+    #[serde(rename = "api.app_usage")]
+    ApiAppUsage(ApiAppUsageParams),
     /// `auth.sessions`: list the live tickets, for one account or all, newest first; returns a
     /// list of [`TicketInfo`](crate::results::TicketInfo).
     #[serde(rename = "auth.sessions")]
@@ -979,6 +1018,11 @@ pub enum Request {
     /// [`SitePages`](crate::results::SitePages).
     #[serde(rename = "site.page_set")]
     SitePageSet(SitePageParams),
+    /// `site.theme`: set the theme of the account site and the launcher, or let it follow the
+    /// running event and the season when `theme` is absent; returns
+    /// [`ServerState`](crate::results::ServerState).
+    #[serde(rename = "site.theme")]
+    SiteTheme(SiteThemeParams),
     /// `server.banner`: set the picture that the launcher shows and the page it opens, or clear
     /// both when `picture` is absent; returns [`ServerState`](crate::results::ServerState).
     #[serde(rename = "server.banner")]
@@ -1050,6 +1094,70 @@ pub enum Request {
     /// [`CommandReply`](crate::results::CommandReply).
     #[serde(rename = "player.command")]
     PlayerCommand(PlayerCommandParams),
+    /// `signups.numbers`: how many people signed up in each of the last weeks and how far they came;
+    /// returns [`SignupNumbers`](crate::results::SignupNumbers).
+    #[serde(rename = "signups.numbers")]
+    SignupsNumbers,
+    /// `account.about`: an account beside its record: when it joined and by whom, its wallet, class
+    /// levels, apps and launcher sign-ins; returns [`AboutAccount`](crate::results::AboutAccount).
+    #[serde(rename = "account.about")]
+    AccountAbout(AccountParams),
+    /// `server.health`: what trvd checks of the services it stands on, each when it was last looked at;
+    /// returns [`HealthReport`](crate::results::HealthReport).
+    #[serde(rename = "server.health")]
+    ServerHealth(HealthParams),
+    /// `backups.read`: the next part of an open copy, for who opened it; returns
+    /// [`BackupPart`](crate::results::BackupPart).
+    #[serde(rename = "backups.read")]
+    BackupsRead(BackupReadParams),
+    /// `backups.open`: open a copy to download it, for an owner acting in their own name; returns
+    /// [`BackupOpened`](crate::results::BackupOpened).
+    #[serde(rename = "backups.open")]
+    BackupsOpen(BackupOpenParams),
+    /// `backups.list`: the copies of the database that trvd keeps, and the last one that failed; returns
+    /// [`BackupsReport`](crate::results::BackupsReport).
+    #[serde(rename = "backups.list")]
+    BackupsList,
+    /// `approvals.refuse`: call off an action that waits, another's or one's own; returns
+    /// [`ApprovalInfo`](crate::results::ApprovalInfo).
+    #[serde(rename = "approvals.refuse")]
+    ApprovalsRefuse(ApprovalParams),
+    /// `approvals.agree`: agree to another admin's action, which runs at once in their name; returns
+    /// [`ApprovalRun`](crate::results::ApprovalRun).
+    #[serde(rename = "approvals.agree")]
+    ApprovalsAgree(ApprovalParams),
+    /// `approvals.list`: the actions that wait for a second admin, newest first; returns a list of
+    /// [`ApprovalInfo`](crate::results::ApprovalInfo).
+    #[serde(rename = "approvals.list")]
+    ApprovalsList,
+    /// `admins.second`: whether the gravest actions of an admin wait until another agrees
+    /// ([`needs_second`](crate::access::needs_second)); returns [`AdminsReport`](crate::results::AdminsReport).
+    #[serde(rename = "admins.second")]
+    AdminsSecond(AdminsSecondParams),
+    /// `admins.remove`: take someone's way into the admin panel; returns
+    /// [`AdminInfo`](crate::results::AdminInfo). There is always an owner.
+    #[serde(rename = "admins.remove")]
+    AdminsRemove(AdminParams),
+    /// `admins.set`: change an admin's name or role; returns
+    /// [`AdminInfo`](crate::results::AdminInfo). There is always an owner.
+    #[serde(rename = "admins.set")]
+    AdminsSet(AdminSetParams),
+    /// `admins.add`: let someone use the admin panel in their own name; returns
+    /// [`AdminInfo`](crate::results::AdminInfo). The first must be an owner.
+    #[serde(rename = "admins.add")]
+    AdminsAdd(AdminAddParams),
+    /// `admins.list`: the people who may use the admin panel; returns
+    /// [`AdminsReport`](crate::results::AdminsReport).
+    #[serde(rename = "admins.list")]
+    AdminsList,
+    /// `sanctions.lift`: end one ban, mute or trade block; returns
+    /// [`SanctionInfo`](crate::results::SanctionInfo).
+    #[serde(rename = "sanctions.lift")]
+    SanctionsLift(SanctionLiftParams),
+    /// `sanctions.list`: list every ban, mute and trade block in force, newest first; returns a list of
+    /// [`SanctionInfo`](crate::results::SanctionInfo).
+    #[serde(rename = "sanctions.list")]
+    SanctionsList,
 }
 
 /// The longest note on an account, in characters.
@@ -1080,6 +1188,91 @@ pub struct DenyParams {
     /// Minutes it lasts, 1 to [`SANCTION_MINUTES_MAX`]; for good when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minutes: Option<u32>,
+}
+
+/// Parameters of `admins.add`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdminAddParams {
+    /// The name the panel's proxy signs them in under.
+    pub login: String,
+    /// The name the audit log shows.
+    pub name: String,
+    /// What they may do.
+    pub role: PersonRole,
+}
+
+/// Parameters of `admins.set`: what changes; at least one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdminSetParams {
+    /// The admin's id (`admins.list`).
+    pub id: u64,
+    /// The name the audit log shows; unchanged when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// What they may do; unchanged when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<PersonRole>,
+}
+
+/// Parameters of `admins.remove`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdminParams {
+    /// The admin's id (`admins.list`).
+    pub id: u64,
+}
+
+/// Parameters of `admins.second`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdminsSecondParams {
+    /// Whether they wait.
+    pub on: bool,
+}
+
+/// Parameters of `approvals.agree` and `approvals.refuse`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalParams {
+    /// The action's id (`approvals.list`).
+    pub id: u64,
+}
+
+/// Parameters of `backups.open`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BackupOpenParams {
+    /// The copy's file name (`backups.list`).
+    pub name: String,
+}
+
+/// Parameters of `backups.read`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BackupReadParams {
+    /// What `backups.open` returned.
+    pub handle: String,
+    /// Where in the file the part starts.
+    pub offset: u64,
+}
+
+/// Parameters of `server.health`.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct HealthParams {
+    /// Whether to look again, unless trvd did in the last half minute; else what it saw in the
+    /// last ten minutes does.
+    pub again: bool,
+}
+
+/// Parameters of `sanctions.lift`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SanctionLiftParams {
+    /// The sanction's id (`sanctions.list`).
+    pub id: u64,
 }
 
 /// Parameters of `access.undeny`.
@@ -1399,6 +1592,15 @@ pub struct SitePageParams {
     /// Its text; absent, the page is not shown.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<PageText>,
+}
+
+/// Parameters of `site.theme`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SiteThemeParams {
+    /// The theme; absent, it follows the running event and the season.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub theme: Option<ThemeName>,
 }
 
 /// Parameters of `server.banner`.
@@ -3400,9 +3602,12 @@ impl Request {
             Self::ApiStatus => "api.status",
             Self::ApiSet(_) => "api.set",
             Self::ApiAppAdd(_) => "api.app_add",
+            Self::ApiAppEdit(_) => "api.app_edit",
             Self::ApiAppSwitch(_) => "api.app_switch",
+            Self::ApiAppLimit(_) => "api.app_limit",
             Self::ApiAppSecret(_) => "api.app_secret",
             Self::ApiAppRemove(_) => "api.app_remove",
+            Self::ApiAppUsage(_) => "api.app_usage",
             Self::AuthSessions(_) => "auth.sessions",
             Self::InviteCreate(_) => "invite.create",
             Self::InviteList => "invite.list",
@@ -3426,6 +3631,7 @@ impl Request {
             Self::ServerNotice(_) => "server.notice",
             Self::SitePages => "site.pages",
             Self::SitePageSet(_) => "site.page_set",
+            Self::SiteTheme(_) => "site.theme",
             Self::ServerBanner(_) => "server.banner",
             Self::ServerLock(_) => "server.lock",
             Self::ServerShutdown(_) => "server.shutdown",
@@ -3442,6 +3648,22 @@ impl Request {
             Self::AccessUndeny(_) => "access.undeny",
             Self::AccessDenied(_) => "access.denied",
             Self::PlayerCommand(_) => "player.command",
+            Self::SignupsNumbers => "signups.numbers",
+            Self::AccountAbout(_) => "account.about",
+            Self::ServerHealth(_) => "server.health",
+            Self::BackupsRead(_) => "backups.read",
+            Self::BackupsOpen(_) => "backups.open",
+            Self::BackupsList => "backups.list",
+            Self::ApprovalsRefuse(_) => "approvals.refuse",
+            Self::ApprovalsAgree(_) => "approvals.agree",
+            Self::ApprovalsList => "approvals.list",
+            Self::AdminsSecond(_) => "admins.second",
+            Self::AdminsRemove(_) => "admins.remove",
+            Self::AdminsSet(_) => "admins.set",
+            Self::AdminsAdd(_) => "admins.add",
+            Self::AdminsList => "admins.list",
+            Self::SanctionsLift(_) => "sanctions.lift",
+            Self::SanctionsList => "sanctions.list",
         }
     }
 
@@ -3503,8 +3725,17 @@ impl Request {
             | Self::ClubDetached
             | Self::AuthStatus
             | Self::ApiStatus
+            | Self::ApiAppUsage(_)
             | Self::AccountEmail(_)
             | Self::AuthSessions(_)
+            | Self::SanctionsList
+            | Self::AdminsList
+            | Self::ApprovalsList
+            | Self::BackupsList
+            | Self::BackupsRead(_)
+            | Self::ServerHealth(_)
+            | Self::AccountAbout(_)
+            | Self::SignupsNumbers
             | Self::InviteList => false,
             Self::ImportApply(params) => !params.dry_run,
             Self::GearRestat(params) => params.apply,
@@ -3587,7 +3818,9 @@ impl Request {
             | Self::AccountTwoFactorOff(_)
             | Self::ApiSet(_)
             | Self::ApiAppAdd(_)
+            | Self::ApiAppEdit(_)
             | Self::ApiAppSwitch(_)
+            | Self::ApiAppLimit(_)
             | Self::ApiAppSecret(_)
             | Self::ApiAppRemove(_)
             | Self::InviteCreate(_)
@@ -3605,6 +3838,7 @@ impl Request {
             | Self::ServerMotd(_)
             | Self::ServerNotice(_)
             | Self::SitePageSet(_)
+            | Self::SiteTheme(_)
             | Self::ServerBanner(_)
             | Self::ServerLock(_)
             | Self::ServerShutdown(_)
@@ -3616,6 +3850,14 @@ impl Request {
             | Self::AccountTradeUnblock(_)
             | Self::AccessDeny(_)
             | Self::AccessUndeny(_)
+            | Self::SanctionsLift(_)
+            | Self::AdminsAdd(_)
+            | Self::AdminsSet(_)
+            | Self::AdminsRemove(_)
+            | Self::AdminsSecond(_)
+            | Self::ApprovalsAgree(_)
+            | Self::ApprovalsRefuse(_)
+            | Self::BackupsOpen(_)
             | Self::PlayerCommand(_) => true,
         }
     }
@@ -3660,6 +3902,9 @@ impl Request {
                 InvalidValue::new("a command line starts with '!' (!help lists them)"),
             ),
             Self::ReportsResolve(params) => check_reason("outcome", &params.outcome),
+            Self::AdminsSet(params) if params.name.is_none() && params.role.is_none() => {
+                Err(InvalidValue::new("admins.set takes a name or a role"))
+            }
             Self::WatchList(WatchListParams { days, .. })
             | Self::WatchShow(WatchShowParams { days, .. })
             | Self::WatchGains(WatchGainsParams { days, .. })
@@ -3767,6 +4012,10 @@ impl Request {
             }) => Err(InvalidValue::new("open sign-up is on the web page alone")),
             Self::MailSet(params) => params.check(),
             Self::ApiAppAdd(params) => params.check(),
+            Self::ApiAppEdit(params) => params.check(),
+            Self::ApiAppLimit(params) => params.check(),
+            Self::ApiAppSecret(params) => params.check(),
+            Self::ApiAppUsage(params) => params.check(),
             Self::CaptchaSet(params) if params.site_key.is_none() && params.secret.is_some() => {
                 Err(InvalidValue::new("captcha.set needs a site key"))
             }
@@ -5041,8 +5290,35 @@ mod tests {
                 json!({"method": "api.app_switch", "params": {"id": 2, "on": false}}),
             ),
             (
-                Request::ApiAppSecret(ApiAppParams { id: 2 }),
-                json!({"method": "api.app_secret", "params": {"id": 2}}),
+                Request::ApiAppLimit(ApiAppLimitParams {
+                    id: 2,
+                    per_minute: Some(600),
+                }),
+                json!({"method": "api.app_limit", "params": {"id": 2, "per_minute": 600}}),
+            ),
+            (
+                Request::ApiAppEdit(ApiAppEditParams {
+                    id: 2,
+                    name: Some("Zq".to_owned()),
+                    about: None,
+                    homepage: None,
+                    no_homepage: true,
+                    redirects: None,
+                    scopes: Some(vec![ApiScope::Stats]),
+                }),
+                json!({"method": "api.app_edit",
+                       "params": {"id": 2, "name": "Zq", "no_homepage": true, "scopes": ["stats"]}}),
+            ),
+            (
+                Request::ApiAppSecret(ApiAppSecretParams {
+                    id: 2,
+                    keep_hours: 48,
+                }),
+                json!({"method": "api.app_secret", "params": {"id": 2, "keep_hours": 48}}),
+            ),
+            (
+                Request::ApiAppUsage(ApiAppUsageParams { id: 2, days: 30 }),
+                json!({"method": "api.app_usage", "params": {"id": 2, "days": 30}}),
             ),
             (
                 Request::ApiAppRemove(ApiAppParams { id: 2 }),
@@ -5185,6 +5461,12 @@ mod tests {
             ),
             (Request::SitePages, json!({"method": "site.pages"})),
             (
+                Request::SiteTheme(SiteThemeParams {
+                    theme: Some("winter".parse().unwrap()),
+                }),
+                json!({"method": "site.theme", "params": {"theme": "winter"}}),
+            ),
+            (
                 Request::SitePageSet(SitePageParams {
                     page: SitePage::Rules,
                     text: Some(PageText::new("# Rules\n- One").unwrap()),
@@ -5282,6 +5564,73 @@ mod tests {
                 }),
                 json!({"method": "player.command", "params": {"account": 3, "line": "!pickup"}}),
             ),
+            (
+                Request::SignupsNumbers,
+                json!({"method": "signups.numbers"}),
+            ),
+            (
+                Request::AccountAbout(AccountParams {
+                    account: AccountRef::Id(AccountId(3)),
+                }),
+                json!({"method": "account.about", "params": {"account": 3}}),
+            ),
+            (
+                Request::ServerHealth(HealthParams { again: true }),
+                json!({"method": "server.health", "params": {"again": true}}),
+            ),
+            (
+                Request::BackupsRead(BackupReadParams {
+                    handle: "00".to_owned(),
+                    offset: 4,
+                }),
+                json!({"method": "backups.read", "params": {"handle": "00", "offset": 4}}),
+            ),
+            (
+                Request::BackupsOpen(BackupOpenParams {
+                    name: "trvd-20260101T000000Z.db".to_owned(),
+                }),
+                json!({"method": "backups.open", "params": {"name": "trvd-20260101T000000Z.db"}}),
+            ),
+            (Request::BackupsList, json!({"method": "backups.list"})),
+            (
+                Request::ApprovalsRefuse(ApprovalParams { id: 4 }),
+                json!({"method": "approvals.refuse", "params": {"id": 4}}),
+            ),
+            (
+                Request::ApprovalsAgree(ApprovalParams { id: 4 }),
+                json!({"method": "approvals.agree", "params": {"id": 4}}),
+            ),
+            (Request::ApprovalsList, json!({"method": "approvals.list"})),
+            (
+                Request::AdminsSecond(AdminsSecondParams { on: true }),
+                json!({"method": "admins.second", "params": {"on": true}}),
+            ),
+            (
+                Request::AdminsRemove(AdminParams { id: 2 }),
+                json!({"method": "admins.remove", "params": {"id": 2}}),
+            ),
+            (
+                Request::AdminsSet(AdminSetParams {
+                    id: 2,
+                    name: None,
+                    role: Some(PersonRole::ReadOnly),
+                }),
+                json!({"method": "admins.set", "params": {"id": 2, "role": "read_only"}}),
+            ),
+            (
+                Request::AdminsAdd(AdminAddParams {
+                    login: "rick".to_owned(),
+                    name: "Rick".to_owned(),
+                    role: PersonRole::EventHost,
+                }),
+                json!({"method": "admins.add", "params": {"login": "rick", "name": "Rick", "role": "event_host"}}),
+            ),
+            (Request::AdminsList, json!({"method": "admins.list"})),
+            (
+                Request::SanctionsLift(SanctionLiftParams { id: 5 }),
+                json!({"method": "sanctions.lift", "params": {"id": 5}}),
+            ),
+            (Request::SanctionsList, json!({"method": "sanctions.list"})),
         ]
     }
 
@@ -5303,13 +5652,13 @@ mod tests {
                 "{method}"
             );
 
-            let line = encode_request(41, request).unwrap();
+            let line = encode_request(41, None, request).unwrap();
             assert!(line.ends_with(b"\n"));
             let mut on_wire: Value = serde_json::from_slice(&line).unwrap();
             assert_eq!(on_wire["id"], json!(41));
             on_wire.as_object_mut().unwrap().remove("id");
             assert_eq!(&on_wire, expected, "{method}");
-            assert_eq!(decode_request(&line).unwrap(), (41, request.clone()));
+            assert_eq!(decode_request(&line).unwrap(), (41, None, request.clone()));
 
             assert_eq!(
                 expected.get("params").is_none(),
@@ -5510,7 +5859,9 @@ mod tests {
             "captcha.set",
             "api.set",
             "api.app_add",
+            "api.app_edit",
             "api.app_switch",
+            "api.app_limit",
             "api.app_secret",
             "api.app_remove",
             "invite.create",
@@ -5528,6 +5879,7 @@ mod tests {
             "server.motd",
             "server.notice",
             "site.page_set",
+            "site.theme",
             "server.banner",
             "server.lock",
             "server.shutdown",
@@ -5539,6 +5891,14 @@ mod tests {
             "account.trade_unblock",
             "access.deny",
             "access.undeny",
+            "sanctions.lift",
+            "admins.add",
+            "admins.set",
+            "admins.remove",
+            "admins.second",
+            "approvals.agree",
+            "approvals.refuse",
+            "backups.open",
             "player.command",
         ]
         .into_iter()
@@ -6166,8 +6526,8 @@ mod tests {
             );
             let request = act(action.clone());
             assert!(request.validate().is_ok(), "{kind}");
-            let line = encode_request(7, &request).unwrap();
-            assert_eq!(decode_request(&line).unwrap(), (7, request));
+            let line = encode_request(7, None, &request).unwrap();
+            assert_eq!(decode_request(&line).unwrap(), (7, None, request));
             assert!(names.insert(kind), "{kind} sampled twice");
         }
         assert_eq!(names.len(), 25, "every action is sampled");

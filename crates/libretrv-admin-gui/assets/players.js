@@ -3,7 +3,7 @@
 import {
   WHY,
   action, actions, activity, api, bytes, can, columns, duration, el, empty, facts, field, form, go, link, load, nameOf, notice, number,
-  page, people, playerLink, plural, quick, read, refresh, secret, section, sentence, table, tag, toast, when, words, worlds,
+  page, people, playerLink, plural, quick, read, refresh, saveFile, secret, section, sentence, table, tag, toast, when, words, worlds,
 } from './ui.js';
 import { kindOf } from './overview.js';
 import * as items from './items.js';
@@ -130,12 +130,6 @@ function showTab(view) {
   });
 }
 
-function saveFile(name, type, text) {
-  const address = URL.createObjectURL(new Blob([text], { type }));
-  el('a', { href: address, download: name }).click();
-  setTimeout(() => URL.revokeObjectURL(address), 10000);
-}
-
 // ----- the area's pages --------------------------------------------------------------------
 
 const TRADES = ['trade.list', 'trade.history', 'market.list'];
@@ -143,6 +137,7 @@ const TRADES = ['trade.list', 'trade.history', 'market.list'];
 function areaPage(title, lead, current, ...children) {
   const tabs = [
     { href: '#/players', label: 'Everyone' },
+    can('sanctions.list') ? { href: '#/players/held', label: 'Bans and mutes' } : null,
     can('reports.list') ? { href: '#/players/reports', label: 'Spam reports' } : null,
     can('watch.list') ? { href: '#/players/watch', label: 'Watch' } : null,
     TRADES.some(can) ? { href: '#/players/trades', label: can('market.list') ? 'Trades and market' : 'Trades' } : null,
@@ -154,7 +149,15 @@ function areaPage(title, lead, current, ...children) {
   return view;
 }
 
+const NEW_DAYS = 7;
+const AWAY_DAYS = 30;
+
+function daysSince(at) {
+  return (Date.now() - new Date(at)) / 86400000;
+}
+
 function stateOf(p) {
+  if (p.banned) return tagged('Banned', 'bad');
   if (!p.allowed) return tagged('Denied', 'bad');
   if (signingUp(p)) return tagged('Signing up');
   if (p.waiting) return tagged('Waiting for approval');
@@ -178,10 +181,18 @@ function listPage({ section: part } = {}) {
     rows: all, filter: true, compact: true,
     open: (p) => `#/players/${p.id}${wanted ? `/${wanted.key}` : ''}`,
     none: 'Nobody has an account yet. Players show here once they have signed up.',
+    views: [
+      ['In now', (p) => p.session],
+      ['Banned', (p) => p.banned],
+      [`New in the last ${NEW_DAYS} days`, (p) => daysSince(p.created_at) <= NEW_DAYS],
+      [`Away for ${AWAY_DAYS} days or more`, (p) => !p.session && daysSince(p.last_login || p.created_at) >= AWAY_DAYS],
+    ],
     columns: [
       { title: 'Player', main: true, value: lit },
       { title: 'Where', value: (p) => (p.session ? `${p.session.world || 'On the way'}, ${since(p.session)}` : 'Out') },
       all.some((p) => p.login) ? { title: 'Login name', value: loginName } : null,
+      { title: 'Last login', wide: true, value: (p) => when(p.last_login), raw: (p) => p.last_login && new Date(p.last_login) },
+      { title: 'Joined', wide: true, value: (p) => when(p.created_at) },
       { title: 'State', side: true, value: stateOf },
     ].filter(Boolean),
   });
@@ -209,6 +220,34 @@ function unusedNames() {
       ];
     },
   };
+}
+
+// ----- bans and mutes ----------------------------------------------------------------------
+
+function heldTable([held, all]) {
+  const who = (s) => nameOf(named(all, s.account));
+  const what = (s) => (s.channel ? `${KINDS[s.kind].noun}, ${CHANNELS[s.channel] || s.channel} chat` : KINDS[s.kind].noun);
+  return table({
+    rows: held, filter: true, none: 'Nobody is banned, muted or kept from trading.', open: (s) => `#/players/${s.account.id}/moderation`,
+    columns: [
+      { title: 'Player', main: true, value: who },
+      { title: 'What', value: what },
+      { title: 'Why', value: (s) => s.reason },
+      { title: 'By', value: (s) => (s.author ? author(s.author, all) : 'not recorded') },
+      { title: 'Since', value: (s) => when(s.created_at) },
+      { title: 'Until', value: (s) => when(s.ends_at, 'for good') },
+    ],
+    buttons: can('sanctions.lift') ? (s) => quick({
+      title: `${KINDS[s.kind].undo} on ${who(s)}`, label: 'End it', method: 'sanctions.lift', fixed: { id: s.id },
+      confirm: { text: `${what(s)}: ${sentence(s.reason)}`, button: KINDS[s.kind].undo, danger: false },
+      done: () => `The ${KINDS[s.kind].noun.toLowerCase()} on ${who(s)} is lifted.`, then: refresh,
+    }) : null,
+  });
+}
+
+function heldPage() {
+  return areaPage('Bans and mutes', 'Every ban, mute and trade block that holds now.', '#/players/held',
+    load(() => Promise.all([read('sanctions.list'), people()]), heldTable, { lines: 6 }));
 }
 
 // ----- spam reports ------------------------------------------------------------------------
@@ -367,7 +406,7 @@ function tradesNow([posts, all], id) {
         { title: 'Other player', value: (row) => playerLink(row.sides[1].account) },
         { title: 'Offers in return', value: (row) => offer(row.sides[1]) },
         { title: 'World', value: (row) => link(`#/worlds/${row.post.world}`, row.post.world_name) },
-        { title: 'Last change', value: (row) => `${duration(row.trade.idle_s)} ago` },
+        { title: 'Last change', value: (row) => `${duration(row.trade.idle_s)} ago`, raw: (row) => row.trade.idle_s, unit: 'seconds ago' },
       ],
     }) : null,
     waiting.map((post) => el('p', { class: 'aside' }, `${plural(post.pending, 'player')} at a trading post in ${post.world_name}, waiting for someone to trade with.`)),
@@ -483,6 +522,21 @@ function glance(p, [record, all]) {
   ]);
 }
 
+function aboutThem([about, all]) {
+  const top = about.classes.slice(0, 3).map((c) => `${progress.className(c.class)} ${c.level}`).join(', ');
+  const more = about.classes.length - 3;
+  return facts([
+    ['Joined', when(about.joined)],
+    ['Invited by', about.inviter ? playerLink(named(all, about.inviter)) : 'nobody, or not known'],
+    ['Players they brought', number(about.invited)],
+    ['Credits', number(about.credits)],
+    ['Cubits', number(about.cubits)],
+    ['Highest classes', top ? `${top}${more > 0 ? ` and ${number(more)} more` : ''}` : 'none yet'],
+    ['Apps they let in', about.apps.length ? lines(...about.apps.map((app) => [`${app.name}, `, app.used_at ? ['last used ', when(app.used_at)] : 'not used yet'])) : 'none'],
+    ['Launcher', about.launchers ? [`${plural(about.launchers, 'launcher')} signed in, last used `, when(about.launcher_used_at)] : 'not signed in'],
+  ]);
+}
+
 function whereabouts([at, rooms]) {
   const world = rooms.find((w) => w.id === at.world);
   return facts([
@@ -540,6 +594,7 @@ function moneyMoves(flow) {
 function summary(p, record) {
   return [
     section({}, load(() => Promise.all([record(), people()]), (got) => glance(p, got))),
+    can('account.about') ? section({ title: 'About them' }, load(() => Promise.all([read('account.about', { account: p.id }), people()]), aboutThem)) : null,
     p.session && p.session.world && can('player.where')
       ? section({ title: 'Where they are' }, load(() => Promise.all([read('player.where', { account: p.id }), worlds()]), whereabouts)) : null,
     can('economy.flow') ? columns(
@@ -606,7 +661,7 @@ function inForce(p, [history, denied]) {
 function author(text, all) {
   const [, kind, id] = /^(account|uid) (\d+)$/.exec(text) || [];
   if (kind === 'account') return playerLink(named(all, Number(id)));
-  return kind === 'uid' ? `an admin (system user ${id})` : text;
+  return kind === 'uid' ? `an admin (system user ${id})` : text.replace(/^admin /, '');
 }
 
 function notesTable([{ notes }, all]) {
@@ -844,7 +899,7 @@ function snapshots(p, rows) {
       columns: [
         { title: 'Taken', main: true, value: (s) => when(s.taken_at) },
         { title: 'Why', value: (s) => why(s.reason) },
-        { title: 'Size', end: true, value: (s) => bytes(s.bytes) },
+        { title: 'Size', end: true, value: (s) => bytes(s.bytes), raw: (s) => s.bytes, unit: 'bytes' },
       ],
       buttons: p.session || !can('account.restore') ? undefined : restore,
     }));
@@ -894,6 +949,7 @@ function account(p) {
       {
         title: 'Rank', text: 'What they may do beside playing.', method: 'account.privilege', fixed, submit: 'Set the rank',
         fields: [{ name: 'level', label: 'Rank', type: 'choice', options: RANK_CHOICES, value: known ? known.name : undefined }],
+        confirm: ({ level }) => (level === 'developer' ? { title: `Make ${p.name} a developer?`, text: 'They get all that staff can do, and the extra /club commands of the game.', button: 'Make them a developer' } : null),
         done: (r) => `${p.name} is now ${RANKS[r.privilege] || `of rank ${r.privilege}`}.`, then: refresh,
       },
       {
@@ -1031,6 +1087,7 @@ function playerPage({ id, section: part = '' }) {
 export const routes = {
   players: listPage,
   'players/to/:section': listPage,
+  'players/held': heldPage,
   'players/reports/:show?': reportsPage,
   'players/watch/:show?': watchPage,
   'players/trades/:account?': tradesPage,
@@ -1045,6 +1102,7 @@ const SUMMARY = { href: '#/players', where: 'a player\'s page' };
 export const places = [
   ...items.places, ...progress.places,
   { title: 'Everyone', words: 'players accounts list who is in online offline', href: '#/players', method: 'account.list' },
+  { title: 'Bans and mutes in force', words: 'banned muted trade block sanctions unban unmute lift end', href: '#/players/held', method: 'sanctions.list' },
   { title: 'Spam reports', words: 'chat reported open resolved', href: '#/players/reports', method: 'reports.list' },
   { title: 'Resolve a spam report', words: 'close outcome', href: '#/players/reports', method: 'reports.resolve' },
   { title: 'Watch', words: 'cheat cheating hack hacker speed teleport suspicious signals', href: '#/players/watch', method: 'watch.list' },

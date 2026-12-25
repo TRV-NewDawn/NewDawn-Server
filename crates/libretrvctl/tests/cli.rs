@@ -113,6 +113,9 @@ impl AdminBackend for Fake {
                 import_state: ImportState::Never,
                 imported_at: None,
                 login: None,
+                created_at: None,
+                last_login: None,
+                banned: false,
             }),
             Request::ImportApply(params) if self.apply_fault.lock().unwrap().is_some() => {
                 let fault = self.apply_fault.lock().unwrap().unwrap();
@@ -147,6 +150,9 @@ impl AdminBackend for Fake {
                     import_state: ImportState::Never,
                     imported_at: None,
                     login: None,
+                    created_at: None,
+                    last_login: None,
+                    banned: false,
                 };
                 accounts.push(summary.clone());
                 to_result(&summary)
@@ -244,6 +250,7 @@ impl AdminBackend for Fake {
                 ts: at(1_000_000_000),
                 actor_uid: 1000,
                 actor_pid: Some(4242),
+                actor_name: None,
                 action: "import.apply".to_owned(),
                 target: Some("#3".to_owned()),
                 before_hash: None,

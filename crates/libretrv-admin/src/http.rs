@@ -61,6 +61,12 @@ pub struct Request {
 }
 
 impl Request {
+    /// The values of every header `name` (lower case).
+    pub fn headers<'r>(&'r self, name: &'r str) -> impl Iterator<Item = &'r str> {
+        let same = self.headers.iter().filter(move |(key, _)| key == name);
+        same.map(|(_, value)| value.as_str())
+    }
+
     /// The value of header `name` (lower case).
     pub fn header(&self, name: &str) -> Option<&str> {
         self.headers
@@ -244,6 +250,8 @@ pub enum Cache {
     Never,
     /// By anyone, for a minute.
     Minute,
+    /// By anyone, for a day.
+    Day,
 }
 
 /// One answer.
@@ -323,10 +331,19 @@ impl Response {
         self
     }
 
-    /// The answer as bytes, with the headers every answer carries: its caching, no sniffing, no
-    /// referrer, no framing, the content security policy and the connection's close; without the
-    /// body when `head_only`.
+    /// The answer as bytes, without the body when `head_only`.
     pub fn to_bytes(&self, head_only: bool) -> Vec<u8> {
+        let mut bytes = self.head(self.body.len() as u64);
+        if !head_only {
+            bytes.extend_from_slice(&self.body);
+        }
+        bytes
+    }
+
+    /// The head of an answer whose body has `length` bytes, with the headers every answer carries:
+    /// its caching, no sniffing, no referrer, no framing, the content security policy and the
+    /// connection's close.
+    pub fn head(&self, length: u64) -> Vec<u8> {
         let mut head = format!(
             "HTTP/1.1 {} {}\r\nContent-Type: {}\r\n\
              Cache-Control: {}\r\nX-Content-Type-Options: nosniff\r\n\
@@ -338,13 +355,14 @@ impl Response {
             match self.cache {
                 Cache::Never => "no-store",
                 Cache::Minute => "public, max-age=60",
+                Cache::Day => "public, max-age=86400",
             },
             self.referrer,
             self.policy,
         );
         // These two have no body, and so no length.
         if !matches!(self.status, 204 | 304) {
-            head.push_str(&format!("Content-Length: {}\r\n", self.body.len()));
+            head.push_str(&format!("Content-Length: {length}\r\n"));
         }
         for (name, value) in &self.headers {
             head.push_str(name);
@@ -353,11 +371,7 @@ impl Response {
             head.push_str("\r\n");
         }
         head.push_str("\r\n");
-        let mut bytes = head.into_bytes();
-        if !head_only {
-            bytes.extend_from_slice(&self.body);
-        }
-        bytes
+        head.into_bytes()
     }
 }
 

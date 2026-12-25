@@ -102,6 +102,8 @@ macro_rules! text_enum {
 }
 
 pub mod accounts;
+pub mod admins;
+pub mod app_usage;
 pub mod audit;
 pub mod auth;
 pub mod backup;
@@ -110,6 +112,7 @@ pub mod claims;
 pub mod club_fixtures;
 pub mod clubs;
 pub mod cornerstones;
+pub mod devices;
 mod encoding;
 mod error;
 pub mod friends;
@@ -133,13 +136,17 @@ pub mod titles;
 pub mod trades;
 mod ts;
 pub mod two_factor;
+pub mod visibility;
 pub mod worlds;
 
 pub use accounts::{Account, Accounts, CHOSEN_NAME_LEN, NameRefusal, RenameBy, mask_glyph_id};
+pub use admins::{
+    ADMIN_LOGIN_MAX, ADMIN_NAME_MAX, APPROVAL_LASTS, AdminRole, AdminRow, Admins, ApprovalRow,
+};
 pub use audit::{Actor, Audit, AuditEntry, AuditRecord};
 pub use auth::{
     Admission, Auth, AuthRefusal, Awaiting, CodeKind, CodeRow, LIBRE_ID_BASE, Login, NewCode,
-    Setting, SignUp, SignedUp, TicketRow,
+    Setting, SignUp, SignUpStep, SignUpWeek, SignedUp, TicketRow,
 };
 pub use chunks::{ChunkEdit, ChunkEdits};
 pub use claims::{ClaimRow, ClaimWrite, Claims};
@@ -191,6 +198,7 @@ pub use titles::{TitleRow, Titles, WORN_PREFIX, WORN_SUFFIX};
 pub use trades::{
     ChestStorage, Held, HeldChest, HeldRows, MovedStack, TRADE_ACTION, TradeEntry, Trades,
 };
+pub use visibility::{Seen, Shows, Visibility};
 pub use worlds::{
     Aabb, GardenRow, InvalidAabb, MAX_TIER, NewWorld, PlacedDungeonRow, ProtectedArea,
     TerraformRow, TowerArrival, World, WorldKind, WorldReset, Worlds,
@@ -419,6 +427,11 @@ impl Store {
         Market { store: self }
     }
 
+    /// What strangers see of players ([`visibility`]).
+    pub fn visibility(&mut self) -> Visibility<'_> {
+        Visibility { store: self }
+    }
+
     /// What clubs' chests hold ([`ClubChestItems`]).
     pub fn club_chest_items(&mut self) -> ClubChestItems<'_> {
         ClubChestItems { store: self }
@@ -482,6 +495,11 @@ impl Store {
     /// Placed objects.
     pub fn objects(&mut self) -> PlacedObjects<'_> {
         PlacedObjects { store: self }
+    }
+
+    /// The people who administer the server.
+    pub fn admins(&mut self) -> Admins<'_> {
+        Admins { store: self }
     }
 
     /// The audit log.

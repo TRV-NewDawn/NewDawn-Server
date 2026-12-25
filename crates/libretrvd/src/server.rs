@@ -1178,6 +1178,7 @@ impl ServerBuilder {
                     notice: site(libretrv_store::SiteSetting::Notice)?,
                     banner: site(libretrv_store::SiteSetting::Banner)?,
                     banner_link: site(libretrv_store::SiteSetting::BannerLink)?,
+                    theme: site(libretrv_store::SiteSetting::Theme)?,
                     pages,
                 };
                 Ok::<_, StoreError>((locked.is_some(), motd, site, web_setup))
@@ -1896,6 +1897,7 @@ impl ServerBuilder {
             counted: Counted::default(),
             telemetry,
             signals,
+            api_usage: crate::web::api::Usage::default(),
             hub_entry: entry,
             geode_entry: geode.map(|geode| geode.entry),
             caves: crate::world::host::geode::travel::CaveBook::default(),
@@ -1965,6 +1967,7 @@ impl ServerBuilder {
         crate::signals::serve(&shared);
         crate::post::serve(&shared);
         crate::web::deletions::serve(&shared);
+        crate::web::api::serve_usage(&shared);
         crate::traffic::serve(&shared);
         crate::moderation::serve_backups(&shared);
         crate::moderation::serve_address_pruning(&shared);
@@ -2256,6 +2259,8 @@ pub(crate) struct Shared {
     pub(crate) telemetry: Arc<Telemetry>,
     /// What clients did that a fair one does not (`crate::signals`).
     pub(crate) signals: Arc<crate::signals::Signals>,
+    /// What each app asked of the HTTP API (`crate::web::api`), until it is written.
+    pub(crate) api_usage: crate::web::api::Usage,
     /// What a player entering a world gets, and the players trvd builds into it
     /// (`crate::world::game`, `crate::world::mapdata`).
     pub(crate) hub_entry: Arc<HubEntry>,
@@ -2817,6 +2822,7 @@ impl RunningServer {
         }
         shared.worlds.stop_threads().await;
         crate::signals::flush(&shared).await;
+        shared.api_usage.flush(&shared.store).await;
         if let Some(actor) = self.store_actor.take() {
             actor.shutdown().await;
         }

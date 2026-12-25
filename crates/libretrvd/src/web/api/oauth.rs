@@ -17,12 +17,13 @@ use zeroize::Zeroizing;
 
 use tokio::time::Instant;
 
-use super::{AUTHORIZE, Api, REVOKE, TOKEN, error, full, kept, too_many};
+use super::{AUTHORIZE, Api, REVOKE, TOKEN, device, error, full, kept, past, told, too_many};
+use crate::net::{PerAddress, Taken};
 use crate::server::Shared;
 use crate::token::constant_time_eq;
 use crate::web::account::{self, Visitor};
 use crate::web::form::Form;
-use crate::web::page::{self, Asking, Notice};
+use crate::web::page::{self, Asking, Notice, Way};
 use crate::web::session::new_token;
 use crate::web::{Web, failed, from_elsewhere, sign_ups};
 
@@ -30,7 +31,7 @@ use crate::web::{Web, failed, from_elsewhere, sign_ups};
 const STATE_MAX: usize = 1000;
 
 /// What a request to the consent page carries once it was sent on to itself.
-const SENT_ON: &str = "sent_on=1";
+pub(super) const SENT_ON: &str = "sent_on=1";
 
 /// The parameters of [`AUTHORIZE`], none of them twice.
 const ASKED: [&str; 7] = [
@@ -69,11 +70,12 @@ pub(super) fn metadata(shared: &Shared, request: &Request) -> Response {
             "issuer": site,
             "authorization_endpoint": format!("{site}{AUTHORIZE}"),
             "token_endpoint": format!("{site}{TOKEN}"),
+            "device_authorization_endpoint": format!("{site}{}", device::START),
             "revocation_endpoint": format!("{site}{REVOKE}"),
             "scopes_supported": shared.api_scopes().into_iter().map(ApiScope::name).collect::<Vec<_>>(),
             "response_types_supported": ["code"],
             "response_modes_supported": ["query"],
-            "grant_types_supported": ["authorization_code", "refresh_token"],
+            "grant_types_supported": ["authorization_code", "refresh_token", device::GRANT],
             "token_endpoint_auth_methods_supported": ways,
             "revocation_endpoint_auth_methods_supported": ways,
             "code_challenge_methods_supported": ["S256"],
@@ -199,7 +201,7 @@ async fn read_ask(shared: &Shared, query: &str) -> Result<Ask, Response> {
 }
 
 /// The scopes named in `text`, each once, in [`ApiScope::ALL`]'s order.
-fn scopes_in(text: &str) -> Option<Vec<ApiScope>> {
+pub(super) fn scopes_in(text: &str) -> Option<Vec<ApiScope>> {
     let named = text.split(' ').filter(|word| !word.is_empty());
     let named: Vec<ApiScope> = named.map(|word| word.parse().ok()).collect::<Option<_>>()?;
     let scopes = ApiScope::ALL
@@ -264,7 +266,7 @@ async fn show(
             .display_name
             .as_deref()
             .unwrap_or(&visitor.login.login_name),
-        redirect: &ask.redirect,
+        way: Way::Back(&ask.redirect),
         scopes: &ask.scopes,
         query,
     };
@@ -344,7 +346,7 @@ pub(crate) fn made(kind: &str) -> Result<Zeroizing<String>, crate::token::Random
 }
 
 /// An error as RFC 6749 names it.
-fn refused(code: &str, why: &str) -> Response {
+pub(super) fn refused(code: &str, why: &str) -> Response {
     let status = if code == "invalid_client" { 401 } else { 400 };
     let answer = Response::json(status, &json!({"error": code, "error_description": why}));
     if status == 401 {
@@ -355,7 +357,7 @@ fn refused(code: &str, why: &str) -> Response {
 }
 
 /// The form of `request`, a body of the type apps must send with none of `names` twice.
-fn sent(request: &Request, names: &[&str]) -> Result<Form, Response> {
+pub(super) fn sent(request: &Request, names: &[&str]) -> Result<Form, Response> {
     let kind = request.header("content-type").unwrap_or_default();
     let kind = kind.split(';').next().unwrap_or_default().trim();
     if !kind.eq_ignore_ascii_case("application/x-www-form-urlencoded") {
@@ -369,25 +371,36 @@ fn sent(request: &Request, names: &[&str]) -> Result<Form, Response> {
     Ok(form)
 }
 
-/// The app that `request` is from, unless it or `client` is past its limit.
-async fn app_of(
+/// The app that `request` is from, unless `client` is past its limit or the app is past its own, which `limit`
+/// counts.
+pub(super) async fn app_of(
     shared: &Shared,
+    limit: &PerAddress<(i64, IpAddr)>,
     api: &Api,
     client: IpAddr,
     request: &Request,
     form: &Form,
-) -> Result<App, Response> {
+) -> Result<(App, Taken), Response> {
     if api.oauth.full(client, Instant::now()) {
         return Err(too_many());
     }
-    let app = named_app(shared, request, form).await;
-    match &app {
-        Ok(app) if full(&api.apps, (app.id, client)) => Err(too_many()),
-        Err(answer) if answer.status == 401 => {
-            api.oauth.note(client, Instant::now());
-            app
+    let app = match named_app(shared, request, form).await {
+        Ok(app) => app,
+        Err(answer) => {
+            if answer.status == 401 {
+                api.oauth.note(client, Instant::now());
+            }
+            return Err(answer);
         }
-        _ => app,
+    };
+    let own = app.per_minute.map_or(0, |own| own as usize);
+    let max = own.max(limit.max());
+    let taken = limit.take((app.id, client), max, Instant::now());
+    if taken.passed {
+        Ok((app, taken))
+    } else {
+        shared.api_usage.count(app.id, 429);
+        Err(past(taken))
     }
 }
 
@@ -436,7 +449,13 @@ async fn named_app(shared: &Shared, request: &Request, form: &Form) -> Result<Ap
     };
     app.filter(|app| app.disabled_at.is_none())
         .filter(|app| match (&app.secret, &secret) {
-            (Some(kept), Some(typed)) => constant_time_eq(kept, &digest(typed)),
+            (Some(kept), Some(typed)) => {
+                let typed = digest(typed);
+                let now = OffsetDateTime::now_utc();
+                let old = app.old_secret.filter(|(_, until)| *until > now);
+                constant_time_eq(kept, &typed)
+                    || old.is_some_and(|(old, _)| constant_time_eq(&old, &typed))
+            }
             (None, None) => true,
             _ => false,
         })
@@ -461,6 +480,7 @@ pub(super) async fn token(
         "redirect_uri",
         "code_verifier",
         "refresh_token",
+        "device_code",
         "scope",
         "client_id",
         "client_secret",
@@ -469,16 +489,50 @@ pub(super) async fn token(
         Ok(form) => form,
         Err(answer) => return answer,
     };
-    let app = match app_of(shared, api, client, request, &form).await {
-        Ok(app) => app,
-        Err(answer) => return answer,
-    };
-    let (Ok(access), Ok(refresh)) = (made(ACCESS), made(REFRESH)) else {
-        return refused("temporarily_unavailable", "the server failed");
-    };
+    let on_device = form.text("grant_type") == device::GRANT;
+    let limit = if on_device { &api.polls } else { &api.apps };
+    match app_of(shared, limit, api, client, request, &form).await {
+        Ok((app, taken)) => {
+            let (answer, waits) = if on_device {
+                device::poll(shared, &app, &form).await
+            } else {
+                (grant(shared, &app, &form).await, false)
+            };
+            let status = if waits { 200 } else { answer.status };
+            shared.api_usage.count(app.id, status);
+            told(answer, taken)
+        }
+        Err(answer) => answer,
+    }
+}
+
+/// An access and a refresh token with their digests.
+pub(super) fn new_tokens()
+-> Result<(Zeroizing<String>, Zeroizing<String>, NewTokens), crate::token::RandomError> {
+    let (access, refresh) = (made(ACCESS)?, made(REFRESH)?);
     let new = NewTokens {
         access: digest(&access),
         refresh: digest(&refresh),
+    };
+    Ok((access, refresh, new))
+}
+
+/// The answer that gives an app its tokens.
+pub(super) fn issued(access: &str, refresh: &str, scopes: &[String]) -> Response {
+    let answer: Value = json!({
+        "access_token": access,
+        "token_type": "Bearer",
+        "expires_in": ACCESS_LIFE.whole_seconds(),
+        "refresh_token": refresh,
+        "scope": scopes.join(" "),
+    });
+    Response::json(200, &answer)
+}
+
+/// The tokens that `app` asks for in `form`.
+async fn grant(shared: &Arc<Shared>, app: &App, form: &Form) -> Response {
+    let Ok((access, refresh, new)) = new_tokens() else {
+        return refused("temporarily_unavailable", "the server failed");
     };
     let (id, now) = (app.id, OffsetDateTime::now_utc());
     let done = match form.text("grant_type") {
@@ -510,21 +564,14 @@ pub(super) async fn token(
             turn.await
         }
         _ => {
-            let why = "grant_type is authorization_code or refresh_token";
+            let why = "grant_type is authorization_code, refresh_token or the device code's";
             return refused("unsupported_grant_type", why);
         }
     };
     match done {
         Ok(Ok(Exchange::Done(account, scopes))) => {
             info!(account = %account, app = id, "API: tokens issued");
-            let answer: Value = json!({
-                "access_token": *access,
-                "token_type": "Bearer",
-                "expires_in": ACCESS_LIFE.whole_seconds(),
-                "refresh_token": *refresh,
-                "scope": scopes.join(" "),
-            });
-            Response::json(200, &answer)
+            issued(&access, &refresh, &scopes)
         }
         Ok(Ok(Exchange::Reused(account))) => {
             warn!(account = %account, app = id, "API: a code or refresh token used twice; its tokens end");
@@ -547,10 +594,18 @@ pub(super) async fn revoke(
         Ok(form) => form,
         Err(answer) => return answer,
     };
-    let app = match app_of(shared, api, client, request, &form).await {
-        Ok(app) => app.id,
-        Err(answer) => return answer,
-    };
+    match app_of(shared, &api.apps, api, client, request, &form).await {
+        Ok((app, taken)) => {
+            let answer = end(shared, app.id, &form).await;
+            shared.api_usage.count(app.id, answer.status);
+            told(answer, taken)
+        }
+        Err(answer) => answer,
+    }
+}
+
+/// Ends the token in `form` of app `app`.
+async fn end(shared: &Arc<Shared>, app: i64, form: &Form) -> Response {
     let Some(token) = form.get("token").map(digest) else {
         return refused("invalid_request", "token is missing");
     };

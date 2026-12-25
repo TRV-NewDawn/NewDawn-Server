@@ -1,7 +1,8 @@
 // The server itself: its state and switches, how it is doing, its telemetry and the audit log.
 import {
-  META, actions, bytes, can, describe, duration, el, facts, field, icon, load, notice, number, page, playerLink, plural, quick, read, refresh, section, table, toast, when, words,
+  META, actions, api, bytes, can, describe, duration, el, facts, field, icon, load, me, notice, number, page, playerLink, plural, quick, read, refresh, section, sentence, table, tag, toast, when, words,
 } from './ui.js';
+import { adminsPart } from './admins.js';
 import { auditEntries, auditText, kindOf } from './overview.js';
 
 const CHAT_LINE_MAX = 200;
@@ -9,8 +10,10 @@ const CHAT_LINE_MAX = 200;
 const TABS = [
   ['', 'Server', 'server.state'],
   ['health', 'Health', 'server.metrics'],
+  ['backups', 'Backups', 'backups.list'],
   ['telemetry', 'Telemetry', 'telemetry.report'],
   ['audit', 'Audit log', 'audit.tail'],
+  ['admins', 'Admins', 'admins.list'],
 ];
 
 const again = () => el('button', { type: 'button', class: 'quiet', onclick: refresh }, 'Refresh');
@@ -88,10 +91,6 @@ function everyday(state) {
     },
     state ? (state.locked ? open : lock) : [lock, open],
     {
-      title: 'Back up now', text: 'Copies everything the server keeps to a file, while it runs.', method: 'server.backup',
-      done: (r) => `Backed up ${bytes(r.bytes)} to ${r.path}. ${plural(r.kept, 'backup')} kept${r.removed ? `, ${plural(r.removed, 'old one')} removed` : ''}.`,
-    },
-    {
       title: 'Reload the settings', text: 'Reads trvd.yaml and the data files again, without a restart.', method: 'server.reload', submit: 'Reload',
       done: reloaded,
     });
@@ -129,6 +128,50 @@ function server() {
     can('server.shutdown') ? section({ title: 'Restart or stop' }, actions(ending(true), ending(false))) : null);
 }
 
+// ----- backups -----------------------------------------------------------------------------
+
+function fetchBackup({ handle }) {
+  el('a', { href: `/api/backup/${handle}`, download: '' }).click();
+  return 'The download has started.';
+}
+
+function backups({ dir, keep, every_h, backups: kept, last_failure: failure }) {
+  const newest = kept.length ? new Date(kept[0].written_at) : null;
+  const since = failure && (!newest || new Date(failure.at) > newest);
+  return el('div', { class: 'described' },
+    since ? notice('refused', el('p', {}, 'The last backup failed ', when(failure.at), `: ${failure.why}`)) : null,
+    facts([
+      ['Newest', newest ? when(kept[0].written_at) : 'none yet'],
+      ['By itself', every_h ? `every ${plural(every_h, 'hour')}` : 'never, only when someone asks'],
+      ['Kept', `the newest ${number(keep)}`],
+      ['Folder on the host', dir],
+      ['Last failure', failure ? (since ? null : el('span', {}, when(failure.at), `: ${failure.why}`)) : 'none on record'],
+    ]),
+    quick({
+      title: 'Back up now', method: 'server.backup', then: refresh,
+      done: (r) => `Backed up ${bytes(r.bytes)}. ${plural(r.kept, 'backup')} kept${r.removed ? `, ${plural(r.removed, 'old one')} removed` : ''}.`,
+    }),
+    table({
+      rows: kept, none: 'There is no backup yet.',
+      columns: [
+        { title: 'File', main: true, value: (b) => b.name },
+        { title: 'Made', value: (b) => when(b.written_at) },
+        { title: 'Size', end: true, value: (b) => bytes(b.bytes), raw: (b) => b.bytes, unit: 'bytes' },
+      ],
+      buttons: me && can('backups.open') ? (b) => quick({
+        title: `Download ${b.name}`, label: 'Download', method: 'backups.open', fixed: { name: b.name },
+        confirm: { text: `It holds everything of every player: mail addresses, password hashes and the password of the mail server. The audit log keeps that you took it.`, button: 'Download' },
+        done: fetchBackup,
+      }) : null,
+    }),
+    me ? null : el('p', { class: 'hint' }, 'Backups can be downloaded here once this page knows who uses it.'));
+}
+
+function backupsPage() {
+  return frame('backups', 'Copies of everything the server keeps, written while it runs.',
+    section({}, load(() => read('backups.list'), backups, { lines: 6 })));
+}
+
 // ----- health ------------------------------------------------------------------------------
 
 // A time histogram's percentile: counts by bucket, eight of them to each doubling.
@@ -151,9 +194,15 @@ function ms(ns) {
   return ns > 0 && ns < 1e4 ? 'under 0.01 ms' : `${number(ns / 1e6, ns < 1e7 ? 2 : 0)} ms`;
 }
 
-function busy(thread) {
+const inMs = (ns) => (ns === null || ns === undefined ? null : ns / 1e6);
+
+function shareOf(thread) {
   const spent = [thread.job, thread.tick, thread.think, thread.flush].reduce((sum, kind) => sum + kind.sum, 0);
-  const share = (spent * 100) / Math.max(thread.at_ns, 1);
+  return (spent * 100) / Math.max(thread.at_ns, 1);
+}
+
+function busy(thread) {
+  const share = shareOf(thread);
   return share > 0 && share < 0.1 ? 'under 0.1 %' : `${number(share, 1)} %`;
 }
 
@@ -170,10 +219,10 @@ function timesTable(rows, title) {
     columns: [
       { title, main: true, value: ([name]) => name },
       { title: 'Times', end: true, value: ([, t]) => number(t.count) },
-      { title: 'In all', end: true, value: ([, t]) => `${number(t.sum / 1e9, t.sum < 1e10 ? 2 : 0)} s` },
-      { title: 'Usual', end: true, value: ([, t]) => ms(percentile(t, 50)) },
-      { title: 'Slow', end: true, value: ([, t]) => ms(percentile(t, 99)) },
-      { title: 'Slowest', end: true, value: ([, t]) => ms(t.max) },
+      { title: 'In all', end: true, value: ([, t]) => `${number(t.sum / 1e9, t.sum < 1e10 ? 2 : 0)} s`, raw: ([, t]) => t.sum / 1e9, unit: 's' },
+      { title: 'Usual', end: true, value: ([, t]) => ms(percentile(t, 50)), raw: ([, t]) => inMs(percentile(t, 50)), unit: 'ms' },
+      { title: 'Slow', end: true, value: ([, t]) => ms(percentile(t, 99)), raw: ([, t]) => inMs(percentile(t, 99)), unit: 'ms' },
+      { title: 'Slowest', end: true, value: ([, t]) => ms(t.max), raw: ([, t]) => inMs(t.max), unit: 'ms' },
     ],
   });
 }
@@ -226,9 +275,9 @@ function health(metrics) {
         { title: 'World', main: true, value: (w) => w.name },
         { title: 'Kind', value: kindOf },
         { title: 'Players', end: true, value: (w) => number(w.players) },
-        { title: 'Creatures awake', end: true, value: (w) => `${number(w.mobs_awake)} of ${number(w.mobs)}` },
-        { title: 'A step takes', end: true, value: (w) => (w.ticks ? ms(w.tick_ns / w.ticks) : null) },
-        ...(threads.length ? [{ title: 'Busy', end: true, value: (w) => { const thread = threadOf(w); return thread ? busy(thread) : 'not known'; } }] : []),
+        { title: 'Creatures awake', end: true, value: (w) => `${number(w.mobs_awake)} of ${number(w.mobs)}`, raw: (w) => w.mobs_awake },
+        { title: 'A step takes', end: true, value: (w) => (w.ticks ? ms(w.tick_ns / w.ticks) : null), raw: (w) => (w.ticks ? inMs(w.tick_ns / w.ticks) : null), unit: 'ms' },
+        ...(threads.length ? [{ title: 'Busy', end: true, value: (w) => { const thread = threadOf(w); return thread ? busy(thread) : 'not known'; }, raw: (w) => { const thread = threadOf(w); return thread ? shareOf(thread) : null; }, unit: '%' }] : []),
       ],
     }),
     worlds.length ? folded('What each world sent', 'Messages, with movement among them, and map data to its players since it started.', table({
@@ -240,7 +289,7 @@ function health(metrics) {
         { title: 'Replaced', end: true, value: (w) => sent(w, 'replaced') },
         { title: 'Dropped', end: true, value: (w) => sent(w, 'dropped') },
         { title: 'Cut off', end: true, value: (w) => sent(w, 'closed') },
-        { title: 'Map columns', value: (w) => `${number(w.traffic.columns)}, ${number(w.columns_made)} made new` },
+        { title: 'Map columns', value: (w) => `${number(w.traffic.columns)}, ${number(w.columns_made)} made new`, raw: (w) => w.traffic.columns },
       ],
     })) : null),
     section({ title: 'Where the time goes', text: 'Since the server started. Half of the times were at or under the usual one, and 99 in 100 at or under the slow one.' }, threadsPart(metrics)));
@@ -262,16 +311,45 @@ function network(report) {
       columns: [
         { title: 'Player', main: true, value: (p) => playerLink(p.account) },
         { title: 'World', value: (p) => p.world || 'on the way' },
-        { title: 'Each second', value: (p) => `${bytes(p.rate.outbound)} sent, ${bytes(p.rate.inbound)} received` },
-        { title: 'In all', value: (p) => `${bytes(p.bytes.outbound)} sent, ${bytes(p.bytes.inbound)} received` },
+        { title: 'Each second', value: (p) => `${bytes(p.rate.outbound)} sent, ${bytes(p.rate.inbound)} received`, raw: (p) => p.rate.outbound + p.rate.inbound, unit: 'bytes' },
+        { title: 'In all', value: (p) => `${bytes(p.bytes.outbound)} sent, ${bytes(p.bytes.inbound)} received`, raw: (p) => p.bytes.outbound + p.bytes.inbound, unit: 'bytes' },
         { title: 'Ping', end: true, value: (p) => (p.rtt_ms === null || p.rtt_ms === undefined ? null : `${number(p.rtt_ms)}${p.rttvar_ms ? ` ± ${number(p.rttvar_ms)}` : ''} ms`) },
         { title: 'Sent again', end: true, value: (p) => (p.retransmit_percent === null || p.retransmit_percent === undefined ? null : `${number(p.retransmit_percent, 1)} %`) },
       ],
     }));
 }
 
+// ----- the services it stands on -----------------------------------------------------------
+
+const SERVICES = { mail: 'Mail', human_check: 'Human check at sign-up', file_host: 'File host of the launcher', disk: 'Disk space', certificate: 'Certificate of the web address' };
+const STATES = { good: ['Works', 'quiet'], soon: ['Look soon', 'wait'], bad: ['Does not work', 'bad'], unknown: ['Could not tell', 'wait'], off: ['Not set up', 'quiet'] };
+
+function services(report) {
+  const again = el('button', { type: 'button', class: 'quiet' }, 'Check again');
+  const part = el('div', { class: 'described' },
+    table({
+      rows: report.checks, none: 'Nothing was checked.',
+      columns: [
+        { title: 'What', main: true, value: (c) => SERVICES[c.part] },
+        { title: 'State', value: (c) => { const [text, kind] = STATES[c.state]; return tag(text, kind); }, raw: (c) => STATES[c.state][0] },
+        { title: 'Seen', value: (c) => c.detail },
+        { title: 'Checked', value: (c) => when(c.checked_at) },
+      ],
+    }), again);
+  again.onclick = async () => {
+    again.disabled = true;
+    again.textContent = 'Checking';
+    const reply = await api('server.health', { again: true });
+    if (!reply.ok) { toast(sentence(reply.error.message), 'refused'); again.disabled = false; again.textContent = 'Check again'; return; }
+    toast('Checked. It looks at most twice a minute.');
+    part.replaceWith(services(reply.result));
+  };
+  return part;
+}
+
 function healthPage() {
-  return frame('health', 'Whether the server keeps up, world by world and player by player.',
+  return frame('health', 'Whether what the server needs works, and whether it keeps up.',
+    can('server.health') ? section({ title: 'Services', text: 'What the server checks itself, from where it runs.' }, load(() => read('server.health', { again: false }), services, { lines: 5 })) : null,
     load(() => read('server.metrics'), health, { lines: 8 }),
     can('server.net') ? section({ title: 'Network' }, load(() => read('server.net'), network, { lines: 5 })) : null);
 }
@@ -339,7 +417,7 @@ function issuesTable(rows) {
 }
 
 const peaks = (title, size, rows, unit) => (rows.length ? table({
-  rows, columns: [{ title, main: true, value: (r) => r.key }, { title: size, end: true, value: (r) => unit(r.peak) }],
+  rows, columns: [{ title, main: true, value: (r) => r.key }, { title: size, end: true, value: (r) => unit(r.peak), raw: (r) => r.peak }],
 }) : null);
 
 function summaryPart({ summary, from, to, skipped_lines }) {
@@ -413,6 +491,7 @@ function usagePart(report) {
   const unit = (name) => (/_ns$/.test(name) ? ms : /_ms$/.test(name) ? (v) => `${number(v)} ms` : /_s$/.test(name) ? duration : number);
   const hist = Object.entries(report.hist).filter(([, h]) => h.count);
   const at = (p) => ([name, h]) => unit(name)(percentile(h, p));
+  const peak = (p) => ([, h]) => percentile(h, p);
   return el('div', { class: 'page' },
     section({ title: 'What players used' }, table({
       rows: report.usage, filter: true, none: 'Nothing was counted in this time.',
@@ -420,8 +499,8 @@ function usagePart(report) {
         { title: 'What', value: (u) => words(u.what.replace(/_s$/, '_time')) },
         { title: 'Which', main: true, value: (u) => u.key },
         { title: 'Kind of world', value: (u) => u.world || 'any' },
-        { title: 'Times or how long', end: true, value: used },
-        { title: 'Highest', end: true, value: highest },
+        { title: 'Times or how long', end: true, value: used, raw: (row) => row.n, unit: 'a number or seconds' },
+        { title: 'Highest', end: true, value: highest, raw: (row) => row.peak },
       ],
     })),
     hist.length ? section({ title: 'Measured', text: 'Half were at or under the usual value, 9 in 10 under the high one, and 99 in 100 under the very high one.' }, table({
@@ -429,8 +508,8 @@ function usagePart(report) {
       columns: [
         { title: 'What', main: true, value: ([name]) => HISTOGRAMS[name] || words(name.replace(/_(ns|ms|s)$/, '')) },
         { title: 'Times', end: true, value: ([, h]) => number(h.count) },
-        { title: 'Usual', end: true, value: at(50) }, { title: 'High', end: true, value: at(90) }, { title: 'Very high', end: true, value: at(99) },
-        { title: 'Highest', end: true, value: ([name, h]) => unit(name)(h.max) },
+        { title: 'Usual', end: true, value: at(50), raw: peak(50) }, { title: 'High', end: true, value: at(90), raw: peak(90) }, { title: 'Very high', end: true, value: at(99), raw: peak(99) },
+        { title: 'Highest', end: true, value: ([name, h]) => unit(name)(h.max), raw: ([, h]) => h.max },
       ],
     })) : null);
 }
@@ -481,7 +560,7 @@ const KINDS = [
   ['', 'Everything'], ['account.', 'Accounts, bans and mutes'], ['session.', 'Kicks'], ['auth.', 'Logins and sign-ups'], ['invite.', 'Invites'], ['redeem.', 'Redeem codes'], ['api.', 'API and apps'],
   ['access.', 'Blocked addresses'], ['inventory.', 'Items'], ['gear.', 'Gear'], ['gem.', 'Gems'], ['collection.', 'Collections'], ['claims.', 'Gifts'], ['wallet.', 'Wallets'],
   ['store.', 'Store'], ['market.', 'Marketplace'], ['trade.', 'Trades'], ['xp.', 'Experience'], ['level.', 'Class levels'], ['mastery.', 'Mastery'], ['world.', 'Worlds'], ['mob.', 'Creatures'],
-  ['club.', 'Clubs'], ['server.', 'The server itself'], ['chat.', 'Chat commands and reports'], ['reports.', 'Closed reports'], ['import.', 'Imports'], ['puppet.', 'Test players'], ['tower.', 'Shadow Tower'],
+  ['club.', 'Clubs'], ['server.', 'The server itself'], ['backups.', 'Downloaded backups'], ['admins.', 'Admins'], ['approvals.', 'What a second admin agreed to'], ['chat.', 'Chat commands and reports'], ['reports.', 'Closed reports'], ['import.', 'Imports'], ['puppet.', 'Test players'], ['tower.', 'Shadow Tower'],
 ];
 const AUDIT_FIRST = 50;
 
@@ -503,7 +582,7 @@ function audit() {
         { title: 'What', main: true, value: auditText },
         { title: 'Details', value: (e) => e.note && e.note.replace(/(\d+) minute\(s\)/, (_, n) => duration(n * 60)) },
         { title: 'When', value: (e) => when(e.ts) },
-        { title: 'Host user', value: (e) => (e.actor_uid === 0 ? 'root' : `user ${e.actor_uid}`) },
+        { title: 'By', value: (e) => e.actor_name || (e.actor_uid === 0 ? 'root' : `host user ${e.actor_uid}`) },
       ],
     }), entries.length >= n && n < most ? el('div', {}, older) : null);
   };
@@ -511,22 +590,26 @@ function audit() {
   const pick = el('select', { 'aria-label': 'Kind of action', onchange: () => { prefix = pick.value; n = AUDIT_FIRST; again(); } }, KINDS.map(([value, text]) => el('option', { value }, text)));
   again();
   return frame('audit', 'Everything that was changed on the server, newest first.',
-    section({ text: 'The host user is the account on the host that the admin tool ran as. What players and the server did by themselves has the server\'s own.' }, el('div', { class: 'field' }, pick), holder));
+    section({ text: 'By an admin\'s name when this page was told it, else by the user on the host that the admin tool ran as. What players and the server did by themselves has the server\'s own.' }, el('div', { class: 'field' }, pick), holder));
 }
 
-export const routes = { server, 'server/health': healthPage, 'server/telemetry/:section?': telemetry, 'server/audit': audit };
+export const routes = { server, 'server/health': healthPage, 'server/backups': backupsPage, 'server/telemetry/:section?': telemetry, 'server/audit': audit, 'server/admins': () => frame('admins', 'Who may use this page, and what each may do.', adminsPart()) };
 
 export const places = [
   { title: 'Server state', words: 'version uptime status motd locked', href: '#/server', method: 'server.state' },
   { title: 'Message of the day', words: 'motd welcome greeting', href: '#/server', method: 'server.motd' },
   { title: 'Lock or open logins', words: 'maintenance close door whitelist staff only', href: '#/server', method: 'server.lock' },
-  { title: 'Back up now', words: 'backup save copy database', href: '#/server', method: 'server.backup' },
+  { title: 'Back up now', words: 'backup save copy database', href: '#/server/backups', method: 'server.backup' },
+  { title: 'Backups', words: 'copies database download restore age', href: '#/server/backups', method: 'backups.list' },
   { title: 'Reload the settings', words: 'config trvd.yaml apply', href: '#/server', method: 'server.reload' },
   { title: 'Restart the server', words: 'reboot shutdown countdown maintenance', href: '#/server', method: 'server.shutdown' },
   { title: 'Stop the server', words: 'shutdown turn off halt countdown', href: '#/server', method: 'server.shutdown' },
+  { title: 'Services', words: 'mail captcha human check file host cdn disk space certificate days check', href: '#/server/health', method: 'server.health' },
   { title: 'Server health', words: 'lag slow performance metrics busy tick threads', href: '#/server/health', method: 'server.metrics' },
   { title: 'Network per player', words: 'ping latency bandwidth traffic data', href: '#/server/health', method: 'server.net' },
   { title: 'Telemetry', words: 'calls issues usage crashes statistics', href: '#/server/telemetry', method: 'telemetry.report' },
   { title: 'Download the telemetry', words: 'export json file', href: '#/server/telemetry', method: 'telemetry.export' },
+  { title: 'Agree to another admin\'s action', words: 'approve approval second waiting refuse', href: '#/server/admins', method: 'approvals.list' },
+  { title: 'Admins', words: 'roles owner moderator event host read only rights people names', href: '#/server/admins', method: 'admins.list' },
   { title: 'Audit log', words: 'history who did what log changes', href: '#/server/audit', method: 'audit.tail' },
 ];

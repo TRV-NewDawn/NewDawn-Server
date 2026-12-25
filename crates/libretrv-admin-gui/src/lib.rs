@@ -6,12 +6,15 @@ pub mod auth;
 mod log;
 
 use std::future::Future;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use libretrv_admin::{AdminClient, AdminError, ClientError};
+use libretrv_admin::results::BackupPart;
+use libretrv_admin::{
+    AdminClient, AdminError, BackupReadParams, ClientError, Request as AdminRequest,
+};
 use serde_json::json;
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
@@ -22,7 +25,8 @@ use libretrv_admin::http::{self, Method, Response};
 
 const INDEX_HTML: &str = include_str!("../assets/index.html");
 /// The page's scripts by path: the shell, its kit and one module per area.
-const SCRIPTS: [(&str, &str); 14] = [
+const SCRIPTS: [(&str, &str); 15] = [
+    ("/admins.js", include_str!("../assets/admins.js")),
     ("/app.js", include_str!("../assets/app.js")),
     ("/ui.js", include_str!("../assets/ui.js")),
     ("/overview.js", include_str!("../assets/overview.js")),
@@ -65,6 +69,10 @@ pub struct Settings {
     pub token: Option<Token>,
     /// The header a reverse proxy names its signed-in user in (lower case), for the log.
     pub user_header: Option<String>,
+    /// The addresses that header is believed from. With one, the page answers no other address,
+    /// and every call is made in the name of the user the header names, with their role in trvd;
+    /// without any, the header is for the log alone and every call has every right.
+    pub proxies: Vec<IpAddr>,
 }
 
 /// Why the GUI did not start.
@@ -85,6 +93,9 @@ pub enum StartError {
         #[source]
         source: std::io::Error,
     },
+    /// The proxy's address was given without the header it names its user in.
+    #[error("--proxy needs --user-header, the header in which the proxy names its signed-in user")]
+    NoUserHeader,
     /// No token could be made.
     #[error(transparent)]
     Random(#[from] auth::RandomError),
@@ -97,6 +108,7 @@ struct State {
     local: SocketAddr,
     allow_remote: bool,
     user_header: Option<String>,
+    proxies: Vec<IpAddr>,
 }
 
 /// The GUI, bound and ready to serve.
@@ -111,6 +123,9 @@ impl Gui {
     pub async fn bind(settings: Settings) -> Result<Self, StartError> {
         if !auth::listen_allowed(settings.listen, settings.allow_remote) {
             return Err(StartError::NotLoopback(settings.listen));
+        }
+        if settings.user_header.is_none() && !settings.proxies.is_empty() {
+            return Err(StartError::NoUserHeader);
         }
         let token = match settings.token {
             Some(token) => token,
@@ -135,6 +150,7 @@ impl Gui {
                 local,
                 allow_remote: settings.allow_remote,
                 user_header: settings.user_header,
+                proxies: settings.proxies,
             }),
         })
     }
@@ -174,26 +190,35 @@ impl Gui {
                 () = &mut shutdown => return,
                 accepted = self.listener.accept() => accepted,
             };
-            let Ok((stream, _)) = accepted else {
+            let Ok((stream, peer)) = accepted else {
                 // A failed accept (out of descriptors, an aborted connection): try again soon.
                 tokio::time::sleep(Duration::from_millis(50)).await;
                 continue;
             };
             let state = Arc::clone(&self.state);
             tokio::spawn(async move {
-                serve_connection(&state, stream).await;
+                serve_connection(&state, stream, peer.ip()).await;
                 drop(permit);
             });
         }
     }
 }
 
-async fn serve_connection(state: &State, mut stream: TcpStream) {
+async fn serve_connection(state: &State, mut stream: TcpStream, peer: IpAddr) {
     let mut head_only = false;
     let response = match http::read_request(&mut stream).await {
         Ok(request) => {
             head_only = request.head_only;
-            route(state, &request).await
+            if !auth::peer_allowed(peer, &state.proxies) {
+                Response::text(403, "this page answers its sign-in proxy alone")
+            } else if let Some(handle) = request.path.strip_prefix("/api/backup/") {
+                match download(state, &request, handle, &mut stream).await {
+                    Ok(()) => return,
+                    Err(refusal) => refusal,
+                }
+            } else {
+                route(state, &request).await
+            }
         }
         Err(http::ParseError::Closed) => return,
         Err(error) => Response::text(error.status(), error.to_string()),
@@ -206,13 +231,16 @@ async fn serve_connection(state: &State, mut stream: TcpStream) {
 const NO_TOKEN: &str = "This page needs the link trv-admin-gui printed when it started \
      (http://.../?token=...). Open that link again.";
 
-/// The script or stylesheet at `path`: its content type and text.
-fn asset(path: &str) -> Option<(&'static str, &'static str)> {
+/// The script, stylesheet or picture at `path`: its content type and text.
+fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     if path == "/app.css" {
-        return Some(("text/css; charset=utf-8", APP_CSS));
+        return Some(("text/css; charset=utf-8", APP_CSS.as_bytes()));
+    }
+    if path == "/icon.png" {
+        return Some(("image/png", include_bytes!("../assets/icon.png")));
     }
     let (_, text) = SCRIPTS.iter().find(|(name, _)| *name == path)?;
-    Some(("text/javascript; charset=utf-8", text))
+    Some(("text/javascript; charset=utf-8", text.as_bytes()))
 }
 
 /// Answers one request; the access rules are in [`auth`].
@@ -269,6 +297,92 @@ async fn route(state: &State, request: &http::Request) -> Response {
     }
 }
 
+/// Sends the backup that `backups.open` opened under `handle`, part by part: it can be larger than
+/// the memory. Once the first part is out, a failure can only cut the connection, which leaves the
+/// browser with a download it knows is short.
+async fn download(
+    state: &State,
+    request: &http::Request,
+    handle: &str,
+    stream: &mut TcpStream,
+) -> Result<(), Response> {
+    if !auth::host_allowed(request.header("host"), state.local, state.allow_remote) {
+        return Err(Response::text(403, "unexpected Host header"));
+    }
+    // A browser's download carries the cookie, not the header.
+    let cookie = request.header("cookie").and_then(auth::cookie_token);
+    if request.method != Method::Get || !cookie.is_some_and(|token| state.token.matches(token)) {
+        return Err(Response::text(401, NO_TOKEN));
+    }
+    let login = login(state, request).map_err(|error| Response::text(403, error.message))?;
+    let failed = |error: ClientError| Response::text(502, error.to_string());
+    let mut client = AdminClient::connect(&state.socket).await.map_err(failed)?;
+    let mut offset = 0;
+    loop {
+        let read = AdminRequest::BackupsRead(BackupReadParams {
+            handle: handle.to_owned(),
+            offset,
+        });
+        let answer = tokio::time::timeout(CALL_TIMEOUT, client.call_for(login, &read)).await;
+        let part = match answer {
+            Ok(Ok(value)) => serde_json::from_value::<BackupPart>(value)
+                .map_err(|error| Response::text(502, error.to_string()))
+                .and_then(|part| match hex::decode(&part.hex) {
+                    Ok(bytes) => Ok((part, bytes)),
+                    Err(error) => Err(Response::text(502, error.to_string())),
+                }),
+            Ok(Err(ClientError::Rpc(error))) => Err(Response::text(404, error.message)),
+            Ok(Err(error)) => Err(failed(error)),
+            Err(_) => Err(Response::text(502, "trvd did not answer in time")),
+        };
+        let (part, bytes) = match part {
+            Ok(part) => part,
+            Err(refusal) if offset == 0 => return Err(refusal),
+            Err(refusal) => {
+                let why = String::from_utf8_lossy(&refusal.body);
+                eprintln!("trv-admin-gui: a backup's download broke off: {why}");
+                return Ok(());
+            }
+        };
+        if offset == 0 {
+            let head = Response::new(200, "application/vnd.sqlite3", "")
+                .with_header(
+                    "Content-Disposition",
+                    format!("attachment; filename=\"{}\"", part.name),
+                )
+                .head(part.bytes);
+            if stream.write_all(&head).await.is_err() || request.head_only {
+                return Ok(());
+            }
+        }
+        if bytes.is_empty() {
+            let _ = stream.shutdown().await;
+            return Ok(());
+        }
+        offset += bytes.len() as u64;
+        // A browser that stopped reading does not hold the connection for good.
+        let sent = tokio::time::timeout(CALL_TIMEOUT, stream.write_all(&bytes)).await;
+        if !matches!(sent, Ok(Ok(()))) {
+            return Ok(());
+        }
+    }
+}
+
+/// Whom a call is for: the user the proxy named, or nobody while no proxy is believed. A request
+/// that does not name exactly one is refused, since a call for nobody has every right.
+fn login<'r>(state: &'r State, request: &'r http::Request) -> Result<Option<&'r str>, AdminError> {
+    let (Some(header), false) = (state.user_header.as_deref(), state.proxies.is_empty()) else {
+        return Ok(None);
+    };
+    let mut named = request.headers(header);
+    match (named.next(), named.next()) {
+        (Some(login), None) if !login.trim().is_empty() => Ok(Some(login)),
+        _ => Err(AdminError::forbidden(format!(
+            "the sign-in proxy did not name one user in {header}"
+        ))),
+    }
+}
+
 /// `POST /api/call`: one admin call on a connection of its own.
 async fn call(state: &State, request: &http::Request) -> Response {
     if !auth::origin_allowed(request.header("origin"), request.header("host")) {
@@ -289,9 +403,13 @@ async fn call(state: &State, request: &http::Request) -> Response {
         .user_header
         .as_deref()
         .and_then(|name| request.header(name));
+    let login = match login(state, request) {
+        Ok(login) => login,
+        Err(error) => return Response::json(403, &api::error_json(&error)),
+    };
     let outcome = tokio::time::timeout(CALL_TIMEOUT, async {
         let mut client = AdminClient::connect(&state.socket).await?;
-        client.call(&admin_request).await
+        client.call_for(login, &admin_request).await
     })
     .await;
     if admin_request.is_mutating() && !api::is_dry_run(&admin_request) {
@@ -328,6 +446,10 @@ mod tests {
     #[test]
     fn page_calls_every_method() {
         for method in libretrv_admin::METHODS {
+            // `download` calls it.
+            if method == "backups.read" {
+                continue;
+            }
             let quoted = format!("'{method}'");
             let mut areas = SCRIPTS.iter().filter(|(path, _)| *path != "/app.js");
             assert!(

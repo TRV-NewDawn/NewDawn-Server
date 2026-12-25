@@ -15,6 +15,10 @@ pub const PREFIX: &str = "trvd-";
 /// The end of a backup's file name.
 pub const SUFFIX: &str = ".db";
 
+/// What a backup's file name ends with until it is whole and checked, so that nobody takes one
+/// that is still being written.
+const UNFINISHED: &str = ".part";
+
 /// What [`write()`] did.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Written {
@@ -46,13 +50,18 @@ pub fn file_name(now: OffsetDateTime) -> String {
 
 /// The backups in `dir`, newest first.
 pub fn list(dir: &Path) -> Result<Vec<PathBuf>> {
+    named(dir, SUFFIX)
+}
+
+/// The files in `dir` named like a backup that end with `suffix`, newest first.
+fn named(dir: &Path, suffix: &str) -> Result<Vec<PathBuf>> {
     let entries = std::fs::read_dir(dir).map_err(|error| failed("cannot read", dir, error))?;
     let mut found: Vec<PathBuf> = entries
         .filter_map(|entry| entry.ok())
         .filter(|entry| {
             let name = entry.file_name();
             let name = name.to_string_lossy();
-            name.starts_with(PREFIX) && name.ends_with(SUFFIX)
+            name.starts_with(PREFIX) && name.ends_with(suffix)
         })
         .map(|entry| entry.path())
         .collect();
@@ -65,11 +74,22 @@ pub fn list(dir: &Path) -> Result<Vec<PathBuf>> {
 /// `now`, checks it, then removes all but the newest `keep` backups (at least this one).
 pub fn write(db: &Path, dir: &Path, keep: usize, now: OffsetDateTime) -> Result<Written> {
     make_dir(dir)?;
-    let path = dir.join(file_name(now));
-    make_private(&path)?;
-    let copied = copy(db, &path);
+    let name = file_name(now);
+    let path = dir.join(&name);
+    if path.exists() {
+        return Err(failed("cannot create", &path, "it is there already"));
+    }
+    // What a stop cut off: only one backup is written at a time.
+    for left in named(dir, UNFINISHED)? {
+        std::fs::remove_file(&left).map_err(|error| failed("cannot remove", &left, error))?;
+    }
+    let part = dir.join(format!("{name}{UNFINISHED}"));
+    make_private(&part)?;
+    let copied = copy(db, &part).and_then(|()| {
+        std::fs::rename(&part, &path).map_err(|error| failed("cannot name", &path, error))
+    });
     if let Err(error) = copied {
-        let _ = std::fs::remove_file(&path);
+        let _ = std::fs::remove_file(&part);
         return Err(error);
     }
     let bytes = std::fs::metadata(&path)
@@ -155,6 +175,10 @@ mod tests {
             .unwrap();
         std::fs::create_dir_all(&backups).unwrap();
         std::fs::write(backups.join("notes.txt"), "kept").unwrap();
+        // One that a stop cut off is no backup.
+        let cut_off = backups.join("trvd-20250101T000000Z.db.part");
+        std::fs::write(&cut_off, "").unwrap();
+        assert!(list(&backups).unwrap().is_empty());
         let start = OffsetDateTime::from_unix_timestamp(1_800_000_000).unwrap();
         let mut last = None;
         for hour in 0..4 {
@@ -165,7 +189,7 @@ mod tests {
         assert_eq!(last.kept.len(), 2);
         assert_eq!(last.kept[0], last.path);
         assert_eq!(last.removed.len(), 1);
-        assert!(backups.join("notes.txt").exists());
+        assert!(backups.join("notes.txt").exists() && !cut_off.exists());
         assert_eq!(list(&backups).unwrap(), last.kept);
         #[cfg(unix)]
         {

@@ -1,20 +1,24 @@
 //! What anyone may read: the server's status, the leaderboards and what players see of each other.
 
 use std::collections::HashMap;
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
 use libretrv_admin::http::{Request, Response};
 use libretrv_admin::{ApiPart, Timestamp};
-use libretrv_store::{Account, AccountId, Store, StoreError};
+use libretrv_content::tables::ClubType;
+use libretrv_store::{AccountId, ClubId, Seen, Store, StoreError};
+use libretrv_world::clubs::Club;
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
-use super::{Api, busy, error, kept, not_found, part_off};
+use super::{Api, SEARCHES_PER_MINUTE, busy, error, kept, not_found, part_off, past};
 use crate::admin::Backend;
 use crate::server::Shared;
 use crate::web::form::Form;
-use crate::world::host::{ApiBoard, ApiRanking, time_of};
+use crate::web::page::rank_name;
+use crate::world::host::{ApiBoard, ApiContest, ApiPrice, ApiRanking, time_of};
 
 /// How long a ranking is kept.
 const KEPT: Duration = Duration::from_secs(60);
@@ -22,11 +26,49 @@ const KEPT: Duration = Duration::from_secs(60);
 const PER_PAGE: usize = 50;
 const PER_PAGE_MAX: usize = 100;
 
-/// The boards and rankings read in the last minute.
+/// The fewest letters of a name to search for, and the most players a search finds.
+const SEARCH_MIN: usize = 3;
+const FOUND_MAX: usize = 20;
+
+/// How many days ahead the calendar shows, unless asked otherwise, and at most.
+const DAYS: usize = 30;
+const DAYS_MAX: usize = 90;
+
+/// The winners of a contest in the list of all.
+const WINNERS_LISTED: usize = 3;
+
+/// The lists read in the last minute.
 #[derive(Default)]
 pub(super) struct Boards {
     list: Option<(Instant, Arc<Vec<ApiBoard>>)>,
     rankings: HashMap<(i64, bool), (Instant, Arc<ApiRanking>)>,
+    prices: Option<(Instant, Arc<Vec<ApiPrice>>)>,
+    contests: Option<(Instant, Arc<Vec<ApiContest>>)>,
+}
+
+/// A page of a list, as the query asks.
+struct Page {
+    page: usize,
+    per_page: usize,
+}
+
+impl Page {
+    fn asked(query: &Form) -> Result<Self, Response> {
+        Ok(Self {
+            page: number(query, "page", 1)?,
+            per_page: number(query, "per_page", PER_PAGE)?.min(PER_PAGE_MAX),
+        })
+    }
+
+    fn of<T>(&self, all: impl ExactSizeIterator<Item = T>) -> Value
+    where
+        T: Into<Value>,
+    {
+        let total = all.len();
+        let skipped = (self.page - 1).saturating_mul(self.per_page);
+        let items: Vec<Value> = (all.skip(skipped).take(self.per_page).map(Into::into)).collect();
+        json!({"page": self.page, "per_page": self.per_page, "total": total, "items": items})
+    }
 }
 
 fn fresh<T: ?Sized>(held: Option<&(Instant, Arc<T>)>) -> Option<Arc<T>> {
@@ -66,10 +108,35 @@ async fn ranking(
     Ok(ranking)
 }
 
+async fn prices(shared: &Arc<Shared>, api: &Api) -> Result<Arc<Vec<ApiPrice>>, Response> {
+    let mut held = api.boards.lock().await;
+    if let Some(prices) = fresh(held.prices.as_ref()) {
+        return Ok(prices);
+    }
+    let backend = Backend::new(Arc::clone(shared));
+    let read = backend.world(|store, host| Ok(host.api_market(store)?));
+    let prices = Arc::new(read.await.map_err(|_| busy())?);
+    held.prices = Some((Instant::now(), Arc::clone(&prices)));
+    Ok(prices)
+}
+
+async fn contests(shared: &Arc<Shared>, api: &Api) -> Result<Arc<Vec<ApiContest>>, Response> {
+    let mut held = api.boards.lock().await;
+    if let Some(contests) = fresh(held.contests.as_ref()) {
+        return Ok(contests);
+    }
+    let backend = Backend::new(Arc::clone(shared));
+    let read = backend.world(|store, host| Ok(host.api_winners(store)?));
+    let contests = Arc::new(read.await.map_err(|_| busy())?);
+    held.contests = Some((Instant::now(), Arc::clone(&contests)));
+    Ok(contests)
+}
+
 /// The answer to `/api/v1/` and `parts`.
 pub(super) async fn answer(
     shared: &Arc<Shared>,
     api: &Api,
+    client: IpAddr,
     request: &Request,
     parts: &[&str],
 ) -> Response {
@@ -80,11 +147,16 @@ pub(super) async fn answer(
             &[ApiPart::Players, ApiPart::Boards]
         }
         ["players", ..] => &[ApiPart::Players],
+        ["market"] => &[ApiPart::Market],
+        ["clubs", ..] => &[ApiPart::ClubList],
+        ["winners", ..] => &[ApiPart::Winners],
+        ["events"] => &[ApiPart::Events],
         _ => &[],
     };
     if !needs.iter().all(|part| shared.api_part_on(*part)) {
         return part_off();
     }
+    let query = Form::parse(request.query.as_deref().unwrap_or_default().as_bytes());
     let read = match parts {
         ["openapi.json"] => Ok(super::docs::openapi(shared)),
         ["status"] => Ok(status(shared)),
@@ -92,7 +164,22 @@ pub(super) async fn answer(
         ["boards"] => boards(shared, api)
             .await
             .map(|list| json!({"boards": *list})),
-        ["boards", id] => board(shared, api, request, id).await,
+        ["boards", id] => board(shared, api, &query, id).await,
+        ["market"] => market(shared, api, &query).await,
+        ["clubs"] => clubs(shared, &query),
+        ["clubs", id] => club(shared, id).await,
+        ["winners"] => winners(shared, api).await,
+        ["winners", id] => winners_of(shared, api, &query, id).await,
+        ["events"] => events(shared, &query).await,
+        ["players"] => {
+            let taken = api
+                .searches
+                .take(client, SEARCHES_PER_MINUTE, Instant::now());
+            if !taken.passed {
+                return past(taken);
+            }
+            search(shared, &query).await
+        }
         ["players", "by-id", id] => player(shared, Who::Id(id)).await,
         ["players", "by-id", id, "boards"] => places(shared, api, Who::Id(id)).await,
         ["players", name] => player(shared, Who::Name(name)).await,
@@ -131,19 +218,13 @@ fn number(query: &Form, name: &str, default: usize) -> Result<usize, Response> {
     read.ok_or_else(|| error(400, "bad_request", &format!("{name} is a number from 1")))
 }
 
-async fn board(
-    shared: &Arc<Shared>,
-    api: &Api,
-    request: &Request,
-    id: &str,
-) -> Result<Value, Response> {
+async fn board(shared: &Arc<Shared>, api: &Api, query: &Form, id: &str) -> Result<Value, Response> {
     let list = boards(shared, api).await?;
     let board = id.parse().ok();
     let board = list
         .iter()
         .find(|known| Some(known.id) == board)
         .ok_or_else(|| error(404, "not_found", "there is no such leaderboard"))?;
-    let query = Form::parse(request.query.as_deref().unwrap_or_default().as_bytes());
     let last = match query.get("period") {
         None | Some("current") => false,
         Some("last") if board.resets != "never" => true,
@@ -152,12 +233,10 @@ async fn board(
         }
         Some(_) => return Err(error(400, "bad_request", "period is current or last")),
     };
-    let page = number(&query, "page", 1)?;
-    let per_page = number(&query, "per_page", PER_PAGE)?.min(PER_PAGE_MAX);
+    let page = Page::asked(query)?;
     let ranking = ranking(shared, api, board.id, last).await?;
     let (ends, rows) = &*ranking;
-    let skipped = (page - 1).saturating_mul(per_page);
-    let items = rows.iter().skip(skipped).take(per_page).map(|row| {
+    let mut found = page.of(rows.iter().map(|row| {
         json!({
             "position": row.position,
             "rank": row.rank,
@@ -165,15 +244,148 @@ async fn board(
             "name": row.name,
             "score": row.score,
         })
+    }));
+    found["board"] = json!(board);
+    found["period_ends_at"] = json!((*ends > 0).then(|| time_of(*ends)).flatten());
+    Ok(found)
+}
+
+async fn market(shared: &Arc<Shared>, api: &Api, query: &Form) -> Result<Value, Response> {
+    let page = Page::asked(query)?;
+    let prices = prices(shared, api).await?;
+    let item = query.get("item");
+    let name = query.get("name").map(|name| name.trim().to_lowercase());
+    let named = |price: &&ApiPrice| {
+        let holds = |text: &str| {
+            let held = price.name.as_ref();
+            held.is_some_and(|held| held.to_lowercase().contains(text))
+        };
+        item.is_none_or(|item| item == price.item) && name.as_deref().is_none_or(holds)
+    };
+    let found: Vec<&ApiPrice> = prices.iter().filter(named).collect();
+    Ok(page.of(found.into_iter().map(|price| json!(price))))
+}
+
+/// The clubs with a world of their own; a vault club is its members' store room.
+fn clubs(shared: &Shared, query: &Form) -> Result<Value, Response> {
+    let page = Page::asked(query)?;
+    let name = query.get("name").map(|name| name.trim().to_lowercase());
+    let book = shared.clubs.read();
+    let mut found: Vec<&Club> = (book.clubs())
+        .filter(|club| club.kind == ClubType::World)
+        .filter(|club| {
+            let holds = |text: &str| club.name.to_lowercase().contains(text);
+            name.as_deref().is_none_or(holds)
+        })
+        .collect();
+    found.sort_by_cached_key(|club| {
+        let level = std::cmp::Reverse(club.progress.level);
+        (level, club.name.to_lowercase(), club.id)
     });
-    Ok(json!({
-        "board": board,
-        "period_ends_at": (*ends > 0).then(|| time_of(*ends)).flatten(),
-        "page": page,
-        "per_page": per_page,
-        "total": rows.len(),
-        "items": items.collect::<Vec<_>>(),
-    }))
+    Ok(page.of(found.into_iter().map(club_facts)))
+}
+
+fn club_facts(club: &Club) -> Value {
+    let members = club.members.values();
+    let members = members.filter(|member| member.rank.is_member()).count();
+    json!({
+        "id": club.id.0,
+        "name": club.name,
+        "level": club.progress.level,
+        "members": members,
+    })
+}
+
+/// A club with the members whose profile is for anyone.
+async fn club(shared: &Arc<Shared>, id: &str) -> Result<Value, Response> {
+    let id = id.parse().ok().map(ClubId);
+    let held = {
+        let book = shared.clubs.read();
+        let club = id.and_then(|id| book.club(id));
+        let club = club.filter(|club| club.kind == ClubType::World);
+        club.map(|club| {
+            let members = club.members.iter();
+            let members = members.filter(|(_, member)| member.rank.is_member());
+            let ranks = members.map(|(&account, member)| (account, member.rank.get()));
+            (club_facts(club), ranks.collect::<Vec<_>>())
+        })
+    };
+    let (mut club, mut ranks) =
+        held.ok_or_else(|| error(404, "not_found", "there is no such club"))?;
+    let accounts: Vec<AccountId> = ranks.iter().map(|(account, _)| *account).collect();
+    let backend = Backend::new(Arc::clone(shared));
+    let read = backend.store(move |store| Ok(store.visibility().of_all(&accounts)?));
+    let seen = read.await.map_err(|_| busy())?;
+    ranks.sort_by_key(|(account, rank)| (std::cmp::Reverse(*rank), *account));
+    let shown = ranks.iter().filter_map(|(account, rank)| {
+        let seen = seen.get(account).filter(|seen| seen.shows.profile)?;
+        Some(json!({"id": account.0, "name": seen.name, "rank": rank_name(*rank)}))
+    });
+    club["public_members"] = shown.collect();
+    Ok(club)
+}
+
+fn contest_facts(contest: &ApiContest) -> Value {
+    json!({
+        "board": contest.board,
+        "name": contest.name,
+        "period": contest.period,
+        "ended_at": contest.ended_at,
+    })
+}
+
+async fn winners(shared: &Arc<Shared>, api: &Api) -> Result<Value, Response> {
+    let contests = contests(shared, api).await?;
+    let listed = contests.iter().map(|contest| {
+        let mut facts = contest_facts(contest);
+        let first = contest.winners.iter().take(WINNERS_LISTED);
+        facts["total"] = json!(contest.winners.len());
+        facts["first"] = json!(first.collect::<Vec<_>>());
+        facts
+    });
+    Ok(json!({"contests": listed.collect::<Vec<_>>()}))
+}
+
+async fn winners_of(
+    shared: &Arc<Shared>,
+    api: &Api,
+    query: &Form,
+    board: &str,
+) -> Result<Value, Response> {
+    let page = Page::asked(query)?;
+    let contests = contests(shared, api).await?;
+    let board = board.parse().ok();
+    let contest = contests
+        .iter()
+        .find(|contest| Some(contest.board) == board)
+        .ok_or_else(|| error(404, "not_found", "no such contest ended last"))?;
+    let mut found = page.of(contest.winners.iter().map(|winner| json!(winner)));
+    found["contest"] = contest_facts(contest);
+    Ok(found)
+}
+
+async fn events(shared: &Arc<Shared>, query: &Form) -> Result<Value, Response> {
+    let days = number(query, "days", DAYS)?.min(DAYS_MAX);
+    let page = Page::asked(query)?;
+    let backend = Backend::new(Arc::clone(shared));
+    let read = backend.world(move |_, host| Ok(host.api_events(days as i64)));
+    let events = read.await.map_err(|_| busy())?;
+    let mut found = page.of(events.into_iter());
+    found["days"] = json!(days);
+    Ok(found)
+}
+
+async fn search(shared: &Arc<Shared>, query: &Form) -> Result<Value, Response> {
+    let name = query.get("name").unwrap_or_default().trim().to_owned();
+    if name.chars().count() < SEARCH_MIN {
+        let why = format!("name is the first {SEARCH_MIN} letters of a player's name, or more");
+        return Err(error(400, "bad_request", &why));
+    }
+    let backend = Backend::new(Arc::clone(shared));
+    let read = backend.store(move |store| Ok(store.visibility().search(&name, FOUND_MAX)?));
+    let found = read.await.map_err(|_| busy())?.into_iter();
+    let found = found.map(|seen| json!({"id": seen.account.0, "name": seen.name}));
+    Ok(json!({"items": found.collect::<Vec<_>>()}))
 }
 
 /// Whom a path names.
@@ -189,21 +401,14 @@ enum Asked {
 }
 
 impl Asked {
-    /// The account, when it has a name in game, may log in and is not banned.
-    fn find(&self, store: &mut Store) -> Result<Option<Account>, StoreError> {
-        let id = match self {
-            Self::Id(id) => *id,
-            Self::Name(name) => match store.friends().named(name)? {
-                Some((id, _)) => id,
-                None => return Ok(None),
-            },
+    /// The player, when its profile is for anyone ([`libretrv_store::visibility`]).
+    fn find(&self, store: &mut Store) -> Result<Option<Seen>, StoreError> {
+        let visibility = store.visibility();
+        let seen = match self {
+            Self::Id(id) => visibility.of(*id)?,
+            Self::Name(name) => visibility.named(name)?,
         };
-        let known = store.accounts().get(id)?;
-        let known = known.filter(|account| account.allowed && account.display_name.is_some());
-        let login = store.auth().login_of(id)?;
-        let whole = login.is_none_or(|login| login.approved && !login.is_provisional());
-        let shown = whole && !crate::moderation::banned(store, id)?;
-        Ok(known.filter(|_| shown))
+        Ok(seen.filter(|seen| seen.shows.profile))
     }
 }
 
@@ -223,11 +428,14 @@ async fn player(shared: &Arc<Shared>, who: Who<'_>) -> Result<Value, Response> {
     let asked = asked(who)?;
     let backend = Backend::new(Arc::clone(shared));
     let read = backend.world(move |store, host| {
-        let Some(account) = asked.find(store)? else {
+        let Some(seen) = asked.find(store)? else {
             return Ok(None);
         };
-        let name = account.display_name.as_deref();
-        Ok(Some(host.api_player(store, account.id, name)?))
+        Ok(Some(host.api_player(
+            store,
+            seen.account,
+            Some(&seen.name),
+        )?))
     });
     read.await.map_err(|_| busy())?.ok_or_else(no_player)
 }
@@ -236,14 +444,14 @@ async fn places(shared: &Arc<Shared>, api: &Api, who: Who<'_>) -> Result<Value, 
     let asked = asked(who)?;
     let backend = Backend::new(Arc::clone(shared));
     let read = backend.store(move |store| Ok(asked.find(store)?));
-    let account = read.await.map_err(|_| busy())?.ok_or_else(no_player)?;
+    let seen = read.await.map_err(|_| busy())?.ok_or_else(no_player)?;
     let mut places = Vec::new();
     for board in boards(shared, api).await?.iter() {
         if board.ranks != "players" {
             continue;
         }
         let ranking = ranking(shared, api, board.id, false).await?;
-        if let Some(row) = ranking.1.iter().find(|row| row.id == account.id.0) {
+        if let Some(row) = ranking.1.iter().find(|row| row.id == seen.account.0) {
             places.push(json!({
                 "board": board,
                 "position": row.position,
@@ -253,5 +461,5 @@ async fn places(shared: &Arc<Shared>, api: &Api, who: Who<'_>) -> Result<Value, 
             }));
         }
     }
-    Ok(json!({"id": account.id.0, "name": account.display_name, "places": places}))
+    Ok(json!({"id": seen.account.0, "name": seen.name, "places": places}))
 }

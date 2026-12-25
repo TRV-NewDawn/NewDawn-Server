@@ -15,7 +15,7 @@ use libretrv_admin::{
     GearType, GlyphAccountId, ITEM_SEARCH_MAX, InvalidValue, ItemQuery, ItemSearchKind,
     MASTERY_GRANT_MAX, MASTERY_LEVEL_MAX, MergeMode, MobName, NAME_SEARCH_MAX, NameSearchKind,
     NoticeText, PUPPET_SPAWN_MAX, PageText, PendingToken, PlainWord, PrefabPath, PuppetAction,
-    RedirectAddress, SitePage, StatGiven, StyleName, TelemetryWindow, TowerDifficulty,
+    RedirectAddress, SitePage, StatGiven, StyleName, TelemetryWindow, ThemeName, TowerDifficulty,
     WALLET_GRANT_MAX, WebAddress, WorldKind, WorldName, WorldRef, XP_GRANT_MAX, parse_rarity,
 };
 
@@ -143,6 +143,9 @@ pub enum Command {
     /// revoking them.
     #[command(subcommand)]
     Auth(AuthCommand),
+    /// The people who use the admin panel in their own name, and their roles.
+    #[command(subcommand)]
+    Admin(AdminCommand),
     /// The HTTP API: its switch and the apps that may ask players for their data.
     #[command(subcommand)]
     Api(ApiCommand),
@@ -356,6 +359,16 @@ pub enum ServerCommand {
         #[arg(long, conflicts_with = "text")]
         clear: bool,
     },
+    /// Set the theme of the account site and the launcher.
+    Theme {
+        /// winter, spring, summer, autumn, or an event's: renewus, lunar, hearts, qubeslick,
+        /// bunfest, splendid, sunfest, shadowseve, turkeytopia, snowfest.
+        #[arg(value_parser = quiet::<ThemeName>(), required_unless_present = "auto")]
+        theme: Option<ThemeName>,
+        /// Follow the running event and the season.
+        #[arg(long, conflicts_with = "theme")]
+        auto: bool,
+    },
     /// Set the picture that the launcher shows, or clear it.
     Banner {
         /// The picture's https:// address; leave it out with --clear.
@@ -394,6 +407,15 @@ pub enum ServerCommand {
     /// Write a checked copy of the database while trvd runs, keeping the newest store.backup_keep
     /// (docs/runbooks/backups.md restores one).
     Backup,
+    /// List the copies kept, and the last one that failed.
+    Backups,
+    /// What trvd checks itself: mail, the human check, the file host, disk space and its
+    /// certificate.
+    Health {
+        /// Look again now.
+        #[arg(long)]
+        again: bool,
+    },
 }
 
 /// `mod` verbs.
@@ -560,6 +582,13 @@ pub enum ModCommand {
     /// Lift an address ban.
     Undeny {
         /// The ban's id (`mod denied`).
+        id: u64,
+    },
+    /// List every ban, mute and trade block in force.
+    InForce,
+    /// End one ban, mute or trade block.
+    Lift {
+        /// Its id (`mod in-force`, `mod history`).
         id: u64,
     },
     /// List the address bans in force (or all).
@@ -1482,6 +1511,67 @@ pub enum GemCommand {
     },
 }
 
+/// `admin` verbs.
+#[derive(Debug, Subcommand)]
+pub enum AdminCommand {
+    /// List them.
+    List,
+    /// Add someone; the first must be an owner.
+    Add {
+        /// The name the panel's proxy signs them in under.
+        login: String,
+        /// The name the audit log shows.
+        #[arg(long, value_name = "NAME")]
+        name: String,
+        /// What they may do.
+        #[arg(long)]
+        role: RoleArg,
+    },
+    /// Change someone's name or role.
+    Set {
+        /// Their id (`admin list`).
+        id: u64,
+        /// The name the audit log shows.
+        #[arg(long, value_name = "NAME", required_unless_present = "role")]
+        name: Option<String>,
+        /// What they may do.
+        #[arg(long)]
+        role: Option<RoleArg>,
+    },
+    /// Take someone's way into the panel.
+    Remove {
+        /// Their id (`admin list`).
+        id: u64,
+    },
+    /// Have the gravest actions in the panel wait until a second admin agrees, or not.
+    Second {
+        /// On or off.
+        state: OnOff,
+    },
+    /// List the actions that wait for a second admin.
+    Waiting,
+    /// Call off an action that waits.
+    Refuse {
+        /// Its id (`admin waiting`).
+        id: u64,
+    },
+}
+
+/// What an admin of the panel may do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum RoleArg {
+    /// Everything.
+    Owner,
+    /// Everything but managing the admins.
+    Admin,
+    /// Moderation.
+    Moderator,
+    /// Events.
+    EventHost,
+    /// Looking, without changing anything.
+    ReadOnly,
+}
+
 /// `api` verbs.
 #[derive(Debug, Subcommand)]
 pub enum ApiCommand {
@@ -1489,15 +1579,15 @@ pub enum ApiCommand {
     Status,
     /// Switch the API or parts of it on, kept over trvd.yaml's api section.
     On {
-        /// Only these parts: status, boards, players, profile, inventory, currencies, playtime, claims,
-        /// collections, stats, clubs.
+        /// Only these parts: status, boards, players, market, club_list, winners, events, profile, inventory,
+        /// currencies, playtime, claims, collections, stats, clubs, items, friends, trades, listings.
         #[arg(value_name = "PART", value_parser = quiet::<ApiPart>())]
         parts: Vec<ApiPart>,
     },
     /// Switch the API or parts of it off, kept over trvd.yaml's api section.
     Off {
-        /// Only these parts: status, boards, players, profile, inventory, currencies, playtime, claims,
-        /// collections, stats, clubs.
+        /// Only these parts: status, boards, players, market, club_list, winners, events, profile, inventory,
+        /// currencies, playtime, claims, collections, stats, clubs, items, friends, trades, listings.
         #[arg(value_name = "PART", value_parser = quiet::<ApiPart>())]
         parts: Vec<ApiPart>,
     },
@@ -1511,7 +1601,8 @@ pub enum ApiCommand {
         /// An address players are sent back to, to the letter; give it once per address.
         #[arg(long, value_name = "ADDRESS", required = true, value_parser = quiet::<RedirectAddress>())]
         redirect: Vec<RedirectAddress>,
-        /// What it may ask for: profile, inventory, currencies, playtime, claims, collections, stats, clubs.
+        /// What it may ask for: profile, inventory, currencies, playtime, claims, collections, stats, clubs, items,
+        /// friends, trades, listings.
         #[arg(long, value_name = "SCOPE", required = true, value_delimiter = ',', value_parser = quiet::<ApiScope>())]
         scopes: Vec<ApiScope>,
         /// Its page.
@@ -1520,6 +1611,29 @@ pub enum ApiCommand {
         /// It runs on players' devices or in their browsers, so it gets no secret.
         #[arg(long)]
         public: bool,
+    },
+    /// Change an app; what you leave out stays. A scope it loses it can read of nobody any more.
+    Edit {
+        /// The app's id (`api status`).
+        id: i64,
+        /// Its name, which players see.
+        #[arg(long)]
+        name: Option<String>,
+        /// What it is for, in a sentence that players see.
+        #[arg(long, value_name = "TEXT")]
+        about: Option<String>,
+        /// An address players are sent back to, to the letter; give all of them, one at a time.
+        #[arg(long, value_name = "ADDRESS", value_parser = quiet::<RedirectAddress>())]
+        redirect: Vec<RedirectAddress>,
+        /// All it may ask for, as `api add` takes it.
+        #[arg(long, value_name = "SCOPE", value_delimiter = ',', value_parser = quiet::<ApiScope>())]
+        scopes: Vec<ApiScope>,
+        /// Its page.
+        #[arg(long, value_name = "ADDRESS", value_parser = quiet::<WebAddress>())]
+        homepage: Option<WebAddress>,
+        /// It has no page any more.
+        #[arg(long, conflicts_with = "homepage")]
+        no_homepage: bool,
     },
     /// Switch an app on again.
     Enable {
@@ -1531,10 +1645,28 @@ pub enum ApiCommand {
         /// The app's id (`api status`).
         id: i64,
     },
-    /// Give an app another secret, shown this once; the one before and its tokens end.
+    /// Give an app a limit of its own, or without a number the one that all have.
+    Limit {
+        /// The app's id (`api status`).
+        id: i64,
+        /// Requests a minute for one player, 1 to 6000.
+        per_minute: Option<u32>,
+    },
+    /// Give an app another secret, shown this once; the one before and its tokens end, unless you keep it.
     Secret {
         /// The app's id (`api status`).
         id: i64,
+        /// Let the one before work for this many hours more, at most 168; then the tokens stay.
+        #[arg(long, default_value_t = 0, value_name = "HOURS")]
+        keep: u32,
+    },
+    /// Show what an app asked day by day.
+    Usage {
+        /// The app's id (`api status`).
+        id: i64,
+        /// How many days, at most 90.
+        #[arg(long, default_value_t = 30, value_name = "N")]
+        days: u16,
     },
     /// Remove an app with all that players allowed it. Requires --yes.
     Remove {
@@ -1617,6 +1749,8 @@ pub enum RedeemCommand {
 pub enum AuthCommand {
     /// Show the auth mode, the sign-up rules in force, the key exchange and the counts.
     Status,
+    /// Show how many people signed up in each of the last weeks, and how far they came.
+    Signups,
     /// Switch sign-up to open, by invite or off, and approval of each sign-up on or off; the
     /// switch is kept over trvd.yaml's auth.signup and auth.approval. trvd's web page follows it at
     /// once.
@@ -1736,6 +1870,12 @@ pub enum SecurityArg {
 pub enum AccountCommand {
     /// List known accounts (Glyph ids are masked).
     List,
+    /// Show when an account joined and by whom, its wallet, classes, apps and launchers.
+    About {
+        /// Local account id or display name.
+        #[arg(value_parser = quiet::<AccountRef>())]
+        account: AccountRef,
+    },
     /// Allow a Glyph account to log in; creates its local account on first use.
     Allow {
         /// Glyph account id from the login ticket.

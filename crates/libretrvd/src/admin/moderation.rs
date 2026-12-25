@@ -9,19 +9,19 @@ use std::sync::Arc;
 
 use crate::world::host::WorldHost;
 use libretrv_admin::results::{
-    AccountRecord, AccountSanctions, AddressBanInfo, AltInfo, Announced, BackupReport,
-    CommandReply, Denied, Kicked, Lifted, NoteInfo, ReportInfo, SanctionInfo, SanctionKindName,
-    Sanctioned, ServerState, ShutdownInfo,
+    AboutAccount, AccountRecord, AccountSanctions, AddressBanInfo, AllowedApp, AltInfo, Announced,
+    ClassLevel, CommandReply, Denied, Kicked, Lifted, NoteInfo, ReportInfo, SanctionInfo,
+    SanctionKindName, Sanctioned, ServerState, ShutdownInfo,
 };
 use libretrv_admin::{
     AccountParams, AccountRef, AdminError, BannerParams, DeniedListParams, DenyParams, KickParams,
     KickTo, LockParams, MotdParams, MuteChannelName, NoteParams, NoticeParams, PlayerCommandParams,
-    ReportResolveParams, ReportsListParams, SHUTDOWN_SECONDS_DEFAULT, ServerSayParams,
-    ShutdownParams, UndenyParams, to_result,
+    ReportResolveParams, ReportsListParams, SHUTDOWN_SECONDS_DEFAULT, SanctionLiftParams,
+    ServerSayParams, ShutdownParams, SiteThemeParams, UndenyParams, to_result,
 };
 use libretrv_store::{
     AccountId, Actor, AddressBanRow, MuteChannel, NewSanction, NoteRow, ReportRow, SanctionKind,
-    SanctionRow, ServerSetting, SiteSetting, Store, StoreError,
+    SanctionRow, ServerSetting, SiteSetting, Store,
 };
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -29,6 +29,7 @@ use time::OffsetDateTime;
 use super::{Backend, JobError, audit, existing, label, resolve_world, timestamp};
 use crate::moderation::{self as moderation, muted_line};
 use crate::protocol;
+use crate::world::classes::CLASS_NUMBERS;
 
 /// How long a kicked player's client has to show its line before its session ends.
 const KICK_LINE_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
@@ -127,6 +128,7 @@ fn sanction_info(
         ends_at: row.ends_at.map(timestamp),
         lifted_at: row.lifted_at.map(timestamp),
         in_force: row.in_force(now),
+        author: row.author.clone(),
     })
 }
 
@@ -159,6 +161,7 @@ impl Backend {
         let now = OffsetDateTime::now_utc();
         let ends_at = minutes.map(|minutes| now + time::Duration::minutes(i64::from(minutes)));
         let channel = channel.map(mute_channel);
+        let author = self.author(actor).await?;
         let (glyph, sanction) = self
             .store(move |store| {
                 let glyph = existing(store, id)?.glyph_account_id().parse::<u64>().ok();
@@ -168,7 +171,7 @@ impl Backend {
                     reason: &reason,
                     ends_at,
                 };
-                let row = store.moderation().sanction(actor, id, &new)?;
+                let row = (store.moderation()).sanction_by(actor, Some(&author), id, &new)?;
                 Ok((glyph, sanction_info(store, &row, now)?))
             })
             .await?;
@@ -217,25 +220,60 @@ impl Backend {
                 Ok((account, store.moderation().lift(actor, id, kind)?))
             })
             .await?;
-        if kind == SanctionKind::Mute
-            && lifted > 0
-            && let Some(session) = self.shared.registry.of_account(id)
-        {
-            moderation::load_mutes(&self.shared, &session).await;
-            let line = "An admin lifted your chat mute.";
-            session.post_line(protocol::system_line(session.id, line));
-        }
-        if kind == SanctionKind::Trade
-            && lifted > 0
-            && let Some(session) = self.shared.registry.of_account(id)
-        {
-            let line = "An admin lifted your trade block.";
-            session.post_line(protocol::system_line(session.id, line));
+        if lifted > 0 {
+            self.tell_lifted(id, kind).await;
         }
         to_result(&Lifted {
             account,
             lifted: u32::try_from(lifted).unwrap_or(u32::MAX),
         })
+    }
+
+    /// Puts a lifted mute or trade block of `id` in force on its session, and tells its player.
+    async fn tell_lifted(&self, id: AccountId, kind: SanctionKind) {
+        let line = match kind {
+            SanctionKind::Mute => "An admin lifted your chat mute.",
+            SanctionKind::Trade => "An admin lifted your trade block.",
+            SanctionKind::Ban | SanctionKind::Kick => return,
+        };
+        let Some(session) = self.shared.registry.of_account(id) else {
+            return;
+        };
+        if kind == SanctionKind::Mute {
+            moderation::load_mutes(&self.shared, &session).await;
+        }
+        session.post_line(protocol::system_line(session.id, line));
+    }
+
+    /// `sanctions.list`.
+    pub(super) async fn sanctions_in_force(&self) -> Result<Value, AdminError> {
+        let now = OffsetDateTime::now_utc();
+        let held = self
+            .store(move |store| {
+                let rows = store.moderation().all_in_force(now)?;
+                let infos = rows.iter().map(|row| sanction_info(store, row, now));
+                infos.collect::<Result<Vec<_>, _>>()
+            })
+            .await?;
+        to_result(&held)
+    }
+
+    /// `sanctions.lift`.
+    pub(super) async fn lift_one(
+        &self,
+        actor: Actor,
+        params: SanctionLiftParams,
+    ) -> Result<Value, AdminError> {
+        let id = i64::try_from(params.id).unwrap_or(i64::MAX);
+        let (row, info) = self
+            .store(move |store| {
+                let row = store.moderation().lift_one(actor, id)?;
+                let info = sanction_info(store, &row, OffsetDateTime::now_utc())?;
+                Ok((row, info))
+            })
+            .await?;
+        self.tell_lifted(row.account, row.kind).await;
+        to_result(&info)
     }
 
     /// `account.sanctions`.
@@ -307,6 +345,52 @@ impl Backend {
             })
             .await?;
         to_result(&record)
+    }
+
+    /// `account.about`.
+    pub(super) async fn about(&self, params: AccountParams) -> Result<Value, AdminError> {
+        let id = self.account_id(params.account).await?;
+        let about = self
+            .store(move |store| {
+                let row = existing(store, id)?;
+                let inviter = store.auth().inviter_of(id)?;
+                let inviter = inviter.map(|by| label_of(store, by)).transpose()?;
+                let invited = store.auth().referrals_counted(id)?;
+                let wallet = store.wallets().get(id)?;
+                let mut classes: Vec<ClassLevel> = (store.profile().characters(id)?.into_iter())
+                    .filter_map(|class| {
+                        let number = i64::from(class.class_id);
+                        let (_, name) = CLASS_NUMBERS.iter().find(|(wire, _)| *wire == number)?;
+                        Some(ClassLevel {
+                            class: (*name).to_owned(),
+                            level: class.level,
+                        })
+                    })
+                    .collect();
+                classes.sort_by_key(|class| std::cmp::Reverse(class.level));
+                let apps = store.oauth().grants_of(id)?.into_iter();
+                let (launchers, launcher_used_at) = store.auth().kept_sign_ins(id)?;
+                Ok(AboutAccount {
+                    account: label(&row),
+                    joined: timestamp(row.created_at),
+                    inviter,
+                    invited,
+                    credits: wallet.credits,
+                    cubits: wallet.cubits,
+                    classes,
+                    apps: apps
+                        .map(|app| AllowedApp {
+                            name: app.name,
+                            granted_at: timestamp(app.granted_at),
+                            used_at: app.used_at.map(timestamp),
+                        })
+                        .collect(),
+                    launchers,
+                    launcher_used_at: launcher_used_at.map(timestamp),
+                })
+            })
+            .await?;
+        to_result(&about)
     }
 
     /// `account.note`, by `author`.
@@ -449,6 +533,7 @@ impl Backend {
         let world = session.assignment().world;
         let custom = params.line.as_ref().map(|line| line.as_str().to_owned());
         let reason = custom.clone().unwrap_or_else(|| "kicked".to_owned());
+        let author = self.author(actor).await?;
         let (account, row, world_name) = self
             .store(move |store| {
                 let account = label_of(store, id)?;
@@ -458,7 +543,7 @@ impl Backend {
                     reason: &reason,
                     ends_at: None,
                 };
-                let row = store.moderation().sanction(actor, id, &new)?;
+                let row = (store.moderation()).sanction_by(actor, Some(&author), id, &new)?;
                 let world = store.worlds().get(world)?;
                 Ok((account, row, world.map(|world| world.name)))
             })
@@ -613,6 +698,23 @@ impl Backend {
         to_result(&self.server_state().await?)
     }
 
+    /// `site.theme`.
+    pub(super) async fn site_theme(
+        &self,
+        actor: Actor,
+        params: SiteThemeParams,
+    ) -> Result<Value, AdminError> {
+        let theme = params.theme.map(String::from);
+        let kept = theme.clone();
+        self.store(move |store| {
+            let settings = [(SiteSetting::Theme, kept.as_deref())];
+            Ok(store.moderation().set_site_settings(actor, &settings)?)
+        })
+        .await?;
+        self.shared.moderation.set_site(|site| site.theme = theme);
+        to_result(&self.server_state().await?)
+    }
+
     /// `server.lock`.
     pub(super) async fn lock(&self, actor: Actor, params: LockParams) -> Result<Value, AdminError> {
         let value = params.on.then_some("1");
@@ -663,6 +765,7 @@ impl Backend {
             notice: site.notice,
             banner: site.banner,
             banner_link: site.banner_link,
+            theme: site.theme,
             shutdown: moderation.countdown().map(|(at, restart)| ShutdownInfo {
                 at: timestamp(at),
                 seconds_left: u64::try_from((at - now).whole_seconds().max(0)).unwrap_or(0),
@@ -674,30 +777,5 @@ impl Backend {
                 .map(|cap| u32::try_from(cap).unwrap_or(u32::MAX)),
             login_queue: u32::try_from(self.shared.queue.waiting()).unwrap_or(u32::MAX),
         })
-    }
-
-    /// `server.backup`, audited.
-    pub(super) async fn backup(&self, actor: Actor) -> Result<Value, AdminError> {
-        let written = moderation::backup(&self.shared)
-            .await
-            .map_err(|error| match error {
-                moderation::BackupError::Store(StoreError::Backup(message)) => {
-                    AdminError::invalid_state(message)
-                }
-                moderation::BackupError::InMemory | moderation::BackupError::Busy => {
-                    AdminError::invalid_state(error.to_string())
-                }
-                other => AdminError::internal(other.to_string()),
-            })?;
-        let report = BackupReport {
-            path: written.path.display().to_string(),
-            bytes: written.bytes,
-            kept: u32::try_from(written.kept.len()).unwrap_or(u32::MAX),
-            removed: u32::try_from(written.removed.len()).unwrap_or(u32::MAX),
-        };
-        let note = format!("{} ({} bytes)", report.path, report.bytes);
-        self.store(move |store| Ok(audit(store, actor, "server.backup", "server", &note)?))
-            .await?;
-        to_result(&report)
     }
 }

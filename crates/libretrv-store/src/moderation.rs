@@ -162,6 +162,8 @@ pub struct SanctionRow {
     pub ends_at: Option<OffsetDateTime>,
     /// When an admin lifted it.
     pub lifted_at: Option<OffsetDateTime>,
+    /// Who made it (`uid 1000`, `account 3`, `admin Rick`), when known.
+    pub author: Option<String>,
 }
 
 impl SanctionRow {
@@ -282,6 +284,11 @@ pub enum SiteSetting {
     Privacy,
     /// The text of the terms page.
     Terms,
+    /// The theme of the account site and the launcher; without it, the event's or the season's.
+    Theme,
+    /// `"1"` while the gravest actions wait for a second admin ([`crate::Admins::ask_second`],
+    /// which alone may set it).
+    SecondAdmin,
 }
 
 /// A secret of the site settings. No list, log or export holds its value.
@@ -309,7 +316,7 @@ const SITE_VALUE_MAX: usize = 2000;
 pub const ADDRESS_MAX: usize = 300;
 
 impl SiteSetting {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Notice => "notice",
             Self::Banner => "banner",
@@ -324,6 +331,8 @@ impl SiteSetting {
             Self::Rules => "rules",
             Self::Privacy => "privacy",
             Self::Terms => "terms",
+            Self::Theme => "theme",
+            Self::SecondAdmin => "second_admin",
         }
     }
 
@@ -338,6 +347,8 @@ impl SiteSetting {
             Self::Api | Self::ApiOff => "api.set",
             Self::TwoFactor => "auth.two_factor",
             Self::Rules | Self::Privacy | Self::Terms => "site.page_set",
+            Self::Theme => "site.theme",
+            Self::SecondAdmin => "admins.second",
         }
     }
 
@@ -367,7 +378,9 @@ impl SiteSetting {
             | Self::WebSignup
             | Self::Api
             | Self::ApiOff
-            | Self::TwoFactor => check_text("a site setting", value, SITE_VALUE_MAX),
+            | Self::TwoFactor
+            | Self::Theme
+            | Self::SecondAdmin => check_text("a site setting", value, SITE_VALUE_MAX),
         }
     }
 }
@@ -408,7 +421,7 @@ pub(crate) fn check_text(what: &str, text: &str, max: usize) -> Result<()> {
 }
 
 const SANCTION_COLUMNS: &str =
-    "id, account_id, kind, channel, reason, created_at, ends_at, lifted_at";
+    "id, account_id, kind, channel, reason, created_at, ends_at, lifted_at, author";
 
 fn sanction_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SanctionRow> {
     let bad = |column: usize, text: &str| {
@@ -432,6 +445,7 @@ fn sanction_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SanctionRow> {
         created_at: row.get::<_, Ts>(5)?.0,
         ends_at: row.get::<_, Option<Ts>>(6)?.map(|ts| ts.0),
         lifted_at: row.get::<_, Option<Ts>>(7)?.map(|ts| ts.0),
+        author: row.get(8)?,
     })
 }
 
@@ -562,6 +576,17 @@ impl Moderation<'_> {
         account: AccountId,
         new: &NewSanction<'_>,
     ) -> Result<SanctionRow> {
+        self.sanction_by(actor, None, account, new)
+    }
+
+    /// [`Moderation::sanction`], its row naming `author` as who made it.
+    pub fn sanction_by(
+        &mut self,
+        actor: Actor,
+        author: Option<&str>,
+        account: AccountId,
+        new: &NewSanction<'_>,
+    ) -> Result<SanctionRow> {
         check_text("a reason", new.reason, REASON_MAX)?;
         let now = ts::now();
         let ends_at = match new.kind {
@@ -577,15 +602,16 @@ impl Moderation<'_> {
         };
         let tx = self.store.conn.transaction()?;
         tx.execute(
-            "INSERT INTO sanctions (account_id, kind, channel, reason, created_at, ends_at)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            "INSERT INTO sanctions (account_id, kind, channel, reason, created_at, ends_at, author)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 account,
                 new.kind.as_str(),
                 channel.map(MuteChannel::as_str),
                 new.reason,
                 Ts(now),
-                ends_at.map(Ts)
+                ends_at.map(Ts),
+                author
             ],
         )
         .map_err(|err| map_account_fk(err, account))?;
@@ -639,6 +665,47 @@ impl Moderation<'_> {
             tx.commit()?;
         }
         Ok(lifted)
+    }
+
+    /// Lifts sanction `id` alone, audited as [`Moderation::lift`] is; refused when it does not hold
+    /// now.
+    pub fn lift_one(&mut self, actor: Actor, id: i64) -> Result<SanctionRow> {
+        let now = ts::now();
+        let tx = self.store.conn.transaction()?;
+        let row = tx
+            .query_row(
+                &format!("SELECT {SANCTION_COLUMNS} FROM sanctions WHERE id = ?1"),
+                [id],
+                sanction_from_row,
+            )
+            .optional()?
+            .ok_or(StoreError::SanctionNotFound(id))?;
+        if !row.in_force(now) {
+            return Err(StoreError::SanctionOver(id));
+        }
+        tx.execute(
+            "UPDATE sanctions SET lifted_at = ?2 WHERE id = ?1",
+            params![id, Ts(now)],
+        )?;
+        let target = row.account.audit_target();
+        let note = format!("sanction {id} lifted");
+        audit::note(&tx, actor, row.kind.lift_action(), &target, &note)?;
+        tx.commit()?;
+        Ok(SanctionRow {
+            lifted_at: Some(now),
+            ..row
+        })
+    }
+
+    /// Every ban, mute and trade block in force at `now`, newest first.
+    pub fn all_in_force(&mut self, now: OffsetDateTime) -> Result<Vec<SanctionRow>> {
+        let mut statement = self.store.conn.prepare_cached(&format!(
+            "SELECT {SANCTION_COLUMNS} FROM sanctions
+             WHERE kind <> 'kick' AND lifted_at IS NULL AND (ends_at IS NULL OR ends_at > ?1)
+             ORDER BY id DESC"
+        ))?;
+        let rows = statement.query_map([Ts(now)], sanction_from_row)?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
     /// The bans (or mutes) of `account` in force at `now`, the one that ends last first.
@@ -1088,6 +1155,60 @@ mod tests {
         for refused in ["", "\n", "zq\ttab", &"z".repeat(PAGE_MAX + 1)] {
             assert!(set(refused).is_err());
         }
+    }
+
+    /// Every sanction in force is listed with who made it, and one of two mutes is lifted alone.
+    #[test]
+    fn sanctions_are_listed_and_lifted_one_by_one() {
+        let mut store = Store::open_in_memory().unwrap();
+        let admin = Actor::Admin { uid: 7, pid: 1 };
+        let account = (store.accounts().allow(admin, "900000000000001", None))
+            .unwrap()
+            .id;
+        let mute = |channel| NewSanction {
+            kind: SanctionKind::Mute,
+            channel,
+            reason: "spam",
+            ends_at: None,
+        };
+        let mut moderation = store.moderation();
+        let say = moderation
+            .sanction_by(
+                admin,
+                Some("admin Alex"),
+                account,
+                &mute(Some(MuteChannel::Say)),
+            )
+            .unwrap();
+        let all = moderation.sanction(admin, account, &mute(None)).unwrap();
+        let kick = NewSanction {
+            kind: SanctionKind::Kick,
+            ..mute(None)
+        };
+        moderation.sanction(admin, account, &kick).unwrap();
+        let held = moderation.all_in_force(ts::now()).unwrap();
+        let ids: Vec<_> = held.iter().map(|row| row.id).collect();
+        assert_eq!(ids, [all.id, say.id]);
+        assert_eq!(held[1].author.as_deref(), Some("admin Alex"));
+        assert_eq!(held[0].author, None);
+        assert!(
+            moderation
+                .lift_one(admin, say.id)
+                .unwrap()
+                .lifted_at
+                .is_some()
+        );
+        assert_eq!(moderation.all_in_force(ts::now()).unwrap(), [all]);
+        assert!(matches!(
+            moderation.lift_one(admin, say.id),
+            Err(StoreError::SanctionOver(id)) if id == say.id
+        ));
+        assert!(matches!(
+            moderation.lift_one(admin, 99),
+            Err(StoreError::SanctionNotFound(99))
+        ));
+        let audit = store.audit().tail(9, Some("account.unmute")).unwrap();
+        assert_eq!(audit.len(), 1);
     }
 
     /// Trade blocks join the sanctions; notes, shared addresses and address bans are kept, and

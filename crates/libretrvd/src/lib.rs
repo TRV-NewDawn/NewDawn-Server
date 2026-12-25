@@ -15,6 +15,7 @@ pub mod config;
 pub mod content_pack;
 pub(crate) mod delves;
 pub(crate) mod friends;
+pub(crate) mod health;
 pub(crate) mod identity;
 pub(crate) mod kx;
 pub mod logging;

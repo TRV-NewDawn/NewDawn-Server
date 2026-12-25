@@ -16,7 +16,8 @@ use libretrv_admin::results::{
     PendingLogin, ProtectedArea, PuppetStatus, WorldSummary,
 };
 use libretrv_admin::results::{
-    AddressBanInfo, CodeInfo, ListingReport, ReportInfo, TicketInfo, TradePostReport,
+    AddressBanInfo, AdminInfo, AdminsReport, ApprovalInfo, CodeInfo, ListingReport, ReportInfo,
+    SanctionInfo, TicketInfo, TradePostReport,
 };
 use libretrv_admin::{
     Aabb, AccountAllowParams, AccountParams, AccountRef, AccountResetProfileParams, AdminClient,
@@ -44,15 +45,15 @@ use serde_json::Value;
 
 pub use cli::Cli;
 use cli::{
-    AccountCommand, AdventuresCommand, ApiCommand, AuditCommand, AuthCommand, BadgesCommand,
-    BoardsCommand, CaptchaCommand, ChallengeCommand, ClaimsCommand, ClubCommand, CollectionCommand,
-    Command, CornerstoneCommand, CraftingCommand, DailyCommand, DungeonCommand, GardenCommand,
-    GearCommand, GemCommand, GoldenThreadCommand, ImportCommand, IncludeArg, InviteCommand,
-    ItemCommand, LevelCommand, ListingStateArg, MailCommand, MarketCommand, MasteryCommand,
-    MetricsCommand, MobCommand, ModCommand, MuteChannelArg, OnOff, PuppetCommand, PvpCommand,
-    RedeemCommand, RestedCommand, SecurityArg, ServerCommand, SignupArg, StoreCommand,
-    TelemetryCommand, TitlesCommand, TomeCommand, TradeCommand, WalletCommand, WorldCommand,
-    XpCommand,
+    AccountCommand, AdminCommand, AdventuresCommand, ApiCommand, AuditCommand, AuthCommand,
+    BadgesCommand, BoardsCommand, CaptchaCommand, ChallengeCommand, ClaimsCommand, ClubCommand,
+    CollectionCommand, Command, CornerstoneCommand, CraftingCommand, DailyCommand, DungeonCommand,
+    GardenCommand, GearCommand, GemCommand, GoldenThreadCommand, ImportCommand, IncludeArg,
+    InviteCommand, ItemCommand, LevelCommand, ListingStateArg, MailCommand, MarketCommand,
+    MasteryCommand, MetricsCommand, MobCommand, ModCommand, MuteChannelArg, OnOff, PuppetCommand,
+    PvpCommand, RedeemCommand, RestedCommand, RoleArg, SecurityArg, ServerCommand, SignupArg,
+    StoreCommand, TelemetryCommand, TitlesCommand, TomeCommand, TradeCommand, WalletCommand,
+    WorldCommand, XpCommand,
 };
 
 /// Success.
@@ -334,9 +335,49 @@ where
     }
 }
 
+/// The request of an `admin` verb.
+fn admin_request(verb: AdminCommand) -> Request {
+    use libretrv_admin::{
+        AdminAddParams, AdminParams, AdminSetParams, AdminsSecondParams, ApprovalParams,
+    };
+    match verb {
+        AdminCommand::List => Request::AdminsList,
+        AdminCommand::Add { login, name, role } => Request::AdminsAdd(AdminAddParams {
+            login,
+            name,
+            role: person_role(role),
+        }),
+        AdminCommand::Set { id, name, role } => Request::AdminsSet(AdminSetParams {
+            id,
+            name,
+            role: role.map(person_role),
+        }),
+        AdminCommand::Remove { id } => Request::AdminsRemove(AdminParams { id }),
+        AdminCommand::Second { state } => Request::AdminsSecond(AdminsSecondParams {
+            on: state == OnOff::On,
+        }),
+        AdminCommand::Waiting => Request::ApprovalsList,
+        AdminCommand::Refuse { id } => Request::ApprovalsRefuse(ApprovalParams { id }),
+    }
+}
+
+fn person_role(role: RoleArg) -> libretrv_admin::PersonRole {
+    use libretrv_admin::PersonRole;
+    match role {
+        RoleArg::Owner => PersonRole::Owner,
+        RoleArg::Admin => PersonRole::Admin,
+        RoleArg::Moderator => PersonRole::Moderator,
+        RoleArg::EventHost => PersonRole::EventHost,
+        RoleArg::ReadOnly => PersonRole::ReadOnly,
+    }
+}
+
 /// The request of an `api` verb.
 fn api_request(verb: ApiCommand) -> Result<Request, Failure> {
-    use libretrv_admin::{ApiAppAddParams, ApiAppParams, ApiAppSwitchParams, ApiSetParams};
+    use libretrv_admin::{
+        ApiAppAddParams, ApiAppEditParams, ApiAppLimitParams, ApiAppParams, ApiAppSecretParams,
+        ApiAppSwitchParams, ApiAppUsageParams, ApiSetParams,
+    };
     Ok(match verb {
         ApiCommand::Status => Request::ApiStatus,
         ApiCommand::On { parts } => Request::ApiSet(ApiSetParams { on: true, parts }),
@@ -356,9 +397,33 @@ fn api_request(verb: ApiCommand) -> Result<Request, Failure> {
             scopes,
             public,
         }),
+        ApiCommand::Edit {
+            id,
+            name,
+            about,
+            redirect,
+            scopes,
+            homepage,
+            no_homepage,
+        } => Request::ApiAppEdit(ApiAppEditParams {
+            id,
+            name,
+            about,
+            homepage,
+            no_homepage,
+            redirects: (!redirect.is_empty()).then_some(redirect),
+            scopes: (!scopes.is_empty()).then_some(scopes),
+        }),
         ApiCommand::Enable { id } => Request::ApiAppSwitch(ApiAppSwitchParams { id, on: true }),
         ApiCommand::Disable { id } => Request::ApiAppSwitch(ApiAppSwitchParams { id, on: false }),
-        ApiCommand::Secret { id } => Request::ApiAppSecret(ApiAppParams { id }),
+        ApiCommand::Limit { id, per_minute } => {
+            Request::ApiAppLimit(ApiAppLimitParams { id, per_minute })
+        }
+        ApiCommand::Secret { id, keep } => Request::ApiAppSecret(ApiAppSecretParams {
+            id,
+            keep_hours: keep,
+        }),
+        ApiCommand::Usage { id, days } => Request::ApiAppUsage(ApiAppUsageParams { id, days }),
         ApiCommand::Remove { id, yes: true } => Request::ApiAppRemove(ApiAppParams { id }),
         ApiCommand::Remove { id, yes: false } => {
             return Err(Failure::Usage(format!(
@@ -488,6 +553,9 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
         ServerCommand::Motd { text, .. } => Request::ServerMotd(MotdParams { text }),
         ServerCommand::Notice { text, .. } => Request::ServerNotice(NoticeParams { text }),
         ServerCommand::Pages => Request::SitePages,
+        ServerCommand::Theme { theme, .. } => {
+            Request::SiteTheme(libretrv_admin::SiteThemeParams { theme })
+        }
         ServerCommand::Page { page, text, .. } => Request::SitePageSet(SitePageParams {
             page: page.into(),
             text,
@@ -521,6 +589,10 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
             })
         }
         ServerCommand::Backup => Request::ServerBackup,
+        ServerCommand::Backups => Request::BackupsList,
+        ServerCommand::Health { again } => {
+            Request::ServerHealth(libretrv_admin::HealthParams { again })
+        }
     })
 }
 
@@ -614,6 +686,10 @@ fn mod_request(verb: ModCommand) -> Request {
             reason,
             minutes,
         }),
+        ModCommand::InForce => Request::SanctionsList,
+        ModCommand::Lift { id } => {
+            Request::SanctionsLift(libretrv_admin::SanctionLiftParams { id })
+        }
         ModCommand::Undeny { id } => Request::AccessUndeny(libretrv_admin::UndenyParams { id }),
         ModCommand::Denied { all } => {
             Request::AccessDenied(libretrv_admin::DeniedListParams { all })
@@ -663,6 +739,7 @@ fn plan(command: Command) -> Result<Plan, Failure> {
             Request::AuthRevoke(AccountParams { account })
         }
         Command::Auth(AuthCommand::Status) => Request::AuthStatus,
+        Command::Auth(AuthCommand::Signups) => Request::SignupsNumbers,
         Command::Auth(AuthCommand::Mail(verb)) => return mail_plan(verb),
         Command::Auth(AuthCommand::Captcha(CaptchaCommand::Set { site_key })) => {
             let request = Request::CaptchaSet(libretrv_admin::CaptchaSetParams {
@@ -701,6 +778,7 @@ fn plan(command: Command) -> Result<Plan, Failure> {
         Command::Auth(AuthCommand::Sessions { account }) => {
             Request::AuthSessions(libretrv_admin::AuthSessionsParams { account })
         }
+        Command::Admin(verb) => admin_request(verb),
         Command::Api(verb) => api_request(verb)?,
         Command::Invite(InviteCommand::Create {
             uses,
@@ -748,6 +826,9 @@ fn plan(command: Command) -> Result<Plan, Failure> {
             days: (days > 0).then_some(days),
         }),
         Command::Account(AccountCommand::List) => Request::AccountList,
+        Command::Account(AccountCommand::About { account }) => {
+            Request::AccountAbout(AccountParams { account })
+        }
         Command::Account(AccountCommand::Allow {
             glyph_account_id,
             name,
@@ -1952,6 +2033,36 @@ fn print_result(
         }),
         Request::PlayerCommand(_) => show(out, err, value, render::command_reply),
         Request::AccountSanctions(_) => show(out, err, value, render::sanctions),
+        Request::AdminsList | Request::AdminsSecond(_) => {
+            show(out, err, value, |out, report: &AdminsReport| {
+                render::admins(out, &report.admins)?;
+                let asked = if report.second {
+                    "asked for"
+                } else {
+                    "not asked for"
+                };
+                writeln!(out, "a second admin: {asked}")
+            })
+        }
+        Request::ApprovalsList => show(out, err, value, |out, list: &Vec<ApprovalInfo>| {
+            render::approvals(out, list)
+        }),
+        Request::ApprovalsRefuse(_) => show(out, err, value, |out, info: &ApprovalInfo| {
+            render::approvals(out, std::slice::from_ref(info))
+        }),
+        // No verb: nobody is named on the host, where the action itself runs at once.
+        Request::ApprovalsAgree(_) => print_json(out, value),
+        Request::AdminsAdd(_) | Request::AdminsSet(_) | Request::AdminsRemove(_) => {
+            show(out, err, value, |out, admin: &AdminInfo| {
+                render::admins(out, std::slice::from_ref(admin))
+            })
+        }
+        Request::SanctionsList => show(out, err, value, |out, list: &Vec<SanctionInfo>| {
+            render::sanctions_in_force(out, list)
+        }),
+        Request::SanctionsLift(_) => show(out, err, value, |out, info: &SanctionInfo| {
+            render::sanctions_in_force(out, std::slice::from_ref(info))
+        }),
         Request::SessionKick(_) => show(out, err, value, render::kicked),
         Request::ReportsList(_) => show(out, err, value, |out, list: &Vec<ReportInfo>| {
             render::reports(out, list)
@@ -1972,11 +2083,18 @@ fn print_result(
         Request::ServerMotd(_)
         | Request::ServerNotice(_)
         | Request::ServerBanner(_)
+        | Request::SiteTheme(_)
         | Request::ServerLock(_)
         | Request::ServerShutdown(_)
         | Request::ServerState => show(out, err, value, render::server_state),
         Request::SitePages | Request::SitePageSet(_) => show(out, err, value, render::site_pages),
         Request::ServerBackup => show(out, err, value, render::backup),
+        Request::SignupsNumbers => show(out, err, value, render::sign_ups),
+        Request::AccountAbout(_) => show(out, err, value, render::about),
+        Request::ServerHealth(_) => show(out, err, value, render::health),
+        Request::BackupsList => show(out, err, value, render::backups),
+        // No verb: the files are on this host.
+        Request::BackupsOpen(_) | Request::BackupsRead(_) => print_json(out, value),
         Request::AccountRename(_) => show(out, err, value, render::renamed),
         Request::AccountReclaimNames(_) => show(out, err, value, render::reclaimed),
         Request::AuthStatus
@@ -1993,11 +2111,13 @@ fn print_result(
         Request::ApiAppAdd(_) | Request::ApiAppSecret(_) => {
             show(out, err, value, render::api_app_issued)
         }
-        Request::ApiAppSwitch(_) | Request::ApiAppRemove(_) => {
-            show(out, err, value, |out, app: &libretrv_admin::ApiApp| {
-                render::api_apps(out, std::slice::from_ref(app))
-            })
-        }
+        Request::ApiAppUsage(_) => show(out, err, value, render::api_app_usage),
+        Request::ApiAppEdit(_)
+        | Request::ApiAppSwitch(_)
+        | Request::ApiAppLimit(_)
+        | Request::ApiAppRemove(_) => show(out, err, value, |out, app: &libretrv_admin::ApiApp| {
+            render::api_apps(out, std::slice::from_ref(app))
+        }),
         Request::AuthSessions(_) => show(out, err, value, |out, list: &Vec<TicketInfo>| {
             render::tickets(out, list)
         }),
@@ -2450,6 +2570,8 @@ mod tests {
             "server banner https://example.org/a.png --link https://example.org/news" =>
                 {"method": "server.banner", "params": {
                     "picture": "https://example.org/a.png", "link": "https://example.org/news"}},
+            "server theme lunar" => {"method": "site.theme", "params": {"theme": "lunar"}},
+            "server theme --auto" => {"method": "site.theme", "params": {}},
             "server banner --clear" => {"method": "server.banner", "params": {}},
             "auth signup open --web on" => {"method": "auth.signup",
                 "params": {"mode": "open", "web": true}},
@@ -2478,7 +2600,13 @@ mod tests {
                 "redirects": ["https://app.example.org/back"], "scopes": ["profile", "claims"],
                 "public": false}},
             "api disable 2" => {"method": "api.app_switch", "params": {"id": 2, "on": false}},
+            "api limit 2 600" => {"method": "api.app_limit", "params": {"id": 2, "per_minute": 600}},
+            "api limit 2" => {"method": "api.app_limit", "params": {"id": 2}},
+            "api edit 2 --about 'Shows more.' --scopes stats" => {"method": "api.app_edit",
+                "params": {"id": 2, "about": "Shows more.", "scopes": ["stats"]}},
+            "api secret 2 --keep 24" => {"method": "api.app_secret", "params": {"id": 2, "keep_hours": 24}},
             "api secret 2" => {"method": "api.app_secret", "params": {"id": 2}},
+            "api usage 2 --days 7" => {"method": "api.app_usage", "params": {"id": 2, "days": 7}},
             "api remove 2" => {"usage": "api remove ends app 2 for every player who allowed it; re-run with --yes to confirm"},
             "api remove 2 --yes" => {"method": "api.app_remove", "params": {"id": 2}},
             "account email Rick" => {"method": "account.email", "params": {"account": "Rick"}},

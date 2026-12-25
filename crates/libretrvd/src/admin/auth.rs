@@ -5,7 +5,7 @@
 use libretrv_admin::operations::RedeemCreateParams;
 use libretrv_admin::results::{
     AccountSummary, AuthStatus, CodeInfo, CodeIssued, IssuedTicket, MailServerInfo, PendingLogin,
-    RevokedTickets, SignupSetup, TicketInfo,
+    RevokedTickets, SignupNumbers, SignupSetup, SignupWeek, TicketInfo,
 };
 use libretrv_admin::types::mask_identifier;
 use libretrv_admin::{
@@ -60,6 +60,9 @@ impl Making {
 /// The prefix of a waiting sign-up's token in `account.pending`.
 const SIGN_UP_TOKEN: &str = "signup-";
 
+/// The weeks `signups.numbers` tells of.
+const SIGN_UP_WEEKS: u32 = 8;
+
 /// The account of a waiting sign-up's token (`signup-<id>`).
 pub(super) fn sign_up_token(token: &PendingToken) -> Option<AccountId> {
     let id = token.as_str().strip_prefix(SIGN_UP_TOKEN)?.parse().ok()?;
@@ -94,6 +97,28 @@ fn fallback_name(account: AccountId) -> String {
 }
 
 impl Backend {
+    /// `signups.numbers`.
+    pub(super) async fn sign_up_numbers(&self) -> Result<Value, AdminError> {
+        let now = OffsetDateTime::now_utc();
+        let (counted_since, weeks) = self
+            .store(move |store| Ok(store.auth().sign_up_weeks(SIGN_UP_WEEKS, now)?))
+            .await?;
+        let weeks = weeks.into_iter().enumerate();
+        to_result(&SignupNumbers {
+            counted_since,
+            weeks: weeks
+                .map(|(ago, week)| SignupWeek {
+                    from: week.from,
+                    started: week.started,
+                    proven: week.proven,
+                    joined: week.joined,
+                    played: week.played,
+                    stayed: (ago > 0).then_some(week.stayed),
+                })
+                .collect(),
+        })
+    }
+
     /// `auth.ticket`: a ticket for `params.account`, signed as the login endpoint signs, bound to
     /// no address.
     pub(super) async fn auth_ticket(

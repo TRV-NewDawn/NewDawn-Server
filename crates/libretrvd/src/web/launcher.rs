@@ -1,5 +1,5 @@
-//! What the LibreTRV launcher asks trvd: the server's details (`/launcher.json`) and a player's
-//! sign-in, whose ticket it hands to the game. A launcher told to keep the sign-in gets a token
+//! What the LibreTRV launcher asks trvd: the server's details (`/launcher.json`), whose `account`
+//! says that it has the account page too (`launcher_account`), and a player's sign-in, whose ticket it hands to the game. A launcher told to keep the sign-in gets a token
 //! of its own for later ones; trvd keeps the token's digest alone.
 
 use std::net::IpAddr;
@@ -19,7 +19,7 @@ use crate::config::{AuthMode, Config, KeyExchangeMode};
 use crate::identity::{self, Verdict, kit};
 use crate::server::Shared;
 use crate::token::fill_random;
-use crate::two_factor::Method;
+use crate::two_factor::{Method, StoreFailed};
 
 /// What `/launcher.json` says for as long as trvd runs.
 #[derive(Clone, Debug, Serialize)]
@@ -56,6 +56,12 @@ impl Details {
         })
     }
 
+    /// Where the file host lists the files of the build played here (docs/cdn.md).
+    pub(crate) fn file_list(&self) -> Option<String> {
+        let files = self.files.as_ref()?;
+        Some(format!("{files}/builds/{}.json", self.build))
+    }
+
     /// Whether the launcher downloads the game.
     pub(super) fn has_files(&self) -> bool {
         self.files.is_some()
@@ -70,6 +76,7 @@ pub(super) fn details(shared: &Shared) -> Response {
     let Ok(mut answer) = serde_json::to_value(details) else {
         return failed();
     };
+    answer["account"] = true.into();
     let site = shared.moderation.site();
     let joins = shared.web_joins() && shared.sign_up_rules().admission().invites;
     let join = joins.then(|| format!("{}/join", details.login));
@@ -78,6 +85,7 @@ pub(super) fn details(shared: &Shared) -> Response {
         ("banner", site.banner),
         ("banner_link", site.banner_link),
         ("sign_up", join),
+        ("theme", Some(super::looks::theme(shared).to_owned())),
     ] {
         if let Some(value) = value {
             answer[name] = value.into();
@@ -92,12 +100,24 @@ const CODE: &str = "X-LibreTRV-Code";
 /// The header of a refusal that ends a kept sign-in, which an answer from something in between lacks.
 const ENDED: &str = "X-LibreTRV-Ended";
 
-/// The answer that asks a sign-in for its second step, or takes no other code for now; `None` once
-/// it is proven or when there is none.
-async fn second_step(shared: &Shared, login: &Login, form: &Form) -> Option<Response> {
+/// What asks a sign-in for its second step, or takes no other code for now.
+pub(super) struct Asks {
+    pub(super) status: u16,
+    pub(super) why: &'static str,
+    /// Where the code comes from: `app` or `email`.
+    pub(super) from: &'static str,
+}
+
+/// `None` once the second step of `login` is proven by `form`'s `code`, or when there is none.
+pub(super) async fn second_step(
+    shared: &Shared,
+    login: &Login,
+    form: &Form,
+) -> Option<Result<Asks, StoreFailed>> {
     let account = login.account;
-    let Ok(method) = shared.second_step(account).await else {
-        return Some(failed());
+    let method = match shared.second_step(account).await {
+        Ok(method) => method,
+        Err(failed) => return Some(Err(failed)),
     };
     let method = method?;
     let typed = form.text("code");
@@ -119,7 +139,7 @@ async fn second_step(shared: &Shared, login: &Login, form: &Form) -> Option<Resp
         Method::App => "app",
         Method::Email(_) => "email",
     };
-    Some(Response::text(status, why).with_header(CODE, from))
+    Some(Ok(Asks { status, why, from }))
 }
 
 /// `POST /launcher/signin`: `username` and `password`, `keep=1` for a token, and `code` once an
@@ -135,8 +155,12 @@ pub(super) async fn sign_in(
         Ok(login) => login,
         Err((status, _, why)) => return Response::text(status, why),
     };
-    if let Some(asks) = second_step(shared, &login, form).await {
-        return asks;
+    match second_step(shared, &login, form).await {
+        None => {}
+        Some(Ok(asks)) => {
+            return Response::text(asks.status, asks.why).with_header(CODE, asks.from);
+        }
+        Some(Err(_)) => return failed(),
     }
     let token = if form.text("keep") == "1" && !login.is_provisional() {
         match keep(shared, &login).await {
@@ -189,7 +213,7 @@ pub(super) async fn sign_out(shared: &Arc<Shared>, form: &Form) -> Response {
     }
 }
 
-async fn keep(shared: &Arc<Shared>, login: &Login) -> Option<Zeroizing<String>> {
+pub(super) async fn keep(shared: &Arc<Shared>, login: &Login) -> Option<Zeroizing<String>> {
     let mut token = Zeroizing::new([0u8; 32]);
     fill_random(token.as_mut()).ok()?;
     let token = Zeroizing::new(hex::encode(token.as_ref()));
@@ -214,7 +238,11 @@ async fn answer(
         return failed();
     };
     let account = login.account;
-    let Ok(Ok(player)) = shared.store.call(move |store| store.accounts().get(account)).await else {
+    let Ok(Ok(player)) = shared
+        .store
+        .call(move |store| store.accounts().get(account))
+        .await
+    else {
         return failed();
     };
     let ticket = ticket.text();

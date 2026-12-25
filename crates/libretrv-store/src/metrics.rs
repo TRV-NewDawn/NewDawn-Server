@@ -255,6 +255,18 @@ impl Metrics<'_> {
         Ok(found.optional()?)
     }
 
+    /// `board`'s contest standing kept at the period end `ends`: each account's rank and score, the first place
+    /// first.
+    pub fn standing(&self, board: i64, ends: i64) -> Result<Vec<(AccountId, i64, f64)>> {
+        let sql = "SELECT account_id, rank, score FROM contest_standings
+                   WHERE board = ?1 AND period_ends = ?2 ORDER BY rank, account_id";
+        let mut statement = self.store.conn.prepare_cached(sql)?;
+        let rows = statement.query_map([board, ends], |row| {
+            Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Writes each account's `(metric, value)` counters and its `scores` in one transaction; a
     /// counter of 0 removes its row.
     pub fn upsert(

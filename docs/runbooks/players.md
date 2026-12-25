@@ -55,7 +55,9 @@ What the game shows:
 **With the launcher instead of the kit:** the [LibreTRV launcher](https://github.com/AallynReed/LibreTRV-Launcher)
 asks for the same username and password, gets the server's game files when the admin serves them
 (`launcher.files`), and starts the game already logged in. "Keep me signed in" lasts 30 days from
-the last use; "Sign out everywhere" on the server's page and a new password end it.
+the last use; "Sign out everywhere" on the server's page and a new password end it. Its Account tab
+does what the server's page does, after the password and the 2FA code; a kept sign-in alone does not
+open it.
 
 To change your password, use the server's page (the kit's `AUTH_URL`). It logs you out
 everywhere.

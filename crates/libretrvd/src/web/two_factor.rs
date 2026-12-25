@@ -9,11 +9,11 @@ use libretrv_store::Actor;
 use libretrv_store::auth::{Login, digest};
 use tracing::info;
 
-use super::account::{Visitor, enter, prove as prove_password};
+use super::account::{Done, Visitor, enter, prove as prove_password};
 use super::form::Form;
 use super::page::{self, FormName, Notice, Refusal};
 use super::session::{cookie, new_token, set_cookie};
-use super::{Web, failed, refusal, see, to};
+use super::{Web, failed, refusal, to};
 use crate::post::News;
 use crate::server::Shared;
 use crate::two_factor::{Method, SettingUp, Waiting, new_recovery_codes, new_secret};
@@ -118,7 +118,7 @@ pub(super) async fn set_up(
     client: IpAddr,
     visitor: &Visitor,
     form: &Form,
-) -> Result<Response, Refusal> {
+) -> Result<Done, Refusal> {
     let refuse = |status, why: &str| Err(refusal(status, FormName::TwoFactor, None, why));
     if !shared.two_factor_on() {
         return refuse(403, "2FA is off on this server.");
@@ -132,7 +132,7 @@ pub(super) async fn set_up(
             .call(move |store| store.auth().email(account))
             .await;
         let Ok(Ok(address)) = read else {
-            return Ok(failed());
+            return Ok(Done::Failed);
         };
         let Some(address) = address else {
             return refuse(400, "Add an email address to your account first.");
@@ -143,13 +143,13 @@ pub(super) async fn set_up(
         SettingUp::Email(address)
     } else {
         let Ok(secret) = new_secret() else {
-            return Ok(failed());
+            return Ok(Done::Failed);
         };
         SettingUp::App(secret)
     };
     let steps = &shared.web_sign_ups.two_factor;
     steps.set_up(visitor.session.key(), what);
-    Ok(to("/#two-factor"))
+    Ok(Done::SettingUp)
 }
 
 /// `POST /two-factor/code`: the code that proves what was set up turns it on.
@@ -157,7 +157,7 @@ pub(super) async fn turn_on(
     shared: &Arc<Shared>,
     visitor: &Visitor,
     form: &Form,
-) -> Result<Response, Refusal> {
+) -> Result<Done, Refusal> {
     let gone = |why| Err(refusal(400, FormName::TwoFactor, None, why));
     let (account, key) = (visitor.login.account, visitor.session.key());
     let steps = &shared.web_sign_ups.two_factor;
@@ -170,7 +170,7 @@ pub(super) async fn turn_on(
         .map_err(|why| refusal(400, FormName::TwoFactorCode, Some("code"), why))?;
     steps.end_set_up(&key);
     let Ok((codes, digests)) = new_recovery_codes() else {
-        return Ok(failed());
+        return Ok(Done::Failed);
     };
     let set = shared
         .store
@@ -188,12 +188,12 @@ pub(super) async fn turn_on(
     match set {
         Ok(Ok(true)) => {}
         Ok(Ok(false)) => return gone("Your email address changed; start again."),
-        _ => return Ok(failed()),
+        _ => return Ok(Done::Failed),
     }
     shared.web_sessions.end_others(&visitor.session);
     info!(%account, "account page: 2FA turned on");
     shared.tell(account, News::TwoFactorOn, None).await;
-    Ok(page::recovery_page(&codes, true))
+    Ok(Done::Codes(codes, true))
 }
 
 /// `POST /two-factor/recovery`: new recovery codes in place of the old ones.
@@ -203,12 +203,12 @@ pub(super) async fn recovery(
     client: IpAddr,
     visitor: &Visitor,
     form: &Form,
-) -> Result<Response, Refusal> {
+) -> Result<Done, Refusal> {
     let typed = form.text("password");
     let login = prove_password(shared, web, client, visitor, FormName::Recovery, typed).await?;
     let account = login.account;
     let Ok((codes, digests)) = new_recovery_codes() else {
-        return Ok(failed());
+        return Ok(Done::Failed);
     };
     let set = shared
         .store
@@ -222,9 +222,9 @@ pub(super) async fn recovery(
         })
         .await;
     match set {
-        Ok(Ok(true)) => Ok(page::recovery_page(&codes, false)),
-        Ok(Ok(false)) => Ok(to("/")),
-        _ => Ok(failed()),
+        Ok(Ok(true)) => Ok(Done::Codes(codes, false)),
+        Ok(Ok(false)) => Ok(Done::Nothing),
+        _ => Ok(Done::Failed),
     }
 }
 
@@ -235,7 +235,7 @@ pub(super) async fn turn_off(
     client: IpAddr,
     visitor: &Visitor,
     form: &Form,
-) -> Result<Response, Refusal> {
+) -> Result<Done, Refusal> {
     let typed = form.text("password");
     let login = prove_password(shared, web, client, visitor, FormName::TwoFactorOff, typed).await?;
     let account = login.account;
@@ -244,11 +244,11 @@ pub(super) async fn turn_off(
         .call(move |store| store.auth().end_two_factor(Actor::server(), account))
         .await;
     let Ok(Ok(had)) = ended else {
-        return Ok(failed());
+        return Ok(Done::Failed);
     };
     if had {
         info!(%account, "account page: 2FA turned off");
         shared.tell(account, News::TwoFactorOff, None).await;
     }
-    Ok(see("two-factor-off"))
+    Ok(Done::Said("two-factor-off"))
 }

@@ -227,7 +227,7 @@ enum Read {
 }
 
 const WRONG: &str = "That code is not right.";
-const TOO_MANY: &str = "Too many wrong codes; try again in an hour.";
+pub(crate) const TOO_MANY: &str = "Too many wrong codes; try again in an hour.";
 
 impl Shared {
     /// Whether accounts may have a second step.

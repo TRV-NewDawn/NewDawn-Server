@@ -24,6 +24,42 @@ The token is new at every start unless `--token` gives one.
   which other users of the host cannot read). It is not printed.
 - `--user-header NAME`: the request header in which that proxy names its signed-in user, for the log (also
   `TRV_ADMIN_USER_HEADER`). The proxy must set it on every request, or a browser could.
+- `--proxy ADDRESS`: the address that proxy comes from, as the GUI sees it (also `TRV_ADMIN_PROXY`; several with commas).
+  It turns [names and roles](#names-and-roles) on.
+
+## Names and roles
+
+Without `--proxy`, whoever opens the page has every right, and the audit log shows the GUI's own user on the host. With
+`--user-header` and `--proxy`, each call is made in the name of the person the proxy signed in, and trvd looks them up in
+its list of admins: the audit log shows their name, and trvd refuses what their role does not allow.
+
+Before you turn it on:
+
+1. Have the proxy sign everyone in and **overwrite** the header on every request, also when a browser sent one itself
+   (nginx: `proxy_set_header Remote-User $signed_in_user;`). A header the proxy only passes on proves nothing.
+2. Find the address the GUI sees the proxy at. Behind Docker this can be the network's gateway, which other programs on
+   the host share; then give the proxy and the GUI a network of their own. `--proxy` must name the proxy and nothing else.
+3. Add yourself as an owner, on the host: `trvctl admin add rick --name Rick --role owner`, `rick` being the name the
+   header holds. Capital letters do not matter in it.
+
+Then start the GUI with both. It answers no other address, and refuses a call whose header is missing, empty or there
+twice. A signed-in person who is not on the list gets nothing but the reason.
+
+| Role | What they may do |
+|---|---|
+| `owner` | Everything, and the only one who downloads a backup. There is always at least one |
+| `admin` | Everything but managing the admins and downloading a backup |
+| `moderator` | What the moderators' socket allows: bans, mutes, kicks, reports, notes, watching |
+| `event_host` | Challenges, PvP matches, creatures, moving players, talking to everyone. They give nothing |
+| `read_only` | Looks at players, their login names too, worlds, the audit log and the server's health. No player's mail or internet address, no codes or sign-ins that hold, no change |
+
+Under Server, Admins, an owner can also ask for a second admin (off by default; it takes two owners or admins). Deleting,
+resetting or restoring an account, resetting or regenerating a world, purging a club, clearing a leaderboard, freeing
+unused names and gifts to everyone then wait up to 24 hours until another owner or admin agrees; whoever asked cannot
+agree themselves. It holds for calls made in someone's name, so it does nothing without `--proxy`.
+
+Owners change the list under Server, Admins. `trvctl` on the host needs no name and keeps every right, which is also the
+way back in when nobody can sign in.
 
 ## Log
 
@@ -47,11 +83,12 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | Area | Page | What is there |
 |---|---|---|
 | Overview | | Who is in and where, what needs an admin, the last changes; `status`, `server.state`, `server.say` |
-| Players | List | Everyone, in or out: `account.list`, `account.reclaim_names` |
+| Players | List | Everyone, in or out, or only those in now, banned, new or long away: `account.list`, `account.reclaim_names` |
+| | Bans and mutes | Every ban, mute and trade block in force, who made it, and a button that ends it: `sanctions.list`, `sanctions.lift` |
 | | Spam reports | `reports.list`, `reports.resolve` |
 | | Watch | `watch.list` (what players' clients did that a fair one does not), `watch.gains` (the largest gains of an item from play) |
 | | Trades | `trade.list`, `trade.history`, `market.list`, `market.cancel` |
-| One player | Summary | `account.record`, `player.where`, `world.tp`, `economy.flow` |
+| One player | Summary | `account.record`, `account.about`, `player.where`, `world.tp`, `economy.flow` |
 | | Moderation | `account.sanctions`, `account.ban`, `account.unban`, `account.mute`, `account.unmute`, `account.trade_block`, `account.trade_unblock`, `account.note`, `account.rename`, `session.kick`, `access.deny` for their addresses; `watch.show` and `watch.review` |
 | | Items | `inventory.list`, `inventory.remove`, `claims.list`, `collection.list`, `collection.grant`, `collection.remove`, `account.collections` (the all-collections test switch), and a way to give them something |
 | | Progress | Classes, mastery and the Star Chart: `xp.grant`, `level.set`, `subclass.set`, `mastery.grant`, `mastery.set`, `progression.show`, `progression.set`. Badges, titles, adventures and the story: `badges.list`, `badges.grant`, `titles.list`, `titles.grant`, `adventures.show`, `adventures.grant`, `adventures.complete`, `goldenthread.show`, `goldenthread.set`, `goldenthread.reset`. Star Bar, tomes, rested time, garden, crafting, cornerstone and counters: `daily.set`, `tome.set`, `rested.set`, `garden.list`, `garden.age`, `crafting.skill`, `cornerstone.import` (a file the page reads), `metrics.show`, `metrics.set` |
@@ -65,18 +102,25 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | | Build | `world.areas`, `world.protect`, `world.unprotect`, `world.place_object`, `world.dungeons`, `world.dungeon_place`, `world.zone`, `world.reset`, `world.regen` |
 | | Creatures | `mob.spawn`, `mob.titan`, `mob.kill`, `mob.despawn`, beside someone who is there |
 | Clubs | | `club.list`, `club.detached`, `club.restore`, `club.purge`; on a club's own page `club.show` and `club.disband` |
-| Access | Sign-ups | `auth.status`, `auth.signup`, `account.pending`, `account.allow_pending`; the setup of sign-up on the account web page: `mail.set`, `mail.test`, `mail.confirm`, `captcha.set`; `auth.two_factor` (whether players may set up 2FA); `site.pages` and `site.page_set` (the account site's rules, privacy and terms) |
+| Access | Sign-ups | `auth.status`, `auth.signup`, `account.pending`, `account.allow_pending`; the setup of sign-up on the account web page: `mail.set`, `mail.test`, `mail.confirm`, `captcha.set`; `auth.two_factor` (whether players may set up 2FA); `site.theme` (the colours of the account site and the launcher); `site.pages` and `site.page_set` (the account site's rules, privacy and terms); `signups.numbers`, by week |
 | | Codes | `invite.list`, `invite.create` (the code shown once; an inviter counts its sign-ups as referrals), `invite.revoke` (setup and redeem codes too), `redeem.create` (a code whose claim each of N players redeems once with `/redeem`) |
 | | Blocked addresses | `access.denied`, `access.deny`, `access.undeny` |
 | | Logins | `auth.sessions` (live tickets), `auth.revoke`, `account.allow` |
-| | Apps | `api.status`, `api.set` (the [HTTP API](api.md) or parts of it), `api.app_add` and `api.app_secret` (the secret shown once), `api.app_switch`, `api.app_remove` |
+| | Apps | `api.status`, `api.set` (the [HTTP API](api.md) or parts of it), `api.app_add` and `api.app_secret` (the secret shown once), `api.app_edit`, `api.app_limit`, `api.app_switch`, `api.app_usage`, `api.app_remove` |
 | Server | Server | `status`, `server.state`, `server.say`, `server.motd`, `server.notice` (the notice on the account site's sign-in and sign-up pages), `server.banner` (the launcher's picture), `server.lock`, `server.backup`, `server.reload` (what took effect and what waits for a restart), `server.shutdown` with a countdown that can be called off |
 | | Health | `server.metrics`, `server.net` |
 | | Telemetry | `telemetry.report` as four tabs (summary, calls, issues, use) over 1h, 24h, 7d, 30d or all, and `telemetry.export` as a downloaded file. Telemetry holds no player, account, address or health |
-| | Audit log | `audit.tail`, by kind of change |
+| | Services | On the Health page: mail, human check, file host, disk space and certificate, each with when it was checked: `server.health`. No mail is sent |
+| | Backups | The copies kept, the last failure and one made now: `backups.list`, `server.backup`. An owner in their own name downloads one (`backups.open`, `backups.read`), which the audit log records |
+| | Audit log | `audit.tail`, by kind of change, with who made it |
+| | Admins | Who may use the page and their [roles](#names-and-roles): `admins.list`, `admins.add`, `admins.set`, `admins.remove`; `admins.second`, and what waits for a second admin: `approvals.list`, `approvals.agree`, `approvals.refuse` |
 | Test tools | Puppets | `puppet.list`, `puppet.add`, `puppet.status`, `puppet.act` (every action), `puppet.remove` |
 | | Creatures | `mob.list`, and the creature actions of a world beside anyone |
 | | Shadow Tower | `tower.run` (the dungeon sweep's run of one kit's room) |
+
+A click on a column's title sorts a table by it, on a phone the list above it does. "Save as CSV" writes the rows shown to a
+file; a text that a spreadsheet would run as a formula gets a quote in front. The overview refreshes itself every 15
+seconds while its tab is seen, and keeps what is typed, the focus and the scroll position.
 
 The search box at the top (`/` or Ctrl+K) finds players, worlds, items to give and every action by what it does or by
 its method name.
