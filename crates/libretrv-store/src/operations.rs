@@ -44,11 +44,13 @@ const SECRET_COLUMNS: [&str; 1] = ["password_hash"];
 /// The column of a setup code's account, a credential of that account alone: an erasure deletes
 /// the code rather than empty it (its kind needs the account).
 const SETUP_CODE_ACCOUNT: (&str, &str) = ("auth_codes", "account_id");
-/// The tables never exported: login tickets, kept sign-ins, codes, links and second steps, which
-/// are credentials.
-const SECRET_TABLES: [&str; 6] = [
+/// The tables never exported: login tickets, kept sign-ins, known devices, codes, links and second
+/// steps, which are credentials.
+const SECRET_TABLES: [&str; 8] = [
     "auth_tickets",
     "kept_sign_ins",
+    "known_devices",
+    "device_links",
     "auth_codes",
     "password_resets",
     "two_factor",
@@ -371,7 +373,7 @@ impl Store {
         tx.execute(
             "UPDATE accounts SET glyph_account_id = 'erased:' || id, display_name = NULL,
                  allowed = 0, last_login = NULL, rename_due = 0,
-                 public_profile = 0, off_boards = 0 WHERE id = ?1",
+                 public_profile = 0, off_boards = 0, devices_since = NULL WHERE id = ?1",
             [account],
         )?;
         let note = format!(
@@ -606,7 +608,7 @@ mod tests {
 
     /// What names an account and a player does not download ([`PLAYER_TABLES`]): what others wrote
     /// about it, what names other players, credentials, and copies of what it does download.
-    const KEPT_BACK: [(&str, &str); 28] = [
+    const KEPT_BACK: [(&str, &str); 30] = [
         ("account_notes", "account_id"),
         ("address_bans", "account_id"),
         ("auth_codes", "account_id"),
@@ -617,11 +619,13 @@ mod tests {
         ("club_fixtures", "placed_by"),
         ("club_heroes", "summoner"),
         ("club_zone_builders", "account_id"),
+        ("device_links", "account_id"),
         ("events", "account_id"),
         ("friends", "account_id"),
         ("friends", "other_id"),
         ("import_staging", "account_id"),
         ("kept_sign_ins", "account_id"),
+        ("known_devices", "account_id"),
         ("market_listings", "buyer"),
         ("password_resets", "account_id"),
         ("profile_snapshots", "account_id"),

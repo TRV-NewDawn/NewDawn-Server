@@ -120,6 +120,7 @@ pub mod friends;
 mod ids;
 pub mod import;
 pub mod items;
+pub mod known_devices;
 pub mod ledger;
 pub mod likes;
 pub mod mails;

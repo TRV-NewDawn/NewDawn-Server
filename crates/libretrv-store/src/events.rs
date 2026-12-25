@@ -162,6 +162,8 @@ pub(crate) enum PasswordHow {
     Page,
     Link,
     Code,
+    /// Nobody knows it: a sign-in was disowned.
+    Disowned,
 }
 
 impl PasswordHow {
@@ -171,6 +173,7 @@ impl PasswordHow {
             Self::Page => "changed by its player on the account page",
             Self::Link => "reset by its player with a mailed link",
             Self::Code => "set with a setup code",
+            Self::Disowned => "ended by its player with the link of a new device's mail",
         }
     }
 }
@@ -185,6 +188,7 @@ pub(crate) fn password_changed(
         PasswordHow::Page => "page",
         PasswordHow::Link => "link",
         PasswordHow::Code => "code",
+        PasswordHow::Disowned => return Ok(()),
     };
     record(
         conn,

@@ -656,7 +656,7 @@ fn end_links(conn: &Connection, account: AccountId) -> Result<()> {
 
 /// Sets `account`'s password hash, clears its failed checks and ends what signed in with the one
 /// before; `how` is for the audit. Returns the tickets revoked.
-fn write_password(
+pub(crate) fn write_password(
     conn: &Connection,
     actor: Actor,
     account: AccountId,
