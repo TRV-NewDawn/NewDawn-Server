@@ -53,6 +53,7 @@ mod grants;
 mod history;
 mod moderation;
 pub(crate) mod mods;
+mod money;
 mod names;
 mod operations;
 mod renames;
@@ -2793,6 +2794,7 @@ impl Backend {
             Request::AccountRestore(params) => self.restore(actor, params).await,
             Request::AccountExport(params) => self.export(actor, params.account).await,
             Request::AccountDelete(params) => self.delete(actor, params).await,
+            Request::EconomyWatch(params) => self.money_watch(params).await,
             Request::EconomyFlow(params) => self.economy_flow(params).await,
             Request::TradeHistory(params) => self.trade_history(params).await,
             Request::ClaimsGrantAll(params) => self.grant_all(actor, params).await,

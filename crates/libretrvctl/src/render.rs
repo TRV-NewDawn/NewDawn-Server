@@ -2912,6 +2912,57 @@ pub(crate) fn timeline(
     Ok(())
 }
 
+/// `server money`.
+pub(crate) fn money_watch(
+    out: &mut dyn Write,
+    watch: &libretrv_admin::money::MoneyWatch,
+) -> io::Result<()> {
+    let mut table = Table::new([
+        "CURRENCY",
+        "FROM",
+        "CAME",
+        "WENT",
+        "CAME BEFORE",
+        "WENT BEFORE",
+    ])
+    .right_aligned(&[2, 3, 4, 5]);
+    for flow in &watch.flows {
+        table.row([
+            flow.currency.clone(),
+            clean(&flow.reason),
+            flow.came.to_string(),
+            flow.went.to_string(),
+            flow.came_before.to_string(),
+            flow.went_before.to_string(),
+        ]);
+    }
+    table.write(out)?;
+    if watch.jumps.is_empty() {
+        return writeln!(out, "no day stands out");
+    }
+    for jump in &watch.jumps {
+        let movers: Vec<String> = (jump.movers.iter())
+            .map(|mover| format!("{} {}", mover.account, mover.amount))
+            .collect();
+        writeln!(
+            out,
+            "{}: {} {} {} by {}, usually {}; most by {}",
+            jump.day,
+            jump.amount,
+            jump.currency,
+            if jump.came { "came" } else { "went" },
+            clean(&jump.reason),
+            jump.usual,
+            if movers.is_empty() {
+                "not kept".to_owned()
+            } else {
+                movers.join(", ")
+            }
+        )?;
+    }
+    Ok(())
+}
+
 /// `server history`: a line a day.
 pub(crate) fn history(
     out: &mut dyn Write,

@@ -10,6 +10,7 @@ pub mod client;
 pub mod grants;
 pub mod history;
 pub mod http;
+pub mod money;
 pub mod operations;
 pub mod request;
 pub mod results;

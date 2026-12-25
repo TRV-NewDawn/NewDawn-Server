@@ -514,10 +514,10 @@ function whereabouts([at, rooms]) {
   ]);
 }
 
-const SOURCES = { world: 'Play, or an admin', trade: 'A trade', market: 'The Marketplace', store: 'The store', claim: 'A claim', restore: 'A restored profile' };
-const REASONS = {
+export const SOURCES = { world: 'Play, or an admin', trade: 'A trade', market: 'The Marketplace', store: 'The store', claim: 'A claim', restore: 'A restored profile' };
+export const REASONS = {
   'wallet.grant': 'An admin', 'store.purchase': 'Bought in the store', 'store.grant': 'An admin, from the store', 'store.item': 'An item used',
-  'store.claim': 'A claim', market: 'The Marketplace', 'account.delete': 'The account was deleted',
+  'store.claim': 'A claim', market: 'The Marketplace', 'account.delete': 'The account was deleted', trade: 'A trade', 'account.restore': 'A profile was put back', 'account.reset_profile': 'A profile was emptied',
 };
 
 function signed(n) {

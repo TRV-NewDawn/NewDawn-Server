@@ -17,7 +17,7 @@ const fn step(days: u16) -> u32 {
     }
 }
 
-fn count(n: i64) -> u64 {
+pub(super) fn count(n: i64) -> u64 {
     u64::try_from(n).unwrap_or(0)
 }
 
@@ -28,7 +28,7 @@ fn mean(sum: i64, samples: i64) -> f64 {
 }
 
 /// What the panel calls the currency `code` of the store.
-fn currency(code: String) -> String {
+pub(super) fn currency(code: String) -> String {
     match code.as_str() {
         "TWC" => "credits".to_owned(),
         "TWP" => "cubits".to_owned(),

@@ -130,6 +130,7 @@ pub mod market;
 pub mod metrics;
 mod migrate;
 pub mod moderation;
+pub mod money_watch;
 pub mod oauth;
 pub mod objects;
 pub mod operations;

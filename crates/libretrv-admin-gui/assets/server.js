@@ -3,6 +3,7 @@ import {
   META, actions, api, bytes, can, describe, duration, el, facts, field, icon, load, me, notice, number, page, playerLink, plural, quick, read, refresh, section, sentence, table, tag, toast, when, words,
 } from './ui.js';
 import { chart } from './chart.js';
+import { moneyPart } from './money.js';
 import { adminsPart } from './admins.js';
 import { auditEntries, auditText, kindOf } from './overview.js';
 
@@ -12,6 +13,7 @@ const TABS = [
   ['', 'Server', 'server.state'],
   ['health', 'Health', 'server.metrics'],
   ['charts', 'Charts', 'server.history'],
+  ['money', 'Money', 'economy.watch'],
   ['backups', 'Backups', 'backups.list'],
   ['telemetry', 'Telemetry', 'telemetry.report'],
   ['audit', 'Audit log', 'audit.tail'],
@@ -634,7 +636,7 @@ function audit() {
     section({ text: 'By an admin\'s name when this page was told it, else by the user on the host that the admin tool ran as. What players and the server did by themselves has the server\'s own.' }, el('div', { class: 'field' }, pick), holder));
 }
 
-export const routes = { server, 'server/health': healthPage, 'server/charts': chartsPage, 'server/backups': backupsPage, 'server/telemetry/:section?': telemetry, 'server/audit': audit, 'server/admins': () => frame('admins', 'Who may use this page, and what each may do.', adminsPart()) };
+export const routes = { server, 'server/health': healthPage, 'server/charts': chartsPage, 'server/money': () => frame('money', 'Where credits, cubits and flux come from and go.', moneyPart()), 'server/backups': backupsPage, 'server/telemetry/:section?': telemetry, 'server/audit': audit, 'server/admins': () => frame('admins', 'Who may use this page, and what each may do.', adminsPart()) };
 
 export const places = [
   { title: 'Server state', words: 'version uptime status motd locked', href: '#/server', method: 'server.state' },
@@ -647,6 +649,7 @@ export const places = [
   { title: 'Stop the server', words: 'shutdown turn off halt countdown', href: '#/server', method: 'server.shutdown' },
   { title: 'Services', words: 'mail captcha human check file host cdn disk space certificate days check', href: '#/server/health', method: 'server.health' },
   { title: 'Server health', words: 'lag slow performance metrics busy tick threads', href: '#/server/health', method: 'server.metrics' },
+  { title: 'Money watch', words: 'economy currency credits cubits flux inflation sources sinks jumps warning odd', href: '#/server/money', method: 'economy.watch' },
   { title: 'Charts', words: 'graph statistics history players online sign-ups returning retention money economy load over time', href: '#/server/charts', method: 'server.history' },
   { title: 'Network per player', words: 'ping latency bandwidth traffic data', href: '#/server/health', method: 'server.net' },
   { title: 'Telemetry', words: 'calls issues usage crashes statistics', href: '#/server/telemetry', method: 'telemetry.report' },

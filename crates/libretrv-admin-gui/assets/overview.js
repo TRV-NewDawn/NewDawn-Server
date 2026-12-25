@@ -38,11 +38,12 @@ function board([all, rooms]) {
 }
 
 async function waiting() {
-  const [state, pending, reports, appeals, access, watch, asked] = await Promise.all([
+  const [state, pending, reports, appeals, money, access, watch, asked] = await Promise.all([
     read('server.state').catch(() => null),
     can('account.pending') ? read('account.pending') : [],
     can('reports.list') ? read('reports.list', { all: false }) : [],
     can('appeals.list') ? read('appeals.list', { all: false }) : [],
+    can('economy.watch') ? read('economy.watch', { days: 2 }).catch(() => null) : null,
     can('auth.status') ? read('auth.status').catch(() => null) : null,
     can('watch.list') ? read('watch.list', { days: 7, all: false }).catch(() => null) : null,
     can('approvals.list') ? read('approvals.list') : [],
@@ -63,6 +64,7 @@ async function waiting() {
   }
   if (appeals.length) rows.push(['wait', `${plural(appeals.length, 'appeal')} against a ban waiting for a reply`, link('#/players/reports', 'Read')]);
   if (reports.length) rows.push(['wait', `${plural(reports.length, 'spam report')} open`, link('#/players/reports', 'Read')]);
+  if (money && money.jumps.length) rows.push(['wait', 'Far more money than usual moved today or yesterday', link('#/server/money', 'Look')]);
   const odd = watch ? watch.accounts.filter((w) => !w.banned && (w.beside_banned.length || w.signals.some((s) => s.strength === 'strong' || s.strength === 'medium'))) : [];
   if (odd.length) rows.push(['wait', `${plural(odd.length, 'player')} to look at, for what the server saw them do`, link('#/players/watch', 'Look')]);
   return { rows, motd: state && state.motd };

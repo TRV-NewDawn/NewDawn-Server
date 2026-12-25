@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 199] = [
+pub const METHODS: [&str; 200] = [
     "status",
     "server.metrics",
     "server.net",
@@ -319,6 +319,7 @@ pub const METHODS: [&str; 199] = [
     "account.sign_ins",
     "appeals.list",
     "appeals.answer",
+    "economy.watch",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
@@ -1156,6 +1157,10 @@ pub enum Request {
     /// returns [`AppealAnswered`](crate::appeals::AppealAnswered).
     #[serde(rename = "appeals.answer")]
     AppealsAnswer(crate::appeals::AppealAnswerParams),
+    /// `economy.watch`: where credits, cubits and flux came from and went over the last days, and the days on which
+    /// a source moved far more than usual; returns [`MoneyWatch`](crate::money::MoneyWatch).
+    #[serde(rename = "economy.watch")]
+    EconomyWatch(crate::money::MoneyWatchParams),
     /// `signups.numbers`: how many people signed up in each of the last weeks and how far they came;
     /// returns [`SignupNumbers`](crate::results::SignupNumbers).
     #[serde(rename = "signups.numbers")]
@@ -3764,6 +3769,7 @@ impl Request {
             Self::AccountSignIns(_) => "account.sign_ins",
             Self::AppealsList(_) => "appeals.list",
             Self::AppealsAnswer(_) => "appeals.answer",
+            Self::EconomyWatch(_) => "economy.watch",
             Self::SignupsNumbers => "signups.numbers",
             Self::AccountAbout(_) => "account.about",
             Self::ServerHealth(_) => "server.health",
@@ -3857,6 +3863,7 @@ impl Request {
             | Self::AccountTimeline(_)
             | Self::AccountSignIns(_)
             | Self::AppealsList(_)
+            | Self::EconomyWatch(_)
             | Self::SignupsNumbers
             | Self::InviteList => false,
             Self::ImportApply(params) => !params.dry_run,
@@ -4045,6 +4052,14 @@ impl Request {
             }) if !(1..=crate::timeline::TIMELINE_MAX).contains(limit) => Err(InvalidValue::new(
                 format!("limit must be 1 to {}", crate::timeline::TIMELINE_MAX),
             )),
+            Self::EconomyWatch(params)
+                if !(1..=crate::money::MONEY_DAYS_MAX).contains(&params.days) =>
+            {
+                Err(InvalidValue::new(format!(
+                    "days must be 1 to {}",
+                    crate::money::MONEY_DAYS_MAX
+                )))
+            }
             Self::ServerHistory(params)
                 if !(1..=crate::HISTORY_DAYS_MAX).contains(&params.days) =>
             {
@@ -5798,6 +5813,10 @@ mod tests {
                     lift: true,
                 }),
                 json!({"method": "appeals.answer", "params": {"id": 4, "text": "Play fair.", "lift": true}}),
+            ),
+            (
+                Request::EconomyWatch(crate::money::MoneyWatchParams { days: 7 }),
+                json!({"method": "economy.watch", "params": {"days": 7}}),
             ),
             (
                 Request::SignupsNumbers,

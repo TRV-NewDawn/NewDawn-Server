@@ -319,6 +319,13 @@ pub enum ServerCommand {
         #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u16).range(1..=365))]
         days: u16,
     },
+    /// Show where credits, cubits and flux came from and went, and the days on which a source moved
+    /// far more than usual; it only reads.
+    Money {
+        /// How many days back, today among them: 1 to 90.
+        #[arg(long, default_value_t = 7, value_parser = clap::value_parser!(u16).range(1..=90))]
+        days: u16,
+    },
     /// Read trvd.yaml and the data files of world.data_dir again. The keys that may change live
     /// take effect (access.allowed_cidrs, admin.chat_accounts, store.item_log_days,
     /// world.chaos_forge_event, world.data_dir). The others are listed as taking a restart. The

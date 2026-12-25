@@ -256,7 +256,7 @@ impl History<'_> {
     }
 }
 
-fn first_day(today: Date, days: u16) -> String {
+pub(crate) fn first_day(today: Date, days: u16) -> String {
     (today - Duration::days(i64::from(days.max(1)) - 1)).to_string()
 }
 

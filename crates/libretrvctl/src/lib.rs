@@ -699,6 +699,9 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
     };
     Ok(match verb {
         ServerCommand::Metrics => Request::ServerMetrics,
+        ServerCommand::Money { days } => {
+            Request::EconomyWatch(libretrv_admin::money::MoneyWatchParams { days })
+        }
         ServerCommand::History { days } => {
             Request::ServerHistory(libretrv_admin::HistoryParams { days })
         }
@@ -2343,6 +2346,7 @@ fn print_result(
         Request::AccountTimeline(_) | Request::AccountSignIns(_) => {
             show(out, err, value, render::timeline)
         }
+        Request::EconomyWatch(_) => show(out, err, value, render::money_watch),
         Request::ServerHistory(_) => show(out, err, value, render::history),
         Request::SignupsNumbers => show(out, err, value, render::sign_ups),
         Request::AccountAbout(_) => show(out, err, value, render::about),
