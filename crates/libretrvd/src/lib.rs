@@ -36,6 +36,7 @@ pub(crate) mod reach;
 pub mod reading;
 pub mod reload;
 pub(crate) mod renames;
+pub(crate) mod schedule;
 pub mod server;
 pub(crate) mod sessions;
 pub(crate) mod signals;

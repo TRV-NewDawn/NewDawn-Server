@@ -93,6 +93,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(69, "0069_market_days.sql"),
     migration!(70, "0070_status.sql"),
     migration!(71, "0071_news.sql"),
+    migration!(72, "0072_scheduler.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -263,6 +264,8 @@ mod tests {
                 "recovery_codes",
                 "referrals",
                 "sanctions",
+                "schedule_runs",
+                "scheduled_tasks",
                 "server_settings",
                 "sign_up_counts",
                 "signal_reviews",

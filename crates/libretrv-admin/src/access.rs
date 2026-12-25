@@ -126,8 +126,12 @@ pub fn needs_second(request: &Request) -> bool {
 }
 
 /// What an event host may do: open events, talk to everyone, bring creatures, and move players to
-/// where it happens. They give nothing.
-pub const EVENT_HOST_METHODS: [&str; 22] = [
+/// where it happens. They give nothing. Of the schedule they save, pause and delete only what runs one of these.
+pub const EVENT_HOST_METHODS: [&str; 26] = [
+    "schedule.list",
+    "schedule.save",
+    "schedule.pause",
+    "schedule.delete",
     "status",
     "admin.role",
     "account.list",
@@ -154,7 +158,8 @@ pub const EVENT_HOST_METHODS: [&str; 22] = [
 
 /// What one may do who only looks: nothing that changes anything, and nothing that shows mail
 /// addresses, internet addresses, logins or everything of an account at once.
-pub const READ_ONLY_METHODS: [&str; 50] = [
+pub const READ_ONLY_METHODS: [&str; 51] = [
+    "schedule.list",
     "economy.watch",
     "appeals.list",
     "account.timeline",

@@ -143,6 +143,9 @@ features! {
     /// The load test.
     LoadTest, "load_test", "Load test",
         "Admins fill a world with test players to see how many it bears.", [];
+    /// What admins plan for later.
+    Scheduler, "scheduler", "Scheduler",
+        "Admins plan announcements, events, gifts, restarts and sign-ups for later, once or again and again.", [];
 }
 
 impl Feature {
@@ -159,6 +162,12 @@ impl Feature {
             Self::Timeline => &["account.timeline", "account.sign_ins"],
             // bench.stop stays, for a test that runs when it is switched off.
             Self::LoadTest => &["bench.set"],
+            Self::Scheduler => &[
+                "schedule.list",
+                "schedule.save",
+                "schedule.pause",
+                "schedule.delete",
+            ],
             Self::NameChange
             | Self::Devices
             | Self::DeviceMails

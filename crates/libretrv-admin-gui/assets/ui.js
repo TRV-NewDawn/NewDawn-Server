@@ -716,6 +716,11 @@ const makers = {
     const input = el('textarea', { id, rows: 3, placeholder: spec.placeholder, maxlength: spec.max }, spec.value);
     return { node: input, read: () => input.value.trim() || undefined };
   },
+  // A day and a time by the clock of some place, as '2027-01-15T18:00'.
+  clock(spec, id) {
+    const input = el('input', { id, type: 'datetime-local', value: spec.value });
+    return { node: input, read: () => input.value.slice(0, 16) || undefined };
+  },
   int(spec, id) {
     const input = el('input', { id, class: 'short', inputmode: spec.min < 0 ? 'text' : 'numeric', value: spec.value, placeholder: spec.placeholder, autocomplete: 'off' });
     return { node: input, read: () => readNumber(input, spec, true) };

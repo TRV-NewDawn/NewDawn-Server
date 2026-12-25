@@ -396,6 +396,18 @@ impl AdminBackend for Fake {
                 },
                 gained: 12_119_650,
             }),
+            Request::ScheduleList | Request::ScheduleSave(_) => Ok(json!({
+                "now": at(1_000_000_000),
+                "tasks": [{
+                    "id": 1, "name": "Zq", "method": "server.say", "params": {"text": "hi"},
+                    "at": "2027-01-15T18:00", "zone": "Europe/Lisbon", "repeat": "weekly", "paused": false,
+                    "next": at(1_800_000_000), "next_there": "2027-01-15 18:00 +00:00", "author": "Rick",
+                }],
+                "log": [{
+                    "task": 1, "name": "Zq", "method": "server.say", "due": at(1_000_000_000),
+                    "outcome": "skipped", "why": "the server was down at its time",
+                }],
+            })),
             other => Err(AdminError::internal(format!(
                 "fake backend does not handle {}",
                 other.method()
@@ -1507,5 +1519,33 @@ async fn account_collections_switch() {
     };
     assert_eq!(all.mode, libretrv_admin::CollectionsMode::All);
     assert_eq!(earned.mode, libretrv_admin::CollectionsMode::Earned);
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn schedule_plans_what_another_method_does() {
+    let h = Harness::start().await;
+    let when = ["--at", "2027-01-15T18:00", "--zone", "Europe/Lisbon"];
+    let with = |more: &[&'static str]| [&["schedule", "add", "Zq"][..], &when, more].concat();
+    let added = h.run(&with(&["--repeat", "weekly", "say", "hi"])).await;
+    assert_eq!(added.code, EXIT_OK, "{}", added.err);
+    assert!(added.out.contains("2027-01-15 18:00 +00:00  Europe/Lisbon  weekly"));
+    assert!(added.out.contains("skipped: the server was down"));
+    let restart = h.run(&with(&["restart"])).await;
+    assert_eq!(restart.code, EXIT_OK, "{}", restart.err);
+    for refused in [
+        with(&["restart", "--seconds", "5"]),
+        with(&["account", "delete"]),
+        vec!["schedule", "add", "Zq", "say", "hi"],
+    ] {
+        assert_eq!(h.run(&refused).await.code, EXIT_USAGE, "{refused:?}");
+    }
+    let seen = h.seen();
+    let [Request::ScheduleSave(said), Request::ScheduleSave(restarted)] = seen.as_slice() else {
+        panic!("unexpected requests {seen:?}");
+    };
+    assert_eq!(said.params, Some(json!({"text": "hi"})));
+    assert_eq!(restarted.method, "server.shutdown");
+    assert_eq!(restarted.params.as_ref().unwrap()["restart"], true);
     h.stop().await;
 }

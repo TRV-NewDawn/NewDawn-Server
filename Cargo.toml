@@ -43,6 +43,8 @@ serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 serde_norway = "0.9"
 time = { version = "0.3", features = ["formatting", "parsing", "macros"] }
+# time zones, with their database in the program
+jiff = { version = "1", default-features = false, features = ["std", "tzdb-bundle-always"] }
 zeroize = "1"
 roxmltree = "0.21"
 sha2 = "0.11"

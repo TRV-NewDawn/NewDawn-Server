@@ -6,11 +6,11 @@ use libretrv_admin::{
     AdminAddParams, AdminError, AdminParams, AdminSetParams, AdminsSecondParams, ApprovalParams,
     Person, PersonRole, Request, to_result,
 };
-use libretrv_store::{Actor, AdminRole, AdminRow, ApprovalRow, StoreError};
+use libretrv_store::{Actor, AdminRole, AdminRow, ApprovalRow, Store, StoreError};
 use serde_json::Value;
 use time::OffsetDateTime;
 
-use super::{Backend, timestamp};
+use super::{Backend, JobError, timestamp};
 
 fn stored(role: PersonRole) -> AdminRole {
     match role {
@@ -30,6 +30,14 @@ fn shown(role: AdminRole) -> PersonRole {
         AdminRole::EventHost => PersonRole::EventHost,
         AdminRole::ReadOnly => PersonRole::ReadOnly,
     }
+}
+
+/// The role of `actor`; `None` for a user of the host, who may do everything.
+pub(super) fn role_of(store: &mut Store, actor: Actor) -> Result<Option<PersonRole>, JobError> {
+    let Actor::Person { id, .. } = actor else {
+        return Ok(None);
+    };
+    Ok(Some(shown(store.admins().get(id)?.role)))
 }
 
 fn admin_info(row: AdminRow) -> AdminInfo {
@@ -56,7 +64,7 @@ fn approval_info(row: ApprovalRow) -> Result<ApprovalInfo, AdminError> {
     })
 }
 
-fn row_id(id: u64) -> i64 {
+pub(super) fn row_id(id: u64) -> i64 {
     i64::try_from(id).unwrap_or(i64::MAX)
 }
 

@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 213] = [
+pub const METHODS: [&str; 217] = [
     "status",
     "server.metrics",
     "server.net",
@@ -333,10 +333,14 @@ pub const METHODS: [&str; 213] = [
     "api.requests",
     "api.request_answer",
     "api.app_verify",
+    "schedule.list",
+    "schedule.save",
+    "schedule.pause",
+    "schedule.delete",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 31] = [
+const PARAMLESS: [&str; 32] = [
     "feature.list",
     "mods.banned",
     "signups.numbers",
@@ -368,6 +372,7 @@ const PARAMLESS: [&str; 31] = [
     "news.list",
     "server.backup",
     "admin.role",
+    "schedule.list",
 ];
 
 /// One admin request.
@@ -1227,6 +1232,21 @@ pub enum Request {
     /// [`ApiApp`](crate::ApiApp).
     #[serde(rename = "api.app_verify")]
     ApiAppVerify(crate::app_requests::ApiAppVerifyParams),
+    /// `schedule.list`: what is planned for later, and the last runs; returns
+    /// [`Schedule`](crate::schedule::Schedule).
+    #[serde(rename = "schedule.list")]
+    ScheduleList,
+    /// `schedule.save`: plan another method for later, once or again and again, with the rights of who
+    /// saves it; returns [`Schedule`](crate::schedule::Schedule).
+    #[serde(rename = "schedule.save")]
+    ScheduleSave(crate::schedule::ScheduleSaveParams),
+    /// `schedule.pause`: let a planned task rest, or go on with its next time; returns
+    /// [`Schedule`](crate::schedule::Schedule).
+    #[serde(rename = "schedule.pause")]
+    SchedulePause(crate::schedule::SchedulePauseParams),
+    /// `schedule.delete`: forget a planned task; returns [`Schedule`](crate::schedule::Schedule).
+    #[serde(rename = "schedule.delete")]
+    ScheduleDelete(crate::schedule::ScheduleDeleteParams),
     /// `signups.numbers`: how many people signed up in each of the last weeks and how far they came;
     /// returns [`SignupNumbers`](crate::results::SignupNumbers).
     #[serde(rename = "signups.numbers")]
@@ -3936,6 +3956,10 @@ impl Request {
             Self::ApiRequests(_) => "api.requests",
             Self::ApiRequestAnswer(_) => "api.request_answer",
             Self::ApiAppVerify(_) => "api.app_verify",
+            Self::ScheduleList => "schedule.list",
+            Self::ScheduleSave(_) => "schedule.save",
+            Self::SchedulePause(_) => "schedule.pause",
+            Self::ScheduleDelete(_) => "schedule.delete",
             Self::SignupsNumbers => "signups.numbers",
             Self::AccountAbout(_) => "account.about",
             Self::ServerHealth(_) => "server.health",
@@ -4034,6 +4058,7 @@ impl Request {
             | Self::AccountSignIns(_)
             | Self::AppealsList(_)
             | Self::EconomyWatch(_)
+            | Self::ScheduleList
             | Self::ApiRequests(_)
             | Self::SignupsNumbers
             | Self::InviteList => false,
@@ -4043,6 +4068,9 @@ impl Request {
             | Self::AppealsAnswer(_)
             | Self::ApiRequestAnswer(_)
             | Self::ApiAppVerify(_)
+            | Self::ScheduleDelete(_)
+            | Self::SchedulePause(_)
+            | Self::ScheduleSave(_)
             | Self::AccountDeny(_)
             | Self::AccountAllowPending(_)
             | Self::AccountResetProfile(_)
@@ -4196,6 +4224,7 @@ impl Request {
                 told: Some(told), ..
             }) if check_reason("told", told).is_err() => check_reason("told", told),
             Self::AppealsAnswer(params) => check_reply(&params.text),
+            Self::ScheduleSave(params) => params.check(),
             Self::ApiRequestAnswer(crate::app_requests::ApiRequestAnswerParams {
                 text: Some(text),
                 ..
@@ -6078,6 +6107,27 @@ mod tests {
                 }),
                 json!({"method": "api.app_verify", "params": {"id": 1, "verified": true}}),
             ),
+            (Request::ScheduleList, json!({"method": "schedule.list"})),
+            (
+                Request::ScheduleSave(crate::schedule::ScheduleSaveParams {
+                    id: None,
+                    name: "Evening".to_owned(),
+                    at: "2027-01-15T18:00".to_owned(),
+                    zone: "Europe/Lisbon".to_owned(),
+                    repeat: crate::schedule::Repeat::Weekly,
+                    method: "server.say".to_owned(),
+                    params: Some(json!({"text": "Hello"})),
+                }),
+                json!({"method": "schedule.save", "params": {"name": "Evening", "at": "2027-01-15T18:00", "zone": "Europe/Lisbon", "repeat": "weekly", "method": "server.say", "params": {"text": "Hello"}}}),
+            ),
+            (
+                Request::SchedulePause(crate::schedule::SchedulePauseParams { id: 1, paused: true }),
+                json!({"method": "schedule.pause", "params": {"id": 1, "paused": true}}),
+            ),
+            (
+                Request::ScheduleDelete(crate::schedule::ScheduleDeleteParams { id: 1 }),
+                json!({"method": "schedule.delete", "params": {"id": 1}}),
+            ),
             (
                 Request::SignupsNumbers,
                 json!({"method": "signups.numbers"}),
@@ -6419,6 +6469,9 @@ mod tests {
             "sanctions.lift",
             "appeals.answer",
             "api.request_answer",
+            "schedule.save",
+            "schedule.pause",
+            "schedule.delete",
             "api.app_verify",
             "admins.add",
             "admins.set",

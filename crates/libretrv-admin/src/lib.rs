@@ -15,6 +15,7 @@ pub mod http;
 pub mod money;
 pub mod operations;
 pub mod request;
+pub mod schedule;
 pub mod results;
 pub mod server;
 pub mod timeline;

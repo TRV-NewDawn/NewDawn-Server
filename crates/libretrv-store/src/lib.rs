@@ -138,6 +138,7 @@ pub mod oauth;
 pub mod objects;
 pub mod operations;
 pub mod profile;
+pub mod schedule;
 pub mod shop;
 pub mod signals;
 pub mod status;
@@ -455,6 +456,11 @@ impl Store {
     /// The apps players asked for ([`app_requests`]).
     pub fn app_requests(&mut self) -> app_requests::AppRequests<'_> {
         app_requests::AppRequests { store: self }
+    }
+
+    /// What admins planned for later ([`schedule`]).
+    pub fn schedule(&mut self) -> schedule::Schedule<'_> {
+        schedule::Schedule { store: self }
     }
 
     /// What banned players wrote about their bans ([`appeals`]).

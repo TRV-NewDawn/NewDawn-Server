@@ -307,6 +307,9 @@ pub enum Command {
     /// List the Marketplace's listings, or cancel one.
     #[command(subcommand)]
     Market(MarketCommand),
+    /// Plan something for later, once or again and again, and read what ran.
+    #[command(subcommand)]
+    Schedule(ScheduleCommand),
     /// Read the audit log.
     #[command(subcommand)]
     Audit(AuditCommand),
@@ -1734,6 +1737,139 @@ pub enum FeatureCommand {
         /// Their names, as `feature list` shows them.
         #[arg(value_name = "FEATURE", required = true, value_parser = quiet::<Feature>())]
         features: Vec<Feature>,
+    },
+}
+
+/// `schedule` verbs.
+#[derive(Debug, Subcommand)]
+pub enum ScheduleCommand {
+    /// Show the planned tasks and the last runs.
+    List,
+    /// Plan a task: `schedule add Evening --at 2027-01-15T18:00 --zone Europe/Lisbon say Hello`.
+    Add {
+        #[command(flatten)]
+        when: TaskWhen,
+        #[command(subcommand)]
+        what: TaskArg,
+    },
+    /// Give a task another name, time and work; it runs with your rights from then.
+    Edit {
+        /// The task's id.
+        id: u64,
+        #[command(flatten)]
+        when: TaskWhen,
+        #[command(subcommand)]
+        what: TaskArg,
+    },
+    /// Let a task rest.
+    Pause {
+        /// The task's id.
+        id: u64,
+    },
+    /// Let a task go on with its next time.
+    Resume {
+        /// The task's id.
+        id: u64,
+    },
+    /// Forget a task.
+    Delete {
+        /// The task's id.
+        id: u64,
+    },
+}
+
+/// A task's name and time.
+#[derive(Debug, clap::Args)]
+pub struct TaskWhen {
+    /// What it is called.
+    pub name: String,
+    /// When it runs first, by the clock of the time zone: 2027-01-15T18:00.
+    #[arg(long, value_name = "TIME")]
+    pub at: String,
+    /// The time zone, such as Europe/Lisbon.
+    #[arg(long, value_name = "ZONE")]
+    pub zone: String,
+    /// How often it runs.
+    #[arg(long, value_enum, default_value = "once")]
+    pub repeat: RepeatArg,
+}
+
+/// How often a task runs.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum RepeatArg {
+    /// At its time alone.
+    Once,
+    /// Every day at that time.
+    Daily,
+    /// Every week on that weekday and time.
+    Weekly,
+}
+
+/// What a task does.
+#[derive(Debug, Subcommand)]
+pub enum TaskArg {
+    /// Put a line in every player's chat, or in one world's.
+    Say {
+        /// The line, quoted.
+        #[arg(value_parser = quiet::<ChatText>())]
+        text: ChatText,
+        /// Only this world's players (id or name).
+        #[arg(long)]
+        world: Option<WorldRef>,
+    },
+    /// Start a challenge.
+    Challenge {
+        /// Its key, e.g. candy_quest (`challenge show` lists the rotation).
+        key: String,
+        /// How long it runs, 1 to 120; 20 without it.
+        #[arg(long, value_name = "N")]
+        minutes: Option<u32>,
+    },
+    /// Stop the challenge.
+    ChallengeStop,
+    /// Open a PvP match.
+    Pvp {
+        /// Its mode: dm_10, dm_2, teamdm_3v3 or teamdm_5v5.
+        mode: String,
+        /// A PvP map of the dungeon archive.
+        #[arg(long, value_name = "MAP")]
+        map: Option<String>,
+        /// The kills that win, 1 to 500.
+        #[arg(long, value_name = "N")]
+        kills: Option<u32>,
+        /// The longest play, 1 to 60 minutes.
+        #[arg(long, value_name = "N")]
+        minutes: Option<u32>,
+    },
+    /// Turn PvP in a world on or off.
+    WorldPvp {
+        /// The world, by id or name.
+        world: WorldRef,
+        #[arg(value_enum, value_name = "on|off")]
+        state: OnOff,
+    },
+    /// Give every player a gift.
+    Gift {
+        /// Each stack, PREFAB or PREFAB:COUNT.
+        #[arg(required = true, value_name = "PREFAB[:COUNT]")]
+        items: Vec<String>,
+        /// Its text, the end of an `$AdHocClaim_` text.
+        #[arg(long)]
+        text: Option<String>,
+        /// The days it waits, 1 to 365.
+        #[arg(long, value_name = "DAYS")]
+        days: Option<u32>,
+    },
+    /// Open or close sign-ups.
+    SignUp {
+        #[arg(value_enum)]
+        mode: SignupArg,
+    },
+    /// Restart the server after a countdown.
+    Restart {
+        /// How long before it players are warned, at least 60; 300 without it.
+        #[arg(long, value_name = "N")]
+        seconds: Option<u32>,
     },
 }
 

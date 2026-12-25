@@ -61,6 +61,7 @@ mod names;
 pub(crate) mod news;
 mod operations;
 mod renames;
+mod schedule;
 mod site;
 mod timeline;
 mod watch;
@@ -1691,6 +1692,10 @@ impl Backend {
             Request::ApiRequests(params) => self.app_requests(params).await,
             Request::ApiRequestAnswer(params) => self.answer_app_request(actor, params).await,
             Request::ApiAppVerify(params) => self.verify_app(actor, params).await,
+            Request::ScheduleList => self.schedule().await,
+            Request::ScheduleSave(params) => self.save_task(actor, params).await,
+            Request::SchedulePause(params) => self.pause_task(actor, params).await,
+            Request::ScheduleDelete(params) => self.delete_task(actor, params).await,
             Request::AppealsList(params) => self.appeals(params).await,
             Request::AppealsAnswer(params) => self.answer_appeal(actor, params).await,
             Request::AccountTimeline(params) => self.timeline(params).await,
@@ -3750,6 +3755,25 @@ impl Backend {
     }
 }
 
+impl Backend {
+    /// Runs `request`, or keeps it until a second admin agrees when it needs one.
+    pub(crate) async fn run_or_wait(
+        &self,
+        actor: Actor,
+        request: Request,
+    ) -> Result<Value, AdminError> {
+        if let Actor::Person { id, .. } = actor
+            && libretrv_admin::needs_second(&request)
+            && self
+                .store(|store| Ok(store.admins().second_asked()?))
+                .await?
+        {
+            return Err(self.ask_second(actor, id, &request).await?);
+        }
+        self.dispatch(actor, request).await
+    }
+}
+
 impl AdminBackend for Backend {
     async fn handle(
         &self,
@@ -3760,15 +3784,7 @@ impl AdminBackend for Backend {
         if let Request::ApprovalsAgree(params) = request {
             return self.approval_agreed(actor, params).await;
         }
-        if let Actor::Person { id, .. } = actor
-            && libretrv_admin::needs_second(&request)
-            && self
-                .store(|store| Ok(store.admins().second_asked()?))
-                .await?
-        {
-            return Err(self.ask_second(actor, id, &request).await?);
-        }
-        self.dispatch(actor, request).await
+        self.run_or_wait(actor, request).await
     }
 
     async fn person(&self, login: String) -> Result<libretrv_admin::Person, AdminError> {

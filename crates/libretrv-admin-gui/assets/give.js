@@ -256,7 +256,7 @@ export function productSpec(at) {
   });
 }
 
-const LINES = [
+export const LINES = [
   ['GiftFromTrove', 'A gift from Trove'], ['ThankYouForYourPatience', 'Thank you for your patience'], ['ApologyForTheBugs', 'Sorry for the bugs'],
   ['Enjoy', 'Enjoy'], ['GiftFromOperationsTeam', 'A gift from the operations team'], ['SpecialCampaignItem', 'A special campaign item'],
 ];
@@ -287,7 +287,7 @@ export function readySpec(at) {
 const STACKS_MAX = 10;
 
 // The items of one gift, each with its count.
-function stacks() {
+export function stacks(given = [{}]) {
   const list = el('div', { class: 'stat-rows' });
   const rows = [];
   const more = el('button', { type: 'button', class: 'quiet', onclick: () => add().item.focus() }, 'Add another item');
@@ -295,9 +295,9 @@ function stacks() {
     more.hidden = rows.length >= STACKS_MAX;
     rows.forEach((row) => { row.away.disabled = rows.length === 1; });
   };
-  const add = () => {
-    const item = field({ name: 'item', type: 'item', label: 'Item' });
-    const count = field({ name: 'count', type: 'int', label: 'How many', value: 1, min: 1, max: META.limits.grant_max });
+  const add = (stack = {}) => {
+    const item = field({ name: 'item', type: 'item', label: 'Item', value: stack.item });
+    const count = field({ name: 'count', type: 'int', label: 'How many', value: stack.count || 1, min: 1, max: META.limits.grant_max });
     for (const part of [item, count]) part.node.querySelector('label').className = 'unseen';
     item.node.querySelector('.chosen').hidden = true;
     const row = { item, count };
@@ -312,7 +312,7 @@ function stacks() {
     settle();
     return row;
   };
-  add();
+  given.forEach(add);
   const node = el('div', { class: 'field item' }, el('label', { for: list.querySelector('input').id }, 'Items and how many of each'), list, el('div', {}, more));
   return { node, read: () => {
     let wrong = null;

@@ -534,7 +534,7 @@ api:
 # `trvctl feature on` and `off` switch them over this while trvd runs, as the admin page's Server > Features does.
 # name_change, devices, device_mails, data_download, account_deletion, themes, launcher_account, bug_reports,
 # mod_bans, discord_bot, appeals, app_requests, charts, money_watch, timeline, news,
-# calendar, leaderboards, winners, profiles, club_pages, market, status, load_test
+# calendar, leaderboards, winners, profiles, club_pages, market, status, load_test, scheduler
 features: []
 
 # The front page at auth.public_url, for a visitor who is not signed in.

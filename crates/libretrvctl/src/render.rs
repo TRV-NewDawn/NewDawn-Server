@@ -2748,6 +2748,69 @@ pub(crate) fn bug(out: &mut dyn Write, bug: &libretrv_admin::results::BugReport)
     Ok(())
 }
 
+/// The `schedule` verbs.
+pub(crate) fn schedule(
+    out: &mut dyn Write,
+    schedule: &libretrv_admin::schedule::Schedule,
+) -> io::Result<()> {
+    use libretrv_admin::schedule::{Repeat, RunOutcome};
+    if schedule.tasks.is_empty() {
+        writeln!(out, "nothing is planned")?;
+    } else {
+        let header = [
+            "ID", "NAME", "DOES", "WITH", "NEXT", "ZONE", "REPEATS", "RIGHTS OF",
+        ];
+        let mut table = Table::new(header).right_aligned(&[0]);
+        for task in &schedule.tasks {
+            table.row([
+                task.id.to_string(),
+                task.name.clone(),
+                task.method.clone(),
+                task.params.to_string(),
+                match (&task.next_there, task.paused) {
+                    (Some(next), _) => next.clone(),
+                    (None, true) => "paused".to_owned(),
+                    (None, false) => "over".to_owned(),
+                },
+                task.zone.clone(),
+                match task.repeat {
+                    Repeat::Once => "no",
+                    Repeat::Daily => "daily",
+                    Repeat::Weekly => "weekly",
+                }
+                .to_owned(),
+                task.author.clone(),
+            ]);
+        }
+        table.write(out)?;
+    }
+    if schedule.log.is_empty() {
+        return Ok(());
+    }
+    writeln!(out)?;
+    let mut table = Table::new(["DUE (UTC)", "TASK", "DOES", "CAME OF IT"]);
+    for run in &schedule.log {
+        let outcome = match run.outcome {
+            RunOutcome::Ran => "ran",
+            RunOutcome::Waiting => "waits for a second admin",
+            RunOutcome::Failed => "failed",
+            RunOutcome::Skipped => "skipped",
+            RunOutcome::Unknown => "not known, the server stopped",
+        };
+        table.row([
+            run.due.to_string(),
+            run.name.clone(),
+            run.method.clone(),
+            if run.why.is_empty() {
+                outcome.to_owned()
+            } else {
+                format!("{outcome}: {}", run.why)
+            },
+        ]);
+    }
+    table.write(out)
+}
+
 /// `mod appeals`.
 pub(crate) fn appeals(
     out: &mut dyn Write,

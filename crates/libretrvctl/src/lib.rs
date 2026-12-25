@@ -53,8 +53,8 @@ use cli::{
     DungeonCommand, FeatureCommand, GardenCommand, GearCommand, GemCommand, GoldenThreadCommand,
     ImportCommand, IncludeArg, InviteCommand, ItemCommand, LevelCommand, ListingStateArg,
     MailCommand, MarketCommand, MasteryCommand, MetricsCommand, MobCommand, ModCommand,
-    MuteChannelArg, OnOff, PuppetCommand, PvpCommand, RedeemCommand, RestedCommand, RoleArg,
-    SecurityArg, ServerCommand, SignupArg, StoreCommand, TelemetryCommand, TitlesCommand,
+    MuteChannelArg, OnOff, PuppetCommand, PvpCommand, RedeemCommand, RepeatArg, RestedCommand,
+    RoleArg, ScheduleCommand, SecurityArg, ServerCommand, SignupArg, StoreCommand, TaskArg, TaskWhen, TelemetryCommand, TitlesCommand,
     TomeCommand, TradeCommand, WalletCommand, WorldCommand, XpCommand,
 };
 
@@ -393,6 +393,95 @@ fn feature_request(verb: FeatureCommand) -> Request {
         FeatureCommand::List => Request::FeatureList,
         FeatureCommand::On { features } => set(true, features),
         FeatureCommand::Off { features } => set(false, features),
+    }
+}
+
+/// The request of a `schedule` verb.
+fn schedule_request(verb: ScheduleCommand) -> Result<Request, Failure> {
+    use libretrv_admin::schedule::{ScheduleDeleteParams, SchedulePauseParams};
+    Ok(match verb {
+        ScheduleCommand::List => Request::ScheduleList,
+        ScheduleCommand::Add { when, what } => task_request(None, when, what)?,
+        ScheduleCommand::Edit { id, when, what } => task_request(Some(id), when, what)?,
+        ScheduleCommand::Pause { id } => {
+            Request::SchedulePause(SchedulePauseParams { id, paused: true })
+        }
+        ScheduleCommand::Resume { id } => {
+            Request::SchedulePause(SchedulePauseParams { id, paused: false })
+        }
+        ScheduleCommand::Delete { id } => Request::ScheduleDelete(ScheduleDeleteParams { id }),
+    })
+}
+
+fn task_request(id: Option<u64>, when: TaskWhen, what: TaskArg) -> Result<Request, Failure> {
+    use libretrv_admin::schedule::{Repeat, ScheduleSaveParams};
+    let request = match what {
+        TaskArg::Say { text, world } => {
+            Request::ServerSay(libretrv_admin::ServerSayParams { text, world })
+        }
+        TaskArg::Challenge { key, minutes } => {
+            Request::ChallengeStart(libretrv_admin::ChallengeStartParams { key, minutes })
+        }
+        TaskArg::ChallengeStop => Request::ChallengeStop,
+        TaskArg::Pvp {
+            mode,
+            map,
+            kills,
+            minutes,
+        } => Request::PvpOpen(libretrv_admin::PvpOpenParams {
+            mode,
+            map,
+            kills,
+            minutes,
+        }),
+        TaskArg::WorldPvp { world, state } => Request::WorldPvp(libretrv_admin::WorldPvpParams {
+            world,
+            enabled: state == OnOff::On,
+        }),
+        TaskArg::Gift { items, text, days } => {
+            Request::ClaimsGrantAll(libretrv_admin::operations::GrantAllParams {
+                items: items
+                    .iter()
+                    .map(|stack| stack_arg(stack))
+                    .collect::<Result<_, _>>()?,
+                text,
+                days,
+            })
+        }
+        TaskArg::SignUp { mode } => Request::AuthSignup(libretrv_admin::AuthSignupParams {
+            mode: Some(signup_mode(mode)),
+            approval: None,
+            web: None,
+        }),
+        TaskArg::Restart { seconds } => Request::ServerShutdown(libretrv_admin::ShutdownParams {
+            seconds,
+            restart: true,
+            cancel: false,
+        }),
+    };
+    let method = request.method().to_owned();
+    let mut wire =
+        serde_json::to_value(&request).map_err(|error| Failure::Usage(error.to_string()))?;
+    Ok(Request::ScheduleSave(ScheduleSaveParams {
+        id,
+        name: when.name,
+        at: when.at,
+        zone: when.zone,
+        repeat: match when.repeat {
+            RepeatArg::Once => Repeat::Once,
+            RepeatArg::Daily => Repeat::Daily,
+            RepeatArg::Weekly => Repeat::Weekly,
+        },
+        method,
+        params: wire.get_mut("params").map(serde_json::Value::take),
+    }))
+}
+
+fn signup_mode(mode: SignupArg) -> libretrv_admin::SignupMode {
+    match mode {
+        SignupArg::Open => libretrv_admin::SignupMode::Open,
+        SignupArg::Invite => libretrv_admin::SignupMode::Invite,
+        SignupArg::Off => libretrv_admin::SignupMode::Off,
     }
 }
 
@@ -1016,11 +1105,7 @@ fn plan(command: Command) -> Result<Plan, Failure> {
             approval,
             web,
         }) => Request::AuthSignup(libretrv_admin::AuthSignupParams {
-            mode: Some(match mode {
-                SignupArg::Open => libretrv_admin::SignupMode::Open,
-                SignupArg::Invite => libretrv_admin::SignupMode::Invite,
-                SignupArg::Off => libretrv_admin::SignupMode::Off,
-            }),
+            mode: Some(signup_mode(mode)),
             approval: approval.map(|state| state == OnOff::On),
             web: web.map(|state| state == OnOff::On),
         }),
@@ -1029,6 +1114,7 @@ fn plan(command: Command) -> Result<Plan, Failure> {
         }
         Command::Admin(verb) => admin_request(verb),
         Command::Feature(verb) => feature_request(verb),
+        Command::Schedule(verb) => schedule_request(verb)?,
         Command::Api(verb) => api_request(verb)?,
         Command::Invite(InviteCommand::Create {
             uses,
@@ -2440,6 +2526,10 @@ fn print_result(
             show(out, err, value, render::account_email)
         }
         Request::FeatureList | Request::FeatureSet(_) => show(out, err, value, render::features),
+        Request::ScheduleList
+        | Request::ScheduleSave(_)
+        | Request::SchedulePause(_)
+        | Request::ScheduleDelete(_) => show(out, err, value, render::schedule),
         Request::ApiStatus | Request::ApiSet(_) => show(out, err, value, render::api_status),
         Request::ApiAppAdd(_) | Request::ApiAppSecret(_) => {
             show(out, err, value, render::api_app_issued)
