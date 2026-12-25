@@ -151,18 +151,21 @@ impl Backend {
         let list = self
             .store(move |store| {
                 let mut list = kept(store)?;
-                let note = change(&mut list)?;
+                let note = match change(&mut list) {
+                    Ok(note) => note,
+                    Err(refused) => return Ok(Err(refused)),
+                };
                 let json = serde_json::to_string(&list)
-                    .map_err(|error| AdminError::internal(error.to_string()))?;
+                    .map_err(|error| StoreError::InvalidInput(error.to_string()))?;
                 if json.chars().count() > BANNED_MODS_MAX {
-                    return Err(AdminError::invalid_state("the list is full"));
+                    return Ok(Err(AdminError::invalid_state("the list is full")));
                 }
                 let json = (!list.is_empty()).then_some(json);
                 let mut store = store.moderation();
                 store.set_banned_mods(actor, action, &note, json.as_deref())?;
-                Ok(list)
+                Ok(Ok(list))
             })
-            .await?;
+            .await??;
         moderation.set_site(|site| site.banned_mods = Arc::new(list));
         self.banned_mods()
     }
