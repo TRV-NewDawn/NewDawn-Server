@@ -20,6 +20,15 @@ pub enum Actor {
         /// Peer process id.
         pid: u32,
     },
+    /// A person of [`crate::Admins`], through the admin panel, whose process `uid`/`pid` are.
+    Person {
+        /// The admin's row id.
+        id: i64,
+        /// Peer user id.
+        uid: u32,
+        /// Peer process id.
+        pid: u32,
+    },
     /// trvd itself (relay staging, the automatic first import, housekeeping).
     Server {
         /// trvd's process id.
@@ -37,27 +46,34 @@ impl Actor {
 
     /// Whether this actor is an admin.
     pub fn is_admin(self) -> bool {
-        matches!(self, Actor::Admin { .. })
+        matches!(self, Actor::Admin { .. } | Actor::Person { .. })
     }
 
     /// Value of the `actor_kind` column.
     pub fn kind_str(self) -> &'static str {
         match self {
-            Actor::Admin { .. } => "admin",
+            Actor::Admin { .. } | Actor::Person { .. } => "admin",
             Actor::Server { .. } => "server",
         }
     }
 
     fn uid(self) -> Option<u32> {
         match self {
-            Actor::Admin { uid, .. } => Some(uid),
+            Actor::Admin { uid, .. } | Actor::Person { uid, .. } => Some(uid),
             Actor::Server { .. } => None,
         }
     }
 
     fn pid(self) -> u32 {
         match self {
-            Actor::Admin { pid, .. } | Actor::Server { pid } => pid,
+            Actor::Admin { pid, .. } | Actor::Person { pid, .. } | Actor::Server { pid } => pid,
+        }
+    }
+
+    fn person(self) -> Option<i64> {
+        match self {
+            Actor::Person { id, .. } => Some(id),
+            Actor::Admin { .. } | Actor::Server { .. } => None,
         }
     }
 }
@@ -66,6 +82,9 @@ impl fmt::Display for Actor {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Actor::Admin { uid, pid } => write!(f, "admin(uid={uid}, pid={pid})"),
+            Actor::Person { id, uid, pid } => {
+                write!(f, "admin(id={id}, uid={uid}, pid={pid})")
+            }
             Actor::Server { pid } => write!(f, "server(pid={pid})"),
         }
     }
@@ -95,6 +114,8 @@ pub struct AuditEntry {
     pub ts: OffsetDateTime,
     /// Who performed the action.
     pub actor: Actor,
+    /// The name of an [`Actor::Person`], as it is now.
+    pub admin: Option<String>,
     /// Dotted action name.
     pub action: String,
     /// Target, by local id.
@@ -115,8 +136,8 @@ pub(crate) fn append(conn: &Connection, actor: Actor, record: &AuditRecord<'_>) 
         ));
     }
     conn.prepare_cached(
-        "INSERT INTO audit_log (ts, actor_kind, actor_uid, actor_pid, action, target, before_hash, after_hash, note)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)",
+        "INSERT INTO audit_log (ts, actor_kind, actor_uid, actor_pid, action, target, before_hash, after_hash, note, admin_id)
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)",
     )?
     .execute(params![
             Ts(ts::now()),
@@ -128,6 +149,7 @@ pub(crate) fn append(conn: &Connection, actor: Actor, record: &AuditRecord<'_>) 
             record.before_hash,
             record.after_hash,
             record.note,
+            actor.person(),
         ],
     )?;
     Ok(conn.last_insert_rowid())
@@ -154,9 +176,10 @@ fn entry_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AuditEntry> {
     let kind: String = row.get(2)?;
     let uid: Option<u32> = row.get(3)?;
     let pid: u32 = row.get(4)?;
-    let actor = match (kind.as_str(), uid) {
-        ("admin", Some(uid)) => Actor::Admin { uid, pid },
-        ("server", None) => Actor::Server { pid },
+    let actor = match (kind.as_str(), uid, row.get(10)?) {
+        ("admin", Some(uid), None) => Actor::Admin { uid, pid },
+        ("admin", Some(uid), Some(id)) => Actor::Person { id, uid, pid },
+        ("server", None, None) => Actor::Server { pid },
         _ => {
             return Err(rusqlite::Error::FromSqlConversionFailure(
                 2,
@@ -173,6 +196,7 @@ fn entry_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AuditEntry> {
         id: row.get(0)?,
         ts: row.get::<_, Ts>(1)?.0,
         actor,
+        admin: row.get(11)?,
         action: row.get(5)?,
         target: row.get(6)?,
         before_hash: row.get(7)?,
@@ -198,10 +222,11 @@ impl Audit<'_> {
     pub fn tail(&self, n: usize, action_prefix: Option<&str>) -> Result<Vec<AuditEntry>> {
         let limit = i64::try_from(n).unwrap_or(i64::MAX);
         let mut stmt = self.store.conn.prepare(
-            "SELECT id, ts, actor_kind, actor_uid, actor_pid, action, target, before_hash, after_hash, note
-             FROM audit_log
-             WHERE ?1 IS NULL OR substr(action, 1, length(?1)) = ?1
-             ORDER BY id DESC
+            "SELECT l.id, l.ts, l.actor_kind, l.actor_uid, l.actor_pid, l.action, l.target,
+                    l.before_hash, l.after_hash, l.note, l.admin_id, a.name
+             FROM audit_log l LEFT JOIN admins a ON a.id = l.admin_id
+             WHERE ?1 IS NULL OR substr(l.action, 1, length(?1)) = ?1
+             ORDER BY l.id DESC
              LIMIT ?2",
         )?;
         let mut entries = stmt

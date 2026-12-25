@@ -1739,6 +1739,9 @@ pub struct AuditEntry {
     pub actor_uid: u32,
     /// pid of the admin process, when known.
     pub actor_pid: Option<i32>,
+    /// The name of the admin it was done by, when the panel named one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actor_name: Option<String>,
     /// What was done, usually the method name (e.g. `import.apply`).
     pub action: String,
     /// What it was done to, by local id or name (e.g. `#3`, `hub`); never a Glyph id or email.
@@ -2716,6 +2719,31 @@ pub struct RoleInfo {
     pub role: crate::access::Role,
     /// The methods it may call, in [`crate::METHODS`]'s order.
     pub methods: Vec<String>,
+    /// The person the request was for, whose own role narrows the methods.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<crate::access::Person>,
+}
+
+/// An admin of the panel: result of `admins.add`, `admins.set` and `admins.remove`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdminInfo {
+    /// Their id.
+    pub id: u64,
+    /// The name the panel's proxy signs them in under.
+    pub login: String,
+    /// The name the audit log shows.
+    pub name: String,
+    /// What they may do.
+    pub role: crate::access::PersonRole,
+    /// When they were added.
+    pub added_at: Timestamp,
+}
+
+/// Result of `admins.list`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdminsReport {
+    /// The admins, the first added first.
+    pub admins: Vec<AdminInfo>,
 }
 
 /// A note on an account.

@@ -105,6 +105,7 @@ a:hover { text-decoration: underline; text-underline-offset: 3px; }
 #more-button { display: none; }
 .rail-foot { margin-top: auto; padding-top: 16px; }
 .rail-foot p { padding: 8px 12px 0; font-size: 13px; color: var(--board-2); }
+.rail-foot .who { display: block; }
 .rail-foot p.bad { color: var(--lamp); }
 
 /* The stage */

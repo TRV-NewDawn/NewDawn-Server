@@ -8,6 +8,8 @@ export let META = null;
 // moderation ones on the moderator socket.
 let allowed = null;
 export let role = 'admin';
+// The person this page acts for, {id, name, role}; null when its proxy names nobody.
+export let me = null;
 
 export function can(method) {
   return !allowed || allowed.has(method);
@@ -987,5 +989,6 @@ export async function begin() {
   if (reply.ok) {
     allowed = new Set(reply.result.methods);
     role = reply.result.role;
-  }
+    me = reply.result.person || null;
+  } else if (reply.error.category === 'forbidden') throw new Error(sentence(reply.error.message));
 }

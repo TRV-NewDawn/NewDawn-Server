@@ -275,6 +275,9 @@ pub enum SiteSetting {
     ApiOff,
     /// `"1"` while accounts may ask for a code after their password.
     TwoFactor,
+    /// `"1"` while the gravest actions wait for a second admin ([`crate::Admins::ask_second`],
+    /// which alone may set it).
+    SecondAdmin,
 }
 
 /// A secret of the site settings. No list, log or export holds its value.
@@ -302,7 +305,7 @@ const SITE_VALUE_MAX: usize = 2000;
 pub const ADDRESS_MAX: usize = 300;
 
 impl SiteSetting {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             Self::Notice => "notice",
             Self::Banner => "banner",
@@ -314,6 +317,7 @@ impl SiteSetting {
             Self::Api => "api",
             Self::ApiOff => "api_off",
             Self::TwoFactor => "two_factor",
+            Self::SecondAdmin => "second_admin",
         }
     }
 
@@ -327,6 +331,7 @@ impl SiteSetting {
             Self::WebSignup => "auth.signup_web",
             Self::Api | Self::ApiOff => "api.set",
             Self::TwoFactor => "auth.two_factor",
+            Self::SecondAdmin => "admins.second",
         }
     }
 
@@ -353,7 +358,8 @@ impl SiteSetting {
             | Self::WebSignup
             | Self::Api
             | Self::ApiOff
-            | Self::TwoFactor => check_text("a site setting", value, SITE_VALUE_MAX),
+            | Self::TwoFactor
+            | Self::SecondAdmin => check_text("a site setting", value, SITE_VALUE_MAX),
         }
     }
 }

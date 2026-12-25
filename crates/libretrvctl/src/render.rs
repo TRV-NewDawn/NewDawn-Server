@@ -1771,14 +1771,17 @@ pub(crate) fn audit(out: &mut dyn Write, entries: &[AuditEntry]) -> io::Result<(
     if entries.is_empty() {
         return writeln!(out, "no audit entries");
     }
-    let mut table = Table::new(["ID", "TIME", "UID", "PID", "ACTION", "TARGET", "NOTE"])
-        .right_aligned(&[0, 2, 3]);
+    let mut table = Table::new([
+        "ID", "TIME", "UID", "PID", "ADMIN", "ACTION", "TARGET", "NOTE",
+    ])
+    .right_aligned(&[0, 2, 3]);
     for entry in entries {
         table.row([
             entry.id.to_string(),
             entry.ts.to_string(),
             entry.actor_uid.to_string(),
             or_dash(entry.actor_pid),
+            or_dash(entry.actor_name.as_deref()),
             entry.action.clone(),
             or_dash(entry.target.as_deref()),
             or_dash(entry.note.as_deref()),
@@ -2130,6 +2133,27 @@ pub(crate) fn lifted(
     lifted: &libretrv_admin::results::Lifted,
 ) -> io::Result<()> {
     writeln!(out, "account {}: {} lifted", lifted.account, lifted.lifted)
+}
+
+/// `admin`.
+pub(crate) fn admins(
+    out: &mut dyn Write,
+    admins: &[libretrv_admin::results::AdminInfo],
+) -> io::Result<()> {
+    if admins.is_empty() {
+        return writeln!(out, "no admins; the panel names nobody");
+    }
+    let mut table = Table::new(["ID", "NAME", "SIGNS IN AS", "ROLE", "ADDED"]).right_aligned(&[0]);
+    for admin in admins {
+        table.row([
+            admin.id.to_string(),
+            clean(&admin.name),
+            clean(&admin.login),
+            admin.role.as_str().to_owned(),
+            admin.added_at.to_string(),
+        ]);
+    }
+    table.write(out)
 }
 
 /// `mod in-force` and `mod lift`.

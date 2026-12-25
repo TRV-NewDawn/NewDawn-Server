@@ -160,7 +160,7 @@ impl Backend {
         let now = OffsetDateTime::now_utc();
         let ends_at = minutes.map(|minutes| now + time::Duration::minutes(i64::from(minutes)));
         let channel = channel.map(mute_channel);
-        let author = self.author(actor);
+        let author = self.author(actor).await?;
         let (glyph, sanction) = self
             .store(move |store| {
                 let glyph = existing(store, id)?.glyph_account_id().parse::<u64>().ok();
@@ -486,7 +486,7 @@ impl Backend {
         let world = session.assignment().world;
         let custom = params.line.as_ref().map(|line| line.as_str().to_owned());
         let reason = custom.clone().unwrap_or_else(|| "kicked".to_owned());
-        let author = self.author(actor);
+        let author = self.author(actor).await?;
         let (account, row, world_name) = self
             .store(move |store| {
                 let account = label_of(store, id)?;

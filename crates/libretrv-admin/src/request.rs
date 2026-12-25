@@ -5,6 +5,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::access::PersonRole;
 use crate::api::{ApiAppAddParams, ApiAppParams, ApiAppSwitchParams, ApiSetParams};
 use crate::grants::{GearType, GemAbility, GemElement, GemSize, StatGiven};
 use crate::types::{
@@ -114,7 +115,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 167] = [
+pub const METHODS: [&str; 171] = [
     "status",
     "server.metrics",
     "server.net",
@@ -282,10 +283,15 @@ pub const METHODS: [&str; 167] = [
     "player.command",
     "sanctions.list",
     "sanctions.lift",
+    "admins.list",
+    "admins.add",
+    "admins.set",
+    "admins.remove",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 22] = [
+const PARAMLESS: [&str; 23] = [
+    "admins.list",
     "sanctions.list",
     "status",
     "api.status",
@@ -1041,6 +1047,22 @@ pub enum Request {
     /// [`CommandReply`](crate::results::CommandReply).
     #[serde(rename = "player.command")]
     PlayerCommand(PlayerCommandParams),
+    /// `admins.remove`: take someone's way into the admin panel; returns
+    /// [`AdminInfo`](crate::results::AdminInfo). There is always an owner.
+    #[serde(rename = "admins.remove")]
+    AdminsRemove(AdminParams),
+    /// `admins.set`: change an admin's name or role; returns
+    /// [`AdminInfo`](crate::results::AdminInfo). There is always an owner.
+    #[serde(rename = "admins.set")]
+    AdminsSet(AdminSetParams),
+    /// `admins.add`: let someone use the admin panel in their own name; returns
+    /// [`AdminInfo`](crate::results::AdminInfo). The first must be an owner.
+    #[serde(rename = "admins.add")]
+    AdminsAdd(AdminAddParams),
+    /// `admins.list`: the people who may use the admin panel; returns
+    /// [`AdminsReport`](crate::results::AdminsReport).
+    #[serde(rename = "admins.list")]
+    AdminsList,
     /// `sanctions.lift`: end one ban, mute or trade block; returns
     /// [`SanctionInfo`](crate::results::SanctionInfo).
     #[serde(rename = "sanctions.lift")]
@@ -1079,6 +1101,40 @@ pub struct DenyParams {
     /// Minutes it lasts, 1 to [`SANCTION_MINUTES_MAX`]; for good when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minutes: Option<u32>,
+}
+
+/// Parameters of `admins.add`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdminAddParams {
+    /// The name the panel's proxy signs them in under.
+    pub login: String,
+    /// The name the audit log shows.
+    pub name: String,
+    /// What they may do.
+    pub role: PersonRole,
+}
+
+/// Parameters of `admins.set`: what changes; at least one.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdminSetParams {
+    /// The admin's id (`admins.list`).
+    pub id: u64,
+    /// The name the audit log shows; unchanged when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub name: Option<String>,
+    /// What they may do; unchanged when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub role: Option<PersonRole>,
+}
+
+/// Parameters of `admins.remove`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdminParams {
+    /// The admin's id (`admins.list`).
+    pub id: u64,
 }
 
 /// Parameters of `sanctions.lift`.
@@ -3436,6 +3492,10 @@ impl Request {
             Self::AccessUndeny(_) => "access.undeny",
             Self::AccessDenied(_) => "access.denied",
             Self::PlayerCommand(_) => "player.command",
+            Self::AdminsRemove(_) => "admins.remove",
+            Self::AdminsSet(_) => "admins.set",
+            Self::AdminsAdd(_) => "admins.add",
+            Self::AdminsList => "admins.list",
             Self::SanctionsLift(_) => "sanctions.lift",
             Self::SanctionsList => "sanctions.list",
         }
@@ -3501,6 +3561,7 @@ impl Request {
             | Self::AccountEmail(_)
             | Self::AuthSessions(_)
             | Self::SanctionsList
+            | Self::AdminsList
             | Self::InviteList => false,
             Self::ImportApply(params) => !params.dry_run,
             Self::GearRestat(params) => params.apply,
@@ -3612,6 +3673,9 @@ impl Request {
             | Self::AccessDeny(_)
             | Self::AccessUndeny(_)
             | Self::SanctionsLift(_)
+            | Self::AdminsAdd(_)
+            | Self::AdminsSet(_)
+            | Self::AdminsRemove(_)
             | Self::PlayerCommand(_) => true,
         }
     }
@@ -3656,6 +3720,9 @@ impl Request {
                 InvalidValue::new("a command line starts with '!' (!help lists them)"),
             ),
             Self::ReportsResolve(params) => check_reason("outcome", &params.outcome),
+            Self::AdminsSet(params) if params.name.is_none() && params.role.is_none() => {
+                Err(InvalidValue::new("admins.set takes a name or a role"))
+            }
             Self::WatchList(WatchListParams { days, .. })
             | Self::WatchShow(WatchShowParams { days, .. })
             | Self::WatchGains(WatchGainsParams { days, .. })
@@ -5270,6 +5337,27 @@ mod tests {
                 json!({"method": "player.command", "params": {"account": 3, "line": "!pickup"}}),
             ),
             (
+                Request::AdminsRemove(AdminParams { id: 2 }),
+                json!({"method": "admins.remove", "params": {"id": 2}}),
+            ),
+            (
+                Request::AdminsSet(AdminSetParams {
+                    id: 2,
+                    name: None,
+                    role: Some(PersonRole::ReadOnly),
+                }),
+                json!({"method": "admins.set", "params": {"id": 2, "role": "read_only"}}),
+            ),
+            (
+                Request::AdminsAdd(AdminAddParams {
+                    login: "rick".to_owned(),
+                    name: "Rick".to_owned(),
+                    role: PersonRole::EventHost,
+                }),
+                json!({"method": "admins.add", "params": {"login": "rick", "name": "Rick", "role": "event_host"}}),
+            ),
+            (Request::AdminsList, json!({"method": "admins.list"})),
+            (
                 Request::SanctionsLift(SanctionLiftParams { id: 5 }),
                 json!({"method": "sanctions.lift", "params": {"id": 5}}),
             ),
@@ -5295,13 +5383,13 @@ mod tests {
                 "{method}"
             );
 
-            let line = encode_request(41, request).unwrap();
+            let line = encode_request(41, None, request).unwrap();
             assert!(line.ends_with(b"\n"));
             let mut on_wire: Value = serde_json::from_slice(&line).unwrap();
             assert_eq!(on_wire["id"], json!(41));
             on_wire.as_object_mut().unwrap().remove("id");
             assert_eq!(&on_wire, expected, "{method}");
-            assert_eq!(decode_request(&line).unwrap(), (41, request.clone()));
+            assert_eq!(decode_request(&line).unwrap(), (41, None, request.clone()));
 
             assert_eq!(
                 expected.get("params").is_none(),
@@ -5531,6 +5619,9 @@ mod tests {
             "access.deny",
             "access.undeny",
             "sanctions.lift",
+            "admins.add",
+            "admins.set",
+            "admins.remove",
             "player.command",
         ]
         .into_iter()
@@ -6158,8 +6249,8 @@ mod tests {
             );
             let request = act(action.clone());
             assert!(request.validate().is_ok(), "{kind}");
-            let line = encode_request(7, &request).unwrap();
-            assert_eq!(decode_request(&line).unwrap(), (7, request));
+            let line = encode_request(7, None, &request).unwrap();
+            assert_eq!(decode_request(&line).unwrap(), (7, None, request));
             assert!(names.insert(kind), "{kind} sampled twice");
         }
         assert_eq!(names.len(), 25, "every action is sampled");

@@ -71,6 +71,135 @@ impl Role {
     }
 }
 
+/// What a person of trvd's list of admins may do, through the admin panel; no more than their
+/// panel's own [`Role`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PersonRole {
+    /// Every method.
+    Owner,
+    /// Every method but [`OWNER_METHODS`].
+    Admin,
+    /// The methods of [`MODERATOR_METHODS`] alone.
+    Moderator,
+    /// The methods of [`EVENT_HOST_METHODS`] alone.
+    EventHost,
+    /// The methods of [`READ_ONLY_METHODS`] alone.
+    ReadOnly,
+}
+
+/// What only an owner may do.
+pub const OWNER_METHODS: [&str; 3] = ["admins.add", "admins.set", "admins.remove"];
+
+/// What an event host may do: open events, talk to everyone, bring creatures, and move players to
+/// where it happens. They give nothing.
+pub const EVENT_HOST_METHODS: [&str; 22] = [
+    "status",
+    "admin.role",
+    "account.list",
+    "world.list",
+    "world.tp",
+    "player.where",
+    "server.state",
+    "server.say",
+    "server.motd",
+    "challenge.show",
+    "challenge.start",
+    "challenge.stop",
+    "pvp.show",
+    "pvp.open",
+    "world.pvp",
+    "mob.list",
+    "mob.spawn",
+    "mob.titan",
+    "mob.kill",
+    "mob.despawn",
+    "boards.show",
+    "name.search",
+];
+
+/// What one may do who only looks: nothing that changes anything, and nothing that shows mail
+/// addresses, internet addresses, logins or everything of an account at once.
+pub const READ_ONLY_METHODS: [&str; 42] = [
+    "status",
+    "admin.role",
+    "account.list",
+    "account.record",
+    "account.sanctions",
+    "account.snapshots",
+    "sanctions.list",
+    "reports.list",
+    "watch.list",
+    "watch.show",
+    "watch.gains",
+    "player.where",
+    "audit.tail",
+    "trade.list",
+    "trade.history",
+    "market.list",
+    "economy.flow",
+    "inventory.list",
+    "claims.list",
+    "collection.list",
+    "progression.show",
+    "badges.list",
+    "titles.list",
+    "adventures.show",
+    "goldenthread.show",
+    "garden.list",
+    "metrics.show",
+    "world.list",
+    "world.areas",
+    "club.list",
+    "club.show",
+    "club.detached",
+    "challenge.show",
+    "pvp.show",
+    "boards.show",
+    "server.state",
+    "server.metrics",
+    "server.net",
+    "telemetry.report",
+    "item.search",
+    "name.search",
+    "mob.list",
+];
+
+impl PersonRole {
+    /// Whether this role may call `method`.
+    pub fn allows(self, method: &str) -> bool {
+        match self {
+            Self::Owner => true,
+            Self::Admin => !OWNER_METHODS.contains(&method),
+            Self::Moderator => MODERATOR_METHODS.contains(&method),
+            Self::EventHost => EVENT_HOST_METHODS.contains(&method),
+            Self::ReadOnly => READ_ONLY_METHODS.contains(&method),
+        }
+    }
+
+    /// Its name, as written.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Owner => "owner",
+            Self::Admin => "admin",
+            Self::Moderator => "moderator",
+            Self::EventHost => "event_host",
+            Self::ReadOnly => "read_only",
+        }
+    }
+}
+
+/// A person who acts through the admin panel, from trvd's list of admins.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Person {
+    /// Their id in the list.
+    pub id: u64,
+    /// Their name, as the audit log shows it.
+    pub name: String,
+    /// What they may do.
+    pub role: PersonRole,
+}
+
 /// Access rule for an admin endpoint: root, the daemon's own uid, and members of its groups (the
 /// admin socket's `trvd-admin`; the moderator socket's `trvd-mod`, beside the admin group), each
 /// with the policy's [`Role`].
@@ -277,6 +406,7 @@ mod tests {
             uid,
             gid,
             pid: Some(4242),
+            person: None,
         }
     }
 
@@ -379,12 +509,50 @@ mod tests {
         );
     }
 
+    #[test]
+    fn a_persons_role_lists_methods() {
+        for list in [
+            &OWNER_METHODS[..],
+            &EVENT_HOST_METHODS[..],
+            &READ_ONLY_METHODS[..],
+        ] {
+            for method in list {
+                assert!(crate::METHODS.contains(method), "{method}");
+            }
+        }
+        assert!(PersonRole::Owner.allows("admins.add"));
+        assert!(!PersonRole::Admin.allows("admins.add") && PersonRole::Admin.allows("admins.list"));
+        assert!(PersonRole::Admin.allows("account.delete"));
+        for lower in [
+            PersonRole::Moderator,
+            PersonRole::EventHost,
+            PersonRole::ReadOnly,
+        ] {
+            for method in [
+                "account.privilege",
+                "account.setup_code",
+                "account.delete",
+                "account.email",
+                "account.export",
+                "auth.ticket",
+                "auth.sessions",
+                "player.command",
+                "inventory.grant",
+                "server.shutdown",
+                "admins.list",
+            ] {
+                assert!(!lower.allows(method), "{lower:?} {method}");
+            }
+        }
+    }
+
     #[tokio::test]
     async fn check_denies_when_membership_is_unknowable() {
         let without_pid = Actor {
             uid: 1001,
             gid: 1001,
             pid: None,
+            person: None,
         };
         assert_eq!(
             AccessPolicy::new(990, Some(975)).check(&without_pid).await,

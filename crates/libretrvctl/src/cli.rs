@@ -143,6 +143,9 @@ pub enum Command {
     /// revoking them.
     #[command(subcommand)]
     Auth(AuthCommand),
+    /// The people who use the admin panel in their own name, and their roles.
+    #[command(subcommand)]
+    Admin(AdminCommand),
     /// The HTTP API: its switch and the apps that may ask players for their data.
     #[command(subcommand)]
     Api(ApiCommand),
@@ -1451,6 +1454,55 @@ pub enum GemCommand {
         #[arg(long)]
         force: bool,
     },
+}
+
+/// `admin` verbs.
+#[derive(Debug, Subcommand)]
+pub enum AdminCommand {
+    /// List them.
+    List,
+    /// Add someone; the first must be an owner.
+    Add {
+        /// The name the panel's proxy signs them in under.
+        login: String,
+        /// The name the audit log shows.
+        #[arg(long, value_name = "NAME")]
+        name: String,
+        /// What they may do.
+        #[arg(long)]
+        role: RoleArg,
+    },
+    /// Change someone's name or role.
+    Set {
+        /// Their id (`admin list`).
+        id: u64,
+        /// The name the audit log shows.
+        #[arg(long, value_name = "NAME", required_unless_present = "role")]
+        name: Option<String>,
+        /// What they may do.
+        #[arg(long)]
+        role: Option<RoleArg>,
+    },
+    /// Take someone's way into the panel.
+    Remove {
+        /// Their id (`admin list`).
+        id: u64,
+    },
+}
+
+/// What an admin of the panel may do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum RoleArg {
+    /// Everything.
+    Owner,
+    /// Everything but managing the admins.
+    Admin,
+    /// Moderation.
+    Moderator,
+    /// Events.
+    EventHost,
+    /// Looking, without changing anything.
+    ReadOnly,
 }
 
 /// `api` verbs.

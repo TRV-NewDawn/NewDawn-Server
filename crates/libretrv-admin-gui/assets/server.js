@@ -2,6 +2,7 @@
 import {
   META, actions, bytes, can, describe, duration, el, facts, field, icon, load, notice, number, page, playerLink, plural, quick, read, refresh, section, table, toast, when, words,
 } from './ui.js';
+import { adminsPart } from './admins.js';
 import { auditEntries, auditText, kindOf } from './overview.js';
 
 const CHAT_LINE_MAX = 200;
@@ -11,6 +12,7 @@ const TABS = [
   ['health', 'Health', 'server.metrics'],
   ['telemetry', 'Telemetry', 'telemetry.report'],
   ['audit', 'Audit log', 'audit.tail'],
+  ['admins', 'Admins', 'admins.list'],
 ];
 
 const again = () => el('button', { type: 'button', class: 'quiet', onclick: refresh }, 'Refresh');
@@ -488,7 +490,7 @@ const KINDS = [
   ['', 'Everything'], ['account.', 'Accounts, bans and mutes'], ['session.', 'Kicks'], ['auth.', 'Logins and sign-ups'], ['invite.', 'Invites'], ['redeem.', 'Redeem codes'], ['api.', 'API and apps'],
   ['access.', 'Blocked addresses'], ['inventory.', 'Items'], ['gear.', 'Gear'], ['gem.', 'Gems'], ['collection.', 'Collections'], ['claims.', 'Gifts'], ['wallet.', 'Wallets'],
   ['store.', 'Store'], ['market.', 'Marketplace'], ['trade.', 'Trades'], ['xp.', 'Experience'], ['level.', 'Class levels'], ['mastery.', 'Mastery'], ['world.', 'Worlds'], ['mob.', 'Creatures'],
-  ['club.', 'Clubs'], ['server.', 'The server itself'], ['chat.', 'Chat commands and reports'], ['reports.', 'Closed reports'], ['import.', 'Imports'], ['puppet.', 'Test players'], ['tower.', 'Shadow Tower'],
+  ['club.', 'Clubs'], ['server.', 'The server itself'], ['admins.', 'Admins'], ['chat.', 'Chat commands and reports'], ['reports.', 'Closed reports'], ['import.', 'Imports'], ['puppet.', 'Test players'], ['tower.', 'Shadow Tower'],
 ];
 const AUDIT_FIRST = 50;
 
@@ -510,7 +512,7 @@ function audit() {
         { title: 'What', main: true, value: auditText },
         { title: 'Details', value: (e) => e.note && e.note.replace(/(\d+) minute\(s\)/, (_, n) => duration(n * 60)) },
         { title: 'When', value: (e) => when(e.ts) },
-        { title: 'Host user', value: (e) => (e.actor_uid === 0 ? 'root' : `user ${e.actor_uid}`) },
+        { title: 'By', value: (e) => e.actor_name || (e.actor_uid === 0 ? 'root' : `host user ${e.actor_uid}`) },
       ],
     }), entries.length >= n && n < most ? el('div', {}, older) : null);
   };
@@ -518,10 +520,10 @@ function audit() {
   const pick = el('select', { 'aria-label': 'Kind of action', onchange: () => { prefix = pick.value; n = AUDIT_FIRST; again(); } }, KINDS.map(([value, text]) => el('option', { value }, text)));
   again();
   return frame('audit', 'Everything that was changed on the server, newest first.',
-    section({ text: 'The host user is the account on the host that the admin tool ran as. What players and the server did by themselves has the server\'s own.' }, el('div', { class: 'field' }, pick), holder));
+    section({ text: 'By an admin\'s name when this page was told it, else by the user on the host that the admin tool ran as. What players and the server did by themselves has the server\'s own.' }, el('div', { class: 'field' }, pick), holder));
 }
 
-export const routes = { server, 'server/health': healthPage, 'server/telemetry/:section?': telemetry, 'server/audit': audit };
+export const routes = { server, 'server/health': healthPage, 'server/telemetry/:section?': telemetry, 'server/audit': audit, 'server/admins': () => frame('admins', 'Who may use this page, and what each may do.', adminsPart()) };
 
 export const places = [
   { title: 'Server state', words: 'version uptime status motd locked', href: '#/server', method: 'server.state' },
@@ -535,5 +537,6 @@ export const places = [
   { title: 'Network per player', words: 'ping latency bandwidth traffic data', href: '#/server/health', method: 'server.net' },
   { title: 'Telemetry', words: 'calls issues usage crashes statistics', href: '#/server/telemetry', method: 'telemetry.report' },
   { title: 'Download the telemetry', words: 'export json file', href: '#/server/telemetry', method: 'telemetry.export' },
+  { title: 'Admins', words: 'roles owner moderator event host read only rights people names', href: '#/server/admins', method: 'admins.list' },
   { title: 'Audit log', words: 'history who did what log changes', href: '#/server/audit', method: 'audit.tail' },
 ];

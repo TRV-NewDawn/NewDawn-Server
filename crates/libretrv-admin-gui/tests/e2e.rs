@@ -188,6 +188,7 @@ async fn page_drives_admin_socket() {
         allow_remote: false,
         token: None,
         user_header: None,
+        proxies: Vec::new(),
     })
     .await;
     assert!(matches!(
@@ -201,6 +202,7 @@ async fn page_drives_admin_socket() {
         allow_remote: false,
         token: None,
         user_header: None,
+        proxies: Vec::new(),
     })
     .await
     .unwrap();
@@ -466,6 +468,54 @@ async fn page_drives_admin_socket() {
         .expect("trvd stops");
 }
 
+/// With a proxy's address set, the page answers that address alone and calls in the name of the
+/// one user the proxy names; a call that names none, or two, goes nowhere.
+#[tokio::test]
+async fn a_proxy_names_who_calls() {
+    let sock_dir = short_tempdir();
+    let bind = |user_header: Option<&str>, proxy: &str| {
+        Gui::bind(Settings {
+            socket: sock_dir.path().join("absent.sock"),
+            listen: "127.0.0.1:0".parse().unwrap(),
+            allow_remote: false,
+            token: None,
+            user_header: user_header.map(str::to_owned),
+            proxies: vec![proxy.parse().unwrap()],
+        })
+    };
+    assert!(matches!(
+        bind(None, "127.0.0.1").await,
+        Err(libretrv_admin_gui::StartError::NoUserHeader)
+    ));
+    for (proxy, named, status) in [
+        ("127.0.0.1", "", 403),
+        ("127.0.0.1", "\r\nRemote-User: ", 403),
+        (
+            "127.0.0.1",
+            "\r\nRemote-User: rick\r\nremote-user: morty",
+            403,
+        ),
+        // It goes on to trvd, which is not there.
+        ("127.0.0.1", "\r\nRemote-User: rick", 502),
+        ("192.0.2.7", "\r\nRemote-User: rick", 403),
+    ] {
+        let gui = bind(Some("remote-user"), proxy).await.unwrap();
+        let (addr, token) = (gui.local_addr(), gui.token().as_str().to_owned());
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let serving = tokio::spawn(gui.serve_until(async {
+            let _ = stopped.await;
+        }));
+        let head = format!(
+            "POST /api/call HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\n\
+             X-TRV-Token: {token}{named}"
+        );
+        let answer = send(addr, &head, r#"{"method":"status"}"#).await;
+        assert_eq!(answer.status, status, "{proxy} {named:?}: {}", answer.body);
+        stop.send(()).unwrap();
+        serving.await.unwrap();
+    }
+}
+
 #[tokio::test]
 async fn call_without_trvd_reports_unreachable() {
     let sock_dir = short_tempdir();
@@ -475,6 +525,7 @@ async fn call_without_trvd_reports_unreachable() {
         allow_remote: false,
         token: None,
         user_header: None,
+        proxies: Vec::new(),
     })
     .await
     .unwrap();

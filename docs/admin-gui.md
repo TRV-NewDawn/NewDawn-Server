@@ -24,6 +24,37 @@ The token is new at every start unless `--token` gives one.
   which other users of the host cannot read). It is not printed.
 - `--user-header NAME`: the request header in which that proxy names its signed-in user, for the log (also
   `TRV_ADMIN_USER_HEADER`). The proxy must set it on every request, or a browser could.
+- `--proxy ADDRESS`: the address that proxy comes from, as the GUI sees it (also `TRV_ADMIN_PROXY`; several with commas).
+  It turns [names and roles](#names-and-roles) on.
+
+## Names and roles
+
+Without `--proxy`, whoever opens the page has every right, and the audit log shows the GUI's own user on the host. With
+`--user-header` and `--proxy`, each call is made in the name of the person the proxy signed in, and trvd looks them up in
+its list of admins: the audit log shows their name, and trvd refuses what their role does not allow.
+
+Before you turn it on:
+
+1. Have the proxy sign everyone in and **overwrite** the header on every request, also when a browser sent one itself
+   (nginx: `proxy_set_header Remote-User $signed_in_user;`). A header the proxy only passes on proves nothing.
+2. Find the address the GUI sees the proxy at. Behind Docker this can be the network's gateway, which other programs on
+   the host share; then give the proxy and the GUI a network of their own. `--proxy` must name the proxy and nothing else.
+3. Add yourself as an owner, on the host: `trvctl admin add rick --name Rick --role owner`, `rick` being the name the
+   header holds. Capital letters do not matter in it.
+
+Then start the GUI with both. It answers no other address, and refuses a call whose header is missing, empty or there
+twice. A signed-in person who is not on the list gets nothing but the reason.
+
+| Role | What they may do |
+|---|---|
+| `owner` | Everything. There is always at least one |
+| `admin` | Everything but managing the admins |
+| `moderator` | What the moderators' socket allows: bans, mutes, kicks, reports, notes, watching |
+| `event_host` | Challenges, PvP matches, creatures, moving players, talking to everyone. They give nothing |
+| `read_only` | Looks at players, their login names too, worlds, the audit log and the server's health. No player's mail or internet address, no codes or sign-ins that hold, no change |
+
+Owners change the list under Server, Admins. `trvctl` on the host needs no name and keeps every right, which is also the
+way back in when nobody can sign in.
 
 ## Log
 
@@ -74,7 +105,8 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | Server | Server | `status`, `server.state`, `server.say`, `server.motd`, `server.notice` (the notice on the account site's sign-in and sign-up pages), `server.banner` (the launcher's picture), `server.lock`, `server.backup`, `server.reload` (what took effect and what waits for a restart), `server.shutdown` with a countdown that can be called off |
 | | Health | `server.metrics`, `server.net` |
 | | Telemetry | `telemetry.report` as four tabs (summary, calls, issues, use) over 1h, 24h, 7d, 30d or all, and `telemetry.export` as a downloaded file. Telemetry holds no player, account, address or health |
-| | Audit log | `audit.tail`, by kind of change |
+| | Audit log | `audit.tail`, by kind of change, with who made it |
+| | Admins | Who may use the page and their [roles](#names-and-roles): `admins.list`, `admins.add`, `admins.set`, `admins.remove` |
 | Test tools | Puppets | `puppet.list`, `puppet.add`, `puppet.status`, `puppet.act` (every action), `puppet.remove` |
 | | Creatures | `mob.list`, and the creature actions of a world beside anyone |
 | | Shadow Tower | `tower.run` (the dungeon sweep's run of one kit's room) |

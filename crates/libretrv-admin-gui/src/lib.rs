@@ -6,7 +6,7 @@ pub mod auth;
 mod log;
 
 use std::future::Future;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
@@ -22,7 +22,8 @@ use libretrv_admin::http::{self, Method, Response};
 
 const INDEX_HTML: &str = include_str!("../assets/index.html");
 /// The page's scripts by path: the shell, its kit and one module per area.
-const SCRIPTS: [(&str, &str); 13] = [
+const SCRIPTS: [(&str, &str); 14] = [
+    ("/admins.js", include_str!("../assets/admins.js")),
     ("/app.js", include_str!("../assets/app.js")),
     ("/ui.js", include_str!("../assets/ui.js")),
     ("/overview.js", include_str!("../assets/overview.js")),
@@ -64,6 +65,10 @@ pub struct Settings {
     pub token: Option<Token>,
     /// The header a reverse proxy names its signed-in user in (lower case), for the log.
     pub user_header: Option<String>,
+    /// The addresses that header is believed from. With one, the page answers no other address,
+    /// and every call is made in the name of the user the header names, with their role in trvd;
+    /// without any, the header is for the log alone and every call has every right.
+    pub proxies: Vec<IpAddr>,
 }
 
 /// Why the GUI did not start.
@@ -84,6 +89,9 @@ pub enum StartError {
         #[source]
         source: std::io::Error,
     },
+    /// The proxy's address was given without the header it names its user in.
+    #[error("--proxy needs --user-header, the header in which the proxy names its signed-in user")]
+    NoUserHeader,
     /// No token could be made.
     #[error(transparent)]
     Random(#[from] auth::RandomError),
@@ -96,6 +104,7 @@ struct State {
     local: SocketAddr,
     allow_remote: bool,
     user_header: Option<String>,
+    proxies: Vec<IpAddr>,
 }
 
 /// The GUI, bound and ready to serve.
@@ -110,6 +119,9 @@ impl Gui {
     pub async fn bind(settings: Settings) -> Result<Self, StartError> {
         if !auth::listen_allowed(settings.listen, settings.allow_remote) {
             return Err(StartError::NotLoopback(settings.listen));
+        }
+        if settings.user_header.is_none() && !settings.proxies.is_empty() {
+            return Err(StartError::NoUserHeader);
         }
         let token = match settings.token {
             Some(token) => token,
@@ -134,6 +146,7 @@ impl Gui {
                 local,
                 allow_remote: settings.allow_remote,
                 user_header: settings.user_header,
+                proxies: settings.proxies,
             }),
         })
     }
@@ -173,26 +186,30 @@ impl Gui {
                 () = &mut shutdown => return,
                 accepted = self.listener.accept() => accepted,
             };
-            let Ok((stream, _)) = accepted else {
+            let Ok((stream, peer)) = accepted else {
                 // A failed accept (out of descriptors, an aborted connection): try again soon.
                 tokio::time::sleep(Duration::from_millis(50)).await;
                 continue;
             };
             let state = Arc::clone(&self.state);
             tokio::spawn(async move {
-                serve_connection(&state, stream).await;
+                serve_connection(&state, stream, peer.ip()).await;
                 drop(permit);
             });
         }
     }
 }
 
-async fn serve_connection(state: &State, mut stream: TcpStream) {
+async fn serve_connection(state: &State, mut stream: TcpStream, peer: IpAddr) {
     let mut head_only = false;
     let response = match http::read_request(&mut stream).await {
         Ok(request) => {
             head_only = request.head_only;
-            route(state, &request).await
+            if auth::peer_allowed(peer, &state.proxies) {
+                route(state, &request).await
+            } else {
+                Response::text(403, "this page answers its sign-in proxy alone")
+            }
         }
         Err(http::ParseError::Closed) => return,
         Err(error) => Response::text(error.status(), error.to_string()),
@@ -268,6 +285,21 @@ async fn route(state: &State, request: &http::Request) -> Response {
     }
 }
 
+/// Whom a call is for: the user the proxy named, or nobody while no proxy is believed. A request
+/// that does not name exactly one is refused, since a call for nobody has every right.
+fn login<'r>(state: &'r State, request: &'r http::Request) -> Result<Option<&'r str>, AdminError> {
+    let (Some(header), false) = (state.user_header.as_deref(), state.proxies.is_empty()) else {
+        return Ok(None);
+    };
+    let mut named = request.headers(header);
+    match (named.next(), named.next()) {
+        (Some(login), None) if !login.trim().is_empty() => Ok(Some(login)),
+        _ => Err(AdminError::forbidden(format!(
+            "the sign-in proxy did not name one user in {header}"
+        ))),
+    }
+}
+
 /// `POST /api/call`: one admin call on a connection of its own.
 async fn call(state: &State, request: &http::Request) -> Response {
     if !auth::origin_allowed(request.header("origin"), request.header("host")) {
@@ -288,9 +320,13 @@ async fn call(state: &State, request: &http::Request) -> Response {
         .user_header
         .as_deref()
         .and_then(|name| request.header(name));
+    let login = match login(state, request) {
+        Ok(login) => login,
+        Err(error) => return Response::json(403, &api::error_json(&error)),
+    };
     let outcome = tokio::time::timeout(CALL_TIMEOUT, async {
         let mut client = AdminClient::connect(&state.socket).await?;
-        client.call(&admin_request).await
+        client.call_for(login, &admin_request).await
     })
     .await;
     if admin_request.is_mutating() && !api::is_dry_run(&admin_request) {

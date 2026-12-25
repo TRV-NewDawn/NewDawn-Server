@@ -44,6 +44,7 @@ use crate::world::host::{
 use crate::world::puppets::{PuppetError, PuppetSpec};
 use crate::world_threads::SEAT_WAIT;
 
+mod admins;
 mod api;
 mod auth;
 mod grants;
@@ -97,13 +98,18 @@ impl Backend {
         }
     }
 
-    /// Who a note `actor` writes is by: `uid 1000` on the admin socket, `account 3` in chat.
-    fn author(&self, actor: Actor) -> String {
-        match (actor, self.typed_by) {
+    /// Who a note `actor` writes is by: `admin Rick` in the panel, `uid 1000` for another program
+    /// on the admin socket, `account 3` in chat.
+    async fn author(&self, actor: Actor) -> Result<String, AdminError> {
+        Ok(match (actor, self.typed_by) {
+            (Actor::Person { id, .. }, _) => {
+                let admin = self.store(move |store| Ok(store.admins().get(id)?)).await?;
+                format!("admin {}", admin.name)
+            }
             (Actor::Admin { uid, .. }, _) => format!("uid {uid}"),
             (Actor::Server { .. }, Some(account)) => format!("account {}", account.0),
             (Actor::Server { .. }, None) => "server".to_owned(),
-        }
+        })
     }
 
     /// The live club `club` names, by id or name (`crate::clubs::find`).
@@ -790,14 +796,20 @@ pub(crate) fn roll_seed() -> u64 {
         })
 }
 
-/// The audit actor for an admin peer.
+/// The audit actor for an admin peer, or for the person it acts for.
 fn actor(peer: libretrv_admin::Actor) -> Actor {
-    Actor::Admin {
-        uid: peer.uid,
-        pid: peer
-            .pid
-            .and_then(|pid| u32::try_from(pid).ok())
-            .unwrap_or(0),
+    let uid = peer.uid;
+    let pid = peer
+        .pid
+        .and_then(|pid| u32::try_from(pid).ok())
+        .unwrap_or(0);
+    match peer.person {
+        Some(id) => Actor::Person {
+            id: i64::try_from(id).unwrap_or(i64::MAX),
+            uid,
+            pid,
+        },
+        None => Actor::Admin { uid, pid },
     }
 }
 
@@ -1636,7 +1648,7 @@ impl Backend {
             }
             Request::AccountRecord(params) => self.record(params).await,
             Request::AccountNote(params) => {
-                let author = self.author(actor);
+                let author = self.author(actor).await?;
                 self.note(actor, author, params).await
             }
             Request::AccessDeny(params) => self.deny(actor, params).await,
@@ -1646,6 +1658,10 @@ impl Backend {
             // The endpoint answers it itself (`libretrv_admin::serve`); a chat line never asks.
             Request::AdminRole => Err(AdminError::internal("admin.role is the endpoint's")),
             Request::AccountSanctions(params) => self.sanctions(params).await,
+            Request::AdminsList => self.admins_list().await,
+            Request::AdminsAdd(params) => self.admins_add(actor, params).await,
+            Request::AdminsSet(params) => self.admins_set(actor, params).await,
+            Request::AdminsRemove(params) => self.admins_remove(actor, params).await,
             Request::SanctionsList => self.sanctions_in_force().await,
             Request::SanctionsLift(params) => self.lift_one(actor, params).await,
             Request::SessionKick(params) => self.kick(actor, params).await,
@@ -1655,7 +1671,7 @@ impl Backend {
             Request::WatchShow(params) => self.watch_show(params).await,
             Request::WatchGains(params) => self.watch_gains(params).await,
             Request::WatchReview(params) => {
-                let author = self.author(actor);
+                let author = self.author(actor).await?;
                 self.watch_review(actor, author, params).await
             }
             Request::ServerSay(params) => self.say(actor, params).await,
@@ -2704,7 +2720,9 @@ impl Backend {
                     .into_iter()
                     .map(|row| {
                         let (uid, pid) = match row.actor {
-                            Actor::Admin { uid, pid } => (uid, pid),
+                            Actor::Admin { uid, pid } | Actor::Person { uid, pid, .. } => {
+                                (uid, pid)
+                            }
                             Actor::Server { pid } => (daemon_uid, pid),
                         };
                         AuditEntry {
@@ -2712,6 +2730,7 @@ impl Backend {
                             ts: timestamp(row.ts),
                             actor_uid: uid,
                             actor_pid: i32::try_from(pid).ok(),
+                            actor_name: row.admin,
                             action: row.action,
                             target: row.target,
                             before_hash: row.before_hash,
@@ -3618,6 +3637,10 @@ impl AdminBackend for Backend {
         request: Request,
     ) -> Result<Value, AdminError> {
         self.dispatch(actor(peer), request).await
+    }
+
+    async fn person(&self, login: String) -> Result<libretrv_admin::Person, AdminError> {
+        self.signed_in(login).await
     }
 }
 

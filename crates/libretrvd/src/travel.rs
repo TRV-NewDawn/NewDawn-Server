@@ -2285,6 +2285,7 @@ mod tests {
             uid: 1,
             gid: 1,
             pid: Some(1),
+            person: None,
         };
         let named = WorldRef::Id(libretrv_admin::WorldId(u64::try_from(world.0).unwrap()));
         let list = async |backend: &crate::admin::Backend| {
@@ -2368,6 +2369,7 @@ mod tests {
             uid: 1,
             gid: 1,
             pid: Some(1),
+            person: None,
         };
         let regen = Request::WorldRegen(WorldRegenParams {
             world: WorldRef::Id(libretrv_admin::WorldId(u64::try_from(world.0).unwrap())),

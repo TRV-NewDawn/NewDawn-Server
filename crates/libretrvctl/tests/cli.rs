@@ -250,6 +250,7 @@ impl AdminBackend for Fake {
                 ts: at(1_000_000_000),
                 actor_uid: 1000,
                 actor_pid: Some(4242),
+                actor_name: None,
                 action: "import.apply".to_owned(),
                 target: Some("#3".to_owned()),
                 before_hash: None,

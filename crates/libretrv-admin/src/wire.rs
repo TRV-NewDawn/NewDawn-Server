@@ -192,19 +192,30 @@ pub(crate) struct RejectedRequest {
 #[derive(Serialize)]
 struct RequestLine<'a> {
     id: u64,
+    /// The sign-in name of the person it is for.
+    #[serde(rename = "as", skip_serializing_if = "Option::is_none")]
+    login: Option<&'a str>,
     #[serde(flatten)]
     request: &'a Request,
 }
 
-/// Encodes a request as one line, including the trailing newline.
-pub(crate) fn encode_request(id: u64, request: &Request) -> Result<Vec<u8>, serde_json::Error> {
-    let mut line = serde_json::to_vec(&RequestLine { id, request })?;
+/// Encodes a request, for the person who signs in as `login` if given, as one line, including the
+/// trailing newline.
+pub(crate) fn encode_request(
+    id: u64,
+    login: Option<&str>,
+    request: &Request,
+) -> Result<Vec<u8>, serde_json::Error> {
+    let mut line = serde_json::to_vec(&RequestLine { id, login, request })?;
     line.push(b'\n');
     Ok(line)
 }
 
-/// Decodes and validates one request line (without its newline).
-pub(crate) fn decode_request(line: &[u8]) -> Result<(u64, Request), RejectedRequest> {
+/// Decodes and validates one request line (without its newline): its id, the sign-in name of the
+/// person it is for, and the request.
+pub(crate) fn decode_request(
+    line: &[u8],
+) -> Result<(u64, Option<String>, Request), RejectedRequest> {
     let reject = |id: Option<u64>, error: AdminError| RejectedRequest { id, error };
     let StrictValue(value) = serde_json::from_slice(line).map_err(|error| {
         let error = if error.is_data() {
@@ -237,12 +248,23 @@ pub(crate) fn decode_request(line: &[u8]) -> Result<(u64, Request), RejectedRequ
         ));
     };
     let params = members.remove("params");
+    // Refused rather than left out: without a name the request has every right.
+    let login = match members.remove("as") {
+        None => None,
+        Some(Value::String(login)) if !login.trim().is_empty() => Some(login),
+        Some(_) => {
+            return Err(reject(
+                Some(id),
+                AdminError::invalid_request("\"as\" must be the sign-in name of an admin"),
+            ));
+        }
+    };
     members.remove("jsonrpc");
     if let Some(extra) = members.keys().next() {
         return Err(reject(
             Some(id),
             AdminError::invalid_request(format!(
-                "unexpected member {} (allowed: id, method, params)",
+                "unexpected member {} (allowed: id, method, params, as)",
                 quote_for_message(extra)
             )),
         ));
@@ -252,7 +274,7 @@ pub(crate) fn decode_request(line: &[u8]) -> Result<(u64, Request), RejectedRequ
     request
         .validate()
         .map_err(|error| reject(Some(id), error))?;
-    Ok((id, request))
+    Ok((id, login, request))
 }
 
 /// A JSON value read like [`Value`], except that an object repeating a key is an error. With
@@ -410,7 +432,22 @@ mod tests {
     use super::*;
 
     fn decode(text: &str) -> Result<(u64, Request), RejectedRequest> {
-        decode_request(text.as_bytes())
+        decode_request(text.as_bytes()).map(|(id, _, request)| (id, request))
+    }
+
+    /// The person a request is for travels beside it. An empty or odd name is refused: without a
+    /// name the request would have every right.
+    #[test]
+    fn a_request_names_the_person_it_is_for() {
+        let line = encode_request(3, Some("rick"), &Request::Status).unwrap();
+        let (id, login, request) = decode_request(&line).unwrap();
+        assert_eq!((id, request), (3, Request::Status));
+        assert_eq!(login.as_deref(), Some("rick"));
+        for bad in ["\"\"", "\" \"", "null", "3", "[\"rick\"]"] {
+            let line = format!("{{\"id\": 3, \"method\": \"status\", \"as\": {bad}}}");
+            let rejected = decode_request(line.as_bytes()).unwrap_err();
+            assert_eq!(rejected.error.code, AdminError::INVALID_REQUEST, "{bad}");
+        }
     }
 
     #[test]

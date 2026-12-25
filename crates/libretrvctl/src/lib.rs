@@ -16,7 +16,8 @@ use libretrv_admin::results::{
     PendingLogin, ProtectedArea, PuppetStatus, WorldSummary,
 };
 use libretrv_admin::results::{
-    AddressBanInfo, CodeInfo, ListingReport, ReportInfo, SanctionInfo, TicketInfo, TradePostReport,
+    AddressBanInfo, AdminInfo, AdminsReport, CodeInfo, ListingReport, ReportInfo, SanctionInfo,
+    TicketInfo, TradePostReport,
 };
 use libretrv_admin::{
     Aabb, AccountAllowParams, AccountParams, AccountRef, AccountResetProfileParams, AdminClient,
@@ -44,15 +45,15 @@ use serde_json::Value;
 
 pub use cli::Cli;
 use cli::{
-    AccountCommand, AdventuresCommand, ApiCommand, AuditCommand, AuthCommand, BadgesCommand,
-    BoardsCommand, CaptchaCommand, ChallengeCommand, ClaimsCommand, ClubCommand, CollectionCommand,
-    Command, CornerstoneCommand, CraftingCommand, DailyCommand, DungeonCommand, GardenCommand,
-    GearCommand, GemCommand, GoldenThreadCommand, ImportCommand, IncludeArg, InviteCommand,
-    ItemCommand, LevelCommand, ListingStateArg, MailCommand, MarketCommand, MasteryCommand,
-    MetricsCommand, MobCommand, ModCommand, MuteChannelArg, OnOff, PuppetCommand, PvpCommand,
-    RedeemCommand, RestedCommand, SecurityArg, ServerCommand, SignupArg, StoreCommand,
-    TelemetryCommand, TitlesCommand, TomeCommand, TradeCommand, WalletCommand, WorldCommand,
-    XpCommand,
+    AccountCommand, AdminCommand, AdventuresCommand, ApiCommand, AuditCommand, AuthCommand,
+    BadgesCommand, BoardsCommand, CaptchaCommand, ChallengeCommand, ClaimsCommand, ClubCommand,
+    CollectionCommand, Command, CornerstoneCommand, CraftingCommand, DailyCommand, DungeonCommand,
+    GardenCommand, GearCommand, GemCommand, GoldenThreadCommand, ImportCommand, IncludeArg,
+    InviteCommand, ItemCommand, LevelCommand, ListingStateArg, MailCommand, MarketCommand,
+    MasteryCommand, MetricsCommand, MobCommand, ModCommand, MuteChannelArg, OnOff, PuppetCommand,
+    PvpCommand, RedeemCommand, RestedCommand, RoleArg, SecurityArg, ServerCommand, SignupArg,
+    StoreCommand, TelemetryCommand, TitlesCommand, TomeCommand, TradeCommand, WalletCommand,
+    WorldCommand, XpCommand,
 };
 
 /// Success.
@@ -331,6 +332,36 @@ where
             )?;
             Ok(())
         }
+    }
+}
+
+/// The request of an `admin` verb.
+fn admin_request(verb: AdminCommand) -> Request {
+    use libretrv_admin::{AdminAddParams, AdminParams, AdminSetParams};
+    match verb {
+        AdminCommand::List => Request::AdminsList,
+        AdminCommand::Add { login, name, role } => Request::AdminsAdd(AdminAddParams {
+            login,
+            name,
+            role: person_role(role),
+        }),
+        AdminCommand::Set { id, name, role } => Request::AdminsSet(AdminSetParams {
+            id,
+            name,
+            role: role.map(person_role),
+        }),
+        AdminCommand::Remove { id } => Request::AdminsRemove(AdminParams { id }),
+    }
+}
+
+fn person_role(role: RoleArg) -> libretrv_admin::PersonRole {
+    use libretrv_admin::PersonRole;
+    match role {
+        RoleArg::Owner => PersonRole::Owner,
+        RoleArg::Admin => PersonRole::Admin,
+        RoleArg::Moderator => PersonRole::Moderator,
+        RoleArg::EventHost => PersonRole::EventHost,
+        RoleArg::ReadOnly => PersonRole::ReadOnly,
     }
 }
 
@@ -699,6 +730,7 @@ fn plan(command: Command) -> Result<Plan, Failure> {
         Command::Auth(AuthCommand::Sessions { account }) => {
             Request::AuthSessions(libretrv_admin::AuthSessionsParams { account })
         }
+        Command::Admin(verb) => admin_request(verb),
         Command::Api(verb) => api_request(verb)?,
         Command::Invite(InviteCommand::Create {
             uses,
@@ -1950,6 +1982,14 @@ fn print_result(
         }),
         Request::PlayerCommand(_) => show(out, err, value, render::command_reply),
         Request::AccountSanctions(_) => show(out, err, value, render::sanctions),
+        Request::AdminsList => show(out, err, value, |out, report: &AdminsReport| {
+            render::admins(out, &report.admins)
+        }),
+        Request::AdminsAdd(_) | Request::AdminsSet(_) | Request::AdminsRemove(_) => {
+            show(out, err, value, |out, admin: &AdminInfo| {
+                render::admins(out, std::slice::from_ref(admin))
+            })
+        }
         Request::SanctionsList => show(out, err, value, |out, list: &Vec<SanctionInfo>| {
             render::sanctions_in_force(out, list)
         }),

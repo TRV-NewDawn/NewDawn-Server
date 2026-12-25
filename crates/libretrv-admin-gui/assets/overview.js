@@ -72,6 +72,7 @@ function needs({ rows, motd }) {
 // What the audit log calls an action, as a person says it; '@' stands for whom or what it was
 // done to.
 const DONE = {
+  'admins.add': 'Added an admin', 'admins.set': 'Changed an admin', 'admins.remove': 'Removed an admin',
   'account.allow': 'Let @ in', 'account.ban': 'Banned @', 'account.collections': 'Switched all collections for @', 'account.delete': 'Deleted @',
   'account.deny': 'Took @ off the allow list', 'account.export': 'Exported the data of @', 'account.mute': 'Muted @', 'account.name': '@ chose a name',
   'account.note': 'Wrote a note on @', 'account.privilege': 'Changed the rank of @', 'account.reclaim_name': 'Freed the unused name of @', 'account.rename': 'Renamed @',
@@ -120,7 +121,7 @@ export function auditText({ action, target, named, note }) {
 
 export function lately(entries) {
   if (!entries.length) return empty('Nothing has been done yet.');
-  return el('ul', { class: 'rows' }, entries.map((entry) => el('li', {}, auditText(entry), when(entry.ts))));
+  return el('ul', { class: 'rows' }, entries.map((entry) => el('li', {}, el('span', {}, auditText(entry), entry.actor_name ? `, by ${entry.actor_name}` : null), when(entry.ts))));
 }
 
 // `open`: with the chat line's form open.

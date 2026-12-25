@@ -2,7 +2,7 @@
 // list. Each area is a module that gives `routes` (address to page) and `places` (what the search
 // box finds in it).
 import {
-  activity, api, begin, can, el, empty, forget, icon, link, listKeys, notice, page, people, plural, read, sentence, untoast, when, worlds,
+  activity, api, begin, can, el, empty, forget, icon, link, listKeys, me, notice, page, people, plural, read, sentence, untoast, when, worlds,
 } from './ui.js';
 import * as overview from './overview.js';
 import * as players from './players.js';
@@ -12,6 +12,7 @@ import * as clubs from './clubs.js';
 import * as access from './access.js';
 import * as server from './server.js';
 import * as tools from './tools.js';
+import { roleName } from './admins.js';
 
 // An area shows when trvd serves one of `needs` to this page.
 const AREAS = [
@@ -244,7 +245,7 @@ function buildNav() {
 async function serverLine() {
   const line = document.getElementById('server-line');
   const reply = await api('status', undefined, { quiet: true });
-  line.replaceChildren(...(reply.ok ? [`trvd ${reply.result.version}, started `, when(Date.now() - reply.result.uptime_s * 1000)] : [sentence(reply.error.message)]));
+  line.replaceChildren(...(reply.ok ? [`trvd ${reply.result.version}, started `, when(Date.now() - reply.result.uptime_s * 1000), me ? el('span', { class: 'who' }, `Signed in as ${me.name}, ${roleName(me.role).toLowerCase()}`) : ''] : [sentence(reply.error.message)]));
   line.classList.toggle('bad', !reply.ok);
 }
 
