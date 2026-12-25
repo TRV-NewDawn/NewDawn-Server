@@ -14,9 +14,9 @@ use libretrv_admin::{
     Emote, EntityRef, GARDEN_AGE_MAX, GEAR_LEVEL_MAX, GEM_LEVEL_MAX, GEM_TIER_MAX, GRANT_MAX,
     GearType, GlyphAccountId, ITEM_SEARCH_MAX, InvalidValue, ItemQuery, ItemSearchKind,
     MASTERY_GRANT_MAX, MASTERY_LEVEL_MAX, MergeMode, MobName, NAME_SEARCH_MAX, NameSearchKind,
-    NoticeText, PUPPET_SPAWN_MAX, PendingToken, PlainWord, PrefabPath, PuppetAction,
-    RedirectAddress, StatGiven, StyleName, TelemetryWindow, TowerDifficulty, WALLET_GRANT_MAX,
-    WebAddress, WorldKind, WorldName, WorldRef, XP_GRANT_MAX, parse_rarity,
+    NoticeText, PUPPET_SPAWN_MAX, PageText, PendingToken, PlainWord, PrefabPath, PuppetAction,
+    RedirectAddress, SitePage, StatGiven, StyleName, TelemetryWindow, TowerDifficulty,
+    WALLET_GRANT_MAX, WebAddress, WorldKind, WorldName, WorldRef, XP_GRANT_MAX, parse_rarity,
 };
 
 /// The help's word on ITEM, for the top level and each command that takes an item.
@@ -341,6 +341,21 @@ pub enum ServerCommand {
         #[arg(long, conflicts_with = "text")]
         clear: bool,
     },
+    /// Show the account site's rules, privacy and terms pages.
+    Pages,
+    /// Set the text of one of those pages, or clear it.
+    Page {
+        /// Which page.
+        #[arg(value_enum)]
+        page: SitePageArg,
+        /// Its text, quoted, at most 15000 characters: `# ` starts a heading, `## ` a smaller one,
+        /// `- ` a list item, and `[words](address)` is a link; leave it out with --clear.
+        #[arg(value_parser = quiet::<PageText>(), required_unless_present = "clear")]
+        text: Option<PageText>,
+        /// Clear it, so that the page is not shown.
+        #[arg(long, conflicts_with = "text")]
+        clear: bool,
+    },
     /// Set the picture that the launcher shows, or clear it.
     Banner {
         /// The picture's https:// address; leave it out with --clear.
@@ -553,6 +568,27 @@ pub enum ModCommand {
         #[arg(long)]
         all: bool,
     },
+}
+
+/// A page of `server page`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum SitePageArg {
+    /// `/rules`.
+    Rules,
+    /// `/privacy`.
+    Privacy,
+    /// `/terms`.
+    Terms,
+}
+
+impl From<SitePageArg> for SitePage {
+    fn from(page: SitePageArg) -> Self {
+        match page {
+            SitePageArg::Rules => Self::Rules,
+            SitePageArg::Privacy => Self::Privacy,
+            SitePageArg::Terms => Self::Terms,
+        }
+    }
 }
 
 /// What an account's signals were.

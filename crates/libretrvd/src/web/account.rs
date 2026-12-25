@@ -131,6 +131,7 @@ async fn show(shared: &Shared, visitor: &Visitor, notice: &Notice) -> Response {
             view.two_factor_on = shared.two_factor_on();
             view.setting_up = ups.two_factor.being_set_up(&visitor.session.key());
             view.server.clone_from(&shared.auth.name);
+            view.pages = shared.moderation.site().pages.written();
             page::account_page(&view, &visitor.session.csrf(), notice)
         }
         _ => failed(),
@@ -171,6 +172,7 @@ fn overview(
         email: store.auth().email(id)?,
         proving: None,
         mails: false,
+        pages: Vec::new(),
         server: String::new(),
         two_factor_on: false,
         two_factor: store.auth().two_factor(id)?,

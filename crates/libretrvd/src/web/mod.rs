@@ -9,6 +9,7 @@ mod free;
 mod join;
 pub(crate) mod launcher;
 mod page;
+pub(crate) mod pages;
 pub(crate) mod proofs;
 pub(crate) mod session;
 pub(crate) mod setup;
@@ -226,8 +227,20 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             | "/two-factor/recovery"
             | "/two-factor/off",
         ) => account::act(shared, web, client, request).await,
+        (Method::Get, path) => match written(shared, path) {
+            Some(answer) => answer,
+            None => Response::text(404, "not found"),
+        },
         _ => Response::text(404, "not found"),
     }
+}
+
+/// The page at `path` whose text an admin set (`pages`), if any.
+fn written(shared: &Shared, path: &str) -> Option<Response> {
+    let page = pages::at(path)?;
+    let texts = shared.moderation.site().pages;
+    let text = texts.get(page)?;
+    Some(page::written_page(page, text, &texts.written()))
 }
 
 /// Whether the browser says another site made `request`. `Origin` cannot tell: the pages' own
@@ -240,13 +253,15 @@ fn from_elsewhere(request: &Request) -> bool {
 /// How a player signs up now and the site's notice, for the pages.
 fn sign_ups(shared: &Shared) -> SignUps {
     let captcha = shared.web_sign_ups.setup().captcha;
+    let site = shared.moderation.site();
     SignUps {
         rules: shared.sign_up_rules(),
         in_game: shared.login_window_rules(),
         here: shared.web_page(),
         joins: shared.web_joins(),
         captcha: captcha.map(|captcha| captcha.site_key.clone()),
-        site_notice: shared.moderation.site().notice,
+        site_notice: site.notice,
+        pages: site.pages.written(),
         launcher: shared.site.launcher.clone(),
         mails_back: shared.mails_back(),
     }

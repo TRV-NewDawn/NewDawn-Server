@@ -2457,6 +2457,29 @@ pub(crate) fn announced(
     writeln!(out, "the line went to {} player(s)", announced.players)
 }
 
+/// `server pages` and `page`.
+pub(crate) fn site_pages(
+    out: &mut dyn Write,
+    pages: &libretrv_admin::results::SitePages,
+) -> io::Result<()> {
+    for (name, text) in [
+        ("rules", &pages.rules),
+        ("privacy", &pages.privacy),
+        ("terms", &pages.terms),
+    ] {
+        match text {
+            None => writeln!(out, "{name}: none")?,
+            Some(text) => {
+                writeln!(out, "{name}:")?;
+                for line in text.lines() {
+                    writeln!(out, "  {}", clean(line))?;
+                }
+            }
+        }
+    }
+    Ok(())
+}
+
 /// `server state`, `lock`, `unlock`, `motd`, `notice` and `shutdown`.
 pub(crate) fn server_state(
     out: &mut dyn Write,

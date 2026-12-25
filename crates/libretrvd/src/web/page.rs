@@ -3,6 +3,7 @@
 
 use std::fmt::Write as _;
 
+use libretrv_admin::SitePage;
 use libretrv_admin::WebAddress;
 use libretrv_admin::http::Response;
 use libretrv_admin::{ApiScope, RedirectAddress};
@@ -15,6 +16,7 @@ use time::format_description::well_known::Rfc3339;
 use time::macros::format_description;
 use time::{Duration, OffsetDateTime};
 
+use super::pages::{path_of, title_of};
 use crate::captcha::Action;
 use crate::config::SiteConfig;
 use crate::identity::SignUpRules;
@@ -214,6 +216,8 @@ pub(super) struct SignUps {
     pub(super) launcher: Option<WebAddress>,
     /// Whether a forgotten login name or password comes back by mail.
     pub(super) mails_back: bool,
+    /// The rules, privacy and terms pages there are.
+    pub(super) pages: Vec<SitePage>,
 }
 
 /// What the front page shows.
@@ -251,6 +255,8 @@ pub(super) struct Overview {
     pub(super) proving: Option<String>,
     /// Whether this site can mail a code.
     pub(super) mails: bool,
+    /// The rules, privacy and terms pages there are.
+    pub(super) pages: Vec<SitePage>,
     /// The server's name, which an authenticator app shows.
     pub(super) server: String,
     /// Whether an admin lets accounts have a second step.
@@ -381,12 +387,13 @@ carries over from Trove, and nothing you do here changes your Trove account. Cho
 nowhere else.</dd>{mods}\
 <dt>Is this official?</dt><dd>No. It is not affiliated with or endorsed by Gamigo or Trion Worlds. Trove \
 is a trademark of its owner.</dd></dl></section></main>\
-<footer>{}</footer></body></html>\n",
+<footer>{}{}</footer></body></html>\n",
         include_str!("page.css"),
         picture.unwrap_or_default(),
         download.unwrap_or_default(),
         site_notice(ups),
         source.unwrap_or_default(),
+        page_links(&ups.pages),
     );
     Response::new(200, "text/html; charset=utf-8", body).with_policy(LANDING_POLICY)
 }
@@ -440,7 +447,12 @@ the game with it.</p><p><a href=\"/join\">Create an account</a></p></section>"
         login.html(FormName::SignIn, refused),
         password.html(FormName::SignIn, refused),
     );
-    let footer = format!("{}{}", first_login(ups, false), forgot(ups));
+    let footer = format!(
+        "{}{}{}",
+        first_login(ups, false),
+        forgot(ups),
+        page_links(&ups.pages)
+    );
     signed_out(TITLE, "Your account", &main, &footer, notice.status())
 }
 
@@ -484,7 +496,12 @@ pub(super) fn join_page(ups: &SignUps, notice: &Notice) -> Response {
         notice_line(notice),
         site_notice(ups),
     );
-    let footer = format!("{}{}", first_login(ups, true), forgot(ups));
+    let footer = format!(
+        "{}{}{}",
+        first_login(ups, true),
+        forgot(ups),
+        page_links(&ups.pages)
+    );
     let title = "LibreTRV: create an account";
     let heading = match ups.new_here() {
         true => "Create an account",
@@ -591,13 +608,62 @@ fn sign_up_form(ups: &SignUps, notice: &Notice) -> String {
         false => invite.html(FormName::SignUp, refused),
     };
     format!(
-        "<form method=\"post\" action=\"/register\">{}{}{}{invite}{}<button>Mail me a code</button></form>\
+        "<form method=\"post\" action=\"/register\">{}{}{}{invite}{}{}<button>Mail me a code</button></form>\
 <script src=\"/join.js\" defer></script>",
         player_name.html(FormName::SignUp, refused),
         email.html(FormName::SignUp, refused),
         new_login(FormName::SignUp, refused),
+        before_sign_up(&ups.pages),
         human_check(ups, Action::SignUp),
     )
+}
+
+/// The links to the rules, privacy and terms pages in `pages`.
+fn page_links(pages: &[SitePage]) -> String {
+    if pages.is_empty() {
+        return String::new();
+    }
+    let links = pages.iter().map(|page| {
+        let (path, title) = (path_of(*page), title_of(*page));
+        format!("<li><a href=\"{path}\">{title}</a></li>")
+    });
+    format!(
+        "<nav class=\"pages\" aria-label=\"About this site\"><ul>{}</ul></nav>",
+        links.collect::<String>()
+    )
+}
+
+/// The rules, privacy or terms page, which says `text`.
+pub(super) fn written_page(page: SitePage, text: &str, pages: &[SitePage]) -> Response {
+    let title = title_of(page);
+    let others: Vec<_> = pages
+        .iter()
+        .copied()
+        .filter(|other| *other != page)
+        .collect();
+    let main = format!("{}{}", super::pages::html(text), page_links(&others));
+    signed_out(&format!("LibreTRV: {title}"), title, &main, "", 200)
+}
+
+/// What a new player may read first, each page opened beside the form.
+fn before_sign_up(pages: &[SitePage]) -> String {
+    let links = pages.iter().map(|page| {
+        let words = match page {
+            SitePage::Rules => "rules",
+            SitePage::Privacy => "privacy page",
+            SitePage::Terms => "terms",
+        };
+        let path = path_of(*page);
+        format!("<a href=\"{path}\" target=\"_blank\">{words}</a>")
+    });
+    match &links.collect::<Vec<_>>()[..] {
+        [] => String::new(),
+        [one] => format!("<p class=\"hint\">Read the {one} before you sign up.</p>"),
+        [first @ .., last] => format!(
+            "<p class=\"hint\">Read the {} and {last} before you sign up.</p>",
+            first.join(", ")
+        ),
+    }
 }
 
 /// The human check's widget, when one is set.
@@ -899,7 +965,11 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         data(&csrf),
         delete(view, &csrf, notice.of(FormName::Delete)),
     );
-    document(TITLE, &header, &main, "", notice.status())
+    let footer = match page_links(&view.pages) {
+        links if links.is_empty() => links,
+        links => format!("<footer>{links}</footer>"),
+    };
+    document(TITLE, &header, &main, &footer, notice.status())
 }
 
 /// What keeps the player from something now, lit above the sections.

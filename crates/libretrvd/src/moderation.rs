@@ -23,6 +23,7 @@ use crate::net::lock;
 use crate::protocol;
 use crate::server::Shared;
 use crate::sessions::Session;
+use crate::web::pages::SitePages;
 
 /// The official countdown before an update: the seconds left at each line and its key. The
 /// game's language file holds them and the client doesn't, so the server sends them. The
@@ -94,6 +95,7 @@ pub(crate) struct Site {
     pub(crate) notice: Option<String>,
     pub(crate) banner: Option<String>,
     pub(crate) banner_link: Option<String>,
+    pub(crate) pages: SitePages,
 }
 
 /// What trvd keeps of moderation in memory: the switches (read from the store at the start),

@@ -1020,6 +1020,58 @@ async fn notice_shows_until_cleared() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn written_pages_show_only_with_text() {
+    use libretrv_admin::results::SitePages;
+    use libretrv_admin::{PageText, Request, SignupMode, SitePage, SitePageParams};
+
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+    switch(&harness, SignupMode::Open, false).await;
+    let mut admin = harness.admin().await;
+    assert_eq!(get(endpoint, "/rules").await.status, 404);
+    for path in ["/", "/signin", "/join"] {
+        let page = get(endpoint, path).await.body;
+        assert!(!page.contains("href=\"/rules\""), "{path}");
+    }
+    let set = |text: Option<&str>| {
+        Request::SitePageSet(SitePageParams {
+            page: SitePage::Rules,
+            text: text.map(|text| PageText::new(text).unwrap()),
+        })
+    };
+    let text = "# Zq heading\n- <b>zq</b>\n[mail us](https://example.org/)";
+    let set_to: SitePages = admin.call_as(&set(Some(text))).await.unwrap();
+    assert_eq!((set_to.rules.as_deref(), set_to.terms), (Some(text), None));
+    let page = get(endpoint, "/rules").await;
+    assert_eq!(page.status, 200);
+    assert!(page.body.contains("<h2>Zq heading</h2>") && page.body.contains("&lt;b&gt;zq"));
+    assert!(
+        page.body
+            .contains("<a href=\"https://example.org/\">mail us</a>")
+    );
+    assert_eq!(get(endpoint, "/terms").await.status, 404);
+    for path in ["/", "/signin", "/join"] {
+        let page = get(endpoint, path).await.body;
+        assert!(
+            page.contains("href=\"/rules\"") && !page.contains("/terms"),
+            "{path}"
+        );
+    }
+    let form = get(endpoint, "/join").await.body;
+    assert!(form.contains("before you sign up"));
+    let browser = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    assert!(browser.get("/").await.body.contains("href=\"/rules\""));
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let kept = store
+        .moderation()
+        .site_setting(libretrv_store::SiteSetting::Rules);
+    assert_eq!(kept.unwrap().as_deref(), Some(text));
+    let gone: SitePages = admin.call_as(&set(None)).await.unwrap();
+    assert_eq!(gone.rules, None);
+    assert_eq!(get(endpoint, "/rules").await.status, 404);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn launcher_banner_is_kept_until_cleared() {
     use libretrv_admin::Request;
     use libretrv_admin::results::ServerState;

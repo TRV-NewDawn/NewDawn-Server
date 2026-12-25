@@ -1056,6 +1056,67 @@ impl fmt::Debug for NoticeText {
     }
 }
 
+/// A page of the account site whose text an admin sets (`site.page_set`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SitePage {
+    /// `/rules`.
+    Rules,
+    /// `/privacy`.
+    Privacy,
+    /// `/terms`.
+    Terms,
+}
+
+impl SitePage {
+    /// Every page.
+    pub const ALL: [Self; 3] = [Self::Rules, Self::Privacy, Self::Terms];
+}
+
+/// Longest text `site.page_set` takes, in characters.
+pub const PAGE_MAX: usize = 15_000;
+
+/// The text of a [`SitePage`]: 1 to [`PAGE_MAX`] characters after trimming, no control characters
+/// but the line breaks.
+#[derive(Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(try_from = "String", into = "String")]
+pub struct PageText(String);
+
+impl PageText {
+    /// Trims and validates a page's text; a line break may be a CR and LF.
+    pub fn new(text: impl Into<String>) -> Result<Self, InvalidValue> {
+        let text = text.into().replace("\r\n", "\n");
+        let trimmed = text.trim();
+        if trimmed.is_empty() {
+            return Err(InvalidValue::new("a page is empty"));
+        }
+        if trimmed.chars().count() > PAGE_MAX {
+            return Err(InvalidValue::new(format!(
+                "a page is longer than {PAGE_MAX} characters"
+            )));
+        }
+        if trimmed.chars().any(|c| c.is_control() && c != '\n') {
+            return Err(InvalidValue::new(
+                "a page contains control characters other than line breaks",
+            ));
+        }
+        Ok(Self(trimmed.to_owned()))
+    }
+
+    /// The text.
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+string_conversions!(PageText);
+
+impl fmt::Debug for PageText {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(f, "PageText({} chars)", self.0.chars().count())
+    }
+}
+
 /// The chat channel a puppet says a line on (`puppet.act` `say`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -1666,6 +1727,16 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+
+    #[test]
+    fn page_keeps_its_lines() {
+        let page = PageText::new(" # Rules\r\n- One \n").unwrap();
+        assert_eq!(page.as_str(), "# Rules\n- One");
+        assert!(PageText::new("z".repeat(PAGE_MAX)).is_ok());
+        for refused in ["", " \n ", "zq\ttab", &"z".repeat(PAGE_MAX + 1)] {
+            assert!(PageText::new(refused).is_err());
+        }
+    }
 
     #[test]
     fn notice_keeps_its_lines() {

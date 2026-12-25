@@ -2632,6 +2632,18 @@ pub struct ShutdownInfo {
     pub restart: bool,
 }
 
+/// Result of `site.pages` and `site.page_set`: the texts of the account site's pages, `None` for
+/// one that is not shown.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SitePages {
+    /// `/rules`.
+    pub rules: Option<String>,
+    /// `/privacy`.
+    pub privacy: Option<String>,
+    /// `/terms`.
+    pub terms: Option<String>,
+}
+
 /// Result of `server.state`, `server.lock`, `server.motd`, `server.notice`, `server.banner`
 /// and `server.shutdown`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

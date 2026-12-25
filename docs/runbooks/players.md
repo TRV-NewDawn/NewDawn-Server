@@ -131,6 +131,12 @@ system service, `deploy/system-service.md` has the commands in order.
    sign-in and sign-up pages at once, up to 500 characters on 6 lines, and `trvctl server notice
    --clear` takes it off. It survives a restart.
 
+   `trvctl server page rules "$(cat rules.txt)"` sets the text of the page at `/rules`, and `privacy`
+   and `terms` those at `/privacy` and `/terms`, up to 15000 characters each. `# ` starts a heading,
+   `## ` a smaller one, `- ` a list item, and `[words](address)` is a link; nothing else is markup.
+   A page with text is linked at the foot of the site and on the sign-up form. `--clear` takes it
+   off, and `trvctl server pages` shows all three.
+
 9. `trvctl mod watch` lists the players whose game did what a fair one does not, and those who
    logged in from an address of a banned player, for the last 7 days (`--days`). `trvctl mod watch
    PLAYER` shows each time. Strong: a move over 64 blocks past what the speed allows, or shots

@@ -3,10 +3,10 @@
 
 use std::sync::Arc;
 
-use libretrv_admin::results::AccountEmail;
+use libretrv_admin::results::{AccountEmail, SitePages};
 use libretrv_admin::{
     AccountParams, AccountRef, AdminError, CaptchaSetParams, MailConfirmParams, MailSecurity,
-    MailSetParams, MailTestParams, TwoFactorParams, to_result,
+    MailSetParams, MailTestParams, SitePage, SitePageParams, TwoFactorParams, to_result,
 };
 use libretrv_store::auth::is_email;
 use libretrv_store::two_factor::TwoFactor;
@@ -20,6 +20,7 @@ use super::{Backend, admin_account, audit};
 use crate::captcha::Captcha;
 use crate::mail::{Mail, Mailer, Relay};
 use crate::post::News;
+use crate::web::pages::setting_of;
 use crate::web::proofs::Typed;
 
 impl Backend {
@@ -244,6 +245,36 @@ impl Backend {
             account: AccountRef::Id(admin_account(account)),
         })
         .await
+    }
+
+    /// `site.pages`.
+    pub(super) fn site_pages(&self) -> Result<Value, AdminError> {
+        let pages = self.shared.moderation.site().pages;
+        let text = |page| pages.get(page).map(str::to_owned);
+        to_result(&SitePages {
+            rules: text(SitePage::Rules),
+            privacy: text(SitePage::Privacy),
+            terms: text(SitePage::Terms),
+        })
+    }
+
+    /// `site.page_set`.
+    pub(super) async fn site_page_set(
+        &self,
+        actor: Actor,
+        params: SitePageParams,
+    ) -> Result<Value, AdminError> {
+        let page = params.page;
+        let text: Option<Arc<str>> = params.text.map(|text| text.as_str().into());
+        let kept = text.clone();
+        self.store(move |store| {
+            let setting = [(setting_of(page), kept.as_deref())];
+            Ok(store.moderation().set_site_settings(actor, &setting)?)
+        })
+        .await?;
+        let moderation = &self.shared.moderation;
+        moderation.set_site(|site| site.pages.set(page, text));
+        self.site_pages()
     }
 
     /// `account.email`.

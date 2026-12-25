@@ -249,6 +249,9 @@ pub const NOTICE_MAX: usize = 500;
 /// Most lines of a [`SiteSetting::Notice`].
 pub const NOTICE_LINES_MAX: usize = 6;
 
+/// The longest [`SiteSetting::Rules`], [`SiteSetting::Privacy`] and [`SiteSetting::Terms`].
+pub const PAGE_MAX: usize = 15_000;
+
 /// A setting of the account site an admin sets at run time, kept over a restart. Its table takes
 /// any name: these are the ones there are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -273,6 +276,12 @@ pub enum SiteSetting {
     ApiOff,
     /// `"1"` while accounts may ask for a code after their password.
     TwoFactor,
+    /// The text of the rules page.
+    Rules,
+    /// The text of the privacy page.
+    Privacy,
+    /// The text of the terms page.
+    Terms,
 }
 
 /// A secret of the site settings. No list, log or export holds its value.
@@ -312,6 +321,9 @@ impl SiteSetting {
             Self::Api => "api",
             Self::ApiOff => "api_off",
             Self::TwoFactor => "two_factor",
+            Self::Rules => "rules",
+            Self::Privacy => "privacy",
+            Self::Terms => "terms",
         }
     }
 
@@ -325,6 +337,7 @@ impl SiteSetting {
             Self::WebSignup => "auth.signup_web",
             Self::Api | Self::ApiOff => "api.set",
             Self::TwoFactor => "auth.two_factor",
+            Self::Rules | Self::Privacy | Self::Terms => "site.page_set",
         }
     }
 
@@ -344,6 +357,9 @@ impl SiteSetting {
                     return Err(StoreError::InvalidInput(why.to_owned()));
                 }
                 check_text("a banner's address", value, ADDRESS_MAX)
+            }
+            Self::Rules | Self::Privacy | Self::Terms => {
+                check_text("a page", &value.replace('\n', " "), PAGE_MAX)
             }
             Self::MailServer
             | Self::MailProven
@@ -1059,6 +1075,19 @@ mod tests {
         let audit = store.audit().tail(9, Some("server.notice")).unwrap();
         let notes: Vec<_> = audit.iter().filter_map(|row| row.note.as_deref()).collect();
         assert_eq!(notes, ["set", "set", "set", "cleared"]);
+    }
+
+    #[test]
+    fn site_pages_are_long_texts() {
+        let mut store = Store::open_in_memory().unwrap();
+        let mut set = |value: &str| {
+            let mut moderation = store.moderation();
+            moderation.set_site_settings(Actor::server(), &[(SiteSetting::Terms, Some(value))])
+        };
+        set(&"zq\n".repeat(PAGE_MAX / 3)).unwrap();
+        for refused in ["", "\n", "zq\ttab", &"z".repeat(PAGE_MAX + 1)] {
+            assert!(set(refused).is_err());
+        }
     }
 
     /// Trade blocks join the sanctions; notes, shared addresses and address bans are kept, and
