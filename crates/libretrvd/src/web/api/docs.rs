@@ -12,7 +12,7 @@ use crate::server::Shared;
 use crate::web::page::{self, escape};
 
 /// What anyone may read.
-const PUBLIC: [(&str, &str); 18] = [
+const PUBLIC: [(&str, &str); 19] = [
     (
         "/api/v1/status",
         "The server's name, build and players online",
@@ -42,6 +42,10 @@ const PUBLIC: [(&str, &str); 18] = [
     (
         "/api/v1/market",
         "What the Marketplace asks for each item; takes item, name, page and per_page",
+    ),
+    (
+        "/api/v1/market/history",
+        "What the Marketplace asked for the item that item names on each of the last 90 days",
     ),
     (
         "/api/v1/clubs",
@@ -107,7 +111,7 @@ fn on(shared: &Shared, path: &str) -> bool {
         ApiPart::Status => path == "/api/v1/status",
         ApiPart::Boards => path.contains("/boards"),
         ApiPart::Players => path.starts_with("/api/v1/players"),
-        ApiPart::Market => path == "/api/v1/market",
+        ApiPart::Market => path.starts_with("/api/v1/market"),
         ApiPart::ClubList => path.starts_with("/api/v1/clubs"),
         ApiPart::Winners => path.starts_with("/api/v1/winners"),
         ApiPart::Events => path == "/api/v1/events",

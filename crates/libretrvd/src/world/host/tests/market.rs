@@ -118,6 +118,12 @@ fn listing_shows_after_minute() {
     assert_eq!(priced(&mut f, 30_000), []);
     let stones = (STONE.to_owned(), FLUX.to_owned(), 1, 2, 500.0);
     assert_eq!(priced(&mut f, 61_000), [stones]);
+    f.host.keep_market_day(&mut f.store).unwrap();
+    let days = f.host.api_market_days(&mut f.store, STONE).unwrap();
+    let days = &days.unwrap()["currencies"][0]["days"];
+    assert_eq!(days[0]["lowest_each"], 500.0, "{days}");
+    let unknown = f.host.api_market_days(&mut f.store, "item/zq/none");
+    assert_eq!(unknown.unwrap(), None);
     let alice = f.store.market().get(&id).unwrap().unwrap().seller;
     let states = [(61_000, "open"), (i64::from(u32::MAX), "expired")];
     for (at, state) in states {

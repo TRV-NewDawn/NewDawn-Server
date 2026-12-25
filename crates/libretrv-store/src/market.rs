@@ -97,6 +97,29 @@ impl Listing {
     }
 }
 
+/// How many days of prices are kept, and how many rows of them at most.
+pub const MARKET_DAYS: i64 = 90;
+const MARKET_ROWS_MAX: i64 = 100_000;
+/// The most items one look keeps, those with most listings.
+const MARKET_LOOK_MAX: usize = 5_000;
+
+/// What an item was up for in one currency on one day ([`Market::keep_day`]).
+#[derive(Clone, Debug, PartialEq)]
+pub struct PricedDay {
+    /// Unix days, UTC.
+    pub day: i64,
+    /// The currency's item prefab.
+    pub currency: String,
+    /// The lowest price of one.
+    pub lowest: f64,
+    /// The mean price of one.
+    pub mean: f64,
+    /// The most listings at once.
+    pub listings: u32,
+    /// The most of it for sale at once.
+    pub count: i64,
+}
+
 /// What an item is up for in one currency ([`Market::summary`]).
 #[derive(Clone, Debug, PartialEq)]
 pub struct Priced {
@@ -463,6 +486,68 @@ impl Market<'_> {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// Adds a look at `prices` to what is kept of `day`, and drops the days past [`MARKET_DAYS`] and past the most
+    /// rows there may be.
+    pub fn keep_day(&mut self, day: i64, mut prices: Vec<Priced>) -> Result<()> {
+        prices.sort_by_key(|price| std::cmp::Reverse(price.listings));
+        prices.truncate(MARKET_LOOK_MAX);
+        self.keep_prices(day, &prices, MARKET_ROWS_MAX)
+    }
+
+    fn keep_prices(&mut self, day: i64, prices: &[Priced], most: i64) -> Result<()> {
+        let tx = self.store.conn.transaction()?;
+        for price in prices {
+            tx.prepare_cached(
+                "INSERT INTO market_days (prefab, currency, day, lowest, mean, looks, listings, count)
+                 VALUES (?1, ?2, ?3, ?4, ?5, 1, ?6, ?7)
+                 ON CONFLICT (prefab, currency, day) DO UPDATE SET
+                     lowest = min(lowest, excluded.lowest),
+                     mean = (mean * looks + excluded.mean) / (looks + 1),
+                     looks = looks + 1,
+                     listings = max(listings, excluded.listings),
+                     count = max(count, excluded.count)",
+            )?
+            .execute(params![
+                price.prefab,
+                price.currency,
+                day,
+                price.lowest,
+                price.mean,
+                price.listings,
+                price.count
+            ])?;
+        }
+        tx.execute(
+            "DELETE FROM market_days WHERE day <= ?1",
+            [day - MARKET_DAYS],
+        )?;
+        tx.execute(
+            "DELETE FROM market_days WHERE day <=
+             (SELECT day FROM market_days ORDER BY day DESC LIMIT 1 OFFSET ?1)",
+            [most],
+        )?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// What is kept of `prefab`'s prices, by currency and day.
+    pub fn days(&self, prefab: &str) -> Result<Vec<PricedDay>> {
+        let sql = "SELECT day, currency, lowest, mean, listings, count FROM market_days
+                   WHERE prefab = ?1 ORDER BY currency, day";
+        let mut statement = self.store.conn.prepare_cached(sql)?;
+        let rows = statement.query_map([prefab], |row| {
+            Ok(PricedDay {
+                day: row.get(0)?,
+                currency: row.get(1)?,
+                lowest: row.get(2)?,
+                mean: row.get(3)?,
+                listings: row.get(4)?,
+                count: row.get(5)?,
+            })
+        })?;
+        Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// A new listing, open, with `held` (the seller's rows without the stack and the fee) in one
     /// transaction; logs `listed` with the fee paid.
     pub fn list(&mut self, held: &Held<'_>, listing: &Listing) -> Result<()> {
@@ -675,5 +760,46 @@ impl Market<'_> {
             .query_map(params![filter.account, filter.state], listing_from_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(rows)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn days_of_prices_are_summed_and_bounded() {
+        let mut store = Store::open_in_memory().unwrap();
+        let price = |prefab: &str, lowest: f64, listings: u32| Priced {
+            prefab: prefab.to_owned(),
+            currency: "flux".to_owned(),
+            listings,
+            count: 10,
+            lowest,
+            mean: lowest * 2.0,
+        };
+        let mut market = store.market();
+        market.keep_day(100, vec![price("a", 4.0, 3)]).unwrap();
+        market.keep_day(100, vec![price("a", 6.0, 5)]).unwrap();
+        let day = PricedDay {
+            day: 100,
+            currency: "flux".to_owned(),
+            lowest: 4.0,
+            mean: 10.0,
+            listings: 5,
+            count: 10,
+        };
+        assert_eq!(market.days("a").unwrap(), [day]);
+        assert!(market.days("b").unwrap().is_empty());
+
+        let two = [price("a", 1.0, 1), price("b", 1.0, 1)];
+        market.keep_prices(101, &two, 2).unwrap();
+        let days = |market: &Market<'_>| {
+            let days = market.days("a").unwrap().into_iter();
+            days.map(|day| day.day).collect::<Vec<_>>()
+        };
+        assert_eq!(days(&market), [101], "the oldest day went");
+        market.keep_day(101 + MARKET_DAYS, Vec::new()).unwrap();
+        assert!(days(&market).is_empty());
     }
 }

@@ -4,6 +4,7 @@
 mod boards;
 mod clubs;
 mod events;
+mod market;
 mod players;
 mod winners;
 
@@ -33,12 +34,13 @@ pub(super) const PER_MINUTE: usize = 60;
 const STYLE: &str = concat!(include_str!("../page.css"), include_str!("open.css"));
 
 /// The pages: the address each group starts at, its name, and the part of the API it shows.
-const PAGES: [(&str, &str, ApiPart); 5] = [
+const PAGES: [(&str, &str, ApiPart); 6] = [
     ("/events", "Events", ApiPart::Events),
     ("/leaderboards", "Leaderboards", ApiPart::Boards),
     ("/winners", "Winners", ApiPart::Winners),
     ("/players", "Players", ApiPart::Players),
     ("/clubs", "Clubs", ApiPart::ClubList),
+    ("/market", "Market", ApiPart::Market),
 ];
 
 /// A page, its text already HTML.
@@ -145,6 +147,8 @@ pub(super) async fn route(
         ["players", name] => players::page(&ask, name).await,
         ["clubs"] => clubs::list(&ask).await,
         ["clubs", id] => clubs::page(&ask, id).await,
+        ["market"] => market::list(&ask).await,
+        ["market", "item"] => market::page(&ask).await,
         ["winners"] => winners::past(&ask).await,
         ["winners", "hall"] => winners::hall(&ask).await,
         ["winners", board] => winners::page(&ask, board).await,

@@ -76,10 +76,11 @@ fn class_name(number: i64) -> Option<&'static str> {
     CLASS_ENUM_NAMES.get(at).copied()
 }
 
-/// Unix milliseconds as text.
 /// How many of a player's trades an app reads.
 const TRADES: usize = 100;
+const DAY_MS: i64 = 86_400_000;
 
+/// Unix milliseconds as text.
 pub(crate) fn time_of(ms: i64) -> Option<String> {
     Timestamp::from_unix_seconds(ms.div_euclid(1000)).map(|at| at.to_string())
 }
@@ -132,7 +133,57 @@ impl WorldHost {
             lowest_each: priced.lowest,
             average_each: priced.mean,
         });
-        Ok(prices.collect())
+        let mut prices: Vec<ApiPrice> = prices.collect();
+        prices.sort_by_cached_key(|price| {
+            let name = price.name.as_ref().unwrap_or(&price.item);
+            (name.to_lowercase(), price.item.clone())
+        });
+        Ok(prices)
+    }
+
+    /// Adds what the Marketplace asks now to its prices of today.
+    pub(crate) fn keep_market_day(&self, store: &mut Store) -> Result<(), StoreError> {
+        let now = self.registry.wall_ms(Instant::now());
+        let rules = &self.registry.content().trading.market;
+        let shown = now.saturating_sub(rules.shows_after_ms());
+        let prices = store.market().summary(shown, now)?;
+        store.market().keep_day(now.div_euclid(DAY_MS), prices)
+    }
+
+    /// What the Marketplace asked for `item` on each day kept, by currency; `None` for an item that is none.
+    pub(crate) fn api_market_days(
+        &self,
+        store: &mut Store,
+        item: &str,
+    ) -> Result<Option<Value>, StoreError> {
+        let days = store.market().days(item)?;
+        if days.is_empty() && self.registry.content().items.get(item).is_none() {
+            return Ok(None);
+        }
+        let currencies = days.chunk_by(|one, next| one.currency == next.currency);
+        let currencies = currencies.map(|days| {
+            let currency = &days[0].currency;
+            let days = days.iter().map(|day| {
+                let at = time_of(day.day * DAY_MS);
+                json!({
+                    "day": at.as_deref().and_then(|at| at.get(..10)),
+                    "lowest_each": day.lowest,
+                    "average_each": day.mean,
+                    "listings": day.listings,
+                    "count": day.count,
+                })
+            });
+            json!({
+                "currency": currency,
+                "currency_name": self.item_text(currency),
+                "days": days.collect::<Vec<_>>(),
+            })
+        });
+        Ok(Some(json!({
+            "item": item,
+            "name": self.item_text(item),
+            "currencies": currencies.collect::<Vec<_>>(),
+        })))
     }
 
     /// What the calendar has on now and in the `days` after, the first to start first. What an admin turned on by

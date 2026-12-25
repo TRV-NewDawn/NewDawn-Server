@@ -36,6 +36,7 @@ gives general data alone.
 | `/api/v1/players/by-id/{id}` | The same two by account number, also with `/boards` |
 | `/api/v1/players?name=` | The players with a public profile whose name starts with it: at least 3 letters, and 20 players at most |
 | `/api/v1/market` | What the Marketplace asks for each item in each currency: how many are listed, the lowest and the average price of one. `item` picks an item by its path and `name` those whose name holds it |
+| `/api/v1/market/history?item=` | What the Marketplace asked for that item on each of the last 90 days, by currency: the lowest and the average price of one, and the most listings and pieces at once |
 | `/api/v1/clubs` | The clubs with their level and number of members, the highest level first. `name` picks those whose name holds it |
 | `/api/v1/clubs/{id}` | A club, with its message and the name and rank of each member whose profile is public |
 | `/api/v1/winners` | The contests that ended last, with their first three |
@@ -57,7 +58,8 @@ is never there. The leaderboards list every player but these and those who chose
 places they have in the game. Nobody can ask whether one player is online. Answers may be a minute old and carry an
 `ETag`.
 
-The Marketplace shows a listing as the game does, once it has stood a minute, and never who sells or buys. Gear counts by
+The Marketplace shows a listing as the game does, once it has stood a minute, and never who sells or buys. While the API is on
+and has this part, the server looks at the prices every hour and keeps them for 90 days, 100,000 rows at most. Gear counts by
 its item, whatever its stats. Vault clubs are not listed. A contest has its winners a short while after it ends; the
 contest of clubs is left out, since the server keeps its members' places and not the club's. Past contests are kept for good
 since the update that began to keep them, and from up to four weeks before it.

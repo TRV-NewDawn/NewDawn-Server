@@ -175,7 +175,7 @@ pub(super) async fn read(
             &[ApiPart::Players, ApiPart::Boards]
         }
         ["players", ..] => &[ApiPart::Players],
-        ["market"] => &[ApiPart::Market],
+        ["market", ..] => &[ApiPart::Market],
         ["clubs", ..] => &[ApiPart::ClubList],
         ["winners", ..] => &[ApiPart::Winners],
         ["events"] => &[ApiPart::Events],
@@ -193,6 +193,7 @@ pub(super) async fn read(
             .map(|list| json!({"boards": *list})),
         ["boards", id] => board(shared, api, query, id).await,
         ["market"] => market(shared, api, query).await,
+        ["market", "history"] => market_days(shared, query).await,
         ["clubs"] => clubs(shared, query),
         ["clubs", id] => club(shared, id).await,
         ["winners"] => winners(shared, api).await,
@@ -289,6 +290,17 @@ async fn market(shared: &Arc<Shared>, api: &Api, query: &Form) -> Result<Value, 
     };
     let found: Vec<&ApiPrice> = prices.iter().filter(named).collect();
     Ok(page.of(found.into_iter().map(|price| json!(price))))
+}
+
+async fn market_days(shared: &Arc<Shared>, query: &Form) -> Result<Value, Response> {
+    let item = query.text("item").to_owned();
+    if item.is_empty() {
+        return Err(error(400, "bad_request", "item is an item's path"));
+    }
+    let backend = Backend::new(Arc::clone(shared));
+    let read = backend.world(move |store, host| Ok(host.api_market_days(store, &item)?));
+    let days = read.await.map_err(|_| busy())?;
+    days.ok_or_else(|| error(404, "not_found", "there is no such item"))
 }
 
 /// The clubs with a world of their own; a vault club is its members' store room.

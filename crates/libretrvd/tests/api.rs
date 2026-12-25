@@ -1227,7 +1227,7 @@ async fn the_sites_pages_follow_the_apis_switches() {
     for page in [&front, &events] {
         assert!(page.body.contains("href=\"/events\""));
     }
-    for page in ["/leaderboards", "/winners", "/winners/hall"] {
+    for page in ["/leaderboards", "/winners", "/winners/hall", "/market"] {
         let answer = get(endpoint, page).await;
         assert_eq!(answer.status, 200, "{page}");
         assert!(answer.body.contains("<select id=\"look\""), "{page}");
@@ -1240,6 +1240,8 @@ async fn the_sites_pages_follow_the_apis_switches() {
     ] {
         assert_eq!(get(endpoint, page).await.status, 404, "{page}");
     }
+    assert_eq!(get(endpoint, "/market/item").await.status, 400);
+    assert_eq!(get(endpoint, "/market/item?item=zq").await.status, 404);
     let off = json!({"on": false, "parts": ["events", "winners"]});
     let _: ApiStatus = admin(&harness, "api.set", off).await;
     for page in ["/events", "/winners", "/winners/hall"] {

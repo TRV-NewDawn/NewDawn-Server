@@ -43,6 +43,17 @@ body.open:not(:has(.jump)) .board { padding: 0 max(20px, calc((100% - 980px) / 2
 .find .field:has(.hint) + button { align-self: center; }
 .message { margin: 0; padding: 14px 16px; border-left: 4px solid var(--lamp); background: var(--panel); overflow-wrap: anywhere; }
 
+/* A price over the days; hovering a day tells it */
+.chart { display: grid; gap: 8px; margin: 0; }
+.chart figcaption, .chart .ends { color: var(--ink-2); }
+.chart svg { display: block; width: 100%; height: 180px; border-radius: 6px; background: var(--panel); }
+.chart path { fill: none; vector-effect: non-scaling-stroke; }
+.chart .grid { stroke: var(--line); stroke-width: 1; }
+.chart .line { stroke: var(--link); stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.chart .marks { fill: transparent; }
+.chart .marks rect:hover { fill: var(--link); fill-opacity: .14; }
+.chart .ends { display: flex; justify-content: space-between; font-size: 15px; }
+
 .pager { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; }
 .pager a { display: inline-flex; align-items: center; min-height: 44px; }
 .pager span { color: var(--ink-2); }
@@ -50,5 +61,6 @@ body.open:not(:has(.jump)) .board { padding: 0 max(20px, calc((100% - 980px) / 2
 @media (max-width: 560px) {
   .resets { grid-template-columns: minmax(0, 1fr); }
   .open .end { text-align: left; }
+  .open caption { display: block; padding: 12px 14px 0; }
   .find { grid-template-columns: minmax(0, 1fr); }
 }

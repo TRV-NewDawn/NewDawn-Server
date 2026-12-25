@@ -176,7 +176,7 @@ pub use likes::Likes;
 pub use mails::{DueMail, MailOutcome, MailRow, Mails};
 pub use market::{
     Expect, LISTING_SLOTS, ListFilter, Listing, ListingState, MARKET_CANCEL_ACTION, MARKET_REASON,
-    MAX_LISTING_COUNT, MAX_LISTING_PRICE, Market, MarketError, Query, Reclaim,
+    MAX_LISTING_COUNT, MAX_LISTING_PRICE, Market, MarketError, PricedDay, Query, Reclaim,
 };
 pub use metrics::{Metrics, Ranked, Score, Standing};
 pub use moderation::{
