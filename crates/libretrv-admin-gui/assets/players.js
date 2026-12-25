@@ -784,11 +784,13 @@ const RANK_CHOICES = [
 function account(p) {
   const fixed = { account: p.id };
   const rank = once(() => rankOf(p));
+  const email = once(async () => (can('account.email') ? read('account.email', fixed).then((r) => r.email || 'none', () => 'did not load') : null));
   const { session } = p;
   return [
-    section({}, load(rank, (known) => facts([
+    section({}, load(() => Promise.all([rank(), email()]), ([known, address]) => facts([
       ['Account number', String(p.id)],
       ['Login name', loginName(p) || 'none yet'],
+      ['Email address', address],
       ['Glyph account, partly hidden', p.masked_glyph_id],
       ['On the allow list', p.allowed ? 'yes' : 'no'],
       ['Rank', !known ? 'no change on record' : known.failed ? 'did not load' : [words(known.name), ', set ', when(known.at)]],

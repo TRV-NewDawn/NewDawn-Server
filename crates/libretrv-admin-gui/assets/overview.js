@@ -38,10 +38,11 @@ function board([all, rooms]) {
 }
 
 async function waiting() {
-  const [state, pending, reports] = await Promise.all([
+  const [state, pending, reports, access] = await Promise.all([
     read('server.state').catch(() => null),
     can('account.pending') ? read('account.pending') : [],
     can('reports.list') ? read('reports.list', { all: false }) : [],
+    can('auth.status') ? read('auth.status').catch(() => null) : null,
   ]);
   const rows = [];
   if (state && state.shutdown) {
@@ -49,6 +50,10 @@ async function waiting() {
   }
   if (state && state.locked) rows.push(['wait', 'Logins are locked, only staff can come in', quick({ title: 'Open logins', method: 'server.lock', fixed: { on: false }, done: () => 'Logins are open.', then: refresh })]);
   if (pending.length) rows.push(['wait', `${plural(pending.length, 'player')} waiting to be let in`, link('#/access', 'Review')]);
+  if (access && access.mode !== 'glyph' && access.signup === 'open') {
+    if (!access.setup.mail_proven) rows.push(['bad', 'Nobody can sign up: the mail server is not tested', link('#/access', 'Set it up')]);
+    else if (access.setup.full) rows.push(['wait', 'New players have to wait, as many sign-up codes as allowed were sent', link('#/access', 'Look')]);
+  }
   if (reports.length) rows.push(['wait', `${plural(reports.length, 'spam report')} open`, link('#/players/reports', 'Read')]);
   return { rows, motd: state && state.motd };
 }
@@ -69,7 +74,8 @@ const DONE = {
   'account.setup_code': 'Made a password code for @', 'account.reset_profile': 'Reset the profile of @', 'account.restore': 'Restored a snapshot of @', 'account.trade_block': 'Blocked @ from trading',
   'account.trade_unblock': 'Let @ trade again', 'account.unban': 'Lifted the ban of @', 'account.unmute': 'Lifted the mute of @', 'access.deny': 'Blocked an address',
   'access.undeny': 'Unblocked an address', 'auth.password': '@ set a new password', 'auth.approve': 'Let @ in', 'auth.revoke': 'Signed @ out', 'auth.ticket': 'Made a test ticket for @', 'auth.setup': '@ set up a login', 'auth.signup': '@ signed up',
-  'auth.signup_mode': 'Changed who can sign up', 'claims.grant': 'Sent @ a gift', 'claims.grant_all': 'Sent everyone a gift', 'club.create': 'Club @ was founded',
+  'auth.signup_mode': 'Changed who can sign up', 'auth.signup_web': 'Switched sign-up on the web page', 'auth.email': '@ set an email address',
+  'mail.set': 'Changed the mail server', 'mail.test': 'Sent a test mail', 'mail.confirm': 'Tested the mail server', 'captcha.set': 'Changed the human check for sign-ups', 'claims.grant': 'Sent @ a gift', 'claims.grant_all': 'Sent everyone a gift', 'club.create': 'Club @ was founded',
   'club.disband': 'Club @ was disbanded', 'club.purge': 'Purged club @', 'club.restore': 'Restored club @', 'collection.grant': 'Gave @ collectables', 'collection.remove': 'Took collectables from @',
   'import.arm': 'Held @ for an import', 'import.apply': 'Brought over the official profile of @', 'import.apply_first': 'Brought over the official profile of @', 'import.cancel': 'Called off the import of @',
   'import.skip': 'Let @ in without an import', 'import.stage': 'Read the official profile of @',

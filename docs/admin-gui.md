@@ -54,7 +54,7 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | | Items | `inventory.list`, `inventory.remove`, `claims.list`, `collection.list`, `collection.grant`, `collection.remove`, `account.collections` (the all-collections test switch), and a way to give them something |
 | | Progress | Classes, mastery and the Star Chart: `xp.grant`, `level.set`, `subclass.set`, `mastery.grant`, `mastery.set`, `progression.show`, `progression.set`. Badges, titles, adventures and the story: `badges.list`, `badges.grant`, `titles.list`, `titles.grant`, `adventures.show`, `adventures.grant`, `adventures.complete`, `goldenthread.show`, `goldenthread.set`, `goldenthread.reset`. Star Bar, tomes, rested time, garden, crafting, cornerstone and counters: `daily.set`, `tome.set`, `rested.set`, `garden.list`, `garden.age`, `crafting.skill`, `cornerstone.import` (a file the page reads), `metrics.show`, `metrics.set` |
 | | Logins | `account.setup_code` (a setup or password-reset code), `auth.ticket` (a signed ticket for a test client), their `auth.sessions` and `auth.revoke` |
-| | Account | `account.privilege`, `world.assign`, `player.command`, `account.snapshots`, `account.restore`, `import.status`, `import.arm`, `import.apply`, `import.cancel`, `import.skip`, `account.export` (a downloaded file), `account.deny`, `account.reset_profile`, `account.delete` |
+| | Account | `account.email` (the address the player proved), `account.privilege`, `world.assign`, `player.command`, `account.snapshots`, `account.restore`, `import.status`, `import.arm`, `import.apply`, `import.cancel`, `import.skip`, `account.export` (a downloaded file), `account.deny`, `account.reset_profile`, `account.delete` |
 | Give | | One tab per kind: `inventory.grant`, `gear.grant`, `gem.grant`, `wallet.grant`, `store.grant`, `claims.grant`, `claims.grant_all`; `item.search` fills the item lists and `name.search` the other names (titles, badges, counters, kits, costumes and more); `gear.restat` shows what it would change before it does |
 | Worlds | List | `world.list`, `world.create` |
 | | Events | `challenge.show`, `challenge.start`, `challenge.stop` (the hourly challenge, in every world), `pvp.show`, `pvp.open` (a PvP match) |
@@ -63,7 +63,7 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | | Build | `world.areas`, `world.protect`, `world.unprotect`, `world.place_object`, `world.dungeons`, `world.dungeon_place`, `world.zone`, `world.reset`, `world.regen` |
 | | Creatures | `mob.spawn`, `mob.titan`, `mob.kill`, `mob.despawn`, beside someone who is there |
 | Clubs | | `club.list`, `club.detached`, `club.restore`, `club.purge`; on a club's own page `club.show` and `club.disband` |
-| Access | Sign-ups | `auth.status`, `auth.signup`, `account.pending`, `account.allow_pending` |
+| Access | Sign-ups | `auth.status`, `auth.signup`, `account.pending`, `account.allow_pending`; the setup of sign-up on the account web page: `mail.set`, `mail.test`, `mail.confirm`, `captcha.set` |
 | | Codes | `invite.list`, `invite.create` (the code shown once; an inviter counts its sign-ups as referrals), `invite.revoke` (setup and redeem codes too), `redeem.create` (a code whose claim each of N players redeems once with `/redeem`) |
 | | Blocked addresses | `access.denied`, `access.deny`, `access.undeny` |
 | | Logins | `auth.sessions` (live tickets), `auth.revoke`, `account.allow` |
@@ -88,14 +88,27 @@ Access opens on this choice. It is `auth.signup`, takes effect at once and is ke
 the two differ.
 
 - **Only with an invite code**, the default: a new player types a new name and password in the game's login window, then
-  the code. The account web page takes the code too when `auth.web_signup` is true.
-- **Anyone, without a code**: new players sign up by themselves on the account web page, and the game's login window
-  signs up nobody new; it takes only existing logins and setup codes. With `auth.web_signup: false` there is no web
-  form, so an open sign-up stays in the login window. The page says which holds.
+  the code. The account web page takes the code too once it is on and its setup is done.
+- **Anyone, without a code**: new players sign up by themselves on the account web page with an email address, and the
+  game's login window signs up nobody new; it takes only existing logins and setup codes. The first time, saving this
+  choice opens the setup.
 - **Nobody**: no new players. Setup and reset codes for existing ones still work.
 
 With "Let each new player in myself" (`auth.approval`) every sign-up waits on the same page until an admin lets it in,
 which is worth ticking when anyone can sign up.
+
+The setup is a window of four steps. Each saves at once, so it can be closed and gone on with; "Change the setup" opens
+it again.
+
+1. **Mail server** (`mail.set`): where the sign-up codes go out, with STARTTLS or TLS and a user name if it asks for one.
+2. **Test mail** (`mail.test`, `mail.confirm`): a code goes to an address of yours, and typing it back proves the server.
+   Another host, port, user or from address has to be proven again, and nobody new signs up on the page until it is.
+3. **Human check** (`captcha.set`), which can be left out: the two keys of a Cloudflare Turnstile widget whose hostname
+   is the one the step names. trvd asks Cloudflare whether it knows the secret key before it keeps it.
+4. **Sign-ups** (`auth.signup`): turns the page and open sign-up on.
+
+The mail server's password and the widget's secret key are never shown again. They are in trvd's database, and so in its
+backups. trvd has to reach the mail server, and Cloudflare on port 443 with the human check on.
 
 The admin methods `mob.list`, `mob.spawn`, `mob.despawn` and `player.where` do for an account's player what the
 player's `!spawn`, `!despawn` and `!where` chat commands do. trvd audits spawns and despawns.
