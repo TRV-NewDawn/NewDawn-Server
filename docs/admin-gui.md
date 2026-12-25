@@ -117,6 +117,7 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | Test tools | Puppets | `puppet.list`, `puppet.add`, `puppet.status`, `puppet.act` (every action), `puppet.remove` |
 | | Creatures | `mob.list`, and the creature actions of a world beside anyone |
 | | Shadow Tower | `tower.run` (the dungeon sweep's run of one kit's room) |
+| | Load test | `bench.set`, `bench.show`, `bench.stop` ([runbook](runbooks/benchmark.md)) |
 
 A click on a column's title sorts a table by it, on a phone the list above it does. "Save as CSV" writes the rows shown to a
 file; a text that a spreadsheet would run as a formula gets a quote in front. The overview refreshes itself every 15

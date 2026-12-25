@@ -1898,6 +1898,7 @@ impl ServerBuilder {
             delves: delve_desk,
             clubs: crate::clubs::Clubs::new(clubs),
             puppets: crate::world::puppets::Puppets::default(),
+            bench: crate::world::bench::Bench::default(),
             counted: Counted::default(),
             telemetry,
             signals,
@@ -2120,6 +2121,8 @@ fn ground_pool() -> Result<Arc<libretrv_world::ground_pool::GroundPool>, StartEr
 /// Startup work in the store: apply first imports left staged by an interrupted run
 /// for accounts that are allowed, which the store does not check.
 fn prepare_store(store: &mut Store) -> Result<(), StoreError> {
+    // Of a load test trvd did not outlive (`crate::world::bench`).
+    store.wipe_bench_accounts()?;
     for account in store.accounts().list()? {
         if account.import_state == ImportState::Staged(ImportKind::First) {
             if !account.allowed {
@@ -2257,6 +2260,8 @@ pub(crate) struct Shared {
     pub(crate) clubs: crate::clubs::Clubs,
     /// Players trvd runs itself, for tests (`crate::world::puppets`).
     pub(crate) puppets: crate::world::puppets::Puppets,
+    /// The load test (`crate::world::bench`).
+    pub(crate) bench: crate::world::bench::Bench,
     /// What the connections count for `server.metrics`.
     pub(crate) counted: Counted,
     /// What trvd records of the client's calls, its issues and its use (`crate::telemetry`).
