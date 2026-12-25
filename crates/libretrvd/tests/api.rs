@@ -358,6 +358,27 @@ async fn a_player_lets_an_app_see_what_it_ticks() {
     assert_eq!(withdrawn.header("location"), Some("/?done=withdrawn"));
     assert_eq!(app.read("/api/v1/me", &access).await.status, 401);
     assert_eq!(app.refresh(&refresh).await.status, 400);
+
+    // Withdrawn in the launcher.
+    let code = consent(&mut browser, &asked, &["profile"]).await;
+    let (access, _) = tokens(&app.redeem(&code).await);
+    let open = "username=zqlogin&password=old+horse+1";
+    let opened = json(&post(endpoint, "/launcher/account/open", open).await);
+    let grant = &opened["account"]["apps"][0];
+    assert_eq!(
+        (&grant["name"], &grant["app"]),
+        (&"Zq <app>".into(), &issued.app.id.into())
+    );
+    assert_eq!(grant["sees"].as_array().unwrap().len(), 1);
+    let form = format!(
+        "app={}&session={}",
+        issued.app.id,
+        opened["session"].as_str().unwrap()
+    );
+    let withdrawn = json(&post(endpoint, "/launcher/account/apps/withdraw", &form).await);
+    assert_eq!(withdrawn["did"], "withdrawn");
+    assert!(withdrawn["account"]["apps"].as_array().unwrap().is_empty());
+    assert_eq!(app.read("/api/v1/me", &access).await.status, 401);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

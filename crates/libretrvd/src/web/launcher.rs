@@ -1,5 +1,5 @@
-//! What the LibreTRV launcher asks trvd: the server's details (`/launcher.json`) and a player's
-//! sign-in, whose ticket it hands to the game. A launcher told to keep the sign-in gets a token
+//! What the LibreTRV launcher asks trvd: the server's details (`/launcher.json`), whose `account`
+//! says that it has the account page too (`launcher_account`), and a player's sign-in, whose ticket it hands to the game. A launcher told to keep the sign-in gets a token
 //! of its own for later ones; trvd keeps the token's digest alone.
 
 use std::net::IpAddr;
@@ -76,6 +76,7 @@ pub(super) fn details(shared: &Shared) -> Response {
     let Ok(mut answer) = serde_json::to_value(details) else {
         return failed();
     };
+    answer["account"] = true.into();
     let site = shared.moderation.site();
     let joins = shared.web_joins() && shared.sign_up_rules().admission().invites;
     let join = joins.then(|| format!("{}/join", details.login));
@@ -211,7 +212,7 @@ pub(super) async fn sign_out(shared: &Arc<Shared>, form: &Form) -> Response {
     }
 }
 
-async fn keep(shared: &Arc<Shared>, login: &Login) -> Option<Zeroizing<String>> {
+pub(super) async fn keep(shared: &Arc<Shared>, login: &Login) -> Option<Zeroizing<String>> {
     let mut token = Zeroizing::new([0u8; 32]);
     fill_random(token.as_mut()).ok()?;
     let token = Zeroizing::new(hex::encode(token.as_ref()));

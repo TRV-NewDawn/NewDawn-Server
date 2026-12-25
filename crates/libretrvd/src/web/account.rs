@@ -81,7 +81,7 @@ pub(super) async fn still(shared: &Shared, session: Session) -> Result<Option<Vi
 }
 
 /// What `/?done=` says to a browser signed in or not; a word trvd does not send says nothing.
-fn done(word: &str, signed_in: bool) -> Notice {
+pub(super) fn done(word: &str, signed_in: bool) -> Notice {
     let text = match (word, signed_in) {
         ("name", true) => "Your In-Game Name is changed.",
         ("password", true) => {

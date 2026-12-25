@@ -1932,3 +1932,443 @@ async fn mailed_code_is_asked_until_it_is_turned_off() {
     let again = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
     assert!(again.is_signed_in().await);
 }
+
+/// The account page as the launcher speaks to it.
+struct LauncherPage {
+    endpoint: std::net::SocketAddr,
+    session: String,
+}
+
+impl LauncherPage {
+    /// Opens the page of "Newbie" with its password, form-encoded.
+    async fn open(endpoint: std::net::SocketAddr, password: &str) -> Self {
+        let mut page = Self {
+            endpoint,
+            session: String::new(),
+        };
+        let form = format!("username=newbie&password={password}");
+        let (status, opened) = page.ask("/open", &form).await;
+        assert_eq!(status, 200, "{opened}");
+        page.session = opened["session"].as_str().unwrap().to_owned();
+        page
+    }
+
+    async fn ask(&self, path: &str, fields: &str) -> (u16, serde_json::Value) {
+        let form = format!("session={}&{fields}", self.session);
+        let answer = post(self.endpoint, &format!("/launcher/account{path}"), &form).await;
+        let body = serde_json::from_str(&answer.body);
+        (
+            answer.status,
+            body.unwrap_or_else(|_| panic!("{path}: {}", answer.body)),
+        )
+    }
+
+    /// Asserts that `path` with `fields` is refused with `status`, `outcome` and the field `at`.
+    async fn refused(&self, path: &str, fields: &str, status: u16, outcome: &str, at: &str) {
+        let (got, body) = self.ask(path, fields).await;
+        assert_eq!(
+            (got, body["outcome"].as_str()),
+            (status, Some(outcome)),
+            "{path} {fields}: {body}"
+        );
+        assert_eq!(body["field"].as_str().unwrap_or_default(), at, "{body}");
+        let why = body["why"].as_str().unwrap();
+        assert!(why.ends_with('.'), "{why}");
+    }
+
+    async fn refused_signed_out(&self, path: &str, fields: &str) {
+        self.refused(path, fields, 401, "signed_out", "").await;
+    }
+
+    async fn done(&self, path: &str, fields: &str, did: &str) -> serde_json::Value {
+        let (status, body) = self.ask(path, fields).await;
+        assert_eq!(
+            (status, body["did"].as_str()),
+            (200, Some(did)),
+            "{path} {fields}: {body}"
+        );
+        body
+    }
+}
+
+/// A kept sign-in of the launcher; `more` is a code when one is asked for.
+async fn kept_sign_in(endpoint: std::net::SocketAddr, password: &str, more: &str) -> String {
+    let form = format!("username=newbie&password={password}&keep=1{more}");
+    let answer = post(endpoint, "/launcher/signin", &form).await;
+    let body: serde_json::Value = serde_json::from_str(&answer.body).unwrap();
+    body["token"].as_str().unwrap().to_owned()
+}
+
+async fn resumes(endpoint: std::net::SocketAddr, token: &str) -> bool {
+    let form = format!("token={token}");
+    post(endpoint, "/launcher/resume", &form).await.status == 200
+}
+
+/// Every way of the launcher's account page, but the first, that needs its sign-in.
+const LAUNCHER_PAGE: [&str; 17] = [
+    "",
+    "/name",
+    "/name/free",
+    "/password",
+    "/email",
+    "/email/code",
+    "/data",
+    "/apps/withdraw",
+    "/signout-everywhere",
+    "/delete",
+    "/delete/code",
+    "/keep",
+    "/two-factor",
+    "/two-factor/code",
+    "/two-factor/recovery",
+    "/two-factor/off",
+    "/close",
+];
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn launcher_page_opens_with_the_password_alone() {
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+    let kept = kept_sign_in(endpoint, "old+horse+1", "").await;
+    let nobody = |session: &str| LauncherPage {
+        endpoint,
+        session: session.to_owned(),
+    };
+
+    // Neither nothing, nor a made up key, nor the token of a kept sign-in is a sign-in here.
+    let filled = format!("token={kept}&password=old+horse+1&name=Zq_Renamed&how=app");
+    for session in ["", &"0".repeat(64), &kept] {
+        for path in LAUNCHER_PAGE {
+            let page = nobody(session);
+            page.refused_signed_out(path, &filled).await;
+        }
+    }
+    let token_alone = format!("username=newbie&token={kept}");
+    nobody("")
+        .refused("/open", &token_alone, 401, "wrong_password", "password")
+        .await;
+    let wrong = "username=newbie&password=wrong+horse";
+    nobody("")
+        .refused("/open", wrong, 401, "wrong_password", "password")
+        .await;
+
+    let page = LauncherPage::open(endpoint, "old+horse+1").await;
+    let (status, shown) = page.ask("", "").await;
+    let account = &shown["account"];
+    assert_eq!((status, shown["outcome"].as_str()), (200, Some("done")));
+    assert_eq!(
+        (&account["name"], &account["login_name"]),
+        (&"Newbie".into(), &"Newbie".into())
+    );
+    assert_eq!(
+        (&account["number"], &account["approved"]),
+        (&1.into(), &true.into())
+    );
+    assert!(account["member_since"].is_i64() && account["next_rename"].is_null());
+    for list in ["restrictions", "clubs", "logins", "apps", "pages"] {
+        assert!(account[list].is_array(), "{list}");
+    }
+    assert!(
+        account["logins"][0]["ends"].is_i64(),
+        "the kept sign-in's ticket"
+    );
+    page.refused("/nothing", "", 404, "unknown", "").await;
+
+    // Another site's page may not post here, and its own page's sign-in is not a launcher's.
+    let elsewhere = [("Sec-Fetch-Site", "cross-site")];
+    let form = format!("session={}", page.session);
+    let refused = post_with(endpoint, "/launcher/account", &elsewhere, &form).await;
+    assert_eq!(refused.status, 403);
+    let mut browser = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    assert_eq!(browser.post("/launcher/account", "").await.status, 401);
+
+    let (status, closed) = page.ask("/close", "").await;
+    assert_eq!((status, closed["did"].as_str()), (200, Some("closed")));
+    page.refused_signed_out("", "").await;
+    assert!(resumes(endpoint, &kept).await);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn launcher_page_stops_guesses_and_the_denied() {
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+    let page = LauncherPage::open(endpoint, "old+horse+1").await;
+    let wrong = "password=wrong+horse&how=app&email=a%40example.org&name=Newbie\
+                 &new_password=new+horse+2&new_password2=new+horse+2";
+    switch_two_factor(&harness, true).await;
+    for path in [
+        "/password",
+        "/delete",
+        "/two-factor",
+        "/two-factor/recovery",
+        "/two-factor/off",
+    ] {
+        page.refused(path, wrong, 401, "wrong_password", "password")
+            .await;
+    }
+    let right = "password=old+horse+1";
+    page.refused("/two-factor/off", right, 429, "too_many", "")
+        .await;
+    let open = "username=newbie&password=old+horse+1";
+    page.refused("/open", open, 429, "too_many", "").await;
+
+    let newbie = libretrv_admin::AccountParams {
+        account: libretrv_admin::AccountRef::Id(libretrv_admin::AccountId(1)),
+    };
+    let deny = libretrv_admin::Request::AccountDeny(newbie);
+    harness.admin().await.call(&deny).await.unwrap();
+    page.refused_signed_out("", "").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn launcher_page_does_not_open_for_the_denied() {
+    let harness = with_page(|store| {
+        let account = whole_account(store, "Newbie", None);
+        let admin = Actor::Admin { uid: 1000, pid: 1 };
+        store.accounts().deny(admin, account).unwrap();
+    })
+    .await;
+    let page = LauncherPage {
+        endpoint: harness.auth_addr(),
+        session: String::new(),
+    };
+    let open = "username=newbie&password=old+horse+1";
+    page.refused("/open", open, 403, "turned_off", "").await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn launcher_page_changes_the_name() {
+    let harness = with_newbie().await;
+    harness.allow_and_skip(900_000_000_000_301, "Veteran").await;
+    let page = LauncherPage::open(harness.auth_addr(), "old+horse+1").await;
+    let free = async |name: &str| {
+        let (status, body) = page.ask("/name/free", &format!("name={name}")).await;
+        assert_eq!(status, 200, "{body}");
+        let others = body["others"].as_array().unwrap().len();
+        (body["free"].as_bool().unwrap(), others)
+    };
+    assert_eq!(free("Zq_Renamed").await, (true, 0));
+    assert_eq!(free("veteran").await, (false, 3));
+    assert_eq!(free("Zq").await, (false, 0));
+    assert_eq!(free("Newbie").await, (false, 0));
+    assert_eq!(free("newbie").await, (true, 0));
+    for name in ["Zq", "veteran", "Newbie"] {
+        let form = format!("name={name}");
+        page.refused("/name", &form, 400, "refused", "name").await;
+    }
+    let renamed = page.done("/name", "name=Zq_Renamed", "name").await;
+    assert_eq!(renamed["account"]["name"], "Zq_Renamed");
+    assert!(renamed["account"]["next_rename"].is_i64());
+    let again = "name=Zq_Again";
+    page.refused("/name", again, 400, "refused", "name").await;
+    for _ in 0..40 {
+        page.ask("/name/free", "name=Zq").await;
+    }
+    page.refused("/name/free", "name=Zq", 429, "too_many", "")
+        .await;
+}
+
+/// What ends every sign-in gives the launcher that asked another kept one, when it had one.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn launcher_page_replaces_its_kept_sign_in() {
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+    let mut page = LauncherPage::open(endpoint, "old+horse+1").await;
+    let browser = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let kept = kept_sign_in(endpoint, "old+horse+1", "").await;
+    let other = kept_sign_in(endpoint, "old+horse+1", "").await;
+
+    let new = "password=old+horse+1&new_password=new+horse+2&new_password2=";
+    let differs = format!("{new}new+horse+3");
+    page.refused("/password", &differs, 400, "refused", "new_password2")
+        .await;
+    let short = "password=old+horse+1&new_password=short&new_password2=short";
+    page.refused("/password", short, 400, "refused", "new_password")
+        .await;
+    let form = format!("{new}new+horse+2&token={kept}");
+    let changed = page.done("/password", &form, "password").await;
+    page.refused_signed_out("", "").await;
+    page.session = changed["session"].as_str().unwrap().to_owned();
+    assert_eq!(page.ask("", "").await.0, 200);
+    let renewed = changed["token"].as_str().unwrap();
+    assert!(!resumes(endpoint, &kept).await && !resumes(endpoint, &other).await);
+    assert!(resumes(endpoint, renewed).await && !browser.is_signed_in().await);
+
+    // One that shows no kept sign-in gets none.
+    for token in ["", &format!("token={kept}")] {
+        let out = page.done("/signout-everywhere", token, "everywhere").await;
+        assert!(out["token"].is_null(), "{out}");
+        assert_eq!(out["account"]["logins"].as_array().unwrap().len(), 0);
+    }
+    assert!(!resumes(endpoint, renewed).await);
+    let kept = kept_sign_in(endpoint, "new+horse+2", "").await;
+    let form = format!("token={kept}");
+    let out = page.done("/signout-everywhere", &form, "everywhere").await;
+    assert!(resumes(endpoint, out["token"].as_str().unwrap()).await);
+    assert!(!resumes(endpoint, &kept).await);
+    assert_eq!(page.ask("", "").await.0, 200);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn launcher_page_proves_an_address() {
+    let (harness, mut mail) = with_newbie_and_mail().await;
+    let page = LauncherPage::open(harness.auth_addr(), "old+horse+1").await;
+    let wrong = "email=one%40example.org&password=wrong+horse";
+    page.refused("/email", wrong, 401, "wrong_password", "password")
+        .await;
+    let bad = "email=one&password=old+horse+1";
+    page.refused("/email", bad, 400, "refused", "email").await;
+    assert!(mail.is_quiet());
+    let form = "email=one%40example.org&password=old+horse+1";
+    let sent = page.done("/email", form, "email-sent").await;
+    assert_eq!(sent["account"]["proving"], "one@example.org");
+    assert!(sent["account"]["email"].is_null());
+    let code = mail.next().await.code().unwrap().to_owned();
+    page.refused("/email/code", "code=12", 400, "wrong_code", "code")
+        .await;
+    let other = LauncherPage::open(harness.auth_addr(), "old+horse+1").await;
+    let form = format!("code={code}");
+    other
+        .refused("/email/code", &form, 400, "refused", "")
+        .await;
+    let done = page.done("/email/code", &form, "email").await;
+    assert_eq!(done["account"]["email"], "one@example.org");
+    assert!(done["account"]["proving"].is_null());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn launcher_page_sets_up_an_app() {
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+    let page = LauncherPage::open(endpoint, "old+horse+1").await;
+    let start = "how=app&password=old+horse+1";
+    page.refused("/two-factor", start, 403, "refused", "").await;
+    switch_two_factor(&harness, true).await;
+    let other = LauncherPage::open(endpoint, "old+horse+1").await;
+    let kept = kept_sign_in(endpoint, "old+horse+1", "").await;
+
+    let begun = page.done("/two-factor", start, "two-factor-begun").await;
+    let setting_up = &begun["setting_up"];
+    let key = setting_up["key"].as_str().unwrap();
+    let address = setting_up["address"].as_str().unwrap();
+    assert!(address.starts_with("otpauth://totp/"), "{address}");
+    assert!(address.contains(&key.replace(' ', "")));
+    let (_, shown) = page.ask("", "").await;
+    assert!(!shown.to_string().contains(key), "shown once");
+    page.refused("/two-factor/code", "code=12", 400, "wrong_code", "code")
+        .await;
+    let shows = format!("class=\"key\">{key}<");
+    let right = format!("code={}&token={kept}", app_code(&shows, 0));
+    let on = page.done("/two-factor/code", &right, "two-factor-on").await;
+    let codes: Vec<&str> = on["codes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter_map(|c| c.as_str())
+        .collect();
+    assert_eq!(codes.len(), 8);
+    assert_eq!(on["account"]["two_factor"]["from"], "app");
+    assert!(!resumes(endpoint, &kept).await);
+    assert!(resumes(endpoint, on["token"].as_str().unwrap()).await);
+    other.refused_signed_out("", "").await;
+
+    // From now on the page opens with a code too.
+    let open = "username=newbie&password=old+horse+1";
+    let (status, asks) = page.ask("/open", open).await;
+    assert_eq!(
+        (status, asks["outcome"].as_str()),
+        (403, Some("code_needed"))
+    );
+    assert_eq!(asks["from"], "app");
+    assert!(asks["session"].is_null() && asks["account"].is_null());
+    let wrong = format!("{open}&code=2222222222");
+    page.refused("/open", &wrong, 401, "wrong_code", "code")
+        .await;
+    let right = format!("{open}&code={}", codes[0]);
+    let (status, opened) = page.ask("/open", &right).await;
+    assert_eq!(
+        (status, &opened["account"]["two_factor"]["recovery"]),
+        (200, &7.into())
+    );
+
+    // So does deleting, whose week the player can call off.
+    let form = "password=old+horse+1&name=Newbie";
+    page.refused("/delete", form, 401, "wrong_code", "code")
+        .await;
+    let other_name = "password=old+horse+1&name=Other";
+    page.refused("/delete", other_name, 400, "refused", "name")
+        .await;
+    let right = format!("{form}&code={}", codes[1]);
+    let asked = page.done("/delete", &right, "delete-asked").await;
+    assert!(asked["account"]["deleted_at"].is_i64());
+    let kept = page.done("/keep", "", "kept").await;
+    assert!(kept["account"]["deleted_at"].is_null());
+
+    let password = "password=old+horse+1";
+    let wrong = "password=wrong+horse";
+    for path in ["/two-factor/recovery", "/two-factor/off"] {
+        page.refused(path, wrong, 401, "wrong_password", "password")
+            .await;
+    }
+    let newer = page
+        .done("/two-factor/recovery", password, "recovery")
+        .await;
+    assert_eq!(newer["account"]["two_factor"]["recovery"], 8);
+    let old = format!("{open}&code={}", codes[2]);
+    page.refused("/open", &old, 401, "wrong_code", "code").await;
+    let off = page
+        .done("/two-factor/off", password, "two-factor-off")
+        .await;
+    assert!(off["account"]["two_factor"].is_null());
+
+    page.done("/two-factor", start, "two-factor-begun").await;
+    for _ in 0..10 {
+        page.ask("/two-factor/code", "code=000").await;
+    }
+    page.refused("/two-factor/code", "code=000", 400, "too_many", "code")
+        .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn launcher_page_takes_mailed_codes() {
+    let (harness, mut mail) = with_newbie_and_mail().await;
+    let endpoint = harness.auth_addr();
+    switch_two_factor(&harness, true).await;
+    let page = LauncherPage::open(endpoint, "old+horse+1").await;
+    let start = "how=email&password=old+horse+1";
+    page.refused("/two-factor", start, 400, "refused", "").await;
+    let mut store = Store::open(&harness.db_path).unwrap();
+    store
+        .auth()
+        .set_email(Actor::server(), AccountId(1), "newbie@example.org")
+        .unwrap();
+    page.done("/delete/code", "", "nothing").await;
+    let begun = page.done("/two-factor", start, "two-factor-begun").await;
+    assert_eq!(begun["setting_up"]["to"], "newbie@example.org");
+    let code = mail.next().await.code().unwrap().to_owned();
+    let form = format!("code={code}");
+    let on = page.done("/two-factor/code", &form, "two-factor-on").await;
+    assert_eq!(on["account"]["two_factor"]["from"], "email");
+    assert!(on["token"].is_null());
+    // The minute between two mails is not over.
+    while !mail.next().await.words().contains("2FA is on") {}
+    page.refused("/delete/code", "", 429, "too_many", "").await;
+    let open = "username=newbie&password=old+horse+1";
+    let (status, asks) = page.ask("/open", open).await;
+    assert_eq!((status, asks["from"].as_str()), (403, Some("email")));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn launcher_page_downloads_the_data() {
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+    let page = LauncherPage::open(endpoint, "old+horse+1").await;
+    let form = format!("session={}", page.session);
+    let file = post(endpoint, "/launcher/account/data", &form).await;
+    assert_eq!(
+        (file.status, file.header("content-disposition")),
+        (200, Some("attachment; filename=\"libretrv-Newbie.json\""))
+    );
+    let data: serde_json::Value = serde_json::from_str(&file.body).unwrap();
+    assert_eq!(data["account"]["display_name"], "Newbie");
+}

@@ -9,6 +9,7 @@ mod form;
 mod free;
 mod join;
 pub(crate) mod launcher;
+mod launcher_account;
 mod page;
 pub(crate) mod pages;
 pub(crate) mod proofs;
@@ -181,6 +182,9 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         }
         (Method::Post, "/launcher/signout") => {
             launcher::sign_out(shared, &Form::parse(&request.body)).await
+        }
+        (Method::Post, path) if path.starts_with(launcher_account::ROOT) => {
+            launcher_account::answer(shared, web, client, request).await
         }
         (Method::Get, path @ ("/" | "/signin")) => {
             account::front(shared, request, path == "/").await
