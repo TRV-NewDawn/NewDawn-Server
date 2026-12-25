@@ -105,6 +105,7 @@ impl Auth<'_> {
         let tx = self.store.conn.transaction()?;
         accounts::ensure_exists(&tx, account)?;
         replace_codes(&tx, account, &[])?;
+        crate::trusts::end_trusts(&tx, account)?;
         let had = tx.execute("DELETE FROM two_factor WHERE account_id = ?1", [account])? > 0;
         if had {
             let target = account.audit_target();

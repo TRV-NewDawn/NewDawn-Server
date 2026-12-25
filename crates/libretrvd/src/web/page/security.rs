@@ -5,7 +5,7 @@ use libretrv_admin::http::Response;
 use libretrv_store::{Event, EventKind};
 use time::OffsetDateTime;
 
-use super::super::devices::Device;
+use super::super::devices::{Device, DeviceKind};
 use super::{Field, FormName, LINK_KEY, LINK_POLICY, Overview, escape, signed_out, when};
 
 /// Events of the history shown.
@@ -27,13 +27,17 @@ pub(super) fn devices(view: &Overview, csrf: &str) -> String {
             (false, None) => "Not yet".to_owned(),
         };
         let ends = (device.ends).map(|at| format!(", ends {}", when(at, view.now)));
+        let button = match device.kind {
+            DeviceKind::Trusted => "Ask for the code",
+            _ => "Sign out",
+        };
         let out = if device.here {
             "This one".to_owned()
         } else {
             format!(
                 "<form method=\"post\" action=\"/devices/end\">{csrf}\
 <input type=\"hidden\" name=\"device\" value=\"{}\">\
-<button class=\"quiet\" aria-label=\"Sign out {}\">Sign out</button></form>",
+<button class=\"quiet\" aria-label=\"{button}: {}\">{button}</button></form>",
                 escape(&device.id),
                 escape(&device.name),
             )
@@ -102,6 +106,8 @@ pub(in crate::web) fn says(event: &Event) -> String {
         EventKind::TwoFactorChanged => match word("now") {
             "app" => "2FA was turned on with an authenticator app.".to_owned(),
             "email" => "2FA was turned on with codes by mail.".to_owned(),
+            "trusted" => format!("{} skips the 2FA code for 30 days.", word("device")),
+            "untrusted" => "A browser is asked for the 2FA code again.".to_owned(),
             "codes" => "New recovery codes were made.".to_owned(),
             "no-codes" => "Recovery codes made after that sign-in were ended.".to_owned(),
             _ => "2FA was turned off.".to_owned(),

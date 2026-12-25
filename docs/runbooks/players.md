@@ -153,6 +153,9 @@ system service, `deploy/system-service.md` has the commands in order.
    the box that opens in the game. Setting it up gives eight recovery codes, each good once in place
    of a code. `trvctl account two-factor-off ACCOUNT` takes it away from a player who lost all of
    these. Off, passwords alone sign in and what the players set up is kept.
+   With the feature `trusted_browsers` (and `devices`) a player may tick a box next to the code, and that browser
+   signs in with the password alone for 30 days. The page lists such browsers among the devices and ends each there; a
+   new password, a sign-out everywhere, `trvctl auth revoke` and turning 2FA off end them all.
 8. `trvctl server notice "Test phase: accounts may be wiped."` puts a notice on the web page's
    sign-in and sign-up pages at once, up to 500 characters on 6 lines, and `trvctl server notice
    --clear` takes it off. It survives a restart.

@@ -46,11 +46,12 @@ const SECRET_COLUMNS: [&str; 3] = ["password_hash", "secret_hash", "old_secret_h
 /// The column of a setup code's account, a credential of that account alone: an erasure deletes
 /// the code rather than empty it (its kind needs the account).
 const SETUP_CODE_ACCOUNT: (&str, &str) = ("auth_codes", "account_id");
-/// The tables never exported: login tickets, kept sign-ins, known devices, codes, links and second
-/// steps, which are credentials.
-const SECRET_TABLES: [&str; 8] = [
+/// The tables never exported: login tickets, kept sign-ins, trusted browsers, known devices, codes,
+/// links and second steps, which are credentials.
+const SECRET_TABLES: [&str; 9] = [
     "auth_tickets",
     "kept_sign_ins",
+    "browser_trusts",
     "known_devices",
     "device_links",
     "auth_codes",
@@ -673,12 +674,13 @@ mod tests {
 
     /// What names an account and a player does not download ([`PLAYER_TABLES`]): what others wrote
     /// about it, what names other players, credentials, and copies of what it does download.
-    const KEPT_BACK: [(&str, &str); 31] = [
+    const KEPT_BACK: [(&str, &str); 32] = [
         ("account_notes", "account_id"),
         ("address_bans", "account_id"),
         ("auth_codes", "account_id"),
         ("auth_codes", "inviter_id"),
         ("auth_tickets", "account_id"),
+        ("browser_trusts", "account_id"),
         ("club_accounts", "account_id"),
         ("club_blocks", "account_id"),
         ("club_fixtures", "placed_by"),

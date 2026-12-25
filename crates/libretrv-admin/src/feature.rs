@@ -77,6 +77,9 @@ features! {
     /// The list of what is signed in, and the security history.
     Devices, "devices", "Devices and security history",
         "Players see what is signed in to their account, sign single devices out and read their security history.", [Need::Site];
+    /// The browsers that skip the 2FA code for a while.
+    TrustedBrowsers, "trusted_browsers", "Trusted browsers",
+        "Players with 2FA let a browser sign in without the code for 30 days, and end that in their list of devices.", [Need::Site, Need::Feature(Feature::Devices)];
     /// Mails about sign-ins from new devices.
     DeviceMails, "device_mails", "Mails about new devices",
         "Mails a player when a new device signs in, with a link for when it was not them.", [Need::Site, Need::Mail];
@@ -161,6 +164,7 @@ impl Feature {
             Self::LoadTest => &["bench.set"],
             Self::NameChange
             | Self::Devices
+            | Self::TrustedBrowsers
             | Self::DeviceMails
             | Self::DataDownload
             | Self::AccountDeletion

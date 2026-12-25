@@ -1401,7 +1401,7 @@ viewBox=\"-4 -4 {whole} {whole}\" shape-rendering=\"crispEdges\">\
 }
 
 /// The page that asks for the code after the password.
-pub(super) fn second_step_page(method: &Method, notice: &Notice) -> Response {
+pub(super) fn second_step_page(method: &Method, trusts: bool, notice: &Notice) -> Response {
     let refused = notice.of(FormName::SecondStep);
     let (how, again) = match method {
         Method::App => (
@@ -1414,9 +1414,16 @@ pub(super) fn second_step_page(method: &Method, notice: &Notice) -> Response {
 Look in your spam folder first.</p><button class=\"quiet\">Send another code</button></form>",
         ),
     };
+    let trust = match trusts {
+        true => {
+            "<ul class=\"scopes\"><li><input type=\"checkbox\" id=\"trust\" name=\"trust\" value=\"1\">\
+<label for=\"trust\">Do not ask this browser for a code for 30 days</label></li></ul>"
+        }
+        false => "",
+    };
     let main = format!(
         "{}<section id=\"second-step\"><h2>Type your code</h2>{how}\
-<form method=\"post\" action=\"/signin/code\">{}<button>Sign in</button></form>{again}</section>\
+<form method=\"post\" action=\"/signin/code\">{}{trust}<button>Sign in</button></form>{again}</section>\
 <section id=\"lost\"><h2>No way to get a code?</h2>\
 <p>Type one of your recovery codes instead. Without those either, ask the admin to turn off 2FA for \
 your account.</p></section><p><a href=\"/signin\">Sign in to another account</a></p>",

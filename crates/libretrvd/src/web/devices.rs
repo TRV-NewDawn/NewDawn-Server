@@ -8,9 +8,11 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Instant;
 
+use libretrv_admin::Feature;
 use libretrv_admin::http::{Request, Response};
 use libretrv_store::auth::{Login, TicketRow, digest};
 use libretrv_store::known_devices::{KeptSignIn, Mark};
+use libretrv_store::trusts::Trust;
 use libretrv_store::{EventKind, Store, StoreError};
 use serde_json::json;
 use time::OffsetDateTime;
@@ -222,6 +224,8 @@ pub(super) enum DeviceKind {
     Browser,
     Launcher,
     Game,
+    /// A browser that skips the 2FA code, signed in or not.
+    Trusted,
 }
 
 impl DeviceKind {
@@ -230,15 +234,16 @@ impl DeviceKind {
             Self::Browser => "browser",
             Self::Launcher => "launcher",
             Self::Game => "game",
+            Self::Trusted => "trusted",
         }
     }
 }
 
-/// What is signed in to the visitor's account: `kept` and `tickets` are the store's.
+/// What is signed in to the visitor's account, and what skips its code: `kept`, `trusts` and `tickets` are the store's.
 pub(super) fn list(
     shared: &Shared,
     visitor: &Visitor,
-    kept: Vec<KeptSignIn>,
+    (kept, trusts): (Vec<KeptSignIn>, Vec<Trust>),
     tickets: &[TicketRow],
     now: OffsetDateTime,
 ) -> Vec<Device> {
@@ -267,6 +272,16 @@ pub(super) fn list(
         ends: None,
         here: false,
     });
+    let trusts = trusts.into_iter().map(|trust| Device {
+        id: format!("trust-{}", trust.id),
+        kind: DeviceKind::Trusted,
+        name: format!("{}, which skips the 2FA code", trust.device),
+        address: None,
+        since: trust.created_at,
+        used: trust.used_at,
+        ends: Some(trust.expires_at),
+        here: false,
+    });
     let games = tickets.iter().map(|ticket| Device {
         id: format!("game-{}", ticket.short_id()),
         kind: DeviceKind::Game,
@@ -277,7 +292,7 @@ pub(super) fn list(
         ends: Some(ticket.expires_at),
         here: false,
     });
-    pages.chain(kept).chain(games).collect()
+    pages.chain(kept).chain(trusts).chain(games).collect()
 }
 
 /// `POST /devices/end`: signs out the `device` named, if it is the visitor's.
@@ -314,6 +329,17 @@ pub(super) async fn end(shared: &Shared, visitor: &Visitor, form: &Form) -> Resu
                     true
                 }
                 Ok(Ok(None)) => false,
+                _ => return Ok(Done::Failed),
+            }
+        }
+        "trust" if shared.feature_on(Feature::TrustedBrowsers) => {
+            let ended = store.call(move |store| store.auth().end_trust_of(account, &id));
+            match ended.await {
+                Ok(Ok(true)) => {
+                    info!(%account, "account page: a browser is asked for the code again");
+                    return Ok(Done::Said("untrusted"));
+                }
+                Ok(Ok(false)) => false,
                 _ => return Ok(Done::Failed),
             }
         }

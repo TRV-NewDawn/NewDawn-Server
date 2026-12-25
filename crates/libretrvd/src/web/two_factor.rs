@@ -4,13 +4,16 @@
 use std::net::IpAddr;
 use std::sync::Arc;
 
+use libretrv_admin::Feature;
 use libretrv_admin::http::{Request, Response};
-use libretrv_store::Actor;
 use libretrv_store::auth::{Login, digest};
-use tracing::info;
+use libretrv_store::trusts::TRUSTED_FOR;
+use libretrv_store::{AccountId, Actor};
+use time::OffsetDateTime;
+use tracing::{info, warn};
 
 use super::account::{Done, Visitor, enter, prove as prove_password};
-use super::devices::Changer;
+use super::devices::{Changer, browser_of};
 use super::form::Form;
 use super::page::{self, FormName, Notice, Refusal};
 use super::session::{cookie, new_token, set_cookie};
@@ -24,12 +27,64 @@ const COOKIE: &str = "__Host-trv-code";
 
 const CODE_PAGE: &str = "/signin/code";
 
+/// The cookie of a browser that skips the code of `account`; each account of a browser has its own.
+fn trust_cookie(account: AccountId) -> String {
+    format!("__Host-trv-trust-{account}")
+}
+
+/// Whether the browser of `request` skips the code of `account`.
+async fn trusted(shared: &Shared, request: &Request, account: AccountId) -> bool {
+    if !shared.feature_on(Feature::TrustedBrowsers) {
+        return false;
+    }
+    let Some(token) = cookie(request, &trust_cookie(account)).map(digest) else {
+        return false;
+    };
+    let now = OffsetDateTime::now_utc();
+    let read = shared
+        .store
+        .call(move |store| store.auth().is_trusted(account, &token, now))
+        .await;
+    matches!(read, Ok(Ok(true)))
+}
+
+/// Has the browser of `request` skip the code of `login` from now; the `Set-Cookie` that says so.
+async fn trust(shared: &Shared, request: &Request, login: &Login) -> Option<String> {
+    let name = trust_cookie(login.account);
+    let token = new_token().ok()?;
+    let (hash, before) = (digest(&token), cookie(request, &name).map(digest));
+    let (login, device) = (login.clone(), browser_of(request));
+    let account = login.account;
+    let kept = shared
+        .store
+        .call(move |store| {
+            let now = OffsetDateTime::now_utc();
+            (store.auth()).trust_browser(&login, &hash, before.as_ref(), &device, now)
+        })
+        .await;
+    if !matches!(kept, Ok(Ok(true))) {
+        warn!(%account, "account page: a browser was not trusted");
+        return None;
+    }
+    info!(%account, "account page: a browser skips the code from now");
+    let lasts = TRUSTED_FOR.whole_seconds();
+    Some(format!("{}; Max-Age={lasts}", set_cookie(&name, &token)))
+}
+
 /// Holds a sign-in whose password was right until its code comes; `None` when it needs none.
-pub(super) async fn hold(shared: &Shared, login: &Login, next: Option<&str>) -> Option<Response> {
+pub(super) async fn hold(
+    shared: &Shared,
+    request: &Request,
+    login: &Login,
+    next: Option<&str>,
+) -> Option<Response> {
     let Ok(method) = shared.second_step(login.account).await else {
         return Some(failed());
     };
     let method = method?;
+    if trusted(shared, request, login.account).await {
+        return None;
+    }
     let Ok(token) = new_token() else {
         return Some(failed());
     };
@@ -58,7 +113,10 @@ fn waiting(shared: &Shared, request: &Request) -> Option<([u8; 32], Waiting)> {
 
 async fn ask(shared: &Shared, waits: &Waiting, notice: &Notice) -> Response {
     match shared.second_step(waits.login.account).await {
-        Ok(Some(method)) => page::second_step_page(&method, notice),
+        Ok(Some(method)) => {
+            let trusts = shared.feature_on(Feature::TrustedBrowsers);
+            page::second_step_page(&method, trusts, notice)
+        }
         // Switched off since: the password signs in again.
         Ok(None) => to("/signin"),
         Err(_) => failed(),
@@ -92,7 +150,16 @@ pub(super) async fn prove(shared: &Shared, client: IpAddr, request: &Request) ->
         return ask(shared, &waits, &Notice::Refused(refused)).await;
     }
     shared.web_sign_ups.two_factor.end_wait(&key);
-    enter(shared, client, request, &waits.login, waits.next.as_deref()).await
+    let trusts = shared.feature_on(Feature::TrustedBrowsers) && form.get("trust").is_some();
+    let trust = match trusts {
+        true => trust(shared, request, &waits.login).await,
+        false => None,
+    };
+    let answer = enter(shared, client, request, &waits.login, waits.next.as_deref()).await;
+    match trust {
+        Some(cookie) => answer.with_header("Set-Cookie", cookie),
+        None => answer,
+    }
 }
 
 /// `POST /signin/again`: mails another code.

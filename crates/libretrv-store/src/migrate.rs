@@ -93,6 +93,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(69, "0069_market_days.sql"),
     migration!(70, "0070_status.sql"),
     migration!(71, "0071_news.sql"),
+    migration!(72, "0072_browser_trusts.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -203,6 +204,7 @@ mod tests {
                 "auth_settings",
                 "auth_tickets",
                 "board_scores",
+                "browser_trusts",
                 "bug_reports",
                 "characters",
                 "chest_items",

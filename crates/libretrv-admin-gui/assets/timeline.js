@@ -15,7 +15,7 @@ const SECURITY = {
 };
 const HOW = {
   page: 'on the account page', link: 'with a mailed link', code: 'with a code', back: 'the one from before was put back', removed: 'it was removed',
-  app: 'on, with an app', email: 'on, with codes by mail', codes: 'new recovery codes', 'no-codes': 'recovery codes ended', off: 'off',
+  app: 'on, with an app', email: 'on, with codes by mail', codes: 'new recovery codes', trusted: 'skipped by a browser for 30 days', untrusted: 'asked of a browser again', 'no-codes': 'recovery codes ended', off: 'off',
 };
 
 function happened({ what, details: d }) {

@@ -144,6 +144,7 @@ pub mod status;
 pub mod timeline;
 pub mod titles;
 pub mod trades;
+pub mod trusts;
 mod ts;
 pub mod two_factor;
 pub mod visibility;

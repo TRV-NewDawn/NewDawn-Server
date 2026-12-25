@@ -1994,6 +1994,137 @@ async fn mailed_code_is_asked_until_it_is_turned_off() {
     assert!(again.is_signed_in().await);
 }
 
+/// Turns 2FA on for "Newbie" in `browser`; its recovery codes.
+async fn with_app(harness: &Harness, browser: &mut Browser) -> Vec<String> {
+    switch_two_factor(harness, true).await;
+    browser
+        .submit("/two-factor", "how=app&password=old+horse+1")
+        .await;
+    let page = browser.get("/").await.body;
+    let code = format!("code={}", app_code(&page, 0));
+    let shown = browser.submit("/two-factor/code", &code).await;
+    assert_eq!(shown.status, 200, "{}", shown.body);
+    recovery_codes(&shown.body)
+}
+
+/// Signs `browser` out and in again as "Newbie"; whether a code was asked.
+async fn asks_again(browser: &mut Browser, password: &str) -> bool {
+    if browser.is_signed_in().await {
+        browser.submit("/signout", "").await;
+    }
+    let form = format!("login=newbie&password={password}");
+    let answer = browser.post("/signin", &form).await;
+    assert_eq!(answer.status, 303, "{}", answer.body);
+    answer.header("location") == Some("/signin/code")
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_trusted_browser_skips_the_code() {
+    let harness = with_page(|store| {
+        whole_account(store, "Newbie", None);
+        whole_account(store, "Other", None);
+    })
+    .await;
+    let endpoint = harness.auth_addr();
+    let mut first = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let codes = with_app(&harness, &mut first).await;
+    let mut codes = codes.iter().map(|code| format!("code={code}"));
+    let switch = async |on: bool| {
+        let set = serde_json::json!({"method": "feature.set", "params": {"on": on, "features": ["trusted_browsers"]}});
+        let set = serde_json::from_value(set).unwrap();
+        harness.admin().await.call(&set).await.unwrap();
+    };
+
+    // Only the tick makes a trust, and only the right code.
+    let mut browser = Browser::new(endpoint);
+    assert!(asks_again(&mut browser, "old+horse+1").await);
+    let ask = browser.get("/signin/code").await.body;
+    assert!(ask.contains("name=\"trust\""));
+    let wrong = browser
+        .post("/signin/code", "code=2222222222&trust=1")
+        .await;
+    assert_eq!(wrong.status, 401);
+    assert!(!browser.cookie.contains("trust"));
+    browser.post("/signin/code", &codes.next().unwrap()).await;
+    assert!(asks_again(&mut browser, "old+horse+1").await);
+    let ticked = format!("{}&trust=1", codes.next().unwrap());
+    browser.post("/signin/code", &ticked).await;
+    assert!(browser.cookie.contains("__Host-trv-trust-1="));
+    assert!(!asks_again(&mut browser, "old+horse+1").await);
+    let wrong = browser
+        .post("/signin", "login=newbie&password=wrong+horse")
+        .await;
+    assert_eq!(wrong.status, 401, "the password is asked all the same");
+
+    // The store keeps no token, another browser and another account's cookie skip nothing.
+    let (_, token) = browser.cookie.split_once("trust-1=").unwrap();
+    let token = token[..64].to_owned();
+    let file = std::fs::read(&harness.db_path).unwrap();
+    assert!(!file.windows(64).any(|part| part == token.as_bytes()));
+    assert!(asks_again(&mut Browser::new(endpoint), "old+horse+1").await);
+    let mut other = Browser::new(endpoint);
+    other.cookie = format!("__Host-trv-trust-2={token}");
+    assert!(asks_again(&mut other, "old+horse+1").await);
+
+    // The switch.
+    switch(false).await;
+    assert!(asks_again(&mut browser, "old+horse+1").await);
+    let ask = browser.get("/signin/code").await.body;
+    assert!(!ask.contains("name=\"trust\""));
+    let ticked = format!("{}&trust=1", codes.next().unwrap());
+    let entered = browser.post("/signin/code", &ticked).await;
+    let set = entered
+        .headers
+        .iter()
+        .filter(|(key, _)| key == "set-cookie");
+    assert!(set.clone().count() > 0 && !set.clone().any(|(_, value)| value.contains("trust")));
+    assert!(!browser.get("/").await.body.contains(", which skips the 2FA code"));
+    let mut listed = Store::open(&harness.db_path).unwrap();
+    let trusts = listed
+        .auth()
+        .trusts_of(AccountId(1), time::OffsetDateTime::now_utc());
+    let form = format!("device=trust-{}", trusts.unwrap()[0].id);
+    assert_eq!(browser.submit("/devices/end", &form).await.status, 404);
+    switch(true).await;
+    assert!(!asks_again(&mut browser, "old+horse+1").await);
+
+    // The list ends it, for its own player alone.
+    let page = browser.get("/").await.body;
+    assert!(page.contains("Firefox on Linux, which skips the 2FA code"));
+    assert!(page.contains(&form["device=".len()..]));
+    let mut stranger = Browser::signed_in(endpoint, "Other", "old+horse+1").await;
+    assert_eq!(stranger.submit("/devices/end", &form).await.status, 404);
+    let ended = browser.submit("/devices/end", &form).await;
+    assert_eq!(ended.header("location"), Some("/?done=untrusted"));
+    assert!(asks_again(&mut browser, "old+horse+1").await);
+
+    // So do a sign-out everywhere, a new password and turning 2FA off.
+    for (path, fields, password) in [
+        ("/signout-everywhere", "", "old+horse+1"),
+        (
+            "/password",
+            "password=old+horse+1&new_password=new+horse+2&new_password2=new+horse+2",
+            "new+horse+2",
+        ),
+    ] {
+        let ticked = format!("{}&trust=1", codes.next().unwrap());
+        browser.post("/signin/code", &ticked).await;
+        let done = browser.submit(path, fields).await;
+        assert_eq!(done.status, 303, "{path}: {}", done.body);
+        assert!(asks_again(&mut browser, password).await, "{path}");
+    }
+    let ticked = format!("{}&trust=1", codes.next().unwrap());
+    browser.post("/signin/code", &ticked).await;
+    let off = browser
+        .submit("/two-factor/off", "password=new+horse+2")
+        .await;
+    assert_eq!(off.header("location"), Some("/?done=two-factor-off"));
+    let trusts = listed
+        .auth()
+        .trusts_of(AccountId(1), time::OffsetDateTime::now_utc());
+    assert_eq!(trusts.unwrap(), []);
+}
+
 /// The account page as the launcher speaks to it.
 struct LauncherPage {
     endpoint: std::net::SocketAddr,

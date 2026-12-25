@@ -687,6 +687,7 @@ pub(crate) fn revoke_all(
     now: OffsetDateTime,
 ) -> Result<usize> {
     conn.execute("DELETE FROM kept_sign_ins WHERE account_id = ?1", [account])?;
+    crate::trusts::end_trusts(conn, account)?;
     end_links(conn, account)?;
     crate::oauth::withdraw_all(conn, account)?;
     Ok(conn.execute(
@@ -1056,6 +1057,7 @@ impl Auth<'_> {
         )?;
         spend(&tx, &code)?;
         end_links(&tx, account)?;
+        crate::trusts::end_trusts(&tx, account)?;
         let note = format!("password reset by a setup code in game; {revoked} ticket(s) revoked");
         audit::note(&tx, actor, "auth.password", &account.audit_target(), &note)?;
         events::password_changed(&tx, account, PasswordHow::Code)?;

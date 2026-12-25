@@ -99,6 +99,7 @@ pub(super) fn done(word: &str, signed_in: bool) -> Notice {
         ("appeal", true) => "Your appeal is sent.",
         ("privacy", true) => "What others see of you is saved.",
         ("device", true) => "That device is signed out.",
+        ("untrusted", true) => "That browser is asked for a code again.",
         ("withdrawn", true) => "That app can no longer read your data.",
         ("signed-out", false) => "You are signed out.",
         ("delete-asked", true) => {
@@ -162,15 +163,20 @@ pub(super) async fn view(shared: &Shared, visitor: &Visitor) -> Option<Overview>
     let login = visitor.login.clone();
     let now = OffsetDateTime::now_utc();
     let playing = playing(shared, login.account);
+    let trusts = shared.feature_on(Feature::TrustedBrowsers);
     let read = shared
         .store
         .call(move |store| {
             let kept = store.auth().kept_of(login.account, now)?;
-            Ok::<_, StoreError>((overview(store, login, playing, now)?, kept))
+            let trusts = match trusts {
+                true => store.auth().trusts_of(login.account, now)?,
+                false => Vec::new(),
+            };
+            Ok::<_, StoreError>((overview(store, login, playing, now)?, kept, trusts))
         })
         .await;
-    let (mut view, kept) = read.ok()?.ok()?;
-    view.devices = devices::list(shared, visitor, kept, &view.tickets, now);
+    let (mut view, kept, trusts) = read.ok()?.ok()?;
+    view.devices = devices::list(shared, visitor, (kept, trusts), &view.tickets, now);
     let ups = &shared.web_sign_ups;
     view.mails = ups.setup().proven;
     let now = tokio::time::Instant::now();
@@ -323,7 +329,7 @@ pub(super) async fn sign_in(
         Ok(login) => login,
         Err((status, field, why)) => return refuse(status, field, why),
     };
-    if let Some(held) = two_factor::hold(shared, &login, next).await {
+    if let Some(held) = two_factor::hold(shared, request, &login, next).await {
         return held;
     }
     enter(shared, client, request, &login, next).await
