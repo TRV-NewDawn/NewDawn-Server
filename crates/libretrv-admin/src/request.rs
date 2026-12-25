@@ -114,7 +114,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 165] = [
+pub const METHODS: [&str; 167] = [
     "status",
     "server.metrics",
     "server.net",
@@ -280,10 +280,13 @@ pub const METHODS: [&str; 165] = [
     "access.undeny",
     "access.denied",
     "player.command",
+    "sanctions.list",
+    "sanctions.lift",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 21] = [
+const PARAMLESS: [&str; 22] = [
+    "sanctions.list",
     "status",
     "api.status",
     "auth.status",
@@ -1038,6 +1041,14 @@ pub enum Request {
     /// [`CommandReply`](crate::results::CommandReply).
     #[serde(rename = "player.command")]
     PlayerCommand(PlayerCommandParams),
+    /// `sanctions.lift`: end one ban, mute or trade block; returns
+    /// [`SanctionInfo`](crate::results::SanctionInfo).
+    #[serde(rename = "sanctions.lift")]
+    SanctionsLift(SanctionLiftParams),
+    /// `sanctions.list`: list every ban, mute and trade block in force, newest first; returns a list of
+    /// [`SanctionInfo`](crate::results::SanctionInfo).
+    #[serde(rename = "sanctions.list")]
+    SanctionsList,
 }
 
 /// The longest note on an account, in characters.
@@ -1068,6 +1079,14 @@ pub struct DenyParams {
     /// Minutes it lasts, 1 to [`SANCTION_MINUTES_MAX`]; for good when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minutes: Option<u32>,
+}
+
+/// Parameters of `sanctions.lift`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SanctionLiftParams {
+    /// The sanction's id (`sanctions.list`).
+    pub id: u64,
 }
 
 /// Parameters of `access.undeny`.
@@ -3417,6 +3436,8 @@ impl Request {
             Self::AccessUndeny(_) => "access.undeny",
             Self::AccessDenied(_) => "access.denied",
             Self::PlayerCommand(_) => "player.command",
+            Self::SanctionsLift(_) => "sanctions.lift",
+            Self::SanctionsList => "sanctions.list",
         }
     }
 
@@ -3479,6 +3500,7 @@ impl Request {
             | Self::ApiStatus
             | Self::AccountEmail(_)
             | Self::AuthSessions(_)
+            | Self::SanctionsList
             | Self::InviteList => false,
             Self::ImportApply(params) => !params.dry_run,
             Self::GearRestat(params) => params.apply,
@@ -3589,6 +3611,7 @@ impl Request {
             | Self::AccountTradeUnblock(_)
             | Self::AccessDeny(_)
             | Self::AccessUndeny(_)
+            | Self::SanctionsLift(_)
             | Self::PlayerCommand(_) => true,
         }
     }
@@ -5246,6 +5269,11 @@ mod tests {
                 }),
                 json!({"method": "player.command", "params": {"account": 3, "line": "!pickup"}}),
             ),
+            (
+                Request::SanctionsLift(SanctionLiftParams { id: 5 }),
+                json!({"method": "sanctions.lift", "params": {"id": 5}}),
+            ),
+            (Request::SanctionsList, json!({"method": "sanctions.list"})),
         ]
     }
 
@@ -5502,6 +5530,7 @@ mod tests {
             "account.trade_unblock",
             "access.deny",
             "access.undeny",
+            "sanctions.lift",
             "player.command",
         ]
         .into_iter()

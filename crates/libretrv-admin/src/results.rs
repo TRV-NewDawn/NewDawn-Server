@@ -76,6 +76,15 @@ pub struct AccountSummary {
     /// Its login name on trvd's own login (admins only); absent without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login: Option<String>,
+    /// When the account was made (`account.list`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<Timestamp>,
+    /// When it last logged in (`account.list`); absent when it never did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_login: Option<Timestamp>,
+    /// Whether a ban on it is in force (`account.list`).
+    #[serde(default)]
+    pub banned: bool,
 }
 
 impl AccountSummary {
@@ -2549,6 +2558,9 @@ pub struct SanctionInfo {
     pub lifted_at: Option<Timestamp>,
     /// Whether it holds now.
     pub in_force: bool,
+    /// Who made it (`uid 1000`, `account 3`, `admin Rick`), when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
 }
 
 /// Result of `account.ban`, `account.mute` and `account.trade_block`.

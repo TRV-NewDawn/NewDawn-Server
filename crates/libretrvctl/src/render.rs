@@ -2132,6 +2132,30 @@ pub(crate) fn lifted(
     writeln!(out, "account {}: {} lifted", lifted.account, lifted.lifted)
 }
 
+/// `mod in-force` and `mod lift`.
+pub(crate) fn sanctions_in_force(
+    out: &mut dyn Write,
+    list: &[libretrv_admin::results::SanctionInfo],
+) -> io::Result<()> {
+    if list.is_empty() {
+        return writeln!(out, "no ban, mute or trade block in force");
+    }
+    let mut table =
+        Table::new(["ID", "ACCOUNT", "KIND", "MADE", "ENDS", "BY", "REASON"]).right_aligned(&[0]);
+    for info in list {
+        table.row([
+            info.id.to_string(),
+            info.account.to_string(),
+            sanction_kind(info),
+            info.created_at.to_string(),
+            sanction_end(info),
+            clean(&or_dash(info.author.as_deref())),
+            clean(&info.reason),
+        ]);
+    }
+    table.write(out)
+}
+
 /// `mod history`.
 pub(crate) fn sanctions(
     out: &mut dyn Write,

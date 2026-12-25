@@ -16,8 +16,8 @@ use libretrv_admin::results::{
 use libretrv_admin::{
     AccountParams, AccountRef, AdminError, BannerParams, DeniedListParams, DenyParams, KickParams,
     KickTo, LockParams, MotdParams, MuteChannelName, NoteParams, NoticeParams, PlayerCommandParams,
-    ReportResolveParams, ReportsListParams, SHUTDOWN_SECONDS_DEFAULT, ServerSayParams,
-    ShutdownParams, UndenyParams, to_result,
+    ReportResolveParams, ReportsListParams, SHUTDOWN_SECONDS_DEFAULT, SanctionLiftParams,
+    ServerSayParams, ShutdownParams, UndenyParams, to_result,
 };
 use libretrv_store::{
     AccountId, Actor, AddressBanRow, MuteChannel, NewSanction, NoteRow, ReportRow, SanctionKind,
@@ -127,6 +127,7 @@ fn sanction_info(
         ends_at: row.ends_at.map(timestamp),
         lifted_at: row.lifted_at.map(timestamp),
         in_force: row.in_force(now),
+        author: row.author.clone(),
     })
 }
 
@@ -159,6 +160,7 @@ impl Backend {
         let now = OffsetDateTime::now_utc();
         let ends_at = minutes.map(|minutes| now + time::Duration::minutes(i64::from(minutes)));
         let channel = channel.map(mute_channel);
+        let author = self.author(actor);
         let (glyph, sanction) = self
             .store(move |store| {
                 let glyph = existing(store, id)?.glyph_account_id().parse::<u64>().ok();
@@ -168,7 +170,7 @@ impl Backend {
                     reason: &reason,
                     ends_at,
                 };
-                let row = store.moderation().sanction(actor, id, &new)?;
+                let row = (store.moderation()).sanction_by(actor, Some(&author), id, &new)?;
                 Ok((glyph, sanction_info(store, &row, now)?))
             })
             .await?;
@@ -217,25 +219,60 @@ impl Backend {
                 Ok((account, store.moderation().lift(actor, id, kind)?))
             })
             .await?;
-        if kind == SanctionKind::Mute
-            && lifted > 0
-            && let Some(session) = self.shared.registry.of_account(id)
-        {
-            moderation::load_mutes(&self.shared, &session).await;
-            let line = "An admin lifted your chat mute.";
-            session.post_line(protocol::system_line(session.id, line));
-        }
-        if kind == SanctionKind::Trade
-            && lifted > 0
-            && let Some(session) = self.shared.registry.of_account(id)
-        {
-            let line = "An admin lifted your trade block.";
-            session.post_line(protocol::system_line(session.id, line));
+        if lifted > 0 {
+            self.tell_lifted(id, kind).await;
         }
         to_result(&Lifted {
             account,
             lifted: u32::try_from(lifted).unwrap_or(u32::MAX),
         })
+    }
+
+    /// Puts a lifted mute or trade block of `id` in force on its session, and tells its player.
+    async fn tell_lifted(&self, id: AccountId, kind: SanctionKind) {
+        let line = match kind {
+            SanctionKind::Mute => "An admin lifted your chat mute.",
+            SanctionKind::Trade => "An admin lifted your trade block.",
+            SanctionKind::Ban | SanctionKind::Kick => return,
+        };
+        let Some(session) = self.shared.registry.of_account(id) else {
+            return;
+        };
+        if kind == SanctionKind::Mute {
+            moderation::load_mutes(&self.shared, &session).await;
+        }
+        session.post_line(protocol::system_line(session.id, line));
+    }
+
+    /// `sanctions.list`.
+    pub(super) async fn sanctions_in_force(&self) -> Result<Value, AdminError> {
+        let now = OffsetDateTime::now_utc();
+        let held = self
+            .store(move |store| {
+                let rows = store.moderation().all_in_force(now)?;
+                let infos = rows.iter().map(|row| sanction_info(store, row, now));
+                infos.collect::<Result<Vec<_>, _>>()
+            })
+            .await?;
+        to_result(&held)
+    }
+
+    /// `sanctions.lift`.
+    pub(super) async fn lift_one(
+        &self,
+        actor: Actor,
+        params: SanctionLiftParams,
+    ) -> Result<Value, AdminError> {
+        let id = i64::try_from(params.id).unwrap_or(i64::MAX);
+        let (row, info) = self
+            .store(move |store| {
+                let row = store.moderation().lift_one(actor, id)?;
+                let info = sanction_info(store, &row, OffsetDateTime::now_utc())?;
+                Ok((row, info))
+            })
+            .await?;
+        self.tell_lifted(row.account, row.kind).await;
+        to_result(&info)
     }
 
     /// `account.sanctions`.
@@ -449,6 +486,7 @@ impl Backend {
         let world = session.assignment().world;
         let custom = params.line.as_ref().map(|line| line.as_str().to_owned());
         let reason = custom.clone().unwrap_or_else(|| "kicked".to_owned());
+        let author = self.author(actor);
         let (account, row, world_name) = self
             .store(move |store| {
                 let account = label_of(store, id)?;
@@ -458,7 +496,7 @@ impl Backend {
                     reason: &reason,
                     ends_at: None,
                 };
-                let row = store.moderation().sanction(actor, id, &new)?;
+                let row = (store.moderation()).sanction_by(actor, Some(&author), id, &new)?;
                 let world = store.worlds().get(world)?;
                 Ok((account, row, world.map(|world| world.name)))
             })

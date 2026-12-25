@@ -93,6 +93,14 @@ pub enum StoreError {
     #[error("spam report {0} is resolved already")]
     ReportResolved(i64),
 
+    /// No ban, mute or trade block has this id.
+    #[error("sanction {0} not found")]
+    SanctionNotFound(i64),
+
+    /// The ban, mute or trade block ended or was lifted already.
+    #[error("sanction {0} is over already")]
+    SanctionOver(i64),
+
     /// No address ban has this id.
     #[error("address ban {0} not found")]
     AddressBanNotFound(i64),
@@ -201,6 +209,7 @@ impl StoreError {
             | Self::ClubNotFound(_)
             | Self::ObjectNotFound(_)
             | Self::ReportNotFound(_)
+            | Self::SanctionNotFound(_)
             | Self::AddressBanNotFound(_)
             | Self::Market(MarketError::NotFound) => ErrorClass::NotFound,
             Self::InvalidInput(_) => ErrorClass::Invalid,
@@ -213,6 +222,7 @@ impl StoreError {
             | Self::BalanceOutOfRange { .. }
             | Self::InvalidStaging(_)
             | Self::ReportResolved(_)
+            | Self::SanctionOver(_)
             | Self::Auth(_)
             | Self::Market(MarketError::Taken | MarketError::WrongState) => ErrorClass::Refused,
             Self::AdminRequired { .. } => ErrorClass::AdminOnly,

@@ -547,6 +547,13 @@ pub enum ModCommand {
         /// The ban's id (`mod denied`).
         id: u64,
     },
+    /// List every ban, mute and trade block in force.
+    InForce,
+    /// End one ban, mute or trade block.
+    Lift {
+        /// Its id (`mod in-force`, `mod history`).
+        id: u64,
+    },
     /// List the address bans in force (or all).
     Denied {
         /// Lifted and ended ones too.

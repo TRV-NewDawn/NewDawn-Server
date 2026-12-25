@@ -68,8 +68,8 @@ pub use request::{
     RestedSetParams, TOME_CHARGE_MAX, TomeSetParams,
 };
 pub use request::{
-    DeniedListParams, DenyParams, NOTE_TEXT_MAX, NoteParams, PlayerCommandParams, UndenyParams,
-    check_network,
+    DeniedListParams, DenyParams, NOTE_TEXT_MAX, NoteParams, PlayerCommandParams,
+    SanctionLiftParams, UndenyParams, check_network,
 };
 pub use request::{LISTING_ID_CHARS, ListingStateName, MarketCancelParams, MarketListParams};
 pub use request::{NAME_COLOUR_DAYS_MAX, TitlesGrantParams};

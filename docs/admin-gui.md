@@ -47,7 +47,8 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | Area | Page | What is there |
 |---|---|---|
 | Overview | | Who is in and where, what needs an admin, the last changes; `status`, `server.state`, `server.say` |
-| Players | List | Everyone, in or out: `account.list`, `account.reclaim_names` |
+| Players | List | Everyone, in or out, or only those in now, banned, new or long away: `account.list`, `account.reclaim_names` |
+| | Bans and mutes | Every ban, mute and trade block in force, who made it, and a button that ends it: `sanctions.list`, `sanctions.lift` |
 | | Spam reports | `reports.list`, `reports.resolve` |
 | | Watch | `watch.list` (what players' clients did that a fair one does not), `watch.gains` (the largest gains of an item from play) |
 | | Trades | `trade.list`, `trade.history`, `market.list`, `market.cancel` |

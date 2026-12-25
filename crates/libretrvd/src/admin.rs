@@ -1,7 +1,7 @@
 //! The admin endpoint's backend: every `libretrv-admin` method over the store, the world host,
 //! the session registry and the pending-login list.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -987,6 +987,9 @@ fn summary(account: &Account) -> AccountSummary {
         import_state: import_state(account.import_state),
         imported_at: account.imported_at.map(timestamp),
         login: None,
+        created_at: Some(timestamp(account.created_at)),
+        last_login: account.last_login.map(timestamp),
+        banned: false,
     }
 }
 
@@ -1539,10 +1542,13 @@ impl Backend {
             }
             Request::AccountList => {
                 let now = time::OffsetDateTime::now_utc();
-                let (accounts, logins) = self
+                let (accounts, logins, banned) = self
                     .store(move |store| {
                         store.auth().purge_provisional(now)?;
-                        Ok((store.accounts().list()?, store.auth().logins()?))
+                        let held = store.moderation().all_in_force(now)?;
+                        let bans = held.iter().filter(|held| held.kind == SanctionKind::Ban);
+                        let banned: BTreeSet<AccountId> = bans.map(|ban| ban.account).collect();
+                        Ok((store.accounts().list()?, store.auth().logins()?, banned))
                     })
                     .await?;
                 // A sign-up by first login not yet completed shows as such.
@@ -1557,6 +1563,7 @@ impl Backend {
                     let login = logins.iter().find(|login| login.account == account.id);
                     AccountSummary {
                         login: login.map(shown),
+                        banned: banned.contains(&account.id),
                         ..summary(account)
                     }
                 });
@@ -1639,6 +1646,8 @@ impl Backend {
             // The endpoint answers it itself (`libretrv_admin::serve`); a chat line never asks.
             Request::AdminRole => Err(AdminError::internal("admin.role is the endpoint's")),
             Request::AccountSanctions(params) => self.sanctions(params).await,
+            Request::SanctionsList => self.sanctions_in_force().await,
+            Request::SanctionsLift(params) => self.lift_one(actor, params).await,
             Request::SessionKick(params) => self.kick(actor, params).await,
             Request::ReportsList(params) => self.reports(params).await,
             Request::ReportsResolve(params) => self.resolve(actor, params).await,

@@ -22,7 +22,7 @@ pub enum Role {
 /// the trades (running and finished). It may read an account's item and currency flow and
 /// where a player is. It may ban, mute, trade-block, kick and note an account, resolve a
 /// report, and read and review the signals.
-pub const MODERATOR_METHODS: [&str; 26] = [
+pub const MODERATOR_METHODS: [&str; 28] = [
     "status",
     "admin.role",
     "account.list",
@@ -35,6 +35,8 @@ pub const MODERATOR_METHODS: [&str; 26] = [
     "account.unmute",
     "account.trade_block",
     "account.trade_unblock",
+    "sanctions.list",
+    "sanctions.lift",
     "session.kick",
     "reports.list",
     "reports.resolve",

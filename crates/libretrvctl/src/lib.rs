@@ -16,7 +16,7 @@ use libretrv_admin::results::{
     PendingLogin, ProtectedArea, PuppetStatus, WorldSummary,
 };
 use libretrv_admin::results::{
-    AddressBanInfo, CodeInfo, ListingReport, ReportInfo, TicketInfo, TradePostReport,
+    AddressBanInfo, CodeInfo, ListingReport, ReportInfo, SanctionInfo, TicketInfo, TradePostReport,
 };
 use libretrv_admin::{
     Aabb, AccountAllowParams, AccountParams, AccountRef, AccountResetProfileParams, AdminClient,
@@ -608,6 +608,10 @@ fn mod_request(verb: ModCommand) -> Request {
             reason,
             minutes,
         }),
+        ModCommand::InForce => Request::SanctionsList,
+        ModCommand::Lift { id } => {
+            Request::SanctionsLift(libretrv_admin::SanctionLiftParams { id })
+        }
         ModCommand::Undeny { id } => Request::AccessUndeny(libretrv_admin::UndenyParams { id }),
         ModCommand::Denied { all } => {
             Request::AccessDenied(libretrv_admin::DeniedListParams { all })
@@ -1946,6 +1950,12 @@ fn print_result(
         }),
         Request::PlayerCommand(_) => show(out, err, value, render::command_reply),
         Request::AccountSanctions(_) => show(out, err, value, render::sanctions),
+        Request::SanctionsList => show(out, err, value, |out, list: &Vec<SanctionInfo>| {
+            render::sanctions_in_force(out, list)
+        }),
+        Request::SanctionsLift(_) => show(out, err, value, |out, info: &SanctionInfo| {
+            render::sanctions_in_force(out, std::slice::from_ref(info))
+        }),
         Request::SessionKick(_) => show(out, err, value, render::kicked),
         Request::ReportsList(_) => show(out, err, value, |out, list: &Vec<ReportInfo>| {
             render::reports(out, list)
