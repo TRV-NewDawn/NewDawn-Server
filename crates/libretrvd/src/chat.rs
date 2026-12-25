@@ -308,7 +308,7 @@ fn parse(text: &str, data: &Data) -> Option<Result<Command, CommandError>> {
 }
 
 /// The commands [`parse`] knows, each with its usage.
-pub(crate) fn commands() -> [(&'static str, &'static str); 16] {
+pub(crate) fn commands() -> [(&'static str, &'static str); 17] {
     [
         ("!help", "Usage: !help"),
         ("!where", "Usage: !where"),
@@ -326,6 +326,7 @@ pub(crate) fn commands() -> [(&'static str, &'static str); 16] {
         ("!pickup", "Usage: !pickup"),
         ("!give", GIVE_USAGE),
         ("!drop", DROP_USAGE),
+        ("!bench", BENCH_USAGE),
     ]
 }
 
