@@ -2,6 +2,7 @@
 //! connection, a head of at most [`MAX_HEAD_BYTES`], a body only by `Content-Length` and of at
 //! most [`MAX_BODY_BYTES`], and an answer that closes the connection.
 
+use std::borrow::Cow;
 use std::time::Duration;
 
 use tokio::io::{AsyncRead, AsyncReadExt};
@@ -20,8 +21,9 @@ pub const READ_TIMEOUT: Duration = Duration::from_secs(10);
 
 /// Headers that must not appear twice: the ones the access checks and the body read rely on
 /// (trv-admin-gui's token header among them).
-const SINGLE_HEADERS: [&str; 7] = [
+const SINGLE_HEADERS: [&str; 8] = [
     "host",
+    "authorization",
     "content-length",
     "cookie",
     "origin",
@@ -37,6 +39,8 @@ pub enum Method {
     Get,
     /// `POST`.
     Post,
+    /// `OPTIONS`, a browser's question before another site's request.
+    Options,
 }
 
 /// One parsed request.
@@ -184,6 +188,7 @@ pub fn parse_head(head: &[u8]) -> Result<Request, ParseError> {
     let method = match method {
         "GET" => Method::Get,
         "POST" => Method::Post,
+        "OPTIONS" => Method::Options,
         _ => return Err(ParseError::Unsupported("method")),
     };
     if version != "HTTP/1.1" && version != "HTTP/1.0" {
@@ -227,6 +232,16 @@ pub fn parse_head(head: &[u8]) -> Result<Request, ParseError> {
     })
 }
 
+/// How long an answer may be kept.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum Cache {
+    /// Not at all.
+    #[default]
+    Never,
+    /// By anyone, for a minute.
+    Minute,
+}
+
 /// One answer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Response {
@@ -239,9 +254,11 @@ pub struct Response {
     /// The body.
     pub body: Vec<u8>,
     /// Its `Content-Security-Policy` ([`CONTENT_SECURITY_POLICY`] unless set).
-    pub policy: &'static str,
+    pub policy: Cow<'static, str>,
     /// Its `Referrer-Policy` (`no-referrer` unless set).
     pub referrer: &'static str,
+    /// Its `Cache-Control`.
+    pub cache: Cache,
 }
 
 /// The policy every page of this server runs under: nothing from elsewhere, no frames, no forms
@@ -258,15 +275,23 @@ impl Response {
             content_type,
             headers: Vec::new(),
             body: body.into(),
-            policy: CONTENT_SECURITY_POLICY,
+            policy: Cow::Borrowed(CONTENT_SECURITY_POLICY),
             referrer: "no-referrer",
+            cache: Cache::Never,
         }
     }
 
     /// The answer under another content security policy.
     #[must_use]
-    pub fn with_policy(mut self, policy: &'static str) -> Self {
-        self.policy = policy;
+    pub fn with_policy(mut self, policy: impl Into<Cow<'static, str>>) -> Self {
+        self.policy = policy.into();
+        self
+    }
+
+    /// The answer under another cache rule.
+    #[must_use]
+    pub fn with_cache(mut self, cache: Cache) -> Self {
+        self.cache = cache;
         self
     }
 
@@ -294,21 +319,28 @@ impl Response {
         self
     }
 
-    /// The answer as bytes, with the headers every answer carries: no caching, no sniffing, no
+    /// The answer as bytes, with the headers every answer carries: its caching, no sniffing, no
     /// referrer, no framing, the content security policy and the connection's close.
     pub fn to_bytes(&self) -> Vec<u8> {
         let mut head = format!(
-            "HTTP/1.1 {} {}\r\nContent-Type: {}\r\nContent-Length: {}\r\n\
-             Cache-Control: no-store\r\nX-Content-Type-Options: nosniff\r\n\
+            "HTTP/1.1 {} {}\r\nContent-Type: {}\r\n\
+             Cache-Control: {}\r\nX-Content-Type-Options: nosniff\r\n\
              Referrer-Policy: {}\r\nX-Frame-Options: DENY\r\n\
              Content-Security-Policy: {}\r\nConnection: close\r\n",
             self.status,
             reason(self.status),
             self.content_type,
-            self.body.len(),
+            match self.cache {
+                Cache::Never => "no-store",
+                Cache::Minute => "public, max-age=60",
+            },
             self.referrer,
             self.policy,
         );
+        // These two have no body, and so no length.
+        if !matches!(self.status, 204 | 304) {
+            head.push_str(&format!("Content-Length: {}\r\n", self.body.len()));
+        }
         for (name, value) in &self.headers {
             head.push_str(name);
             head.push_str(": ");
@@ -325,13 +357,16 @@ impl Response {
 fn reason(status: u16) -> &'static str {
     match status {
         200 => "OK",
+        204 => "No Content",
         303 => "See Other",
+        304 => "Not Modified",
         400 => "Bad Request",
         401 => "Unauthorized",
         403 => "Forbidden",
         404 => "Not Found",
         405 => "Method Not Allowed",
         408 => "Request Timeout",
+        409 => "Conflict",
         413 => "Content Too Large",
         415 => "Unsupported Media Type",
         429 => "Too Many Requests",
