@@ -127,6 +127,7 @@ pub mod items;
 pub mod known_devices;
 pub mod ledger;
 pub mod likes;
+pub mod links;
 pub mod mailings;
 pub mod mails;
 pub mod market;

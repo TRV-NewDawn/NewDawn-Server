@@ -149,6 +149,9 @@ features! {
     /// The mail that admins write to players.
     PlayerMail, "player_mail", "Mail to players",
         "Admins write a mail to one player, or news to all who agreed to it on the account page.", [Need::Site, Need::Mail];
+    /// The map of links between accounts.
+    AccountLinks, "account_links", "Links between players",
+        "Draws which players share an address, invited each other or give things away one way, in the admin page.", [];
 }
 
 impl Feature {
@@ -172,6 +175,7 @@ impl Feature {
                 "schedule.delete",
             ],
             Self::PlayerMail => &["mail.preview", "mail.send", "mail.mailings", "mail.stop"],
+            Self::AccountLinks => &["watch.links"],
             Self::NameChange
             | Self::Devices
             | Self::DeviceMails

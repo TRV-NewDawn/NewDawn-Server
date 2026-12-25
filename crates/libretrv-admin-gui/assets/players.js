@@ -11,6 +11,7 @@ import * as progress from './progress.js';
 import { inboxPage } from './inbox.js';
 import { timeline } from './timeline.js';
 import { writeMail } from './mail.js';
+import { linksPage, mapLink } from './links.js';
 
 // libretrv-admin's own bounds, which META.limits does not hold.
 const MINUTES_MAX = 525600;
@@ -146,6 +147,7 @@ export function areaPage(title, lead, current, ...children) {
     INBOX.some(can) ? { href: '#/players/reports', label: 'Inbox' } : null,
     can('bugs.list') ? { href: '#/players/bugs', label: 'Bug reports' } : null,
     can('watch.list') ? { href: '#/players/watch', label: 'Watch' } : null,
+    can('watch.links') ? { href: '#/players/links', label: 'Links' } : null,
     TRADES.some(can) ? { href: '#/players/trades', label: can('market.list') ? 'Trades and market' : 'Trades' } : null,
   ].filter(Boolean).map((tab) => ({ ...tab, current: tab.href === current }));
   const view = page({ title, lead, tabs }, children);
@@ -738,6 +740,7 @@ function moderation(p, record) {
     section({ title: 'In force now' }, load(() => Promise.all([history(), can('access.denied') ? read('access.denied', { all: false }).catch(() => null) : []]), (got) => inForce(p, got))),
     can('watch.show') ? section({ title: 'What the server saw', text: 'What their game did that a fair one does not. Lag causes some of it too.' },
       load(() => Promise.all([read('watch.show', { account: p.id, days: WATCH_DAYS }), people()]), (got) => watchPart(p, got))) : null,
+    can('watch.links') ? el('p', {}, mapLink(p.id)) : null,
     actions(
       {
         title: 'Write a note', text: 'For the other admins and moderators. The player never sees it.', method: 'account.note', fixed, submit: 'Keep the note',
@@ -1111,6 +1114,7 @@ export const routes = {
   'players/reports/:show?': inboxPage,
   'players/bugs/:show?': bugsPage,
   'players/watch/:show?': watchPage,
+  'players/links/:account?': linksPage,
   'players/trades/:account?': tradesPage,
   'players/:id/:section?': playerPage,
 };
@@ -1130,6 +1134,7 @@ export const places = [
   { title: 'Spam reports', words: 'chat reported open resolved', href: '#/players/reports', method: 'reports.list' },
   { title: 'Resolve a spam report', words: 'close outcome', href: '#/players/reports', method: 'reports.resolve' },
   { title: 'Bug reports', words: 'launcher problem crash log error fixed answer', href: '#/players/bugs', method: 'bugs.list' },
+  { title: 'Links between players', words: 'alts second accounts shared address invites map graph network', href: '#/players/links', method: 'watch.links' },
   { title: 'Watch', words: 'cheat cheating hack hacker speed teleport suspicious signals', href: '#/players/watch', method: 'watch.list' },
   { title: 'Largest gains from play', words: 'farm bot dupe items suspicious economy', href: '#/players/watch', method: 'watch.gains' },
   { title: 'What the server saw of a player', words: 'cheat hack signals evidence', method: 'watch.show', ...MODERATION },

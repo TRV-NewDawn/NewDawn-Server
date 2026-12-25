@@ -54,10 +54,11 @@ mod bugs;
 mod features;
 mod grants;
 mod history;
+mod links;
+mod mailing;
 mod moderation;
 pub(crate) mod mods;
 mod money;
-mod mailing;
 mod names;
 pub(crate) mod news;
 mod operations;
@@ -1725,6 +1726,7 @@ impl Backend {
             Request::BugsDelete(params) => self.delete_bug(actor, params).await,
             Request::WatchList(params) => self.watch_list(params).await,
             Request::WatchShow(params) => self.watch_show(params).await,
+            Request::WatchLinks(params) => self.watch_links(params).await,
             Request::WatchGains(params) => self.watch_gains(params).await,
             Request::WatchReview(params) => {
                 let author = self.author(actor).await?;

@@ -606,3 +606,40 @@ async fn a_cheating_client_is_listed_until_reviewed() {
     assert_eq!(show.beside_banned[0].id, libretrv_admin::AccountId(alpha));
     harness.stop().await;
 }
+
+/// Two accounts from one address are on the map, by id and never by address; a moderator reads it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn accounts_of_one_address_are_linked() {
+    use libretrv_admin::links::{LinkKind, LinkMap, WatchLinksParams};
+    use libretrv_admin::{Feature, FeatureSetParams};
+
+    let harness = Harness::start().await;
+    let alpha = harness.allow_and_skip(ALPHA, "Alpha").await;
+    let beta = harness.allow_and_skip(BETA, "Beta").await;
+    enter(&harness, ALPHA, "a@example.invalid", 1).await;
+    enter(&harness, BETA, "b@example.invalid", 2).await;
+    let of = |account| Request::WatchLinks(WatchLinksParams { account });
+    let mut moderator = harness.moderator().await;
+    let mut admin = harness.admin().await;
+    for on in [false, true] {
+        let set = Request::FeatureSet(FeatureSetParams {
+            on,
+            features: vec![Feature::AccountLinks],
+        });
+        admin.call(&set).await.unwrap();
+        assert_eq!(moderator.call(&of(None)).await.is_ok(), on);
+    }
+
+    let raw = moderator.call(&of(None)).await.unwrap();
+    assert!(!raw.to_string().contains("127.0.0.1"), "{raw}");
+    let map: LinkMap = serde_json::from_value(raw).unwrap();
+    let ids: Vec<_> = map.accounts.iter().map(|one| one.account.id.0).collect();
+    assert_eq!(ids, [alpha, beta]);
+    let [link] = &map.links[..] else {
+        panic!("{map:?}");
+    };
+    assert_eq!((link.from, link.to), (alpha, beta));
+    assert_eq!((link.kind, link.count), (LinkKind::Address, 1));
+    let around: LinkMap = moderator.call_as(&of(Some(account(beta)))).await.unwrap();
+    assert_eq!(around, map);
+}

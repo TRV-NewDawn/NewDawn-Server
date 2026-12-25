@@ -2518,6 +2518,55 @@ pub(crate) fn watch_list(
     Ok(())
 }
 
+/// `mod links`.
+pub(crate) fn links(out: &mut dyn Write, map: &libretrv_admin::links::LinkMap) -> io::Result<()> {
+    use libretrv_admin::links::LinkKind;
+    if map.links.is_empty() {
+        writeln!(out, "no links")?;
+    } else {
+        let who = |id: u64| {
+            let found = map.accounts.iter().find(|one| one.account.id.0 == id);
+            found.map_or_else(
+                || format!("#{id}"),
+                |one| {
+                    let banned = if one.banned { " (banned)" } else { "" };
+                    format!("{}{banned}", one.account)
+                },
+            )
+        };
+        let mut table = Table::new(["ACCOUNT", "LINK", "TIMES", "ACCOUNT"]).right_aligned(&[2]);
+        for link in &map.links {
+            let kind = match link.kind {
+                LinkKind::Address => "shares addresses with",
+                LinkKind::Invite => "invited",
+                LinkKind::Gifts => "gave for nothing to",
+            };
+            table.row([
+                who(link.from),
+                kind.to_owned(),
+                link.count.to_string(),
+                who(link.to),
+            ]);
+        }
+        table.write(out)?;
+        writeln!(
+            out,
+            "a hint, not proof: families and friends have these too"
+        )?;
+    }
+    if map.left_out > 0 {
+        writeln!(out, "{} linked accounts more, not shown", map.left_out)?;
+    }
+    if map.crowded > 0 {
+        writeln!(
+            out,
+            "{} addresses passed over: more than {} accounts used each",
+            map.crowded, map.address_accounts_max
+        )?;
+    }
+    Ok(())
+}
+
 /// `mod watch ACCOUNT`.
 pub(crate) fn watch_show(
     out: &mut dyn Write,
@@ -2771,7 +2820,15 @@ pub(crate) fn mailings(
         return Ok(());
     }
     let header = [
-        "ID", "STARTED (UTC)", "BY", "TITLE", "SENT", "WAITING", "FAILED", "NOT SENT", "STOPPED",
+        "ID",
+        "STARTED (UTC)",
+        "BY",
+        "TITLE",
+        "SENT",
+        "WAITING",
+        "FAILED",
+        "NOT SENT",
+        "STOPPED",
     ];
     let mut table = Table::new(header).right_aligned(&[0, 4, 5, 6, 7]);
     for one in &mailings.mailings {
@@ -2800,7 +2857,14 @@ pub(crate) fn schedule(
         writeln!(out, "nothing is planned")?;
     } else {
         let header = [
-            "ID", "NAME", "DOES", "WITH", "NEXT", "ZONE", "REPEATS", "RIGHTS OF",
+            "ID",
+            "NAME",
+            "DOES",
+            "WITH",
+            "NEXT",
+            "ZONE",
+            "REPEATS",
+            "RIGHTS OF",
         ];
         let mut table = Table::new(header).right_aligned(&[0]);
         for task in &schedule.tasks {

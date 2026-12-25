@@ -87,6 +87,7 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | | Bans and mutes | Every ban, mute and trade block in force, who made it, and a button that ends it: `sanctions.list`, `sanctions.lift` |
 | | Inbox | `appeals.list`, `appeals.answer`, `reports.list`, `reports.resolve`: what banned players wrote about their bans and the spam reports, with ready-made replies |
 | | Bug reports | What players sent from the launcher: `bugs.list`, `bugs.show`, `bugs.set` (open, fixed or closed, and an answer that the player reads), `bugs.delete` |
+| | Links | `watch.links`: a map of players who logged in from the same address, invited one another, or gave another something for nothing in 3 trades or more in 90 days without getting anything back, with the same as a table. At most 60 players, the strongest links first, or those within two steps of one player. An address that more than 8 players used is passed over. It is a hint, not proof, and no address is shown |
 | | Watch | `watch.list` (what players' clients did that a fair one does not), `watch.gains` (the largest gains of an item from play) |
 | | Trades | `trade.list`, `trade.history`, `market.list`, `market.cancel` |
 | One player | Timeline | `account.timeline`: bans, mutes, trade blocks, kicks, notes, spam reports, what admins did, trades, rare drops, contests and signals of cheating in one list by time, for moderators and read-only admins too; `account.sign_ins`: login tickets with their addresses, new devices and changes to the account's security, for admins alone |

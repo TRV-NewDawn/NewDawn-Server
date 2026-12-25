@@ -54,8 +54,9 @@ use cli::{
     ImportCommand, IncludeArg, InviteCommand, ItemCommand, LevelCommand, ListingStateArg,
     MailCommand, MarketCommand, MasteryCommand, MetricsCommand, MobCommand, ModCommand,
     MuteChannelArg, OnOff, PuppetCommand, PvpCommand, RedeemCommand, RepeatArg, RestedCommand,
-    RoleArg, ScheduleCommand, SecurityArg, ServerCommand, SignupArg, StoreCommand, TaskArg, TaskWhen, TelemetryCommand, TitlesCommand,
-    TomeCommand, TradeCommand, WalletCommand, WorldCommand, WriteCommand, XpCommand,
+    RoleArg, ScheduleCommand, SecurityArg, ServerCommand, SignupArg, StoreCommand, TaskArg,
+    TaskWhen, TelemetryCommand, TitlesCommand, TomeCommand, TradeCommand, WalletCommand,
+    WorldCommand, WriteCommand, XpCommand,
 };
 
 /// Success.
@@ -1016,6 +1017,9 @@ fn mod_request(verb: ModCommand) -> Request {
             Some(account) => Request::WatchShow(WatchShowParams { account, days }),
             None => Request::WatchList(WatchListParams { days, all }),
         },
+        ModCommand::Links { account } => {
+            Request::WatchLinks(libretrv_admin::links::WatchLinksParams { account })
+        }
         ModCommand::Gains { days, limit } => Request::WatchGains(WatchGainsParams { days, limit }),
         ModCommand::Review {
             account,
@@ -2512,6 +2516,7 @@ fn print_result(
         Request::BugsShow(_) | Request::BugsSet(_) => show(out, err, value, render::bug),
         Request::WatchList(_) => show(out, err, value, render::watch_list),
         Request::WatchShow(_) => show(out, err, value, render::watch_show),
+        Request::WatchLinks(_) => show(out, err, value, render::links),
         Request::WatchGains(_) => show(
             out,
             err,

@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 221] = [
+pub const METHODS: [&str; 222] = [
     "status",
     "server.metrics",
     "server.net",
@@ -341,6 +341,7 @@ pub const METHODS: [&str; 221] = [
     "mail.send",
     "mail.mailings",
     "mail.stop",
+    "watch.links",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
@@ -1266,6 +1267,10 @@ pub enum Request {
     /// `mail.stop`: send no more mails of a mailing; returns [`Mailings`](crate::mailing::Mailings).
     #[serde(rename = "mail.stop")]
     MailStop(crate::mailing::MailStopParams),
+    /// `watch.links`: which accounts share an address, invited one another or trade one way; returns
+    /// [`LinkMap`](crate::links::LinkMap).
+    #[serde(rename = "watch.links")]
+    WatchLinks(crate::links::WatchLinksParams),
     /// `signups.numbers`: how many people signed up in each of the last weeks and how far they came;
     /// returns [`SignupNumbers`](crate::results::SignupNumbers).
     #[serde(rename = "signups.numbers")]
@@ -3983,6 +3988,7 @@ impl Request {
             Self::MailSend(_) => "mail.send",
             Self::MailMailings => "mail.mailings",
             Self::MailStop(_) => "mail.stop",
+            Self::WatchLinks(_) => "watch.links",
             Self::SignupsNumbers => "signups.numbers",
             Self::AccountAbout(_) => "account.about",
             Self::ServerHealth(_) => "server.health",
@@ -4081,6 +4087,7 @@ impl Request {
             | Self::AccountSignIns(_)
             | Self::AppealsList(_)
             | Self::EconomyWatch(_)
+            | Self::WatchLinks(_)
             | Self::MailMailings
             | Self::MailPreview(_)
             | Self::ScheduleList
@@ -6150,7 +6157,10 @@ mod tests {
                 json!({"method": "schedule.save", "params": {"name": "Evening", "at": "2027-01-15T18:00", "zone": "Europe/Lisbon", "repeat": "weekly", "method": "server.say", "params": {"text": "Hello"}}}),
             ),
             (
-                Request::SchedulePause(crate::schedule::SchedulePauseParams { id: 1, paused: true }),
+                Request::SchedulePause(crate::schedule::SchedulePauseParams {
+                    id: 1,
+                    paused: true,
+                }),
                 json!({"method": "schedule.pause", "params": {"id": 1, "paused": true}}),
             ),
             (
@@ -6178,6 +6188,10 @@ mod tests {
             (
                 Request::MailStop(crate::mailing::MailStopParams { id: 1 }),
                 json!({"method": "mail.stop", "params": {"id": 1}}),
+            ),
+            (
+                Request::WatchLinks(crate::links::WatchLinksParams { account: None }),
+                json!({"method": "watch.links", "params": {}}),
             ),
             (
                 Request::SignupsNumbers,

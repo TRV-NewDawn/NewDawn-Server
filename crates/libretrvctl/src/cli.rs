@@ -646,6 +646,12 @@ pub enum ModCommand {
         #[arg(long, conflicts_with = "account")]
         all: bool,
     },
+    /// List what accounts have in common: addresses, invites and one-sided trades. A hint, not proof.
+    Links {
+        /// Only what is within two steps of this account.
+        #[arg(value_parser = quiet::<AccountRef>())]
+        account: Option<AccountRef>,
+    },
     /// List the largest gains of an item from play, beside what the other accounts gained of it.
     Gains {
         /// How many days back (the item ledger keeps `store.item_log_days`).
