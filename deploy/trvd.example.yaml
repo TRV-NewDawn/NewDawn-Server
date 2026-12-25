@@ -512,3 +512,12 @@ launcher:
   # Where trv-cdn serves the game's files, without a trailing /. Absent, the launcher takes a folder
   # that has them.
   # files: https://files.example.org
+
+# The front page at auth.public_url, for a visitor who is not signed in.
+site:
+  # Wide pictures at its top, a different one each day.
+  # pictures: [https://files.example.org/art/one.webp]
+  # Where players download the launcher.
+  # launcher: https://files.example.org/LibreTRV-Launcher.exe
+  # Where this server's source code is; the license asks for it when you changed the code.
+  # source: https://git.example.org/libretrv

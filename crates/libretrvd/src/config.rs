@@ -1,6 +1,7 @@
 //! Reads `trvd.yaml`: the keys of `deploy/trvd.example.yaml`, deserialized with unknown keys
 //! refused, then validated with every problem reported by its key path.
 
+use libretrv_admin::WebAddress;
 use std::collections::HashSet;
 use std::fmt;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
@@ -67,6 +68,21 @@ pub struct Config {
     /// What the LibreTRV launcher shows and where it finds the game's files.
     #[serde(default)]
     pub launcher: LauncherConfig,
+    /// What the web site's front page shows.
+    #[serde(default)]
+    pub site: SiteConfig,
+}
+
+/// `site`: the front page of the login endpoint.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct SiteConfig {
+    /// `https://` addresses of wide pictures, which take turns by the day.
+    pub pictures: Vec<WebAddress>,
+    /// Where players download the launcher.
+    pub launcher: Option<WebAddress>,
+    /// Where the source code of this server is.
+    pub source: Option<WebAddress>,
 }
 
 /// `launcher`: what trvd's `/launcher.json` says beside its addresses.

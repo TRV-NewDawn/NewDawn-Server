@@ -54,6 +54,11 @@ impl Details {
             build: build.to_owned(),
         })
     }
+
+    /// Whether the launcher downloads the game.
+    pub(super) fn has_files(&self) -> bool {
+        self.files.is_some()
+    }
 }
 
 /// `GET /launcher.json`.

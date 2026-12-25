@@ -3,6 +3,7 @@
 
 use std::fmt::Write as _;
 
+use libretrv_admin::WebAddress;
 use libretrv_admin::http::Response;
 use libretrv_store::auth::TicketRow;
 use libretrv_store::{AccountId, MuteChannel, SanctionKind, SanctionRow};
@@ -11,16 +12,24 @@ use time::macros::format_description;
 use time::{Duration, OffsetDateTime};
 
 use crate::captcha;
+use crate::config::SiteConfig;
 use crate::identity::SignUpRules;
 
 /// The policy of the page: inline style, forms to this server, nothing else.
 const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; \
      base-uri 'none'; frame-ancestors 'none'";
 
+/// The policy of the front page, whose picture may be anywhere.
+const LANDING_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src https:; \
+     form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+
 /// The policy of a page with the human check: its script and frame come from Cloudflare.
 const CAPTCHA_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; \
      script-src https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; \
      form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+
+const HEAD: &str = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\
+<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">";
 
 const TITLE: &str = "LibreTRV account";
 
@@ -140,6 +149,22 @@ pub(super) struct SignUps {
     pub(super) captcha: Option<String>,
     /// The site's notice (`server.notice`).
     pub(super) site_notice: Option<String>,
+    /// Where players download the launcher (`site.launcher`).
+    pub(super) launcher: Option<WebAddress>,
+}
+
+/// What the front page shows.
+pub(super) struct Landing<'a> {
+    /// The server's name.
+    pub(super) name: &'a str,
+    pub(super) site: &'a SiteConfig,
+    pub(super) ups: &'a SignUps,
+    /// Whether the launcher downloads the game.
+    pub(super) files: bool,
+    /// Players in the game now.
+    pub(super) playing: usize,
+    /// The day, which picks the picture.
+    pub(super) today: i32,
 }
 
 impl SignUps {
@@ -188,6 +213,111 @@ impl Overview {
     }
 }
 
+/// The front page: what this server is and how to start.
+pub(super) fn landing_page(view: &Landing) -> Response {
+    let (name, ups) = (escape(view.name), view.ups);
+    let admission = ups.rules.admission();
+    let launcher = ups.launcher.as_ref().map(|at| escape(at.as_str()));
+    let pictures = &view.site.pictures;
+    let picture = usize::try_from(view.today)
+        .ok()
+        .and_then(|day| pictures.get(day.checked_rem(pictures.len())?))
+        .map(|at| {
+            format!(
+                "<img class=\"art\" src=\"{}\" alt=\"\">",
+                escape(at.as_str())
+            )
+        });
+    let join = if ups.new_here() {
+        "<a class=\"button\" href=\"/join\">Create an account</a>"
+    } else {
+        ""
+    };
+    let download = launcher
+        .as_ref()
+        .map(|at| format!("<a class=\"button second\" href=\"{at}\">Download the launcher</a>"));
+    let playing = match view.playing {
+        0 => "Nobody is in the game right now.".to_owned(),
+        1 => "1 player is in the game now.".to_owned(),
+        n => format!("{n} players are in the game now."),
+    };
+    let on = if view.playing > 0 { " in" } else { "" };
+
+    let account = if !ups.new_here() {
+        "<p>Nobody new can join on this site now.</p>".to_owned()
+    } else {
+        let invite = match admission.open {
+            true => "",
+            false => " You need an invite code from the admin.",
+        };
+        let wait = match admission.approval {
+            true => " The admin lets each new player in before the first login.",
+            false => "",
+        };
+        format!(
+            "<p><a href=\"/join\">Choose a login name and a password</a>, then type the code we \
+mail you.{invite}{wait}</p>"
+        )
+    };
+    let steps = match &launcher {
+        Some(at) => {
+            let game = if view.files {
+                " It downloads the game for you."
+            } else {
+                " It asks for a folder that has the game."
+            };
+            format!(
+                "<li><h3>Get the launcher</h3><p><a href=\"{at}\">Download it</a> and open it. It is for \
+Windows and needs no admin rights.{game}</p></li>\
+<li><h3>Play</h3><p>Sign in to the launcher with your new account and press Play. You choose your \
+name in game the first time.</p></li>"
+            )
+        }
+        None => {
+            "<li><h3>Play</h3><p>Start the game from the launch kit your admin gave you and log in \
+with your new account.</p></li>"
+                .to_owned()
+        }
+    };
+    let mods = match launcher {
+        Some(_) => {
+            "<dt>Can I use mods?</dt><dd>Yes. The launcher has a Mods tab that installs mods and \
+modpacks.</dd>"
+        }
+        None => "",
+    };
+    let source = view.site.source.as_ref().map(|at| {
+        let at = escape(at.as_str());
+        format!("<p><a href=\"{at}\">Source code of this server</a></p>")
+    });
+    let body = format!(
+        "{HEAD}<title>{name}: a private Trove server</title>\
+<meta name=\"description\" content=\"An unofficial private server for Trove on PC.\">\
+<style>{}</style></head><body class=\"landing\">\
+<header class=\"board\"><div class=\"top\"><p class=\"brand\">{name}</p><a href=\"/signin\">Sign in</a></div>\
+{}<div class=\"pitch\"><div><h1>{name}</h1><p>An unofficial private server for Trove on PC.</p></div>\
+<div class=\"go\">{join}{}</div>\
+<p class=\"now{on}\"><span class=\"lamp\"></span>{playing}</p></div></header>\
+<main>{}<section id=\"start\"><h2>How to start</h2><ol class=\"steps\">\
+<li><h3>Create an account</h3>{account}</li>{steps}</ol></section>\
+<section id=\"about\"><h2>What this is</h2>\
+<p>{name} is a server written from scratch that the Trove PC client can play on. It is still being \
+made, so parts of the game are missing or work differently.</p>\
+<dl class=\"answers\"><dt>Can I use my Trove account?</dt><dd>No. Accounts here are separate: nothing \
+carries over from Trove, and nothing you do here changes your Trove account. Choose a password you use \
+nowhere else.</dd>{mods}\
+<dt>Is this official?</dt><dd>No. It is not affiliated with or endorsed by Gamigo or Trion Worlds. Trove \
+is a trademark of its owner.</dd></dl></section></main>\
+<footer>{}</footer></body></html>\n",
+        include_str!("page.css"),
+        picture.unwrap_or_default(),
+        download.unwrap_or_default(),
+        site_notice(ups),
+        source.unwrap_or_default(),
+    );
+    Response::new(200, "text/html; charset=utf-8", body).with_policy(LANDING_POLICY)
+}
+
 /// The page of a browser not signed in.
 pub(super) fn sign_in_page(ups: &SignUps, notice: &Notice) -> Response {
     let refused = notice.of(FormName::SignIn);
@@ -213,7 +343,7 @@ the game with it.</p><p><a href=\"/join\">Create an account</a></p></section>"
     };
     let main = format!(
         "{}{}<section id=\"signin\"><h2>Sign in</h2>\
-<p>Use the login name and password you type in the game&#39;s login window.</p>\
+<p>Use the login name and password you play with.</p>\
 <form method=\"post\" action=\"/signin\">{}{}<button>Sign in</button></form></section>{new}",
         notice_line(notice),
         site_notice(ups),
@@ -221,7 +351,7 @@ the game with it.</p><p><a href=\"/join\">Create an account</a></p></section>"
         password.html(FormName::SignIn, refused),
     );
     let footer = format!("{}{}", first_login(ups, false), forgot(ups.here));
-    signed_out(TITLE, &main, &footer, notice.status())
+    signed_out(TITLE, "Your account", &main, &footer, notice.status())
 }
 
 /// The sign-up page.
@@ -239,8 +369,8 @@ pub(super) fn join_page(ups: &SignUps, notice: &Notice) -> Response {
             "<p>You need an invite code from the admin.</p>"
         };
         format!(
-            "<section id=\"signup\"><h2>Create an account</h2>\
-<p>Choose the login name and password you will type in the game&#39;s login window.</p>\
+            "<section id=\"signup\"><h2>Your new login</h2>\
+<p>Choose the login name and password you will play with.</p>\
 {invite}{wait}{}<details class=\"change\" id=\"code\"{}><summary>I have a setup or reset code\
 </summary>{CODE_USE}{}</details></section>",
             sign_up_form(ups, notice),
@@ -260,13 +390,17 @@ pub(super) fn join_page(ups: &SignUps, notice: &Notice) -> Response {
         )
     };
     let main = format!(
-        "{}{}{sign_up}<p><a href=\"/\">Back to sign in</a></p>",
+        "{}{}{sign_up}<p><a href=\"/signin\">I have an account already</a></p>",
         notice_line(notice),
         site_notice(ups),
     );
     let footer = format!("{}{}", first_login(ups, true), forgot(ups.here));
     let title = "LibreTRV: create an account";
-    let page = signed_out(title, &main, &footer, notice.status());
+    let heading = match ups.new_here() {
+        true => "Create an account",
+        false => "Your account",
+    };
+    let page = signed_out(title, heading, &main, &footer, notice.status());
     if ups.new_here() && ups.captcha.is_some() {
         page.with_policy(CAPTCHA_POLICY)
             .with_referrer("strict-origin")
@@ -297,7 +431,7 @@ spam folder first.</p><button class=\"quiet\">Send another code</button></form><
         code.html(FormName::Proof, refused),
     );
     let title = "LibreTRV: check your mail";
-    signed_out(title, &main, "", notice.status())
+    signed_out(title, "Create an account", &main, "", notice.status())
 }
 
 /// The login name and the password typed twice, as `form` asks for them.
@@ -363,8 +497,8 @@ it.</p></noscript>\
     });
     format!(
         "<form method=\"post\" action=\"/register\">{}{}{invite}{}<button>Mail me a code</button></form>",
-        new_login(FormName::SignUp, refused),
         email.html(FormName::SignUp, refused),
+        new_login(FormName::SignUp, refused),
         check.unwrap_or_default(),
     )
 }
@@ -387,16 +521,25 @@ fn code_form(notice: &Notice) -> String {
 }
 
 /// A page of a browser not signed in.
-fn signed_out(title: &str, main: &str, footer: &str, status: u16) -> Response {
-    let footer = format!("<footer>{footer}</footer>");
-    document(title, "<h1>Your account</h1>", main, &footer, status)
+fn signed_out(title: &str, heading: &str, main: &str, footer: &str, status: u16) -> Response {
+    let footer = match footer {
+        "" => String::new(),
+        footer => format!("<footer>{footer}</footer>"),
+    };
+    document(title, &format!("<h1>{heading}</h1>"), main, &footer, status)
 }
 
 /// A new player's first login in the game, by the rules in force; nothing while sign-up is off.
 /// `joining` on the sign-up page itself.
 fn first_login(ups: &SignUps, joining: bool) -> String {
     let game = ups.in_game.admission();
-    let start = "<li>Start TRV from the LibreTRV launch kit your admin gave you.</li>";
+    let start = match &ups.launcher {
+        Some(at) => format!(
+            "<li><a href=\"{}\">Download the launcher</a> and open it.</li>",
+            escape(at.as_str())
+        ),
+        None => "<li>Start TRV from the LibreTRV launch kit your admin gave you.</li>".to_owned(),
+    };
     let new_login = "<li>Type a new login name (3 to 24 letters, digits, _ - .) and password \
          (8 or more characters) in the game&#39;s login window.</li>";
     let mut title = "Your first login in the game";
@@ -418,7 +561,7 @@ fn first_login(ups: &SignUps, joining: bool) -> String {
         };
         format!(
             "{join}{start}\
-<li>Log in with your new login name and password.</li><li>Choose your name in game.</li>"
+<li>Sign in with your new login name and password.</li><li>Choose your name in game.</li>"
         )
     } else {
         return String::new();
@@ -874,10 +1017,8 @@ fn open(refused: Option<&Refusal>) -> &'static str {
 
 fn document(title: &str, header: &str, main: &str, footer: &str, status: u16) -> Response {
     let body = format!(
-        "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\
-<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\
-<title>{title}</title><style>{}</style></head><body>\
-<header class=\"board\"><p class=\"brand\">LibreTRV</p>{header}</header>\
+        "{HEAD}<title>{title}</title><style>{}</style></head><body>\
+<header class=\"board\"><p class=\"brand\"><a href=\"/\">LibreTRV</a></p>{header}</header>\
 <main>{main}</main>{footer}</body></html>\n",
         include_str!("page.css")
     );
