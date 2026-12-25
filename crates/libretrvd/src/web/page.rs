@@ -1055,18 +1055,29 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
     );
     let main = format!(
         "<nav class=\"jump\" aria-label=\"On this page\"><ul>\
-{}<li><a href=\"#about\">Overview</a></li><li><a href=\"#devices\">Your devices</a></li>\
-{}<li><a href=\"#password\">Password</a></li>{}{}\
-<li><a href=\"#privacy\">Privacy</a></li><li><a href=\"#apps\">Apps</a></li>{}{}{}\
-{}{}{}</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
+{}<li><a href=\"#about\">Overview</a></li>{}{}<li><a href=\"#devices\">Your devices</a></li>\
+{}<li><a href=\"#password\">Password</a></li>{}{}{}\
+<li><a href=\"#privacy\">Privacy</a></li><li><a href=\"#apps\">Apps</a></li>{}{}{}</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
         if bans.is_empty() {
             ""
         } else {
             "<li><a href=\"#bans\">Ban</a></li>"
         },
         jump(
+            Feature::RedeemPage,
+            "<li><a href=\"#redeem\">Redeem a code</a></li>"
+        ),
+        jump(
+            Feature::InviteLinks,
+            "<li><a href=\"#invite\">Invite friends</a></li>"
+        ),
+        jump(
             Feature::NameChange,
             "<li><a href=\"#name\">In-Game Name</a></li>"
+        ),
+        jump(
+            Feature::Passkeys,
+            "<li><a href=\"#passkeys\">Passkeys</a></li>"
         ),
         if view.two_factor_on {
             "<li><a href=\"#two-factor\">2FA</a></li>"
@@ -1091,18 +1102,6 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         } else {
             "<li><a href=\"#delete\">Delete account</a></li>"
         },
-        jump(
-            Feature::RedeemPage,
-            "<li><a href=\"#redeem\">Redeem a code</a></li>"
-        ),
-        jump(
-            Feature::InviteLinks,
-            "<li><a href=\"#invite\">Invite friends</a></li>"
-        ),
-        jump(
-            Feature::Passkeys,
-            "<li><a href=\"#passkeys\">Passkeys</a></li>"
-        ),
         notice_line(notice),
         held(view),
         bans,

@@ -76,7 +76,7 @@ with another of them.</p>",
         Some(link) => format!(
             "<div class=\"field\"><label for=\"invite-address\">Your link</label>\
 <input id=\"invite-address\" type=\"text\" readonly value=\"{}\"></div>{friends}\
-<form method=\"post\" action=\"/invite-link\">{csrf}<p class=\"hint\">The link you have now stops working.</p>\
+<form method=\"post\" action=\"/invite-link\">{csrf}<p class=\"hint\">Another link ends this one.</p>\
 <button class=\"quiet\">Make another link</button></form>",
             escape(link)
         ),

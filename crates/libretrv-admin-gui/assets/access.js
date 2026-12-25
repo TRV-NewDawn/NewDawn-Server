@@ -372,7 +372,7 @@ function codes() {
       ],
       done: shownOnce, then: () => list.again(),
     })) : null,
-    can('redeem.create') ? section({ title: 'Make a redeem code', text: 'A code that players type in the game\'s chat to get a gift.' }, actions(
+    can('redeem.create') ? section({ title: 'Make a redeem code', text: 'A code that players type in the game\'s chat or on the account page to get a gift.' }, actions(
       itemCode(() => list.again()),
       {
         title: 'For a ready-made gift', text: 'A code for one of the gifts that the game itself defines.', method: 'redeem.create', submit: 'Make the code',

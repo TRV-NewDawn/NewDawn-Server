@@ -43,7 +43,7 @@ pub(super) fn devices(view: &Overview, csrf: &str) -> String {
             )
         };
         format!(
-            "<tr><td data-label=\"What\">{}</td><td data-label=\"Address\">{}</td>\
+            "<tr><td data-label=\"What\"><span>{}</span></td><td data-label=\"Address\">{}</td>\
 <td data-label=\"Signed in\">{}</td><td data-label=\"Last used\">{used}</td><td>{out}</td></tr>",
             escape(&capital(&device.name)) + &ends.unwrap_or_default(),
             escape(device.address.as_deref().unwrap_or("Not kept")),
