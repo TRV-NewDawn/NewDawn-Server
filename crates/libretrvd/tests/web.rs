@@ -622,7 +622,7 @@ async fn player_renames_itself() {
     assert_eq!(renamed.header("location"), Some("/?done=name"));
     let page = browser.get("/").await.body;
     assert!(page.contains("<h1>Zq_Renamed</h1>"));
-    assert!(page.contains("You can change it again in"));
+    assert!(page.contains("You can change it again <time"));
     let soon = browser.submit("/name", "name=Zq_Again").await;
     assert_eq!(soon.status, 400);
     harness.wait_for_sessions(0).await;
