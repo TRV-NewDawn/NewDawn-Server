@@ -95,6 +95,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(71, "0071_news.sql"),
     migration!(72, "0072_browser_trusts.sql"),
     migration!(73, "0073_invite_links.sql"),
+    migration!(74, "0074_passkeys.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -256,6 +257,8 @@ mod tests {
                 "oauth_devices",
                 "oauth_grants",
                 "oauth_tokens",
+                "passkey_handles",
+                "passkeys",
                 "password_resets",
                 "past_names",
                 "placed_objects",

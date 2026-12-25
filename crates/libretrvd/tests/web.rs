@@ -3561,3 +3561,359 @@ async fn a_friend_who_played_brings_the_reward() {
             .is_none()
     );
 }
+
+/// A device that makes one passkey and signs with it, as a browser asks it to.
+struct Authenticator {
+    pair: ring::signature::EcdsaKeyPair,
+    id: [u8; 16],
+    /// The name of the account that the site gave it.
+    user: Vec<u8>,
+    origin: &'static str,
+    /// Whether it saw its user's finger, face or PIN.
+    verifies: bool,
+    signed: u32,
+}
+
+/// What the page `path` of `browser` has its script ask for.
+async fn asked(browser: &mut Browser, path: &str) -> serde_json::Value {
+    let page = browser.open(path).await;
+    assert_eq!(page.status, 200, "{}", page.body);
+    let (_, rest) = page.body.split_once("data-ask=\"").unwrap();
+    let ask = rest.split('"').next().unwrap();
+    let ask = ask.replace("&quot;", "\"").replace("&#39;", "'");
+    serde_json::from_str(&ask.replace("&amp;", "&")).unwrap()
+}
+
+fn base64url(bytes: &[u8]) -> String {
+    use base64ct::{Base64UrlUnpadded, Encoding};
+    Base64UrlUnpadded::encode_string(bytes)
+}
+
+impl Authenticator {
+    fn new(id: u8) -> Self {
+        use ring::signature::{ECDSA_P256_SHA256_ASN1_SIGNING, EcdsaKeyPair};
+
+        let random = ring::rand::SystemRandom::new();
+        let made = EcdsaKeyPair::generate_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, &random).unwrap();
+        let pair =
+            EcdsaKeyPair::from_pkcs8(&ECDSA_P256_SHA256_ASN1_SIGNING, made.as_ref(), &random);
+        Self {
+            pair: pair.unwrap(),
+            id: [id; 16],
+            user: Vec::new(),
+            origin: "https://trv.example.org",
+            verifies: true,
+            signed: 0,
+        }
+    }
+
+    fn client_data(&self, kind: &str, ask: &serde_json::Value) -> String {
+        let data = serde_json::json!({
+            "type": kind, "challenge": ask["challenge"], "origin": self.origin, "crossOrigin": false,
+        });
+        data.to_string()
+    }
+
+    /// The site it is for, what it saw and how often it signed.
+    fn state(&self, more: u8) -> Vec<u8> {
+        let mut state = digest("trv.example.org").to_vec();
+        state.push(if self.verifies { 0x05 } else { 0x01 } | more);
+        state.extend(self.signed.to_be_bytes());
+        state
+    }
+
+    /// The form field that answers `ask` with a new passkey.
+    fn makes(&mut self, ask: &serde_json::Value) -> String {
+        use base64ct::{Base64UrlUnpadded, Encoding};
+        use ring::signature::KeyPair;
+
+        assert_eq!(ask["authenticatorSelection"]["residentKey"], "required");
+        assert_eq!(
+            ask["authenticatorSelection"]["userVerification"],
+            "required"
+        );
+        assert_eq!(ask["rp"]["id"], "trv.example.org");
+        self.user = Base64UrlUnpadded::decode_vec(ask["user"]["id"].as_str().unwrap()).unwrap();
+        let mut state = self.state(0x40);
+        state.extend([0; 16]);
+        state.extend([0, 16]);
+        state.extend(self.id);
+        let point = self.pair.public_key().as_ref();
+        state.extend([0xa5, 0x01, 0x02, 0x03, 0x26, 0x20, 0x01, 0x21, 0x58, 0x20]);
+        state.extend(&point[1..33]);
+        state.extend([0x22, 0x58, 0x20]);
+        state.extend(&point[33..]);
+        let mut made = b"\xa3\x63fmt\x64none\x67attStmt\xa0\x68authData\x58".to_vec();
+        made.push(u8::try_from(state.len()).unwrap());
+        made.extend(state);
+        let answer = serde_json::json!({
+            "id": base64url(&self.id), "rawId": base64url(&self.id), "type": "public-key",
+            "response": {
+                "attestationObject": base64url(&made),
+                "clientDataJSON": base64url(self.client_data("webauthn.create", ask).as_bytes()),
+            },
+        });
+        field(&answer)
+    }
+
+    /// The form field that answers `ask` with a signature.
+    fn signs(&mut self, ask: &serde_json::Value) -> String {
+        self.signed += 1;
+        let data = self.client_data("webauthn.get", ask);
+        let state = self.state(0);
+        let mut signed = state.clone();
+        signed.extend(digest(&data));
+        let random = ring::rand::SystemRandom::new();
+        let signature = self.pair.sign(&random, &signed).unwrap();
+        let answer = serde_json::json!({
+            "id": base64url(&self.id), "rawId": base64url(&self.id), "type": "public-key",
+            "response": {
+                "authenticatorData": base64url(&state), "clientDataJSON": base64url(data.as_bytes()),
+                "signature": base64url(signature.as_ref()), "userHandle": base64url(&self.user),
+            },
+        });
+        field(&answer)
+    }
+}
+
+/// `answer` as the page's script posts it.
+fn field(answer: &serde_json::Value) -> String {
+    let bytes = answer.to_string().into_bytes();
+    let coded = bytes.iter().map(|byte| format!("%{byte:02X}"));
+    format!("answer={}", coded.collect::<String>())
+}
+
+/// Adds a passkey called `name` to the account that `browser` is signed in to.
+async fn with_passkey(browser: &mut Browser, id: u8, name: &str) -> Authenticator {
+    let form = format!("password=old+horse+1&name={name}");
+    let begun = browser.submit("/passkeys", &form).await;
+    assert_eq!(
+        begun.header("location"),
+        Some("/passkeys/new"),
+        "{}",
+        begun.body
+    );
+    let ask = asked(browser, "/passkeys/new").await;
+    let mut device = Authenticator::new(id);
+    let answer = device.makes(&ask);
+    let added = browser.submit("/passkeys/new", &answer).await;
+    assert_eq!(
+        added.header("location"),
+        Some("/?done=passkey"),
+        "{}",
+        added.body
+    );
+    device
+}
+
+const PASSKEY_PAGE: &str = "/signin/passkey";
+
+/// Signs in from `from` with what `device` answers; the answer's status, and whether that signed in.
+async fn enters(
+    endpoint: std::net::SocketAddr,
+    from: &'static str,
+    device: &mut Authenticator,
+) -> (u16, bool) {
+    let mut browser = Browser::new(endpoint);
+    browser.from = from;
+    let ask = asked(&mut browser, PASSKEY_PAGE).await;
+    let answer = device.signs(&ask);
+    let status = browser.post(PASSKEY_PAGE, &answer).await.status;
+    (status, browser.is_signed_in().await)
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_passkey_signs_in_without_password_and_code() {
+    let (harness, mut mail, mut store) = with_way_back(|_| {}).await;
+    let endpoint = harness.auth_addr();
+    let mut browser = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let wrong = browser
+        .submit("/passkeys", "password=wrong+horse&name=Phone")
+        .await;
+    assert_eq!(wrong.status, 401);
+    assert_eq!(
+        browser.get("/passkeys/new").await.header("location"),
+        Some("/#passkeys")
+    );
+
+    // An answer for another site, one given twice and one that no page asked for add nothing.
+    browser
+        .submit("/passkeys", "password=old+horse+1&name=Phone")
+        .await;
+    let ask = asked(&mut browser, "/passkeys/new").await;
+    let mut elsewhere = Authenticator::new(9);
+    elsewhere.origin = "https://trv.example.net";
+    let answer = elsewhere.makes(&ask);
+    assert_eq!(browser.submit("/passkeys/new", &answer).await.status, 400);
+    let answer = Authenticator::new(9).makes(&ask);
+    assert_eq!(browser.submit("/passkeys/new", &answer).await.status, 400);
+    assert!(store.auth().passkeys_of(AccountId(1)).unwrap().is_empty());
+
+    let mut phone = with_passkey(&mut browser, 1, "My+phone").await;
+    let told = mail.next().await;
+    assert!(told.words().contains("new passkey"), "{}", told.words());
+    let page = browser.get("/").await.body;
+    assert!(page.contains("My phone") && page.contains("You added the passkey My phone."));
+
+    // It needs no code, and leads on to an app's question.
+    switch_two_factor(&harness, true).await;
+    with_app(&harness, &mut browser).await;
+    assert_eq!(enters(endpoint, "192.0.2.1", &mut phone).await, (303, true));
+    let mut another = Browser::new(endpoint);
+    let front = another.get("/signin").await.body;
+    assert!(front.contains("href=\"/signin/passkey\""));
+    let on = format!("{PASSKEY_PAGE}?next=client_id%3Dzq");
+    let ask = asked(&mut another, &on).await;
+    let answer = phone.signs(&ask);
+    let entered = another.post(PASSKEY_PAGE, &answer).await;
+    let to = entered.header("location");
+    assert_eq!(to, Some("/oauth/authorize?client_id=zq"));
+
+    // The same answer again, to the same question and to another.
+    another.post("/signout", "").await;
+    let mut again = Browser::new(endpoint);
+    again.from = "192.0.2.2";
+    assert_eq!(again.post(PASSKEY_PAGE, &answer).await.status, 400);
+    asked(&mut again, PASSKEY_PAGE).await;
+    assert_eq!(again.post(PASSKEY_PAGE, &answer).await.status, 401);
+    assert!(!again.is_signed_in().await);
+
+    // Another site, no finger, and a copy of the key that signed less often.
+    phone.origin = "https://trv.example.net";
+    assert_eq!(
+        enters(endpoint, "192.0.2.3", &mut phone).await,
+        (401, false)
+    );
+    phone.origin = "https://trv.example.org";
+    phone.verifies = false;
+    assert_eq!(
+        enters(endpoint, "192.0.2.4", &mut phone).await,
+        (401, false)
+    );
+    phone.verifies = true;
+    let signed = std::mem::replace(&mut phone.signed, 0);
+    assert_eq!(
+        enters(endpoint, "192.0.2.5", &mut phone).await,
+        (401, false)
+    );
+    phone.signed = signed;
+    assert_eq!(enters(endpoint, "192.0.2.6", &mut phone).await, (303, true));
+
+    // Denied, the account opens to no passkey.
+    store
+        .accounts()
+        .deny(Actor::server(), AccountId(1))
+        .unwrap();
+    assert_eq!(
+        enters(endpoint, "192.0.2.7", &mut phone).await,
+        (403, false)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_passkey_is_its_own_accounts_until_removed() {
+    let (harness, _mail, mut store) = with_way_back(|store| {
+        whole_account(store, "Other", None);
+    })
+    .await;
+    let endpoint = harness.auth_addr();
+    let mut newbie = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let mut other = Browser::signed_in(endpoint, "Other", "old+horse+1").await;
+    let mut phone = with_passkey(&mut newbie, 1, "Phone").await;
+    let mut theirs = with_passkey(&mut other, 2, "%3Cb%3E").await;
+    assert!(other.get("/").await.body.contains("&lt;b&gt;"));
+
+    // One account's passkey under another's name, and the same one for two accounts.
+    let own = std::mem::replace(&mut theirs.user, phone.user.clone());
+    assert_eq!(
+        enters(endpoint, "192.0.2.1", &mut theirs).await,
+        (401, false)
+    );
+    theirs.user = own;
+    theirs.id = phone.id;
+    assert_eq!(
+        enters(endpoint, "192.0.2.2", &mut theirs).await,
+        (401, false)
+    );
+    theirs.id = [2; 16];
+    other
+        .submit("/passkeys", "password=old+horse+1&name=Copy")
+        .await;
+    let ask = asked(&mut other, "/passkeys/new").await;
+    let copy = Authenticator::new(1).makes(&ask);
+    assert_eq!(other.submit("/passkeys/new", &copy).await.status, 400);
+
+    // Another browser's question is not its own.
+    newbie
+        .submit("/passkeys", "password=old+horse+1&name=More")
+        .await;
+    let ask = asked(&mut newbie, "/passkeys/new").await;
+    let answer = Authenticator::new(3).makes(&ask);
+    assert_eq!(other.submit("/passkeys/new", &answer).await.status, 400);
+
+    let id = store.auth().passkeys_of(AccountId(1)).unwrap()[0].id;
+    let form = format!("passkey={id}&password=old+horse+1");
+    assert_eq!(other.submit("/passkeys/remove", &form).await.status, 404);
+    let unproven = format!("passkey={id}&password=wrong+horse");
+    assert_eq!(
+        newbie.submit("/passkeys/remove", &unproven).await.status,
+        401
+    );
+    assert_eq!(enters(endpoint, "192.0.2.3", &mut phone).await, (303, true));
+
+    // The switch.
+    feature(&harness, "passkeys", false).await;
+    let page = newbie.get("/").await.body;
+    assert!(!page.contains("id=\"passkeys\"") && !page.contains("#passkeys"));
+    let front = get(endpoint, "/signin").await.body;
+    assert!(!front.contains("passkey"));
+    for path in [PASSKEY_PAGE, "/passkeys/new", "/passkey.js"] {
+        assert_eq!(newbie.get(path).await.status, 404, "{path}");
+    }
+    assert_eq!(newbie.post(PASSKEY_PAGE, "answer=1").await.status, 404);
+    for path in ["/passkeys", "/passkeys/new", "/passkeys/remove"] {
+        assert_eq!(newbie.submit(path, &form).await.status, 404, "{path}");
+    }
+    feature(&harness, "passkeys", true).await;
+
+    let gone = newbie.submit("/passkeys/remove", &form).await;
+    assert_eq!(gone.header("location"), Some("/?done=passkey-off"));
+    assert_eq!(
+        enters(endpoint, "192.0.2.4", &mut phone).await,
+        (401, false)
+    );
+    assert_eq!(
+        enters(endpoint, "192.0.2.5", &mut theirs).await,
+        (303, true)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_mailed_reset_ends_the_passkeys() {
+    let (harness, mut mail, mut store) = with_way_back(|_| {}).await;
+    let endpoint = harness.auth_addr();
+    let mut newbie = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let mut phone = with_passkey(&mut newbie, 1, "Phone").await;
+    let form = "password=old+horse+1&new_password=new+horse+3&new_password2=new+horse+3";
+    let changed = newbie.submit("/password", form).await;
+    assert_eq!(changed.status, 303, "{}", changed.body);
+    assert_eq!(enters(endpoint, "192.0.2.1", &mut phone).await, (303, true));
+    post(endpoint, "/forgot", "who=newbie").await;
+    let key = loop {
+        if let Some(key) = mail.next().await.key() {
+            break key;
+        }
+    };
+    let set = post(
+        endpoint,
+        "/reset/password",
+        &format!("token={key}&{NEW_PASSWORD}"),
+    )
+    .await;
+    assert!(set.status < 400, "{}", set.body);
+    assert!(store.auth().passkeys_of(AccountId(1)).unwrap().is_empty());
+    assert_eq!(
+        enters(endpoint, "192.0.2.2", &mut phone).await,
+        (401, false)
+    );
+}

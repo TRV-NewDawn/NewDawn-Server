@@ -138,6 +138,7 @@ pub mod news;
 pub mod oauth;
 pub mod objects;
 pub mod operations;
+pub mod passkeys;
 pub mod profile;
 pub mod shop;
 pub mod signals;

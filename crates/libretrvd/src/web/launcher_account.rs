@@ -162,7 +162,7 @@ async fn act(
                 "recovery"
             }
         }
-        Done::Nothing => "nothing",
+        Done::Nothing | Done::PasskeyBegun => "nothing",
     };
     answer["did"] = did.into();
     answer["said"] = said(did).into();

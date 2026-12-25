@@ -263,6 +263,6 @@ body.landing:not(:has(.jump)) .board { --ring: var(--lamp); padding: 0; }
 
 /* The visitor's own theme */
 .look { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 10px; grid-column: 1 / -1; padding: 20px; border-top: 1px solid var(--line); font-size: 15px; color: var(--ink-2); }
-.look select { width: auto; max-width: 100%; min-height: var(--control); padding: 0 12px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--panel); color: var(--ink); font: inherit; }
+.look select, .field select { width: auto; max-width: 100%; min-height: var(--control); padding: 0 12px; border: 1px solid var(--line-2); border-radius: 6px; background: var(--panel); color: var(--ink); font: inherit; }
 .look button { border-color: var(--line-2); background: transparent; color: var(--ink); }
 .look button:hover { background: var(--panel); }

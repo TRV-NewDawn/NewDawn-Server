@@ -19,6 +19,7 @@ mod looks;
 pub(crate) mod open;
 mod page;
 pub(crate) mod pages;
+mod passkeys;
 pub(crate) mod proofs;
 pub(crate) mod session;
 pub(crate) mod setup;
@@ -87,6 +88,7 @@ struct Web {
     /// Redeem codes tried, by account and by address.
     redeems: PerAddress<AccountId>,
     redeemers: PerAddress,
+    passkeys: passkeys::Passkeys,
     hashing: Semaphore,
     api: api::Api,
 }
@@ -105,6 +107,7 @@ pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
         app_requests: PerAddress::new(Duration::from_secs(3600), developer::ASKED_PER_HOUR),
         redeems: PerAddress::new(Duration::from_secs(3600), invites::TRIES_PER_HOUR),
         redeemers: PerAddress::new(Duration::from_secs(3600), invites::TRIES_PER_HOUR),
+        passkeys: passkeys::Passkeys::new(),
         hashing: Semaphore::new(HASHING),
         api: api::Api::default(),
     });
@@ -245,6 +248,16 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             join::set_up(shared, web, client, &Form::parse(&request.body)).await
         }
         (Method::Post, "/signin") => account::sign_in(shared, web, client, request).await,
+        (Method::Get, "/signin/passkey") if passkeys::on(shared) => {
+            passkeys::ask(shared, web, client, request)
+        }
+        (Method::Post, "/signin/passkey") if passkeys::on(shared) => {
+            passkeys::sign_in(shared, web, client, request).await
+        }
+        (Method::Get, "/passkeys/new") if passkeys::on(shared) => {
+            passkeys::new_page(shared, web, request).await
+        }
+        (Method::Get, "/passkey.js") if passkeys::on(shared) => page::passkey_script(),
         (Method::Get, "/signin/code") => two_factor::form(shared, request).await,
         (Method::Post, "/signin/code") => two_factor::prove(shared, client, request).await,
         (Method::Get, "/forgot") => forgot::form(shared, request.query.as_deref()),
@@ -285,6 +298,9 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             | "/appeal"
             | "/redeem"
             | "/invite-link"
+            | "/passkeys"
+            | "/passkeys/new"
+            | "/passkeys/remove"
             | "/two-factor"
             | "/two-factor/code"
             | "/two-factor/recovery"
@@ -326,6 +342,7 @@ fn sign_ups(shared: &Shared) -> SignUps {
         pages: site.pages.written(),
         launcher: shared.site.launcher.clone(),
         mails_back: shared.mails_back(),
+        passkeys: passkeys::on(shared),
         by: None,
     }
 }

@@ -20,6 +20,7 @@ use super::form::Form;
 use super::invites;
 use super::join::{at_host, send};
 use super::page::{self, FormName, Invites, Landing, Notice, Overview, Playing, Refusal};
+use super::passkeys;
 use super::proofs::Typed;
 use super::session::{Session, SignedIn, no_cookie, sign_in_cookie};
 use super::two_factor;
@@ -45,6 +46,8 @@ pub(super) enum Done {
     Password(Option<Zeroizing<String>>),
     /// A code is mailed.
     Mailed,
+    /// A page asks the browser to make a passkey.
+    PasskeyBegun,
     /// A second step waits for the code that proves it.
     SettingUp,
     /// New recovery codes; whether 2FA came on with them.
@@ -103,6 +106,8 @@ pub(super) fn done(word: &str, signed_in: bool) -> Notice {
         ("privacy", true) => "What others see of you is saved.",
         ("device", true) => "That device is signed out.",
         ("untrusted", true) => "That browser is asked for a code again.",
+        ("passkey", true) => "Your passkey is ready. It signs you in on this site.",
+        ("passkey-off", true) => "That passkey is removed. Delete it on your device too.",
         ("withdrawn", true) => "That app can no longer read your data.",
         ("signed-out", false) => "You are signed out.",
         ("delete-asked", true) => {
@@ -168,6 +173,7 @@ pub(super) async fn view(shared: &Shared, visitor: &Visitor) -> Option<Overview>
     let playing = playing(shared, login.account);
     let trusts = shared.feature_on(Feature::TrustedBrowsers);
     let invites = shared.feature_on(Feature::InviteLinks);
+    let passkeys = shared.feature_on(Feature::Passkeys);
     let read = shared
         .store
         .call(move |store| {
@@ -180,7 +186,10 @@ pub(super) async fn view(shared: &Shared, visitor: &Visitor) -> Option<Overview>
                 true => Some(store.auth().invite_link(login.account)?),
                 false => None,
             };
-            let view = overview(store, login, playing, now)?;
+            let mut view = overview(store, login, playing, now)?;
+            if passkeys {
+                view.passkeys = store.auth().passkeys_of(view.account)?;
+            }
             Ok::<_, StoreError>((view, kept, trusts, link))
         })
         .await;
@@ -267,6 +276,7 @@ fn overview(
         sanctions,
         appeals: store.appeals().of(id)?,
         invites: None,
+        passkeys: Vec::new(),
     })
 }
 
@@ -312,6 +322,11 @@ fn place(shared: &Shared, instance: &Instance) -> String {
     place.to_owned()
 }
 
+/// Whether `next` may be the query of a page that a sign-in leads on to.
+pub(super) fn is_query(next: &str) -> bool {
+    next.bytes().all(|b| b.is_ascii_graphic())
+}
+
 /// `POST /signin`: a right password signs the browser in, in place of who was.
 pub(super) async fn sign_in(
     shared: &Arc<Shared>,
@@ -322,9 +337,7 @@ pub(super) async fn sign_in(
     let form = Form::parse(&request.body);
     let login_name = form.text("login").trim();
     // The question of an app that waits for the sign-in.
-    let next = form
-        .get("next")
-        .filter(|next| next.bytes().all(|b| b.is_ascii_graphic()));
+    let next = form.get("next").filter(|next| is_query(next));
     let refuse = |status, field, why: &str| {
         let mut refused = refusal(status, FormName::SignIn, field, why);
         refused.typed = login_name.to_owned();
@@ -469,6 +482,7 @@ pub(super) async fn act(
             see("password").with_header("Set-Cookie", cookie)
         }
         Done::Mailed => show(shared, &visitor, &Notice::Done("A code is on its way.")).await,
+        Done::PasskeyBegun => to("/passkeys/new"),
         Done::SettingUp => to("/#two-factor"),
         Done::Codes(codes, turned_on) => page::recovery_page(&codes, turned_on),
         Done::Data(data, name) => file(data, &name),
@@ -501,6 +515,7 @@ pub(super) async fn perform(
         "/redeem" => Some(Feature::RedeemPage),
         "/invite-link" => Some(Feature::InviteLinks),
         "/devices/end" => Some(Feature::Devices),
+        "/passkeys" | "/passkeys/new" | "/passkeys/remove" => Some(Feature::Passkeys),
         "/delete" | "/delete/code" => Some(Feature::AccountDeletion),
         _ => None,
     };
@@ -523,6 +538,12 @@ pub(super) async fn perform(
         "/redeem" => invites::redeem(shared, web, client, visitor, form).await,
         "/invite-link" => invites::new_link(shared, visitor).await,
         "/appeal" => super::appeal::send(shared, web, client, visitor, form).await,
+        // The launcher's window asks no browser for a passkey.
+        "/passkeys" if !visitor.session.signed_in().launcher => {
+            passkeys::begin(shared, web, client, visitor, form).await
+        }
+        "/passkeys/new" => passkeys::add(shared, web, visitor, form).await,
+        "/passkeys/remove" => passkeys::remove(shared, web, client, visitor, form).await,
         "/two-factor" => two_factor::set_up(shared, web, client, visitor, form).await,
         "/two-factor/code" => two_factor::turn_on(shared, visitor, form).await,
         "/two-factor/recovery" => two_factor::recovery(shared, web, client, visitor, form).await,

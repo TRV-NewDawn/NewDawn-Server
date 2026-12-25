@@ -156,6 +156,12 @@ system service, `deploy/system-service.md` has the commands in order.
    With the feature `trusted_browsers` (and `devices`) a player may tick a box next to the code, and that browser
    signs in with the password alone for 30 days. The page lists such browsers among the devices and ends each there; a
    new password, a sign-out everywhere, `trvctl auth revoke` and turning 2FA off end them all.
+   With the feature `passkeys` a player adds up to 10 passkeys on its account page and signs in there with a fingerprint,
+   a face, a phone or a security key, without the password and the code. They belong to the host of `auth.public_url`:
+   with another host none works any more. The page lists and removes them with the password, and its history has each
+   change. A new password on the page and `trvctl auth revoke` keep them; a password set with a mailed link, with a setup
+   code or after "This wasn't me" ends them all, so to lock a stranger out give the player a setup code. The game, the
+   launcher and `trvctl` know no passkeys.
 8. `trvctl server notice "Test phase: accounts may be wiped."` puts a notice on the web page's
    sign-in and sign-up pages at once, up to 500 characters on 6 lines, and `trvctl server notice
    --clear` takes it off. It survives a restart.

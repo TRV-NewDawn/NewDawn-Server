@@ -50,6 +50,14 @@ impl Shared {
             Need::Api => self.api_on(),
             Need::Feed => self.auth.api_feed.is_some(),
             Need::PublicUrl => self.auth.public_url.is_some(),
+            Need::SecureUrl => {
+                let url = self.auth.public_url.as_deref();
+                let host = url.and_then(crate::identity::host_of);
+                url.is_some_and(|url| url.starts_with("https://"))
+                    && host.is_some_and(|host| {
+                        !host.starts_with('[') && host.parse::<std::net::IpAddr>().is_err()
+                    })
+            }
             Need::Addresses => self.moderation.address_days > 0,
             Need::Feature(other) => self.feature_on(other),
         }

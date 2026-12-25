@@ -11,11 +11,11 @@ const SHOWN = [
 
 const SECURITY = {
   sign_up: 'Made their account', sign_up_waiting: 'Made their account and waited for approval', signed_out: 'Signed out', disowned: 'Said that a sign-in was not theirs',
-  password_changed: 'Password changed', email_changed: 'Email address changed', two_factor_changed: '2FA changed',
+  password_changed: 'Password changed', email_changed: 'Email address changed', two_factor_changed: '2FA changed', passkey_changed: 'Passkeys',
 };
 const HOW = {
   page: 'on the account page', link: 'with a mailed link', code: 'with a code', back: 'the one from before was put back', removed: 'it was removed',
-  app: 'on, with an app', email: 'on, with codes by mail', codes: 'new recovery codes', trusted: 'skipped by a browser for 30 days', untrusted: 'asked of a browser again', 'no-codes': 'recovery codes ended', off: 'off',
+  app: 'on, with an app', email: 'on, with codes by mail', codes: 'new recovery codes', trusted: 'skipped by a browser for 30 days', untrusted: 'asked of a browser again', 'no-codes': 'recovery codes ended', added: 'one added', ended: 'all ended', off: 'off',
 };
 
 function happened({ what, details: d }) {
@@ -27,7 +27,7 @@ function happened({ what, details: d }) {
     case 'app_allowed': return `Let ${d.name} read their data`;
     case 'app_withdrawn': return `Withdrew ${d.name}`;
     default: {
-      const how = HOW[d.how || d.now];
+      const how = what === 'passkey_changed' && d.now === 'removed' ? 'one removed' : HOW[d.how || d.now];
       return `${SECURITY[what] || words(what)}${d.device ? `: ${d.device}` : how ? `: ${how}` : ''}`;
     }
   }

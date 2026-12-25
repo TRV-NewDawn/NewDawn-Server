@@ -112,6 +112,18 @@ impl Browser {
             ),
         ];
         let answer = post_with(self.addr, path, &headers, body).await;
+        self.keep(&answer);
+        answer
+    }
+
+    /// [`Browser::get`] that keeps the cookies which come with the page.
+    pub async fn open(&mut self, path: &str) -> Answer {
+        let answer = self.get(path).await;
+        self.keep(&answer);
+        answer
+    }
+
+    fn keep(&mut self, answer: &Answer) {
         for (_, set) in answer.headers.iter().filter(|(key, _)| key == "set-cookie") {
             let set = set.split(';').next().unwrap();
             let (name, _) = set.split_once('=').unwrap();
@@ -121,7 +133,6 @@ impl Browser {
             });
             self.cookie = others.chain([set]).collect::<Vec<_>>().join("; ");
         }
-        answer
     }
 
     /// Whether the page is a signed-in player's.

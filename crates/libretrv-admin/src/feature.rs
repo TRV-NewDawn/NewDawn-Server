@@ -21,6 +21,8 @@ pub enum Need {
     Feed,
     /// trvd.yaml's `auth.public_url`.
     PublicUrl,
+    /// trvd.yaml's `auth.public_url`, with https and a host name.
+    SecureUrl,
     /// The addresses that logins came from.
     Addresses,
     /// Another feature.
@@ -36,6 +38,7 @@ impl Need {
             Self::Api => "the HTTP API",
             Self::Feed => "api.feed in trvd.yaml",
             Self::PublicUrl => "auth.public_url in trvd.yaml",
+            Self::SecureUrl => "auth.public_url in trvd.yaml, with https and a host name",
             Self::Addresses => "admin.address_days above 0 in trvd.yaml",
             Self::Feature(feature) => feature.title(),
         }
@@ -86,6 +89,9 @@ features! {
     /// The browsers that skip the 2FA code for a while.
     TrustedBrowsers, "trusted_browsers", "Trusted browsers",
         "Players with 2FA let a browser sign in without the code for 30 days, and end that in their list of devices.", [Need::Site, Need::Feature(Feature::Devices)];
+    /// Sign-ins without a password.
+    Passkeys, "passkeys", "Passkeys",
+        "Players sign in on the website with a fingerprint, a face, a phone or a security key.", [Need::Site, Need::SecureUrl];
     /// Mails about sign-ins from new devices.
     DeviceMails, "device_mails", "Mails about new devices",
         "Mails a player when a new device signs in, with a link for when it was not them.", [Need::Site, Need::Mail];
@@ -178,6 +184,7 @@ impl Feature {
             Self::NameChange
             | Self::Devices
             | Self::TrustedBrowsers
+            | Self::Passkeys
             | Self::RedeemPage
             | Self::DeviceMails
             | Self::DataDownload

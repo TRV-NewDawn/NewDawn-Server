@@ -112,6 +112,11 @@ pub(in crate::web) fn says(event: &Event) -> String {
             "no-codes" => "Recovery codes made after that sign-in were ended.".to_owned(),
             _ => "2FA was turned off.".to_owned(),
         },
+        EventKind::PasskeyChanged => match word("now") {
+            "added" => format!("You added the passkey {}.", word("name")),
+            "removed" => format!("You removed the passkey {}.", word("name")),
+            _ => "Your passkeys were ended with your old password.".to_owned(),
+        },
         EventKind::AppAllowed => format!("You let {} read your data.", word("name")),
         EventKind::AppWithdrawn => format!("You withdrew {}.", word("name")),
         EventKind::Banned => held("You were banned"),

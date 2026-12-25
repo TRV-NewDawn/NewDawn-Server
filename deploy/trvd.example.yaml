@@ -532,8 +532,8 @@ api:
 
 # The features that are on; the others are off. `trvctl feature list` shows them all with what each needs, and
 # `trvctl feature on` and `off` switch them over this while trvd runs, as the admin page's Server > Features does.
-# name_change, devices, trusted_browsers, device_mails, data_download, account_deletion, themes, launcher_account,
-# bug_reports, mod_bans, discord_bot, appeals, redeem_page, invite_links, app_requests, charts, money_watch,
+# name_change, devices, trusted_browsers, passkeys, device_mails, data_download, account_deletion, themes,
+# launcher_account, bug_reports, mod_bans, discord_bot, appeals, redeem_page, invite_links, app_requests, charts, money_watch,
 # timeline, news, calendar, leaderboards, winners, profiles, club_pages, market, status, load_test
 features: []
 

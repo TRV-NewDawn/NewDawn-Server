@@ -29,6 +29,8 @@ text_enum! {
         PasswordChanged => "password_changed",
         EmailChanged => "email_changed",
         TwoFactorChanged => "two_factor_changed",
+        /// `now` is `added`, `removed` or `ended` (all of them), `name` the passkey's.
+        PasskeyChanged => "passkey_changed",
         AppAllowed => "app_allowed",
         AppWithdrawn => "app_withdrawn",
         Banned => "banned",
@@ -74,6 +76,7 @@ impl EventKind {
                 | Self::PasswordChanged
                 | Self::EmailChanged
                 | Self::TwoFactorChanged
+                | Self::PasskeyChanged
                 | Self::AppAllowed
                 | Self::AppWithdrawn
                 | Self::Banned
@@ -91,6 +94,7 @@ impl EventKind {
                 | Self::PasswordChanged
                 | Self::EmailChanged
                 | Self::TwoFactorChanged
+                | Self::PasskeyChanged
                 | Self::AppAllowed
                 | Self::AppWithdrawn
         )
@@ -185,12 +189,16 @@ impl PasswordHow {
     }
 }
 
-/// Records that `account`'s password was changed.
+/// Records that `account`'s password was changed. A way back in ends its passkeys, as whoever had the account may
+/// have added one.
 pub(crate) fn password_changed(
     conn: &Connection,
     account: AccountId,
     how: PasswordHow,
 ) -> Result<()> {
+    if !matches!(how, PasswordHow::Page) {
+        crate::passkeys::end_passkeys(conn, account)?;
+    }
     let how = match how {
         PasswordHow::Page => "page",
         PasswordHow::Link => "link",

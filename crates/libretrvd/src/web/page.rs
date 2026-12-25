@@ -1,9 +1,10 @@
 //! The account page as HTML: the sign-in page, the sign-up pages and a signed-in player's own page.
-//! No scripts but `join.js`, `reset.js` and the human check's; the style is `page.css`, inlined.
+//! No scripts but `join.js`, `reset.js`, `not-me.js`, `passkey.js` and the human check's; the style is `page.css`, inlined.
 
 mod appeal;
 mod developer;
 mod invites;
+mod passkeys;
 mod security;
 
 use std::fmt::Write as _;
@@ -14,6 +15,7 @@ use libretrv_admin::http::Response;
 use libretrv_admin::{ApiScope, Feature, RedirectAddress};
 use libretrv_store::auth::TicketRow;
 use libretrv_store::oauth::{App, Grant};
+use libretrv_store::passkeys::PasskeyRow;
 use libretrv_store::two_factor::{AppSecret, TwoFactor};
 use libretrv_store::{AccountId, AppealRow, Event, MuteChannel, SanctionKind, SanctionRow, Shows};
 use qrcodegen::{QrCode, QrCodeEcc};
@@ -24,6 +26,7 @@ use zeroize::Zeroizing;
 
 pub(super) use developer::{developer_page, secret_page};
 pub(super) use invites::Invites;
+pub(super) use passkeys::{new_passkey_page, passkey_page, passkey_script};
 pub(super) use security::{HISTORY, disown_page, disown_script, says};
 
 use super::devices::Device;
@@ -136,6 +139,9 @@ pub(super) enum FormName {
     Disown,
     Appeal,
     Redeem,
+    /// A passkey to add.
+    Passkey,
+    PasskeyOff,
     /// The request for an app.
     App,
 }
@@ -163,6 +169,8 @@ impl FormName {
             Self::Disown => "disown",
             Self::Appeal => "appeal",
             Self::Redeem => "redeem",
+            Self::Passkey => "passkey",
+            Self::PasskeyOff => "passkey-off",
             Self::App => "app",
         }
     }
@@ -249,6 +257,8 @@ pub(super) struct SignUps {
     pub(super) launcher: Option<WebAddress>,
     /// Whether a forgotten login name or password comes back by mail.
     pub(super) mails_back: bool,
+    /// Whether a passkey signs in.
+    pub(super) passkeys: bool,
     /// The invite link that led to the sign-up page.
     pub(super) by: Option<String>,
     /// The rules, privacy and terms pages there are.
@@ -326,6 +336,8 @@ pub(super) struct Overview {
     pub(super) appeals: Vec<AppealRow>,
     /// Its invite link, while links are on.
     pub(super) invites: Option<Invites>,
+    /// Its passkeys, while they are on.
+    pub(super) passkeys: Vec<PasskeyRow>,
     /// When it is erased, as its player asked.
     pub(super) erased_at: Option<OffsetDateTime>,
 }
@@ -462,6 +474,15 @@ pub(super) fn sign_in_page(ups: &SignUps, notice: &Notice) -> Response {
 
 /// [`sign_in_page`], which leads on to the consent page of the query `next`.
 pub(super) fn sign_in_on(ups: &SignUps, notice: &Notice, next: Option<&str>) -> Response {
+    let key = match (ups.passkeys, next) {
+        (false, _) => String::new(),
+        (true, None) => "<p><a href=\"/signin/passkey\">Sign in with a passkey</a></p>".to_owned(),
+        (true, Some(next)) => format!(
+            "<form method=\"get\" action=\"/signin/passkey\"><input type=\"hidden\" name=\"next\" value=\"{}\">\
+<button class=\"quiet\">Sign in with a passkey</button></form>",
+            escape(next)
+        ),
+    };
     let next = next.map_or_else(String::new, |next| {
         format!(
             "<p>An app sent you here. Once you sign in you see what it asks for.</p>\
@@ -498,7 +519,7 @@ the game with it.</p><p><a href=\"/join\">Create an account</a></p></section>"
     let main = format!(
         "{}{}<section id=\"signin\"><h2>Sign in</h2>\
 <p>Use the login name and password you play with.</p>\
-<form method=\"post\" action=\"/signin\">{next}{}{}<button>Sign in</button></form>{lost}</section>{new}",
+<form method=\"post\" action=\"/signin\">{next}{}{}<button>Sign in</button></form>{key}{lost}</section>{new}",
         notice_line(notice),
         site_notice(ups),
         login.html(FormName::SignIn, refused),
@@ -1034,7 +1055,7 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
 {}<li><a href=\"#about\">Overview</a></li><li><a href=\"#devices\">Your devices</a></li>\
 {}<li><a href=\"#password\">Password</a></li>{}{}\
 <li><a href=\"#privacy\">Privacy</a></li><li><a href=\"#apps\">Apps</a></li>{}{}{}\
-{}{}</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
+{}{}{}</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
         if bans.is_empty() {
             ""
         } else {
@@ -1075,6 +1096,10 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
             Feature::InviteLinks,
             "<li><a href=\"#invite\">Invite friends</a></li>"
         ),
+        jump(
+            Feature::Passkeys,
+            "<li><a href=\"#passkeys\">Passkeys</a></li>"
+        ),
         notice_line(notice),
         held(view),
         bans,
@@ -1090,6 +1115,17 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
             name(view, &csrf, notice.of(FormName::Name))
         ),
         password(view, &csrf, notice.of(FormName::Password)),
+        part(
+            Feature::Passkeys,
+            passkeys::section(
+                view,
+                &csrf,
+                (
+                    notice.of(FormName::Passkey),
+                    notice.of(FormName::PasskeyOff)
+                )
+            )
+        ),
         two_factor(view, &csrf, notice),
         email,
         privacy(view, &csrf),
@@ -1941,6 +1977,8 @@ fn notice_line(notice: &Notice) -> String {
                 FormName::TwoFactorOff => "2FA was not turned off.",
                 FormName::Appeal => "Your appeal was not sent.",
                 FormName::Redeem => "The code was not redeemed.",
+                FormName::Passkey => "Your passkey was not added.",
+                FormName::PasskeyOff => "Your passkey was not removed.",
                 FormName::App => "Your request was not sent.",
                 FormName::Forgot => "No mail was asked for.",
                 FormName::Link | FormName::Reset | FormName::Disown => {

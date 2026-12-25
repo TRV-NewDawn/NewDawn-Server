@@ -211,7 +211,7 @@ impl AuthSettings {
 }
 
 /// The host in `url`, `http://` or `https://` and a host with or without a port.
-fn host_of(url: &str) -> Option<String> {
+pub(crate) fn host_of(url: &str) -> Option<String> {
     let (_, place) = url.split_once("://")?;
     let host = match place.rsplit_once(':') {
         Some((host, port)) if port.bytes().all(|b| b.is_ascii_digit()) => host,
