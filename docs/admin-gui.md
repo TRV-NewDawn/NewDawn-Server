@@ -79,6 +79,10 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | | Creatures | `mob.list`, and the creature actions of a world beside anyone |
 | | Shadow Tower | `tower.run` (the dungeon sweep's run of one kit's room) |
 
+A click on a column's title sorts a table by it, on a phone the list above it does. "Save as CSV" writes the rows shown to a
+file; a text that a spreadsheet would run as a formula gets a quote in front. The overview refreshes itself every 15
+seconds while its tab is seen, and keeps what is typed, the focus and the scroll position.
+
 The search box at the top (`/` or Ctrl+K) finds players, worlds, items to give and every action by what it does or by
 its method name.
 

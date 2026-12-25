@@ -2,7 +2,7 @@
 // list. Each area is a module that gives `routes` (address to page) and `places` (what the search
 // box finds in it).
 import {
-  activity, api, begin, can, el, empty, icon, link, listKeys, notice, page, people, plural, read, sentence, untoast, when, worlds,
+  activity, api, begin, can, el, empty, forget, icon, link, listKeys, notice, page, people, plural, read, sentence, untoast, when, worlds,
 } from './ui.js';
 import * as overview from './overview.js';
 import * as players from './players.js';
@@ -95,25 +95,75 @@ function draw() {
 }
 
 // Draws the same page again from trvd's state. The one in sight stays until the new one is whole.
-async function redraw() {
+// `alone`: nobody asked for it, so it gives way to what the admin does, and to a page that failed.
+async function redraw({ alone = false } = {}) {
   turns += 1;
   const turn = turns;
-  view.setAttribute('aria-busy', 'true');
+  if (!alone) view.setAttribute('aria-busy', 'true');
   const node = make(find(here()));
   node.hidden = true;
   view.append(node);
   await whole(node);
   if (turn !== turns) { node.remove(); return; }
   const old = view.firstElementChild;
+  const failed = broken(node) && !broken(old);
+  if (alone && (occupied() || failed)) {
+    if (failed) stale(old);
+    node.remove();
+    return;
+  }
   const active = document.activeElement;
   const inside = old.contains(active);
+  const next = inside ? twinOf(old, node, active) : null;
   keep(old, node, active);
   light(old, node);
   node.hidden = false;
   put(node, window.scrollY);
-  if (inside) (view.contains(active) ? active : view).focus({ preventScroll: true });
+  if (inside) {
+    const target = view.contains(active) ? active : next && view.contains(next) ? next : view;
+    target.focus({ preventScroll: true });
+    if (target !== active && target.matches('input.filter')) target.setSelectionRange(active.selectionStart, active.selectionEnd);
+  }
   view.removeAttribute('aria-busy');
 }
+
+// What stands for `active` in the page drawn anew: the same link, button or box, by its words and
+// its place among those that are the same.
+function twinOf(old, node, active) {
+  const sign = (one) => [one.getAttribute('href'), one.className, one.getAttribute('aria-label'), one.matches('input, select, textarea') ? '' : one.textContent,
+    one.closest('[data-key]')?.dataset.key].join('|');
+  const like = (root) => [...root.querySelectorAll(active.tagName)].filter((one) => sign(one) === sign(active));
+  const twins = like(node);
+  return twins[like(old).indexOf(active)] || twins[0] || null;
+}
+
+// ----- the overview by itself --------------------------------------------------------------
+
+const EVERY_MS = 15000;
+let drawnAt = Date.now();
+
+const broken = (node) => !!node.querySelector('.load[aria-busy], .load > .notice.refused');
+
+// Whether drawing the page now would get in the way of the admin.
+function occupied() {
+  return document.hidden || !!document.querySelector('dialog[open], .matches:not([hidden]), button[aria-busy]') || !!String(getSelection());
+}
+
+function stale(old) {
+  const line = old.querySelector('.kept-current');
+  if (line) line.replaceChildren('Could not refresh. This is how it was ', when(drawnAt), '.');
+}
+
+function tick() {
+  if (here().length || Date.now() - drawnAt < EVERY_MS || occupied() || view.hasAttribute('aria-busy')) return;
+  const before = view.firstElementChild;
+  drawnAt += EVERY_MS;
+  forget();
+  redraw({ alone: true }).then(() => { if (view.firstElementChild !== before) { drawnAt = Date.now(); serverLine(); } });
+}
+
+setInterval(tick, 1000);
+document.addEventListener('visibilitychange', tick);
 
 const WAIT_MS = 6000;
 
@@ -142,6 +192,10 @@ function keep(old, node, active) {
     const other = twin('details[data-key]', fold.dataset.key);
     const form = fold.querySelector('form');
     if (other && !(form && form.sent)) other.open = true;
+  }
+  for (const button of all(old, 'button[aria-expanded="true"]')) {
+    const other = all(node, 'button[aria-expanded="false"]').find((one) => one.textContent === button.textContent);
+    if (other) other.click();
   }
   for (const form of all(old, 'form[data-key]').filter(begun)) {
     const other = twin('form[data-key]', form.dataset.key);

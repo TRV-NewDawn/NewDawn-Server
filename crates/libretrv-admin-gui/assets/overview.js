@@ -146,7 +146,7 @@ function overview({ open = false } = {}) {
   } }, 'Say in chat');
   if (line && open) setTimeout(type);
   const view = page({
-    title: 'Overview',
+    title: 'Overview', lead: el('span', { class: 'kept-current', role: 'status' }, 'Refreshes by itself.'),
     actions: [el('button', { type: 'button', class: 'quiet', onclick: refresh }, 'Refresh'), speak],
   }, line,
   load(get, (both) => el('div', { class: 'page' }, board(both), columns(
