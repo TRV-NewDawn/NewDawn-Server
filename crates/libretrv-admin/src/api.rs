@@ -27,11 +27,19 @@ pub enum ApiScope {
     Stats,
     /// Every club, with the rank held.
     Clubs,
+    /// The items held, with what was rolled on each.
+    Items,
+    /// The friends.
+    Friends,
+    /// The last trades.
+    Trades,
+    /// The Marketplace listings.
+    Listings,
 }
 
 impl ApiScope {
     /// Every scope, in the order a player reads them.
-    pub const ALL: [Self; 8] = [
+    pub const ALL: [Self; 12] = [
         Self::Profile,
         Self::Inventory,
         Self::Currencies,
@@ -40,6 +48,10 @@ impl ApiScope {
         Self::Collections,
         Self::Stats,
         Self::Clubs,
+        Self::Items,
+        Self::Friends,
+        Self::Trades,
+        Self::Listings,
     ];
 
     /// Its name on the wire.
@@ -53,6 +65,10 @@ impl ApiScope {
             Self::Collections => "collections",
             Self::Stats => "stats",
             Self::Clubs => "clubs",
+            Self::Items => "items",
+            Self::Friends => "friends",
+            Self::Trades => "trades",
+            Self::Listings => "listings",
         }
     }
 
@@ -69,6 +85,10 @@ impl ApiScope {
             Self::Collections => "Your collections, recipes, badges and titles",
             Self::Stats => "Your game counters, such as items forged",
             Self::Clubs => "Your clubs and your rank in each",
+            Self::Items => "The items you hold, with the rarity, level and stats of each",
+            Self::Friends => "The names of your friends and since when you are friends",
+            Self::Trades => "Your last 100 trades: with whom, and what each of you gave",
+            Self::Listings => "What you have up on the Marketplace, its price and what it sold for",
         }
     }
 }
@@ -664,6 +684,6 @@ mod tests {
             assert_eq!(part.name().parse::<ApiPart>().unwrap(), part);
             assert_eq!(serde_json::to_value(part).unwrap(), part.name());
         }
-        assert_eq!(ApiPart::all().count(), 15);
+        assert_eq!(ApiPart::all().count(), 19);
     }
 }

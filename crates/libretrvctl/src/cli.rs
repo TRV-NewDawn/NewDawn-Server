@@ -1453,15 +1453,15 @@ pub enum ApiCommand {
     Status,
     /// Switch the API or parts of it on, kept over trvd.yaml's api section.
     On {
-        /// Only these parts: status, boards, players, profile, inventory, currencies, playtime, claims,
-        /// collections, stats, clubs.
+        /// Only these parts: status, boards, players, market, club_list, winners, events, profile, inventory,
+        /// currencies, playtime, claims, collections, stats, clubs, items, friends, trades, listings.
         #[arg(value_name = "PART", value_parser = quiet::<ApiPart>())]
         parts: Vec<ApiPart>,
     },
     /// Switch the API or parts of it off, kept over trvd.yaml's api section.
     Off {
-        /// Only these parts: status, boards, players, profile, inventory, currencies, playtime, claims,
-        /// collections, stats, clubs.
+        /// Only these parts: status, boards, players, market, club_list, winners, events, profile, inventory,
+        /// currencies, playtime, claims, collections, stats, clubs, items, friends, trades, listings.
         #[arg(value_name = "PART", value_parser = quiet::<ApiPart>())]
         parts: Vec<ApiPart>,
     },
@@ -1475,7 +1475,8 @@ pub enum ApiCommand {
         /// An address players are sent back to, to the letter; give it once per address.
         #[arg(long, value_name = "ADDRESS", required = true, value_parser = quiet::<RedirectAddress>())]
         redirect: Vec<RedirectAddress>,
-        /// What it may ask for: profile, inventory, currencies, playtime, claims, collections, stats, clubs.
+        /// What it may ask for: profile, inventory, currencies, playtime, claims, collections, stats, clubs, items,
+        /// friends, trades, listings.
         #[arg(long, value_name = "SCOPE", required = true, value_delimiter = ',', value_parser = quiet::<ApiScope>())]
         scopes: Vec<ApiScope>,
         /// Its page.

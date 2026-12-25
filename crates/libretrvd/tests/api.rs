@@ -81,7 +81,7 @@ async fn register(harness: &Harness, public: bool) -> ApiAppIssued {
         "name": "Zq <app>",
         "about": "Shows things.",
         "redirects": [BACK],
-        "scopes": ["profile", "currencies", "inventory", "playtime", "claims", "collections", "stats", "clubs"],
+        "scopes": ["profile", "currencies", "inventory", "playtime", "claims", "collections", "stats", "clubs", "items", "friends", "trades", "listings"],
         "public": public,
     });
     admin(harness, "api.app_add", app).await
@@ -221,7 +221,7 @@ async fn anyone_reads_what_players_see_of_each_other() {
         }
     }
     let scopes = json(&get(endpoint, "/api/v1/scopes").await);
-    assert_eq!(scopes["scopes"].as_array().unwrap().len(), 8);
+    assert_eq!(scopes["scopes"].as_array().unwrap().len(), 12);
     let described = get(endpoint, "/api/v1/openapi.json").await;
     assert!(
         described
@@ -509,6 +509,10 @@ async fn every_scope_reads_its_own_data() {
         "collections",
         "stats",
         "clubs",
+        "items",
+        "friends",
+        "trades",
+        "listings",
     ];
     let mut browser = Browser::signed_in(harness.auth_addr(), "zqlogin", "old+horse+1").await;
     let code = consent(&mut browser, &asks(id, &all.join("+")), &all).await;
@@ -535,6 +539,10 @@ async fn every_scope_reads_its_own_data() {
         ("collections", "kinds"),
         ("stats", "stats"),
         ("clubs", "clubs"),
+        ("items", "items"),
+        ("friends", "friends"),
+        ("trades", "trades"),
+        ("listings", "listings"),
     ] {
         let answer = app.read(&format!("/api/v1/me/{scope}"), &access).await;
         assert_eq!(answer.status, 200, "{scope}: {}", answer.body);
@@ -544,6 +552,88 @@ async fn every_scope_reads_its_own_data() {
             answer.body
         );
     }
+}
+
+/// [`prepare_public`]; account 2 is a friend of account 1 and named "Zq_Friend", with a private profile, account 1
+/// asked account 3 to be one, and gave account 2 a piece of gear for a fish.
+fn prepare_friends(store: &mut Store) {
+    prepare_public(store);
+    let [one, two, three] = [1, 2, 3].map(libretrv_store::AccountId);
+    let third = SignUp {
+        player_name: Some("Zq_Third"),
+        login_name: "zqthird",
+        password_hash: "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHQ$aGFzaGhhc2hoYXNoaGFzaA",
+        code: None,
+        email: None,
+        admission: Admission {
+            open: true,
+            invites: true,
+            approval: false,
+        },
+    };
+    let made = store.auth().sign_up(Actor::server(), &third).unwrap();
+    assert_eq!(made.account(), three);
+    let named = store
+        .accounts()
+        .choose_name(Actor::server(), two, "Zq_Friend");
+    named.unwrap().unwrap();
+    store.friends().request(one, two, 900).unwrap();
+    assert!(store.friends().accept(two, one, 1_000).unwrap());
+    store.friends().request(one, three, 1_000).unwrap();
+    let stack = |prefab: &str, data| libretrv_store::MovedStack {
+        prefab: prefab.to_owned(),
+        count: 1,
+        data: Some(data),
+    };
+    let gear = json!({"gear": {"rarity": 0, "level": 7, "rolls": [], "stats": [], "look": null}});
+    let fish = json!({"fish": {"weight": 250, "size": 3, "version": 1}});
+    let gave: [&[_]; 2] = [
+        &[stack("zq/gear", json!({"item": gear, "locked": true}))],
+        &[stack("zq/fish", fish)],
+    ];
+    (store.trades())
+        .commit(&libretrv_store::Held::default(), [one, two], gave)
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn friends_and_trades_name_only_players_that_may_be_seen() {
+    let auth = libretrvd::AuthSettings::libre(&[9; libretrv_codec::SIGNING_KEY_LEN]);
+    let harness = Harness::start_with(Options {
+        auth: Some(auth.with_api(SITE)),
+        prepare: Some(Box::new(prepare_friends)),
+        ..Options::default()
+    })
+    .await;
+    let issued = register(&harness, false).await;
+    let app = App {
+        harness: &harness,
+        id: issued.app.client_id.clone(),
+        secret: issued.secret.unwrap(),
+    };
+    let mut browser = Browser::signed_in(harness.auth_addr(), "zqlogin", "old+horse+1").await;
+    let asked = asks(&app.id, "friends+trades");
+    let code = consent(&mut browser, &asked, &["friends", "trades"]).await;
+    let (access, _) = tokens(&app.redeem(&code).await);
+    let read = async |scope: &str| {
+        let answer = app.read(&format!("/api/v1/me/{scope}"), &access).await;
+        assert_eq!(answer.status, 200, "{}", answer.body);
+        json(&answer)[scope].clone()
+    };
+    let friend = json!([{"name": "Zq_Friend", "since": "1970-01-01T00:16:40Z"}]);
+    assert_eq!(read("friends").await, friend, "a request is no friend");
+    let trades = read("trades").await;
+    let trade = &trades[0];
+    assert_eq!(trade["with"], "Zq_Friend");
+    let gear = &trade["gave"][0]["details"];
+    assert_eq!((&gear["kind"], &gear["level"]), (&json!("gear"), &json!(7)));
+    let fish = json!({"kind": "fish", "pounds": 2.5, "size": "gold"});
+    assert_eq!(trade["got"][0]["details"], fish);
+
+    let ban = json!({"account": 2, "reason": "zq"});
+    admin::<Value>(&harness, "account.ban", ban).await;
+    assert_eq!(read("friends").await, json!([]));
+    assert_eq!(read("trades").await[0]["with"], Value::Null);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

@@ -11,8 +11,8 @@ trvctl api status
 The switch is kept over the setting. While the API is off all its addresses answer 404. The admin page has the same
 under Access, Apps.
 
-Each part can be off alone: `status`, `boards`, `players`, `market`, `club_list`, `winners`, `events`, and each scope below. `api.off` in `trvd.yaml` lists the ones
-that are off, and `trvctl` switches them:
+Each part can be off alone: `status`, `boards`, `players`, `market`, `club_list`, `winners`, `events`, and each scope
+below. `api.off` in `trvd.yaml` lists the ones that are off, and `trvctl` switches them:
 
 ```sh
 trvctl api off inventory currencies
@@ -75,6 +75,14 @@ withdraws them. Changing the password or signing out everywhere withdraws them a
 | `collections` | `/api/v1/me/collections` | Collections, recipes, badges and titles, or one collection with `kind`, such as `?kind=mount` |
 | `stats` | `/api/v1/me/stats` | The game's counters |
 | `clubs` | `/api/v1/me/clubs` | Clubs and the rank in each |
+| `items` | `/api/v1/me/items` | The items held, each with its rarity, level, stats and the like |
+| `friends` | `/api/v1/me/friends` | The friends' names and since when |
+| `trades` | `/api/v1/me/trades` | The last 100 trades: with whom, and what each side gave |
+| `listings` | `/api/v1/me/listings` | The player's Marketplace listings, with price, state and what waits to be claimed |
+
+`friends` and `trades` name other players even when their profile is private, since the player knows them. They never name
+one who is banned, denied or not approved: such a friend is left out, and such a trade has null in `with`. `listings`
+does not say who bought something.
 
 Each address needs its own scope. No scope gives the login name, the email address, IP addresses, the password,
 moderation notes or logs, and none changes anything.
@@ -149,9 +157,9 @@ HTTP Basic. An app without a secret cannot, since anyone could ask in its name.
 
 ## Limits
 
-An address may ask 60 times a minute, 20 of them searches for players, and an app 120 times a minute for each player. An app may ask for tokens 120 times a
-minute from one address, and an address that names no app rightly 30 times. Past a limit the answer is 429 with
-`Retry-After`.
+An address may ask 60 times a minute, 20 of them searches for players, and an app 120 times a minute for each player. An
+app may ask for tokens 120 times a minute from one address, and an address that names no app rightly 30 times. Past a
+limit the answer is 429 with `Retry-After`.
 
 `trvctl api limit ID 600` gives an app 600 requests a minute for each player, and `trvctl api limit ID` the usual limit
 again. A limit over 120 holds for its token requests too; a lower one leaves them at 120.

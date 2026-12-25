@@ -18,7 +18,7 @@ pub use decay::{DecayStatus, Expired, Sweep, decay_runs};
 pub use item::{
     FishData, GearData, GemData, GemRoll, Item, ItemData, ReliquaryData, Slot, Upgrades,
 };
-pub use rows::{QUICK_SLOTS_KEY, RowRefusal, local_slot, row_of, stored_slot};
+pub use rows::{QUICK_SLOTS_KEY, RowRefusal, local_slot, row_of, stored_data, stored_slot};
 pub(crate) use rows::{row_data, row_item};
 pub use slots::{
     CLASS_COUNT, CLASS_SLOTS, GEM_SLOTS, Hotbar, QuickSlotChange, QuickSlotMode, QuickSlots,

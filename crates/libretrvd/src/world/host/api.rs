@@ -4,11 +4,13 @@ use std::collections::BTreeMap;
 use std::time::Instant;
 
 use libretrv_admin::{CollectionKindName, ContainerName, Timestamp};
-use libretrv_content::tables::BoardSource;
+use libretrv_content::tables::{BoardSource, Modifier, item_rarity};
 use libretrv_store::claims::{CLAIMED, UNCLAIMED};
-use libretrv_store::{AccountId, Store, StoreError};
+use libretrv_store::{AccountId, ListingState, Store, StoreError};
 use libretrv_world::WorldError;
 use libretrv_world::crafting::next_reset;
+use libretrv_world::gear::StatKind;
+use libretrv_world::inventory::{ItemData, stored_data};
 use serde::Serialize;
 use serde_json::{Value, json};
 
@@ -75,6 +77,9 @@ fn class_name(number: i64) -> Option<&'static str> {
 }
 
 /// Unix milliseconds as text.
+/// How many of a player's trades an app reads.
+const TRADES: usize = 100;
+
 pub(crate) fn time_of(ms: i64) -> Option<String> {
     Timestamp::from_unix_seconds(ms.div_euclid(1000)).map(|at| at.to_string())
 }
@@ -231,26 +236,162 @@ impl WorldHost {
         }))
     }
 
-    /// `account`'s items, but those it deleted.
+    /// `account`'s items, but those it deleted; with what was rolled on each when `whole`.
     pub(crate) fn api_items(
         &mut self,
         store: &mut Store,
         account: AccountId,
+        whole: bool,
     ) -> Result<Vec<Value>, WorldError> {
         let (held, _) = self.held_items(store, account)?;
         let items = held.items().filter_map(|(kind, slot, held)| {
             let container = crate::admin::container_name(kind)?;
             (container != ContainerName::Deleted).then(|| {
-                json!({
+                let mut item = json!({
                     "container": container,
                     "slot": slot,
                     "item": held.item.prefab,
                     "name": self.item_text(&held.item.prefab),
                     "count": held.count,
-                })
+                });
+                if whole {
+                    item["details"] = self.details(&held.item.data);
+                }
+                item
             })
         });
         Ok(items.collect())
+    }
+
+    /// What an item holds beyond its prefab, null for a plain one.
+    fn details(&self, data: &ItemData) -> Value {
+        let stats = |stats: &[Modifier]| -> Vec<Value> {
+            let stat = |stat: &Modifier| {
+                let kind = StatKind {
+                    stat: stat.stat,
+                    op: stat.op,
+                };
+                json!({"stat": kind.name(), "amount": stat.amount})
+            };
+            stats.iter().map(stat).collect()
+        };
+        match data {
+            ItemData::Plain => Value::Null,
+            ItemData::Gear(gear) => {
+                let names = &self.registry.content().names;
+                let style = gear
+                    .look
+                    .as_ref()
+                    .and_then(|look| names.get(&look.name_key));
+                json!({
+                    "kind": "gear",
+                    "rarity": item_rarity::name(gear.rarity),
+                    "level": gear.level,
+                    "style": style,
+                    "stats": stats(&gear.stats),
+                })
+            }
+            ItemData::Gem(gem) => json!({
+                "kind": "gem",
+                "tier": gem.tier,
+                "level": gem.level,
+                "stats": stats(&gem.stats),
+            }),
+            ItemData::Fish(fish) => json!({
+                "kind": "fish",
+                "pounds": f64::from(fish.weight) / 100.0,
+                "size": match fish.size {
+                    0 => Some("average"),
+                    1 => Some("trophy"),
+                    2 => Some("silver"),
+                    3 => Some("gold"),
+                    _ => None,
+                },
+            }),
+            ItemData::Reliquary(reliquary) => {
+                json!({"kind": "reliquary", "charge": reliquary.charge})
+            }
+            ItemData::Upgraded(upgrades) => json!({"kind": "upgraded", "upgrades": upgrades.nodes}),
+        }
+    }
+
+    /// A stack that the store keeps, with what was rolled on it; `details` is null too when that does not read.
+    fn stored_stack(&self, prefab: &str, count: u32, data: Option<&Value>) -> Value {
+        let data = stored_data(data);
+        json!({
+            "item": prefab,
+            "name": self.item_text(prefab),
+            "count": count,
+            "details": data.map_or(Value::Null, |data| self.details(&data)),
+        })
+    }
+
+    /// `account`'s last trades. A partner that strangers never see has no name here.
+    pub(crate) fn api_trades(
+        &self,
+        store: &mut Store,
+        account: AccountId,
+    ) -> Result<Vec<Value>, StoreError> {
+        let trades = store.trades().recent(Some(account), TRADES)?;
+        let partners: Vec<_> = (trades.iter())
+            .flat_map(|trade| trade.between)
+            .filter(|&partner| partner != account)
+            .collect();
+        let seen = store.visibility().of_all(&partners)?;
+        let trades = trades.into_iter().map(|trade| {
+            let own = usize::from(trade.between[0] != account);
+            let stacks = |side: usize| -> Vec<Value> {
+                let stacks = trade.gave[side].iter();
+                stacks
+                    .map(|stack| self.stored_stack(&stack.prefab, stack.count, stack.data.as_ref()))
+                    .collect()
+            };
+            let at = Timestamp::from_unix_seconds(trade.at.unix_timestamp());
+            json!({
+                "at": at.map(|at| at.to_string()),
+                "with": seen.get(&trade.between[1 - own]).map(|seen| &seen.name),
+                "gave": stacks(own),
+                "got": stacks(1 - own),
+            })
+        });
+        Ok(trades.collect())
+    }
+
+    /// `account`'s listings on the Marketplace. Who bought one is not in them, as the game does not tell it either.
+    pub(crate) fn api_listings(
+        &self,
+        store: &mut Store,
+        account: AccountId,
+        now: i64,
+    ) -> Result<Vec<Value>, StoreError> {
+        let listings = store.market().of_seller(account)?.into_iter();
+        let listings = listings.map(|listing| {
+            let mut shown =
+                self.stored_stack(&listing.prefab, listing.count, listing.data.as_ref());
+            let state = match listing.state {
+                _ if listing.expired(now) => "expired",
+                ListingState::Open => "open",
+                ListingState::Sold => "sold",
+                ListingState::Revoked => "revoked",
+            };
+            let more = json!({
+                "slot": listing.slot,
+                "currency": listing.currency,
+                "currency_name": self.item_text(&listing.currency),
+                "price": listing.price,
+                "fee": listing.fee,
+                "state": state,
+                "listed_at": time_of(listing.listed_at),
+                "ends_at": time_of(listing.ends_at),
+                "sold_at": listing.sold_at.and_then(time_of),
+                "to_claim": listing.owed,
+            });
+            if let (Value::Object(shown), Value::Object(more)) = (&mut shown, more) {
+                shown.extend(more);
+            }
+            shown
+        });
+        Ok(listings.collect())
     }
 
     /// `account`'s Claims window.

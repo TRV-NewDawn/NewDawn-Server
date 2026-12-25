@@ -6,9 +6,9 @@ use std::sync::Arc;
 use libretrv_admin::http::{Request, Response};
 use libretrv_admin::{AdminError, ApiPart, ApiScope, CollectionKindName, Timestamp};
 use libretrv_content::tables::player_metric;
-use libretrv_store::AccountId;
 use libretrv_store::auth::digest;
 use libretrv_store::oauth::Bearer;
+use libretrv_store::{AccountId, Relation};
 use serde_json::{Value, json};
 
 use super::{Api, PRIVATE_PER_MINUTE, busy, error, not_found, part_off, past, told, too_many};
@@ -140,9 +140,39 @@ async fn read_scope(
             });
             read.await
         }
-        ApiScope::Inventory => {
-            let read = backend.for_account(id, move |store, host| Ok(host.api_items(store, id)?));
+        ApiScope::Inventory | ApiScope::Items => {
+            let whole = scope == ApiScope::Items;
+            let read =
+                backend.for_account(id, move |store, host| Ok(host.api_items(store, id, whole)?));
             Ok(json!({"items": read.await?}))
+        }
+        ApiScope::Friends => {
+            let read = backend.store(move |store| {
+                let mut list = store.friends().list(id)?;
+                list.retain(|row| row.relation == Relation::Friend);
+                let ids: Vec<_> = list.iter().map(|row| row.other).collect();
+                let seen = store.visibility().of_all(&ids)?;
+                let friends = list.iter().filter_map(|row| {
+                    let since = Timestamp::from_unix_seconds(row.since);
+                    Some(json!({
+                        "name": seen.get(&row.other)?.name,
+                        "since": since.map(|at| at.to_string()),
+                    }))
+                });
+                Ok(friends.collect::<Vec<_>>())
+            });
+            Ok(json!({"friends": read.await?}))
+        }
+        ApiScope::Trades => {
+            let read = backend.for_account(id, move |store, host| Ok(host.api_trades(store, id)?));
+            Ok(json!({"trades": read.await?}))
+        }
+        ApiScope::Listings => {
+            let read = backend.for_account(id, move |store, host| {
+                let now = time::OffsetDateTime::now_utc().unix_timestamp() * 1000;
+                Ok(host.api_listings(store, id, now)?)
+            });
+            Ok(json!({"listings": read.await?}))
         }
         ApiScope::Currencies => {
             let read = backend.for_account(id, move |store, _| {
