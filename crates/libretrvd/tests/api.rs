@@ -596,6 +596,31 @@ async fn an_app_reads_its_limit_and_may_have_its_own() {
     );
     let answer = app.send("/oauth/revoke", "token=x").await;
     assert_eq!(answer.header("ratelimit-limit"), Some("500"));
+
+    // Five reads, one of them without its scope and one past the limit, and three calls with the secret.
+    let numbers = json!({"requests": 8, "errors": 1, "limited": 1});
+    let used: libretrv_admin::ApiAppUsage =
+        admin(&harness, "api.app_usage", json!({"id": issued.app.id})).await;
+    let day = json!(used.days[0]);
+    for (name, count) in numbers.as_object().unwrap() {
+        assert_eq!(&day[name], count, "{name}: {day}");
+    }
+    let basic = |secret: &str| {
+        use base64ct::Encoding;
+        let pair = format!("{}:{secret}", app.id);
+        format!("Basic {}", base64ct::Base64::encode_string(pair.as_bytes()))
+    };
+    let own = async |secret: &str, query: &str| {
+        let basic = basic(secret);
+        let path = format!("/api/v1/app/usage{query}");
+        get_with(endpoint, &path, &[("Authorization", &basic)]).await
+    };
+    let answer = own(&app.secret, "").await;
+    assert_eq!(json(&answer)["days"], json!([day]));
+    assert_eq!(answer.header("cache-control"), Some("no-store"));
+    assert_eq!(own(&app.secret, "?days=91").await.status, 400);
+    assert_eq!(own("x", "").await.status, 401);
+    assert_eq!(get(endpoint, "/api/v1/app/usage").await.status, 401);
     assert_eq!(limit(Value::Null).await.per_minute, None);
 }
 

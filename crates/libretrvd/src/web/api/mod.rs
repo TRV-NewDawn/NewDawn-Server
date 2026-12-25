@@ -5,6 +5,7 @@ mod docs;
 mod oauth;
 mod private;
 mod public;
+mod usage;
 
 use std::net::IpAddr;
 use std::sync::Arc;
@@ -17,6 +18,7 @@ pub(crate) use oauth::made;
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 use tokio::time::Instant;
+pub(crate) use usage::{Usage, days_shown, serve as serve_usage};
 
 use super::Web;
 use crate::net::{Counted, PerAddress, Taken};
@@ -172,6 +174,9 @@ async fn answer(shared: &Arc<Shared>, api: &Api, client: IpAddr, request: &Reque
                 return not_found();
             };
             let parts: Vec<&str> = rest.split('/').collect();
+            if parts == ["app", "usage"] {
+                return usage::answer(shared, api, client, request).await;
+            }
             if parts[0] == "me" {
                 return private::answer(shared, api, client, request, &parts[1..]).await;
             }

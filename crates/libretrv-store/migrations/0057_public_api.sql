@@ -10,3 +10,13 @@ ALTER TABLE oauth_apps ADD COLUMN per_minute INTEGER CHECK (per_minute BETWEEN 1
 ALTER TABLE oauth_apps ADD COLUMN old_secret_hash BLOB CHECK (length(old_secret_hash) = 32);
 ALTER TABLE oauth_apps ADD COLUMN old_secret_until TEXT
     CHECK ((old_secret_until IS NULL) = (old_secret_hash IS NULL));
+
+-- What each app asked on each UTC day (YYYY-MM-DD); `requests` counts the other two in.
+CREATE TABLE oauth_app_days (
+    app_id   INTEGER NOT NULL REFERENCES oauth_apps (id) ON DELETE CASCADE,
+    day      TEXT    NOT NULL,
+    requests INTEGER NOT NULL,
+    errors   INTEGER NOT NULL,
+    limited  INTEGER NOT NULL,
+    PRIMARY KEY (app_id, day)
+) STRICT, WITHOUT ROWID;

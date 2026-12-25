@@ -2,8 +2,8 @@
 
 use libretrv_admin::{
     AdminError, ApiApp, ApiAppAddParams, ApiAppEditParams, ApiAppIssued, ApiAppLimitParams,
-    ApiAppParams, ApiAppSecretParams, ApiAppSwitchParams, ApiPart, ApiPartInfo, ApiScope,
-    ApiSetParams, ApiStatus, Timestamp, to_result,
+    ApiAppParams, ApiAppSecretParams, ApiAppSwitchParams, ApiAppUsage, ApiAppUsageParams, ApiPart,
+    ApiPartInfo, ApiScope, ApiSetParams, ApiStatus, Timestamp, to_result,
 };
 use libretrv_store::auth::digest;
 use libretrv_store::oauth::{App, AppEdit, NewApp};
@@ -232,6 +232,25 @@ impl Backend {
         to_result(&ApiAppIssued {
             app: shown(app),
             secret: Some(secret.to_string()),
+        })
+    }
+
+    /// `api.app_usage`.
+    pub(super) async fn api_app_usage(
+        &self,
+        ApiAppUsageParams { id, days }: ApiAppUsageParams,
+    ) -> Result<Value, AdminError> {
+        self.shared.api_usage.flush(&self.shared.store).await;
+        let used = self
+            .store(move |store| {
+                store.oauth().app_of_id(id)?;
+                let today = time::OffsetDateTime::now_utc().date();
+                Ok(store.oauth().use_of(id, today, days)?)
+            })
+            .await?;
+        to_result(&ApiAppUsage {
+            id,
+            days: crate::web::api::days_shown(used),
         })
     }
 

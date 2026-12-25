@@ -520,7 +520,19 @@ function appChange(a, scopes, again) {
       }),
       done: appShown, then: again,
     },
-  ));
+  ), can('api.app_usage') ? load(() => read('api.app_usage', { id: a.id }), appDays) : null);
+}
+
+function appDays({ days }) {
+  return table({
+    rows: days, caption: 'What it asked in the last 30 days', none: 'It asked nothing in the last 30 days.',
+    columns: [
+      { title: 'Day (UTC)', main: true, value: (d) => d.day },
+      { title: 'Requests', end: true, value: (d) => number(d.requests) },
+      { title: 'Errors', end: true, value: (d) => number(d.errors) },
+      { title: 'Past its limit', end: true, value: (d) => number(d.limited) },
+    ],
+  });
 }
 
 function appShown({ app, secret: made }) {

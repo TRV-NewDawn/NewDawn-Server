@@ -66,6 +66,9 @@ const PUBLIC: [(&str, &str); 16] = [
     ("/api/v1/openapi.json", "All of this as OpenAPI"),
 ];
 
+/// Where an app's developer reads its numbers.
+const USAGE: &str = "/api/v1/app/usage";
+
 /// The address that `scope` reads.
 fn address(scope: ApiScope) -> String {
     match scope {
@@ -139,6 +142,8 @@ token before it stops working.</li>\
 player, unless the admin gave it another limit. Past that the answer is 429 with Retry-After. An app reads how it \
 stands in RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset, the seconds until it gets a request back. Public \
 answers may be a minute old and have these only past the limit.</p>\
+<p><code>{USAGE}</code> tells an app with a secret what it asked on each of the last days (30, or days, at most 90): \
+its requests, its errors and how often it was past its limit. Send client_id and client_secret as HTTP Basic.</p>\
 <p>An error is JSON with error, a word, and message, a sentence.</p></section>",
         rows.collect::<String>(),
         scopes.collect::<String>(),
@@ -165,7 +170,7 @@ mod tests {
         let served = PUBLIC.iter().map(|(path, _)| *path);
         let served: BTreeSet<&str> = served
             .chain(private.iter().map(String::as_str))
-            .chain([AUTHORIZE, TOKEN, REVOKE, METADATA])
+            .chain([AUTHORIZE, TOKEN, REVOKE, METADATA, USAGE])
             .collect();
         assert_eq!(described, served);
     }

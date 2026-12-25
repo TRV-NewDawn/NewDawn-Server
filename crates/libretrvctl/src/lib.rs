@@ -338,7 +338,7 @@ where
 fn api_request(verb: ApiCommand) -> Result<Request, Failure> {
     use libretrv_admin::{
         ApiAppAddParams, ApiAppEditParams, ApiAppLimitParams, ApiAppParams, ApiAppSecretParams,
-        ApiAppSwitchParams, ApiSetParams,
+        ApiAppSwitchParams, ApiAppUsageParams, ApiSetParams,
     };
     Ok(match verb {
         ApiCommand::Status => Request::ApiStatus,
@@ -385,6 +385,7 @@ fn api_request(verb: ApiCommand) -> Result<Request, Failure> {
             id,
             keep_hours: keep,
         }),
+        ApiCommand::Usage { id, days } => Request::ApiAppUsage(ApiAppUsageParams { id, days }),
         ApiCommand::Remove { id, yes: true } => Request::ApiAppRemove(ApiAppParams { id }),
         ApiCommand::Remove { id, yes: false } => {
             return Err(Failure::Usage(format!(
@@ -2012,6 +2013,7 @@ fn print_result(
         Request::ApiAppAdd(_) | Request::ApiAppSecret(_) => {
             show(out, err, value, render::api_app_issued)
         }
+        Request::ApiAppUsage(_) => show(out, err, value, render::api_app_usage),
         Request::ApiAppEdit(_)
         | Request::ApiAppSwitch(_)
         | Request::ApiAppLimit(_)
@@ -2499,6 +2501,7 @@ mod tests {
                 "params": {"id": 2, "about": "Shows more.", "scopes": ["stats"]}},
             "api secret 2 --keep 24" => {"method": "api.app_secret", "params": {"id": 2, "keep_hours": 24}},
             "api secret 2" => {"method": "api.app_secret", "params": {"id": 2}},
+            "api usage 2 --days 7" => {"method": "api.app_usage", "params": {"id": 2, "days": 7}},
             "api remove 2" => {"usage": "api remove ends app 2 for every player who allowed it; re-run with --yes to confirm"},
             "api remove 2 --yes" => {"method": "api.app_remove", "params": {"id": 2}},
             "account email Rick" => {"method": "account.email", "params": {"account": "Rick"}},

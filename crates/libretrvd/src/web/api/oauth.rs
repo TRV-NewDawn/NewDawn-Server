@@ -20,7 +20,7 @@ use tokio::time::Instant;
 use super::{
     APP_PER_MINUTE, AUTHORIZE, Api, REVOKE, TOKEN, error, full, kept, past, told, too_many,
 };
-use crate::net::Taken;
+use crate::net::{PerAddress, Taken};
 use crate::server::Shared;
 use crate::token::constant_time_eq;
 use crate::web::account::{self, Visitor};
@@ -372,9 +372,11 @@ fn sent(request: &Request, names: &[&str]) -> Result<Form, Response> {
     Ok(form)
 }
 
-/// The app that `request` is from, unless it or `client` is past its limit.
-async fn app_of(
+/// The app that `request` is from, unless `client` is past its limit or the app is past its own, which `limit`
+/// counts.
+pub(super) async fn app_of(
     shared: &Shared,
+    limit: &PerAddress<(i64, IpAddr)>,
     api: &Api,
     client: IpAddr,
     request: &Request,
@@ -393,11 +395,12 @@ async fn app_of(
         }
     };
     let own = app.per_minute.map_or(0, |own| own as usize);
-    let limit = own.max(APP_PER_MINUTE);
-    let taken = api.apps.take((app.id, client), limit, Instant::now());
+    let max = own.max(APP_PER_MINUTE);
+    let taken = limit.take((app.id, client), max, Instant::now());
     if taken.passed {
         Ok((app, taken))
     } else {
+        shared.api_usage.count(app.id, 429);
         Err(past(taken))
     }
 }
@@ -486,8 +489,12 @@ pub(super) async fn token(
         Ok(form) => form,
         Err(answer) => return answer,
     };
-    match app_of(shared, api, client, request, &form).await {
-        Ok((app, taken)) => told(grant(shared, &app, &form).await, taken),
+    match app_of(shared, &api.apps, api, client, request, &form).await {
+        Ok((app, taken)) => {
+            let answer = grant(shared, &app, &form).await;
+            shared.api_usage.count(app.id, answer.status);
+            told(answer, taken)
+        }
         Err(answer) => answer,
     }
 }
@@ -568,8 +575,12 @@ pub(super) async fn revoke(
         Ok(form) => form,
         Err(answer) => return answer,
     };
-    match app_of(shared, api, client, request, &form).await {
-        Ok((app, taken)) => told(end(shared, app.id, &form).await, taken),
+    match app_of(shared, &api.apps, api, client, request, &form).await {
+        Ok((app, taken)) => {
+            let answer = end(shared, app.id, &form).await;
+            shared.api_usage.count(app.id, answer.status);
+            told(answer, taken)
+        }
         Err(answer) => answer,
     }
 }

@@ -102,6 +102,7 @@ macro_rules! text_enum {
 }
 
 pub mod accounts;
+pub mod app_usage;
 pub mod audit;
 pub mod auth;
 pub mod backup;

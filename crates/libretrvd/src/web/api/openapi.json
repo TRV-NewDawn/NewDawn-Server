@@ -2003,6 +2003,103 @@
         ]
       }
     },
+    "/api/v1/app/usage": {
+      "get": {
+        "summary": "What the app asked on each day, the last first; days without a request are left out",
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AppUsage"
+                }
+              }
+            },
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            }
+          },
+          "400": {
+            "description": "Something in the request is wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No app has this client_id and client_secret; an app without a secret cannot ask.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OAuthError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; wait as Retry-After says.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            }
+          },
+          "503": {
+            "description": "The server is busy; try again soon.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "days",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 90,
+              "default": 30
+            }
+          }
+        ],
+        "security": [
+          {
+            "app": []
+          }
+        ]
+      }
+    },
     "/oauth/authorize": {
       "get": {
         "summary": "The page that asks the player",
@@ -3254,6 +3351,46 @@
             }
           }
         }
+      },
+      "AppUsage": {
+        "type": "object",
+        "properties": {
+          "client_id": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "per_minute": {
+            "type": "integer",
+            "description": "How often it may ask for one player in a minute."
+          },
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "day": {
+                  "type": "string",
+                  "format": "date",
+                  "description": "The UTC day."
+                },
+                "requests": {
+                  "type": "integer",
+                  "description": "All requests, the other two among them."
+                },
+                "errors": {
+                  "type": "integer",
+                  "description": "Those answered with an error, but for the limit."
+                },
+                "limited": {
+                  "type": "integer",
+                  "description": "Those past the limit."
+                }
+              }
+            }
+          }
+        }
       }
     },
     "securitySchemes": {
@@ -3277,6 +3414,11 @@
             }
           }
         }
+      },
+      "app": {
+        "type": "http",
+        "scheme": "basic",
+        "description": "The app's client_id and client_secret."
       }
     },
     "headers": {

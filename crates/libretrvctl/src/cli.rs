@@ -1533,6 +1533,14 @@ pub enum ApiCommand {
         #[arg(long, default_value_t = 0, value_name = "HOURS")]
         keep: u32,
     },
+    /// Show what an app asked day by day.
+    Usage {
+        /// The app's id (`api status`).
+        id: i64,
+        /// How many days, at most 90.
+        #[arg(long, default_value_t = 30, value_name = "N")]
+        days: u16,
+    },
     /// Remove an app with all that players allowed it. Requires --yes.
     Remove {
         /// The app's id (`api status`).

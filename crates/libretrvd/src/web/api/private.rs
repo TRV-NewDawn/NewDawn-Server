@@ -82,10 +82,13 @@ pub(super) async fn answer(
         .map_or(PRIVATE_PER_MINUTE, |own| own as usize);
     let key = (bearer.app, bearer.account.0);
     let taken = api.private.take(key, limit, tokio::time::Instant::now());
-    if !taken.passed {
-        return past(taken);
-    }
-    told(given(shared, request, scope, &bearer).await, taken)
+    let answer = if taken.passed {
+        told(given(shared, request, scope, &bearer).await, taken)
+    } else {
+        past(taken)
+    };
+    shared.api_usage.count(bearer.app, answer.status);
+    answer
 }
 
 /// What `bearer` reads of `scope`.

@@ -455,6 +455,56 @@ pub struct ApiAppParams {
     pub id: i64,
 }
 
+/// How many days of an app's numbers are kept.
+pub const APP_DAYS_MAX: u16 = 90;
+
+/// Parameters of `api.app_usage`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApiAppUsageParams {
+    /// The app's id (`api.status`).
+    pub id: i64,
+    /// How many days, today among them, 1 to [`APP_DAYS_MAX`].
+    #[serde(default = "month")]
+    pub days: u16,
+}
+
+fn month() -> u16 {
+    30
+}
+
+impl ApiAppUsageParams {
+    pub(crate) fn check(&self) -> Result<(), InvalidValue> {
+        if (1..=APP_DAYS_MAX).contains(&self.days) {
+            Ok(())
+        } else {
+            Err(InvalidValue::new(format!("days is 1 to {APP_DAYS_MAX}")))
+        }
+    }
+}
+
+/// What an app asked on a day.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApiAppDay {
+    /// The UTC day, `YYYY-MM-DD`.
+    pub day: String,
+    /// All its requests, the other two among them.
+    pub requests: i64,
+    /// Those answered with an error, but for its limit.
+    pub errors: i64,
+    /// Those past its limit.
+    pub limited: i64,
+}
+
+/// Result of `api.app_usage`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ApiAppUsage {
+    /// The app's id.
+    pub id: i64,
+    /// The days on which it asked something, the last first.
+    pub days: Vec<ApiAppDay>,
+}
+
 /// Parameters of `api.app_limit`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]

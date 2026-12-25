@@ -1668,6 +1668,7 @@ impl Backend {
             Request::ApiAppEdit(params) => self.api_app_edit(actor, params).await,
             Request::ApiAppLimit(params) => self.api_app_limit(actor, params).await,
             Request::ApiAppSecret(params) => self.api_app_secret(actor, params).await,
+            Request::ApiAppUsage(params) => self.api_app_usage(params).await,
             Request::ApiAppRemove(params) => self.api_app_remove(actor, params).await,
             Request::MailSet(params) => self.mail_set(actor, params).await,
             Request::MailTest(params) => self.mail_test(actor, params).await,

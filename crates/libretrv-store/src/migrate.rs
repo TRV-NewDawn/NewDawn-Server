@@ -218,6 +218,7 @@ mod tests {
                 "market_listings",
                 "market_log",
                 "name_colours",
+                "oauth_app_days",
                 "oauth_apps",
                 "oauth_grants",
                 "oauth_tokens",

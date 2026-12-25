@@ -1043,6 +1043,27 @@ pub(crate) fn api_apps(out: &mut dyn Write, apps: &[libretrv_admin::ApiApp]) -> 
     table.write(out)
 }
 
+/// `api usage`.
+pub(crate) fn api_app_usage(
+    out: &mut dyn Write,
+    usage: &libretrv_admin::ApiAppUsage,
+) -> io::Result<()> {
+    if usage.days.is_empty() {
+        return writeln!(out, "app {} asked nothing", usage.id);
+    }
+    let mut table =
+        Table::new(["DAY", "REQUESTS", "ERRORS", "PAST LIMIT"]).right_aligned(&[1, 2, 3]);
+    for day in &usage.days {
+        table.row([
+            day.day.clone(),
+            day.requests.to_string(),
+            day.errors.to_string(),
+            day.limited.to_string(),
+        ]);
+    }
+    table.write(out)
+}
+
 /// `api add`, `api secret`.
 pub(crate) fn api_app_issued(
     out: &mut dyn Write,

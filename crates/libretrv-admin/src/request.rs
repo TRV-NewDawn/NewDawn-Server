@@ -7,7 +7,7 @@ use serde_json::{Map, Value};
 
 use crate::api::{
     ApiAppAddParams, ApiAppEditParams, ApiAppLimitParams, ApiAppParams, ApiAppSecretParams,
-    ApiAppSwitchParams, ApiSetParams,
+    ApiAppSwitchParams, ApiAppUsageParams, ApiSetParams,
 };
 use crate::grants::{GearType, GemAbility, GemElement, GemSize, StatGiven};
 use crate::types::{
@@ -117,7 +117,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 167] = [
+pub const METHODS: [&str; 168] = [
     "status",
     "server.metrics",
     "server.net",
@@ -248,6 +248,7 @@ pub const METHODS: [&str; 167] = [
     "api.app_limit",
     "api.app_secret",
     "api.app_remove",
+    "api.app_usage",
     "auth.sessions",
     "invite.create",
     "invite.list",
@@ -891,6 +892,9 @@ pub enum Request {
     /// [`ApiApp`](crate::ApiApp).
     #[serde(rename = "api.app_remove")]
     ApiAppRemove(ApiAppParams),
+    /// `api.app_usage`: what an app asked day by day; returns [`ApiAppUsage`](crate::ApiAppUsage).
+    #[serde(rename = "api.app_usage")]
+    ApiAppUsage(ApiAppUsageParams),
     /// `auth.sessions`: list the live tickets, for one account or all, newest first; returns a
     /// list of [`TicketInfo`](crate::results::TicketInfo).
     #[serde(rename = "auth.sessions")]
@@ -3394,6 +3398,7 @@ impl Request {
             Self::ApiAppLimit(_) => "api.app_limit",
             Self::ApiAppSecret(_) => "api.app_secret",
             Self::ApiAppRemove(_) => "api.app_remove",
+            Self::ApiAppUsage(_) => "api.app_usage",
             Self::AuthSessions(_) => "auth.sessions",
             Self::InviteCreate(_) => "invite.create",
             Self::InviteList => "invite.list",
@@ -3491,6 +3496,7 @@ impl Request {
             | Self::ClubDetached
             | Self::AuthStatus
             | Self::ApiStatus
+            | Self::ApiAppUsage(_)
             | Self::AccountEmail(_)
             | Self::AuthSessions(_)
             | Self::InviteList => false,
@@ -3759,6 +3765,7 @@ impl Request {
             Self::ApiAppEdit(params) => params.check(),
             Self::ApiAppLimit(params) => params.check(),
             Self::ApiAppSecret(params) => params.check(),
+            Self::ApiAppUsage(params) => params.check(),
             Self::CaptchaSet(params) if params.site_key.is_none() && params.secret.is_some() => {
                 Err(InvalidValue::new("captcha.set needs a site key"))
             }
@@ -5058,6 +5065,10 @@ mod tests {
                     keep_hours: 48,
                 }),
                 json!({"method": "api.app_secret", "params": {"id": 2, "keep_hours": 48}}),
+            ),
+            (
+                Request::ApiAppUsage(ApiAppUsageParams { id: 2, days: 30 }),
+                json!({"method": "api.app_usage", "params": {"id": 2, "days": 30}}),
             ),
             (
                 Request::ApiAppRemove(ApiAppParams { id: 2 }),

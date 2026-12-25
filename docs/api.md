@@ -118,6 +118,18 @@ which needs `auth.public_url`.
 
 trvd keeps only the SHA-256 of codes, tokens and secrets.
 
+## An app's numbers
+
+trvd counts what each app asks on each UTC day: its requests, those answered with an error and those past its limit. It
+writes them once a minute and keeps 90 days.
+
+```sh
+trvctl api usage ID --days 30
+```
+
+The app's own developer reads the same at `/api/v1/app/usage?days=30`, with the app's `client_id` and `client_secret` as
+HTTP Basic. An app without a secret cannot, since anyone could ask in its name.
+
 ## Limits
 
 An address may ask 60 times a minute, 20 of them searches for players, and an app 120 times a minute for each player. An app may ask for tokens 120 times a

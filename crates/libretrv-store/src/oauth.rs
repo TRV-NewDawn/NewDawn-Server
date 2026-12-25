@@ -419,6 +419,11 @@ impl OAuth<'_> {
         Ok(conn.query_row(&sql, [client_id], app_from_row).optional()?)
     }
 
+    /// The app of number `id`.
+    pub fn app_of_id(&self, id: i64) -> Result<App> {
+        app_by_id(&self.store.conn, id)
+    }
+
     /// Registers `app`, audited as `api.app_add`.
     pub fn add_app(&mut self, actor: Actor, app: &NewApp<'_>) -> Result<App> {
         check_app(app)?;
