@@ -252,6 +252,97 @@ async fn anyone_reads_what_players_see_of_each_other() {
     assert!((1..=60).contains(&wait), "{wait}");
 }
 
+/// [`prepare_public`], with a club of account 1 and of an invited account 2, and a vault club.
+fn prepare_clubs(store: &mut Store) {
+    prepare_public(store);
+    for (kind, name) in ["Zq Crew", "Zq Vault"].into_iter().enumerate() {
+        let club = libretrv_store::NewClub {
+            name: name.to_owned(),
+            kind: u8::try_from(kind).unwrap(),
+            creator: libretrv_store::AccountId(1),
+            primary: kind == 0,
+            position: i64::try_from(kind).unwrap(),
+            joined_at: 1_000,
+            template: 2,
+        };
+        store.clubs().create(Actor::server(), &club).unwrap();
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn anyone_reads_clubs_prices_winners_events_and_finds_players() {
+    let auth = libretrvd::AuthSettings::libre(&[9; libretrv_codec::SIGNING_KEY_LEN]);
+    let harness = Harness::start_with(Options {
+        auth: Some(auth.with_api(SITE)),
+        prepare: Some(Box::new(prepare_clubs)),
+        ..Options::default()
+    })
+    .await;
+    let endpoint = harness.auth_addr();
+    let read = async |path: &str| {
+        let answer = get(endpoint, &format!("/api/v1/{path}")).await;
+        (answer.status, json(&answer))
+    };
+
+    let (_, clubs) = read("clubs?name=ZQ").await;
+    assert_eq!(clubs["total"], 1, "a vault club is not listed: {clubs}");
+    let crew = &clubs["items"][0];
+    assert_eq!(
+        (&crew["name"], &crew["members"]),
+        (&json!("Zq Crew"), &json!(1))
+    );
+    let page = format!("clubs/{}", crew["id"]);
+    let (_, club) = read(&page).await;
+    let newbie = json!([{"id": 1, "name": "Newbie", "rank": "President"}]);
+    assert_eq!(club["public_members"], newbie);
+    let mut browser = Browser::signed_in(endpoint, "zqlogin", "old+horse+1").await;
+    let (_, found) = read("players?name=new").await;
+    assert_eq!(found, json!({"items": [{"id": 1, "name": "Newbie"}]}));
+    browser.submit("/privacy", "").await;
+    let (_, club) = read(&page).await;
+    assert_eq!(
+        (&club["public_members"], &club["members"]),
+        (&json!([]), &json!(1))
+    );
+    let (_, found) = read("players?name=new").await;
+    assert_eq!(found, json!({"items": []}));
+
+    for (path, status) in [
+        ("clubs/999", 404),
+        ("clubs/x", 404),
+        ("players", 400),
+        ("players?name=%20ne%20", 400),
+        ("winners/1", 404),
+        ("events?days=0", 400),
+        ("market?page=0", 400),
+    ] {
+        assert_eq!(read(path).await.0, status, "{path}");
+    }
+    for (path, field) in [
+        ("market", "items"),
+        ("market?name=zq&item=zq", "items"),
+        ("winners", "contests"),
+        ("events?days=500", "items"),
+    ] {
+        let (status, answer) = read(path).await;
+        assert!(
+            status == 200 && answer[field].is_array(),
+            "{path}: {answer}"
+        );
+    }
+
+    let parts = json!({"on": false, "parts": ["club_list"]});
+    let _: ApiStatus = admin(&harness, "api.set", parts).await;
+    assert_eq!(read("clubs").await.1["error"], "off");
+
+    let mut last = 0;
+    for _ in 0..20 {
+        last = read("players?name=new").await.0;
+    }
+    assert_eq!(last, 429);
+    assert_eq!(read("status").await.0, 200);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_player_hides_and_shows_its_profile() {
     let harness = server(true).await;

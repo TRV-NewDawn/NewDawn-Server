@@ -103,6 +103,14 @@ pub enum ApiPart {
     Boards,
     /// What players see of each other, for anyone.
     Players,
+    /// What the Marketplace asks for each item, for anyone.
+    Market,
+    /// The clubs, for anyone.
+    ClubList,
+    /// Who won the last contests, for anyone.
+    Winners,
+    /// The event calendar, for anyone.
+    Events,
     /// A player's own data, for the apps the player allows.
     Own(ApiScope),
 }
@@ -110,9 +118,16 @@ pub enum ApiPart {
 impl ApiPart {
     /// Every part, what anyone may read first.
     pub fn all() -> impl Iterator<Item = Self> {
-        [Self::Status, Self::Boards, Self::Players]
-            .into_iter()
-            .chain(ApiScope::ALL.map(Self::Own))
+        let public = [
+            Self::Status,
+            Self::Boards,
+            Self::Players,
+            Self::Market,
+            Self::ClubList,
+            Self::Winners,
+            Self::Events,
+        ];
+        public.into_iter().chain(ApiScope::ALL.map(Self::Own))
     }
 
     /// Its name on the wire: a scope's own for a player's data.
@@ -121,6 +136,10 @@ impl ApiPart {
             Self::Status => "status",
             Self::Boards => "boards",
             Self::Players => "players",
+            Self::Market => "market",
+            Self::ClubList => "club_list",
+            Self::Winners => "winners",
+            Self::Events => "events",
             Self::Own(scope) => scope.name(),
         }
     }
@@ -133,6 +152,10 @@ impl ApiPart {
             Self::Players => {
                 "What players see of each other: classes, mastery, power rank and club"
             }
+            Self::Market => "What the Marketplace asks for each item, without who sells it",
+            Self::ClubList => "The clubs, with their level and the members whose profile is public",
+            Self::Winners => "Who won the last contests",
+            Self::Events => "The events and bonuses that are on and that come next",
             Self::Own(scope) => scope.text(),
         }
     }
@@ -490,6 +513,6 @@ mod tests {
             assert_eq!(part.name().parse::<ApiPart>().unwrap(), part);
             assert_eq!(serde_json::to_value(part).unwrap(), part.name());
         }
-        assert_eq!(ApiPart::all().count(), 11);
+        assert_eq!(ApiPart::all().count(), 15);
     }
 }

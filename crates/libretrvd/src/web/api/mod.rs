@@ -27,6 +27,9 @@ const MINUTE: Duration = Duration::from_secs(60);
 /// Public requests of an address in a minute.
 const PUBLIC_PER_MINUTE: usize = 60;
 
+/// Searches for players of an address in a minute, among its public requests.
+const SEARCHES_PER_MINUTE: usize = 20;
+
 /// Requests of an app for one player in a minute, unless it has a limit of its own.
 const PRIVATE_PER_MINUTE: usize = 120;
 
@@ -49,6 +52,7 @@ const REVOKE: &str = "/oauth/revoke";
 /// What the API's requests share.
 pub(super) struct Api {
     public: PerAddress,
+    searches: PerAddress,
     private: PerAddress<(i64, i64)>,
     /// Consent answers, and token requests that name no app.
     oauth: PerAddress,
@@ -63,6 +67,7 @@ impl Default for Api {
     fn default() -> Self {
         Self {
             public: PerAddress::new(MINUTE, PUBLIC_PER_MINUTE),
+            searches: PerAddress::new(MINUTE, SEARCHES_PER_MINUTE),
             private: PerAddress::new(MINUTE, PRIVATE_PER_MINUTE),
             oauth: PerAddress::new(MINUTE, OAUTH_PER_MINUTE),
             apps: PerAddress::new(MINUTE, APP_PER_MINUTE),
@@ -174,7 +179,7 @@ async fn answer(shared: &Arc<Shared>, api: &Api, client: IpAddr, request: &Reque
             if !taken.passed {
                 return past(taken);
             }
-            public::answer(shared, api, request, &parts).await
+            public::answer(shared, api, client, request, &parts).await
         }
     }
 }

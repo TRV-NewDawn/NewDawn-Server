@@ -16,6 +16,7 @@ use super::WorldHost;
 use super::progress::{BATTLE_MASTERY_KEY, GEODE_MASTERY_KEY, MASTERY_KEY};
 use crate::protocol::BoardRow;
 use crate::world::classes::{CLASS_ENUM_NAMES, CLASS_NUMBERS};
+use crate::world::content::Welcome;
 
 /// A tracked leaderboard.
 #[derive(Clone, Debug, Serialize)]
@@ -28,6 +29,40 @@ pub(crate) struct ApiBoard {
     pub(crate) ranks: &'static str,
     /// Whether the lowest score is first (the time of a Shadow Tower clear).
     pub(crate) lowest_first: bool,
+}
+
+/// What an item is up for on the Marketplace in one currency.
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct ApiPrice {
+    pub(crate) item: String,
+    pub(crate) name: Option<String>,
+    pub(crate) currency: String,
+    pub(crate) currency_name: Option<String>,
+    pub(crate) listings: u32,
+    /// How many of it they hold together.
+    pub(crate) count: i64,
+    pub(crate) lowest_each: f64,
+    pub(crate) average_each: f64,
+}
+
+/// An ended contest.
+#[derive(Clone, Debug)]
+pub(crate) struct ApiContest {
+    pub(crate) board: i64,
+    pub(crate) name: String,
+    /// `daily` or `weekly`.
+    pub(crate) period: &'static str,
+    pub(crate) ended_at: Option<String>,
+    /// The first place first.
+    pub(crate) winners: Vec<ApiWinner>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub(crate) struct ApiWinner {
+    pub(crate) rank: i64,
+    pub(crate) id: i64,
+    pub(crate) name: String,
+    pub(crate) score: f64,
 }
 
 /// The end of a period of a board, 0 for one that never resets, and its rows.
@@ -53,7 +88,7 @@ impl WorldHost {
             .filter(|board| self.boards.tracks(board.id))
             .map(|board| ApiBoard {
                 id: board.id,
-                name: content.text(&board.name).unwrap_or(&board.name).to_owned(),
+                name: self.board_name(board.id),
                 resets: match self.boards.reset(board.id) {
                     Some(1) => "daily",
                     Some(2) => "weekly",
@@ -67,6 +102,58 @@ impl WorldHost {
                 lowest_first: matches!(board.source, BoardSource::Tower { .. }),
             })
             .collect()
+    }
+
+    pub(super) fn board_name(&self, board: i64) -> String {
+        let content = self.registry.content();
+        let board = content.leaderboards.boards.get(&board);
+        let name = board.map(|board| content.text(&board.name).unwrap_or(&board.name));
+        name.unwrap_or_default().to_owned()
+    }
+
+    /// What the Marketplace shows a player who searches it, item by item.
+    pub(crate) fn api_market(&self, store: &mut Store) -> Result<Vec<ApiPrice>, StoreError> {
+        let now = self.registry.wall_ms(Instant::now());
+        let rules = &self.registry.content().trading.market;
+        let shown = now.saturating_sub(rules.shows_after_ms());
+        let prices = store.market().summary(shown, now)?.into_iter();
+        let prices = prices.map(|priced| ApiPrice {
+            name: self.item_text(&priced.prefab),
+            item: priced.prefab,
+            currency_name: self.item_text(&priced.currency),
+            currency: priced.currency,
+            listings: priced.listings,
+            count: priced.count,
+            lowest_each: priced.lowest,
+            average_each: priced.mean,
+        });
+        Ok(prices.collect())
+    }
+
+    /// What the calendar has on now and in the `days` after, the first to start first. What an admin turned on by
+    /// hand has no end.
+    pub(crate) fn api_events(&self, days: i64) -> Vec<Value> {
+        let now = self.registry.wall_ms(Instant::now());
+        let content = self.registry.content();
+        let planned = self.calendar.planned(now, days).into_iter();
+        let planned = planned.map(|planned| {
+            let text = |key: fn(&Welcome) -> &String| {
+                planned
+                    .welcome
+                    .and_then(|welcome| content.text(key(welcome)))
+            };
+            json!({
+                "kind": planned.kind,
+                "key": planned.key,
+                "name": text(|welcome| &welcome.name),
+                "description": text(|welcome| &welcome.description),
+                "percent": planned.percent,
+                "on": planned.window.is_none_or(|(start, _)| start <= now),
+                "starts_at": planned.window.and_then(|(start, _)| time_of(start)),
+                "ends_at": planned.window.and_then(|(_, end)| time_of(end)),
+            })
+        });
+        planned.collect()
     }
 
     /// The ranking of tracked board `board` now, or with `last` in the period before, without the players who

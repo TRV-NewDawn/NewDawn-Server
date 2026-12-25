@@ -4,12 +4,14 @@ use libretrv_admin::http::Response;
 use libretrv_admin::{ApiPart, ApiScope};
 use serde_json::Value;
 
-use super::{AUTHORIZE, METADATA, PRIVATE_PER_MINUTE, PUBLIC_PER_MINUTE, REVOKE, TOKEN};
+use super::{
+    AUTHORIZE, METADATA, PRIVATE_PER_MINUTE, PUBLIC_PER_MINUTE, REVOKE, SEARCHES_PER_MINUTE, TOKEN,
+};
 use crate::server::Shared;
 use crate::web::page::{self, escape};
 
 /// What anyone may read.
-const PUBLIC: [(&str, &str); 9] = [
+const PUBLIC: [(&str, &str); 16] = [
     (
         "/api/v1/status",
         "The server's name, build and players online",
@@ -31,6 +33,34 @@ const PUBLIC: [(&str, &str); 9] = [
     (
         "/api/v1/players/by-id/{id}/boards",
         "The same, by account number",
+    ),
+    (
+        "/api/v1/players",
+        "The players with a public profile whose name starts with name, at least 3 letters; 20 at most",
+    ),
+    (
+        "/api/v1/market",
+        "What the Marketplace asks for each item; takes item, name, page and per_page",
+    ),
+    (
+        "/api/v1/clubs",
+        "The clubs, the highest level first; takes name, page and per_page",
+    ),
+    (
+        "/api/v1/clubs/{id}",
+        "A club, with the members whose profile is public",
+    ),
+    (
+        "/api/v1/winners",
+        "The contests that ended last and their first three",
+    ),
+    (
+        "/api/v1/winners/{board}",
+        "All winners of one of those contests; takes page and per_page",
+    ),
+    (
+        "/api/v1/events",
+        "What the event calendar has on and what comes next; takes days (30, at most 90), page and per_page",
     ),
     ("/api/v1/scopes", "What an app may ask a player for"),
     ("/api/v1/openapi.json", "All of this as OpenAPI"),
@@ -60,7 +90,11 @@ fn on(shared: &Shared, path: &str) -> bool {
     let needs = |part: ApiPart| match part {
         ApiPart::Status => path == "/api/v1/status",
         ApiPart::Boards => path.contains("/boards"),
-        ApiPart::Players => path.starts_with("/api/v1/players/"),
+        ApiPart::Players => path.starts_with("/api/v1/players"),
+        ApiPart::Market => path == "/api/v1/market",
+        ApiPart::ClubList => path.starts_with("/api/v1/clubs"),
+        ApiPart::Winners => path.starts_with("/api/v1/winners"),
+        ApiPart::Events => path == "/api/v1/events",
         ApiPart::Own(scope) => path == address(scope),
     };
     ApiPart::all().all(|part| !needs(part) || shared.api_part_on(part))
@@ -101,7 +135,7 @@ token before it stops working.</li>\
 <li>Post a token to <code>{REVOKE}</code> to end it.</li></ol>\
 <p>A player can withdraw an app at any time on the account page.</p></section>\
 <section id=\"limits\"><h2>Limits and errors</h2>\
-<p>An address may ask {PUBLIC_PER_MINUTE} times a minute, and an app {PRIVATE_PER_MINUTE} times a minute for each \
+<p>An address may ask {PUBLIC_PER_MINUTE} times a minute, {SEARCHES_PER_MINUTE} of them searches for players, and an app {PRIVATE_PER_MINUTE} times a minute for each \
 player, unless the admin gave it another limit. Past that the answer is 429 with Retry-After. An app reads how it \
 stands in RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset, the seconds until it gets a request back. Public \
 answers may be a minute old and have these only past the limit.</p>\

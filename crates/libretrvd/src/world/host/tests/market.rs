@@ -108,6 +108,17 @@ fn listing_shows_after_minute() {
         });
     assert_eq!(slot_0, Some(Val::Str(id.clone())));
 
+    // The API's prices, once a search finds it too.
+    let priced = |f: &mut Fixture, at: i64| {
+        f.host.registry.set_wall_clock(Instant::now(), START + at);
+        let prices = f.host.api_market(&mut f.store).unwrap().into_iter();
+        let prices = prices.map(|p| (p.item, p.currency, p.listings, p.count, p.lowest_each));
+        prices.collect::<Vec<_>>()
+    };
+    assert_eq!(priced(&mut f, 30_000), []);
+    let stones = (STONE.to_owned(), FLUX.to_owned(), 1, 2, 500.0);
+    assert_eq!(priced(&mut f, 61_000), [stones]);
+
     // Bob's searches: the filter's f2 the currency, f1 the Item Type, f3 the text, f8 the items.
     let mut search = |f: &mut Fixture, at: i64, category: &str, text: &str, items: &[&str]| {
         f.host.registry.set_wall_clock(Instant::now(), START + at);

@@ -11,7 +11,7 @@ trvctl api status
 The switch is kept over the setting. While the API is off all its addresses answer 404. The admin page has the same
 under Access, Apps.
 
-Each part can be off alone: `status`, `boards`, `players`, and each scope below. `api.off` in `trvd.yaml` lists the ones
+Each part can be off alone: `status`, `boards`, `players`, `market`, `club_list`, `winners`, `events`, and each scope below. `api.off` in `trvd.yaml` lists the ones
 that are off, and `trvctl` switches them:
 
 ```sh
@@ -34,7 +34,16 @@ gives general data alone.
 | `/api/v1/players/{name}` | The classes, mastery, power rank and primary club of a player whose profile is public |
 | `/api/v1/players/{name}/boards` | The player's places |
 | `/api/v1/players/by-id/{id}` | The same two by account number, also with `/boards` |
+| `/api/v1/players?name=` | The players with a public profile whose name starts with it: at least 3 letters, and 20 players at most |
+| `/api/v1/market` | What the Marketplace asks for each item in each currency: how many are listed, the lowest and the average price of one. `item` picks an item by its path and `name` those whose name holds it |
+| `/api/v1/clubs` | The clubs with their level and number of members, the highest level first. `name` picks those whose name holds it |
+| `/api/v1/clubs/{id}` | A club, with the name and rank of each member whose profile is public |
+| `/api/v1/winners` | The contests that ended last, with their first three |
+| `/api/v1/winners/{board}` | All winners of one of those contests, by its leaderboard |
+| `/api/v1/events` | The seasons, events, bonuses, merchants' visits and sales that are on or start within `days` (30, at most 90) |
 | `/api/v1/scopes` | What an app may ask a player for |
+
+The long lists take `page` and `per_page` as a leaderboard does.
 
 ```sh
 curl 'https://trv.example.org/api/v1/boards/1100?per_page=10'
@@ -45,6 +54,10 @@ answers 404 as if there were no such player. A player who may not log in, waits 
 is never there. The leaderboards list every player who may play, but those who chose there to be left off; the others keep
 the places they have in the game. Nobody can ask whether one player is online. Answers may be a minute old and carry an
 `ETag`.
+
+The Marketplace shows a listing as the game does, once it has stood a minute, and never who sells or buys. Gear counts by
+its item, whatever its stats. Vault clubs are not listed. A contest has its winners a short while after it ends; the
+contest of clubs is left out, since the server keeps its members' places and not the club's.
 
 ## With a player's consent
 
@@ -101,7 +114,7 @@ trvd keeps only the SHA-256 of codes, tokens and secrets.
 
 ## Limits
 
-An address may ask 60 times a minute, and an app 120 times a minute for each player. An app may ask for tokens 120 times a
+An address may ask 60 times a minute, 20 of them searches for players, and an app 120 times a minute for each player. An app may ask for tokens 120 times a
 minute from one address, and an address that names no app rightly 30 times. Past a limit the answer is 429 with
 `Retry-After`.
 
