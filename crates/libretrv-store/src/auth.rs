@@ -1488,6 +1488,25 @@ impl Auth<'_> {
         Ok(inviter)
     }
 
+    /// Who invited `account`, when it signed up with a player's code.
+    pub fn inviter_of(&self, account: AccountId) -> Result<Option<AccountId>> {
+        Ok((self.store.conn)
+            .prepare_cached("SELECT inviter_id FROM referrals WHERE account_id = ?1")?
+            .query_row([account], |row| row.get(0))
+            .optional()?)
+    }
+
+    /// How many sign-ins `account` has kept, and when one was last used.
+    pub fn kept_sign_ins(&self, account: AccountId) -> Result<(u32, Option<OffsetDateTime>)> {
+        Ok((self.store.conn)
+            .prepare_cached(
+                "SELECT count(*), max(used_at) FROM kept_sign_ins WHERE account_id = ?1",
+            )?
+            .query_row([account], |row| {
+                Ok((row.get(0)?, row.get::<_, Option<Ts>>(1)?.map(|ts| ts.0)))
+            })?)
+    }
+
     /// How many of `inviter`'s referrals count ([`Auth::count_referral`]).
     pub fn referrals_counted(&self, inviter: AccountId) -> Result<u32> {
         Ok((self.store.conn)

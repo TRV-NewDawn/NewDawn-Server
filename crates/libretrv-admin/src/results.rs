@@ -2817,6 +2817,51 @@ pub struct HealthReport {
     pub checks: Vec<HealthCheck>,
 }
 
+/// A class of an account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClassLevel {
+    /// The class, by the name `level.set` takes.
+    pub class: String,
+    /// Its level.
+    pub level: u32,
+}
+
+/// An app an account lets read some of its data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AllowedApp {
+    /// The app's name.
+    pub name: String,
+    /// When the player allowed it.
+    pub granted_at: Timestamp,
+    /// When it last asked for something.
+    pub used_at: Option<Timestamp>,
+}
+
+/// Result of `account.about`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AboutAccount {
+    /// The account.
+    pub account: AccountLabel,
+    /// When it was made.
+    pub joined: Timestamp,
+    /// Whose invite code it signed up with.
+    pub inviter: Option<AccountLabel>,
+    /// How many of the players it invited count as such (they came to play).
+    pub invited: u32,
+    /// Its credits.
+    pub credits: i64,
+    /// Its cubits.
+    pub cubits: i64,
+    /// Its classes, the highest level first.
+    pub classes: Vec<ClassLevel>,
+    /// The apps it lets in, newest first.
+    pub apps: Vec<AllowedApp>,
+    /// How many launchers keep its sign-in.
+    pub launchers: u32,
+    /// When one of them last used it.
+    pub launcher_used_at: Option<Timestamp>,
+}
+
 /// Result of `admin.role`: what the connection may do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoleInfo {

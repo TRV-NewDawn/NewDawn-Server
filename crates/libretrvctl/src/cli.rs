@@ -1780,6 +1780,12 @@ pub enum SecurityArg {
 pub enum AccountCommand {
     /// List known accounts (Glyph ids are masked).
     List,
+    /// Show when an account joined and by whom, its wallet, classes, apps and launchers.
+    About {
+        /// Local account id or display name.
+        #[arg(value_parser = quiet::<AccountRef>())]
+        account: AccountRef,
+    },
     /// Allow a Glyph account to log in; creates its local account on first use.
     Allow {
         /// Glyph account id from the login ticket.

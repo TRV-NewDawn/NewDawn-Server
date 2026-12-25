@@ -4,15 +4,16 @@
 mod support;
 
 use libretrv_admin::results::{
-    AccountSummary, AdminInfo, AdminsReport, ApprovalInfo, ApprovalRun, AuditEntry, BackupOpened,
-    BackupPart, BackupReport, BackupsReport, HealthPart, HealthReport, HealthState, RoleInfo,
-    Sanctioned,
+    AboutAccount, AccountSummary, AdminInfo, AdminsReport, ApprovalInfo, ApprovalRun, AuditEntry,
+    BackupOpened, BackupPart, BackupReport, BackupsReport, HealthPart, HealthReport, HealthState,
+    RoleInfo, Sanctioned,
 };
 use libretrv_admin::{
     AccountId, AccountRef, AdminAddParams, AdminClient, AdminError, AdminParams, AdminSetParams,
     AdminsSecondParams, ApprovalParams, AuditTailParams, BackupOpenParams, BackupReadParams,
     BanParams, ClientError, HealthParams, PersonRole, Request,
 };
+use libretrv_store::{Actor, Character, Store};
 use serde::de::DeserializeOwned;
 
 use support::*;
@@ -290,4 +291,53 @@ async fn health_tells_what_works() {
     assert!(state(HealthPart::Disk).detail.contains("GiB free"));
     let again: HealthReport = admin.call_as(&health(true)).await.unwrap();
     assert_eq!(again, first, "at most one look in half a minute");
+}
+
+/// What an account is beside its record: who brought it, its classes and its launchers.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_account_is_described() {
+    let mut harness = Harness::start_with(Options {
+        prepare: Some(Box::new(|store: &mut Store| {
+            let root = Actor::Admin { uid: 0, pid: 1 };
+            let mut accounts = store.accounts();
+            let alpha = accounts
+                .allow(root, "900000000000821", Some("Alpha"))
+                .unwrap()
+                .id;
+            for (class_id, level) in [(0, 4), (3, 20)] {
+                let character = Character {
+                    class_id,
+                    level,
+                    xp: 1,
+                    prestige: 0,
+                    gear: None,
+                };
+                store
+                    .profile()
+                    .upsert_character_local(alpha, &character)
+                    .unwrap();
+            }
+            let now = time::OffsetDateTime::now_utc();
+            store.auth().keep_sign_in(alpha, &[7; 32], now).unwrap();
+        })),
+        ..Options::default()
+    })
+    .await;
+    let mut admin = harness.admin().await;
+    let about = Request::from_method_params(
+        "account.about",
+        Some(serde_json::json!({"account": "Alpha"})),
+    )
+    .unwrap();
+    let about: AboutAccount = admin.call_as(&about).await.unwrap();
+    let classes: Vec<_> = (about.classes.iter())
+        .map(|class| (class.class.as_str(), class.level))
+        .collect();
+    assert_eq!(classes, [("dracolyte", 20), ("knight", 4)]);
+    assert_eq!(
+        (about.launchers, about.launcher_used_at.is_some()),
+        (1, true)
+    );
+    assert_eq!((about.inviter, about.invited, about.credits), (None, 0, 0));
+    harness.stop().await;
 }

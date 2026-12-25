@@ -9,9 +9,9 @@ use std::sync::Arc;
 
 use crate::world::host::WorldHost;
 use libretrv_admin::results::{
-    AccountRecord, AccountSanctions, AddressBanInfo, AltInfo, Announced, CommandReply, Denied,
-    Kicked, Lifted, NoteInfo, ReportInfo, SanctionInfo, SanctionKindName, Sanctioned, ServerState,
-    ShutdownInfo,
+    AboutAccount, AccountRecord, AccountSanctions, AddressBanInfo, AllowedApp, AltInfo, Announced,
+    ClassLevel, CommandReply, Denied, Kicked, Lifted, NoteInfo, ReportInfo, SanctionInfo,
+    SanctionKindName, Sanctioned, ServerState, ShutdownInfo,
 };
 use libretrv_admin::{
     AccountParams, AccountRef, AdminError, BannerParams, DeniedListParams, DenyParams, KickParams,
@@ -29,6 +29,7 @@ use time::OffsetDateTime;
 use super::{Backend, JobError, audit, existing, label, resolve_world, timestamp};
 use crate::moderation::{self as moderation, muted_line};
 use crate::protocol;
+use crate::world::classes::CLASS_NUMBERS;
 
 /// How long a kicked player's client has to show its line before its session ends.
 const KICK_LINE_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
@@ -344,6 +345,52 @@ impl Backend {
             })
             .await?;
         to_result(&record)
+    }
+
+    /// `account.about`.
+    pub(super) async fn about(&self, params: AccountParams) -> Result<Value, AdminError> {
+        let id = self.account_id(params.account).await?;
+        let about = self
+            .store(move |store| {
+                let row = existing(store, id)?;
+                let inviter = store.auth().inviter_of(id)?;
+                let inviter = inviter.map(|by| label_of(store, by)).transpose()?;
+                let invited = store.auth().referrals_counted(id)?;
+                let wallet = store.wallets().get(id)?;
+                let mut classes: Vec<ClassLevel> = (store.profile().characters(id)?.into_iter())
+                    .filter_map(|class| {
+                        let number = i64::from(class.class_id);
+                        let (_, name) = CLASS_NUMBERS.iter().find(|(wire, _)| *wire == number)?;
+                        Some(ClassLevel {
+                            class: (*name).to_owned(),
+                            level: class.level,
+                        })
+                    })
+                    .collect();
+                classes.sort_by_key(|class| std::cmp::Reverse(class.level));
+                let apps = store.oauth().grants_of(id)?.into_iter();
+                let (launchers, launcher_used_at) = store.auth().kept_sign_ins(id)?;
+                Ok(AboutAccount {
+                    account: label(&row),
+                    joined: timestamp(row.created_at),
+                    inviter,
+                    invited,
+                    credits: wallet.credits,
+                    cubits: wallet.cubits,
+                    classes,
+                    apps: apps
+                        .map(|app| AllowedApp {
+                            name: app.name,
+                            granted_at: timestamp(app.granted_at),
+                            used_at: app.used_at.map(timestamp),
+                        })
+                        .collect(),
+                    launchers,
+                    launcher_used_at: launcher_used_at.map(timestamp),
+                })
+            })
+            .await?;
+        to_result(&about)
     }
 
     /// `account.note`, by `author`.

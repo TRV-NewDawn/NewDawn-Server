@@ -522,6 +522,21 @@ function glance(p, [record, all]) {
   ]);
 }
 
+function aboutThem([about, all]) {
+  const top = about.classes.slice(0, 3).map((c) => `${progress.className(c.class)} ${c.level}`).join(', ');
+  const more = about.classes.length - 3;
+  return facts([
+    ['Joined', when(about.joined)],
+    ['Invited by', about.inviter ? playerLink(named(all, about.inviter)) : 'nobody, or not known'],
+    ['Players they brought', number(about.invited)],
+    ['Credits', number(about.credits)],
+    ['Cubits', number(about.cubits)],
+    ['Highest classes', top ? `${top}${more > 0 ? ` and ${number(more)} more` : ''}` : 'none yet'],
+    ['Apps they let in', about.apps.length ? lines(...about.apps.map((app) => [`${app.name}, `, app.used_at ? ['last used ', when(app.used_at)] : 'not used yet'])) : 'none'],
+    ['Launcher', about.launchers ? [`${plural(about.launchers, 'launcher')} signed in, last used `, when(about.launcher_used_at)] : 'not signed in'],
+  ]);
+}
+
 function whereabouts([at, rooms]) {
   const world = rooms.find((w) => w.id === at.world);
   return facts([
@@ -579,6 +594,7 @@ function moneyMoves(flow) {
 function summary(p, record) {
   return [
     section({}, load(() => Promise.all([record(), people()]), (got) => glance(p, got))),
+    can('account.about') ? section({ title: 'About them' }, load(() => Promise.all([read('account.about', { account: p.id }), people()]), aboutThem)) : null,
     p.session && p.session.world && can('player.where')
       ? section({ title: 'Where they are' }, load(() => Promise.all([read('player.where', { account: p.id }), worlds()]), whereabouts)) : null,
     can('economy.flow') ? columns(

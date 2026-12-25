@@ -789,6 +789,9 @@ fn plan(command: Command) -> Result<Plan, Failure> {
             days: (days > 0).then_some(days),
         }),
         Command::Account(AccountCommand::List) => Request::AccountList,
+        Command::Account(AccountCommand::About { account }) => {
+            Request::AccountAbout(AccountParams { account })
+        }
         Command::Account(AccountCommand::Allow {
             glyph_account_id,
             name,
@@ -2047,6 +2050,7 @@ fn print_result(
         | Request::ServerShutdown(_)
         | Request::ServerState => show(out, err, value, render::server_state),
         Request::ServerBackup => show(out, err, value, render::backup),
+        Request::AccountAbout(_) => show(out, err, value, render::about),
         Request::ServerHealth(_) => show(out, err, value, render::health),
         Request::BackupsList => show(out, err, value, render::backups),
         // No verb: the files are on this host.

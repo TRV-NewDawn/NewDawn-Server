@@ -146,7 +146,8 @@ pub const EVENT_HOST_METHODS: [&str; 22] = [
 
 /// What one may do who only looks: nothing that changes anything, and nothing that shows mail
 /// addresses, internet addresses, logins or everything of an account at once.
-pub const READ_ONLY_METHODS: [&str; 44] = [
+pub const READ_ONLY_METHODS: [&str; 45] = [
+    "account.about",
     "server.health",
     "backups.list",
     "status",

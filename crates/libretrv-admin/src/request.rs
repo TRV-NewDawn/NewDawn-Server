@@ -115,7 +115,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 179] = [
+pub const METHODS: [&str; 180] = [
     "status",
     "server.metrics",
     "server.net",
@@ -295,6 +295,7 @@ pub const METHODS: [&str; 179] = [
     "backups.open",
     "backups.read",
     "server.health",
+    "account.about",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
@@ -1057,6 +1058,10 @@ pub enum Request {
     /// [`CommandReply`](crate::results::CommandReply).
     #[serde(rename = "player.command")]
     PlayerCommand(PlayerCommandParams),
+    /// `account.about`: an account beside its record: when it joined and by whom, its wallet, class
+    /// levels, apps and launcher sign-ins; returns [`AboutAccount`](crate::results::AboutAccount).
+    #[serde(rename = "account.about")]
+    AccountAbout(AccountParams),
     /// `server.health`: what trvd checks of the services it stands on, each when it was last looked at;
     /// returns [`HealthReport`](crate::results::HealthReport).
     #[serde(rename = "server.health")]
@@ -3577,6 +3582,7 @@ impl Request {
             Self::AccessUndeny(_) => "access.undeny",
             Self::AccessDenied(_) => "access.denied",
             Self::PlayerCommand(_) => "player.command",
+            Self::AccountAbout(_) => "account.about",
             Self::ServerHealth(_) => "server.health",
             Self::BackupsRead(_) => "backups.read",
             Self::BackupsOpen(_) => "backups.open",
@@ -3659,6 +3665,7 @@ impl Request {
             | Self::BackupsList
             | Self::BackupsRead(_)
             | Self::ServerHealth(_)
+            | Self::AccountAbout(_)
             | Self::InviteList => false,
             Self::ImportApply(params) => !params.dry_run,
             Self::GearRestat(params) => params.apply,
@@ -5436,6 +5443,12 @@ mod tests {
                     line: ChatText::new("!pickup").unwrap(),
                 }),
                 json!({"method": "player.command", "params": {"account": 3, "line": "!pickup"}}),
+            ),
+            (
+                Request::AccountAbout(AccountParams {
+                    account: AccountRef::Id(AccountId(3)),
+                }),
+                json!({"method": "account.about", "params": {"account": 3}}),
             ),
             (
                 Request::ServerHealth(HealthParams { again: true }),

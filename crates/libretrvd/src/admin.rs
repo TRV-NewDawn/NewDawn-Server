@@ -1670,6 +1670,7 @@ impl Backend {
                 Err(AdminError::internal("approvals.agree is the endpoint's"))
             }
             Request::ApprovalsRefuse(params) => self.approval_refused(actor, params).await,
+            Request::AccountAbout(params) => self.about(params).await,
             Request::ServerHealth(params) => {
                 to_result(&crate::health::report(&self.shared, params.again).await)
             }

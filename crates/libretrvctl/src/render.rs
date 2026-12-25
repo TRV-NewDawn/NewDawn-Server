@@ -2623,6 +2623,27 @@ pub(crate) fn reclaimed(
     Ok(())
 }
 
+/// `account about`.
+pub(crate) fn about(
+    out: &mut dyn Write,
+    about: &libretrv_admin::results::AboutAccount,
+) -> io::Result<()> {
+    writeln!(out, "account {}: joined {}", about.account, about.joined)?;
+    if let Some(inviter) = &about.inviter {
+        writeln!(out, "invited by {inviter}")?;
+    }
+    writeln!(out, "players invited: {}", about.invited)?;
+    writeln!(out, "{} credits, {} cubits", about.credits, about.cubits)?;
+    let classes: Vec<String> = (about.classes.iter())
+        .map(|class| format!("{} {}", class.class, class.level))
+        .collect();
+    writeln!(out, "classes: {}", classes.join(", "))?;
+    for app in &about.apps {
+        writeln!(out, "app {} since {}", clean(&app.name), app.granted_at)?;
+    }
+    writeln!(out, "launchers that keep its sign-in: {}", about.launchers)
+}
+
 /// `server health`.
 pub(crate) fn health(
     out: &mut dyn Write,
