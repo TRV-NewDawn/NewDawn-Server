@@ -48,6 +48,8 @@ pub enum Method {
 pub struct Request {
     /// The method.
     pub method: Method,
+    /// Whether it was `HEAD`: a `GET` whose answer goes without its body.
+    pub head_only: bool,
     /// The path, without the query.
     pub path: String,
     /// The query, without the `?`, if any.
@@ -185,8 +187,9 @@ pub fn parse_head(head: &[u8]) -> Result<Request, ParseError> {
     else {
         return Err(ParseError::Malformed("request line"));
     };
+    let head_only = method == "HEAD";
     let method = match method {
-        "GET" => Method::Get,
+        "GET" | "HEAD" => Method::Get,
         "POST" => Method::Post,
         "OPTIONS" => Method::Options,
         _ => return Err(ParseError::Unsupported("method")),
@@ -225,6 +228,7 @@ pub fn parse_head(head: &[u8]) -> Result<Request, ParseError> {
     }
     Ok(Request {
         method,
+        head_only,
         path,
         query,
         headers,
@@ -320,8 +324,9 @@ impl Response {
     }
 
     /// The answer as bytes, with the headers every answer carries: its caching, no sniffing, no
-    /// referrer, no framing, the content security policy and the connection's close.
-    pub fn to_bytes(&self) -> Vec<u8> {
+    /// referrer, no framing, the content security policy and the connection's close; without the
+    /// body when `head_only`.
+    pub fn to_bytes(&self, head_only: bool) -> Vec<u8> {
         let mut head = format!(
             "HTTP/1.1 {} {}\r\nContent-Type: {}\r\n\
              Cache-Control: {}\r\nX-Content-Type-Options: nosniff\r\n\
@@ -349,7 +354,9 @@ impl Response {
         }
         head.push_str("\r\n");
         let mut bytes = head.into_bytes();
-        bytes.extend_from_slice(&self.body);
+        if !head_only {
+            bytes.extend_from_slice(&self.body);
+        }
         bytes
     }
 }
@@ -454,7 +461,7 @@ mod tests {
 
     #[test]
     fn responses_carry_policy_and_close() {
-        let bytes = Response::text(404, "no").to_bytes();
+        let bytes = Response::text(404, "no").to_bytes(false);
         let text = String::from_utf8(bytes).unwrap();
         assert!(text.starts_with("HTTP/1.1 404 Not Found\r\n"));
         for header in [

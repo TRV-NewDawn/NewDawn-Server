@@ -89,6 +89,9 @@ pub(super) fn details(shared: &Shared) -> Response {
 /// The header of an answer that asks for the account's second step: `app` or `email`.
 const CODE: &str = "X-LibreTRV-Code";
 
+/// The header of a refusal that ends a kept sign-in, which an answer from something in between lacks.
+const ENDED: &str = "X-LibreTRV-Ended";
+
 /// The answer that asks a sign-in for its second step, or takes no other code for now; `None` once
 /// it is proven or when there is none.
 async fn second_step(shared: &Shared, login: &Login, form: &Form) -> Option<Response> {
@@ -165,8 +168,10 @@ pub(super) async fn resume(shared: &Arc<Shared>, client: IpAddr, form: &Form) ->
             info!(account = %login.account, "launcher: a kept sign-in used");
             answer(shared, client, &login, None).await
         }
-        Ok(Ok(Verdict::NotAuthorized { .. })) => Response::text(403, account::TURNED_OFF),
-        Ok(Ok(_)) => Response::text(401, "Sign in again."),
+        Ok(Ok(Verdict::NotAuthorized { .. })) => {
+            Response::text(403, account::TURNED_OFF).with_header(ENDED, "1")
+        }
+        Ok(Ok(_)) => Response::text(401, "Sign in again.").with_header(ENDED, "1"),
         _ => failed(),
     }
 }
@@ -208,8 +213,15 @@ async fn answer(
     let Some(ticket) = make_ticket(shared, &key, client, login, None, true).await else {
         return failed();
     };
+    let account = login.account;
+    let Ok(Ok(player)) = shared.store.call(move |store| store.accounts().get(account)).await else {
+        return failed();
+    };
     let ticket = ticket.text();
     let mut answer = json!({ "name": login.login_name, "ticket": ticket.expose().as_str() });
+    if let Some(shown) = player.and_then(|player| player.display_name) {
+        answer["shown"] = shown.into();
+    }
     if let Some(token) = token {
         answer["token"] = token.as_str().into();
     }

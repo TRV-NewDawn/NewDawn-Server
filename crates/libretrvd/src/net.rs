@@ -3,7 +3,7 @@
 use std::collections::{HashMap, VecDeque};
 use std::fmt;
 use std::io;
-use std::net::{IpAddr, SocketAddr};
+use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 use std::pin::Pin;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
@@ -18,6 +18,7 @@ use libretrv_frame::{
     Direction, Flag, FrameConfig, FrameDecoder, FrameEncoder, FrameError, FramingKeys, HEADER_LEN,
     OutFrame, RecvDirection, Segment, SendDirection, Strictness,
 };
+use libretrv_store::AccountId;
 use socket2::{SockRef, TcpKeepalive};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
 use tokio::net::TcpStream;
@@ -389,6 +390,40 @@ impl Decoder for OwnedFrameDecoder {
 /// Addresses a [`PerAddress`] remembers at most; past that the oldest are forgotten.
 const ADDRESSES_KEPT: usize = 4096;
 
+/// What a [`PerAddress`] counts by.
+pub(crate) trait Counted: Copy + Eq + std::hash::Hash {
+    /// The key that shares its count: an IPv6 address's /64, which one line holds whole.
+    fn counted(self) -> Self {
+        self
+    }
+}
+
+impl Counted for IpAddr {
+    fn counted(self) -> Self {
+        match self {
+            IpAddr::V6(ip) => IpAddr::V6(Ipv6Addr::from_bits(ip.to_bits() >> 64 << 64)),
+            v4 => v4,
+        }
+    }
+}
+
+impl Counted for (AccountId, IpAddr) {
+    fn counted(self) -> Self {
+        (self.0, self.1.counted())
+    }
+}
+
+impl Counted for (i64, IpAddr) {
+    fn counted(self) -> Self {
+        (self.0, self.1.counted())
+    }
+}
+
+impl Counted for AccountId {}
+impl Counted for (i64, i64) {}
+impl Counted for [u8; 32] {}
+impl Counted for () {}
+
 /// Counts of recent events per address (or another key), over a sliding window.
 pub(crate) struct PerAddress<K = IpAddr> {
     window: Duration,
@@ -396,7 +431,7 @@ pub(crate) struct PerAddress<K = IpAddr> {
     seen: Mutex<HashMap<K, VecDeque<Instant>>>,
 }
 
-impl<K: Copy + Eq + std::hash::Hash> PerAddress<K> {
+impl<K: Counted> PerAddress<K> {
     pub(crate) fn new(window: Duration, max: usize) -> Self {
         Self {
             window,
@@ -408,7 +443,7 @@ impl<K: Copy + Eq + std::hash::Hash> PerAddress<K> {
     /// Whether `ip` reached its limit at `now`.
     pub(crate) fn full(&self, ip: K, now: Instant) -> bool {
         let mut seen = lock(&self.seen);
-        let Some(times) = seen.get_mut(&ip) else {
+        let Some(times) = seen.get_mut(&ip.counted()) else {
             return false;
         };
         while times
@@ -422,6 +457,7 @@ impl<K: Copy + Eq + std::hash::Hash> PerAddress<K> {
 
     /// Notes an event of `ip` at `now`.
     pub(crate) fn note(&self, ip: K, now: Instant) {
+        let ip = ip.counted();
         let mut seen = lock(&self.seen);
         if seen.len() >= ADDRESSES_KEPT && !seen.contains_key(&ip) {
             let window = self.window;
@@ -431,7 +467,10 @@ impl<K: Copy + Eq + std::hash::Hash> PerAddress<K> {
                     .is_some_and(|at| now.duration_since(*at) < window)
             });
             if seen.len() >= ADDRESSES_KEPT {
-                seen.clear();
+                let oldest = seen.iter().min_by_key(|(_, times)| times.back().copied());
+                if let Some(oldest) = oldest.map(|(key, _)| *key) {
+                    seen.remove(&oldest);
+                }
             }
         }
         let times = seen.entry(ip).or_default();
@@ -439,6 +478,11 @@ impl<K: Copy + Eq + std::hash::Hash> PerAddress<K> {
         while times.len() > self.max {
             times.pop_front();
         }
+    }
+
+    /// Forgets the events of `ip`.
+    pub(crate) fn forget(&self, ip: K) {
+        lock(&self.seen).remove(&ip.counted());
     }
 }
 
@@ -1411,6 +1455,19 @@ pub(crate) mod tests {
         assert!(!is_unparsed_body(&body(FieldsError::TooDeep { limit: 4 })));
         assert!(!is_unparsed_body(&Anomaly::ZeroTotal { offset: 0 }));
         assert!(!is_unparsed_body(&Anomaly::Trailing { offset: 0, len: 3 }));
+    }
+
+    #[test]
+    fn a_full_limiter_forgets_the_oldest_alone() {
+        let limiter = PerAddress::new(Duration::from_secs(60), 1);
+        let start = Instant::now();
+        let ip = |n: u32| IpAddr::V4(Ipv4Addr::from_bits(n));
+        for n in 0..=ADDRESSES_KEPT as u32 {
+            limiter.note(ip(n), start + Duration::from_millis(u64::from(n)));
+        }
+        let now = start + Duration::from_secs(5);
+        assert!(!limiter.full(ip(0), now));
+        assert!(limiter.full(ip(1), now) && limiter.full(ip(ADDRESSES_KEPT as u32), now));
     }
 
     #[test]

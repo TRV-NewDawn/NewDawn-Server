@@ -40,6 +40,9 @@ use page::{FormName, Refusal, SignUps};
 /// Failed password checks an address may make in a minute.
 pub(crate) const FAILURES_PER_MINUTE: usize = 5;
 
+/// Wrong passwords in 15 minutes that lock a login for the address they came from.
+const GUESSES: usize = 10;
+
 /// Sign-ups an address may post in an hour.
 pub(crate) const SIGN_UPS_PER_HOUR: usize = 10;
 
@@ -52,6 +55,8 @@ const CONNECTIONS: usize = 64;
 /// What the endpoint's connections share.
 struct Web {
     failures: PerAddress,
+    /// Wrong passwords of one login from one address.
+    guesses: PerAddress<(AccountId, IpAddr)>,
     sign_ups: PerAddress,
     /// Names asked about on the sign-up form.
     asked: PerAddress,
@@ -63,6 +68,7 @@ struct Web {
 pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
     let web = Arc::new(Web {
         failures: PerAddress::new(Duration::from_secs(60), FAILURES_PER_MINUTE),
+        guesses: PerAddress::new(Duration::from_secs(15 * 60), GUESSES),
         sign_ups: PerAddress::new(Duration::from_secs(3600), SIGN_UPS_PER_HOUR),
         asked: PerAddress::new(Duration::from_secs(60), free::ASKED_PER_MINUTE),
         hashing: Semaphore::new(HASHING),
@@ -108,17 +114,23 @@ pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
 }
 
 async fn answer(shared: &Arc<Shared>, web: &Web, mut stream: TcpStream, peer: SocketAddr) {
+    let mut head_only = false;
     let response = match http::read_request(&mut stream).await {
         Ok(request) => {
+            head_only = request.head_only;
             let client = client_address(peer.ip(), &request, &shared.auth.trusted_proxies);
-            let response = route(shared, web, client, &request).await;
+            let response = if shared.moderation.denies(client) {
+                Response::text(403, "this address is blocked")
+            } else {
+                route(shared, web, client, &request).await
+            };
             debug!(path = %request.path, status = response.status, "login endpoint");
             response
         }
         Err(http::ParseError::Closed) => return,
         Err(error) => Response::text(error.status(), error.to_string()),
     };
-    let _ = stream.write_all(&response.to_bytes()).await;
+    let _ = stream.write_all(&response.to_bytes(head_only)).await;
     let _ = stream.shutdown().await;
 }
 
@@ -254,6 +266,7 @@ fn name_refused(refusal: NameRefusal) -> &'static str {
         NameRefusal::TooLong => "That name is too long; use at most 19 characters.",
         NameRefusal::InvalidCharacter => "Use only letters, digits and underscores.",
         NameRefusal::Taken => "Another player has that name; choose another.",
+        NameRefusal::TooSoon => "You changed your name less than 30 days ago.",
         NameRefusal::Named | NameRefusal::Inappropriate => {
             "That name is not allowed; choose another."
         }
@@ -278,6 +291,36 @@ fn ticket_answer(ticket: &libretrv_codec::LocalTicket) -> Response {
 }
 
 impl Web {
+    /// The first step of the check of `login_name` from `client` ([`identity::look_up`]), which
+    /// also finds a login locked for this address alone; `None` when trvd failed.
+    async fn look_up(&self, shared: &Shared, client: IpAddr, login_name: &str) -> Option<Lookup> {
+        let name = login_name.to_owned();
+        let now = time::OffsetDateTime::now_utc();
+        let looked = shared
+            .store
+            .call(move |store| identity::look_up(store, &name, client, now))
+            .await
+            .ok()?
+            .ok()?;
+        Some(match looked {
+            Lookup::Check(Some(login))
+                if self.guesses.full((login.account, client), Instant::now()) =>
+            {
+                Lookup::Locked(login)
+            }
+            looked => looked,
+        })
+    }
+
+    /// Counts a wrong password for `account`'s login from `client`.
+    fn guessed_wrong(&self, account: Option<AccountId>, client: IpAddr) {
+        let now = Instant::now();
+        self.failures.note(client, now);
+        if let Some(account) = account {
+            self.guesses.note((account, client), now);
+        }
+    }
+
     /// Whether `password` matches `hash` (none: an unknown name), hashed on a blocking thread
     /// with at most [`HASHING`] at once.
     async fn verify(&self, typed: &str, hash: Option<String>) -> bool {
@@ -321,19 +364,13 @@ async fn check(
         return None;
     }
     let now = time::OffsetDateTime::now_utc();
-    let name = login_name.to_owned();
-    let looked = shared
-        .store
-        .call(move |store| identity::look_up(store, &name, now))
-        .await;
-    let login = match looked {
-        Ok(Ok(Lookup::Check(login))) => login,
-        Ok(Ok(Lookup::Locked(login))) => {
+    let login = match web.look_up(shared, client, login_name).await? {
+        Lookup::Check(login) => login,
+        Lookup::Locked(login) => {
             web.failures.note(client, Instant::now());
             refused(Some(login.account), "locked");
             return Some(Verdict::Locked);
         }
-        _ => return None,
     };
     let matched = web
         .verify(
@@ -349,10 +386,10 @@ async fn check(
         .ok()?
         .ok()?;
     match verdict {
-        Verdict::Accepted(_) => {}
+        Verdict::Accepted(ref login) => web.guesses.forget((login.account, client)),
         Verdict::NotAuthorized { reason, .. } => refused(account, reason),
         Verdict::Refused | Verdict::Locked => {
-            web.failures.note(client, Instant::now());
+            web.guessed_wrong(account, client);
             refused(account, "wrong");
             if let Some(account) = account {
                 shared
@@ -376,17 +413,12 @@ async fn login(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> 
         return refused();
     }
     let now = time::OffsetDateTime::now_utc();
-    let name = login_name.to_owned();
-    let looked = shared
-        .store
-        .call(move |store| identity::look_up(store, &name, now))
-        .await;
-    let login = match looked {
-        Ok(Ok(Lookup::Check(Some(login)))) => login,
-        Ok(Ok(Lookup::Check(None))) => {
+    let login = match web.look_up(shared, client, login_name).await {
+        Some(Lookup::Check(Some(login))) => login,
+        Some(Lookup::Check(None)) => {
             return begin_sign_up(shared, web, client, login_name, typed).await;
         }
-        Ok(Ok(Lookup::Locked(login))) => {
+        Some(Lookup::Locked(login)) => {
             web.failures.note(client, Instant::now());
             return match reset(shared, web, client, &login, typed).await {
                 Some(answer) => answer,
@@ -410,7 +442,10 @@ async fn login(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> 
         .call(move |store| identity::conclude(store, Some(login), matched, now))
         .await;
     match verdict {
-        Ok(Ok(Verdict::Accepted(login))) => issue(shared, &key, client, &login, None).await,
+        Ok(Ok(Verdict::Accepted(login))) => {
+            web.guesses.forget((login.account, client));
+            issue(shared, &key, client, &login, None).await
+        }
         Ok(Ok(Verdict::NotAuthorized { account, reason })) => {
             info!(account = %account, reason, "login endpoint: the right password, not authorized");
             match tickets::not_authorized(&key, Holder::from(&kept), now) {
@@ -419,7 +454,7 @@ async fn login(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> 
             }
         }
         _ => {
-            web.failures.note(client, Instant::now());
+            web.guessed_wrong(Some(kept.account), client);
             refused()
         }
     }

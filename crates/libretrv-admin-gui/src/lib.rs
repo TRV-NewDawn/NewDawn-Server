@@ -188,12 +188,16 @@ impl Gui {
 }
 
 async fn serve_connection(state: &State, mut stream: TcpStream) {
+    let mut head_only = false;
     let response = match http::read_request(&mut stream).await {
-        Ok(request) => route(state, &request).await,
+        Ok(request) => {
+            head_only = request.head_only;
+            route(state, &request).await
+        }
         Err(http::ParseError::Closed) => return,
         Err(error) => Response::text(error.status(), error.to_string()),
     };
-    let _ = stream.write_all(&response.to_bytes()).await;
+    let _ = stream.write_all(&response.to_bytes(head_only)).await;
     let _ = stream.shutdown().await;
 }
 

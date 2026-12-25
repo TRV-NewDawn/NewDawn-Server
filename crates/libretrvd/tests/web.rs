@@ -620,7 +620,11 @@ async fn player_renames_itself() {
     harness.wait_for_sessions(1).await;
     let renamed = browser.submit("/name", "name=Zq_Renamed").await;
     assert_eq!(renamed.header("location"), Some("/?done=name"));
-    assert!(browser.get("/").await.body.contains("<h1>Zq_Renamed</h1>"));
+    let page = browser.get("/").await.body;
+    assert!(page.contains("<h1>Zq_Renamed</h1>"));
+    assert!(page.contains("You can change it again in"));
+    let soon = browser.submit("/name", "name=Zq_Again").await;
+    assert_eq!(soon.status, 400);
     harness.wait_for_sessions(0).await;
     drop(player);
 }
@@ -775,6 +779,7 @@ async fn launcher_signs_in_and_keeps_it() {
         (status, &body["name"], &body["token"]),
         (200, &"Newbie".into(), &Value::Null)
     );
+    assert_eq!(body["shown"], "Newbie", "its In-Game Name");
     let ticket = body["ticket"].as_str().unwrap();
     let config = config_for(TestIdentity::issued(ticket).unwrap());
     drop(login_with(harness.as_addr(), config).await);

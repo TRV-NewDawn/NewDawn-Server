@@ -259,7 +259,7 @@ pub(crate) fn serve_metrics(shared: &Arc<Shared>, listener: TcpListener) {
                     Err(http::ParseError::Closed) => return,
                     Err(error) => Response::text(error.status(), error.to_string()),
                 };
-                let _ = stream.write_all(&response.to_bytes()).await;
+                let _ = stream.write_all(&response.to_bytes(false)).await;
                 let _ = stream.shutdown().await;
                 drop(permit);
             });
