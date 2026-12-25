@@ -7,12 +7,13 @@ use std::time::Duration;
 use libretrv_admin::ApiPart;
 use libretrv_store::auth::digest;
 use libretrv_store::{SiteSecret, SiteSetting, Store, StoreError};
+use tokio::sync::Notify;
 use tokio::time::Instant;
 use tracing::warn;
 
 use super::proofs::Proofs;
 use crate::captcha::Captcha;
-use crate::mail::{Mail, Mailer};
+use crate::mail::Mailer;
 use crate::net::{PerAddress, lock};
 use crate::server::Shared;
 use crate::two_factor::Steps;
@@ -98,6 +99,8 @@ pub(crate) struct WebSignUps {
     /// The test mail of the admin.
     pub(crate) tests: Proofs<(), ()>,
     pub(crate) two_factor: Steps,
+    /// Told of each mail queued ([`crate::post`]).
+    pub(crate) queued: Notify,
     to_one: [PerAddress<[u8; 32]>; 2],
     in_all: [PerAddress<()>; 2],
 }
@@ -110,6 +113,7 @@ impl WebSignUps {
             addresses: Proofs::default(),
             tests: Proofs::default(),
             two_factor: Steps::default(),
+            queued: Notify::new(),
             to_one: [
                 PerAddress::new(Duration::from_secs(60), TO_ONE_PER_MINUTE),
                 PerAddress::new(DAY, TO_ONE_PER_DAY),
@@ -162,14 +166,5 @@ impl Shared {
     /// Whether the web page makes new accounts: it is on and a proven mail server sends its codes.
     pub(crate) fn web_joins(&self) -> bool {
         self.web_page() && self.web_sign_ups.setup().proven
-    }
-
-    /// Sends `mail` through the mail server that is set; else why not, in words for an admin.
-    pub(crate) async fn send_mail(&self, mail: Mail) -> Result<(), String> {
-        let Some(mailer) = self.web_sign_ups.setup().mailer else {
-            return Err("no mail server is set".to_owned());
-        };
-        let host = self.auth.public_host.as_deref();
-        mailer.send(&self.auth.name, host, mail).await
     }
 }

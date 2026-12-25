@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use libretrv_admin::http::{Request, Response};
 use libretrv_store::auth::{AuthRefusal, SignedUp, digest, is_email};
-use libretrv_store::{NameRefusal, StoreError};
+use libretrv_store::{AccountId, NameRefusal, StoreError};
 use time::OffsetDateTime;
 use tokio::time::Instant;
 use tracing::{info, warn};
@@ -21,10 +21,14 @@ use crate::auth::inappropriate;
 use crate::config::SignupMode;
 use crate::identity::{self, Proven, SignUpError, SignUpRules};
 use crate::mail::Mail;
+use crate::post::cause;
 use crate::server::Shared;
 
 /// The cookie of a browser whose sign-up waits for its code.
 const COOKIE: &str = "__Host-trv-join";
+
+/// The kind of the mails with a sign-up's code.
+const SIGN_UP: &str = "sign-up";
 
 const NOT_SENT: &str = "The mail with your code could not be sent; try again later.";
 const FROM_HERE: &str = "Too many sign-ups from this address; try again in an hour.";
@@ -199,7 +203,14 @@ async fn begin(
         let why = "Too many people are signing up now; try again later.";
         return refuse(429, None, why);
     };
-    if !send(shared, code_mail(shared, email, &code, taken)).await {
+    if !send(
+        shared,
+        SIGN_UP,
+        None,
+        code_mail(shared, email, &code, taken),
+    )
+    .await
+    {
         waiting.end(&key);
         return refuse(503, None, NOT_SENT);
     }
@@ -208,18 +219,21 @@ async fn begin(
 }
 
 /// Sends `mail` to a player; whether it went.
-pub(super) async fn send(shared: &Shared, mail: Mail) -> bool {
-    let sent = shared.send_mail(mail).await;
+pub(super) async fn send(
+    shared: &Shared,
+    kind: &'static str,
+    account: Option<AccountId>,
+    mail: Mail,
+) -> bool {
+    let sent = shared.send_mail(kind, account, mail).await;
     if let Err(why) = &sent {
-        // The rest is the mail server's own words, which may hold the address.
-        let why = why.split(": ").next().unwrap_or_default();
-        warn!(why, "account page: a mail could not be sent");
+        warn!(why = cause(why), "account page: a mail could not be sent");
     }
     sent.is_ok()
 }
 
 /// " at <host>", where the web page is.
-pub(super) fn at_host(shared: &Shared) -> String {
+pub(crate) fn at_host(shared: &Shared) -> String {
     let host = shared.auth.public_host.as_ref();
     host.map_or_else(String::new, |host| format!(" at {host}"))
 }
@@ -369,7 +383,14 @@ pub(super) async fn send_again(shared: &Arc<Shared>, request: &Request) -> Respo
     if let Err(why) = shared.web_sign_ups.count(&email) {
         return refuse(429, why);
     }
-    if send(shared, code_mail(shared, &email, &code, joining.taken)).await {
+    if send(
+        shared,
+        SIGN_UP,
+        None,
+        code_mail(shared, &email, &code, joining.taken),
+    )
+    .await
+    {
         to("/join/code?done=again")
     } else {
         refuse(503, NOT_SENT)

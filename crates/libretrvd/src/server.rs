@@ -1961,6 +1961,7 @@ impl ServerBuilder {
         crate::broadcasts::serve(&shared, shouts_heard);
         crate::telemetry::serve(&shared);
         crate::signals::serve(&shared);
+        crate::post::serve(&shared);
         crate::traffic::serve(&shared);
         crate::moderation::serve_backups(&shared);
         crate::moderation::serve_address_pruning(&shared);

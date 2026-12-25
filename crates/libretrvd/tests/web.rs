@@ -6,7 +6,7 @@ mod support;
 use libretrv_client::TestIdentity;
 use libretrv_codec::{LocalTicket, verify_signed_ticket};
 use libretrv_store::auth::{CodeKind, NewCode, digest};
-use libretrv_store::{AccountId, Actor, LIBRE_ID_BASE, Store};
+use libretrv_store::{AccountId, Actor, LIBRE_ID_BASE, MailOutcome, Store};
 use support::e2e::{config_for, login_with};
 use support::mail::{MailSink, human_check};
 use support::web::{Answer, Browser, get, get_with, post, post_with};
@@ -1334,6 +1334,52 @@ async fn player_proves_its_address() {
     let told = mail.next().await;
     assert_eq!(told.to, "one@example.org");
     assert!(!told.text.contains("two@example.org"));
+}
+
+/// A mail that waited goes out as trvd starts, and only what became of it stays, as it
+/// does of a code sent at once.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mails_wait_in_the_store_and_leave_a_note() {
+    let mut mail = MailSink::start().await;
+    let port = mail.port;
+    let harness = with_page(move |store| {
+        whole_account(store, "Newbie", None);
+        MailSink::prove(port, store);
+        let says = r#"{"title":"zq title","lines":["Zq line."],"unasked":"Zq end."}"#;
+        let now = time::OffsetDateTime::now_utc();
+        let mut mails = store.mails();
+        for (to, says) in [("one@example.org", says), ("two@example.org", "{}")] {
+            mails
+                .queue("zq", Some(AccountId(1)), to, says, now)
+                .unwrap();
+        }
+    })
+    .await;
+    let arrived = mail.next().await;
+    assert_eq!(arrived.to, "one@example.org");
+    assert!(arrived.text.contains("zq title") && arrived.text.contains("Zq line."));
+    let store = std::sync::Mutex::new(Store::open(&harness.db_path).unwrap());
+    let outcomes = || {
+        let rows = store.lock().unwrap().mails().recent(9).unwrap();
+        let rows = rows
+            .iter()
+            .map(|row| (row.kind.clone(), row.outcome, row.tries));
+        rows.collect::<Vec<_>>()
+    };
+    let row = |kind: &str, outcome, tries| (kind.to_owned(), outcome, tries);
+    let noted = [
+        row("zq", MailOutcome::Waiting, 1),
+        row("zq", MailOutcome::Sent, 1),
+    ];
+    while outcomes() != noted {
+        tokio::time::sleep(std::time::Duration::from_millis(20)).await;
+    }
+
+    let mut browser = Browser::signed_in(harness.auth_addr(), "Newbie", "old+horse+1").await;
+    let form = "email=one%40example.org&password=old+horse+1";
+    let asked = browser.submit("/email", form).await;
+    assert_eq!(asked.header("location"), Some("/?done=email-sent"));
+    assert_eq!(outcomes()[0], row("new-address", MailOutcome::Sent, 1));
 }
 
 /// The code an authenticator app shows for the key on the set-up page, `later` steps from now.

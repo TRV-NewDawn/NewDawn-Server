@@ -112,7 +112,7 @@ impl Backend {
             code: Some(code),
             unasked: "If you did not ask for a test, ignore this mail.".to_owned(),
         };
-        if let Err(why) = self.shared.send_mail(mail).await {
+        if let Err(why) = self.shared.send_mail("test", None, mail).await {
             tests.end(&());
             return Err(AdminError::invalid_state(why));
         }

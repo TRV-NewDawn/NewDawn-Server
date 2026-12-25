@@ -20,6 +20,7 @@ use zeroize::Zeroizing;
 use crate::identity::codes;
 use crate::mail::Mail;
 use crate::net::{PerAddress, lock};
+use crate::post::cause;
 use crate::server::Shared;
 use crate::token::{RandomError, constant_time_eq, fill_random};
 use crate::web::proofs::{LASTS, Proofs, Typed};
@@ -293,10 +294,8 @@ impl Shared {
             code: Some(code),
             unasked: "If it was not you, someone knows your password: change it.".to_owned(),
         };
-        if let Err(why) = self.send_mail(mail).await {
-            // The rest is the mail server's own words, which may hold the address.
-            let why = why.split(": ").next().unwrap_or_default();
-            warn!(why, "a sign-in's code could not be mailed");
+        if let Err(why) = self.send_mail("sign-in", Some(account), mail).await {
+            warn!(why = cause(&why), "a sign-in's code could not be mailed");
             steps.mailed.end(&account);
             return Err(NOT_SENT);
         }

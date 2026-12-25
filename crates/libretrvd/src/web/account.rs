@@ -20,6 +20,7 @@ use super::two_factor;
 use super::{Web, check, failed, name_refused, refusal, see, sentence, sign_ups};
 use crate::identity::{SignUpError, Verdict, password};
 use crate::mail::Mail;
+use crate::post::News;
 use crate::server::Shared;
 use crate::world::Instance;
 
@@ -557,7 +558,7 @@ async fn new_address(
         code,
         unasked: "If it was not you, ignore this mail.".to_owned(),
     };
-    if !send(shared, mail).await {
+    if !send(shared, "new-address", Some(account), mail).await {
         ups.addresses.end(&key);
         return refuse(
             503,
@@ -608,21 +609,9 @@ async fn prove_address(
     };
     info!(account = %account, "account page: email address changed");
     if let Some(before) = before {
-        let mail = Mail {
-            to: before,
-            title: "your account has a new address".to_owned(),
-            lines: vec![format!(
-                "Your account{} now uses another email address, and this one no longer belongs to \
-                 it.",
-                at_host(shared)
-            )],
-            code: None,
-            unasked: "If it was not you, change your password there and tell the admin.".to_owned(),
-        };
-        let shared = Arc::clone(shared);
-        shared.tracker.clone().spawn(async move {
-            send(&shared, mail).await;
-        });
+        shared
+            .tell(account, News::AddressChanged, Some(before))
+            .await;
     }
     Ok(see("email"))
 }

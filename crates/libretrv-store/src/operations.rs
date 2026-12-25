@@ -36,18 +36,19 @@ const SECRET_COLUMNS: [&str; 1] = ["password_hash"];
 /// The column of a setup code's account, a credential of that account alone: an erasure deletes
 /// the code rather than empty it (its kind needs the account).
 const SETUP_CODE_ACCOUNT: (&str, &str) = ("auth_codes", "account_id");
-/// The tables never exported: login tickets, kept sign-ins, codes and second steps, which are
-/// credentials.
-const SECRET_TABLES: [&str; 5] = [
+/// The tables never exported: login tickets, kept sign-ins, codes, links and second steps, which
+/// are credentials.
+const SECRET_TABLES: [&str; 6] = [
     "auth_tickets",
     "kept_sign_ins",
     "auth_codes",
+    "password_resets",
     "two_factor",
     "recovery_codes",
 ];
 /// What a player downloads of its own account ([`Store::export_for_player`]): each table, the
 /// column naming the account, and a column naming another player, which is left out.
-const PLAYER_TABLES: [(&str, &str, Option<&str>); 30] = [
+const PLAYER_TABLES: [(&str, &str, Option<&str>); 31] = [
     ("account_emails", "account_id", None),
     ("account_entitlements", "account_id", None),
     ("account_logins", "account_id", None),
@@ -65,6 +66,7 @@ const PLAYER_TABLES: [(&str, &str, Option<&str>); 30] = [
     ("item_ledger", "account_id", None),
     ("items", "account_id", None),
     ("login_addresses", "account_id", None),
+    ("mails", "account_id", None),
     ("market_listings", "account_id", Some("buyer")),
     ("market_log", "account_id", None),
     ("name_colours", "account_id", None),
@@ -252,6 +254,10 @@ impl Store {
         accounts::ensure_exists(&tx, account)?;
         tx.pragma_update(None, "defer_foreign_keys", "ON")?;
         shop::close(&tx, account, ERASE_ACTION)?;
+        tx.execute(
+            "DELETE FROM mails WHERE account_id = ?1 AND outcome = 'waiting'",
+            [account],
+        )?;
         let mut report = EraseReport::default();
         let columns = account_columns(&tx)?;
         let count = |n: usize| u64::try_from(n).unwrap_or(u64::MAX);
@@ -522,7 +528,7 @@ mod tests {
 
     /// What names an account and a player does not download ([`PLAYER_TABLES`]): what others wrote
     /// about it, what names other players, credentials, and copies of what it does download.
-    const KEPT_BACK: [(&str, &str); 26] = [
+    const KEPT_BACK: [(&str, &str); 27] = [
         ("account_notes", "account_id"),
         ("address_bans", "account_id"),
         ("auth_codes", "account_id"),
@@ -538,6 +544,7 @@ mod tests {
         ("import_staging", "account_id"),
         ("kept_sign_ins", "account_id"),
         ("market_listings", "buyer"),
+        ("password_resets", "account_id"),
         ("profile_snapshots", "account_id"),
         ("recovery_codes", "account_id"),
         ("referrals", "inviter_id"),
