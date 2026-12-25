@@ -86,7 +86,7 @@ fn refused(refusal: NameRefusal) -> String {
         NameRefusal::TooLong => "is too long (19 characters at most)",
         NameRefusal::InvalidCharacter => "holds a character other than letters, digits and '_'",
         NameRefusal::Taken => "is the account's own name already or another account's",
-        NameRefusal::Inappropriate | NameRefusal::Named => "is refused",
+        NameRefusal::Inappropriate | NameRefusal::Named | NameRefusal::TooSoon => "is refused",
     };
     format!("the name {why}")
 }

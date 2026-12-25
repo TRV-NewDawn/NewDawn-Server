@@ -53,6 +53,13 @@ struct Put {
     new: bool,
 }
 
+/// Where [`Store::repair`] takes files from.
+pub enum Source<'a> {
+    /// A game folder.
+    Game(&'a Path),
+    Glyph(glyph::Glyph),
+}
+
 pub struct Store {
     root: PathBuf,
     /// Held for as long as the store is open, so that one command works on it at a time.
@@ -212,6 +219,11 @@ impl Store {
 
     /// The files of `build`, or of every build, that are missing or whose SHA-256 is wrong.
     pub fn check(&self, build: Option<&str>) -> Result<Vec<String>> {
+        let bad = self.bad(build)?;
+        Ok(bad.into_iter().map(|entry| entry.path).collect())
+    }
+
+    fn bad(&self, build: Option<&str>) -> Result<Vec<Entry>> {
         let builds = match build {
             Some(build) => vec![build.to_owned()],
             None => self.builds()?,
@@ -219,16 +231,60 @@ impl Store {
         let mut objects = BTreeMap::new();
         for build in builds {
             for file in self.build(&build)?.files {
-                objects.insert(file.sha256, file.path);
+                objects.insert(file.sha256.clone(), file);
             }
         }
-        let objects: Vec<_> = objects.into_iter().collect();
-        let bad = parallel::map(&objects, |(sha256, path)| {
-            let object = self.object(sha256);
+        let objects: Vec<_> = objects.into_values().collect();
+        let bad = parallel::map(&objects, |entry| {
+            let object = self.object(&entry.sha256);
             let hash = File::open(&object).and_then(|mut file| copy(&mut file, &mut io::sink()));
-            Ok((!hash.is_ok_and(|(hash, _)| hash == *sha256)).then(|| path.clone()))
+            Ok((!hash.is_ok_and(|(hash, _)| hash == entry.sha256)).then(|| entry.clone()))
         })?;
         Ok(bad.into_iter().flatten().collect())
+    }
+
+    /// Fetches each missing or wrong file of `build`, or of every build, again: from the game
+    /// folder `game`, or from Glyph's newest build. Returns the paths that are still bad.
+    pub fn repair(&self, build: Option<&str>, from: &Source<'_>) -> Result<Vec<String>> {
+        let bad = self.bad(build)?;
+        let newest = match from {
+            Source::Glyph(glyph) if !bad.is_empty() => {
+                let newest = glyph.newest()?;
+                let listed = glyph::read_list(&newest.list)?.1;
+                Some((glyph, newest, listed))
+            }
+            _ => None,
+        };
+        let left = parallel::map(&bad, |entry| {
+            let mended = match (from, &newest) {
+                (Source::Game(game), _) => match File::open(game.join(&entry.path)) {
+                    Ok(mut file) => self.mend(&mut file, entry)?,
+                    Err(_) => false,
+                },
+                (_, Some((glyph, newest, listed))) => {
+                    let same = |file: &&Listed| file.path == entry.path && file.size == entry.size;
+                    match listed.iter().find(same) {
+                        Some(file) => self.mend(&mut glyph.file(newest, file)?, entry)?,
+                        None => false,
+                    }
+                }
+                _ => false,
+            };
+            Ok((!mended).then(|| entry.path.clone()))
+        })?;
+        Ok(left.into_iter().flatten().collect())
+    }
+
+    /// Puts `source` in the place of `entry`'s file, if it is that file.
+    fn mend(&self, source: &mut impl Read, entry: &Entry) -> Result<bool> {
+        let (part, mut file) = self.part()?;
+        let copied = copy(source, &mut file).and_then(|done| file.sync_all().map(|()| done));
+        if copied.is_ok_and(|(sha256, _)| sha256 == entry.sha256) {
+            self.place(&part, &self.object(&entry.sha256))?;
+            return Ok(true);
+        }
+        fs::remove_file(&part).map_err(Error::file(&part))?;
+        Ok(false)
     }
 
     /// Removes `build` and the files that no other build has; returns how many went.

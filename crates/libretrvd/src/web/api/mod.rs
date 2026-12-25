@@ -6,7 +6,7 @@ mod oauth;
 mod private;
 mod public;
 
-use std::net::{IpAddr, Ipv6Addr};
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -19,7 +19,7 @@ use tokio::sync::Semaphore;
 use tokio::time::Instant;
 
 use super::Web;
-use crate::net::PerAddress;
+use crate::net::{Counted, PerAddress};
 use crate::server::Shared;
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -32,6 +32,7 @@ const PRIVATE_PER_MINUTE: usize = 120;
 
 /// Consents, codes and tokens an address sends in a minute, and tokens that do not work.
 const OAUTH_PER_MINUTE: usize = 30;
+const APP_PER_MINUTE: usize = 120;
 
 /// Requests worked on at once, and how long another waits for its turn.
 const TURNS: usize = 8;
@@ -48,7 +49,10 @@ const REVOKE: &str = "/oauth/revoke";
 pub(super) struct Api {
     public: PerAddress,
     private: PerAddress<(i64, i64)>,
+    /// Consent answers, and token requests that name no app.
     oauth: PerAddress,
+    /// Token requests of an app from one address.
+    apps: PerAddress<(i64, IpAddr)>,
     refused: PerAddress,
     turns: Semaphore,
     boards: tokio::sync::Mutex<public::Boards>,
@@ -60,6 +64,7 @@ impl Default for Api {
             public: PerAddress::new(MINUTE, PUBLIC_PER_MINUTE),
             private: PerAddress::new(MINUTE, PRIVATE_PER_MINUTE),
             oauth: PerAddress::new(MINUTE, OAUTH_PER_MINUTE),
+            apps: PerAddress::new(MINUTE, APP_PER_MINUTE),
             refused: PerAddress::new(MINUTE, OAUTH_PER_MINUTE),
             turns: Semaphore::new(TURNS),
             boards: tokio::sync::Mutex::default(),
@@ -105,7 +110,6 @@ pub(super) async fn route(
     if !shared.api_on() {
         return Some(error(404, "not_found", "this server's API is off"));
     }
-    let client = network(client);
     // The one page of the API that acts for a signed-in browser: no other site may read it.
     if path == AUTHORIZE {
         return Some(oauth::authorize(shared, web, client, request).await);
@@ -121,14 +125,6 @@ pub(super) async fn route(
             "ETag, Retry-After, WWW-Authenticate",
         );
     Some(answer)
-}
-
-/// The address limits count: an IPv6 one's /64, which one line holds whole.
-fn network(client: IpAddr) -> IpAddr {
-    match client {
-        IpAddr::V6(ip) => IpAddr::V6(Ipv6Addr::from_bits(ip.to_bits() >> 64 << 64)),
-        v4 => v4,
-    }
 }
 
 fn preflight() -> Response {
@@ -159,13 +155,10 @@ async fn answer(shared: &Arc<Shared>, api: &Api, client: IpAddr, request: &Reque
     };
     match path {
         TOKEN | REVOKE => {
-            if full(&api.oauth, client) {
-                return too_many();
-            }
             if path == TOKEN {
-                oauth::token(shared, request).await
+                oauth::token(shared, api, client, request).await
             } else {
-                oauth::revoke(shared, request).await
+                oauth::revoke(shared, api, client, request).await
             }
         }
         _ => {
@@ -185,7 +178,7 @@ async fn answer(shared: &Arc<Shared>, api: &Api, client: IpAddr, request: &Reque
 }
 
 /// Counts a request of `key`, unless it is past its limit.
-fn full<K: Copy + Eq + std::hash::Hash>(limit: &PerAddress<K>, key: K) -> bool {
+fn full<K: Counted>(limit: &PerAddress<K>, key: K) -> bool {
     let now = Instant::now();
     let full = limit.full(key, now);
     if !full {
@@ -237,7 +230,7 @@ mod tests {
 
     #[test]
     fn limits_count_a_line_not_an_address() {
-        let network = |ip: &str| network(ip.parse().unwrap()).to_string();
+        let network = |ip: &str| ip.parse::<IpAddr>().unwrap().counted().to_string();
         assert_eq!(network("2001:db8:1:2:3:4:5:6"), "2001:db8:1:2::");
         assert_eq!(network("192.0.2.7"), "192.0.2.7");
     }
@@ -246,6 +239,7 @@ mod tests {
     fn an_answer_held_is_not_sent_again() {
         let mut request = Request {
             method: Method::Get,
+            head_only: false,
             path: "/api/v1/status".into(),
             query: None,
             headers: Vec::new(),

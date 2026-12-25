@@ -109,6 +109,8 @@ pub struct Consent<'a> {
     pub app: i64,
     /// Who allows it.
     pub account: AccountId,
+    /// What the app asked for: those not in `scopes` it may no longer see.
+    pub asked: &'a [String],
     /// What it is allowed.
     pub scopes: &'a [String],
     /// The code's digest.
@@ -236,7 +238,34 @@ fn token(conn: &Connection, kind: &str, hash: &[u8; 32]) -> Result<Option<TokenR
 
 fn may_log_in(conn: &Connection, account: AccountId) -> Result<bool> {
     let login = crate::auth::login_of(conn, account)?;
-    Ok(login.is_some_and(|login| login.allowed && !login.is_provisional()))
+    if !login.is_some_and(|login| login.allowed && !login.is_provisional()) {
+        return Ok(false);
+    }
+    Ok(!conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM sanctions WHERE account_id = ?1 AND kind = 'ban'
+             AND lifted_at IS NULL AND (ends_at IS NULL OR ends_at > ?2))",
+        params![account, Ts(ts::now())],
+        |row| row.get::<_, bool>(0),
+    )?)
+}
+
+/// Leaves the tokens of consent `grant` only the scopes in `kept`; one without any ends.
+fn narrow_tokens(conn: &Connection, grant: i64, kept: &[String]) -> Result<()> {
+    let mut read = conn.prepare("SELECT hash, scopes FROM oauth_tokens WHERE grant_id = ?1")?;
+    let tokens = read
+        .query_map([grant], |row| Ok((row.get(0)?, row.get(1)?)))?
+        .collect::<rusqlite::Result<Vec<([u8; 32], String)>>>()?;
+    for (hash, held) in tokens {
+        let mut scopes = words(&held);
+        scopes.retain(|scope| kept.contains(scope));
+        if scopes.is_empty() {
+            conn.execute("DELETE FROM oauth_tokens WHERE hash = ?1", [hash])?;
+        } else {
+            let sql = "UPDATE oauth_tokens SET scopes = ?2 WHERE hash = ?1";
+            conn.execute(sql, params![hash, scopes.join(" ")])?;
+        }
+    }
+    Ok(())
 }
 
 fn end_family(conn: &Connection, family: &[u8; 32]) -> Result<()> {
@@ -419,6 +448,10 @@ impl OAuth<'_> {
             )
             .optional()?;
         let mut all = words(&before.unwrap_or_default());
+        let refused =
+            |scope: &String| consent.asked.contains(scope) && !consent.scopes.contains(scope);
+        let narrower = all.iter().any(refused);
+        all.retain(|scope| !refused(scope));
         for scope in consent.scopes {
             if !all.contains(scope) {
                 all.push(scope.clone());
@@ -430,6 +463,9 @@ impl OAuth<'_> {
             params![app.id, consent.account, all.join(" "), Ts(now)],
             |row| row.get(0),
         )?;
+        if narrower {
+            narrow_tokens(&tx, grant, &all)?;
+        }
         tx.execute(
             "INSERT INTO oauth_tokens (hash, kind, grant_id, family, scopes, expires_at, redirect, challenge)
              VALUES (?1, 'code', ?2, ?1, ?3, ?4, ?5, ?6)",
@@ -671,12 +707,55 @@ mod tests {
         let consent = Consent {
             app,
             account,
+            asked: &scopes(&["profile", "inventory"]),
             scopes: &scopes(&["profile", "inventory"]),
             code: [code + 200; 32],
             redirect: BACK,
             challenge: CHALLENGE,
         };
         store.oauth().allow(&consent, now).unwrap();
+    }
+
+    #[test]
+    fn a_scope_no_longer_ticked_ends_and_a_ban_ends_all() {
+        let (mut store, player, app) = store();
+        let now = ts::now();
+        allow(&mut store, player, app, 1, now);
+        let good = (BACK, &CHALLENGE);
+        (store.oauth().redeem(app, &[201; 32], good, &pair(1), now)).unwrap();
+        let consent = Consent {
+            app,
+            account: player,
+            asked: &scopes(&["inventory"]),
+            scopes: &[],
+            code: [9; 32],
+            redirect: BACK,
+            challenge: CHALLENGE,
+        };
+        store.oauth().allow(&consent, now).unwrap();
+        let held = |store: &mut Store| {
+            let bearer = store.oauth().bearer(&[1; 32], now).unwrap();
+            bearer.map(|bearer| bearer.scopes)
+        };
+        assert_eq!(held(&mut store), Some(scopes(&["profile"])));
+        let grants = store.oauth().grants_of(player).unwrap();
+        assert_eq!(grants[0].scopes, scopes(&["profile"]));
+
+        let score = |store: &mut Store| {
+            let of = crate::metrics::Ranked::Metric(1);
+            store.metrics().ranking(of).unwrap().len()
+        };
+        let sql = "INSERT INTO player_metrics (account_id, metric, value) VALUES (?1, 1, 5)";
+        store.conn.execute(sql, [player]).unwrap();
+        assert_eq!(score(&mut store), 1);
+        let ban = crate::NewSanction {
+            kind: crate::SanctionKind::Ban,
+            channel: None,
+            reason: "zq",
+            ends_at: None,
+        };
+        (store.moderation().sanction(admin(), player, &ban)).unwrap();
+        assert_eq!((held(&mut store), score(&mut store)), (None, 0));
     }
 
     #[test]

@@ -8,6 +8,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 
 use libretrv_cdn::glyph::Glyph;
+use libretrv_cdn::store::Source;
 use libretrv_cdn::{Entry, Store};
 
 fn game(root: &Path, build: &str, files: &[(&str, &str)]) {
@@ -78,6 +79,11 @@ fn builds_share_their_files() {
     let objects = folder.path().join("store/objects");
     fs::write(objects.join(&sha256[..2]).join(sha256), "tw0").unwrap();
     assert_eq!(store.check(Some("B-2")).unwrap(), ["a.exe"]);
+    let game = |folder: &Path| store.repair(None, &Source::Game(folder)).unwrap();
+    assert_eq!(game(&folder.path().join("none")), ["a.exe"]);
+    assert_eq!(store.check(None).unwrap(), ["a.exe"]);
+    assert!(game(&new).is_empty());
+    assert!(store.check(None).unwrap().is_empty());
     assert!(store.build("../B-2").is_err());
     assert!(
         Store::open(&folder.path().join("store")).is_err(),

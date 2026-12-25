@@ -97,6 +97,9 @@ fn player_renames_downloads_and_erases_itself() {
         .rename_on_page(account, "Zq_New")
         .unwrap()
         .unwrap();
+    let soon = store.accounts().rename_on_page(account, "Zq_Next").unwrap();
+    assert_eq!(soon, Err(NameRefusal::TooSoon));
+    assert!(store.accounts().next_rename(account).unwrap().is_some());
     let audited = audit_rows(&mut store).pop().unwrap();
     assert_eq!(audited.action, "account.rename");
     let note = "renamed by its player on the account page";

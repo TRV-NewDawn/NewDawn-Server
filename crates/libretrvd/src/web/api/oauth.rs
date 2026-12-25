@@ -15,7 +15,9 @@ use time::OffsetDateTime;
 use tracing::{info, warn};
 use zeroize::Zeroizing;
 
-use super::{AUTHORIZE, REVOKE, TOKEN, error, full, kept};
+use tokio::time::Instant;
+
+use super::{AUTHORIZE, Api, REVOKE, TOKEN, error, full, kept, too_many};
 use crate::server::Shared;
 use crate::token::constant_time_eq;
 use crate::web::account::{self, Visitor};
@@ -311,6 +313,7 @@ async fn decide(shared: &Arc<Shared>, request: &Request) -> Response {
     let Ok(code) = made(CODE) else {
         return failed();
     };
+    let asked: Vec<String> = ask.scopes.iter().map(ToString::to_string).collect();
     let (hash, redirect, challenge) = (digest(&code), ask.redirect.clone(), ask.challenge);
     let kept = shared
         .store
@@ -318,6 +321,7 @@ async fn decide(shared: &Arc<Shared>, request: &Request) -> Response {
             let consent = Consent {
                 app,
                 account,
+                asked: &asked,
                 scopes: &scopes,
                 code: hash,
                 redirect: redirect.as_str(),
@@ -365,8 +369,30 @@ fn sent(request: &Request, names: &[&str]) -> Result<Form, Response> {
     Ok(form)
 }
 
+/// The app that `request` is from, unless it or `client` is past its limit.
+async fn app_of(
+    shared: &Shared,
+    api: &Api,
+    client: IpAddr,
+    request: &Request,
+    form: &Form,
+) -> Result<App, Response> {
+    if api.oauth.full(client, Instant::now()) {
+        return Err(too_many());
+    }
+    let app = named_app(shared, request, form).await;
+    match &app {
+        Ok(app) if full(&api.apps, (app.id, client)) => Err(too_many()),
+        Err(answer) if answer.status == 401 => {
+            api.oauth.note(client, Instant::now());
+            app
+        }
+        _ => app,
+    }
+}
+
 /// The app that `request` is from, by its secret when it has one.
-async fn app_of(shared: &Shared, request: &Request, form: &Form) -> Result<App, Response> {
+async fn named_app(shared: &Shared, request: &Request, form: &Form) -> Result<App, Response> {
     let basic = request.header("authorization").map(|value| {
         let (scheme, coded) = value.split_once(' ')?;
         let pair = Zeroizing::new(Base64::decode_vec(coded.trim()).ok()?);
@@ -423,7 +449,12 @@ async fn app_of(shared: &Shared, request: &Request, form: &Form) -> Result<App, 
 }
 
 /// `POST /oauth/token`.
-pub(super) async fn token(shared: &Arc<Shared>, request: &Request) -> Response {
+pub(super) async fn token(
+    shared: &Arc<Shared>,
+    api: &Api,
+    client: IpAddr,
+    request: &Request,
+) -> Response {
     let names = [
         "grant_type",
         "code",
@@ -438,7 +469,7 @@ pub(super) async fn token(shared: &Arc<Shared>, request: &Request) -> Response {
         Ok(form) => form,
         Err(answer) => return answer,
     };
-    let app = match app_of(shared, request, &form).await {
+    let app = match app_of(shared, api, client, request, &form).await {
         Ok(app) => app,
         Err(answer) => return answer,
     };
@@ -506,12 +537,17 @@ pub(super) async fn token(shared: &Arc<Shared>, request: &Request) -> Response {
 }
 
 /// `POST /oauth/revoke`: 200 whether or not the token was one.
-pub(super) async fn revoke(shared: &Arc<Shared>, request: &Request) -> Response {
+pub(super) async fn revoke(
+    shared: &Arc<Shared>,
+    api: &Api,
+    client: IpAddr,
+    request: &Request,
+) -> Response {
     let form = match sent(request, &["token", "client_id", "client_secret"]) {
         Ok(form) => form,
         Err(answer) => return answer,
     };
-    let app = match app_of(shared, request, &form).await {
+    let app = match app_of(shared, api, client, request, &form).await {
         Ok(app) => app.id,
         Err(answer) => return answer,
     };

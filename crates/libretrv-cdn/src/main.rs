@@ -4,7 +4,7 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 
 use clap::{Parser, Subcommand};
-use libretrv_cdn::store::Added;
+use libretrv_cdn::store::{Added, Source};
 use libretrv_cdn::{Result, Store, glyph};
 
 /// Makes the folder of game files that the LibreTRV launcher downloads from.
@@ -42,6 +42,17 @@ enum Command {
         /// One build; all of them when absent.
         build: Option<String>,
     },
+    /// Fetch each missing or wrong file again.
+    Repair {
+        /// One build; all of them when absent.
+        build: Option<String>,
+        /// Take the files from this game folder in place of Glyph's newest build.
+        #[arg(long, value_name = "FOLDER")]
+        game: Option<PathBuf>,
+        /// Glyph's download server.
+        #[arg(long, value_name = "URL", default_value = glyph::LIVE)]
+        from: String,
+    },
     /// Remove a build and the files that no other build has.
     Remove { build: String },
 }
@@ -74,6 +85,20 @@ fn run(cli: Cli) -> Result<ExitCode> {
                 println!("missing or wrong: {path}");
             }
             if !bad.is_empty() {
+                return Ok(ExitCode::FAILURE);
+            }
+            println!("every file is right");
+        }
+        Command::Repair { build, game, from } => {
+            let from = match &game {
+                Some(game) => Source::Game(game),
+                None => Source::Glyph(glyph::Glyph::at(&from)),
+            };
+            let left = store.repair(build.as_deref(), &from)?;
+            for path in &left {
+                println!("still missing or wrong: {path}");
+            }
+            if !left.is_empty() {
                 return Ok(ExitCode::FAILURE);
             }
             println!("every file is right");

@@ -77,6 +77,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(53, "0053_board_scores_by_account.sql"),
     migration!(54, "0054_api_apps.sql"),
     migration!(55, "0055_two_factor.sql"),
+    migration!(56, "0056_past_names.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -219,6 +220,7 @@ mod tests {
                 "oauth_apps",
                 "oauth_grants",
                 "oauth_tokens",
+                "past_names",
                 "placed_objects",
                 "player_metrics",
                 "profile_meta",

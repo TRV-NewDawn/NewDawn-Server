@@ -220,6 +220,8 @@ pub(super) struct Overview {
     pub(super) now: OffsetDateTime,
     pub(super) account: AccountId,
     pub(super) name: Option<String>,
+    /// When it may change that name again; `None` when it may now.
+    pub(super) next_rename: Option<OffsetDateTime>,
     pub(super) login_name: String,
     /// The proven email address.
     pub(super) email: Option<String>,
@@ -352,7 +354,7 @@ modpacks.</dd>"
 <section id=\"about\"><h2>What this is</h2>\
 <p>{name} is a server written from scratch that the Trove PC client can play on. It is still being \
 made, so parts of the game are missing or work differently.</p>\
-<dl class=\"answers\"><dt>Can I use my Trove account?</dt><dd>No. Accounts here are separate: nothing \
+<dl class=\"questions\"><dt>Can I use my Trove account?</dt><dd>No. Accounts here are separate: nothing \
 carries over from Trove, and nothing you do here changes your Trove account. Choose a password you use \
 nowhere else.</dd>{mods}\
 <dt>Is this official?</dt><dd>No. It is not affiliated with or endorsed by Gamigo or Trion Worlds. Trove \
@@ -814,6 +816,13 @@ your apps, and keeps this browser signed in.</p><button class=\"quiet\">Sign out
 }
 
 fn name(view: &Overview, csrf: &str, refused: Option<&Refusal>) -> String {
+    if let Some(next) = view.next_rename {
+        return format!(
+            "<section id=\"name\"><h2>In-Game Name</h2><p>Other players see this name.</p>\
+<p>You can change it again {}.</p></section>",
+            when(next, view.now)
+        );
+    }
     let field = Field {
         name: "name",
         label: "New name",
@@ -826,7 +835,8 @@ fn name(view: &Overview, csrf: &str, refused: Option<&Refusal>) -> String {
         None => "",
     };
     format!(
-        "<section id=\"name\"><h2>In-Game Name</h2><p>Other players see this name.</p>\
+        "<section id=\"name\"><h2>In-Game Name</h2><p>Other players see this name. After a change \
+you wait 30 days for the next, and nobody else gets the old name in that time.</p>\
 <details class=\"change\"{}>{}\
 <form method=\"post\" action=\"/name\">{csrf}{}{playing}<button>Change name</button></form>\
 </details></section>",

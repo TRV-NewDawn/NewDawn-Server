@@ -2651,6 +2651,9 @@ pub struct ServerState {
     pub banner_link: Option<String>,
     /// The countdown, when one runs.
     pub shutdown: Option<ShutdownInfo>,
+    /// Why the last backup failed, when it did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub backup_failure: Option<String>,
     /// Spam reports still open.
     pub open_reports: u32,
     /// The most players logged in at once (`limits.max_players`); `None` without a cap.

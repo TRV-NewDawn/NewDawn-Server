@@ -202,6 +202,7 @@ mod tests {
         let pair = set_cookie.split(';').next().unwrap();
         Request {
             method: Method::Get,
+            head_only: false,
             path: "/".into(),
             query: None,
             headers: vec![("cookie".into(), format!("other=1; {pair}"))],

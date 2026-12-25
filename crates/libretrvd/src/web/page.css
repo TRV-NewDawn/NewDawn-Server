@@ -221,17 +221,17 @@ body.landing:not(:has(.jump)) .board { --ring: var(--lamp); padding: 0; }
 .steps h3 { align-self: center; }
 .steps p { grid-column: 2; color: var(--ink-2); }
 #about > p { max-width: 68ch; font-size: 18px; }
-.answers { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); margin-top: 12px; }
-.answers dt, .answers dd { padding: 16px 0; border-top: 1px solid var(--line); }
-.answers dt { font-weight: 600; }
-.answers dt { padding-right: 40px; }
-.answers dd { color: var(--ink-2); }
+.questions { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); margin-top: 12px; }
+.questions dt, .questions dd { padding: 16px 0; border-top: 1px solid var(--line); }
+.questions dt { font-weight: 600; }
+.questions dt { padding-right: 40px; }
+.questions dd { color: var(--ink-2); }
 .landing .site-notice > p { max-width: 100ch; }
 .landing footer { padding-block: 0 48px; }
 @media (max-width: 860px) {
-  .pitch, .steps, .answers { grid-template-columns: minmax(0, 1fr); }
-  .answers dd { padding-top: 0; border-top: 0; }
-  .answers dt { padding-bottom: 4px; }
+  .pitch, .steps, .questions { grid-template-columns: minmax(0, 1fr); }
+  .questions dd { padding-top: 0; border-top: 0; }
+  .questions dt { padding-bottom: 4px; }
 }
 @media (max-width: 560px) { .go .button { width: 100%; } .pitch { padding-top: 24px; } }
 
