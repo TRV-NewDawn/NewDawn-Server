@@ -668,6 +668,7 @@ impl Backend {
                 seconds_left: u64::try_from((at - now).whole_seconds().max(0)).unwrap_or(0),
                 restart,
             }),
+            backup_failure: moderation.backup_failure(),
             open_reports: u32::try_from(open_reports).unwrap_or(u32::MAX),
             max_players: (self.shared.queue.cap())
                 .map(|cap| u32::try_from(cap).unwrap_or(u32::MAX)),

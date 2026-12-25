@@ -5,7 +5,7 @@
 //! checked as each connection is taken.
 
 use std::net::IpAddr;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -114,6 +114,8 @@ pub(crate) struct Moderation {
     /// The database's file; `None` for a store in memory, which has no backups.
     db_path: Option<PathBuf>,
     backing_up: AtomicBool,
+    /// Why the last backup failed.
+    backup_failure: Mutex<Option<String>>,
     /// The address bans in force (`access.deny`), each network with its end; the store keeps
     /// them, and this copy is set again after each change.
     denied: Mutex<Vec<(IpNet, Option<OffsetDateTime>)>>,
@@ -146,6 +148,7 @@ impl Moderation {
             backups,
             db_path,
             backing_up: AtomicBool::new(false),
+            backup_failure: Mutex::new(None),
         }
     }
 
@@ -212,6 +215,11 @@ impl Moderation {
     /// The flag `main` reads once trvd stopped: whether the stop was a restart.
     pub(crate) fn restart_flag(&self) -> Arc<AtomicBool> {
         Arc::clone(&self.restart)
+    }
+
+    /// Why the last backup failed, when it did.
+    pub(crate) fn backup_failure(&self) -> Option<String> {
+        lock(&self.backup_failure).clone()
     }
 
     /// The backups' folder: `store.backup_dir`, else `backups` beside the database.
@@ -481,6 +489,11 @@ pub(crate) async fn backup(shared: &Shared) -> Result<backup::Written, BackupErr
     })
     .await;
     moderation.backing_up.store(false, Ordering::Release);
+    *lock(&moderation.backup_failure) = match &written {
+        Ok(Ok(_)) => None,
+        Ok(Err(error)) => Some(error.to_string()),
+        Err(error) => Some(error.to_string()),
+    };
     match written {
         Ok(Ok(written)) => {
             info!(
@@ -497,6 +510,22 @@ pub(crate) async fn backup(shared: &Shared) -> Result<backup::Written, BackupErr
     }
 }
 
+/// How long until the next backup, `every` after the newest one in `dir`, whichever run wrote it.
+fn until_backup(dir: Option<&Path>, every: Duration) -> Duration {
+    let newest = dir
+        .and_then(|dir| backup::list(dir).ok())
+        .and_then(|kept| std::fs::metadata(kept.first()?).ok()?.modified().ok());
+    let age = newest.map(|at| at.elapsed().unwrap_or_default());
+    age.map_or(Duration::ZERO, |age| every.saturating_sub(age))
+        .max(BACKUP_SOONEST)
+}
+
+/// The shortest wait before a scheduled backup.
+const BACKUP_SOONEST: Duration = Duration::from_secs(60);
+
+/// The wait after a scheduled backup that failed.
+const BACKUP_AGAIN: Duration = Duration::from_secs(3600);
+
 /// Writes a backup every `store.backup_every_h` hours, audited as trvd's own `server.backup`.
 pub(crate) fn serve_backups(shared: &Arc<Shared>) {
     let Some(every) = shared.moderation.backups.every else {
@@ -505,13 +534,19 @@ pub(crate) fn serve_backups(shared: &Arc<Shared>) {
     let shared = Arc::clone(shared);
     let tracker = shared.tracker.clone();
     tracker.spawn(async move {
-        let mut ticks = tokio::time::interval_at(tokio::time::Instant::now() + every, every);
+        let mut wait = Duration::ZERO;
         loop {
+            let dir = shared.moderation.backup_dir();
+            wait = wait.max(until_backup(dir.as_deref(), every));
             tokio::select! {
                 () = shared.shutdown.cancelled() => return,
-                _ = ticks.tick() => {}
+                () = tokio::time::sleep(wait) => {}
             }
-            let note = match backup(&shared).await {
+            let done = backup(&shared).await;
+            wait = done
+                .as_ref()
+                .map_or(BACKUP_AGAIN.min(every), |_| Duration::ZERO);
+            let note = match done {
                 Ok(written) => format!(
                     "{} ({} bytes, {} kept, {} removed)",
                     written.path.display(),
@@ -612,6 +647,22 @@ pub(crate) fn serve_address_pruning(shared: &Arc<Shared>) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_backup_is_due_after_the_newest_file() {
+        let every = Duration::from_secs(24 * 3600);
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(until_backup(Some(dir.path()), every), BACKUP_SOONEST);
+        let now = OffsetDateTime::now_utc();
+        let file = std::fs::File::create(dir.path().join(backup::file_name(now))).unwrap();
+        assert!(until_backup(Some(dir.path()), every) > every - BACKUP_SOONEST);
+        let hours = |count: u64| std::time::SystemTime::now() - Duration::from_secs(count * 3600);
+        file.set_modified(hours(20)).unwrap();
+        let left = until_backup(Some(dir.path()), every);
+        assert!(left <= Duration::from_secs(4 * 3600) && left > Duration::from_secs(3 * 3600));
+        file.set_modified(hours(30)).unwrap();
+        assert_eq!(until_backup(Some(dir.path()), every), BACKUP_SOONEST);
+    }
 
     #[test]
     fn countdown_words_and_marks() {

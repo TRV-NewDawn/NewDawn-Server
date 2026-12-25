@@ -49,6 +49,7 @@ async function waiting() {
   if (state && state.shutdown) {
     rows.push(['bad', `The server ${state.shutdown.restart ? 'restarts' : 'stops'} in ${duration(state.shutdown.seconds_left)}`, quick({ title: 'Call off the shutdown', label: 'Call it off', method: 'server.shutdown', fixed: { cancel: true }, confirm: () => null, done: () => 'The shutdown is off.', then: refresh })]);
   }
+  if (state && state.backup_failure) rows.push(['bad', `The last backup failed: ${state.backup_failure}`, link('#/server', 'Look')]);
   if (state && state.locked) rows.push(['wait', 'Logins are locked, only staff can come in', quick({ title: 'Open logins', method: 'server.lock', fixed: { on: false }, done: () => 'Logins are open.', then: refresh })]);
   if (pending.length) rows.push(['wait', `${plural(pending.length, 'player')} waiting to be let in`, link('#/access', 'Review')]);
   if (access && access.mode !== 'glyph' && access.signup === 'open') {
@@ -105,12 +106,13 @@ export async function auditEntries(params) {
   return entries.reverse().map((entry) => ({ ...entry, named: names.get(entry.target) }));
 }
 
-export function auditText({ action, target, named }) {
+export function auditText({ action, target, named, note }) {
   const [kind, id] = String(target || '').split(':');
   const who = kind === 'account' ? link(`#/players/${id}`, named ? nameOf(named) : `account ${id}`)
     : kind === 'world' ? (named ? link(`#/worlds/${id}`, named.name) : `world ${id}`)
       : kind === 'club' ? (named ? link(`#/clubs/${id}`, named.name) : `number ${id}`) : id || kind || 'someone';
-  const said = DONE[action];
+  const failed = action === 'server.backup' && String(note || '').startsWith('failed');
+  const said = failed ? 'Could not back up the server' : DONE[action];
   if (!said) return el('span', {}, words(action), id ? [', ', who] : null);
   const [before, after] = said.split('@');
   return el('span', {}, before, after === undefined ? null : [who, after]);
