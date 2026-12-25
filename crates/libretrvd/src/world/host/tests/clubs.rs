@@ -1803,8 +1803,22 @@ fn terraformer_changes_zone() {
         terraform: Some(OBJECTIVE.into()),
         ..ItemDef::new(TERRAFORMER)
     }]);
-    let content = Arc::new(Arc::unwrap_or_clone(tables::placeholder()).with_items(items));
-    let (mut f, [master, ..], club, world, _) = clubs_fixture_of(content, 2);
+    let mut content = Arc::unwrap_or_clone(tables::placeholder()).with_items(items);
+    // The install's water, kind 19.
+    let material = libretrv_content::tables::PlacementMaterial {
+        block_type: 19,
+        flags: 0,
+        value: 0,
+    };
+    let water = libretrv_content::tables::PlaceableItem {
+        path: "placeable/block/gameplay/water".into(),
+        material,
+        places: None,
+    };
+    let water = libretrv_content::tables::PlaceableItems { items: vec![water] };
+    content.blocks = content.blocks.clone().with_items(&water).unwrap();
+    let water = content.blocks.item_block(&water.items[0].path).unwrap();
+    let (mut f, [master, ..], club, world, _) = clubs_fixture_of(Arc::new(content), 2);
     let mut to_master = join_in(&mut f, world, MASTER, master);
     let (posts, mut posted) = tokio::sync::mpsc::unbounded_channel();
     f.host.set_club_posts(posts);
@@ -1888,9 +1902,20 @@ fn terraformer_changes_zone() {
         pos: BlockPos::new(sx, 90, sz),
         block,
     };
+    // Beside it water high over the ground, which falls.
+    let spring = BlockChange {
+        pos: BlockPos::new(sx - 1, 100, sz),
+        block: Block::Palette(water),
+    };
+    let falls = BlockPos::new(sx - 1, 99, sz);
     let admin = Actor::Admin { uid: 1, pid: 1 };
-    let stamp = (f.host.registry).admin_stamp(&mut f.store, admin, world, &[stamped], None);
-    assert_eq!(stamp.unwrap().changed, 1);
+    let stamp = (f.host.registry).admin_stamp(&mut f.store, admin, world, &[stamped, spring], None);
+    assert_eq!(stamp.unwrap().changed, 2);
+    for tick in 1..40 {
+        let now = Instant::now() + Duration::from_millis(50 * tick);
+        f.host.think(&mut f.store, now);
+    }
+    assert!(solid(&f, world, falls), "the water fell");
     let object = ObjectSpec {
         path: OBJECT.to_owned(),
         cell: BlockPos::new(sx + 2, 90, sz),
@@ -1996,6 +2021,7 @@ fn terraformer_changes_zone() {
         edits.contains(&beside) && !edits.contains(&stamped.pos),
         "{edits:?}"
     );
+    assert!(!solid(&f, world, falls), "the fall went with its water");
     assert_eq!(standing(&f), None);
     assert!(
         f.store
@@ -2197,6 +2223,9 @@ fn member_donates_clubits() {
     assert_eq!(vault(&f), (300, Some(300)));
     let held = f.host.registry().inventory(SessionId(MEMBER)).unwrap();
     assert_eq!(held.count_of(CLUBIT), 200);
+    let stored = f.store.items().load(member).unwrap();
+    let clubits = stored.iter().filter(|row| row.prefab == CLUBIT);
+    assert_eq!(clubits.map(|row| row.count).sum::<u32>(), 200);
     assert_eq!(logs_posted(&mut posted), [(club, 36, member.0, 300)]);
 
     // The Union's first tier holds 3,000: a gift past it is refused and takes nothing.

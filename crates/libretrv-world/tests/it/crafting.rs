@@ -1133,10 +1133,10 @@ fn vault_open_holding(
     let tiers = ["common", "uncommon", "rare"].map(|tier| format!("lockbox_gearcrafting_{tier}"));
     let vault = ItemDef {
         category: "Items".into(),
-        lockbox: Some(Lockbox {
+        lockbox: Some(Box::new(Lockbox {
             rules: vec![free],
             tiers,
-        }),
+        })),
         ..ItemDef::new(VAULT)
     };
     let pieces = VAULT_SLOTS.map(|(path, kind, slot, _)| equipment(path, kind, slot));
@@ -1614,6 +1614,13 @@ fn mysticism_potion_applies_effect() {
         .iter()
         .any(|out| matches!(&out.event, WorldEvent::EffectAdded { prefab, .. } if prefab == BREW));
     assert!(brewed, "{events:?}");
+    assert_eq!(t.registry.inventory(at).unwrap().count_of(POTION), 2);
+    // Dead by the time the use is carried out, she keeps the potion.
+    let later = start + Duration::from_secs(1);
+    t.registry.kill_player(at, later).unwrap();
+    let events = t.registry.use_potion(at, item, later).unwrap();
+    let blocked = |out: &Outgoing| matches!(out.event, WorldEvent::ConsumableBlocked { .. });
+    assert!(events.iter().any(blocked), "{events:?}");
     assert_eq!(t.registry.inventory(at).unwrap().count_of(POTION), 2);
 }
 

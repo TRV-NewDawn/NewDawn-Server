@@ -755,11 +755,15 @@ impl WorldContent {
             let text = language.get(&key)?.to_owned();
             Some((key, text))
         }));
-        for (&id, _) in mob_kinds.iter().filter(|(_, kind)| kind.falls_back()) {
-            let mob = data.mob(id).name.as_str();
+        let fall_back = mob_kinds.iter().filter(|(_, kind)| kind.falls_back());
+        let fall_back: Vec<&str> = fall_back
+            .map(|(&id, _)| data.mob(id).name.as_str())
+            .collect();
+        if !fall_back.is_empty() {
             tracing::warn!(
-                mob,
-                "a roster mob's move the engine does not run: trvd lands it, or fires its projectile"
+                mobs = fall_back.join(" "),
+                "roster mobs with a move the engine does not run: trvd lands it, or fires its \
+                 projectile"
             );
         }
         let mut throw_points = ThrowPoints::load(install)?;
@@ -1051,17 +1055,8 @@ fn world_prefabs(
     fishing: &FishingBook,
 ) -> Vec<String> {
     use crate::dungeon_runs::Prop;
-    let props = CHESTS.map(chest).into_iter().chain([
-        Prop::Completion,
-        Prop::Outside,
-        Prop::Teleporter,
-        Prop::ShadowChest,
-        Prop::QuestChest,
-        Prop::Skulls,
-        Prop::Vault,
-        Prop::InvasionVault,
-        Prop::Offer,
-    ]);
+    // The Shadow Colosseum's, which its world's own file names.
+    let props = [Prop::InvasionVault, Prop::Offer];
     let floors = crate::tower::TowerData::builtin().floors.iter();
     let colosseum = crate::worlds::adventure2::colosseum().into_iter();
     // The piñatas the auto-use items' picks birth (`crate::adventures::Bonus::spawns`).
@@ -1069,8 +1064,8 @@ fn world_prefabs(
     data.roster()
         .map(|(_, mob)| mob.prefab.clone())
         .chain(data.good_karma().iter().map(|npc| npc.prefab.clone()))
+        .chain(data.prop_prefabs().cloned())
         .chain(props.map(|prop| data.prop_prefab(prop).to_owned()))
-        .chain(data.own_chests().iter().cloned())
         .chain(floors.flat_map(|floor| floor.loot.clone()))
         .chain(colosseum.flat_map(|colosseum| {
             let loot = colosseum.lock.iter().map(|key| key.loot.clone());

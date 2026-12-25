@@ -9,9 +9,9 @@ use std::time::Instant;
 use libretrv_content::tables::{DamageInfo, Modifier, SPROUT_KIND};
 use libretrv_store::{
     Aabb, AccountId, Actor, AreaId, AuditRecord, ItemRow, NewObject, NewWorld, ObjectId,
-    ProfileMeta, ProtectedArea, Store, StoreError, World, WorldId, WorldKind,
+    ProtectedArea, Store, StoreError, World, WorldId, WorldKind,
 };
-use serde_json::{Map, Value};
+use serde_json::Value;
 use tracing::{debug, error, info, warn};
 
 use crate::ability_entities::NO_LOOT;
@@ -113,7 +113,35 @@ impl<'a> WorldSpec<'a> {
     }
 }
 
-/// Supplies the terrain and settings of a world, when it is created and every time it is loaded.
+/// The setup of a world just created ([`Registry::create`]), and what it was made of.
+struct Made {
+    world: WorldId,
+    seed: Option<i64>,
+    tier: Option<TierWorld>,
+    setup: InstanceSetup,
+}
+
+impl Made {
+    fn of(world: &World, spec: &WorldSpec<'_>, setup: InstanceSetup) -> Self {
+        Self {
+            world: world.id,
+            seed: spec.seed,
+            tier: spec.tier,
+            setup,
+        }
+    }
+
+    /// Whether the factory would make the same of `spec`, the stored world `row` as it loads.
+    fn serves(&self, row: &World, spec: &WorldSpec<'_>) -> bool {
+        self.world == row.id
+            && (self.seed, self.tier) == (spec.seed, spec.tier)
+            && spec.placed.is_empty()
+            && spec.terraformed.is_empty()
+    }
+}
+
+/// Supplies the terrain and settings of a world, when it is created and every time it is loaded
+/// later: the load right after the creation takes what the world was created with.
 /// It must give the same terrain for the same world every time (see [`crate::TerrainGenerator`]).
 pub trait WorldFactory: Send {
     /// Settings and terrain for `spec`.
@@ -595,6 +623,8 @@ pub struct Departure {
     /// The writes made on leave. On error the unsaved data stays in memory and the next flush
     /// retries it.
     pub saved: Result<SaveSummary, WorldError>,
+    /// Items its cornerstone gave back that its bag had no room for: the caller's to keep.
+    pub unplaced: Vec<ItemStack>,
 }
 
 /// The result of [`Registry::transfer`].
@@ -800,33 +830,10 @@ pub struct UnsavedItems {
     refused: bool,
 }
 
-/// Writes `value` into `account`'s profile `extra` under `key` (the quick slots'
-/// [`QUICK_SLOTS_KEY`], the cornerstone settings' [`cornerstone::SETTINGS_KEY`]), keeping its other
-/// keys.
-fn write_extra(
-    store: &mut Store,
-    account: AccountId,
-    key: &str,
-    value: Value,
-) -> Result<(), WorldError> {
-    let mut meta = store
-        .profile()
-        .load(account)?
-        .meta
-        .map(|tracked| tracked.value)
-        .unwrap_or_default();
-    let mut extra = meta
-        .extra
-        .take()
-        .filter(Value::is_object)
-        .unwrap_or_else(|| Value::Object(Map::new()));
-    if let Some(object) = extra.as_object_mut() {
-        object.insert(key.to_owned(), value);
-    }
-    meta.extra = Some(extra);
-    store.profile().upsert_profile_meta_local(account, &meta)?;
-    Ok(())
-}
+/// An account's cornerstone saves that failed, taken out of a registry for another to write
+/// ([`Registry::take_unsaved_cornerstones`]).
+#[derive(Debug)]
+pub struct UnsavedCornerstones(Vec<Saving>);
 
 /// The revision a pick-up's save wrote, if it had changed.
 type Saved = Result<Option<u32>, WorldError>;
@@ -891,6 +898,9 @@ pub struct Registry {
     vacant: BTreeMap<WorldId, Instant>,
     /// The initial objects of each loaded world whose setup has them, placed anew by a reset.
     initial_objects: BTreeMap<WorldId, Vec<ObjectSpec>>,
+    /// The setup of the world just created, for its load that follows ([`Registry::load`]): a
+    /// tier's ground takes a third of a second to make.
+    made: Option<Made>,
     /// The Shadow Tower stations' portals, opening or open, by world and cell
     /// ([`Registry::begin_portal`]).
     portals: BTreeMap<(WorldId, BlockPos), Portal>,
@@ -1297,20 +1307,7 @@ fn swap(
 }
 
 fn persist_class(store: &mut Store, account: AccountId, class: ClassId) -> Result<(), WorldError> {
-    let meta = store
-        .profile()
-        .load(account)?
-        .meta
-        .map(|tracked| tracked.value)
-        .unwrap_or_default();
-    store.profile().upsert_profile_meta_local(
-        account,
-        &ProfileMeta {
-            active_class_id: Some(class.0),
-            ..meta
-        },
-    )?;
-    Ok(())
+    Ok(store.profile().set_active_class_local(account, class.0)?)
 }
 
 impl Registry {
@@ -1355,6 +1352,7 @@ impl Registry {
             last_tick: None,
             vacant: BTreeMap::new(),
             initial_objects: BTreeMap::new(),
+            made: None,
             portals: BTreeMap::new(),
             logs: crate::deconstruct::SharedLogs::default(),
             served: ServedWorlds::default(),
@@ -1598,10 +1596,15 @@ impl Registry {
     /// elsewhere (the hub, a club world, a cornerstone's).
     #[must_use]
     pub fn biome_of(&self, session: SessionId) -> Option<crate::worlds::Biome> {
+        self.zone_under(session).map(|zone| zone.biome)
+    }
+
+    /// The zone of the adventure ground where `session`'s player is; `None` elsewhere.
+    #[must_use]
+    pub fn zone_under(&self, session: SessionId) -> Option<&crate::worlds::ZoneRecipe> {
         let instance = self.instance(self.world_of(session)?)?;
         let at = instance.player_state(session)?.position;
-        let zone = instance.sim.zone_at([at.x, at.y, at.z])?;
-        Some(zone.biome)
+        instance.sim.zone_at([at.x, at.y, at.z])
     }
 
     /// The trade ends that a removal of a post or a player made since the last call: a leave, a
@@ -1811,7 +1814,9 @@ impl Registry {
             tier.recipe()?.validate()?;
         }
         let setup = self.factory.setup(spec)?;
-        self.create_with(store, actor, spec, &setup)
+        let world = self.create_with(store, actor, spec, &setup)?;
+        self.made = Some(Made::of(&world, spec, setup));
+        Ok(world)
     }
 
     /// Creates the store's row of `spec`'s world, made of `setup`, and its initial protected areas.
@@ -1870,7 +1875,9 @@ impl Registry {
         seed: Option<i64>,
     ) -> Result<World, WorldError> {
         let actor = self.options.server;
-        self.create(store, actor, &WorldSpec::new(name, kind, seed))
+        let world = self.create(store, actor, &WorldSpec::new(name, kind, seed))?;
+        self.made = None;
+        Ok(world)
     }
 
     /// `trvctl world create`: like [`Registry::create_world`], audited with the admin actor.
@@ -2148,6 +2155,7 @@ impl Registry {
             })
             .collect();
         let world = self.create_with(store, actor, spec, &setup)?;
+        self.made = Some(Made::of(&world, spec, setup));
         let note = format!("after #{}", previous.id);
         store
             .worlds()
@@ -2277,11 +2285,15 @@ impl Registry {
         } else {
             Vec::new()
         };
-        let setup = self.factory.setup(&WorldSpec {
+        let spec = WorldSpec {
             placed: &placed,
             terraformed: &terraformed,
             ..WorldSpec::of_row(&row)
-        })?;
+        };
+        let setup = match self.made.take().filter(|made| made.serves(&row, &spec)) {
+            Some(made) => made.setup,
+            None => self.factory.setup(&spec)?,
+        };
         self.open(store, row, setup, &terraformed)
     }
 
@@ -2951,7 +2963,8 @@ impl Registry {
         match &start.cornerstone {
             // The starter build in the marker's transaction (libretrv_store::Cornerstones::seed).
             Some(build) => {
-                let blob = voxels::encode(LOT_DIMS, &build.voxels, &self.content.blocks)
+                let blocks = &self.content.blocks;
+                let blob = voxels::encode_lot(LOT_DIMS, &build.voxels, &build.words, blocks)
                     .map_err(WorldError::Encode)?;
                 let fixtures =
                     (!build.fixtures.is_empty()).then(|| serde_json::json!(build.fixtures));
@@ -2982,9 +2995,8 @@ impl Registry {
         let Some(start) = &self.new_start else {
             return Ok(None);
         };
-        let extra = store.profile().load(account)?.meta;
-        let extra = extra.and_then(|meta| meta.value.extra);
-        Ok(start.expanded(start.bag_slots(extra.as_ref()), count))
+        let grown = store.profile().extra(account, new_start::BAG_SLOTS_KEY)?;
+        Ok(start.expanded(start.bag_slots(grown.as_ref()), count))
     }
 
     /// The active class `account` has stored (`profile_meta.active_class_id`), else the default
@@ -3010,12 +3022,7 @@ impl Registry {
                 .map(|class| (class, false))
                 .ok_or_else(|| WorldError::InvalidContent("the class table is empty".into()))
         };
-        let stored = store
-            .profile()
-            .load(account)?
-            .meta
-            .and_then(|meta| meta.value.active_class_id)
-            .map(ClassId);
+        let stored = store.profile().active_class(account)?.map(ClassId);
         match stored {
             Some(class) if self.content.classes.contains(class) => Ok((class, true)),
             Some(class) => {
@@ -3042,9 +3049,8 @@ impl Registry {
         let start = self.on_new_start(store, account)?;
         let (mut layout, starter) = match self.new_start.clone().filter(|_| start) {
             Some(start) => {
-                let extra = store.profile().load(account)?.meta;
-                let extra = extra.and_then(|meta| meta.value.extra);
-                let bag = start.bag_slots(extra.as_ref());
+                let grown = store.profile().extra(account, new_start::BAG_SLOTS_KEY)?;
+                let bag = start.bag_slots(grown.as_ref());
                 (start.lay_out(layout, bag), start.starter)
             }
             None => (layout, starter.to_vec()),
@@ -3071,13 +3077,7 @@ impl Registry {
                 "stored items do not fit the player's inventory; they stay in the store"
             );
         }
-        let quick_slots = store
-            .profile()
-            .load(account)?
-            .meta
-            .and_then(|meta| meta.value.extra)
-            .and_then(|extra| extra.get(QUICK_SLOTS_KEY).cloned());
-        if let Some(quick_slots) = quick_slots {
+        if let Some(quick_slots) = store.profile().extra(account, QUICK_SLOTS_KEY)? {
             layout.read_quick_slots(&quick_slots);
         }
         Ok(layout)
@@ -3288,10 +3288,11 @@ impl Registry {
         let ends = self.end_posts_where(world, Instant::now(), fixture);
         self.trade_ends.extend(ends);
         self.cornerstone_hosts.remove(&account);
-        let (cornerstone, events) = self
+        let (cornerstone, mut events) = self
             .instances
             .get_mut(&world)?
             .take_cornerstone(account, part_of_move)?;
+        events.extend(self.return_unspent(world, &cornerstone));
         if !cornerstone.is_unsaved() {
             return Some((cornerstone, events, Ok(None)));
         }
@@ -3313,6 +3314,41 @@ impl Registry {
             },
         };
         Some((cornerstone, events, saved))
+    }
+
+    /// Drops the unspent items of `cornerstone`, just picked up from `world`, to its owner while it
+    /// is there; a leaving owner's go into its bag ([`Registry::leave`]).
+    fn return_unspent(&mut self, world: WorldId, cornerstone: &PlacedCornerstone) -> Vec<Outgoing> {
+        let Some(session) = self.session_of(cornerstone.owner()) else {
+            return Vec::new();
+        };
+        let now = Instant::now();
+        let unspent = cornerstone.unspent().into_iter();
+        unspent
+            .flat_map(|(cell, item)| self.drop_object_item(world, session, (cell, item), now))
+            .collect()
+    }
+
+    /// Drops the item of an object taken away at `cell` to `session`'s player.
+    fn drop_object_item(
+        &mut self,
+        world: WorldId,
+        session: SessionId,
+        (cell, item): (BlockPos, String),
+        now: Instant,
+    ) -> Vec<Outgoing> {
+        let drop = LootDrop {
+            owner: session,
+            at: Position::centre_of(cell),
+            items: vec![ItemStack::new(item, 1)],
+        };
+        match self.drop_loot(world, drop, now) {
+            Ok(outcome) => outcome.events,
+            Err(error) => {
+                warn!(%session, %error, "a picked-up object's item failed");
+                Vec::new()
+            }
+        }
     }
 
     /// Takes a session's player out of its world: the others see it despawn, its cornerstone is
@@ -3354,8 +3390,17 @@ impl Registry {
         self.sessions.remove(&session);
         self.vacant.remove(&world);
         let picked = self.pick_up(store, world, player.account, false);
-        let cornerstone = picked.map_or(Ok(None), |(_, pickup, saved)| {
+        let mut unplaced = Vec::new();
+        let cornerstone = picked.map_or(Ok(None), |(lot, pickup, saved)| {
             events.extend(pickup);
+            for (_, item) in lot.unspent() {
+                let stack = ItemStack::new(item, 1);
+                let bag = &mut player.inventory;
+                match bag.add(&stack, &self.content.items, &self.ids, now) {
+                    Ok(update) => self.note_inventory(player.account, &update, None),
+                    Err(_) => unplaced.push(stack),
+                }
+            }
             saved
         });
         let flushed = match self.instances.get_mut(&world) {
@@ -3394,6 +3439,7 @@ impl Registry {
             account: player.account,
             events,
             saved,
+            unplaced,
         })
     }
 
@@ -3925,15 +3971,7 @@ impl Registry {
             .take_object(id)
             .ok_or(WorldError::UnknownSession(session))?;
         if let Some(item) = item {
-            let drop = LootDrop {
-                owner: session,
-                at: Position::centre_of(cell),
-                items: vec![ItemStack::new(item, 1)],
-            };
-            match self.drop_loot(world, drop, now) {
-                Ok(outcome) => events.extend(outcome.events),
-                Err(error) => warn!(%session, %error, "a picked-up object's item failed"),
-            }
+            events.extend(self.drop_object_item(world, session, (cell, item), now));
         }
         Ok(ObjectRemoval { object, events })
     }
@@ -5199,13 +5237,14 @@ impl Registry {
             .respawn(session, now)
     }
 
-    /// `session`'s player's click on the icon of its effect `effect` (`Instance::click_off`): what
-    /// that tells every player of its world; nothing when it is in no world.
-    pub fn click_off(&mut self, session: SessionId, effect: i64) -> Vec<Outgoing> {
+    /// `session`'s player's click at `now` on the icon of its effect `effect`
+    /// (`Instance::click_off`): what that tells every player of its world; nothing when it is in
+    /// no world.
+    pub fn click_off(&mut self, session: SessionId, effect: i64, now: Instant) -> Vec<Outgoing> {
         // The id's eight bytes as they are.
         let id = EntityId(effect as u64);
         self.located_mut(session)
-            .map(|instance| instance.click_off(session, id))
+            .map(|instance| instance.click_off(session, id, now))
             .unwrap_or_default()
     }
 
@@ -5293,11 +5332,16 @@ impl Registry {
     /// order.
     pub fn tick(&mut self, now: Instant) -> Vec<Outgoing> {
         self.last_tick = Some(now);
-        let mut events: Vec<Outgoing> = self
-            .instances
-            .values_mut()
-            .flat_map(|instance| instance.tick(now))
-            .collect();
+        // The first world's list is kept as it is: a thread serves one world as a rule.
+        let mut events: Vec<Outgoing> = Vec::new();
+        for instance in self.instances.values_mut() {
+            let mut told = instance.tick(now);
+            if events.is_empty() {
+                events = told;
+            } else {
+                events.append(&mut told);
+            }
+        }
         let worlds: Vec<WorldId> = self.instances.keys().copied().collect();
         for &world in &worlds {
             events.extend(self.settle_deaths(world, now));
@@ -5739,7 +5783,7 @@ impl Registry {
                 ),
             },
         };
-        let unresolved = content.unresolved;
+        let (unresolved, lot_words) = (content.unresolved, content.lot_words);
         let (voxels, words, outside) = cornerstone::fit(content, LOT_DIMS);
         let (fixtures, garden, unfit) = cornerstone::fixtures_of(fixtures.as_ref(), &voxels);
         if unresolved + outside + unfit > 0 {
@@ -5754,6 +5798,7 @@ impl Registry {
         Ok(Content {
             voxels,
             words,
+            lot_words,
             fixtures,
             garden,
             settings,
@@ -6000,10 +6045,11 @@ impl Registry {
             .instances
             .get_mut(&world)
             .ok_or(WorldError::UnknownSession(session))?;
-        let (taken, events) = instance
+        let (taken, mut events) = instance
             .take_cornerstone(owner, false)
             .ok_or(CornerstoneRejection::NotPlaced)?;
         self.cornerstone_hosts.remove(&owner);
+        events.extend(self.return_unspent(world, &taken));
         Ok(CornerstoneRemoval {
             volume: taken.volume(),
             revision,
@@ -6025,7 +6071,7 @@ impl Registry {
             return Err(CornerstoneRejection::NoSlot(settings.slot).into());
         }
         let stored = serde_json::to_value(settings).expect("two plain fields serialize");
-        write_extra(store, owner, cornerstone::SETTINGS_KEY, stored)?;
+        (store.profile()).set_extras(owner, &[(cornerstone::SETTINGS_KEY, &stored)])?;
         let instance = self.located_mut(session)?;
         let mut events = instance.set_cornerstone_damage(owner, settings.damageable);
         let standing = instance.cornerstone_plot(owner);
@@ -6107,7 +6153,8 @@ impl Registry {
         if let Some(refusal) = refusal {
             return Err(refusal.into());
         }
-        let blob = voxels::encode(LOT_DIMS, &build.voxels, &self.content.blocks)
+        let blocks = &self.content.blocks;
+        let blob = voxels::encode_lot(LOT_DIMS, &build.voxels, &build.words, blocks)
             .map_err(WorldError::Encode)?;
         let fixtures = (!build.fixtures.is_empty()).then(|| serde_json::json!(build.fixtures));
         let mut cornerstones = store.cornerstones();
@@ -6466,8 +6513,8 @@ impl Registry {
             unsaved.slots.clear();
             unsaved.refused = false;
         }
-        if let Some(quick_slots) = unsaved.quick_slots.clone() {
-            write_extra(store, account, QUICK_SLOTS_KEY, quick_slots)?;
+        if let Some(quick_slots) = &unsaved.quick_slots {
+            (store.profile()).set_extras(account, &[(QUICK_SLOTS_KEY, quick_slots)])?;
             unsaved.quick_slots = None;
         }
         self.unsaved_items.remove(&account);
@@ -6518,6 +6565,37 @@ impl Registry {
         held.slots.extend(items.slots);
         held.quick_slots = items.quick_slots.or(held.quick_slots.take());
         held.refused |= items.refused;
+    }
+
+    /// Whether a cornerstone save of `account` failed and waits for the next flush.
+    pub fn holds_unsaved_cornerstones(&self, account: AccountId) -> bool {
+        let mut slots = self.pending_saves.range((account, 0)..=(account, u8::MAX));
+        slots.next().is_some()
+    }
+
+    /// Takes `account`'s cornerstone saves that failed out of this registry, for another to write
+    /// ([`Registry::carry_unsaved_cornerstones`]), as [`Registry::take_unsaved_items`] its items.
+    pub fn take_unsaved_cornerstones(&mut self, account: AccountId) -> Option<UnsavedCornerstones> {
+        let slots = self.pending_saves.range((account, 0)..=(account, u8::MAX));
+        let keys: Vec<(AccountId, u8)> = slots.map(|(&key, _)| key).collect();
+        let saves: Vec<Saving> = (keys.iter())
+            .filter_map(|key| self.pending_saves.remove(key))
+            .collect();
+        (!saves.is_empty()).then_some(UnsavedCornerstones(saves))
+    }
+
+    /// Takes over `saves`, `account`'s cornerstones another registry did not write: written now,
+    /// else at the next flush.
+    pub fn carry_unsaved_cornerstones(
+        &mut self,
+        store: &mut Store,
+        account: AccountId,
+        saves: UnsavedCornerstones,
+    ) {
+        let saves = saves.0.into_iter();
+        self.pending_saves
+            .extend(saves.map(|saving| ((account, saving.slot), saving)));
+        self.retry_pending_saves(store, &mut FlushReport::default(), &mut None);
     }
 
     // switches
@@ -6946,6 +7024,7 @@ fn zone_of(instance: &Instance, at: [f32; 3]) -> Option<u8> {
 
 #[cfg(test)]
 mod tests {
+    use libretrv_store::ProfileMeta;
     use serde_json::json;
 
     use super::*;
@@ -7277,6 +7356,39 @@ mod tests {
         let draw = player.prediction().next_u64();
         assert_eq!(draw, seeded.next_u64());
         assert_ne!(draw, by_session.next_u64());
+    }
+
+    /// A new world's ground is made once, for its row and its load; a world loaded again gets
+    /// it anew.
+    #[test]
+    fn a_new_world_is_set_up_once() {
+        use std::sync::atomic::{AtomicU32, Ordering};
+        let blocks = BlockCatalog::from_palette(&crate::test_rig::palette()).unwrap();
+        let classes = ClassCatalog::from_classes(&[crate::test_rig::class("knight")]).unwrap();
+        let content = Arc::new(WorldContent::new(blocks, classes));
+        let flat = crate::test_rig::flat_hub(&content.blocks);
+        let made = Arc::new(AtomicU32::new(0));
+        let count = Arc::clone(&made);
+        let mut registry = crate::test_rig::registry(content, move |spec: &WorldSpec<'_>| {
+            count.fetch_add(1, Ordering::Relaxed);
+            flat.setup(spec)
+        });
+        let mut store = Store::open_in_memory().unwrap();
+        let world = registry
+            .tier_world(&mut store, ZoneLevel::NOVICE, 0, 7)
+            .unwrap();
+        assert!(registry.instance(world).is_some());
+        assert_eq!(made.load(Ordering::Relaxed), 1);
+        registry.unload(&mut store, world).unwrap();
+        registry.load(&mut store, world).unwrap();
+        assert_eq!(made.load(Ordering::Relaxed), 2);
+        // One not loaded at once keeps nothing.
+        let other = registry
+            .create_world(&mut store, "later", WorldKind::Adventure, Some(3))
+            .unwrap();
+        assert!(registry.made.is_none());
+        registry.load(&mut store, other.id).unwrap();
+        assert_eq!(made.load(Ordering::Relaxed), 4);
     }
 
     #[test]

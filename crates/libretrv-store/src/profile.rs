@@ -1,6 +1,7 @@
 //! Imported and locally played profile data: characters (one per class), inventory, collections,
 //! account-level profile metadata, and pre-import snapshots.
 
+use rusqlite::types::Type;
 use rusqlite::{Connection, OptionalExtension, params};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
@@ -18,13 +19,15 @@ use crate::items::{self, ItemRow};
 use crate::market;
 use crate::metrics;
 use crate::shop;
+use crate::titles;
 use crate::ts::{self, Ts};
 
 /// Version of the canonical profile JSON used for snapshots and profile hashes. It is 2 since it
 /// holds the held items, 3 since its cornerstone names its slot, and 4 since it holds the wallet
 /// and the account's entitlements. It is 5 since it holds its claims, 6 since it holds its counters
-/// and scores, and 7 since it holds its market listings.
-pub(crate) const CANONICAL_FORMAT: u32 = 7;
+/// and scores, 7 since it holds its market listings, and 8 since it holds its titles and name
+/// colours.
+pub(crate) const CANONICAL_FORMAT: u32 = 8;
 
 /// Progress of one class.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -157,12 +160,13 @@ pub(crate) fn validate_collection(entry: &CollectionEntry) -> Result<()> {
     Ok(())
 }
 
-pub(crate) fn load(conn: &Connection, account: AccountId) -> Result<Profile> {
-    let mut characters = conn.prepare_cached(
+/// `account`'s characters, by class id.
+fn characters(conn: &Connection, account: AccountId) -> Result<Vec<Tracked<Character>>> {
+    let mut statement = conn.prepare_cached(
         "SELECT class_id, level, xp, prestige, gear_json, modified_locally
          FROM characters WHERE account_id = ?1 ORDER BY class_id",
     )?;
-    let characters = characters
+    let characters = statement
         .query_map([account], |row| {
             Ok(Tracked {
                 value: Character {
@@ -176,7 +180,10 @@ pub(crate) fn load(conn: &Connection, account: AccountId) -> Result<Profile> {
             })
         })?
         .collect::<rusqlite::Result<Vec<_>>>()?;
+    Ok(characters)
+}
 
+pub(crate) fn load(conn: &Connection, account: AccountId) -> Result<Profile> {
     let mut inventory = conn.prepare_cached(
         "SELECT slot, item_blob, modified_locally FROM inventory WHERE account_id = ?1 ORDER BY slot",
     )?;
@@ -210,8 +217,10 @@ pub(crate) fn load(conn: &Connection, account: AccountId) -> Result<Profile> {
         .collect::<rusqlite::Result<Vec<_>>>()?;
 
     let meta = conn
-        .query_row(
+        .prepare_cached(
             "SELECT active_class_id, extra_json, modified_locally FROM profile_meta WHERE account_id = ?1",
+        )?
+        .query_row(
             [account],
             |row| {
                 Ok(Tracked {
@@ -226,7 +235,7 @@ pub(crate) fn load(conn: &Connection, account: AccountId) -> Result<Profile> {
         .optional()?;
 
     Ok(Profile {
-        characters,
+        characters: characters(conn, account)?,
         inventory,
         collections,
         meta,
@@ -325,11 +334,10 @@ pub(crate) fn set_extra(
     value: Value,
 ) -> Result<()> {
     let meta = conn
-        .query_row(
+        .prepare_cached(
             "SELECT active_class_id, extra_json FROM profile_meta WHERE account_id = ?1",
-            [account],
-            |row| Ok((row.get(0)?, json_column(row, 1)?)),
-        )
+        )?
+        .query_row([account], |row| Ok((row.get(0)?, json_column(row, 1)?)))
         .optional()?;
     let (active_class_id, extra) = meta.unwrap_or_default();
     let mut extra = extra.filter(Value::is_object).unwrap_or_else(|| json!({}));
@@ -338,7 +346,7 @@ pub(crate) fn set_extra(
         active_class_id,
         extra: Some(extra),
     };
-    Ok(write_meta(conn, account, &meta, true)?)
+    write_meta(conn, account, &meta, true).map_err(|err| map_account_fk(err, account))
 }
 
 fn tracked_value<T: Serialize>(row: &Tracked<T>) -> Result<Value> {
@@ -351,7 +359,7 @@ fn tracked_value<T: Serialize>(row: &Tracked<T>) -> Result<Value> {
 }
 
 /// Canonical JSON of the account's live profile rows, its wallet, entitlements, claims, counters,
-/// scores and market listings, plus a reference to its latest cornerstone revision in any slot
+/// scores, market listings, titles and name colours, plus a reference to its latest cornerstone revision in any slot
 /// (revision, slot, size, SHA-256 and fixtures; voxels are versioned in `cornerstones`).
 pub(crate) fn canonical_json(conn: &Connection, account: AccountId) -> Result<String> {
     let profile = load(conn, account)?;
@@ -370,6 +378,7 @@ pub(crate) fn canonical_json(conn: &Connection, account: AccountId) -> Result<St
         &claims,
         counters,
         listings,
+        titles::canonical(conn, account)?,
     )
 }
 
@@ -380,6 +389,7 @@ fn canonical_json_of(
     claims: &[ClaimRow],
     (metrics, board_scores): (Value, Value),
     market_listings: Value,
+    (titles, name_colours): (Value, Value),
 ) -> Result<String> {
     let rows = |values: Result<Vec<Value>>| values.map(Value::Array);
     let value = json!({
@@ -404,6 +414,8 @@ fn canonical_json_of(
         "metrics": metrics,
         "board_scores": board_scores,
         "market_listings": market_listings,
+        "titles": titles,
+        "name_colours": name_colours,
     });
     Ok(encoding::canonical_json(&value))
 }
@@ -579,17 +591,64 @@ impl Profiles<'_> {
         load(&self.store.conn, account)
     }
 
+    /// `account`'s characters, by class id, read alone.
+    pub fn characters(&self, account: AccountId) -> Result<Vec<Character>> {
+        accounts::ensure_exists(&self.store.conn, account)?;
+        let rows = characters(&self.store.conn, account)?;
+        Ok(rows.into_iter().map(|row| row.value).collect())
+    }
+
+    /// The class `account` was last playing ([`ProfileMeta::active_class_id`]), read alone.
+    pub fn active_class(&self, account: AccountId) -> Result<Option<u32>> {
+        accounts::ensure_exists(&self.store.conn, account)?;
+        let class = (self.store.conn)
+            .prepare_cached("SELECT active_class_id FROM profile_meta WHERE account_id = ?1")?
+            .query_row([account], |row| row.get(0))
+            .optional()?;
+        Ok(class.flatten())
+    }
+
+    /// Gameplay write of the class `account` is playing, keeping the rest of its profile metadata;
+    /// marks it modified locally.
+    pub fn set_active_class_local(&mut self, account: AccountId, class_id: u32) -> Result<()> {
+        (self.store.conn)
+            .prepare_cached(
+                "INSERT INTO profile_meta (account_id, active_class_id, modified_locally)
+                 VALUES (?1, ?2, 1)
+                 ON CONFLICT (account_id) DO UPDATE SET
+                     active_class_id = excluded.active_class_id, modified_locally = 1",
+            )?
+            .execute(params![account, class_id])
+            .map_err(|err| map_account_fk(err, account))?;
+        Ok(())
+    }
+
+    /// Whether `account` holds no item, character, inventory slot or owned class.
+    pub fn is_blank(&self, account: AccountId) -> Result<bool> {
+        accounts::ensure_exists(&self.store.conn, account)?;
+        let holds: bool = (self.store.conn)
+            .prepare_cached(
+                "SELECT EXISTS (SELECT 1 FROM items WHERE account_id = ?1)
+                     OR EXISTS (SELECT 1 FROM characters WHERE account_id = ?1)
+                     OR EXISTS (SELECT 1 FROM inventory WHERE account_id = ?1)
+                     OR EXISTS (SELECT 1 FROM collections WHERE account_id = ?1 AND kind = ?2)",
+            )?
+            .query_row(params![account, CLASS_COLLECTION], |row| row.get(0))?;
+        Ok(!holds)
+    }
+
     /// The value of `key` in `account`'s profile `extra`, read alone: `None` without one.
     pub fn extra(&self, account: AccountId, key: &str) -> Result<Option<Value>> {
         let extra = (self.store.conn)
-            .query_row(
-                "SELECT extra_json FROM profile_meta WHERE account_id = ?1",
-                [account],
-                |row| json_column(row, 0),
-            )
-            .optional()?
-            .flatten();
-        Ok(extra.and_then(|mut extra| extra.get_mut(key).map(Value::take)))
+            .prepare_cached("SELECT extra_json FROM profile_meta WHERE account_id = ?1")?
+            .query_row([account], |row| {
+                let text = row.get_ref(0)?.as_str_or_null()?.unwrap_or_default();
+                encoding::json_field(text, key).map_err(|err| {
+                    rusqlite::Error::FromSqlConversionFailure(0, Type::Text, Box::new(err))
+                })
+            })
+            .optional()?;
+        Ok(extra.flatten())
     }
 
     /// Canonical JSON of the live profile (sorted keys, rows in key order, `modified_locally`

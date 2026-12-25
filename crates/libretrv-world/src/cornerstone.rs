@@ -66,8 +66,7 @@ pub struct CornerstoneSettings {
 impl CornerstoneSettings {
     /// `account`'s settings, the defaults where none are stored or they are unreadable.
     pub fn load(store: &mut Store, account: AccountId) -> Result<Self, StoreError> {
-        let meta = store.profile().load(account)?.meta;
-        let stored = meta.and_then(|meta| meta.value.extra?.get(SETTINGS_KEY).cloned());
+        let stored = store.profile().extra(account, SETTINGS_KEY)?;
         let settings = stored.map_or(Ok(Self::default()), Self::deserialize);
         Ok(settings
             .ok()
@@ -139,6 +138,8 @@ pub(crate) struct Content {
     pub(crate) voxels: BTreeMap<u32, Block>,
     /// The data words of its turned or pressed cells by index ([`voxels::VoxelSet::words`]).
     pub(crate) words: BTreeMap<u32, u32>,
+    /// Whether they hold their turns in the lot's frame ([`voxels::VoxelSet::lot_words`]).
+    pub(crate) lot_words: bool,
     /// The objects standing in the lot.
     pub(crate) fixtures: Vec<Fixture>,
     /// Its planted cells by index in [`LOT_DIMS`] (crate::garden).
@@ -169,6 +170,21 @@ impl Saving {
         let mut cornerstones = store.cornerstones();
         cornerstones.save(owner, self.slot, self.over, &self.blob, fixtures)
     }
+}
+
+/// Where a data word holds its cell's quarter turn, wire bits 27 and 28.
+const TURN_SHIFT: u32 = 27;
+
+/// The cell data word `word` turned `turns` quarter turns more.
+fn turned(word: u32, turns: u8) -> u32 {
+    let turn = ((word >> TURN_SHIFT) + u32::from(turns)) & 3;
+    (word & !(3 << TURN_SHIFT)) | turn << TURN_SHIFT
+}
+
+/// The data word of the material of the solid block `block`, `None` for air.
+fn own_word(blocks: &BlockCatalog, block: Block) -> Option<u32> {
+    let cell = block_cell(blocks, block).filter(|_| !block.is_air());
+    cell.map(|cell| cell.data)
 }
 
 /// Where a facing's turn puts a lot's cells back over its column, (x, z). The value for 2
@@ -302,8 +318,8 @@ pub(crate) struct Plot {
     pub(crate) id: EntityId,
     pub(crate) spec: PlotSpec,
     /// Placed and taken by [`Plots::stand`] and [`Plots::take`] alone, which keep the index of
-    /// the standing ones.
-    pub(crate) cornerstone: Option<PlacedCornerstone>,
+    /// the standing ones. Boxed: a world has hundreds of plots and few stand.
+    pub(crate) cornerstone: Option<Box<PlacedCornerstone>>,
 }
 
 impl Plot {
@@ -312,7 +328,7 @@ impl Plot {
             Stage::Building { .. } => PlotState::Building,
             Stage::Ready { .. } => PlotState::Ready,
         };
-        self.cornerstone.as_ref().map_or(PlotState::Free, state)
+        self.cornerstone.as_deref().map_or(PlotState::Free, state)
     }
 }
 
@@ -404,13 +420,14 @@ impl Plots {
 
     /// The cornerstones standing on them.
     pub(crate) fn placed(&self) -> impl Iterator<Item = &PlacedCornerstone> {
-        self.standing().filter_map(|plot| plot.cornerstone.as_ref())
+        self.standing()
+            .filter_map(|plot| plot.cornerstone.as_deref())
     }
 
     pub(crate) fn placed_mut(&mut self) -> impl Iterator<Item = &mut PlacedCornerstone> {
         self.by_origin
             .values_mut()
-            .filter_map(|plot| plot.cornerstone.as_mut())
+            .filter_map(|plot| plot.cornerstone.as_deref_mut())
     }
 
     /// The plot `owner`'s cornerstone stands on.
@@ -425,7 +442,7 @@ impl Plots {
     /// `cornerstone` stands on the plot `id`; nothing for no such plot.
     pub(crate) fn stand(&mut self, id: EntityId, cornerstone: PlacedCornerstone) {
         if let Some(plot) = self.get_mut(id) {
-            plot.cornerstone = Some(cornerstone);
+            plot.cornerstone = Some(Box::new(cornerstone));
             let origin = plot.spec.origin;
             self.standing.insert(origin);
         }
@@ -437,7 +454,7 @@ impl Plots {
         let (id, origin) = (plot.id, plot.spec.origin);
         let cornerstone = plot.cornerstone.take()?;
         self.standing.remove(&origin);
-        Some((id, cornerstone))
+        Some((id, *cornerstone))
     }
 
     /// What the cornerstone standing in the column of `pos` shows there, if it shows it.
@@ -553,8 +570,13 @@ pub(crate) struct PlacedCornerstone {
     lot: PlotSpec,
     /// Edited cells by index in the lot's frame ([`LOT_DIMS`]).
     voxels: BTreeMap<u32, Block>,
-    /// The data words of its turned or pressed cells by index ([`Shown::Worded`]).
+    /// The data words of its cells by index ([`Shown::Worded`]).
     words: BTreeMap<u32, u32>,
+    /// Whether they hold their turns in the lot's frame, every solid cell the owner built with one.
+    /// An older save holds them as the world showed them on the plot it was built on, none for a
+    /// cell unturned there, and does not say how that faced. They are shown as kept until the owner
+    /// builds: the plot it builds on is taken for that one ([`PlacedCornerstone::frame_words`]).
+    lot_words: bool,
     /// The block the base is solid as ([`Shown::Base`]).
     ground: Block,
     /// The cells of its column, by column index ([`index_in_column`]), this lot does not show:
@@ -614,6 +636,7 @@ impl PlacedCornerstone {
             lot: permit.lot(),
             voxels: content.voxels,
             words: content.words,
+            lot_words: content.lot_words,
             ground,
             hidden: BTreeSet::new(),
             writes: BTreeSet::new(),
@@ -692,6 +715,7 @@ impl PlacedCornerstone {
         Content {
             voxels: self.voxels,
             words: self.words,
+            lot_words: self.lot_words,
             fixtures: (self.fixtures.into_iter())
                 .filter(|(id, _)| !self.live.contains(id))
                 .map(|(_, fixture)| fixture)
@@ -702,6 +726,14 @@ impl PlacedCornerstone {
             unsaved: self.unsaved,
             dropped: 0,
         }
+    }
+
+    /// The cells and items of its live fixtures that still have one ([`PlacedCornerstone::set_live`]):
+    /// nothing else keeps them when the lot goes.
+    pub(crate) fn unspent(&self) -> Vec<(BlockPos, String)> {
+        let live = (self.live.iter()).filter_map(|id| self.fixtures.get(id));
+        live.filter_map(|fixture| Some((self.lot.world_of(fixture.cell)?, fixture.item.clone()?)))
+            .collect()
     }
 
     /// Its fixtures as placed objects in the world, each with the entity id its id names.
@@ -766,7 +798,10 @@ impl PlacedCornerstone {
                 grown,
                 tending,
             };
-            self.garden.insert(linear_index(cell, LOT_DIMS), entry);
+            let index = linear_index(cell, LOT_DIMS);
+            // What grows there is no turned block.
+            self.words.remove(&index);
+            self.garden.insert(index, entry);
             self.unsaved = true;
         }
     }
@@ -1084,7 +1119,10 @@ impl PlacedCornerstone {
             Some(&block) => match tending() {
                 Some(tending) => Shown::Plant(block, tending.word()),
                 None => match index.and_then(|index| self.words.get(&index)) {
-                    Some(&word) => Shown::Worded(block, word),
+                    Some(&word) => {
+                        let facing = if self.lot_words { self.lot.facing } else { 0 };
+                        Shown::Worded(block, turned(word, facing))
+                    }
                     None => Shown::Block(block),
                 },
             },
@@ -1100,17 +1138,23 @@ impl PlacedCornerstone {
         visible.then(|| self.content_at(pos))
     }
 
-    /// Records an owner's edit. Returns false (and changes nothing) for a permit that is not for
-    /// this cornerstone.
-    pub(crate) fn set(&mut self, permit: &BlockPermit, block: Block) -> bool {
+    /// Records an owner's edit, the block unturned as the world shows it. Returns false (and
+    /// changes nothing) for a permit that is not for this cornerstone.
+    pub(crate) fn set(
+        &mut self,
+        permit: &BlockPermit,
+        block: Block,
+        blocks: &BlockCatalog,
+    ) -> bool {
         if permit.target() != EditTarget::Cornerstone(self.owner) {
             return false;
         }
         let Some(index) = self.index_of(permit.pos()) else {
             return false;
         };
+        self.frame_words(blocks);
         self.voxels.insert(index, block);
-        self.words.remove(&index);
+        self.keep_word(index, block, None, blocks);
         // An edit ends a planted cell and may let a waiting sprout grow (crate::garden).
         self.garden.remove(&index);
         self.upkeep.remove(&index);
@@ -1122,22 +1166,57 @@ impl PlacedCornerstone {
         true
     }
 
-    /// Sets the data word of the solid cell the owner stored at `pos` to `word`, or back to its
-    /// material's with `None` (`crate::instance`'s cell words). Returns false (and changes nothing)
-    /// where it stores no solid block.
-    pub(crate) fn set_word(&mut self, pos: BlockPos, word: Option<u32>) -> bool {
+    /// Sets the data word of the solid cell the owner stored at `pos` to `word`, as the world shows
+    /// it, or back to its material's with `None` (`crate::instance`'s cell words). Returns false
+    /// (and changes nothing) where it stores no solid block.
+    pub(crate) fn set_word(
+        &mut self,
+        pos: BlockPos,
+        word: Option<u32>,
+        blocks: &BlockCatalog,
+    ) -> bool {
         let Some(index) = self.index_of(pos) else {
             return false;
         };
-        if self.voxels.get(&index).is_none_or(|block| block.is_air()) {
+        let stored = self.voxels.get(&index).copied();
+        let Some(block) = stored.filter(|block| !block.is_air()) else {
             return false;
-        }
-        match word {
+        };
+        self.frame_words(blocks);
+        self.keep_word(index, block, word, blocks);
+        self.unsaved = true;
+        true
+    }
+
+    /// Keeps in the lot's frame the word `word` the world shows `block` with at `index`, its
+    /// material's own where that is `None`: a plot facing another way turns that one too. Air has
+    /// none.
+    fn keep_word(&mut self, index: u32, block: Block, word: Option<u32>, blocks: &BlockCatalog) {
+        let word = word.or_else(|| own_word(blocks, block));
+        match word.map(|word| turned(word, inverse(self.lot.facing))) {
             Some(word) => _ = self.words.insert(index, word),
             None => _ = self.words.remove(&index),
         }
-        self.unsaved = true;
-        true
+    }
+
+    /// Turns the words of an older save into the lot's frame, as this plot shows them. A block it
+    /// kept without one, as every block of the oldest saves, gets its material's own, or it would
+    /// not turn with the others. What grows in the garden is no turned block.
+    fn frame_words(&mut self, blocks: &BlockCatalog) {
+        if std::mem::replace(&mut self.lot_words, true) {
+            return;
+        }
+        let back = inverse(self.lot.facing);
+        for word in self.words.values_mut() {
+            *word = turned(*word, back);
+        }
+        for (index, &block) in &self.voxels {
+            if !self.garden.contains_key(index)
+                && let Some(own) = own_word(blocks, block)
+            {
+                self.words.entry(*index).or_insert(turned(own, back));
+            }
+        }
     }
 
     /// Every cell of its column this lot shows, by column index, with what it holds there, in
@@ -1231,10 +1310,15 @@ impl PlacedCornerstone {
         let elements: Vec<Value> = fixtures
             .chain(self.garden.values().map(GardenEntry::element))
             .collect();
+        let encode = if self.lot_words {
+            voxels::encode_lot
+        } else {
+            voxels::encode_with_words
+        };
         Ok(Saving {
             slot: self.slot,
             over: self.revision.filter(|_| self.own_revision),
-            blob: voxels::encode_with_words(LOT_DIMS, &self.voxels, &self.words, blocks)?,
+            blob: encode(LOT_DIMS, &self.voxels, &self.words, blocks)?,
             fixtures: (!elements.is_empty()).then_some(Value::Array(elements)),
         })
     }
@@ -1311,6 +1395,7 @@ mod tests {
                 (linear_index([1, 2, 1], [4, 4, 4]), 7),
                 (linear_index([3, 0, 0], [4, 4, 4]), 9),
             ]),
+            lot_words: false,
             unresolved: 0,
         };
         let (same, _, dropped) = fit(content.clone(), [4, 4, 4]);

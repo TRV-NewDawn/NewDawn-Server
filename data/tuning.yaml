@@ -56,7 +56,7 @@ spawner:
   sleep_after_ms: 15000       # for this long
   awake_per_player: 24        # the most awake a living player, the nearest first; a lone player in the densest zones (0.42 to 0.49 points a column) has about 24 points within the wake radius
   awake_cap: 128              # the most awake in one world; a few players in the densest zones, the mobs' AI cost bounded
-  populate_per_tick: 32       # columns of the stream circles laid ahead a tick, nearest first; each check lays the waking reach whole
+  populate_per_tick: 32       # columns of the stream circles laid ahead at once, nearest first, by a ground thread where there is one; a check lays what of the waking reach is still missing
 
 # Where a hex's lairs may stand (libretrv_world::adventure::dungeons), the dungeons' runs
 # (libretrv_world::dungeon_runs), and the cells of them a ground keeps.
@@ -84,7 +84,7 @@ dungeons:
   teleporter_delay_ms: 118    # a teleporter's TeleportTo follows its use by this; seen the sea dragon's lair (DW c6): down its top portal 118 ms after the BeginOrQueueInteraction
   quest_portal_delay_ms: 101  # a quest portal's the same
   interact_reach: 6.0         # a player this near a Cursed Skulls totem, a Dark Heart, a Shadow Tower station or a tombstone it revives uses it; about a loot cube's 7 (the Loot key); their client checks no range (of the 64 CanInteract overrides only the portal's, the NPC store's and the adventure giver's test one, 5)
-  cells_budget: 4000000       # the cells of its placed dungeons a ground keeps, and always the one being read
+  cells_budget: 8000000       # the cells of its placed dungeons a ground keeps, 8 bytes each, and always the one being read; two of the largest hold 5 million
   skull_reach: 3              # a wave's mobs stand on the free cells this many blocks or fewer around its totem, as shadow_tower.yaml's wave_reach
 
 # A Sky Realm lair's Dark Heart (libretrv_world::dark_hearts): the prism quest the Loot key or a hit starts.
@@ -259,7 +259,7 @@ gardening:
 
 # The walks brains ask of the terrain (libretrv_world::walks).
 walks:
-  pops_per_tick: 2048         # most A* pops a world's walks take a tick, a walk past them waiting for the next, where the longest waiting go first, about 3.3 ms of a 40 ms tick at about 1.6 us a pop
+  pops_per_tick: 2048         # most A* pops a world's walks take a tick, a walk past them waiting for the next, where the longest waiting go first, about 0.8 ms of a 40 ms tick at about 0.4 us a pop
 
 # The flask (libretrv_world::flask): a vial's use, by Q or by its own trigger (the Death-Defying Vial's at a death
 # save), waits this many seconds before the next, shown on Q; the official value beside each. While a row is set,
@@ -330,7 +330,7 @@ turf:
 # The most trvd's caches keep; what one drops it remakes, the same, when it is read again. A small
 # machine sets these lower and spends the remaking's CPU instead.
 caches:
-  piece_cells: 16000000       # cells of dungeon pieces read from their files, 16 bytes each, every kit source's together, the least recently read dropped past it, and none kept from startup's lair links, as the source the placements read through before the sources shared one
+  piece_cells: 1000000        # cells of dungeon pieces read from their files, 20 bytes each and read again at about 30 ms a million, every kit source's together, the least recently read dropped past it, and none kept from startup's lair links, as the source the placements read through before the sources shared one
   column_memo_mib: 64         # encoded map columns a world keeps, the least recently read dropped past it
   kept_class_columns: null    # map columns whose cell classes a world keeps for walks and stands, the least recently read dropped past it; null keeps every one
 

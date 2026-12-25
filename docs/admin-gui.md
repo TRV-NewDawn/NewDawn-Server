@@ -5,11 +5,12 @@ the admin socket, so trvd checks, refuses or audits every change the same way. I
 
 ## Start it
 
-On the host where trvd runs, as a user who may use the admin socket (root, trvd's user or the `trvd-admin`
-group):
+Build it once in the checkout. Then start it on the host where trvd runs, as a user who may use the admin socket
+(root, trvd's user or the `trvd-admin` group; for a `./libretrv` server, the user who runs it):
 
-```
-trv-admin-gui --socket /run/trvd/admin.sock
+```sh
+cargo build --release -p libretrv-admin-gui
+target/release/trv-admin-gui --socket /run/trvd/admin.sock     # a ./libretrv server: --socket server/admin.sock
 ```
 
 It prints a link, `http://127.0.0.1:8790/?token=...`. Open that link in a browser on the same host. Ctrl-C stops it.
@@ -114,8 +115,9 @@ backups. trvd has to reach the mail server, and Cloudflare on port 443 with the 
 The admin methods `mob.list`, `mob.spawn`, `mob.despawn` and `player.where` do for an account's player what the
 player's `!spawn`, `!despawn` and `!where` chat commands do. trvd audits spawns and despawns.
 
-Still only chat commands, with no admin method: `!drop` (loot on the ground), `!probe`, `!stamp`, `!unstamp`,
-`!pickup` and `!blueprints`. `trvd check-config` is a trvd command, not an admin method.
+`!drop` (loot on the ground), `!probe`, `!stamp`, `!unstamp`, `!pickup` and `!blueprints` have no method of their own:
+the Players tab's "Run a ! command" card runs them, and any other `!` line, for a player who is online.
+`trvd check-config` is a trvd command, not an admin method.
 
 ## Safety
 

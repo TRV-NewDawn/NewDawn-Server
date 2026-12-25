@@ -34,7 +34,7 @@ use crate::effects::{EffectMap, Outcome, PLAYER_TEAM, Refusal};
 use crate::entities::Marked;
 use crate::mobs::{MobSeed, TICK};
 use crate::progress::Progress;
-use crate::registry::Registry;
+use crate::registry::{Act, Registry};
 use crate::stats::{ENERGY_REGEN, MAX_ENERGY, Source, StatChange};
 use crate::test_rig::*;
 use crate::wear::BlockTool;
@@ -505,7 +505,7 @@ fn born(events: &[Outgoing]) -> Vec<&AbilityEntityView> {
     to(events, 1)
         .into_iter()
         .filter_map(|event| match event {
-            WorldEvent::AbilityEntitySpawned(view) => Some(view),
+            WorldEvent::AbilityEntitySpawned(view) => Some(&**view),
             _ => None,
         })
         .collect()
@@ -970,7 +970,7 @@ fn sown(events: &[Outgoing]) -> Vec<&MinionView> {
     to(events, 1)
         .into_iter()
         .filter_map(|event| match event {
-            WorldEvent::MinionSpawned(view) => Some(view),
+            WorldEvent::MinionSpawned(view) => Some(&**view),
             _ => None,
         })
         .collect()
