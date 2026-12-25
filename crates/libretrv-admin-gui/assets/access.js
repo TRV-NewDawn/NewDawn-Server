@@ -3,7 +3,7 @@ import {
   WHY,
   META, action, actions, activity, can, duration, el, facts, field, form, link, load, nameOf, notice, number, page, people, playerLink, plural, quick, read, refresh, secret, section, table, tag, when,
 } from './ui.js';
-import { bannedMods, discordApp, pagePlaces, sitePages } from './pages.js';
+import { bannedMods, discordApp, nextBuild, pagePlaces, sitePages } from './pages.js';
 import { openSetup, ready } from './setup.js';
 
 // libretrv-admin's bounds that META.limits leaves out.
@@ -221,6 +221,7 @@ function settings() {
     can('site.theme') && can('server.state') ? section({ title: 'Theme', text: 'The colours of the account web page and the launcher. Each player can choose another one.' }, load(() => read('server.state'), siteTheme)) : null,
     bannedMods(),
     discordApp(),
+    nextBuild(),
     sitePages(),
   ];
 }

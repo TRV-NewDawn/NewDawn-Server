@@ -1,6 +1,7 @@
 //! The game files that the LibreTRV launcher downloads, kept in one folder that any web server
 //! hands out: `builds/<build>.json` lists a build's files, and `objects/<2 digits>/<SHA-256>` holds
-//! each of them once, whichever builds have it.
+//! each of them once, whichever builds have it. `<SHA-256>.packed` beside it is the same file
+//! compressed with gzip, for launchers that know of it.
 
 pub mod glyph;
 mod parallel;

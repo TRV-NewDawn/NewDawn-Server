@@ -1180,6 +1180,7 @@ impl ServerBuilder {
                     banner_link: site(libretrv_store::SiteSetting::BannerLink)?,
                     theme: site(libretrv_store::SiteSetting::Theme)?,
                     discord_app: site(libretrv_store::SiteSetting::DiscordApp)?,
+                    next_build: site(libretrv_store::SiteSetting::NextBuild)?,
                     banned_mods: Arc::new(crate::admin::mods::read(site(
                         libretrv_store::SiteSetting::BannedMods,
                     )?)),

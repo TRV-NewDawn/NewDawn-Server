@@ -382,6 +382,15 @@ pub enum ServerCommand {
         #[arg(long, conflicts_with = "app")]
         clear: bool,
     },
+    /// Name the build that players may download ahead, or clear it.
+    NextBuild {
+        /// Its name on the file host, as trv-cdn lists it; leave it out with --clear.
+        #[arg(required_unless_present = "clear")]
+        build: Option<String>,
+        /// Clear it.
+        #[arg(long, conflicts_with = "build")]
+        clear: bool,
+    },
     /// Show the mods that the launcher keeps out of the game.
     BannedMods,
     /// Ban a mod, or a file inside any mod. It fits a mod that has all that you name.
@@ -533,6 +542,32 @@ pub enum ModCommand {
         #[arg(long)]
         outcome: String,
     },
+    /// List the bug reports players sent from the launcher, open ones (or all), newest first.
+    Bugs {
+        /// Fixed and closed ones too.
+        #[arg(long)]
+        all: bool,
+    },
+    /// Show a bug report with its log and details.
+    Bug {
+        /// The report's id.
+        id: u64,
+    },
+    /// Say how a bug report stands, which its player sees in the launcher.
+    BugSet {
+        /// The report's id.
+        id: u64,
+        /// How it stands.
+        state: BugStateArg,
+        /// What the player reads about it, quoted; without it an earlier answer goes.
+        #[arg(long)]
+        answer: Option<String>,
+    },
+    /// Delete a bug report.
+    BugDelete {
+        /// The report's id.
+        id: u64,
+    },
     /// List the accounts whose player's client did what a fair one does not, the strongest signals
     /// first, or show every signal of one account. Lag sets some off: look before you act.
     Watch {
@@ -665,6 +700,17 @@ pub enum WatchVerdictArg {
     Cheating,
     /// Lag, a fault of the server's or a slip.
     Harmless,
+}
+
+/// How a bug report stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum BugStateArg {
+    /// Nobody dealt with it yet.
+    Open,
+    /// It is fixed.
+    Fixed,
+    /// Nothing will be done about it.
+    Closed,
 }
 
 /// A kind of chat a mute covers.

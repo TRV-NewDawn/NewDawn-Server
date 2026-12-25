@@ -711,6 +711,9 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
         ServerCommand::DiscordApp { app, .. } => {
             Request::SiteDiscordApp(libretrv_admin::DiscordAppParams { app })
         }
+        ServerCommand::NextBuild { build, .. } => {
+            Request::SiteNextBuild(libretrv_admin::NextBuildParams { build })
+        }
         ServerCommand::BannedMods => Request::ModsBanned,
         ServerCommand::BanMod {
             name,
@@ -814,6 +817,20 @@ fn mod_request(verb: ModCommand) -> Request {
         ModCommand::Resolve { id, outcome } => {
             Request::ReportsResolve(ReportResolveParams { id, outcome })
         }
+        ModCommand::Bugs { all } => Request::BugsList(libretrv_admin::BugsListParams { all }),
+        ModCommand::Bug { id } => Request::BugsShow(libretrv_admin::BugParams { id }),
+        ModCommand::BugSet { id, state, answer } => {
+            Request::BugsSet(libretrv_admin::BugSetParams {
+                id,
+                state: match state {
+                    cli::BugStateArg::Open => libretrv_admin::BugStateName::Open,
+                    cli::BugStateArg::Fixed => libretrv_admin::BugStateName::Fixed,
+                    cli::BugStateArg::Closed => libretrv_admin::BugStateName::Closed,
+                },
+                answer,
+            })
+        }
+        ModCommand::BugDelete { id } => Request::BugsDelete(libretrv_admin::BugParams { id }),
         ModCommand::Watch { account, days, all } => match account {
             Some(account) => Request::WatchShow(WatchShowParams { account, days }),
             None => Request::WatchList(WatchListParams { days, all }),
@@ -2280,6 +2297,13 @@ fn print_result(
         Request::ReportsResolve(_) => show(out, err, value, |out, report: &ReportInfo| {
             render::reports(out, std::slice::from_ref(report))
         }),
+        Request::BugsList(_) | Request::BugsDelete(_) => show(
+            out,
+            err,
+            value,
+            |out, list: &Vec<libretrv_admin::results::BugReport>| render::bugs(out, list),
+        ),
+        Request::BugsShow(_) | Request::BugsSet(_) => show(out, err, value, render::bug),
         Request::WatchList(_) => show(out, err, value, render::watch_list),
         Request::WatchShow(_) => show(out, err, value, render::watch_show),
         Request::WatchGains(_) => show(
@@ -2295,6 +2319,7 @@ fn print_result(
         | Request::ServerBanner(_)
         | Request::SiteTheme(_)
         | Request::SiteDiscordApp(_)
+        | Request::SiteNextBuild(_)
         | Request::ServerLock(_)
         | Request::ServerShutdown(_)
         | Request::ServerState => show(out, err, value, render::server_state),
@@ -2774,6 +2799,11 @@ mod tests {
             "mod watch Rick --days 30" => {"method": "watch.show",
                 "params": {"account": "Rick", "days": 30}},
             "mod gains --limit 5" => {"method": "watch.gains", "params": {"days": 7, "limit": 5}},
+            "mod bugs --all" => {"method": "bugs.list", "params": {"all": true}},
+            "mod bug 4" => {"method": "bugs.show", "params": {"id": 4}},
+            "mod bug-set 4 fixed --answer Thanks" => {"method": "bugs.set",
+                "params": {"id": 4, "state": "fixed", "answer": "Thanks"}},
+            "mod bug-delete 4" => {"method": "bugs.delete", "params": {"id": 4}},
             "mod review 3 harmless --note lag" => {"method": "watch.review",
                 "params": {"account": 3, "note": "lag", "verdict": "harmless"}},
             "server notice 'Test phase'" => {"method": "server.notice",
@@ -2789,6 +2819,8 @@ mod tests {
                     "picture": "https://example.org/a.png", "link": "https://example.org/news"}},
             "server theme lunar" => {"method": "site.theme", "params": {"theme": "lunar"}},
             "server discord-app 123456789012345678" => {"method": "site.discord_app", "params": {"app": "123456789012345678"}},
+            "server next-build LIVE-1" => {"method": "site.next_build", "params": {"build": "LIVE-1"}},
+            "server next-build --clear" => {"method": "site.next_build", "params": {}},
             "server banned-mods" => {"method": "mods.banned"},
             "server ban-mod Walls --mod amy/walls" => {"method": "mods.ban", "params": {"name": "Walls", "mod": "amy/walls"}},
             "server allow-mod 2" => {"method": "mods.allow", "params": {"number": 2}},

@@ -100,6 +100,7 @@ pub(crate) struct Site {
     pub(crate) banner_link: Option<String>,
     pub(crate) theme: Option<String>,
     pub(crate) discord_app: Option<String>,
+    pub(crate) next_build: Option<String>,
     pub(crate) banned_mods: Arc<Vec<BannedMod>>,
     pub(crate) pages: SitePages,
 }
@@ -651,8 +652,8 @@ pub(crate) async fn logged_in_from(shared: &Shared, account: AccountId, ip: IpAd
     }
 }
 
-/// Deletes the login addresses older than `admin.address_days` (all of them when it is 0), now
-/// and then every hour while trvd runs.
+/// Deletes the login addresses older than `admin.address_days` (all of them when it is 0) and the
+/// bug reports past their age, now and then every hour while trvd runs.
 pub(crate) fn serve_address_pruning(shared: &Arc<Shared>) {
     const EVERY: Duration = Duration::from_secs(3600);
     let task = Arc::clone(shared);
@@ -664,6 +665,10 @@ pub(crate) fn serve_address_pruning(shared: &Arc<Shared>) {
                 .store
                 .call(move |store| {
                     let now = OffsetDateTime::now_utc();
+                    let bugs = store.bug_reports().forget(now)?;
+                    if bugs > 0 {
+                        info!(bugs, "old bug reports deleted");
+                    }
                     let devices = store.auth().forget_devices(before, now)?;
                     Ok::<_, StoreError>(store.moderation().forget_addresses(before)? + devices)
                 })

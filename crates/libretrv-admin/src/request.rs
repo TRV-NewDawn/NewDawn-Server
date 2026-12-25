@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 194] = [
+pub const METHODS: [&str; 199] = [
     "status",
     "server.metrics",
     "server.net",
@@ -268,6 +268,10 @@ pub const METHODS: [&str; 194] = [
     "session.kick",
     "reports.list",
     "reports.resolve",
+    "bugs.list",
+    "bugs.show",
+    "bugs.set",
+    "bugs.delete",
     "watch.list",
     "watch.show",
     "watch.gains",
@@ -280,6 +284,7 @@ pub const METHODS: [&str; 194] = [
     "site.page_set",
     "site.theme",
     "site.discord_app",
+    "site.next_build",
     "mods.banned",
     "mods.ban",
     "mods.allow",
@@ -1003,6 +1008,22 @@ pub enum Request {
     /// [`ReportInfo`](crate::results::ReportInfo).
     #[serde(rename = "reports.resolve")]
     ReportsResolve(ReportResolveParams),
+    /// `bugs.list`: list the bug reports that players sent from the launcher, open ones or all,
+    /// newest first, each by its first words; returns a list of
+    /// [`BugReport`](crate::results::BugReport).
+    #[serde(rename = "bugs.list")]
+    BugsList(BugsListParams),
+    /// `bugs.show`: show a bug report with its log and details; returns
+    /// [`BugReport`](crate::results::BugReport).
+    #[serde(rename = "bugs.show")]
+    BugsShow(BugParams),
+    /// `bugs.set`: say how a bug report stands, which its player sees in the launcher; returns
+    /// [`BugReport`](crate::results::BugReport).
+    #[serde(rename = "bugs.set")]
+    BugsSet(BugSetParams),
+    /// `bugs.delete`: delete a bug report; returns the open ones as `bugs.list` does.
+    #[serde(rename = "bugs.delete")]
+    BugsDelete(BugParams),
     /// `watch.list`: list the accounts whose player's client did what a fair one does not, or
     /// that share an address with a banned account, the strongest signals first; returns
     /// [`WatchList`](crate::results::WatchList).
@@ -1049,6 +1070,10 @@ pub enum Request {
     /// play here, or clear it; returns [`ServerState`](crate::results::ServerState).
     #[serde(rename = "site.discord_app")]
     SiteDiscordApp(DiscordAppParams),
+    /// `site.next_build`: name the build that players may download ahead, or clear it; returns
+    /// [`ServerState`](crate::results::ServerState).
+    #[serde(rename = "site.next_build")]
+    SiteNextBuild(NextBuildParams),
     /// `mods.banned`: the mods that the launcher keeps out of the game; returns
     /// [`BannedMods`](crate::results::BannedMods).
     #[serde(rename = "mods.banned")]
@@ -1515,6 +1540,60 @@ pub struct ReportResolveParams {
     pub outcome: String,
 }
 
+/// How a bug report stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BugStateName {
+    /// Nobody dealt with it yet.
+    Open,
+    /// It is fixed.
+    Fixed,
+    /// Nothing will be done about it.
+    Closed,
+}
+
+impl BugStateName {
+    /// Its name, as written.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Fixed => "fixed",
+            Self::Closed => "closed",
+        }
+    }
+}
+
+/// Parameters of `bugs.list`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BugsListParams {
+    /// Fixed and closed ones too.
+    #[serde(default)]
+    pub all: bool,
+}
+
+/// Parameters of `bugs.show` and `bugs.delete`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BugParams {
+    /// The report's id (`bugs.list`).
+    pub id: u64,
+}
+
+/// Parameters of `bugs.set`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BugSetParams {
+    /// The report's id (`bugs.list`).
+    pub id: u64,
+    /// How it stands now.
+    pub state: BugStateName,
+    /// What the player reads about it, at most 300 characters; absent, none, and an
+    /// earlier answer goes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
+}
+
 /// The most days a `watch` method looks back.
 pub const WATCH_DAYS_MAX: u32 = 3650;
 
@@ -1638,6 +1717,15 @@ pub struct DiscordAppParams {
     /// The application's id, 15 to 20 digits; absent, the launcher offers no Discord status.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
+}
+
+/// Parameters of `site.next_build`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NextBuildParams {
+    /// The build's name on the file host; absent, launchers download nothing ahead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<String>,
 }
 
 /// Parameters of `mods.ban`. At least one of `mod`, `sha256` and `path`; a mod is banned when it
@@ -3700,6 +3788,10 @@ impl Request {
             Self::SessionKick(_) => "session.kick",
             Self::ReportsList(_) => "reports.list",
             Self::ReportsResolve(_) => "reports.resolve",
+            Self::BugsList(_) => "bugs.list",
+            Self::BugsShow(_) => "bugs.show",
+            Self::BugsSet(_) => "bugs.set",
+            Self::BugsDelete(_) => "bugs.delete",
             Self::WatchList(_) => "watch.list",
             Self::WatchShow(_) => "watch.show",
             Self::WatchGains(_) => "watch.gains",
@@ -3711,6 +3803,7 @@ impl Request {
             Self::SitePageSet(_) => "site.page_set",
             Self::SiteTheme(_) => "site.theme",
             Self::SiteDiscordApp(_) => "site.discord_app",
+            Self::SiteNextBuild(_) => "site.next_build",
             Self::ModsBanned => "mods.banned",
             Self::ModsBan(_) => "mods.ban",
             Self::ModsAllow(_) => "mods.allow",
@@ -3762,6 +3855,8 @@ impl Request {
             | Self::AccessDenied(_)
             | Self::AccountSanctions(_)
             | Self::ReportsList(_)
+            | Self::BugsList(_)
+            | Self::BugsShow(_)
             | Self::WatchList(_)
             | Self::WatchShow(_)
             | Self::WatchGains(_)
@@ -3919,6 +4014,8 @@ impl Request {
             | Self::AccountUnmute(_)
             | Self::SessionKick(_)
             | Self::ReportsResolve(_)
+            | Self::BugsSet(_)
+            | Self::BugsDelete(_)
             | Self::WatchReview(_)
             | Self::ServerSay(_)
             | Self::ServerMotd(_)
@@ -3926,6 +4023,7 @@ impl Request {
             | Self::SitePageSet(_)
             | Self::SiteTheme(_)
             | Self::SiteDiscordApp(_)
+            | Self::SiteNextBuild(_)
             | Self::ModsBan(_)
             | Self::ModsAllow(_)
             | Self::ServerBanner(_)
@@ -5523,6 +5621,27 @@ mod tests {
                 json!({"method": "reports.resolve", "params": {"id": 4, "outcome": "muted"}}),
             ),
             (
+                Request::BugsList(BugsListParams { all: true }),
+                json!({"method": "bugs.list", "params": {"all": true}}),
+            ),
+            (
+                Request::BugsShow(BugParams { id: 4 }),
+                json!({"method": "bugs.show", "params": {"id": 4}}),
+            ),
+            (
+                Request::BugsSet(BugSetParams {
+                    id: 4,
+                    state: BugStateName::Fixed,
+                    answer: Some("Thanks".to_owned()),
+                }),
+                json!({"method": "bugs.set",
+                       "params": {"id": 4, "state": "fixed", "answer": "Thanks"}}),
+            ),
+            (
+                Request::BugsDelete(BugParams { id: 4 }),
+                json!({"method": "bugs.delete", "params": {"id": 4}}),
+            ),
+            (
                 Request::WatchList(WatchListParams {
                     days: 7,
                     all: false,
@@ -5573,6 +5692,12 @@ mod tests {
                     app: Some("123456789012345678".to_owned()),
                 }),
                 json!({"method": "site.discord_app", "params": {"app": "123456789012345678"}}),
+            ),
+            (
+                Request::SiteNextBuild(NextBuildParams {
+                    build: Some("LIVE-1".to_owned()),
+                }),
+                json!({"method": "site.next_build", "params": {"build": "LIVE-1"}}),
             ),
             (
                 Request::ModsBan(ModBanParams {
@@ -6002,6 +6127,8 @@ mod tests {
             "account.unmute",
             "session.kick",
             "reports.resolve",
+            "bugs.set",
+            "bugs.delete",
             "watch.review",
             "server.say",
             "server.motd",
@@ -6009,6 +6136,7 @@ mod tests {
             "site.page_set",
             "site.theme",
             "site.discord_app",
+            "site.next_build",
             "mods.ban",
             "mods.allow",
             "server.banner",

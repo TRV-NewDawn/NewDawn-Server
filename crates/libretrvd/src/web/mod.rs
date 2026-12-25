@@ -3,6 +3,7 @@
 
 mod account;
 pub(crate) mod api;
+mod bugs;
 pub(crate) mod deletions;
 pub(crate) mod devices;
 mod forgot;
@@ -70,6 +71,8 @@ struct Web {
     forgot: PerAddress,
     /// Names asked about on the sign-up form.
     asked: PerAddress,
+    /// Bug reports sent from the launcher.
+    bugs: PerAddress,
     hashing: Semaphore,
     api: api::Api,
 }
@@ -82,6 +85,7 @@ pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
         sign_ups: PerAddress::new(Duration::from_secs(3600), SIGN_UPS_PER_HOUR),
         forgot: PerAddress::new(Duration::from_secs(3600), forgot::ASKED_PER_HOUR),
         asked: PerAddress::new(Duration::from_secs(60), free::ASKED_PER_MINUTE),
+        bugs: PerAddress::new(Duration::from_secs(3600), bugs::SENT_PER_HOUR),
         hashing: Semaphore::new(HASHING),
         api: api::Api::default(),
     });
@@ -187,6 +191,8 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         (Method::Post, "/launcher/signout") => {
             launcher::sign_out(shared, &Form::parse(&request.body)).await
         }
+        (Method::Post, "/launcher/bugs") => bugs::send(shared, web, client, &request.body).await,
+        (Method::Post, "/launcher/bugs/state") => bugs::state(shared, &request.body).await,
         (Method::Post, path) if path.starts_with(launcher_account::ROOT) => {
             launcher_account::answer(shared, web, client, request).await
         }

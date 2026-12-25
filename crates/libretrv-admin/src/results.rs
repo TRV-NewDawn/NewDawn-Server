@@ -2629,6 +2629,28 @@ pub struct ReportInfo {
     pub against_open: u32,
 }
 
+/// One bug report of a player, sent from the launcher. It names no account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BugReport {
+    /// Its id.
+    pub id: u64,
+    /// How it stands.
+    pub state: crate::BugStateName,
+    /// When it came.
+    pub created_at: Timestamp,
+    /// When its state was set last.
+    #[serde(default)]
+    pub changed_at: Option<Timestamp>,
+    /// What the player wrote; its first words in the list.
+    pub said: String,
+    /// What the player reads about it.
+    #[serde(default)]
+    pub answer: Option<String>,
+    /// What the launcher put to it, its version and log; absent in the list.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub details: Option<String>,
+}
+
 /// Result of `server.say`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Announced {
@@ -2712,6 +2734,9 @@ pub struct ServerState {
     /// The Discord application under whose name players may show that they play here.
     #[serde(default)]
     pub discord_app: Option<String>,
+    /// The build that players may download ahead.
+    #[serde(default)]
+    pub next_build: Option<String>,
     /// The countdown, when one runs.
     pub shutdown: Option<ShutdownInfo>,
     /// Why the last backup failed, when it did.

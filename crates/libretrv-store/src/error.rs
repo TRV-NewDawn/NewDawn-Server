@@ -89,6 +89,10 @@ pub enum StoreError {
     #[error("spam report {0} not found")]
     ReportNotFound(i64),
 
+    /// No bug report has this id.
+    #[error("bug report {0} not found")]
+    BugNotFound(i64),
+
     /// The spam report was resolved already.
     #[error("spam report {0} is resolved already")]
     ReportResolved(i64),
@@ -221,6 +225,7 @@ impl StoreError {
             | Self::ClubNotFound(_)
             | Self::ObjectNotFound(_)
             | Self::ReportNotFound(_)
+            | Self::BugNotFound(_)
             | Self::SanctionNotFound(_)
             | Self::AdminNotFound(_)
             | Self::ApprovalNotFound(_)

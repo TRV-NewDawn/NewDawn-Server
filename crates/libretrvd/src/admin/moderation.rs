@@ -767,6 +767,7 @@ impl Backend {
             banner_link: site.banner_link,
             theme: site.theme,
             discord_app: site.discord_app,
+            next_build: site.next_build,
             shutdown: moderation.countdown().map(|(at, restart)| ShutdownInfo {
                 at: timestamp(at),
                 seconds_left: u64::try_from((at - now).whole_seconds().max(0)).unwrap_or(0),

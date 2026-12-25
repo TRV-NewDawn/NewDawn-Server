@@ -62,6 +62,10 @@ open it.
 To change your password, use the server's page (the kit's `AUTH_URL`). It logs you out
 everywhere.
 
+**Something does not work?** In the LibreTRV launcher, Settings has "Report a problem". Write what happened; the launcher
+shows its log and details, without login names and folder names of yours, and sends them only when you press Send. It names
+no account. The same page later says whether the report is open or fixed, and what the admin answered.
+
 ## Admins
 
 `./libretrv run` does the first three steps itself, and its trvctl is `./libretrv ctl`. For the
@@ -172,3 +176,10 @@ system service, `deploy/system-service.md` has the commands in order.
 
 A crash report from the game still goes to the game's own crash server, with the LibreTRV account
 id as its user id.
+
+### Bug reports
+
+`trvctl mod bugs` lists what players sent from the launcher, `mod bug <id>` shows one with its log, and
+`mod bug-set <id> fixed --answer '...'` tells the player. `mod bug-delete <id>` deletes one. The panel has the same under
+Players, Bug reports. An address may send 5 in an hour, 500 are kept at once, and each goes after 180 days. The reports are
+in the server's database and its backups, and hold what the player wrote as it is.

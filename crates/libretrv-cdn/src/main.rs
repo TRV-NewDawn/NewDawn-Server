@@ -55,6 +55,20 @@ enum Command {
     },
     /// Remove a build and the files that no other build has.
     Remove { build: String },
+    /// Put a compressed copy beside each file that gets smaller by it, for smaller downloads.
+    Pack {
+        /// One build; all of them when absent.
+        build: Option<String>,
+    },
+    /// Say which builds and files would go when only some builds are kept.
+    Clean {
+        /// A build to keep; give it once for each.
+        #[arg(long, value_name = "BUILD", required = true)]
+        keep: Vec<String>,
+        /// Delete what it names. It cannot be undone.
+        #[arg(long)]
+        delete: bool,
+    },
 }
 
 fn main() -> ExitCode {
@@ -105,6 +119,33 @@ fn run(cli: Cli) -> Result<ExitCode> {
         }
         Command::Remove { build } => {
             println!("{build} removed, with {} files", store.remove(&build)?);
+        }
+        Command::Pack { build } => {
+            let packed = store.pack(build.as_deref())?;
+            println!(
+                "{} of {} files have a compressed copy: {} in place of {}",
+                packed.files,
+                packed.of,
+                mib(packed.bytes),
+                mib(packed.from)
+            );
+        }
+        Command::Clean { keep, delete } => {
+            let waste = store.waste(&keep)?;
+            for name in &waste.kept {
+                println!("stays: {name}");
+            }
+            for name in &waste.builds {
+                println!("goes: {name}");
+            }
+            let (files, size) = (waste.files.len(), mib(waste.bytes));
+            println!("goes: {files} files that no kept build has, {size}");
+            if delete {
+                store.clean(&waste)?;
+                println!("deleted");
+            } else {
+                println!("nothing is deleted yet; add --delete to do it");
+            }
         }
     }
     Ok(ExitCode::SUCCESS)

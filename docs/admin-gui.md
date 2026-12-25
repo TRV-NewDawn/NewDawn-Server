@@ -86,6 +86,7 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | Players | List | Everyone, in or out, or only those in now, banned, new or long away: `account.list`, `account.reclaim_names` |
 | | Bans and mutes | Every ban, mute and trade block in force, who made it, and a button that ends it: `sanctions.list`, `sanctions.lift` |
 | | Spam reports | `reports.list`, `reports.resolve` |
+| | Bug reports | What players sent from the launcher: `bugs.list`, `bugs.show`, `bugs.set` (open, fixed or closed, and an answer that the player reads), `bugs.delete` |
 | | Watch | `watch.list` (what players' clients did that a fair one does not), `watch.gains` (the largest gains of an item from play) |
 | | Trades | `trade.list`, `trade.history`, `market.list`, `market.cancel` |
 | One player | Summary | `account.record`, `account.about`, `player.where`, `world.tp`, `economy.flow` |
@@ -102,7 +103,7 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | | Build | `world.areas`, `world.protect`, `world.unprotect`, `world.place_object`, `world.dungeons`, `world.dungeon_place`, `world.zone`, `world.reset`, `world.regen` |
 | | Creatures | `mob.spawn`, `mob.titan`, `mob.kill`, `mob.despawn`, beside someone who is there |
 | Clubs | | `club.list`, `club.detached`, `club.restore`, `club.purge`; on a club's own page `club.show` and `club.disband` |
-| Access | Sign-ups | `auth.status`, `auth.signup`, `account.pending`, `account.allow_pending`; the setup of sign-up on the account web page: `mail.set`, `mail.test`, `mail.confirm`, `captcha.set`; `auth.two_factor` (whether players may set up 2FA); `mods.banned`, `mods.ban`, `mods.allow` (mods that the launcher keeps out of the game, by their Mods hub id, the SHA-256 of the mod or of a file inside it, or the path that such a file replaces) and `site.discord_app` (the application that players may show they play under), which `/launcher.json` tells the launcher; `site.theme` (the colours of the account site and the launcher); `site.pages` and `site.page_set` (the account site's rules, privacy and terms); `signups.numbers`, by week |
+| Access | Sign-ups | `auth.status`, `auth.signup`, `account.pending`, `account.allow_pending`; the setup of sign-up on the account web page: `mail.set`, `mail.test`, `mail.confirm`, `captcha.set`; `auth.two_factor` (whether players may set up 2FA); `mods.banned`, `mods.ban`, `mods.allow` (mods that the launcher keeps out of the game, by their Mods hub id, the SHA-256 of the mod or of a file inside it, or the path that such a file replaces) `site.discord_app` (the application that players may show they play under) and `site.next_build` (the build that launchers download ahead), which `/launcher.json` tells the launcher; `site.theme` (the colours of the account site and the launcher); `site.pages` and `site.page_set` (the account site's rules, privacy and terms); `signups.numbers`, by week |
 | | Codes | `invite.list`, `invite.create` (the code shown once; an inviter counts its sign-ups as referrals), `invite.revoke` (setup and redeem codes too), `redeem.create` (a code whose claim each of N players redeems once with `/redeem`) |
 | | Blocked addresses | `access.denied`, `access.deny`, `access.undeny` |
 | | Logins | `auth.sessions` (live tickets), `auth.revoke`, `account.allow` |

@@ -48,6 +48,7 @@ mod admins;
 mod api;
 mod auth;
 mod backups;
+mod bugs;
 mod grants;
 mod moderation;
 pub(crate) mod mods;
@@ -1684,6 +1685,10 @@ impl Backend {
             Request::SessionKick(params) => self.kick(actor, params).await,
             Request::ReportsList(params) => self.reports(params).await,
             Request::ReportsResolve(params) => self.resolve(actor, params).await,
+            Request::BugsList(params) => self.bugs(params).await,
+            Request::BugsShow(params) => self.bug(params).await,
+            Request::BugsSet(params) => self.set_bug(actor, params).await,
+            Request::BugsDelete(params) => self.delete_bug(actor, params).await,
             Request::WatchList(params) => self.watch_list(params).await,
             Request::WatchShow(params) => self.watch_show(params).await,
             Request::WatchGains(params) => self.watch_gains(params).await,
@@ -1697,6 +1702,7 @@ impl Backend {
             Request::SitePages => self.site_pages(),
             Request::SiteTheme(params) => self.site_theme(actor, params).await,
             Request::SiteDiscordApp(params) => self.discord_app(actor, params).await,
+            Request::SiteNextBuild(params) => self.next_build(actor, params).await,
             Request::ModsBanned => self.banned_mods(),
             Request::ModsBan(params) => self.ban_mod(actor, params).await,
             Request::ModsAllow(params) => self.allow_mod(actor, params).await,

@@ -290,6 +290,8 @@ pub enum SiteSetting {
     Theme,
     /// The id of the Discord application that the launcher's status is shown under.
     DiscordApp,
+    /// The build that launchers may download ahead, by its name on the file host.
+    NextBuild,
     /// The banned mods, as trvd writes them ([`Moderation::set_banned_mods`]).
     BannedMods,
     /// `"1"` while the gravest actions wait for a second admin ([`crate::Admins::ask_second`],
@@ -343,6 +345,7 @@ impl SiteSetting {
             Self::Terms => "terms",
             Self::Theme => "theme",
             Self::DiscordApp => "discord_app",
+            Self::NextBuild => "next_build",
             Self::BannedMods => "banned_mods",
             Self::SecondAdmin => "second_admin",
         }
@@ -361,6 +364,7 @@ impl SiteSetting {
             Self::Rules | Self::Privacy | Self::Terms => "site.page_set",
             Self::Theme => "site.theme",
             Self::DiscordApp => "site.discord_app",
+            Self::NextBuild => "site.next_build",
             Self::BannedMods => "mods.ban",
             Self::SecondAdmin => "admins.second",
         }
@@ -396,6 +400,7 @@ impl SiteSetting {
             | Self::TwoFactor
             | Self::Theme
             | Self::DiscordApp
+            | Self::NextBuild
             | Self::SecondAdmin => check_text("a site setting", value, SITE_VALUE_MAX),
         }
     }

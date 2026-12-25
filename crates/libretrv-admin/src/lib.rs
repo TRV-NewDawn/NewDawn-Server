@@ -67,8 +67,9 @@ pub use request::{
     MailSetParams, MailTestParams, SetupCodeParams, SignupMode,
 };
 pub use request::{
-    BanParams, BannerParams, DiscordAppParams, KickParams, KickTo, LockParams, ModAllowParams,
-    ModBanParams, MotdParams, MuteChannelName, MuteParams, NoticeParams, ReportResolveParams,
+    BanParams, BannerParams, BugParams, BugSetParams, BugStateName, BugsListParams,
+    DiscordAppParams, KickParams, KickTo, LockParams, ModAllowParams, ModBanParams, MotdParams,
+    MuteChannelName, MuteParams, NextBuildParams, NoticeParams, ReportResolveParams,
     ReportsListParams, SANCTION_MINUTES_MAX, SANCTION_REASON_MAX, SHUTDOWN_SECONDS_DEFAULT,
     SHUTDOWN_SECONDS_MAX, ServerSayParams, ShutdownParams, SitePageParams, SiteThemeParams,
 };

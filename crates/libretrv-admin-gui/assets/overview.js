@@ -38,13 +38,14 @@ function board([all, rooms]) {
 }
 
 async function waiting() {
-  const [state, pending, reports, access, watch, asked] = await Promise.all([
+  const [state, pending, reports, access, watch, asked, bugs] = await Promise.all([
     read('server.state').catch(() => null),
     can('account.pending') ? read('account.pending') : [],
     can('reports.list') ? read('reports.list', { all: false }) : [],
     can('auth.status') ? read('auth.status').catch(() => null) : null,
     can('watch.list') ? read('watch.list', { days: 7, all: false }).catch(() => null) : null,
     can('approvals.list') ? read('approvals.list') : [],
+    can('bugs.list') ? read('bugs.list', { all: false }) : [],
   ]);
   const rows = [];
   if (state && state.shutdown) {
@@ -61,6 +62,7 @@ async function waiting() {
     else if (access.setup.full) rows.push(['wait', 'New players have to wait, as many sign-up codes as allowed were sent', link('#/access', 'Look')]);
   }
   if (reports.length) rows.push(['wait', `${plural(reports.length, 'spam report')} open`, link('#/players/reports', 'Read')]);
+  if (bugs.length) rows.push(['wait', `${plural(bugs.length, 'bug report')} open`, link('#/players/bugs', 'Read')]);
   const odd = watch ? watch.accounts.filter((w) => !w.banned && (w.beside_banned.length || w.signals.some((s) => s.strength === 'strong' || s.strength === 'medium'))) : [];
   if (odd.length) rows.push(['wait', `${plural(odd.length, 'player')} to look at, for what the server saw them do`, link('#/players/watch', 'Look')]);
   return { rows, motd: state && state.motd };
@@ -97,8 +99,8 @@ const DONE = {
   'tower.run': 'Sent @ on a test run', 'world.assign': 'Chose where @ starts', 'world.dungeon_place': 'Placed a dungeon in @', 'world.place_objects': 'Placed objects in @', 'world.remove_objects': 'Removed objects from @',
   'gear.grant': 'Gave @ gear', 'gem.grant': 'Gave @ a gem', 'inventory.grant': 'Gave @ an item', 'inventory.remove': 'Took an item from @', 'invite.create': 'Made an invite code',
   'invite.revoke': 'Revoked a code', 'level.set': 'Set a class level of @', 'mastery.grant': 'Gave @ mastery', 'mastery.set': 'Set the mastery of @', 'mob.spawn': 'Spawned creatures beside @',
-  'redeem.create': 'Made a redeem code', 'redeem.use': '@ redeemed a code', 'reports.resolve': 'Closed a spam report', 'watch.review': 'Reviewed what was seen of @', 'server.backup': 'Backed up the server', 'backups.open': 'Downloaded a backup', 'server.lock': 'Switched the login lock',
-  'server.motd': 'Changed the message of the day', 'server.notice': 'Changed the notice on the account page', 'site.page_set': 'Changed the rules, privacy or terms page', 'site.theme': 'Changed the theme', 'site.discord_app': 'Changed the Discord status of the launcher', 'mods.ban': 'Banned a mod', 'mods.allow': 'Allowed a banned mod again', 'bench.set': 'Ran a load test', 'bench.stop': 'Stopped the load test', 'server.banner': 'Changed the launcher\'s banner', 'server.reload': 'Reloaded the settings', 'server.say': 'Said something in chat', 'server.shutdown': 'Set or called off a shutdown', 'session.kick': 'Kicked @',
+  'redeem.create': 'Made a redeem code', 'redeem.use': '@ redeemed a code', 'reports.resolve': 'Closed a spam report', 'bugs.set': 'Answered a bug report', 'bugs.delete': 'Deleted a bug report', 'watch.review': 'Reviewed what was seen of @', 'server.backup': 'Backed up the server', 'backups.open': 'Downloaded a backup', 'server.lock': 'Switched the login lock',
+  'server.motd': 'Changed the message of the day', 'server.notice': 'Changed the notice on the account page', 'site.page_set': 'Changed the rules, privacy or terms page', 'site.theme': 'Changed the theme', 'site.discord_app': 'Changed the Discord status of the launcher', 'site.next_build': 'Changed the build that players download ahead', 'mods.ban': 'Banned a mod', 'mods.allow': 'Allowed a banned mod again', 'bench.set': 'Ran a load test', 'bench.stop': 'Stopped the load test', 'server.banner': 'Changed the launcher\'s banner', 'server.reload': 'Reloaded the settings', 'server.say': 'Said something in chat', 'server.shutdown': 'Set or called off a shutdown', 'session.kick': 'Kicked @',
   'store.grant': 'Gave @ a store product', 'titles.grant': 'Changed the titles of @', 'wallet.grant': 'Changed the wallet of @', 'world.create': 'Made the world @', 'world.delete': 'Removed the world @',
   'world.protect': 'Protected an area of @', 'world.unprotect': 'Unprotected an area of @', 'world.pvp': 'Switched PvP in @', 'world.protection': 'Switched protection in @', 'world.regenerate': 'Made the ground of @ anew',
   'world.reset': 'Discarded the block edits of @', 'world.tp': 'Moved @ to another place', 'xp.grant': 'Gave @ experience',
