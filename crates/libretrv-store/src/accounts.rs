@@ -223,7 +223,7 @@ pub(crate) fn choose_name_in(
     if load(conn, id)?.display_name.is_some() {
         return Ok(Err(NameRefusal::Named));
     }
-    if taken_by_another(conn, id, name)? {
+    if taken_by_another(conn, id, name)? || held_for_another(conn, id, name)? {
         return Ok(Err(NameRefusal::Taken));
     }
     conn.execute(
@@ -241,6 +241,31 @@ fn taken_by_another(conn: &Connection, id: AccountId, name: &str) -> Result<bool
         params![name, id],
         |row| row.get(0),
     )?)
+}
+
+/// How long a player waits between renames on the account page, and how long nobody else gets the
+/// name it gave up.
+pub const NAME_HELD: time::Duration = time::Duration::days(30);
+
+/// Whether an account other than `id` had `name` until less than [`NAME_HELD`] ago.
+fn held_for_another(conn: &Connection, id: AccountId, name: &str) -> Result<bool> {
+    Ok(conn.query_row(
+        "SELECT EXISTS (SELECT 1 FROM past_names
+             WHERE lower(name) = lower(?1) AND account_id <> ?2 AND until > ?3)",
+        params![name, id, Ts(ts::now() - NAME_HELD)],
+        |row| row.get(0),
+    )?)
+}
+
+/// When `id` may rename itself on the account page again; `None` when it may now.
+fn next_rename(conn: &Connection, id: AccountId) -> Result<Option<OffsetDateTime>> {
+    let last: Option<Ts> = conn.query_row(
+        "SELECT max(until) FROM past_names WHERE account_id = ?1 AND on_page = 1",
+        [id],
+        |row| row.get(0),
+    )?;
+    let next = last.map(|last| last.0 + NAME_HELD);
+    Ok(next.filter(|next| *next > ts::now()))
 }
 
 /// How a rename came, for its audit note. The names themselves are not noted.
@@ -270,8 +295,19 @@ pub(crate) fn rename_in(
         return Ok(Err(refusal));
     }
     let account = load(conn, id)?;
-    if account.display_name.as_deref() == Some(name) || taken_by_another(conn, id, name)? {
+    let held = by != RenameBy::Admin && held_for_another(conn, id, name)?;
+    if account.display_name.as_deref() == Some(name) || held || taken_by_another(conn, id, name)? {
         return Ok(Err(NameRefusal::Taken));
+    }
+    let on_page = by == RenameBy::Page;
+    if on_page && !account.rename_due && next_rename(conn, id)?.is_some() {
+        return Ok(Err(NameRefusal::TooSoon));
+    }
+    if let Some(before) = &account.display_name {
+        conn.execute(
+            "INSERT INTO past_names (account_id, name, until, on_page) VALUES (?1, ?2, ?3, ?4)",
+            params![id, before, Ts(ts::now()), on_page],
+        )?;
     }
     conn.execute(
         "UPDATE accounts SET display_name = ?2, rename_due = 0 WHERE id = ?1",
@@ -304,6 +340,9 @@ pub enum NameRefusal {
     /// The account has a name already.
     #[error("the account has a name")]
     Named,
+    /// The player renamed itself on the account page less than [`NAME_HELD`] ago.
+    #[error("the account was renamed less than 30 days ago")]
+    TooSoon,
     /// The word list refuses it (trvd checks it before the store, `libretrv_world::words`).
     #[error("the name is not appropriate")]
     Inappropriate,
@@ -380,7 +419,14 @@ impl Accounts<'_> {
 
     /// Whether an account holds `name`, letter case aside.
     pub fn is_name_taken(&self, name: &str) -> Result<bool> {
-        taken_by_another(&self.store.conn, AccountId(0), name)
+        let conn = &self.store.conn;
+        Ok(taken_by_another(conn, AccountId(0), name)?
+            || held_for_another(conn, AccountId(0), name)?)
+    }
+
+    /// When `id` may rename itself on the account page again; `None` when it may now.
+    pub fn next_rename(&self, id: AccountId) -> Result<Option<OffsetDateTime>> {
+        next_rename(&self.store.conn, id)
     }
 
     /// Gives `id`, an account without a display name, the name its player chose in game at its

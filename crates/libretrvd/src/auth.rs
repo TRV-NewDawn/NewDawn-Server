@@ -895,7 +895,7 @@ pub(crate) fn name_refusal_text(refusal: libretrv_store::NameRefusal) -> &'stati
         NameRefusal::InvalidCharacter => "$Name_InvalidCharacter",
         NameRefusal::Taken => "$PlayerName_ErrorDuplicate",
         NameRefusal::Inappropriate => "$PlayerName_ErrorInappropriate",
-        NameRefusal::Named => "$PlayerName_ErrorUnknown",
+        NameRefusal::Named | NameRefusal::TooSoon => "$PlayerName_ErrorUnknown",
     }
 }
 

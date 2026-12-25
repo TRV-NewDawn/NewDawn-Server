@@ -159,6 +159,10 @@ fn overview(
     Ok(Overview {
         now,
         account: id,
+        next_rename: store
+            .accounts()
+            .next_rename(id)?
+            .filter(|_| !account.rename_due),
         name: account.display_name,
         login_name: login.login_name,
         email: store.auth().email(id)?,
