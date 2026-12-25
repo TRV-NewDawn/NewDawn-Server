@@ -27,6 +27,7 @@ function tabs(current) {
     ['', 'Puppets', can('puppet.list')],
     ['/creatures', 'Creatures', ['mob.spawn', 'mob.titan', 'mob.despawn', 'mob.kill'].some(can)],
     ['/tower', 'Shadow Tower', can('tower.run')],
+    ['/load', 'Load test', can('bench.show')],
   ].filter(([, , served]) => served).map(([path, label]) => ({ href: `#/tools${path}`, label, current: path === current }));
 }
 
@@ -288,8 +289,59 @@ function roomPart(room, index) {
     portals.length ? portalTable(portals) : null);
 }
 
+// ----- the load test -----------------------------------------------------------------------
+
+const DOING = { mix: 'A mix of all', walk: 'Walk near the spawn', fight: 'Fight', roam: 'Roam far out' };
+const VERDICTS = { smooth: 'Smooth, players notice nothing', strained: 'Strained, it keeps up with little to spare', overloaded: 'Overloaded, moves come late or are lost' };
+
+function measured(w) {
+  const ms = (value) => (value === null || value === undefined ? undefined : `${number(value, 1)} ms`);
+  return facts([
+    ['Verdict', w.verdict === 'smooth' ? VERDICTS.smooth : tag(VERDICTS[w.verdict] || w.verdict, w.verdict === 'overloaded' ? 'bad' : 'wait')],
+    ['Measured over', plural(Math.round(w.seconds), 'second')],
+    ['Players in the world', number(w.players)], ['Creatures', `${number(w.mobs)}, ${number(w.mobs_awake)} of them awake`],
+    ['The server\'s processor time', `${number(w.cpu_percent, 1)}% of one core`], ['The world\'s own thread', `${number(w.world_thread_percent, 1)}% busy`],
+    ['One step of the world', ms(w.think_p99_ms)], ['Steps that began late', `${number(w.late_percent, 1)}%`],
+    ['A move reaches another player in', ms(w.relay_p50_ms)], ['The slowest moves', ms(w.relay_p99_ms)],
+    ['Sent to the test players', `${number(w.sent_kb_s, 1)} KB a second`], ['Dropped', number(w.dropped)], ['Memory', `${number(w.memory_mb)} MB`],
+  ]);
+}
+
+function loadPage() {
+  const LONGEST = META.limits.bench_players_max;
+  return page({ title: 'Test tools', lead: LEAD, tabs: tabs('/load'), actions: [refreshButton()] },
+    section({ title: 'Load test', text: 'Fills a world with players the server runs itself, to see how many it bears. Real players may see them, and a busy world is a poor place to test.' },
+      load(() => read('bench.show', {}), (now) => {
+        const runs = now.world !== null && now.world !== undefined;
+        return stack(
+          runs ? facts([
+            ['World', link(`#/worlds/${now.world}`, now.world_name || `World ${now.world}`)], ['Test players', `${number(now.players)} of ${number(now.wanted)}`],
+            ['Doing', DOING[now.activity] || words(now.activity)], ['Seen by players', now.hidden ? 'No' : 'Yes'],
+            ['Stops by itself in', plural(Math.ceil(now.seconds_left / 60), 'minute')], ['Trouble', now.trouble ? sentence(now.trouble) : undefined],
+          ]) : empty('No load test runs.'),
+          runs && !now.window ? el('p', { class: 'aside' }, now.settling ? `The players settle in first. Look again in ${plural(now.settling, 'second')}.` : 'Nothing is measured yet. Look again in a moment.') : null,
+          now.window ? measured(now.window) : null,
+          runs ? quick({ title: 'Stop the test', method: 'bench.stop', fixed: {}, done: () => 'The test players leave.', then: refresh }) : null,
+          actions(runs ? {
+            title: 'Change how many', method: 'bench.set', submit: 'Change it', text: 'More players come, or some leave.',
+            fields: [{ name: 'players', label: 'Test players', type: 'int', value: now.wanted, min: 1, max: LONGEST }],
+            done: () => 'Told it. Look again in a moment.', then: refresh,
+          } : {
+            title: 'Start a load test', method: 'bench.set', submit: 'Start it', open: true, text: 'What the test players earn is wiped when it stops.',
+            fields: [
+              { name: 'world', type: 'world' },
+              { name: 'players', label: 'Test players', type: 'int', value: 16, min: 1, max: LONGEST },
+              { name: 'activity', label: 'What they do', type: 'select', options: Object.entries(DOING), value: 'mix' },
+              { name: 'hidden', label: 'Keep them out of players\' sight', type: 'bool' },
+              { name: 'minutes', label: 'Stop after minutes', type: 'int', value: 30, min: 1, max: 240 },
+            ],
+            done: () => 'The test players come in.', then: refresh,
+          }));
+      }, { lines: 4 })));
+}
+
 function toolsPage({ part = '' }) {
-  const draw = { '': puppetList, creatures: creaturePage, tower: towerPage }[part];
+  const draw = { '': puppetList, creatures: creaturePage, tower: towerPage, load: loadPage }[part];
   return draw ? draw() : page({ title: 'Test tools', lead: LEAD, tabs: tabs(part) }, empty('Nothing lives at this address.', link('#/tools', 'Back to the test tools')));
 }
 
@@ -299,6 +351,7 @@ const TOOLS = { href: '#/tools', where: 'Test tools, puppets' };
 const BEASTS = { href: '#/tools/creatures', where: 'Test tools, creatures' };
 
 export const places = [
+  { title: 'Load test', words: 'benchmark bench stress capacity how many players performance', method: 'bench.show', href: '#/tools/load', where: 'Test tools, Load test' },
   { title: 'Puppets', words: 'bot fake npc test player stand in', method: 'puppet.list', ...TOOLS },
   { title: 'Add a puppet', words: 'bot fake test player create', method: 'puppet.add', ...TOOLS },
   { title: 'See how a puppet does', words: 'bot status health position', method: 'puppet.status', ...TOOLS },
