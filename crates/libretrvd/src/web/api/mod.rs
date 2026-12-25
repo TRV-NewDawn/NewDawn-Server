@@ -4,6 +4,7 @@
 mod device;
 mod docs;
 mod feed;
+pub(super) mod live;
 mod oauth;
 mod private;
 mod public;
@@ -18,6 +19,7 @@ use libretrv_admin::http::{Cache, Method, Request, Response};
 use libretrv_admin::{ApiPart, ApiScope};
 use libretrv_store::AccountId;
 use libretrv_store::auth::digest;
+pub(crate) use live::{Live, serve as serve_live};
 pub(crate) use oauth::made;
 pub(super) use public::{news, post};
 use serde_json::{Value, json};

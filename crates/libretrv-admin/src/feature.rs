@@ -155,6 +155,9 @@ features! {
     /// The addresses of other programs that are told of events.
     Webhooks, "webhooks", "Webhooks",
         "Tells other programs, such as a Discord channel, what happens on the server.", [];
+    /// The public events as they happen.
+    LiveFeed, "live_feed", "Live feed",
+        "Other sites and programs can listen to rare drops, contests and the server's state as they happen.", [Need::Api];
 }
 
 impl Feature {
@@ -188,6 +191,7 @@ impl Feature {
                 "webhook.delete",
             ],
             Self::NameChange
+            | Self::LiveFeed
             | Self::Devices
             | Self::DeviceMails
             | Self::DataDownload

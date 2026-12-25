@@ -2,7 +2,7 @@
 //! drops and the server's own state. The audit log says who did what for the admins; this says what happened, for
 //! those who follow it.
 
-use rusqlite::{Connection, Row, params};
+use rusqlite::{Connection, OptionalExtension, Row, params};
 use serde_json::{Value, json};
 use time::{Duration, OffsetDateTime};
 
@@ -303,6 +303,13 @@ impl Events<'_> {
         )?;
         let events = read.query_map(params![account, listed(own), limit], event_from_row)?;
         Ok(events.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The last event that happened until `at`; 0 without one.
+    pub fn last_until(&self, at: OffsetDateTime) -> Result<i64> {
+        let sql = "SELECT id FROM events WHERE at <= ?1 ORDER BY id DESC LIMIT 1";
+        let last = self.store.conn.query_row(sql, [Ts(at)], |row| row.get(0));
+        Ok(last.optional()?.unwrap_or(0))
     }
 
     /// The kind of the last event of `kinds`.

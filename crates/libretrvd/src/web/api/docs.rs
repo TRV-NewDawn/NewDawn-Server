@@ -6,13 +6,13 @@ use serde_json::Value;
 
 use super::{
     AUTHORIZE, DEVICE, METADATA, PRIVATE_PER_MINUTE, PUBLIC_PER_MINUTE, REVOKE,
-    SEARCHES_PER_MINUTE, TOKEN, device,
+    SEARCHES_PER_MINUTE, TOKEN, device, live,
 };
 use crate::server::Shared;
 use crate::web::page::{self, escape};
 
 /// What anyone may read.
-const PUBLIC: [(&str, &str); 22] = [
+const PUBLIC: [(&str, &str); 23] = [
     (
         "/api/v1/status",
         "The server's name, build and players online",
@@ -84,6 +84,10 @@ const PUBLIC: [(&str, &str); 22] = [
         "The news and patch notes, the newest first; takes page and per_page",
     ),
     ("/api/v1/news/{id}", "One of those with its whole text"),
+    (
+        live::PATH,
+        "Rare drops, contests won and the server's state as they happen, as server-sent events; takes kinds",
+    ),
     ("/api/v1/scopes", "What an app may ask a player for"),
     ("/api/v1/openapi.json", "All of this as OpenAPI"),
 ];
@@ -127,6 +131,9 @@ fn on(shared: &Shared, path: &str) -> bool {
         ApiPart::Own(scope) => path == address(scope),
     };
     if path.starts_with("/api/v1/news") && !crate::web::open::shown(shared, "/news") {
+        return false;
+    }
+    if path == live::PATH && !live::on(shared) {
         return false;
     }
     ApiPart::all().all(|part| !needs(part) || shared.api_part_on(part))

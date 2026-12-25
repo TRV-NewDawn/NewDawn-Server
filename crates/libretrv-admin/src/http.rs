@@ -342,8 +342,8 @@ impl Response {
 
     /// The head of an answer whose body has `length` bytes, with the headers every answer carries:
     /// its caching, no sniffing, no referrer, no framing, the content security policy and the
-    /// connection's close.
-    pub fn head(&self, length: u64) -> Vec<u8> {
+    /// connection's close. Without a length the body ends with the connection.
+    pub fn head(&self, length: impl Into<Option<u64>>) -> Vec<u8> {
         let mut head = format!(
             "HTTP/1.1 {} {}\r\nContent-Type: {}\r\n\
              Cache-Control: {}\r\nX-Content-Type-Options: nosniff\r\n\
@@ -361,7 +361,9 @@ impl Response {
             self.policy,
         );
         // These two have no body, and so no length.
-        if !matches!(self.status, 204 | 304) {
+        if let Some(length) = length.into()
+            && !matches!(self.status, 204 | 304)
+        {
             head.push_str(&format!("Content-Length: {length}\r\n"));
         }
         for (name, value) in &self.headers {
