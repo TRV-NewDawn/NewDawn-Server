@@ -4,6 +4,7 @@
 pub(crate) mod admin;
 pub(crate) mod auth;
 pub(crate) mod broadcasts;
+pub(crate) mod captcha;
 pub(crate) mod chat;
 pub(crate) mod chat_moderation;
 pub(crate) mod chat_spam;
@@ -17,6 +18,7 @@ pub(crate) mod friends;
 pub(crate) mod identity;
 pub(crate) mod kx;
 pub mod logging;
+pub(crate) mod mail;
 pub mod moderation;
 pub(crate) mod net;
 pub mod notify;

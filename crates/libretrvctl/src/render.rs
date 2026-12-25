@@ -852,8 +852,8 @@ pub(crate) fn auth_status(
     let place = match (status.signup.as_str(), status.web_signup) {
         ("off", _) => "",
         ("open", true) => " on the web page",
-        (_, true) => " in game or on the web page",
-        (_, false) => " in game",
+        (_, true) if status.setup.joins => " in game or on the web page",
+        _ => " in game",
     };
     writeln!(
         out,
@@ -866,7 +866,42 @@ pub(crate) fn auth_status(
         status.logins,
         status.awaiting,
         status.live_tickets
+    )?;
+    let setup = &status.setup;
+    let mail = match &setup.mail {
+        None => "none; the web page makes no accounts without one (auth mail set)".to_owned(),
+        Some(mail) => {
+            let proof = match &setup.testing {
+                _ if setup.mail_proven => "proven".to_owned(),
+                Some(to) => format!("a test went to {}: auth mail confirm CODE", clean(to)),
+                None => "not proven yet: auth mail test ADDRESS".to_owned(),
+            };
+            let (host, from) = (clean(&mail.host), clean(&mail.from));
+            format!("{host}:{} as {from}, {proof}", mail.port)
+        }
+    };
+    let check = if setup.captcha.is_some() { "on" } else { "off" };
+    writeln!(
+        out,
+        "web page {}, new accounts there {}; mail server {mail}; human check {check}",
+        if status.web_signup { "on" } else { "off" },
+        match (setup.joins, setup.full) {
+            (true, true) => "paused: the most codes for now are sent",
+            (true, false) => "on",
+            (false, _) => "off",
+        }
     )
+}
+
+/// `account email`.
+pub(crate) fn account_email(
+    out: &mut dyn Write,
+    email: &libretrv_admin::results::AccountEmail,
+) -> io::Result<()> {
+    match &email.email {
+        Some(address) => writeln!(out, "account {}: {}", email.account, clean(address)),
+        None => writeln!(out, "account {} has no email address", email.account),
+    }
 }
 
 /// `invite create`, `redeem create`, `account setup-code`, `account password-reset`.
@@ -2347,6 +2382,10 @@ mod tests {
                 signup: mode.into(),
                 approval: false,
                 web_signup,
+                setup: libretrv_admin::results::SignupSetup {
+                    joins: web_signup && mode != "off",
+                    ..Default::default()
+                },
                 switched: Vec::new(),
                 key_exchange: "off".into(),
                 logins: 0,

@@ -213,7 +213,53 @@ pub struct TicketInfo {
     pub first_used_at: Option<Timestamp>,
 }
 
-/// Result of `auth.status` and `auth.signup`.
+/// The mail server of `mail.set`, as `auth.status` shows it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MailServerInfo {
+    /// Its host name.
+    pub host: String,
+    /// Its port.
+    pub port: u16,
+    /// How the connection is kept private.
+    pub security: crate::MailSecurity,
+    /// The user name trvd signs in with.
+    pub username: Option<String>,
+    /// Whether trvd keeps a password for it.
+    pub password: bool,
+    /// The address the mail is from.
+    pub from: String,
+}
+
+/// What the web page needs to sign players up, and how far it is set up.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignupSetup {
+    /// The mail server that sends the codes.
+    pub mail: Option<MailServerInfo>,
+    /// Whether an admin typed back a code sent through it (`mail.confirm`).
+    pub mail_proven: bool,
+    /// The address of the test mail whose code is still to be typed back.
+    pub testing: Option<String>,
+    /// The site key of the human check; none asked without it.
+    pub captcha: Option<String>,
+    /// The web page's host name (`auth.public_url`), which the human check's widget must allow.
+    pub host: Option<String>,
+    /// Whether the page makes new accounts now.
+    pub joins: bool,
+    /// Whether the page sent the most codes it may for the hour or the day.
+    pub full: bool,
+}
+
+/// Result of `account.email`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AccountEmail {
+    /// The account.
+    pub account: AccountId,
+    /// The address its owner proved; none for an account made in the game.
+    pub email: Option<String>,
+}
+
+/// Result of `auth.status`, `auth.signup`, `mail.set`, `mail.test`, `mail.confirm` and
+/// `captcha.set`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthStatus {
     /// `glyph` or `libre`.
@@ -222,11 +268,14 @@ pub struct AuthStatus {
     pub signup: String,
     /// Whether a new sign-up waits for approval, as in force.
     pub approval: bool,
-    /// Whether trvd's web page takes sign-ups (`auth.web_signup`); an open sign-up is then on that
-    /// page alone, not in the game's login window.
+    /// Whether trvd's web page is on (`auth.web_signup`): it takes codes, and new accounts once
+    /// [`SignupSetup::joins`]. An open sign-up is on that page alone.
     #[serde(default)]
     pub web_signup: bool,
-    /// The settings an admin switched over trvd.yaml's (`signup`, `approval`).
+    /// What the page needs to make new accounts.
+    #[serde(default)]
+    pub setup: SignupSetup,
+    /// The settings an admin switched over trvd.yaml's (`signup`, `approval`, `web`).
     #[serde(default)]
     pub switched: Vec<String>,
     /// `off`, `allow` or `require`.

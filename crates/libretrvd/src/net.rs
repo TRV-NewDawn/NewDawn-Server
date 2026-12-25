@@ -384,14 +384,14 @@ impl Decoder for OwnedFrameDecoder {
 /// Addresses a [`PerAddress`] remembers at most; past that the oldest are forgotten.
 const ADDRESSES_KEPT: usize = 4096;
 
-/// Counts of recent events per address, over a sliding window.
-pub(crate) struct PerAddress {
+/// Counts of recent events per address (or another key), over a sliding window.
+pub(crate) struct PerAddress<K = IpAddr> {
     window: Duration,
     max: usize,
-    seen: Mutex<HashMap<IpAddr, VecDeque<Instant>>>,
+    seen: Mutex<HashMap<K, VecDeque<Instant>>>,
 }
 
-impl PerAddress {
+impl<K: Copy + Eq + std::hash::Hash> PerAddress<K> {
     pub(crate) fn new(window: Duration, max: usize) -> Self {
         Self {
             window,
@@ -401,7 +401,7 @@ impl PerAddress {
     }
 
     /// Whether `ip` reached its limit at `now`.
-    pub(crate) fn full(&self, ip: IpAddr, now: Instant) -> bool {
+    pub(crate) fn full(&self, ip: K, now: Instant) -> bool {
         let mut seen = lock(&self.seen);
         let Some(times) = seen.get_mut(&ip) else {
             return false;
@@ -416,7 +416,7 @@ impl PerAddress {
     }
 
     /// Notes an event of `ip` at `now`.
-    pub(crate) fn note(&self, ip: IpAddr, now: Instant) {
+    pub(crate) fn note(&self, ip: K, now: Instant) {
         let mut seen = lock(&self.seen);
         if seen.len() >= ADDRESSES_KEPT && !seen.contains_key(&ip) {
             let window = self.window;

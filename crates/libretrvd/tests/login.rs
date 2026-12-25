@@ -612,6 +612,7 @@ async fn libre_harness() -> Harness {
             login_name: "Newbie",
             password_hash: hash,
             code: None,
+            email: None,
             admission: Admission {
                 open: true,
                 invites: true,

@@ -134,6 +134,7 @@ button.quiet:hover { background: var(--panel); border-color: var(--ink-2); }
 .change summary:hover { background: var(--panel); border-color: var(--ink-2); }
 .danger .change summary { border-color: var(--bad-text); color: var(--bad-text); }
 .change[open] summary { margin-bottom: 18px; background: var(--panel); }
+form + .change { margin-top: 12px; }
 .change .cancel, .change[open] .do { display: none; }
 .change[open] .cancel { display: inline; }
 

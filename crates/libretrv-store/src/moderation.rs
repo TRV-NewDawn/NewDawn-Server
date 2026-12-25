@@ -7,6 +7,7 @@ use std::fmt;
 
 use rusqlite::{Connection, OptionalExtension, params};
 use time::OffsetDateTime;
+use zeroize::Zeroizing;
 
 use crate::Store;
 use crate::audit::{self, Actor};
@@ -258,7 +259,36 @@ pub enum SiteSetting {
     Banner,
     /// The page that the launcher's banner opens.
     BannerLink,
+    /// The mail server that sends the site's codes, as trvd writes it.
+    MailServer,
+    /// `"1"` once an admin typed back the code of a test mail sent through that server.
+    MailProven,
+    /// The site key of the sign-up page's human check.
+    CaptchaKey,
+    /// Whether the account page signs up, `"1"` or `"0"`, over trvd.yaml's `auth.web_signup`.
+    WebSignup,
 }
+
+/// A secret of the site settings. No list, log or export holds its value.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SiteSecret {
+    /// The password at the mail server.
+    MailPassword,
+    /// The secret key of the human check.
+    CaptchaSecret,
+}
+
+impl SiteSecret {
+    fn name(self) -> &'static str {
+        match self {
+            Self::MailPassword => "mail_password",
+            Self::CaptchaSecret => "captcha_secret",
+        }
+    }
+}
+
+/// The longest value of the other site settings.
+const SITE_VALUE_MAX: usize = 2000;
 
 /// The longest [`SiteSetting::Banner`] and [`SiteSetting::BannerLink`].
 pub const ADDRESS_MAX: usize = 300;
@@ -269,6 +299,10 @@ impl SiteSetting {
             Self::Notice => "notice",
             Self::Banner => "banner",
             Self::BannerLink => "banner_link",
+            Self::MailServer => "mail_server",
+            Self::MailProven => "mail_proven",
+            Self::CaptchaKey => "captcha_key",
+            Self::WebSignup => "web_signup",
         }
     }
 
@@ -276,6 +310,10 @@ impl SiteSetting {
         match self {
             Self::Notice => "server.notice",
             Self::Banner | Self::BannerLink => "server.banner",
+            Self::MailServer => "mail.set",
+            Self::MailProven => "mail.confirm",
+            Self::CaptchaKey => "captcha.set",
+            Self::WebSignup => "auth.signup_web",
         }
     }
 
@@ -295,6 +333,9 @@ impl SiteSetting {
                     return Err(StoreError::InvalidInput(why.to_owned()));
                 }
                 check_text("a banner's address", value, ADDRESS_MAX)
+            }
+            Self::MailServer | Self::MailProven | Self::CaptchaKey | Self::WebSignup => {
+                check_text("a site setting", value, SITE_VALUE_MAX)
             }
         }
     }
@@ -908,12 +949,30 @@ impl Moderation<'_> {
         Ok(value)
     }
 
+    /// A secret of the site settings.
+    pub fn site_secret(&mut self, secret: SiteSecret) -> Result<Option<Zeroizing<String>>> {
+        let sql = "SELECT value FROM site_secrets WHERE name = ?1";
+        let read = |row: &rusqlite::Row<'_>| Ok(Zeroizing::new(row.get(0)?));
+        let conn = &self.store.conn;
+        Ok(conn.query_row(sql, [secret.name()], read).optional()?)
+    }
+
     /// Sets each of `settings` to its value, or clears it with `None`, all at once; audited once,
     /// as the first one's action (the note says set or cleared, never the text).
     pub fn set_site_settings(
         &mut self,
         actor: Actor,
         settings: &[(SiteSetting, Option<&str>)],
+    ) -> Result<()> {
+        self.set_site(actor, settings, &[])
+    }
+
+    /// [`Moderation::set_site_settings`], with `secrets` in the same transaction.
+    pub fn set_site(
+        &mut self,
+        actor: Actor,
+        settings: &[(SiteSetting, Option<&str>)],
+        secrets: &[(SiteSecret, Option<&str>)],
     ) -> Result<()> {
         for (setting, value) in settings {
             value.map_or(Ok(()), |value| setting.check(value))?;
@@ -930,6 +989,16 @@ impl Moderation<'_> {
                     "DELETE FROM site_settings WHERE name = ?1",
                     [setting.name()],
                 )?,
+            };
+        }
+        for (secret, value) in secrets {
+            match value {
+                Some(value) => tx.execute(
+                    "INSERT INTO site_secrets (name, value, set_at) VALUES (?1, ?2, ?3)
+                     ON CONFLICT (name) DO UPDATE SET value = ?2, set_at = ?3",
+                    params![secret.name(), value, Ts(ts::now())],
+                )?,
+                None => tx.execute("DELETE FROM site_secrets WHERE name = ?1", [secret.name()])?,
             };
         }
         if let Some((setting, value)) = settings.first() {
@@ -1004,6 +1073,20 @@ mod tests {
                 .unwrap(),
             1
         );
+
+        let set = |store: &mut Store, value, password| {
+            let settings = [(SiteSetting::MailServer, value)];
+            let secrets = [(SiteSecret::MailPassword, password)];
+            (store.moderation()).set_site(admin, &settings, &secrets)
+        };
+        set(&mut store, Some("{}"), Some("zq-secret")).unwrap();
+        let kept = store.moderation().site_secret(SiteSecret::MailPassword);
+        assert_eq!(kept.unwrap().unwrap().as_str(), "zq-secret");
+        let row = &store.audit().tail(1, Some("mail.set")).unwrap()[0];
+        assert_eq!(row.note.as_deref(), Some("set"));
+        set(&mut store, None, None).unwrap();
+        let kept = store.moderation().site_secret(SiteSecret::MailPassword);
+        assert!(kept.unwrap().is_none());
 
         let note = store
             .moderation()

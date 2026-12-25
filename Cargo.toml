@@ -55,6 +55,12 @@ rsa = { version = "0.10", features = ["pkcs1v15"] }
 # the ground threads' priority (libretrv-world::ground_pool), a safe wrapper of the system calls
 rustix = { version = "1.1", default-features = false, features = ["std", "process", "thread"] }
 
+# trvd's mail (the web page's codes) and its question to Cloudflare about the human check, over
+# rustls with aws-lc-rs, for its post-quantum key exchange, and Mozilla's roots
+lettre = { version = "0.11", default-features = false, features = ["builder", "smtp-transport", "rustls", "aws-lc-rs", "webpki-roots"] }
+rustls = { version = "0.23", default-features = false, features = ["prefer-post-quantum", "std", "tls12"] }
+ureq = { version = "3.6", default-features = false }
+
 # networking and session tokens
 ipnet = { version = "2.12", features = ["serde"] }
 getrandom = "0.4"

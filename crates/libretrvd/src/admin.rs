@@ -50,6 +50,7 @@ mod moderation;
 mod names;
 mod operations;
 mod renames;
+mod site;
 
 /// How many matches `item.search` returns when it is not told (`libretrv_admin::ITEM_SEARCH_MAX`
 /// at most).
@@ -1651,6 +1652,11 @@ impl Backend {
             Request::AccountReclaimNames(params) => self.reclaim_names(actor, params).await,
             Request::AuthStatus => self.auth_status().await,
             Request::AuthSignup(params) => self.auth_signup(actor, params).await,
+            Request::MailSet(params) => self.mail_set(actor, params).await,
+            Request::MailTest(params) => self.mail_test(actor, params).await,
+            Request::MailConfirm(params) => self.mail_confirm(actor, params).await,
+            Request::CaptchaSet(params) => self.captcha_set(actor, params).await,
+            Request::AccountEmail(params) => self.account_email(params).await,
             Request::AuthSessions(params) => self.auth_sessions(params).await,
             Request::InviteCreate(params) => self.invite_create(actor, params).await,
             Request::InviteList => self.invite_list().await,

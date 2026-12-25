@@ -45,13 +45,13 @@ use serde_json::Value;
 pub use cli::Cli;
 use cli::{
     AccountCommand, AdventuresCommand, AuditCommand, AuthCommand, BadgesCommand, BoardsCommand,
-    ChallengeCommand, ClaimsCommand, ClubCommand, CollectionCommand, Command, CornerstoneCommand,
-    CraftingCommand, DailyCommand, DungeonCommand, GardenCommand, GearCommand, GemCommand,
-    GoldenThreadCommand, ImportCommand, IncludeArg, InviteCommand, ItemCommand, LevelCommand,
-    ListingStateArg, MarketCommand, MasteryCommand, MetricsCommand, MobCommand, ModCommand,
-    MuteChannelArg, OnOff, PuppetCommand, PvpCommand, RedeemCommand, RestedCommand, ServerCommand,
-    SignupArg, StoreCommand, TelemetryCommand, TitlesCommand, TomeCommand, TradeCommand,
-    WalletCommand, WorldCommand, XpCommand,
+    CaptchaCommand, ChallengeCommand, ClaimsCommand, ClubCommand, CollectionCommand, Command,
+    CornerstoneCommand, CraftingCommand, DailyCommand, DungeonCommand, GardenCommand, GearCommand,
+    GemCommand, GoldenThreadCommand, ImportCommand, IncludeArg, InviteCommand, ItemCommand,
+    LevelCommand, ListingStateArg, MailCommand, MarketCommand, MasteryCommand, MetricsCommand,
+    MobCommand, ModCommand, MuteChannelArg, OnOff, PuppetCommand, PvpCommand, RedeemCommand,
+    RestedCommand, SecurityArg, ServerCommand, SignupArg, StoreCommand, TelemetryCommand,
+    TitlesCommand, TomeCommand, TradeCommand, WalletCommand, WorldCommand, XpCommand,
 };
 
 /// Success.
@@ -147,6 +147,9 @@ enum Plan {
     },
     /// `auth ticket`: the request, and the file the ticket's text goes to.
     Ticket { request: Request, output: PathBuf },
+    /// `auth mail set` and `auth captcha set`: the request, its secret still to be read from the
+    /// input.
+    Secret { request: Request },
 }
 
 /// What a resolved item goes into.
@@ -307,6 +310,12 @@ where
             }
             Ok(())
         }
+        Plan::Secret { mut request } => {
+            read_secret(io, &mut request)?;
+            let value = call(&mut client, &request).await?;
+            print_result(&mut io.out, &mut io.err, cli.json, &request, &value)?;
+            Ok(())
+        }
         Plan::Ticket { request, output } => {
             let value = call(&mut client, &request).await?;
             let issued: libretrv_admin::results::IssuedTicket =
@@ -322,6 +331,30 @@ where
             Ok(())
         }
     }
+}
+
+/// Reads the secret of `request` as a line of the input; an empty one leaves it out.
+fn read_secret<O, E: Write, R: BufRead>(
+    io: &mut Io<O, E, R>,
+    request: &mut Request,
+) -> Result<(), Failure> {
+    let (what, secret) = match request {
+        Request::MailSet(params) => ("password", &mut params.password),
+        Request::CaptchaSet(params) => ("secret key", &mut params.secret),
+        _ => return Ok(()),
+    };
+    if io.interactive {
+        write!(io.err, "The {what} (it shows as you type): ")?;
+        io.err.flush()?;
+    }
+    let mut line = String::new();
+    io.input.read_line(&mut line).map_err(Failure::Input)?;
+    let line = line.trim_end_matches(['\r', '\n']);
+    if !line.is_empty() {
+        let typed = libretrv_admin::Secret::new(line);
+        *secret = Some(typed.map_err(|error| Failure::Usage(error.to_string()))?);
+    }
+    Ok(())
 }
 
 /// Writes `text` into `path`, readable by its owner only (mode 0600, also when the file was
@@ -366,6 +399,43 @@ fn stack_arg(text: &str) -> Result<libretrv_admin::operations::Stack, Failure> {
     };
     let item = PrefabPath::new(item).map_err(|error| Failure::Usage(format!("{text}: {error}")))?;
     Ok(libretrv_admin::operations::Stack { item, count })
+}
+
+/// An `auth mail` verb's plan: `set` with a user name reads its password from the input.
+fn mail_plan(verb: MailCommand) -> Result<Plan, Failure> {
+    use libretrv_admin::{MailConfirmParams, MailSecurity, MailSetParams, MailTestParams};
+    let request = match verb {
+        MailCommand::Set {
+            host,
+            from,
+            port,
+            security,
+            username,
+        } => Request::MailSet(MailSetParams {
+            host: Some(host),
+            port,
+            security: Some(match security {
+                SecurityArg::Starttls => MailSecurity::Starttls,
+                SecurityArg::Tls => MailSecurity::Tls,
+                SecurityArg::None => MailSecurity::None,
+            }),
+            username,
+            password: None,
+            from: Some(from),
+        }),
+        MailCommand::Clear => Request::MailSet(MailSetParams::default()),
+        MailCommand::Test { address } => Request::MailTest(MailTestParams { to: address }),
+        MailCommand::Confirm { code } => Request::MailConfirm(MailConfirmParams { code }),
+    };
+    request
+        .validate()
+        .map_err(|error| Failure::Usage(error.message))?;
+    let signs_in = matches!(&request, Request::MailSet(params) if params.username.is_some());
+    Ok(if signs_in {
+        Plan::Secret { request }
+    } else {
+        Plan::Call(request)
+    })
 }
 
 /// A `server` verb's request but `metrics`'s.
@@ -533,16 +603,33 @@ fn plan(command: Command) -> Result<Plan, Failure> {
             Request::AuthRevoke(AccountParams { account })
         }
         Command::Auth(AuthCommand::Status) => Request::AuthStatus,
-        Command::Auth(AuthCommand::Signup { mode, approval }) => {
-            Request::AuthSignup(libretrv_admin::AuthSignupParams {
-                mode: Some(match mode {
-                    SignupArg::Open => libretrv_admin::SignupMode::Open,
-                    SignupArg::Invite => libretrv_admin::SignupMode::Invite,
-                    SignupArg::Off => libretrv_admin::SignupMode::Off,
-                }),
-                approval: approval.map(|state| state == OnOff::On),
-            })
+        Command::Auth(AuthCommand::Mail(verb)) => return mail_plan(verb),
+        Command::Auth(AuthCommand::Captcha(CaptchaCommand::Set { site_key })) => {
+            let request = Request::CaptchaSet(libretrv_admin::CaptchaSetParams {
+                site_key: Some(site_key),
+                secret: None,
+            });
+            return Ok(Plan::Secret { request });
         }
+        Command::Auth(AuthCommand::Captcha(CaptchaCommand::Clear)) => {
+            Request::CaptchaSet(libretrv_admin::CaptchaSetParams::default())
+        }
+        Command::Account(AccountCommand::Email { account }) => {
+            Request::AccountEmail(AccountParams { account })
+        }
+        Command::Auth(AuthCommand::Signup {
+            mode,
+            approval,
+            web,
+        }) => Request::AuthSignup(libretrv_admin::AuthSignupParams {
+            mode: Some(match mode {
+                SignupArg::Open => libretrv_admin::SignupMode::Open,
+                SignupArg::Invite => libretrv_admin::SignupMode::Invite,
+                SignupArg::Off => libretrv_admin::SignupMode::Off,
+            }),
+            approval: approval.map(|state| state == OnOff::On),
+            web: web.map(|state| state == OnOff::On),
+        }),
         Command::Auth(AuthCommand::Sessions { account }) => {
             Request::AuthSessions(libretrv_admin::AuthSessionsParams { account })
         }
@@ -1813,7 +1900,13 @@ fn print_result(
         Request::ServerBackup => show(out, err, value, render::backup),
         Request::AccountRename(_) => show(out, err, value, render::renamed),
         Request::AccountReclaimNames(_) => show(out, err, value, render::reclaimed),
-        Request::AuthStatus | Request::AuthSignup(_) => show(out, err, value, render::auth_status),
+        Request::AuthStatus
+        | Request::AuthSignup(_)
+        | Request::MailSet(_)
+        | Request::MailTest(_)
+        | Request::MailConfirm(_)
+        | Request::CaptchaSet(_) => show(out, err, value, render::auth_status),
+        Request::AccountEmail(_) => show(out, err, value, render::account_email),
         Request::AuthSessions(_) => show(out, err, value, |out, list: &Vec<TicketInfo>| {
             render::tickets(out, list)
         }),
@@ -2168,6 +2261,11 @@ mod tests {
             .command;
         Ok(match plan(command) {
             Ok(Plan::Call(request)) => serde_json::to_value(request).unwrap(),
+            Ok(Plan::Secret { request }) => {
+                let mut sent = serde_json::to_value(request).unwrap();
+                sent["secret"] = true.into();
+                sent
+            }
             Ok(Plan::Resolve { item, wanted }) => {
                 let kind = wanted.kind();
                 let then = match wanted {
@@ -2251,6 +2349,22 @@ mod tests {
                 {"method": "server.banner", "params": {
                     "picture": "https://example.org/a.png", "link": "https://example.org/news"}},
             "server banner --clear" => {"method": "server.banner", "params": {}},
+            "auth signup open --web on" => {"method": "auth.signup",
+                "params": {"mode": "open", "web": true}},
+            "auth mail set mail.example.org --from trv@example.org --username trv" =>
+                {"secret": true, "method": "mail.set", "params": {"host": "mail.example.org",
+                "security": "starttls", "username": "trv", "from": "trv@example.org"}},
+            "auth mail set 127.0.0.1 --from trv@example.org --port 25 --security none" =>
+                {"method": "mail.set", "params": {"host": "127.0.0.1", "port": 25,
+                "security": "none", "from": "trv@example.org"}},
+            "auth mail clear" => {"method": "mail.set", "params": {}},
+            "auth mail test me@example.org" => {"method": "mail.test",
+                "params": {"to": "me@example.org"}},
+            "auth mail confirm 012345" => {"method": "mail.confirm", "params": {"code": "012345"}},
+            "auth captcha set 0xsite" => {"secret": true, "method": "captcha.set",
+                "params": {"site_key": "0xsite"}},
+            "auth captcha clear" => {"method": "captcha.set", "params": {}},
+            "account email Rick" => {"method": "account.email", "params": {"account": "Rick"}},
             "names title" => {"method": "name.search",
                 "params": {"kind": "title", "limit": 30, "query": ""}},
             "names collectable 'zq wings' --within wings --limit 5" => {"method": "name.search",

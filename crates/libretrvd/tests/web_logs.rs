@@ -1,9 +1,11 @@
 //! What the account page logs of a refusal: the address and, for a login trvd has, its account;
-//! never the login name, the password or the code typed.
+//! never the login name, the password or the code typed. And of a sign-up: neither its address nor
+//! its code, nor the secrets it is sent and checked with.
 
 mod support;
 
-use libretrv_store::{Actor, Store};
+use libretrv_store::{Actor, SiteSecret, SiteSetting, Store};
+use support::mail::{MailSink, human_check};
 use support::web::{Browser, post};
 use support::*;
 use tracing_subscriber::layer::SubscriberExt;
@@ -22,6 +24,7 @@ fn prepare(store: &mut Store) {
         login_name: "Zqlogin",
         password_hash: &hash,
         code: None,
+        email: None,
         admission: Admission {
             open: true,
             invites: true,
@@ -45,9 +48,23 @@ async fn refusals_log_the_address_and_nothing_typed() {
         .init();
 
     let key = [9; libretrv_codec::SIGNING_KEY_LEN];
+    let mut mail = MailSink::start().await;
+    let port = mail.port;
+    let verify = human_check("play.example.org").await;
+    let auth = libretrvd::AuthSettings::libre(&key)
+        .with_web_signup()
+        .with_open_sign_up()
+        .with_captcha_at(&verify);
     let harness = Harness::start_with(Options {
-        auth: Some(libretrvd::AuthSettings::libre(&key).with_web_signup()),
-        prepare: Some(Box::new(prepare)),
+        auth: Some(auth),
+        prepare: Some(Box::new(move |store| {
+            prepare(store);
+            MailSink::prove(port, store);
+            let site_key = [(SiteSetting::CaptchaKey, Some("site"))];
+            let secret = [(SiteSecret::CaptchaSecret, Some("zq-secret"))];
+            let mut site = store.moderation();
+            site.set_site(Actor::server(), &site_key, &secret).unwrap();
+        })),
         ..Options::default()
     })
     .await;
@@ -61,9 +78,18 @@ async fn refusals_log_the_address_and_nothing_typed() {
     let form = "password=Zqtypedword&new_password=Zqnewword1&new_password2=Zqnewword1";
     assert_eq!(browser.submit("/password", form).await.status, 401);
     let code = "code=ZQTYPEDCODE&login=Zqother&password=Zqnewword1&password2=Zqnewword1";
-    assert_eq!(post(endpoint, "/register", code).await.status, 400);
+    assert_eq!(post(endpoint, "/code", code).await.status, 400);
     let made_up = "code=ZQZQ-ZQZQ-ZQZQ-ZQZQ&login=Zqother&password=Zqnewword1&password2=Zqnewword1";
-    assert_eq!(post(endpoint, "/register", made_up).await.status, 400);
+    assert_eq!(post(endpoint, "/code", made_up).await.status, 400);
+
+    let form = "login=Zqjoined&email=zqaddress%40example.org&password=Zqnewword1&\
+                password2=Zqnewword1&cf-turnstile-response=human";
+    let asked = browser.post("/register", form).await;
+    assert_eq!(asked.header("location"), Some("/join/code"));
+    let arrived = mail.next().await;
+    let mailed = arrived.code().unwrap().to_owned();
+    let made = browser.post("/join/code", &format!("code={mailed}")).await;
+    assert_eq!(made.header("location"), Some("/?done=made"));
 
     let log = captured.text();
     let lines = |what: &str| -> Vec<&str> {
@@ -100,6 +126,10 @@ async fn refusals_log_the_address_and_nothing_typed() {
         "zqtypedcode",
         "zqzq",
         "zqlogin",
+        "zqjoined",
+        "zqaddress",
+        "zq-secret",
+        &mailed,
     ] {
         assert!(!log.contains(typed), "{typed}");
     }

@@ -8,6 +8,7 @@
 pub mod columns;
 pub mod e2e;
 pub mod entry;
+pub mod mail;
 pub mod store;
 pub mod web;
 

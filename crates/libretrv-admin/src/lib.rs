@@ -42,8 +42,9 @@ pub use request::{
     CurrencyName, MetricsSetParams, StoreGrantParams, WALLET_GRANT_MAX, WalletGrantParams,
 };
 pub use request::{
-    AuthSessionsParams, AuthSignupParams, CODE_DAYS_MAX, INVITE_NOTE_MAX, INVITE_USES_MAX,
-    InviteCreateParams, InviteRevokeParams, SetupCodeParams, SignupMode,
+    AuthSessionsParams, AuthSignupParams, CODE_DAYS_MAX, CaptchaSetParams, INVITE_NOTE_MAX,
+    INVITE_USES_MAX, InviteCreateParams, InviteRevokeParams, MailConfirmParams, MailSecurity,
+    MailSetParams, MailTestParams, SetupCodeParams, SignupMode,
 };
 pub use request::{
     BanParams, BannerParams, KickParams, KickTo, LockParams, MotdParams, MuteChannelName,
@@ -81,8 +82,8 @@ pub use types::{
     CollectionKindName, ContainerName, DisplayName, Emote, EntityRef, GlyphAccountId, ImportState,
     InvalidValue, ItemQuery, MAX_CHAT_CHARS, MAX_CLASS_NAME_CHARS, MAX_COLLECTABLE_KEY_CHARS,
     MAX_ITEM_QUERY_CHARS, MAX_MOB_NAME_CHARS, MAX_PREFAB_CHARS, MAX_STYLE_CHARS, MergeMode,
-    MobName, MobRole, NOTICE_LINES_MAX, NOTICE_MAX, NoticeText, PendingToken, PrefabPath,
-    StyleName, Timestamp, TowerDifficulty, WEB_ADDRESS_MAX, WebAddress, WorldId, WorldKind,
-    WorldName, WorldRef,
+    MobName, MobRole, NOTICE_LINES_MAX, NOTICE_MAX, NoticeText, PLAIN_WORD_MAX, PendingToken,
+    PlainWord, PrefabPath, SECRET_MAX, Secret, StyleName, Timestamp, TowerDifficulty,
+    WEB_ADDRESS_MAX, WebAddress, WorldId, WorldKind, WorldName, WorldRef,
 };
 pub use wire::{AdminError, MAX_LINE_BYTES, Response};

@@ -1,21 +1,24 @@
 //! What a player does on the account page: signs in and out, sees its account, renames itself,
-//! changes its password, downloads its data and deletes its account.
+//! changes its password and its email address, downloads its data and deletes its account.
 
 use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Instant;
 
 use libretrv_admin::http::{Request, Response};
-use libretrv_store::auth::Login;
+use libretrv_store::auth::{AuthRefusal, Login, is_email};
 use libretrv_store::{AccountId, Actor, NameRefusal, SanctionKind, Store, StoreError, WorldKind};
 use time::OffsetDateTime;
 use tracing::info;
 
 use super::form::Form;
+use super::join::{at_host, send};
 use super::page::{self, FormName, Notice, Overview, Playing, Refusal};
+use super::proofs::Typed;
 use super::session::{Session, no_cookie};
 use super::{Web, check, failed, refusal, see, sentence, sign_ups};
 use crate::identity::{SignUpError, Verdict, password};
+use crate::mail::Mail;
 use crate::server::Shared;
 use crate::world::Instance;
 
@@ -53,6 +56,8 @@ fn done(word: &str, signed_in: bool) -> Notice {
         ("password", true) => {
             "Your password is changed, and the game and your other browsers are signed out."
         }
+        ("email-sent", true) => "A code is on its way to the new address.",
+        ("email", true) => "Your email address is changed.",
         ("everywhere", true) => "The game and your other browsers are signed out.",
         ("signed-out", false) => "You are signed out.",
         ("deleted", false) => "Your account is deleted.",
@@ -94,7 +99,13 @@ async fn show(shared: &Shared, visitor: &Visitor, notice: &Notice) -> Response {
         .call(move |store| overview(store, login, playing, now))
         .await;
     match read {
-        Ok(Ok(view)) => page::account_page(&view, &visitor.session.csrf(), notice),
+        Ok(Ok(mut view)) => {
+            let ups = &shared.web_sign_ups;
+            view.mails = ups.setup().proven;
+            let now = tokio::time::Instant::now();
+            view.proving = ups.addresses.address(&visitor.session.key(), now);
+            page::account_page(&view, &visitor.session.csrf(), notice)
+        }
         _ => failed(),
     }
 }
@@ -126,6 +137,9 @@ fn overview(
         account: id,
         name: account.display_name,
         login_name: login.login_name,
+        email: store.auth().email(id)?,
+        proving: None,
+        mails: false,
         approved: login.approved,
         member_since: account.created_at,
         last_login: account.last_login,
@@ -278,6 +292,7 @@ pub(super) async fn act(
             field: None,
             why: why.to_owned(),
             typed: String::new(),
+            email: String::new(),
         })
     };
     let visitor = match visitor(shared, request).await {
@@ -304,6 +319,8 @@ pub(super) async fn act(
         }
         "/signout-everywhere" => sign_out_everywhere(shared, &visitor).await,
         "/password" => change_password(shared, web, client, &visitor, &form).await,
+        "/email" => new_address(shared, web, client, &visitor, &form).await,
+        "/email/code" => prove_address(shared, &visitor, &form).await,
         "/name" => rename(shared, &visitor, &form).await,
         "/data" => download(shared, &visitor).await,
         "/delete" => delete(shared, web, client, &visitor, &form).await,
@@ -399,6 +416,164 @@ async fn change_password(
     };
     let cookie = shared.web_sessions.start(&renewed, Instant::now());
     Ok(see("password").with_header("Set-Cookie", cookie.unwrap_or_else(|_| no_cookie())))
+}
+
+/// Mails a code to the address typed, which proves it.
+async fn new_address(
+    shared: &Arc<Shared>,
+    web: &Web,
+    client: IpAddr,
+    visitor: &Visitor,
+    form: &Form,
+) -> Result<Response, Refusal> {
+    let email = form.text("email").trim().to_owned();
+    let typed = |refused: Refusal| Refusal {
+        email: email.clone(),
+        ..refused
+    };
+    let refuse = |status, field, why: &str| {
+        let refused = refusal(status, FormName::Email, field, why);
+        Err(typed(refused))
+    };
+    let ups = &shared.web_sign_ups;
+    if !ups.setup().proven {
+        return refuse(
+            503,
+            None,
+            "This site cannot send mail now; try again later.",
+        );
+    }
+    if !is_email(&email) {
+        let why = sentence(&SignUpError::Email.to_string());
+        return refuse(400, Some("email"), &why);
+    }
+    let login = prove(
+        shared,
+        web,
+        client,
+        visitor,
+        FormName::Email,
+        form.text("password"),
+    )
+    .await
+    .map_err(typed)?;
+    let (account, address) = (login.account, email.clone());
+    let owner = shared
+        .store
+        .call(move |store| store.auth().email_owner(&address))
+        .await;
+    let Ok(Ok(owner)) = owner else {
+        return Ok(failed());
+    };
+    if owner == Some(account) {
+        return refuse(400, Some("email"), "That is your address already.");
+    }
+    if let Err(why) = ups.count(&email) {
+        return refuse(429, None, why);
+    }
+    let (key, taken) = (visitor.session.key(), owner.is_some());
+    let now = tokio::time::Instant::now();
+    let code = match ups.addresses.start(key, taken, &email, now) {
+        Ok(Some(code)) => code,
+        Ok(None) => {
+            return refuse(
+                429,
+                None,
+                "Too many addresses wait for a code; try again later.",
+            );
+        }
+        Err(_) => return Ok(failed()),
+    };
+    let (name, at) = (&shared.auth.name, at_host(shared));
+    // The page may not say that another account has the address; the mail does.
+    let (subject, text) = if taken {
+        (
+            format!("{name}: another account has this address"),
+            format!(
+                "Someone, maybe you, asked to use this address for another account{at}. An \
+                 account has it already, so nothing changes.\n"
+            ),
+        )
+    } else {
+        (
+            format!("{name}: your code is {code}"),
+            format!(
+                "Your code is {code}\n\nType it on your account page{at} to use this address for \
+                 your account. It works for 15 minutes.\n\nIf it was not you, ignore this mail.\n"
+            ),
+        )
+    };
+    let mail = Mail {
+        to: email.clone(),
+        subject,
+        text,
+    };
+    if !send(shared, mail).await {
+        ups.addresses.end(&key);
+        return refuse(
+            503,
+            None,
+            "The mail with your code could not be sent; try again later.",
+        );
+    }
+    info!(account = %account, "account page: a new address's code is mailed");
+    Ok(see("email-sent"))
+}
+
+/// Takes the code of a new address, and tells the one before.
+async fn prove_address(
+    shared: &Arc<Shared>,
+    visitor: &Visitor,
+    form: &Form,
+) -> Result<Response, Refusal> {
+    let refuse = |form, field, why: &str| Err(refusal(400, form, field, why));
+    let account = visitor.login.account;
+    let now = tokio::time::Instant::now();
+    let addresses = &shared.web_sign_ups.addresses;
+    let email = match addresses.typed(&visitor.session.key(), form.text("code"), now) {
+        Typed::Right(_, email) => email,
+        Typed::Wrong(0) => {
+            let why = "Too many wrong codes; ask for another one.";
+            return refuse(FormName::Email, None, why);
+        }
+        Typed::Wrong(_) => {
+            let why = "That is not the code in the mail.";
+            return refuse(FormName::EmailProof, Some("code"), why);
+        }
+        Typed::Gone => {
+            let why = "That code no longer works; ask for another one.";
+            return refuse(FormName::Email, None, why);
+        }
+    };
+    let set = shared
+        .store
+        .call(move |store| store.auth().set_email(Actor::server(), account, &email))
+        .await;
+    let before = match set {
+        Ok(Ok(before)) => before,
+        Ok(Err(StoreError::Auth(AuthRefusal::EmailTaken))) => {
+            let why = "Another account has this email address.";
+            return refuse(FormName::Email, None, why);
+        }
+        _ => return Ok(failed()),
+    };
+    info!(account = %account, "account page: email address changed");
+    if let Some(before) = before {
+        let mail = Mail {
+            to: before,
+            subject: format!("{}: your account has a new address", shared.auth.name),
+            text: format!(
+                "Your account{} now uses another email address, and this one no longer belongs to \
+                 it.\n\nIf it was not you, change your password there and tell the admin.\n",
+                at_host(shared)
+            ),
+        };
+        let shared = Arc::clone(shared);
+        shared.tracker.clone().spawn(async move {
+            send(&shared, mail).await;
+        });
+    }
+    Ok(see("email"))
 }
 
 /// Gives the player the name typed.

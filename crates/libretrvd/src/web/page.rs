@@ -1,5 +1,5 @@
-//! The account page as HTML: the sign-in page, the sign-up page and a signed-in player's own page.
-//! No script; the style is `page.css`, inlined.
+//! The account page as HTML: the sign-in page, the sign-up pages and a signed-in player's own page.
+//! No script but the human check's on the sign-up form; the style is `page.css`, inlined.
 
 use std::fmt::Write as _;
 
@@ -10,11 +10,17 @@ use time::format_description::well_known::Rfc3339;
 use time::macros::format_description;
 use time::{Duration, OffsetDateTime};
 
+use crate::captcha;
 use crate::identity::SignUpRules;
 
 /// The policy of the page: inline style, forms to this server, nothing else.
 const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; \
      base-uri 'none'; frame-ancestors 'none'";
+
+/// The policy of a page with the human check: its script and frame come from Cloudflare.
+const CAPTCHA_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; \
+     script-src https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; \
+     form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 const TITLE: &str = "LibreTRV account";
 
@@ -29,6 +35,9 @@ const PASSWORD: &str = "type=\"password\" autocomplete=\"current-password\"";
 const NEW_PASSWORD: &str = "type=\"password\" autocomplete=\"new-password\" minlength=\"8\"";
 const CODE: &str = "type=\"text\" autocomplete=\"off\" autocapitalize=\"characters\" \
      spellcheck=\"false\"";
+const EMAIL: &str = "type=\"email\" autocomplete=\"email\" maxlength=\"254\"";
+const PROOF: &str = "type=\"text\" inputmode=\"numeric\" autocomplete=\"one-time-code\" \
+     spellcheck=\"false\" maxlength=\"12\"";
 const NEW_NAME: &str = "type=\"text\" autocomplete=\"off\" autocapitalize=\"none\" \
      spellcheck=\"false\" minlength=\"3\" maxlength=\"19\" pattern=\"[A-Za-z0-9_]*\"";
 const NAME_AGAIN: &str = "type=\"text\" autocomplete=\"off\" autocapitalize=\"none\" \
@@ -37,9 +46,10 @@ const NAME_AGAIN: &str = "type=\"text\" autocomplete=\"off\" autocapitalize=\"no
 const NEW_LOGIN_HINT: &str = "3 to 24 letters, digits, _ - or . starting with a letter or a \
      digit; other players never see it.";
 const NEW_PASSWORD_HINT: &str = "8 to 128 characters.";
-const CODE_HINT: &str = "The code your admin gave you.";
+const CODE_HINT: &str = "The setup or reset code your admin gave you.";
 const CODE_USE: &str = "<p>A setup or reset code sets a new login name and password for an \
      account you already have.</p>";
+const PROOF_HINT: &str = "6 digits. It works for 15 minutes.";
 
 /// The page's forms with fields; its word starts its fields' ids.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,10 +57,15 @@ pub(super) enum FormName {
     SignIn,
     /// The sign-up under the rules in force.
     SignUp,
+    /// The code mailed to a new account's address.
+    Proof,
     /// The sign-up page's own form for a setup code.
     Code,
     Name,
     Password,
+    Email,
+    /// The code mailed to an account's new address.
+    EmailProof,
     Delete,
 }
 
@@ -59,9 +74,12 @@ impl FormName {
         match self {
             Self::SignIn => "signin",
             Self::SignUp => "signup",
+            Self::Proof => "proof",
             Self::Code => "code",
             Self::Name => "name",
             Self::Password => "password",
+            Self::Email => "email",
+            Self::EmailProof => "email-proof",
             Self::Delete => "delete",
         }
     }
@@ -80,6 +98,8 @@ pub(super) struct Refusal {
     pub(super) why: String,
     /// The name typed, shown again.
     pub(super) typed: String,
+    /// The email address typed, shown again.
+    pub(super) email: String,
 }
 
 /// What the last form did.
@@ -112,10 +132,21 @@ pub(super) struct SignUps {
     pub(super) rules: SignUpRules,
     /// Those of the game's login window (`Shared::login_window_rules`).
     pub(super) in_game: SignUpRules,
-    /// Whether this site signs up (`auth.web_signup`).
+    /// Whether the sign-up page is on (`auth.web_signup`).
     pub(super) here: bool,
+    /// Whether it makes new accounts, under rules that let one in.
+    pub(super) joins: bool,
+    /// The site key of its human check.
+    pub(super) captcha: Option<String>,
     /// The site's notice (`server.notice`).
     pub(super) site_notice: Option<String>,
+}
+
+impl SignUps {
+    /// Whether a new player signs up on this site now.
+    fn new_here(&self) -> bool {
+        self.joins && self.rules.admission().invites
+    }
 }
 
 /// What a signed-in player's page shows.
@@ -124,6 +155,12 @@ pub(super) struct Overview {
     pub(super) account: AccountId,
     pub(super) name: Option<String>,
     pub(super) login_name: String,
+    /// The proven email address.
+    pub(super) email: Option<String>,
+    /// The new address whose code is to be typed.
+    pub(super) proving: Option<String>,
+    /// Whether this site can mail a code.
+    pub(super) mails: bool,
     pub(super) approved: bool,
     pub(super) member_since: OffsetDateTime,
     pub(super) last_login: Option<OffsetDateTime>,
@@ -168,7 +205,7 @@ pub(super) fn sign_in_page(ups: &SignUps, notice: &Notice) -> Response {
         input: PASSWORD,
         value: None,
     };
-    let new = if ups.here && ups.rules.admission().invites {
+    let new = if ups.new_here() {
         "<section id=\"new\"><h2>New here?</h2><p>Make an account on this site, then log in to \
 the game with it.</p><p><a href=\"/join\">Create an account</a></p></section>"
     } else {
@@ -190,33 +227,36 @@ the game with it.</p><p><a href=\"/join\">Create an account</a></p></section>"
 /// The sign-up page.
 pub(super) fn join_page(ups: &SignUps, notice: &Notice) -> Response {
     let admission = ups.rules.admission();
-    let wait = if admission.approval {
-        "<p>The admin lets each new player in before the first login.</p>"
-    } else {
-        ""
-    };
-    let sign_up = if admission.open {
+    let sign_up = if ups.new_here() {
+        let wait = if admission.approval {
+            "<p>The admin lets each new player in before the first login.</p>"
+        } else {
+            ""
+        };
+        let invite = if admission.open {
+            ""
+        } else {
+            "<p>You need an invite code from the admin.</p>"
+        };
         format!(
             "<section id=\"signup\"><h2>Create an account</h2>\
-<p>Choose the login name and password you will type in the game&#39;s login window.</p>{wait}{}\
-<details class=\"change\" id=\"code\"{}><summary>I have a code from the admin</summary>\
-{CODE_USE}{}</details></section>",
-            sign_up_form(FormName::SignUp, None, notice),
+<p>Choose the login name and password you will type in the game&#39;s login window.</p>\
+{invite}{wait}{}<details class=\"change\" id=\"code\"{}><summary>I have a setup or reset code\
+</summary>{CODE_USE}{}</details></section>",
+            sign_up_form(ups, notice),
             open(notice.of(FormName::Code)),
-            sign_up_form(FormName::Code, Some(CODE_HINT), notice),
-        )
-    } else if admission.invites {
-        let hint = "An invite, or a setup or reset code for an account you already have.";
-        format!(
-            "<section id=\"signup\"><h2>Create an account</h2>\
-<p>You need an invite code from the admin.</p>{wait}{}</section>",
-            sign_up_form(FormName::SignUp, Some(hint), notice),
+            code_form(notice),
         )
     } else {
+        let why = if admission.invites && ups.in_game.admission().invites {
+            "<h2>Create an account</h2><p>New players sign up in the game for now.</p>"
+        } else {
+            "<h2>Sign-ups are closed</h2><p>Nobody new can join now.</p>"
+        };
         format!(
-            "<section id=\"signup\"><h2>Sign-ups are closed</h2><p>Nobody new can join now.</p>\
-</section><section id=\"code\"><h2>I have a code from the admin</h2>{CODE_USE}{}</section>",
-            sign_up_form(FormName::Code, Some(CODE_HINT), notice),
+            "<section id=\"signup\">{why}</section>\
+<section id=\"code\"><h2>I have a setup or reset code</h2>{CODE_USE}{}</section>",
+            code_form(notice),
         )
     };
     let main = format!(
@@ -226,24 +266,43 @@ pub(super) fn join_page(ups: &SignUps, notice: &Notice) -> Response {
     );
     let footer = format!("{}{}", first_login(ups, true), forgot(ups.here));
     let title = "LibreTRV: create an account";
-    signed_out(title, &main, &footer, notice.status())
+    let page = signed_out(title, &main, &footer, notice.status());
+    if ups.new_here() && ups.captcha.is_some() {
+        page.with_policy(CAPTCHA_POLICY)
+            .with_referrer("strict-origin")
+    } else {
+        page
+    }
 }
 
-/// The fields of `/register` as `form`, with a code field when `code` hints at one.
-fn sign_up_form(form: FormName, code: Option<&str>, notice: &Notice) -> String {
-    let refused = notice.of(form);
-    let (label, button) = match form {
-        FormName::Code => ("Code", "Set my login"),
-        _ => ("Invite code", "Create account"),
-    };
-    let code = code.map(|hint| Field {
+/// The page that asks for the code mailed to `address`.
+pub(super) fn code_page(address: &str, notice: &Notice) -> Response {
+    let refused = notice.of(FormName::Proof);
+    let code = Field {
         name: "code",
-        label,
-        hint,
-        input: CODE,
+        label: "Code",
+        hint: PROOF_HINT,
+        input: PROOF,
         value: None,
-    });
-    let new = [
+    };
+    let main = format!(
+        "{}<section id=\"proof\"><h2>Check your mail</h2>\
+<p>A code is on its way to {}. Type it here to make your account.</p>\
+<form method=\"post\" action=\"/join/code\">{}<button>Create account</button></form>\
+<form method=\"post\" action=\"/join/again\"><p class=\"hint\">Nothing after a minute? Look in your \
+spam folder first.</p><button class=\"quiet\">Send another code</button></form></section>\
+<p><a href=\"/join\">Start again with another address</a></p>",
+        notice_line(notice),
+        escape(address),
+        code.html(FormName::Proof, refused),
+    );
+    let title = "LibreTRV: check your mail";
+    signed_out(title, &main, "", notice.status())
+}
+
+/// The login name and the password typed twice, as `form` asks for them.
+fn new_login(form: FormName, refused: Option<&Refusal>) -> String {
+    let fields = [
         Field {
             name: "login",
             label: "Login name",
@@ -266,13 +325,64 @@ fn sign_up_form(form: FormName, code: Option<&str>, notice: &Notice) -> String {
             value: None,
         },
     ];
-    let fields = new
-        .iter()
-        .chain(&code)
-        .map(|field| field.html(form, refused));
+    let fields = fields.iter().map(|field| field.html(form, refused));
+    fields.collect()
+}
+
+/// The form of a new account (`/register`), with a code field in invite mode and the human check
+/// when one is set.
+fn sign_up_form(ups: &SignUps, notice: &Notice) -> String {
+    let refused = notice.of(FormName::SignUp);
+    let email = Field {
+        name: "email",
+        label: "Email address",
+        hint: "We mail you a code to type here. Only the admin sees the address.",
+        input: EMAIL,
+        value: refused.map(|refusal| refusal.email.as_str()),
+    };
+    let invite = Field {
+        name: "code",
+        label: "Invite code",
+        hint: "",
+        input: CODE,
+        value: None,
+    };
+    let invite = match ups.rules.admission().open {
+        true => String::new(),
+        false => invite.html(FormName::SignUp, refused),
+    };
+    let check = ups.captcha.as_ref().map(|key| {
+        format!(
+            "<div class=\"cf-turnstile\" data-sitekey=\"{}\" data-action=\"{}\"></div>\
+<noscript><p class=\"error\">Turn on JavaScript for this page: the check that you are human needs \
+it.</p></noscript>\
+<script src=\"https://challenges.cloudflare.com/turnstile/v0/api.js\" async defer></script>",
+            escape(key),
+            captcha::ACTION,
+        )
+    });
     format!(
-        "<form method=\"post\" action=\"/register\">{}<button>{button}</button></form>",
-        fields.collect::<String>()
+        "<form method=\"post\" action=\"/register\">{}{}{invite}{}<button>Mail me a code</button></form>",
+        new_login(FormName::SignUp, refused),
+        email.html(FormName::SignUp, refused),
+        check.unwrap_or_default(),
+    )
+}
+
+/// The form of a setup or reset code (`/code`).
+fn code_form(notice: &Notice) -> String {
+    let refused = notice.of(FormName::Code);
+    let code = Field {
+        name: "code",
+        label: "Code",
+        hint: CODE_HINT,
+        input: CODE,
+        value: None,
+    };
+    format!(
+        "<form method=\"post\" action=\"/code\">{}{}<button>Set my login</button></form>",
+        code.html(FormName::Code, refused),
+        new_login(FormName::Code, refused),
     )
 }
 
@@ -285,7 +395,7 @@ fn signed_out(title: &str, main: &str, footer: &str, status: u16) -> Response {
 /// A new player's first login in the game, by the rules in force; nothing while sign-up is off.
 /// `joining` on the sign-up page itself.
 fn first_login(ups: &SignUps, joining: bool) -> String {
-    let (game, here) = (ups.in_game.admission(), ups.rules.admission());
+    let game = ups.in_game.admission();
     let start = "<li>Start TRV from the LibreTRV launch kit your admin gave you.</li>";
     let new_login = "<li>Type a new login name (3 to 24 letters, digits, _ - .) and password \
          (8 or more characters) in the game&#39;s login window.</li>";
@@ -293,14 +403,14 @@ fn first_login(ups: &SignUps, joining: bool) -> String {
     let steps = if game.open {
         format!("{start}{new_login}<li>Type the name you want in game in the box that opens.</li>")
     } else if game.invites {
-        if ups.here {
+        if ups.new_here() {
             title = "Or sign up in the game";
         }
         format!(
             "{start}{new_login}<li>Type your invite code in the box that opens.</li>\
 <li>Choose your name in game.</li>"
         )
-    } else if ups.here && here.invites {
+    } else if ups.new_here() {
         let join = if joining {
             ""
         } else {
@@ -358,18 +468,25 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
 <button class=\"quiet\">Sign out</button></form></div>",
         escape(view.called())
     );
+    let email = email(view, &csrf, notice);
     let main = format!(
         "<nav class=\"jump\" aria-label=\"On this page\"><ul>\
 <li><a href=\"#about\">Overview</a></li><li><a href=\"#logins\">Game logins</a></li>\
-<li><a href=\"#name\">Name in game</a></li><li><a href=\"#password\">Password</a></li>\
+<li><a href=\"#name\">Name in game</a></li><li><a href=\"#password\">Password</a></li>{}\
 <li><a href=\"#data\">Your data</a></li><li><a href=\"#delete\">Delete account</a></li>\
-</ul></nav>{}{}{}{}{}{}{}{}",
+</ul></nav>{}{}{}{}{}{}{}{}{}",
+        if email.is_empty() {
+            ""
+        } else {
+            "<li><a href=\"#email\">Email</a></li>"
+        },
         notice_line(notice),
         held(view),
         about(view),
         logins(view, &csrf),
         name(view, &csrf, notice.of(FormName::Name)),
         password(view, &csrf, notice.of(FormName::Password)),
+        email,
         data(&csrf),
         delete(view, &csrf, notice.of(FormName::Delete)),
     );
@@ -534,6 +651,73 @@ fn password(view: &Overview, csrf: &str, refused: Option<&Refusal>) -> String {
     )
 }
 
+/// The account's email address and, while this site can mail, its change; nothing for a player who
+/// has no address and cannot give one.
+fn email(view: &Overview, csrf: &str, notice: &Notice) -> String {
+    let now = match (&view.email, view.mails) {
+        (Some(email), _) => format!(
+            "<p>Your address is {}. Only the admin sees it.</p>",
+            escape(email)
+        ),
+        (None, true) => {
+            "<p>Your account has no address yet. Only the admin will see it.</p>".into()
+        }
+        (None, false) => return String::new(),
+    };
+    if !view.mails {
+        return format!("<section id=\"email\"><h2>Email</h2>{now}</section>");
+    }
+    let proof = view.proving.as_ref().map(|address| {
+        let refused = notice.of(FormName::EmailProof);
+        let code = Field {
+            name: "code",
+            label: "Code",
+            hint: PROOF_HINT,
+            input: PROOF,
+            value: None,
+        };
+        format!(
+            "<p>A code is on its way to {}. Type it here to use that address.</p>\
+<form method=\"post\" action=\"/email/code\">{csrf}{}<button>Use this address</button></form>",
+            escape(address),
+            code.html(FormName::EmailProof, refused),
+        )
+    });
+    let refused = notice.of(FormName::Email);
+    let fields = [
+        Field {
+            name: "email",
+            label: "New address",
+            hint: "We mail a code there to check that it is yours.",
+            input: EMAIL,
+            value: refused.map(|refusal| refusal.email.as_str()),
+        },
+        Field {
+            name: "password",
+            label: "Password",
+            hint: "",
+            input: PASSWORD,
+            value: None,
+        },
+    ];
+    let fields = fields
+        .iter()
+        .map(|field| field.html(FormName::Email, refused));
+    let label = if view.email.is_some() {
+        "Change address"
+    } else {
+        "Add an address"
+    };
+    format!(
+        "<section id=\"email\"><h2>Email</h2>{now}{}<details class=\"change\"{}>{}\
+<form method=\"post\" action=\"/email\">{csrf}{}<button>Mail me a code</button></form></details></section>",
+        proof.unwrap_or_default(),
+        open(refused),
+        unfolds(label),
+        fields.collect::<String>(),
+    )
+}
+
 fn data(csrf: &str) -> String {
     format!(
         "<section id=\"data\"><h2>Your data</h2>\
@@ -663,9 +847,11 @@ fn notice_line(notice: &Notice) -> String {
             let what = match form {
                 FormName::SignIn => "You are not signed in.",
                 FormName::SignUp => "Your account was not made.",
+                FormName::Proof => "Your account is not made yet.",
                 FormName::Code => "Your login was not set.",
                 FormName::Name => "Your name was not changed.",
                 FormName::Password => "Your password was not changed.",
+                FormName::Email | FormName::EmailProof => "Your email address was not changed.",
                 FormName::Delete => "Your account was not deleted.",
             };
             format!("{what} <a href=\"#{}-{field}\">See why</a>", form.word())

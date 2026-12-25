@@ -462,8 +462,10 @@ auth:
   # Minutes a sign-up begun in the login window has to get its code typed in the box (or, in open
   # sign-up, its name) before it lapses and its login name is free again (1 to 1440).
   signup_window: 15
-  # true: trvd's web page (listen.auth) takes sign-ups too, at /join, by the mode in force. The
-  # rest of the page is always there: a player signs in and manages its own account.
+  # true: trvd's web page (listen.auth) takes sign-ups too, at /join, by the mode in force. New
+  # accounts there prove an email address, so it makes them once a mail server is set and tested
+  # (the admin page, or `trvctl auth mail`). `trvctl auth signup --web on|off` switches it while trvd
+  # runs. The rest of the page is always there: a player signs in and manages its own account.
   web_signup: false
   # How long a ticket logs in after the login window got it, in hours (1 to 168). The client keeps
   # its ticket for the session, and a world change re-uses it.

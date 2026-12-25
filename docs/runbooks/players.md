@@ -24,9 +24,10 @@ and needs no administrator rights.
    only; leave out the dash) and press OK. A wrong code says so and the box stays; the fifth
    wrong one ends the login, and logging in again gives five more tries.
 5. The box then says "Invite accepted! Now type the name you want in game." Type the name others
-   will see in game (3 to 19 letters, digits or `_`). You then start in the tutorial. With open sign-up there is no code:
-   the box asks for your name at once. If the admin approves each sign-up, the loading screen
-   shows "Waiting for Session" after the code until the admin does; the box then asks your name.
+   will see in game (3 to 19 letters, digits or `_`). You then start in the tutorial. An account
+   made on the web page needs no code: the box asks for your name at once. If the admin approves
+   each sign-up, the loading screen shows "Waiting for Session" after the code until the admin
+   does; the box then asks your name.
 6. You have 15 minutes from the first LOGIN to finish this; after that the username is free
    again and you start over. Next time, the window fills in your username: type your password
    and you are in.
@@ -75,28 +76,43 @@ everywhere.
 3. `trvd auth kit --out DIR` writes the kit: the two scripts, `libre-server.cfg` and, once the key
    exchange's key exists, `server.pem`. Hand the folder to your players.
 4. Sign-up: `trvctl invite create --uses N --days D`; hand the code to the player (`--inviter
-   ACCOUNT` counts its sign-ups toward that player's Refer-A-Friend badge). To let anyone
-   in, set `trvctl auth signup open` or `auth.signup: open`; `off` lets nobody new in. To hold
-   each sign-up for your approval, add `--approval on` or set `auth.approval: true`; it shows in
-   `trvctl account pending` as `signup-<id>`. A sign-up not finished within
+   ACCOUNT` counts its sign-ups toward that player's Refer-A-Friend badge). To let anyone in, set
+   up the web page's mail server below and then `trvctl auth signup open`; `off` lets nobody new
+   in. To hold each sign-up for your approval, add `--approval on` or set `auth.approval: true`; it
+   shows in `trvctl account pending` as `signup-<id>`. A sign-up not finished within
    `auth.signup_window` (15 minutes) lapses and frees its username; `trvctl account list` shows
    one in progress as "(signing up)".
 
-   trvd's web page (`auth.public_url`) takes sign-ups too with `auth.web_signup: true`, at `/join`,
-   and follows `trvctl auth signup` at once. By invite, players sign up in the game's login window
-   or on the page. Open, they sign up on the page alone, and the login window takes only existing
-   logins and setup codes; without `auth.web_signup` an open sign-up stays in the login window.
-   Each address gets 10 sign-ups an hour, refused ones counted.
+   trvd's web page (`auth.public_url`) takes sign-ups too, at `/join`, with `auth.web_signup: true`
+   or `trvctl auth signup --web on`, and follows `trvctl auth signup` at once. Each new player there
+   gives an email address and types back the 6-digit code mailed to it, so the page needs a mail
+   server that works:
+
+   ```
+   trvctl auth mail set mail.example.org --from no-reply@example.org --username no-reply@example.org
+   trvctl auth mail test you@example.org
+   trvctl auth mail confirm 123456
+   ```
+
+   `set` reads the password from the standard input. `trvctl auth captcha set SITE_KEY` adds a
+   Cloudflare Turnstile check to the form and reads its secret key the same way. The admin page has
+   all of this as one window.
+
+   By invite, players sign up in the game's login window or on the page. Open, they sign up on the
+   page alone, and the login window takes only existing logins and setup codes. An address of the
+   internet gets 10 sign-ups an hour. An email address belongs to one account and gets one code a
+   minute and five a day; in all, 60 codes go out an hour and 200 a day. `trvctl account email
+   ACCOUNT` shows the address of an account.
 5. Accounts from before the switch keep their profiles: `trvctl account setup-code <account>`
    gives a one-use code that the player types in the box after a new username and password.
    `trvctl account password-reset <account>` gives the same kind of code for a forgotten
-   password (one day by default). With `auth.web_signup: true` both also work at `/join`.
+   password (one day by default). With the web page's sign-up on both also work at `/join`.
 6. On the web page a player signs in with its login name and password. It sees its account and its
-   game logins, signs out everywhere, changes its name in game and its password, downloads its data
-   and deletes its account. It cannot delete the account while it plays or while a ban, mute or
-   trade block is in force. The audit log has each change (`trvctl audit tail`). `trvctl auth
-   revoke` and `trvctl account deny` end its sign-ins on the page too. Browsers keep that sign-in
-   only over HTTPS.
+   game logins, signs out everywhere, changes its name in game, its password and its email address,
+   downloads its data and deletes its account. It cannot delete the account while it plays or while
+   a ban, mute or trade block is in force. The audit log has each change (`trvctl audit tail`).
+   `trvctl auth revoke` and `trvctl account deny` end its sign-ins on the page too. Browsers keep
+   that sign-in only over HTTPS.
 7. `trvctl server notice "Test phase: accounts may be wiped."` puts a notice on the web page's
    sign-in and sign-up pages at once, up to 500 characters on 6 lines, and `trvctl server notice
    --clear` takes it off. It survives a restart.

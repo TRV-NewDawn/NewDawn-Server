@@ -74,12 +74,66 @@ fn check_password_hash(hash: &str) -> Result<()> {
     }
 }
 
+/// Longest email address trvd takes.
+pub const EMAIL_MAX: usize = 254;
+
+/// Whether `text` is an email address trvd takes: one mailbox in ASCII, at a domain with a dot.
+#[must_use]
+pub fn is_email(text: &str) -> bool {
+    let Some((name, domain)) = text.rsplit_once('@') else {
+        return false;
+    };
+    let word = |c: char| c.is_ascii_alphanumeric() || "!#$%&'*+/=?^_`{|}~-".contains(c);
+    let label = |label: &str| {
+        (1..=63).contains(&label.len())
+            && !label.starts_with('-')
+            && !label.ends_with('-')
+            && label.chars().all(|c| c.is_ascii_alphanumeric() || c == '-')
+    };
+    text.len() <= EMAIL_MAX
+        && name.len() <= 64
+        && (name.split('.')).all(|part| !part.is_empty() && part.chars().all(word))
+        && domain.contains('.')
+        && domain.split('.').all(label)
+}
+
+/// The account whose proven address `email` is.
+fn email_owner(conn: &Connection, email: &str) -> Result<Option<AccountId>> {
+    let sql = "SELECT account_id FROM account_emails WHERE email = ?1";
+    Ok(conn.query_row(sql, [email], |row| row.get(0)).optional()?)
+}
+
+/// Makes `email` the proven address of `account`.
+fn write_email(
+    conn: &Connection,
+    account: AccountId,
+    email: &str,
+    now: OffsetDateTime,
+) -> Result<()> {
+    if !is_email(email) {
+        let why = "an email address is one mailbox at a domain";
+        return Err(StoreError::InvalidInput(why.into()));
+    }
+    if email_owner(conn, email)?.is_some_and(|owner| owner != account) {
+        return Err(StoreError::Auth(AuthRefusal::EmailTaken));
+    }
+    conn.execute(
+        "INSERT INTO account_emails (account_id, email, proven_at) VALUES (?1, ?2, ?3)
+         ON CONFLICT (account_id) DO UPDATE SET email = ?2, proven_at = ?3",
+        params![account, email, Ts(now)],
+    )?;
+    Ok(())
+}
+
 /// Why a sign-up or a code was refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub enum AuthRefusal {
     /// Another account has the login name (names are unique without regard to case).
     #[error("the login name is taken")]
     NameTaken,
+    /// Another account has the email address (unique without regard to case).
+    #[error("another account has this email address")]
+    EmailTaken,
     /// Sign-up is by invite and no code came.
     #[error("sign-up needs an invite code")]
     CodeRequired,
@@ -175,6 +229,8 @@ pub struct SignUp<'a> {
     pub password_hash: &'a str,
     /// The [`digest`] of the code typed, if any.
     pub code: Option<[u8; 32]>,
+    /// The email address its owner proved; a new account made with one takes no setup code.
+    pub email: Option<&'a str>,
     /// The rules in force.
     pub admission: Admission,
 }
@@ -587,6 +643,10 @@ impl Auth<'_> {
             None if admission.open => None,
             None => return Err(StoreError::Auth(AuthRefusal::CodeRequired)),
         };
+        let sets_up = code.as_ref().is_some_and(|code| code.account.is_some());
+        if sets_up && sign_up.email.is_some() {
+            return Err(StoreError::Auth(AuthRefusal::CodeRefused));
+        }
         let owner = name_owner(&tx, sign_up.login_name)?;
         let done = match code.as_ref().and_then(|code| code.account) {
             Some(account) => {
@@ -627,6 +687,9 @@ impl Auth<'_> {
                         Ts(now)
                     ],
                 )?;
+                if let Some(email) = sign_up.email {
+                    write_email(&tx, account, email, now)?;
+                }
                 let how = match &code {
                     Some(code) => format!("invite {}{}", code.id, refer(&tx, account, code, now)?),
                     None => "open sign-up".to_owned(),
@@ -877,6 +940,42 @@ impl Auth<'_> {
     /// `account`'s login, if it has one.
     pub fn login_of(&self, account: AccountId) -> Result<Option<Login>> {
         login_of(&self.store.conn, account)
+    }
+
+    /// The proven email address of `account`.
+    pub fn email(&self, account: AccountId) -> Result<Option<String>> {
+        let sql = "SELECT email FROM account_emails WHERE account_id = ?1";
+        let conn = &self.store.conn;
+        Ok(conn
+            .query_row(sql, [account], |row| row.get(0))
+            .optional()?)
+    }
+
+    /// The account whose proven email address `email` is.
+    pub fn email_owner(&self, email: &str) -> Result<Option<AccountId>> {
+        email_owner(&self.store.conn, email)
+    }
+
+    /// Makes `email`, which its owner proved, the address of `account`; returns the one before.
+    pub fn set_email(
+        &mut self,
+        actor: Actor,
+        account: AccountId,
+        email: &str,
+    ) -> Result<Option<String>> {
+        let before = self.email(account)?;
+        let tx = self.store.conn.transaction()?;
+        write_email(&tx, account, email, ts::now())?;
+        let note = if before.is_some() { "changed" } else { "set" };
+        audit::note(&tx, actor, "auth.email", &account.audit_target(), note)?;
+        tx.commit()?;
+        Ok(before)
+    }
+
+    /// Whether `code` is the [`digest`] of an invite that signs up at `now`.
+    pub fn is_live_invite(&self, code: &[u8; 32], now: OffsetDateTime) -> Result<bool> {
+        let code = code_by_digest(&self.store.conn, code)?;
+        Ok(code.is_some_and(|code| code.kind == CodeKind::Invite && code.is_live(now)))
     }
 
     /// Every login, by account id.
@@ -1453,6 +1552,7 @@ mod tests {
                     login_name: "Glyphy",
                     password_hash: HASH,
                     code: Some(digest("SETUP")),
+                    email: None,
                     admission: Admission {
                         open: false,
                         invites: true,
@@ -1484,6 +1584,7 @@ mod tests {
             login_name: name,
             password_hash: HASH,
             code: Some(digest("INVITE")),
+            email: None,
             admission: Admission {
                 open: false,
                 invites: true,
@@ -1512,6 +1613,81 @@ mod tests {
         ));
         let codes = store.auth().codes().unwrap();
         assert_eq!((codes[0].uses, codes[0].uses_left), (1, 0));
+    }
+
+    #[test]
+    fn an_email_address_is_one_accounts() {
+        for good in ["a@example.org", "First.Last+tag@mail.example.org"] {
+            assert!(is_email(good), "{good}");
+        }
+        for bad in [
+            "",
+            "example.org",
+            "a@example",
+            "@example.org",
+            "a@b@example.org",
+            "a..b@example.org",
+            "a@example.org\r\nBcc: b@example.org",
+            "a@example.org,b@example.org",
+            "a b@example.org",
+            "A <a@example.org>",
+            "a@-example.org",
+        ] {
+            assert!(!is_email(bad), "{bad}");
+        }
+
+        let mut store = Store::open_in_memory().unwrap();
+        let sign_up = |name, email, code| SignUp {
+            login_name: name,
+            password_hash: HASH,
+            code,
+            email: Some(email),
+            admission: Admission {
+                open: true,
+                invites: true,
+                approval: false,
+            },
+        };
+        let mut join = |sign_up| store.auth().sign_up(Actor::server(), &sign_up);
+        let first = join(sign_up("first", "One@example.org", None))
+            .unwrap()
+            .account();
+        let taken = join(sign_up("second", "one@EXAMPLE.org", None));
+        assert!(matches!(
+            taken,
+            Err(StoreError::Auth(AuthRefusal::EmailTaken))
+        ));
+        let second = join(sign_up("second", "two@example.org", None))
+            .unwrap()
+            .account();
+        let mut auth = store.auth();
+        assert_eq!(auth.email_owner("ONE@example.org").unwrap(), Some(first));
+        assert!(auth.set_email(admin(), second, "one@example.org").is_err());
+        let before = auth.set_email(admin(), second, "three@example.org");
+        assert_eq!(before.unwrap().as_deref(), Some("two@example.org"));
+        assert_eq!(auth.email_owner("two@example.org").unwrap(), None);
+
+        // A setup code is for an account that is there already, so no new one is made with it.
+        let setup = NewCode {
+            kind: CodeKind::Setup,
+            code: digest("SETUP"),
+            account: Some(first),
+            uses: 1,
+            expires_at: None,
+            note: None,
+            inviter: None,
+            claim: None,
+        };
+        store.auth().create_code(admin(), &setup).unwrap();
+        let by_setup = sign_up("third", "four@example.org", Some(digest("SETUP")));
+        assert!(store.auth().sign_up(Actor::server(), &by_setup).is_err());
+        let live = store.auth().is_live_invite(&digest("SETUP"), ts::now());
+        assert!(!live.unwrap());
+
+        let data = store.export_for_player(second).unwrap().to_string();
+        assert!(data.contains("three@example.org"));
+        store.erase_account(admin(), second).unwrap();
+        assert_eq!(store.auth().email(second).unwrap(), None);
     }
 
     #[test]
@@ -1546,6 +1722,7 @@ mod tests {
             login_name: name,
             password_hash: HASH,
             code: Some(digest(text)),
+            email: None,
             admission,
         };
         let by_gift = store

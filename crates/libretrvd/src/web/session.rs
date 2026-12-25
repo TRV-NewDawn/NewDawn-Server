@@ -55,6 +55,11 @@ pub(crate) struct Session {
 }
 
 impl Session {
+    /// The digest of the browser's cookie.
+    pub(crate) fn key(&self) -> [u8; 32] {
+        self.key
+    }
+
     /// Whether `login` still allows the sign-in made with it.
     pub(crate) fn fits(&self, login: &Login) -> bool {
         login.allowed && !login.is_provisional() && digest(&login.password_hash) == self.password
@@ -75,11 +80,9 @@ impl Session {
 impl WebSessions {
     /// Signs `login` in; returns the `Set-Cookie` that carries it.
     pub(crate) fn start(&self, login: &Login, now: Instant) -> Result<String, RandomError> {
-        let mut token = Zeroizing::new([0u8; 32]);
-        fill_random(token.as_mut())?;
         let mut csrf = [0u8; 32];
         fill_random(&mut csrf)?;
-        let token = Zeroizing::new(hex::encode(token.as_ref()));
+        let token = new_token()?;
         let session = Held {
             account: login.account,
             csrf,
@@ -96,15 +99,12 @@ impl WebSessions {
             end_oldest(&mut held, |_| true);
         }
         held.insert(digest(&token), session);
-        Ok(format!(
-            "{COOKIE}={}; Path=/; Secure; HttpOnly; SameSite=Strict",
-            *token
-        ))
+        Ok(set_cookie(COOKIE, &token))
     }
 
     /// The live sign-in `request`'s cookie names, seen `now`.
     pub(crate) fn of(&self, request: &Request, now: Instant) -> Option<Session> {
-        let key = digest(cookie(request)?);
+        let key = digest(cookie(request, COOKIE)?);
         let mut held = lock(&self.0);
         let session = held.get_mut(&key)?;
         if !session.live(now) {
@@ -138,12 +138,30 @@ impl WebSessions {
 
 /// The `Set-Cookie` that takes the cookie back.
 pub(crate) fn no_cookie() -> String {
-    format!("{COOKIE}=; Path=/; Secure; HttpOnly; SameSite=Strict; Max-Age=0")
+    unset_cookie(COOKIE)
 }
 
-fn cookie(request: &Request) -> Option<&str> {
+/// A cookie's random value.
+pub(super) fn new_token() -> Result<Zeroizing<String>, RandomError> {
+    let mut token = Zeroizing::new([0u8; 32]);
+    fill_random(token.as_mut())?;
+    Ok(Zeroizing::new(hex::encode(token.as_ref())))
+}
+
+/// The `Set-Cookie` that gives the browser cookie `name`.
+pub(super) fn set_cookie(name: &str, value: &str) -> String {
+    format!("{name}={value}; Path=/; Secure; HttpOnly; SameSite=Strict")
+}
+
+/// The `Set-Cookie` that takes cookie `name` back.
+pub(super) fn unset_cookie(name: &str) -> String {
+    format!("{}; Max-Age=0", set_cookie(name, ""))
+}
+
+/// The value of cookie `name` that `request` carries.
+pub(super) fn cookie<'a>(request: &'a Request, name: &str) -> Option<&'a str> {
     let mut pairs = request.header("cookie")?.split(';');
-    pairs.find_map(|pair| pair.trim().strip_prefix(COOKIE)?.strip_prefix('='))
+    pairs.find_map(|pair| pair.trim().strip_prefix(name)?.strip_prefix('='))
 }
 
 fn end_oldest(held: &mut HashMap<[u8; 32], Held>, of: impl Fn(&Held) -> bool) {

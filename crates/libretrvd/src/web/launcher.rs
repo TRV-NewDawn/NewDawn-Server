@@ -65,10 +65,8 @@ pub(super) fn details(shared: &Shared) -> Response {
         return failed();
     };
     let site = shared.moderation.site();
-    let join = shared
-        .auth
-        .web_signup
-        .then(|| format!("{}/join", details.login));
+    let joins = shared.web_joins() && shared.sign_up_rules().admission().invites;
+    let join = joins.then(|| format!("{}/join", details.login));
     for (name, value) in [
         ("notice", site.notice),
         ("banner", site.banner),

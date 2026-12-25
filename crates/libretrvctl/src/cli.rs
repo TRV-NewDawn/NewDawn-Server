@@ -14,7 +14,7 @@ use libretrv_admin::{
     EntityRef, GARDEN_AGE_MAX, GEAR_LEVEL_MAX, GEM_LEVEL_MAX, GEM_TIER_MAX, GRANT_MAX, GearType,
     GlyphAccountId, ITEM_SEARCH_MAX, InvalidValue, ItemQuery, ItemSearchKind, MASTERY_GRANT_MAX,
     MASTERY_LEVEL_MAX, MergeMode, MobName, NAME_SEARCH_MAX, NameSearchKind, NoticeText,
-    PUPPET_SPAWN_MAX, PendingToken, PrefabPath, PuppetAction, StatGiven, StyleName,
+    PUPPET_SPAWN_MAX, PendingToken, PlainWord, PrefabPath, PuppetAction, StatGiven, StyleName,
     TelemetryWindow, TowerDifficulty, WALLET_GRANT_MAX, WebAddress, WorldKind, WorldName, WorldRef,
     XP_GRANT_MAX, parse_rarity,
 };
@@ -1475,14 +1475,23 @@ pub enum AuthCommand {
     /// switch is kept over trvd.yaml's auth.signup and auth.approval. trvd's web page follows it at
     /// once.
     Signup {
-        /// open: anyone may sign up, on trvd's web page alone while auth.web_signup is on, else in
-        /// game; invite: a code is needed, in game or on that page; off: nobody signs up.
+        /// open: anyone with an email address may sign up, on trvd's web page alone, once `auth
+        /// mail` set it up; invite: a code is needed, in game or on that page; off: nobody signs up.
         #[arg(value_enum)]
         mode: SignupArg,
         /// Each new sign-up waits for `account allow-pending signup-<id>`.
         #[arg(long, value_enum, value_name = "on|off")]
         approval: Option<OnOff>,
+        /// Whether trvd's web page takes sign-ups and codes.
+        #[arg(long, value_enum, value_name = "on|off")]
+        web: Option<OnOff>,
     },
+    /// The mail server that sends the web page's sign-up codes: set it, then prove it with a test.
+    #[command(subcommand)]
+    Mail(MailCommand),
+    /// The web page's human check, a Cloudflare Turnstile widget.
+    #[command(subcommand)]
+    Captcha(CaptchaCommand),
     /// List the live tickets, of one account or all.
     Sessions {
         /// Local account id, or else its display name.
@@ -1506,6 +1515,68 @@ pub enum AuthCommand {
         #[arg(value_parser = quiet::<AccountRef>())]
         account: AccountRef,
     },
+}
+
+/// `auth mail` verbs.
+#[derive(Debug, Subcommand)]
+pub enum MailCommand {
+    /// Set the mail server. With --username its password is read from the standard input, one line;
+    /// an empty line keeps the one trvd has for that server.
+    Set {
+        /// Its host name.
+        #[arg(value_parser = quiet::<PlainWord>())]
+        host: PlainWord,
+        /// The address the mail is from.
+        #[arg(long, value_name = "ADDRESS", value_parser = quiet::<PlainWord>())]
+        from: PlainWord,
+        /// Its port; 465 with tls, else 587.
+        #[arg(long)]
+        port: Option<u16>,
+        /// How the connection is kept private.
+        #[arg(long, value_enum, default_value = "starttls")]
+        security: SecurityArg,
+        /// The user name trvd signs in with.
+        #[arg(long, value_name = "NAME", value_parser = quiet::<PlainWord>())]
+        username: Option<PlainWord>,
+    },
+    /// Forget the mail server; the web page makes no new accounts then.
+    Clear,
+    /// Send a code to an address through it.
+    Test {
+        /// The address, one you can read.
+        #[arg(value_parser = quiet::<PlainWord>())]
+        address: PlainWord,
+    },
+    /// Type back the code of the test mail; the web page may then make accounts.
+    Confirm {
+        /// The 6 digits.
+        #[arg(value_parser = quiet::<PlainWord>())]
+        code: PlainWord,
+    },
+}
+
+/// `auth captcha` verbs.
+#[derive(Debug, Subcommand)]
+pub enum CaptchaCommand {
+    /// Set the widget's keys; the secret one is read from the standard input, one line.
+    Set {
+        /// Its site key.
+        #[arg(value_parser = quiet::<PlainWord>())]
+        site_key: PlainWord,
+    },
+    /// Forget the keys; the sign-up form asks no human check then.
+    Clear,
+}
+
+/// How the connection to the mail server is kept private.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum SecurityArg {
+    /// TLS after the greeting, required.
+    Starttls,
+    /// TLS from the start.
+    Tls,
+    /// None: for a mail server on this machine, without a password.
+    None,
 }
 
 /// `account` verbs.
@@ -1562,6 +1633,12 @@ pub enum AccountCommand {
         /// Display name for tables and logs (never an email).
         #[arg(long, value_name = "N", value_parser = quiet::<DisplayName>())]
         name: Option<DisplayName>,
+    },
+    /// Show the email address an account proved on the web page.
+    Email {
+        /// Local account id, or else its display name.
+        #[arg(value_parser = quiet::<AccountRef>())]
+        account: AccountRef,
     },
     /// Make a one-use code that sets an existing account's login (a Glyph-era account's first).
     /// Its player types a new login name and password in the game's login window, then this code
