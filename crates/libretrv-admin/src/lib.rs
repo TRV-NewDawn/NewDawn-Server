@@ -16,7 +16,7 @@ pub mod wire;
 
 pub use access::{
     Access, AccessPolicy, EVENT_HOST_METHODS, MODERATOR_METHODS, OWNER_METHODS, Person, PersonRole,
-    READ_ONLY_METHODS, Role,
+    READ_ONLY_METHODS, Role, needs_second,
 };
 pub use api::{
     APP_ABOUT_MAX, APP_NAME_MAX, APP_REDIRECTS_MAX, ApiApp, ApiAppAddParams, ApiAppIssued,
@@ -46,7 +46,9 @@ pub use request::{
     WorldProtectionParams, WorldPvpParams, WorldRegenParams, WorldResetParams, WorldTpParams,
     WorldUnprotectParams, WorldZoneParams, XP_GRANT_MAX, XpGrantParams,
 };
-pub use request::{AdminAddParams, AdminParams, AdminSetParams};
+pub use request::{
+    AdminAddParams, AdminParams, AdminSetParams, AdminsSecondParams, ApprovalParams,
+};
 pub use request::{
     AdventureParams, BadgesGrantParams, BoardsClearParams, BoardsShowParams, ClaimsGrantParams,
     CurrencyName, MetricsSetParams, StoreGrantParams, WALLET_GRANT_MAX, WalletGrantParams,

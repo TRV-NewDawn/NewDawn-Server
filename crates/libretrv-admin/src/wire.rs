@@ -43,6 +43,8 @@ impl AdminError {
     pub const FORBIDDEN: i32 = 3;
     /// trvd failed internally.
     pub const INTERNAL: i32 = 4;
+    /// The request is kept, and runs once a second admin agrees (`approvals.agree`).
+    pub const WAITING: i32 = 5;
 
     /// An error with an explicit code.
     pub fn new(code: i32, message: impl Into<String>) -> Self {
@@ -103,6 +105,7 @@ impl AdminError {
             Self::INVALID_STATE => "invalid state",
             Self::FORBIDDEN => "forbidden",
             Self::INTERNAL => "internal error",
+            Self::WAITING => "waiting",
             _ => "error",
         }
     }

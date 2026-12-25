@@ -6,6 +6,7 @@ use std::io;
 
 use serde::{Deserialize, Serialize};
 
+use crate::request::Request;
 use crate::server::Actor;
 
 /// What an endpoint lets the peers it admits do.
@@ -89,7 +90,25 @@ pub enum PersonRole {
 }
 
 /// What only an owner may do.
-pub const OWNER_METHODS: [&str; 3] = ["admins.add", "admins.set", "admins.remove"];
+pub const OWNER_METHODS: [&str; 4] = ["admins.add", "admins.set", "admins.remove", "admins.second"];
+
+/// Whether `request` is one of the gravest: it takes away what no other method brings back, or
+/// gives to everyone. While `admins.second` is on, such a request of a person waits until a second
+/// one agrees.
+pub fn needs_second(request: &Request) -> bool {
+    match request {
+        Request::AccountDelete(_)
+        | Request::AccountResetProfile(_)
+        | Request::AccountRestore(_)
+        | Request::WorldReset(_)
+        | Request::WorldRegen(_)
+        | Request::ClubPurge(_)
+        | Request::BoardsClear(_)
+        | Request::ClaimsGrantAll(_) => true,
+        Request::AccountReclaimNames(params) => params.apply,
+        _ => false,
+    }
+}
 
 /// What an event host may do: open events, talk to everyone, bring creatures, and move players to
 /// where it happens. They give nothing.

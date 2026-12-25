@@ -1488,6 +1488,18 @@ pub enum AdminCommand {
         /// Their id (`admin list`).
         id: u64,
     },
+    /// Have the gravest actions in the panel wait until a second admin agrees, or not.
+    Second {
+        /// On or off.
+        state: OnOff,
+    },
+    /// List the actions that wait for a second admin.
+    Waiting,
+    /// Call off an action that waits.
+    Refuse {
+        /// Its id (`admin waiting`).
+        id: u64,
+    },
 }
 
 /// What an admin of the panel may do.

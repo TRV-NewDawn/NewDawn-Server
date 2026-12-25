@@ -2739,11 +2739,42 @@ pub struct AdminInfo {
     pub added_at: Timestamp,
 }
 
-/// Result of `admins.list`.
+/// Result of `admins.list` and `admins.second`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AdminsReport {
     /// The admins, the first added first.
     pub admins: Vec<AdminInfo>,
+    /// Whether the gravest actions wait until a second admin agrees.
+    #[serde(default)]
+    pub second: bool,
+}
+
+/// An action that waits for a second admin.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ApprovalInfo {
+    /// Its id.
+    pub id: u64,
+    /// The id of who asked for it.
+    pub asked_by: u64,
+    /// Their name.
+    pub asked_name: String,
+    /// The method.
+    pub method: String,
+    /// Its parameters, as it will run.
+    pub params: serde_json::Value,
+    /// When they asked.
+    pub asked_at: Timestamp,
+    /// When it lapses unless someone agrees.
+    pub ends_at: Timestamp,
+}
+
+/// Result of `approvals.agree`: the action ran.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ApprovalRun {
+    /// What was agreed to.
+    pub approval: ApprovalInfo,
+    /// What its method returned.
+    pub result: serde_json::Value,
 }
 
 /// A note on an account.

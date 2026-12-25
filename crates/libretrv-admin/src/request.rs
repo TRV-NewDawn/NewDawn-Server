@@ -115,7 +115,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 171] = [
+pub const METHODS: [&str; 175] = [
     "status",
     "server.metrics",
     "server.net",
@@ -287,10 +287,15 @@ pub const METHODS: [&str; 171] = [
     "admins.add",
     "admins.set",
     "admins.remove",
+    "admins.second",
+    "approvals.list",
+    "approvals.agree",
+    "approvals.refuse",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 23] = [
+const PARAMLESS: [&str; 24] = [
+    "approvals.list",
     "admins.list",
     "sanctions.list",
     "status",
@@ -1047,6 +1052,22 @@ pub enum Request {
     /// [`CommandReply`](crate::results::CommandReply).
     #[serde(rename = "player.command")]
     PlayerCommand(PlayerCommandParams),
+    /// `approvals.refuse`: call off an action that waits, another's or one's own; returns
+    /// [`ApprovalInfo`](crate::results::ApprovalInfo).
+    #[serde(rename = "approvals.refuse")]
+    ApprovalsRefuse(ApprovalParams),
+    /// `approvals.agree`: agree to another admin's action, which runs at once in their name; returns
+    /// [`ApprovalRun`](crate::results::ApprovalRun).
+    #[serde(rename = "approvals.agree")]
+    ApprovalsAgree(ApprovalParams),
+    /// `approvals.list`: the actions that wait for a second admin, newest first; returns a list of
+    /// [`ApprovalInfo`](crate::results::ApprovalInfo).
+    #[serde(rename = "approvals.list")]
+    ApprovalsList,
+    /// `admins.second`: whether the gravest actions of an admin wait until another agrees
+    /// ([`needs_second`](crate::access::needs_second)); returns [`AdminsReport`](crate::results::AdminsReport).
+    #[serde(rename = "admins.second")]
+    AdminsSecond(AdminsSecondParams),
     /// `admins.remove`: take someone's way into the admin panel; returns
     /// [`AdminInfo`](crate::results::AdminInfo). There is always an owner.
     #[serde(rename = "admins.remove")]
@@ -1134,6 +1155,22 @@ pub struct AdminSetParams {
 #[serde(deny_unknown_fields)]
 pub struct AdminParams {
     /// The admin's id (`admins.list`).
+    pub id: u64,
+}
+
+/// Parameters of `admins.second`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AdminsSecondParams {
+    /// Whether they wait.
+    pub on: bool,
+}
+
+/// Parameters of `approvals.agree` and `approvals.refuse`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApprovalParams {
+    /// The action's id (`approvals.list`).
     pub id: u64,
 }
 
@@ -3492,6 +3529,10 @@ impl Request {
             Self::AccessUndeny(_) => "access.undeny",
             Self::AccessDenied(_) => "access.denied",
             Self::PlayerCommand(_) => "player.command",
+            Self::ApprovalsRefuse(_) => "approvals.refuse",
+            Self::ApprovalsAgree(_) => "approvals.agree",
+            Self::ApprovalsList => "approvals.list",
+            Self::AdminsSecond(_) => "admins.second",
             Self::AdminsRemove(_) => "admins.remove",
             Self::AdminsSet(_) => "admins.set",
             Self::AdminsAdd(_) => "admins.add",
@@ -3562,6 +3603,7 @@ impl Request {
             | Self::AuthSessions(_)
             | Self::SanctionsList
             | Self::AdminsList
+            | Self::ApprovalsList
             | Self::InviteList => false,
             Self::ImportApply(params) => !params.dry_run,
             Self::GearRestat(params) => params.apply,
@@ -3676,6 +3718,9 @@ impl Request {
             | Self::AdminsAdd(_)
             | Self::AdminsSet(_)
             | Self::AdminsRemove(_)
+            | Self::AdminsSecond(_)
+            | Self::ApprovalsAgree(_)
+            | Self::ApprovalsRefuse(_)
             | Self::PlayerCommand(_) => true,
         }
     }
@@ -5337,6 +5382,19 @@ mod tests {
                 json!({"method": "player.command", "params": {"account": 3, "line": "!pickup"}}),
             ),
             (
+                Request::ApprovalsRefuse(ApprovalParams { id: 4 }),
+                json!({"method": "approvals.refuse", "params": {"id": 4}}),
+            ),
+            (
+                Request::ApprovalsAgree(ApprovalParams { id: 4 }),
+                json!({"method": "approvals.agree", "params": {"id": 4}}),
+            ),
+            (Request::ApprovalsList, json!({"method": "approvals.list"})),
+            (
+                Request::AdminsSecond(AdminsSecondParams { on: true }),
+                json!({"method": "admins.second", "params": {"on": true}}),
+            ),
+            (
                 Request::AdminsRemove(AdminParams { id: 2 }),
                 json!({"method": "admins.remove", "params": {"id": 2}}),
             ),
@@ -5622,6 +5680,9 @@ mod tests {
             "admins.add",
             "admins.set",
             "admins.remove",
+            "admins.second",
+            "approvals.agree",
+            "approvals.refuse",
             "player.command",
         ]
         .into_iter()

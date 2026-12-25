@@ -16,8 +16,8 @@ use libretrv_admin::results::{
     PendingLogin, ProtectedArea, PuppetStatus, WorldSummary,
 };
 use libretrv_admin::results::{
-    AddressBanInfo, AdminInfo, AdminsReport, CodeInfo, ListingReport, ReportInfo, SanctionInfo,
-    TicketInfo, TradePostReport,
+    AddressBanInfo, AdminInfo, AdminsReport, ApprovalInfo, CodeInfo, ListingReport, ReportInfo,
+    SanctionInfo, TicketInfo, TradePostReport,
 };
 use libretrv_admin::{
     Aabb, AccountAllowParams, AccountParams, AccountRef, AccountResetProfileParams, AdminClient,
@@ -337,7 +337,9 @@ where
 
 /// The request of an `admin` verb.
 fn admin_request(verb: AdminCommand) -> Request {
-    use libretrv_admin::{AdminAddParams, AdminParams, AdminSetParams};
+    use libretrv_admin::{
+        AdminAddParams, AdminParams, AdminSetParams, AdminsSecondParams, ApprovalParams,
+    };
     match verb {
         AdminCommand::List => Request::AdminsList,
         AdminCommand::Add { login, name, role } => Request::AdminsAdd(AdminAddParams {
@@ -351,6 +353,11 @@ fn admin_request(verb: AdminCommand) -> Request {
             role: role.map(person_role),
         }),
         AdminCommand::Remove { id } => Request::AdminsRemove(AdminParams { id }),
+        AdminCommand::Second { state } => Request::AdminsSecond(AdminsSecondParams {
+            on: state == OnOff::On,
+        }),
+        AdminCommand::Waiting => Request::ApprovalsList,
+        AdminCommand::Refuse { id } => Request::ApprovalsRefuse(ApprovalParams { id }),
     }
 }
 
@@ -1982,9 +1989,25 @@ fn print_result(
         }),
         Request::PlayerCommand(_) => show(out, err, value, render::command_reply),
         Request::AccountSanctions(_) => show(out, err, value, render::sanctions),
-        Request::AdminsList => show(out, err, value, |out, report: &AdminsReport| {
-            render::admins(out, &report.admins)
+        Request::AdminsList | Request::AdminsSecond(_) => {
+            show(out, err, value, |out, report: &AdminsReport| {
+                render::admins(out, &report.admins)?;
+                let asked = if report.second {
+                    "asked for"
+                } else {
+                    "not asked for"
+                };
+                writeln!(out, "a second admin: {asked}")
+            })
+        }
+        Request::ApprovalsList => show(out, err, value, |out, list: &Vec<ApprovalInfo>| {
+            render::approvals(out, list)
         }),
+        Request::ApprovalsRefuse(_) => show(out, err, value, |out, info: &ApprovalInfo| {
+            render::approvals(out, std::slice::from_ref(info))
+        }),
+        // No verb: nobody is named on the host, where the action itself runs at once.
+        Request::ApprovalsAgree(_) => print_json(out, value),
         Request::AdminsAdd(_) | Request::AdminsSet(_) | Request::AdminsRemove(_) => {
             show(out, err, value, |out, admin: &AdminInfo| {
                 render::admins(out, std::slice::from_ref(admin))

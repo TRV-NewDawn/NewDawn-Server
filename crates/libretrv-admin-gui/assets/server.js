@@ -490,7 +490,7 @@ const KINDS = [
   ['', 'Everything'], ['account.', 'Accounts, bans and mutes'], ['session.', 'Kicks'], ['auth.', 'Logins and sign-ups'], ['invite.', 'Invites'], ['redeem.', 'Redeem codes'], ['api.', 'API and apps'],
   ['access.', 'Blocked addresses'], ['inventory.', 'Items'], ['gear.', 'Gear'], ['gem.', 'Gems'], ['collection.', 'Collections'], ['claims.', 'Gifts'], ['wallet.', 'Wallets'],
   ['store.', 'Store'], ['market.', 'Marketplace'], ['trade.', 'Trades'], ['xp.', 'Experience'], ['level.', 'Class levels'], ['mastery.', 'Mastery'], ['world.', 'Worlds'], ['mob.', 'Creatures'],
-  ['club.', 'Clubs'], ['server.', 'The server itself'], ['admins.', 'Admins'], ['chat.', 'Chat commands and reports'], ['reports.', 'Closed reports'], ['import.', 'Imports'], ['puppet.', 'Test players'], ['tower.', 'Shadow Tower'],
+  ['club.', 'Clubs'], ['server.', 'The server itself'], ['admins.', 'Admins'], ['approvals.', 'What a second admin agreed to'], ['chat.', 'Chat commands and reports'], ['reports.', 'Closed reports'], ['import.', 'Imports'], ['puppet.', 'Test players'], ['tower.', 'Shadow Tower'],
 ];
 const AUDIT_FIRST = 50;
 
@@ -537,6 +537,7 @@ export const places = [
   { title: 'Network per player', words: 'ping latency bandwidth traffic data', href: '#/server/health', method: 'server.net' },
   { title: 'Telemetry', words: 'calls issues usage crashes statistics', href: '#/server/telemetry', method: 'telemetry.report' },
   { title: 'Download the telemetry', words: 'export json file', href: '#/server/telemetry', method: 'telemetry.export' },
+  { title: 'Agree to another admin\'s action', words: 'approve approval second waiting refuse', href: '#/server/admins', method: 'approvals.list' },
   { title: 'Admins', words: 'roles owner moderator event host read only rights people names', href: '#/server/admins', method: 'admins.list' },
   { title: 'Audit log', words: 'history who did what log changes', href: '#/server/audit', method: 'audit.tail' },
 ];

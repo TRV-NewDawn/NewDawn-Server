@@ -881,6 +881,9 @@ export async function perform(spec, params) {
   return api(spec.method, sent, { confirmed });
 }
 
+// The refusal of an action that waits for a second admin is no failure.
+const waits = (reply) => !reply.ok && reply.error.category === 'waiting';
+
 // The same action on the page drawn anew has the same key.
 function keyOf(spec) {
   return [spec.method, spec.title, JSON.stringify(spec.fixed || {})].join(' ');
@@ -931,6 +934,7 @@ export function form(spec) {
     submit.disabled = false;
     submit.removeAttribute('aria-busy');
     if (!reply) return;
+    if (waits(reply)) { node.dirty = false; out.replaceChildren(notice('done', sentence(reply.error.message))); return; }
     if (!reply.ok) { out.replaceChildren(notice('refused', sentence(reply.error.message))); return; }
     for (const f of fields) remember(f.spec, values[f.spec.name]);
     if (spec.then === refresh) {
@@ -970,7 +974,7 @@ export function quick(spec) {
     const reply = await perform(spec, spec.fixed);
     button.disabled = false;
     if (!reply) return;
-    if (!reply.ok) { toast(sentence(reply.error.message), 'refused'); return; }
+    if (!reply.ok) { toast(sentence(reply.error.message), waits(reply) ? 'done' : 'refused'); return; }
     const said = spec.done ? spec.done(reply.result) : 'Done.';
     if (typeof said === 'string') toast(said);
     else if (said) button.after(notice('done', said));

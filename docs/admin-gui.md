@@ -53,6 +53,11 @@ twice. A signed-in person who is not on the list gets nothing but the reason.
 | `event_host` | Challenges, PvP matches, creatures, moving players, talking to everyone. They give nothing |
 | `read_only` | Looks at players, their login names too, worlds, the audit log and the server's health. No player's mail or internet address, no codes or sign-ins that hold, no change |
 
+Under Server, Admins, an owner can also ask for a second admin (off by default; it takes two owners or admins). Deleting,
+resetting or restoring an account, resetting or regenerating a world, purging a club, clearing a leaderboard, freeing
+unused names and gifts to everyone then wait up to 24 hours until another owner or admin agrees; whoever asked cannot
+agree themselves. It holds for calls made in someone's name, so it does nothing without `--proxy`.
+
 Owners change the list under Server, Admins. `trvctl` on the host needs no name and keeps every right, which is also the
 way back in when nobody can sign in.
 
@@ -106,7 +111,7 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | | Health | `server.metrics`, `server.net` |
 | | Telemetry | `telemetry.report` as four tabs (summary, calls, issues, use) over 1h, 24h, 7d, 30d or all, and `telemetry.export` as a downloaded file. Telemetry holds no player, account, address or health |
 | | Audit log | `audit.tail`, by kind of change, with who made it |
-| | Admins | Who may use the page and their [roles](#names-and-roles): `admins.list`, `admins.add`, `admins.set`, `admins.remove` |
+| | Admins | Who may use the page and their [roles](#names-and-roles): `admins.list`, `admins.add`, `admins.set`, `admins.remove`; `admins.second`, and what waits for a second admin: `approvals.list`, `approvals.agree`, `approvals.refuse` |
 | Test tools | Puppets | `puppet.list`, `puppet.add`, `puppet.status`, `puppet.act` (every action), `puppet.remove` |
 | | Creatures | `mob.list`, and the creature actions of a world beside anyone |
 | | Shadow Tower | `tower.run` (the dungeon sweep's run of one kit's room) |

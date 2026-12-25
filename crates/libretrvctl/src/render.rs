@@ -2156,6 +2156,29 @@ pub(crate) fn admins(
     table.write(out)
 }
 
+/// `admin waiting`, `admin refuse`.
+pub(crate) fn approvals(
+    out: &mut dyn Write,
+    list: &[libretrv_admin::results::ApprovalInfo],
+) -> io::Result<()> {
+    if list.is_empty() {
+        return writeln!(out, "nothing waits for a second admin");
+    }
+    let mut table =
+        Table::new(["ID", "ASKED BY", "ASKED", "LAPSES", "METHOD", "PARAMS"]).right_aligned(&[0]);
+    for info in list {
+        table.row([
+            info.id.to_string(),
+            clean(&info.asked_name),
+            info.asked_at.to_string(),
+            info.ends_at.to_string(),
+            clean(&info.method),
+            clean(&info.params.to_string()),
+        ]);
+    }
+    table.write(out)
+}
+
 /// `mod in-force` and `mod lift`.
 pub(crate) fn sanctions_in_force(
     out: &mut dyn Write,

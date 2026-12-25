@@ -1662,6 +1662,13 @@ impl Backend {
             Request::AdminsAdd(params) => self.admins_add(actor, params).await,
             Request::AdminsSet(params) => self.admins_set(actor, params).await,
             Request::AdminsRemove(params) => self.admins_remove(actor, params).await,
+            Request::AdminsSecond(params) => self.admins_second(actor, params).await,
+            Request::ApprovalsList => self.approvals().await,
+            // `AdminBackend::handle` answers it itself; a chat line never asks.
+            Request::ApprovalsAgree(_) => {
+                Err(AdminError::internal("approvals.agree is the endpoint's"))
+            }
+            Request::ApprovalsRefuse(params) => self.approval_refused(actor, params).await,
             Request::SanctionsList => self.sanctions_in_force().await,
             Request::SanctionsLift(params) => self.lift_one(actor, params).await,
             Request::SessionKick(params) => self.kick(actor, params).await,
@@ -3636,7 +3643,19 @@ impl AdminBackend for Backend {
         peer: libretrv_admin::Actor,
         request: Request,
     ) -> Result<Value, AdminError> {
-        self.dispatch(actor(peer), request).await
+        let actor = actor(peer);
+        if let Request::ApprovalsAgree(params) = request {
+            return self.approval_agreed(actor, params).await;
+        }
+        if let Actor::Person { id, .. } = actor
+            && libretrv_admin::needs_second(&request)
+            && self
+                .store(|store| Ok(store.admins().second_asked()?))
+                .await?
+        {
+            return Err(self.ask_second(actor, id, &request).await?);
+        }
+        self.dispatch(actor, request).await
     }
 
     async fn person(&self, login: String) -> Result<libretrv_admin::Person, AdminError> {

@@ -1,6 +1,6 @@
 // Who may use this page in their own name, and what each may do.
 import {
-  actions, can, el, load, me, notice, quick, read, refresh, section, table, when,
+  actions, can, el, empty, facts, load, me, notice, people, playerLink, quick, read, refresh, section, table, when, words, worlds,
 } from './ui.js';
 
 const LOGIN_MAX = 64;
@@ -57,9 +57,61 @@ function changes({ admins }) {
     } : null);
 }
 
+// ----- a second admin ----------------------------------------------------------------------
+
+// What waits, as a person says it.
+const ASKS = {
+  'account.delete': 'Delete the account of @', 'account.reset_profile': 'Reset the profile of @', 'account.restore': 'Restore a copy of the profile of @',
+  'world.reset': 'Discard the block edits of @', 'world.regen': 'Make the ground of @ anew', 'club.purge': 'Purge a club for good',
+  'boards.clear': 'Clear a leaderboard', 'claims.grant_all': 'Send everyone a gift', 'account.reclaim_names': 'Free the unused names',
+};
+
+function asked({ method, params }, all, rooms) {
+  const known = all.find((p) => p.id === params.account);
+  const room = rooms.find((w) => w.id === params.world);
+  const what = 'account' in params ? playerLink(known || params.account) : 'world' in params ? (room ? room.name : `world ${params.world}`) : null;
+  const [before, after] = (ASKS[method] || words(method)).split('@');
+  return el('span', {}, el('strong', {}, before, what, after));
+}
+
+// The rest of what would run, so that the second admin sees all they agree to.
+function rest({ params }) {
+  const plain = Object.entries(params).filter(([key]) => !['account', 'world', 'confirm'].includes(key));
+  return plain.length ? facts(plain.map(([key, value]) => [words(key), typeof value === 'object' ? JSON.stringify(value) : String(value)])) : null;
+}
+
+function waitingList([rows, all, rooms]) {
+  if (!rows.length) return empty('Nothing waits for a second admin.');
+  return el('ul', { class: 'rows' }, rows.map((one) => {
+    const mine = me && me.id === one.asked_by;
+    const settle = (title, label, method, done) => quick({ title, label, method, fixed: { id: one.id }, kind: method === 'approvals.agree' ? 'danger' : 'quiet', done, then: refresh,
+      confirm: method === 'approvals.agree' ? { title: 'Agree to this?', text: `It runs at once. ${one.asked_name} asked for it.`, button: 'Agree' } : () => null });
+    return el('li', {}, el('div', {}, asked(one, all, rooms), rest(one), el('p', { class: 'hint' }, `${mine ? 'You' : one.asked_name} asked `, when(one.asked_at), ', lapses ', when(one.ends_at), '.')),
+      el('div', { class: 'part-actions' }, me && !mine ? settle('Agree', 'Agree', 'approvals.agree', () => 'Agreed, and done.') : null,
+        settle(mine ? 'Take it back' : 'Refuse', mine ? 'Take it back' : 'Refuse', 'approvals.refuse', () => 'Called off.')));
+  }));
+}
+
+function secondSwitch({ admins, second }) {
+  const able = admins.filter((a) => ['owner', 'admin'].includes(a.role)).length;
+  const what = 'Deleting or resetting an account, putting back an old copy of one, resetting a world, purging a club, clearing a leaderboard, freeing names and gifts to everyone wait until another owner or admin agrees.';
+  return [
+    el('p', { class: 'part-text' }, what, ` ${second ? 'This is on.' : 'This is off.'}`),
+    second && !me ? notice('refused', 'It has no effect here: this page is not told who uses it, so nobody can be asked to agree.') : null,
+    !can('admins.second') ? null : second ? quick({ title: 'Turn it off', method: 'admins.second', fixed: { on: false }, confirm: { text: 'One admin alone can do all of it again.', button: 'Turn it off' }, done: () => 'One admin is enough again.', then: refresh })
+      : able < 2 ? el('p', { class: 'hint' }, 'It takes two owners or admins to turn this on.')
+        : quick({ title: 'Turn it on', method: 'admins.second', fixed: { on: true }, done: () => 'A second admin has to agree from now on.', then: refresh }),
+  ];
+}
+
 export function adminsPart() {
+  let held = null;
+  const report = () => { held = held || read('admins.list'); return held; };
   return [
     me ? null : unnamed(),
-    section({}, load(() => read('admins.list'), (report) => [list(report), changes(report)], { lines: 4 })),
+    section({ id: 'waiting', title: 'Waiting for a second admin' }, load(() => Promise.all([read('approvals.list'), people(), can('world.list') ? worlds() : []]), waitingList)),
+    section({ title: 'Who' }, load(report, list, { lines: 4 })),
+    can('admins.add') ? section({ title: 'Add or change' }, load(report, changes)) : null,
+    section({ title: 'Ask a second admin' }, load(report, secondSwitch)),
   ];
 }
