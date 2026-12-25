@@ -894,6 +894,7 @@ function account(p) {
       {
         title: 'Rank', text: 'What they may do beside playing.', method: 'account.privilege', fixed, submit: 'Set the rank',
         fields: [{ name: 'level', label: 'Rank', type: 'choice', options: RANK_CHOICES, value: known ? known.name : undefined }],
+        confirm: ({ level }) => (level === 'developer' ? { title: `Make ${p.name} a developer?`, text: 'They get all that staff can do, and the extra /club commands of the game.', button: 'Make them a developer' } : null),
         done: (r) => `${p.name} is now ${RANKS[r.privilege] || `of rank ${r.privilege}`}.`, then: refresh,
       },
       {
