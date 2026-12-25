@@ -48,9 +48,10 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | Overview | | Who is in and where, what needs an admin, the last changes; `status`, `server.state`, `server.say` |
 | Players | List | Everyone, in or out: `account.list`, `account.reclaim_names` |
 | | Spam reports | `reports.list`, `reports.resolve` |
+| | Watch | `watch.list` (what players' clients did that a fair one does not), `watch.gains` (the largest gains of an item from play) |
 | | Trades | `trade.list`, `trade.history`, `market.list`, `market.cancel` |
 | One player | Summary | `account.record`, `player.where`, `world.tp`, `economy.flow` |
-| | Moderation | `account.sanctions`, `account.ban`, `account.unban`, `account.mute`, `account.unmute`, `account.trade_block`, `account.trade_unblock`, `account.note`, `account.rename`, `session.kick`, `access.deny` for their addresses |
+| | Moderation | `account.sanctions`, `account.ban`, `account.unban`, `account.mute`, `account.unmute`, `account.trade_block`, `account.trade_unblock`, `account.note`, `account.rename`, `session.kick`, `access.deny` for their addresses; `watch.show` and `watch.review` |
 | | Items | `inventory.list`, `inventory.remove`, `claims.list`, `collection.list`, `collection.grant`, `collection.remove`, `account.collections` (the all-collections test switch), and a way to give them something |
 | | Progress | Classes, mastery and the Star Chart: `xp.grant`, `level.set`, `subclass.set`, `mastery.grant`, `mastery.set`, `progression.show`, `progression.set`. Badges, titles, adventures and the story: `badges.list`, `badges.grant`, `titles.list`, `titles.grant`, `adventures.show`, `adventures.grant`, `adventures.complete`, `goldenthread.show`, `goldenthread.set`, `goldenthread.reset`. Star Bar, tomes, rested time, garden, crafting, cornerstone and counters: `daily.set`, `tome.set`, `rested.set`, `garden.list`, `garden.age`, `crafting.skill`, `cornerstone.import` (a file the page reads), `metrics.show`, `metrics.set` |
 | | Logins | `account.setup_code` (a setup or password-reset code), `auth.ticket` (a signed ticket for a test client), their `auth.sessions` and `auth.revoke` |
