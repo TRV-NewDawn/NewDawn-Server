@@ -14,11 +14,12 @@ use time::OffsetDateTime;
 use tracing::info;
 use zeroize::Zeroizing;
 
+use super::devices;
 use super::form::Form;
 use super::join::{at_host, send};
 use super::page::{self, FormName, Landing, Notice, Overview, Playing, Refusal};
 use super::proofs::Typed;
-use super::session::{Session, no_cookie, sign_in_cookie};
+use super::session::{Session, SignedIn, no_cookie, sign_in_cookie};
 use super::two_factor;
 use super::{Web, check, failed, name_refused, refusal, see, sentence, sign_ups, to};
 use crate::identity::{SignUpError, Verdict, password};
@@ -95,6 +96,7 @@ pub(super) fn done(word: &str, signed_in: bool) -> Notice {
         ("everywhere", true) => "The game, your other browsers and your apps are signed out.",
         ("two-factor-off", true) => "2FA is off. Your password alone signs you in.",
         ("privacy", true) => "What others see of you is saved.",
+        ("device", true) => "That device is signed out.",
         ("withdrawn", true) => "That app can no longer read your data.",
         ("signed-out", false) => "You are signed out.",
         ("delete-asked", true) => {
@@ -159,9 +161,13 @@ pub(super) async fn view(shared: &Shared, visitor: &Visitor) -> Option<Overview>
     let playing = playing(shared, login.account);
     let read = shared
         .store
-        .call(move |store| overview(store, login, playing, now))
+        .call(move |store| {
+            let kept = store.auth().kept_of(login.account, now)?;
+            Ok::<_, StoreError>((overview(store, login, playing, now)?, kept))
+        })
         .await;
-    let mut view = read.ok()?.ok()?;
+    let (mut view, kept) = read.ok()?.ok()?;
+    view.devices = devices::list(shared, visitor, kept, &view.tickets, now);
     let ups = &shared.web_sign_ups;
     view.mails = ups.setup().proven;
     let now = tokio::time::Instant::now();
@@ -222,6 +228,8 @@ fn overview(
         cubits: wallet.cubits,
         clubs,
         tickets: store.auth().live_tickets(Some(id), now)?,
+        devices: Vec::new(),
+        history: store.events().of(id, page::HISTORY)?,
         apps: store.oauth().grants_of(id)?,
         shows: store.visibility().shows(id)?,
         sanctions,
@@ -310,30 +318,44 @@ pub(super) async fn sign_in(
     if let Some(held) = two_factor::hold(shared, &login, next).await {
         return held;
     }
-    enter(shared, request, &login, next)
+    enter(shared, client, request, &login, next).await
 }
 
 /// Signs the browser of `request` in, in place of who was, and leads it to the consent page of the
 /// query `next` ([`super::api::onward`]) or to its account.
-pub(super) fn enter(
+pub(super) async fn enter(
     shared: &Shared,
+    client: IpAddr,
     request: &Request,
     login: &Login,
     next: Option<&str>,
 ) -> Response {
-    let Ok(token) = shared.web_sessions.start(login, Instant::now()) else {
+    let (mark, known) = devices::known_cookie(request).unzip();
+    let name = devices::browser_of(request);
+    let device_since = devices::signed_in(shared, login, client, mark, &name).await;
+    let browser = SignedIn {
+        launcher: false,
+        name,
+        address: client.to_string(),
+        device_since,
+    };
+    let Ok(token) = (shared.web_sessions).start(login, browser, Instant::now()) else {
         return failed();
     };
     if let Some(before) = shared.web_sessions.of(request, Instant::now()) {
         shared.web_sessions.end(&before);
     }
     info!(account = %login.account, "account page: signed in");
-    Response::new(303, "text/plain; charset=utf-8", "")
+    let answer = Response::new(303, "text/plain; charset=utf-8", "")
         .with_header(
             "Location",
             next.map_or_else(|| "/".to_owned(), super::api::onward),
         )
-        .with_header("Set-Cookie", sign_in_cookie(&token))
+        .with_header("Set-Cookie", sign_in_cookie(&token));
+    match known {
+        Some(known) => answer.with_header("Set-Cookie", known),
+        None => answer,
+    }
 }
 
 /// What a denied account's player is told.
@@ -447,6 +469,7 @@ pub(super) async fn perform(
         "/data" => download(shared, visitor).await,
         "/privacy" => show_or_hide(shared, visitor, form).await,
         "/apps/withdraw" => withdraw(shared, visitor, form).await,
+        "/devices/end" => devices::end(shared, visitor, form).await,
         "/delete" => delete(shared, web, client, visitor, form).await,
         "/delete/code" => mail_delete_code(shared, visitor).await,
         "/keep" => keep(shared, visitor).await,
@@ -543,7 +566,8 @@ async fn change_password(
         password_hash: hash,
         ..login
     };
-    let token = shared.web_sessions.start(&renewed, Instant::now());
+    let from = visitor.session.signed_in();
+    let token = (shared.web_sessions).start(&renewed, from, Instant::now());
     Ok(Done::Password(token.ok()))
 }
 
@@ -695,9 +719,16 @@ async fn prove_address(
             return refuse(FormName::Email, None, why);
         }
     };
+    let by = devices::Changer::of(visitor);
     let set = shared
         .store
-        .call(move |store| store.auth().set_email(Actor::server(), account, &email))
+        .call(move |store| {
+            if !by.may_change(store)? {
+                return Err(StoreError::AccountNotFound(account));
+            }
+            let mut auth = store.auth().by_device(by.device_since);
+            auth.set_email(Actor::server(), account, &email)
+        })
         .await;
     let before = match set {
         Ok(Ok(before)) => before,

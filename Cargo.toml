@@ -67,6 +67,10 @@ rustls = { version = "0.23", default-features = false, features = ["prefer-post-
 # also trv-cdn's downloads from Glyph, which are plain HTTP
 ureq = { version = "3.6", default-features = false }
 
+# the Discord bot's gateway, over a rustls stream of its own
+tungstenite = "0.30"
+webpki-roots = "1"
+
 # networking and session tokens
 ipnet = { version = "2.12", features = ["serde"] }
 getrandom = "0.4"

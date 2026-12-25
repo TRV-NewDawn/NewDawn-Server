@@ -4,6 +4,7 @@
 mod account;
 pub(crate) mod api;
 pub(crate) mod deletions;
+pub(crate) mod devices;
 mod forgot;
 mod form;
 mod free;
@@ -215,6 +216,11 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         }
         (Method::Get, "/reset") => forgot::link(),
         (Method::Get, "/reset.js") => page::reset_script(),
+        (Method::Get, "/not-me") => devices::link(),
+        (Method::Get, "/not-me.js") => page::disown_script(),
+        (Method::Post, "/not-me") => {
+            devices::disown(shared, web, client, &Form::parse(&request.body)).await
+        }
         (Method::Post, path @ ("/reset" | "/reset/code" | "/reset/password")) => {
             forgot::act(shared, web, client, path, &Form::parse(&request.body)).await
         }
@@ -230,6 +236,7 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             | "/data"
             | "/privacy"
             | "/apps/withdraw"
+            | "/devices/end"
             | "/delete"
             | "/delete/code"
             | "/keep"
@@ -514,6 +521,10 @@ async fn login(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> 
     match verdict {
         Ok(Ok(Verdict::Accepted(login))) => {
             web.guesses.forget((login.account, client));
+            // With a second step it is signed in once the code is typed in the game's box (`crate::signup`).
+            if matches!(shared.second_step(login.account).await, Ok(None)) {
+                devices::signed_in(shared, &login, client, None, devices::GAME).await;
+            }
             issue(shared, &key, client, &login, None).await
         }
         Ok(Ok(Verdict::NotAuthorized { account, reason })) => {

@@ -3,6 +3,7 @@
 //! made, while.
 
 use std::convert::Infallible;
+use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
@@ -22,6 +23,7 @@ use crate::post::News;
 use crate::server::Shared;
 use crate::sessions::{AccountInfo, Reserved};
 use crate::two_factor::Method;
+use crate::web::devices;
 use crate::{protocol, type_name};
 
 /// Wrong codes a login may type before it is ended.
@@ -131,6 +133,7 @@ pub(crate) async fn pass(
     shared: &Arc<Shared>,
     conn: &mut Conn,
     held: &Held,
+    peer: IpAddr,
 ) -> Result<Passed, ConnError> {
     let connection = held.reserved.id;
     conn.send_frame(&protocol::login_queue(connection)).await?;
@@ -145,11 +148,11 @@ pub(crate) async fn pass(
         Gate::SignUp => code_box(shared, conn, held).await,
         Gate::Reset => {
             let passed = code_box(shared, conn, held).await?;
-            then_two_factor(shared, conn, held).await?;
+            then_two_factor(shared, conn, held, peer).await?;
             Ok(passed)
         }
         Gate::TwoFactor => {
-            then_two_factor(shared, conn, held).await?;
+            then_two_factor(shared, conn, held, peer).await?;
             Ok(Passed {
                 account: held.account.clone(),
                 name_box: NameBox::Closed,
@@ -379,6 +382,7 @@ async fn then_two_factor(
     shared: &Arc<Shared>,
     conn: &mut Conn,
     held: &Held,
+    peer: IpAddr,
 ) -> Result<(), ConnError> {
     let (connection, account) = (held.reserved.id, held.account.id);
     let ticket = held.account.ticket.unwrap_or_default();
@@ -404,6 +408,12 @@ async fn then_two_factor(
             .await;
         if !matches!(proven, Ok(Ok(()))) {
             return Err(ConnError::Ended("the store failed at the code box"));
+        }
+        let login = shared
+            .store
+            .call(move |store| store.auth().login_of(account));
+        if let Ok(Ok(Some(login))) = login.await {
+            devices::signed_in(shared, &login, peer, None, devices::GAME).await;
         }
     }
     if gate().await? == Some(Gate::Approval) {

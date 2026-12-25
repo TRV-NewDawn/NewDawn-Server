@@ -1,0 +1,47 @@
+# trv-discord's configuration; docs/runbooks/discord-bot.md says how to set the bot up.
+
+discord:
+  # The ids of the bot's application and of your Discord server.
+  application: "100000000000000001"
+  guild: "100000000000000002"
+  # The bot's token, alone in a file that only the bot reads.
+  token_file: /run/secrets/discord_token
+  # The page that the bot names itself with to Discord: your server's website.
+  page: https://trv.example.org
+
+trove:
+  # trvd's web endpoint (listen.auth) as the bot's container reaches it.
+  address: http://trvd:8791
+  # The client_id of the bot's app (trvctl api add) and the file with its client_secret.
+  app: client-id-of-the-app
+  secret_file: /run/secrets/trove_secret
+
+# Where the bot keeps its links and how far it told what happened.
+state: /state/state.json
+
+# What the staff is told, in its channel. Leave alerts out to tell nothing. trvd gives the bot the
+# kinds in its own api.feed only.
+alerts:
+  channel: "100000000000000003"
+  # sign_up, sign_up_waiting, new_device, disowned, banned, muted, trade_blocked, denied,
+  # player_report, cheat_signal, app_request, rare_drop, contest_won, backup_failed, server_up,
+  # server_down
+  kinds:
+    - sign_up_waiting
+    - player_report
+    - cheat_signal
+    - backup_failed
+    - server_up
+    - server_down
+  every_seconds: 10
+
+# Roles for players who linked themselves with /link. Without a rule the bot touches no role.
+# roles:
+#   # The role of the highest level that the player reached.
+#   mastery:
+#     - { level: 100, role: "100000000000000004" }
+#     - { level: 300, role: "100000000000000005" }
+#   # The members of a club, by its number in /api/v1/clubs.
+#   clubs:
+#     - { club: 12, role: "100000000000000006" }
+#   every_hours: 6

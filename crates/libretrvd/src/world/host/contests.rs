@@ -6,7 +6,7 @@ use std::sync::{Arc, PoisonError};
 use std::time::Instant;
 
 use libretrv_content::tables::{Claims, LeaderboardTable};
-use libretrv_store::{AccountId, ClubId, Store, StoreError};
+use libretrv_store::{AccountId, ClubId, EventKind, Store, StoreError};
 use libretrv_world::SessionId;
 use libretrv_world::crafting::next_reset;
 use serde::Deserialize;
@@ -26,6 +26,8 @@ const PAID_KEY: &str = "contests_paid";
 /// shown whole. Its use here is a guess.
 const CONTEST_TEXT: &str = "$Claims_ContestDescription";
 const WEEK_MS: i64 = 7 * 86_400_000;
+/// The last rank of a contest that is an event.
+const PODIUM: i64 = 3;
 
 /// The tiers of the boards that name the same ones.
 #[derive(Debug, Clone, Deserialize)]
@@ -311,6 +313,15 @@ impl WorldHost {
                             marked = false;
                             self.keep_paid(session, &paid);
                             self.tell_gave(account, gave);
+                            if rank <= PODIUM {
+                                let details = serde_json::json!({ "board": board, "name": name, "rank": rank });
+                                let won = EventKind::ContestWon;
+                                if let Err(error) =
+                                    store.events().record(won, Some(account), &details)
+                                {
+                                    warn!(board, %error, "a contest won was not recorded");
+                                }
+                            }
                         }
                         Err(_) => {
                             warn!(board, "a contest's tiers were not given; they pay later");

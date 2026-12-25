@@ -1970,6 +1970,7 @@ impl ServerBuilder {
         crate::broadcasts::serve(&shared, shouts_heard);
         crate::telemetry::serve(&shared);
         crate::signals::serve(&shared);
+        crate::events::serve(&shared);
         crate::post::serve(&shared);
         crate::web::deletions::serve(&shared);
         crate::web::api::serve_usage(&shared);
@@ -2023,6 +2024,7 @@ impl ServerBuilder {
             admin = %admin_path.as_deref().map_or_else(|| "-".to_owned(), |p| p.display().to_string()),
             "trvd ready"
         );
+        crate::events::started(&shared).await;
         notifier.ready();
         notifier.status(&summary);
         Ok(RunningServer {
@@ -2832,6 +2834,8 @@ impl RunningServer {
         shared.worlds.stop_threads().await;
         crate::signals::flush(&shared).await;
         shared.api_usage.flush(&shared.store).await;
+        let down = libretrv_store::EventKind::ServerDown;
+        crate::events::record(&shared, down, None, serde_json::json!({})).await;
         if let Some(actor) = self.store_actor.take() {
             actor.shutdown().await;
         }

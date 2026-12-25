@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use libretrv_store::auth::{Login, digest, is_email};
+use libretrv_store::known_devices::NewDevice;
 use libretrv_store::{AccountId, DueMail, Store, StoreError};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -25,8 +26,11 @@ const PRUNE: Duration = Duration::from_secs(3600);
 /// made as the mail goes out, so that the store never has it.
 const WAY_BACK: &str = "way-back";
 
-/// How long such a link works.
-const LINK_LASTS: time::Duration = time::Duration::minutes(30);
+/// The kind of the mails about a new device, whose link's key is made like that of [`WAY_BACK`].
+const NEW_DEVICE: &str = "new-device";
+
+/// How long the link of a way back works.
+pub(crate) const LINK_LASTS: time::Duration = time::Duration::minutes(30);
 
 /// Whether `login` may be mailed a way back.
 fn may_come_back(login: &Login) -> bool {
@@ -39,6 +43,9 @@ struct Words {
     title: String,
     lines: Vec<String>,
     unasked: String,
+    /// The link of a new device's mail (`libretrv_store::known_devices::NewDevice`).
+    #[serde(default)]
+    device_link: Option<i64>,
 }
 
 /// What happened to an account, which its player is told by mail.
@@ -151,11 +158,12 @@ impl News {
                 format!("When: {}.", time_text(at)),
             ],
             unasked: unasked.to_owned(),
+            device_link: None,
         }
     }
 }
 
-fn time_text(at: OffsetDateTime) -> String {
+pub(crate) fn time_text(at: OffsetDateTime) -> String {
     let form =
         format_description!("[day padding:none] [month repr:long] [year], [hour]:[minute] UTC");
     let at = at.to_offset(time::UtcOffset::UTC);
@@ -321,18 +329,95 @@ impl Shared {
         }))
     }
 
+    /// Mails `account` that `device`, not seen before, signed in to it; nothing when it has no address, no mail can
+    /// go, or it was mailed many times today.
+    pub(crate) async fn tell_new_device(&self, account: AccountId, device: &str, new: NewDevice) {
+        let Some((link, to)) = new.mail else {
+            return;
+        };
+        if !self.mails_back() || !self.web_sign_ups.count_device(account) {
+            return;
+        }
+        let now = OffsetDateTime::now_utc();
+        let words = Words {
+            title: "a new device signed in".to_owned(),
+            lines: vec![
+                format!(
+                    "Someone signed in to your account{} from a device that we have not seen before: {device}.",
+                    crate::web::at_host(self)
+                ),
+                format!("When: {}.", time_text(now)),
+                "If it was not you, the link below signs everyone out, undoes what they changed and asks you for a new password. It works for \
+                 7 days."
+                    .to_owned(),
+            ],
+            unasked: "If it was you, there is nothing to do.".to_owned(),
+            device_link: Some(link),
+        };
+        let queued = self
+            .store
+            .call(move |store| {
+                let content = serde_json::to_string(&words)
+                    .map_err(|error| StoreError::InvalidInput(error.to_string()))?;
+                let mut mails = store.mails();
+                mails.queue(NEW_DEVICE, Some(account), &to, &content, now)
+            })
+            .await;
+        match queued {
+            Ok(Ok(())) => self.web_sign_ups.queued.notify_one(),
+            Ok(Err(error)) => warn!(%account, %error, "a new device was not mailed about"),
+            Err(_) => warn!(%account, "a new device was not mailed about: the store is gone"),
+        }
+    }
+
+    /// The address of the link `id` for the mail `due` about a new device, with a key of its own; `None` when it
+    /// no longer works.
+    async fn disown_link(&self, due: &DueMail, id: i64) -> Result<Option<String>, String> {
+        let Some(site) = self.auth.public_url.as_deref() else {
+            return Ok(None);
+        };
+        let token = new_token().map_err(|error| error.to_string())?;
+        let (hash, to) = (digest(&token), due.to.clone());
+        let armed = self
+            .store
+            .call(move |store| {
+                let now = OffsetDateTime::now_utc();
+                store.auth().arm_device_link(id, &to, &hash, now)
+            })
+            .await;
+        match armed {
+            Ok(Ok(true)) => Ok(Some(format!(
+                "{}/not-me#{}",
+                site.trim_end_matches('/'),
+                *token
+            ))),
+            Ok(Ok(false)) => Ok(None),
+            Ok(Err(error)) => Err(error.to_string()),
+            Err(_) => Err("the store is gone".to_owned()),
+        }
+    }
+
     /// What `due` says; `None` when it has nothing to say any more.
     async fn mail_of(&self, due: &DueMail) -> Result<Option<Mail>, String> {
         if due.kind == WAY_BACK {
             return self.way_back(due).await;
         }
         let words: Words = serde_json::from_str(&due.content).map_err(|e| e.to_string())?;
+        let link = match words.device_link {
+            None => None,
+            Some(id) => {
+                let Some(link) = self.disown_link(due, id).await? else {
+                    return Ok(None);
+                };
+                Some(("This wasn't me", link))
+            }
+        };
         Ok(Some(Mail {
             to: due.to.clone(),
             title: words.title,
             lines: words.lines,
             code: None,
-            link: None,
+            link,
             unasked: words.unasked,
         }))
     }

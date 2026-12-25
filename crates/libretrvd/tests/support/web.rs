@@ -66,10 +66,12 @@ fn lines(headers: &[(&str, &str)]) -> String {
     lines.collect()
 }
 
-/// A browser on the account page: it keeps its cookie and says its forms are the page's own.
+/// A browser on the account page: it keeps its cookies and says its forms are the page's own.
 pub struct Browser {
     addr: SocketAddr,
     pub cookie: String,
+    /// The address the reverse proxy says it is from.
+    pub from: &'static str,
 }
 
 impl Browser {
@@ -77,6 +79,7 @@ impl Browser {
         Self {
             addr,
             cookie: String::new(),
+            from: "127.0.0.1",
         }
     }
 
@@ -90,7 +93,11 @@ impl Browser {
     }
 
     pub async fn get(&self, path: &str) -> Answer {
-        get_with(self.addr, path, &[("Cookie", &self.cookie)]).await
+        let headers = [
+            ("Cookie", self.cookie.as_str()),
+            ("X-Forwarded-For", self.from),
+        ];
+        get_with(self.addr, path, &headers).await
     }
 
     /// Posts `body` as a form of the page's own.
@@ -98,10 +105,21 @@ impl Browser {
         let headers = [
             ("Cookie", self.cookie.as_str()),
             ("Sec-Fetch-Site", "same-origin"),
+            ("X-Forwarded-For", self.from),
+            (
+                "User-Agent",
+                "Mozilla/5.0 (X11; Linux x86_64) Firefox/140.0",
+            ),
         ];
         let answer = post_with(self.addr, path, &headers, body).await;
-        if let Some(set) = answer.header("set-cookie") {
-            self.cookie = set.split(';').next().unwrap().to_owned();
+        for (_, set) in answer.headers.iter().filter(|(key, _)| key == "set-cookie") {
+            let set = set.split(';').next().unwrap();
+            let (name, _) = set.split_once('=').unwrap();
+            let others = self.cookie.split("; ").filter(|held| {
+                let held = held.split_once('=');
+                held.is_some_and(|(held, _)| held != name)
+            });
+            self.cookie = others.chain([set]).collect::<Vec<_>>().join("; ");
         }
         answer
     }

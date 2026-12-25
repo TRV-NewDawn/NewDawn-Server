@@ -4,6 +4,7 @@
 use std::fmt;
 
 use rusqlite::{Connection, OptionalExtension, params};
+use serde_json::json;
 use sha2::{Digest, Sha256};
 use time::OffsetDateTime;
 use tracing::info;
@@ -13,8 +14,10 @@ use crate::accounts;
 use crate::audit::{self, Actor};
 use crate::claims::{self, ClaimRow};
 use crate::error::{Result, StoreError};
+use crate::events::{self, EventKind, PasswordHow};
 use crate::ids::AccountId;
 use crate::import::ImportKind;
+use crate::known_devices;
 use crate::ts::{self, Ts};
 
 /// The client account id of the account a sign-up made: this plus its local id.
@@ -104,7 +107,7 @@ fn email_owner(conn: &Connection, email: &str) -> Result<Option<AccountId>> {
 }
 
 /// Makes `email` the proven address of `account`.
-fn write_email(
+pub(crate) fn write_email(
     conn: &Connection,
     account: AccountId,
     email: &str,
@@ -119,7 +122,7 @@ fn write_email(
     }
     conn.execute(
         "INSERT INTO account_emails (account_id, email, proven_at) VALUES (?1, ?2, ?3)
-         ON CONFLICT (account_id) DO UPDATE SET email = ?2, proven_at = ?3",
+         ON CONFLICT (account_id) DO UPDATE SET email = ?2, proven_at = ?3, set_from = NULL",
         params![account, email, Ts(now)],
     )?;
     Ok(())
@@ -654,12 +657,12 @@ fn end_links(conn: &Connection, account: AccountId) -> Result<()> {
 
 /// Sets `account`'s password hash, clears its failed checks and ends what signed in with the one
 /// before; `how` is for the audit. Returns the tickets revoked.
-fn write_password(
+pub(crate) fn write_password(
     conn: &Connection,
     actor: Actor,
     account: AccountId,
     password_hash: &str,
-    how: &str,
+    how: PasswordHow,
 ) -> Result<usize> {
     check_password_hash(password_hash)?;
     let now = ts::now();
@@ -672,8 +675,9 @@ fn write_password(
         return Err(StoreError::AccountNotFound(account));
     }
     let revoked = revoke_all(conn, account, now)?;
-    let note = format!("password {how}; {revoked} ticket(s) revoked");
+    let note = format!("password {}; {revoked} ticket(s) revoked", how.audited());
     audit::note(conn, actor, "auth.password", &account.audit_target(), &note)?;
+    events::password_changed(conn, account, how)?;
     Ok(revoked)
 }
 
@@ -701,6 +705,8 @@ const KEPT_SIGN_INS: i64 = 8;
 /// Login, ticket, code and setting operations; obtained from [`Store::auth`].
 pub struct Auth<'s> {
     pub(crate) store: &'s mut Store,
+    /// When the device was first seen that makes the changes ([`Auth::by_device`]).
+    pub(crate) from: Option<OffsetDateTime>,
 }
 
 /// How far a sign-up on the web page came.
@@ -783,6 +789,7 @@ impl Auth<'_> {
                     "login set by a setup code on the account page; {revoked} ticket(s) revoked"
                 );
                 audit::note(&tx, actor, "auth.setup", &account.audit_target(), &note)?;
+                events::password_changed(&tx, account, PasswordHow::Code)?;
                 SignedUp::SetUp { account }
             }
             None => {
@@ -817,6 +824,7 @@ impl Auth<'_> {
                 let wait = if approved { "" } else { "; waits for approval" };
                 let note = format!("signed up on the account page by {how}{wait}");
                 audit::note(&tx, actor, "auth.signup", &account.audit_target(), &note)?;
+                events::signed_up(&tx, account, approved)?;
                 SignedUp::Created { account, approved }
             }
         };
@@ -937,6 +945,7 @@ impl Auth<'_> {
                     "login set by a setup code in game; {revoked} ticket(s) revoked; sign-up {account} dropped"
                 );
                 audit::note(&tx, actor, "auth.setup", &target.audit_target(), &note)?;
+                events::password_changed(&tx, target, PasswordHow::Code)?;
                 SignedUp::SetUp { account: target }
             }
             None => {
@@ -954,6 +963,7 @@ impl Auth<'_> {
                 let wait = if approved { "" } else { "; waits for approval" };
                 let note = format!("signed up in game by {how}{wait}");
                 audit::note(&tx, actor, "auth.signup", &account.audit_target(), &note)?;
+                events::signed_up(&tx, account, approved)?;
                 SignedUp::Created { account, approved }
             }
         };
@@ -995,6 +1005,7 @@ impl Auth<'_> {
         let wait = if approved { "" } else { "; waits for approval" };
         let note = format!("signed up in game by open sign-up{wait}");
         audit::note(&tx, actor, "auth.signup", &account.audit_target(), &note)?;
+        events::signed_up(&tx, account, approved)?;
         tx.commit()?;
         info!(%account, %actor, approved, "a sign-up by first login completed with its name");
         Ok(Ok(approved))
@@ -1047,6 +1058,7 @@ impl Auth<'_> {
         end_links(&tx, account)?;
         let note = format!("password reset by a setup code in game; {revoked} ticket(s) revoked");
         audit::note(&tx, actor, "auth.password", &account.audit_target(), &note)?;
+        events::password_changed(&tx, account, PasswordHow::Code)?;
         tx.commit()?;
         info!(%account, %actor, "a password was reset in game");
         Ok(())
@@ -1109,9 +1121,16 @@ impl Auth<'_> {
         let before = self.email(account)?;
         let tx = self.store.conn.transaction()?;
         write_email(&tx, account, email, ts::now())?;
+        known_devices::moved(&tx, account, email, self.from)?;
         end_links(&tx, account)?;
         let note = if before.is_some() { "changed" } else { "set" };
         audit::note(&tx, actor, "auth.email", &account.audit_target(), note)?;
+        events::record(
+            &tx,
+            EventKind::EmailChanged,
+            Some(account),
+            &json!({ "how": note }),
+        )?;
         tx.commit()?;
         Ok(before)
     }
@@ -1186,8 +1205,7 @@ impl Auth<'_> {
         password_hash: &str,
     ) -> Result<usize> {
         let tx = self.store.conn.transaction()?;
-        let how = "changed by its player on the account page";
-        let revoked = write_password(&tx, actor, account, password_hash, how)?;
+        let revoked = write_password(&tx, actor, account, password_hash, PasswordHow::Page)?;
         tx.commit()?;
         Ok(revoked)
     }
@@ -1232,8 +1250,7 @@ impl Auth<'_> {
         let Some(login) = reset_of(&tx, token_hash, now)? else {
             return Ok(None);
         };
-        let how = "reset by its player with a mailed link";
-        write_password(&tx, actor, login.account, password_hash, how)?;
+        write_password(&tx, actor, login.account, password_hash, PasswordHow::Link)?;
         tx.commit()?;
         Ok(Some(login.account))
     }
@@ -1431,6 +1448,8 @@ impl Auth<'_> {
         let revoked = revoke_all(&tx, account, ts::now())?;
         let note = format!("{by}{revoked} ticket(s) revoked");
         audit::note(&tx, actor, "auth.revoke", &account.audit_target(), &note)?;
+        let everywhere = json!({ "device": "all" });
+        events::record(&tx, EventKind::SignedOut, Some(account), &everywhere)?;
         tx.commit()?;
         Ok(revoked)
     }
