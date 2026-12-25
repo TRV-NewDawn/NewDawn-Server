@@ -9,6 +9,7 @@ use crate::audit::{self, Actor, AuditRecord};
 use crate::error::Result;
 use crate::ids::AccountId;
 use crate::profile::map_account_fk;
+use crate::ts::{self, Ts};
 
 /// `account`'s counters that are not 0, by metric.
 pub(crate) fn load(conn: &Connection, account: AccountId) -> Result<Vec<(i64, i64)>> {
@@ -50,6 +51,12 @@ pub struct Score {
     /// When it last rose, Unix ms.
     pub at: i64,
 }
+
+/// Whether account `a` may play at `?2`.
+const MAY_PLAY: &str = "a.allowed = 1
+    AND NOT EXISTS (SELECT 1 FROM account_logins l WHERE l.account_id = a.id AND l.approved = 0)
+    AND NOT EXISTS (SELECT 1 FROM sanctions b WHERE b.account_id = a.id AND b.kind = 'ban'
+        AND b.lifted_at IS NULL AND (b.ends_at IS NULL OR b.ends_at > ?2))";
 
 /// What a ranking reads: a counter's values, or a board's scores in one period.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -103,7 +110,8 @@ impl Metrics<'_> {
         Ok(rows.collect::<rusqlite::Result<_>>()?)
     }
 
-    /// Every account's score above 0 of `ranked`, unordered.
+    /// Every account's score above 0 of `ranked`, unordered, without the accounts that are
+    /// denied, banned or not approved.
     pub fn ranking(&self, ranked: Ranked) -> Result<Vec<Standing>> {
         let standing = |row: &rusqlite::Row<'_>| {
             Ok(Standing {
@@ -114,21 +122,23 @@ impl Metrics<'_> {
             })
         };
         let conn = &self.store.conn;
+        let now = Ts(ts::now());
         let rows = match ranked {
             Ranked::Metric(metric) => conn
-                .prepare_cached(
+                .prepare_cached(&format!(
                     "SELECT m.account_id, a.display_name, m.value, 0 FROM player_metrics m
-                     JOIN accounts a ON a.id = m.account_id WHERE m.metric = ?1 AND m.value > 0",
-                )?
-                .query_map([metric], standing)?
+                     JOIN accounts a ON a.id = m.account_id
+                     WHERE m.metric = ?1 AND m.value > 0 AND {MAY_PLAY}"
+                ))?
+                .query_map(params![metric, now], standing)?
                 .collect::<rusqlite::Result<_>>(),
             Ranked::Board { board, period_ends } => conn
-                .prepare_cached(
+                .prepare_cached(&format!(
                     "SELECT s.account_id, a.display_name, s.score, s.at FROM board_scores s
                      JOIN accounts a ON a.id = s.account_id
-                     WHERE s.board = ?1 AND s.period_ends = ?2 AND s.score > 0",
-                )?
-                .query_map([board, period_ends], standing)?
+                     WHERE s.board = ?1 AND s.period_ends = ?3 AND s.score > 0 AND {MAY_PLAY}"
+                ))?
+                .query_map(params![board, now, period_ends], standing)?
                 .collect::<rusqlite::Result<_>>(),
         };
         Ok(rows?)

@@ -189,7 +189,7 @@ enum Asked {
 }
 
 impl Asked {
-    /// The account, when it has a name in game and may log in.
+    /// The account, when it has a name in game, may log in and is not banned.
     fn find(&self, store: &mut Store) -> Result<Option<Account>, StoreError> {
         let id = match self {
             Self::Id(id) => *id,
@@ -202,7 +202,8 @@ impl Asked {
         let known = known.filter(|account| account.allowed && account.display_name.is_some());
         let login = store.auth().login_of(id)?;
         let whole = login.is_none_or(|login| login.approved && !login.is_provisional());
-        Ok(known.filter(|_| whole))
+        let shown = whole && !crate::moderation::banned(store, id)?;
+        Ok(known.filter(|_| shown))
     }
 }
 
