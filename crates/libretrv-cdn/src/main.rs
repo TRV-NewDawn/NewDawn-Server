@@ -1,0 +1,99 @@
+//! The trv-cdn command.
+
+use std::path::PathBuf;
+use std::process::ExitCode;
+
+use clap::{Parser, Subcommand};
+use libretrv_cdn::store::Added;
+use libretrv_cdn::{Result, Store, glyph};
+
+/// Makes the folder of game files that the LibreTRV launcher downloads from.
+#[derive(Parser)]
+#[command(name = "trv-cdn", version)]
+struct Cli {
+    /// The folder that the web server hands out.
+    #[arg(long, value_name = "FOLDER")]
+    store: PathBuf,
+    #[command(subcommand)]
+    command: Command,
+}
+
+#[derive(Subcommand)]
+enum Command {
+    /// List the builds in the folder.
+    List,
+    /// Add the build of a game folder, by the manifest.txt that Glyph left in it.
+    Add {
+        /// The game's folder, the one that holds Trove_x64.exe.
+        game: PathBuf,
+        /// A folder with untouched copies of files that the game has changed since.
+        #[arg(long, value_name = "FOLDER")]
+        originals: Option<PathBuf>,
+    },
+    /// Add the build that Glyph hands out now. Players keep the server's build until its admin
+    /// moves the server.
+    Glyph {
+        /// Glyph's download server.
+        #[arg(long, value_name = "URL", default_value = glyph::LIVE)]
+        from: String,
+    },
+    /// Check the SHA-256 of each file.
+    Check {
+        /// One build; all of them when absent.
+        build: Option<String>,
+    },
+    /// Remove a build and the files that no other build has.
+    Remove { build: String },
+}
+
+fn main() -> ExitCode {
+    match run(Cli::parse()) {
+        Ok(code) => code,
+        Err(error) => {
+            eprintln!("trv-cdn: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn run(cli: Cli) -> Result<ExitCode> {
+    let store = Store::open(&cli.store)?;
+    match cli.command {
+        Command::List => {
+            for name in store.builds()? {
+                let files = store.build(&name)?.files;
+                let bytes: u64 = files.iter().map(|file| file.size).sum();
+                println!("{name}: {} files, {}", files.len(), mib(bytes));
+            }
+        }
+        Command::Add { game, originals } => tell(&store.add(&game, originals.as_deref())?),
+        Command::Glyph { from } => tell(&store.add_newest(&glyph::Glyph::at(&from))?),
+        Command::Check { build } => {
+            let bad = store.check(build.as_deref())?;
+            for path in &bad {
+                println!("missing or wrong: {path}");
+            }
+            if !bad.is_empty() {
+                return Ok(ExitCode::FAILURE);
+            }
+            println!("every file is right");
+        }
+        Command::Remove { build } => {
+            println!("{build} removed, with {} files", store.remove(&build)?);
+        }
+    }
+    Ok(ExitCode::SUCCESS)
+}
+
+fn tell(added: &Added) {
+    let (files, new) = (added.files, added.new_files);
+    println!("{}: {files} files, {}", added.build, mib(added.bytes));
+    println!("{new} of them new here, {}", mib(added.new_bytes));
+    for path in &added.odd {
+        println!("not the size in Glyph's list, changed since: {path}");
+    }
+}
+
+fn mib(bytes: u64) -> String {
+    format!("{} MiB", bytes.div_ceil(1024 * 1024))
+}

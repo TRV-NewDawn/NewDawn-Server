@@ -1,0 +1,63 @@
+# Serving the game's files
+
+`trv-cdn` makes a folder that the [LibreTRV launcher](https://github.com/AallynReed/LibreTRV-Launcher) downloads the
+game from, so that every player has the build your server speaks. Any web server can hand the folder out.
+
+| Path | What it is |
+|---|---|
+| `builds/<build>.json` | The build's files: path, size, SHA-256 and whether the game changes the file itself |
+| `objects/<first 2 digits>/<SHA-256>` | A file, kept once for all the builds that have it |
+| `glyph/<build>.txt` | Glyph's own list of the build. trv-cdn reads it to know which files it already has |
+
+## Filling it
+
+From a game folder. Only what Glyph's `manifest.txt` there lists goes in, so mods and settings stay out:
+
+```sh
+trv-cdn --store /srv/trv-cdn add '/games/Trove/Live'
+```
+
+It names the files whose size is not the listed one, since the game has changed them. Put untouched copies in a folder
+of their own, with the same paths, and add `--originals <folder>`.
+
+From Glyph's download server, which has the newest build alone. Files that a build here has already are not fetched:
+
+```sh
+trv-cdn --store /srv/trv-cdn glyph
+```
+
+This never changes what players get. The launcher asks for the build that trvd runs (`build_profile`), so add the new
+build first and move trvd once it has a profile for it.
+
+`trv-cdn list` shows the builds, `check` reads every file again, and `remove <build>` deletes a build with the files no
+other build has.
+
+## Handing it out
+
+Set `launcher.files` in `trvd.yaml` to the folder's `https://` address. An nginx server for it:
+
+```nginx
+server {
+    listen 443 ssl;
+    server_name files.example.org;
+    root /srv/trv-cdn;
+
+    location /objects/ {
+        default_type application/octet-stream;
+        add_header Cache-Control "public, max-age=31536000, immutable";
+    }
+    location /builds/ {
+        add_header Cache-Control "no-cache";
+        gzip on;
+        gzip_types application/json;
+    }
+    location / {
+        return 404;
+    }
+}
+```
+
+A stopped download goes on where it was, which needs a web server that answers `Range` requests, as nginx does.
+
+When trvd runs behind a tunnel, keep the folder on the machine with the public address: copy it there once, with
+`rsync -a --bwlimit=15M` for example, and downloads never cross the tunnel.

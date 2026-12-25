@@ -55,6 +55,9 @@ rsa = { version = "0.10", features = ["pkcs1v15"] }
 # the ground threads' priority (libretrv-world::ground_pool), a safe wrapper of the system calls
 rustix = { version = "1.1", default-features = false, features = ["std", "process", "thread"] }
 
+# trv-cdn's downloads from Glyph, which are plain HTTP
+ureq = { version = "3.6", default-features = false }
+
 # networking and session tokens
 ipnet = { version = "2.12", features = ["serde"] }
 getrandom = "0.4"

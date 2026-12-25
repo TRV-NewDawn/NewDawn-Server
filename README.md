@@ -21,6 +21,7 @@ caves, the Shores of the Everdark, the Drowned World and the Cursed Skylands.
 | `trvd` | `libretrvd` | The server: AuthServer, world instances and the admin socket |
 | `trvctl` | `libretrvctl` | Admin CLI over trvd's admin socket: accounts, worlds, items, telemetry, audit log |
 | `trv-admin-gui` | `libretrv-admin-gui` | Local web page for the same admin methods |
+| `trv-cdn` | `libretrv-cdn` | Makes the folder of game files that the launcher downloads from ([docs/cdn.md](docs/cdn.md)) |
 
 The other crates under `crates/` are libraries: the frame and message layers, the protocol schema and its code
 generator, content loaders, the world simulation, SQLite storage and the headless client the tests drive.

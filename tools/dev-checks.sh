@@ -38,7 +38,7 @@ if ((quick)); then
 	exit 0
 fi
 step release
-"${low[@]}" cargo build --quiet --release -p libretrvd -p libretrvctl -p libretrv-admin-gui
+"${low[@]}" cargo build --quiet --release -p libretrvd -p libretrvctl -p libretrv-admin-gui -p libretrv-cdn
 step ops-selftest
 tools/ops-selftest.sh
 step 'all checks passed'
