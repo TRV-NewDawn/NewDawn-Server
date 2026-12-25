@@ -21,6 +21,18 @@ impl Arrived {
         let (_, rest) = self.text.split_once("code is ")?;
         rest.get(..6)
     }
+
+    /// The mail as it reads, its long lines whole again.
+    pub fn words(&self) -> String {
+        self.text.replace("=\r\n", "").replace("=3D", "=")
+    }
+
+    /// The key of the link it carries that sets a new password, if any.
+    pub fn key(&self) -> Option<String> {
+        let words = self.words();
+        let (_, rest) = words.split_once("/reset#")?;
+        Some(rest.get(..64)?.to_owned())
+    }
 }
 
 /// A mail server that takes everything.
@@ -110,8 +122,8 @@ async fn take(stream: TcpStream, arrived: UnboundedSender<Arrived>) {
     }
 }
 
-/// The address of a human check that knows the secret "zq-secret" and takes "human" for an answer,
-/// given on the sign-up form of `host`.
+/// The address of a human check that knows the secret "zq-secret" and takes for an answer "human",
+/// given on the sign-up form of `host`, and "human-forgot", given on its `/forgot`.
 pub async fn human_check(host: &'static str) -> String {
     let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}/siteverify", listener.local_addr().unwrap());
@@ -129,7 +141,9 @@ pub async fn human_check(host: &'static str) -> String {
             let answer = if !asked.contains("secret=zq-secret&") {
                 r#"{"success":false,"error-codes":["invalid-input-secret"]}"#.to_owned()
             } else if asked.contains("response=human") {
-                format!(r#"{{"success":true,"hostname":"{host}","action":"sign-up"}}"#)
+                let forgot = asked.contains("response=human-forgot");
+                let action = if forgot { "forgot" } else { "sign-up" };
+                format!(r#"{{"success":true,"hostname":"{host}","action":"{action}"}}"#)
             } else {
                 r#"{"success":false,"error-codes":["invalid-input-response"]}"#.to_owned()
             };

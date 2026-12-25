@@ -110,6 +110,7 @@ impl Backend {
             title: "the mail server works".to_owned(),
             lines: vec!["Type this code in the admin page to finish.".to_owned()],
             code: Some(code),
+            link: None,
             unasked: "If you did not ask for a test, ignore this mail.".to_owned(),
         };
         if let Err(why) = self.shared.send_mail("test", None, mail).await {

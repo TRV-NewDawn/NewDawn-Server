@@ -142,7 +142,7 @@ pub(crate) fn no_cookie() -> String {
 }
 
 /// A cookie's random value.
-pub(super) fn new_token() -> Result<Zeroizing<String>, RandomError> {
+pub(crate) fn new_token() -> Result<Zeroizing<String>, RandomError> {
     let mut token = Zeroizing::new([0u8; 32]);
     fill_random(token.as_mut())?;
     Ok(Zeroizing::new(hex::encode(token.as_ref())))

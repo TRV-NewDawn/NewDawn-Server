@@ -292,6 +292,7 @@ impl Shared {
             title: "sign in".to_owned(),
             lines: vec!["Type this code where you were asked for it.".to_owned()],
             code: Some(code),
+            link: None,
             unasked: "If it was not you, someone knows your password: change it.".to_owned(),
         };
         if let Err(why) = self.send_mail("sign-in", Some(account), mail).await {

@@ -3,6 +3,7 @@
 
 mod account;
 pub(crate) mod api;
+mod forgot;
 mod form;
 mod free;
 mod join;
@@ -28,6 +29,7 @@ use tokio::time::Instant;
 use tracing::{debug, info, warn};
 use zeroize::Zeroizing;
 
+use crate::captcha::Action;
 use crate::identity::tickets::{self, Holder};
 use crate::identity::{self, Lookup, Verdict, password};
 use crate::net::{PerAddress, canonical_ip};
@@ -59,6 +61,8 @@ struct Web {
     /// Wrong passwords of one login from one address.
     guesses: PerAddress<(AccountId, IpAddr)>,
     sign_ups: PerAddress,
+    /// Mails with a way back in asked for (`forgot`).
+    forgot: PerAddress,
     /// Names asked about on the sign-up form.
     asked: PerAddress,
     hashing: Semaphore,
@@ -71,6 +75,7 @@ pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
         failures: PerAddress::new(Duration::from_secs(60), FAILURES_PER_MINUTE),
         guesses: PerAddress::new(Duration::from_secs(15 * 60), GUESSES),
         sign_ups: PerAddress::new(Duration::from_secs(3600), SIGN_UPS_PER_HOUR),
+        forgot: PerAddress::new(Duration::from_secs(3600), forgot::ASKED_PER_HOUR),
         asked: PerAddress::new(Duration::from_secs(60), free::ASKED_PER_MINUTE),
         hashing: Semaphore::new(HASHING),
         api: api::Api::default(),
@@ -195,6 +200,15 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         (Method::Post, "/signin") => account::sign_in(shared, web, client, request).await,
         (Method::Get, "/signin/code") => two_factor::form(shared, request).await,
         (Method::Post, "/signin/code") => two_factor::prove(shared, client, request).await,
+        (Method::Get, "/forgot") => forgot::form(shared, request.query.as_deref()),
+        (Method::Post, "/forgot") => {
+            forgot::ask(shared, web, client, &Form::parse(&request.body)).await
+        }
+        (Method::Get, "/reset") => forgot::link(),
+        (Method::Get, "/reset.js") => page::reset_script(),
+        (Method::Post, path @ ("/reset" | "/reset/code" | "/reset/password")) => {
+            forgot::act(shared, web, client, path, &Form::parse(&request.body)).await
+        }
         (Method::Post, "/signin/again") => two_factor::send_again(shared, request).await,
         (
             Method::Post,
@@ -234,6 +248,7 @@ fn sign_ups(shared: &Shared) -> SignUps {
         captcha: captcha.map(|captcha| captcha.site_key.clone()),
         site_notice: shared.moderation.site().notice,
         launcher: shared.site.launcher.clone(),
+        mails_back: shared.mails_back(),
     }
 }
 
@@ -241,6 +256,35 @@ fn sign_ups(shared: &Shared) -> SignUps {
 fn see(done: &str) -> Response {
     Response::new(303, "text/plain; charset=utf-8", "")
         .with_header("Location", format!("/?done={done}"))
+}
+
+/// The way to `path` of this site.
+fn to(path: &str) -> Response {
+    Response::new(303, "text/plain; charset=utf-8", "").with_header("Location", path)
+}
+
+/// Whether a human sent `form`, when the human check is set; else the refusal's status and why.
+async fn human(shared: &Shared, form: &Form, action: Action) -> Result<(), (u16, &'static str)> {
+    let Some(captcha) = shared.web_sign_ups.setup().captcha else {
+        return Ok(());
+    };
+    let (verify, host) = (&shared.auth.captcha_verify, &shared.auth.public_host);
+    let answer = form.text("cf-turnstile-response");
+    match captcha
+        .is_human(verify, answer, host.as_deref(), action)
+        .await
+    {
+        Ok(true) => Ok(()),
+        Ok(false) => Err((
+            400,
+            "The check that you are human did not pass; try it again.",
+        )),
+        Err(error) => {
+            warn!(%error, "account page: the human check failed");
+            let why = "The check that you are human does not answer now; try again later.";
+            Err((503, why))
+        }
+    }
 }
 
 fn failed() -> Response {

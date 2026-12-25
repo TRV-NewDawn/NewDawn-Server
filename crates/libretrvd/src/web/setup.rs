@@ -6,7 +6,7 @@ use std::time::Duration;
 
 use libretrv_admin::ApiPart;
 use libretrv_store::auth::digest;
-use libretrv_store::{SiteSecret, SiteSetting, Store, StoreError};
+use libretrv_store::{AccountId, SiteSecret, SiteSetting, Store, StoreError};
 use tokio::sync::Notify;
 use tokio::time::Instant;
 use tracing::warn;
@@ -25,6 +25,11 @@ const TO_ONE_PER_DAY: usize = 5;
 /// Codes mailed in all in an hour and in a day.
 const PER_HOUR: usize = 60;
 const PER_DAY: usize = 200;
+
+/// Mails with a way back to one account in an hour and in a day, and to all in an hour.
+const BACK_PER_HOUR: usize = 3;
+const BACK_PER_DAY: usize = 6;
+const BACK_IN_ALL: usize = 60;
 
 const DAY: Duration = Duration::from_secs(24 * 3600);
 
@@ -103,6 +108,8 @@ pub(crate) struct WebSignUps {
     pub(crate) queued: Notify,
     to_one: [PerAddress<[u8; 32]>; 2],
     in_all: [PerAddress<()>; 2],
+    back: [PerAddress<AccountId>; 2],
+    back_in_all: PerAddress<()>,
 }
 
 impl WebSignUps {
@@ -122,6 +129,11 @@ impl WebSignUps {
                 PerAddress::new(Duration::from_secs(3600), PER_HOUR),
                 PerAddress::new(DAY, PER_DAY),
             ],
+            back: [
+                PerAddress::new(Duration::from_secs(3600), BACK_PER_HOUR),
+                PerAddress::new(DAY, BACK_PER_DAY),
+            ],
+            back_in_all: PerAddress::new(Duration::from_secs(3600), BACK_IN_ALL),
         }
     }
 
@@ -153,6 +165,19 @@ impl WebSignUps {
         self.in_all.iter().for_each(|sent| sent.note((), now));
         Ok(())
     }
+
+    /// Counts a mail with a way back to `account`; whether one may go. Nobody is told of these
+    /// limits: they would say that there is such an account.
+    pub(crate) fn count_back(&self, account: AccountId) -> bool {
+        let now = Instant::now();
+        let spent = self.back.iter().any(|sent| sent.full(account, now));
+        if spent || self.back_in_all.full((), now) {
+            return false;
+        }
+        self.back.iter().for_each(|sent| sent.note(account, now));
+        self.back_in_all.note((), now);
+        true
+    }
 }
 
 impl Shared {
@@ -161,6 +186,13 @@ impl Shared {
     pub(crate) fn web_page(&self) -> bool {
         let switched = self.web_sign_ups.setup().web;
         switched.unwrap_or(self.auth.web_signup)
+    }
+
+    /// Whether a forgotten login name or password comes back by mail (`crate::web`'s `/forgot`): a
+    /// proven mail server sends it, and the link leads to `auth.public_url`.
+    pub(crate) fn mails_back(&self) -> bool {
+        let here = self.auth.public_url.is_some() && self.auth.ticket_key.is_some();
+        here && self.web_sign_ups.setup().proven
     }
 
     /// Whether the web page makes new accounts: it is on and a proven mail server sends its codes.

@@ -16,8 +16,9 @@ use super::page::{self, FormName, Notice, Refusal};
 use super::proofs::{NotAgain, Typed};
 use super::session::{cookie, new_token, set_cookie, unset_cookie};
 use super::setup::Joining;
-use super::{Web, name_refused, refusal, see, sentence, sign_ups};
+use super::{Web, name_refused, refusal, see, sentence, sign_ups, to};
 use crate::auth::inappropriate;
+use crate::captcha::Action;
 use crate::config::SignupMode;
 use crate::identity::{self, Proven, SignUpError, SignUpRules};
 use crate::mail::Mail;
@@ -136,21 +137,8 @@ async fn begin(
         return Err(wrong(SignUpError::Refused(AuthRefusal::CodeRequired)));
     }
     web.sign_ups.note(client, now);
-    if let Some(captcha) = shared.web_sign_ups.setup().captcha {
-        let (verify, host) = (&shared.auth.captcha_verify, &shared.auth.public_host);
-        let answer = form.text("cf-turnstile-response");
-        match captcha.is_human(verify, answer, host.as_deref()).await {
-            Ok(true) => {}
-            Ok(false) => {
-                let why = "The check that you are human did not pass; try it again.";
-                return refuse(400, None, why);
-            }
-            Err(error) => {
-                warn!(%error, "account page: the human check failed");
-                let why = "The check that you are human does not answer now; try again later.";
-                return refuse(503, None, why);
-            }
-        }
+    if let Err((status, why)) = super::human(shared, form, Action::SignUp).await {
+        return refuse(status, None, why);
     }
     let invite = checked.code;
     let (name, address) = (login_name.to_owned(), email.to_owned());
@@ -251,9 +239,16 @@ fn code_mail(shared: &Shared, to: &str, code: &str, taken: bool) -> Mail {
                     "Someone, maybe you, asked for a new account{at} with this address. An \
                      account has it already, so no new one is made."
                 ),
-                "If you forgot your password, ask the admin for a reset code.".to_owned(),
+                if shared.mails_back() {
+                    "If you forgot your login name or password, use \"I forgot my login name or \
+                     password\" on the page where you sign in."
+                } else {
+                    "If you forgot your password, ask the admin for a reset code."
+                }
+                .to_owned(),
             ],
             code: None,
+            link: None,
             unasked: "If it was not you, ignore this mail.".to_owned(),
         };
     }
@@ -264,6 +259,7 @@ fn code_mail(shared: &Shared, to: &str, code: &str, taken: bool) -> Mail {
             "Type this code on the page{at} where you asked for an account."
         )],
         code: Some(code.to_owned()),
+        link: None,
         unasked: "If it was not you, ignore this mail: no account is made without the code."
             .to_owned(),
     }
@@ -470,9 +466,4 @@ fn signed_up(done: SignedUp) -> &'static str {
             "set"
         }
     }
-}
-
-/// The way to `path` of this site.
-fn to(path: &str) -> Response {
-    Response::new(303, "text/plain; charset=utf-8", "").with_header("Location", path)
 }

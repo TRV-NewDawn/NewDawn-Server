@@ -77,6 +77,7 @@ fn done(word: &str, signed_in: bool) -> Notice {
             "Your account is made and waits for the admin's approval; then log in to the \
              game with your login name and password, not your In-Game Name."
         }
+        ("reset", false) => "Your new password is set. Sign in with it.",
         ("set", false) => "Your login is set. Log in with it in the game's window.",
         _ => return Notice::None,
     };
@@ -556,6 +557,7 @@ async fn new_address(
         title: title.to_owned(),
         lines: vec![line],
         code,
+        link: None,
         unasked: "If it was not you, ignore this mail.".to_owned(),
     };
     if !send(shared, "new-address", Some(account), mail).await {

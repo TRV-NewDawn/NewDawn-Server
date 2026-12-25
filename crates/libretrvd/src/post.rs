@@ -4,6 +4,7 @@
 use std::sync::Arc;
 use std::time::Duration;
 
+use libretrv_store::auth::{Login, digest, is_email};
 use libretrv_store::{AccountId, DueMail, Store, StoreError};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
@@ -12,12 +13,25 @@ use tracing::{info, warn};
 
 use crate::mail::Mail;
 use crate::server::Shared;
+use crate::web::session::new_token;
 
 /// How often the mails that wait are looked at, unless one is queued.
 const LOOK: Duration = Duration::from_secs(20);
 
 /// How often the note of old mails is dropped.
 const PRUNE: Duration = Duration::from_secs(3600);
+
+/// The kind of the mails with a login name and a link that sets a new password. The link's key is
+/// made as the mail goes out, so that the store never has it.
+const WAY_BACK: &str = "way-back";
+
+/// How long such a link works.
+const LINK_LASTS: time::Duration = time::Duration::minutes(30);
+
+/// Whether `login` may be mailed a way back.
+fn may_come_back(login: &Login) -> bool {
+    login.allowed && !login.is_provisional()
+}
 
 /// What a queued mail says.
 #[derive(Serialize, Deserialize)]
@@ -32,6 +46,8 @@ struct Words {
 pub(crate) enum News {
     /// Its email address is another one now; told to the one before.
     AddressChanged,
+    /// A mailed link set its password.
+    PasswordReset,
 }
 
 impl News {
@@ -39,6 +55,7 @@ impl News {
     fn kind(self) -> &'static str {
         match self {
             Self::AddressChanged => "address-changed",
+            Self::PasswordReset => "password-reset",
         }
     }
 
@@ -53,6 +70,15 @@ impl News {
                      longer belongs to it."
                 ),
                 "If it was not you, change your password there and tell the admin.",
+            ),
+            Self::PasswordReset => (
+                "your password was changed",
+                format!(
+                    "The password of your account{place} was set anew on {at}, with a link we \
+                     mailed to this address. The game, your browsers and your apps are signed out."
+                ),
+                "If it was not you, someone reads your mail: change the password of your mail \
+                 account first, then ask for a new link and tell the admin.",
             ),
         };
         Words {
@@ -142,16 +168,107 @@ impl Shared {
         }
     }
 
-    /// What `due` says.
-    fn mail_of(due: &DueMail) -> Result<Mail, String> {
+    /// Mails the account that `who` names, by its login name or its address, both ways back in;
+    /// nothing when there is none that may sign in, or it was mailed many times.
+    pub(crate) async fn mail_way_back(&self, who: String) {
+        let read = self
+            .store
+            .call(move |store| {
+                let auth = store.auth();
+                let login = if is_email(&who) {
+                    let owner = auth.email_owner(&who)?;
+                    owner.map_or(Ok(None), |owner| auth.login_of(owner))?
+                } else {
+                    auth.login(&who)?
+                };
+                let Some(login) = login.filter(may_come_back) else {
+                    return Ok(None);
+                };
+                let to = auth.email(login.account)?;
+                Ok::<_, StoreError>(to.map(|to| (login.account, to)))
+            })
+            .await;
+        let (account, to) = match read {
+            Ok(Ok(Some(found))) => found,
+            Ok(Ok(None)) => return,
+            Ok(Err(error)) => return warn!(%error, "a way back was not mailed"),
+            Err(_) => return warn!("a way back was not mailed: the store is gone"),
+        };
+        if !self.web_sign_ups.count_back(account) {
+            info!(%account, "no more ways back are mailed to an account for now");
+            return;
+        }
+        let now = OffsetDateTime::now_utc();
+        let queued = self
+            .store
+            .call(move |store| store.mails().queue(WAY_BACK, Some(account), &to, "", now))
+            .await;
+        match queued {
+            Ok(Ok(())) => self.web_sign_ups.queued.notify_one(),
+            Ok(Err(error)) => warn!(%account, %error, "a way back was not mailed"),
+            Err(_) => warn!(%account, "a way back was not mailed: the store is gone"),
+        }
+    }
+
+    /// The mail with the login name of the account of `due` and a new link that sets its password;
+    /// `None` when the account may not sign in or has another address since.
+    async fn way_back(&self, due: &DueMail) -> Result<Option<Mail>, String> {
+        let (Some(account), Some(site)) = (due.account, self.auth.public_url.as_deref()) else {
+            return Ok(None);
+        };
+        let token = new_token().map_err(|error| error.to_string())?;
+        let (hash, to) = (digest(&token), due.to.clone());
+        let started = self
+            .store
+            .call(move |store| {
+                let mut auth = store.auth();
+                let here = auth.email(account)?.as_ref() == Some(&to);
+                let login = auth.login_of(account)?.filter(may_come_back);
+                let Some(login) = login.filter(|_| here) else {
+                    return Ok(None);
+                };
+                let now = OffsetDateTime::now_utc();
+                auth.start_reset(account, &hash, now, now.saturating_add(LINK_LASTS))?;
+                Ok::<_, StoreError>(Some(login.login_name))
+            })
+            .await;
+        let name = match started {
+            Ok(Ok(Some(name))) => name,
+            Ok(Ok(None)) => return Ok(None),
+            Ok(Err(error)) => return Err(error.to_string()),
+            Err(_) => return Err("the store is gone".to_owned()),
+        };
+        let link = format!("{}/reset#{}", site.trim_end_matches('/'), *token);
+        Ok(Some(Mail {
+            to: due.to.clone(),
+            title: "sign in again".to_owned(),
+            lines: vec![
+                format!("Your login name{} is {name}.", crate::web::at_host(self)),
+                "Forgot your password too? This link sets a new one. It works once, for 30 \
+                 minutes."
+                    .to_owned(),
+            ],
+            code: None,
+            link: Some(("Set a new password", link)),
+            unasked: "If it was not you, ignore this mail: nothing changes without the link."
+                .to_owned(),
+        }))
+    }
+
+    /// What `due` says; `None` when it has nothing to say any more.
+    async fn mail_of(&self, due: &DueMail) -> Result<Option<Mail>, String> {
+        if due.kind == WAY_BACK {
+            return self.way_back(due).await;
+        }
         let words: Words = serde_json::from_str(&due.content).map_err(|e| e.to_string())?;
-        Ok(Mail {
+        Ok(Some(Mail {
             to: due.to.clone(),
             title: words.title,
             lines: words.lines,
             code: None,
+            link: None,
             unasked: words.unasked,
-        })
+        }))
     }
 
     /// Tries the mail that has waited longest; whether there was one, noted.
@@ -166,12 +283,14 @@ impl Shared {
             }
         };
         let (id, kind) = (due.id, due.kind.clone());
-        let sent = match Self::mail_of(&due) {
-            Ok(_) if !self.web_sign_ups.setup().proven => {
-                Err("the mail server is not tested".to_owned())
+        let sent = if self.web_sign_ups.setup().proven {
+            match self.mail_of(&due).await {
+                Ok(Some(mail)) => self.deliver(mail).await,
+                Ok(None) => return self.give_up(due).await,
+                Err(why) => Err(why),
             }
-            Ok(mail) => self.deliver(mail).await,
-            Err(why) => Err(why),
+        } else {
+            Err("the mail server is not tested".to_owned())
         };
         let now = OffsetDateTime::now_utc();
         let failed = sent.err().map(|why| cause(&why).to_owned());
@@ -194,6 +313,18 @@ impl Shared {
             (Err(_), _) => return false,
         }
         true
+    }
+
+    /// Notes that `due` is not sent, for its account changed; whether it was noted.
+    async fn give_up(&self, due: DueMail) -> bool {
+        let (id, now) = (due.id, OffsetDateTime::now_utc());
+        let why = "the account changed";
+        let noted = self
+            .store
+            .call(move |store| store.mails().give_up(id, why, now))
+            .await;
+        info!(kind = due.kind, why, "a mail is not sent");
+        matches!(noted, Ok(Ok(())))
     }
 
     async fn prune_mails(&self) {

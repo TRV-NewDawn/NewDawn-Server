@@ -1382,6 +1382,157 @@ async fn mails_wait_in_the_store_and_leave_a_note() {
     assert_eq!(outcomes()[0], row("new-address", MailOutcome::Sent, 1));
 }
 
+/// [`with_newbie_and_mail`] at a public address, "Newbie" with the address newbie@example.org and
+/// `prepare` run on its store.
+async fn with_way_back(
+    prepare: impl FnOnce(&mut Store) + Send + 'static,
+) -> (Harness, MailSink, Store) {
+    let mail = MailSink::start().await;
+    let port = mail.port;
+    let auth = libretrvd::AuthSettings::libre(&TICKET_KEY)
+        .with_api("https://trv.example.org")
+        .with_web_signup();
+    let harness = Harness::start_with(Options {
+        auth: Some(auth),
+        prepare: Some(Box::new(move |store| {
+            whole_account(store, "Newbie", None);
+            MailSink::prove(port, store);
+            let mut auth = store.auth();
+            auth.set_email(Actor::server(), AccountId(1), "newbie@example.org")
+                .unwrap();
+            prepare(store);
+        })),
+        ..Options::default()
+    })
+    .await;
+    let store = Store::open(&harness.db_path).unwrap();
+    (harness, mail, store)
+}
+
+const NEW_PASSWORD: &str = "password=new+horse+2&password2=new+horse+2";
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn forgotten_login_comes_back_by_mail() {
+    let (harness, mut mail, store) = with_way_back(|_| {}).await;
+    let endpoint = harness.auth_addr();
+    let browser = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    assert!(
+        get(endpoint, "/signin")
+            .await
+            .body
+            .contains("href=\"/forgot\"")
+    );
+    assert_eq!(post(endpoint, "/forgot", "who=a+b").await.status, 400);
+
+    // Whether there is such an account does not show.
+    let mut answers = Vec::new();
+    for who in [
+        "nobody",
+        "nobody%40example.org",
+        "newbie",
+        "NEWBIE%40example.org",
+    ] {
+        let asked = post(endpoint, "/forgot", &format!("who={who}")).await;
+        assert_eq!(asked.header("location"), Some("/forgot?done=sent"));
+        answers.push((asked.status, asked.body));
+    }
+    answers.dedup();
+    assert_eq!(answers.len(), 1);
+    let mut keys = Vec::new();
+    for _ in 0..2 {
+        let arrived = mail.next().await;
+        assert_eq!(arrived.to, "newbie@example.org");
+        let words = arrived.words();
+        assert!(words.contains("is Newbie.") && words.contains("https://trv.example.org/reset#"));
+        keys.push(arrived.key().unwrap());
+    }
+    let key = &keys[0];
+    let now = time::OffsetDateTime::now_utc();
+    let mut store = store;
+    assert!(store.auth().reset_of(&digest(key), now).unwrap().is_some());
+    let late = now + time::Duration::minutes(31);
+    assert!(store.auth().reset_of(&digest(key), late).unwrap().is_none());
+
+    let page = get(endpoint, "/reset").await;
+    assert_eq!(page.header("referrer-policy"), Some("no-referrer"));
+    assert!(page.body.contains("src=\"/reset.js\""));
+    assert_eq!(get(endpoint, "/reset.js").await.status, 200);
+    let opened = post(endpoint, "/reset", &format!("token={key}")).await;
+    assert!(opened.body.contains("<strong>Newbie</strong>"));
+    let short = format!("token={key}&password=short&password2=short");
+    assert_eq!(post(endpoint, "/reset/password", &short).await.status, 400);
+    assert!(browser.is_signed_in().await, "nothing changed yet");
+
+    let form = format!("token={key}&{NEW_PASSWORD}");
+    let set = post(endpoint, "/reset/password", &form).await;
+    assert_eq!(set.header("location"), Some("/?done=reset"));
+    assert!(set.header("set-cookie").is_none(), "nobody is signed in");
+    assert!(!browser.is_signed_in().await);
+    let again = Browser::signed_in(endpoint, "Newbie", "new+horse+2").await;
+    assert!(again.is_signed_in().await);
+    for spent in &keys {
+        let form = format!("token={spent}&{NEW_PASSWORD}");
+        let gone = post(endpoint, "/reset/password", &form).await;
+        assert_eq!(gone.status, 400);
+        assert!(gone.body.contains("That link no longer works"));
+    }
+    let told = mail.next().await;
+    assert!(told.words().contains("your password was changed") && told.key().is_none());
+
+    // The sixth question of an address in an hour; the account got no more than its mails.
+    let asked = post(endpoint, "/forgot", "who=newbie").await;
+    assert_eq!(asked.status, 303);
+    assert_eq!(post(endpoint, "/forgot", "who=newbie").await.status, 429);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mailed_link_asks_for_the_second_step() {
+    let (harness, mut mail, mut store) = with_way_back(|_| {}).await;
+    let endpoint = harness.auth_addr();
+    switch_two_factor(&harness, true).await;
+    let mut browser = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let start = "how=app&password=old+horse+1";
+    let page = browser.submit("/two-factor", start).await;
+    assert_eq!(page.status, 303, "{}", page.body);
+    let page = browser.get("/").await.body;
+    let code = format!("code={}", app_code(&page, 0));
+    let codes = recovery_codes(&browser.submit("/two-factor/code", &code).await.body);
+
+    post(endpoint, "/forgot", "who=newbie").await;
+    let mut key = None;
+    while key.is_none() {
+        key = mail.next().await.key();
+    }
+    let form = format!("token={}&{NEW_PASSWORD}", key.unwrap());
+    let before = store.auth().login("newbie").unwrap().unwrap().password_hash;
+    for code in ["", "&code=000000"] {
+        let refused = post(endpoint, "/reset/password", &format!("{form}{code}")).await;
+        assert_eq!(refused.status, 401);
+    }
+    let kept = store.auth().login("newbie").unwrap().unwrap().password_hash;
+    assert_eq!(before, kept);
+    let right = format!("{form}&code={}", codes[0]);
+    let set = post(endpoint, "/reset/password", &right).await;
+    assert_eq!(set.header("location"), Some("/?done=reset"));
+    let still = Browser::signed_in(endpoint, "Newbie", "new+horse+2").await;
+    assert!(!still.is_signed_in().await, "2FA is asked");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn denied_account_gets_no_way_back() {
+    let (harness, mut mail, store) = with_way_back(|store| {
+        let admin = Actor::Admin { uid: 1000, pid: 1 };
+        store.accounts().deny(admin, AccountId(1)).unwrap();
+    })
+    .await;
+    let asked = post(harness.auth_addr(), "/forgot", "who=newbie").await;
+    assert_eq!(asked.header("location"), Some("/forgot?done=sent"));
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(mail.is_quiet());
+    let mut store = store;
+    assert!(store.mails().recent(9).unwrap().is_empty());
+}
+
 /// The code an authenticator app shows for the key on the set-up page, `later` steps from now.
 fn app_code(page: &str, later: u64) -> String {
     use hmac::{Hmac, KeyInit, Mac};
