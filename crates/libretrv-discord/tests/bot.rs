@@ -1011,7 +1011,7 @@ fn the_staffs_commands_give_nobody_more_than_discord_does() {
     assert!(says("timeout", time_out, options).contains("timed out until"));
     let asked = &discord.got("PATCH /guilds/20/members/88")[0];
     assert!(asked.json()["communication_disabled_until"].is_string());
-    assert!(asked.headers["x-audit-log-reason"].starts_with("zq%5Fmod"));
+    assert!(asked.headers["x-audit-log-reason"].starts_with("zq_mod%20%2870%29"));
     let history = says("history", time_out, about("88"));
     assert_eq!(history.lines().count(), 3, "{history}");
 

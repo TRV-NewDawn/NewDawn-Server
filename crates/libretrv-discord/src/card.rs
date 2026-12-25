@@ -11,6 +11,9 @@ const ID_MAX: usize = 100;
 const GOLD: u32 = 0x00E8_B33A;
 const RED: u32 = 0x00C0_392B;
 
+/// The ids of the buttons for the page before and the next; `None` where there is no page.
+pub(crate) type Pages = (Option<String>, Option<String>);
+
 #[derive(Clone, Debug, Default)]
 pub(crate) struct Card {
     pub(crate) title: String,
@@ -18,8 +21,7 @@ pub(crate) struct Card {
     pub(crate) footer: String,
     /// Something is wrong.
     pub(crate) red: bool,
-    /// The ids of the buttons for the page before and the next; `None` where there is no page.
-    pub(crate) pages: Option<(Option<String>, Option<String>)>,
+    pub(crate) pages: Option<Pages>,
 }
 
 #[derive(Clone, Debug)]
@@ -86,7 +88,7 @@ pub(crate) fn pages(
     per_page: u64,
     total: u64,
     id: impl Fn(u64) -> String,
-) -> (Option<(Option<String>, Option<String>)>, String) {
+) -> (Option<Pages>, String) {
     let last = total.div_ceil(per_page).max(1);
     let before = (page > 1).then(|| id((page - 1).min(last)));
     let next = (page < last).then(|| id(page + 1));
