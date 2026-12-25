@@ -1,6 +1,8 @@
 //! `/market`: what the Marketplace asks for each item, and what it asked on the days before. Never who sells.
 
 use std::fmt::Write;
+use std::sync::Arc;
+use std::time::Duration;
 
 use libretrv_admin::http::Response;
 use serde_json::Value;
@@ -8,6 +10,7 @@ use time::Date;
 use time::macros::format_description;
 
 use super::{Ask, Page, items, number, pager, text};
+use crate::server::Shared;
 use crate::web::form::percent_encoded;
 use crate::web::page::{escape, grouped};
 
@@ -18,6 +21,15 @@ const WIDTH: f64 = 600.0;
 const HEIGHT: f64 = 160.0;
 /// The room above the highest price and under the lowest.
 const ROOM: f64 = 8.0;
+
+/// How often the prices are looked at for their history.
+const EVERY: Duration = Duration::from_secs(3600);
+
+pub(super) fn serve(shared: &Arc<Shared>) {
+    super::keep(shared, "/market", EVERY, |store, host| {
+        host.keep_market_day(store)
+    });
+}
 
 pub(super) async fn list(ask: &Ask<'_>) -> Result<Page, Response> {
     let name = ask.query.text("name").trim().to_owned();

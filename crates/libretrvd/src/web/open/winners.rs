@@ -1,11 +1,14 @@
 //! `/winners`: who won the contests on the leaderboards, and the hall of fame.
 
 use std::collections::HashSet;
+use std::sync::Arc;
+use std::time::Duration;
 
 use libretrv_admin::http::Response;
 use serde_json::Value;
 
 use super::{Ask, Page, ids, items, moment, number, pager, player, text, time_in};
+use crate::server::Shared;
 
 const CONTESTS: usize = 20;
 const PER_PAGE: usize = 50;
@@ -24,6 +27,16 @@ fn tabs(here: &str) -> String {
         link("/winners", "Contests"),
         link("/winners/hall", "Hall of fame")
     )
+}
+
+/// How often the contests that ended are looked for.
+const EVERY: Duration = Duration::from_secs(600);
+
+pub(super) fn serve(shared: &Arc<Shared>) {
+    super::keep(shared, "/winners", EVERY, |store, host| {
+        host.keep_podiums(store);
+        Ok(())
+    });
 }
 
 /// Every ended contest with its first three.

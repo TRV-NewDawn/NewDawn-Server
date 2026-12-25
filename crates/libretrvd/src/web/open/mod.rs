@@ -13,27 +13,31 @@ mod winners;
 use std::collections::HashSet;
 use std::net::IpAddr;
 use std::sync::Arc;
+use std::time::Duration;
 
 use libretrv_admin::ApiPart;
 use libretrv_admin::http::{Cache, Method, Request, Response};
 use libretrv_content::tables::ClubType;
-use libretrv_store::{AccountId, ClubId};
+use libretrv_store::{AccountId, ClubId, Store, StoreError};
 use serde_json::Value;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use time::macros::format_description;
-use tokio::time::Instant;
-
-pub(crate) use status::serve;
+use tokio::time::{Instant, MissedTickBehavior};
+use tracing::warn;
 
 use super::form::{Form, percent_encoded};
 use super::page::{HEAD, LINK_POLICY, SERVER, escape, grouped};
 use super::{Web, api};
 use crate::admin::Backend;
 use crate::server::Shared;
+use crate::world::host::WorldHost;
 
 /// Pages an address may open in a minute.
 pub(super) const PER_MINUTE: usize = 60;
+
+/// When the first look at what a page keeps is, once the start is over.
+const FIRST: Duration = Duration::from_secs(60);
 
 const STYLE: &str = concat!(include_str!("../page.css"), include_str!("open.css"));
 
@@ -49,6 +53,52 @@ const PAGES: [(&str, &str, Option<ApiPart>); 8] = [
     ("/market", "Market", Some(ApiPart::Market)),
     ("/status", "Status", Some(ApiPart::Status)),
 ];
+
+/// Whether the page that starts at `home` is on. All that belongs to it asks here: its links, its part of the API, what
+/// the launcher is told of it and what is kept for it.
+pub(super) fn shown(shared: &Shared, home: &str) -> bool {
+    let page = PAGES.into_iter().find(|(path, ..)| *path == home);
+    page.is_some_and(|(.., part)| part.is_none_or(|part| part_on(shared, part)))
+}
+
+fn part_on(shared: &Shared, part: ApiPart) -> bool {
+    shared.api_on() && shared.api_part_on(part)
+}
+
+/// Starts what keeps the past of the pages.
+pub(crate) fn serve(shared: &Arc<Shared>) {
+    winners::serve(shared);
+    market::serve(shared);
+    status::serve(shared);
+}
+
+/// Runs `job` on the world host each `every` while the page at `home` is on.
+fn keep(
+    shared: &Arc<Shared>,
+    home: &'static str,
+    every: Duration,
+    job: fn(&mut Store, &mut WorldHost) -> Result<(), StoreError>,
+) {
+    let task = Arc::clone(shared);
+    shared.tracker.spawn(async move {
+        let mut turns = tokio::time::interval_at(Instant::now() + FIRST, every);
+        turns.set_missed_tick_behavior(MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                () = task.shutdown.cancelled() => return,
+                _ = turns.tick() => {}
+            }
+            if !shown(&task, home) {
+                continue;
+            }
+            let backend = Backend::new(Arc::clone(&task));
+            let kept = backend.world(move |store, host| Ok(job(store, host)?));
+            if let Err(error) = kept.await {
+                warn!(home, %error, "the past of a page was not kept");
+            }
+        }
+    });
+}
 
 /// A page, its text already HTML.
 struct Page {
@@ -82,7 +132,7 @@ impl Ask<'_> {
     }
 
     fn on(&self, part: ApiPart) -> bool {
-        self.shared.api_on() && self.shared.api_part_on(part)
+        part_on(self.shared, part)
     }
 
     /// Those of the players and clubs numbered `ids` that have a page.
@@ -131,14 +181,14 @@ pub(super) async fn route(
         );
         return Some(script.with_cache(Cache::Day));
     }
-    if path == "/news.rss" {
+    if path == "/news.rss" && shown(shared, "/news") {
         let taken = web.pages.take(client, PER_MINUTE, Instant::now());
         return Some(match taken.passed {
             true => news::feed(shared),
             false => api::past(taken),
         });
     }
-    let (home, _, part) = PAGES.into_iter().find(|(home, ..)| {
+    let (home, ..) = PAGES.into_iter().find(|(home, ..)| {
         let rest = path.strip_prefix(home);
         rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
     })?;
@@ -146,7 +196,7 @@ pub(super) async fn route(
     if !taken.passed {
         return Some(refused(shared, home, &api::past(taken)));
     }
-    if part.is_some_and(|part| !shared.api_on() || !shared.api_part_on(part)) {
+    if !shown(shared, home) {
         let off = Response::text(404, "this server does not show this page");
         return Some(refused(shared, home, &off));
     }
@@ -187,11 +237,9 @@ pub(super) async fn route(
 
 /// The links to the pages that are on, `here` marked; empty when none is.
 pub(super) fn nav(shared: &Shared, here: Option<&str>) -> String {
-    let on = |part: Option<ApiPart>| match part {
-        Some(part) => shared.api_on() && shared.api_part_on(part),
-        None => !shared.moderation.site().news.is_empty(),
-    };
-    let pages = PAGES.into_iter().filter(|(.., part)| on(*part));
+    let news = !shared.moderation.site().news.is_empty();
+    let on = |home: &str| shown(shared, home) && (home != "/news" || news);
+    let pages = PAGES.into_iter().filter(|(home, ..)| on(home));
     links(pages.map(|(path, name, _)| (path, name)), here)
 }
 

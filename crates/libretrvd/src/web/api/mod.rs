@@ -23,19 +23,14 @@ pub(super) use public::{news, post};
 use serde_json::{Value, json};
 use tokio::sync::Semaphore;
 use tokio::time::Instant;
-use tracing::warn;
 pub(crate) use usage::{Usage, days_shown, serve as serve_usage};
 
 use super::Web;
 use super::form::Form;
-use crate::admin::Backend;
 use crate::net::{Counted, PerAddress, Taken};
 use crate::server::Shared;
 
 const MINUTE: Duration = Duration::from_secs(60);
-
-/// How often the Marketplace's prices are kept.
-const PRICES_EVERY: Duration = Duration::from_secs(3600);
 
 /// Public requests of an address in a minute.
 const PUBLIC_PER_MINUTE: usize = 60;
@@ -192,28 +187,6 @@ pub(super) async fn read(
         return Err(busy());
     };
     public::read(shared, &web.api, client, parts, query).await
-}
-
-/// Keeps what the Marketplace asks, for its price history, while the API gives that.
-pub(crate) fn serve_prices(shared: &Arc<Shared>) {
-    let task = Arc::clone(shared);
-    shared.tracker.spawn(async move {
-        let mut looks = tokio::time::interval_at(Instant::now() + 2 * MINUTE, PRICES_EVERY);
-        loop {
-            tokio::select! {
-                () = task.shutdown.cancelled() => return,
-                _ = looks.tick() => {}
-            }
-            if !(task.api_on() && task.api_part_on(ApiPart::Market)) {
-                continue;
-            }
-            let backend = Backend::new(Arc::clone(&task));
-            let kept = backend.world(|store, host| Ok(host.keep_market_day(store)?));
-            if let Err(error) = kept.await {
-                warn!(%error, "the Marketplace's prices were not kept");
-            }
-        }
-    });
 }
 
 fn preflight() -> Response {

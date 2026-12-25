@@ -185,6 +185,9 @@ pub(super) async fn read(
     if !needs.iter().all(|part| shared.api_part_on(*part)) {
         return Err(part_off());
     }
+    if parts.first() == Some(&"news") && !crate::web::open::shown(shared, "/news") {
+        return Err(part_off());
+    }
     match parts {
         ["openapi.json"] => Ok(super::docs::openapi(shared)),
         ["status"] => Ok(status(shared)),

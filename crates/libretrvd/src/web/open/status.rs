@@ -4,7 +4,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use libretrv_admin::ApiPart;
 use libretrv_admin::http::Response;
 use libretrv_admin::results::{HealthPart, HealthState};
 use libretrv_store::{StatusPart, StatusState};
@@ -22,18 +21,16 @@ use crate::web::page::when;
 /// How often trvd looks at itself, and after how many of those looks at the services it uses.
 const EVERY: Duration = Duration::from_secs(300);
 const SERVICES_EVERY: u32 = 6;
-/// When the first look is, once the start is over.
-const FIRST: Duration = Duration::from_secs(60);
 /// How long the game may take to answer.
 const ANSWERS: Duration = Duration::from_secs(10);
 
 const DAYS: i64 = 90;
 
 /// Looks at the parts while trvd runs. A time without looks at the game is one trvd did not run in.
-pub(crate) fn serve(shared: &Arc<Shared>) {
+pub(super) fn serve(shared: &Arc<Shared>) {
     let task = Arc::clone(shared);
     shared.tracker.spawn(async move {
-        let mut looks = tokio::time::interval_at(Instant::now() + FIRST, EVERY);
+        let mut looks = tokio::time::interval_at(Instant::now() + super::FIRST, EVERY);
         looks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         let mut services = SERVICES_EVERY - 1;
         loop {
@@ -41,9 +38,15 @@ pub(crate) fn serve(shared: &Arc<Shared>) {
                 () = task.shutdown.cancelled() => return,
                 _ = looks.tick() => {}
             }
+            if !super::shown(&task, "/status") {
+                // Time with the page off is no time without a server.
+                forget(&task).await;
+                services = SERVICES_EVERY - 1;
+                continue;
+            }
             let mut seen = own_parts(&task).await;
             services = (services + 1) % SERVICES_EVERY;
-            if services == 1 && task.api_on() && task.api_part_on(ApiPart::Status) {
+            if services == 1 {
                 seen.extend(service_parts(&task).await);
             }
             keep(&task, seen).await;
@@ -97,6 +100,13 @@ fn look_of(part: HealthPart, state: HealthState) -> Option<Look> {
         (_, HealthState::Unknown) => Some(StatusState::Unknown),
     };
     Some((part, state))
+}
+
+async fn forget(shared: &Shared) {
+    let forgot = shared.store.call(|store| store.status().forget());
+    if let Ok(Err(error)) = forgot.await {
+        warn!(%error, "the parts' states were not forgotten");
+    }
 }
 
 async fn keep(shared: &Shared, seen: Vec<Look>) {

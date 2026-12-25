@@ -102,7 +102,8 @@ pub(super) fn details(shared: &Shared) -> Response {
             answer[name] = value.into();
         }
     }
-    let news = site.news.iter().take(NEWS).map(|post| {
+    let shown = super::open::shown(shared, "/news");
+    let news = site.news.iter().filter(|_| shown).take(NEWS).map(|post| {
         json!({
             "title": post.title,
             "kind": post.kind,

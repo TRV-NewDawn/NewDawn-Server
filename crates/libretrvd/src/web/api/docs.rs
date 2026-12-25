@@ -126,6 +126,9 @@ fn on(shared: &Shared, path: &str) -> bool {
         ApiPart::Events => path == "/api/v1/events",
         ApiPart::Own(scope) => path == address(scope),
     };
+    if path.starts_with("/api/v1/news") && !crate::web::open::shown(shared, "/news") {
+        return false;
+    }
     ApiPart::all().all(|part| !needs(part) || shared.api_part_on(part))
 }
 

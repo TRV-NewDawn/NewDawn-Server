@@ -252,6 +252,7 @@ fn contest_pays_tiers_once() {
     let first = (10019, 1, "Alice".to_owned(), 25_000.0);
     assert_eq!(winners(&mut f), [first]);
     let kept = |f: &mut Fixture| {
+        f.host.keep_podiums(&mut f.store);
         let past = f.host.api_past_winners(&mut f.store).unwrap().into_iter();
         past.map(|contest| (contest.board, contest.period, contest.winners.len()))
             .collect::<Vec<_>>()

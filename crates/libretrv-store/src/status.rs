@@ -98,6 +98,12 @@ impl Status<'_> {
         Ok(())
     }
 
+    /// Forgets how the parts are now, for a time in which nobody looks; their days stay.
+    pub fn forget(&mut self) -> Result<()> {
+        self.store.conn.execute("DELETE FROM status_now", [])?;
+        Ok(())
+    }
+
     /// Counts the looks at `part` that nobody took from its last one until `now`, one each `every` ms, as ones that
     /// found it down: the server that takes them did not run.
     pub fn missed(&mut self, part: StatusPart, every: i64, now: i64) -> Result<()> {
@@ -212,6 +218,16 @@ mod tests {
         let days: Vec<_> = part.days.iter().map(|day| (day.looks, day.down)).collect();
         assert_eq!(days, [(3, 2), (1, 1)]);
         assert_eq!(part.since, end + 10 * MINUTE);
+        status.forget().unwrap();
+        assert!(status.parts().unwrap().is_empty());
+        let on_again = end + 60 * MINUTE;
+        status.missed(game, every, on_again).unwrap();
+        status.look(game, Some(StatusState::Up), on_again).unwrap();
+        assert_eq!(
+            status.parts().unwrap()[0].days[1].down,
+            1,
+            "off is not down"
+        );
         let much_later = end + 400 * DAY_MS;
         status.missed(game, every, much_later).unwrap();
         status

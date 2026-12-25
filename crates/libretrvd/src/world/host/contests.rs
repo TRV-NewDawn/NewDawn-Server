@@ -239,7 +239,6 @@ impl WorldHost {
             tallies.for_each(|tally| tally.contests = true);
             if self.prunes_boards {
                 self.keep_standings(store, &contests, (since, wall));
-                self.keep_podiums(store, &contests, (since, wall));
             }
         }
         let due = self.members.iter_mut().find_map(|(&session, member)| {
@@ -468,11 +467,16 @@ impl WorldHost {
     }
 
     /// Keeps the first places of each contest that ended since the last time, as far back as its scores are kept.
-    fn keep_podiums(&mut self, store: &mut Store, contests: &Contests, (since, wall): (i64, i64)) {
+    pub(crate) fn keep_podiums(&mut self, store: &mut Store) {
+        let Some((contests, since)) = self.contests.clone().filter(|_| self.prunes_boards) else {
+            return;
+        };
+        let wall = self.registry.wall_ms(Instant::now());
+        self.keep_standings(store, &contests, (since, wall));
         let settled = wall - data().grace_s * 1000;
         let after = since.max(wall - data().keep_weeks * WEEK_MS);
         for reset in [1, 2] {
-            if let Err(error) = self.keep_podiums_of(store, contests, reset, (after, settled)) {
+            if let Err(error) = self.keep_podiums_of(store, &contests, reset, (after, settled)) {
                 warn!(reset, %error, "the contests' first places were not kept; they are the next time");
             }
         }
