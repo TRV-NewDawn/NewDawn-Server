@@ -13,6 +13,7 @@ use serde::Deserialize;
 use tracing::{info, warn};
 
 use super::WorldHost;
+use super::api::{ApiContest, ApiWinner, time_of};
 use super::boards::{Boards, data};
 use super::claims::Reward;
 use crate::protocol::{self, BoardRow, ContestTier};
@@ -421,6 +422,56 @@ impl WorldHost {
             );
         }
         Ok(())
+    }
+
+    /// The contests of the last day and week whose grace passed, each with the players who earned one of its tiers,
+    /// without those who are never seen or want to be left off. A contest of clubs is left out, as its standing
+    /// keeps the members and not the club; so is one whose standing is not kept yet.
+    pub(crate) fn api_winners(&mut self, store: &mut Store) -> Result<Vec<ApiContest>, StoreError> {
+        let Some((contests, since)) = self.contests.clone() else {
+            return Ok(Vec::new());
+        };
+        let settled = self.registry.wall_ms(Instant::now()) - data().grace_s * 1000;
+        let mut found = Vec::new();
+        for (reset, period) in [(1, "daily"), (2, "weekly")] {
+            let Some(&ends) = ends_between(reset, since, settled).last() else {
+                continue;
+            };
+            for (board, tiers) in contests.named(reset, ends) {
+                if self.boards.ranks_clubs(board) {
+                    continue;
+                }
+                let placed = if !self.boards.ranks_live(board) {
+                    let rows = self.ranked(store, board, ends - 1)?.into_iter();
+                    let rows = rows.map(|row| (AccountId(row.id), i64::from(row.rank), row.score));
+                    rows.filter(|(_, rank, score)| earned(tiers, *rank, *score).next().is_some())
+                        .collect()
+                } else if store.metrics().standing_kept(board, ends)? {
+                    store.metrics().standing(board, ends)?
+                } else {
+                    continue;
+                };
+                let accounts: Vec<_> = placed.iter().map(|(account, ..)| *account).collect();
+                let seen = store.visibility().of_all(&accounts)?;
+                let winners = placed.into_iter().filter_map(|(account, rank, score)| {
+                    let seen = seen.get(&account).filter(|seen| !seen.shows.off_boards)?;
+                    Some(ApiWinner {
+                        rank,
+                        id: account.0,
+                        name: seen.name.clone(),
+                        score,
+                    })
+                });
+                found.push(ApiContest {
+                    board,
+                    name: self.board_name(board),
+                    period,
+                    ended_at: time_of(ends),
+                    winners: winners.collect(),
+                });
+            }
+        }
+        Ok(found)
     }
 
     /// Keeps `paid`, as the store holds it, on `session`'s tally.

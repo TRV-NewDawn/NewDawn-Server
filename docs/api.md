@@ -11,8 +11,8 @@ trvctl api status
 The switch is kept over the setting. While the API is off all its addresses answer 404. The admin page has the same
 under Access, Apps.
 
-Each part can be off alone: `status`, `boards`, `players`, and each scope below. `api.off` in `trvd.yaml` lists the ones
-that are off, and `trvctl` switches them:
+Each part can be off alone: `status`, `boards`, `players`, `market`, `club_list`, `winners`, `events`, and each scope
+below. `api.off` in `trvd.yaml` lists the ones that are off, and `trvctl` switches them:
 
 ```sh
 trvctl api off inventory currencies
@@ -31,17 +31,33 @@ gives general data alone.
 | `/api/v1/status` | The server's name, build, players online and when it started |
 | `/api/v1/boards` | The leaderboards |
 | `/api/v1/boards/{id}` | A leaderboard's places. `period` is `current` or `last`; `page` starts at 1 and `per_page` is at most 100 |
-| `/api/v1/players/{name}` | A player's classes, mastery, power rank and primary club |
+| `/api/v1/players/{name}` | The classes, mastery, power rank and primary club of a player whose profile is public |
 | `/api/v1/players/{name}/boards` | The player's places |
 | `/api/v1/players/by-id/{id}` | The same two by account number, also with `/boards` |
+| `/api/v1/players?name=` | The players with a public profile whose name starts with it: at least 3 letters, and 20 players at most |
+| `/api/v1/market` | What the Marketplace asks for each item in each currency: how many are listed, the lowest and the average price of one. `item` picks an item by its path and `name` those whose name holds it |
+| `/api/v1/clubs` | The clubs with their level and number of members, the highest level first. `name` picks those whose name holds it |
+| `/api/v1/clubs/{id}` | A club, with the name and rank of each member whose profile is public |
+| `/api/v1/winners` | The contests that ended last, with their first three |
+| `/api/v1/winners/{board}` | All winners of one of those contests, by its leaderboard |
+| `/api/v1/events` | The seasons, events, bonuses, merchants' visits and sales that are on or start within `days` (30, at most 90) |
 | `/api/v1/scopes` | What an app may ask a player for |
+
+The long lists take `page` and `per_page` as a leaderboard does.
 
 ```sh
 curl 'https://trv.example.org/api/v1/boards/1100?per_page=10'
 ```
 
-A player who may not log in, waits for approval or has no name yet is not there. Nobody can ask whether one player is
-online. Answers may be a minute old and carry an `ETag`.
+A player's profile is private until the player shows it to everyone, under Privacy on the account page. A private one
+answers 404 as if there were no such player. A player who may not log in, waits for approval, is banned or has no name yet
+is never there. The leaderboards list every player who may play, but those who chose there to be left off; the others keep
+the places they have in the game. Nobody can ask whether one player is online. Answers may be a minute old and carry an
+`ETag`.
+
+The Marketplace shows a listing as the game does, once it has stood a minute, and never who sells or buys. Gear counts by
+its item, whatever its stats. Vault clubs are not listed. A contest has its winners a short while after it ends; the
+contest of clubs is left out, since the server keeps its members' places and not the club's.
 
 ## With a player's consent
 
@@ -59,6 +75,14 @@ withdraws them. Changing the password or signing out everywhere withdraws them a
 | `collections` | `/api/v1/me/collections` | Collections, recipes, badges and titles, or one collection with `kind`, such as `?kind=mount` |
 | `stats` | `/api/v1/me/stats` | The game's counters |
 | `clubs` | `/api/v1/me/clubs` | Clubs and the rank in each |
+| `items` | `/api/v1/me/items` | The items held, each with its rarity, level, stats and the like |
+| `friends` | `/api/v1/me/friends` | The friends' names and since when |
+| `trades` | `/api/v1/me/trades` | The last 100 trades: with whom, and what each side gave |
+| `listings` | `/api/v1/me/listings` | The player's Marketplace listings, with price, state and what waits to be claimed |
+
+`friends` and `trades` name other players even when their profile is private, since the player knows them. They never name
+one who is banned, denied or not approved: such a friend is left out, and such a trade has null in `with`. `listings`
+does not say who bought something.
 
 Each address needs its own scope. No scope gives the login name, the email address, IP addresses, the password,
 moderation notes or logs, and none changes anything.
@@ -74,8 +98,14 @@ This prints its `client_id` and, this once, its `client_secret`. Add `--public` 
 or in their browsers: it gets no secret. A redirect address is `https://`, `http://` on `localhost` or `127.0.0.1`, or a
 scheme of the app's own with a dot in it (`org.example.app:/back`), and must match to the letter.
 
-`trvctl api disable ID` ends an app's tokens and stops it, `enable` lets it ask again, `secret` gives it another secret
-and `remove` forgets it. The audit log has each of these, and each consent and withdrawal.
+`trvctl api edit ID` changes its name, sentence, page, redirect addresses or scopes with the options that `add` takes. A
+scope it loses ends in what every player allowed it, and so does a sign-in on its way to an address it loses.
+
+`trvctl api secret ID --keep 48` gives it another secret and lets the one before work for 48 hours more, at most 168, so
+that you can change it in the app without a break. Without `--keep` the old secret and every token end at once.
+
+`trvctl api disable ID` ends an app's tokens and stops it, `enable` lets it ask again and `remove` forgets it. The admin
+page has all of this under Access, Apps. The audit log has each of these, and each consent and withdrawal.
 
 ### Signing a player in
 
@@ -94,12 +124,49 @@ which needs `auth.public_url`.
    second use ends every token of that consent, so keep the new one before you use it.
 6. Post a `token` to `/oauth/revoke` to end it.
 
+### On a device without a browser
+
+A program on a console, a chat bot or a command line shows the player a short code instead (RFC 8628).
+
+1. Post `client_id` and `scope` to `/oauth/device_authorization`, with the secret when the app has one. The answer has
+   `device_code`, `user_code`, `verification_uri`, `expires_in` (10 minutes) and `interval` (5 seconds).
+2. Show the player `user_code` and `verification_uri`, which is `/oauth/device` on the account page.
+   `verification_uri_complete` has the code filled in. The player signs in, checks the code and allows or refuses.
+3. Post `grant_type=urn:ietf:params:oauth:grant-type:device_code` and `device_code` to `/oauth/token` every `interval`
+   seconds. `authorization_pending` means that the player did not answer yet. `slow_down` adds 5 seconds to the interval
+   for good. `access_denied` and `expired_token` end it, and tokens come once.
+
+The code has 8 letters, without vowels and digits, and is read in any case. The page tells the player to go on only when
+they started this themselves. A player who types 10 codes that do not work, or an address with 30, waits 15 minutes. An
+app has at most 1000 codes waiting. An address gets 10 a minute for apps without a secret, and an app may ask for answers
+600 times a minute from one address.
+
 trvd keeps only the SHA-256 of codes, tokens and secrets.
+
+## An app's numbers
+
+trvd counts what each app asks on each UTC day: its requests, those answered with an error and those past its limit. It
+writes them once a minute and keeps 90 days.
+
+```sh
+trvctl api usage ID --days 30
+```
+
+The app's own developer reads the same at `/api/v1/app/usage?days=30`, with the app's `client_id` and `client_secret` as
+HTTP Basic. An app without a secret cannot, since anyone could ask in its name.
 
 ## Limits
 
-An address may ask 60 times a minute, and an app 120 times a minute for each player. The OAuth addresses take 30 requests
-a minute from one address. Past a limit the answer is 429 with `Retry-After`.
+An address may ask 60 times a minute, 20 of them searches for players, and an app 120 times a minute for each player. An
+app may ask for tokens 120 times a minute from one address, and an address that names no app rightly 30 times. Past a
+limit the answer is 429 with `Retry-After`.
+
+`trvctl api limit ID 600` gives an app 600 requests a minute for each player, and `trvctl api limit ID` the usual limit
+again. A limit over 120 holds for its token requests too; a lower one leaves them at 120.
+
+Each answer to an app says how it stands: `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`, the seconds
+until the oldest request counts no more and another is free. A public answer has them only past the limit, since it may
+come from a cache.
 
 An error is JSON with `error`, a word for programs, and `message`, a sentence. The OAuth addresses use OAuth's own
 `error` and `error_description`. Pages of any site may call the API, except for the consent page.

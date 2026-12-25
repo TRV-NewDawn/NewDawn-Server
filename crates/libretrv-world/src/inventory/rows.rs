@@ -136,6 +136,13 @@ pub(crate) fn row_item(
     Some((item, trashed))
 }
 
+/// What an item that the store keeps as `data` holds beyond its prefab; `None` when it doesn't
+/// read.
+#[must_use]
+pub fn stored_data(data: Option<&Value>) -> Option<ItemData> {
+    row_item("", data, &EntityIds::new(0)).map(|(item, _)| item.data)
+}
+
 impl Inventory {
     /// Puts the store's rows into this inventory, each item under a new id from `ids`, over what
     /// its slot held.

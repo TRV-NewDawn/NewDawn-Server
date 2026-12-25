@@ -250,6 +250,8 @@ pub enum Cache {
     Never,
     /// By anyone, for a minute.
     Minute,
+    /// By anyone, for a day.
+    Day,
 }
 
 /// One answer.
@@ -353,6 +355,7 @@ impl Response {
             match self.cache {
                 Cache::Never => "no-store",
                 Cache::Minute => "public, max-age=60",
+                Cache::Day => "public, max-age=86400",
             },
             self.referrer,
             self.policy,

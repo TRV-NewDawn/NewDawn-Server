@@ -7,7 +7,9 @@ use std::time::Instant;
 
 use libretrv_admin::http::{Request, Response};
 use libretrv_store::auth::{AuthRefusal, Login, is_email};
-use libretrv_store::{AccountId, Actor, NameRefusal, SanctionKind, Store, StoreError, WorldKind};
+use libretrv_store::{
+    AccountId, Actor, NameRefusal, SanctionKind, Shows, Store, StoreError, WorldKind,
+};
 use time::OffsetDateTime;
 use tracing::info;
 use zeroize::Zeroizing;
@@ -92,6 +94,7 @@ pub(super) fn done(word: &str, signed_in: bool) -> Notice {
         ("email", true) => "Your email address is changed.",
         ("everywhere", true) => "The game, your other browsers and your apps are signed out.",
         ("two-factor-off", true) => "2FA is off. Your password alone signs you in.",
+        ("privacy", true) => "What others see of you is saved.",
         ("withdrawn", true) => "That app can no longer read your data.",
         ("signed-out", false) => "You are signed out.",
         ("delete-asked", true) => {
@@ -220,6 +223,7 @@ fn overview(
         clubs,
         tickets: store.auth().live_tickets(Some(id), now)?,
         apps: store.oauth().grants_of(id)?,
+        shows: store.visibility().shows(id)?,
         sanctions,
     })
 }
@@ -310,7 +314,7 @@ pub(super) async fn sign_in(
 }
 
 /// Signs the browser of `request` in, in place of who was, and leads it to the consent page of the
-/// query `next` or to its account.
+/// query `next` ([`super::api::onward`]) or to its account.
 pub(super) fn enter(
     shared: &Shared,
     request: &Request,
@@ -327,10 +331,7 @@ pub(super) fn enter(
     Response::new(303, "text/plain; charset=utf-8", "")
         .with_header(
             "Location",
-            next.map_or_else(
-                || "/".to_owned(),
-                |next| format!("{}?{next}", super::api::AUTHORIZE),
-            ),
+            next.map_or_else(|| "/".to_owned(), super::api::onward),
         )
         .with_header("Set-Cookie", sign_in_cookie(&token))
 }
@@ -444,6 +445,7 @@ pub(super) async fn perform(
         "/email/code" => prove_address(shared, visitor, form).await,
         "/name" => rename(shared, visitor, form).await,
         "/data" => download(shared, visitor).await,
+        "/privacy" => show_or_hide(shared, visitor, form).await,
         "/apps/withdraw" => withdraw(shared, visitor, form).await,
         "/delete" => delete(shared, web, client, visitor, form).await,
         "/delete/code" => mail_delete_code(shared, visitor).await,
@@ -744,6 +746,28 @@ async fn rename(shared: &Arc<Shared>, visitor: &Visitor, form: &Form) -> Result<
     crate::renames::renamed_outside(shared, account, Some(&name));
     info!(account = %account, "account page: name changed");
     Ok(Done::Said("name"))
+}
+
+/// Keeps what the player ticked under "Privacy".
+async fn show_or_hide(
+    shared: &Arc<Shared>,
+    visitor: &Visitor,
+    form: &Form,
+) -> Result<Done, Refusal> {
+    let account = visitor.login.account;
+    let shows = Shows {
+        profile: form.get("public_profile").is_some(),
+        off_boards: form.get("off_boards").is_some(),
+    };
+    let kept = shared
+        .store
+        .call(move |store| store.visibility().choose(account, shows))
+        .await;
+    if !matches!(kept, Ok(Ok(()))) {
+        return Ok(Done::Failed);
+    }
+    info!(account = %account, ?shows, "account page: what others see changed");
+    Ok(Done::Said("privacy"))
 }
 
 /// Takes back what the player allowed the app named.

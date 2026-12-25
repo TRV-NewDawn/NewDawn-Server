@@ -108,6 +108,36 @@ fn listing_shows_after_minute() {
         });
     assert_eq!(slot_0, Some(Val::Str(id.clone())));
 
+    // The API's prices, once a search finds it too.
+    let priced = |f: &mut Fixture, at: i64| {
+        f.host.registry.set_wall_clock(Instant::now(), START + at);
+        let prices = f.host.api_market(&mut f.store).unwrap().into_iter();
+        let prices = prices.map(|p| (p.item, p.currency, p.listings, p.count, p.lowest_each));
+        prices.collect::<Vec<_>>()
+    };
+    assert_eq!(priced(&mut f, 30_000), []);
+    let stones = (STONE.to_owned(), FLUX.to_owned(), 1, 2, 500.0);
+    assert_eq!(priced(&mut f, 61_000), [stones]);
+    let alice = f.store.market().get(&id).unwrap().unwrap().seller;
+    let states = [(61_000, "open"), (i64::from(u32::MAX), "expired")];
+    for (at, state) in states {
+        let own = f
+            .host
+            .api_listings(&mut f.store, alice, START + at)
+            .unwrap();
+        assert_eq!(own.len(), 1);
+        let read = ["item", "count", "price", "state", "details"].map(|name| own[0][name].clone());
+        let json = |value: &str| serde_json::json!(value);
+        let told = [
+            json(STONE),
+            2.into(),
+            1_000.into(),
+            json(state),
+            serde_json::Value::Null,
+        ];
+        assert_eq!(read, told);
+    }
+
     // Bob's searches: the filter's f2 the currency, f1 the Item Type, f3 the text, f8 the items.
     let mut search = |f: &mut Fixture, at: i64, category: &str, text: &str, items: &[&str]| {
         f.host.registry.set_wall_clock(Instant::now(), START + at);

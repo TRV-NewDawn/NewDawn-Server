@@ -19,9 +19,11 @@ pub use access::{
     READ_ONLY_METHODS, Role, needs_second,
 };
 pub use api::{
-    APP_ABOUT_MAX, APP_NAME_MAX, APP_REDIRECTS_MAX, ApiApp, ApiAppAddParams, ApiAppIssued,
-    ApiAppParams, ApiAppSwitchParams, ApiPart, ApiPartInfo, ApiScope, ApiSetParams, ApiStatus,
-    REDIRECT_MAX, RedirectAddress,
+    APP_ABOUT_MAX, APP_DAYS_MAX, APP_NAME_MAX, APP_PER_MINUTE_MAX, APP_REDIRECTS_MAX,
+    APP_SECRET_KEEP_MAX, ApiApp, ApiAppAddParams, ApiAppDay, ApiAppEditParams, ApiAppIssued,
+    ApiAppLimitParams, ApiAppParams, ApiAppSecretParams, ApiAppSwitchParams, ApiAppUsage,
+    ApiAppUsageParams, ApiPart, ApiPartInfo, ApiScope, ApiSetParams, ApiStatus, REDIRECT_MAX,
+    RedirectAddress,
 };
 pub use client::{AdminClient, ClientError};
 pub use grants::{
@@ -63,7 +65,7 @@ pub use request::{
     BanParams, BannerParams, KickParams, KickTo, LockParams, MotdParams, MuteChannelName,
     MuteParams, NoticeParams, ReportResolveParams, ReportsListParams, SANCTION_MINUTES_MAX,
     SANCTION_REASON_MAX, SHUTDOWN_SECONDS_DEFAULT, SHUTDOWN_SECONDS_MAX, ServerSayParams,
-    ShutdownParams, SitePageParams,
+    ShutdownParams, SitePageParams, SiteThemeParams,
 };
 pub use request::{CHALLENGE_MINUTES_MAX, ChallengeStartParams, GoldenThreadParams};
 pub use request::{
@@ -100,7 +102,8 @@ pub use types::{
     InvalidValue, ItemQuery, MAX_CHAT_CHARS, MAX_CLASS_NAME_CHARS, MAX_COLLECTABLE_KEY_CHARS,
     MAX_ITEM_QUERY_CHARS, MAX_MOB_NAME_CHARS, MAX_PREFAB_CHARS, MAX_STYLE_CHARS, MergeMode,
     MobName, MobRole, NOTICE_LINES_MAX, NOTICE_MAX, NoticeText, PAGE_MAX, PLAIN_WORD_MAX, PageText,
-    PendingToken, PlainWord, PrefabPath, SECRET_MAX, Secret, SitePage, StyleName, Timestamp,
-    TowerDifficulty, WEB_ADDRESS_MAX, WebAddress, WorldId, WorldKind, WorldName, WorldRef,
+    PendingToken, PlainWord, PrefabPath, SECRET_MAX, Secret, SitePage, StyleName, THEMES,
+    ThemeName, Timestamp, TowerDifficulty, WEB_ADDRESS_MAX, WebAddress, WorldId, WorldKind,
+    WorldName, WorldRef,
 };
 pub use wire::{AdminError, MAX_LINE_BYTES, Response};

@@ -6,11 +6,12 @@ use std::sync::Arc;
 use libretrv_admin::http::{Request, Response};
 use libretrv_admin::{AdminError, ApiPart, ApiScope, CollectionKindName, Timestamp};
 use libretrv_content::tables::player_metric;
-use libretrv_store::AccountId;
 use libretrv_store::auth::digest;
+use libretrv_store::oauth::Bearer;
+use libretrv_store::{AccountId, Relation};
 use serde_json::{Value, json};
 
-use super::{Api, busy, error, full, not_found, part_off, too_many};
+use super::{Api, PRIVATE_PER_MINUTE, busy, error, not_found, part_off, past, told, too_many};
 use crate::admin::{Backend, metrics_named};
 use crate::server::Shared;
 use crate::web::form::Form;
@@ -76,9 +77,27 @@ pub(super) async fn answer(
         }
         _ => return busy(),
     };
-    if full(&api.private, (bearer.app, bearer.account.0)) {
-        return too_many();
-    }
+    let limit = bearer
+        .per_minute
+        .map_or(PRIVATE_PER_MINUTE, |own| own as usize);
+    let key = (bearer.app, bearer.account.0);
+    let taken = api.private.take(key, limit, tokio::time::Instant::now());
+    let answer = if taken.passed {
+        told(given(shared, request, scope, &bearer).await, taken)
+    } else {
+        past(taken)
+    };
+    shared.api_usage.count(bearer.app, answer.status);
+    answer
+}
+
+/// What `bearer` reads of `scope`.
+async fn given(
+    shared: &Arc<Shared>,
+    request: &Request,
+    scope: ApiScope,
+    bearer: &Bearer,
+) -> Response {
     if !bearer.scopes.iter().any(|held| held == scope.name()) {
         let why = format!("the player did not allow this app the scope {scope}");
         return refuse(403, "insufficient_scope", &why, Some(scope));
@@ -121,9 +140,39 @@ async fn read_scope(
             });
             read.await
         }
-        ApiScope::Inventory => {
-            let read = backend.for_account(id, move |store, host| Ok(host.api_items(store, id)?));
+        ApiScope::Inventory | ApiScope::Items => {
+            let whole = scope == ApiScope::Items;
+            let read =
+                backend.for_account(id, move |store, host| Ok(host.api_items(store, id, whole)?));
             Ok(json!({"items": read.await?}))
+        }
+        ApiScope::Friends => {
+            let read = backend.store(move |store| {
+                let mut list = store.friends().list(id)?;
+                list.retain(|row| row.relation == Relation::Friend);
+                let ids: Vec<_> = list.iter().map(|row| row.other).collect();
+                let seen = store.visibility().of_all(&ids)?;
+                let friends = list.iter().filter_map(|row| {
+                    let since = Timestamp::from_unix_seconds(row.since);
+                    Some(json!({
+                        "name": seen.get(&row.other)?.name,
+                        "since": since.map(|at| at.to_string()),
+                    }))
+                });
+                Ok(friends.collect::<Vec<_>>())
+            });
+            Ok(json!({"friends": read.await?}))
+        }
+        ApiScope::Trades => {
+            let read = backend.for_account(id, move |store, host| Ok(host.api_trades(store, id)?));
+            Ok(json!({"trades": read.await?}))
+        }
+        ApiScope::Listings => {
+            let read = backend.for_account(id, move |store, host| {
+                let now = time::OffsetDateTime::now_utc().unix_timestamp() * 1000;
+                Ok(host.api_listings(store, id, now)?)
+            });
+            Ok(json!({"listings": read.await?}))
         }
         ApiScope::Currencies => {
             let read = backend.for_account(id, move |store, _| {

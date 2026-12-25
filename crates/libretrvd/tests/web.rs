@@ -2005,7 +2005,7 @@ async fn resumes(endpoint: std::net::SocketAddr, token: &str) -> bool {
 }
 
 /// Every way of the launcher's account page, but the first, that needs its sign-in.
-const LAUNCHER_PAGE: [&str; 17] = [
+const LAUNCHER_PAGE: [&str; 18] = [
     "",
     "/name",
     "/name/free",
@@ -2014,6 +2014,7 @@ const LAUNCHER_PAGE: [&str; 17] = [
     "/email/code",
     "/data",
     "/apps/withdraw",
+    "/privacy",
     "/signout-everywhere",
     "/delete",
     "/delete/code",
@@ -2073,6 +2074,10 @@ async fn launcher_page_opens_with_the_password_alone() {
         "the kept sign-in's ticket"
     );
     page.refused("/nothing", "", 404, "unknown", "").await;
+    assert_eq!(account["public_profile"], false);
+    let shown = page.done("/privacy", "public_profile=1", "privacy").await;
+    assert_eq!(shown["account"]["public_profile"], true);
+    assert_eq!(shown["account"]["off_boards"], false);
 
     // Another site's page may not post here, and its own page's sign-in is not a launcher's.
     let elsewhere = [("Sec-Fetch-Site", "cross-site")];
@@ -2371,4 +2376,64 @@ async fn launcher_page_downloads_the_data() {
     );
     let data: serde_json::Value = serde_json::from_str(&file.body).unwrap();
     assert_eq!(data["account"]["display_name"], "Newbie");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_pages_wear_a_theme() {
+    use libretrv_admin::Request;
+    use libretrv_admin::results::ServerState;
+    use serde_json::{Value, json};
+
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+    let set = async |params: Value| {
+        let request = Request::from_method_params("site.theme", Some(params)).unwrap();
+        let state: ServerState = harness.admin().await.call_as(&request).await.unwrap();
+        state.theme
+    };
+    let page = get(endpoint, "/").await.body;
+    assert!(page.contains("action=\"/look\"") && page.contains("/icon-32.png"));
+    assert!(!page.contains("<!--"));
+    assert_eq!(
+        set(json!({"theme": "lunar"})).await.as_deref(),
+        Some("lunar")
+    );
+    let lunar = "--board:#5a1a1c";
+    assert!(get(endpoint, "/signin").await.body.contains(lunar));
+
+    let same = [("Sec-Fetch-Site", "same-origin")];
+    let picked = post_with(endpoint, "/look", &same, "theme=winter&back=%2Fsignin").await;
+    assert_eq!(picked.header("location"), Some("/signin"));
+    let cookie = picked
+        .header("set-cookie")
+        .unwrap()
+        .split(';')
+        .next()
+        .unwrap();
+    let own = get_with(endpoint, "/", &[("Cookie", cookie)]).await.body;
+    assert!(own.contains("--board:#1b3346") && !own.contains(lunar));
+    let away = post_with(
+        endpoint,
+        "/look",
+        &same,
+        "theme=x&back=https%3A%2F%2Fexample.org",
+    )
+    .await;
+    assert_eq!(away.header("location"), Some("/"));
+    assert!(away.header("set-cookie").unwrap().contains("Max-Age=0"));
+
+    assert_eq!(set(json!({})).await, None);
+    let wrong = Some(json!({"theme": "x"}));
+    assert!(Request::from_method_params("site.theme", wrong).is_err());
+
+    let browser = [("Accept", "text/html,*/*")];
+    let lost = get_with(endpoint, "/nowhere", &browser).await;
+    assert_eq!(lost.status, 404);
+    assert!(lost.body.contains("Page not found"));
+    assert_eq!(get(endpoint, "/nowhere").await.body, "not found");
+    let icon = get(endpoint, "/icon-512.png").await;
+    assert_eq!(
+        (icon.status, icon.header("content-type")),
+        (200, Some("image/png"))
+    );
 }

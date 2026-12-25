@@ -374,7 +374,10 @@ fn person_role(role: RoleArg) -> libretrv_admin::PersonRole {
 
 /// The request of an `api` verb.
 fn api_request(verb: ApiCommand) -> Result<Request, Failure> {
-    use libretrv_admin::{ApiAppAddParams, ApiAppParams, ApiAppSwitchParams, ApiSetParams};
+    use libretrv_admin::{
+        ApiAppAddParams, ApiAppEditParams, ApiAppLimitParams, ApiAppParams, ApiAppSecretParams,
+        ApiAppSwitchParams, ApiAppUsageParams, ApiSetParams,
+    };
     Ok(match verb {
         ApiCommand::Status => Request::ApiStatus,
         ApiCommand::On { parts } => Request::ApiSet(ApiSetParams { on: true, parts }),
@@ -394,9 +397,33 @@ fn api_request(verb: ApiCommand) -> Result<Request, Failure> {
             scopes,
             public,
         }),
+        ApiCommand::Edit {
+            id,
+            name,
+            about,
+            redirect,
+            scopes,
+            homepage,
+            no_homepage,
+        } => Request::ApiAppEdit(ApiAppEditParams {
+            id,
+            name,
+            about,
+            homepage,
+            no_homepage,
+            redirects: (!redirect.is_empty()).then_some(redirect),
+            scopes: (!scopes.is_empty()).then_some(scopes),
+        }),
         ApiCommand::Enable { id } => Request::ApiAppSwitch(ApiAppSwitchParams { id, on: true }),
         ApiCommand::Disable { id } => Request::ApiAppSwitch(ApiAppSwitchParams { id, on: false }),
-        ApiCommand::Secret { id } => Request::ApiAppSecret(ApiAppParams { id }),
+        ApiCommand::Limit { id, per_minute } => {
+            Request::ApiAppLimit(ApiAppLimitParams { id, per_minute })
+        }
+        ApiCommand::Secret { id, keep } => Request::ApiAppSecret(ApiAppSecretParams {
+            id,
+            keep_hours: keep,
+        }),
+        ApiCommand::Usage { id, days } => Request::ApiAppUsage(ApiAppUsageParams { id, days }),
         ApiCommand::Remove { id, yes: true } => Request::ApiAppRemove(ApiAppParams { id }),
         ApiCommand::Remove { id, yes: false } => {
             return Err(Failure::Usage(format!(
@@ -526,6 +553,9 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
         ServerCommand::Motd { text, .. } => Request::ServerMotd(MotdParams { text }),
         ServerCommand::Notice { text, .. } => Request::ServerNotice(NoticeParams { text }),
         ServerCommand::Pages => Request::SitePages,
+        ServerCommand::Theme { theme, .. } => {
+            Request::SiteTheme(libretrv_admin::SiteThemeParams { theme })
+        }
         ServerCommand::Page { page, text, .. } => Request::SitePageSet(SitePageParams {
             page: page.into(),
             text,
@@ -2053,6 +2083,7 @@ fn print_result(
         Request::ServerMotd(_)
         | Request::ServerNotice(_)
         | Request::ServerBanner(_)
+        | Request::SiteTheme(_)
         | Request::ServerLock(_)
         | Request::ServerShutdown(_)
         | Request::ServerState => show(out, err, value, render::server_state),
@@ -2080,11 +2111,13 @@ fn print_result(
         Request::ApiAppAdd(_) | Request::ApiAppSecret(_) => {
             show(out, err, value, render::api_app_issued)
         }
-        Request::ApiAppSwitch(_) | Request::ApiAppRemove(_) => {
-            show(out, err, value, |out, app: &libretrv_admin::ApiApp| {
-                render::api_apps(out, std::slice::from_ref(app))
-            })
-        }
+        Request::ApiAppUsage(_) => show(out, err, value, render::api_app_usage),
+        Request::ApiAppEdit(_)
+        | Request::ApiAppSwitch(_)
+        | Request::ApiAppLimit(_)
+        | Request::ApiAppRemove(_) => show(out, err, value, |out, app: &libretrv_admin::ApiApp| {
+            render::api_apps(out, std::slice::from_ref(app))
+        }),
         Request::AuthSessions(_) => show(out, err, value, |out, list: &Vec<TicketInfo>| {
             render::tickets(out, list)
         }),
@@ -2537,6 +2570,8 @@ mod tests {
             "server banner https://example.org/a.png --link https://example.org/news" =>
                 {"method": "server.banner", "params": {
                     "picture": "https://example.org/a.png", "link": "https://example.org/news"}},
+            "server theme lunar" => {"method": "site.theme", "params": {"theme": "lunar"}},
+            "server theme --auto" => {"method": "site.theme", "params": {}},
             "server banner --clear" => {"method": "server.banner", "params": {}},
             "auth signup open --web on" => {"method": "auth.signup",
                 "params": {"mode": "open", "web": true}},
@@ -2565,7 +2600,13 @@ mod tests {
                 "redirects": ["https://app.example.org/back"], "scopes": ["profile", "claims"],
                 "public": false}},
             "api disable 2" => {"method": "api.app_switch", "params": {"id": 2, "on": false}},
+            "api limit 2 600" => {"method": "api.app_limit", "params": {"id": 2, "per_minute": 600}},
+            "api limit 2" => {"method": "api.app_limit", "params": {"id": 2}},
+            "api edit 2 --about 'Shows more.' --scopes stats" => {"method": "api.app_edit",
+                "params": {"id": 2, "about": "Shows more.", "scopes": ["stats"]}},
+            "api secret 2 --keep 24" => {"method": "api.app_secret", "params": {"id": 2, "keep_hours": 24}},
             "api secret 2" => {"method": "api.app_secret", "params": {"id": 2}},
+            "api usage 2 --days 7" => {"method": "api.app_usage", "params": {"id": 2, "days": 7}},
             "api remove 2" => {"usage": "api remove ends app 2 for every player who allowed it; re-run with --yes to confirm"},
             "api remove 2 --yes" => {"method": "api.app_remove", "params": {"id": 2}},
             "account email Rick" => {"method": "account.email", "params": {"account": "Rick"}},

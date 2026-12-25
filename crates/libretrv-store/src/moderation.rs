@@ -284,6 +284,8 @@ pub enum SiteSetting {
     Privacy,
     /// The text of the terms page.
     Terms,
+    /// The theme of the account site and the launcher; without it, the event's or the season's.
+    Theme,
     /// `"1"` while the gravest actions wait for a second admin ([`crate::Admins::ask_second`],
     /// which alone may set it).
     SecondAdmin,
@@ -329,6 +331,7 @@ impl SiteSetting {
             Self::Rules => "rules",
             Self::Privacy => "privacy",
             Self::Terms => "terms",
+            Self::Theme => "theme",
             Self::SecondAdmin => "second_admin",
         }
     }
@@ -344,6 +347,7 @@ impl SiteSetting {
             Self::Api | Self::ApiOff => "api.set",
             Self::TwoFactor => "auth.two_factor",
             Self::Rules | Self::Privacy | Self::Terms => "site.page_set",
+            Self::Theme => "site.theme",
             Self::SecondAdmin => "admins.second",
         }
     }
@@ -375,6 +379,7 @@ impl SiteSetting {
             | Self::Api
             | Self::ApiOff
             | Self::TwoFactor
+            | Self::Theme
             | Self::SecondAdmin => check_text("a site setting", value, SITE_VALUE_MAX),
         }
     }

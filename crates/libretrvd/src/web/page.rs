@@ -10,7 +10,7 @@ use libretrv_admin::{ApiScope, RedirectAddress};
 use libretrv_store::auth::TicketRow;
 use libretrv_store::oauth::{App, Grant};
 use libretrv_store::two_factor::{AppSecret, TwoFactor};
-use libretrv_store::{AccountId, MuteChannel, SanctionKind, SanctionRow};
+use libretrv_store::{AccountId, MuteChannel, SanctionKind, SanctionRow, Shows};
 use qrcodegen::{QrCode, QrCodeEcc};
 use time::format_description::well_known::Rfc3339;
 use time::macros::format_description;
@@ -24,30 +24,35 @@ use crate::identity::SignUpRules;
 use crate::two_factor::{Method, SettingUp, secret_text};
 
 /// The policy of the page: inline style, forms to this server, nothing else.
-const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; \
+const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; \
      base-uri 'none'; frame-ancestors 'none'";
 
 /// The policy of the front page, whose picture may be anywhere.
-const LANDING_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src https:; \
+const LANDING_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; \
      form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// The policy of the sign-up form, whose script asks whether a name is free.
-const JOIN_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; \
+const JOIN_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; \
      connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// The policy of the page that a mailed link opens, whose script posts the link's key.
-const LINK_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; \
+const LINK_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; \
      form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// The policy of a form with the human check: its script and frame come from Cloudflare.
-const CAPTCHA_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; \
+const CAPTCHA_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; \
      script-src 'self' https://challenges.cloudflare.com; connect-src 'self'; frame-src https://challenges.cloudflare.com; \
      form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 const HEAD: &str = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\
-<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">";
+<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><!--head-->";
 
-const TITLE: &str = "LibreTRV account";
+/// Where [`super::looks`] puts the theme and the icon, and the server's name. Text of others is
+/// escaped, so it never holds them.
+pub(super) const HEAD_MARK: &str = "<!--head-->";
+pub(super) const SERVER: &str = "<!--server-->";
+
+const TITLE: &str = "<!--server--> account";
 
 /// The inputs' types and rules.
 const LOGIN: &str = "type=\"text\" autocomplete=\"username\" autocapitalize=\"none\" \
@@ -284,6 +289,8 @@ pub(super) struct Overview {
     pub(super) tickets: Vec<TicketRow>,
     /// The apps it allows.
     pub(super) apps: Vec<Grant>,
+    /// What it shows strangers.
+    pub(super) shows: Shows,
     pub(super) sanctions: Vec<SanctionRow>,
     /// When it is erased, as its player asked.
     pub(super) erased_at: Option<OffsetDateTime>,
@@ -512,7 +519,7 @@ pub(super) fn join_page(ups: &SignUps, notice: &Notice) -> Response {
         forgot(ups),
         page_links(&ups.pages)
     );
-    let title = "LibreTRV: create an account";
+    let title = "<!--server-->: create an account";
     let heading = match ups.new_here() {
         true => "Create an account",
         false => "Your account",
@@ -555,7 +562,7 @@ spam folder first.</p><button class=\"quiet\">Send another code</button></form><
         escape(address),
         code.html(FormName::Proof, refused),
     );
-    let title = "LibreTRV: check your mail";
+    let title = "<!--server-->: check your mail";
     signed_out(title, "Create an account", &main, "", notice.status())
 }
 
@@ -652,7 +659,7 @@ pub(super) fn written_page(page: SitePage, text: &str, pages: &[SitePage]) -> Re
         .filter(|other| *other != page)
         .collect();
     let main = format!("{}{}", super::pages::html(text), page_links(&others));
-    signed_out(&format!("LibreTRV: {title}"), title, &main, "", 200)
+    signed_out(&format!("<!--server-->: {title}"), title, &main, "", 200)
 }
 
 /// What a new player may read first, each page opened beside the form.
@@ -719,7 +726,7 @@ code.</p></section><p><a href=\"/signin\">Sign in</a></p>",
         notice_line(notice),
     );
     let page = signed_out(
-        "LibreTRV: forgotten login",
+        "<!--server-->: forgotten login",
         "Forgotten login name or password",
         &main,
         "",
@@ -754,7 +761,7 @@ pub(super) fn link_page() -> Response {
 <script src=\"/reset.js\" defer></script><p><a href=\"/forgot\">Ask for another mail</a></p>",
         token.html(FormName::Link, None),
     );
-    let title = "LibreTRV: set a new password";
+    let title = "<!--server-->: set a new password";
     signed_out(title, "Set a new password", &main, "", 200).with_policy(LINK_POLICY)
 }
 
@@ -841,7 +848,7 @@ pub(super) fn reset_page(
         notice_line(notice),
         fields.collect::<String>(),
     );
-    let title = "LibreTRV: set a new password";
+    let title = "<!--server-->: set a new password";
     signed_out(title, "Set a new password", &main, "", notice.status())
 }
 
@@ -964,8 +971,8 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         "<nav class=\"jump\" aria-label=\"On this page\"><ul>\
 <li><a href=\"#about\">Overview</a></li><li><a href=\"#logins\">Game logins</a></li>\
 <li><a href=\"#name\">In-Game Name</a></li><li><a href=\"#password\">Password</a></li>{}{}\
-<li><a href=\"#apps\">Apps</a></li><li><a href=\"#data\">Your data</a></li><li><a href=\"#delete\">Delete account</a></li>\
-</ul></nav>{}{}{}{}{}{}{}{}{}{}{}",
+<li><a href=\"#privacy\">Privacy</a></li><li><a href=\"#apps\">Apps</a></li><li><a href=\"#data\">Your data</a></li><li><a href=\"#delete\">Delete account</a></li>\
+</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}",
         if view.two_factor_on {
             "<li><a href=\"#two-factor\">2FA</a></li>"
         } else {
@@ -984,6 +991,7 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         password(view, &csrf, notice.of(FormName::Password)),
         two_factor(view, &csrf, notice),
         email,
+        privacy(view, &csrf),
         apps(view, &csrf),
         data(&csrf),
         delete(view, &csrf, notice.of(FormName::Delete)),
@@ -1368,7 +1376,7 @@ your account.</p></section><p><a href=\"/signin\">Sign in to another account</a>
         }
         .html(FormName::SecondStep, refused),
     );
-    let title = "LibreTRV: type your code";
+    let title = "<!--server-->: type your code";
     signed_out(title, "Your account", &main, "", notice.status())
 }
 
@@ -1390,7 +1398,13 @@ Print them or write them down: this page shows them only now.</p><ul class=\"cod
 <p><a class=\"button\" href=\"/#two-factor\">I have kept them</a></p></section>",
         notice_line(&Notice::Done(done)),
     );
-    signed_out("LibreTRV: recovery codes", "Your account", &main, "", 200)
+    signed_out(
+        "<!--server-->: recovery codes",
+        "Your account",
+        &main,
+        "",
+        200,
+    )
 }
 
 /// The account's email address and, while this site can mail, its change; nothing for a player who
@@ -1460,6 +1474,34 @@ fn email(view: &Overview, csrf: &str, notice: &Notice) -> String {
     )
 }
 
+/// What strangers see of the player.
+fn privacy(view: &Overview, csrf: &str) -> String {
+    let choice = |name: &str, on: bool, text: &str| {
+        let on = if on { " checked" } else { "" };
+        format!(
+            "<li><input type=\"checkbox\" id=\"{name}\" name=\"{name}\" value=\"1\"{on}>\
+<label for=\"{name}\">{text}</label></li>"
+        )
+    };
+    format!(
+        "<section id=\"privacy\"><h2>Privacy</h2>\
+<form method=\"post\" action=\"/privacy\">{csrf}\
+<fieldset class=\"scopes\"><legend>What others see outside the game</legend><ul>{}{}</ul></fieldset>\
+<p class=\"hint\">Your profile is your In-Game Name, account number, classes, mastery, power rank and club. The \
+leaderboards in the game always have you.</p><button>Save</button></form></section>",
+        choice(
+            "public_profile",
+            view.shows.profile,
+            "Anyone may see my profile"
+        ),
+        choice(
+            "off_boards",
+            view.shows.off_boards,
+            "Leave me off public leaderboards"
+        ),
+    )
+}
+
 /// The apps the player allows, each with its way out.
 fn apps(view: &Overview, csrf: &str) -> String {
     let rows = view.apps.iter().map(|grant| {
@@ -1500,10 +1542,18 @@ pub(super) struct Asking<'a> {
     pub(super) app: &'a App,
     /// The player's name.
     pub(super) player: &'a str,
-    pub(super) redirect: &'a RedirectAddress,
+    pub(super) way: Way<'a>,
     pub(super) scopes: &'a [ApiScope],
-    /// The query the app sent, which the form carries back.
+    /// The query the app sent or the code its device shows, which the form carries back.
     pub(super) query: &'a str,
+}
+
+/// How a player's answer gets to the app.
+pub(super) enum Way<'a> {
+    /// The browser goes back to this address.
+    Back(&'a RedirectAddress),
+    /// The app asks for it from another device.
+    Device,
 }
 
 /// The consent page's field of `scope`.
@@ -1527,39 +1577,94 @@ pub(super) fn consent_page(asking: &Asking<'_>, csrf: &str, notice: &Notice) -> 
         let page = escape(page);
         format!("<p>Its page is <a href=\"{page}\" rel=\"noreferrer\">{page}</a>.</p>")
     });
-    let back = asking.redirect.source();
+    let (action, field, back) = match &asking.way {
+        Way::Back(redirect) => (super::api::AUTHORIZE, "request", Some(redirect.source())),
+        Way::Device => (super::api::DEVICE, "user_code", None),
+    };
+    let query = escape(asking.query);
+    let (warning, leads) = match &back {
+        Some(back) => (
+            String::new(),
+            format!("You go back to {}.", escape(back.trim_end_matches(':'))),
+        ),
+        None => (
+            format!(
+                "<p class=\"notice\" role=\"note\">Only go on if you started this yourself, just now, and your \
+device shows the code {query}. If someone sent you the code or a link, refuse: they would see your data.</p>"
+            ),
+            "Then you go on at your device.".to_owned(),
+        ),
+    };
     let main = format!(
-        "{}<section id=\"consent\"><h2>{name} asks to see your data</h2><p>{}</p>{}\
-<form method=\"post\" action=\"/oauth/authorize\">\
+        "{}<section id=\"consent\"><h2>{name} asks to see your data</h2>{warning}<p>{}</p>{}\
+<form method=\"post\" action=\"{action}\">\
 <input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">\
-<input type=\"hidden\" name=\"request\" value=\"{}\">\
+<input type=\"hidden\" name=\"{field}\" value=\"{query}\">\
 <fieldset class=\"scopes\"><legend>It may see</legend><ul>{}</ul></fieldset>\
 <p class=\"hint\">It never sees your login name, email address or password, and it can change nothing. \
 You can withdraw it on your account page at any time.</p>\
-<p class=\"hint\">You go back to {}.</p>\
+<p class=\"hint\">{leads}</p>\
 <div class=\"answers\"><button name=\"answer\" value=\"allow\">Allow</button>\
 <button class=\"quiet\" name=\"answer\" value=\"refuse\">Refuse</button></div></form></section>",
         notice_line(notice),
         escape(&app.about),
         homepage.unwrap_or_default(),
-        escape(asking.query),
         scopes.collect::<String>(),
-        escape(back.trim_end_matches(':')),
     );
     let header = format!(
         "<h1>Share your data?</h1><p>You are signed in as {}.</p>",
         escape(asking.player)
     );
-    // A browser holds a form's redirect to the policy too.
-    let policy = PAGE_POLICY.replace("form-action 'self'", &format!("form-action 'self' {back}"));
-    document(
-        "LibreTRV: share your data?",
+    let page = document(
+        "<!--server-->: share your data?",
         &header,
         &main,
         "",
         notice.status(),
+    );
+    let Some(back) = back else { return page };
+    // A browser holds a form's redirect to the policy too.
+    let own = format!("form-action 'self' {back}");
+    page.with_policy(PAGE_POLICY.replace("form-action 'self'", &own))
+}
+
+/// The page where a player types the `code` that another device shows.
+pub(super) fn device_page(code: &str, csrf: &str, notice: &Notice) -> Response {
+    let main = format!(
+        "{}<section id=\"device\"><h2>Type the code</h2>\
+<p>An app on another device shows a code of 8 letters.</p>\
+<form method=\"post\" action=\"{}\"><input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">\
+<label for=\"user_code\">Code</label>\
+<input id=\"user_code\" name=\"user_code\" value=\"{}\" {CODE} required maxlength=\"12\" \
+aria-describedby=\"user_code-hint\">\
+<p class=\"hint\" id=\"user_code-hint\">Only type a code of an app that you started yourself.</p>\
+<button>Continue</button></form></section>",
+        notice_line(notice),
+        super::api::DEVICE,
+        escape(code),
+    );
+    let title = "<!--server-->: connect a device";
+    signed_out(title, "Connect a device", &main, "", notice.status())
+}
+
+/// The page after a player answered the app `app` of another device.
+pub(super) fn device_done_page(app: &str, allowed: bool) -> Response {
+    let app = escape(app);
+    let said = if allowed {
+        format!("{app} may see what you ticked. Go on at your device.")
+    } else {
+        format!("{app} sees nothing.")
+    };
+    let main = format!(
+        "<p class=\"notice done\" role=\"status\">{said}</p><p><a href=\"/\">To your account</a></p>"
+    );
+    signed_out(
+        "<!--server-->: connect a device",
+        "Connect a device",
+        &main,
+        "",
+        200,
     )
-    .with_policy(policy)
 }
 
 /// The page of an app's question that goes nowhere.
@@ -1570,7 +1675,7 @@ pub(super) fn wrong_ask_page(status: u16, why: &str) -> Response {
         notice_line(&whole(status, why))
     );
     signed_out(
-        "LibreTRV: this app cannot ask",
+        "<!--server-->: this app cannot ask",
         "Your account",
         &main,
         "",
@@ -1581,14 +1686,14 @@ pub(super) fn wrong_ask_page(status: u16, why: &str) -> Response {
 /// A page that goes on to `address`, of this site.
 pub(super) fn onward_page(address: &str) -> Response {
     let main = format!("<p><a href=\"{}\">Continue</a></p>", escape(address));
-    signed_out("LibreTRV", "Your account", &main, "", 200)
+    signed_out(SERVER, "Your account", &main, "", 200)
         .with_header("Refresh", format!("0; url={address}"))
 }
 
 /// The page of the API.
 pub(super) fn api_page(server: &str, main: &str) -> Response {
     let header = format!("<h1>API</h1><p>Data of {}, as JSON.</p>", escape(server));
-    document("LibreTRV API", &header, main, "", 200)
+    document("<!--server--> API", &header, main, "", 200)
 }
 
 fn data(csrf: &str) -> String {
@@ -1761,11 +1866,27 @@ fn open(refused: Option<&Refusal>) -> &'static str {
 fn document(title: &str, header: &str, main: &str, footer: &str, status: u16) -> Response {
     let body = format!(
         "{HEAD}<title>{title}</title><style>{}</style></head><body>\
-<header class=\"board\"><p class=\"brand\"><a href=\"/\">LibreTRV</a></p>{header}</header>\
+<header class=\"board\"><p class=\"brand\"><a href=\"/\">{SERVER}</a></p>{header}</header>\
 <main>{main}</main>{footer}</body></html>\n",
         include_str!("page.css")
     );
     Response::new(status, "text/html; charset=utf-8", body).with_policy(PAGE_POLICY)
+}
+
+/// The page in place of a refusal in plain text.
+pub(super) fn refusal_page(status: u16, why: &str) -> Response {
+    let (heading, why) = match status {
+        404 => ("Page not found", "There is no page at this address"),
+        403 => ("Not allowed", why),
+        500.. => ("Something went wrong", why),
+        _ => ("That did not work", why),
+    };
+    let main = format!(
+        "<section><p>{}</p><p><a href=\"/\">Go to the front page</a></p></section>",
+        escape(&super::sentence(why))
+    );
+    let title = format!("<!--server-->: {}", heading.to_lowercase());
+    signed_out(&title, heading, &main, "", status)
 }
 
 /// A club rank as the game shows it (`libretrv_world::clubs::Rank`).

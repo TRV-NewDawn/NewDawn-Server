@@ -332,6 +332,8 @@ fn told(view: &Overview) -> Value {
         "proving": view.proving,
         "two_factor_on": view.two_factor_on,
         "two_factor": two_factor,
+        "public_profile": view.shows.profile,
+        "off_boards": view.shows.off_boards,
         "apps": apps.collect::<Vec<_>>(),
         "pages": pages.collect::<Vec<_>>(),
     })
