@@ -121,8 +121,8 @@ function draw([map, all], chosen) {
 export function linksPage({ account }) {
   const id = account ? Number(account) : null;
   return areaPage('Links', id ? 'What links this player to others, up to two steps away.' : 'What players have in common: addresses, invites and one-sided trades.', '#/players/links',
-    id ? el('p', {}, link('#/players/links', 'All players'), ' ', link(`#/players/${id}/moderation`, 'This player')) : null,
-    load(() => Promise.all([read('watch.links', id ? { account: id } : undefined), people()]), (got) => draw(got, id), { lines: 8 }));
+    id ? el('p', {}, link('#/players/links', 'All players'), ' | ', link(`#/players/${id}/moderation`, 'This player')) : null,
+    load(() => Promise.all([read('watch.links', id ? { account: id } : {}), people()]), (got) => draw(got, id), { lines: 8 }));
 }
 
 export const mapLink = (id) => (can('watch.links') ? link(`#/players/links/${id}`, 'Map of their links') : null);
