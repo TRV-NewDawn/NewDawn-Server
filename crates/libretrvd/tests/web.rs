@@ -1518,6 +1518,73 @@ async fn mailed_link_asks_for_the_second_step() {
     assert!(!still.is_signed_in().await, "2FA is asked");
 }
 
+/// What happens to an account is mailed to its address: what, when and what to do.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn player_is_told_of_changes_by_mail() {
+    let (harness, mut mail, store) = with_way_back(|store| {
+        let code = NewCode {
+            kind: CodeKind::Setup,
+            code: digest("ZQZQZQZQZQZQZQZQ"),
+            account: Some(AccountId(1)),
+            uses: 1,
+            expires_at: None,
+            note: None,
+            inviter: None,
+            claim: None,
+        };
+        store.auth().create_code(Actor::server(), &code).unwrap();
+    })
+    .await;
+    let endpoint = harness.auth_addr();
+    switch_two_factor(&harness, true).await;
+    let mut told = async |what: &str| {
+        let arrived = mail.next().await;
+        let words = arrived.words();
+        assert_eq!(arrived.to, "newbie@example.org");
+        for says in [what, "When: ", " UTC.", "If "] {
+            assert!(words.contains(says), "{says}: {words}");
+        }
+    };
+
+    let set = "code=ZQZQ-ZQZQ-ZQZQ-ZQZQ&login=Newbie&password=old+horse+1&password2=old+horse+1";
+    let set = post(endpoint, "/code", set).await;
+    assert_eq!(set.status, 303, "{}", set.body);
+    told("a code from an admin").await;
+
+    let mut browser = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let form = "password=old+horse+1&new_password=new+horse+2&new_password2=new+horse+2";
+    assert_eq!(browser.submit("/password", form).await.status, 303);
+    told("your password was changed").await;
+
+    let start = "how=app&password=new+horse+2";
+    browser.submit("/two-factor", start).await;
+    let page = browser.get("/").await.body;
+    let code = format!("code={}", app_code(&page, 0));
+    let codes = recovery_codes(&browser.submit("/two-factor/code", &code).await.body);
+    told("2FA is on").await;
+
+    let mut second = Browser::new(endpoint);
+    second
+        .post("/signin", "login=newbie&password=new+horse+2")
+        .await;
+    second
+        .post("/signin/code", &format!("code={}", codes[0]))
+        .await;
+    assert!(second.is_signed_in().await);
+    told("a recovery code was used").await;
+
+    let off = "password=new+horse+2";
+    assert_eq!(browser.submit("/two-factor/off", off).await.status, 303);
+    told("2FA is off").await;
+
+    let form = "name=Newbie&password=new+horse+2";
+    let gone = browser.submit("/delete", form).await;
+    assert_eq!(gone.header("location"), Some("/?done=deleted"));
+    told("your account was deleted").await;
+    let mut store = store;
+    assert_eq!(store.auth().email(AccountId(1)).unwrap(), None);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn denied_account_gets_no_way_back() {
     let (harness, mut mail, store) = with_way_back(|store| {

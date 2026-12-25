@@ -46,8 +46,18 @@ struct Words {
 pub(crate) enum News {
     /// Its email address is another one now; told to the one before.
     AddressChanged,
+    /// Its player set another password on the account page.
+    PasswordChanged,
     /// A mailed link set its password.
     PasswordReset,
+    /// An admin's setup or reset code set its password.
+    PasswordByCode,
+    TwoFactorOn,
+    TwoFactorOff,
+    /// An admin turned its 2FA off.
+    TwoFactorOffByAdmin,
+    RecoveryCodeUsed,
+    Deleted,
 }
 
 impl News {
@@ -55,35 +65,82 @@ impl News {
     fn kind(self) -> &'static str {
         match self {
             Self::AddressChanged => "address-changed",
+            Self::PasswordChanged => "password-changed",
             Self::PasswordReset => "password-reset",
+            Self::PasswordByCode => "password-by-code",
+            Self::TwoFactorOn => "2fa-on",
+            Self::TwoFactorOff => "2fa-off",
+            Self::TwoFactorOffByAdmin => "2fa-off-by-admin",
+            Self::RecoveryCodeUsed => "recovery-code-used",
+            Self::Deleted => "account-deleted",
         }
     }
 
-    /// What the mail says of account's change at `at`; `place` is " at <host>" or empty.
-    fn words(self, place: &str, at: OffsetDateTime) -> Words {
-        let at = time_text(at);
-        let (title, line, unasked) = match self {
+    /// The mail's title, what happened to "Your account", and what to do if it was not its player.
+    fn says(self) -> (&'static str, &'static str, &'static str) {
+        const CHANGE_IT: &str = "If it was not you, change your password now and tell the admin.";
+        match self {
             Self::AddressChanged => (
                 "your account has a new address",
-                format!(
-                    "Your account{place} uses another email address since {at}, and this one no \
-                     longer belongs to it."
-                ),
-                "If it was not you, change your password there and tell the admin.",
+                "uses another email address now, and this one no longer belongs to it.",
+                CHANGE_IT,
+            ),
+            Self::PasswordChanged => (
+                "your password was changed",
+                "has a new password, set on its account page. The game, your other browsers and \
+                 your apps are signed out.",
+                "If it was not you, someone knew your password: tell the admin now.",
             ),
             Self::PasswordReset => (
                 "your password was changed",
-                format!(
-                    "The password of your account{place} was set anew on {at}, with a link we \
-                     mailed to this address. The game, your browsers and your apps are signed out."
-                ),
+                "has a new password, set with a link mailed to this address. The game, your \
+                 browsers and your apps are signed out.",
                 "If it was not you, someone reads your mail: change the password of your mail \
-                 account first, then ask for a new link and tell the admin.",
+                 account first, then tell the admin.",
             ),
-        };
+            Self::PasswordByCode => (
+                "your password was changed",
+                "has a new password, set with a code from an admin.",
+                "If it was not you, tell the admin now.",
+            ),
+            Self::TwoFactorOn => (
+                "2FA is on",
+                "asks for a code after the password now.",
+                CHANGE_IT,
+            ),
+            Self::TwoFactorOff => (
+                "2FA is off",
+                "no longer asks for a code after the password.",
+                CHANGE_IT,
+            ),
+            Self::TwoFactorOffByAdmin => (
+                "2FA is off",
+                "no longer asks for a code after the password: an admin turned its 2FA off.",
+                "If you did not ask for it, tell the admin now.",
+            ),
+            Self::RecoveryCodeUsed => (
+                "a recovery code was used",
+                "was opened with one of its recovery codes, which does not work again.",
+                "If it was not you, change your password now, make new recovery codes and tell the \
+                 admin.",
+            ),
+            Self::Deleted => (
+                "your account was deleted",
+                "was deleted.",
+                "If it was not you, tell the admin.",
+            ),
+        }
+    }
+
+    /// The mail; `place` is " at <host>" or empty.
+    fn words(self, place: &str, at: OffsetDateTime) -> Words {
+        let (title, happened, unasked) = self.says();
         Words {
             title: title.to_owned(),
-            lines: vec![line],
+            lines: vec![
+                format!("Your account{place} {happened}"),
+                format!("When: {}.", time_text(at)),
+            ],
             unasked: unasked.to_owned(),
         }
     }
@@ -102,9 +159,9 @@ pub(crate) fn cause(why: &str) -> &str {
 }
 
 /// Queues the mail of `news` about `account` to `to`.
-fn queue(
+pub(crate) fn queue(
     store: &mut Store,
-    account: AccountId,
+    account: Option<AccountId>,
     to: &str,
     news: News,
     place: &str,
@@ -113,7 +170,7 @@ fn queue(
     let content = serde_json::to_string(&news.words(place, now))
         .map_err(|error| StoreError::InvalidInput(error.to_string()))?;
     let mut mails = store.mails();
-    mails.queue(news.kind(), Some(account), to, &content, now)
+    mails.queue(news.kind(), account, to, &content, now)
 }
 
 impl Shared {
@@ -158,7 +215,7 @@ impl Shared {
                     Some(to) => Some(to),
                     None => store.auth().email(account)?,
                 };
-                to.map_or(Ok(()), |to| queue(store, account, &to, news, &place))
+                to.map_or(Ok(()), |to| queue(store, Some(account), &to, news, &place))
             })
             .await;
         match queued {

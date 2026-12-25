@@ -20,7 +20,7 @@ use zeroize::Zeroizing;
 use crate::identity::codes;
 use crate::mail::Mail;
 use crate::net::{PerAddress, lock};
-use crate::post::cause;
+use crate::post::{News, cause};
 use crate::server::Shared;
 use crate::token::{RandomError, constant_time_eq, fill_random};
 use crate::web::proofs::{LASTS, Proofs, Typed};
@@ -338,7 +338,11 @@ impl Shared {
                     let spend = move |store: &mut libretrv_store::Store| {
                         store.auth().spend_recovery_code(account, &code)
                     };
-                    self.store.call(spend).await
+                    let spent = self.store.call(spend).await;
+                    if matches!(spent, Ok(Ok(true))) {
+                        self.tell(account, News::RecoveryCodeUsed, None).await;
+                    }
+                    spent
                 }
             };
             match spent {

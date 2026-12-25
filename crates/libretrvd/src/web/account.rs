@@ -464,6 +464,7 @@ async fn change_password(
     shared.registry.end_account(account, "its password changed");
     shared.web_sessions.end_account(account);
     info!(account = %account, revoked, "account page: password changed");
+    shared.tell(account, News::PasswordChanged, None).await;
     let renewed = Login {
         password_hash: hash,
         ..login

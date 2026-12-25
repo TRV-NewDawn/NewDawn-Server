@@ -10,9 +10,10 @@ use libretrv_admin::operations::{
 use libretrv_admin::{AccountRef, AdminError, Timestamp, to_result};
 use libretrv_store::{AccountId, Actor, EraseReport, Store, StoreError};
 use serde_json::Value;
-use tracing::info;
+use tracing::{info, warn};
 
 use super::{Backend, JobError, audit, existing, label, timestamp};
+use crate::post::{News, queue};
 
 impl Backend {
     /// Refused while `id` has a session (a login, a player in a world or a puppet), whose state
@@ -167,14 +168,22 @@ impl Backend {
         if self.offline(id, "delete it").is_err() {
             return Ok(None);
         }
+        let place = crate::web::at_host(&self.shared);
+        let mails = self.shared.web_sign_ups.setup().mailer.is_some();
         let erased = self
             .for_account(id, move |store, host| {
                 if host.session_of_account(id).is_some() {
                     return Ok(None);
                 }
                 existing(store, id)?;
+                let to = store.auth().email(id)?.filter(|_| mails);
                 let erased = erase(store)?;
                 if erased.is_some() {
+                    if let Some(to) = to
+                        && let Err(error) = queue(store, None, &to, News::Deleted, &place)
+                    {
+                        warn!(account = %id, %error, "a mail was not queued");
+                    }
                     host.discard_unsaved(id);
                     host.discard_cornerstones(id);
                 }
@@ -183,6 +192,7 @@ impl Backend {
             .await?;
         if erased.is_some() {
             self.shared.web_sessions.end_account(id);
+            self.shared.web_sign_ups.queued.notify_one();
         }
         Ok(erased)
     }

@@ -19,6 +19,7 @@ use zeroize::Zeroizing;
 use super::{Backend, admin_account, audit};
 use crate::captcha::Captcha;
 use crate::mail::{Mail, Mailer, Relay};
+use crate::post::News;
 use crate::web::proofs::Typed;
 
 impl Backend {
@@ -237,6 +238,8 @@ impl Backend {
             return Err(AdminError::invalid_state("that account has no 2FA"));
         }
         info!(%account, "an admin turned an account's 2FA off");
+        let news = News::TwoFactorOffByAdmin;
+        self.shared.tell(account, news, None).await;
         self.account_email(AccountParams {
             account: AccountRef::Id(admin_account(account)),
         })

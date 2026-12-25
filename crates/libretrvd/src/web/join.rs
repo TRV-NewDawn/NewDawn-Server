@@ -22,7 +22,7 @@ use crate::captcha::Action;
 use crate::config::SignupMode;
 use crate::identity::{self, Proven, SignUpError, SignUpRules};
 use crate::mail::Mail;
-use crate::post::cause;
+use crate::post::{News, cause};
 use crate::server::Shared;
 
 /// The cookie of a browser whose sign-up waits for its code.
@@ -451,7 +451,11 @@ async fn with_code(
         .call(move |store| identity::finish_sign_up(store, rules, &name, Some(code), None, &hash))
         .await
         .unwrap_or(Err(SignUpError::Failed));
-    done.map(signed_up).map_err(wrong)
+    let done = done.map_err(wrong)?;
+    if let SignedUp::SetUp { account } = done {
+        shared.tell(account, News::PasswordByCode, None).await;
+    }
+    Ok(signed_up(done))
 }
 
 /// Logs a finished sign-up; the word [`see`] takes.
