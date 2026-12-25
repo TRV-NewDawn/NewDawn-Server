@@ -1672,6 +1672,10 @@ impl Backend {
             Request::MailConfirm(params) => self.mail_confirm(actor, params).await,
             Request::CaptchaSet(params) => self.captcha_set(actor, params).await,
             Request::AccountEmail(params) => self.account_email(params).await,
+            Request::AuthTwoFactor(params) => self.two_factor(actor, params).await,
+            Request::AccountTwoFactorOff(params) => {
+                self.account_two_factor_off(actor, params).await
+            }
             Request::AuthSessions(params) => self.auth_sessions(params).await,
             Request::InviteCreate(params) => self.invite_create(actor, params).await,
             Request::InviteList => self.invite_list().await,

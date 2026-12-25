@@ -15,6 +15,7 @@ use crate::captcha::Captcha;
 use crate::mail::{Mail, Mailer};
 use crate::net::{PerAddress, lock};
 use crate::server::Shared;
+use crate::two_factor::Steps;
 
 /// Codes mailed to one address in a minute and in a day.
 const TO_ONE_PER_MINUTE: usize = 1;
@@ -33,6 +34,8 @@ pub(crate) struct Setup {
     pub(crate) web: Option<bool>,
     /// The admin's switch of the HTTP API, over trvd.yaml's `api.enabled`.
     pub(crate) api: Option<bool>,
+    /// Whether accounts may have a second step.
+    pub(crate) two_factor: bool,
     /// The parts of it an admin left off, over trvd.yaml's `api.off`.
     pub(crate) api_off: Option<Vec<ApiPart>>,
     pub(crate) mailer: Option<Arc<Mailer>>,
@@ -57,6 +60,7 @@ impl Setup {
         Ok(Self {
             web: (kept.site_setting(SiteSetting::WebSignup)?).map(|on| on == "1"),
             api: (kept.site_setting(SiteSetting::Api)?).map(|on| on == "1"),
+            two_factor: (kept.site_setting(SiteSetting::TwoFactor)?).is_some(),
             api_off: (kept.site_setting(SiteSetting::ApiOff)?).map(|off| {
                 off.split(' ')
                     .filter_map(|part| part.parse().ok())
@@ -92,6 +96,7 @@ pub(crate) struct WebSignUps {
     pub(super) addresses: Proofs<[u8; 32], bool>,
     /// The test mail of the admin.
     pub(crate) tests: Proofs<(), ()>,
+    pub(crate) two_factor: Steps,
     to_one: [PerAddress<[u8; 32]>; 2],
     in_all: [PerAddress<()>; 2],
 }
@@ -103,6 +108,7 @@ impl WebSignUps {
             joining: Proofs::default(),
             addresses: Proofs::default(),
             tests: Proofs::default(),
+            two_factor: Steps::default(),
             to_one: [
                 PerAddress::new(Duration::from_secs(60), TO_ONE_PER_MINUTE),
                 PerAddress::new(DAY, TO_ONE_PER_DAY),

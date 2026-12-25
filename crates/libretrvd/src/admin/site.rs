@@ -5,10 +5,11 @@ use std::sync::Arc;
 
 use libretrv_admin::results::AccountEmail;
 use libretrv_admin::{
-    AccountParams, AdminError, CaptchaSetParams, MailConfirmParams, MailSecurity, MailSetParams,
-    MailTestParams, to_result,
+    AccountParams, AccountRef, AdminError, CaptchaSetParams, MailConfirmParams, MailSecurity,
+    MailSetParams, MailTestParams, TwoFactorParams, to_result,
 };
 use libretrv_store::auth::is_email;
+use libretrv_store::two_factor::TwoFactor;
 use libretrv_store::{Actor, SiteSecret, SiteSetting};
 use serde_json::Value;
 use tokio::time::Instant;
@@ -193,15 +194,68 @@ impl Backend {
         to_result(&self.status_of_auth().await?)
     }
 
+    /// `auth.two_factor`. Turned on, it signs out whoever set a second step and may have signed in
+    /// without it since.
+    pub(super) async fn two_factor(
+        &self,
+        actor: Actor,
+        params: TwoFactorParams,
+    ) -> Result<Value, AdminError> {
+        let ups = &self.shared.web_sign_ups;
+        let turns_on = params.on && !ups.setup().two_factor;
+        let unproven = self
+            .store(move |store| {
+                let switch = [(SiteSetting::TwoFactor, params.on.then_some("1"))];
+                store.moderation().set_site_settings(actor, &switch)?;
+                Ok(if turns_on {
+                    store.auth().end_unproven()?
+                } else {
+                    Vec::new()
+                })
+            })
+            .await?;
+        ups.set_setup(|setup| setup.two_factor = params.on);
+        for account in unproven {
+            self.shared.web_sessions.end_account(account);
+        }
+        info!(on = params.on, "an admin switched 2FA");
+        to_result(&self.status_of_auth().await?)
+    }
+
+    /// `account.two_factor_off`.
+    pub(super) async fn account_two_factor_off(
+        &self,
+        actor: Actor,
+        params: AccountParams,
+    ) -> Result<Value, AdminError> {
+        let account = self.account_id(params.account).await?;
+        let had = self
+            .store(move |store| Ok(store.auth().end_two_factor(actor, account)?))
+            .await?;
+        if !had {
+            return Err(AdminError::invalid_state("that account has no 2FA"));
+        }
+        info!(%account, "an admin turned an account's 2FA off");
+        self.account_email(AccountParams {
+            account: AccountRef::Id(admin_account(account)),
+        })
+        .await
+    }
+
     /// `account.email`.
     pub(super) async fn account_email(&self, params: AccountParams) -> Result<Value, AdminError> {
         let account = self.account_id(params.account).await?;
-        let email = self
-            .store(move |store| Ok(store.auth().email(account)?))
+        let (email, two_factor) = self
+            .store(move |store| {
+                let auth = store.auth();
+                Ok((auth.email(account)?, auth.two_factor(account)?))
+            })
             .await?;
+        let from = |set: TwoFactor| if set.secret.is_some() { "app" } else { "email" };
         to_result(&AccountEmail {
             account: admin_account(account),
             email,
+            two_factor: two_factor.map(from).map(str::to_owned),
         })
     }
 }

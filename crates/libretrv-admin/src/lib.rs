@@ -38,10 +38,10 @@ pub use request::{
     PUPPET_ATTACK_MAX_SECONDS, PUPPET_ATTACK_MIN_SECONDS, PUPPET_COORDINATE_MAX, PUPPET_SPAWN_MAX,
     PUPPET_WANDER_MAX, PrivilegeName, ProgressionAction, ProgressionSetParams, PuppetActParams,
     PuppetAction, PuppetAddParams, PuppetParams, RARITY_MAX, Request, SubclassSetParams,
-    TowerRunParams, WORLD_TIER_MAX, WorldAssignParams, WorldCreateParams, WorldDungeonPlaceParams,
-    WorldParams, WorldPlaceObjectParams, WorldProtectParams, WorldProtectionParams, WorldPvpParams,
-    WorldRegenParams, WorldResetParams, WorldTpParams, WorldUnprotectParams, WorldZoneParams,
-    XP_GRANT_MAX, XpGrantParams,
+    TowerRunParams, TwoFactorParams, WORLD_TIER_MAX, WorldAssignParams, WorldCreateParams,
+    WorldDungeonPlaceParams, WorldParams, WorldPlaceObjectParams, WorldProtectParams,
+    WorldProtectionParams, WorldPvpParams, WorldRegenParams, WorldResetParams, WorldTpParams,
+    WorldUnprotectParams, WorldZoneParams, XP_GRANT_MAX, XpGrantParams,
 };
 pub use request::{
     AdventureParams, BadgesGrantParams, BoardsClearParams, BoardsShowParams, ClaimsGrantParams,

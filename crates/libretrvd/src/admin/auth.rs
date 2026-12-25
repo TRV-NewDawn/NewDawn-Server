@@ -124,7 +124,8 @@ impl Backend {
                     name,
                 };
                 let now = time::OffsetDateTime::now_utc();
-                let ticket = tickets::issue(store, &key, holder, None, (now, lifetime), None)?;
+                let ticket =
+                    tickets::issue(store, &key, holder, None, (now, lifetime), None, false)?;
                 let note = format!("a ticket issued for {} h", lifetime.whole_hours());
                 let target = format!("account:{}", id.0);
                 super::audit(store, actor, "auth.ticket", &target, &note)?;
@@ -169,7 +170,7 @@ impl Backend {
 
     pub(super) async fn status_of_auth(&self) -> Result<AuthStatus, AdminError> {
         let now = OffsetDateTime::now_utc();
-        let (settings, logins, awaiting, live) = self
+        let (settings, logins, awaiting, live, two_factor) = self
             .store(move |store| {
                 let auth = &mut store.auth();
                 Ok((
@@ -177,6 +178,7 @@ impl Backend {
                     auth.logins()?.len(),
                     auth.awaiting()?.len(),
                     auth.live_tickets(None, now)?.len(),
+                    auth.two_factor_count()?,
                 ))
             })
             .await?;
@@ -214,6 +216,8 @@ impl Backend {
                 full: ups.full(),
             },
             switched,
+            two_factor: setup.two_factor,
+            two_factor_accounts: two_factor,
             key_exchange: match self.shared.auth.key_exchange {
                 KeyExchangeMode::Off => "off",
                 KeyExchangeMode::Allow => "allow",

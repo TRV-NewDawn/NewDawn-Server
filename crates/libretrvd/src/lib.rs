@@ -44,6 +44,7 @@ pub(crate) mod token;
 pub(crate) mod tower;
 pub(crate) mod traffic;
 pub(crate) mod travel;
+pub(crate) mod two_factor;
 pub(crate) mod web;
 pub mod world;
 pub(crate) mod world_threads;

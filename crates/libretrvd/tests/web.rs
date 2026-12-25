@@ -1283,3 +1283,234 @@ async fn player_proves_its_address() {
     assert_eq!(told.to, "one@example.org");
     assert!(!told.text.contains("two@example.org"));
 }
+
+/// The code an authenticator app shows for the key on the set-up page, `later` steps from now.
+fn app_code(page: &str, later: u64) -> String {
+    use hmac::{Hmac, KeyInit, Mac};
+
+    let (_, rest) = page.split_once("class=\"key\">").unwrap();
+    let key = rest.split('<').next().unwrap().replace(' ', "");
+    let (mut bits, mut held, mut secret) = (0u32, 0, Vec::new());
+    for c in key.bytes() {
+        let value = if c.is_ascii_uppercase() {
+            c - b'A'
+        } else {
+            c - b'2' + 26
+        };
+        bits = bits << 5 | u32::from(value);
+        held += 5;
+        if held >= 8 {
+            held -= 8;
+            secret.push(u8::try_from(bits >> held & 255).unwrap());
+        }
+    }
+    let now = std::time::SystemTime::UNIX_EPOCH
+        .elapsed()
+        .unwrap()
+        .as_secs();
+    let mut mac = Hmac::<sha1::Sha1>::new_from_slice(&secret).unwrap();
+    mac.update(&(now / 30 + later).to_be_bytes());
+    let sum = mac.finalize().into_bytes();
+    let at = usize::from(sum[19] & 15);
+    let word = u32::from_be_bytes(sum[at..at + 4].try_into().unwrap()) & 0x7fff_ffff;
+    format!("{:06}", word % 1_000_000)
+}
+
+fn recovery_codes(page: &str) -> Vec<String> {
+    let (_, rest) = page.split_once("class=\"codes\">").unwrap();
+    let list = rest.split("</ul>").next().unwrap();
+    let codes = list.split("<li>").skip(1);
+    codes
+        .map(|code| code.trim_end_matches("</li>").to_owned())
+        .collect()
+}
+
+async fn switch_two_factor(harness: &Harness, on: bool) {
+    let request = libretrv_admin::Request::AuthTwoFactor(libretrv_admin::TwoFactorParams { on });
+    let status: libretrv_admin::results::AuthStatus =
+        harness.admin().await.call_as(&request).await.unwrap();
+    assert_eq!(status.two_factor, on);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn app_code_is_asked_everywhere() {
+    use libretrv_client::Event;
+
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+    let mut browser = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let start = "how=app&password=old+horse+1";
+    assert!(!browser.get("/").await.body.contains("2FA"));
+    assert_eq!(browser.submit("/two-factor", start).await.status, 403);
+    switch_two_factor(&harness, true).await;
+
+    // Nothing is asked until the app proved its key; then what signed in before is signed out.
+    let form = "username=newbie&password=old+horse+1&keep=1";
+    let kept = post(endpoint, "/launcher/signin", form).await;
+    let kept: serde_json::Value = serde_json::from_str(&kept.body).unwrap();
+    let kept = format!("token={}", kept["token"].as_str().unwrap());
+    let other = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let wrong = "how=app&password=wrong+horse";
+    assert_eq!(browser.submit("/two-factor", wrong).await.status, 401);
+    let begun = browser.submit("/two-factor", start).await;
+    assert_eq!(begun.header("location"), Some("/#two-factor"));
+    let page = browser.get("/").await.body;
+    assert!(page.contains("<svg class=\"scan\""));
+    assert_eq!(
+        browser.submit("/two-factor/code", "code=12").await.status,
+        400
+    );
+    assert!(other.is_signed_in().await);
+    let code = format!("code={}", app_code(&page, 0));
+    let shown = browser.submit("/two-factor/code", &code).await;
+    assert_eq!(shown.status, 200, "{}", shown.body);
+    let codes = recovery_codes(&shown.body);
+    assert_eq!(codes.len(), 8);
+    assert!(browser.is_signed_in().await && !other.is_signed_in().await);
+    assert_eq!(post(endpoint, "/launcher/resume", &kept).await.status, 401);
+    let account = browser.get("/").await.body;
+    assert!(account.contains("2FA is on") && !account.contains("class=\"key\""));
+
+    // The page: a code works once, a recovery code too.
+    let mut second = Browser::new(endpoint);
+    let password = "login=newbie&password=old+horse+1";
+    let asks = second.post("/signin", password).await;
+    assert_eq!(asks.header("location"), Some("/signin/code"));
+    assert!(!second.is_signed_in().await);
+    let ask = second.get("/signin/code").await.body;
+    assert!(ask.contains("authenticator app shows"));
+    assert_eq!(second.post("/signin/code", &code).await.status, 401);
+    let next = format!("code={}", app_code(&page, 1));
+    let entered = second.post("/signin/code", &next).await;
+    assert_eq!(entered.header("location"), Some("/"));
+    assert!(second.is_signed_in().await);
+    let used = format!("code={}", codes[0]);
+    for signs_in in [true, false] {
+        let mut third = Browser::new(endpoint);
+        third.post("/signin", password).await;
+        third.post("/signin/code", &used).await;
+        assert_eq!(third.is_signed_in().await, signs_in);
+    }
+
+    // The launcher.
+    let asks = post(endpoint, "/launcher/signin", form).await;
+    assert_eq!(
+        (asks.status, asks.header("x-libretrv-code")),
+        (403, Some("app"))
+    );
+    let refused = post(endpoint, "/launcher/signin", &format!("{form}&{used}")).await;
+    assert_eq!(
+        (refused.status, refused.header("x-libretrv-code")),
+        (401, Some("app"))
+    );
+    let right = format!("{form}&code={}", codes[1].to_lowercase());
+    let signed = post(endpoint, "/launcher/signin", &right).await;
+    assert_eq!(signed.status, 200);
+    let signed: serde_json::Value = serde_json::from_str(&signed.body).unwrap();
+    let ticket = signed["ticket"].as_str().unwrap();
+    let config = config_for(TestIdentity::issued(ticket).unwrap());
+    login_with(harness.as_addr(), config).await.close().await;
+
+    // The game's login window: its ticket waits for the code in the box, once.
+    let window = post(endpoint, "/auth/v1_2", &window("newbie", "old+horse+1")).await;
+    let identity = || TestIdentity::issued(&window.body).unwrap();
+    let mut config = config_for(identity());
+    config.names = vec![
+        "nothing".to_owned(),
+        codes[2].replace('-', ""),
+        "spare".to_owned(),
+    ];
+    let mut player = login_with(harness.as_addr(), config).await;
+    let mut events = Vec::new();
+    while let Ok(Some(event)) = player.poll_event(tokio::time::Instant::now()).await {
+        if matches!(event, Event::NameRefused { .. } | Event::NameAccepted) {
+            events.push(event);
+        }
+    }
+    let refused = Event::NameRefused { code: 1 };
+    assert_eq!(events, [refused.clone(), refused, Event::NameAccepted]);
+    player.close().await;
+    login_with(harness.as_addr(), config_for(identity()))
+        .await
+        .close()
+        .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn mailed_code_is_asked_until_it_is_turned_off() {
+    let (harness, mut mail) = with_newbie_and_mail().await;
+    let endpoint = harness.auth_addr();
+    switch_two_factor(&harness, true).await;
+    let mut browser = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let start = "how=email&password=old+horse+1";
+    assert_eq!(browser.submit("/two-factor", start).await.status, 400);
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let set = |store: &mut Store| {
+        let mut auth = store.auth();
+        auth.set_email(Actor::server(), AccountId(1), "newbie@example.org")
+            .unwrap();
+    };
+    set(&mut store);
+    assert_eq!(browser.submit("/two-factor", start).await.status, 303);
+    let arrived = mail.next().await;
+    assert_eq!(arrived.to, "newbie@example.org");
+    assert!(arrived.text.contains("text/html") && arrived.text.contains("text/plain"));
+    let code = format!("code={}", arrived.code().unwrap());
+    let shown = browser.submit("/two-factor/code", &code).await;
+    let codes = recovery_codes(&shown.body);
+
+    // The minute between two mails is not over: the sign-in says so, and a recovery code helps.
+    let mut second = Browser::new(endpoint);
+    let password = "login=newbie&password=old+horse+1";
+    let asks = second.post("/signin", password).await;
+    assert_eq!(asks.header("location"), Some("/signin/code?done=unsent"));
+    assert!(
+        second
+            .get("/signin/code")
+            .await
+            .body
+            .contains("newbie@example.org")
+    );
+    second
+        .post("/signin/code", &format!("code={}", codes[0]))
+        .await;
+    assert!(second.is_signed_in().await);
+
+    // New recovery codes end the old ones.
+    let shown = second
+        .submit("/two-factor/recovery", "password=old+horse+1")
+        .await;
+    let newer = recovery_codes(&shown.body);
+    let form = |code: &str| format!("username=newbie&password=old+horse+1&code={code}");
+    let old = post(endpoint, "/launcher/signin", &form(&codes[1])).await;
+    let new = post(endpoint, "/launcher/signin", &form(&newer[1])).await;
+    assert_eq!((old.status, new.status), (401, 200));
+
+    // Off for all, the password is enough; on again, the accounts that set it need it again.
+    switch_two_factor(&harness, false).await;
+    let mut third = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    assert!(third.is_signed_in().await);
+    switch_two_factor(&harness, true).await;
+    assert!(!third.is_signed_in().await);
+    third.post("/signin", password).await;
+    assert!(!third.is_signed_in().await);
+
+    // Too many wrong codes end the tries, the right one's too.
+    for _ in 0..10 {
+        third.post("/signin/code", "code=2222222222").await;
+    }
+    let locked = third
+        .post("/signin/code", &format!("code={}", newer[2]))
+        .await;
+    assert!(locked.body.contains("Too many wrong codes"));
+
+    // An admin takes it away from who lost it.
+    let mut admin = harness.admin().await;
+    let off = libretrv_admin::Request::AccountTwoFactorOff(libretrv_admin::AccountParams {
+        account: libretrv_admin::AccountRef::Id(libretrv_admin::AccountId(1)),
+    });
+    admin.call(&off).await.unwrap();
+    assert!(admin.call(&off).await.is_err());
+    let again = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    assert!(again.is_signed_in().await);
+}

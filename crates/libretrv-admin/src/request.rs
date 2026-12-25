@@ -114,7 +114,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 163] = [
+pub const METHODS: [&str; 165] = [
     "status",
     "server.metrics",
     "server.net",
@@ -235,6 +235,8 @@ pub const METHODS: [&str; 163] = [
     "mail.confirm",
     "captcha.set",
     "account.email",
+    "auth.two_factor",
+    "account.two_factor_off",
     "api.status",
     "api.set",
     "api.app_add",
@@ -845,6 +847,14 @@ pub enum Request {
     /// [`AccountEmail`](crate::results::AccountEmail).
     #[serde(rename = "account.email")]
     AccountEmail(AccountParams),
+    /// `auth.two_factor`: let accounts ask for a second code when they sign in, or stop asking;
+    /// what they set is kept. Returns [`AuthStatus`](crate::results::AuthStatus).
+    #[serde(rename = "auth.two_factor")]
+    AuthTwoFactor(TwoFactorParams),
+    /// `account.two_factor_off`: take an account's second step away, for a player who lost it;
+    /// returns [`AccountEmail`](crate::results::AccountEmail).
+    #[serde(rename = "account.two_factor_off")]
+    AccountTwoFactorOff(AccountParams),
     /// `api.status`: whether the HTTP API answers, its scopes and the registered apps; returns
     /// [`ApiStatus`](crate::ApiStatus).
     #[serde(rename = "api.status")]
@@ -1548,6 +1558,14 @@ pub struct MailTestParams {
 pub struct MailConfirmParams {
     /// The code from the test mail.
     pub code: PlainWord,
+}
+
+/// Parameters of `auth.two_factor`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TwoFactorParams {
+    /// On or off.
+    pub on: bool,
 }
 
 /// Parameters of `captcha.set`: both keys, or neither.
@@ -3354,6 +3372,8 @@ impl Request {
             Self::MailConfirm(_) => "mail.confirm",
             Self::CaptchaSet(_) => "captcha.set",
             Self::AccountEmail(_) => "account.email",
+            Self::AuthTwoFactor(_) => "auth.two_factor",
+            Self::AccountTwoFactorOff(_) => "account.two_factor_off",
             Self::ApiStatus => "api.status",
             Self::ApiSet(_) => "api.set",
             Self::ApiAppAdd(_) => "api.app_add",
@@ -3537,6 +3557,8 @@ impl Request {
             | Self::MailTest(_)
             | Self::MailConfirm(_)
             | Self::CaptchaSet(_)
+            | Self::AuthTwoFactor(_)
+            | Self::AccountTwoFactorOff(_)
             | Self::ApiSet(_)
             | Self::ApiAppAdd(_)
             | Self::ApiAppSwitch(_)
@@ -4955,6 +4977,16 @@ mod tests {
                 }),
                 json!({"method": "account.email", "params": {"account": 3}}),
             ),
+            (
+                Request::AuthTwoFactor(TwoFactorParams { on: true }),
+                json!({"method": "auth.two_factor", "params": {"on": true}}),
+            ),
+            (
+                Request::AccountTwoFactorOff(AccountParams {
+                    account: AccountRef::Id(AccountId(3)),
+                }),
+                json!({"method": "account.two_factor_off", "params": {"account": 3}}),
+            ),
             (Request::ApiStatus, json!({"method": "api.status"})),
             (
                 Request::ApiSet(ApiSetParams {
@@ -5437,6 +5469,8 @@ mod tests {
             "mail.set",
             "mail.test",
             "mail.confirm",
+            "auth.two_factor",
+            "account.two_factor_off",
             "captcha.set",
             "api.set",
             "api.app_add",

@@ -10,6 +10,7 @@ mod page;
 pub(crate) mod proofs;
 pub(crate) mod session;
 pub(crate) mod setup;
+mod two_factor;
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -171,6 +172,9 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             join::set_up(shared, web, client, &Form::parse(&request.body)).await
         }
         (Method::Post, "/signin") => account::sign_in(shared, web, client, request).await,
+        (Method::Get, "/signin/code") => two_factor::form(shared, request).await,
+        (Method::Post, "/signin/code") => two_factor::prove(shared, client, request).await,
+        (Method::Post, "/signin/again") => two_factor::send_again(shared, request).await,
         (
             Method::Post,
             "/signout"
@@ -181,7 +185,11 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             | "/name"
             | "/data"
             | "/apps/withdraw"
-            | "/delete",
+            | "/delete"
+            | "/two-factor"
+            | "/two-factor/code"
+            | "/two-factor/recovery"
+            | "/two-factor/off",
         ) => account::act(shared, web, client, request).await,
         _ => Response::text(404, "not found"),
     }
@@ -404,21 +412,24 @@ async fn issue(
     login: &Login,
     resets: Option<String>,
 ) -> Response {
-    match make_ticket(shared, key, client, login, resets).await {
+    match make_ticket(shared, key, client, login, resets, false).await {
         Some(ticket) => ticket_answer(&ticket),
         None => Response::text(503, "the server failed"),
     }
 }
 
-/// The ticket that [`issue`] answers with.
+/// The ticket that [`issue`] answers with. Unless the account's second step is `proven`, the
+/// game's box asks for it.
 async fn make_ticket(
     shared: &Arc<Shared>,
     key: &Arc<Zeroizing<Vec<u8>>>,
     client: IpAddr,
     login: &Login,
     resets: Option<String>,
+    proven: bool,
 ) -> Option<libretrv_codec::LocalTicket> {
     let when = (time::OffsetDateTime::now_utc(), shared.auth.ticket_lifetime);
+    let needs_code = !proven && shared.second_step(login.account).await.ok()?.is_some();
     let bound = shared.auth.bind_address.then_some(client);
     let (key, login) = (Arc::clone(key), login.clone());
     let account = login.account;
@@ -426,7 +437,15 @@ async fn make_ticket(
         .store
         .call(move |store| {
             let holder = Holder::from(&login);
-            tickets::issue(store, &key, holder, bound, when, resets.as_deref())
+            tickets::issue(
+                store,
+                &key,
+                holder,
+                bound,
+                when,
+                resets.as_deref(),
+                needs_code,
+            )
         })
         .await;
     match issued {

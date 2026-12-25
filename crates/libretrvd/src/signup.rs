@@ -20,6 +20,7 @@ use crate::identity::{SignUpRules, codes};
 use crate::net::{Conn, ConnError};
 use crate::server::Shared;
 use crate::sessions::{AccountInfo, Reserved};
+use crate::two_factor::Method;
 use crate::{protocol, type_name};
 
 /// Wrong codes a login may type before it is ended.
@@ -71,21 +72,29 @@ pub(crate) enum Gate {
     SignUp,
     /// A reset ticket: the account's setup code sets the new password.
     Reset,
+    /// The ticket was given for a password alone: the account's second step
+    /// (`crate::two_factor`).
+    TwoFactor,
     /// An account waiting for an admin's approval.
     Approval,
 }
 
-/// The gate of a login of `account` whose ticket is a reset ticket or not (`resets`), if any.
+/// The gate of a login of `account`, if any, whose ticket is a reset ticket or not (`resets`) and
+/// asks for its second step or not (`needs_code`).
 pub(crate) fn gate_of(
     store: &mut Store,
     account: AccountId,
     resets: bool,
+    needs_code: bool,
 ) -> Result<Option<Gate>, StoreError> {
     if resets {
         return Ok(Some(Gate::Reset));
     }
     Ok(match store.auth().login_of(account)? {
         Some(login) if login.is_provisional() => Some(Gate::SignUp),
+        Some(_) if needs_code && store.auth().two_factor(account)?.is_some() => {
+            Some(Gate::TwoFactor)
+        }
         Some(login) if !login.approved => Some(Gate::Approval),
         _ => None,
     })
@@ -132,7 +141,19 @@ pub(crate) async fn pass(
                 name_box: NameBox::Closed,
             })
         }
-        Gate::SignUp | Gate::Reset => code_box(shared, conn, held).await,
+        Gate::SignUp => code_box(shared, conn, held).await,
+        Gate::Reset => {
+            let passed = code_box(shared, conn, held).await?;
+            then_two_factor(shared, conn, held).await?;
+            Ok(passed)
+        }
+        Gate::TwoFactor => {
+            then_two_factor(shared, conn, held).await?;
+            Ok(Passed {
+                account: held.account.clone(),
+                name_box: NameBox::Closed,
+            })
+        }
     }
 }
 
@@ -144,7 +165,7 @@ fn opening(gate: Gate, rules: SignUpRules) -> Option<&'static str> {
         }
         Gate::SignUp if rules.open() => None,
         Gate::SignUp => Some("Welcome! Type the code you were given in this box."),
-        Gate::Approval => None,
+        Gate::TwoFactor | Gate::Approval => None,
     }
 }
 
@@ -349,6 +370,85 @@ async fn code_box(shared: &Arc<Shared>, conn: &mut Conn, held: &Held) -> Result<
     }
 }
 
+/// Asks for the second step in the box when `held`'s ticket still needs it, then holds the login
+/// for an admin's approval when that is due.
+async fn then_two_factor(
+    shared: &Arc<Shared>,
+    conn: &mut Conn,
+    held: &Held,
+) -> Result<(), ConnError> {
+    let (connection, account) = (held.reserved.id, held.account.id);
+    let ticket = held.account.ticket.unwrap_or_default();
+    let on = shared.two_factor_on();
+    let gate = async || {
+        let asked = shared.store.call(move |store| {
+            let needs = store
+                .auth()
+                .ticket(&ticket)?
+                .is_none_or(|row| row.needs_code);
+            gate_of(store, account, false, on && needs)
+        });
+        match asked.await {
+            Ok(Ok(gate)) => Ok(gate),
+            _ => Err(ConnError::Ended("the store failed at the code box")),
+        }
+    };
+    if gate().await? == Some(Gate::TwoFactor) {
+        two_factor_box(shared, conn, connection, account).await?;
+        let proven = shared
+            .store
+            .call(move |store| store.auth().ticket_proven(&ticket))
+            .await;
+        if !matches!(proven, Ok(Ok(()))) {
+            return Err(ConnError::Ended("the store failed at the code box"));
+        }
+    }
+    if gate().await? == Some(Gate::Approval) {
+        await_approval(shared, conn, connection, account).await?;
+    }
+    Ok(())
+}
+
+/// The box until the right code of `account`'s second step is typed.
+async fn two_factor_box(
+    shared: &Arc<Shared>,
+    conn: &mut Conn,
+    connection: u64,
+    account: AccountId,
+) -> Result<(), ConnError> {
+    conn.send(&protocol::name_prompt(connection)).await?;
+    let method = shared
+        .second_step(account)
+        .await
+        .map_err(|_| ConnError::Ended("the store failed at the code box"))?;
+    let opening = match method {
+        Some(Method::Email(to)) => match shared.mail_second_step(account, &to).await {
+            Ok(()) => "We mailed you a code. Type it in this box.",
+            Err(_) => "Your code could not be mailed. Type a recovery code in this box.",
+        },
+        _ => "Type the code from your authenticator app in this box.",
+    };
+    let say = |text: &str| protocol::name_answer(connection, Some(text));
+    conn.send(&say(opening)).await?;
+    let mut keepalive = keepalive(shared);
+    let mut wrong = 0;
+    loop {
+        let entry = next_entry(conn, &shared.shutdown, &mut keepalive);
+        let typed = tokio::time::timeout(ENTRY_WAIT, entry)
+            .await
+            .map_err(|_| ConnError::Ended("nothing was typed in the box in time"))??;
+        let Err(why) = shared.check_second_step(account, &typed).await else {
+            info!(%account, "the second step was typed in the box");
+            return conn.send(&protocol::name_answer(connection, None)).await;
+        };
+        conn.send(&say(why)).await?;
+        wrong += 1;
+        if wrong >= TRIES {
+            end(shared, conn, "too many wrong codes in the box").await?;
+        }
+    }
+}
+
 /// The session's account once a setup code moved the login onto `target`: checked as any login's
 /// account is (`crate::auth::check_account_id`), its other sessions ended. `None` when it may not
 /// log in now (denied, or its import needs the relay).
@@ -536,7 +636,8 @@ mod tests {
         let hash = crate::identity::password::hash("correct horse").unwrap();
         let begun = store.auth().begin_sign_up("Newbie", &hash, until).unwrap();
         let ticket = [5; 32];
-        let issued = (store.auth()).issue_ticket(begun.account, &ticket, None, now, until, None);
+        let issued =
+            (store.auth()).issue_ticket(begun.account, &ticket, None, now, until, None, false);
         issued.unwrap();
         let account = AccountInfo {
             id: begun.account,

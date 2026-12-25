@@ -1602,6 +1602,12 @@ pub enum AuthCommand {
     /// The web page's human check, a Cloudflare Turnstile widget.
     #[command(subcommand)]
     Captcha(CaptchaCommand),
+    /// Let accounts ask for a code after their password (2FA), or stop asking. What they set is
+    /// kept.
+    TwoFactor {
+        #[arg(value_enum, value_name = "on|off")]
+        state: OnOff,
+    },
     /// List the live tickets, of one account or all.
     Sessions {
         /// Local account id, or else its display name.
@@ -1746,6 +1752,12 @@ pub enum AccountCommand {
     },
     /// Show the email address an account proved on the web page.
     Email {
+        /// Local account id, or else its display name.
+        #[arg(value_parser = quiet::<AccountRef>())]
+        account: AccountRef,
+    },
+    /// Take an account's 2FA away, for a player who lost the phone or mail its codes come to.
+    TwoFactorOff {
         /// Local account id, or else its display name.
         #[arg(value_parser = quiet::<AccountRef>())]
         account: AccountRef,

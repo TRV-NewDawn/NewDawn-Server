@@ -249,16 +249,19 @@ pub struct SignupSetup {
     pub full: bool,
 }
 
-/// Result of `account.email`.
+/// Result of `account.email` and `account.two_factor_off`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AccountEmail {
     /// The account.
     pub account: AccountId,
     /// The address its owner proved; none for an account made in the game.
     pub email: Option<String>,
+    /// Where the codes of its second step come from, `app` or `email`; none without one.
+    #[serde(default)]
+    pub two_factor: Option<String>,
 }
 
-/// Result of `auth.status`, `auth.signup`, `mail.set`, `mail.test`, `mail.confirm` and
+/// Result of `auth.status`, `auth.signup`, `auth.two_factor`, `mail.set`, `mail.test`, `mail.confirm` and
 /// `captcha.set`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AuthStatus {
@@ -280,6 +283,12 @@ pub struct AuthStatus {
     pub switched: Vec<String>,
     /// `off`, `allow` or `require`.
     pub key_exchange: String,
+    /// Whether accounts may have a second step.
+    #[serde(default)]
+    pub two_factor: bool,
+    /// Accounts that set one.
+    #[serde(default)]
+    pub two_factor_accounts: u32,
     /// Accounts with a login.
     pub logins: u32,
     /// Sign-ups waiting for approval.

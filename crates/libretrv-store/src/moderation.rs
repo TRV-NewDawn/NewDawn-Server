@@ -271,6 +271,8 @@ pub enum SiteSetting {
     Api,
     /// The names of the HTTP API's parts that are off, or `none`, over trvd.yaml's `api.off`.
     ApiOff,
+    /// `"1"` while accounts may ask for a code after their password.
+    TwoFactor,
 }
 
 /// A secret of the site settings. No list, log or export holds its value.
@@ -309,6 +311,7 @@ impl SiteSetting {
             Self::WebSignup => "web_signup",
             Self::Api => "api",
             Self::ApiOff => "api_off",
+            Self::TwoFactor => "two_factor",
         }
     }
 
@@ -321,6 +324,7 @@ impl SiteSetting {
             Self::CaptchaKey => "captcha.set",
             Self::WebSignup => "auth.signup_web",
             Self::Api | Self::ApiOff => "api.set",
+            Self::TwoFactor => "auth.two_factor",
         }
     }
 
@@ -346,7 +350,8 @@ impl SiteSetting {
             | Self::CaptchaKey
             | Self::WebSignup
             | Self::Api
-            | Self::ApiOff => check_text("a site setting", value, SITE_VALUE_MAX),
+            | Self::ApiOff
+            | Self::TwoFactor => check_text("a site setting", value, SITE_VALUE_MAX),
         }
     }
 }

@@ -883,25 +883,34 @@ pub(crate) fn auth_status(
     let check = if setup.captcha.is_some() { "on" } else { "off" };
     writeln!(
         out,
-        "web page {}, new accounts there {}; mail server {mail}; human check {check}",
+        "web page {}, new accounts there {}; mail server {mail}; human check {check}\n\
+         2FA {}, {} account(s) with it",
         if status.web_signup { "on" } else { "off" },
         match (setup.joins, setup.full) {
             (true, true) => "paused: the most codes for now are sent",
             (true, false) => "on",
             (false, _) => "off",
-        }
+        },
+        if status.two_factor { "on" } else { "off" },
+        status.two_factor_accounts,
     )
 }
 
-/// `account email`.
+/// `account email`, `account two-factor-off`.
 pub(crate) fn account_email(
     out: &mut dyn Write,
     email: &libretrv_admin::results::AccountEmail,
 ) -> io::Result<()> {
+    let two_factor = match email.two_factor.as_deref() {
+        Some("app") => "2FA by app",
+        Some(_) => "2FA by email",
+        None => "no 2FA",
+    };
     match &email.email {
-        Some(address) => writeln!(out, "account {}: {}", email.account, clean(address)),
-        None => writeln!(out, "account {} has no email address", email.account),
+        Some(address) => write!(out, "account {}: {}", email.account, clean(address))?,
+        None => write!(out, "account {} has no email address", email.account)?,
     }
+    writeln!(out, ", {two_factor}")
 }
 
 /// `invite create`, `redeem create`, `account setup-code`, `account password-reset`.
@@ -2585,6 +2594,8 @@ mod tests {
                     ..Default::default()
                 },
                 switched: Vec::new(),
+                two_factor: false,
+                two_factor_accounts: 0,
                 key_exchange: "off".into(),
                 logins: 0,
                 awaiting: 0,

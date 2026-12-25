@@ -122,11 +122,16 @@ system service, `deploy/system-service.md` has the commands in order.
    `trvctl auth revoke` and `trvctl account deny` end its sign-ins on the page too. Browsers keep
    that sign-in only over HTTPS. While the server's [HTTP API](../api.md) has apps, the page lists
    the ones the player allowed to read its data, and withdraws them.
-7. `trvctl server notice "Test phase: accounts may be wiped."` puts a notice on the web page's
+7. `trvctl auth two-factor on` lets each player set up 2FA on its account page: after its password it
+   then types a code from an authenticator app or from its mail, on the page, in the launcher or in
+   the box that opens in the game. Setting it up gives eight recovery codes, each good once in place
+   of a code. `trvctl account two-factor-off ACCOUNT` takes it away from a player who lost all of
+   these. Off, passwords alone sign in and what the players set up is kept.
+8. `trvctl server notice "Test phase: accounts may be wiped."` puts a notice on the web page's
    sign-in and sign-up pages at once, up to 500 characters on 6 lines, and `trvctl server notice
    --clear` takes it off. It survives a restart.
 
-8. `trvctl mod watch` lists the players whose game did what a fair one does not, and those who
+9. `trvctl mod watch` lists the players whose game did what a fair one does not, and those who
    logged in from an address of a banned player, for the last 7 days (`--days`). `trvctl mod watch
    PLAYER` shows each time. Strong: a move over 64 blocks past what the speed allows, or shots
    faster than any class fires. Medium: shorter moves past the speed, blocks out of reach, things

@@ -76,6 +76,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(52, "0052_signals.sql"),
     migration!(53, "0053_board_scores_by_account.sql"),
     migration!(54, "0054_api_apps.sql"),
+    migration!(55, "0055_two_factor.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -223,6 +224,7 @@ mod tests {
                 "profile_meta",
                 "profile_snapshots",
                 "protected_areas",
+                "recovery_codes",
                 "referrals",
                 "sanctions",
                 "server_settings",
@@ -234,6 +236,7 @@ mod tests {
                 "titles",
                 "tower_arrivals",
                 "trade_log",
+                "two_factor",
                 "wallet_ledger",
                 "wallets",
                 "world_dungeons",

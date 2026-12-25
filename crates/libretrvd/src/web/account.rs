@@ -16,6 +16,7 @@ use super::join::{at_host, send};
 use super::page::{self, FormName, Landing, Notice, Overview, Playing, Refusal};
 use super::proofs::Typed;
 use super::session::{Session, no_cookie};
+use super::two_factor;
 use super::{Web, check, failed, refusal, see, sentence, sign_ups};
 use crate::identity::{SignUpError, Verdict, password};
 use crate::mail::Mail;
@@ -63,6 +64,7 @@ fn done(word: &str, signed_in: bool) -> Notice {
         ("email-sent", true) => "A code is on its way to the new address.",
         ("email", true) => "Your email address is changed.",
         ("everywhere", true) => "The game, your other browsers and your apps are signed out.",
+        ("two-factor-off", true) => "2FA is off. Your password alone signs you in.",
         ("withdrawn", true) => "That app can no longer read your data.",
         ("signed-out", false) => "You are signed out.",
         ("deleted", false) => "Your account is deleted.",
@@ -120,6 +122,9 @@ async fn show(shared: &Shared, visitor: &Visitor, notice: &Notice) -> Response {
             view.mails = ups.setup().proven;
             let now = tokio::time::Instant::now();
             view.proving = ups.addresses.address(&visitor.session.key(), now);
+            view.two_factor_on = shared.two_factor_on();
+            view.setting_up = ups.two_factor.being_set_up(&visitor.session.key());
+            view.server.clone_from(&shared.auth.name);
             page::account_page(&view, &visitor.session.csrf(), notice)
         }
         _ => failed(),
@@ -156,6 +161,10 @@ fn overview(
         email: store.auth().email(id)?,
         proving: None,
         mails: false,
+        server: String::new(),
+        two_factor_on: false,
+        two_factor: store.auth().two_factor(id)?,
+        setting_up: None,
         approved: login.approved,
         member_since: account.created_at,
         last_login: account.last_login,
@@ -249,7 +258,21 @@ pub(super) async fn sign_in(
         Ok(login) => login,
         Err((status, field, why)) => return refuse(status, field, why),
     };
-    let Ok(cookie) = shared.web_sessions.start(&login, Instant::now()) else {
+    if let Some(held) = two_factor::hold(shared, &login, next).await {
+        return held;
+    }
+    enter(shared, request, &login, next)
+}
+
+/// Signs the browser of `request` in, in place of who was, and leads it to the consent page of the
+/// query `next` or to its account.
+pub(super) fn enter(
+    shared: &Shared,
+    request: &Request,
+    login: &Login,
+    next: Option<&str>,
+) -> Response {
+    let Ok(cookie) = shared.web_sessions.start(login, Instant::now()) else {
         return failed();
     };
     if let Some(before) = shared.web_sessions.of(request, Instant::now()) {
@@ -342,6 +365,10 @@ pub(super) async fn act(
         "/data" => download(shared, &visitor).await,
         "/apps/withdraw" => withdraw(shared, &visitor, &form).await,
         "/delete" => delete(shared, web, client, &visitor, &form).await,
+        "/two-factor" => two_factor::set_up(shared, web, client, &visitor, &form).await,
+        "/two-factor/code" => two_factor::turn_on(shared, &visitor, &form).await,
+        "/two-factor/recovery" => two_factor::recovery(shared, web, client, &visitor, &form).await,
+        "/two-factor/off" => two_factor::turn_off(shared, web, client, &visitor, &form).await,
         _ => Ok(Response::text(404, "not found")),
     };
     match answer {
@@ -351,7 +378,7 @@ pub(super) async fn act(
 }
 
 /// `Ok` when `typed` is the visitor's password ([`check`]); else the refusal of `form`.
-async fn prove(
+pub(super) async fn prove(
     shared: &Arc<Shared>,
     web: &Web,
     client: IpAddr,

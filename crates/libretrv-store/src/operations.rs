@@ -36,8 +36,15 @@ const SECRET_COLUMNS: [&str; 1] = ["password_hash"];
 /// The column of a setup code's account, a credential of that account alone: an erasure deletes
 /// the code rather than empty it (its kind needs the account).
 const SETUP_CODE_ACCOUNT: (&str, &str) = ("auth_codes", "account_id");
-/// The tables never exported: login tickets, kept sign-ins and codes, which are credentials.
-const SECRET_TABLES: [&str; 3] = ["auth_tickets", "kept_sign_ins", "auth_codes"];
+/// The tables never exported: login tickets, kept sign-ins, codes and second steps, which are
+/// credentials.
+const SECRET_TABLES: [&str; 5] = [
+    "auth_tickets",
+    "kept_sign_ins",
+    "auth_codes",
+    "two_factor",
+    "recovery_codes",
+];
 /// What a player downloads of its own account ([`Store::export_for_player`]): each table, the
 /// column naming the account, and a column naming another player, which is left out.
 const PLAYER_TABLES: [(&str, &str, Option<&str>); 29] = [
@@ -514,7 +521,7 @@ mod tests {
 
     /// What names an account and a player does not download ([`PLAYER_TABLES`]): what others wrote
     /// about it, what names other players, credentials, and copies of what it does download.
-    const KEPT_BACK: [(&str, &str); 24] = [
+    const KEPT_BACK: [(&str, &str); 26] = [
         ("account_notes", "account_id"),
         ("address_bans", "account_id"),
         ("auth_codes", "account_id"),
@@ -531,6 +538,7 @@ mod tests {
         ("kept_sign_ins", "account_id"),
         ("market_listings", "buyer"),
         ("profile_snapshots", "account_id"),
+        ("recovery_codes", "account_id"),
         ("referrals", "inviter_id"),
         ("sanctions", "account_id"),
         ("signal_reviews", "account_id"),
@@ -539,6 +547,7 @@ mod tests {
         ("spam_reports", "reporter_id"),
         ("trade_log", "account_a"),
         ("trade_log", "account_b"),
+        ("two_factor", "account_id"),
     ];
 
     /// A new column naming an account must be put in one list or the other.

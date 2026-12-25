@@ -131,6 +131,7 @@ pub mod signals;
 pub mod titles;
 pub mod trades;
 mod ts;
+pub mod two_factor;
 pub mod worlds;
 
 pub use accounts::{Account, Accounts, CHOSEN_NAME_LEN, NameRefusal, RenameBy, mask_glyph_id};

@@ -630,9 +630,10 @@ async fn login(
     let gate = match admitted {
         Some(admitted) => {
             let (id, resets) = (account.id, admitted.resets);
+            let needs_code = admitted.needs_code && shared.two_factor_on();
             shared
                 .store
-                .call(move |store| crate::signup::gate_of(store, id, resets))
+                .call(move |store| crate::signup::gate_of(store, id, resets, needs_code))
                 .await
                 .map_err(|gone| Refusal::Store(gone.to_string()))?
                 .map_err(|error| Refusal::Store(error.to_string()))?

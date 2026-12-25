@@ -8,7 +8,9 @@ use libretrv_admin::http::Response;
 use libretrv_admin::{ApiScope, RedirectAddress};
 use libretrv_store::auth::TicketRow;
 use libretrv_store::oauth::{App, Grant};
+use libretrv_store::two_factor::{AppSecret, TwoFactor};
 use libretrv_store::{AccountId, MuteChannel, SanctionKind, SanctionRow};
+use qrcodegen::{QrCode, QrCodeEcc};
 use time::format_description::well_known::Rfc3339;
 use time::macros::format_description;
 use time::{Duration, OffsetDateTime};
@@ -16,6 +18,7 @@ use time::{Duration, OffsetDateTime};
 use crate::captcha;
 use crate::config::SiteConfig;
 use crate::identity::SignUpRules;
+use crate::two_factor::{Method, SettingUp, secret_text};
 
 /// The policy of the page: inline style, forms to this server, nothing else.
 const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; \
@@ -49,6 +52,8 @@ const CODE: &str = "type=\"text\" autocomplete=\"off\" autocapitalize=\"characte
 const EMAIL: &str = "type=\"email\" autocomplete=\"email\" maxlength=\"254\"";
 const PROOF: &str = "type=\"text\" inputmode=\"numeric\" autocomplete=\"one-time-code\" \
      spellcheck=\"false\" maxlength=\"12\"";
+const SECOND_STEP: &str = "type=\"text\" autocomplete=\"one-time-code\" autocapitalize=\"characters\" \
+     spellcheck=\"false\" maxlength=\"16\" autofocus";
 const NEW_NAME: &str = "type=\"text\" autocomplete=\"off\" autocapitalize=\"none\" \
      spellcheck=\"false\" minlength=\"3\" maxlength=\"19\" pattern=\"[A-Za-z0-9_]*\"";
 const NAME_AGAIN: &str = "type=\"text\" autocomplete=\"off\" autocapitalize=\"none\" \
@@ -78,6 +83,14 @@ pub(super) enum FormName {
     /// The code mailed to an account's new address.
     EmailProof,
     Delete,
+    /// The code after the password.
+    SecondStep,
+    /// The choice of a second step.
+    TwoFactor,
+    /// The code that proves it.
+    TwoFactorCode,
+    Recovery,
+    TwoFactorOff,
 }
 
 impl FormName {
@@ -92,6 +105,11 @@ impl FormName {
             Self::Email => "email",
             Self::EmailProof => "email-proof",
             Self::Delete => "delete",
+            Self::SecondStep => "second-step",
+            Self::TwoFactor => "two-factor",
+            Self::TwoFactorCode => "two-factor-code",
+            Self::Recovery => "recovery",
+            Self::TwoFactorOff => "two-factor-off",
         }
     }
 }
@@ -200,6 +218,13 @@ pub(super) struct Overview {
     pub(super) proving: Option<String>,
     /// Whether this site can mail a code.
     pub(super) mails: bool,
+    /// The server's name, which an authenticator app shows.
+    pub(super) server: String,
+    /// Whether an admin lets accounts have a second step.
+    pub(super) two_factor_on: bool,
+    pub(super) two_factor: Option<TwoFactor>,
+    /// The second step whose code is to be typed.
+    pub(super) setting_up: Option<SettingUp>,
     pub(super) approved: bool,
     pub(super) member_since: OffsetDateTime,
     pub(super) last_login: Option<OffsetDateTime>,
@@ -643,9 +668,14 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
     let main = format!(
         "<nav class=\"jump\" aria-label=\"On this page\"><ul>\
 <li><a href=\"#about\">Overview</a></li><li><a href=\"#logins\">Game logins</a></li>\
-<li><a href=\"#name\">Name in game</a></li><li><a href=\"#password\">Password</a></li>{}\
+<li><a href=\"#name\">Name in game</a></li><li><a href=\"#password\">Password</a></li>{}{}\
 <li><a href=\"#apps\">Apps</a></li><li><a href=\"#data\">Your data</a></li><li><a href=\"#delete\">Delete account</a></li>\
-</ul></nav>{}{}{}{}{}{}{}{}{}{}",
+</ul></nav>{}{}{}{}{}{}{}{}{}{}{}",
+        if view.two_factor_on {
+            "<li><a href=\"#two-factor\">2FA</a></li>"
+        } else {
+            ""
+        },
         if email.is_empty() {
             ""
         } else {
@@ -657,6 +687,7 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         logins(view, &csrf),
         name(view, &csrf, notice.of(FormName::Name)),
         password(view, &csrf, notice.of(FormName::Password)),
+        two_factor(view, &csrf, notice),
         email,
         apps(view, &csrf),
         data(&csrf),
@@ -821,6 +852,223 @@ fn password(view: &Overview, csrf: &str, refused: Option<&Refusal>) -> String {
         escape(&view.login_name),
         fields.collect::<String>(),
     )
+}
+
+const PASSWORD_FIELD: Field<'static> = Field {
+    name: "password",
+    label: "Password",
+    hint: "",
+    input: PASSWORD,
+    value: None,
+};
+
+const SECOND_CODE: Field<'static> = Field {
+    name: "code",
+    label: "Code",
+    hint: "",
+    input: PROOF,
+    value: None,
+};
+
+/// The account's second step, while an admin lets accounts have one.
+fn two_factor(view: &Overview, csrf: &str, notice: &Notice) -> String {
+    if !view.two_factor_on {
+        return String::new();
+    }
+    let now = match &view.two_factor {
+        None => {
+            "<p>With 2FA, signing in asks for a code after your password, so that nobody gets in \
+with your password alone.</p>"
+                .to_owned()
+        }
+        Some(set) => {
+            let from = match (&set.secret, &view.email) {
+                (Some(_), _) => "your authenticator app".to_owned(),
+                (None, Some(email)) => format!("mails to {}", escape(email)),
+                (None, None) => "mails to you".to_owned(),
+            };
+            let left = match set.recovery {
+                0 => "no recovery codes left".to_owned(),
+                1 => "1 recovery code left".to_owned(),
+                n => format!("{n} recovery codes left"),
+            };
+            format!("<p>2FA is on. Your codes come from {from}, and you have {left}.</p>")
+        }
+    };
+    let proof = view.setting_up.as_ref().map(|what| {
+        let how = match what {
+            SettingUp::App(secret) => scan(view, secret),
+            SettingUp::Email(address) => format!(
+                "<p>A code is on its way to {}. Type it here.</p>",
+                escape(address)
+            ),
+        };
+        format!(
+            "<div class=\"set-up\">{how}<form method=\"post\" action=\"/two-factor/code\">{csrf}{}\
+<button>Turn on 2FA</button></form></div>",
+            SECOND_CODE.html(FormName::TwoFactorCode, notice.of(FormName::TwoFactorCode)),
+        )
+    });
+    let email = match &view.email {
+        Some(email) if view.mails => format!(
+            "<li><input type=\"radio\" id=\"by-email\" name=\"how\" value=\"email\">\
+<label for=\"by-email\">Mails to {}</label></li>",
+            escape(email)
+        ),
+        _ => String::new(),
+    };
+    let refused = notice.of(FormName::TwoFactor);
+    let start = format!(
+        "<details class=\"change\"{}>{}<form method=\"post\" action=\"/two-factor\">{csrf}\
+<fieldset class=\"scopes\"><legend>Get your codes from</legend><ul>\
+<li><input type=\"radio\" id=\"by-app\" name=\"how\" value=\"app\" checked>\
+<label for=\"by-app\">An authenticator app on your phone</label></li>{email}</ul></fieldset>{}\
+<p class=\"hint\">Turning it on signs out the launcher, your other browsers and your apps.</p>\
+<button>Go on</button></form></details>",
+        open(refused),
+        unfolds(if view.setting_up.is_some() {
+            "Start again"
+        } else if view.two_factor.is_some() {
+            "Change where codes come from"
+        } else {
+            "Set up 2FA"
+        }),
+        PASSWORD_FIELD.html(FormName::TwoFactor, refused),
+    );
+    let one = |form: FormName, label: &str, hint: &str, action: &str| {
+        let refused = notice.of(form);
+        format!(
+            "<details class=\"change\"{}>{}<form method=\"post\" action=\"{action}\">{csrf}{}\
+<p class=\"hint\">{hint}</p><button>{label}</button></form></details>",
+            open(refused),
+            unfolds(label),
+            PASSWORD_FIELD.html(form, refused),
+        )
+    };
+    let rest = view.two_factor.as_ref().map(|_| {
+        [
+            one(
+                FormName::Recovery,
+                "Get new recovery codes",
+                "The ones you have stop working.",
+                "/two-factor/recovery",
+            ),
+            one(
+                FormName::TwoFactorOff,
+                "Turn off 2FA",
+                "Your password alone signs you in then.",
+                "/two-factor/off",
+            ),
+        ]
+        .concat()
+    });
+    format!(
+        "<section id=\"two-factor\"><h2>Two-factor sign-in (2FA)</h2>{now}{}{start}{}</section>",
+        proof.unwrap_or_default(),
+        rest.unwrap_or_default(),
+    )
+}
+
+/// What an authenticator app scans or takes typed.
+fn scan(view: &Overview, secret: &AppSecret) -> String {
+    let key = secret_text(secret);
+    let encoded = |text: &str| {
+        text.bytes().fold(String::new(), |mut out, byte| {
+            if byte.is_ascii_alphanumeric() {
+                out.push(char::from(byte));
+            } else {
+                let _ = write!(out, "%{byte:02X}");
+            }
+            out
+        })
+    };
+    let (server, login) = (encoded(&view.server), encoded(&view.login_name));
+    let address = format!(
+        "otpauth://totp/{server}:{login}?secret={}&issuer={server}",
+        *key
+    );
+    let groups: Vec<&str> = (0..key.len())
+        .step_by(4)
+        .filter_map(|at| key.get(at..at + 4))
+        .collect();
+    format!(
+        "<p>Scan this with your authenticator app, then type the code it shows.</p>{}\
+<p class=\"hint\">Cannot scan it? Type this key into the app: <strong class=\"key\">{}</strong></p>",
+        picture(&address),
+        groups.join(" "),
+    )
+}
+
+/// `text` as a QR code.
+fn picture(text: &str) -> String {
+    let Ok(code) = QrCode::encode_text(text, QrCodeEcc::Medium) else {
+        return String::new();
+    };
+    let size = code.size();
+    let mut dark = String::new();
+    for y in 0..size {
+        for x in (0..size).filter(|&x| code.get_module(x, y)) {
+            let _ = write!(dark, "M{x} {y}h1v1h-1z");
+        }
+    }
+    let whole = size + 8;
+    format!(
+        "<svg class=\"scan\" role=\"img\" aria-label=\"QR code for your authenticator app\" \
+viewBox=\"-4 -4 {whole} {whole}\" shape-rendering=\"crispEdges\">\
+<path fill=\"#fff\" d=\"M-4-4h{whole}v{whole}h-{whole}z\"/><path fill=\"#000\" d=\"{dark}\"/></svg>"
+    )
+}
+
+/// The page that asks for the code after the password.
+pub(super) fn second_step_page(method: &Method, notice: &Notice) -> Response {
+    let refused = notice.of(FormName::SecondStep);
+    let (how, again) = match method {
+        Method::App => (
+            "<p>Type the code that your authenticator app shows.</p>".to_owned(),
+            "",
+        ),
+        Method::Email(address) => (
+            format!("<p>Type the code that we mail to {}.</p>", escape(address)),
+            "<form method=\"post\" action=\"/signin/again\"><p class=\"hint\">Nothing after a minute? \
+Look in your spam folder first.</p><button class=\"quiet\">Send another code</button></form>",
+        ),
+    };
+    let main = format!(
+        "{}<section id=\"second-step\"><h2>Type your code</h2>{how}\
+<form method=\"post\" action=\"/signin/code\">{}<button>Sign in</button></form>{again}</section>\
+<section id=\"lost\"><h2>No way to get a code?</h2>\
+<p>Type one of your recovery codes instead. Without those either, ask the admin to turn off 2FA for \
+your account.</p></section><p><a href=\"/signin\">Sign in to another account</a></p>",
+        notice_line(notice),
+        Field {
+            input: SECOND_STEP,
+            ..SECOND_CODE
+        }
+        .html(FormName::SecondStep, refused),
+    );
+    let title = "LibreTRV: type your code";
+    signed_out(title, "Your account", &main, "", notice.status())
+}
+
+/// The page that shows recovery codes, this once; `turned_on` when they came with 2FA.
+pub(super) fn recovery_page(codes: &[String], turned_on: bool) -> Response {
+    let list: String = codes
+        .iter()
+        .map(|code| format!("<li>{}</li>", escape(code)))
+        .collect();
+    let done = if turned_on {
+        "2FA is on."
+    } else {
+        "Your old recovery codes no longer work."
+    };
+    let main = format!(
+        "{}<section id=\"recovery\"><h2>Keep your recovery codes</h2>\
+<p>If you lose your phone or your mail, one of these signs you in instead of a code. Each works once. \
+Print them or write them down: this page shows them only now.</p><ul class=\"codes\">{list}</ul>\
+<p><a class=\"button\" href=\"/#two-factor\">I have kept them</a></p></section>",
+        notice_line(&Notice::Done(done)),
+    );
+    signed_out("LibreTRV: recovery codes", "Your account", &main, "", 200)
 }
 
 /// The account's email address and, while this site can mail, its change; nothing for a player who
@@ -1156,6 +1404,10 @@ fn notice_line(notice: &Notice) -> String {
                 FormName::Password => "Your password was not changed.",
                 FormName::Email | FormName::EmailProof => "Your email address was not changed.",
                 FormName::Delete => "Your account was not deleted.",
+                FormName::SecondStep => "You are not signed in yet.",
+                FormName::TwoFactor | FormName::TwoFactorCode => "2FA was not turned on.",
+                FormName::Recovery => "Your recovery codes were not changed.",
+                FormName::TwoFactorOff => "2FA was not turned off.",
             };
             format!("{what} <a href=\"#{}-{field}\">See why</a>", form.word())
         }

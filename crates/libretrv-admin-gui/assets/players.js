@@ -877,13 +877,15 @@ const RANK_CHOICES = [
 function account(p) {
   const fixed = { account: p.id };
   const rank = once(() => rankOf(p));
-  const email = once(async () => (can('account.email') ? read('account.email', fixed).then((r) => r.email || 'none', () => 'did not load') : null));
+  const email = once(async () => (can('account.email') ? read('account.email', fixed).catch(() => null) : undefined));
+  const shown = (got, value) => (got === undefined ? null : got ? value(got) : 'did not load');
   const { session } = p;
   return [
     section({}, load(() => Promise.all([rank(), email()]), ([known, address]) => facts([
       ['Account number', String(p.id)],
       ['Login name', loginName(p) || 'none yet'],
-      ['Email address', address],
+      ['Email address', shown(address, (r) => r.email || 'none')],
+      ['2FA', shown(address, (r) => ({ app: 'on, with an authenticator app', email: 'on, with codes by mail' })[r.two_factor] || 'off')],
       ['Glyph account, partly hidden', p.masked_glyph_id],
       ['On the allow list', p.allowed ? 'yes' : 'no'],
       ['Rank', !known ? 'no change on record' : known.failed ? 'did not load' : [words(known.name), ', set ', when(known.at)]],
@@ -904,6 +906,11 @@ function account(p) {
         fields: [{ name: 'line', label: 'Command', names: 'command', recall: 'command', placeholder: '!where', max: LINE_MAX, help: '!help lists them all.' }],
         build: ({ line }) => ({ line: line.startsWith('!') ? line : `!${line}` }), done: (r) => r.reply,
       } : null), { lines: 2 }),
+    can('account.two_factor_off') ? load(email, (r) => (r?.two_factor ? actions({
+      title: 'Turn off their 2FA', text: 'For a player who lost their authenticator app or mail and has no recovery codes left.', method: 'account.two_factor_off', fixed, submit: 'Turn it off',
+      confirm: { title: `Turn off the 2FA of ${p.name}?`, text: 'Their password alone signs them in then. Make sure that it is really them who asks. They can turn it on again on their account page.', button: 'Turn it off' },
+      done: () => `${p.name} signs in with the password alone now.`, then: refresh,
+    }) : null)) : null,
     can('account.snapshots') ? section({ title: 'Copies of their profile', text: 'Taken before something replaced it, so that you can go back.' }, load(() => read('account.snapshots', fixed), (rows) => snapshots(p, rows))) : null,
     can('import.status') ? section({ title: 'Official profile', text: 'What they had on the official Trove servers, brought over to this one.' }, load(() => read('import.status', fixed), (status) => importPart(p, status))) : null,
     can('account.export') ? section({ title: 'Everything held about them', text: 'One file with all the server keeps of this account but its password, for when they ask for their data.' }, exportButton(p)) : null,

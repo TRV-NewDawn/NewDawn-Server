@@ -19,6 +19,7 @@ use crate::config::{AuthMode, Config, KeyExchangeMode};
 use crate::identity::{self, Verdict, kit};
 use crate::server::Shared;
 use crate::token::fill_random;
+use crate::two_factor::Method;
 
 /// What `/launcher.json` says for as long as trvd runs.
 #[derive(Clone, Debug, Serialize)]
@@ -85,7 +86,41 @@ pub(super) fn details(shared: &Shared) -> Response {
     Response::json(200, &answer)
 }
 
-/// `POST /launcher/signin`: `username` and `password`, and `keep=1` for a token.
+/// The header of an answer that asks for the account's second step: `app` or `email`.
+const CODE: &str = "X-LibreTRV-Code";
+
+/// The answer that asks a sign-in for its second step, or takes no other code for now; `None` once
+/// it is proven or when there is none.
+async fn second_step(shared: &Shared, login: &Login, form: &Form) -> Option<Response> {
+    let account = login.account;
+    let Ok(method) = shared.second_step(account).await else {
+        return Some(failed());
+    };
+    let method = method?;
+    let typed = form.text("code");
+    let (status, why) = if typed.is_empty() {
+        match &method {
+            Method::App => (403, "Type the code from your authenticator app."),
+            Method::Email(address) => match shared.mail_second_step(account, address).await {
+                Ok(()) => (403, "Type the code that we mailed to you."),
+                Err(why) => (403, why),
+            },
+        }
+    } else {
+        match shared.check_second_step(account, typed).await {
+            Ok(()) => return None,
+            Err(why) => (401, why),
+        }
+    };
+    let from = match method {
+        Method::App => "app",
+        Method::Email(_) => "email",
+    };
+    Some(Response::text(status, why).with_header(CODE, from))
+}
+
+/// `POST /launcher/signin`: `username` and `password`, `keep=1` for a token, and `code` once an
+/// answer asked for one ([`CODE`]).
 pub(super) async fn sign_in(
     shared: &Arc<Shared>,
     web: &Web,
@@ -97,6 +132,9 @@ pub(super) async fn sign_in(
         Ok(login) => login,
         Err((status, _, why)) => return Response::text(status, why),
     };
+    if let Some(asks) = second_step(shared, &login, form).await {
+        return asks;
+    }
     let token = if form.text("keep") == "1" && !login.is_provisional() {
         match keep(shared, &login).await {
             Some(token) => Some(token),
@@ -167,7 +205,7 @@ async fn answer(
     let Some(key) = shared.auth.ticket_key.clone() else {
         return Response::text(503, "auth.mode is glyph");
     };
-    let Some(ticket) = make_ticket(shared, &key, client, login, None).await else {
+    let Some(ticket) = make_ticket(shared, &key, client, login, None, true).await else {
         return failed();
     };
     let ticket = ticket.text();

@@ -278,6 +278,8 @@ pub struct TicketRow {
     /// Whether it was asked with a new password for a reset: its AS login waits for the
     /// account's setup code ([`Auth::reset_password`]).
     pub resets: bool,
+    /// Whether its AS login waits for the account's second step.
+    pub needs_code: bool,
 }
 
 impl TicketRow {
@@ -414,7 +416,7 @@ fn login_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Login> {
 }
 
 const TICKET_COLUMNS: &str = "token_hash, account_id, address, issued_at, expires_at, \
-     first_used_at, revoked_at, pending_password IS NOT NULL";
+     first_used_at, revoked_at, pending_password IS NOT NULL, needs_code";
 
 fn ticket_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TicketRow> {
     Ok(TicketRow {
@@ -426,6 +428,7 @@ fn ticket_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TicketRow> {
         first_used_at: row.get::<_, Option<Ts>>(5)?.map(|ts| ts.0),
         revoked_at: row.get::<_, Option<Ts>>(6)?.map(|ts| ts.0),
         resets: row.get(7)?,
+        needs_code: row.get(8)?,
     })
 }
 
@@ -624,7 +627,11 @@ fn drop_account(conn: &Connection, last_dropped: &mut i64, account: AccountId) -
     }
 }
 
-fn revoke_all(conn: &Connection, account: AccountId, now: OffsetDateTime) -> Result<usize> {
+pub(crate) fn revoke_all(
+    conn: &Connection,
+    account: AccountId,
+    now: OffsetDateTime,
+) -> Result<usize> {
     conn.execute("DELETE FROM kept_sign_ins WHERE account_id = ?1", [account])?;
     crate::oauth::withdraw_all(conn, account)?;
     Ok(conn.execute(
@@ -1143,6 +1150,7 @@ impl Auth<'_> {
     /// Records a ticket issued to `account`, asked from `address`, and drops the rows of tickets
     /// that expired a day before `issued`. A reset ticket carries the hash of the new password
     /// typed (`pending_password`), which [`Auth::reset_password`] sets.
+    #[expect(clippy::too_many_arguments, reason = "the row's columns")]
     pub fn issue_ticket(
         &mut self,
         account: AccountId,
@@ -1151,6 +1159,7 @@ impl Auth<'_> {
         issued: OffsetDateTime,
         expires: OffsetDateTime,
         pending_password: Option<&str>,
+        needs_code: bool,
     ) -> Result<()> {
         if let Some(hash) = pending_password {
             check_password_hash(hash)?;
@@ -1163,15 +1172,16 @@ impl Auth<'_> {
         )?;
         tx.execute(
             "INSERT INTO auth_tickets (token_hash, account_id, address, issued_at, expires_at,
-                 pending_password)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                 pending_password, needs_code)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             params![
                 &token_hash[..],
                 account,
                 address,
                 Ts(issued),
                 Ts(expires),
-                pending_password
+                pending_password,
+                needs_code
             ],
         )?;
         tx.commit()?;
@@ -1679,7 +1689,8 @@ mod tests {
         let until = now + time::Duration::minutes(15);
         let begun = store.auth().begin_sign_up("back", HASH, until).unwrap();
         let ticket = digest("ticket");
-        let issued = (store.auth()).issue_ticket(begun.account, &ticket, None, now, until, None);
+        let issued =
+            (store.auth()).issue_ticket(begun.account, &ticket, None, now, until, None, false);
         issued.unwrap();
         let done = store.auth().complete_sign_up(
             Actor::server(),
@@ -1716,9 +1727,10 @@ mod tests {
         let mut begin = |name: &str, until| {
             let begun = store.auth().begin_sign_up(name, HASH, until).unwrap();
             let ticket = digest(name);
-            let issued = store
-                .auth()
-                .issue_ticket(begun.account, &ticket, None, now, later, None);
+            let issued =
+                store
+                    .auth()
+                    .issue_ticket(begun.account, &ticket, None, now, later, None, false);
             issued.unwrap();
             (begun.account, ticket)
         };

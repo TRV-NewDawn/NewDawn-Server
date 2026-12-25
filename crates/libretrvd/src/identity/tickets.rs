@@ -39,6 +39,7 @@ pub(crate) fn issue(
     address: Option<IpAddr>,
     when: (OffsetDateTime, time::Duration),
     resets: Option<&str>,
+    needs_code: bool,
 ) -> Result<LocalTicket, StoreError> {
     let (now, lifetime) = when;
     let token = new_token()?;
@@ -51,6 +52,7 @@ pub(crate) fn issue(
         now,
         expiry,
         resets,
+        needs_code,
     )?;
     let fields = TicketFields {
         account_id: holder.wire_id,
@@ -143,6 +145,8 @@ pub(crate) struct Admitted {
     pub(crate) account: AccountId,
     pub(crate) digest: [u8; 32],
     pub(crate) resets: bool,
+    /// Whether it was given for a password alone though the account has a second step.
+    pub(crate) needs_code: bool,
 }
 
 /// The AS's check of a ticket whose signature verified: its row live at `now`, issued to the
@@ -183,6 +187,7 @@ pub(crate) fn check_login(
         account: row.account,
         digest: token_hash,
         resets: row.resets,
+        needs_code: row.needs_code,
     }))
 }
 

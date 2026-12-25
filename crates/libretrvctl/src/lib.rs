@@ -671,6 +671,14 @@ fn plan(command: Command) -> Result<Plan, Failure> {
         Command::Account(AccountCommand::Email { account }) => {
             Request::AccountEmail(AccountParams { account })
         }
+        Command::Account(AccountCommand::TwoFactorOff { account }) => {
+            Request::AccountTwoFactorOff(AccountParams { account })
+        }
+        Command::Auth(AuthCommand::TwoFactor { state }) => {
+            Request::AuthTwoFactor(libretrv_admin::TwoFactorParams {
+                on: state == OnOff::On,
+            })
+        }
         Command::Auth(AuthCommand::Signup {
             mode,
             approval,
@@ -1969,8 +1977,11 @@ fn print_result(
         | Request::MailSet(_)
         | Request::MailTest(_)
         | Request::MailConfirm(_)
-        | Request::CaptchaSet(_) => show(out, err, value, render::auth_status),
-        Request::AccountEmail(_) => show(out, err, value, render::account_email),
+        | Request::CaptchaSet(_)
+        | Request::AuthTwoFactor(_) => show(out, err, value, render::auth_status),
+        Request::AccountEmail(_) | Request::AccountTwoFactorOff(_) => {
+            show(out, err, value, render::account_email)
+        }
         Request::ApiStatus | Request::ApiSet(_) => show(out, err, value, render::api_status),
         Request::ApiAppAdd(_) | Request::ApiAppSecret(_) => {
             show(out, err, value, render::api_app_issued)
@@ -2442,6 +2453,9 @@ mod tests {
             "auth mail confirm 012345" => {"method": "mail.confirm", "params": {"code": "012345"}},
             "auth captcha set 0xsite" => {"secret": true, "method": "captcha.set",
                 "params": {"site_key": "0xsite"}},
+            "auth two-factor on" => {"method": "auth.two_factor", "params": {"on": true}},
+            "account two-factor-off Rick" => {"method": "account.two_factor_off",
+                "params": {"account": "Rick"}},
             "auth captcha clear" => {"method": "captcha.set", "params": {}},
             "api status" => {"method": "api.status"},
             "api on" => {"method": "api.set", "params": {"on": true}},
