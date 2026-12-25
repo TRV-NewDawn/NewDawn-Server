@@ -190,7 +190,69 @@ pub(crate) fn queue(
     mails.queue(news.kind(), account, to, &content, now)
 }
 
+/// The kind of the mail with the reply to an appeal.
+const APPEAL: &str = "appeal";
+
 impl Shared {
+    /// Mails `account` the reply to its appeal, if mails are on and it has an address; whether one is queued.
+    pub(crate) async fn mail_appeal_reply(
+        &self,
+        account: AccountId,
+        reply: &str,
+        lifted: bool,
+    ) -> bool {
+        if self.web_sign_ups.setup().mailer.is_none() {
+            return false;
+        }
+        let place = crate::web::at_host(self);
+        let outcome = if lifted {
+            "The ban is lifted, and you can play again."
+        } else {
+            "The ban stays."
+        };
+        let mut lines = vec![format!(
+            "The admins replied to your appeal{place}. {outcome}"
+        )];
+        let written = reply.lines().filter(|line| !line.trim().is_empty());
+        lines.extend(written.map(str::to_owned));
+        let words = Words {
+            title: "the reply to your appeal".to_owned(),
+            lines,
+            unasked: "You also read it on the account page.".to_owned(),
+            device_link: None,
+        };
+        let Ok(content) = serde_json::to_string(&words) else {
+            return false;
+        };
+        let now = OffsetDateTime::now_utc();
+        let queued = self
+            .store
+            .call(move |store| {
+                let Some(to) = store.auth().email(account)? else {
+                    return Ok(false);
+                };
+                let mut mails = store.mails();
+                mails.queue(APPEAL, Some(account), &to, &content, now)?;
+                Ok::<_, StoreError>(true)
+            })
+            .await;
+        match queued {
+            Ok(Ok(true)) => {
+                self.web_sign_ups.queued.notify_one();
+                true
+            }
+            Ok(Ok(false)) => false,
+            Ok(Err(error)) => {
+                warn!(%account, %error, "the reply to an appeal was not mailed");
+                false
+            }
+            Err(_) => {
+                warn!(%account, "the reply to an appeal was not mailed: the store is gone");
+                false
+            }
+        }
+    }
+
     /// Sends `mail` now and notes what became of it; else why not, in words for an admin.
     pub(crate) async fn send_mail(
         &self,
@@ -335,7 +397,8 @@ impl Shared {
         let Some((link, to)) = new.mail else {
             return;
         };
-        if !self.mails_back() || !self.web_sign_ups.count_device(account) {
+        let on = self.feature_on(libretrv_admin::Feature::DeviceMails);
+        if !on || !self.mails_back() || !self.web_sign_ups.count_device(account) {
             return;
         }
         let now = OffsetDateTime::now_utc();

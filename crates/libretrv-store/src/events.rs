@@ -39,6 +39,8 @@ text_enum! {
         /// A player reported by another.
         PlayerReport => "player_report",
         CheatSignal => "cheat_signal",
+        /// A banned player wrote about its ban.
+        Appeal => "appeal",
         /// A player asked for an app of its own.
         AppRequest => "app_request",
         RareDrop => "rare_drop",
@@ -101,9 +103,11 @@ impl EventKind {
             Self::RareDrop | Self::ServerUp | Self::ServerDown | Self::BackupFailed => {
                 Duration::days(30)
             }
-            Self::ContestWon | Self::PlayerReport | Self::CheatSignal | Self::AppRequest => {
-                Duration::days(90)
-            }
+            Self::ContestWon
+            | Self::PlayerReport
+            | Self::CheatSignal
+            | Self::Appeal
+            | Self::AppRequest => Duration::days(90),
             _ => Duration::days(365),
         }
     }
@@ -201,7 +205,10 @@ pub(crate) fn password_changed(
     )
 }
 
-fn event_from_row(row: &Row<'_>) -> rusqlite::Result<Event> {
+/// What [`event_from_row`] reads.
+pub(crate) const EVENT_COLUMNS: &str = "id, kind, at, account_id, details";
+
+pub(crate) fn event_from_row(row: &Row<'_>) -> rusqlite::Result<Event> {
     let details = serde_json::from_str(&row.get::<_, String>(4)?);
     Ok(Event {
         id: row.get(0)?,
@@ -360,6 +367,7 @@ mod tests {
             channel: None,
             reason: "zq reason",
             ends_at: None,
+            told: None,
         }
     }
 

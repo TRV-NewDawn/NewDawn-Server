@@ -3,8 +3,8 @@
 
 use std::sync::Arc;
 
-use libretrv_admin::Timestamp;
 use libretrv_admin::http::{Request, Response};
+use libretrv_admin::{Feature, Timestamp};
 use libretrv_store::StoreError;
 use libretrv_store::events::PAGE_MAX;
 use serde_json::{Value, json};
@@ -27,7 +27,7 @@ pub(super) async fn answer(
             Ok(proven) => proven,
             Err(answer) => return answer,
         };
-    let feed = shared.auth.api_feed.as_ref();
+    let feed = (shared.auth.api_feed.as_ref()).filter(|_| shared.feature_on(Feature::DiscordBot));
     let Some(feed) = feed.filter(|feed| feed.app == app.client_id) else {
         let why = "this app may not read the server's events";
         return told(error(403, "forbidden", why), taken);

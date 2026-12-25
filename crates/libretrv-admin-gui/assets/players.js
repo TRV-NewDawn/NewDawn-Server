@@ -1,4 +1,4 @@
-// Players: everyone with an account, the spam reports, trades and the Marketplace, and a page for
+// Players: everyone with an account, trades and the Marketplace, and a page for
 // each player.
 import {
   WHY,
@@ -8,6 +8,8 @@ import {
 import { kindOf } from './overview.js';
 import * as items from './items.js';
 import * as progress from './progress.js';
+import { inboxPage } from './inbox.js';
+import { timeline } from './timeline.js';
 
 // libretrv-admin's own bounds, which META.limits does not hold.
 const MINUTES_MAX = 525600;
@@ -69,7 +71,7 @@ function askName(prefab) {
 }
 
 // An item by the game's name for it: the last word of its path until the server has told it.
-function itemName(prefab) {
+export function itemName(prefab) {
   const asked = askName(prefab);
   const node = el('span', { title: prefab }, asked.name || words(prefab.split('/').pop()));
   if (!asked.name) asked.done.then(() => { if (asked.name) node.textContent = asked.name; });
@@ -77,7 +79,7 @@ function itemName(prefab) {
 }
 
 // Has the names of `prefabs` before a table is drawn, whose filter then finds them.
-function nameAll(prefabs) {
+export function nameAll(prefabs) {
   return Promise.all([...new Set(prefabs)].map((prefab) => askName(prefab).done));
 }
 
@@ -85,7 +87,7 @@ function stack(prefab, count) {
   return el('span', {}, `${number(count)} `, itemName(prefab));
 }
 
-function stacks(gave) {
+export function stacks(gave) {
   return gave.length ? lines(...gave.map((s) => stack(s.prefab, s.count))) : 'nothing';
 }
 
@@ -108,7 +110,7 @@ function importHolds(p) {
 }
 
 // The account of `ref` (an id, or the {id, label} of a result) by the name it has in `all`.
-function named(all, ref) {
+export function named(all, ref) {
   const { id, label = null } = typeof ref === 'object' ? ref : { id: ref };
   const p = all.find((one) => one.id === id);
   return { id, label: p ? called(p) : label };
@@ -134,17 +136,24 @@ function showTab(view) {
 
 const TRADES = ['trade.list', 'trade.history', 'market.list'];
 
-function areaPage(title, lead, current, ...children) {
+const INBOX = ['appeals.list', 'reports.list'];
+
+export function areaPage(title, lead, current, ...children) {
   const tabs = [
     { href: '#/players', label: 'Everyone' },
     can('sanctions.list') ? { href: '#/players/held', label: 'Bans and mutes' } : null,
-    can('reports.list') ? { href: '#/players/reports', label: 'Spam reports' } : null,
+    INBOX.some(can) ? { href: '#/players/reports', label: 'Inbox' } : null,
+    can('bugs.list') ? { href: '#/players/bugs', label: 'Bug reports' } : null,
     can('watch.list') ? { href: '#/players/watch', label: 'Watch' } : null,
     TRADES.some(can) ? { href: '#/players/trades', label: can('market.list') ? 'Trades and market' : 'Trades' } : null,
   ].filter(Boolean).map((tab) => ({ ...tab, current: tab.href === current }));
   const view = page({ title, lead, tabs }, children);
-  const reports = view.querySelector('.tabs a[href="#/players/reports"]');
-  if (reports) read('reports.list', { all: false }).then((open) => { if (open.length) reports.append(` (${number(open.length)})`); showTab(view); }, () => {});
+  const inbox = view.querySelector('.tabs a[href="#/players/reports"]');
+  if (inbox) Promise.all(INBOX.filter(can).map((method) => read(method, { all: false }))).then((lists) => {
+    const open = lists.flat().length;
+    if (open) inbox.append(` (${number(open)})`);
+    showTab(view);
+  }, () => {});
   showTab(view);
   return view;
 }
@@ -250,46 +259,49 @@ function heldPage() {
     load(() => Promise.all([read('sanctions.list'), people()]), heldTable, { lines: 6 }));
 }
 
-// ----- spam reports ------------------------------------------------------------------------
+// ----- bug reports -------------------------------------------------------------------------
 
-function openReport(report, all) {
-  const reported = nameOf(named(all, report.reported));
-  const reporter = named(all, report.reporter);
-  const node = action({
-    title: reported, method: 'reports.resolve', fixed: { id: report.id }, submit: 'Resolve',
-    text: [`Reported by ${nameOf(reporter)} `, when(report.created_at), `. ${plural(report.against_open, 'report')} open against them.`],
-    fields: [{ name: 'outcome', label: 'What came of it', recall: 'outcome', options: ['Warned in chat', 'Muted for a day', 'Kept from trading', 'Banned', 'Nothing wrong found'], placeholder: 'Muted for a day', max: REASON_MAX, help: 'Kept with the report, for the other admins and moderators.' }],
-    done: () => `The report on ${reported} is resolved.`, then: refresh,
-  });
-  node.querySelector('form').prepend(el('p', { class: 'form-note' }, 'Mute or ban them on ', link(`#/players/${report.reported.id}/moderation`, `${reported}'s moderation page`), '. ', playerLink(reporter), ' reported them.'));
-  return node;
-}
+const BUG_STATES = { open: ['Open', 'wait'], fixed: ['Fixed', 'quiet'], closed: ['Closed', 'quiet'] };
+const ANSWER_MAX = 300;
 
-function reportsTable(rows, all, none) {
+function bugsTable(rows, none) {
   return table({
-    rows, none, filter: true, open: (r) => `#/players/${r.reported.id}/moderation`,
+    rows, none, filter: true, open: (b) => `#/players/bugs/${b.id}`,
     columns: [
-      { title: 'Reported', main: true, value: (r) => nameOf(named(all, r.reported)) },
-      { title: 'By', value: (r) => playerLink(named(all, r.reporter)) },
-      { title: 'When', value: (r) => when(r.created_at) },
-      { title: 'Open against them', end: true, value: (r) => number(r.against_open) },
-      { title: 'What came of it', value: (r) => r.outcome || 'still open' },
+      { title: 'What happened', main: true, value: (b) => b.said },
+      { title: 'Sent', value: (b) => when(b.created_at) },
+      { title: 'State', value: (b) => tag(...BUG_STATES[b.state]) },
     ],
   });
 }
 
-function reportsPage({ show }) {
+function bugPage(id) {
+  const draw = (bug) => [
+    section({ title: 'What happened' },
+      el('pre', {}, bug.said),
+      el('p', { class: 'aside' }, 'Sent ', when(bug.created_at), bug.changed_at ? [', set ', when(bug.changed_at)] : null, '. ', tag(...BUG_STATES[bug.state]))),
+    can('bugs.set') ? section({ title: 'Answer it', text: 'The player sees the state and the answer in the launcher.' },
+      form({
+        title: 'Save the answer', method: 'bugs.set', submit: 'Save', fixed: { id: bug.id },
+        fields: [
+          { name: 'state', label: 'State', type: 'choice', value: bug.state, options: [['open', 'Open', 'It is still to be done.'], ['fixed', 'Fixed', 'It works again, or will with the next update.'], ['closed', 'Closed', 'Nothing will be done about it.']] },
+          { name: 'answer', label: 'Answer', optional: true, value: bug.answer || undefined, max: ANSWER_MAX },
+        ],
+        done: () => 'Saved.', then: refresh,
+        extra: quick({ title: 'Delete the report', label: 'Delete', kind: 'danger', method: 'bugs.delete', fixed: { id: bug.id }, done: () => 'The report is deleted.', then: () => go('#/players/bugs') }),
+      })) : null,
+    section({ title: 'Log and details', text: 'What the launcher put to it, as the player saw it before sending.' }, bug.details ? el('pre', { tabindex: 0 }, bug.details) : empty('The player sent none.')),
+  ];
+  return areaPage(`Bug report ${id}`, 'A player sent it from the launcher. It names no account.', '#/players/bugs',
+    load(() => read('bugs.show', { id: Number(id) }), draw));
+}
+
+function bugsPage({ show }) {
+  if (show && show !== 'all') return bugPage(show);
   const all = show === 'all';
-  const get = (params) => Promise.all([read('reports.list', params), people()]);
-  const drawOpen = ([rows, players]) => {
-    if (!rows.length) return empty('No report is open. Players file one from the chat menu, with Report Spam.');
-    return can('reports.resolve') ? actions(...rows.map((report) => openReport(report, players))) : reportsTable(rows, players);
-  };
-  return areaPage('Spam reports', 'What players reported from the chat menu. The chat line itself is not kept.', '#/players/reports',
-    section({ title: 'Open', actions: [link(all ? '#/players/reports' : '#/players/reports/all', all ? 'Hide resolved ones' : 'Show resolved ones too')] },
-      load(() => get({ all: false }), drawOpen)),
-    all ? section({ title: 'Resolved' }, load(() => get({ all: true }),
-      ([rows, players]) => reportsTable(rows.filter((r) => r.resolved_at), players, 'No report has been resolved yet.'))) : null);
+  return areaPage('Bug reports', 'What players sent from the launcher. A report is kept for 180 days.', '#/players/bugs',
+    section({ title: all ? 'All' : 'Open', actions: [link(all ? '#/players/bugs' : '#/players/bugs/all', all ? 'Show open ones only' : 'Show fixed and closed ones too')] },
+      load(() => read('bugs.list', { all }), (rows) => bugsTable(rows, all ? 'No report is kept.' : 'No report is open.'))));
 }
 
 // ----- what the server saw of players ------------------------------------------------------
@@ -498,7 +510,7 @@ async function rankOf(p) {
   return name ? { name, at: last.ts } : null;
 }
 
-const KINDS = {
+export const KINDS = {
   ban: { is: 'Banned', noun: 'Ban', lift: 'account.unban', undo: 'Lift the ban' },
   mute: { is: 'Muted', noun: 'Mute', lift: 'account.unmute', undo: 'Lift the mute' },
   trade: { is: 'Kept from trading', noun: 'Trade block', lift: 'account.trade_unblock', undo: 'Lift the trade block' },
@@ -548,10 +560,10 @@ function whereabouts([at, rooms]) {
   ]);
 }
 
-const SOURCES = { world: 'Play, or an admin', trade: 'A trade', market: 'The Marketplace', store: 'The store', claim: 'A claim', restore: 'A restored profile' };
-const REASONS = {
+export const SOURCES = { world: 'Play, or an admin', trade: 'A trade', market: 'The Marketplace', store: 'The store', claim: 'A claim', restore: 'A restored profile' };
+export const REASONS = {
   'wallet.grant': 'An admin', 'store.purchase': 'Bought in the store', 'store.grant': 'An admin, from the store', 'store.item': 'An item used',
-  'store.claim': 'A claim', market: 'The Marketplace', 'account.delete': 'The account was deleted',
+  'store.claim': 'A claim', market: 'The Marketplace', 'account.delete': 'The account was deleted', trade: 'A trade', 'account.restore': 'A profile was put back', 'account.reset_profile': 'A profile was emptied',
 };
 
 function signed(n) {
@@ -637,7 +649,11 @@ function timed(spec, usual) {
 }
 
 function reason(placeholder) {
-  return { name: 'reason', label: 'Why', recall: 'reason', options: WHY, placeholder, max: REASON_MAX, help: 'Kept in their history.' };
+  return { name: 'reason', label: 'Why', recall: 'reason', options: WHY, placeholder, max: REASON_MAX, help: 'Kept in their history, for the admins and moderators only.' };
+}
+
+function toldField(where) {
+  return { name: 'told', label: 'Reason they read', recall: 'told', options: WHY, max: REASON_MAX, optional: true, help: `Shown to them ${where}. Without one, they read that no reason was given.` };
 }
 
 function inForce(p, [history, denied]) {
@@ -658,7 +674,7 @@ function inForce(p, [history, denied]) {
   return rows.length ? el('ul', { class: 'rows' }, rows) : empty(`Nothing holds ${p.name} back.`);
 }
 
-function author(text, all) {
+export function author(text, all) {
   const [, kind, id] = /^(account|uid) (\d+)$/.exec(text) || [];
   if (kind === 'account') return playerLink(named(all, Number(id)));
   return kind === 'uid' ? `an admin (system user ${id})` : text.replace(/^admin /, '');
@@ -685,6 +701,7 @@ function historyTable(history) {
       { title: 'Until', value: (s) => (s.kind === 'kick' ? 'once' : when(s.ends_at, 'for good')) },
       { title: 'State', value: state },
       { title: 'Why', value: (s) => s.reason },
+      { title: 'They read', value: (s) => s.told || null },
     ],
   });
 }
@@ -733,7 +750,7 @@ function moderation(p, record) {
       p.session ? kickForm(p) : null,
       timed({
         title: 'Keep from trading', text: 'No trading posts and no Marketplace. A trade they are in ends.', method: 'account.trade_block', fixed, submit: 'Block trading',
-        fields: [reason('Tried to cheat in a trade')], done: (r, { minutes }) => `${p.name} is kept from trading ${spanText(minutes)}.`, then: refresh,
+        fields: [reason('Tried to cheat in a trade'), toldField('on the website')], done: (r, { minutes }) => `${p.name} is kept from trading ${spanText(minutes)}.`, then: refresh,
       }, '10080'),
       {
         title: 'Rename', text: 'Gives them another name.', method: 'account.rename', fixed,
@@ -748,7 +765,7 @@ function moderation(p, record) {
       } : null),
     actions(
       timed({
-        title: 'Ban', text: 'They leave the game at once and cannot log in.', method: 'account.ban', fixed, fields: [reason('Kept insulting others')],
+        title: 'Ban', text: 'They leave the game at once and cannot log in.', method: 'account.ban', fixed, fields: [reason('Kept insulting others'), toldField('on the website, where they can send one appeal')],
         confirm: ({ minutes }) => ({ title: `Ban ${p.name} ${spanText(minutes)}?`, text: `They leave the game at once and cannot log in ${minutes === undefined ? 'until someone lifts the ban' : 'until it ends'}.`, button: 'Ban' }),
         done: settled(p, (r, { minutes }) => `${p.name} is banned ${spanText(minutes)}.`), then: refresh,
       }, '10080'),
@@ -994,6 +1011,7 @@ function account(p) {
 const SECTIONS = [
   { key: '', label: 'Summary', needs: [], draw: summary },
   { key: 'moderation', label: 'Moderation', needs: ['account.sanctions'], draw: moderation },
+  { key: 'timeline', label: 'Timeline', needs: ['account.timeline'], draw: timeline },
   { key: 'items', label: 'Items', needs: ['inventory.list'], draw: (p) => items.itemsSection(p) },
   { key: 'progress', label: 'Progress', needs: ['progression.show'], draw: (p) => progress.progressSection(p) },
   { key: 'logins', label: 'Logins', needs: ['auth.sessions'], draw: logins },
@@ -1088,7 +1106,8 @@ export const routes = {
   players: listPage,
   'players/to/:section': listPage,
   'players/held': heldPage,
-  'players/reports/:show?': reportsPage,
+  'players/reports/:show?': inboxPage,
+  'players/bugs/:show?': bugsPage,
   'players/watch/:show?': watchPage,
   'players/trades/:account?': tradesPage,
   'players/:id/:section?': playerPage,
@@ -1097,14 +1116,18 @@ export const routes = {
 const MODERATION = { href: '#/players/to/moderation', where: 'a player\'s page, Moderation' };
 const LOGINS = { href: '#/players/to/logins', where: 'a player\'s page, Logins' };
 const ACCOUNT = { href: '#/players/to/account', where: 'a player\'s page, Account' };
+const TIMELINE = { href: '#/players/to/timeline', where: 'a player\'s page, Timeline' };
 const SUMMARY = { href: '#/players', where: 'a player\'s page' };
 
 export const places = [
   ...items.places, ...progress.places,
   { title: 'Everyone', words: 'players accounts list who is in online offline', href: '#/players', method: 'account.list' },
   { title: 'Bans and mutes in force', words: 'banned muted trade block sanctions unban unmute lift end', href: '#/players/held', method: 'sanctions.list' },
+  { title: 'Inbox', words: 'appeals appeal ban unban reply messages', href: '#/players/reports', method: 'appeals.list' },
+  { title: 'Reply to an appeal', words: 'answer unban lift ready-made', href: '#/players/reports', method: 'appeals.answer' },
   { title: 'Spam reports', words: 'chat reported open resolved', href: '#/players/reports', method: 'reports.list' },
   { title: 'Resolve a spam report', words: 'close outcome', href: '#/players/reports', method: 'reports.resolve' },
+  { title: 'Bug reports', words: 'launcher problem crash log error fixed answer', href: '#/players/bugs', method: 'bugs.list' },
   { title: 'Watch', words: 'cheat cheating hack hacker speed teleport suspicious signals', href: '#/players/watch', method: 'watch.list' },
   { title: 'Largest gains from play', words: 'farm bot dupe items suspicious economy', href: '#/players/watch', method: 'watch.gains' },
   { title: 'What the server saw of a player', words: 'cheat hack signals evidence', method: 'watch.show', ...MODERATION },
@@ -1119,6 +1142,8 @@ export const places = [
   { title: 'Where a player is', words: 'position location coordinates find', method: 'player.where', ...SUMMARY },
   { title: 'Items and money that came and went', words: 'economy flow ledger credits cubits lost log', method: 'economy.flow', ...SUMMARY },
   { title: 'What is known of a player', words: 'record alts same address last login', method: 'account.record', ...SUMMARY },
+  { title: 'All that happened to a player', words: 'timeline history events notes reports trades everything by time', method: 'account.timeline', ...TIMELINE },
+  { title: 'Sign-ins of a player', words: 'timeline login address device password security history', method: 'account.sign_ins', ...TIMELINE },
   { title: 'Ban a player', words: 'block suspend keep out', method: 'account.ban', ...MODERATION },
   { title: 'Bans and mutes of a player', words: 'history sanctions in force', method: 'account.sanctions', ...MODERATION },
   { title: 'Write a note on a player', words: 'comment remark warn', method: 'account.note', ...MODERATION },

@@ -1522,6 +1522,7 @@ pub fn prepare(config: &Config) -> Result<Prepared, StartupError> {
     auth.api = config.api.enabled;
     auth.api_off.clone_from(&config.api.off);
     auth.api_feed.clone_from(&config.api.feed);
+    auth.features.clone_from(&config.features);
     info!(mode = ?config.auth.mode, key_exchange = ?config.auth.key_exchange, "auth");
     // Dropped when this returns.
     let install = SharedInstall::new(config);

@@ -11,8 +11,18 @@ export let role = 'admin';
 // The person this page acts for, {id, name, role}; null when its proxy names nobody.
 export let me = null;
 
+// The methods of the features that are off.
+let off = new Set();
+
 export function can(method) {
-  return !allowed || allowed.has(method);
+  return (!allowed || allowed.has(method)) && !off.has(method);
+}
+
+// Asks trvd which features are on; an older one has no such list.
+export async function learnFeatures() {
+  if (!can('feature.list')) return;
+  const reply = await api('feature.list', undefined, { quiet: true });
+  if (reply.ok) off = new Set(reply.result.features.filter((f) => !f.works).flatMap((f) => f.methods || []));
 }
 
 // ----- calls -------------------------------------------------------------------------------
@@ -995,4 +1005,5 @@ export async function begin() {
     role = reply.result.role;
     me = reply.result.person || null;
   } else if (reply.error.category === 'forbidden') throw new Error(sentence(reply.error.message));
+  await learnFeatures();
 }

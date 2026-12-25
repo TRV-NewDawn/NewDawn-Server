@@ -1,4 +1,4 @@
--- Schema version 63: what the Marketplace asked for each item on each day (`crate::market`), for the website's price
+-- Schema version 69: what the Marketplace asked for each item on each day (`crate::market`), for the website's price
 -- history. `day` is Unix days in UTC, `lowest` the day's lowest price of one, `mean` the mean of the `looks` taken, and
 -- `listings` and `count` the most there were at one look. Who sells is not in it, and the store bounds its rows.
 CREATE TABLE market_days (

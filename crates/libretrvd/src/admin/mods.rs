@@ -1,9 +1,12 @@
-//! The admin methods of what the launcher is told about mods and Discord (`crate::web::launcher`).
+//! The admin methods of what the launcher is told about mods, Discord and the next build
+//! (`crate::web::launcher`).
 
 use std::sync::Arc;
 
 use libretrv_admin::results::{BannedMod, BannedMods};
-use libretrv_admin::{AdminError, DiscordAppParams, ModAllowParams, ModBanParams, to_result};
+use libretrv_admin::{
+    AdminError, DiscordAppParams, ModAllowParams, ModBanParams, NextBuildParams, to_result,
+};
 use libretrv_store::moderation::BANNED_MODS_MAX;
 use libretrv_store::{Actor, SiteSetting, Store, StoreError};
 use serde_json::Value;
@@ -94,6 +97,32 @@ impl Backend {
         })
         .await?;
         (self.shared.moderation).set_site(|site| site.discord_app = app);
+        to_result(&self.server_state().await?)
+    }
+
+    /// `site.next_build`.
+    pub(super) async fn next_build(
+        &self,
+        actor: Actor,
+        params: NextBuildParams,
+    ) -> Result<Value, AdminError> {
+        let build = params.build;
+        let plain = |c: char| c.is_ascii_alphanumeric() || matches!(c, '-' | '_' | '.');
+        let is_build = |build: &String| {
+            (1..=100).contains(&build.len()) && !build.starts_with('.') && build.chars().all(plain)
+        };
+        if !build.as_ref().is_none_or(is_build) {
+            return Err(AdminError::invalid_params(
+                "a build's name has letters, digits, dots, dashes and underscores",
+            ));
+        }
+        let kept = build.clone();
+        self.store(move |store| {
+            let settings = [(SiteSetting::NextBuild, kept.as_deref())];
+            Ok(store.moderation().set_site_settings(actor, &settings)?)
+        })
+        .await?;
+        (self.shared.moderation).set_site(|site| site.next_build = build);
         to_result(&self.server_state().await?)
     }
 

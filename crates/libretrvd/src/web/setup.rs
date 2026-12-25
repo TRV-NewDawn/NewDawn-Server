@@ -13,6 +13,7 @@ use tracing::warn;
 
 use super::proofs::Proofs;
 use crate::captcha::Captcha;
+use crate::features::Switches;
 use crate::mail::Mailer;
 use crate::net::{PerAddress, lock};
 use crate::server::Shared;
@@ -46,6 +47,8 @@ pub(crate) struct Setup {
     pub(crate) two_factor: bool,
     /// The parts of it an admin left off, over trvd.yaml's `api.off`.
     pub(crate) api_off: Option<Vec<ApiPart>>,
+    /// The features an admin switched, over trvd.yaml's `features`.
+    pub(crate) features: Switches,
     pub(crate) mailer: Option<Arc<Mailer>>,
     /// Whether an admin typed back a code sent through the mail server.
     pub(crate) proven: bool,
@@ -74,6 +77,9 @@ impl Setup {
                     .filter_map(|part| part.parse().ok())
                     .collect()
             }),
+            features: (kept.site_setting(SiteSetting::Features)?)
+                .map(|kept| Switches::read(&kept))
+                .unwrap_or_default(),
             proven: relay.is_some() && kept.site_setting(SiteSetting::MailProven)?.is_some(),
             mailer: relay.map(|relay| Arc::new(Mailer { relay, password })),
             captcha: site_key

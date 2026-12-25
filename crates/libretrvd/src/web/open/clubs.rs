@@ -1,6 +1,5 @@
 //! `/clubs`: the clubs, and one with the members whose profile is for anyone.
 
-use libretrv_admin::ApiPart;
 use libretrv_admin::http::Response;
 use serde_json::Value;
 
@@ -79,7 +78,7 @@ pub(super) async fn page(ask: &Ask<'_>, id: &str) -> Result<Page, Response> {
     Ok(view(
         &club,
         &rows.collect::<String>(),
-        ask.on(ApiPart::Players),
+        ask.on("/players"),
     ))
 }
 

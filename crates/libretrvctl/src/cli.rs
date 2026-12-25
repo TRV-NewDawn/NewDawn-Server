@@ -11,8 +11,8 @@ use clap::{Parser, Subcommand, ValueEnum};
 use libretrv_admin::{
     AUDIT_TAIL_MAX, AccountRef, ApiPart, ApiScope, AreaId, CLASS_LEVEL_MAX, ChatChannel, ChatText,
     ClassName, CollectableKey, CollectionKindName, ContainerName, DEFAULT_SOCKET_PATH, DisplayName,
-    Emote, EntityRef, GARDEN_AGE_MAX, GEAR_LEVEL_MAX, GEM_LEVEL_MAX, GEM_TIER_MAX, GRANT_MAX,
-    GearType, GlyphAccountId, ITEM_SEARCH_MAX, InvalidValue, ItemQuery, ItemSearchKind,
+    Emote, EntityRef, Feature, GARDEN_AGE_MAX, GEAR_LEVEL_MAX, GEM_LEVEL_MAX, GEM_TIER_MAX,
+    GRANT_MAX, GearType, GlyphAccountId, ITEM_SEARCH_MAX, InvalidValue, ItemQuery, ItemSearchKind,
     MASTERY_GRANT_MAX, MASTERY_LEVEL_MAX, MergeMode, MobName, NAME_SEARCH_MAX, NameSearchKind,
     NewsTitle, NoticeText, PUPPET_SPAWN_MAX, PageText, PendingToken, PlainWord, PrefabPath,
     PuppetAction, RedirectAddress, SitePage, StatGiven, StyleName, TelemetryWindow, ThemeName,
@@ -148,6 +148,9 @@ pub enum Command {
     /// The people who use the admin panel in their own name, and their roles.
     #[command(subcommand)]
     Admin(AdminCommand),
+    /// The features: which are on, what each needs, and their switches.
+    #[command(subcommand)]
+    Feature(FeatureCommand),
     /// The HTTP API: its switch and the apps that may ask players for their data.
     #[command(subcommand)]
     Api(ApiCommand),
@@ -314,6 +317,19 @@ pub enum Command {
 pub enum ServerCommand {
     /// Show how busy the world thread was since trvd started, and on what; it only reads.
     Metrics,
+    /// Show players, sign-ups, money and load day by day; it only reads.
+    History {
+        /// How many days back, today among them: 1 to 365.
+        #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u16).range(1..=365))]
+        days: u16,
+    },
+    /// Show where credits, cubits and flux came from and went, and the days on which a source moved
+    /// far more than usual; it only reads.
+    Money {
+        /// How many days back, today among them: 1 to 90.
+        #[arg(long, default_value_t = 7, value_parser = clap::value_parser!(u16).range(1..=90))]
+        days: u16,
+    },
     /// Read trvd.yaml and the data files of world.data_dir again. The keys that may change live
     /// take effect (access.allowed_cidrs, admin.chat_accounts, store.item_log_days,
     /// world.chaos_forge_event, world.data_dir). The others are listed as taking a restart. The
@@ -381,6 +397,15 @@ pub enum ServerCommand {
         app: Option<String>,
         /// Clear it.
         #[arg(long, conflicts_with = "app")]
+        clear: bool,
+    },
+    /// Name the build that players may download ahead, or clear it.
+    NextBuild {
+        /// Its name on the file host, as trv-cdn lists it; leave it out with --clear.
+        #[arg(required_unless_present = "clear")]
+        build: Option<String>,
+        /// Clear it.
+        #[arg(long, conflicts_with = "build")]
         clear: bool,
     },
     /// Show the mods that the launcher keeps out of the game.
@@ -494,6 +519,9 @@ pub enum ModCommand {
         /// Minutes it lasts; for good without.
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..=i64::from(libretrv_admin::SANCTION_MINUTES_MAX)))]
         minutes: Option<u32>,
+        /// What the player reads of why on the account page, quoted; without, no reason.
+        #[arg(long)]
+        told: Option<String>,
     },
     /// Lift an account's bans.
     Unban {
@@ -548,6 +576,23 @@ pub enum ModCommand {
         #[arg(long)]
         all: bool,
     },
+    /// List what banned players wrote about their bans, those without a reply (or all).
+    Appeals {
+        /// Answered ones too.
+        #[arg(long)]
+        all: bool,
+    },
+    /// Reply to an appeal; its player reads it on the account page and by mail.
+    Answer {
+        /// The appeal's id.
+        id: u64,
+        /// The reply, quoted.
+        #[arg(long)]
+        text: String,
+        /// End the ban now.
+        #[arg(long)]
+        lift: bool,
+    },
     /// Close a spam report with what came of it.
     Resolve {
         /// The report's id.
@@ -555,6 +600,32 @@ pub enum ModCommand {
         /// What came of it, quoted.
         #[arg(long)]
         outcome: String,
+    },
+    /// List the bug reports players sent from the launcher, open ones (or all), newest first.
+    Bugs {
+        /// Fixed and closed ones too.
+        #[arg(long)]
+        all: bool,
+    },
+    /// Show a bug report with its log and details.
+    Bug {
+        /// The report's id.
+        id: u64,
+    },
+    /// Say how a bug report stands, which its player sees in the launcher.
+    BugSet {
+        /// The report's id.
+        id: u64,
+        /// How it stands.
+        state: BugStateArg,
+        /// What the player reads about it, quoted; without it an earlier answer goes.
+        #[arg(long)]
+        answer: Option<String>,
+    },
+    /// Delete a bug report.
+    BugDelete {
+        /// The report's id.
+        id: u64,
     },
     /// List the accounts whose player's client did what a fair one does not, the strongest signals
     /// first, or show every signal of one account. Lag sets some off: look before you act.
@@ -602,6 +673,9 @@ pub enum ModCommand {
         /// Minutes it lasts; for good without.
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..=i64::from(libretrv_admin::SANCTION_MINUTES_MAX)))]
         minutes: Option<u32>,
+        /// What the player reads of why on the account page, quoted; without, no reason.
+        #[arg(long)]
+        told: Option<String>,
     },
     /// Lift an account's trade blocks.
     TradeUnblock {
@@ -688,6 +762,17 @@ pub enum WatchVerdictArg {
     Cheating,
     /// Lag, a fault of the server's or a slip.
     Harmless,
+}
+
+/// How a bug report stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum BugStateArg {
+    /// Nobody dealt with it yet.
+    Open,
+    /// It is fixed.
+    Fixed,
+    /// Nothing will be done about it.
+    Closed,
 }
 
 /// A kind of chat a mute covers.
@@ -1633,6 +1718,25 @@ pub enum RoleArg {
     ReadOnly,
 }
 
+/// `feature` verbs.
+#[derive(Debug, Subcommand)]
+pub enum FeatureCommand {
+    /// Show every feature, whether it is on and what it needs.
+    List,
+    /// Switch features on, kept over trvd.yaml's features.
+    On {
+        /// Their names, as `feature list` shows them.
+        #[arg(value_name = "FEATURE", required = true, value_parser = quiet::<Feature>())]
+        features: Vec<Feature>,
+    },
+    /// Switch features off, kept over trvd.yaml's features.
+    Off {
+        /// Their names, as `feature list` shows them.
+        #[arg(value_name = "FEATURE", required = true, value_parser = quiet::<Feature>())]
+        features: Vec<Feature>,
+    },
+}
+
 /// `api` verbs.
 #[derive(Debug, Subcommand)]
 pub enum ApiCommand {
@@ -1651,6 +1755,36 @@ pub enum ApiCommand {
         /// currencies, playtime, claims, collections, stats, clubs, items, friends, trades, listings.
         #[arg(value_name = "PART", value_parser = quiet::<ApiPart>())]
         parts: Vec<ApiPart>,
+    },
+    /// List the apps that players asked for on the website, those without an answer (or all).
+    Requests {
+        /// Answered ones too.
+        #[arg(long)]
+        all: bool,
+    },
+    /// Register an app as its player asked; the player makes its secret on the website.
+    Approve {
+        /// The request's id.
+        id: u64,
+        /// What the player reads, quoted.
+        #[arg(long)]
+        text: Option<String>,
+    },
+    /// Refuse an app that a player asked for.
+    Refuse {
+        /// The request's id.
+        id: u64,
+        /// What the player reads, quoted.
+        #[arg(long)]
+        text: Option<String>,
+    },
+    /// Tell players that the admins know an app's maker.
+    Verify {
+        /// The app's id.
+        id: i64,
+        /// Take it back.
+        #[arg(long)]
+        off: bool,
     },
     /// Register an app; its secret is shown this once.
     Add {
@@ -1936,6 +2070,18 @@ pub enum AccountCommand {
         /// Local account id or display name.
         #[arg(value_parser = quiet::<AccountRef>())]
         account: AccountRef,
+    },
+    /// Show what happened to an account, the newest first: bans, notes, reports, admin actions, trades and rare drops.
+    Timeline {
+        /// Local account id or display name.
+        #[arg(value_parser = quiet::<AccountRef>())]
+        account: AccountRef,
+        /// Show instead where and how its player signed in, and what it changed of its security.
+        #[arg(long)]
+        sign_ins: bool,
+        /// How many entries, 1 to 200.
+        #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=200))]
+        limit: u32,
     },
     /// Allow a Glyph account to log in; creates its local account on first use.
     Allow {
@@ -2480,8 +2626,8 @@ pub enum BenchCommand {
 /// What a test's players do and who sees them, chosen when it starts.
 #[derive(Debug, Clone, clap::Args)]
 pub struct CrowdArgs {
-    /// mix (half fight, a quarter walk, a quarter roam), walk (about the spawn, in sight of one
-    /// another), fight, or roam (ride far out, each its own way).
+    /// mix (half fight, a quarter walk, a quarter roam), walk (out on foot and back, in sight of one
+    /// another), fight (the same, with the mobs on the way), or roam (far out on mounts and back).
     #[arg(long = "do", value_name = "WHAT", value_parser = quiet::<BenchActivity>())]
     pub activity: Option<BenchActivity>,
     /// Keep them from the real players' sight.

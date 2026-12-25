@@ -149,18 +149,14 @@ pub(crate) fn apply(
     if moved == 0 {
         return Err(StoreError::BalanceOutOfRange { account, currency });
     }
+    let now = ts::now();
+    let moved = (currency.as_str(), delta);
+    crate::history::money_moved(conn, account, now, moved, reason)?;
     conn.prepare_cached(
         "INSERT INTO wallet_ledger (account_id, at, currency, delta, reason, product)
          VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
     )?
-    .execute(params![
-        account,
-        Ts(ts::now()),
-        currency,
-        delta,
-        reason,
-        product
-    ])?;
+    .execute(params![account, Ts(now), currency, delta, reason, product])?;
     Ok(load(conn, account)?.unwrap_or_default())
 }
 

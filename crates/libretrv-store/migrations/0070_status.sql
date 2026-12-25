@@ -1,4 +1,4 @@
--- Schema version 64: whether the server's parts work, for the website's status page (`crate::status`). Neither table
+-- Schema version 70: whether the server's parts work, for the website's status page (`crate::status`). Neither table
 -- says why one does not. Times are Unix milliseconds, `day` is Unix days in UTC.
 CREATE TABLE status_now (
     part       TEXT    PRIMARY KEY,

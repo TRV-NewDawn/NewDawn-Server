@@ -145,6 +145,8 @@ pub struct NewSanction<'a> {
     pub reason: &'a str,
     /// When a ban or a mute ends; `None` for good. A kick ignores it.
     pub ends_at: Option<OffsetDateTime>,
+    /// What its player reads of why; `reason` is the admins' own.
+    pub told: Option<&'a str>,
 }
 
 /// One sanction of an account's history.
@@ -166,6 +168,8 @@ pub struct SanctionRow {
     pub lifted_at: Option<OffsetDateTime>,
     /// Who made it (`uid 1000`, `account 3`, `admin Rick`), when known.
     pub author: Option<String>,
+    /// What its player reads of why.
+    pub told: Option<String>,
 }
 
 impl SanctionRow {
@@ -278,6 +282,8 @@ pub enum SiteSetting {
     Api,
     /// The names of the HTTP API's parts that are off, or `none`, over trvd.yaml's `api.off`.
     ApiOff,
+    /// The features an admin switched, as trvd writes them, over trvd.yaml's `features`.
+    Features,
     /// `"1"` while accounts may ask for a code after their password.
     TwoFactor,
     /// The text of the rules page.
@@ -290,6 +296,8 @@ pub enum SiteSetting {
     Theme,
     /// The id of the Discord application that the launcher's status is shown under.
     DiscordApp,
+    /// The build that launchers may download ahead, by its name on the file host.
+    NextBuild,
     /// The banned mods, as trvd writes them ([`Moderation::set_banned_mods`]).
     BannedMods,
     /// `"1"` while the gravest actions wait for a second admin ([`crate::Admins::ask_second`],
@@ -337,12 +345,14 @@ impl SiteSetting {
             Self::WebSignup => "web_signup",
             Self::Api => "api",
             Self::ApiOff => "api_off",
+            Self::Features => "features",
             Self::TwoFactor => "two_factor",
             Self::Rules => "rules",
             Self::Privacy => "privacy",
             Self::Terms => "terms",
             Self::Theme => "theme",
             Self::DiscordApp => "discord_app",
+            Self::NextBuild => "next_build",
             Self::BannedMods => "banned_mods",
             Self::SecondAdmin => "second_admin",
         }
@@ -357,10 +367,12 @@ impl SiteSetting {
             Self::CaptchaKey => "captcha.set",
             Self::WebSignup => "auth.signup_web",
             Self::Api | Self::ApiOff => "api.set",
+            Self::Features => "feature.set",
             Self::TwoFactor => "auth.two_factor",
             Self::Rules | Self::Privacy | Self::Terms => "site.page_set",
             Self::Theme => "site.theme",
             Self::DiscordApp => "site.discord_app",
+            Self::NextBuild => "site.next_build",
             Self::BannedMods => "mods.ban",
             Self::SecondAdmin => "admins.second",
         }
@@ -393,9 +405,11 @@ impl SiteSetting {
             | Self::WebSignup
             | Self::Api
             | Self::ApiOff
+            | Self::Features
             | Self::TwoFactor
             | Self::Theme
             | Self::DiscordApp
+            | Self::NextBuild
             | Self::SecondAdmin => check_text("a site setting", value, SITE_VALUE_MAX),
         }
     }
@@ -436,10 +450,10 @@ pub(crate) fn check_text(what: &str, text: &str, max: usize) -> Result<()> {
     Ok(())
 }
 
-const SANCTION_COLUMNS: &str =
-    "id, account_id, kind, channel, reason, created_at, ends_at, lifted_at, author";
+pub(crate) const SANCTION_COLUMNS: &str =
+    "id, account_id, kind, channel, reason, created_at, ends_at, lifted_at, author, told";
 
-fn sanction_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SanctionRow> {
+pub(crate) fn sanction_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SanctionRow> {
     let bad = |column: usize, text: &str| {
         rusqlite::Error::FromSqlConversionFailure(
             column,
@@ -462,12 +476,55 @@ fn sanction_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SanctionRow> {
         ends_at: row.get::<_, Option<Ts>>(6)?.map(|ts| ts.0),
         lifted_at: row.get::<_, Option<Ts>>(7)?.map(|ts| ts.0),
         author: row.get(8)?,
+        told: row.get(9)?,
     })
 }
 
-const REPORT_COLUMNS: &str = "id, reporter_id, reported_id, created_at, resolved_at, outcome";
+/// Sanction `id`.
+pub(crate) fn sanction_of(conn: &Connection, id: i64) -> Result<SanctionRow> {
+    let sql = format!("SELECT {SANCTION_COLUMNS} FROM sanctions WHERE id = ?1");
+    let row = conn.query_row(&sql, [id], sanction_from_row).optional()?;
+    row.ok_or(StoreError::SanctionNotFound(id))
+}
 
-fn report_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ReportRow> {
+/// Lifts `row` at `now`, audited, in the caller's transaction.
+pub(crate) fn lift_row(
+    conn: &Connection,
+    actor: Actor,
+    row: &SanctionRow,
+    now: OffsetDateTime,
+) -> Result<()> {
+    conn.execute(
+        "UPDATE sanctions SET lifted_at = ?2 WHERE id = ?1",
+        params![row.id, Ts(now)],
+    )?;
+    let note = format!("sanction {} lifted", row.id);
+    let target = row.account.audit_target();
+    audit::note(conn, actor, row.kind.lift_action(), &target, &note)?;
+    Ok(())
+}
+
+/// The bans (or mutes) of `account` in force at `now`, the one that ends last first.
+pub(crate) fn in_force_of(
+    conn: &Connection,
+    account: AccountId,
+    kind: SanctionKind,
+    now: OffsetDateTime,
+) -> Result<Vec<SanctionRow>> {
+    let mut statement = conn.prepare_cached(&format!(
+        "SELECT {SANCTION_COLUMNS} FROM sanctions
+         WHERE account_id = ?1 AND kind = ?2 AND lifted_at IS NULL
+           AND (ends_at IS NULL OR ends_at > ?3)
+         ORDER BY ends_at IS NOT NULL, ends_at DESC, id DESC"
+    ))?;
+    let rows = statement.query_map(params![account, kind.as_str(), Ts(now)], sanction_from_row)?;
+    Ok(rows.collect::<rusqlite::Result<_>>()?)
+}
+
+pub(crate) const REPORT_COLUMNS: &str =
+    "id, reporter_id, reported_id, created_at, resolved_at, outcome";
+
+pub(crate) fn report_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ReportRow> {
     Ok(ReportRow {
         id: row.get(0)?,
         reporter: AccountId(row.get(1)?),
@@ -488,9 +545,9 @@ fn report(conn: &Connection, id: i64) -> Result<ReportRow> {
     .ok_or(StoreError::ReportNotFound(id))
 }
 
-const NOTE_COLUMNS: &str = "id, account_id, author, text, created_at";
+pub(crate) const NOTE_COLUMNS: &str = "id, account_id, author, text, created_at";
 
-fn note_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<NoteRow> {
+pub(crate) fn note_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<NoteRow> {
     Ok(NoteRow {
         id: row.get(0)?,
         account: AccountId(row.get(1)?),
@@ -611,6 +668,9 @@ impl Moderation<'_> {
         new: &NewSanction<'_>,
     ) -> Result<SanctionRow> {
         check_text("a reason", new.reason, REASON_MAX)?;
+        if let Some(told) = new.told {
+            check_text("what the player reads", told, REASON_MAX)?;
+        }
         let now = ts::now();
         let ends_at = match new.kind {
             SanctionKind::Kick => Some(now),
@@ -625,8 +685,8 @@ impl Moderation<'_> {
         };
         let tx = self.store.conn.transaction()?;
         tx.execute(
-            "INSERT INTO sanctions (account_id, kind, channel, reason, created_at, ends_at, author)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
+            "INSERT INTO sanctions (account_id, kind, channel, reason, created_at, ends_at, author, told)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
             params![
                 account,
                 new.kind.as_str(),
@@ -634,7 +694,8 @@ impl Moderation<'_> {
                 new.reason,
                 Ts(now),
                 ends_at.map(Ts),
-                author
+                author,
+                new.told
             ],
         )
         .map_err(|err| map_account_fk(err, account))?;
@@ -665,11 +726,7 @@ impl Moderation<'_> {
             let details = json!({ "until": until(ends_at) });
             events::record(&tx, kind, Some(account), &details)?;
         }
-        let row = tx.query_row(
-            &format!("SELECT {SANCTION_COLUMNS} FROM sanctions WHERE id = ?1"),
-            [id],
-            sanction_from_row,
-        )?;
+        let row = sanction_of(&tx, id)?;
         tx.commit()?;
         Ok(row)
     }
@@ -705,24 +762,11 @@ impl Moderation<'_> {
     pub fn lift_one(&mut self, actor: Actor, id: i64) -> Result<SanctionRow> {
         let now = ts::now();
         let tx = self.store.conn.transaction()?;
-        let row = tx
-            .query_row(
-                &format!("SELECT {SANCTION_COLUMNS} FROM sanctions WHERE id = ?1"),
-                [id],
-                sanction_from_row,
-            )
-            .optional()?
-            .ok_or(StoreError::SanctionNotFound(id))?;
+        let row = sanction_of(&tx, id)?;
         if !row.in_force(now) {
             return Err(StoreError::SanctionOver(id));
         }
-        tx.execute(
-            "UPDATE sanctions SET lifted_at = ?2 WHERE id = ?1",
-            params![id, Ts(now)],
-        )?;
-        let target = row.account.audit_target();
-        let note = format!("sanction {id} lifted");
-        audit::note(&tx, actor, row.kind.lift_action(), &target, &note)?;
+        lift_row(&tx, actor, &row, now)?;
         tx.commit()?;
         Ok(SanctionRow {
             lifted_at: Some(now),
@@ -748,15 +792,7 @@ impl Moderation<'_> {
         kind: SanctionKind,
         now: OffsetDateTime,
     ) -> Result<Vec<SanctionRow>> {
-        let mut statement = self.store.conn.prepare_cached(&format!(
-            "SELECT {SANCTION_COLUMNS} FROM sanctions
-             WHERE account_id = ?1 AND kind = ?2 AND lifted_at IS NULL
-               AND (ends_at IS NULL OR ends_at > ?3)
-             ORDER BY ends_at IS NOT NULL, ends_at DESC, id DESC"
-        ))?;
-        let rows =
-            statement.query_map(params![account, kind.as_str(), Ts(now)], sanction_from_row)?;
-        Ok(rows.collect::<rusqlite::Result<_>>()?)
+        in_force_of(&self.store.conn, account, kind, now)
     }
 
     /// Every sanction of `account`, newest first.
@@ -1232,6 +1268,7 @@ mod tests {
             channel,
             reason: "spam",
             ends_at: None,
+            told: None,
         };
         let mut moderation = store.moderation();
         let say = moderation
@@ -1288,6 +1325,7 @@ mod tests {
             channel: None,
             reason: "scam",
             ends_at: None,
+            told: None,
         };
         let row = store.moderation().sanction(admin, alpha, &block).unwrap();
         assert!(row.in_force(now) && row.kind == SanctionKind::Trade);

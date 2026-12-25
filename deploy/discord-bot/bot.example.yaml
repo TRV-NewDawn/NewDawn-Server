@@ -8,6 +8,8 @@ discord:
   token_file: /run/secrets/discord_token
   # The page that the bot names itself with to Discord: your server's website.
   page: https://trv.example.org
+  # The slash commands it answers. An empty list leaves the alerts alone.
+  commands: [player, price, event, top, link, unlink]
 
 trove:
   # trvd's web endpoint (listen.auth) as the bot's container reaches it.

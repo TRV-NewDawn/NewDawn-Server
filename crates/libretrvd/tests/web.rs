@@ -2501,6 +2501,90 @@ async fn the_launcher_hears_of_banned_mods() {
     );
 }
 
+/// A report from the launcher is kept without a name, answered by an admin, and seen by its key.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_launcher_reports_a_bug() {
+    use libretrv_admin::results::BugReport;
+    use libretrv_admin::{BugParams, BugSetParams, BugStateName, BugsListParams, Request};
+    use serde_json::{Value, json};
+
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+    let send = async |report: Value| post(endpoint, "/launcher/bugs", &report.to_string()).await;
+    let stands = async |keys: &[&str]| -> Value {
+        let asked = json!({ "keys": keys }).to_string();
+        let answer = post(endpoint, "/launcher/bugs/state", &asked).await;
+        assert_eq!(answer.status, 200, "{}", answer.body);
+        serde_json::from_str::<Value>(&answer.body).unwrap()["reports"].clone()
+    };
+    for (bad, status) in [
+        (json!({}), 400),
+        (json!({"said": " \n"}), 400),
+        (json!({"said": "a\u{1b}[2J"}), 400),
+        (json!({"said": "a", "details": "\u{0}"}), 400),
+        (json!({"said": "a".repeat(2001)}), 413),
+        (
+            json!({"said": "a", "details": "a".repeat(32 * 1024 + 1)}),
+            413,
+        ),
+    ] {
+        assert_eq!(send(bad.clone()).await.status, status, "{bad:.60}");
+    }
+    let elsewhere = [("Sec-Fetch-Site", "cross-site")];
+    let refused = post_with(endpoint, "/launcher/bugs", &elsewhere, r#"{"said":"a"}"#).await;
+    assert_eq!(refused.status, 403);
+
+    let said = format!("It stops.\n{}", "é".repeat(300));
+    let sent = send(json!({"said": said, "details": "Launcher 1\nline"})).await;
+    assert_eq!(sent.status, 200, "{}", sent.body);
+    let key = serde_json::from_str::<Value>(&sent.body).unwrap()["key"].clone();
+    let key = key.as_str().unwrap();
+    assert_eq!(key.len(), 64);
+    assert_eq!(
+        stands(&[key, "another"]).await,
+        json!([{"state": "open"}, {"state": "gone"}])
+    );
+
+    let mut admin = harness.admin().await;
+    let list = Request::BugsList(BugsListParams::default());
+    let open: Vec<BugReport> = admin.call_as(&list).await.unwrap();
+    assert_eq!((open.len(), &open[0].details), (1, &None));
+    assert_eq!(open[0].said.chars().count(), 203, "its first words");
+    let id = open[0].id;
+    let show = Request::BugsShow(BugParams { id });
+    let whole: BugReport = admin.call_as(&show).await.unwrap();
+    assert_eq!(whole.said, said);
+    assert_eq!(whole.details.as_deref(), Some("Launcher 1\nline"));
+    let set = Request::BugsSet(BugSetParams {
+        id,
+        state: BugStateName::Fixed,
+        answer: Some("Update the launcher.".to_owned()),
+    });
+    let _: BugReport = admin.call_as(&set).await.unwrap();
+    assert_eq!(
+        stands(&[key]).await,
+        json!([{"state": "fixed", "answer": "Update the launcher."}])
+    );
+    assert!(
+        admin
+            .call_as::<Vec<BugReport>>(&list)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let _: Vec<BugReport> = admin
+        .call_as(&Request::BugsDelete(BugParams { id }))
+        .await
+        .unwrap();
+    assert_eq!(stands(&[key]).await, json!([{"state": "gone"}]));
+    assert!(admin.call(&show).await.is_err());
+
+    for _ in 0..4 {
+        assert_eq!(send(json!({"said": "again"})).await.status, 200);
+    }
+    assert_eq!(send(json!({"said": "again"})).await.status, 429);
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_pages_wear_a_theme() {
     use libretrv_admin::Request;
@@ -2777,6 +2861,123 @@ async fn each_device_signs_out_by_itself() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_banned_player_reads_why_and_appeals_once() {
+    use libretrv_admin::appeals::{AppealAnswerParams, AppealInfo, AppealsListParams};
+    use libretrv_admin::{AccountId, AccountRef, BanParams, Request};
+
+    let harness = with_page(|store| {
+        whole_account(store, "Newbie", None);
+        whole_account(store, "Other", None);
+    })
+    .await;
+    let endpoint = harness.auth_addr();
+    let mut admin = harness.admin().await;
+    let mut other = Browser::signed_in(endpoint, "Other", "old+horse+1").await;
+    let mut page = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    assert!(!page.get("/").await.body.contains("id=\"bans\""));
+    let ban = Request::AccountBan(BanParams {
+        account: AccountRef::Id(AccountId(1)),
+        reason: "zq internal".to_owned(),
+        minutes: Some(60),
+        told: Some("Zq <b>told</b>".to_owned()),
+    });
+    let ban = admin.call(&ban).await.unwrap()["sanction"]["id"]
+        .as_u64()
+        .unwrap();
+    let shown = page.get("/").await.body;
+    assert!(shown.contains("Zq &lt;b&gt;told&lt;/b&gt;") && shown.contains("action=\"/appeal\""));
+    assert!(!shown.contains("zq internal"));
+
+    let form = format!("ban={ban}&text=One%0D%0A%3Ci%3Etwo");
+    assert_eq!(other.submit("/appeal", &form).await.status, 409);
+    let blank = page.submit("/appeal", &format!("ban={ban}&text=+")).await;
+    assert_eq!(blank.status, 400);
+    assert!(blank.body.contains("id=\"appeal-text-error\""));
+    let sent = page.submit("/appeal", &form).await;
+    assert_eq!(sent.header("location"), Some("/?done=appeal"));
+    let again = page.submit("/appeal", &form).await;
+    assert_eq!(again.status, 409);
+    assert!(again.body.contains("&lt;i&gt;two") && !again.body.contains("action=\"/appeal\""));
+
+    let list = Request::AppealsList(AppealsListParams::default());
+    let open: Vec<AppealInfo> = admin.call_as(&list).await.unwrap();
+    assert_eq!((open.len(), open[0].text.as_str()), (1, "One\n<i>two"));
+    let answer = Request::AppealsAnswer(AppealAnswerParams {
+        id: open[0].id,
+        text: "Zq reply".to_owned(),
+        lift: true,
+    });
+    admin.call(&answer).await.unwrap();
+    assert!(admin.call(&answer).await.is_err());
+    let shown = page.get("/").await.body;
+    assert!(shown.contains("Zq reply") && shown.contains("The ban was lifted."));
+    assert!(!shown.contains("uid ") && !shown.contains("Reason and appeal"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_player_asks_for_an_app_and_makes_its_secret() {
+    use libretrv_admin::app_requests::{ApiRequestAnswerParams, ApiRequestsParams, AppRequestInfo};
+    use libretrv_admin::{ApiSetParams, Request};
+
+    let harness = with_page(|store| {
+        whole_account(store, "Newbie", None);
+        whole_account(store, "Other", None);
+    })
+    .await;
+    let endpoint = harness.auth_addr();
+    let mut admin = harness.admin().await;
+    let on = Request::ApiSet(ApiSetParams {
+        on: true,
+        parts: Vec::new(),
+    });
+    admin.call(&on).await.unwrap();
+    let mut page = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let mut other = Browser::signed_in(endpoint, "Other", "old+horse+1").await;
+    assert!(page.get("/developer").await.body.contains("id=\"ask\""));
+
+    let form =
+        "name=Zq+%3Cb%3E&about=Shows+zq.&homepage=&redirects=https%3A%2F%2Fapp.example.org%2Fback";
+    let none = page.submit("/developer", form).await;
+    assert_eq!(none.status, 400);
+    assert!(none.body.contains("id=\"app-scopes-error\"") && none.body.contains("Zq &lt;b&gt;"));
+    let form = format!("{form}&see_profile=1");
+    let sent = page.submit("/developer", &form).await;
+    assert_eq!(sent.header("location"), Some("/developer"));
+    assert_eq!(page.submit("/developer", &form).await.status, 409);
+
+    let list = Request::ApiRequests(ApiRequestsParams::default());
+    let open: Vec<AppRequestInfo> = admin.call_as(&list).await.unwrap();
+    assert_eq!((open.len(), open[0].scopes.len()), (1, 1));
+    let approve = Request::ApiRequestAnswer(ApiRequestAnswerParams {
+        id: open[0].id,
+        approve: true,
+        text: Some("Welcome.".to_owned()),
+    });
+    let made: AppRequestInfo = admin.call_as(&approve).await.unwrap();
+    let app = made.app.unwrap();
+    let shown = page.get("/developer").await.body;
+    assert!(shown.contains("Welcome.") && !shown.contains("trvs_") && !shown.contains("uid "));
+
+    let stolen = other
+        .submit("/developer/secret", &format!("app={app}"))
+        .await;
+    assert_eq!(stolen.status, 404);
+    let secret = page
+        .submit("/developer/secret", &format!("app={app}"))
+        .await;
+    assert_eq!(secret.status, 200);
+    assert!(secret.body.contains("trvs_"));
+    assert!(!page.get("/developer").await.body.contains("trvs_"));
+
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let asked = store
+        .events()
+        .after(0, &[EventKind::AppRequest], 9)
+        .unwrap();
+    assert_eq!(asked.events.len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_server_records_that_it_is_up() {
     let harness = with_newbie().await;
     let mut store = Store::open(&harness.db_path).unwrap();
@@ -2904,4 +3105,69 @@ async fn a_link_leaves_what_the_player_changed_from_a_browser_of_before() {
     assert!(done.body.contains("name=\"code\""), "its own 2FA is asked");
     let kept = store.auth().two_factor(AccountId(1)).unwrap();
     assert!(kept.is_some());
+}
+
+/// Each feature goes away alone when an admin switches it off, and comes back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn features_are_switched_alone() {
+    use serde_json::{Value, json};
+
+    let (harness, _mail) = with_newbie_and_mail().await;
+    let endpoint = harness.auth_addr();
+    let set = async |on: bool, features: &[&str]| -> Result<Value, String> {
+        let request = json!({"method": "feature.set", "params": {"on": on, "features": features}});
+        let request = serde_json::from_value(request).unwrap();
+        let answer = harness.admin().await.call(&request).await;
+        answer.map_err(|error| error.to_string())
+    };
+    let mut browser = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    for (feature, mark, path) in [
+        ("name_change", "action=\"/name\"", "/name"),
+        ("data_download", "action=\"/data\"", "/data"),
+        ("account_deletion", "action=\"/delete\"", "/delete"),
+        ("devices", "id=\"history\"", "/devices/end"),
+        ("themes", "action=\"/look\"", "/look"),
+    ] {
+        assert!(browser.get("/").await.body.contains(mark), "{feature} on");
+        let list = set(false, &[feature]).await.unwrap();
+        let on = |list: &Value| {
+            let all = list["features"].as_array().unwrap().iter();
+            let mut all = all.filter(|one| one["name"] == feature);
+            all.next().unwrap()["works"].clone()
+        };
+        assert_eq!(on(&list), false);
+        let page = browser.get("/").await;
+        assert_eq!(page.status, 200);
+        assert!(!page.body.contains(mark), "{feature} off");
+        assert!(page.body.contains("/signout-everywhere"));
+        assert_eq!(browser.submit(path, "").await.status, 404, "{feature}");
+        assert_eq!(on(&set(true, &[feature]).await.unwrap()), true);
+        assert!(browser.get("/").await.body.contains(mark), "{feature} back");
+    }
+    set(false, &["bug_reports", "launcher_account"])
+        .await
+        .unwrap();
+    for path in [
+        "/launcher/bugs",
+        "/launcher/bugs/state",
+        "/launcher/account/open",
+    ] {
+        assert_eq!(post(endpoint, path, "").await.status, 404, "{path}");
+    }
+    let history = json!({"method": "server.history", "params": {}});
+    let history = serde_json::from_value(history).unwrap();
+    assert!(harness.admin().await.call(&history).await.is_ok());
+    set(false, &["charts", "app_requests"]).await.unwrap();
+    let refused = harness.admin().await.call(&history).await;
+    assert!(refused.unwrap_err().to_string().contains("Charts is off"));
+    assert_eq!(browser.get("/developer").await.status, 404);
+    // The news needs no HTTP API; the other pages do.
+    assert_eq!(browser.get("/news").await.status, 200);
+    assert_eq!(browser.get("/events").await.status, 404);
+    set(false, &["news"]).await.unwrap();
+    for path in ["/news", "/news.rss", "/api/v1/news"] {
+        assert_eq!(browser.get(path).await.status, 404, "{path}");
+    }
+    let refused = set(true, &["discord_bot"]).await.unwrap_err();
+    assert!(refused.contains("needs the HTTP API"), "{refused}");
 }

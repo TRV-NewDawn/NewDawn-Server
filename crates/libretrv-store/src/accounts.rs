@@ -523,13 +523,17 @@ impl Accounts<'_> {
 
     /// Notes that `id` logged in now ([`Account::last_login`]). Not audited.
     pub fn seen(&mut self, id: AccountId) -> Result<()> {
-        let changed = self.store.conn.execute(
+        let now = ts::now();
+        let tx = self.store.conn.transaction()?;
+        crate::history::player_came(&tx, id, now)?;
+        let changed = tx.execute(
             "UPDATE accounts SET last_login = ?2 WHERE id = ?1",
-            params![id, Ts(ts::now())],
+            params![id, Ts(now)],
         )?;
         if changed == 0 {
             return Err(StoreError::AccountNotFound(id));
         }
+        tx.commit()?;
         Ok(())
     }
 

@@ -3,8 +3,8 @@
 
 use std::borrow::Cow;
 
-use libretrv_admin::THEMES;
 use libretrv_admin::http::{Cache, Method, Request, Response};
+use libretrv_admin::{Feature, THEMES};
 use time::{Duration, Month, OffsetDateTime};
 
 use super::form::Form;
@@ -155,8 +155,12 @@ pub(super) fn dress(shared: &Shared, request: &Request, answer: Response) -> Res
         return answer;
     }
     let picked = cookie(request, COOKIE).filter(|name| *name == NONE || known(name).is_some());
-    let theme = picked.unwrap_or_else(|| theme(shared));
-    let asks = answer.status == 200 && request.method == Method::Get;
+    let themed = shared.feature_on(Feature::Themes);
+    let theme = match themed {
+        true => picked.unwrap_or_else(|| theme(shared)),
+        false => NONE,
+    };
+    let asks = themed && answer.status == 200 && request.method == Method::Get;
     let ask = ASKS.iter().find(|path| asks && **path == request.path);
     let html = String::from_utf8_lossy(&answer.body);
     let html = html

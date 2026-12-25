@@ -358,6 +358,7 @@ mod tests {
             channel: None,
             reason: "cheats",
             ends_at: Some(now + Duration::hours(1)),
+            told: None,
         };
         store.moderation().sanction(ADMIN, ids[0], &ban).unwrap();
         assert_eq!(

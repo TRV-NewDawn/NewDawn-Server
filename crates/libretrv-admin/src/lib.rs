@@ -4,14 +4,20 @@
 
 pub mod access;
 pub mod api;
+pub mod app_requests;
+pub mod appeals;
 pub mod bench;
 pub mod client;
+pub mod feature;
 pub mod grants;
+pub mod history;
 pub mod http;
+pub mod money;
 pub mod operations;
 pub mod request;
 pub mod results;
 pub mod server;
+pub mod timeline;
 pub mod types;
 pub mod wire;
 
@@ -31,10 +37,12 @@ pub use bench::{
     BenchShowParams, BenchStatus, BenchVerdict, BenchWindow,
 };
 pub use client::{AdminClient, ClientError};
+pub use feature::{Feature, FeatureInfo, FeatureList, FeatureNeed, FeatureSetParams, Need};
 pub use grants::{
     GearType, GemAbility, GemElement, GemShorthand, GemSize, MAX_GEM_ABILITY_CHARS, RARITY_NAMES,
     StatGiven, StatName, parse_rarity,
 };
+pub use history::{HISTORY_DAYS_MAX, HistoryParams};
 pub use request::{
     AUDIT_TAIL_MAX, AccountAllowParams, AccountCollectionsParams, AccountParams,
     AccountPrivilegeParams, AccountResetProfileParams, AllowPendingParams, AuditTailParams,
@@ -67,9 +75,10 @@ pub use request::{
     MailSetParams, MailTestParams, SetupCodeParams, SignupMode,
 };
 pub use request::{
-    BanParams, BannerParams, DiscordAppParams, KickParams, KickTo, LockParams, ModAllowParams,
-    ModBanParams, MotdParams, MuteChannelName, MuteParams, NewsDeleteParams, NewsSaveParams,
-    NoticeParams, ReportResolveParams, ReportsListParams, SANCTION_MINUTES_MAX,
+    BanParams, BannerParams, BugParams, BugSetParams, BugStateName, BugsListParams,
+    DiscordAppParams, KickParams, KickTo, LockParams, ModAllowParams, ModBanParams, MotdParams,
+    MuteChannelName, MuteParams, NewsDeleteParams, NewsSaveParams,
+    NextBuildParams, NoticeParams, ReportResolveParams, ReportsListParams, SANCTION_MINUTES_MAX,
     SANCTION_REASON_MAX, SHUTDOWN_SECONDS_DEFAULT, SHUTDOWN_SECONDS_MAX, ServerSayParams,
     ShutdownParams, SitePageParams, SiteThemeParams,
 };

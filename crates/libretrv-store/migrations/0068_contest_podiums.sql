@@ -1,4 +1,4 @@
--- Schema version 62: the first places of every ended contest (`crate::metrics`), which the scores of its period do not
+-- Schema version 68: the first places of every ended contest (`crate::metrics`), which the scores of its period do not
 -- outlive. `reset` is the contest's own: 1 daily, 2 weekly.
 CREATE TABLE contest_podiums (
     period_ends INTEGER NOT NULL,

@@ -1,0 +1,78 @@
+//! Which features are on ([`Feature`]): as an admin switched each, else as trvd.yaml's `features` says.
+
+use libretrv_admin::{Feature, Need};
+
+use crate::server::Shared;
+
+/// The switches an admin set, as [`libretrv_store::SiteSetting::Features`] keeps them: `name=1` or `name=0`, with
+/// spaces between.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Switches(Vec<(Feature, bool)>);
+
+impl Switches {
+    /// Reads what was kept; a name this trvd does not know is left out.
+    pub(crate) fn read(kept: &str) -> Self {
+        let one = |entry: &str| {
+            let (name, on) = entry.split_once('=')?;
+            Some((name.parse().ok()?, on == "1"))
+        };
+        Self(kept.split(' ').filter_map(one).collect())
+    }
+
+    pub(crate) fn kept(&self) -> String {
+        let one = |(feature, on): &(Feature, bool)| format!("{feature}={}", u8::from(*on));
+        self.0.iter().map(one).collect::<Vec<_>>().join(" ")
+    }
+
+    pub(crate) fn set(&mut self, feature: Feature, on: bool) {
+        self.0.retain(|(other, _)| *other != feature);
+        self.0.push((feature, on));
+    }
+
+    fn get(&self, feature: Feature) -> Option<bool> {
+        let mut all = self.0.iter();
+        all.find_map(|(other, on)| (*other == feature).then_some(*on))
+    }
+}
+
+impl Shared {
+    /// Whether `feature` is switched on, though it may lack what it needs.
+    pub(crate) fn feature_switched(&self, feature: Feature) -> bool {
+        let set = self.web_sign_ups.setup().features.get(feature);
+        set.unwrap_or_else(|| self.auth.features.contains(&feature))
+    }
+
+    /// Whether `need` is there.
+    pub(crate) fn has(&self, need: Need) -> bool {
+        match need {
+            Need::Site => self.auth.ticket_key.is_some(),
+            Need::Mail => self.web_sign_ups.setup().proven,
+            Need::Api => self.api_on(),
+            Need::Feed => self.auth.api_feed.is_some(),
+            Need::Feature(other) => self.feature_on(other),
+        }
+    }
+
+    /// Whether `feature` works now: switched on, with all it needs.
+    pub(crate) fn feature_on(&self, feature: Feature) -> bool {
+        self.feature_switched(feature) && feature.needs().iter().all(|need| self.has(*need))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn switches_are_kept_and_read_back() {
+        let mut switches = Switches::default();
+        switches.set(Feature::Themes, true);
+        switches.set(Feature::Devices, false);
+        switches.set(Feature::Themes, false);
+        assert_eq!(switches.kept(), "devices=0 themes=0");
+        assert_eq!(Switches::read(&switches.kept()), switches);
+        assert_eq!(switches.get(Feature::BugReports), None);
+        assert_eq!(Switches::read("gone=1 themes=1").kept(), "themes=1");
+        assert_eq!(Switches::read(""), Switches::default());
+    }
+}

@@ -127,6 +127,21 @@ fn from_json(text: &str) -> rusqlite::Result<Vec<MovedStack>> {
     })
 }
 
+/// What [`entry_from_row`] reads.
+pub(crate) const ENTRY_COLUMNS: &str = "id, at, account_a, account_b, gave_a, gave_b";
+
+pub(crate) fn entry_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TradeEntry> {
+    Ok(TradeEntry {
+        id: row.get(0)?,
+        at: row.get::<_, Ts>(1)?.0,
+        between: [row.get(2)?, row.get(3)?],
+        gave: [
+            from_json(&row.get::<_, String>(4)?)?,
+            from_json(&row.get::<_, String>(5)?)?,
+        ],
+    })
+}
+
 /// Player trades; obtained from [`Store::trades`].
 pub struct Trades<'s> {
     pub(crate) store: &'s mut Store,
@@ -175,23 +190,13 @@ impl Trades<'_> {
     /// The last `limit` finished trades, newest first; with `account`, only those it was in.
     pub fn recent(&self, account: Option<AccountId>, limit: usize) -> Result<Vec<TradeEntry>> {
         let limit = i64::try_from(limit).unwrap_or(i64::MAX);
-        let mut statement = self.store.conn.prepare_cached(
-            "SELECT id, at, account_a, account_b, gave_a, gave_b FROM trade_log
+        let mut statement = self.store.conn.prepare_cached(&format!(
+            "SELECT {ENTRY_COLUMNS} FROM trade_log
              WHERE ?1 IS NULL OR account_a = ?1 OR account_b = ?1
-             ORDER BY id DESC LIMIT ?2",
-        )?;
+             ORDER BY id DESC LIMIT ?2"
+        ))?;
         let entries = statement
-            .query_map(params![account, limit], |row| {
-                Ok(TradeEntry {
-                    id: row.get(0)?,
-                    at: row.get::<_, Ts>(1)?.0,
-                    between: [row.get(2)?, row.get(3)?],
-                    gave: [
-                        from_json(&row.get::<_, String>(4)?)?,
-                        from_json(&row.get::<_, String>(5)?)?,
-                    ],
-                })
-            })?
+            .query_map(params![account, limit], entry_from_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
         Ok(entries)
     }

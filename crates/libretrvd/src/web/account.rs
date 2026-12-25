@@ -5,6 +5,7 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Instant;
 
+use libretrv_admin::Feature;
 use libretrv_admin::http::{Request, Response};
 use libretrv_store::auth::{AuthRefusal, Login, is_email};
 use libretrv_store::{
@@ -95,6 +96,7 @@ pub(super) fn done(word: &str, signed_in: bool) -> Notice {
         ("email", true) => "Your email address is changed.",
         ("everywhere", true) => "The game, your other browsers and your apps are signed out.",
         ("two-factor-off", true) => "2FA is off. Your password alone signs you in.",
+        ("appeal", true) => "Your appeal is sent.",
         ("privacy", true) => "What others see of you is saved.",
         ("device", true) => "That device is signed out.",
         ("withdrawn", true) => "That app can no longer read your data.",
@@ -174,6 +176,9 @@ pub(super) async fn view(shared: &Shared, visitor: &Visitor) -> Option<Overview>
     let now = tokio::time::Instant::now();
     view.proving = ups.addresses.address(&visitor.session.key(), now);
     view.two_factor_on = shared.two_factor_on();
+    view.features = (Feature::ALL.iter().copied())
+        .filter(|feature| shared.feature_on(*feature))
+        .collect();
     view.setting_up = ups.two_factor.being_set_up(&visitor.session.key());
     view.server.clone_from(&shared.auth.name);
     view.pages = shared.moderation.site().pages.written();
@@ -218,6 +223,7 @@ fn overview(
         pages: Vec::new(),
         server: String::new(),
         two_factor_on: false,
+        features: Vec::new(),
         two_factor: store.auth().two_factor(id)?,
         setting_up: None,
         approved: login.approved,
@@ -234,6 +240,7 @@ fn overview(
         apps: store.oauth().grants_of(id)?,
         shows: store.visibility().shows(id)?,
         sanctions,
+        appeals: store.appeals().of(id)?,
     })
 }
 
@@ -461,6 +468,17 @@ pub(super) async fn perform(
     path: &str,
     form: &Form,
 ) -> Result<Done, Refusal> {
+    let needs = match path {
+        "/name" => Some(Feature::NameChange),
+        "/data" => Some(Feature::DataDownload),
+        "/appeal" => Some(Feature::Appeals),
+        "/devices/end" => Some(Feature::Devices),
+        "/delete" | "/delete/code" => Some(Feature::AccountDeletion),
+        _ => None,
+    };
+    if needs.is_some_and(|feature| !shared.feature_on(feature)) {
+        return Err(Refusal::of_page(404, "This server has that switched off."));
+    }
     match path {
         "/signout-everywhere" => sign_out_everywhere(shared, visitor).await,
         "/password" => change_password(shared, web, client, visitor, form).await,
@@ -474,6 +492,7 @@ pub(super) async fn perform(
         "/delete" => delete(shared, web, client, visitor, form).await,
         "/delete/code" => mail_delete_code(shared, visitor).await,
         "/keep" => keep(shared, visitor).await,
+        "/appeal" => super::appeal::send(shared, web, client, visitor, form).await,
         "/two-factor" => two_factor::set_up(shared, web, client, visitor, form).await,
         "/two-factor/code" => two_factor::turn_on(shared, visitor, form).await,
         "/two-factor/recovery" => two_factor::recovery(shared, web, client, visitor, form).await,

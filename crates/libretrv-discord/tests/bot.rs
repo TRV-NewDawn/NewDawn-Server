@@ -687,7 +687,9 @@ fn the_commands_are_set_for_the_one_server() {
     let discord = StandIn::start(nothing);
     let trove = StandIn::start(nothing);
     let bot = bot(&discord, &trove, json!({}));
-    let commands = libretrv_discord::commands::described();
+    let commands = libretrv_discord::commands::described(
+        &libretrv_discord::commands::NAMES.map(str::to_owned),
+    );
     bot.discord.set_commands(&commands).unwrap();
     let set = &discord.got("PUT /applications/10/guilds/20/commands")[0];
     for command in set.json().as_array().unwrap() {

@@ -45,17 +45,24 @@ use crate::world::puppets::{PuppetError, PuppetSpec};
 use crate::world_threads::SEAT_WAIT;
 
 mod admins;
-mod api;
+pub(crate) mod api;
+mod app_requests;
+mod appeals;
 mod auth;
 mod backups;
+mod bugs;
+mod features;
 mod grants;
+mod history;
 mod moderation;
 pub(crate) mod mods;
+mod money;
 mod names;
 pub(crate) mod news;
 mod operations;
 mod renames;
 mod site;
+mod timeline;
 mod watch;
 
 /// How many matches `item.search` returns when it is not told (`libretrv_admin::ITEM_SEARCH_MAX`
@@ -1545,6 +1552,12 @@ impl Backend {
         actor: Actor,
         request: Request,
     ) -> Result<Value, AdminError> {
+        let stops = matches!(&request, Request::BenchSet(params) if params.players == 0);
+        if let Some(feature) = libretrv_admin::Feature::of_method(request.method())
+            && !stops
+        {
+            self.needs_feature(feature)?;
+        }
         match request {
             Request::Status => to_result(&self.status()),
             Request::ServerNet => to_result(&self.net()),
@@ -1616,6 +1629,7 @@ impl Backend {
                     account,
                     reason,
                     params.minutes,
+                    params.told,
                     None,
                 )
                 .await
@@ -1628,6 +1642,7 @@ impl Backend {
                     account,
                     reason,
                     params.minutes,
+                    None,
                     channel,
                 )
                 .await
@@ -1640,6 +1655,7 @@ impl Backend {
                     account,
                     reason,
                     params.minutes,
+                    params.told,
                     None,
                 )
                 .await
@@ -1672,6 +1688,14 @@ impl Backend {
                 Err(AdminError::internal("approvals.agree is the endpoint's"))
             }
             Request::ApprovalsRefuse(params) => self.approval_refused(actor, params).await,
+            Request::ApiRequests(params) => self.app_requests(params).await,
+            Request::ApiRequestAnswer(params) => self.answer_app_request(actor, params).await,
+            Request::ApiAppVerify(params) => self.verify_app(actor, params).await,
+            Request::AppealsList(params) => self.appeals(params).await,
+            Request::AppealsAnswer(params) => self.answer_appeal(actor, params).await,
+            Request::AccountTimeline(params) => self.timeline(params).await,
+            Request::AccountSignIns(params) => self.sign_ins(params).await,
+            Request::ServerHistory(params) => self.history(params).await,
             Request::SignupsNumbers => self.sign_up_numbers().await,
             Request::AccountAbout(params) => self.about(params).await,
             Request::ServerHealth(params) => {
@@ -1685,6 +1709,10 @@ impl Backend {
             Request::SessionKick(params) => self.kick(actor, params).await,
             Request::ReportsList(params) => self.reports(params).await,
             Request::ReportsResolve(params) => self.resolve(actor, params).await,
+            Request::BugsList(params) => self.bugs(params).await,
+            Request::BugsShow(params) => self.bug(params).await,
+            Request::BugsSet(params) => self.set_bug(actor, params).await,
+            Request::BugsDelete(params) => self.delete_bug(actor, params).await,
             Request::WatchList(params) => self.watch_list(params).await,
             Request::WatchShow(params) => self.watch_show(params).await,
             Request::WatchGains(params) => self.watch_gains(params).await,
@@ -1698,6 +1726,7 @@ impl Backend {
             Request::SitePages => self.site_pages(),
             Request::SiteTheme(params) => self.site_theme(actor, params).await,
             Request::SiteDiscordApp(params) => self.discord_app(actor, params).await,
+            Request::SiteNextBuild(params) => self.next_build(actor, params).await,
             Request::ModsBanned => self.banned_mods(),
             Request::ModsBan(params) => self.ban_mod(actor, params).await,
             Request::ModsAllow(params) => self.allow_mod(actor, params).await,
@@ -1714,6 +1743,8 @@ impl Backend {
             Request::AccountReclaimNames(params) => self.reclaim_names(actor, params).await,
             Request::AuthStatus => self.auth_status().await,
             Request::AuthSignup(params) => self.auth_signup(actor, params).await,
+            Request::FeatureList => self.feature_list(),
+            Request::FeatureSet(params) => self.feature_set(actor, params).await,
             Request::ApiStatus => self.api_status().await,
             Request::ApiSet(params) => self.api_set(actor, params).await,
             Request::ApiAppAdd(params) => self.api_app_add(actor, params).await,
@@ -2786,6 +2817,7 @@ impl Backend {
             Request::AccountRestore(params) => self.restore(actor, params).await,
             Request::AccountExport(params) => self.export(actor, params.account).await,
             Request::AccountDelete(params) => self.delete(actor, params).await,
+            Request::EconomyWatch(params) => self.money_watch(params).await,
             Request::EconomyFlow(params) => self.economy_flow(params).await,
             Request::TradeHistory(params) => self.trade_history(params).await,
             Request::ClaimsGrantAll(params) => self.grant_all(actor, params).await,

@@ -1,5 +1,6 @@
 //! The account page's devices and security history, and the page of a new device's mail.
 
+use libretrv_admin::Feature;
 use libretrv_admin::http::Response;
 use libretrv_store::{Event, EventKind};
 use time::OffsetDateTime;
@@ -45,15 +46,20 @@ pub(super) fn devices(view: &Overview, csrf: &str) -> String {
             when(device.since, view.now),
         )
     };
-    format!(
-        "<section id=\"devices\"><h2>Your devices</h2>\
-<p>These are signed in to your account. Signing out the game also ends it where it runs.</p>\
+    let list = match view.has(Feature::Devices) {
+        true => format!(
+            "<p>These are signed in to your account. Signing out the game also ends it where it runs.</p>\
 <table><thead><tr><th scope=\"col\">What</th><th scope=\"col\">Address</th><th scope=\"col\">Signed in</th>\
-<th scope=\"col\">Last used</th><th scope=\"col\">Sign out</th></tr></thead><tbody>{}</tbody></table>\
+<th scope=\"col\">Last used</th><th scope=\"col\">Sign out</th></tr></thead><tbody>{}</tbody></table>",
+            view.devices.iter().map(row).collect::<String>()
+        ),
+        false => String::new(),
+    };
+    format!(
+        "<section id=\"devices\"><h2>Your devices</h2>{list}\
 <form method=\"post\" action=\"/signout-everywhere\">{csrf}\
 <p class=\"hint\">Signing out everywhere logs you out of the game and every other browser, withdraws \
-your apps, and keeps this browser signed in.</p><button class=\"quiet\">Sign out everywhere</button></form></section>",
-        view.devices.iter().map(row).collect::<String>()
+your apps, and keeps this browser signed in.</p><button class=\"quiet\">Sign out everywhere</button></form></section>"
     )
 }
 
@@ -108,6 +114,7 @@ pub(in crate::web) fn says(event: &Event) -> String {
         EventKind::Denied
         | EventKind::PlayerReport
         | EventKind::CheatSignal
+        | EventKind::Appeal
         | EventKind::AppRequest
         | EventKind::RareDrop
         | EventKind::ContestWon

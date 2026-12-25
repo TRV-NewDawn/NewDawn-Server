@@ -1,6 +1,5 @@
 //! `/players`: finds the players who show their profile to anyone, and shows one.
 
-use libretrv_admin::ApiPart;
 use libretrv_admin::http::Response;
 use serde_json::Value;
 
@@ -66,7 +65,7 @@ pub(super) async fn page(ask: &Ask<'_>, name: &str) -> Result<Page, Response> {
         _ => refusal,
     };
     let player = ask.read(&["players", name], "").await.map_err(hidden)?;
-    let places = match ask.on(ApiPart::Boards) {
+    let places = match ask.on("/leaderboards") {
         true => {
             let read = ask.read(&["players", name, "boards"], "").await;
             Some(read.map_err(hidden)?)

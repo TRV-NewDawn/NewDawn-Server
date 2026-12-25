@@ -131,6 +131,7 @@ fn player_renames_downloads_and_erases_itself() {
         channel: None,
         reason: "zq",
         ends_at: None,
+        told: None,
     };
     store
         .moderation()

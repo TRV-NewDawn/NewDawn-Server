@@ -212,6 +212,7 @@ async fn queue_keeps_locked_and_banned_out() {
         account: AccountRef::Id(libretrv_admin::AccountId(2)),
         reason: "spam".to_owned(),
         minutes: None,
+        told: None,
     });
     let _: Sanctioned = admin.call_as(&ban).await.unwrap();
     drop(a);

@@ -682,6 +682,9 @@ async fn bench(
     let Some(players) = players else {
         return Reply::new("reported", bench_text(&shared.bench.show(None).await));
     };
+    if players > 0 && !shared.feature_on(libretrv_admin::Feature::LoadTest) {
+        return Reply::new("off", "The load test is off on this server.");
+    }
     let running = shared.bench.show(None).await.world.is_some();
     let here = shared.worlds.of_account(account);
     let world = here.map(|(_, instance)| instance.world.id);

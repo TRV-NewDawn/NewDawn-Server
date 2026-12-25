@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 197] = [
+pub const METHODS: [&str; 213] = [
     "status",
     "server.metrics",
     "server.net",
@@ -254,6 +254,8 @@ pub const METHODS: [&str; 197] = [
     "api.app_secret",
     "api.app_remove",
     "api.app_usage",
+    "feature.list",
+    "feature.set",
     "auth.sessions",
     "invite.create",
     "invite.list",
@@ -268,6 +270,10 @@ pub const METHODS: [&str; 197] = [
     "session.kick",
     "reports.list",
     "reports.resolve",
+    "bugs.list",
+    "bugs.show",
+    "bugs.set",
+    "bugs.delete",
     "watch.list",
     "watch.show",
     "watch.gains",
@@ -280,6 +286,7 @@ pub const METHODS: [&str; 197] = [
     "site.page_set",
     "site.theme",
     "site.discord_app",
+    "site.next_build",
     "mods.banned",
     "mods.ban",
     "mods.allow",
@@ -317,10 +324,20 @@ pub const METHODS: [&str; 197] = [
     "server.health",
     "account.about",
     "signups.numbers",
+    "server.history",
+    "account.timeline",
+    "account.sign_ins",
+    "appeals.list",
+    "appeals.answer",
+    "economy.watch",
+    "api.requests",
+    "api.request_answer",
+    "api.app_verify",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 30] = [
+const PARAMLESS: [&str; 31] = [
+    "feature.list",
     "mods.banned",
     "signups.numbers",
     "backups.list",
@@ -914,6 +931,14 @@ pub enum Request {
     /// returns [`AccountEmail`](crate::results::AccountEmail).
     #[serde(rename = "account.two_factor_off")]
     AccountTwoFactorOff(AccountParams),
+    /// `feature.list`: every feature, whether it is on and what it needs; returns
+    /// [`FeatureList`](crate::FeatureList).
+    #[serde(rename = "feature.list")]
+    FeatureList,
+    /// `feature.set`: switch features on or off, kept over trvd.yaml's `features`; returns
+    /// [`FeatureList`](crate::FeatureList).
+    #[serde(rename = "feature.set")]
+    FeatureSet(crate::FeatureSetParams),
     /// `api.status`: whether the HTTP API answers, its scopes and the registered apps; returns
     /// [`ApiStatus`](crate::ApiStatus).
     #[serde(rename = "api.status")]
@@ -1007,6 +1032,22 @@ pub enum Request {
     /// [`ReportInfo`](crate::results::ReportInfo).
     #[serde(rename = "reports.resolve")]
     ReportsResolve(ReportResolveParams),
+    /// `bugs.list`: list the bug reports that players sent from the launcher, open ones or all,
+    /// newest first, each by its first words; returns a list of
+    /// [`BugReport`](crate::results::BugReport).
+    #[serde(rename = "bugs.list")]
+    BugsList(BugsListParams),
+    /// `bugs.show`: show a bug report with its log and details; returns
+    /// [`BugReport`](crate::results::BugReport).
+    #[serde(rename = "bugs.show")]
+    BugsShow(BugParams),
+    /// `bugs.set`: say how a bug report stands, which its player sees in the launcher; returns
+    /// [`BugReport`](crate::results::BugReport).
+    #[serde(rename = "bugs.set")]
+    BugsSet(BugSetParams),
+    /// `bugs.delete`: delete a bug report; returns the open ones as `bugs.list` does.
+    #[serde(rename = "bugs.delete")]
+    BugsDelete(BugParams),
     /// `watch.list`: list the accounts whose player's client did what a fair one does not, or
     /// that share an address with a banned account, the strongest signals first; returns
     /// [`WatchList`](crate::results::WatchList).
@@ -1053,6 +1094,10 @@ pub enum Request {
     /// play here, or clear it; returns [`ServerState`](crate::results::ServerState).
     #[serde(rename = "site.discord_app")]
     SiteDiscordApp(DiscordAppParams),
+    /// `site.next_build`: name the build that players may download ahead, or clear it; returns
+    /// [`ServerState`](crate::results::ServerState).
+    #[serde(rename = "site.next_build")]
+    SiteNextBuild(NextBuildParams),
     /// `mods.banned`: the mods that the launcher keeps out of the game; returns
     /// [`BannedMods`](crate::results::BannedMods).
     #[serde(rename = "mods.banned")]
@@ -1146,6 +1191,42 @@ pub enum Request {
     /// [`CommandReply`](crate::results::CommandReply).
     #[serde(rename = "player.command")]
     PlayerCommand(PlayerCommandParams),
+    /// `server.history`: players, sign-ups, money and load over time; returns
+    /// [`ServerHistory`](crate::history::ServerHistory).
+    #[serde(rename = "server.history")]
+    ServerHistory(crate::history::HistoryParams),
+    /// `account.timeline`: what happened to an account, by time: sanctions, notes, reports, audit rows, trades and
+    /// events; returns [`Timeline`](crate::timeline::Timeline).
+    #[serde(rename = "account.timeline")]
+    AccountTimeline(crate::timeline::TimelineParams),
+    /// `account.sign_ins`: where and how the player of an account signed in, and what it changed of its security, by time;
+    /// returns [`Timeline`](crate::timeline::Timeline).
+    #[serde(rename = "account.sign_ins")]
+    AccountSignIns(crate::timeline::SignInsParams),
+    /// `appeals.list`: what banned players wrote about their bans; returns a list of
+    /// [`AppealInfo`](crate::appeals::AppealInfo).
+    #[serde(rename = "appeals.list")]
+    AppealsList(crate::appeals::AppealsListParams),
+    /// `appeals.answer`: reply to an appeal, which its player reads on the account page and by mail, and lift the ban or keep it;
+    /// returns [`AppealAnswered`](crate::appeals::AppealAnswered).
+    #[serde(rename = "appeals.answer")]
+    AppealsAnswer(crate::appeals::AppealAnswerParams),
+    /// `economy.watch`: where credits, cubits and flux came from and went over the last days, and the days on which
+    /// a source moved far more than usual; returns [`MoneyWatch`](crate::money::MoneyWatch).
+    #[serde(rename = "economy.watch")]
+    EconomyWatch(crate::money::MoneyWatchParams),
+    /// `api.requests`: the apps players asked for; returns a list of
+    /// [`AppRequestInfo`](crate::app_requests::AppRequestInfo).
+    #[serde(rename = "api.requests")]
+    ApiRequests(crate::app_requests::ApiRequestsParams),
+    /// `api.request_answer`: register the app a player asked for, or refuse it; returns
+    /// [`AppRequestInfo`](crate::app_requests::AppRequestInfo).
+    #[serde(rename = "api.request_answer")]
+    ApiRequestAnswer(crate::app_requests::ApiRequestAnswerParams),
+    /// `api.app_verify`: mark an app as one whose maker the admins know, or not; returns
+    /// [`ApiApp`](crate::ApiApp).
+    #[serde(rename = "api.app_verify")]
+    ApiAppVerify(crate::app_requests::ApiAppVerifyParams),
     /// `signups.numbers`: how many people signed up in each of the last weeks and how far they came;
     /// returns [`SignupNumbers`](crate::results::SignupNumbers).
     #[serde(rename = "signups.numbers")]
@@ -1429,6 +1510,10 @@ pub struct BanParams {
     /// Minutes it lasts, 1 to [`SANCTION_MINUTES_MAX`]; for good when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minutes: Option<u32>,
+    /// What the player reads of why on the account page, at most [`SANCTION_REASON_MAX`] characters; it is told of no
+    /// reason when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told: Option<String>,
 }
 
 /// A kind of chat a mute covers.
@@ -1528,6 +1613,60 @@ pub struct ReportResolveParams {
     pub id: u64,
     /// What came of it, at most [`SANCTION_REASON_MAX`] characters.
     pub outcome: String,
+}
+
+/// How a bug report stands.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum BugStateName {
+    /// Nobody dealt with it yet.
+    Open,
+    /// It is fixed.
+    Fixed,
+    /// Nothing will be done about it.
+    Closed,
+}
+
+impl BugStateName {
+    /// Its name, as written.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Fixed => "fixed",
+            Self::Closed => "closed",
+        }
+    }
+}
+
+/// Parameters of `bugs.list`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BugsListParams {
+    /// Fixed and closed ones too.
+    #[serde(default)]
+    pub all: bool,
+}
+
+/// Parameters of `bugs.show` and `bugs.delete`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BugParams {
+    /// The report's id (`bugs.list`).
+    pub id: u64,
+}
+
+/// Parameters of `bugs.set`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BugSetParams {
+    /// The report's id (`bugs.list`).
+    pub id: u64,
+    /// How it stands now.
+    pub state: BugStateName,
+    /// What the player reads about it, at most 300 characters; absent, none, and an
+    /// earlier answer goes.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub answer: Option<String>,
 }
 
 /// The most days a `watch` method looks back.
@@ -1653,6 +1792,15 @@ pub struct DiscordAppParams {
     /// The application's id, 15 to 20 digits; absent, the launcher offers no Discord status.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub app: Option<String>,
+}
+
+/// Parameters of `site.next_build`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NextBuildParams {
+    /// The build's name on the file host; absent, launchers download nothing ahead.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub build: Option<String>,
 }
 
 /// Parameters of `mods.ban`. At least one of `mod`, `sha256` and `path`; a mod is banned when it
@@ -3716,6 +3864,8 @@ impl Request {
             Self::AccountEmail(_) => "account.email",
             Self::AuthTwoFactor(_) => "auth.two_factor",
             Self::AccountTwoFactorOff(_) => "account.two_factor_off",
+            Self::FeatureList => "feature.list",
+            Self::FeatureSet(_) => "feature.set",
             Self::ApiStatus => "api.status",
             Self::ApiSet(_) => "api.set",
             Self::ApiAppAdd(_) => "api.app_add",
@@ -3739,6 +3889,10 @@ impl Request {
             Self::SessionKick(_) => "session.kick",
             Self::ReportsList(_) => "reports.list",
             Self::ReportsResolve(_) => "reports.resolve",
+            Self::BugsList(_) => "bugs.list",
+            Self::BugsShow(_) => "bugs.show",
+            Self::BugsSet(_) => "bugs.set",
+            Self::BugsDelete(_) => "bugs.delete",
             Self::WatchList(_) => "watch.list",
             Self::WatchShow(_) => "watch.show",
             Self::WatchGains(_) => "watch.gains",
@@ -3750,6 +3904,7 @@ impl Request {
             Self::SitePageSet(_) => "site.page_set",
             Self::SiteTheme(_) => "site.theme",
             Self::SiteDiscordApp(_) => "site.discord_app",
+            Self::SiteNextBuild(_) => "site.next_build",
             Self::ModsBanned => "mods.banned",
             Self::ModsBan(_) => "mods.ban",
             Self::ModsAllow(_) => "mods.allow",
@@ -3772,6 +3927,15 @@ impl Request {
             Self::AccessUndeny(_) => "access.undeny",
             Self::AccessDenied(_) => "access.denied",
             Self::PlayerCommand(_) => "player.command",
+            Self::ServerHistory(_) => "server.history",
+            Self::AccountTimeline(_) => "account.timeline",
+            Self::AccountSignIns(_) => "account.sign_ins",
+            Self::AppealsList(_) => "appeals.list",
+            Self::AppealsAnswer(_) => "appeals.answer",
+            Self::EconomyWatch(_) => "economy.watch",
+            Self::ApiRequests(_) => "api.requests",
+            Self::ApiRequestAnswer(_) => "api.request_answer",
+            Self::ApiAppVerify(_) => "api.app_verify",
             Self::SignupsNumbers => "signups.numbers",
             Self::AccountAbout(_) => "account.about",
             Self::ServerHealth(_) => "server.health",
@@ -3804,6 +3968,8 @@ impl Request {
             | Self::AccessDenied(_)
             | Self::AccountSanctions(_)
             | Self::ReportsList(_)
+            | Self::BugsList(_)
+            | Self::BugsShow(_)
             | Self::WatchList(_)
             | Self::WatchShow(_)
             | Self::WatchGains(_)
@@ -3852,6 +4018,7 @@ impl Request {
             | Self::ClubDetached
             | Self::AuthStatus
             | Self::ApiStatus
+            | Self::FeatureList
             | Self::ApiAppUsage(_)
             | Self::AccountEmail(_)
             | Self::AuthSessions(_)
@@ -3862,11 +4029,20 @@ impl Request {
             | Self::BackupsRead(_)
             | Self::ServerHealth(_)
             | Self::AccountAbout(_)
+            | Self::ServerHistory(_)
+            | Self::AccountTimeline(_)
+            | Self::AccountSignIns(_)
+            | Self::AppealsList(_)
+            | Self::EconomyWatch(_)
+            | Self::ApiRequests(_)
             | Self::SignupsNumbers
             | Self::InviteList => false,
             Self::ImportApply(params) => !params.dry_run,
             Self::GearRestat(params) => params.apply,
             Self::AccountAllow(_)
+            | Self::AppealsAnswer(_)
+            | Self::ApiRequestAnswer(_)
+            | Self::ApiAppVerify(_)
             | Self::AccountDeny(_)
             | Self::AccountAllowPending(_)
             | Self::AccountResetProfile(_)
@@ -3946,6 +4122,7 @@ impl Request {
             | Self::AuthTwoFactor(_)
             | Self::AccountTwoFactorOff(_)
             | Self::ApiSet(_)
+            | Self::FeatureSet(_)
             | Self::ApiAppAdd(_)
             | Self::ApiAppEdit(_)
             | Self::ApiAppSwitch(_)
@@ -3962,6 +4139,8 @@ impl Request {
             | Self::AccountUnmute(_)
             | Self::SessionKick(_)
             | Self::ReportsResolve(_)
+            | Self::BugsSet(_)
+            | Self::BugsDelete(_)
             | Self::WatchReview(_)
             | Self::ServerSay(_)
             | Self::ServerMotd(_)
@@ -3969,6 +4148,7 @@ impl Request {
             | Self::SitePageSet(_)
             | Self::SiteTheme(_)
             | Self::SiteDiscordApp(_)
+            | Self::SiteNextBuild(_)
             | Self::ModsBan(_)
             | Self::ModsAllow(_)
             | Self::NewsSave(_)
@@ -4010,6 +4190,25 @@ impl Request {
                 "days must be at least {RECLAIM_DAYS_MIN}"
             ))),
             Self::AccountBan(BanParams {
+                told: Some(told), ..
+            })
+            | Self::AccountTradeBlock(BanParams {
+                told: Some(told), ..
+            }) if check_reason("told", told).is_err() => check_reason("told", told),
+            Self::AppealsAnswer(params) => check_reply(&params.text),
+            Self::ApiRequestAnswer(crate::app_requests::ApiRequestAnswerParams {
+                text: Some(text),
+                ..
+            }) if text.trim().is_empty()
+                || text.chars().count() > crate::app_requests::REQUEST_REPLY_MAX
+                || text.chars().any(char::is_control) =>
+            {
+                Err(InvalidValue::new(format!(
+                    "a reply is 1 to {} characters, on one line",
+                    crate::app_requests::REQUEST_REPLY_MAX
+                )))
+            }
+            Self::AccountBan(BanParams {
                 reason, minutes, ..
             })
             | Self::AccountTradeBlock(BanParams {
@@ -4036,6 +4235,30 @@ impl Request {
                 InvalidValue::new("a command line starts with '!' (!help lists them)"),
             ),
             Self::ReportsResolve(params) => check_reason("outcome", &params.outcome),
+            Self::AccountTimeline(crate::timeline::TimelineParams {
+                limit: Some(limit), ..
+            })
+            | Self::AccountSignIns(crate::timeline::SignInsParams {
+                limit: Some(limit), ..
+            }) if !(1..=crate::timeline::TIMELINE_MAX).contains(limit) => Err(InvalidValue::new(
+                format!("limit must be 1 to {}", crate::timeline::TIMELINE_MAX),
+            )),
+            Self::EconomyWatch(params)
+                if !(1..=crate::money::MONEY_DAYS_MAX).contains(&params.days) =>
+            {
+                Err(InvalidValue::new(format!(
+                    "days must be 1 to {}",
+                    crate::money::MONEY_DAYS_MAX
+                )))
+            }
+            Self::ServerHistory(params)
+                if !(1..=crate::HISTORY_DAYS_MAX).contains(&params.days) =>
+            {
+                Err(InvalidValue::new(format!(
+                    "days must be 1 to {}",
+                    crate::HISTORY_DAYS_MAX
+                )))
+            }
             Self::AdminsSet(params) if params.name.is_none() && params.role.is_none() => {
                 Err(InvalidValue::new("admins.set takes a name or a role"))
             }
@@ -4488,6 +4711,18 @@ fn check_sanction(reason: &str, minutes: Option<u32>) -> Result<(), InvalidValue
         )),
         _ => Ok(()),
     }
+}
+
+/// Checks a reply: 1 to [`APPEAL_REPLY_MAX`](crate::appeals::APPEAL_REPLY_MAX) characters on any number of lines.
+fn check_reply(text: &str) -> Result<(), InvalidValue> {
+    let max = crate::appeals::APPEAL_REPLY_MAX;
+    let odd = |c: char| c.is_control() && !matches!(c, '\n' | '\r');
+    if text.trim().is_empty() || text.chars().count() > max || text.chars().any(odd) {
+        return Err(InvalidValue::new(format!(
+            "a reply must be 1 to {max} characters, without control characters but line ends"
+        )));
+    }
+    Ok(())
 }
 
 /// Checks a note: 1 to [`NOTE_TEXT_MAX`] characters, no control characters.
@@ -5415,6 +5650,14 @@ mod tests {
                 }),
                 json!({"method": "account.two_factor_off", "params": {"account": 3}}),
             ),
+            (Request::FeatureList, json!({"method": "feature.list"})),
+            (
+                Request::FeatureSet(crate::FeatureSetParams {
+                    on: true,
+                    features: vec![crate::Feature::Themes],
+                }),
+                json!({"method": "feature.set", "params": {"on": true, "features": ["themes"]}}),
+            ),
             (Request::ApiStatus, json!({"method": "api.status"})),
             (
                 Request::ApiSet(ApiSetParams {
@@ -5522,9 +5765,10 @@ mod tests {
                     account: AccountRef::Id(AccountId(3)),
                     reason: "spam".to_owned(),
                     minutes: Some(60),
+                    told: Some("Play fair.".to_owned()),
                 }),
-                json!({"method": "account.ban",
-                       "params": {"account": 3, "reason": "spam", "minutes": 60}}),
+                json!({"method": "account.ban", "params": {"account": 3, "reason": "spam", "minutes": 60,
+                       "told": "Play fair."}}),
             ),
             (
                 Request::AccountUnban(account(3)),
@@ -5566,6 +5810,27 @@ mod tests {
                     outcome: "muted".to_owned(),
                 }),
                 json!({"method": "reports.resolve", "params": {"id": 4, "outcome": "muted"}}),
+            ),
+            (
+                Request::BugsList(BugsListParams { all: true }),
+                json!({"method": "bugs.list", "params": {"all": true}}),
+            ),
+            (
+                Request::BugsShow(BugParams { id: 4 }),
+                json!({"method": "bugs.show", "params": {"id": 4}}),
+            ),
+            (
+                Request::BugsSet(BugSetParams {
+                    id: 4,
+                    state: BugStateName::Fixed,
+                    answer: Some("Thanks".to_owned()),
+                }),
+                json!({"method": "bugs.set",
+                       "params": {"id": 4, "state": "fixed", "answer": "Thanks"}}),
+            ),
+            (
+                Request::BugsDelete(BugParams { id: 4 }),
+                json!({"method": "bugs.delete", "params": {"id": 4}}),
             ),
             (
                 Request::WatchList(WatchListParams {
@@ -5633,6 +5898,12 @@ mod tests {
                     app: Some("123456789012345678".to_owned()),
                 }),
                 json!({"method": "site.discord_app", "params": {"app": "123456789012345678"}}),
+            ),
+            (
+                Request::SiteNextBuild(NextBuildParams {
+                    build: Some("LIVE-1".to_owned()),
+                }),
+                json!({"method": "site.next_build", "params": {"build": "LIVE-1"}}),
             ),
             (
                 Request::ModsBan(ModBanParams {
@@ -5716,6 +5987,7 @@ mod tests {
                     account: AccountRef::Id(AccountId(3)),
                     reason: "scam".to_owned(),
                     minutes: None,
+                    told: None,
                 }),
                 json!({"method": "account.trade_block", "params": {"account": 3, "reason": "scam"}}),
             ),
@@ -5749,6 +6021,62 @@ mod tests {
                     line: ChatText::new("!pickup").unwrap(),
                 }),
                 json!({"method": "player.command", "params": {"account": 3, "line": "!pickup"}}),
+            ),
+            (
+                Request::ServerHistory(crate::history::HistoryParams { days: 30 }),
+                json!({"method": "server.history", "params": {"days": 30}}),
+            ),
+            (
+                Request::AccountTimeline(crate::timeline::TimelineParams {
+                    account: AccountRef::Id(AccountId(3)),
+                    kinds: vec![crate::timeline::TimelineKind::Note],
+                    before: None,
+                    limit: None,
+                }),
+                json!({"method": "account.timeline", "params": {"account": 3, "kinds": ["note"]}}),
+            ),
+            (
+                Request::AccountSignIns(crate::timeline::SignInsParams {
+                    account: AccountRef::Id(AccountId(3)),
+                    before: None,
+                    limit: Some(20),
+                }),
+                json!({"method": "account.sign_ins", "params": {"account": 3, "limit": 20}}),
+            ),
+            (
+                Request::AppealsList(crate::appeals::AppealsListParams { all: true }),
+                json!({"method": "appeals.list", "params": {"all": true}}),
+            ),
+            (
+                Request::AppealsAnswer(crate::appeals::AppealAnswerParams {
+                    id: 4,
+                    text: "Play fair.".to_owned(),
+                    lift: true,
+                }),
+                json!({"method": "appeals.answer", "params": {"id": 4, "text": "Play fair.", "lift": true}}),
+            ),
+            (
+                Request::EconomyWatch(crate::money::MoneyWatchParams { days: 7 }),
+                json!({"method": "economy.watch", "params": {"days": 7}}),
+            ),
+            (
+                Request::ApiRequests(crate::app_requests::ApiRequestsParams { all: true }),
+                json!({"method": "api.requests", "params": {"all": true}}),
+            ),
+            (
+                Request::ApiRequestAnswer(crate::app_requests::ApiRequestAnswerParams {
+                    id: 2,
+                    approve: false,
+                    text: Some("Say more.".to_owned()),
+                }),
+                json!({"method": "api.request_answer", "params": {"id": 2, "approve": false, "text": "Say more."}}),
+            ),
+            (
+                Request::ApiAppVerify(crate::app_requests::ApiAppVerifyParams {
+                    id: 1,
+                    verified: true,
+                }),
+                json!({"method": "api.app_verify", "params": {"id": 1, "verified": true}}),
             ),
             (
                 Request::SignupsNumbers,
@@ -6062,6 +6390,8 @@ mod tests {
             "account.unmute",
             "session.kick",
             "reports.resolve",
+            "bugs.set",
+            "bugs.delete",
             "watch.review",
             "server.say",
             "server.motd",
@@ -6069,6 +6399,7 @@ mod tests {
             "site.page_set",
             "site.theme",
             "site.discord_app",
+            "site.next_build",
             "mods.ban",
             "mods.allow",
             "news.save",
@@ -6085,6 +6416,9 @@ mod tests {
             "access.deny",
             "access.undeny",
             "sanctions.lift",
+            "appeals.answer",
+            "api.request_answer",
+            "api.app_verify",
             "admins.add",
             "admins.set",
             "admins.remove",
@@ -6199,6 +6533,7 @@ mod tests {
                 account: AccountRef::Id(AccountId(1)),
                 reason: reason.to_owned(),
                 minutes,
+                told: None,
             })
             .validate()
         };

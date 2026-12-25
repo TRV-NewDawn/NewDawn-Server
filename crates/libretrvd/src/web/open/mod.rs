@@ -15,7 +15,7 @@ use std::net::IpAddr;
 use std::sync::Arc;
 use std::time::Duration;
 
-use libretrv_admin::ApiPart;
+use libretrv_admin::{ApiPart, Feature};
 use libretrv_admin::http::{Cache, Method, Request, Response};
 use libretrv_content::tables::ClubType;
 use libretrv_store::{AccountId, ClubId, Store, StoreError};
@@ -41,24 +41,26 @@ const FIRST: Duration = Duration::from_secs(60);
 
 const STYLE: &str = concat!(include_str!("../page.css"), include_str!("open.css"));
 
-/// The pages: the address each group starts at, its name, and the part of the API it shows. The news has none: it
+/// The pages: the address each group starts at, its name, its switch, and the part of the API it shows. The news has none: it
 /// is linked once there is any.
-const PAGES: [(&str, &str, Option<ApiPart>); 8] = [
-    ("/news", "News", None),
-    ("/events", "Events", Some(ApiPart::Events)),
-    ("/leaderboards", "Leaderboards", Some(ApiPart::Boards)),
-    ("/winners", "Winners", Some(ApiPart::Winners)),
-    ("/players", "Players", Some(ApiPart::Players)),
-    ("/clubs", "Clubs", Some(ApiPart::ClubList)),
-    ("/market", "Market", Some(ApiPart::Market)),
-    ("/status", "Status", Some(ApiPart::Status)),
+const PAGES: [(&str, &str, Feature, Option<ApiPart>); 8] = [
+    ("/news", "News", Feature::News, None),
+    ("/events", "Events", Feature::Calendar, Some(ApiPart::Events)),
+    ("/leaderboards", "Leaderboards", Feature::Leaderboards, Some(ApiPart::Boards)),
+    ("/winners", "Winners", Feature::Winners, Some(ApiPart::Winners)),
+    ("/players", "Players", Feature::Profiles, Some(ApiPart::Players)),
+    ("/clubs", "Clubs", Feature::ClubPages, Some(ApiPart::ClubList)),
+    ("/market", "Market", Feature::MarketPage, Some(ApiPart::Market)),
+    ("/status", "Status", Feature::StatusPage, Some(ApiPart::Status)),
 ];
 
 /// Whether the page that starts at `home` is on. All that belongs to it asks here: its links, its part of the API, what
 /// the launcher is told of it and what is kept for it.
 pub(super) fn shown(shared: &Shared, home: &str) -> bool {
     let page = PAGES.into_iter().find(|(path, ..)| *path == home);
-    page.is_some_and(|(.., part)| part.is_none_or(|part| part_on(shared, part)))
+    page.is_some_and(|(.., feature, part)| {
+        shared.feature_on(feature) && part.is_none_or(|part| part_on(shared, part))
+    })
 }
 
 fn part_on(shared: &Shared, part: ApiPart) -> bool {
@@ -131,14 +133,15 @@ impl Ask<'_> {
         read.ok_or_else(|| Response::text(400, "page is a number from 1"))
     }
 
-    fn on(&self, part: ApiPart) -> bool {
-        part_on(self.shared, part)
+    /// Whether the page at `home` is on.
+    fn on(&self, home: &str) -> bool {
+        shown(self.shared, home)
     }
 
     /// Those of the players and clubs numbered `ids` that have a page.
     async fn linked(&self, ids: Vec<i64>, clubs: bool) -> Result<HashSet<i64>, Response> {
         if clubs {
-            if !self.on(ApiPart::ClubList) {
+            if !self.on("/clubs") {
                 return Ok(HashSet::new());
             }
             let book = self.shared.clubs.read();
@@ -148,7 +151,7 @@ impl Ask<'_> {
             };
             return Ok(ids.into_iter().filter(world).collect());
         }
-        if !self.on(ApiPart::Players) {
+        if !self.on("/players") {
             return Ok(HashSet::new());
         }
         let backend = Backend::new(Arc::clone(self.shared));
@@ -240,7 +243,7 @@ pub(super) fn nav(shared: &Shared, here: Option<&str>) -> String {
     let news = !shared.moderation.site().news.is_empty();
     let on = |home: &str| shown(shared, home) && (home != "/news" || news);
     let pages = PAGES.into_iter().filter(|(home, ..)| on(home));
-    links(pages.map(|(path, name, _)| (path, name)), here)
+    links(pages.map(|(path, name, ..)| (path, name)), here)
 }
 
 fn links<'a>(pages: impl Iterator<Item = (&'a str, &'a str)>, here: Option<&str>) -> String {

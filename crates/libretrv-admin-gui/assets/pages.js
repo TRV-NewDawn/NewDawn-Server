@@ -1,4 +1,4 @@
-// The account web page's rules, privacy and terms, and what the launcher is told about mods and Discord.
+// The account web page's rules, privacy and terms, and what the launcher is told about mods, Discord and the next build.
 
 import { can, el, form, load, quick, read, refresh, section, table, when } from './ui.js';
 
@@ -96,7 +96,22 @@ export function discordApp() {
   return can('site.discord_app') && can('server.state') ? section({ title: 'Discord status', text: 'With this, players can choose in the launcher to show on Discord that they play here.' }, load(() => read('server.state'), discord)) : null;
 }
 
+function upcoming({ next_build: build }) {
+  return el('div', { class: 'described' },
+    form({
+      title: 'Save the build', method: 'site.next_build', submit: 'Save',
+      fields: [{ name: 'build', label: 'Build', value: build || undefined, max: 100, help: 'Its name on the file host, as trv-cdn list shows it. Add it there first.' }],
+      done: () => 'Launchers download it ahead from their next look at the server.', then: refresh,
+      extra: build ? quick({ title: 'Take it away', method: 'site.next_build', fixed: {}, done: () => 'Launchers download nothing ahead now.', then: refresh }) : null,
+    }));
+}
+
+export function nextBuild() {
+  return can('site.next_build') && can('server.state') ? section({ title: 'Next build', text: 'Launchers download this build ahead while their game is not running.' }, load(() => read('server.state'), upcoming)) : null;
+}
+
 export const pagePlaces = [
+  { title: 'Next build', words: 'update download ahead early launcher files', href: '#/access', method: 'site.next_build' },
   { title: 'Banned mods', words: 'mod tmod tpack file hash cheat block launcher', href: '#/access', method: 'mods.ban' },
   { title: 'Discord status', words: 'rich presence application launcher', href: '#/access', method: 'site.discord_app' },
   { title: 'News and patch notes', words: 'post announcement blog rss feed website launcher', href: '#/access', method: 'news.save' },

@@ -51,7 +51,9 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         Arc::clone(&trove),
         Arc::clone(&links),
     ));
-    discord.set_commands(&libretrv_discord::commands::described())?;
+    discord.set_commands(&libretrv_discord::commands::described(
+        &config.discord.commands,
+    ))?;
     info!("the slash commands are set");
 
     if let Some(alerts) = config.alerts {
