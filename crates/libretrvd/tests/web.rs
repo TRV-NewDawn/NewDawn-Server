@@ -951,7 +951,7 @@ async fn join_page_follows_the_switch() {
         assert!(front.body.contains(part), "{part}");
     }
     let policy = front.header("content-security-policy").unwrap();
-    assert!(policy.contains("img-src https:") && !policy.contains("script-src"));
+    assert!(policy.contains("img-src 'self' https:") && !policy.contains("script-src"));
 
     // Open: no code asked.
     switch(&harness, SignupMode::Open, false).await;
