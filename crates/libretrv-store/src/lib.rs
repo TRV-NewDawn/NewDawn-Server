@@ -274,6 +274,8 @@ impl Store {
 
     fn init(mut conn: Connection, options: StoreOptions) -> Result<Self> {
         conn.pragma_update(None, "synchronous", "NORMAL")?;
+        // A read-only container has no folder for the temporary files of a large delete.
+        conn.pragma_update(None, "temp_store", "MEMORY")?;
         conn.pragma_update(None, "journal_size_limit", WAL_KEPT)?;
         conn.pragma_update(None, "foreign_keys", "ON")?;
         let foreign_keys: bool = conn.pragma_query_value(None, "foreign_keys", |row| row.get(0))?;
