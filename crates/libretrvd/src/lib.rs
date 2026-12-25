@@ -17,6 +17,7 @@ pub(crate) mod delves;
 pub(crate) mod events;
 pub(crate) mod friends;
 pub(crate) mod health;
+pub(crate) mod history;
 pub(crate) mod identity;
 pub(crate) mod kx;
 pub mod logging;

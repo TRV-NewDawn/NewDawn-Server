@@ -117,6 +117,7 @@ mod encoding;
 mod error;
 pub mod events;
 pub mod friends;
+pub mod history;
 mod ids;
 pub mod import;
 pub mod items;
@@ -163,6 +164,7 @@ pub use cornerstones::{
 pub use error::{ErrorClass, Result, StoreError};
 pub use events::{Event, EventKind, EventPage, Events};
 pub use friends::{FriendRow, Friends, Relation, Removed};
+pub use history::{DayNumbers, HISTORY_DAYS, History, LoadStep, MoneyDay};
 pub use ids::{AccountId, AreaId, ClubId, ObjectId, WorldId};
 pub use import::{
     ApplyMode, ApplyOptions, ApplyReport, Import, ImportAction, ImportKind, ImportState,
@@ -436,6 +438,11 @@ impl Store {
     /// What happened on the server ([`events`]).
     pub fn events(&mut self) -> Events<'_> {
         Events { store: self }
+    }
+
+    /// Numbers over time ([`history`]).
+    pub fn history(&mut self) -> History<'_> {
+        History { store: self }
     }
 
     /// What strangers see of players ([`visibility`]).

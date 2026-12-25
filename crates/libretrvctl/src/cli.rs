@@ -313,6 +313,12 @@ pub enum Command {
 pub enum ServerCommand {
     /// Show how busy the world thread was since trvd started, and on what; it only reads.
     Metrics,
+    /// Show players, sign-ups, money and load day by day; it only reads.
+    History {
+        /// How many days back, today among them: 1 to 365.
+        #[arg(long, default_value_t = 30, value_parser = clap::value_parser!(u16).range(1..=365))]
+        days: u16,
+    },
     /// Read trvd.yaml and the data files of world.data_dir again. The keys that may change live
     /// take effect (access.allowed_cidrs, admin.chat_accounts, store.item_log_days,
     /// world.chaos_forge_event, world.data_dir). The others are listed as taking a restart. The

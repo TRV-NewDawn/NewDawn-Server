@@ -83,6 +83,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(59, "0059_public_api.sql"),
     migration!(60, "0060_events.sql"),
     migration!(61, "0061_known_devices.sql"),
+    migration!(62, "0062_history.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -224,10 +225,12 @@ mod tests {
                 "kept_sign_ins",
                 "known_devices",
                 "lb_state",
+                "load_samples",
                 "login_addresses",
                 "mails",
                 "market_listings",
                 "market_log",
+                "money_days",
                 "name_colours",
                 "oauth_app_days",
                 "oauth_apps",
@@ -237,6 +240,7 @@ mod tests {
                 "password_resets",
                 "past_names",
                 "placed_objects",
+                "player_days",
                 "player_metrics",
                 "profile_meta",
                 "profile_snapshots",

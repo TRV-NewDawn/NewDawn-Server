@@ -423,3 +423,30 @@ dialog::backdrop { background: rgb(8 20 15 / .55); }
   .lamp, .tag, .plate, button { border: 1px solid; }
   [aria-current="page"] { outline: 2px solid; }
 }
+
+/* Charts */
+:root { --chart-0: #0f8a63; --chart-1: #b85a14; }
+@media (prefers-color-scheme: dark) { :root { --chart-0: #1fa07a; --chart-1: #d4752a; } }
+.charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; align-items: start; }
+.chart { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
+.charts + .hint { margin-top: 12px; }
+.chart-read { display: flex; flex-wrap: wrap; gap: 2px 16px; font-size: 14px; color: var(--ink-2); }
+.chart-time { min-width: 100px; }
+.chart-value { display: inline-flex; align-items: center; gap: 6px; }
+.chart-read strong { color: var(--ink); }
+.plot { min-height: 190px; touch-action: pan-y; }
+.plot svg { display: block; }
+.plot text { fill: var(--ink-2); font-size: 12px; }
+.plot .grid { stroke: var(--line); }
+.plot .base, .plot .hair { stroke: var(--line-2); }
+.plot .line, .key path { fill: none; stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.plot .line.s0, .key.s0 path { stroke: var(--chart-0); }
+.plot .line.s1, .key.s1 path { stroke: var(--chart-1); stroke-dasharray: 5 4; }
+.plot .dot { stroke: var(--panel); stroke-width: 2; }
+.plot .dot.s0 { fill: var(--chart-0); }
+.plot .dot.s1 { fill: var(--chart-1); }
+@media (forced-colors: active) {
+  .plot text { fill: CanvasText; }
+  .plot .line, .key path { stroke: CanvasText; }
+  .plot .dot { fill: CanvasText; }
+}

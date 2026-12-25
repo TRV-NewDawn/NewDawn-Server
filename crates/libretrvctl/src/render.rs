@@ -2833,6 +2833,49 @@ pub(crate) fn sign_ups(
     )
 }
 
+/// `server history`: a line a day.
+pub(crate) fn history(
+    out: &mut dyn Write,
+    history: &libretrv_admin::history::ServerHistory,
+) -> io::Result<()> {
+    let mut table = Table::new([
+        "DAY",
+        "SIGN-UPS",
+        "PLAYERS",
+        "RETURNING",
+        "MOST AT ONCE",
+        "BUSY MAX",
+        "CREDITS",
+        "CUBITS",
+        "FLUX",
+    ])
+    .right_aligned(&[1, 2, 3, 4, 5, 6, 7, 8]);
+    for day in &history.days {
+        let steps = || {
+            let at = history.load.iter();
+            at.filter(|step| step.at.to_string().starts_with(&day.day))
+        };
+        let money = |currency: &str| {
+            let mut rows = history.money.iter();
+            let row = rows.find(|row| row.day == day.day && row.currency == currency);
+            or_dash(row.map(|row| format!("+{} -{}", row.came, row.went)))
+        };
+        let busy = steps().map(|step| step.busy_max).reduce(f64::max);
+        table.row([
+            day.day.clone(),
+            day.sign_ups.to_string(),
+            or_dash(day.players),
+            or_dash(day.returning),
+            or_dash(steps().map(|step| step.players_max).max()),
+            or_dash(busy.map(|busy| format!("{busy:.1}%"))),
+            money("credits"),
+            money("cubits"),
+            money("flux"),
+        ]);
+    }
+    table.write(out)
+}
+
 /// `account about`.
 pub(crate) fn about(
     out: &mut dyn Write,

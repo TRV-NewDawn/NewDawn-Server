@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 194] = [
+pub const METHODS: [&str; 195] = [
     "status",
     "server.metrics",
     "server.net",
@@ -314,6 +314,7 @@ pub const METHODS: [&str; 194] = [
     "server.health",
     "account.about",
     "signups.numbers",
+    "server.history",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
@@ -1131,6 +1132,10 @@ pub enum Request {
     /// [`CommandReply`](crate::results::CommandReply).
     #[serde(rename = "player.command")]
     PlayerCommand(PlayerCommandParams),
+    /// `server.history`: players, sign-ups, money and load over time; returns
+    /// [`ServerHistory`](crate::history::ServerHistory).
+    #[serde(rename = "server.history")]
+    ServerHistory(crate::history::HistoryParams),
     /// `signups.numbers`: how many people signed up in each of the last weeks and how far they came;
     /// returns [`SignupNumbers`](crate::results::SignupNumbers).
     #[serde(rename = "signups.numbers")]
@@ -3730,6 +3735,7 @@ impl Request {
             Self::AccessUndeny(_) => "access.undeny",
             Self::AccessDenied(_) => "access.denied",
             Self::PlayerCommand(_) => "player.command",
+            Self::ServerHistory(_) => "server.history",
             Self::SignupsNumbers => "signups.numbers",
             Self::AccountAbout(_) => "account.about",
             Self::ServerHealth(_) => "server.health",
@@ -3819,6 +3825,7 @@ impl Request {
             | Self::BackupsRead(_)
             | Self::ServerHealth(_)
             | Self::AccountAbout(_)
+            | Self::ServerHistory(_)
             | Self::SignupsNumbers
             | Self::InviteList => false,
             Self::ImportApply(params) => !params.dry_run,
@@ -3991,6 +3998,14 @@ impl Request {
                 InvalidValue::new("a command line starts with '!' (!help lists them)"),
             ),
             Self::ReportsResolve(params) => check_reason("outcome", &params.outcome),
+            Self::ServerHistory(params)
+                if !(1..=crate::HISTORY_DAYS_MAX).contains(&params.days) =>
+            {
+                Err(InvalidValue::new(format!(
+                    "days must be 1 to {}",
+                    crate::HISTORY_DAYS_MAX
+                )))
+            }
             Self::AdminsSet(params) if params.name.is_none() && params.role.is_none() => {
                 Err(InvalidValue::new("admins.set takes a name or a role"))
             }
@@ -5689,6 +5704,10 @@ mod tests {
                     line: ChatText::new("!pickup").unwrap(),
                 }),
                 json!({"method": "player.command", "params": {"account": 3, "line": "!pickup"}}),
+            ),
+            (
+                Request::ServerHistory(crate::history::HistoryParams { days: 30 }),
+                json!({"method": "server.history", "params": {"days": 30}}),
             ),
             (
                 Request::SignupsNumbers,

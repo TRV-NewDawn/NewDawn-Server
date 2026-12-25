@@ -49,6 +49,7 @@ mod api;
 mod auth;
 mod backups;
 mod grants;
+mod history;
 mod moderation;
 pub(crate) mod mods;
 mod names;
@@ -1671,6 +1672,7 @@ impl Backend {
                 Err(AdminError::internal("approvals.agree is the endpoint's"))
             }
             Request::ApprovalsRefuse(params) => self.approval_refused(actor, params).await,
+            Request::ServerHistory(params) => self.history(params).await,
             Request::SignupsNumbers => self.sign_up_numbers().await,
             Request::AccountAbout(params) => self.about(params).await,
             Request::ServerHealth(params) => {

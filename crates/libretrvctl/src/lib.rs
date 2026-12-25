@@ -699,6 +699,9 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
     };
     Ok(match verb {
         ServerCommand::Metrics => Request::ServerMetrics,
+        ServerCommand::History { days } => {
+            Request::ServerHistory(libretrv_admin::HistoryParams { days })
+        }
         ServerCommand::Reload => Request::ServerReload,
         ServerCommand::State => Request::ServerState,
         ServerCommand::Say { text, world } => Request::ServerSay(ServerSayParams { text, world }),
@@ -2303,6 +2306,7 @@ fn print_result(
             show(out, err, value, render::banned_mods)
         }
         Request::ServerBackup => show(out, err, value, render::backup),
+        Request::ServerHistory(_) => show(out, err, value, render::history),
         Request::SignupsNumbers => show(out, err, value, render::sign_ups),
         Request::AccountAbout(_) => show(out, err, value, render::about),
         Request::ServerHealth(_) => show(out, err, value, render::health),

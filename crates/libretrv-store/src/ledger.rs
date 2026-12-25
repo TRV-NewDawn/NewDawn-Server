@@ -80,9 +80,12 @@ pub(crate) fn note(
     let mut insert = conn.prepare_cached(
         "INSERT INTO item_ledger (account_id, at, prefab, delta, source) VALUES (?1, ?2, ?3, ?4, ?5)",
     )?;
-    let at = Ts(ts::now());
+    let now = ts::now();
     for (prefab, delta) in net.iter().filter(|(_, delta)| **delta != 0) {
-        insert.execute(params![account, at, prefab, delta, source.as_str()])?;
+        insert.execute(params![account, Ts(now), prefab, delta, source.as_str()])?;
+        if prefab == crate::history::FLUX_PREFAB {
+            crate::history::money_moved(conn, account, now, ("FLUX", *delta), source.as_str())?;
+        }
     }
     Ok(())
 }

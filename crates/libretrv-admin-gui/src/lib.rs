@@ -25,9 +25,10 @@ use libretrv_admin::http::{self, Method, Response};
 
 const INDEX_HTML: &str = include_str!("../assets/index.html");
 /// The page's scripts by path: the shell, its kit and one module per area.
-const SCRIPTS: [(&str, &str); 15] = [
+const SCRIPTS: [(&str, &str); 16] = [
     ("/admins.js", include_str!("../assets/admins.js")),
     ("/app.js", include_str!("../assets/app.js")),
+    ("/chart.js", include_str!("../assets/chart.js")),
     ("/ui.js", include_str!("../assets/ui.js")),
     ("/overview.js", include_str!("../assets/overview.js")),
     ("/players.js", include_str!("../assets/players.js")),
@@ -480,6 +481,8 @@ mod tests {
             .into_iter()
             .chain(SCRIPTS)
         {
+            // The name of SVG's namespace, which nothing loads.
+            let text = text.replace("'http://www.w3.org/2000/svg'", "");
             for needle in ["http:", "https:", "//cdn", "@import", "url("] {
                 assert!(!text.contains(needle), "{name} holds {needle}");
             }
