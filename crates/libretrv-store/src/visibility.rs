@@ -307,6 +307,7 @@ mod tests {
             channel: None,
             reason: "zq",
             ends_at: None,
+            told: None,
         };
         (store.moderation().sanction(admin(), banned, &ban)).unwrap();
         assert_eq!(shown(&mut store), [(7, 3, one), (8, 1, one)]);
