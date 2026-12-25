@@ -399,6 +399,47 @@ fn mob_falls_off_ledge() {
     assert!((later[1] - 80.0).abs() < 1e-4 && later[0] > landed[0][0]);
 }
 
+/// An island whose top is at y 85 west of x 3, with nothing under it or beside it.
+struct Island;
+
+impl Terrain for Island {
+    fn solid(&self, [x, y, _]: [i32; 3]) -> bool {
+        y < 0 || (x < 3 && (80..85).contains(&y))
+    }
+
+    fn bottomless(&self) -> bool {
+        true
+    }
+}
+
+/// A mob that walked off an island, and a boss that ran off it after its target, fall out of the
+/// world, and what they leave lies where they were born.
+#[test]
+fn mob_off_an_island_falls_out() {
+    let start = Instant::now();
+    let at = [1.5, 85.0, 0.5];
+    let mut walker = brain(at, start);
+    walk_east(&mut walker, start);
+    let mut boss = boss(at, start);
+    let away = [(PLAYER, [12.5, 85.0, 0.5])];
+    run_on(&mut boss, start, 2.0, &away, &Island);
+    for (mob, from, players) in [
+        (&mut walker, start, &[][..]),
+        (&mut boss, start + TICK * 50, &away[..]),
+    ] {
+        let mut now = from;
+        let told = std::iter::repeat_with(|| {
+            now += TICK;
+            mob.think(now, players, &Island)
+        });
+        let ticks = told.take(300).take_while(|acts| !acts.contains(&Act::Fell));
+        assert!(ticks.count() < 300, "it reaches the bottom");
+        assert!(mob.position(now)[1] < 1.0);
+        mob.die(now);
+        assert_eq!(mob.leaves_at(now), at);
+    }
+}
+
 #[test]
 fn mob_climbs_and_descends_steps() {
     let start = Instant::now();

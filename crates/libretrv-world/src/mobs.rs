@@ -1890,6 +1890,10 @@ pub(crate) enum Act {
     Home,
     /// The cooldown of its drawn ability in `slot` ended ([`Drawing::cooling`]).
     Cooled { slot: u8 },
+    /// It fell out of a world with nothing below it: its death ([`Sim::mob_falls`]).
+    ///
+    /// [`Sim::mob_falls`]: crate::instance::Sim::mob_falls
+    Fell,
 }
 
 impl Act {
@@ -2051,6 +2055,10 @@ fn course_clear(from: [f32; 3], to: [f32; 3], bounds: [f32; 3], terrain: &impl T
 pub(crate) struct Brain {
     /// The centre of its home block, at its floor.
     home: [f32; 3],
+    /// Where it was born, whatever its home is since.
+    born: [f32; 3],
+    /// Whether it fell out of the world ([`Act::Fell`]).
+    fallen: bool,
     /// Where it was at `since`, and how it has moved since.
     origin: [f32; 3],
     velocity: [f32; 3],
@@ -2230,6 +2238,8 @@ impl Brain {
         let turn_word = seed.turn_word();
         Self {
             home: position,
+            born: position,
+            fallen: false,
             origin: position,
             velocity: [0.0; 3],
             since: now,
@@ -2946,6 +2956,16 @@ impl Brain {
         provoked
     }
 
+    /// Where what the dead mob leaves lies at `now`, its loot and its dungeon's chest: where it is,
+    /// or where it was born when it fell to where no player gets.
+    pub(crate) fn leaves_at(&self, now: Instant) -> [f32; 3] {
+        if self.fallen {
+            self.born
+        } else {
+            self.position(now)
+        }
+    }
+
     /// A hit killed the mob at `now` (`Sim::mob_dies` calls it): it stops where it is.
     pub(crate) fn die(&mut self, now: Instant) {
         debug_assert!(!self.dead(), "a dead mob died again");
@@ -3028,6 +3048,11 @@ impl Brain {
             self.take(now, here, taunter);
             self.swing = None;
             acts.push(Act::State(MobState::Chase { target: taunter }));
+        }
+        if self.fell_out(here, terrain) {
+            self.fallen = true;
+            acts.push(Act::Fell);
+            return acts;
         }
         match self.state {
             State::Dead => return acts,
@@ -3146,6 +3171,18 @@ impl Brain {
             self.follow_position(now, &mut acts);
         }
         acts
+    }
+
+    /// Whether it lies `here` under a world with nothing below it; never one that follows its
+    /// owner, which leads it back.
+    fn fell_out(&self, here: [f32; 3], terrain: &impl Terrain) -> bool {
+        self.grounded
+            && here[1] < 1.0
+            && self.leader.is_none()
+            && self.drive.is_none()
+            && !self.leaping
+            && !self.dead()
+            && terrain.bottomless()
     }
 
     /// Sends its position again once its AI's `transform_period` has passed since the last time,
@@ -3344,6 +3381,17 @@ impl Brain {
     /// The target it may take at `now`, offered at this tick ([`Brain::offer`]).
     pub(crate) fn aggro(&self, now: Instant) -> Option<EntityId> {
         self.pick.filter(|&(at, _)| at == now)?.1
+    }
+
+    /// Whom its [`Brain::think`] at `now` may look up among its players, unless it is a turret or a
+    /// critter, which search them: its target, its pick, and whom its swing or move under way is
+    /// on.
+    pub(crate) fn asks(&self, now: Instant) -> impl Iterator<Item = EntityId> + use<> {
+        let swung = self.swing.map(|(_, on)| on);
+        let moved = self.boss_swing.map(|(_, on, _)| on);
+        [self.target(), self.aggro(now), swung, moved]
+            .into_iter()
+            .flatten()
     }
 
     /// Whether it was offered a pick at `now`, none where its walk waited: it looks again at the

@@ -171,14 +171,26 @@ fn listing_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Listing> {
 }
 
 /// The open listings a [`Query`] finds, its parameters ?1 to ?5 (shown before, now, viewer,
-/// currency, items as a JSON array), each with the place of its prefab among the items as
-/// `named.rank` (`NULL` with no items).
-const FOUND: &str =
-    "LEFT JOIN (SELECT value AS item, min(key) AS rank FROM json_each(?5) GROUP BY value)
-         AS named ON named.item = prefab
-     WHERE state = 'open' AND listed_at <= ?1 AND ends_at > ?2 AND account_id <> ?3
-       AND (?4 IS NULL OR currency = ?4)
-       AND (?5 = '[]' OR named.rank IS NOT NULL)";
+/// currency, items as a JSON array), and the order they go in. With items, each item's listings are
+/// looked up by the index, in the items' order; with none, every open listing is read in the
+/// index's own order, so that a search stops at its limit.
+fn found_by(items: &[String]) -> (&'static str, &'static str) {
+    if items.is_empty() {
+        let from = "FROM market_listings
+             WHERE state = 'open' AND listed_at <= ?1 AND ends_at > ?2 AND account_id <> ?3
+               AND (?4 IS NULL OR currency = ?4) AND ?5 = '[]'";
+        return (from, "ORDER BY prefab, price * 1.0 / count, listed_at, id");
+    }
+    let from =
+        "FROM (SELECT value AS item, min(key) AS rank FROM json_each(?5) GROUP BY value) AS named
+             CROSS JOIN market_listings ON prefab = named.item
+             WHERE state = 'open' AND listed_at <= ?1 AND ends_at > ?2 AND account_id <> ?3
+               AND (?4 IS NULL OR currency = ?4)";
+    (
+        from,
+        "ORDER BY named.rank, price * 1.0 / count, listed_at, id",
+    )
+}
 
 fn get(conn: &Connection, id: &str) -> Result<Option<Listing>> {
     let sql = format!("SELECT {COLUMNS} FROM market_listings WHERE id = ?1");
@@ -265,6 +277,75 @@ pub(crate) fn seller_json(conn: &Connection, account: AccountId) -> Result<Value
     Ok(Value::Array(rows.collect()))
 }
 
+/// Puts back `listings`, those of a snapshot of `account` ([`seller_json`]), in place of the ones
+/// it has. One open in the snapshot and bought since comes back sold, as its buyer has the stack.
+pub(crate) fn restore(conn: &Connection, account: AccountId, listings: &[Value]) -> Result<()> {
+    conn.execute(
+        "DELETE FROM market_listings WHERE account_id = ?1",
+        [account],
+    )?;
+    for listing in listings {
+        let id = listing["id"].as_str();
+        let state = listing["state"].as_str();
+        let sold = match state {
+            Some("open") => sale(conn, account, id)?,
+            _ => None,
+        };
+        let (state, buyer, sold_at, owed) = match sold {
+            Some((buyer, at, owed)) => (Some("sold"), Some(buyer), Some(at), Some(owed)),
+            None => (
+                state,
+                listing["buyer"].as_i64(),
+                listing["sold_at"].as_i64(),
+                listing["owed"].as_i64(),
+            ),
+        };
+        conn.execute(
+            &format!("INSERT INTO market_listings ({COLUMNS}) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15)"),
+            params![
+                id,
+                account,
+                listing["slot"].as_i64(),
+                listing["prefab"].as_str(),
+                listing["count"].as_i64(),
+                json_param(listing.get("data").filter(|data| !data.is_null())),
+                listing["currency"].as_str(),
+                listing["price"].as_i64(),
+                listing["fee"].as_i64(),
+                listing["listed_at"].as_i64(),
+                listing["ends_at"].as_i64(),
+                state,
+                buyer,
+                sold_at,
+                owed,
+            ],
+        )?;
+    }
+    Ok(())
+}
+
+/// The sale of `account`'s listing `id`, if it was bought: the buyer, when (Unix milliseconds) and
+/// what it owes, which its claim logged or else a later snapshot holds.
+fn sale(
+    conn: &Connection,
+    account: AccountId,
+    id: Option<&str>,
+) -> Result<Option<(i64, i64, i64)>> {
+    let sql = "SELECT account_id, at, coalesce(
+            (SELECT flux FROM market_log WHERE listing = ?1 AND event = 'claimed' LIMIT 1),
+            (SELECT l.value ->> 'owed'
+             FROM profile_snapshots s, json_each(s.snapshot_json, '$.market_listings') l
+             WHERE s.account_id = ?2 AND l.value ->> 'id' = ?1 AND l.value ->> 'state' = 'sold'
+             LIMIT 1),
+            0)
+        FROM market_log WHERE listing = ?1 AND event = 'sold' LIMIT 1";
+    let row = |row: &rusqlite::Row<'_>| {
+        let Ts(at) = row.get(1)?;
+        Ok((row.get(0)?, at.unix_timestamp() * 1000, row.get(2)?))
+    };
+    Ok(conn.query_row(sql, params![id, account], row).optional()?)
+}
+
 fn of_seller(conn: &Connection, account: AccountId) -> Result<Vec<Listing>> {
     let sql = format!("SELECT {COLUMNS} FROM market_listings WHERE account_id = ?1 ORDER BY slot");
     let rows = conn
@@ -295,11 +376,8 @@ impl Market<'_> {
     pub fn search(&self, query: &Query<'_>) -> Result<Vec<Listing>> {
         let items = Value::from(query.items.to_vec()).to_string();
         let limit = i64::try_from(query.limit).unwrap_or(i64::MAX);
-        let sql = format!(
-            "SELECT {COLUMNS} FROM market_listings {FOUND}
-             ORDER BY named.rank, prefab, price * 1.0 / count, listed_at, id
-             LIMIT ?6"
-        );
+        let (from, order) = found_by(query.items);
+        let sql = format!("SELECT {COLUMNS} {from} {order} LIMIT ?6");
         let rows = self
             .store
             .conn
@@ -323,10 +401,10 @@ impl Market<'_> {
     /// lowest, mean and highest price per item; `None` when it finds none.
     pub fn prices(&self, query: &Query<'_>) -> Result<Option<(u32, [f64; 3])>> {
         let items = Value::from(query.items.to_vec()).to_string();
+        let (from, _) = found_by(query.items);
         let sql = format!(
             "SELECT count(*), min(price * 1.0 / count), avg(price * 1.0 / count),
-                    max(price * 1.0 / count)
-             FROM market_listings {FOUND}"
+                    max(price * 1.0 / count) {from}"
         );
         let (found, low, mean, high) = self.store.conn.prepare_cached(&sql)?.query_row(
             params![

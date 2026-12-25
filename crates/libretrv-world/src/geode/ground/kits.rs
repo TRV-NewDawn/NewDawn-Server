@@ -10,6 +10,7 @@ use std::path::Path;
 use std::sync::Arc;
 
 use libretrv_content::blueprint::{self, Blueprint};
+use libretrv_content::share::share_out;
 
 use super::CaveData;
 use crate::delves::ground::templates::{Class, EDGE, Face, Grid, Template};
@@ -37,16 +38,19 @@ pub struct Kit {
     /// Its cells in the slot frame, its marker cells by code in [`Template::anchors`].
     pub template: Template,
     /// Its cave air: the empty cells with a room-kind cell below and above in their column.
-    air: Vec<u64>,
-    /// The cells within the ore reach of its air.
-    near: Vec<u64>,
+    air: Box<[u64]>,
+    /// How far from its air an ore reaches, in cells.
+    reach: i32,
     /// Air cells on a floor (span bottoms, tag 6).
-    pub floors: Vec<[i32; 3]>,
+    pub floors: Box<[Spot]>,
     /// Air cells under a ceiling (span tops, tag 7).
-    pub ceilings: Vec<[i32; 3]>,
+    pub ceilings: Box<[Spot]>,
     /// Air cells beside a wall (horizontal span ends, tag 8), and the face they look out of.
-    pub walls: Vec<([i32; 3], Face)>,
+    pub walls: Box<[(Spot, Face)]>,
 }
+
+/// A cell of the slot frame (0 to 63) in a byte an axis: the kits hold two million.
+pub type Spot = [u8; 3];
 
 impl std::fmt::Debug for Kit {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
@@ -85,7 +89,6 @@ impl Kit {
         let [sx, sy, sz] = data.kits.shift;
         let mut grid = Grid::new();
         let mut anchors = Vec::new();
-        let mut written = std::collections::HashSet::new();
         for voxel in &file.voxels {
             let p = [voxel.pos[0] + sx, voxel.pos[1] + sy, voxel.pos[2] + sz];
             if p.iter().any(|v| !(-1..=EDGE).contains(v)) {
@@ -101,11 +104,10 @@ impl Kit {
             }
             let word = u32::from_be_bytes([voxel.flags, c.r, c.g, c.b]);
             grid.set(p, Some((voxel.block_type, word)));
-            written.insert(p);
         }
         for entity in &file.entities {
             let p = [entity.pos[0] + sx, entity.pos[1] + sy, entity.pos[2] + sz];
-            if written.contains(&p) {
+            if grid.get(p).is_some() {
                 grid.bodies.insert(p, Arc::from(entity.data.as_slice()));
             }
         }
@@ -117,18 +119,18 @@ impl Kit {
             name: name.to_owned(),
             faces,
             template,
-            air: Vec::new(),
-            near: Vec::new(),
-            floors: Vec::new(),
-            ceilings: Vec::new(),
-            walls: Vec::new(),
+            air: Box::default(),
+            reach: data.ore.near_air,
+            floors: Box::default(),
+            ceilings: Box::default(),
+            walls: Box::default(),
         };
-        kit.survey(&data.blocks.room_kinds, data.ore.near_air);
+        kit.survey(&data.blocks.room_kinds);
         Ok(kit)
     }
 
-    /// The kit's air, its ore reach and its span ends.
-    fn survey(&mut self, room: &[u16], reach: i32) {
+    /// The kit's air and its span ends.
+    fn survey(&mut self, room: &[u16]) {
         let rock = |p: [i32; 3]| {
             self.template
                 .cell(p)
@@ -151,30 +153,8 @@ impl Kit {
                 }
             }
         }
-        // The reach: the air grown `reach` cells along x (a word is a row of x), then z (the next
-        // words), then y (64 words on): a Chebyshev ball.
-        let mut near = air.clone();
-        for step in [0usize, 1, EDGE as usize] {
-            let grown: Vec<u64> = (0..words)
-                .map(|i| {
-                    (1..=reach as usize).fold(near[i], |acc, d| {
-                        if step == 0 {
-                            acc | near[i] << d | near[i] >> d
-                        } else {
-                            // Rows past the slot's z or y edge are none.
-                            let row = |j: Option<usize>| {
-                                j.filter(|&j| j < words && (step != 1 || j / 64 == i / 64))
-                                    .map_or(0, |j| near[j])
-                            };
-                            acc | row(i.checked_sub(d * step)) | row(Some(i + d * step))
-                        }
-                    })
-                })
-                .collect();
-            near = grown;
-        }
-        self.air = air;
-        self.near = near;
+        self.air = air.into_boxed_slice();
+        let (mut floors, mut ceilings, mut walls) = (Vec::new(), Vec::new(), Vec::new());
         for y in 0..EDGE {
             for z in 0..EDGE {
                 for x in 0..EDGE {
@@ -182,21 +162,25 @@ impl Kit {
                     if !self.is_air(p) {
                         continue;
                     }
+                    let spot: Spot = p.map(|v| v as u8);
                     if rock([x, y - 1, z]) {
-                        self.floors.push(p);
+                        floors.push(spot);
                     }
                     if rock([x, y + 1, z]) {
-                        self.ceilings.push(p);
+                        ceilings.push(spot);
                     }
                     for face in Face::SIDES {
                         let [dx, _, dz] = face.step();
                         if rock([x + dx, y, z + dz]) {
-                            self.walls.push((p, face.opposite()));
+                            walls.push((spot, face.opposite()));
                         }
                     }
                 }
             }
         }
+        self.floors = floors.into_boxed_slice();
+        self.ceilings = ceilings.into_boxed_slice();
+        self.walls = walls.into_boxed_slice();
     }
 
     /// Whether the kit leaves cave air at slot-frame cell `p`.
@@ -207,8 +191,11 @@ impl Kit {
 
     /// Whether `p` lies within the ore reach of the kit's air.
     #[must_use]
-    pub fn is_near(&self, p: [i32; 3]) -> bool {
-        has(&self.near, p)
+    pub fn is_near(&self, [x, y, z]: [i32; 3]) -> bool {
+        let span = |v: i32| (v - self.reach).max(0)..=(v + self.reach).min(EDGE - 1);
+        // A word is a row of x.
+        let row = span(x).fold(0u64, |row, x| row | 1 << x);
+        span(y).any(|y| span(z).any(|z| self.air[(y * EDGE + z) as usize] & row != 0))
     }
 
     /// Its marker cells of `code`.
@@ -272,9 +259,9 @@ impl CaveKits {
             for name in files.iter().filter_map(|path| stem(path)) {
                 *stems.entry(name).or_default() += 1;
             }
-            for path in files {
-                let Some(stem) = stem(&path) else {
-                    continue;
+            let read = share_out(&files, |path| -> Result<Option<Kit>, String> {
+                let Some(stem) = stem(path) else {
+                    return Ok(None);
                 };
                 // Two files of one name in one cave (ARCHIVE: B's lair/gears_00 and
                 // lair/gears_01 both hold a south_lair_gears) are told apart by their folder.
@@ -287,11 +274,15 @@ impl CaveKits {
                     stem
                 };
                 let bytes =
-                    std::fs::read(&path).map_err(|error| format!("{name}.blueprint: {error}"))?;
+                    std::fs::read(path).map_err(|error| format!("{name}.blueprint: {error}"))?;
                 let file = blueprint::decode(&bytes)
                     .map_err(|error| format!("{name}.blueprint: {error}"))?;
-                let kit = Kit::new(&name, &file, data)?;
-                kits.kits.insert(name, Arc::new(kit));
+                Kit::new(&name, &file, data).map(Some)
+            });
+            for kit in read {
+                if let Some(kit) = kit? {
+                    kits.kits.insert(kit.name.clone(), Arc::new(kit));
+                }
             }
             for name in data.stamp_names() {
                 if let Some(file) = airlock(&name) {
