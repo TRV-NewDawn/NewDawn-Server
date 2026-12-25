@@ -5,7 +5,9 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
-use crate::api::{ApiAppAddParams, ApiAppParams, ApiAppSwitchParams, ApiSetParams};
+use crate::api::{
+    ApiAppAddParams, ApiAppLimitParams, ApiAppParams, ApiAppSwitchParams, ApiSetParams,
+};
 use crate::grants::{GearType, GemAbility, GemElement, GemSize, StatGiven};
 use crate::types::{
     Aabb, AccountRef, AreaId, ChatChannel, ChatText, ClassName, CollectableKey, CollectionKindName,
@@ -114,7 +116,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 165] = [
+pub const METHODS: [&str; 166] = [
     "status",
     "server.metrics",
     "server.net",
@@ -241,6 +243,7 @@ pub const METHODS: [&str; 165] = [
     "api.set",
     "api.app_add",
     "api.app_switch",
+    "api.app_limit",
     "api.app_secret",
     "api.app_remove",
     "auth.sessions",
@@ -871,6 +874,9 @@ pub enum Request {
     /// [`ApiApp`](crate::ApiApp).
     #[serde(rename = "api.app_switch")]
     ApiAppSwitch(ApiAppSwitchParams),
+    /// `api.app_limit`: give an app a limit of its own; returns [`ApiApp`](crate::ApiApp).
+    #[serde(rename = "api.app_limit")]
+    ApiAppLimit(ApiAppLimitParams),
     /// `api.app_secret`: give an app another secret, which ends the one before and its tokens;
     /// returns [`ApiAppIssued`](crate::ApiAppIssued).
     #[serde(rename = "api.app_secret")]
@@ -3378,6 +3384,7 @@ impl Request {
             Self::ApiSet(_) => "api.set",
             Self::ApiAppAdd(_) => "api.app_add",
             Self::ApiAppSwitch(_) => "api.app_switch",
+            Self::ApiAppLimit(_) => "api.app_limit",
             Self::ApiAppSecret(_) => "api.app_secret",
             Self::ApiAppRemove(_) => "api.app_remove",
             Self::AuthSessions(_) => "auth.sessions",
@@ -3562,6 +3569,7 @@ impl Request {
             | Self::ApiSet(_)
             | Self::ApiAppAdd(_)
             | Self::ApiAppSwitch(_)
+            | Self::ApiAppLimit(_)
             | Self::ApiAppSecret(_)
             | Self::ApiAppRemove(_)
             | Self::InviteCreate(_)
@@ -3740,6 +3748,7 @@ impl Request {
             }) => Err(InvalidValue::new("open sign-up is on the web page alone")),
             Self::MailSet(params) => params.check(),
             Self::ApiAppAdd(params) => params.check(),
+            Self::ApiAppLimit(params) => params.check(),
             Self::CaptchaSet(params) if params.site_key.is_none() && params.secret.is_some() => {
                 Err(InvalidValue::new("captcha.set needs a site key"))
             }
@@ -5014,6 +5023,13 @@ mod tests {
                 json!({"method": "api.app_switch", "params": {"id": 2, "on": false}}),
             ),
             (
+                Request::ApiAppLimit(ApiAppLimitParams {
+                    id: 2,
+                    per_minute: Some(600),
+                }),
+                json!({"method": "api.app_limit", "params": {"id": 2, "per_minute": 600}}),
+            ),
+            (
                 Request::ApiAppSecret(ApiAppParams { id: 2 }),
                 json!({"method": "api.app_secret", "params": {"id": 2}}),
             ),
@@ -5475,6 +5491,7 @@ mod tests {
             "api.set",
             "api.app_add",
             "api.app_switch",
+            "api.app_limit",
             "api.app_secret",
             "api.app_remove",
             "invite.create",

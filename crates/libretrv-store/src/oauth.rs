@@ -39,6 +39,9 @@ pub const APP_ADDRESS_MAX: usize = 500;
 /// Most redirect addresses of an app.
 pub const APP_REDIRECTS_MAX: usize = 10;
 
+/// Most requests a minute that an app's own limit allows.
+pub const APP_PER_MINUTE_MAX: u32 = 6000;
+
 /// An app to register.
 #[derive(Debug)]
 pub struct NewApp<'a> {
@@ -83,6 +86,8 @@ pub struct App {
     pub disabled_at: Option<OffsetDateTime>,
     /// Players who allow it now.
     pub players: u32,
+    /// Its own limit of requests a minute for one player.
+    pub per_minute: Option<u32>,
 }
 
 /// What a player allowed an app.
@@ -152,6 +157,8 @@ pub struct Bearer {
     pub account: AccountId,
     /// What it may read.
     pub scopes: Vec<String>,
+    /// The app's own limit ([`App::per_minute`]).
+    pub per_minute: Option<u32>,
 }
 
 /// Apps, consents and tokens; obtained from [`Store::oauth`].
@@ -186,7 +193,8 @@ fn list(text: &str) -> rusqlite::Result<Vec<String>> {
 
 const APP_COLUMNS: &str =
     "a.id, a.client_id, a.name, a.about, a.homepage, a.secret_hash, a.redirects, a.scopes,
-     a.created_at, a.disabled_at, (SELECT count(*) FROM oauth_grants g WHERE g.app_id = a.id)";
+     a.created_at, a.disabled_at, (SELECT count(*) FROM oauth_grants g WHERE g.app_id = a.id),
+     a.per_minute";
 
 fn app_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<App> {
     Ok(App {
@@ -201,6 +209,7 @@ fn app_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<App> {
         created_at: row.get::<_, Ts>(8)?.0,
         disabled_at: row.get::<_, Option<Ts>>(9)?.map(|ts| ts.0),
         players: row.get(10)?,
+        per_minute: row.get(11)?,
     })
 }
 
@@ -408,6 +417,30 @@ impl OAuth<'_> {
         Ok(app)
     }
 
+    /// Gives app `id` a limit of `per_minute` requests a minute for one player, or the one that all have, audited as
+    /// `api.app_limit`.
+    pub fn limit_app(&mut self, actor: Actor, id: i64, per_minute: Option<u32>) -> Result<App> {
+        if per_minute.is_some_and(|limit| !(1..=APP_PER_MINUTE_MAX).contains(&limit)) {
+            return Err(StoreError::InvalidInput(format!(
+                "an app's limit is 1 to {APP_PER_MINUTE_MAX} requests a minute"
+            )));
+        }
+        let tx = self.store.conn.transaction()?;
+        app_by_id(&tx, id)?;
+        tx.execute(
+            "UPDATE oauth_apps SET per_minute = ?2 WHERE id = ?1",
+            params![id, per_minute],
+        )?;
+        let note = per_minute.map_or_else(
+            || "the usual limit".to_owned(),
+            |limit| format!("{limit} a minute"),
+        );
+        audit::note(&tx, actor, "api.app_limit", &target(id), &note)?;
+        let app = app_by_id(&tx, id)?;
+        tx.commit()?;
+        Ok(app)
+    }
+
     /// Gives app `id` another secret, audited as `api.app_secret`: the one before and every token end.
     pub fn renew_secret(&mut self, actor: Actor, id: i64, secret: [u8; 32]) -> Result<App> {
         let tx = self.store.conn.transaction()?;
@@ -593,7 +626,8 @@ impl OAuth<'_> {
         let Some(row) = token(conn, "access", access)?.filter(|row| row.expires_at > now) else {
             return Ok(None);
         };
-        if app_by_id(conn, row.app)?.disabled_at.is_some() || !may_log_in(conn, row.account)? {
+        let app = app_by_id(conn, row.app)?;
+        if app.disabled_at.is_some() || !may_log_in(conn, row.account)? {
             return Ok(None);
         }
         conn.execute(
@@ -604,6 +638,7 @@ impl OAuth<'_> {
             app: row.app,
             account: row.account,
             scopes: row.scopes,
+            per_minute: app.per_minute,
         }))
     }
 
@@ -914,6 +949,24 @@ mod tests {
             oauth.refresh(app, &[101; 32], &[], &pair(2), now).unwrap(),
             Exchange::Done(..)
         ));
+    }
+
+    #[test]
+    fn an_app_has_a_limit_of_its_own() {
+        let (mut store, player, app) = store();
+        let now = ts::now();
+        allow(&mut store, player, app, 1, now);
+        let mut oauth = store.oauth();
+        (oauth.redeem(app, &[201; 32], (BACK, &CHALLENGE), &pair(1), now)).unwrap();
+        for limit in [Some(6000), Some(1), None] {
+            let limited = oauth.limit_app(admin(), app, limit).unwrap();
+            assert_eq!(limited.per_minute, limit);
+            let bearer = oauth.bearer(&[1; 32], now).unwrap().unwrap();
+            assert_eq!(bearer.per_minute, limit);
+        }
+        assert!(oauth.limit_app(admin(), app, Some(0)).is_err());
+        assert!(oauth.limit_app(admin(), app, Some(6001)).is_err());
+        assert!(oauth.limit_app(admin(), app + 1, None).is_err());
     }
 
     #[test]

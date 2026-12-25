@@ -101,8 +101,16 @@ trvd keeps only the SHA-256 of codes, tokens and secrets.
 
 ## Limits
 
-An address may ask 60 times a minute, and an app 120 times a minute for each player. The OAuth addresses take 30 requests
-a minute from one address. Past a limit the answer is 429 with `Retry-After`.
+An address may ask 60 times a minute, and an app 120 times a minute for each player. An app may ask for tokens 120 times a
+minute from one address, and an address that names no app rightly 30 times. Past a limit the answer is 429 with
+`Retry-After`.
+
+`trvctl api limit ID 600` gives an app 600 requests a minute for each player, and `trvctl api limit ID` the usual limit
+again. A limit over 120 holds for its token requests too; a lower one leaves them at 120.
+
+Each answer to an app says how it stands: `RateLimit-Limit`, `RateLimit-Remaining` and `RateLimit-Reset`, the seconds
+until the oldest request counts no more and another is free. A public answer has them only past the limit, since it may
+come from a cache.
 
 An error is JSON with `error`, a word for programs, and `message`, a sentence. The OAuth addresses use OAuth's own
 `error` and `error_description`. Pages of any site may call the API, except for the consent page.

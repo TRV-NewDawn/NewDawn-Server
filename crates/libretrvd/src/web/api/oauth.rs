@@ -17,7 +17,10 @@ use zeroize::Zeroizing;
 
 use tokio::time::Instant;
 
-use super::{AUTHORIZE, Api, REVOKE, TOKEN, error, full, kept, too_many};
+use super::{
+    APP_PER_MINUTE, AUTHORIZE, Api, REVOKE, TOKEN, error, full, kept, past, told, too_many,
+};
+use crate::net::Taken;
 use crate::server::Shared;
 use crate::token::constant_time_eq;
 use crate::web::account::{self, Visitor};
@@ -376,18 +379,26 @@ async fn app_of(
     client: IpAddr,
     request: &Request,
     form: &Form,
-) -> Result<App, Response> {
+) -> Result<(App, Taken), Response> {
     if api.oauth.full(client, Instant::now()) {
         return Err(too_many());
     }
-    let app = named_app(shared, request, form).await;
-    match &app {
-        Ok(app) if full(&api.apps, (app.id, client)) => Err(too_many()),
-        Err(answer) if answer.status == 401 => {
-            api.oauth.note(client, Instant::now());
-            app
+    let app = match named_app(shared, request, form).await {
+        Ok(app) => app,
+        Err(answer) => {
+            if answer.status == 401 {
+                api.oauth.note(client, Instant::now());
+            }
+            return Err(answer);
         }
-        _ => app,
+    };
+    let own = app.per_minute.map_or(0, |own| own as usize);
+    let limit = own.max(APP_PER_MINUTE);
+    let taken = api.apps.take((app.id, client), limit, Instant::now());
+    if taken.passed {
+        Ok((app, taken))
+    } else {
+        Err(past(taken))
     }
 }
 
@@ -469,10 +480,14 @@ pub(super) async fn token(
         Ok(form) => form,
         Err(answer) => return answer,
     };
-    let app = match app_of(shared, api, client, request, &form).await {
-        Ok(app) => app,
-        Err(answer) => return answer,
-    };
+    match app_of(shared, api, client, request, &form).await {
+        Ok((app, taken)) => told(grant(shared, &app, &form).await, taken),
+        Err(answer) => answer,
+    }
+}
+
+/// The tokens that `app` asks for in `form`.
+async fn grant(shared: &Arc<Shared>, app: &App, form: &Form) -> Response {
     let (Ok(access), Ok(refresh)) = (made(ACCESS), made(REFRESH)) else {
         return refused("temporarily_unavailable", "the server failed");
     };
@@ -547,10 +562,14 @@ pub(super) async fn revoke(
         Ok(form) => form,
         Err(answer) => return answer,
     };
-    let app = match app_of(shared, api, client, request, &form).await {
-        Ok(app) => app.id,
-        Err(answer) => return answer,
-    };
+    match app_of(shared, api, client, request, &form).await {
+        Ok((app, taken)) => told(end(shared, app.id, &form).await, taken),
+        Err(answer) => answer,
+    }
+}
+
+/// Ends the token in `form` of app `app`.
+async fn end(shared: &Arc<Shared>, app: i64, form: &Form) -> Response {
     let Some(token) = form.get("token").map(digest) else {
         return refused("invalid_request", "token is missing");
     };

@@ -481,6 +481,7 @@ function appTable({ apps }, again) {
       { title: 'May ask for', value: (a) => a.scopes.join(', ') },
       { title: 'Goes back to', value: (a) => a.redirects.join(', ') },
       { title: 'Players', value: (a) => number(a.players) },
+      { title: 'Limit', value: (a) => (a.per_minute ? `${number(a.per_minute)} a minute` : 'usual') },
     ],
     buttons: (a) => [
       quick({

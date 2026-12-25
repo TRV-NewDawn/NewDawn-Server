@@ -1,8 +1,8 @@
 //! The admin methods of the HTTP API (`crate::web::api`): its switch and its apps.
 
 use libretrv_admin::{
-    AdminError, ApiApp, ApiAppAddParams, ApiAppIssued, ApiAppParams, ApiAppSwitchParams, ApiPart,
-    ApiPartInfo, ApiSetParams, ApiStatus, Timestamp, to_result,
+    AdminError, ApiApp, ApiAppAddParams, ApiAppIssued, ApiAppLimitParams, ApiAppParams,
+    ApiAppSwitchParams, ApiPart, ApiPartInfo, ApiSetParams, ApiStatus, Timestamp, to_result,
 };
 use libretrv_store::auth::digest;
 use libretrv_store::oauth::{App, NewApp};
@@ -31,6 +31,7 @@ fn shown(app: App) -> ApiApp {
         created_at: Timestamp::from_unix_seconds(app.created_at.unix_timestamp())
             .unwrap_or_else(Timestamp::now),
         players: app.players,
+        per_minute: app.per_minute,
     }
 }
 
@@ -158,6 +159,19 @@ impl Backend {
             .store(move |store| Ok(store.oauth().switch_app(actor, params.id, params.on)?))
             .await?;
         info!(app = app.id, on = params.on, "an admin switched an app");
+        to_result(&shown(app))
+    }
+
+    /// `api.app_limit`.
+    pub(super) async fn api_app_limit(
+        &self,
+        actor: Actor,
+        ApiAppLimitParams { id, per_minute }: ApiAppLimitParams,
+    ) -> Result<Value, AdminError> {
+        let app = self
+            .store(move |store| Ok(store.oauth().limit_app(actor, id, per_minute)?))
+            .await?;
+        info!(app = app.id, ?per_minute, "an admin gave an app its limit");
         to_result(&shown(app))
     }
 

@@ -19,7 +19,7 @@ use tokio::sync::Semaphore;
 use tokio::time::Instant;
 
 use super::Web;
-use crate::net::{Counted, PerAddress};
+use crate::net::{Counted, PerAddress, Taken};
 use crate::server::Shared;
 
 const MINUTE: Duration = Duration::from_secs(60);
@@ -27,11 +27,12 @@ const MINUTE: Duration = Duration::from_secs(60);
 /// Public requests of an address in a minute.
 const PUBLIC_PER_MINUTE: usize = 60;
 
-/// Requests of an app for one player in a minute.
+/// Requests of an app for one player in a minute, unless it has a limit of its own.
 const PRIVATE_PER_MINUTE: usize = 120;
 
 /// Consents, codes and tokens an address sends in a minute, and tokens that do not work.
 const OAUTH_PER_MINUTE: usize = 30;
+/// Token requests of an app from one address; its own limit may only raise it, so that its players can sign in.
 const APP_PER_MINUTE: usize = 120;
 
 /// Requests worked on at once, and how long another waits for its turn.
@@ -122,7 +123,7 @@ pub(super) async fn route(
         .with_header("Access-Control-Allow-Origin", "*")
         .with_header(
             "Access-Control-Expose-Headers",
-            "ETag, Retry-After, WWW-Authenticate",
+            "ETag, RateLimit-Limit, RateLimit-Remaining, RateLimit-Reset, Retry-After, WWW-Authenticate",
         );
     Some(answer)
 }
@@ -169,8 +170,9 @@ async fn answer(shared: &Arc<Shared>, api: &Api, client: IpAddr, request: &Reque
             if parts[0] == "me" {
                 return private::answer(shared, api, client, request, &parts[1..]).await;
             }
-            if full(&api.public, client) {
-                return too_many();
+            let taken = api.public.take(client, PUBLIC_PER_MINUTE, Instant::now());
+            if !taken.passed {
+                return past(taken);
             }
             public::answer(shared, api, request, &parts).await
         }
@@ -202,6 +204,32 @@ fn part_off() -> Response {
 fn too_many() -> Response {
     error(429, "too_many_requests", "too many requests; wait a minute")
         .with_header("Retry-After", "60")
+}
+
+/// The refusal of a request past the limit that `taken` tells of.
+fn past(taken: Taken) -> Response {
+    let wait = seconds(taken.next);
+    let why = format!("too many requests; wait {wait} seconds");
+    told(
+        error(429, "too_many_requests", &why).with_header("Retry-After", wait.to_string()),
+        taken,
+    )
+}
+
+/// `answer` with how its app stands against its limit.
+fn told(answer: Response, taken: Taken) -> Response {
+    answer
+        .with_header("RateLimit-Limit", taken.max.to_string())
+        .with_header("RateLimit-Remaining", taken.left.to_string())
+        .with_header("RateLimit-Reset", seconds(taken.next).to_string())
+}
+
+/// `wait` in whole seconds, never too few.
+fn seconds(wait: Duration) -> u64 {
+    wait.as_millis()
+        .div_ceil(1000)
+        .try_into()
+        .unwrap_or(u64::MAX)
 }
 
 fn busy() -> Response {

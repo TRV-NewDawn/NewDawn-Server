@@ -8,9 +8,10 @@ use libretrv_admin::{AdminError, ApiPart, ApiScope, CollectionKindName, Timestam
 use libretrv_content::tables::player_metric;
 use libretrv_store::AccountId;
 use libretrv_store::auth::digest;
+use libretrv_store::oauth::Bearer;
 use serde_json::{Value, json};
 
-use super::{Api, busy, error, full, not_found, part_off, too_many};
+use super::{Api, PRIVATE_PER_MINUTE, busy, error, not_found, part_off, past, told, too_many};
 use crate::admin::{Backend, metrics_named};
 use crate::server::Shared;
 use crate::web::form::Form;
@@ -76,9 +77,24 @@ pub(super) async fn answer(
         }
         _ => return busy(),
     };
-    if full(&api.private, (bearer.app, bearer.account.0)) {
-        return too_many();
+    let limit = bearer
+        .per_minute
+        .map_or(PRIVATE_PER_MINUTE, |own| own as usize);
+    let key = (bearer.app, bearer.account.0);
+    let taken = api.private.take(key, limit, tokio::time::Instant::now());
+    if !taken.passed {
+        return past(taken);
     }
+    told(given(shared, request, scope, &bearer).await, taken)
+}
+
+/// What `bearer` reads of `scope`.
+async fn given(
+    shared: &Arc<Shared>,
+    request: &Request,
+    scope: ApiScope,
+    bearer: &Bearer,
+) -> Response {
     if !bearer.scopes.iter().any(|held| held == scope.name()) {
         let why = format!("the player did not allow this app the scope {scope}");
         return refuse(403, "insufficient_scope", &why, Some(scope));

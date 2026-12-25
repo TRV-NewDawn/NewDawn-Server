@@ -424,6 +424,19 @@ impl Counted for (i64, i64) {}
 impl Counted for [u8; 32] {}
 impl Counted for () {}
 
+/// What came of [`PerAddress::take`].
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct Taken {
+    /// Whether the event was within the limit.
+    pub(crate) passed: bool,
+    /// The limit.
+    pub(crate) max: usize,
+    /// How many more may come now.
+    pub(crate) left: usize,
+    /// Until one more may come than now.
+    pub(crate) next: Duration,
+}
+
 /// Counts of recent events per address (or another key), over a sliding window.
 pub(crate) struct PerAddress<K = IpAddr> {
     window: Duration,
@@ -446,19 +459,37 @@ impl<K: Counted> PerAddress<K> {
         let Some(times) = seen.get_mut(&ip.counted()) else {
             return false;
         };
+        self.drop_old(times, now);
+        times.len() >= self.max
+    }
+
+    fn drop_old(&self, times: &mut VecDeque<Instant>, now: Instant) {
         while times
             .front()
             .is_some_and(|at| now.duration_since(*at) >= self.window)
         {
             times.pop_front();
         }
-        times.len() >= self.max
     }
 
     /// Notes an event of `ip` at `now`.
     pub(crate) fn note(&self, ip: K, now: Instant) {
-        let ip = ip.counted();
         let mut seen = lock(&self.seen);
+        let times = self.times_of(&mut seen, ip, now);
+        times.push_back(now);
+        while times.len() > self.max {
+            times.pop_front();
+        }
+    }
+
+    /// The events of `ip`, for which the one unheard of longest is forgotten when there is no more room.
+    fn times_of<'a>(
+        &self,
+        seen: &'a mut HashMap<K, VecDeque<Instant>>,
+        ip: K,
+        now: Instant,
+    ) -> &'a mut VecDeque<Instant> {
+        let ip = ip.counted();
         if seen.len() >= ADDRESSES_KEPT && !seen.contains_key(&ip) {
             let window = self.window;
             seen.retain(|_, times| {
@@ -473,10 +504,26 @@ impl<K: Counted> PerAddress<K> {
                 }
             }
         }
-        let times = seen.entry(ip).or_default();
-        times.push_back(now);
-        while times.len() > self.max {
-            times.pop_front();
+        seen.entry(ip).or_default()
+    }
+
+    /// Notes an event of `ip` at `now` unless `max`, which stands in for the limit all have, came within the
+    /// window.
+    pub(crate) fn take(&self, ip: K, max: usize, now: Instant) -> Taken {
+        let mut seen = lock(&self.seen);
+        let times = self.times_of(&mut seen, ip, now);
+        self.drop_old(times, now);
+        let passed = times.len() < max;
+        if passed {
+            times.push_back(now);
+        }
+        let over = if passed { 0 } else { times.len() - max };
+        let first = times.get(over).copied().unwrap_or(now);
+        Taken {
+            passed,
+            max,
+            left: max.saturating_sub(times.len()),
+            next: (first + self.window).saturating_duration_since(now),
         }
     }
 
@@ -1468,6 +1515,28 @@ pub(crate) mod tests {
         let now = start + Duration::from_secs(5);
         assert!(!limiter.full(ip(0), now));
         assert!(limiter.full(ip(1), now) && limiter.full(ip(ADDRESSES_KEPT as u32), now));
+    }
+
+    #[test]
+    fn a_limit_of_its_own_may_be_looser_or_stricter() {
+        let limiter = PerAddress::new(Duration::from_secs(60), 2);
+        let start = Instant::now();
+        let at = |seconds| start + Duration::from_secs(seconds);
+        for n in 0..4 {
+            let taken = limiter.take((), 4, at(n));
+            assert_eq!((taken.passed, taken.left), (true, 3 - n as usize));
+        }
+        let refused = Taken {
+            passed: false,
+            max: 4,
+            left: 0,
+            next: Duration::from_secs(50),
+        };
+        assert_eq!(limiter.take((), 4, at(10)), refused);
+        assert!(!limiter.take((), 1, at(62)).passed, "one still counts");
+        let taken = limiter.take((), 1, at(63));
+        assert_eq!((taken.passed, taken.left), (true, 0));
+        assert_eq!(taken.next, Duration::from_secs(60));
     }
 
     #[test]

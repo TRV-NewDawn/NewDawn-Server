@@ -244,7 +244,12 @@ async fn anyone_reads_what_players_see_of_each_other() {
         answers.push(get(endpoint, "/api/v1/status").await);
     }
     let last = answers.last().unwrap();
-    assert_eq!((last.status, last.header("retry-after")), (429, Some("60")));
+    assert_eq!(
+        (last.status, last.header("ratelimit-remaining")),
+        (429, Some("0"))
+    );
+    let wait: u64 = last.header("retry-after").unwrap().parse().unwrap();
+    assert!((1..=60).contains(&wait), "{wait}");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -448,6 +453,59 @@ async fn every_scope_reads_its_own_data() {
             answer.body
         );
     }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_app_reads_its_limit_and_may_have_its_own() {
+    let harness = server(true).await;
+    let endpoint = harness.auth_addr();
+    let issued = register(&harness, false).await;
+    let app = App {
+        harness: &harness,
+        id: issued.app.client_id.clone(),
+        secret: issued.secret.unwrap(),
+    };
+    let mut browser = Browser::signed_in(endpoint, "zqlogin", "old+horse+1").await;
+    let code = consent(&mut browser, &asks(&app.id, "profile"), &["profile"]).await;
+    let answer = app.redeem(&code).await;
+    assert_eq!(answer.header("ratelimit-limit"), Some("120"));
+    let (access, _) = tokens(&answer);
+    let me = app.read("/api/v1/me", &access).await;
+    let stands = |answer: &Answer| {
+        ["ratelimit-limit", "ratelimit-remaining"]
+            .map(|name| answer.header(name).unwrap().to_owned())
+    };
+    assert_eq!(stands(&me), ["120", "119"]);
+    let limit = |per_minute: Value| {
+        let params = json!({"id": issued.app.id, "per_minute": per_minute});
+        admin::<ApiApp>(&harness, "api.app_limit", params)
+    };
+    assert_eq!(limit(json!(3)).await.per_minute, Some(3));
+    let answer = app.read("/api/v1/me/clubs", &access).await;
+    assert_eq!(
+        (answer.status, stands(&answer)),
+        (403, ["3", "1"].map(str::to_owned))
+    );
+    assert_eq!(app.read("/api/v1/me", &access).await.status, 200);
+    let answer = app.read("/api/v1/me", &access).await;
+    assert_eq!(
+        (answer.status, stands(&answer)),
+        (429, ["3", "0"].map(str::to_owned))
+    );
+    assert_eq!(
+        answer.header("retry-after"),
+        answer.header("ratelimit-reset")
+    );
+    let answer = app.send("/oauth/revoke", "token=x").await;
+    assert_eq!(answer.header("ratelimit-limit"), Some("120"));
+    assert_eq!(limit(json!(500)).await.per_minute, Some(500));
+    assert_eq!(
+        stands(&app.read("/api/v1/me", &access).await),
+        ["500", "496"]
+    );
+    let answer = app.send("/oauth/revoke", "token=x").await;
+    assert_eq!(answer.header("ratelimit-limit"), Some("500"));
+    assert_eq!(limit(Value::Null).await.per_minute, None);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

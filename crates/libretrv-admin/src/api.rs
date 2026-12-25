@@ -255,6 +255,9 @@ pub const APP_ABOUT_MAX: usize = 300;
 /// Most redirect addresses of an app.
 pub const APP_REDIRECTS_MAX: usize = 10;
 
+/// Most requests a minute that an app's own limit allows.
+pub const APP_PER_MINUTE_MAX: u32 = 6000;
+
 /// Parameters of `api.set`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -331,6 +334,28 @@ pub struct ApiAppParams {
     pub id: i64,
 }
 
+/// Parameters of `api.app_limit`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ApiAppLimitParams {
+    /// The app's id (`api.status`).
+    pub id: i64,
+    /// Requests a minute for one player, 1 to [`APP_PER_MINUTE_MAX`]; the limit that all have when left out.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub per_minute: Option<u32>,
+}
+
+impl ApiAppLimitParams {
+    pub(crate) fn check(&self) -> Result<(), InvalidValue> {
+        match self.per_minute {
+            Some(limit) if !(1..=APP_PER_MINUTE_MAX).contains(&limit) => Err(InvalidValue::new(
+                format!("an app's limit is 1 to {APP_PER_MINUTE_MAX} requests a minute"),
+            )),
+            _ => Ok(()),
+        }
+    }
+}
+
 /// A registered app.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ApiApp {
@@ -356,6 +381,9 @@ pub struct ApiApp {
     pub created_at: Timestamp,
     /// Players who allow it now.
     pub players: u32,
+    /// Its own limit of requests a minute for one player; none for the one that all have.
+    #[serde(default)]
+    pub per_minute: Option<u32>,
 }
 
 /// A part of the API, as `api.status` lists it.

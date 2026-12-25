@@ -1018,8 +1018,16 @@ pub(crate) fn api_apps(out: &mut dyn Write, apps: &[libretrv_admin::ApiApp]) -> 
     if apps.is_empty() {
         return writeln!(out, "no apps");
     }
-    let mut table = Table::new(["ID", "NAME", "CLIENT ID", "STATE", "PLAYERS", "SCOPES"])
-        .right_aligned(&[0, 4]);
+    let mut table = Table::new([
+        "ID",
+        "NAME",
+        "CLIENT ID",
+        "STATE",
+        "PLAYERS",
+        "LIMIT",
+        "SCOPES",
+    ])
+    .right_aligned(&[0, 4]);
     for app in apps {
         table.row([
             app.id.to_string(),
@@ -1027,6 +1035,8 @@ pub(crate) fn api_apps(out: &mut dyn Write, apps: &[libretrv_admin::ApiApp]) -> 
             app.client_id.clone(),
             if app.on { "on" } else { "off" }.to_owned(),
             app.players.to_string(),
+            app.per_minute
+                .map_or_else(|| "usual".to_owned(), |limit| format!("{limit}/min")),
             app.scopes.join(" "),
         ]);
     }

@@ -102,7 +102,9 @@ token before it stops working.</li>\
 <p>A player can withdraw an app at any time on the account page.</p></section>\
 <section id=\"limits\"><h2>Limits and errors</h2>\
 <p>An address may ask {PUBLIC_PER_MINUTE} times a minute, and an app {PRIVATE_PER_MINUTE} times a minute for each \
-player. Past that the answer is 429 with Retry-After. Public answers may be a minute old.</p>\
+player, unless the admin gave it another limit. Past that the answer is 429 with Retry-After. An app reads how it \
+stands in RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset, the seconds until it gets a request back. Public \
+answers may be a minute old and have these only past the limit.</p>\
 <p>An error is JSON with error, a word, and message, a sentence.</p></section>",
         rows.collect::<String>(),
         scopes.collect::<String>(),

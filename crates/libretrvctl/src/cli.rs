@@ -1495,6 +1495,13 @@ pub enum ApiCommand {
         /// The app's id (`api status`).
         id: i64,
     },
+    /// Give an app a limit of its own, or without a number the one that all have.
+    Limit {
+        /// The app's id (`api status`).
+        id: i64,
+        /// Requests a minute for one player, 1 to 6000.
+        per_minute: Option<u32>,
+    },
     /// Give an app another secret, shown this once; the one before and its tokens end.
     Secret {
         /// The app's id (`api status`).
