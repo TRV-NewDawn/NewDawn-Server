@@ -13,7 +13,7 @@ use tracing::info;
 
 use super::form::Form;
 use super::join::{at_host, send};
-use super::page::{self, FormName, Notice, Overview, Playing, Refusal};
+use super::page::{self, FormName, Landing, Notice, Overview, Playing, Refusal};
 use super::proofs::Typed;
 use super::session::{Session, no_cookie};
 use super::{Web, check, failed, refusal, see, sentence, sign_ups};
@@ -77,9 +77,10 @@ fn done(word: &str, signed_in: bool) -> Notice {
     Notice::Done(text)
 }
 
-/// `GET /`: the player's page when signed in, else the sign-in page; with what the form that led
-/// here did, unless another site did.
-pub(super) async fn front(shared: &Shared, request: &Request) -> Response {
+/// `GET /` and `GET /signin`: the player's page when signed in, else the sign-in page, with what the
+/// form that led here did, unless another site did. A visitor no form led to `/` gets the site's
+/// front page (`landing`).
+pub(super) async fn front(shared: &Shared, request: &Request, landing: bool) -> Response {
     let query = request.query.as_deref().unwrap_or_default();
     let query = Form::parse(query.as_bytes());
     let word = if super::from_elsewhere(request) {
@@ -89,7 +90,17 @@ pub(super) async fn front(shared: &Shared, request: &Request) -> Response {
     };
     match visitor(shared, request).await {
         Ok(Some(visitor)) => show(shared, &visitor, &done(word, true)).await,
-        Ok(None) => page::sign_in_page(&sign_ups(shared), &done(word, false)),
+        Ok(None) => match done(word, false) {
+            Notice::None if landing => page::landing_page(&Landing {
+                name: &shared.auth.name,
+                site: &shared.site,
+                ups: &sign_ups(shared),
+                files: (shared.launcher.as_ref()).is_some_and(super::launcher::Details::has_files),
+                playing: shared.registry.summaries().len(),
+                today: OffsetDateTime::now_utc().to_julian_day(),
+            }),
+            notice => page::sign_in_page(&sign_ups(shared), &notice),
+        },
         Err(answer) => answer,
     }
 }

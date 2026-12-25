@@ -366,7 +366,12 @@ async fn reset_code_sets_password() {
     let endpoint = harness.auth_addr();
 
     // auth.web_signup is off by default: the page signs in and does not sign up.
-    let page = get(endpoint, "/").await;
+    let front = get(endpoint, "/").await;
+    assert!(
+        front.body.contains("Nobody new can join on this site now.")
+            && !front.body.contains("/join")
+    );
+    let page = get(endpoint, "/signin").await;
     assert_eq!(page.status, 200);
     assert!(page.body.contains("action=\"/signin\""));
     assert!(!page.body.contains("/join"));
@@ -839,12 +844,25 @@ async fn join_page_follows_the_switch() {
     assert!(page.body.contains("id=\"code-code\""));
     assert!(!page.body.contains("lets each new player in"));
     assert!(page.body.contains("Or sign up in the game"));
-    assert!(get(endpoint, "/").await.body.contains(link));
+    assert!(get(endpoint, "/signin").await.body.contains(link));
     let refused = register("First").await;
     assert_eq!(refused.status, 400);
     assert!(refused.body.contains("id=\"signup-code-error\""));
     assert!(refused.body.contains("value=\"First\""));
     assert_eq!(approved("First"), None);
+
+    let front = get(endpoint, "/").await;
+    assert_eq!(front.status, 200);
+    for part in [
+        "href=\"/join\"",
+        "href=\"/signin\"",
+        "need an invite code",
+        "Nobody is in the game",
+    ] {
+        assert!(front.body.contains(part), "{part}");
+    }
+    let policy = front.header("content-security-policy").unwrap();
+    assert!(policy.contains("img-src https:") && !policy.contains("script-src"));
 
     // Open: no code asked.
     switch(&harness, SignupMode::Open, false).await;
@@ -881,7 +899,7 @@ async fn join_page_follows_the_switch() {
     assert!(page.contains("Sign-ups are closed"));
     assert!(!page.contains("id=\"signup-login\""));
     assert!(page.contains("id=\"code-code\""));
-    assert!(!get(endpoint, "/").await.body.contains(link));
+    assert!(!get(endpoint, "/signin").await.body.contains(link));
     let refused = register("Third").await;
     assert_eq!(refused.status, 403);
     assert_eq!(approved("Third"), None);
@@ -909,7 +927,7 @@ async fn notice_shows_until_cleared() {
         let state: ServerState = harness.admin().await.call_as(&request).await.unwrap();
         state.notice
     };
-    for page in ["/", "/join"] {
+    for page in ["/signin", "/join"] {
         let page = get(harness.auth_addr(), page).await.body;
         assert!(!page.contains("aria-label=\"Notice\""));
     }
@@ -920,7 +938,7 @@ async fn notice_shows_until_cleared() {
     let shown = "<section class=\"site-notice\" aria-label=\"Notice\">\
 <p>Test phase: &lt;b&gt;accounts&lt;/b&gt;</p>\
 <p>may be wiped &amp; &quot;reset&quot;</p></section><section id=\"sign";
-    for page in ["/", "/join"] {
+    for page in ["/signin", "/join"] {
         assert!(get(harness.auth_addr(), page).await.body.contains(shown));
     }
     let wrong = "login=Newbie&password=wrong+horse";
@@ -936,9 +954,14 @@ async fn notice_shows_until_cleared() {
         .await
         .unwrap();
     assert_eq!(state.notice.as_deref(), Some(notice));
-    assert!(get(harness.auth_addr(), "/").await.body.contains(shown));
+    assert!(
+        get(harness.auth_addr(), "/signin")
+            .await
+            .body
+            .contains(shown)
+    );
     assert_eq!(set(&harness, json!({})).await, None);
-    for page in ["/", "/join"] {
+    for page in ["/signin", "/join"] {
         let page = get(harness.auth_addr(), page).await.body;
         assert!(!page.contains("aria-label=\"Notice\""));
     }

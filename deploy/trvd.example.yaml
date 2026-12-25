@@ -521,3 +521,12 @@ api:
   # Parts that stay off while it is on: status, boards, players, or a player's own profile, inventory,
   # currencies, playtime, claims, collections, stats or clubs.
   off: []
+
+# The front page at auth.public_url, for a visitor who is not signed in.
+site:
+  # Wide pictures at its top, a different one each day.
+  # pictures: [https://files.example.org/art/one.webp]
+  # Where players download the launcher.
+  # launcher: https://files.example.org/LibreTRV-Launcher.exe
+  # Where this server's source code is; the license asks for it when you changed the code.
+  # source: https://git.example.org/libretrv

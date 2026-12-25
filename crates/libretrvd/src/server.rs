@@ -319,6 +319,7 @@ pub struct ServerBuilder {
     version_check: String,
     build_profile: Option<String>,
     launcher: Option<crate::web::launcher::Details>,
+    site: crate::config::SiteConfig,
     store: Option<StoreSource>,
     as_addrs: Vec<SocketAddr>,
     /// The login endpoint's listeners (`listen.auth`).
@@ -445,6 +446,7 @@ impl ServerBuilder {
             version_check: version_check.into(),
             build_profile: None,
             launcher: None,
+            site: crate::config::SiteConfig::default(),
             store: None,
             as_addrs: vec![SocketAddr::from((Ipv4Addr::LOCALHOST, 0))],
             auth_addrs: Vec::new(),
@@ -612,6 +614,7 @@ impl ServerBuilder {
         builder.map_deflate = config.world.map_deflate;
         builder.launcher = (build_profile.as_deref())
             .and_then(|build| crate::web::launcher::Details::of(config, build));
+        builder.site = config.site.clone();
         builder.build_profile = build_profile;
         builder.telemetry = config.telemetry_settings();
         builder = builder.network(&config.network);
@@ -1869,6 +1872,7 @@ impl ServerBuilder {
             ),
             auth: self.auth,
             launcher: self.launcher,
+            site: self.site,
             web_sessions: crate::web::session::WebSessions::default(),
             web_sign_ups: crate::web::setup::WebSignUps::new(web_setup),
             worlds: manager,
@@ -2202,6 +2206,8 @@ pub(crate) struct Shared {
     pub(crate) auth: crate::identity::AuthSettings,
     /// What `/launcher.json` says (`crate::web::launcher`).
     pub(crate) launcher: Option<crate::web::launcher::Details>,
+    /// What the front page shows (`site`).
+    pub(crate) site: crate::config::SiteConfig,
     /// Who is signed in to the account page (`crate::web`).
     pub(crate) web_sessions: crate::web::session::WebSessions,
     /// The web page's sign-ups (`crate::web::setup`).

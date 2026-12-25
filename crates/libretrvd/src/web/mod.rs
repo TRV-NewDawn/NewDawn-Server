@@ -156,7 +156,9 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         (Method::Post, "/launcher/signout") => {
             launcher::sign_out(shared, &Form::parse(&request.body)).await
         }
-        (Method::Get, "/") => account::front(shared, request).await,
+        (Method::Get, path @ ("/" | "/signin")) => {
+            account::front(shared, request, path == "/").await
+        }
         (Method::Get, "/join") if page => join::form(shared),
         (Method::Post, "/register") if page => {
             join::register(shared, web, client, &Form::parse(&request.body)).await
@@ -201,6 +203,7 @@ fn sign_ups(shared: &Shared) -> SignUps {
         joins: shared.web_joins(),
         captcha: captcha.map(|captcha| captcha.site_key.clone()),
         site_notice: shared.moderation.site().notice,
+        launcher: shared.site.launcher.clone(),
     }
 }
 
