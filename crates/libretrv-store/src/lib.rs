@@ -104,6 +104,7 @@ macro_rules! text_enum {
 pub mod accounts;
 pub mod admins;
 pub mod app_usage;
+pub mod appeals;
 pub mod audit;
 pub mod auth;
 pub mod backup;
@@ -147,6 +148,7 @@ pub use accounts::{Account, Accounts, CHOSEN_NAME_LEN, NameRefusal, RenameBy, ma
 pub use admins::{
     ADMIN_LOGIN_MAX, ADMIN_NAME_MAX, APPROVAL_LASTS, AdminRole, AdminRow, Admins, ApprovalRow,
 };
+pub use appeals::{APPEAL_MAX, Answer, AppealRow, Appeals};
 pub use audit::{Actor, Audit, AuditEntry, AuditRecord};
 pub use auth::{
     Admission, Auth, AuthRefusal, Awaiting, CodeKind, CodeRow, LIBRE_ID_BASE, Login, NewCode,
@@ -440,6 +442,11 @@ impl Store {
     /// What happened on the server ([`events`]).
     pub fn events(&mut self) -> Events<'_> {
         Events { store: self }
+    }
+
+    /// What banned players wrote about their bans ([`appeals`]).
+    pub fn appeals(&mut self) -> Appeals<'_> {
+        Appeals { store: self }
     }
 
     /// Numbers over time ([`history`]).

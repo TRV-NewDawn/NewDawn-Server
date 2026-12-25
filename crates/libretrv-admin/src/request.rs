@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 197] = [
+pub const METHODS: [&str; 199] = [
     "status",
     "server.metrics",
     "server.net",
@@ -317,6 +317,8 @@ pub const METHODS: [&str; 197] = [
     "server.history",
     "account.timeline",
     "account.sign_ins",
+    "appeals.list",
+    "appeals.answer",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
@@ -1146,6 +1148,14 @@ pub enum Request {
     /// returns [`Timeline`](crate::timeline::Timeline).
     #[serde(rename = "account.sign_ins")]
     AccountSignIns(crate::timeline::SignInsParams),
+    /// `appeals.list`: what banned players wrote about their bans; returns a list of
+    /// [`AppealInfo`](crate::appeals::AppealInfo).
+    #[serde(rename = "appeals.list")]
+    AppealsList(crate::appeals::AppealsListParams),
+    /// `appeals.answer`: reply to an appeal, which its player reads on the account page and by mail, and lift the ban or keep it;
+    /// returns [`AppealAnswered`](crate::appeals::AppealAnswered).
+    #[serde(rename = "appeals.answer")]
+    AppealsAnswer(crate::appeals::AppealAnswerParams),
     /// `signups.numbers`: how many people signed up in each of the last weeks and how far they came;
     /// returns [`SignupNumbers`](crate::results::SignupNumbers).
     #[serde(rename = "signups.numbers")]
@@ -1429,6 +1439,10 @@ pub struct BanParams {
     /// Minutes it lasts, 1 to [`SANCTION_MINUTES_MAX`]; for good when absent.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub minutes: Option<u32>,
+    /// What the player reads of why on the account page, at most [`SANCTION_REASON_MAX`] characters; it is told of no
+    /// reason when absent.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub told: Option<String>,
 }
 
 /// A kind of chat a mute covers.
@@ -3748,6 +3762,8 @@ impl Request {
             Self::ServerHistory(_) => "server.history",
             Self::AccountTimeline(_) => "account.timeline",
             Self::AccountSignIns(_) => "account.sign_ins",
+            Self::AppealsList(_) => "appeals.list",
+            Self::AppealsAnswer(_) => "appeals.answer",
             Self::SignupsNumbers => "signups.numbers",
             Self::AccountAbout(_) => "account.about",
             Self::ServerHealth(_) => "server.health",
@@ -3840,11 +3856,13 @@ impl Request {
             | Self::ServerHistory(_)
             | Self::AccountTimeline(_)
             | Self::AccountSignIns(_)
+            | Self::AppealsList(_)
             | Self::SignupsNumbers
             | Self::InviteList => false,
             Self::ImportApply(params) => !params.dry_run,
             Self::GearRestat(params) => params.apply,
             Self::AccountAllow(_)
+            | Self::AppealsAnswer(_)
             | Self::AccountDeny(_)
             | Self::AccountAllowPending(_)
             | Self::AccountResetProfile(_)
@@ -3985,6 +4003,13 @@ impl Request {
             }) if *days < RECLAIM_DAYS_MIN => Err(InvalidValue::new(format!(
                 "days must be at least {RECLAIM_DAYS_MIN}"
             ))),
+            Self::AccountBan(BanParams {
+                told: Some(told), ..
+            })
+            | Self::AccountTradeBlock(BanParams {
+                told: Some(told), ..
+            }) if check_reason("told", told).is_err() => check_reason("told", told),
+            Self::AppealsAnswer(params) => check_reply(&params.text),
             Self::AccountBan(BanParams {
                 reason, minutes, ..
             })
@@ -4480,6 +4505,18 @@ fn check_sanction(reason: &str, minutes: Option<u32>) -> Result<(), InvalidValue
         )),
         _ => Ok(()),
     }
+}
+
+/// Checks a reply: 1 to [`APPEAL_REPLY_MAX`](crate::appeals::APPEAL_REPLY_MAX) characters on any number of lines.
+fn check_reply(text: &str) -> Result<(), InvalidValue> {
+    let max = crate::appeals::APPEAL_REPLY_MAX;
+    let odd = |c: char| c.is_control() && !matches!(c, '\n' | '\r');
+    if text.trim().is_empty() || text.chars().count() > max || text.chars().any(odd) {
+        return Err(InvalidValue::new(format!(
+            "a reply must be 1 to {max} characters, without control characters but line ends"
+        )));
+    }
+    Ok(())
 }
 
 /// Checks a note: 1 to [`NOTE_TEXT_MAX`] characters, no control characters.
@@ -5514,9 +5551,10 @@ mod tests {
                     account: AccountRef::Id(AccountId(3)),
                     reason: "spam".to_owned(),
                     minutes: Some(60),
+                    told: Some("Play fair.".to_owned()),
                 }),
-                json!({"method": "account.ban",
-                       "params": {"account": 3, "reason": "spam", "minutes": 60}}),
+                json!({"method": "account.ban", "params": {"account": 3, "reason": "spam", "minutes": 60,
+                       "told": "Play fair."}}),
             ),
             (
                 Request::AccountUnban(account(3)),
@@ -5693,6 +5731,7 @@ mod tests {
                     account: AccountRef::Id(AccountId(3)),
                     reason: "scam".to_owned(),
                     minutes: None,
+                    told: None,
                 }),
                 json!({"method": "account.trade_block", "params": {"account": 3, "reason": "scam"}}),
             ),
@@ -5747,6 +5786,18 @@ mod tests {
                     limit: Some(20),
                 }),
                 json!({"method": "account.sign_ins", "params": {"account": 3, "limit": 20}}),
+            ),
+            (
+                Request::AppealsList(crate::appeals::AppealsListParams { all: true }),
+                json!({"method": "appeals.list", "params": {"all": true}}),
+            ),
+            (
+                Request::AppealsAnswer(crate::appeals::AppealAnswerParams {
+                    id: 4,
+                    text: "Play fair.".to_owned(),
+                    lift: true,
+                }),
+                json!({"method": "appeals.answer", "params": {"id": 4, "text": "Play fair.", "lift": true}}),
             ),
             (
                 Request::SignupsNumbers,
@@ -6195,6 +6246,7 @@ mod tests {
                 account: AccountRef::Id(AccountId(1)),
                 reason: reason.to_owned(),
                 minutes,
+                told: None,
             })
             .validate()
         };

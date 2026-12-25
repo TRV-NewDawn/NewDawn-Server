@@ -108,6 +108,7 @@ pub(in crate::web) fn says(event: &Event) -> String {
         EventKind::Denied
         | EventKind::PlayerReport
         | EventKind::CheatSignal
+        | EventKind::Appeal
         | EventKind::AppRequest
         | EventKind::RareDrop
         | EventKind::ContestWon

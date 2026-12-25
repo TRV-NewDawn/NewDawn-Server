@@ -46,6 +46,7 @@ fn ban(account: u64) -> Request {
         account: AccountRef::Id(AccountId(account)),
         reason: "spam".to_owned(),
         minutes: Some(5),
+        told: None,
     })
 }
 

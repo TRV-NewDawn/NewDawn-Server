@@ -6,7 +6,7 @@ use libretrv_admin::timeline::{
 };
 use libretrv_admin::{AccountRef, AdminError, Timestamp, to_result};
 use libretrv_store::{AccountId, Actor, Moment, MomentKind, MovedStack, Store};
-use serde_json::Value;
+use serde_json::{Value, json};
 use time::OffsetDateTime;
 
 use super::moderation::label_of;
@@ -19,6 +19,7 @@ const fn moment_kind(kind: TimelineKind) -> MomentKind {
         TimelineKind::Report => MomentKind::Report,
         TimelineKind::Action => MomentKind::Action,
         TimelineKind::Trade => MomentKind::Trade,
+        TimelineKind::Appeal => MomentKind::Appeal,
         TimelineKind::Event => MomentKind::Event,
     }
 }
@@ -87,6 +88,13 @@ fn entry(store: &mut Store, player: AccountId, moment: Moment) -> Result<Timelin
             entry.gave = stacks(gave);
             entry.got = stacks(got);
             (MomentKind::Trade, "trade".to_owned())
+        }
+        Moment::Appeal(row) => {
+            entry.text = Some(row.text);
+            entry.details = row.answer.map(
+                |answer| json!({ "reply": answer.text, "by": answer.by, "lifted": answer.lifted }),
+            );
+            (MomentKind::Appeal, "appeal".to_owned())
         }
         Moment::Event(event) => {
             entry.details = Some(event.details);

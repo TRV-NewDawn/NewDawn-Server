@@ -1,4 +1,4 @@
-// Players: everyone with an account, the spam reports, trades and the Marketplace, and a page for
+// Players: everyone with an account, trades and the Marketplace, and a page for
 // each player.
 import {
   WHY,
@@ -8,6 +8,7 @@ import {
 import { kindOf } from './overview.js';
 import * as items from './items.js';
 import * as progress from './progress.js';
+import { inboxPage } from './inbox.js';
 import { timeline } from './timeline.js';
 
 // libretrv-admin's own bounds, which META.limits does not hold.
@@ -135,17 +136,23 @@ function showTab(view) {
 
 const TRADES = ['trade.list', 'trade.history', 'market.list'];
 
-function areaPage(title, lead, current, ...children) {
+const INBOX = ['appeals.list', 'reports.list'];
+
+export function areaPage(title, lead, current, ...children) {
   const tabs = [
     { href: '#/players', label: 'Everyone' },
     can('sanctions.list') ? { href: '#/players/held', label: 'Bans and mutes' } : null,
-    can('reports.list') ? { href: '#/players/reports', label: 'Spam reports' } : null,
+    INBOX.some(can) ? { href: '#/players/reports', label: 'Inbox' } : null,
     can('watch.list') ? { href: '#/players/watch', label: 'Watch' } : null,
     TRADES.some(can) ? { href: '#/players/trades', label: can('market.list') ? 'Trades and market' : 'Trades' } : null,
   ].filter(Boolean).map((tab) => ({ ...tab, current: tab.href === current }));
   const view = page({ title, lead, tabs }, children);
-  const reports = view.querySelector('.tabs a[href="#/players/reports"]');
-  if (reports) read('reports.list', { all: false }).then((open) => { if (open.length) reports.append(` (${number(open.length)})`); showTab(view); }, () => {});
+  const inbox = view.querySelector('.tabs a[href="#/players/reports"]');
+  if (inbox) Promise.all(INBOX.filter(can).map((method) => read(method, { all: false }))).then((lists) => {
+    const open = lists.flat().length;
+    if (open) inbox.append(` (${number(open)})`);
+    showTab(view);
+  }, () => {});
   showTab(view);
   return view;
 }
@@ -249,48 +256,6 @@ function heldTable([held, all]) {
 function heldPage() {
   return areaPage('Bans and mutes', 'Every ban, mute and trade block that holds now.', '#/players/held',
     load(() => Promise.all([read('sanctions.list'), people()]), heldTable, { lines: 6 }));
-}
-
-// ----- spam reports ------------------------------------------------------------------------
-
-function openReport(report, all) {
-  const reported = nameOf(named(all, report.reported));
-  const reporter = named(all, report.reporter);
-  const node = action({
-    title: reported, method: 'reports.resolve', fixed: { id: report.id }, submit: 'Resolve',
-    text: [`Reported by ${nameOf(reporter)} `, when(report.created_at), `. ${plural(report.against_open, 'report')} open against them.`],
-    fields: [{ name: 'outcome', label: 'What came of it', recall: 'outcome', options: ['Warned in chat', 'Muted for a day', 'Kept from trading', 'Banned', 'Nothing wrong found'], placeholder: 'Muted for a day', max: REASON_MAX, help: 'Kept with the report, for the other admins and moderators.' }],
-    done: () => `The report on ${reported} is resolved.`, then: refresh,
-  });
-  node.querySelector('form').prepend(el('p', { class: 'form-note' }, 'Mute or ban them on ', link(`#/players/${report.reported.id}/moderation`, `${reported}'s moderation page`), '. ', playerLink(reporter), ' reported them.'));
-  return node;
-}
-
-function reportsTable(rows, all, none) {
-  return table({
-    rows, none, filter: true, open: (r) => `#/players/${r.reported.id}/moderation`,
-    columns: [
-      { title: 'Reported', main: true, value: (r) => nameOf(named(all, r.reported)) },
-      { title: 'By', value: (r) => playerLink(named(all, r.reporter)) },
-      { title: 'When', value: (r) => when(r.created_at) },
-      { title: 'Open against them', end: true, value: (r) => number(r.against_open) },
-      { title: 'What came of it', value: (r) => r.outcome || 'still open' },
-    ],
-  });
-}
-
-function reportsPage({ show }) {
-  const all = show === 'all';
-  const get = (params) => Promise.all([read('reports.list', params), people()]);
-  const drawOpen = ([rows, players]) => {
-    if (!rows.length) return empty('No report is open. Players file one from the chat menu, with Report Spam.');
-    return can('reports.resolve') ? actions(...rows.map((report) => openReport(report, players))) : reportsTable(rows, players);
-  };
-  return areaPage('Spam reports', 'What players reported from the chat menu. The chat line itself is not kept.', '#/players/reports',
-    section({ title: 'Open', actions: [link(all ? '#/players/reports' : '#/players/reports/all', all ? 'Hide resolved ones' : 'Show resolved ones too')] },
-      load(() => get({ all: false }), drawOpen)),
-    all ? section({ title: 'Resolved' }, load(() => get({ all: true }),
-      ([rows, players]) => reportsTable(rows.filter((r) => r.resolved_at), players, 'No report has been resolved yet.'))) : null);
 }
 
 // ----- what the server saw of players ------------------------------------------------------
@@ -638,7 +603,11 @@ function timed(spec, usual) {
 }
 
 function reason(placeholder) {
-  return { name: 'reason', label: 'Why', recall: 'reason', options: WHY, placeholder, max: REASON_MAX, help: 'Kept in their history.' };
+  return { name: 'reason', label: 'Why', recall: 'reason', options: WHY, placeholder, max: REASON_MAX, help: 'Kept in their history, for the admins and moderators only.' };
+}
+
+function toldField(where) {
+  return { name: 'told', label: 'Reason they read', recall: 'told', options: WHY, max: REASON_MAX, optional: true, help: `Shown to them ${where}. Without one, they read that no reason was given.` };
 }
 
 function inForce(p, [history, denied]) {
@@ -686,6 +655,7 @@ function historyTable(history) {
       { title: 'Until', value: (s) => (s.kind === 'kick' ? 'once' : when(s.ends_at, 'for good')) },
       { title: 'State', value: state },
       { title: 'Why', value: (s) => s.reason },
+      { title: 'They read', value: (s) => s.told || null },
     ],
   });
 }
@@ -734,7 +704,7 @@ function moderation(p, record) {
       p.session ? kickForm(p) : null,
       timed({
         title: 'Keep from trading', text: 'No trading posts and no Marketplace. A trade they are in ends.', method: 'account.trade_block', fixed, submit: 'Block trading',
-        fields: [reason('Tried to cheat in a trade')], done: (r, { minutes }) => `${p.name} is kept from trading ${spanText(minutes)}.`, then: refresh,
+        fields: [reason('Tried to cheat in a trade'), toldField('on the website')], done: (r, { minutes }) => `${p.name} is kept from trading ${spanText(minutes)}.`, then: refresh,
       }, '10080'),
       {
         title: 'Rename', text: 'Gives them another name.', method: 'account.rename', fixed,
@@ -749,7 +719,7 @@ function moderation(p, record) {
       } : null),
     actions(
       timed({
-        title: 'Ban', text: 'They leave the game at once and cannot log in.', method: 'account.ban', fixed, fields: [reason('Kept insulting others')],
+        title: 'Ban', text: 'They leave the game at once and cannot log in.', method: 'account.ban', fixed, fields: [reason('Kept insulting others'), toldField('on the website, where they can send one appeal')],
         confirm: ({ minutes }) => ({ title: `Ban ${p.name} ${spanText(minutes)}?`, text: `They leave the game at once and cannot log in ${minutes === undefined ? 'until someone lifts the ban' : 'until it ends'}.`, button: 'Ban' }),
         done: settled(p, (r, { minutes }) => `${p.name} is banned ${spanText(minutes)}.`), then: refresh,
       }, '10080'),
@@ -1090,7 +1060,7 @@ export const routes = {
   players: listPage,
   'players/to/:section': listPage,
   'players/held': heldPage,
-  'players/reports/:show?': reportsPage,
+  'players/reports/:show?': inboxPage,
   'players/watch/:show?': watchPage,
   'players/trades/:account?': tradesPage,
   'players/:id/:section?': playerPage,
@@ -1106,6 +1076,8 @@ export const places = [
   ...items.places, ...progress.places,
   { title: 'Everyone', words: 'players accounts list who is in online offline', href: '#/players', method: 'account.list' },
   { title: 'Bans and mutes in force', words: 'banned muted trade block sanctions unban unmute lift end', href: '#/players/held', method: 'sanctions.list' },
+  { title: 'Inbox', words: 'appeals appeal ban unban reply messages', href: '#/players/reports', method: 'appeals.list' },
+  { title: 'Reply to an appeal', words: 'answer unban lift ready-made', href: '#/players/reports', method: 'appeals.answer' },
   { title: 'Spam reports', words: 'chat reported open resolved', href: '#/players/reports', method: 'reports.list' },
   { title: 'Resolve a spam report', words: 'close outcome', href: '#/players/reports', method: 'reports.resolve' },
   { title: 'Watch', words: 'cheat cheating hack hacker speed teleport suspicious signals', href: '#/players/watch', method: 'watch.list' },

@@ -783,10 +783,12 @@ fn mod_request(verb: ModCommand) -> Request {
             account,
             reason,
             minutes,
+            told,
         } => Request::AccountBan(BanParams {
             account,
             reason,
             minutes,
+            told,
         }),
         ModCommand::Unban { account } => Request::AccountUnban(AccountParams { account }),
         ModCommand::Mute {
@@ -814,6 +816,12 @@ fn mod_request(verb: ModCommand) -> Request {
             line,
         }),
         ModCommand::Reports { all } => Request::ReportsList(ReportsListParams { all }),
+        ModCommand::Appeals { all } => {
+            Request::AppealsList(libretrv_admin::appeals::AppealsListParams { all })
+        }
+        ModCommand::Answer { id, text, lift } => {
+            Request::AppealsAnswer(libretrv_admin::appeals::AppealAnswerParams { id, text, lift })
+        }
         ModCommand::Resolve { id, outcome } => {
             Request::ReportsResolve(ReportResolveParams { id, outcome })
         }
@@ -838,10 +846,12 @@ fn mod_request(verb: ModCommand) -> Request {
             account,
             reason,
             minutes,
+            told,
         } => Request::AccountTradeBlock(BanParams {
             account,
             reason,
             minutes,
+            told,
         }),
         ModCommand::TradeUnblock { account } => {
             Request::AccountTradeUnblock(AccountParams { account })
@@ -2297,6 +2307,13 @@ fn print_result(
         Request::ReportsList(_) => show(out, err, value, |out, list: &Vec<ReportInfo>| {
             render::reports(out, list)
         }),
+        Request::AppealsList(_) => show(
+            out,
+            err,
+            value,
+            |out, list: &Vec<libretrv_admin::appeals::AppealInfo>| render::appeals(out, list),
+        ),
+        Request::AppealsAnswer(_) => show(out, err, value, render::appeal_answered),
         Request::ReportsResolve(_) => show(out, err, value, |out, report: &ReportInfo| {
             render::reports(out, std::slice::from_ref(report))
         }),

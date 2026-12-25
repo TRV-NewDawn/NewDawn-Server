@@ -2729,6 +2729,60 @@ async fn each_device_signs_out_by_itself() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_banned_player_reads_why_and_appeals_once() {
+    use libretrv_admin::appeals::{AppealAnswerParams, AppealInfo, AppealsListParams};
+    use libretrv_admin::{AccountId, AccountRef, BanParams, Request};
+
+    let harness = with_page(|store| {
+        whole_account(store, "Newbie", None);
+        whole_account(store, "Other", None);
+    })
+    .await;
+    let endpoint = harness.auth_addr();
+    let mut admin = harness.admin().await;
+    let mut other = Browser::signed_in(endpoint, "Other", "old+horse+1").await;
+    let mut page = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    assert!(!page.get("/").await.body.contains("id=\"bans\""));
+    let ban = Request::AccountBan(BanParams {
+        account: AccountRef::Id(AccountId(1)),
+        reason: "zq internal".to_owned(),
+        minutes: Some(60),
+        told: Some("Zq <b>told</b>".to_owned()),
+    });
+    let ban = admin.call(&ban).await.unwrap()["sanction"]["id"]
+        .as_u64()
+        .unwrap();
+    let shown = page.get("/").await.body;
+    assert!(shown.contains("Zq &lt;b&gt;told&lt;/b&gt;") && shown.contains("action=\"/appeal\""));
+    assert!(!shown.contains("zq internal"));
+
+    let form = format!("ban={ban}&text=One%0D%0A%3Ci%3Etwo");
+    assert_eq!(other.submit("/appeal", &form).await.status, 409);
+    let blank = page.submit("/appeal", &format!("ban={ban}&text=+")).await;
+    assert_eq!(blank.status, 400);
+    assert!(blank.body.contains("id=\"appeal-text-error\""));
+    let sent = page.submit("/appeal", &form).await;
+    assert_eq!(sent.header("location"), Some("/?done=appeal"));
+    let again = page.submit("/appeal", &form).await;
+    assert_eq!(again.status, 409);
+    assert!(again.body.contains("&lt;i&gt;two") && !again.body.contains("action=\"/appeal\""));
+
+    let list = Request::AppealsList(AppealsListParams::default());
+    let open: Vec<AppealInfo> = admin.call_as(&list).await.unwrap();
+    assert_eq!((open.len(), open[0].text.as_str()), (1, "One\n<i>two"));
+    let answer = Request::AppealsAnswer(AppealAnswerParams {
+        id: open[0].id,
+        text: "Zq reply".to_owned(),
+        lift: true,
+    });
+    admin.call(&answer).await.unwrap();
+    assert!(admin.call(&answer).await.is_err());
+    let shown = page.get("/").await.body;
+    assert!(shown.contains("Zq reply") && shown.contains("The ban was lifted."));
+    assert!(!shown.contains("uid ") && !shown.contains("Reason and appeal"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_server_records_that_it_is_up() {
     let harness = with_newbie().await;
     let mut store = Store::open(&harness.db_path).unwrap();

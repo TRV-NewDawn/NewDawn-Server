@@ -5,7 +5,7 @@ import { KINDS, author, itemName, named, nameAll, stacks } from './players.js';
 
 const PAGE = 50;
 const SHOWN = [
-  ['', 'Everything'], ['sanction', 'Bans, mutes and kicks'], ['note', 'Notes'], ['report', 'Spam reports'], ['action', 'What admins and the server did'],
+  ['', 'Everything'], ['sanction', 'Bans, mutes and kicks'], ['note', 'Notes'], ['report', 'Spam reports'], ['appeal', 'Appeals against bans'], ['action', 'What admins and the server did'],
   ['trade', 'Trades'], ['event', 'Rare drops, contests and signs of cheating'], ['sign_ins', 'Sign-ins and account security'],
 ];
 
@@ -37,6 +37,7 @@ function told(p, all, entry) {
   switch (entry.kind) {
     case 'sanction': return KINDS[entry.what].noun;
     case 'note': return 'Note';
+    case 'appeal': return 'Appealed a ban';
     case 'report': return el('span', {}, entry.what === 'of' ? 'Reported for spam by ' : 'Reported for spam: ', playerLink(named(all, entry.other)));
     case 'action': return auditText({ action: entry.what, target: `account:${p.id}`, named: p });
     case 'trade': return el('span', {}, 'Trade with ', playerLink(named(all, entry.other)));
@@ -50,6 +51,7 @@ function more(entry) {
     case 'sanction': return el('span', {}, entry.text, entry.what === 'kick' ? null : entry.until ? [', until ', when(entry.until)] : ', for good');
     case 'trade': return el('div', {}, el('div', {}, 'Gave ', stacks(entry.gave)), el('div', {}, 'Got ', stacks(entry.got)));
     case 'report': return entry.text ? `Closed: ${entry.text}` : 'Still open';
+    case 'appeal': return el('div', {}, el('div', {}, entry.text), el('div', {}, entry.details ? `Reply${entry.details.lifted ? ', ban lifted' : ''}: ${entry.details.reply}` : 'No reply yet'));
     case 'sign_in': return entry.text || 'Address not kept';
     default: return entry.text || null;
   }

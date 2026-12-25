@@ -66,6 +66,7 @@ may know, and `alerts.kinds` in `bot.yaml`, which turns each kind on or off.
 | `new_device`, `disowned` | A sign-in from a device not seen before; a player who says that one was not theirs |
 | `banned`, `muted`, `trade_blocked`, `denied` | A moderator's or an admin's doing |
 | `player_report`, `cheat_signal` | A report, or a strong signal of `trvctl mod watch` |
+| `appeal` | A banned player wrote about its ban |
 | `rare_drop`, `contest_won` | Only of players whose profile is public and who are on the leaderboards |
 | `backup_failed`, `server_up`, `server_down` | The server itself |
 | `app_request` | Not recorded yet |

@@ -39,6 +39,8 @@ text_enum! {
         /// A player reported by another.
         PlayerReport => "player_report",
         CheatSignal => "cheat_signal",
+        /// A banned player wrote about its ban.
+        Appeal => "appeal",
         /// A player asked for an app of its own.
         AppRequest => "app_request",
         RareDrop => "rare_drop",
@@ -101,9 +103,11 @@ impl EventKind {
             Self::RareDrop | Self::ServerUp | Self::ServerDown | Self::BackupFailed => {
                 Duration::days(30)
             }
-            Self::ContestWon | Self::PlayerReport | Self::CheatSignal | Self::AppRequest => {
-                Duration::days(90)
-            }
+            Self::ContestWon
+            | Self::PlayerReport
+            | Self::CheatSignal
+            | Self::Appeal
+            | Self::AppRequest => Duration::days(90),
             _ => Duration::days(365),
         }
     }
@@ -363,6 +367,7 @@ mod tests {
             channel: None,
             reason: "zq reason",
             ends_at: None,
+            told: None,
         }
     }
 

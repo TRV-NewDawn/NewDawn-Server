@@ -46,6 +46,7 @@ use crate::world_threads::SEAT_WAIT;
 
 mod admins;
 mod api;
+mod appeals;
 mod auth;
 mod backups;
 mod grants;
@@ -1617,6 +1618,7 @@ impl Backend {
                     account,
                     reason,
                     params.minutes,
+                    params.told,
                     None,
                 )
                 .await
@@ -1629,6 +1631,7 @@ impl Backend {
                     account,
                     reason,
                     params.minutes,
+                    None,
                     channel,
                 )
                 .await
@@ -1641,6 +1644,7 @@ impl Backend {
                     account,
                     reason,
                     params.minutes,
+                    params.told,
                     None,
                 )
                 .await
@@ -1673,6 +1677,8 @@ impl Backend {
                 Err(AdminError::internal("approvals.agree is the endpoint's"))
             }
             Request::ApprovalsRefuse(params) => self.approval_refused(actor, params).await,
+            Request::AppealsList(params) => self.appeals(params).await,
+            Request::AppealsAnswer(params) => self.answer_appeal(actor, params).await,
             Request::AccountTimeline(params) => self.timeline(params).await,
             Request::AccountSignIns(params) => self.sign_ins(params).await,
             Request::ServerHistory(params) => self.history(params).await,

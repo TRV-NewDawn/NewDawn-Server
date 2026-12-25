@@ -4,6 +4,7 @@
 
 pub mod access;
 pub mod api;
+pub mod appeals;
 pub mod bench;
 pub mod client;
 pub mod grants;

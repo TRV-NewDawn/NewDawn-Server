@@ -85,6 +85,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(61, "0061_known_devices.sql"),
     migration!(62, "0062_history.sql"),
     migration!(63, "0063_timeline.sql"),
+    migration!(64, "0064_appeals.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -188,6 +189,7 @@ mod tests {
                 "address_bans",
                 "admin_approvals",
                 "admins",
+                "appeals",
                 "audit_log",
                 "auth_codes",
                 "auth_settings",

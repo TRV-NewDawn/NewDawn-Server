@@ -3,6 +3,7 @@
 
 mod account;
 pub(crate) mod api;
+mod appeal;
 pub(crate) mod deletions;
 pub(crate) mod devices;
 mod forgot;
@@ -70,6 +71,8 @@ struct Web {
     forgot: PerAddress,
     /// Names asked about on the sign-up form.
     asked: PerAddress,
+    /// Appeals sent.
+    appeals: PerAddress,
     hashing: Semaphore,
     api: api::Api,
 }
@@ -82,6 +85,7 @@ pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
         sign_ups: PerAddress::new(Duration::from_secs(3600), SIGN_UPS_PER_HOUR),
         forgot: PerAddress::new(Duration::from_secs(3600), forgot::ASKED_PER_HOUR),
         asked: PerAddress::new(Duration::from_secs(60), free::ASKED_PER_MINUTE),
+        appeals: PerAddress::new(Duration::from_secs(3600), appeal::SENT_PER_HOUR),
         hashing: Semaphore::new(HASHING),
         api: api::Api::default(),
     });
@@ -240,6 +244,7 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             | "/delete"
             | "/delete/code"
             | "/keep"
+            | "/appeal"
             | "/two-factor"
             | "/two-factor/code"
             | "/two-factor/recovery"

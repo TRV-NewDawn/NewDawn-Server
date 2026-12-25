@@ -85,7 +85,7 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | Overview | | Who is in and where, what needs an admin, the last changes; `status`, `server.state`, `server.say` |
 | Players | List | Everyone, in or out, or only those in now, banned, new or long away: `account.list`, `account.reclaim_names` |
 | | Bans and mutes | Every ban, mute and trade block in force, who made it, and a button that ends it: `sanctions.list`, `sanctions.lift` |
-| | Spam reports | `reports.list`, `reports.resolve` |
+| | Inbox | `appeals.list`, `appeals.answer`, `reports.list`, `reports.resolve`: what banned players wrote about their bans and the spam reports, with ready-made replies |
 | | Watch | `watch.list` (what players' clients did that a fair one does not), `watch.gains` (the largest gains of an item from play) |
 | | Trades | `trade.list`, `trade.history`, `market.list`, `market.cancel` |
 | One player | Timeline | `account.timeline`: bans, mutes, trade blocks, kicks, notes, spam reports, what admins did, trades, rare drops, contests and signals of cheating in one list by time, for moderators and read-only admins too; `account.sign_ins`: login tickets with their addresses, new devices and changes to the account's security, for admins alone |

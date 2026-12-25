@@ -1,6 +1,7 @@
 //! The account page as HTML: the sign-in page, the sign-up pages and a signed-in player's own page.
 //! No scripts but `join.js`, `reset.js` and the human check's; the style is `page.css`, inlined.
 
+mod appeal;
 mod security;
 
 use std::fmt::Write as _;
@@ -12,7 +13,7 @@ use libretrv_admin::{ApiScope, RedirectAddress};
 use libretrv_store::auth::TicketRow;
 use libretrv_store::oauth::{App, Grant};
 use libretrv_store::two_factor::{AppSecret, TwoFactor};
-use libretrv_store::{AccountId, Event, MuteChannel, SanctionKind, SanctionRow, Shows};
+use libretrv_store::{AccountId, AppealRow, Event, MuteChannel, SanctionKind, SanctionRow, Shows};
 use qrcodegen::{QrCode, QrCodeEcc};
 use time::format_description::well_known::Rfc3339;
 use time::macros::format_description;
@@ -129,6 +130,7 @@ pub(super) enum FormName {
     Reset,
     /// The key of a new device's mail.
     Disown,
+    Appeal,
 }
 
 impl FormName {
@@ -152,6 +154,7 @@ impl FormName {
             Self::Link => "link",
             Self::Reset => "reset",
             Self::Disown => "disown",
+            Self::Appeal => "appeal",
         }
     }
 }
@@ -304,6 +307,8 @@ pub(super) struct Overview {
     /// What it shows strangers.
     pub(super) shows: Shows,
     pub(super) sanctions: Vec<SanctionRow>,
+    /// Its appeals against bans, the last first.
+    pub(super) appeals: Vec<AppealRow>,
     /// When it is erased, as its player asked.
     pub(super) erased_at: Option<OffsetDateTime>,
 }
@@ -979,12 +984,18 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         escape(view.called())
     );
     let email = email(view, &csrf, notice);
+    let bans = appeal::section(view, &csrf, notice.of(FormName::Appeal));
     let main = format!(
         "<nav class=\"jump\" aria-label=\"On this page\"><ul>\
-<li><a href=\"#about\">Overview</a></li><li><a href=\"#devices\">Your devices</a></li>\
+{}<li><a href=\"#about\">Overview</a></li><li><a href=\"#devices\">Your devices</a></li>\
 <li><a href=\"#name\">In-Game Name</a></li><li><a href=\"#password\">Password</a></li>{}{}\
 <li><a href=\"#privacy\">Privacy</a></li><li><a href=\"#apps\">Apps</a></li><li><a href=\"#history\">Security history</a></li><li><a href=\"#data\">Your data</a></li><li><a href=\"#delete\">Delete account</a></li>\
-</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}",
+</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
+        if bans.is_empty() {
+            ""
+        } else {
+            "<li><a href=\"#bans\">Ban</a></li>"
+        },
         if view.two_factor_on {
             "<li><a href=\"#two-factor\">2FA</a></li>"
         } else {
@@ -997,6 +1008,7 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         },
         notice_line(notice),
         held(view),
+        bans,
         about(view),
         security::devices(view, &csrf),
         name(view, &csrf, notice.of(FormName::Name)),
@@ -1033,7 +1045,12 @@ fn held(view: &Overview) -> String {
             Some(at) => format!("ends {}", when(at, view.now)),
             None => "no end set".to_owned(),
         };
-        format!("{}, {ends}.", sanction(row))
+        let more = match (&row.kind, &row.told) {
+            (SanctionKind::Ban, _) => " <a href=\"#bans\">Reason and appeal</a>".to_owned(),
+            (_, Some(told)) => format!(" Reason: {}", escape(told)),
+            _ => String::new(),
+        };
+        format!("{}, {ends}.{more}", sanction(row))
     }));
     if lines.is_empty() {
         return String::new();
@@ -1824,6 +1841,7 @@ fn notice_line(notice: &Notice) -> String {
                 FormName::TwoFactor | FormName::TwoFactorCode => "2FA was not turned on.",
                 FormName::Recovery => "Your recovery codes were not changed.",
                 FormName::TwoFactorOff => "2FA was not turned off.",
+                FormName::Appeal => "Your appeal was not sent.",
                 FormName::Forgot => "No mail was asked for.",
                 FormName::Link | FormName::Reset | FormName::Disown => {
                     "Your password was not changed."

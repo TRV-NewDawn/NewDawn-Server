@@ -113,7 +113,7 @@ pub(super) fn label_of(
     Ok(label(&existing(store, id)?))
 }
 
-fn sanction_info(
+pub(super) fn sanction_info(
     store: &mut Store,
     row: &SanctionRow,
     now: OffsetDateTime,
@@ -129,6 +129,7 @@ fn sanction_info(
         lifted_at: row.lifted_at.map(timestamp),
         in_force: row.in_force(now),
         author: row.author.clone(),
+        told: row.told.clone(),
     })
 }
 
@@ -148,6 +149,7 @@ fn report_info(store: &mut Store, row: &ReportRow) -> Result<ReportInfo, JobErro
 impl Backend {
     /// `account.ban` and `account.mute`: the sanction kept, then a banned player online leaves
     /// and a muted one is told and refused its lines from now on.
+    #[expect(clippy::too_many_arguments, reason = "the request's own fields")]
     pub(super) async fn sanction(
         &self,
         actor: Actor,
@@ -155,6 +157,7 @@ impl Backend {
         account: AccountRef,
         reason: String,
         minutes: Option<u32>,
+        told: Option<String>,
         channel: Option<MuteChannelName>,
     ) -> Result<Value, AdminError> {
         let id = self.account_id(account).await?;
@@ -170,6 +173,7 @@ impl Backend {
                     channel,
                     reason: &reason,
                     ends_at,
+                    told: told.as_deref(),
                 };
                 let row = (store.moderation()).sanction_by(actor, Some(&author), id, &new)?;
                 Ok((glyph, sanction_info(store, &row, now)?))
@@ -542,6 +546,7 @@ impl Backend {
                     channel: None,
                     reason: &reason,
                     ends_at: None,
+                    told: None,
                 };
                 let row = (store.moderation()).sanction_by(actor, Some(&author), id, &new)?;
                 let world = store.worlds().get(world)?;

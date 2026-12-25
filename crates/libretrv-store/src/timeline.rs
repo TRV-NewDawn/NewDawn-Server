@@ -4,6 +4,7 @@ use rusqlite::{Row, params};
 use time::OffsetDateTime;
 
 use crate::Store;
+use crate::appeals::{self, AppealRow};
 use crate::audit::{self, AuditEntry};
 use crate::auth::{self, TicketRow};
 use crate::error::Result;
@@ -24,6 +25,8 @@ text_enum! {
         /// What the audit log says an admin or trvd did to the account.
         Action => "action",
         Trade => "trade",
+        /// What it wrote about a ban, and the reply.
+        Appeal => "appeal",
         /// A rare drop, a won contest or a signal of cheating.
         Event => "event",
         /// A login ticket, with the address it was made from.
@@ -35,12 +38,13 @@ text_enum! {
 
 impl MomentKind {
     /// Those that show nothing of how the player signs in.
-    pub const OPEN: [Self; 6] = [
+    pub const OPEN: [Self; 7] = [
         Self::Sanction,
         Self::Note,
         Self::Report,
         Self::Action,
         Self::Trade,
+        Self::Appeal,
         Self::Event,
     ];
     /// Those that do.
@@ -49,7 +53,7 @@ impl MomentKind {
 
 /// The audit rows that a moment of another kind tells already.
 const TOLD: &str = "'account.ban', 'account.mute', 'account.trade_block', 'session.kick', 'account.note', \
-                    'chat.report_spam', 'trade.done'";
+                    'chat.report_spam', 'trade.done', 'appeals.answer'";
 
 /// Something in a player's timeline.
 #[derive(Clone, Debug, PartialEq)]
@@ -59,6 +63,7 @@ pub enum Moment {
     Report(ReportRow),
     Action(AuditEntry),
     Trade(TradeEntry),
+    Appeal(AppealRow),
     Event(Event),
     SignIn(TicketRow),
 }
@@ -73,6 +78,7 @@ impl Moment {
             Self::Report(row) => row.created_at,
             Self::Action(row) => row.ts,
             Self::Trade(row) => row.at,
+            Self::Appeal(row) => row.created_at,
             Self::Event(row) => row.at,
             Self::SignIn(row) => row.issued_at,
         }
@@ -185,6 +191,11 @@ impl Store {
                 (account, before, limit),
                 |row| trades::entry_from_row(row).map(Moment::Trade),
             ),
+            MomentKind::Appeal => self.read_moments(
+                &of_account(appeals::APPEAL_COLUMNS, "appeals", "created_at"),
+                (account, before, limit),
+                |row| appeals::appeal_from_row(row).map(Moment::Appeal),
+            ),
             MomentKind::SignIn => self.read_moments(
                 &of_account(auth::TICKET_COLUMNS, "auth_tickets", "issued_at"),
                 (account, before, limit),
@@ -230,6 +241,7 @@ mod tests {
             channel: None,
             reason: "zq",
             ends_at: None,
+            told: None,
         };
         store.moderation().sanction(actor, player, &new).unwrap();
         store
@@ -255,7 +267,7 @@ mod tests {
                 Moment::Report(_) => "reports".to_owned(),
                 Moment::Note(_) => "note".to_owned(),
                 Moment::Sanction(_) => "ban".to_owned(),
-                Moment::Trade(_) | Moment::SignIn(_) => "other".to_owned(),
+                Moment::Trade(_) | Moment::Appeal(_) | Moment::SignIn(_) => "other".to_owned(),
             });
             named.collect()
         };

@@ -159,6 +159,7 @@ fn line(kind: &str, event: &Value) -> Option<String> {
             details["report"].as_i64()?
         ),
         "cheat_signal" => format!("Cheat signal, {who}: {}", plain(word("words"))),
+        "appeal" => format!("{who} wrote an appeal against their ban."),
         "app_request" => format!("{who} asked for an app."),
         "rare_drop" => {
             let item = details["item_name"]

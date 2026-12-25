@@ -26,6 +26,8 @@ pub enum TimelineKind {
     Action,
     /// Finished trades.
     Trade,
+    /// Appeals against bans, each with its reply in `details`.
+    Appeal,
     /// Rare drops, won contests and signals of cheating.
     Event,
 }

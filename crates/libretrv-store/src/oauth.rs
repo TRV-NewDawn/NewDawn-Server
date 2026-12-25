@@ -978,6 +978,7 @@ mod tests {
             channel: None,
             reason: "zq",
             ends_at: None,
+            told: None,
         };
         (store.moderation().sanction(admin(), player, &ban)).unwrap();
         assert_eq!((held(&mut store), score(&mut store)), (None, 0));

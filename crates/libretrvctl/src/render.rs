@@ -2644,6 +2644,49 @@ pub(crate) fn reports(
     table.write(out)
 }
 
+/// `mod appeals`.
+pub(crate) fn appeals(
+    out: &mut dyn Write,
+    appeals: &[libretrv_admin::appeals::AppealInfo],
+) -> io::Result<()> {
+    if appeals.is_empty() {
+        return writeln!(out, "no appeals");
+    }
+    for appeal in appeals {
+        let until = appeal.ban.ends_at.as_ref();
+        let until = until.map_or_else(|| "for good".to_owned(), |at| format!("until {at}"));
+        writeln!(
+            out,
+            "appeal {} of {}, {}: banned {until} for {}",
+            appeal.id,
+            appeal.account,
+            appeal.created_at,
+            clean(&appeal.ban.reason)
+        )?;
+        writeln!(out, "    {}", clean(&appeal.text))?;
+        match &appeal.reply {
+            Some(reply) => writeln!(
+                out,
+                "    reply of {}{}: {}",
+                reply.at,
+                if reply.lifted { ", ban lifted" } else { "" },
+                clean(&reply.text)
+            )?,
+            None => writeln!(out, "    no reply yet")?,
+        }
+    }
+    Ok(())
+}
+
+/// `mod answer`.
+pub(crate) fn appeal_answered(
+    out: &mut dyn Write,
+    answered: &libretrv_admin::appeals::AppealAnswered,
+) -> io::Result<()> {
+    appeals(out, std::slice::from_ref(&answered.appeal))?;
+    writeln!(out, "mailed: {}", yes_no(answered.mailed))
+}
+
 /// `server say`.
 pub(crate) fn announced(
     out: &mut dyn Write,

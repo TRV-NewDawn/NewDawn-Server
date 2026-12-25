@@ -252,6 +252,8 @@ button[aria-busy] { opacity: .75; cursor: progress; }
 .point { display: flex; gap: 6px; }
 .stat-rows:not(:empty) { display: grid; gap: 6px; margin-bottom: 8px; }
 .stat-row { display: grid; grid-template-columns: minmax(0, 1fr) 90px auto; gap: 6px; }
+.written { margin: 0; padding-left: 12px; border-left: 3px solid var(--line-2, var(--line)); white-space: pre-line; overflow-wrap: anywhere; max-width: 68ch; }
+.ready { display: flex; flex-wrap: wrap; gap: 8px; }
 .choices { display: grid; border-radius: var(--r); background: var(--panel); }
 .choices > .choice { display: grid; grid-template-columns: auto 1fr; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--line); cursor: pointer; }
 .choices > .choice:first-child { border-top: 0; }

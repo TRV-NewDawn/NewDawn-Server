@@ -220,6 +220,7 @@ mod tests {
             channel: None,
             reason: "zq",
             ends_at: None,
+            told: None,
         };
         (store.moderation().sanction(admin(), banned, &ban)).unwrap();
         store.accounts().deny(admin(), denied).unwrap();

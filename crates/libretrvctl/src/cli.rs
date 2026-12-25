@@ -477,6 +477,9 @@ pub enum ModCommand {
         /// Minutes it lasts; for good without.
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..=i64::from(libretrv_admin::SANCTION_MINUTES_MAX)))]
         minutes: Option<u32>,
+        /// What the player reads of why on the account page, quoted; without, no reason.
+        #[arg(long)]
+        told: Option<String>,
     },
     /// Lift an account's bans.
     Unban {
@@ -530,6 +533,23 @@ pub enum ModCommand {
         /// Resolved ones too.
         #[arg(long)]
         all: bool,
+    },
+    /// List what banned players wrote about their bans, those without a reply (or all).
+    Appeals {
+        /// Answered ones too.
+        #[arg(long)]
+        all: bool,
+    },
+    /// Reply to an appeal; its player reads it on the account page and by mail.
+    Answer {
+        /// The appeal's id.
+        id: u64,
+        /// The reply, quoted.
+        #[arg(long)]
+        text: String,
+        /// End the ban now.
+        #[arg(long)]
+        lift: bool,
     },
     /// Close a spam report with what came of it.
     Resolve {
@@ -585,6 +605,9 @@ pub enum ModCommand {
         /// Minutes it lasts; for good without.
         #[arg(long, value_parser = clap::value_parser!(u32).range(1..=i64::from(libretrv_admin::SANCTION_MINUTES_MAX)))]
         minutes: Option<u32>,
+        /// What the player reads of why on the account page, quoted; without, no reason.
+        #[arg(long)]
+        told: Option<String>,
     },
     /// Lift an account's trade blocks.
     TradeUnblock {
