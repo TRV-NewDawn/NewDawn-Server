@@ -76,6 +76,15 @@ pub struct AccountSummary {
     /// Its login name on trvd's own login (admins only); absent without one.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub login: Option<String>,
+    /// When the account was made (`account.list`).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub created_at: Option<Timestamp>,
+    /// When it last logged in (`account.list`); absent when it never did.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub last_login: Option<Timestamp>,
+    /// Whether a ban on it is in force (`account.list`).
+    #[serde(default)]
+    pub banned: bool,
 }
 
 impl AccountSummary {
@@ -1730,6 +1739,9 @@ pub struct AuditEntry {
     pub actor_uid: u32,
     /// pid of the admin process, when known.
     pub actor_pid: Option<i32>,
+    /// The name of the admin it was done by, when the panel named one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub actor_name: Option<String>,
     /// What was done, usually the method name (e.g. `import.apply`).
     pub action: String,
     /// What it was done to, by local id or name (e.g. `#3`, `hub`); never a Glyph id or email.
@@ -2549,6 +2561,9 @@ pub struct SanctionInfo {
     pub lifted_at: Option<Timestamp>,
     /// Whether it holds now.
     pub in_force: bool,
+    /// Who made it (`uid 1000`, `account 3`, `admin Rick`), when known.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub author: Option<String>,
 }
 
 /// Result of `account.ban`, `account.mute` and `account.trade_block`.
@@ -2709,6 +2724,183 @@ pub struct BackupReport {
     pub removed: u32,
 }
 
+/// A copy of the database that trvd keeps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupInfo {
+    /// Its file name.
+    pub name: String,
+    /// Its size in bytes.
+    pub bytes: u64,
+    /// When it was written.
+    pub written_at: Timestamp,
+}
+
+/// A backup that was not written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupFailure {
+    /// When.
+    pub at: Timestamp,
+    /// Why.
+    pub why: String,
+}
+
+/// Result of `backups.list`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupsReport {
+    /// The folder on the host.
+    pub dir: String,
+    /// How many of the newest are kept.
+    pub keep: u64,
+    /// Hours between the ones trvd writes by itself; `None`: it writes none.
+    pub every_h: Option<u64>,
+    /// The copies, newest first.
+    pub backups: Vec<BackupInfo>,
+    /// The last one that failed, as far back as the audit log's last 500 rows on backups.
+    pub last_failure: Option<BackupFailure>,
+}
+
+/// Result of `backups.open`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupOpened {
+    /// What `backups.read` takes, for ten minutes after each read.
+    pub handle: String,
+}
+
+/// Result of `backups.read`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupPart {
+    /// The copy's file name.
+    pub name: String,
+    /// The whole copy's size in bytes.
+    pub bytes: u64,
+    /// The part, in hex; empty at the end.
+    pub hex: String,
+}
+
+/// What `server.health` looks at.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HealthPart {
+    /// The mail server (`mail.set`): it answers and takes the sign-in; no mail is sent.
+    Mail,
+    /// The human check (`captcha.set`): Cloudflare knows its keys.
+    HumanCheck,
+    /// The file host (`launcher.files`): it has the list of the build played here.
+    FileHost,
+    /// The free space of the disk the database is on.
+    Disk,
+    /// The certificate of `auth.public_url`.
+    Certificate,
+}
+
+/// How a part does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum HealthState {
+    /// It works.
+    Good,
+    /// It works, and someone should look at it soon.
+    Soon,
+    /// It does not work.
+    Bad,
+    /// trvd could not find out, which can be its own network's fault.
+    Unknown,
+    /// It is not set up.
+    Off,
+}
+
+/// One part of `server.health`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HealthCheck {
+    /// What was looked at.
+    pub part: HealthPart,
+    /// How it does.
+    pub state: HealthState,
+    /// What trvd saw, a sentence.
+    pub detail: String,
+    /// When it looked.
+    pub checked_at: Timestamp,
+}
+
+/// Result of `server.health`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct HealthReport {
+    /// The parts.
+    pub checks: Vec<HealthCheck>,
+}
+
+/// A class of an account.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ClassLevel {
+    /// The class, by the name `level.set` takes.
+    pub class: String,
+    /// Its level.
+    pub level: u32,
+}
+
+/// An app an account lets read some of its data.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AllowedApp {
+    /// The app's name.
+    pub name: String,
+    /// When the player allowed it.
+    pub granted_at: Timestamp,
+    /// When it last asked for something.
+    pub used_at: Option<Timestamp>,
+}
+
+/// Result of `account.about`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AboutAccount {
+    /// The account.
+    pub account: AccountLabel,
+    /// When it was made.
+    pub joined: Timestamp,
+    /// Whose invite code it signed up with.
+    pub inviter: Option<AccountLabel>,
+    /// How many of the players it invited count as such (they came to play).
+    pub invited: u32,
+    /// Its credits.
+    pub credits: i64,
+    /// Its cubits.
+    pub cubits: i64,
+    /// Its classes, the highest level first.
+    pub classes: Vec<ClassLevel>,
+    /// The apps it lets in, newest first.
+    pub apps: Vec<AllowedApp>,
+    /// How many launchers keep its sign-in.
+    pub launchers: u32,
+    /// When one of them last used it.
+    pub launcher_used_at: Option<Timestamp>,
+}
+
+/// Seven days of sign-ups.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignupWeek {
+    /// Its first day (UTC), as `2026-01-31`.
+    pub from: String,
+    /// Codes mailed to people who filled in the web page's form.
+    pub started: u32,
+    /// Those that were typed back.
+    pub proven: u32,
+    /// Accounts made with a login of their own, on the page or in the game.
+    pub joined: u32,
+    /// Those of them that came into the game.
+    pub played: u32,
+    /// Those of them that logged in seven days or more after they joined; `None` while the week is
+    /// too young to say.
+    pub stayed: Option<u32>,
+}
+
+/// Result of `signups.numbers`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignupNumbers {
+    /// The day of the first mailed code counted; `None` while there is none.
+    pub counted_since: Option<String>,
+    /// The weeks, the one that ends today first.
+    pub weeks: Vec<SignupWeek>,
+}
+
 /// Result of `admin.role`: what the connection may do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoleInfo {
@@ -2716,6 +2908,62 @@ pub struct RoleInfo {
     pub role: crate::access::Role,
     /// The methods it may call, in [`crate::METHODS`]'s order.
     pub methods: Vec<String>,
+    /// The person the request was for, whose own role narrows the methods.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub person: Option<crate::access::Person>,
+}
+
+/// An admin of the panel: result of `admins.add`, `admins.set` and `admins.remove`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdminInfo {
+    /// Their id.
+    pub id: u64,
+    /// The name the panel's proxy signs them in under.
+    pub login: String,
+    /// The name the audit log shows.
+    pub name: String,
+    /// What they may do.
+    pub role: crate::access::PersonRole,
+    /// When they were added.
+    pub added_at: Timestamp,
+}
+
+/// Result of `admins.list` and `admins.second`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct AdminsReport {
+    /// The admins, the first added first.
+    pub admins: Vec<AdminInfo>,
+    /// Whether the gravest actions wait until a second admin agrees.
+    #[serde(default)]
+    pub second: bool,
+}
+
+/// An action that waits for a second admin.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ApprovalInfo {
+    /// Its id.
+    pub id: u64,
+    /// The id of who asked for it.
+    pub asked_by: u64,
+    /// Their name.
+    pub asked_name: String,
+    /// The method.
+    pub method: String,
+    /// Its parameters, as it will run.
+    pub params: serde_json::Value,
+    /// When they asked.
+    pub asked_at: Timestamp,
+    /// When it lapses unless someone agrees.
+    pub ends_at: Timestamp,
+}
+
+/// Result of `approvals.agree`: the action ran.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ApprovalRun {
+    /// What was agreed to.
+    pub approval: ApprovalInfo,
+    /// What its method returned.
+    pub result: serde_json::Value,
 }
 
 /// A note on an account.

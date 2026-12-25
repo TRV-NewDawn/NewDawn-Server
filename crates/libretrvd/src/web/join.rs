@@ -6,7 +6,7 @@ use std::sync::Arc;
 
 use libretrv_admin::http::{Request, Response};
 use libretrv_store::auth::{AuthRefusal, SignedUp, digest, is_email};
-use libretrv_store::{AccountId, NameRefusal, StoreError};
+use libretrv_store::{AccountId, NameRefusal, SignUpStep, StoreError};
 use time::OffsetDateTime;
 use tokio::time::Instant;
 use tracing::{info, warn};
@@ -206,7 +206,20 @@ async fn begin(
         return refuse(503, None, NOT_SENT);
     }
     info!(peer = %client, "account page: a sign-up's code is mailed");
+    count(shared, SignUpStep::Started).await;
     Ok(token.to_string())
+}
+
+/// Counts a sign-up's `step` for the admins (`signups.numbers`); the sign-up goes on without it.
+async fn count(shared: &Shared, step: SignUpStep) {
+    let now = OffsetDateTime::now_utc();
+    let counted = shared
+        .store
+        .call(move |store| store.auth().count_sign_up(step, now))
+        .await;
+    if !matches!(counted, Ok(Ok(()))) {
+        warn!("account page: a sign-up was not counted");
+    }
 }
 
 /// Sends `mail` to a player; whether it went.
@@ -307,7 +320,10 @@ pub(super) async fn prove(shared: &Arc<Shared>, client: IpAddr, request: &Reques
         again(shared, client, refused).with_header("Set-Cookie", unset_cookie(COOKIE))
     };
     let (joining, email) = match typed {
-        Typed::Right(joining, email) => (joining, email),
+        Typed::Right(joining, email) => {
+            count(shared, SignUpStep::Proven).await;
+            (joining, email)
+        }
         Typed::Wrong(0) => return start_again("Too many wrong codes; sign up again."),
         Typed::Wrong(left) => {
             info!(peer = %client, left, "account page: a wrong code from a mail");

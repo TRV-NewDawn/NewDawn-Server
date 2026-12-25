@@ -188,6 +188,7 @@ async fn page_drives_admin_socket() {
         allow_remote: false,
         token: None,
         user_header: None,
+        proxies: Vec::new(),
     })
     .await;
     assert!(matches!(
@@ -201,6 +202,7 @@ async fn page_drives_admin_socket() {
         allow_remote: false,
         token: None,
         user_header: None,
+        proxies: Vec::new(),
     })
     .await
     .unwrap();
@@ -466,6 +468,141 @@ async fn page_drives_admin_socket() {
         .expect("trvd stops");
 }
 
+/// An owner's download is the whole file, for the browser that holds the cookie and in their name.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_owner_downloads_a_backup() {
+    let dir = tempfile::tempdir().unwrap();
+    let sock_dir = short_tempdir();
+    let socket = sock_dir.path().join("admin.sock");
+    let keys = FramingKeys::new(core::array::from_fn(|_| 1), core::array::from_fn(|_| 2));
+    let server = libretrvd::ServerBuilder::new(keys, VERSION)
+        .admin_socket(&socket, None)
+        .hub_entry(Arc::new(libretrvd::HubEntry::synthetic(None).unwrap()))
+        .store(Store::open(dir.path().join("trvd.db")).unwrap())
+        .start()
+        .await
+        .unwrap();
+    let mut host = libretrv_admin::AdminClient::connect(&socket).await.unwrap();
+    for (login, role) in [("rick", "owner"), ("morty", "admin")] {
+        let params = json!({"login": login, "name": login, "role": role});
+        let add = libretrv_admin::Request::from_method_params("admins.add", Some(params));
+        host.call(&add.unwrap()).await.unwrap();
+    }
+    let made = (host.call(&libretrv_admin::Request::ServerBackup).await).unwrap();
+    let path = std::path::PathBuf::from(made["path"].as_str().unwrap());
+    let gui = Gui::bind(Settings {
+        socket: socket.clone(),
+        listen: "127.0.0.1:0".parse().unwrap(),
+        allow_remote: false,
+        token: None,
+        user_header: Some("remote-user".to_owned()),
+        proxies: vec!["127.0.0.1".parse().unwrap()],
+    })
+    .await
+    .unwrap();
+    let (addr, token) = (gui.local_addr(), gui.token().as_str().to_owned());
+    let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+    let serving = tokio::spawn(gui.serve_until(async {
+        let _ = stopped.await;
+    }));
+
+    let open =
+        json!({"method": "backups.open", "params": {"name": path.file_name().unwrap().to_str()}});
+    let head = |login: &str| {
+        format!(
+            "POST /api/call HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\n\
+             X-TRV-Token: {token}\r\nRemote-User: {login}"
+        )
+    };
+    let refused = send(addr, &head("morty"), &open.to_string()).await.json();
+    assert_eq!(refused["ok"], json!(false));
+    let opened = send(addr, &head("rick"), &open.to_string()).await.json();
+    let handle = opened["result"]["handle"].as_str().unwrap();
+    let get = |rest: String| format!("GET /api/backup/{handle} HTTP/1.1\r\nHost: {addr}{rest}");
+    let cookie = format!("\r\nCookie: libretrv_admin_gui={token}");
+    for (rest, status) in [
+        ("\r\nRemote-User: rick".to_owned(), 401),
+        (cookie.clone(), 403),
+        (format!("{cookie}\r\nRemote-User: morty"), 404),
+    ] {
+        assert_eq!(
+            send(addr, &get(rest.clone()), "").await.status,
+            status,
+            "{rest}"
+        );
+    }
+    let mut stream = TcpStream::connect(addr).await.unwrap();
+    let asked = format!("{}\r\n\r\n", get(format!("{cookie}\r\nRemote-User: rick")));
+    stream.write_all(asked.as_bytes()).await.unwrap();
+    let mut answer = Vec::new();
+    stream.read_to_end(&mut answer).await.unwrap();
+    let end = answer
+        .windows(4)
+        .position(|four| four == b"\r\n\r\n")
+        .unwrap();
+    let file = std::fs::read(&path).unwrap();
+    let head = std::str::from_utf8(&answer[..end]).unwrap();
+    assert!(head.starts_with("HTTP/1.1 200 OK"), "{head}");
+    assert!(
+        head.contains(&format!("Content-Length: {}\r\n", file.len())),
+        "{head}"
+    );
+    assert!(head.contains("attachment; filename=\"trvd-"), "{head}");
+    assert!(answer[end + 4..] == file, "the whole file");
+
+    stop.send(()).unwrap();
+    serving.await.unwrap();
+    server.shutdown().await;
+}
+
+/// With a proxy's address set, the page answers that address alone and calls in the name of the
+/// one user the proxy names; a call that names none, or two, goes nowhere.
+#[tokio::test]
+async fn a_proxy_names_who_calls() {
+    let sock_dir = short_tempdir();
+    let bind = |user_header: Option<&str>, proxy: &str| {
+        Gui::bind(Settings {
+            socket: sock_dir.path().join("absent.sock"),
+            listen: "127.0.0.1:0".parse().unwrap(),
+            allow_remote: false,
+            token: None,
+            user_header: user_header.map(str::to_owned),
+            proxies: vec![proxy.parse().unwrap()],
+        })
+    };
+    assert!(matches!(
+        bind(None, "127.0.0.1").await,
+        Err(libretrv_admin_gui::StartError::NoUserHeader)
+    ));
+    for (proxy, named, status) in [
+        ("127.0.0.1", "", 403),
+        ("127.0.0.1", "\r\nRemote-User: ", 403),
+        (
+            "127.0.0.1",
+            "\r\nRemote-User: rick\r\nremote-user: morty",
+            403,
+        ),
+        // It goes on to trvd, which is not there.
+        ("127.0.0.1", "\r\nRemote-User: rick", 502),
+        ("192.0.2.7", "\r\nRemote-User: rick", 403),
+    ] {
+        let gui = bind(Some("remote-user"), proxy).await.unwrap();
+        let (addr, token) = (gui.local_addr(), gui.token().as_str().to_owned());
+        let (stop, stopped) = tokio::sync::oneshot::channel::<()>();
+        let serving = tokio::spawn(gui.serve_until(async {
+            let _ = stopped.await;
+        }));
+        let head = format!(
+            "POST /api/call HTTP/1.1\r\nHost: {addr}\r\nContent-Type: application/json\r\n\
+             X-TRV-Token: {token}{named}"
+        );
+        let answer = send(addr, &head, r#"{"method":"status"}"#).await;
+        assert_eq!(answer.status, status, "{proxy} {named:?}: {}", answer.body);
+        stop.send(()).unwrap();
+        serving.await.unwrap();
+    }
+}
+
 #[tokio::test]
 async fn call_without_trvd_reports_unreachable() {
     let sock_dir = short_tempdir();
@@ -475,6 +612,7 @@ async fn call_without_trvd_reports_unreachable() {
         allow_remote: false,
         token: None,
         user_header: None,
+        proxies: Vec::new(),
     })
     .await
     .unwrap();

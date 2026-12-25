@@ -19,7 +19,7 @@ use tokio::sync::watch;
 use tokio::task::{JoinError, JoinSet};
 use tracing::{debug, error, info, warn};
 
-use crate::access::{Access, AccessPolicy, Role};
+use crate::access::{Access, AccessPolicy, Person, Role};
 use crate::request::{METHODS, Request};
 use crate::results::RoleInfo;
 use crate::wire::{
@@ -51,6 +51,9 @@ pub struct Actor {
     pub gid: u32,
     /// Process id; `None` when the kernel cannot name one (e.g. a peer in another pid namespace).
     pub pid: Option<i32>,
+    /// The person the peer says it acts for, by their id in trvd's list of admins. The peer has
+    /// every right of its socket without it, so it can only give rights away with it.
+    pub person: Option<u64>,
 }
 
 impl Actor {
@@ -61,6 +64,7 @@ impl Actor {
             uid: cred.uid(),
             gid: cred.gid(),
             pid: cred.pid().filter(|pid| *pid > 0),
+            person: None,
         })
     }
 }
@@ -73,6 +77,12 @@ pub trait AdminBackend: Send + Sync + 'static {
         actor: Actor,
         request: Request,
     ) -> impl Future<Output = Result<Value, AdminError>> + Send;
+
+    /// The admin who signs in as `login`, or the refusal of one that is not on the list.
+    fn person(&self, login: String) -> impl Future<Output = Result<Person, AdminError>> + Send {
+        let _ = login;
+        std::future::ready(Err(AdminError::forbidden("this server keeps no admins")))
+    }
 }
 
 /// Serializes a typed result for [`AdminBackend::handle`].
@@ -221,12 +231,12 @@ async fn connection<B: AdminBackend>(
 
 async fn respond<B: AdminBackend>(
     backend: &Arc<B>,
-    actor: Actor,
+    mut actor: Actor,
     access: Access,
     role: Role,
     line: &[u8],
 ) -> Response {
-    let (id, request) = match decode_request(line) {
+    let (id, login, request) = match decode_request(line) {
         Ok(decoded) => decoded,
         Err(rejected) => {
             debug!(
@@ -253,17 +263,38 @@ async fn respond<B: AdminBackend>(
             )),
         );
     }
+    let person = match login {
+        Some(login) => match backend.person(login).await {
+            Ok(person) => Some(person),
+            Err(error) => return Response::error(Some(id), error),
+        },
+        None => None,
+    };
+    let allows = |method: &str| {
+        role.allows(method)
+            && person
+                .as_ref()
+                .is_none_or(|person| person.role.allows(method))
+    };
+    if !allows(method) {
+        return Response::error(
+            Some(id),
+            AdminError::forbidden(format!("your role does not allow {method}")),
+        );
+    }
     if let Request::AdminRole = request {
-        let methods = METHODS.iter().filter(|method| role.allows(method));
+        let methods = METHODS.iter().filter(|method| allows(method));
         let info = RoleInfo {
             role,
             methods: methods.map(|method| (*method).to_owned()).collect(),
+            person,
         };
         return Response {
             id: Some(id),
             outcome: to_result(&info).into(),
         };
     }
+    actor.person = person.map(|person| person.id);
     let mutating = request.is_mutating();
     let task_backend = Arc::clone(backend);
     let outcome = match tokio::spawn(async move { task_backend.handle(actor, request).await }).await
@@ -282,9 +313,9 @@ async fn respond<B: AdminBackend>(
     };
     let error_code = outcome.as_ref().err().map(|error| error.code);
     if mutating {
-        info!(uid = actor.uid, pid = ?actor.pid, method, ?error_code, "admin request");
+        info!(uid = actor.uid, pid = ?actor.pid, admin = ?actor.person, method, ?error_code, "admin request");
     } else {
-        debug!(uid = actor.uid, pid = ?actor.pid, method, ?error_code, "admin request");
+        debug!(uid = actor.uid, pid = ?actor.pid, admin = ?actor.person, method, ?error_code, "admin request");
     }
     Response {
         id: Some(id),
@@ -413,6 +444,7 @@ mod tests {
             uid: 1001,
             gid: 1001,
             pid: Some(4242),
+            person: None,
         };
         let denied = refusal(actor, Access::Denied);
         assert_eq!(denied.code, AdminError::FORBIDDEN);

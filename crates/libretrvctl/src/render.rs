@@ -1771,14 +1771,17 @@ pub(crate) fn audit(out: &mut dyn Write, entries: &[AuditEntry]) -> io::Result<(
     if entries.is_empty() {
         return writeln!(out, "no audit entries");
     }
-    let mut table = Table::new(["ID", "TIME", "UID", "PID", "ACTION", "TARGET", "NOTE"])
-        .right_aligned(&[0, 2, 3]);
+    let mut table = Table::new([
+        "ID", "TIME", "UID", "PID", "ADMIN", "ACTION", "TARGET", "NOTE",
+    ])
+    .right_aligned(&[0, 2, 3]);
     for entry in entries {
         table.row([
             entry.id.to_string(),
             entry.ts.to_string(),
             entry.actor_uid.to_string(),
             or_dash(entry.actor_pid),
+            or_dash(entry.actor_name.as_deref()),
             entry.action.clone(),
             or_dash(entry.target.as_deref()),
             or_dash(entry.note.as_deref()),
@@ -2130,6 +2133,74 @@ pub(crate) fn lifted(
     lifted: &libretrv_admin::results::Lifted,
 ) -> io::Result<()> {
     writeln!(out, "account {}: {} lifted", lifted.account, lifted.lifted)
+}
+
+/// `admin`.
+pub(crate) fn admins(
+    out: &mut dyn Write,
+    admins: &[libretrv_admin::results::AdminInfo],
+) -> io::Result<()> {
+    if admins.is_empty() {
+        return writeln!(out, "no admins; the panel names nobody");
+    }
+    let mut table = Table::new(["ID", "NAME", "SIGNS IN AS", "ROLE", "ADDED"]).right_aligned(&[0]);
+    for admin in admins {
+        table.row([
+            admin.id.to_string(),
+            clean(&admin.name),
+            clean(&admin.login),
+            admin.role.as_str().to_owned(),
+            admin.added_at.to_string(),
+        ]);
+    }
+    table.write(out)
+}
+
+/// `admin waiting`, `admin refuse`.
+pub(crate) fn approvals(
+    out: &mut dyn Write,
+    list: &[libretrv_admin::results::ApprovalInfo],
+) -> io::Result<()> {
+    if list.is_empty() {
+        return writeln!(out, "nothing waits for a second admin");
+    }
+    let mut table =
+        Table::new(["ID", "ASKED BY", "ASKED", "LAPSES", "METHOD", "PARAMS"]).right_aligned(&[0]);
+    for info in list {
+        table.row([
+            info.id.to_string(),
+            clean(&info.asked_name),
+            info.asked_at.to_string(),
+            info.ends_at.to_string(),
+            clean(&info.method),
+            clean(&info.params.to_string()),
+        ]);
+    }
+    table.write(out)
+}
+
+/// `mod in-force` and `mod lift`.
+pub(crate) fn sanctions_in_force(
+    out: &mut dyn Write,
+    list: &[libretrv_admin::results::SanctionInfo],
+) -> io::Result<()> {
+    if list.is_empty() {
+        return writeln!(out, "no ban, mute or trade block in force");
+    }
+    let mut table =
+        Table::new(["ID", "ACCOUNT", "KIND", "MADE", "ENDS", "BY", "REASON"]).right_aligned(&[0]);
+    for info in list {
+        table.row([
+            info.id.to_string(),
+            info.account.to_string(),
+            sanction_kind(info),
+            info.created_at.to_string(),
+            sanction_end(info),
+            clean(&or_dash(info.author.as_deref())),
+            clean(&info.reason),
+        ]);
+    }
+    table.write(out)
 }
 
 /// `mod history`.
@@ -2573,6 +2644,116 @@ pub(crate) fn reclaimed(
         writeln!(out, "  {account}")?;
     }
     Ok(())
+}
+
+/// `auth signups`.
+pub(crate) fn sign_ups(
+    out: &mut dyn Write,
+    numbers: &libretrv_admin::results::SignupNumbers,
+) -> io::Result<()> {
+    let mut table = Table::new([
+        "WEEK FROM",
+        "STARTED",
+        "CODE TYPED",
+        "JOINED",
+        "PLAYED",
+        "STAYED",
+    ])
+    .right_aligned(&[1, 2, 3, 4, 5]);
+    for week in &numbers.weeks {
+        table.row([
+            week.from.clone(),
+            week.started.to_string(),
+            week.proven.to_string(),
+            week.joined.to_string(),
+            week.played.to_string(),
+            or_dash(week.stayed),
+        ]);
+    }
+    table.write(out)?;
+    writeln!(
+        out,
+        "started and typed codes are counted since {}",
+        numbers.counted_since.as_deref().unwrap_or("the first one")
+    )
+}
+
+/// `account about`.
+pub(crate) fn about(
+    out: &mut dyn Write,
+    about: &libretrv_admin::results::AboutAccount,
+) -> io::Result<()> {
+    writeln!(out, "account {}: joined {}", about.account, about.joined)?;
+    if let Some(inviter) = &about.inviter {
+        writeln!(out, "invited by {inviter}")?;
+    }
+    writeln!(out, "players invited: {}", about.invited)?;
+    writeln!(out, "{} credits, {} cubits", about.credits, about.cubits)?;
+    let classes: Vec<String> = (about.classes.iter())
+        .map(|class| format!("{} {}", class.class, class.level))
+        .collect();
+    writeln!(out, "classes: {}", classes.join(", "))?;
+    for app in &about.apps {
+        writeln!(out, "app {} since {}", clean(&app.name), app.granted_at)?;
+    }
+    writeln!(out, "launchers that keep its sign-in: {}", about.launchers)
+}
+
+/// `server health`.
+pub(crate) fn health(
+    out: &mut dyn Write,
+    report: &libretrv_admin::results::HealthReport,
+) -> io::Result<()> {
+    use libretrv_admin::results::{HealthPart, HealthState};
+    let mut table = Table::new(["PART", "STATE", "CHECKED", "DETAIL"]);
+    for check in &report.checks {
+        let part = match check.part {
+            HealthPart::Mail => "mail",
+            HealthPart::HumanCheck => "human check",
+            HealthPart::FileHost => "file host",
+            HealthPart::Disk => "disk",
+            HealthPart::Certificate => "certificate",
+        };
+        let state = match check.state {
+            HealthState::Good => "good",
+            HealthState::Soon => "look soon",
+            HealthState::Bad => "bad",
+            HealthState::Unknown => "unknown",
+            HealthState::Off => "off",
+        };
+        table.row([
+            part.to_owned(),
+            state.to_owned(),
+            check.checked_at.to_string(),
+            clean(&check.detail),
+        ]);
+    }
+    table.write(out)
+}
+
+/// `server backups`.
+pub(crate) fn backups(
+    out: &mut dyn Write,
+    report: &libretrv_admin::results::BackupsReport,
+) -> io::Result<()> {
+    let every = report.every_h.map_or_else(
+        || "none by itself".to_owned(),
+        |hours| format!("one every {hours} h"),
+    );
+    let dir = clean(&report.dir);
+    writeln!(out, "{dir}: {every}, the newest {} kept", report.keep)?;
+    if let Some(failure) = &report.last_failure {
+        writeln!(out, "last failure {}: {}", failure.at, clean(&failure.why))?;
+    }
+    let mut table = Table::new(["NAME", "BYTES", "WRITTEN"]).right_aligned(&[1]);
+    for backup in &report.backups {
+        table.row([
+            clean(&backup.name),
+            backup.bytes.to_string(),
+            backup.written_at.to_string(),
+        ]);
+    }
+    table.write(out)
 }
 
 /// `server backup`.

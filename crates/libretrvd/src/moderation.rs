@@ -4,13 +4,15 @@
 //! `admin.address_days` for alt links, and the live list of denied addresses (`access.deny`),
 //! checked as each connection is taken.
 
+use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ipnet::IpNet;
+use libretrv_admin::results::HealthReport;
 use libretrv_codec::RawMessage;
 use libretrv_store::{
     AccountId, AddressBanRow, MuteChannel, SanctionKind, Store, StoreError, backup,
@@ -118,6 +120,10 @@ pub(crate) struct Moderation {
     backing_up: AtomicBool,
     /// Why the last backup failed.
     backup_failure: Mutex<Option<String>>,
+    /// What `server.health` last saw, and when.
+    pub(crate) health: tokio::sync::Mutex<Option<(Instant, HealthReport)>>,
+    /// The backups being downloaded, by their handle.
+    pub(crate) downloads: Mutex<HashMap<String, Download>>,
     /// The address bans in force (`access.deny`), each network with its end; the store keeps
     /// them, and this copy is set again after each change.
     denied: Mutex<Vec<(IpNet, Option<OffsetDateTime>)>>,
@@ -151,6 +157,8 @@ impl Moderation {
             db_path,
             backing_up: AtomicBool::new(false),
             backup_failure: Mutex::new(None),
+            downloads: Mutex::default(),
+            health: tokio::sync::Mutex::default(),
         }
     }
 
@@ -222,6 +230,11 @@ impl Moderation {
     /// Why the last backup failed, when it did.
     pub(crate) fn backup_failure(&self) -> Option<String> {
         lock(&self.backup_failure).clone()
+    }
+
+    /// The database's file; `None` for a store in memory.
+    pub(crate) fn db_path(&self) -> Option<&Path> {
+        self.db_path.as_deref()
     }
 
     /// The backups' folder: `store.backup_dir`, else `backups` beside the database.
@@ -460,6 +473,16 @@ fn spell_seconds(seconds: u64) -> String {
         .map(|(n, one)| unit(n, one))
         .collect();
     parts.join(" ")
+}
+
+/// A backup that an owner downloads.
+pub(crate) struct Download {
+    /// The owner's id.
+    pub(crate) by: i64,
+    pub(crate) name: String,
+    pub(crate) bytes: u64,
+    pub(crate) file: Arc<std::fs::File>,
+    pub(crate) last_read: Instant,
 }
 
 /// Why a backup was not written.

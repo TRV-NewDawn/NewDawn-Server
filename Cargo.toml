@@ -58,7 +58,7 @@ base64ct = { version = "1.8", features = ["alloc"] }
 rsa = { version = "0.10", features = ["pkcs1v15"] }
 
 # the ground threads' priority (libretrv-world::ground_pool), a safe wrapper of the system calls
-rustix = { version = "1.1", default-features = false, features = ["std", "process", "thread"] }
+rustix = { version = "1.1", default-features = false, features = ["std", "fs", "process", "thread"] }
 
 # trvd's mail (the web page's codes) and its question to Cloudflare about the human check, over
 # rustls with aws-lc-rs, for its post-quantum key exchange, and Mozilla's roots

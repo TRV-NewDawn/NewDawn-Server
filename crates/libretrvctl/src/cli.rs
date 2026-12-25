@@ -143,6 +143,9 @@ pub enum Command {
     /// revoking them.
     #[command(subcommand)]
     Auth(AuthCommand),
+    /// The people who use the admin panel in their own name, and their roles.
+    #[command(subcommand)]
+    Admin(AdminCommand),
     /// The HTTP API: its switch and the apps that may ask players for their data.
     #[command(subcommand)]
     Api(ApiCommand),
@@ -394,6 +397,15 @@ pub enum ServerCommand {
     /// Write a checked copy of the database while trvd runs, keeping the newest store.backup_keep
     /// (docs/runbooks/backups.md restores one).
     Backup,
+    /// List the copies kept, and the last one that failed.
+    Backups,
+    /// What trvd checks itself: mail, the human check, the file host, disk space and its
+    /// certificate.
+    Health {
+        /// Look again now.
+        #[arg(long)]
+        again: bool,
+    },
 }
 
 /// `mod` verbs.
@@ -560,6 +572,13 @@ pub enum ModCommand {
     /// Lift an address ban.
     Undeny {
         /// The ban's id (`mod denied`).
+        id: u64,
+    },
+    /// List every ban, mute and trade block in force.
+    InForce,
+    /// End one ban, mute or trade block.
+    Lift {
+        /// Its id (`mod in-force`, `mod history`).
         id: u64,
     },
     /// List the address bans in force (or all).
@@ -1482,6 +1501,67 @@ pub enum GemCommand {
     },
 }
 
+/// `admin` verbs.
+#[derive(Debug, Subcommand)]
+pub enum AdminCommand {
+    /// List them.
+    List,
+    /// Add someone; the first must be an owner.
+    Add {
+        /// The name the panel's proxy signs them in under.
+        login: String,
+        /// The name the audit log shows.
+        #[arg(long, value_name = "NAME")]
+        name: String,
+        /// What they may do.
+        #[arg(long)]
+        role: RoleArg,
+    },
+    /// Change someone's name or role.
+    Set {
+        /// Their id (`admin list`).
+        id: u64,
+        /// The name the audit log shows.
+        #[arg(long, value_name = "NAME", required_unless_present = "role")]
+        name: Option<String>,
+        /// What they may do.
+        #[arg(long)]
+        role: Option<RoleArg>,
+    },
+    /// Take someone's way into the panel.
+    Remove {
+        /// Their id (`admin list`).
+        id: u64,
+    },
+    /// Have the gravest actions in the panel wait until a second admin agrees, or not.
+    Second {
+        /// On or off.
+        state: OnOff,
+    },
+    /// List the actions that wait for a second admin.
+    Waiting,
+    /// Call off an action that waits.
+    Refuse {
+        /// Its id (`admin waiting`).
+        id: u64,
+    },
+}
+
+/// What an admin of the panel may do.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum RoleArg {
+    /// Everything.
+    Owner,
+    /// Everything but managing the admins.
+    Admin,
+    /// Moderation.
+    Moderator,
+    /// Events.
+    EventHost,
+    /// Looking, without changing anything.
+    ReadOnly,
+}
+
 /// `api` verbs.
 #[derive(Debug, Subcommand)]
 pub enum ApiCommand {
@@ -1617,6 +1697,8 @@ pub enum RedeemCommand {
 pub enum AuthCommand {
     /// Show the auth mode, the sign-up rules in force, the key exchange and the counts.
     Status,
+    /// Show how many people signed up in each of the last weeks, and how far they came.
+    Signups,
     /// Switch sign-up to open, by invite or off, and approval of each sign-up on or off; the
     /// switch is kept over trvd.yaml's auth.signup and auth.approval. trvd's web page follows it at
     /// once.
@@ -1736,6 +1818,12 @@ pub enum SecurityArg {
 pub enum AccountCommand {
     /// List known accounts (Glyph ids are masked).
     List,
+    /// Show when an account joined and by whom, its wallet, classes, apps and launchers.
+    About {
+        /// Local account id or display name.
+        #[arg(value_parser = quiet::<AccountRef>())]
+        account: AccountRef,
+    },
     /// Allow a Glyph account to log in; creates its local account on first use.
     Allow {
         /// Glyph account id from the login ticket.

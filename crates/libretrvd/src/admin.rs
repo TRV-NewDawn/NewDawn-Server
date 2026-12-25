@@ -1,7 +1,7 @@
 //! The admin endpoint's backend: every `libretrv-admin` method over the store, the world host,
 //! the session registry and the pending-login list.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::SystemTime;
 
@@ -44,8 +44,10 @@ use crate::world::host::{
 use crate::world::puppets::{PuppetError, PuppetSpec};
 use crate::world_threads::SEAT_WAIT;
 
+mod admins;
 mod api;
 mod auth;
+mod backups;
 mod grants;
 mod moderation;
 mod names;
@@ -97,13 +99,18 @@ impl Backend {
         }
     }
 
-    /// Who a note `actor` writes is by: `uid 1000` on the admin socket, `account 3` in chat.
-    fn author(&self, actor: Actor) -> String {
-        match (actor, self.typed_by) {
+    /// Who a note `actor` writes is by: `admin Rick` in the panel, `uid 1000` for another program
+    /// on the admin socket, `account 3` in chat.
+    async fn author(&self, actor: Actor) -> Result<String, AdminError> {
+        Ok(match (actor, self.typed_by) {
+            (Actor::Person { id, .. }, _) => {
+                let admin = self.store(move |store| Ok(store.admins().get(id)?)).await?;
+                format!("admin {}", admin.name)
+            }
             (Actor::Admin { uid, .. }, _) => format!("uid {uid}"),
             (Actor::Server { .. }, Some(account)) => format!("account {}", account.0),
             (Actor::Server { .. }, None) => "server".to_owned(),
-        }
+        })
     }
 
     /// The live club `club` names, by id or name (`crate::clubs::find`).
@@ -790,14 +797,20 @@ pub(crate) fn roll_seed() -> u64 {
         })
 }
 
-/// The audit actor for an admin peer.
+/// The audit actor for an admin peer, or for the person it acts for.
 fn actor(peer: libretrv_admin::Actor) -> Actor {
-    Actor::Admin {
-        uid: peer.uid,
-        pid: peer
-            .pid
-            .and_then(|pid| u32::try_from(pid).ok())
-            .unwrap_or(0),
+    let uid = peer.uid;
+    let pid = peer
+        .pid
+        .and_then(|pid| u32::try_from(pid).ok())
+        .unwrap_or(0);
+    match peer.person {
+        Some(id) => Actor::Person {
+            id: i64::try_from(id).unwrap_or(i64::MAX),
+            uid,
+            pid,
+        },
+        None => Actor::Admin { uid, pid },
     }
 }
 
@@ -926,7 +939,7 @@ pub(crate) fn admin_account(id: AccountId) -> libretrv_admin::AccountId {
     libretrv_admin::AccountId(u64::try_from(id.0).unwrap_or(0))
 }
 
-fn timestamp(at: time::OffsetDateTime) -> Timestamp {
+pub(crate) fn timestamp(at: time::OffsetDateTime) -> Timestamp {
     Timestamp::from_system_time(SystemTime::from(at)).unwrap_or_else(Timestamp::now)
 }
 
@@ -987,6 +1000,9 @@ fn summary(account: &Account) -> AccountSummary {
         import_state: import_state(account.import_state),
         imported_at: account.imported_at.map(timestamp),
         login: None,
+        created_at: Some(timestamp(account.created_at)),
+        last_login: account.last_login.map(timestamp),
+        banned: false,
     }
 }
 
@@ -1539,10 +1555,13 @@ impl Backend {
             }
             Request::AccountList => {
                 let now = time::OffsetDateTime::now_utc();
-                let (accounts, logins) = self
+                let (accounts, logins, banned) = self
                     .store(move |store| {
                         store.auth().purge_provisional(now)?;
-                        Ok((store.accounts().list()?, store.auth().logins()?))
+                        let held = store.moderation().all_in_force(now)?;
+                        let bans = held.iter().filter(|held| held.kind == SanctionKind::Ban);
+                        let banned: BTreeSet<AccountId> = bans.map(|ban| ban.account).collect();
+                        Ok((store.accounts().list()?, store.auth().logins()?, banned))
                     })
                     .await?;
                 // A sign-up by first login not yet completed shows as such.
@@ -1557,6 +1576,7 @@ impl Backend {
                     let login = logins.iter().find(|login| login.account == account.id);
                     AccountSummary {
                         login: login.map(shown),
+                        banned: banned.contains(&account.id),
                         ..summary(account)
                     }
                 });
@@ -1629,7 +1649,7 @@ impl Backend {
             }
             Request::AccountRecord(params) => self.record(params).await,
             Request::AccountNote(params) => {
-                let author = self.author(actor);
+                let author = self.author(actor).await?;
                 self.note(actor, author, params).await
             }
             Request::AccessDeny(params) => self.deny(actor, params).await,
@@ -1639,6 +1659,27 @@ impl Backend {
             // The endpoint answers it itself (`libretrv_admin::serve`); a chat line never asks.
             Request::AdminRole => Err(AdminError::internal("admin.role is the endpoint's")),
             Request::AccountSanctions(params) => self.sanctions(params).await,
+            Request::AdminsList => self.admins_list().await,
+            Request::AdminsAdd(params) => self.admins_add(actor, params).await,
+            Request::AdminsSet(params) => self.admins_set(actor, params).await,
+            Request::AdminsRemove(params) => self.admins_remove(actor, params).await,
+            Request::AdminsSecond(params) => self.admins_second(actor, params).await,
+            Request::ApprovalsList => self.approvals().await,
+            // `AdminBackend::handle` answers it itself; a chat line never asks.
+            Request::ApprovalsAgree(_) => {
+                Err(AdminError::internal("approvals.agree is the endpoint's"))
+            }
+            Request::ApprovalsRefuse(params) => self.approval_refused(actor, params).await,
+            Request::SignupsNumbers => self.sign_up_numbers().await,
+            Request::AccountAbout(params) => self.about(params).await,
+            Request::ServerHealth(params) => {
+                to_result(&crate::health::report(&self.shared, params.again).await)
+            }
+            Request::BackupsList => self.backups().await,
+            Request::BackupsOpen(params) => self.backup_open(actor, params).await,
+            Request::BackupsRead(params) => self.backup_read(actor, params).await,
+            Request::SanctionsList => self.sanctions_in_force().await,
+            Request::SanctionsLift(params) => self.lift_one(actor, params).await,
             Request::SessionKick(params) => self.kick(actor, params).await,
             Request::ReportsList(params) => self.reports(params).await,
             Request::ReportsResolve(params) => self.resolve(actor, params).await,
@@ -1646,7 +1687,7 @@ impl Backend {
             Request::WatchShow(params) => self.watch_show(params).await,
             Request::WatchGains(params) => self.watch_gains(params).await,
             Request::WatchReview(params) => {
-                let author = self.author(actor);
+                let author = self.author(actor).await?;
                 self.watch_review(actor, author, params).await
             }
             Request::ServerSay(params) => self.say(actor, params).await,
@@ -2697,7 +2738,9 @@ impl Backend {
                     .into_iter()
                     .map(|row| {
                         let (uid, pid) = match row.actor {
-                            Actor::Admin { uid, pid } => (uid, pid),
+                            Actor::Admin { uid, pid } | Actor::Person { uid, pid, .. } => {
+                                (uid, pid)
+                            }
                             Actor::Server { pid } => (daemon_uid, pid),
                         };
                         AuditEntry {
@@ -2705,6 +2748,7 @@ impl Backend {
                             ts: timestamp(row.ts),
                             actor_uid: uid,
                             actor_pid: i32::try_from(pid).ok(),
+                            actor_name: row.admin,
                             action: row.action,
                             target: row.target,
                             before_hash: row.before_hash,
@@ -3610,7 +3654,23 @@ impl AdminBackend for Backend {
         peer: libretrv_admin::Actor,
         request: Request,
     ) -> Result<Value, AdminError> {
-        self.dispatch(actor(peer), request).await
+        let actor = actor(peer);
+        if let Request::ApprovalsAgree(params) = request {
+            return self.approval_agreed(actor, params).await;
+        }
+        if let Actor::Person { id, .. } = actor
+            && libretrv_admin::needs_second(&request)
+            && self
+                .store(|store| Ok(store.admins().second_asked()?))
+                .await?
+        {
+            return Err(self.ask_second(actor, id, &request).await?);
+        }
+        self.dispatch(actor, request).await
+    }
+
+    async fn person(&self, login: String) -> Result<libretrv_admin::Person, AdminError> {
+        self.signed_in(login).await
     }
 }
 

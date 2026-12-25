@@ -8,15 +8,16 @@ mod support;
 use std::time::Duration;
 
 use libretrv_admin::results::{
-    AccountRecord, AccountSanctions, AddressBanInfo, Announced, BackupReport, Denied, Kicked,
-    Lifted, ReportInfo, RoleInfo, Sanctioned, ServerState, WatchList, WatchReview, WatchShow,
+    AccountRecord, AccountSanctions, AccountSummary, AddressBanInfo, Announced, BackupReport,
+    Denied, Kicked, Lifted, ReportInfo, RoleInfo, SanctionInfo, Sanctioned, ServerState, WatchList,
+    WatchReview, WatchShow,
 };
 use libretrv_admin::{
     AccountParams, AccountPrivilegeParams, AccountRef, AdminError, BanParams, ChatText, DenyParams,
-    InventoryGrantParams, KickParams, KickTo, LockParams, MotdParams, MuteParams, PrefabPath,
-    PrivilegeName, ReportResolveParams, ReportsListParams, Request, Role, ServerSayParams,
-    ShutdownParams, UndenyParams, WatchListParams, WatchReviewParams, WatchShowParams,
-    WatchVerdict,
+    InventoryGrantParams, KickParams, KickTo, LockParams, MotdParams, MuteChannelName, MuteParams,
+    PrefabPath, PrivilegeName, ReportResolveParams, ReportsListParams, Request, Role,
+    SanctionLiftParams, ServerSayParams, ShutdownParams, UndenyParams, WatchListParams,
+    WatchReviewParams, WatchShowParams, WatchVerdict,
 };
 use libretrv_codec::generated::exe_103_457 as wire;
 use libretrv_codec::{Message, Secret};
@@ -271,6 +272,51 @@ async fn moderation_reaches_players() {
     use libretrv_admin::results::SanctionKindName::{Kick, Mute};
     assert_eq!(kinds, [Kick, Mute]);
     assert_eq!((history.reports_open, history.reports_all), (0, 1));
+}
+
+/// `sanctions.list` has what is in force with who made it, `sanctions.lift` ends one alone, and
+/// `account.list` tells who is banned.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sanctions_in_force_are_listed_and_lifted() {
+    let harness = Harness::start().await;
+    let alpha = harness.allow_and_skip(ALPHA, "Alpha").await;
+    let mut admin = harness.admin().await;
+    let mute = |channel| {
+        Request::AccountMute(MuteParams {
+            account: account(alpha),
+            reason: "spam".to_owned(),
+            minutes: None,
+            channel,
+        })
+    };
+    let say: Sanctioned = (admin.call_as(&mute(Some(MuteChannelName::Say))).await).unwrap();
+    let _: Sanctioned = admin.call_as(&mute(None)).await.unwrap();
+    let ban = Request::AccountBan(BanParams {
+        account: account(alpha),
+        reason: "cheating".to_owned(),
+        minutes: None,
+    });
+    let ban: Sanctioned = admin.call_as(&ban).await.unwrap();
+
+    let held: Vec<SanctionInfo> = admin.call_as(&Request::SanctionsList).await.unwrap();
+    assert_eq!(held.len(), 3);
+    let author = held[0].author.as_deref().expect("who made it");
+    assert!(author.starts_with("uid "), "{author}");
+    let banned = async |admin: &mut libretrv_admin::AdminClient| {
+        let list: Vec<AccountSummary> = admin.call_as(&Request::AccountList).await.unwrap();
+        list[0].banned
+    };
+    assert!(banned(&mut admin).await);
+
+    for id in [say.sanction.id, ban.sanction.id] {
+        let lift = Request::SanctionsLift(SanctionLiftParams { id });
+        let lifted: SanctionInfo = admin.call_as(&lift).await.unwrap();
+        assert!(!lifted.in_force);
+        assert!(admin.call(&lift).await.is_err(), "it is over already");
+    }
+    let held: Vec<SanctionInfo> = admin.call_as(&Request::SanctionsList).await.unwrap();
+    assert_eq!(held.len(), 1);
+    assert!(!banned(&mut admin).await);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

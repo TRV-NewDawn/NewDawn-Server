@@ -1,7 +1,7 @@
 //! Who may drive the GUI: whoever holds the token it printed at start.
 
 use std::fmt;
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 
 /// The cookie that carries the token for the page and its files.
 pub const COOKIE_NAME: &str = "libretrv_admin_gui";
@@ -102,6 +102,14 @@ pub(crate) fn set_cookie(token: &Token) -> String {
 /// `--allow-remote`.
 pub(crate) fn listen_allowed(addr: SocketAddr, allow_remote: bool) -> bool {
     addr.ip().is_loopback() || allow_remote
+}
+
+/// Whether the page answers `peer`: anyone while no proxy is believed, else the proxies alone.
+pub(crate) fn peer_allowed(peer: IpAddr, proxies: &[IpAddr]) -> bool {
+    proxies.is_empty()
+        || proxies
+            .iter()
+            .any(|one| one.to_canonical() == peer.to_canonical())
 }
 
 /// Whether a request's `Host` header fits the GUI listening on `local`.

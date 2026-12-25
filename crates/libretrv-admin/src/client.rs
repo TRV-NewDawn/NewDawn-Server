@@ -103,12 +103,21 @@ impl AdminClient {
 
     /// Sends one request and returns its raw result.
     pub async fn call(&mut self, request: &Request) -> Result<Value, ClientError> {
+        self.call_for(None, request).await
+    }
+
+    /// [`Self::call`] for the admin who signs in as `login`, with their rights and in their name.
+    pub async fn call_for(
+        &mut self,
+        login: Option<&str>,
+        request: &Request,
+    ) -> Result<Value, ClientError> {
         if self.broken {
             return Err(ClientError::Closed);
         }
         let id = self.next_id;
         self.next_id = self.next_id.wrapping_add(1);
-        let line = encode_request(id, request).map_err(|error| {
+        let line = encode_request(id, login, request).map_err(|error| {
             ClientError::Protocol(format!("request could not be encoded: {error}"))
         })?;
         let size = line.len() - 1;

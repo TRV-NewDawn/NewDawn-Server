@@ -18,6 +18,8 @@ doc = false
 libretrv-admin.workspace = true
 clap = { workspace = true, features = ["env"] }
 getrandom.workspace = true
+# A backup's parts, which trvd sends in hex.
+hex.workspace = true
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

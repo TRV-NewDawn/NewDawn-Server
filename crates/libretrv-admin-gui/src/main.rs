@@ -1,6 +1,6 @@
 //! trv-admin-gui binary: binds, prints the start link and serves until Ctrl-C or SIGTERM.
 
-use std::net::SocketAddr;
+use std::net::{IpAddr, SocketAddr};
 use std::path::PathBuf;
 use std::process::ExitCode;
 
@@ -36,6 +36,17 @@ struct Cli {
     /// must set it on every request, or a browser could.
     #[arg(long, env = "TRV_ADMIN_USER_HEADER", value_name = "NAME")]
     user_header: Option<String>,
+    /// The address of that proxy, as this page sees it; several, separated by commas. The page then
+    /// answers it alone, and does each thing in the name of the user it names, who must be one of
+    /// trvd's admins (trvctl admin). Without it, everyone who gets here has every right.
+    #[arg(
+        long,
+        env = "TRV_ADMIN_PROXY",
+        value_name = "ADDRESS",
+        value_delimiter = ',',
+        requires = "user_header"
+    )]
+    proxy: Vec<IpAddr>,
 }
 
 fn main() -> ExitCode {
@@ -62,6 +73,7 @@ async fn run(cli: Cli) -> ExitCode {
         allow_remote: cli.allow_remote,
         token: cli.token,
         user_header: cli.user_header.map(|name| name.to_ascii_lowercase()),
+        proxies: cli.proxy.clone(),
     })
     .await
     {
@@ -82,6 +94,13 @@ async fn run(cli: Cli) -> ExitCode {
     } else {
         gui.start_url()
     };
+    if !cli.proxy.is_empty() {
+        let proxies: Vec<String> = cli.proxy.iter().map(ToString::to_string).collect();
+        println!(
+            "trv-admin-gui: answers {} alone, each call in the name it gives",
+            proxies.join(", ")
+        );
+    }
     println!(
         "trv-admin-gui: admin socket {}\ntrv-admin-gui: open {open}\n\
          trv-admin-gui: Ctrl-C stops it",

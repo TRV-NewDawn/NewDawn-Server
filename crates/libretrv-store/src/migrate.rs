@@ -79,6 +79,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(55, "0055_two_factor.sql"),
     migration!(56, "0056_past_names.sql"),
     migration!(57, "0057_mails.sql"),
+    migration!(58, "0058_admins.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -180,6 +181,8 @@ mod tests {
                 "account_notes",
                 "accounts",
                 "address_bans",
+                "admin_approvals",
+                "admins",
                 "audit_log",
                 "auth_codes",
                 "auth_settings",
@@ -234,6 +237,7 @@ mod tests {
                 "referrals",
                 "sanctions",
                 "server_settings",
+                "sign_up_counts",
                 "signal_reviews",
                 "signals",
                 "site_secrets",

@@ -28,7 +28,7 @@ const CLASSES = {
   lunarlancer: 'Lunar Lancer', spirittank: 'Revenant', chloromancer: 'Chloromancer', dinotamer: 'Dino Tamer', crimefighter: 'Vanguardian', bard: 'Bard',
   solarion: 'Solarion',
 };
-const className = (key) => CLASSES[key] || words(key);
+export const className = (key) => CLASSES[key] || words(key);
 const classOptions = () => Object.entries(CLASSES).sort((a, b) => a[1].localeCompare(b[1]));
 const TRACKS = { trv: 'Trove', geode: 'Geode', battle: 'Battle' };
 const SYSTEMS = { standard: 'Star Chart', gearcrafting: 'Gearcrafting', fishing: 'Fishing', runecrafting: 'Runecrafting' };

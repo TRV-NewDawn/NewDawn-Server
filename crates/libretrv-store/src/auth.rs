@@ -703,6 +703,46 @@ pub struct Auth<'s> {
     pub(crate) store: &'s mut Store,
 }
 
+/// How far a sign-up on the web page came.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SignUpStep {
+    /// Its code was mailed.
+    Started,
+    /// Its code was typed back.
+    Proven,
+}
+
+impl SignUpStep {
+    fn as_str(self) -> &'static str {
+        match self {
+            Self::Started => "started",
+            Self::Proven => "proven",
+        }
+    }
+}
+
+/// Seven days of sign-ups ([`Auth::sign_up_weeks`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct SignUpWeek {
+    /// Its first day, as `2026-01-31`.
+    pub from: String,
+    /// The codes mailed.
+    pub started: u32,
+    /// The codes typed back.
+    pub proven: u32,
+    /// The accounts made with a login.
+    pub joined: u32,
+    /// Those that logged in to the game.
+    pub played: u32,
+    /// Those that did seven days or more after they joined.
+    pub stayed: u32,
+}
+
+/// The day of `at` in UTC, as `2026-01-31`.
+fn day(at: OffsetDateTime) -> String {
+    at.to_offset(time::UtcOffset::UTC).date().to_string()
+}
+
 impl Auth<'_> {
     /// Signs up. With an invite (or none while `open`), it makes a new account with the login,
     /// the client account id [`LIBRE_ID_BASE`] + its id. Its first import is skipped (nothing to
@@ -1569,6 +1609,76 @@ impl Auth<'_> {
         Ok(inviter)
     }
 
+    /// Who invited `account`, when it signed up with a player's code.
+    pub fn inviter_of(&self, account: AccountId) -> Result<Option<AccountId>> {
+        Ok((self.store.conn)
+            .prepare_cached("SELECT inviter_id FROM referrals WHERE account_id = ?1")?
+            .query_row([account], |row| row.get(0))
+            .optional()?)
+    }
+
+    /// How many sign-ins `account` has kept, and when one was last used.
+    pub fn kept_sign_ins(&self, account: AccountId) -> Result<(u32, Option<OffsetDateTime>)> {
+        Ok((self.store.conn)
+            .prepare_cached(
+                "SELECT count(*), max(used_at) FROM kept_sign_ins WHERE account_id = ?1",
+            )?
+            .query_row([account], |row| {
+                Ok((row.get(0)?, row.get::<_, Option<Ts>>(1)?.map(|ts| ts.0)))
+            })?)
+    }
+
+    /// Counts a sign-up on the web page that reached `step` at `now`.
+    pub fn count_sign_up(&mut self, step: SignUpStep, now: OffsetDateTime) -> Result<()> {
+        self.store.conn.execute(
+            "INSERT INTO sign_up_counts (day, step, count) VALUES (?1, ?2, 1)
+             ON CONFLICT (day, step) DO UPDATE SET count = count + 1",
+            params![day(now), step.as_str()],
+        )?;
+        Ok(())
+    }
+
+    /// The sign-ups of the last `weeks` weeks at `now`, each of seven days, the one that ends
+    /// today first; and the first day a step was counted.
+    pub fn sign_up_weeks(
+        &self,
+        weeks: u32,
+        now: OffsetDateTime,
+    ) -> Result<(Option<String>, Vec<SignUpWeek>)> {
+        let conn = &self.store.conn;
+        let since = conn.query_row("SELECT min(day) FROM sign_up_counts", [], |row| row.get(0))?;
+        let mut steps = conn.prepare(
+            "SELECT coalesce(sum(count) FILTER (WHERE step = 'started'), 0),
+                    coalesce(sum(count) FILTER (WHERE step = 'proven'), 0)
+             FROM sign_up_counts WHERE day BETWEEN ?1 AND ?2",
+        )?;
+        let mut accounts = conn.prepare(
+            "SELECT count(*), count(a.last_login),
+                    count(*) FILTER (WHERE julianday(a.last_login) >= julianday(l.created_at) + 7)
+             FROM account_logins l JOIN accounts a ON a.id = l.account_id
+             WHERE l.provisional_until IS NULL AND substr(l.created_at, 1, 10) BETWEEN ?1 AND ?2",
+        )?;
+        let mut all = Vec::new();
+        for week in 0..weeks {
+            let last = now - time::Duration::weeks(i64::from(week));
+            let (from, until) = (day(last - time::Duration::days(6)), day(last));
+            let (started, proven) =
+                steps.query_row([&from, &until], |row| Ok((row.get(0)?, row.get(1)?)))?;
+            let (joined, played, stayed) = accounts.query_row([&from, &until], |row| {
+                Ok((row.get(0)?, row.get(1)?, row.get(2)?))
+            })?;
+            all.push(SignUpWeek {
+                from,
+                started,
+                proven,
+                joined,
+                played,
+                stayed,
+            });
+        }
+        Ok((since, all))
+    }
+
     /// How many of `inviter`'s referrals count ([`Auth::count_referral`]).
     pub fn referrals_counted(&self, inviter: AccountId) -> Result<u32> {
         Ok((self.store.conn)
@@ -1647,6 +1757,52 @@ mod tests {
         ] {
             assert!(!is_login_name(bad), "{bad:?}");
         }
+    }
+
+    /// Each week counts its own days, today's first; who logged in a week after joining stayed.
+    #[test]
+    fn sign_ups_are_counted_by_week() {
+        let mut store = Store::open_in_memory().unwrap();
+        let now = ts::now();
+        let day = time::Duration::DAY;
+        let mut auth = store.auth();
+        for at in [now, now - 6 * day, now - 7 * day] {
+            auth.count_sign_up(SignUpStep::Started, at).unwrap();
+        }
+        auth.count_sign_up(SignUpStep::Proven, now).unwrap();
+        for (id, joined, seen) in [
+            (1, now, None),
+            (2, now - 8 * day, Some(now - 8 * day)),
+            (3, now - 8 * day, Some(now)),
+        ] {
+            let conn = &store.conn;
+            conn.execute(
+                "INSERT INTO accounts (id, glyph_account_id, created_at, last_login)
+                 VALUES (?1, ?1 || 'x', ?2, ?3)",
+                params![id, Ts(joined), seen.map(Ts)],
+            )
+            .unwrap();
+            conn.execute(
+                "INSERT INTO account_logins (account_id, login_name, password_hash, created_at,
+                     changed_at)
+                 VALUES (?1, 'zq_' || ?1, '$argon2id$x', ?2, ?2)",
+                params![id, Ts(joined)],
+            )
+            .unwrap();
+        }
+        let (since, weeks) = store.auth().sign_up_weeks(3, now).unwrap();
+        assert_eq!(since, Some(super::day(now - 7 * day)));
+        let counts: Vec<_> = (weeks.iter())
+            .map(|week| {
+                let accounts = [week.joined, week.played, week.stayed];
+                (week.started, week.proven, accounts)
+            })
+            .collect();
+        assert_eq!(
+            counts,
+            [(2, 1, [1, 0, 0]), (1, 0, [2, 2, 1]), (0, 0, [0, 0, 0])]
+        );
+        assert_eq!(weeks[0].from, super::day(now - 6 * day));
     }
 
     #[test]

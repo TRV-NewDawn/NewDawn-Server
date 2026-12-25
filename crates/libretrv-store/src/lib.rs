@@ -102,6 +102,7 @@ macro_rules! text_enum {
 }
 
 pub mod accounts;
+pub mod admins;
 pub mod audit;
 pub mod auth;
 pub mod backup;
@@ -136,10 +137,13 @@ pub mod two_factor;
 pub mod worlds;
 
 pub use accounts::{Account, Accounts, CHOSEN_NAME_LEN, NameRefusal, RenameBy, mask_glyph_id};
+pub use admins::{
+    ADMIN_LOGIN_MAX, ADMIN_NAME_MAX, APPROVAL_LASTS, AdminRole, AdminRow, Admins, ApprovalRow,
+};
 pub use audit::{Actor, Audit, AuditEntry, AuditRecord};
 pub use auth::{
     Admission, Auth, AuthRefusal, Awaiting, CodeKind, CodeRow, LIBRE_ID_BASE, Login, NewCode,
-    Setting, SignUp, SignedUp, TicketRow,
+    Setting, SignUp, SignUpStep, SignUpWeek, SignedUp, TicketRow,
 };
 pub use chunks::{ChunkEdit, ChunkEdits};
 pub use claims::{ClaimRow, ClaimWrite, Claims};
@@ -482,6 +486,11 @@ impl Store {
     /// Placed objects.
     pub fn objects(&mut self) -> PlacedObjects<'_> {
         PlacedObjects { store: self }
+    }
+
+    /// The people who administer the server.
+    pub fn admins(&mut self) -> Admins<'_> {
+        Admins { store: self }
     }
 
     /// The audit log.
