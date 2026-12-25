@@ -176,6 +176,7 @@ impl Backend {
                 let erased = erase(store)?;
                 if erased.is_some() {
                     host.discard_unsaved(id);
+                    host.discard_cornerstones(id);
                 }
                 Ok(erased)
             })

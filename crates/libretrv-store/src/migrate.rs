@@ -74,6 +74,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(50, "0050_kept_sign_ins.sql"),
     migration!(51, "0051_web_sign_up.sql"),
     migration!(52, "0052_signals.sql"),
+    migration!(53, "0053_board_scores_by_account.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.

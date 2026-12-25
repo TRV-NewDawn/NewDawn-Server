@@ -389,10 +389,11 @@ struct Samples<'a> {
 /// A map keyed by points of a column or the lattice, with [`PointHasher`].
 type PointMap<K, V> = HashMap<K, V, BuildHasherDefault<PointHasher>>;
 
-/// The hasher of [`PointMap`]: a multiply and a rotation a word, as its keys are a column's own
-/// and need no defence (std's default hasher took a third of a column's time).
-#[derive(Default)]
-struct PointHasher(u64);
+/// The hasher of [`PointMap`], and of a walk's cells and the sights' entity ids: a multiply and a
+/// rotation a word, as such keys are the world's own and need no defence (std's default hasher
+/// took a third of a column's time).
+#[derive(Clone, Default)]
+pub(crate) struct PointHasher(u64);
 
 impl Hasher for PointHasher {
     fn finish(&self) -> u64 {
@@ -2952,6 +2953,31 @@ impl AdventureGround {
         cell
     }
 
+    /// Whether the cell at `(x, y, z)` ([`AdventureGround::cell`]) is surely of none of `kinds`,
+    /// kinds of the ground's own layers as grass and dirt are. Its column's layers and decorations
+    /// tell: caves, ore, plants, pools and liquids put only cells of their own kinds in a layer's
+    /// place. `false` where only the cell itself can say.
+    pub(crate) fn lacks(&self, [x, y, z]: [i32; 3], kinds: &[u16]) -> bool {
+        let of = |cell: Cell| kinds.contains(&cell.kind);
+        if self.sky.is_some()
+            || self.lot_cell(x, y, z).is_some()
+            || self.dungeon_cell(x, y, z).is_some()
+        {
+            return false;
+        }
+        let profile = self.profile_alone(x, z);
+        if of(profile.cell(y)) {
+            return false;
+        }
+        let mut decorated = false;
+        if y > profile.height || self.roots(&profile, y) {
+            self.visit_placed([x, z], [x, z], |placed| {
+                decorated |= placed.column(x, z).any(|(at, cell)| at == y && of(cell));
+            });
+        }
+        !decorated
+    }
+
     /// [`AdventureGround::cell`], worked out.
     fn cell_anew(&self, x: i32, y: i32, z: i32) -> Cell {
         if let Some(sky) = &self.sky {
@@ -3297,7 +3323,7 @@ impl AdventureGround {
         let cells = dungeons.iter().map(|dungeon| self.dungeon_cells(dungeon));
         let cells: Vec<_> = cells.collect();
         let columns = cells.iter().map(|cells| cells.column(x, z));
-        for &(y, cell) in std::iter::once(&shrine[..]).chain(columns).flatten() {
+        for (y, cell) in shrine.into_iter().chain(columns.flatten()) {
             if cell.is_some_and(holds_block) {
                 solid.push(y);
             } else {
@@ -3544,7 +3570,7 @@ impl AdventureGround {
             for x in 0..edge {
                 for z in 0..edge {
                     let (wx, wz) = (origin[0] + x as i32, origin[1] + z as i32);
-                    for &(y, cell) in cells.column(wx, wz) {
+                    for (y, cell) in cells.column(wx, wz) {
                         let inside = profiles[x * edge + z].inside(y);
                         let air = if inside { CAVE_AIR } else { AIR_CELL };
                         built.entry((x, z, y)).or_insert(cell.unwrap_or(air));
@@ -3713,7 +3739,8 @@ impl AdventureGround {
         let lairs = self.dungeons_covering(x, z, 0);
         lairs.iter().fold(made, |made, lair| {
             let cells = self.dungeon_cells(lair);
-            made.built(cells.column(x, z), cells.records(x, z))
+            let column: Vec<_> = cells.column(x, z).collect();
+            made.built(&column, cells.records(x, z))
         })
     }
 

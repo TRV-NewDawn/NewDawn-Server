@@ -173,7 +173,7 @@ use mapdata::teleport_of;
 pub(crate) use market::Sold;
 pub(crate) use outbox::{
     Delivery, FRAME_BYTES, FRAME_MESSAGES, Lane, LaneSettings, MAP_OUTBOX_BYTES, MAP_OUTBOX_FRAMES,
-    Outbox, OutboxReader, Pushed, map_outbox, outbox,
+    Outbox, OutboxReader, Pushed, frame_len, map_outbox, only_relays, outbox,
 };
 pub(crate) use progress::{
     DEVELOPER_PRIVILEGE, MasteryMade, PLAYER_PRIVILEGE, PRIVILEGE_KEY, ProgressMade,
@@ -1448,13 +1448,13 @@ pub(crate) struct WorldHost {
     /// Whether the Chaos Forge's weekly event is on ([`WorldHost::set_chaos_forge_event`]).
     chaos_forge_event: bool,
     /// The coin games trvd runs, `None` without the dungeon archive ([`WorldHost::set_minigames`]);
-    /// the game of each coin game world here, and the portal placed in the hub here for the current
+    /// the game of each coin game world here, and the portal placed in each hub here for the current
     /// challenge (`minigame`).
     minigames: Option<Arc<crate::world::content::Minigames>>,
     games: HashMap<WorldId, minigame::Game>,
-    minigame_portal: Option<Option<String>>,
+    minigame_portals: HashMap<WorldId, Option<String>>,
     /// The PvP match of each match world here, the cell naming the match whose lobby the hub portal
-    /// leads to, and the portal placed in the hub here for it (`pvp`).
+    /// leads to, and the portal placed in each hub here for it (`pvp`).
     matches: HashMap<WorldId, pvp::Match>,
     /// The tether groups of each world here (`tether`).
     tethers: HashMap<WorldId, tether::Tethers>,
@@ -1463,8 +1463,8 @@ pub(crate) struct WorldHost {
     /// The Public Delve Queue's sign, with `world.delves` (`delves::public`).
     delve_sign: Option<delves::public::Sign>,
     pvp_open: Arc<Mutex<Option<OpenMatch>>>,
-    pvp_portal: Option<Option<String>>,
-    /// The yearly events whose daily adventures were last shown to the players and the hub here
+    pvp_portals: HashMap<WorldId, Option<String>>,
+    /// The yearly events whose daily adventures were last shown to the players and the hubs here
     /// (`adventures`).
     events_shown: adventures::EventsShown,
     /// What the givers were last set to offer (`adventures`).
@@ -2057,13 +2057,13 @@ impl WorldHost {
             chaos_forge_event: false,
             minigames: None,
             games: HashMap::new(),
-            minigame_portal: None,
+            minigame_portals: HashMap::new(),
             matches: HashMap::new(),
             tethers: HashMap::new(),
             private_queues: HashMap::new(),
             delve_sign: None,
             pvp_open: Arc::default(),
-            pvp_portal: None,
+            pvp_portals: HashMap::new(),
             events_shown: adventures::EventsShown::default(),
             givers_told: adventures::GiversTold::default(),
             caves_read: adventures::CavesRead::default(),
@@ -2082,7 +2082,8 @@ impl WorldHost {
     }
 
     /// Loads the worlds that [`WorldHost::start`] loads: the hub, then every other world in the
-    /// store except club worlds (served on demand) and run worlds (deleted).
+    /// store except club worlds (served on demand) and the worlds that do not outlive trvd, runs
+    /// and coin games, delves and caves (deleted).
     pub(crate) fn load_all(
         &mut self,
         store: &mut Store,
@@ -2093,8 +2094,12 @@ impl WorldHost {
         let mut worlds = Vec::new();
         let mut tier_worlds = Vec::new();
         for world in store.worlds().list()? {
-            // A run or a coin game does not outlive trvd, so whatever is left of one is removed.
-            if matches!(world.kind, WorldKind::Run | WorldKind::Minigame) {
+            // None of these outlives trvd, so whatever is left of one is removed: what it is made
+            // from, or who may enter it, is in memory only.
+            if matches!(
+                world.kind,
+                WorldKind::Run | WorldKind::Minigame | WorldKind::Delve | WorldKind::GeodeCave
+            ) {
                 if let Err(error) = store.worlds().delete(Actor::server(), world.id) {
                     warn!(world = %world.id, %error, "a run's world left from before stays");
                 }
@@ -2663,9 +2668,15 @@ impl WorldHost {
         Some(self.entry.players().owned_view(profile, pin))
     }
 
-    /// [`WorldHost::player_profile`] as the store and the registry hold it, before what it does
-    /// not own is masked ([`crate::world::content::PlayerBuilder::owned_view`]).
-    fn held_profile(&self, store: &mut Store, session: SessionId) -> Option<PlayerProfile> {
+    /// The classes of `session`'s player as [`WorldHost::player_profile`] shows them, with the keys
+    /// of those it owns: all that its class progression reads (0x14,
+    /// [`HubEntry::class_progress`]). Every kill tells that, so the rest of the profile is left at
+    /// its defaults.
+    fn class_profile(
+        &self,
+        store: &mut Store,
+        session: SessionId,
+    ) -> Option<(PlayerProfile, Vec<String>)> {
         let world = self.registry.world_of(session)?;
         let view = self.registry.instance(world)?.player(session)?;
         let active = self.classes.wire(view.class)?;
@@ -2686,14 +2697,6 @@ impl WorldHost {
             .filter_map(|key| catalog.by_key(key))
             .filter_map(|class| self.classes.wire(class.id))
             .collect();
-        let mut entitlements = store
-            .wallets()
-            .entitlements(view.account)
-            .unwrap_or_else(|error| {
-                warn!(account = %view.account, %error, "the store's entitlements could not be read");
-                BTreeSet::new()
-            });
-        entitlements.extend(keys.iter().filter_map(|key| content::class_product(key)));
         let at = view.position;
         let member = self.members.get(&session);
         // Owning no class where classes are owned, it waits to pick its starter in the tutorial
@@ -2705,15 +2708,34 @@ impl WorldHost {
         } else {
             shown
         };
+        let shown = shown
+            .with_owned(owned)
+            .on_trial(self.registry.on_trial(session))
+            .with_class_sort(member.map_or(0, |member| member.class_sort))
+            .with_progress(self.wire_progress(session))
+            .with_subclasses(self.wire_subclasses(session));
+        Some((shown, keys))
+    }
+
+    /// [`WorldHost::player_profile`] as the store and the registry hold it, before what it does
+    /// not own is masked ([`crate::world::content::PlayerBuilder::owned_view`]).
+    fn held_profile(&self, store: &mut Store, session: SessionId) -> Option<PlayerProfile> {
+        let world = self.registry.world_of(session)?;
+        let account = self.registry.instance(world)?.player(session)?.account;
+        let (shown, keys) = self.class_profile(store, session)?;
+        let mut entitlements = store
+            .wallets()
+            .entitlements(account)
+            .unwrap_or_else(|error| {
+                warn!(%account, %error, "the store's entitlements could not be read");
+                BTreeSet::new()
+            });
+        entitlements.extend(keys.iter().filter_map(|key| content::class_product(key)));
+        let member = self.members.get(&session);
         Some(
             shown
-                .with_owned(owned)
-                .on_trial(self.registry.on_trial(session))
-                .with_class_sort(member.map_or(0, |member| member.class_sort))
                 .with_flags(member.map(|member| member.flags).unwrap_or_default())
                 .with_entitlements(entitlements)
-                .with_progress(self.wire_progress(session))
-                .with_subclasses(self.wire_subclasses(session))
                 .with_selected(
                     member
                         .map(|member| member.selected.clone())
@@ -2799,12 +2821,12 @@ impl WorldHost {
                 .with_swaps(self.swap_ins(session))
                 .with_tiers(self.engine_class(session))
                 .with_picks(self.shown_picks(session))
-                .with_cornerstones(self.held_cornerstones(store, view.account))
+                .with_cornerstones(self.held_cornerstones(store, account))
                 .with_launchers(self.bar_launchers(session))
                 .with_boat(member.map(|member| member.boat.clone()).unwrap_or_default())
                 .with_form(self.registry.polymorph(session))
                 .with_form_throw(self.form_throw(session))
-                .with_club_badge(self.club_badge(view.account))
+                .with_club_badge(self.club_badge(account))
                 .with_fuel(self.fuel_shown(session)),
         )
     }
@@ -4127,6 +4149,9 @@ impl WorldHost {
                         "saving on leave failed; the next flush retries"
                     );
                 }
+                if !departure.unplaced.is_empty() {
+                    self.claim_unplaced(store, member.account, &departure.unplaced);
+                }
                 let events = departure
                     .events
                     .into_iter()
@@ -4897,19 +4922,14 @@ impl WorldHost {
 
     /// The progress the store holds of `account`'s classes ([`WorldHost::stored_progress`]).
     fn read_progress(&self, store: &mut Store, account: AccountId) -> BTreeMap<ClassId, Progress> {
-        match store.profile().load(account) {
-            Ok(profile) => profile
-                .characters
+        match store.profile().characters(account) {
+            Ok(characters) => characters
                 .iter()
                 .filter_map(|row| {
-                    let class = self.classes.class(i64::from(row.value.class_id))?;
+                    let class = self.classes.class(i64::from(row.class_id))?;
                     Some((
                         class,
-                        Progress::stored(
-                            i64::from(row.value.level),
-                            row.value.xp,
-                            i64::from(row.value.prestige),
-                        ),
+                        Progress::stored(i64::from(row.level), row.xp, i64::from(row.prestige)),
                     ))
                 })
                 .collect(),
@@ -6185,7 +6205,13 @@ impl WorldHost {
             return;
         };
         let (account, entity) = (member.account, member.entity);
-        let Some(profile) = self.player_profile(store, session) else {
+        // Only a level up shows more than the classes.
+        let profile = if levels > 0 {
+            self.player_profile(store, session)
+        } else {
+            self.class_profile(store, session).map(|(shown, _)| shown)
+        };
+        let Some(profile) = profile else {
             return;
         };
         let mut frame = vec![protocol::grant_experience(entity.0, amount)];
@@ -6879,10 +6905,8 @@ impl WorldHost {
         account: AccountId,
         key: &str,
     ) -> Option<T> {
-        let profile = store.profile().load(account).ok()?;
-        let extra = profile.meta.and_then(|row| row.value.extra);
-        match extra.as_ref().and_then(|extra| extra.get(key)) {
-            Some(value) => serde::Deserialize::deserialize(value).ok(),
+        match store.profile().extra(account, key).ok()? {
+            Some(value) => T::deserialize(value).ok(),
             None => Some(T::default()),
         }
     }
@@ -7033,41 +7057,25 @@ impl WorldHost {
         key: &str,
         value: &T,
     ) -> Result<(), StoreError> {
-        let mut meta = store
-            .profile()
-            .load(account)?
-            .meta
-            .map(|row| row.value)
-            .unwrap_or_default();
-        let mut extra = meta.extra.take().unwrap_or_else(|| serde_json::json!({}));
-        if !extra.is_object() {
-            extra = serde_json::json!({});
-        }
         let value = serde_json::to_value(value).unwrap_or(serde_json::Value::Null);
-        if let Some(object) = extra.as_object_mut() {
-            object.insert(key.to_owned(), value);
-        }
-        meta.extra = Some(extra);
-        store.profile().upsert_profile_meta_local(account, &meta)?;
-        Ok(())
+        store.profile().set_extras(account, &[(key, &value)])
     }
 
     /// The collectables `account` chose, by kind, as the store keeps them (`profile_meta`'s
     /// `extra`, [`COLLECTIONS_KEY`]); none when it chose none or the store cannot be read.
     fn stored_selections(&self, store: &mut Store, account: AccountId) -> BTreeMap<i64, String> {
-        let Ok(profile) = store.profile().load(account) else {
+        let chosen = store
+            .profile()
+            .extra(account, COLLECTIONS_KEY)
+            .ok()
+            .flatten();
+        let Some(chosen) = chosen.as_ref().and_then(serde_json::Value::as_object) else {
             return BTreeMap::new();
         };
-        profile
-            .meta
-            .and_then(|row| row.value.extra)
-            .and_then(|extra| {
-                let chosen = extra.get(COLLECTIONS_KEY)?.as_object()?.iter();
-                let chosen = chosen
-                    .filter_map(|(kind, key)| Some((kind.parse().ok()?, key.as_str()?.to_owned())));
-                Some(chosen.collect())
-            })
-            .unwrap_or_default()
+        chosen
+            .iter()
+            .filter_map(|(kind, key)| Some((kind.parse().ok()?, key.as_str()?.to_owned())))
+            .collect()
     }
 
     /// `session`'s player held its revive's channel whole on the tombstone `target`
@@ -7098,8 +7106,9 @@ impl WorldHost {
     /// engine's events, so that a slot swap it held gives its picker back
     /// ([`Registry::click_off`]).
     pub(crate) fn click_off(&mut self, store: &mut Store, session: SessionId, effect: i64) {
-        let events = self.registry.click_off(session, effect);
-        self.route_engine(store, events, Instant::now());
+        let now = Instant::now();
+        let events = self.registry.click_off(session, effect, now);
+        self.route_engine(store, events, now);
     }
 
     // block edits (crate::world::build)
@@ -7942,6 +7951,8 @@ impl WorldHost {
         let mut written: BTreeMap<u64, Instant> = BTreeMap::new();
         // An equip's look, once for each player whose gear changed (`EquipmentChanged`).
         let mut looks = encode::Looks::new();
+        // The event encoded last, for its next receivers ([`WorldHost::encode_for`]).
+        let mut encoded = None;
         // The players sent `TeleportTo` by these events, and where: their columns follow
         // (`mapdata`'s "Teleports").
         let mut teleported: Vec<(SessionId, [f32; 3])> = Vec::new();
@@ -8093,7 +8104,7 @@ impl WorldHost {
                 own.and_then(|own| teleport_of(&event, own))
                     .map(|at| (to, at)),
             );
-            let mut frames = self.encode(&event, to, &looks, told_size);
+            let mut frames = self.encode_for(&event, to, &looks, told_size, &mut encoded);
             if frames.is_empty() {
                 trace!(event = event_kind(&event), "no wire form for this event");
             }
@@ -8273,20 +8284,26 @@ impl WorldHost {
     /// Queues `frame` for `to`'s world connection; in an engine pass, holds its messages for the
     /// pass's frame ([`WorldHost::route_engine`]).
     fn deliver_frame(&mut self, to: SessionId, frame: Vec<RawMessage>, delivery: Delivery) {
-        let messages = frame.into_iter().map(|message| (message, delivery));
-        match &mut self.pass {
-            Some(pass) => pass.entry(to).or_default().world.extend(messages),
-            None => self.deliver(to, messages.collect()),
+        if let Some(pass) = &mut self.pass {
+            let messages = frame.into_iter().map(|message| (message, delivery));
+            pass.entry(to).or_default().world.extend(messages);
+            return;
         }
+        self.push_world(to, |lane| lane.send_frame(frame, delivery));
     }
 
     /// Hands `messages` to `to`'s world outbox now ([`Lane::send`]).
     fn deliver(&mut self, to: SessionId, messages: Vec<(RawMessage, Delivery)>) {
+        self.push_world(to, |lane| lane.send(messages));
+    }
+
+    /// Sends on `to`'s world lane by `send` now, and notes what became of it.
+    fn push_world(&mut self, to: SessionId, send: impl FnOnce(&mut Lane) -> Pushed) {
         let Some(member) = self.members.get_mut(&to) else {
             trace!(session = %to, "event for a player no longer in a world");
             return;
         };
-        let pushed = member.world.send(messages);
+        let pushed = send(&mut member.world);
         member.note(WORLD, pushed);
     }
 

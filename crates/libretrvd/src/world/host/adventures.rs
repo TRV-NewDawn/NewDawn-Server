@@ -33,13 +33,13 @@ pub(crate) const ADVENTURES_KEY: &str = "adventures";
 
 const DAY_MS: i64 = 24 * 3_600_000;
 
-/// The yearly events whose daily adventures the players and the hub here were last shown
+/// The yearly events whose daily adventures the players and the hubs here were last shown
 /// ([`WorldHost::follow_event_adventures`]): those whose gates the players hold and those whose
-/// givers the hub stands; `None` before the first.
+/// givers each hub stands; none before the first.
 #[derive(Debug, Default)]
 pub(super) struct EventsShown {
     gates: Option<Vec<String>>,
-    givers: Option<Vec<String>>,
+    givers: BTreeMap<WorldId, Vec<String>>,
 }
 
 /// How far each live Geode cave's outbox was read ([`WorldHost::follow_caves`]), by its world:
@@ -85,15 +85,6 @@ pub(super) struct GiversTold {
 pub(super) fn delve_npc(instance: &Instance, entity: EntityId) -> Option<&str> {
     let mob = instance.mob(entity).filter(|mob| mob.delve.is_some())?;
     Some(mob.kind.as_str())
-}
-
-/// The world zones `instance` stands its player at `biome` in, as adventures' `zonetag`s name
-/// them (data/adventures.yaml `zone_aliases`): the biome's name, and a delve's world its kind's,
-/// `delve`, which `Delve Objective` names.
-fn zones(instance: Option<&Instance>, biome: Option<&'static str>) -> Vec<&'static str> {
-    let delve = instance.is_some_and(|instance| instance.world().kind == WorldKind::Delve);
-    let kind = delve.then_some(WorldKind::Delve.as_str());
-    biome.into_iter().chain(kind).collect()
 }
 
 /// The step updates of the adventures `moved` (ids with their progress) of `adventurer`, the own
@@ -586,22 +577,21 @@ impl WorldHost {
         self.adventure_event(session, &event);
     }
 
-    /// Items a claim, a purchase or a craft put in `session`'s player's bag (`wallet`,
-    /// `merchants`, `golden_thread`). They move its `itemacquired` objectives as loot does. The
-    /// 3 dragon coins of expertise_fluxion_03's claim counted toward the next step,
-    /// expertise_fluxion_04, in the completion's own frame. A completion's claim raises them in
-    /// its change, which applies them after it (`quest_ledger`).
-    pub(super) fn items_acquired(&mut self, session: SessionId, items: &[(String, u32)]) {
-        for (item, count) in items {
-            self.adventure_gained(session, item, *count, false);
-        }
-    }
-
-    /// The zones `session`'s player stands in ([`zones`]).
+    /// The zones `session`'s player stands in, as adventures' `zonetag`s name them: its zone's
+    /// biome (data/adventures.yaml `zone_aliases`) and tags, and a delve's world its kind's,
+    /// `delve`, which `Delve Objective` names.
     pub(super) fn zones_at(&self, session: SessionId) -> Vec<&'static str> {
-        let biome = self.registry.biome_of(session).map(|biome| biome.name());
+        let mut zones = Vec::new();
+        if let Some(zone) = self.registry.zone_under(session) {
+            zones.push(zone.biome.name());
+            zones.extend(&zone.tags);
+        }
         let world = self.registry.world_of(session);
-        zones(world.and_then(|world| self.registry.instance(world)), biome)
+        let world = world.and_then(|world| self.registry.instance(world));
+        if world.is_some_and(|instance| instance.world().kind == WorldKind::Delve) {
+            zones.push(WorldKind::Delve.as_str());
+        }
+        zones
     }
 
     /// The counter `metric` of `session`'s player now; 0 without its counters.
@@ -684,12 +674,16 @@ impl WorldHost {
         ))
     }
 
-    /// The items `session`'s player gained, as adventures see them: `prefab` with its tags, loot
-    /// when `looted`.
+    /// The items `session`'s player gained, as adventures see them: `prefab` with its tags and,
+    /// where it is gear, the best rarity among them; loot when `looted`. Those a claim, a purchase
+    /// or a craft put in its bag move its `itemacquired` objectives as loot does. The 3 dragon
+    /// coins of expertise_fluxion_03's claim counted toward the next step, expertise_fluxion_04,
+    /// in the completion's own frame. A completion's claim raises them in its change, which
+    /// applies them after it (`quest_ledger`).
     pub(super) fn adventure_gained(
         &mut self,
         session: SessionId,
-        prefab: &str,
+        (prefab, rarity): (&str, Option<i64>),
         count: u32,
         looted: bool,
     ) {
@@ -704,6 +698,7 @@ impl WorldHost {
             count: i64::from(count),
             tags: &tags,
             looted,
+            rarity,
         };
         self.adventure_event(session, &event);
     }
@@ -908,8 +903,8 @@ impl WorldHost {
     }
 
     /// The yearly events' daily adventures as the calendar has them on: when those
-    /// events change, every player's gates, each change told at once, and the hub's givers, once
-    /// the hub here stands. Nothing before the calendar's day is worked out.
+    /// events change, every player's gates, each change told at once, and the givers of each hub
+    /// here. Nothing before the calendar's day is worked out.
     pub(super) fn follow_event_adventures(&mut self, store: &mut Store) {
         let now = self.registry.wall_ms(Instant::now());
         if self.today.until <= now {
@@ -928,13 +923,19 @@ impl WorldHost {
             }
             self.events_shown.gates = Some(on.clone());
         }
-        if self.events_shown.givers.as_ref() == Some(&on) {
-            return;
+        let hubs = self.hubs();
+        self.events_shown.givers.retain(|hub, _| hubs.contains(hub));
+        for hub in hubs {
+            if self.events_shown.givers.get(&hub) != Some(&on) {
+                self.stand_event_givers(store, hub, &on);
+                self.events_shown.givers.insert(hub, on.clone());
+            }
         }
-        let hub = self.registry.hub();
-        let Some(hub) = hub.filter(|&hub| self.registry.instance(hub).is_some()) else {
-            return;
-        };
+    }
+
+    /// `hub` stands the daily givers of the yearly events `on`, and only those.
+    fn stand_event_givers(&mut self, store: &mut Store, hub: WorldId, on: &[String]) {
+        let data = AdventuresData::builtin();
         let is_giver = |path: &str| data.event_of_giver(path).is_some();
         let mut events = self.registry.take_objects(store, hub, is_giver);
         let givers = (on.iter())
@@ -958,8 +959,7 @@ impl WorldHost {
             events.extend(self.registry.stand_object(store, hub, &spec));
         }
         self.route(events, None);
-        info!(events = ?on, "the hub stands the yearly events' daily givers");
-        self.events_shown.givers = Some(on);
+        info!(world = %hub, events = ?on, "the hub stands the yearly events' daily givers");
     }
 
     /// `session`'s player's completions hold the event gates `gates` from `now`, as one change of

@@ -319,6 +319,7 @@ pub struct ServerBuilder {
     version_check: String,
     build_profile: Option<String>,
     launcher: Option<crate::web::launcher::Details>,
+    site: crate::config::SiteConfig,
     store: Option<StoreSource>,
     as_addrs: Vec<SocketAddr>,
     /// The login endpoint's listeners (`listen.auth`).
@@ -445,6 +446,7 @@ impl ServerBuilder {
             version_check: version_check.into(),
             build_profile: None,
             launcher: None,
+            site: crate::config::SiteConfig::default(),
             store: None,
             as_addrs: vec![SocketAddr::from((Ipv4Addr::LOCALHOST, 0))],
             auth_addrs: Vec::new(),
@@ -612,6 +614,7 @@ impl ServerBuilder {
         builder.map_deflate = config.world.map_deflate;
         builder.launcher = (build_profile.as_deref())
             .and_then(|build| crate::web::launcher::Details::of(config, build));
+        builder.site = config.site.clone();
         builder.build_profile = build_profile;
         builder.telemetry = config.telemetry_settings();
         builder = builder.network(&config.network);
@@ -1869,6 +1872,7 @@ impl ServerBuilder {
             ),
             auth: self.auth,
             launcher: self.launcher,
+            site: self.site,
             web_sessions: crate::web::session::WebSessions::default(),
             web_sign_ups: crate::web::setup::WebSignUps::new(web_setup),
             worlds: manager,
@@ -2202,6 +2206,8 @@ pub(crate) struct Shared {
     pub(crate) auth: crate::identity::AuthSettings,
     /// What `/launcher.json` says (`crate::web::launcher`).
     pub(crate) launcher: Option<crate::web::launcher::Details>,
+    /// What the front page shows (`site`).
+    pub(crate) site: crate::config::SiteConfig,
     /// Who is signed in to the account page (`crate::web`).
     pub(crate) web_sessions: crate::web::session::WebSessions,
     /// The web page's sign-ups (`crate::web::setup`).
@@ -2326,8 +2332,9 @@ struct LeftWorld {
 
 /// Whether a login goes back to a world of `kind` its player left at an unclean end. Yes for a
 /// world served again as it was: an adventure world, the Sky Realm, a tutorial world, the lobby
-/// or the geode hub. No for the hub (where a login goes anyway), a run's or a coin game's (gone
-/// with their players) or a club's (its own admission).
+/// or the geode hub; and for a delve, which takes its members until it closes. No for the hub
+/// (where a login goes anyway), a run's or a coin game's (gone with their players) or a club's
+/// (its own admission).
 fn returns_to(kind: WorldKind) -> bool {
     matches!(
         kind,
@@ -2336,6 +2343,7 @@ fn returns_to(kind: WorldKind) -> bool {
             | WorldKind::Tutorial
             | WorldKind::TowerLobby
             | WorldKind::GeodeHub
+            | WorldKind::Delve
     )
 }
 
@@ -2479,6 +2487,27 @@ impl Shared {
         left.remove(&session.account.id);
     }
 
+    /// The world `account`'s player was in at an unclean end within [`RETURN_WINDOW`], if a login
+    /// goes back there. A session whose connection went silent may still stand in its world when
+    /// the login that replaces it comes: that world.
+    async fn last_world(&self, account: AccountId) -> Option<LeftWorld> {
+        let left = lock(&self.left_worlds).remove(&account);
+        let live = self.registry.in_world(account);
+        let live = live.filter(|session| !session.logged_out());
+        let Some((session, instance)) = live.and_then(|_| self.worlds.of_account(account)) else {
+            return left.filter(|left| left.left.elapsed() <= RETURN_WINDOW);
+        };
+        if !returns_to(instance.world.kind) {
+            return None;
+        }
+        let at = (instance.host).call_world(move |_, host| host.position_of(session));
+        Some(LeftWorld {
+            world: instance.world.id,
+            at: at.await.ok().flatten(),
+            left: Instant::now(),
+        })
+    }
+
     /// Where `account`'s login goes, in order.
     pub(crate) async fn assigned(self: &Arc<Self>, account: AccountId) -> Option<LoginWorld> {
         let placed = |instance| LoginWorld {
@@ -2491,19 +2520,21 @@ impl Shared {
         {
             return Some(placed(instance));
         }
-        let left = lock(&self.left_worlds).remove(&account);
-        if let Some(left) = left.filter(|left| left.left.elapsed() <= RETURN_WINDOW) {
+        if let Some(left) = self.last_world(account).await {
             let live = |instance: &Arc<crate::world::Instance>| {
                 let now = crate::travel::unix_now();
                 !libretrv_world::world_expired(&instance.world, self.world_lifetime, now)
             };
             let back = crate::travel::serve_named(self, left.world).await;
-            if let Ok(Some(instance)) = back.map(|served| served.filter(live)) {
-                info!(%account, world = %left.world, "a login goes back to the world its player left at an unclean end");
-                return Some(LoginWorld {
-                    instance,
-                    arrival: left.at,
-                });
+            if let Some(instance) = back.ok().flatten().filter(live) {
+                let seat = move |_: &mut Store, host: &mut crate::world::host::WorldHost| {
+                    host.login_back(left.world, account, left.at)
+                };
+                // A delve that closed or filled up takes nobody back.
+                if let Ok(Ok(arrival)) = instance.host.call_world(seat).await {
+                    info!(%account, world = %left.world, "a login goes back to the world its player left at an unclean end");
+                    return Some(LoginWorld { instance, arrival });
+                }
             }
         }
         if self.serves_tutorial() {
