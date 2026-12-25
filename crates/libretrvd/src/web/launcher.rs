@@ -19,7 +19,7 @@ use crate::config::{AuthMode, Config, KeyExchangeMode};
 use crate::identity::{self, Verdict, kit};
 use crate::server::Shared;
 use crate::token::fill_random;
-use crate::two_factor::Method;
+use crate::two_factor::{Method, StoreFailed};
 
 /// What `/launcher.json` says for as long as trvd runs.
 #[derive(Clone, Debug, Serialize)]
@@ -98,12 +98,24 @@ const CODE: &str = "X-LibreTRV-Code";
 /// The header of a refusal that ends a kept sign-in, which an answer from something in between lacks.
 const ENDED: &str = "X-LibreTRV-Ended";
 
-/// The answer that asks a sign-in for its second step, or takes no other code for now; `None` once
-/// it is proven or when there is none.
-async fn second_step(shared: &Shared, login: &Login, form: &Form) -> Option<Response> {
+/// What asks a sign-in for its second step, or takes no other code for now.
+pub(super) struct Asks {
+    pub(super) status: u16,
+    pub(super) why: &'static str,
+    /// Where the code comes from: `app` or `email`.
+    pub(super) from: &'static str,
+}
+
+/// `None` once the second step of `login` is proven by `form`'s `code`, or when there is none.
+pub(super) async fn second_step(
+    shared: &Shared,
+    login: &Login,
+    form: &Form,
+) -> Option<Result<Asks, StoreFailed>> {
     let account = login.account;
-    let Ok(method) = shared.second_step(account).await else {
-        return Some(failed());
+    let method = match shared.second_step(account).await {
+        Ok(method) => method,
+        Err(failed) => return Some(Err(failed)),
     };
     let method = method?;
     let typed = form.text("code");
@@ -125,7 +137,7 @@ async fn second_step(shared: &Shared, login: &Login, form: &Form) -> Option<Resp
         Method::App => "app",
         Method::Email(_) => "email",
     };
-    Some(Response::text(status, why).with_header(CODE, from))
+    Some(Ok(Asks { status, why, from }))
 }
 
 /// `POST /launcher/signin`: `username` and `password`, `keep=1` for a token, and `code` once an
@@ -141,8 +153,12 @@ pub(super) async fn sign_in(
         Ok(login) => login,
         Err((status, _, why)) => return Response::text(status, why),
     };
-    if let Some(asks) = second_step(shared, &login, form).await {
-        return asks;
+    match second_step(shared, &login, form).await {
+        None => {}
+        Some(Ok(asks)) => {
+            return Response::text(asks.status, asks.why).with_header(CODE, asks.from);
+        }
+        Some(Err(_)) => return failed(),
     }
     let token = if form.text("keep") == "1" && !login.is_provisional() {
         match keep(shared, &login).await {

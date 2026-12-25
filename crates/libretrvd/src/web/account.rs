@@ -10,14 +10,15 @@ use libretrv_store::auth::{AuthRefusal, Login, is_email};
 use libretrv_store::{AccountId, Actor, NameRefusal, SanctionKind, Store, StoreError, WorldKind};
 use time::OffsetDateTime;
 use tracing::info;
+use zeroize::Zeroizing;
 
 use super::form::Form;
 use super::join::{at_host, send};
 use super::page::{self, FormName, Landing, Notice, Overview, Playing, Refusal};
 use super::proofs::Typed;
-use super::session::{Session, no_cookie};
+use super::session::{Session, no_cookie, sign_in_cookie};
 use super::two_factor;
-use super::{Web, check, failed, name_refused, refusal, see, sentence, sign_ups};
+use super::{Web, check, failed, name_refused, refusal, see, sentence, sign_ups, to};
 use crate::identity::{SignUpError, Verdict, password};
 use crate::mail::Mail;
 use crate::post::News;
@@ -25,21 +26,45 @@ use crate::server::Shared;
 use crate::two_factor::{Method, StoreFailed};
 use crate::world::Instance;
 
-/// A signed-in browser.
+/// A signed-in browser or launcher.
 pub(super) struct Visitor {
     pub(super) session: Session,
     pub(super) login: Login,
 }
 
-/// The browser `request`'s cookie signs in. Its login is read again: a sign-in ends once the
-/// login is gone, denied or under another password. `Err` answers for a store that failed.
+/// What a form of the account page did, which the page and the launcher each tell their own way.
+pub(super) enum Done {
+    /// The word that [`done`] tells.
+    Said(&'static str),
+    /// The password is another; the key of the sign-in made anew, if one was.
+    Password(Option<Zeroizing<String>>),
+    /// A code is mailed.
+    Mailed,
+    /// A second step waits for the code that proves it.
+    SettingUp,
+    /// New recovery codes; whether 2FA came on with them.
+    Codes(Vec<String>, bool),
+    /// The player's data, and a name for its file.
+    Data(Vec<u8>, String),
+    Nothing,
+    /// Nothing: trvd failed.
+    Failed,
+}
+
+/// The browser `request`'s cookie signs in ([`still`]).
 pub(super) async fn visitor(
     shared: &Shared,
     request: &Request,
 ) -> Result<Option<Visitor>, Response> {
-    let Some(session) = shared.web_sessions.of(request, Instant::now()) else {
-        return Ok(None);
-    };
+    match shared.web_sessions.of(request, Instant::now()) {
+        Some(session) => still(shared, session).await,
+        None => Ok(None),
+    }
+}
+
+/// Who `session` signs in. Its login is read again: a sign-in ends once the login is gone, denied
+/// or under another password. `Err` answers for a store that failed.
+pub(super) async fn still(shared: &Shared, session: Session) -> Result<Option<Visitor>, Response> {
     let account = session.account;
     let read = shared
         .store
@@ -118,6 +143,14 @@ pub(super) async fn front(shared: &Shared, request: &Request, landing: bool) -> 
 
 /// The player's page with `notice`.
 async fn show(shared: &Shared, visitor: &Visitor, notice: &Notice) -> Response {
+    match view(shared, visitor).await {
+        Some(view) => page::account_page(&view, &visitor.session.csrf(), notice),
+        None => failed(),
+    }
+}
+
+/// What the player's page shows; `None` when trvd failed.
+pub(super) async fn view(shared: &Shared, visitor: &Visitor) -> Option<Overview> {
     let login = visitor.login.clone();
     let now = OffsetDateTime::now_utc();
     let playing = playing(shared, login.account);
@@ -125,20 +158,16 @@ async fn show(shared: &Shared, visitor: &Visitor, notice: &Notice) -> Response {
         .store
         .call(move |store| overview(store, login, playing, now))
         .await;
-    match read {
-        Ok(Ok(mut view)) => {
-            let ups = &shared.web_sign_ups;
-            view.mails = ups.setup().proven;
-            let now = tokio::time::Instant::now();
-            view.proving = ups.addresses.address(&visitor.session.key(), now);
-            view.two_factor_on = shared.two_factor_on();
-            view.setting_up = ups.two_factor.being_set_up(&visitor.session.key());
-            view.server.clone_from(&shared.auth.name);
-            view.pages = shared.moderation.site().pages.written();
-            page::account_page(&view, &visitor.session.csrf(), notice)
-        }
-        _ => failed(),
-    }
+    let mut view = read.ok()?.ok()?;
+    let ups = &shared.web_sign_ups;
+    view.mails = ups.setup().proven;
+    let now = tokio::time::Instant::now();
+    view.proving = ups.addresses.address(&visitor.session.key(), now);
+    view.two_factor_on = shared.two_factor_on();
+    view.setting_up = ups.two_factor.being_set_up(&visitor.session.key());
+    view.server.clone_from(&shared.auth.name);
+    view.pages = shared.moderation.site().pages.written();
+    Some(view)
 }
 
 fn overview(
@@ -288,7 +317,7 @@ pub(super) fn enter(
     login: &Login,
     next: Option<&str>,
 ) -> Response {
-    let Ok(cookie) = shared.web_sessions.start(login, Instant::now()) else {
+    let Ok(token) = shared.web_sessions.start(login, Instant::now()) else {
         return failed();
     };
     if let Some(before) = shared.web_sessions.of(request, Instant::now()) {
@@ -303,7 +332,7 @@ pub(super) fn enter(
                 |next| format!("{}?{next}", super::api::AUTHORIZE),
             ),
         )
-        .with_header("Set-Cookie", cookie)
+        .with_header("Set-Cookie", sign_in_cookie(&token))
 }
 
 /// What a denied account's player is told.
@@ -367,33 +396,68 @@ pub(super) async fn act(
         );
         return show(shared, &visitor, &notice).await;
     }
-    let answer = match request.path.as_str() {
-        "/signout" => {
-            shared.web_sessions.end(&visitor.session);
-            info!(account = %visitor.login.account, "account page: signed out");
-            Ok(see("signed-out").with_header("Set-Cookie", no_cookie()))
-        }
-        "/signout-everywhere" => sign_out_everywhere(shared, &visitor).await,
-        "/password" => change_password(shared, web, client, &visitor, &form).await,
-        "/email" => new_address(shared, web, client, &visitor, &form).await,
-        "/email/code" => prove_address(shared, &visitor, &form).await,
-        "/name" => rename(shared, &visitor, &form).await,
-        "/data" => download(shared, &visitor).await,
-        "/apps/withdraw" => withdraw(shared, &visitor, &form).await,
-        "/delete" => delete(shared, web, client, &visitor, &form).await,
-        "/delete/code" => return mail_delete_code(shared, &visitor).await,
-        "/keep" => keep(shared, &visitor).await,
-        "/two-factor" => two_factor::set_up(shared, web, client, &visitor, &form).await,
-        "/two-factor/code" => two_factor::turn_on(shared, &visitor, &form).await,
-        "/two-factor/recovery" => two_factor::recovery(shared, web, client, &visitor, &form).await,
-        "/two-factor/off" => two_factor::turn_off(shared, web, client, &visitor, &form).await,
-        _ => Ok(Response::text(404, "not found")),
+    if request.path == "/signout" {
+        shared.web_sessions.end(&visitor.session);
+        info!(account = %visitor.login.account, "account page: signed out");
+        return see("signed-out").with_header("Set-Cookie", no_cookie());
+    }
+    let answer = match perform(shared, web, client, &visitor, &request.path, &form).await {
+        Ok(done) => done,
+        Err(refused) => return show(shared, &visitor, &Notice::Refused(refused)).await,
     };
     match answer {
-        Ok(answer) => answer,
-        Err(refused) => show(shared, &visitor, &Notice::Refused(refused)).await,
+        Done::Said(word) => see(word),
+        Done::Password(token) => {
+            let cookie = token.map_or_else(no_cookie, |token| sign_in_cookie(&token));
+            see("password").with_header("Set-Cookie", cookie)
+        }
+        Done::Mailed => show(shared, &visitor, &Notice::Done("A code is on its way.")).await,
+        Done::SettingUp => to("/#two-factor"),
+        Done::Codes(codes, turned_on) => page::recovery_page(&codes, turned_on),
+        Done::Data(data, name) => file(data, &name),
+        Done::Nothing => to("/"),
+        Done::Failed => failed(),
     }
 }
+
+/// `data` as the download of a file called `name`.
+pub(super) fn file(data: Vec<u8>, name: &str) -> Response {
+    Response::new(200, "application/json; charset=utf-8", data).with_header(
+        "Content-Disposition",
+        format!("attachment; filename=\"{name}\""),
+    )
+}
+
+/// Does what the form that the page posts to `path` asks for.
+pub(super) async fn perform(
+    shared: &Arc<Shared>,
+    web: &Web,
+    client: IpAddr,
+    visitor: &Visitor,
+    path: &str,
+    form: &Form,
+) -> Result<Done, Refusal> {
+    match path {
+        "/signout-everywhere" => sign_out_everywhere(shared, visitor).await,
+        "/password" => change_password(shared, web, client, visitor, form).await,
+        "/email" => new_address(shared, web, client, visitor, form).await,
+        "/email/code" => prove_address(shared, visitor, form).await,
+        "/name" => rename(shared, visitor, form).await,
+        "/data" => download(shared, visitor).await,
+        "/apps/withdraw" => withdraw(shared, visitor, form).await,
+        "/delete" => delete(shared, web, client, visitor, form).await,
+        "/delete/code" => mail_delete_code(shared, visitor).await,
+        "/keep" => keep(shared, visitor).await,
+        "/two-factor" => two_factor::set_up(shared, web, client, visitor, form).await,
+        "/two-factor/code" => two_factor::turn_on(shared, visitor, form).await,
+        "/two-factor/recovery" => two_factor::recovery(shared, web, client, visitor, form).await,
+        "/two-factor/off" => two_factor::turn_off(shared, web, client, visitor, form).await,
+        _ => Err(Refusal::of_page(404, "There is nothing here.")),
+    }
+}
+
+pub(super) const WRONG_PASSWORD: &str =
+    "That is not your password, or your login is locked for 15 minutes after too many tries.";
 
 /// `Ok` when `typed` is the visitor's password ([`check`]); else the refusal of `form`.
 pub(super) async fn prove(
@@ -407,11 +471,7 @@ pub(super) async fn prove(
     let mine = &visitor.login;
     match check(shared, web, client, form.word(), &mine.login_name, typed).await {
         Some(Verdict::Accepted(login)) if login.account == mine.account => Ok(login),
-        Some(_) => {
-            let why = "That is not your password, or your login is locked for 15 minutes after \
-                 too many tries.";
-            Err(refusal(401, form, Some("password"), why))
-        }
+        Some(_) => Err(refusal(401, form, Some("password"), WRONG_PASSWORD)),
         None => {
             let (status, why) = unchecked(web, client);
             Err(refusal(status, form, None, why))
@@ -420,21 +480,21 @@ pub(super) async fn prove(
 }
 
 /// Ends the account's tickets, its session in the game and its other browsers.
-async fn sign_out_everywhere(shared: &Arc<Shared>, visitor: &Visitor) -> Result<Response, Refusal> {
+async fn sign_out_everywhere(shared: &Arc<Shared>, visitor: &Visitor) -> Result<Done, Refusal> {
     let account = visitor.login.account;
     let revoked = shared
         .store
         .call(move |store| store.auth().sign_out_everywhere(account))
         .await;
     if !matches!(revoked, Ok(Ok(_))) {
-        return Ok(failed());
+        return Ok(Done::Failed);
     }
     shared
         .registry
         .end_account(account, "its player signed out everywhere");
     shared.web_sessions.end_others(&visitor.session);
     info!(account = %account, "account page: signed out everywhere");
-    Ok(see("everywhere"))
+    Ok(Done::Said("everywhere"))
 }
 
 /// Sets the password typed, which ends the tickets, the session in the game and every browser but
@@ -445,14 +505,14 @@ async fn change_password(
     client: IpAddr,
     visitor: &Visitor,
     form: &Form,
-) -> Result<Response, Refusal> {
+) -> Result<Done, Refusal> {
     let refuse = |field, error: SignUpError| {
         let why = sentence(&error.to_string());
         Err(refusal(400, FormName::Password, Some(field), &why))
     };
     let new = form.text("new_password");
     let Ok(refused) = password_refusal(shared, &visitor.login, new).await else {
-        return Ok(failed());
+        return Ok(Done::Failed);
     };
     if let Some(refused) = refused {
         return refuse("new_password", refused);
@@ -463,7 +523,7 @@ async fn change_password(
     let typed = form.text("password");
     let login = prove(shared, web, client, visitor, FormName::Password, typed).await?;
     let Some(hash) = web.hash(new).await else {
-        return Ok(failed());
+        return Ok(Done::Failed);
     };
     let (account, set) = (login.account, hash.clone());
     let changed = shared
@@ -471,7 +531,7 @@ async fn change_password(
         .call(move |store| store.auth().set_password(Actor::server(), account, &set))
         .await;
     let Ok(Ok(revoked)) = changed else {
-        return Ok(failed());
+        return Ok(Done::Failed);
     };
     shared.registry.end_account(account, "its password changed");
     shared.web_sessions.end_account(account);
@@ -481,8 +541,8 @@ async fn change_password(
         password_hash: hash,
         ..login
     };
-    let cookie = shared.web_sessions.start(&renewed, Instant::now());
-    Ok(see("password").with_header("Set-Cookie", cookie.unwrap_or_else(|_| no_cookie())))
+    let token = shared.web_sessions.start(&renewed, Instant::now());
+    Ok(Done::Password(token.ok()))
 }
 
 /// Why the account of `login` may not have the password `new`, if so ([`password::refusal`]).
@@ -515,7 +575,7 @@ async fn new_address(
     client: IpAddr,
     visitor: &Visitor,
     form: &Form,
-) -> Result<Response, Refusal> {
+) -> Result<Done, Refusal> {
     let email = form.text("email").trim().to_owned();
     let typed = |refused: Refusal| Refusal {
         email: email.clone(),
@@ -553,7 +613,7 @@ async fn new_address(
         .call(move |store| store.auth().email_owner(&address))
         .await;
     let Ok(Ok(owner)) = owner else {
-        return Ok(failed());
+        return Ok(Done::Failed);
     };
     if owner == Some(account) {
         return refuse(400, Some("email"), "That is your address already.");
@@ -572,7 +632,7 @@ async fn new_address(
                 "Too many addresses wait for a code; try again later.",
             );
         }
-        Err(_) => return Ok(failed()),
+        Err(_) => return Ok(Done::Failed),
     };
     let at = at_host(shared);
     // The page may not say that another account has the address; the mail does.
@@ -605,7 +665,7 @@ async fn new_address(
         );
     }
     info!(account = %account, "account page: a new address's code is mailed");
-    Ok(see("email-sent"))
+    Ok(Done::Said("email-sent"))
 }
 
 /// Takes the code of a new address, and tells the one before.
@@ -613,7 +673,7 @@ async fn prove_address(
     shared: &Arc<Shared>,
     visitor: &Visitor,
     form: &Form,
-) -> Result<Response, Refusal> {
+) -> Result<Done, Refusal> {
     let refuse = |form, field, why: &str| Err(refusal(400, form, field, why));
     let account = visitor.login.account;
     let now = tokio::time::Instant::now();
@@ -643,7 +703,7 @@ async fn prove_address(
             let why = "Another account has this email address.";
             return refuse(FormName::Email, None, why);
         }
-        _ => return Ok(failed()),
+        _ => return Ok(Done::Failed),
     };
     info!(account = %account, "account page: email address changed");
     if let Some(before) = before {
@@ -651,11 +711,11 @@ async fn prove_address(
             .tell(account, News::AddressChanged, Some(before))
             .await;
     }
-    Ok(see("email"))
+    Ok(Done::Said("email"))
 }
 
 /// Gives the player the name typed.
-async fn rename(shared: &Arc<Shared>, visitor: &Visitor, form: &Form) -> Result<Response, Refusal> {
+async fn rename(shared: &Arc<Shared>, visitor: &Visitor, form: &Form) -> Result<Done, Refusal> {
     let account = visitor.login.account;
     let name = form.text("name").trim().to_owned();
     let wanted = name.clone();
@@ -668,7 +728,7 @@ async fn rename(shared: &Arc<Shared>, visitor: &Visitor, form: &Form) -> Result<
                 .await;
             match renamed {
                 Ok(Ok(renamed)) => renamed,
-                _ => return Ok(failed()),
+                _ => return Ok(Done::Failed),
             }
         }
     };
@@ -683,15 +743,11 @@ async fn rename(shared: &Arc<Shared>, visitor: &Visitor, form: &Form) -> Result<
     }
     crate::renames::renamed_outside(shared, account, Some(&name));
     info!(account = %account, "account page: name changed");
-    Ok(see("name"))
+    Ok(Done::Said("name"))
 }
 
 /// Takes back what the player allowed the app named.
-async fn withdraw(
-    shared: &Arc<Shared>,
-    visitor: &Visitor,
-    form: &Form,
-) -> Result<Response, Refusal> {
+async fn withdraw(shared: &Arc<Shared>, visitor: &Visitor, form: &Form) -> Result<Done, Refusal> {
     let account = visitor.login.account;
     let app: i64 = form.text("app").parse().unwrap_or_default();
     let ended = shared
@@ -699,16 +755,16 @@ async fn withdraw(
         .call(move |store| store.oauth().withdraw(account, app))
         .await;
     let Ok(Ok(ended)) = ended else {
-        return Ok(failed());
+        return Ok(Done::Failed);
     };
     if ended {
         info!(account = %account, app, "account page: an app withdrawn");
     }
-    Ok(see("withdrawn"))
+    Ok(Done::Said("withdrawn"))
 }
 
 /// The player's data ([`Store::export_for_player`]) as a file.
-async fn download(shared: &Arc<Shared>, visitor: &Visitor) -> Result<Response, Refusal> {
+async fn download(shared: &Arc<Shared>, visitor: &Visitor) -> Result<Done, Refusal> {
     let account = visitor.login.account;
     let read = shared
         .store
@@ -721,10 +777,10 @@ async fn download(shared: &Arc<Shared>, visitor: &Visitor) -> Result<Response, R
         })
         .await;
     let Ok(Ok(export)) = read else {
-        return Ok(failed());
+        return Ok(Done::Failed);
     };
     let Ok(body) = serde_json::to_vec_pretty(&export) else {
-        return Ok(failed());
+        return Ok(Done::Failed);
     };
     let name = export["account"]["display_name"].as_str();
     let name: String = name
@@ -738,12 +794,7 @@ async fn download(shared: &Arc<Shared>, visitor: &Visitor) -> Result<Response, R
         name
     };
     info!(account = %account, "account page: data downloaded");
-    Ok(
-        Response::new(200, "application/json; charset=utf-8", body).with_header(
-            "Content-Disposition",
-            format!("attachment; filename=\"libretrv-{name}.json\""),
-        ),
-    )
+    Ok(Done::Data(body, format!("libretrv-{name}.json")))
 }
 
 /// Has the account erased in a week, once its password, its name and its 2FA code are typed.
@@ -753,7 +804,7 @@ async fn delete(
     client: IpAddr,
     visitor: &Visitor,
     form: &Form,
-) -> Result<Response, Refusal> {
+) -> Result<Done, Refusal> {
     let account = visitor.login.account;
     let typed = form.text("name").trim();
     let with_name = |mut refused: Refusal| {
@@ -765,7 +816,7 @@ async fn delete(
         .call(move |store| store.accounts().get(account))
         .await;
     let Ok(Ok(Some(stored))) = read else {
-        return Ok(failed());
+        return Ok(Done::Failed);
     };
     let called = stored
         .display_name
@@ -781,7 +832,7 @@ async fn delete(
         .await
         .map_err(with_name)?;
     let Ok(method) = shared.second_step(account).await else {
-        return Ok(failed());
+        return Ok(Done::Failed);
     };
     if method.is_some()
         && let Err(why) = shared.check_second_step(account, form.text("code")).await
@@ -800,41 +851,39 @@ async fn delete(
             let refused = refusal(409, FormName::Delete, None, why);
             return Err(with_name(refused));
         }
-        _ => return Ok(failed()),
+        _ => return Ok(Done::Failed),
     }
     info!(account = %account, "account page: the player asked to delete its account");
     shared.tell(account, News::DeletionAsked, None).await;
-    Ok(see("delete-asked"))
+    Ok(Done::Said("delete-asked"))
 }
 
 /// Mails the 2FA code that deleting asks for.
-async fn mail_delete_code(shared: &Shared, visitor: &Visitor) -> Response {
+async fn mail_delete_code(shared: &Shared, visitor: &Visitor) -> Result<Done, Refusal> {
     let account = visitor.login.account;
-    let notice = match shared.second_step(account).await {
+    match shared.second_step(account).await {
         Ok(Some(Method::Email(address))) => {
-            match shared.mail_second_step(account, &address).await {
-                Ok(()) => Notice::Done("A code is on its way."),
-                Err(why) => page::whole(429, why),
-            }
+            let sent = shared.mail_second_step(account, &address).await;
+            sent.map_err(|why| Refusal::of_page(429, why))?;
+            Ok(Done::Mailed)
         }
-        Ok(_) => Notice::None,
-        Err(_) => return failed(),
-    };
-    show(shared, visitor, &notice).await
+        Ok(_) => Ok(Done::Nothing),
+        Err(_) => Ok(Done::Failed),
+    }
 }
 
 /// Calls the deletion off.
-async fn keep(shared: &Shared, visitor: &Visitor) -> Result<Response, Refusal> {
+async fn keep(shared: &Shared, visitor: &Visitor) -> Result<Done, Refusal> {
     let account = visitor.login.account;
     let kept = shared
         .store
         .call(move |store| store.keep_account(account))
         .await;
     let Ok(Ok(kept)) = kept else {
-        return Ok(failed());
+        return Ok(Done::Failed);
     };
     if kept {
         info!(account = %account, "account page: the player keeps its account");
     }
-    Ok(see("kept"))
+    Ok(Done::Said("kept"))
 }

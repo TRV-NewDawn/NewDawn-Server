@@ -35,17 +35,17 @@ const AROUND: [(&str, &str); 8] = [
 ];
 
 #[derive(Clone, Copy)]
-enum Kind {
+pub(super) enum Kind {
     Player,
     Login,
 }
 
 #[derive(Default, Serialize)]
-struct Answer {
+pub(super) struct Answer {
     /// Why the name cannot be had; none when it is free.
-    why: Option<String>,
+    pub(super) why: Option<String>,
     /// Free names like it.
-    others: Vec<String>,
+    pub(super) others: Vec<String>,
 }
 
 impl Kind {
@@ -118,29 +118,41 @@ pub(super) async fn ask(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &
         (None, Some(login)) => (Kind::Login, login),
         _ => return Response::text(400, "one name at a time"),
     };
+    let answer = match about(shared, web, client, kind, typed).await {
+        Ok(answer) => serde_json::to_string(&answer),
+        Err((status, why)) => return Response::text(status, why),
+    };
+    match answer {
+        Ok(body) => Response::new(200, "application/json", body),
+        Err(_) => Response::text(503, "the server failed"),
+    }
+}
+
+/// Whether the name `typed` is free, unless `client` asked about too many; else the refusal's
+/// status and why.
+pub(super) async fn about(
+    shared: &Arc<Shared>,
+    web: &Web,
+    client: IpAddr,
+    kind: Kind,
+    typed: &str,
+) -> Result<Answer, (u16, &'static str)> {
     let now = Instant::now();
     if web.asked.full(client, now) {
-        return Response::text(429, "too many names asked about; try again in a minute");
+        return Err((429, "too many names asked about; try again in a minute"));
     }
     web.asked.note(client, now);
     let name = typed.trim().to_owned();
-    let answer = match kind.refuses(&name) {
-        Some(why) => Answer {
+    if let Some(why) = kind.refuses(&name) {
+        return Ok(Answer {
             why: Some(why),
             others: Vec::new(),
-        },
-        None => match shared
-            .store
-            .call(move |store| kind.look_up(store, &name))
-            .await
-        {
-            Ok(Ok(answer)) => answer,
-            _ => return Response::text(503, "the server failed"),
-        },
-    };
-    match serde_json::to_string(&answer) {
-        Ok(body) => Response::new(200, "application/json", body),
-        Err(_) => Response::text(503, "the server failed"),
+        });
+    }
+    let look = move |store: &mut Store| kind.look_up(store, &name);
+    match shared.store.call(look).await {
+        Ok(Ok(answer)) => Ok(answer),
+        _ => Err((503, "the server failed")),
     }
 }
 

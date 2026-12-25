@@ -15,6 +15,7 @@ use qrcodegen::{QrCode, QrCodeEcc};
 use time::format_description::well_known::Rfc3339;
 use time::macros::format_description;
 use time::{Duration, OffsetDateTime};
+use zeroize::Zeroizing;
 
 use super::pages::{path_of, title_of};
 use crate::captcha::Action;
@@ -187,15 +188,22 @@ impl Notice {
 
 /// A refusal of the whole page.
 pub(super) fn whole(status: u16, why: &str) -> Notice {
-    Notice::Refused(Refusal {
-        status,
-        form: None,
-        field: None,
-        why: why.to_owned(),
-        typed: String::new(),
-        player_name: String::new(),
-        email: String::new(),
-    })
+    Notice::Refused(Refusal::of_page(status, why))
+}
+
+impl Refusal {
+    /// A refusal that is no one form's.
+    pub(super) fn of_page(status: u16, why: &str) -> Self {
+        Self {
+            status,
+            form: None,
+            field: None,
+            why: why.to_owned(),
+            typed: String::new(),
+            player_name: String::new(),
+            email: String::new(),
+        }
+    }
 }
 
 /// How a player signs up now, and what the admin tells who is not signed in.
@@ -1276,7 +1284,26 @@ with your password alone.</p>"
 
 /// What an authenticator app scans or takes typed.
 fn scan(view: &Overview, secret: &AppSecret) -> String {
+    format!(
+        "<p>Scan this with your authenticator app, then type the code it shows.</p>{}\
+<p class=\"hint\">Cannot scan it? Type this key into the app: <strong class=\"key\">{}</strong></p>",
+        picture(&app_address(view, secret)),
+        app_key(secret).as_str(),
+    )
+}
+
+/// `secret` as a player types it into an app.
+pub(super) fn app_key(secret: &AppSecret) -> Zeroizing<String> {
     let key = secret_text(secret);
+    let groups: Vec<&str> = (0..key.len())
+        .step_by(4)
+        .filter_map(|at| key.get(at..at + 4))
+        .collect();
+    Zeroizing::new(groups.join(" "))
+}
+
+/// The address that an authenticator app scans.
+pub(super) fn app_address(view: &Overview, secret: &AppSecret) -> Zeroizing<String> {
     let encoded = |text: &str| {
         text.bytes().fold(String::new(), |mut out, byte| {
             if byte.is_ascii_alphanumeric() {
@@ -1288,20 +1315,10 @@ fn scan(view: &Overview, secret: &AppSecret) -> String {
         })
     };
     let (server, login) = (encoded(&view.server), encoded(&view.login_name));
-    let address = format!(
+    Zeroizing::new(format!(
         "otpauth://totp/{server}:{login}?secret={}&issuer={server}",
-        *key
-    );
-    let groups: Vec<&str> = (0..key.len())
-        .step_by(4)
-        .filter_map(|at| key.get(at..at + 4))
-        .collect();
-    format!(
-        "<p>Scan this with your authenticator app, then type the code it shows.</p>{}\
-<p class=\"hint\">Cannot scan it? Type this key into the app: <strong class=\"key\">{}</strong></p>",
-        picture(&address),
-        groups.join(" "),
-    )
+        *secret_text(secret)
+    ))
 }
 
 /// `text` as a QR code.
@@ -1767,7 +1784,7 @@ pub(super) fn rank_name(rank: u8) -> &'static str {
 }
 
 /// What a sanction keeps the player from; never its reason.
-fn sanction(row: &SanctionRow) -> &'static str {
+pub(super) fn sanction(row: &SanctionRow) -> &'static str {
     match (row.kind, row.channel) {
         (SanctionKind::Ban, _) => "Banned from the game",
         (SanctionKind::Trade, _) => "No trading",

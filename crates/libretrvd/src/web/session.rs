@@ -1,4 +1,5 @@
-//! Who is signed in to the account page. In memory only: a restart signs every browser out.
+//! Who is signed in to the account page, in a browser or in the launcher. In memory only: a restart
+//! signs everyone out.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -25,7 +26,7 @@ const LONGEST: Duration = Duration::from_secs(12 * 3600);
 const MOST_OF_ONE: usize = 8;
 const MOST: usize = 1024;
 
-/// The browsers signed in, by the digest of their cookie.
+/// The browsers and launchers signed in, by the digest of their cookie or key.
 #[derive(Default)]
 pub(crate) struct WebSessions(Mutex<HashMap<[u8; 32], Held>>);
 
@@ -55,7 +56,7 @@ pub(crate) struct Session {
 }
 
 impl Session {
-    /// The digest of the browser's cookie.
+    /// The digest of the browser's cookie or the launcher's key.
     pub(crate) fn key(&self) -> [u8; 32] {
         self.key
     }
@@ -78,8 +79,12 @@ impl Session {
 }
 
 impl WebSessions {
-    /// Signs `login` in; returns the `Set-Cookie` that carries it.
-    pub(crate) fn start(&self, login: &Login, now: Instant) -> Result<String, RandomError> {
+    /// Signs `login` in; returns the key that names it.
+    pub(crate) fn start(
+        &self,
+        login: &Login,
+        now: Instant,
+    ) -> Result<Zeroizing<String>, RandomError> {
         let mut csrf = [0u8; 32];
         fill_random(&mut csrf)?;
         let token = new_token()?;
@@ -99,12 +104,17 @@ impl WebSessions {
             end_oldest(&mut held, |_| true);
         }
         held.insert(digest(&token), session);
-        Ok(set_cookie(COOKIE, &token))
+        Ok(token)
     }
 
     /// The live sign-in `request`'s cookie names, seen `now`.
     pub(crate) fn of(&self, request: &Request, now: Instant) -> Option<Session> {
-        let key = digest(cookie(request, COOKIE)?);
+        self.named(cookie(request, COOKIE)?, now)
+    }
+
+    /// The live sign-in that `token` names, seen `now`.
+    pub(crate) fn named(&self, token: &str, now: Instant) -> Option<Session> {
+        let key = digest(token);
         let mut held = lock(&self.0);
         let session = held.get_mut(&key)?;
         if !session.live(now) {
@@ -134,6 +144,11 @@ impl WebSessions {
     pub(crate) fn end_account(&self, account: AccountId) {
         lock(&self.0).retain(|_, held| held.account != account);
     }
+}
+
+/// The `Set-Cookie` that gives a browser the sign-in `token` names.
+pub(crate) fn sign_in_cookie(token: &str) -> String {
+    set_cookie(COOKIE, token)
 }
 
 /// The `Set-Cookie` that takes the cookie back.
@@ -197,15 +212,14 @@ mod tests {
         }
     }
 
-    /// The request a browser makes after `set_cookie`.
-    fn with(set_cookie: &str) -> Request {
-        let pair = set_cookie.split(';').next().unwrap();
+    /// The request a browser makes whose cookie is `token`.
+    fn with(token: &str) -> Request {
         Request {
             method: Method::Get,
             head_only: false,
             path: "/".into(),
             query: None,
-            headers: vec![("cookie".into(), format!("other=1; {pair}"))],
+            headers: vec![("cookie".into(), format!("other=1; {COOKIE}={token}"))],
             body: Vec::new(),
         }
     }
