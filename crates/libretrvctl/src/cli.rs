@@ -310,6 +310,9 @@ pub enum Command {
     /// Write a mail to one player, or news to all who agreed to it.
     #[command(subcommand)]
     Mail(WriteCommand),
+    /// Tell other programs what happens on the server.
+    #[command(subcommand)]
+    Webhook(WebhookCommand),
     /// Plan something for later, once or again and again, and read what ran.
     #[command(subcommand)]
     Schedule(ScheduleCommand),
@@ -1782,6 +1785,71 @@ pub enum WriteCommand {
         /// The mailing's id (`mail list`).
         id: u64,
     },
+}
+
+/// `webhook` verbs.
+#[derive(Debug, Subcommand)]
+pub enum WebhookCommand {
+    /// Show the webhooks, how each does, and the kinds of events there are.
+    List,
+    /// Add a webhook. Its https address is read from the input, and its secret is shown once.
+    Add {
+        /// What it is called.
+        name: String,
+        /// The kinds of events it is told of, with commas between them.
+        #[arg(long, value_delimiter = ',', required = true)]
+        kinds: Vec<String>,
+        /// How it is told.
+        #[arg(long, value_enum, default_value = "json")]
+        format: HookFormatArg,
+    },
+    /// Change a webhook. An address in the input replaces the one it has; an empty line keeps that.
+    Edit {
+        /// The webhook's id.
+        id: u64,
+        /// What it is called.
+        name: String,
+        /// The kinds of events it is told of, with commas between them.
+        #[arg(long, value_delimiter = ',', required = true)]
+        kinds: Vec<String>,
+        /// How it is told.
+        #[arg(long, value_enum)]
+        format: HookFormatArg,
+    },
+    /// Give a webhook another secret, shown once. The one before stops at once.
+    Secret {
+        /// The webhook's id.
+        id: u64,
+    },
+    /// Tell a webhook what happens from now on.
+    On {
+        /// The webhook's id.
+        id: u64,
+    },
+    /// Tell a webhook nothing more.
+    Off {
+        /// The webhook's id.
+        id: u64,
+    },
+    /// Send a webhook a test.
+    Test {
+        /// The webhook's id.
+        id: u64,
+    },
+    /// Forget a webhook.
+    Delete {
+        /// The webhook's id.
+        id: u64,
+    },
+}
+
+/// How a webhook is told.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum HookFormatArg {
+    /// The event as JSON.
+    Json,
+    /// A message as Discord takes it.
+    Discord,
 }
 
 /// `schedule` verbs.

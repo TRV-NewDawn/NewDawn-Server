@@ -406,6 +406,22 @@ impl AdminBackend for Fake {
                     "stopped": false, "waiting": 3, "sent": 0, "failed": 0, "left": 0,
                 }],
             })),
+            Request::WatchLinks(_) => Ok(json!({
+                "accounts": [
+                    {"account": {"id": 1, "name": "Rick"}, "banned": false},
+                    {"account": {"id": 2, "name": "Morty"}, "banned": true},
+                ],
+                "links": [{"from": 1, "to": 2, "kind": "gifts", "count": 4}],
+                "left_out": 3, "crowded": 0, "address_accounts_max": 8, "gifts_min": 3, "gift_days": 90,
+            })),
+            Request::WebhookList | Request::WebhookSave(_) => Ok(json!({
+                "webhooks": [{
+                    "id": 1, "name": "Zq", "host": "hooks.example.org", "format": "discord",
+                    "kinds": ["rare_drop"], "by": "uid 0", "on": true, "sent": null, "tries": 2,
+                    "next": at(1_000_000_000), "why": "it answered 500",
+                }],
+                "kinds": ["rare_drop", "server_up"], "secret": "whsec_enE=",
+            })),
             Request::ScheduleList | Request::ScheduleSave(_) => Ok(json!({
                 "now": at(1_000_000_000),
                 "tasks": [{
@@ -1558,6 +1574,46 @@ async fn mail_is_shown_before_it_is_sent() {
             Request::MailSend(one),
         ] if news.receivers == Some(3) && one.account.is_some()
     ));
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn links_are_a_hint() {
+    let h = Harness::start().await;
+    let shown = h.run(&["mod", "links", "1"]).await;
+    assert_eq!(shown.code, EXIT_OK, "{}", shown.err);
+    for part in [
+        "gave for nothing to",
+        "(banned)",
+        "not proof",
+        "3 linked accounts more",
+    ] {
+        assert!(shown.out.contains(part), "{part}: {}", shown.out);
+    }
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn webhook_reads_its_address_from_the_input() {
+    let h = Harness::start().await;
+    let add = ["webhook", "add", "Zq", "--kinds", "rare_drop,server_up"];
+    let address = "https://hooks.example.org/zq-token";
+    let added = h.run_with(&add, format!("{address}\n"), false).await;
+    assert_eq!(added.code, EXIT_OK, "{}", added.err);
+    assert!(added.out.contains("whsec_enE=") && added.out.contains("2 tries failed"));
+    assert!(!added.out.contains("zq-token") && !added.err.contains("zq-token"));
+    assert_eq!(h.run_with(&add, "\n", false).await.code, EXIT_USAGE);
+    let edit = ["webhook", "edit", "1", "Zq", "--kinds", "server_up"];
+    assert_eq!(h.run_with(&edit, "\n", false).await.code, EXIT_USAGE);
+    let edit = [&edit[..], &["--format", "discord"]].concat();
+    assert_eq!(h.run_with(&edit, "\n", false).await.code, EXIT_OK);
+    let seen = h.seen();
+    let [Request::WebhookSave(made), Request::WebhookSave(kept)] = seen.as_slice() else {
+        panic!("unexpected requests {seen:?}");
+    };
+    assert_eq!(made.url.as_ref().unwrap().0, address);
+    assert_eq!(made.kinds, ["rare_drop", "server_up"]);
+    assert_eq!((kept.id, &kept.url), (Some(1), &None));
     h.stop().await;
 }
 

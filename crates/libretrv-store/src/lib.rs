@@ -150,6 +150,7 @@ pub mod trades;
 mod ts;
 pub mod two_factor;
 pub mod visibility;
+pub mod webhooks;
 pub mod worlds;
 
 pub use accounts::{Account, Accounts, CHOSEN_NAME_LEN, NameRefusal, RenameBy, mask_glyph_id};
@@ -463,6 +464,11 @@ impl Store {
     /// The news that goes out by mail ([`mailings`]).
     pub fn mailings(&mut self) -> mailings::Mailings<'_> {
         mailings::Mailings { store: self }
+    }
+
+    /// The addresses told of events ([`webhooks`]).
+    pub fn webhooks(&mut self) -> webhooks::Webhooks<'_> {
+        webhooks::Webhooks { store: self }
     }
 
     /// What admins planned for later ([`schedule`]).

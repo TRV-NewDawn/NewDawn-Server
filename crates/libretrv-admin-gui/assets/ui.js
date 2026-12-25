@@ -52,7 +52,7 @@ export async function api(method, params, { confirmed = false, quiet = false } =
     reply = { ok: false, error: { category: 'network', message: 'No answer. Check your connection, or sign in again by reloading the page.' } };
   }
   if (!quiet) {
-    activity.unshift({ at: new Date(), method, params: shownParams(params), reply: shownReply(reply) });
+    activity.unshift({ at: new Date(), method, params: shownParams(params, method), reply: shownReply(reply) });
     activity.length = Math.min(activity.length, 200);
     document.dispatchEvent(new Event('activity'));
     forget();
@@ -68,13 +68,13 @@ export async function read(method, params) {
 }
 
 // What the activity list keeps of a request: no Glyph id, no chat line.
-function shownParams(params) {
+function shownParams(params, method) {
   if (params === undefined) return undefined;
   const copy = JSON.parse(JSON.stringify(params));
   if (copy.glyph_account_id !== undefined) copy.glyph_account_id = '***';
   if (copy.action && copy.action.text !== undefined) copy.action.text = '(chat line not shown)';
   if (typeof copy.text === 'string') copy.text = `(${copy.text.length} characters)`;
-  for (const key of ['code', 'password', 'secret']) if (copy[key] !== undefined) copy[key] = '(not kept)';
+  for (const key of ['code', 'password', 'secret', ...(method === 'webhook.save' ? ['url'] : [])]) if (copy[key] !== undefined) copy[key] = '(not kept)';
   return copy;
 }
 

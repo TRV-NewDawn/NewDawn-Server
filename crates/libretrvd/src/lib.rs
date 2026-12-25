@@ -53,6 +53,7 @@ pub(crate) mod traffic;
 pub(crate) mod travel;
 pub(crate) mod two_factor;
 pub(crate) mod web;
+mod webhooks;
 pub mod world;
 pub(crate) mod world_threads;
 

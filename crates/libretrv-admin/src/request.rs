@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 222] = [
+pub const METHODS: [&str; 228] = [
     "status",
     "server.metrics",
     "server.net",
@@ -342,10 +342,16 @@ pub const METHODS: [&str; 222] = [
     "mail.mailings",
     "mail.stop",
     "watch.links",
+    "webhook.list",
+    "webhook.save",
+    "webhook.secret",
+    "webhook.switch",
+    "webhook.test",
+    "webhook.delete",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 33] = [
+const PARAMLESS: [&str; 34] = [
     "feature.list",
     "mods.banned",
     "signups.numbers",
@@ -379,6 +385,7 @@ const PARAMLESS: [&str; 33] = [
     "admin.role",
     "schedule.list",
     "mail.mailings",
+    "webhook.list",
 ];
 
 /// One admin request.
@@ -1271,6 +1278,27 @@ pub enum Request {
     /// [`LinkMap`](crate::links::LinkMap).
     #[serde(rename = "watch.links")]
     WatchLinks(crate::links::WatchLinksParams),
+    /// `webhook.list`: the addresses that are told of events, without the addresses themselves; returns
+    /// [`Webhooks`](crate::webhooks::Webhooks).
+    #[serde(rename = "webhook.list")]
+    WebhookList,
+    /// `webhook.save`: add a webhook, whose secret is shown only then, or change one; returns
+    /// [`Webhooks`](crate::webhooks::Webhooks).
+    #[serde(rename = "webhook.save")]
+    WebhookSave(crate::webhooks::WebhookSaveParams),
+    /// `webhook.secret`: give a webhook another secret, shown only now; returns
+    /// [`Webhooks`](crate::webhooks::Webhooks).
+    #[serde(rename = "webhook.secret")]
+    WebhookSecret(crate::webhooks::WebhookParams),
+    /// `webhook.switch`: switch a webhook on or off; returns [`Webhooks`](crate::webhooks::Webhooks).
+    #[serde(rename = "webhook.switch")]
+    WebhookSwitch(crate::webhooks::WebhookSwitchParams),
+    /// `webhook.test`: send a webhook a test; returns [`WebhookTested`](crate::webhooks::WebhookTested).
+    #[serde(rename = "webhook.test")]
+    WebhookTest(crate::webhooks::WebhookParams),
+    /// `webhook.delete`: forget a webhook; returns [`Webhooks`](crate::webhooks::Webhooks).
+    #[serde(rename = "webhook.delete")]
+    WebhookDelete(crate::webhooks::WebhookParams),
     /// `signups.numbers`: how many people signed up in each of the last weeks and how far they came;
     /// returns [`SignupNumbers`](crate::results::SignupNumbers).
     #[serde(rename = "signups.numbers")]
@@ -3989,6 +4017,12 @@ impl Request {
             Self::MailMailings => "mail.mailings",
             Self::MailStop(_) => "mail.stop",
             Self::WatchLinks(_) => "watch.links",
+            Self::WebhookList => "webhook.list",
+            Self::WebhookSave(_) => "webhook.save",
+            Self::WebhookSecret(_) => "webhook.secret",
+            Self::WebhookSwitch(_) => "webhook.switch",
+            Self::WebhookTest(_) => "webhook.test",
+            Self::WebhookDelete(_) => "webhook.delete",
             Self::SignupsNumbers => "signups.numbers",
             Self::AccountAbout(_) => "account.about",
             Self::ServerHealth(_) => "server.health",
@@ -4087,6 +4121,7 @@ impl Request {
             | Self::AccountSignIns(_)
             | Self::AppealsList(_)
             | Self::EconomyWatch(_)
+            | Self::WebhookList
             | Self::WatchLinks(_)
             | Self::MailMailings
             | Self::MailPreview(_)
@@ -4100,6 +4135,11 @@ impl Request {
             | Self::AppealsAnswer(_)
             | Self::ApiRequestAnswer(_)
             | Self::ApiAppVerify(_)
+            | Self::WebhookDelete(_)
+            | Self::WebhookTest(_)
+            | Self::WebhookSwitch(_)
+            | Self::WebhookSecret(_)
+            | Self::WebhookSave(_)
             | Self::MailStop(_)
             | Self::MailSend(_)
             | Self::ScheduleDelete(_)
@@ -4259,6 +4299,7 @@ impl Request {
             }) if check_reason("told", told).is_err() => check_reason("told", told),
             Self::AppealsAnswer(params) => check_reply(&params.text),
             Self::ScheduleSave(params) => params.check(),
+            Self::WebhookSave(params) => params.check(),
             Self::MailPreview(params) => params.check(),
             Self::MailSend(params) => params.check(),
             Self::ApiRequestAnswer(crate::app_requests::ApiRequestAnswerParams {
@@ -6193,6 +6234,35 @@ mod tests {
                 Request::WatchLinks(crate::links::WatchLinksParams { account: None }),
                 json!({"method": "watch.links", "params": {}}),
             ),
+            (Request::WebhookList, json!({"method": "webhook.list"})),
+            (
+                Request::WebhookSave(crate::webhooks::WebhookSaveParams {
+                    id: None,
+                    name: "Zq".to_owned(),
+                    url: Some(crate::webhooks::HookAddress(
+                        "https://hooks.example.org/zq".to_owned(),
+                    )),
+                    format: crate::webhooks::HookFormat::Discord,
+                    kinds: vec!["rare_drop".to_owned()],
+                }),
+                json!({"method": "webhook.save", "params": {"name": "Zq", "url": "https://hooks.example.org/zq", "format": "discord", "kinds": ["rare_drop"]}}),
+            ),
+            (
+                Request::WebhookSecret(crate::webhooks::WebhookParams { id: 1 }),
+                json!({"method": "webhook.secret", "params": {"id": 1}}),
+            ),
+            (
+                Request::WebhookSwitch(crate::webhooks::WebhookSwitchParams { id: 1, on: true }),
+                json!({"method": "webhook.switch", "params": {"id": 1, "on": true}}),
+            ),
+            (
+                Request::WebhookTest(crate::webhooks::WebhookParams { id: 1 }),
+                json!({"method": "webhook.test", "params": {"id": 1}}),
+            ),
+            (
+                Request::WebhookDelete(crate::webhooks::WebhookParams { id: 1 }),
+                json!({"method": "webhook.delete", "params": {"id": 1}}),
+            ),
             (
                 Request::SignupsNumbers,
                 json!({"method": "signups.numbers"}),
@@ -6539,6 +6609,11 @@ mod tests {
             "schedule.delete",
             "mail.send",
             "mail.stop",
+            "webhook.save",
+            "webhook.secret",
+            "webhook.switch",
+            "webhook.test",
+            "webhook.delete",
             "api.app_verify",
             "admins.add",
             "admins.set",

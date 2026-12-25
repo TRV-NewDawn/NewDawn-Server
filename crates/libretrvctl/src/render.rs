@@ -2847,6 +2847,66 @@ pub(crate) fn mailings(
     table.write(out)
 }
 
+/// The `webhook` verbs.
+pub(crate) fn webhooks(
+    out: &mut dyn Write,
+    list: &libretrv_admin::webhooks::Webhooks,
+) -> io::Result<()> {
+    use libretrv_admin::webhooks::HookFormat;
+    if let Some(secret) = &list.secret {
+        writeln!(out, "secret (shown only now): {secret}")?;
+    }
+    if list.webhooks.is_empty() {
+        writeln!(out, "no webhooks")?;
+    } else {
+        let header = [
+            "ID",
+            "NAME",
+            "HOST",
+            "FORMAT",
+            "KINDS",
+            "STATE",
+            "LAST TOLD",
+        ];
+        let mut table = Table::new(header).right_aligned(&[0]);
+        for hook in &list.webhooks {
+            table.row([
+                hook.id.to_string(),
+                hook.name.clone(),
+                hook.host.clone(),
+                match hook.format {
+                    HookFormat::Json => "json",
+                    HookFormat::Discord => "discord",
+                }
+                .to_owned(),
+                hook.kinds.join(","),
+                match (hook.on, hook.why.is_empty()) {
+                    (true, true) => "on".to_owned(),
+                    (true, false) => format!("on, {} tries failed: {}", hook.tries, hook.why),
+                    (false, true) => "off".to_owned(),
+                    (false, false) => format!("off: {}", hook.why),
+                },
+                hook.sent
+                    .map_or_else(|| "never".to_owned(), |at| at.to_string()),
+            ]);
+        }
+        table.write(out)?;
+    }
+    writeln!(out, "kinds: {}", list.kinds.join(" "))
+}
+
+/// `webhook test`.
+pub(crate) fn webhook_tested(
+    out: &mut dyn Write,
+    tested: &libretrv_admin::webhooks::WebhookTested,
+) -> io::Result<()> {
+    if tested.ok {
+        writeln!(out, "it took the test")
+    } else {
+        writeln!(out, "it did not take the test: {}", tested.why)
+    }
+}
+
 /// The `schedule` verbs.
 pub(crate) fn schedule(
     out: &mut dyn Write,

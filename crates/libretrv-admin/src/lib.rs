@@ -22,6 +22,7 @@ pub mod schedule;
 pub mod server;
 pub mod timeline;
 pub mod types;
+pub mod webhooks;
 pub mod wire;
 
 pub use access::{

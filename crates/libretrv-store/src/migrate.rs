@@ -95,6 +95,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(71, "0071_news.sql"),
     migration!(72, "0072_scheduler.sql"),
     migration!(73, "0073_player_mail.sql"),
+    migration!(74, "0074_webhooks.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -285,6 +286,7 @@ mod tests {
                 "two_factor",
                 "wallet_ledger",
                 "wallets",
+                "webhooks",
                 "world_dungeons",
                 "world_garden",
                 "world_likes",

@@ -3,12 +3,11 @@
 
 use std::sync::Arc;
 
+use libretrv_admin::Feature;
 use libretrv_admin::http::{Request, Response};
-use libretrv_admin::{Feature, Timestamp};
 use libretrv_store::StoreError;
 use libretrv_store::events::PAGE_MAX;
-use serde_json::{Value, json};
-use time::OffsetDateTime;
+use serde_json::json;
 
 use super::{error, oauth, told};
 use crate::admin::Backend;
@@ -47,27 +46,7 @@ pub(super) async fn answer(
                 .shown_after(after.unwrap_or(i64::MAX), &kinds, PAGE_MAX)?;
             let mut events = Vec::with_capacity(page.events.len());
             for event in page.events {
-                let player = match event.account {
-                    None => Value::Null,
-                    Some(account) => {
-                        let held = store.accounts().get(account)?;
-                        json!({ "id": account.0, "name": held.and_then(|held| held.display_name) })
-                    }
-                };
-                let mut details = event.details;
-                if let Some(name) = details["item"]
-                    .as_str()
-                    .and_then(|item| host.item_text(item))
-                {
-                    details["item_name"] = Value::from(name);
-                }
-                events.push(json!({
-                    "id": event.id,
-                    "kind": event.kind.as_str(),
-                    "at": at(event.at),
-                    "player": player,
-                    "details": details,
-                }));
+                events.push(crate::events::told(store, host, event)?);
             }
             let next = if after.is_none() {
                 page.newest
@@ -82,8 +61,4 @@ pub(super) async fn answer(
         Ok(page) => told(Response::json(200, &page), taken),
         Err(_) => super::busy(),
     }
-}
-
-fn at(at: OffsetDateTime) -> Option<String> {
-    Timestamp::from_unix_seconds(at.unix_timestamp()).map(|at| at.to_string())
 }

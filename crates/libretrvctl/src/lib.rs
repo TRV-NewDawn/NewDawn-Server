@@ -20,6 +20,9 @@ use libretrv_admin::results::{
     AddressBanInfo, AdminInfo, AdminsReport, ApprovalInfo, CodeInfo, ListingReport, ReportInfo,
     SanctionInfo, TicketInfo, TradePostReport,
 };
+use libretrv_admin::webhooks::{
+    HookAddress, HookFormat, WebhookParams, WebhookSaveParams, WebhookSwitchParams,
+};
 use libretrv_admin::{
     Aabb, AccountAllowParams, AccountParams, AccountRef, AccountResetProfileParams, AdminClient,
     AllowPendingParams, AuditTailParams, ClientError, CollectionListParams, CollectionParams,
@@ -51,12 +54,12 @@ use cli::{
     BadgesCommand, BenchCommand, BoardsCommand, CaptchaCommand, ChallengeCommand, ClaimsCommand,
     ClubCommand, CollectionCommand, Command, CornerstoneCommand, CraftingCommand, DailyCommand,
     DungeonCommand, FeatureCommand, GardenCommand, GearCommand, GemCommand, GoldenThreadCommand,
-    ImportCommand, IncludeArg, InviteCommand, ItemCommand, LevelCommand, ListingStateArg,
-    MailCommand, MarketCommand, MasteryCommand, MetricsCommand, MobCommand, ModCommand,
-    MuteChannelArg, OnOff, PuppetCommand, PvpCommand, RedeemCommand, RepeatArg, RestedCommand,
-    RoleArg, ScheduleCommand, SecurityArg, ServerCommand, SignupArg, StoreCommand, TaskArg,
-    TaskWhen, TelemetryCommand, TitlesCommand, TomeCommand, TradeCommand, WalletCommand,
-    WorldCommand, WriteCommand, XpCommand,
+    HookFormatArg, ImportCommand, IncludeArg, InviteCommand, ItemCommand, LevelCommand,
+    ListingStateArg, MailCommand, MarketCommand, MasteryCommand, MetricsCommand, MobCommand,
+    ModCommand, MuteChannelArg, OnOff, PuppetCommand, PvpCommand, RedeemCommand, RepeatArg,
+    RestedCommand, RoleArg, ScheduleCommand, SecurityArg, ServerCommand, SignupArg, StoreCommand,
+    TaskArg, TaskWhen, TelemetryCommand, TitlesCommand, TomeCommand, TradeCommand, WalletCommand,
+    WebhookCommand, WorldCommand, WriteCommand, XpCommand,
 };
 
 /// Success.
@@ -598,11 +601,61 @@ fn api_request(verb: ApiCommand) -> Result<Request, Failure> {
     })
 }
 
+fn webhook_request(verb: WebhookCommand) -> Request {
+    let save = |id, name, kinds, format| {
+        Request::WebhookSave(WebhookSaveParams {
+            id,
+            name,
+            url: None,
+            format: match format {
+                HookFormatArg::Json => HookFormat::Json,
+                HookFormatArg::Discord => HookFormat::Discord,
+            },
+            kinds,
+        })
+    };
+    match verb {
+        WebhookCommand::List => Request::WebhookList,
+        WebhookCommand::Add {
+            name,
+            kinds,
+            format,
+        } => save(None, name, kinds, format),
+        WebhookCommand::Edit {
+            id,
+            name,
+            kinds,
+            format,
+        } => save(Some(id), name, kinds, format),
+        WebhookCommand::Secret { id } => Request::WebhookSecret(WebhookParams { id }),
+        WebhookCommand::On { id } => Request::WebhookSwitch(WebhookSwitchParams { id, on: true }),
+        WebhookCommand::Off { id } => Request::WebhookSwitch(WebhookSwitchParams { id, on: false }),
+        WebhookCommand::Test { id } => Request::WebhookTest(WebhookParams { id }),
+        WebhookCommand::Delete { id } => Request::WebhookDelete(WebhookParams { id }),
+    }
+}
+
 /// Reads the secret of `request` as a line of the input; an empty one leaves it out.
 fn read_secret<O, E: Write, R: BufRead>(
     io: &mut Io<O, E, R>,
     request: &mut Request,
 ) -> Result<(), Failure> {
+    if let Request::WebhookSave(params) = request {
+        if io.interactive {
+            write!(io.err, "The address (it shows as you type): ")?;
+            io.err.flush()?;
+        }
+        let mut line = String::new();
+        io.input.read_line(&mut line).map_err(Failure::Input)?;
+        let line = line.trim();
+        if !line.is_empty() {
+            params.url = Some(HookAddress(line.to_owned()));
+        } else if params.id.is_none() {
+            let why = "the webhook's address goes into the input";
+            return Err(Failure::Usage(why.to_owned()));
+        }
+        return Ok(());
+    }
     let (what, secret) = match request {
         Request::MailSet(params) => ("password", &mut params.password),
         Request::CaptchaSet(params) => ("secret key", &mut params.secret),
@@ -1154,6 +1207,16 @@ fn plan(command: Command) -> Result<Plan, Failure> {
         Command::Feature(verb) => feature_request(verb),
         Command::Mail(verb) => write_request(verb),
         Command::Schedule(verb) => schedule_request(verb)?,
+        Command::Webhook(verb) => match webhook_request(verb) {
+            Request::WebhookSave(params) => {
+                let request = Request::WebhookSave(params);
+                request
+                    .validate()
+                    .map_err(|error| Failure::Usage(error.message))?;
+                return Ok(Plan::Secret { request });
+            }
+            request => request,
+        },
         Command::Api(verb) => api_request(verb)?,
         Command::Invite(InviteCommand::Create {
             uses,
@@ -2570,6 +2633,12 @@ fn print_result(
         Request::MailMailings | Request::MailSend(_) | Request::MailStop(_) => {
             show(out, err, value, render::mailings)
         }
+        Request::WebhookList
+        | Request::WebhookSave(_)
+        | Request::WebhookSecret(_)
+        | Request::WebhookSwitch(_)
+        | Request::WebhookDelete(_) => show(out, err, value, render::webhooks),
+        Request::WebhookTest(_) => show(out, err, value, render::webhook_tested),
         Request::ScheduleList
         | Request::ScheduleSave(_)
         | Request::SchedulePause(_)

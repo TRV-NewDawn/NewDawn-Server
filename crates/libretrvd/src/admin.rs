@@ -67,6 +67,7 @@ mod schedule;
 mod site;
 mod timeline;
 mod watch;
+mod webhooks;
 
 /// How many matches `item.search` returns when it is not told (`libretrv_admin::ITEM_SEARCH_MAX`
 /// at most).
@@ -1698,6 +1699,12 @@ impl Backend {
             Request::MailSend(params) => self.mail_send(actor, params).await,
             Request::MailMailings => self.mailings().await,
             Request::MailStop(params) => self.mail_stop(actor, params).await,
+            Request::WebhookList => self.webhooks(None).await,
+            Request::WebhookSave(params) => self.save_webhook(actor, params).await,
+            Request::WebhookSecret(params) => self.webhook_secret(actor, params).await,
+            Request::WebhookSwitch(params) => self.switch_webhook(actor, params).await,
+            Request::WebhookTest(params) => self.test_webhook(params).await,
+            Request::WebhookDelete(params) => self.delete_webhook(actor, params).await,
             Request::ScheduleList => self.schedule().await,
             Request::ScheduleSave(params) => self.save_task(actor, params).await,
             Request::SchedulePause(params) => self.pause_task(actor, params).await,

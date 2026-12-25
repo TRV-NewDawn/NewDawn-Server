@@ -152,6 +152,9 @@ features! {
     /// The map of links between accounts.
     AccountLinks, "account_links", "Links between players",
         "Draws which players share an address, invited each other or give things away one way, in the admin page.", [];
+    /// The addresses of other programs that are told of events.
+    Webhooks, "webhooks", "Webhooks",
+        "Tells other programs, such as a Discord channel, what happens on the server.", [];
 }
 
 impl Feature {
@@ -176,6 +179,14 @@ impl Feature {
             ],
             Self::PlayerMail => &["mail.preview", "mail.send", "mail.mailings", "mail.stop"],
             Self::AccountLinks => &["watch.links"],
+            Self::Webhooks => &[
+                "webhook.list",
+                "webhook.save",
+                "webhook.secret",
+                "webhook.switch",
+                "webhook.test",
+                "webhook.delete",
+            ],
             Self::NameChange
             | Self::Devices
             | Self::DeviceMails
