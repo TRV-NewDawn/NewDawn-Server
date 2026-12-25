@@ -67,7 +67,9 @@ fn wrong(form: FormName, error: &SignUpError) -> Refusal {
     }
     let field = match error {
         SignUpError::Name | SignUpError::Refused(AuthRefusal::NameTaken) => Some("login"),
-        SignUpError::Password => Some("password"),
+        SignUpError::Password | SignUpError::CommonPassword | SignUpError::KnownPassword => {
+            Some("password")
+        }
         SignUpError::Mismatch => Some("password2"),
         SignUpError::Email | SignUpError::Refused(AuthRefusal::EmailTaken) => Some("email"),
         SignUpError::CodeForm
@@ -123,6 +125,7 @@ async fn begin(
         form.text("password"),
         form.text("password2"),
         form.text("code"),
+        &[player_name, email, &shared.auth.name],
     )
     .map_err(wrong)?;
     if !is_email(email) {
@@ -431,6 +434,7 @@ async fn with_code(
         form.text("password"),
         form.text("password2"),
         form.text("code"),
+        &[&shared.auth.name],
     )
     .map_err(wrong)?;
     web.sign_ups.note(client, now);

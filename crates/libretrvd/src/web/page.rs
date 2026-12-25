@@ -78,7 +78,7 @@ const NEW_LOGIN_HINT: &str = "What you sign in with; other players never see it.
      letters, digits, _ - or . starting with a letter or a digit.";
 const PLAYER_NAME_HINT: &str = "What other players call you; you do not sign in with it. 3 to 19 \
      letters, digits or _.";
-const NEW_PASSWORD_HINT: &str = "8 to 128 characters.";
+const NEW_PASSWORD_HINT: &str = "8 to 128 characters, and none that is easily guessed.";
 const CODE_HINT: &str = "The setup or reset code your admin gave you.";
 const CODE_USE: &str = "<p>A setup or reset code sets a new login name and password for an \
      account you already have.</p>";

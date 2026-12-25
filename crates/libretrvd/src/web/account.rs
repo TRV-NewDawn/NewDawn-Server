@@ -22,6 +22,7 @@ use crate::identity::{SignUpError, Verdict, password};
 use crate::mail::Mail;
 use crate::post::News;
 use crate::server::Shared;
+use crate::two_factor::StoreFailed;
 use crate::world::Instance;
 
 /// A signed-in browser.
@@ -442,8 +443,11 @@ async fn change_password(
         Err(refusal(400, FormName::Password, Some(field), &why))
     };
     let new = form.text("new_password");
-    if !password::acceptable(new) {
-        return refuse("new_password", SignUpError::Password);
+    let Ok(refused) = password_refusal(shared, &visitor.login, new).await else {
+        return Ok(failed());
+    };
+    if let Some(refused) = refused {
+        return refuse("new_password", refused);
     }
     if new != form.text("new_password2") {
         return refuse("new_password2", SignUpError::Mismatch);
@@ -471,6 +475,29 @@ async fn change_password(
     };
     let cookie = shared.web_sessions.start(&renewed, Instant::now());
     Ok(see("password").with_header("Set-Cookie", cookie.unwrap_or_else(|_| no_cookie())))
+}
+
+/// Why the account of `login` may not have the password `new`, if so ([`password::refusal`]).
+pub(super) async fn password_refusal(
+    shared: &Shared,
+    login: &Login,
+    new: &str,
+) -> Result<Option<SignUpError>, StoreFailed> {
+    let account = login.account;
+    let read = shared
+        .store
+        .call(move |store| {
+            let called = store.accounts().get(account)?;
+            let called = called.and_then(|account| account.display_name);
+            Ok::<_, StoreError>([called, store.auth().email(account)?])
+        })
+        .await;
+    let Ok(Ok(theirs)) = read else {
+        return Err(StoreFailed);
+    };
+    let mut known = vec![login.login_name.as_str(), &shared.auth.name];
+    known.extend(theirs.iter().flatten().map(String::as_str));
+    Ok(password::refusal(new, &known))
 }
 
 /// Mails a code to the address typed, which proves it.

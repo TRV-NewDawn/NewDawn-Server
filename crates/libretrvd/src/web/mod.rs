@@ -578,7 +578,8 @@ async fn begin_sign_up(
         .store
         .call(move |store| identity::may_begin_sign_up(store, rules, now))
         .await;
-    let fits = libretrv_store::auth::is_login_name(login_name) && password::acceptable(typed);
+    let weak = password::refusal(typed, &[login_name, &shared.auth.name]).is_some();
+    let fits = libretrv_store::auth::is_login_name(login_name) && !weak;
     if !matches!(may, Ok(Ok(true))) || !fits || web.sign_ups.full(client, Instant::now()) {
         // The same work as a wrong password.
         web.verify(typed, None).await;
@@ -615,7 +616,8 @@ async fn reset(
     typed: &str,
 ) -> Option<Response> {
     let key = shared.auth.ticket_key.clone()?;
-    if !password::acceptable(typed) {
+    let refused = account::password_refusal(shared, login, typed).await;
+    if !matches!(refused, Ok(None)) {
         return None;
     }
     let (account, now) = (login.account, time::OffsetDateTime::now_utc());

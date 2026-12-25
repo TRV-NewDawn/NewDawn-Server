@@ -1459,8 +1459,18 @@ async fn forgotten_login_comes_back_by_mail() {
     assert_eq!(get(endpoint, "/reset.js").await.status, 200);
     let opened = post(endpoint, "/reset", &format!("token={key}")).await;
     assert!(opened.body.contains("<strong>Newbie</strong>"));
-    let short = format!("token={key}&password=short&password2=short");
-    assert_eq!(post(endpoint, "/reset/password", &short).await.status, 400);
+    for (weak, why) in [
+        ("short", "8 to 128 characters"),
+        ("Passw0rd!", "too common"),
+        ("newbie%40example.org", "too close to your name"),
+    ] {
+        let form = format!("token={key}&password={weak}&password2={weak}");
+        let refused = post(endpoint, "/reset/password", &form).await;
+        assert!(
+            refused.status == 400 && refused.body.contains(why),
+            "{weak}"
+        );
+    }
     assert!(browser.is_signed_in().await, "nothing changed yet");
 
     let form = format!("token={key}&{NEW_PASSWORD}");

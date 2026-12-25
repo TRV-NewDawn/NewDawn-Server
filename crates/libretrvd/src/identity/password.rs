@@ -7,6 +7,7 @@ use std::sync::LazyLock;
 use argon2::{Argon2, PasswordHasher, PasswordVerifier};
 use zeroize::Zeroizing;
 
+use super::{SignUpError, common};
 use crate::token::{RandomError, fill_random};
 
 /// Shortest password trvd takes.
@@ -20,9 +21,21 @@ const SALT_LEN: usize = 16;
 
 /// Whether `password` is one trvd takes: [`PASSWORD_MIN`] to [`PASSWORD_MAX`] characters, no
 /// control characters.
-pub(crate) fn acceptable(password: &str) -> bool {
+fn acceptable(password: &str) -> bool {
     (PASSWORD_MIN..=PASSWORD_MAX).contains(&password.chars().count())
         && !password.chars().any(char::is_control)
+}
+
+/// Why a player may not take `password`, if so: it breaks the rules, it is a common one, or it is
+/// close to `known`, what others know of the account and the server.
+pub(crate) fn refusal(password: &str, known: &[&str]) -> Option<SignUpError> {
+    if !acceptable(password) {
+        Some(SignUpError::Password)
+    } else if common::is_common(password) {
+        Some(SignUpError::CommonPassword)
+    } else {
+        common::is_known(password, known).then_some(SignUpError::KnownPassword)
+    }
 }
 
 /// The argon2id PHC string of `password`, under a fresh random salt.

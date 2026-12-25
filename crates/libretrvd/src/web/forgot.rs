@@ -12,11 +12,12 @@ use time::OffsetDateTime;
 use tokio::time::Instant;
 use tracing::{info, warn};
 
+use super::account::password_refusal;
 use super::form::Form;
 use super::page::{self, FormName, Notice, Refusal, whole};
 use super::{Web, failed, refusal, see, sentence, sign_ups};
 use crate::captcha::Action;
-use crate::identity::{SignUpError, password};
+use crate::identity::SignUpError;
 use crate::post::News;
 use crate::server::Shared;
 use crate::two_factor::Method;
@@ -147,8 +148,11 @@ async fn set(
     let account = login.account;
     let refuse = |status, field, why: &str| Err(refusal(status, FormName::Reset, field, why));
     let new = form.text("password");
-    if !password::acceptable(new) {
-        let why = sentence(&SignUpError::Password.to_string());
+    let Ok(refused) = password_refusal(shared, login, new).await else {
+        return Ok(Some(failed()));
+    };
+    if let Some(refused) = refused {
+        let why = sentence(&refused.to_string());
         return refuse(400, Some("password"), &why);
     }
     if new != form.text("password2") {
