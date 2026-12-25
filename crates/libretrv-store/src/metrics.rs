@@ -145,7 +145,7 @@ impl Metrics<'_> {
     }
 
     /// Removes `board`'s scores of the period that ends at `period_ends`, every account's or
-    /// `account`'s alone, under one audit row of `actor` (`boards.clear`); returns how many.
+    /// `account`'s alone, and what they won in it, under one audit row of `actor` (`boards.clear`); returns how many.
     pub fn clear(
         &mut self,
         actor: Actor,
@@ -156,6 +156,12 @@ impl Metrics<'_> {
         let removed = tx.execute(
             "DELETE FROM board_scores WHERE board = ?1 AND period_ends = ?2
              AND (?3 IS NULL OR account_id = ?3)",
+            params![board, period_ends, account],
+        )?;
+        // A contest on a board that never resets has ends of its own.
+        tx.execute(
+            "DELETE FROM contest_podiums WHERE board = ?1 AND (?3 IS NULL OR account_id = ?3)
+             AND (period_ends = ?2 OR (?2 = 0 AND ?3 IS NOT NULL))",
             params![board, period_ends, account],
         )?;
         let target = account.map_or_else(|| format!("board:{board}"), AccountId::audit_target);
@@ -265,6 +271,40 @@ impl Metrics<'_> {
             Ok((row.get(0)?, row.get(1)?, row.get(2)?))
         })?;
         Ok(rows.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The last period end of `reset` whose podiums are kept ([`Metrics::keep_podiums`]).
+    pub fn podiums_through(&self, reset: i64) -> Result<Option<i64>> {
+        let sql = "SELECT value FROM lb_state WHERE name = ?1";
+        let name = format!("contest_podiums:{reset}");
+        let found = (self.store.conn).query_row(sql, [name], |row| row.get(0));
+        Ok(found.optional()?)
+    }
+
+    /// Keeps `rows`, each a board and an account's rank and score there, as the first places of the contests of `reset`
+    /// that ended at `ends`, for good.
+    pub fn keep_podiums(
+        &mut self,
+        (reset, ends): (i64, i64),
+        rows: &[(i64, AccountId, i64, f64)],
+    ) -> Result<()> {
+        let tx = self.store.conn.transaction()?;
+        for &(board, account, rank, score) in rows {
+            tx.prepare_cached(
+                "INSERT OR IGNORE INTO contest_podiums
+                 (period_ends, board, account_id, reset, rank, score)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            )?
+            .execute(params![ends, board, account, reset, rank, score])
+            .map_err(|err| map_account_fk(err, account))?;
+        }
+        tx.execute(
+            "INSERT INTO lb_state (name, value) VALUES (?1, ?2)
+             ON CONFLICT (name) DO UPDATE SET value = excluded.value",
+            params![format!("contest_podiums:{reset}"), ends],
+        )?;
+        tx.commit()?;
+        Ok(())
     }
 
     /// Writes each account's `(metric, value)` counters and its `scores` in one transaction; a

@@ -151,6 +151,7 @@ fn contest_pays_tiers_once() {
     });
     let past = [(alice, past.to_vec())];
     f.store.metrics().upsert(&[], &past).unwrap();
+    f.host.prune_board_scores(&mut f.store);
     // A captured contests service, its 0x2E6 empty.
     let mut service = EntityBuilder::new(0x36, 7);
     let captured = Body::new(protocol::CONTESTS_COMPONENT).unwrap();
@@ -250,12 +251,19 @@ fn contest_pays_tiers_once() {
     };
     let first = (10019, 1, "Alice".to_owned(), 25_000.0);
     assert_eq!(winners(&mut f), [first]);
+    let kept = |f: &mut Fixture| {
+        let past = f.host.api_past_winners(&mut f.store).unwrap().into_iter();
+        past.map(|contest| (contest.board, contest.period, contest.winners.len()))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(kept(&mut f), [(10019, "weekly", 1)]);
     let off = libretrv_store::Shows {
         profile: true,
         off_boards: true,
     };
     f.store.visibility().choose(alice, off).unwrap();
     assert_eq!(winners(&mut f), []);
+    assert_eq!(kept(&mut f), []);
     at(&mut f, MONDAY + 63_000);
     f.host.leave(&mut f.store, SessionId(1));
     let _ = f.join(2, alice, 42);

@@ -22,7 +22,7 @@ use crate::net::{PerAddress, Taken};
 use crate::server::Shared;
 use crate::token::constant_time_eq;
 use crate::web::account::{self, Visitor};
-use crate::web::form::Form;
+use crate::web::form::{Form, percent_encoded};
 use crate::web::page::{self, Asking, Notice, Way};
 use crate::web::session::new_token;
 use crate::web::{Web, failed, from_elsewhere, sign_ups};
@@ -230,18 +230,6 @@ fn go_back(
         to.push_str(&percent_encoded(value));
     }
     Response::new(303, "text/plain; charset=utf-8", "").with_header("Location", to)
-}
-
-fn percent_encoded(text: &str) -> String {
-    let mut out = String::with_capacity(text.len());
-    for byte in text.bytes() {
-        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
-            out.push(char::from(byte));
-        } else {
-            out.push_str(&format!("%{byte:02X}"));
-        }
-    }
-    out
 }
 
 /// The consent page of `ask`, read from `query`.

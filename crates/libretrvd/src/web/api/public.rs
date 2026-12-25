@@ -13,7 +13,7 @@ use libretrv_world::clubs::Club;
 use serde_json::{Value, json};
 use tokio::time::Instant;
 
-use super::{Api, SEARCHES_PER_MINUTE, busy, error, kept, not_found, part_off, past};
+use super::{Api, SEARCHES_PER_MINUTE, busy, error, kept, not_found, part_off};
 use crate::admin::Backend;
 use crate::server::Shared;
 use crate::web::form::Form;
@@ -44,6 +44,7 @@ pub(super) struct Boards {
     rankings: HashMap<(i64, bool), (Instant, Arc<ApiRanking>)>,
     prices: Option<(Instant, Arc<Vec<ApiPrice>>)>,
     contests: Option<(Instant, Arc<Vec<ApiContest>>)>,
+    past: Option<(Instant, Arc<Vec<ApiContest>>)>,
 }
 
 /// A page of a list, as the query asks.
@@ -132,6 +133,18 @@ async fn contests(shared: &Arc<Shared>, api: &Api) -> Result<Arc<Vec<ApiContest>
     Ok(contests)
 }
 
+async fn past(shared: &Arc<Shared>, api: &Api) -> Result<Arc<Vec<ApiContest>>, Response> {
+    let mut held = api.boards.lock().await;
+    if let Some(past) = fresh(held.past.as_ref()) {
+        return Ok(past);
+    }
+    let backend = Backend::new(Arc::clone(shared));
+    let read = backend.world(|store, host| Ok(host.api_past_winners(store)?));
+    let past = Arc::new(read.await.map_err(|_| busy())?);
+    held.past = Some((Instant::now(), Arc::clone(&past)));
+    Ok(past)
+}
+
 /// The answer to `/api/v1/` and `parts`.
 pub(super) async fn answer(
     shared: &Arc<Shared>,
@@ -183,6 +196,8 @@ pub(super) async fn read(
         ["clubs"] => clubs(shared, query),
         ["clubs", id] => club(shared, id).await,
         ["winners"] => winners(shared, api).await,
+        ["winners", "past"] => past_winners(shared, api, query).await,
+        ["winners", "hall"] => hall(shared, api, query).await,
         ["winners", id] => winners_of(shared, api, query, id).await,
         ["events"] => events(shared, query).await,
         ["players"] => {
@@ -190,7 +205,7 @@ pub(super) async fn read(
                 .searches
                 .take(client, SEARCHES_PER_MINUTE, Instant::now());
             if !taken.passed {
-                return Err(past(taken));
+                return Err(super::past(taken));
             }
             search(shared, query).await
         }
@@ -371,6 +386,39 @@ async fn winners_of(
         .ok_or_else(|| error(404, "not_found", "no such contest ended last"))?;
     let mut found = page.of(contest.winners.iter().map(|winner| json!(winner)));
     found["contest"] = contest_facts(contest);
+    Ok(found)
+}
+
+/// The first three of every ended contest that is kept.
+async fn past_winners(shared: &Arc<Shared>, api: &Api, query: &Form) -> Result<Value, Response> {
+    let page = Page::asked(query)?;
+    let past = past(shared, api).await?;
+    Ok(page.of(past.iter().map(|contest| {
+        let mut facts = contest_facts(contest);
+        facts["winners"] = json!(contest.winners);
+        facts
+    })))
+}
+
+/// How often each player came first, second and third in [`past_winners`]' contests, the one with most first places
+/// first.
+async fn hall(shared: &Arc<Shared>, api: &Api, query: &Form) -> Result<Value, Response> {
+    let page = Page::asked(query)?;
+    let past = past(shared, api).await?;
+    let mut held: HashMap<i64, (&str, [u32; 3])> = HashMap::new();
+    for winner in past.iter().flat_map(|contest| &contest.winners) {
+        let (_, places) = held.entry(winner.id).or_insert((&winner.name, [0; 3]));
+        let place = usize::try_from(winner.rank - 1).ok();
+        if let Some(count) = place.and_then(|place| places.get_mut(place)) {
+            *count += 1;
+        }
+    }
+    let mut held: Vec<_> = held.into_iter().collect();
+    held.sort_by_key(|&(id, (_, places))| (std::cmp::Reverse(places), id));
+    let mut found = page.of(held.into_iter().map(|(id, (name, [first, second, third]))| {
+        json!({"id": id, "name": name, "first": first, "second": second, "third": third})
+    }));
+    found["since"] = json!(past.last().map(|contest| &contest.ended_at));
     Ok(found)
 }
 

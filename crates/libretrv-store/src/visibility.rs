@@ -39,6 +39,20 @@ pub struct Seen {
     pub shows: Shows,
 }
 
+/// A place on the podium of an ended contest, of a player that may be shown there.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Podium {
+    pub board: i64,
+    /// 1 for a daily contest, 2 for a weekly one.
+    pub reset: i64,
+    /// When the contest ended, Unix ms.
+    pub period_ends: i64,
+    pub rank: i64,
+    pub score: f64,
+    pub account: AccountId,
+    pub name: String,
+}
+
 /// What strangers see of players; obtained from [`Store::visibility`].
 pub struct Visibility<'s> {
     pub(crate) store: &'s mut Store,
@@ -111,6 +125,30 @@ impl Visibility<'_> {
         let mut statement = self.store.conn.prepare_cached(sql)?;
         let off = statement.query_map([], |row| row.get(0))?;
         Ok(off.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The first places of all ended contests ([`crate::metrics::Metrics::keep_podiums`]), the last contest first,
+    /// without the players that are never seen or want to be left off.
+    pub fn podiums(&self) -> Result<Vec<Podium>> {
+        let sql = format!(
+            "SELECT p.board, p.reset, p.period_ends, p.rank, p.score, a.id, a.display_name
+             FROM contest_podiums p JOIN accounts a ON a.id = p.account_id
+             WHERE {SHOWABLE} AND a.off_boards = 0
+             ORDER BY p.period_ends DESC, p.board, p.rank, a.id"
+        );
+        let mut statement = self.store.conn.prepare_cached(&sql)?;
+        let podiums = statement.query_map([Ts(ts::now())], |row| {
+            Ok(Podium {
+                board: row.get(0)?,
+                reset: row.get(1)?,
+                period_ends: row.get(2)?,
+                rank: row.get(3)?,
+                score: row.get(4)?,
+                account: row.get(5)?,
+                name: row.get(6)?,
+            })
+        })?;
+        Ok(podiums.collect::<rusqlite::Result<_>>()?)
     }
 
     /// What `account` chose to show, whether or not it may be seen.
@@ -234,6 +272,53 @@ mod tests {
         assert_eq!(found.len(), 1);
         assert_eq!(found[0].account, whole);
         assert_eq!(visibility.of_all(&all).unwrap().len(), 1);
+    }
+
+    #[test]
+    fn a_podium_shows_only_who_may_be_seen_on_boards() {
+        let mut store = Store::open_in_memory().unwrap();
+        let names = ["ZqOne", "ZqOff", "ZqBanned"];
+        let [one, off, banned] = names.map(|name| sign_up(&mut store, name, Some(name), false));
+        let rows = [
+            (7, banned, 1, 9.0),
+            (7, off, 2, 8.0),
+            (7, one, 3, 7.0),
+            (8, one, 1, 5.0),
+        ];
+        store.metrics().keep_podiums((2, 1_000), &rows).unwrap();
+        store.metrics().keep_podiums((1, 2_000), &[]).unwrap();
+        assert_eq!(store.metrics().podiums_through(2).unwrap(), Some(1_000));
+        assert_eq!(store.metrics().podiums_through(1).unwrap(), Some(2_000));
+        let shown = |store: &mut Store| {
+            let podiums = store.visibility().podiums().unwrap().into_iter();
+            podiums
+                .map(|won| (won.board, won.rank, won.account))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(shown(&mut store).len(), 4);
+        let hidden = Shows {
+            off_boards: true,
+            ..OPEN
+        };
+        store.visibility().choose(off, hidden).unwrap();
+        let ban = NewSanction {
+            kind: SanctionKind::Ban,
+            channel: None,
+            reason: "zq",
+            ends_at: None,
+        };
+        (store.moderation().sanction(admin(), banned, &ban)).unwrap();
+        assert_eq!(shown(&mut store), [(7, 3, one), (8, 1, one)]);
+        let clear = |store: &mut Store, board, ends| {
+            (store.metrics().clear(admin(), (board, ends), Some(one))).unwrap();
+        };
+        clear(&mut store, 7, 999);
+        assert_eq!(shown(&mut store).len(), 2);
+        clear(&mut store, 7, 1_000);
+        assert_eq!(shown(&mut store), [(8, 1, one)]);
+        clear(&mut store, 8, 0);
+        assert!(shown(&mut store).is_empty());
+        store.erase_account(admin(), off).unwrap();
     }
 
     #[test]

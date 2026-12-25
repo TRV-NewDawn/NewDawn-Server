@@ -27,6 +27,18 @@ body.open:not(:has(.jump)) .board { padding: 0 max(20px, calc((100% - 980px) / 2
 .events .kind { grid-column: 2; grid-row: 1; }
 .kind { font-size: 15px; color: var(--ink-2); }
 
+/* Tabs, lists of names and podiums */
+.tabs ul { display: flex; flex-wrap: wrap; gap: 0 22px; }
+.tabs a { display: inline-flex; align-items: center; min-height: 44px; color: var(--ink-2); font-weight: 400; }
+.tabs [aria-current] { color: var(--ink); font-weight: 650; text-decoration: none; box-shadow: inset 0 -3px var(--lamp); }
+.names { columns: 3 240px; column-gap: 32px; }
+.names a { display: inline-block; padding: 7px 0; font-weight: 400; }
+.contests { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 28px 32px; }
+.contests > li { display: grid; align-content: start; gap: 6px; }
+.podium { display: grid; gap: 4px; margin: 0; padding: 0; list-style: none; }
+.podium li { display: grid; grid-template-columns: 34px minmax(0, 1fr) auto; gap: 10px; overflow-wrap: anywhere; }
+.place, .score { color: var(--ink-2); }
+
 .pager { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 22px; }
 .pager a { display: inline-flex; align-items: center; min-height: 44px; }
 .pager span { color: var(--ink-2); }

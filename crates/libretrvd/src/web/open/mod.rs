@@ -1,22 +1,28 @@
 //! The pages about the game that anyone may open. They show what the public API says ([`super::api::read`]), under
 //! its switches and its rule of whom strangers see.
 
+mod boards;
 mod events;
+mod winners;
 
+use std::collections::HashSet;
 use std::net::IpAddr;
 use std::sync::Arc;
 
 use libretrv_admin::ApiPart;
 use libretrv_admin::http::{Cache, Method, Request, Response};
+use libretrv_content::tables::ClubType;
+use libretrv_store::{AccountId, ClubId};
 use serde_json::Value;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
 use time::macros::format_description;
 use tokio::time::Instant;
 
-use super::form::Form;
-use super::page::{HEAD, LINK_POLICY, SERVER, escape};
+use super::form::{Form, percent_encoded};
+use super::page::{HEAD, LINK_POLICY, SERVER, escape, grouped};
 use super::{Web, api};
+use crate::admin::Backend;
 use crate::server::Shared;
 
 /// Pages an address may open in a minute.
@@ -25,7 +31,11 @@ pub(super) const PER_MINUTE: usize = 60;
 const STYLE: &str = concat!(include_str!("../page.css"), include_str!("open.css"));
 
 /// The pages: the address each group starts at, its name, and the part of the API it shows.
-const PAGES: [(&str, &str, ApiPart); 1] = [("/events", "Events", ApiPart::Events)];
+const PAGES: [(&str, &str, ApiPart); 3] = [
+    ("/events", "Events", ApiPart::Events),
+    ("/leaderboards", "Leaderboards", ApiPart::Boards),
+    ("/winners", "Winners", ApiPart::Winners),
+];
 
 /// A page, its text already HTML.
 struct Page {
@@ -56,6 +66,36 @@ impl Ask<'_> {
             Some(typed) => typed.parse().ok().filter(|page| *page > 0),
         };
         read.ok_or_else(|| Response::text(400, "page is a number from 1"))
+    }
+
+    fn on(&self, part: ApiPart) -> bool {
+        self.shared.api_on() && self.shared.api_part_on(part)
+    }
+
+    /// Those of the players and clubs numbered `ids` that have a page.
+    async fn linked(&self, ids: Vec<i64>, clubs: bool) -> Result<HashSet<i64>, Response> {
+        if clubs {
+            if !self.on(ApiPart::ClubList) {
+                return Ok(HashSet::new());
+            }
+            let book = self.shared.clubs.read();
+            let world = |id: &i64| {
+                let club = book.club(ClubId(*id));
+                club.is_some_and(|club| club.kind == ClubType::World)
+            };
+            return Ok(ids.into_iter().filter(world).collect());
+        }
+        if !self.on(ApiPart::Players) {
+            return Ok(HashSet::new());
+        }
+        let backend = Backend::new(Arc::clone(self.shared));
+        let read = backend.store(move |store| {
+            let accounts: Vec<_> = ids.into_iter().map(AccountId).collect();
+            Ok(store.visibility().of_all(&accounts)?)
+        });
+        let seen = read.await.map_err(|_| super::failed())?;
+        let shown = seen.into_iter().filter(|(_, seen)| seen.shows.profile);
+        Ok(shown.map(|(account, _)| account.0).collect())
     }
 }
 
@@ -95,6 +135,11 @@ pub(super) async fn route(
     let parts: Vec<&str> = path.split('/').skip(1).collect();
     let page = match parts[..] {
         ["events"] => events::page(&ask).await,
+        ["leaderboards"] => boards::list(&ask).await,
+        ["leaderboards", id] => boards::page(&ask, id).await,
+        ["winners"] => winners::past(&ask).await,
+        ["winners", "hall"] => winners::hall(&ask).await,
+        ["winners", board] => winners::page(&ask, board).await,
         _ => Err(Response::text(404, "there is no page at this address")),
     };
     Some(match page {
@@ -165,6 +210,49 @@ fn refused(shared: &Shared, home: &str, refusal: &Response) -> Response {
         Some((_, wait)) => answer.with_header("Retry-After", wait.clone()),
         None => answer,
     }
+}
+
+fn items<'a>(found: &'a Value, name: &str) -> &'a [Value] {
+    found[name].as_array().map_or(&[], Vec::as_slice)
+}
+
+/// The numbers of the players or clubs in `rows`.
+fn ids<'a>(rows: impl IntoIterator<Item = &'a Value>) -> Vec<i64> {
+    rows.into_iter()
+        .filter_map(|row| row["id"].as_i64())
+        .collect()
+}
+
+/// The name of the player in `row`, a link when `linked` has it.
+fn player(row: &Value, linked: &HashSet<i64>) -> String {
+    let name = row["name"].as_str().unwrap_or_default();
+    match row["id"].as_i64() {
+        Some(id) if linked.contains(&id) => {
+            format!(
+                "<a href=\"/players/{}\">{}</a>",
+                percent_encoded(name),
+                escape(name)
+            )
+        }
+        _ => escape(name),
+    }
+}
+
+/// The name of the club in `row`, a link when `linked` has it.
+fn club(row: &Value, linked: &HashSet<i64>) -> String {
+    match row["id"].as_i64() {
+        Some(id) if linked.contains(&id) => {
+            format!("<a href=\"/clubs/{id}\">{}</a>", text(&row["name"]))
+        }
+        _ => text(&row["name"]),
+    }
+}
+
+/// A whole number with its thousands apart; what is over a whole one is left out.
+fn number(value: &Value) -> String {
+    let whole = value.as_i64();
+    let whole = whole.or_else(|| value.as_f64().map(|value| value.floor() as i64));
+    whole.map(grouped).unwrap_or_default()
 }
 
 /// The text `value` holds, escaped; empty when it holds none.

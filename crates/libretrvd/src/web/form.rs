@@ -52,6 +52,19 @@ pub(super) fn percent_decoded(part: &str) -> Option<String> {
     String::from_utf8(decoded.to_vec()).ok()
 }
 
+/// `text` for a part of an address, percent-encoded.
+pub(super) fn percent_encoded(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
+            out.push(char::from(byte));
+        } else {
+            out.push_str(&format!("%{byte:02X}"));
+        }
+    }
+    out
+}
+
 /// Percent-decodes `raw` with `+` as a space; a `%` not followed by two hex digits stays.
 fn decode(raw: &[u8]) -> Zeroizing<Vec<u8>> {
     let mut out = Zeroizing::new(Vec::with_capacity(raw.len()));

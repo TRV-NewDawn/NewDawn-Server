@@ -26,8 +26,13 @@ const PAID_KEY: &str = "contests_paid";
 /// shown whole. Its use here is a guess.
 const CONTEST_TEXT: &str = "$Claims_ContestDescription";
 const WEEK_MS: i64 = 7 * 86_400_000;
-/// The last rank of a contest that is an event.
+/// The last rank of a contest that is an event, and is kept for good.
 const PODIUM: i64 = 3;
+/// The most players of one contest that are kept so, when many share a rank.
+const PODIUM_MAX: usize = 20;
+
+/// Players with their rank and score, the first place first.
+type Placed = Vec<(AccountId, i64, f64)>;
 
 /// The tiers of the boards that name the same ones.
 #[derive(Debug, Clone, Deserialize)]
@@ -234,6 +239,7 @@ impl WorldHost {
             tallies.for_each(|tally| tally.contests = true);
             if self.prunes_boards {
                 self.keep_standings(store, &contests, (since, wall));
+                self.keep_podiums(store, &contests, (since, wall));
             }
         }
         let due = self.members.iter_mut().find_map(|(&session, member)| {
@@ -435,9 +441,103 @@ impl WorldHost {
         Ok(())
     }
 
+    /// Who earned one of `tiers` in contest board `board`'s period that ended at `ends`, the first place first;
+    /// `None` for a board of clubs, whose standing keeps the members and not the club, and for one whose standing is
+    /// not kept yet.
+    fn placed(
+        &mut self,
+        store: &mut Store,
+        (board, tiers): (i64, &[ContestTier]),
+        ends: i64,
+    ) -> Result<Option<Placed>, StoreError> {
+        if self.boards.ranks_clubs(board) {
+            return Ok(None);
+        }
+        if self.boards.ranks_live(board) {
+            let kept = store.metrics().standing_kept(board, ends)?;
+            return match kept {
+                true => store.metrics().standing(board, ends).map(Some),
+                false => Ok(None),
+            };
+        }
+        let rows = self.ranked(store, board, ends - 1)?.into_iter();
+        let rows = rows.map(|row| (AccountId(row.id), i64::from(row.rank), row.score));
+        let earns =
+            |(_, rank, score): &(_, i64, f64)| earned(tiers, *rank, *score).next().is_some();
+        Ok(Some(rows.filter(earns).collect()))
+    }
+
+    /// Keeps the first places of each contest that ended since the last time, as far back as its scores are kept.
+    fn keep_podiums(&mut self, store: &mut Store, contests: &Contests, (since, wall): (i64, i64)) {
+        let settled = wall - data().grace_s * 1000;
+        let after = since.max(wall - data().keep_weeks * WEEK_MS);
+        for reset in [1, 2] {
+            if let Err(error) = self.keep_podiums_of(store, contests, reset, (after, settled)) {
+                warn!(reset, %error, "the contests' first places were not kept; they are the next time");
+            }
+        }
+    }
+
+    fn keep_podiums_of(
+        &mut self,
+        store: &mut Store,
+        contests: &Contests,
+        reset: i64,
+        (after, settled): (i64, i64),
+    ) -> Result<(), StoreError> {
+        let through = store.metrics().podiums_through(reset)?;
+        let after = through.map_or(after, |through| through.max(after));
+        for ends in ends_between(reset, after, settled) {
+            let mut rows = Vec::new();
+            for (board, tiers) in contests.named(reset, ends) {
+                let placed = self.placed(store, (board, tiers), ends)?;
+                let first = placed.into_iter().flatten();
+                let first = first.filter(|(_, rank, _)| *rank <= PODIUM);
+                rows.extend(
+                    first
+                        .take(PODIUM_MAX)
+                        .map(|(account, rank, score)| (board, account, rank, score)),
+                );
+            }
+            store.metrics().keep_podiums((reset, ends), &rows)?;
+        }
+        Ok(())
+    }
+
+    /// The first places of every ended contest that are kept ([`libretrv_store::Podium`]), the last contest first.
+    pub(crate) fn api_past_winners(
+        &self,
+        store: &mut Store,
+    ) -> Result<Vec<ApiContest>, StoreError> {
+        let mut found: Vec<ApiContest> = Vec::new();
+        let mut last = None;
+        for won in store.visibility().podiums()? {
+            let contest = (won.period_ends, won.board);
+            if last != Some(contest) {
+                last = Some(contest);
+                found.push(ApiContest {
+                    board: won.board,
+                    name: self.board_name(won.board),
+                    period: if won.reset == 1 { "daily" } else { "weekly" },
+                    ended_at: time_of(won.period_ends),
+                    winners: Vec::new(),
+                });
+            }
+            if let Some(contest) = found.last_mut() {
+                contest.winners.push(ApiWinner {
+                    rank: won.rank,
+                    id: won.account.0,
+                    name: won.name,
+                    score: won.score,
+                });
+            }
+        }
+        Ok(found)
+    }
+
     /// The contests of the last day and week whose grace passed, each with the players who earned one of its tiers,
-    /// without those who are never seen or want to be left off. A contest of clubs is left out, as its standing
-    /// keeps the members and not the club; so is one whose standing is not kept yet.
+    /// without those who are never seen or want to be left off, and without the contests that [`WorldHost::placed`]
+    /// knows nothing of.
     pub(crate) fn api_winners(&mut self, store: &mut Store) -> Result<Vec<ApiContest>, StoreError> {
         let Some((contests, since)) = self.contests.clone() else {
             return Ok(Vec::new());
@@ -449,17 +549,7 @@ impl WorldHost {
                 continue;
             };
             for (board, tiers) in contests.named(reset, ends) {
-                if self.boards.ranks_clubs(board) {
-                    continue;
-                }
-                let placed = if !self.boards.ranks_live(board) {
-                    let rows = self.ranked(store, board, ends - 1)?.into_iter();
-                    let rows = rows.map(|row| (AccountId(row.id), i64::from(row.rank), row.score));
-                    rows.filter(|(_, rank, score)| earned(tiers, *rank, *score).next().is_some())
-                        .collect()
-                } else if store.metrics().standing_kept(board, ends)? {
-                    store.metrics().standing(board, ends)?
-                } else {
+                let Some(placed) = self.placed(store, (board, tiers), ends)? else {
                     continue;
                 };
                 let accounts: Vec<_> = placed.iter().map(|(account, ..)| *account).collect();

@@ -201,7 +201,7 @@ pub use titles::{TitleRow, Titles, WORN_PREFIX, WORN_SUFFIX};
 pub use trades::{
     ChestStorage, Held, HeldChest, HeldRows, MovedStack, TRADE_ACTION, TradeEntry, Trades,
 };
-pub use visibility::{Seen, Shows, Visibility};
+pub use visibility::{Podium, Seen, Shows, Visibility};
 pub use worlds::{
     Aabb, GardenRow, InvalidAabb, MAX_TIER, NewWorld, PlacedDungeonRow, ProtectedArea,
     TerraformRow, TowerArrival, World, WorldKind, WorldReset, Worlds,

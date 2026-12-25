@@ -1227,6 +1227,24 @@ async fn the_sites_pages_follow_the_apis_switches() {
     for page in [&front, &events] {
         assert!(page.body.contains("href=\"/events\""));
     }
+    for page in ["/leaderboards", "/winners", "/winners/hall"] {
+        let answer = get(endpoint, page).await;
+        assert_eq!(answer.status, 200, "{page}");
+        assert!(answer.body.contains("<select id=\"look\""), "{page}");
+    }
+    for page in ["/leaderboards/999999", "/leaderboards/x", "/winners/1", "/winners/past"] {
+        assert_eq!(get(endpoint, page).await.status, 404, "{page}");
+    }
+    let off = json!({"on": false, "parts": ["events", "winners"]});
+    let _: ApiStatus = admin(&harness, "api.set", off).await;
+    for page in ["/events", "/winners", "/winners/hall"] {
+        assert_eq!(get(endpoint, page).await.status, 404, "{page}");
+    }
+    let boards = get(endpoint, "/leaderboards").await;
+    assert_eq!(boards.status, 200);
+    assert!(!boards.body.contains("\"/events\"") && !boards.body.contains("\"/winners\""));
+    let on = json!({"on": true, "parts": ["events", "winners"]});
+    let _: ApiStatus = admin(&harness, "api.set", on).await;
     assert_eq!(get(endpoint, "/events?page=0").await.status, 400);
     assert_eq!(get(endpoint, "/events/x").await.status, 404);
     assert_eq!(get(endpoint, "/times.js").await.status, 200);

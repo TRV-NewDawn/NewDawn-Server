@@ -60,7 +60,7 @@ const SECRET_TABLES: [&str; 8] = [
 ];
 /// What a player downloads of its own account ([`Store::export_for_player`]): each table, the
 /// column naming the account, and a column naming another player, which is left out.
-const PLAYER_TABLES: [(&str, &str, Option<&str>); 32] = [
+const PLAYER_TABLES: [(&str, &str, Option<&str>); 33] = [
     ("account_deletions", "account_id", None),
     ("account_emails", "account_id", None),
     ("account_entitlements", "account_id", None),
@@ -72,6 +72,7 @@ const PLAYER_TABLES: [(&str, &str, Option<&str>); 32] = [
     ("club_members", "account_id", None),
     ("code_redemptions", "account_id", None),
     ("collections", "account_id", None),
+    ("contest_podiums", "account_id", None),
     ("contest_standings", "account_id", None),
     ("cornerstone_slots", "account_id", None),
     ("cornerstones", "account_id", None),

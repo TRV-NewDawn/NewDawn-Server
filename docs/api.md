@@ -40,6 +40,8 @@ gives general data alone.
 | `/api/v1/clubs/{id}` | A club, with the name and rank of each member whose profile is public |
 | `/api/v1/winners` | The contests that ended last, with their first three |
 | `/api/v1/winners/{board}` | All winners of one of those contests, by its leaderboard |
+| `/api/v1/winners/past` | The first three of every contest that ended, the last one first |
+| `/api/v1/winners/hall` | How often each player came first, second and third in those contests, and since when they count |
 | `/api/v1/events` | The seasons, events, bonuses, merchants' visits and sales that are on or start within `days` (30, at most 90) |
 | `/api/v1/scopes` | What an app may ask a player for |
 
@@ -51,13 +53,14 @@ curl 'https://trv.example.org/api/v1/boards/1100?per_page=10'
 
 A player's profile is private until the player shows it to everyone, under Privacy on the account page. A private one
 answers 404 as if there were no such player. A player who may not log in, waits for approval, is banned or has no name yet
-is never there. The leaderboards list every player who may play, but those who chose there to be left off; the others keep
-the places they have in the game. Nobody can ask whether one player is online. Answers may be a minute old and carry an
+is never there. The leaderboards list every player but these and those who chose there to be left off; the others keep the
+places they have in the game. Nobody can ask whether one player is online. Answers may be a minute old and carry an
 `ETag`.
 
 The Marketplace shows a listing as the game does, once it has stood a minute, and never who sells or buys. Gear counts by
 its item, whatever its stats. Vault clubs are not listed. A contest has its winners a short while after it ends; the
-contest of clubs is left out, since the server keeps its members' places and not the club's.
+contest of clubs is left out, since the server keeps its members' places and not the club's. Past contests are kept for good
+since the update that began to keep them, and from up to four weeks before it.
 
 ## With a player's consent
 
