@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 195] = [
+pub const METHODS: [&str; 197] = [
     "status",
     "server.metrics",
     "server.net",
@@ -315,6 +315,8 @@ pub const METHODS: [&str; 195] = [
     "account.about",
     "signups.numbers",
     "server.history",
+    "account.timeline",
+    "account.sign_ins",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
@@ -1136,6 +1138,14 @@ pub enum Request {
     /// [`ServerHistory`](crate::history::ServerHistory).
     #[serde(rename = "server.history")]
     ServerHistory(crate::history::HistoryParams),
+    /// `account.timeline`: what happened to an account, by time: sanctions, notes, reports, audit rows, trades and
+    /// events; returns [`Timeline`](crate::timeline::Timeline).
+    #[serde(rename = "account.timeline")]
+    AccountTimeline(crate::timeline::TimelineParams),
+    /// `account.sign_ins`: where and how the player of an account signed in, and what it changed of its security, by time;
+    /// returns [`Timeline`](crate::timeline::Timeline).
+    #[serde(rename = "account.sign_ins")]
+    AccountSignIns(crate::timeline::SignInsParams),
     /// `signups.numbers`: how many people signed up in each of the last weeks and how far they came;
     /// returns [`SignupNumbers`](crate::results::SignupNumbers).
     #[serde(rename = "signups.numbers")]
@@ -3736,6 +3746,8 @@ impl Request {
             Self::AccessDenied(_) => "access.denied",
             Self::PlayerCommand(_) => "player.command",
             Self::ServerHistory(_) => "server.history",
+            Self::AccountTimeline(_) => "account.timeline",
+            Self::AccountSignIns(_) => "account.sign_ins",
             Self::SignupsNumbers => "signups.numbers",
             Self::AccountAbout(_) => "account.about",
             Self::ServerHealth(_) => "server.health",
@@ -3826,6 +3838,8 @@ impl Request {
             | Self::ServerHealth(_)
             | Self::AccountAbout(_)
             | Self::ServerHistory(_)
+            | Self::AccountTimeline(_)
+            | Self::AccountSignIns(_)
             | Self::SignupsNumbers
             | Self::InviteList => false,
             Self::ImportApply(params) => !params.dry_run,
@@ -3998,6 +4012,14 @@ impl Request {
                 InvalidValue::new("a command line starts with '!' (!help lists them)"),
             ),
             Self::ReportsResolve(params) => check_reason("outcome", &params.outcome),
+            Self::AccountTimeline(crate::timeline::TimelineParams {
+                limit: Some(limit), ..
+            })
+            | Self::AccountSignIns(crate::timeline::SignInsParams {
+                limit: Some(limit), ..
+            }) if !(1..=crate::timeline::TIMELINE_MAX).contains(limit) => Err(InvalidValue::new(
+                format!("limit must be 1 to {}", crate::timeline::TIMELINE_MAX),
+            )),
             Self::ServerHistory(params)
                 if !(1..=crate::HISTORY_DAYS_MAX).contains(&params.days) =>
             {
@@ -5708,6 +5730,23 @@ mod tests {
             (
                 Request::ServerHistory(crate::history::HistoryParams { days: 30 }),
                 json!({"method": "server.history", "params": {"days": 30}}),
+            ),
+            (
+                Request::AccountTimeline(crate::timeline::TimelineParams {
+                    account: AccountRef::Id(AccountId(3)),
+                    kinds: vec![crate::timeline::TimelineKind::Note],
+                    before: None,
+                    limit: None,
+                }),
+                json!({"method": "account.timeline", "params": {"account": 3, "kinds": ["note"]}}),
+            ),
+            (
+                Request::AccountSignIns(crate::timeline::SignInsParams {
+                    account: AccountRef::Id(AccountId(3)),
+                    before: None,
+                    limit: Some(20),
+                }),
+                json!({"method": "account.sign_ins", "params": {"account": 3, "limit": 20}}),
             ),
             (
                 Request::SignupsNumbers,

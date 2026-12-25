@@ -1594,6 +1594,12 @@ impl Timestamp {
     }
 }
 
+impl From<Timestamp> for OffsetDateTime {
+    fn from(at: Timestamp) -> Self {
+        at.0
+    }
+}
+
 impl fmt::Display for Timestamp {
     /// Whole seconds in UTC, e.g. `2026-10-18T19:23:00Z`.
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {

@@ -436,10 +436,10 @@ pub(crate) fn check_text(what: &str, text: &str, max: usize) -> Result<()> {
     Ok(())
 }
 
-const SANCTION_COLUMNS: &str =
+pub(crate) const SANCTION_COLUMNS: &str =
     "id, account_id, kind, channel, reason, created_at, ends_at, lifted_at, author";
 
-fn sanction_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SanctionRow> {
+pub(crate) fn sanction_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SanctionRow> {
     let bad = |column: usize, text: &str| {
         rusqlite::Error::FromSqlConversionFailure(
             column,
@@ -465,9 +465,10 @@ fn sanction_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<SanctionRow> {
     })
 }
 
-const REPORT_COLUMNS: &str = "id, reporter_id, reported_id, created_at, resolved_at, outcome";
+pub(crate) const REPORT_COLUMNS: &str =
+    "id, reporter_id, reported_id, created_at, resolved_at, outcome";
 
-fn report_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ReportRow> {
+pub(crate) fn report_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ReportRow> {
     Ok(ReportRow {
         id: row.get(0)?,
         reporter: AccountId(row.get(1)?),
@@ -488,9 +489,9 @@ fn report(conn: &Connection, id: i64) -> Result<ReportRow> {
     .ok_or(StoreError::ReportNotFound(id))
 }
 
-const NOTE_COLUMNS: &str = "id, account_id, author, text, created_at";
+pub(crate) const NOTE_COLUMNS: &str = "id, account_id, author, text, created_at";
 
-fn note_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<NoteRow> {
+pub(crate) fn note_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<NoteRow> {
     Ok(NoteRow {
         id: row.get(0)?,
         account: AccountId(row.get(1)?),

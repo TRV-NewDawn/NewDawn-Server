@@ -1920,6 +1920,18 @@ pub enum AccountCommand {
         #[arg(value_parser = quiet::<AccountRef>())]
         account: AccountRef,
     },
+    /// Show what happened to an account, the newest first: bans, notes, reports, admin actions, trades and rare drops.
+    Timeline {
+        /// Local account id or display name.
+        #[arg(value_parser = quiet::<AccountRef>())]
+        account: AccountRef,
+        /// Show instead where and how its player signed in, and what it changed of its security.
+        #[arg(long)]
+        sign_ins: bool,
+        /// How many entries, 1 to 200.
+        #[arg(long, default_value_t = 50, value_parser = clap::value_parser!(u32).range(1..=200))]
+        limit: u32,
+    },
     /// Allow a Glyph account to log in; creates its local account on first use.
     Allow {
         /// Glyph account id from the login ticket.

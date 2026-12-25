@@ -56,6 +56,7 @@ mod names;
 mod operations;
 mod renames;
 mod site;
+mod timeline;
 mod watch;
 
 /// How many matches `item.search` returns when it is not told (`libretrv_admin::ITEM_SEARCH_MAX`
@@ -1672,6 +1673,8 @@ impl Backend {
                 Err(AdminError::internal("approvals.agree is the endpoint's"))
             }
             Request::ApprovalsRefuse(params) => self.approval_refused(actor, params).await,
+            Request::AccountTimeline(params) => self.timeline(params).await,
+            Request::AccountSignIns(params) => self.sign_ins(params).await,
             Request::ServerHistory(params) => self.history(params).await,
             Request::SignupsNumbers => self.sign_up_numbers().await,
             Request::AccountAbout(params) => self.about(params).await,

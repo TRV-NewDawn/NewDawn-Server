@@ -23,7 +23,8 @@ pub enum Role {
 /// the trades (running and finished). It may read an account's item and currency flow and
 /// where a player is. It may ban, mute, trade-block, kick and note an account, resolve a
 /// report, and read and review the signals.
-pub const MODERATOR_METHODS: [&str; 28] = [
+pub const MODERATOR_METHODS: [&str; 29] = [
+    "account.timeline",
     "status",
     "admin.role",
     "account.list",
@@ -146,7 +147,8 @@ pub const EVENT_HOST_METHODS: [&str; 22] = [
 
 /// What one may do who only looks: nothing that changes anything, and nothing that shows mail
 /// addresses, internet addresses, logins or everything of an account at once.
-pub const READ_ONLY_METHODS: [&str; 47] = [
+pub const READ_ONLY_METHODS: [&str; 48] = [
+    "account.timeline",
     "server.history",
     "signups.numbers",
     "account.about",

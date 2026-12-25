@@ -1001,6 +1001,23 @@ fn plan(command: Command) -> Result<Plan, Failure> {
             days: (days > 0).then_some(days),
         }),
         Command::Account(AccountCommand::List) => Request::AccountList,
+        Command::Account(AccountCommand::Timeline {
+            account,
+            sign_ins: true,
+            limit,
+        }) => Request::AccountSignIns(libretrv_admin::timeline::SignInsParams {
+            account,
+            before: None,
+            limit: Some(limit),
+        }),
+        Command::Account(AccountCommand::Timeline { account, limit, .. }) => {
+            Request::AccountTimeline(libretrv_admin::timeline::TimelineParams {
+                account,
+                kinds: Vec::new(),
+                before: None,
+                limit: Some(limit),
+            })
+        }
         Command::Account(AccountCommand::About { account }) => {
             Request::AccountAbout(AccountParams { account })
         }
@@ -2306,6 +2323,9 @@ fn print_result(
             show(out, err, value, render::banned_mods)
         }
         Request::ServerBackup => show(out, err, value, render::backup),
+        Request::AccountTimeline(_) | Request::AccountSignIns(_) => {
+            show(out, err, value, render::timeline)
+        }
         Request::ServerHistory(_) => show(out, err, value, render::history),
         Request::SignupsNumbers => show(out, err, value, render::sign_ups),
         Request::AccountAbout(_) => show(out, err, value, render::about),

@@ -201,7 +201,10 @@ pub(crate) fn password_changed(
     )
 }
 
-fn event_from_row(row: &Row<'_>) -> rusqlite::Result<Event> {
+/// What [`event_from_row`] reads.
+pub(crate) const EVENT_COLUMNS: &str = "id, kind, at, account_id, details";
+
+pub(crate) fn event_from_row(row: &Row<'_>) -> rusqlite::Result<Event> {
     let details = serde_json::from_str(&row.get::<_, String>(4)?);
     Ok(Event {
         id: row.get(0)?,

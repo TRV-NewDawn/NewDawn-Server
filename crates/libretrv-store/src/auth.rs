@@ -423,10 +423,10 @@ fn login_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<Login> {
     })
 }
 
-const TICKET_COLUMNS: &str = "token_hash, account_id, address, issued_at, expires_at, \
+pub(crate) const TICKET_COLUMNS: &str = "token_hash, account_id, address, issued_at, expires_at, \
      first_used_at, revoked_at, pending_password IS NOT NULL, needs_code";
 
-fn ticket_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TicketRow> {
+pub(crate) fn ticket_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<TicketRow> {
     Ok(TicketRow {
         token_hash: row.get(0)?,
         account: row.get(1)?,

@@ -2833,6 +2833,42 @@ pub(crate) fn sign_ups(
     )
 }
 
+/// `account timeline`.
+pub(crate) fn timeline(
+    out: &mut dyn Write,
+    timeline: &libretrv_admin::timeline::Timeline,
+) -> io::Result<()> {
+    let mut table = Table::new(["WHEN", "KIND", "WHAT", "BY", "PLAYER", "MORE"]);
+    for entry in &timeline.entries {
+        let traded = |stacks: &[libretrv_admin::operations::TradedStack]| {
+            let stacks = stacks.iter();
+            let named: Vec<String> = stacks
+                .map(|stack| format!("{} {}", stack.count, stack.prefab))
+                .collect();
+            named.join(", ")
+        };
+        let more = if entry.kind == "trade" {
+            format!("gave {}; got {}", traded(&entry.gave), traded(&entry.got))
+        } else {
+            let details = entry.details.as_ref().map(ToString::to_string);
+            or_dash(entry.text.clone().or(details))
+        };
+        table.row([
+            entry.at.to_string(),
+            entry.kind.clone(),
+            entry.what.clone(),
+            or_dash(entry.by.clone()),
+            or_dash(entry.other.as_ref()),
+            more,
+        ]);
+    }
+    table.write(out)?;
+    if let Some(next) = &timeline.next {
+        writeln!(out, "there is more before {next}")?;
+    }
+    Ok(())
+}
+
 /// `server history`: a line a day.
 pub(crate) fn history(
     out: &mut dyn Write,

@@ -8,6 +8,7 @@ import {
 import { kindOf } from './overview.js';
 import * as items from './items.js';
 import * as progress from './progress.js';
+import { timeline } from './timeline.js';
 
 // libretrv-admin's own bounds, which META.limits does not hold.
 const MINUTES_MAX = 525600;
@@ -69,7 +70,7 @@ function askName(prefab) {
 }
 
 // An item by the game's name for it: the last word of its path until the server has told it.
-function itemName(prefab) {
+export function itemName(prefab) {
   const asked = askName(prefab);
   const node = el('span', { title: prefab }, asked.name || words(prefab.split('/').pop()));
   if (!asked.name) asked.done.then(() => { if (asked.name) node.textContent = asked.name; });
@@ -77,7 +78,7 @@ function itemName(prefab) {
 }
 
 // Has the names of `prefabs` before a table is drawn, whose filter then finds them.
-function nameAll(prefabs) {
+export function nameAll(prefabs) {
   return Promise.all([...new Set(prefabs)].map((prefab) => askName(prefab).done));
 }
 
@@ -85,7 +86,7 @@ function stack(prefab, count) {
   return el('span', {}, `${number(count)} `, itemName(prefab));
 }
 
-function stacks(gave) {
+export function stacks(gave) {
   return gave.length ? lines(...gave.map((s) => stack(s.prefab, s.count))) : 'nothing';
 }
 
@@ -108,7 +109,7 @@ function importHolds(p) {
 }
 
 // The account of `ref` (an id, or the {id, label} of a result) by the name it has in `all`.
-function named(all, ref) {
+export function named(all, ref) {
   const { id, label = null } = typeof ref === 'object' ? ref : { id: ref };
   const p = all.find((one) => one.id === id);
   return { id, label: p ? called(p) : label };
@@ -498,7 +499,7 @@ async function rankOf(p) {
   return name ? { name, at: last.ts } : null;
 }
 
-const KINDS = {
+export const KINDS = {
   ban: { is: 'Banned', noun: 'Ban', lift: 'account.unban', undo: 'Lift the ban' },
   mute: { is: 'Muted', noun: 'Mute', lift: 'account.unmute', undo: 'Lift the mute' },
   trade: { is: 'Kept from trading', noun: 'Trade block', lift: 'account.trade_unblock', undo: 'Lift the trade block' },
@@ -658,7 +659,7 @@ function inForce(p, [history, denied]) {
   return rows.length ? el('ul', { class: 'rows' }, rows) : empty(`Nothing holds ${p.name} back.`);
 }
 
-function author(text, all) {
+export function author(text, all) {
   const [, kind, id] = /^(account|uid) (\d+)$/.exec(text) || [];
   if (kind === 'account') return playerLink(named(all, Number(id)));
   return kind === 'uid' ? `an admin (system user ${id})` : text.replace(/^admin /, '');
@@ -994,6 +995,7 @@ function account(p) {
 const SECTIONS = [
   { key: '', label: 'Summary', needs: [], draw: summary },
   { key: 'moderation', label: 'Moderation', needs: ['account.sanctions'], draw: moderation },
+  { key: 'timeline', label: 'Timeline', needs: ['account.timeline'], draw: timeline },
   { key: 'items', label: 'Items', needs: ['inventory.list'], draw: (p) => items.itemsSection(p) },
   { key: 'progress', label: 'Progress', needs: ['progression.show'], draw: (p) => progress.progressSection(p) },
   { key: 'logins', label: 'Logins', needs: ['auth.sessions'], draw: logins },
@@ -1097,6 +1099,7 @@ export const routes = {
 const MODERATION = { href: '#/players/to/moderation', where: 'a player\'s page, Moderation' };
 const LOGINS = { href: '#/players/to/logins', where: 'a player\'s page, Logins' };
 const ACCOUNT = { href: '#/players/to/account', where: 'a player\'s page, Account' };
+const TIMELINE = { href: '#/players/to/timeline', where: 'a player\'s page, Timeline' };
 const SUMMARY = { href: '#/players', where: 'a player\'s page' };
 
 export const places = [
@@ -1119,6 +1122,8 @@ export const places = [
   { title: 'Where a player is', words: 'position location coordinates find', method: 'player.where', ...SUMMARY },
   { title: 'Items and money that came and went', words: 'economy flow ledger credits cubits lost log', method: 'economy.flow', ...SUMMARY },
   { title: 'What is known of a player', words: 'record alts same address last login', method: 'account.record', ...SUMMARY },
+  { title: 'All that happened to a player', words: 'timeline history events notes reports trades everything by time', method: 'account.timeline', ...TIMELINE },
+  { title: 'Sign-ins of a player', words: 'timeline login address device password security history', method: 'account.sign_ins', ...TIMELINE },
   { title: 'Ban a player', words: 'block suspend keep out', method: 'account.ban', ...MODERATION },
   { title: 'Bans and mutes of a player', words: 'history sanctions in force', method: 'account.sanctions', ...MODERATION },
   { title: 'Write a note on a player', words: 'comment remark warn', method: 'account.note', ...MODERATION },

@@ -135,6 +135,7 @@ pub mod operations;
 pub mod profile;
 pub mod shop;
 pub mod signals;
+pub mod timeline;
 pub mod titles;
 pub mod trades;
 mod ts;
@@ -199,6 +200,7 @@ pub use shop::{
     STORE_GRANT_ACTION, Timed, WALLET_GRANT_ACTION, Wallet, Wallets,
 };
 pub use signals::{Gain, REVIEW_NOTE_MAX, SignalReview, SignalRow, Signals};
+pub use timeline::{Moment, MomentKind};
 pub use titles::{TitleRow, Titles, WORN_PREFIX, WORN_SUFFIX};
 pub use trades::{
     ChestStorage, Held, HeldChest, HeldRows, MovedStack, TRADE_ACTION, TradeEntry, Trades,

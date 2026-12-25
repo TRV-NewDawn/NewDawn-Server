@@ -172,7 +172,12 @@ pub(crate) fn note(
     append(conn, actor, &record)
 }
 
-fn entry_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AuditEntry> {
+/// What [`entry_from_row`] reads, and from where.
+pub(crate) const ENTRIES: &str = "l.id, l.ts, l.actor_kind, l.actor_uid, l.actor_pid, l.action, l.target, l.before_hash, l.after_hash,
+     l.note, l.admin_id, a.name
+     FROM audit_log l LEFT JOIN admins a ON a.id = l.admin_id";
+
+pub(crate) fn entry_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<AuditEntry> {
     let kind: String = row.get(2)?;
     let uid: Option<u32> = row.get(3)?;
     let pid: u32 = row.get(4)?;
@@ -221,14 +226,12 @@ impl Audit<'_> {
     /// `action_prefix` (case-sensitive; `"import."` selects every import action).
     pub fn tail(&self, n: usize, action_prefix: Option<&str>) -> Result<Vec<AuditEntry>> {
         let limit = i64::try_from(n).unwrap_or(i64::MAX);
-        let mut stmt = self.store.conn.prepare(
-            "SELECT l.id, l.ts, l.actor_kind, l.actor_uid, l.actor_pid, l.action, l.target,
-                    l.before_hash, l.after_hash, l.note, l.admin_id, a.name
-             FROM audit_log l LEFT JOIN admins a ON a.id = l.admin_id
+        let mut stmt = self.store.conn.prepare(&format!(
+            "SELECT {ENTRIES}
              WHERE ?1 IS NULL OR substr(l.action, 1, length(?1)) = ?1
              ORDER BY l.id DESC
-             LIMIT ?2",
-        )?;
+             LIMIT ?2"
+        ))?;
         let mut entries = stmt
             .query_map(params![action_prefix, limit], entry_from_row)?
             .collect::<rusqlite::Result<Vec<_>>>()?;
