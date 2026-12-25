@@ -84,7 +84,7 @@ async fn refusals_log_the_address_and_nothing_typed() {
     let made_up = "code=ZQZQ-ZQZQ-ZQZQ-ZQZQ&login=Zqother&password=Zqnewword1&password2=Zqnewword1";
     assert_eq!(post(endpoint, "/code", made_up).await.status, 400);
 
-    let form = "login=Zqjoined&email=zqaddress%40example.org&password=Zqnewword1&\
+    let form = "name=Zqplayer&login=Zqjoined&email=zqaddress%40example.org&password=Zqnewword1&\
                 password2=Zqnewword1&cf-turnstile-response=human";
     let asked = browser.post("/register", form).await;
     assert_eq!(asked.header("location"), Some("/join/code"));
