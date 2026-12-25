@@ -37,7 +37,7 @@ gives general data alone.
 | `/api/v1/players?name=` | The players with a public profile whose name starts with it: at least 3 letters, and 20 players at most |
 | `/api/v1/market` | What the Marketplace asks for each item in each currency: how many are listed, the lowest and the average price of one. `item` picks an item by its path and `name` those whose name holds it |
 | `/api/v1/clubs` | The clubs with their level and number of members, the highest level first. `name` picks those whose name holds it |
-| `/api/v1/clubs/{id}` | A club, with the name and rank of each member whose profile is public |
+| `/api/v1/clubs/{id}` | A club, with its message and the name and rank of each member whose profile is public |
 | `/api/v1/winners` | The contests that ended last, with their first three |
 | `/api/v1/winners/{board}` | All winners of one of those contests, by its leaderboard |
 | `/api/v1/winners/past` | The first three of every contest that ended, the last one first |

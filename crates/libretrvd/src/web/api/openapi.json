@@ -3739,6 +3739,10 @@
             "type": "integer",
             "description": "How many members it has."
           },
+          "message": {
+            "type": "string",
+            "description": "What the club's leaders wrote for it; empty when they wrote nothing."
+          },
           "public_members": {
             "type": "array",
             "items": {

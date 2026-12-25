@@ -1264,3 +1264,46 @@ async fn without_an_api_the_site_has_no_such_pages() {
     assert_eq!(answer.status, 404);
     assert!(!answer.body.contains("data-every"));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_hidden_player_has_no_page_and_no_link() {
+    let auth = libretrvd::AuthSettings::libre(&[9; libretrv_codec::SIGNING_KEY_LEN]);
+    let harness = Harness::start_with(Options {
+        auth: Some(auth.with_api(SITE)),
+        prepare: Some(Box::new(prepare_clubs)),
+        ..Options::default()
+    })
+    .await;
+    let endpoint = harness.auth_addr();
+    let clubs = json(&get(endpoint, "/api/v1/clubs").await);
+    let club = format!("/clubs/{}", clubs["items"][0]["id"]);
+    let link = "<a href=\"/players/Newbie\">Newbie</a>";
+
+    let page = get(endpoint, "/players/newbie").await;
+    assert_eq!(page.status, 200, "{}", page.body);
+    assert!(page.body.contains("<h1>Newbie</h1>") && page.body.contains("Zq Crew"));
+    assert!(!page.body.contains("Zq Vault") && !page.body.contains("zqlogin"));
+    for path in ["/players?name=new", club.as_str()] {
+        assert!(get(endpoint, path).await.body.contains(link), "{path}");
+    }
+    let list = get(endpoint, "/clubs?name=zq").await.body;
+    assert!(list.contains("Zq Crew") && !list.contains("Zq Vault"));
+    assert_eq!(get(endpoint, "/players?name=ne").await.status, 400);
+
+    let mut browser = Browser::signed_in(endpoint, "zqlogin", "old+horse+1").await;
+    browser.submit("/privacy", "").await;
+    let nobody = get(endpoint, "/players/ZqNobody").await;
+    let hidden = get(endpoint, "/players/Newbie").await;
+    assert_eq!((hidden.status, &hidden.body), (404, &nobody.body));
+    let nobody = get(endpoint, "/players?name=zqn").await.body;
+    let hidden = get(endpoint, "/players?name=new").await.body;
+    assert_eq!(hidden.replace("\"new\"", "\"zqn\""), nobody);
+    let page = get(endpoint, &club).await.body;
+    assert!(page.contains("Zq Crew") && !page.contains("Newbie"));
+
+    let off = json!({"on": false, "parts": ["players"]});
+    let _: ApiStatus = admin(&harness, "api.set", off).await;
+    for path in ["/players", "/players/Newbie"] {
+        assert_eq!(get(endpoint, path).await.status, 404, "{path}");
+    }
+}

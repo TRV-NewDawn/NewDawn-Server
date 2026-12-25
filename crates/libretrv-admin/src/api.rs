@@ -174,7 +174,7 @@ impl ApiPart {
             }
             Self::Market => "What the Marketplace asks for each item, without who sells it",
             Self::ClubList => {
-                "The clubs, with their level and the members whose profile is public"
+                "The clubs, with their level, message and the members whose profile is public"
             }
             Self::Winners => "Who won the last contests",
             Self::Events => "The events and bonuses that are on and that come next",

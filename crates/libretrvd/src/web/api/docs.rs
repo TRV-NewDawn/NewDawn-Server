@@ -49,7 +49,7 @@ const PUBLIC: [(&str, &str); 18] = [
     ),
     (
         "/api/v1/clubs/{id}",
-        "A club, with the members whose profile is public",
+        "A club, with its message and the members whose profile is public",
     ),
     (
         "/api/v1/winners",

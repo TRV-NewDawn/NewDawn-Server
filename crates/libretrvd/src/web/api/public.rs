@@ -321,7 +321,7 @@ fn club_facts(club: &Club) -> Value {
     })
 }
 
-/// A club with the members whose profile is for anyone.
+/// A club with its message and the members whose profile is for anyone.
 async fn club(shared: &Arc<Shared>, id: &str) -> Result<Value, Response> {
     let id = id.parse().ok().map(ClubId);
     let held = {
@@ -332,7 +332,9 @@ async fn club(shared: &Arc<Shared>, id: &str) -> Result<Value, Response> {
             let members = club.members.iter();
             let members = members.filter(|(_, member)| member.rank.is_member());
             let ranks = members.map(|(&account, member)| (account, member.rank.get()));
-            (club_facts(club), ranks.collect::<Vec<_>>())
+            let mut facts = club_facts(club);
+            facts["message"] = json!(club.motd);
+            (facts, ranks.collect::<Vec<_>>())
         })
     };
     let (mut club, mut ranks) =
