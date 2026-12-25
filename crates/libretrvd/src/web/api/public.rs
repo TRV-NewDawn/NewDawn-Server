@@ -140,6 +140,21 @@ pub(super) async fn answer(
     request: &Request,
     parts: &[&str],
 ) -> Response {
+    let query = Form::parse(request.query.as_deref().unwrap_or_default().as_bytes());
+    match read(shared, api, client, parts, &query).await {
+        Ok(value) => kept(request, &value),
+        Err(refusal) => refusal,
+    }
+}
+
+/// What `/api/v1/` and `parts` say to `query`.
+pub(super) async fn read(
+    shared: &Arc<Shared>,
+    api: &Api,
+    client: IpAddr,
+    parts: &[&str],
+    query: &Form,
+) -> Result<Value, Response> {
     let needs: &[ApiPart] = match parts {
         ["status"] => &[ApiPart::Status],
         ["boards", ..] => &[ApiPart::Boards],
@@ -154,41 +169,36 @@ pub(super) async fn answer(
         _ => &[],
     };
     if !needs.iter().all(|part| shared.api_part_on(*part)) {
-        return part_off();
+        return Err(part_off());
     }
-    let query = Form::parse(request.query.as_deref().unwrap_or_default().as_bytes());
-    let read = match parts {
+    match parts {
         ["openapi.json"] => Ok(super::docs::openapi(shared)),
         ["status"] => Ok(status(shared)),
         ["scopes"] => Ok(scopes(shared)),
         ["boards"] => boards(shared, api)
             .await
             .map(|list| json!({"boards": *list})),
-        ["boards", id] => board(shared, api, &query, id).await,
-        ["market"] => market(shared, api, &query).await,
-        ["clubs"] => clubs(shared, &query),
+        ["boards", id] => board(shared, api, query, id).await,
+        ["market"] => market(shared, api, query).await,
+        ["clubs"] => clubs(shared, query),
         ["clubs", id] => club(shared, id).await,
         ["winners"] => winners(shared, api).await,
-        ["winners", id] => winners_of(shared, api, &query, id).await,
-        ["events"] => events(shared, &query).await,
+        ["winners", id] => winners_of(shared, api, query, id).await,
+        ["events"] => events(shared, query).await,
         ["players"] => {
             let taken = api
                 .searches
                 .take(client, SEARCHES_PER_MINUTE, Instant::now());
             if !taken.passed {
-                return past(taken);
+                return Err(past(taken));
             }
-            search(shared, &query).await
+            search(shared, query).await
         }
         ["players", "by-id", id] => player(shared, Who::Id(id)).await,
         ["players", "by-id", id, "boards"] => places(shared, api, Who::Id(id)).await,
         ["players", name] => player(shared, Who::Name(name)).await,
         ["players", name, "boards"] => places(shared, api, Who::Name(name)).await,
         _ => Err(not_found()),
-    };
-    match read {
-        Ok(value) => kept(request, &value),
-        Err(refusal) => refusal,
     }
 }
 

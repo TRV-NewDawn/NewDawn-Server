@@ -41,7 +41,7 @@ const JOIN_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-sr
      connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// The policy of the page that a mailed link opens, whose script posts the link's key.
-const LINK_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; \
+pub(super) const LINK_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; \
      form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// The policy of a form with the human check: its script and frame come from Cloudflare.
@@ -49,7 +49,7 @@ const CAPTCHA_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img
      script-src 'self' https://challenges.cloudflare.com; connect-src 'self'; frame-src https://challenges.cloudflare.com; \
      form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
-const HEAD: &str = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\
+pub(super) const HEAD: &str = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\
 <meta name=\"viewport\" content=\"width=device-width, initial-scale=1\"><!--head-->";
 
 /// Where [`super::looks`] puts the theme and the icon, and the server's name. Text of others is
@@ -253,6 +253,8 @@ pub(super) struct Landing<'a> {
     pub(super) playing: usize,
     /// The day, which picks the picture.
     pub(super) today: i32,
+    /// The links to the pages about the game (`open`).
+    pub(super) open: &'a str,
 }
 
 impl SignUps {
@@ -416,11 +418,12 @@ carries over from Trove, and nothing you do here changes your Trove account. Cho
 nowhere else.</dd>{mods}\
 <dt>Is this official?</dt><dd>No. It is not affiliated with or endorsed by Gamigo or Trion Worlds. Trove \
 is a trademark of its owner.</dd></dl></section></main>\
-<footer>{}{}</footer></body></html>\n",
+<footer>{}{}{}</footer></body></html>\n",
         include_str!("page.css"),
         picture.unwrap_or_default(),
         download.unwrap_or_default(),
         site_notice(ups),
+        view.open,
         source.unwrap_or_default(),
         page_links(&ups.pages),
     );
@@ -1904,7 +1907,7 @@ pub(super) fn sanction(row: &SanctionRow) -> &'static str {
 }
 
 /// `n` with its thousands apart.
-fn grouped(n: i64) -> String {
+pub(super) fn grouped(n: i64) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (at, digit) in digits.chars().enumerate() {
@@ -1917,7 +1920,7 @@ fn grouped(n: i64) -> String {
 }
 
 /// `at` as a time beside `now`, its UTC date on hover.
-fn when(at: OffsetDateTime, now: OffsetDateTime) -> String {
+pub(super) fn when(at: OffsetDateTime, now: OffsetDateTime) -> String {
     let relative = if at > now {
         format!("in {}", span(at - now))
     } else if now - at < Duration::MINUTE {
@@ -1938,7 +1941,7 @@ fn when(at: OffsetDateTime, now: OffsetDateTime) -> String {
 }
 
 /// `long` in its largest unit, to the nearest.
-fn span(long: Duration) -> String {
+pub(super) fn span(long: Duration) -> String {
     const HOUR: i64 = 60;
     const DAY: i64 = 24 * HOUR;
     let minutes = long.whole_minutes();

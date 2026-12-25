@@ -25,6 +25,7 @@ use tokio::time::Instant;
 pub(crate) use usage::{Usage, days_shown, serve as serve_usage};
 
 use super::Web;
+use super::form::Form;
 use crate::net::{Counted, PerAddress, Taken};
 use crate::server::Shared;
 
@@ -169,6 +170,24 @@ pub(super) async fn route(
     Some(answer)
 }
 
+/// What the public address `/api/v1/` and `parts` says to `query`, for the site's own pages.
+pub(super) async fn read(
+    shared: &Arc<Shared>,
+    web: &Web,
+    client: IpAddr,
+    parts: &[&str],
+    query: &Form,
+) -> Result<Value, Response> {
+    if !shared.api_on() {
+        return Err(part_off());
+    }
+    let turn = tokio::time::timeout(TURN_WAIT, web.api.turns.acquire()).await;
+    let Ok(Ok(_turn)) = turn else {
+        return Err(busy());
+    };
+    public::read(shared, &web.api, client, parts, query).await
+}
+
 fn preflight() -> Response {
     Response::new(204, "text/plain; charset=utf-8", "")
         .with_header("Access-Control-Allow-Methods", "GET, POST")
@@ -250,7 +269,7 @@ fn too_many() -> Response {
 }
 
 /// The refusal of a request past the limit that `taken` tells of.
-fn past(taken: Taken) -> Response {
+pub(super) fn past(taken: Taken) -> Response {
     let wait = seconds(taken.next);
     let why = format!("too many requests; wait {wait} seconds");
     told(

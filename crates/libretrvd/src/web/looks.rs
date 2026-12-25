@@ -19,8 +19,8 @@ const NONE: &str = "none";
 const YEAR_S: u32 = 31_536_000;
 
 /// The pages that ask for a theme.
-const ASKS: [&str; 7] = [
-    "/", "/signin", "/join", "/forgot", "/rules", "/privacy", "/terms",
+const ASKS: [&str; 8] = [
+    "/", "/signin", "/join", "/forgot", "/rules", "/privacy", "/terms", "/events",
 ];
 
 /// What falls over the board.

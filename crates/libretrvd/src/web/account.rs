@@ -139,6 +139,7 @@ pub(super) async fn front(shared: &Shared, request: &Request, landing: bool) -> 
                 files: (shared.launcher.as_ref()).is_some_and(super::launcher::Details::has_files),
                 playing: shared.registry.summaries().len(),
                 today: OffsetDateTime::now_utc().to_julian_day(),
+                open: &super::open::nav(shared, None),
             }),
             notice => page::sign_in_page(&sign_ups(shared), &notice),
         },

@@ -12,6 +12,7 @@ mod join;
 pub(crate) mod launcher;
 mod launcher_account;
 mod looks;
+mod open;
 mod page;
 pub(crate) mod pages;
 pub(crate) mod proofs;
@@ -70,6 +71,8 @@ struct Web {
     forgot: PerAddress,
     /// Names asked about on the sign-up form.
     asked: PerAddress,
+    /// The pages of `open`.
+    pages: PerAddress,
     hashing: Semaphore,
     api: api::Api,
 }
@@ -82,6 +85,7 @@ pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
         sign_ups: PerAddress::new(Duration::from_secs(3600), SIGN_UPS_PER_HOUR),
         forgot: PerAddress::new(Duration::from_secs(3600), forgot::ASKED_PER_HOUR),
         asked: PerAddress::new(Duration::from_secs(60), free::ASKED_PER_MINUTE),
+        pages: PerAddress::new(Duration::from_secs(60), open::PER_MINUTE),
         hashing: Semaphore::new(HASHING),
         api: api::Api::default(),
     });
@@ -166,6 +170,9 @@ fn client_address(peer: IpAddr, request: &Request, trusted: &[IpNet]) -> IpAddr 
 
 async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Request) -> Response {
     if let Some(answer) = api::route(shared, web, client, request).await {
+        return answer;
+    }
+    if let Some(answer) = open::route(shared, web, client, request).await {
         return answer;
     }
     let page = shared.web_page();

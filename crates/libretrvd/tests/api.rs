@@ -1213,3 +1213,31 @@ async fn the_feed_is_one_apps_and_names_no_hidden_player() {
     let read = json(&ask("zqbot", &format!("?after={}", read["next"])).await);
     assert_eq!(read["events"], json!([]));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_sites_pages_follow_the_apis_switches() {
+    let harness = server(true).await;
+    let endpoint = harness.auth_addr();
+    let front = get(endpoint, "/").await;
+    let events = get(endpoint, "/events").await;
+    assert_eq!(events.status, 200);
+    assert!(events.body.contains("data-every=\"86400000\""));
+    let policy = events.header("content-security-policy").unwrap();
+    assert!(policy.contains("script-src 'self'") && !policy.contains("script-src 'unsafe"));
+    for page in [&front, &events] {
+        assert!(page.body.contains("href=\"/events\""));
+    }
+    assert_eq!(get(endpoint, "/events?page=0").await.status, 400);
+    assert_eq!(get(endpoint, "/events/x").await.status, 404);
+    assert_eq!(get(endpoint, "/times.js").await.status, 200);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_an_api_the_site_has_no_such_pages() {
+    let harness = server(false).await;
+    let endpoint = harness.auth_addr();
+    assert!(!get(endpoint, "/").await.body.contains("href=\"/events\""));
+    let answer = get(endpoint, "/events").await;
+    assert_eq!(answer.status, 404);
+    assert!(!answer.body.contains("data-every"));
+}

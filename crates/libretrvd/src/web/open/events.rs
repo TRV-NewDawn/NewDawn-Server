@@ -1,0 +1,185 @@
+//! `/events`: when the day and the week start again, what is on and what comes next.
+
+use libretrv_admin::http::Response;
+use libretrv_world::crafting::next_reset;
+use serde_json::Value;
+use time::OffsetDateTime;
+
+use super::{Ask, Page, moment, pager, text, time_in};
+use crate::web::page::{escape, span, when};
+
+/// How many days ahead the page looks.
+const DAYS: usize = 60;
+const PER_PAGE: usize = 50;
+
+pub(super) async fn page(ask: &Ask<'_>) -> Result<Page, Response> {
+    let query = format!("days={DAYS}&per_page={PER_PAGE}&page={}", ask.page()?);
+    let found = ask.read(&["events"], &query).await?;
+    Ok(view(&found, OffsetDateTime::now_utc()))
+}
+
+pub(super) fn view(found: &Value, now: OffsetDateTime) -> Page {
+    let none = Vec::new();
+    let events = found["items"].as_array().unwrap_or(&none);
+    let (on, next): (Vec<&Value>, Vec<&Value>) =
+        events.iter().partition(|event| event["on"] == true);
+    let first = found["page"] == 1;
+    let list = |heading: &str, events: &[&Value], nothing: &str| {
+        let items: String = events.iter().map(|event| entry(event, now)).collect();
+        match (items.is_empty(), nothing) {
+            (true, "") => String::new(),
+            (true, nothing) => format!("<section><h2>{heading}</h2><p>{nothing}</p></section>"),
+            _ => format!("<section><h2>{heading}</h2><ul class=\"events\">{items}</ul></section>"),
+        }
+    };
+    let main = format!(
+        "{}{}{}{}",
+        if first { resets(now) } else { String::new() },
+        list(
+            "On now",
+            &on,
+            if first {
+                "Nothing is on right now."
+            } else {
+                ""
+            }
+        ),
+        list(
+            "Coming up",
+            &next,
+            &format!("Nothing else starts in the next {DAYS} days."),
+        ),
+        pager("/events?page=", found),
+    );
+    Page {
+        title: "Events".to_owned(),
+        lead: format!("What is on in the game now and in the next {DAYS} days."),
+        main,
+    }
+}
+
+/// The next daily and weekly reset, which `times.js` counts down to.
+fn resets(now: OffsetDateTime) -> String {
+    let reset = |kind: i64, every: i64, name: &str, what: &str| {
+        let next = next_reset(kind, now.unix_timestamp() * 1000)?;
+        let next = OffsetDateTime::from_unix_timestamp(next.div_euclid(1000)).ok()?;
+        let at = moment(next);
+        let machine = next
+            .format(&time::format_description::well_known::Rfc3339)
+            .ok()?;
+        Some(format!(
+            "<li class=\"reset\"><h3>{name}</h3>\
+<p><time class=\"left\" datetime=\"{machine}\" data-every=\"{every}\">in {}</time></p>\
+<p>{at}</p><p>{what}</p></li>",
+            span(next - now)
+        ))
+    };
+    let day = 86_400_000;
+    let resets = [
+        reset(1, day, "Daily reset", "The daily leaderboards start again."),
+        reset(
+            2,
+            7 * day,
+            "Weekly reset",
+            "The weekly leaderboards start again.",
+        ),
+    ];
+    format!(
+        "<section><h2>Next reset</h2><ul class=\"resets\">{}</ul><p class=\"hint zone\">Times are in UTC.</p></section>",
+        resets.into_iter().flatten().collect::<String>()
+    )
+}
+
+fn entry(event: &Value, now: OffsetDateTime) -> String {
+    let kind = event["kind"].as_str().unwrap_or_default();
+    let label = match kind {
+        "season" => "Season",
+        "event" => "Event",
+        "bonus" => "Bonus",
+        "visit" => "Merchant",
+        "sale" => "Sale",
+        other => other,
+    };
+    let key = event["key"].as_str().unwrap_or_default();
+    let name = match (event["name"].as_str(), kind) {
+        (Some(name), _) => escape(name),
+        (None, "season") => format!("{} season", spoken(key)),
+        (None, _) => spoken(key),
+    };
+    let on = event["on"] == true;
+    let (starts, ends) = (time_in(&event["starts_at"]), time_in(&event["ends_at"]));
+    let times = match (starts, ends) {
+        (Some(_), Some(ends)) if on => format!("Ends {}, {}", when(ends, now), moment(ends)),
+        (Some(starts), Some(ends)) => format!(
+            "Starts {}, {}, and ends {}",
+            when(starts, now),
+            moment(starts),
+            moment(ends)
+        ),
+        _ => "Has no set end".to_owned(),
+    };
+    let percent = event["percent"].as_u64();
+    let percent = percent.map(|percent| format!("<p>{percent}% off.</p>"));
+    let description = match event["description"].as_str() {
+        Some(_) => format!("<p>{}</p>", text(&event["description"])),
+        None => String::new(),
+    };
+    format!(
+        "<li><h3>{name}</h3><p class=\"kind\">{}</p>{description}{}<p class=\"hint\">{times}</p></li>",
+        escape(label),
+        percent.unwrap_or_default()
+    )
+}
+
+/// A key of the calendar as words.
+fn spoken(key: &str) -> String {
+    let words = key.replace('_', " ");
+    let mut chars = words.chars();
+    let first = chars.next().map(|c| c.to_ascii_uppercase());
+    escape(&first.into_iter().chain(chars).collect::<String>())
+}
+
+#[cfg(test)]
+mod tests {
+    use serde_json::json;
+    use time::macros::datetime;
+
+    use super::*;
+
+    #[test]
+    fn events_read_as_on_or_coming() {
+        let event = |kind: &str, key: &str, on: bool, window: Option<(&str, &str)>| {
+            json!({
+                "kind": kind, "key": key, "name": null, "description": null, "percent": null, "on": on,
+                "starts_at": window.map(|(start, _)| start), "ends_at": window.map(|(_, end)| end),
+            })
+        };
+        let mut sale = event(
+            "sale",
+            "block_friday",
+            false,
+            Some(("2026-11-27T11:00:00Z", "2026-12-01T11:00:00Z")),
+        );
+        sale["percent"] = json!(70);
+        let mut named = event("bonus", "bonus_xp", true, None);
+        named["name"] = json!("Double <XP>");
+        let season = ("2026-09-01T11:00:00Z", "2026-12-01T11:00:00Z");
+        let items = [named, event("season", "fall", true, Some(season)), sale];
+        let found = json!({"page": 1, "per_page": 50, "total": 3, "items": items});
+        let page = view(&found, datetime!(2026-11-25 10:00 UTC));
+        for part in [
+            "<h3>Double &lt;XP&gt;</h3>",
+            "Has no set end",
+            "<h3>Fall season</h3>",
+            "<h3>Block friday</h3><p class=\"kind\">Sale</p><p>70% off.</p>",
+            "datetime=\"2026-11-25T11:00:00Z\" data-every=\"86400000\">in 1 hour</time>",
+            "datetime=\"2026-11-30T11:00:00Z\" data-every=\"604800000\">in 5 days</time>",
+            "<time class=\"at\" datetime=\"2026-11-27T11:00:00Z\">27 November 2026, 11:00 UTC</time>",
+        ] {
+            assert!(page.main.contains(part), "{part} in {}", page.main);
+        }
+        let (on, next) = page.main.split_once("Coming up").unwrap();
+        assert!(on.contains("Fall season") && !on.contains("Block friday"));
+        assert!(next.contains("Block friday"));
+    }
+}
