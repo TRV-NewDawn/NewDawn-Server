@@ -516,6 +516,19 @@ async fn changes_leave_an_audit_entry() {
         ("server.notice", json!({}), "server", "cleared"),
         ("site.theme", json!({"theme": "winter"}), "server", "set"),
         (
+            "site.discord_app",
+            json!({"app": "123456789012345678"}),
+            "server",
+            "set",
+        ),
+        (
+            "mods.ban",
+            json!({"name": "Walls", "path": "ui/a.swf"}),
+            "server",
+            "Walls",
+        ),
+        ("mods.allow", json!({"number": 1}), "server", "Walls"),
+        (
             "site.page_set",
             json!({"page": "rules", "text": "hello"}),
             "server",

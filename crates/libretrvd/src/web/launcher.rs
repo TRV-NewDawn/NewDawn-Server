@@ -78,6 +78,11 @@ pub(super) fn details(shared: &Shared) -> Response {
     };
     answer["account"] = true.into();
     let site = shared.moderation.site();
+    if !site.banned_mods.is_empty()
+        && let Ok(banned) = serde_json::to_value(&*site.banned_mods)
+    {
+        answer["banned_mods"] = banned;
+    }
     let joins = shared.web_joins() && shared.sign_up_rules().admission().invites;
     let join = joins.then(|| format!("{}/join", details.login));
     for (name, value) in [
@@ -85,6 +90,7 @@ pub(super) fn details(shared: &Shared) -> Response {
         ("banner", site.banner),
         ("banner_link", site.banner_link),
         ("sign_up", join),
+        ("discord_app", site.discord_app),
         ("theme", Some(super::looks::theme(shared).to_owned())),
     ] {
         if let Some(value) = value {

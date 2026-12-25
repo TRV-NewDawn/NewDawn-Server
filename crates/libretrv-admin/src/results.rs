@@ -2647,6 +2647,35 @@ pub struct ShutdownInfo {
     pub restart: bool,
 }
 
+/// Result of `mods.banned`, `mods.ban` and `mods.allow`: what the launcher keeps out of the game,
+/// the oldest ban first.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BannedMods {
+    /// The bans.
+    pub mods: Vec<BannedMod>,
+}
+
+/// A banned mod, as `launcher.json` tells it too. It fits a mod that has all it names.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BannedMod {
+    /// Its number in the list.
+    pub number: u32,
+    /// What players read it is.
+    pub name: String,
+    /// Why, for players.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub why: Option<String>,
+    /// Its id on the Mods hub, `owner/name`.
+    #[serde(default, rename = "mod", skip_serializing_if = "Option::is_none")]
+    pub id: Option<String>,
+    /// The SHA-256 of a whole mod file or of a file inside one, in small hexadecimal.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sha256: Option<String>,
+    /// The game's file that a file inside it replaces.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub path: Option<String>,
+}
+
 /// Result of `site.pages` and `site.page_set`: the texts of the account site's pages, `None` for
 /// one that is not shown.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -2680,6 +2709,9 @@ pub struct ServerState {
     /// running event and the season.
     #[serde(default)]
     pub theme: Option<String>,
+    /// The Discord application under whose name players may show that they play here.
+    #[serde(default)]
+    pub discord_app: Option<String>,
     /// The countdown, when one runs.
     pub shutdown: Option<ShutdownInfo>,
     /// Why the last backup failed, when it did.

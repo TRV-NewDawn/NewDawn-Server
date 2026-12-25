@@ -2559,6 +2559,31 @@ pub(crate) fn announced(
     writeln!(out, "the line went to {} player(s)", announced.players)
 }
 
+/// `server banned-mods`, `ban-mod` and `allow-mod`.
+pub(crate) fn banned_mods(
+    out: &mut dyn Write,
+    banned: &libretrv_admin::results::BannedMods,
+) -> io::Result<()> {
+    if banned.mods.is_empty() {
+        return writeln!(out, "no mod is banned");
+    }
+    for one in &banned.mods {
+        write!(out, "#{} {}", one.number, clean(&one.name))?;
+        for (what, value) in [
+            ("mod", &one.id),
+            ("sha256", &one.sha256),
+            ("path", &one.path),
+            ("why", &one.why),
+        ] {
+            if let Some(value) = value {
+                write!(out, "  {what}: {}", clean(value))?;
+            }
+        }
+        writeln!(out)?;
+    }
+    Ok(())
+}
+
 /// `server pages` and `page`.
 pub(crate) fn site_pages(
     out: &mut dyn Write,
@@ -2606,6 +2631,9 @@ pub(crate) fn server_state(
     }
     if let Some(theme) = &state.theme {
         writeln!(out, "theme: {}", clean(theme))?;
+    }
+    if let Some(app) = &state.discord_app {
+        writeln!(out, "Discord application: {}", clean(app))?;
     }
     if let Some(banner) = &state.banner {
         writeln!(out, "launcher banner: {}", clean(banner))?;

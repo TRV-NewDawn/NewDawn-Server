@@ -1179,6 +1179,10 @@ impl ServerBuilder {
                     banner: site(libretrv_store::SiteSetting::Banner)?,
                     banner_link: site(libretrv_store::SiteSetting::BannerLink)?,
                     theme: site(libretrv_store::SiteSetting::Theme)?,
+                    discord_app: site(libretrv_store::SiteSetting::DiscordApp)?,
+                    banned_mods: Arc::new(crate::admin::mods::read(site(
+                        libretrv_store::SiteSetting::BannedMods,
+                    )?)),
                     pages,
                 };
                 Ok::<_, StoreError>((locked.is_some(), motd, site, web_setup))

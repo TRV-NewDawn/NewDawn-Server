@@ -1,6 +1,6 @@
-// The account web page's rules, privacy and terms.
+// The account web page's rules, privacy and terms, and what the launcher is told about mods and Discord.
 
-import { can, el, form, load, quick, read, refresh, section } from './ui.js';
+import { can, el, form, load, quick, read, refresh, section, table } from './ui.js';
 
 const PAGE_MAX = 15000;
 const PAGES = [
@@ -26,6 +26,52 @@ export function sitePages() {
   return can('site.pages') && can('site.page_set') ? section({ title: 'Rules, privacy and terms', text: 'Pages of the account web page, linked at its foot and where players sign up. A page without text is not shown.' }, load(() => read('site.pages'), editor)) : null;
 }
 
+function banned({ mods }) {
+  return el('div', { class: 'described' },
+    table({
+      rows: mods, none: 'No mod is banned.',
+      columns: [
+        { title: 'Mod', main: true, value: (m) => m.name },
+        { title: 'Known by', value: (m) => [m.mod, m.path, m.sha256 && `SHA-256 ${m.sha256.slice(0, 12)}`].filter(Boolean).join(', ') },
+        { title: 'Why', value: (m) => m.why || 'Not said' },
+      ],
+      buttons: can('mods.allow') ? (m) => quick({ title: 'Allow', method: 'mods.allow', fixed: { number: m.number }, done: () => `${m.name} is allowed again.`, then: refresh }) : undefined,
+    }),
+    can('mods.ban') ? el('details', { class: 'more' }, el('summary', {}, 'Ban a mod'),
+      form({
+        title: 'Ban a mod', method: 'mods.ban', submit: 'Ban',
+        fields: [
+          { name: 'name', label: 'Name', max: 60, help: 'Players read it in the launcher.' },
+          { name: 'why', label: 'Why', max: 120, optional: true, help: 'Players read this too.' },
+          { name: 'mod', label: 'Mods hub id', max: 255, optional: true, help: 'owner/name, as in its address on the Mods hub.' },
+          { name: 'path', label: 'File it replaces', max: 255, optional: true, help: 'Bans every mod that has a file at this path in the game.' },
+          { name: 'sha256', label: 'SHA-256', max: 64, optional: true, help: 'Of the whole mod file, or of one file inside it, so that a renamed or repacked mod is still caught.' },
+        ],
+        done: () => 'The launcher keeps it out from its next look at the server.', then: refresh,
+      }),
+      el('p', { class: 'hint' }, 'Fill in at least one of the last three. A mod has to fit all that you fill in.')) : null);
+}
+
+export function bannedMods() {
+  return can('mods.banned') ? section({ title: 'Banned mods', text: 'The launcher turns these mods off before the game starts and tells the player why.' }, load(() => read('mods.banned'), banned)) : null;
+}
+
+function discord({ discord_app: app }) {
+  return el('div', { class: 'described' },
+    form({
+      title: 'Save the application', method: 'site.discord_app', submit: 'Save',
+      fields: [{ name: 'app', label: 'Application id', value: app || undefined, max: 20, help: '15 to 20 digits, from the Discord Developer Portal.' }],
+      done: () => 'Players can turn it on in the launcher now.', then: refresh,
+      extra: app ? quick({ title: 'Take it away', method: 'site.discord_app', fixed: {}, done: () => 'The launcher offers no Discord status now.', then: refresh }) : null,
+    }));
+}
+
+export function discordApp() {
+  return can('site.discord_app') && can('server.state') ? section({ title: 'Discord status', text: 'With this, players can choose in the launcher to show on Discord that they play here.' }, load(() => read('server.state'), discord)) : null;
+}
+
 export const pagePlaces = [
+  { title: 'Banned mods', words: 'mod tmod tpack file hash cheat block launcher', href: '#/access', method: 'mods.ban' },
+  { title: 'Discord status', words: 'rich presence application launcher', href: '#/access', method: 'site.discord_app' },
   { title: 'Rules, privacy and terms', words: 'legal policy conduct gdpr text page website footer', href: '#/access', method: 'site.page_set' },
 ];

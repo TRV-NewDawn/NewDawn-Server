@@ -26,6 +26,7 @@ use crate::protocol;
 use crate::server::Shared;
 use crate::sessions::Session;
 use crate::web::pages::SitePages;
+use libretrv_admin::results::BannedMod;
 
 /// The official countdown before an update: the seconds left at each line and its key. The
 /// game's language file holds them and the client doesn't, so the server sends them. The
@@ -98,6 +99,8 @@ pub(crate) struct Site {
     pub(crate) banner: Option<String>,
     pub(crate) banner_link: Option<String>,
     pub(crate) theme: Option<String>,
+    pub(crate) discord_app: Option<String>,
+    pub(crate) banned_mods: Arc<Vec<BannedMod>>,
     pub(crate) pages: SitePages,
 }
 

@@ -369,6 +369,40 @@ pub enum ServerCommand {
         #[arg(long, conflicts_with = "theme")]
         auto: bool,
     },
+    /// Set the Discord application that players may show they play here under, or clear it.
+    DiscordApp {
+        /// Its id, 15 to 20 digits; leave it out with --clear.
+        #[arg(required_unless_present = "clear")]
+        app: Option<String>,
+        /// Clear it.
+        #[arg(long, conflicts_with = "app")]
+        clear: bool,
+    },
+    /// Show the mods that the launcher keeps out of the game.
+    BannedMods,
+    /// Ban a mod, or a file inside any mod. It fits a mod that has all that you name.
+    #[command(group = clap::ArgGroup::new("what").required(true).multiple(true))]
+    BanMod {
+        /// What players read it is.
+        name: String,
+        /// Why, for players.
+        #[arg(long)]
+        why: Option<String>,
+        /// Its id on the Mods hub, owner/name.
+        #[arg(long = "mod", value_name = "ID", group = "what")]
+        id: Option<String>,
+        /// The SHA-256 of the mod's file, or of what a file inside a mod holds.
+        #[arg(long, group = "what")]
+        sha256: Option<String>,
+        /// The game's file that a file inside a mod replaces.
+        #[arg(long, group = "what")]
+        path: Option<String>,
+    },
+    /// Take a ban off that list.
+    AllowMod {
+        /// Its number in the list.
+        number: u32,
+    },
     /// Set the picture that the launcher shows, or clear it.
     Banner {
         /// The picture's https:// address; leave it out with --clear.

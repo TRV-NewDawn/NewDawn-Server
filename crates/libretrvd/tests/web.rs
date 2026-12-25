@@ -2379,6 +2379,59 @@ async fn launcher_page_downloads_the_data() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_launcher_hears_of_banned_mods() {
+    use libretrv_admin::Request;
+    use libretrv_admin::results::BannedMods;
+    use serde_json::{Value, json};
+
+    let harness = with_newbie().await;
+    let ask = async |method: &str, params: Value| {
+        let request = Request::from_method_params(method, Some(params)).unwrap();
+        let answer: Result<BannedMods, _> = harness.admin().await.call_as(&request).await;
+        answer.map(|banned| banned.mods)
+    };
+    let hash = "AB".repeat(32);
+    let one = json!({"name": " Walls ", "why": "", "sha256": hash, "path": "ui\\a.swf"});
+    let list = ask("mods.ban", one.clone()).await.unwrap();
+    assert_eq!((list[0].number, list[0].name.as_str()), (1, "Walls"));
+    assert_eq!(
+        (list[0].sha256.as_deref(), list[0].path.as_deref()),
+        (Some(&*hash.to_lowercase()), Some("ui/a.swf"))
+    );
+    assert_eq!(list[0].why, None);
+    for wrong in [
+        one,
+        json!({"name": "x"}),
+        json!({"name": "", "path": "a"}),
+        json!({"name": "x", "sha256": "ab"}),
+        json!({"name": "x", "mod": "no-owner"}),
+        json!({"name": "x", "mod": "a/b/c"}),
+    ] {
+        assert!(ask("mods.ban", wrong.clone()).await.is_err(), "{wrong}");
+    }
+    let list = ask("mods.ban", json!({"name": "Hat", "mod": "amy/hat"})).await;
+    assert_eq!(list.unwrap().len(), 2);
+    assert!(ask("mods.allow", json!({"number": 9})).await.is_err());
+    let list = ask("mods.allow", json!({"number": 1})).await.unwrap();
+    assert_eq!((list.len(), list[0].number), (1, 2));
+
+    let kept = Store::open(&harness.db_path).unwrap();
+    let mut kept = kept;
+    let setting = libretrv_store::SiteSetting::BannedMods;
+    let json = kept.moderation().site_setting(setting).unwrap().unwrap();
+    assert_eq!(
+        serde_json::from_str::<Value>(&json).unwrap(),
+        json!([{"number": 2, "name": "Hat", "mod": "amy/hat"}])
+    );
+    assert!(
+        ask("mods.allow", json!({"number": 2}))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_pages_wear_a_theme() {
     use libretrv_admin::Request;
     use libretrv_admin::results::ServerState;
