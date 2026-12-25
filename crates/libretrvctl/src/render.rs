@@ -2623,6 +2623,38 @@ pub(crate) fn reclaimed(
     Ok(())
 }
 
+/// `auth signups`.
+pub(crate) fn sign_ups(
+    out: &mut dyn Write,
+    numbers: &libretrv_admin::results::SignupNumbers,
+) -> io::Result<()> {
+    let mut table = Table::new([
+        "WEEK FROM",
+        "STARTED",
+        "CODE TYPED",
+        "JOINED",
+        "PLAYED",
+        "STAYED",
+    ])
+    .right_aligned(&[1, 2, 3, 4, 5]);
+    for week in &numbers.weeks {
+        table.row([
+            week.from.clone(),
+            week.started.to_string(),
+            week.proven.to_string(),
+            week.joined.to_string(),
+            week.played.to_string(),
+            or_dash(week.stayed),
+        ]);
+    }
+    table.write(out)?;
+    writeln!(
+        out,
+        "started and typed codes are counted since {}",
+        numbers.counted_since.as_deref().unwrap_or("the first one")
+    )
+}
+
 /// `account about`.
 pub(crate) fn about(
     out: &mut dyn Write,

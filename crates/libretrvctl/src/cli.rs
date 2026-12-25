@@ -1661,6 +1661,8 @@ pub enum RedeemCommand {
 pub enum AuthCommand {
     /// Show the auth mode, the sign-up rules in force, the key exchange and the counts.
     Status,
+    /// Show how many people signed up in each of the last weeks, and how far they came.
+    Signups,
     /// Switch sign-up to open, by invite or off, and approval of each sign-up on or off; the
     /// switch is kept over trvd.yaml's auth.signup and auth.approval. trvd's web page follows it at
     /// once.

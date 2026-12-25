@@ -703,6 +703,7 @@ fn plan(command: Command) -> Result<Plan, Failure> {
             Request::AuthRevoke(AccountParams { account })
         }
         Command::Auth(AuthCommand::Status) => Request::AuthStatus,
+        Command::Auth(AuthCommand::Signups) => Request::SignupsNumbers,
         Command::Auth(AuthCommand::Mail(verb)) => return mail_plan(verb),
         Command::Auth(AuthCommand::Captcha(CaptchaCommand::Set { site_key })) => {
             let request = Request::CaptchaSet(libretrv_admin::CaptchaSetParams {
@@ -2050,6 +2051,7 @@ fn print_result(
         | Request::ServerShutdown(_)
         | Request::ServerState => show(out, err, value, render::server_state),
         Request::ServerBackup => show(out, err, value, render::backup),
+        Request::SignupsNumbers => show(out, err, value, render::sign_ups),
         Request::AccountAbout(_) => show(out, err, value, render::about),
         Request::ServerHealth(_) => show(out, err, value, render::health),
         Request::BackupsList => show(out, err, value, render::backups),

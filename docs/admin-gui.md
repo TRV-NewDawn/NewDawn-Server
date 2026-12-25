@@ -102,7 +102,7 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | | Build | `world.areas`, `world.protect`, `world.unprotect`, `world.place_object`, `world.dungeons`, `world.dungeon_place`, `world.zone`, `world.reset`, `world.regen` |
 | | Creatures | `mob.spawn`, `mob.titan`, `mob.kill`, `mob.despawn`, beside someone who is there |
 | Clubs | | `club.list`, `club.detached`, `club.restore`, `club.purge`; on a club's own page `club.show` and `club.disband` |
-| Access | Sign-ups | `auth.status`, `auth.signup`, `account.pending`, `account.allow_pending`; the setup of sign-up on the account web page: `mail.set`, `mail.test`, `mail.confirm`, `captcha.set`; `auth.two_factor` (whether players may set up 2FA) |
+| Access | Sign-ups | `auth.status`, `auth.signup`, `account.pending`, `account.allow_pending`; the setup of sign-up on the account web page: `mail.set`, `mail.test`, `mail.confirm`, `captcha.set`; `auth.two_factor` (whether players may set up 2FA); `signups.numbers`, by week |
 | | Codes | `invite.list`, `invite.create` (the code shown once; an inviter counts its sign-ups as referrals), `invite.revoke` (setup and redeem codes too), `redeem.create` (a code whose claim each of N players redeems once with `/redeem`) |
 | | Blocked addresses | `access.denied`, `access.deny`, `access.undeny` |
 | | Logins | `auth.sessions` (live tickets), `auth.revoke`, `account.allow` |

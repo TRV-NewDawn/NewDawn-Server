@@ -192,7 +192,8 @@ function access() {
   return frame('', 'Who gets into the server, and how.', load(get, (rows) => {
     const queue = rows && section({ title: 'Waiting to be let in' }, waiting(rows));
     const first = rows && rows.length > 0;
-    return el('div', { class: 'page' }, first ? queue : null, settings(), first ? null : queue, now());
+    return el('div', { class: 'page' }, first ? queue : null, settings(), first ? null : queue, now(),
+      can('signups.numbers') ? section({ title: 'Sign-ups by week' }, load(() => read('signups.numbers'), numbers, { lines: 5 })) : null);
   }));
 }
 
@@ -201,6 +202,23 @@ function settings() {
     section({ title: 'Who can sign up' }, load(() => read('auth.status'), signup, { lines: 5 })),
     can('server.notice') && can('server.state') ? section({ title: 'Notice for everyone who signs in or signs up', text: 'It stands at the top of the account web page before the forms, and in the launcher.' }, load(() => read('server.state'), siteNotice)) : null,
     can('server.banner') && can('server.state') ? section({ title: 'Banner in the launcher', text: 'The picture at the top of the launcher.' }, load(() => read('server.state'), banner)) : null,
+  ];
+}
+
+function numbers({ counted_since: since, weeks }) {
+  return [
+    table({
+      rows: weeks, none: 'Nothing yet.',
+      columns: [
+        { title: 'Week from', main: true, value: (w) => new Date(`${w.from}T12:00:00Z`).toLocaleDateString(undefined, { day: 'numeric', month: 'long', timeZone: 'UTC' }), raw: (w) => w.from },
+        { title: 'Asked for a code', end: true, value: (w) => number(w.started) },
+        { title: 'Typed it', end: true, value: (w) => number(w.proven) },
+        { title: 'New logins', end: true, value: (w) => number(w.joined) },
+        { title: 'Came into the game', end: true, value: (w) => number(w.played) },
+        { title: 'Played a week later', end: true, value: (w) => (w.stayed === null ? 'too early' : number(w.stayed)), raw: (w) => w.stayed },
+      ],
+    }),
+    el('p', { class: 'hint' }, `${since ? `Codes are counted since ${since}.` : 'No code was mailed since they are counted.'} New logins count those made in the game too.`),
   ];
 }
 
@@ -547,6 +565,7 @@ export const places = [
   { title: 'Notice on the account page', words: 'banner warning message login sign up test phase wipe', href: '#/access', method: 'server.notice' },
   { title: 'Banner in the launcher', words: 'picture image launcher news', href: '#/access', method: 'server.banner' },
   { title: 'Let in a waiting player', words: 'approve pending allow queue sign-up', href: '#/access', method: 'account.allow_pending' },
+  { title: 'Sign-ups by week', words: 'numbers statistics funnel new players stay retention', href: '#/access', method: 'signups.numbers' },
   { title: 'Make an invite', words: 'invite code new player sign up friend referral', href: '#/access/codes', method: 'invite.create' },
   { title: 'Make a redeem code', words: 'gift code promo coupon claim items', href: '#/access/codes', method: 'redeem.create' },
   { title: 'Codes and revoking them', words: 'invite list setup reset redeem revoke cancel', href: '#/access/codes', method: 'invite.list' },

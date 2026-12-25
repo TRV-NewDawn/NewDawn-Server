@@ -2862,6 +2862,33 @@ pub struct AboutAccount {
     pub launcher_used_at: Option<Timestamp>,
 }
 
+/// Seven days of sign-ups.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignupWeek {
+    /// Its first day (UTC), as `2026-01-31`.
+    pub from: String,
+    /// Codes mailed to people who filled in the web page's form.
+    pub started: u32,
+    /// Those that were typed back.
+    pub proven: u32,
+    /// Accounts made with a login of their own, on the page or in the game.
+    pub joined: u32,
+    /// Those of them that came into the game.
+    pub played: u32,
+    /// Those of them that logged in seven days or more after they joined; `None` while the week is
+    /// too young to say.
+    pub stayed: Option<u32>,
+}
+
+/// Result of `signups.numbers`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SignupNumbers {
+    /// The day of the first mailed code counted; `None` while there is none.
+    pub counted_since: Option<String>,
+    /// The weeks, the one that ends today first.
+    pub weeks: Vec<SignupWeek>,
+}
+
 /// Result of `admin.role`: what the connection may do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoleInfo {

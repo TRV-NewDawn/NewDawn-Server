@@ -1,4 +1,5 @@
--- Schema version 57: the people who administer the server, and who made each ban, mute and trade block.
+-- Schema version 57: the people who administer the server, who made each ban, mute and trade block, and how many
+-- sign-ups came how far.
 
 -- Who may act through the admin panel. `login` is the name its proxy signs them in under, `name` the one the audit
 -- log and the panel show. Someone removed keeps the row, so that what they did keeps their name.
@@ -38,3 +39,12 @@ UPDATE sanctions SET author = (
       AND a.action IN ('account.ban', 'account.mute', 'account.trade_block', 'session.kick')
       AND (a.note = 'sanction ' || sanctions.id OR a.note LIKE 'sanction ' || sanctions.id || ';%')
     LIMIT 1);
+
+-- How many sign-ups on the web page came how far, by day (UTC): a code mailed, and that code typed back. Numbers
+-- alone, nothing of who it was.
+CREATE TABLE sign_up_counts (
+    day   TEXT    NOT NULL,
+    step  TEXT    NOT NULL CHECK (step IN ('started', 'proven')),
+    count INTEGER NOT NULL CHECK (count > 0),
+    PRIMARY KEY (day, step)
+) STRICT, WITHOUT ROWID;

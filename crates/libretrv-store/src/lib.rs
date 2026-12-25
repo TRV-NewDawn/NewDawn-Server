@@ -142,7 +142,7 @@ pub use admins::{
 pub use audit::{Actor, Audit, AuditEntry, AuditRecord};
 pub use auth::{
     Admission, Auth, AuthRefusal, Awaiting, CodeKind, CodeRow, LIBRE_ID_BASE, Login, NewCode,
-    Setting, SignUp, SignedUp, TicketRow,
+    Setting, SignUp, SignUpStep, SignUpWeek, SignedUp, TicketRow,
 };
 pub use chunks::{ChunkEdit, ChunkEdits};
 pub use claims::{ClaimRow, ClaimWrite, Claims};

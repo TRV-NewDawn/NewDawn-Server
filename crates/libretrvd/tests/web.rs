@@ -1140,7 +1140,7 @@ async fn open_sign_up_stays_in_game_without_the_web_page() {
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn open_sign_up_waits_for_its_setup() {
-    use libretrv_admin::results::{AccountEmail, AuditEntry, AuthStatus};
+    use libretrv_admin::results::{AccountEmail, AuditEntry, AuthStatus, SignupNumbers};
     use libretrv_admin::{AuditTailParams, Request};
     use serde_json::json;
 
@@ -1228,6 +1228,10 @@ async fn open_sign_up_waits_for_its_setup() {
     let form = format!("{form}&cf-turnstile-response=human");
     let made = join(&mut browser, &mut mail, &form).await;
     assert_eq!(made.header("location"), Some("/?done=made"));
+    let numbers: SignupNumbers = admin.call_as(&Request::SignupsNumbers).await.unwrap();
+    let week = &numbers.weeks[0];
+    assert_eq!((week.started, week.proven, week.joined), (1, 1, 1));
+    assert_eq!((week.played, week.stayed), (0, None));
     let email = request("account.email", json!({"account": "1"}));
     let email: AccountEmail = admin.call_as(&email).await.unwrap();
     assert_eq!(email.email.as_deref(), Some("Newbie@example.org"));

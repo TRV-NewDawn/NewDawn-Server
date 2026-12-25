@@ -233,6 +233,7 @@ mod tests {
                 "referrals",
                 "sanctions",
                 "server_settings",
+                "sign_up_counts",
                 "signal_reviews",
                 "signals",
                 "site_secrets",

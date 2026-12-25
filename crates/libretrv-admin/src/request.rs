@@ -115,7 +115,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 180] = [
+pub const METHODS: [&str; 181] = [
     "status",
     "server.metrics",
     "server.net",
@@ -296,10 +296,12 @@ pub const METHODS: [&str; 180] = [
     "backups.read",
     "server.health",
     "account.about",
+    "signups.numbers",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 25] = [
+const PARAMLESS: [&str; 26] = [
+    "signups.numbers",
     "backups.list",
     "approvals.list",
     "admins.list",
@@ -1058,6 +1060,10 @@ pub enum Request {
     /// [`CommandReply`](crate::results::CommandReply).
     #[serde(rename = "player.command")]
     PlayerCommand(PlayerCommandParams),
+    /// `signups.numbers`: how many people signed up in each of the last weeks and how far they came;
+    /// returns [`SignupNumbers`](crate::results::SignupNumbers).
+    #[serde(rename = "signups.numbers")]
+    SignupsNumbers,
     /// `account.about`: an account beside its record: when it joined and by whom, its wallet, class
     /// levels, apps and launcher sign-ins; returns [`AboutAccount`](crate::results::AboutAccount).
     #[serde(rename = "account.about")]
@@ -3582,6 +3588,7 @@ impl Request {
             Self::AccessUndeny(_) => "access.undeny",
             Self::AccessDenied(_) => "access.denied",
             Self::PlayerCommand(_) => "player.command",
+            Self::SignupsNumbers => "signups.numbers",
             Self::AccountAbout(_) => "account.about",
             Self::ServerHealth(_) => "server.health",
             Self::BackupsRead(_) => "backups.read",
@@ -3666,6 +3673,7 @@ impl Request {
             | Self::BackupsRead(_)
             | Self::ServerHealth(_)
             | Self::AccountAbout(_)
+            | Self::SignupsNumbers
             | Self::InviteList => false,
             Self::ImportApply(params) => !params.dry_run,
             Self::GearRestat(params) => params.apply,
@@ -5443,6 +5451,10 @@ mod tests {
                     line: ChatText::new("!pickup").unwrap(),
                 }),
                 json!({"method": "player.command", "params": {"account": 3, "line": "!pickup"}}),
+            ),
+            (
+                Request::SignupsNumbers,
+                json!({"method": "signups.numbers"}),
             ),
             (
                 Request::AccountAbout(AccountParams {
