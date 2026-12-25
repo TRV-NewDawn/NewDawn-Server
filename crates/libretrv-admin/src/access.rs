@@ -90,7 +90,14 @@ pub enum PersonRole {
 }
 
 /// What only an owner may do.
-pub const OWNER_METHODS: [&str; 4] = ["admins.add", "admins.set", "admins.remove", "admins.second"];
+pub const OWNER_METHODS: [&str; 6] = [
+    "admins.add",
+    "admins.set",
+    "admins.remove",
+    "admins.second",
+    "backups.open",
+    "backups.read",
+];
 
 /// Whether `request` is one of the gravest: it takes away what no other method brings back, or
 /// gives to everyone. While `admins.second` is on, such a request of a person waits until a second
@@ -139,7 +146,8 @@ pub const EVENT_HOST_METHODS: [&str; 22] = [
 
 /// What one may do who only looks: nothing that changes anything, and nothing that shows mail
 /// addresses, internet addresses, logins or everything of an account at once.
-pub const READ_ONLY_METHODS: [&str; 42] = [
+pub const READ_ONLY_METHODS: [&str; 43] = [
+    "backups.list",
     "status",
     "admin.role",
     "account.list",

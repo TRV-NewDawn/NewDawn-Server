@@ -2623,6 +2623,31 @@ pub(crate) fn reclaimed(
     Ok(())
 }
 
+/// `server backups`.
+pub(crate) fn backups(
+    out: &mut dyn Write,
+    report: &libretrv_admin::results::BackupsReport,
+) -> io::Result<()> {
+    let every = report.every_h.map_or_else(
+        || "none by itself".to_owned(),
+        |hours| format!("one every {hours} h"),
+    );
+    let dir = clean(&report.dir);
+    writeln!(out, "{dir}: {every}, the newest {} kept", report.keep)?;
+    if let Some(failure) = &report.last_failure {
+        writeln!(out, "last failure {}: {}", failure.at, clean(&failure.why))?;
+    }
+    let mut table = Table::new(["NAME", "BYTES", "WRITTEN"]).right_aligned(&[1]);
+    for backup in &report.backups {
+        table.row([
+            clean(&backup.name),
+            backup.bytes.to_string(),
+            backup.written_at.to_string(),
+        ]);
+    }
+    table.write(out)
+}
+
 /// `server backup`.
 pub(crate) fn backup(
     out: &mut dyn Write,

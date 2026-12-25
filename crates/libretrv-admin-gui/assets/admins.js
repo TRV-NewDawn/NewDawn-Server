@@ -7,8 +7,8 @@ const LOGIN_MAX = 64;
 const NAME_MAX = 40;
 
 const ROLES = [
-  ['owner', 'Owner', 'Everything, and the only one who manages the admins.'],
-  ['admin', 'Admin', 'Everything but managing the admins.'],
+  ['owner', 'Owner', 'Everything, and the only one who manages the admins and downloads backups.'],
+  ['admin', 'Admin', 'Everything but managing the admins and downloading backups.'],
   ['moderator', 'Moderator', 'Bans, mutes, kicks, reports and notes.'],
   ['event_host', 'Event host', 'Challenges, PvP matches, creatures, moving players and talking to everyone.'],
   ['read_only', 'Read only', 'Looks at players, worlds and the server, without anyone\'s mail or internet address, and changes nothing.'],

@@ -47,6 +47,7 @@ use crate::world_threads::SEAT_WAIT;
 mod admins;
 mod api;
 mod auth;
+mod backups;
 mod grants;
 mod moderation;
 mod names;
@@ -1669,6 +1670,9 @@ impl Backend {
                 Err(AdminError::internal("approvals.agree is the endpoint's"))
             }
             Request::ApprovalsRefuse(params) => self.approval_refused(actor, params).await,
+            Request::BackupsList => self.backups().await,
+            Request::BackupsOpen(params) => self.backup_open(actor, params).await,
+            Request::BackupsRead(params) => self.backup_read(actor, params).await,
             Request::SanctionsList => self.sanctions_in_force().await,
             Request::SanctionsLift(params) => self.lift_one(actor, params).await,
             Request::SessionKick(params) => self.kick(actor, params).await,

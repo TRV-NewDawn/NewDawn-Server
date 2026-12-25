@@ -47,8 +47,8 @@ twice. A signed-in person who is not on the list gets nothing but the reason.
 
 | Role | What they may do |
 |---|---|
-| `owner` | Everything. There is always at least one |
-| `admin` | Everything but managing the admins |
+| `owner` | Everything, and the only one who downloads a backup. There is always at least one |
+| `admin` | Everything but managing the admins and downloading a backup |
 | `moderator` | What the moderators' socket allows: bans, mutes, kicks, reports, notes, watching |
 | `event_host` | Challenges, PvP matches, creatures, moving players, talking to everyone. They give nothing |
 | `read_only` | Looks at players, their login names too, worlds, the audit log and the server's health. No player's mail or internet address, no codes or sign-ins that hold, no change |
@@ -110,6 +110,7 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | Server | Server | `status`, `server.state`, `server.say`, `server.motd`, `server.notice` (the notice on the account site's sign-in and sign-up pages), `server.banner` (the launcher's picture), `server.lock`, `server.backup`, `server.reload` (what took effect and what waits for a restart), `server.shutdown` with a countdown that can be called off |
 | | Health | `server.metrics`, `server.net` |
 | | Telemetry | `telemetry.report` as four tabs (summary, calls, issues, use) over 1h, 24h, 7d, 30d or all, and `telemetry.export` as a downloaded file. Telemetry holds no player, account, address or health |
+| | Backups | The copies kept, the last failure and one made now: `backups.list`, `server.backup`. An owner in their own name downloads one (`backups.open`, `backups.read`), which the audit log records |
 | | Audit log | `audit.tail`, by kind of change, with who made it |
 | | Admins | Who may use the page and their [roles](#names-and-roles): `admins.list`, `admins.add`, `admins.set`, `admins.remove`; `admins.second`, and what waits for a second admin: `approvals.list`, `approvals.agree`, `approvals.refuse` |
 | Test tools | Puppets | `puppet.list`, `puppet.add`, `puppet.status`, `puppet.act` (every action), `puppet.remove` |

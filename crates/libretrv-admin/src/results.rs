@@ -2712,6 +2712,59 @@ pub struct BackupReport {
     pub removed: u32,
 }
 
+/// A copy of the database that trvd keeps.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupInfo {
+    /// Its file name.
+    pub name: String,
+    /// Its size in bytes.
+    pub bytes: u64,
+    /// When it was written.
+    pub written_at: Timestamp,
+}
+
+/// A backup that was not written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupFailure {
+    /// When.
+    pub at: Timestamp,
+    /// Why.
+    pub why: String,
+}
+
+/// Result of `backups.list`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupsReport {
+    /// The folder on the host.
+    pub dir: String,
+    /// How many of the newest are kept.
+    pub keep: u64,
+    /// Hours between the ones trvd writes by itself; `None`: it writes none.
+    pub every_h: Option<u64>,
+    /// The copies, newest first.
+    pub backups: Vec<BackupInfo>,
+    /// The last one that failed, as far back as the audit log's last 500 rows on backups.
+    pub last_failure: Option<BackupFailure>,
+}
+
+/// Result of `backups.open`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupOpened {
+    /// What `backups.read` takes, for ten minutes after each read.
+    pub handle: String,
+}
+
+/// Result of `backups.read`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BackupPart {
+    /// The copy's file name.
+    pub name: String,
+    /// The whole copy's size in bytes.
+    pub bytes: u64,
+    /// The part, in hex; empty at the end.
+    pub hex: String,
+}
+
 /// Result of `admin.role`: what the connection may do.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RoleInfo {

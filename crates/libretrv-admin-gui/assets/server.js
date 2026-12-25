@@ -1,6 +1,6 @@
 // The server itself: its state and switches, how it is doing, its telemetry and the audit log.
 import {
-  META, actions, bytes, can, describe, duration, el, facts, field, icon, load, notice, number, page, playerLink, plural, quick, read, refresh, section, table, toast, when, words,
+  META, actions, bytes, can, describe, duration, el, facts, field, icon, load, me, notice, number, page, playerLink, plural, quick, read, refresh, section, table, toast, when, words,
 } from './ui.js';
 import { adminsPart } from './admins.js';
 import { auditEntries, auditText, kindOf } from './overview.js';
@@ -10,6 +10,7 @@ const CHAT_LINE_MAX = 200;
 const TABS = [
   ['', 'Server', 'server.state'],
   ['health', 'Health', 'server.metrics'],
+  ['backups', 'Backups', 'backups.list'],
   ['telemetry', 'Telemetry', 'telemetry.report'],
   ['audit', 'Audit log', 'audit.tail'],
   ['admins', 'Admins', 'admins.list'],
@@ -90,10 +91,6 @@ function everyday(state) {
     },
     state ? (state.locked ? open : lock) : [lock, open],
     {
-      title: 'Back up now', text: 'Copies everything the server keeps to a file, while it runs.', method: 'server.backup',
-      done: (r) => `Backed up ${bytes(r.bytes)} to ${r.path}. ${plural(r.kept, 'backup')} kept${r.removed ? `, ${plural(r.removed, 'old one')} removed` : ''}.`,
-    },
-    {
       title: 'Reload the settings', text: 'Reads trvd.yaml and the data files again, without a restart.', method: 'server.reload', submit: 'Reload',
       done: reloaded,
     });
@@ -129,6 +126,50 @@ function server() {
     section({}, load(() => Promise.all([read('status'), read('server.state')]), present)),
     can('server.say') ? section({ title: 'Everyday' }, load(() => read('server.state').catch(() => null), everyday, { lines: 5 })) : null,
     can('server.shutdown') ? section({ title: 'Restart or stop' }, actions(ending(true), ending(false))) : null);
+}
+
+// ----- backups -----------------------------------------------------------------------------
+
+function fetchBackup({ handle }) {
+  el('a', { href: `/api/backup/${handle}`, download: '' }).click();
+  return 'The download has started.';
+}
+
+function backups({ dir, keep, every_h, backups: kept, last_failure: failure }) {
+  const newest = kept.length ? new Date(kept[0].written_at) : null;
+  const since = failure && (!newest || new Date(failure.at) > newest);
+  return el('div', { class: 'described' },
+    since ? notice('refused', el('p', {}, 'The last backup failed ', when(failure.at), `: ${failure.why}`)) : null,
+    facts([
+      ['Newest', newest ? when(kept[0].written_at) : 'none yet'],
+      ['By itself', every_h ? `every ${plural(every_h, 'hour')}` : 'never, only when someone asks'],
+      ['Kept', `the newest ${number(keep)}`],
+      ['Folder on the host', dir],
+      ['Last failure', failure ? (since ? null : el('span', {}, when(failure.at), `: ${failure.why}`)) : 'none on record'],
+    ]),
+    quick({
+      title: 'Back up now', method: 'server.backup', then: refresh,
+      done: (r) => `Backed up ${bytes(r.bytes)}. ${plural(r.kept, 'backup')} kept${r.removed ? `, ${plural(r.removed, 'old one')} removed` : ''}.`,
+    }),
+    table({
+      rows: kept, none: 'There is no backup yet.',
+      columns: [
+        { title: 'File', main: true, value: (b) => b.name },
+        { title: 'Made', value: (b) => when(b.written_at) },
+        { title: 'Size', end: true, value: (b) => bytes(b.bytes), raw: (b) => b.bytes, unit: 'bytes' },
+      ],
+      buttons: me && can('backups.open') ? (b) => quick({
+        title: `Download ${b.name}`, label: 'Download', method: 'backups.open', fixed: { name: b.name },
+        confirm: { text: `It holds everything of every player: mail addresses, password hashes and the password of the mail server. The audit log keeps that you took it.`, button: 'Download' },
+        done: fetchBackup,
+      }) : null,
+    }),
+    me ? null : el('p', { class: 'hint' }, 'Backups can be downloaded here once this page knows who uses it.'));
+}
+
+function backupsPage() {
+  return frame('backups', 'Copies of everything the server keeps, written while it runs.',
+    section({}, load(() => read('backups.list'), backups, { lines: 6 })));
 }
 
 // ----- health ------------------------------------------------------------------------------
@@ -490,7 +531,7 @@ const KINDS = [
   ['', 'Everything'], ['account.', 'Accounts, bans and mutes'], ['session.', 'Kicks'], ['auth.', 'Logins and sign-ups'], ['invite.', 'Invites'], ['redeem.', 'Redeem codes'], ['api.', 'API and apps'],
   ['access.', 'Blocked addresses'], ['inventory.', 'Items'], ['gear.', 'Gear'], ['gem.', 'Gems'], ['collection.', 'Collections'], ['claims.', 'Gifts'], ['wallet.', 'Wallets'],
   ['store.', 'Store'], ['market.', 'Marketplace'], ['trade.', 'Trades'], ['xp.', 'Experience'], ['level.', 'Class levels'], ['mastery.', 'Mastery'], ['world.', 'Worlds'], ['mob.', 'Creatures'],
-  ['club.', 'Clubs'], ['server.', 'The server itself'], ['admins.', 'Admins'], ['approvals.', 'What a second admin agreed to'], ['chat.', 'Chat commands and reports'], ['reports.', 'Closed reports'], ['import.', 'Imports'], ['puppet.', 'Test players'], ['tower.', 'Shadow Tower'],
+  ['club.', 'Clubs'], ['server.', 'The server itself'], ['backups.', 'Downloaded backups'], ['admins.', 'Admins'], ['approvals.', 'What a second admin agreed to'], ['chat.', 'Chat commands and reports'], ['reports.', 'Closed reports'], ['import.', 'Imports'], ['puppet.', 'Test players'], ['tower.', 'Shadow Tower'],
 ];
 const AUDIT_FIRST = 50;
 
@@ -523,13 +564,14 @@ function audit() {
     section({ text: 'By an admin\'s name when this page was told it, else by the user on the host that the admin tool ran as. What players and the server did by themselves has the server\'s own.' }, el('div', { class: 'field' }, pick), holder));
 }
 
-export const routes = { server, 'server/health': healthPage, 'server/telemetry/:section?': telemetry, 'server/audit': audit, 'server/admins': () => frame('admins', 'Who may use this page, and what each may do.', adminsPart()) };
+export const routes = { server, 'server/health': healthPage, 'server/backups': backupsPage, 'server/telemetry/:section?': telemetry, 'server/audit': audit, 'server/admins': () => frame('admins', 'Who may use this page, and what each may do.', adminsPart()) };
 
 export const places = [
   { title: 'Server state', words: 'version uptime status motd locked', href: '#/server', method: 'server.state' },
   { title: 'Message of the day', words: 'motd welcome greeting', href: '#/server', method: 'server.motd' },
   { title: 'Lock or open logins', words: 'maintenance close door whitelist staff only', href: '#/server', method: 'server.lock' },
-  { title: 'Back up now', words: 'backup save copy database', href: '#/server', method: 'server.backup' },
+  { title: 'Back up now', words: 'backup save copy database', href: '#/server/backups', method: 'server.backup' },
+  { title: 'Backups', words: 'copies database download restore age', href: '#/server/backups', method: 'backups.list' },
   { title: 'Reload the settings', words: 'config trvd.yaml apply', href: '#/server', method: 'server.reload' },
   { title: 'Restart the server', words: 'reboot shutdown countdown maintenance', href: '#/server', method: 'server.shutdown' },
   { title: 'Stop the server', words: 'shutdown turn off halt countdown', href: '#/server', method: 'server.shutdown' },

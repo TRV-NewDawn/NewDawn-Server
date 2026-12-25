@@ -4,13 +4,13 @@
 mod support;
 
 use libretrv_admin::results::{
-    AccountSummary, AdminInfo, AdminsReport, ApprovalInfo, ApprovalRun, AuditEntry, RoleInfo,
-    Sanctioned,
+    AccountSummary, AdminInfo, AdminsReport, ApprovalInfo, ApprovalRun, AuditEntry, BackupOpened,
+    BackupPart, BackupReport, BackupsReport, RoleInfo, Sanctioned,
 };
 use libretrv_admin::{
     AccountId, AccountRef, AdminAddParams, AdminClient, AdminError, AdminParams, AdminSetParams,
-    AdminsSecondParams, ApprovalParams, AuditTailParams, BanParams, ClientError, PersonRole,
-    Request,
+    AdminsSecondParams, ApprovalParams, AuditTailParams, BackupOpenParams, BackupReadParams,
+    BanParams, ClientError, PersonRole, Request,
 };
 use serde::de::DeserializeOwned;
 
@@ -183,4 +183,80 @@ async fn a_grave_action_waits_for_a_second_admin() {
     let _: ApprovalInfo = (call_as(&mut admin, "morty", &refuse).await).unwrap();
     let error = admin.call(&restore).await.unwrap_err();
     assert!(matches!(error, ClientError::Rpc(error) if error.code != AdminError::WAITING));
+}
+
+/// A backup is downloaded by an owner in their own name alone, whole, by its listed name, and the
+/// audit log keeps it.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_owner_downloads_a_backup() {
+    let harness = Harness::start().await;
+    let mut admin = harness.admin().await;
+    for (login, role) in [
+        ("rick", PersonRole::Owner),
+        ("beth", PersonRole::Owner),
+        ("morty", PersonRole::Admin),
+    ] {
+        let _: AdminInfo = admin.call_as(&add(login, login, role)).await.unwrap();
+    }
+    let none: BackupsReport = admin.call_as(&Request::BackupsList).await.unwrap();
+    assert!(none.backups.is_empty() && none.last_failure.is_none());
+    let made: BackupReport = admin.call_as(&Request::ServerBackup).await.unwrap();
+    let list: BackupsReport = admin.call_as(&Request::BackupsList).await.unwrap();
+    assert_eq!(list.backups.len(), 1);
+    assert_eq!(list.backups[0].bytes, made.bytes);
+    assert_eq!(list.every_h, None);
+
+    let open = |name: &str| {
+        Request::BackupsOpen(BackupOpenParams {
+            name: name.to_owned(),
+        })
+    };
+    let name = list.backups[0].name.as_str();
+    let refused = call_as::<BackupOpened>(&mut admin, "morty", &open(name)).await;
+    assert_eq!(refused.unwrap_err().code, AdminError::FORBIDDEN);
+    assert!(admin.call(&open(name)).await.is_err(), "nobody is no owner");
+    for path in ["../trvd.db", "trvd.db", made.path.as_str()] {
+        let refused = call_as::<BackupOpened>(&mut admin, "rick", &open(path)).await;
+        assert_eq!(refused.unwrap_err().code, AdminError::NOT_FOUND, "{path}");
+    }
+    let BackupOpened { handle } = (call_as(&mut admin, "rick", &open(name)).await).unwrap();
+    let read = |offset| {
+        Request::BackupsRead(BackupReadParams {
+            handle: handle.clone(),
+            offset,
+        })
+    };
+    let other = call_as::<BackupPart>(&mut admin, "beth", &read(0)).await;
+    assert_eq!(other.unwrap_err().code, AdminError::NOT_FOUND);
+    let mut whole = Vec::new();
+    loop {
+        let next = read(whole.len() as u64);
+        let part: BackupPart = (call_as(&mut admin, "rick", &next).await).unwrap();
+        if part.hex.is_empty() {
+            break;
+        }
+        whole.extend(hex::decode(part.hex).unwrap());
+    }
+    assert!(
+        whole == std::fs::read(&made.path).unwrap(),
+        "the whole file"
+    );
+    let over = call_as::<BackupPart>(&mut admin, "rick", &read(0)).await;
+    assert_eq!(over.unwrap_err().code, AdminError::NOT_FOUND);
+    let tail = Request::AuditTail(AuditTailParams {
+        n: 9,
+        action_prefix: Some("backups.".to_owned()),
+    });
+    let rows: Vec<AuditEntry> = admin.call_as(&tail).await.unwrap();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].actor_name.as_deref(), Some("rick"));
+
+    // A backup that fails says so, here and in the list: its folder is a file now.
+    let dir = std::path::PathBuf::from(&list.dir);
+    std::fs::remove_dir_all(&dir).unwrap();
+    std::fs::write(&dir, "").unwrap();
+    assert!(admin.call(&Request::ServerBackup).await.is_err());
+    std::fs::remove_file(&dir).unwrap();
+    let list: BackupsReport = admin.call_as(&Request::BackupsList).await.unwrap();
+    assert!(list.last_failure.is_some());
 }

@@ -50,7 +50,7 @@ async function waiting() {
   if (state && state.shutdown) {
     rows.push(['bad', `The server ${state.shutdown.restart ? 'restarts' : 'stops'} in ${duration(state.shutdown.seconds_left)}`, quick({ title: 'Call off the shutdown', label: 'Call it off', method: 'server.shutdown', fixed: { cancel: true }, confirm: () => null, done: () => 'The shutdown is off.', then: refresh })]);
   }
-  if (state && state.backup_failure) rows.push(['bad', `The last backup failed: ${state.backup_failure}`, link('#/server', 'Look')]);
+  if (state && state.backup_failure) rows.push(['bad', `The last backup failed: ${state.backup_failure}`, link('#/server/backups', 'Look')]);
   if (state && state.locked) rows.push(['wait', 'Logins are locked, only staff can come in', quick({ title: 'Open logins', method: 'server.lock', fixed: { on: false }, done: () => 'Logins are open.', then: refresh })]);
   const mine = asked.filter((one) => me && one.asked_by === me.id).length;
   if (asked.length > mine) rows.push(['wait', `${plural(asked.length - mine, 'action')} of another admin waiting for you to agree`, link('#/server/admins', 'Look')]);
@@ -97,7 +97,7 @@ const DONE = {
   'tower.run': 'Sent @ on a test run', 'world.assign': 'Chose where @ starts', 'world.dungeon_place': 'Placed a dungeon in @', 'world.place_objects': 'Placed objects in @', 'world.remove_objects': 'Removed objects from @',
   'gear.grant': 'Gave @ gear', 'gem.grant': 'Gave @ a gem', 'inventory.grant': 'Gave @ an item', 'inventory.remove': 'Took an item from @', 'invite.create': 'Made an invite code',
   'invite.revoke': 'Revoked a code', 'level.set': 'Set a class level of @', 'mastery.grant': 'Gave @ mastery', 'mastery.set': 'Set the mastery of @', 'mob.spawn': 'Spawned creatures beside @',
-  'redeem.create': 'Made a redeem code', 'redeem.use': '@ redeemed a code', 'reports.resolve': 'Closed a spam report', 'watch.review': 'Reviewed what was seen of @', 'server.backup': 'Backed up the server', 'server.lock': 'Switched the login lock',
+  'redeem.create': 'Made a redeem code', 'redeem.use': '@ redeemed a code', 'reports.resolve': 'Closed a spam report', 'watch.review': 'Reviewed what was seen of @', 'server.backup': 'Backed up the server', 'backups.open': 'Downloaded a backup', 'server.lock': 'Switched the login lock',
   'server.motd': 'Changed the message of the day', 'server.notice': 'Changed the notice on the account page', 'server.banner': 'Changed the launcher\'s banner', 'server.reload': 'Reloaded the settings', 'server.say': 'Said something in chat', 'server.shutdown': 'Set or called off a shutdown', 'session.kick': 'Kicked @',
   'store.grant': 'Gave @ a store product', 'titles.grant': 'Changed the titles of @', 'wallet.grant': 'Changed the wallet of @', 'world.create': 'Made the world @', 'world.delete': 'Removed the world @',
   'world.protect': 'Protected an area of @', 'world.unprotect': 'Unprotected an area of @', 'world.pvp': 'Switched PvP in @', 'world.protection': 'Switched protection in @', 'world.regenerate': 'Made the ground of @ anew',

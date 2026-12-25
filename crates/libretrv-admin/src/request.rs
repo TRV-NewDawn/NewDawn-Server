@@ -115,7 +115,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 175] = [
+pub const METHODS: [&str; 178] = [
     "status",
     "server.metrics",
     "server.net",
@@ -291,10 +291,14 @@ pub const METHODS: [&str; 175] = [
     "approvals.list",
     "approvals.agree",
     "approvals.refuse",
+    "backups.list",
+    "backups.open",
+    "backups.read",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 24] = [
+const PARAMLESS: [&str; 25] = [
+    "backups.list",
     "approvals.list",
     "admins.list",
     "sanctions.list",
@@ -1052,6 +1056,18 @@ pub enum Request {
     /// [`CommandReply`](crate::results::CommandReply).
     #[serde(rename = "player.command")]
     PlayerCommand(PlayerCommandParams),
+    /// `backups.read`: the next part of an open copy, for who opened it; returns
+    /// [`BackupPart`](crate::results::BackupPart).
+    #[serde(rename = "backups.read")]
+    BackupsRead(BackupReadParams),
+    /// `backups.open`: open a copy to download it, for an owner acting in their own name; returns
+    /// [`BackupOpened`](crate::results::BackupOpened).
+    #[serde(rename = "backups.open")]
+    BackupsOpen(BackupOpenParams),
+    /// `backups.list`: the copies of the database that trvd keeps, and the last one that failed; returns
+    /// [`BackupsReport`](crate::results::BackupsReport).
+    #[serde(rename = "backups.list")]
+    BackupsList,
     /// `approvals.refuse`: call off an action that waits, another's or one's own; returns
     /// [`ApprovalInfo`](crate::results::ApprovalInfo).
     #[serde(rename = "approvals.refuse")]
@@ -1172,6 +1188,24 @@ pub struct AdminsSecondParams {
 pub struct ApprovalParams {
     /// The action's id (`approvals.list`).
     pub id: u64,
+}
+
+/// Parameters of `backups.open`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BackupOpenParams {
+    /// The copy's file name (`backups.list`).
+    pub name: String,
+}
+
+/// Parameters of `backups.read`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BackupReadParams {
+    /// What `backups.open` returned.
+    pub handle: String,
+    /// Where in the file the part starts.
+    pub offset: u64,
 }
 
 /// Parameters of `sanctions.lift`.
@@ -3529,6 +3563,9 @@ impl Request {
             Self::AccessUndeny(_) => "access.undeny",
             Self::AccessDenied(_) => "access.denied",
             Self::PlayerCommand(_) => "player.command",
+            Self::BackupsRead(_) => "backups.read",
+            Self::BackupsOpen(_) => "backups.open",
+            Self::BackupsList => "backups.list",
             Self::ApprovalsRefuse(_) => "approvals.refuse",
             Self::ApprovalsAgree(_) => "approvals.agree",
             Self::ApprovalsList => "approvals.list",
@@ -3604,6 +3641,8 @@ impl Request {
             | Self::SanctionsList
             | Self::AdminsList
             | Self::ApprovalsList
+            | Self::BackupsList
+            | Self::BackupsRead(_)
             | Self::InviteList => false,
             Self::ImportApply(params) => !params.dry_run,
             Self::GearRestat(params) => params.apply,
@@ -3721,6 +3760,7 @@ impl Request {
             | Self::AdminsSecond(_)
             | Self::ApprovalsAgree(_)
             | Self::ApprovalsRefuse(_)
+            | Self::BackupsOpen(_)
             | Self::PlayerCommand(_) => true,
         }
     }
@@ -5382,6 +5422,20 @@ mod tests {
                 json!({"method": "player.command", "params": {"account": 3, "line": "!pickup"}}),
             ),
             (
+                Request::BackupsRead(BackupReadParams {
+                    handle: "00".to_owned(),
+                    offset: 4,
+                }),
+                json!({"method": "backups.read", "params": {"handle": "00", "offset": 4}}),
+            ),
+            (
+                Request::BackupsOpen(BackupOpenParams {
+                    name: "trvd-20260101T000000Z.db".to_owned(),
+                }),
+                json!({"method": "backups.open", "params": {"name": "trvd-20260101T000000Z.db"}}),
+            ),
+            (Request::BackupsList, json!({"method": "backups.list"})),
+            (
                 Request::ApprovalsRefuse(ApprovalParams { id: 4 }),
                 json!({"method": "approvals.refuse", "params": {"id": 4}}),
             ),
@@ -5683,6 +5737,7 @@ mod tests {
             "admins.second",
             "approvals.agree",
             "approvals.refuse",
+            "backups.open",
             "player.command",
         ]
         .into_iter()

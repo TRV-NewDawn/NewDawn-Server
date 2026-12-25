@@ -382,6 +382,8 @@ pub enum ServerCommand {
     /// Write a checked copy of the database while trvd runs, keeping the newest store.backup_keep
     /// (docs/runbooks/backups.md restores one).
     Backup,
+    /// List the copies kept, and the last one that failed.
+    Backups,
 }
 
 /// `mod` verbs.

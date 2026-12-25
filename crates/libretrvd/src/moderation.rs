@@ -4,11 +4,12 @@
 //! `admin.address_days` for alt links, and the live list of denied addresses (`access.deny`),
 //! checked as each connection is taken.
 
+use std::collections::HashMap;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use ipnet::IpNet;
 use libretrv_codec::RawMessage;
@@ -116,6 +117,8 @@ pub(crate) struct Moderation {
     backing_up: AtomicBool,
     /// Why the last backup failed.
     backup_failure: Mutex<Option<String>>,
+    /// The backups being downloaded, by their handle.
+    pub(crate) downloads: Mutex<HashMap<String, Download>>,
     /// The address bans in force (`access.deny`), each network with its end; the store keeps
     /// them, and this copy is set again after each change.
     denied: Mutex<Vec<(IpNet, Option<OffsetDateTime>)>>,
@@ -149,6 +152,7 @@ impl Moderation {
             db_path,
             backing_up: AtomicBool::new(false),
             backup_failure: Mutex::new(None),
+            downloads: Mutex::default(),
         }
     }
 
@@ -458,6 +462,16 @@ fn spell_seconds(seconds: u64) -> String {
         .map(|(n, one)| unit(n, one))
         .collect();
     parts.join(" ")
+}
+
+/// A backup that an owner downloads.
+pub(crate) struct Download {
+    /// The owner's id.
+    pub(crate) by: i64,
+    pub(crate) name: String,
+    pub(crate) bytes: u64,
+    pub(crate) file: Arc<std::fs::File>,
+    pub(crate) last_read: Instant,
 }
 
 /// Why a backup was not written.

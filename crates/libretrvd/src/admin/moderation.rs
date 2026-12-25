@@ -9,9 +9,9 @@ use std::sync::Arc;
 
 use crate::world::host::WorldHost;
 use libretrv_admin::results::{
-    AccountRecord, AccountSanctions, AddressBanInfo, AltInfo, Announced, BackupReport,
-    CommandReply, Denied, Kicked, Lifted, NoteInfo, ReportInfo, SanctionInfo, SanctionKindName,
-    Sanctioned, ServerState, ShutdownInfo,
+    AccountRecord, AccountSanctions, AddressBanInfo, AltInfo, Announced, CommandReply, Denied,
+    Kicked, Lifted, NoteInfo, ReportInfo, SanctionInfo, SanctionKindName, Sanctioned, ServerState,
+    ShutdownInfo,
 };
 use libretrv_admin::{
     AccountParams, AccountRef, AdminError, BannerParams, DeniedListParams, DenyParams, KickParams,
@@ -21,7 +21,7 @@ use libretrv_admin::{
 };
 use libretrv_store::{
     AccountId, Actor, AddressBanRow, MuteChannel, NewSanction, NoteRow, ReportRow, SanctionKind,
-    SanctionRow, ServerSetting, SiteSetting, Store, StoreError,
+    SanctionRow, ServerSetting, SiteSetting, Store,
 };
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -712,30 +712,5 @@ impl Backend {
                 .map(|cap| u32::try_from(cap).unwrap_or(u32::MAX)),
             login_queue: u32::try_from(self.shared.queue.waiting()).unwrap_or(u32::MAX),
         })
-    }
-
-    /// `server.backup`, audited.
-    pub(super) async fn backup(&self, actor: Actor) -> Result<Value, AdminError> {
-        let written = moderation::backup(&self.shared)
-            .await
-            .map_err(|error| match error {
-                moderation::BackupError::Store(StoreError::Backup(message)) => {
-                    AdminError::invalid_state(message)
-                }
-                moderation::BackupError::InMemory | moderation::BackupError::Busy => {
-                    AdminError::invalid_state(error.to_string())
-                }
-                other => AdminError::internal(other.to_string()),
-            })?;
-        let report = BackupReport {
-            path: written.path.display().to_string(),
-            bytes: written.bytes,
-            kept: u32::try_from(written.kept.len()).unwrap_or(u32::MAX),
-            removed: u32::try_from(written.removed.len()).unwrap_or(u32::MAX),
-        };
-        let note = format!("{} ({} bytes)", report.path, report.bytes);
-        self.store(move |store| Ok(audit(store, actor, "server.backup", "server", &note)?))
-            .await?;
-        to_result(&report)
     }
 }

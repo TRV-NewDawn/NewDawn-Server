@@ -11,7 +11,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 
-use libretrv_admin::{AdminClient, AdminError, ClientError};
+use libretrv_admin::results::BackupPart;
+use libretrv_admin::{
+    AdminClient, AdminError, BackupReadParams, ClientError, Request as AdminRequest,
+};
 use serde_json::json;
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
@@ -205,10 +208,15 @@ async fn serve_connection(state: &State, mut stream: TcpStream, peer: IpAddr) {
     let response = match http::read_request(&mut stream).await {
         Ok(request) => {
             head_only = request.head_only;
-            if auth::peer_allowed(peer, &state.proxies) {
-                route(state, &request).await
-            } else {
+            if !auth::peer_allowed(peer, &state.proxies) {
                 Response::text(403, "this page answers its sign-in proxy alone")
+            } else if let Some(handle) = request.path.strip_prefix("/api/backup/") {
+                match download(state, &request, handle, &mut stream).await {
+                    Ok(()) => return,
+                    Err(refusal) => refusal,
+                }
+            } else {
+                route(state, &request).await
             }
         }
         Err(http::ParseError::Closed) => return,
@@ -282,6 +290,77 @@ async fn route(state: &State, request: &http::Request) -> Response {
             )),
         ),
         _ => Response::text(404, "not found"),
+    }
+}
+
+/// Sends the backup that `backups.open` opened under `handle`, part by part: it can be larger than
+/// the memory. Once the first part is out, a failure can only cut the connection, which leaves the
+/// browser with a download it knows is short.
+async fn download(
+    state: &State,
+    request: &http::Request,
+    handle: &str,
+    stream: &mut TcpStream,
+) -> Result<(), Response> {
+    if !auth::host_allowed(request.header("host"), state.local, state.allow_remote) {
+        return Err(Response::text(403, "unexpected Host header"));
+    }
+    // A browser's download carries the cookie, not the header.
+    let cookie = request.header("cookie").and_then(auth::cookie_token);
+    if request.method != Method::Get || !cookie.is_some_and(|token| state.token.matches(token)) {
+        return Err(Response::text(401, NO_TOKEN));
+    }
+    let login = login(state, request).map_err(|error| Response::text(403, error.message))?;
+    let failed = |error: ClientError| Response::text(502, error.to_string());
+    let mut client = AdminClient::connect(&state.socket).await.map_err(failed)?;
+    let mut offset = 0;
+    loop {
+        let read = AdminRequest::BackupsRead(BackupReadParams {
+            handle: handle.to_owned(),
+            offset,
+        });
+        let answer = tokio::time::timeout(CALL_TIMEOUT, client.call_for(login, &read)).await;
+        let part = match answer {
+            Ok(Ok(value)) => serde_json::from_value::<BackupPart>(value)
+                .map_err(|error| Response::text(502, error.to_string()))
+                .and_then(|part| match hex::decode(&part.hex) {
+                    Ok(bytes) => Ok((part, bytes)),
+                    Err(error) => Err(Response::text(502, error.to_string())),
+                }),
+            Ok(Err(ClientError::Rpc(error))) => Err(Response::text(404, error.message)),
+            Ok(Err(error)) => Err(failed(error)),
+            Err(_) => Err(Response::text(502, "trvd did not answer in time")),
+        };
+        let (part, bytes) = match part {
+            Ok(part) => part,
+            Err(refusal) if offset == 0 => return Err(refusal),
+            Err(refusal) => {
+                let why = String::from_utf8_lossy(&refusal.body);
+                eprintln!("trv-admin-gui: a backup's download broke off: {why}");
+                return Ok(());
+            }
+        };
+        if offset == 0 {
+            let head = Response::new(200, "application/vnd.sqlite3", "")
+                .with_header(
+                    "Content-Disposition",
+                    format!("attachment; filename=\"{}\"", part.name),
+                )
+                .head(part.bytes);
+            if stream.write_all(&head).await.is_err() || request.head_only {
+                return Ok(());
+            }
+        }
+        if bytes.is_empty() {
+            let _ = stream.shutdown().await;
+            return Ok(());
+        }
+        offset += bytes.len() as u64;
+        // A browser that stopped reading does not hold the connection for good.
+        let sent = tokio::time::timeout(CALL_TIMEOUT, stream.write_all(&bytes)).await;
+        if !matches!(sent, Ok(Ok(()))) {
+            return Ok(());
+        }
     }
 }
 
@@ -363,6 +442,10 @@ mod tests {
     #[test]
     fn page_calls_every_method() {
         for method in libretrv_admin::METHODS {
+            // `download` calls it.
+            if method == "backups.read" {
+                continue;
+            }
             let quoted = format!("'{method}'");
             let mut areas = SCRIPTS.iter().filter(|(path, _)| *path != "/app.js");
             assert!(

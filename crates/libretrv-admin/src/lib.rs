@@ -48,6 +48,7 @@ pub use request::{
 };
 pub use request::{
     AdminAddParams, AdminParams, AdminSetParams, AdminsSecondParams, ApprovalParams,
+    BackupOpenParams, BackupReadParams,
 };
 pub use request::{
     AdventureParams, BadgesGrantParams, BoardsClearParams, BoardsShowParams, ClaimsGrantParams,
