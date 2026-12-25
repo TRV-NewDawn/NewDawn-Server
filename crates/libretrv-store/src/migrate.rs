@@ -75,6 +75,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(51, "0051_web_sign_up.sql"),
     migration!(52, "0052_signals.sql"),
     migration!(53, "0053_board_scores_by_account.sql"),
+    migration!(54, "0054_api_apps.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -214,6 +215,9 @@ mod tests {
                 "market_listings",
                 "market_log",
                 "name_colours",
+                "oauth_apps",
+                "oauth_grants",
+                "oauth_tokens",
                 "placed_objects",
                 "player_metrics",
                 "profile_meta",

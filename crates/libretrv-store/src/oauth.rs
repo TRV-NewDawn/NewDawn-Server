@@ -1,0 +1,859 @@
+//! The apps that may ask players for their data over trvd's HTTP API, what each player allowed them, and the codes
+//! and tokens that came of it. Codes, tokens and app secrets are known here by their SHA-256 alone
+//! ([`crate::auth::digest`]).
+
+use rusqlite::{Connection, OptionalExtension, params};
+use time::{Duration, OffsetDateTime};
+
+use crate::Store;
+use crate::audit::{self, Actor};
+use crate::error::{Result, StoreError};
+use crate::ids::AccountId;
+use crate::moderation::check_text;
+use crate::ts::{self, Ts};
+
+/// How long a code waits for its app.
+pub const CODE_LIFE: Duration = Duration::seconds(60);
+
+/// How long an access token reads.
+pub const ACCESS_LIFE: Duration = Duration::minutes(15);
+
+/// How long a refresh token waits for its use, which gives a new one.
+pub const REFRESH_LIFE: Duration = Duration::days(30);
+
+/// How long what ended is remembered, so that its second use is known for one.
+const REMEMBERED: Duration = Duration::days(1);
+
+/// How far apart a grant's `used_at` is written.
+const USED_STEP: Duration = Duration::hours(1);
+
+/// Longest name of an app, in characters.
+pub const APP_NAME_MAX: usize = 50;
+
+/// Longest text of an app about itself, in characters.
+pub const APP_ABOUT_MAX: usize = 300;
+
+/// Longest redirect address and homepage, in characters.
+pub const APP_ADDRESS_MAX: usize = 500;
+
+/// Most redirect addresses of an app.
+pub const APP_REDIRECTS_MAX: usize = 10;
+
+/// An app to register.
+#[derive(Debug)]
+pub struct NewApp<'a> {
+    /// Its public id.
+    pub client_id: &'a str,
+    /// Its name.
+    pub name: &'a str,
+    /// What it is for.
+    pub about: &'a str,
+    /// Its page.
+    pub homepage: Option<&'a str>,
+    /// The digest of its secret; `None` for an app that cannot keep one.
+    pub secret: Option<[u8; 32]>,
+    /// The addresses a player may be sent back to.
+    pub redirects: &'a [String],
+    /// The scopes it may ask for.
+    pub scopes: &'a [String],
+}
+
+/// A registered app.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct App {
+    /// Its number.
+    pub id: i64,
+    /// Its public id.
+    pub client_id: String,
+    /// Its name.
+    pub name: String,
+    /// What it is for.
+    pub about: String,
+    /// Its page.
+    pub homepage: Option<String>,
+    /// The digest of its secret.
+    pub secret: Option<[u8; 32]>,
+    /// The addresses a player may be sent back to.
+    pub redirects: Vec<String>,
+    /// The scopes it may ask for.
+    pub scopes: Vec<String>,
+    /// When it was registered.
+    pub created_at: OffsetDateTime,
+    /// Since when it is switched off.
+    pub disabled_at: Option<OffsetDateTime>,
+    /// Players who allow it now.
+    pub players: u32,
+}
+
+/// What a player allowed an app.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Grant {
+    /// The app's number.
+    pub app: i64,
+    /// The app's name.
+    pub name: String,
+    /// The app's page.
+    pub homepage: Option<String>,
+    /// All it was allowed.
+    pub scopes: Vec<String>,
+    /// When it last was.
+    pub granted_at: OffsetDateTime,
+    /// When it last read something, to the hour.
+    pub used_at: Option<OffsetDateTime>,
+}
+
+/// A player's consent, with the code that tells the app.
+#[derive(Debug)]
+pub struct Consent<'a> {
+    /// The app's number.
+    pub app: i64,
+    /// Who allows it.
+    pub account: AccountId,
+    /// What it is allowed.
+    pub scopes: &'a [String],
+    /// The code's digest.
+    pub code: [u8; 32],
+    /// The redirect address the code goes to.
+    pub redirect: &'a str,
+    /// The SHA-256 of the app's `code_verifier`.
+    pub challenge: [u8; 32],
+}
+
+/// The digests of a new pair of tokens.
+#[derive(Clone, Copy, Debug)]
+pub struct NewTokens {
+    /// The access token's.
+    pub access: [u8; 32],
+    /// The refresh token's.
+    pub refresh: [u8; 32],
+}
+
+/// What came of a code or a refresh token.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Exchange {
+    /// The new tokens work, for these scopes.
+    Done(AccountId, Vec<String>),
+    /// It is not one that works.
+    Refused,
+    /// It was used before, so every token of the same consent ended.
+    Reused(AccountId),
+    /// It does not hold the scopes asked for.
+    Scope,
+}
+
+/// Whom an access token reads.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Bearer {
+    /// The app's number.
+    pub app: i64,
+    /// The player.
+    pub account: AccountId,
+    /// What it may read.
+    pub scopes: Vec<String>,
+}
+
+/// Apps, consents and tokens; obtained from [`Store::oauth`].
+pub struct OAuth<'s> {
+    pub(crate) store: &'s mut Store,
+}
+
+struct TokenRow {
+    app: i64,
+    account: AccountId,
+    grant: i64,
+    family: [u8; 32],
+    scopes: Vec<String>,
+    expires_at: OffsetDateTime,
+    spent: bool,
+    redirect: Option<String>,
+    challenge: Option<[u8; 32]>,
+}
+
+fn words(text: &str) -> Vec<String> {
+    text.split(' ')
+        .filter(|word| !word.is_empty())
+        .map(str::to_owned)
+        .collect()
+}
+
+fn list(text: &str) -> rusqlite::Result<Vec<String>> {
+    serde_json::from_str(text).map_err(|error| {
+        rusqlite::Error::FromSqlConversionFailure(0, rusqlite::types::Type::Text, Box::new(error))
+    })
+}
+
+const APP_COLUMNS: &str =
+    "a.id, a.client_id, a.name, a.about, a.homepage, a.secret_hash, a.redirects, a.scopes,
+     a.created_at, a.disabled_at, (SELECT count(*) FROM oauth_grants g WHERE g.app_id = a.id)";
+
+fn app_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<App> {
+    Ok(App {
+        id: row.get(0)?,
+        client_id: row.get(1)?,
+        name: row.get(2)?,
+        about: row.get(3)?,
+        homepage: row.get(4)?,
+        secret: row.get(5)?,
+        redirects: list(&row.get::<_, String>(6)?)?,
+        scopes: list(&row.get::<_, String>(7)?)?,
+        created_at: row.get::<_, Ts>(8)?.0,
+        disabled_at: row.get::<_, Option<Ts>>(9)?.map(|ts| ts.0),
+        players: row.get(10)?,
+    })
+}
+
+fn app_by_id(conn: &Connection, id: i64) -> Result<App> {
+    let sql = format!("SELECT {APP_COLUMNS} FROM oauth_apps a WHERE a.id = ?1");
+    conn.query_row(&sql, [id], app_from_row)
+        .optional()?
+        .ok_or_else(|| StoreError::InvalidInput(format!("no app has id {id}")))
+}
+
+fn token(conn: &Connection, kind: &str, hash: &[u8; 32]) -> Result<Option<TokenRow>> {
+    let row = conn
+        .query_row(
+            "SELECT g.app_id, g.account_id, g.id, t.family, t.scopes, t.expires_at, t.spent_at IS NOT NULL,
+                 t.redirect, t.challenge
+             FROM oauth_tokens t JOIN oauth_grants g ON g.id = t.grant_id WHERE t.hash = ?1 AND t.kind = ?2",
+            params![hash, kind],
+            |row| {
+                Ok(TokenRow {
+                    app: row.get(0)?,
+                    account: row.get(1)?,
+                    grant: row.get(2)?,
+                    family: row.get(3)?,
+                    scopes: words(&row.get::<_, String>(4)?),
+                    expires_at: row.get::<_, Ts>(5)?.0,
+                    spent: row.get(6)?,
+                    redirect: row.get(7)?,
+                    challenge: row.get(8)?,
+                })
+            },
+        )
+        .optional()?;
+    Ok(row)
+}
+
+fn may_log_in(conn: &Connection, account: AccountId) -> Result<bool> {
+    let login = crate::auth::login_of(conn, account)?;
+    Ok(login.is_some_and(|login| login.allowed && !login.is_provisional()))
+}
+
+fn end_family(conn: &Connection, family: &[u8; 32]) -> Result<()> {
+    conn.execute("DELETE FROM oauth_tokens WHERE family = ?1", [family])?;
+    Ok(())
+}
+
+fn forget_old(conn: &Connection, now: OffsetDateTime) -> Result<()> {
+    conn.execute(
+        "DELETE FROM oauth_tokens WHERE expires_at <= ?1",
+        [Ts(now - REMEMBERED)],
+    )?;
+    Ok(())
+}
+
+/// Marks the token `hash` used and stores the pair that follows it, the access token for `scopes`.
+fn follow(
+    conn: &Connection,
+    hash: &[u8; 32],
+    row: &TokenRow,
+    scopes: &[String],
+    new: &NewTokens,
+    now: OffsetDateTime,
+) -> Result<()> {
+    forget_old(conn, now)?;
+    conn.execute(
+        "UPDATE oauth_tokens SET spent_at = ?2 WHERE hash = ?1",
+        params![hash, Ts(now)],
+    )?;
+    for (hash, kind, scopes, life) in [
+        (new.access, "access", scopes, ACCESS_LIFE),
+        (new.refresh, "refresh", &row.scopes[..], REFRESH_LIFE),
+    ] {
+        conn.execute(
+            "INSERT INTO oauth_tokens (hash, kind, grant_id, family, scopes, expires_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+            params![
+                hash,
+                kind,
+                row.grant,
+                row.family,
+                scopes.join(" "),
+                Ts(now + life)
+            ],
+        )?;
+    }
+    conn.execute(
+        "UPDATE oauth_grants SET used_at = ?2 WHERE id = ?1",
+        params![row.grant, Ts(now)],
+    )?;
+    Ok(())
+}
+
+/// Takes back all `account` allowed; its tokens go with it.
+pub(crate) fn withdraw_all(conn: &Connection, account: AccountId) -> Result<usize> {
+    Ok(conn.execute("DELETE FROM oauth_grants WHERE account_id = ?1", [account])?)
+}
+
+fn check_app(app: &NewApp<'_>) -> Result<()> {
+    check_text("an app's name", app.name, APP_NAME_MAX)?;
+    check_text("what an app is for", app.about, APP_ABOUT_MAX)?;
+    for address in app.redirects.iter().map(String::as_str).chain(app.homepage) {
+        check_text("an app's address", address, APP_ADDRESS_MAX)?;
+    }
+    if app.redirects.is_empty() || app.redirects.len() > APP_REDIRECTS_MAX {
+        return Err(StoreError::InvalidInput(format!(
+            "an app has 1 to {APP_REDIRECTS_MAX} redirect addresses"
+        )));
+    }
+    if app.scopes.is_empty() {
+        return Err(StoreError::InvalidInput(
+            "an app asks for at least one scope".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn json(list: &[String]) -> Result<String> {
+    serde_json::to_string(list).map_err(|error| StoreError::Corrupt(error.to_string()))
+}
+
+impl OAuth<'_> {
+    /// Every app, the newest first.
+    pub fn apps(&self) -> Result<Vec<App>> {
+        let sql = format!("SELECT {APP_COLUMNS} FROM oauth_apps a ORDER BY a.id DESC");
+        let mut statement = self.store.conn.prepare(&sql)?;
+        let apps = statement.query_map([], app_from_row)?;
+        Ok(apps.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The app of public id `client_id`, switched off or not.
+    pub fn app(&self, client_id: &str) -> Result<Option<App>> {
+        let sql = format!("SELECT {APP_COLUMNS} FROM oauth_apps a WHERE a.client_id = ?1");
+        let conn = &self.store.conn;
+        Ok(conn.query_row(&sql, [client_id], app_from_row).optional()?)
+    }
+
+    /// Registers `app`, audited as `api.app_add`.
+    pub fn add_app(&mut self, actor: Actor, app: &NewApp<'_>) -> Result<App> {
+        check_app(app)?;
+        let tx = self.store.conn.transaction()?;
+        tx.execute(
+            "INSERT INTO oauth_apps (client_id, name, about, homepage, secret_hash, redirects, scopes, created_at)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)",
+            params![
+                app.client_id,
+                app.name,
+                app.about,
+                app.homepage,
+                app.secret,
+                json(app.redirects)?,
+                json(app.scopes)?,
+                Ts(ts::now())
+            ],
+        )?;
+        let made = app_by_id(&tx, tx.last_insert_rowid())?;
+        let note = format!("{}: {}", made.name, made.scopes.join(" "));
+        audit::note(&tx, actor, "api.app_add", &target(made.id), &note)?;
+        tx.commit()?;
+        Ok(made)
+    }
+
+    /// Switches app `id` on or off, audited as `api.app_switch`. Off, its codes and tokens end.
+    pub fn switch_app(&mut self, actor: Actor, id: i64, on: bool) -> Result<App> {
+        let tx = self.store.conn.transaction()?;
+        if app_by_id(&tx, id)?.disabled_at.is_none() != on {
+            let since = (!on).then(|| Ts(ts::now()));
+            tx.execute(
+                "UPDATE oauth_apps SET disabled_at = ?2 WHERE id = ?1",
+                params![id, since],
+            )?;
+            if !on {
+                end_tokens_of_app(&tx, id)?;
+            }
+            let note = if on { "on" } else { "off" };
+            audit::note(&tx, actor, "api.app_switch", &target(id), note)?;
+        }
+        let app = app_by_id(&tx, id)?;
+        tx.commit()?;
+        Ok(app)
+    }
+
+    /// Gives app `id` another secret, audited as `api.app_secret`: the one before and every token end.
+    pub fn renew_secret(&mut self, actor: Actor, id: i64, secret: [u8; 32]) -> Result<App> {
+        let tx = self.store.conn.transaction()?;
+        if app_by_id(&tx, id)?.secret.is_none() {
+            return Err(StoreError::InvalidInput(format!("app {id} has no secret")));
+        }
+        tx.execute(
+            "UPDATE oauth_apps SET secret_hash = ?2 WHERE id = ?1",
+            params![id, secret],
+        )?;
+        end_tokens_of_app(&tx, id)?;
+        audit::note(&tx, actor, "api.app_secret", &target(id), "a new secret")?;
+        let app = app_by_id(&tx, id)?;
+        tx.commit()?;
+        Ok(app)
+    }
+
+    /// Removes app `id` with every consent and token, audited as `api.app_remove`.
+    pub fn remove_app(&mut self, actor: Actor, id: i64) -> Result<App> {
+        let tx = self.store.conn.transaction()?;
+        let app = app_by_id(&tx, id)?;
+        tx.execute("DELETE FROM oauth_apps WHERE id = ?1", [id])?;
+        audit::note(&tx, actor, "api.app_remove", &target(id), &app.name)?;
+        tx.commit()?;
+        Ok(app)
+    }
+
+    /// Keeps a player's `consent` at `now`, audited as `api.allow`.
+    pub fn allow(&mut self, consent: &Consent<'_>, now: OffsetDateTime) -> Result<()> {
+        let tx = self.store.conn.transaction()?;
+        forget_old(&tx, now)?;
+        let app = app_by_id(&tx, consent.app)?;
+        let before: Option<String> = tx
+            .query_row(
+                "SELECT scopes FROM oauth_grants WHERE app_id = ?1 AND account_id = ?2",
+                params![app.id, consent.account],
+                |row| row.get(0),
+            )
+            .optional()?;
+        let mut all = words(&before.unwrap_or_default());
+        for scope in consent.scopes {
+            if !all.contains(scope) {
+                all.push(scope.clone());
+            }
+        }
+        let grant: i64 = tx.query_row(
+            "INSERT INTO oauth_grants (app_id, account_id, scopes, granted_at) VALUES (?1, ?2, ?3, ?4)
+             ON CONFLICT (app_id, account_id) DO UPDATE SET scopes = ?3, granted_at = ?4 RETURNING id",
+            params![app.id, consent.account, all.join(" "), Ts(now)],
+            |row| row.get(0),
+        )?;
+        tx.execute(
+            "INSERT INTO oauth_tokens (hash, kind, grant_id, family, scopes, expires_at, redirect, challenge)
+             VALUES (?1, 'code', ?2, ?1, ?3, ?4, ?5, ?6)",
+            params![
+                consent.code,
+                grant,
+                consent.scopes.join(" "),
+                Ts(now + CODE_LIFE),
+                consent.redirect,
+                consent.challenge
+            ],
+        )?;
+        let note = format!("app {} {}: {}", app.id, app.name, consent.scopes.join(" "));
+        let account = consent.account.audit_target();
+        audit::note(&tx, Actor::server(), "api.allow", &account, &note)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// What `account` allows now, the newest first.
+    pub fn grants_of(&self, account: AccountId) -> Result<Vec<Grant>> {
+        let mut statement = self.store.conn.prepare(
+            "SELECT a.id, a.name, a.homepage, g.scopes, g.granted_at, g.used_at
+             FROM oauth_grants g JOIN oauth_apps a ON a.id = g.app_id
+             WHERE g.account_id = ?1 ORDER BY g.granted_at DESC",
+        )?;
+        let grants = statement.query_map([account], |row| {
+            Ok(Grant {
+                app: row.get(0)?,
+                name: row.get(1)?,
+                homepage: row.get(2)?,
+                scopes: words(&row.get::<_, String>(3)?),
+                granted_at: row.get::<_, Ts>(4)?.0,
+                used_at: row.get::<_, Option<Ts>>(5)?.map(|ts| ts.0),
+            })
+        })?;
+        Ok(grants.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// Takes back what `account` allowed app `app`, audited as `api.withdraw`; whether it had.
+    pub fn withdraw(&mut self, account: AccountId, app: i64) -> Result<bool> {
+        let tx = self.store.conn.transaction()?;
+        let ended = tx.execute(
+            "DELETE FROM oauth_grants WHERE account_id = ?1 AND app_id = ?2",
+            params![account, app],
+        )?;
+        if ended > 0 {
+            let note = format!("app {app}");
+            let account = account.audit_target();
+            audit::note(&tx, Actor::server(), "api.withdraw", &account, &note)?;
+        }
+        tx.commit()?;
+        Ok(ended > 0)
+    }
+
+    /// Exchanges the code of digest `code` for `new`, at `now`: once, by its app, for the redirect address and the
+    /// challenge it was made with. A try with others spends it too.
+    pub fn redeem(
+        &mut self,
+        app: i64,
+        code: &[u8; 32],
+        (redirect, challenge): (&str, &[u8; 32]),
+        new: &NewTokens,
+        now: OffsetDateTime,
+    ) -> Result<Exchange> {
+        let tx = self.store.conn.transaction()?;
+        let Some(row) = token(&tx, "code", code)?.filter(|row| row.app == app) else {
+            return Ok(Exchange::Refused);
+        };
+        let done = if row.spent {
+            end_family(&tx, &row.family)?;
+            Exchange::Reused(row.account)
+        } else if row.expires_at <= now
+            || row.redirect.as_deref() != Some(redirect)
+            || row.challenge.as_ref() != Some(challenge)
+            || !may_log_in(&tx, row.account)?
+        {
+            end_family(&tx, &row.family)?;
+            Exchange::Refused
+        } else {
+            follow(&tx, code, &row, &row.scopes, new, now)?;
+            Exchange::Done(row.account, row.scopes)
+        };
+        tx.commit()?;
+        Ok(done)
+    }
+
+    /// Exchanges the refresh token of digest `refresh` for `new`, at `now`: once, by its app. The access token is
+    /// for `scopes`, all it holds when empty.
+    pub fn refresh(
+        &mut self,
+        app: i64,
+        refresh: &[u8; 32],
+        scopes: &[String],
+        new: &NewTokens,
+        now: OffsetDateTime,
+    ) -> Result<Exchange> {
+        let tx = self.store.conn.transaction()?;
+        let Some(row) = token(&tx, "refresh", refresh)?.filter(|row| row.app == app) else {
+            return Ok(Exchange::Refused);
+        };
+        let done = if row.spent {
+            end_family(&tx, &row.family)?;
+            Exchange::Reused(row.account)
+        } else if row.expires_at <= now || !may_log_in(&tx, row.account)? {
+            Exchange::Refused
+        } else if !scopes.iter().all(|scope| row.scopes.contains(scope)) {
+            Exchange::Scope
+        } else {
+            let scopes = if scopes.is_empty() {
+                row.scopes.clone()
+            } else {
+                scopes.to_vec()
+            };
+            follow(&tx, refresh, &row, &scopes, new, now)?;
+            Exchange::Done(row.account, scopes)
+        };
+        tx.commit()?;
+        Ok(done)
+    }
+
+    /// Whom the access token of digest `access` reads at `now`, while its app is on and the account may log in.
+    pub fn bearer(&mut self, access: &[u8; 32], now: OffsetDateTime) -> Result<Option<Bearer>> {
+        let conn = &self.store.conn;
+        let Some(row) = token(conn, "access", access)?.filter(|row| row.expires_at > now) else {
+            return Ok(None);
+        };
+        if app_by_id(conn, row.app)?.disabled_at.is_some() || !may_log_in(conn, row.account)? {
+            return Ok(None);
+        }
+        conn.execute(
+            "UPDATE oauth_grants SET used_at = ?2 WHERE id = ?1 AND (used_at IS NULL OR used_at < ?3)",
+            params![row.grant, Ts(now), Ts(now - USED_STEP)],
+        )?;
+        Ok(Some(Bearer {
+            app: row.app,
+            account: row.account,
+            scopes: row.scopes,
+        }))
+    }
+
+    /// Ends the access or refresh token of digest `hash` of app `app`; a refresh token ends with all that came of
+    /// the same consent.
+    pub fn revoke(&mut self, app: i64, hash: &[u8; 32]) -> Result<()> {
+        let conn = &self.store.conn;
+        if let Some(row) = token(conn, "refresh", hash)?.filter(|row| row.app == app) {
+            return end_family(conn, &row.family);
+        }
+        if token(conn, "access", hash)?.is_some_and(|row| row.app == app) {
+            conn.execute("DELETE FROM oauth_tokens WHERE hash = ?1", [hash])?;
+        }
+        Ok(())
+    }
+}
+
+fn target(app: i64) -> String {
+    format!("app:{app}")
+}
+
+fn end_tokens_of_app(conn: &Connection, app: i64) -> Result<()> {
+    conn.execute(
+        "DELETE FROM oauth_tokens WHERE grant_id IN (SELECT id FROM oauth_grants WHERE app_id = ?1)",
+        [app],
+    )?;
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::auth::{Admission, SignUp, SignedUp};
+
+    const HASH: &str = "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHQ$aGFzaGhhc2hoYXNoaGFzaA";
+    const BACK: &str = "https://app.example.org/back";
+    const CHALLENGE: [u8; 32] = [7; 32];
+
+    fn admin() -> Actor {
+        Actor::Admin { uid: 1000, pid: 1 }
+    }
+
+    fn scopes(names: &[&str]) -> Vec<String> {
+        names.iter().map(|&name| name.to_owned()).collect()
+    }
+
+    fn pair(number: u8) -> NewTokens {
+        NewTokens {
+            access: [number; 32],
+            refresh: [number + 100; 32],
+        }
+    }
+
+    fn store() -> (Store, AccountId, i64) {
+        let mut store = Store::open_in_memory().unwrap();
+        let player = store
+            .auth()
+            .sign_up(
+                Actor::server(),
+                &SignUp {
+                    login_name: "zq_player",
+                    password_hash: HASH,
+                    code: None,
+                    admission: Admission {
+                        open: true,
+                        invites: true,
+                        approval: false,
+                    },
+                    email: None,
+                },
+            )
+            .unwrap();
+        let SignedUp::Created {
+            account: player, ..
+        } = player
+        else {
+            panic!("not a new account");
+        };
+        let app = store.oauth().add_app(admin(), &new_app("one")).unwrap().id;
+        (store, player, app)
+    }
+
+    fn new_app(client_id: &str) -> NewApp<'_> {
+        static BACKS: std::sync::LazyLock<Vec<String>> =
+            std::sync::LazyLock::new(|| vec![BACK.into()]);
+        static ASKS: std::sync::LazyLock<Vec<String>> =
+            std::sync::LazyLock::new(|| vec!["profile".into(), "inventory".into()]);
+        NewApp {
+            client_id,
+            name: "Zq app",
+            about: "Shows things.",
+            homepage: None,
+            secret: Some([1; 32]),
+            redirects: &BACKS,
+            scopes: &ASKS,
+        }
+    }
+
+    fn allow(store: &mut Store, account: AccountId, app: i64, code: u8, now: OffsetDateTime) {
+        let consent = Consent {
+            app,
+            account,
+            scopes: &scopes(&["profile", "inventory"]),
+            code: [code + 200; 32],
+            redirect: BACK,
+            challenge: CHALLENGE,
+        };
+        store.oauth().allow(&consent, now).unwrap();
+    }
+
+    #[test]
+    fn a_code_works_once_for_its_own_app_address_and_verifier() {
+        let (mut store, player, app) = store();
+        let other = store.oauth().add_app(admin(), &new_app("two")).unwrap().id;
+        let now = ts::now();
+        let good = (BACK, &CHALLENGE);
+
+        allow(&mut store, player, app, 1, now);
+        let mut oauth = store.oauth();
+        assert_eq!(
+            oauth
+                .redeem(other, &[201; 32], good, &pair(1), now)
+                .unwrap(),
+            Exchange::Refused,
+            "another app's try leaves the code"
+        );
+        let all = scopes(&["profile", "inventory"]);
+        assert_eq!(
+            oauth.redeem(app, &[201; 32], good, &pair(1), now).unwrap(),
+            Exchange::Done(player, all.clone())
+        );
+        let bearer = oauth.bearer(&[1; 32], now).unwrap().unwrap();
+        assert_eq!(
+            (bearer.account, bearer.app, bearer.scopes),
+            (player, app, all)
+        );
+        assert_eq!(oauth.bearer(&[1; 32], now + ACCESS_LIFE).unwrap(), None);
+        assert_eq!(
+            oauth.bearer(&[101; 32], now).unwrap(),
+            None,
+            "a refresh token reads nothing"
+        );
+        assert_eq!(
+            oauth.redeem(app, &[201; 32], good, &pair(2), now).unwrap(),
+            Exchange::Reused(player)
+        );
+        assert_eq!(oauth.bearer(&[1; 32], now).unwrap(), None);
+
+        for (code, back, challenge, at) in [
+            (2, "https://app.example.org/other", CHALLENGE, now),
+            (3, BACK, [8; 32], now),
+            (4, BACK, CHALLENGE, now + CODE_LIFE),
+        ] {
+            allow(&mut store, player, app, code, now);
+            let mut oauth = store.oauth();
+            for wanted in [(back, &challenge), good] {
+                assert_eq!(
+                    oauth
+                        .redeem(app, &[code + 200; 32], wanted, &pair(code), at)
+                        .unwrap(),
+                    Exchange::Refused
+                );
+            }
+        }
+    }
+
+    #[test]
+    fn a_refresh_token_turns_and_its_second_use_ends_them_all() {
+        let (mut store, player, app) = store();
+        let now = ts::now();
+        allow(&mut store, player, app, 1, now);
+        let mut oauth = store.oauth();
+        oauth
+            .redeem(app, &[201; 32], (BACK, &CHALLENGE), &pair(1), now)
+            .unwrap();
+        let some = scopes(&["inventory"]);
+        assert_eq!(
+            oauth
+                .refresh(app, &[101; 32], &scopes(&["mail"]), &pair(2), now)
+                .unwrap(),
+            Exchange::Scope
+        );
+        assert_eq!(
+            oauth
+                .refresh(app, &[101; 32], &some, &pair(2), now)
+                .unwrap(),
+            Exchange::Done(player, some.clone())
+        );
+        assert_eq!(oauth.bearer(&[2; 32], now).unwrap().unwrap().scopes, some);
+        // The narrower access token leaves the refresh token its scopes.
+        let later = now + REFRESH_LIFE - Duration::SECOND;
+        assert_eq!(
+            oauth
+                .refresh(app, &[102; 32], &[], &pair(3), later)
+                .unwrap(),
+            Exchange::Done(player, scopes(&["profile", "inventory"]))
+        );
+        assert_eq!(
+            oauth.refresh(app, &[101; 32], &[], &pair(4), now).unwrap(),
+            Exchange::Reused(player)
+        );
+        assert_eq!(oauth.bearer(&[3; 32], later).unwrap(), None);
+        assert_eq!(
+            oauth
+                .refresh(app, &[103; 32], &[], &pair(5), later)
+                .unwrap(),
+            Exchange::Refused
+        );
+    }
+
+    /// Runs `end` on a player with live tokens and expects them dead.
+    fn ends(end: impl FnOnce(&mut Store, AccountId, i64)) {
+        let (mut store, player, app) = store();
+        let now = ts::now();
+        allow(&mut store, player, app, 1, now);
+        let mut oauth = store.oauth();
+        oauth
+            .redeem(app, &[201; 32], (BACK, &CHALLENGE), &pair(1), now)
+            .unwrap();
+        assert!(oauth.bearer(&[1; 32], now).unwrap().is_some());
+        end(&mut store, player, app);
+        let mut oauth = store.oauth();
+        assert_eq!(oauth.bearer(&[1; 32], now).unwrap(), None);
+        assert_eq!(
+            oauth.refresh(app, &[101; 32], &[], &pair(2), now).unwrap(),
+            Exchange::Refused
+        );
+    }
+
+    #[test]
+    fn tokens_end_with_what_they_came_from() {
+        ends(|store, player, app| assert!(store.oauth().withdraw(player, app).unwrap()));
+        ends(|store, _, app| {
+            store.oauth().switch_app(admin(), app, false).unwrap();
+            store.oauth().switch_app(admin(), app, true).unwrap();
+        });
+        ends(|store, _, app| drop(store.oauth().renew_secret(admin(), app, [9; 32]).unwrap()));
+        ends(|store, _, app| drop(store.oauth().remove_app(admin(), app).unwrap()));
+        ends(|store, _, app| store.oauth().revoke(app, &[101; 32]).unwrap());
+        ends(|store, player, _| {
+            store.auth().set_password(admin(), player, HASH).unwrap();
+            assert!(store.oauth().grants_of(player).unwrap().is_empty());
+        });
+        ends(|store, player, _| _ = store.auth().sign_out_everywhere(player).unwrap());
+        ends(|store, player, _| _ = store.erase_account(admin(), player).unwrap());
+        ends(|store, player, _| drop(store.accounts().deny(admin(), player).unwrap()));
+    }
+
+    #[test]
+    fn another_app_cannot_revoke_and_an_access_token_ends_alone() {
+        let (mut store, player, app) = store();
+        let now = ts::now();
+        allow(&mut store, player, app, 1, now);
+        let mut oauth = store.oauth();
+        oauth
+            .redeem(app, &[201; 32], (BACK, &CHALLENGE), &pair(1), now)
+            .unwrap();
+        oauth.revoke(app + 1, &[1; 32]).unwrap();
+        oauth.revoke(app + 1, &[101; 32]).unwrap();
+        assert!(oauth.bearer(&[1; 32], now).unwrap().is_some());
+        oauth.revoke(app, &[1; 32]).unwrap();
+        assert_eq!(oauth.bearer(&[1; 32], now).unwrap(), None);
+        assert!(matches!(
+            oauth.refresh(app, &[101; 32], &[], &pair(2), now).unwrap(),
+            Exchange::Done(..)
+        ));
+    }
+
+    #[test]
+    fn apps_and_consents_are_listed() {
+        let (mut store, player, app) = store();
+        let now = ts::now();
+        allow(&mut store, player, app, 1, now);
+        let oauth = store.oauth();
+        let found = oauth.app("one").unwrap().unwrap();
+        assert_eq!((found.id, found.players), (app, 1));
+        assert_eq!(found.redirects, [BACK]);
+        assert_eq!(oauth.apps().unwrap(), [found]);
+        let grants = oauth.grants_of(player).unwrap();
+        assert_eq!(grants.len(), 1);
+        assert_eq!(grants[0].scopes, ["profile", "inventory"]);
+        assert_eq!(oauth.app("none").unwrap(), None);
+        let empty = NewApp {
+            redirects: &[],
+            ..new_app("three")
+        };
+        assert!(store.oauth().add_app(admin(), &empty).is_err());
+    }
+}

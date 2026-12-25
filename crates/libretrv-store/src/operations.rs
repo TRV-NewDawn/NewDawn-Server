@@ -40,7 +40,7 @@ const SETUP_CODE_ACCOUNT: (&str, &str) = ("auth_codes", "account_id");
 const SECRET_TABLES: [&str; 3] = ["auth_tickets", "kept_sign_ins", "auth_codes"];
 /// What a player downloads of its own account ([`Store::export_for_player`]): each table, the
 /// column naming the account, and a column naming another player, which is left out.
-const PLAYER_TABLES: [(&str, &str, Option<&str>); 28] = [
+const PLAYER_TABLES: [(&str, &str, Option<&str>); 29] = [
     ("account_emails", "account_id", None),
     ("account_entitlements", "account_id", None),
     ("account_logins", "account_id", None),
@@ -61,6 +61,7 @@ const PLAYER_TABLES: [(&str, &str, Option<&str>); 28] = [
     ("market_listings", "account_id", Some("buyer")),
     ("market_log", "account_id", None),
     ("name_colours", "account_id", None),
+    ("oauth_grants", "account_id", None),
     ("placed_objects", "owner_id", None),
     ("player_metrics", "account_id", None),
     ("profile_meta", "account_id", None),

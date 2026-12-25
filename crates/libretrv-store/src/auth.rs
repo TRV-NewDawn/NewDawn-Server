@@ -448,7 +448,7 @@ fn code_from_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<CodeRow> {
     })
 }
 
-fn login_of(conn: &Connection, account: AccountId) -> Result<Option<Login>> {
+pub(crate) fn login_of(conn: &Connection, account: AccountId) -> Result<Option<Login>> {
     Ok(conn
         .query_row(
             &format!(
@@ -626,6 +626,7 @@ fn drop_account(conn: &Connection, last_dropped: &mut i64, account: AccountId) -
 
 fn revoke_all(conn: &Connection, account: AccountId, now: OffsetDateTime) -> Result<usize> {
     conn.execute("DELETE FROM kept_sign_ins WHERE account_id = ?1", [account])?;
+    crate::oauth::withdraw_all(conn, account)?;
     Ok(conn.execute(
         "UPDATE auth_tickets SET revoked_at = ?2
          WHERE account_id = ?1 AND revoked_at IS NULL AND expires_at > ?2",

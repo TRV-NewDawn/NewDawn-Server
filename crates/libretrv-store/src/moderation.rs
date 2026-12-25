@@ -267,6 +267,10 @@ pub enum SiteSetting {
     CaptchaKey,
     /// Whether the account page signs up, `"1"` or `"0"`, over trvd.yaml's `auth.web_signup`.
     WebSignup,
+    /// Whether the HTTP API answers, `"1"` or `"0"`, over trvd.yaml's `api.enabled`.
+    Api,
+    /// The names of the HTTP API's parts that are off, or `none`, over trvd.yaml's `api.off`.
+    ApiOff,
 }
 
 /// A secret of the site settings. No list, log or export holds its value.
@@ -303,6 +307,8 @@ impl SiteSetting {
             Self::MailProven => "mail_proven",
             Self::CaptchaKey => "captcha_key",
             Self::WebSignup => "web_signup",
+            Self::Api => "api",
+            Self::ApiOff => "api_off",
         }
     }
 
@@ -314,6 +320,7 @@ impl SiteSetting {
             Self::MailProven => "mail.confirm",
             Self::CaptchaKey => "captcha.set",
             Self::WebSignup => "auth.signup_web",
+            Self::Api | Self::ApiOff => "api.set",
         }
     }
 
@@ -334,9 +341,12 @@ impl SiteSetting {
                 }
                 check_text("a banner's address", value, ADDRESS_MAX)
             }
-            Self::MailServer | Self::MailProven | Self::CaptchaKey | Self::WebSignup => {
-                check_text("a site setting", value, SITE_VALUE_MAX)
-            }
+            Self::MailServer
+            | Self::MailProven
+            | Self::CaptchaKey
+            | Self::WebSignup
+            | Self::Api
+            | Self::ApiOff => check_text("a site setting", value, SITE_VALUE_MAX),
         }
     }
 }
@@ -367,7 +377,7 @@ impl ServerSetting {
 }
 
 /// Checks a free text of at most `max` characters: not blank, no control characters.
-fn check_text(what: &str, text: &str, max: usize) -> Result<()> {
+pub(crate) fn check_text(what: &str, text: &str, max: usize) -> Result<()> {
     if text.trim().is_empty() || text.chars().count() > max || text.chars().any(char::is_control) {
         return Err(StoreError::InvalidInput(format!(
             "{what} must be 1 to {max} characters, not blank, without control characters"

@@ -122,6 +122,7 @@ pub mod market;
 pub mod metrics;
 mod migrate;
 pub mod moderation;
+pub mod oauth;
 pub mod objects;
 pub mod operations;
 pub mod profile;
@@ -454,6 +455,11 @@ impl Store {
     /// Bans, mutes, kicks, spam reports and the server switches ([`moderation`]).
     pub fn moderation(&mut self) -> Moderation<'_> {
         Moderation { store: self }
+    }
+
+    /// The HTTP API's apps, what players allowed them and their tokens ([`oauth`]).
+    pub fn oauth(&mut self) -> oauth::OAuth<'_> {
+        oauth::OAuth { store: self }
     }
 
     /// What trvd saw of accounts that a fair player's client does not do ([`signals`]).
