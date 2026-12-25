@@ -254,18 +254,28 @@ pub const NOTICE_LINES_MAX: usize = 6;
 pub enum SiteSetting {
     /// The notice on the sign-in and sign-up pages.
     Notice,
+    /// The address of the launcher's banner picture.
+    Banner,
+    /// The page that the launcher's banner opens.
+    BannerLink,
 }
+
+/// The longest [`SiteSetting::Banner`] and [`SiteSetting::BannerLink`].
+pub const ADDRESS_MAX: usize = 300;
 
 impl SiteSetting {
     fn name(self) -> &'static str {
         match self {
             Self::Notice => "notice",
+            Self::Banner => "banner",
+            Self::BannerLink => "banner_link",
         }
     }
 
     fn action(self) -> &'static str {
         match self {
             Self::Notice => "server.notice",
+            Self::Banner | Self::BannerLink => "server.banner",
         }
     }
 
@@ -278,6 +288,13 @@ impl SiteSetting {
                     )));
                 }
                 check_text("a notice", &value.replace('\n', " "), NOTICE_MAX)
+            }
+            Self::Banner | Self::BannerLink => {
+                if !value.starts_with("https://") {
+                    let why = "a banner's address must start with https://";
+                    return Err(StoreError::InvalidInput(why.to_owned()));
+                }
+                check_text("a banner's address", value, ADDRESS_MAX)
             }
         }
     }
@@ -891,29 +908,34 @@ impl Moderation<'_> {
         Ok(value)
     }
 
-    /// Sets a setting of the account site to `value`, or clears it with `None`, audited as
-    /// `server.notice` (the note says set or cleared, never the text).
-    pub fn set_site_setting(
+    /// Sets each of `settings` to its value, or clears it with `None`, all at once; audited once,
+    /// as the first one's action (the note says set or cleared, never the text).
+    pub fn set_site_settings(
         &mut self,
         actor: Actor,
-        setting: SiteSetting,
-        value: Option<&str>,
+        settings: &[(SiteSetting, Option<&str>)],
     ) -> Result<()> {
-        value.map_or(Ok(()), |value| setting.check(value))?;
+        for (setting, value) in settings {
+            value.map_or(Ok(()), |value| setting.check(value))?;
+        }
         let tx = self.store.conn.transaction()?;
-        match value {
-            Some(value) => tx.execute(
-                "INSERT INTO site_settings (name, value, set_at) VALUES (?1, ?2, ?3)
-                 ON CONFLICT (name) DO UPDATE SET value = ?2, set_at = ?3",
-                params![setting.name(), value, Ts(ts::now())],
-            )?,
-            None => tx.execute(
-                "DELETE FROM site_settings WHERE name = ?1",
-                [setting.name()],
-            )?,
-        };
-        let note = if value.is_some() { "set" } else { "cleared" };
-        audit::note(&tx, actor, setting.action(), "server", note)?;
+        for (setting, value) in settings {
+            match value {
+                Some(value) => tx.execute(
+                    "INSERT INTO site_settings (name, value, set_at) VALUES (?1, ?2, ?3)
+                     ON CONFLICT (name) DO UPDATE SET value = ?2, set_at = ?3",
+                    params![setting.name(), value, Ts(ts::now())],
+                )?,
+                None => tx.execute(
+                    "DELETE FROM site_settings WHERE name = ?1",
+                    [setting.name()],
+                )?,
+            };
+        }
+        if let Some((setting, value)) = settings.first() {
+            let note = if value.is_some() { "set" } else { "cleared" };
+            audit::note(&tx, actor, setting.action(), "server", note)?;
+        }
         tx.commit()?;
         Ok(())
     }
@@ -929,7 +951,7 @@ mod tests {
         let admin = Actor::Admin { uid: 1, pid: 1 };
         let mut set = |value: Option<&str>| {
             let mut moderation = store.moderation();
-            moderation.set_site_setting(admin, SiteSetting::Notice, value)
+            moderation.set_site_settings(admin, &[(SiteSetting::Notice, value)])
         };
         let most = ["zq"; NOTICE_LINES_MAX].join("\n");
         set(Some(&most)).unwrap();
@@ -948,7 +970,7 @@ mod tests {
         let kept = |store: &mut Store| store.moderation().site_setting(SiteSetting::Notice);
         assert_eq!(kept(&mut store).unwrap().as_deref(), Some("zq\nzq"));
         let mut moderation = store.moderation();
-        (moderation.set_site_setting(admin, SiteSetting::Notice, None)).unwrap();
+        (moderation.set_site_settings(admin, &[(SiteSetting::Notice, None)])).unwrap();
         assert_eq!(kept(&mut store).unwrap(), None);
         let audit = store.audit().tail(9, Some("server.notice")).unwrap();
         let notes: Vec<_> = audit.iter().filter_map(|row| row.note.as_deref()).collect();

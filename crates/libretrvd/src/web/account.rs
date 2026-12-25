@@ -195,34 +195,24 @@ pub(super) async fn sign_in(
         refused.typed = login_name.to_owned();
         page::sign_in_page(&sign_ups(shared), &Notice::Refused(refused))
     };
-    let login = match check(
+    let typed = form.text("password");
+    let login = match proven(
         shared,
         web,
         client,
-        FormName::SignIn,
+        FormName::SignIn.word(),
         login_name,
-        form.text("password"),
+        typed,
     )
     .await
     {
-        Some(Verdict::Accepted(login)) if login.is_provisional() => {
+        Ok(login) if login.is_provisional() => {
             info!(peer = %client, account = %login.account, "account page: an unfinished sign-up may not sign in");
             let why = "Finish signing up in the game first, then sign in here.";
             return refuse(403, None, why);
         }
-        Some(Verdict::Accepted(login)) => login,
-        Some(Verdict::NotAuthorized { .. }) => {
-            return refuse(403, None, "This account is turned off; ask your admin.");
-        }
-        Some(Verdict::Refused | Verdict::Locked) => {
-            let why = "That login name and password do not match, or the login is locked for 15 \
-                 minutes after too many tries.";
-            return refuse(401, Some("password"), why);
-        }
-        None => {
-            let (status, why) = unchecked(web, client);
-            return refuse(status, None, why);
-        }
+        Ok(login) => login,
+        Err((status, field, why)) => return refuse(status, field, why),
     };
     let Ok(cookie) = shared.web_sessions.start(&login, Instant::now()) else {
         return failed();
@@ -234,6 +224,34 @@ pub(super) async fn sign_in(
     Response::new(303, "text/plain; charset=utf-8", "")
         .with_header("Location", "/")
         .with_header("Set-Cookie", cookie)
+}
+
+/// What a denied account's player is told.
+pub(super) const TURNED_OFF: &str = "This account is turned off; ask your admin.";
+
+/// The login `login_name` and `typed` are right for, else the refusal's status, the field at fault
+/// and why.
+pub(super) async fn proven(
+    shared: &Arc<Shared>,
+    web: &Web,
+    client: IpAddr,
+    form: &'static str,
+    login_name: &str,
+    typed: &str,
+) -> Result<Login, (u16, Option<&'static str>, &'static str)> {
+    match check(shared, web, client, form, login_name, typed).await {
+        Some(Verdict::Accepted(login)) => Ok(login),
+        Some(Verdict::NotAuthorized { .. }) => Err((403, None, TURNED_OFF)),
+        Some(Verdict::Refused | Verdict::Locked) => {
+            let why = "That login name and password do not match, or the login is locked for 15 \
+                 minutes after too many tries.";
+            Err((401, Some("password"), why))
+        }
+        None => {
+            let (status, why) = unchecked(web, client);
+            Err((status, None, why))
+        }
+    }
 }
 
 /// Why [`check`] gave no verdict to `client`.
@@ -307,7 +325,7 @@ async fn prove(
     typed: &str,
 ) -> Result<Login, Refusal> {
     let mine = &visitor.login;
-    match check(shared, web, client, form, &mine.login_name, typed).await {
+    match check(shared, web, client, form.word(), &mine.login_name, typed).await {
         Some(Verdict::Accepted(login)) if login.account == mine.account => Ok(login),
         Some(_) => {
             let why = "That is not your password, or your login is locked for 15 minutes after \

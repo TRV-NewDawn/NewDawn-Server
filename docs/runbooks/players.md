@@ -51,6 +51,11 @@ What the game shows:
   refused the ticket, for example after 12 hours, after a password change or after a sign-up
   that took too long. Quit and start the game from the kit again.
 
+**With the launcher instead of the kit:** the [LibreTRV launcher](https://github.com/AallynReed/LibreTRV-Launcher)
+asks for the same username and password, gets the server's game files when the admin serves them
+(`launcher.files`), and starts the game already logged in. "Keep me signed in" lasts 30 days from
+the last use; "Sign out everywhere" on the server's page and a new password end it.
+
 To change your password, use the server's page (the kit's `AUTH_URL`). It logs you out
 everywhere.
 

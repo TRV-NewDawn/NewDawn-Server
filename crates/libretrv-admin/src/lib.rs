@@ -46,8 +46,8 @@ pub use request::{
     InviteCreateParams, InviteRevokeParams, SetupCodeParams, SignupMode,
 };
 pub use request::{
-    BanParams, KickParams, KickTo, LockParams, MotdParams, MuteChannelName, MuteParams,
-    NoticeParams, ReportResolveParams, ReportsListParams, SANCTION_MINUTES_MAX,
+    BanParams, BannerParams, KickParams, KickTo, LockParams, MotdParams, MuteChannelName,
+    MuteParams, NoticeParams, ReportResolveParams, ReportsListParams, SANCTION_MINUTES_MAX,
     SANCTION_REASON_MAX, SHUTDOWN_SECONDS_DEFAULT, SHUTDOWN_SECONDS_MAX, ServerSayParams,
     ShutdownParams,
 };
@@ -82,6 +82,7 @@ pub use types::{
     InvalidValue, ItemQuery, MAX_CHAT_CHARS, MAX_CLASS_NAME_CHARS, MAX_COLLECTABLE_KEY_CHARS,
     MAX_ITEM_QUERY_CHARS, MAX_MOB_NAME_CHARS, MAX_PREFAB_CHARS, MAX_STYLE_CHARS, MergeMode,
     MobName, MobRole, NOTICE_LINES_MAX, NOTICE_MAX, NoticeText, PendingToken, PrefabPath,
-    StyleName, Timestamp, TowerDifficulty, WorldId, WorldKind, WorldName, WorldRef,
+    StyleName, Timestamp, TowerDifficulty, WEB_ADDRESS_MAX, WebAddress, WorldId, WorldKind,
+    WorldName, WorldRef,
 };
 pub use wire::{AdminError, MAX_LINE_BYTES, Response};

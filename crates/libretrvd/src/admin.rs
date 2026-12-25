@@ -1642,6 +1642,7 @@ impl Backend {
             Request::ServerSay(params) => self.say(actor, params).await,
             Request::ServerMotd(params) => self.motd(actor, params).await,
             Request::ServerNotice(params) => self.notice(actor, params).await,
+            Request::ServerBanner(params) => self.banner(actor, params).await,
             Request::ServerLock(params) => self.lock(actor, params).await,
             Request::ServerShutdown(params) => self.shutdown(actor, params).await,
             Request::ServerState => to_result(&self.server_state().await?),

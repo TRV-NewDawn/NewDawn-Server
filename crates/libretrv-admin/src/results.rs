@@ -2574,7 +2574,8 @@ pub struct ShutdownInfo {
     pub restart: bool,
 }
 
-/// Result of `server.state`, `server.lock`, `server.motd`, `server.notice` and `server.shutdown`.
+/// Result of `server.state`, `server.lock`, `server.motd`, `server.notice`, `server.banner`
+/// and `server.shutdown`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServerState {
     /// Whether logins are kept to staff and chat admins, by `server.lock` or a countdown's last
@@ -2584,6 +2585,12 @@ pub struct ServerState {
     pub motd: Option<String>,
     /// The notice on the account site's sign-in and sign-up pages.
     pub notice: Option<String>,
+    /// The launcher's banner picture.
+    #[serde(default)]
+    pub banner: Option<String>,
+    /// The page the banner opens.
+    #[serde(default)]
+    pub banner_link: Option<String>,
     /// The countdown, when one runs.
     pub shutdown: Option<ShutdownInfo>,
     /// Spam reports still open.

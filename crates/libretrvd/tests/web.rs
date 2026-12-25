@@ -696,6 +696,74 @@ async fn player_deletes_its_account() {
 }
 
 /// Switches sign-up over the admin socket, as `trvctl auth signup` does.
+/// The launcher's sign-in gives the game's ticket, and a kept one gives more until the player
+/// signs out, changes its password or is denied.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn launcher_signs_in_and_keeps_it() {
+    use serde_json::Value;
+
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+    assert_eq!(get(endpoint, "/launcher.json").await.status, 404);
+    let sign_in = async |form: &str| {
+        let answer = post(endpoint, "/launcher/signin", form).await;
+        let body = serde_json::from_str::<Value>(&answer.body).unwrap_or(Value::Null);
+        (answer.status, body)
+    };
+    let resume = async |token: &str| {
+        let form = format!("token={token}");
+        post(endpoint, "/launcher/resume", &form).await
+    };
+    let token = async || {
+        let (status, body) = sign_in("username=newbie&password=old+horse+1&keep=1").await;
+        assert_eq!(status, 200);
+        body["token"].as_str().unwrap().to_owned()
+    };
+
+    let (status, body) = sign_in("username=newbie&password=old+horse+1").await;
+    assert_eq!(
+        (status, &body["name"], &body["token"]),
+        (200, &"Newbie".into(), &Value::Null)
+    );
+    let ticket = body["ticket"].as_str().unwrap();
+    let config = config_for(TestIdentity::issued(ticket).unwrap());
+    drop(login_with(harness.as_addr(), config).await);
+    assert_eq!(
+        sign_in("username=newbie&password=wrong+horse&keep=1")
+            .await
+            .0,
+        401
+    );
+
+    let kept = token().await;
+    for _ in 0..2 {
+        let again = resume(&kept).await;
+        assert!(again.status == 200 && again.body.contains("authTicket"));
+    }
+    assert_eq!(resume("").await.status, 401);
+    assert_eq!(resume(&"0".repeat(64)).await.status, 401);
+    let elsewhere = [("Sec-Fetch-Site", "cross-site")];
+    let form = format!("token={kept}");
+    let refused = post_with(endpoint, "/launcher/resume", &elsewhere, &form).await;
+    assert_eq!(refused.status, 403);
+    let out = post(endpoint, "/launcher/signout", &form).await;
+    assert_eq!((out.status, resume(&kept).await.status), (200, 401));
+
+    let kept = token().await;
+    let mut browser = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let everywhere = browser.submit("/signout-everywhere", "").await;
+    assert_eq!((everywhere.status, resume(&kept).await.status), (303, 401));
+
+    let kept = token().await;
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let hash = store.auth().login("newbie").unwrap().unwrap().password_hash;
+    (store
+        .auth()
+        .set_password(Actor::server(), AccountId(1), &hash))
+    .unwrap();
+    assert_eq!(resume(&kept).await.status, 401);
+}
+
 async fn switch(harness: &Harness, mode: libretrv_admin::SignupMode, approval: bool) {
     let params = libretrv_admin::AuthSignupParams {
         mode: Some(mode),
@@ -830,6 +898,48 @@ async fn notice_shows_until_cleared() {
     for page in ["/", "/join"] {
         let page = get(harness.auth_addr(), page).await.body;
         assert!(!page.contains("aria-label=\"Notice\""));
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn launcher_banner_is_kept_until_cleared() {
+    use libretrv_admin::Request;
+    use libretrv_admin::results::ServerState;
+    use serde_json::json;
+
+    let mut harness = with_newbie().await;
+    let set = async |harness: &Harness, params| {
+        let request = Request::from_method_params("server.banner", Some(params)).unwrap();
+        let state: ServerState = harness.admin().await.call_as(&request).await.unwrap();
+        (state.banner, state.banner_link)
+    };
+    let (picture, link) = ("https://example.org/a.png", "https://example.org/news");
+    let both = (Some(picture.to_owned()), Some(link.to_owned()));
+    let given = json!({"picture": picture, "link": link});
+    assert_eq!(set(&harness, given).await, both);
+    harness.restart().await;
+    let state: ServerState = (harness.admin().await)
+        .call_as(&Request::ServerState)
+        .await
+        .unwrap();
+    assert_eq!((state.banner, state.banner_link), both);
+    let alone = set(&harness, json!({"picture": picture})).await;
+    assert_eq!(alone, (Some(picture.to_owned()), None));
+    assert_eq!(set(&harness, json!({})).await, (None, None));
+    let alone = Some(json!({"link": link}));
+    let alone = Request::from_method_params("server.banner", alone).unwrap();
+    assert!(alone.validate().is_err());
+    for bad in [
+        "http://example.org/a.png",
+        "https://",
+        "https://a b",
+        "javascript:alert(1)",
+    ] {
+        let params = Some(json!({"picture": bad}));
+        assert!(
+            Request::from_method_params("server.banner", params).is_err(),
+            "{bad}"
+        );
     }
 }
 

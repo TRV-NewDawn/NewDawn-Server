@@ -370,7 +370,9 @@ fn stack_arg(text: &str) -> Result<libretrv_admin::operations::Stack, Failure> {
 
 /// A `server` verb's request but `metrics`'s.
 fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
-    use libretrv_admin::{LockParams, MotdParams, NoticeParams, ServerSayParams, ShutdownParams};
+    use libretrv_admin::{
+        BannerParams, LockParams, MotdParams, NoticeParams, ServerSayParams, ShutdownParams,
+    };
     Ok(match verb {
         ServerCommand::Metrics => Request::ServerMetrics,
         ServerCommand::Reload => Request::ServerReload,
@@ -378,6 +380,9 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
         ServerCommand::Say { text, world } => Request::ServerSay(ServerSayParams { text, world }),
         ServerCommand::Motd { text, .. } => Request::ServerMotd(MotdParams { text }),
         ServerCommand::Notice { text, .. } => Request::ServerNotice(NoticeParams { text }),
+        ServerCommand::Banner { picture, link, .. } => {
+            Request::ServerBanner(BannerParams { picture, link })
+        }
         ServerCommand::Lock => Request::ServerLock(LockParams { on: true }),
         ServerCommand::Unlock => Request::ServerLock(LockParams { on: false }),
         ServerCommand::Shutdown { cancel: true, .. } => Request::ServerShutdown(ShutdownParams {
@@ -1801,6 +1806,7 @@ fn print_result(
         Request::ServerSay(_) => show(out, err, value, render::announced),
         Request::ServerMotd(_)
         | Request::ServerNotice(_)
+        | Request::ServerBanner(_)
         | Request::ServerLock(_)
         | Request::ServerShutdown(_)
         | Request::ServerState => show(out, err, value, render::server_state),
@@ -2241,6 +2247,10 @@ mod tests {
             "server notice 'Test phase'" => {"method": "server.notice",
                 "params": {"text": "Test phase"}},
             "server notice --clear" => {"method": "server.notice", "params": {}},
+            "server banner https://example.org/a.png --link https://example.org/news" =>
+                {"method": "server.banner", "params": {
+                    "picture": "https://example.org/a.png", "link": "https://example.org/news"}},
+            "server banner --clear" => {"method": "server.banner", "params": {}},
             "names title" => {"method": "name.search",
                 "params": {"kind": "title", "limit": 30, "query": ""}},
             "names collectable 'zq wings' --within wings --limit 5" => {"method": "name.search",

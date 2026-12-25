@@ -71,6 +71,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(47, "0047_delve_world.sql"),
     migration!(48, "0048_geode_cave.sql"),
     migration!(49, "0049_site_settings.sql"),
+    migration!(50, "0050_kept_sign_ins.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -203,6 +204,7 @@ mod tests {
                 "inventory",
                 "item_ledger",
                 "items",
+                "kept_sign_ins",
                 "lb_state",
                 "login_addresses",
                 "market_listings",

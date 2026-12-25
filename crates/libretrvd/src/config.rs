@@ -64,6 +64,29 @@ pub struct Config {
     /// Who may log in and how: Glyph tickets or trvd's own accounts.
     #[serde(default)]
     pub auth: AuthConfig,
+    /// What the LibreTRV launcher shows and where it finds the game's files.
+    #[serde(default)]
+    pub launcher: LauncherConfig,
+}
+
+/// `launcher`: what trvd's `/launcher.json` says beside its addresses.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct LauncherConfig {
+    /// The server's name, in the launcher's title.
+    pub name: String,
+    /// The `https://` address of the game's files (`trv-cdn`), without a trailing `/`; `None`:
+    /// the player chooses a folder that has them.
+    pub files: Option<String>,
+}
+
+impl Default for LauncherConfig {
+    fn default() -> Self {
+        Self {
+            name: "LibreTRV".to_owned(),
+            files: None,
+        }
+    }
 }
 
 /// `auth`: trvd as its own identity provider (`libre`, the default), with its sign-up rules, its
@@ -1302,6 +1325,17 @@ impl Config {
             && let Err(why) = check_public_url(url)
         {
             issues.push("auth.public_url", why);
+        }
+        let name = self.launcher.name.trim();
+        if name.is_empty() || name.chars().count() > 40 || name.chars().any(char::is_control) {
+            issues.push("launcher.name", "must be 1 to 40 characters on one line");
+        }
+        if let Some(files) = &self.launcher.files {
+            if let Err(why) = libretrv_admin::WebAddress::new(files.as_str()) {
+                issues.push("launcher.files", why.to_string());
+            } else if files.ends_with('/') {
+                issues.push("launcher.files", "must not end with /");
+            }
         }
         for (index, addr) in self.listen.metrics.iter().enumerate() {
             let key = format!("listen.metrics[{index}]");
