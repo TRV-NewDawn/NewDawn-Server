@@ -332,13 +332,12 @@ pub(super) async fn enter(
 ) -> Response {
     let (mark, known) = devices::known_cookie(request).unzip();
     let name = devices::browser_of(request);
-    devices::signed_in(shared, login, client, mark, &name).await;
-    // Made once the sign-in is noted: it is no older than a doubt about it.
+    let device_since = devices::signed_in(shared, login, client, mark, &name).await;
     let browser = SignedIn {
         launcher: false,
         name,
         address: client.to_string(),
-        at: OffsetDateTime::now_utc(),
+        device_since,
     };
     let Ok(token) = (shared.web_sessions).start(login, browser, Instant::now()) else {
         return failed();
@@ -727,7 +726,8 @@ async fn prove_address(
             if !by.may_change(store)? {
                 return Err(StoreError::AccountNotFound(account));
             }
-            store.auth().set_email(Actor::server(), account, &email)
+            let mut auth = store.auth().by_device(by.device_since);
+            auth.set_email(Actor::server(), account, &email)
         })
         .await;
     let before = match set {

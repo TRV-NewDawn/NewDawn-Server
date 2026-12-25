@@ -56,40 +56,43 @@ pub struct NewDevice {
     pub mail: Option<(i64, String)>,
 }
 
-/// What a link undoes. The one rule: a change is undone when it came after the first sign-in still in doubt and
-/// before a device known from before that sign-in was used again, as from there on the player had the account.
+/// A sign-in, as [`Auth::signed_in_from`] noted it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Seen {
+    /// When its device was first seen ([`Auth::by_device`]).
+    pub since: OffsetDateTime,
+    /// When it is a new one that its player should hear of.
+    pub new: Option<NewDevice>,
+}
+
+/// What a link undoes. The one rule: a change is undone when the device that made it was first seen no earlier than the
+/// first sign-in in doubt, however long ago it made it; a device from before that sign-in is the player's.
 struct Doubt {
     since: OffsetDateTime,
-    settled_at: Option<OffsetDateTime>,
-    /// The account's address before the doubt.
+    /// The last address that a device from before the doubt, or an admin, gave the account.
     email: String,
 }
 
 impl Doubt {
-    fn covers(&self, at: OffsetDateTime) -> bool {
-        at > self.since && self.settled_at.is_none_or(|settled| at < settled)
-    }
-
-    /// Whether `now_has`, an address and since when, is the one from before or came in the doubt. Any other the
-    /// player chose itself, and whoever reads the old one has no more say.
-    fn holds_for(&self, now_has: Option<&(String, OffsetDateTime)>) -> bool {
-        now_has
-            .is_some_and(|(email, at)| email.eq_ignore_ascii_case(&self.email) || self.covers(*at))
+    fn covers(&self, from: Option<OffsetDateTime>) -> bool {
+        from.is_some_and(|from| from >= self.since)
     }
 }
 
 fn doubt_from_row(row: &Row<'_>) -> rusqlite::Result<Doubt> {
     Ok(Doubt {
         since: row.get::<_, Ts>("since")?.0,
-        settled_at: row.get::<_, Option<Ts>>("settled_at")?.map(|at| at.0),
         email: row.get("email")?,
     })
 }
 
-/// The address of `account` and since when it has it.
-fn address_of(conn: &Connection, account: AccountId) -> Result<Option<(String, OffsetDateTime)>> {
-    let sql = "SELECT email, proven_at FROM account_emails WHERE account_id = ?1";
-    let read = |row: &Row<'_>| Ok((row.get(0)?, row.get::<_, Ts>(1)?.0));
+/// The address of `account` and when the device was first seen that set it.
+fn address_of(
+    conn: &Connection,
+    account: AccountId,
+) -> Result<Option<(String, Option<OffsetDateTime>)>> {
+    let sql = "SELECT email, set_from FROM account_emails WHERE account_id = ?1";
+    let read = |row: &Row<'_>| Ok((row.get(0)?, row.get::<_, Option<Ts>>(1)?.map(|at| at.0)));
     Ok(conn.query_row(sql, [account], read).optional()?)
 }
 
@@ -109,25 +112,28 @@ fn link_of(
     let Some((account, doubt)) = found else {
         return Ok(None);
     };
-    if !doubt.holds_for(address_of(conn, account)?.as_ref()) {
-        return Ok(None);
-    }
     let login = login_of(conn, account)?;
     let login = login.filter(|login| login.allowed && !login.is_provisional());
     Ok(login.map(|login| (login, doubt)))
 }
 
-/// Ends the doubts of `account` at `now` when who acts was there since `known`, before all of them.
-fn settle(
+/// Has the links of `account` follow it to `email`, set by the device first seen at `from`: when that is one from
+/// before their doubt, or none, whoever reads the address before has no more say.
+pub(crate) fn moved(
     conn: &Connection,
     account: AccountId,
-    known: OffsetDateTime,
-    now: OffsetDateTime,
+    email: &str,
+    from: Option<OffsetDateTime>,
 ) -> Result<()> {
+    let from = from.map(Ts);
     conn.execute(
-        "UPDATE device_links SET settled_at = ?3 WHERE account_id = ?1 AND settled_at IS NULL
-             AND ?2 < (SELECT min(since) FROM device_links WHERE account_id = ?1 AND expires_at > ?3)",
-        params![account, Ts(known), Ts(now)],
+        "UPDATE account_emails SET set_from = ?2 WHERE account_id = ?1",
+        params![account, from],
+    )?;
+    conn.execute(
+        "UPDATE device_links SET email = ?2, token_hash = NULL
+         WHERE account_id = ?1 AND email <> ?2 COLLATE NOCASE AND (?3 IS NULL OR since > ?3)",
+        params![account, email, from],
     )?;
     Ok(())
 }
@@ -138,22 +144,25 @@ fn begin_link(
     account: AccountId,
     now: OffsetDateTime,
 ) -> Result<Option<(i64, String)>> {
-    let Some(address) = address_of(conn, account)? else {
+    let Some((mut email, from)) = address_of(conn, account)? else {
         return Ok(None);
     };
-    let mut read = conn.prepare_cached(
-        "SELECT * FROM device_links WHERE account_id = ?1 AND since > ?2 ORDER BY since, id",
-    )?;
-    let after = Ts(now.saturating_sub(DISOWN_FOR));
-    let doubts = read.query_map(params![account, after], doubt_from_row)?;
-    let doubts: Vec<Doubt> = doubts.collect::<rusqlite::Result<_>>()?;
     // A doubt goes on with the next new device, so that any of its mails undoes all of it, and the mails keep going to
-    // the address from before while the one since is in doubt.
-    let goes_on = doubts.into_iter().find(|doubt| {
-        let other = !address.0.eq_ignore_ascii_case(&doubt.email);
-        doubt.settled_at.is_none() || (other && doubt.covers(address.1))
-    });
-    let (since, email) = goes_on.map_or((now, address.0), |doubt| (doubt.since, doubt.email));
+    // the address from before.
+    let before = conn
+        .query_row(
+            "SELECT * FROM device_links WHERE account_id = ?1 AND since > ?2 ORDER BY since, id LIMIT 1",
+            params![account, Ts(now.saturating_sub(DISOWN_FOR))],
+            doubt_from_row,
+        )
+        .optional()?;
+    let mut since = now;
+    if let Some(doubt) = before {
+        since = doubt.since;
+        if doubt.covers(from) {
+            email = doubt.email;
+        }
+    }
     conn.execute(
         "INSERT INTO device_links (account_id, since, email, expires_at) VALUES (?1, ?2, ?3, ?4)",
         params![
@@ -170,9 +179,10 @@ fn begin_link(
 fn undo(conn: &Connection, account: AccountId, doubt: &Doubt) -> Result<()> {
     let target = account.audit_target();
     let note = |action, note: &str| audit::note(conn, Actor::server(), action, &target, note);
-    let changed = address_of(conn, account)?
-        .filter(|(email, at)| !email.eq_ignore_ascii_case(&doubt.email) && doubt.covers(*at));
-    if changed.is_some() {
+    let changed = address_of(conn, account)?.is_some_and(|(email, from)| {
+        doubt.covers(from) && !email.eq_ignore_ascii_case(&doubt.email)
+    });
+    if changed {
         let how = match write_email(conn, account, &doubt.email, ts::now()) {
             Ok(()) => "back",
             // Another account proved it meanwhile. The one since goes all the same: it can ask for a new password.
@@ -189,19 +199,21 @@ fn undo(conn: &Connection, account: AccountId, doubt: &Doubt) -> Result<()> {
         let details = json!({ "how": how });
         events::record(conn, EventKind::EmailChanged, Some(account), &details)?;
     }
-    let sql = "SELECT set_at, codes_at FROM two_factor WHERE account_id = ?1";
+    let sql = "SELECT set_from, codes_from FROM two_factor WHERE account_id = ?1";
     let read = |row: &Row<'_>| {
-        let codes = row.get::<_, Option<Ts>>(1)?;
-        Ok((row.get::<_, Ts>(0)?.0, codes.map(|at| at.0)))
+        Ok((
+            row.get::<_, Option<Ts>>(0)?.map(|at| at.0),
+            row.get::<_, Option<Ts>>(1)?.map(|at| at.0),
+        ))
     };
-    let Some((set_at, codes_at)) = conn.query_row(sql, [account], read).optional()? else {
+    let Some((set_from, codes_from)) = conn.query_row(sql, [account], read).optional()? else {
         return Ok(());
     };
-    let now = if doubt.covers(set_at) {
+    let now = if doubt.covers(set_from) {
         conn.execute("DELETE FROM two_factor WHERE account_id = ?1", [account])?;
         note("account.two_factor_off", "a sign-in disowned")?;
         "off"
-    } else if codes_at.is_some_and(|at| doubt.covers(at)) {
+    } else if doubt.covers(codes_from) {
         note("auth.recovery_codes", "ended: a sign-in disowned")?;
         "no-codes"
     } else {
@@ -230,6 +242,13 @@ fn signed_out(conn: &Connection, account: AccountId, what: &str) -> Result<()> {
 }
 
 impl Auth<'_> {
+    /// Has the changes that follow made by the player's device first seen at `since` ([`Seen::since`]).
+    #[must_use]
+    pub fn by_device(mut self, since: OffsetDateTime) -> Self {
+        self.from = Some(since);
+        self
+    }
+
     /// Notes a sign-in of `account` at `now` from the device that `marks` name, called `device`. A new device, which
     /// is an event, is one of which no mark was known while the account had devices before.
     pub fn signed_in_from(
@@ -238,9 +257,12 @@ impl Auth<'_> {
         marks: &[Mark],
         device: &str,
         now: OffsetDateTime,
-    ) -> Result<Option<NewDevice>> {
+    ) -> Result<Seen> {
         if marks.is_empty() {
-            return Ok(None);
+            return Ok(Seen {
+                since: now,
+                new: None,
+            });
         }
         let tx = self.store.conn.transaction()?;
         accounts::ensure_exists(&tx, account)?;
@@ -265,9 +287,6 @@ impl Auth<'_> {
                 )?;
             }
         }
-        if let Some(known) = known {
-            settle(&tx, account, known, now)?;
-        }
         tx.execute(
             "DELETE FROM known_devices WHERE account_id = ?1 AND mark NOT IN (
                  SELECT mark FROM known_devices WHERE account_id = ?1
@@ -286,18 +305,8 @@ impl Auth<'_> {
             new = Some(NewDevice { mail });
         }
         tx.commit()?;
-        Ok(new)
-    }
-
-    /// Notes that who signed in at `signed_in` and is still there changes `account` at `now`: when that was before a
-    /// sign-in in doubt, no link undoes what comes from here on.
-    pub fn acts_from(
-        &mut self,
-        account: AccountId,
-        signed_in: OffsetDateTime,
-        now: OffsetDateTime,
-    ) -> Result<()> {
-        settle(&self.store.conn, account, signed_in, now)
+        let since = known.unwrap_or(now);
+        Ok(Seen { since, new })
     }
 
     /// Forgets the devices last seen before `addresses`, when known by their address, or [`KNOWN_FOR`] before `now`,
@@ -474,7 +483,7 @@ mod tests {
         let mut auth = store.auth();
         let mut from = |account, marks: &[Mark], at| {
             let new = auth.signed_in_from(account, marks, "Firefox", at);
-            new.unwrap().is_some()
+            new.unwrap().new.is_some()
         };
         assert!(!from(one, &[], now), "nothing to tell it by");
         assert!(!from(one, &[cookie, home], now), "the first");
@@ -488,11 +497,11 @@ mod tests {
         // Addresses go after their days; the account's next device is news all the same.
         assert_eq!(store.auth().forget_devices(day(3), day(3)).unwrap(), 4);
         let back = store.auth().signed_in_from(one, &[home], "Firefox", day(3));
-        assert!(back.unwrap().is_some());
+        assert!(back.unwrap().new.is_some());
         let known = store
             .auth()
             .signed_in_from(one, &[cookie], "Firefox", day(3));
-        assert!(known.unwrap().is_none());
+        assert!(known.unwrap().new.is_none());
         let history = store.events().of(one, 9).unwrap();
         let new = history.iter().filter(|e| e.kind == EventKind::NewDevice);
         assert_eq!(new.count(), 2);
@@ -500,6 +509,7 @@ mod tests {
 
     const MINE: &str = "mine@example.org";
     const THIEFS: &str = "thief@example.org";
+    const NEXT: &str = "next@example.org";
     const HOME: Mark = Mark::Cookie([1; 32]);
     const STRANGE: Mark = Mark::Cookie([2; 32]);
     const STRANGER: Mark = Mark::Cookie([3; 32]);
@@ -514,18 +524,14 @@ mod tests {
         auth.set_email(Actor::server(), one, MINE).unwrap();
         let yesterday = ts::now() - Duration::days(1);
         let first = auth.signed_in_from(one, &[HOME], "x", yesterday);
-        assert_eq!(first.unwrap(), None);
-        store
-            .conn
-            .execute("UPDATE account_emails SET proven_at = ?1", [Ts(yesterday)])
-            .unwrap();
+        assert_eq!(first.unwrap().new, None);
         (store, one)
     }
 
     /// A sign-in from the new device `mark`; returns its link's id and where its mail goes.
     fn strange(store: &mut Store, one: AccountId, mark: Mark) -> (i64, String) {
         let new = store.auth().signed_in_from(one, &[mark], "x", ts::now());
-        new.unwrap().unwrap().mail.unwrap()
+        new.unwrap().new.unwrap().mail.unwrap()
     }
 
     fn arm(store: &mut Store, id: i64, to: &str) -> bool {
@@ -540,18 +546,25 @@ mod tests {
         done.unwrap()
     }
 
-    fn change_email(store: &mut Store, one: AccountId, email: &str) {
-        let set = store.auth().set_email(Actor::server(), one, email);
+    /// The account as `mark`, seen before, changes it.
+    fn by(store: &mut Store, one: AccountId, mark: Mark) -> Auth<'_> {
+        let seen = store.auth().signed_in_from(one, &[mark], "x", ts::now());
+        let seen = seen.unwrap();
+        assert_eq!(seen.new, None);
+        store.auth().by_device(seen.since)
+    }
+
+    fn change_email(store: &mut Store, one: AccountId, mark: Mark, email: &str) {
+        let set = by(store, one, mark).set_email(Actor::server(), one, email);
         set.unwrap();
     }
 
-    fn set_app(store: &mut Store, one: AccountId, codes: u8) {
+    fn set_app(store: &mut Store, one: AccountId, mark: Mark, codes: u8) {
         let secret = zeroize::Zeroizing::new([5; crate::two_factor::SECRET_BYTES]);
-        let set =
-            store
-                .auth()
-                .set_two_factor(Actor::server(), one, Some((&secret, 1)), &[[codes; 32]]);
-        set.unwrap();
+        let mut auth = by(store, one, mark);
+        let app = Some((&secret, 1));
+        auth.set_two_factor(Actor::server(), one, app, &[[codes; 32]])
+            .unwrap();
     }
 
     fn email(store: &mut Store, one: AccountId) -> Option<String> {
@@ -597,18 +610,22 @@ mod tests {
     }
 
     #[test]
-    fn disowning_undoes_what_the_thief_changed_before_and_after_the_mail() {
-        for before_the_mail in [true, false] {
+    fn disowning_undoes_what_the_thief_changed_whenever_it_did() {
+        // The player at home in between changes nothing: the thief may have waited for it.
+        for (before_the_mail, player_there) in [(true, false), (false, false), (false, true)] {
             let (mut store, one) = at_home();
             let (id, to) = strange(&mut store, one, STRANGE);
             if before_the_mail {
-                change_email(&mut store, one, THIEFS);
+                change_email(&mut store, one, STRANGE, THIEFS);
             }
             assert!(arm(&mut store, id, &to));
-            if !before_the_mail {
-                change_email(&mut store, one, THIEFS);
+            if player_there {
+                by(&mut store, one, HOME);
             }
-            set_app(&mut store, one, 1);
+            if !before_the_mail {
+                change_email(&mut store, one, STRANGE, THIEFS);
+            }
+            set_app(&mut store, one, STRANGE, 1);
             assert_eq!(disown(&mut store), Some(one));
             assert_eq!(email(&mut store, one).as_deref(), Some(MINE));
             assert!(store.auth().two_factor(one).unwrap().is_none());
@@ -625,12 +642,14 @@ mod tests {
     fn a_second_step_from_before_stays_without_codes_made_since() {
         for codes_again in [false, true] {
             let (mut store, one) = at_home();
-            set_app(&mut store, one, 1);
+            set_app(&mut store, one, HOME, 1);
             let (id, to) = strange(&mut store, one, STRANGE);
             if codes_again {
-                let made = store
-                    .auth()
-                    .set_recovery_codes(Actor::server(), one, &[[2; 32]]);
+                let made = by(&mut store, one, STRANGE).set_recovery_codes(
+                    Actor::server(),
+                    one,
+                    &[[2; 32]],
+                );
                 made.unwrap();
             }
             assert!(arm(&mut store, id, &to));
@@ -646,8 +665,9 @@ mod tests {
         let two = sign_up(&mut store, "ZqTwo");
         let (id, to) = strange(&mut store, one, STRANGE);
         assert!(arm(&mut store, id, &to));
-        change_email(&mut store, one, THIEFS);
-        change_email(&mut store, two, MINE);
+        change_email(&mut store, one, STRANGE, THIEFS);
+        let taken = store.auth().set_email(Actor::server(), two, MINE);
+        taken.unwrap();
         assert_eq!(disown(&mut store), Some(one));
         assert_eq!(email(&mut store, one), None);
         assert_eq!(email(&mut store, two).as_deref(), Some(MINE));
@@ -658,57 +678,52 @@ mod tests {
     }
 
     #[test]
-    fn an_old_link_undoes_nothing_that_came_after_a_known_device() {
-        // Known by a sign-in since, or by one from before that is still there.
-        for signs_in in [true, false] {
-            let (mut store, one) = at_home();
-            let (id, to) = strange(&mut store, one, STRANGE);
-            assert!(arm(&mut store, id, &to));
-            let now = ts::now();
-            let mut auth = store.auth();
-            if signs_in {
-                let home = auth.signed_in_from(one, &[HOME], "x", now);
-                assert_eq!(home.unwrap(), None);
-            } else {
-                auth.acts_from(one, now - Duration::hours(1), now).unwrap();
-            }
-            set_app(&mut store, one, 1);
-            assert_eq!(disown(&mut store), Some(one));
-            assert!(store.auth().two_factor(one).unwrap().is_some());
+    fn an_old_link_undoes_nothing_that_a_known_device_changed() {
+        let (mut store, one) = at_home();
+        let (id, to) = strange(&mut store, one, STRANGE);
+        assert!(arm(&mut store, id, &to));
+        set_app(&mut store, one, HOME, 1);
+        assert_eq!(disown(&mut store), Some(one));
+        assert!(store.auth().two_factor(one).unwrap().is_some());
 
-            // With another address since, the old one has no say at all.
+        // With another address since, whoever reads the old one has no say at all.
+        for by_admin in [false, true] {
             let (mut store, one) = at_home();
             let (id, to) = strange(&mut store, one, STRANGE);
             assert!(arm(&mut store, id, &to));
-            let home = store.auth().signed_in_from(one, &[HOME], "x", ts::now());
-            assert_eq!(home.unwrap(), None);
-            change_email(&mut store, one, "next@example.org");
+            if by_admin {
+                let set = store.auth().set_email(Actor::server(), one, NEXT);
+                set.unwrap();
+            } else {
+                change_email(&mut store, one, HOME, NEXT);
+            }
             assert_eq!(disown(&mut store), None);
             assert!(!arm(&mut store, id, &to));
+
+            // The thief, still there, takes that one over: the next mail puts it back, not the first.
+            change_email(&mut store, one, STRANGE, THIEFS);
+            assert_eq!(disown(&mut store), None);
+            let (id, to) = strange(&mut store, one, STRANGER);
+            assert_eq!(to, NEXT);
+            assert!(arm(&mut store, id, &to));
+            assert_eq!(disown(&mut store), Some(one));
+            assert_eq!(email(&mut store, one).as_deref(), Some(NEXT));
         }
     }
 
     #[test]
-    fn a_thief_settles_nothing_and_never_gets_a_link() {
+    fn a_thief_with_two_devices_gets_no_link_and_loses_both() {
         let (mut store, one) = at_home();
         strange(&mut store, one, STRANGE);
-        change_email(&mut store, one, THIEFS);
-        // Back on its first device, on a second one, and as who it was all along.
-        let mut auth = store.auth();
-        let again = auth.signed_in_from(one, &[STRANGE], "x", ts::now());
-        assert_eq!(again.unwrap(), None);
-        auth.acts_from(one, ts::now(), ts::now()).unwrap();
-        let (_, to) = strange(&mut store, one, STRANGER);
+        change_email(&mut store, one, STRANGE, THIEFS);
+        set_app(&mut store, one, STRANGE, 1);
+        by(&mut store, one, HOME);
+        let (id, to) = strange(&mut store, one, STRANGER);
         assert_eq!(to, MINE, "not to the thief's address");
-
-        // The player is there but did not see the address: the next mail still goes to its own.
-        let home = store.auth().signed_in_from(one, &[HOME], "x", ts::now());
-        assert_eq!(home.unwrap(), None);
-        let (id, to) = strange(&mut store, one, Mark::Cookie([4; 32]));
-        assert_eq!(to, MINE);
         assert!(arm(&mut store, id, &to));
         assert_eq!(disown(&mut store), Some(one));
         assert_eq!(email(&mut store, one).as_deref(), Some(MINE));
+        assert!(store.auth().two_factor(one).unwrap().is_none());
     }
 
     #[test]

@@ -13,18 +13,20 @@ CREATE TABLE known_devices (
 
 -- The sign-ins from new devices that an account with an address was mailed about, each with the SHA-256 of its link's
 -- key once the mail went out. Apart from `password_resets`, whose links a changed password ends: whoever signed in with
--- a stolen password can change it. `since`, `settled_at` and `email` say what the link undoes, as
--- `crate::known_devices` explains: the changes from `since` to `settled_at`, and the address before them.
+-- a stolen password can change it. The link undoes what devices first seen from `since` on changed, and puts the address
+-- `email` back (`crate::known_devices`).
 CREATE TABLE device_links (
     id         INTEGER PRIMARY KEY AUTOINCREMENT,
     account_id INTEGER NOT NULL REFERENCES accounts (id),
     token_hash BLOB    UNIQUE CHECK (length(token_hash) = 32),
     since      TEXT    NOT NULL,
-    settled_at TEXT,
     email      TEXT    NOT NULL,
     expires_at TEXT    NOT NULL
 ) STRICT;
 CREATE INDEX device_links_by_account ON device_links (account_id);
 
--- When the recovery codes were made; NULL for those from before this version.
-ALTER TABLE two_factor ADD COLUMN codes_at TEXT;
+-- When the device was first seen that set the address, the second step and the recovery codes; NULL when no player's
+-- device did, or before this version.
+ALTER TABLE account_emails ADD COLUMN set_from TEXT;
+ALTER TABLE two_factor ADD COLUMN set_from TEXT;
+ALTER TABLE two_factor ADD COLUMN codes_from TEXT;

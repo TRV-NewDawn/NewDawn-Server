@@ -38,8 +38,8 @@ pub(crate) struct SignedIn {
     pub(crate) launcher: bool,
     pub(crate) name: String,
     pub(crate) address: String,
-    /// When its password was proven; a new password keeps it.
-    pub(crate) at: OffsetDateTime,
+    /// When its device was first seen; a new password keeps it.
+    pub(crate) device_since: OffsetDateTime,
 }
 
 /// A sign-in as its player's list has it.
@@ -282,7 +282,7 @@ mod tests {
             launcher: false,
             name: "Zq".into(),
             address: "192.0.2.1".into(),
-            at: OffsetDateTime::UNIX_EPOCH,
+            device_since: OffsetDateTime::UNIX_EPOCH,
         }
     }
 

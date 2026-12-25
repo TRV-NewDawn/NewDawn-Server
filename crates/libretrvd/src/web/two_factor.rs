@@ -186,9 +186,12 @@ pub(super) async fn turn_on(
             if !by.may_change(store)? {
                 return Ok(false);
             }
-            store
-                .auth()
-                .set_two_factor(Actor::server(), account, secret, &digests)?;
+            store.auth().by_device(by.device_since).set_two_factor(
+                Actor::server(),
+                account,
+                secret,
+                &digests,
+            )?;
             Ok::<_, libretrv_store::StoreError>(true)
         })
         .await;
@@ -223,9 +226,11 @@ pub(super) async fn recovery(
         .call(move |store| {
             let has = store.auth().two_factor(account)?.is_some() && by.may_change(store)?;
             if has {
-                store
-                    .auth()
-                    .set_recovery_codes(Actor::server(), account, &digests)?;
+                store.auth().by_device(by.device_since).set_recovery_codes(
+                    Actor::server(),
+                    account,
+                    &digests,
+                )?;
             }
             Ok::<_, libretrv_store::StoreError>(has)
         })

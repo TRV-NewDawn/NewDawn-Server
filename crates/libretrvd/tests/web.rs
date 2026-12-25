@@ -2739,6 +2739,8 @@ async fn this_was_not_me_undoes_the_thiefs_address_and_second_step() {
     signed_in_from(endpoint, "192.0.2.1").await;
     let mut thief = signed_in_from(endpoint, "192.0.2.9").await;
     let key = mail.next().await.key_at("/not-me#").unwrap();
+    // The thief waits until the player has been there again.
+    signed_in_from(endpoint, "192.0.2.1").await;
 
     let form = "email=thief%40example.org&password=old+horse+1";
     let asked = thief.submit("/email", form).await;
@@ -2752,9 +2754,21 @@ async fn this_was_not_me_undoes_the_thiefs_address_and_second_step() {
     let code = format!("code={}", app_code(&page, 0));
     assert_eq!(thief.submit("/two-factor/code", &code).await.status, 200);
 
+    post(endpoint, "/forgot", "who=newbie").await;
+    let thiefs_key = loop {
+        let arrived = mail.next().await;
+        if let Some(key) = arrived.key() {
+            assert_eq!(arrived.to, "thief@example.org");
+            break key;
+        }
+    };
+
     let done = post(endpoint, "/not-me", &format!("token={key}")).await;
     assert_eq!(done.status, 200, "{}", done.body);
     assert!(!done.body.contains("name=\"code\""), "no 2FA is asked");
+    let form = format!("token={thiefs_key}&{NEW_PASSWORD}");
+    let refused = post(endpoint, "/reset/password", &form).await;
+    assert_eq!(refused.status, 400, "the thief's link ended");
     let address = store.auth().email(AccountId(1)).unwrap();
     assert_eq!(address.as_deref(), Some("newbie@example.org"));
     let (_, rest) = (done.body).split_once("name=\"token\" value=\"").unwrap();

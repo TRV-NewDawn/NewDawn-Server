@@ -64,31 +64,27 @@ pub(super) fn browser_of(request: &Request) -> String {
     browser_name(request.header("user-agent").unwrap_or_default())
 }
 
-/// Who changes its account on the page, for the store to look at with the change.
+/// Who changes its account on the page, and the device it does so from.
 #[derive(Clone)]
 pub(super) struct Changer {
     login: Login,
-    signed_in: OffsetDateTime,
+    /// When its device was first seen.
+    pub(super) device_since: OffsetDateTime,
 }
 
 impl Changer {
     pub(super) fn of(visitor: &Visitor) -> Self {
         Self {
             login: visitor.login.clone(),
-            signed_in: visitor.session.signed_in().at,
+            device_since: visitor.session.signed_in().device_since,
         }
     }
 
-    /// Whether it is still signed in, as its password says; then its change is noted as that of its device.
+    /// Whether it is still signed in, as its password says.
     pub(super) fn may_change(&self, store: &mut Store) -> Result<bool, StoreError> {
         let account = self.login.account;
-        let mut auth = store.auth();
-        let now = auth.login_of(account)?;
-        if now.is_none_or(|now| now.password_hash != self.login.password_hash) {
-            return Ok(false);
-        }
-        auth.acts_from(account, self.signed_in, OffsetDateTime::now_utc())?;
-        Ok(true)
+        let now = store.auth().login_of(account)?;
+        Ok(now.is_some_and(|now| now.password_hash == self.login.password_hash))
     }
 }
 
@@ -105,16 +101,17 @@ pub(super) fn known_cookie(request: &Request) -> Option<(Mark, String)> {
 }
 
 /// Notes that `login` signed in from `client`, on the device called `name` that `cookie` marks if it has one, and
-/// tells its player of a new device.
+/// tells its player of a new device. Returns when the device was first seen: now, too, when it could not be noted.
 pub(crate) async fn signed_in(
     shared: &Shared,
     login: &Login,
     client: IpAddr,
     cookie: Option<Mark>,
     name: &str,
-) {
+) -> OffsetDateTime {
+    let now = OffsetDateTime::now_utc();
     if login.is_provisional() {
-        return;
+        return now;
     }
     let account = login.account;
     let mut marks: Vec<Mark> = cookie.into_iter().collect();
@@ -122,20 +119,23 @@ pub(crate) async fn signed_in(
         let line = crate::net::canonical_ip(client).counted();
         marks.push(Mark::Address(digest(&format!("{account}:{line}"))));
     }
-    let (device, now) = (name.to_owned(), OffsetDateTime::now_utc());
+    let device = name.to_owned();
     let noted = shared
         .store
         .call(move |store| (store.auth()).signed_in_from(account, &marks, &device, now))
         .await;
     match noted {
-        Ok(Ok(Some(new))) => {
-            info!(%account, "a sign-in from a new device");
-            shared.tell_new_device(account, name, new).await;
+        Ok(Ok(seen)) => {
+            if let Some(new) = seen.new {
+                info!(%account, "a sign-in from a new device");
+                shared.tell_new_device(account, name, new).await;
+            }
+            return seen.since;
         }
-        Ok(Ok(None)) => {}
         Ok(Err(error)) => warn!(%account, %error, "a sign-in's device was not noted"),
         Err(_) => warn!(%account, "a sign-in's device was not noted: the store is gone"),
     }
+    now
 }
 
 /// `GET /not-me`: where the link of a new device's mail leads.

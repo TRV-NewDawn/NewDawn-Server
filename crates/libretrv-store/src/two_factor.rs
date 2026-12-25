@@ -83,10 +83,11 @@ impl Auth<'_> {
         accounts::ensure_exists(&tx, account)?;
         let (key, step) = secret.map_or((None, 0), |(secret, step)| (Some(&secret[..]), step));
         tx.execute(
-            "INSERT INTO two_factor (account_id, secret, last_step, set_at, codes_at)
-             VALUES (?1, ?2, ?3, ?4, ?4) ON CONFLICT (account_id)
-             DO UPDATE SET secret = ?2, last_step = ?3, set_at = ?4, codes_at = ?4",
-            params![account, key, step, Ts(ts::now())],
+            "INSERT INTO two_factor (account_id, secret, last_step, set_at, set_from, codes_from)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?5) ON CONFLICT (account_id)
+             DO UPDATE SET secret = ?2, last_step = ?3, set_at = ?4, set_from = ?5,
+                 codes_from = ?5",
+            params![account, key, step, Ts(ts::now()), self.from.map(Ts)],
         )?;
         replace_codes(&tx, account, codes)?;
         revoke_all(&tx, account, ts::now())?;
@@ -124,8 +125,8 @@ impl Auth<'_> {
     ) -> Result<()> {
         let tx = self.store.conn.transaction()?;
         replace_codes(&tx, account, codes)?;
-        let sql = "UPDATE two_factor SET codes_at = ?2 WHERE account_id = ?1";
-        tx.execute(sql, params![account, Ts(ts::now())])?;
+        let sql = "UPDATE two_factor SET codes_from = ?2 WHERE account_id = ?1";
+        tx.execute(sql, params![account, self.from.map(Ts)])?;
         let target = account.audit_target();
         audit::note(&tx, actor, "auth.recovery_codes", &target, "")?;
         let details = json!({ "now": "codes" });

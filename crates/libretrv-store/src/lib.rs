@@ -382,7 +382,10 @@ impl Store {
 
     /// trvd's own logins, issued tickets, invite and setup codes ([`auth`]).
     pub fn auth(&mut self) -> Auth<'_> {
-        Auth { store: self }
+        Auth {
+            store: self,
+            from: None,
+        }
     }
 
     /// Profile reads and gameplay writes (`upsert_*_local`).

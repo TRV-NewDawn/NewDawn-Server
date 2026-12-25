@@ -132,7 +132,8 @@ pub struct EventPage {
     pub newest: i64,
 }
 
-/// Records an event now, in the caller's transaction.
+/// Records an event now, in the caller's transaction; none of the load test's players
+/// ([`Store::bench_accounts`]).
 pub(crate) fn record(
     conn: &Connection,
     kind: EventKind,
@@ -140,7 +141,9 @@ pub(crate) fn record(
     details: &Value,
 ) -> Result<()> {
     conn.prepare_cached(
-        "INSERT INTO events (kind, at, account_id, details) VALUES (?1, ?2, ?3, ?4)",
+        "INSERT INTO events (kind, at, account_id, details) SELECT ?1, ?2, ?3, ?4
+         WHERE NOT EXISTS (SELECT 1 FROM accounts
+             WHERE id = ?3 AND glyph_account_id LIKE 'bench:%')",
     )?
     .execute(params![kind, Ts(ts::now()), account, details.to_string()])?;
     Ok(())
@@ -483,18 +486,15 @@ mod tests {
     }
 
     #[test]
-    fn a_load_test_leaves_no_event() {
+    fn a_load_test_is_no_event() {
         let mut store = Store::open_in_memory().unwrap();
         let account = store.bench_accounts(1).unwrap()[0];
-        (store.events())
-            .record(EventKind::RareDrop, Some(account), &json!({}))
-            .unwrap();
-        let public = [EventKind::RareDrop];
-        let during = store.events().shown_after(0, &public, 9).unwrap();
-        assert_eq!(during.events, []);
-        store.wipe_bench_accounts().unwrap();
-        let after = store.events().shown_after(0, &public, 9).unwrap();
-        assert_eq!(after.events, []);
+        for kind in [EventKind::RareDrop, EventKind::CheatSignal] {
+            let mut events = store.events();
+            events.record(kind, Some(account), &json!({})).unwrap();
+        }
+        let all = store.events().after(0, EventKind::ALL, 9).unwrap();
+        assert_eq!(all.events, []);
     }
 
     #[test]

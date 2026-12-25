@@ -17,6 +17,7 @@ use crate::error::{Result, StoreError};
 use crate::events::{self, EventKind, PasswordHow};
 use crate::ids::AccountId;
 use crate::import::ImportKind;
+use crate::known_devices;
 use crate::ts::{self, Ts};
 
 /// The client account id of the account a sign-up made: this plus its local id.
@@ -121,7 +122,7 @@ pub(crate) fn write_email(
     }
     conn.execute(
         "INSERT INTO account_emails (account_id, email, proven_at) VALUES (?1, ?2, ?3)
-         ON CONFLICT (account_id) DO UPDATE SET email = ?2, proven_at = ?3",
+         ON CONFLICT (account_id) DO UPDATE SET email = ?2, proven_at = ?3, set_from = NULL",
         params![account, email, Ts(now)],
     )?;
     Ok(())
@@ -704,6 +705,8 @@ const KEPT_SIGN_INS: i64 = 8;
 /// Login, ticket, code and setting operations; obtained from [`Store::auth`].
 pub struct Auth<'s> {
     pub(crate) store: &'s mut Store,
+    /// When the device was first seen that makes the changes ([`Auth::by_device`]).
+    pub(crate) from: Option<OffsetDateTime>,
 }
 
 /// How far a sign-up on the web page came.
@@ -1118,6 +1121,7 @@ impl Auth<'_> {
         let before = self.email(account)?;
         let tx = self.store.conn.transaction()?;
         write_email(&tx, account, email, ts::now())?;
+        known_devices::moved(&tx, account, email, self.from)?;
         end_links(&tx, account)?;
         let note = if before.is_some() { "changed" } else { "set" };
         audit::note(&tx, actor, "auth.email", &account.audit_target(), note)?;
