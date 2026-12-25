@@ -90,14 +90,12 @@ fn look_of(part: HealthPart, state: HealthState) -> Option<Look> {
         HealthPart::FileHost => StatusPart::Downloads,
         _ => return None,
     };
-    let state = match (part, state) {
-        (_, HealthState::Off) => None,
-        (_, HealthState::Good | HealthState::Soon) => Some(StatusState::Up),
-        // A file host that does not answer is unknown to the health check.
-        (_, HealthState::Bad) | (StatusPart::Downloads, HealthState::Unknown) => {
-            Some(StatusState::Down)
-        }
-        (_, HealthState::Unknown) => Some(StatusState::Unknown),
+    let state = match state {
+        HealthState::Off => None,
+        HealthState::Good | HealthState::Soon => Some(StatusState::Up),
+        HealthState::Bad => Some(StatusState::Down),
+        // The server may be kept from the internet, which says nothing of the file host.
+        HealthState::Unknown => Some(StatusState::Unknown),
     };
     Some((part, state))
 }
@@ -255,7 +253,9 @@ mod tests {
     fn a_file_host_that_does_not_answer_is_down() {
         let (files, mail) = (HealthPart::FileHost, HealthPart::Mail);
         let down = Some((StatusPart::Downloads, Some(StatusState::Down)));
-        assert_eq!(look_of(files, HealthState::Unknown), down);
+        assert_eq!(look_of(files, HealthState::Bad), down);
+        let unsure = Some((StatusPart::Downloads, Some(StatusState::Unknown)));
+        assert_eq!(look_of(files, HealthState::Unknown), unsure);
         assert_eq!(
             look_of(files, HealthState::Off),
             Some((StatusPart::Downloads, None))
