@@ -23,14 +23,17 @@ use crate::server::Shared;
 use crate::world::Instance;
 
 /// A signed-in browser.
-struct Visitor {
-    session: Session,
-    login: Login,
+pub(super) struct Visitor {
+    pub(super) session: Session,
+    pub(super) login: Login,
 }
 
 /// The browser `request`'s cookie signs in. Its login is read again: a sign-in ends once the
 /// login is gone, denied or under another password. `Err` answers for a store that failed.
-async fn visitor(shared: &Shared, request: &Request) -> Result<Option<Visitor>, Response> {
+pub(super) async fn visitor(
+    shared: &Shared,
+    request: &Request,
+) -> Result<Option<Visitor>, Response> {
     let Some(session) = shared.web_sessions.of(request, Instant::now()) else {
         return Ok(None);
     };
@@ -54,11 +57,13 @@ fn done(word: &str, signed_in: bool) -> Notice {
     let text = match (word, signed_in) {
         ("name", true) => "Your name in game is changed.",
         ("password", true) => {
-            "Your password is changed, and the game and your other browsers are signed out."
+            "Your password is changed, and the game, your other browsers and your apps are signed \
+             out."
         }
         ("email-sent", true) => "A code is on its way to the new address.",
         ("email", true) => "Your email address is changed.",
-        ("everywhere", true) => "The game and your other browsers are signed out.",
+        ("everywhere", true) => "The game, your other browsers and your apps are signed out.",
+        ("withdrawn", true) => "That app can no longer read your data.",
         ("signed-out", false) => "You are signed out.",
         ("deleted", false) => "Your account is deleted.",
         ("made", false) => "Your account is made. Log in with it in the game's window.",
@@ -149,6 +154,7 @@ fn overview(
         cubits: wallet.cubits,
         clubs,
         tickets: store.auth().live_tickets(Some(id), now)?,
+        apps: store.oauth().grants_of(id)?,
         sanctions,
     })
 }
@@ -204,10 +210,14 @@ pub(super) async fn sign_in(
 ) -> Response {
     let form = Form::parse(&request.body);
     let login_name = form.text("login").trim();
+    // The question of an app that waits for the sign-in.
+    let next = form
+        .get("next")
+        .filter(|next| next.bytes().all(|b| b.is_ascii_graphic()));
     let refuse = |status, field, why: &str| {
         let mut refused = refusal(status, FormName::SignIn, field, why);
         refused.typed = login_name.to_owned();
-        page::sign_in_page(&sign_ups(shared), &Notice::Refused(refused))
+        page::sign_in_on(&sign_ups(shared), &Notice::Refused(refused), next)
     };
     let typed = form.text("password");
     let login = match proven(
@@ -236,7 +246,13 @@ pub(super) async fn sign_in(
     }
     info!(account = %login.account, "account page: signed in");
     Response::new(303, "text/plain; charset=utf-8", "")
-        .with_header("Location", "/")
+        .with_header(
+            "Location",
+            next.map_or_else(
+                || "/".to_owned(),
+                |next| format!("{}?{next}", super::api::AUTHORIZE),
+            ),
+        )
         .with_header("Set-Cookie", cookie)
 }
 
@@ -285,27 +301,17 @@ pub(super) async fn act(
     client: IpAddr,
     request: &Request,
 ) -> Response {
-    let whole = |status, why: &str| {
-        Notice::Refused(Refusal {
-            status,
-            form: None,
-            field: None,
-            why: why.to_owned(),
-            typed: String::new(),
-            email: String::new(),
-        })
-    };
     let visitor = match visitor(shared, request).await {
         Ok(Some(visitor)) => visitor,
         Ok(None) => {
-            let notice = whole(401, "You were signed out; sign in again.");
+            let notice = page::whole(401, "You were signed out; sign in again.");
             return page::sign_in_page(&sign_ups(shared), &notice);
         }
         Err(answer) => return answer,
     };
     let form = Form::parse(&request.body);
     if !visitor.session.asked_by(form.text("csrf")) {
-        let notice = whole(
+        let notice = page::whole(
             403,
             "This page was out of date and nothing changed; try again.",
         );
@@ -323,6 +329,7 @@ pub(super) async fn act(
         "/email/code" => prove_address(shared, &visitor, &form).await,
         "/name" => rename(shared, &visitor, &form).await,
         "/data" => download(shared, &visitor).await,
+        "/apps/withdraw" => withdraw(shared, &visitor, &form).await,
         "/delete" => delete(shared, web, client, &visitor, &form).await,
         _ => Ok(Response::text(404, "not found")),
     };
@@ -611,6 +618,27 @@ async fn rename(shared: &Arc<Shared>, visitor: &Visitor, form: &Form) -> Result<
     crate::renames::renamed_outside(shared, account, Some(&name));
     info!(account = %account, "account page: name changed");
     Ok(see("name"))
+}
+
+/// Takes back what the player allowed the app named.
+async fn withdraw(
+    shared: &Arc<Shared>,
+    visitor: &Visitor,
+    form: &Form,
+) -> Result<Response, Refusal> {
+    let account = visitor.login.account;
+    let app: i64 = form.text("app").parse().unwrap_or_default();
+    let ended = shared
+        .store
+        .call(move |store| store.oauth().withdraw(account, app))
+        .await;
+    let Ok(Ok(ended)) = ended else {
+        return Ok(failed());
+    };
+    if ended {
+        info!(account = %account, app, "account page: an app withdrawn");
+    }
+    Ok(see("withdrawn"))
 }
 
 /// The player's data ([`Store::export_for_player`]) as a file.

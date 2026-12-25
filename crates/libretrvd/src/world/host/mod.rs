@@ -66,6 +66,7 @@ use crate::world::walker::Walker;
 
 mod admin;
 mod adventures;
+mod api;
 mod badges;
 mod bag;
 mod barbershop;
@@ -77,6 +78,7 @@ mod carry;
 mod challenges;
 mod chaos_factor;
 mod identity;
+pub(crate) use api::{ApiBoard, ApiRanking, time_of};
 pub(crate) use barbershop::HeadEdit;
 pub(crate) use challenges::ChallengeRefusal;
 mod claims;

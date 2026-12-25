@@ -142,14 +142,14 @@ impl WorldHost {
         names
     }
 
-    fn item_text(&self, path: &str) -> Option<String> {
+    pub(super) fn item_text(&self, path: &str) -> Option<String> {
         let content = self.registry.content();
         let name = content.item_name(content.items.get(path)?);
         name.filter(|name| !name.is_empty()).map(str::to_owned)
     }
 
     /// What the collectable `key` of the `KCollectionType` `kind` is called.
-    fn collectable_text(&self, kind: i64, key: &str) -> Option<String> {
+    pub(super) fn collectable_text(&self, kind: i64, key: &str) -> Option<String> {
         let content = self.registry.content();
         let players = self.entry.players();
         let key = match kind {
@@ -180,7 +180,7 @@ impl WorldHost {
     }
 
     /// `claim`'s own text, or what it gives first.
-    fn claim_text(&self, claim: &Claim) -> Option<String> {
+    pub(super) fn claim_text(&self, claim: &Claim) -> Option<String> {
         let content = self.registry.content();
         let sections = binfab::parse_sections(&claim.object).sections;
         let own = (sections.iter().flat_map(|section| &section.fields))

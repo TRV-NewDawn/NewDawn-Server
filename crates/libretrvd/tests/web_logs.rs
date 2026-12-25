@@ -6,7 +6,7 @@ mod support;
 
 use libretrv_store::{Actor, SiteSecret, SiteSetting, Store};
 use support::mail::{MailSink, human_check};
-use support::web::{Browser, post};
+use support::web::{Browser, asks, consent, post};
 use support::*;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -52,6 +52,7 @@ async fn refusals_log_the_address_and_nothing_typed() {
     let port = mail.port;
     let verify = human_check("play.example.org").await;
     let auth = libretrvd::AuthSettings::libre(&key)
+        .with_api("https://trv.example.org")
         .with_web_signup()
         .with_open_sign_up()
         .with_captcha_at(&verify);
@@ -91,6 +92,24 @@ async fn refusals_log_the_address_and_nothing_typed() {
     let made = browser.post("/join/code", &format!("code={mailed}")).await;
     assert_eq!(made.header("location"), Some("/?done=made"));
 
+    let mut browser = Browser::signed_in(endpoint, "Zqlogin", "old+horse+1").await;
+    let app = serde_json::json!({
+        "name": "Zq app", "about": "Shows things.", "redirects": [support::web::BACK], "scopes": ["profile"],
+    });
+    let app = libretrv_admin::Request::from_method_params("api.app_add", Some(app)).unwrap();
+    let app: libretrv_admin::ApiAppIssued = harness.admin().await.call_as(&app).await.unwrap();
+    let (client, secret) = (app.app.client_id, app.secret.unwrap());
+    let given = consent(&mut browser, &asks(&client, "profile"), &["profile"]).await;
+    let form = format!(
+        "grant_type=authorization_code&code={given}&redirect_uri={}&code_verifier={}&client_id={client}\
+         &client_secret={secret}",
+        support::web::encoded(support::web::BACK),
+        support::web::VERIFIER,
+    );
+    let tokens = post(endpoint, "/oauth/token", &form).await.body;
+    let tokens: serde_json::Value = serde_json::from_str(&tokens).unwrap();
+    let (access, refresh) = (&tokens["access_token"], &tokens["refresh_token"]);
+
     let log = captured.text();
     let lines = |what: &str| -> Vec<&str> {
         let lines = log.lines().filter(|line| line.contains(what));
@@ -110,6 +129,12 @@ async fn refusals_log_the_address_and_nothing_typed() {
         assert_eq!(line.contains("account=1"), account, "{line}");
         assert!(line.contains(&format!("form=\"{form}\"")), "{line}");
     }
+    let allowed = lines("account page: an app allowed");
+    assert!(
+        allowed.len() == 1 && allowed[0].contains("app=1"),
+        "{allowed:#?}"
+    );
+    assert_eq!(lines("API: tokens issued").len(), 1);
     let refused = lines("account page: a sign-up refused");
     assert_eq!(refused.len(), 2, "{refused:#?}");
     for line in refused {
@@ -130,6 +155,11 @@ async fn refusals_log_the_address_and_nothing_typed() {
         "zqaddress",
         "zq-secret",
         &mailed,
+        &secret[5..],
+        &given[5..],
+        &access.as_str().unwrap()[5..],
+        &refresh.as_str().unwrap()[5..],
+        "s%26t",
     ] {
         assert!(!log.contains(typed), "{typed}");
     }

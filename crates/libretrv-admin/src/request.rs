@@ -5,6 +5,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
+use crate::api::{ApiAppAddParams, ApiAppParams, ApiAppSwitchParams, ApiSetParams};
 use crate::grants::{GearType, GemAbility, GemElement, GemSize, StatGiven};
 use crate::types::{
     Aabb, AccountRef, AreaId, ChatChannel, ChatText, ClassName, CollectableKey, CollectionKindName,
@@ -113,7 +114,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 157] = [
+pub const METHODS: [&str; 163] = [
     "status",
     "server.metrics",
     "server.net",
@@ -234,6 +235,12 @@ pub const METHODS: [&str; 157] = [
     "mail.confirm",
     "captcha.set",
     "account.email",
+    "api.status",
+    "api.set",
+    "api.app_add",
+    "api.app_switch",
+    "api.app_secret",
+    "api.app_remove",
     "auth.sessions",
     "invite.create",
     "invite.list",
@@ -274,8 +281,9 @@ pub const METHODS: [&str; 157] = [
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 20] = [
+const PARAMLESS: [&str; 21] = [
     "status",
+    "api.status",
     "auth.status",
     "invite.list",
     "club.list",
@@ -837,6 +845,30 @@ pub enum Request {
     /// [`AccountEmail`](crate::results::AccountEmail).
     #[serde(rename = "account.email")]
     AccountEmail(AccountParams),
+    /// `api.status`: whether the HTTP API answers, its scopes and the registered apps; returns
+    /// [`ApiStatus`](crate::ApiStatus).
+    #[serde(rename = "api.status")]
+    ApiStatus,
+    /// `api.set`: switch the HTTP API on or off. The switch is kept over trvd.yaml's `api.enabled`.
+    /// Returns [`ApiStatus`](crate::ApiStatus).
+    #[serde(rename = "api.set")]
+    ApiSet(ApiSetParams),
+    /// `api.app_add`: register an app that may ask players for their data. Its secret is shown only
+    /// this once. Returns [`ApiAppIssued`](crate::ApiAppIssued).
+    #[serde(rename = "api.app_add")]
+    ApiAppAdd(ApiAppAddParams),
+    /// `api.app_switch`: switch an app on or off; off, its tokens end and it can ask nobody. Returns
+    /// [`ApiApp`](crate::ApiApp).
+    #[serde(rename = "api.app_switch")]
+    ApiAppSwitch(ApiAppSwitchParams),
+    /// `api.app_secret`: give an app another secret, which ends the one before and its tokens;
+    /// returns [`ApiAppIssued`](crate::ApiAppIssued).
+    #[serde(rename = "api.app_secret")]
+    ApiAppSecret(ApiAppParams),
+    /// `api.app_remove`: remove an app with all that players allowed it; returns
+    /// [`ApiApp`](crate::ApiApp).
+    #[serde(rename = "api.app_remove")]
+    ApiAppRemove(ApiAppParams),
     /// `auth.sessions`: list the live tickets, for one account or all, newest first; returns a
     /// list of [`TicketInfo`](crate::results::TicketInfo).
     #[serde(rename = "auth.sessions")]
@@ -3322,6 +3354,12 @@ impl Request {
             Self::MailConfirm(_) => "mail.confirm",
             Self::CaptchaSet(_) => "captcha.set",
             Self::AccountEmail(_) => "account.email",
+            Self::ApiStatus => "api.status",
+            Self::ApiSet(_) => "api.set",
+            Self::ApiAppAdd(_) => "api.app_add",
+            Self::ApiAppSwitch(_) => "api.app_switch",
+            Self::ApiAppSecret(_) => "api.app_secret",
+            Self::ApiAppRemove(_) => "api.app_remove",
             Self::AuthSessions(_) => "auth.sessions",
             Self::InviteCreate(_) => "invite.create",
             Self::InviteList => "invite.list",
@@ -3418,6 +3456,7 @@ impl Request {
             | Self::ClubShow(_)
             | Self::ClubDetached
             | Self::AuthStatus
+            | Self::ApiStatus
             | Self::AccountEmail(_)
             | Self::AuthSessions(_)
             | Self::InviteList => false,
@@ -3498,6 +3537,11 @@ impl Request {
             | Self::MailTest(_)
             | Self::MailConfirm(_)
             | Self::CaptchaSet(_)
+            | Self::ApiSet(_)
+            | Self::ApiAppAdd(_)
+            | Self::ApiAppSwitch(_)
+            | Self::ApiAppSecret(_)
+            | Self::ApiAppRemove(_)
             | Self::InviteCreate(_)
             | Self::InviteRevoke(_)
             | Self::RedeemCreate(_)
@@ -3673,6 +3717,7 @@ impl Request {
                 ..
             }) => Err(InvalidValue::new("open sign-up is on the web page alone")),
             Self::MailSet(params) => params.check(),
+            Self::ApiAppAdd(params) => params.check(),
             Self::CaptchaSet(params) if params.site_key.is_none() && params.secret.is_some() => {
                 Err(InvalidValue::new("captcha.set needs a site key"))
             }
@@ -4078,6 +4123,7 @@ mod tests {
     use serde_json::json;
 
     use super::*;
+    use crate::api::{ApiScope, RedirectAddress};
     use crate::grants::StatName;
     use crate::types::{AccountId, WorldId};
     use crate::wire::{decode_request, encode_request};
@@ -4909,6 +4955,40 @@ mod tests {
                 }),
                 json!({"method": "account.email", "params": {"account": 3}}),
             ),
+            (Request::ApiStatus, json!({"method": "api.status"})),
+            (
+                Request::ApiSet(ApiSetParams {
+                    on: true,
+                    parts: Vec::new(),
+                }),
+                json!({"method": "api.set", "params": {"on": true}}),
+            ),
+            (
+                Request::ApiAppAdd(ApiAppAddParams {
+                    name: "Zq app".into(),
+                    about: "Shows things.".into(),
+                    homepage: None,
+                    redirects: vec![RedirectAddress::new("https://app.example.org/back").unwrap()],
+                    scopes: vec![ApiScope::Profile, ApiScope::Playtime],
+                    public: false,
+                }),
+                json!({"method": "api.app_add", "params": {
+                    "name": "Zq app", "about": "Shows things.",
+                    "redirects": ["https://app.example.org/back"],
+                    "scopes": ["profile", "playtime"], "public": false}}),
+            ),
+            (
+                Request::ApiAppSwitch(ApiAppSwitchParams { id: 2, on: false }),
+                json!({"method": "api.app_switch", "params": {"id": 2, "on": false}}),
+            ),
+            (
+                Request::ApiAppSecret(ApiAppParams { id: 2 }),
+                json!({"method": "api.app_secret", "params": {"id": 2}}),
+            ),
+            (
+                Request::ApiAppRemove(ApiAppParams { id: 2 }),
+                json!({"method": "api.app_remove", "params": {"id": 2}}),
+            ),
             (
                 Request::AuthSessions(AuthSessionsParams { account: None }),
                 json!({"method": "auth.sessions", "params": {}}),
@@ -5358,6 +5438,11 @@ mod tests {
             "mail.test",
             "mail.confirm",
             "captcha.set",
+            "api.set",
+            "api.app_add",
+            "api.app_switch",
+            "api.app_secret",
+            "api.app_remove",
             "invite.create",
             "invite.revoke",
             "redeem.create",

@@ -67,6 +67,19 @@ pub struct Config {
     /// What the LibreTRV launcher shows and where it finds the game's files.
     #[serde(default)]
     pub launcher: LauncherConfig,
+    /// The HTTP API at `listen.auth`.
+    #[serde(default)]
+    pub api: ApiConfig,
+}
+
+/// `api`: the HTTP API.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct ApiConfig {
+    /// Whether it answers; `trvctl api on` and `off` switch it.
+    pub enabled: bool,
+    /// The parts that do not; `trvctl api on PART` and `off PART` switch them.
+    pub off: Vec<libretrv_admin::ApiPart>,
 }
 
 /// `launcher`: what trvd's `/launcher.json` says beside its addresses.

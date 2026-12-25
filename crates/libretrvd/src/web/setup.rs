@@ -4,6 +4,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
+use libretrv_admin::ApiPart;
 use libretrv_store::auth::digest;
 use libretrv_store::{SiteSecret, SiteSetting, Store, StoreError};
 use tokio::time::Instant;
@@ -30,6 +31,10 @@ const DAY: Duration = Duration::from_secs(24 * 3600);
 pub(crate) struct Setup {
     /// The admin's switch of the web page, over trvd.yaml's `auth.web_signup`.
     pub(crate) web: Option<bool>,
+    /// The admin's switch of the HTTP API, over trvd.yaml's `api.enabled`.
+    pub(crate) api: Option<bool>,
+    /// The parts of it an admin left off, over trvd.yaml's `api.off`.
+    pub(crate) api_off: Option<Vec<ApiPart>>,
     pub(crate) mailer: Option<Arc<Mailer>>,
     /// Whether an admin typed back a code sent through the mail server.
     pub(crate) proven: bool,
@@ -51,6 +56,12 @@ impl Setup {
         let secret = kept.site_secret(SiteSecret::CaptchaSecret)?;
         Ok(Self {
             web: (kept.site_setting(SiteSetting::WebSignup)?).map(|on| on == "1"),
+            api: (kept.site_setting(SiteSetting::Api)?).map(|on| on == "1"),
+            api_off: (kept.site_setting(SiteSetting::ApiOff)?).map(|off| {
+                off.split(' ')
+                    .filter_map(|part| part.parse().ok())
+                    .collect()
+            }),
             proven: relay.is_some() && kept.site_setting(SiteSetting::MailProven)?.is_some(),
             mailer: relay.map(|relay| Arc::new(Mailer { relay, password })),
             captcha: site_key

@@ -3,6 +3,7 @@
 #![warn(missing_docs)]
 
 pub mod access;
+pub mod api;
 pub mod client;
 pub mod grants;
 pub mod http;
@@ -14,6 +15,11 @@ pub mod types;
 pub mod wire;
 
 pub use access::{Access, AccessPolicy, MODERATOR_METHODS, Role};
+pub use api::{
+    APP_ABOUT_MAX, APP_NAME_MAX, APP_REDIRECTS_MAX, ApiApp, ApiAppAddParams, ApiAppIssued,
+    ApiAppParams, ApiAppSwitchParams, ApiPart, ApiPartInfo, ApiScope, ApiSetParams, ApiStatus,
+    REDIRECT_MAX, RedirectAddress,
+};
 pub use client::{AdminClient, ClientError};
 pub use grants::{
     GearType, GemAbility, GemElement, GemShorthand, GemSize, MAX_GEM_ABILITY_CHARS, RARITY_NAMES,

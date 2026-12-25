@@ -44,6 +44,7 @@ use crate::world::host::{
 use crate::world::puppets::{PuppetError, PuppetSpec};
 use crate::world_threads::SEAT_WAIT;
 
+mod api;
 mod auth;
 mod grants;
 mod moderation;
@@ -120,7 +121,7 @@ impl Backend {
         }
     }
 
-    async fn store<T, F>(&self, job: F) -> Result<T, AdminError>
+    pub(crate) async fn store<T, F>(&self, job: F) -> Result<T, AdminError>
     where
         F: FnOnce(&mut Store) -> Result<T, JobError> + Send + 'static,
         T: Send + 'static,
@@ -147,7 +148,7 @@ impl Backend {
 
     /// Runs `job` on the store thread's host: for what needs the worlds' content alone
     /// (`crate::world_threads`).
-    async fn world<T, F>(&self, job: F) -> Result<T, AdminError>
+    pub(crate) async fn world<T, F>(&self, job: F) -> Result<T, AdminError>
     where
         F: FnOnce(&mut Store, &mut WorldHost) -> Result<T, JobError> + Send + 'static,
         T: Send + 'static,
@@ -331,7 +332,7 @@ impl Backend {
     /// Runs `job` about account `id`. While its player is in a world it runs on that world's
     /// thread. Else it runs on the store thread's host with the account's seat taken, so that
     /// no join of it reads what the job writes before it is written (`crate::world_threads`).
-    async fn for_account<T, F>(&self, id: AccountId, job: F) -> Result<T, AdminError>
+    pub(crate) async fn for_account<T, F>(&self, id: AccountId, job: F) -> Result<T, AdminError>
     where
         F: FnOnce(&mut Store, &mut WorldHost) -> Result<T, JobError> + Send + 'static,
         T: Send + 'static,
@@ -562,7 +563,7 @@ fn container_kind(name: ContainerName) -> ContainerKind {
 }
 
 /// The admin's name of a container; `None` for the ability bar, which the builder fills.
-fn container_name(kind: ContainerKind) -> Option<ContainerName> {
+pub(crate) fn container_name(kind: ContainerKind) -> Option<ContainerName> {
     ContainerName::ALL
         .into_iter()
         .find(|name| container_kind(*name) == kind)
@@ -595,7 +596,7 @@ fn changed_report(account: &Account, change: &HeldChange) -> InventoryReport {
 }
 
 /// What a store job of an admin request can fail with.
-enum JobError {
+pub(crate) enum JobError {
     Store(StoreError),
     /// libretrv-world refused or failed.
     World(WorldError),
@@ -939,7 +940,7 @@ fn import_state(state: ImportState) -> libretrv_admin::ImportState {
 }
 
 /// The store's counter rows `metrics`, by name (`tally::row_name`).
-fn metrics_named(metrics: Vec<(i64, i64)>) -> BTreeMap<String, i64> {
+pub(crate) fn metrics_named(metrics: Vec<(i64, i64)>) -> BTreeMap<String, i64> {
     let named = metrics
         .into_iter()
         .map(|(metric, value)| (row_name(metric), value));
@@ -1660,6 +1661,12 @@ impl Backend {
             Request::AccountReclaimNames(params) => self.reclaim_names(actor, params).await,
             Request::AuthStatus => self.auth_status().await,
             Request::AuthSignup(params) => self.auth_signup(actor, params).await,
+            Request::ApiStatus => self.api_status().await,
+            Request::ApiSet(params) => self.api_set(actor, params).await,
+            Request::ApiAppAdd(params) => self.api_app_add(actor, params).await,
+            Request::ApiAppSwitch(params) => self.api_app_switch(actor, params).await,
+            Request::ApiAppSecret(params) => self.api_app_secret(actor, params).await,
+            Request::ApiAppRemove(params) => self.api_app_remove(actor, params).await,
             Request::MailSet(params) => self.mail_set(actor, params).await,
             Request::MailTest(params) => self.mail_test(actor, params).await,
             Request::MailConfirm(params) => self.mail_confirm(actor, params).await,

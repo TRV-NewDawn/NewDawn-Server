@@ -34,10 +34,22 @@ impl Form {
             .map(|(_, value)| value.as_str())
     }
 
+    /// Whether one of `names` is there twice.
+    pub(super) fn repeats(&self, names: &[&str]) -> bool {
+        let count = |name| self.0.iter().filter(|(field, _)| field == name).count();
+        names.iter().any(|name| count(name) > 1)
+    }
+
     /// The first value of field `name`, or empty.
     pub(crate) fn text(&self, name: &str) -> &str {
         self.get(name).unwrap_or_default()
     }
+}
+
+/// A part of a path, percent-decoded; `None` when it is not UTF-8.
+pub(super) fn percent_decoded(part: &str) -> Option<String> {
+    let decoded = decode(part.replace('+', "%2B").as_bytes());
+    String::from_utf8(decoded.to_vec()).ok()
 }
 
 /// Percent-decodes `raw` with `+` as a space; a `%` not followed by two hex digits stays.

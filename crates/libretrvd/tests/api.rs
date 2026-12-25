@@ -1,0 +1,647 @@
+//! trvd's HTTP API as an app and a browser use it: the public addresses, a player's consent, the tokens that come of
+//! it and what ends them.
+
+mod support;
+
+use libretrv_admin::{ApiApp, ApiAppIssued, ApiStatus, Request};
+use libretrv_store::auth::{Admission, SignUp};
+use libretrv_store::{Actor, Store};
+use serde_json::{Value, json};
+use support::web::{
+    Answer, BACK, Browser, VERIFIER, asks, consent, encoded, get, get_with, led_to, post, post_with,
+};
+use support::*;
+
+const SITE: &str = "https://trv.example.org";
+
+/// "Newbie", account 1, whose login name is another; and account 2, which has no name yet.
+fn prepare(store: &mut Store) {
+    use argon2::PasswordHasher;
+
+    let hash = argon2::Argon2::default()
+        .hash_password_with_salt(b"old horse 1", &[7; 16])
+        .unwrap()
+        .to_string();
+    for login_name in ["zqlogin", "zqnameless"] {
+        let sign_up = SignUp {
+            login_name,
+            password_hash: &hash,
+            code: None,
+            email: None,
+            admission: Admission {
+                open: true,
+                invites: true,
+                approval: false,
+            },
+        };
+        let made = store.auth().sign_up(Actor::server(), &sign_up).unwrap();
+        if login_name == "zqlogin" {
+            let named = store
+                .accounts()
+                .choose_name(Actor::server(), made.account(), "Newbie");
+            named.unwrap().unwrap();
+        }
+    }
+}
+
+async fn server(on: bool) -> Harness {
+    let auth = libretrvd::AuthSettings::libre(&[9; libretrv_codec::SIGNING_KEY_LEN]);
+    let auth = if on { auth.with_api(SITE) } else { auth };
+    Harness::start_with(Options {
+        auth: Some(auth),
+        prepare: Some(Box::new(prepare)),
+        ..Options::default()
+    })
+    .await
+}
+
+async fn admin<T: serde::de::DeserializeOwned>(
+    harness: &Harness,
+    method: &str,
+    params: Value,
+) -> T {
+    let request = Request::from_method_params(method, Some(params)).unwrap();
+    harness.admin().await.call_as(&request).await.unwrap()
+}
+
+async fn register(harness: &Harness, public: bool) -> ApiAppIssued {
+    let app = json!({
+        "name": "Zq <app>",
+        "about": "Shows things.",
+        "redirects": [BACK],
+        "scopes": ["profile", "currencies", "inventory", "playtime", "claims", "collections", "stats", "clubs"],
+        "public": public,
+    });
+    admin(harness, "api.app_add", app).await
+}
+
+fn json(answer: &Answer) -> Value {
+    serde_json::from_str(&answer.body).unwrap_or_else(|_| panic!("{}", answer.body))
+}
+
+/// An app's way to the tokens.
+struct App<'a> {
+    harness: &'a Harness,
+    id: String,
+    secret: String,
+}
+
+impl App<'_> {
+    async fn send(&self, path: &str, fields: &str) -> Answer {
+        let body = format!(
+            "client_id={}&client_secret={}&{fields}",
+            self.id, self.secret
+        );
+        post(self.harness.auth_addr(), path, &body).await
+    }
+
+    async fn redeem(&self, code: &str) -> Answer {
+        let fields = format!(
+            "grant_type=authorization_code&code={code}&redirect_uri={}&code_verifier={VERIFIER}",
+            encoded(BACK)
+        );
+        self.send("/oauth/token", &fields).await
+    }
+
+    async fn refresh(&self, token: &str) -> Answer {
+        let fields = format!("grant_type=refresh_token&refresh_token={token}");
+        self.send("/oauth/token", &fields).await
+    }
+
+    async fn read(&self, path: &str, token: &str) -> Answer {
+        let bearer = format!("Bearer {token}");
+        let headers = [("Authorization", bearer.as_str())];
+        get_with(self.harness.auth_addr(), path, &headers).await
+    }
+}
+
+fn tokens(answer: &Answer) -> (String, String) {
+    assert_eq!(answer.status, 200, "{}", answer.body);
+    let answer = json(answer);
+    let token = |name: &str| answer[name].as_str().unwrap().to_owned();
+    (token("access_token"), token("refresh_token"))
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn api_is_off_until_switched_on() {
+    let harness = server(false).await;
+    let endpoint = harness.auth_addr();
+    for path in [
+        "/api",
+        "/api/v1/status",
+        "/oauth/authorize",
+        "/.well-known/oauth-authorization-server",
+    ] {
+        let answer = get(endpoint, path).await;
+        assert_eq!(
+            (answer.status, json(&answer)["error"].as_str()),
+            (404, Some("not_found")),
+            "{path}"
+        );
+    }
+    let status: ApiStatus = admin(&harness, "api.set", json!({"on": true})).await;
+    assert!(status.on && status.switched);
+    assert_eq!(get(endpoint, "/api/v1/status").await.status, 200);
+    let status: ApiStatus = admin(&harness, "api.set", json!({"on": false})).await;
+    assert!(!status.on);
+    assert_eq!(get(endpoint, "/api/v1/status").await.status, 404);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn anyone_reads_what_players_see_of_each_other() {
+    let harness = server(true).await;
+    let endpoint = harness.auth_addr();
+
+    let answer = get(endpoint, "/api/v1/status").await;
+    assert_eq!(answer.status, 200);
+    assert_eq!(answer.header("access-control-allow-origin"), Some("*"));
+    assert_eq!(answer.header("cache-control"), Some("public, max-age=60"));
+    let status = json(&answer);
+    assert_eq!(status["players_online"], 0);
+    let tag = answer.header("etag").unwrap();
+    let again = get_with(endpoint, "/api/v1/status", &[("If-None-Match", tag)]).await;
+    assert_eq!((again.status, again.body.as_str()), (304, ""));
+
+    let player = get(endpoint, "/api/v1/players/nEwbie").await;
+    assert_eq!(player.status, 200, "{}", player.body);
+    assert!(!player.body.contains("zqlogin"), "{}", player.body);
+    let player = json(&player);
+    assert_eq!(
+        (&player["id"], &player["name"]),
+        (&json!(1), &json!("Newbie"))
+    );
+    assert_eq!(player["mastery"]["trv"], 1);
+    let by_id = json(&get(endpoint, "/api/v1/players/by-id/1").await);
+    assert_eq!(by_id, player);
+    let places = json(&get(endpoint, "/api/v1/players/Newbie/boards").await);
+    assert_eq!(places["name"], "Newbie");
+    for path in [
+        "players/zqlogin",
+        "players/by-id/2",
+        "players/Player2",
+        "players/by-id/99",
+        "players/by-id/x",
+        "players/%ff",
+        "boards/999999",
+        "boards/x",
+        "nothing",
+        "",
+    ] {
+        let answer = get(endpoint, &format!("/api/v1/{path}")).await;
+        assert_eq!(
+            (answer.status, json(&answer)["error"].as_str()),
+            (404, Some("not_found")),
+            "{path}"
+        );
+    }
+
+    let boards = json(&get(endpoint, "/api/v1/boards").await);
+    if let Some(board) = boards["boards"].as_array().unwrap().first() {
+        let path = format!("/api/v1/boards/{}", board["id"]);
+        let page = json(&get(endpoint, &format!("{path}?page=2&per_page=500")).await);
+        assert_eq!((&page["page"], &page["per_page"]), (&json!(2), &json!(100)));
+        for wrong in ["page=0", "page=x", "per_page=-1", "period=first"] {
+            assert_eq!(
+                get(endpoint, &format!("{path}?{wrong}")).await.status,
+                400,
+                "{wrong}"
+            );
+        }
+    }
+    let scopes = json(&get(endpoint, "/api/v1/scopes").await);
+    assert_eq!(scopes["scopes"].as_array().unwrap().len(), 8);
+    let described = get(endpoint, "/api/v1/openapi.json").await;
+    assert!(
+        described
+            .body
+            .contains("https://trv.example.org/oauth/token")
+    );
+    assert!(
+        get(endpoint, "/api")
+            .await
+            .body
+            .contains("/api/v1/me/inventory")
+    );
+    let answer = post(endpoint, "/api/v1/status", "").await;
+    assert_eq!((answer.status, answer.header("allow")), (405, Some("GET")));
+    let answer = get(endpoint, "/oauth/token").await;
+    assert_eq!((answer.status, answer.header("allow")), (405, Some("POST")));
+
+    let mut answers = Vec::new();
+    for _ in 0..60 {
+        answers.push(get(endpoint, "/api/v1/status").await);
+    }
+    let last = answers.last().unwrap();
+    assert_eq!((last.status, last.header("retry-after")), (429, Some("60")));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_player_lets_an_app_see_what_it_ticks() {
+    let harness = server(true).await;
+    let endpoint = harness.auth_addr();
+    let issued = register(&harness, false).await;
+    let app = App {
+        harness: &harness,
+        id: issued.app.client_id.clone(),
+        secret: issued.secret.clone().unwrap(),
+    };
+    let asked = asks(&app.id, "profile+currencies+inventory");
+    let page = format!("/oauth/authorize?{asked}");
+
+    // From the app's site the browser keeps the sign-in's cookie back; the page leads on to itself.
+    let from_app = [("Sec-Fetch-Site", "cross-site")];
+    let bounced = get_with(endpoint, &page, &from_app).await;
+    let onward = bounced
+        .header("refresh")
+        .unwrap()
+        .strip_prefix("0; url=")
+        .unwrap();
+    assert_eq!(onward, format!("{page}&sent_on=1"));
+    assert_eq!(bounced.header("access-control-allow-origin"), None);
+    let sign_in = get_with(endpoint, onward, &from_app).await;
+    assert!(sign_in.body.contains("name=\"next\""), "{}", sign_in.body);
+
+    let mut browser = Browser::new(endpoint);
+    let form = format!(
+        "login=zqlogin&password=old+horse+1&next={}",
+        encoded(&asked)
+    );
+    let signed_in = browser.post("/signin", &form).await;
+    assert_eq!(signed_in.header("location"), Some(page.as_str()));
+
+    let shown = browser.get(&page).await;
+    assert_eq!(shown.status, 200);
+    assert!(shown.body.contains("Zq &lt;app&gt; asks to see your data"));
+    assert!(shown.body.contains("signed in as Newbie"));
+    assert!(shown.body.contains("name=\"see_currencies\"") && !shown.body.contains("see_stats"));
+    let policy = shown.header("content-security-policy").unwrap();
+    assert!(
+        policy.contains("form-action 'self' https://app.example.org;"),
+        "{policy}"
+    );
+    assert!(policy.contains("frame-ancestors 'none'"));
+
+    // Another site's form, one without the page's own word, and one with nothing ticked allow nothing.
+    let allow = format!("answer=allow&see_profile=1&request={}", encoded(&asked));
+    let elsewhere = [
+        ("Cookie", browser.cookie.as_str()),
+        ("Sec-Fetch-Site", "cross-site"),
+    ];
+    let answer = post_with(endpoint, "/oauth/authorize", &elsewhere, &allow).await;
+    assert_eq!(answer.status, 403);
+    assert_eq!(browser.post("/oauth/authorize", &allow).await.status, 403);
+    let nothing = format!("answer=allow&request={}", encoded(&asked));
+    assert_eq!(
+        browser.submit("/oauth/authorize", &nothing).await.status,
+        400
+    );
+    let refused = format!("answer=refuse&see_profile=1&request={}", encoded(&asked));
+    let refused = browser.submit("/oauth/authorize", &refused).await;
+    let location = refused.header("location").unwrap();
+    assert!(
+        location.starts_with(&format!("{BACK}&error=access_denied&")),
+        "{location}"
+    );
+    assert_eq!(led_to(&refused, "state").as_deref(), Some("s%26t"));
+    assert_eq!(
+        led_to(&refused, "iss").as_deref(),
+        Some("https%3A%2F%2Ftrv.example.org")
+    );
+
+    // A scope that was not asked for is not given, ticked or not.
+    let code = consent(&mut browser, &asked, &["profile", "currencies", "stats"]).await;
+    let answer = app.redeem(&code).await;
+    assert_eq!(json(&answer)["scope"], "profile currencies");
+    assert_eq!(answer.header("cache-control"), Some("no-store"));
+    let (access, refresh) = tokens(&answer);
+    let me = app.read("/api/v1/me", &access).await;
+    assert_eq!(me.header("cache-control"), Some("no-store"));
+    assert!(!me.body.contains("zqlogin"), "{}", me.body);
+    let me = json(&me);
+    assert_eq!((&me["id"], &me["name"]), (&json!(1), &json!("Newbie")));
+    let held = json(&app.read("/api/v1/me/currencies", &access).await);
+    assert!(
+        held["credits"].is_i64() && held["cubits"].is_i64(),
+        "{held}"
+    );
+    let answer = app.read("/api/v1/me/inventory", &access).await;
+    assert_eq!(answer.status, 403);
+    let lacks = answer.header("www-authenticate").unwrap();
+    assert_eq!(
+        lacks,
+        "Bearer error=\"insufficient_scope\", scope=\"inventory\""
+    );
+    assert_eq!(app.read("/api/v1/me", &refresh).await.status, 401);
+    assert_eq!(
+        get(endpoint, "/api/v1/me").await.header("www-authenticate"),
+        Some("Bearer")
+    );
+
+    // A refresh token's second use ends the consent's tokens; the player's next consent works.
+    let (second, _) = tokens(&app.refresh(&refresh).await);
+    assert_eq!(app.read("/api/v1/me", &second).await.status, 200);
+    let again = app.refresh(&refresh).await;
+    assert_eq!(
+        (again.status, json(&again)["error"].as_str()),
+        (400, Some("invalid_grant"))
+    );
+    assert_eq!(app.read("/api/v1/me", &second).await.status, 401);
+
+    // Withdrawn on the account page.
+    let code = consent(&mut browser, &asked, &["profile"]).await;
+    let (access, refresh) = tokens(&app.redeem(&code).await);
+    let account = browser.get("/").await.body;
+    assert!(account.contains("Zq &lt;app&gt;") && account.contains("action=\"/apps/withdraw\""));
+    let form = format!("app={}", issued.app.id);
+    let withdrawn = browser.submit("/apps/withdraw", &form).await;
+    assert_eq!(withdrawn.header("location"), Some("/?done=withdrawn"));
+    assert_eq!(app.read("/api/v1/me", &access).await.status, 401);
+    assert_eq!(app.refresh(&refresh).await.status, 400);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn every_scope_reads_its_own_data() {
+    let harness = server(true).await;
+    let issued = register(&harness, true).await;
+    assert!(issued.secret.is_none());
+    let id = &issued.app.client_id;
+    let all = [
+        "profile",
+        "inventory",
+        "currencies",
+        "playtime",
+        "claims",
+        "collections",
+        "stats",
+        "clubs",
+    ];
+    let mut browser = Browser::signed_in(harness.auth_addr(), "zqlogin", "old+horse+1").await;
+    let code = consent(&mut browser, &asks(id, &all.join("+")), &all).await;
+    let form = |secret: &str| {
+        format!(
+            "grant_type=authorization_code&code={code}&redirect_uri={}&code_verifier={VERIFIER}&client_id={id}{secret}",
+            encoded(BACK)
+        )
+    };
+    let endpoint = harness.auth_addr();
+    let answer = post(endpoint, "/oauth/token", &form("&client_secret=x")).await;
+    assert_eq!(answer.status, 401, "a public app has no secret");
+    let (access, _) = tokens(&post(endpoint, "/oauth/token", &form("")).await);
+    let app = App {
+        harness: &harness,
+        id: id.clone(),
+        secret: String::new(),
+    };
+    for (scope, field) in [
+        ("inventory", "items"),
+        ("currencies", "credits"),
+        ("playtime", "seconds"),
+        ("claims", "claims"),
+        ("collections", "kinds"),
+        ("stats", "stats"),
+        ("clubs", "clubs"),
+    ] {
+        let answer = app.read(&format!("/api/v1/me/{scope}"), &access).await;
+        assert_eq!(answer.status, 200, "{scope}: {}", answer.body);
+        assert!(
+            json(&answer).get(field).is_some(),
+            "{scope}: {}",
+            answer.body
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn each_part_is_switched_alone() {
+    let harness = server(true).await;
+    let endpoint = harness.auth_addr();
+    let issued = register(&harness, false).await;
+    let app = App {
+        harness: &harness,
+        id: issued.app.client_id.clone(),
+        secret: issued.secret.unwrap(),
+    };
+    let asked = asks(&app.id, "profile+inventory+collections");
+    let mut browser = Browser::signed_in(endpoint, "zqlogin", "old+horse+1").await;
+    let code = consent(
+        &mut browser,
+        &asked,
+        &["profile", "inventory", "collections"],
+    )
+    .await;
+    let (access, _) = tokens(&app.redeem(&code).await);
+    assert_eq!(app.read("/api/v1/me/inventory", &access).await.status, 200);
+    let one = json(&app.read("/api/v1/me/collections?kind=mount", &access).await);
+    assert!(
+        one["kinds"].as_array().unwrap().len() <= 1 && one.get("titles").is_none(),
+        "{one}"
+    );
+    let wrong = app.read("/api/v1/me/collections?kind=zq", &access).await;
+    assert_eq!(wrong.status, 400);
+
+    let off = json!({"on": false, "parts": ["inventory", "boards"]});
+    let status: ApiStatus = admin(&harness, "api.set", off).await;
+    let off: Vec<_> = status.parts.iter().filter(|part| !part.on).collect();
+    assert!(status.on && off.len() == 2);
+    for (path, on) in [
+        ("status", true),
+        ("players/Newbie", true),
+        ("players/Newbie/boards", false),
+        ("boards", false),
+        ("boards/1100", false),
+    ] {
+        let answer = get(endpoint, &format!("/api/v1/{path}")).await;
+        assert_eq!(answer.status, if on { 200 } else { 404 }, "{path}");
+        assert!(on || json(&answer)["error"] == "off", "{path}");
+    }
+    assert_eq!(app.read("/api/v1/me/inventory", &access).await.status, 404);
+    assert_eq!(app.read("/api/v1/me", &access).await.status, 200);
+    for path in ["/api", "/api/v1/openapi.json", "/api/v1/scopes"] {
+        let body = get(endpoint, path).await.body;
+        assert!(
+            !body.contains("/me/inventory") && !body.contains("/v1/boards"),
+            "{path}"
+        );
+    }
+    let page = browser.get(&format!("/oauth/authorize?{asked}")).await.body;
+    assert!(page.contains("see_profile") && !page.contains("see_inventory"));
+    let alone = browser
+        .get(&format!("/oauth/authorize?{}", asks(&app.id, "inventory")))
+        .await;
+    assert_eq!(led_to(&alone, "error").as_deref(), Some("invalid_scope"));
+
+    let on = json!({"on": true, "parts": ["inventory", "boards"]});
+    let status: ApiStatus = admin(&harness, "api.set", on).await;
+    assert!(status.parts.iter().all(|part| part.on));
+    assert_eq!(app.read("/api/v1/me/inventory", &access).await.status, 200);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_wrong_question_goes_nowhere_or_back_to_the_app() {
+    let harness = server(true).await;
+    let endpoint = harness.auth_addr();
+    let issued = register(&harness, false).await;
+    let id = issued.app.client_id.as_str();
+    let good = asks(id, "profile");
+    let ask =
+        |query: String| async move { get(endpoint, &format!("/oauth/authorize?{query}")).await };
+
+    let back = encoded(BACK);
+    for wrong in [
+        good.replace(id, "trv-other"),
+        good.replace(&back, &encoded("https://app.example.org/back")),
+        good.replace(&back, &encoded("https://evil.example.org/back?from=trv")),
+        good.replace(&back, &encoded(&format!("{BACK}&x=1"))),
+        good.replace(&format!("&redirect_uri={back}"), ""),
+        format!("{good}&redirect_uri={back}"),
+        format!("{good}&client_id={id}"),
+        String::new(),
+    ] {
+        let answer = ask(wrong.clone()).await;
+        assert_eq!(
+            (answer.status, answer.header("location")),
+            (400, None),
+            "{wrong}"
+        );
+        assert_eq!(answer.header("refresh"), None);
+    }
+    for (wrong, code) in [
+        (
+            good.replace("=code&", "=token&"),
+            "unsupported_response_type",
+        ),
+        (good.replace("S256", "plain"), "invalid_request"),
+        (
+            good.replace("&code_challenge_method=S256", ""),
+            "invalid_request",
+        ),
+        (good.replace("E9Melhoa", "E9"), "invalid_request"),
+        (
+            good.replace("scope=profile", "scope=email"),
+            "invalid_scope",
+        ),
+        (good.replace("scope=profile", "scope="), "invalid_scope"),
+    ] {
+        let answer = ask(wrong.clone()).await;
+        assert_eq!(answer.status, 303, "{wrong}");
+        assert!(
+            answer.header("location").unwrap().starts_with(BACK),
+            "{wrong}"
+        );
+        assert_eq!(led_to(&answer, "error").as_deref(), Some(code), "{wrong}");
+        assert_eq!(led_to(&answer, "state").as_deref(), Some("s%26t"));
+    }
+
+    // Only the app itself redeems, with the address and the verifier it began with.
+    let mut browser = Browser::signed_in(endpoint, "zqlogin", "old+horse+1").await;
+    let secret = issued.secret.as_deref().unwrap();
+    let whole = |code: &str| {
+        format!(
+            "grant_type=authorization_code&code={code}&redirect_uri={back}&code_verifier={VERIFIER}\
+             &client_id={id}&client_secret={secret}"
+        )
+    };
+    let code = consent(&mut browser, &good, &["profile"]).await;
+    let token = |form: String| async move { post(endpoint, "/oauth/token", &form).await };
+    let answer = token(whole(&code).replace(secret, "trvs_other")).await;
+    assert_eq!(
+        (answer.status, json(&answer)["error"].as_str()),
+        (401, Some("invalid_client"))
+    );
+    let answer = token(format!("{}&code={code}", whole(&code))).await;
+    assert_eq!(json(&answer)["error"], "invalid_request");
+    let answer = token(whole(&code).replace("authorization_code", "password")).await;
+    assert_eq!(json(&answer)["error"], "unsupported_grant_type");
+    let answer = token(whole(&code).replace(VERIFIER, &"x".repeat(43))).await;
+    assert_eq!(json(&answer)["error"], "invalid_grant");
+    assert_eq!(
+        token(whole(&code)).await.status,
+        400,
+        "a wrong verifier spends the code"
+    );
+
+    let code = consent(&mut browser, &good, &["profile"]).await;
+    let first = token(whole(&code)).await;
+    let (access, _) = tokens(&first);
+    assert_eq!(token(whole(&code)).await.status, 400);
+    let app = App {
+        harness: &harness,
+        id: id.to_owned(),
+        secret: secret.to_owned(),
+    };
+    assert_eq!(
+        app.read("/api/v1/me", &access).await.status,
+        401,
+        "a code used twice ends its tokens"
+    );
+
+    // Revoked by the app, then the app switched off by an admin.
+    let code = consent(&mut browser, &good, &["profile"]).await;
+    let (access, refresh) = tokens(&app.redeem(&code).await);
+    assert_eq!(app.send("/oauth/revoke", "token=other").await.status, 200);
+    assert_eq!(app.read("/api/v1/me", &access).await.status, 200);
+    let ended = app.send("/oauth/revoke", &format!("token={refresh}")).await;
+    assert_eq!(ended.status, 200);
+    assert_eq!(app.read("/api/v1/me", &access).await.status, 401);
+    let code = consent(&mut browser, &good, &["profile"]).await;
+    let (access, _) = tokens(&app.redeem(&code).await);
+    let off: ApiApp = admin(
+        &harness,
+        "api.app_switch",
+        json!({"id": issued.app.id, "on": false}),
+    )
+    .await;
+    assert!(!off.on);
+    assert_eq!(app.read("/api/v1/me", &access).await.status, 401);
+    assert_eq!(
+        browser
+            .get(&format!("/oauth/authorize?{good}"))
+            .await
+            .status,
+        400
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_page_of_any_site_may_call_and_an_app_finds_its_way() {
+    let harness = server(true).await;
+    let endpoint = harness.auth_addr();
+    let answer = support::web::options(endpoint, "/api/v1/me").await;
+    assert_eq!(answer.status, 204);
+    assert_eq!(answer.header("access-control-allow-origin"), Some("*"));
+    assert!(
+        answer
+            .header("access-control-allow-headers")
+            .unwrap()
+            .contains("Authorization")
+    );
+    let answer = support::web::options(endpoint, "/oauth/authorize").await;
+    assert_eq!(
+        (answer.status, answer.header("access-control-allow-origin")),
+        (405, None)
+    );
+
+    let found = json(&get(endpoint, "/.well-known/oauth-authorization-server").await);
+    assert_eq!(found["issuer"], SITE);
+    assert_eq!(found["code_challenge_methods_supported"], json!(["S256"]));
+
+    // HTTP Basic names the app too; from another site's page, whose origin is no matter here.
+    let issued = register(&harness, false).await;
+    let pair = format!("{}:{}", issued.app.client_id, issued.secret.unwrap());
+    let basic = format!("Basic {}", support::base64(pair.as_bytes()));
+    let headers = [
+        ("Authorization", basic.as_str()),
+        ("Sec-Fetch-Site", "cross-site"),
+    ];
+    let answer = post_with(endpoint, "/oauth/revoke", &headers, "token=x").await;
+    assert_eq!(answer.status, 200, "{}", answer.body);
+    let headers = [("Authorization", "Basic x")];
+    let answer = post_with(endpoint, "/oauth/revoke", &headers, "token=x").await;
+    assert_eq!(answer.status, 401);
+
+    let mut last = None;
+    for _ in 0..30 {
+        last = Some(post(endpoint, "/oauth/token", "grant_type=x").await.status);
+    }
+    assert_eq!(last, Some(429));
+}

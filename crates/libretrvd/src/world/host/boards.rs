@@ -233,6 +233,11 @@ impl Boards {
         self.kept_reset(self.kept.get(&board)?)
     }
 
+    /// Whether board `board` is tracked.
+    pub(super) fn tracks(&self, board: i64) -> bool {
+        self.kept.contains_key(&board)
+    }
+
     /// Whether tracked board `board` ranks clubs (`ClubPowerRank`) rather than players.
     pub(super) fn ranks_clubs(&self, board: i64) -> bool {
         matches!(self.kept.get(&board), Some(Kept::Clubs))

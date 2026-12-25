@@ -44,14 +44,15 @@ use serde_json::Value;
 
 pub use cli::Cli;
 use cli::{
-    AccountCommand, AdventuresCommand, AuditCommand, AuthCommand, BadgesCommand, BoardsCommand,
-    CaptchaCommand, ChallengeCommand, ClaimsCommand, ClubCommand, CollectionCommand, Command,
-    CornerstoneCommand, CraftingCommand, DailyCommand, DungeonCommand, GardenCommand, GearCommand,
-    GemCommand, GoldenThreadCommand, ImportCommand, IncludeArg, InviteCommand, ItemCommand,
-    LevelCommand, ListingStateArg, MailCommand, MarketCommand, MasteryCommand, MetricsCommand,
-    MobCommand, ModCommand, MuteChannelArg, OnOff, PuppetCommand, PvpCommand, RedeemCommand,
-    RestedCommand, SecurityArg, ServerCommand, SignupArg, StoreCommand, TelemetryCommand,
-    TitlesCommand, TomeCommand, TradeCommand, WalletCommand, WorldCommand, XpCommand,
+    AccountCommand, AdventuresCommand, ApiCommand, AuditCommand, AuthCommand, BadgesCommand,
+    BoardsCommand, CaptchaCommand, ChallengeCommand, ClaimsCommand, ClubCommand, CollectionCommand,
+    Command, CornerstoneCommand, CraftingCommand, DailyCommand, DungeonCommand, GardenCommand,
+    GearCommand, GemCommand, GoldenThreadCommand, ImportCommand, IncludeArg, InviteCommand,
+    ItemCommand, LevelCommand, ListingStateArg, MailCommand, MarketCommand, MasteryCommand,
+    MetricsCommand, MobCommand, ModCommand, MuteChannelArg, OnOff, PuppetCommand, PvpCommand,
+    RedeemCommand, RestedCommand, SecurityArg, ServerCommand, SignupArg, StoreCommand,
+    TelemetryCommand, TitlesCommand, TomeCommand, TradeCommand, WalletCommand, WorldCommand,
+    XpCommand,
 };
 
 /// Success.
@@ -331,6 +332,41 @@ where
             Ok(())
         }
     }
+}
+
+/// The request of an `api` verb.
+fn api_request(verb: ApiCommand) -> Result<Request, Failure> {
+    use libretrv_admin::{ApiAppAddParams, ApiAppParams, ApiAppSwitchParams, ApiSetParams};
+    Ok(match verb {
+        ApiCommand::Status => Request::ApiStatus,
+        ApiCommand::On { parts } => Request::ApiSet(ApiSetParams { on: true, parts }),
+        ApiCommand::Off { parts } => Request::ApiSet(ApiSetParams { on: false, parts }),
+        ApiCommand::Add {
+            name,
+            about,
+            redirect,
+            scopes,
+            homepage,
+            public,
+        } => Request::ApiAppAdd(ApiAppAddParams {
+            name,
+            about,
+            homepage,
+            redirects: redirect,
+            scopes,
+            public,
+        }),
+        ApiCommand::Enable { id } => Request::ApiAppSwitch(ApiAppSwitchParams { id, on: true }),
+        ApiCommand::Disable { id } => Request::ApiAppSwitch(ApiAppSwitchParams { id, on: false }),
+        ApiCommand::Secret { id } => Request::ApiAppSecret(ApiAppParams { id }),
+        ApiCommand::Remove { id, yes: true } => Request::ApiAppRemove(ApiAppParams { id }),
+        ApiCommand::Remove { id, yes: false } => {
+            return Err(Failure::Usage(format!(
+                "api remove ends app {id} for every player who allowed it; re-run with --yes to \
+                 confirm"
+            )));
+        }
+    })
 }
 
 /// Reads the secret of `request` as a line of the input; an empty one leaves it out.
@@ -651,6 +687,7 @@ fn plan(command: Command) -> Result<Plan, Failure> {
         Command::Auth(AuthCommand::Sessions { account }) => {
             Request::AuthSessions(libretrv_admin::AuthSessionsParams { account })
         }
+        Command::Api(verb) => api_request(verb)?,
         Command::Invite(InviteCommand::Create {
             uses,
             days,
@@ -1934,6 +1971,15 @@ fn print_result(
         | Request::MailConfirm(_)
         | Request::CaptchaSet(_) => show(out, err, value, render::auth_status),
         Request::AccountEmail(_) => show(out, err, value, render::account_email),
+        Request::ApiStatus | Request::ApiSet(_) => show(out, err, value, render::api_status),
+        Request::ApiAppAdd(_) | Request::ApiAppSecret(_) => {
+            show(out, err, value, render::api_app_issued)
+        }
+        Request::ApiAppSwitch(_) | Request::ApiAppRemove(_) => {
+            show(out, err, value, |out, app: &libretrv_admin::ApiApp| {
+                render::api_apps(out, std::slice::from_ref(app))
+            })
+        }
         Request::AuthSessions(_) => show(out, err, value, |out, list: &Vec<TicketInfo>| {
             render::tickets(out, list)
         }),
@@ -2397,6 +2443,18 @@ mod tests {
             "auth captcha set 0xsite" => {"secret": true, "method": "captcha.set",
                 "params": {"site_key": "0xsite"}},
             "auth captcha clear" => {"method": "captcha.set", "params": {}},
+            "api status" => {"method": "api.status"},
+            "api on" => {"method": "api.set", "params": {"on": true}},
+            "api off inventory boards" => {"method": "api.set",
+                "params": {"on": false, "parts": ["inventory", "boards"]}},
+            "api add 'zq app' --about 'Shows things.' --redirect https://app.example.org/back --scopes profile,claims" =>
+                {"method": "api.app_add", "params": {"name": "zq app", "about": "Shows things.",
+                "redirects": ["https://app.example.org/back"], "scopes": ["profile", "claims"],
+                "public": false}},
+            "api disable 2" => {"method": "api.app_switch", "params": {"id": 2, "on": false}},
+            "api secret 2" => {"method": "api.app_secret", "params": {"id": 2}},
+            "api remove 2" => {"usage": "api remove ends app 2 for every player who allowed it; re-run with --yes to confirm"},
+            "api remove 2 --yes" => {"method": "api.app_remove", "params": {"id": 2}},
             "account email Rick" => {"method": "account.email", "params": {"account": "Rick"}},
             "names title" => {"method": "name.search",
                 "params": {"kind": "title", "limit": 30, "query": ""}},

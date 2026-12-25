@@ -974,6 +974,74 @@ pub(crate) fn codes(
     table.write(out)
 }
 
+/// `api status`, `api on`, `api off`.
+pub(crate) fn api_status(
+    out: &mut dyn Write,
+    status: &libretrv_admin::ApiStatus,
+) -> io::Result<()> {
+    writeln!(
+        out,
+        "API {}{} at {}",
+        if status.on { "on" } else { "off" },
+        if status.switched {
+            " (an admin switched it over trvd.yaml's api.enabled)"
+        } else {
+            ""
+        },
+        clean(status.address.as_deref().unwrap_or("/api of listen.auth")),
+    )?;
+    let mut table = Table::new(["PART", "STATE", "FOR", "WHAT IT GIVES"]);
+    for part in &status.parts {
+        table.row([
+            part.name.clone(),
+            if part.on { "on" } else { "off" }.to_owned(),
+            if part.scope { "allowed apps" } else { "anyone" }.to_owned(),
+            part.text.clone(),
+        ]);
+    }
+    table.write(out)?;
+    writeln!(out)?;
+    api_apps(out, &status.apps)
+}
+
+/// The apps of `api status`, or one of them.
+pub(crate) fn api_apps(out: &mut dyn Write, apps: &[libretrv_admin::ApiApp]) -> io::Result<()> {
+    if apps.is_empty() {
+        return writeln!(out, "no apps");
+    }
+    let mut table = Table::new(["ID", "NAME", "CLIENT ID", "STATE", "PLAYERS", "SCOPES"])
+        .right_aligned(&[0, 4]);
+    for app in apps {
+        table.row([
+            app.id.to_string(),
+            app.name.clone(),
+            app.client_id.clone(),
+            if app.on { "on" } else { "off" }.to_owned(),
+            app.players.to_string(),
+            app.scopes.join(" "),
+        ]);
+    }
+    table.write(out)
+}
+
+/// `api add`, `api secret`.
+pub(crate) fn api_app_issued(
+    out: &mut dyn Write,
+    issued: &libretrv_admin::ApiAppIssued,
+) -> io::Result<()> {
+    writeln!(
+        out,
+        "app {}, {}\n  client_id      {}",
+        issued.app.id,
+        clean(&issued.app.name),
+        clean(&issued.app.client_id),
+    )?;
+    match &issued.secret {
+        Some(secret) => writeln!(out, "  client_secret  {}\n(shown this once)", clean(secret)),
+        None => writeln!(out, "  no secret: a public app"),
+    }
+}
+
 /// `auth sessions`.
 pub(crate) fn tickets(
     out: &mut dyn Write,

@@ -1519,6 +1519,8 @@ pub fn prepare(config: &Config) -> Result<Prepared, StartupError> {
     let (keys, key_source) = load_keys(config, &profile)?;
     let mut auth = crate::identity::AuthSettings::load(&config.auth).map_err(StartupError::Auth)?;
     auth.name.clone_from(&config.launcher.name);
+    auth.api = config.api.enabled;
+    auth.api_off.clone_from(&config.api.off);
     info!(mode = ?config.auth.mode, key_exchange = ?config.auth.key_exchange, "auth");
     // Dropped when this returns.
     let install = SharedInstall::new(config);

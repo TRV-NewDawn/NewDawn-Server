@@ -1,0 +1,197 @@
+//! A player's own data, for an app with the player's token and the scope for it.
+
+use std::net::IpAddr;
+use std::sync::Arc;
+
+use libretrv_admin::http::{Request, Response};
+use libretrv_admin::{AdminError, ApiPart, ApiScope, CollectionKindName, Timestamp};
+use libretrv_content::tables::player_metric;
+use libretrv_store::AccountId;
+use libretrv_store::auth::digest;
+use serde_json::{Value, json};
+
+use super::{Api, busy, error, full, not_found, part_off, too_many};
+use crate::admin::{Backend, metrics_named};
+use crate::server::Shared;
+use crate::web::form::Form;
+use crate::web::page::rank_name;
+
+/// The scope of what `/api/v1/me` and `parts` read.
+fn scope_of(parts: &[&str]) -> Option<ApiScope> {
+    match parts {
+        [] => Some(ApiScope::Profile),
+        [part] => part
+            .parse()
+            .ok()
+            .filter(|scope| *scope != ApiScope::Profile),
+        _ => None,
+    }
+}
+
+/// A refusal that says what a token lacks (RFC 6750).
+fn refuse(status: u16, code: &str, message: &str, scope: Option<ApiScope>) -> Response {
+    let scope = scope.map_or_else(String::new, |scope| format!(", scope=\"{scope}\""));
+    error(status, code, message).with_header(
+        "WWW-Authenticate",
+        format!("Bearer error=\"{code}\"{scope}"),
+    )
+}
+
+/// The answer to `/api/v1/me` and `parts`.
+pub(super) async fn answer(
+    shared: &Arc<Shared>,
+    api: &Api,
+    client: IpAddr,
+    request: &Request,
+    parts: &[&str],
+) -> Response {
+    let Some(scope) = scope_of(parts) else {
+        return not_found();
+    };
+    if !shared.api_part_on(ApiPart::Own(scope)) {
+        return part_off();
+    }
+    let token = request.header("authorization").and_then(|value| {
+        let (scheme, token) = value.split_once(' ')?;
+        scheme.eq_ignore_ascii_case("bearer").then(|| token.trim())
+    });
+    let Some(token) = token else {
+        return error(401, "unauthorized", "this needs a player's token; see /api")
+            .with_header("WWW-Authenticate", "Bearer");
+    };
+    if api.refused.full(client, tokio::time::Instant::now()) {
+        return too_many();
+    }
+    let (hash, now) = (digest(token), time::OffsetDateTime::now_utc());
+    let read = shared
+        .store
+        .call(move |store| store.oauth().bearer(&hash, now))
+        .await;
+    let bearer = match read {
+        Ok(Ok(Some(bearer))) => bearer,
+        Ok(Ok(None)) => {
+            api.refused.note(client, tokio::time::Instant::now());
+            let why = "this token does not work, or no longer";
+            return refuse(401, "invalid_token", why, None);
+        }
+        _ => return busy(),
+    };
+    if full(&api.private, (bearer.app, bearer.account.0)) {
+        return too_many();
+    }
+    if !bearer.scopes.iter().any(|held| held == scope.name()) {
+        let why = format!("the player did not allow this app the scope {scope}");
+        return refuse(403, "insufficient_scope", &why, Some(scope));
+    }
+    let query = Form::parse(request.query.as_deref().unwrap_or_default().as_bytes());
+    let kind = match query.get("kind").filter(|_| scope == ApiScope::Collections) {
+        None => None,
+        Some(kind) => match kind.parse::<CollectionKindName>() {
+            Ok(kind) => Some(kind),
+            Err(why) => return error(400, "bad_request", &why.to_string()),
+        },
+    };
+    match read_scope(shared, bearer.account, scope, kind).await {
+        Ok(value) => Response::json(200, &value),
+        Err(_) => busy(),
+    }
+}
+
+async fn read_scope(
+    shared: &Arc<Shared>,
+    id: AccountId,
+    scope: ApiScope,
+    kind: Option<CollectionKindName>,
+) -> Result<Value, AdminError> {
+    let backend = Backend::new(Arc::clone(shared));
+    match scope {
+        ApiScope::Profile => {
+            let read = backend.for_account(id, move |store, host| {
+                let Some(account) = store.accounts().get(id)? else {
+                    return Ok(Value::Null);
+                };
+                let name = account.display_name.as_deref();
+                let mut player = host.api_player(store, id, name)?;
+                let time = |at: time::OffsetDateTime| {
+                    Timestamp::from_unix_seconds(at.unix_timestamp()).map(|at| at.to_string())
+                };
+                player["member_since"] = json!(time(account.created_at));
+                player["last_login_at"] = json!(account.last_login.and_then(time));
+                Ok(player)
+            });
+            read.await
+        }
+        ApiScope::Inventory => {
+            let read = backend.for_account(id, move |store, host| Ok(host.api_items(store, id)?));
+            Ok(json!({"items": read.await?}))
+        }
+        ApiScope::Currencies => {
+            let read = backend.for_account(id, move |store, _| {
+                let wallet = store.wallets().get(id)?;
+                Ok(json!({"credits": wallet.credits, "cubits": wallet.cubits}))
+            });
+            read.await
+        }
+        ApiScope::Playtime | ApiScope::Stats => {
+            let read = backend.for_account(id, move |store, host| {
+                host.write_tallies(store, Some(id));
+                Ok(store.metrics().load(id)?)
+            });
+            let counters = read.await?;
+            if scope == ApiScope::Stats {
+                return Ok(json!({"stats": metrics_named(counters)}));
+            }
+            let seconds = player_metric("SecondsLoggedIn");
+            let played = counters.iter().find(|(metric, _)| Some(*metric) == seconds);
+            Ok(json!({"seconds": played.map_or(0, |(_, seconds)| *seconds)}))
+        }
+        ApiScope::Claims => {
+            let read = backend.for_account(id, move |store, host| Ok(host.api_claims(store, id)?));
+            Ok(json!({"claims": read.await?}))
+        }
+        ApiScope::Collections => {
+            let read = backend.for_account(id, move |store, host| {
+                Ok(host.api_collections(store, id, kind)?)
+            });
+            read.await
+        }
+        ApiScope::Clubs => {
+            let read = backend.store(move |store| {
+                let mut clubs = Vec::new();
+                for member in store.clubs().clubs_of(id)? {
+                    let invited = libretrv_world::clubs::Rank::INVITED.get();
+                    if member.rank > invited
+                        && let Some(club) = store.clubs().get(member.club)?
+                    {
+                        clubs.push(json!({
+                            "id": club.id.0,
+                            "name": club.name,
+                            "rank": rank_name(member.rank),
+                        }));
+                    }
+                }
+                Ok(clubs)
+            });
+            Ok(json!({"clubs": read.await?}))
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn every_scope_has_one_address() {
+        for scope in ApiScope::ALL {
+            let parts: &[&str] = match scope {
+                ApiScope::Profile => &[],
+                _ => &[scope.name()],
+            };
+            assert_eq!(scope_of(parts), Some(scope));
+        }
+        assert_eq!(scope_of(&["profile"]), None);
+        assert_eq!(scope_of(&["inventory", "x"]), None);
+        assert_eq!(scope_of(&[""]), None);
+    }
+}

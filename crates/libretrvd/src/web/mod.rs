@@ -2,6 +2,7 @@
 //! Caddy or `tailscale serve`.
 
 mod account;
+pub(crate) mod api;
 mod form;
 mod join;
 pub(crate) mod launcher;
@@ -50,6 +51,7 @@ struct Web {
     failures: PerAddress,
     sign_ups: PerAddress,
     hashing: Semaphore,
+    api: api::Api,
 }
 
 /// Serves `listener` until trvd shuts down.
@@ -58,6 +60,7 @@ pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
         failures: PerAddress::new(Duration::from_secs(60), FAILURES_PER_MINUTE),
         sign_ups: PerAddress::new(Duration::from_secs(3600), SIGN_UPS_PER_HOUR),
         hashing: Semaphore::new(HASHING),
+        api: api::Api::default(),
     });
     let connections = Arc::new(Semaphore::new(CONNECTIONS));
     let task_shared = Arc::clone(shared);
@@ -132,6 +135,9 @@ fn client_address(peer: IpAddr, request: &Request, trusted: &[IpNet]) -> IpAddr 
 }
 
 async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Request) -> Response {
+    if let Some(answer) = api::route(shared, web, client, request).await {
+        return answer;
+    }
     let page = shared.web_page();
     match (request.method, request.path.as_str()) {
         (Method::Post, "/auth/v1_2") => {
@@ -171,6 +177,7 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             | "/email/code"
             | "/name"
             | "/data"
+            | "/apps/withdraw"
             | "/delete",
         ) => account::act(shared, web, client, request).await,
         _ => Response::text(404, "not found"),

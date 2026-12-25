@@ -1,0 +1,194 @@
+//! The admin methods of the HTTP API (`crate::web::api`): its switch and its apps.
+
+use libretrv_admin::{
+    AdminError, ApiApp, ApiAppAddParams, ApiAppIssued, ApiAppParams, ApiAppSwitchParams, ApiPart,
+    ApiPartInfo, ApiSetParams, ApiStatus, Timestamp, to_result,
+};
+use libretrv_store::auth::digest;
+use libretrv_store::oauth::{App, NewApp};
+use libretrv_store::{Actor, SiteSetting};
+use serde_json::Value;
+use tracing::info;
+
+use super::Backend;
+use crate::web::api::made;
+
+/// The start of an app's id and of its secret.
+const CLIENT: &str = "trv-";
+const SECRET: &str = "trvs_";
+
+fn shown(app: App) -> ApiApp {
+    ApiApp {
+        id: app.id,
+        client_id: app.client_id,
+        name: app.name,
+        about: app.about,
+        homepage: app.homepage,
+        redirects: app.redirects,
+        scopes: app.scopes,
+        public: app.secret.is_none(),
+        on: app.disabled_at.is_none(),
+        created_at: Timestamp::from_unix_seconds(app.created_at.unix_timestamp())
+            .unwrap_or_else(Timestamp::now),
+        players: app.players,
+    }
+}
+
+fn no_random(error: crate::token::RandomError) -> AdminError {
+    AdminError::internal(error.to_string())
+}
+
+impl Backend {
+    /// `api.status`.
+    pub(super) async fn api_status(&self) -> Result<Value, AdminError> {
+        let apps = self.store(|store| Ok(store.oauth().apps()?)).await?;
+        let site = self.shared.auth.public_url.as_deref();
+        to_result(&ApiStatus {
+            on: self.shared.api_on(),
+            switched: self.shared.web_sign_ups.setup().api.is_some(),
+            address: site.map(|site| format!("{site}/api")),
+            parts: ApiPart::all()
+                .map(|part| ApiPartInfo {
+                    name: part.name().to_owned(),
+                    text: part.text().to_owned(),
+                    scope: matches!(part, ApiPart::Own(_)),
+                    on: self.shared.api_part_on(part),
+                })
+                .collect(),
+            apps: apps.into_iter().map(shown).collect(),
+        })
+    }
+
+    /// `api.set`.
+    pub(super) async fn api_set(
+        &self,
+        actor: Actor,
+        params: ApiSetParams,
+    ) -> Result<Value, AdminError> {
+        let on = params.on;
+        if !params.parts.is_empty() {
+            return self.api_set_parts(actor, params).await;
+        }
+        self.store(move |store| {
+            let switch = [(SiteSetting::Api, Some(if on { "1" } else { "0" }))];
+            Ok(store.moderation().set_site_settings(actor, &switch)?)
+        })
+        .await?;
+        (self.shared.web_sign_ups).set_setup(|setup| setup.api = Some(on));
+        info!(on, "an admin switched the API");
+        self.api_status().await
+    }
+
+    async fn api_set_parts(
+        &self,
+        actor: Actor,
+        ApiSetParams { on, parts }: ApiSetParams,
+    ) -> Result<Value, AdminError> {
+        let off = ApiPart::all().filter(|part| {
+            if parts.contains(part) {
+                !on
+            } else {
+                !self.shared.api_part_on(*part)
+            }
+        });
+        let off: Vec<ApiPart> = off.collect();
+        let kept = match &*off {
+            [] => "none".to_owned(),
+            off => off
+                .iter()
+                .map(|part| part.name())
+                .collect::<Vec<_>>()
+                .join(" "),
+        };
+        self.store(move |store| {
+            let switch = [(SiteSetting::ApiOff, Some(kept.as_str()))];
+            Ok(store.moderation().set_site_settings(actor, &switch)?)
+        })
+        .await?;
+        (self.shared.web_sign_ups).set_setup(|setup| setup.api_off = Some(off));
+        info!(on, ?parts, "an admin switched parts of the API");
+        self.api_status().await
+    }
+
+    /// `api.app_add`.
+    pub(super) async fn api_app_add(
+        &self,
+        actor: Actor,
+        params: ApiAppAddParams,
+    ) -> Result<Value, AdminError> {
+        let mut id = [0u8; 12];
+        crate::token::fill_random(&mut id).map_err(no_random)?;
+        let client_id = format!("{CLIENT}{}", hex::encode(id));
+        let secret = (!params.public).then(|| made(SECRET));
+        let secret = secret.transpose().map_err(no_random)?;
+        let hash = secret.as_ref().map(|secret| digest(secret));
+        let made = self
+            .store(move |store| {
+                let homepage = params.homepage.map(String::from);
+                let redirects = params.redirects.into_iter().map(String::from);
+                let mut scopes = params.scopes;
+                scopes.sort_unstable();
+                scopes.dedup();
+                let app = NewApp {
+                    client_id: &client_id,
+                    name: params.name.trim(),
+                    about: params.about.trim(),
+                    homepage: homepage.as_deref(),
+                    secret: hash,
+                    redirects: &redirects.collect::<Vec<_>>(),
+                    scopes: &scopes.iter().map(ToString::to_string).collect::<Vec<_>>(),
+                };
+                Ok(store.oauth().add_app(actor, &app)?)
+            })
+            .await?;
+        info!(app = made.id, "an admin registered an app");
+        to_result(&ApiAppIssued {
+            app: shown(made),
+            secret: secret.map(|secret| secret.to_string()),
+        })
+    }
+
+    /// `api.app_switch`.
+    pub(super) async fn api_app_switch(
+        &self,
+        actor: Actor,
+        params: ApiAppSwitchParams,
+    ) -> Result<Value, AdminError> {
+        let app = self
+            .store(move |store| Ok(store.oauth().switch_app(actor, params.id, params.on)?))
+            .await?;
+        info!(app = app.id, on = params.on, "an admin switched an app");
+        to_result(&shown(app))
+    }
+
+    /// `api.app_secret`.
+    pub(super) async fn api_app_secret(
+        &self,
+        actor: Actor,
+        params: ApiAppParams,
+    ) -> Result<Value, AdminError> {
+        let secret = made(SECRET).map_err(no_random)?;
+        let hash = digest(&secret);
+        let app = self
+            .store(move |store| Ok(store.oauth().renew_secret(actor, params.id, hash)?))
+            .await?;
+        info!(app = app.id, "an admin gave an app another secret");
+        to_result(&ApiAppIssued {
+            app: shown(app),
+            secret: Some(secret.to_string()),
+        })
+    }
+
+    /// `api.app_remove`.
+    pub(super) async fn api_app_remove(
+        &self,
+        actor: Actor,
+        params: ApiAppParams,
+    ) -> Result<Value, AdminError> {
+        let app = self
+            .store(move |store| Ok(store.oauth().remove_app(actor, params.id)?))
+            .await?;
+        info!(app = app.id, "an admin removed an app");
+        to_result(&shown(app))
+    }
+}

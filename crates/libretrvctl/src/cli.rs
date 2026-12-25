@@ -9,14 +9,14 @@ use clap::builder::TypedValueParser;
 use clap::error::ErrorKind;
 use clap::{Parser, Subcommand, ValueEnum};
 use libretrv_admin::{
-    AUDIT_TAIL_MAX, AccountRef, AreaId, CLASS_LEVEL_MAX, ChatChannel, ChatText, ClassName,
-    CollectableKey, CollectionKindName, ContainerName, DEFAULT_SOCKET_PATH, DisplayName, Emote,
-    EntityRef, GARDEN_AGE_MAX, GEAR_LEVEL_MAX, GEM_LEVEL_MAX, GEM_TIER_MAX, GRANT_MAX, GearType,
-    GlyphAccountId, ITEM_SEARCH_MAX, InvalidValue, ItemQuery, ItemSearchKind, MASTERY_GRANT_MAX,
-    MASTERY_LEVEL_MAX, MergeMode, MobName, NAME_SEARCH_MAX, NameSearchKind, NoticeText,
-    PUPPET_SPAWN_MAX, PendingToken, PlainWord, PrefabPath, PuppetAction, StatGiven, StyleName,
-    TelemetryWindow, TowerDifficulty, WALLET_GRANT_MAX, WebAddress, WorldKind, WorldName, WorldRef,
-    XP_GRANT_MAX, parse_rarity,
+    AUDIT_TAIL_MAX, AccountRef, ApiPart, ApiScope, AreaId, CLASS_LEVEL_MAX, ChatChannel, ChatText,
+    ClassName, CollectableKey, CollectionKindName, ContainerName, DEFAULT_SOCKET_PATH, DisplayName,
+    Emote, EntityRef, GARDEN_AGE_MAX, GEAR_LEVEL_MAX, GEM_LEVEL_MAX, GEM_TIER_MAX, GRANT_MAX,
+    GearType, GlyphAccountId, ITEM_SEARCH_MAX, InvalidValue, ItemQuery, ItemSearchKind,
+    MASTERY_GRANT_MAX, MASTERY_LEVEL_MAX, MergeMode, MobName, NAME_SEARCH_MAX, NameSearchKind,
+    NoticeText, PUPPET_SPAWN_MAX, PendingToken, PlainWord, PrefabPath, PuppetAction,
+    RedirectAddress, StatGiven, StyleName, TelemetryWindow, TowerDifficulty, WALLET_GRANT_MAX,
+    WebAddress, WorldKind, WorldName, WorldRef, XP_GRANT_MAX, parse_rarity,
 };
 
 /// The help's word on ITEM, for the top level and each command that takes an item.
@@ -143,6 +143,9 @@ pub enum Command {
     /// revoking them.
     #[command(subcommand)]
     Auth(AuthCommand),
+    /// The HTTP API: its switch and the apps that may ask players for their data.
+    #[command(subcommand)]
+    Api(ApiCommand),
     /// Invite codes for sign-up (auth.mode libre): make, list, revoke.
     #[command(subcommand)]
     Invite(InviteCommand),
@@ -1440,6 +1443,70 @@ pub enum GemCommand {
         /// holds. Only what is given skips them; what is rolled still follows them.
         #[arg(long)]
         force: bool,
+    },
+}
+
+/// `api` verbs.
+#[derive(Debug, Subcommand)]
+pub enum ApiCommand {
+    /// Show whether the API answers and the registered apps.
+    Status,
+    /// Switch the API or parts of it on, kept over trvd.yaml's api section.
+    On {
+        /// Only these parts: status, boards, players, profile, inventory, currencies, playtime, claims,
+        /// collections, stats, clubs.
+        #[arg(value_name = "PART", value_parser = quiet::<ApiPart>())]
+        parts: Vec<ApiPart>,
+    },
+    /// Switch the API or parts of it off, kept over trvd.yaml's api section.
+    Off {
+        /// Only these parts: status, boards, players, profile, inventory, currencies, playtime, claims,
+        /// collections, stats, clubs.
+        #[arg(value_name = "PART", value_parser = quiet::<ApiPart>())]
+        parts: Vec<ApiPart>,
+    },
+    /// Register an app; its secret is shown this once.
+    Add {
+        /// Its name, which players see.
+        name: String,
+        /// What it is for, in a sentence that players see.
+        #[arg(long, value_name = "TEXT")]
+        about: String,
+        /// An address players are sent back to, to the letter; give it once per address.
+        #[arg(long, value_name = "ADDRESS", required = true, value_parser = quiet::<RedirectAddress>())]
+        redirect: Vec<RedirectAddress>,
+        /// What it may ask for: profile, inventory, currencies, playtime, claims, collections, stats, clubs.
+        #[arg(long, value_name = "SCOPE", required = true, value_delimiter = ',', value_parser = quiet::<ApiScope>())]
+        scopes: Vec<ApiScope>,
+        /// Its page.
+        #[arg(long, value_name = "ADDRESS", value_parser = quiet::<WebAddress>())]
+        homepage: Option<WebAddress>,
+        /// It runs on players' devices or in their browsers, so it gets no secret.
+        #[arg(long)]
+        public: bool,
+    },
+    /// Switch an app on again.
+    Enable {
+        /// The app's id (`api status`).
+        id: i64,
+    },
+    /// Switch an app off: its tokens end and it can ask nobody.
+    Disable {
+        /// The app's id (`api status`).
+        id: i64,
+    },
+    /// Give an app another secret, shown this once; the one before and its tokens end.
+    Secret {
+        /// The app's id (`api status`).
+        id: i64,
+    },
+    /// Remove an app with all that players allowed it. Requires --yes.
+    Remove {
+        /// The app's id (`api status`).
+        id: i64,
+        /// Confirm it.
+        #[arg(long)]
+        yes: bool,
     },
 }
 

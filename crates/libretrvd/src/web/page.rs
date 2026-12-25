@@ -4,7 +4,9 @@
 use std::fmt::Write as _;
 
 use libretrv_admin::http::Response;
+use libretrv_admin::{ApiScope, RedirectAddress};
 use libretrv_store::auth::TicketRow;
+use libretrv_store::oauth::{App, Grant};
 use libretrv_store::{AccountId, MuteChannel, SanctionKind, SanctionRow};
 use time::format_description::well_known::Rfc3339;
 use time::macros::format_description;
@@ -126,6 +128,18 @@ impl Notice {
     }
 }
 
+/// A refusal of the whole page.
+pub(super) fn whole(status: u16, why: &str) -> Notice {
+    Notice::Refused(Refusal {
+        status,
+        form: None,
+        field: None,
+        why: why.to_owned(),
+        typed: String::new(),
+        email: String::new(),
+    })
+}
+
 /// How a player signs up now, and what the admin tells who is not signed in.
 pub(super) struct SignUps {
     /// The rules in force.
@@ -171,6 +185,8 @@ pub(super) struct Overview {
     /// Its clubs and invites, each with the rank held.
     pub(super) clubs: Vec<(String, u8)>,
     pub(super) tickets: Vec<TicketRow>,
+    /// The apps it allows.
+    pub(super) apps: Vec<Grant>,
     pub(super) sanctions: Vec<SanctionRow>,
 }
 
@@ -190,6 +206,18 @@ impl Overview {
 
 /// The page of a browser not signed in.
 pub(super) fn sign_in_page(ups: &SignUps, notice: &Notice) -> Response {
+    sign_in_on(ups, notice, None)
+}
+
+/// [`sign_in_page`], which leads on to the consent page of the query `next`.
+pub(super) fn sign_in_on(ups: &SignUps, notice: &Notice, next: Option<&str>) -> Response {
+    let next = next.map_or_else(String::new, |next| {
+        format!(
+            "<p>An app sent you here. Once you sign in you see what it asks for.</p>\
+<input type=\"hidden\" name=\"next\" value=\"{}\">",
+            escape(next)
+        )
+    });
     let refused = notice.of(FormName::SignIn);
     let login = Field {
         name: "login",
@@ -214,7 +242,7 @@ the game with it.</p><p><a href=\"/join\">Create an account</a></p></section>"
     let main = format!(
         "{}{}<section id=\"signin\"><h2>Sign in</h2>\
 <p>Use the login name and password you type in the game&#39;s login window.</p>\
-<form method=\"post\" action=\"/signin\">{}{}<button>Sign in</button></form></section>{new}",
+<form method=\"post\" action=\"/signin\">{next}{}{}<button>Sign in</button></form></section>{new}",
         notice_line(notice),
         site_notice(ups),
         login.html(FormName::SignIn, refused),
@@ -473,8 +501,8 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         "<nav class=\"jump\" aria-label=\"On this page\"><ul>\
 <li><a href=\"#about\">Overview</a></li><li><a href=\"#logins\">Game logins</a></li>\
 <li><a href=\"#name\">Name in game</a></li><li><a href=\"#password\">Password</a></li>{}\
-<li><a href=\"#data\">Your data</a></li><li><a href=\"#delete\">Delete account</a></li>\
-</ul></nav>{}{}{}{}{}{}{}{}{}",
+<li><a href=\"#apps\">Apps</a></li><li><a href=\"#data\">Your data</a></li><li><a href=\"#delete\">Delete account</a></li>\
+</ul></nav>{}{}{}{}{}{}{}{}{}{}",
         if email.is_empty() {
             ""
         } else {
@@ -487,6 +515,7 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         name(view, &csrf, notice.of(FormName::Name)),
         password(view, &csrf, notice.of(FormName::Password)),
         email,
+        apps(view, &csrf),
         data(&csrf),
         delete(view, &csrf, notice.of(FormName::Delete)),
     );
@@ -580,8 +609,8 @@ ends.</p>\
     format!(
         "<section id=\"logins\"><h2>Game logins</h2>{table}\
 <form method=\"post\" action=\"/signout-everywhere\">{csrf}\
-<p class=\"hint\">Signing out everywhere logs you out of the game and every other browser, and keeps \
-this one signed in.</p><button class=\"quiet\">Sign out everywhere</button></form></section>"
+<p class=\"hint\">Signing out everywhere logs you out of the game and every other browser, withdraws \
+your apps, and keeps this browser signed in.</p><button class=\"quiet\">Sign out everywhere</button></form></section>"
     )
 }
 
@@ -642,7 +671,7 @@ fn password(view: &Overview, csrf: &str, refused: Option<&Refusal>) -> String {
 <details class=\"change\"{}>{}\
 <form method=\"post\" action=\"/password\">{csrf}\
 <input type=\"text\" autocomplete=\"username\" value=\"{}\" hidden>{}\
-<p class=\"hint\">This logs you out of the game and every other browser.</p>\
+<p class=\"hint\">This logs you out of the game and every other browser, and withdraws your apps.</p>\
 <button>Change password</button></form></details></section>",
         open(refused),
         unfolds("Change password"),
@@ -716,6 +745,130 @@ fn email(view: &Overview, csrf: &str, notice: &Notice) -> String {
         unfolds(label),
         fields.collect::<String>(),
     )
+}
+
+/// The apps the player allows, each with its way out.
+fn apps(view: &Overview, csrf: &str) -> String {
+    let rows = view.apps.iter().map(|grant| {
+        let sees = grant.scopes.iter().map(|scope| {
+            let known = scope.parse::<ApiScope>().map(ApiScope::text);
+            format!("<li>{}</li>", escape(known.unwrap_or(scope)))
+        });
+        let used = grant.used_at.map(|at| when(at, view.now));
+        format!(
+            "<tr><td data-label=\"App\">{}</td><td data-label=\"May see\"><ul>{}</ul></td>\
+<td data-label=\"Allowed\">{}</td><td data-label=\"Last used\">{}</td>\
+<td><form method=\"post\" action=\"/apps/withdraw\">{csrf}\
+<input type=\"hidden\" name=\"app\" value=\"{}\">\
+<button class=\"quiet\" aria-label=\"Withdraw {}\">Withdraw</button></form></td></tr>",
+            escape(&grant.name),
+            sees.collect::<String>(),
+            when(grant.granted_at, view.now),
+            used.unwrap_or_else(|| "Not yet".into()),
+            grant.app,
+            escape(&grant.name),
+        )
+    });
+    let table = match view.apps.len() {
+        0 => "<p>No app may read your data.</p>".to_owned(),
+        _ => format!(
+            "<p>You let these apps read your data. A withdrawn app can read nothing more.</p>\
+<table><thead><tr><th scope=\"col\">App</th><th scope=\"col\">May see</th>\
+<th scope=\"col\">Allowed</th><th scope=\"col\">Last used</th><th scope=\"col\">Withdraw</th></tr></thead>\
+<tbody>{}</tbody></table>",
+            rows.collect::<String>()
+        ),
+    };
+    format!("<section id=\"apps\"><h2>Apps</h2>{table}</section>")
+}
+
+/// An app's question to a player.
+pub(super) struct Asking<'a> {
+    pub(super) app: &'a App,
+    /// The player's name.
+    pub(super) player: &'a str,
+    pub(super) redirect: &'a RedirectAddress,
+    pub(super) scopes: &'a [ApiScope],
+    /// The query the app sent, which the form carries back.
+    pub(super) query: &'a str,
+}
+
+/// The consent page's field of `scope`.
+pub(super) fn scope_field(scope: ApiScope) -> String {
+    format!("see_{scope}")
+}
+
+/// The page that asks a player what an app may see.
+pub(super) fn consent_page(asking: &Asking<'_>, csrf: &str, notice: &Notice) -> Response {
+    let app = asking.app;
+    let name = escape(&app.name);
+    let scopes = asking.scopes.iter().map(|scope| {
+        let field = scope_field(*scope);
+        format!(
+            "<li><input type=\"checkbox\" id=\"{field}\" name=\"{field}\" value=\"1\" checked>\
+<label for=\"{field}\">{}</label></li>",
+            escape(scope.text())
+        )
+    });
+    let homepage = app.homepage.as_deref().map(|page| {
+        let page = escape(page);
+        format!("<p>Its page is <a href=\"{page}\" rel=\"noreferrer\">{page}</a>.</p>")
+    });
+    let back = asking.redirect.source();
+    let main = format!(
+        "{}<section id=\"consent\"><h2>{name} asks to see your data</h2><p>{}</p>{}\
+<form method=\"post\" action=\"/oauth/authorize\">\
+<input type=\"hidden\" name=\"csrf\" value=\"{csrf}\">\
+<input type=\"hidden\" name=\"request\" value=\"{}\">\
+<fieldset class=\"scopes\"><legend>It may see</legend><ul>{}</ul></fieldset>\
+<p class=\"hint\">It never sees your login name, email address or password, and it can change nothing. \
+You can withdraw it on your account page at any time.</p>\
+<p class=\"hint\">You go back to {}.</p>\
+<div class=\"answers\"><button name=\"answer\" value=\"allow\">Allow</button>\
+<button class=\"quiet\" name=\"answer\" value=\"refuse\">Refuse</button></div></form></section>",
+        notice_line(notice),
+        escape(&app.about),
+        homepage.unwrap_or_default(),
+        escape(asking.query),
+        scopes.collect::<String>(),
+        escape(back.trim_end_matches(':')),
+    );
+    let header = format!(
+        "<h1>Share your data?</h1><p>You are signed in as {}.</p>",
+        escape(asking.player)
+    );
+    // A browser holds a form's redirect to the policy too.
+    let policy = PAGE_POLICY.replace("form-action 'self'", &format!("form-action 'self' {back}"));
+    document(
+        "LibreTRV: share your data?",
+        &header,
+        &main,
+        "",
+        notice.status(),
+    )
+    .with_policy(policy)
+}
+
+/// The page of an app's question that goes nowhere.
+pub(super) fn wrong_ask_page(status: u16, why: &str) -> Response {
+    let main = format!(
+        "{}<p>Nothing was shared. Go back to the app and try again, or tell its maker.</p>\
+<p><a href=\"/\">To your account</a></p>",
+        notice_line(&whole(status, why))
+    );
+    signed_out("LibreTRV: this app cannot ask", &main, "", status)
+}
+
+/// A page that goes on to `address`, of this site.
+pub(super) fn onward_page(address: &str) -> Response {
+    let main = format!("<p><a href=\"{}\">Continue</a></p>", escape(address));
+    signed_out("LibreTRV", &main, "", 200).with_header("Refresh", format!("0; url={address}"))
+}
+
+/// The page of the API.
+pub(super) fn api_page(server: &str, main: &str) -> Response {
+    let header = format!("<h1>API</h1><p>Data of {}, as JSON.</p>", escape(server));
+    document("LibreTRV API", &header, main, "", 200)
 }
 
 fn data(csrf: &str) -> String {
@@ -885,7 +1038,7 @@ fn document(title: &str, header: &str, main: &str, footer: &str, status: u16) ->
 }
 
 /// A club rank as the game shows it (`libretrv_world::clubs::Rank`).
-fn rank_name(rank: u8) -> &'static str {
+pub(super) fn rank_name(rank: u8) -> &'static str {
     match rank {
         1 => "invited",
         2 => "Initiate",
@@ -969,7 +1122,7 @@ fn span(long: Duration) -> String {
 }
 
 /// `text` with the five HTML specials escaped.
-fn escape(text: &str) -> String {
+pub(super) fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for c in text.chars() {
         match c {

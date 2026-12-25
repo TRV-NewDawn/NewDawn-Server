@@ -32,6 +32,12 @@ pub struct AuthSettings {
     pub(crate) signup_window: time::Duration,
     /// Whether the web page is on, unless an admin switched it (`auth.web_signup`).
     pub(crate) web_signup: bool,
+    /// Whether the HTTP API is on, unless an admin switched it (`api.enabled`).
+    pub(crate) api: bool,
+    /// The parts of it that are off, unless an admin switched them (`api.off`).
+    pub(crate) api_off: Vec<libretrv_admin::ApiPart>,
+    /// `auth.public_url`.
+    pub(crate) public_url: Option<String>,
     /// The host of `auth.public_url`.
     pub(crate) public_host: Option<String>,
     /// The server's name in its mail (`launcher.name`).
@@ -79,6 +85,9 @@ impl AuthSettings {
             },
             signup_window: time::Duration::minutes(i64::from(config.signup_window)),
             web_signup: config.web_signup,
+            api: false,
+            api_off: Vec::new(),
+            public_url: config.public_url.clone(),
             public_host: config.public_url.as_deref().and_then(host_of),
             name: crate::config::LauncherConfig::default().name,
             captcha_verify: crate::captcha::VERIFY.to_owned(),
@@ -115,6 +124,14 @@ impl AuthSettings {
     #[must_use]
     pub fn with_web_signup(mut self) -> Self {
         self.web_signup = true;
+        self
+    }
+
+    /// These settings with the HTTP API on at `site`, for tests.
+    #[must_use]
+    pub fn with_api(mut self, site: &str) -> Self {
+        self.api = true;
+        self.public_url = Some(site.to_owned());
         self
     }
 

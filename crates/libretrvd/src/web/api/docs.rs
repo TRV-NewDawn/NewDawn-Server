@@ -1,0 +1,148 @@
+//! The API's own page (`/api`) and its OpenAPI description.
+
+use libretrv_admin::http::Response;
+use libretrv_admin::{ApiPart, ApiScope};
+use serde_json::Value;
+
+use super::{AUTHORIZE, METADATA, PRIVATE_PER_MINUTE, PUBLIC_PER_MINUTE, REVOKE, TOKEN};
+use crate::server::Shared;
+use crate::web::page::{self, escape};
+
+/// What anyone may read.
+const PUBLIC: [(&str, &str); 9] = [
+    (
+        "/api/v1/status",
+        "The server's name, build and players online",
+    ),
+    ("/api/v1/boards", "The leaderboards"),
+    (
+        "/api/v1/boards/{id}",
+        "A leaderboard's places; takes period (current or last), page and per_page (at most 100)",
+    ),
+    (
+        "/api/v1/players/{name}",
+        "A player's classes, mastery, power rank and club",
+    ),
+    ("/api/v1/players/by-id/{id}", "The same, by account number"),
+    (
+        "/api/v1/players/{name}/boards",
+        "A player's places on the leaderboards",
+    ),
+    (
+        "/api/v1/players/by-id/{id}/boards",
+        "The same, by account number",
+    ),
+    ("/api/v1/scopes", "What an app may ask a player for"),
+    ("/api/v1/openapi.json", "All of this as OpenAPI"),
+];
+
+/// The address that `scope` reads.
+fn address(scope: ApiScope) -> String {
+    match scope {
+        ApiScope::Profile => "/api/v1/me".to_owned(),
+        _ => format!("/api/v1/me/{scope}"),
+    }
+}
+
+/// The OpenAPI description, with this server's addresses in it.
+pub(super) fn openapi(shared: &Shared) -> Value {
+    let site = shared.auth.public_url.as_deref().unwrap_or_default();
+    let text = include_str!("openapi.json").replace("{site}", site);
+    let mut whole: Value = serde_json::from_str(&text).unwrap_or_default();
+    if let Some(paths) = whole["paths"].as_object_mut() {
+        paths.retain(|path, _| on(shared, path));
+    }
+    whole
+}
+
+/// Whether what the documented address `path` needs is on.
+fn on(shared: &Shared, path: &str) -> bool {
+    let needs = |part: ApiPart| match part {
+        ApiPart::Status => path == "/api/v1/status",
+        ApiPart::Boards => path.contains("/boards"),
+        ApiPart::Players => path.starts_with("/api/v1/players/"),
+        ApiPart::Own(scope) => path == address(scope),
+    };
+    ApiPart::all().all(|part| !needs(part) || shared.api_part_on(part))
+}
+
+/// `GET /api`.
+pub(super) fn page(shared: &Shared) -> Response {
+    let public = PUBLIC.iter().filter(|(path, _)| on(shared, path));
+    let rows = public.map(|(path, what)| {
+        format!("<tr><td data-label=\"Address\"><code>{path}</code></td><td data-label=\"What\">{what}</td></tr>")
+    });
+    let scopes = shared.api_scopes().into_iter().map(|scope| {
+        format!(
+            "<tr><td data-label=\"Scope\"><code>{scope}</code></td>\
+<td data-label=\"Address\"><code>{}</code></td><td data-label=\"What\">{}</td></tr>",
+            address(scope),
+            escape(scope.text()),
+        )
+    });
+    let main = format!(
+        "<section id=\"public\"><h2>For everyone</h2>\
+<p>These answer a GET with JSON and need no key.</p>\
+<table><thead><tr><th scope=\"col\">Address</th><th scope=\"col\">What it gives</th></tr></thead>\
+<tbody>{}</tbody></table></section>\
+<section id=\"private\"><h2>With a player&#39;s consent</h2>\
+<p>An app that the admin registered sends the player to <code>{AUTHORIZE}</code>. The player picks what the app may \
+see, and the app gets a token that reads only that. Send it as <code>Authorization: Bearer</code>.</p>\
+<table><thead><tr><th scope=\"col\">Scope</th><th scope=\"col\">Address</th><th scope=\"col\">What it gives</th>\
+</tr></thead><tbody>{}</tbody></table></section>\
+<section id=\"oauth\"><h2>OAuth</h2>\
+<p>It is OAuth 2.0 with the authorization code flow and PKCE (S256). <code>{METADATA}</code> has the addresses.</p>\
+<ol><li>Send the player to <code>{AUTHORIZE}</code> with response_type=code, client_id, redirect_uri, scope, state, \
+code_challenge and code_challenge_method=S256.</li>\
+<li>The player comes back to redirect_uri with a code that works once, for 60 seconds.</li>\
+<li>Post grant_type=authorization_code, code, redirect_uri and code_verifier to <code>{TOKEN}</code>.</li>\
+<li>The access token works for 15 minutes. Post grant_type=refresh_token and refresh_token for a new pair; the refresh \
+token before it stops working.</li>\
+<li>Post a token to <code>{REVOKE}</code> to end it.</li></ol>\
+<p>A player can withdraw an app at any time on the account page.</p></section>\
+<section id=\"limits\"><h2>Limits and errors</h2>\
+<p>An address may ask {PUBLIC_PER_MINUTE} times a minute, and an app {PRIVATE_PER_MINUTE} times a minute for each \
+player. Past that the answer is 429 with Retry-After. Public answers may be a minute old.</p>\
+<p>An error is JSON with error, a word, and message, a sentence.</p></section>",
+        rows.collect::<String>(),
+        scopes.collect::<String>(),
+    );
+    page::api_page(&shared.auth.name, &main)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::BTreeSet;
+
+    use super::*;
+
+    #[test]
+    fn the_description_has_every_address() {
+        let described: Value = serde_json::from_str(include_str!("openapi.json")).unwrap();
+        let described: BTreeSet<&str> = described["paths"]
+            .as_object()
+            .unwrap()
+            .keys()
+            .map(String::as_str)
+            .collect();
+        let private = ApiScope::ALL.map(address);
+        let served = PUBLIC.iter().map(|(path, _)| *path);
+        let served: BTreeSet<&str> = served
+            .chain(private.iter().map(String::as_str))
+            .chain([AUTHORIZE, TOKEN, REVOKE, METADATA])
+            .collect();
+        assert_eq!(described, served);
+    }
+
+    #[test]
+    fn the_description_has_every_scope() {
+        let described: Value = serde_json::from_str(include_str!("openapi.json")).unwrap();
+        let flow =
+            &described["components"]["securitySchemes"]["player"]["flows"]["authorizationCode"];
+        for scope in ApiScope::ALL {
+            assert_eq!(flow["scopes"][scope.name()], scope.text());
+            let asked = &described["paths"][address(scope)]["get"]["security"][0]["player"][0];
+            assert_eq!(asked, scope.name());
+        }
+    }
+}

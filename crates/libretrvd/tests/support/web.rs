@@ -53,6 +53,12 @@ pub async fn get_with(addr: SocketAddr, path: &str, headers: &[(&str, &str)]) ->
     exchange(addr, &request).await
 }
 
+/// What a browser asks of `path` before another site's request.
+pub async fn options(addr: SocketAddr, path: &str) -> Answer {
+    let request = format!("OPTIONS {path} HTTP/1.1\r\nHost: {addr}\r\n\r\n");
+    exchange(addr, &request).await
+}
+
 fn lines(headers: &[(&str, &str)]) -> String {
     let lines = headers
         .iter()
@@ -136,4 +142,49 @@ async fn exchange(addr: SocketAddr, request: &str) -> Answer {
         headers,
         body: body.to_owned(),
     }
+}
+
+/// The redirect address of [`asks`].
+pub const BACK: &str = "https://app.example.org/back?from=trv";
+
+/// A `code_verifier` and the `code_challenge` of it (RFC 7636, appendix B).
+pub const VERIFIER: &str = "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk";
+pub const CHALLENGE: &str = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
+
+/// What an app `client_id` sends a browser to the consent page with, for `scope` as a query has it.
+pub fn asks(client_id: &str, scope: &str) -> String {
+    format!(
+        "response_type=code&client_id={client_id}&redirect_uri={}&scope={scope}&state=s%26t\
+         &code_challenge={CHALLENGE}&code_challenge_method=S256",
+        encoded(BACK)
+    )
+}
+
+/// `text` as a form carries it.
+pub fn encoded(text: &str) -> String {
+    let byte = |b: u8| match b {
+        b if b.is_ascii_alphanumeric() => char::from(b).to_string(),
+        b => format!("%{b:02X}"),
+    };
+    text.bytes().map(byte).collect()
+}
+
+/// The value of `name` in the query of the address that `answer` leads to.
+pub fn led_to(answer: &Answer, name: &str) -> Option<String> {
+    let (_, query) = answer.header("location")?.split_once('?')?;
+    let mut parts = query.split('&').filter_map(|part| part.split_once('='));
+    let found = parts.find(|(key, _)| *key == name);
+    found.map(|(_, value)| value.to_owned())
+}
+
+/// Allows `asked` ([`asks`]) in `browser`, with `ticked` ticked; the code it leads to.
+pub async fn consent(browser: &mut Browser, asked: &str, ticked: &[&str]) -> String {
+    let ticks: String = ticked
+        .iter()
+        .map(|scope| format!("&see_{scope}=1"))
+        .collect();
+    let form = format!("answer=allow{ticks}&request={}", encoded(asked));
+    let answer = browser.submit("/oauth/authorize", &form).await;
+    assert_eq!(answer.status, 303, "{}", answer.body);
+    led_to(&answer, "code").unwrap()
 }
