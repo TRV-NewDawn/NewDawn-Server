@@ -39,13 +39,14 @@ no intents: it never sees what people write.
        kinds: [sign_up_waiting, player_report, cheat_signal, backup_failed, server_up, server_down]
    ```
 
-5. Copy `deploy/discord-bot/bot.example.yaml` to `bot.yaml` and fill it in. `trove.address` is trvd's `listen.auth` as the
+5. In a folder outside the repository, next to the two secret files, copy `deploy/discord-bot/bot.example.yaml` to
+   `bot.yaml` and `compose.example.yaml` to `compose.yaml`, and fill them in. `trove.address` is trvd's `listen.auth` as the
    bot reaches it, not the public address.
-6. Build the image from the repository's root and start it:
+6. Build the image from the repository's root, then start it from that folder:
 
    ```sh
    docker build -f deploy/discord-bot/Dockerfile -t trv-discord .
-   docker compose -f deploy/discord-bot/compose.example.yaml up -d
+   docker compose up -d
    ```
 
    The container runs as user 10700, without capabilities, on a read-only disk. Make both secret files readable to that

@@ -21,6 +21,9 @@ use crate::trove::{Tokens, Trove, TroveError};
 /// Sign-ins waited for at once.
 const WAITING_MAX: usize = 20;
 
+/// Until a player whose roles could not be read or set is looked at again.
+const AGAIN: Duration = Duration::from_secs(1800);
+
 /// Between the looks at two players, so that neither server is asked in a burst.
 const PAUSE: Duration = Duration::from_millis(500);
 
@@ -36,7 +39,8 @@ pub struct Links {
     begun: AtomicU64,
     /// Held while a link or its roles change, so that a sign-in is never renewed twice.
     turn: Mutex<()>,
-    looked: Mutex<HashMap<Snowflake, Instant>>,
+    /// When each player is looked at again.
+    due: Mutex<HashMap<Snowflake, Instant>>,
 }
 
 /// Why a link has no roles to give now.
@@ -68,7 +72,7 @@ impl Links {
             waiting: Mutex::default(),
             begun: AtomicU64::new(0),
             turn: Mutex::default(),
-            looked: Mutex::default(),
+            due: Mutex::default(),
         }
     }
 
@@ -245,7 +249,7 @@ impl Links {
     /// Ends `user`'s link; the roles go too.
     fn end(&self, user: Snowflake, link: &Link) {
         self.change(user, None);
-        lock(&self.looked).remove(&user);
+        lock(&self.due).remove(&user);
         if let Some(refresh) = &link.refresh {
             self.revoke(refresh);
         }
@@ -320,8 +324,8 @@ impl Links {
             }
         }
         for user in kept.links.into_keys().map(Snowflake) {
-            let looked = lock(&self.looked).get(&user).copied();
-            if looked.is_some_and(|at| at.elapsed() < self.roles.every()) {
+            let due = lock(&self.due).get(&user).copied();
+            if due.is_some_and(|due| due > Instant::now()) {
                 continue;
             }
             self.sync(user);
@@ -345,7 +349,7 @@ impl Links {
             return;
         };
         let Some(refresh) = &link.refresh else {
-            lock(&self.looked).insert(user, Instant::now());
+            self.look_in(user, self.roles.every());
             return;
         };
         let tokens = match self.trove.renew(refresh) {
@@ -361,7 +365,7 @@ impl Links {
             }
             Err(error) => {
                 warn!(%error, account = link.account, "a player was not looked up");
-                return;
+                return self.look_in(user, AGAIN);
             }
         };
         // The one before works no more: the new one is kept before anything else is done.
@@ -375,20 +379,26 @@ impl Links {
         self.look(user, &tokens.access);
     }
 
+    fn look_in(&self, user: Snowflake, wait: Duration) {
+        let due = Instant::now() + wait.min(self.roles.every());
+        lock(&self.due).insert(user, due);
+    }
+
     fn look(&self, user: Snowflake, access: &str) {
         let given = self
             .earned(access)
             .and_then(|roles| Ok(self.give(user, &roles)?));
         match given {
-            Ok(()) => {
-                lock(&self.looked).insert(user, Instant::now());
-            }
+            Ok(()) => self.look_in(user, self.roles.every()),
             Err(Unread::Ended) => {
                 if let Some(link) = self.state.read().links.get(&user.0) {
                     self.end(user, link);
                 }
             }
-            Err(Unread::Later(why)) => warn!(why, "a player's roles were not set"),
+            Err(Unread::Later(why)) => {
+                warn!(why, "a player's roles were not set");
+                self.look_in(user, AGAIN);
+            }
         }
     }
 

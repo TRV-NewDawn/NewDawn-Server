@@ -2588,6 +2588,11 @@ async fn this_was_not_me_signs_everyone_out() {
     let back = Browser::signed_in(endpoint, "Newbie", "new+horse+2").await;
     let page = back.get("/").await.body;
     assert!(page.contains("You said that a sign-in was not yours"));
+
+    // Its device is strange again, though it was signed in before.
+    let form = "login=newbie&password=new+horse+2";
+    assert_eq!(thief.post("/signin", form).await.status, 303);
+    assert_eq!(store_events(&harness)[0].kind, EventKind::NewDevice);
 }
 
 /// The ids of the devices of `account` (the launcher's JSON) of the kind `kind`, but its own.

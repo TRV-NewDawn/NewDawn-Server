@@ -337,6 +337,29 @@ fn only_the_servers_own_commands_are_answered() {
     }
     std::thread::sleep(Duration::from_millis(300));
     assert!(discord.got("").is_empty());
+    bot.commands.take(json!({
+        "id": "40", "type": 2, "token": "a.B-c_d=", "guild_id": "20", "member": user, "data": {"name": "top"},
+    }));
+    discord.wait_for("PATCH /webhooks/10/a.B-c_d=/messages/@original");
+}
+
+#[test]
+fn roles_that_discord_refuses_are_not_asked_about_at_once() {
+    let discord = StandIn::start(|asked| match asked.line.as_str() {
+        line if line.contains("/roles/") => (403, json!({"code": 50013})),
+        line if line.starts_with("GET /guilds") => (200, json!({"roles": []})),
+        _ => (200, json!({})),
+    });
+    let trove = StandIn::start(signing_in());
+    let roles = json!({"mastery": [{"level": 100, "role": "101"}]});
+    let bot = bot(&discord, &trove, roles);
+    link(&discord, &bot);
+    bot.links.sync_due();
+    assert_eq!(discord.got("PUT /guilds").len(), 1);
+    assert_eq!(
+        bot.state.read().links[&USER].refresh.as_deref(),
+        Some("refresh1")
+    );
 }
 
 #[test]

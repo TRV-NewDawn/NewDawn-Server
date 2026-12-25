@@ -123,16 +123,22 @@ impl Commands {
         let guild = text_of(interaction, "guild_id").parse().ok();
         let user = text_of(&interaction["member"]["user"], "id").parse::<Snowflake>();
         let (id, key) = (text_of(interaction, "id"), text_of(interaction, "token"));
+        // Both are parts of addresses.
         let safe = |part: &str| {
-            let clean = |byte: u8| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_');
-            !part.is_empty() && part.bytes().all(clean)
+            let breaks =
+                |c: char| !c.is_ascii_graphic() || matches!(c, '/' | '\\' | '?' | '#' | '%');
+            !part.is_empty() && !part.contains("..") && !part.contains(breaks)
         };
-        let Ok(user) = user else { return };
-        if interaction["type"] != 2
-            || guild != Some(self.discord.guild())
-            || !safe(id)
-            || !safe(key)
-        {
+        let Ok(user) = user else {
+            warn!("an interaction of nobody in the server was left out");
+            return;
+        };
+        if interaction["type"] != 2 || guild != Some(self.discord.guild()) {
+            warn!("an interaction that is no command of this server was left out");
+            return;
+        }
+        if !safe(id) || !safe(key) {
+            warn!("a command was left out: its id or key cannot be part of an address");
             return;
         }
         let name = text_of(&interaction["data"], "name").to_owned();
