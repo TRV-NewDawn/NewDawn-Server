@@ -114,6 +114,29 @@ fn names<T: serde::Serialize>(values: impl IntoIterator<Item = T>) -> Vec<Value>
 /// The names and bounds the page's forms offer, from libretrv-admin's own lists, so that the page
 /// and the protocol never drift apart.
 pub fn meta() -> Value {
+    let limits = json!({
+        "bench_players_max": BENCH_PLAYERS_MAX,
+        "grant_max": GRANT_MAX,
+        "rarity_max": RARITY_MAX,
+        "gear_level_max": GEAR_LEVEL_MAX,
+        "gem_tier_max": GEM_TIER_MAX,
+        "gem_level_max": GEM_LEVEL_MAX,
+        "given_stats_max": GIVEN_STATS_MAX,
+        "xp_grant_max": XP_GRANT_MAX,
+        "class_level_max": CLASS_LEVEL_MAX,
+        "mastery_grant_max": MASTERY_GRANT_MAX,
+        "mastery_level_max": MASTERY_LEVEL_MAX,
+        "world_tier_max": WORLD_TIER_MAX,
+        "puppet_spawn_max": PUPPET_SPAWN_MAX,
+        "mob_spawn_max": MOB_SPAWN_MAX,
+        "item_search_max": ITEM_SEARCH_MAX,
+        "name_search_max": NAME_SEARCH_MAX,
+        "name_query_max": NAME_QUERY_MAX,
+        "audit_tail_max": AUDIT_TAIL_MAX,
+        "puppet_wander_max": PUPPET_WANDER_MAX,
+        "puppet_attack_min_seconds": PUPPET_ATTACK_MIN_SECONDS,
+        "puppet_attack_max_seconds": PUPPET_ATTACK_MAX_SECONDS,
+    });
     json!({
         "methods": METHODS.as_slice(),
         "destructive": DESTRUCTIVE.as_slice(),
@@ -140,29 +163,7 @@ pub fn meta() -> Value {
             "world", "style", "unstyle", "costume", "uncostume", "choose", "unchoose",
         ],
         "bench_activities": BenchActivity::ALL.map(BenchActivity::name),
-        "limits": {
-            "bench_players_max": BENCH_PLAYERS_MAX,
-            "grant_max": GRANT_MAX,
-            "rarity_max": RARITY_MAX,
-            "gear_level_max": GEAR_LEVEL_MAX,
-            "gem_tier_max": GEM_TIER_MAX,
-            "gem_level_max": GEM_LEVEL_MAX,
-            "given_stats_max": GIVEN_STATS_MAX,
-            "xp_grant_max": XP_GRANT_MAX,
-            "class_level_max": CLASS_LEVEL_MAX,
-            "mastery_grant_max": MASTERY_GRANT_MAX,
-            "mastery_level_max": MASTERY_LEVEL_MAX,
-            "world_tier_max": WORLD_TIER_MAX,
-            "puppet_spawn_max": PUPPET_SPAWN_MAX,
-            "mob_spawn_max": MOB_SPAWN_MAX,
-            "item_search_max": ITEM_SEARCH_MAX,
-            "name_search_max": NAME_SEARCH_MAX,
-            "name_query_max": NAME_QUERY_MAX,
-            "audit_tail_max": AUDIT_TAIL_MAX,
-            "puppet_wander_max": PUPPET_WANDER_MAX,
-            "puppet_attack_min_seconds": PUPPET_ATTACK_MIN_SECONDS,
-            "puppet_attack_max_seconds": PUPPET_ATTACK_MAX_SECONDS,
-        },
+        "limits": limits,
     })
 }
 
