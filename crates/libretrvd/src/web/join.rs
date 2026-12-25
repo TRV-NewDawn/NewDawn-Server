@@ -5,8 +5,8 @@ use std::net::IpAddr;
 use std::sync::Arc;
 
 use libretrv_admin::http::{Request, Response};
-use libretrv_store::StoreError;
 use libretrv_store::auth::{AuthRefusal, SignedUp, digest, is_email};
+use libretrv_store::{NameRefusal, StoreError};
 use time::OffsetDateTime;
 use tokio::time::Instant;
 use tracing::{info, warn};
@@ -16,9 +16,10 @@ use super::page::{self, FormName, Notice, Refusal};
 use super::proofs::{NotAgain, Typed};
 use super::session::{cookie, new_token, set_cookie, unset_cookie};
 use super::setup::Joining;
-use super::{Web, refusal, see, sentence, sign_ups};
+use super::{Web, name_refused, refusal, see, sentence, sign_ups};
+use crate::auth::inappropriate;
 use crate::config::SignupMode;
-use crate::identity::{self, SignUpError, SignUpRules};
+use crate::identity::{self, Proven, SignUpError, SignUpRules};
 use crate::mail::Mail;
 use crate::server::Shared;
 
@@ -56,6 +57,9 @@ fn again(shared: &Shared, client: IpAddr, refused: Refusal) -> Response {
 
 /// The refusal of `form` for `error`.
 fn wrong(form: FormName, error: &SignUpError) -> Refusal {
+    if let SignUpError::Refused(AuthRefusal::PlayerName(why)) = error {
+        return refusal(400, form, Some("name"), name_refused(*why));
+    }
     let field = match error {
         SignUpError::Name | SignUpError::Refused(AuthRefusal::NameTaken) => Some("login"),
         SignUpError::Password => Some("password"),
@@ -76,7 +80,7 @@ fn wrong(form: FormName, error: &SignUpError) -> Refusal {
 }
 
 /// Whether the web page makes new accounts now under `rules`.
-fn is_open_to_new(shared: &Shared, rules: SignUpRules) -> bool {
+pub(super) fn is_open_to_new(shared: &Shared, rules: SignUpRules) -> bool {
     shared.web_joins() && rules.admission().invites
 }
 
@@ -88,9 +92,11 @@ async fn begin(
     form: &Form,
 ) -> Result<String, Refusal> {
     let login_name = form.text("login").trim();
+    let player_name = form.text("name").trim();
     let email = form.text("email").trim();
     let typed = |refused: Refusal| Refusal {
         typed: login_name.to_owned(),
+        player_name: player_name.to_owned(),
         email: email.to_owned(),
         ..refused
     };
@@ -117,6 +123,10 @@ async fn begin(
     if !is_email(email) {
         return Err(wrong(SignUpError::Email));
     }
+    let of_form = NameRefusal::of_form(player_name).or_else(|| inappropriate(player_name));
+    if let Some(why) = of_form {
+        return Err(wrong(SignUpError::Refused(AuthRefusal::PlayerName(why))));
+    }
     let open = rules.open();
     if checked.code.is_none() && !open {
         return Err(wrong(SignUpError::Refused(AuthRefusal::CodeRequired)));
@@ -140,6 +150,7 @@ async fn begin(
     }
     let invite = checked.code;
     let (name, address) = (login_name.to_owned(), email.to_owned());
+    let wanted = player_name.to_owned();
     let read = shared
         .store
         .call(move |store| {
@@ -154,6 +165,11 @@ async fn begin(
             if auth.login(&name)?.is_some() {
                 return Err(StoreError::Auth(AuthRefusal::NameTaken));
             }
+            if store.accounts().is_name_taken(&wanted)? {
+                let why = AuthRefusal::PlayerName(NameRefusal::Taken);
+                return Err(StoreError::Auth(why));
+            }
+            let auth = store.auth();
             Ok(auth.email_owner(&address)?.is_some())
         })
         .await;
@@ -169,6 +185,7 @@ async fn begin(
     }
     let joining = Joining {
         login_name: login_name.to_owned(),
+        player_name: player_name.to_owned(),
         hash,
         invite,
         taken,
@@ -293,17 +310,23 @@ pub(super) async fn prove(shared: &Arc<Shared>, client: IpAddr, request: &Reques
         return start_again("Sign-ups on this site are closed.");
     }
     let name = joining.login_name.clone();
+    let shown = joining.player_name.clone();
     let address = email.clone();
     let done = shared
         .store
         .call(move |store| {
             let Joining {
                 login_name,
+                player_name,
                 hash,
                 invite,
                 ..
             } = joining;
-            identity::finish_sign_up(store, rules, &login_name, invite, Some(&address), &hash)
+            let proven = Proven {
+                email: &address,
+                player_name: &player_name,
+            };
+            identity::finish_sign_up(store, rules, &login_name, invite, Some(proven), &hash)
         })
         .await
         .unwrap_or(Err(SignUpError::Failed));
@@ -312,6 +335,7 @@ pub(super) async fn prove(shared: &Arc<Shared>, client: IpAddr, request: &Reques
         Err(error) => {
             let refused = Refusal {
                 typed: name,
+                player_name: shown,
                 email,
                 ..wrong(FormName::SignUp, &error)
             };

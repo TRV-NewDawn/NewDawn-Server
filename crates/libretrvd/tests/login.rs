@@ -620,6 +620,7 @@ async fn libre_harness() -> Harness {
     let prepare: Prepare = Box::new(|store| {
         let hash = "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHQ$aGFzaGhhc2hoYXNoaGFzaA";
         let sign_up = SignUp {
+            player_name: None,
             login_name: "Newbie",
             password_hash: hash,
             code: None,

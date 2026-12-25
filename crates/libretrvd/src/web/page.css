@@ -127,6 +127,11 @@ input:focus-visible { outline-offset: 0; border-radius: 6px; }
 input[aria-invalid] { border-color: var(--bad-text); }
 .hint, .error { font-size: 15px; }
 .error { font-weight: 600; color: var(--bad-text); }
+.free { font-size: 15px; font-weight: 600; color: var(--link); }
+.free:empty { display: none; }
+.free.taken { color: var(--bad-text); }
+.others { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 6px; font-weight: 400; color: var(--ink-2); }
+.others button { padding: 9px 14px; overflow-wrap: anywhere; }
 button { min-height: var(--control); padding: 9px 20px; border: 1px solid transparent; border-radius: 6px; background: var(--act); color: #fff; font-weight: 600; cursor: pointer; }
 button:hover { background: var(--act-hover); }
 button:active { translate: 0 1px; }

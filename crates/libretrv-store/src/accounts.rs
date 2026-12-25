@@ -208,12 +208,14 @@ fn validate_display_name(display_name: &str) -> Result<()> {
 /// official minimum is unknown, the language holds `$Name_TooShort`).
 pub const CHOSEN_NAME_LEN: std::ops::RangeInclusive<usize> = 3..=19;
 
-/// [`Accounts::choose_name`] within `conn`'s transaction, which the caller commits on `Ok(Ok)`.
+/// [`Accounts::choose_name`] within `conn`'s transaction, which the caller commits on `Ok(Ok)`;
+/// `how` is its audit note.
 pub(crate) fn choose_name_in(
     conn: &Connection,
     actor: Actor,
     id: AccountId,
     name: &str,
+    how: &str,
 ) -> Result<std::result::Result<(), NameRefusal>> {
     if let Some(refusal) = NameRefusal::of_form(name) {
         return Ok(Err(refusal));
@@ -228,13 +230,7 @@ pub(crate) fn choose_name_in(
         "UPDATE accounts SET display_name = ?2, rename_due = 0 WHERE id = ?1",
         params![id, name],
     )?;
-    audit::note(
-        conn,
-        actor,
-        "account.name",
-        &id.audit_target(),
-        "named in game",
-    )?;
+    audit::note(conn, actor, "account.name", &id.audit_target(), how)?;
     Ok(Ok(()))
 }
 
@@ -382,6 +378,11 @@ impl Accounts<'_> {
         Ok(account)
     }
 
+    /// Whether an account holds `name`, letter case aside.
+    pub fn is_name_taken(&self, name: &str) -> Result<bool> {
+        taken_by_another(&self.store.conn, AccountId(0), name)
+    }
+
     /// Gives `id`, an account without a display name, the name its player chose in game at its
     /// first login: [`CHOSEN_NAME_LEN`] ASCII letters, digits or underscores, held by no other
     /// account whatever its letter case.
@@ -392,7 +393,7 @@ impl Accounts<'_> {
         name: &str,
     ) -> Result<std::result::Result<(), NameRefusal>> {
         let tx = self.store.conn.transaction()?;
-        let chosen = choose_name_in(&tx, actor, id, name)?;
+        let chosen = choose_name_in(&tx, actor, id, name, "named in game")?;
         if chosen.is_ok() {
             tx.commit()?;
             info!(account = %id, %actor, "the account's player chose its name");

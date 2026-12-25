@@ -1,5 +1,5 @@
 //! The account page as HTML: the sign-in page, the sign-up pages and a signed-in player's own page.
-//! No script but the human check's on the sign-up form; the style is `page.css`, inlined.
+//! No scripts but `join.js` and the human check's, both on the sign-up form; the style is `page.css`, inlined.
 
 use std::fmt::Write as _;
 
@@ -28,9 +28,13 @@ const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; form-a
 const LANDING_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src https:; \
      form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
-/// The policy of a page with the human check: its script and frame come from Cloudflare.
+/// The policy of the sign-up form, whose script asks whether a name is free.
+const JOIN_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; script-src 'self'; \
+     connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+
+/// The policy of the sign-up form with the human check: its script and frame come from Cloudflare.
 const CAPTCHA_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; \
-     script-src https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; \
+     script-src 'self' https://challenges.cloudflare.com; connect-src 'self'; frame-src https://challenges.cloudflare.com; \
      form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 const HEAD: &str = "<!doctype html>\n<html lang=\"en\"><head><meta charset=\"utf-8\">\
@@ -59,8 +63,10 @@ const NEW_NAME: &str = "type=\"text\" autocomplete=\"off\" autocapitalize=\"none
 const NAME_AGAIN: &str = "type=\"text\" autocomplete=\"off\" autocapitalize=\"none\" \
      spellcheck=\"false\"";
 
-const NEW_LOGIN_HINT: &str = "3 to 24 letters, digits, _ - or . starting with a letter or a \
-     digit; other players never see it.";
+const NEW_LOGIN_HINT: &str = "What you sign in with; other players never see it. 3 to 24 \
+     letters, digits, _ - or . starting with a letter or a digit.";
+const PLAYER_NAME_HINT: &str = "What other players call you; you do not sign in with it. 3 to 19 \
+     letters, digits or _.";
 const NEW_PASSWORD_HINT: &str = "8 to 128 characters.";
 const CODE_HINT: &str = "The setup or reset code your admin gave you.";
 const CODE_USE: &str = "<p>A setup or reset code sets a new login name and password for an \
@@ -127,6 +133,8 @@ pub(super) struct Refusal {
     pub(super) why: String,
     /// The name typed, shown again.
     pub(super) typed: String,
+    /// The name for the game typed, shown again.
+    pub(super) player_name: String,
     /// The email address typed, shown again.
     pub(super) email: String,
 }
@@ -163,6 +171,7 @@ pub(super) fn whole(status: u16, why: &str) -> Notice {
         field: None,
         why: why.to_owned(),
         typed: String::new(),
+        player_name: String::new(),
         email: String::new(),
     })
 }
@@ -296,7 +305,7 @@ pub(super) fn landing_page(view: &Landing) -> Response {
             false => "",
         };
         format!(
-            "<p><a href=\"/join\">Choose a login name and a password</a>, then type the code we \
+            "<p><a href=\"/join\">Choose your In-Game Name, a login name and a password</a>, then type the code we \
 mail you.{invite}{wait}</p>"
         )
     };
@@ -310,8 +319,7 @@ mail you.{invite}{wait}</p>"
             format!(
                 "<li><h3>Get the launcher</h3><p><a href=\"{at}\">Download it</a> and open it. It is for \
 Windows and needs no admin rights.{game}</p></li>\
-<li><h3>Play</h3><p>Sign in to the launcher with your new account and press Play. You choose your \
-name in game the first time.</p></li>"
+<li><h3>Play</h3><p>Sign in to the launcher with your new account and press Play.</p></li>"
             )
         }
         None => {
@@ -377,7 +385,7 @@ pub(super) fn sign_in_on(ups: &SignUps, notice: &Notice, next: Option<&str>) -> 
     let login = Field {
         name: "login",
         label: "Login name",
-        hint: "",
+        hint: "Not your In-Game Name.",
         input: LOGIN,
         value: refused.map(|refusal| refusal.typed.as_str()),
     };
@@ -422,8 +430,8 @@ pub(super) fn join_page(ups: &SignUps, notice: &Notice) -> Response {
             "<p>You need an invite code from the admin.</p>"
         };
         format!(
-            "<section id=\"signup\"><h2>Your new login</h2>\
-<p>Choose the login name and password you will play with.</p>\
+            "<section id=\"signup\"><h2>Your new account</h2>\
+<p>You sign in with the login name; other players see the In-Game Name.</p>\
 {invite}{wait}{}<details class=\"change\" id=\"code\"{}><summary>I have a setup or reset code\
 </summary>{CODE_USE}{}</details></section>",
             sign_up_form(ups, notice),
@@ -457,9 +465,17 @@ pub(super) fn join_page(ups: &SignUps, notice: &Notice) -> Response {
     if ups.new_here() && ups.captcha.is_some() {
         page.with_policy(CAPTCHA_POLICY)
             .with_referrer("strict-origin")
+    } else if ups.new_here() {
+        page.with_policy(JOIN_POLICY)
     } else {
         page
     }
+}
+
+/// `GET /join.js`: the script of the sign-up form.
+pub(super) fn join_script() -> Response {
+    let script = include_str!("join.js");
+    Response::new(200, "text/javascript; charset=utf-8", script)
 }
 
 /// The page that asks for the code mailed to `address`.
@@ -527,6 +543,13 @@ fn sign_up_form(ups: &SignUps, notice: &Notice) -> String {
         input: EMAIL,
         value: refused.map(|refusal| refusal.email.as_str()),
     };
+    let player_name = Field {
+        name: "name",
+        label: "In-Game Name",
+        hint: PLAYER_NAME_HINT,
+        input: NEW_NAME,
+        value: refused.map(|refusal| refusal.player_name.as_str()),
+    };
     let invite = Field {
         name: "code",
         label: "Invite code",
@@ -549,7 +572,9 @@ it.</p></noscript>\
         )
     });
     format!(
-        "<form method=\"post\" action=\"/register\">{}{}{invite}{}<button>Mail me a code</button></form>",
+        "<form method=\"post\" action=\"/register\">{}{}{}{invite}{}<button>Mail me a code</button></form>\
+<script src=\"/join.js\" defer></script>",
+        player_name.html(FormName::SignUp, refused),
         email.html(FormName::SignUp, refused),
         new_login(FormName::SignUp, refused),
         check.unwrap_or_default(),
@@ -614,7 +639,7 @@ fn first_login(ups: &SignUps, joining: bool) -> String {
         };
         format!(
             "{join}{start}\
-<li>Sign in with your new login name and password.</li><li>Choose your name in game.</li>"
+<li>Sign in with your login name and password, not your In-Game Name.</li>"
         )
     } else {
         return String::new();
@@ -668,7 +693,7 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
     let main = format!(
         "<nav class=\"jump\" aria-label=\"On this page\"><ul>\
 <li><a href=\"#about\">Overview</a></li><li><a href=\"#logins\">Game logins</a></li>\
-<li><a href=\"#name\">Name in game</a></li><li><a href=\"#password\">Password</a></li>{}{}\
+<li><a href=\"#name\">In-Game Name</a></li><li><a href=\"#password\">Password</a></li>{}{}\
 <li><a href=\"#apps\">Apps</a></li><li><a href=\"#data\">Your data</a></li><li><a href=\"#delete\">Delete account</a></li>\
 </ul></nav>{}{}{}{}{}{}{}{}{}{}{}",
         if view.two_factor_on {
@@ -732,7 +757,7 @@ fn about(view: &Overview) -> String {
     let last = view.last_login.map(|at| when(at, view.now));
     let facts = [
         (
-            "Name in game",
+            "In-Game Name",
             chosen.unwrap_or_else(|| "Not chosen yet".into()),
         ),
         ("Login name", escape(&view.login_name)),
@@ -801,7 +826,7 @@ fn name(view: &Overview, csrf: &str, refused: Option<&Refusal>) -> String {
         None => "",
     };
     format!(
-        "<section id=\"name\"><h2>Name in game</h2><p>Other players see this name.</p>\
+        "<section id=\"name\"><h2>In-Game Name</h2><p>Other players see this name.</p>\
 <details class=\"change\"{}>{}\
 <form method=\"post\" action=\"/name\">{csrf}{}{playing}<button>Change name</button></form>\
 </details></section>",

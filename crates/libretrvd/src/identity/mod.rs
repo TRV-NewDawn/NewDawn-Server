@@ -434,6 +434,15 @@ pub(crate) fn read_sign_up<'a>(
     })
 }
 
+/// What a new account of the web page brings besides its login.
+#[derive(Clone, Copy)]
+pub(crate) struct Proven<'a> {
+    /// The address whose code was typed.
+    pub(crate) email: &'a str,
+    /// The name others see in game.
+    pub(crate) player_name: &'a str,
+}
+
 /// Writes a checked sign-up of `login_name` with `code` (its digest), whose password `hash` made
 /// ([`password::hash`]); its first join puts a new account on the new-account start.
 pub(crate) fn finish_sign_up(
@@ -441,16 +450,17 @@ pub(crate) fn finish_sign_up(
     rules: SignUpRules,
     login_name: &str,
     code: Option<[u8; 32]>,
-    email: Option<&str>,
+    proven: Option<Proven<'_>>,
     hash: &str,
 ) -> Result<SignedUp, SignUpError> {
     let done = store.auth().sign_up(
         Actor::server(),
         &SignUp {
             login_name,
+            player_name: proven.map(|proven| proven.player_name),
             password_hash: hash,
             code,
-            email,
+            email: proven.map(|proven| proven.email),
             admission: rules.admission(),
         },
     )?;

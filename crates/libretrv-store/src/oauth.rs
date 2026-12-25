@@ -628,6 +628,7 @@ mod tests {
             .sign_up(
                 Actor::server(),
                 &SignUp {
+                    player_name: None,
                     login_name: "zq_player",
                     password_hash: HASH,
                     code: None,

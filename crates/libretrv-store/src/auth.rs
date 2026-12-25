@@ -131,6 +131,9 @@ pub enum AuthRefusal {
     /// Another account has the login name (names are unique without regard to case).
     #[error("the login name is taken")]
     NameTaken,
+    /// The name for the game was refused.
+    #[error("{0}")]
+    PlayerName(crate::NameRefusal),
     /// Another account has the email address (unique without regard to case).
     #[error("another account has this email address")]
     EmailTaken,
@@ -225,6 +228,8 @@ pub struct Admission {
 pub struct SignUp<'a> {
     /// The login name ([`is_login_name`]).
     pub login_name: &'a str,
+    /// The name others see in game, for a new account; without one the game asks for it.
+    pub player_name: Option<&'a str>,
     /// The argon2id PHC string of the password.
     pub password_hash: &'a str,
     /// The [`digest`] of the code typed, if any.
@@ -712,6 +717,10 @@ impl Auth<'_> {
                         Ts(now)
                     ],
                 )?;
+                if let Some(name) = sign_up.player_name {
+                    accounts::choose_name_in(&tx, actor, account, name, "named at its sign-up")?
+                        .map_err(|refusal| StoreError::Auth(AuthRefusal::PlayerName(refusal)))?;
+                }
                 if let Some(email) = sign_up.email {
                     write_email(&tx, account, email, now)?;
                 }
@@ -887,7 +896,8 @@ impl Auth<'_> {
         }
         let tx = self.store.conn.transaction()?;
         provisional(&tx, account, ticket, now)?;
-        if let Err(refusal) = accounts::choose_name_in(&tx, actor, account, name)? {
+        if let Err(refusal) = accounts::choose_name_in(&tx, actor, account, name, "named in game")?
+        {
             return Ok(Err(refusal));
         }
         let approved = !admission.approval;
@@ -1597,6 +1607,7 @@ mod tests {
             .sign_up(
                 Actor::server(),
                 &SignUp {
+                    player_name: None,
                     login_name: "Glyphy",
                     password_hash: HASH,
                     code: Some(digest("SETUP")),
@@ -1629,6 +1640,7 @@ mod tests {
         };
         store.auth().create_code(admin(), &invite).unwrap();
         let sign_up = |name| SignUp {
+            player_name: None,
             login_name: name,
             password_hash: HASH,
             code: Some(digest("INVITE")),
@@ -1777,6 +1789,7 @@ mod tests {
 
         let mut store = Store::open_in_memory().unwrap();
         let sign_up = |name, email, code| SignUp {
+            player_name: None,
             login_name: name,
             password_hash: HASH,
             code,
@@ -1788,9 +1801,22 @@ mod tests {
             },
         };
         let mut join = |sign_up| store.auth().sign_up(Actor::server(), &sign_up);
-        let first = join(sign_up("first", "One@example.org", None))
-            .unwrap()
-            .account();
+        let first = join(SignUp {
+            player_name: Some("Hero"),
+            ..sign_up("first", "One@example.org", None)
+        })
+        .unwrap()
+        .account();
+        let same_name = join(SignUp {
+            player_name: Some("hERO"),
+            ..sign_up("second", "two@example.org", None)
+        });
+        assert!(matches!(
+            same_name,
+            Err(StoreError::Auth(AuthRefusal::PlayerName(
+                crate::NameRefusal::Taken
+            )))
+        ));
         let taken = join(sign_up("second", "one@EXAMPLE.org", None));
         assert!(matches!(
             taken,
@@ -1858,6 +1884,7 @@ mod tests {
             .unwrap();
         // A redeem code signs nobody up.
         let sign_up = |name, text| SignUp {
+            player_name: None,
             login_name: name,
             password_hash: HASH,
             code: Some(digest(text)),

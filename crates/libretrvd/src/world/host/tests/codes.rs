@@ -142,6 +142,7 @@ fn invitee_mastery_20_pays_referral() {
         .create_code(Actor::server(), &invite)
         .unwrap();
     let sign_up = SignUp {
+        player_name: None,
         login_name: "bobby",
         password_hash: "$argon2id$v=19$m=19456,t=2,p=1$c2FsdHNhbHQ$aGFzaGhhc2hoYXNoaGFzaA",
         code: Some(digest("FRIEND")),

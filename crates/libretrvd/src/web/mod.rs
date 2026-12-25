@@ -4,6 +4,7 @@
 mod account;
 pub(crate) mod api;
 mod form;
+mod free;
 mod join;
 pub(crate) mod launcher;
 mod page;
@@ -18,8 +19,8 @@ use std::time::Duration;
 
 use ipnet::IpNet;
 use libretrv_admin::http::{self, Method, Request, Response};
-use libretrv_store::AccountId;
 use libretrv_store::auth::Login;
+use libretrv_store::{AccountId, NameRefusal};
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::Semaphore;
@@ -52,6 +53,8 @@ const CONNECTIONS: usize = 64;
 struct Web {
     failures: PerAddress,
     sign_ups: PerAddress,
+    /// Names asked about on the sign-up form.
+    asked: PerAddress,
     hashing: Semaphore,
     api: api::Api,
 }
@@ -61,6 +64,7 @@ pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
     let web = Arc::new(Web {
         failures: PerAddress::new(Duration::from_secs(60), FAILURES_PER_MINUTE),
         sign_ups: PerAddress::new(Duration::from_secs(3600), SIGN_UPS_PER_HOUR),
+        asked: PerAddress::new(Duration::from_secs(60), free::ASKED_PER_MINUTE),
         hashing: Semaphore::new(HASHING),
         api: api::Api::default(),
     });
@@ -162,6 +166,10 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             account::front(shared, request, path == "/").await
         }
         (Method::Get, "/join") if page => join::form(shared),
+        (Method::Get, "/join.js") if page => page::join_script(),
+        (Method::Post, "/join/free") if page => {
+            free::ask(shared, web, client, &Form::parse(&request.body)).await
+        }
         (Method::Post, "/register") if page => {
             join::register(shared, web, client, &Form::parse(&request.body)).await
         }
@@ -234,7 +242,21 @@ fn refusal(status: u16, form: FormName, field: Option<&'static str>, why: &str) 
         field,
         why: why.to_owned(),
         typed: String::new(),
+        player_name: String::new(),
         email: String::new(),
+    }
+}
+
+/// Why a name for the game was refused, in one sentence.
+fn name_refused(refusal: NameRefusal) -> &'static str {
+    match refusal {
+        NameRefusal::TooShort => "That name is too short; use at least 3 characters.",
+        NameRefusal::TooLong => "That name is too long; use at most 19 characters.",
+        NameRefusal::InvalidCharacter => "Use only letters, digits and underscores.",
+        NameRefusal::Taken => "Another player has that name; choose another.",
+        NameRefusal::Named | NameRefusal::Inappropriate => {
+            "That name is not allowed; choose another."
+        }
     }
 }
 

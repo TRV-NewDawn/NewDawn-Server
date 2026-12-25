@@ -24,6 +24,7 @@ fn prepare(store: &mut Store) {
         .to_string();
     for login_name in ["zqlogin", "zqnameless"] {
         let sign_up = SignUp {
+            player_name: None,
             login_name,
             password_hash: &hash,
             code: None,

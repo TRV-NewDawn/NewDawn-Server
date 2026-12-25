@@ -79,6 +79,7 @@ impl Setup {
 #[derive(Clone)]
 pub(crate) struct Joining {
     pub(crate) login_name: String,
+    pub(crate) player_name: String,
     /// The password's hash.
     pub(crate) hash: String,
     /// The digest of its invite.

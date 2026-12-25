@@ -25,9 +25,9 @@ and needs no administrator rights.
    wrong one ends the login, and logging in again gives five more tries.
 5. The box then says "Invite accepted! Now type the name you want in game." Type the name others
    will see in game (3 to 19 letters, digits or `_`). You then start in the tutorial. An account
-   made on the web page needs no code: the box asks for your name at once. If the admin approves
-   each sign-up, the loading screen shows "Waiting for Session" after the code until the admin
-   does; the box then asks your name.
+   made on the web page needs neither: its In-Game Name was chosen there, so no box opens. If the
+   admin approves each sign-up, the loading screen shows "Waiting for Session" after the code
+   until the admin does; the box then asks your name.
 6. You have 15 minutes from the first LOGIN to finish this; after that the username is free
    again and you start over. Next time, the window fills in your username: type your password
    and you are in.
@@ -116,7 +116,7 @@ system service, `deploy/system-service.md` has the commands in order.
    `trvctl account password-reset <account>` gives the same kind of code for a forgotten
    password (one day by default). With the web page's sign-up on both also work at `/join`.
 6. On the web page a player signs in with its login name and password. It sees its account and its
-   game logins, signs out everywhere, changes its name in game, its password and its email address,
+   game logins, signs out everywhere, changes its In-Game Name, its password and its email address,
    downloads its data and deletes its account. It cannot delete the account while it plays or while
    a ban, mute or trade block is in force. The audit log has each change (`trvctl audit tail`).
    `trvctl auth revoke` and `trvctl account deny` end its sign-ins on the page too. Browsers keep

@@ -22,7 +22,7 @@ fn sign_up(code: &str, login: &str) -> String {
         code => format!("code={code}&"),
     };
     format!(
-        "{code}login={login}&email={login}%40example.org&password=correct+horse&\
+        "{code}name={login}&login={login}&email={login}%40example.org&password=correct+horse&\
          password2=correct+horse"
     )
 }
@@ -59,6 +59,7 @@ fn whole_account(store: &mut Store, name: &str, code: Option<[u8; 32]>) -> Accou
         .unwrap()
         .to_string();
     let sign_up = SignUp {
+        player_name: None,
         login_name: name,
         password_hash: &hash,
         code,
@@ -140,14 +141,17 @@ async fn login_endpoint_matches_client() {
     // the form's specials.
     let password = "p%26ss%2Bw0rd+1";
     let form = format!(
-        "code=7kq2+m9xd+4rtv+8wzl&login=Newbie&email=new%40example.org&password={password}&\
-         password2={password}"
+        "code=7kq2+m9xd+4rtv+8wzl&name=Hero&login=Newbie&email=new%40example.org&\
+         password={password}&password2={password}"
     );
     let signed_up = join(&mut Browser::new(endpoint), &mut mail, &form).await;
     assert_eq!(signed_up.status, 303, "{}", signed_up.body);
     assert_eq!(signed_up.header("location"), Some("/?done=made"));
     let page = get(endpoint, "/?done=made").await;
-    assert!(page.body.contains("Your account is made. Log in with it"));
+    assert!(
+        page.body
+            .contains("Your account is made. Log in to the game with your login name")
+    );
 
     // The login window's post: a ticket trvd signed, its email the login name, bound to the
     // asker's address, that logs in to a world.
@@ -160,9 +164,12 @@ async fn login_endpoint_matches_client() {
     assert_eq!(identity.account_id, LIBRE_ID_BASE + 1);
     assert_eq!(identity.email.expose(), "Newbie");
     assert_eq!(identity.ip_address.as_deref(), Some("127.0.0.1"));
-    // A signed-up account names itself at its first login (crate::auth's name stage).
-    let mut player = config_for(TestIdentity::issued(&answer.body).unwrap());
-    player.names = vec!["Newbie".to_owned()];
+    // Named on the page, it is asked for no name at its first login.
+    let player = config_for(TestIdentity::issued(&answer.body).unwrap());
+    assert!(player.names.is_empty());
+    let mut named = Store::open(&harness.db_path).unwrap();
+    let account = named.accounts().get(AccountId(1)).unwrap().unwrap();
+    assert_eq!(account.display_name.as_deref(), Some("Hero"));
     drop(login_with(harness.as_addr(), player).await);
 
     // A wrong password: 401 and LOGIN_FAILED, counted. Past five a minute the address is refused
@@ -472,7 +479,7 @@ async fn page_signs_in_and_guards_its_forms() {
 
     // What a form did is told by trvd's own words, and not for a link on another site.
     let told = browser.get("/?done=name").await;
-    assert!(told.body.contains("Your name in game is changed."));
+    assert!(told.body.contains("Your In-Game Name is changed."));
     let made_up = browser.get("/?done=Zq%20made%20up").await;
     assert!(!made_up.body.contains("class=\"notice"));
     let from_elsewhere = [("Sec-Fetch-Site", "cross-site")];
@@ -837,6 +844,46 @@ async fn join_page_follows_the_switch() {
     };
     let link = "<a href=\"/join\">Create an account</a>";
 
+    // The name for the game is asked for, and another player's is refused with the rest kept.
+    switch(&harness, SignupMode::Open, false).await;
+    let form = sign_up("", "Fresh").replace("name=Fresh", "name=nEWBIE");
+    let refused = post(endpoint, "/register", &form).await;
+    assert_eq!(refused.status, 400);
+    assert!(refused.body.contains("Another player has that name"));
+    assert!(refused.body.contains("id=\"signup-name-error\""));
+    for kept in ["nEWBIE", "Fresh", "Fresh@example.org"] {
+        assert!(
+            refused.body.contains(&format!("value=\"{kept}\"")),
+            "{kept}"
+        );
+    }
+    assert!(refused.body.contains("src=\"/join.js\""));
+    let ask = |typed: &'static str| async move {
+        let answer = post(endpoint, "/join/free", typed).await;
+        assert_eq!(answer.status, 200);
+        serde_json::from_str::<serde_json::Value>(&answer.body).unwrap()
+    };
+    for free in ["name=Fresh", "login=Fresh"] {
+        assert_eq!(
+            ask(free).await,
+            serde_json::json!({"why": null, "others": []})
+        );
+    }
+    assert_eq!(
+        ask("name=newbie").await,
+        serde_json::json!({
+            "why": "Another player has that name; choose another.",
+            "others": ["newbie_", "Thenewbie", "newbie7"],
+        })
+    );
+    assert_eq!(ask("login=NEWBIE").await["why"], "The login name is taken.");
+    let bad = ask("name=no+spaces").await;
+    assert_eq!(bad["why"], "Use only letters, digits and underscores.");
+    assert_eq!(approved("Fresh"), None);
+    switch(&harness, SignupMode::Off, false).await;
+    assert_eq!(post(endpoint, "/join/free", "name=Fresh").await.status, 403);
+    switch(&harness, SignupMode::Invite, false).await;
+
     // By invite, the default: a required code, a setup code in a form of its own.
     let page = get(endpoint, "/join").await;
     assert_eq!(page.status, 200);
@@ -904,13 +951,13 @@ async fn join_page_follows_the_switch() {
     assert_eq!(refused.status, 403);
     assert_eq!(approved("Third"), None);
 
-    // Two sign-ups counted so far: open sign-up mails eight more codes this hour. Without its code
+    // Three sign-ups counted so far: open sign-up mails seven more codes this hour. Without its code
     // none makes an account.
     switch(&harness, SignupMode::Open, false).await;
     for at in 0..10 {
         let form = sign_up("", &format!("Burst{at}"));
         let answer = post(endpoint, "/register", &form).await;
-        assert_eq!(answer.status, if at < 8 { 303 } else { 429 }, "{at}");
+        assert_eq!(answer.status, if at < 7 { 303 } else { 429 }, "{at}");
     }
     assert_eq!(approved("Burst0"), None);
 }

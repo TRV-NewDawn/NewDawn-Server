@@ -17,7 +17,7 @@ use super::page::{self, FormName, Landing, Notice, Overview, Playing, Refusal};
 use super::proofs::Typed;
 use super::session::{Session, no_cookie};
 use super::two_factor;
-use super::{Web, check, failed, refusal, see, sentence, sign_ups};
+use super::{Web, check, failed, name_refused, refusal, see, sentence, sign_ups};
 use crate::identity::{SignUpError, Verdict, password};
 use crate::mail::Mail;
 use crate::server::Shared;
@@ -56,7 +56,7 @@ pub(super) async fn visitor(
 /// What `/?done=` says to a browser signed in or not; a word trvd does not send says nothing.
 fn done(word: &str, signed_in: bool) -> Notice {
     let text = match (word, signed_in) {
-        ("name", true) => "Your name in game is changed.",
+        ("name", true) => "Your In-Game Name is changed.",
         ("password", true) => {
             "Your password is changed, and the game, your other browsers and your apps are signed \
              out."
@@ -68,10 +68,13 @@ fn done(word: &str, signed_in: bool) -> Notice {
         ("withdrawn", true) => "That app can no longer read your data.",
         ("signed-out", false) => "You are signed out.",
         ("deleted", false) => "Your account is deleted.",
-        ("made", false) => "Your account is made. Log in with it in the game's window.",
+        ("made", false) => {
+            "Your account is made. Log in to the game with your login name and password, not your \
+             In-Game Name."
+        }
         ("waiting", false) => {
-            "Your account is made and waits for the admin's approval; then log in with it in the \
-             game's window."
+            "Your account is made and waits for the admin's approval; then log in to the \
+             game with your login name and password, not your In-Game Name."
         }
         ("set", false) => "Your login is set. Log in with it in the game's window.",
         _ => return Notice::None,
@@ -640,13 +643,8 @@ async fn rename(shared: &Arc<Shared>, visitor: &Visitor, form: &Form) -> Result<
     };
     if let Err(refused) = renamed {
         let why = match refused {
-            NameRefusal::TooShort => "That name is too short; use at least 3 characters.",
-            NameRefusal::TooLong => "That name is too long; use at most 19 characters.",
-            NameRefusal::InvalidCharacter => "Use only letters, digits and underscores.",
             NameRefusal::Taken => "That name is yours already or another player's.",
-            NameRefusal::Named | NameRefusal::Inappropriate => {
-                "That name is not allowed; choose another."
-            }
+            refused => name_refused(refused),
         };
         let mut refused = refusal(400, FormName::Name, Some("name"), why);
         refused.typed = name;
