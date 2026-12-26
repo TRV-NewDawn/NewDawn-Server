@@ -1160,6 +1160,55 @@ async fn news_show_on_the_site_until_deleted() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn community_goals_show_on_the_site_and_in_the_api() {
+    use libretrv_admin::Request;
+    use serde_json::{Value, json};
+
+    let harness = with_newbie().await;
+    let endpoint = harness.auth_addr();
+    let ask = async |method: &str, params: Value| {
+        let request = Request::from_method_params(method, Some(params)).unwrap();
+        let answer: Result<Value, _> = harness.admin().await.call_as(&request).await;
+        answer.unwrap()
+    };
+    let front = get(endpoint, "/").await;
+    assert!(!front.body.contains("/goals") && !front.body.contains("<script"));
+    let of = |title: &str, starts: &str| json!({"title": title, "counts": "ore", "target": 10_000_000, "starts": starts, "ends": "2099-01-01T00:00:00Z"});
+    ask("goals.save", of("<i>Zq</i>", "2026-01-01T00:00:00Z")).await;
+    ask("goals.save", of("Zq later", "2098-01-01T00:00:00Z")).await;
+    let front = get(endpoint, "/").await;
+    assert!(front.body.contains("&lt;i&gt;Zq&lt;/i&gt;") && !front.body.contains("Zq later"));
+    assert!(front.body.contains("href=\"/goals\"") && front.body.contains("src=\"/goals.js\""));
+    assert_eq!(get(endpoint, "/goals.js").await.status, 200);
+    let page = get(endpoint, "/goals").await;
+    assert_eq!(page.status, 200);
+    assert!(
+        page.header("content-security-policy")
+            .unwrap()
+            .contains("connect-src 'self'")
+    );
+    assert!(
+        page.body.contains("<b>0</b> of 10,000,000 ore mined (0%)")
+            && page.body.contains("Zq later")
+    );
+    let launcher = get(endpoint, "/launcher.json").await;
+    if launcher.status == 200 {
+        let told: Value = serde_json::from_str(&launcher.body).unwrap();
+        assert_eq!(told["goals"].as_array().unwrap().len(), 1);
+    }
+
+    ask(
+        "feature.set",
+        json!({"on": false, "features": ["community_goals"]}),
+    )
+    .await;
+    for path in ["/goals", "/goals.js", "/api/v1/goals"] {
+        assert_eq!(get(endpoint, path).await.status, 404, "{path}");
+    }
+    assert!(!get(endpoint, "/").await.body.contains("/goals"));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn launcher_banner_is_kept_until_cleared() {
     use libretrv_admin::Request;
     use libretrv_admin::results::ServerState;

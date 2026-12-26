@@ -191,6 +191,15 @@ features! {
     /// The part of the API's page that sends requests.
     ApiTry, "api_try", "Try the API",
         "The API's page sends requests and shows them in five programming languages.", [Need::Site, Need::Api];
+    /// What all players work toward together.
+    CommunityGoals, "community_goals", "Community goals",
+        "All players work toward a goal together, such as an amount of ore, and may get a gift when it is reached.", [];
+    /// Builds that players show and vote on.
+    Showcase, "showcase", "Build showcase",
+        "Players show their cornerstone or club world on the website and vote, in rounds that admins open.", [Need::Site];
+    /// What a player has of each collection, what it lacks and where that comes from.
+    CollectionTracker, "collection_tracker", "Collection tracker",
+        "Players see on the website what they have of each collection, what they lack and where it comes from.", [Need::Site];
 }
 
 impl Feature {
@@ -231,6 +240,14 @@ impl Feature {
                 "world.map_link",
                 "world.map_end",
             ],
+            Self::CommunityGoals => &["goals.list", "goals.save", "goals.delete"],
+            Self::Showcase => &[
+                "showcase.list",
+                "showcase.picture",
+                "showcase.open",
+                "showcase.close",
+                "showcase.decide",
+            ],
             Self::NameChange
             | Self::StreamOverlay
             | Self::LiveFeed
@@ -251,6 +268,7 @@ impl Feature {
             | Self::ClubPages
             | Self::MarketPage
             | Self::StatusPage
+            | Self::CollectionTracker
             | Self::DiscordBot => &[],
         }
     }

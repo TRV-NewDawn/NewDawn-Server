@@ -22,6 +22,7 @@ pub(crate) mod open;
 pub(crate) mod overlay;
 mod page;
 pub(crate) mod pages;
+pub(crate) use page::grouped;
 mod passkeys;
 pub(crate) mod proofs;
 pub(crate) mod session;
@@ -92,6 +93,10 @@ struct Web {
     /// Redeem codes tried, by account and by address.
     redeems: PerAddress<AccountId>,
     redeemers: PerAddress,
+    /// The showcase: builds sent, votes, and pictures opened.
+    builds: PerAddress,
+    votes: PerAddress,
+    pictures: PerAddress,
     passkeys: passkeys::Passkeys,
     hashing: Semaphore,
     api: api::Api,
@@ -111,6 +116,9 @@ pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
         app_requests: PerAddress::new(Duration::from_secs(3600), developer::ASKED_PER_HOUR),
         redeems: PerAddress::new(Duration::from_secs(3600), invites::TRIES_PER_HOUR),
         redeemers: PerAddress::new(Duration::from_secs(3600), invites::TRIES_PER_HOUR),
+        builds: PerAddress::new(Duration::from_secs(3600), open::showcase::SENT_PER_HOUR),
+        votes: PerAddress::new(Duration::from_secs(3600), open::showcase::VOTES_PER_HOUR),
+        pictures: PerAddress::new(Duration::from_secs(60), open::showcase::PICTURES_PER_MINUTE),
         passkeys: passkeys::Passkeys::new(),
         hashing: Semaphore::new(HASHING),
         api: api::Api::default(),
@@ -329,6 +337,10 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             if shared.feature_on(Feature::AppRequests) =>
         {
             developer::answer(shared, web, client, request).await
+        }
+        (Method::Post, path) if path.starts_with("/showcase/") => {
+            let done = open::showcase::act(shared, web, client, request).await;
+            done.unwrap_or_else(|| Response::text(404, "not found"))
         }
         (Method::Get, "/reset") => forgot::link(),
         (Method::Get, "/reset.js") => page::reset_script(),

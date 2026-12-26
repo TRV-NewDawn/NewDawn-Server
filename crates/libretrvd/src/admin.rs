@@ -52,6 +52,7 @@ mod auth;
 mod backups;
 mod bugs;
 mod features;
+mod goals;
 mod grants;
 mod history;
 mod links;
@@ -64,6 +65,7 @@ pub(crate) mod news;
 mod operations;
 mod renames;
 mod schedule;
+mod showcase;
 mod site;
 mod timeline;
 mod watch;
@@ -1710,6 +1712,14 @@ impl Backend {
             Request::WorldMapLinks => self.map_links().await,
             Request::WorldMapLink(params) => self.make_map_link(actor, params).await,
             Request::WorldMapEnd(params) => self.end_map_link(actor, params).await,
+            Request::GoalsList => self.goals().await,
+            Request::GoalsSave(params) => self.save_goal(actor, params).await,
+            Request::GoalsDelete(params) => self.delete_goal(actor, params).await,
+            Request::ShowcaseList(params) => self.showcase(params.round.map(admins::row_id)).await,
+            Request::ShowcasePicture(params) => self.showcase_picture(params.id).await,
+            Request::ShowcaseOpen(params) => self.open_showcase(actor, params).await,
+            Request::ShowcaseClose(params) => self.close_showcase(actor, params.id).await,
+            Request::ShowcaseDecide(params) => self.decide_showcase(actor, params).await,
             Request::WebhookList => self.webhooks(None).await,
             Request::WebhookSave(params) => self.save_webhook(actor, params).await,
             Request::WebhookSecret(params) => self.webhook_secret(actor, params).await,

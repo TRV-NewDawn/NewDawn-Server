@@ -16,6 +16,7 @@ doc = false
 
 [dependencies]
 libretrv-admin.workspace = true
+base64ct.workspace = true
 clap = { workspace = true, features = ["env"] }
 serde.workspace = true
 serde_json.workspace = true

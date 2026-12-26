@@ -102,6 +102,8 @@ const MIGRATIONS: &[Migration] = &[
     migration!(78, "0078_webhooks.sql"),
     migration!(79, "0079_world_map.sql"),
     migration!(80, "0080_stream_overlay.sql"),
+    migration!(81, "0081_goals.sql"),
+    migration!(82, "0082_showcase.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -241,6 +243,9 @@ mod tests {
                 "device_links",
                 "events",
                 "friends",
+                "goal_gifts",
+                "goal_parts",
+                "goals",
                 "import_staging",
                 "inventory",
                 "invite_links",
@@ -283,6 +288,10 @@ mod tests {
                 "schedule_runs",
                 "scheduled_tasks",
                 "server_settings",
+                "showcase_entries",
+                "showcase_pictures",
+                "showcase_rounds",
+                "showcase_votes",
                 "sign_up_counts",
                 "signal_reviews",
                 "signals",

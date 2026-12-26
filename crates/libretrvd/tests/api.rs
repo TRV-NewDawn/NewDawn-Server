@@ -69,6 +69,36 @@ async fn server(on: bool) -> Harness {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn community_goals_are_told_while_they_are_on() {
+    let harness = server(true).await;
+    let addr = harness.auth_addr();
+    let call = async |method: &str, params: Value| {
+        let request = libretrv_admin::Request::from_method_params(method, Some(params)).unwrap();
+        let answer: Result<Value, _> = harness.admin().await.call_as(&request).await;
+        answer.unwrap()
+    };
+    let goal =
+        json!({"title": "Zq", "counts": "ore", "target": 10, "ends": "2099-01-01T00:00:00Z"});
+    call("goals.save", goal).await;
+    let told = json(&get(addr, "/api/v1/goals").await);
+    let goal = &told["goals"][0];
+    assert_eq!(
+        (&goal["state"], &goal["percent"]),
+        (&json!("running"), &json!(0))
+    );
+    assert!(get(addr, "/api").await.body.contains("/api/v1/goals"));
+    let off = json!({"on": false, "features": ["community_goals"]});
+    call("feature.set", off).await;
+    assert_eq!(get(addr, "/api/v1/goals").await.status, 404);
+    for page in ["/api", "/api/v1/openapi.json"] {
+        assert!(
+            !get(addr, page).await.body.contains("/api/v1/goals"),
+            "{page}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_page_sends_requests_while_that_is_on() {
     let harness = server(true).await;
     let addr = harness.auth_addr();
@@ -982,6 +1012,28 @@ async fn each_part_is_switched_alone() {
     );
     let wrong = app.read("/api/v1/me/collections?kind=zq", &access).await;
     assert_eq!(wrong.status, 400);
+
+    let entries = "/api/v1/me/collections/entries";
+    let all = json(&app.read(entries, &access).await);
+    let first = &all["items"][0];
+    assert!(
+        first["have"].is_boolean() && first["sources"].is_array(),
+        "{all}"
+    );
+    let kind = first["kind"].as_str().unwrap();
+    let one = json(&app.read(&format!("{entries}?kind={kind}"), &access).await);
+    assert_eq!(one["items"][0], *first);
+    assert!(one["groups"][0]["total"].as_u64() > Some(0), "{one}");
+    assert!(get(endpoint, "/api").await.body.contains(entries));
+    let wrong = app.read(&format!("{entries}?from=zq"), &access).await;
+    assert_eq!(wrong.status, 400);
+    let page = json(&get(endpoint, "/api/v1/openapi.json").await);
+    assert!(page["paths"].get(entries).is_some());
+    let off = json!({"on": false, "features": ["collection_tracker"]});
+    let _: Value = admin(&harness, "feature.set", off).await;
+    assert_eq!(app.read(entries, &access).await.status, 404);
+    let page = json(&get(endpoint, "/api/v1/openapi.json").await);
+    assert!(page["paths"].get(entries).is_none());
 
     let off = json!({"on": false, "parts": ["inventory", "boards"]});
     let status: ApiStatus = admin(&harness, "api.set", off).await;

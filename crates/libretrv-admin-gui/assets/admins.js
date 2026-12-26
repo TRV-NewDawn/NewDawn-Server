@@ -63,7 +63,7 @@ function changes({ admins }) {
 const ASKS = {
   'account.delete': 'Delete the account of @', 'account.reset_profile': 'Reset the profile of @', 'account.restore': 'Restore a copy of the profile of @',
   'world.reset': 'Discard the block edits of @', 'world.regen': 'Make the ground of @ anew', 'club.purge': 'Purge a club for good',
-  'boards.clear': 'Clear a leaderboard', 'claims.grant_all': 'Send everyone a gift', 'account.reclaim_names': 'Free the unused names',
+  'boards.clear': 'Clear a leaderboard', 'claims.grant_all': 'Send everyone a gift', 'goals.save': 'Set a community goal with a gift', 'account.reclaim_names': 'Free the unused names',
 };
 
 function asked({ method, params }, all, rooms) {

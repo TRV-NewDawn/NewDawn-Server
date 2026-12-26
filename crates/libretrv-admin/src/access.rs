@@ -22,9 +22,13 @@ pub enum Role {
 /// What a moderator may do. It may read an account's record, the reports, the audit log and
 /// the trades (running and finished). It may read an account's item and currency flow and
 /// where a player is, on a world's map too. It may ban, mute, trade-block, kick and note an account, resolve a
-/// report, read and answer the bug reports, and read and review the signals.
-pub const MODERATOR_METHODS: [&str; 38] = [
+/// report, read and answer the bug reports, read and review the signals, and let the builds
+/// players send into the showcase or not.
+pub const MODERATOR_METHODS: [&str; 41] = [
     "world.map",
+    "showcase.list",
+    "showcase.picture",
+    "showcase.decide",
     "watch.links",
     "feature.list",
     "economy.watch",
@@ -122,6 +126,7 @@ pub fn needs_second(request: &Request) -> bool {
         | Request::ClubPurge(_)
         | Request::BoardsClear(_)
         | Request::ClaimsGrantAll(_) => true,
+        Request::GoalsSave(params) => params.gift.is_some(),
         Request::AccountReclaimNames(params) => params.apply,
         _ => false,
     }
@@ -129,11 +134,12 @@ pub fn needs_second(request: &Request) -> bool {
 
 /// What an event host may do: open events, talk to everyone, bring creatures, and move players to
 /// where it happens, and make and end the public links to a world's map. They give nothing. Of the schedule they save, pause and delete only what runs one of these.
-pub const EVENT_HOST_METHODS: [&str; 30] = [
+pub const EVENT_HOST_METHODS: [&str; 31] = [
     "world.map",
     "world.map_links",
     "world.map_link",
     "world.map_end",
+    "goals.list",
     "schedule.list",
     "schedule.save",
     "schedule.pause",
@@ -164,8 +170,11 @@ pub const EVENT_HOST_METHODS: [&str; 30] = [
 
 /// What one may do who only looks: nothing that changes anything, and nothing that shows mail
 /// addresses, internet addresses, logins or everything of an account at once.
-pub const READ_ONLY_METHODS: [&str; 53] = [
+pub const READ_ONLY_METHODS: [&str; 56] = [
     "world.map",
+    "showcase.list",
+    "showcase.picture",
+    "goals.list",
     "watch.links",
     "schedule.list",
     "economy.watch",

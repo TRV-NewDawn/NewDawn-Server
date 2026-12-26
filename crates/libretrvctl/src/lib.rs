@@ -11,6 +11,7 @@ use std::os::unix::fs::{OpenOptionsExt, PermissionsExt};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use base64ct::{Base64, Encoding as _};
 use clap::Parser;
 use libretrv_admin::results::{
     AccountSummary, ApplyReport, AuditEntry, ClubSummary, DetachedClub, ItemMatch, ItemMatches,
@@ -54,13 +55,14 @@ use cli::{
     AccountCommand, AdminCommand, AdventuresCommand, ApiCommand, AuditCommand, AuthCommand,
     BadgesCommand, BenchCommand, BoardsCommand, CaptchaCommand, ChallengeCommand, ClaimsCommand,
     ClubCommand, CollectionCommand, Command, CornerstoneCommand, CraftingCommand, DailyCommand,
-    DungeonCommand, FeatureCommand, GardenCommand, GearCommand, GemCommand, GoldenThreadCommand,
-    HookFormatArg, ImportCommand, IncludeArg, InviteCommand, ItemCommand, LevelCommand,
-    ListingStateArg, MailCommand, MarketCommand, MasteryCommand, MetricsCommand, MobCommand,
-    ModCommand, MuteChannelArg, OnOff, PuppetCommand, PvpCommand, RedeemCommand, RepeatArg,
-    RestedCommand, RoleArg, ScheduleCommand, SecurityArg, ServerCommand, SignupArg, StoreCommand,
-    TaskArg, TaskWhen, TelemetryCommand, TitlesCommand, TomeCommand, TradeCommand, WalletCommand,
-    WebhookCommand, WorldCommand, WriteCommand, XpCommand,
+    DungeonCommand, FeatureCommand, GardenCommand, GearCommand, GemCommand, GoalCommand,
+    GoldenThreadCommand, HookFormatArg, ImportCommand, IncludeArg, InviteCommand, ItemCommand,
+    LevelCommand, ListingStateArg, MailCommand, MarketCommand, MasteryCommand, MetricsCommand,
+    MobCommand, ModCommand, MuteChannelArg, OnOff, PuppetCommand, PvpCommand, RedeemCommand,
+    RepeatArg, RestedCommand, RoleArg, ScheduleCommand, SecurityArg, ServerCommand,
+    ShowcaseCommand, SignupArg, StoreCommand, TaskArg, TaskWhen, TelemetryCommand, TitlesCommand,
+    TomeCommand, TradeCommand, WalletCommand, WebhookCommand, WorldCommand, WriteCommand,
+    XpCommand,
 };
 
 /// Success.
@@ -156,6 +158,8 @@ enum Plan {
     },
     /// `auth ticket`: the request, and the file the ticket's text goes to.
     Ticket { request: Request, output: PathBuf },
+    /// `showcase picture`: the request, and the new file the picture goes to.
+    Picture { request: Request, output: PathBuf },
     /// `auth mail set` and `auth captcha set`: the request, its secret still to be read from the
     /// input.
     Secret { request: Request },
@@ -351,6 +355,19 @@ where
             )?;
             Ok(())
         }
+        Plan::Picture { request, output } => {
+            let value = call(&mut client, &request).await?;
+            let picture: libretrv_admin::showcase::ShowcasePicture =
+                serde_json::from_value(value).map_err(|error| Failure::Output(error.into()))?;
+            let png = Base64::decode_vec(&picture.png)
+                .map_err(|error| Failure::Output(io::Error::other(error.to_string())))?;
+            fs::File::create_new(&output)
+                .and_then(|mut file| file.write_all(&png))
+                .map_err(|error| Failure::File(output.clone(), error))?;
+            let shown = render::clean(&output.display().to_string());
+            writeln!(io.out, "picture of build {} written to {shown}", picture.id)?;
+            Ok(())
+        }
     }
 }
 
@@ -433,6 +450,66 @@ fn write_request(verb: WriteCommand) -> Request {
             account,
         })
     }
+}
+
+/// The request of a `showcase` verb.
+fn showcase_request(verb: ShowcaseCommand) -> Request {
+    use libretrv_admin::showcase::{
+        ShowcaseDecideParams, ShowcaseIdParams, ShowcaseListParams, ShowcaseOpenParams,
+    };
+    let decide = |id, reason: Option<String>| {
+        let show = reason.is_none();
+        Request::ShowcaseDecide(ShowcaseDecideParams { id, show, reason })
+    };
+    match verb {
+        ShowcaseCommand::List { round } => Request::ShowcaseList(ShowcaseListParams { round }),
+        ShowcaseCommand::Open {
+            title,
+            winners,
+            minutes,
+        } => Request::ShowcaseOpen(ShowcaseOpenParams {
+            title,
+            winners,
+            minutes,
+        }),
+        ShowcaseCommand::Close { id } => Request::ShowcaseClose(ShowcaseIdParams { id }),
+        ShowcaseCommand::Show { id } => decide(id, None),
+        ShowcaseCommand::Refuse { id, reason } => decide(id, Some(reason)),
+        ShowcaseCommand::Picture { id, .. } => Request::ShowcasePicture(ShowcaseIdParams { id }),
+    }
+}
+
+/// The request of a `goal` verb.
+fn goal_request(verb: GoalCommand) -> Result<Request, Failure> {
+    use libretrv_admin::goals::{GoalDeleteParams, GoalGift, GoalSaveParams};
+    let (id, goal) = match verb {
+        GoalCommand::List => return Ok(Request::GoalsList),
+        GoalCommand::Delete { id } => return Ok(Request::GoalsDelete(GoalDeleteParams { id })),
+        GoalCommand::Add { goal } => (None, goal),
+        GoalCommand::Edit { id, goal } => (Some(id), goal),
+    };
+    let items = goal.items.iter().map(|stack| stack_arg(stack));
+    let items = items.collect::<Result<Vec<_>, _>>()?;
+    if goal.everyone && items.is_empty() && goal.template.is_none() {
+        return Err(Failure::Usage("--everyone needs a gift".to_owned()));
+    }
+    let gift = (!items.is_empty() || goal.template.is_some()).then_some(GoalGift {
+        template: goal.template,
+        items,
+        text: goal.gift_text,
+        everyone: goal.everyone,
+    });
+    Ok(Request::GoalsSave(GoalSaveParams {
+        id,
+        title: goal.title,
+        text: goal.text,
+        counts: goal.counts,
+        target: goal.target,
+        starts: goal.starts,
+        ends: goal.ends,
+        least: goal.least,
+        gift,
+    }))
 }
 
 /// The request of a `schedule` verb.
@@ -1209,6 +1286,18 @@ fn plan(command: Command) -> Result<Plan, Failure> {
         Command::Feature(verb) => feature_request(verb),
         Command::Mail(verb) => write_request(verb),
         Command::Schedule(verb) => schedule_request(verb)?,
+        Command::Goal(verb) => goal_request(verb)?,
+        Command::Showcase(verb) => {
+            let output = match &verb {
+                ShowcaseCommand::Picture { file, .. } => Some(file.clone()),
+                _ => None,
+            };
+            let request = showcase_request(verb);
+            match output {
+                Some(output) => return Ok(Plan::Picture { request, output }),
+                None => request,
+            }
+        }
         Command::Webhook(verb) => match webhook_request(verb) {
             Request::WebhookSave(params) => {
                 let request = Request::WebhookSave(params);
@@ -2681,6 +2770,15 @@ fn print_result(
         | Request::WebhookSwitch(_)
         | Request::WebhookDelete(_) => show(out, err, value, render::webhooks),
         Request::WebhookTest(_) => show(out, err, value, render::webhook_tested),
+        Request::GoalsList | Request::GoalsSave(_) | Request::GoalsDelete(_) => {
+            show(out, err, value, render::goals)
+        }
+        Request::ShowcaseList(_)
+        | Request::ShowcaseOpen(_)
+        | Request::ShowcaseClose(_)
+        | Request::ShowcaseDecide(_) => show(out, err, value, render::showcase),
+        // `showcase picture` writes its file (Plan::Picture).
+        Request::ShowcasePicture(_) => print_json(out, value),
         Request::ScheduleList
         | Request::ScheduleSave(_)
         | Request::SchedulePause(_)

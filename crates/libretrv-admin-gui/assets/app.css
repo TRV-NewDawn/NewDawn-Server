@@ -474,3 +474,5 @@ dialog::backdrop { background: rgb(8 20 15 / .55); }
 .worldmap-legend, .tally { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; }
 .worldmap-legend li, .tally li { display: inline-flex; align-items: center; gap: 7px; }
 .tally svg { border-radius: 3px; background: #fbfcf8; }
+
+img.build { display: block; width: 100%; max-width: 480px; max-height: 480px; object-fit: contain; }

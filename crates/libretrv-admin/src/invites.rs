@@ -2,7 +2,7 @@
 
 use serde::{Deserialize, Serialize};
 
-use crate::operations::{GrantAllParams, Stack};
+use crate::operations::{Stack, check_gift};
 use crate::types::InvalidValue;
 
 /// The least and the most minutes a friend plays before the reward.
@@ -64,21 +64,11 @@ impl InviteRewardSetParams {
         let Some(reward) = &self.reward else {
             return Ok(());
         };
-        match (&reward.template, reward.items.is_empty()) {
-            (Some(_), false) | (None, true) => {
-                return Err(InvalidValue::new("a reward is a template or items"));
-            }
-            (Some(_), true) if reward.text.is_some() => {
-                return Err(InvalidValue::new("a template's claim keeps its own text"));
-            }
-            (None, false) => GrantAllParams {
-                items: reward.items.clone(),
-                text: None,
-                days: None,
-            }
-            .check()?,
-            (Some(_), true) => {}
-        }
+        check_gift(
+            reward.template.as_deref(),
+            &reward.items,
+            reward.text.as_deref(),
+        )?;
         if !INVITE_MINUTES.contains(&reward.minutes) {
             return Err(InvalidValue::new(format!(
                 "minutes must be {} to {}",

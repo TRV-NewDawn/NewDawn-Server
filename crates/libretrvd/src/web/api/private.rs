@@ -13,14 +13,21 @@ use serde_json::{Value, json};
 
 use super::{Api, PRIVATE_PER_MINUTE, busy, error, not_found, part_off, past, told, too_many};
 use crate::admin::{Backend, metrics_named};
+use crate::collection_tracker::Tracker;
+use crate::schedule::now_ms;
 use crate::server::Shared;
 use crate::web::form::Form;
+use crate::web::open::collections;
 use crate::web::page::rank_name;
+
+/// What each collection holds, had or lacked, with where it comes from.
+const ENTRIES: &[&str] = &["collections", "entries"];
 
 /// The scope of what `/api/v1/me` and `parts` read.
 fn scope_of(parts: &[&str]) -> Option<ApiScope> {
     match parts {
         [] => Some(ApiScope::Profile),
+        ENTRIES => Some(ApiScope::Collections),
         [part] => part
             .parse()
             .ok()
@@ -51,6 +58,9 @@ pub(super) async fn answer(
     };
     if !shared.api_part_on(ApiPart::Own(scope)) {
         return part_off();
+    }
+    if parts == ENTRIES && !crate::web::open::shown(shared, collections::HOME) {
+        return not_found();
     }
     own(shared, api, client, request, scope).await
 }
@@ -114,6 +124,12 @@ async fn given(
         return refuse(403, "insufficient_scope", &why, Some(scope));
     }
     let query = Form::parse(request.query.as_deref().unwrap_or_default().as_bytes());
+    if request.path.ends_with("/collections/entries") {
+        return match entries(shared, bearer.account, &query).await {
+            Ok(found) => Response::json(200, &found),
+            Err(refusal) => refusal,
+        };
+    }
     let kind = match query.get("kind").filter(|_| scope == ApiScope::Collections) {
         None => None,
         Some(kind) => match kind.parse::<CollectionKindName>() {
@@ -125,6 +141,53 @@ async fn given(
         Ok(value) => Response::json(200, &value),
         Err(_) => busy(),
     }
+}
+
+/// A page of the entries that `query` asks for, with how many of each group `account` has when it names one collection.
+async fn entries(
+    shared: &Arc<Shared>,
+    account: AccountId,
+    query: &Form,
+) -> Result<Value, Response> {
+    let wrong = |why: &str| error(400, "bad_request", why);
+    let book = Tracker::book(shared).await.ok_or_else(busy)?;
+    let filter = collections::filter_of(query, &book).map_err(|why| wrong(&why))?;
+    let page = match query.get("page") {
+        None => 1,
+        Some(typed) => (typed.parse::<usize>().ok().filter(|page| *page > 0))
+            .ok_or_else(|| wrong("page is a number from 1"))?,
+    };
+    let read = collections::read(shared, account, filter.kind).await;
+    let (book, held) = read.ok_or_else(busy)?;
+    let now = now_ms();
+    let rows = book.rows(&held, &filter, now);
+    let few = rows
+        .iter()
+        .skip((page - 1).saturating_mul(collections::PER_PAGE));
+    let items = few.take(collections::PER_PAGE).map(|row| {
+        json!({
+            "kind": row.kind.kind,
+            "key": row.entry.key,
+            "name": row.entry.name,
+            "group": collections::group_name(row.group()),
+            "have": row.have,
+            "sources": row.sources(now).collect::<Vec<_>>(),
+        })
+    });
+    let mut found = json!({
+        "page": page,
+        "per_page": collections::PER_PAGE,
+        "total": rows.len(),
+        "items": items.collect::<Vec<_>>(),
+    });
+    if let Some(kind) = filter.kind.and_then(|kind| book.kind(kind)) {
+        let groups = kind.groups.iter().zip(kind.counts(&held)).enumerate();
+        let groups = groups.map(|(at, (name, (owned, total)))| {
+            json!({"group": at, "name": collections::group_name(name), "owned": owned, "total": total})
+        });
+        found["groups"] = groups.collect();
+    }
+    Ok(found)
 }
 
 async fn read_scope(

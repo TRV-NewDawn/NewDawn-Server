@@ -1596,6 +1596,74 @@
         ]
       }
     },
+    "/api/v1/goals": {
+      "get": {
+        "summary": "What all players work toward together and how far they are, the newest first",
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Goals"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Something in the request is wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing, or this server has that part off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; wait as Retry-After says.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            }
+          },
+          "503": {
+            "description": "The server is busy; try again soon.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/live": {
       "get": {
         "summary": "The public events as they happen, as server-sent events",
@@ -2353,6 +2421,189 @@
               "type": "string"
             },
             "description": "One collection alone, such as mount; without recipes, badges and titles."
+          }
+        ]
+      }
+    },
+    "/api/v1/me/collections/entries": {
+      "get": {
+        "summary": "What each of your collections holds, whether you have it and where it comes from, 50 on a page",
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/collection_entries"
+                }
+              }
+            },
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            }
+          },
+          "400": {
+            "description": "Something in the request is wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "There is no token, or it does not work.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The player did not allow this scope.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing, or this server has that part off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; wait as Retry-After says.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            }
+          },
+          "503": {
+            "description": "The server is busy; try again soon.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "player": [
+              "collections"
+            ]
+          }
+        ],
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "required": false,
+            "description": "One collection.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "group",
+            "in": "query",
+            "required": false,
+            "description": "One group of that collection, by its number in groups.",
+            "schema": {
+              "type": "integer",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "name",
+            "in": "query",
+            "required": false,
+            "description": "Part of the name.",
+            "schema": {
+              "type": "string",
+              "maxLength": 60
+            }
+          },
+          {
+            "name": "have",
+            "in": "query",
+            "required": false,
+            "description": "Those you have, or those you lack.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "yes",
+                "no"
+              ]
+            }
+          },
+          {
+            "name": "from",
+            "in": "query",
+            "required": false,
+            "description": "Those that come from there.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "start",
+                "class",
+                "crafting",
+                "store",
+                "merchant",
+                "loot_box",
+                "gear",
+                "enemy",
+                "fishing",
+                "badge",
+                "mastery",
+                "unknown"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "in": "query",
+            "required": false,
+            "description": "From 1.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1
+            }
           }
         ]
       }
@@ -3903,6 +4154,90 @@
           }
         }
       },
+      "Goals": {
+        "type": "object",
+        "properties": {
+          "goals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "counts": {
+                  "type": "string",
+                  "description": "What is counted."
+                },
+                "unit": {
+                  "type": "string",
+                  "description": "That in words."
+                },
+                "target": {
+                  "type": "integer"
+                },
+                "counted": {
+                  "type": "integer"
+                },
+                "percent": {
+                  "type": "integer",
+                  "description": "How much is done, 0 to 100."
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "planned",
+                    "running",
+                    "reached",
+                    "ended"
+                  ]
+                },
+                "starts_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "ends_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "reached_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "players": {
+                  "type": "integer",
+                  "description": "How many took part."
+                },
+                "gift": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "participants",
+                    "everyone",
+                    null
+                  ],
+                  "description": "Who gets a gift when it is reached."
+                },
+                "least": {
+                  "type": "integer",
+                  "description": "What a player adds at least to have taken part."
+                }
+              }
+            }
+          }
+        }
+      },
       "NewsList": {
         "type": "object",
         "properties": {
@@ -4264,6 +4599,24 @@
                 },
                 "worn": {
                   "type": "boolean"
+                }
+              }
+            }
+          },
+          "collections": {
+            "type": "array",
+            "description": "How much of each collection the player has, when the server has its collection tracker on.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "owned": {
+                  "type": "integer"
+                },
+                "total": {
+                  "type": "integer"
                 }
               }
             }
@@ -5130,6 +5483,82 @@
                 },
                 "worn": {
                   "type": "boolean"
+                }
+              }
+            }
+          }
+        }
+      },
+      "collection_entries": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "integer"
+          },
+          "per_page": {
+            "type": "integer"
+          },
+          "total": {
+            "type": "integer"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "kind": {
+                  "type": "string"
+                },
+                "key": {
+                  "type": "string"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "group": {
+                  "type": "string"
+                },
+                "have": {
+                  "type": "boolean"
+                },
+                "sources": {
+                  "type": "array",
+                  "description": "Empty when the server knows none.",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "way": {
+                        "type": "string"
+                      },
+                      "name": {
+                        "type": [
+                          "string",
+                          "null"
+                        ]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "groups": {
+            "type": "array",
+            "description": "Only with kind.",
+            "items": {
+              "type": "object",
+              "properties": {
+                "group": {
+                  "type": "integer"
+                },
+                "name": {
+                  "type": "string"
+                },
+                "owned": {
+                  "type": "integer"
+                },
+                "total": {
+                  "type": "integer"
                 }
               }
             }

@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 use crate::Store;
 use crate::audit::{self, Actor, AuditRecord};
 use crate::error::Result;
+use crate::goals;
 use crate::ids::AccountId;
 use crate::profile::map_account_fk;
 use crate::ts::{self, Ts};
@@ -53,7 +54,7 @@ pub struct Score {
 }
 
 /// Whether account `a` may play at `?2`.
-const MAY_PLAY: &str = "a.allowed = 1
+pub(crate) const MAY_PLAY: &str = "a.allowed = 1
     AND NOT EXISTS (SELECT 1 FROM account_logins l WHERE l.account_id = a.id AND l.approved = 0)
     AND NOT EXISTS (SELECT 1 FROM sanctions b WHERE b.account_id = a.id AND b.kind = 'ban'
         AND b.lifted_at IS NULL AND (b.ends_at IS NULL OR b.ends_at > ?2))";
@@ -307,14 +308,32 @@ impl Metrics<'_> {
         Ok(())
     }
 
-    /// Writes each account's `(metric, value)` counters and its `scores` in one transaction; a
-    /// counter of 0 removes its row.
+    /// Sets `account`'s counter `metric` to `value` as an admin does: it counts to no goal.
+    pub fn put(&mut self, account: AccountId, metric: i64, value: i64) -> Result<()> {
+        self.write(&[(account, vec![(metric, value)])], &[], false)
+    }
+
+    /// Writes each account's `(metric, value)` counters and its `scores` in one transaction, their rise counted to the
+    /// goals that run ([`crate::goals`]); a counter of 0 removes its row.
     pub fn upsert(
         &mut self,
         rows: &[(AccountId, Vec<(i64, i64)>)],
         scores: &[(AccountId, Vec<Score>)],
     ) -> Result<()> {
+        self.write(rows, scores, true)
+    }
+
+    fn write(
+        &mut self,
+        rows: &[(AccountId, Vec<(i64, i64)>)],
+        scores: &[(AccountId, Vec<Score>)],
+        played: bool,
+    ) -> Result<()> {
         let tx = self.store.conn.transaction()?;
+        if played {
+            let now = ts::now().unix_timestamp_nanos() / 1_000_000;
+            goals::count(&tx, rows, i64::try_from(now).unwrap_or(i64::MAX))?;
+        }
         {
             let mut score = tx.prepare_cached(
                 "INSERT INTO board_scores (board, period_ends, account_id, score, at)

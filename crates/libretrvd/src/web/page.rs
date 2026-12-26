@@ -44,6 +44,10 @@ const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-sr
 const LANDING_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; \
      form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
+/// The same with the script that keeps the community goals current.
+const LANDING_GOALS_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; \
+     script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
+
 /// The policy of the sign-up form, whose script asks whether a name is free, and of the API's page while it can
 /// send requests.
 pub(super) const JOIN_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; \
@@ -280,6 +284,10 @@ pub(super) struct Landing<'a> {
     pub(super) today: i32,
     /// The links to the pages about the game (`open`).
     pub(super) open: &'a str,
+    /// The community goals that run (`open::goals::front`).
+    pub(super) goals: &'a str,
+    /// The winners of the last showcase (`open::showcase::front`).
+    pub(super) showcase: &'a str,
 }
 
 impl SignUps {
@@ -442,15 +450,19 @@ modpacks.</dd>"
         let at = escape(at.as_str());
         format!("<p><a href=\"{at}\">Source code of this server</a></p>")
     });
+    let script = match view.goals.is_empty() {
+        true => "",
+        false => super::open::GOALS_SCRIPT,
+    };
     let body = format!(
         "{HEAD}<title>{name}: a private Trove server</title>\
 <meta name=\"description\" content=\"An unofficial private server for Trove on PC.\">\
-<style>{}</style></head><body class=\"landing\">\
+<style>{}</style>{script}</head><body class=\"landing\">\
 <header class=\"board\"><div class=\"top\"><p class=\"brand\">{name}</p><a href=\"/signin\">Sign in</a></div>\
 {}<div class=\"pitch\"><div><h1>{name}</h1><p>An unofficial private server for Trove on PC.</p></div>\
 <div class=\"go\">{join}{}</div>\
 <p class=\"now{on}\"><span class=\"lamp\"></span>{playing}</p></div></header>\
-<main>{}<section id=\"start\"><h2>How to start</h2><ol class=\"steps\">\
+<main>{}{goals}{showcase}<section id=\"start\"><h2>How to start</h2><ol class=\"steps\">\
 <li><h3>Create an account</h3>{account}</li>{steps}</ol></section>\
 <section id=\"about\"><h2>What this is</h2>\
 <p>{name} is a server written from scratch that the Trove PC client can play on. It is still being \
@@ -468,8 +480,14 @@ is a trademark of its owner.</dd></dl></section></main>\
         view.open,
         source.unwrap_or_default(),
         page_links(&ups.pages),
+        goals = view.goals,
+        showcase = view.showcase,
     );
-    Response::new(200, "text/html; charset=utf-8", body).with_policy(LANDING_POLICY)
+    let policy = match script {
+        "" => LANDING_POLICY,
+        _ => LANDING_GOALS_POLICY,
+    };
+    Response::new(200, "text/html; charset=utf-8", body).with_policy(policy)
 }
 
 /// The page of a browser not signed in.
@@ -1217,9 +1235,13 @@ fn about(view: &Overview) -> String {
     let facts = facts
         .into_iter()
         .map(|(term, fact)| format!("<div><dt>{term}</dt><dd>{fact}</dd></div>"));
+    let collections = match view.has(Feature::CollectionTracker) {
+        true => "<p><a href=\"/collections\">Your collections</a></p>",
+        false => "",
+    };
     format!(
         "<section id=\"about\"><h2>Overview</h2><dl class=\"facts\">{}</dl>\
-<p class=\"hint\">Mastery Rank, credits and cubits are as the game last saved them.</p></section>",
+<p class=\"hint\">Mastery Rank, credits and cubits are as the game last saved them.</p>{collections}</section>",
         facts.collect::<String>()
     )
 }
@@ -2151,7 +2173,7 @@ pub(super) fn sanction(row: &SanctionRow) -> &'static str {
 }
 
 /// `n` with its thousands apart.
-pub(super) fn grouped(n: i64) -> String {
+pub(crate) fn grouped(n: i64) -> String {
     let digits = n.to_string();
     let mut out = String::new();
     for (at, digit) in digits.chars().enumerate() {

@@ -3,10 +3,13 @@
 
 mod boards;
 mod clubs;
+pub(super) mod collections;
 mod events;
+pub(super) mod goals;
 mod market;
 mod news;
 mod players;
+pub(super) mod showcase;
 mod status;
 mod winners;
 
@@ -27,7 +30,7 @@ use tokio::time::{Instant, MissedTickBehavior};
 use tracing::warn;
 
 use super::form::{Form, percent_encoded};
-use super::page::{HEAD, LINK_POLICY, SERVER, escape, grouped};
+use super::page::{HEAD, JOIN_POLICY, LINK_POLICY, SERVER, escape, grouped};
 use super::{Web, api};
 use crate::admin::Backend;
 use crate::server::Shared;
@@ -41,10 +44,12 @@ const FIRST: Duration = Duration::from_secs(60);
 
 const STYLE: &str = concat!(include_str!("../page.css"), include_str!("open.css"));
 
-/// The pages: the address each group starts at, its name, its switch, and the part of the API it shows. The news has none: it
-/// is linked once there is any.
-const PAGES: [(&str, &str, Feature, Option<ApiPart>); 8] = [
+/// The pages: the address each group starts at, its name, its switch, and the part of the API it shows. The news and the goals
+/// have none: they are linked once there are any.
+const PAGES: [(&str, &str, Feature, Option<ApiPart>); 11] = [
     ("/news", "News", Feature::News, None),
+    ("/goals", "Goals", Feature::CommunityGoals, None),
+    (showcase::HOME, "Showcase", Feature::Showcase, None),
     (
         "/events",
         "Events",
@@ -86,6 +91,12 @@ const PAGES: [(&str, &str, Feature, Option<ApiPart>); 8] = [
         "Status",
         Feature::StatusPage,
         Some(ApiPart::Status),
+    ),
+    (
+        collections::HOME,
+        "Collections",
+        Feature::CollectionTracker,
+        None,
     ),
 ];
 
@@ -136,6 +147,8 @@ fn keep(
         }
     });
 }
+
+pub(super) const GOALS_SCRIPT: &str = "<script src=\"/goals.js\" defer></script>";
 
 /// A page, its text already HTML.
 struct Page {
@@ -219,12 +232,20 @@ pub(super) async fn route(
         );
         return Some(script.with_cache(Cache::Day));
     }
+    if path == "/goals.js" && shown(shared, "/goals") {
+        let script = include_str!("goals.js");
+        let script = Response::new(200, "text/javascript; charset=utf-8", script);
+        return Some(script.with_cache(Cache::Day));
+    }
     if path == "/news.rss" && shown(shared, "/news") {
         let taken = web.pages.take(client, PER_MINUTE, Instant::now());
         return Some(match taken.passed {
             true => news::feed(shared),
             false => api::past(taken),
         });
+    }
+    if let Some(picture) = showcase::picture(shared, web, client, request).await {
+        return Some(picture);
     }
     let (home, ..) = PAGES.into_iter().find(|(home, ..)| {
         let rest = path.strip_prefix(home);
@@ -244,6 +265,14 @@ pub(super) async fn route(
         client,
         query: Form::parse(request.query.as_deref().unwrap_or_default().as_bytes()),
     };
+    if home == showcase::HOME {
+        let page = showcase::page(&ask, request, &path[home.len()..]).await;
+        return Some(page.unwrap_or_else(|refusal| refused(shared, home, &refusal)));
+    }
+    if home == collections::HOME {
+        let page = collections::page(&ask, request, &path[home.len()..]).await;
+        return Some(page.unwrap_or_else(|refusal| refused(shared, home, &refusal)));
+    }
     let parts: Vec<&str> = path.split('/').skip(1).collect();
     let page = match parts[..] {
         ["events"] => events::page(&ask).await,
@@ -255,6 +284,7 @@ pub(super) async fn route(
         ["clubs", id] => clubs::page(&ask, id).await,
         ["market"] => market::list(&ask).await,
         ["market", "item"] => market::page(&ask).await,
+        ["goals"] => Ok(goals::page(&ask)),
         ["news"] => news::list(&ask),
         ["news", id] => news::page(&ask, id),
         ["status"] => status::page(&ask).await,
@@ -266,8 +296,16 @@ pub(super) async fn route(
     Some(match page {
         Ok(page) => {
             let feed = home == "/news" && shared.auth.public_url.is_some();
-            let head = if feed { news::HEAD } else { "" };
-            document(head, &nav(shared, Some(home)), &page, 200)
+            let head = match home {
+                "/goals" => GOALS_SCRIPT,
+                _ if feed => news::HEAD,
+                _ => "",
+            };
+            let shown = document(head, &nav(shared, Some(home)), &page, 200);
+            match home {
+                "/goals" => shown.with_policy(JOIN_POLICY),
+                _ => shown,
+            }
         }
         Err(refusal) => refused(shared, home, &refusal),
     })
@@ -276,7 +314,15 @@ pub(super) async fn route(
 /// The links to the pages that are on, `here` marked; empty when none is.
 pub(super) fn nav(shared: &Shared, here: Option<&str>) -> String {
     let news = !shared.moderation.site().news.is_empty();
-    let on = |home: &str| shown(shared, home) && (home != "/news" || news);
+    let goals = !shared.goals.all().is_empty();
+    // A player's own page is linked where the player is signed in: on itself and on the account page.
+    let own = here == Some(collections::HOME);
+    let on = |home: &str| {
+        shown(shared, home)
+            && (home != "/news" || news)
+            && (home != "/goals" || goals)
+            && (home != collections::HOME || own)
+    };
     let pages = PAGES.into_iter().filter(|(home, ..)| on(home));
     links(pages.map(|(path, name, ..)| (path, name)), here)
 }
@@ -298,12 +344,25 @@ fn links<'a>(pages: impl Iterator<Item = (&'a str, &'a str)>, here: Option<&str>
 }
 
 fn document(head: &str, nav: &str, page: &Page, status: u16) -> Response {
+    framed(head, nav, page, status, "<a href=\"/signin\">Sign in</a>")
+}
+
+/// A page for one who may be signed in.
+fn personal(nav: &str, page: &Page, status: u16, signed_in: bool) -> Response {
+    let link = match signed_in {
+        true => "<a href=\"/\">Your account</a>",
+        false => "<a href=\"/signin\">Sign in</a>",
+    };
+    framed("", nav, page, status, link)
+}
+
+fn framed(head: &str, nav: &str, page: &Page, status: u16, link: &str) -> Response {
     let Page { title, lead, main } = page;
     let body = format!(
         "{HEAD}<title>{title}: {SERVER}</title><style>{STYLE}</style><script src=\"/times.js\" defer></script>{head}</head>\
 <body class=\"open\"><a class=\"skip\" href=\"#main\">Skip to the page</a>\
 <header class=\"board\"><div class=\"top\"><p class=\"brand\"><a href=\"/\">{SERVER}</a></p>\
-<a href=\"/signin\">Sign in</a></div><h1>{title}</h1><p>{lead}</p></header>{nav}\
+{link}</div><h1>{title}</h1><p>{lead}</p></header>{nav}\
 <main id=\"main\" tabindex=\"-1\">{main}</main></body></html>\n"
     );
     Response::new(status, "text/html; charset=utf-8", body).with_policy(LINK_POLICY)
@@ -384,6 +443,11 @@ fn name_or(row: &Value, key: &str) -> String {
 
 /// A key of the game's files as words: `fast_fishing`, `DAYS_BADGE` or `LunarLancer`.
 fn spoken(key: &str) -> String {
+    escape(&unfolded(key))
+}
+
+/// `key` in words, as plain text.
+fn unfolded(key: &str) -> String {
     let words = if key.contains('_') {
         key.replace('_', " ").to_lowercase()
     } else {
@@ -398,7 +462,7 @@ fn spoken(key: &str) -> String {
     };
     let mut chars = words.chars();
     let first = chars.next().map(|c| c.to_ascii_uppercase());
-    escape(&first.into_iter().chain(chars).collect::<String>())
+    first.into_iter().chain(chars).collect()
 }
 
 /// A whole number with its thousands apart; what is over a whole one is left out.

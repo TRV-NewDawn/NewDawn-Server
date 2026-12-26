@@ -41,6 +41,7 @@ body.open:not(:has(.jump)) .board { padding: 0 max(20px, calc((100% - 980px) / 2
 
 .find { grid-template-columns: minmax(0, 420px) auto; align-items: end; }
 .find .field:has(.hint) + button { align-self: center; }
+.sieve { grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr)); align-items: end; }
 .message { margin: 0; padding: 14px 16px; border-left: 4px solid var(--lamp); background: var(--panel); overflow-wrap: anywhere; }
 
 /* A price over the days; hovering a day tells it */

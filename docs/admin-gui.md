@@ -100,6 +100,8 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | Give | | One tab per kind: `inventory.grant`, `gear.grant`, `gem.grant`, `wallet.grant`, `store.grant`, `claims.grant`, `claims.grant_all`; `item.search` fills the item lists and `name.search` the other names (titles, badges, counters, kits, costumes and more); `gear.restat` shows what it would change before it does |
 | Worlds | List | `world.list`, `world.create` |
 | | Events | `challenge.show`, `challenge.start`, `challenge.stop` (the hourly challenge, in every world), `pvp.show`, `pvp.open` (a PvP match) |
+| | Goals | `goals.list`, `goals.save`, `goals.delete`: what all players work toward together, such as 10 million ore, from when until when, and the gift that those who took part, or every player, get in their Claims window when it is reached. A goal with a gift asks for a second admin where that is on |
+| | Showcase | `showcase.list`, `showcase.picture`, `showcase.open`, `showcase.close`, `showcase.decide`: the rounds in which players show a cornerstone or a club world on the website and vote, one vote per account that has played long enough. Admins open and close a round; admins and moderators look at each build with the picture the server drew of it, and show it to everyone or refuse it with a reason that its player reads |
 | | Leaderboards | `boards.show`, `boards.clear` |
 | One world | Summary | Who is there, `world.tp`, `world.assign`, `world.pvp`, `world.protection` |
 | | Map | `world.map`, `world.map_links`, `world.map_link`, `world.map_end`: the biomes, dungeons and players of an open world, drawn anew every few seconds, and the [public links](world-map.md) to it |

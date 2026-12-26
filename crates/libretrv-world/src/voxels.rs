@@ -25,7 +25,7 @@
 use std::collections::{BTreeMap, HashMap};
 
 use crate::block::{Block, BlockCatalog, BlockId, BlockKey};
-use crate::geom::volume_of;
+use crate::geom::{local_of_index, volume_of};
 
 /// The first four bytes of every blob.
 pub const MAGIC: [u8; 4] = *b"tvox";
@@ -64,6 +64,15 @@ pub struct VoxelSet {
     pub lot_words: bool,
     /// Voxels left out because their key names no entry of the current palette.
     pub unresolved: usize,
+}
+
+impl VoxelSet {
+    /// Its blocks, each with its place in the box.
+    pub fn blocks(&self) -> impl Iterator<Item = ([u32; 3], BlockId)> + '_ {
+        self.voxels
+            .iter()
+            .filter_map(|(index, block)| Some((local_of_index(*index, self.dims)?, block.id()?)))
+    }
 }
 
 /// Why a blob could not be encoded or decoded. Messages carry counts and indices only.

@@ -138,7 +138,7 @@ fn granted(
 /// What a stash draws from, each `KCollectionType` and key once, as the registry and the builder
 /// spell them. It draws the recipes of its groups when it draws recipes, and the collectables of
 /// its other kinds in the collection tables' groups of those names (`WorldContent::collections`).
-fn drawn_from(
+pub(crate) fn drawn_from(
     content: &WorldContent,
     players: &PlayerBuilder,
     def: &ItemDef,

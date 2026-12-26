@@ -439,6 +439,26 @@ impl AdminBackend for Fake {
                     }],
                 }))
             }
+            Request::ShowcaseList(_) | Request::ShowcaseDecide(_) => Ok(json!({
+                "rounds": [{
+                    "id": 2, "title": "Zq towers", "minutes": 300, "winners": 3, "opened": at(1_000_000_000),
+                    "shown": 0, "waiting": 0, "votes": 0,
+                }],
+                "round": 2,
+                "builds": [{
+                    "id": 7, "account": 5, "name": "Zq_Ann", "club": "Zq club", "title": "Zq castle", "state": "refused",
+                    "reason": "copied", "sent": at(1_000_000_000), "votes": 0,
+                }],
+            })),
+            Request::ShowcasePicture(_) => Ok(json!({"id": 7, "png": "enE="})),
+            Request::GoalsList | Request::GoalsSave(_) => Ok(json!({
+                "goals": [{
+                    "id": 1, "title": "Zq", "counts": "ore", "unit": "ore mined", "target": 100, "counted": 40,
+                    "state": "running", "starts": at(1_000_000_000), "ends": at(1_800_000_000), "least": 1,
+                    "players": 3, "gift": {"template": "tome_flux", "everyone": true}, "gifts": 0, "paid": false,
+                }],
+                "counts": [{"name": "ore", "unit": "ore mined"}],
+            })),
             Request::ScheduleList | Request::ScheduleSave(_) => Ok(json!({
                 "now": at(1_000_000_000),
                 "tasks": [{
@@ -1654,6 +1674,56 @@ async fn webhook_reads_its_address_from_the_input() {
     assert_eq!(made.url.as_ref().unwrap().0, address);
     assert_eq!(made.kinds, ["rare_drop", "server_up"]);
     assert_eq!((kept.id, &kept.url), (Some(1), &None));
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn showcase_decides_and_writes_a_picture() {
+    let h = Harness::start().await;
+    let refused = h.run(&["showcase", "refuse", "7", "copied"]).await;
+    assert_eq!(refused.code, EXIT_OK, "{}", refused.err);
+    for part in ["Zq towers", "club world of Zq club", "refused: copied"] {
+        assert!(refused.out.contains(part), "{}", refused.out);
+    }
+    assert_eq!(
+        h.run(&["showcase", "refuse", "7", " "]).await.code,
+        EXIT_USAGE
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("zq.png");
+    let write = ["showcase", "picture", "7", file.to_str().unwrap()];
+    assert_eq!(h.run(&write).await.code, EXIT_OK);
+    assert_eq!(std::fs::read(&file).unwrap(), b"zq");
+    assert_ne!(h.run(&write).await.code, EXIT_OK, "a file is not replaced");
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn goal_sets_what_all_players_work_toward() {
+    let h = Harness::start().await;
+    let add = [
+        "goal", "add", "Zq", "--counts", "ore", "--target", "100", "--ends",
+    ];
+    let with = |more: &[&'static str]| [&add[..], more].concat();
+    let end = "2027-01-15T18:00:00Z";
+    let added = h
+        .run(&with(&[end, "--item", "item/zq:3", "--everyone"]))
+        .await;
+    assert_eq!(added.code, EXIT_OK, "{}", added.err);
+    assert!(added.out.contains("tome_flux for everyone") && added.out.contains("ore mined"));
+    for refused in [
+        with(&["tomorrow"]),
+        with(&[end, "--everyone"]),
+        with(&[end, "--least", "101"]),
+    ] {
+        assert_eq!(h.run(&refused).await.code, EXIT_USAGE, "{refused:?}");
+    }
+    let seen = h.seen();
+    let [Request::GoalsSave(goal)] = seen.as_slice() else {
+        panic!("unexpected requests {seen:?}");
+    };
+    let gift = goal.gift.as_ref().unwrap();
+    assert_eq!((gift.items[0].count, gift.everyone), (3, true));
     h.stop().await;
 }
 

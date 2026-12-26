@@ -451,7 +451,7 @@ impl Row {
     }
 
     /// The tables it may draw from in turn: its `table`, and its vault's `otherwise`.
-    fn tables(&self) -> impl Iterator<Item = &String> {
+    pub fn tables(&self) -> impl Iterator<Item = &String> {
         let otherwise = self.gear.as_ref().and_then(|gear| gear.otherwise.as_ref());
         self.table.iter().chain(otherwise)
     }

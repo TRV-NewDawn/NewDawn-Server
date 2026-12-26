@@ -12,7 +12,7 @@ use crate::server::Shared;
 use crate::web::page::{self, escape};
 
 /// What anyone may read.
-const PUBLIC: [(&str, &str); 23] = [
+const PUBLIC: [(&str, &str); 24] = [
     (
         "/api/v1/status",
         "The server's name, build and players online",
@@ -85,6 +85,10 @@ const PUBLIC: [(&str, &str); 23] = [
     ),
     ("/api/v1/news/{id}", "One of those with its whole text"),
     (
+        "/api/v1/goals",
+        "What all players work toward together and how far they are, the newest first",
+    ),
+    (
         live::PATH,
         "Rare drops, contests won and the server's state as they happen, as server-sent events; takes kinds",
     ),
@@ -98,6 +102,9 @@ const USAGE: &str = "/api/v1/app/usage";
 /// Where the server's own bot reads what happened; the page does not tell of it, as no other app may.
 #[cfg(test)]
 const FEED: &str = "/api/v1/app/events";
+
+/// What each collection holds, for the scope of the collections.
+const ENTRIES: &str = "/api/v1/me/collections/entries";
 
 /// The address that `scope` reads.
 fn address(scope: ApiScope) -> String {
@@ -151,9 +158,16 @@ fn on(shared: &Shared, path: &str) -> bool {
         ApiPart::Own(ApiScope::Openid) => {
             [openid::CONFIG, openid::KEYS, openid::USERINFO].contains(&path)
         }
+        ApiPart::Own(ApiScope::Collections) => path.starts_with("/api/v1/me/collections"),
         ApiPart::Own(scope) => path == address(scope),
     };
     if path.starts_with("/api/v1/news") && !crate::web::open::shown(shared, "/news") {
+        return false;
+    }
+    if path == "/api/v1/goals" && !crate::web::open::shown(shared, "/goals") {
+        return false;
+    }
+    if path == ENTRIES && !crate::web::open::shown(shared, crate::web::open::collections::HOME) {
         return false;
     }
     if path == live::PATH && !live::on(shared) {
@@ -169,12 +183,20 @@ pub(super) fn page(shared: &Shared) -> Response {
     let rows = public().map(|(path, what)| {
         format!("<tr><td data-label=\"Address\"><code>{path}</code></td><td data-label=\"What\">{what}</td></tr>")
     });
-    let scopes = shared.api_scopes().into_iter().map(|scope| {
+    let scopes = shared.api_scopes();
+    let entries = scopes.iter().find(|scope| **scope == ApiScope::Collections);
+    let entries = entries.filter(|_| on(shared, ENTRIES)).map(|scope| {
+        let what = "What each collection holds, whether the player has it and where it comes from";
+        (*scope, ENTRIES.to_owned(), what)
+    });
+    let scopes = scopes
+        .iter()
+        .map(|scope| (*scope, address(*scope), scope.text()));
+    let scopes = scopes.chain(entries).map(|(scope, address, what)| {
         format!(
             "<tr><td data-label=\"Scope\"><code>{scope}</code></td>\
-<td data-label=\"Address\"><code>{}</code></td><td data-label=\"What\">{}</td></tr>",
-            address(scope),
-            escape(scope.text()),
+<td data-label=\"Address\"><code>{address}</code></td><td data-label=\"What\">{}</td></tr>",
+            escape(what),
         )
     });
     let sign_in = match openid::on(shared) {
@@ -262,6 +284,7 @@ mod tests {
                 REVOKE,
                 METADATA,
                 USAGE,
+                ENTRIES,
                 FEED,
                 DEVICE,
                 device::START,

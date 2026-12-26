@@ -678,6 +678,25 @@ impl WorldHost {
         Ok(given)
     }
 
+    /// The gift of the community goal numbered `goal` for `account`, once; whether it had it not
+    /// ([`libretrv_store::goals::Goals::give`]).
+    pub(crate) fn give_goal(
+        &mut self,
+        store: &mut Store,
+        goal: i64,
+        account: AccountId,
+        gift: &Gift,
+    ) -> Result<bool, GiftRefusal> {
+        let now = self.registry.wall_ms(Instant::now());
+        let mut row = self.gift_claim(gift, now)?;
+        let Some(seq) = store.goals().give(goal, account, &row, now)? else {
+            return Ok(false);
+        };
+        row.seq = seq;
+        self.tell_new_claim(account, &row);
+        Ok(true)
+    }
+
     fn redeem(
         &mut self,
         store: &mut Store,

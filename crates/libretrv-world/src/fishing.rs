@@ -390,6 +390,52 @@ impl FishingData {
         !waits
     }
 
+    /// The fish of `book` that some cast or pool can give, each with the liquids it comes from.
+    #[must_use]
+    pub fn caught(&self, book: &FishingBook) -> BTreeMap<String, BTreeSet<String>> {
+        let mut caught: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        let mut put = |path: &str, liquid: &str| {
+            let liquids = caught.entry(path.to_owned()).or_default();
+            liquids.insert(liquid.to_owned());
+        };
+        let rods = || std::iter::once(None).chain(self.rods.values().map(Some));
+        for (liquid, paths) in &book.open {
+            let rows = self.rares.get(liquid);
+            for path in paths {
+                let Some(fish) = book.fish(path) else {
+                    continue;
+                };
+                let drawn = rods().any(|rod| {
+                    let row = |row: &RareRow| {
+                        let opened =
+                            row.rod.is_none() || row.rod.as_ref() == rod.map(|rod| &rod.tag);
+                        opened
+                            && row
+                                .fish
+                                .iter()
+                                .any(|name| *path == format!("item/fish/{name}"))
+                    };
+                    let rare = fish.rarity == item_rarity::RARE;
+                    self.drawable(path, fish, rod, false)
+                        && (!rare || rows.is_none_or(|rows| rows.iter().any(row)))
+                });
+                if drawn {
+                    put(path, liquid);
+                }
+            }
+        }
+        for (liquid, paths) in book.pooled.iter().chain(&book.open) {
+            let pool = format!("pool_{liquid}");
+            for path in paths {
+                let held = book.fish(path).filter(|fish| fish.tags.contains(&pool));
+                if held.is_some_and(|fish| rods().any(|rod| self.drawable(path, fish, rod, true))) {
+                    put(path, liquid);
+                }
+            }
+        }
+        caught
+    }
+
     /// The open-liquid rares of `liquid` for a cast opening `rod` at `place` and `height`: the fish
     /// of the first row that holds and names one `drawn` holds; `None`, every rare,
     /// when the data has no row for the liquid.
