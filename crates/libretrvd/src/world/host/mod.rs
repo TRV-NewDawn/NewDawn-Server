@@ -2676,6 +2676,13 @@ impl WorldHost {
         direct.extend(self.route(baited, Some(join.session)));
         let velocities = self.velocities_for(join.session, join.world);
         direct.extend(velocities.into_iter().map(Direct::Message));
+        // The tombstones of the dead among them, which it may revive.
+        match self.registry.show_tombstones(join.session) {
+            Ok(shown) => direct.extend(self.route(shown, Some(join.session))),
+            Err(error) => {
+                debug!(session = %join.session, %error, "no tombstones shown at the join")
+            }
+        }
         // The placed objects in the columns it holds, after the players present.
         match self.registry.show_objects(join.session) {
             Ok(shown) => direct.extend(self.route(shown, Some(join.session))),
@@ -4536,6 +4543,11 @@ impl WorldHost {
     #[cfg(test)]
     pub(crate) fn set_transform_period(&mut self, period: std::time::Duration) {
         self.transform_period = period;
+    }
+
+    /// Whether feet at `at` stand on a block of `session`'s world.
+    pub(crate) fn stands_at(&self, session: SessionId, at: [f32; 3]) -> bool {
+        self.registry.stands_at(session, at)
     }
 
     /// The client of `session` has loaded its world (its first `MovementUpdate`,

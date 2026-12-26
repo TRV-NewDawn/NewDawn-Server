@@ -1197,6 +1197,17 @@ impl Parts {
     }
 }
 
+/// 0x1DE with no conditions, for a stand-in's spawn over its prefab's own
+/// ([`HubEntry::with_requirements_open`]).
+pub(crate) fn no_requirements() -> Vec<u8> {
+    let mut open = libretrv_entity::Body::new(INTERACTION_REQUIREMENT_COMPONENT)
+        .expect("0x1DE is in the schema");
+    (open.set(0, Val::List(Vec::new())))
+        .and_then(|open| open.set(1, Val::List(Vec::new())))
+        .expect("0x1DE's conditions are object arrays");
+    open.encode()
+}
+
 impl HubEntry {
     /// Builds the hub entry from the shared entry file `file` (`trv-world-entry/2`, read by
     /// [`CapturedEntryContent`]), with players built by `players`. With `starter` (a wire number),
@@ -1822,12 +1833,7 @@ impl HubEntry {
     /// stand-in's (data/golden_thread.yaml `stand_ins`). Also how many it opened.
     #[must_use]
     pub fn with_requirements_open(&self, prefab: &str) -> (Self, usize) {
-        let mut open = libretrv_entity::Body::new(INTERACTION_REQUIREMENT_COMPONENT)
-            .expect("0x1DE is in the schema");
-        (open.set(0, Val::List(Vec::new())))
-            .and_then(|open| open.set(1, Val::List(Vec::new())))
-            .expect("0x1DE's conditions are object arrays");
-        let open = open.encode();
+        let open = no_requirements();
         let mut entry = self.clone();
         let mut opened = 0;
         let inside =
@@ -2562,12 +2568,6 @@ impl HubEntry {
         let loaded = messages
             .iter()
             .position(|message| message.type_id == wire::WorldLocalPlayerLoaded::TYPE_ID);
-        // None in a tutorial world, so that the Welcome screen first opens in the hub, nor
-        // in the Drowned World.
-        if let (Some(_), Some(at), true) = (entry.weekday, loaded, entry.welcome) {
-            let bonus = crate::protocol::login_bonus(entry.entity_id);
-            messages.insert(at + 1, bonus);
-        }
         // The respawn gate open, right after it (every entry of the four captures).
         if let Some(at) = loaded {
             let gate = crate::protocol::respawn_gate_open(entry.entity_id);
@@ -3419,23 +3419,26 @@ mod tests {
         assert_eq!(loaded[7].field(0).unwrap().value, RawValue::Varint(1));
     }
 
-    /// An entry with a weekday opens the Welcome screen with `OnLoginBonus` after the own line,
-    /// but not in a tutorial world (none at the tutorial's entry).
+    /// The entry leaves the `OnLoginBonus` to the client's first movement (`world::game`), and a
+    /// tutorial world has none at all.
     #[test]
-    fn tutorial_entry_skips_welcome() {
+    fn entry_leaves_welcome_for_later() {
         let hub = HubEntry::synthetic(None).unwrap();
-        let welcomes = |kind| {
+        let kinds = [
+            (WorldKind::Hub, true),
+            (WorldKind::Adventure, true),
+            (WorldKind::Tutorial, false),
+        ];
+        for (kind, welcome) in kinds {
             let mut at = EntryContext::new(1, "w", kind, 1, GLYPH, OWN, [0; 3]);
             at.weekday = Some(2);
+            assert_eq!(at.welcome, welcome);
             let loaded = hub.player_loaded_messages(&at);
-            loaded.iter().any(|message| {
+            assert!(!loaded.iter().any(|message| {
                 wire::WorldNetEvent::from_raw(message)
                     .is_ok_and(|event| event.event_name == "OnLoginBonus")
-            })
-        };
-        assert!(welcomes(WorldKind::Hub));
-        assert!(welcomes(WorldKind::Adventure));
-        assert!(!welcomes(WorldKind::Tutorial));
+            }));
+        }
     }
 
     #[test]

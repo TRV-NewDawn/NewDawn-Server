@@ -464,7 +464,7 @@ impl Player {
 /// A dead player's death ([`crate::combat`]): when it died, whether its respawn is allowed and
 /// whether its gate was sent as closed until then. It also records whether a tick's effects part
 /// has ended what it held, and whether it asked to respawn before that ([`Instance::respawn`]).
-/// Last, the tombstone it left, with the players who were sent it.
+/// Last, the tombstone it left, with the players who were sent it, and who killed it.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Death {
     pub(crate) at: Instant,
@@ -473,6 +473,7 @@ pub(crate) struct Death {
     pub(crate) ended: bool,
     pub(crate) asked: bool,
     pub(crate) tombstone: Option<(crate::Tombstone, Vec<SessionId>)>,
+    pub(crate) killer: EntityId,
 }
 
 impl Death {
@@ -485,6 +486,7 @@ impl Death {
             ended: false,
             asked: false,
             tombstone: None,
+            killer: crate::effects::NO_CASTER,
         }
     }
 }
@@ -1445,13 +1447,30 @@ impl Instance {
         }
         // A cave's restores to come (crate::geode::clouds, crate::converters).
         let scheduled = self.scheduled_in(origin);
-        let encoded = terrain.encode_column_with(origin, open, baked, (&bodies, &scheduled));
+        let beside = self.edits_beside(origin);
+        let encoded =
+            terrain.encode_column_with(origin, open, baked, (&bodies, &scheduled), &beside);
         Some(encoded.map(|mut column| {
             if let Some(plot) = lot {
                 (column.owner, column.apply_owner) = (Some(plot.id.0), true);
             }
             column
         }))
+    }
+
+    /// The cells the players built in the columns beside the one at `origin`, which its light
+    /// takes in: each column's place about it and its cells ([`Instance::baked_cells`]).
+    fn edits_beside(&self, origin: [i32; 2]) -> Vec<(usize, Vec<(u32, Cell)>)> {
+        let near = (0..9).filter(|&i| i != 4).filter_map(|i| {
+            // Below 9.
+            let [x, z] = [i as i32 % 3 - 1, i as i32 / 3 - 1];
+            let at = [origin[0] + x * COLUMN_EDGE, origin[1] + z * COLUMN_EDGE];
+            let built = (self.plots.at(BlockPos::new(at[0], 0, at[1])))
+                .is_some_and(|plot| plot.cornerstone.is_some())
+                || !self.edits.positions_in_column(at).is_empty();
+            built.then(|| (i, self.baked_cells(at, true)))
+        });
+        near.collect()
     }
 
     /// The cells of the positions inside the column at `origin` that the world's edits hold, when
@@ -2766,6 +2785,28 @@ impl Instance {
             events.extend(Outgoing::each(shown, &event));
         }
         (object, events)
+    }
+
+    /// The record of the station at `pos` ([`crate::pads::Station`]) naming its object when `open`,
+    /// else as its kit holds it, for every player present that holds its column and in the columns
+    /// sent after.
+    pub(crate) fn show_station(&mut self, pos: BlockPos, open: bool) -> Vec<Outgoing> {
+        let Some(station) = self.pads().and_then(|pads| pads.station(pos)).cloned() else {
+            return Vec::new();
+        };
+        let id = self.object_cells.get(&pos).copied();
+        let record = match id.and_then(|id| self.objects.get_mut(&id)) {
+            Some(object) if open => {
+                let entity = *object.entity.get_or_insert_with(|| self.sim.ids.next());
+                station.open_record(entity)
+            }
+            _ => None,
+        };
+        let record = record.unwrap_or(station.record);
+        self.set_bodies.set(pos, record.into());
+        let shown = (self.sessions()).filter(|&session| self.has_column(session, pos));
+        let event = WorldEvent::PlantsChanged(vec![(pos, None)]);
+        Outgoing::each(shown, &event).collect()
     }
 
     /// Sets `bits` in the cell the placed object on `pos` shows, for every player present that
@@ -5773,6 +5814,30 @@ impl Instance {
             }
         }
         waits
+    }
+
+    /// The tombstones of the players dead now for `session`'s player, who came after their deaths
+    /// ([`WorldEvent::TombstoneShown`]): it is among those told of them from here on.
+    pub(crate) fn show_tombstones(&mut self, session: SessionId) -> Vec<Outgoing> {
+        let mut shown = Vec::new();
+        for player in self.sim.players.values_mut() {
+            let victim = player.entity;
+            let Some(death) = player.death.as_mut() else {
+                continue;
+            };
+            if let Some((tombstone, told)) = &mut death.tombstone
+                && !told.contains(&session)
+            {
+                told.push(session);
+                let event = WorldEvent::TombstoneShown {
+                    victim,
+                    killer: death.killer,
+                    tombstone: *tombstone,
+                };
+                shown.push(Outgoing::new(session, event));
+            }
+        }
+        shown
     }
 
     /// Returns the removal of `tombstone`, of `session`'s player, for the players who were sent it

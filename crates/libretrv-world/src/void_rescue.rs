@@ -6,7 +6,6 @@ use std::time::Instant;
 use serde::Deserialize;
 use tracing::debug;
 
-use crate::adventure::sky::AIR_CURRENT;
 use crate::block_kinds;
 use crate::converters::MINIGAME_WORLD_TYPE;
 use crate::events::{Outgoing, SessionId, WorldEvent};
@@ -209,7 +208,7 @@ impl Instance {
     }
 
     /// Whether feet at `at` stand on a block.
-    fn stands_at(&self, at: Position) -> bool {
+    pub(crate) fn stands_at(&self, at: Position) -> bool {
         let slack = self.content().data.tuning().void.stand_slack;
         let Some(feet) = at.block().filter(|_| at.y - at.y.floor() <= slack) else {
             return false;
@@ -217,7 +216,7 @@ impl Instance {
         let open = self.is_open();
         let collides = |pos| {
             self.cell_at(pos, open)
-                .is_some_and(|cell| block_kinds::collides(cell.kind) && cell.kind != AIR_CURRENT)
+                .is_some_and(|cell| block_kinds::collides(cell.kind))
         };
         collides(BlockPos::new(feet.x, feet.y - 1, feet.z)) && !collides(feet)
     }

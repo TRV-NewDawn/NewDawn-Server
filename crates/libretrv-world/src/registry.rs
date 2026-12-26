@@ -4168,6 +4168,20 @@ impl Registry {
         Ok(instance.show_mobs(session, now))
     }
 
+    /// Whether feet at `at` stand on a block of the world of `session`'s player.
+    #[must_use]
+    pub fn stands_at(&self, session: SessionId, [x, y, z]: [f32; 3]) -> bool {
+        let at = crate::geom::Position::new(x, y, z);
+        let located = self.located(session);
+        located.is_ok_and(|(_, instance)| instance.stands_at(at))
+    }
+
+    /// The tombstones standing in the world of `session`'s player as a newcomer is shown them
+    /// ([`crate::WorldEvent::TombstoneShown`]), which its reviver aims at.
+    pub fn show_tombstones(&mut self, session: SessionId) -> Result<Vec<Outgoing>, WorldError> {
+        Ok(self.located_mut(session)?.show_tombstones(session))
+    }
+
     /// Takes every spawned mob of the world of `session`'s player away (trvd: `!despawn`), the
     /// dead ones not yet gone among them, and tells every player of it where each was at `now`
     /// ([`crate::WorldEvent::MobRemoved`]).
@@ -5014,7 +5028,18 @@ impl Registry {
                 return Vec::new();
             }
         }
-        self.swap_object(store, world, cell, open)
+        let mut events = self.swap_object(store, world, cell, open);
+        events.extend(self.show_station(world, cell, true));
+        events
+    }
+
+    /// The record of the station at `cell` of `world`, naming its object when `open`, for its
+    /// players now and those to come.
+    fn show_station(&mut self, world: WorldId, cell: BlockPos, open: bool) -> Vec<Outgoing> {
+        let instance = self.instances.get_mut(&world);
+        instance
+            .map(|instance| instance.show_station(cell, open))
+            .unwrap_or_default()
     }
 
     /// The run's world the open portal at `cell` of `session`'s world takes `account` into, and
@@ -5067,6 +5092,7 @@ impl Registry {
             };
             info!(world = %world, floor = portal.floor, "a Shadow Tower station closes, its run ended");
             events.extend(self.swap_object(store, world, cell, &portal.closed));
+            events.extend(self.show_station(world, cell, false));
         }
         events
     }

@@ -1323,10 +1323,7 @@ async fn net_event(
             crafting_event(player, entry, &event, &name).await;
             Ok(())
         }
-        forge
-            if event.event_constant == Some(net_event::FORGE_COMPONENT_ID)
-                && net_event::FORGE_EVENTS.contains(&forge) =>
-        {
+        forge if net_event::is_forge(forge, event.event_constant) => {
             forge_event(player, entry, &event, &name).await;
             Ok(())
         }
@@ -1849,9 +1846,27 @@ async fn movement(
         {
             trace!("the world host is gone; the load not told");
         }
+        // Not with the entry: the client marks the Welcome screen as shown and then closes every
+        // window as it leaves its loading screen (103-475 `0x140281ed0`, `0x140466c60`). None in a
+        // tutorial world, so that it first opens in the hub, nor in the Drowned World.
+        if player.context.welcome {
+            conn.send(&protocol::login_bonus(player.entity.0)).await?;
+        }
     }
     let cave = player.instance.world.kind == libretrv_store::WorldKind::GeodeCave;
-    if let Some(answer) = entry.actions.landed(player.entity.0, update.velocity, cave) {
+    let mut answer = entry.actions.landed(player.entity.0, update.velocity, cave);
+    // A dragon flown level stands still on the vertical too: the ground under it tells.
+    if update.velocity[1] == 0.0 && entry.actions.glides_off_mount() {
+        let (session, at) = (player.session, update.position);
+        let stands = move |_: &mut _, world: &mut crate::world::host::WorldHost| {
+            world.stands_at(session, at)
+        };
+        if player.instance.host.call_world(stands).await == Ok(true) {
+            let down = entry.actions.touched_down(player.entity.0);
+            answer.get_or_insert_default().extend(down);
+        }
+    }
+    if let Some(answer) = answer {
         let own = entry
             .actions
             .carry_out(
