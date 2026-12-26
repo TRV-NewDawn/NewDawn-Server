@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use libretrv_discord::alerts::Alerts;
+use libretrv_discord::arrivals::Arrivals;
 use libretrv_discord::commands::Commands;
 use libretrv_discord::config::Config;
 use libretrv_discord::discord::Discord;
@@ -114,7 +115,7 @@ fn serve(stream: TcpStream, asked: &Mutex<Vec<Asked>>, answers: &Mutex<Arc<Answe
     let request = Asked {
         line: line.trim().trim_end_matches(" HTTP/1.1").to_owned(),
         headers,
-        body: String::from_utf8(body).unwrap(),
+        body: String::from_utf8_lossy(&body).into_owned(),
     };
     asked.lock().unwrap().push(request.clone());
     let answers = Arc::clone(&answers.lock().unwrap());
@@ -154,6 +155,7 @@ fn bot(discord: &StandIn, trove: &StandIn, roles: Value) -> Bot {
             "token_file": file("token"),
             "page": "https://trv.example.org",
             "api": discord.address,
+            "pictures": discord.address,
         },
         "trove": {"address": trove.address, "app": "zqbot", "secret_file": file("secret")},
         "state": file("state.json"),
@@ -699,7 +701,7 @@ fn the_gateway_beats_resumes_and_stops_at_a_refused_token() {
         while socket.read().is_ok() {}
     });
     assert!(matches!(
-        gateway::run(&bot.discord, &bot.commands, None),
+        gateway::run(&bot.discord, &bot.commands, gateway::Watch::default()),
         Fatal::Token
     ));
     server.join().unwrap();
@@ -870,6 +872,53 @@ fn joins(user: u64, second: u64) -> Value {
         "guild_id": "20", "joined_at": format!("2026-01-01T00:00:{second:02}.250000+00:00"),
         "user": {"id": user.to_string(), "username": "zq_new"},
     })
+}
+
+#[test]
+fn who_arrives_is_told_with_a_picture_and_bots_are_not() {
+    let discord = StandIn::start(|asked| {
+        if asked.line == "GET /guilds/20?with_counts=true" {
+            return (
+                200,
+                json!({"id": "20", "name": "Zq *Server*", "approximate_member_count": 19}),
+            );
+        }
+        if asked.line == "GET /users/78" {
+            return (200, json!({"id": "78", "username": "zq_shown"}));
+        }
+        server(asked)
+    });
+    let trove = StandIn::start(nothing);
+    let bot = bot(&discord, &trove, json!({}));
+    let arrivals = || {
+        let config = json!({"channel": "55", "text": "{user} came to {server}."});
+        let config = serde_json::from_value(config).unwrap();
+        Arrivals::new(Arc::clone(&bot.discord), config)
+    };
+    let door = arrivals().open();
+    let mut robot = joins(76, 0);
+    robot["user"]["bot"] = json!(true);
+    door.see("GUILD_MEMBER_ADD", &robot);
+    let mut elsewhere = joins(75, 0);
+    elsewhere["guild_id"] = json!("21");
+    door.see("GUILD_MEMBER_ADD", &elsewhere);
+    let mut new = joins(USER, 1);
+    new["user"]["avatar"] = json!("a_zq");
+    door.see("GUILD_MEMBER_ADD", &new);
+    let told = discord.wait_for("POST /channels/55/messages");
+    assert!(told.headers["content-type"].starts_with("multipart/form-data; boundary="));
+    assert!(
+        told.body.contains(r"<@77> came to Zq \\*Server\\*."),
+        "{}",
+        told.body
+    );
+    assert!(told.body.contains(r#""allowed_mentions":{"parse":[]}"#));
+    assert!(told.body.contains("PNG\r\n"));
+    assert_eq!(discord.got("GET /avatars/77/a_zq.png?size=256").len(), 1);
+
+    arrivals().show("78".parse().unwrap()).unwrap();
+    assert_eq!(discord.got("GET /embed/avatars/0.png").len(), 1);
+    assert_eq!(discord.got("POST /channels/55/messages").len(), 2);
 }
 
 #[test]

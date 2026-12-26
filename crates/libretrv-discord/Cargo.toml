@@ -18,7 +18,9 @@ path = "src/main.rs"
 doc = false
 
 [dependencies]
+ab_glyph.workspace = true
 base64ct.workspace = true
+image.workspace = true
 rustls = { workspace = true, features = ["aws-lc-rs"] }
 serde.workspace = true
 serde_json.workspace = true

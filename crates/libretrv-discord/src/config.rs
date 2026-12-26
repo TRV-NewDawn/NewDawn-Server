@@ -63,8 +63,23 @@ pub struct Config {
     pub roles: RolesConfig,
     /// What keeps spammers and raids out; absent, nothing.
     pub guard: Option<GuardConfig>,
+    /// Where new members are told of; absent, nowhere.
+    pub arrivals: Option<ArrivalsConfig>,
     /// The staff's commands; absent, there are none.
     pub moderation: Option<ModerationConfig>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ArrivalsConfig {
+    pub channel: Snowflake,
+    /// What is written above the picture; `{user}` and `{server}` stand for their names.
+    #[serde(default = "arrival_text")]
+    pub text: String,
+}
+
+fn arrival_text() -> String {
+    "{user} joined {server}.".to_owned()
 }
 
 /// Each part is on when it is there.
@@ -183,6 +198,9 @@ pub struct DiscordConfig {
     pub status_parts: Vec<String>,
     #[serde(default = "discord_api")]
     pub api: String,
+    /// Where Discord keeps avatars.
+    #[serde(default = "discord_pictures")]
+    pub pictures: String,
 }
 
 /// What the server looks at in itself, as `/api/v1/status/parts` calls it.
@@ -190,6 +208,10 @@ pub const PARTS: [&str; 4] = ["game", "sign_in", "downloads", "mail"];
 
 fn all_parts() -> Vec<String> {
     PARTS.map(str::to_owned).to_vec()
+}
+
+fn discord_pictures() -> String {
+    "https://cdn.discordapp.com".to_owned()
 }
 
 fn discord_api() -> String {
@@ -337,6 +359,15 @@ impl Config {
         if !(api.starts_with("https://") || is_local(api)) {
             return wrong("discord.api must be https://".to_owned());
         }
+        let pictures = &self.discord.pictures;
+        if !(pictures.starts_with("https://") || is_local(pictures)) {
+            return wrong("discord.pictures must be https://".to_owned());
+        }
+        if let Some(arrivals) = &self.arrivals
+            && !(1..=1000).contains(&arrivals.text.chars().count())
+        {
+            return wrong("arrivals.text has from 1 to 1000 characters".to_owned());
+        }
         if !self.discord.page.starts_with("https://") {
             return wrong("discord.page must be https://".to_owned());
         }
@@ -476,6 +507,9 @@ mod tests {
             assert!(with(wrong).is_err(), "{wrong}");
         }
         assert!(with("moderation: { channel: \"3\", commands: [warn] }").is_ok());
+        assert!(Config::parse(EXAMPLE).unwrap().arrivals.is_none());
+        assert!(with("arrivals: { channel: \"3\" }").is_ok());
+        assert!(with("arrivals: { channel: \"3\", text: \"\" }").is_err());
     }
 
     #[test]

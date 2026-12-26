@@ -16,7 +16,7 @@ use crate::lock;
 use crate::state::State;
 use crate::text::{messages, plain};
 
-const MEMBERS: u64 = 1 << 1;
+pub(crate) const MEMBERS: u64 = 1 << 1;
 const MESSAGES: u64 = 1 << 9;
 
 /// Milliseconds from 1970 to the first of Discord's ids.
@@ -134,6 +134,12 @@ impl Guard {
         let messages = of.honeypot.is_some() || of.spam.is_some();
         let members = of.raid.is_some() || of.young.is_some();
         u64::from(messages) * MESSAGES + u64::from(members) * MEMBERS
+    }
+
+    /// Whether who joins now belongs to a raid.
+    #[must_use]
+    pub fn in_raid(&self) -> bool {
+        now() * 1000 < lock(&self.seen).raid
     }
 
     /// Looks at an event of the gateway; what has to be done about it is done later.

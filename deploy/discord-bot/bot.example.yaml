@@ -50,6 +50,12 @@ alerts:
 #     - { club: 12, role: "100000000000000006" }
 #   every_hours: 6
 
+# Tells a channel of everyone who joins the Discord server, with a picture of its avatar and name.
+# arrivals:
+#   channel: "100000000000000009"
+#   # What is written above the picture.
+#   text: "{user} joined {server}."
+
 # What keeps spammers and raids out of the Discord server. Each part is on when it is there.
 # guard:
 #   # The staff's channel, told of all that it does.

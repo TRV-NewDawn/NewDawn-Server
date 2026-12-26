@@ -1,4 +1,5 @@
-//! `trv-discord CONFIG`: runs the bot until Discord refuses it.
+//! `trv-discord CONFIG`: runs the bot until Discord refuses it. `trv-discord CONFIG arrival USER` tells once of a user
+//! as if it joined now.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -6,10 +7,11 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use libretrv_discord::alerts::Alerts;
+use libretrv_discord::arrivals::Arrivals;
 use libretrv_discord::commands::Commands;
 use libretrv_discord::config::Config;
 use libretrv_discord::discord::Discord;
-use libretrv_discord::gateway;
+use libretrv_discord::gateway::{self, Watch};
 use libretrv_discord::guard::Guard;
 use libretrv_discord::links::Links;
 use libretrv_discord::moderation::{self, Moderation};
@@ -35,13 +37,25 @@ fn main() -> ExitCode {
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut arguments = std::env::args_os().skip(1);
-    let (Some(path), None) = (arguments.next(), arguments.next()) else {
-        return Err("usage: trv-discord CONFIG".into());
-    };
+    let usage = "usage: trv-discord CONFIG [arrival USER]";
+    let path = arguments.next().ok_or(usage)?;
+    let more: Vec<_> = arguments.collect();
     let config = Config::load(&PathBuf::from(path))?;
-    let state = Arc::new(State::open(&config.state)?);
     let discord = Arc::new(Discord::new(&config.discord)?);
+    let arrivals = config
+        .arrivals
+        .map(|config| Arrivals::new(Arc::clone(&discord), config));
+    match more.as_slice() {
+        [] => {}
+        [what, user] if what == "arrival" => {
+            let user = user.to_str().and_then(|user| user.parse().ok());
+            let arrivals = arrivals.ok_or("the configuration has no arrivals")?;
+            return Ok(arrivals.show(user.ok_or(usage)?)?);
+        }
+        _ => return Err(usage.into()),
+    }
     let trove = Arc::new(Trove::new(&config.trove)?);
+    let state = Arc::new(State::open(&config.state)?);
     let links = Arc::new(Links::new(
         Arc::clone(&discord),
         Arc::clone(&trove),
@@ -84,5 +98,10 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             std::thread::sleep(LINKS_EVERY);
         }
     });
-    Err(gateway::run(&discord, &commands, guard.as_deref()).into())
+    let door = arrivals.map(Arrivals::open);
+    let watch = Watch {
+        guard: guard.as_deref(),
+        door: door.as_ref(),
+    };
+    Err(gateway::run(&discord, &commands, watch).into())
 }

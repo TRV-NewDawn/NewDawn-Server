@@ -13,6 +13,7 @@ use tracing::{debug, info, warn};
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Error as WsError, Message, WebSocket};
 
+use crate::arrivals::Door;
 use crate::commands::Commands;
 use crate::config::is_local;
 use crate::discord::{Discord, DiscordError};
@@ -62,14 +63,38 @@ trait Stream: Read + Write {}
 impl<T: Read + Write> Stream for T {}
 type Socket = WebSocket<Box<dyn Stream>>;
 
+/// Those who look at what happens in the server.
+#[derive(Clone, Copy, Default)]
+pub struct Watch<'a> {
+    pub guard: Option<&'a Guard>,
+    pub door: Option<&'a Door>,
+}
+
+impl Watch<'_> {
+    fn intents(self) -> u64 {
+        self.guard.map_or(0, Guard::intents) | self.door.map_or(0, Door::intents)
+    }
+
+    fn see(self, kind: &str, event: &Value) {
+        if let Some(guard) = self.guard {
+            guard.see(kind, event);
+        }
+        if let Some(door) = self.door
+            && !self.guard.is_some_and(Guard::in_raid)
+        {
+            door.see(kind, event);
+        }
+    }
+}
+
 /// Hands the commands to `commands` until Discord refuses the bot.
-pub fn run(discord: &Discord, commands: &Arc<Commands>, guard: Option<&Guard>) -> Fatal {
+pub fn run(discord: &Discord, commands: &Arc<Commands>, watch: Watch<'_>) -> Fatal {
     let mut session = None;
     let mut last = None;
     let mut pause = PAUSE;
     loop {
         let began = Instant::now();
-        let ended = connection(discord, commands, guard, &mut session, &mut last);
+        let ended = connection(discord, commands, watch, &mut session, &mut last);
         match ended {
             Ended::Fatal(fatal) => return fatal,
             Ended::Resume(why) => warn!(why, "the gateway's connection ended"),
@@ -193,11 +218,11 @@ fn closed(code: Option<u16>) -> Ended {
 fn connection(
     discord: &Discord,
     commands: &Arc<Commands>,
-    guard: Option<&Guard>,
+    watch: Watch<'_>,
     session: &mut Option<Session>,
     last: &mut Option<i64>,
 ) -> Ended {
-    match serve(discord, commands, guard, session, last) {
+    match serve(discord, commands, watch, session, last) {
         Ok(never) => match never {},
         Err(ended) => ended,
     }
@@ -206,7 +231,7 @@ fn connection(
 fn serve(
     discord: &Discord,
     commands: &Arc<Commands>,
-    guard: Option<&Guard>,
+    watch: Watch<'_>,
     session: &mut Option<Session>,
     last: &mut Option<i64>,
 ) -> Result<std::convert::Infallible, Ended> {
@@ -250,7 +275,7 @@ fn serve(
             "op": 2,
             "d": {
                 "token": discord.token(),
-                "intents": guard.map_or(0, Guard::intents),
+                "intents": watch.intents(),
                 "properties": { "os": std::env::consts::OS, "browser": "trv-discord", "device": "trv-discord" },
             },
         }),
@@ -272,7 +297,7 @@ fn serve(
             *last = Some(sequence);
         }
         match message["op"].as_u64() {
-            Some(0) => dispatched(commands, guard, session, message),
+            Some(0) => dispatched(commands, watch, session, message),
             Some(1) => send(&mut socket, &json!({ "op": 1, "d": last }))?,
             Some(7) => return Err(lost("Discord asks for another connection")),
             Some(9) if message["d"] == true => return Err(lost("Discord asks to resume")),
@@ -285,7 +310,7 @@ fn serve(
 
 fn dispatched(
     commands: &Arc<Commands>,
-    guard: Option<&Guard>,
+    watch: Watch<'_>,
     session: &mut Option<Session>,
     mut message: Value,
 ) {
@@ -299,9 +324,7 @@ fn dispatched(
         Some("RESUMED") => info!("the bot is connected again"),
         Some("INTERACTION_CREATE") => commands.take(message["d"].take()),
         Some(kind) => {
-            if let Some(guard) = guard {
-                guard.see(kind, &message["d"]);
-            }
+            watch.see(kind, &message["d"]);
         }
         None => {}
     }

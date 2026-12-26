@@ -20,6 +20,9 @@ const TRIES: usize = 4;
 /// The longest wait that a request sits out.
 const WAIT_MAX: Duration = Duration::from_secs(60);
 
+/// The most bytes of an avatar.
+const AVATAR_MAX: u64 = 4 * 1024 * 1024;
+
 /// Characters of a reason in the audit log, of which Discord takes 512.
 const WHY_MAX: usize = 400;
 
@@ -41,6 +44,7 @@ pub enum DiscordError {
 pub struct Discord {
     agent: Agent,
     api: String,
+    pictures: String,
     token: Zeroizing<String>,
     named: String,
     application: Snowflake,
@@ -148,6 +152,7 @@ impl Discord {
         Ok(Self {
             agent: http::agent(),
             api: config.api.trim_end_matches('/').to_owned(),
+            pictures: config.pictures.trim_end_matches('/').to_owned(),
             token: secret(&config.token_file)?,
             named: format!(
                 "DiscordBot ({}, {})",
@@ -191,6 +196,18 @@ impl Discord {
         body: Option<&Value>,
         why: Option<&str>,
     ) -> Result<Value, DiscordError> {
+        let body = body.map(|body| ("application/json", body.to_string().into_bytes()));
+        self.send(method, path, body.as_ref(), why)
+    }
+
+    /// Sends a body of the type it names.
+    fn send(
+        &self,
+        method: &str,
+        path: &str,
+        body: Option<&(&str, Vec<u8>)>,
+        why: Option<&str>,
+    ) -> Result<Value, DiscordError> {
         let why = why.map(|why| encoded(&why.chars().take(WHY_MAX).collect::<String>()));
         // An interaction's address holds its own key.
         let own = path.starts_with("/interactions/") || path.starts_with("/webhooks/");
@@ -206,8 +223,7 @@ impl Discord {
         let route = route(method, path);
         for _ in 0..TRIES {
             self.wait(route.as_deref())?;
-            let body = body.map(|body| ("application/json", body.to_string()));
-            let answer = http::send(&self.agent, method, &address, &headers, body)
+            let answer = http::send(&self.agent, method, &address, &headers, body.cloned())
                 .map_err(DiscordError::Down)?;
             let used_up = answer.header("x-ratelimit-remaining") == Some("0");
             if used_up && let Some(after) = answer.seconds("x-ratelimit-reset-after") {
@@ -283,6 +299,59 @@ impl Discord {
     pub fn post(&self, channel: Snowflake, text: &str) -> Result<(), DiscordError> {
         let path = format!("/channels/{channel}/messages");
         self.ask("POST", &path, Some(&message(text))).map(|_| ())
+    }
+
+    /// Posts `text` with the PNG `picture`.
+    pub(crate) fn post_picture(
+        &self,
+        channel: Snowflake,
+        text: &str,
+        picture: &[u8],
+    ) -> Result<(), DiscordError> {
+        // A PNG holds its own marks, and never this line.
+        const LINE: &str = "libretrv-picture-of-an-arrival";
+        let mut said = message(text);
+        said["attachments"] = json!([{ "id": 0, "filename": "arrival.png" }]);
+        let mut body = format!(
+            "--{LINE}\r\nContent-Disposition: form-data; name=\"payload_json\"\r\n\
+             Content-Type: application/json\r\n\r\n{said}\r\n\
+             --{LINE}\r\nContent-Disposition: form-data; name=\"files[0]\"; \
+             filename=\"arrival.png\"\r\nContent-Type: image/png\r\n\r\n"
+        )
+        .into_bytes();
+        body.extend_from_slice(picture);
+        body.extend_from_slice(format!("\r\n--{LINE}--\r\n").as_bytes());
+        let kind = format!("multipart/form-data; boundary={LINE}");
+        let path = format!("/channels/{channel}/messages");
+        self.send("POST", &path, Some(&(kind.as_str(), body)), None)
+            .map(|_| ())
+    }
+
+    pub(crate) fn user(&self, user: Snowflake) -> Result<Value, DiscordError> {
+        self.ask("GET", &format!("/users/{user}"), None)
+    }
+
+    /// The server's name and how many members it has.
+    pub(crate) fn size(&self) -> Result<(String, u64), DiscordError> {
+        let path = format!("/guilds/{}?with_counts=true", self.guild);
+        let guild = self.ask("GET", &path, None)?;
+        let name = guild["name"].as_str().map(str::to_owned);
+        name.zip(guild["approximate_member_count"].as_u64())
+            .ok_or_else(|| DiscordError::Down("the server has no size".to_owned()))
+    }
+
+    /// The avatar `named` of `user` as a PNG, or the one that Discord gives to who has none.
+    pub(crate) fn avatar(
+        &self,
+        user: Snowflake,
+        named: Option<&str>,
+    ) -> Result<Vec<u8>, DiscordError> {
+        let at = &self.pictures;
+        let address = named.map_or_else(
+            || format!("{at}/embed/avatars/{}.png", (user.0 >> 22) % 6),
+            |named| format!("{at}/avatars/{user}/{}.png?size=256", encoded(named)),
+        );
+        http::fetch(&self.agent, &address, AVATAR_MAX).map_err(DiscordError::Down)
     }
 
     /// Tells the one who typed a command that an answer comes, for its eyes only when `private`.

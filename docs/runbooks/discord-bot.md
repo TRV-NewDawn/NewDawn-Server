@@ -98,6 +98,19 @@ Give the bot the permission Manage Roles, and put its own role above those it gi
   next look, and links again with `/link`.
 - Players who linked before there were rules have to use `/link` once more.
 
+## Arrivals
+
+Off until `arrivals` in `bot.yaml` names a channel. Everyone who joins, but bots, is told of there with a picture: avatar,
+name, how many members there are now, and since when the account exists. `arrivals.text` is what stands above it; the
+mention in it notifies nobody.
+
+- It needs the Server Members intent in Discord's developer portal, and in the channel the permissions to see it, send
+  messages and attach files.
+- During a raid that the guard stopped it tells of nobody.
+- Turn off Discord's own welcome messages in the server's settings, under System Messages, or both show.
+- To see one without anybody joining, run it once for a user's id:
+  `docker exec CONTAINER trv-discord /etc/trv-discord.yaml arrival USER_ID`.
+
 ## The guard
 
 Off until `guard` in `bot.yaml` names its parts. It tells `guard.channel` of all that it does.

@@ -94,7 +94,7 @@ impl Trove {
         let address = format!("{}{path}", self.address);
         let mut headers = vec![("User-Agent", "trv-discord")];
         headers.extend(authorization.map(|value| ("Authorization", value)));
-        let body = body.map(|body| ("application/x-www-form-urlencoded", body));
+        let body = body.map(|body| ("application/x-www-form-urlencoded", body.into_bytes()));
         let answer = http::send(&self.agent, method, &address, &headers, body);
         let answer = answer.map_err(|_| TroveError::Down)?;
         let word = answer.body["error"].as_str().unwrap_or_default();
