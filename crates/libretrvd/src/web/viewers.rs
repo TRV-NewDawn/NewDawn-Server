@@ -207,6 +207,14 @@ impl<K: Hash + Eq + Clone, V> Kept<K, V> {
         self.changed.notify_waiters();
     }
 
+    /// Has the value of `key` made anew, and all who listen look at once.
+    pub(super) fn renew_one(&self, key: &K) {
+        let mut slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
+        slots.remove(key);
+        drop(slots);
+        self.changed.notify_waiters();
+    }
+
     fn slot(&self, key: &K) -> Slot<V> {
         let mut slots = self.slots.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(slot) = slots.get(key) {

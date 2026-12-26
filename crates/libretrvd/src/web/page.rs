@@ -337,6 +337,8 @@ pub(super) struct Overview {
     pub(super) appeals: Vec<AppealRow>,
     /// Its invite link, while links are on.
     pub(super) invites: Option<Invites>,
+    /// Its stream overlay, while those are on and it made one.
+    pub(super) overlay: Option<super::overlay::Mine>,
     /// Its passkeys, while they are on.
     pub(super) passkeys: Vec<PasskeyRow>,
     /// Whether it agreed to news by mail.
@@ -1057,7 +1059,7 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         "<nav class=\"jump\" aria-label=\"On this page\"><ul>\
 {}<li><a href=\"#about\">Overview</a></li>{}{}<li><a href=\"#devices\">Your devices</a></li>\
 {}<li><a href=\"#password\">Password</a></li>{}{}{}\
-<li><a href=\"#privacy\">Privacy</a></li><li><a href=\"#apps\">Apps</a></li>{}{}{}</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
+<li><a href=\"#privacy\">Privacy</a></li>{}<li><a href=\"#apps\">Apps</a></li>{}{}{}</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
         if bans.is_empty() {
             ""
         } else {
@@ -1089,6 +1091,10 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         } else {
             "<li><a href=\"#email\">Email</a></li>"
         },
+        jump(
+            Feature::StreamOverlay,
+            "<li><a href=\"#overlay\">Stream overlay</a></li>"
+        ),
         jump(
             Feature::Devices,
             "<li><a href=\"#history\">Security history</a></li>"
@@ -1131,6 +1137,7 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         two_factor(view, &csrf, notice),
         email,
         privacy(view, &csrf),
+        part(Feature::StreamOverlay, super::overlay::section(view, &csrf)),
         apps(view, &csrf),
         part(Feature::Devices, security::history(view)),
         part(Feature::DataDownload, data(&csrf)),

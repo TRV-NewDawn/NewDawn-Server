@@ -141,6 +141,7 @@ pub mod news;
 pub mod oauth;
 pub mod objects;
 pub mod operations;
+pub mod overlays;
 pub mod passkeys;
 pub mod profile;
 pub mod schedule;
@@ -469,6 +470,11 @@ impl Store {
     /// The news that goes out by mail ([`mailings`]).
     pub fn mailings(&mut self) -> mailings::Mailings<'_> {
         mailings::Mailings { store: self }
+    }
+
+    /// The players' stream overlays ([`overlays`]).
+    pub fn overlays(&mut self) -> overlays::Overlays<'_> {
+        overlays::Overlays { store: self }
     }
 
     /// The public links to the maps of worlds ([`maps`]).

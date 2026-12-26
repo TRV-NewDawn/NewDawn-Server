@@ -182,6 +182,9 @@ features! {
     /// The map of a world with its dungeons and players.
     WorldMap, "world_map", "World map",
         "Shows a world's dungeons and players on a live map in the admin page, and on a public link that you make for one world.", [Need::Site, Need::PublicUrl];
+    /// The players' overlays for their streams.
+    StreamOverlay, "stream_overlay", "Stream overlay",
+        "Lets players make a link for OBS that shows their mastery, power rank, rare drops and event timers.", [Need::Site, Need::PublicUrl];
     /// The public events as they happen.
     LiveFeed, "live_feed", "Live feed",
         "Other sites and programs can listen to rare drops, contests and the server's state as they happen.", [Need::Api];
@@ -229,6 +232,7 @@ impl Feature {
                 "world.map_end",
             ],
             Self::NameChange
+            | Self::StreamOverlay
             | Self::LiveFeed
             | Self::ApiTry
             | Self::Devices

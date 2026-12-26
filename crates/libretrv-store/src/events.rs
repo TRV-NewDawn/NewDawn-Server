@@ -313,6 +313,23 @@ impl Events<'_> {
         Ok(events.collect::<rusqlite::Result<_>>()?)
     }
 
+    /// The rare drops of `account` since `since`, the newest first, `limit` at most.
+    pub fn rare_drops(
+        &self,
+        account: AccountId,
+        since: OffsetDateTime,
+        limit: u32,
+    ) -> Result<Vec<Event>> {
+        let mut read = self.store.conn.prepare_cached(
+            "SELECT id, kind, at, account_id, details FROM events
+             WHERE kind = ?1 AND at >= ?2 AND account_id = ?3
+             ORDER BY id DESC LIMIT ?4",
+        )?;
+        let kind = EventKind::RareDrop;
+        let events = read.query_map(params![kind, Ts(since), account, limit], event_from_row)?;
+        Ok(events.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// The last event that happened until `at`; 0 without one.
     pub fn last_until(&self, at: OffsetDateTime) -> Result<i64> {
         let sql = "SELECT id FROM events WHERE at <= ?1 ORDER BY id DESC LIMIT 1";

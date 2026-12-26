@@ -101,6 +101,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(77, "0077_player_mail.sql"),
     migration!(78, "0078_webhooks.sql"),
     migration!(79, "0079_world_map.sql"),
+    migration!(80, "0080_stream_overlay.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -290,6 +291,7 @@ mod tests {
                 "spam_reports",
                 "status_days",
                 "status_now",
+                "stream_overlays",
                 "titles",
                 "tower_arrivals",
                 "trade_log",

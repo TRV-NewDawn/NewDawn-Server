@@ -19,6 +19,7 @@ use super::devices;
 use super::form::Form;
 use super::invites;
 use super::join::{at_host, send};
+use super::overlay;
 use super::page::{self, FormName, Invites, Landing, Notice, Overview, Playing, Refusal};
 use super::passkeys;
 use super::proofs::Typed;
@@ -102,6 +103,9 @@ pub(super) fn done(word: &str, signed_in: bool) -> Notice {
         ("two-factor-off", true) => "2FA is off. Your password alone signs you in.",
         ("redeemed", true) => "Code redeemed. Its gift waits in your Claims window in the game.",
         ("invite-link", true) => "Your new link is ready.",
+        ("overlay", true) => "Your stream overlay is saved.",
+        ("overlay-link", true) => "Your stream overlay has a new link. The old one has stopped.",
+        ("overlay-end", true) => "Your stream overlay has ended.",
         ("appeal", true) => "Your appeal is sent.",
         ("news-mail", true) => "You get news by mail from now on.",
         ("no-news-mail", true) => "You get no news by mail.",
@@ -176,6 +180,7 @@ pub(super) async fn view(shared: &Shared, visitor: &Visitor) -> Option<Overview>
     let trusts = shared.feature_on(Feature::TrustedBrowsers);
     let invites = shared.feature_on(Feature::InviteLinks);
     let passkeys = shared.feature_on(Feature::Passkeys);
+    let overlays = shared.feature_on(Feature::StreamOverlay);
     let read = shared
         .store
         .call(move |store| {
@@ -192,10 +197,15 @@ pub(super) async fn view(shared: &Shared, visitor: &Visitor) -> Option<Overview>
             if passkeys {
                 view.passkeys = store.auth().passkeys_of(view.account)?;
             }
-            Ok::<_, StoreError>((view, kept, trusts, link))
+            let overlay = match overlays {
+                true => store.overlays().of(view.account)?,
+                false => None,
+            };
+            Ok::<_, StoreError>((view, kept, trusts, link, overlay))
         })
         .await;
-    let (mut view, kept, trusts, link) = read.ok()?.ok()?;
+    let (mut view, kept, trusts, link, overlay) = read.ok()?.ok()?;
+    view.overlay = overlay.map(|overlay| overlay::Mine::of(shared, overlay));
     view.devices = devices::list(shared, visitor, (kept, trusts), &view.tickets, now);
     let ups = &shared.web_sign_ups;
     let setup = ups.setup();
@@ -278,6 +288,7 @@ fn overview(
         sanctions,
         appeals: store.appeals().of(id)?,
         invites: None,
+        overlay: None,
         passkeys: Vec::new(),
         news_mail: store.mailings().agreed(id)?,
     })
@@ -518,6 +529,9 @@ pub(super) async fn perform(
         "/appeal" => Some(Feature::Appeals),
         "/redeem" => Some(Feature::RedeemPage),
         "/invite-link" => Some(Feature::InviteLinks),
+        "/stream-overlay" | "/stream-overlay/link" | "/stream-overlay/end" => {
+            Some(Feature::StreamOverlay)
+        }
         "/devices/end" => Some(Feature::Devices),
         "/passkeys" | "/passkeys/new" | "/passkeys/remove" => Some(Feature::Passkeys),
         "/delete" | "/delete/code" => Some(Feature::AccountDeletion),
@@ -542,6 +556,9 @@ pub(super) async fn perform(
         "/keep" => keep(shared, visitor).await,
         "/redeem" => invites::redeem(shared, web, client, visitor, form).await,
         "/invite-link" => invites::new_link(shared, visitor).await,
+        "/stream-overlay" => overlay::save(shared, visitor, form).await,
+        "/stream-overlay/link" => overlay::new_link(shared, visitor).await,
+        "/stream-overlay/end" => overlay::end(shared, visitor).await,
         "/appeal" => super::appeal::send(shared, web, client, visitor, form).await,
         // The launcher's window asks no browser for a passkey.
         "/passkeys" if !visitor.session.signed_in().launcher => {

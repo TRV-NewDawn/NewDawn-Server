@@ -19,6 +19,7 @@ mod looks;
 pub(crate) mod map;
 mod news_mail;
 pub(crate) mod open;
+pub(crate) mod overlay;
 mod page;
 pub(crate) mod pages;
 mod passkeys;
@@ -188,6 +189,16 @@ async fn answer(
                     }
                     Err(refused) => refused,
                 }
+            } else if request.method == Method::Get
+                && let Some(key) = overlay::stream(&request.path)
+            {
+                match overlay::open(shared, web, client, &request, key).await {
+                    Ok(viewer) => {
+                        drop(permit);
+                        return viewer.run(stream).await;
+                    }
+                    Err(refused) => refused,
+                }
             } else {
                 route(shared, web, client, &request).await
             };
@@ -206,12 +217,10 @@ async fn answer(
     let _ = stream.shutdown().await;
 }
 
-/// `path` for the log: who has the key of a map sees it.
+/// `path` for the log: who has the key of a map or an overlay sees it.
 fn without_key(path: &str) -> &str {
-    match path.starts_with(map::ROOT) {
-        true => map::ROOT,
-        false => path,
-    }
+    let mut roots = [map::ROOT, overlay::ROOT].into_iter();
+    roots.find(|root| path.starts_with(root)).unwrap_or(path)
 }
 
 /// The address the request is from: the peer, or, when the peer is a trusted proxy, the
@@ -240,6 +249,9 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         return answer;
     }
     if let Some(answer) = map::route(shared, web, client, request).await {
+        return answer;
+    }
+    if let Some(answer) = overlay::route(shared, web, client, request).await {
         return answer;
     }
     let page = shared.web_page();
@@ -348,6 +360,9 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             | "/appeal"
             | "/redeem"
             | "/invite-link"
+            | "/stream-overlay"
+            | "/stream-overlay/link"
+            | "/stream-overlay/end"
             | "/passkeys"
             | "/passkeys/new"
             | "/passkeys/remove"
