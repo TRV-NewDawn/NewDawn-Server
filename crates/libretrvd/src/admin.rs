@@ -52,6 +52,7 @@ mod auth;
 mod backups;
 mod bugs;
 mod features;
+mod goals;
 mod grants;
 mod history;
 mod links;
@@ -1714,6 +1715,9 @@ impl Backend {
             Request::MailSend(params) => self.mail_send(actor, params).await,
             Request::MailMailings => self.mailings().await,
             Request::MailStop(params) => self.mail_stop(actor, params).await,
+            Request::GoalsList => self.goals().await,
+            Request::GoalsSave(params) => self.save_goal(actor, params).await,
+            Request::GoalsDelete(params) => self.delete_goal(actor, params).await,
             Request::WebhookList => self.webhooks(None).await,
             Request::WebhookSave(params) => self.save_webhook(actor, params).await,
             Request::WebhookSecret(params) => self.webhook_secret(actor, params).await,

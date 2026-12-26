@@ -50,6 +50,7 @@ each as curl, JavaScript, Python, C# and Rust. It asks for no key or token.
 | `/api/v1/events` | The seasons, events, bonuses, merchants' visits and sales that are on or start within `days` (30, at most 90) |
 | `/api/v1/news` | The news and patch notes an admin wrote, the newest first, each with its first words. There as long as the API is on |
 | `/api/v1/news/{id}` | One of those with its whole text: plain text in which `# ` and `## ` start headings, `- ` list items and `[words](address)` is a link, which may lead to a page of this site |
+| `/api/v1/goals` | What all players work toward together: what is counted, how much of it there is, from when until when, how many took part and who gets a gift. No player is named. With the feature `community_goals` |
 | `/api/v1/live` | Rare drops, contests won and the server's state [as they happen](#live) |
 | `/api/v1/scopes` | What an app may ask a player for |
 

@@ -1332,14 +1332,17 @@ impl WorldHost {
         (metric, value): (usize, i64),
     ) -> Result<Vec<(i64, i64)>, StoreError> {
         let row = i64::try_from(metric).unwrap_or_default();
+        // What was played before is written first, so that only what the admin sets counts to no goal.
+        self.write_tallies(store, Some(account));
         let session = self.session_of_account(account);
         let member = session.and_then(|session| self.members.get_mut(&session));
         match member.and_then(|member| member.tally.as_mut()) {
             Some(tally) if row >= SOULS_ROW => _ = tally.put_souls(row - SOULS_ROW, value, false),
-            Some(tally) => tally.put(metric, value),
-            None => store
-                .metrics()
-                .upsert(&[(account, vec![(row, value)])], &[])?,
+            Some(tally) => {
+                store.metrics().put(account, row, value)?;
+                tally.put(metric, value);
+            }
+            None => store.metrics().put(account, row, value)?,
         }
         self.write_tallies(store, Some(account));
         let note = format!("{} = {value}", row_name(row));

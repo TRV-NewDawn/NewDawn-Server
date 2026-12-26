@@ -2956,6 +2956,63 @@ pub(crate) fn webhook_tested(
     }
 }
 
+/// The `goal` verbs.
+pub(crate) fn goals(out: &mut dyn Write, list: &libretrv_admin::goals::Goals) -> io::Result<()> {
+    use libretrv_admin::goals::GoalState;
+    if list.goals.is_empty() {
+        writeln!(out, "no goals")?;
+    } else {
+        let header = [
+            "ID", "GOAL", "STATE", "COUNTED", "TARGET", "COUNTS", "PLAYERS", "BEGINS", "ENDS",
+            "GIFT",
+        ];
+        let mut table = Table::new(header).right_aligned(&[0, 3, 4, 6]);
+        for goal in &list.goals {
+            let gift = goal.gift.as_ref().map(|gift| {
+                let what = match &gift.template {
+                    Some(template) => template.clone(),
+                    None => {
+                        let items = gift.items.iter();
+                        let items = items.map(|stack| format!("{}={}", stack.item, stack.count));
+                        items.collect::<Vec<_>>().join(",")
+                    }
+                };
+                let who = if gift.everyone {
+                    "everyone"
+                } else {
+                    "who took part"
+                };
+                format!("{what} for {who}, {} given", goal.gifts)
+            });
+            table.row([
+                goal.id.to_string(),
+                goal.title.clone(),
+                match goal.state {
+                    GoalState::Planned => "planned",
+                    GoalState::Running => "running",
+                    GoalState::Reached => "reached",
+                    GoalState::Ended => "not reached",
+                }
+                .to_owned(),
+                goal.counted.to_string(),
+                goal.target.to_string(),
+                goal.counts.clone(),
+                goal.players.to_string(),
+                goal.starts.to_string(),
+                goal.reached.unwrap_or(goal.ends).to_string(),
+                gift.unwrap_or_else(|| "none".to_owned()),
+            ]);
+        }
+        table.write(out)?;
+    }
+    writeln!(out)?;
+    let mut table = Table::new(["COUNTS", "WHAT"]);
+    for count in &list.counts {
+        table.row([count.name.clone(), count.unit.clone()]);
+    }
+    table.write(out)
+}
+
 /// The `schedule` verbs.
 pub(crate) fn schedule(
     out: &mut dyn Write,

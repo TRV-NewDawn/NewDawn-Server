@@ -133,23 +133,30 @@ impl std::fmt::Debug for RedeemCreateParams {
     }
 }
 
+/// Refuses a claim that is not either of a template or of items a gift may hold.
+pub(crate) fn check_gift(
+    template: Option<&str>,
+    items: &[Stack],
+    text: Option<&str>,
+) -> Result<(), InvalidValue> {
+    match (template, items.is_empty()) {
+        (Some(_), false) | (None, true) => Err(InvalidValue::new("a gift is a template or items")),
+        (Some(_), true) if text.is_some() => {
+            Err(InvalidValue::new("a template's claim keeps its own text"))
+        }
+        (Some(_), true) => Ok(()),
+        (None, false) => GrantAllParams {
+            items: items.to_vec(),
+            text: None,
+            days: None,
+        }
+        .check(),
+    }
+}
+
 impl RedeemCreateParams {
     pub(crate) fn check(&self) -> Result<(), InvalidValue> {
-        match (&self.template, self.items.is_empty()) {
-            (Some(_), false) | (None, true) => {
-                return Err(InvalidValue::new("a redeem code gives a template or items"));
-            }
-            (Some(_), true) if self.text.is_some() => {
-                return Err(InvalidValue::new("a template's claim keeps its own text"));
-            }
-            (None, false) => GrantAllParams {
-                items: self.items.clone(),
-                text: None,
-                days: None,
-            }
-            .check()?,
-            (Some(_), true) => {}
-        }
+        check_gift(self.template.as_deref(), &self.items, self.text.as_deref())?;
         if !(1..=crate::INVITE_USES_MAX).contains(&self.uses) {
             return Err(InvalidValue::new(format!(
                 "uses must be 1 to {}",

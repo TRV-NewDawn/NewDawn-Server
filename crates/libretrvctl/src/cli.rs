@@ -8,6 +8,7 @@ use std::str::FromStr;
 use clap::builder::TypedValueParser;
 use clap::error::ErrorKind;
 use clap::{Parser, Subcommand, ValueEnum};
+use libretrv_admin::Timestamp;
 use libretrv_admin::{
     AUDIT_TAIL_MAX, AccountRef, ApiPart, ApiScope, AreaId, CLASS_LEVEL_MAX, ChatChannel, ChatText,
     ClassName, CollectableKey, CollectionKindName, ContainerName, DEFAULT_SOCKET_PATH, DisplayName,
@@ -313,6 +314,9 @@ pub enum Command {
     /// Tell other programs what happens on the server.
     #[command(subcommand)]
     Webhook(WebhookCommand),
+    /// What all players work toward together.
+    #[command(subcommand)]
+    Goal(GoalCommand),
     /// Plan something for later, once or again and again, and read what ran.
     #[command(subcommand)]
     Schedule(ScheduleCommand),
@@ -1850,6 +1854,76 @@ pub enum HookFormatArg {
     Json,
     /// A message as Discord takes it.
     Discord,
+}
+
+/// `goal` verbs.
+#[derive(Debug, Subcommand)]
+pub enum GoalCommand {
+    /// Show the goals, how far each is, and what can be counted.
+    List,
+    /// Set a goal: `goal add "Ten million ore" --counts ore --target 10000000 --ends 2027-01-15T18:00:00Z`.
+    Add {
+        #[command(flatten)]
+        goal: GoalArgs,
+    },
+    /// Change a goal; all of it is set anew.
+    Edit {
+        /// The goal's id.
+        id: u64,
+        #[command(flatten)]
+        goal: GoalArgs,
+    },
+    /// Forget a goal and who took part.
+    Delete {
+        /// The goal's id.
+        id: u64,
+    },
+}
+
+/// A goal.
+#[derive(Debug, clap::Args)]
+pub struct GoalArgs {
+    /// What it is called.
+    pub title: String,
+    /// More about it.
+    #[arg(long, default_value = "")]
+    pub text: String,
+    /// What is counted (`goal list` tells what can be).
+    #[arg(long)]
+    pub counts: String,
+    /// How many of it.
+    #[arg(long)]
+    pub target: u64,
+    /// When it begins, such as 2027-01-15T18:00:00Z; now without it.
+    #[arg(long, value_name = "TIME", value_parser = time_arg)]
+    pub starts: Option<Timestamp>,
+    /// When it ends.
+    #[arg(long, value_name = "TIME", value_parser = time_arg)]
+    pub ends: Timestamp,
+    /// What a player adds at least to have taken part.
+    #[arg(long, default_value_t = 1)]
+    pub least: u64,
+    /// A stack of the gift, PREFAB or PREFAB:COUNT; repeat it for more.
+    #[arg(
+        long = "item",
+        value_name = "PREFAB:COUNT",
+        conflicts_with = "template"
+    )]
+    pub items: Vec<String>,
+    /// The claim template of the gift.
+    #[arg(long)]
+    pub template: Option<String>,
+    /// The line on a gift of items (Enjoy, GiftFromTrove).
+    #[arg(long = "gift-text", requires = "items")]
+    pub gift_text: Option<String>,
+    /// Give the gift to every player, not only to those who took part.
+    #[arg(long)]
+    pub everyone: bool,
+}
+
+fn time_arg(typed: &str) -> Result<Timestamp, String> {
+    let read = serde_json::from_value(serde_json::Value::String(typed.to_owned()));
+    read.map_err(|_| "a time is written as 2027-01-15T18:00:00Z".to_owned())
 }
 
 /// `schedule` verbs.

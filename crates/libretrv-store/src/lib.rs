@@ -120,6 +120,7 @@ mod encoding;
 mod error;
 pub mod events;
 pub mod friends;
+pub mod goals;
 pub mod history;
 mod ids;
 pub mod import;
@@ -468,6 +469,11 @@ impl Store {
     /// The news that goes out by mail ([`mailings`]).
     pub fn mailings(&mut self) -> mailings::Mailings<'_> {
         mailings::Mailings { store: self }
+    }
+
+    /// What all players work toward together ([`goals`]).
+    pub fn goals(&mut self) -> goals::Goals<'_> {
+        goals::Goals { store: self }
     }
 
     /// The addresses told of events ([`webhooks`]).

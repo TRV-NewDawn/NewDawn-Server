@@ -100,6 +100,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(76, "0076_scheduler.sql"),
     migration!(77, "0077_player_mail.sql"),
     migration!(78, "0078_webhooks.sql"),
+    migration!(79, "0079_goals.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -239,6 +240,9 @@ mod tests {
                 "device_links",
                 "events",
                 "friends",
+                "goal_gifts",
+                "goal_parts",
+                "goals",
                 "import_staging",
                 "inventory",
                 "invite_links",

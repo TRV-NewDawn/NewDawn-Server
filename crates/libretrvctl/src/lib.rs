@@ -53,13 +53,13 @@ use cli::{
     AccountCommand, AdminCommand, AdventuresCommand, ApiCommand, AuditCommand, AuthCommand,
     BadgesCommand, BenchCommand, BoardsCommand, CaptchaCommand, ChallengeCommand, ClaimsCommand,
     ClubCommand, CollectionCommand, Command, CornerstoneCommand, CraftingCommand, DailyCommand,
-    DungeonCommand, FeatureCommand, GardenCommand, GearCommand, GemCommand, GoldenThreadCommand,
-    HookFormatArg, ImportCommand, IncludeArg, InviteCommand, ItemCommand, LevelCommand,
-    ListingStateArg, MailCommand, MarketCommand, MasteryCommand, MetricsCommand, MobCommand,
-    ModCommand, MuteChannelArg, OnOff, PuppetCommand, PvpCommand, RedeemCommand, RepeatArg,
-    RestedCommand, RoleArg, ScheduleCommand, SecurityArg, ServerCommand, SignupArg, StoreCommand,
-    TaskArg, TaskWhen, TelemetryCommand, TitlesCommand, TomeCommand, TradeCommand, WalletCommand,
-    WebhookCommand, WorldCommand, WriteCommand, XpCommand,
+    DungeonCommand, FeatureCommand, GardenCommand, GearCommand, GemCommand, GoalCommand,
+    GoldenThreadCommand, HookFormatArg, ImportCommand, IncludeArg, InviteCommand, ItemCommand,
+    LevelCommand, ListingStateArg, MailCommand, MarketCommand, MasteryCommand, MetricsCommand,
+    MobCommand, ModCommand, MuteChannelArg, OnOff, PuppetCommand, PvpCommand, RedeemCommand,
+    RepeatArg, RestedCommand, RoleArg, ScheduleCommand, SecurityArg, ServerCommand, SignupArg,
+    StoreCommand, TaskArg, TaskWhen, TelemetryCommand, TitlesCommand, TomeCommand, TradeCommand,
+    WalletCommand, WebhookCommand, WorldCommand, WriteCommand, XpCommand,
 };
 
 /// Success.
@@ -432,6 +432,39 @@ fn write_request(verb: WriteCommand) -> Request {
             account,
         })
     }
+}
+
+/// The request of a `goal` verb.
+fn goal_request(verb: GoalCommand) -> Result<Request, Failure> {
+    use libretrv_admin::goals::{GoalDeleteParams, GoalGift, GoalSaveParams};
+    let (id, goal) = match verb {
+        GoalCommand::List => return Ok(Request::GoalsList),
+        GoalCommand::Delete { id } => return Ok(Request::GoalsDelete(GoalDeleteParams { id })),
+        GoalCommand::Add { goal } => (None, goal),
+        GoalCommand::Edit { id, goal } => (Some(id), goal),
+    };
+    let items = goal.items.iter().map(|stack| stack_arg(stack));
+    let items = items.collect::<Result<Vec<_>, _>>()?;
+    if goal.everyone && items.is_empty() && goal.template.is_none() {
+        return Err(Failure::Usage("--everyone needs a gift".to_owned()));
+    }
+    let gift = (!items.is_empty() || goal.template.is_some()).then_some(GoalGift {
+        template: goal.template,
+        items,
+        text: goal.gift_text,
+        everyone: goal.everyone,
+    });
+    Ok(Request::GoalsSave(GoalSaveParams {
+        id,
+        title: goal.title,
+        text: goal.text,
+        counts: goal.counts,
+        target: goal.target,
+        starts: goal.starts,
+        ends: goal.ends,
+        least: goal.least,
+        gift,
+    }))
 }
 
 /// The request of a `schedule` verb.
@@ -1208,6 +1241,7 @@ fn plan(command: Command) -> Result<Plan, Failure> {
         Command::Feature(verb) => feature_request(verb),
         Command::Mail(verb) => write_request(verb),
         Command::Schedule(verb) => schedule_request(verb)?,
+        Command::Goal(verb) => goal_request(verb)?,
         Command::Webhook(verb) => match webhook_request(verb) {
             Request::WebhookSave(params) => {
                 let request = Request::WebhookSave(params);
@@ -2671,6 +2705,9 @@ fn print_result(
         | Request::WebhookSwitch(_)
         | Request::WebhookDelete(_) => show(out, err, value, render::webhooks),
         Request::WebhookTest(_) => show(out, err, value, render::webhook_tested),
+        Request::GoalsList | Request::GoalsSave(_) | Request::GoalsDelete(_) => {
+            show(out, err, value, render::goals)
+        }
         Request::ScheduleList
         | Request::ScheduleSave(_)
         | Request::SchedulePause(_)

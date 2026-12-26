@@ -4,6 +4,7 @@
 mod boards;
 mod clubs;
 mod events;
+pub(super) mod goals;
 mod market;
 mod news;
 mod players;
@@ -27,7 +28,7 @@ use tokio::time::{Instant, MissedTickBehavior};
 use tracing::warn;
 
 use super::form::{Form, percent_encoded};
-use super::page::{HEAD, LINK_POLICY, SERVER, escape, grouped};
+use super::page::{HEAD, JOIN_POLICY, LINK_POLICY, SERVER, escape, grouped};
 use super::{Web, api};
 use crate::admin::Backend;
 use crate::server::Shared;
@@ -41,10 +42,11 @@ const FIRST: Duration = Duration::from_secs(60);
 
 const STYLE: &str = concat!(include_str!("../page.css"), include_str!("open.css"));
 
-/// The pages: the address each group starts at, its name, its switch, and the part of the API it shows. The news has none: it
-/// is linked once there is any.
-const PAGES: [(&str, &str, Feature, Option<ApiPart>); 8] = [
+/// The pages: the address each group starts at, its name, its switch, and the part of the API it shows. The news and the goals
+/// have none: they are linked once there are any.
+const PAGES: [(&str, &str, Feature, Option<ApiPart>); 9] = [
     ("/news", "News", Feature::News, None),
+    ("/goals", "Goals", Feature::CommunityGoals, None),
     (
         "/events",
         "Events",
@@ -137,6 +139,8 @@ fn keep(
     });
 }
 
+pub(super) const GOALS_SCRIPT: &str = "<script src=\"/goals.js\" defer></script>";
+
 /// A page, its text already HTML.
 struct Page {
     title: String,
@@ -219,6 +223,11 @@ pub(super) async fn route(
         );
         return Some(script.with_cache(Cache::Day));
     }
+    if path == "/goals.js" && shown(shared, "/goals") {
+        let script = include_str!("goals.js");
+        let script = Response::new(200, "text/javascript; charset=utf-8", script);
+        return Some(script.with_cache(Cache::Day));
+    }
     if path == "/news.rss" && shown(shared, "/news") {
         let taken = web.pages.take(client, PER_MINUTE, Instant::now());
         return Some(match taken.passed {
@@ -255,6 +264,7 @@ pub(super) async fn route(
         ["clubs", id] => clubs::page(&ask, id).await,
         ["market"] => market::list(&ask).await,
         ["market", "item"] => market::page(&ask).await,
+        ["goals"] => Ok(goals::page(&ask)),
         ["news"] => news::list(&ask),
         ["news", id] => news::page(&ask, id),
         ["status"] => status::page(&ask).await,
@@ -266,8 +276,16 @@ pub(super) async fn route(
     Some(match page {
         Ok(page) => {
             let feed = home == "/news" && shared.auth.public_url.is_some();
-            let head = if feed { news::HEAD } else { "" };
-            document(head, &nav(shared, Some(home)), &page, 200)
+            let head = match home {
+                "/goals" => GOALS_SCRIPT,
+                _ if feed => news::HEAD,
+                _ => "",
+            };
+            let shown = document(head, &nav(shared, Some(home)), &page, 200);
+            match home {
+                "/goals" => shown.with_policy(JOIN_POLICY),
+                _ => shown,
+            }
         }
         Err(refusal) => refused(shared, home, &refusal),
     })
@@ -276,7 +294,10 @@ pub(super) async fn route(
 /// The links to the pages that are on, `here` marked; empty when none is.
 pub(super) fn nav(shared: &Shared, here: Option<&str>) -> String {
     let news = !shared.moderation.site().news.is_empty();
-    let on = |home: &str| shown(shared, home) && (home != "/news" || news);
+    let goals = !shared.goals.all().is_empty();
+    let on = |home: &str| {
+        shown(shared, home) && (home != "/news" || news) && (home != "/goals" || goals)
+    };
     let pages = PAGES.into_iter().filter(|(home, ..)| on(home));
     links(pages.map(|(path, name, ..)| (path, name)), here)
 }

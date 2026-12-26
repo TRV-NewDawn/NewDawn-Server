@@ -1596,6 +1596,74 @@
         ]
       }
     },
+    "/api/v1/goals": {
+      "get": {
+        "summary": "What all players work toward together and how far they are, the newest first",
+        "responses": {
+          "200": {
+            "description": "It worked.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Goals"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Something in the request is wrong.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "There is no such thing, or this server has that part off.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Too many requests; wait as Retry-After says.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            },
+            "headers": {
+              "RateLimit-Limit": {
+                "$ref": "#/components/headers/RateLimitLimit"
+              },
+              "RateLimit-Remaining": {
+                "$ref": "#/components/headers/RateLimitRemaining"
+              },
+              "RateLimit-Reset": {
+                "$ref": "#/components/headers/RateLimitReset"
+              }
+            }
+          },
+          "503": {
+            "description": "The server is busy; try again soon.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Error"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/api/v1/live": {
       "get": {
         "summary": "The public events as they happen, as server-sent events",
@@ -3897,6 +3965,90 @@
                       }
                     }
                   }
+                }
+              }
+            }
+          }
+        }
+      },
+      "Goals": {
+        "type": "object",
+        "properties": {
+          "goals": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "id": {
+                  "type": "integer"
+                },
+                "title": {
+                  "type": "string"
+                },
+                "text": {
+                  "type": "string"
+                },
+                "counts": {
+                  "type": "string",
+                  "description": "What is counted."
+                },
+                "unit": {
+                  "type": "string",
+                  "description": "That in words."
+                },
+                "target": {
+                  "type": "integer"
+                },
+                "counted": {
+                  "type": "integer"
+                },
+                "percent": {
+                  "type": "integer",
+                  "description": "How much is done, 0 to 100."
+                },
+                "state": {
+                  "type": "string",
+                  "enum": [
+                    "planned",
+                    "running",
+                    "reached",
+                    "ended"
+                  ]
+                },
+                "starts_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "ends_at": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "reached_at": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "format": "date-time"
+                },
+                "players": {
+                  "type": "integer",
+                  "description": "How many took part."
+                },
+                "gift": {
+                  "type": [
+                    "string",
+                    "null"
+                  ],
+                  "enum": [
+                    "participants",
+                    "everyone",
+                    null
+                  ],
+                  "description": "Who gets a gift when it is reached."
+                },
+                "least": {
+                  "type": "integer",
+                  "description": "What a player adds at least to have taken part."
                 }
               }
             }

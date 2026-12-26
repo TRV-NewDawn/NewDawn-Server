@@ -20,6 +20,7 @@ mod news_mail;
 pub(crate) mod open;
 mod page;
 pub(crate) mod pages;
+pub(crate) use page::grouped;
 mod passkeys;
 pub(crate) mod proofs;
 pub(crate) mod session;

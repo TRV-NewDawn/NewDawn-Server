@@ -17,6 +17,7 @@ pub(crate) mod delves;
 pub(crate) mod events;
 mod features;
 pub(crate) mod friends;
+pub(crate) mod goals;
 pub(crate) mod health;
 pub(crate) mod history;
 pub(crate) mod identity;

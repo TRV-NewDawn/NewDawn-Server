@@ -185,6 +185,9 @@ features! {
     /// The part of the API's page that sends requests.
     ApiTry, "api_try", "Try the API",
         "The API's page sends requests and shows them in five programming languages.", [Need::Site, Need::Api];
+    /// What all players work toward together.
+    CommunityGoals, "community_goals", "Community goals",
+        "All players work toward a goal together, such as an amount of ore, and may get a gift when it is reached.", [];
 }
 
 impl Feature {
@@ -219,6 +222,7 @@ impl Feature {
                 "webhook.test",
                 "webhook.delete",
             ],
+            Self::CommunityGoals => &["goals.list", "goals.save", "goals.delete"],
             Self::NameChange
             | Self::LiveFeed
             | Self::ApiTry

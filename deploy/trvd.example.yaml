@@ -535,7 +535,7 @@ api:
 # name_change, devices, trusted_browsers, passkeys, device_mails, data_download, account_deletion, themes,
 # launcher_account, bug_reports, mod_bans, discord_bot, appeals, redeem_page, invite_links, app_requests, openid, charts,
 # money_watch, timeline, news, calendar, leaderboards, winners, profiles, club_pages, market, status, load_test, scheduler,
-# player_mail, account_links, webhooks, live_feed, api_try
+# player_mail, account_links, webhooks, live_feed, api_try, community_goals
 features: []
 
 # The front page at auth.public_url, for a visitor who is not signed in.

@@ -188,10 +188,21 @@ pub(super) async fn read(
     if parts.first() == Some(&"news") && !crate::web::open::shown(shared, "/news") {
         return Err(part_off());
     }
+    if parts.first() == Some(&"goals") && !crate::web::open::shown(shared, "/goals") {
+        return Err(part_off());
+    }
     match parts {
         ["openapi.json"] => Ok(super::docs::openapi(shared)),
         ["status"] => Ok(status(shared)),
         ["status", "parts"] => status_parts(shared).await,
+        ["goals"] => {
+            let now = crate::schedule::now_ms();
+            let goals = shared.goals.all();
+            let told = goals
+                .iter()
+                .map(|goal| crate::web::open::goals::told(goal, now));
+            Ok(json!({"goals": told.collect::<Vec<_>>()}))
+        }
         ["news"] => news(shared, query),
         ["news", id] => post(shared, id),
         ["scopes"] => Ok(scopes(shared)),

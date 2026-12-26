@@ -386,7 +386,7 @@ impl Backend {
     }
 
     /// Refuses a gift the world host would not give or list.
-    async fn can_give(&self, gift: Gift) -> Result<(), AdminError> {
+    pub(super) async fn can_give(&self, gift: Gift) -> Result<(), AdminError> {
         self.world(move |_, host| {
             let checked = host.gift_claim(&gift, 0);
             checked.map(drop).map_err(JobError::from)

@@ -68,6 +68,36 @@ async fn server(on: bool) -> Harness {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn community_goals_are_told_while_they_are_on() {
+    let harness = server(true).await;
+    let addr = harness.auth_addr();
+    let call = async |method: &str, params: Value| {
+        let request = libretrv_admin::Request::from_method_params(method, Some(params)).unwrap();
+        let answer: Result<Value, _> = harness.admin().await.call_as(&request).await;
+        answer.unwrap()
+    };
+    let goal =
+        json!({"title": "Zq", "counts": "ore", "target": 10, "ends": "2099-01-01T00:00:00Z"});
+    call("goals.save", goal).await;
+    let told = json(&get(addr, "/api/v1/goals").await);
+    let goal = &told["goals"][0];
+    assert_eq!(
+        (&goal["state"], &goal["percent"]),
+        (&json!("running"), &json!(0))
+    );
+    assert!(get(addr, "/api").await.body.contains("/api/v1/goals"));
+    let off = json!({"on": false, "features": ["community_goals"]});
+    call("feature.set", off).await;
+    assert_eq!(get(addr, "/api/v1/goals").await.status, 404);
+    for page in ["/api", "/api/v1/openapi.json"] {
+        assert!(
+            !get(addr, page).await.body.contains("/api/v1/goals"),
+            "{page}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_page_sends_requests_while_that_is_on() {
     let harness = server(true).await;
     let addr = harness.auth_addr();

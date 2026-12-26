@@ -1904,6 +1904,7 @@ impl ServerBuilder {
             clubs: crate::clubs::Clubs::new(clubs),
             puppets: crate::world::puppets::Puppets::default(),
             bench: crate::world::bench::Bench::default(),
+            goals: crate::goals::Book::default(),
             counted: Counted::default(),
             telemetry,
             signals,
@@ -1979,6 +1980,7 @@ impl ServerBuilder {
         crate::events::serve(&shared);
         crate::history::serve(&shared);
         crate::schedule::serve(&shared);
+        crate::goals::serve(&shared);
         crate::post::serve(&shared);
         crate::mailing::serve(&shared);
         crate::webhooks::serve(&shared);
@@ -2281,6 +2283,8 @@ pub(crate) struct Shared {
     pub(crate) puppets: crate::world::puppets::Puppets,
     /// The load test (`crate::world::bench`).
     pub(crate) bench: crate::world::bench::Bench,
+    /// What all players work toward together (`crate::goals`).
+    pub(crate) goals: crate::goals::Book,
     /// What the connections count for `server.metrics`.
     pub(crate) counted: Counted,
     /// What trvd records of the client's calls, its issues and its use (`crate::telemetry`).

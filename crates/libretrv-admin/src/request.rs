@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 231] = [
+pub const METHODS: [&str; 234] = [
     "status",
     "server.metrics",
     "server.net",
@@ -351,10 +351,13 @@ pub const METHODS: [&str; 231] = [
     "webhook.switch",
     "webhook.test",
     "webhook.delete",
+    "goals.list",
+    "goals.save",
+    "goals.delete",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 35] = [
+const PARAMLESS: [&str; 36] = [
     "invite.reward",
     "feature.list",
     "mods.banned",
@@ -390,6 +393,7 @@ const PARAMLESS: [&str; 35] = [
     "schedule.list",
     "mail.mailings",
     "webhook.list",
+    "goals.list",
 ];
 
 /// One admin request.
@@ -1315,6 +1319,16 @@ pub enum Request {
     /// `webhook.delete`: forget a webhook; returns [`Webhooks`](crate::webhooks::Webhooks).
     #[serde(rename = "webhook.delete")]
     WebhookDelete(crate::webhooks::WebhookParams),
+    /// `goals.list`: what all players work toward together, and what can be counted; returns
+    /// [`Goals`](crate::goals::Goals).
+    #[serde(rename = "goals.list")]
+    GoalsList,
+    /// `goals.save`: set a goal or change one; returns [`Goals`](crate::goals::Goals).
+    #[serde(rename = "goals.save")]
+    GoalsSave(crate::goals::GoalSaveParams),
+    /// `goals.delete`: forget a goal and who took part; returns [`Goals`](crate::goals::Goals).
+    #[serde(rename = "goals.delete")]
+    GoalsDelete(crate::goals::GoalDeleteParams),
     /// `signups.numbers`: how many people signed up in each of the last weeks and how far they came;
     /// returns [`SignupNumbers`](crate::results::SignupNumbers).
     #[serde(rename = "signups.numbers")]
@@ -4042,6 +4056,9 @@ impl Request {
             Self::WebhookSwitch(_) => "webhook.switch",
             Self::WebhookTest(_) => "webhook.test",
             Self::WebhookDelete(_) => "webhook.delete",
+            Self::GoalsList => "goals.list",
+            Self::GoalsSave(_) => "goals.save",
+            Self::GoalsDelete(_) => "goals.delete",
             Self::SignupsNumbers => "signups.numbers",
             Self::AccountAbout(_) => "account.about",
             Self::ServerHealth(_) => "server.health",
@@ -4141,6 +4158,7 @@ impl Request {
             | Self::AppealsList(_)
             | Self::EconomyWatch(_)
             | Self::WebhookList
+            | Self::GoalsList
             | Self::WatchLinks(_)
             | Self::MailMailings
             | Self::MailPreview(_)
@@ -4156,6 +4174,8 @@ impl Request {
             | Self::ApiRequestAnswer(_)
             | Self::ApiAppVerify(_)
             | Self::ApiOpenIdKey(_)
+            | Self::GoalsSave(_)
+            | Self::GoalsDelete(_)
             | Self::WebhookDelete(_)
             | Self::WebhookTest(_)
             | Self::WebhookSwitch(_)
@@ -4322,6 +4342,7 @@ impl Request {
             Self::AppealsAnswer(params) => check_reply(&params.text),
             Self::ScheduleSave(params) => params.check(),
             Self::WebhookSave(params) => params.check(),
+            Self::GoalsSave(params) => params.check(),
             Self::MailPreview(params) => params.check(),
             Self::MailSend(params) => params.check(),
             Self::ApiRequestAnswer(crate::app_requests::ApiRequestAnswerParams {
@@ -6272,6 +6293,17 @@ mod tests {
                 Request::WatchLinks(crate::links::WatchLinksParams { account: None }),
                 json!({"method": "watch.links", "params": {}}),
             ),
+            (Request::GoalsList, json!({"method": "goals.list"})),
+            (
+                Request::GoalsSave(
+                    serde_json::from_value(json!({"title": "Zq", "counts": "ore", "target": 5, "least": 2, "ends": "2027-01-15T18:00:00Z", "gift": {"template": "tome_flux", "everyone": true}})).unwrap(),
+                ),
+                json!({"method": "goals.save", "params": {"title": "Zq", "counts": "ore", "target": 5, "least": 2, "ends": "2027-01-15T18:00:00Z", "gift": {"template": "tome_flux", "everyone": true}}}),
+            ),
+            (
+                Request::GoalsDelete(crate::goals::GoalDeleteParams { id: 1 }),
+                json!({"method": "goals.delete", "params": {"id": 1}}),
+            ),
             (Request::WebhookList, json!({"method": "webhook.list"})),
             (
                 Request::WebhookSave(crate::webhooks::WebhookSaveParams {
@@ -6652,6 +6684,8 @@ mod tests {
             "schedule.delete",
             "mail.send",
             "mail.stop",
+            "goals.save",
+            "goals.delete",
             "webhook.save",
             "webhook.secret",
             "webhook.switch",

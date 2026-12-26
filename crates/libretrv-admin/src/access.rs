@@ -121,6 +121,7 @@ pub fn needs_second(request: &Request) -> bool {
         | Request::ClubPurge(_)
         | Request::BoardsClear(_)
         | Request::ClaimsGrantAll(_) => true,
+        Request::GoalsSave(params) => params.gift.is_some(),
         Request::AccountReclaimNames(params) => params.apply,
         _ => false,
     }
@@ -128,7 +129,8 @@ pub fn needs_second(request: &Request) -> bool {
 
 /// What an event host may do: open events, talk to everyone, bring creatures, and move players to
 /// where it happens. They give nothing. Of the schedule they save, pause and delete only what runs one of these.
-pub const EVENT_HOST_METHODS: [&str; 26] = [
+pub const EVENT_HOST_METHODS: [&str; 27] = [
+    "goals.list",
     "schedule.list",
     "schedule.save",
     "schedule.pause",
@@ -159,7 +161,8 @@ pub const EVENT_HOST_METHODS: [&str; 26] = [
 
 /// What one may do who only looks: nothing that changes anything, and nothing that shows mail
 /// addresses, internet addresses, logins or everything of an account at once.
-pub const READ_ONLY_METHODS: [&str; 52] = [
+pub const READ_ONLY_METHODS: [&str; 53] = [
+    "goals.list",
     "watch.links",
     "schedule.list",
     "economy.watch",

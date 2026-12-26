@@ -12,7 +12,7 @@ use crate::server::Shared;
 use crate::web::page::{self, escape};
 
 /// What anyone may read.
-const PUBLIC: [(&str, &str); 23] = [
+const PUBLIC: [(&str, &str); 24] = [
     (
         "/api/v1/status",
         "The server's name, build and players online",
@@ -85,6 +85,10 @@ const PUBLIC: [(&str, &str); 23] = [
     ),
     ("/api/v1/news/{id}", "One of those with its whole text"),
     (
+        "/api/v1/goals",
+        "What all players work toward together and how far they are, the newest first",
+    ),
+    (
         live::PATH,
         "Rare drops, contests won and the server's state as they happen, as server-sent events; takes kinds",
     ),
@@ -154,6 +158,9 @@ fn on(shared: &Shared, path: &str) -> bool {
         ApiPart::Own(scope) => path == address(scope),
     };
     if path.starts_with("/api/v1/news") && !crate::web::open::shown(shared, "/news") {
+        return false;
+    }
+    if path == "/api/v1/goals" && !crate::web::open::shown(shared, "/goals") {
         return false;
     }
     if path == live::PATH && !live::on(shared) {

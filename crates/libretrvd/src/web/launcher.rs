@@ -121,6 +121,10 @@ pub(super) fn details(shared: &Shared) -> Response {
     if !news.is_empty() {
         answer["news"] = news.into();
     }
+    let goals = super::open::goals::for_launcher(shared, &details.login);
+    if !goals.is_empty() {
+        answer["goals"] = goals.into();
+    }
     Response::json(200, &answer)
 }
 

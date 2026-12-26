@@ -110,6 +110,13 @@ th, td { padding: 11px 14px; text-align: left; vertical-align: top; border-botto
 tbody tr:last-child td { border-bottom: 0; }
 th { font-size: 15px; font-weight: 400; color: var(--ink-2); }
 
+/* What all players work toward together */
+.goals { display: grid; gap: 28px; }
+.goals > li { display: grid; gap: 6px; overflow-wrap: anywhere; }
+.goals p { max-width: 68ch; }
+.bar { height: 14px; border: 1px solid var(--line-2); border-radius: 7px; background: var(--panel); overflow: hidden; }
+.bar > div { height: 100%; background: var(--link); }
+
 /* Forms */
 form { display: grid; grid-template-columns: minmax(0, 1fr); justify-items: start; gap: 16px; }
 .field { display: grid; align-content: start; gap: 5px; width: 100%; max-width: 420px; }
