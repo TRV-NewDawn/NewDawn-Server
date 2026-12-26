@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use libretrv_discord::alerts::Alerts;
-use libretrv_discord::arrivals::Arrivals;
+use libretrv_discord::arrivals::{Arrivals, departures};
 use libretrv_discord::commands::Commands;
 use libretrv_discord::config::Config;
 use libretrv_discord::discord::Discord;
@@ -919,6 +919,30 @@ fn who_arrives_is_told_with_a_picture_and_bots_are_not() {
     arrivals().show("78".parse().unwrap()).unwrap();
     assert_eq!(discord.got("GET /embed/avatars/0.png").len(), 1);
     assert_eq!(discord.got("POST /channels/55/messages").len(), 2);
+}
+
+#[test]
+fn the_staff_is_told_who_left() {
+    let discord = StandIn::start(server);
+    let trove = StandIn::start(nothing);
+    let bot = bot(&discord, &trove, json!({}));
+    let config = serde_json::from_value(json!({"channel": "50"})).unwrap();
+    let door = departures(Arc::clone(&bot.discord), &config);
+    let mut gone = joins(USER, 0);
+    door.see("GUILD_MEMBER_ADD", &gone);
+    door.see("GUILD_MEMBER_REMOVE", &gone);
+    gone["user"]["global_name"] = json!("Zq *New*");
+    door.see("GUILD_MEMBER_REMOVE", &gone);
+    let said = staff_reads(&discord, "Zq");
+    assert_eq!(
+        said,
+        r"**Zq \*New\*** (77), zq\_new, is no longer in the server."
+    );
+    assert_eq!(
+        staff_reads(&discord, "(77) is"),
+        r"**zq\_new** (77) is no longer in the server."
+    );
+    assert_eq!(discord.got("POST /channels/50/messages").len(), 2);
 }
 
 #[test]

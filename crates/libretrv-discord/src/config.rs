@@ -65,6 +65,8 @@ pub struct Config {
     pub guard: Option<GuardConfig>,
     /// Where new members are told of; absent, nowhere.
     pub arrivals: Option<ArrivalsConfig>,
+    /// Where the staff is told of who leaves; absent, nowhere.
+    pub departures: Option<DeparturesConfig>,
     /// The staff's commands; absent, there are none.
     pub moderation: Option<ModerationConfig>,
 }
@@ -76,6 +78,12 @@ pub struct ArrivalsConfig {
     /// What is written above the picture; `{user}` and `{server}` stand for their names.
     #[serde(default = "arrival_text")]
     pub text: String,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeparturesConfig {
+    pub channel: Snowflake,
 }
 
 fn arrival_text() -> String {
@@ -507,7 +515,9 @@ mod tests {
             assert!(with(wrong).is_err(), "{wrong}");
         }
         assert!(with("moderation: { channel: \"3\", commands: [warn] }").is_ok());
-        assert!(Config::parse(EXAMPLE).unwrap().arrivals.is_none());
+        let config = Config::parse(EXAMPLE).unwrap();
+        assert!(config.arrivals.is_none() && config.departures.is_none());
+        assert!(with("departures: { channel: \"3\" }").is_ok());
         assert!(with("arrivals: { channel: \"3\" }").is_ok());
         assert!(with("arrivals: { channel: \"3\", text: \"\" }").is_err());
     }

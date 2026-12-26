@@ -111,6 +111,12 @@ mention in it notifies nobody.
 - To see one without anybody joining, run it once for a user's id:
   `docker exec CONTAINER trv-discord /etc/trv-discord.yaml arrival USER_ID`.
 
+## Departures
+
+Off until `departures` in `bot.yaml` names a channel, one that only the staff sees. It tells of everyone who is no longer
+in the server, whether they left or were kicked or banned, since Discord sends the same event for all three. It needs
+the Server Members intent too.
+
 ## The guard
 
 Off until `guard` in `bot.yaml` names its parts. It tells `guard.channel` of all that it does.

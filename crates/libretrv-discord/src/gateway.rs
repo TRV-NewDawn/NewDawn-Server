@@ -67,22 +67,24 @@ type Socket = WebSocket<Box<dyn Stream>>;
 #[derive(Clone, Copy, Default)]
 pub struct Watch<'a> {
     pub guard: Option<&'a Guard>,
-    pub door: Option<&'a Door>,
+    pub doors: &'a [Door],
 }
 
 impl Watch<'_> {
     fn intents(self) -> u64 {
-        self.guard.map_or(0, Guard::intents) | self.door.map_or(0, Door::intents)
+        self.guard.map_or(0, Guard::intents)
+            | self.doors.iter().fold(0, |all, door| all | door.intents())
     }
 
     fn see(self, kind: &str, event: &Value) {
         if let Some(guard) = self.guard {
             guard.see(kind, event);
         }
-        if let Some(door) = self.door
-            && !self.guard.is_some_and(Guard::in_raid)
-        {
-            door.see(kind, event);
+        let raid = self.guard.is_some_and(Guard::in_raid);
+        for door in self.doors {
+            if !(raid && door.is_of_arrivals()) {
+                door.see(kind, event);
+            }
         }
     }
 }

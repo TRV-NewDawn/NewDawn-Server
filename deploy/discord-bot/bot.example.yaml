@@ -56,6 +56,9 @@ alerts:
 #   # What is written above the picture.
 #   text: "{user} joined {server}."
 
+# Tells the staff's channel of everyone who leaves the Discord server.
+# departures: { channel: "100000000000000003" }
+
 # What keeps spammers and raids out of the Discord server. Each part is on when it is there.
 # guard:
 #   # The staff's channel, told of all that it does.

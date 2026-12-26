@@ -7,7 +7,7 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use libretrv_discord::alerts::Alerts;
-use libretrv_discord::arrivals::Arrivals;
+use libretrv_discord::arrivals::{Arrivals, departures};
 use libretrv_discord::commands::Commands;
 use libretrv_discord::config::Config;
 use libretrv_discord::discord::Discord;
@@ -98,10 +98,16 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             std::thread::sleep(LINKS_EVERY);
         }
     });
-    let door = arrivals.map(Arrivals::open);
+    let left = config.departures;
+    let left = left.map(|config| departures(Arc::clone(&discord), &config));
+    let doors: Vec<_> = arrivals
+        .map(Arrivals::open)
+        .into_iter()
+        .chain(left)
+        .collect();
     let watch = Watch {
         guard: guard.as_deref(),
-        door: door.as_ref(),
+        doors: &doors,
     };
     Err(gateway::run(&discord, &commands, watch).into())
 }
