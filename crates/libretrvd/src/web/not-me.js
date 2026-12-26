@@ -6,7 +6,7 @@ function take() {
   const key = location.hash.slice(1);
   if (!key) return;
   history.replaceState(null, '', location.pathname);
-  document.getElementById('not-me-token').value = key;
+  document.getElementById('disown-token').value = key;
 }
 
 addEventListener('hashchange', take);
