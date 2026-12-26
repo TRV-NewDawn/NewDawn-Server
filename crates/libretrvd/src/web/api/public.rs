@@ -15,8 +15,10 @@ use tokio::time::Instant;
 
 use super::{Api, SEARCHES_PER_MINUTE, busy, error, kept, not_found, part_off};
 use crate::admin::Backend;
+use crate::collection_tracker::Tracker;
 use crate::server::Shared;
 use crate::web::form::Form;
+use crate::web::open::collections;
 use crate::web::page::rank_name;
 use crate::web::pages::summary;
 use crate::world::host::{ApiBoard, ApiContest, ApiPrice, ApiRanking, DAY_MS, time_of};
@@ -576,6 +578,7 @@ fn no_player() -> Response {
 async fn player(shared: &Arc<Shared>, who: Who<'_>) -> Result<Value, Response> {
     let asked = asked(who)?;
     let backend = Backend::new(Arc::clone(shared));
+    let counted = crate::web::open::shown(shared, collections::HOME);
     let read = backend.world(move |store, host| {
         let Some(seen) = asked.find(store)? else {
             return Ok(None);
@@ -584,9 +587,20 @@ async fn player(shared: &Arc<Shared>, who: Who<'_>) -> Result<Value, Response> {
         let (badges, titles) = host.api_honours(store, seen.account)?;
         player["badges"] = json!(badges);
         player["titles"] = json!(titles);
-        Ok(Some(player))
+        let held = counted.then(|| host.held_of(store, seen.account, None));
+        Ok(Some((player, held)))
     });
-    read.await.map_err(|_| busy())?.ok_or_else(no_player)
+    let read = read.await.map_err(|_| busy())?;
+    let (mut player, held) = read.ok_or_else(no_player)?;
+    if let Some(held) = held {
+        let book = Tracker::book(shared).await.ok_or_else(busy)?;
+        let kinds = book.kinds.iter().map(|kind| {
+            let (owned, total) = collections::whole(kind, &held);
+            json!({"kind": kind.kind, "owned": owned, "total": total})
+        });
+        player["collections"] = kinds.collect();
+    }
+    Ok(player)
 }
 
 async fn places(shared: &Arc<Shared>, api: &Api, who: Who<'_>) -> Result<Value, Response> {

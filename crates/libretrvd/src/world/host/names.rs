@@ -13,6 +13,7 @@ use libretrv_world::gems::GemName;
 use libretrv_world::golden_thread::ThreadData;
 
 use super::{DRAGONS, SOULS_ROW, WorldHost, progression, row_name};
+use crate::world::content::PlayerBuilder;
 
 /// A name and the game's text of it.
 pub(crate) type Named = (String, Option<String>);
@@ -143,24 +144,12 @@ impl WorldHost {
     }
 
     pub(crate) fn item_text(&self, path: &str) -> Option<String> {
-        let content = self.registry.content();
-        let name = content.item_name(content.items.get(path)?);
-        name.filter(|name| !name.is_empty()).map(str::to_owned)
+        item_name(self.registry.content(), path)
     }
 
     /// What the collectable `key` of the `KCollectionType` `kind` is called.
     pub(super) fn collectable_text(&self, kind: i64, key: &str) -> Option<String> {
-        let content = self.registry.content();
-        let players = self.entry.players();
-        let key = match kind {
-            collection_type::EQUIPMENT_APPEARANCE => {
-                &players.looks().style(key)?.appearance.name_key
-            }
-            collection_type::SKIN => &players.costumes().skin(key)?.name_key,
-            collection_type::SECONDARY_SKIN => &players.costumes().secondary(key)?.name_key,
-            _ => return self.item_text(key),
-        };
-        content.text(key).map(str::to_owned)
+        collectable_name(self.registry.content(), self.entry.players(), kind, key)
     }
 
     /// What `recipe` makes.
@@ -197,6 +186,28 @@ impl WorldHost {
         };
         own.map(str::to_owned).or_else(given).or_else(collected)
     }
+}
+
+/// What the item at `path` is called.
+pub(crate) fn item_name(content: &WorldContent, path: &str) -> Option<String> {
+    let name = content.item_name(content.items.get(path)?);
+    name.filter(|name| !name.is_empty()).map(str::to_owned)
+}
+
+/// What the collectable `key` of the `KCollectionType` `kind` is called.
+pub(crate) fn collectable_name(
+    content: &WorldContent,
+    players: &PlayerBuilder,
+    kind: i64,
+    key: &str,
+) -> Option<String> {
+    let key = match kind {
+        collection_type::EQUIPMENT_APPEARANCE => &players.looks().style(key)?.appearance.name_key,
+        collection_type::SKIN => &players.costumes().skin(key)?.name_key,
+        collection_type::SECONDARY_SKIN => &players.costumes().secondary(key)?.name_key,
+        _ => return item_name(content, key),
+    };
+    content.text(key).map(str::to_owned)
 }
 
 /// The name of the progression node `node`: the language keys it as `$<node>.name`, as

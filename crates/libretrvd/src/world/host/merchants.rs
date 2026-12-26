@@ -385,6 +385,41 @@ impl HubStores {
     }
 }
 
+/// What the merchant `prefab` sells: items, and products of the store.
+pub(crate) struct Shop {
+    pub(crate) prefab: String,
+    pub(crate) items: Vec<String>,
+    pub(crate) products: Vec<String>,
+}
+
+/// The merchants trvd serves, `hub` the hub entries', with every offer of theirs that sells.
+pub(crate) fn shops(hub: &HubStores) -> Vec<Shop> {
+    let own = data().placed.iter().map(|row| {
+        let catalogs = placed_catalogs(row, 0, true).into_iter().map(Val::Obj);
+        (row.prefab.as_str(), catalogs.collect::<Vec<_>>())
+    });
+    let named = merchants()
+        .iter()
+        .filter(|row| placed(&row.prefab).is_none());
+    let named = named.filter_map(|row| Some((row.prefab.as_str(), hub.get(&row.prefab)?.to_vec())));
+    let shops = own.chain(named).map(|(prefab, catalogs)| {
+        let offers = parsed(&catalogs)
+            .into_iter()
+            .flat_map(|catalog| catalog.offers);
+        let (mut items, mut products) = (Vec::new(), Vec::new());
+        for offer in offers {
+            products.extend(offer.product);
+            items.extend(offer.plain.then_some(offer.item));
+        }
+        Shop {
+            prefab: prefab.to_owned(),
+            items,
+            products,
+        }
+    });
+    shops.collect()
+}
+
 /// An offer of a catalog.
 #[derive(Debug, Clone, PartialEq)]
 struct Offer {

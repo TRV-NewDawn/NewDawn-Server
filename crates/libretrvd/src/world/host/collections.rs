@@ -889,6 +889,42 @@ impl WorldHost {
         self.log_stats(session);
     }
 
+    /// What `account` has of each collection, of `only` alone when given: what
+    /// [`WorldHost::collections_of`] counts, by key, and the recipes it learned.
+    pub(crate) fn held_of(
+        &self,
+        store: &mut Store,
+        account: AccountId,
+        only: Option<CollectionKindName>,
+    ) -> crate::collection_tracker::Held {
+        let profile = self.collector(store, account);
+        let players = self.entry.players();
+        let kinds = CollectionKindName::ALL.into_iter();
+        let kinds = kinds.filter(|kind| only.is_none_or(|only| only == *kind));
+        let held = kinds.map(|kind| {
+            if kind == CollectionKindName::Recipe {
+                return (
+                    kind,
+                    self.stored_recipes(store, account).into_iter().collect(),
+                );
+            }
+            let keys = players.collectables_of(kind.kind()).into_iter();
+            let keys = keys.filter(|key| players.owns(&profile, kind.kind(), key));
+            (kind, keys.map(str::to_owned).collect())
+        });
+        held.collect()
+    }
+
+    /// The profile that what `account` owns is read from.
+    fn collector(&self, store: &mut Store, account: AccountId) -> PlayerProfile {
+        let session = self.session_of_account(account);
+        let profile = session.and_then(|session| self.held_profile(store, session));
+        profile.unwrap_or_else(|| {
+            let collected = self.stored_collected(store, account);
+            PlayerProfile::new("", 0, [0.0; 3]).with_collected(collected)
+        })
+    }
+
     /// `account`'s collections: its switch and, per kind, how many it owns and those it owns of
     /// its own. Its player's class skins count while it is in a world, whose profile holds its
     /// classes.
@@ -900,11 +936,7 @@ impl WorldHost {
     ) -> Result<CollectionsHeld, WorldError> {
         use collection_type::{EQUIPMENT_APPEARANCE, SECONDARY_SKIN, SKIN};
         let session = self.session_of_account(account);
-        let profile = session.and_then(|session| self.held_profile(store, session));
-        let profile = profile.unwrap_or_else(|| {
-            let collected = self.stored_collected(store, account);
-            PlayerProfile::new("", 0, [0.0; 3]).with_collected(collected)
-        });
+        let profile = self.collector(store, account);
         let players = self.entry.players();
         let mut kinds: Vec<i64> = Vec::new();
         for kind in crate::world::content::COLLECTION_KINDS

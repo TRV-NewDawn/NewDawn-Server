@@ -3,6 +3,7 @@
 
 mod boards;
 mod clubs;
+pub(super) mod collections;
 mod events;
 pub(super) mod goals;
 mod market;
@@ -45,7 +46,7 @@ const STYLE: &str = concat!(include_str!("../page.css"), include_str!("open.css"
 
 /// The pages: the address each group starts at, its name, its switch, and the part of the API it shows. The news and the goals
 /// have none: they are linked once there are any.
-const PAGES: [(&str, &str, Feature, Option<ApiPart>); 10] = [
+const PAGES: [(&str, &str, Feature, Option<ApiPart>); 11] = [
     ("/news", "News", Feature::News, None),
     ("/goals", "Goals", Feature::CommunityGoals, None),
     (showcase::HOME, "Showcase", Feature::Showcase, None),
@@ -90,6 +91,12 @@ const PAGES: [(&str, &str, Feature, Option<ApiPart>); 10] = [
         "Status",
         Feature::StatusPage,
         Some(ApiPart::Status),
+    ),
+    (
+        collections::HOME,
+        "Collections",
+        Feature::CollectionTracker,
+        None,
     ),
 ];
 
@@ -262,6 +269,10 @@ pub(super) async fn route(
         let page = showcase::page(&ask, request, &path[home.len()..]).await;
         return Some(page.unwrap_or_else(|refusal| refused(shared, home, &refusal)));
     }
+    if home == collections::HOME {
+        let page = collections::page(&ask, request, &path[home.len()..]).await;
+        return Some(page.unwrap_or_else(|refusal| refused(shared, home, &refusal)));
+    }
     let parts: Vec<&str> = path.split('/').skip(1).collect();
     let page = match parts[..] {
         ["events"] => events::page(&ask).await,
@@ -304,8 +315,13 @@ pub(super) async fn route(
 pub(super) fn nav(shared: &Shared, here: Option<&str>) -> String {
     let news = !shared.moderation.site().news.is_empty();
     let goals = !shared.goals.all().is_empty();
+    // A player's own page is linked where the player is signed in: on itself and on the account page.
+    let own = here == Some(collections::HOME);
     let on = |home: &str| {
-        shown(shared, home) && (home != "/news" || news) && (home != "/goals" || goals)
+        shown(shared, home)
+            && (home != "/news" || news)
+            && (home != "/goals" || goals)
+            && (home != collections::HOME || own)
     };
     let pages = PAGES.into_iter().filter(|(home, ..)| on(home));
     links(pages.map(|(path, name, ..)| (path, name)), here)
@@ -427,6 +443,11 @@ fn name_or(row: &Value, key: &str) -> String {
 
 /// A key of the game's files as words: `fast_fishing`, `DAYS_BADGE` or `LunarLancer`.
 fn spoken(key: &str) -> String {
+    escape(&unfolded(key))
+}
+
+/// `key` in words, as plain text.
+fn unfolded(key: &str) -> String {
     let words = if key.contains('_') {
         key.replace('_', " ").to_lowercase()
     } else {
@@ -441,7 +462,7 @@ fn spoken(key: &str) -> String {
     };
     let mut chars = words.chars();
     let first = chars.next().map(|c| c.to_ascii_uppercase());
-    escape(&first.into_iter().chain(chars).collect::<String>())
+    first.into_iter().chain(chars).collect()
 }
 
 /// A whole number with its thousands apart; what is over a whole one is left out.

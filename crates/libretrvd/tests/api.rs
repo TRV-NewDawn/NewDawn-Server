@@ -1012,6 +1012,28 @@ async fn each_part_is_switched_alone() {
     let wrong = app.read("/api/v1/me/collections?kind=zq", &access).await;
     assert_eq!(wrong.status, 400);
 
+    let entries = "/api/v1/me/collections/entries";
+    let all = json(&app.read(entries, &access).await);
+    let first = &all["items"][0];
+    assert!(
+        first["have"].is_boolean() && first["sources"].is_array(),
+        "{all}"
+    );
+    let kind = first["kind"].as_str().unwrap();
+    let one = json(&app.read(&format!("{entries}?kind={kind}"), &access).await);
+    assert_eq!(one["items"][0], *first);
+    assert!(one["groups"][0]["total"].as_u64() > Some(0), "{one}");
+    assert!(get(endpoint, "/api").await.body.contains(entries));
+    let wrong = app.read(&format!("{entries}?from=zq"), &access).await;
+    assert_eq!(wrong.status, 400);
+    let page = json(&get(endpoint, "/api/v1/openapi.json").await);
+    assert!(page["paths"].get(entries).is_some());
+    let off = json!({"on": false, "features": ["collection_tracker"]});
+    let _: Value = admin(&harness, "feature.set", off).await;
+    assert_eq!(app.read(entries, &access).await.status, 404);
+    let page = json(&get(endpoint, "/api/v1/openapi.json").await);
+    assert!(page["paths"].get(entries).is_none());
+
     let off = json!({"on": false, "parts": ["inventory", "boards"]});
     let status: ApiStatus = admin(&harness, "api.set", off).await;
     let off: Vec<_> = status.parts.iter().filter(|part| !part.on).collect();

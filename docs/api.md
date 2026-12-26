@@ -35,7 +35,7 @@ each as curl, JavaScript, Python, C# and Rust. It asks for no key or token.
 | `/api/v1/status/parts` | Whether the game, signing in, downloads and mail work (`up`, `down`, or `unknown` when it could not be checked), and how many looks at each found it down on each of the last 90 days |
 | `/api/v1/boards` | The leaderboards |
 | `/api/v1/boards/{id}` | A leaderboard's places. `period` is `current` or `last`; `page` starts at 1 and `per_page` is at most 100 |
-| `/api/v1/players/{name}` | The classes, mastery, power rank, badges, titles and primary club of a player whose profile is public |
+| `/api/v1/players/{name}` | The classes, mastery, power rank, badges, titles and primary club of a player whose profile is public, and with the collection tracker on how much of each collection it has |
 | `/api/v1/players/{name}/boards` | The player's places |
 | `/api/v1/players/by-id/{id}` | The same two by account number, also with `/boards` |
 | `/api/v1/players?name=` | The players with a public profile whose name starts with it: at least 3 letters, and 20 players at most |
@@ -112,6 +112,7 @@ withdraws them. Changing the password or signing out everywhere withdraws them a
 | `playtime` | `/api/v1/me/playtime` | Seconds played |
 | `claims` | `/api/v1/me/claims` | The Claims window |
 | `collections` | `/api/v1/me/collections` | Collections, recipes, badges and titles, or one collection with `kind`, such as `?kind=mount` |
+| `collections` | `/api/v1/me/collections/entries` | With the collection tracker on: what each collection holds, 50 on a page, whether the player has it and where the server knows it comes from; `kind`, `group`, `name`, `have` (`yes` or `no`), `from` and `page` narrow it |
 | `stats` | `/api/v1/me/stats` | The game's counters |
 | `clubs` | `/api/v1/me/clubs` | Clubs and the rank in each |
 | `items` | `/api/v1/me/items` | The items held, each with its rarity, level, stats and the like |

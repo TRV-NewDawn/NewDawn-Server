@@ -11,6 +11,7 @@ pub(crate) mod chat_spam;
 pub mod cli;
 pub(crate) mod club_hq;
 pub(crate) mod clubs;
+pub(crate) mod collection_tracker;
 pub mod config;
 pub mod content_pack;
 pub(crate) mod delves;

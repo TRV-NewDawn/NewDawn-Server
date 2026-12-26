@@ -114,6 +114,7 @@ pub(super) fn view(player: &Value, places: Option<&Value>, linked: bool) -> Page
         places
             .map(|found| ranks(items(found, "places")))
             .unwrap_or_default(),
+        collections(items(player, "collections")),
         named("Badges", items(player, "badges"), "badge"),
         named("Titles", items(player, "titles"), "title"),
     ];
@@ -174,6 +175,27 @@ fn ranks(places: &[Value]) -> String {
     format!(
         "<section><h2>Leaderboards</h2><table><thead><tr><th scope=\"col\">Leaderboard</th>\
 <th scope=\"col\" class=\"end\">Place</th></tr></thead><tbody>{}</tbody></table></section>",
+        rows.collect::<String>()
+    )
+}
+
+/// How much of each collection the player has; never what.
+fn collections(kinds: &[Value]) -> String {
+    if kinds.is_empty() {
+        return String::new();
+    }
+    let rows = kinds.iter().filter_map(|kind| {
+        let name = kind["kind"].as_str()?.parse().ok()?;
+        Some(format!(
+            "<tr><td data-label=\"Collection\">{}</td><td class=\"end\" data-label=\"Has\">{} of {}</td></tr>",
+            super::collections::called(name),
+            number(&kind["owned"]),
+            number(&kind["total"])
+        ))
+    });
+    format!(
+        "<section><h2>Collections</h2><table><thead><tr><th scope=\"col\">Collection</th>\
+<th scope=\"col\" class=\"end\">Has</th></tr></thead><tbody>{}</tbody></table></section>",
         rows.collect::<String>()
     )
 }

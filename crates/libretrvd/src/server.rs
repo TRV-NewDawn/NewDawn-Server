@@ -1906,6 +1906,7 @@ impl ServerBuilder {
             bench: crate::world::bench::Bench::default(),
             goals: crate::goals::Book::default(),
             drawing: tokio::sync::Semaphore::new(1),
+            collectables: crate::collection_tracker::Tracker::default(),
             counted: Counted::default(),
             telemetry,
             signals,
@@ -2288,6 +2289,8 @@ pub(crate) struct Shared {
     pub(crate) goals: crate::goals::Book,
     /// One picture of a build is drawn at a time (`crate::showcase`).
     pub(crate) drawing: tokio::sync::Semaphore,
+    /// What there is to collect and where it comes from (`crate::collection_tracker`).
+    pub(crate) collectables: crate::collection_tracker::Tracker,
     /// What the connections count for `server.metrics`.
     pub(crate) counted: Counted,
     /// What trvd records of the client's calls, its issues and its use (`crate::telemetry`).

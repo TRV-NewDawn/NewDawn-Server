@@ -1228,9 +1228,13 @@ fn about(view: &Overview) -> String {
     let facts = facts
         .into_iter()
         .map(|(term, fact)| format!("<div><dt>{term}</dt><dd>{fact}</dd></div>"));
+    let collections = match view.has(Feature::CollectionTracker) {
+        true => "<p><a href=\"/collections\">Your collections</a></p>",
+        false => "",
+    };
     format!(
         "<section id=\"about\"><h2>Overview</h2><dl class=\"facts\">{}</dl>\
-<p class=\"hint\">Mastery Rank, credits and cubits are as the game last saved them.</p></section>",
+<p class=\"hint\">Mastery Rank, credits and cubits are as the game last saved them.</p>{collections}</section>",
         facts.collect::<String>()
     )
 }
