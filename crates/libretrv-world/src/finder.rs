@@ -258,6 +258,7 @@ mod tests {
                 value: 1,
             },
             places: Some(path.to_owned()),
+            record: Vec::new(),
         };
         let items = PlaceableItems {
             items: vec![

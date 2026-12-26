@@ -1824,6 +1824,7 @@ fn terraformer_changes_zone() {
         path: "placeable/block/gameplay/water".into(),
         material,
         places: None,
+        record: Vec::new(),
     };
     let water = libretrv_content::tables::PlaceableItems { items: vec![water] };
     content.blocks = content.blocks.clone().with_items(&water).unwrap();
@@ -1930,6 +1931,7 @@ fn terraformer_changes_zone() {
         path: OBJECT.to_owned(),
         cell: BlockPos::new(sx + 2, 90, sz),
         rotation: 0,
+        tilt: 0,
     };
     (f.host.registry).stand_object(&mut f.store, world, &object);
     let standing = |f: &Fixture| {
@@ -2551,6 +2553,7 @@ fn heart_adds_club_favourite() {
         path: HEART.to_owned(),
         cell,
         rotation: 0,
+        tilt: 0,
     };
     (f.host.registry).stand_object(&mut f.store, world, &heart);
     let instance = f.host.registry().instance(world).unwrap();

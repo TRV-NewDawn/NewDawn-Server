@@ -197,6 +197,9 @@ pub struct Timeouts {
     pub world_time_sync: Duration,
     /// How long a world assignment waits for the world connection.
     pub world_login: Duration,
+    /// How long after a world change's transfer the client is told of its new world at the
+    /// earliest ([`crate::protocol::WORLD_CHANGE`]).
+    pub world_change: Duration,
     /// How long shutdown waits for connections to close.
     pub shutdown_grace: Duration,
     /// The login step's answer, by its type, that is never sent (`timeouts.hold_answer`, for a
@@ -215,6 +218,7 @@ impl Default for Timeouts {
             mapdata_ping: crate::protocol::MAPDATA_PING_PERIOD,
             world_time_sync: crate::protocol::WORLD_TIME_SYNC_PERIOD,
             world_login: Duration::from_secs(60),
+            world_change: crate::protocol::WORLD_CHANGE,
             shutdown_grace: Duration::from_secs(10),
             hold_answer: None,
         }
@@ -388,6 +392,7 @@ pub struct ServerBuilder {
     contests: bool,
     world_lifetime: Option<Duration>,
     world_idle_stop: Option<Duration>,
+    keep_ready: usize,
     calendar: Arc<crate::world::content::Calendar>,
     telemetry: TelemetrySettings,
     /// Whether the map-data frames after the entry go compressed (`world.map_deflate`).
@@ -504,6 +509,7 @@ impl ServerBuilder {
             contests: true,
             world_lifetime: None,
             world_idle_stop: None,
+            keep_ready: 0,
             calendar: Arc::new(crate::world::content::Calendar::off()),
             telemetry: TelemetrySettings::default(),
             map_deflate: true,
@@ -610,6 +616,7 @@ impl ServerBuilder {
         builder = builder.world_idle_stop(
             (config.world.idle_stop > 0).then(|| Duration::from_secs(config.world.idle_stop * 60)),
         );
+        builder.keep_ready = config.world.keep_ready.into();
         builder.calendar = Arc::new(config.world.calendar());
         builder.map_deflate = config.world.map_deflate;
         builder.launcher = (build_profile.as_deref())
@@ -1037,6 +1044,15 @@ impl ServerBuilder {
     #[must_use]
     pub fn world_idle_stop(mut self, idle: Option<Duration>) -> Self {
         self.world_idle_stop = idle;
+        self
+    }
+
+    /// How many worlds are made ahead of their visitors in quiet moments (`world.keep_ready`,
+    /// `crate::travel::ready`): 0, the default, none. Only with the store in a file, where each
+    /// world has a thread of its own.
+    #[must_use]
+    pub fn keep_ready(mut self, worlds: usize) -> Self {
+        self.keep_ready = worlds;
         self
     }
 
@@ -1625,6 +1641,7 @@ impl ServerBuilder {
         let host_tower = self.tower.clone();
         let world_lifetime = self.world_lifetime;
         let world_idle_stop = self.world_idle_stop;
+        let keep_ready = self.keep_ready;
         let served = libretrv_world::ServedWorlds::default();
         // Once, so its warnings are logged once. The coin games run only on the archive's maps.
         let minigames = self.minigame_archive.as_ref().map(|root| {
@@ -1930,6 +1947,7 @@ impl ServerBuilder {
             world_lifetime,
             adventure2: self.adventure2.clone(),
             world_idle_stop,
+            keep_ready,
             calendar: Arc::clone(&self.calendar),
             minigames,
             schedule,
@@ -2342,6 +2360,9 @@ pub(crate) struct Shared {
     /// How long an adventure world, the Sky Realm or the lobby may stay empty before it stops
     /// (`world.idle_stop`; [`crate::travel::end_idle_worlds`]).
     pub(crate) world_idle_stop: Option<Duration>,
+    /// How many worlds are kept ready for their next visitors (`world.keep_ready`;
+    /// `crate::travel::ready`).
+    pub(crate) keep_ready: usize,
     /// The event calendar (`world.calendar`, `world.live_events`, `world.bonuses`): the live
     /// events in force in the zones of the adventure worlds made
     /// (`libretrv_world::worlds::Recipe::with_events`), and their invasions.

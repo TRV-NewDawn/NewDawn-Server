@@ -16,6 +16,7 @@ use libretrv_world::pads::Pads;
 use libretrv_world::worlds::{TierRefusal, WorldKey, ZoneLevel};
 use libretrv_world::{Overflow, WorldError};
 use tokio::sync::mpsc::UnboundedReceiver;
+use tokio_util::sync::CancellationToken;
 use tracing::{info, warn};
 
 use crate::protocol::{self, WORLD_INFO_AFTER_TRANSFER};
@@ -25,6 +26,8 @@ use crate::world::Instance;
 use crate::world::host::geode::travel::CaveTrip;
 use crate::world::host::{HostedWorld, WorldHost};
 
+mod ready;
+
 /// How often trvd looks for a run's world whose players have all gone.
 const RUN_CHECK: Duration = Duration::from_secs(1);
 
@@ -32,6 +35,8 @@ const RUN_CHECK: Duration = Duration::from_secs(1);
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Destination {
     Hub,
+    /// The world of a portal trvd does not serve now: refused as the atlas refuses one.
+    Unserved,
     /// The adventure world of a tier, made on its first visit.
     Tier(ZoneLevel),
     /// A world named by its id (an admin's `world.tp`), served on demand when trvd serves it so
@@ -182,7 +187,8 @@ impl Served {
 /// zone level. A bottle world's does too: its 0x134's biome names no world trvd keeps apart. A
 /// type-14 portal goes by its key (0x134 f3, seen `adventure2portal_flood` on the Drowned World's
 /// rank portals). It leads to the adventure2 world whose file's portal key it is, at the portal's
-/// level, when that world is among `served` and its file serves the level, else none. Any other,
+/// level, when that world is among `served` and its file serves the level, else
+/// [`Destination::Unserved`], as the geode hub without `geode_hub`. Any other,
 /// the Radiant Ruins', leads to the Sky Realm. The tutorial's (the Potion of Learning's) leads to
 /// a tutorial world, which [`serve_tutorial`] refuses where trvd serves none.
 pub(crate) fn portal_destination(
@@ -192,7 +198,8 @@ pub(crate) fn portal_destination(
 ) -> Option<Destination> {
     let level = || ZoneLevel::new(u8::try_from(portal.level).ok()?);
     match portal.kind {
-        HUB_PORTAL if portal.hub == GEODE_HUB => geode_hub.then_some(Destination::GeodeHub),
+        HUB_PORTAL if portal.hub == GEODE_HUB && geode_hub => Some(Destination::GeodeHub),
+        HUB_PORTAL if portal.hub == GEODE_HUB => Some(Destination::Unserved),
         HUB_PORTAL => Some(Destination::Hub),
         TUTORIAL_PORTAL => Some(Destination::Tutorial),
         ADVENTURE_PORTAL => level().map(Destination::Tier),
@@ -202,10 +209,10 @@ pub(crate) fn portal_destination(
             let Some(key) = file else {
                 return Some(Destination::SkyRealm);
             };
-            let level = level().filter(|&level| key.file().serves(level))?;
-            served
-                .contains(&key)
-                .then_some(Destination::Adventure2(key, level))
+            let level = level().filter(|&level| served.contains(&key) && key.file().serves(level));
+            Some(level.map_or(Destination::Unserved, |level| {
+                Destination::Adventure2(key, level)
+            }))
         }
         _ => None,
     }
@@ -1473,13 +1480,15 @@ pub(crate) async fn end_idle_overflow(
 
 /// Runs the clubs' fixture auto-pay (`crate::clubs::auto_pay`), [`end_idle_runs`],
 /// [`end_idle_delves`], [`end_idle_caves`], [`end_idle_minigames`], [`end_idle_club_worlds`], [`end_expired_worlds`],
-/// [`end_idle_worlds`] and [`end_idle_overflow`] every [`RUN_CHECK`] until trvd shuts down.
+/// [`end_idle_worlds`] and [`end_idle_overflow`] every [`RUN_CHECK`] until trvd shuts down, and
+/// keeps worlds ready for their next visitors ([`ready`]).
 pub(crate) fn watch_worlds(shared: &Arc<Shared>) {
     let watched = Arc::clone(shared);
     shared.tracker.spawn(async move {
         let mut check = tokio::time::interval(RUN_CHECK);
         let mut empty = HashMap::new();
         let mut overflow_empty = HashMap::new();
+        let mut ready = ready::Ready::new(&watched, Instant::now());
         loop {
             tokio::select! {
                 () = watched.shutdown.cancelled() => break,
@@ -1491,9 +1500,12 @@ pub(crate) fn watch_worlds(shared: &Arc<Shared>) {
                     end_idle_minigames(&watched, Instant::now).await;
                     end_idle_club_worlds(&watched, Instant::now).await;
                     end_expired_worlds(&watched, unix_now()).await;
+                    // Those that wait for their first visitor are empty for a reason.
+                    empty.retain(|world, _| !ready.waits(*world));
                     end_idle_worlds(&watched, &mut empty, Instant::now()).await;
                     let now = Instant::now();
                     end_idle_overflow(&watched, &mut overflow_empty, now, OVERFLOW_LINGER).await;
+                    ready.check(&watched, now).await;
                 }
             }
         }
@@ -1546,6 +1558,7 @@ async fn change(shared: &Arc<Shared>, session: &Arc<Session>, to: Destination) -
     let mut fresh = false;
     let target = match to {
         Destination::Hub => live_hub(shared).await,
+        Destination::Unserved => return Err(protocol::WORLD_NOT_FOUND),
         Destination::Tier(tier) => {
             admit(shared, session, tier).await?;
             let main = match served_tier(shared, tier) {
@@ -1645,7 +1658,7 @@ async fn change(shared: &Arc<Shared>, session: &Arc<Session>, to: Destination) -
         world: target.world.id,
         world_name: target.world.name.clone(),
     };
-    let left = shared
+    let (left, gone) = shared
         .registry
         .change_world(session, assignment, transfer)
         .map_err(|refusal| {
@@ -1676,13 +1689,15 @@ async fn change(shared: &Arc<Shared>, session: &Arc<Session>, to: Destination) -
         frames.push(vec![info]);
     }
     let session = Arc::clone(session);
+    let (earliest, began) = (shared.timeouts.world_change, Instant::now());
     tokio::spawn(async move {
         tokio::select! {
-            () = tokio::time::sleep(WORLD_INFO_AFTER_TRANSFER) => {}
+            () = left_old_world(earliest, &gone) => {}
             () = session.cancel.cancelled() => return,
         }
         if session.post_travel(frames) {
-            info!(session = session.id, world = %info.world_id, port = info.port, "world change: the new world assigned");
+            let after_ms = began.elapsed().as_millis();
+            info!(session = session.id, world = %info.world_id, port = info.port, after_ms, "world change: the new world assigned");
         } else {
             warn!(
                 session = session.id,
@@ -1691,6 +1706,23 @@ async fn change(shared: &Arc<Shared>, session: &Arc<Session>, to: Destination) -
         }
     });
     Ok(())
+}
+
+/// How long after the old map data closes a client in a world change is told of its new world at the
+/// earliest: the two go out on connections of their own.
+const AFTER_CLOSE: Duration = Duration::from_millis(100);
+
+/// Waits until a client in a world change may be told of its new world: `earliest` after the
+/// change began and [`AFTER_CLOSE`] after `gone` says that it has the transfer and its old map data
+/// closes, so that on a slow link the news overtakes neither. [`WORLD_INFO_AFTER_TRANSFER`] at the
+/// latest, whatever became of the old world's connection.
+async fn left_old_world(earliest: Duration, gone: &CancellationToken) {
+    let closed = async {
+        gone.cancelled().await;
+        tokio::time::sleep(AFTER_CLOSE).await;
+    };
+    let left = async { tokio::join!(tokio::time::sleep(earliest), closed) };
+    let _ = tokio::time::timeout(WORLD_INFO_AFTER_TRANSFER, left).await;
 }
 
 /// Reads the inner fields of an `AUTH_SESSION_DATA` whose inner message is a world-change
@@ -1741,7 +1773,7 @@ mod tests {
         // while trvd serves no geode hub, else to it.
         assert_eq!(to(HUB_PORTAL, 0, -1), Some(Destination::Hub));
         assert_eq!(to(HUB_PORTAL, 0, 0), Some(Destination::Hub));
-        assert_eq!(to(HUB_PORTAL, 0, GEODE_HUB), None);
+        assert_eq!(to(HUB_PORTAL, 0, GEODE_HUB), Some(Destination::Unserved));
         let geode = portal(HUB_PORTAL, 0, GEODE_HUB);
         assert_eq!(
             portal_destination(&geode, true, &[]),
@@ -1771,7 +1803,10 @@ mod tests {
             portal_destination(&rank9, false, &both),
             Some(Destination::Adventure2(drowned, ZoneLevel::new(9).unwrap()))
         );
-        assert_eq!(portal_destination(&rank9, false, &[]), None);
+        assert_eq!(
+            portal_destination(&rank9, false, &[]),
+            Some(Destination::Unserved)
+        );
         // The Cursed Skylands' rank-10 portal.
         let skylands = WorldKey::of(libretrv_world::worlds::adventure2::SKYLANDS).unwrap();
         let rank10 = keyed("adventure2portal_highlands", 10);
@@ -1964,6 +1999,7 @@ mod tests {
                 rotation: 0,
                 owner: None,
                 item: None,
+                tilt: 0,
             };
             let placed = store.objects().place(world, &object).is_ok()
                 && store.chunk_edits().upsert(world, 0, 0, 0, b"edit").is_ok();
@@ -2128,6 +2164,36 @@ mod tests {
         end_expired_worlds(&shared, expired).await;
         assert!(served(&shared, world).is_none());
         server.shutdown().await;
+    }
+
+    /// The news of the new world waits for the setting and for the client to have left the old one,
+    /// and no longer than the official server waited.
+    #[tokio::test(start_paused = true)]
+    async fn new_world_waits_for_old() {
+        let ms = Duration::from_millis;
+        for (earliest, closed, told) in [
+            (500, Some(300), 500),
+            (500, Some(900), 1000),
+            (0, Some(300), 400),
+            (1330, Some(300), 1330),
+            (500, None, 1330),
+        ] {
+            let gone = CancellationToken::new();
+            if let Some(closed) = closed {
+                let gone = gone.clone();
+                tokio::spawn(async move {
+                    tokio::time::sleep(ms(closed)).await;
+                    gone.cancel();
+                });
+            }
+            let began = tokio::time::Instant::now();
+            left_old_world(ms(earliest), &gone).await;
+            let took = began.elapsed();
+            assert!(
+                (ms(told)..ms(told + 5)).contains(&took),
+                "{earliest} ms, closed {closed:?}: {took:?}"
+            );
+        }
     }
 
     /// The Shadow Tower's lobby, nobody in it or on the way for `world.idle_stop`, stops, its port

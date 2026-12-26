@@ -48,6 +48,12 @@ world:
   # it stops and frees its thread and port. Its next visit within its lifetime brings it back as
   # it was (edits, cleared dungeons, fog). 0 keeps them loaded. Every empty world sleeps anyway.
   idle_stop: 10
+  # How many adventure worlds trvd keeps made and waiting, so that the first to enter one does not
+  # wait while it is made (0.1 to 0.5 s on a fast machine, a second or more on a small one). It
+  # makes them while it takes less than half the machine, one at a time: the places visited last,
+  # the next level up from each, then the rest. Each takes some 20 to 30 MB and sleeps until
+  # someone comes. 0 makes each at its first visit; 64 has every place's ready.
+  keep_ready: 4
   # Whether a world that falls asleep (nobody in it, nothing moving) lets go of its ground's
   # caches, made again the same when a player comes back, at some CPU then. Worth it on a small
   # machine.
@@ -428,6 +434,11 @@ timeouts:
   # Seconds a world assignment waits for the client's world connection; the session (and its AS
   # connection) ends when none arrives.
   world_login: 60
+  # Milliseconds after a world change begins before the client is told of its new world, 0 to 1330.
+  # The official server took 1330; the client only waits meanwhile, so 500 has it load sooner. It
+  # is never told before it left the old world, whose map data closes some 300 ms in, and after
+  # 1330 at the latest. If clients crash or quit at world changes, set 1330.
+  world_change_ms: 500
   # Milliseconds between the pings trvd sends on each map-data connection (100 to 60000). 527, the
   # official cadence, by default. The client only echoes them and watches nothing: 10000 to 30000
   # saves some 1.1 MB an hour a player on a metered link, and the map round trip trvctl shows is

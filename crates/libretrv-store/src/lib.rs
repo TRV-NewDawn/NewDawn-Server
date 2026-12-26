@@ -206,7 +206,9 @@ pub use moderation::{
     SanctionKind, SanctionRow, ServerSetting, SiteSecret, SiteSetting,
 };
 pub use news::{NEWS_MAX, News, NewsKind, NewsPost};
-pub use objects::{MAX_OBJECT_PATH, NewObject, OBJECT_ROTATIONS, PlacedObject, PlacedObjects};
+pub use objects::{
+    MAX_OBJECT_PATH, NewObject, OBJECT_ROTATIONS, OBJECT_TILTS, PlacedObject, PlacedObjects,
+};
 pub use operations::{
     ERASE_ACTION, EraseReport, GIFT_ALL_ACTION, MIND_CHANGE, RESTORE_ACTION, RestoreReport,
 };

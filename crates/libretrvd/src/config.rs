@@ -449,6 +449,12 @@ pub struct WorldConfig {
     /// default, ten years at most.
     #[serde(default = "default_world_idle_stop")]
     pub idle_stop: u64,
+    /// How many adventure worlds trvd keeps made and waiting for their next visitors
+    /// (`crate::travel::ready`), so that nobody waits while one is made. It makes them in quiet
+    /// moments, those of the places visited last first; each takes some 20 to 30 MB and sleeps.
+    /// 4 by default; 0 makes each at its first visit, 64 has every place's ready.
+    #[serde(default = "default_keep_ready")]
+    pub keep_ready: u16,
     /// Whether a world that falls asleep lets go of its ground's caches. Those are the encoded
     /// columns, the cell classes, the cell, cave and prop memos and the dungeons' cells. They are
     /// made again the same when a player comes back, at some CPU then. Off by default; on for a
@@ -1055,6 +1061,11 @@ pub struct TimeoutsConfig {
     /// How long a world assignment waits for the client's world connection.
     #[serde(default = "default_world_login_timeout")]
     pub world_login: u64,
+    /// How long after a world change begins the client is told of its new world at the earliest,
+    /// in milliseconds: 500 by default, 1330 the official server's. Never before the client left
+    /// the old world, and after 1330 at the latest.
+    #[serde(default = "default_world_change_ms")]
+    pub world_change_ms: u64,
     /// Interval of the pings trvd sends on each map-data connection, in milliseconds: 527 by
     /// default, the official cadence.
     #[serde(default = "default_mapdata_ping_ms")]
@@ -1074,10 +1085,20 @@ impl Default for TimeoutsConfig {
             dead_peer: default_dead_peer(),
             keepalive: default_keepalive(),
             world_login: default_world_login_timeout(),
+            world_change_ms: default_world_change_ms(),
             mapdata_ping_ms: default_mapdata_ping_ms(),
             hold_answer: None,
         }
     }
+}
+
+fn default_world_change_ms() -> u64 {
+    u64::try_from(crate::protocol::WORLD_CHANGE.as_millis()).unwrap_or(u64::MAX)
+}
+
+/// The longest `timeouts.world_change_ms`: the official server's wait.
+fn longest_world_change_ms() -> u64 {
+    u64::try_from(crate::protocol::WORLD_INFO_AFTER_TRANSFER.as_millis()).unwrap_or(u64::MAX)
 }
 
 fn default_mapdata_ping_ms() -> u64 {
@@ -1128,6 +1149,10 @@ fn default_new_account_start() -> bool {
 
 fn default_world_idle_stop() -> u64 {
     10
+}
+
+fn default_keep_ready() -> u16 {
+    4
 }
 
 fn default_map_stream_radius() -> u32 {
@@ -1635,6 +1660,7 @@ impl Config {
             dead_peer: Duration::from_secs(self.timeouts.dead_peer),
             keepalive: Duration::from_secs(self.timeouts.keepalive),
             world_login: Duration::from_secs(self.timeouts.world_login),
+            world_change: Duration::from_millis(self.timeouts.world_change_ms),
             mapdata_ping: Duration::from_millis(self.timeouts.mapdata_ping_ms),
             hold_answer: (self.timeouts.hold_answer.as_deref())
                 .and_then(crate::protocol::login_answer),
@@ -2104,6 +2130,12 @@ impl Config {
                     "must name a login step's answer, one of {}",
                     crate::protocol::LOGIN_ANSWERS.join(", ")
                 ),
+            );
+        }
+        if timeouts.world_change_ms > longest_world_change_ms() {
+            issues.push(
+                "timeouts.world_change_ms",
+                format!("must be 0 to {} ms", longest_world_change_ms()),
             );
         }
         if !MAPDATA_PING_MS.contains(&timeouts.mapdata_ping_ms) {
