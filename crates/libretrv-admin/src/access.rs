@@ -22,8 +22,12 @@ pub enum Role {
 /// What a moderator may do. It may read an account's record, the reports, the audit log and
 /// the trades (running and finished). It may read an account's item and currency flow and
 /// where a player is. It may ban, mute, trade-block, kick and note an account, resolve a
-/// report, read and answer the bug reports, and read and review the signals.
-pub const MODERATOR_METHODS: [&str; 37] = [
+/// report, read and answer the bug reports, read and review the signals, and let the builds players
+/// send into the showcase or not.
+pub const MODERATOR_METHODS: [&str; 40] = [
+    "showcase.list",
+    "showcase.picture",
+    "showcase.decide",
     "watch.links",
     "feature.list",
     "economy.watch",
@@ -161,7 +165,9 @@ pub const EVENT_HOST_METHODS: [&str; 27] = [
 
 /// What one may do who only looks: nothing that changes anything, and nothing that shows mail
 /// addresses, internet addresses, logins or everything of an account at once.
-pub const READ_ONLY_METHODS: [&str; 53] = [
+pub const READ_ONLY_METHODS: [&str; 55] = [
+    "showcase.list",
+    "showcase.picture",
     "goals.list",
     "watch.links",
     "schedule.list",

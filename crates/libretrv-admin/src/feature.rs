@@ -188,6 +188,9 @@ features! {
     /// What all players work toward together.
     CommunityGoals, "community_goals", "Community goals",
         "All players work toward a goal together, such as an amount of ore, and may get a gift when it is reached.", [];
+    /// Builds that players show and vote on.
+    Showcase, "showcase", "Build showcase",
+        "Players show their cornerstone or club world on the website and vote, in rounds that admins open.", [Need::Site];
 }
 
 impl Feature {
@@ -223,6 +226,13 @@ impl Feature {
                 "webhook.delete",
             ],
             Self::CommunityGoals => &["goals.list", "goals.save", "goals.delete"],
+            Self::Showcase => &[
+                "showcase.list",
+                "showcase.picture",
+                "showcase.open",
+                "showcase.close",
+                "showcase.decide",
+            ],
             Self::NameChange
             | Self::LiveFeed
             | Self::ApiTry

@@ -101,6 +101,7 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | Worlds | List | `world.list`, `world.create` |
 | | Events | `challenge.show`, `challenge.start`, `challenge.stop` (the hourly challenge, in every world), `pvp.show`, `pvp.open` (a PvP match) |
 | | Goals | `goals.list`, `goals.save`, `goals.delete`: what all players work toward together, such as 10 million ore, from when until when, and the gift that those who took part, or every player, get in their Claims window when it is reached. A goal with a gift asks for a second admin where that is on |
+| | Showcase | `showcase.list`, `showcase.picture`, `showcase.open`, `showcase.close`, `showcase.decide`: the rounds in which players show a cornerstone or a club world on the website and vote, one vote per account that has played long enough. Admins open and close a round; admins and moderators look at each build with the picture the server drew of it, and show it to everyone or refuse it with a reason that its player reads |
 | | Leaderboards | `boards.show`, `boards.clear` |
 | One world | Summary | Who is there, `world.tp`, `world.assign`, `world.pvp`, `world.protection` |
 | | Build | `world.areas`, `world.protect`, `world.unprotect`, `world.place_object`, `world.dungeons`, `world.dungeon_place`, `world.zone`, `world.reset`, `world.regen` |

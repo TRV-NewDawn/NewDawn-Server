@@ -6,6 +6,7 @@ import {
 } from './ui.js';
 import { kindOf } from './overview.js';
 import { goalsPart } from './goals.js';
+import { showcasePart } from './showcase.js';
 
 // The names of the zone levels, 0 to 15, which the tiers of the adventure worlds share.
 const LEVELS = ['Novice', 'Adept', 'Elite', 'Master', ...Array.from({ length: 12 }, (_, i) => `Uber ${i + 1}`)];
@@ -46,6 +47,7 @@ function areaTabs(current) {
     ['', 'Worlds', can('world.list')],
     ['/events', 'Events', can('challenge.show') || can('pvp.show')],
     ['/goals', 'Goals', can('goals.list')],
+    ['/showcase', 'Showcase', can('showcase.list')],
     ['/boards', 'Leaderboards', can('boards.show')],
   ].filter((tab) => tab[2]);
   return served.length > 1 ? served.map(([path, label]) => ({ href: `#/worlds${path}`, label, current: path === current })) : [];
@@ -674,6 +676,7 @@ export const routes = {
   worlds: worldList,
   'worlds/events': events,
   'worlds/goals/:id?': ({ id }) => page({ title: 'Community goals', lead: 'What all players work toward together.', tabs: areaTabs('/goals'), actions: [refreshButton()] }, goalsPart(id)),
+  'worlds/showcase/:round?/:build?': (at) => page({ title: 'Build showcase', lead: 'Builds that players show on the website and vote on.', tabs: areaTabs('/showcase'), actions: [refreshButton()] }, showcasePart(at)),
   'worlds/boards/:board?/:period?': boards,
   'worlds/choose/:part?': chooseWorld,
   'worlds/:id/:section?': oneWorld,
@@ -705,6 +708,7 @@ export const places = [
   { title: 'PvP matches', words: 'deathmatch arena score', method: 'pvp.show', ...EVENTS },
   { title: 'Open a PvP match', words: 'deathmatch arena battle team', method: 'pvp.open', ...EVENTS },
   { title: 'Community goals', words: 'goal together ore target progress', method: 'goals.list', href: '#/worlds/goals', where: 'Worlds, goals' },
+  { title: 'Build showcase', words: 'builds cornerstone club world vote picture round moderate', method: 'showcase.list', href: '#/worlds/showcase', where: 'Worlds, showcase' },
   { title: 'Set a community goal', words: 'goal together target gift', method: 'goals.save', href: '#/worlds/goals', where: 'Worlds, goals' },
   { title: 'Leaderboards', words: 'rank score top board', method: 'boards.show', ...RANKS },
   { title: 'Clear a leaderboard', words: 'reset score rank cheat', method: 'boards.clear', ...RANKS },

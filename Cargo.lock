@@ -1732,6 +1732,7 @@ dependencies = [
 name = "libretrvctl"
 version = "0.1.0"
 dependencies = [
+ "base64ct",
  "clap",
  "libretrv-admin",
  "serde",

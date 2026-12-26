@@ -317,6 +317,9 @@ pub enum Command {
     /// What all players work toward together.
     #[command(subcommand)]
     Goal(GoalCommand),
+    /// Builds that players show and vote on.
+    #[command(subcommand)]
+    Showcase(ShowcaseCommand),
     /// Plan something for later, once or again and again, and read what ran.
     #[command(subcommand)]
     Schedule(ScheduleCommand),
@@ -1854,6 +1857,51 @@ pub enum HookFormatArg {
     Json,
     /// A message as Discord takes it.
     Discord,
+}
+
+/// `showcase` verbs.
+#[derive(Debug, Subcommand)]
+pub enum ShowcaseCommand {
+    /// Show the rounds, and the builds of the newest or of ROUND.
+    List {
+        /// The round's id.
+        round: Option<u64>,
+    },
+    /// Open a round.
+    Open {
+        /// What it is called.
+        title: String,
+        /// How many places it has.
+        #[arg(long, default_value_t = 3)]
+        winners: u64,
+        /// The minutes an account must have played to vote.
+        #[arg(long, default_value_t = 300)]
+        minutes: u64,
+    },
+    /// Close the round and give its places.
+    Close {
+        /// The round's id.
+        id: u64,
+    },
+    /// Let everyone see a build.
+    Show {
+        /// The build's id.
+        id: u64,
+    },
+    /// Let nobody see a build, or not any more.
+    Refuse {
+        /// The build's id.
+        id: u64,
+        /// Why; its player reads it.
+        reason: String,
+    },
+    /// Write a build's picture to a file.
+    Picture {
+        /// The build's id.
+        id: u64,
+        /// The PNG file; it must not exist.
+        file: PathBuf,
+    },
 }
 
 /// `goal` verbs.

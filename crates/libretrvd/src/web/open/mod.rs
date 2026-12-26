@@ -8,6 +8,7 @@ pub(super) mod goals;
 mod market;
 mod news;
 mod players;
+pub(super) mod showcase;
 mod status;
 mod winners;
 
@@ -44,9 +45,10 @@ const STYLE: &str = concat!(include_str!("../page.css"), include_str!("open.css"
 
 /// The pages: the address each group starts at, its name, its switch, and the part of the API it shows. The news and the goals
 /// have none: they are linked once there are any.
-const PAGES: [(&str, &str, Feature, Option<ApiPart>); 9] = [
+const PAGES: [(&str, &str, Feature, Option<ApiPart>); 10] = [
     ("/news", "News", Feature::News, None),
     ("/goals", "Goals", Feature::CommunityGoals, None),
+    (showcase::HOME, "Showcase", Feature::Showcase, None),
     (
         "/events",
         "Events",
@@ -235,6 +237,9 @@ pub(super) async fn route(
             false => api::past(taken),
         });
     }
+    if let Some(picture) = showcase::picture(shared, web, client, request).await {
+        return Some(picture);
+    }
     let (home, ..) = PAGES.into_iter().find(|(home, ..)| {
         let rest = path.strip_prefix(home);
         rest.is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
@@ -253,6 +258,10 @@ pub(super) async fn route(
         client,
         query: Form::parse(request.query.as_deref().unwrap_or_default().as_bytes()),
     };
+    if home == showcase::HOME {
+        let page = showcase::page(&ask, request, &path[home.len()..]).await;
+        return Some(page.unwrap_or_else(|refusal| refused(shared, home, &refusal)));
+    }
     let parts: Vec<&str> = path.split('/').skip(1).collect();
     let page = match parts[..] {
         ["events"] => events::page(&ask).await,
@@ -319,12 +328,25 @@ fn links<'a>(pages: impl Iterator<Item = (&'a str, &'a str)>, here: Option<&str>
 }
 
 fn document(head: &str, nav: &str, page: &Page, status: u16) -> Response {
+    framed(head, nav, page, status, "<a href=\"/signin\">Sign in</a>")
+}
+
+/// A page for one who may be signed in.
+fn personal(nav: &str, page: &Page, status: u16, signed_in: bool) -> Response {
+    let link = match signed_in {
+        true => "<a href=\"/\">Your account</a>",
+        false => "<a href=\"/signin\">Sign in</a>",
+    };
+    framed("", nav, page, status, link)
+}
+
+fn framed(head: &str, nav: &str, page: &Page, status: u16, link: &str) -> Response {
     let Page { title, lead, main } = page;
     let body = format!(
         "{HEAD}<title>{title}: {SERVER}</title><style>{STYLE}</style><script src=\"/times.js\" defer></script>{head}</head>\
 <body class=\"open\"><a class=\"skip\" href=\"#main\">Skip to the page</a>\
 <header class=\"board\"><div class=\"top\"><p class=\"brand\"><a href=\"/\">{SERVER}</a></p>\
-<a href=\"/signin\">Sign in</a></div><h1>{title}</h1><p>{lead}</p></header>{nav}\
+{link}</div><h1>{title}</h1><p>{lead}</p></header>{nav}\
 <main id=\"main\" tabindex=\"-1\">{main}</main></body></html>\n"
     );
     Response::new(status, "text/html; charset=utf-8", body).with_policy(LINK_POLICY)

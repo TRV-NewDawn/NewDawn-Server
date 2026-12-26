@@ -22,6 +22,7 @@ pub mod request;
 pub mod results;
 pub mod schedule;
 pub mod server;
+pub mod showcase;
 pub mod timeline;
 pub mod types;
 pub mod webhooks;

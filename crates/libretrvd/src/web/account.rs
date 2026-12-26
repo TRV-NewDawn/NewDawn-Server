@@ -154,6 +154,7 @@ pub(super) async fn front(shared: &Shared, request: &Request, landing: bool) -> 
                 today: OffsetDateTime::now_utc().to_julian_day(),
                 open: &super::open::nav(shared, None),
                 goals: &super::open::goals::front(shared),
+                showcase: &super::open::showcase::front(shared).await,
             }),
             notice => page::sign_in_page(&sign_ups(shared), &notice),
         },

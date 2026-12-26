@@ -286,6 +286,8 @@ pub(super) struct Landing<'a> {
     pub(super) open: &'a str,
     /// The community goals that run (`open::goals::front`).
     pub(super) goals: &'a str,
+    /// The winners of the last showcase (`open::showcase::front`).
+    pub(super) showcase: &'a str,
 }
 
 impl SignUps {
@@ -458,7 +460,7 @@ modpacks.</dd>"
 {}<div class=\"pitch\"><div><h1>{name}</h1><p>An unofficial private server for Trove on PC.</p></div>\
 <div class=\"go\">{join}{}</div>\
 <p class=\"now{on}\"><span class=\"lamp\"></span>{playing}</p></div></header>\
-<main>{}{goals}<section id=\"start\"><h2>How to start</h2><ol class=\"steps\">\
+<main>{}{goals}{showcase}<section id=\"start\"><h2>How to start</h2><ol class=\"steps\">\
 <li><h3>Create an account</h3>{account}</li>{steps}</ol></section>\
 <section id=\"about\"><h2>What this is</h2>\
 <p>{name} is a server written from scratch that the Trove PC client can play on. It is still being \
@@ -477,6 +479,7 @@ is a trademark of its owner.</dd></dl></section></main>\
         source.unwrap_or_default(),
         page_links(&ups.pages),
         goals = view.goals,
+        showcase = view.showcase,
     );
     let policy = match script {
         "" => LANDING_POLICY,

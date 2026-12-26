@@ -422,6 +422,18 @@ impl AdminBackend for Fake {
                 }],
                 "kinds": ["rare_drop", "server_up"], "secret": "whsec_enE=",
             })),
+            Request::ShowcaseList(_) | Request::ShowcaseDecide(_) => Ok(json!({
+                "rounds": [{
+                    "id": 2, "title": "Zq towers", "minutes": 300, "winners": 3, "opened": at(1_000_000_000),
+                    "shown": 0, "waiting": 0, "votes": 0,
+                }],
+                "round": 2,
+                "builds": [{
+                    "id": 7, "account": 5, "name": "Zq_Ann", "club": "Zq club", "title": "Zq castle", "state": "refused",
+                    "reason": "copied", "sent": at(1_000_000_000), "votes": 0,
+                }],
+            })),
+            Request::ShowcasePicture(_) => Ok(json!({"id": 7, "png": "enE="})),
             Request::GoalsList | Request::GoalsSave(_) => Ok(json!({
                 "goals": [{
                     "id": 1, "title": "Zq", "counts": "ore", "unit": "ore mined", "target": 100, "counted": 40,
@@ -1622,6 +1634,27 @@ async fn webhook_reads_its_address_from_the_input() {
     assert_eq!(made.url.as_ref().unwrap().0, address);
     assert_eq!(made.kinds, ["rare_drop", "server_up"]);
     assert_eq!((kept.id, &kept.url), (Some(1), &None));
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn showcase_decides_and_writes_a_picture() {
+    let h = Harness::start().await;
+    let refused = h.run(&["showcase", "refuse", "7", "copied"]).await;
+    assert_eq!(refused.code, EXIT_OK, "{}", refused.err);
+    for part in ["Zq towers", "club world of Zq club", "refused: copied"] {
+        assert!(refused.out.contains(part), "{}", refused.out);
+    }
+    assert_eq!(
+        h.run(&["showcase", "refuse", "7", " "]).await.code,
+        EXIT_USAGE
+    );
+    let dir = tempfile::tempdir().unwrap();
+    let file = dir.path().join("zq.png");
+    let write = ["showcase", "picture", "7", file.to_str().unwrap()];
+    assert_eq!(h.run(&write).await.code, EXIT_OK);
+    assert_eq!(std::fs::read(&file).unwrap(), b"zq");
+    assert_ne!(h.run(&write).await.code, EXIT_OK, "a file is not replaced");
     h.stop().await;
 }
 

@@ -41,6 +41,7 @@ pub(crate) mod renames;
 pub(crate) mod schedule;
 pub mod server;
 pub(crate) mod sessions;
+pub(crate) mod showcase;
 pub(crate) mod signals;
 pub(crate) mod signup;
 pub(crate) mod slash;

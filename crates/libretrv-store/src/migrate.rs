@@ -101,6 +101,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(77, "0077_player_mail.sql"),
     migration!(78, "0078_webhooks.sql"),
     migration!(79, "0079_goals.sql"),
+    migration!(80, "0080_showcase.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -284,6 +285,10 @@ mod tests {
                 "schedule_runs",
                 "scheduled_tasks",
                 "server_settings",
+                "showcase_entries",
+                "showcase_pictures",
+                "showcase_rounds",
+                "showcase_votes",
                 "sign_up_counts",
                 "signal_reviews",
                 "signals",

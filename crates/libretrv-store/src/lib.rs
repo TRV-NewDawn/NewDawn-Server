@@ -145,6 +145,7 @@ pub mod passkeys;
 pub mod profile;
 pub mod schedule;
 pub mod shop;
+pub mod showcase;
 pub mod signals;
 pub mod status;
 pub mod timeline;
@@ -474,6 +475,11 @@ impl Store {
     /// What all players work toward together ([`goals`]).
     pub fn goals(&mut self) -> goals::Goals<'_> {
         goals::Goals { store: self }
+    }
+
+    /// The builds players show and vote on ([`showcase`]).
+    pub fn showcase(&mut self) -> showcase::Showcase<'_> {
+        showcase::Showcase { store: self }
     }
 
     /// The addresses told of events ([`webhooks`]).

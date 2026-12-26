@@ -91,6 +91,35 @@ impl ChunkEdits<'_> {
         Ok(())
     }
 
+    /// Each edited column of a world, `[cx, cz]`, and how many bytes its edits take.
+    pub fn sizes(&self, world: WorldId) -> Result<Vec<([i32; 2], i64)>> {
+        let mut stmt = self.store.conn.prepare_cached(
+            "SELECT cx, cz, sum(length(edit_blob)) FROM chunk_edits WHERE world_id = ?1 GROUP BY cx, cz",
+        )?;
+        let sizes = stmt.query_map([world], |row| Ok(([row.get(0)?, row.get(1)?], row.get(2)?)))?;
+        Ok(sizes.collect::<rusqlite::Result<_>>()?)
+    }
+
+    /// The edits of a world in the square of `edge` columns each way from the column `from`: `[cx, cy, cz]` and the blob,
+    /// `most` at most.
+    pub fn within(
+        &self,
+        world: WorldId,
+        from: [i32; 2],
+        edge: i32,
+        most: u32,
+    ) -> Result<Vec<([i32; 3], Vec<u8>)>> {
+        let mut stmt = self.store.conn.prepare_cached(
+            "SELECT cx, cy, cz, edit_blob FROM chunk_edits
+             WHERE world_id = ?1 AND cx >= ?2 AND cx < ?2 + ?4 AND cz >= ?3 AND cz < ?3 + ?4
+             ORDER BY cx, cy, cz LIMIT ?5",
+        )?;
+        let edits = stmt.query_map(params![world, from[0], from[1], edge, most], |row| {
+            Ok(([row.get(0)?, row.get(1)?, row.get(2)?], row.get(3)?))
+        })?;
+        Ok(edits.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// Every edited chunk of a world, ordered by `(cx, cy, cz)`.
     pub fn load_all(&self, world: WorldId) -> Result<Vec<ChunkEdit>> {
         worlds::load_world(&self.store.conn, world)?;

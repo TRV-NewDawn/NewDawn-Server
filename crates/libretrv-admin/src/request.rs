@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 234] = [
+pub const METHODS: [&str; 239] = [
     "status",
     "server.metrics",
     "server.net",
@@ -354,6 +354,11 @@ pub const METHODS: [&str; 234] = [
     "goals.list",
     "goals.save",
     "goals.delete",
+    "showcase.list",
+    "showcase.picture",
+    "showcase.open",
+    "showcase.close",
+    "showcase.decide",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
@@ -1329,6 +1334,25 @@ pub enum Request {
     /// `goals.delete`: forget a goal and who took part; returns [`Goals`](crate::goals::Goals).
     #[serde(rename = "goals.delete")]
     GoalsDelete(crate::goals::GoalDeleteParams),
+    /// `showcase.list`: the rounds of the build showcase and the builds of one; returns
+    /// [`Showcase`](crate::showcase::Showcase).
+    #[serde(rename = "showcase.list")]
+    ShowcaseList(crate::showcase::ShowcaseListParams),
+    /// `showcase.picture`: the picture of a build; returns
+    /// [`ShowcasePicture`](crate::showcase::ShowcasePicture).
+    #[serde(rename = "showcase.picture")]
+    ShowcasePicture(crate::showcase::ShowcaseIdParams),
+    /// `showcase.open`: open a round; returns [`Showcase`](crate::showcase::Showcase).
+    #[serde(rename = "showcase.open")]
+    ShowcaseOpen(crate::showcase::ShowcaseOpenParams),
+    /// `showcase.close`: close the round and give its places; returns
+    /// [`Showcase`](crate::showcase::Showcase).
+    #[serde(rename = "showcase.close")]
+    ShowcaseClose(crate::showcase::ShowcaseIdParams),
+    /// `showcase.decide`: let everyone see a build, or nobody; returns
+    /// [`Showcase`](crate::showcase::Showcase).
+    #[serde(rename = "showcase.decide")]
+    ShowcaseDecide(crate::showcase::ShowcaseDecideParams),
     /// `signups.numbers`: how many people signed up in each of the last weeks and how far they came;
     /// returns [`SignupNumbers`](crate::results::SignupNumbers).
     #[serde(rename = "signups.numbers")]
@@ -4059,6 +4083,11 @@ impl Request {
             Self::GoalsList => "goals.list",
             Self::GoalsSave(_) => "goals.save",
             Self::GoalsDelete(_) => "goals.delete",
+            Self::ShowcaseList(_) => "showcase.list",
+            Self::ShowcasePicture(_) => "showcase.picture",
+            Self::ShowcaseOpen(_) => "showcase.open",
+            Self::ShowcaseClose(_) => "showcase.close",
+            Self::ShowcaseDecide(_) => "showcase.decide",
             Self::SignupsNumbers => "signups.numbers",
             Self::AccountAbout(_) => "account.about",
             Self::ServerHealth(_) => "server.health",
@@ -4159,6 +4188,8 @@ impl Request {
             | Self::EconomyWatch(_)
             | Self::WebhookList
             | Self::GoalsList
+            | Self::ShowcaseList(_)
+            | Self::ShowcasePicture(_)
             | Self::WatchLinks(_)
             | Self::MailMailings
             | Self::MailPreview(_)
@@ -4176,6 +4207,9 @@ impl Request {
             | Self::ApiOpenIdKey(_)
             | Self::GoalsSave(_)
             | Self::GoalsDelete(_)
+            | Self::ShowcaseOpen(_)
+            | Self::ShowcaseClose(_)
+            | Self::ShowcaseDecide(_)
             | Self::WebhookDelete(_)
             | Self::WebhookTest(_)
             | Self::WebhookSwitch(_)
@@ -4343,6 +4377,8 @@ impl Request {
             Self::ScheduleSave(params) => params.check(),
             Self::WebhookSave(params) => params.check(),
             Self::GoalsSave(params) => params.check(),
+            Self::ShowcaseOpen(params) => params.check(),
+            Self::ShowcaseDecide(params) => params.check(),
             Self::MailPreview(params) => params.check(),
             Self::MailSend(params) => params.check(),
             Self::ApiRequestAnswer(crate::app_requests::ApiRequestAnswerParams {
@@ -6295,6 +6331,34 @@ mod tests {
             ),
             (Request::GoalsList, json!({"method": "goals.list"})),
             (
+                Request::ShowcaseList(crate::showcase::ShowcaseListParams { round: Some(2) }),
+                json!({"method": "showcase.list", "params": {"round": 2}}),
+            ),
+            (
+                Request::ShowcasePicture(crate::showcase::ShowcaseIdParams { id: 1 }),
+                json!({"method": "showcase.picture", "params": {"id": 1}}),
+            ),
+            (
+                Request::ShowcaseOpen(crate::showcase::ShowcaseOpenParams {
+                    title: "Zq".to_owned(),
+                    winners: 3,
+                    minutes: 300,
+                }),
+                json!({"method": "showcase.open", "params": {"title": "Zq", "winners": 3, "minutes": 300}}),
+            ),
+            (
+                Request::ShowcaseClose(crate::showcase::ShowcaseIdParams { id: 1 }),
+                json!({"method": "showcase.close", "params": {"id": 1}}),
+            ),
+            (
+                Request::ShowcaseDecide(crate::showcase::ShowcaseDecideParams {
+                    id: 1,
+                    show: false,
+                    reason: Some("Zq".to_owned()),
+                }),
+                json!({"method": "showcase.decide", "params": {"id": 1, "show": false, "reason": "Zq"}}),
+            ),
+            (
                 Request::GoalsSave(
                     serde_json::from_value(json!({"title": "Zq", "counts": "ore", "target": 5, "least": 2, "ends": "2027-01-15T18:00:00Z", "gift": {"template": "tome_flux", "everyone": true}})).unwrap(),
                 ),
@@ -6686,6 +6750,9 @@ mod tests {
             "mail.stop",
             "goals.save",
             "goals.delete",
+            "showcase.open",
+            "showcase.close",
+            "showcase.decide",
             "webhook.save",
             "webhook.secret",
             "webhook.switch",

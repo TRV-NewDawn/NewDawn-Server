@@ -270,6 +270,14 @@ impl Cornerstones<'_> {
         Ok(revisions)
     }
 
+    /// The slots of `account` with a saved build.
+    pub fn saved(&self, account: AccountId) -> Result<Vec<u8>> {
+        let sql = "SELECT DISTINCT slot FROM cornerstones WHERE account_id = ?1 ORDER BY slot";
+        let mut stmt = self.store.conn.prepare_cached(sql)?;
+        let slots = stmt.query_map([account], |row| row.get(0))?;
+        Ok(slots.collect::<rusqlite::Result<_>>()?)
+    }
+
     /// The names of the account's named slots, by slot.
     pub fn names(&self, account: AccountId) -> Result<BTreeMap<u8, String>> {
         let mut stmt = self
