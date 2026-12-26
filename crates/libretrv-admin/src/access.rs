@@ -21,9 +21,10 @@ pub enum Role {
 
 /// What a moderator may do. It may read an account's record, the reports, the audit log and
 /// the trades (running and finished). It may read an account's item and currency flow and
-/// where a player is. It may ban, mute, trade-block, kick and note an account, resolve a
+/// where a player is, on a world's map too. It may ban, mute, trade-block, kick and note an account, resolve a
 /// report, read and answer the bug reports, and read and review the signals.
-pub const MODERATOR_METHODS: [&str; 37] = [
+pub const MODERATOR_METHODS: [&str; 38] = [
+    "world.map",
     "watch.links",
     "feature.list",
     "economy.watch",
@@ -127,8 +128,12 @@ pub fn needs_second(request: &Request) -> bool {
 }
 
 /// What an event host may do: open events, talk to everyone, bring creatures, and move players to
-/// where it happens. They give nothing. Of the schedule they save, pause and delete only what runs one of these.
-pub const EVENT_HOST_METHODS: [&str; 26] = [
+/// where it happens, and make and end the public links to a world's map. They give nothing. Of the schedule they save, pause and delete only what runs one of these.
+pub const EVENT_HOST_METHODS: [&str; 30] = [
+    "world.map",
+    "world.map_links",
+    "world.map_link",
+    "world.map_end",
     "schedule.list",
     "schedule.save",
     "schedule.pause",
@@ -159,7 +164,8 @@ pub const EVENT_HOST_METHODS: [&str; 26] = [
 
 /// What one may do who only looks: nothing that changes anything, and nothing that shows mail
 /// addresses, internet addresses, logins or everything of an account at once.
-pub const READ_ONLY_METHODS: [&str; 52] = [
+pub const READ_ONLY_METHODS: [&str; 53] = [
+    "world.map",
     "watch.links",
     "schedule.list",
     "economy.watch",

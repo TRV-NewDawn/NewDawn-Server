@@ -131,6 +131,7 @@ pub mod likes;
 pub mod links;
 pub mod mailings;
 pub mod mails;
+pub mod maps;
 pub mod market;
 pub mod metrics;
 mod migrate;
@@ -468,6 +469,11 @@ impl Store {
     /// The news that goes out by mail ([`mailings`]).
     pub fn mailings(&mut self) -> mailings::Mailings<'_> {
         mailings::Mailings { store: self }
+    }
+
+    /// The public links to the maps of worlds ([`maps`]).
+    pub fn maps(&mut self) -> maps::Maps<'_> {
+        maps::Maps { store: self }
     }
 
     /// The addresses told of events ([`webhooks`]).

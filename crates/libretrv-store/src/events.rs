@@ -468,6 +468,7 @@ mod tests {
         let show = |profile, off_boards| Shows {
             profile,
             off_boards,
+            ..Shows::default()
         };
         let players = [
             ("ZqOpen", show(true, false)),

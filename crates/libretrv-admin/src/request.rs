@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 231] = [
+pub const METHODS: [&str; 235] = [
     "status",
     "server.metrics",
     "server.net",
@@ -351,10 +351,14 @@ pub const METHODS: [&str; 231] = [
     "webhook.switch",
     "webhook.test",
     "webhook.delete",
+    "world.map",
+    "world.map_links",
+    "world.map_link",
+    "world.map_end",
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 35] = [
+const PARAMLESS: [&str; 36] = [
     "invite.reward",
     "feature.list",
     "mods.banned",
@@ -390,6 +394,7 @@ const PARAMLESS: [&str; 35] = [
     "schedule.list",
     "mail.mailings",
     "webhook.list",
+    "world.map_links",
 ];
 
 /// One admin request.
@@ -1315,6 +1320,21 @@ pub enum Request {
     /// `webhook.delete`: forget a webhook; returns [`Webhooks`](crate::webhooks::Webhooks).
     #[serde(rename = "webhook.delete")]
     WebhookDelete(crate::webhooks::WebhookParams),
+    /// `world.map`: the ground, dungeons and players of a world that is served now; returns
+    /// [`WorldMap`](crate::world_map::WorldMap).
+    #[serde(rename = "world.map")]
+    WorldMap(crate::world_map::WorldMapParams),
+    /// `world.map_links`: the public links to maps that work now; returns
+    /// [`MapLinks`](crate::world_map::MapLinks).
+    #[serde(rename = "world.map_links")]
+    WorldMapLinks,
+    /// `world.map_link`: make a public link to the map of a world; returns
+    /// [`MapLinks`](crate::world_map::MapLinks).
+    #[serde(rename = "world.map_link")]
+    WorldMapLink(crate::world_map::MapLinkParams),
+    /// `world.map_end`: end a public link to a map; returns [`MapLinks`](crate::world_map::MapLinks).
+    #[serde(rename = "world.map_end")]
+    WorldMapEnd(crate::world_map::MapEndParams),
     /// `signups.numbers`: how many people signed up in each of the last weeks and how far they came;
     /// returns [`SignupNumbers`](crate::results::SignupNumbers).
     #[serde(rename = "signups.numbers")]
@@ -4042,6 +4062,10 @@ impl Request {
             Self::WebhookSwitch(_) => "webhook.switch",
             Self::WebhookTest(_) => "webhook.test",
             Self::WebhookDelete(_) => "webhook.delete",
+            Self::WorldMap(_) => "world.map",
+            Self::WorldMapLinks => "world.map_links",
+            Self::WorldMapLink(_) => "world.map_link",
+            Self::WorldMapEnd(_) => "world.map_end",
             Self::SignupsNumbers => "signups.numbers",
             Self::AccountAbout(_) => "account.about",
             Self::ServerHealth(_) => "server.health",
@@ -4141,6 +4165,8 @@ impl Request {
             | Self::AppealsList(_)
             | Self::EconomyWatch(_)
             | Self::WebhookList
+            | Self::WorldMap(_)
+            | Self::WorldMapLinks
             | Self::WatchLinks(_)
             | Self::MailMailings
             | Self::MailPreview(_)
@@ -4157,6 +4183,8 @@ impl Request {
             | Self::ApiAppVerify(_)
             | Self::ApiOpenIdKey(_)
             | Self::WebhookDelete(_)
+            | Self::WorldMapLink(_)
+            | Self::WorldMapEnd(_)
             | Self::WebhookTest(_)
             | Self::WebhookSwitch(_)
             | Self::WebhookSecret(_)
@@ -4322,6 +4350,7 @@ impl Request {
             Self::AppealsAnswer(params) => check_reply(&params.text),
             Self::ScheduleSave(params) => params.check(),
             Self::WebhookSave(params) => params.check(),
+            Self::WorldMapLink(params) => params.check(),
             Self::MailPreview(params) => params.check(),
             Self::MailSend(params) => params.check(),
             Self::ApiRequestAnswer(crate::app_requests::ApiRequestAnswerParams {
@@ -6302,6 +6331,25 @@ mod tests {
                 json!({"method": "webhook.delete", "params": {"id": 1}}),
             ),
             (
+                Request::WorldMap(crate::world_map::WorldMapParams {
+                    world: WorldRef::Id(WorldId(2)),
+                    places_only: true,
+                }),
+                json!({"method": "world.map", "params": {"world": 2, "places_only": true}}),
+            ),
+            (Request::WorldMapLinks, json!({"method": "world.map_links"})),
+            (
+                Request::WorldMapLink(crate::world_map::MapLinkParams {
+                    world: WorldRef::Id(WorldId(2)),
+                    hours: 3,
+                }),
+                json!({"method": "world.map_link", "params": {"world": 2, "hours": 3}}),
+            ),
+            (
+                Request::WorldMapEnd(crate::world_map::MapEndParams { id: 1 }),
+                json!({"method": "world.map_end", "params": {"id": 1}}),
+            ),
+            (
                 Request::ApiOpenIdKey(ApiOpenIdKeyParams { drop_old: true }),
                 json!({"method": "api.openid_key", "params": {"drop_old": true}}),
             ),
@@ -6657,6 +6705,8 @@ mod tests {
             "webhook.switch",
             "webhook.test",
             "webhook.delete",
+            "world.map_link",
+            "world.map_end",
             "api.app_verify",
             "api.openid_key",
             "admins.add",

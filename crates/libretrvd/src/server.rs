@@ -1886,6 +1886,7 @@ impl ServerBuilder {
             web_sessions: crate::web::session::WebSessions::default(),
             web_sign_ups: crate::web::setup::WebSignUps::new(web_setup),
             live: crate::web::api::Live::default(),
+            maps: crate::web::map::Maps::default(),
             webhooks: crate::webhooks::Sender::default(),
             worlds: manager,
             acl: Acl::new(self.allowed_cidrs.clone()),
@@ -2243,6 +2244,8 @@ pub(crate) struct Shared {
     pub(crate) web_sign_ups: crate::web::setup::WebSignUps,
     /// Who listens to the public events.
     pub(crate) live: crate::web::api::Live,
+    /// The live maps of worlds.
+    pub(crate) maps: crate::web::map::Maps,
     /// What tells other programs of events.
     pub(crate) webhooks: crate::webhooks::Sender,
     /// The sign-up rules in force ([`Shared::sign_up_rules`]).

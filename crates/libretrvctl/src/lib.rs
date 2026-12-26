@@ -23,6 +23,7 @@ use libretrv_admin::results::{
 use libretrv_admin::webhooks::{
     HookAddress, HookFormat, WebhookParams, WebhookSaveParams, WebhookSwitchParams,
 };
+use libretrv_admin::world_map::{MapEndParams, MapLinkParams, WorldMapParams};
 use libretrv_admin::{
     Aabb, AccountAllowParams, AccountParams, AccountRef, AccountResetProfileParams, AdminClient,
     AllowPendingParams, AuditTailParams, ClientError, CollectionListParams, CollectionParams,
@@ -1510,6 +1511,15 @@ fn plan(command: Command) -> Result<Plan, Failure> {
         Command::World(WorldCommand::Zone { world, x, z }) => {
             Request::WorldZone(WorldZoneParams { world, x, z })
         }
+        Command::World(WorldCommand::Map { world }) => Request::WorldMap(WorldMapParams {
+            world,
+            places_only: false,
+        }),
+        Command::World(WorldCommand::MapLinks) => Request::WorldMapLinks,
+        Command::World(WorldCommand::MapLink { world, hours }) => {
+            Request::WorldMapLink(MapLinkParams { world, hours })
+        }
+        Command::World(WorldCommand::MapEnd { id }) => Request::WorldMapEnd(MapEndParams { id }),
         Command::World(WorldCommand::Dungeon {
             command: DungeonCommand::List { world },
         }) => Request::WorldDungeons(WorldParams { world }),
@@ -2731,6 +2741,10 @@ fn print_result(
         Request::WorldAssign(_) => show(out, err, value, render::world_assigned),
         Request::WorldTp(_) => show(out, err, value, render::world_travel),
         Request::WorldZone(_) => show(out, err, value, render::zone),
+        Request::WorldMap(_) => show(out, err, value, render::world_map),
+        Request::WorldMapLinks | Request::WorldMapLink(_) | Request::WorldMapEnd(_) => {
+            show(out, err, value, render::map_links)
+        }
         Request::WorldDungeons(_) => show(out, err, value, render::dungeons),
         Request::WorldDungeonPlace(_) => show(out, err, value, render::dungeon_placed),
         Request::WorldPlaceObject(_) => show(out, err, value, render::object_placed),

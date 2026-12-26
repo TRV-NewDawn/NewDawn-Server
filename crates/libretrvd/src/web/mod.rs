@@ -16,6 +16,7 @@ mod join;
 pub(crate) mod launcher;
 mod launcher_account;
 mod looks;
+pub(crate) mod map;
 mod news_mail;
 pub(crate) mod open;
 mod page;
@@ -25,6 +26,7 @@ pub(crate) mod proofs;
 pub(crate) mod session;
 pub(crate) mod setup;
 mod two_factor;
+pub(crate) mod viewers;
 
 use std::net::{IpAddr, SocketAddr};
 use std::sync::Arc;
@@ -176,11 +178,25 @@ async fn answer(
                     }
                     Err(refused) => refused.with_header("Access-Control-Allow-Origin", "*"),
                 }
+            } else if request.method == Method::Get
+                && let Some(key) = map::stream(&request.path)
+            {
+                match map::open(shared, web, client, &request, key).await {
+                    Ok(viewer) => {
+                        drop(permit);
+                        return viewer.run(stream).await;
+                    }
+                    Err(refused) => refused,
+                }
             } else {
                 route(shared, web, client, &request).await
             };
             let response = looks::dress(shared, &request, response);
-            debug!(path = %request.path, status = response.status, "login endpoint");
+            debug!(
+                path = without_key(&request.path),
+                status = response.status,
+                "login endpoint"
+            );
             response
         }
         Err(http::ParseError::Closed) => return,
@@ -188,6 +204,14 @@ async fn answer(
     };
     let _ = stream.write_all(&response.to_bytes(head_only)).await;
     let _ = stream.shutdown().await;
+}
+
+/// `path` for the log: who has the key of a map sees it.
+fn without_key(path: &str) -> &str {
+    match path.starts_with(map::ROOT) {
+        true => map::ROOT,
+        false => path,
+    }
 }
 
 /// The address the request is from: the peer, or, when the peer is a trusted proxy, the
@@ -213,6 +237,9 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         return answer;
     }
     if let Some(answer) = open::route(shared, web, client, request).await {
+        return answer;
+    }
+    if let Some(answer) = map::route(shared, web, client, request).await {
         return answer;
     }
     let page = shared.web_page();

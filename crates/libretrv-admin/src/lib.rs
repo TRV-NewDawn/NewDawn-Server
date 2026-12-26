@@ -25,6 +25,7 @@ pub mod timeline;
 pub mod types;
 pub mod webhooks;
 pub mod wire;
+pub mod world_map;
 
 pub use access::{
     Access, AccessPolicy, EVENT_HOST_METHODS, MODERATOR_METHODS, OWNER_METHODS, Person, PersonRole,

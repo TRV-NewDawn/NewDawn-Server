@@ -51,6 +51,7 @@ fn prepare_public(store: &mut Store) {
     let shows = libretrv_store::Shows {
         profile: true,
         off_boards: false,
+        ..libretrv_store::Shows::default()
     };
     let one = libretrv_store::AccountId(1);
     store.visibility().choose(one, shows).unwrap();

@@ -1450,6 +1450,75 @@ pub(crate) fn dungeons(out: &mut dyn Write, list: &DungeonList) -> io::Result<()
     Ok(())
 }
 
+/// `world map`.
+pub(crate) fn world_map(
+    out: &mut dyn Write,
+    map: &libretrv_admin::world_map::WorldMap,
+) -> io::Result<()> {
+    let [x, z] = map.spawn;
+    writeln!(
+        out,
+        "world {} {}: players arrive at x {x}, z {z}",
+        map.world,
+        clean(&map.name)
+    )?;
+    if let Some(ground) = &map.ground {
+        let names = ground.biomes.iter().map(|biome| clean(&biome.key));
+        writeln!(out, "biomes: {}", names.collect::<Vec<_>>().join(" "))?;
+    } else {
+        writeln!(out, "its land is not known")?;
+    }
+    writeln!(out, "{} dungeons", map.dungeons.len())?;
+    for dungeon in &map.dungeons {
+        writeln!(
+            out,
+            "  {} ({}) in {} at x {}, z {}{}",
+            clean(&dungeon.kit),
+            clean(&dungeon.kind),
+            clean(&dungeon.biome),
+            dungeon.at[0],
+            dungeon.at[1],
+            if dungeon.cleared { ", cleared" } else { "" }
+        )?;
+    }
+    writeln!(out, "{} players", map.players.len())?;
+    for player in &map.players {
+        let [x, y, z] = player.at;
+        writeln!(
+            out,
+            "  {} {} at {x} {y} {z}, {}",
+            player.account,
+            clean(player.name.as_deref().unwrap_or("(no name)")),
+            match player.public {
+                true => "shown on public links",
+                false => "only counted on public links",
+            }
+        )?;
+    }
+    Ok(())
+}
+
+/// `world map-links`, `world map-link` and `world map-end`.
+pub(crate) fn map_links(
+    out: &mut dyn Write,
+    list: &libretrv_admin::world_map::MapLinks,
+) -> io::Result<()> {
+    if list.links.is_empty() {
+        return writeln!(out, "no links to maps");
+    }
+    let mut table = Table::new(["ID", "WORLD", "ENDS", "BY", "LINK"]).right_aligned(&[0]);
+    for link in &list.links {
+        table.row([
+            link.id.to_string(),
+            clean(&link.world_name).to_string(),
+            link.ends.map_or_else(String::new, |at| at.to_string()),
+            clean(&link.by).to_string(),
+            clean(&link.url).to_string(),
+        ]);
+    }
+    table.write(out)
+}
+
 /// `world dungeon place`.
 pub(crate) fn dungeon_placed(out: &mut dyn Write, placed: &DungeonPlaced) -> io::Result<()> {
     writeln!(

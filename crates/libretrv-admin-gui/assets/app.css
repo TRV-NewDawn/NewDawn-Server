@@ -467,3 +467,10 @@ dialog::backdrop { background: rgb(8 20 15 / .55); }
   .plot .dot, .links .arrow, .links .account circle, .links .account rect { fill: CanvasText; }
   .links .account text { stroke: Canvas; }
 }
+
+/* The live map of a world */
+.worldmap { display: grid; gap: 12px; max-width: min(100%, max(420px, calc(100vh - 80px))); }
+.worldmap-picture { display: block; width: 100%; aspect-ratio: 1; border: 1px solid var(--line-2); border-radius: var(--r); background: #dfe5dc; }
+.worldmap-legend, .tally { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; }
+.worldmap-legend li, .tally li { display: inline-flex; align-items: center; gap: 7px; }
+.tally svg { border-radius: 3px; background: #fbfcf8; }

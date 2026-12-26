@@ -449,7 +449,7 @@ impl Store {
         tx.execute(
             "UPDATE accounts SET glyph_account_id = 'erased:' || id, display_name = NULL,
                  allowed = 0, last_login = NULL, rename_due = 0,
-                 public_profile = 0, off_boards = 0, devices_since = NULL WHERE id = ?1",
+                 public_profile = 0, off_boards = 0, on_maps = 0, devices_since = NULL WHERE id = ?1",
             [account],
         )?;
         let note = format!(

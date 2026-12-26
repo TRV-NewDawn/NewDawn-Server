@@ -102,6 +102,7 @@ on its socket (`admin.role`): on the moderator socket it shows moderation alone.
 | | Events | `challenge.show`, `challenge.start`, `challenge.stop` (the hourly challenge, in every world), `pvp.show`, `pvp.open` (a PvP match) |
 | | Leaderboards | `boards.show`, `boards.clear` |
 | One world | Summary | Who is there, `world.tp`, `world.assign`, `world.pvp`, `world.protection` |
+| | Map | `world.map`, `world.map_links`, `world.map_link`, `world.map_end`: the biomes, dungeons and players of an open world, drawn anew every few seconds, and the [public links](world-map.md) to it |
 | | Build | `world.areas`, `world.protect`, `world.unprotect`, `world.place_object`, `world.dungeons`, `world.dungeon_place`, `world.zone`, `world.reset`, `world.regen` |
 | | Creatures | `mob.spawn`, `mob.titan`, `mob.kill`, `mob.despawn`, beside someone who is there |
 | Clubs | | `club.list`, `club.detached`, `club.restore`, `club.purge`; on a club's own page `club.show` and `club.disband` |

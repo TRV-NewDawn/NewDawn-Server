@@ -1660,6 +1660,7 @@ fn board_1100_ranks_top_fifty() {
     let off = libretrv_store::Shows {
         profile: false,
         off_boards: true,
+        ..libretrv_store::Shows::default()
     };
     f.store.visibility().choose(AccountId(crew.0), off).unwrap();
     let (_, rows) = f.host.api_ranking(&mut f.store, 1100, false).unwrap();

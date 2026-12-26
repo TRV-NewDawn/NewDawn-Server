@@ -46,7 +46,7 @@ const LANDING_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img
 
 /// The policy of the sign-up form, whose script asks whether a name is free, and of the API's page while it can
 /// send requests.
-const JOIN_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; \
+pub(super) const JOIN_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; \
      connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// The policy of the page that a mailed link opens, whose script posts the link's key.
@@ -1645,10 +1645,22 @@ fn privacy(view: &Overview, csrf: &str) -> String {
 <label for=\"{name}\">{text}</label></li>"
         )
     };
+    let (asks_maps, maps) = match view.has(Feature::WorldMap) {
+        true => (
+            "<input type=\"hidden\" name=\"asks_maps\" value=\"1\">",
+            choice(
+                "on_maps",
+                view.shows.on_maps,
+                "Show me on public maps: an admin or event host can make a link to the live map of a world, and \
+people with such a link see my In-Game Name and where I am in that world",
+            ),
+        ),
+        false => ("", String::new()),
+    };
     format!(
         "<section id=\"privacy\"><h2>Privacy</h2>\
-<form method=\"post\" action=\"/privacy\">{csrf}\
-<fieldset class=\"scopes\"><legend>What others see outside the game</legend><ul>{}{}</ul></fieldset>\
+<form method=\"post\" action=\"/privacy\">{csrf}{asks_maps}\
+<fieldset class=\"scopes\"><legend>What others see outside the game</legend><ul>{}{}{}</ul></fieldset>\
 <p class=\"hint\">Your profile is your In-Game Name, account number, classes, mastery, power rank, badges, titles and \
 club. The leaderboards in the game always have you.</p><button>Save</button></form></section>",
         choice(
@@ -1661,6 +1673,7 @@ club. The leaderboards in the game always have you.</p><button>Save</button></fo
             view.shows.off_boards,
             "Leave me off public leaderboards"
         ),
+        maps,
     )
 }
 

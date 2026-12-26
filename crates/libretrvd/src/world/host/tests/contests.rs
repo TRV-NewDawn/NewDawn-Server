@@ -261,6 +261,7 @@ fn contest_pays_tiers_once() {
     let off = libretrv_store::Shows {
         profile: true,
         off_boards: true,
+        ..libretrv_store::Shows::default()
     };
     f.store.visibility().choose(alice, off).unwrap();
     assert_eq!(winners(&mut f), []);

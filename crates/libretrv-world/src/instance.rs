@@ -5075,6 +5075,11 @@ impl Instance {
         self.runs.cleared.contains(&origin)
     }
 
+    /// The origins of the dungeons cleared while the world is loaded ([`Instance::dungeon_cleared`]).
+    pub fn cleared_dungeons(&self) -> impl Iterator<Item = &[i32; 3]> + '_ {
+        self.runs.cleared.iter()
+    }
+
     /// The dungeons past the world map's first rings that players came near while the world is
     /// loaded, with their hexes, in the order found: the map lists them after
     /// [`crate::AdventureGround::mapped_dungeons`] ([`WorldEvent::DungeonsFound`]).

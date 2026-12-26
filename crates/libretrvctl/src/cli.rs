@@ -2690,6 +2690,26 @@ pub enum WorldCommand {
         #[arg(allow_negative_numbers = true)]
         z: i32,
     },
+    /// The land, dungeons and players of an open world, as the live map shows them.
+    Map {
+        /// World id or name.
+        world: WorldRef,
+    },
+    /// The public links to the maps of worlds.
+    MapLinks,
+    /// Make a public link to the live map of an open world: anyone with it sees the map.
+    MapLink {
+        /// World id or name.
+        world: WorldRef,
+        /// The hours it works.
+        #[arg(long, default_value_t = 6, value_parser = clap::value_parser!(u32).range(1..=168))]
+        hours: u32,
+    },
+    /// End a public link to a map at once.
+    MapEnd {
+        /// The link's number, as `world map-links` shows it.
+        id: u64,
+    },
     /// An adventure world's dungeons: list them, or place one.
     Dungeon {
         /// What to do with them.

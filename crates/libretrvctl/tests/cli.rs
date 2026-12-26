@@ -422,6 +422,23 @@ impl AdminBackend for Fake {
                 }],
                 "kinds": ["rare_drop", "server_up"], "secret": "whsec_enE=",
             })),
+            Request::WorldMap(_) => Ok(json!({
+                "world": 2, "name": "zq", "ground_id": 1, "mapped": true, "spawn": [3, -4],
+                "ground": {
+                    "from": [0, 0], "cell": 8, "across": 1, "rows": [[[0, 1]]],
+                    "biomes": [{"key": "candy", "name": "Candoria"}],
+                },
+                "dungeons": [{"kit": "lair/candy/cookie", "kind": "lair", "biome": "candy", "at": [5, 6], "cleared": true}],
+                "players": [{"account": 1, "name": "Rick", "at": [7, 8, 9], "public": false}],
+            })),
+            Request::WorldMapLinks | Request::WorldMapLink(_) | Request::WorldMapEnd(_) => {
+                Ok(json!({
+                    "links": [{
+                        "id": 4, "world": 2, "world_name": "zq", "url": "https://trv.example.org/map/abc",
+                        "by": "Rick", "made": at(1_000_000_000), "ends": at(1_800_000_000),
+                    }],
+                }))
+            }
             Request::ScheduleList | Request::ScheduleSave(_) => Ok(json!({
                 "now": at(1_000_000_000),
                 "tasks": [{
@@ -1590,6 +1607,29 @@ async fn links_are_a_hint() {
     ] {
         assert!(shown.out.contains(part), "{part}: {}", shown.out);
     }
+    h.stop().await;
+}
+
+#[tokio::test]
+async fn world_map_and_its_links() {
+    let h = Harness::start().await;
+    let map = h.run(&["world", "map", "zq"]).await;
+    for part in [
+        "biomes: candy",
+        "at x 5, z 6, cleared",
+        "Rick at 7 8 9, only counted",
+    ] {
+        assert!(map.out.contains(part), "{part}: {}", map.out);
+    }
+    let links = h.run(&["world", "map-link", "zq", "--hours", "3"]).await;
+    assert!(links.out.contains("https://trv.example.org/map/abc"));
+    let long = h.run(&["world", "map-link", "zq", "--hours", "169"]).await;
+    assert_eq!(long.code, EXIT_USAGE);
+    assert_eq!(h.run(&["world", "map-end", "4"]).await.code, EXIT_OK);
+    assert!(matches!(
+        h.seen().as_slice(),
+        [Request::WorldMap(_), Request::WorldMapLink(link), Request::WorldMapEnd(_)] if link.hours == 3
+    ));
     h.stop().await;
 }
 

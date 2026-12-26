@@ -731,6 +731,7 @@ mod tests {
                     let shows = Shows {
                         profile,
                         off_boards: false,
+                        ..Shows::default()
                     };
                     store.visibility().choose(player, shows).unwrap();
                     player

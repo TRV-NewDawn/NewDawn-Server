@@ -1,0 +1,17 @@
+.world main { max-width: 1240px; display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-items: start; }
+body.world:not(:has(.jump)) .board { padding-inline: max(20px, calc((100% - 1200px) / 2)); }
+.world main > *, .world .beside > section { margin: 0; padding: 0; border: 0; }
+.beside { display: grid; gap: 28px; }
+.beside h2 { margin-bottom: 8px; }
+.beside li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 6px 0; overflow-wrap: anywhere; }
+.beside li span { margin-left: auto; color: var(--ink-2); }
+.beside svg { border-radius: 3px; background: #fbfcf8; }
+.worldmap { display: grid; gap: 12px; max-width: min(100%, calc(100vh - 60px)); min-width: min(100%, 420px); }
+.worldmap-picture { display: block; width: 100%; aspect-ratio: 1; border: 1px solid var(--line-2); border-radius: 6px; background: #dfe5dc; }
+.worldmap-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.worldmap-legend li { display: inline-flex; align-items: center; gap: 7px; }
+.worldmap .aside { color: var(--ink-2); max-width: 68ch; }
+@media (max-width: 860px) {
+  .world main { grid-template-columns: minmax(0, 1fr); }
+  .worldmap { max-width: 100%; }
+}

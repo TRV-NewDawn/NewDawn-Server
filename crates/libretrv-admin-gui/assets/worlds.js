@@ -5,6 +5,7 @@ import {
   plural, puppets, quick, read, refresh, section, table, tag, toast, when, words, worlds,
 } from './ui.js';
 import { kindOf } from './overview.js';
+import { mapPart } from './maps.js';
 
 // The names of the zone levels, 0 to 15, which the tiers of the adventure worlds share.
 const LEVELS = ['Novice', 'Adept', 'Elite', 'Master', ...Array.from({ length: 12 }, (_, i) => `Uber ${i + 1}`)];
@@ -136,11 +137,13 @@ function oneWorld({ id, section: part = '' }) {
     const who = [...inside.map((p) => ({ id: p.id, name: p.name })), ...puppetsHere.map((p) => ({ id: p.account, name: `${p.name} (puppet ${p.id})` }))];
     const parts = [
       ['', 'Summary', true],
+      ['map', 'Map', can('world.map')],
       ['build', 'Build', ['world.areas', 'world.protect', 'world.place_object', 'world.dungeons', 'world.reset'].some(can)],
       ['creatures', 'Creatures', (who.length || part === 'creatures') && ['mob.spawn', 'mob.titan', 'mob.despawn', 'mob.kill'].some(can)],
     ].filter(([, , served]) => served);
     const drawn = {
       '': summary,
+      map: mapPart,
       build,
       creatures: () => (who.length ? section({ title: 'Creatures', text: 'They appear beside someone who is in this world.' }, creatures(who, { oneWorld: true }))
         : empty('Nobody is in this world. Creatures appear beside a player, so bring someone here first.')),
@@ -691,6 +694,8 @@ export const places = [
   inWorld('Protect a box of blocks', 'area region claim lock', 'world.protect', '/build'),
   inWorld('Remove a protected area', 'unprotect unlock', 'world.unprotect', '/build'),
   inWorld('Place an object', 'chest station build prefab', 'world.place_object', '/build'),
+  inWorld('Live map of a world', 'where players dungeons cleared stream', 'world.map', '/map'),
+  inWorld('Public link to a world\'s map', 'stream event share url', 'world.map_link', '/map'),
   inWorld('Dungeons of a world', 'lair list boss', 'world.dungeons', '/build'),
   inWorld('Place a dungeon', 'lair kit recipe', 'world.dungeon_place', '/build'),
   inWorld('Look at a spot of a world', 'zone biome height column', 'world.zone', '/build'),

@@ -179,6 +179,9 @@ features! {
     /// The addresses of other programs that are told of events.
     Webhooks, "webhooks", "Webhooks",
         "Tells other programs, such as a Discord channel, what happens on the server.", [];
+    /// The map of a world with its dungeons and players.
+    WorldMap, "world_map", "World map",
+        "Shows a world's dungeons and players on a live map in the admin page, and on a public link that you make for one world.", [Need::Site, Need::PublicUrl];
     /// The public events as they happen.
     LiveFeed, "live_feed", "Live feed",
         "Other sites and programs can listen to rare drops, contests and the server's state as they happen.", [Need::Api];
@@ -218,6 +221,12 @@ impl Feature {
                 "webhook.switch",
                 "webhook.test",
                 "webhook.delete",
+            ],
+            Self::WorldMap => &[
+                "world.map",
+                "world.map_links",
+                "world.map_link",
+                "world.map_end",
             ],
             Self::NameChange
             | Self::LiveFeed

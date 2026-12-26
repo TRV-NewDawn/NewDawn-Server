@@ -570,6 +570,7 @@ fn friends_rank_among_themselves() {
     let off = libretrv_store::Shows {
         profile: true,
         off_boards: true,
+        ..libretrv_store::Shows::default()
     };
     f.store.visibility().choose(alice, off).unwrap();
     let (_, rows) = f.host.api_ranking(&mut f.store, -1, false).unwrap();

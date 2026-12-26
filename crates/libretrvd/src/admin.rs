@@ -68,6 +68,7 @@ mod site;
 mod timeline;
 mod watch;
 mod webhooks;
+mod world_map;
 
 /// How many matches `item.search` returns when it is not told (`libretrv_admin::ITEM_SEARCH_MAX`
 /// at most).
@@ -1400,21 +1401,12 @@ fn dungeon_summary(
     tuning: &libretrv_world::data::Dungeons,
 ) -> libretrv_admin::results::DungeonSummary {
     use libretrv_world::dungeon_runs::{Roster, start_of};
-    use libretrv_world::dungeons::KitClass;
     let origin = dungeon.origin;
     let biome = ground
         .zone_at(origin[0], origin[2])
         .map_or("highlands", |zone| ground.recipe().zones[zone].biome.name());
     let (low, high) = dungeon.extent();
-    let kind = match dungeon.class {
-        KitClass::Large | KitClass::FiveStar => "dungeon",
-        KitClass::Recipe => "recipe",
-        KitClass::Crowd => "crowd",
-        KitClass::Outpost => "outpost",
-        KitClass::Ship => "ship",
-        KitClass::Prop => "prop",
-        KitClass::Lair | KitClass::Unused => "lair",
-    };
+    let kind = crate::web::map::kind(dungeon.class);
     let cleared_note = if cleared.contains(&origin) {
         " (cleared)"
     } else {
@@ -1714,6 +1706,10 @@ impl Backend {
             Request::MailSend(params) => self.mail_send(actor, params).await,
             Request::MailMailings => self.mailings().await,
             Request::MailStop(params) => self.mail_stop(actor, params).await,
+            Request::WorldMap(params) => self.world_map(params).await,
+            Request::WorldMapLinks => self.map_links().await,
+            Request::WorldMapLink(params) => self.make_map_link(actor, params).await,
+            Request::WorldMapEnd(params) => self.end_map_link(actor, params).await,
             Request::WebhookList => self.webhooks(None).await,
             Request::WebhookSave(params) => self.save_webhook(actor, params).await,
             Request::WebhookSecret(params) => self.webhook_secret(actor, params).await,

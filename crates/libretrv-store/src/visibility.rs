@@ -28,6 +28,8 @@ pub struct Shows {
     pub profile: bool,
     /// Whether the website and the API leave it off their leaderboards.
     pub off_boards: bool,
+    /// Whether who has a link to the map of a world sees where it is there.
+    pub on_maps: bool,
 }
 
 /// A player that may be shown, and what it shows.
@@ -62,7 +64,7 @@ impl Visibility<'_> {
     /// The players that may be shown among those `which` names, `value` its `?2`.
     fn read(&self, which: &str, value: &dyn rusqlite::ToSql) -> Result<Vec<Seen>> {
         let sql = format!(
-            "SELECT a.id, a.display_name, a.public_profile, a.off_boards FROM accounts a
+            "SELECT a.id, a.display_name, a.public_profile, a.off_boards, a.on_maps FROM accounts a
              WHERE {SHOWABLE} AND {which}"
         );
         let mut statement = self.store.conn.prepare_cached(&sql)?;
@@ -73,6 +75,7 @@ impl Visibility<'_> {
                 shows: Shows {
                     profile: row.get(2)?,
                     off_boards: row.get(3)?,
+                    on_maps: row.get(4)?,
                 },
             })
         })?;
@@ -153,11 +156,12 @@ impl Visibility<'_> {
 
     /// What `account` chose to show, whether or not it may be seen.
     pub fn shows(&self, account: AccountId) -> Result<Shows> {
-        let sql = "SELECT public_profile, off_boards FROM accounts WHERE id = ?1";
+        let sql = "SELECT public_profile, off_boards, on_maps FROM accounts WHERE id = ?1";
         let shows = self.store.conn.query_row(sql, [account], |row| {
             Ok(Shows {
                 profile: row.get(0)?,
                 off_boards: row.get(1)?,
+                on_maps: row.get(2)?,
             })
         });
         Ok(shows.optional()?.unwrap_or_default())
@@ -168,8 +172,8 @@ impl Visibility<'_> {
         let conn = &self.store.conn;
         accounts::ensure_exists(conn, account)?;
         conn.execute(
-            "UPDATE accounts SET public_profile = ?2, off_boards = ?3 WHERE id = ?1",
-            params![account, shows.profile, shows.off_boards],
+            "UPDATE accounts SET public_profile = ?2, off_boards = ?3, on_maps = ?4 WHERE id = ?1",
+            params![account, shows.profile, shows.off_boards, shows.on_maps],
         )?;
         Ok(())
     }
@@ -185,6 +189,7 @@ mod tests {
     const OPEN: Shows = Shows {
         profile: true,
         off_boards: false,
+        on_maps: true,
     };
 
     fn admin() -> Actor {

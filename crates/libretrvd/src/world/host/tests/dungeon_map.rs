@@ -118,6 +118,14 @@ fn lair_quest_done_before_experience() {
             break;
         }
     }
+    // The live map shows it cleared, and no other.
+    let inside = crate::web::map::Inside::of(&f.host, f.hub).unwrap();
+    let drawn = crate::web::map::Drawn::of(inside.ground.as_ref().unwrap());
+    let cleared = inside.dungeons(Some(&drawn));
+    let cleared: Vec<_> = cleared.iter().filter(|dungeon| dungeon.cleared).collect();
+    let [x, _, z] = dungeon.record_spot();
+    assert_eq!((cleared.len(), cleared[0].at), (1, [x, z]));
+    assert_eq!(inside.players.len(), 2);
     let at = alice_told.iter().position(|m| *m == line);
     let at = at.expect("the quest's notice");
     assert_eq!(alice_told.iter().filter(|m| **m == line).count(), 1);
@@ -422,4 +430,11 @@ fn far_dungeon_joins_map() {
     told.extend(drain(&mut to_bob));
     let bodies = deltas(&told, SERVICE, DUNGEON_MAP);
     assert!(bodies.iter().any(|body| whole(body).contains(&record)));
+    let inside = crate::web::map::Inside::of(&f.host, f.hub).unwrap();
+    let shown = inside.dungeons(None);
+    assert!(
+        shown
+            .iter()
+            .any(|dungeon| dungeon.at == [spot[0], spot[2]] && !dungeon.cleared)
+    );
 }

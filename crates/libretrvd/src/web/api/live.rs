@@ -1,9 +1,8 @@
 //! `GET /api/v1/live`: the public events as they happen, as server-sent events. One job reads them for all who listen;
 //! what a listener missed is read again from the id it had last.
 
-use std::collections::HashMap;
 use std::net::IpAddr;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::Arc;
 use std::time::Duration;
 
 use libretrv_admin::http::{Request, Response};
@@ -11,30 +10,22 @@ use libretrv_admin::{ApiPart, Feature};
 use libretrv_store::EventKind;
 use libretrv_store::events::PAGE_MAX;
 use time::OffsetDateTime;
-use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::io::AsyncReadExt;
 use tokio::net::TcpStream;
-use tokio::net::tcp::OwnedWriteHalf;
 use tokio::sync::broadcast;
 use tokio::time::{Instant, MissedTickBehavior};
 use tracing::warn;
 
 use super::{Api, PUBLIC_PER_MINUTE, busy, error, past};
 use crate::admin::Backend;
-use crate::net::Counted;
 use crate::server::Shared;
 use crate::web::form::Form;
+use crate::web::viewers::{self, BEAT, Place, Viewers, send};
 
 pub(in crate::web) const PATH: &str = "/api/v1/live";
 
 /// How often the job looks for events.
 const LOOK: Duration = Duration::from_secs(1);
-/// How often a listener gets a line that says nothing, so that nothing between ends the connection.
-const BEAT: Duration = Duration::from_secs(20);
-/// How long a listener may take to read what it is sent.
-const SLOWEST: Duration = Duration::from_secs(10);
-/// Listeners at once, of an address and in all.
-const PER_ADDRESS: usize = 4;
-const IN_ALL: usize = 200;
 /// Events a listener may be behind.
 const BEHIND: usize = 256;
 /// How long an event can be asked for again.
@@ -60,23 +51,15 @@ enum News {
 /// The listeners and what reaches them.
 pub(crate) struct Live {
     news: broadcast::Sender<News>,
-    listeners: Mutex<HashMap<IpAddr, usize>>,
+    listeners: Arc<Viewers>,
 }
 
 impl Default for Live {
     fn default() -> Self {
         Self {
             news: broadcast::channel(BEHIND).0,
-            listeners: Mutex::default(),
+            listeners: Arc::default(),
         }
-    }
-}
-
-impl Live {
-    fn listeners(&self) -> MutexGuard<'_, HashMap<IpAddr, usize>> {
-        self.listeners
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
     }
 }
 
@@ -97,43 +80,10 @@ fn kinds(shared: &Shared) -> Vec<EventKind> {
     EventKind::ALL.iter().copied().filter(told).collect()
 }
 
-/// The place of one listener, free again when it is dropped.
-struct Place {
-    shared: Arc<Shared>,
-    client: IpAddr,
-}
-
-impl Place {
-    fn take(shared: &Arc<Shared>, client: IpAddr) -> Option<Self> {
-        let client = client.counted();
-        let mut listeners = shared.live.listeners();
-        let held = listeners.get(&client).copied().unwrap_or_default();
-        if held >= PER_ADDRESS || listeners.values().sum::<usize>() >= IN_ALL {
-            return None;
-        }
-        listeners.insert(client, held + 1);
-        Some(Self {
-            shared: Arc::clone(shared),
-            client,
-        })
-    }
-}
-
-impl Drop for Place {
-    fn drop(&mut self) {
-        let mut listeners = self.shared.live.listeners();
-        if let Some(held) = listeners.get_mut(&self.client) {
-            *held -= 1;
-            if *held == 0 {
-                listeners.remove(&self.client);
-            }
-        }
-    }
-}
-
 /// One who listens.
 pub(in crate::web) struct Listener {
-    place: Place,
+    shared: Arc<Shared>,
+    _place: Place,
     /// The address as it came, which a ban may name.
     client: IpAddr,
     news: broadcast::Receiver<News>,
@@ -200,7 +150,7 @@ pub(in crate::web) async fn open(
             }
         }
     }
-    let Some(place) = Place::take(shared, client) else {
+    let Some(place) = Place::take(&shared.live.listeners, client) else {
         let why = "too many listen already; close another feed or try again later";
         return Err(error(429, "too_many_requests", why).with_header("Retry-After", "60"));
     };
@@ -234,7 +184,8 @@ pub(in crate::web) async fn open(
         last = newest;
     }
     Ok(Listener {
-        place,
+        shared: Arc::clone(shared),
+        _place: place,
         client,
         news,
         kinds: asked,
@@ -244,15 +195,7 @@ pub(in crate::web) async fn open(
 }
 
 fn head() -> Response {
-    Response::new(200, "text/event-stream", "")
-        .with_header("Access-Control-Allow-Origin", "*")
-        // nginx would keep it back until there is enough.
-        .with_header("X-Accel-Buffering", "no")
-}
-
-async fn send(stream: &mut OwnedWriteHalf, text: &str) -> bool {
-    let sent = tokio::time::timeout(SLOWEST, stream.write_all(text.as_bytes()));
-    matches!(sent.await, Ok(Ok(())))
+    viewers::head().with_header("Access-Control-Allow-Origin", "*")
 }
 
 impl Listener {
@@ -262,7 +205,7 @@ impl Listener {
 
     /// Tells it what happens until it goes, falls behind, or the feed ends.
     pub(in crate::web) async fn run(mut self, stream: TcpStream) {
-        let shared = Arc::clone(&self.place.shared);
+        let shared = Arc::clone(&self.shared);
         let (mut from, mut to) = stream.into_split();
         let mut first = String::from_utf8_lossy(&head().head(None)).into_owned();
         first.push_str("retry: 5000\n\n");
@@ -338,9 +281,12 @@ mod tests {
     use libretrv_store::{AccountId, Actor, Shows, Store};
     use serde_json::{Value, json};
 
+    use tokio::io::AsyncWriteExt;
+
     use super::*;
     use crate::identity::AuthSettings;
     use crate::server::RunningServer;
+    use crate::web::viewers::PER_ADDRESS;
 
     async fn running() -> RunningServer {
         let entry = crate::HubEntry::synthetic(None).unwrap();
@@ -418,6 +364,7 @@ mod tests {
                 let shows = Shows {
                     profile,
                     off_boards,
+                    ..Shows::default()
                 };
                 store.visibility().choose(player, shows).unwrap();
                 player
@@ -510,7 +457,7 @@ mod tests {
         );
         drop(open.pop());
         for _ in 0..100 {
-            if shared.live.listeners().values().sum::<usize>() < PER_ADDRESS {
+            if shared.live.listeners.count() < PER_ADDRESS {
                 break;
             }
             tokio::time::sleep(Duration::from_millis(20)).await;

@@ -866,13 +866,26 @@ async fn show_or_hide(
     let shows = Shows {
         profile: form.get("public_profile").is_some(),
         off_boards: form.get("off_boards").is_some(),
+        on_maps: form.get("on_maps").is_some(),
     };
+    // A form without that choice, as while maps are off, leaves it as it was.
+    let asks_maps = form.get("asks_maps").is_some() && shared.feature_on(Feature::WorldMap);
     let kept = shared
         .store
-        .call(move |store| store.visibility().choose(account, shows))
+        .call(move |store| {
+            let mut visibility = store.visibility();
+            let before = visibility.shows(account)?.on_maps;
+            let on_maps = if asks_maps { shows.on_maps } else { before };
+            let shows = Shows { on_maps, ..shows };
+            visibility.choose(account, shows)?;
+            Ok::<_, StoreError>((shows, on_maps != before))
+        })
         .await;
-    if !matches!(kept, Ok(Ok(()))) {
+    let Ok(Ok((shows, placed))) = kept else {
         return Ok(Done::Failed);
+    };
+    if placed {
+        shared.maps.renew();
     }
     info!(account = %account, ?shows, "account page: what others see changed");
     Ok(Done::Said("privacy"))
