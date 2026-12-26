@@ -26,6 +26,7 @@ use super::{Web, failed, sign_ups};
 use crate::net::Counted;
 use crate::post::LINK_LASTS;
 use crate::server::Shared;
+use crate::texts::{say, t};
 
 /// The cookie that tells a browser from others; it signs nobody in.
 const COOKIE: &str = "__Host-trv-device";
@@ -33,6 +34,32 @@ const COOKIE: &str = "__Host-trv-device";
 /// What the game's window and the launcher are called.
 pub(crate) const GAME: &str = "the game's login window";
 pub(super) const LAUNCHER: &str = "the LibreTRV Launcher";
+pub(super) const ACCOUNT_IN_LAUNCHER: &str = "the account page in the LibreTRV Launcher";
+const KEPT_LAUNCHER: &str = "the LibreTRV Launcher, which stays signed in";
+const THE_GAME: &str = "the game";
+const A_BROWSER: &str = "a browser";
+/// What follows the name of a browser that is trusted.
+const SKIPS: &str = ", which skips the 2FA code";
+
+/// The `name` of a device, kept in English, as a player reads it.
+pub(crate) fn shown(name: &str) -> String {
+    if let Some(browser) = name.strip_suffix(SKIPS) {
+        return say!("devices.skips", browser = shown(browser)).into();
+    }
+    match name {
+        GAME => t!("devices.game_window").to_owned(),
+        LAUNCHER => t!("devices.launcher").to_owned(),
+        ACCOUNT_IN_LAUNCHER => t!("devices.account_in_launcher").to_owned(),
+        KEPT_LAUNCHER => t!("devices.kept_launcher").to_owned(),
+        THE_GAME => t!("devices.the_game").to_owned(),
+        A_BROWSER => t!("devices.a_browser").to_owned(),
+        _ => match name.rsplit_once(" on ") {
+            Some((A_BROWSER, system)) => say!("devices.a_browser_on", system).into(),
+            Some((browser, system)) => say!("devices.browser_on", browser, system).into(),
+            None => name.to_owned(),
+        },
+    }
+}
 
 /// What a browser that says `agent` is called: its name and system, no more.
 fn browser_name(agent: &str) -> String {
@@ -57,7 +84,7 @@ fn browser_name(agent: &str) -> String {
         ("Mac OS X", "macOS"),
         ("Linux", "Linux"),
     ]);
-    let name = name.unwrap_or("a browser");
+    let name = name.unwrap_or(A_BROWSER);
     system.map_or_else(|| name.to_owned(), |system| format!("{name} on {system}"))
 }
 
@@ -153,7 +180,7 @@ pub(super) async fn disown(
     form: &Form,
 ) -> Response {
     let gone = || {
-        let why = "That link no longer works; if you still have doubts, ask for a mail that sets a new password.";
+        let why = t!("devices.link_gone");
         page::forgot_page(&sign_ups(shared), &whole(400, why))
     };
     let link = digest(form.text("token").trim());
@@ -195,7 +222,7 @@ pub(super) async fn disown(
     let Ok(method) = shared.second_step(account).await else {
         return failed();
     };
-    let said = "Everyone is signed out and what they changed is undone. Set a new password now.";
+    let said = t!("devices.all_out");
     page::reset_page(
         &token,
         &login.login_name,
@@ -265,7 +292,7 @@ pub(super) fn list(
     let kept = kept.into_iter().map(|kept| Device {
         id: format!("kept-{}", kept.id),
         kind: DeviceKind::Launcher,
-        name: "the LibreTRV Launcher, which stays signed in".to_owned(),
+        name: KEPT_LAUNCHER.to_owned(),
         address: None,
         since: kept.created_at,
         used: Some(kept.used_at),
@@ -275,7 +302,7 @@ pub(super) fn list(
     let trusts = trusts.into_iter().map(|trust| Device {
         id: format!("trust-{}", trust.id),
         kind: DeviceKind::Trusted,
-        name: format!("{}, which skips the 2FA code", trust.device),
+        name: format!("{}{SKIPS}", trust.device),
         address: None,
         since: trust.created_at,
         used: trust.used_at,
@@ -285,7 +312,7 @@ pub(super) fn list(
     let games = tickets.iter().map(|ticket| Device {
         id: format!("game-{}", ticket.short_id()),
         kind: DeviceKind::Game,
-        name: "the game".to_owned(),
+        name: THE_GAME.to_owned(),
         address: ticket.address.clone(),
         since: ticket.issued_at,
         used: ticket.first_used_at,
@@ -297,7 +324,7 @@ pub(super) fn list(
 
 /// `POST /devices/end`: signs out the `device` named, if it is the visitor's.
 pub(super) async fn end(shared: &Shared, visitor: &Visitor, form: &Form) -> Result<Done, Refusal> {
-    let gone = || Err(Refusal::of_page(404, "That is signed out already."));
+    let gone = || Err(Refusal::of_page(404, t!("devices.out_already")));
     let account = visitor.login.account;
     let Some((what, id)) = form.text("device").split_once('-') else {
         return gone();

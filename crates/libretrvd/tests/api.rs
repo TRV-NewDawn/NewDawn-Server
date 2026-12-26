@@ -1381,6 +1381,8 @@ async fn a_hidden_player_has_no_page_and_no_link() {
         ..Options::default()
     })
     .await;
+    let off = json!({"on": false, "features": ["languages"]});
+    let _: Value = admin(&harness, "feature.set", off).await;
     let endpoint = harness.auth_addr();
     let clubs = json(&get(endpoint, "/api/v1/clubs").await);
     let club = format!("/clubs/{}", clubs["items"][0]["id"]);
@@ -1553,6 +1555,9 @@ async fn a_website_signs_a_player_in() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_website_may_ask_for_a_new_sign_in() {
     let harness = server(true).await;
+    // The pick of a language at the foot names the page's address.
+    let off = json!({"on": false, "features": ["languages"]});
+    let _: Value = admin(&harness, "feature.set", off).await;
     let endpoint = harness.auth_addr();
     let app = website(&harness, &["openid", "stats"]).await;
     let asked = asks(&app.id, "openid");

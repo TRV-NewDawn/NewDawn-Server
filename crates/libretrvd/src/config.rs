@@ -11,6 +11,8 @@ use std::time::Duration;
 use ipnet::{IpNet, Ipv4Net, Ipv6Net};
 use serde::Deserialize;
 
+use crate::texts::Language;
+
 pub use crate::world::tables::ContentSource;
 
 /// Default location of the configuration file.
@@ -123,6 +125,17 @@ pub struct SiteConfig {
     pub launcher: Option<WebAddress>,
     /// Where the source code of this server is.
     pub source: Option<WebAddress>,
+    /// The languages to offer, while the feature is on; empty for all.
+    pub languages: Vec<Language>,
+    /// The one for who asks for none of them.
+    pub language: Language,
+}
+
+impl SiteConfig {
+    /// Whether `language` is offered.
+    pub(crate) fn offers(&self, language: Language) -> bool {
+        self.languages.is_empty() || self.languages.contains(&language)
+    }
 }
 
 /// `launcher`: what trvd's `/launcher.json` says beside its addresses.
@@ -1367,6 +1380,13 @@ impl Config {
         self.check_store(&mut issues);
         self.check_network(&mut issues);
         self.check_auth(&mut issues);
+        if !self.site.offers(self.site.language) {
+            issues.push("site.language", "must be one of site.languages");
+        }
+        let all: HashSet<_> = self.site.languages.iter().map(|one| one.tag()).collect();
+        if all.len() != self.site.languages.len() {
+            issues.push("site.languages", "must name each language once");
+        }
         issues.0
     }
 
@@ -2912,6 +2932,23 @@ admin:
                 "map_beyond"
             };
             assert!(error.to_string().contains(key), "{bad:?}: {error}");
+        }
+    }
+
+    #[test]
+    fn offered_languages_are_a_list() {
+        let with = |site: &str| format!("{MINIMAL}\n{site}");
+        let all = parse(MINIMAL).unwrap().site;
+        assert!(Language::ALL.into_iter().all(|one| all.offers(one)));
+        assert_eq!(all.language, Language::English);
+        let few = parse(&with("site: {languages: [de, pt-PT], language: de}\n"));
+        let few = few.unwrap().site;
+        assert!(few.offers(Language::Portuguese) && !few.offers(Language::English));
+        for bad in ["[de]", "[en, en]", "[en, xx]"] {
+            assert!(
+                parse(&with(&format!("site: {{languages: {bad}}}\n"))).is_err(),
+                "{bad}"
+            );
         }
     }
 }

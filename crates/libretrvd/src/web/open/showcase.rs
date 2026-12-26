@@ -19,9 +19,10 @@ use super::{Ask, Page, moment, nav, pager, personal, shown};
 use crate::schedule::now_ms;
 use crate::server::Shared;
 use crate::showcase::{Mine, Refused, belongs_to, builds_of, played, submit};
+use crate::texts::{self, Html, many, say, t};
 use crate::web::account::{Visitor, visitor};
 use crate::web::form::{Form, percent_encoded};
-use crate::web::page::{self, escape, grouped};
+use crate::web::page::{self, escape};
 use crate::web::{Web, failed, sign_ups, to};
 
 pub(in crate::web) const HOME: &str = "/showcase";
@@ -43,7 +44,7 @@ const PAST: usize = 12;
 /// The winners the front page shows.
 const FEW: usize = 3;
 
-fn at(ms: i64) -> String {
+fn at(ms: i64) -> Html {
     let at = OffsetDateTime::from_unix_timestamp(ms.div_euclid(1000));
     at.map(moment).unwrap_or_default()
 }
@@ -101,10 +102,10 @@ pub(super) async fn page(
     let visitor = visitor(ask.shared, request).await?;
     let said = match ask.query.text("done") {
         "sent" => {
-            "Your build is sent. Everyone sees it once an admin or a moderator has looked at it."
+            t!("showcase.sent")
         }
-        "voted" => "Your vote counts.",
-        "withdrawn" => "Your build is taken back.",
+        "voted" => t!("showcase.vote_counts"),
+        "withdrawn" => t!("showcase.taken_back"),
         _ => "",
     };
     let said = Said::good(said);
@@ -119,7 +120,7 @@ pub(super) async fn page(
 }
 
 fn sign_in(shared: &Shared) -> Response {
-    let notice = page::whole(401, "Sign in first, then open the showcase again.");
+    let notice = page::whole(401, t!("showcase.sign_in"));
     page::sign_in_page(&sign_ups(shared), &notice)
 }
 
@@ -218,7 +219,7 @@ async fn list(ask: &Ask<'_>, visitor: Option<&Visitor>, said: &Said) -> Result<R
     let looks = looks(ask, visitor, voted, &few).await?;
     let mut main = said.html();
     match round {
-        None => main += "<p>There was no round yet.</p>",
+        None => main += &format!("<p>{t_no_round}</p>", t_no_round = t!("showcase.no_round")),
         Some(round) => {
             let _ = write!(
                 main,
@@ -228,7 +229,7 @@ async fn list(ask: &Ask<'_>, visitor: Option<&Visitor>, said: &Said) -> Result<R
             );
             let cards: String = few.iter().map(|entry| card(entry, round, &looks)).collect();
             main += &match cards.is_empty() {
-                true => "<p>No build is shown yet.</p>".to_owned(),
+                true => format!("<p>{t_no_build}</p>", t_no_build = t!("showcase.no_build")),
                 false => format!("<ul class=\"builds\">{cards}</ul>"),
             };
             let found = json!({"page": page, "total": total, "per_page": PER_PAGE});
@@ -251,12 +252,13 @@ async fn list(ask: &Ask<'_>, visitor: Option<&Visitor>, said: &Said) -> Result<R
     if !others.is_empty() {
         let _ = write!(
             main,
-            "<section><h2>Other rounds</h2><ul class=\"names\">{others}</ul></section>"
+            "<section><h2>{t_others}</h2><ul class=\"names\">{others}</ul></section>",
+            t_others = t!("showcase.others")
         );
     }
     let page = Page {
-        title: "Build showcase".to_owned(),
-        lead: "Builds that players made and vote on.".to_owned(),
+        title: t!("showcase.title").to_owned(),
+        lead: t!("showcase.lead").to_owned(),
         main,
     };
     let nav = nav(shared, Some(HOME));
@@ -268,28 +270,24 @@ fn stands(round: &Round) -> String {
     let Some(closed) = round.closed_at else {
         let played = match round.minutes {
             0 => String::new(),
-            minutes => format!(
-                " Voting needs an account that has played for {}.",
-                long(minutes)
-            ),
+            minutes => format!(" {}", t!("showcase.needs_played", time = long(minutes))),
         };
         return format!(
-            "<p>Open since {}. Each account has one vote.{played}</p>\
-<p><a class=\"button\" href=\"{SEND}\">Show your build</a></p>",
-            at(round.opened_at)
+            "<p>{}{played}</p>\
+<p><a class=\"button\" href=\"{SEND}\">{t_show_yours}</a></p>",
+            t!("showcase.open_since", when = at(round.opened_at)),
+            t_show_yours = t!("showcase.show_yours")
         );
     };
-    format!("<p>Closed {}.</p>", at(closed))
+    format!("<p>{}</p>", t!("showcase.closed", when = at(closed)))
 }
 
 /// `minutes` in words.
-fn long(minutes: i64) -> String {
-    let (count, unit) = match minutes % 60 {
-        0 => (minutes / 60, "hour"),
-        _ => (minutes, "minute"),
-    };
-    let s = if count == 1 { "" } else { "s" };
-    format!("{count} {unit}{s}")
+fn long(minutes: i64) -> Html {
+    match minutes % 60 {
+        0 => many!(minutes / 60, "dates.hours"),
+        _ => many!(minutes, "dates.minutes"),
+    }
 }
 
 async fn looks<'a>(
@@ -321,48 +319,48 @@ async fn looks<'a>(
 /// The image of `entry`.
 fn image(entry: &Entry) -> String {
     format!(
-        "<img src=\"{PICTURE}{}.png\" alt=\"{}, seen from above one corner\" loading=\"lazy\">",
+        "<img src=\"{PICTURE}{}.png\" alt=\"{}\" loading=\"lazy\">",
         entry.id,
-        escape(&entry.title)
+        t!("showcase.picture", title = entry.title)
     )
 }
 
 /// What `entry` is and whose.
-fn whose(entry: &Entry, players: &HashSet<i64>, clubs: &HashSet<i64>) -> String {
+fn whose(entry: &Entry, players: &HashSet<i64>, clubs: &HashSet<i64>) -> Html {
     let name = escape(&entry.name);
     let player = match players.contains(&entry.account.0) {
-        true => format!(
+        true => Html::made(format!(
             "<a href=\"/players/{}\">{name}</a>",
             percent_encoded(&entry.name)
-        ),
+        )),
         false => name,
     };
     match &entry.build {
-        Build::Cornerstone(_) => format!("Cornerstone of {player}"),
+        Build::Cornerstone(_) => t!("showcase.cornerstone_of", player),
         Build::Club(club, name) => {
             let name = escape(name);
             let club = match club {
                 Some(id) if clubs.contains(&id.0) => {
-                    format!("<a href=\"/clubs/{}\">{name}</a>", id.0)
+                    Html::made(format!("<a href=\"/clubs/{}\">{name}</a>", id.0))
                 }
                 _ => name,
             };
-            format!("Club world of {club}, sent by {player}")
+            t!("showcase.club_world_by", club, player)
         }
     }
 }
 
-fn votes(entry: &Entry) -> String {
-    match entry.votes {
-        1 => "1 vote".to_owned(),
-        n => format!("{} votes", grouped(n)),
-    }
+fn votes(entry: &Entry) -> Html {
+    many!(entry.votes, "showcase.votes")
 }
 
 fn placed(entry: &Entry) -> String {
-    let place = entry
-        .place
-        .map(|place| format!("<b class=\"rank\">Place {place}</b> "));
+    let place = entry.place.map(|place| {
+        format!(
+            "<b class=\"rank\">{}</b> ",
+            t!("showcase.place", place = place.to_string())
+        )
+    });
     place.unwrap_or_default()
 }
 
@@ -374,22 +372,32 @@ fn card(entry: &Entry, round: &Round, looks: &Looks<'_>) -> String {
     };
     let vote = match (round.closed_at, looks.visitor) {
         (Some(_), _) => String::new(),
-        (None, None) => "<p><a href=\"/signin\">Sign in to vote</a></p>".to_owned(),
+        (None, None) => format!(
+            "<p><a href=\"/signin\">{t_sign_in_to_vote}</a></p>",
+            t_sign_in_to_vote = t!("showcase.sign_in_to_vote")
+        ),
         (None, Some(_)) if looks.own.contains(&entry.id) => {
-            "<p class=\"hint\">This one is yours.</p>".to_owned()
+            format!(
+                "<p class=\"hint\">{t_yours}</p>",
+                t_yours = t!("showcase.yours")
+            )
         }
         (None, Some(_)) if looks.voted == Some(entry.id) => {
-            "<p class=\"hint\">You voted for it.</p>".to_owned()
+            format!(
+                "<p class=\"hint\">{t_voted}</p>",
+                t_voted = t!("showcase.voted")
+            )
         }
         (None, Some(visitor)) => format!(
             "<form method=\"post\" action=\"{VOTE}\"><input type=\"hidden\" name=\"csrf\" value=\"{}\">\
 <input type=\"hidden\" name=\"build\" value=\"{}\">\
-<button class=\"quiet\" aria-label=\"Vote for {title}\">{}</button></form>",
+<button class=\"quiet\" aria-label=\"{}\">{}</button></form>",
             visitor.session.csrf(),
             entry.id,
+            t!("showcase.vote_for", title = entry.title),
             match looks.voted {
-                Some(_) => "Vote for this instead",
-                None => "Vote",
+                Some(_) => t!("showcase.vote_instead"),
+                None => t!("showcase.vote"),
             }
         ),
     };
@@ -439,7 +447,10 @@ async fn form(
     });
     let mut main = said.html();
     main += &match open {
-        None => "<section><p>No round is open now.</p></section>".to_owned(),
+        None => format!(
+            "<section><p>{t_no_open}</p></section>",
+            t_no_open = t!("showcase.no_open")
+        ),
         Some(_) if sent => String::new(),
         Some(round) => {
             let builds = builds_of(shared, account).await.ok_or_else(failed)?;
@@ -454,14 +465,18 @@ async fn form(
     if !own.is_empty() {
         let _ = write!(
             main,
-            "<section><h2>What you sent</h2><ul class=\"builds\">{own}</ul></section>"
+            "<section><h2>{t_you_sent}</h2><ul class=\"builds\">{own}</ul></section>",
+            t_you_sent = t!("showcase.you_sent")
         );
     }
-    let _ = write!(main, "<p><a href=\"{HOME}\">To the showcase</a></p>");
+    let _ = write!(
+        main,
+        "<p><a href=\"{HOME}\">{t_back}</a></p>",
+        t_back = t!("showcase.back")
+    );
     let page = Page {
-        title: "Show your build".to_owned(),
-        lead: "Send your cornerstone or your club&#39;s world for others to see and vote on."
-            .to_owned(),
+        title: t!("showcase.show_yours").to_owned(),
+        lead: t!("showcase.send_lead").to_owned(),
         main,
     };
     Ok(personal(&nav(shared, Some(HOME)), &page, said.status, true))
@@ -471,8 +486,8 @@ fn fields(round: &Round, builds: &[Mine], csrf: &str, typed: &Typed) -> String {
     let title = escape(&round.title);
     if builds.is_empty() {
         return format!(
-            "<section><h2>{title}</h2><p>You have no saved cornerstone, and you are not an officer, vice \
-president or president of a club with a world.</p></section>"
+            "<section><h2>{title}</h2><p>{t_nothing_to_send}</p></section>",
+            t_nothing_to_send = t!("showcase.nothing_to_send")
         );
     }
     let options: String = builds
@@ -492,41 +507,43 @@ president or president of a club with a world.</p></section>"
     format!(
         "<section><h2>{title}</h2>\
 <form method=\"post\" action=\"{SEND}\">{csrf}\
-<div class=\"field\"><label for=\"build\">Build</label><select id=\"build\" name=\"build\" aria-describedby=\"build-hint\">{options}</select>\
-<p class=\"hint\" id=\"build-hint\">The server draws a picture of it as it is saved now. Only colour, glass and glowing \
-blocks have their colour in it; the others are grey. Of a club world it shows the part with the most building.</p></div>\
-<div class=\"field\"><label for=\"title\">Title</label><input id=\"title\" name=\"title\" type=\"text\" maxlength=\"{BUILD_TITLE_MAX}\" autocomplete=\"off\" value=\"{}\" required></div>\
-<div class=\"field\"><label for=\"text\">About it (optional)</label><textarea id=\"text\" name=\"text\" rows=\"3\" maxlength=\"{BUILD_TEXT_MAX}\">\n{}</textarea></div>\
+<div class=\"field\"><label for=\"build\">{t_build}</label><select id=\"build\" name=\"build\" aria-describedby=\"build-hint\">{options}</select>\
+<p class=\"hint\" id=\"build-hint\">{t_picture_hint}</p></div>\
+<div class=\"field\"><label for=\"title\">{t_build_title}</label><input id=\"title\" name=\"title\" type=\"text\" maxlength=\"{BUILD_TITLE_MAX}\" autocomplete=\"off\" value=\"{}\" required></div>\
+<div class=\"field\"><label for=\"text\">{t_about}</label><textarea id=\"text\" name=\"text\" rows=\"3\" maxlength=\"{BUILD_TEXT_MAX}\">\n{}</textarea></div>\
 <ul class=\"scopes\"><li><input type=\"checkbox\" id=\"agree\" name=\"agree\" value=\"1\" required>\
-<label for=\"agree\">Show my In-Game Name with this build to everyone on this website</label></li></ul>\
-<button>Send it</button></form></section>",
+<label for=\"agree\">{t_agree}</label></li></ul>\
+<button>{t_send}</button></form></section>",
         escape(&typed.title),
         escape(&typed.text),
+        t_picture_hint = t!("showcase.picture_hint"),
+        t_build = t!("showcase.build"),
+        t_build_title = t!("showcase.build_title"),
+        t_about = t!("showcase.about"),
+        t_agree = t!("showcase.agree"),
+        t_send = t!("showcase.send")
     )
 }
 
 /// A build the player sent, with what came of it.
 fn own(entry: &Entry, round: Option<&Round>, csrf: &str) -> String {
     let state = match (entry.state, &entry.reason) {
-        (EntryState::Waiting, _) => {
-            "Nobody else sees it yet: the admins have to look at it.".to_owned()
-        }
-        (EntryState::Shown, _) => format!("Everyone sees it. {}", votes(entry)),
-        (EntryState::Refused, reason) => format!(
-            "It is not shown: {}",
-            escape(reason.as_deref().unwrap_or("no reason given"))
-        ),
+        (EntryState::Waiting, _) => t!("showcase.waiting").to_owned(),
+        (EntryState::Shown, _) => format!("{} {}", t!("showcase.shown"), votes(entry)),
+        (EntryState::Refused, Some(reason)) => t!("showcase.refused", reason).into(),
+        (EntryState::Refused, None) => t!("showcase.refused_so").to_owned(),
     };
     let round = round.map(|round| escape(&round.title)).unwrap_or_default();
     format!(
         "<li>{}<h3>{}</h3><p class=\"kind\">{}{round}</p><p>{state}</p>\
 <form method=\"post\" action=\"{WITHDRAW}\">{csrf}<input type=\"hidden\" name=\"build\" value=\"{}\">\
-<button class=\"quiet\" aria-label=\"Take {} back\">Take it back</button></form></li>",
+<button class=\"quiet\" aria-label=\"{}\">{t_take_back}</button></form></li>",
         image(entry),
         escape(&entry.title),
         placed(entry),
         entry.id,
-        escape(&entry.title),
+        t!("showcase.take_back_named", title = entry.title),
+        t_take_back = t!("showcase.take_back")
     )
 }
 
@@ -557,10 +574,7 @@ pub(in crate::web) async fn act(
             .join(" "),
     };
     let done = if !visitor.session.asked_by(posted.text("csrf")) {
-        Err(Said::bad(
-            403,
-            "This page was out of date and nothing changed; try again.",
-        ))
+        Err(Said::bad(403, t!("why.out_of_date")))
     } else {
         let account = visitor.login.account;
         match path {
@@ -600,25 +614,25 @@ async fn send(
 ) -> Result<String, Said> {
     let size = typed.title.chars().count();
     if !(1..=BUILD_TITLE_MAX).contains(&size) || typed.title.chars().any(char::is_control) {
-        let why = format!("A title is 1 to {BUILD_TITLE_MAX} characters on one line.");
+        let why = say!("showcase.bad_title", most = texts::count(BUILD_TITLE_MAX));
         return Err(Said::bad(400, why));
     }
     if typed.text.chars().count() > BUILD_TEXT_MAX || typed.text.chars().any(char::is_control) {
-        let why = format!("The text about it is at most {BUILD_TEXT_MAX} characters.");
+        let why = say!("showcase.bad_text", most = texts::count(BUILD_TEXT_MAX));
         return Err(Said::bad(400, why));
     }
     if !agrees {
-        let why = "Tick that your In-Game Name may be shown; a build is not shown without it.";
+        let why = t!("showcase.must_agree");
         return Err(Said::bad(400, why));
     }
-    let broke = || Said::bad(503, "The server failed; try again later.");
+    let broke = || Said::bad(503, t!("why.server_failed"));
     let builds = builds_of(shared, account).await.ok_or_else(broke)?;
     let Some(mine) = builds.into_iter().find(|mine| mine.key == typed.build) else {
-        return Err(Said::bad(400, "Choose one of your builds."));
+        return Err(Said::bad(400, t!("showcase.choose")));
     };
     let now = Instant::now();
     if web.builds.full(client, now) {
-        let why = "Too many builds came from this address; try again in an hour.";
+        let why = t!("showcase.too_many_builds");
         return Err(Said::bad(429, why));
     }
     web.builds.note(client, now);
@@ -633,23 +647,13 @@ async fn send(
     match sent {
         Ok(_) => Ok(format!("{SEND}?done=sent")),
         Err(Refused::Failed) => Err(broke()),
-        Err(Refused::Empty) => Err(Said::bad(
-            400,
-            "There are no saved blocks to draw there. What you build is saved after a short while.",
-        )),
+        Err(Refused::Empty) => Err(Said::bad(400, t!("showcase.nothing_saved"))),
         Err(Refused::Store(refused)) => Err(match refused {
-            Submitted::Closed => Said::bad(409, "No round is open now."),
-            Submitted::Already => Said::bad(409, "You have a build in this round."),
-            Submitted::ClubHasOne => {
-                Said::bad(409, "Someone else sent this club's world in this round.")
-            }
-            Submitted::Full => Said::bad(
-                503,
-                "Many builds wait to be looked at; try again another day.",
-            ),
-            Submitted::KeptOut | Submitted::Filed(_) => {
-                Said::bad(403, "Your account cannot show anything now.")
-            }
+            Submitted::Closed => Said::bad(409, t!("showcase.no_open")),
+            Submitted::Already => Said::bad(409, t!("showcase.already")),
+            Submitted::ClubHasOne => Said::bad(409, t!("showcase.club_has_one")),
+            Submitted::Full => Said::bad(503, t!("showcase.full")),
+            Submitted::KeptOut | Submitted::Filed(_) => Said::bad(403, t!("showcase.kept_out")),
         }),
     }
 }
@@ -657,7 +661,7 @@ async fn send(
 /// The number of a build a form named.
 fn number(typed: &str) -> Result<i64, Said> {
     let read = typed.parse();
-    read.map_err(|_| Said::bad(400, "That is no build."))
+    read.map_err(|_| Said::bad(400, t!("showcase.no_build_that")))
 }
 
 async fn vote(
@@ -670,12 +674,12 @@ async fn vote(
     let id = number(typed)?;
     let now = Instant::now();
     if web.votes.full(client, now) {
-        let why = "Too many votes came from this address; try again in an hour.";
+        let why = t!("showcase.too_many_votes");
         return Err(Said::bad(429, why));
     }
     web.votes.note(client, now);
-    let own = || Said::bad(403, "You cannot vote for your own build or your club's.");
-    let broke = || Said::bad(503, "The server failed; try again later.");
+    let own = || Said::bad(403, t!("showcase.own"));
+    let broke = || Said::bad(503, t!("why.server_failed"));
     let played = played().ok_or_else(broke)?;
     let entry = shared
         .store
@@ -693,16 +697,13 @@ async fn vote(
         .await;
     match voted {
         Ok(Ok(Voted::Cast)) => Ok(format!("{HOME}?done=voted")),
-        Ok(Ok(Voted::Gone)) => Err(Said::bad(404, "Nobody can vote for that build now.")),
+        Ok(Ok(Voted::Gone)) => Err(Said::bad(404, t!("showcase.cannot_vote_for"))),
         Ok(Ok(Voted::Own)) => Err(own()),
         Ok(Ok(Voted::TooNew(minutes))) => Err(Said::bad(
             403,
-            format!(
-                "Your account has to have played for {} before it can vote.",
-                long(minutes)
-            ),
+            say!("showcase.too_new", time = long(minutes)),
         )),
-        Ok(Ok(Voted::KeptOut)) => Err(Said::bad(403, "Your account cannot vote now.")),
+        Ok(Ok(Voted::KeptOut)) => Err(Said::bad(403, t!("showcase.no_vote"))),
         _ => Err(broke()),
     }
 }
@@ -715,8 +716,8 @@ async fn withdraw(shared: &Shared, account: AccountId, typed: &str) -> Result<St
         .await;
     match gone {
         Ok(Ok(true)) => Ok(format!("{SEND}?done=withdrawn")),
-        Ok(Ok(false)) => Err(Said::bad(404, "That build is not there any more.")),
-        _ => Err(Said::bad(503, "The server failed; try again later.")),
+        Ok(Ok(false)) => Err(Said::bad(404, t!("showcase.gone"))),
+        _ => Err(Said::bad(503, t!("why.server_failed"))),
     }
 }
 
@@ -760,10 +761,10 @@ pub(in crate::web) async fn front(shared: &Shared) -> String {
         return won;
     }
     format!(
-        "<section id=\"showcase\"><h2><a href=\"{HOME}?round={}\">Build showcase: {}</a></h2>\
+        "<section id=\"showcase\"><h2><a href=\"{HOME}?round={}\">{}</a></h2>\
 <ul class=\"builds\">{won}</ul></section>",
         round.id,
-        escape(&round.title)
+        t!("showcase.named", round = round.title)
     )
 }
 

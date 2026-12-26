@@ -1,0 +1,1337 @@
+[dates]
+months = 1월, 2월, 3월, 4월, 5월, 6월, 7월, 8월, 9월, 10월, 11월, 12월
+short_months = 1월, 2월, 3월, 4월, 5월, 6월, 7월, 8월, 9월, 10월, 11월, 12월
+day = {year}년 {month} {day}일
+first = 1
+moment = {day} {time} UTC
+in_time = {span} 후
+just_now = 방금
+ago = {span} 전
+less_than_a_minute = 1분 미만
+minutes = {count}분
+hours = {count}시간
+days = {count}일
+months_long = {count}개월
+years = {count}년
+
+[signup]
+login_hint = 로그인할 때 쓰는 이름이며 다른 플레이어에게는 보이지 않습니다. 영문자, 숫자, _ - . 로 3자에서 24자이고, 영문자나 숫자로 시작해야 합니다.
+player_name_hint = 다른 플레이어에게 보이는 이름이며 로그인에는 쓰지 않습니다. 영문자, 숫자, _ 로 3자에서 19자.
+your_new_account = 새 계정
+which_name = 로그인할 때는 로그인 이름을 쓰고, 다른 플레이어에게는 게임 안 이름이 보입니다.
+in_the_game = 지금은 게임 안에서 가입합니다.
+closed = 가입을 받지 않습니다
+nobody = 지금은 새로 참여할 수 없습니다.
+have_an_account = 이미 계정이 있습니다
+page = <!--server-->: 계정 만들기
+email_hint = 여기에 입력할 코드를 메일로 보냅니다. 주소는 관리자만 볼 수 있습니다.
+invite_code = 초대 코드
+by_a_friend = 친구의 링크로 들어왔습니다.
+the_rules = 규칙
+the_privacy_page = 개인정보 안내
+the_terms = 이용 약관
+read_first = 가입하기 전에 읽어 보세요: {pages}.
+needs_javascript = 이 페이지에서는 JavaScript를 켜 주세요. 사람인지 확인하는 데 필요합니다.
+free = {name}: 쓸 수 있습니다.
+others = 쓸 수 있는 이름:
+
+[common]
+new_password_hint = 8자에서 128자이며 쉽게 추측할 수 없어야 합니다.
+proof_hint = 숫자 6자리이며 15분 동안 쓸 수 있습니다.
+create_an_account = 계정 만들기
+needs_invite = 관리자에게 받은 초대 코드가 필요합니다.
+waits_for_admin = 처음 로그인하기 전에 관리자가 새 플레이어를 한 명씩 승인합니다.
+sign_in = 로그인
+login_name = 로그인 이름
+password = 비밀번호
+your_account = 내 계정
+code = 코드
+look_in_spam = 1분이 지나도 오지 않으면 먼저 스팸함을 확인하세요.
+send_another_code = 코드 다시 보내기
+password_again = 비밀번호 다시 입력
+email_address = 이메일 주소
+in_game_name = 게임 안 이름
+mail_me_a_code = 코드 보내기
+about_this_site = 이 사이트 소개
+and = {first}, {last}
+go_on = 계속
+new_password_again = 새 비밀번호 다시 입력
+new_password = 새 비밀번호
+account_page = <!--server-->: 계정
+sign_out = 로그아웃
+save = 저장
+to_the_front = 첫 페이지로
+continue = 계속
+to_your_account = 내 계정으로
+notice = 알림
+cancel = 취소
+rules = 규칙
+privacy = 개인 정보
+terms = 이용 약관
+club = 클럽
+player = 플레이어
+time = 시간
+score = 점수
+place = 순위
+find = 찾기
+level = 레벨
+overview = 개요
+name = 이름
+of = {have} / {all}
+yes = 예
+no = 아니요
+
+[code]
+label = 코드
+hint = 관리자가 준 설정 코드 또는 재설정 코드.
+use = 설정 코드나 재설정 코드로 이미 있는 계정의 로그인 이름과 비밀번호를 새로 정합니다.
+have_one = 설정 코드나 재설정 코드가 있습니다
+set_my_login = 로그인 정보 설정
+
+[landing]
+download = 런처 다운로드
+nobody_plays = 지금 게임에 아무도 없습니다.
+playing = 지금 {count}명이 게임 중입니다.
+closed = 지금은 이 사이트에서 새로 참여할 수 없습니다.
+how_to_join = <a href="/join">게임 안 이름, 로그인 이름, 비밀번호를 정한 다음</a> 메일로 받은 코드를 입력합니다.
+downloads_game = 게임은 런처가 다운로드합니다.
+asks_for_folder = 게임이 들어 있는 폴더를 물어봅니다.
+get_the_launcher = 런처 받기
+get_it = <a href="{at}">다운로드해서</a> 엽니다. Windows용이며 관리자 권한은 필요 없습니다.
+play = 플레이
+play_with_launcher = 새 계정으로 런처에 로그인하고 플레이를 누릅니다.
+play_with_kit = 관리자가 준 실행 키트로 게임을 시작하고 새 계정으로 로그인합니다.
+mods = 모드를 쓸 수 있나요?
+mods_answer = 네. 런처의 모드 탭에서 모드와 모드팩을 설치할 수 있습니다.
+source = 이 서버의 소스 코드
+title = {name}: Trove 사설 서버
+about = PC용 Trove의 비공식 사설 서버입니다.
+how_to_start = 시작하는 방법
+what_this_is = 이 서버는
+what = {name}은(는) PC용 Trove 클라이언트로 플레이할 수 있도록 처음부터 새로 만든 서버입니다. 아직 만드는 중이라 게임의 일부가 없거나 다르게 동작합니다.
+trove_account = Trove 계정을 쓸 수 있나요?
+trove_account_answer = 아니요. 이곳의 계정은 별개입니다. Trove에서 넘어오는 것은 없고, 여기서 한 일이 Trove 계정을 바꾸지도 않습니다. 다른 곳에서 쓰지 않는 비밀번호를 고르세요.
+official = 공식 서버인가요?
+official_answer = 아니요. Gamigo나 Trion Worlds와 관계가 없으며 승인을 받지도 않았습니다. Trove는 해당 소유자의 상표입니다.
+
+[signin]
+with_passkey = 패스키로 로그인
+app_sent_you = 앱에서 이곳으로 보냈습니다. 로그인하면 앱이 무엇을 요청하는지 볼 수 있습니다.
+not_in_game_name = 게임 안 이름이 아닙니다.
+new_here = 처음이신가요?
+make_an_account = 이 사이트에서 계정을 만든 다음 그 계정으로 게임에 로그인하세요.
+forgot = 로그인 이름이나 비밀번호를 잊었습니다
+use = 게임할 때 쓰는 로그인 이름과 비밀번호를 입력하세요.
+
+[proof]
+check_your_mail = 메일을 확인하세요
+on_its_way = {to}(으)로 코드를 보냈습니다. 여기에 입력하면 계정이 만들어집니다.
+create_account = 계정 만들기
+another_address = 다른 주소로 다시 시작
+page = <!--server-->: 메일을 확인하세요
+
+[forgot]
+who = 로그인 이름 또는 이메일 주소
+who_hint = 계정에 등록한 주소.
+get_a_mail = 메일 받기
+what_we_mail = 로그인 이름과 새 비밀번호를 정하는 링크를 메일로 보냅니다.
+mail_me = 메일 보내기
+no_mail = 몇 분이 지나도 메일이 없나요?
+no_mail_answer = 먼저 스팸함을 확인하세요. 계정에 이메일 주소가 없으면 관리자에게 재설정 코드를 요청하세요.
+page = <!--server-->: 로그인 정보를 잊은 경우
+title = 로그인 이름이나 비밀번호를 잊은 경우
+or_get_a_mail = 로그인 이름과 새 비밀번호를 정하는 링크를 <a href="/forgot">메일로 받으세요</a>.
+no_address = 계정에 이메일 주소가 없나요?
+on_this_site = <a href="/join#code">이 사이트에서 코드를 쓸 수도</a> 있습니다.
+question = 비밀번호를 잊으셨나요?
+ask_admin = 관리자에게 재설정 코드를 요청한 다음, 로그인 이름과 새 비밀번호로 게임에 로그인하고 열리는 창에 코드를 입력하세요.
+sent = 그 로그인 이름이나 주소의 계정이 있으면 확인된 주소로 메일을 보냈습니다.
+
+[reset]
+key = 링크의 키
+key_hint = 메일로 받은 링크 주소에서 # 뒤에 있는 부분.
+title = 새 비밀번호 정하기
+another_mail = 메일 다시 받기
+page = <!--server-->: 새 비밀번호 정하기
+your_login_name = 로그인 이름은 <strong>{name}</strong>입니다.
+logs_out = 게임과 모든 브라우저에서 로그아웃되고 앱의 권한이 취소됩니다.
+set = 비밀번호 저장
+
+[twofa]
+app_shows_it = 인증 앱에 나옵니다. 복구 코드도 쓸 수 있습니다.
+button_above = 위 버튼으로 받으세요. 복구 코드도 쓸 수 있습니다.
+code = 2FA 코드
+asks_from_a_mail = 계정에 2FA가 켜져 있어 메일로 받은 코드가 필요합니다.
+short = 2FA
+about = 2FA를 사용하면 로그인할 때 비밀번호 다음에 코드도 필요하므로, 비밀번호만으로는 아무도 들어올 수 없습니다.
+from_your_app = 인증 앱
+from_mails_to = {email}(으)로 오는 메일
+from_mails_to_you = 메일
+no_codes_left = 남은 복구 코드 없음
+codes_left = 복구 코드 {count}개 남음
+is_on = 2FA가 켜져 있습니다. 코드를 받는 곳: {from}, {left}.
+on_its_way = {to}(으)로 코드를 보냈습니다. 여기에 입력하세요.
+turn_on = 2FA 켜기
+mails_to = {email}(으)로 메일
+get_codes_from = 코드 받는 곳
+an_app = 휴대전화의 인증 앱
+signs_out = 켜면 런처, 다른 브라우저, 앱에서 로그아웃됩니다.
+start_again = 다시 시작
+change_where = 코드 받는 곳 바꾸기
+set_up = 2FA 설정
+new_codes = 새 복구 코드 받기
+old_codes_stop = 지금 있는 복구 코드는 더 이상 쓸 수 없습니다.
+turn_off = 2FA 끄기
+password_alone = 그러면 비밀번호만으로 로그인됩니다.
+title = 2단계 로그인(2FA)
+scan = 인증 앱으로 이것을 스캔한 다음, 앱에 나온 코드를 입력하세요.
+type_the_key = 스캔할 수 없나요? 앱에 이 키를 입력하세요: <strong class="key">{key}</strong>
+picture = 인증 앱용 QR 코드
+off_here = 이 서버에서는 2FA가 꺼져 있습니다.
+address_first = 먼저 계정에 이메일 주소를 추가하세요.
+changed = 이메일 주소나 비밀번호가 바뀌었습니다. 다시 시작하세요.
+
+[first]
+launcher = <a href="{at}">런처를 다운로드해서</a> 엽니다.
+kit = 관리자가 준 LibreTRV 실행 키트로 TRV를 시작합니다.
+new_login = 게임의 로그인 창에 새 로그인 이름(영문자, 숫자, _ - . 로 3자에서 24자)과 비밀번호(8자 이상, 쉽게 추측할 수 없는 것)를 입력합니다.
+title = 게임에 처음 로그인하기
+type_name = 열리는 창에 게임에서 쓸 이름을 입력합니다.
+or_in_the_game = 게임 안에서 가입하기
+type_invite = 열리는 창에 초대 코드를 입력합니다.
+choose_name = 게임 안 이름을 정합니다.
+create = 이 사이트에서 <a href="/join">계정을 만듭니다</a>.
+sign_in = 게임 안 이름이 아니라 로그인 이름과 비밀번호로 로그인합니다.
+
+[account]
+playing = {span} 동안 플레이, 현재 위치: {place}
+logging_in = 게임에 로그인 중
+last_login = 플레이 중이 아님, 마지막 로그인: {at}
+no_login = 플레이 중이 아님, 아직 게임에 로그인한 적 없음
+on_this_page = 이 페이지의 내용
+ban = 이용 정지
+overview = 개요
+waits = 관리자가 계정을 승인하기를 기다리고 있습니다.
+will_be_deleted = 계정이 {at} 삭제됩니다. <a href="#delete">계정 유지</a>
+restricted_until = {what}, {at} 끝남.
+restricted = {what}, 끝나는 날 없음.
+reason_and_appeal = 이유와 이의 제기
+reason = 이유: {reason}
+as_last_saved = 숙련 등급, 크레딧, 큐빗은 게임이 마지막으로 저장한 값입니다.
+no_clubs = 없음
+not_chosen = 아직 정하지 않음
+never = 없음
+number = 계정 번호
+member_since = 가입일
+last_login_in_the_game = 게임 마지막 로그인
+mastery_rank = 숙련 등급
+credits = 크레딧
+cubits = 큐빗
+clubs = 클럽
+your_collections = 내 수집품
+
+[redeem]
+title = 코드 사용
+hint = 코드마다 한 번만 쓸 수 있습니다.
+about = 코드의 선물은 게임의 Claims 창에서 받을 수 있습니다.
+redeem = 사용
+not_now = 지금은 코드를 사용할 수 없었습니다. 나중에 다시 시도하세요.
+too_many = 너무 많은 코드를 시도했습니다. 한 시간 뒤에 다시 시도하세요.
+banned = 이용이 정지된 계정은 코드를 쓸 수 없습니다.
+too_soon = 잠시 기다렸다가 다시 시도하세요.
+unknown = 올바른 코드가 아닙니다.
+redeemed = 이미 사용한 코드입니다.
+not_served = 이 코드의 보상은 이 서버에서 줄 수 없습니다.
+
+[invites]
+title = 친구 초대
+gift = 내 링크로 가입한 친구가 {played} 플레이하면 친구 한 명당 한 번씩 게임의 Claims 창에 선물이 옵니다. 친구는 최대 {most}명까지 인정되며, 나 또는 다른 초대한 친구와 같은 인터넷을 쓰는 사람은 인정되지 않습니다.
+gift_at_rank = 내 링크로 가입한 친구가 {played} 플레이하고 숙련 등급 {rank}에 이르면 친구 한 명당 한 번씩 게임의 Claims 창에 선물이 옵니다. 친구는 최대 {most}명까지 인정되며, 나 또는 다른 초대한 친구와 같은 인터넷을 쓰는 사람은 인정되지 않습니다.
+no_gift = 내 링크로 가입한 친구는 내가 초대한 것으로 기록됩니다.
+needs_code = 지금은 새 플레이어에게 관리자의 초대 코드도 필요합니다.
+still_to_play = 아직 플레이 필요
+rewarded = 선물 지급됨
+same_connection = 같은 인터넷
+your_link = 내 링크
+ends_this = 새 링크를 만들면 이 링크는 더 이상 쓸 수 없습니다.
+another = 새 링크 만들기
+make = 내 링크 만들기
+
+[devices]
+title = 내 기기
+now = 지금
+ends = {device}, 종료: {at}
+ask_for_the_code = 다시 코드 묻기
+everywhere = 모든 곳에서 로그아웃
+this_one = 이 기기
+not_kept = 기록 없음
+what = 종류
+address = 주소
+about = 내 계정에 로그인되어 있는 항목입니다. 게임을 로그아웃하면 실행 중인 게임도 종료됩니다.
+signed_in = 로그인
+everywhere_hint = 모든 곳에서 로그아웃하면 게임과 다른 모든 브라우저에서 로그아웃되고 앱의 권한이 취소되며, 이 브라우저는 로그인된 채로 남습니다.
+link_gone = 이 링크는 더 이상 쓸 수 없습니다. 아직 의심스러우면 새 비밀번호를 정하는 메일을 받으세요.
+all_out = 모두 로그아웃되었고 바뀐 내용은 되돌렸습니다. 지금 새 비밀번호를 정하세요.
+out_already = 이미 로그아웃되었습니다.
+skips = {browser}(2FA 코드 생략)
+game_window = 게임의 로그인 창
+launcher = LibreTRV Launcher
+account_in_launcher = LibreTRV Launcher의 계정 페이지
+kept_launcher = 로그인을 유지하는 LibreTRV Launcher
+the_game = 게임
+a_browser = 브라우저
+a_browser_on = {system}의 브라우저
+browser_on = {system}의 {browser}
+
+[passkeys]
+title = 패스키
+example = 내 휴대전화
+name_for_it = 이름
+name = 이름
+added = 추가
+name_hint = 이 목록에서 알아보기 위한 이름입니다.
+remove = 패스키 삭제
+add = 패스키 추가
+most = 한 계정에 둘 수 있는 만큼 패스키가 있습니다.
+remove_it = 삭제
+passkey = 패스키
+about = 패스키를 쓰면 비밀번호와 2FA 코드 없이 지문, 얼굴, 휴대전화로 이 사이트에 로그인합니다. 게임에서는 여전히 비밀번호가 필요합니다.
+needs_javascript = 이 페이지에서는 JavaScript를 켜 주세요. 패스키에 필요합니다.
+make_your = 패스키 만들기
+where = 어디에 보관할지 브라우저가 물어봅니다.
+back = 내 계정으로 돌아가기
+make = 패스키 만들기
+page_make = <!--server-->: 패스키 만들기
+page_sign_in = <!--server-->: 패스키로 로그인
+asks = 계정 페이지에서 추가한 패스키를 브라우저가 요청합니다.
+use_password = 비밀번호 사용
+use = 패스키 사용
+not_known = 이 패스키로 로그인하지 못했습니다. 비밀번호를 쓰거나 다시 시도하세요.
+name_too_long = 이름은 {most}자 이내로 정하세요.
+have_most = 이미 패스키가 {most}개 있습니다. 먼저 하나를 삭제하세요.
+none_made = 브라우저가 패스키를 만들지 않았습니다. 다시 시작하세요.
+none_usable = 브라우저가 이 사이트에서 쓸 수 있는 패스키를 만들지 않았습니다. 다시 시작하세요.
+in_use = 이미 쓰이고 있는 패스키입니다.
+too_many = 패스키가 너무 많습니다. 먼저 하나를 삭제하세요.
+password_changed = 비밀번호가 바뀌었습니다. 다시 시작하세요.
+gone = 이미 없는 패스키입니다.
+too_many_tries = 이 주소에서 너무 많이 시도했습니다. 1분 뒤에 다시 시도하세요.
+have_it = 이 기기에는 이미 이 계정의 패스키가 있습니다.
+again = 브라우저에서 패스키를 받지 못했습니다. 다시 시도할 수 있습니다.
+cannot = 이 브라우저는 패스키를 지원하지 않습니다. 비밀번호를 쓰세요.
+
+[email]
+title = 이메일
+yours = 주소는 {email}입니다. 관리자만 볼 수 있습니다.
+none = 계정에 아직 주소가 없습니다. 관리자만 볼 수 있습니다.
+on_its_way = {to}(으)로 코드를 보냈습니다. 이 주소를 쓰려면 여기에 입력하세요.
+use = 이 주소 사용
+new = 새 주소
+new_hint = 본인 주소인지 확인하기 위해 코드를 보냅니다.
+change = 주소 바꾸기
+add = 주소 추가
+
+[privacy]
+title = 개인 정보
+maps = 공개 지도에 나를 표시: 관리자나 이벤트 진행자가 월드의 실시간 지도 링크를 만들 수 있으며, 그 링크가 있는 사람에게 내 게임 안 이름과 그 월드에서의 위치가 보입니다
+others_see = 게임 밖에서 다른 사람에게 보이는 것
+profile_is = 프로필은 게임 안 이름, 계정 번호, 직업, 숙련, 전투력 등급, 배지, 칭호, 클럽입니다. 게임 안 순위표에는 항상 나옵니다.
+anyone = 누구나 내 프로필을 볼 수 있음
+off_boards = 공개 순위표에 나를 표시하지 않음
+
+[overlay]
+title = 방송 오버레이
+none = 지금은 방송 오버레이가 없습니다.
+tick_one = 오버레이에 표시할 것을 하나 이상 선택하세요.
+needs_name = 오버레이에는 게임 안 이름과 이용이 정지되지 않은 계정이 필요합니다.
+show_link = 링크 표시. 방송 중에는 열지 마세요.
+link = 오버레이 링크
+obs = OBS에 브라우저 소스로 추가하세요. 너비 400, 높이 600입니다.
+new_link = 새 링크 만들기
+end = 오버레이 끝내기
+both_end = 둘 다 지금 링크를 쓸 수 없게 만듭니다.
+about = 여기서 선택한 것을 보여 주는 OBS용 투명 페이지입니다. 링크가 있으면 누구나 볼 수 있습니다. 프로필이 비공개여도 마찬가지이며, 희귀 전리품으로 언제 플레이했는지도 드러납니다.
+what = 표시할 것
+my_mastery = 내 숙련 레벨
+my_rank = 내 최고 전투력 등급
+my_drops = 지난 6시간 동안 얻은 희귀 전리품
+timers = 도전, 대회, 초기화 시각
+text_colour = 글자 색
+light = 밝은색
+dark = 어두운색
+text_size = 글자 크기
+small = 작게
+medium = 보통
+large = 크게
+make = 오버레이 만들기
+page = 방송 오버레이
+mastery = 숙련
+power_rank = 전투력 등급
+drops = 희귀 전리품
+minutes_ago = {minutes}분 전
+hours_ago = {hours}시간 전
+days_left = {days}일 {hours}시간
+hours_left = {hours}시간 {minutes}분
+ends = {name} 종료
+next_challenge = 다음 도전
+daily = 일일 초기화
+weekly = 주간 초기화
+daily_contests = 일일 초기화, 대회 {count}개 종료
+weekly_contests = 주간 초기화, 대회 {count}개 종료
+
+[apps]
+title = 앱
+app = 앱
+may_see = 볼 수 있는 것
+allowed = 허용
+last_used = 마지막 사용
+withdraw_one = {app} 허용 취소
+withdraw = 허용 취소
+not_yet = 아직 없음
+none = 내 데이터를 읽을 수 있는 앱이 없습니다.
+about = 이 앱들이 내 데이터를 읽도록 허용했습니다. 허용을 취소한 앱은 더 이상 아무것도 읽을 수 없습니다.
+make_your_own = 내 앱 만들기
+
+[history]
+title = 보안 기록
+banned_until = {until}까지 이용이 정지되었습니다.
+banned = 기한 없이 이용이 정지되었습니다.
+muted_until = {until}까지 채팅이 금지되었습니다.
+muted = 기한 없이 채팅이 금지되었습니다.
+trade_blocked_until = {until}까지 거래가 금지되었습니다.
+trade_blocked = 기한 없이 거래가 금지되었습니다.
+made = 계정이 만들어졌습니다.
+made_waiting = 계정이 만들어지고 관리자의 승인을 기다렸습니다.
+new_device = 새 기기에서 로그인했습니다: {device}.
+browser_out = 브라우저가 로그아웃되었습니다.
+launcher_out = 런처가 로그아웃되었습니다.
+game_out = 게임이 로그아웃되었습니다.
+all_out = 모두 로그아웃되었습니다.
+disowned = 본인이 아닌 로그인이라고 알려 모두 로그아웃되었습니다.
+password_link = 메일로 받은 링크로 비밀번호가 바뀌었습니다.
+password_code = 관리자의 코드로 비밀번호가 바뀌었습니다.
+password_page = 계정 페이지에서 비밀번호가 바뀌었습니다.
+email_back = 그 로그인 전의 이메일 주소로 되돌렸습니다.
+email_removed = 이메일 주소가 삭제되었습니다. 이전 주소는 이제 다른 계정의 것입니다.
+email_changed = 이메일 주소가 바뀌었습니다.
+twofa_app = 인증 앱을 쓰는 2FA가 켜졌습니다.
+twofa_email = 메일 코드를 쓰는 2FA가 켜졌습니다.
+trusted = 30일 동안 2FA 코드 생략: {device}.
+untrusted = 브라우저에서 다시 2FA 코드가 필요합니다.
+codes = 새 복구 코드가 만들어졌습니다.
+no_codes = 그 로그인 뒤에 만든 복구 코드는 무효가 되었습니다.
+twofa_off = 2FA가 꺼졌습니다.
+passkey_added = 패스키 {name}을(를) 추가했습니다.
+passkey_removed = 패스키 {name}을(를) 삭제했습니다.
+passkeys_ended = 이전 비밀번호와 함께 패스키도 무효가 되었습니다.
+app_allowed = {app}이(가) 내 데이터를 읽도록 허용했습니다.
+app_withdrawn = {app}의 허용을 취소했습니다.
+last_year = 지난 1년 동안 내 계정에 있었던 일입니다.
+when = 시각
+nothing = 아직 내 계정에 아무 일도 없었습니다.
+
+[data]
+title = 내 데이터
+about = 캐릭터, 아이템, 화폐, 클럽, 로그인을 JSON 파일로 다운로드합니다. 친구, 거래, 운영 기록은 빠집니다.
+download = 내 데이터 다운로드
+
+[delete]
+title = 계정 삭제
+once_out = 계정은 게임에서 나간 뒤 {at} 삭제됩니다. 그때까지는 전과 같이 쓸 수 있습니다.
+keep = 내 계정 유지
+restricted = 캐릭터, 아이템, 로그인이 영구히 지워집니다. 제한이 끝나면 삭제할 수 있습니다.
+confirm = 확인하려면 {name} 입력
+after_7_days = 캐릭터, 아이템, 로그인은 요청한 지 7일 뒤 영구히 지워집니다. 그때까지는 마음을 바꿀 수 있습니다.
+what_stays = 화폐, 거래, 클럽 기록은 이름 없이 계정 번호로 남습니다.
+this = 이 계정 삭제
+
+[name]
+again = {at} 다시 바꿀 수 있습니다.
+after = 다른 플레이어에게 이 이름이 보입니다. 바꾼 뒤에는 30일을 기다려야 다시 바꿀 수 있고, 그동안 아무도 이전 이름을 가져갈 수 없습니다.
+seen = 다른 플레이어에게 이 이름이 보입니다.
+new = 새 이름
+hint = 영문자, 숫자, 밑줄로 3자에서 19자.
+logs_out = 게임에서 나가게 됩니다.
+change = 이름 바꾸기
+
+[password]
+now = 현재 비밀번호
+where = 여기와 게임의 로그인 창에 입력합니다.
+logs_out = 게임과 다른 모든 브라우저에서 로그아웃되고 앱의 권한이 취소됩니다.
+change = 비밀번호 바꾸기
+
+[second]
+app = 인증 앱에 나온 코드를 입력하세요.
+mail = {to}(으)로 보내는 코드를 입력하세요.
+trust = 이 브라우저에서 30일 동안 코드 묻지 않기
+title = 코드 입력
+no_way = 코드를 받을 수 없나요?
+no_way_answer = 대신 복구 코드 중 하나를 입력하세요. 그것도 없으면 관리자에게 계정의 2FA를 꺼 달라고 요청하세요.
+another = 다른 계정으로 로그인
+page = <!--server-->: 코드 입력
+unsent = 코드를 메일로 보내지 못했습니다. 1분 뒤에 다시 시도하세요.
+
+[recovery]
+on = 2FA가 켜져 있습니다.
+old_ones = 이전 복구 코드는 더 이상 쓸 수 없습니다.
+title = 복구 코드를 보관하세요
+why = 휴대전화나 메일을 잃어버리면 코드 대신 이 중 하나로 로그인할 수 있습니다. 각각 한 번만 쓸 수 있습니다. 이 페이지에는 지금만 표시되니 인쇄하거나 적어 두세요.
+kept = 보관했습니다
+page = <!--server-->: 복구 코드
+
+[newsmail]
+title = 메일 소식
+mail_me = 이 서버의 소식을 메일로 받기
+ends = 메일마다 수신을 끊는 링크가 있습니다.
+stopped = 이제 소식 메일을 받지 않습니다. 계정 페이지에서 다시 켤 수 있습니다.
+agreed = 계정 페이지에서 소식을 메일로 받는 데 동의했습니다.
+stop = 소식 메일 그만 받기
+page = <!--server-->: 메일 소식
+
+[consent]
+it_may_see = 볼 수 있는 것
+sign_in = {app}에 로그인할까요?
+wants_sign_in = {app}에서 로그인을 요청합니다
+learns = 앱은 내가 누구인지, 곧 게임 안 이름과 계정 번호를 알게 됩니다.
+share = 데이터를 공유할까요?
+asks = {app}에서 내 데이터를 보려고 합니다
+its_page = 앱의 페이지: <a href="{page}" rel="noreferrer">{page}</a>
+verified = 확인됨: 이 서버의 관리자가 이 앱을 만든 사람을 알고 있습니다.
+back_to = 이후 {site}(으)로 돌아갑니다.
+only_if_you_sign_in = 방금 직접 시작한 일이고 기기에 코드 {code}이(가) 표시될 때만 계속하세요. 누군가 코드나 링크를 보냈다면 거부하세요. 그 사람이 나로 로그인하게 됩니다.
+only_if_you_data = 방금 직접 시작한 일이고 기기에 코드 {code}이(가) 표시될 때만 계속하세요. 누군가 코드나 링크를 보냈다면 거부하세요. 그 사람이 내 데이터를 보게 됩니다.
+at_your_device = 그다음 기기에서 계속하세요.
+never_sees = 로그인 이름, 이메일 주소, 비밀번호는 앱에 절대 보이지 않으며, 앱은 아무것도 바꿀 수 없습니다. 언제든지 계정 페이지에서 허용을 취소할 수 있습니다.
+allow = 허용
+refuse = 거부
+signed_in_as = {name}(으)로 로그인되어 있습니다.
+page_sign_in = <!--server-->: {app}에 로그인할까요?
+page_share = <!--server-->: 데이터를 공유할까요?
+nothing_shared = 아무것도 공유되지 않았습니다. 앱으로 돌아가 다시 시도하거나 만든 사람에게 알려 주세요.
+page_wrong = <!--server-->: 이 앱은 요청할 수 없습니다
+tick = 앱이 볼 수 있는 것을 선택하거나 거부하세요.
+twice = 앱이 같은 항목이 두 번 들어간 요청을 보냈습니다.
+unknown_app = 이 서버는 이곳으로 보낸 앱을 알지 못합니다.
+wrong_address = 앱이 등록하지 않은 주소로 돌려보내려고 해서 여기서 멈춥니다.
+
+[device]
+title = 코드 입력
+shows = 다른 기기의 앱에 8글자 코드가 표시됩니다.
+only = 직접 시작한 앱의 코드만 입력하세요.
+page = <!--server-->: 기기 연결
+connect = 기기 연결
+allowed = {app}에서 선택한 것을 볼 수 있습니다. 기기에서 계속하세요.
+refused = {app}에는 아무것도 보이지 않습니다.
+too_many = 맞지 않는 코드가 너무 많습니다. 15분 뒤에 다시 시도하세요.
+wrong = 맞지 않는 코드입니다. 기기에서 확인하거나 기기에서 다시 시작하세요.
+gone = 더 이상 쓸 수 없는 코드입니다. 기기에서 다시 시작하세요.
+
+[api]
+lead = {server}의 데이터를 JSON으로 제공합니다.
+sign_in_with = {name}(으)로 로그인
+for_everyone = 누구나 쓸 수 있는 것
+no_key = GET 요청에 JSON으로 답하며 키가 필요 없습니다.
+address = 주소
+gives = 얻는 것
+what = 내용
+scope = 범위
+with_consent = 플레이어의 동의가 필요한 것
+no_browser = 브라우저가 없는 기기에서
+limits = 제한과 오류
+try_it = 해 보기
+pick = 누구나 읽을 수 있는 주소를 골라 이 페이지에서 보내 보고, 같은 요청을 프로그램에 가져다 쓰세요.
+send = 보내기
+the_answer = 응답
+in_program = 내 프로그램에서
+optional = {name}(선택)
+asking = 요청하는 중입니다.
+good = 응답은 {status}입니다.
+refused = 응답은 {status}이며 거부되었습니다.
+wait = {count}초 기다리세요.
+cut = 나머지는 표시되지 않습니다.
+none = 응답이 없습니다. 연결을 확인하고 다시 시도하세요.
+
+[refused]
+signin = 로그인하지 못했습니다.
+signup = 계정이 만들어지지 않았습니다.
+proof = 계정이 아직 만들어지지 않았습니다.
+code = 로그인 정보가 설정되지 않았습니다.
+name = 이름이 바뀌지 않았습니다.
+password = 비밀번호가 바뀌지 않았습니다.
+email = 이메일 주소가 바뀌지 않았습니다.
+delete = 계정이 삭제되지 않았습니다.
+second = 아직 로그인하지 않았습니다.
+twofa_on = 2FA가 켜지지 않았습니다.
+recovery = 복구 코드가 바뀌지 않았습니다.
+twofa_off = 2FA가 꺼지지 않았습니다.
+appeal = 이의 제기가 전송되지 않았습니다.
+redeem = 코드가 사용되지 않았습니다.
+passkey = 패스키가 추가되지 않았습니다.
+passkey_off = 패스키가 삭제되지 않았습니다.
+app = 신청이 전송되지 않았습니다.
+forgot = 메일이 요청되지 않았습니다.
+see_why = 이유 보기
+
+[wrong]
+not_found = 페이지를 찾을 수 없음
+page_not_found = <!--server-->: 페이지를 찾을 수 없음
+not_allowed = 허용되지 않음
+page_not_allowed = <!--server-->: 허용되지 않음
+failed = 문제가 생겼습니다
+page_failed = <!--server-->: 문제가 생겼습니다
+did_not_work = 처리하지 못했습니다
+page_did_not_work = <!--server-->: 처리하지 못했습니다
+no_page = 이 주소에는 페이지가 없습니다.
+other_site = 다른 사이트에서 온 양식입니다.
+blocked = 차단된 주소입니다.
+too_many_requests = 요청이 너무 많습니다. 1분 기다리세요.
+page_off = 이 서버는 이 페이지를 보여 주지 않습니다.
+overlay_gone = 이 오버레이 링크는 더 이상 쓸 수 없습니다.
+map_gone = 이 지도 링크는 더 이상 쓸 수 없습니다.
+busy = 서버가 바쁩니다. 잠시 뒤에 다시 시도하세요.
+page_number = 페이지는 1부터 시작하는 숫자입니다.
+period = 기간은 current 또는 last입니다.
+never_resets = 이 순위표는 초기화되지 않습니다.
+no_leaderboard = 그런 순위표가 없습니다.
+no_item = 그런 아이템이 없습니다.
+no_club = 그런 클럽이 없습니다.
+no_post = 그런 글이 없습니다.
+no_player = 프로필을 공개한 플레이어 중에 그 이름이 없습니다.
+no_contest = 마지막으로 끝난 대회 중에 그런 대회가 없습니다.
+no_round = 그런 회차가 없습니다.
+no_feed = 이 서버는 자기 주소를 몰라 피드가 없습니다.
+address_https = 주소는 https://로 시작해야 합니다.
+address_spaces = 주소에는 공백이나 따옴표를 쓸 수 없습니다.
+address_long = 주소가 너무 깁니다.
+redirect_spaces = 돌아갈 주소에는 공백, 따옴표, '*', '#'을 쓸 수 없습니다.
+redirect_start = 돌아갈 주소는 https://, localhost나 127.0.0.1의 http://, 또는 org.example.app:/ 같은 앱 고유 스킴으로 시작합니다.
+not_taken = 서버가 받아들이지 않았습니다. 돌아가서 다시 시도하세요.
+
+[rank]
+invited = 초대됨
+initiate = 신입
+member = 회원
+captain = 대장
+enforcer = 집행자
+officer = 임원
+vp = 부회장
+president = 회장
+none = 등급 없음
+
+[sanction]
+ban = 게임 이용 정지
+trade = 거래 금지
+kick = 로그아웃됨
+mute = 채팅 금지
+local = 지역 채팅 금지
+world = 월드 채팅 금지
+global = 전체 채팅 금지
+club = 클럽 채팅 금지
+whisper = 귓속말 금지
+
+[scopes]
+openid = 내가 누구인지: 게임 안 이름과 계정 번호
+profile = 게임 안 이름, 계정 번호, 직업과 레벨, 가입한 때와 마지막으로 로그인한 때
+inventory = 가방과 상자에 있는 아이템과 착용한 것
+currencies = 크레딧과 큐빗
+playtime = 플레이한 시간
+claims = Claims 창에 있는 선물
+collections = 수집품, 제작법, 배지, 칭호
+stats = 강화한 아이템 수 같은 게임 기록
+clubs = 내 클럽과 각 클럽에서의 등급
+items = 가진 아이템과 각각의 희귀도, 레벨, 능력치
+friends = 친구의 이름과 친구가 된 때
+trades = 최근 거래 100건: 누구와 했고 서로 무엇을 주었는지
+listings = 거래소에 올린 것과 그 가격, 팔린 가격
+
+[bans]
+your_appeals = 내 이의 제기
+title = 이용 정지
+no_end = 기한 없음
+no_reason = 관리자가 이유를 적지 않았습니다
+reason = 이유
+since = 시작
+until = 기한
+hint = 관리자가 읽고 여기에 답합니다. 한 번 보낼 수 있으며 {most}자 이내입니다.
+send = 이의 제기 보내기
+your_appeal_of = 내 이의 제기, {at}
+your_appeal = 내 이의 제기
+lifted = 이용 정지가 풀렸습니다.
+kept = 이용 정지가 유지됩니다.
+reply = 답변, {at}
+no_reply = 관리자가 아직 답하지 않았습니다.
+too_many = 이 주소에서 온 이의 제기가 너무 많습니다. 한 시간 뒤에 다시 시도하세요.
+over = 이용 정지가 끝났거나 이미 이의 제기를 보냈습니다.
+write = 1자에서 {most}자로 적으세요.
+
+[developer]
+page = <!--server-->: 개발자
+title = 개발자
+your_apps = 내 앱
+cannot_ask = 지금은 앱이 이 서버를 읽을 수 없어 앱을 신청할 수 없습니다.
+ask = 앱 신청
+what = 앱이 읽을 수 있는 것
+on_verified = 켜짐, 관리자가 확인함
+on = 켜짐
+off = 관리자가 끔
+secret_hint = 새 비밀 키는 한 번만 표시됩니다. 이전 키는 더 이상 쓸 수 없고, 플레이어가 앱을 다시 허용해야 합니다.
+new_secret_for = {app}의 새 비밀 키
+new_secret = 새 비밀 키
+no_secret = 플레이어의 기기에서 실행되므로 비밀 키가 없습니다.
+state = 상태
+may_ask_for = 요청할 수 있는 것
+players = 플레이어
+not_answered = 관리자가 아직 답하지 않았습니다.
+approved = 관리자가 승인했습니다.
+refused = 관리자가 거절했습니다.
+last = 마지막 신청
+asked_for = {app}, 신청: {at}.
+name = 이름
+name_hint = 플레이어에게 보입니다.
+about = 용도
+about_hint = 한 문장으로 적으세요. 플레이어에게 보입니다.
+homepage = 앱의 페이지(선택)
+homepage_hint = https://로 시작합니다.
+redirects = 플레이어가 돌아갈 곳
+redirects_hint = 앱의 redirect_uri를 글자 그대로 적으세요. 최대 {most}개, 한 줄에 하나씩.
+ask_about = 앱은 플레이어가 허용한 것을 읽을 수 있습니다. 관리자가 신청을 하나씩 살펴봅니다.
+scopes = 플레이어에게 요청하는 것(플레이어가 읽는 문구)
+public = 플레이어의 기기나 브라우저에서 실행되어 비밀 키를 지킬 수 없음
+send = 신청 보내기
+secret_of = {app}의 새 비밀 키
+copy_now = 지금 복사하세요. 이 페이지에는 한 번만 표시됩니다. 서버에 보관하고 앱의 코드에는 넣지 마세요.
+copied = 복사했습니다
+sign_in = 먼저 로그인한 다음 개발자 페이지를 다시 여세요.
+off_now = 지금은 앱이 이 서버를 읽을 수 없습니다.
+write_line = 한 줄에 1자에서 {most}자로 적으세요.
+write_addresses = 주소를 1개에서 {most}개 적으세요.
+tick_one = 하나 이상 선택하세요.
+too_many = 이 주소에서 온 신청이 너무 많습니다. 한 시간 뒤에 다시 시도하세요.
+waiting = 마지막 신청이 아직 답을 기다리고 있습니다.
+today = 오늘 앱을 너무 많이 신청했습니다. 내일 다시 시도하세요.
+not_now = 지금은 이 계정으로 게임에 로그인할 수 없어 신청할 수 없습니다.
+not_yours = 내 앱이 아닙니다.
+
+[disown]
+title = 제가 아닙니다
+about = 계정에서 모두 로그아웃시키고, 앱의 권한을 취소하고, 이메일 주소와 2FA를 그 로그인 전으로 되돌린 다음 새 비밀번호를 정하게 합니다.
+out = 모두 로그아웃
+page = <!--server-->: 제가 아닙니다
+unknown = 모르는 로그인
+
+[done]
+name = 게임 안 이름이 바뀌었습니다.
+password = 비밀번호가 바뀌었고 게임, 다른 브라우저, 앱에서 로그아웃되었습니다.
+email_sent = 새 주소로 코드를 보냈습니다.
+email = 이메일 주소가 바뀌었습니다.
+everywhere = 게임, 다른 브라우저, 앱에서 로그아웃되었습니다.
+twofa_off = 2FA가 꺼졌습니다. 비밀번호만으로 로그인합니다.
+redeemed = 코드를 사용했습니다. 선물은 게임의 Claims 창에 있습니다.
+invite_link = 새 링크가 준비되었습니다.
+overlay = 방송 오버레이를 저장했습니다.
+overlay_link = 방송 오버레이의 링크가 새로 만들어졌습니다. 이전 링크는 쓸 수 없습니다.
+overlay_end = 방송 오버레이를 끝냈습니다.
+appeal = 이의 제기를 보냈습니다.
+news_mail = 이제부터 소식을 메일로 받습니다.
+no_news_mail = 소식을 메일로 받지 않습니다.
+privacy = 다른 사람에게 보이는 것을 저장했습니다.
+device = 그 기기를 로그아웃했습니다.
+untrusted = 그 브라우저에서 다시 코드가 필요합니다.
+passkey = 패스키가 준비되었습니다. 이 사이트에 로그인할 때 쓸 수 있습니다.
+passkey_off = 패스키를 삭제했습니다. 기기에서도 지우세요.
+withdrawn = 그 앱은 더 이상 내 데이터를 읽을 수 없습니다.
+signed_out = 로그아웃했습니다.
+delete_asked = 계정이 7일 뒤에 삭제됩니다. 그 전에는 여기서 마음을 바꿀 수 있습니다.
+kept = 계정이 그대로 유지됩니다.
+made = 계정이 만들어졌습니다. 게임 안 이름이 아니라 로그인 이름과 비밀번호로 게임에 로그인하세요.
+waiting = 계정이 만들어졌고 관리자의 승인을 기다립니다. 승인되면 게임 안 이름이 아니라 로그인 이름과 비밀번호로 게임에 로그인하세요.
+reset = 새 비밀번호를 저장했습니다. 그 비밀번호로 로그인하세요.
+set = 로그인 정보를 저장했습니다. 게임의 로그인 창에서 쓰세요.
+
+[places]
+world = 월드
+hub = 허브
+adventure = 모험 월드
+cornerstone = 코너스톤
+tower = 섀도 타워
+sky_realm = 스카이 렐름
+coin_game = 코인 게임
+geode_hub = 지오드 허브
+geode_cave = 지오드 동굴
+tutorial = 튜토리얼
+delve = 델브
+club_world = 클럽 월드
+club_world_of = {club} 클럽 월드
+
+[why]
+turned_off = 이 계정은 꺼져 있습니다. 관리자에게 물어보세요.
+wrong_password = 비밀번호가 틀렸거나, 너무 많이 시도해서 로그인이 15분 동안 잠겼습니다.
+finish_in_the_game = 먼저 게임에서 가입을 마친 다음 여기에서 로그인하세요.
+no_match = 로그인 이름과 비밀번호가 맞지 않거나, 너무 많이 시도해서 로그인이 15분 동안 잠겼습니다.
+too_many_passwords = 이 주소에서 틀린 비밀번호를 너무 많이 입력했습니다. 1분 뒤에 다시 시도하세요.
+server_failed = 서버에 문제가 생겼습니다. 나중에 다시 시도하세요.
+signed_out = 로그아웃되었습니다. 다시 로그인하세요.
+out_of_date = 오래된 페이지라서 아무것도 바뀌지 않았습니다. 다시 시도하세요.
+switched_off = 이 서버에서는 꺼져 있습니다.
+nothing_here = 여기에는 아무것도 없습니다.
+no_mail_now = 지금은 이 사이트에서 메일을 보낼 수 없습니다. 나중에 다시 시도하세요.
+your_address_already = 이미 쓰고 있는 주소입니다.
+too_many_addresses = 코드를 기다리는 주소가 너무 많습니다. 나중에 다시 시도하세요.
+mail_not_sent = 코드 메일을 보내지 못했습니다. 나중에 다시 시도하세요.
+too_many_codes_ask = 틀린 코드가 너무 많습니다. 새 코드를 받으세요.
+not_the_code = 메일에 있는 코드가 아닙니다.
+code_gone_ask = 더 이상 쓸 수 없는 코드입니다. 새 코드를 받으세요.
+address_taken = 다른 계정에서 쓰는 이메일 주소입니다.
+name_yours_or_taken = 이미 내가 쓰거나 다른 플레이어가 쓰는 이름입니다.
+restricted = 제한을 받는 동안에는 계정을 삭제할 수 없습니다.
+code_on_its_way = 코드를 보냈습니다.
+type_exactly = {name}을(를) 적힌 그대로 입력하세요.
+too_many_sign_ups = 이 주소에서 가입을 너무 많이 했습니다. 한 시간 뒤에 다시 시도하세요.
+sign_up_off = 가입이 꺼져 있습니다: auth.mode가 glyph입니다.
+sign_ups_closed = 이 사이트에서는 가입을 받지 않습니다.
+too_many_people = 지금 가입하는 사람이 너무 많습니다. 나중에 다시 시도하세요.
+new_code = 새 코드를 보냈습니다. 이전 코드는 더 이상 쓸 수 없습니다.
+too_many_codes_sign_up = 틀린 코드가 너무 많습니다. 다시 가입하세요.
+code_gone_sign_up = 더 이상 쓸 수 없는 코드입니다. 다시 가입하세요.
+tries_left = 메일에 있는 코드가 아닙니다. {count}번 더 시도할 수 있습니다.
+code_too_soon = 1분 뒤에 새 코드를 받으세요.
+no_more_codes = 이 가입에는 코드를 더 보내지 않습니다. 마지막 코드를 쓰세요.
+no_mail_ask_admin = 지금은 이 사이트에서 메일을 보낼 수 없습니다. 관리자에게 재설정 코드를 요청하세요.
+link_gone = 더 이상 쓸 수 없는 링크입니다. 메일을 다시 받으세요.
+too_many_mails = 이 주소에서 메일을 너무 많이 요청했습니다. 한 시간 뒤에 다시 시도하세요.
+no_login_or_address = 로그인 이름도 이메일 주소도 아닙니다.
+took_too_long_start = 시간이 너무 오래 걸렸습니다. 다시 시작하세요.
+took_too_long_try = 시간이 너무 오래 걸렸습니다. 다시 시도하세요.
+address_sent_many = 방금 그 주소로 코드를 보냈거나 오늘 이미 많이 보냈습니다. 나중에 다시 시도하세요.
+code_wrong = 코드가 맞지 않습니다.
+too_many_codes = 틀린 코드가 너무 많습니다. 한 시간 뒤에 다시 시도하세요.
+many_codes_mailed = 이미 코드를 많이 보냈습니다. 나중에 다시 시도하세요.
+not_human = 사람인지 확인하지 못했습니다. 다시 시도하세요.
+human_check_down = 사람인지 확인하는 서비스가 지금 응답하지 않습니다. 나중에 다시 시도하세요.
+name_short = 이름이 너무 짧습니다. 3자 이상으로 정하세요.
+name_long = 이름이 너무 깁니다. 19자 이내로 정하세요.
+name_letters = 영문자, 숫자, 밑줄만 쓰세요.
+name_taken = 다른 플레이어가 쓰는 이름입니다. 다른 이름을 고르세요.
+name_too_soon = 이름을 바꾼 지 30일이 지나지 않았습니다.
+name_not_allowed = 쓸 수 없는 이름입니다. 다른 이름을 고르세요.
+login_name = 로그인 이름은 영문자, 숫자, '_', '-', '.' 로 3자에서 24자이며 영문자나 숫자로 시작합니다.
+password = 비밀번호는 8자에서 128자입니다.
+common_password = 너무 흔한 비밀번호입니다. 다른 비밀번호를 고르세요.
+known_password = 비밀번호가 이름, 주소 또는 이 서버의 이름과 너무 비슷합니다.
+passwords_differ = 두 비밀번호가 다릅니다.
+no_email = 이메일 주소가 아닙니다.
+code_form = 올바른 코드가 아닙니다.
+login_name_taken = 이미 쓰고 있는 로그인 이름입니다.
+invite_needed = 가입하려면 초대 코드가 필요합니다.
+code_refused = 올바른 코드가 아닙니다.
+lapsed = 가입을 제시간에 마치지 못했습니다.
+code_redeemed = 이 계정에서 이미 사용한 코드입니다.
+
+[mail]
+link_line = {words}:
+address_taken_title = 다른 계정에서 쓰는 주소입니다
+new_address_title = 새 주소를 확인하세요
+address_taken = 누군가(본인일 수도 있습니다) {place}의 다른 계정에 이 주소를 쓰려고 했습니다. 이미 이 주소를 쓰는 계정이 있어 아무것도 바뀌지 않습니다.
+new_address = 이 주소를 계정에 쓰려면 {place}의 계정 페이지에 이 코드를 입력하세요.
+ignore = 본인이 아니라면 이 메일을 무시하세요.
+have_one_title = 이미 계정이 있습니다
+have_one = 누군가(본인일 수도 있습니다) 이 주소로 {place}의 새 계정을 만들려고 했습니다. 이미 이 주소를 쓰는 계정이 있어 새로 만들지 않습니다.
+have_one_by_mail = 로그인 이름이나 비밀번호를 잊었다면 로그인 페이지에서 ‘로그인 이름이나 비밀번호를 잊었습니다’를 누르세요.
+have_one_by_admin = 비밀번호를 잊었다면 관리자에게 재설정 코드를 요청하세요.
+finish_title = 계정 만들기를 마치세요
+finish = 계정을 신청한 {place} 페이지에 이 코드를 입력하세요.
+finish_ignore = 본인이 아니라면 이 메일을 무시하세요. 코드가 없으면 계정이 만들어지지 않습니다.
+sign_in_title = 로그인
+sign_in = 코드를 묻는 곳에 이 코드를 입력하세요.
+sign_in_ignore = 본인이 아니라면 누군가 비밀번호를 알고 있습니다. 비밀번호를 바꾸세요.
+code_subject = {name}: 코드는 {code}입니다
+your_code = 코드는 {code}입니다
+code_lasts = 15분 동안 쓸 수 있습니다. 누가 물어봐도 절대 알려 주지 마세요.
+stop = 이런 메일 그만 받기
+button = 버튼이 작동하지 않으면 이 주소를 브라우저에 복사하세요:
+foot_at = Trove 비공식 사설 서버 {name}({host})에서 보냈습니다. 이 주소로 보낸 답장은 아무도 읽지 않습니다.
+foot = Trove 비공식 사설 서버 {name}에서 보냈습니다. 이 주소로 보낸 답장은 아무도 읽지 않습니다.
+why_news = 계정 페이지에서 소식을 메일로 받는 데 동의하셔서 이 메일을 보냅니다.
+to_one = 관리자가 회원님에게만 쓴 메일입니다.
+change_it = 본인이 아니라면 지금 비밀번호를 바꾸고 관리자에게 알리세요.
+when = 시각: {at}.
+appeal_lifted = {place}의 이의 제기에 관리자가 답했습니다. 이용 정지가 풀려 다시 플레이할 수 있습니다.
+appeal_stays = {place}의 이의 제기에 관리자가 답했습니다. 이용 정지가 유지됩니다.
+appeal_title = 이의 제기에 대한 답변
+appeal_page = 계정 페이지에서도 읽을 수 있습니다.
+back_title = 다시 로그인하세요
+back = {place}의 로그인 이름은 {name}입니다.
+back_link = 비밀번호도 잊었다면 이 링크로 새로 정하세요. 30분 동안 한 번만 쓸 수 있습니다.
+back_button = 새 비밀번호 정하기
+back_ignore = 본인이 아니라면 이 메일을 무시하세요. 링크를 쓰지 않으면 아무것도 바뀌지 않습니다.
+device_title = 새 기기에서 로그인했습니다
+device = 처음 보는 기기에서 {place}의 계정에 로그인했습니다: {device}.
+device_link = 본인이 아니라면 아래 링크로 모두 로그아웃시키고, 바뀐 내용을 되돌리고, 새 비밀번호를 정하세요. 7일 동안 쓸 수 있습니다.
+device_ignore = 본인이라면 아무것도 하지 않아도 됩니다.
+device_button = 제가 아닙니다
+
+[look]
+follows = 계절과 이벤트에 맞춤
+plain = 기본
+theme = 테마
+use = 적용
+about = PC용 Trove의 비공식 사설 서버입니다.
+language = 언어
+
+[seasons]
+winter = 겨울
+spring = 봄
+summer = 여름
+autumn = 가을
+renewus = Renewus
+lunar = 음력설
+hearts = Heckbugs In Love
+qubeslick = St. Qubeslick
+bunfest = Bunfest
+splendid = Splendid Summer
+sunfest = Sunfest
+shadowseve = Shadow's Eve
+turkeytopia = Turkeytopia
+snowfest = Snowfest
+
+[open]
+news = 소식
+goals = 목표
+showcase = 건축 전시
+events = 이벤트
+leaderboards = 순위표
+winners = 입상자
+players = 플레이어
+clubs = 클럽
+market = 거래소
+status = 상태
+collections = 수집품
+about_the_game = 게임 정보
+skip = 본문으로 건너뛰기
+days_left = {count}일 {clock}
+zone = 시각은 내 시간대({zone}) 기준입니다.
+no_zone = 시각은 내 시간대 기준입니다.
+
+[pager]
+before = 이전 페이지
+after = 다음 페이지
+more = 이 목록 더 보기
+page = {last}페이지 중 {page}페이지
+
+[boards]
+daily = 일일
+daily_about = 매일 새로 시작합니다.
+weekly = 주간
+weekly_about = 매주 새로 시작합니다.
+all_time = 전체 기간
+all_time_about = 새로 시작하지 않습니다.
+lead = 게임에서 앞서가는 플레이어입니다. 표시하지 말라고 한 플레이어는 빠집니다.
+none = 지금은 게임에 순위표가 없습니다.
+numbered = 순위표 {number}
+today = 오늘
+yesterday = 어제
+this_week = 이번 주
+last_week = 지난주
+period = 기간
+ended = {when}에 끝났습니다.
+starts_again = {when}에 새로 시작합니다.
+nobody = 아직 순위에 오른 사람이 없습니다.
+quickest = 가장 빨리 완료한 순서입니다.
+best_clubs = 점수가 가장 높은 클럽입니다.
+best_players = 점수가 가장 높은 플레이어입니다.
+all = 모든 순위표
+
+[clubs]
+none = 표시할 클럽이 없습니다.
+none_named = 이름에 그 글자가 들어간 클럽이 없습니다.
+lead = 자기 월드가 있는 클럽을 레벨이 높은 순서로 보여 줍니다.
+name = 클럽 이름
+all = 모든 클럽
+found = 찾은 클럽
+these_show = 프로필을 공개한 회원입니다.
+none_shows = 프로필을 공개한 회원이 없습니다.
+members = 회원
+message = 메시지
+rank = 등급
+lead_one = 게임에 있는 클럽입니다.
+
+[events]
+on_now = 진행 중
+nothing = 지금은 진행 중인 것이 없습니다.
+coming = 예정
+nothing_else = 앞으로 {count}일 동안 새로 시작하는 것이 없습니다.
+lead = 게임에서 지금 진행 중인 것과 앞으로 {count}일 동안의 일정입니다.
+daily_reset = 일일 초기화
+daily_what = 일일 순위표가 새로 시작합니다.
+weekly_reset = 주간 초기화
+weekly_what = 주간 순위표가 새로 시작합니다.
+season = 시즌
+event = 이벤트
+bonus = 보너스
+merchant = 상인
+sale = 할인
+next_reset = 다음 초기화
+in_utc = 시각은 UTC 기준입니다.
+named_season = 시즌: {name}
+ends = {span} 종료({at})
+starts = {span} 시작({at}), {end} 종료
+no_end = 종료 시각이 정해지지 않음
+off = {percent}% 할인.
+
+[ways]
+start = 모두 가지고 있음
+class = 직업 레벨
+crafting = 제작
+store = 상점
+merchant = 상인
+loot_box = 전리품 상자
+gear = 얻은 장비
+enemy = 적
+fishing = 낚시
+badge = 배지
+mastery = 숙련
+of_gear = 장비
+in_water = 물
+in_lava = 용암
+in_chocolate = 초콜릿
+in_plasma = 플라스마
+level = 레벨 {level}
+geode_level = 지오드 레벨 {level}
+
+[kinds]
+recipe = 제작법
+mount = 탈것
+ally = 동료
+magrider = 매그 라이더
+flask = 플라스크
+wings = 날개
+tome = 고서
+boat = 보트
+sail = 돛
+fishing_pole = 낚싯대
+fish = 물고기
+emblem = 엠블럼
+badge = 배지
+aura = 오라
+style = 스타일
+costume = 의상
+secondary_skin = 보조 스킨
+geode_companion = 지오드 컴패니언
+memento = 기념품
+
+[collections]
+sign_in = 먼저 로그인한 다음 수집품을 다시 여세요.
+yours = 내 수집품
+lead = 수집품마다 가진 것, 없는 것, 얻는 곳을 보여 줍니다. 이 페이지는 나만 볼 수 있습니다.
+all = 모든 수집품
+i_have = 가진 것
+i_lack = 없는 것
+collection = 수집품
+show = 표시
+comes_from = 얻는 곳
+all_of_them = 전체
+anywhere = 모든 곳
+not_known = 알 수 없음
+you_have_it = 보유
+you_have = 보유 수
+showing = {group} 표시 중
+groups = 그룹
+you_have_of = 보유: {count}.
+group_count = 그룹 {count}개
+groups_showing = {groups}, {shown}
+more = 외 {count}개
+group = 그룹
+nothing = 맞는 것이 없습니다.
+found = {count}개 찾음
+
+[goals]
+title = 공동 목표
+begins = {when} 시작
+ends = {when} 종료
+reached = {when} 달성
+not_reached = 달성하지 못함, {when} 종료
+took_part = {count}명이 참여했습니다.
+gift_all = 달성하면 모든 플레이어가 선물을 받습니다.
+gift_least = 달성하면 {least} 이상 보탠 모든 플레이어가 선물을 받습니다.
+sum = {unit}: <b>{counted}</b> / {target} ({percent}%)
+now = 진행 중
+next = 다음
+past = 지난 목표
+none = 아직 목표가 없습니다.
+lead = 이 서버의 모든 플레이어가 함께 이루려는 것입니다.
+
+[goal_units]
+ore = 캔 광석
+shapestone = 캔 셰이프스톤 광석
+formicite = 캔 포미사이트 광석
+infinium = 캔 인피니움 광석
+cinnabar = 캔 시나바
+primordial_flame = 캔 프라이모디얼 플레임
+glacial_shard = 캔 글레이셜 샤드
+crystallized_cloud = 캔 크리스털라이즈드 클라우드
+cave_ore = 지오드 동굴에서 캔 광석
+flux = 모은 플럭스
+glim = 모은 글림
+blocks_destroyed = 부순 블록
+blocks_placed = 놓은 블록
+enemies = 처치한 적
+invaders = 처치한 침략자
+world_bosses = 처치한 월드 보스
+quests = 완료한 던전과 소굴
+delves = 완료한 델브 층
+five_star = 완료한 별 다섯 개 던전
+titans = 처치한 섀도 타이탄
+adventures = 완료한 모험
+challenge_levels = 도달한 도전 레벨
+club_xp = 얻은 클럽 경험치
+fish = 잡은 물고기
+boxes = 연 상자
+deconstructed = 루트 컬렉터로 분해한 아이템
+composted = 퇴비로 만든 아이템
+harvests = 수확한 식물
+watered = 물을 준 식물
+forged = 장비 강화
+gem_upgrades = 시도한 보석 강화
+eggs = 찾은 컴패니언 알
+reliquaries = 충전한 렐리쿼리
+pinatas = 던진 피냐타
+somber_souls = 모은 솜버 소울
+golden_souls = 모은 골든 소울
+pvp_matches = 플레이한 PvP 경기
+pvp_kills = PvP에서 처치한 상대
+
+[news]
+none = 아직 올라온 소식이 없습니다.
+follow = 피드 리더(RSS)로 소식 받아 보기
+lead = 이 서버의 소식과 패치 노트입니다.
+changed = {when} 수정됨.
+all = 모든 소식
+patch_notes_of = 패치 노트, {at}
+news_of = 소식, {at}
+feed = {server}: 소식
+
+[market]
+per_piece = 가격은 1개 기준입니다.
+nothing = 지금 판매 중인 것이 없습니다.
+nothing_named = 판매 중인 것 가운데 이름에 그 글자가 들어간 것이 없습니다.
+lead = 플레이어가 지금 거래소에서 아이템에 매긴 가격입니다.
+item_name = 아이템 이름
+all = 모든 아이템
+found = 찾은 아이템
+nobody = 지금 파는 사람이 없습니다.
+before = 이전
+none_kept = 이전 가격 기록이 아직 없습니다.
+lead_one = 플레이어가 거래소에서 이 아이템에 매긴 가격입니다.
+now = 현재
+before_in = 이전({currency})
+each_day = 날짜별로 보기
+most_at_once = 동시에 판매된 최대 수량과 1개당 가격입니다.
+for_sale = 판매 수량
+lowest = 최저가
+average = 평균
+item = 아이템
+currency = 화폐
+listings = 판매 글
+day = 날짜
+day_price = {day}: {price} {currency}
+chart = 날짜별 1개당 최저가, {low}에서 {high} {currency}
+chart_says = 최저가는 {first_day}에 {first} {currency}, {last_day}에 {last} {currency}였습니다.
+under = {price} 미만
+
+[players]
+needs_three = 이름의 첫 세 글자 이상을 입력해야 찾을 수 있습니다.
+none = 프로필을 공개한 플레이어 중에 그렇게 시작하는 이름이 없습니다.
+found = 찾은 플레이어
+lead = 프로필을 공개한 플레이어를 찾아보세요.
+hint = 첫 세 글자 이상.
+geode_mastery = 지오드 숙련
+battle_mastery = 전투 숙련
+wears = 사용 중인 칭호
+badges = 배지
+titles = 칭호
+mastery = 숙련
+power_rank = 전투력 등급
+lead_one = 이 플레이어가 공개한 내용입니다.
+no_rank = 없음
+classes = 직업
+class = 직업
+paragon = 파라곤
+no_place = 이 플레이어는 여기 순위표에 없습니다.
+leaderboard = 순위표
+board_today = {board}, 오늘
+board_this_week = {board}, 이번 주
+board_all_time = {board}, 전체 기간
+has = 보유
+show_all = {count}개 모두 보기
+
+[status]
+not_looked = 서버가 아직 각 부분을 점검하지 않았습니다.
+all_work = 점검할 수 있었던 것은 모두 정상입니다.
+some_down = 지금 {count}개 부분이 작동하지 않습니다.
+running_since = 시작 시각
+parts = 각 부분
+hint = 막대 하나가 UTC 기준 하루이며 최대 최근 {count}일입니다. 서버는 5분마다, 메일과 다운로드는 30분마다 점검하므로 짧은 중단은 보이지 않을 수 있습니다.
+now = 현재
+players = 게임 중인 플레이어
+game = 게임 서버
+sign_in = 계정과 로그인
+downloads = 다운로드
+mail = 메일
+works = 정상
+down = 작동하지 않음
+unknown = 점검할 수 없었음
+since = {state}, 마지막 변경: {when}
+day = {day}: 가동률 {share}%
+worked = {count}일 동안 가동률 {share}%.
+
+[winners]
+contests = 대회
+hall = 명예의 전당
+all = 입상자 {count}명 모두 보기
+daily_ended = 일일, {when} 종료
+weekly_ended = 주간, {when} 종료
+none = 아직 보여 줄 입상자가 있는 대회가 없습니다.
+lead = 끝난 대회마다 상위 세 명입니다. 표시하지 말라고 한 플레이어는 빠집니다.
+first = 1위
+second = 2위
+third = 3위
+since = {when} 이후의 대회를 셉니다.
+hall_lead = 플레이어마다 대회에서 1위, 2위, 3위를 한 횟수입니다.
+most = 최다 입상
+everyone = {when}에 끝난 대회에서 상을 받은 모든 사람입니다.
+place_1 = 1위
+place_2 = 2위
+place_3 = 3위
+
+[showcase]
+sent = 건축물을 보냈습니다. 관리자나 운영자가 살펴본 뒤 모두에게 보입니다.
+vote_counts = 투표했습니다.
+taken_back = 건축물을 거두었습니다.
+sign_in = 먼저 로그인한 다음 전시를 다시 여세요.
+no_round = 아직 열린 회차가 없습니다.
+no_build = 아직 표시된 건축물이 없습니다.
+others = 다른 회차
+title = 건축 전시
+lead = 플레이어가 만들고 투표하는 건축물입니다.
+needs_played = 투표하려면 {time} 플레이한 계정이 필요합니다.
+open_since = {when}부터 진행 중. 계정마다 한 표입니다.
+show_yours = 내 건축물 보여 주기
+closed = {when}에 끝났습니다.
+picture = {title}, 한 모서리 위에서 내려다본 모습
+cornerstone_of = {player}의 코너스톤
+club_world_by = {club} 클럽 월드, 보낸 사람: {player}
+votes = {count}표
+place = {place}위
+sign_in_to_vote = 로그인하고 투표
+yours = 내 건축물입니다.
+voted = 투표한 건축물입니다.
+vote_instead = 이 건축물로 투표 바꾸기
+vote = 투표
+vote_for = {title}에 투표
+no_open = 지금 열린 회차가 없습니다.
+you_sent = 내가 보낸 것
+back = 전시로
+send_lead = 내 코너스톤이나 클럽 월드를 보내 다른 사람들이 보고 투표하게 하세요.
+nothing_to_send = 저장된 코너스톤이 없고, 월드가 있는 클럽의 임원, 부회장, 회장도 아닙니다.
+picture_hint = 서버가 지금 저장된 상태를 그림으로 그립니다. 색, 유리, 빛나는 블록만 제 색으로 나오고 나머지는 회색입니다. 클럽 월드는 가장 많이 지은 부분을 보여 줍니다.
+build = 건축물
+build_title = 제목
+about = 설명(선택)
+agree = 이 건축물과 함께 내 게임 안 이름을 이 사이트의 모두에게 표시
+send = 보내기
+waiting = 아직 다른 사람에게 보이지 않습니다. 관리자가 살펴봐야 합니다.
+shown = 모두에게 보입니다.
+refused = 표시되지 않습니다: {reason}
+refused_so = 표시되지 않습니다: 이유 없음
+take_back = 거두기
+take_back_named = {title} 거두기
+bad_title = 제목은 한 줄에 1자에서 {most}자입니다.
+bad_text = 설명은 {most}자 이내입니다.
+must_agree = 게임 안 이름을 표시해도 된다고 선택하세요. 그렇지 않으면 건축물이 표시되지 않습니다.
+choose = 내 건축물 중 하나를 고르세요.
+too_many_builds = 이 주소에서 온 건축물이 너무 많습니다. 한 시간 뒤에 다시 시도하세요.
+nothing_saved = 그릴 수 있게 저장된 블록이 없습니다. 지은 것은 잠시 뒤에 저장됩니다.
+already = 이 회차에 이미 건축물을 보냈습니다.
+club_has_one = 이 회차에 다른 사람이 이 클럽의 월드를 보냈습니다.
+full = 살펴볼 건축물이 많이 밀려 있습니다. 다른 날에 다시 시도하세요.
+kept_out = 지금은 이 계정으로 아무것도 전시할 수 없습니다.
+no_build_that = 건축물이 아닙니다.
+too_many_votes = 이 주소에서 온 투표가 너무 많습니다. 한 시간 뒤에 다시 시도하세요.
+own = 내 건축물이나 내 클럽의 건축물에는 투표할 수 없습니다.
+cannot_vote_for = 지금은 아무도 그 건축물에 투표할 수 없습니다.
+no_vote = 지금은 이 계정으로 투표할 수 없습니다.
+gone = 그 건축물은 더 이상 없습니다.
+too_new = 투표하려면 계정으로 {time} 플레이해야 합니다.
+named = 건축 전시: {round}
+cornerstone_named = 코너스톤 {number}: {name}
+cornerstone = 코너스톤 {number}
+club_world = {club} 클럽 월드
+
+[map]
+title = {world} 지도
+loading = 지도를 불러오는 중입니다.
+dungeons = 던전
+needs_script = 지도에는 JavaScript가 필요합니다.
+live = 지금 월드의 모습을 보여 줍니다.
+over = 지금은 지도가 없습니다. 링크가 끝났거나 월드가 닫혔습니다.
+not_known = 지금은 알 수 없습니다.
+no_dungeons = 여기에 알려진 던전이 없습니다.
+nobody = 아무도 없습니다.
+lost = 연결이 끊겼습니다. 다시 시도하는 중입니다.
+others = {count}명이 위치를 숨기고 있습니다
+more_others = 다른 {count}명이 위치를 숨기고 있습니다
+lairs = 소굴 {count}개
+recipes = 제작법 던전 {count}개
+crowds = 무리 던전 {count}개
+outposts = 전초기지 {count}개
+large = 대형 던전 {count}개
+ships = 배 {count}척
+places = 기타 장소 {count}개
+lair = 소굴
+recipe = 제작법 던전
+crowd = 무리 던전
+outpost = 전초기지
+dungeon = 대형 던전
+ship = 배
+prop = 기타 장소
+tally = {places}, 완료 {done}
+cleared = {place}, 완료, {at}
+not_cleared = {place}, 미완료, {at}
+no_biome = 이름을 알 수 없는 지역
+other_land = 그 밖의 땅
+arrive = 플레이어가 도착하는 곳
+no_name = 아직 이름 없음
+says = 던전 {dungeons}개(완료 {cleared}개)와 이름이 표시된 플레이어 {players}명이 있는 지도
+legend = 채워진 표시는 아직 완료하지 않은 던전이고 빈 표시는 완료한 던전입니다. 십자는 플레이어가 도착하는 곳입니다. 월드는 가장자리 너머로 이어집니다.
+no_land = 서버가 이 월드의 지형을 몰라 플레이어와 도착하는 곳만 표시합니다.
+further = 더 먼 곳에 던전이 {count}개 있습니다.
+away = 가장자리에 표시된 {count}명은 더 먼 곳에 있습니다.
+
+[news_mail]
+address_title = 계정의 주소가 바뀌었습니다
+address = {place}의 계정이 이제 다른 이메일 주소를 쓰며, 이 주소는 더 이상 연결되어 있지 않습니다.
+password_title = 비밀번호가 바뀌었습니다
+password = {place}의 계정에 새 비밀번호가 계정 페이지에서 설정되었습니다. 게임, 다른 브라우저, 앱에서 로그아웃되었습니다.
+password_not_me = 본인이 아니라면 누군가 비밀번호를 알고 있었습니다. 지금 관리자에게 알리세요.
+reset = {place}의 계정에 이 주소로 보낸 링크로 새 비밀번호가 설정되었습니다. 게임, 브라우저, 앱에서 로그아웃되었습니다.
+reset_not_me = 본인이 아니라면 누군가 메일을 읽고 있습니다. 먼저 메일 계정의 비밀번호를 바꾼 다음 관리자에게 알리세요.
+by_code = {place}의 계정에 관리자의 코드로 새 비밀번호가 설정되었습니다.
+by_code_not_me = 본인이 아니라면 지금 관리자에게 알리세요.
+twofa_on_title = 2FA가 켜졌습니다
+twofa_on = {place}의 계정은 이제 비밀번호 다음에 코드를 묻습니다.
+twofa_off_title = 2FA가 꺼졌습니다
+twofa_off = {place}의 계정은 더 이상 비밀번호 다음에 코드를 묻지 않습니다.
+twofa_off_by_admin = {place}의 계정은 더 이상 비밀번호 다음에 코드를 묻지 않습니다. 관리자가 2FA를 껐습니다.
+twofa_off_by_admin_not_me = 요청한 적이 없다면 지금 관리자에게 알리세요.
+recovery_title = 복구 코드가 사용되었습니다
+recovery = {place}의 계정에 복구 코드로 로그인했습니다. 그 코드는 다시 쓸 수 없습니다.
+recovery_not_me = 본인이 아니라면 지금 비밀번호를 바꾸고, 새 복구 코드를 만들고, 관리자에게 알리세요.
+passkey_title = 패스키가 추가되었습니다
+passkey = {place}의 계정에 비밀번호 없이 사이트에 로그인하는 새 패스키가 추가되었습니다.
+passkey_not_me = 본인이 아니라면 계정 페이지에서 삭제하고, 지금 비밀번호를 바꾸고, 관리자에게 알리세요.
+deletion_title = 계정이 삭제될 예정입니다
+deletion = {place}의 계정이 7일 뒤에 삭제되며 그때까지는 그대로 쓸 수 있습니다. 계정을 유지하려면 사이트에 로그인해서 ‘내 계정 유지’를 누르세요.
+deletion_not_me = 본인이 아니라면 계정을 유지하고 지금 비밀번호를 바꾸세요.
+deleted_title = 계정이 삭제되었습니다
+deleted = {place}의 계정이 삭제되었습니다.
+deleted_not_me = 본인이 아니라면 관리자에게 알리세요.

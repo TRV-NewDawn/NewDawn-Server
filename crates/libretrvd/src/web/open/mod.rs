@@ -25,7 +25,6 @@ use libretrv_store::{AccountId, ClubId, Store, StoreError};
 use serde_json::Value;
 use time::OffsetDateTime;
 use time::format_description::well_known::Rfc3339;
-use time::macros::format_description;
 use tokio::time::{Instant, MissedTickBehavior};
 use tracing::warn;
 
@@ -34,6 +33,7 @@ use super::page::{HEAD, JOIN_POLICY, LINK_POLICY, SERVER, escape, grouped};
 use super::{Web, api};
 use crate::admin::Backend;
 use crate::server::Shared;
+use crate::texts::{self, Html, for_script, named, t};
 use crate::world::host::WorldHost;
 
 /// Pages an address may open in a minute.
@@ -44,57 +44,57 @@ const FIRST: Duration = Duration::from_secs(60);
 
 const STYLE: &str = concat!(include_str!("../page.css"), include_str!("open.css"));
 
-/// The pages: the address each group starts at, its name, its switch, and the part of the API it shows. The news and the goals
+/// The pages: the address each group starts at, the key of its name, its switch, and the part of the API it shows. The news and the goals
 /// have none: they are linked once there are any.
 const PAGES: [(&str, &str, Feature, Option<ApiPart>); 11] = [
-    ("/news", "News", Feature::News, None),
-    ("/goals", "Goals", Feature::CommunityGoals, None),
-    (showcase::HOME, "Showcase", Feature::Showcase, None),
+    ("/news", "open.news", Feature::News, None),
+    ("/goals", "open.goals", Feature::CommunityGoals, None),
+    (showcase::HOME, "open.showcase", Feature::Showcase, None),
     (
         "/events",
-        "Events",
+        "open.events",
         Feature::Calendar,
         Some(ApiPart::Events),
     ),
     (
         "/leaderboards",
-        "Leaderboards",
+        "open.leaderboards",
         Feature::Leaderboards,
         Some(ApiPart::Boards),
     ),
     (
         "/winners",
-        "Winners",
+        "open.winners",
         Feature::Winners,
         Some(ApiPart::Winners),
     ),
     (
         "/players",
-        "Players",
+        "open.players",
         Feature::Profiles,
         Some(ApiPart::Players),
     ),
     (
         "/clubs",
-        "Clubs",
+        "open.clubs",
         Feature::ClubPages,
         Some(ApiPart::ClubList),
     ),
     (
         "/market",
-        "Market",
+        "open.market",
         Feature::MarketPage,
         Some(ApiPart::Market),
     ),
     (
         "/status",
-        "Status",
+        "open.status",
         Feature::StatusPage,
         Some(ApiPart::Status),
     ),
     (
         collections::HOME,
-        "Collections",
+        "open.collections",
         Feature::CollectionTracker,
         None,
     ),
@@ -297,11 +297,11 @@ pub(super) async fn route(
         Ok(page) => {
             let feed = home == "/news" && shared.auth.public_url.is_some();
             let head = match home {
-                "/goals" => GOALS_SCRIPT,
-                _ if feed => news::HEAD,
-                _ => "",
+                "/goals" => GOALS_SCRIPT.to_owned(),
+                _ if feed => news::head(),
+                _ => String::new(),
             };
-            let shown = document(head, &nav(shared, Some(home)), &page, 200);
+            let shown = document(&head, &nav(shared, Some(home)), &page, 200);
             match home {
                 "/goals" => shown.with_policy(JOIN_POLICY),
                 _ => shown,
@@ -324,7 +324,10 @@ pub(super) fn nav(shared: &Shared, here: Option<&str>) -> String {
             && (home != collections::HOME || own)
     };
     let pages = PAGES.into_iter().filter(|(home, ..)| on(home));
-    links(pages.map(|(path, name, ..)| (path, name)), here)
+    links(
+        pages.map(|(path, key, ..)| (path, named(key).unwrap_or(key))),
+        here,
+    )
 }
 
 fn links<'a>(pages: impl Iterator<Item = (&'a str, &'a str)>, here: Option<&str>) -> String {
@@ -340,30 +343,54 @@ fn links<'a>(pages: impl Iterator<Item = (&'a str, &'a str)>, here: Option<&str>
     if links.is_empty() {
         return links;
     }
-    format!("<nav class=\"pages\" aria-label=\"About the game\"><ul>{links}</ul></nav>")
+    format!(
+        "<nav class=\"pages\" aria-label=\"{t_about_the_game}\"><ul>{links}</ul></nav>",
+        t_about_the_game = t!("open.about_the_game")
+    )
 }
 
 fn document(head: &str, nav: &str, page: &Page, status: u16) -> Response {
-    framed(head, nav, page, status, "<a href=\"/signin\">Sign in</a>")
+    framed(
+        head,
+        nav,
+        page,
+        status,
+        &format!(
+            "<a href=\"/signin\">{t_sign_in}</a>",
+            t_sign_in = t!("common.sign_in")
+        ),
+    )
 }
 
 /// A page for one who may be signed in.
 fn personal(nav: &str, page: &Page, status: u16, signed_in: bool) -> Response {
     let link = match signed_in {
-        true => "<a href=\"/\">Your account</a>",
-        false => "<a href=\"/signin\">Sign in</a>",
+        true => format!(
+            "<a href=\"/\">{t_your_account}</a>",
+            t_your_account = t!("common.your_account")
+        ),
+        false => format!(
+            "<a href=\"/signin\">{t_sign_in}</a>",
+            t_sign_in = t!("common.sign_in")
+        ),
     };
-    framed("", nav, page, status, link)
+    framed("", nav, page, status, &link)
 }
 
 fn framed(head: &str, nav: &str, page: &Page, status: u16, link: &str) -> Response {
     let Page { title, lead, main } = page;
+    let words = for_script(&[
+        ("days", t!("open.days_left")),
+        ("zone", t!("open.zone")),
+        ("no_zone", t!("open.no_zone")),
+    ]);
     let body = format!(
-        "{HEAD}<title>{title}: {SERVER}</title><style>{STYLE}</style><script src=\"/times.js\" defer></script>{head}</head>\
-<body class=\"open\"><a class=\"skip\" href=\"#main\">Skip to the page</a>\
+        "{HEAD}<title>{title}: {SERVER}</title><style>{STYLE}</style><script src=\"/times.js\"{words} defer></script>{head}</head>\
+<body class=\"open\"><a class=\"skip\" href=\"#main\">{t_skip}</a>\
 <header class=\"board\"><div class=\"top\"><p class=\"brand\"><a href=\"/\">{SERVER}</a></p>\
 {link}</div><h1>{title}</h1><p>{lead}</p></header>{nav}\
-<main id=\"main\" tabindex=\"-1\">{main}</main></body></html>\n"
+<main id=\"main\" tabindex=\"-1\">{main}</main></body></html>\n",
+        t_skip = t!("open.skip")
     );
     Response::new(status, "text/html; charset=utf-8", body).with_policy(LINK_POLICY)
 }
@@ -377,14 +404,14 @@ fn refused(shared: &Shared, home: &str, refusal: &Response) -> Response {
     });
     let why = read.unwrap_or_else(|| String::from_utf8_lossy(&refusal.body).into_owned());
     let title = match refusal.status {
-        404 => "Page not found",
-        500.. => "Something went wrong",
-        _ => "That did not work",
+        404 => t!("wrong.not_found"),
+        500.. => t!("wrong.failed"),
+        _ => t!("wrong.did_not_work"),
     };
     let page = Page {
         title: title.to_owned(),
-        lead: escape(&super::sentence(&why)),
-        main: "<p><a href=\"/\">Go to the front page</a></p>".to_owned(),
+        lead: escape(&super::told(&why)).into(),
+        main: format!("<p><a href=\"/\">{}</a></p>", t!("common.to_the_front")),
     };
     let answer = document("", &nav(shared, Some(home)), &page, refusal.status);
     let wait = refusal
@@ -409,32 +436,31 @@ fn ids<'a>(rows: impl IntoIterator<Item = &'a Value>) -> Vec<i64> {
 }
 
 /// The name of the player in `row`, a link when `linked` has it.
-fn player(row: &Value, linked: &HashSet<i64>) -> String {
+fn player(row: &Value, linked: &HashSet<i64>) -> Html {
     let name = row["name"].as_str().unwrap_or_default();
     match row["id"].as_i64() {
-        Some(id) if linked.contains(&id) => {
-            format!(
-                "<a href=\"/players/{}\">{}</a>",
-                percent_encoded(name),
-                escape(name)
-            )
-        }
+        Some(id) if linked.contains(&id) => Html::made(format!(
+            "<a href=\"/players/{}\">{}</a>",
+            percent_encoded(name),
+            escape(name)
+        )),
         _ => escape(name),
     }
 }
 
 /// The name of the club in `row`, a link when `linked` has it.
-fn club(row: &Value, linked: &HashSet<i64>) -> String {
+fn club(row: &Value, linked: &HashSet<i64>) -> Html {
     match row["id"].as_i64() {
-        Some(id) if linked.contains(&id) => {
-            format!("<a href=\"/clubs/{id}\">{}</a>", text(&row["name"]))
-        }
+        Some(id) if linked.contains(&id) => Html::made(format!(
+            "<a href=\"/clubs/{id}\">{}</a>",
+            text(&row["name"])
+        )),
         _ => text(&row["name"]),
     }
 }
 
 /// The name in `row`, or its `key` as words.
-fn name_or(row: &Value, key: &str) -> String {
+fn name_or(row: &Value, key: &str) -> Html {
     match row["name"].as_str() {
         Some(name) if !name.is_empty() => escape(name),
         _ => spoken(row[key].as_str().unwrap_or_default()),
@@ -442,7 +468,7 @@ fn name_or(row: &Value, key: &str) -> String {
 }
 
 /// A key of the game's files as words: `fast_fishing`, `DAYS_BADGE` or `LunarLancer`.
-fn spoken(key: &str) -> String {
+fn spoken(key: &str) -> Html {
     escape(&unfolded(key))
 }
 
@@ -473,7 +499,7 @@ fn number(value: &Value) -> String {
 }
 
 /// The text `value` holds, escaped; empty when it holds none.
-fn text(value: &Value) -> String {
+fn text(value: &Value) -> Html {
     escape(value.as_str().unwrap_or_default())
 }
 
@@ -482,15 +508,14 @@ fn time_in(value: &Value) -> Option<OffsetDateTime> {
 }
 
 /// `at` in UTC, which `times.js` turns into the visitor's own time.
-fn moment(at: OffsetDateTime) -> String {
+fn moment(at: OffsetDateTime) -> Html {
     let at = at.to_offset(time::UtcOffset::UTC);
-    let shown =
-        format_description!("[day padding:none] [month repr:long] [year], [hour]:[minute] UTC");
-    match (at.format(&Rfc3339), at.format(&shown)) {
-        (Ok(machine), Ok(shown)) => {
-            format!("<time class=\"at\" datetime=\"{machine}\">{shown}</time>")
-        }
-        _ => String::new(),
+    let shown = texts::moment(at);
+    match at.format(&Rfc3339) {
+        Ok(machine) => Html::made(format!(
+            "<time class=\"at\" datetime=\"{machine}\">{shown}</time>"
+        )),
+        Err(_) => Html::made(shown),
     }
 }
 
@@ -509,13 +534,19 @@ fn pager(address: &str, found: &Value) -> String {
     };
     let before = match page {
         0 | 1 => String::new(),
-        page => link((page - 1).min(last), "prev", "Previous page"),
+        page => link((page - 1).min(last), "prev", t!("pager.before")),
     };
     let after = match page < last {
-        true => link(page + 1, "next", "Next page"),
+        true => link(page + 1, "next", t!("pager.after")),
         false => String::new(),
     };
+    let at = t!(
+        "pager.page",
+        page = page.to_string(),
+        last = last.to_string()
+    );
     format!(
-        "<nav class=\"pager\" aria-label=\"More of this list\">{before}<span>Page {page} of {last}</span>{after}</nav>"
+        "<nav class=\"pager\" aria-label=\"{t_more}\">{before}<span>{at}</span>{after}</nav>",
+        t_more = t!("pager.more")
     )
 }

@@ -13,6 +13,7 @@ use super::form::Form;
 use super::page::{FormName, Refusal};
 use super::{Web, refusal};
 use crate::server::Shared;
+use crate::texts::{say, t};
 
 /// Appeals from one address in an hour.
 pub(super) const SENT_PER_HOUR: usize = 5;
@@ -34,7 +35,7 @@ pub(super) async fn send(
     };
     let now = Instant::now();
     if web.appeals.full(client, now) {
-        let why = "Too many appeals came from this address; try again in an hour.";
+        let why = t!("bans.too_many");
         return refuse(429, None, why);
     }
     web.appeals.note(client, now);
@@ -54,11 +55,14 @@ pub(super) async fn send(
             Ok(Done::Said("appeal"))
         }
         Ok(Ok(None)) => {
-            let why = "That ban is over, or you sent an appeal already.";
+            let why = t!("bans.over");
             refuse(409, None, why)
         }
         Ok(Err(StoreError::InvalidInput(_))) => {
-            let why = format!("Write 1 to {APPEAL_MAX} characters.");
+            let why = say!(
+                "bans.write",
+                most = i64::try_from(APPEAL_MAX).unwrap_or(i64::MAX)
+            );
             refuse(400, Some("text"), &why)
         }
         _ => Ok(Done::Failed),

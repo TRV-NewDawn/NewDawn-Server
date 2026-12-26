@@ -21,6 +21,8 @@ use super::{Web, refusal};
 use crate::admin::{Backend, JobError, gift_of};
 use crate::identity::codes::redeem_digest;
 use crate::server::Shared;
+use crate::texts::t;
+use crate::world::host::RedeemRefusal;
 
 /// Codes that one account and one address may try in an hour.
 pub(super) const TRIES_PER_HOUR: usize = 20;
@@ -28,7 +30,15 @@ pub(super) const TRIES_PER_HOUR: usize = 20;
 /// How often the friends who played enough are looked for.
 const LOOK: Duration = Duration::from_secs(600);
 
-const NOT_NOW: &str = "The code could not be redeemed now; try again later.";
+fn redeem_refused(refusal: RedeemRefusal) -> &'static str {
+    match refusal {
+        RedeemRefusal::TooSoon => t!("redeem.too_soon"),
+        RedeemRefusal::Unknown => t!("redeem.unknown"),
+        RedeemRefusal::Redeemed => t!("redeem.redeemed"),
+        RedeemRefusal::NotServed => t!("redeem.not_served"),
+        RedeemRefusal::NotNow => t!("redeem.not_now"),
+    }
+}
 
 /// `POST /redeem`: what `/redeem` does in the game, for a player who need not be in it.
 pub(super) async fn redeem(
@@ -43,14 +53,10 @@ pub(super) async fn redeem(
     let now = Instant::now();
     let max = web.redeems.max();
     if !web.redeems.take(account, max, now).passed || !web.redeemers.take(client, max, now).passed {
-        return refuse(
-            429,
-            None,
-            "Too many codes were tried; try again in an hour.",
-        );
+        return refuse(429, None, t!("redeem.too_many"));
     }
     if !visitor.login.approved {
-        return refuse(403, None, "Your account waits for the admin to let you in.");
+        return refuse(403, None, t!("account.waits"));
     }
     let code = redeem_digest(form.text("code"));
     let backend = Backend::new(Arc::clone(shared));
@@ -74,12 +80,12 @@ pub(super) async fn redeem(
         }
         Ok(Some(Err(why))) => {
             info!(%account, peer = %client, ?why, "account page: a code refused");
-            refuse(400, Some("code"), why.line())
+            refuse(400, Some("code"), redeem_refused(why))
         }
-        Ok(None) => refuse(403, None, "A banned account cannot redeem codes."),
+        Ok(None) => refuse(403, None, t!("redeem.banned")),
         Err(error) => {
             debug!(%account, %error, "account page: a code was not redeemed");
-            refuse(503, None, NOT_NOW)
+            refuse(503, None, t!("redeem.not_now"))
         }
     }
 }
@@ -88,7 +94,7 @@ pub(super) async fn redeem(
 pub(super) async fn new_link(shared: &Shared, visitor: &Visitor) -> Result<Done, Refusal> {
     let account = visitor.login.account;
     if visitor.login.is_provisional() || !visitor.login.approved {
-        let why = "Your account waits for the admin to let you in.";
+        let why = t!("account.waits");
         return Err(Refusal::of_page(403, why));
     }
     let Ok(token) = new_token() else {

@@ -9,6 +9,7 @@ use super::{
     SEARCHES_PER_MINUTE, TOKEN, device, examples, live, openid,
 };
 use crate::server::Shared;
+use crate::texts::t;
 use crate::web::page::{self, escape};
 
 /// What anyone may read.
@@ -181,7 +182,7 @@ pub(super) fn page(shared: &Shared) -> Response {
     let public = || PUBLIC.iter().filter(|(path, _)| on(shared, path));
     let tries = examples::section(shared, public().map(|(path, _)| *path));
     let rows = public().map(|(path, what)| {
-        format!("<tr><td data-label=\"Address\"><code>{path}</code></td><td data-label=\"What\">{what}</td></tr>")
+        format!("<tr><td data-label=\"{t_address}\"><code>{path}</code></td><td data-label=\"{t_what}\">{what}</td></tr>", t_address = t!("api.address"), t_what = t!("api.what"))
     });
     let scopes = shared.api_scopes();
     let entries = scopes.iter().find(|scope| **scope == ApiScope::Collections);
@@ -194,23 +195,26 @@ pub(super) fn page(shared: &Shared) -> Response {
         .map(|scope| (*scope, address(*scope), scope.text()));
     let scopes = scopes.chain(entries).map(|(scope, address, what)| {
         format!(
-            "<tr><td data-label=\"Scope\"><code>{scope}</code></td>\
-<td data-label=\"Address\"><code>{address}</code></td><td data-label=\"What\">{}</td></tr>",
+            "<tr><td data-label=\"{t_scope}\"><code>{scope}</code></td>\
+<td data-label=\"{t_address}\"><code>{address}</code></td><td data-label=\"{t_what}\">{}</td></tr>",
             escape(what),
+            t_address = t!("api.address"),
+            t_what = t!("api.what"),
+            t_scope = t!("api.scope")
         )
     });
     let sign_in = match openid::on(shared) {
         true => format!(
-            "<section id=\"openid\"><h2>Sign in with {name}</h2>\
-<p>A website lets players sign in with their account here by OpenID Connect. <code>{config}</code> has the addresses; \
+            "<section id=\"openid\"><h2>{title}</h2>\
+<p lang=\"en\">A website lets players sign in with their account here by OpenID Connect. <code>{config}</code> has the addresses; \
 most libraries need only that, the client_id and the client_secret.</p>\
-<ol><li>Ask for the scope openid, with others if you need them, and a nonce of your own.</li>\
+<ol lang=\"en\"><li>Ask for the scope openid, with others if you need them, and a nonce of your own.</li>\
 <li>The answer of <code>{TOKEN}</code> has an id_token beside the other tokens, signed with RS256 by a key of \
 <code>{keys}</code>. It counts for 10 minutes.</li>\
 <li>Its sub is the account number, which never changes. Its name and preferred_username are the In-Game Name, which \
 can change, and are not there while the player has none.</li></ol>\
-<p><code>{user}</code> gives the same to the access token. No login name or email address is ever given.</p></section>",
-            name = escape(&shared.auth.name),
+<p lang=\"en\"><code>{user}</code> gives the same to the access token. No login name or email address is ever given.</p></section>",
+            title = t!("api.sign_in_with", name = shared.auth.name),
             config = openid::CONFIG,
             keys = openid::KEYS,
             user = openid::USERINFO,
@@ -218,43 +222,51 @@ can change, and are not there while the player has none.</li></ol>\
         false => String::new(),
     };
     let main = format!(
-        "<section id=\"public\"><h2>For everyone</h2>\
-<p>These answer a GET with JSON and need no key.</p>\
-<table><thead><tr><th scope=\"col\">Address</th><th scope=\"col\">What it gives</th></tr></thead>\
-<tbody>{}</tbody></table></section>{tries}\
-<section id=\"private\"><h2>With a player&#39;s consent</h2>\
-<p>An app that the admin registered sends the player to <code>{AUTHORIZE}</code>. The player picks what the app may \
+        "<section id=\"public\"><h2>{t_for_everyone}</h2>\
+<p>{t_no_key}</p>\
+<table><thead><tr><th scope=\"col\">{t_address}</th><th scope=\"col\">{t_gives}</th></tr></thead>\
+<tbody lang=\"en\">{}</tbody></table></section>{tries}\
+<section id=\"private\"><h2>{t_consent}</h2>\
+<p lang=\"en\">An app that the admin registered sends the player to <code>{AUTHORIZE}</code>. The player picks what the app may \
 see, and the app gets a token that reads only that. Send it as <code>Authorization: Bearer</code>.</p>\
-<table><thead><tr><th scope=\"col\">Scope</th><th scope=\"col\">Address</th><th scope=\"col\">What it gives</th>\
-</tr></thead><tbody>{}</tbody></table></section>\
+<table><thead><tr><th scope=\"col\">{t_scope}</th><th scope=\"col\">{t_address}</th><th scope=\"col\">{t_gives}</th>\
+</tr></thead><tbody lang=\"en\">{}</tbody></table></section>\
 <section id=\"oauth\"><h2>OAuth</h2>\
-<p>It is OAuth 2.0 with the authorization code flow and PKCE (S256). <code>{METADATA}</code> has the addresses.</p>\
-<ol><li>Send the player to <code>{AUTHORIZE}</code> with response_type=code, client_id, redirect_uri, scope, state, \
+<p lang=\"en\">It is OAuth 2.0 with the authorization code flow and PKCE (S256). <code>{METADATA}</code> has the addresses.</p>\
+<ol lang=\"en\"><li>Send the player to <code>{AUTHORIZE}</code> with response_type=code, client_id, redirect_uri, scope, state, \
 code_challenge and code_challenge_method=S256.</li>\
 <li>The player comes back to redirect_uri with a code that works once, for 60 seconds.</li>\
 <li>Post grant_type=authorization_code, code, redirect_uri and code_verifier to <code>{TOKEN}</code>.</li>\
 <li>The access token works for 15 minutes. Post grant_type=refresh_token and refresh_token for a new pair; the refresh \
 token before it stops working.</li>\
 <li>Post a token to <code>{REVOKE}</code> to end it.</li></ol>\
-<p>A player can withdraw an app at any time on the account page.</p></section>{sign_in}\
-<section id=\"devices\"><h2>On a device without a browser</h2>\
-<ol><li>Post client_id and scope to <code>{start}</code>. You get device_code, user_code and verification_uri.</li>\
+<p lang=\"en\">A player can withdraw an app at any time on the account page.</p></section>{sign_in}\
+<section id=\"devices\"><h2>{t_no_browser}</h2>\
+<ol lang=\"en\"><li>Post client_id and scope to <code>{start}</code>. You get device_code, user_code and verification_uri.</li>\
 <li>Show the player user_code and <code>{DEVICE}</code> on this site, where they type it and allow the app.</li>\
 <li>Meanwhile post grant_type=<code>{grant}</code> and device_code to <code>{TOKEN}</code> every interval seconds. \
 authorization_pending means wait, and slow_down means wait 5 seconds longer each time from then on.</li></ol>\
-<p>A code works for 10 minutes and once.</p></section>\
-<section id=\"limits\"><h2>Limits and errors</h2>\
-<p>An address may ask {PUBLIC_PER_MINUTE} times a minute, {SEARCHES_PER_MINUTE} of them searches for players, and an app {PRIVATE_PER_MINUTE} times a minute for each \
+<p lang=\"en\">A code works for 10 minutes and once.</p></section>\
+<section id=\"limits\"><h2>{t_limits}</h2>\
+<p lang=\"en\">An address may ask {PUBLIC_PER_MINUTE} times a minute, {SEARCHES_PER_MINUTE} of them searches for players, and an app {PRIVATE_PER_MINUTE} times a minute for each \
 player, unless the admin gave it another limit. Past that the answer is 429 with Retry-After. An app reads how it \
 stands in RateLimit-Limit, RateLimit-Remaining and RateLimit-Reset, the seconds until it gets a request back. Public \
 answers may be a minute old and have these only past the limit.</p>\
-<p><code>{USAGE}</code> tells an app with a secret what it asked on each of the last days (30, or days, at most 90): \
+<p lang=\"en\"><code>{USAGE}</code> tells an app with a secret what it asked on each of the last days (30, or days, at most 90): \
 its requests, its errors and how often it was past its limit. Send client_id and client_secret as HTTP Basic.</p>\
-<p>An error is JSON with error, a word, and message, a sentence.</p></section>",
+<p lang=\"en\">An error is JSON with error, a word, and message, a sentence.</p></section>",
         rows.collect::<String>(),
         scopes.collect::<String>(),
+        t_consent = t!("api.with_consent"),
         start = device::START,
         grant = device::GRANT,
+        t_for_everyone = t!("api.for_everyone"),
+        t_no_key = t!("api.no_key"),
+        t_address = t!("api.address"),
+        t_gives = t!("api.gives"),
+        t_scope = t!("api.scope"),
+        t_no_browser = t!("api.no_browser"),
+        t_limits = t!("api.limits")
     );
     page::api_page(&shared.auth.name, &main, !tries.is_empty())
 }

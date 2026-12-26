@@ -15,28 +15,23 @@ use tracing::{info, warn};
 use super::account::password_refusal;
 use super::form::Form;
 use super::page::{self, FormName, Notice, Refusal, whole};
-use super::{Web, failed, refusal, see, sentence, sign_ups};
+use super::{Web, failed, refusal, refused_for, see, sign_ups};
 use crate::captcha::Action;
 use crate::identity::SignUpError;
 use crate::post::News;
 use crate::server::Shared;
+use crate::texts::t;
 use crate::two_factor::Method;
 
 /// Mails an address may ask for in an hour.
 pub(super) const ASKED_PER_HOUR: usize = 5;
 
-const NO_MAIL: &str = "This site cannot send mail now; ask your admin for a reset code.";
-const GONE: &str = "That link no longer works; ask for another mail.";
-
 /// `GET /forgot`.
 pub(super) fn form(shared: &Shared, query: Option<&str>) -> Response {
     let query = Form::parse(query.unwrap_or_default().as_bytes());
     let notice = match query.text("done") {
-        "sent" => Notice::Done(
-            "If an account has that login name or address, a mail is on its way to the address it \
-             proved.",
-        ),
-        _ if !shared.mails_back() => whole(200, NO_MAIL),
+        "sent" => Notice::Done(t!("forgot.sent")),
+        _ if !shared.mails_back() => whole(200, t!("why.no_mail_ask_admin")),
         _ => Notice::None,
     };
     page::forgot_page(&sign_ups(shared), &notice)
@@ -51,15 +46,15 @@ pub(super) async fn ask(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &
         page::forgot_page(&sign_ups(shared), &Notice::Refused(refused))
     };
     if !shared.mails_back() {
-        return refuse(503, None, NO_MAIL);
+        return refuse(503, None, t!("why.no_mail_ask_admin"));
     }
     let now = Instant::now();
     if web.forgot.full(client, now) {
-        let why = "Too many mails were asked for from this address; try again in an hour.";
+        let why = t!("why.too_many_mails");
         return refuse(429, None, why);
     }
     if !is_login_name(&who) && !is_email(&who) {
-        let why = "That is no login name or email address.";
+        let why = t!("why.no_login_or_address");
         return refuse(400, Some("who"), why);
     }
     web.forgot.note(client, now);
@@ -67,10 +62,10 @@ pub(super) async fn ask(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &
         return refuse(status, None, why);
     }
     info!(peer = %client, "account page: a way back is asked for");
-    let task = Arc::clone(shared);
+    let (task, speaks) = (Arc::clone(shared), shared.speaks());
     shared
         .tracker
-        .spawn(async move { task.mail_way_back(who).await });
+        .spawn(async move { task.mail_way_back(who, speaks).await });
     super::to("/forgot?done=sent")
 }
 
@@ -94,7 +89,7 @@ async fn login_of(shared: &Shared, token: &str) -> Result<Login, Response> {
 }
 
 fn gone(shared: &Shared) -> Response {
-    page::forgot_page(&sign_ups(shared), &whole(400, GONE))
+    page::forgot_page(&sign_ups(shared), &whole(400, t!("why.link_gone")))
 }
 
 /// `POST /reset`, `POST /reset/code` and `POST /reset/password`, each with the link's key.
@@ -130,7 +125,7 @@ async fn mail_code(shared: &Shared, login: &Login, method: Option<&Method>) -> N
         return Notice::None;
     };
     match shared.mail_second_step(login.account, address).await {
-        Ok(()) => Notice::Done("A code is on its way."),
+        Ok(()) => Notice::Done(t!("why.code_on_its_way")),
         Err(why) => whole(429, why),
     }
 }
@@ -152,12 +147,12 @@ async fn set(
         return Ok(Some(failed()));
     };
     if let Some(refused) = refused {
-        let why = sentence(&refused.to_string());
-        return refuse(400, Some("password"), &why);
+        let why = refused_for(&refused);
+        return refuse(400, Some("password"), why);
     }
     if new != form.text("password2") {
-        let why = sentence(&SignUpError::Mismatch.to_string());
-        return refuse(400, Some("password2"), &why);
+        let why = refused_for(&SignUpError::Mismatch);
+        return refuse(400, Some("password2"), why);
     }
     if needs_code && let Err(why) = shared.check_second_step(account, form.text("code")).await {
         info!(peer = %client, %account, "account page: a mailed link's code refused");

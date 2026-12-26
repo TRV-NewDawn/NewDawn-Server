@@ -5,6 +5,8 @@ use std::collections::HashSet;
 use libretrv_admin::http::Response;
 use serde_json::Value;
 
+use crate::texts::{Html, t};
+
 use super::{Ask, Page, club, ids, items, moment, number, pager, player, text, time_in};
 
 const PER_PAGE: usize = 50;
@@ -35,24 +37,24 @@ pub(super) fn list_view(found: &Value) -> Page {
         }
     };
     let main = [
-        group("daily", "Daily", "They start again every day."),
-        group("weekly", "Weekly", "They start again every week."),
-        group("never", "All time", "They never start again."),
+        group("daily", t!("boards.daily"), t!("boards.daily_about")),
+        group("weekly", t!("boards.weekly"), t!("boards.weekly_about")),
+        group("never", t!("boards.all_time"), t!("boards.all_time_about")),
     ]
     .concat();
     Page {
-        title: "Leaderboards".to_owned(),
-        lead: "Who leads in the game, without the players who asked to be left off.".to_owned(),
+        title: t!("open.leaderboards").to_owned(),
+        lead: t!("boards.lead").to_owned(),
         main: match main.is_empty() {
-            true => "<p>The game keeps no leaderboards right now.</p>".to_owned(),
+            true => format!("<p>{t_none}</p>", t_none = t!("boards.none")),
             false => main,
         },
     }
 }
 
-pub(super) fn name(board: &Value) -> String {
+pub(super) fn name(board: &Value) -> Html {
     match board["name"].as_str() {
-        None | Some("") => format!("Leaderboard {}", board["id"]),
+        None | Some("") => t!("boards.numbered", number = board["id"].to_string()),
         Some(_) => text(&board["name"]),
     }
 }
@@ -76,8 +78,16 @@ pub(super) fn view(found: &Value, last: bool, linked: &HashSet<i64>) -> Page {
     let clubs = board["ranks"] == "clubs";
     let timed = board["lowest_first"] == true;
     let (who, what) = (
-        if clubs { "Club" } else { "Player" },
-        if timed { "Time" } else { "Score" },
+        if clubs {
+            t!("common.club")
+        } else {
+            t!("common.player")
+        },
+        if timed {
+            t!("common.time")
+        } else {
+            t!("common.score")
+        },
     );
     let rows = items(found, "items").iter().map(|row| {
         let name = if clubs {
@@ -91,16 +101,17 @@ pub(super) fn view(found: &Value, last: bool, linked: &HashSet<i64>) -> Page {
             number(&row["score"])
         };
         format!(
-            "<tr><td data-label=\"Place\">{}</td><td data-label=\"{who}\">{name}</td>\
+            "<tr><td data-label=\"{t_place}\">{}</td><td data-label=\"{who}\">{name}</td>\
 <td class=\"end\" data-label=\"{what}\">{score}</td></tr>",
-            number(&row["rank"])
+            number(&row["rank"]),
+            t_place = t!("common.place")
         )
     });
     let rows: String = rows.collect();
     let path = format!("/leaderboards/{}", board["id"]);
     let period = match board["resets"].as_str() {
-        Some("daily") => Some(("Today", "Yesterday")),
-        Some("weekly") => Some(("This week", "Last week")),
+        Some("daily") => Some((t!("boards.today"), t!("boards.yesterday"))),
+        Some("weekly") => Some((t!("boards.this_week"), t!("boards.last_week"))),
         _ => None,
     };
     let periods = period.map(|(now, before)| {
@@ -109,23 +120,25 @@ pub(super) fn view(found: &Value, last: bool, linked: &HashSet<i64>) -> Page {
             format!("<li><a href=\"{path}{query}\"{here}>{words}</a></li>")
         };
         format!(
-            "<nav class=\"tabs\" aria-label=\"Period\"><ul>{}{}</ul></nav>",
+            "<nav class=\"tabs\" aria-label=\"{t_period}\"><ul>{}{}</ul></nav>",
             link(now, "", !last),
-            link(before, "?period=last", last)
+            link(before, "?period=last", last),
+            t_period = t!("boards.period")
         )
     });
     let ends = time_in(&found["period_ends_at"]).map(|at| {
-        let word = if last { "Ended" } else { "Starts again" };
-        format!(
-            "<p class=\"hint\">{word} {}. <span class=\"zone\"></span></p>",
-            moment(at)
-        )
+        let said = match last {
+            true => t!("boards.ended", when = moment(at)),
+            false => t!("boards.starts_again", when = moment(at)),
+        };
+        format!("<p class=\"hint\">{said} <span class=\"zone\"></span></p>")
     });
     let table = match rows.is_empty() {
-        true => "<p>Nobody has a place here.</p>".to_owned(),
+        true => format!("<p>{t_nobody}</p>", t_nobody = t!("boards.nobody")),
         false => format!(
-            "<table><thead><tr><th scope=\"col\">Place</th><th scope=\"col\">{who}</th>\
-<th scope=\"col\" class=\"end\">{what}</th></tr></thead><tbody>{rows}</tbody></table>"
+            "<table><thead><tr><th scope=\"col\">{t_place}</th><th scope=\"col\">{who}</th>\
+<th scope=\"col\" class=\"end\">{what}</th></tr></thead><tbody>{rows}</tbody></table>",
+            t_place = t!("common.place")
         ),
     };
     let more = if last {
@@ -134,16 +147,19 @@ pub(super) fn view(found: &Value, last: bool, linked: &HashSet<i64>) -> Page {
         "?page="
     };
     Page {
-        title: name(board),
-        lead: match timed {
-            true => "The quickest clears, the best first.".to_owned(),
-            false => format!("The {}s with the best scores.", who.to_lowercase()),
-        },
+        title: name(board).into(),
+        lead: match (timed, clubs) {
+            (true, _) => t!("boards.quickest"),
+            (false, true) => t!("boards.best_clubs"),
+            (false, false) => t!("boards.best_players"),
+        }
+        .to_owned(),
         main: format!(
-            "{}<section>{}{table}{}</section><p><a href=\"/leaderboards\">All leaderboards</a></p>",
+            "{}<section>{}{table}{}</section><p><a href=\"/leaderboards\">{t_all}</a></p>",
             periods.unwrap_or_default(),
             ends.unwrap_or_default(),
-            pager(&format!("{path}{more}"), found)
+            pager(&format!("{path}{more}"), found),
+            t_all = t!("boards.all")
         ),
     }
 }

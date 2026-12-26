@@ -1,0 +1,1337 @@
+[dates]
+months = 1月, 2月, 3月, 4月, 5月, 6月, 7月, 8月, 9月, 10月, 11月, 12月
+short_months = 1月, 2月, 3月, 4月, 5月, 6月, 7月, 8月, 9月, 10月, 11月, 12月
+day = {year}年{month}{day}日
+first = 1
+moment = {day} {time} UTC
+in_time = {span}后
+just_now = 刚刚
+ago = {span}前
+less_than_a_minute = 不到一分钟
+minutes = {count} 分钟
+hours = {count} 小时
+days = {count} 天
+months_long = {count} 个月
+years = {count} 年
+
+[signup]
+login_hint = 用来登录，其他玩家永远看不到。3 到 24 个英文字母、数字、_ - 或 .，以字母或数字开头。
+player_name_hint = 其他玩家看到的名称，不用来登录。3 到 19 个英文字母、数字或 _。
+your_new_account = 你的新账号
+which_name = 你用登录名登录，其他玩家看到的是游戏内名称。
+in_the_game = 目前新玩家在游戏里注册。
+closed = 注册已关闭
+nobody = 目前不接受新玩家。
+have_an_account = 我已经有账号了
+page = <!--server-->：创建账号
+email_hint = 我们会用邮件发给你一个验证码，在这里输入。只有管理员能看到这个邮箱。
+invite_code = 邀请码
+by_a_friend = 你是通过朋友的链接来的。
+the_rules = 规则
+the_privacy_page = 隐私页面
+the_terms = 条款
+read_first = 注册前请阅读：{pages}。
+needs_javascript = 请为本页开启 JavaScript，确认你是真人时需要用到。
+free = {name} 可以使用。
+others = 可以使用的名称：
+
+[common]
+new_password_hint = 8 到 128 个字符，且不能太容易猜到。
+proof_hint = 6 位数字，15 分钟内有效。
+create_an_account = 创建账号
+needs_invite = 你需要管理员给的邀请码。
+waits_for_admin = 新玩家首次登录前，管理员会逐一批准。
+sign_in = 登录
+login_name = 登录名
+password = 密码
+your_account = 你的账号
+code = 验证码
+look_in_spam = 一分钟后还没收到？先看看垃圾邮件文件夹。
+send_another_code = 重新发送验证码
+password_again = 再次输入密码
+email_address = 邮箱地址
+in_game_name = 游戏内名称
+mail_me_a_code = 给我发送验证码
+about_this_site = 关于本站
+and = {first}和{last}
+go_on = 继续
+new_password_again = 再次输入新密码
+new_password = 新密码
+account_page = <!--server-->：账号
+sign_out = 退出登录
+save = 保存
+to_the_front = 回到首页
+continue = 继续
+to_your_account = 前往你的账号
+notice = 通知
+cancel = 取消
+rules = 规则
+privacy = 隐私
+terms = 条款
+club = 公会
+player = 玩家
+time = 时间
+score = 分数
+place = 名次
+find = 查找
+level = 等级
+overview = 概览
+name = 名称
+of = {have} / {all}
+yes = 是
+no = 否
+
+[code]
+label = 代码
+hint = 管理员给你的设置代码或重置代码。
+use = 设置代码或重置代码可以为你已有的账号设置新的登录名和密码。
+have_one = 我有设置代码或重置代码
+set_my_login = 设置登录信息
+
+[landing]
+download = 下载启动器
+nobody_plays = 现在没有人在玩。
+playing = 现在有 {count} 人在玩。
+closed = 本站目前不接受新玩家。
+how_to_join = <a href="/join">选好游戏内名称、登录名和密码</a>，然后输入我们用邮件发给你的验证码。
+downloads_game = 它会为你下载游戏。
+asks_for_folder = 它会询问游戏所在的文件夹。
+get_the_launcher = 获取启动器
+get_it = <a href="{at}">下载</a>并打开。适用于 Windows，不需要管理员权限。
+play = 游玩
+play_with_launcher = 在启动器里用新账号登录，然后点“游玩”。
+play_with_kit = 用管理员给你的启动包启动游戏，然后用新账号登录。
+mods = 可以用模组吗？
+mods_answer = 可以。启动器有“模组”标签页，可以安装模组和模组包。
+source = 本服务器的源代码
+title = {name}：Trove 私人服务器
+about = PC 版 Trove 的非官方私人服务器。
+how_to_start = 如何开始
+what_this_is = 这是什么
+what = {name} 是一个从零写成的服务器，PC 版 Trove 客户端可以在上面玩。它还在开发中，所以游戏的一些部分缺失或表现不同。
+trove_account = 可以用我的 Trove 账号吗？
+trove_account_answer = 不可以。这里的账号是独立的：Trove 的东西不会转过来，这里的任何操作也不会改变你的 Trove 账号。请使用你没在别处用过的密码。
+official = 这是官方的吗？
+official_answer = 不是。它与 Gamigo 或 Trion Worlds 没有关系，也没有得到它们的认可。Trove 是其所有者的商标。
+
+[signin]
+with_passkey = 用通行密钥登录
+app_sent_you = 一个应用把你带到了这里。登录后你会看到它请求什么。
+not_in_game_name = 不是你的游戏内名称。
+new_here = 第一次来？
+make_an_account = 先在本站创建账号，再用它登录游戏。
+forgot = 我忘记了登录名或密码
+use = 使用你玩游戏时的登录名和密码。
+
+[proof]
+check_your_mail = 查看你的邮件
+on_its_way = 验证码正在发往 {to}。在这里输入它来创建账号。
+create_account = 创建账号
+another_address = 换一个邮箱重新开始
+page = <!--server-->：查看你的邮件
+
+[forgot]
+who = 登录名或邮箱地址
+who_hint = 你为账号填写的邮箱。
+get_a_mail = 获取邮件
+what_we_mail = 我们会把你的登录名和设置新密码的链接用邮件发给你。
+mail_me = 发邮件给我
+no_mail = 几分钟后还没收到邮件？
+no_mail_answer = 先看看垃圾邮件文件夹。如果你的账号没有邮箱地址，请向管理员要一个重置代码。
+page = <!--server-->：忘记登录信息
+title = 忘记登录名或密码
+or_get_a_mail = <a href="/forgot">获取一封邮件</a>，里面有你的登录名和设置新密码的链接。
+no_address = 你的账号没有邮箱地址？
+on_this_site = 你也可以<a href="/join#code">在本站使用代码</a>。
+question = 忘记密码了？
+ask_admin = 向管理员要一个重置代码，然后用登录名和新密码登录游戏，并在打开的框里输入代码。
+sent = 如果有账号使用这个登录名或邮箱，邮件正在发往它已验证的邮箱。
+
+[reset]
+key = 链接里的密钥
+key_hint = 我们发给你的链接地址中 # 后面的部分。
+title = 设置新密码
+another_mail = 再要一封邮件
+page = <!--server-->：设置新密码
+your_login_name = 你的登录名是 <strong>{name}</strong>。
+logs_out = 这会让你从游戏和所有浏览器中退出，并撤销你的应用。
+set = 保存密码
+
+[twofa]
+app_shows_it = 验证器应用会显示它。也可以用恢复代码。
+button_above = 点上面的按钮获取。也可以用恢复代码。
+code = 双重验证码
+asks_from_a_mail = 你的账号使用双重验证，需要邮件里的验证码。
+short = 双重验证
+about = 启用双重验证后，登录时输入密码后还需要验证码，这样别人只有你的密码也无法登录。
+from_your_app = 你的验证器应用
+from_mails_to = 发送到 {email} 的邮件
+from_mails_to_you = 发给你的邮件
+no_codes_left = 没有剩余的恢复代码
+codes_left = 还剩 {count} 个恢复代码
+is_on = 双重验证已启用。验证码来自{from}，你{left}。
+on_its_way = 验证码正发往 {to}。请在这里输入。
+turn_on = 启用双重验证
+mails_to = 发送到 {email} 的邮件
+get_codes_from = 验证码来源
+an_app = 手机上的验证器应用
+signs_out = 开启后，你的启动器、其他浏览器和应用会退出登录。
+start_again = 重新开始
+change_where = 更改验证码来源
+set_up = 设置双重验证
+new_codes = 获取新的恢复代码
+old_codes_stop = 你现有的恢复代码将不再有效。
+turn_off = 关闭双重验证
+password_alone = 之后只用密码就能登录。
+title = 双重验证 (2FA)
+scan = 用验证器应用扫描这个图，然后输入它显示的验证码。
+type_the_key = 无法扫描？在应用里输入这个密钥：<strong class="key">{key}</strong>
+picture = 验证器应用用的二维码
+off_here = 本服务器关闭了双重验证。
+address_first = 请先为账号添加邮箱地址。
+changed = 你的邮箱地址或密码已更改，请重新开始。
+
+[first]
+launcher = <a href="{at}">下载启动器</a>并打开。
+kit = 用管理员给你的 LibreTRV 启动包启动 TRV。
+new_login = 在游戏的登录窗口里输入新的登录名（3 到 24 个英文字母、数字、_ - .）和密码（至少 8 个字符，且不容易猜到）。
+title = 第一次登录游戏
+type_name = 在打开的框里输入你想在游戏里用的名称。
+or_in_the_game = 或者在游戏里注册
+type_invite = 在打开的框里输入邀请码。
+choose_name = 选择你的游戏内名称。
+create = 在本站<a href="/join">创建账号</a>。
+sign_in = 用登录名和密码登录，不要用游戏内名称。
+
+[account]
+playing = 已玩 {span}，现在在{place}
+logging_in = 正在登录游戏
+last_login = 不在线，上次登录：{at}
+no_login = 不在线，还没有登录过游戏
+on_this_page = 本页内容
+ban = 封禁
+overview = 概览
+waits = 你的账号正在等待管理员批准。
+will_be_deleted = 你的账号将在{at}被删除。<a href="#delete">保留账号</a>
+restricted_until = {what}，{at}结束。
+restricted = {what}，未设结束时间。
+reason_and_appeal = 原因和申诉
+reason = 原因：{reason}
+as_last_saved = 专精等级、彩币和金币以游戏上次保存的为准。
+no_clubs = 无
+not_chosen = 尚未选择
+never = 从未
+number = 账号编号
+member_since = 加入时间
+last_login_in_the_game = 上次登录游戏
+mastery_rank = 专精等级
+credits = 彩币
+cubits = 金币
+clubs = 公会
+your_collections = 你的收藏
+
+[redeem]
+title = 兑换代码
+hint = 每个代码只能用一次。
+about = 代码的礼物会在游戏的“领取”窗口里等你。
+redeem = 兑换
+not_now = 现在无法兑换这个代码，请稍后再试。
+too_many = 尝试的代码太多，请一小时后再试。
+banned = 被封禁的账号不能兑换代码。
+too_soon = 请稍等片刻再试代码。
+unknown = 这个代码无效。
+redeemed = 你已经兑换过这个代码。
+not_served = 本服务器无法发放这个代码的奖励。
+
+[invites]
+title = 邀请朋友
+gift = 每有一个朋友通过你的链接注册并玩满 {played}，你就会在游戏的“领取”窗口里收到一份礼物。最多计算 {most} 个朋友，与你或其他受邀朋友使用同一网络的人不计算。
+gift_at_rank = 每有一个朋友通过你的链接注册、玩满 {played} 并达到专精等级 {rank}，你就会在游戏的“领取”窗口里收到一份礼物。最多计算 {most} 个朋友，与你或其他受邀朋友使用同一网络的人不计算。
+no_gift = 通过你的链接注册的朋友会算作由你邀请。
+needs_code = 目前新玩家还需要管理员给的邀请码。
+still_to_play = 游戏时间未满
+rewarded = 礼物已发放
+same_connection = 同一网络
+your_link = 你的链接
+ends_this = 创建新链接后，这个链接就会失效。
+another = 创建新链接
+make = 创建我的链接
+
+[devices]
+title = 你的设备
+now = 现在
+ends = {device}，{at}结束
+ask_for_the_code = 重新要求验证码
+everywhere = 在所有地方退出
+this_one = 当前设备
+not_kept = 未记录
+what = 类型
+address = 地址
+about = 以下设备已登录你的账号。退出游戏的登录也会关闭正在运行的游戏。
+signed_in = 登录时间
+everywhere_hint = 在所有地方退出会让你从游戏和其他所有浏览器中退出，并撤销你的应用；当前浏览器会保持登录。
+link_gone = 这个链接已失效。如果你仍不放心，请获取邮件来设置新密码。
+all_out = 所有人都已退出，他们更改的内容已还原。请现在设置新密码。
+out_already = 那里已经退出登录了。
+skips = {browser}，无需双重验证码
+game_window = 游戏的登录窗口
+launcher = LibreTRV Launcher
+account_in_launcher = LibreTRV Launcher 里的账号页面
+kept_launcher = 保持登录的 LibreTRV Launcher
+the_game = 游戏
+a_browser = 浏览器
+a_browser_on = {system} 上的浏览器
+browser_on = {system} 上的 {browser}
+
+[passkeys]
+title = 通行密钥
+example = 我的手机
+name_for_it = 名称
+name = 名称
+added = 添加时间
+name_hint = 方便你在这个列表里认出它。
+remove = 移除通行密钥
+add = 添加通行密钥
+most = 你的通行密钥数量已达到一个账号的上限。
+remove_it = 移除
+passkey = 通行密钥
+about = 有了通行密钥，你可以用指纹、面容或手机登录本站，不需要密码和双重验证码。游戏仍然需要你的密码。
+needs_javascript = 请为本页开启 JavaScript，通行密钥需要用到。
+make_your = 创建你的通行密钥
+where = 浏览器会询问保存在哪里。
+back = 返回你的账号
+make = 创建通行密钥
+page_make = <!--server-->：创建通行密钥
+page_sign_in = <!--server-->：用通行密钥登录
+asks = 浏览器会要求使用你在账号页面添加的通行密钥。
+use_password = 使用密码
+use = 使用通行密钥
+not_known = 这个通行密钥没能让你登录。请使用密码或再试一次。
+name_too_long = 名称最多 {most} 个字符。
+have_most = 你已有 {most} 个通行密钥，请先移除一个。
+none_made = 浏览器没有创建通行密钥，请重新开始。
+none_usable = 浏览器没有创建本站可用的通行密钥，请重新开始。
+in_use = 这个通行密钥已在使用。
+too_many = 你的通行密钥太多，请先移除一个。
+password_changed = 你的密码已更改，请重新开始。
+gone = 这个通行密钥已经不存在。
+too_many_tries = 来自这个地址的尝试太多，请等一分钟再试。
+have_it = 这台设备已有你账号的通行密钥。
+again = 浏览器没有提供通行密钥。你可以再试一次。
+cannot = 这个浏览器不支持通行密钥。请使用密码。
+
+[email]
+title = 邮箱
+yours = 你的邮箱地址是 {email}。只有管理员能看到。
+none = 你的账号还没有邮箱地址。只有管理员能看到它。
+on_its_way = 验证码正发往 {to}。在这里输入即可使用该地址。
+use = 使用此地址
+new = 新地址
+new_hint = 我们会发送验证码，以确认这是你的地址。
+change = 更改地址
+add = 添加地址
+
+[privacy]
+title = 隐私
+maps = 在公开地图上显示我：管理员或活动主持人可以为一个世界创建实时地图链接，拿到链接的人会看到我的游戏内名称和我在那个世界里的位置
+others_see = 别人在游戏外能看到什么
+profile_is = 你的个人资料包括游戏内名称、账号编号、职业、专精、战斗力、勋章、称号和公会。游戏里的排行榜始终会显示你。
+anyone = 所有人都可以查看我的个人资料
+off_boards = 不在公开排行榜上显示我
+
+[overlay]
+title = 直播叠加层
+none = 你现在没有直播叠加层。
+tick_one = 请至少勾选一项让叠加层显示。
+needs_name = 叠加层需要游戏内名称和未被封禁的账号。
+show_link = 显示链接。直播时请不要打开。
+link = 叠加层的链接
+obs = 在 OBS 里把它添加为浏览器源，宽 400，高 600。
+new_link = 创建新链接
+end = 停用叠加层
+both_end = 两者都会让现有的链接失效。
+about = 供 OBS 使用的透明页面，显示你在这里勾选的内容。拿到链接的人都能看到，即使你的个人资料不公开；稀有掉落也会透露你什么时候在玩。
+what = 显示的内容
+my_mastery = 我的专精等级
+my_rank = 我的最高战斗力
+my_drops = 我最近 6 小时的稀有掉落
+timers = 挑战、竞赛和重置的时间
+text_colour = 文字颜色
+light = 浅色
+dark = 深色
+text_size = 文字大小
+small = 小
+medium = 中
+large = 大
+make = 创建叠加层
+page = 直播叠加层
+mastery = 专精
+power_rank = 战斗力
+drops = 稀有掉落
+minutes_ago = {minutes} 分钟前
+hours_ago = {hours} 小时前
+days_left = {days} 天 {hours} 小时
+hours_left = {hours} 小时 {minutes} 分
+ends = {name}结束
+next_challenge = 下一个挑战
+daily = 每日重置
+weekly = 每周重置
+daily_contests = 每日重置，{count} 场竞赛结束
+weekly_contests = 每周重置，{count} 场竞赛结束
+
+[apps]
+title = 应用
+app = 应用
+may_see = 可以查看
+allowed = 允许时间
+last_used = 上次使用
+withdraw_one = 撤销 {app}
+withdraw = 撤销
+not_yet = 尚未使用
+none = 没有应用可以读取你的数据。
+about = 你允许这些应用读取你的数据。撤销后，应用就不能再读取任何内容。
+make_your_own = 创建你自己的应用
+
+[history]
+title = 安全记录
+banned_until = 你被封禁至 {until}。
+banned = 你被无限期封禁。
+muted_until = 你被禁言至 {until}。
+muted = 你被无限期禁言。
+trade_blocked_until = 你被禁止交易至 {until}。
+trade_blocked = 你被无限期禁止交易。
+made = 你的账号已创建。
+made_waiting = 你的账号已创建，并等待管理员批准。
+new_device = 有新设备登录：{device}。
+browser_out = 一个浏览器已退出登录。
+launcher_out = 一个启动器已退出登录。
+game_out = 一个游戏已退出登录。
+all_out = 所有地方都已退出登录。
+disowned = 你表示某次登录不是你本人，所有人都已退出登录。
+password_link = 密码已通过邮件链接更改。
+password_code = 密码已通过管理员的代码更改。
+password_page = 密码已在账号页面更改。
+email_back = 已恢复那次登录之前的邮箱地址。
+email_removed = 邮箱地址已移除，之前的邮箱现在属于另一个账号。
+email_changed = 邮箱地址已更改。
+twofa_app = 已开启使用验证器应用的双重验证。
+twofa_email = 已开启使用邮件验证码的双重验证。
+trusted = 30 天内无需双重验证码：{device}。
+untrusted = 一个浏览器重新需要双重验证码。
+codes = 已生成新的恢复代码。
+no_codes = 那次登录之后生成的恢复代码已作废。
+twofa_off = 双重验证已关闭。
+passkey_added = 你添加了通行密钥 {name}。
+passkey_removed = 你移除了通行密钥 {name}。
+passkeys_ended = 你的通行密钥已随旧密码一起作废。
+app_allowed = 你允许 {app} 读取你的数据。
+app_withdrawn = 你撤销了 {app}。
+last_year = 过去一年中你的账号发生的事情。
+when = 时间
+nothing = 你的账号还没有发生任何事情。
+
+[data]
+title = 你的数据
+about = 把你的角色、物品、货币、公会和登录记录下载为 JSON 文件，不含好友、交易和管理记录。
+download = 下载我的数据
+
+[delete]
+title = 删除账号
+once_out = 你的账号将在{at}删除，删除前需先离开游戏。在此之前一切照常。
+keep = 保留我的账号
+restricted = 你的角色、物品和登录将被永久清除。限制结束后你才能删除账号。
+confirm = 输入 {name} 以确认
+after_7_days = 你的角色、物品和登录将在你提出请求 7 天后永久清除。在此之前你可以改变主意。
+what_stays = 货币、交易和公会记录会保留在你的账号编号下，不含你的名称。
+this = 删除此账号
+
+[name]
+again = 你可以在{at}再次更改。
+after = 其他玩家会看到这个名称。更改后要等 30 天才能再改，这段时间里别人不能使用旧名称。
+seen = 其他玩家会看到这个名称。
+new = 新名称
+hint = 3 到 19 个字母、数字或下划线。
+logs_out = 这会让你退出游戏。
+change = 更改名称
+
+[password]
+now = 当前密码
+where = 你在这里和游戏的登录窗口输入它。
+logs_out = 这会让你从游戏和其他所有浏览器中退出，并撤销你的应用。
+change = 更改密码
+
+[second]
+app = 输入验证器应用显示的验证码。
+mail = 输入我们发到 {to} 的验证码。
+trust = 30 天内不在这个浏览器上要求验证码
+title = 输入验证码
+no_way = 无法获取验证码？
+no_way_answer = 改为输入一个恢复代码。如果恢复代码也没有，请管理员关闭你账号的双重验证。
+another = 用其他账号登录
+page = <!--server-->：输入验证码
+unsent = 验证码邮件发送失败，请一分钟后再试。
+
+[recovery]
+on = 双重验证已开启。
+old_ones = 你以前的恢复代码已不再有效。
+title = 请保存好你的恢复代码
+why = 如果你丢失了手机或邮箱，可以用其中一个代替验证码登录。每个只能用一次。请打印或抄写下来：本页只在此刻显示它们。
+kept = 我已保存
+page = <!--server-->：恢复代码
+
+[newsmail]
+title = 邮件新闻
+mail_me = 用邮件向我发送本服务器的新闻
+ends = 每封邮件里都有停止接收的链接。
+stopped = 你不会再收到新闻邮件。可以在账号页面重新开启。
+agreed = 你在账号页面同意了接收新闻邮件。
+stop = 不再给我发新闻
+page = <!--server-->：邮件新闻
+
+[consent]
+it_may_see = 它可以查看
+sign_in = 登录 {app}？
+wants_sign_in = {app} 请你登录
+learns = 它会知道你是谁：你的游戏内名称和账号编号。
+share = 分享你的数据？
+asks = {app} 请求查看你的数据
+its_page = 它的页面是 <a href="{page}" rel="noreferrer">{page}</a>。
+verified = 已验证：本服务器的管理员知道这个应用的作者是谁。
+back_to = 你会回到 {site}。
+only_if_you_sign_in = 只有在你刚刚亲自发起，并且你的设备显示代码 {code} 时才继续。如果是别人把代码或链接发给你，请拒绝：否则那个人会以你的身份登录。
+only_if_you_data = 只有在你刚刚亲自发起，并且你的设备显示代码 {code} 时才继续。如果是别人把代码或链接发给你，请拒绝：否则那个人会看到你的数据。
+at_your_device = 然后在你的设备上继续。
+never_sees = 它永远看不到你的登录名、邮箱地址或密码，也不能更改任何内容。你可以随时在账号页面撤销。
+allow = 允许
+refuse = 拒绝
+signed_in_as = 你当前登录的账号是 {name}。
+page_sign_in = <!--server-->：登录 {app}？
+page_share = <!--server-->：分享你的数据？
+nothing_shared = 没有分享任何内容。请回到应用再试一次，或告诉它的作者。
+page_wrong = <!--server-->：这个应用不能请求
+tick = 请勾选应用可以查看的内容，或者拒绝。
+twice = 应用发来的请求里有一部分重复了。
+unknown_app = 本服务器不认识把你带来的应用。
+wrong_address = 应用想把你送回一个它没有登记的地址，所以到此为止。
+
+[device]
+title = 输入代码
+shows = 另一台设备上的应用会显示一个 8 位字母代码。
+only = 只输入你自己启动的应用的代码。
+page = <!--server-->：连接设备
+connect = 连接设备
+allowed = {app} 可以查看你勾选的内容。请在你的设备上继续。
+refused = {app} 什么也看不到。
+too_many = 无效的代码太多。请等 15 分钟再试。
+wrong = 这个代码无效。请在你的设备上核对，或在那里重新开始。
+gone = 这个代码已失效。请在你的设备上重新开始。
+
+[api]
+lead = 以 JSON 提供 {server} 的数据。
+sign_in_with = 用 {name} 登录
+for_everyone = 所有人都能用
+no_key = 它们用 JSON 回应 GET 请求，不需要密钥。
+address = 地址
+gives = 返回内容
+what = 内容
+scope = 权限范围
+with_consent = 需要玩家同意
+no_browser = 在没有浏览器的设备上
+limits = 限制和错误
+try_it = 试一试
+pick = 选一个所有人都能读取的地址，从本页发送请求，再把同样的请求用到你的程序里。
+send = 发送
+the_answer = 回应
+in_program = 在你的程序里
+optional = {name}（可选）
+asking = 正在请求。
+good = 回应是 {status}。
+refused = 回应是 {status}，请求被拒绝。
+wait = 请等 {count} 秒。
+cut = 其余部分未显示。
+none = 没有回应。请检查网络连接后再试。
+
+[refused]
+signin = 登录失败。
+signup = 账号没有创建。
+proof = 账号还没有创建。
+code = 登录信息没有设置。
+name = 名称没有更改。
+password = 密码没有更改。
+email = 邮箱地址没有更改。
+delete = 账号没有删除。
+second = 你还没有登录。
+twofa_on = 双重验证没有开启。
+recovery = 恢复代码没有更改。
+twofa_off = 双重验证没有关闭。
+appeal = 申诉没有发送。
+redeem = 代码没有兑换。
+passkey = 通行密钥没有添加。
+passkey_off = 通行密钥没有移除。
+app = 申请没有发送。
+forgot = 没有请求邮件。
+see_why = 查看原因
+
+[wrong]
+not_found = 找不到页面
+page_not_found = <!--server-->：找不到页面
+not_allowed = 不允许
+page_not_allowed = <!--server-->：不允许
+failed = 出了问题
+page_failed = <!--server-->：出了问题
+did_not_work = 没有成功
+page_did_not_work = <!--server-->：没有成功
+no_page = 这个地址没有页面。
+other_site = 这个表单来自其他网站。
+blocked = 这个地址已被屏蔽。
+too_many_requests = 请求太多，请等一分钟。
+page_off = 本服务器不显示这个页面。
+overlay_gone = 这个叠加层链接已失效。
+map_gone = 这个地图链接已失效。
+busy = 服务器正忙，请稍后再试。
+page_number = 页码是从 1 开始的数字。
+period = 时段是 current 或 last。
+never_resets = 这个排行榜不会重置。
+no_leaderboard = 没有这个排行榜。
+no_item = 没有这个物品。
+no_club = 没有这个公会。
+no_post = 没有这篇文章。
+no_player = 公开了个人资料的玩家里没有这个名称。
+no_contest = 最近结束的竞赛里没有这一场。
+no_round = 没有这一轮。
+no_feed = 本服务器不知道自己的地址，所以没有订阅源。
+address_https = 地址必须以 https:// 开头。
+address_spaces = 地址里不能有空格或引号。
+address_long = 这个地址太长。
+redirect_spaces = 返回地址里不能有空格、引号、'*' 或 '#'。
+redirect_start = 返回地址以 https:// 开头，或是 localhost、127.0.0.1 上的 http://，或是应用自己的协议，例如 org.example.app:/。
+not_taken = 服务器不接受这个内容。请返回再试一次。
+
+[rank]
+invited = 已邀请
+initiate = 新人
+member = 成员
+captain = 队长
+enforcer = 执行者
+officer = 管理员
+vp = 副会长
+president = 会长
+none = 无职位
+
+[sanction]
+ban = 封禁
+trade = 禁止交易
+kick = 强制退出
+mute = 禁言
+local = 本地聊天禁言
+world = 世界聊天禁言
+global = 全局聊天禁言
+club = 公会聊天禁言
+whisper = 密语禁言
+
+[scopes]
+openid = 你是谁：游戏内名称和账号编号
+profile = 你的游戏内名称、账号编号、职业和等级，以及加入和上次登录的时间
+inventory = 你包里和箱子里的物品，以及你的穿戴
+currencies = 你的彩币和金币
+playtime = 你玩了多久
+claims = “领取”窗口里的礼物
+collections = 你的收藏、配方、勋章和称号
+stats = 你的游戏统计，例如强化过的物品数量
+clubs = 你的公会和你在每个公会里的职位
+items = 你拥有的物品，以及每件的稀有度、等级和属性
+friends = 你好友的名称，以及成为好友的时间
+trades = 你最近的 100 次交易：和谁交易，双方各给了什么
+listings = 你在拍卖行出售的东西、标价和成交价
+
+[bans]
+your_appeals = 你的申诉
+title = 你的封禁
+no_end = 无限期
+no_reason = 管理员没有给出原因
+reason = 原因
+since = 开始
+until = 截止
+hint = 管理员会阅读并在这里回复。你只能发送一次，最多 {most} 个字符。
+send = 发送申诉
+your_appeal_of = 你的申诉，{at}
+your_appeal = 你的申诉
+lifted = 封禁已解除。
+kept = 封禁维持不变。
+reply = 回复，{at}
+no_reply = 管理员还没有回复。
+too_many = 来自这个地址的申诉太多，请一小时后再试。
+over = 那次封禁已经结束，或者你已经发送过申诉。
+write = 请写 1 到 {most} 个字符。
+
+[developer]
+page = <!--server-->：开发者
+title = 开发者
+your_apps = 你的应用
+cannot_ask = 应用目前无法读取本服务器，所以你还不能申请。
+ask = 申请应用
+what = 应用可以读取什么
+on_verified = 已启用，管理员已验证
+on = 已启用
+off = 已被管理员停用
+secret_hint = 新密钥只显示一次。之前的密钥会失效，玩家需要重新允许这个应用。
+new_secret_for = {app} 的新密钥
+new_secret = 新密钥
+no_secret = 没有密钥，因为它在玩家的设备上运行。
+state = 状态
+may_ask_for = 可以请求
+players = 玩家
+not_answered = 管理员还没有回复。
+approved = 管理员已批准。
+refused = 管理员已拒绝。
+last = 你最近的申请
+asked_for = {app}，申请于{at}。
+name = 名称
+name_hint = 玩家会看到它。
+about = 它的用途
+about_hint = 一句话。玩家会看到它。
+homepage = 它的页面（可选）
+homepage_hint = 以 https:// 开头。
+redirects = 玩家返回的地址
+redirects_hint = 应用的 redirect_uri，必须一字不差。最多 {most} 个，每行一个。
+ask_about = 应用可以读取玩家允许的内容。管理员会查看每个申请。
+scopes = 它向玩家请求的内容，以下是玩家看到的文字
+public = 它在玩家的设备或浏览器里运行，所以无法保管密钥
+send = 发送申请
+secret_of = {app} 的新密钥
+copy_now = 请现在复制：本页只显示一次。把它保存在你的服务器上，绝不要写进应用的代码里。
+copied = 我已复制
+sign_in = 请先登录，然后重新打开开发者页面。
+off_now = 应用目前无法读取本服务器。
+write_line = 请在一行里写 1 到 {most} 个字符。
+write_addresses = 请填写 1 到 {most} 个地址。
+tick_one = 请至少勾选一项。
+too_many = 来自这个地址的申请太多，请一小时后再试。
+waiting = 你最近的申请还在等待回复。
+today = 你今天申请的应用太多，请明天再试。
+not_now = 你的账号现在无法登录游戏，所以不能申请。
+not_yours = 这不是你的应用。
+
+[disown]
+title = 这不是我
+about = 这会让所有人从你的账号退出，撤销你的应用，恢复那次登录之前的邮箱地址和双重验证，并让你设置新密码。
+out = 让所有人退出
+page = <!--server-->：这不是我
+unknown = 你不认识的登录
+
+[done]
+name = 你的游戏内名称已更改。
+password = 密码已更改，你的游戏、其他浏览器和应用已退出登录。
+email_sent = 验证码正在发往新邮箱。
+email = 邮箱地址已更改。
+everywhere = 你的游戏、其他浏览器和应用已退出登录。
+twofa_off = 双重验证已关闭。只用密码就能登录。
+redeemed = 代码已兑换。礼物在游戏的“领取”窗口里。
+invite_link = 你的新链接已准备好。
+overlay = 直播叠加层已保存。
+overlay_link = 直播叠加层有了新链接。旧链接已失效。
+overlay_end = 直播叠加层已停用。
+appeal = 申诉已发送。
+news_mail = 从现在起，你会收到新闻邮件。
+no_news_mail = 你不会收到新闻邮件。
+privacy = 别人能看到的内容已保存。
+device = 那台设备已退出登录。
+untrusted = 那个浏览器重新需要验证码。
+passkey = 通行密钥已准备好。你可以用它登录本站。
+passkey_off = 通行密钥已移除。请在你的设备上也删除它。
+withdrawn = 那个应用不能再读取你的数据。
+signed_out = 你已退出登录。
+delete_asked = 你的账号将在 7 天后删除。在那之前，你可以在这里改变主意。
+kept = 你的账号会保留。
+made = 账号已创建。请用登录名和密码登录游戏，不要用游戏内名称。
+waiting = 账号已创建，正在等待管理员批准。批准后请用登录名和密码登录游戏，不要用游戏内名称。
+reset = 新密码已保存。请用它登录。
+set = 登录信息已保存。请在游戏的登录窗口里使用。
+
+[places]
+world = 一个世界
+hub = 主城
+adventure = 冒险世界
+cornerstone = 基石
+tower = 暗影之塔
+sky_realm = 天界
+coin_game = 金币游戏
+geode_hub = 晶洞主城
+geode_cave = 晶洞洞穴
+tutorial = 教程
+delve = 秘境
+club_world = 公会世界
+club_world_of = {club} 的公会世界
+
+[why]
+turned_off = 这个账号已被停用，请询问管理员。
+wrong_password = 密码不正确，或者因为尝试太多，登录已锁定 15 分钟。
+finish_in_the_game = 请先在游戏里完成注册，再在这里登录。
+no_match = 登录名和密码不匹配，或者因为尝试太多，登录已锁定 15 分钟。
+too_many_passwords = 来自这个地址的错误密码太多，请等一分钟再试。
+server_failed = 服务器出错，请稍后再试。
+signed_out = 你已退出登录，请重新登录。
+out_of_date = 页面已过期，没有更改任何内容。请再试一次。
+switched_off = 本服务器关闭了这项功能。
+nothing_here = 这里什么也没有。
+no_mail_now = 本站目前无法发送邮件，请稍后再试。
+your_address_already = 这已经是你的邮箱了。
+too_many_addresses = 等待验证码的邮箱太多，请稍后再试。
+mail_not_sent = 验证码邮件没能发出，请稍后再试。
+too_many_codes_ask = 错误的验证码太多，请获取新的。
+not_the_code = 这不是邮件里的验证码。
+code_gone_ask = 这个验证码已失效，请获取新的。
+address_taken = 另一个账号正在使用这个邮箱。
+name_yours_or_taken = 这个名称已经是你的，或属于其他玩家。
+restricted = 账号受限期间不能删除。
+code_on_its_way = 验证码正在发送。
+type_exactly = 请完全照原样输入 {name}。
+too_many_sign_ups = 来自这个地址的注册太多，请一小时后再试。
+sign_up_off = 注册已关闭：auth.mode 是 glyph。
+sign_ups_closed = 本站已关闭注册。
+too_many_people = 现在注册的人太多，请稍后再试。
+new_code = 新验证码正在发送，之前的已失效。
+too_many_codes_sign_up = 错误的验证码太多，请重新注册。
+code_gone_sign_up = 这个验证码已失效，请重新注册。
+tries_left = 这不是邮件里的验证码，你还可以试 {count} 次。
+code_too_soon = 请等一分钟再获取新验证码。
+no_more_codes = 这次注册不会再发送验证码，请使用最后一个。
+no_mail_ask_admin = 本站目前无法发送邮件，请向管理员要一个重置代码。
+link_gone = 这个链接已失效，请获取新邮件。
+too_many_mails = 来自这个地址的邮件请求太多，请一小时后再试。
+no_login_or_address = 这既不是登录名，也不是邮箱地址。
+took_too_long_start = 用时太久，请重新开始。
+took_too_long_try = 用时太久，请再试一次。
+address_sent_many = 刚刚向那个邮箱发过验证码，或者今天已经发了很多，请稍后再试。
+code_wrong = 验证码不正确。
+too_many_codes = 错误的验证码太多，请一小时后再试。
+many_codes_mailed = 已经给你发了很多验证码，请稍后再试。
+not_human = 没能确认你是真人，请再试一次。
+human_check_down = 真人验证服务目前没有回应，请稍后再试。
+name_short = 名称太短，至少需要 3 个字符。
+name_long = 名称太长，最多 19 个字符。
+name_letters = 只能使用英文字母、数字和下划线。
+name_taken = 其他玩家正在使用这个名称，请换一个。
+name_too_soon = 距离你上次改名还不到 30 天。
+name_not_allowed = 不允许使用这个名称，请换一个。
+login_name = 登录名由 3 到 24 个英文字母、数字、'_'、'-' 或 '.' 组成，以字母或数字开头。
+password = 密码需要 8 到 128 个字符。
+common_password = 这个密码太常见，请换一个。
+known_password = 这个密码和你的名称、邮箱或本服务器的名称太相似。
+passwords_differ = 两次输入的密码不一致。
+no_email = 这不是邮箱地址。
+code_form = 这个代码无效。
+login_name_taken = 这个登录名已被使用。
+invite_needed = 注册需要邀请码。
+code_refused = 代码无效。
+lapsed = 没有在时限内完成注册。
+code_redeemed = 这个账号已经兑换过这个代码。
+
+[mail]
+link_line = {words}：
+address_taken_title = 另一个账号正在使用这个邮箱
+new_address_title = 确认你的新邮箱
+address_taken = 有人（可能是你）想把这个邮箱用于 {place} 的另一个账号。已有账号在使用它，所以不会有任何改变。
+new_address = 在 {place} 的账号页面输入这个验证码，即可把这个邮箱用于你的账号。
+ignore = 如果不是你本人，请忽略这封邮件。
+have_one_title = 你已经有账号了
+have_one = 有人（可能是你）想用这个邮箱在 {place} 创建新账号。已有账号在使用它，所以不会创建新的。
+have_one_by_mail = 如果你忘记了登录名或密码，请在登录页面点“我忘记了登录名或密码”。
+have_one_by_admin = 如果你忘记了密码，请向管理员要一个重置代码。
+finish_title = 完成账号创建
+finish = 在你申请账号的 {place} 页面输入这个验证码。
+finish_ignore = 如果不是你本人，请忽略这封邮件：没有验证码就不会创建账号。
+sign_in_title = 登录
+sign_in = 在要求你输入验证码的地方输入它。
+sign_in_ignore = 如果不是你本人，说明有人知道你的密码：请更改密码。
+code_subject = {name}：你的验证码是 {code}
+your_code = 你的验证码是 {code}
+code_lasts = 有效期 15 分钟。绝不要把它告诉向你索要的人。
+stop = 停止接收这类邮件
+button = 如果按钮无法使用，请把这个地址复制到浏览器里：
+foot_at = 由 {name}（{host}）发送，它是 Trove 的非官方私人服务器。没有人阅读发到这里的回复。
+foot = 由 {name} 发送，它是 Trove 的非官方私人服务器。没有人阅读发到这里的回复。
+why_news = 你收到这封邮件，是因为你在账号页面同意了接收新闻邮件。
+to_one = 这是管理员只写给你一个人的。
+change_it = 如果不是你本人，请立刻更改密码并告诉管理员。
+when = 时间：{at}。
+appeal_lifted = 管理员已回复你在 {place} 的申诉。封禁已解除，你可以重新游玩。
+appeal_stays = 管理员已回复你在 {place} 的申诉。封禁维持不变。
+appeal_title = 对你申诉的回复
+appeal_page = 你也可以在账号页面阅读。
+back_title = 重新登录
+back = 你在 {place} 的登录名是 {name}。
+back_link = 密码也忘记了？用这个链接设置新密码。它在 30 分钟内有效，只能用一次。
+back_button = 设置新密码
+back_ignore = 如果不是你本人，请忽略这封邮件：不使用链接就不会有任何改变。
+device_title = 有新设备登录
+device = 有一台我们没见过的设备登录了你在 {place} 的账号：{device}。
+device_link = 如果不是你本人，下面的链接会让所有人退出，还原他们更改的内容，并让你设置新密码。它在 7 天内有效。
+device_ignore = 如果是你本人，则无需任何操作。
+device_button = 这不是我
+
+[look]
+follows = 随季节和活动变化
+plain = 普通
+theme = 主题
+use = 应用
+about = PC 版 Trove 的非官方私人服务器。
+language = 语言
+
+[seasons]
+winter = 冬季
+spring = 春季
+summer = 夏季
+autumn = 秋季
+renewus = 迎新节
+lunar = 农历新年
+hearts = Heckbugs In Love
+qubeslick = 圣克贝斯利可
+bunfest = 兔子庆典
+splendid = Splendid Summer
+sunfest = 太阳庆典
+shadowseve = 暗影之夕
+turkeytopia = 火鸡庆典
+snowfest = 冰雪庆典
+
+[open]
+news = 新闻
+goals = 目标
+showcase = 建筑展示
+events = 活动
+leaderboards = 排行榜
+winners = 获奖者
+players = 玩家
+clubs = 公会
+market = 拍卖行
+status = 状态
+collections = 收藏
+about_the_game = 关于游戏
+skip = 跳到正文
+days_left = {count} 天 {clock}
+zone = 时间按你的时区 {zone} 显示。
+no_zone = 时间按你的时区显示。
+
+[pager]
+before = 上一页
+after = 下一页
+more = 列表的更多页
+page = 第 {page} 页，共 {last} 页
+
+[boards]
+daily = 每日
+daily_about = 每天重新开始。
+weekly = 每周
+weekly_about = 每周重新开始。
+all_time = 历史总榜
+all_time_about = 从不重新开始。
+lead = 游戏中领先的玩家，不含要求不显示的玩家。
+none = 游戏里现在没有排行榜。
+numbered = 排行榜 {number}
+today = 今天
+yesterday = 昨天
+this_week = 本周
+last_week = 上周
+period = 时段
+ended = 已于{when}结束。
+starts_again = {when}重新开始。
+nobody = 还没有人上榜。
+quickest = 最快通关，成绩最好的在前。
+best_clubs = 分数最高的公会。
+best_players = 分数最高的玩家。
+all = 所有排行榜
+
+[clubs]
+none = 没有可显示的公会。
+none_named = 没有名称包含这些字的公会。
+lead = 拥有自己世界的公会，等级最高的在前。
+name = 公会名称
+all = 所有公会
+found = 找到的公会
+these_show = 向所有人公开了个人资料的成员。
+none_shows = 没有成员向所有人公开个人资料。
+members = 成员
+message = 公告
+rank = 职位
+lead_one = 游戏里的公会。
+
+[events]
+on_now = 进行中
+nothing = 现在没有进行中的内容。
+coming = 即将开始
+nothing_else = 未来 {count} 天没有其他内容开始。
+lead = 游戏里现在和未来 {count} 天的内容。
+daily_reset = 每日重置
+daily_what = 每日排行榜重新开始。
+weekly_reset = 每周重置
+weekly_what = 每周排行榜重新开始。
+season = 季节
+event = 活动
+bonus = 加成
+merchant = 商人
+sale = 特卖
+next_reset = 下次重置
+in_utc = 时间为 UTC。
+named_season = 季节：{name}
+ends = {span}结束，{at}
+starts = {span}开始，{at}，结束时间 {end}
+no_end = 没有设定结束时间
+off = 优惠 {percent}%。
+
+[ways]
+start = 每个人都有
+class = 职业等级
+crafting = 制作
+store = 商城
+merchant = 商人
+loot_box = 战利品箱
+gear = 找到的装备
+enemy = 敌人
+fishing = 钓鱼
+badge = 勋章
+mastery = 专精
+of_gear = 装备
+in_water = 水中
+in_lava = 熔岩中
+in_chocolate = 巧克力中
+in_plasma = 等离子中
+level = 等级 {level}
+geode_level = 晶洞等级 {level}
+
+[kinds]
+recipe = 配方
+mount = 坐骑
+ally = 宠物
+magrider = 磁悬浮车
+flask = 药瓶
+wings = 翅膀
+tome = 书籍
+boat = 船
+sail = 船帆
+fishing_pole = 钓竿
+fish = 鱼
+emblem = 徽章
+badge = 勋章
+aura = 光环
+style = 样式
+costume = 服饰
+secondary_skin = 副皮肤
+geode_companion = 晶洞伙伴
+memento = 纪念品
+
+[collections]
+sign_in = 请先登录，然后重新打开你的收藏。
+yours = 你的收藏
+lead = 每个收藏里你有什么、缺什么，以及从哪里获得。只有你能看到这个页面。
+all = 所有收藏
+i_have = 我有的
+i_lack = 我缺的
+collection = 收藏
+show = 显示
+comes_from = 获得方式
+all_of_them = 全部
+anywhere = 全部来源
+not_known = 未知
+you_have_it = 已拥有
+you_have = 你拥有
+showing = 正在显示 {group}
+groups = 分组
+you_have_of = 你拥有 {count}。
+group_count = {count} 个分组
+groups_showing = {groups}，{shown}
+more = 还有 {count} 个
+group = 分组
+nothing = 没有符合的内容。
+found = 找到 {count} 个
+
+[goals]
+title = 社区目标
+begins = {when} 开始
+ends = {when} 结束
+reached = {when} 达成
+not_reached = 未达成，已于{when}结束
+took_part = {count} 名玩家参与。
+gift_all = 达成后，每位玩家都会收到礼物。
+gift_least = 达成后，每位贡献至少 {least} 的玩家都会收到礼物。
+sum = {unit}：<b>{counted}</b> / {target}（{percent}%）
+now = 进行中
+next = 接下来
+past = 过去
+none = 还没有目标。
+lead = 本服务器所有玩家共同努力的目标。
+
+[goal_units]
+ore = 开采的矿石
+shapestone = 开采的塑形石矿
+formicite = 开采的蓝晶矿
+infinium = 开采的限晶矿
+cinnabar = 开采的朱砂
+primordial_flame = 开采的原初之炎
+glacial_shard = 开采的冰川碎片
+crystallized_cloud = 开采的结晶云
+cave_ore = 在晶洞洞穴开采的矿石
+flux = 收集的原晶
+glim = 收集的格利姆
+blocks_destroyed = 破坏的方块
+blocks_placed = 放置的方块
+enemies = 击败的敌人
+invaders = 击败的入侵者
+world_bosses = 击败的世界首领
+quests = 完成的地下城和巢穴
+delves = 完成的秘境层数
+five_star = 完成的五星地下城
+titans = 击败的暗影泰坦
+adventures = 完成的冒险
+challenge_levels = 达到的挑战等级
+club_xp = 获得的公会经验
+fish = 钓到的鱼
+boxes = 打开的箱子
+deconstructed = 用分解工作台分解的物品
+composted = 堆肥的物品
+harvests = 收获的植物
+watered = 浇水的植物
+forged = 装备升级次数
+gem_upgrades = 尝试升级宝石的次数
+eggs = 找到的伙伴蛋
+reliquaries = 充能的圣物匣
+pinatas = 投掷的皮纳塔
+somber_souls = 收集的清醒灵魂
+golden_souls = 收集的金魂
+pvp_matches = 参加的 PvP 对战
+pvp_kills = 在 PvP 中击败的对手
+
+[news]
+none = 还没有发布内容。
+follow = 用订阅阅读器（RSS）关注新闻
+lead = 本服务器的新闻和更新说明。
+changed = 修改于{when}。
+all = 所有新闻
+patch_notes_of = 更新说明，{at}
+news_of = 新闻，{at}
+feed = {server}：新闻
+
+[market]
+per_piece = 价格按单件计算。
+nothing = 现在没有东西在出售。
+nothing_named = 在售的东西里没有名称包含这些字的。
+lead = 玩家现在在拍卖行里给物品的标价。
+item_name = 物品名称
+all = 所有物品
+found = 找到的物品
+nobody = 现在没有人出售它。
+before = 以前
+none_kept = 还没有以前的价格。
+lead_one = 玩家在拍卖行里给它的标价。
+now = 现在
+before_in = 以前，单位：{currency}
+each_day = 显示每一天
+most_at_once = 同时在售的最大数量和单件价格。
+for_sale = 在售
+lowest = 最低
+average = 平均
+item = 物品
+currency = 货币
+listings = 出售条目
+day = 日期
+day_price = {day}：{price} {currency}
+chart = 每天的单件最低价，从 {low} 到 {high} {currency}
+chart_says = 最低价在{first_day}为 {first} {currency}，在{last_day}为 {last} {currency}。
+under = 低于 {price}
+
+[players]
+needs_three = 查找需要名称开头的至少 3 个字母。
+none = 公开了个人资料的玩家里，没有名称以此开头的。
+found = 找到的玩家
+lead = 查找向所有人公开了个人资料的玩家。
+hint = 开头至少 3 个字母。
+geode_mastery = 晶洞专精
+battle_mastery = 战斗专精
+wears = 佩戴称号
+badges = 勋章
+titles = 称号
+mastery = 专精
+power_rank = 战斗力
+lead_one = 这位玩家向所有人公开的内容。
+no_rank = 无
+classes = 职业
+class = 职业
+paragon = 巅峰
+no_place = 这位玩家不在这里的任何排行榜上。
+leaderboard = 排行榜
+board_today = {board}，今天
+board_this_week = {board}，本周
+board_all_time = {board}，历史总榜
+has = 拥有
+show_all = 显示全部 {count} 个
+
+[status]
+not_looked = 服务器还没有检查自己的各个部分。
+all_work = 能检查的部分都正常。
+some_down = 现在有 {count} 个部分无法工作。
+running_since = 运行开始于
+parts = 各部分
+hint = 每一格是一天（UTC），最多显示最近 {count} 天。服务器每 5 分钟检查一次自己，邮件和下载每 30 分钟检查一次，所以较短的中断可能不会显示。
+now = 现在
+players = 游戏中的玩家
+game = 游戏服务器
+sign_in = 账号和登录
+downloads = 下载
+mail = 邮件
+works = 正常
+down = 无法工作
+unknown = 无法检查
+since = {state}，上次变化：{when}
+day = {day}：正常运行 {share}%
+worked = {count} 天内正常运行 {share}%。
+
+[winners]
+contests = 竞赛
+hall = 名人堂
+all = 全部 {count} 名获奖者
+daily_ended = 每日，已于{when}结束
+weekly_ended = 每周，已于{when}结束
+none = 还没有可以显示获奖者的竞赛。
+lead = 每场已结束竞赛的前三名，不含要求不显示的玩家。
+first = 第一名
+second = 第二名
+third = 第三名
+since = 统计{when}以来的竞赛。
+hall_lead = 每位玩家在竞赛中获得第一、第二或第三名的次数。
+most = 获胜最多
+everyone = 在{when}结束的竞赛中获奖的所有人。
+place_1 = 第 1 名
+place_2 = 第 2 名
+place_3 = 第 3 名
+
+[showcase]
+sent = 你的建筑已发送。管理员或版主查看后，所有人都能看到它。
+vote_counts = 你的投票已计入。
+taken_back = 你的建筑已撤回。
+sign_in = 请先登录，然后重新打开展示。
+no_round = 还没有举办过。
+no_build = 还没有展示的建筑。
+others = 其他轮次
+title = 建筑展示
+lead = 由玩家建造并投票的建筑。
+needs_played = 投票需要一个玩满 {time} 的账号。
+open_since = {when}开始。每个账号一票。
+show_yours = 展示你的建筑
+closed = 已于{when}结束。
+picture = {title}，从一角上方俯视
+cornerstone_of = {player} 的基石
+club_world_by = {club} 的公会世界，由 {player} 发送
+votes = {count} 票
+place = 第 {place} 名
+sign_in_to_vote = 登录后投票
+yours = 这是你的建筑。
+voted = 你投了它。
+vote_instead = 改投这个
+vote = 投票
+vote_for = 投给 {title}
+no_open = 现在没有进行中的轮次。
+you_sent = 你发送的内容
+back = 返回展示
+send_lead = 发送你的基石或你公会的世界，让别人观看并投票。
+nothing_to_send = 你没有已保存的基石，也不是拥有世界的公会的管理员、副会长或会长。
+picture_hint = 服务器会按目前保存的样子绘制它。只有彩色、玻璃和发光方块保留自己的颜色，其余为灰色。公会世界会显示建造最多的部分。
+build = 建筑
+build_title = 标题
+about = 关于它（可选）
+agree = 在本站向所有人显示我的游戏内名称和这个建筑
+send = 发送
+waiting = 别人还看不到它：需要管理员先查看。
+shown = 所有人都能看到它。
+refused = 它没有展示：{reason}
+refused_so = 它没有展示：没有给出原因
+take_back = 撤回
+take_back_named = 撤回 {title}
+bad_title = 标题需要在一行里写 1 到 {most} 个字符。
+bad_text = 介绍文字最多 {most} 个字符。
+must_agree = 请勾选可以显示你的游戏内名称，否则不会展示建筑。
+choose = 请选择你的一个建筑。
+too_many_builds = 来自这个地址的建筑太多，请一小时后再试。
+nothing_saved = 那里没有可以绘制的已保存方块。你建造的内容会在稍后保存。
+already = 你在这一轮已有一个建筑。
+club_has_one = 这一轮已有人发送了这个公会的世界。
+full = 等待查看的建筑很多，请改天再试。
+kept_out = 你的账号现在不能展示任何内容。
+no_build_that = 这不是建筑。
+too_many_votes = 来自这个地址的投票太多，请一小时后再试。
+own = 你不能投给自己或自己公会的建筑。
+cannot_vote_for = 现在没有人能投这个建筑。
+no_vote = 你的账号现在不能投票。
+gone = 这个建筑已经不存在。
+too_new = 你的账号需要玩满 {time} 才能投票。
+named = 建筑展示：{round}
+cornerstone_named = 基石 {number}：{name}
+cornerstone = 基石 {number}
+club_world = {club} 的公会世界
+
+[map]
+title = {world} 的地图
+loading = 正在加载地图。
+dungeons = 地下城
+needs_script = 地图需要 JavaScript。
+live = 它显示世界现在的样子。
+over = 现在没有地图：链接已失效或世界已关闭。
+not_known = 现在未知。
+no_dungeons = 这里没有已知的地下城。
+nobody = 这里没有人。
+lost = 连接已断开。正在重试。
+others = {count} 名玩家没有显示位置
+more_others = 另有 {count} 名玩家没有显示位置
+lairs = {count} 个巢穴
+recipes = {count} 个配方地下城
+crowds = {count} 个群怪地下城
+outposts = {count} 个前哨
+large = {count} 个大型地下城
+ships = {count} 艘船
+places = {count} 个其他地点
+lair = 巢穴
+recipe = 配方地下城
+crowd = 群怪地下城
+outpost = 前哨
+dungeon = 大型地下城
+ship = 船
+prop = 其他地点
+tally = {places}，已完成 {done}
+cleared = {place}，已完成，{at}
+not_cleared = {place}，未完成，{at}
+no_biome = 名称未知的生态区
+other_land = 其他区域
+arrive = 玩家到达的地方
+no_name = 还没有名称
+says = 地图上有 {dungeons} 个地下城（其中 {cleared} 个已完成）和 {players} 名显示名称的玩家
+legend = 实心标记是还没有完成的地下城，空心的已完成。十字是玩家到达的地方。世界在地图边缘之外继续延伸。
+no_land = 服务器不知道这个世界有什么地形，所以只显示玩家和他们到达的地方。
+further = 更远处还有 {count} 个地下城。
+away = 边缘的 {count} 名玩家在更远处。
+
+[news_mail]
+address_title = 你的账号换了新邮箱
+address = 你在 {place} 的账号现在使用另一个邮箱，这个邮箱不再属于它。
+password_title = 你的密码已更改
+password = 你在 {place} 的账号有了在账号页面设置的新密码。你的游戏、其他浏览器和应用已退出登录。
+password_not_me = 如果不是你本人，说明有人知道了你的密码：请立刻告诉管理员。
+reset = 你在 {place} 的账号有了新密码，是通过发到这个邮箱的链接设置的。你的游戏、浏览器和应用已退出登录。
+reset_not_me = 如果不是你本人，说明有人在看你的邮件：请先更改邮箱的密码，然后告诉管理员。
+by_code = 你在 {place} 的账号有了新密码，是用管理员的代码设置的。
+by_code_not_me = 如果不是你本人，请立刻告诉管理员。
+twofa_on_title = 双重验证已开启
+twofa_on = 你在 {place} 的账号现在会在密码之后要求验证码。
+twofa_off_title = 双重验证已关闭
+twofa_off = 你在 {place} 的账号不再在密码之后要求验证码。
+twofa_off_by_admin = 你在 {place} 的账号不再在密码之后要求验证码：管理员关闭了双重验证。
+twofa_off_by_admin_not_me = 如果你没有提出这个请求，请立刻告诉管理员。
+recovery_title = 有恢复代码被使用
+recovery = 有人用一个恢复代码登录了你在 {place} 的账号，这个代码已不能再用。
+recovery_not_me = 如果不是你本人，请立刻更改密码，生成新的恢复代码，并告诉管理员。
+passkey_title = 添加了通行密钥
+passkey = 你在 {place} 的账号有了新的通行密钥，它可以不用密码登录网站。
+passkey_not_me = 如果不是你本人，请在账号页面移除它，立刻更改密码，并告诉管理员。
+deletion_title = 你的账号将被删除
+deletion = 你在 {place} 的账号将在 7 天后删除，在那之前照常可用。要保留它，请登录网站并点“保留我的账号”。
+deletion_not_me = 如果不是你本人，请保留账号并立刻更改密码。
+deleted_title = 你的账号已删除
+deleted = 你在 {place} 的账号已删除。
+deleted_not_me = 如果不是你本人，请告诉管理员。

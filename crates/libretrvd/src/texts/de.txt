@@ -1,0 +1,1337 @@
+[dates]
+months = Januar, Februar, März, April, Mai, Juni, Juli, August, September, Oktober, November, Dezember
+short_months = Jan., Feb., März, Apr., Mai, Juni, Juli, Aug., Sept., Okt., Nov., Dez.
+day = {day}. {month} {year}
+first = 1
+moment = {day}, {time} UTC
+in_time = in {span}
+just_now = gerade eben
+ago = vor {span}
+less_than_a_minute = weniger als einer Minute
+minutes = {count} Minute|{count} Minuten
+hours = {count} Stunde|{count} Stunden
+days = {count} Tag|{count} Tagen
+months_long = {count} Monat|{count} Monaten
+years = {count} Jahr|{count} Jahren
+
+[signup]
+login_hint = Damit meldest du dich an; andere Spieler sehen ihn nie. 3 bis 24 Buchstaben, Ziffern, _ - oder ., am Anfang ein Buchstabe oder eine Ziffer.
+player_name_hint = So nennen dich andere Spieler; du meldest dich nicht damit an. 3 bis 19 Buchstaben, Ziffern oder _.
+your_new_account = Dein neues Konto
+which_name = Du meldest dich mit dem Anmeldenamen an; andere Spieler sehen den Namen im Spiel.
+in_the_game = Neue Spieler registrieren sich vorerst im Spiel.
+closed = Die Registrierung ist geschlossen
+nobody = Zurzeit kann niemand neu dazukommen.
+have_an_account = Ich habe schon ein Konto
+page = <!--server-->: Konto erstellen
+email_hint = Wir senden dir einen Code, den du hier eingibst. Nur der Admin sieht die Adresse.
+invite_code = Einladungscode
+by_a_friend = Der Link eines Freundes hat dich hergebracht.
+the_rules = Regeln
+the_privacy_page = Datenschutzseite
+the_terms = Nutzungsbedingungen
+read_first = Lies vor der Registrierung: {pages}.
+needs_javascript = Schalte JavaScript für diese Seite ein: Die Prüfung, ob du ein Mensch bist, braucht es.
+free = {name} ist frei.
+others = Frei:
+
+[common]
+new_password_hint = 8 bis 128 Zeichen, und keines, das leicht zu erraten ist.
+proof_hint = 6 Ziffern. Er gilt 15 Minuten.
+create_an_account = Konto erstellen
+needs_invite = Du brauchst einen Einladungscode vom Admin.
+waits_for_admin = Der Admin lässt jeden neuen Spieler vor der ersten Anmeldung herein.
+sign_in = Anmelden
+login_name = Anmeldename
+password = Passwort
+your_account = Dein Konto
+code = Code
+look_in_spam = Nach einer Minute noch nichts da? Sieh zuerst im Spam-Ordner nach.
+send_another_code = Neuen Code senden
+password_again = Passwort noch einmal
+email_address = E-Mail-Adresse
+in_game_name = Name im Spiel
+mail_me_a_code = Code per E-Mail senden
+about_this_site = Über diese Website
+and = {first} und {last}
+go_on = Weiter
+new_password_again = Neues Passwort noch einmal
+new_password = Neues Passwort
+account_page = <!--server-->: Konto
+sign_out = Abmelden
+save = Speichern
+to_the_front = Zur Startseite
+continue = Weiter
+to_your_account = Zu deinem Konto
+notice = Hinweis
+cancel = Abbrechen
+rules = Regeln
+privacy = Privatsphäre
+terms = Nutzungsbedingungen
+club = Klub
+player = Spieler
+time = Zeit
+score = Punkte
+place = Platz
+find = Suchen
+level = Level
+overview = Übersicht
+name = Name
+of = {have} von {all}
+yes = Ja
+no = Nein
+
+[code]
+label = Code
+hint = Der Einrichtungs- oder Zurücksetzungscode, den dir dein Admin gegeben hat.
+use = Mit einem Einrichtungs- oder Zurücksetzungscode setzt du einen neuen Anmeldenamen und ein neues Passwort für ein Konto, das du schon hast.
+have_one = Ich habe einen Einrichtungs- oder Zurücksetzungscode
+set_my_login = Zugangsdaten setzen
+
+[landing]
+download = Launcher herunterladen
+nobody_plays = Gerade ist niemand im Spiel.
+playing = {count} Spieler ist gerade im Spiel.|{count} Spieler sind gerade im Spiel.
+closed = Auf dieser Website kann zurzeit niemand neu dazukommen.
+how_to_join = <a href="/join">Wähle deinen Namen im Spiel, einen Anmeldenamen und ein Passwort</a> und gib dann den Code ein, den wir dir per E-Mail senden.
+downloads_game = Er lädt das Spiel für dich herunter.
+asks_for_folder = Er fragt nach einem Ordner, in dem das Spiel liegt.
+get_the_launcher = Hol dir den Launcher
+get_it = <a href="{at}">Lade ihn herunter</a> und öffne ihn. Er ist für Windows und braucht keine Administratorrechte.
+play = Spielen
+play_with_launcher = Melde dich im Launcher mit deinem neuen Konto an und drücke auf Spielen.
+play_with_kit = Starte das Spiel aus dem Startpaket, das dir dein Admin gegeben hat, und melde dich mit deinem neuen Konto an.
+mods = Kann ich Mods benutzen?
+mods_answer = Ja. Der Launcher hat einen Bereich „Mods“, der Mods und Modpacks installiert.
+source = Quellcode dieses Servers
+title = {name}: ein privater Trove-Server
+about = Ein inoffizieller privater Server für Trove am PC.
+how_to_start = So fängst du an
+what_this_is = Was das hier ist
+what = {name} ist ein von Grund auf neu geschriebener Server, auf dem der PC-Client von Trove spielen kann. Er ist noch in Arbeit, deshalb fehlen Teile des Spiels oder funktionieren anders.
+trove_account = Kann ich mein Trove-Konto benutzen?
+trove_account_answer = Nein. Die Konten hier sind getrennt: Aus Trove wird nichts übernommen, und nichts, was du hier tust, ändert dein Trove-Konto. Wähle ein Passwort, das du nirgendwo sonst benutzt.
+official = Ist das offiziell?
+official_answer = Nein. Er gehört nicht zu Gamigo oder Trion Worlds und wird nicht von ihnen unterstützt. Trove ist eine Marke ihres Eigentümers.
+
+[signin]
+with_passkey = Mit einem Passkey anmelden
+app_sent_you = Eine App hat dich hierher geschickt. Nach der Anmeldung siehst du, was sie möchte.
+not_in_game_name = Nicht dein Name im Spiel.
+new_here = Neu hier?
+make_an_account = Erstelle auf dieser Website ein Konto und melde dich dann damit im Spiel an.
+forgot = Ich habe meinen Anmeldenamen oder mein Passwort vergessen
+use = Benutze den Anmeldenamen und das Passwort, mit denen du spielst.
+
+[proof]
+check_your_mail = Sieh in deine E-Mails
+on_its_way = Ein Code ist unterwegs an {to}. Gib ihn hier ein, um dein Konto zu erstellen.
+create_account = Konto erstellen
+another_address = Mit einer anderen Adresse neu beginnen
+page = <!--server-->: Sieh in deine E-Mails
+
+[forgot]
+who = Anmeldename oder E-Mail-Adresse
+who_hint = Die Adresse, die du für dein Konto angegeben hast.
+get_a_mail = E-Mail anfordern
+what_we_mail = Wir senden dir deinen Anmeldenamen und einen Link, mit dem du ein neues Passwort setzt.
+mail_me = E-Mail senden
+no_mail = Nach ein paar Minuten keine E-Mail?
+no_mail_answer = Sieh zuerst im Spam-Ordner nach. Wenn dein Konto keine E-Mail-Adresse hat, bitte deinen Admin um einen Zurücksetzungscode.
+page = <!--server-->: Zugangsdaten vergessen
+title = Anmeldename oder Passwort vergessen
+or_get_a_mail = <a href="/forgot">Fordere eine E-Mail an</a> mit deinem Anmeldenamen und einem Link, mit dem du ein neues Passwort setzt.
+no_address = Dein Konto hat keine E-Mail-Adresse?
+on_this_site = Du kannst den Code auch <a href="/join#code">auf dieser Website benutzen</a>.
+question = Passwort vergessen?
+ask_admin = Bitte deinen Admin um einen Zurücksetzungscode, melde dich dann im Spiel mit deinem Anmeldenamen und einem neuen Passwort an, und gib den Code in das Feld ein, das sich öffnet.
+sent = Wenn ein Konto diesen Anmeldenamen oder diese Adresse hat, ist eine E-Mail an seine bestätigte Adresse unterwegs.
+
+[reset]
+key = Schlüssel des Links
+key_hint = Was in der Adresse des Links aus unserer E-Mail nach dem # steht.
+title = Neues Passwort setzen
+another_mail = Noch eine E-Mail anfordern
+page = <!--server-->: neues Passwort setzen
+your_login_name = Dein Anmeldename ist <strong>{name}</strong>.
+logs_out = Das meldet dich vom Spiel und von allen Browsern ab und entzieht deinen Apps den Zugriff.
+set = Passwort setzen
+
+[twofa]
+app_shows_it = Deine Authenticator-App zeigt ihn. Ein Wiederherstellungscode geht auch.
+button_above = Hol ihn dir mit dem Knopf darüber. Ein Wiederherstellungscode geht auch.
+code = 2FA-Code
+asks_from_a_mail = Dein Konto hat 2FA, deshalb fragen wir nach einem Code aus einer E-Mail.
+short = 2FA
+about = Mit 2FA fragt die Anmeldung nach deinem Passwort noch nach einem Code, damit niemand mit deinem Passwort allein hineinkommt.
+from_your_app = aus deiner Authenticator-App
+from_mails_to = per E-Mail an {email}
+from_mails_to_you = per E-Mail an dich
+no_codes_left = keine Wiederherstellungscodes mehr
+codes_left = {count} Wiederherstellungscode|{count} Wiederherstellungscodes
+is_on = 2FA ist an. Deine Codes kommen {from}, und du hast {left}.
+on_its_way = Ein Code ist unterwegs an {to}. Gib ihn hier ein.
+turn_on = 2FA einschalten
+mails_to = E-Mails an {email}
+get_codes_from = Deine Codes kommen aus
+an_app = Eine Authenticator-App auf deinem Handy
+signs_out = Das Einschalten meldet den Launcher, deine anderen Browser und deine Apps ab.
+start_again = Neu beginnen
+change_where = Ändern, woher die Codes kommen
+set_up = 2FA einrichten
+new_codes = Neue Wiederherstellungscodes holen
+old_codes_stop = Deine jetzigen gelten dann nicht mehr.
+turn_off = 2FA ausschalten
+password_alone = Dann meldet dich dein Passwort allein an.
+title = Anmeldung in zwei Schritten (2FA)
+scan = Scanne dies mit deiner Authenticator-App und gib dann den Code ein, den sie zeigt.
+type_the_key = Scannen geht nicht? Gib diesen Schlüssel in die App ein: <strong class="key">{key}</strong>
+picture = QR-Code für deine Authenticator-App
+off_here = 2FA ist auf diesem Server aus.
+address_first = Füge deinem Konto zuerst eine E-Mail-Adresse hinzu.
+changed = Deine E-Mail-Adresse oder dein Passwort hat sich geändert; beginne neu.
+
+[first]
+launcher = <a href="{at}">Lade den Launcher herunter</a> und öffne ihn.
+kit = Starte TRV aus dem LibreTRV-Startpaket, das dir dein Admin gegeben hat.
+new_login = Gib im Anmeldefenster des Spiels einen neuen Anmeldenamen (3 bis 24 Buchstaben, Ziffern, _ - .) und ein Passwort ein (mindestens 8 Zeichen, nicht leicht zu erraten).
+title = Deine erste Anmeldung im Spiel
+type_name = Gib den Namen, den du im Spiel haben möchtest, in das Feld ein, das sich öffnet.
+or_in_the_game = Oder registriere dich im Spiel
+type_invite = Gib deinen Einladungscode in das Feld ein, das sich öffnet.
+choose_name = Wähle im Spiel deinen Namen.
+create = <a href="/join">Erstelle ein Konto</a> auf dieser Website.
+sign_in = Melde dich mit Anmeldename und Passwort an, nicht mit deinem Namen im Spiel.
+
+[account]
+playing = Spielt seit {span}, jetzt in {place}
+logging_in = Meldet sich gerade im Spiel an
+last_login = Spielt nicht, letzte Anmeldung {at}
+no_login = Spielt nicht, noch keine Anmeldung im Spiel
+on_this_page = Auf dieser Seite
+ban = Sperre
+overview = Übersicht
+waits = Dein Konto wartet darauf, dass der Admin dich hereinlässt.
+will_be_deleted = Dein Konto wird {at} gelöscht. <a href="#delete">Behalten</a>
+restricted_until = {what}, endet {at}.
+restricted = {what}, ohne festes Ende.
+reason_and_appeal = Grund und Einspruch
+reason = Grund: {reason}
+as_last_saved = Beherrschungsrang, Credits und Cubits sind so, wie das Spiel sie zuletzt gespeichert hat.
+no_clubs = Keine
+not_chosen = Noch nicht gewählt
+never = Nie
+number = Kontonummer
+member_since = Mitglied seit
+last_login_in_the_game = Letzte Anmeldung im Spiel
+mastery_rank = Beherrschungsrang
+credits = Credits
+cubits = Cubits
+clubs = Klubs
+your_collections = Deine Sammlungen
+
+[redeem]
+title = Code einlösen
+hint = Jeder Code gilt für dich einmal.
+about = Das Geschenk eines Codes wartet im Spiel im Fenster „Forderungen“.
+redeem = Einlösen
+not_now = Der Code konnte jetzt nicht eingelöst werden; versuche es später noch einmal.
+too_many = Es wurden zu viele Codes versucht; versuche es in einer Stunde noch einmal.
+banned = Ein gesperrtes Konto kann keine Codes einlösen.
+too_soon = Warte einen Moment, bevor du noch einen Code versuchst.
+unknown = Dieser Code ist nicht gültig.
+redeemed = Du hast diesen Code schon eingelöst.
+not_served = Die Belohnung dieses Codes kann auf diesem Server nicht vergeben werden.
+
+[invites]
+title = Freunde einladen
+gift = Für jeden Freund, der sich über deinen Link registriert, bekommst du ein Geschenk im Fenster „Forderungen“, sobald er {played} gespielt hat. Höchstens {most} Freunde zählen, und niemand, der einen Internetanschluss mit dir oder mit einem anderen von ihnen teilt.
+gift_at_rank = Für jeden Freund, der sich über deinen Link registriert, bekommst du ein Geschenk im Fenster „Forderungen“, sobald er {played} gespielt und Beherrschungsrang {rank} erreicht hat. Höchstens {most} Freunde zählen, und niemand, der einen Internetanschluss mit dir oder mit einem anderen von ihnen teilt.
+no_gift = Freunde, die sich über deinen Link registrieren, gelten als von dir eingeladen.
+needs_code = Neue Spieler brauchen zurzeit auch einen Einladungscode vom Admin.
+still_to_play = Müssen noch spielen
+rewarded = Belohnt
+same_connection = Gleicher Anschluss
+your_link = Dein Link
+ends_this = Mit einem neuen Link gilt dieser nicht mehr.
+another = Neuen Link erstellen
+make = Meinen Link erstellen
+
+[devices]
+title = Deine Geräte
+now = Jetzt
+ends = {device}, endet {at}
+ask_for_the_code = Wieder nach dem Code fragen
+everywhere = Überall abmelden
+this_one = Dieses hier
+not_kept = Nicht gespeichert
+what = Was
+address = Adresse
+about = Diese sind in deinem Konto angemeldet. Das Spiel abzumelden beendet es auch dort, wo es läuft.
+signed_in = Angemeldet
+everywhere_hint = Überall abmelden meldet dich vom Spiel und von allen anderen Browsern ab, entzieht deinen Apps den Zugriff und lässt diesen Browser angemeldet.
+link_gone = Dieser Link gilt nicht mehr; wenn du noch Zweifel hast, fordere eine E-Mail an, mit der du ein neues Passwort setzt.
+all_out = Alle sind abgemeldet, und was sie geändert haben, ist rückgängig gemacht. Setze jetzt ein neues Passwort.
+out_already = Das ist schon abgemeldet.
+skips = {browser}, ohne Frage nach dem 2FA-Code
+game_window = das Anmeldefenster des Spiels
+launcher = der LibreTRV Launcher
+account_in_launcher = die Kontoseite im LibreTRV Launcher
+kept_launcher = der LibreTRV Launcher, der angemeldet bleibt
+the_game = das Spiel
+a_browser = ein Browser
+a_browser_on = ein Browser unter {system}
+browser_on = {browser} unter {system}
+
+[passkeys]
+title = Passkeys
+example = Mein Handy
+name_for_it = Name dafür
+name = Name
+added = Hinzugefügt
+name_hint = Damit du ihn in dieser Liste wiedererkennst.
+remove = Einen Passkey entfernen
+add = Passkey hinzufügen
+most = Du hast so viele Passkeys, wie ein Konto haben darf.
+remove_it = Entfernen
+passkey = Passkey
+about = Ein Passkey meldet dich auf dieser Website mit Fingerabdruck, Gesicht oder Handy an, ohne Passwort und 2FA-Code. Das Spiel fragt weiter nach deinem Passwort.
+needs_javascript = Schalte JavaScript für diese Seite ein: Ein Passkey braucht es.
+make_your = Erstelle deinen Passkey
+where = Dein Browser fragt, wo er ihn speichern soll.
+back = Zurück zu deinem Konto
+make = Passkey erstellen
+page_make = <!--server-->: Passkey erstellen
+page_sign_in = <!--server-->: mit einem Passkey anmelden
+asks = Dein Browser fragt nach einem, den du auf deiner Kontoseite hinzugefügt hast.
+use_password = Mein Passwort benutzen
+use = Passkey benutzen
+not_known = Dieser Passkey hat dich nicht angemeldet. Benutze dein Passwort oder versuche es noch einmal.
+name_too_long = Nimm einen Namen mit höchstens {most} Zeichen.
+have_most = Du hast schon {most} Passkeys; entferne zuerst einen.
+none_made = Dein Browser hat keinen Passkey erstellt; beginne neu.
+none_usable = Dein Browser hat keinen Passkey erstellt, den diese Website nutzen kann; beginne neu.
+in_use = Dieser Passkey wird schon benutzt.
+too_many = Du hast zu viele Passkeys; entferne zuerst einen.
+password_changed = Dein Passwort hat sich geändert; beginne neu.
+gone = Diesen Passkey gibt es nicht mehr.
+too_many_tries = Zu viele Versuche von dieser Adresse; warte eine Minute und versuche es noch einmal.
+have_it = Dieses Gerät hat schon einen Passkey für dein Konto.
+again = Dein Browser hat keinen Passkey geliefert. Du kannst es noch einmal versuchen.
+cannot = Dieser Browser kann keine Passkeys. Benutze dein Passwort.
+
+[email]
+title = E-Mail
+yours = Deine Adresse ist {email}. Nur der Admin sieht sie.
+none = Dein Konto hat noch keine Adresse. Nur der Admin wird sie sehen.
+on_its_way = Ein Code ist unterwegs an {to}. Gib ihn hier ein, um diese Adresse zu nutzen.
+use = Diese Adresse nutzen
+new = Neue Adresse
+new_hint = Wir senden einen Code dorthin, um zu prüfen, dass sie dir gehört.
+change = Adresse ändern
+add = Adresse hinzufügen
+
+[privacy]
+title = Privatsphäre
+maps = Zeig mich auf öffentlichen Karten: Ein Admin oder Eventleiter kann einen Link zur Live-Karte einer Welt erstellen, und wer so einen Link hat, sieht meinen Namen im Spiel und wo ich in dieser Welt bin
+others_see = Was andere außerhalb des Spiels sehen
+profile_is = Dein Profil ist dein Name im Spiel, deine Kontonummer, Klassen, Beherrschung, Machtrang, Abzeichen, Titel und Klub. Die Bestenlisten im Spiel zeigen dich immer.
+anyone = Jeder darf mein Profil sehen
+off_boards = Lass mich aus öffentlichen Bestenlisten weg
+
+[overlay]
+title = Stream-Overlay
+none = Du hast zurzeit kein Stream-Overlay.
+tick_one = Kreuze mindestens eine Sache an, die das Overlay zeigen soll.
+needs_name = Ein Overlay braucht einen Namen im Spiel und ein Konto, das nicht gesperrt ist.
+show_link = Link zeigen. Lass das hier zu, während du streamst.
+link = Der Link deines Overlays
+obs = Füge ihn in OBS als Browserquelle hinzu, 400 breit und 600 hoch.
+new_link = Neuen Link erstellen
+end = Overlay beenden
+both_end = Beides beendet den Link, den du jetzt hast.
+about = Eine durchsichtige Seite für OBS, die zeigt, was du hier ankreuzt. Das sieht auch jeder, der den Link hat, selbst wenn dein Profil privat ist, und deine seltenen Funde verraten, wann du gespielt hast.
+what = Was es zeigt
+my_mastery = Mein Beherrschungslevel
+my_rank = Mein höchster Machtrang
+my_drops = Meine seltenen Funde der letzten 6 Stunden
+timers = Wann die Herausforderung, die Wettkämpfe und die Resets kommen
+text_colour = Textfarbe
+light = Hell
+dark = Dunkel
+text_size = Textgröße
+small = Klein
+medium = Mittel
+large = Groß
+make = Mein Overlay erstellen
+page = Stream-Overlay
+mastery = Beherrschung
+power_rank = Machtrang
+drops = Seltene Funde
+minutes_ago = vor {minutes} min
+hours_ago = vor {hours} h
+days_left = {days} T {hours} h
+hours_left = {hours} h {minutes} min
+ends = {name} endet
+next_challenge = Nächste Herausforderung
+daily = Täglicher Reset
+weekly = Wöchentlicher Reset
+daily_contests = Täglicher Reset, {count} Wettkampf endet|Täglicher Reset, {count} Wettkämpfe enden
+weekly_contests = Wöchentlicher Reset, {count} Wettkampf endet|Wöchentlicher Reset, {count} Wettkämpfe enden
+
+[apps]
+title = Apps
+app = App
+may_see = Darf sehen
+allowed = Erlaubt
+last_used = Zuletzt benutzt
+withdraw_one = {app} den Zugriff entziehen
+withdraw = Entziehen
+not_yet = Noch nicht
+none = Keine App darf deine Daten lesen.
+about = Du lässt diese Apps deine Daten lesen. Eine App ohne Zugriff kann nichts mehr lesen.
+make_your_own = Eigene App erstellen
+
+[history]
+title = Sicherheitsverlauf
+banned_until = Du wurdest bis zum {until} gesperrt.
+banned = Du wurdest ohne festes Ende gesperrt.
+muted_until = Du wurdest bis zum {until} stummgeschaltet.
+muted = Du wurdest ohne festes Ende stummgeschaltet.
+trade_blocked_until = Dir wurde bis zum {until} das Handeln gesperrt.
+trade_blocked = Dir wurde ohne festes Ende das Handeln gesperrt.
+made = Dein Konto wurde erstellt.
+made_waiting = Dein Konto wurde erstellt und wartete auf den Admin.
+new_device = Ein neues Gerät hat sich angemeldet: {device}.
+browser_out = Ein Browser wurde abgemeldet.
+launcher_out = Ein Launcher wurde abgemeldet.
+game_out = Ein Spiel wurde abgemeldet.
+all_out = Alles wurde abgemeldet.
+disowned = Du hast gesagt, dass eine Anmeldung nicht von dir war, und alle wurden abgemeldet.
+password_link = Dein Passwort wurde über einen Link aus einer E-Mail geändert.
+password_code = Dein Passwort wurde mit einem Code von einem Admin geändert.
+password_page = Dein Passwort wurde auf der Kontoseite geändert.
+email_back = Deine E-Mail-Adresse von vor dieser Anmeldung wurde wieder eingesetzt.
+email_removed = Deine E-Mail-Adresse wurde entfernt; die davor gehört jetzt zu einem anderen Konto.
+email_changed = Deine E-Mail-Adresse wurde geändert.
+twofa_app = 2FA wurde mit einer Authenticator-App eingeschaltet.
+twofa_email = 2FA wurde mit Codes per E-Mail eingeschaltet.
+trusted = Neues Gerät, das 30 Tage lang nicht nach dem 2FA-Code gefragt wird: {device}.
+untrusted = Ein Browser wird wieder nach dem 2FA-Code gefragt.
+codes = Neue Wiederherstellungscodes wurden erstellt.
+no_codes = Wiederherstellungscodes, die nach dieser Anmeldung erstellt wurden, gelten nicht mehr.
+twofa_off = 2FA wurde ausgeschaltet.
+passkey_added = Du hast den Passkey {name} hinzugefügt.
+passkey_removed = Du hast den Passkey {name} entfernt.
+passkeys_ended = Deine Passkeys wurden mit deinem alten Passwort beendet.
+app_allowed = Du hast {app} erlaubt, deine Daten zu lesen.
+app_withdrawn = Du hast {app} den Zugriff entzogen.
+last_year = Was im letzten Jahr mit deinem Konto geschehen ist.
+when = Wann
+nothing = Mit deinem Konto ist noch nichts geschehen.
+
+[data]
+title = Deine Daten
+about = Lade deine Charaktere, Gegenstände, Währung, Klubs und Anmeldungen als JSON-Datei herunter, ohne Freunde, Handel und Moderationseinträge.
+download = Deine Daten herunterladen
+
+[delete]
+title = Konto löschen
+once_out = Dein Konto wird {at} gelöscht, sobald du nicht im Spiel bist. Bis dahin funktioniert es wie bisher.
+keep = Mein Konto behalten
+restricted = Deine Charaktere, Gegenstände und Anmeldung werden endgültig gelöscht. Du kannst es löschen, sobald deine Einschränkungen enden.
+confirm = Gib zur Bestätigung {name} ein
+after_7_days = Deine Charaktere, Gegenstände und Anmeldung werden 7 Tage nach deinem Wunsch endgültig gelöscht. Bis dahin kannst du es dir anders überlegen.
+what_stays = Einträge zu Währung, Handel und Klubs bleiben unter deiner Kontonummer, ohne deinen Namen.
+this = Dieses Konto löschen
+
+[name]
+again = Du kannst ihn {at} wieder ändern.
+after = Andere Spieler sehen diesen Namen. Nach einer Änderung wartest du 30 Tage bis zur nächsten, und in dieser Zeit bekommt niemand sonst den alten Namen.
+seen = Andere Spieler sehen diesen Namen.
+new = Neuer Name
+hint = 3 bis 19 Buchstaben, Ziffern oder Unterstriche.
+logs_out = Das meldet dich vom Spiel ab.
+change = Namen ändern
+
+[password]
+now = Jetziges Passwort
+where = Du gibst es hier und im Anmeldefenster des Spiels ein.
+logs_out = Das meldet dich vom Spiel und von allen anderen Browsern ab und entzieht deinen Apps den Zugriff.
+change = Passwort ändern
+
+[second]
+app = Gib den Code ein, den deine Authenticator-App zeigt.
+mail = Gib den Code ein, den wir an {to} senden.
+trust = Diesen Browser 30 Tage lang nicht nach einem Code fragen
+title = Gib deinen Code ein
+no_way = Du kommst an keinen Code?
+no_way_answer = Gib stattdessen einen deiner Wiederherstellungscodes ein. Wenn du auch die nicht hast, bitte den Admin, 2FA für dein Konto auszuschalten.
+another = Mit einem anderen Konto anmelden
+page = <!--server-->: Gib deinen Code ein
+unsent = Dein Code konnte nicht gesendet werden; versuche es in einer Minute noch einmal.
+
+[recovery]
+on = 2FA ist an.
+old_ones = Deine alten Wiederherstellungscodes gelten nicht mehr.
+title = Bewahre deine Wiederherstellungscodes auf
+why = Wenn du dein Handy oder deine E-Mail verlierst, meldet dich einer von diesen statt eines Codes an. Jeder gilt einmal. Druck sie aus oder schreib sie auf: Diese Seite zeigt sie nur jetzt.
+kept = Ich habe sie aufbewahrt
+page = <!--server-->: Wiederherstellungscodes
+
+[newsmail]
+title = Neuigkeiten per E-Mail
+mail_me = Sendet mir Neuigkeiten über diesen Server per E-Mail
+ends = Jede E-Mail hat einen Link, mit dem du sie abbestellst.
+stopped = Du bekommst keine Neuigkeiten mehr per E-Mail. Du kannst sie auf deiner Kontoseite wieder einschalten.
+agreed = Du hast auf deiner Kontoseite Neuigkeiten per E-Mail zugestimmt.
+stop = Keine Neuigkeiten mehr senden
+page = <!--server-->: Neuigkeiten per E-Mail
+
+[consent]
+it_may_see = Sie darf sehen
+sign_in = Bei {app} anmelden?
+wants_sign_in = {app} möchte dich anmelden
+learns = Sie erfährt, wer du bist: deinen Namen im Spiel und deine Kontonummer.
+share = Deine Daten teilen?
+asks = {app} möchte deine Daten sehen
+its_page = Ihre Seite ist <a href="{page}" rel="noreferrer">{page}</a>.
+verified = Geprüft: Die Admins dieses Servers wissen, wer diese App macht.
+back_to = Du kommst zurück zu {site}.
+only_if_you_sign_in = Mach nur weiter, wenn du das gerade eben selbst begonnen hast und dein Gerät den Code {code} zeigt. Wenn dir jemand den Code oder einen Link geschickt hat, lehne ab: Er wäre dann als du angemeldet.
+only_if_you_data = Mach nur weiter, wenn du das gerade eben selbst begonnen hast und dein Gerät den Code {code} zeigt. Wenn dir jemand den Code oder einen Link geschickt hat, lehne ab: Er würde deine Daten sehen.
+at_your_device = Danach geht es auf deinem Gerät weiter.
+never_sees = Sie sieht nie deinen Anmeldenamen, deine E-Mail-Adresse oder dein Passwort und kann nichts ändern. Du kannst ihr den Zugriff jederzeit auf deiner Kontoseite entziehen.
+allow = Erlauben
+refuse = Ablehnen
+signed_in_as = Du bist als {name} angemeldet.
+page_sign_in = <!--server-->: bei {app} anmelden?
+page_share = <!--server-->: deine Daten teilen?
+nothing_shared = Es wurde nichts geteilt. Geh zurück zur App und versuche es noch einmal, oder sag es ihrem Entwickler.
+page_wrong = <!--server-->: Diese App kann nicht fragen
+tick = Kreuze an, was die App sehen darf, oder lehne ab.
+twice = Die Anfrage der App enthielt einen Teil doppelt.
+unknown_app = Dieser Server kennt die App nicht, die dich geschickt hat.
+wrong_address = Die App möchte dich an eine Adresse zurückschicken, die sie nicht angemeldet hat, deshalb geht es hier nicht weiter.
+
+[device]
+title = Gib den Code ein
+shows = Eine App auf einem anderen Gerät zeigt einen Code aus 8 Buchstaben.
+only = Gib nur den Code einer App ein, die du selbst gestartet hast.
+page = <!--server-->: Gerät verbinden
+connect = Gerät verbinden
+allowed = {app} darf sehen, was du angekreuzt hast. Mach auf deinem Gerät weiter.
+refused = {app} sieht nichts.
+too_many = Zu viele Codes, die nicht funktionieren. Warte 15 Minuten und versuche es noch einmal.
+wrong = Dieser Code funktioniert nicht. Prüfe ihn auf deinem Gerät oder beginne dort neu.
+gone = Dieser Code gilt nicht mehr. Beginne auf deinem Gerät neu.
+
+[api]
+lead = Daten von {server}, als JSON.
+sign_in_with = Anmelden mit {name}
+for_everyone = Für alle
+no_key = Diese antworten auf ein GET mit JSON und brauchen keinen Schlüssel.
+address = Adresse
+gives = Was sie liefert
+what = Was
+scope = Scope
+with_consent = Mit Erlaubnis eines Spielers
+no_browser = Auf einem Gerät ohne Browser
+limits = Grenzen und Fehler
+try_it = Ausprobieren
+pick = Wähle eine Adresse, die jeder lesen darf, frage sie von dieser Seite aus ab und übernimm dieselbe Anfrage in dein Programm.
+send = Senden
+the_answer = Die Antwort
+in_program = In deinem Programm
+optional = {name} (freiwillig)
+asking = Wird abgefragt.
+good = Die Antwort ist {status}.
+refused = Die Antwort ist {status}, eine Ablehnung.
+wait = Warte {count} Sekunde.|Warte {count} Sekunden.
+cut = Der Rest wird nicht gezeigt.
+none = Es kam keine Antwort. Prüfe deine Verbindung und versuche es noch einmal.
+
+[refused]
+signin = Du bist nicht angemeldet.
+signup = Dein Konto wurde nicht erstellt.
+proof = Dein Konto ist noch nicht erstellt.
+code = Deine Zugangsdaten wurden nicht gesetzt.
+name = Dein Name wurde nicht geändert.
+password = Dein Passwort wurde nicht geändert.
+email = Deine E-Mail-Adresse wurde nicht geändert.
+delete = Dein Konto wurde nicht gelöscht.
+second = Du bist noch nicht angemeldet.
+twofa_on = 2FA wurde nicht eingeschaltet.
+recovery = Deine Wiederherstellungscodes wurden nicht geändert.
+twofa_off = 2FA wurde nicht ausgeschaltet.
+appeal = Dein Einspruch wurde nicht gesendet.
+redeem = Der Code wurde nicht eingelöst.
+passkey = Dein Passkey wurde nicht hinzugefügt.
+passkey_off = Dein Passkey wurde nicht entfernt.
+app = Deine Anfrage wurde nicht gesendet.
+forgot = Es wurde keine E-Mail angefordert.
+see_why = Grund ansehen
+
+[wrong]
+not_found = Seite nicht gefunden
+page_not_found = <!--server-->: Seite nicht gefunden
+not_allowed = Nicht erlaubt
+page_not_allowed = <!--server-->: nicht erlaubt
+failed = Etwas ist schiefgegangen
+page_failed = <!--server-->: Etwas ist schiefgegangen
+did_not_work = Das hat nicht geklappt
+page_did_not_work = <!--server-->: Das hat nicht geklappt
+no_page = Unter dieser Adresse gibt es keine Seite.
+other_site = Dieses Formular kam von einer anderen Website.
+blocked = Diese Adresse ist gesperrt.
+too_many_requests = Zu viele Anfragen; warte eine Minute.
+page_off = Dieser Server zeigt diese Seite nicht.
+overlay_gone = Dieser Overlay-Link gilt nicht mehr.
+map_gone = Dieser Kartenlink gilt nicht mehr.
+busy = Der Server ist beschäftigt; versuche es bald noch einmal.
+page_number = Die Seite ist eine Zahl ab 1.
+period = Der Zeitraum ist current oder last.
+never_resets = Diese Bestenliste beginnt nie neu.
+no_leaderboard = Diese Bestenliste gibt es nicht.
+no_item = Diesen Gegenstand gibt es nicht.
+no_club = Diesen Klub gibt es nicht.
+no_post = Diesen Beitrag gibt es nicht.
+no_player = Kein Spieler mit öffentlichem Profil heißt so.
+no_contest = So ein Wettkampf ist zuletzt nicht zu Ende gegangen.
+no_round = Diese Runde gibt es nicht.
+no_feed = Dieser Server hat keinen Feed, weil er seine eigene Adresse nicht kennt.
+address_https = Eine Adresse muss mit https:// beginnen.
+address_spaces = Eine Adresse hat keine Leerzeichen oder Anführungszeichen.
+address_long = Diese Adresse ist zu lang.
+redirect_spaces = Eine Rücksprungadresse hat keine Leerzeichen, Anführungszeichen, '*' oder '#'.
+redirect_start = Eine Rücksprungadresse beginnt mit https://, mit http:// auf localhost oder 127.0.0.1, oder mit einem eigenen Schema der App wie org.example.app:/.
+not_taken = Das nimmt der Server nicht an. Geh zurück und versuche es noch einmal.
+
+[rank]
+invited = eingeladen
+initiate = Eingeweihter
+member = Mitglied
+captain = Kapitän
+enforcer = Kadi
+officer = Offizier
+vp = Vize
+president = Präsident
+none = kein Rang
+
+[sanction]
+ban = Vom Spiel gesperrt
+trade = Kein Handel
+kick = Abgemeldet
+mute = Kein Chat
+local = Kein lokaler Chat
+world = Kein Weltchat
+global = Kein allgemeiner Chat
+club = Kein Klubchat
+whisper = Kein Flüstern
+
+[scopes]
+openid = Wer du bist: dein Name im Spiel und deine Kontonummer
+profile = Dein Name im Spiel, deine Kontonummer, Klassen und Level, und wann du dazugekommen bist und dich zuletzt angemeldet hast
+inventory = Die Gegenstände in deinen Taschen und Truhen und was du trägst
+currencies = Deine Credits und Cubits
+playtime = Wie lange du gespielt hast
+claims = Die Geschenke im Fenster „Forderungen“
+collections = Deine Sammlungen, Rezepte, Abzeichen und Titel
+stats = Deine Spielzähler, etwa geschmiedete Gegenstände
+clubs = Deine Klubs und dein Rang in jedem
+items = Die Gegenstände, die du hast, jeweils mit Seltenheit, Level und Werten
+friends = Die Namen deiner Freunde und seit wann ihr befreundet seid
+trades = Deine letzten 100 Tauschgeschäfte: mit wem, und was jeder von euch gegeben hat
+listings = Was du auf dem Marktplatz anbietest, zu welchem Preis und wofür es verkauft wurde
+
+[bans]
+your_appeals = Deine Einsprüche
+title = Deine Sperre
+no_end = Kein festes Ende
+no_reason = Die Admins haben keinen Grund genannt
+reason = Grund
+since = Seit
+until = Bis
+hint = Die Admins lesen ihn und antworten hier. Du kannst einen senden, mit höchstens {most} Zeichen.
+send = Einspruch senden
+your_appeal_of = Dein Einspruch, {at}
+your_appeal = Dein Einspruch
+lifted = Die Sperre wurde aufgehoben.
+kept = Die Sperre bleibt.
+reply = Antwort, {at}
+no_reply = Die Admins haben noch nicht geantwortet.
+too_many = Zu viele Einsprüche von dieser Adresse; versuche es in einer Stunde noch einmal.
+over = Diese Sperre ist vorbei, oder du hast schon einen Einspruch gesendet.
+write = Schreib 1 bis {most} Zeichen.
+
+[developer]
+page = <!--server-->: Entwickler
+title = Entwickler
+your_apps = Deine Apps
+cannot_ask = Apps können diesen Server zurzeit nicht lesen, deshalb kannst du keine beantragen.
+ask = Eine App beantragen
+what = Was eine App lesen kann
+on_verified = An, von den Admins geprüft
+on = An
+off = Von den Admins ausgeschaltet
+secret_hint = Ein neues Geheimnis wird einmal gezeigt. Das alte gilt dann nicht mehr, und die Spieler müssen die App neu erlauben.
+new_secret_for = Neues Geheimnis für {app}
+new_secret = Neues Geheimnis
+no_secret = Sie hat kein Geheimnis, weil sie auf den Geräten der Spieler läuft.
+state = Status
+may_ask_for = Darf fragen nach
+players = Spieler
+not_answered = Die Admins haben noch nicht geantwortet.
+approved = Die Admins haben zugestimmt.
+refused = Die Admins haben abgelehnt.
+last = Dein letzter Antrag
+asked_for = {app}, beantragt {at}.
+name = Name
+name_hint = Spieler sehen ihn.
+about = Wofür sie da ist
+about_hint = Ein Satz. Spieler sehen ihn.
+homepage = Ihre Seite (freiwillig)
+homepage_hint = Beginnt mit https://.
+redirects = Wohin die Spieler zurückkommen
+redirects_hint = Die redirect_uri der App, buchstabengenau. Bis zu {most}, eine pro Zeile.
+ask_about = Eine App kann lesen, was ein Spieler ihr erlaubt. Die Admins sehen sich jeden Antrag an.
+scopes = Wonach sie die Spieler fragt, so wie sie es lesen
+public = Sie läuft auf den Geräten der Spieler oder in ihren Browsern und kann deshalb kein Geheimnis bewahren
+send = Antrag senden
+secret_of = Das neue Geheimnis von {app}
+copy_now = Kopiere es jetzt: Diese Seite zeigt es nur einmal. Bewahre es auf deinem Server auf, nicht im Code der App.
+copied = Ich habe es kopiert
+sign_in = Melde dich zuerst an und öffne dann die Entwicklerseite noch einmal.
+off_now = Apps können diesen Server zurzeit nicht lesen.
+write_line = Schreib 1 bis {most} Zeichen in eine Zeile.
+write_addresses = Schreib 1 bis {most} Adressen.
+tick_one = Kreuze mindestens eines an.
+too_many = Zu viele Anträge von dieser Adresse; versuche es in einer Stunde noch einmal.
+waiting = Dein letzter Antrag wartet noch auf eine Antwort.
+today = Du hast heute zu viele Apps beantragt; versuche es morgen noch einmal.
+not_now = Dein Konto kann sich zurzeit nicht im Spiel anmelden, deshalb kann es nichts beantragen.
+not_yours = Diese App gehört dir nicht.
+
+[disown]
+title = Das war ich nicht
+about = Das meldet alle von deinem Konto ab, entzieht deinen Apps den Zugriff, stellt E-Mail-Adresse und 2FA von vor dieser Anmeldung wieder her und fragt dich nach einem neuen Passwort.
+out = Alle abmelden
+page = <!--server-->: Das war ich nicht
+unknown = Eine Anmeldung, die du nicht kennst
+
+[done]
+name = Dein Name im Spiel ist geändert.
+password = Dein Passwort ist geändert, und das Spiel, deine anderen Browser und deine Apps sind abgemeldet.
+email_sent = Ein Code ist unterwegs an die neue Adresse.
+email = Deine E-Mail-Adresse ist geändert.
+everywhere = Das Spiel, deine anderen Browser und deine Apps sind abgemeldet.
+twofa_off = 2FA ist aus. Dein Passwort allein meldet dich an.
+redeemed = Code eingelöst. Das Geschenk wartet im Spiel im Fenster „Forderungen“.
+invite_link = Dein neuer Link ist fertig.
+overlay = Dein Stream-Overlay ist gespeichert.
+overlay_link = Dein Stream-Overlay hat einen neuen Link. Der alte gilt nicht mehr.
+overlay_end = Dein Stream-Overlay ist beendet.
+appeal = Dein Einspruch ist gesendet.
+news_mail = Du bekommst ab jetzt Neuigkeiten per E-Mail.
+no_news_mail = Du bekommst keine Neuigkeiten per E-Mail.
+privacy = Was andere von dir sehen, ist gespeichert.
+device = Dieses Gerät ist abgemeldet.
+untrusted = Dieser Browser wird wieder nach einem Code gefragt.
+passkey = Dein Passkey ist fertig. Er meldet dich auf dieser Website an.
+passkey_off = Dieser Passkey ist entfernt. Lösche ihn auch auf deinem Gerät.
+withdrawn = Diese App kann deine Daten nicht mehr lesen.
+signed_out = Du bist abgemeldet.
+delete_asked = Dein Konto wird in 7 Tagen gelöscht. Du kannst es dir hier noch anders überlegen.
+kept = Dein Konto bleibt.
+made = Dein Konto ist erstellt. Melde dich im Spiel mit Anmeldename und Passwort an, nicht mit deinem Namen im Spiel.
+waiting = Dein Konto ist erstellt und wartet auf die Zustimmung des Admins; melde dich danach im Spiel mit Anmeldename und Passwort an, nicht mit deinem Namen im Spiel.
+reset = Dein neues Passwort ist gesetzt. Melde dich damit an.
+set = Deine Zugangsdaten sind gesetzt. Melde dich damit im Fenster des Spiels an.
+
+[places]
+world = einer Welt
+hub = dem Weltenkreuz
+adventure = einer Abenteuerwelt
+cornerstone = einem Grundstein
+tower = dem Schattenturm
+sky_realm = dem Himmelsgefilde
+coin_game = einem Münzspiel
+geode_hub = der Geode-Zentrale
+geode_cave = einer Geode-Höhle
+tutorial = dem Tutorial
+delve = einem Grottentauchgang
+club_world = einer Klubwelt
+club_world_of = der Klubwelt von {club}
+
+[why]
+turned_off = Dieses Konto ist ausgeschaltet; frag deinen Admin.
+wrong_password = Das ist nicht dein Passwort, oder die Anmeldung ist nach zu vielen Versuchen 15 Minuten gesperrt.
+finish_in_the_game = Schließe zuerst die Registrierung im Spiel ab und melde dich dann hier an.
+no_match = Anmeldename und Passwort passen nicht zusammen, oder die Anmeldung ist nach zu vielen Versuchen 15 Minuten gesperrt.
+too_many_passwords = Zu viele falsche Passwörter von dieser Adresse; warte eine Minute und versuche es noch einmal.
+server_failed = Beim Server ist etwas schiefgegangen; versuche es später noch einmal.
+signed_out = Du wurdest abgemeldet; melde dich wieder an.
+out_of_date = Diese Seite war veraltet, und nichts wurde geändert; versuche es noch einmal.
+switched_off = Das ist auf diesem Server ausgeschaltet.
+nothing_here = Hier ist nichts.
+no_mail_now = Diese Website kann zurzeit keine E-Mails senden; versuche es später noch einmal.
+your_address_already = Das ist schon deine Adresse.
+too_many_addresses = Zu viele Adressen warten auf einen Code; versuche es später noch einmal.
+mail_not_sent = Die E-Mail mit deinem Code konnte nicht gesendet werden; versuche es später noch einmal.
+too_many_codes_ask = Zu viele falsche Codes; fordere einen neuen an.
+not_the_code = Das ist nicht der Code aus der E-Mail.
+code_gone_ask = Dieser Code gilt nicht mehr; fordere einen neuen an.
+address_taken = Ein anderes Konto hat diese E-Mail-Adresse.
+name_yours_or_taken = Dieser Name gehört schon dir oder einem anderen Spieler.
+restricted = Du kannst dein Konto nicht löschen, solange es eingeschränkt ist.
+code_on_its_way = Ein Code ist unterwegs.
+type_exactly = Gib {name} genau so ein, wie es da steht.
+too_many_sign_ups = Zu viele Registrierungen von dieser Adresse; versuche es in einer Stunde noch einmal.
+sign_up_off = Die Registrierung ist aus: auth.mode ist glyph.
+sign_ups_closed = Die Registrierung auf dieser Website ist geschlossen.
+too_many_people = Gerade registrieren sich zu viele Leute; versuche es später noch einmal.
+new_code = Ein neuer Code ist unterwegs; der alte gilt nicht mehr.
+too_many_codes_sign_up = Zu viele falsche Codes; registriere dich noch einmal.
+code_gone_sign_up = Dieser Code gilt nicht mehr; registriere dich noch einmal.
+tries_left = Das ist nicht der Code aus der E-Mail; du hast noch {count} Versuch.|Das ist nicht der Code aus der E-Mail; du hast noch {count} Versuche.
+code_too_soon = Warte eine Minute, bevor du einen neuen Code anforderst.
+no_more_codes = Für diese Registrierung werden keine Codes mehr gesendet; benutze den letzten.
+no_mail_ask_admin = Diese Website kann zurzeit keine E-Mails senden; bitte deinen Admin um einen Zurücksetzungscode.
+link_gone = Dieser Link gilt nicht mehr; fordere eine neue E-Mail an.
+too_many_mails = Von dieser Adresse wurden zu viele E-Mails angefordert; versuche es in einer Stunde noch einmal.
+no_login_or_address = Das ist weder ein Anmeldename noch eine E-Mail-Adresse.
+took_too_long_start = Das hat zu lange gedauert; beginne neu.
+took_too_long_try = Das hat zu lange gedauert; versuche es noch einmal.
+address_sent_many = Dieser Adresse wurde gerade eben ein Code gesendet, oder heute schon viele; versuche es später noch einmal.
+code_wrong = Dieser Code stimmt nicht.
+too_many_codes = Zu viele falsche Codes; versuche es in einer Stunde noch einmal.
+many_codes_mailed = Dir wurden schon viele Codes gesendet; versuche es später noch einmal.
+not_human = Die Prüfung, ob du ein Mensch bist, ist nicht gelungen; versuche es noch einmal.
+human_check_down = Die Prüfung, ob du ein Mensch bist, antwortet gerade nicht; versuche es später noch einmal.
+name_short = Dieser Name ist zu kurz; nimm mindestens 3 Zeichen.
+name_long = Dieser Name ist zu lang; nimm höchstens 19 Zeichen.
+name_letters = Nimm nur Buchstaben, Ziffern und Unterstriche.
+name_taken = Ein anderer Spieler hat diesen Namen; wähle einen anderen.
+name_too_soon = Du hast deinen Namen vor weniger als 30 Tagen geändert.
+name_not_allowed = Dieser Name ist nicht erlaubt; wähle einen anderen.
+login_name = Ein Anmeldename hat 3 bis 24 Buchstaben, Ziffern, '_', '-' oder '.' und beginnt mit einem Buchstaben oder einer Ziffer.
+password = Ein Passwort hat 8 bis 128 Zeichen.
+common_password = Dieses Passwort ist zu verbreitet; wähle ein anderes.
+known_password = Dieses Passwort ist deinem Namen, deiner Adresse oder dem Namen dieses Servers zu ähnlich.
+passwords_differ = Die beiden Passwörter sind verschieden.
+no_email = Das ist keine E-Mail-Adresse.
+code_form = Dieser Code ist nicht gültig.
+login_name_taken = Der Anmeldename ist vergeben.
+invite_needed = Für die Registrierung brauchst du einen Einladungscode.
+code_refused = Der Code ist nicht gültig.
+lapsed = Die Registrierung wurde nicht rechtzeitig abgeschlossen.
+code_redeemed = Dieses Konto hat den Code schon eingelöst.
+
+[mail]
+link_line = {words}:
+address_taken_title = Ein anderes Konto hat diese Adresse
+new_address_title = Bestätige deine neue Adresse
+address_taken = Jemand, vielleicht du, wollte diese Adresse für ein anderes Konto bei {place} benutzen. Ein Konto hat sie schon, deshalb ändert sich nichts.
+new_address = Gib diesen Code auf deiner Kontoseite bei {place} ein, um diese Adresse für dein Konto zu benutzen.
+ignore = Wenn du das nicht warst, ignoriere diese E-Mail.
+have_one_title = Du hast schon ein Konto
+have_one = Jemand, vielleicht du, wollte mit dieser Adresse ein neues Konto bei {place}. Ein Konto hat sie schon, deshalb wird kein neues erstellt.
+have_one_by_mail = Wenn du deinen Anmeldenamen oder dein Passwort vergessen hast, benutze „Ich habe meinen Anmeldenamen oder mein Passwort vergessen“ auf der Seite, auf der du dich anmeldest.
+have_one_by_admin = Wenn du dein Passwort vergessen hast, bitte den Admin um einen Zurücksetzungscode.
+finish_title = Schließe dein Konto ab
+finish = Gib diesen Code auf der Seite bei {place} ein, auf der du ein Konto wolltest.
+finish_ignore = Wenn du das nicht warst, ignoriere diese E-Mail: Ohne den Code wird kein Konto erstellt.
+sign_in_title = Anmelden
+sign_in = Gib diesen Code dort ein, wo du danach gefragt wurdest.
+sign_in_ignore = Wenn du das nicht warst, kennt jemand dein Passwort: Ändere es.
+code_subject = {name}: Dein Code ist {code}
+your_code = Dein Code ist {code}
+code_lasts = Er gilt 15 Minuten. Gib ihn nie jemandem, der danach fragt.
+stop = Keine solchen E-Mails mehr bekommen
+button = Wenn der Knopf nichts tut, kopiere diese Adresse in deinen Browser:
+foot_at = Gesendet von {name} ({host}), einem inoffiziellen privaten Server für Trove. Antworten an diese Adresse liest niemand.
+foot = Gesendet von {name}, einem inoffiziellen privaten Server für Trove. Antworten an diese Adresse liest niemand.
+why_news = Du bekommst diese E-Mail, weil du auf der Kontoseite Neuigkeiten per E-Mail zugestimmt hast.
+to_one = Die Admins haben das nur dir geschrieben.
+change_it = Wenn du das nicht warst, ändere jetzt dein Passwort und sag es dem Admin.
+when = Wann: {at}.
+appeal_lifted = Die Admins haben auf deinen Einspruch bei {place} geantwortet. Die Sperre ist aufgehoben, und du kannst wieder spielen.
+appeal_stays = Die Admins haben auf deinen Einspruch bei {place} geantwortet. Die Sperre bleibt.
+appeal_title = Die Antwort auf deinen Einspruch
+appeal_page = Du kannst sie auch auf der Kontoseite lesen.
+back_title = Melde dich wieder an
+back = Dein Anmeldename bei {place} ist {name}.
+back_link = Auch das Passwort vergessen? Mit diesem Link setzt du ein neues. Er gilt einmal, 30 Minuten lang.
+back_button = Neues Passwort setzen
+back_ignore = Wenn du das nicht warst, ignoriere diese E-Mail: Ohne den Link ändert sich nichts.
+device_title = Ein neues Gerät hat sich angemeldet
+device = Jemand hat sich bei deinem Konto bei {place} mit einem Gerät angemeldet, das wir noch nicht kennen: {device}.
+device_link = Wenn du das nicht warst: Der Link unten meldet alle ab, macht rückgängig, was sie geändert haben, und fragt dich nach einem neuen Passwort. Er gilt 7 Tage.
+device_ignore = Wenn du das warst, brauchst du nichts zu tun.
+device_button = Das war ich nicht
+
+[look]
+follows = Folgt Jahreszeit und Events
+plain = Schlicht
+theme = Thema
+use = Übernehmen
+about = Ein inoffizieller privater Server für Trove am PC.
+language = Sprache
+
+[seasons]
+winter = Winter
+spring = Frühling
+summer = Sommer
+autumn = Herbst
+renewus = Erneuerungsfest
+lunar = Mondneujahr
+hearts = Heckbugs In Love
+qubeslick = Sankt Kubick
+bunfest = Hasenfest
+splendid = Splendid Summer
+sunfest = Sonnenfest
+shadowseve = Finsterfest
+turkeytopia = Truthahnutopia
+snowfest = Schneefest
+
+[open]
+news = Neuigkeiten
+goals = Ziele
+showcase = Bauwerke
+events = Events
+leaderboards = Bestenlisten
+winners = Gewinner
+players = Spieler
+clubs = Klubs
+market = Marktplatz
+status = Status
+collections = Sammlungen
+about_the_game = Über das Spiel
+skip = Zum Inhalt springen
+days_left = {count} Tag {clock}|{count} Tage {clock}
+zone = Die Zeiten sind in deiner Zeitzone, {zone}.
+no_zone = Die Zeiten sind in deiner Zeitzone.
+
+[pager]
+before = Vorige Seite
+after = Nächste Seite
+more = Mehr von dieser Liste
+page = Seite {page} von {last}
+
+[boards]
+daily = Täglich
+daily_about = Sie beginnen jeden Tag neu.
+weekly = Wöchentlich
+weekly_about = Sie beginnen jede Woche neu.
+all_time = Alle Zeiten
+all_time_about = Sie beginnen nie neu.
+lead = Wer im Spiel vorn liegt, ohne die Spieler, die nicht gezeigt werden möchten.
+none = Das Spiel führt gerade keine Bestenlisten.
+numbered = Bestenliste {number}
+today = Heute
+yesterday = Gestern
+this_week = Diese Woche
+last_week = Letzte Woche
+period = Zeitraum
+ended = Endete am {when}.
+starts_again = Beginnt neu am {when}.
+nobody = Hier hat noch niemand einen Platz.
+quickest = Die schnellsten Abschlüsse, die besten zuerst.
+best_clubs = Die Klubs mit den meisten Punkten.
+best_players = Die Spieler mit den meisten Punkten.
+all = Alle Bestenlisten
+
+[clubs]
+none = Hier gibt es keine Klubs zu zeigen.
+none_named = Kein Klub hat das in seinem Namen.
+lead = Die Klubs mit einer eigenen Welt, das höchste Level zuerst.
+name = Name des Klubs
+all = Alle Klubs
+found = Gefundene Klubs
+these_show = Diese Mitglieder zeigen ihr Profil allen.
+none_shows = Kein Mitglied zeigt sein Profil allen.
+members = Mitglieder
+message = Nachricht
+rank = Rang
+lead_one = Ein Klub im Spiel.
+
+[events]
+on_now = Jetzt an
+nothing = Gerade ist nichts los.
+coming = Demnächst
+nothing_else = In den nächsten {count} Tagen beginnt sonst nichts.|In den nächsten {count} Tagen beginnt sonst nichts.
+lead = Was jetzt und in den nächsten {count} Tagen im Spiel los ist.|Was jetzt und in den nächsten {count} Tagen im Spiel los ist.
+daily_reset = Täglicher Reset
+daily_what = Die täglichen Bestenlisten beginnen neu.
+weekly_reset = Wöchentlicher Reset
+weekly_what = Die wöchentlichen Bestenlisten beginnen neu.
+season = Saison
+event = Event
+bonus = Bonus
+merchant = Händler
+sale = Angebot
+next_reset = Nächster Reset
+in_utc = Die Zeiten sind in UTC.
+named_season = Saison: {name}
+ends = Endet {span}, am {at}
+starts = Beginnt {span}, am {at}, und endet am {end}
+no_end = Ohne festes Ende
+off = {percent} % Rabatt.
+
+[ways]
+start = Hat jeder
+class = Klassenlevel
+crafting = Handwerk
+store = Shop
+merchant = Händler
+loot_box = Beutekiste
+gear = Gefundene Ausrüstung
+enemy = Gegner
+fishing = Angeln
+badge = Abzeichen
+mastery = Beherrschung
+of_gear = Ausrüstung
+in_water = in Wasser
+in_lava = in Lava
+in_chocolate = in Schokolade
+in_plasma = in Plasma
+level = Level {level}
+geode_level = Geode-Level {level}
+
+[kinds]
+recipe = Rezepte
+mount = Reittiere
+ally = Gefährten
+magrider = Magvikel
+flask = Flakons
+wings = Schwingen
+tome = Folianten
+boat = Boote
+sail = Segel
+fishing_pole = Angelruten
+fish = Fische
+emblem = Embleme
+badge = Abzeichen
+aura = Auren
+style = Stile
+costume = Kostüme
+secondary_skin = Zweitkostüme
+geode_companion = Geode-Begleiter
+memento = Andenken
+
+[collections]
+sign_in = Melde dich zuerst an und öffne dann deine Sammlungen noch einmal.
+yours = Deine Sammlungen
+lead = Was du von jeder Sammlung hast, was dir fehlt und woher es kommt. Nur du siehst diese Seite.
+all = Alle Sammlungen
+i_have = Was ich habe
+i_lack = Was mir fehlt
+collection = Sammlung
+show = Zeigen
+comes_from = Kommt aus
+all_of_them = Alle
+anywhere = Egal woher
+not_known = Nicht bekannt
+you_have_it = Hast du
+you_have = Du hast
+showing = gezeigt: {group}
+groups = Gruppen
+you_have_of = Du hast {count}.
+group_count = {count} Gruppe|{count} Gruppen
+groups_showing = {groups}, {shown}
+more = und {count} weitere|und {count} weitere
+group = Gruppe
+nothing = Dazu passt nichts.
+found = {count} gefunden|{count} gefunden
+
+[goals]
+title = Gemeinschaftsziele
+begins = Beginnt am {when}
+ends = Endet am {when}
+reached = Erreicht am {when}
+not_reached = Nicht erreicht; endete am {when}
+took_part = {count} Spieler hat mitgemacht.|{count} Spieler haben mitgemacht.
+gift_all = Wenn es erreicht ist, bekommt jeder Spieler ein Geschenk.
+gift_least = Wenn es erreicht ist, bekommt jeder Spieler, der mindestens {least} beiträgt, ein Geschenk.
+sum = {unit}: <b>{counted}</b> von {target} ({percent} %)
+now = Jetzt
+next = Demnächst
+past = Vergangen
+none = Es gibt noch kein Ziel.
+lead = Worauf alle Spieler dieses Servers gemeinsam hinarbeiten.
+
+[goal_units]
+ore = Abgebaute Erze
+shapestone = Abgebautes Formsteinerz
+formicite = Abgebautes Formiziterz
+infinium = Abgebautes Infiniumerz
+cinnabar = Abgebauter Zinnober
+primordial_flame = Abgebaute Urflammen
+glacial_shard = Abgebaute Gletscherscherben
+crystallized_cloud = Abgebaute Kristallisierte Wolken
+cave_ore = In den Geode-Höhlen abgebaute Erze
+flux = Gesammeltes Flux
+glim = Gesammeltes Glim
+blocks_destroyed = Zerstörte Blöcke
+blocks_placed = Gesetzte Blöcke
+enemies = Besiegte Gegner
+invaders = Besiegte Invasoren
+world_bosses = Besiegte Weltbosse
+quests = Abgeschlossene Dungeons und Verstecke
+delves = Abgeschlossene Etagen beim Grottentauchen
+five_star = Abgeschlossene Fünf-Sterne-Dungeons
+titans = Besiegte Schattentitanen
+adventures = Abgeschlossene Abenteuer
+challenge_levels = Erreichte Herausforderungsstufen
+club_xp = Verdiente Kluberfahrung
+fish = Gefangene Fische
+boxes = Geöffnete Kisten
+deconstructed = Mit dem Beutekollektor zerlegte Gegenstände
+composted = Kompostierte Gegenstände
+harvests = Geerntete Pflanzen
+watered = Gegossene Pflanzen
+forged = Ausrüstungsaufwertungen
+gem_upgrades = Versuchte Juwelenaufwertungen
+eggs = Gefundene Begleitereier
+reliquaries = Aufgeladene Reliquiare
+pinatas = Geworfene Pinatas
+somber_souls = Gesammelte Finstere Seelen
+golden_souls = Gesammelte Goldene Seelen
+pvp_matches = Gespielte PvP-Kämpfe
+pvp_kills = Im PvP besiegte Gegner
+
+[news]
+none = Es wurde noch nichts veröffentlicht.
+follow = Neuigkeiten in einem Feedreader verfolgen (RSS)
+lead = Neuigkeiten und Patchnotes dieses Servers.
+changed = Geändert am {when}.
+all = Alle Neuigkeiten
+patch_notes_of = Patchnotes, {at}
+news_of = Neuigkeiten, {at}
+feed = {server}: Neuigkeiten
+
+[market]
+per_piece = Die Preise gelten für ein Stück.
+nothing = Gerade wird nichts angeboten.
+nothing_named = Kein Angebot hat das im Namen.
+lead = Was Spieler gerade auf dem Marktplatz für Gegenstände verlangen.
+item_name = Name des Gegenstands
+all = Alle Gegenstände
+found = Gefundene Gegenstände
+nobody = Das verkauft gerade niemand.
+before = Früher
+none_kept = Es sind noch keine früheren Preise gespeichert.
+lead_one = Was Spieler auf dem Marktplatz dafür verlangen.
+now = Jetzt
+before_in = Früher, in {currency}
+each_day = Jeden Tag zeigen
+most_at_once = Die meisten gleichzeitigen Angebote und die Preise für ein Stück.
+for_sale = Im Angebot
+lowest = Niedrigster
+average = Durchschnitt
+item = Gegenstand
+currency = Währung
+listings = Angebote
+day = Tag
+day_price = {day}: {price} {currency}
+chart = Der niedrigste Stückpreis pro Tag, von {low} bis {high} {currency}
+chart_says = Der niedrigste Preis war {first} {currency} am {first_day} und {last} {currency} am {last_day}.
+under = Unter {price}
+
+[players]
+needs_three = Für die Suche brauchst du mindestens die ersten 3 Buchstaben eines Namens.
+none = Kein Spieler mit öffentlichem Profil hat einen Namen, der so beginnt.
+found = Gefundene Spieler
+lead = Finde einen Spieler, der sein Profil allen zeigt.
+hint = Mindestens die ersten 3 Buchstaben.
+geode_mastery = Geode-Beherrschung
+battle_mastery = Kampfbeherrschung
+wears = Trägt den Titel
+badges = Abzeichen
+titles = Titel
+mastery = Beherrschung
+power_rank = Machtrang
+lead_one = Was dieser Spieler allen zeigt.
+no_rank = Keiner
+classes = Klassen
+class = Klasse
+paragon = Paragon
+no_place = Dieser Spieler hat hier keinen Platz in den Bestenlisten.
+leaderboard = Bestenliste
+board_today = {board}, heute
+board_this_week = {board}, diese Woche
+board_all_time = {board}, alle Zeiten
+has = Hat
+show_all = Alle {count} zeigen|Alle {count} zeigen
+
+[status]
+not_looked = Der Server hat seine Teile noch nicht geprüft.
+all_work = Alles, was geprüft werden konnte, funktioniert.
+some_down = Ein Teil funktioniert gerade nicht.|{count} Teile funktionieren gerade nicht.
+running_since = Läuft seit
+parts = Teile
+hint = Jeder Balken ist ein Tag in UTC, höchstens der letzte {count}. Der Server prüft sich alle 5 Minuten, eine kürzere Störung kann also fehlen, und E-Mail und Downloads alle 30.|Jeder Balken ist ein Tag in UTC, höchstens die letzten {count}. Der Server prüft sich alle 5 Minuten, eine kürzere Störung kann also fehlen, und E-Mail und Downloads alle 30.
+now = Jetzt
+players = Spieler im Spiel
+game = Spielserver
+sign_in = Konten und Anmeldung
+downloads = Downloads
+mail = E-Mail
+works = Funktioniert
+down = Funktioniert nicht
+unknown = Konnte nicht geprüft werden
+since = {state}, zuletzt geändert {when}
+day = {day}: funktionierte {share} % der Zeit
+worked = Funktionierte {share} % der Zeit an {count} Tag.|Funktionierte {share} % der Zeit an {count} Tagen.
+
+[winners]
+contests = Wettkämpfe
+hall = Ruhmeshalle
+all = {count} Gewinner|Alle {count} Gewinner
+daily_ended = Täglich, endete am {when}
+weekly_ended = Wöchentlich, endete am {when}
+none = Noch kein Wettkampf hat einen Gewinner, der gezeigt werden kann.
+lead = Die ersten drei jedes beendeten Wettkampfs, ohne die Spieler, die nicht gezeigt werden möchten.
+first = Erster
+second = Zweiter
+third = Dritter
+since = Gezählt werden die Wettkämpfe seit dem {when}.
+hall_lead = Wie oft jeder Spieler Erster, Zweiter oder Dritter in einem Wettkampf wurde.
+most = Die meisten Siege
+everyone = Alle, die im Wettkampf, der am {when} endete, etwas gewonnen haben.
+place_1 = 1.
+place_2 = 2.
+place_3 = 3.
+
+[showcase]
+sent = Dein Bauwerk ist gesendet. Alle sehen es, sobald ein Admin oder Moderator es angesehen hat.
+vote_counts = Deine Stimme zählt.
+taken_back = Dein Bauwerk ist zurückgezogen.
+sign_in = Melde dich zuerst an und öffne dann die Bauwerke noch einmal.
+no_round = Es gab noch keine Runde.
+no_build = Noch wird kein Bauwerk gezeigt.
+others = Andere Runden
+title = Bauwerke
+lead = Bauwerke, die Spieler gebaut haben und über die sie abstimmen.
+needs_played = Zum Abstimmen braucht ein Konto {time} Spielzeit.
+open_since = Offen seit dem {when}. Jedes Konto hat eine Stimme.
+show_yours = Zeig dein Bauwerk
+closed = Geschlossen am {when}.
+picture = {title}, von oben über einer Ecke gesehen
+cornerstone_of = Grundstein von {player}
+club_world_by = Klubwelt von {club}, gesendet von {player}
+votes = {count} Stimme|{count} Stimmen
+place = Platz {place}
+sign_in_to_vote = Zum Abstimmen anmelden
+yours = Das ist deins.
+voted = Du hast dafür gestimmt.
+vote_instead = Lieber hierfür stimmen
+vote = Abstimmen
+vote_for = Für {title} stimmen
+no_open = Gerade ist keine Runde offen.
+you_sent = Was du gesendet hast
+back = Zu den Bauwerken
+send_lead = Sende deinen Grundstein oder die Welt deines Klubs, damit andere sie sehen und darüber abstimmen.
+nothing_to_send = Du hast keinen gespeicherten Grundstein und bist nicht Offizier, Vize oder Präsident eines Klubs mit einer Welt.
+picture_hint = Der Server malt ein Bild davon, wie es jetzt gespeichert ist. Nur farbige, gläserne und leuchtende Blöcke haben darin ihre Farbe; die anderen sind grau. Von einer Klubwelt zeigt es den Teil, in dem am meisten gebaut ist.
+build = Bauwerk
+build_title = Titel
+about = Etwas darüber (freiwillig)
+agree = Zeigt auf dieser Website allen meinen Namen im Spiel bei diesem Bauwerk
+send = Senden
+waiting = Noch sieht es sonst niemand: Die Admins müssen es erst ansehen.
+shown = Alle sehen es.
+refused = Es wird nicht gezeigt: {reason}
+refused_so = Es wird nicht gezeigt: kein Grund angegeben
+take_back = Zurückziehen
+take_back_named = {title} zurückziehen
+bad_title = Ein Titel hat 1 bis {most} Zeichen in einer Zeile.
+bad_text = Der Text darüber hat höchstens {most} Zeichen.
+must_agree = Kreuze an, dass dein Name im Spiel gezeigt werden darf; sonst wird ein Bauwerk nicht gezeigt.
+choose = Wähle eines deiner Bauwerke.
+too_many_builds = Zu viele Bauwerke von dieser Adresse; versuche es in einer Stunde noch einmal.
+nothing_saved = Dort sind keine Blöcke gespeichert, die man malen könnte. Was du baust, wird nach kurzer Zeit gespeichert.
+already = Du hast schon ein Bauwerk in dieser Runde.
+club_has_one = Jemand anderes hat die Welt dieses Klubs schon in dieser Runde gesendet.
+full = Viele Bauwerke warten darauf, angesehen zu werden; versuche es an einem anderen Tag.
+kept_out = Dein Konto kann zurzeit nichts zeigen.
+no_build_that = Das ist kein Bauwerk.
+too_many_votes = Zu viele Stimmen von dieser Adresse; versuche es in einer Stunde noch einmal.
+own = Du kannst nicht für dein eigenes Bauwerk oder das deines Klubs stimmen.
+cannot_vote_for = Für dieses Bauwerk kann zurzeit niemand stimmen.
+no_vote = Dein Konto kann zurzeit nicht abstimmen.
+gone = Dieses Bauwerk gibt es nicht mehr.
+too_new = Dein Konto braucht {time} Spielzeit, bevor es abstimmen kann.
+named = Bauwerke: {round}
+cornerstone_named = Grundstein {number}: {name}
+cornerstone = Grundstein {number}
+club_world = Klubwelt von {club}
+
+[map]
+title = Karte von {world}
+loading = Die Karte wird geladen.
+dungeons = Dungeons
+needs_script = Die Karte braucht JavaScript.
+live = Sie zeigt die Welt, wie sie jetzt ist.
+over = Die Karte ist gerade nicht da: Ihr Link ist beendet, oder die Welt ist geschlossen.
+not_known = Zurzeit nicht bekannt.
+no_dungeons = Hier sind keine bekannt.
+nobody = Niemand ist hier.
+lost = Die Verbindung ist abgebrochen. Neuer Versuch läuft.
+others = {count} Spieler zeigt nicht, wo er ist|{count} Spieler zeigen nicht, wo sie sind
+more_others = {count} weiterer Spieler zeigt nicht, wo er ist|{count} weitere Spieler zeigen nicht, wo sie sind
+lairs = {count} Versteck|{count} Verstecke
+recipes = {count} Rezept-Dungeon|{count} Rezept-Dungeons
+crowds = {count} Massen-Dungeon|{count} Massen-Dungeons
+outposts = {count} Außenposten|{count} Außenposten
+large = {count} großer Dungeon|{count} große Dungeons
+ships = {count} Schiff|{count} Schiffe
+places = {count} anderer Ort|{count} andere Orte
+lair = Versteck
+recipe = Rezept-Dungeon
+crowd = Massen-Dungeon
+outpost = Außenposten
+dungeon = Großer Dungeon
+ship = Schiff
+prop = Anderer Ort
+tally = {places}, {done} geschafft
+cleared = {place}, geschafft, {at}
+not_cleared = {place}, nicht geschafft, {at}
+no_biome = Ein Biom ohne bekannten Namen
+other_land = Anderes Land
+arrive = Wo Spieler ankommen
+no_name = Noch kein Name
+says = Karte mit {dungeons} Dungeons, davon {cleared} geschafft, und {players} benannten Spielern
+legend = Eine gefüllte Markierung ist ein Dungeon, der noch zu schaffen ist, eine leere ist geschafft. Das Kreuz zeigt, wo Spieler ankommen. Die Welt geht hinter dem Rand weiter.
+no_land = Der Server kennt das Land dieser Welt nicht, deshalb sind nur die Spieler und ihr Ankunftsort zu sehen.
+further = Ein Dungeon liegt weiter draußen.|{count} Dungeons liegen weiter draußen.
+away = Ein Spieler am Rand ist weiter draußen.|{count} Spieler am Rand sind weiter draußen.
+
+[news_mail]
+address_title = Dein Konto hat eine neue Adresse
+address = Dein Konto bei {place} benutzt jetzt eine andere E-Mail-Adresse, und diese gehört nicht mehr dazu.
+password_title = Dein Passwort wurde geändert
+password = Dein Konto bei {place} hat ein neues Passwort, gesetzt auf der Kontoseite. Das Spiel, deine anderen Browser und deine Apps sind abgemeldet.
+password_not_me = Wenn du das nicht warst, kannte jemand dein Passwort: Sag es jetzt dem Admin.
+reset = Dein Konto bei {place} hat ein neues Passwort, gesetzt über einen Link, der an diese Adresse ging. Das Spiel, deine Browser und deine Apps sind abgemeldet.
+reset_not_me = Wenn du das nicht warst, liest jemand deine E-Mails: Ändere zuerst das Passwort deines E-Mail-Kontos und sag es dann dem Admin.
+by_code = Dein Konto bei {place} hat ein neues Passwort, gesetzt mit einem Code von einem Admin.
+by_code_not_me = Wenn du das nicht warst, sag es jetzt dem Admin.
+twofa_on_title = 2FA ist an
+twofa_on = Dein Konto bei {place} fragt jetzt nach dem Passwort noch nach einem Code.
+twofa_off_title = 2FA ist aus
+twofa_off = Dein Konto bei {place} fragt nach dem Passwort nicht mehr nach einem Code.
+twofa_off_by_admin = Dein Konto bei {place} fragt nach dem Passwort nicht mehr nach einem Code: Ein Admin hat 2FA ausgeschaltet.
+twofa_off_by_admin_not_me = Wenn du nicht darum gebeten hast, sag es jetzt dem Admin.
+recovery_title = Ein Wiederherstellungscode wurde benutzt
+recovery = Dein Konto bei {place} wurde mit einem seiner Wiederherstellungscodes geöffnet, der jetzt nicht mehr gilt.
+recovery_not_me = Wenn du das nicht warst, ändere jetzt dein Passwort, hol dir neue Wiederherstellungscodes und sag es dem Admin.
+passkey_title = Ein Passkey wurde hinzugefügt
+passkey = Dein Konto bei {place} hat einen neuen Passkey, der auf der Website ohne Passwort anmeldet.
+passkey_not_me = Wenn du das nicht warst, entferne ihn auf deiner Kontoseite, ändere jetzt dein Passwort und sag es dem Admin.
+deletion_title = Dein Konto wird gelöscht
+deletion = Dein Konto bei {place} wird in 7 Tagen gelöscht und funktioniert bis dahin wie bisher. Um es zu behalten, melde dich auf der Website an und drücke „Mein Konto behalten“.
+deletion_not_me = Wenn du das nicht warst, behalte das Konto und ändere jetzt dein Passwort.
+deleted_title = Dein Konto wurde gelöscht
+deleted = Dein Konto bei {place} wurde gelöscht.
+deleted_not_me = Wenn du das nicht warst, sag es dem Admin.

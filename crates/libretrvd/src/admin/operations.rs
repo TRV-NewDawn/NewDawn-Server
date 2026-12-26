@@ -168,7 +168,8 @@ impl Backend {
         if self.offline(id, "delete it").is_err() {
             return Ok(None);
         }
-        let place = crate::web::at_host(&self.shared);
+        let place = crate::web::place_of(&self.shared);
+        let speaks = self.shared.speaks();
         let mails = self.shared.web_sign_ups.setup().mailer.is_some();
         let erased = self
             .for_account(id, move |store, host| {
@@ -177,10 +178,12 @@ impl Backend {
                 }
                 existing(store, id)?;
                 let to = store.auth().email(id)?.filter(|_| mails);
+                let language = speaks.to(store, id)?;
                 let erased = erase(store)?;
                 if erased.is_some() {
                     if let Some(to) = to
-                        && let Err(error) = queue(store, None, &to, News::Deleted, &place)
+                        && let Err(error) =
+                            queue(store, None, &to, News::Deleted, (language, &place))
                     {
                         warn!(account = %id, %error, "a mail was not queued");
                     }

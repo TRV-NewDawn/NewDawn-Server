@@ -3,6 +3,8 @@
 use libretrv_admin::http::Response;
 use serde_json::Value;
 
+use crate::texts::{Html, many, t};
+
 use super::{Ask, Page, items, name_or, number, text};
 use crate::web::form::percent_encoded;
 use crate::web::page::escape;
@@ -15,7 +17,7 @@ pub(super) async fn search(ask: &Ask<'_>) -> Result<Page, Response> {
     match ask.read(&["players"], &query).await {
         Ok(found) => Ok(search_view(Some(items(&found, "items")), name)),
         Err(refusal) if refusal.status == 400 => {
-            let why = "a search needs the first 3 letters of a name, or more";
+            let why = t!("players.needs_three");
             Err(Response::text(400, why))
         }
         Err(refusal) => Err(refusal),
@@ -36,25 +38,34 @@ pub(super) fn search_view(found: Option<&[Value]>, name: &str) -> Page {
             })
             .collect();
         match links.is_empty() {
-            true => "<section><h2>Players found</h2><p>No player with a public profile has a name that starts so.</p>\
-</section>"
-                .to_owned(),
+            true => format!(
+                "<section><h2>{t_found}</h2><p>{t_none}</p>\
+</section>",
+                t_none = t!("players.none"),
+                t_found = t!("players.found")
+            ),
             false => {
-                format!("<section><h2>Players found</h2><ul class=\"names\">{links}</ul></section>")
+                format!(
+                    "<section><h2>{t_found}</h2><ul class=\"names\">{links}</ul></section>",
+                    t_found = t!("players.found")
+                )
             }
         }
     });
     Page {
-        title: "Players".to_owned(),
-        lead: "Find a player who shows their profile to anyone.".to_owned(),
+        title: t!("open.players").to_owned(),
+        lead: t!("players.lead").to_owned(),
         main: format!(
             "<section><form class=\"find\" action=\"/players\" role=\"search\"><div class=\"field\">\
-<label for=\"name\">In-Game Name</label>\
+<label for=\"name\">{t_in_game_name}</label>\
 <input id=\"name\" name=\"name\" type=\"search\" value=\"{}\" required minlength=\"3\" maxlength=\"40\" \
 autocomplete=\"off\" autocapitalize=\"none\" spellcheck=\"false\" aria-describedby=\"name-hint\">\
-<p class=\"hint\" id=\"name-hint\">The first 3 letters or more.</p></div><button>Find</button></form></section>{}",
+<p class=\"hint\" id=\"name-hint\">{t_hint}</p></div><button>{t_find}</button></form></section>{}",
             escape(name),
-            list.unwrap_or_default()
+            list.unwrap_or_default(),
+            t_in_game_name = t!("common.in_game_name"),
+            t_hint = t!("players.hint"),
+            t_find = t!("common.find")
         ),
     }
 }
@@ -90,37 +101,38 @@ pub(super) fn view(player: &Value, places: Option<&Value>, linked: bool) -> Page
             club["id"],
             text(&club["name"])
         ),
-        false => text(&club["name"]),
+        false => text(&club["name"]).into(),
     };
     let worn: Vec<String> = items(player, "titles")
         .iter()
         .filter(|title| title["worn"] == true)
-        .map(|title| name_or(title, "title"))
+        .map(|title| name_or(title, "title").into())
         .collect();
     let facts = [
-        fact("Power rank", number(&player["power_rank"])),
-        fact("Mastery", number(&mastery["trv"])),
-        fact("Geode mastery", number(&mastery["geode"])),
-        fact("Battle mastery", number(&mastery["battle"])),
-        fact("Club", club),
-        fact("Wears the title", worn.join(", ")),
+        fact(t!("players.power_rank"), number(&player["power_rank"])),
+        fact(t!("players.mastery"), number(&mastery["trv"])),
+        fact(t!("players.geode_mastery"), number(&mastery["geode"])),
+        fact(t!("players.battle_mastery"), number(&mastery["battle"])),
+        fact(t!("common.club"), club),
+        fact(t!("players.wears"), worn.join(", ")),
     ];
     let main = [
         format!(
-            "<section><h2>Overview</h2><dl class=\"facts\">{}</dl></section>",
-            facts.concat()
+            "<section><h2>{t_overview}</h2><dl class=\"facts\">{}</dl></section>",
+            facts.concat(),
+            t_overview = t!("common.overview")
         ),
         classes(items(player, "classes")),
         places
             .map(|found| ranks(items(found, "places")))
             .unwrap_or_default(),
         collections(items(player, "collections")),
-        named("Badges", items(player, "badges"), "badge"),
-        named("Titles", items(player, "titles"), "title"),
+        named(t!("players.badges"), items(player, "badges"), "badge"),
+        named(t!("players.titles"), items(player, "titles"), "title"),
     ];
     Page {
-        title: text(&player["name"]),
-        lead: "What this player shows to anyone.".to_owned(),
+        title: text(&player["name"]).into(),
+        lead: t!("players.lead_one").to_owned(),
         main: main.concat(),
     }
 }
@@ -133,49 +145,64 @@ fn classes(classes: &[Value]) -> String {
     classes.sort_by_key(|class| std::cmp::Reverse(class["power_rank"].as_i64()));
     let rows = classes.iter().map(|class| {
         let rank = number(&class["power_rank"]);
-        let rank = if rank.is_empty() { "None" } else { &rank };
+        let rank = if rank.is_empty() { t!("players.no_rank") } else { &rank };
         format!(
-            "<tr><td data-label=\"Class\">{}</td><td class=\"end\" data-label=\"Level\">{}</td>\
-<td class=\"end\" data-label=\"Paragon\">{}</td><td class=\"end\" data-label=\"Power rank\">{rank}</td></tr>",
+            "<tr><td data-label=\"{t_class}\">{}</td><td class=\"end\" data-label=\"{t_level}\">{}</td>\
+<td class=\"end\" data-label=\"{t_paragon}\">{}</td><td class=\"end\" data-label=\"{t_power_rank}\">{rank}</td></tr>",
             name_or(class, "class"),
             number(&class["level"]),
-            number(&class["paragon"])
-        )
+            number(&class["paragon"]), t_power_rank = t!("players.power_rank"), t_class = t!("players.class"), t_level = t!("common.level"), t_paragon = t!("players.paragon"))
     });
     format!(
-        "<section><h2>Classes</h2><table><thead><tr><th scope=\"col\">Class</th><th scope=\"col\" class=\"end\">Level</th>\
-<th scope=\"col\" class=\"end\">Paragon</th><th scope=\"col\" class=\"end\">Power rank</th></tr></thead>\
+        "<section><h2>{t_classes}</h2><table><thead><tr><th scope=\"col\">{t_class}</th><th scope=\"col\" class=\"end\">{t_level}</th>\
+<th scope=\"col\" class=\"end\">{t_paragon}</th><th scope=\"col\" class=\"end\">{t_power_rank}</th></tr></thead>\
 <tbody>{}</tbody></table></section>",
-        rows.collect::<String>()
+        rows.collect::<String>(),
+        t_power_rank = t!("players.power_rank"),
+        t_classes = t!("players.classes"),
+        t_class = t!("players.class"),
+        t_level = t!("common.level"),
+        t_paragon = t!("players.paragon")
     )
 }
 
 fn ranks(places: &[Value]) -> String {
     if places.is_empty() {
-        return "<section><h2>Leaderboards</h2><p>This player has no place on the leaderboards here.</p></section>"
-            .to_owned();
+        return format!(
+            "<section><h2>{t_leaderboards}</h2><p>{t_no_place}</p></section>",
+            t_no_place = t!("players.no_place"),
+            t_leaderboards = t!("open.leaderboards")
+        );
     }
     let mut places: Vec<&Value> = places.iter().collect();
     places.sort_by_key(|place| place["rank"].as_i64());
     let rows = places.iter().map(|place| {
         let board = &place["board"];
-        let period = match board["resets"].as_str() {
-            Some("daily") => "today",
-            Some("weekly") => "this week",
-            _ => "all time",
+        let board = Html::made(format!(
+            "<a href=\"/leaderboards/{}\">{}</a>",
+            board["id"],
+            super::boards::name(board)
+        ));
+        let board = match place["board"]["resets"].as_str() {
+            Some("daily") => t!("players.board_today", board),
+            Some("weekly") => t!("players.board_this_week", board),
+            _ => t!("players.board_all_time", board),
         };
         format!(
-            "<tr><td data-label=\"Leaderboard\"><span><a href=\"/leaderboards/{}\">{}</a>, {period}</span></td>\
-<td class=\"end\" data-label=\"Place\">{}</td></tr>",
-            board["id"],
-            super::boards::name(board),
-            number(&place["rank"])
+            "<tr><td data-label=\"{t_leaderboard}\"><span>{board}</span></td>\
+<td class=\"end\" data-label=\"{t_place}\">{}</td></tr>",
+            number(&place["rank"]),
+            t_leaderboard = t!("players.leaderboard"),
+            t_place = t!("common.place")
         )
     });
     format!(
-        "<section><h2>Leaderboards</h2><table><thead><tr><th scope=\"col\">Leaderboard</th>\
-<th scope=\"col\" class=\"end\">Place</th></tr></thead><tbody>{}</tbody></table></section>",
-        rows.collect::<String>()
+        "<section><h2>{t_leaderboards}</h2><table><thead><tr><th scope=\"col\">{t_leaderboard}</th>\
+<th scope=\"col\" class=\"end\">{t_place}</th></tr></thead><tbody>{}</tbody></table></section>",
+        rows.collect::<String>(),
+        t_leaderboards = t!("open.leaderboards"),
+        t_leaderboard = t!("players.leaderboard"),
+        t_place = t!("common.place")
     )
 }
 
@@ -187,16 +214,22 @@ fn collections(kinds: &[Value]) -> String {
     let rows = kinds.iter().filter_map(|kind| {
         let name = kind["kind"].as_str()?.parse().ok()?;
         Some(format!(
-            "<tr><td data-label=\"Collection\">{}</td><td class=\"end\" data-label=\"Has\">{} of {}</td></tr>",
+            "<tr><td data-label=\"{t_collection}\">{}</td><td class=\"end\" data-label=\"{t_has}\">{}</td></tr>",
             super::collections::called(name),
-            number(&kind["owned"]),
-            number(&kind["total"])
-        ))
+            t!(
+                "common.of",
+                have = number(&kind["owned"]),
+                all = number(&kind["total"])
+            ),
+            t_has = t!("players.has"), t_collection = t!("collections.collection")))
     });
     format!(
-        "<section><h2>Collections</h2><table><thead><tr><th scope=\"col\">Collection</th>\
-<th scope=\"col\" class=\"end\">Has</th></tr></thead><tbody>{}</tbody></table></section>",
-        rows.collect::<String>()
+        "<section><h2>{t_collections}</h2><table><thead><tr><th scope=\"col\">{t_collection}</th>\
+<th scope=\"col\" class=\"end\">{t_has}</th></tr></thead><tbody>{}</tbody></table></section>",
+        rows.collect::<String>(),
+        t_has = t!("players.has"),
+        t_collections = t!("open.collections"),
+        t_collection = t!("collections.collection")
     )
 }
 
@@ -209,9 +242,9 @@ fn named(heading: &str, held: &[Value], key: &str) -> String {
         .iter()
         .map(|one| format!("<li>{}</li>", name_or(one, key)));
     format!(
-        "<section><h2>{heading}</h2><details class=\"change\"><summary>Show all {}</summary><ul class=\"names\">{}</ul>\
+        "<section><h2>{heading}</h2><details class=\"change\"><summary>{}</summary><ul class=\"names\">{}</ul>\
 </details></section>",
-        held.len(),
+        many!(held.len(), "players.show_all"),
         names.collect::<String>()
     )
 }
@@ -253,6 +286,6 @@ mod tests {
         }
         let page = view(&player, None, false);
         assert!(!page.main.contains("/clubs/") && !page.main.contains("Leaderboards"));
-        assert_eq!(spoken("fast_fishing"), "Fast fishing");
+        assert_eq!(&*spoken("fast_fishing"), "Fast fishing");
     }
 }

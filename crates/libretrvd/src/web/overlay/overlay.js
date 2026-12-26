@@ -1,5 +1,8 @@
 (() => {
   const main = document.querySelector('main');
+  const words = JSON.parse(main.dataset.words);
+  const { lang } = document.documentElement;
+  const many = new Intl.PluralRules(lang);
   let ahead = 0;
   let clocks = [];
 
@@ -8,20 +11,32 @@
     node.append(...children);
     return node;
   };
-  const number = (n) => n.toLocaleString('en-US');
+  const number = (n) => n.toLocaleString(lang === 'en' ? 'en-US' : lang);
+  const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, name) => values[name]);
   const two = (n) => String(n).padStart(2, '0');
 
   function until(ms) {
     const s = Math.max(0, Math.ceil(ms / 1000));
     if (s < 3600) return `${Math.floor(s / 60)}:${two(s % 60)}`;
     const [days, hours, minutes] = [Math.floor(s / 86400), Math.floor(s / 3600) % 24, Math.floor(s / 60) % 60];
-    return days ? `${days} d ${hours} h` : `${hours} h ${two(minutes)} min`;
+    return days ? fill(words.days_left, { days, hours }) : fill(words.hours_left, { hours, minutes: two(minutes) });
   }
 
   function since(ms) {
     const minutes = Math.max(0, Math.floor(ms / 60000));
-    if (minutes < 1) return 'just now';
-    return minutes < 60 ? `${minutes} min ago` : `${Math.floor(minutes / 60)} h ago`;
+    if (minutes < 1) return words.just_now;
+    return minutes < 60 ? fill(words.minutes_ago, { minutes }) : fill(words.hours_ago, { hours: Math.floor(minutes / 60) });
+  }
+
+  // The form of `text` for `n` of the ones that | parts.
+  function formOf(text, n) {
+    const forms = text.split('|');
+    return forms[{ one: 0, few: 1 }[many.select(n)] ?? forms.length - 1] ?? forms.at(-1);
+  }
+
+  function timer({ what, name, contests }) {
+    if (contests) return fill(formOf(words[`${what}_contests`], contests), { count: contests });
+    return fill(words[what], { name });
   }
 
   function tick() {
@@ -42,16 +57,16 @@
     document.body.className = `${what.dark ? 'dark' : 'light'} ${what.size}`;
     clocks = [];
     const parts = [];
-    const facts = [['Mastery', what.mastery], ['Power rank', what.power_rank]].filter(([, n]) => typeof n === 'number');
+    const facts = [[words.mastery, what.mastery], [words.power_rank, what.power_rank]].filter(([, n]) => typeof n === 'number');
     if (facts.length) {
       const node = el('div', ...facts.map(([name, n]) => el('p', el('span', name), el('b', number(n)))));
       node.className = 'facts';
       parts.push(node);
     }
     if (what.drops && what.drops.length) {
-      parts.push(el('section', el('h1', 'Rare drops'), el('ul', ...what.drops.map(({ item, at }) => row(item, at, since)))));
+      parts.push(el('section', el('h1', words.drops), el('ul', ...what.drops.map(({ item, at }) => row(item, at, since)))));
     }
-    if (what.timers) parts.push(el('ul', ...what.timers.map(({ name, at }) => row(name, at, until))));
+    if (what.timers) parts.push(el('ul', ...what.timers.map((one) => row(timer(one), one.at, until))));
     main.replaceChildren(...parts);
     tick();
   }

@@ -1116,6 +1116,25 @@ impl Auth<'_> {
             .optional()?)
     }
 
+    /// The language that `account` reads the website in, as a tag such as `pt-PT`.
+    pub fn language(&self, account: AccountId) -> Result<Option<String>> {
+        let sql = "SELECT language FROM account_languages WHERE account_id = ?1";
+        let conn = &self.store.conn;
+        Ok(conn
+            .query_row(sql, [account], |row| row.get(0))
+            .optional()?)
+    }
+
+    /// Keeps `language` as the one of `account`; unless it is `picked`, one that is kept stays.
+    pub fn set_language(&mut self, account: AccountId, language: &str, picked: bool) -> Result<()> {
+        self.store.conn.execute(
+            "INSERT INTO account_languages (account_id, language) VALUES (?1, ?2)
+             ON CONFLICT (account_id) DO UPDATE SET language = ?2 WHERE ?3",
+            params![account, language, picked],
+        )?;
+        Ok(())
+    }
+
     /// The account whose proven email address `email` is.
     pub fn email_owner(&self, email: &str) -> Result<Option<AccountId>> {
         email_owner(&self.store.conn, email)

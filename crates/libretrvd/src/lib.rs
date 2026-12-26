@@ -50,6 +50,7 @@ pub mod startup;
 pub(crate) mod store_actor;
 pub(crate) mod tcp_state;
 pub mod telemetry;
+pub mod texts;
 pub(crate) mod token;
 pub(crate) mod tower;
 pub(crate) mod traffic;

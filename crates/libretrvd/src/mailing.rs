@@ -12,6 +12,7 @@ use tracing::{info, warn};
 use crate::mail::Mail;
 use crate::post::cause;
 use crate::server::Shared;
+use crate::texts::{self, Language, t};
 
 /// The pause between two news mails.
 pub(crate) const PAUSE: Duration = Duration::from_secs(30);
@@ -21,11 +22,6 @@ const PAUSE_FAILED: Duration = Duration::from_secs(600);
 
 /// The page that ends the news, with the key of its mail.
 pub(crate) const STOP: &str = "/unsubscribe";
-
-const WHY: &str = "You get this mail because you agreed to news by mail on the account page.";
-
-/// What ends a mail to one player.
-pub(crate) const TO_ONE: &str = "The admins wrote this to you alone.";
 
 /// The paragraphs of what an admin wrote.
 pub(crate) fn paragraphs(text: &str) -> Vec<String> {
@@ -46,12 +42,18 @@ impl Shared {
     /// The subject and text of a mail that an admin writes, to one player or as news.
     pub(crate) fn mail_draft(&self, title: &str, text: &str, one: bool) -> (String, String) {
         let mail = Mail {
+            language: Language::English,
             to: String::new(),
             title: title.trim().to_owned(),
             lines: paragraphs(text),
             code: None,
             link: None,
-            unasked: if one { TO_ONE } else { WHY }.to_owned(),
+            unasked: if one {
+                t!("mail.to_one")
+            } else {
+                t!("mail.why_news")
+            }
+            .to_owned(),
             unsubscribe: if one {
                 None
             } else {
@@ -65,15 +67,17 @@ impl Shared {
         )
     }
 
-    fn news_mail(&self, due: &DueNews) -> Result<Mail, String> {
+    async fn news_mail(&self, due: &DueNews) -> Result<Mail, String> {
+        let language = self.language_of(due.account).await;
         let stop = self.stop_link(&due.stop_key);
         Ok(Mail {
+            language,
             to: due.to.clone(),
             title: due.title.clone(),
             lines: paragraphs(&due.text),
             code: None,
             link: None,
-            unasked: WHY.to_owned(),
+            unasked: texts::speak(language, || t!("mail.why_news")).to_owned(),
             unsubscribe: Some(stop.ok_or("auth.public_url is not set")?),
         })
     }
@@ -96,7 +100,7 @@ impl Shared {
             }
             Err(_) => return None,
         };
-        let sent = match self.news_mail(&due) {
+        let sent = match self.news_mail(&due).await {
             Ok(mail) => self.deliver(mail).await,
             Err(why) => Err(why),
         };

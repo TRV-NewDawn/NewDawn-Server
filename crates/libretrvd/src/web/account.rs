@@ -18,18 +18,19 @@ use zeroize::Zeroizing;
 use super::devices;
 use super::form::Form;
 use super::invites;
-use super::join::{at_host, send};
+use super::join::{place_of, send};
 use super::overlay;
 use super::page::{self, FormName, Invites, Landing, Notice, Overview, Playing, Refusal};
 use super::passkeys;
 use super::proofs::Typed;
 use super::session::{Session, SignedIn, new_token, no_cookie, sign_in_cookie};
 use super::two_factor;
-use super::{Web, check, failed, name_refused, refusal, see, sentence, sign_ups, to};
+use super::{Web, check, failed, language, name_refused, refusal, refused_for, see, sign_ups, to};
 use crate::identity::{SignUpError, Verdict, password};
 use crate::mail::Mail;
 use crate::post::News;
 use crate::server::Shared;
+use crate::texts::{self, say, t};
 use crate::two_factor::{Method, StoreFailed};
 use crate::world::Instance;
 
@@ -92,44 +93,41 @@ pub(super) async fn still(shared: &Shared, session: Session) -> Result<Option<Vi
 /// What `/?done=` says to a browser signed in or not; a word trvd does not send says nothing.
 pub(super) fn done(word: &str, signed_in: bool) -> Notice {
     let text = match (word, signed_in) {
-        ("name", true) => "Your In-Game Name is changed.",
+        ("name", true) => t!("done.name"),
         ("password", true) => {
-            "Your password is changed, and the game, your other browsers and your apps are signed \
-             out."
+            t!("done.password")
         }
-        ("email-sent", true) => "A code is on its way to the new address.",
-        ("email", true) => "Your email address is changed.",
-        ("everywhere", true) => "The game, your other browsers and your apps are signed out.",
-        ("two-factor-off", true) => "2FA is off. Your password alone signs you in.",
-        ("redeemed", true) => "Code redeemed. Its gift waits in your Claims window in the game.",
-        ("invite-link", true) => "Your new link is ready.",
-        ("overlay", true) => "Your stream overlay is saved.",
-        ("overlay-link", true) => "Your stream overlay has a new link. The old one has stopped.",
-        ("overlay-end", true) => "Your stream overlay has ended.",
-        ("appeal", true) => "Your appeal is sent.",
-        ("news-mail", true) => "You get news by mail from now on.",
-        ("no-news-mail", true) => "You get no news by mail.",
-        ("privacy", true) => "What others see of you is saved.",
-        ("device", true) => "That device is signed out.",
-        ("untrusted", true) => "That browser is asked for a code again.",
-        ("passkey", true) => "Your passkey is ready. It signs you in on this site.",
-        ("passkey-off", true) => "That passkey is removed. Delete it on your device too.",
-        ("withdrawn", true) => "That app can no longer read your data.",
-        ("signed-out", false) => "You are signed out.",
+        ("email-sent", true) => t!("done.email_sent"),
+        ("email", true) => t!("done.email"),
+        ("everywhere", true) => t!("done.everywhere"),
+        ("two-factor-off", true) => t!("done.twofa_off"),
+        ("redeemed", true) => t!("done.redeemed"),
+        ("invite-link", true) => t!("done.invite_link"),
+        ("overlay", true) => t!("done.overlay"),
+        ("overlay-link", true) => t!("done.overlay_link"),
+        ("overlay-end", true) => t!("done.overlay_end"),
+        ("appeal", true) => t!("done.appeal"),
+        ("news-mail", true) => t!("done.news_mail"),
+        ("no-news-mail", true) => t!("done.no_news_mail"),
+        ("privacy", true) => t!("done.privacy"),
+        ("device", true) => t!("done.device"),
+        ("untrusted", true) => t!("done.untrusted"),
+        ("passkey", true) => t!("done.passkey"),
+        ("passkey-off", true) => t!("done.passkey_off"),
+        ("withdrawn", true) => t!("done.withdrawn"),
+        ("signed-out", false) => t!("done.signed_out"),
         ("delete-asked", true) => {
-            "Your account will be deleted in 7 days. You can still change your mind here."
+            t!("done.delete_asked")
         }
-        ("kept", true) => "Your account stays.",
+        ("kept", true) => t!("done.kept"),
         ("made", false) => {
-            "Your account is made. Log in to the game with your login name and password, not your \
-             In-Game Name."
+            t!("done.made")
         }
         ("waiting", false) => {
-            "Your account is made and waits for the admin's approval; then log in to the \
-             game with your login name and password, not your In-Game Name."
+            t!("done.waiting")
         }
-        ("reset", false) => "Your new password is set. Sign in with it.",
-        ("set", false) => "Your login is set. Log in with it in the game's window.",
+        ("reset", false) => t!("done.reset"),
+        ("set", false) => t!("done.set"),
         _ => return Notice::None,
     };
     Notice::Done(text)
@@ -302,7 +300,10 @@ fn playing(shared: &Shared, account: AccountId) -> Option<Playing> {
     let session = sessions.iter().find(|s| s.account.id == account)?;
     let place = session.world_name.is_some().then(|| {
         let world = shared.worlds.of_account(account);
-        world.map_or_else(|| "a world".to_owned(), |(_, world)| place(shared, &world))
+        world.map_or_else(
+            || t!("places.world").to_owned(),
+            |(_, world)| place(shared, &world),
+        )
     });
     Some(Playing {
         since: session.started.into(),
@@ -314,24 +315,24 @@ fn playing(shared: &Shared, account: AccountId) -> Option<Playing> {
 fn place(shared: &Shared, instance: &Instance) -> String {
     let world = &instance.world;
     let place = match world.kind {
-        WorldKind::Hub => "the hub",
-        WorldKind::Adventure => "an adventure world",
-        WorldKind::Cornerstone => "a cornerstone",
-        WorldKind::Run | WorldKind::TowerLobby => "the Shadow Tower",
-        WorldKind::SkyRealm => "the Sky Realm",
-        WorldKind::Minigame => "a coin game",
-        WorldKind::GeodeHub => "the Geode hub",
-        WorldKind::GeodeCave => "a Geode cave",
-        WorldKind::Tutorial => "the tutorial",
-        WorldKind::Delve => "a delve",
+        WorldKind::Hub => t!("places.hub"),
+        WorldKind::Adventure => t!("places.adventure"),
+        WorldKind::Cornerstone => t!("places.cornerstone"),
+        WorldKind::Run | WorldKind::TowerLobby => t!("places.tower"),
+        WorldKind::SkyRealm => t!("places.sky_realm"),
+        WorldKind::Minigame => t!("places.coin_game"),
+        WorldKind::GeodeHub => t!("places.geode_hub"),
+        WorldKind::GeodeCave => t!("places.geode_cave"),
+        WorldKind::Tutorial => t!("places.tutorial"),
+        WorldKind::Delve => t!("places.delve"),
         WorldKind::Club | WorldKind::VaultClub => {
             let book = shared.clubs.read();
             let club = book
                 .club_of_world(world.id)
                 .and_then(|club| book.club(club));
             return club.map_or_else(
-                || "a club world".to_owned(),
-                |club| format!("the club world of {}", club.name),
+                || t!("places.club_world").to_owned(),
+                |club| say!("places.club_world_of", club = club.name).into(),
             );
         }
     };
@@ -372,7 +373,7 @@ pub(super) async fn sign_in(
     {
         Ok(login) if login.is_provisional() => {
             info!(peer = %client, account = %login.account, "account page: an unfinished sign-up may not sign in");
-            let why = "Finish signing up in the game first, then sign in here.";
+            let why = t!("why.finish_in_the_game");
             return refuse(403, None, why);
         }
         Ok(login) => login,
@@ -409,6 +410,7 @@ pub(super) async fn enter(
         shared.web_sessions.end(&before);
     }
     info!(account = %login.account, "account page: signed in");
+    language::keep(shared, login.account).await;
     let answer = Response::new(303, "text/plain; charset=utf-8", "")
         .with_header(
             "Location",
@@ -422,7 +424,9 @@ pub(super) async fn enter(
 }
 
 /// What a denied account's player is told.
-pub(super) const TURNED_OFF: &str = "This account is turned off; ask your admin.";
+pub(super) fn turned_off() -> &'static str {
+    t!("why.turned_off")
+}
 
 /// The login `login_name` and `typed` are right for, else the refusal's status, the field at fault
 /// and why.
@@ -436,10 +440,9 @@ pub(super) async fn proven(
 ) -> Result<Login, (u16, Option<&'static str>, &'static str)> {
     match check(shared, web, client, form, login_name, typed).await {
         Some(Verdict::Accepted(login)) => Ok(login),
-        Some(Verdict::NotAuthorized { .. }) => Err((403, None, TURNED_OFF)),
+        Some(Verdict::NotAuthorized { .. }) => Err((403, None, turned_off())),
         Some(Verdict::Refused | Verdict::Locked) => {
-            let why = "That login name and password do not match, or the login is locked for 15 \
-                 minutes after too many tries.";
+            let why = t!("why.no_match");
             Err((401, Some("password"), why))
         }
         None => {
@@ -452,10 +455,10 @@ pub(super) async fn proven(
 /// Why [`check`] gave no verdict to `client`.
 fn unchecked(web: &Web, client: IpAddr) -> (u16, &'static str) {
     if web.failures.full(client, tokio::time::Instant::now()) {
-        let why = "Too many wrong passwords from this address; wait a minute and try again.";
+        let why = t!("why.too_many_passwords");
         (429, why)
     } else {
-        (503, "The server failed; try again later.")
+        (503, t!("why.server_failed"))
     }
 }
 
@@ -469,17 +472,14 @@ pub(super) async fn act(
     let visitor = match visitor(shared, request).await {
         Ok(Some(visitor)) => visitor,
         Ok(None) => {
-            let notice = page::whole(401, "You were signed out; sign in again.");
+            let notice = page::whole(401, t!("why.signed_out"));
             return page::sign_in_page(&sign_ups(shared), &notice);
         }
         Err(answer) => return answer,
     };
     let form = Form::parse(&request.body);
     if !visitor.session.asked_by(form.text("csrf")) {
-        let notice = page::whole(
-            403,
-            "This page was out of date and nothing changed; try again.",
-        );
+        let notice = page::whole(403, t!("why.out_of_date"));
         return show(shared, &visitor, &notice).await;
     }
     if request.path == "/signout" {
@@ -497,7 +497,7 @@ pub(super) async fn act(
             let cookie = token.map_or_else(no_cookie, |token| sign_in_cookie(&token));
             see("password").with_header("Set-Cookie", cookie)
         }
-        Done::Mailed => show(shared, &visitor, &Notice::Done("A code is on its way.")).await,
+        Done::Mailed => show(shared, &visitor, &Notice::Done(t!("why.code_on_its_way"))).await,
         Done::PasskeyBegun => to("/passkeys/new"),
         Done::SettingUp => to("/#two-factor"),
         Done::Codes(codes, turned_on) => page::recovery_page(&codes, turned_on),
@@ -540,7 +540,7 @@ pub(super) async fn perform(
         _ => None,
     };
     if needs.is_some_and(|feature| !shared.feature_on(feature)) {
-        return Err(Refusal::of_page(404, "This server has that switched off."));
+        return Err(Refusal::of_page(404, t!("why.switched_off")));
     }
     match path {
         "/signout-everywhere" => sign_out_everywhere(shared, visitor).await,
@@ -572,12 +572,13 @@ pub(super) async fn perform(
         "/two-factor/code" => two_factor::turn_on(shared, visitor, form).await,
         "/two-factor/recovery" => two_factor::recovery(shared, web, client, visitor, form).await,
         "/two-factor/off" => two_factor::turn_off(shared, web, client, visitor, form).await,
-        _ => Err(Refusal::of_page(404, "There is nothing here.")),
+        _ => Err(Refusal::of_page(404, t!("why.nothing_here"))),
     }
 }
 
-pub(super) const WRONG_PASSWORD: &str =
-    "That is not your password, or your login is locked for 15 minutes after too many tries.";
+pub(super) fn wrong_password() -> &'static str {
+    t!("why.wrong_password")
+}
 
 /// `Ok` when `typed` is the visitor's password ([`check`]); else the refusal of `form`.
 pub(super) async fn prove(
@@ -591,7 +592,7 @@ pub(super) async fn prove(
     let mine = &visitor.login;
     match check(shared, web, client, form.word(), &mine.login_name, typed).await {
         Some(Verdict::Accepted(login)) if login.account == mine.account => Ok(login),
-        Some(_) => Err(refusal(401, form, Some("password"), WRONG_PASSWORD)),
+        Some(_) => Err(refusal(401, form, Some("password"), wrong_password())),
         None => {
             let (status, why) = unchecked(web, client);
             Err(refusal(status, form, None, why))
@@ -627,8 +628,8 @@ async fn change_password(
     form: &Form,
 ) -> Result<Done, Refusal> {
     let refuse = |field, error: SignUpError| {
-        let why = sentence(&error.to_string());
-        Err(refusal(400, FormName::Password, Some(field), &why))
+        let why = refused_for(&error);
+        Err(refusal(400, FormName::Password, Some(field), why))
     };
     let new = form.text("new_password");
     let Ok(refused) = password_refusal(shared, &visitor.login, new).await else {
@@ -708,15 +709,11 @@ async fn new_address(
     };
     let ups = &shared.web_sign_ups;
     if !ups.setup().proven {
-        return refuse(
-            503,
-            None,
-            "This site cannot send mail now; try again later.",
-        );
+        return refuse(503, None, t!("why.no_mail_now"));
     }
     if !is_email(&email) {
-        let why = sentence(&SignUpError::Email.to_string());
-        return refuse(400, Some("email"), &why);
+        let why = refused_for(&SignUpError::Email);
+        return refuse(400, Some("email"), why);
     }
     let login = prove(
         shared,
@@ -737,7 +734,7 @@ async fn new_address(
         return Ok(Done::Failed);
     };
     if owner == Some(account) {
-        return refuse(400, Some("email"), "That is your address already.");
+        return refuse(400, Some("email"), t!("why.your_address_already"));
     }
     if let Err(why) = ups.count(&email) {
         return refuse(429, None, why);
@@ -747,44 +744,33 @@ async fn new_address(
     let code = match ups.addresses.start(key, taken, &email, now) {
         Ok(Some(code)) => code,
         Ok(None) => {
-            return refuse(
-                429,
-                None,
-                "Too many addresses wait for a code; try again later.",
-            );
+            return refuse(429, None, t!("why.too_many_addresses"));
         }
         Err(_) => return Ok(Done::Failed),
     };
-    let at = at_host(shared);
+    let language = shared.language_of(account).await;
+    let place = place_of(shared);
     // The page may not say that another account has the address; the mail does.
-    let (title, line, code) = if taken {
-        let line = format!(
-            "Someone, maybe you, asked to use this address for another account{at}. An account \
-             has it already, so nothing changes."
-        );
-        ("another account has this address", line, None)
-    } else {
-        let line = format!(
-            "Type this code on your account page{at} to use this address for your account."
-        );
-        ("check your new address", line, Some(code))
-    };
-    let mail = Mail {
+    let mail = texts::speak(language, || Mail {
+        language,
         unsubscribe: None,
         to: email.clone(),
-        title: title.to_owned(),
-        lines: vec![line],
-        code,
+        title: match taken {
+            true => t!("mail.address_taken_title"),
+            false => t!("mail.new_address_title"),
+        }
+        .to_owned(),
+        lines: vec![match taken {
+            true => say!("mail.address_taken", place).into(),
+            false => say!("mail.new_address", place).into(),
+        }],
+        code: (!taken).then_some(code),
         link: None,
-        unasked: "If it was not you, ignore this mail.".to_owned(),
-    };
+        unasked: t!("mail.ignore").to_owned(),
+    });
     if !send(shared, "new-address", Some(account), mail).await {
         ups.addresses.end(&key);
-        return refuse(
-            503,
-            None,
-            "The mail with your code could not be sent; try again later.",
-        );
+        return refuse(503, None, t!("why.mail_not_sent"));
     }
     info!(account = %account, "account page: a new address's code is mailed");
     Ok(Done::Said("email-sent"))
@@ -803,15 +789,15 @@ async fn prove_address(
     let email = match addresses.typed(&visitor.session.key(), form.text("code"), now) {
         Typed::Right(_, email) => email,
         Typed::Wrong(0) => {
-            let why = "Too many wrong codes; ask for another one.";
+            let why = t!("why.too_many_codes_ask");
             return refuse(FormName::Email, None, why);
         }
         Typed::Wrong(_) => {
-            let why = "That is not the code in the mail.";
+            let why = t!("why.not_the_code");
             return refuse(FormName::EmailProof, Some("code"), why);
         }
         Typed::Gone => {
-            let why = "That code no longer works; ask for another one.";
+            let why = t!("why.code_gone_ask");
             return refuse(FormName::Email, None, why);
         }
     };
@@ -829,7 +815,7 @@ async fn prove_address(
     let before = match set {
         Ok(Ok(before)) => before,
         Ok(Err(StoreError::Auth(AuthRefusal::EmailTaken))) => {
-            let why = "Another account has this email address.";
+            let why = t!("why.address_taken");
             return refuse(FormName::Email, None, why);
         }
         _ => return Ok(Done::Failed),
@@ -863,7 +849,7 @@ async fn rename(shared: &Arc<Shared>, visitor: &Visitor, form: &Form) -> Result<
     };
     if let Err(refused) = renamed {
         let why = match refused {
-            NameRefusal::Taken => "That name is yours already or another player's.",
+            NameRefusal::Taken => t!("why.name_yours_or_taken"),
             refused => name_refused(refused),
         };
         let mut refused = refusal(400, FormName::Name, Some("name"), why);
@@ -1009,7 +995,7 @@ async fn delete(
         .as_deref()
         .unwrap_or(&visitor.login.login_name);
     if typed != called {
-        let why = format!("Type {called} exactly as it is written.");
+        let why = say!("why.type_exactly", name = called);
         let refused = refusal(400, FormName::Delete, Some("name"), &why);
         return Err(with_name(refused));
     }
@@ -1033,7 +1019,7 @@ async fn delete(
     match asked {
         Ok(Ok(true)) => {}
         Ok(Ok(false)) => {
-            let why = "You cannot delete your account while it is under a restriction.";
+            let why = t!("why.restricted");
             let refused = refusal(409, FormName::Delete, None, why);
             return Err(with_name(refused));
         }

@@ -20,6 +20,7 @@ use super::session::{cookie, new_token, set_cookie};
 use super::{Web, failed, refusal, to};
 use crate::post::News;
 use crate::server::Shared;
+use crate::texts::t;
 use crate::two_factor::{Method, SettingUp, Waiting, new_recovery_codes, new_secret};
 
 /// The cookie of a sign-in that waits for its code.
@@ -130,8 +131,8 @@ pub(super) async fn form(shared: &Shared, request: &Request) -> Response {
     };
     let query = request.query.as_deref().unwrap_or_default();
     let notice = match Form::parse(query.as_bytes()).text("done") {
-        "again" => Notice::Done("A code is on its way."),
-        "unsent" => page::whole(200, "Your code could not be mailed; try again in a minute."),
+        "again" => Notice::Done(t!("why.code_on_its_way")),
+        "unsent" => page::whole(200, t!("second.unsent")),
         _ => Notice::None,
     };
     ask(shared, &waits, &notice).await
@@ -189,7 +190,7 @@ pub(super) async fn set_up(
 ) -> Result<Done, Refusal> {
     let refuse = |status, why: &str| Err(refusal(status, FormName::TwoFactor, None, why));
     if !shared.two_factor_on() {
-        return refuse(403, "2FA is off on this server.");
+        return refuse(403, t!("twofa.off_here"));
     }
     let typed = form.text("password");
     let login = prove_password(shared, web, client, visitor, FormName::TwoFactor, typed).await?;
@@ -203,7 +204,7 @@ pub(super) async fn set_up(
             return Ok(Done::Failed);
         };
         let Some(address) = address else {
-            return refuse(400, "Add an email address to your account first.");
+            return refuse(400, t!("twofa.address_first"));
         };
         if let Err(why) = shared.mail_second_step(account, &address).await {
             return refuse(503, why);
@@ -230,7 +231,7 @@ pub(super) async fn turn_on(
     let (account, key) = (visitor.login.account, visitor.session.key());
     let steps = &shared.web_sign_ups.two_factor;
     let Some(what) = steps.being_set_up(&key).filter(|_| shared.two_factor_on()) else {
-        return gone("That took too long; start again.");
+        return gone(t!("why.took_too_long_start"));
     };
     let step = shared
         .check_set_up(account, &what, form.text("code"))
@@ -264,7 +265,7 @@ pub(super) async fn turn_on(
         .await;
     match set {
         Ok(Ok(true)) => {}
-        Ok(Ok(false)) => return gone("Your email address or password changed; start again."),
+        Ok(Ok(false)) => return gone(t!("twofa.changed")),
         _ => return Ok(Done::Failed),
     }
     shared.web_sessions.end_others(&visitor.session);

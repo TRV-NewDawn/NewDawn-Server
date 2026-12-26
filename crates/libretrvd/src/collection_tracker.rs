@@ -14,6 +14,7 @@ use libretrv_world::gear::loot_pieces;
 use serde::Serialize;
 
 use crate::server::Shared;
+use crate::texts::{count, escape, t};
 use crate::world::content::{
     Catalog, GRANT_ITEM, GRANT_RECIPE, HubEntry, PlayerBuilder, granted_collectable,
 };
@@ -69,19 +70,20 @@ impl Way {
         }
     }
 
+    /// What a player reads.
     pub(crate) fn label(self) -> &'static str {
         match self {
-            Self::Start => "Everyone has it",
-            Self::Class => "Class level",
-            Self::Crafting => "Crafting",
-            Self::Store => "Store",
-            Self::Merchant => "Merchant",
-            Self::LootBox => "Loot box",
-            Self::Gear => "Gear you find",
-            Self::Enemy => "Enemy",
-            Self::Fishing => "Fishing",
-            Self::Badge => "Badge",
-            Self::Mastery => "Mastery",
+            Self::Start => t!("ways.start"),
+            Self::Class => t!("ways.class"),
+            Self::Crafting => t!("ways.crafting"),
+            Self::Store => t!("ways.store"),
+            Self::Merchant => t!("ways.merchant"),
+            Self::LootBox => t!("ways.loot_box"),
+            Self::Gear => t!("ways.gear"),
+            Self::Enemy => t!("ways.enemy"),
+            Self::Fishing => t!("ways.fishing"),
+            Self::Badge => t!("ways.badge"),
+            Self::Mastery => t!("ways.mastery"),
         }
     }
 }
@@ -97,6 +99,44 @@ pub(crate) struct Source {
     /// When a product is for sale, Unix milliseconds.
     #[serde(skip)]
     window: [Option<i64>; 2],
+    /// Set where `from` is the server's own words and no name of the game's.
+    #[serde(skip)]
+    own: Option<Own>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+enum Own {
+    Gear,
+    Liquid(String),
+    Level(usize),
+    GeodeLevel(usize),
+}
+
+impl Own {
+    /// The API's words, in English in every language.
+    fn english(&self) -> String {
+        match self {
+            Self::Gear => "gear".to_owned(),
+            Self::Liquid(liquid) => format!("in {liquid}"),
+            Self::Level(level) => format!("level {level}"),
+            Self::GeodeLevel(level) => format!("Geode level {level}"),
+        }
+    }
+
+    fn label(&self) -> String {
+        match self {
+            Self::Gear => t!("ways.of_gear").to_owned(),
+            Self::Liquid(liquid) => match liquid.as_str() {
+                "water" => t!("ways.in_water").to_owned(),
+                "lava" => t!("ways.in_lava").to_owned(),
+                "chocolate" => t!("ways.in_chocolate").to_owned(),
+                "plasma" => t!("ways.in_plasma").to_owned(),
+                other => escape(other).into(),
+            },
+            Self::Level(level) => t!("ways.level", level = count(*level)).into(),
+            Self::GeodeLevel(level) => t!("ways.geode_level", level = count(*level)).into(),
+        }
+    }
 }
 
 impl Source {
@@ -105,6 +145,22 @@ impl Source {
             way,
             from,
             window: [None, None],
+            own: None,
+        }
+    }
+
+    fn own(way: Way, own: Own) -> Self {
+        Self {
+            own: Some(own.clone()),
+            ..Self::new(way, Some(own.english()))
+        }
+    }
+
+    /// Where from as a page shows it, escaped.
+    pub(crate) fn place(&self) -> Option<String> {
+        match &self.own {
+            Some(own) => Some(own.label()),
+            None => self.from.as_deref().map(|from| escape(from).into()),
         }
     }
 
@@ -377,7 +433,7 @@ impl<'a> Finder<'a> {
             let rarity = rules.rarities.values().any(|name| name == group);
             let place = rules.biomes.values().any(|name| name == group);
             if rules.crafted.iter().any(|name| name == group) {
-                return Some(Source::new(Way::Crafting, Some("gear".to_owned())));
+                return Some(Source::own(Way::Crafting, Own::Gear));
             }
             (rarity || place).then(|| Source::new(Way::Gear, Some(group.to_owned())))
         };
@@ -422,7 +478,7 @@ impl<'a> Finder<'a> {
         let caught = self.content.data.fishing().caught(&self.content.fishing);
         for (path, liquids) in caught {
             for liquid in liquids {
-                let source = Source::new(Way::Fishing, Some(format!("in {liquid}")));
+                let source = Source::own(Way::Fishing, Own::Liquid(liquid.clone()));
                 self.collectable(collection_type::FISH, &path, &source);
             }
         }
@@ -449,17 +505,21 @@ impl<'a> Finder<'a> {
             }
         }
         let tracks = [
-            (catalog.mastery_prefix(), &content.mastery, "level"),
+            (
+                catalog.mastery_prefix(),
+                &content.mastery,
+                Own::Level as fn(usize) -> Own,
+            ),
             (
                 catalog.geode_mastery_prefix(),
                 &content.geode_mastery,
-                "Geode level",
+                Own::GeodeLevel,
             ),
         ];
-        for (prefix, track, words) in tracks {
+        for (prefix, track, own) in tracks {
             let Some(prefix) = prefix else { continue };
             for (level, rewards) in track.level_rewards.iter().enumerate() {
-                let source = Source::new(Way::Mastery, Some(format!("{words} {level}")));
+                let source = Source::own(Way::Mastery, own(level));
                 for id in rewards {
                     if let Some(claim) = content.claims.get(&format!("{prefix}{id}")) {
                         self.claim(claim, false, &source);
@@ -953,5 +1013,22 @@ mod tests {
             2
         );
         assert_eq!(book.kinds[0].counts(&held), [(1, 1), (0, 1)]);
+    }
+
+    #[test]
+    fn a_source_is_in_the_readers_language_and_the_api_in_english() {
+        let level = Source::own(Way::Mastery, Own::Level(1570));
+        let lava = Source::own(Way::Fishing, Own::Liquid("lava".to_owned()));
+        let odd = Source::own(Way::Fishing, Own::Liquid("<tar>".to_owned()));
+        let named = Source::new(Way::LootBox, Some("<b>Box</b>".to_owned()));
+        crate::texts::speak(crate::texts::Language::German, || {
+            assert_eq!(level.place().unwrap(), "Level 1.570");
+            assert_eq!(lava.place().unwrap(), "in Lava");
+            assert_eq!(odd.place().unwrap(), "&lt;tar&gt;");
+            assert_eq!(named.place().unwrap(), "&lt;b&gt;Box&lt;/b&gt;");
+            let api = serde_json::to_value(&level).unwrap();
+            assert_eq!(api["name"], "level 1570");
+        });
+        assert_eq!(lava.place().unwrap(), "in lava");
     }
 }

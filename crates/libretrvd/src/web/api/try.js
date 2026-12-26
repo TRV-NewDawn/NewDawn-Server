@@ -4,6 +4,9 @@
 const LONGEST = 20000;
 
 const form = document.getElementById('try-form');
+const words = JSON.parse(form.dataset.words);
+const many = new Intl.PluralRules(document.documentElement.lang);
+const fill = (text, values) => text.replace(/\{(\w+)\}/g, (_, name) => values[name]);
 const pick = form.elements.path;
 const rest = document.getElementById('try-fields');
 const line = document.getElementById('try-line');
@@ -15,6 +18,12 @@ const first = form.dataset.first;
 // An apostrophe would end the text of an example.
 const encode = (value) => encodeURIComponent(value).replace(/[!'()*]/g, (c) => `%${c.charCodeAt(0).toString(16).toUpperCase()}`);
 
+// The form of `text` for `n` of the ones that | parts.
+function formOf(text, n) {
+  const forms = text.split('|');
+  return forms[{ one: 0, few: 1 }[many.select(n)] ?? forms.length - 1] ?? forms.at(-1);
+}
+
 function fields() {
   const { fields: wanted } = pick.selectedOptions[0].dataset;
   rest.replaceChildren(...JSON.parse(wanted).map(({ name, needed, choices, about }) => {
@@ -22,7 +31,7 @@ function fields() {
     field.className = 'field';
     const label = document.createElement('label');
     label.htmlFor = `try-${name}`;
-    label.textContent = needed ? name : `${name} (optional)`;
+    label.textContent = needed ? name : fill(words.optional, { name });
     const input = document.createElement(choices ? 'select' : 'input');
     if (choices) input.append(new Option('', ''), ...choices.map((choice) => new Option(choice, choice)));
     else input.autocomplete = 'off';
@@ -61,7 +70,7 @@ function show() {
 
 async function send() {
   const path = address();
-  line.textContent = 'Asking.';
+  line.textContent = words.asking;
   answer.hidden = true;
   try {
     const got = await fetch(path, { credentials: 'omit', redirect: 'error' });
@@ -69,11 +78,13 @@ async function send() {
     let shown = text;
     try { shown = JSON.stringify(JSON.parse(text), null, 2); } catch { /* It is shown as it came. */ }
     const wait = got.headers.get('Retry-After');
-    line.textContent = `The answer is ${got.status}${got.ok ? '' : ', a refusal'}${wait ? `. Wait ${wait} seconds` : ''}.`;
-    answer.textContent = shown.length > LONGEST ? `${shown.slice(0, LONGEST)}\nThe rest is not shown.` : shown;
+    const said = [fill(got.ok ? words.good : words.refused, { status: got.status })];
+    if (wait) said.push(fill(formOf(words.wait, Number(wait)), { count: wait }));
+    line.textContent = said.join(' ');
+    answer.textContent = shown.length > LONGEST ? `${shown.slice(0, LONGEST)}\n${words.cut}` : shown;
     answer.hidden = false;
   } catch {
-    line.textContent = 'No answer came. Check your connection and try again.';
+    line.textContent = words.none;
   }
 }
 

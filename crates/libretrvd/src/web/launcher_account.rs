@@ -16,7 +16,7 @@ use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tracing::info;
 
-use super::account::{self, Done, TURNED_OFF, Visitor, WRONG_PASSWORD};
+use super::account::{self, Done, Visitor, turned_off, wrong_password};
 use super::devices;
 use super::form::Form;
 use super::free::{self, Kind};
@@ -26,7 +26,7 @@ use super::pages::{path_of, title_of};
 use super::session::SignedIn;
 use super::{Web, sentence};
 use crate::server::Shared;
-use crate::two_factor::{SettingUp, TOO_MANY};
+use crate::two_factor::{SettingUp, too_many};
 
 pub(super) const ROOT: &str = "/launcher/account";
 
@@ -78,7 +78,7 @@ async fn open(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> R
         }
         Ok(login) => login,
         Err((status, field @ Some("password"), _)) => {
-            return refuse(status, field, WRONG_PASSWORD);
+            return refuse(status, field, wrong_password());
         }
         Err((status, field, why)) => return refuse(status, field, why),
     };
@@ -98,7 +98,7 @@ async fn open(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> R
     let device_since = devices::signed_in(shared, &login, client, None, devices::LAUNCHER).await;
     let from = SignedIn {
         launcher: true,
-        name: "the account page in the LibreTRV Launcher".to_owned(),
+        name: devices::ACCOUNT_IN_LAUNCHER.to_owned(),
         address: client.to_string(),
         device_since,
     };
@@ -252,8 +252,8 @@ fn said(did: &str) -> &'static str {
 
 fn outcome(status: u16, field: Option<&str>, why: &str) -> &'static str {
     match (status, field) {
-        _ if why == TURNED_OFF => "turned_off",
-        _ if why == TOO_MANY => "too_many",
+        _ if why == turned_off() => "turned_off",
+        _ if why == too_many() => "too_many",
         (429, _) => "too_many",
         (401, Some("password")) => "wrong_password",
         (_, Some("code")) => "wrong_code",
@@ -308,7 +308,7 @@ fn told(view: &Overview) -> Value {
     });
     let listed = view.has(Feature::Devices);
     let history = view.history.iter().map(|event| {
-        json!({ "at": time(Some(event.at)), "what": event.kind.as_str(), "says": page::says(event) })
+        json!({ "at": time(Some(event.at)), "what": event.kind.as_str(), "says": &*page::says(event) })
     });
     let apps = view.apps.iter().map(|app| {
         let sees = app.scopes.iter();

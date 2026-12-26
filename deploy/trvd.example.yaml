@@ -536,7 +536,7 @@ api:
 # launcher_account, bug_reports, mod_bans, discord_bot, appeals, redeem_page, invite_links, app_requests, openid, charts,
 # money_watch, timeline, news, calendar, leaderboards, winners, profiles, club_pages, market, status, load_test, scheduler,
 # player_mail, account_links, webhooks, live_feed, api_try, world_map,
-# stream_overlay, community_goals, showcase, collection_tracker
+# stream_overlay, community_goals, showcase, collection_tracker, languages
 features: []
 
 # The front page at auth.public_url, for a visitor who is not signed in.
@@ -547,3 +547,7 @@ site:
   # launcher: https://files.example.org/LibreTRV-Launcher.exe
   # Where this server's source code is; the license asks for it when you changed the code.
   # source: https://git.example.org/libretrv
+  # With the feature languages: the ones to offer, all when this is left out, and the one for a visitor whose browser
+  # asks for none of them.
+  # languages: [en, de, es, fr, ja, ko, pt-PT, ru, th, zh-CN]
+  # language: en

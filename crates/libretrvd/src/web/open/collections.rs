@@ -14,9 +14,10 @@ use crate::admin::Backend;
 use crate::collection_tracker::{Book, Filter, Held, Kind, Origin, Row, Tracker, UNKNOWN, Way};
 use crate::schedule::now_ms;
 use crate::server::Shared;
+use crate::texts::{self, Html, many, t};
 use crate::web::account::visitor;
 use crate::web::form::{Form, percent_encoded};
-use crate::web::page::{self, escape, grouped};
+use crate::web::page::{self, escape};
 use crate::web::{failed, sign_ups};
 
 pub(in crate::web) const HOME: &str = "/collections";
@@ -78,25 +79,25 @@ pub(in crate::web) fn filter_of(query: &Form, book: &Book) -> Result<Filter, Str
 /// The collections as a player calls them.
 pub(in crate::web) fn called(kind: CollectionKindName) -> &'static str {
     match kind {
-        CollectionKindName::Recipe => "Recipes",
-        CollectionKindName::Mount => "Mounts",
-        CollectionKindName::Ally => "Allies",
-        CollectionKindName::Magrider => "Mag riders",
-        CollectionKindName::Flask => "Flasks",
-        CollectionKindName::Wings => "Wings",
-        CollectionKindName::Tome => "Tomes",
-        CollectionKindName::Boat => "Boats",
-        CollectionKindName::Sail => "Sails",
-        CollectionKindName::FishingPole => "Fishing poles",
-        CollectionKindName::Fish => "Fish",
-        CollectionKindName::Emblem => "Emblems",
-        CollectionKindName::Badge => "Badges",
-        CollectionKindName::Aura => "Auras",
-        CollectionKindName::Style => "Styles",
-        CollectionKindName::Costume => "Costumes",
-        CollectionKindName::SecondarySkin => "Secondary skins",
-        CollectionKindName::GeodeCompanion => "Geode companions",
-        CollectionKindName::Memento => "Mementos",
+        CollectionKindName::Recipe => t!("kinds.recipe"),
+        CollectionKindName::Mount => t!("kinds.mount"),
+        CollectionKindName::Ally => t!("kinds.ally"),
+        CollectionKindName::Magrider => t!("kinds.magrider"),
+        CollectionKindName::Flask => t!("kinds.flask"),
+        CollectionKindName::Wings => t!("kinds.wings"),
+        CollectionKindName::Tome => t!("kinds.tome"),
+        CollectionKindName::Boat => t!("kinds.boat"),
+        CollectionKindName::Sail => t!("kinds.sail"),
+        CollectionKindName::FishingPole => t!("kinds.fishing_pole"),
+        CollectionKindName::Fish => t!("kinds.fish"),
+        CollectionKindName::Emblem => t!("kinds.emblem"),
+        CollectionKindName::Badge => t!("kinds.badge"),
+        CollectionKindName::Aura => t!("kinds.aura"),
+        CollectionKindName::Style => t!("kinds.style"),
+        CollectionKindName::Costume => t!("kinds.costume"),
+        CollectionKindName::SecondarySkin => t!("kinds.secondary_skin"),
+        CollectionKindName::GeodeCompanion => t!("kinds.geode_companion"),
+        CollectionKindName::Memento => t!("kinds.memento"),
     }
 }
 
@@ -109,7 +110,7 @@ pub(super) async fn page(
         return Err(Response::text(404, "there is no page at this address"));
     }
     let Some(visitor) = visitor(ask.shared, request).await? else {
-        let notice = page::whole(401, "Sign in first, then open your collections again.");
+        let notice = page::whole(401, t!("collections.sign_in"));
         return Ok(page::sign_in_page(&sign_ups(ask.shared), &notice));
     };
     let book = Tracker::book(ask.shared).await.ok_or_else(failed)?;
@@ -133,14 +134,18 @@ fn view(book: &Book, held: &Held, filter: &Filter, number: usize, now: i64) -> P
             main += &groups(kind, held, filter);
         }
         main += &list(&book.rows(held, filter, now), filter, number, now);
-        let _ = write!(main, "<p><a href=\"{HOME}\">All collections</a></p>");
+        let _ = write!(
+            main,
+            "<p><a href=\"{HOME}\">{t_all}</a></p>",
+            t_all = t!("collections.all")
+        );
     }
     Page {
         title: match filter.kind {
             Some(kind) => called(kind).to_owned(),
-            None => "Your collections".to_owned(),
+            None => t!("collections.yours").to_owned(),
         },
-        lead: "What you have of each collection, what you lack and where it comes from. Only you see this page.".to_owned(),
+        lead: t!("collections.lead").to_owned(),
         main,
     }
 }
@@ -162,45 +167,63 @@ fn form(book: &Book, filter: &Filter) -> String {
             filter.from == Some(Origin::Way(way)),
         )
     });
-    let have = [("yes", "What I have", true), ("no", "What I lack", false)];
+    let have = [
+        ("yes", t!("collections.i_have"), true),
+        ("no", t!("collections.i_lack"), false),
+    ];
     let have = have.map(|(value, words, have)| option(value, words, filter.have == Some(have)));
     format!(
         "<section><form class=\"sieve\" action=\"{HOME}\" role=\"search\">\
-<div class=\"field\"><label for=\"name\">Name</label><input id=\"name\" name=\"name\" type=\"search\" value=\"{}\" maxlength=\"{NAME_MAX}\" autocomplete=\"off\"></div>\
-<div class=\"field\"><label for=\"kind\">Collection</label><select id=\"kind\" name=\"kind\">{}{}</select></div>\
-<div class=\"field\"><label for=\"have\">Show</label><select id=\"have\" name=\"have\">{}{}</select></div>\
-<div class=\"field\"><label for=\"from\">Comes from</label><select id=\"from\" name=\"from\">{}{}{}</select></div>\
-<button>Find</button></form></section>",
+<div class=\"field\"><label for=\"name\">{t_name}</label><input id=\"name\" name=\"name\" type=\"search\" value=\"{}\" maxlength=\"{NAME_MAX}\" autocomplete=\"off\"></div>\
+<div class=\"field\"><label for=\"kind\">{t_collection}</label><select id=\"kind\" name=\"kind\">{}{}</select></div>\
+<div class=\"field\"><label for=\"have\">{t_show}</label><select id=\"have\" name=\"have\">{}{}</select></div>\
+<div class=\"field\"><label for=\"from\">{t_comes_from}</label><select id=\"from\" name=\"from\">{}{}{}</select></div>\
+<button>{t_find}</button></form></section>",
         escape(&filter.name),
-        option("", "All", filter.kind.is_none()),
+        option("", t!("collections.all_of_them"), filter.kind.is_none()),
         kinds.collect::<String>(),
-        option("", "All", filter.have.is_none()),
+        option("", t!("collections.all_of_them"), filter.have.is_none()),
         have.concat(),
-        option("", "Anywhere", filter.from.is_none()),
+        option("", t!("collections.anywhere"), filter.from.is_none()),
         ways.collect::<String>(),
-        option(UNKNOWN, "Not known", filter.from == Some(Origin::Unknown)),
+        option(
+            UNKNOWN,
+            t!("collections.not_known"),
+            filter.from == Some(Origin::Unknown)
+        ),
+        t_name = t!("common.name"),
+        t_collection = t!("collections.collection"),
+        t_show = t!("collections.show"),
+        t_comes_from = t!("collections.comes_from"),
+        t_find = t!("common.find")
     )
 }
 
-fn count(have: usize, all: usize) -> String {
-    let shown = |n: usize| grouped(i64::try_from(n).unwrap_or(i64::MAX));
-    format!("{} of {}", shown(have), shown(all))
+fn count(have: usize, all: usize) -> Html {
+    t!(
+        "common.of",
+        have = texts::count(have),
+        all = texts::count(all)
+    )
 }
 
 fn overview(book: &Book, held: &Held) -> String {
     let rows = book.kinds.iter().map(|kind| {
         let (have, all) = whole(kind, held);
         format!(
-            "<tr><td data-label=\"Collection\"><a href=\"{HOME}?kind={}\">{}</a></td><td class=\"end\" data-label=\"You have\">{}</td></tr>",
+            "<tr><td data-label=\"{t_collection}\"><a href=\"{HOME}?kind={}\">{}</a></td><td class=\"end\" data-label=\"{t_you_have}\">{}</td></tr>",
             kind.kind,
             called(kind.kind),
-            count(have, all)
-        )
+            count(have, all),
+            t_you_have = t!("collections.you_have"), t_collection = t!("collections.collection"))
     });
     format!(
-        "<section><h2>All collections</h2><table><thead><tr><th scope=\"col\">Collection</th>\
-<th scope=\"col\" class=\"end\">You have</th></tr></thead><tbody>{}</tbody></table></section>",
-        rows.collect::<String>()
+        "<section><h2>{t_all}</h2><table><thead><tr><th scope=\"col\">{t_collection}</th>\
+<th scope=\"col\" class=\"end\">{t_you_have}</th></tr></thead><tbody>{}</tbody></table></section>",
+        rows.collect::<String>(),
+        t_all = t!("collections.all"),
+        t_you_have = t!("collections.you_have"),
+        t_collection = t!("collections.collection")
     )
 }
 
@@ -234,12 +257,19 @@ fn groups(kind: &Kind, held: &Held, filter: &Filter) -> String {
     });
     let (have, all) = whole(kind, held);
     let shown = filter.group.and_then(|at| kind.groups.get(at));
-    let shown = shown.map(|name| format!(", showing {}", escape(&group_name(name))));
+    let shown = shown.map(|name| t!("collections.showing", group = group_name(name)));
     format!(
-        "<section><h2>Groups</h2><p>You have {}.</p><details class=\"change\"><summary>{} groups{}</summary><ul class=\"names\">{}</ul></details></section>",
-        count(have, all),
-        kind.groups.len(),
-        shown.unwrap_or_default(),
+        "<section><h2>{}</h2><p>{}</p><details class=\"change\"><summary>{}</summary><ul class=\"names\">{}</ul></details></section>",
+        t!("collections.groups"),
+        t!("collections.you_have_of", count = count(have, all)),
+        match shown {
+            None => many!(kind.groups.len(), "collections.group_count"),
+            Some(shown) => t!(
+                "collections.groups_showing",
+                groups = many!(kind.groups.len(), "collections.group_count"),
+                shown
+            ),
+        },
         rows.collect::<String>()
     )
 }
@@ -248,15 +278,15 @@ fn groups(kind: &Kind, held: &Held, filter: &Filter) -> String {
 fn places(row: &Row<'_>, now: i64) -> String {
     let named: Vec<String> = row
         .sources(now)
-        .map(|source| match &source.from {
+        .map(|source| match source.place() {
             None => source.way.label().to_owned(),
-            Some(from) => format!("{}: {}", source.way.label(), escape(from)),
+            Some(from) => format!("{}: {from}", source.way.label()),
         })
         .collect();
     let mut shown = named.iter().take(PLACES).cloned().collect::<Vec<_>>();
     match named.len() {
-        0 => return "Not known".to_owned(),
-        all if all > PLACES => shown.push(format!("and {} more", all - PLACES)),
+        0 => return t!("collections.not_known").to_owned(),
+        all if all > PLACES => shown.push(many!(all - PLACES, "collections.more").into()),
         _ => {}
     }
     shown.join("<br>")
@@ -271,33 +301,39 @@ fn list(rows: &[Row<'_>], filter: &Filter, number: usize, now: i64) -> String {
         .map(|row| {
             let kind = match filter.kind {
                 Some(_) => String::new(),
-                None => format!("<td data-label=\"Collection\">{}</td>", called(row.kind.kind)),
+                None => format!("<td data-label=\"{t_collection}\">{}</td>", called(row.kind.kind), t_collection = t!("collections.collection")),
             };
             format!(
-                "<tr><td data-label=\"Name\">{}</td>{kind}<td data-label=\"Group\">{}</td><td data-label=\"You have it\">{}</td>\
-<td data-label=\"Comes from\"><span>{}</span></td></tr>",
+                "<tr><td data-label=\"{t_name}\">{}</td>{kind}<td data-label=\"{t_group}\">{}</td><td data-label=\"{t_you_have_it}\">{}</td>\
+<td data-label=\"{t_comes_from}\"><span>{}</span></td></tr>",
                 escape(&row.entry.name),
                 escape(&group_name(row.group())),
-                if row.have { "Yes" } else { "No" },
-                places(row, now)
-            )
+                if row.have { t!("common.yes") } else { t!("common.no") },
+                places(row, now), t_comes_from = t!("collections.comes_from"), t_you_have_it = t!("collections.you_have_it"), t_name = t!("common.name"), t_group = t!("collections.group"))
         })
         .collect();
     let table = match cells.is_empty() {
-        true => "<p>Nothing fits this.</p>".to_owned(),
+        true => format!("<p>{t_nothing}</p>", t_nothing = t!("collections.nothing")),
         false => format!(
-            "<table><thead><tr><th scope=\"col\">Name</th>{}<th scope=\"col\">Group</th><th scope=\"col\">You have it</th>\
-<th scope=\"col\">Comes from</th></tr></thead><tbody>{cells}</tbody></table>",
+            "<table><thead><tr><th scope=\"col\">{t_name}</th>{}<th scope=\"col\">{t_group}</th><th scope=\"col\">{t_you_have_it}</th>\
+<th scope=\"col\">{t_comes_from}</th></tr></thead><tbody>{cells}</tbody></table>",
             match filter.kind {
-                Some(_) => "",
-                None => "<th scope=\"col\">Collection</th>",
-            }
+                Some(_) => String::new(),
+                None => format!(
+                    "<th scope=\"col\">{t_collection}</th>",
+                    t_collection = t!("collections.collection")
+                ),
+            },
+            t_comes_from = t!("collections.comes_from"),
+            t_you_have_it = t!("collections.you_have_it"),
+            t_name = t!("common.name"),
+            t_group = t!("collections.group")
         ),
     };
     let found = json!({"page": number, "total": rows.len(), "per_page": PER_PAGE});
     format!(
-        "<section><h2>{} found</h2>{table}{}</section>",
-        grouped(i64::try_from(rows.len()).unwrap_or(i64::MAX)),
+        "<section><h2>{}</h2>{table}{}</section>",
+        many!(rows.len(), "collections.found"),
         pager(&address(filter), &found)
     )
 }

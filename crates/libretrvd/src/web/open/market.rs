@@ -11,6 +11,7 @@ use time::macros::format_description;
 
 use super::{Ask, Page, items, number, pager, text};
 use crate::server::Shared;
+use crate::texts::{self, Html, t};
 use crate::web::form::percent_encoded;
 use crate::web::page::{escape, grouped};
 
@@ -50,25 +51,32 @@ pub(super) async fn list(ask: &Ask<'_>) -> Result<Page, Response> {
 pub(super) fn list_view(found: &Value, name: &str) -> Page {
     let rows = items(found, "items").iter().map(|price| {
         format!(
-            "<tr><td data-label=\"Item\"><a href=\"/market/item?item={}\">{}</a></td>\
-<td class=\"end\" data-label=\"Lowest\">{} {}</td><td class=\"end\" data-label=\"Average\">{}</td>\
-<td class=\"end\" data-label=\"For sale\">{}</td></tr>",
+            "<tr><td data-label=\"{t_item}\"><a href=\"/market/item?item={}\">{}</a></td>\
+<td class=\"end\" data-label=\"{t_lowest}\">{} {}</td><td class=\"end\" data-label=\"{t_average}\">{}</td>\
+<td class=\"end\" data-label=\"{t_for_sale}\">{}</td></tr>",
             percent_encoded(price["item"].as_str().unwrap_or_default()),
             called(price, "name", "item"),
             each(&price["lowest_each"]),
             called(price, "currency_name", "currency"),
             each(&price["average_each"]),
-            number(&price["count"])
-        )
+            number(&price["count"]), t_for_sale = t!("market.for_sale"), t_lowest = t!("market.lowest"), t_average = t!("market.average"), t_item = t!("market.item"))
     });
     let rows: String = rows.collect();
     let table = match (rows.is_empty(), name.is_empty()) {
-        (true, true) => "<p>Nothing is for sale right now.</p>".to_owned(),
-        (true, false) => "<p>Nothing for sale has that in its name.</p>".to_owned(),
+        (true, true) => format!("<p>{t_nothing}</p>", t_nothing = t!("market.nothing")),
+        (true, false) => format!(
+            "<p>{t_nothing_named}</p>",
+            t_nothing_named = t!("market.nothing_named")
+        ),
         _ => format!(
-            "<table><caption>Prices are for one piece.</caption><thead><tr><th scope=\"col\">Item</th>\
-<th scope=\"col\" class=\"end\">Lowest</th><th scope=\"col\" class=\"end\">Average</th>\
-<th scope=\"col\" class=\"end\">For sale</th></tr></thead><tbody>{rows}</tbody></table>"
+            "<table><caption>{t_per_piece}</caption><thead><tr><th scope=\"col\">{t_item}</th>\
+<th scope=\"col\" class=\"end\">{t_lowest}</th><th scope=\"col\" class=\"end\">{t_average}</th>\
+<th scope=\"col\" class=\"end\">{t_for_sale}</th></tr></thead><tbody>{rows}</tbody></table>",
+            t_per_piece = t!("market.per_piece"),
+            t_for_sale = t!("market.for_sale"),
+            t_lowest = t!("market.lowest"),
+            t_average = t!("market.average"),
+            t_item = t!("market.item")
         ),
     };
     let address = match name.is_empty() {
@@ -76,19 +84,21 @@ pub(super) fn list_view(found: &Value, name: &str) -> Page {
         false => format!("/market?name={}&amp;page=", percent_encoded(name)),
     };
     Page {
-        title: "Market".to_owned(),
-        lead: "What players ask for items on the Marketplace now.".to_owned(),
+        title: t!("open.market").to_owned(),
+        lead: t!("market.lead").to_owned(),
         main: format!(
             "<section><form class=\"find\" action=\"/market\" role=\"search\"><div class=\"field\">\
-<label for=\"name\">Item name</label><input id=\"name\" name=\"name\" type=\"search\" value=\"{}\" maxlength=\"60\" \
-autocomplete=\"off\"></div><button>Find</button></form></section><section><h2>{}</h2>{table}{}</section>",
+<label for=\"name\">{t_item_name}</label><input id=\"name\" name=\"name\" type=\"search\" value=\"{}\" maxlength=\"60\" \
+autocomplete=\"off\"></div><button>{t_find}</button></form></section><section><h2>{}</h2>{table}{}</section>",
             escape(name),
             if name.is_empty() {
-                "All items"
+                t!("market.all")
             } else {
-                "Items found"
+                t!("market.found")
             },
-            pager(&address, found)
+            pager(&address, found),
+            t_item_name = t!("market.item_name"),
+            t_find = t!("common.find")
         ),
     }
 }
@@ -104,38 +114,49 @@ pub(super) async fn page(ask: &Ask<'_>) -> Result<Page, Response> {
 pub(super) fn view(days: &Value, now: &Value) -> Page {
     let rows = items(now, "items").iter().map(|price| {
         format!(
-            "<tr><td data-label=\"Currency\">{}</td><td class=\"end\" data-label=\"Lowest\">{}</td>\
-<td class=\"end\" data-label=\"Average\">{}</td><td class=\"end\" data-label=\"For sale\">{}</td>\
-<td class=\"end\" data-label=\"Listings\">{}</td></tr>",
+            "<tr><td data-label=\"{t_currency}\">{}</td><td class=\"end\" data-label=\"{t_lowest}\">{}</td>\
+<td class=\"end\" data-label=\"{t_average}\">{}</td><td class=\"end\" data-label=\"{t_for_sale}\">{}</td>\
+<td class=\"end\" data-label=\"{t_listings}\">{}</td></tr>",
             called(price, "currency_name", "currency"),
             each(&price["lowest_each"]),
             each(&price["average_each"]),
             number(&price["count"]),
-            number(&price["listings"])
-        )
+            number(&price["listings"]), t_for_sale = t!("market.for_sale"), t_lowest = t!("market.lowest"), t_average = t!("market.average"), t_currency = t!("market.currency"), t_listings = t!("market.listings"))
     });
     let rows: String = rows.collect();
     let now = match rows.is_empty() {
-        true => "<p>Nobody sells this right now.</p>".to_owned(),
+        true => format!("<p>{t_nobody}</p>", t_nobody = t!("market.nobody")),
         false => format!(
-            "<table><caption>Prices are for one piece.</caption><thead><tr><th scope=\"col\">Currency</th>\
-<th scope=\"col\" class=\"end\">Lowest</th><th scope=\"col\" class=\"end\">Average</th>\
-<th scope=\"col\" class=\"end\">For sale</th><th scope=\"col\" class=\"end\">Listings</th></tr></thead>\
-<tbody>{rows}</tbody></table>"
+            "<table><caption>{t_per_piece}</caption><thead><tr><th scope=\"col\">{t_currency}</th>\
+<th scope=\"col\" class=\"end\">{t_lowest}</th><th scope=\"col\" class=\"end\">{t_average}</th>\
+<th scope=\"col\" class=\"end\">{t_for_sale}</th><th scope=\"col\" class=\"end\">{t_listings}</th></tr></thead>\
+<tbody>{rows}</tbody></table>",
+            t_per_piece = t!("market.per_piece"),
+            t_for_sale = t!("market.for_sale"),
+            t_lowest = t!("market.lowest"),
+            t_average = t!("market.average"),
+            t_currency = t!("market.currency"),
+            t_listings = t!("market.listings")
         ),
     };
     let histories: String = items(days, "currencies").iter().map(history).collect();
     let histories = match histories.is_empty() {
         true => {
-            "<section><h2>Before</h2><p>No earlier prices are kept yet.</p></section>".to_owned()
+            format!(
+                "<section><h2>{t_before}</h2><p>{t_none_kept}</p></section>",
+                t_before = t!("market.before"),
+                t_none_kept = t!("market.none_kept")
+            )
         }
         false => histories,
     };
     Page {
-        title: called(days, "name", "item"),
-        lead: "What players ask for this on the Marketplace.".to_owned(),
+        title: called(days, "name", "item").into(),
+        lead: t!("market.lead_one").to_owned(),
         main: format!(
-            "<section><h2>Now</h2>{now}</section>{histories}<p><a href=\"/market\">All items</a></p>"
+            "<section><h2>{t_now}</h2>{now}</section>{histories}<p><a href=\"/market\">{t_all}</a></p>",
+            t_all = t!("market.all"),
+            t_now = t!("market.now")
         ),
     }
 }
@@ -153,12 +174,9 @@ fn history(currency: &Value) -> String {
     let days = items(currency, "days").iter().filter_map(|row| {
         let at = row["day"].as_str()?;
         let at = Date::parse(at, format_description!("[year]-[month]-[day]")).ok()?;
-        let shown = at.format(format_description!(
-            "[day padding:none] [month repr:short] [year]"
-        ));
         Some(Day {
             at,
-            shown: shown.ok()?,
+            shown: texts::short_date(at),
             lowest: row["lowest_each"].as_f64()?,
             row,
         })
@@ -167,26 +185,32 @@ fn history(currency: &Value) -> String {
     let name = called(currency, "currency_name", "currency");
     let rows = days.iter().rev().map(|day| {
         format!(
-            "<tr><td data-label=\"Day\">{}</td><td class=\"end\" data-label=\"Lowest\">{}</td>\
-<td class=\"end\" data-label=\"Average\">{}</td><td class=\"end\" data-label=\"For sale\">{}</td></tr>",
+            "<tr><td data-label=\"{t_day}\">{}</td><td class=\"end\" data-label=\"{t_lowest}\">{}</td>\
+<td class=\"end\" data-label=\"{t_average}\">{}</td><td class=\"end\" data-label=\"{t_for_sale}\">{}</td></tr>",
             day.shown,
             each(&day.row["lowest_each"]),
             each(&day.row["average_each"]),
-            number(&day.row["count"])
-        )
+            number(&day.row["count"]), t_for_sale = t!("market.for_sale"), t_lowest = t!("market.lowest"), t_average = t!("market.average"), t_day = t!("market.day"))
     });
     format!(
-        "<section><h2>Before, in {name}</h2>{}<details class=\"change\"><summary>Show each day</summary><table>\
-<caption>The most for sale at once, and the prices of one piece.</caption><thead><tr><th scope=\"col\">Day</th>\
-<th scope=\"col\" class=\"end\">Lowest</th><th scope=\"col\" class=\"end\">Average</th>\
-<th scope=\"col\" class=\"end\">For sale</th></tr></thead><tbody>{}</tbody></table></details></section>",
+        "<section><h2>{before}</h2>{}<details class=\"change\"><summary>{t_each_day}</summary><table>\
+<caption>{t_most_at_once}</caption><thead><tr><th scope=\"col\">{t_day}</th>\
+<th scope=\"col\" class=\"end\">{t_lowest}</th><th scope=\"col\" class=\"end\">{t_average}</th>\
+<th scope=\"col\" class=\"end\">{t_for_sale}</th></tr></thead><tbody>{}</tbody></table></details></section>",
         chart(&days, &name),
-        rows.collect::<String>()
+        rows.collect::<String>(),
+        before = t!("market.before_in", currency = name),
+        t_each_day = t!("market.each_day"),
+        t_most_at_once = t!("market.most_at_once"),
+        t_for_sale = t!("market.for_sale"),
+        t_lowest = t!("market.lowest"),
+        t_average = t!("market.average"),
+        t_day = t!("market.day")
     )
 }
 
 /// The lowest price of each day as a line, broken where nothing was for sale; nothing for a single day.
-fn chart(days: &[Day<'_>], currency: &str) -> String {
+fn chart(days: &[Day<'_>], currency: &Html) -> String {
     let (Some(first), Some(last)) = (days.first(), days.last()) else {
         return String::new();
     };
@@ -220,32 +244,44 @@ fn chart(days: &[Day<'_>], currency: &str) -> String {
     for day in days {
         let _ = write!(
             marks,
-            "<rect x=\"{:.1}\" width=\"{step:.1}\" height=\"{HEIGHT}\"><title>{}: {} {currency}</title></rect>",
+            "<rect x=\"{:.1}\" width=\"{step:.1}\" height=\"{HEIGHT}\"><title>{}</title></rect>",
             x(day) - step / 2.0,
-            day.shown,
-            price(day.lowest)
+            t!(
+                "market.day_price",
+                day = day.shown,
+                price = price(day.lowest),
+                currency
+            )
         );
     }
     format!(
-        "<figure class=\"chart\"><figcaption>The lowest price of one each day, from {} to {} {currency}</figcaption>\
+        "<figure class=\"chart\"><figcaption>{}</figcaption>\
 <svg viewBox=\"0 0 {WIDTH} {HEIGHT}\" preserveAspectRatio=\"none\" role=\"img\" \
-aria-label=\"The lowest price was {} {currency} on {} and {} {currency} on {}.\">\
+aria-label=\"{}\">\
 <path class=\"grid\" d=\"M0 {ROOM}H{WIDTH}M0 {bottom}H{WIDTH}\"/><path class=\"line\" d=\"{line}\"/>\
 <g class=\"marks\">{marks}</g></svg>\
 <p class=\"ends\"><span>{}</span><span>{}</span></p></figure>",
-        price(low),
-        price(high),
-        price(first.lowest),
-        first.shown,
-        price(last.lowest),
-        last.shown,
+        t!(
+            "market.chart",
+            low = price(low),
+            high = price(high),
+            currency
+        ),
+        t!(
+            "market.chart_says",
+            first = price(first.lowest),
+            first_day = first.shown,
+            last = price(last.lowest),
+            last_day = last.shown,
+            currency
+        ),
         first.shown,
         last.shown,
         bottom = HEIGHT - ROOM,
     )
 }
 
-fn called(row: &Value, name: &str, path: &str) -> String {
+fn called(row: &Value, name: &str, path: &str) -> Html {
     match row[name].as_str() {
         Some(_) => text(&row[name]),
         None => text(&row[path]),
@@ -260,9 +296,9 @@ fn each(value: &Value) -> String {
 fn price(value: f64) -> String {
     let hundredths = (value * 100.0).round() as i64;
     match (hundredths / 100, hundredths % 100) {
-        (0, 0) => "Under 0.01".to_owned(),
+        (0, 0) => t!("market.under", price = texts::decimal(0, 1)).into(),
         (whole, 0) => grouped(whole),
-        (whole @ 0..100, rest) => format!("{whole}.{rest:02}"),
+        (whole @ 0..100, rest) => texts::decimal(whole, rest),
         _ => grouped(value.round() as i64),
     }
 }

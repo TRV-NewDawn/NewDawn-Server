@@ -104,6 +104,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(80, "0080_stream_overlay.sql"),
     migration!(81, "0081_goals.sql"),
     migration!(82, "0082_showcase.sql"),
+    migration!(83, "0083_languages.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -201,6 +202,7 @@ mod tests {
                 "account_deletions",
                 "account_emails",
                 "account_entitlements",
+                "account_languages",
                 "account_logins",
                 "account_notes",
                 "accounts",

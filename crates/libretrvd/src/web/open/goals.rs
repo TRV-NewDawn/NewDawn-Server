@@ -10,7 +10,8 @@ use super::{Ask, Page, moment};
 use crate::goals::{percent, state, unit};
 use crate::schedule::now_ms;
 use crate::server::Shared;
-use crate::web::page::{escape, grouped};
+use crate::texts::{many, named, t};
+use crate::web::page::escape;
 
 /// The goals that are over which the page shows.
 const PAST: usize = 20;
@@ -97,7 +98,8 @@ pub(in crate::web) fn front(shared: &Shared) -> String {
         return few;
     }
     format!(
-        "<section id=\"goals\"><h2><a href=\"/goals\">Community goals</a></h2><ul class=\"goals\">{few}</ul></section>"
+        "<section id=\"goals\"><h2><a href=\"/goals\">{t_title}</a></h2><ul class=\"goals\">{few}</ul></section>",
+        t_title = t!("goals.title")
     )
 }
 
@@ -106,15 +108,14 @@ fn card(goal: &Goal, now: i64) -> String {
     let (title, percent) = (escape(&of.title), percent(goal));
     let when = |ms: i64| time_at(ms).map(moment).unwrap_or_default();
     let stands = match (state(goal, now), goal.reached_at) {
-        (GoalState::Planned, _) => format!("Begins {}", when(of.starts_at)),
-        (GoalState::Running, _) => format!("Ends {}", when(of.ends_at)),
-        (GoalState::Reached, at) => format!("Reached {}", at.map(when).unwrap_or_default()),
-        (GoalState::Ended, _) => format!("Not reached; ended {}", when(of.ends_at)),
+        (GoalState::Planned, _) => t!("goals.begins", when = when(of.starts_at)),
+        (GoalState::Running, _) => t!("goals.ends", when = when(of.ends_at)),
+        (GoalState::Reached, at) => t!("goals.reached", when = at.map(when).unwrap_or_default()),
+        (GoalState::Ended, _) => t!("goals.not_reached", when = when(of.ends_at)),
     };
     let players = match goal.players {
         0 => String::new(),
-        1 => "1 player took part. ".to_owned(),
-        n => format!("{} players took part. ", grouped(n)),
+        n => format!("{} ", many!(n, "goals.took_part")),
     };
     let text = match of.text.is_empty() {
         true => String::new(),
@@ -122,21 +123,22 @@ fn card(goal: &Goal, now: i64) -> String {
     };
     let gift = match (&of.gift, of.for_all) {
         (None, _) => String::new(),
-        (Some(_), true) => "<p>Every player gets a gift when it is reached.</p>".to_owned(),
-        (Some(_), false) => format!(
-            "<p>Every player who adds {} or more gets a gift when it is reached.</p>",
-            grouped(of.least)
-        ),
+        (Some(_), true) => format!("<p>{t_gift_all}</p>", t_gift_all = t!("goals.gift_all")),
+        (Some(_), false) => format!("<p>{}</p>", t!("goals.gift_least", least = of.least)),
     };
     format!(
         "<li id=\"goal-{}\"><h3>{title}</h3>{text}\
 <div class=\"bar\" role=\"progressbar\" aria-label=\"{title}\" aria-valuemin=\"0\" aria-valuemax=\"100\" aria-valuenow=\"{percent}\">\
 <div style=\"width:{percent}%\"></div></div>\
-<p class=\"sum\"><b>{}</b> of {} {} ({percent}%)</p>{gift}<p class=\"hint\">{players}{stands}</p></li>",
+<p class=\"sum\">{}</p>{gift}<p class=\"hint\">{players}{stands}</p></li>",
         goal.id,
-        grouped(goal.counted),
-        grouped(of.target),
-        unit(goal),
+        t!(
+            "goals.sum",
+            counted = goal.counted,
+            target = of.target,
+            unit = named(&format!("goal_units.{}", of.counts)).unwrap_or_default(),
+            percent = percent.to_string()
+        ),
     )
 }
 
@@ -163,15 +165,19 @@ fn view(goals: &[Goal], now: i64) -> Page {
             false => format!("<section><h2>{title}</h2><ul class=\"goals\">{of}</ul></section>"),
         }
     };
-    let mut main = part("Now", &[GoalState::Running], usize::MAX);
-    main += &part("Next", &[GoalState::Planned], usize::MAX);
-    main += &part("Past", &[GoalState::Reached, GoalState::Ended], PAST);
+    let mut main = part(t!("goals.now"), &[GoalState::Running], usize::MAX);
+    main += &part(t!("goals.next"), &[GoalState::Planned], usize::MAX);
+    main += &part(
+        t!("goals.past"),
+        &[GoalState::Reached, GoalState::Ended],
+        PAST,
+    );
     if main.is_empty() {
-        main = "<p>There is no goal yet.</p>".to_owned();
+        main = format!("<p>{t_none}</p>", t_none = t!("goals.none"));
     }
     Page {
-        title: "Community goals".to_owned(),
-        lead: "What all players of this server work toward together.".to_owned(),
+        title: t!("goals.title").to_owned(),
+        lead: t!("goals.lead").to_owned(),
         main,
     }
 }

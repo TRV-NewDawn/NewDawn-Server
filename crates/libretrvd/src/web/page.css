@@ -54,6 +54,7 @@ body { margin: 0; font: 16px/1.5 "Segoe UI", system-ui, -apple-system, sans-seri
 ::selection { background: var(--lamp); color: var(--lamp-ink); }
 h1, h2, h3, p, ul, dl, dd { margin: 0; padding: 0; }
 h1, h2, h3 { font-weight: 650; line-height: 1.2; text-wrap: balance; overflow-wrap: anywhere; }
+h1:lang(ja), h2:lang(ja), h3:lang(ja) { word-break: auto-phrase; }
 h2 { font-size: 20px; }
 h3 { font-size: 16px; }
 ul { list-style: none; }

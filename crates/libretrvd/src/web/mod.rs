@@ -13,6 +13,7 @@ mod form;
 mod free;
 pub(crate) mod invites;
 mod join;
+mod language;
 pub(crate) mod launcher;
 mod launcher_account;
 mod looks;
@@ -37,7 +38,7 @@ use std::time::Duration;
 use ipnet::IpNet;
 use libretrv_admin::Feature;
 use libretrv_admin::http::{self, Method, Request, Response};
-use libretrv_store::auth::Login;
+use libretrv_store::auth::{AuthRefusal, Login};
 use libretrv_store::{AccountId, NameRefusal};
 use tokio::io::AsyncWriteExt;
 use tokio::net::{TcpListener, TcpStream};
@@ -48,13 +49,15 @@ use zeroize::Zeroizing;
 
 use crate::captcha::Action;
 use crate::identity::tickets::{self, Holder};
-use crate::identity::{self, Lookup, Verdict, password};
+use crate::identity::{self, Lookup, SignUpError, Verdict, password};
 use crate::net::{PerAddress, canonical_ip};
 use crate::server::Shared;
 use crate::signals::Kind;
+use crate::texts::{self, Language, t};
+pub(crate) use devices::shown;
 use form::Form;
-pub(crate) use join::at_host;
-pub(crate) use page::escape;
+pub(crate) use join::place_of;
+pub(crate) use language::Speaks;
 use page::{FormName, Refusal, SignUps};
 
 /// Failed password checks an address may make in a minute.
@@ -173,6 +176,7 @@ async fn answer(
         Ok(request) => {
             head_only = request.head_only;
             let client = client_address(peer.ip(), &request, &shared.auth.trusted_proxies);
+            let language = language::of(shared, &request).await;
             let response = if shared.moderation.denies(client) {
                 Response::text(403, "this address is blocked")
             } else if request.method == Method::Get
@@ -208,9 +212,9 @@ async fn answer(
                     Err(refused) => refused,
                 }
             } else {
-                route(shared, web, client, &request).await
+                texts::scope(language, route(shared, web, client, &request)).await
             };
-            let response = looks::dress(shared, &request, response);
+            let response = texts::speak(language, || looks::dress(shared, &request, response));
             debug!(
                 path = without_key(&request.path),
                 status = response.status,
@@ -276,6 +280,9 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         }
         (Method::Post, "/look") if shared.feature_on(Feature::Themes) => {
             looks::pick(&Form::parse(&request.body))
+        }
+        (Method::Post, language::PATH) if shared.feature_on(Feature::Languages) => {
+            language::pick(shared, request).await
         }
         (Method::Get, "/launcher.json") => launcher::details(shared),
         (Method::Post, "/launcher/signin") => {
@@ -447,13 +454,10 @@ async fn human(shared: &Shared, form: &Form, action: Action) -> Result<(), (u16,
         .await
     {
         Ok(true) => Ok(()),
-        Ok(false) => Err((
-            400,
-            "The check that you are human did not pass; try it again.",
-        )),
+        Ok(false) => Err((400, t!("why.not_human"))),
         Err(error) => {
             warn!(%error, "account page: the human check failed");
-            let why = "The check that you are human does not answer now; try again later.";
+            let why = t!("why.human_check_down");
             Err((503, why))
         }
     }
@@ -479,15 +483,76 @@ fn refusal(status: u16, form: FormName, field: Option<&'static str>, why: &str) 
 /// Why a name for the game was refused, in one sentence.
 fn name_refused(refusal: NameRefusal) -> &'static str {
     match refusal {
-        NameRefusal::TooShort => "That name is too short; use at least 3 characters.",
-        NameRefusal::TooLong => "That name is too long; use at most 19 characters.",
-        NameRefusal::InvalidCharacter => "Use only letters, digits and underscores.",
-        NameRefusal::Taken => "Another player has that name; choose another.",
-        NameRefusal::TooSoon => "You changed your name less than 30 days ago.",
+        NameRefusal::TooShort => t!("why.name_short"),
+        NameRefusal::TooLong => t!("why.name_long"),
+        NameRefusal::InvalidCharacter => t!("why.name_letters"),
+        NameRefusal::Taken => t!("why.name_taken"),
+        NameRefusal::TooSoon => t!("why.name_too_soon"),
         NameRefusal::Named | NameRefusal::Inappropriate => {
-            "That name is not allowed; choose another."
+            t!("why.name_not_allowed")
         }
     }
+}
+
+/// Why a sign-up or a password was refused, in one sentence.
+fn refused_for(error: &SignUpError) -> &'static str {
+    match error {
+        SignUpError::Name => t!("why.login_name"),
+        SignUpError::Password => t!("why.password"),
+        SignUpError::CommonPassword => t!("why.common_password"),
+        SignUpError::KnownPassword => t!("why.known_password"),
+        SignUpError::Mismatch => t!("why.passwords_differ"),
+        SignUpError::Email => t!("why.no_email"),
+        SignUpError::CodeForm => t!("why.code_form"),
+        SignUpError::Failed => t!("why.server_failed"),
+        SignUpError::Refused(refusal) => match refusal {
+            AuthRefusal::NameTaken => t!("why.login_name_taken"),
+            AuthRefusal::PlayerName(why) => name_refused(*why),
+            AuthRefusal::EmailTaken => t!("why.address_taken"),
+            AuthRefusal::CodeRequired => t!("why.invite_needed"),
+            AuthRefusal::CodeRefused => t!("why.code_refused"),
+            AuthRefusal::Lapsed => t!("why.lapsed"),
+            AuthRefusal::Redeemed => t!("why.code_redeemed"),
+        },
+    }
+}
+
+/// What a page says for `why`, a refusal that programs read too and so has in English.
+pub(super) fn told(why: &str) -> String {
+    let known = match why {
+        "not found" | "there is no page at this address" => t!("wrong.no_page"),
+        "this form came from another site" => t!("wrong.other_site"),
+        "this address is blocked" => t!("wrong.blocked"),
+        "the server failed" | "the server failed; try again later" => t!("why.server_failed"),
+        "too many requests; wait a minute" => t!("wrong.too_many_requests"),
+        "this server does not show this page" => t!("wrong.page_off"),
+        "this overlay link does not work any more" => t!("wrong.overlay_gone"),
+        "this map link does not work any more" => t!("wrong.map_gone"),
+        "the server is busy; try again soon" => t!("wrong.busy"),
+        "page is a number from 1" => t!("wrong.page_number"),
+        "period is current or last" => t!("wrong.period"),
+        "this leaderboard never resets" => t!("wrong.never_resets"),
+        "there is no such leaderboard" => t!("wrong.no_leaderboard"),
+        "there is no such item" => t!("wrong.no_item"),
+        "there is no such club" => t!("wrong.no_club"),
+        "there is no such post" => t!("wrong.no_post"),
+        "no player with a public profile has that name" => t!("wrong.no_player"),
+        "no such contest ended last" => t!("wrong.no_contest"),
+        "there is no such round" => t!("wrong.no_round"),
+        "this server has no feed, as it does not know its own address" => t!("wrong.no_feed"),
+        "an address must start with https://" => t!("wrong.address_https"),
+        "an address has no spaces or quotes" => t!("wrong.address_spaces"),
+        "a redirect address has no spaces, quotes, '*' or '#'" => t!("wrong.redirect_spaces"),
+        _ if why.starts_with("a redirect address starts with") => t!("wrong.redirect_start"),
+        _ if why.starts_with("a redirect address is longer") => t!("wrong.address_long"),
+        _ if why.starts_with("an address is longer") => t!("wrong.address_long"),
+        _ if why.starts_with("too many requests; wait") => t!("wrong.too_many_requests"),
+        // One that is a sentence of ours already.
+        _ if why.ends_with(['.', '。']) => return why.to_owned(),
+        _ if texts::language() == Language::English => return sentence(why),
+        _ => t!("wrong.not_taken"),
+    };
+    known.to_owned()
 }
 
 /// An error's `text` as a sentence.

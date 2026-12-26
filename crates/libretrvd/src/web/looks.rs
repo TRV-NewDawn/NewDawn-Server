@@ -1,8 +1,6 @@
 //! How the pages look: the theme of the day, or the one a visitor picked, the server's name and
 //! icon in every head, and pages in place of a browser's bare refusals.
 
-use std::borrow::Cow;
-
 use libretrv_admin::http::{Cache, Method, Request, Response};
 use libretrv_admin::{Feature, THEMES};
 use time::{Duration, Month, OffsetDateTime};
@@ -10,8 +8,9 @@ use time::{Duration, Month, OffsetDateTime};
 use super::form::Form;
 use super::page::{self, HEAD_MARK, SERVER, escape};
 use super::session::{cookie, set_cookie};
-use super::to;
+use super::{language, overlay, to};
 use crate::server::Shared;
+use crate::texts::{self, Language, named, t};
 
 /// The cookie of a visitor's own pick: a theme's name or [`NONE`].
 const COOKIE: &str = "__Host-trv-look";
@@ -37,6 +36,9 @@ const ASKS: [&str; 16] = [
     "/winners",
     "/winners/hall",
 ];
+
+/// The pages whose address ends in a key that the server does not get, and so could not lead back to.
+const KEYS_AFTER: [&str; 2] = ["/reset", "/not-me"];
 
 /// What falls over the board.
 #[derive(Clone, Copy)]
@@ -166,14 +168,23 @@ pub(super) fn dress(shared: &Shared, request: &Request, answer: Response) -> Res
     let html = html
         .replacen(HEAD_MARK, &head(shared, theme), 1)
         .replace(SERVER, &escape(&shared.auth.name));
-    let html = match ask {
-        Some(path) => {
-            Cow::Owned(html.replacen("</body>", &format!("{}</body>", form(path, picked)), 1))
-        }
-        None => Cow::Borrowed(html.as_str()),
-    };
-    answer.body = html.as_bytes().to_vec();
-    answer
+    let mut forms = String::new();
+    if request.method == Method::Get
+        && !KEYS_AFTER.contains(&request.path.as_str())
+        && !request.path.starts_with(overlay::ROOT)
+    {
+        forms.push_str(&language::form(shared, request));
+    }
+    if let Some(path) = ask {
+        forms.push_str(&form(path, picked));
+    }
+    let html = html.replacen("</body>", &format!("{forms}</body>"), 1);
+    let html = html.replacen(PAGE_START, &start(texts::language()), 1);
+    answer.body = html.into_bytes();
+    match shared.feature_on(Feature::Languages) {
+        true => answer.with_header("Vary", "Cookie, Accept-Language"),
+        false => answer,
+    }
 }
 
 fn head(shared: &Shared, theme: &str) -> String {
@@ -187,10 +198,18 @@ fn head(shared: &Shared, theme: &str) -> String {
 <link rel=\"icon\" type=\"image/png\" sizes=\"512x512\" href=\"/icon-512.png\">\
 <link rel=\"apple-touch-icon\" href=\"/apple-touch-icon.png\">\
 <meta property=\"og:type\" content=\"website\"><meta property=\"og:site_name\" content=\"{name}\">\
-<meta property=\"og:description\" content=\"An unofficial private server for Trove on PC.\">{}{}",
+<meta property=\"og:description\" content=\"{t_about}\">{}{}",
         picture.unwrap_or_default(),
         style(theme),
+        t_about = t!("look.about")
     )
+}
+
+/// How a page of the site starts, before its language is known.
+const PAGE_START: &str = "<!doctype html>\n<html lang=\"en\">";
+
+fn start(language: Language) -> String {
+    PAGE_START.replace("\"en\"", &format!("\"{}\"", language.tag()))
 }
 
 /// The page's other colours, made of the theme's two.
@@ -224,15 +243,21 @@ fn form(path: &str, picked: Option<&str>) -> String {
         let on = if on { " selected" } else { "" };
         format!("<option value=\"{key}\"{on}>{label}</option>")
     };
-    let mut options = option("auto", "Follows the season and events", picked.is_none());
-    options.push_str(&option(NONE, "Plain", picked == Some(NONE)));
+    let mut options = option("auto", t!("look.follows"), picked.is_none());
+    options.push_str(&option(NONE, t!("look.plain"), picked == Some(NONE)));
     for (key, label) in THEMES {
-        options.push_str(&option(key, label, picked == Some(key)));
+        options.push_str(&option(
+            key,
+            named(&format!("seasons.{key}")).unwrap_or(label),
+            picked == Some(key),
+        ));
     }
     format!(
         "<form class=\"look\" method=\"post\" action=\"/look\"><input type=\"hidden\" name=\"back\" value=\"{path}\">\
-<label for=\"look\">Theme</label><select id=\"look\" name=\"theme\">{options}</select>\
-<button>Use</button></form>"
+<label for=\"look\">{t_theme}</label><select id=\"look\" name=\"theme\">{options}</select>\
+<button>{t_use}</button></form>",
+        t_theme = t!("look.theme"),
+        t_use = t!("look.use")
     )
 }
 

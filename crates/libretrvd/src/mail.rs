@@ -12,7 +12,7 @@ use libretrv_admin::MailSecurity;
 use serde::{Deserialize, Serialize};
 use zeroize::Zeroizing;
 
-use crate::web::escape;
+use crate::texts::{self, Html, Language, escape, say, t};
 
 /// How long the mail server may take for each step.
 const STEP: Duration = Duration::from_secs(10);
@@ -40,6 +40,8 @@ pub(crate) struct Mailer {
 
 /// One mail.
 pub(crate) struct Mail {
+    /// What its frame speaks; its own texts are made in it.
+    pub(crate) language: Language,
     pub(crate) to: String,
     /// What it is about, after the server's name in its subject.
     pub(crate) title: String,
@@ -47,7 +49,7 @@ pub(crate) struct Mail {
     pub(crate) lines: Vec<String>,
     pub(crate) code: Option<String>,
     /// A button's words and where it leads.
-    pub(crate) link: Option<(&'static str, String)>,
+    pub(crate) link: Option<(String, String)>,
     /// What to do when it was not the reader who asked.
     pub(crate) unasked: String,
     /// Where a mail the reader agreed to is ended, for good and at once.
@@ -56,19 +58,33 @@ pub(crate) struct Mail {
 
 impl Mail {
     pub(crate) fn subject(&self, name: &str) -> String {
-        match &self.code {
-            Some(code) => format!("{name}: your code is {code}"),
+        texts::speak(self.language, || match &self.code {
+            Some(code) => say!("mail.code_subject", name, code).into(),
             None => format!("{name}: {}", self.title),
-        }
+        })
     }
 
     pub(crate) fn text(&self, name: &str, host: Option<&str>) -> String {
+        texts::speak(self.language, || self.text_now(name, host))
+    }
+
+    fn html(&self, name: &str, host: Option<&str>) -> String {
+        texts::speak(self.language, || self.html_now(name, host))
+    }
+
+    fn text_now(&self, name: &str, host: Option<&str>) -> String {
         let code = self.code.as_ref();
-        let code = code.map(|code| format!("Your code is {code}\n\n{CODE_LASTS}\n\n"));
+        let code = code.map(|code| {
+            let code = say!("mail.your_code", code);
+            format!("{}\n\n{}\n\n", &*code, t!("mail.code_lasts"))
+        });
         let link = self.link.as_ref();
-        let link = link.map(|(words, to)| format!("{words}:\n{to}\n\n"));
+        let link = link.map(|(words, to)| format!("{}\n{to}\n\n", &*say!("mail.link_line", words)));
         let stop = self.unsubscribe.as_ref();
-        let stop = stop.map(|to| format!("\n\n{STOP_WORDS}:\n{to}"));
+        let stop = stop.map(|to| {
+            let words = t!("mail.stop");
+            format!("\n\n{}\n{to}", &*say!("mail.link_line", words))
+        });
         format!(
             "{}\n\n{}{}{}{}\n\n{}\n",
             self.lines.join("\n\n"),
@@ -80,7 +96,7 @@ impl Mail {
         )
     }
 
-    fn html(&self, name: &str, host: Option<&str>) -> String {
+    fn html_now(&self, name: &str, host: Option<&str>) -> String {
         let mut body = String::new();
         let mut line = |text: &str, ink: &str| {
             let text = escape(text);
@@ -94,8 +110,9 @@ impl Mail {
                 "<p style=\"margin:0 0 8px;padding:18px 12px;background:#fdf0cf;\n\
 border-radius:6px;font-family:Consolas,Menlo,monospace;font-size:32px;\nline-height:38px;\
 letter-spacing:6px;font-weight:bold;text-align:center\">{}</p>\n\
-<p style=\"margin:0 0 20px;font-size:14px;color:#4d6057\">\n{CODE_LASTS}</p>\n",
-                escape(code)
+<p style=\"margin:0 0 20px;font-size:14px;color:#4d6057\">\n{}</p>\n",
+                escape(code),
+                t!("mail.code_lasts")
             ));
         }
         if let Some((words, to)) = &self.link {
@@ -104,9 +121,10 @@ letter-spacing:6px;font-weight:bold;text-align:center\">{}</p>\n\
                 "<p style=\"margin:8px 0 16px\"><a href=\"{to}\" style=\"display:inline-block;\n\
 padding:12px 24px;background:#174236;border-radius:6px;color:#ffffff;\nfont-weight:bold;\
 text-decoration:none\">{}</a></p>\n\
-<p style=\"margin:0 0 20px;font-size:14px;color:#4d6057;\nword-break:break-all\">\n\
-If the button does nothing, copy this address into your browser:\n{to}</p>\n",
-                escape(words)
+<p style=\"margin:0 0 20px;font-size:14px;color:#4d6057\">\n\
+{}\n<span style=\"word-break:break-all\">{to}</span></p>\n",
+                escape(words),
+                t!("mail.button")
             ));
         }
         body.push_str(&format!(
@@ -115,17 +133,19 @@ If the button does nothing, copy this address into your browser:\n{to}</p>\n",
         ));
         if let Some(to) = &self.unsubscribe {
             body.push_str(&format!(
-                "\n<p style=\"margin:8px 0 0\"><a href=\"{}\" style=\"color:#174236\">{STOP_WORDS}</a></p>",
-                escape(to)
+                "\n<p style=\"margin:8px 0 0\"><a href=\"{}\" style=\"color:#174236\">{}</a></p>",
+                escape(to),
+                t!("mail.stop")
             ));
         }
         let lead = self.lines.first().map(String::as_str).unwrap_or_default();
         [
+            ("{language}", self.language.tag().into()),
             ("{title}", escape(&capital(&self.title))),
             ("{lead}", escape(lead)),
             ("{name}", escape(name)),
             ("{foot}", escape(&foot(name, host))),
-            ("{body}", body),
+            ("{body}", Html::made(body)),
         ]
         .iter()
         .fold(
@@ -135,22 +155,19 @@ If the button does nothing, copy this address into your browser:\n{to}</p>\n",
     }
 }
 
-const STOP_WORDS: &str = "Get no more of these mails";
-
-const CODE_LASTS: &str = "It works for 15 minutes. Never give it to anyone who asks for it.";
-
 /// Who sent it and why it cannot be answered.
 fn foot(name: &str, host: Option<&str>) -> String {
-    let at = host.map_or_else(String::new, |host| format!(" ({host})"));
-    format!(
-        "Sent by {name}{at}, an unofficial private server for Trove. Nobody reads answers to this address."
-    )
+    match host {
+        Some(host) => say!("mail.foot_at", name, host),
+        None => say!("mail.foot", name),
+    }
+    .into()
 }
 
 fn capital(text: &str) -> String {
     let mut chars = text.chars();
-    let first = chars.next().map(|c| c.to_ascii_uppercase());
-    first.into_iter().chain(chars).collect()
+    let first = chars.next().into_iter().flat_map(char::to_uppercase);
+    first.chain(chars).collect()
 }
 
 impl Mailer {
@@ -277,6 +294,7 @@ mod tests {
     #[test]
     fn a_mail_says_the_same_as_text_and_as_a_page() {
         let mail = Mail {
+            language: Language::English,
             unsubscribe: None,
             to: "a@example.org".to_owned(),
             title: "sign in <now>".to_owned(),
@@ -300,8 +318,12 @@ mod tests {
         assert_eq!(mail.subject("Zq"), "Zq: your code is 012345");
 
         let mail = Mail {
+            language: Language::English,
             code: None,
-            link: Some(("Go <on>", "https://zq.example/reset#0a".to_owned())),
+            link: Some((
+                "Go <on>".to_owned(),
+                "https://zq.example/reset#0a".to_owned(),
+            )),
             ..mail
         };
         let (text, html) = (mail.text("Zq", None), mail.html("Zq", None));
@@ -310,7 +332,7 @@ mod tests {
             html.contains("href=\"https://zq.example/reset#0a\"") && html.contains("Go &lt;on&gt;")
         );
         assert_eq!(mail.subject("Zq"), "Zq: sign in <now>");
-        assert!(!text.contains(STOP_WORDS) && !html.contains(STOP_WORDS));
+        assert!(!text.contains(t!("mail.stop")) && !html.contains(t!("mail.stop")));
     }
 
     #[test]
@@ -328,6 +350,7 @@ mod tests {
         };
         let stop = format!("https://zq.example/unsubscribe?key={}", "a1".repeat(32));
         let mail = Mail {
+            language: Language::English,
             unsubscribe: Some(stop.clone()),
             to: "a@example.org".to_owned(),
             title: "news".to_owned(),
@@ -337,7 +360,7 @@ mod tests {
             unasked: "You agreed.".to_owned(),
         };
         assert!(mail.text("Zq", None).contains(&stop));
-        assert!(mail.html("Zq", None).contains(&escape(&stop)));
+        assert!(mail.html("Zq", None).contains(&*escape(&stop)));
         let message = mailer.message("Zq", None, mail).unwrap().formatted();
         let message = String::from_utf8(message).unwrap();
         assert!(message.contains(&format!("List-Unsubscribe: <{stop}>\r\n")));

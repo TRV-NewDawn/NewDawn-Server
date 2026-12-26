@@ -18,9 +18,10 @@ use tracing::info;
 use super::account::{Visitor, visitor};
 use super::form::Form;
 use super::page::{self, FormName, Notice, Refusal, scope_field};
-use super::{Web, failed, refusal, sentence, sign_ups, to};
+use super::{Web, failed, refusal, sign_ups, to, told};
 use crate::admin::api::SECRET;
 use crate::server::Shared;
+use crate::texts::{say, t};
 
 pub(super) const PAGE: &str = "/developer";
 pub(super) const NEW_SECRET: &str = "/developer/secret";
@@ -76,7 +77,7 @@ pub(super) async fn answer(
     let visitor = match visitor(shared, request).await {
         Ok(Some(visitor)) => visitor,
         Ok(None) => {
-            let notice = page::whole(401, "Sign in first, then open the developer page again.");
+            let notice = page::whole(401, t!("developer.sign_in"));
             return page::sign_in_page(&sign_ups(shared), &notice);
         }
         Err(answer) => return answer,
@@ -87,7 +88,7 @@ pub(super) async fn answer(
     let form = Form::parse(&request.body);
     let typed = Typed::of(&form);
     if !visitor.session.asked_by(form.text("csrf")) {
-        let why = "This page was out of date and nothing changed; try again.";
+        let why = t!("why.out_of_date");
         return show(shared, &visitor, &page::whole(403, why), &typed).await;
     }
     let done = if request.path == NEW_SECRET {
@@ -137,14 +138,17 @@ async fn ask(
 ) -> Result<Response, Refusal> {
     let refuse = |status, field, why: &str| Err(refusal(status, FormName::App, field, why));
     if !shared.api_on() {
-        return refuse(503, None, "Apps cannot read this server now.");
+        return refuse(503, None, t!("developer.off_now"));
     }
     for (field, text, max) in [
         ("name", &typed.name, APP_NAME_MAX),
         ("about", &typed.about, APP_ABOUT_MAX),
     ] {
         if text.is_empty() || text.chars().count() > max || text.chars().any(char::is_control) {
-            let why = format!("Write 1 to {max} characters on one line.");
+            let why = say!(
+                "developer.write_line",
+                most = i64::try_from(max).unwrap_or(i64::MAX)
+            );
             return refuse(400, Some(field), &why);
         }
     }
@@ -152,18 +156,21 @@ async fn ask(
         "" => None,
         homepage => match WebAddress::new(homepage) {
             Ok(address) => Some(String::from(address)),
-            Err(error) => return refuse(400, Some("homepage"), &sentence(&error.to_string())),
+            Err(error) => return refuse(400, Some("homepage"), &told(&error.to_string())),
         },
     };
     let mut redirects = Vec::new();
     for address in typed.redirects.split_whitespace() {
         match RedirectAddress::new(address) {
             Ok(address) => redirects.push(String::from(address)),
-            Err(error) => return refuse(400, Some("redirects"), &sentence(&error.to_string())),
+            Err(error) => return refuse(400, Some("redirects"), &told(&error.to_string())),
         }
     }
     if !(1..=APP_REDIRECTS_MAX).contains(&redirects.len()) {
-        let why = format!("Write 1 to {APP_REDIRECTS_MAX} addresses.");
+        let why = say!(
+            "developer.write_addresses",
+            most = APP_REDIRECTS_MAX.to_string()
+        );
         return refuse(400, Some("redirects"), &why);
     }
     let on = |scope: &&ApiScope| shared.api_part_on(ApiPart::Own(**scope));
@@ -171,11 +178,11 @@ async fn ask(
         .map(ToString::to_string)
         .collect();
     if scopes.is_empty() {
-        return refuse(400, Some("scopes"), "Tick at least one.");
+        return refuse(400, Some("scopes"), t!("developer.tick_one"));
     }
     let now = Instant::now();
     if web.app_requests.full(client, now) {
-        let why = "Too many requests came from this address; try again in an hour.";
+        let why = t!("developer.too_many");
         return refuse(429, None, why);
     }
     web.app_requests.note(client, now);
@@ -202,17 +209,9 @@ async fn ask(
             info!(account = %account, request = id, "developer page: an app is asked for");
             Ok(to(PAGE))
         }
-        Ok(Ok(Asked::Waiting)) => refuse(409, None, "Your last request still waits for an answer."),
-        Ok(Ok(Asked::TooMany)) => refuse(
-            429,
-            None,
-            "You asked for too many apps today; try again tomorrow.",
-        ),
-        Ok(Ok(Asked::KeptOut)) => refuse(
-            403,
-            None,
-            "Your account cannot log in to the game now, so it cannot ask.",
-        ),
+        Ok(Ok(Asked::Waiting)) => refuse(409, None, t!("developer.waiting")),
+        Ok(Ok(Asked::TooMany)) => refuse(429, None, t!("developer.today")),
+        Ok(Ok(Asked::KeptOut)) => refuse(403, None, t!("developer.not_now")),
         _ => Ok(failed()),
     }
 }
@@ -234,7 +233,7 @@ async fn new_secret(shared: &Shared, visitor: &Visitor, form: &Form) -> Result<R
             info!(account = %account, app = app.id, "developer page: a new secret is made");
             Ok(page::secret_page(&app, &secret))
         }
-        Ok(Ok(None)) => Err(Refusal::of_page(404, "That app is not yours.")),
+        Ok(Ok(None)) => Err(Refusal::of_page(404, t!("developer.not_yours"))),
         _ => Ok(failed()),
     }
 }

@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use super::{Ask, Page, ids, items, moment, number, pager, player, text, time_in};
 use crate::server::Shared;
+use crate::texts::{many, t};
 
 const CONTESTS: usize = 20;
 const PER_PAGE: usize = 50;
@@ -23,9 +24,10 @@ fn tabs(here: &str) -> String {
         format!("<li><a href=\"{path}\"{here}>{words}</a></li>")
     };
     format!(
-        "<nav class=\"tabs\" aria-label=\"Winners\"><ul>{}{}</ul></nav>",
-        link("/winners", "Contests"),
-        link("/winners/hall", "Hall of fame")
+        "<nav class=\"tabs\" aria-label=\"{t_winners}\"><ul>{}{}</ul></nav>",
+        link("/winners", t!("winners.contests")),
+        link("/winners/hall", t!("winners.hall")),
+        t_winners = t!("open.winners")
     )
 }
 
@@ -60,17 +62,19 @@ pub(super) fn past_view(found: &Value, last: &Value, linked: &HashSet<i64>) -> P
         let more = total > items(contest, "winners").len() as u64;
         more.then(|| {
             format!(
-                "<p><a href=\"/winners/{}\">All {} winners</a></p>",
+                "<p><a href=\"/winners/{}\">{}</a></p>",
                 contest["board"],
-                number(&total.into())
+                many!(total, "winners.all")
             )
         })
     };
     let contests = items(found, "items").iter().map(|contest| {
-        let ended = time_in(&contest["ended_at"]).map(moment);
-        let period = match contest["period"].as_str() {
-            Some("daily") => "Daily",
-            _ => "Weekly",
+        let when = time_in(&contest["ended_at"])
+            .map(moment)
+            .unwrap_or_default();
+        let ended = match contest["period"].as_str() {
+            Some("daily") => t!("winners.daily_ended", when),
+            _ => t!("winners.weekly_ended", when),
         };
         let won = items(contest, "winners").iter().map(|winner| {
             format!(
@@ -81,26 +85,25 @@ pub(super) fn past_view(found: &Value, last: &Value, linked: &HashSet<i64>) -> P
             )
         });
         format!(
-            "<li><h3>{}</h3><p class=\"kind\">{period}, ended {}</p><ol class=\"podium\">{}</ol>{}</li>",
+            "<li><h3>{}</h3><p class=\"kind\">{ended}</p><ol class=\"podium\">{}</ol>{}</li>",
             text(&contest["name"]),
-            ended.unwrap_or_default(),
             won.collect::<String>(),
             whole(contest).unwrap_or_default()
         )
     });
     let contests: String = contests.collect();
     let list = match contests.is_empty() {
-        true => "<p>No contest has a winner to show yet.</p>".to_owned(),
+        true => format!("<p>{t_none}</p>", t_none = t!("winners.none")),
         false => format!("<ul class=\"contests\">{contests}</ul>"),
     };
     Page {
-        title: "Winners".to_owned(),
-        lead: "The first three of every contest that ended, without the players who asked to be left off."
-            .to_owned(),
+        title: t!("open.winners").to_owned(),
+        lead: t!("winners.lead").to_owned(),
         main: format!(
-            "{}<section><h2>Contests</h2>{list}{}</section>",
+            "{}<section><h2>{t_contests}</h2>{list}{}</section>",
             tabs("/winners"),
-            pager("/winners?page=", found)
+            pager("/winners?page=", found),
+            t_contests = t!("winners.contests")
         ),
     }
 }
@@ -116,33 +119,37 @@ pub(super) async fn hall(ask: &Ask<'_>) -> Result<Page, Response> {
 pub(super) fn hall_view(found: &Value, linked: &HashSet<i64>) -> Page {
     let rows = items(found, "items").iter().map(|row| {
         format!(
-            "<tr><td data-label=\"Player\">{}</td><td class=\"end\" data-label=\"First\">{}</td>\
-<td class=\"end\" data-label=\"Second\">{}</td><td class=\"end\" data-label=\"Third\">{}</td></tr>",
+            "<tr><td data-label=\"{t_player}\">{}</td><td class=\"end\" data-label=\"{t_first}\">{}</td>\
+<td class=\"end\" data-label=\"{t_second}\">{}</td><td class=\"end\" data-label=\"{t_third}\">{}</td></tr>",
             player(row, linked),
             number(&row["first"]),
             number(&row["second"]),
-            number(&row["third"])
-        )
+            number(&row["third"]), t_first = t!("winners.first"), t_second = t!("winners.second"), t_third = t!("winners.third"), t_player = t!("common.player"))
     });
     let rows: String = rows.collect();
     let since = time_in(&found["since"]);
-    let since = since.map(|at| format!("<p>It counts the contests since {}.</p>", moment(at)));
+    let since = since.map(|at| format!("<p>{}</p>", t!("winners.since", when = moment(at))));
     let table = match rows.is_empty() {
-        true => "<p>No contest has a winner to show yet.</p>".to_owned(),
+        true => format!("<p>{t_none}</p>", t_none = t!("winners.none")),
         false => format!(
-            "{}<table><thead><tr><th scope=\"col\">Player</th><th scope=\"col\" class=\"end\">First</th>\
-<th scope=\"col\" class=\"end\">Second</th><th scope=\"col\" class=\"end\">Third</th></tr></thead>\
+            "{}<table><thead><tr><th scope=\"col\">{t_player}</th><th scope=\"col\" class=\"end\">{t_first}</th>\
+<th scope=\"col\" class=\"end\">{t_second}</th><th scope=\"col\" class=\"end\">{t_third}</th></tr></thead>\
 <tbody>{rows}</tbody></table>",
-            since.unwrap_or_default()
+            since.unwrap_or_default(),
+            t_first = t!("winners.first"),
+            t_second = t!("winners.second"),
+            t_third = t!("winners.third"),
+            t_player = t!("common.player")
         ),
     };
     Page {
-        title: "Hall of fame".to_owned(),
-        lead: "How often each player came first, second or third in a contest.".to_owned(),
+        title: t!("winners.hall").to_owned(),
+        lead: t!("winners.hall_lead").to_owned(),
         main: format!(
-            "{}<section><h2>Most wins</h2>{table}{}</section>",
+            "{}<section><h2>{t_most}</h2>{table}{}</section>",
             tabs("/winners/hall"),
-            pager("/winners/hall?page=", found)
+            pager("/winners/hall?page=", found),
+            t_most = t!("winners.most")
         ),
     }
 }
@@ -158,34 +165,40 @@ pub(super) async fn page(ask: &Ask<'_>, board: &str) -> Result<Page, Response> {
     let contest = &found["contest"];
     let rows = items(&found, "items").iter().map(|row| {
         format!(
-            "<tr><td data-label=\"Place\">{}</td><td data-label=\"Player\">{}</td>\
-<td class=\"end\" data-label=\"Score\">{}</td></tr>",
+            "<tr><td data-label=\"{t_place}\">{}</td><td data-label=\"{t_player}\">{}</td>\
+<td class=\"end\" data-label=\"{t_score}\">{}</td></tr>",
             number(&row["rank"]),
             player(row, &linked),
-            number(&row["score"])
+            number(&row["score"]),
+            t_player = t!("common.player"),
+            t_place = t!("common.place"),
+            t_score = t!("common.score")
         )
     });
     let ended = time_in(&contest["ended_at"])
         .map(moment)
         .unwrap_or_default();
     Ok(Page {
-        title: text(&contest["name"]),
-        lead: format!("Everyone who won something in the contest that ended {ended}."),
+        title: text(&contest["name"]).into(),
+        lead: t!("winners.everyone", when = ended).into(),
         main: format!(
-            "{}<section><table><thead><tr><th scope=\"col\">Place</th><th scope=\"col\">Player</th>\
-<th scope=\"col\" class=\"end\">Score</th></tr></thead><tbody>{}</tbody></table>{}</section>",
+            "{}<section><table><thead><tr><th scope=\"col\">{t_place}</th><th scope=\"col\">{t_player}</th>\
+<th scope=\"col\" class=\"end\">{t_score}</th></tr></thead><tbody>{}</tbody></table>{}</section>",
             tabs(""),
             rows.collect::<String>(),
-            pager(&format!("/winners/{}?page=", contest["board"]), &found)
+            pager(&format!("/winners/{}?page=", contest["board"]), &found),
+            t_player = t!("common.player"),
+            t_place = t!("common.place"),
+            t_score = t!("common.score")
         ),
     })
 }
 
 fn place(rank: &Value) -> &'static str {
     match rank.as_u64() {
-        Some(1) => "1st",
-        Some(2) => "2nd",
-        _ => "3rd",
+        Some(1) => t!("winners.place_1"),
+        Some(2) => t!("winners.place_2"),
+        _ => t!("winners.place_3"),
     }
 }
 

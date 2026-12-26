@@ -228,7 +228,7 @@ pub(super) async fn resume(shared: &Arc<Shared>, client: IpAddr, form: &Form) ->
             answer(shared, client, &login, None).await
         }
         Ok(Ok(Verdict::NotAuthorized { .. })) => {
-            Response::text(403, account::TURNED_OFF).with_header(ENDED, "1")
+            Response::text(403, account::turned_off()).with_header(ENDED, "1")
         }
         Ok(Ok(_)) => Response::text(401, "Sign in again.").with_header(ENDED, "1"),
         _ => failed(),

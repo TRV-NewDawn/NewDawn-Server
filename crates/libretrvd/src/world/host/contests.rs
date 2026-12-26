@@ -212,9 +212,10 @@ impl WorldHost {
         }
     }
 
-    /// What a player's stream counts down to: the challenge, and the resets with the contests that end then.
+    /// What a player's stream counts down to: the challenge, and the resets with how many contests end then. The overlay's
+    /// script says it.
     pub(crate) fn event_timers(&self) -> Vec<serde_json::Value> {
-        let timer = |name: String, at: i64| serde_json::json!({"name": name, "at": at});
+        let timer = |what: &str, name: &str, contests: usize, at: i64| serde_json::json!({"what": what, "name": name, "contests": contests, "at": at});
         let now = self.registry.wall_ms(Instant::now());
         let report = self.challenge_report();
         let mut timers: Vec<_> = (report.runs.iter())
@@ -223,23 +224,19 @@ impl WorldHost {
                 if let Some(first) = name.get_mut(..1) {
                     first.make_ascii_uppercase();
                 }
-                timer(format!("{name} ends"), run.ends)
+                timer("ends", &name, 0, run.ends)
             })
             .collect();
         if timers.is_empty() && !report.rotation.is_empty() {
-            timers.push(timer("Next challenge".to_owned(), report.next_start));
+            timers.push(timer("next_challenge", "", 0, report.next_start));
         }
-        for (reset, every) in [(1, "Daily"), (2, "Weekly")] {
+        for (reset, every) in [(1, "daily"), (2, "weekly")] {
             let Some(ends) = next_reset(reset, now) else {
                 continue;
             };
             let contests = self.contests.as_ref();
-            let name = match contests.map_or(0, |(contests, _)| contests.named(reset, ends).len()) {
-                0 => format!("{every} reset"),
-                1 => format!("{every} reset, 1 contest ends"),
-                n => format!("{every} reset, {n} contests end"),
-            };
-            timers.push(timer(name, ends));
+            let ending = contests.map_or(0, |(contests, _)| contests.named(reset, ends).len());
+            timers.push(timer(every, "", ending, ends));
         }
         timers
     }

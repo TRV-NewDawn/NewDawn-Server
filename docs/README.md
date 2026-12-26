@@ -5,6 +5,7 @@
 - [cdn.md](cdn.md): serving the game's files to the launcher.
 - [world-map.md](world-map.md): the live map of a world and public links to it.
 - [stream-overlay.md](stream-overlay.md): what players show on their streams.
+- [languages.md](languages.md): the languages of the website and the mails.
 - [runbooks/](runbooks/): [trvd on a small machine](runbooks/potato.md), [backups](runbooks/backups.md),
   [playing with LibreTRV accounts](runbooks/players.md), [the Discord bot](runbooks/discord-bot.md) and
   [how many players a world bears](runbooks/benchmark.md).

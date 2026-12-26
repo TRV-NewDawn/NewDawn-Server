@@ -7,6 +7,7 @@ use serde_json::{Value, json};
 
 use super::live;
 use crate::server::Shared;
+use crate::texts::{for_script, t};
 use crate::web::page::escape;
 
 pub(super) const SCRIPT: &str = "/api/try.js";
@@ -101,17 +102,32 @@ pub(super) fn section<'p>(shared: &Shared, public: impl Iterator<Item = &'p str>
         )
     });
     format!(
-        "<section id=\"try\"><h2>Try it</h2>\
-<p>Pick an address that anyone may read, send it from this page, and take the same request into your program.</p>\
-<form id=\"try-form\" data-base=\"{base}\" data-first=\"{FIRST}\" hidden>\
-<div class=\"field\"><label for=\"try-path\">Address</label><select id=\"try-path\" name=\"path\">{}</select></div>\
-<div id=\"try-fields\"></div><button>Send</button></form>\
-<p id=\"try-line\" role=\"status\"></p><pre id=\"try-answer\" tabindex=\"0\" aria-label=\"The answer\" hidden></pre>\
-<h3>In your program</h3><div class=\"examples\">{}</div>\
+        "<section id=\"try\"><h2>{t_try_it}</h2>\
+<p>{t_pick}</p>\
+<form id=\"try-form\"{words} data-base=\"{base}\" data-first=\"{FIRST}\" hidden>\
+<div class=\"field\"><label for=\"try-path\">{t_address}</label><select id=\"try-path\" name=\"path\">{}</select></div>\
+<div id=\"try-fields\"></div><button>{t_send}</button></form>\
+<p id=\"try-line\" role=\"status\"></p><pre id=\"try-answer\" tabindex=\"0\" aria-label=\"{t_the_answer}\" hidden></pre>\
+<h3>{t_in_program}</h3><div class=\"examples\">{}</div>\
 <script src=\"{SCRIPT}\" defer></script></section>",
         picks.collect::<String>(),
         examples.collect::<String>(),
+        words = for_script(&[
+            ("optional", t!("api.optional")),
+            ("asking", t!("api.asking")),
+            ("good", t!("api.good")),
+            ("refused", t!("api.refused")),
+            ("wait", t!("api.wait")),
+            ("cut", t!("api.cut")),
+            ("none", t!("api.none")),
+        ]),
         base = escape(site),
+        t_try_it = t!("api.try_it"),
+        t_pick = t!("api.pick"),
+        t_address = t!("api.address"),
+        t_send = t!("api.send"),
+        t_the_answer = t!("api.the_answer"),
+        t_in_program = t!("api.in_program")
     )
 }
 

@@ -155,11 +155,7 @@ async fn an_overlay_shows_what_its_player_picked() {
     assert_eq!(shows["mastery"], 1);
     assert_eq!(shows["drops"][0]["item"], "Zq Hat");
     let timers = shows["timers"].as_array().unwrap();
-    assert!(
-        timers
-            .iter()
-            .any(|timer| timer["name"].as_str().unwrap().starts_with("Daily reset"))
-    );
+    assert!(timers.iter().any(|timer| timer["what"] == "daily"));
     let told = shows.to_string();
     assert!(!told.contains("zqlogin") && !told.contains("Newbie") && !told.contains("account"));
 

@@ -6,7 +6,8 @@ use serde_json::Value;
 use time::OffsetDateTime;
 
 use super::{Ask, Page, moment, pager, spoken, text, time_in};
-use crate::web::page::{escape, span, when};
+use crate::texts::{many, named, span, t};
+use crate::web::page::{escape, when};
 
 /// How many days ahead the page looks.
 const DAYS: usize = 60;
@@ -36,24 +37,20 @@ pub(super) fn view(found: &Value, now: OffsetDateTime) -> Page {
         "{}{}{}{}",
         if first { resets(now) } else { String::new() },
         list(
-            "On now",
+            t!("events.on_now"),
             &on,
-            if first {
-                "Nothing is on right now."
-            } else {
-                ""
-            }
+            if first { t!("events.nothing") } else { "" }
         ),
         list(
-            "Coming up",
+            t!("events.coming"),
             &next,
-            &format!("Nothing else starts in the next {DAYS} days."),
+            &many!(DAYS, "events.nothing_else"),
         ),
         pager("/events?page=", found),
     );
     Page {
-        title: "Events".to_owned(),
-        lead: format!("What is on in the game now and in the next {DAYS} days."),
+        title: t!("open.events").to_owned(),
+        lead: many!(DAYS, "events.lead").into(),
         main,
     }
 }
@@ -69,57 +66,64 @@ fn resets(now: OffsetDateTime) -> String {
             .ok()?;
         Some(format!(
             "<li class=\"reset\"><h3>{name}</h3>\
-<p><time class=\"left\" datetime=\"{machine}\" data-every=\"{every}\">in {}</time></p>\
+<p><time class=\"left\" datetime=\"{machine}\" data-every=\"{every}\">{}</time></p>\
 <p>{at}</p><p>{what}</p></li>",
-            span(next - now)
+            t!("dates.in_time", span = span(next - now))
         ))
     };
     let day = 86_400_000;
     let resets = [
-        reset(1, day, "Daily reset", "The daily leaderboards start again."),
+        reset(1, day, t!("events.daily_reset"), t!("events.daily_what")),
         reset(
             2,
             7 * day,
-            "Weekly reset",
-            "The weekly leaderboards start again.",
+            t!("events.weekly_reset"),
+            t!("events.weekly_what"),
         ),
     ];
     format!(
-        "<section><h2>Next reset</h2><ul class=\"resets\">{}</ul><p class=\"hint zone\">Times are in UTC.</p></section>",
-        resets.into_iter().flatten().collect::<String>()
+        "<section><h2>{t_next_reset}</h2><ul class=\"resets\">{}</ul><p class=\"hint zone\">{t_in_utc}</p></section>",
+        resets.into_iter().flatten().collect::<String>(),
+        t_next_reset = t!("events.next_reset"),
+        t_in_utc = t!("events.in_utc")
     )
 }
 
 fn entry(event: &Value, now: OffsetDateTime) -> String {
     let kind = event["kind"].as_str().unwrap_or_default();
     let label = match kind {
-        "season" => "Season",
-        "event" => "Event",
-        "bonus" => "Bonus",
-        "visit" => "Merchant",
-        "sale" => "Sale",
+        "season" => t!("events.season"),
+        "event" => t!("events.event"),
+        "bonus" => t!("events.bonus"),
+        "visit" => t!("events.merchant"),
+        "sale" => t!("events.sale"),
         other => other,
     };
     let key = event["key"].as_str().unwrap_or_default();
     let name = match (event["name"].as_str(), kind) {
         (Some(name), _) => escape(name),
-        (None, "season") => format!("{} season", spoken(key)),
+        (None, "season") if named(&format!("seasons.{key}")).is_some() => t!(
+            "events.named_season",
+            name = named(&format!("seasons.{key}")).unwrap_or_default()
+        ),
+        (None, "season") => t!("events.named_season", name = spoken(key)),
         (None, _) => spoken(key),
     };
     let on = event["on"] == true;
     let (starts, ends) = (time_in(&event["starts_at"]), time_in(&event["ends_at"]));
     let times = match (starts, ends) {
-        (Some(_), Some(ends)) if on => format!("Ends {}, {}", when(ends, now), moment(ends)),
-        (Some(starts), Some(ends)) => format!(
-            "Starts {}, {}, and ends {}",
-            when(starts, now),
-            moment(starts),
-            moment(ends)
+        (Some(_), Some(ends)) if on => t!("events.ends", span = when(ends, now), at = moment(ends)),
+        (Some(starts), Some(ends)) => t!(
+            "events.starts",
+            span = when(starts, now),
+            at = moment(starts),
+            end = moment(ends)
         ),
-        _ => "Has no set end".to_owned(),
+        _ => t!("events.no_end").into(),
     };
     let percent = event["percent"].as_u64();
-    let percent = percent.map(|percent| format!("<p>{percent}% off.</p>"));
+    let percent = percent
+        .map(|percent| format!("<p>{}</p>", t!("events.off", percent = percent.to_string())));
     let description = match event["description"].as_str() {
         Some(_) => format!("<p>{}</p>", text(&event["description"])),
         None => String::new(),

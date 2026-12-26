@@ -4,6 +4,7 @@
 const form = document.getElementById('passkey');
 const line = document.getElementById('passkey-line');
 const button = form.querySelector('button');
+const words = JSON.parse(form.dataset.words);
 
 const read = (text) => Uint8Array.from(atob(text.replaceAll('-', '+').replaceAll('_', '/')), (c) => c.charCodeAt(0));
 const write = (bytes) => btoa(String.fromCharCode(...new Uint8Array(bytes))).replaceAll('+', '-').replaceAll('/', '_').replaceAll('=', '');
@@ -46,11 +47,11 @@ form.addEventListener('submit', async (event) => {
     form.submit();
   } catch (error) {
     button.disabled = false;
-    say(error.name === 'InvalidStateError' ? 'This device has a passkey for your account already.' : 'Your browser gave no passkey. You can try again.');
+    say(error.name === 'InvalidStateError' ? words.have_it : words.again);
   }
 });
 
 if (!window.PublicKeyCredential) {
   button.disabled = true;
-  say('This browser has no passkeys. Use your password.');
+  say(words.cannot);
 }

@@ -7,6 +7,7 @@ use time::format_description::well_known::Rfc2822;
 
 use super::{Ask, Page, items, moment, pager, text, time_in};
 use crate::server::Shared;
+use crate::texts::{self, say, t};
 use crate::web::api::{news, post};
 use crate::web::form::Form;
 use crate::web::page::escape;
@@ -18,8 +19,12 @@ const PER_PAGE: usize = 20;
 const FEED: usize = 30;
 
 /// What the head of these pages says of the feed.
-pub(super) const HEAD: &str =
-    "<link rel=\"alternate\" type=\"application/rss+xml\" title=\"News\" href=\"/news.rss\">";
+pub(super) fn head() -> String {
+    let title = t!("open.news");
+    format!(
+        "<link rel=\"alternate\" type=\"application/rss+xml\" title=\"{title}\" href=\"/news.rss\">"
+    )
+}
 
 pub(super) fn list(ask: &Ask<'_>) -> Result<Page, Response> {
     let query = format!("per_page={PER_PAGE}&page={}", ask.page()?);
@@ -39,16 +44,16 @@ pub(super) fn list_view(found: &Value, feed: bool) -> Page {
     });
     let posts: String = posts.collect();
     let list = match posts.is_empty() {
-        true => "<p>Nothing has been posted yet.</p>".to_owned(),
+        true => format!("<p>{t_none}</p>", t_none = t!("news.none")),
         false => format!("<ul class=\"news\">{posts}</ul>"),
     };
     let feed = match feed {
-        true => "<p><a href=\"/news.rss\">Follow the news in a feed reader (RSS)</a></p>",
-        false => "",
+        true => format!("<p><a href=\"/news.rss\">{}</a></p>", t!("news.follow")),
+        false => String::new(),
     };
     Page {
-        title: "News".to_owned(),
-        lead: "News and patch notes of this server.".to_owned(),
+        title: t!("open.news").to_owned(),
+        lead: t!("news.lead").to_owned(),
         main: format!(
             "<section>{list}{}</section>{feed}",
             pager("/news?page=", found)
@@ -62,25 +67,32 @@ pub(super) fn page(ask: &Ask<'_>, id: &str) -> Result<Page, Response> {
 
 pub(super) fn view(post: &Value) -> Page {
     let changed = time_in(&post["changed_at"]);
-    let changed = changed.map(|at| format!("<p class=\"hint\">Changed {}.</p>", moment(at)));
+    let changed = changed.map(|at| {
+        format!(
+            "<p class=\"hint\">{}</p>",
+            t!("news.changed", when = moment(at))
+        )
+    });
     Page {
-        title: text(&post["title"]),
+        title: text(&post["title"]).into(),
         lead: about(post),
         main: format!(
-            "{}{}<p><a href=\"/news\">All news</a></p>",
+            "{}{}<p><a href=\"/news\">{t_all}</a></p>",
             pages::html(post["text"].as_str().unwrap_or_default()),
-            changed.unwrap_or_default()
+            changed.unwrap_or_default(),
+            t_all = t!("news.all")
         ),
     }
 }
 
 fn about(post: &Value) -> String {
-    let kind = match post["kind"].as_str() {
-        Some("patch_notes") => "Patch notes",
-        _ => "News",
-    };
-    let posted = time_in(&post["posted_at"]).map(moment);
-    format!("{kind}, {}", posted.unwrap_or_default())
+    let at = time_in(&post["posted_at"]).map(moment);
+    let at = at.unwrap_or_default();
+    match post["kind"].as_str() {
+        Some("patch_notes") => t!("news.patch_notes_of", at),
+        _ => t!("news.news_of", at),
+    }
+    .into()
 }
 
 /// `/news.rss`, for a site that knows its own address.
@@ -97,7 +109,9 @@ pub(super) fn feed(shared: &Shared) -> Response {
         .take(FEED)
         .map(|post| serde_json::to_value(post).unwrap_or_default())
         .collect();
-    let feed = rss(site, &shared.auth.name, &posts);
+    let feed = texts::speak(shared.own_language(), || {
+        rss(site, &shared.auth.name, &posts)
+    });
     Response::new(200, "application/rss+xml; charset=utf-8", feed).with_cache(Cache::Minute)
 }
 
@@ -121,14 +135,15 @@ fn rss(site: &str, server: &str, posts: &[Value]) -> String {
         .collect();
     format!(
         "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<rss version=\"2.0\"><channel><title>{}</title>\
-<link>{site}/news</link><description>News and patch notes of this server.</description>\n{posts}</channel></rss>\n",
-        xml(&format!("{server}: news"))
+<link>{site}/news</link><description>{t_lead}</description>\n{posts}</channel></rss>\n",
+        xml(&say!("news.feed", server = server)),
+        t_lead = t!("news.lead")
     )
 }
 
 /// `text` for XML, which has no place for two characters that a post may hold.
 fn xml(text: &str) -> String {
-    escape(&text.replace(['\u{fffe}', '\u{ffff}'], ""))
+    escape(&text.replace(['\u{fffe}', '\u{ffff}'], "")).into()
 }
 
 #[cfg(test)]

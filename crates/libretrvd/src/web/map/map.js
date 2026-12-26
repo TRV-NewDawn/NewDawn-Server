@@ -1,4 +1,4 @@
-import { placeText, tally, worldMap } from './worldmap.js';
+import { fill, formOf, placeText, tally, worldMap } from './worldmap.js';
 
 const byId = (id) => document.getElementById(id);
 const line = (...parts) => {
@@ -12,28 +12,29 @@ const list = (holder, items, none) => {
   holder.replaceChildren(shown);
 };
 
-const map = worldMap();
+const words = JSON.parse(document.querySelector('main').dataset.words);
+const map = worldMap(words);
 byId('map').append(map.node);
 const say = (text) => { if (byId('state').textContent !== text) byId('state').textContent = text; };
 
 function listen() {
   const stream = new EventSource(document.querySelector('main').dataset.live);
   const told = (name, then) => stream.addEventListener(name, (event) => {
-    say('It shows the world as it is now.');
+    say(words.live);
     then(JSON.parse(event.data));
   });
   const over = () => {
     stream.close();
-    say('The map is not there now: its link ended, or the world is closed.');
+    say(words.over);
     map.show({ players: [], dungeons: [] });
-    list(byId('players'), [], 'Not known now.');
-    list(byId('dungeons'), [], 'Not known now.');
+    list(byId('players'), [], words.not_known);
+    list(byId('dungeons'), [], words.not_known);
     setTimeout(listen, 60000);
   };
   told('ground', (ground) => map.show(ground));
   told('dungeons', (dungeons) => {
     map.show({ dungeons });
-    list(byId('dungeons'), tally(dungeons).map((parts) => line(...parts)), 'None are known here.');
+    list(byId('dungeons'), tally(dungeons, words).map((parts) => line(...parts)), words.no_dungeons);
   });
   told('players', ({ players, others }) => {
     map.show({ players });
@@ -42,13 +43,13 @@ function listen() {
       place.textContent = placeText(at);
       return line(name, place);
     });
-    if (others) items.push(line(`${others} ${items.length ? 'more ' : ''}${others === 1 ? 'player does' : 'players do'} not show where they are`));
-    list(byId('players'), items, 'Nobody is here.');
+    if (others) items.push(line(fill(formOf(items.length ? words.more_others : words.others, others), { count: others })));
+    list(byId('players'), items, words.nobody);
   });
   stream.addEventListener('end', over);
   stream.addEventListener('error', () => {
     if (stream.readyState === EventSource.CLOSED) over();
-    else say('The connection was lost. Trying again.');
+    else say(words.lost);
   });
 }
 listen();

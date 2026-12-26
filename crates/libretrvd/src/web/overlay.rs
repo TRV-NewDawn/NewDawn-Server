@@ -25,6 +25,7 @@ use super::viewers::{self, Kept, NotNow, Place, Viewers, Watch, event};
 use super::{Web, api, open};
 use crate::admin::Backend;
 use crate::server::Shared;
+use crate::texts::{self, Html, Language, t};
 
 /// Where the overlays are: the link's key follows.
 pub(super) const ROOT: &str = "/overlay/";
@@ -126,24 +127,66 @@ pub(super) async fn route(
         return Some(api::past(taken));
     }
     // One that cannot be read now asks again by itself.
-    Some(match look(shared, key).await {
-        Ok(None) => page(404, "<p>This overlay link does not work any more.</p>"),
+    let found = look(shared, key).await;
+    // A player's own page speaks its language, whatever the streaming program asks for.
+    let language = match owner(shared, key).await {
+        Some(owner) => shared.language_of(owner).await,
+        None => texts::language(),
+    };
+    Some(texts::speak(language, || match found {
+        Ok(None) => {
+            let gone = format!("<p>{}</p>", t!("wrong.overlay_gone"));
+            page(404, language, &gone)
+        }
         Ok(Some(_)) | Err(_) => page(
             200,
+            language,
             &format!(
-                "<main data-live=\"{ROOT}{key}/live\"></main><script src=\"{SCRIPT}\"></script>"
+                "<main data-live=\"{ROOT}{key}/live\"{}></main><script src=\"{SCRIPT}\"></script>",
+                words()
             ),
         ),
-    })
+    }))
+}
+
+/// Whose overlay the link with `key` shows.
+async fn owner(shared: &Shared, key: &str) -> Option<AccountId> {
+    let typed = key.to_owned();
+    let read = shared
+        .store
+        .call(move |store| store.overlays().with_key(&typed));
+    Some(read.await.ok()?.ok()??.account)
+}
+
+/// What the script says.
+fn words() -> Html {
+    texts::for_script(&[
+        ("mastery", t!("overlay.mastery")),
+        ("power_rank", t!("overlay.power_rank")),
+        ("drops", t!("overlay.drops")),
+        ("just_now", t!("dates.just_now")),
+        ("minutes_ago", t!("overlay.minutes_ago")),
+        ("hours_ago", t!("overlay.hours_ago")),
+        ("days_left", t!("overlay.days_left")),
+        ("hours_left", t!("overlay.hours_left")),
+        ("ends", t!("overlay.ends")),
+        ("next_challenge", t!("overlay.next_challenge")),
+        ("daily", t!("overlay.daily")),
+        ("weekly", t!("overlay.weekly")),
+        ("daily_contests", t!("overlay.daily_contests")),
+        ("weekly_contests", t!("overlay.weekly_contests")),
+    ])
 }
 
 /// A page without the site's own look, which would cover the stream's scene.
-fn page(status: u16, body: &str) -> Response {
+fn page(status: u16, language: Language, body: &str) -> Response {
     let style = include_str!("overlay/overlay.css");
     let body = format!(
-        "<!doctype html><html lang=\"en\"><head><meta charset=\"utf-8\">\
+        "<!doctype html><html lang=\"{}\"><head><meta charset=\"utf-8\">\
 <meta name=\"viewport\" content=\"width=device-width\"><meta name=\"robots\" content=\"noindex\">\
-<title>Stream overlay</title><style>{style}</style></head><body>{body}</body></html>\n"
+<title>{t_page}</title><style>{style}</style></head><body>{body}</body></html>\n",
+        language.tag(),
+        t_page = t!("overlay.page")
     );
     Response::new(status, "text/html; charset=utf-8", body).with_policy(JOIN_POLICY)
 }
@@ -255,12 +298,9 @@ impl Mine {
     }
 }
 
-const NONE: &str = "You have no stream overlay now.";
-const NOT_YET: &str = "Your account waits for the admin to let you in.";
-
 fn entered(visitor: &Visitor) -> Result<AccountId, Refusal> {
     match visitor.login.is_provisional() || !visitor.login.approved {
-        true => Err(Refusal::of_page(403, NOT_YET)),
+        true => Err(Refusal::of_page(403, t!("account.waits"))),
         false => Ok(visitor.login.account),
     }
 }
@@ -305,7 +345,7 @@ pub(super) async fn save(shared: &Shared, visitor: &Visitor, form: &Form) -> Res
         size: form.text("size").parse().unwrap_or(OverlaySize::Medium),
     };
     if !(look.mastery || look.power_rank || look.drops || look.timers) {
-        let why = "Tick at least one thing for the overlay to show.";
+        let why = t!("overlay.tick_one");
         return Err(Refusal::of_page(400, why));
     }
     let Ok(key) = new_token() else {
@@ -319,7 +359,7 @@ pub(super) async fn save(shared: &Shared, visitor: &Visitor, form: &Form) -> Res
         }
         Ok(shows)
     };
-    let why = "An overlay needs an In-Game Name, and an account that is not banned.";
+    let why = t!("overlay.needs_name");
     change(shared, account, ("overlay", why), saves).await
 }
 
@@ -332,7 +372,13 @@ pub(super) async fn new_link(shared: &Shared, visitor: &Visitor) -> Result<Done,
     let now = OffsetDateTime::now_utc();
     let replaces =
         move |store: &mut libretrv_store::Store| store.overlays().replace_key(account, &key, now);
-    change(shared, account, ("overlay-link", NONE), replaces).await
+    change(
+        shared,
+        account,
+        ("overlay-link", t!("overlay.none")),
+        replaces,
+    )
+    .await
 }
 
 /// `POST /stream-overlay/end`: no overlay any more.
@@ -342,7 +388,7 @@ pub(super) async fn end(shared: &Shared, visitor: &Visitor) -> Result<Done, Refu
         store.overlays().end(account)?;
         Ok(true)
     };
-    change(shared, account, ("overlay-end", NONE), ends).await
+    change(shared, account, ("overlay-end", t!("overlay.none")), ends).await
 }
 
 /// The player's section of the account page.
@@ -378,45 +424,46 @@ pub(super) fn section(view: &Overview, csrf: &str) -> String {
     };
     let link = mine.map_or_else(String::new, |mine| {
         format!(
-            "<details><summary>Show the link. Keep this closed while you stream.</summary>\
-<div class=\"field\"><label for=\"overlay-address\">Your overlay's link</label>\
+            "<details><summary>{t_show_link}</summary>\
+<div class=\"field\"><label for=\"overlay-address\">{t_link}</label>\
 <input id=\"overlay-address\" type=\"text\" readonly value=\"{}\">\
-<p class=\"hint\">Add it to OBS as a browser source, 400 wide and 600 high.</p></div></details>\
-<div class=\"answers\"><form method=\"post\" action=\"/stream-overlay/link\">{csrf}<button class=\"quiet\">Make another link</button></form>\
-<form method=\"post\" action=\"/stream-overlay/end\">{csrf}<button class=\"quiet\">End the overlay</button></form></div>\
-<p class=\"hint\">Both end the link you have now.</p>",
-            escape(&mine.link)
-        )
+<p class=\"hint\">{t_obs}</p></div></details>\
+<div class=\"answers\"><form method=\"post\" action=\"/stream-overlay/link\">{csrf}<button class=\"quiet\">{t_new_link}</button></form>\
+<form method=\"post\" action=\"/stream-overlay/end\">{csrf}<button class=\"quiet\">{t_end}</button></form></div>\
+<p class=\"hint\">{t_both_end}</p>",
+            escape(&mine.link), t_show_link = t!("overlay.show_link"), t_link = t!("overlay.link"), t_obs = t!("overlay.obs"), t_new_link = t!("overlay.new_link"), t_end = t!("overlay.end"), t_both_end = t!("overlay.both_end"))
     });
     format!(
-        "<section id=\"overlay\"><h2>Stream overlay</h2>\
-<p>A see-through page for OBS that shows what you tick here. Anyone with its link sees that too, also when your profile \
-is private, and your rare drops show when you played.</p>\
-<form method=\"post\" action=\"/stream-overlay\">{csrf}<fieldset class=\"scopes\"><legend>What it shows</legend><ul>{}{}{}{}</ul></fieldset>{}{}\
+        "<section id=\"overlay\"><h2>{t_title}</h2>\
+<p>{t_about}</p>\
+<form method=\"post\" action=\"/stream-overlay\">{csrf}<fieldset class=\"scopes\"><legend>{t_what}</legend><ul>{}{}{}{}</ul></fieldset>{}{}\
 <button>{}</button></form>{link}</section>",
-        tick("mastery", look.mastery, "My mastery level"),
-        tick("power_rank", look.power_rank, "My highest power rank"),
-        tick("drops", look.drops, "My rare drops of the last 6 hours"),
-        tick(
-            "timers",
-            look.timers,
-            "When the challenge, the contests and the resets come"
-        ),
+        tick("mastery", look.mastery, t!("overlay.my_mastery")),
+        tick("power_rank", look.power_rank, t!("overlay.my_rank")),
+        tick("drops", look.drops, t!("overlay.my_drops")),
+        tick("timers", look.timers, t!("overlay.timers")),
         pick(
             "text",
-            "Text colour",
-            &[("light", "Light"), ("dark", "Dark")],
+            t!("overlay.text_colour"),
+            &[("light", t!("overlay.light")), ("dark", t!("overlay.dark"))],
             if look.dark_text { "dark" } else { "light" }
         ),
         pick(
             "size",
-            "Text size",
-            &[("small", "Small"), ("medium", "Medium"), ("large", "Large")],
+            t!("overlay.text_size"),
+            &[
+                ("small", t!("overlay.small")),
+                ("medium", t!("overlay.medium")),
+                ("large", t!("overlay.large"))
+            ],
             look.size.as_str()
         ),
         match mine {
-            Some(_) => "Save",
-            None => "Make my overlay",
+            Some(_) => t!("common.save"),
+            None => t!("overlay.make"),
         },
+        t_title = t!("overlay.title"),
+        t_about = t!("overlay.about"),
+        t_what = t!("overlay.what")
     )
 }

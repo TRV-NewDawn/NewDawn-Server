@@ -15,6 +15,7 @@ use tracing::warn;
 
 use crate::schedule::now_ms;
 use crate::server::Shared;
+use crate::texts::say;
 use picture::{Scene, colour};
 
 /// The lowest rank that speaks for a club: Officer, under the vice president and the president.
@@ -51,8 +52,13 @@ pub(crate) async fn builds_of(shared: &Shared, account: AccountId) -> Option<Vec
         .map(|slot| Mine {
             key: format!("cornerstone-{slot}"),
             name: match names.get(&slot) {
-                Some(name) => format!("Cornerstone {}: {name}", slot + 1),
-                None => format!("Cornerstone {}", slot + 1),
+                Some(name) => say!(
+                    "showcase.cornerstone_named",
+                    number = (slot + 1).to_string(),
+                    name
+                )
+                .into(),
+                None => say!("showcase.cornerstone", number = (slot + 1).to_string()).into(),
             },
             build: Build::Cornerstone(slot),
             world: None,
@@ -65,7 +71,7 @@ pub(crate) async fn builds_of(shared: &Shared, account: AccountId) -> Option<Vec
         if club.kind == ClubType::World && rank.is_some_and(speaks) {
             builds.push(Mine {
                 key: format!("club-{id}"),
-                name: format!("Club world of {}", club.name),
+                name: say!("showcase.club_world", club = club.name).into(),
                 build: Build::Club(Some(id), club.name.clone()),
                 world: Some(club.world),
             });

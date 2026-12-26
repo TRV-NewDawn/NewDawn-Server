@@ -2,6 +2,7 @@
 'use strict';
 
 const WAIT = 400;
+const words = JSON.parse(document.currentScript.dataset.words);
 
 function watch(input) {
   const field = input.closest('.field');
@@ -18,7 +19,7 @@ function watch(input) {
     if (!others.length) return;
     const list = document.createElement('div');
     list.className = 'others';
-    list.append('Free: ');
+    list.append(words.others, ' ');
     for (const name of others) {
       const pick = document.createElement('button');
       pick.type = 'button';
@@ -45,7 +46,7 @@ function watch(input) {
       });
       if (!answer.ok || mine !== asked) return;
       const { why, others } = await answer.json();
-      if (mine === asked) show(why ?? `${typed} is free.`, why !== null, others);
+      if (mine === asked) show(why ?? words.free.replace('{name}', () => typed), why !== null, others);
     } catch {
       // The form says it when it is sent.
     }

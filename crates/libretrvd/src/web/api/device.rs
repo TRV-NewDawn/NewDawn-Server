@@ -17,6 +17,7 @@ use tracing::info;
 use super::oauth::{SENT_ON, allowed, app_of, asked_of, made, new_tokens, refused, sent};
 use super::{Api, full, openid, told};
 use crate::server::Shared;
+use crate::texts::t;
 use crate::token::{RandomError, fill_random};
 use crate::web::account::{self, Visitor};
 use crate::web::form::Form;
@@ -214,13 +215,13 @@ pub(super) async fn page(
         return page::device_page(code, &csrf, &Notice::None);
     }
     if !visitor.session.asked_by(form.text("csrf")) {
-        let why = "This page was out of date and nothing changed; try again.";
+        let why = t!("why.out_of_date");
         return ask_again(403, why);
     }
     let (api, now) = (&web.api, Instant::now());
     let account = visitor.login.account;
     if api.guesses.full(account, now) || api.guesses_from.full(client, now) {
-        let why = "Too many codes that do not work. Wait 15 minutes and try again.";
+        let why = t!("device.too_many");
         return ask_again(429, why);
     }
     let found = match &typed {
@@ -239,7 +240,7 @@ pub(super) async fn page(
     let Some((app, asked)) = found else {
         api.guesses.note(account, now);
         api.guesses_from.note(client, now);
-        let why = "This code does not work. Check it on your device, or start there again.";
+        let why = t!("device.wrong");
         return ask_again(400, why);
     };
     answer(shared, &visitor, &form, (&app, &asked), code).await
@@ -285,7 +286,7 @@ async fn answer(
         .map(|scope| scope.name().to_owned())
         .collect();
     if allows && scopes.is_empty() {
-        let notice = page::whole(400, "Tick what the app may see, or refuse.");
+        let notice = page::whole(400, t!("consent.tick"));
         return show(notice).await;
     }
     let user = digest(code);
@@ -296,7 +297,7 @@ async fn answer(
     match kept.await {
         Ok(Ok(true)) => {}
         Ok(Ok(false)) => {
-            let why = "This code does not work any more. Start again on your device.";
+            let why = t!("device.gone");
             return page::device_page("", &visitor.session.csrf(), &page::whole(400, why));
         }
         _ => return failed(),

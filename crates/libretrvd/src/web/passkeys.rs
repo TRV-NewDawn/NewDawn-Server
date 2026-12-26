@@ -23,14 +23,15 @@ use webauthn_rs::prelude::{
     RegisterPublicKeyCredential, Url, Uuid, Webauthn, WebauthnBuilder,
 };
 
-use super::account::{Done, TURNED_OFF, Visitor, enter, prove, visitor};
+use super::account::{Done, Visitor, enter, prove, turned_off, visitor};
 use super::form::Form;
 use super::page::{self, FormName, Notice, Refusal, whole};
 use super::session::{cookie, new_token, set_cookie, unset_cookie};
-use super::{Web, failed, refusal, to};
+use super::{Web, devices, failed, refusal, to};
 use crate::net::lock;
 use crate::post::News;
 use crate::server::Shared;
+use crate::texts::{say, t};
 use crate::token::fill_random;
 
 /// The cookie of a browser that was asked for a passkey.
@@ -41,8 +42,6 @@ const LASTS: Duration = Duration::from_secs(5 * 60);
 
 /// Most ceremonies held of each kind; past it the oldest ends.
 const MOST: usize = 1024;
-
-const NOT_KNOWN: &str = "That passkey did not sign you in. Use your password, or try again.";
 
 /// What waits for one answer, by who may give it.
 struct Waiting<K, T>(Mutex<HashMap<K, (Instant, T)>>);
@@ -121,11 +120,14 @@ pub(super) async fn begin(
     let refuse = |status, field, why: &str| Err(refusal(status, FormName::Passkey, field, why));
     let name = form.text("name").trim();
     let name = match name {
-        "" => visitor.session.signed_in().name,
+        "" => devices::shown(&visitor.session.signed_in().name),
         name => name.to_owned(),
     };
     if name.chars().count() > PASSKEY_NAME_MAX || name.chars().any(char::is_control) {
-        let why = format!("Use a name of at most {PASSKEY_NAME_MAX} characters.");
+        let why = say!(
+            "passkeys.name_too_long",
+            most = PASSKEY_NAME_MAX.to_string()
+        );
         return refuse(400, Some("name"), &why);
     }
     let typed = form.text("password");
@@ -153,7 +155,7 @@ pub(super) async fn begin(
         return Ok(Done::Failed);
     };
     if held.len() >= PASSKEYS_MAX as usize {
-        let why = format!("You have {PASSKEYS_MAX} passkeys already; remove one first.");
+        let why = say!("passkeys.have_most", most = PASSKEYS_MAX.to_string());
         return refuse(409, None, &why);
     }
     let known = held.into_iter().map(|key| key.credential_id);
@@ -216,17 +218,17 @@ pub(super) async fn add(
     let account = visitor.login.account;
     let taken = (web.passkeys.adding).take(&visitor.session.key(), Instant::now());
     let Some(adding) = taken.filter(|adding| adding.login.account == account) else {
-        return refuse("That took too long; start again.");
+        return refuse(t!("why.took_too_long_start"));
     };
     let answer = serde_json::from_str::<RegisterPublicKeyCredential>(form.text("answer"));
     let (Ok(answer), Some(checks)) = (answer, checks(shared)) else {
-        return refuse("Your browser made no passkey; start again.");
+        return refuse(t!("passkeys.none_made"));
     };
     let made = match checks.finish_passkey_registration(&answer, &adding.state) {
         Ok(made) => made,
         Err(error) => {
             info!(%account, %error, "account page: a passkey refused");
-            return refuse("Your browser made no passkey that this site can use; start again.");
+            return refuse(t!("passkeys.none_usable"));
         }
     };
     let Ok(credential) = serde_json::to_string(&made) else {
@@ -250,9 +252,9 @@ pub(super) async fn add(
             shared.tell(account, News::PasskeyAdded, None).await;
             Ok(Done::Said("passkey"))
         }
-        Ok(Ok(PasskeyAdded::Known)) => refuse("That passkey is in use already."),
-        Ok(Ok(PasskeyAdded::Full)) => refuse("You have too many passkeys; remove one first."),
-        Ok(Ok(PasskeyAdded::Changed)) => refuse("Your password changed; start again."),
+        Ok(Ok(PasskeyAdded::Known)) => refuse(t!("passkeys.in_use")),
+        Ok(Ok(PasskeyAdded::Full)) => refuse(t!("passkeys.too_many")),
+        Ok(Ok(PasskeyAdded::Changed)) => refuse(t!("passkeys.password_changed")),
         _ => Ok(Done::Failed),
     }
 }
@@ -278,7 +280,7 @@ pub(super) async fn remove(
             Ok(Done::Said("passkey-off"))
         }
         Ok(Ok(false)) => {
-            let why = "That passkey is gone already.";
+            let why = t!("passkeys.gone");
             Err(refusal(404, FormName::PasskeyOff, None, why))
         }
         _ => Ok(Done::Failed),
@@ -321,18 +323,13 @@ pub(super) async fn sign_in(
 ) -> Response {
     let now = Instant::now();
     if web.failures.full(client, now) {
-        let why = "Too many tries from this address; wait a minute and try again.";
+        let why = t!("passkeys.too_many_tries");
         return ask_again(shared, web, None, &whole(429, why));
     }
     let key = cookie(request, COOKIE).map(digest);
     let taken = key.and_then(|key| web.passkeys.entering.take(&key, now));
     let Some((state, next)) = taken else {
-        return ask_again(
-            shared,
-            web,
-            None,
-            &whole(400, "That took too long; try again."),
-        );
+        return ask_again(shared, web, None, &whole(400, t!("why.took_too_long_try")));
     };
     let next = next.as_deref();
     let form = Form::parse(&request.body);
@@ -341,11 +338,11 @@ pub(super) async fn sign_in(
         Err(why) => {
             web.failures.note(client, now);
             info!(peer = %client, why, "account page: a passkey refused");
-            return ask_again(shared, web, next, &whole(401, NOT_KNOWN));
+            return ask_again(shared, web, next, &whole(401, t!("passkeys.not_known")));
         }
     };
     if !login.allowed || login.is_provisional() {
-        return ask_again(shared, web, next, &whole(403, TURNED_OFF));
+        return ask_again(shared, web, next, &whole(403, turned_off()));
     }
     info!(account = %login.account, "account page: a passkey accepted");
     enter(shared, client, request, &login, next)

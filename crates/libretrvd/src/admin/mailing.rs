@@ -4,14 +4,15 @@ use libretrv_admin::mailing::{
     MailPreview, MailPreviewParams, MailSendParams, MailStopParams, MailingInfo, Mailings,
 };
 use libretrv_admin::{AdminError, Timestamp, to_result};
-use libretrv_store::Actor;
 use libretrv_store::mailings::{Mailing, NEWS_PER_DAY};
+use libretrv_store::{Actor, StoreError};
 use serde_json::Value;
 use time::OffsetDateTime;
 
 use super::admins::row_id;
 use super::{Backend, resolve_account};
 use crate::mailing::PAUSE;
+use crate::post::words_to_one;
 
 fn info(mailing: Mailing) -> MailingInfo {
     MailingInfo {
@@ -62,9 +63,12 @@ impl Backend {
         let title = params.title.trim().to_owned();
         let now = OffsetDateTime::now_utc();
         if let Some(account) = params.account {
-            let content = self.shared.words_to_one(&title, &params.text)?;
+            let speaks = self.shared.speaks();
             self.store(move |store| {
                 let account = resolve_account(store, &account)?;
+                let language = speaks.to(store, account)?;
+                let content = words_to_one(language, &title, &params.text)
+                    .map_err(|error| StoreError::InvalidInput(error.message))?;
                 Ok(store
                     .mailings()
                     .write_to(actor, account, &title, &content, now)?)

@@ -20,6 +20,7 @@ use super::{Backend, admin_account, audit};
 use crate::captcha::Captcha;
 use crate::mail::{Mail, Mailer, Relay};
 use crate::post::News;
+use crate::texts::Language;
 use crate::web::pages::setting_of;
 use crate::web::proofs::Typed;
 
@@ -108,6 +109,7 @@ impl Backend {
             .map_err(|error| AdminError::internal(error.to_string()))?
             .ok_or_else(|| AdminError::internal("the test could not start"))?;
         let mail = Mail {
+            language: Language::English,
             unsubscribe: None,
             to,
             title: "the mail server works".to_owned(),

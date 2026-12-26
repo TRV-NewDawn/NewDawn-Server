@@ -17,7 +17,7 @@ use super::page::{self, FormName, Notice, Refusal};
 use super::proofs::{NotAgain, Typed};
 use super::session::{cookie, new_token, set_cookie, unset_cookie};
 use super::setup::Joining;
-use super::{Web, name_refused, refusal, see, sentence, sign_ups, to};
+use super::{Web, language, name_refused, refusal, refused_for, see, sign_ups, to};
 use crate::auth::inappropriate;
 use crate::captcha::Action;
 use crate::config::SignupMode;
@@ -25,16 +25,13 @@ use crate::identity::{self, Proven, SignUpError, SignUpRules};
 use crate::mail::Mail;
 use crate::post::{News, cause};
 use crate::server::Shared;
+use crate::texts::{self, say, say_many, t};
 
 /// The cookie of a browser whose sign-up waits for its code.
 const COOKIE: &str = "__Host-trv-join";
 
 /// The kind of the mails with a sign-up's code.
 const SIGN_UP: &str = "sign-up";
-
-const NOT_SENT: &str = "The mail with your code could not be sent; try again later.";
-const FROM_HERE: &str = "Too many sign-ups from this address; try again in an hour.";
-const GLYPH: &str = "Sign-up is off: auth.mode is glyph.";
 
 /// `GET /join`.
 pub(super) async fn form(shared: &Shared, request: &Request) -> Response {
@@ -90,7 +87,7 @@ fn wrong(form: FormName, error: &SignUpError) -> Refusal {
     } else {
         400
     };
-    refusal(status, form, field, &sentence(&error.to_string()))
+    refusal(status, form, field, refused_for(error))
 }
 
 /// Whether the web page makes new accounts now under `rules`.
@@ -119,14 +116,14 @@ async fn begin(
     let wrong = |error: SignUpError| typed(wrong(FormName::SignUp, &error));
     let rules = shared.sign_up_rules();
     if shared.auth.ticket_key.is_none() {
-        return refuse(503, None, GLYPH);
+        return refuse(503, None, t!("why.sign_up_off"));
     }
     if !is_open_to_new(shared, rules) {
-        return refuse(403, None, "Sign-ups on this site are closed.");
+        return refuse(403, None, t!("why.sign_ups_closed"));
     }
     let now = Instant::now();
     if web.sign_ups.full(client, now) {
-        return refuse(429, None, FROM_HERE);
+        return refuse(429, None, t!("why.too_many_sign_ups"));
     }
     let checked = identity::read_sign_up(
         login_name,
@@ -201,7 +198,7 @@ async fn begin(
     let waiting = &shared.web_sign_ups.joining;
     let started = waiting.start(key, joining, email, Instant::now());
     let Some(code) = started.map_err(failed)? else {
-        let why = "Too many people are signing up now; try again later.";
+        let why = t!("why.too_many_people");
         return refuse(429, None, why);
     };
     if !send(
@@ -213,7 +210,7 @@ async fn begin(
     .await
     {
         waiting.end(&key);
-        return refuse(503, None, NOT_SENT);
+        return refuse(503, None, t!("why.mail_not_sent"));
     }
     info!(peer = %client, "account page: a sign-up's code is mailed");
     count(shared, SignUpStep::Started).await;
@@ -246,50 +243,44 @@ pub(super) async fn send(
     sent.is_ok()
 }
 
-/// " at <host>", where the web page is.
-pub(crate) fn at_host(shared: &Shared) -> String {
+/// Where the web page is, as a mail says it.
+pub(crate) fn place_of(shared: &Shared) -> String {
     let host = shared.auth.public_host.as_ref();
-    host.map_or_else(String::new, |host| format!(" at {host}"))
+    host.unwrap_or(&shared.auth.name).clone()
 }
 
 /// The mail with a sign-up's `code`; one that says so when another account has the address
 /// (`taken`), as the page may not.
 fn code_mail(shared: &Shared, to: &str, code: &str, taken: bool) -> Mail {
-    let at = at_host(shared);
+    let place = place_of(shared);
     if taken {
         return Mail {
+            language: texts::language(),
             unsubscribe: None,
             to: to.to_owned(),
-            title: "you already have an account".to_owned(),
+            title: t!("mail.have_one_title").to_owned(),
             lines: vec![
-                format!(
-                    "Someone, maybe you, asked for a new account{at} with this address. An \
-                     account has it already, so no new one is made."
-                ),
-                if shared.mails_back() {
-                    "If you forgot your login name or password, use \"I forgot my login name or \
-                     password\" on the page where you sign in."
-                } else {
-                    "If you forgot your password, ask the admin for a reset code."
+                say!("mail.have_one", place).into(),
+                match shared.mails_back() {
+                    true => t!("mail.have_one_by_mail"),
+                    false => t!("mail.have_one_by_admin"),
                 }
                 .to_owned(),
             ],
             code: None,
             link: None,
-            unasked: "If it was not you, ignore this mail.".to_owned(),
+            unasked: t!("mail.ignore").to_owned(),
         };
     }
     Mail {
+        language: texts::language(),
         unsubscribe: None,
         to: to.to_owned(),
-        title: "finish your account".to_owned(),
-        lines: vec![format!(
-            "Type this code on the page{at} where you asked for an account."
-        )],
+        title: t!("mail.finish_title").to_owned(),
+        lines: vec![say!("mail.finish", place).into()],
         code: Some(code.to_owned()),
         link: None,
-        unasked: "If it was not you, ignore this mail: no account is made without the code."
-            .to_owned(),
+        unasked: t!("mail.finish_ignore").to_owned(),
     }
 }
 
@@ -302,7 +293,7 @@ fn key(request: &Request) -> Option<[u8; 32]> {
 pub(super) fn code_form(shared: &Shared, request: &Request) -> Response {
     let query = request.query.as_deref().unwrap_or_default();
     let notice = match Form::parse(query.as_bytes()).text("done") {
-        "again" => Notice::Done("A new code is on its way; the one before no longer works."),
+        "again" => Notice::Done(t!("why.new_code")),
         _ => Notice::None,
     };
     show_code_form(shared, request, &notice)
@@ -336,19 +327,18 @@ pub(super) async fn prove(shared: &Arc<Shared>, client: IpAddr, request: &Reques
             count(shared, SignUpStep::Proven).await;
             (joining, email)
         }
-        Typed::Wrong(0) => return start_again("Too many wrong codes; sign up again."),
+        Typed::Wrong(0) => return start_again(t!("why.too_many_codes_sign_up")),
         Typed::Wrong(left) => {
             info!(peer = %client, left, "account page: a wrong code from a mail");
-            let tries = if left == 1 { "try" } else { "tries" };
-            let why = format!("That is not the code in the mail; you have {left} {tries} left.");
+            let why = say_many!(left, "why.tries_left");
             let refused = refusal(400, FormName::Proof, Some("code"), &why);
             return show_code_form(shared, request, &Notice::Refused(refused));
         }
-        Typed::Gone => return start_again("That code no longer works; sign up again."),
+        Typed::Gone => return start_again(t!("why.code_gone_sign_up")),
     };
     let rules = shared.sign_up_rules();
     if !is_open_to_new(shared, rules) {
-        return start_again("Sign-ups on this site are closed.");
+        return start_again(t!("why.sign_ups_closed"));
     }
     let name = joining.login_name.clone();
     let shown = joining.player_name.clone();
@@ -379,7 +369,10 @@ pub(super) async fn prove(shared: &Arc<Shared>, client: IpAddr, request: &Reques
         .await
         .unwrap_or(Err(SignUpError::Failed));
     let answer = match done {
-        Ok(made) => see(signed_up(made)),
+        Ok(made) => {
+            language::keep(shared, made.account()).await;
+            see(signed_up(made))
+        }
         Err(error) => {
             let refused = Refusal {
                 typed: name,
@@ -407,10 +400,10 @@ pub(super) async fn send_again(shared: &Arc<Shared>, request: &Request) -> Respo
         Ok(again) => again,
         Err(NotAgain::Gone) => return to("/join"),
         Err(NotAgain::Soon) => {
-            return refuse(429, "Wait a minute before you ask for another code.");
+            return refuse(429, t!("why.code_too_soon"));
         }
         Err(NotAgain::Spent) => {
-            let why = "No more codes are sent for this sign-up; use the last one.";
+            let why = t!("why.no_more_codes");
             return refuse(429, why);
         }
     };
@@ -427,7 +420,7 @@ pub(super) async fn send_again(shared: &Arc<Shared>, request: &Request) -> Respo
     {
         to("/join/code?done=again")
     } else {
-        refuse(503, NOT_SENT)
+        refuse(503, t!("why.mail_not_sent"))
     }
 }
 
@@ -458,11 +451,11 @@ async fn with_code(
     let wrong = |error: SignUpError| typed(wrong(FormName::Code, &error));
     let refuse = |status, why| Err(typed(refusal(status, FormName::Code, None, why)));
     if shared.auth.ticket_key.is_none() {
-        return refuse(503, GLYPH);
+        return refuse(503, t!("why.sign_up_off"));
     }
     let now = Instant::now();
     if web.sign_ups.full(client, now) {
-        return refuse(429, FROM_HERE);
+        return refuse(429, t!("why.too_many_sign_ups"));
     }
     let checked = identity::read_sign_up(
         login_name,
@@ -491,6 +484,7 @@ async fn with_code(
         .await
         .unwrap_or(Err(SignUpError::Failed));
     let done = done.map_err(wrong)?;
+    language::keep(shared, done.account()).await;
     if let SignedUp::SetUp { account } = done {
         shared.tell(account, News::PasswordByCode, None).await;
     }

@@ -22,6 +22,7 @@ use crate::mail::Mail;
 use crate::net::{PerAddress, lock};
 use crate::post::{News, cause};
 use crate::server::Shared;
+use crate::texts::{self, t};
 use crate::token::{RandomError, constant_time_eq, fill_random};
 use crate::web::proofs::{LASTS, Proofs, Typed};
 
@@ -41,8 +42,6 @@ const RECOVERY_CODES: usize = 8;
 /// Sign-ins that wait for their code at once, of one account and of all.
 const MOST_OF_ONE: usize = 4;
 const MOST: usize = 500;
-
-const SERVER_FAILED: &str = "The server failed; try again later.";
 
 /// Where an account's codes come from.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -226,8 +225,9 @@ enum Read {
     Failed(&'static str),
 }
 
-const WRONG: &str = "That code is not right.";
-pub(crate) const TOO_MANY: &str = "Too many wrong codes; try again in an hour.";
+pub(crate) fn too_many() -> &'static str {
+    t!("why.too_many_codes")
+}
 
 impl Shared {
     /// Whether accounts may have a second step.
@@ -268,38 +268,39 @@ impl Shared {
         account: AccountId,
         to: &str,
     ) -> Result<(), &'static str> {
-        const NOT_SENT: &str = "The mail with your code could not be sent; try again later.";
         let (steps, now) = (&self.web_sign_ups.two_factor, Instant::now());
         let [minute, day] = &steps.mails;
         if minute.full(account, now) && steps.mailed.address(&account, now).is_some() {
             return Ok(());
         }
         if minute.full(account, now) || day.full(account, now) {
-            return Err("Many codes were mailed to you; try again later.");
+            return Err(t!("why.many_codes_mailed"));
         }
         if !self.web_sign_ups.setup().proven {
-            return Err(NOT_SENT);
+            return Err(t!("why.mail_not_sent"));
         }
         steps
             .mails
             .iter()
             .for_each(|mails| mails.note(account, now));
         let Ok(Some(code)) = steps.mailed.start(account, (), to, now) else {
-            return Err(NOT_SENT);
+            return Err(t!("why.mail_not_sent"));
         };
-        let mail = Mail {
+        let language = self.language_of(account).await;
+        let mail = texts::speak(language, || Mail {
+            language,
             unsubscribe: None,
             to: to.to_owned(),
-            title: "sign in".to_owned(),
-            lines: vec!["Type this code where you were asked for it.".to_owned()],
+            title: t!("mail.sign_in_title").to_owned(),
+            lines: vec![t!("mail.sign_in").to_owned()],
             code: Some(code),
             link: None,
-            unasked: "If it was not you, someone knows your password: change it.".to_owned(),
-        };
+            unasked: t!("mail.sign_in_ignore").to_owned(),
+        });
         if let Err(why) = self.send_mail("sign-in", Some(account), mail).await {
             warn!(why = cause(&why), "a sign-in's code could not be mailed");
             steps.mailed.end(&account);
-            return Err(NOT_SENT);
+            return Err(t!("why.mail_not_sent"));
         }
         info!(%account, "a sign-in's code is mailed");
         Ok(())
@@ -319,12 +320,12 @@ impl Shared {
             let set = match set {
                 Ok(Ok(Some(set))) => set,
                 Ok(Ok(None)) => return Read::Right,
-                _ => return Read::Failed(SERVER_FAILED),
+                _ => return Read::Failed(t!("why.server_failed")),
             };
             let spent = match (digits(typed), set.secret) {
                 (Some(_), Some(secret)) => {
                     let Some(step) = step_of(&secret, typed, OffsetDateTime::now_utc()) else {
-                        return Read::Wrong(WRONG);
+                        return Read::Wrong(t!("why.code_wrong"));
                     };
                     let spend = move |store: &mut libretrv_store::Store| {
                         store.auth().spend_step(account, step)
@@ -334,7 +335,7 @@ impl Shared {
                 (Some(_), None) => return self.read_mailed(account, typed),
                 (None, _) => {
                     let Some(code) = codes::digest(typed) else {
-                        return Read::Wrong(WRONG);
+                        return Read::Wrong(t!("why.code_wrong"));
                     };
                     let spend = move |store: &mut libretrv_store::Store| {
                         store.auth().spend_recovery_code(account, &code)
@@ -348,8 +349,8 @@ impl Shared {
             };
             match spent {
                 Ok(Ok(true)) => Read::Right,
-                Ok(Ok(false)) => Read::Wrong(WRONG),
-                _ => Read::Failed(SERVER_FAILED),
+                Ok(Ok(false)) => Read::Wrong(t!("why.code_wrong")),
+                _ => Read::Failed(t!("why.server_failed")),
             }
         })
         .await
@@ -369,7 +370,7 @@ impl Shared {
                 SettingUp::App(secret) => {
                     match step_of(secret, typed, OffsetDateTime::now_utc()) {
                         Some(at) => step = at,
-                        None => return Read::Wrong(WRONG),
+                        None => return Read::Wrong(t!("why.code_wrong")),
                     }
                     Read::Right
                 }
@@ -384,8 +385,8 @@ impl Shared {
         let mailed = &self.web_sign_ups.two_factor.mailed;
         match mailed.typed(&account, typed, Instant::now()) {
             Typed::Right(..) => Read::Right,
-            Typed::Wrong(_) => Read::Wrong(WRONG),
-            Typed::Gone => Read::Wrong("That code no longer works; ask for another one."),
+            Typed::Wrong(_) => Read::Wrong(t!("why.code_wrong")),
+            Typed::Gone => Read::Wrong(t!("why.code_gone_ask")),
         }
     }
 
@@ -397,7 +398,7 @@ impl Shared {
         let steps = &self.web_sign_ups.two_factor;
         let _turn = steps.turn.lock().await;
         if steps.wrong.full(account, Instant::now()) {
-            return Err(TOO_MANY);
+            return Err(too_many());
         }
         match read.await {
             Read::Right => Ok(()),

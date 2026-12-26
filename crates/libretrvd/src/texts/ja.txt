@@ -1,0 +1,1337 @@
+[dates]
+months = 1月, 2月, 3月, 4月, 5月, 6月, 7月, 8月, 9月, 10月, 11月, 12月
+short_months = 1月, 2月, 3月, 4月, 5月, 6月, 7月, 8月, 9月, 10月, 11月, 12月
+day = {year}年{month}{day}日
+first = 1
+moment = {day} {time} UTC
+in_time = {span}後
+just_now = たった今
+ago = {span}前
+less_than_a_minute = 1 分未満
+minutes = {count} 分
+hours = {count} 時間
+days = {count} 日
+months_long = {count} か月
+years = {count} 年
+
+[signup]
+login_hint = サインインに使う名前で、他のプレイヤーには見えません。半角の英字、数字、_ - . で 3 から 24 文字。先頭は英字か数字にしてください。
+player_name_hint = 他のプレイヤーに表示される名前で、サインインには使いません。半角の英字、数字、_ で 3 から 19 文字。
+your_new_account = 新しいアカウント
+which_name = サインインにはログイン名を使います。他のプレイヤーに見えるのはゲーム内の名前です。
+in_the_game = 今のところ、新規登録はゲーム内で行います。
+closed = 新規登録は受け付けていません
+nobody = 現在、新しく参加することはできません。
+have_an_account = アカウントを持っています
+page = <!--server-->：アカウントを作成
+email_hint = ここに入力するコードをメールで送ります。アドレスが見えるのは管理者だけです。
+invite_code = 招待コード
+by_a_friend = フレンドのリンクから来ました。
+the_rules = ルール
+the_privacy_page = プライバシーについて
+the_terms = 利用規約
+read_first = 登録の前にお読みください：{pages}。
+needs_javascript = このページでは JavaScript をオンにしてください。人間かどうかの確認に必要です。
+free = {name} は使えます。
+others = 使える名前：
+
+[common]
+new_password_hint = 8 から 128 文字で、推測されにくいもの。
+proof_hint = 6 桁の数字です。15 分間使えます。
+create_an_account = アカウントを作成
+needs_invite = 管理者からの招待コードが必要です。
+waits_for_admin = 初めてログインする前に、管理者が新しいプレイヤーを一人ずつ承認します。
+sign_in = サインイン
+login_name = ログイン名
+password = パスワード
+your_account = アカウント
+code = コード
+look_in_spam = 1 分たっても届かないときは、まず迷惑メールフォルダーを確認してください。
+send_another_code = 別のコードを送る
+password_again = パスワードをもう一度
+email_address = メールアドレス
+in_game_name = ゲーム内の名前
+mail_me_a_code = コードを送る
+about_this_site = このサイトについて
+and = {first}と{last}
+go_on = 続ける
+new_password_again = 新しいパスワード（もう一度）
+new_password = 新しいパスワード
+account_page = <!--server-->：アカウント
+sign_out = サインアウト
+save = 保存
+to_the_front = トップページへ
+continue = 続ける
+to_your_account = アカウントへ
+notice = お知らせ
+cancel = キャンセル
+rules = ルール
+privacy = プライバシー
+terms = 利用規約
+club = クラブ
+player = プレイヤー
+time = タイム
+score = スコア
+place = 順位
+find = 検索
+level = レベル
+overview = 概要
+name = 名前
+of = {have} / {all}
+yes = はい
+no = いいえ
+
+[code]
+label = コード
+hint = 管理者から受け取った設定コードまたはリセットコード。
+use = 設定コードまたはリセットコードを使うと、すでにあるアカウントに新しいログイン名とパスワードを設定できます。
+have_one = 設定コードまたはリセットコードを持っています
+set_my_login = ログイン情報を設定
+
+[landing]
+download = ランチャーをダウンロード
+nobody_plays = 今はゲームに誰もいません。
+playing = 現在 {count} 人がプレイ中です。
+closed = 現在、このサイトから新しく参加することはできません。
+how_to_join = <a href="/join">ゲーム内の名前、ログイン名、パスワードを決めて</a>、メールで届くコードを入力します。
+downloads_game = ゲームはランチャーがダウンロードします。
+asks_for_folder = ゲームが入っているフォルダーを聞かれます。
+get_the_launcher = ランチャーを入手
+get_it = <a href="{at}">ダウンロードして</a>開きます。Windows 用で、管理者権限は不要です。
+play = プレイ
+play_with_launcher = 新しいアカウントでランチャーにサインインし、「プレイ」を押します。
+play_with_kit = 管理者から受け取った起動キットでゲームを始め、新しいアカウントでログインします。
+mods = MOD は使えますか？
+mods_answer = はい。ランチャーの「MOD」タブから MOD や MOD パックを入れられます。
+source = このサーバーのソースコード
+title = {name}：Trove のプライベートサーバー
+about = PC 版 Trove の非公式プライベートサーバーです。
+how_to_start = はじめかた
+what_this_is = このサーバーについて
+what = {name} は、PC 版 Trove のクライアントで遊べるように一から作られたサーバーです。まだ開発中のため、ゲームの一部がなかったり、動きが違ったりします。
+trove_account = Trove のアカウントは使えますか？
+trove_account_answer = いいえ。ここのアカウントは別のものです。Trove から引き継がれるものはなく、ここでしたことが Trove のアカウントに影響することもありません。他で使っていないパスワードを選んでください。
+official = 公式のものですか？
+official_answer = いいえ。Gamigo や Trion Worlds とは関係がなく、承認も受けていません。Trove はその権利者の商標です。
+
+[signin]
+with_passkey = パスキーでサインイン
+app_sent_you = アプリから移動してきました。サインインすると、アプリが何を求めているか確認できます。
+not_in_game_name = ゲーム内の名前ではありません。
+new_here = はじめての方へ
+make_an_account = このサイトでアカウントを作り、それでゲームにログインしてください。
+forgot = ログイン名またはパスワードを忘れました
+use = プレイに使っているログイン名とパスワードを入力してください。
+
+[proof]
+check_your_mail = メールを確認してください
+on_its_way = {to} にコードを送りました。ここに入力するとアカウントが作成されます。
+create_account = アカウントを作成
+another_address = 別のアドレスでやり直す
+page = <!--server-->：メールを確認してください
+
+[forgot]
+who = ログイン名またはメールアドレス
+who_hint = アカウントに登録したアドレス。
+get_a_mail = メールを受け取る
+what_we_mail = ログイン名と、新しいパスワードを設定するリンクをメールで送ります。
+mail_me = メールを送る
+no_mail = 数分たってもメールが届きませんか？
+no_mail_answer = まず迷惑メールフォルダーを確認してください。アカウントにメールアドレスがない場合は、管理者にリセットコードを頼んでください。
+page = <!--server-->：ログイン情報を忘れた場合
+title = ログイン名またはパスワードを忘れた場合
+or_get_a_mail = ログイン名と、新しいパスワードを設定するリンクを<a href="/forgot">メールで受け取れます</a>。
+no_address = アカウントにメールアドレスがありませんか？
+on_this_site = <a href="/join#code">このサイトでコードを使う</a>こともできます。
+question = パスワードを忘れましたか？
+ask_admin = 管理者にリセットコードを頼み、ログイン名と新しいパスワードでゲームにログインして、開いた画面にコードを入力してください。
+sent = そのログイン名またはアドレスのアカウントがあれば、確認済みのアドレスにメールを送りました。
+
+[reset]
+key = リンクのキー
+key_hint = メールで届いたリンクのアドレスで、# の後にある部分。
+title = 新しいパスワードを設定
+another_mail = もう一度メールを受け取る
+page = <!--server-->：新しいパスワードを設定
+your_login_name = ログイン名は <strong>{name}</strong> です。
+logs_out = ゲームとすべてのブラウザーからログアウトし、アプリの許可を取り消します。
+set = パスワードを設定
+
+[twofa]
+app_shows_it = 認証アプリに表示されます。回復コードも使えます。
+button_above = 上のボタンで受け取れます。回復コードも使えます。
+code = 2FA コード
+asks_from_a_mail = このアカウントは 2FA を使っているので、メールで届くコードが必要です。
+short = 2FA
+about = 2FA を使うと、サインインでパスワードの後にコードも必要になり、パスワードだけでは誰も入れません。
+from_your_app = 認証アプリ
+from_mails_to = {email} へのメール
+from_mails_to_you = メール
+no_codes_left = 回復コードの残りはありません
+codes_left = 回復コードの残りは {count} 個です
+is_on = 2FA はオンです。コードの受け取り方：{from}。{left}。
+on_its_way = {to} にコードを送りました。ここに入力してください。
+turn_on = 2FA をオンにする
+mails_to = {email} へのメール
+get_codes_from = コードの受け取り方
+an_app = スマートフォンの認証アプリ
+signs_out = オンにすると、ランチャー、他のブラウザー、アプリからサインアウトされます。
+start_again = やり直す
+change_where = コードの受け取り方を変更
+set_up = 2FA を設定
+new_codes = 新しい回復コードを取得
+old_codes_stop = 今ある回復コードは使えなくなります。
+turn_off = 2FA をオフにする
+password_alone = 以後はパスワードだけでサインインできます。
+title = 2 段階認証 (2FA)
+scan = 認証アプリでこれを読み取り、表示されたコードを入力してください。
+type_the_key = 読み取れないときは、このキーをアプリに入力してください：<strong class="key">{key}</strong>
+picture = 認証アプリ用の QR コード
+off_here = このサーバーでは 2FA はオフです。
+address_first = 先にアカウントにメールアドレスを追加してください。
+changed = メールアドレスかパスワードが変わりました。最初からやり直してください。
+
+[first]
+launcher = <a href="{at}">ランチャーをダウンロードして</a>開きます。
+kit = 管理者から受け取った LibreTRV の起動キットで TRV を始めます。
+new_login = ゲームのログイン画面で、新しいログイン名（半角の英字、数字、_ - . で 3 から 24 文字）とパスワード（8 文字以上で、推測されにくいもの）を入力します。
+title = はじめてのログイン
+type_name = 開いた画面に、ゲーム内で使いたい名前を入力します。
+or_in_the_game = ゲーム内で登録する場合
+type_invite = 開いた画面に招待コードを入力します。
+choose_name = ゲーム内の名前を決めます。
+create = このサイトで<a href="/join">アカウントを作成</a>します。
+sign_in = ゲーム内の名前ではなく、ログイン名とパスワードでサインインします。
+
+[account]
+playing = プレイ時間 {span}、現在地：{place}
+logging_in = ゲームにログイン中
+last_login = プレイしていません。最後のログイン：{at}
+no_login = プレイしていません。まだゲームにログインしていません
+on_this_page = このページの内容
+ban = 利用停止
+overview = 概要
+waits = 管理者の承認を待っています。
+will_be_deleted = アカウントは{at}に削除されます。<a href="#delete">削除をやめる</a>
+restricted_until = {what}（{at}に終了）。
+restricted = {what}（終了日なし）。
+reason_and_appeal = 理由と異議申し立て
+reason = 理由：{reason}
+as_last_saved = マスタリーランク、クレジット、キュービットは、ゲームが最後に保存した値です。
+no_clubs = なし
+not_chosen = まだ決めていません
+never = なし
+number = アカウント番号
+member_since = 登録日
+last_login_in_the_game = ゲームへの最後のログイン
+mastery_rank = マスタリーランク
+credits = クレジット
+cubits = キュービット
+clubs = クラブ
+your_collections = コレクション
+
+[redeem]
+title = コードを使う
+hint = 同じコードは一度しか使えません。
+about = コードのプレゼントは、ゲーム内の「Claims」ウィンドウで受け取れます。
+redeem = 使う
+not_now = 今はコードを使えませんでした。後でもう一度お試しください。
+too_many = 試したコードが多すぎます。1 時間後にもう一度お試しください。
+banned = 利用停止中のアカウントではコードを使えません。
+too_soon = 少し待ってから、もう一度コードを入力してください。
+unknown = このコードは無効です。
+redeemed = このコードはすでに使いました。
+not_served = このコードの報酬は、このサーバーでは渡せません。
+
+[invites]
+title = フレンドを招待
+gift = あなたのリンクから登録したフレンドが {played} プレイすると、一人ごとにゲーム内の「Claims」ウィンドウにプレゼントが届きます。対象は最大 {most} 人で、あなたや他の招待したフレンドと同じインターネット接続の人は数えません。
+gift_at_rank = あなたのリンクから登録したフレンドが {played} プレイし、マスタリーランク {rank} に達すると、一人ごとにゲーム内の「Claims」ウィンドウにプレゼントが届きます。対象は最大 {most} 人で、あなたや他の招待したフレンドと同じインターネット接続の人は数えません。
+no_gift = あなたのリンクから登録したフレンドは、あなたが招待した人として数えます。
+needs_code = 現在、新しいプレイヤーには管理者からの招待コードも必要です。
+still_to_play = プレイ待ち
+rewarded = プレゼント済み
+same_connection = 同じ接続
+your_link = あなたのリンク
+ends_this = 別のリンクを作ると、このリンクは使えなくなります。
+another = 別のリンクを作る
+make = リンクを作る
+
+[devices]
+title = あなたの端末
+now = 今
+ends = {device}、終了：{at}
+ask_for_the_code = またコードを求める
+everywhere = すべてサインアウト
+this_one = この端末
+not_kept = 記録なし
+what = 種類
+address = アドレス
+about = これらがあなたのアカウントにサインインしています。ゲームをサインアウトすると、動作中のゲームも終了します。
+signed_in = サインイン
+everywhere_hint = すべてからサインアウトすると、ゲームと他のすべてのブラウザーからログアウトし、アプリの許可を取り消します。このブラウザーはサインインしたままです。
+link_gone = このリンクはもう使えません。まだ不安がある場合は、新しいパスワードを設定するメールを受け取ってください。
+all_out = 全員をサインアウトし、変更された内容を元に戻しました。今すぐ新しいパスワードを設定してください。
+out_already = すでにサインアウトしています。
+skips = {browser}（2FA コードを省略）
+game_window = ゲームのログイン画面
+launcher = LibreTRV Launcher
+account_in_launcher = LibreTRV Launcher のアカウントページ
+kept_launcher = サインインしたままの LibreTRV Launcher
+the_game = ゲーム
+a_browser = ブラウザー
+a_browser_on = {system} のブラウザー
+browser_on = {system} の {browser}
+
+[passkeys]
+title = パスキー
+example = 自分のスマートフォン
+name_for_it = 名前
+name = 名前
+added = 追加日
+name_hint = この一覧で見分けるための名前です。
+remove = パスキーを削除
+add = パスキーを追加
+most = 1 つのアカウントで持てる数のパスキーをすでに持っています。
+remove_it = 削除する
+passkey = パスキー
+about = パスキーを使うと、パスワードと 2FA コードなしで、指紋、顔、スマートフォンでこのサイトにサインインできます。ゲームでは今までどおりパスワードが必要です。
+needs_javascript = このページでは JavaScript をオンにしてください。パスキーに必要です。
+make_your = パスキーを作成
+where = 保存する場所をブラウザーが聞きます。
+back = アカウントに戻る
+make = パスキーを作成
+page_make = <!--server-->：パスキーを作成
+page_sign_in = <!--server-->：パスキーでサインイン
+asks = アカウントページで追加したパスキーをブラウザーが求めます。
+use_password = パスワードを使う
+use = パスキーを使う
+not_known = このパスキーではサインインできませんでした。パスワードを使うか、もう一度お試しください。
+name_too_long = 名前は {most} 文字以内にしてください。
+have_most = すでにパスキーが {most} 個あります。先に 1 つ削除してください。
+none_made = ブラウザーがパスキーを作成しませんでした。最初からやり直してください。
+none_usable = このサイトで使えるパスキーをブラウザーが作成しませんでした。最初からやり直してください。
+in_use = このパスキーはすでに使われています。
+too_many = パスキーが多すぎます。先に 1 つ削除してください。
+password_changed = パスワードが変わりました。最初からやり直してください。
+gone = このパスキーはもうありません。
+too_many_tries = このアドレスからの試行が多すぎます。1 分待ってからもう一度お試しください。
+have_it = この端末には、このアカウントのパスキーがすでにあります。
+again = ブラウザーからパスキーを受け取れませんでした。もう一度試せます。
+cannot = このブラウザーではパスキーを使えません。パスワードを使ってください。
+
+[email]
+title = メール
+yours = アドレスは {email} です。見えるのは管理者だけです。
+none = このアカウントにはまだアドレスがありません。見えるのは管理者だけです。
+on_its_way = {to} にコードを送りました。このアドレスを使うには、ここに入力してください。
+use = このアドレスを使う
+new = 新しいアドレス
+new_hint = あなたのものか確認するため、コードを送ります。
+change = アドレスを変更
+add = アドレスを追加
+
+[privacy]
+title = プライバシー
+maps = 公開マップに自分を表示する：管理者やイベント主催者はワールドのライブマップへのリンクを作れます。そのリンクを持つ人には、ゲーム内の名前とそのワールドでの位置が見えます
+others_see = ゲームの外で他の人に見えるもの
+profile_is = プロフィールは、ゲーム内の名前、アカウント番号、クラス、マスタリー、パワーランク、バッジ、称号、クラブです。ゲーム内のランキングには常に表示されます。
+anyone = 誰でも自分のプロフィールを見られるようにする
+off_boards = 公開ランキングに自分を表示しない
+
+[overlay]
+title = 配信用オーバーレイ
+none = 現在、配信用オーバーレイはありません。
+tick_one = オーバーレイに表示するものを 1 つ以上選んでください。
+needs_name = オーバーレイには、ゲーム内の名前と、利用停止中でないアカウントが必要です。
+show_link = リンクを表示。配信中は開かないでください。
+link = オーバーレイのリンク
+obs = OBS にブラウザーソースとして追加してください。幅 400、高さ 600 です。
+new_link = 別のリンクを作る
+end = オーバーレイを終了
+both_end = どちらを選んでも、今のリンクは使えなくなります。
+about = ここで選んだものを表示する、OBS 用の透明なページです。リンクを持つ人は誰でも見られます。プロフィールが非公開でも同じで、レアドロップからはプレイした時間もわかります。
+what = 表示するもの
+my_mastery = マスタリーレベル
+my_rank = 最高パワーランク
+my_drops = 過去 6 時間のレアドロップ
+timers = チャレンジ、コンテスト、リセットの時刻
+text_colour = 文字の色
+light = 明るい
+dark = 暗い
+text_size = 文字の大きさ
+small = 小
+medium = 中
+large = 大
+make = オーバーレイを作る
+page = 配信用オーバーレイ
+mastery = マスタリー
+power_rank = パワーランク
+drops = レアドロップ
+minutes_ago = {minutes} 分前
+hours_ago = {hours} 時間前
+days_left = {days} 日 {hours} 時間
+hours_left = {hours} 時間 {minutes} 分
+ends = {name} 終了
+next_challenge = 次のチャレンジ
+daily = 毎日のリセット
+weekly = 毎週のリセット
+daily_contests = 毎日のリセット、コンテスト {count} 件終了
+weekly_contests = 毎週のリセット、コンテスト {count} 件終了
+
+[apps]
+title = アプリ
+app = アプリ
+may_see = 見られるもの
+allowed = 許可
+last_used = 最後の使用
+withdraw_one = {app} の許可を取り消す
+withdraw = 取り消す
+not_yet = まだなし
+none = あなたのデータを読めるアプリはありません。
+about = これらのアプリに自分のデータを読むことを許可しています。許可を取り消したアプリは何も読めなくなります。
+make_your_own = 自分のアプリを作る
+
+[history]
+title = セキュリティの履歴
+banned_until = {until} まで利用停止になりました。
+banned = 期限なしで利用停止になりました。
+muted_until = {until} までチャットを禁止されました。
+muted = 期限なしでチャットを禁止されました。
+trade_blocked_until = {until} まで取引を禁止されました。
+trade_blocked = 期限なしで取引を禁止されました。
+made = アカウントが作成されました。
+made_waiting = アカウントが作成され、管理者の承認待ちになりました。
+new_device = 新しい端末がサインインしました：{device}。
+browser_out = ブラウザーがサインアウトされました。
+launcher_out = ランチャーがサインアウトされました。
+game_out = ゲームがサインアウトされました。
+all_out = すべてサインアウトされました。
+disowned = 自分ではないサインインとして報告し、全員がサインアウトされました。
+password_link = メールのリンクからパスワードが変更されました。
+password_code = 管理者のコードでパスワードが変更されました。
+password_page = アカウントページでパスワードが変更されました。
+email_back = そのサインインの前のメールアドレスに戻されました。
+email_removed = メールアドレスが削除されました。以前のアドレスは、今は別のアカウントのものです。
+email_changed = メールアドレスが変更されました。
+twofa_app = 認証アプリを使う 2FA がオンになりました。
+twofa_email = メールのコードを使う 2FA がオンになりました。
+trusted = 30 日間 2FA コードを省略：{device}。
+untrusted = ブラウザーで再び 2FA コードが必要になりました。
+codes = 新しい回復コードが作成されました。
+no_codes = そのサインインの後に作られた回復コードは無効になりました。
+twofa_off = 2FA がオフになりました。
+passkey_added = パスキー {name} を追加しました。
+passkey_removed = パスキー {name} を削除しました。
+passkeys_ended = 古いパスワードとともに、パスキーが無効になりました。
+app_allowed = {app} に自分のデータを読むことを許可しました。
+app_withdrawn = {app} の許可を取り消しました。
+last_year = この1年間にあなたのアカウントに起きたことです。
+when = 日時
+nothing = あなたのアカウントには、まだ何も起きていません。
+
+[data]
+title = あなたのデータ
+about = キャラクター、アイテム、通貨、クラブ、ログインを JSON ファイルでダウンロードします。フレンド、取引、管理の記録は含みません。
+download = データをダウンロード
+
+[delete]
+title = アカウントの削除
+once_out = アカウントは、ゲームを出た後、{at}に削除されます。それまでは今までどおり使えます。
+keep = アカウントを残す
+restricted = キャラクター、アイテム、ログインは完全に消えます。制限が終わると削除できます。
+confirm = 確認のため {name} と入力
+after_7_days = キャラクター、アイテム、ログインは、申し込みの 7 日後に完全に消えます。それまでは取り消せます。
+what_stays = 通貨、取引、クラブの記録は、名前なしでアカウント番号の下に残ります。
+this = このアカウントを削除
+
+[name]
+again = 次に変更できるのは{at}です。
+after = この名前は他のプレイヤーに表示されます。変更後、次の変更まで 30 日かかり、その間は誰も前の名前を使えません。
+seen = この名前は他のプレイヤーに表示されます。
+new = 新しい名前
+hint = 半角の英字、数字、アンダースコアで 3 から 19 文字。
+logs_out = ゲームからログアウトします。
+change = 名前の変更
+
+[password]
+now = 今のパスワード
+where = ここと、ゲームのログイン画面で入力します。
+logs_out = ゲームと他のすべてのブラウザーからログアウトし、アプリの許可を取り消します。
+change = パスワードの変更
+
+[second]
+app = 認証アプリに表示されているコードを入力してください。
+mail = {to} に届くコードを入力してください。
+trust = このブラウザーでは 30 日間コードを求めない
+title = コードを入力
+no_way = コードを受け取れませんか？
+no_way_answer = 代わりに回復コードの 1 つを入力してください。それもない場合は、アカウントの 2FA をオフにするよう管理者に頼んでください。
+another = 別のアカウントでサインイン
+page = <!--server-->：コードを入力
+unsent = コードをメールで送れませんでした。1 分後にもう一度お試しください。
+
+[recovery]
+on = 2FA はオンです。
+old_ones = 以前の回復コードはもう使えません。
+title = 回復コードを保管してください
+why = スマートフォンやメールを失ったときは、コードの代わりにこのどれかでサインインできます。それぞれ一度だけ使えます。このページに表示されるのは今だけなので、印刷するか書き留めてください。
+kept = 保管しました
+page = <!--server-->：回復コード
+
+[newsmail]
+title = メールでのお知らせ
+mail_me = このサーバーのお知らせをメールで受け取る
+ends = どのメールにも、配信を止めるリンクがあります。
+stopped = お知らせのメールを止めました。アカウントページでもう一度オンにできます。
+agreed = アカウントページで、お知らせをメールで受け取ることに同意しています。
+stop = お知らせのメールを止める
+page = <!--server-->：メールでのお知らせ
+
+[consent]
+it_may_see = 見られるもの
+sign_in = {app} にサインインしますか？
+wants_sign_in = {app} がサインインを求めています
+learns = アプリに伝わるのは、あなたが誰か、つまりゲーム内の名前とアカウント番号です。
+share = データを共有しますか？
+asks = {app} があなたのデータを見ることを求めています
+its_page = アプリのページは <a href="{page}" rel="noreferrer">{page}</a> です。
+verified = 確認済み：このサーバーの管理者は、このアプリの作者を知っています。
+back_to = この後 {site} に戻ります。
+only_if_you_sign_in = たった今、自分で始めた操作で、端末にコード {code} が表示されている場合だけ続けてください。誰かからコードやリンクが送られてきた場合は拒否してください。その人があなたとしてサインインしてしまいます。
+only_if_you_data = たった今、自分で始めた操作で、端末にコード {code} が表示されている場合だけ続けてください。誰かからコードやリンクが送られてきた場合は拒否してください。その人にあなたのデータを見られてしまいます。
+at_your_device = その後は端末で続けてください。
+never_sees = ログイン名、メールアドレス、パスワードがアプリに見えることはなく、何かを変更されることもありません。許可はいつでもアカウントページで取り消せます。
+allow = 許可
+refuse = 拒否
+signed_in_as = {name} としてサインインしています。
+page_sign_in = <!--server-->：{app} にサインインしますか？
+page_share = <!--server-->：データを共有しますか？
+nothing_shared = 何も共有されていません。アプリに戻ってもう一度試すか、作者に知らせてください。
+page_wrong = <!--server-->：このアプリは求められません
+tick = アプリに見せるものを選ぶか、拒否してください。
+twice = アプリからの要求に、同じ項目が 2 回含まれていました。
+unknown_app = このサーバーは、移動元のアプリを知りません。
+wrong_address = アプリが登録していないアドレスへ戻そうとしているため、ここで止めました。
+
+[device]
+title = コードを入力
+shows = 別の端末のアプリに 8 文字のコードが表示されています。
+only = 自分で始めたアプリのコードだけを入力してください。
+page = <!--server-->：端末を接続
+connect = 端末を接続
+allowed = {app} は選ばれたものを見られます。端末で続けてください。
+refused = {app} には何も見えません。
+too_many = 使えないコードが多すぎます。15 分待ってからもう一度お試しください。
+wrong = このコードは使えません。端末で確認するか、端末で最初からやり直してください。
+gone = このコードはもう使えません。端末で最初からやり直してください。
+
+[api]
+lead = {server} のデータを JSON で提供します。
+sign_in_with = {name} でサインイン
+for_everyone = 誰でも使えるもの
+no_key = GET に JSON で答え、キーは不要です。
+address = アドレス
+gives = 得られるもの
+what = 内容
+scope = スコープ
+with_consent = プレイヤーの同意が必要なもの
+no_browser = ブラウザーのない端末で
+limits = 制限とエラー
+try_it = 試す
+pick = 誰でも読めるアドレスを選び、このページから送信して、同じリクエストを自分のプログラムで使ってください。
+send = 送信
+the_answer = 応答
+in_program = 自分のプログラムで
+optional = {name}（任意）
+asking = 問い合わせ中です。
+good = 応答は {status} です。
+refused = 応答は {status} で、拒否されました。
+wait = {count} 秒待ってください。
+cut = 残りは表示されません。
+none = 応答がありません。接続を確認して、もう一度お試しください。
+
+[refused]
+signin = サインインできませんでした。
+signup = アカウントは作成されませんでした。
+proof = アカウントはまだ作成されていません。
+code = ログイン情報は設定されませんでした。
+name = 名前は変更されませんでした。
+password = パスワードは変更されませんでした。
+email = メールアドレスは変更されませんでした。
+delete = アカウントは削除されませんでした。
+second = まだサインインしていません。
+twofa_on = 2FA はオンになりませんでした。
+recovery = 回復コードは変更されませんでした。
+twofa_off = 2FA はオフになりませんでした。
+appeal = 異議申し立ては送信されませんでした。
+redeem = コードは使われませんでした。
+passkey = パスキーは追加されませんでした。
+passkey_off = パスキーは削除されませんでした。
+app = 申請は送信されませんでした。
+forgot = メールは送信されませんでした。
+see_why = 理由を見る
+
+[wrong]
+not_found = ページが見つかりません
+page_not_found = <!--server-->：ページが見つかりません
+not_allowed = 許可されていません
+page_not_allowed = <!--server-->：許可されていません
+failed = 問題が発生しました
+page_failed = <!--server-->：問題が発生しました
+did_not_work = うまくいきませんでした
+page_did_not_work = <!--server-->：うまくいきませんでした
+no_page = このアドレスにページはありません。
+other_site = このフォームは別のサイトから送られました。
+blocked = このアドレスはブロックされています。
+too_many_requests = リクエストが多すぎます。1 分待ってください。
+page_off = このサーバーではこのページを表示していません。
+overlay_gone = このオーバーレイのリンクはもう使えません。
+map_gone = このマップのリンクはもう使えません。
+busy = サーバーが混み合っています。しばらくしてからもう一度お試しください。
+page_number = ページは 1 以上の数字です。
+period = 期間は current または last です。
+never_resets = このランキングはリセットされません。
+no_leaderboard = そのランキングはありません。
+no_item = そのアイテムはありません。
+no_club = そのクラブはありません。
+no_post = その投稿はありません。
+no_player = その名前で、プロフィールを公開しているプレイヤーはいません。
+no_contest = 直前に終わったコンテストに、該当するものはありません。
+no_round = そのラウンドはありません。
+no_feed = このサーバーは自分のアドレスを知らないため、フィードはありません。
+address_https = アドレスは https:// で始まる必要があります。
+address_spaces = アドレスに空白や引用符は使えません。
+address_long = アドレスが長すぎます。
+redirect_spaces = 戻り先のアドレスに空白、引用符、'*'、'#' は使えません。
+redirect_start = 戻り先のアドレスは、https://、localhost か 127.0.0.1 の http://、または org.example.app:/ のようなアプリ独自のスキームで始まります。
+not_taken = サーバーが受け付けませんでした。戻ってもう一度お試しください。
+
+[rank]
+invited = 招待中
+initiate = イニシエイト
+member = メンバー
+captain = キャプテン
+enforcer = エンフォーサー
+officer = オフィサー
+vp = バイスプレジデント
+president = プレジデント
+none = 役職なし
+
+[sanction]
+ban = ゲームの利用停止
+trade = 取引禁止
+kick = ログアウト済み
+mute = チャット禁止
+local = ローカルチャット禁止
+world = ワールドチャット禁止
+global = グローバルチャット禁止
+club = クラブチャット禁止
+whisper = ささやき禁止
+
+[scopes]
+openid = あなたが誰か：ゲーム内の名前とアカウント番号
+profile = ゲーム内の名前、アカウント番号、クラスとレベル、参加した日時と最後にログインした日時
+inventory = バッグとチェストの中のアイテムと、装備しているもの
+currencies = クレジットとキュービット
+playtime = プレイした時間
+claims = 「Claims」ウィンドウのプレゼント
+collections = コレクション、レシピ、バッジ、称号
+stats = 鍛造したアイテムの数など、ゲーム内のカウンター
+clubs = 所属クラブと、それぞれでの役職
+items = 持っているアイテムと、それぞれのレアリティ、レベル、ステータス
+friends = フレンドの名前と、いつからフレンドか
+trades = 直近 100 件の取引：相手と、お互いが渡したもの
+listings = マーケットプレイスに出しているものと、その価格、売れた価格
+
+[bans]
+your_appeals = 異議申し立て
+title = 利用停止
+no_end = 期限なし
+no_reason = 管理者は理由を示していません
+reason = 理由
+since = 開始
+until = 期限
+hint = 管理者が読み、ここで返事をします。送れるのは 1 回だけで、{most} 文字以内です。
+send = 異議申し立てを送る
+your_appeal_of = 異議申し立て、{at}
+your_appeal = 異議申し立て
+lifted = 利用停止は解除されました。
+kept = 利用停止は継続されます。
+reply = 返事、{at}
+no_reply = 管理者からの返事はまだありません。
+too_many = このアドレスからの異議申し立てが多すぎます。1 時間後にもう一度お試しください。
+over = 利用停止がすでに終わっているか、異議申し立てを送信済みです。
+write = 1 から {most} 文字で書いてください。
+
+[developer]
+page = <!--server-->：開発者
+title = 開発者
+your_apps = 自分のアプリ
+cannot_ask = 現在、アプリはこのサーバーを読めないため、申請できません。
+ask = アプリを申請
+what = アプリが読めるもの
+on_verified = オン、管理者が確認済み
+on = オン
+off = 管理者がオフにしました
+secret_hint = 新しいシークレットは一度だけ表示されます。以前のものは使えなくなり、プレイヤーはアプリをもう一度許可する必要があります。
+new_secret_for = {app} の新しいシークレット
+new_secret = 新しいシークレット
+no_secret = プレイヤーの端末で動くため、シークレットはありません。
+state = 状態
+may_ask_for = 求められるもの
+players = プレイヤー
+not_answered = 管理者からの返事はまだありません。
+approved = 管理者が承認しました。
+refused = 管理者が却下しました。
+last = 最後の申請
+asked_for = {app}、申請：{at}。
+name = 名前
+name_hint = プレイヤーに表示されます。
+about = 用途
+about_hint = 1 文で書いてください。プレイヤーに表示されます。
+homepage = アプリのページ（任意）
+homepage_hint = https:// で始まるもの。
+redirects = プレイヤーの戻り先
+redirects_hint = アプリの redirect_uri を一字一句そのまま。最大 {most} 件、1 行に 1 件。
+ask_about = アプリは、プレイヤーが許可したものを読めます。管理者がすべての申請を確認します。
+scopes = プレイヤーに求めるもの（プレイヤーに表示される文）
+public = プレイヤーの端末やブラウザーで動くため、シークレットを守れない
+send = 申請を送る
+secret_of = {app} の新しいシークレット
+copy_now = 今すぐコピーしてください。このページに表示されるのは一度だけです。自分のサーバーに保管し、アプリのコードには入れないでください。
+copied = コピーしました
+sign_in = 先にサインインしてから、開発者ページをもう一度開いてください。
+off_now = 現在、アプリはこのサーバーを読めません。
+write_line = 1 行に 1 から {most} 文字で書いてください。
+write_addresses = アドレスを 1 から {most} 件書いてください。
+tick_one = 1 つ以上選んでください。
+too_many = このアドレスからの申請が多すぎます。1 時間後にもう一度お試しください。
+waiting = 前回の申請がまだ返事待ちです。
+today = 今日のアプリの申請が多すぎます。明日もう一度お試しください。
+not_now = 現在このアカウントではゲームにログインできないため、申請できません。
+not_yours = このアプリはあなたのものではありません。
+
+[disown]
+title = 自分ではありません
+about = アカウントから全員をサインアウトし、アプリの許可を取り消し、メールアドレスと 2FA をそのサインインの前に戻して、新しいパスワードの設定に進みます。
+out = 全員をサインアウト
+page = <!--server-->：自分ではありません
+unknown = 心当たりのないサインイン
+
+[done]
+name = ゲーム内の名前を変更しました。
+password = パスワードを変更し、ゲーム、他のブラウザー、アプリからサインアウトしました。
+email_sent = 新しいアドレスにコードを送りました。
+email = メールアドレスを変更しました。
+everywhere = ゲーム、他のブラウザー、アプリからサインアウトしました。
+twofa_off = 2FA はオフです。パスワードだけでサインインできます。
+redeemed = コードを使いました。プレゼントはゲーム内の「Claims」ウィンドウにあります。
+invite_link = 新しいリンクができました。
+overlay = 配信用オーバーレイを保存しました。
+overlay_link = 配信用オーバーレイのリンクが新しくなりました。前のリンクは使えません。
+overlay_end = 配信用オーバーレイを終了しました。
+appeal = 異議申し立てを送信しました。
+news_mail = これからお知らせをメールで受け取ります。
+no_news_mail = お知らせのメールは届きません。
+privacy = 他の人に見えるものの設定を保存しました。
+device = その端末をサインアウトしました。
+untrusted = そのブラウザーでは再びコードが必要です。
+passkey = パスキーの準備ができました。このサイトへのサインインに使えます。
+passkey_off = パスキーを削除しました。端末からも削除してください。
+withdrawn = そのアプリはもうデータを読めません。
+signed_out = サインアウトしました。
+delete_asked = アカウントは 7 日後に削除されます。それまではここで取りやめられます。
+kept = アカウントはそのまま残ります。
+made = アカウントを作成しました。ゲーム内の名前ではなく、ログイン名とパスワードでゲームにログインしてください。
+waiting = アカウントを作成しました。管理者の承認後に、ゲーム内の名前ではなく、ログイン名とパスワードでゲームにログインしてください。
+reset = 新しいパスワードを設定しました。それでサインインしてください。
+set = ログイン情報を設定しました。ゲームのログイン画面で使ってください。
+
+[places]
+world = ワールド
+hub = ハブ
+adventure = アドベンチャーワールド
+cornerstone = コーナーストーン
+tower = シャドウタワー
+sky_realm = スカイレルム
+coin_game = コインゲーム
+geode_hub = ジオードのハブ
+geode_cave = ジオードの洞窟
+tutorial = チュートリアル
+delve = デルヴ
+club_world = クラブワールド
+club_world_of = {club} のクラブワールド
+
+[why]
+turned_off = このアカウントはオフになっています。管理者に聞いてください。
+wrong_password = パスワードが違うか、試行が多すぎたためログインが 15 分間ロックされています。
+finish_in_the_game = 先にゲーム内で登録を終えてから、ここでサインインしてください。
+no_match = ログイン名とパスワードが一致しないか、試行が多すぎたためログインが 15 分間ロックされています。
+too_many_passwords = このアドレスからの間違ったパスワードが多すぎます。1 分待ってからもう一度お試しください。
+server_failed = サーバーで問題が発生しました。後でもう一度お試しください。
+signed_out = サインアウトされました。もう一度サインインしてください。
+out_of_date = ページが古くなっていたため、何も変更されていません。もう一度お試しください。
+switched_off = このサーバーではオフになっています。
+nothing_here = ここには何もありません。
+no_mail_now = 現在このサイトからメールを送れません。後でもう一度お試しください。
+your_address_already = すでにそのアドレスになっています。
+too_many_addresses = コード待ちのアドレスが多すぎます。後でもう一度お試しください。
+mail_not_sent = コードのメールを送れませんでした。後でもう一度お試しください。
+too_many_codes_ask = 間違ったコードが多すぎます。新しいコードを受け取ってください。
+not_the_code = メールのコードと違います。
+code_gone_ask = このコードはもう使えません。新しいコードを受け取ってください。
+address_taken = このメールアドレスは別のアカウントで使われています。
+name_yours_or_taken = その名前はすでにあなたか他のプレイヤーが使っています。
+restricted = 制限を受けている間は、アカウントを削除できません。
+code_on_its_way = コードを送りました。
+type_exactly = {name} と、表示のとおりに入力してください。
+too_many_sign_ups = このアドレスからの登録が多すぎます。1 時間後にもう一度お試しください。
+sign_up_off = 新規登録はオフです：auth.mode が glyph になっています。
+sign_ups_closed = このサイトでの新規登録は受け付けていません。
+too_many_people = 登録する人が今多すぎます。後でもう一度お試しください。
+new_code = 新しいコードを送りました。前のコードは使えません。
+too_many_codes_sign_up = 間違ったコードが多すぎます。もう一度登録してください。
+code_gone_sign_up = このコードはもう使えません。もう一度登録してください。
+tries_left = メールのコードと違います。あと {count} 回試せます。
+code_too_soon = 1 分待ってから、新しいコードを受け取ってください。
+no_more_codes = この登録ではこれ以上コードを送れません。最後に届いたコードを使ってください。
+no_mail_ask_admin = 現在このサイトからメールを送れません。管理者にリセットコードを頼んでください。
+link_gone = このリンクはもう使えません。もう一度メールを受け取ってください。
+too_many_mails = このアドレスからのメールの依頼が多すぎます。1 時間後にもう一度お試しください。
+no_login_or_address = ログイン名でもメールアドレスでもありません。
+took_too_long_start = 時間がかかりすぎました。最初からやり直してください。
+took_too_long_try = 時間がかかりすぎました。もう一度お試しください。
+address_sent_many = そのアドレスには、たった今コードを送ったか、今日すでに多く送っています。後でもう一度お試しください。
+code_wrong = コードが違います。
+too_many_codes = 間違ったコードが多すぎます。1 時間後にもう一度お試しください。
+many_codes_mailed = すでに多くのコードを送っています。後でもう一度お試しください。
+not_human = 人間かどうかの確認に失敗しました。もう一度お試しください。
+human_check_down = 人間かどうかの確認が今応答しません。後でもう一度お試しください。
+name_short = 名前が短すぎます。3 文字以上にしてください。
+name_long = 名前が長すぎます。19 文字以内にしてください。
+name_letters = 半角の英字、数字、アンダースコアだけを使ってください。
+name_taken = 他のプレイヤーがその名前を使っています。別の名前を選んでください。
+name_too_soon = 前回の名前の変更から 30 日たっていません。
+name_not_allowed = その名前は使えません。別の名前を選んでください。
+login_name = ログイン名は半角の英字、数字、'_'、'-'、'.' で 3 から 24 文字、先頭は英字か数字です。
+password = パスワードは 8 から 128 文字です。
+common_password = そのパスワードはよく使われすぎています。別のものを選んでください。
+known_password = そのパスワードは、あなたの名前、アドレス、またはこのサーバーの名前に似すぎています。
+passwords_differ = 2 つのパスワードが一致しません。
+no_email = メールアドレスではありません。
+code_form = このコードは無効です。
+login_name_taken = そのログイン名はすでに使われています。
+invite_needed = 登録には招待コードが必要です。
+code_refused = コードが無効です。
+lapsed = 登録が時間内に終わりませんでした。
+code_redeemed = このアカウントはそのコードをすでに使っています。
+
+[mail]
+link_line = {words}：
+address_taken_title = このアドレスは別のアカウントで使われています
+new_address_title = 新しいアドレスを確認してください
+address_taken = 誰か（あなたかもしれません）が、{place} の別のアカウントでこのアドレスを使おうとしました。すでに使っているアカウントがあるため、何も変わりません。
+new_address = このアドレスをアカウントで使うには、{place} のアカウントページでこのコードを入力してください。
+ignore = 心当たりがない場合は、このメールを無視してください。
+have_one_title = すでにアカウントがあります
+have_one = 誰か（あなたかもしれません）が、このアドレスで {place} の新しいアカウントを作ろうとしました。すでに使っているアカウントがあるため、新しいアカウントは作られません。
+have_one_by_mail = ログイン名やパスワードを忘れた場合は、サインインのページにある「ログイン名またはパスワードを忘れました」を使ってください。
+have_one_by_admin = パスワードを忘れた場合は、管理者にリセットコードを頼んでください。
+finish_title = アカウントの作成を完了してください
+finish = アカウントを申し込んだ {place} のページで、このコードを入力してください。
+finish_ignore = 心当たりがない場合は、このメールを無視してください。コードがなければアカウントは作られません。
+sign_in_title = サインイン
+sign_in = コードを求められた画面で、このコードを入力してください。
+sign_in_ignore = 心当たりがない場合は、誰かがパスワードを知っています。変更してください。
+code_subject = {name}：コードは {code} です
+your_code = コードは {code} です
+code_lasts = 15 分間使えます。聞かれても絶対に人に教えないでください。
+stop = このメールの配信を止める
+button = ボタンが動かないときは、このアドレスをブラウザーにコピーしてください：
+foot_at = Trove の非公式プライベートサーバー {name}（{host}）から送信しました。このアドレスへの返信は誰も読みません。
+foot = Trove の非公式プライベートサーバー {name} から送信しました。このアドレスへの返信は誰も読みません。
+why_news = アカウントページで、お知らせをメールで受け取ることに同意したため、このメールをお送りしています。
+to_one = 管理者があなただけに宛てて書いたメールです。
+change_it = 心当たりがない場合は、今すぐパスワードを変更し、管理者に知らせてください。
+when = 日時：{at}。
+appeal_lifted = {place} での異議申し立てに管理者が返事をしました。利用停止は解除され、またプレイできます。
+appeal_stays = {place} での異議申し立てに管理者が返事をしました。利用停止は継続されます。
+appeal_title = 異議申し立てへの返事
+appeal_page = 返事はアカウントページでも読めます。
+back_title = もう一度サインイン
+back = {place} でのログイン名は {name} です。
+back_link = パスワードも忘れた場合は、このリンクから新しいパスワードを設定できます。30 分間、一度だけ使えます。
+back_button = 新しいパスワードを設定
+back_ignore = 心当たりがない場合は、このメールを無視してください。リンクを使わなければ何も変わりません。
+device_title = 新しい端末がサインインしました
+device = {place} のアカウントに、これまで見たことのない端末からサインインがありました：{device}。
+device_link = 心当たりがない場合は、下のリンクで全員をサインアウトし、変更された内容を元に戻して、新しいパスワードを設定できます。7 日間使えます。
+device_ignore = 自分でサインインした場合は、何もする必要はありません。
+device_button = 自分ではありません
+
+[look]
+follows = 季節とイベントに合わせる
+plain = シンプル
+theme = テーマ
+use = 適用
+about = PC 版 Trove の非公式プライベートサーバーです。
+language = 言語
+
+[seasons]
+winter = 冬
+spring = 春
+summer = 夏
+autumn = 秋
+renewus = Renewus
+lunar = 旧正月
+hearts = Heckbugs In Love
+qubeslick = St. Qubeslick
+bunfest = Bunfest
+splendid = Splendid Summer
+sunfest = Sunfest
+shadowseve = Shadow's Eve
+turkeytopia = Turkeytopia
+snowfest = Snowfest
+
+[open]
+news = お知らせ
+goals = 目標
+showcase = 建築
+events = イベント
+leaderboards = ランキング
+winners = 入賞者
+players = プレイヤー
+clubs = クラブ
+market = マーケット
+status = 稼働状況
+collections = コレクション
+about_the_game = ゲームについて
+skip = 本文へ移動
+days_left = {count} 日 {clock}
+zone = 時刻はあなたのタイムゾーン（{zone}）で表示しています。
+no_zone = 時刻はあなたのタイムゾーンで表示しています。
+
+[pager]
+before = 前のページ
+after = 次のページ
+more = この一覧の続き
+page = {page} / {last} ページ
+
+[boards]
+daily = 毎日
+daily_about = 毎日新しく始まります。
+weekly = 毎週
+weekly_about = 毎週新しく始まります。
+all_time = 全期間
+all_time_about = リセットされません。
+lead = ゲーム内の上位者です。表示しないよう希望したプレイヤーは除きます。
+none = 現在、ゲームにランキングはありません。
+numbered = ランキング {number}
+today = 今日
+yesterday = 昨日
+this_week = 今週
+last_week = 先週
+period = 期間
+ended = {when} に終了しました。
+starts_again = {when} に新しく始まります。
+nobody = まだ誰も入っていません。
+quickest = クリアタイムの速い順です。
+best_clubs = スコアの高いクラブです。
+best_players = スコアの高いプレイヤーです。
+all = すべてのランキング
+
+[clubs]
+none = 表示できるクラブはありません。
+none_named = 名前にそれを含むクラブはありません。
+lead = 自分のワールドを持つクラブを、レベルの高い順に並べています。
+name = クラブ名
+all = すべてのクラブ
+found = 見つかったクラブ
+these_show = プロフィールを公開しているメンバーです。
+none_shows = プロフィールを公開しているメンバーはいません。
+members = メンバー
+message = メッセージ
+rank = 役職
+lead_one = ゲーム内のクラブです。
+
+[events]
+on_now = 開催中
+nothing = 今は何も開催していません。
+coming = 近日開始
+nothing_else = 今後 {count} 日間に、他に始まるものはありません。
+lead = ゲーム内で今開催中のものと、今後 {count} 日間の予定です。
+daily_reset = 毎日のリセット
+daily_what = 毎日のランキングが新しく始まります。
+weekly_reset = 毎週のリセット
+weekly_what = 毎週のランキングが新しく始まります。
+season = シーズン
+event = イベント
+bonus = ボーナス
+merchant = 商人
+sale = セール
+next_reset = 次のリセット
+in_utc = 時刻は UTC です。
+named_season = シーズン：{name}
+ends = {span}に終了（{at}）
+starts = {span}に開始（{at}）、{end} に終了
+no_end = 終了日は未定
+off = {percent}% オフ。
+
+[ways]
+start = 最初から所持
+class = クラスレベル
+crafting = クラフト
+store = ストア
+merchant = 商人
+loot_box = 宝箱
+gear = 拾った装備
+enemy = 敵
+fishing = 釣り
+badge = バッジ
+mastery = マスタリー
+of_gear = 装備
+in_water = 水
+in_lava = 溶岩
+in_chocolate = チョコレート
+in_plasma = プラズマ
+level = レベル {level}
+geode_level = ジオードレベル {level}
+
+[kinds]
+recipe = レシピ
+mount = マウント
+ally = アライ
+magrider = マグライダー
+flask = フラスコ
+wings = ウィング
+tome = トーム
+boat = ボート
+sail = 帆
+fishing_pole = 釣り竿
+fish = 魚
+emblem = エンブレム
+badge = バッジ
+aura = オーラ
+style = スタイル
+costume = コスチューム
+secondary_skin = サブスキン
+geode_companion = ジオードのコンパニオン
+memento = 記念品
+
+[collections]
+sign_in = 先にサインインしてから、コレクションをもう一度開いてください。
+yours = コレクション
+lead = 各コレクションで持っているもの、足りないもの、その入手先です。このページは自分にしか見えません。
+all = すべてのコレクション
+i_have = 持っているもの
+i_lack = 持っていないもの
+collection = コレクション
+show = 表示
+comes_from = 入手先
+all_of_them = すべて
+anywhere = すべて
+not_known = 不明
+you_have_it = 所持
+you_have = 所持数
+showing = {group} を表示中
+groups = グループ
+you_have_of = 所持数：{count}。
+group_count = {count} グループ
+groups_showing = {groups}、{shown}
+more = 他 {count} 件
+group = グループ
+nothing = 当てはまるものはありません。
+found = {count} 件見つかりました
+
+[goals]
+title = みんなの目標
+begins = {when} に開始
+ends = {when} に終了
+reached = {when} に達成
+not_reached = 未達成、{when} に終了
+took_part = {count} 人が参加しました。
+gift_all = 達成すると、プレイヤー全員にプレゼントが届きます。
+gift_least = 達成すると、{least} 以上貢献したプレイヤー全員にプレゼントが届きます。
+sum = {unit}：<b>{counted}</b> / {target}（{percent}%）
+now = 開催中
+next = 次回
+past = 終了
+none = まだ目標はありません。
+lead = このサーバーのプレイヤー全員で目指すものです。
+
+[goal_units]
+ore = 採掘した鉱石
+shapestone = 採掘したシェイプストーン鉱石
+formicite = 採掘したフォーミサイト鉱石
+infinium = 採掘したインフィニウム鉱石
+cinnabar = 採掘したシナバー
+primordial_flame = 採掘したプライモーディアルフレイム
+glacial_shard = 採掘したグレイシャルシャード
+crystallized_cloud = 採掘したクリスタライズドクラウド
+cave_ore = ジオードの洞窟で採掘した鉱石
+flux = 集めたフラックス
+glim = 集めたグリム
+blocks_destroyed = 壊したブロック
+blocks_placed = 置いたブロック
+enemies = 倒した敵
+invaders = 倒したインベーダー
+world_bosses = 倒したワールドボス
+quests = クリアしたダンジョンと巣
+delves = クリアしたデルヴの階
+five_star = クリアした 5 つ星ダンジョン
+titans = 倒したシャドウタイタン
+adventures = 達成したアドベンチャー
+challenge_levels = 到達したチャレンジレベル
+club_xp = 獲得したクラブ経験値
+fish = 釣った魚
+boxes = 開けた箱
+deconstructed = ルートコレクターで分解したアイテム
+composted = 堆肥にしたアイテム
+harvests = 収穫した植物
+watered = 水をやった植物
+forged = 装備の強化
+gem_upgrades = 試したジェム強化
+eggs = 見つけたコンパニオンの卵
+reliquaries = チャージしたレリクアリー
+pinatas = 投げたピニャータ
+somber_souls = 集めたソンバーソウル
+golden_souls = 集めたゴールデンソウル
+pvp_matches = プレイした PvP の試合
+pvp_kills = PvP で倒した相手
+
+[news]
+none = まだ何も投稿されていません。
+follow = フィードリーダー（RSS）でお知らせを読む
+lead = このサーバーのお知らせとパッチノートです。
+changed = {when} に変更。
+all = すべてのお知らせ
+patch_notes_of = パッチノート、{at}
+news_of = お知らせ、{at}
+feed = {server}：お知らせ
+
+[market]
+per_piece = 価格は 1 個あたりです。
+nothing = 今は何も売られていません。
+nothing_named = 名前にそれを含む出品はありません。
+lead = マーケットプレイスでプレイヤーが今付けているアイテムの価格です。
+item_name = アイテム名
+all = すべてのアイテム
+found = 見つかったアイテム
+nobody = 今は誰も売っていません。
+before = 以前
+none_kept = 以前の価格の記録はまだありません。
+lead_one = マーケットプレイスでプレイヤーが付けているこのアイテムの価格です。
+now = 現在
+before_in = 以前（{currency}）
+each_day = 日ごとに表示
+most_at_once = 同時に売られていた最大数と、1 個あたりの価格です。
+for_sale = 出品数
+lowest = 最安
+average = 平均
+item = アイテム
+currency = 通貨
+listings = 出品
+day = 日付
+day_price = {day}：{price} {currency}
+chart = 日ごとの 1 個あたりの最安価格、{low} から {high} {currency}
+chart_says = 最安価格は {first_day} に {first} {currency}、{last_day} に {last} {currency} でした。
+under = {price} 未満
+
+[players]
+needs_three = 検索には、名前の最初の 3 文字以上が必要です。
+none = プロフィールを公開しているプレイヤーに、その文字で始まる名前はありません。
+found = 見つかったプレイヤー
+lead = プロフィールを公開しているプレイヤーを探せます。
+hint = 最初の 3 文字以上。
+geode_mastery = ジオードマスタリー
+battle_mastery = バトルマスタリー
+wears = 使用中の称号
+badges = バッジ
+titles = 称号
+mastery = マスタリー
+power_rank = パワーランク
+lead_one = このプレイヤーが公開している内容です。
+no_rank = なし
+classes = クラス
+class = クラス
+paragon = パラゴン
+no_place = このプレイヤーはここのランキングに入っていません。
+leaderboard = ランキング
+board_today = {board}、今日
+board_this_week = {board}、今週
+board_all_time = {board}、全期間
+has = 所持
+show_all = {count} 件すべて表示
+
+[status]
+not_looked = サーバーはまだ各部分を確認していません。
+all_work = 確認できたものはすべて動いています。
+some_down = 今 {count} か所が動いていません。
+running_since = 起動日時
+parts = 各部分
+hint = 棒 1 本が UTC の 1 日で、最大で直近 {count} 日分です。サーバーは 5 分ごと、メールとダウンロードは 30 分ごとに確認するため、短い停止は表示されないことがあります。
+now = 現在
+players = ゲーム内のプレイヤー
+game = ゲームサーバー
+sign_in = アカウントとサインイン
+downloads = ダウンロード
+mail = メール
+works = 動いています
+down = 動いていません
+unknown = 確認できませんでした
+since = {state}、最後の変化：{when}
+day = {day}：稼働率 {share}%
+worked = {count} 日間の稼働率 {share}%。
+
+[winners]
+contests = コンテスト
+hall = 殿堂
+all = 入賞者 {count} 人をすべて表示
+daily_ended = 毎日、{when} に終了
+weekly_ended = 毎週、{when} に終了
+none = 表示できる入賞者のいるコンテストはまだありません。
+lead = 終了した各コンテストの上位 3 人です。表示しないよう希望したプレイヤーは除きます。
+first = 1 位
+second = 2 位
+third = 3 位
+since = {when} 以降のコンテストを数えています。
+hall_lead = 各プレイヤーがコンテストで 1 位、2 位、3 位になった回数です。
+most = 最多入賞
+everyone = {when} に終わったコンテストで賞を得た全員です。
+place_1 = 1 位
+place_2 = 2 位
+place_3 = 3 位
+
+[showcase]
+sent = 建築を送信しました。管理者かモデレーターが確認すると、全員に表示されます。
+vote_counts = 投票を受け付けました。
+taken_back = 建築を取り下げました。
+sign_in = 先にサインインしてから、展示をもう一度開いてください。
+no_round = まだラウンドは開かれていません。
+no_build = まだ表示できる建築はありません。
+others = 他のラウンド
+title = 建築の展示
+lead = プレイヤーが作り、投票する建築です。
+needs_played = 投票するには、{time} プレイしたアカウントが必要です。
+open_since = {when} から受付中。1 アカウントにつき 1 票です。
+show_yours = 自分の建築を見せる
+closed = {when} に終了しました。
+picture = {title}、角の上から見下ろした図
+cornerstone_of = {player} のコーナーストーン
+club_world_by = {club} のクラブワールド、送信者：{player}
+votes = {count} 票
+place = {place} 位
+sign_in_to_vote = サインインして投票
+yours = 自分の建築です。
+voted = 投票済みです。
+vote_instead = 投票をこちらに変える
+vote = 投票
+vote_for = {title} に投票
+no_open = 現在、受付中のラウンドはありません。
+you_sent = 送った建築
+back = 展示へ
+send_lead = 自分のコーナーストーンかクラブのワールドを送って、みんなに見てもらい、投票してもらいましょう。
+nothing_to_send = 保存されたコーナーストーンがなく、ワールドを持つクラブのオフィサー、バイスプレジデント、プレジデントでもありません。
+picture_hint = 今保存されている状態をサーバーが絵にします。色が付くのはカラー、ガラス、光るブロックだけで、他は灰色になります。クラブワールドは、最も多く建てられた部分を表示します。
+build = 建築
+build_title = タイトル
+about = 説明（任意）
+agree = この建築と一緒に、自分のゲーム内の名前をこのサイトの全員に表示する
+send = 送る
+waiting = まだ他の人には見えません。管理者の確認待ちです。
+shown = 全員に表示されています。
+refused = 表示されません：{reason}
+refused_so = 表示されません：理由の記載なし
+take_back = 取り下げる
+take_back_named = {title} を取り下げる
+bad_title = タイトルは 1 行で 1 から {most} 文字です。
+bad_text = 説明は {most} 文字以内です。
+must_agree = ゲーム内の名前の表示に同意してください。同意がないと建築は表示されません。
+choose = 自分の建築から 1 つ選んでください。
+too_many_builds = このアドレスからの建築が多すぎます。1 時間後にもう一度お試しください。
+nothing_saved = 絵にできるブロックが保存されていません。建てたものは少し後に保存されます。
+already = このラウンドにはすでに建築を送っています。
+club_has_one = このラウンドには、他の人がこのクラブのワールドを送っています。
+full = 確認待ちの建築が多くあります。別の日にもう一度お試しください。
+kept_out = 現在、このアカウントでは何も展示できません。
+no_build_that = それは建築ではありません。
+too_many_votes = このアドレスからの投票が多すぎます。1 時間後にもう一度お試しください。
+own = 自分の建築や自分のクラブの建築には投票できません。
+cannot_vote_for = 現在、その建築には誰も投票できません。
+no_vote = 現在、このアカウントでは投票できません。
+gone = その建築はもうありません。
+too_new = 投票するには、アカウントで {time} プレイしている必要があります。
+named = 建築の展示：{round}
+cornerstone_named = コーナーストーン {number}：{name}
+cornerstone = コーナーストーン {number}
+club_world = {club} のクラブワールド
+
+[map]
+title = {world} のマップ
+loading = マップを読み込んでいます。
+dungeons = ダンジョン
+needs_script = マップには JavaScript が必要です。
+live = 今のワールドの様子を表示しています。
+over = 今はマップがありません。リンクが終了したか、ワールドが閉じています。
+not_known = 今は不明です。
+no_dungeons = ここで知られているものはありません。
+nobody = 誰もいません。
+lost = 接続が切れました。もう一度試しています。
+others = {count} 人が現在地を非表示にしています
+more_others = 他 {count} 人が現在地を非表示にしています
+lairs = 巣 {count}
+recipes = レシピダンジョン {count}
+crowds = 大群ダンジョン {count}
+outposts = 前哨地 {count}
+large = 大型ダンジョン {count}
+ships = 船 {count}
+places = その他の場所 {count}
+lair = 巣
+recipe = レシピダンジョン
+crowd = 大群ダンジョン
+outpost = 前哨地
+dungeon = 大型ダンジョン
+ship = 船
+prop = その他の場所
+tally = {places}、クリア済み {done}
+cleared = {place}、クリア済み、{at}
+not_cleared = {place}、未クリア、{at}
+no_biome = 名前のわからないバイオーム
+other_land = その他の土地
+arrive = プレイヤーの到着地点
+no_name = まだ名前がありません
+says = ダンジョン {dungeons} か所（うち {cleared} か所クリア済み）と、名前の見えるプレイヤー {players} 人のマップ
+legend = 塗りつぶしの印は未クリアのダンジョン、中抜きの印はクリア済みです。十字はプレイヤーの到着地点です。ワールドは端の先にも続いています。
+no_land = サーバーがこのワールドの地形を知らないため、プレイヤーと到着地点だけを表示しています。
+further = さらに遠くにダンジョンが {count} か所あります。
+away = 端に表示された {count} 人は、さらに遠くにいます。
+
+[news_mail]
+address_title = アカウントのアドレスが変わりました
+address = {place} のアカウントは別のメールアドレスを使うようになり、このアドレスとの関係はなくなりました。
+password_title = パスワードが変更されました
+password = {place} のアカウントに、アカウントページで新しいパスワードが設定されました。ゲーム、他のブラウザー、アプリはサインアウトされています。
+password_not_me = 心当たりがない場合は、誰かがパスワードを知っていました。今すぐ管理者に知らせてください。
+reset = {place} のアカウントに、このアドレスに送ったリンクから新しいパスワードが設定されました。ゲーム、ブラウザー、アプリはサインアウトされています。
+reset_not_me = 心当たりがない場合は、誰かがあなたのメールを読んでいます。まずメールアカウントのパスワードを変更し、それから管理者に知らせてください。
+by_code = {place} のアカウントに、管理者のコードで新しいパスワードが設定されました。
+by_code_not_me = 心当たりがない場合は、今すぐ管理者に知らせてください。
+twofa_on_title = 2FA がオンになりました
+twofa_on = {place} のアカウントでは、パスワードの後にコードが必要になりました。
+twofa_off_title = 2FA がオフになりました
+twofa_off = {place} のアカウントでは、パスワードの後のコードが不要になりました。
+twofa_off_by_admin = {place} のアカウントでは、パスワードの後のコードが不要になりました。管理者が 2FA をオフにしました。
+twofa_off_by_admin_not_me = 頼んだ覚えがない場合は、今すぐ管理者に知らせてください。
+recovery_title = 回復コードが使われました
+recovery = {place} のアカウントに、回復コードの 1 つでサインインがありました。そのコードはもう使えません。
+recovery_not_me = 心当たりがない場合は、今すぐパスワードを変更し、新しい回復コードを作って、管理者に知らせてください。
+passkey_title = パスキーが追加されました
+passkey = {place} のアカウントに新しいパスキーが追加されました。パスワードなしでサイトにサインインできます。
+passkey_not_me = 心当たりがない場合は、アカウントページで削除し、今すぐパスワードを変更して、管理者に知らせてください。
+deletion_title = アカウントが削除されます
+deletion = {place} のアカウントは 7 日後に削除されます。それまでは今までどおり使えます。残すには、サイトにサインインして「アカウントを残す」を押してください。
+deletion_not_me = 心当たりがない場合は、アカウントを残し、今すぐパスワードを変更してください。
+deleted_title = アカウントが削除されました
+deleted = {place} のアカウントは削除されました。
+deleted_not_me = 心当たりがない場合は、管理者に知らせてください。

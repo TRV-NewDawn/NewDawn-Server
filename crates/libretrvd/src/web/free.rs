@@ -11,7 +11,7 @@ use time::OffsetDateTime;
 use tokio::time::Instant;
 
 use super::form::Form;
-use super::{Web, join, name_refused, sentence};
+use super::{Web, join, name_refused, refused_for};
 use crate::auth::inappropriate;
 use crate::identity::SignUpError;
 use crate::server::Shared;
@@ -55,7 +55,9 @@ impl Kind {
             Self::Player => NameRefusal::of_form(name)
                 .or_else(|| inappropriate(name))
                 .map(|why| name_refused(why).to_owned()),
-            Self::Login => (!is_login_name(name)).then(|| sentence(&SignUpError::Name.to_string())),
+            Self::Login => {
+                (!is_login_name(name)).then(|| refused_for(&SignUpError::Name).to_owned())
+            }
         }
     }
 
@@ -69,7 +71,7 @@ impl Kind {
     fn taken(self) -> String {
         match self {
             Self::Player => name_refused(NameRefusal::Taken).to_owned(),
-            Self::Login => sentence(&AuthRefusal::NameTaken.to_string()),
+            Self::Login => refused_for(&SignUpError::Refused(AuthRefusal::NameTaken)).to_owned(),
         }
     }
 
@@ -90,7 +92,7 @@ impl Kind {
         })
     }
 
-    fn look_up(self, store: &mut Store, name: &str) -> Result<Answer, StoreError> {
+    fn look_up(self, store: &mut Store, name: &str, taken: String) -> Result<Answer, StoreError> {
         store.auth().purge_provisional(OffsetDateTime::now_utc())?;
         if !self.is_taken(store, name)? {
             return Ok(Answer::default());
@@ -102,7 +104,7 @@ impl Kind {
             }
         }
         Ok(Answer {
-            why: Some(self.taken()),
+            why: Some(taken),
             others,
         })
     }
@@ -149,7 +151,8 @@ pub(super) async fn about(
             others: Vec::new(),
         });
     }
-    let look = move |store: &mut Store| kind.look_up(store, &name);
+    let taken = kind.taken();
+    let look = move |store: &mut Store| kind.look_up(store, &name, taken);
     match shared.store.call(look).await {
         Ok(Ok(answer)) => Ok(answer),
         _ => Err((503, "the server failed")),

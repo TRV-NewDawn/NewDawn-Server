@@ -11,11 +11,12 @@ use libretrv_store::mailings::ADMIN_MAIL;
 use libretrv_store::{AccountId, DueMail, Store, StoreError};
 use serde::{Deserialize, Serialize};
 use time::OffsetDateTime;
-use time::macros::format_description;
 use tracing::{info, warn};
 
 use crate::mail::Mail;
 use crate::server::Shared;
+use crate::texts::{self, Language, Plain, say, t};
+use crate::web::Speaks;
 use crate::web::session::new_token;
 
 /// How often the mails that wait are looked at, unless one is queued.
@@ -42,6 +43,9 @@ fn may_come_back(login: &Login) -> bool {
 /// What a queued mail says.
 #[derive(Serialize, Deserialize)]
 struct Words {
+    /// What they are in.
+    #[serde(default)]
+    language: Language,
     title: String,
     lines: Vec<String>,
     unasked: String,
@@ -90,94 +94,84 @@ impl News {
         }
     }
 
-    /// The mail's title, what happened to "Your account", and what to do if it was not its player.
-    fn says(self) -> (&'static str, &'static str, &'static str) {
-        const CHANGE_IT: &str = "If it was not you, change your password now and tell the admin.";
-        match self {
-            Self::AddressChanged => (
-                "your account has a new address",
-                "uses another email address now, and this one no longer belongs to it.",
-                CHANGE_IT,
-            ),
-            Self::PasswordChanged => (
-                "your password was changed",
-                "has a new password, set on its account page. The game, your other browsers and \
-                 your apps are signed out.",
-                "If it was not you, someone knew your password: tell the admin now.",
-            ),
-            Self::PasswordReset => (
-                "your password was changed",
-                "has a new password, set with a link mailed to this address. The game, your \
-                 browsers and your apps are signed out.",
-                "If it was not you, someone reads your mail: change the password of your mail \
-                 account first, then tell the admin.",
-            ),
-            Self::PasswordByCode => (
-                "your password was changed",
-                "has a new password, set with a code from an admin.",
-                "If it was not you, tell the admin now.",
-            ),
-            Self::TwoFactorOn => (
-                "2FA is on",
-                "asks for a code after the password now.",
-                CHANGE_IT,
-            ),
-            Self::TwoFactorOff => (
-                "2FA is off",
-                "no longer asks for a code after the password.",
-                CHANGE_IT,
-            ),
-            Self::TwoFactorOffByAdmin => (
-                "2FA is off",
-                "no longer asks for a code after the password: an admin turned its 2FA off.",
-                "If you did not ask for it, tell the admin now.",
-            ),
-            Self::RecoveryCodeUsed => (
-                "a recovery code was used",
-                "was opened with one of its recovery codes, which does not work again.",
-                "If it was not you, change your password now, make new recovery codes and tell the \
-                 admin.",
-            ),
-            Self::PasskeyAdded => (
-                "a passkey was added",
-                "has a new passkey, which signs in on the site without the password.",
-                "If it was not you, remove it on your account page, change your password now and tell \
-                 the admin.",
-            ),
-            Self::DeletionAsked => (
-                "your account will be deleted",
-                "will be deleted in 7 days and works as before until then. To keep it, sign in on \
-                 the site and press \"Keep my account\".",
-                "If it was not you, keep the account and change your password now.",
-            ),
-            Self::Deleted => (
-                "your account was deleted",
-                "was deleted.",
-                "If it was not you, tell the admin.",
-            ),
-        }
+    /// The mail about an account at `place`.
+    fn words(self, language: Language, place: &str, at: OffsetDateTime) -> Words {
+        texts::speak(language, || {
+            let (title, happened, unasked) = self.says(place);
+            Words {
+                language,
+                title: title.to_owned(),
+                lines: vec![happened.into(), when(at)],
+                unasked: unasked.to_owned(),
+                device_link: None,
+            }
+        })
     }
 
-    /// The mail; `place` is " at <host>" or empty.
-    fn words(self, place: &str, at: OffsetDateTime) -> Words {
-        let (title, happened, unasked) = self.says();
-        Words {
-            title: title.to_owned(),
-            lines: vec![
-                format!("Your account{place} {happened}"),
-                format!("When: {}.", time_text(at)),
-            ],
-            unasked: unasked.to_owned(),
-            device_link: None,
+    /// The mail's title, what happened, and what to do if it was not its player.
+    fn says(self, place: &str) -> (&'static str, Plain, &'static str) {
+        match self {
+            Self::AddressChanged => (
+                t!("news_mail.address_title"),
+                say!("news_mail.address", place),
+                t!("mail.change_it"),
+            ),
+            Self::PasswordChanged => (
+                t!("news_mail.password_title"),
+                say!("news_mail.password", place),
+                t!("news_mail.password_not_me"),
+            ),
+            Self::PasswordReset => (
+                t!("news_mail.password_title"),
+                say!("news_mail.reset", place),
+                t!("news_mail.reset_not_me"),
+            ),
+            Self::PasswordByCode => (
+                t!("news_mail.password_title"),
+                say!("news_mail.by_code", place),
+                t!("news_mail.by_code_not_me"),
+            ),
+            Self::TwoFactorOn => (
+                t!("news_mail.twofa_on_title"),
+                say!("news_mail.twofa_on", place),
+                t!("mail.change_it"),
+            ),
+            Self::TwoFactorOff => (
+                t!("news_mail.twofa_off_title"),
+                say!("news_mail.twofa_off", place),
+                t!("mail.change_it"),
+            ),
+            Self::TwoFactorOffByAdmin => (
+                t!("news_mail.twofa_off_title"),
+                say!("news_mail.twofa_off_by_admin", place),
+                t!("news_mail.twofa_off_by_admin_not_me"),
+            ),
+            Self::RecoveryCodeUsed => (
+                t!("news_mail.recovery_title"),
+                say!("news_mail.recovery", place),
+                t!("news_mail.recovery_not_me"),
+            ),
+            Self::PasskeyAdded => (
+                t!("news_mail.passkey_title"),
+                say!("news_mail.passkey", place),
+                t!("news_mail.passkey_not_me"),
+            ),
+            Self::DeletionAsked => (
+                t!("news_mail.deletion_title"),
+                say!("news_mail.deletion", place),
+                t!("news_mail.deletion_not_me"),
+            ),
+            Self::Deleted => (
+                t!("news_mail.deleted_title"),
+                say!("news_mail.deleted", place),
+                t!("news_mail.deleted_not_me"),
+            ),
         }
     }
 }
 
-pub(crate) fn time_text(at: OffsetDateTime) -> String {
-    let form =
-        format_description!("[day padding:none] [month repr:long] [year], [hour]:[minute] UTC");
-    let at = at.to_offset(time::UtcOffset::UTC);
-    at.format(&form).unwrap_or_else(|_| at.to_string())
+fn when(at: OffsetDateTime) -> String {
+    say!("mail.when", at = texts::moment(at)).into()
 }
 
 /// Why a mail did not go, without the mail server's own words, which may hold the address.
@@ -191,13 +185,29 @@ pub(crate) fn queue(
     account: Option<AccountId>,
     to: &str,
     news: News,
-    place: &str,
+    (language, place): (Language, &str),
 ) -> Result<(), StoreError> {
     let now = OffsetDateTime::now_utc();
-    let content = serde_json::to_string(&news.words(place, now))
+    let content = serde_json::to_string(&news.words(language, place, now))
         .map_err(|error| StoreError::InvalidInput(error.to_string()))?;
     let mut mails = store.mails();
     mails.queue(news.kind(), account, to, &content, now)
+}
+
+/// What is queued of a mail that an admin writes to one player, who reads `language`.
+pub(crate) fn words_to_one(
+    language: Language,
+    title: &str,
+    text: &str,
+) -> Result<String, AdminError> {
+    to_result(&Words {
+        language,
+        title: title.to_owned(),
+        lines: crate::mailing::paragraphs(text),
+        unasked: texts::speak(language, || t!("mail.to_one")).to_owned(),
+        device_link: None,
+    })
+    .map(|words| words.to_string())
 }
 
 /// The kind of the mail with the reply to an appeal.
@@ -214,23 +224,23 @@ impl Shared {
         if self.web_sign_ups.setup().mailer.is_none() {
             return false;
         }
-        let place = crate::web::at_host(self);
-        let outcome = if lifted {
-            "The ban is lifted, and you can play again."
-        } else {
-            "The ban stays."
-        };
-        let mut lines = vec![format!(
-            "The admins replied to your appeal{place}. {outcome}"
-        )];
-        let written = reply.lines().filter(|line| !line.trim().is_empty());
-        lines.extend(written.map(str::to_owned));
-        let words = Words {
-            title: "the reply to your appeal".to_owned(),
-            lines,
-            unasked: "You also read it on the account page.".to_owned(),
-            device_link: None,
-        };
+        let language = self.language_of(account).await;
+        let words = texts::speak(language, || {
+            let place = crate::web::place_of(self);
+            let mut lines = vec![match lifted {
+                true => say!("mail.appeal_lifted", place).into(),
+                false => say!("mail.appeal_stays", place).into(),
+            }];
+            let written = reply.lines().filter(|line| !line.trim().is_empty());
+            lines.extend(written.map(str::to_owned));
+            Words {
+                language,
+                title: t!("mail.appeal_title").to_owned(),
+                lines,
+                unasked: t!("mail.appeal_page").to_owned(),
+                device_link: None,
+            }
+        });
         let Ok(content) = serde_json::to_string(&words) else {
             return false;
         };
@@ -291,17 +301,6 @@ impl Shared {
         mailer.send(&self.auth.name, host, mail).await
     }
 
-    /// What is queued of a mail that an admin writes to one player.
-    pub(crate) fn words_to_one(&self, title: &str, text: &str) -> Result<String, AdminError> {
-        to_result(&Words {
-            title: title.to_owned(),
-            lines: crate::mailing::paragraphs(text),
-            unasked: crate::mailing::TO_ONE.to_owned(),
-            device_link: None,
-        })
-        .map(|words| words.to_string())
-    }
-
     /// Whether `due`, which an admin wrote, may still go: the feature is on and the address is the player's.
     async fn still_theirs(&self, due: &DueMail) -> Result<bool, String> {
         let (Some(account), true) = (due.account, self.feature_on(Feature::PlayerMail)) else {
@@ -323,7 +322,7 @@ impl Shared {
         if self.web_sign_ups.setup().mailer.is_none() {
             return;
         }
-        let place = crate::web::at_host(self);
+        let (place, speaks) = (crate::web::place_of(self), self.speaks());
         let queued = self
             .store
             .call(move |store| {
@@ -331,7 +330,9 @@ impl Shared {
                     Some(to) => Some(to),
                     None => store.auth().email(account)?,
                 };
-                to.map_or(Ok(()), |to| queue(store, Some(account), &to, news, &place))
+                let Some(to) = to else { return Ok(()) };
+                let language = speaks.to(store, account)?;
+                queue(store, Some(account), &to, news, (language, &place))
             })
             .await;
         match queued {
@@ -341,9 +342,10 @@ impl Shared {
         }
     }
 
-    /// Mails the account that `who` names, by its login name or its address, both ways back in;
+    /// Mails the account that `who` names, by its login name or its address, both ways back in, in the language that
+    /// `speaks` has;
     /// nothing when there is none that may sign in, or it was mailed many times.
-    pub(crate) async fn mail_way_back(&self, who: String) {
+    pub(crate) async fn mail_way_back(&self, who: String, speaks: Speaks) {
         let read = self
             .store
             .call(move |store| {
@@ -374,7 +376,11 @@ impl Shared {
         let now = OffsetDateTime::now_utc();
         let queued = self
             .store
-            .call(move |store| store.mails().queue(WAY_BACK, Some(account), &to, "", now))
+            .call(move |store| {
+                let language = speaks.to(store, account)?.tag();
+                let mut mails = store.mails();
+                mails.queue(WAY_BACK, Some(account), &to, language, now)
+            })
             .await;
         match queued {
             Ok(Ok(())) => self.web_sign_ups.queued.notify_one(),
@@ -412,21 +418,21 @@ impl Shared {
             Err(_) => return Err("the store is gone".to_owned()),
         };
         let link = format!("{}/reset#{}", site.trim_end_matches('/'), *token);
-        Ok(Some(Mail {
+        let language = Language::of(&due.content).unwrap_or_default();
+        let place = crate::web::place_of(self);
+        Ok(Some(texts::speak(language, || Mail {
+            language,
             unsubscribe: None,
             to: due.to.clone(),
-            title: "sign in again".to_owned(),
+            title: t!("mail.back_title").to_owned(),
             lines: vec![
-                format!("Your login name{} is {name}.", crate::web::at_host(self)),
-                "Forgot your password too? This link sets a new one. It works once, for 30 \
-                 minutes."
-                    .to_owned(),
+                say!("mail.back", place, name).into(),
+                t!("mail.back_link").to_owned(),
             ],
             code: None,
-            link: Some(("Set a new password", link)),
-            unasked: "If it was not you, ignore this mail: nothing changes without the link."
-                .to_owned(),
-        }))
+            link: Some((t!("mail.back_button").to_owned(), link)),
+            unasked: t!("mail.back_ignore").to_owned(),
+        })))
     }
 
     /// Mails `account` that `device`, not seen before, signed in to it; nothing when it has no address, no mail can
@@ -440,21 +446,23 @@ impl Shared {
             return;
         }
         let now = OffsetDateTime::now_utc();
-        let words = Words {
-            title: "a new device signed in".to_owned(),
+        let language = self.language_of(account).await;
+        let words = texts::speak(language, || Words {
+            language,
+            title: t!("mail.device_title").to_owned(),
             lines: vec![
-                format!(
-                    "Someone signed in to your account{} from a device that we have not seen before: {device}.",
-                    crate::web::at_host(self)
-                ),
-                format!("When: {}.", time_text(now)),
-                "If it was not you, the link below signs everyone out, undoes what they changed and asks you for a new password. It works for \
-                 7 days."
-                    .to_owned(),
+                say!(
+                    "mail.device",
+                    place = crate::web::place_of(self),
+                    device = crate::web::shown(device)
+                )
+                .into(),
+                when(now),
+                t!("mail.device_link").to_owned(),
             ],
-            unasked: "If it was you, there is nothing to do.".to_owned(),
+            unasked: t!("mail.device_ignore").to_owned(),
             device_link: Some(link),
-        };
+        });
         let queued = self
             .store
             .call(move |store| {
@@ -513,10 +521,12 @@ impl Shared {
                 let Some(link) = self.disown_link(due, id).await? else {
                     return Ok(None);
                 };
-                Some(("This wasn't me", link))
+                let button = texts::speak(words.language, || t!("mail.device_button"));
+                Some((button.to_owned(), link))
             }
         };
         Ok(Some(Mail {
+            language: words.language,
             unsubscribe: None,
             to: due.to.clone(),
             title: words.title,

@@ -83,6 +83,7 @@ pub(crate) use api::{ApiBoard, ApiContest, ApiPrice, ApiRanking, DAY_MS, time_of
 pub(crate) use barbershop::HeadEdit;
 pub(crate) use challenges::ChallengeRefusal;
 mod claims;
+pub(crate) use claims::RedeemRefusal;
 mod club_fixtures;
 mod club_heroes;
 mod club_hq;

@@ -20,10 +20,11 @@ use tokio::net::TcpStream;
 use tokio::time::Instant;
 use tracing::warn;
 
-use super::page::{HEAD, JOIN_POLICY, SERVER, escape};
+use super::page::{HEAD, JOIN_POLICY, SERVER};
 use super::viewers::{self, Kept, NotNow, Place, Viewers, Watch, event};
 use super::{Web, api, open};
 use crate::server::Shared;
+use crate::texts::{Html, for_script, t};
 use crate::world::Instance;
 use crate::world::host::WorldHost;
 pub(crate) use ground::Drawn;
@@ -354,22 +355,67 @@ pub(super) async fn route(
     })
 }
 
+/// What the scripts say.
+fn words() -> Html {
+    for_script(&[
+        ("live", t!("map.live")),
+        ("over", t!("map.over")),
+        ("not_known", t!("map.not_known")),
+        ("no_dungeons", t!("map.no_dungeons")),
+        ("nobody", t!("map.nobody")),
+        ("lost", t!("map.lost")),
+        ("others", t!("map.others")),
+        ("more_others", t!("map.more_others")),
+        ("lairs", t!("map.lairs")),
+        ("recipes", t!("map.recipes")),
+        ("crowds", t!("map.crowds")),
+        ("outposts", t!("map.outposts")),
+        ("large", t!("map.large")),
+        ("ships", t!("map.ships")),
+        ("places", t!("map.places")),
+        ("lair", t!("map.lair")),
+        ("recipe", t!("map.recipe")),
+        ("crowd", t!("map.crowd")),
+        ("outpost", t!("map.outpost")),
+        ("dungeon", t!("map.dungeon")),
+        ("ship", t!("map.ship")),
+        ("prop", t!("map.prop")),
+        ("tally", t!("map.tally")),
+        ("cleared", t!("map.cleared")),
+        ("not_cleared", t!("map.not_cleared")),
+        ("no_biome", t!("map.no_biome")),
+        ("other_land", t!("map.other_land")),
+        ("arrive", t!("map.arrive")),
+        ("no_name", t!("map.no_name")),
+        ("says", t!("map.says")),
+        ("legend", t!("map.legend")),
+        ("no_land", t!("map.no_land")),
+        ("further", t!("map.further")),
+        ("away", t!("map.away")),
+    ])
+}
+
 fn page(world: &str, key: &str) -> Response {
-    let world = escape(world);
+    let title = t!("map.title", world);
+    let words = words();
     let style = concat!(
         include_str!("page.css"),
         include_str!("open/open.css"),
         include_str!("map/map.css")
     );
     let body = format!(
-        "{HEAD}<title>Map of {world}: {SERVER}</title><meta name=\"robots\" content=\"noindex\">\
+        "{HEAD}<title>{title}: {SERVER}</title><meta name=\"robots\" content=\"noindex\">\
 <style>{style}</style><script type=\"module\" src=\"{SCRIPT}\"></script></head>\
 <body class=\"open world\"><header class=\"board\"><div class=\"top\"><p class=\"brand\"><a href=\"/\">{SERVER}</a></p></div>\
-<h1>Map of {world}</h1><p id=\"state\" role=\"status\">The map is loading.</p></header>\
-<main data-live=\"{ROOT}{key}/live\"><div id=\"map\"></div>\
-<div class=\"beside\"><section><h2>Players</h2><div id=\"players\"></div></section>\
-<section><h2>Dungeons</h2><div id=\"dungeons\"></div></section></div></main>\
-<noscript><p class=\"message\">The map needs JavaScript.</p></noscript></body></html>\n"
+<h1>{title}</h1><p id=\"state\" role=\"status\">{t_loading}</p></header>\
+<main data-live=\"{ROOT}{key}/live\"{words}><div id=\"map\"></div>\
+<div class=\"beside\"><section><h2>{t_players}</h2><div id=\"players\"></div></section>\
+<section><h2>{t_dungeons}</h2><div id=\"dungeons\"></div></section></div></main>\
+<noscript><p class=\"message\">{t_needs_script}</p></noscript></body></html>\n",
+        t_loading = t!("map.loading"),
+        t_players = t!("open.players"),
+        t_dungeons = t!("map.dungeons"),
+        t_needs_script = t!("map.needs_script")
     );
     Response::new(200, "text/html; charset=utf-8", body).with_policy(JOIN_POLICY)
 }

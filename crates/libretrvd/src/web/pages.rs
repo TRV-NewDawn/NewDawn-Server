@@ -8,6 +8,7 @@ use libretrv_admin::SitePage;
 use libretrv_store::{Result, SiteSetting, Store};
 
 use super::page::escape;
+use crate::texts::t;
 
 /// The texts there are.
 #[derive(Clone, Debug, Default)]
@@ -77,9 +78,9 @@ pub(super) fn path_of(page: SitePage) -> &'static str {
 /// What a link to `page` reads, and its heading.
 pub(super) fn title_of(page: SitePage) -> &'static str {
     match page {
-        SitePage::Rules => "Rules",
-        SitePage::Privacy => "Privacy",
-        SitePage::Terms => "Terms",
+        SitePage::Rules => t!("common.rules"),
+        SitePage::Privacy => t!("common.privacy"),
+        SitePage::Terms => t!("common.terms"),
     }
 }
 

@@ -19,6 +19,7 @@ use crate::features::Switches;
 use crate::mail::Mailer;
 use crate::net::{PerAddress, lock};
 use crate::server::Shared;
+use crate::texts::t;
 use crate::two_factor::Steps;
 
 /// Codes mailed to one address in a minute and in a day.
@@ -181,11 +182,11 @@ impl WebSignUps {
     pub(super) fn count(&self, to: &str) -> Result<(), &'static str> {
         let (key, now) = (digest(&to.to_ascii_lowercase()), Instant::now());
         if self.to_one.iter().any(|sent| sent.full(key, now)) {
-            return Err("That address was sent a code just now or many today; try again later.");
+            return Err(t!("why.address_sent_many"));
         }
         if self.full() {
             warn!("account page: no more codes are mailed for now; the limit is reached");
-            return Err("Too many people are signing up now; try again later.");
+            return Err(t!("why.too_many_people"));
         }
         self.to_one.iter().for_each(|sent| sent.note(key, now));
         self.in_all.iter().for_each(|sent| sent.note((), now));

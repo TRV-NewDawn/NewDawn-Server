@@ -16,6 +16,7 @@ use tracing::warn;
 use super::{Ask, Page, items, moment, number, time_in};
 use crate::admin::Backend;
 use crate::server::Shared;
+use crate::texts::{self, many, t};
 use crate::web::page::when;
 
 /// How often trvd looks at itself, and after how many of those looks at the services it uses.
@@ -135,48 +136,58 @@ pub(super) fn view(status: &Value, found: &Value, now: OffsetDateTime) -> Page {
     let parts = items(found, "parts");
     let down = parts.iter().filter(|part| part["state"] == "down").count();
     let lead = match (parts.len(), down) {
-        (0, _) => "The server has not looked at its parts yet.".to_owned(),
-        (_, 0) => "Everything that could be checked works.".to_owned(),
-        (_, 1) => "One part does not work right now.".to_owned(),
-        (_, more) => format!("{more} parts do not work right now."),
+        (0, _) => t!("status.not_looked").to_owned(),
+        (_, 0) => t!("status.all_work").to_owned(),
+        (_, more) => many!(more, "status.some_down").into(),
     };
     let playing = status["players_online"].as_u64().unwrap_or_default();
     let started = time_in(&status["started_at"]);
-    let started =
-        started.map(|at| format!("<div><dt>Running since</dt><dd>{}</dd></div>", moment(at)));
+    let started = started.map(|at| {
+        format!(
+            "<div><dt>{t_running_since}</dt><dd>{}</dd></div>",
+            moment(at),
+            t_running_since = t!("status.running_since")
+        )
+    });
     let rows: String = parts.iter().map(|part| part_view(part, now)).collect();
     let parts = match rows.is_empty() {
         true => rows,
         false => format!(
-            "<section><h2>Parts</h2><ul class=\"parts\">{rows}</ul>\
-<p class=\"hint\">Each bar is a day in UTC, the last {DAYS} at most. The server looks at itself every 5 minutes, so a \
-shorter break may not show, and at mail and downloads every 30.</p></section>"
+            "<section><h2>{t_parts}</h2><ul class=\"parts\">{rows}</ul>\
+<p class=\"hint\">{hint}</p></section>",
+            t_parts = t!("status.parts"),
+            hint = many!(DAYS, "status.hint")
         ),
     };
     Page {
-        title: "Status".to_owned(),
+        title: t!("open.status").to_owned(),
         lead,
         main: format!(
-            "<section><h2>Now</h2><dl class=\"facts\"><div><dt>Players in the game</dt><dd>{}</dd></div>{}</dl></section>{parts}",
+            "<section><h2>{t_now}</h2><dl class=\"facts\"><div><dt>{t_players}</dt><dd>{}</dd></div>{}</dl></section>{parts}",
             number(&playing.into()),
-            started.unwrap_or_default()
+            started.unwrap_or_default(),
+            t_now = t!("status.now"),
+            t_players = t!("status.players")
         ),
     }
 }
 
 fn part_view(part: &Value, now: OffsetDateTime) -> String {
     let name = match part["part"].as_str() {
-        Some("game") => "Game server",
-        Some("sign_in") => "Accounts and sign-in",
-        Some("downloads") => "Downloads",
-        _ => "Mail",
+        Some("game") => t!("status.game"),
+        Some("sign_in") => t!("status.sign_in"),
+        Some("downloads") => t!("status.downloads"),
+        _ => t!("status.mail"),
     };
     let (state, class) = match part["state"].as_str() {
-        Some("up") => ("Works", "up"),
-        Some("down") => ("Does not work", "down"),
-        _ => ("Could not be checked", "unknown"),
+        Some("up") => (t!("status.works"), "up"),
+        Some("down") => (t!("status.down"), "down"),
+        _ => (t!("status.unknown"), "unknown"),
     };
-    let since = time_in(&part["since"]).map(|at| format!(", since {}", when(at, now)));
+    let state = match time_in(&part["since"]) {
+        Some(at) => t!("status.since", state, when = when(at, now)),
+        None => state.into(),
+    };
     let days = items(part, "days");
     let share = |down: i64, looks: i64| {
         // Never 100 when a look found it down.
@@ -184,7 +195,7 @@ fn part_view(part: &Value, now: OffsetDateTime) -> String {
         let (whole, rest) = (hundredths / 100, hundredths % 100);
         match rest {
             0 => whole.to_string(),
-            rest => format!("{whole}.{rest:02}"),
+            rest => texts::decimal(whole, rest),
         }
     };
     let read = |day: &Value, name: &str| day[name].as_i64().unwrap_or_default();
@@ -211,13 +222,15 @@ fn part_view(part: &Value, now: OffsetDateTime) -> String {
             "partly" => 8,
             _ => 16,
         };
-        let shown = at.format(format_description!("[day padding:none] [month repr:short] [year]"));
         Some(format!(
-            "<rect class=\"{class}\" x=\"{}\" y=\"{top}\" width=\"3\" height=\"{}\"><title>{}: worked {}% of the time</title></rect>",
+            "<rect class=\"{class}\" x=\"{}\" y=\"{top}\" width=\"3\" height=\"{}\"><title>{}</title></rect>",
             place * 4,
             32 - top,
-            shown.ok()?,
-            share(down, looks)
+            t!(
+                "status.day",
+                day = texts::short_date(at),
+                share = share(down, looks)
+            )
         ))
     });
     let bars: String = bars.collect();
@@ -225,21 +238,15 @@ fn part_view(part: &Value, now: OffsetDateTime) -> String {
     let strip = match looks {
         0 => String::new(),
         _ => {
-            let over = match days.len() {
-                1 => "1 day".to_owned(),
-                more => format!("{more} days"),
-            };
+            let over = many!(days.len(), "status.worked", share = worked);
             format!(
                 "<svg class=\"strip\" viewBox=\"0 0 {} 32\" preserveAspectRatio=\"none\" aria-hidden=\"true\">{bars}</svg>\
-<p class=\"hint\">Worked {worked}% of the time over {over}.</p>",
+<p class=\"hint\">{over}</p>",
                 DAYS * 4 - 1
             )
         }
     };
-    format!(
-        "<li><h3>{name}</h3><p class=\"state {class}\">{state}{}</p>{strip}</li>",
-        since.unwrap_or_default()
-    )
+    format!("<li><h3>{name}</h3><p class=\"state {class}\">{state}</p>{strip}</li>")
 }
 
 #[cfg(test)]

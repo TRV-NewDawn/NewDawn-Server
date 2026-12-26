@@ -200,6 +200,9 @@ features! {
     /// What a player has of each collection, what it lacks and where that comes from.
     CollectionTracker, "collection_tracker", "Collection tracker",
         "Players see on the website what they have of each collection, what they lack and where it comes from.", [Need::Site];
+    /// The website and the mails in the reader's language.
+    Languages, "languages", "Languages",
+        "The website and the mails come in the language that a player picks or their browser asks for.", [Need::Site];
 }
 
 impl Feature {
@@ -269,6 +272,7 @@ impl Feature {
             | Self::MarketPage
             | Self::StatusPage
             | Self::CollectionTracker
+            | Self::Languages
             | Self::DiscordBot => &[],
         }
     }

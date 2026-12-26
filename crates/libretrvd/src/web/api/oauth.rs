@@ -23,6 +23,7 @@ use super::{
 };
 use crate::net::{PerAddress, Taken};
 use crate::server::Shared;
+use crate::texts::t;
 use crate::token::constant_time_eq;
 use crate::web::account::{self, Visitor};
 use crate::web::form::{Form, percent_encoded};
@@ -207,7 +208,7 @@ async fn read_ask(shared: &Shared, query: &str) -> Result<Ask, Response> {
     let form = Form::parse(query.as_bytes());
     let wrong = |why: &str| page::wrong_ask_page(400, why);
     if form.repeats(&ASKED) {
-        return Err(wrong("The app sent a request with a part in it twice."));
+        return Err(wrong(t!("consent.twice")));
     }
     let client_id = form.text("client_id").to_owned();
     let read = shared
@@ -216,15 +217,13 @@ async fn read_ask(shared: &Shared, query: &str) -> Result<Ask, Response> {
         .await;
     let app = match read {
         Ok(Ok(Some(app))) if app.disabled_at.is_none() => app,
-        Ok(Ok(_)) => return Err(wrong("This server does not know the app that sent you.")),
+        Ok(Ok(_)) => return Err(wrong(t!("consent.unknown_app"))),
         _ => return Err(failed()),
     };
     let redirect = form.text("redirect_uri");
     let known = app.redirects.iter().any(|known| known == redirect);
     let Some(redirect) = RedirectAddress::new(redirect).ok().filter(|_| known) else {
-        return Err(wrong(
-            "The app wants you sent back to an address it did not register, so this stops here.",
-        ));
+        return Err(wrong(t!("consent.wrong_address")));
     };
     let state = form.get("state").map(str::to_owned);
     let back = |code: &str, why: &str| {
@@ -375,10 +374,7 @@ async fn decide(shared: &Arc<Shared>, request: &Request) -> Response {
         Err(answer) => return answer,
     };
     if !visitor.session.asked_by(form.text("csrf")) {
-        let notice = page::whole(
-            403,
-            "This page was out of date and nothing changed; try again.",
-        );
+        let notice = page::whole(403, t!("why.out_of_date"));
         return show(shared, &visitor, &ask, query, &notice).await;
     }
     let account = visitor.login.account;
@@ -397,7 +393,7 @@ async fn decide(shared: &Arc<Shared>, request: &Request) -> Response {
         .map(|scope| scope.name().to_owned())
         .collect();
     if scopes.is_empty() {
-        let notice = page::whole(400, "Tick what the app may see, or refuse.");
+        let notice = page::whole(400, t!("consent.tick"));
         return show(shared, &visitor, &ask, query, &notice).await;
     }
     let Ok(code) = made(CODE) else {
