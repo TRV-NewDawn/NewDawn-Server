@@ -335,6 +335,12 @@ impl Guard {
             How::Honeypot => "wrote in the trap channel",
             How::Spam => "wrote in many channels at once",
         };
+        if self.discord.protects(user.id) {
+            self.spare(user.id);
+            return self.tell(&format!(
+                "{who} {did} and was left alone, as one who is protected."
+            ));
+        }
         let ranks = match self.discord.ranks() {
             Ok(ranks) => ranks,
             Err(error) => {

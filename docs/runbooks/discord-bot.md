@@ -98,6 +98,12 @@ Give the bot the permission Manage Roles, and put its own role above those it gi
   next look, and links again with `/link`.
 - Players who linked before there were rules have to use `/link` once more.
 
+## Protected users
+
+`discord.protected` in `bot.yaml` lists users by id. Neither the guard nor a command of the staff warns, times out, kicks or
+bans them or removes their messages; the staff is still told when one writes in the trap. It binds the bot only: a moderator
+can still act on them with Discord's own menus.
+
 ## Arrivals
 
 Off until `arrivals` in `bot.yaml` names a channel. Everyone who joins, but bots, is told of there with a picture: avatar,

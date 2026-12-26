@@ -12,6 +12,8 @@ discord:
   commands: [player, price, event, top, status, link, unlink]
   # The parts of the server that /status tells of.
   status_parts: [game, sign_in, downloads, mail]
+  # Users whom the bot never warns, times out, kicks or bans, and whose messages it never removes.
+  # protected: ["100000000000000010"]
 
 trove:
   # trvd's web endpoint (listen.auth) as the bot's container reaches it.

@@ -34,6 +34,8 @@ const PRIVATE: u64 = 1 << 6;
 pub enum DiscordError {
     #[error("Discord refused it with {0}, code {1}")]
     Refused(u16, i64),
+    #[error("the bot's configuration protects them")]
+    Protected,
     #[error("Discord wants a longer wait")]
     Limited,
     #[error("Discord does not answer: {0}")]
@@ -50,6 +52,7 @@ pub struct Discord {
     application: Snowflake,
     guild: Snowflake,
     parts: Vec<String>,
+    protected: Vec<Snowflake>,
     /// Until when a route may not be asked.
     waits: Mutex<HashMap<String, Instant>>,
 }
@@ -162,6 +165,7 @@ impl Discord {
             application: config.application,
             guild: config.guild,
             parts: config.status_parts.clone(),
+            protected: config.protected.clone(),
             waits: Mutex::default(),
         })
     }
@@ -173,6 +177,18 @@ impl Discord {
     #[must_use]
     pub fn guild(&self) -> Snowflake {
         self.guild
+    }
+
+    /// Whether the bot does nothing to `user`.
+    pub(crate) fn protects(&self, user: Snowflake) -> bool {
+        self.protected.contains(&user)
+    }
+
+    fn may_touch(&self, user: Snowflake) -> Result<(), DiscordError> {
+        if self.protects(user) {
+            return Err(DiscordError::Protected);
+        }
+        Ok(())
     }
 
     /// Whether `/status` tells of `part`.
@@ -402,6 +418,9 @@ impl Discord {
         until: Option<i64>,
         why: &str,
     ) -> Result<(), DiscordError> {
+        if until.is_some() {
+            self.may_touch(member)?;
+        }
         let path = format!("/guilds/{}/members/{member}", self.guild);
         let body = json!({ "communication_disabled_until": until.and_then(stamp) });
         self.ask_for("PATCH", &path, Some(&body), Some(why))
@@ -409,6 +428,7 @@ impl Discord {
     }
 
     pub(crate) fn kick(&self, member: Snowflake, why: &str) -> Result<(), DiscordError> {
+        self.may_touch(member)?;
         let path = format!("/guilds/{}/members/{member}", self.guild);
         self.ask_for("DELETE", &path, None, Some(why)).map(|_| ())
     }
@@ -420,6 +440,7 @@ impl Discord {
         delete_seconds: u64,
         why: &str,
     ) -> Result<(), DiscordError> {
+        self.may_touch(user)?;
         let path = format!("/guilds/{}/bans/{user}", self.guild);
         let body = json!({ "delete_message_seconds": delete_seconds });
         self.ask_for("PUT", &path, Some(&body), Some(why))
@@ -434,7 +455,11 @@ impl Discord {
     /// Bans up to 200 users at once; returns how many.
     pub(crate) fn ban_all(&self, users: &[Snowflake], why: &str) -> Result<usize, DiscordError> {
         let path = format!("/guilds/{}/bulk-ban", self.guild);
-        let users: Vec<String> = users.iter().map(ToString::to_string).collect();
+        let users = users.iter().filter(|user| !self.protects(**user));
+        let users: Vec<String> = users.map(ToString::to_string).collect();
+        if users.is_empty() {
+            return Ok(0);
+        }
         let body = json!({ "user_ids": users, "delete_message_seconds": 3600 });
         let done = self.ask_for("POST", &path, Some(&body), Some(why))?;
         Ok(done["banned_users"].as_array().map_or(0, Vec::len))

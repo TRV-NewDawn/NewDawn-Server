@@ -155,6 +155,7 @@ fn bot(discord: &StandIn, trove: &StandIn, roles: Value) -> Bot {
             "token_file": file("token"),
             "page": "https://trv.example.org",
             "api": discord.address,
+            "protected": ["99"],
             "pictures": discord.address,
         },
         "trove": {"address": trove.address, "app": "zqbot", "secret_file": file("secret")},
@@ -946,6 +947,60 @@ fn the_staff_is_told_who_left() {
 }
 
 #[test]
+fn nothing_is_done_to_who_is_protected() {
+    let discord = StandIn::start(|asked| {
+        if asked.line == "GET /channels/52/messages?limit=100" {
+            let made = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis() - 1_420_070_401_000;
+            let id = (made << 22).to_string();
+            return (200, json!([{"id": id, "author": {"id": "99"}}]));
+        }
+        server(asked)
+    });
+    let trove = StandIn::start(nothing);
+    let mut bot = bot(&discord, &trove, json!({}));
+    let guard = guard(
+        &bot,
+        json!({"channel": "50", "honeypot": {"channel": "40", "punish": "ban"},
+            "raid": {"joins": 3, "seconds": 10}}),
+    );
+    let names = ["warn", "timeout", "kick", "ban", "purge", "raid"];
+    moderated(&mut bot, Some(&guard), &names);
+    guard.see("MESSAGE_CREATE", &wrote("99", "40", 0, &json!([])));
+    staff_reads(&discord, "left alone, as one who is protected");
+    for (user, second) in [(99, 1), (98, 2), (97, 3)] {
+        guard.see("GUILD_MEMBER_ADD", &joins(user, second));
+    }
+    staff_reads(&discord, "2 of them are timed out");
+    let everything = u64::MAX >> 1;
+    let at = json!([
+        {"name": "user", "value": "99"},
+        {"name": "length", "value": 5},
+        {"name": "reason", "value": "zq"},
+    ]);
+    for name in ["warn", "timeout", "kick", "ban"] {
+        let said = staff_types(&discord, &bot, name, everything, &at);
+        assert_eq!(
+            said, "The bot's configuration protects that user.",
+            "{name}"
+        );
+    }
+    let all = json!([{"name": "count", "value": 100}]);
+    let said = staff_types(&discord, &bot, "purge", everything, &all);
+    assert!(said.contains("nothing to remove"), "{said}");
+    let ban = json!([{"name": "do", "value": "ban"}]);
+    staff_types(&discord, &bot, "raid", everything, &ban);
+    let banned = discord.got("POST /guilds/20/bulk-ban")[0].json();
+    assert_eq!(banned["user_ids"], json!(["98", "97"]));
+    for line in [
+        "PATCH /guilds/20/members/99",
+        "DELETE /",
+        "PUT /guilds/20/bans",
+    ] {
+        assert!(discord.got(line).is_empty(), "{line}");
+    }
+}
+
+#[test]
 fn a_raid_stops_new_members_until_the_staff_ends_it() {
     let discord = StandIn::start(server);
     let trove = StandIn::start(nothing);
@@ -1034,8 +1089,10 @@ fn staff_types(discord: &StandIn, bot: &Bot, name: &str, may: u64, options: &Val
             "users": {
                 "88": {"id": "88", "username": "zq_user"}, "89": {"id": "89", "username": "zq_peer"},
                 "87": {"id": "87", "username": "zq_gone"}, "1": {"id": "1", "username": "zq_owner"},
+                "99": {"id": "99", "username": "zq_kept"},
             },
-            "members": {"88": {"roles": ["61"]}, "89": {"roles": ["60"]}, "1": {"roles": []}},
+            "members": {"88": {"roles": ["61"]}, "89": {"roles": ["60"]}, "1": {"roles": []},
+                "99": {"roles": []}},
         }},
     }));
     let answer = discord.wait_for(&format!("PATCH /webhooks/10/{key}/messages/@original"));

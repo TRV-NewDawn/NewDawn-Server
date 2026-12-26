@@ -321,6 +321,9 @@ impl Moderation {
         if target.id == typed.by {
             return refuse("That is you.");
         }
+        if self.discord.protects(target.id) && typed.name != "untimeout" {
+            return refuse("The bot's configuration protects that user.");
+        }
         if target.roles.is_none() && typed.name != "ban" {
             return refuse("That user is not in the server.");
         }
@@ -428,6 +431,8 @@ impl Moderation {
         let removable = found.iter().filter_map(|message| {
             let id: Snowflake = message["id"].as_str()?.parse().ok()?;
             let theirs = of.is_none_or(|of| message["author"]["id"] == *of);
+            let author = message["author"]["id"].as_str()?.parse().ok()?;
+            let theirs = theirs && !self.discord.protects(author);
             let fits = theirs && message["pinned"] != true && made(id) / 1000 > oldest;
             fits.then_some(id)
         });

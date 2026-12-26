@@ -204,6 +204,9 @@ pub struct DiscordConfig {
     /// The parts of the server that `/status` tells of ([`PARTS`]).
     #[serde(default = "all_parts")]
     pub status_parts: Vec<String>,
+    /// Users whom the bot never warns, times out, kicks or bans, whoever asks for it.
+    #[serde(default)]
+    pub protected: Vec<Snowflake>,
     #[serde(default = "discord_api")]
     pub api: String,
     /// Where Discord keeps avatars.
