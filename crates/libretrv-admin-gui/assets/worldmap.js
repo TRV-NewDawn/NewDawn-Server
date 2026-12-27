@@ -5,9 +5,9 @@ const COLOURS = [
   ['candy', '#e8a5c0'], ['dragon', '#cc7654'], ['radiant', '#e6d683'], ['dino', '#5c9a6a'], ['giantlands', '#b8967a'], ['isle', '#6cbfb4'], ['pirate', '#6cbfb4'],
   ['spires', '#7f82bd'], ['neon', '#5f93b0'], ['lava', '#d98a4a'], ['shadow', '#77708c'], ['ocean', '#7fabc2'], ['regret', '#6b8fa8'], ['sea', '#7fabc2'],
 ];
-const INK = '#15211b';
-const PAPER = '#fbfcf8';
-const LAMP = '#f3b63a';
+const INK = '#0d1230';
+const PAPER = '#fcfbff';
+const LAMP = '#ffc526';
 // What a map says, unless a page gives its own: a `|` parts the forms for one and for more.
 const WORDS = {
   lairs: '{count} lair|{count} lairs',

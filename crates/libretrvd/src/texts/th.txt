@@ -193,7 +193,7 @@ changed = ที่อยู่อีเมลหรือรหัสผ่า�
 
 [first]
 launcher = <a href="{at}">ดาวน์โหลดตัวเปิดเกม</a>แล้วเปิด
-kit = เปิด TRV จากชุดเปิดเกม LibreTRV ที่ผู้ดูแลให้คุณ
+kit = เปิด TRV จากชุดเปิดเกม New Dawn ที่ผู้ดูแลให้คุณ
 new_login = พิมพ์ชื่อล็อกอินใหม่ (ตัวอักษรอังกฤษ ตัวเลข _ - . 3 ถึง 24 ตัว) และรหัสผ่าน (อย่างน้อย 8 ตัว และเดาไม่ง่าย) ในหน้าต่างล็อกอินของเกม
 title = เข้าเกมครั้งแรก
 type_name = พิมพ์ชื่อที่คุณอยากใช้ในเกมในช่องที่เปิดขึ้นมา
@@ -275,9 +275,9 @@ all_out = ทุกคนออกจากระบบแล้ว และส
 out_already = ออกจากระบบไปแล้ว
 skips = {browser} ซึ่งไม่ต้องใช้รหัส 2FA
 game_window = หน้าต่างล็อกอินของเกม
-launcher = LibreTRV Launcher
-account_in_launcher = หน้าบัญชีใน LibreTRV Launcher
-kept_launcher = LibreTRV Launcher ที่อยู่ในระบบต่อไป
+launcher = New Dawn Launcher
+account_in_launcher = หน้าบัญชีใน New Dawn Launcher
+kept_launcher = New Dawn Launcher ที่อยู่ในระบบต่อไป
 the_game = เกม
 a_browser = เบราว์เซอร์
 a_browser_on = เบราว์เซอร์บน {system}

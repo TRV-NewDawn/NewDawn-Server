@@ -2804,7 +2804,7 @@ async fn the_pages_wear_a_theme() {
         .next()
         .unwrap();
     let own = get_with(endpoint, "/", &[("Cookie", cookie)]).await.body;
-    assert!(own.contains("--board:#1b3346") && !own.contains(lunar));
+    assert!(own.contains("--land-1:#b4cfe0") && !own.contains(lunar));
     let away = post_with(
         endpoint,
         "/look",
@@ -2880,7 +2880,7 @@ async fn a_new_device_is_mailed_about_once() {
         post_with(endpoint, path, &other, form).await;
     }
     let arrived = mail.next().await;
-    assert!(arrived.words().contains("the LibreTRV Launcher"));
+    assert!(arrived.words().contains("the New Dawn Launcher"));
     tokio::time::sleep(quiet).await;
     assert!(mail.is_quiet(), "one mail of the three");
 
@@ -2890,7 +2890,7 @@ async fn a_new_device_is_mailed_about_once() {
         .filter(|event| event.kind == EventKind::NewDevice);
     assert_eq!(new.count(), 2);
     let page = home.get("/").await.body;
-    assert!(page.contains("A new device signed in: the LibreTRV Launcher."));
+    assert!(page.contains("A new device signed in: the New Dawn Launcher."));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

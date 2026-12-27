@@ -5,9 +5,9 @@ body.world:not(:has(.jump)) .board { padding-inline: max(20px, calc((100% - 1200
 .beside h2 { margin-bottom: 8px; }
 .beside li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; padding: 6px 0; overflow-wrap: anywhere; }
 .beside li span { margin-left: auto; color: var(--ink-2); }
-.beside svg { border-radius: 3px; background: #fbfcf8; }
+.beside svg { border-radius: 3px; background: #fcfbff; }
 .worldmap { display: grid; gap: 12px; max-width: min(100%, calc(100vh - 60px)); min-width: min(100%, 420px); }
-.worldmap-picture { display: block; width: 100%; aspect-ratio: 1; border: 1px solid var(--line-2); border-radius: 6px; background: #dfe5dc; }
+.worldmap-picture { display: block; width: 100%; aspect-ratio: 1; border: 1px solid var(--line-2); border-radius: 0; background: #dcd6ee; }
 .worldmap-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; }
 .worldmap-legend li { display: inline-flex; align-items: center; gap: 7px; }
 .worldmap .aside { color: var(--ink-2); max-width: 68ch; }

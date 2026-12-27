@@ -40,6 +40,9 @@ const ASKS: [&str; 16] = [
 /// The pages whose address ends in a key that the server does not get, and so could not lead back to.
 const KEYS_AFTER: [&str; 2] = ["/reset", "/not-me"];
 
+/// The board's colour, as `page.css` has it.
+const BOARD: u32 = 0x1b_1b4b;
+
 /// What falls over the board.
 #[derive(Clone, Copy)]
 enum Falls {
@@ -60,13 +63,20 @@ const CLOVER: [u32; 3] = [0x69_b083, 0x55_9a6f, 0x47_855e];
 const CURSED: [u32; 3] = [0x9d_92ab, 0x87_7b98, 0x5f_5470];
 const HARVEST: [u32; 3] = [0xc9_9e66, 0xb0_8350, 0x94_683c];
 
-/// A theme's main button, board, blocks of land and what falls.
+/// The land and what falls in a season of the year, which keeps the brand's own colours.
+fn plain_season(theme: &str) -> Option<([u32; 3], Falls)> {
+    Some(match theme {
+        "winter" => (SNOWY, Falls::Snow),
+        "spring" => (GRASS, Falls::Petals),
+        "summer" => (BEACH, Falls::Nothing),
+        "autumn" => (SAGE, Falls::Leaves),
+        _ => return None,
+    })
+}
+
+/// An event's main button, board, blocks of land and what falls.
 fn colours(theme: &str) -> Option<(u32, u32, [u32; 3], Falls)> {
     Some(match theme {
-        "winter" => (0x8e_c9ea, 0x1b_3346, SNOWY, Falls::Snow),
-        "spring" => (0xf0_a3bf, 0x1f_3d2a, GRASS, Falls::Petals),
-        "summer" => (0xf7_c948, 0x11_4049, BEACH, Falls::Nothing),
-        "autumn" => (0xe5_8a3c, 0x43_291a, SAGE, Falls::Leaves),
         "renewus" => (0xe2_b35e, 0x1d_3350, SNOWY, Falls::Snow),
         "lunar" => (0xf2_c14e, 0x5a_1a1c, TEMPLE, Falls::Petals),
         "hearts" => (0xf5_8ac9, 0x47_203c, HIVE, Falls::Hearts),
@@ -128,13 +138,18 @@ pub(super) fn pick(form: &Form) -> Response {
     to(back).with_header("Set-Cookie", kept)
 }
 
-/// The picture at `path`, one of the site's icon.
+/// The picture or font at `path` that the brand has.
 pub(super) fn icon(path: &str) -> Option<Response> {
     let picture: &[u8] = match path {
         "/favicon.ico" | "/icon-32.png" => include_bytes!("icon/32.png"),
         "/apple-touch-icon.png" => include_bytes!("icon/180.png"),
         "/icon-512.png" => include_bytes!("icon/512.png"),
-        _ => return None,
+        "/banner.png" => include_bytes!("icon/banner.png"),
+        "/share.png" => include_bytes!("icon/share.png"),
+        _ => {
+            let font = libretrv_admin::brand::font(path)?;
+            return Some(Response::new(200, "font/woff2", font).with_cache(Cache::Day));
+        }
     };
     Some(Response::new(200, "image/png", picture).with_cache(Cache::Day))
 }
@@ -191,7 +206,10 @@ fn head(shared: &Shared, theme: &str) -> String {
     let name = escape(&shared.auth.name);
     let picture = shared.auth.public_url.as_deref().map(|site| {
         let site = escape(site.trim_end_matches('/'));
-        format!("<meta property=\"og:image\" content=\"{site}/icon-512.png\">")
+        format!(
+            "<meta property=\"og:image\" content=\"{site}/share.png\">\
+<meta name=\"twitter:card\" content=\"summary_large_image\">"
+        )
     });
     format!(
         "<link rel=\"icon\" type=\"image/png\" sizes=\"32x32\" href=\"/icon-32.png\">\
@@ -222,9 +240,15 @@ const REST: &str = "<style>:root:root{--board-2:color-mix(in srgb,var(--board),w
 --panel:color-mix(in srgb,var(--board) 24%,#171a19);--line:color-mix(in srgb,var(--board) 40%,#2c302e)}}</style>";
 
 fn style(theme: &str) -> String {
-    let Some((lamp, board, [top, middle, low], falls)) = colours(theme) else {
-        return "<meta name=\"theme-color\" content=\"#205544\">".to_owned();
+    let event = colours(theme);
+    let scene = event.map(|(_, _, land, falls)| (land, falls));
+    let Some(([top, middle, low], falls)) = scene.or_else(|| plain_season(theme)) else {
+        return format!("<meta name=\"theme-color\" content=\"#{BOARD:06x}\">");
     };
+    let board = event.map_or(BOARD, |(_, board, ..)| board);
+    let own = event.map(|(lamp, ..)| format!("--lamp:#{lamp:06x};--board:#{board:06x};"));
+    let rest = if own.is_some() { REST } else { "" };
+    let own = own.unwrap_or_default();
     let falls = match falls {
         Falls::Nothing => "",
         Falls::Snow => "--fall:#fff;--fall-size:2.5px;--fall-time:14s;",
@@ -233,8 +257,8 @@ fn style(theme: &str) -> String {
         Falls::Hearts => "--fall:#f58ac9;--fall-size:3px;--fall-time:14s;",
     };
     format!(
-        "<meta name=\"theme-color\" content=\"#{board:06x}\"><style>:root:root{{--lamp:#{lamp:06x};\
---board:#{board:06x};--land-1:#{top:06x};--land-2:#{middle:06x};--land-3:#{low:06x};{falls}}}</style>{REST}"
+        "<meta name=\"theme-color\" content=\"#{board:06x}\"><style>:root:root{{{own}\
+--land-1:#{top:06x};--land-2:#{middle:06x};--land-3:#{low:06x};{falls}}}</style>{rest}"
     )
 }
 
@@ -270,7 +294,8 @@ mod tests {
     #[test]
     fn every_theme_has_colours() {
         for (key, _) in THEMES {
-            assert!(colours(key).is_some(), "{key}");
+            let has = colours(key).is_some() || plain_season(key).is_some();
+            assert!(has, "{key}");
         }
     }
 

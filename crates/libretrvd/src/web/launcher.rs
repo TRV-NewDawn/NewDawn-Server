@@ -333,7 +333,7 @@ mod tests {
         });
         let launcher = "launcher:\n  name: Example\n  files: https://files.example.org\n";
         assert_eq!(details(&format!("{auth}{launcher}")), Some(whole));
-        assert_eq!(details(auth).unwrap()["name"], "LibreTRV");
+        assert_eq!(details(auth).unwrap()["name"], "New Dawn");
         assert_eq!(details(""), None, "no public address");
         assert_eq!(details(&format!("{auth}  mode: glyph\n")), None);
     }

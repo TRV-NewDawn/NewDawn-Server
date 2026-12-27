@@ -193,7 +193,7 @@ changed = 이메일 주소나 비밀번호가 바뀌었습니다. 다시 시작�
 
 [first]
 launcher = <a href="{at}">런처를 다운로드해서</a> 엽니다.
-kit = 관리자가 준 LibreTRV 실행 키트로 TRV를 시작합니다.
+kit = 관리자가 준 New Dawn 실행 키트로 TRV를 시작합니다.
 new_login = 게임의 로그인 창에 새 로그인 이름(영문자, 숫자, _ - . 로 3자에서 24자)과 비밀번호(8자 이상, 쉽게 추측할 수 없는 것)를 입력합니다.
 title = 게임에 처음 로그인하기
 type_name = 열리는 창에 게임에서 쓸 이름을 입력합니다.
@@ -275,9 +275,9 @@ all_out = 모두 로그아웃되었고 바뀐 내용은 되돌렸습니다. 지�
 out_already = 이미 로그아웃되었습니다.
 skips = {browser}(2FA 코드 생략)
 game_window = 게임의 로그인 창
-launcher = LibreTRV Launcher
-account_in_launcher = LibreTRV Launcher의 계정 페이지
-kept_launcher = 로그인을 유지하는 LibreTRV Launcher
+launcher = New Dawn Launcher
+account_in_launcher = New Dawn Launcher의 계정 페이지
+kept_launcher = 로그인을 유지하는 New Dawn Launcher
 the_game = 게임
 a_browser = 브라우저
 a_browser_on = {system}의 브라우저

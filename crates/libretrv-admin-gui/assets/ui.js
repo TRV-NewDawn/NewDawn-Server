@@ -254,7 +254,7 @@ export function playerLink(account, section = '') {
 // A whole page: {title, lead, back: {href, label}, actions: [node], tabs: [{href, label,
 // current}]}, then its sections.
 export function page({ title, lead, back, actions: buttons = [], tabs = [] }, ...children) {
-  document.title = `${title}, LibreTRV admin`;
+  document.title = `${title}, New Dawn admin`;
   return el('div', { class: 'page' },
     back ? el('a', { class: 'back', href: back.href }, icon('back'), back.label) : null,
     el('div', { class: 'title' },
