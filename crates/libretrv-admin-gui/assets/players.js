@@ -1074,7 +1074,7 @@ function playerPage({ id, section: part = '' }) {
   const get = async () => {
     const p = (await everyone()).find((one) => one.id === Number(id));
     if (!p) return null;
-    if (view.isConnected) document.title = `${p.name}, LibreTRV admin`;
+    if (view.isConnected) document.title = `${p.name}, New Dawn admin`;
     head(p, held ? held.tags : []);
     return p;
   };

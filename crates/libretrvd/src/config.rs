@@ -119,7 +119,7 @@ fn feed_kinds<'de, D: serde::Deserializer<'de>>(
 #[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields, default)]
 pub struct SiteConfig {
-    /// `https://` addresses of wide pictures, which take turns by the day.
+    /// `https://` addresses of wide pictures, which take turns by the day; without one it is the brand's own.
     pub pictures: Vec<WebAddress>,
     /// Where players download the launcher.
     pub launcher: Option<WebAddress>,
@@ -152,7 +152,7 @@ pub struct LauncherConfig {
 impl Default for LauncherConfig {
     fn default() -> Self {
         Self {
-            name: "LibreTRV".to_owned(),
+            name: "New Dawn".to_owned(),
             files: None,
         }
     }

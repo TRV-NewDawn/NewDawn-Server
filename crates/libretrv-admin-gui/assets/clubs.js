@@ -149,7 +149,7 @@ function club({ id }) {
   const get = async () => {
     const [report, all, world] = await Promise.all([read('club.show', { club: id }), people().catch(() => []), worldNames()]);
     view.querySelector('h1').textContent = report.club.name;
-    document.title = `${report.club.name}, LibreTRV admin`;
+    document.title = `${report.club.name}, New Dawn admin`;
     return { report, world, byId: new Map(all.map((p) => [p.id, p])) };
   };
   const view = page({ title: 'Club', back: { href: '#/clubs', label: 'Clubs' } },

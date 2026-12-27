@@ -193,7 +193,7 @@ changed = メールアドレスかパスワードが変わりました。最初�
 
 [first]
 launcher = <a href="{at}">ランチャーをダウンロードして</a>開きます。
-kit = 管理者から受け取った LibreTRV の起動キットで TRV を始めます。
+kit = 管理者から受け取った New Dawn の起動キットで TRV を始めます。
 new_login = ゲームのログイン画面で、新しいログイン名（半角の英字、数字、_ - . で 3 から 24 文字）とパスワード（8 文字以上で、推測されにくいもの）を入力します。
 title = はじめてのログイン
 type_name = 開いた画面に、ゲーム内で使いたい名前を入力します。
@@ -275,9 +275,9 @@ all_out = 全員をサインアウトし、変更された内容を元に戻し�
 out_already = すでにサインアウトしています。
 skips = {browser}（2FA コードを省略）
 game_window = ゲームのログイン画面
-launcher = LibreTRV Launcher
-account_in_launcher = LibreTRV Launcher のアカウントページ
-kept_launcher = サインインしたままの LibreTRV Launcher
+launcher = New Dawn Launcher
+account_in_launcher = New Dawn Launcher のアカウントページ
+kept_launcher = サインインしたままの New Dawn Launcher
 the_game = ゲーム
 a_browser = ブラウザー
 a_browser_on = {system} のブラウザー

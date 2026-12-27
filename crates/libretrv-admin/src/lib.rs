@@ -7,6 +7,7 @@ pub mod api;
 pub mod app_requests;
 pub mod appeals;
 pub mod bench;
+pub mod brand;
 pub mod client;
 pub mod feature;
 pub mod goals;

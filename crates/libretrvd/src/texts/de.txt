@@ -193,7 +193,7 @@ changed = Deine E-Mail-Adresse oder dein Passwort hat sich geändert; beginne ne
 
 [first]
 launcher = <a href="{at}">Lade den Launcher herunter</a> und öffne ihn.
-kit = Starte TRV aus dem LibreTRV-Startpaket, das dir dein Admin gegeben hat.
+kit = Starte TRV aus dem New Dawn-Startpaket, das dir dein Admin gegeben hat.
 new_login = Gib im Anmeldefenster des Spiels einen neuen Anmeldenamen (3 bis 24 Buchstaben, Ziffern, _ - .) und ein Passwort ein (mindestens 8 Zeichen, nicht leicht zu erraten).
 title = Deine erste Anmeldung im Spiel
 type_name = Gib den Namen, den du im Spiel haben möchtest, in das Feld ein, das sich öffnet.
@@ -275,9 +275,9 @@ all_out = Alle sind abgemeldet, und was sie geändert haben, ist rückgängig ge
 out_already = Das ist schon abgemeldet.
 skips = {browser}, ohne Frage nach dem 2FA-Code
 game_window = das Anmeldefenster des Spiels
-launcher = der LibreTRV Launcher
-account_in_launcher = die Kontoseite im LibreTRV Launcher
-kept_launcher = der LibreTRV Launcher, der angemeldet bleibt
+launcher = der New Dawn Launcher
+account_in_launcher = die Kontoseite im New Dawn Launcher
+kept_launcher = der New Dawn Launcher, der angemeldet bleibt
 the_game = das Spiel
 a_browser = ein Browser
 a_browser_on = ein Browser unter {system}

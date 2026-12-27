@@ -193,7 +193,7 @@ changed = Ваш адрес почты или пароль изменился; �
 
 [first]
 launcher = <a href="{at}">Скачайте лаунчер</a> и откройте его.
-kit = Запустите TRV из набора для запуска LibreTRV, который дал вам администратор.
+kit = Запустите TRV из набора для запуска New Dawn, который дал вам администратор.
 new_login = Введите в окне входа в игру новый логин (от 3 до 24 латинских букв, цифр, знаков _ - .) и пароль (не меньше 8 символов, и чтобы его было трудно угадать).
 title = Первый вход в игру
 type_name = Введите в открывшемся окне имя, которое хотите носить в игре.
@@ -275,9 +275,9 @@ all_out = Все выведены из аккаунта, их изменения
 out_already = Там уже выполнен выход.
 skips = {browser}, без кода 2FA
 game_window = окно входа в игру
-launcher = LibreTRV Launcher
-account_in_launcher = страница аккаунта в LibreTRV Launcher
-kept_launcher = LibreTRV Launcher, который не выходит
+launcher = New Dawn Launcher
+account_in_launcher = страница аккаунта в New Dawn Launcher
+kept_launcher = New Dawn Launcher, который не выходит
 the_game = игра
 a_browser = браузер
 a_browser_on = браузер в {system}

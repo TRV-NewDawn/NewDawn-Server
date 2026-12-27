@@ -519,7 +519,7 @@ auth:
 # and these. A player signs in there, and the launcher starts the game signed in.
 launcher:
   # The server's name, in the launcher's title.
-  name: LibreTRV
+  name: New Dawn
   # Where trv-cdn serves the game's files, without a trailing /. Absent, the launcher takes a folder
   # that has them.
   # files: https://files.example.org
@@ -547,12 +547,12 @@ api:
 # launcher_account, bug_reports, mod_bans, discord_bot, appeals, redeem_page, invite_links, app_requests, openid, charts,
 # money_watch, timeline, news, calendar, leaderboards, winners, profiles, club_pages, market, status, load_test, scheduler,
 # player_mail, account_links, webhooks, live_feed, api_try, world_map,
-# stream_overlay, community_goals, showcase, collection_tracker, languages
+# stream_overlay, community_goals, showcase, collection_tracker, languages, server_version
 features: []
 
 # The front page at auth.public_url, for a visitor who is not signed in.
 site:
-  # Wide pictures at its top, a different one each day.
+  # Wide pictures at its top, a different one each day; New Dawn's own banner without them.
   # pictures: [https://files.example.org/art/one.webp]
   # Where players download the launcher.
   # launcher: https://files.example.org/LibreTRV-Launcher.exe

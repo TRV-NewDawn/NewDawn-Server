@@ -275,7 +275,7 @@ pub struct Response {
 
 /// The policy every page of this server runs under: nothing from elsewhere, no frames, no forms
 /// sent anywhere, scripts and styles only from this server.
-pub const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; script-src 'self'; \
+pub const CONTENT_SECURITY_POLICY: &str = "default-src 'none'; font-src 'self'; script-src 'self'; \
      style-src 'self'; connect-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'; \
      frame-ancestors 'none'";
 

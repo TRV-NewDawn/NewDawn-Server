@@ -104,13 +104,13 @@ impl Mail {
                 "<p style=\"margin:0 0 16px;color:{ink}\">\n{text}</p>\n"
             ));
         };
-        self.lines.iter().for_each(|text| line(text, "#17261f"));
+        self.lines.iter().for_each(|text| line(text, "#0d1230"));
         if let Some(code) = &self.code {
             body.push_str(&format!(
-                "<p style=\"margin:0 0 8px;padding:18px 12px;background:#fdf0cf;\n\
-border-radius:6px;font-family:Consolas,Menlo,monospace;font-size:32px;\nline-height:38px;\
+                "<p style=\"margin:0 0 8px;padding:18px 12px;background:#fff3b0;\n\
+font-family:Consolas,Menlo,monospace;font-size:32px;\nline-height:38px;\
 letter-spacing:6px;font-weight:bold;text-align:center\">{}</p>\n\
-<p style=\"margin:0 0 20px;font-size:14px;color:#4d6057\">\n{}</p>\n",
+<p style=\"margin:0 0 20px;font-size:14px;color:#4c4a72\">\n{}</p>\n",
                 escape(code),
                 t!("mail.code_lasts")
             ));
@@ -119,21 +119,21 @@ letter-spacing:6px;font-weight:bold;text-align:center\">{}</p>\n\
             let to = escape(to);
             body.push_str(&format!(
                 "<p style=\"margin:8px 0 16px\"><a href=\"{to}\" style=\"display:inline-block;\n\
-padding:12px 24px;background:#174236;border-radius:6px;color:#ffffff;\nfont-weight:bold;\
+padding:12px 24px;background:#6a2fd6;border-bottom:4px solid #2e1470;color:#ffffff;\nfont-weight:bold;\
 text-decoration:none\">{}</a></p>\n\
-<p style=\"margin:0 0 20px;font-size:14px;color:#4d6057\">\n\
+<p style=\"margin:0 0 20px;font-size:14px;color:#4c4a72\">\n\
 {}\n<span style=\"word-break:break-all\">{to}</span></p>\n",
                 escape(words),
                 t!("mail.button")
             ));
         }
         body.push_str(&format!(
-            "<p style=\"margin:0;color:#4d6057\">\n{}</p>",
+            "<p style=\"margin:0;color:#4c4a72\">\n{}</p>",
             escape(&self.unasked)
         ));
         if let Some(to) = &self.unsubscribe {
             body.push_str(&format!(
-                "\n<p style=\"margin:8px 0 0\"><a href=\"{}\" style=\"color:#174236\">{}</a></p>",
+                "\n<p style=\"margin:8px 0 0\"><a href=\"{}\" style=\"color:#4a1fa3\">{}</a></p>",
                 escape(to),
                 t!("mail.stop")
             ));

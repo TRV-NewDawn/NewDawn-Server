@@ -577,13 +577,22 @@ fn check_obj(
     let Some(def) = class.and_then(|name| Schema::get().class(name)) else {
         return Ok(());
     };
-    // One of a class the schema lacks, read flat: its own fields follow its base's (`view`).
-    let flat = class == Some(POLYMORPHIC) && polymorphic_class(obj, category).is_none();
+    // A polymorphicobject read flat (`view`): the held class's own fields follow its base's. So
+    // is any of a class the schema lacks, and one of a class it has where the tree reader took
+    // its END for that of the object around it.
+    let named = polymorphic_class(obj, category).and_then(|name| Schema::get().class(name));
+    let flat = |section: usize, at_field: usize, num: u64| {
+        let own = match named {
+            Some(held) => section == 0 && held.field(1, num).is_some(),
+            None => true,
+        };
+        class == Some(POLYMORPHIC) && own && (section > 0 || at_field > 1)
+    };
     for (section, fields) in obj.sections.iter().enumerate() {
         for (at_field, (num, value)) in fields.iter().enumerate() {
             let rank = rank_of(fields, at_field);
             let Some(field) = nth_field(&def.sections, section, *num, rank) else {
-                if flat && (section > 0 || at_field > 1) {
+                if flat(section, at_field, *num) {
                     continue;
                 }
                 return Err(BuildError::NoSuchField {

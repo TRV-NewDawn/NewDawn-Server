@@ -193,7 +193,7 @@ changed = Tu dirección de correo o tu contraseña ha cambiado; empieza de nuevo
 
 [first]
 launcher = <a href="{at}">Descarga el launcher</a> y ábrelo.
-kit = Inicia TRV desde el kit de inicio de LibreTRV que te dio tu administrador.
+kit = Inicia TRV desde el kit de inicio de New Dawn que te dio tu administrador.
 new_login = Escribe un nombre de usuario nuevo (de 3 a 24 letras, cifras, _ - .) y una contraseña (8 caracteres o más, que no sea fácil de adivinar) en la ventana de inicio de sesión del juego.
 title = Tu primera entrada en el juego
 type_name = Escribe el nombre que quieres en el juego en el cuadro que se abre.
@@ -275,9 +275,9 @@ all_out = Se ha cerrado la sesión de todos y se ha deshecho lo que cambiaron. P
 out_already = Esa sesión ya está cerrada.
 skips = {browser}, sin pedir el código de 2FA
 game_window = la ventana de inicio de sesión del juego
-launcher = el LibreTRV Launcher
-account_in_launcher = la página de la cuenta en el LibreTRV Launcher
-kept_launcher = el LibreTRV Launcher, que mantiene la sesión iniciada
+launcher = el New Dawn Launcher
+account_in_launcher = la página de la cuenta en el New Dawn Launcher
+kept_launcher = el New Dawn Launcher, que mantiene la sesión iniciada
 the_game = el juego
 a_browser = un navegador
 a_browser_on = un navegador en {system}
