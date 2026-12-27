@@ -57,9 +57,23 @@ alerts:
 #   channel: "100000000000000009"
 #   # What is written above the picture.
 #   text: "{user} joined {server}."
+#   # A PNG of 1000 by 320 to draw on, in place of the bot's own. Keep room for the avatar, 208 wide at 48,56,
+#   # and for the words, from 296 to 692.
+#   picture: /etc/trv-discord-arrival.png
 
 # Tells the staff's channel of everyone who leaves the Discord server.
 # departures: { channel: "100000000000000003" }
+
+# Private threads with the staff. `trv-discord CONFIG tickets` posts the text with its buttons once.
+# tickets:
+#   channel: "100000000000000010"
+#   # The staff's channel, and the roles that a new ticket notifies there.
+#   alerts: "100000000000000003"
+#   ping: ["100000000000000011"]
+#   text: Press a button to talk to the staff in private.
+#   kinds: [Question, Report a player, Appeal]
+#   # How many one user may have open.
+#   each: 3
 
 # What keeps spammers and raids out of the Discord server. Each part is on when it is there.
 # guard:

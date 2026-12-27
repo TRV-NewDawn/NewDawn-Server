@@ -1593,10 +1593,11 @@ mod tests {
         }
     }
 
-    /// An offer's requirement of a class the schema lacks, a set of two, reads flat (its base's
-    /// fields, then its own under the same numbers) and is written back byte for byte.
+    /// An offer's requirement, of a class the schema lacks (a set of two) or has (an objective),
+    /// reads flat (its base's fields, then its own under the same numbers) and is written back
+    /// byte for byte.
     #[test]
-    fn unknown_polymorphic_class_writes_back() {
+    fn flat_polymorphic_objects_write_back() {
         fn field(number: u64, value: Value<'_>) -> Field<'_> {
             Field { number, value }
         }
@@ -1628,21 +1629,32 @@ mod tests {
                 field(1, Value::Bytes(b"zq")),
             ],
         );
-        let offer = Value::Object(object(vec![
-            field(0, Value::Bytes(b"item/zq")),
-            field(17, both),
-        ]));
-        let catalog = Value::Object(object(vec![field(0, list(vec![offer]))]));
-        let store = [
-            object(Vec::new()),
-            object(vec![field(0, list(vec![catalog]))]),
-        ];
-        let bytes = binfab::encode_sections(&store);
-        let view = ComponentView::parse(0x218, &bytes).unwrap();
-        let catalogs = view.get(1, 0).unwrap();
-        let mut again = Body::new(0x218).unwrap();
-        again.set_in(1, 0, catalogs).unwrap();
-        assert_eq!(again.encode(), bytes);
+        let objective = requirement(
+            "PersonalObjective",
+            vec![
+                field(0, Value::Bytes(b"zq_objective")),
+                field(1, Value::Bytes(b"")),
+                field(2, Value::Varint(0)),
+                field(3, Value::Varint(0)),
+            ],
+        );
+        for held in [both, objective] {
+            let offer = Value::Object(object(vec![
+                field(0, Value::Bytes(b"item/zq")),
+                field(17, held),
+            ]));
+            let catalog = Value::Object(object(vec![field(0, list(vec![offer]))]));
+            let store = [
+                object(Vec::new()),
+                object(vec![field(0, list(vec![catalog]))]),
+            ];
+            let bytes = binfab::encode_sections(&store);
+            let view = ComponentView::parse(0x218, &bytes).unwrap();
+            let catalogs = view.get(1, 0).unwrap();
+            let mut again = Body::new(0x218).unwrap();
+            again.set_in(1, 0, catalogs).unwrap();
+            assert_eq!(again.encode(), bytes);
+        }
     }
 
     #[test]

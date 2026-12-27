@@ -7,7 +7,6 @@ use libretrv_client::TestIdentity;
 use libretrv_codec::{LocalTicket, verify_signed_ticket};
 use libretrv_store::auth::{CodeKind, NewCode, digest};
 use libretrv_store::{AccountId, Actor, EventKind, LIBRE_ID_BASE, MailOutcome, Store};
-use serde_json::json;
 use support::e2e::{config_for, login_with};
 use support::mail::{MailSink, human_check};
 use support::web::{Answer, Browser, get, get_with, post, post_with};
@@ -3970,6 +3969,7 @@ async fn a_mailed_reset_ends_the_passkeys() {
 
 /// A stand-in for Discord, for which each code is of the user whose number it is.
 async fn discord() -> String {
+    use serde_json::json;
     use tokio::io::{AsyncReadExt, AsyncWriteExt};
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = format!("http://{}", listener.local_addr().unwrap());

@@ -12,6 +12,7 @@ use tracing::warn;
 
 use crate::config::Snowflake;
 use crate::lock;
+use crate::tickets::Ticket;
 
 /// A Discord user's player.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -55,6 +56,8 @@ pub struct Kept {
     pub cases: BTreeMap<u64, Vec<Case>>,
     /// By the channel's id.
     pub closed: BTreeMap<u64, Closed>,
+    /// The open tickets, by the thread's id.
+    pub tickets: BTreeMap<u64, Ticket>,
 }
 
 pub struct State {

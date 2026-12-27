@@ -108,7 +108,8 @@ can still act on them with Discord's own menus.
 
 Off until `arrivals` in `bot.yaml` names a channel. Everyone who joins, but bots, is told of there with a picture: avatar,
 name, how many members there are now, and since when the account exists. `arrivals.text` is what stands above it; the
-mention in it notifies nobody.
+mention in it notifies nobody. `arrivals.picture` is a PNG of 1000 by 320 to draw on in place of the bot's own; with one
+that is missing or of another size, the bot does not start.
 
 - It needs the Server Members intent in Discord's developer portal, and in the channel the permissions to see it, send
   messages and attach files.
@@ -116,6 +117,19 @@ mention in it notifies nobody.
 - Turn off Discord's own welcome messages in the server's settings, under System Messages, or both show.
 - To see one without anybody joining, run it once for a user's id:
   `docker exec CONTAINER trv-discord /etc/trv-discord.yaml arrival USER_ID`.
+
+## Tickets
+
+Off until `tickets` in `bot.yaml` names a channel. Each button there opens a form, and the bot makes a private thread of
+what was typed: its user sees it, and so does everyone who has Manage Threads in that channel. `tickets.alerts` is told, and
+the roles of `tickets.ping` are notified. The button in the thread closes it, for its user and for the staff; closed
+threads stay in Discord, locked.
+
+- In the channel the bot needs to see it, send messages, make private threads, write in them and manage them. Everyone
+  else needs to see it and write in threads, and nothing more.
+- Post the buttons once with `docker exec CONTAINER trv-discord /etc/trv-discord.yaml tickets`, and again after a
+  change of `tickets.kinds`; remove the old message by hand.
+- The bot keeps the user and the kind of each open ticket in its state, not what was written.
 
 ## Departures
 

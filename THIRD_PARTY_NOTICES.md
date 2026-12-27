@@ -6,7 +6,7 @@ header comment. Projects used for knowledge only (no code copied) are listed at 
 
 ## RickSteadX/LibreTRV
 
-Source: https://github.com/RickSteadX/LibreTRV, merged up to commit `037d8834e6b8f5a6d3d0d5eb4af4b74bebd01974`.
+Source: https://github.com/RickSteadX/LibreTRV, merged up to commit `4450af4401c26a10c754258db090ac0c1058c1a3`.
 Used for: the whole server. NewDawn-Server is a modified version of LibreTRV, changed since December 2026, and keeps
 merging its changes. The git history shows which changes are whose.
 Licence: GNU Affero General Public License, version 3 or (at your option) any later version. Its full text is in

@@ -487,7 +487,7 @@ impl Telemetry {
         let (sum, coverage, from, to) = self.window(params.window).await?;
         let head = report::Head {
             trvd: env!("CARGO_PKG_VERSION").to_owned(),
-            commit: build_commit(option_env!("TRVD_COMMIT")),
+            commit: built_from(),
             schema_set: catalog().schema_set.clone(),
             profile: self.profile.clone(),
         };
@@ -618,6 +618,11 @@ impl Telemetry {
         drop(readings);
         self.merge(delta);
     }
+}
+
+/// The commit trvd was built from, when its build named one.
+pub(crate) fn built_from() -> Option<String> {
+    build_commit(option_env!("TRVD_COMMIT"))
 }
 
 /// The build commit an export names: `TRVD_COMMIT` of the build when it reads as one (up to

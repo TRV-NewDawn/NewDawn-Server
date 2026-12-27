@@ -15,6 +15,7 @@ use crate::links::Links;
 use crate::lock;
 use crate::moderation::Moderation;
 use crate::text::{MESSAGE_MAX, clock, messages, moment, number, plain, plain_to};
+use crate::tickets::{self, Tickets};
 use crate::trove::{Trove, TroveError, encoded};
 
 /// Commands worked on at once; past that a user is told nothing, and Discord says that the bot did not answer.
@@ -95,6 +96,7 @@ pub struct Commands {
     trove: Arc<Trove>,
     links: Arc<Links>,
     moderation: Option<Moderation>,
+    tickets: Option<Tickets>,
     working: AtomicUsize,
     asked: Mutex<HashMap<Snowflake, Vec<Instant>>>,
 }
@@ -130,6 +132,7 @@ impl Commands {
             trove,
             links,
             moderation: None,
+            tickets: None,
             working: AtomicUsize::new(0),
             asked: Mutex::default(),
         }
@@ -139,6 +142,13 @@ impl Commands {
     #[must_use]
     pub fn with_moderation(mut self, moderation: Option<Moderation>) -> Self {
         self.moderation = moderation;
+        self
+    }
+
+    /// Opens and closes tickets too.
+    #[must_use]
+    pub fn with_tickets(mut self, tickets: Option<Tickets>) -> Self {
+        self.tickets = tickets;
         self
     }
 
@@ -171,7 +181,7 @@ impl Commands {
             return;
         };
         let kind = interaction["type"].as_u64();
-        if !matches!(kind, Some(2..=4)) || guild != Some(self.discord.guild()) {
+        if !matches!(kind, Some(2..=5)) || guild != Some(self.discord.guild()) {
             warn!("an interaction that is no command of this server was left out");
             return;
         }
@@ -180,7 +190,11 @@ impl Commands {
             return;
         }
         match kind {
+            Some(3) if text_of(&interaction["data"], "custom_id").starts_with(tickets::MARK) => {
+                return self.ticket(user, id, key, interaction);
+            }
             Some(3) => return self.turn(user, id, key, interaction),
+            Some(5) => return self.send_ticket(user, id, key, &interaction["data"]),
             Some(4) => return self.suggest(id, key, &interaction["data"]),
             _ => {}
         }
@@ -218,6 +232,43 @@ impl Commands {
         let times = asked.entry(user).or_default();
         times.push(now);
         times.len() <= PER_MINUTE
+    }
+
+    /// Shows the form of a ticket, or closes one.
+    fn ticket(&self, user: Snowflake, id: &str, key: &str, interaction: &Value) {
+        let Some(tickets) = &self.tickets else {
+            return;
+        };
+        let form = tickets.form(text_of(&interaction["data"], "custom_id"));
+        let answered = match &form {
+            Some(form) => self.discord.show_form(id, key, form),
+            None => self.discord.pressed(id, key),
+        };
+        if let Err(error) = answered {
+            warn!(%error, "a button was not answered");
+            return;
+        }
+        if form.is_none() && self.passes(user) {
+            tickets.close(user, interaction);
+        }
+    }
+
+    fn send_ticket(&self, user: Snowflake, id: &str, key: &str, data: &Value) {
+        let Some(tickets) = &self.tickets else {
+            return;
+        };
+        if let Err(error) = self.discord.hold_on(id, key, true) {
+            warn!(%error, "a form was not answered");
+            return;
+        }
+        let reply = if self.passes(user) {
+            tickets.open(user, data)
+        } else {
+            "You asked many times; wait a minute.".into()
+        };
+        if let Err(error) = self.discord.answer(key, &reply) {
+            warn!(%error, "a form was not answered");
+        }
     }
 
     /// Turns the page of an answer, for whoever presses its button.

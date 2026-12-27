@@ -69,6 +69,15 @@ impl Details {
     }
 }
 
+/// trvd's version, and the start of the commit it was built from: `0.1.0+cfb31f70`.
+fn version_text(commit: Option<String>) -> String {
+    let version = env!("CARGO_PKG_VERSION");
+    match commit {
+        Some(commit) => format!("{version}+{commit:.8}"),
+        None => version.to_owned(),
+    }
+}
+
 /// How many posts of the site's news the launcher is told of.
 const NEWS: usize = 5;
 
@@ -92,6 +101,8 @@ pub(super) fn details(shared: &Shared) -> Response {
     let joins = shared.web_joins() && shared.sign_up_rules().admission().invites;
     let join = joins.then(|| format!("{}/join", details.login));
     let api = shared.api_on().then(|| details.login.clone());
+    let version = shared.feature_on(Feature::ServerVersion);
+    let version = version.then(|| version_text(crate::telemetry::built_from()));
     let theme = (shared.feature_on(Feature::Themes)).then(|| super::looks::theme(shared));
     let next = site.next_build.filter(|next| *next != details.build);
     for (name, value) in [
@@ -102,6 +113,7 @@ pub(super) fn details(shared: &Shared) -> Response {
         ("sign_up", join),
         ("discord_app", site.discord_app),
         ("next_build", next),
+        ("version", version),
         ("theme", theme.map(str::to_owned)),
     ] {
         if let Some(value) = value {
@@ -302,6 +314,14 @@ mod tests {
         );
         let config: Config = serde_norway::from_str(&text).unwrap();
         Details::of(&config, "B").map(|details| serde_json::to_value(details).unwrap())
+    }
+
+    #[test]
+    fn the_version_names_the_commit_when_it_is_known() {
+        let version = env!("CARGO_PKG_VERSION");
+        assert_eq!(version_text(None), version);
+        let built = version_text(Some("cfb31f70aaaa".into()));
+        assert_eq!(built, format!("{version}+cfb31f70"));
     }
 
     #[test]

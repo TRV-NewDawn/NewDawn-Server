@@ -6,8 +6,12 @@ use ab_glyph::{Font, FontRef, PxScale, ScaleFont, point};
 use image::imageops::{FilterType, overlay, resize};
 use image::{ImageFormat, ImageReader, Limits, Rgb, RgbImage, Rgba, RgbaImage};
 
+/// The bot's own ground.
 const GROUND: &[u8] = include_bytes!("../assets/arrival.png");
 const FONT: &[u8] = include_bytes!("../assets/OpenSans-Bold.ttf");
+
+/// How large a ground is.
+const SIZE: (u32, u32) = (1000, 320);
 
 /// Where the ground leaves room for the avatar, and how wide it is.
 const AVATAR: (i64, i64, u32) = (48, 56, 208);
@@ -24,6 +28,7 @@ const TEAL: Rgb<u8> = Rgb([150, 205, 205]);
 const AVATAR_MAX: u32 = 1024;
 
 pub(crate) struct Arrival<'a> {
+    pub(crate) ground: &'a RgbImage,
     /// A PNG.
     pub(crate) avatar: Option<&'a [u8]>,
     /// The first of these that the font can write is shown.
@@ -31,11 +36,19 @@ pub(crate) struct Arrival<'a> {
     pub(crate) lines: [String; 2],
 }
 
+/// The ground of the PNG `own`, or the bot's own.
+pub(crate) fn ground(own: Option<&[u8]>) -> Result<RgbImage, String> {
+    let ground = read(own.unwrap_or(GROUND)).ok_or("the picture is no PNG of 1000 by 320")?;
+    if ground.dimensions() != SIZE {
+        return Err("the picture is not 1000 by 320".to_owned());
+    }
+    Ok(image::DynamicImage::ImageRgba8(ground).to_rgb8())
+}
+
 /// The picture as a PNG.
 pub(crate) fn draw(of: &Arrival<'_>) -> Result<Vec<u8>, String> {
     let font = FontRef::try_from_slice(FONT).map_err(|error| error.to_string())?;
-    let ground = image::load_from_memory_with_format(GROUND, ImageFormat::Png);
-    let mut picture = ground.map_err(|error| error.to_string())?.to_rgb8();
+    let mut picture = of.ground.clone();
 
     let name = of.names.iter().map(|name| name.trim());
     let name = name.clone().find(|name| writes(&font, name));
@@ -144,6 +157,7 @@ mod tests {
             "On Discord since May 2020".to_owned(),
         ];
         let png = draw(&Arrival {
+            ground: &ground(None).unwrap(),
             avatar,
             names,
             lines,
@@ -172,5 +186,19 @@ mod tests {
         for (x, y, pixel) in long.enumerate_pixels().filter(|(x, ..)| *x > 696) {
             assert_eq!(pixel, short.get_pixel(x, y));
         }
+    }
+
+    #[test]
+    fn a_ground_of_its_own_has_the_same_size() {
+        let png = |width, height| {
+            let mut png = Cursor::new(Vec::new());
+            let plain = RgbImage::from_pixel(width, height, Rgb([1, 2, 3]));
+            plain.write_to(&mut png, ImageFormat::Png).unwrap();
+            png.into_inner()
+        };
+        let own = ground(Some(&png(1000, 320))).unwrap();
+        assert_eq!(own.get_pixel(999, 319), &Rgb([1, 2, 3]));
+        assert!(ground(Some(&png(320, 1000))).is_err());
+        assert!(ground(Some(b"no picture")).is_err());
     }
 }
