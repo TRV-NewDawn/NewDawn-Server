@@ -558,7 +558,8 @@ pub(crate) enum Lookup {
     Check(Option<Login>),
 }
 
-/// The first step of a login check from `client`: `login_name`'s login, unless it is locked at
+/// The first step of a login check from `client`: the login of `login_name`, which may be the
+/// proven email address instead, unless it is locked at
 /// `now` for an address its player never played from; a sign-up past its window is dropped first,
 /// so its name is unknown again.
 pub(crate) fn look_up(
@@ -568,7 +569,13 @@ pub(crate) fn look_up(
     now: OffsetDateTime,
 ) -> Result<Lookup, StoreError> {
     store.auth().purge_provisional(now)?;
-    let login = store.auth().login(login_name)?;
+    let mut login = store.auth().login(login_name)?;
+    if login.is_none()
+        && login_name.contains('@')
+        && let Some(owner) = store.auth().email_owner(login_name)?
+    {
+        login = store.auth().login_of(owner)?;
+    }
     match login {
         Some(login)
             if login.locked_until.is_some_and(|until| now < until)

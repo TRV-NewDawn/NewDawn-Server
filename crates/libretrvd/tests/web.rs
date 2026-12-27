@@ -4387,3 +4387,27 @@ async fn an_account_is_made_in_the_launcher() {
     let (status, entered) = launcher(&harness, "/launcher/signin", form).await;
     assert_eq!((status, &entered["shown"]), (200, &"Anna".into()));
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_email_address_signs_in_too() {
+    let harness = on_network().await;
+    let mut store = Store::open(&harness.db_path).unwrap();
+    store
+        .auth()
+        .set_email(Actor::server(), AccountId(1), "newbie@example.org")
+        .unwrap();
+    switch_network(&harness, false).await;
+    for (who, right) in [
+        ("Newbie%40Example.org", 200),
+        ("newbie", 200),
+        ("other%40example.org", 401),
+    ] {
+        let form = format!("username={who}&password=old+horse+1");
+        let (status, signed) = launcher(&harness, "/launcher/signin", &form).await;
+        assert_eq!(status, right, "{who}: {signed}");
+        if right == 200 {
+            assert_eq!(signed["name"], "Newbie");
+        }
+    }
+    drop(Browser::signed_in(harness.auth_addr(), "newbie%40example.org", "old+horse+1").await);
+}

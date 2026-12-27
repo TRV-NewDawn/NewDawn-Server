@@ -554,7 +554,7 @@ pub(super) fn sign_in_on(ups: &SignUps, notice: &Notice, next: Option<&str>) -> 
     let refused = notice.of(FormName::SignIn);
     let login = Field {
         name: "login",
-        label: t!("common.login_name"),
+        label: t!("forgot.who"),
         hint: t!("signin.not_in_game_name"),
         input: LOGIN,
         value: refused.map(|refusal| refusal.typed.as_str()),
