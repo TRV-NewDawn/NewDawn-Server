@@ -315,7 +315,8 @@ pub(crate) struct Player {
     /// first: full at its join (a transfer's too), regenerated at each tick of its
     /// instance, and left as it was at its respawn.
     energy: Energy,
-    /// Its cooldowns ([`crate::cooldowns`]): none at its join.
+    /// Its cooldowns ([`crate::cooldowns`]): none at its join, until those it left its last world
+    /// with go on ([`crate::Registry::resume_cooldowns`]).
     cooldowns: Cooldowns,
     /// The generator of its predicted shots ([`Prediction`]), seeded with its entity id when it
     /// joins, as the authority seeds its own at its first draw (`FUN_140767360`) and the client
@@ -352,7 +353,7 @@ pub(crate) struct Player {
     /// Its cast while it fishes ([`crate::fishing`]): none at its join, a transfer's too.
     pub(crate) cast: Option<crate::fishing::Cast>,
     /// When each of its Depths catch procs may fire again, by prefab key ([`crate::angler`]):
-    /// none at its join, a transfer's too.
+    /// none at its join, until those it left its last world with go on, as its cooldowns.
     pub(crate) angler_cooling: BTreeMap<String, Instant>,
     /// Its profession skills and its craft ([`crate::crafting`]): no craft at its join.
     pub(crate) crafting: Crafting,

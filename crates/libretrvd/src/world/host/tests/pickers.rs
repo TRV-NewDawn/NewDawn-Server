@@ -3,7 +3,10 @@
 use super::*;
 
 /// The running cooldowns `messages` change on `own`'s 0x112 (op 2), each by path with its f5 and f6.
-fn cooldown_changes(messages: &[RawMessage], own: u64) -> Vec<(String, Option<f64>, Option<i64>)> {
+pub(super) fn cooldown_changes(
+    messages: &[RawMessage],
+    own: u64,
+) -> Vec<(String, Option<f64>, Option<i64>)> {
     use libretrv_entity::{Change, ComponentView, Val};
     let patch = |body: Vec<u8>| {
         ComponentView::parse_delta(0x112, &body)

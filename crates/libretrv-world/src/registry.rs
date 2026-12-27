@@ -1005,6 +1005,8 @@ pub struct Registry {
     portals: BTreeMap<(WorldId, BlockPos), Portal>,
     /// Each account's Loot Collector records, kept while trvd runs ([`crate::deconstruct`]).
     pub(crate) logs: crate::deconstruct::SharedLogs,
+    /// What the players that left a world wait for ([`Registry::share_cooldowns`]).
+    pub(crate) cooldowns: crate::cooldowns::SharedCooldowns,
     /// The worlds trvd serves, in this registry or another ([`Registry::share_served`]).
     served: ServedWorlds,
     /// The club book, which names each club's world ([`Registry::share_clubs`]).
@@ -1488,6 +1490,7 @@ impl Registry {
             made: None,
             portals: BTreeMap::new(),
             logs: crate::deconstruct::SharedLogs::default(),
+            cooldowns: crate::cooldowns::SharedCooldowns::default(),
             served: ServedWorlds::default(),
             clubs: None,
             rallies: BTreeMap::new(),
@@ -3619,6 +3622,7 @@ impl Registry {
             .and_then(|instance| instance.remove_player(session))
             .ok_or(WorldError::UnknownSession(session))?;
         events.splice(0..0, leaving.into_iter().flatten());
+        self.keep_cooldowns(&player);
         let now = self.wall_ms(Instant::now());
         let swept =
             player
@@ -7046,6 +7050,7 @@ impl Registry {
         )?;
         events.extend(target.show_objects(session));
         self.sessions.insert(session, decision.to);
+        events.extend(self.resume_cooldowns(session, Instant::now()));
         events.extend(self.follow_subclass(session, Instant::now()));
         info!(session = %session, from = %decision.from, to = %decision.to, "player transferred");
         Ok(TransferOutcome { departure, events })
@@ -8187,7 +8192,8 @@ mod tests {
             .cooldowns_mut()
             .start("abilities/test/crash", 2.0, "", "", 1, false);
         assert!(started.is_some());
-        // A new join, after a leave, starts afresh under its new entity id.
+        // A new join, after a leave, starts afresh under its new entity id: its cooldowns go on once
+        // the host has put on what it wears (`Registry::resume_cooldowns`).
         registry.leave(&mut store, SessionId(1)).unwrap();
         registry
             .join_hub(

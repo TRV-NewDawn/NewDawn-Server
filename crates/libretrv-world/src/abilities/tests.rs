@@ -2285,6 +2285,103 @@ fn world_change_drops_interaction() {
     assert!(uncast(&mut rig));
 }
 
+/// Takes the owner's player out of its world at its last tick, and into a new one.
+fn change_world(rig: &mut Rig) {
+    let owner = rig.player().account;
+    rig.registry.leave(&mut rig.store, OWNER).unwrap();
+    let mut seed = PlayerSeed::new(owner).with_entity(OWNER_ENTITY);
+    seed.base_stats[COOLDOWN_SPEED] = 100.0;
+    rig.registry.join_hub(&mut rig.store, OWNER, seed).unwrap();
+}
+
+/// Cooldowns go on in the next world, another registry's, less the time in between at the rate
+/// they had, with their charges; one that ran out meanwhile is ready.
+#[test]
+fn cooldowns_go_on_elsewhere() {
+    // Here they run twice as fast as the clock.
+    let (mut here, mut there) = (Rig::new(200.0), Rig::new(100.0));
+    let shared = crate::cooldowns::SharedCooldowns::default();
+    here.registry.share_cooldowns(shared.clone());
+    there.registry.share_cooldowns(shared);
+    let (tagged, short) = ("abilities/test/tagged", "abilities/test/short");
+    let cooldowns = here.player().cooldowns_mut();
+    cooldowns.start(CRASH, 50.0, "", "$SFX_TEST_READY", 1, false);
+    cooldowns.start(tagged, 40.0, "", "", 1, true);
+    cooldowns.start(short, 24.0, "", "", 1, false);
+    let depths = here.at(300_000);
+    (here.player().angler_cooling).insert("proc".into(), depths);
+    here.tick(10_000);
+    for _ in 0..3 {
+        (here.player().cooldowns_mut()).start(WARD, 8.0, "", "", 3, false);
+    }
+    here.registry.leave(&mut here.store, OWNER).unwrap();
+
+    // 5 s later: 50 - 20 - 10 s, 40 - 10 - 5 s, 24 - 20 - 10 s, and of the 8 s a charge is back.
+    let at = here.at(15_000);
+    let told = there.registry.resume_cooldowns(OWNER, at);
+    let told: Vec<_> = (told.into_iter())
+        .map(|out| match out.event {
+            WorldEvent::CooldownStarted { player, started } if out.to == OWNER => {
+                assert!(player == OWNER_ENTITY && started.made);
+                let (path, it) = (started.path, started.cooldown);
+                assert_eq!(it.sound.is_empty(), path != CRASH);
+                (path, it.duration, it.remaining, it.charges, it.maximum)
+            }
+            other => panic!("{other:?}"),
+        })
+        .collect();
+    let left = [
+        (CRASH, 50.0, 20.0, 0, 1),
+        (tagged, 40.0, 25.0, 0, 1),
+        (WARD, 8.0, 6.0, 1, 3),
+    ];
+    assert_eq!(
+        told,
+        left.map(|(path, a, b, c, d)| (path.into(), a, b, c, d))
+    );
+    assert_eq!(there.player().angler_cooling.get("proc"), Some(&depths));
+    let refused = begin(CRASH_ITEM, 1, CRASH);
+    assert!(there.registry.ability_input(OWNER, refused, at).is_empty());
+    assert!(there.interaction().running().is_none());
+    // No time is lost up to its first tick there, and it is ready at its end.
+    there.registry.tick(here.at(16_000));
+    assert_eq!(there.player().cooldowns().remaining(CRASH), 19.0);
+    there.registry.tick(here.at(35_000));
+    let begun = begin(CRASH_ITEM, 2, CRASH);
+    let begun = there.registry.ability_input(OWNER, begun, here.at(35_000));
+    assert!(!begun.is_empty() && there.interaction().running().is_some());
+}
+
+/// Ten world changes in a row neither shorten nor lengthen a cooldown, and one that a class switch
+/// ended or an admin's reset took does not come back.
+#[test]
+fn world_changes_keep_time() {
+    let mut rig = Rig::new(100.0);
+    (rig.player().cooldowns_mut()).start(CRASH, 40.0, "", "", 1, false);
+    for change in 0..10 {
+        rig.tick(1_000 * change + 330);
+        change_world(&mut rig);
+        let at = rig.at(1_000 * change + 870);
+        assert_eq!(rig.registry.resume_cooldowns(OWNER, at).len(), 1);
+    }
+    rig.tick(10_000);
+    let left = rig.player().cooldowns().remaining(CRASH);
+    assert!((left - 30.0).abs() < 1e-6, "{left}");
+
+    let slots = [prefab_key(WARD)];
+    rig.registry.switch_cooldowns(OWNER, &slots);
+    change_world(&mut rig);
+    let at = rig.at(11_000);
+    rig.registry.resume_cooldowns(OWNER, at);
+    let cooldowns = rig.player().cooldowns();
+    assert_eq!(cooldowns.remaining(CRASH), 0.0);
+    assert_eq!(cooldowns.remaining(WARD), 9.0);
+    change_world(&mut rig);
+    let owner = rig.player().account;
+    rig.registry.forget_cooldowns(owner);
+    assert!(rig.registry.resume_cooldowns(OWNER, at).is_empty());
+}
+
 #[test]
 fn idle_shot_waits_at_head() {
     let mut rig = Rig::new(100.0);

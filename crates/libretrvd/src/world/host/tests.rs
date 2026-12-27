@@ -2653,6 +2653,7 @@ mod community_chest;
 mod consumables;
 mod contests;
 mod conveyance;
+mod cooldowns;
 mod counters;
 mod crafting;
 mod custom_emotes;

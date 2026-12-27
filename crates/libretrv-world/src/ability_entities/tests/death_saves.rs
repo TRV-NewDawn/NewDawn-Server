@@ -288,3 +288,29 @@ fn battle_block_goes_before_death_save() {
         assert!(saved && block(&told).is_none());
     }
 }
+
+/// A death save's cooldown that goes on in the next world has its watcher there hold the block on
+/// and show the time it has left, until its end.
+#[test]
+fn watcher_heeds_cooldown_from_last_world() {
+    let marks = [rv5("k"), rv5("b")];
+    let (mut rig, alice, mob) = watched_rig(false, false);
+    rv5_blow(&mut rig, (alice, mob), 100);
+    rig.tick(5_000);
+    rig.registry.leave(&mut rig.store, SessionId(1)).unwrap();
+    let alice = rig.join(1);
+    let now = rig.at(8_000);
+    let worn = vec![(1, prefab_key(CHARM))];
+    rig.registry.entry_wear(SessionId(1), worn, Vec::new(), now);
+    let told = rig.registry.resume_cooldowns(SessionId(1), now);
+    assert_eq!(told.len(), 1);
+    let told = rig.tick(8_040);
+    assert_eq!(added_of(&told, alice, &marks).1, marks);
+    // It began about 0.1 s after the rig's start.
+    let effects = rig.registry.instance(rig.world).unwrap().effects();
+    let shown = effects.on(alice).find(|held| held.prefab == rv5("k"));
+    let began = shown.unwrap().start.duration_since(rig.t0);
+    assert!((60..=200).contains(&began.as_millis()), "{began:?}");
+    let (_, saved, _) = rv5_blow(&mut rig, (alice, mob), 8_100);
+    assert!(!saved, "blocked");
+}

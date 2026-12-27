@@ -555,7 +555,7 @@ impl Sim {
                 }
                 match did {
                     Watched::Started(path) if prefab_key(path) == key => {
-                        self.fire_watch((watcher, holder), applies, now, &mut events);
+                        self.fire_watch((watcher, holder), (applies, key), now, &mut events);
                     }
                     Watched::Completed(path) if prefab_key(path) == key => {
                         let applied = (self.effects.on(holder))
@@ -572,11 +572,12 @@ impl Sim {
     }
 
     /// The fire of the cooldown watcher `watcher` on `holder` at `now`: `applies` goes on it
-    /// through CanApply, its child.
+    /// through CanApply, its child, begun when the cooldown was (one from the last world has run
+    /// for a while).
     fn fire_watch(
         &mut self,
         (watcher, holder): (EntityId, EntityId),
-        applies: &Applies,
+        (applies, key): (&Applies, &str),
         now: Instant,
         events: &mut Vec<Outgoing>,
     ) {
@@ -589,7 +590,9 @@ impl Sim {
             return;
         }
         let who = (holder, self.cast_by(holder, applies), None);
-        let applied = self.apply_under(who, Some(watcher), path, Via::of(applies), now);
+        let ran = (self.player_of(holder)).map(|(_, player)| player.cooldowns().run_for(key));
+        let began = now.checked_sub(ran.unwrap_or_default()).unwrap_or(now);
+        let applied = self.apply_under(who, Some(watcher), path, Via::of(applies), began);
         events.extend(applied.events);
         self.effects.spawns.extend(applied.spawns);
     }

@@ -85,9 +85,9 @@ impl WorldHost {
     }
 
     /// Forgets every change of `account` not yet written, inventory, class progress and quests, and
-    /// gives back its seat if this host held it: before an admin resets its profile, which they
-    /// must not outlive. The reset leaves its cornerstones, so a save of one still waits, with the
-    /// seat. Returns whether there were any.
+    /// the cooldowns its player left with, and gives back its seat if this host held it: before an
+    /// admin resets its profile, which they must not outlive. The reset leaves its cornerstones, so
+    /// a save of one still waits, with the seat. Returns whether there were any changes.
     pub(crate) fn discard_unsaved(&mut self, account: AccountId) -> bool {
         let items = self.registry.discard_unsaved_items(account);
         let classes: Vec<u32> = self.pending_classes(account).collect();
@@ -95,6 +95,7 @@ impl WorldHost {
             self.progress_due.remove(&(account, *class));
         }
         let quests = self.quests_due.remove(&account).is_some();
+        self.registry.forget_cooldowns(account);
         self.release_seats();
         items || !classes.is_empty() || quests
     }

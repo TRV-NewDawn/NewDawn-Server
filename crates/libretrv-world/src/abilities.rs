@@ -649,7 +649,7 @@ pub struct Interaction {
     /// The queue, oldest first.
     queue: VecDeque<Queued>,
     /// When the owner's cooldowns last ticked; `None` before the first tick.
-    ticked: Option<Instant>,
+    pub(crate) ticked: Option<Instant>,
     /// The items of the self-casts the engine began on the owner since its class was set that an
     /// effect the owner holds comes from, whose effects a class switch ends.
     items: BTreeSet<u64>,

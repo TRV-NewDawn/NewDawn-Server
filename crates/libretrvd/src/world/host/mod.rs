@@ -689,6 +689,9 @@ pub(crate) struct HostRecipe {
     /// The Loot Collector's records, shared by every host
     /// ([`libretrv_world::Registry::share_logs`]).
     pub(crate) logs: libretrv_world::deconstruct::SharedLogs,
+    /// What the players that left a world wait for, shared by every host
+    /// ([`libretrv_world::Registry::share_cooldowns`]).
+    pub(crate) cooldowns: libretrv_world::cooldowns::SharedCooldowns,
     /// The worlds trvd serves, which `crate::world::WorldManager` keeps
     /// ([`libretrv_world::Registry::share_served`]).
     pub(crate) served: libretrv_world::ServedWorlds,
@@ -760,6 +763,7 @@ impl HostRecipe {
         host.set_club_news(self.club_news.clone());
         host.set_shouts(self.shouts.clone());
         host.registry.share_logs(self.logs.clone());
+        host.registry.share_cooldowns(self.cooldowns.clone());
         host.registry.share_served(self.served.clone());
         host.set_schedule(Arc::clone(&self.schedule));
         host.share_challenge_override(Arc::clone(&self.challenge_override));
@@ -2805,6 +2809,9 @@ impl WorldHost {
         direct.extend(log.into_iter().map(Direct::Message));
         let baited = self.resume_bait(store, join.session, now);
         direct.extend(self.route(baited, Some(join.session)));
+        // The cooldowns it left its last world with, once all it wears is on.
+        let cooling = self.registry.resume_cooldowns(join.session, now);
+        direct.extend(self.route(cooling, Some(join.session)));
         let velocities = self.velocities_for(join.session, join.world);
         direct.extend(velocities.into_iter().map(Direct::Message));
         // The tombstones of the dead among them, which it may revive.
@@ -4740,12 +4747,13 @@ impl WorldHost {
 
     /// The client of `session` has loaded its world (its first `MovementUpdate`,
     /// `crate::sessions::Session::set_loaded`): mobs may fight its player from now on
-    /// (`libretrv_world::Registry::client_loaded`), and its objectives of the world's kind move
-    /// (`golden_thread`).
+    /// (`libretrv_world::Registry::client_loaded`), it is told what its cooldowns have left, and
+    /// its objectives of the world's kind move (`golden_thread`).
     pub(crate) fn client_loaded(&mut self, store: &mut Store, session: SessionId) {
         match self.registry.client_loaded(session) {
             Ok(true) => {
                 debug!(session = %session, "the player is in play: its client has loaded");
+                self.route(self.registry.cooldowns_left(session), None);
                 self.minigame_joined(session);
                 self.pvp_joined(session);
                 self.show_pvp_queued(session);

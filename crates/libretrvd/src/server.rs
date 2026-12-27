@@ -1767,6 +1767,7 @@ impl ServerBuilder {
             club_news,
             shouts,
             logs: libretrv_world::deconstruct::SharedLogs::default(),
+            cooldowns: libretrv_world::cooldowns::SharedCooldowns::default(),
             served: served.clone(),
             clubs: Arc::clone(&clubs),
             club_posts,

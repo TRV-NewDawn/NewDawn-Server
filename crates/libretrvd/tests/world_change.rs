@@ -1090,6 +1090,153 @@ async fn atlas_drowned_world_round_trip() {
     player.close().await;
 }
 
+/// The placeholder content whose first ability on a new player's bar, `path`, is a self-cast the
+/// engine runs, free, with a cooldown of 60 s.
+fn cooling_content(path: &str) -> Arc<libretrv_world::WorldContent> {
+    use libretrv_content::tables::{AbilityUse, AbilityUses, SELF_CAST_USE, SelfCast, UseKind};
+    let cast = AbilityUse {
+        path: path.to_owned(),
+        components: vec![SELF_CAST_USE],
+        kind: UseKind::SelfCast(SelfCast {
+            state: "shield".into(),
+            effects: Vec::new(),
+            cooldown: 60.0,
+            cooldown_vfx: String::new(),
+            cooldown_sound: String::new(),
+            cost: 0,
+            field_8: true,
+            deferred: false,
+            consumes: false,
+            field_11: false,
+            weapon_check: false,
+            field_16: false,
+            toggle: false,
+            toggle_wait: 0.0,
+            field_19: f64::MIN,
+            field_20: true,
+            charges: 1,
+        }),
+        ..AbilityUse::default()
+    };
+    let mut content = Arc::unwrap_or_clone(libretrvd::world::tables::placeholder());
+    content.abilities = AbilityUses::from_uses([cast])
+        .with_class("adventurer", [path])
+        .with_readiness(&content.prefabs);
+    Arc::new(content)
+}
+
+/// The id of the item at `path` that `value` holds, however deep.
+fn item_id(value: &libretrv_entity::Val, path: &str) -> Option<i64> {
+    use libretrv_entity::Val;
+    match value {
+        Val::Prefab { path: held, id, .. } => (held == path).then_some(*id),
+        Val::Obj(object) => item_id(object.get(0, 0)?, path),
+        Val::List(items) => items.iter().find_map(|item| item_id(item, path)),
+        _ => None,
+    }
+}
+
+/// The time left and the charges of `path`'s cooldown as each message after the own entity's of
+/// the last world entry tells it whole.
+fn cooldown_told(tap: &Tap, own: u64, path: &str) -> Vec<(f64, i64)> {
+    use libretrv_entity::{Change, UpdateView, Val};
+    let entry = entry_messages(tap, wire::WorldLocalPlayerLoaded::TYPE_ID);
+    let changes = entry.iter().filter_map(|message| {
+        let update = wire::WorldEntityUpdate::from_raw(message).ok()?;
+        (update.entity_or_container_id == own.cast_signed()).then_some(())?;
+        let view = UpdateView::parse(message.field(1)?.value.as_bytes()?).ok()?;
+        view.component(0x112)?.named_patch(0, 2)
+    });
+    let changes = changes.flat_map(|patch| patch.entries);
+    let told = changes.filter_map(|(key, change)| match change {
+        Change::Replace(Val::Obj(entry)) if key == path => {
+            match (entry.get(0, 2), entry.get(0, 5), entry.get(0, 6)) {
+                (Some(Val::F64(60.0)), Some(Val::F64(left)), Some(Val::Int(charges))) => {
+                    Some((*left, *charges))
+                }
+                other => panic!("{other:?}"),
+            }
+        }
+        _ => None,
+    });
+    told.collect()
+}
+
+/// An ability's cooldown goes on in the next world, on a thread of its own, and after a new login,
+/// a clean one or one after a crash: each entry tells it whole behind the own entity, less the
+/// time since its begin.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn cooldown_goes_along() {
+    let path = "abilities/zqsynthetic/adventurer/basic";
+    let harness = Harness::start_with(Options {
+        world_content: Some(cooling_content(path)),
+        ..Options::default()
+    })
+    .await;
+    let tap = Tap::start(&harness, untouched()).await;
+    let glyph = 900_000_000_000_829;
+    harness.allow_and_skip(glyph, "Hurried").await;
+    let mut player = login_with(tap.as_addr(), client_config(glyph)).await;
+    loaded(&mut player).await;
+    let own = player.own_entity_id().unwrap();
+    assert_eq!(cooldown_told(&tap, own, path), []);
+    let entry = entry_messages(&tap, wire::WorldLocalPlayerLoaded::TYPE_ID);
+    let entity = entry[0]
+        .field(2)
+        .unwrap()
+        .value
+        .as_bytes()
+        .unwrap()
+        .to_vec();
+    let entity = libretrv_entity::EntityView::parse(&entity).unwrap();
+    let bar = entity.component(0x194).unwrap().field(0).unwrap();
+    let ability = item_id(&bar, path).expect("the ability on the bar");
+    let begun = std::time::Instant::now();
+    player.begin_interaction(ability, 1, path).await.unwrap();
+    support::e2e::wait_for_record(&tap, "the cooldown's start", |_| {
+        cooldown_told(&tap, own, path) == [(60.0, 0)]
+    })
+    .await;
+    let seen = std::time::Instant::now();
+    // The time told lies between what was left as the player `left` its world and what is now.
+    let goes_on = |player: &Session, left: std::time::Instant| {
+        let own = player.own_entity_id().unwrap();
+        let told = cooldown_told(&tap, own, path);
+        let least = 60.0 - begun.elapsed().as_secs_f64();
+        let most = 60.0 - left.duration_since(seen).as_secs_f64();
+        assert!(
+            matches!(told[..], [(told, 0)] if (least..=most).contains(&told)),
+            "{told:?} of {least} to {most}"
+        );
+    };
+
+    let left = std::time::Instant::now();
+    player
+        .join_atlas(item(ZoneLevel::NOVICE), 0, false)
+        .await
+        .unwrap();
+    follow_change(&mut player, 10, 12, "adventureportal_zonelevel_0").await;
+    goes_on(&player, left);
+    let left = std::time::Instant::now();
+    player.request_hub().await.unwrap();
+    follow_change(&mut player, 12, 10, "").await;
+    goes_on(&player, left);
+    // After a crash, then after a logout.
+    for crash in [true, false] {
+        let left = std::time::Instant::now();
+        if crash {
+            player.abandon().await;
+        } else {
+            player.close().await;
+        }
+        harness.wait_for_sessions(0).await;
+        player = login_with(tap.as_addr(), client_config(glyph)).await;
+        loaded(&mut player).await;
+        goes_on(&player, left);
+    }
+    player.close().await;
+}
+
 /// The Cursed Skylands: atlas id -29 from the hub takes a player to a level-8 Skylands with the
 /// transfer form and NM_WORLD_INFO f6 8. Its entry tells its services in the file's order (the 27
 /// of the Drowned World's, `libretrv_world`'s test). The recall goes home by the hub form.

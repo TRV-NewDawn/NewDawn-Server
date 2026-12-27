@@ -1,9 +1,16 @@
-//! A player's ability cooldowns.
+//! A player's ability cooldowns, which go on from world to world ([`SharedCooldowns`]).
 
 use std::collections::BTreeMap;
-use std::time::Duration;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
-use crate::events::{EntityId, WorldEvent};
+use libretrv_content::tables::prefab_key;
+use libretrv_store::AccountId;
+
+use crate::events::{EntityId, Outgoing, SessionId, WorldEvent};
+use crate::instance::Player;
+use crate::registry::Registry;
+use crate::stats::COOLDOWN_SPEED;
 
 /// The component whose `CooldownComplete` tells a cooled ability, a creature's that holds it
 /// (`FUN_14065c810`): a walker's, a Titan's.
@@ -266,6 +273,15 @@ impl Cooldowns {
             .map_or(0.0, |entry| entry.remaining.max(0.0))
     }
 
+    /// How much of its duration the running cooldown of the prefab `key` has behind it, nothing
+    /// without one.
+    pub(crate) fn run_for(&self, key: &str) -> Duration {
+        let running = (self.entries.iter()).find(|(path, _)| prefab_key(path) == key);
+        let ran = running.map(|(_, entry)| entry.duration - entry.remaining);
+        ran.and_then(|ran| Duration::try_from_secs_f64(ran).ok())
+            .unwrap_or_default()
+    }
+
     /// `dt` has passed with stat 18 CooldownSpeed at `cooldown_speed` (`FUN_14065ce70`,
     /// module docs): the entries that came back to their maximum charges, now erased, in path
     /// order.
@@ -291,6 +307,47 @@ impl Cooldowns {
         });
         self.watch_completed(&completed);
         completed
+    }
+
+    /// `away` has passed in no world at `cooldown_speed`: as if ticked all along, with nobody told
+    /// of what ended.
+    fn pass(&mut self, away: Duration, cooldown_speed: f32) {
+        let rate = f64::from(cooldown_speed * SPEED_SCALE);
+        let away = away.as_secs_f64();
+        self.entries.retain(|_, entry| {
+            let lowered = if entry.no_reduction {
+                away
+            } else {
+                away * rate
+            };
+            entry.remaining = entry.remaining.max(0.0) - lowered;
+            if entry.remaining > 0.0 {
+                return true;
+            }
+            // Its end now, and one more for each whole duration since.
+            let ends = 1.0 + (-entry.remaining / entry.duration).floor();
+            entry.charges = entry.charges.saturating_add(ends as i32);
+            entry.remaining += ends * entry.duration;
+            entry.charges < entry.maximum
+        });
+    }
+
+    /// Goes on with the entries of `kept`, each in place of one of its path: what its owner is
+    /// told, in path order.
+    fn resume(&mut self, kept: Self) -> Vec<Started> {
+        let mut told = Vec::new();
+        for (path, cooldown) in kept.entries {
+            self.entries.insert(path.clone(), cooldown.clone());
+            if !self.ready(&path) {
+                self.watched.push(Watched::Started(path.clone()));
+            }
+            told.push(Started {
+                path,
+                cooldown,
+                made: true,
+            });
+        }
+        told
     }
 
     /// Changes `path`'s running cooldown (`FUN_1406f78e0`): what remains after
@@ -387,6 +444,122 @@ impl Cooldowns {
             entry.vfx.clear();
             entry.sound.clear();
         }
+    }
+}
+
+/// What a player that left its world waits for.
+#[derive(Clone, Debug)]
+struct Kept {
+    cooldowns: Cooldowns,
+    /// Its stat 18 as it left.
+    speed: f32,
+    /// When its Depths' catch procs may fire again ([`crate::angler`]).
+    catches: BTreeMap<String, Instant>,
+    /// When the cooldowns stood as they do here.
+    at: Instant,
+}
+
+impl Kept {
+    /// Brings it up to `now`; whether anything is left to wait for.
+    fn pass(&mut self, now: Instant) -> bool {
+        let away = now.saturating_duration_since(self.at);
+        self.cooldowns.pass(away, self.speed);
+        self.catches.retain(|_, until| now < *until);
+        self.at = self.at.max(now);
+        !self.cooldowns.is_empty() || !self.catches.is_empty()
+    }
+}
+
+/// What the players that left a world wait for, by account, shared by trvd's registries, one a
+/// world: a cooldown goes on in the next world and after a new login, less the time in between.
+/// Kept while trvd runs. Cheap to clone: the clones share it.
+#[derive(Clone, Debug, Default)]
+pub struct SharedCooldowns(Arc<Mutex<BTreeMap<AccountId, Kept>>>);
+
+impl SharedCooldowns {
+    fn lock(&self) -> std::sync::MutexGuard<'_, BTreeMap<AccountId, Kept>> {
+        self.0
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+}
+
+impl Registry {
+    /// Keeps the cooldowns of the players that leave in `cooldowns`, shared with trvd's other
+    /// registries (one a world).
+    pub fn share_cooldowns(&mut self, cooldowns: SharedCooldowns) {
+        self.cooldowns = cooldowns;
+    }
+
+    /// Keeps what `player`, just out of its world, waits for, in place of what was kept of it. The
+    /// throw of a conveyance form isn't: the form ended with the ride, and its throw's cooldown
+    /// with the form ([`Registry::finish_cooldown`]).
+    pub(crate) fn keep_cooldowns(&self, player: &Player) {
+        let now = Instant::now();
+        let forms = &self.content().forms;
+        let mut cooldowns = player.cooldowns().clone();
+        cooldowns.entries.retain(|path, _| !forms.has_throw(path));
+        let kept = Kept {
+            cooldowns,
+            speed: player.stats.value(COOLDOWN_SPEED),
+            catches: player.angler_cooling.clone(),
+            at: player.interaction().ticked.unwrap_or(now),
+        };
+        let mut all = self.cooldowns.lock();
+        all.insert(player.account, kept);
+        all.retain(|_, kept| kept.pass(now));
+    }
+
+    /// At `now`, the join of `session`'s player: what it waited for as it left its last world goes
+    /// on, and its owner is told each cooldown whole. After its wear ([`Registry::entry_wear`]),
+    /// whose effects a cooldown of their own would hold back.
+    pub fn resume_cooldowns(&mut self, session: SessionId, now: Instant) -> Vec<Outgoing> {
+        let Some(account) = self.player(session).map(|player| player.account) else {
+            return Vec::new();
+        };
+        let kept = self.cooldowns.lock().get(&account).cloned();
+        let Some(mut kept) = kept else {
+            return Vec::new();
+        };
+        if !kept.pass(now) {
+            return Vec::new();
+        }
+        let Some(player) = self.player_mut(session) else {
+            return Vec::new();
+        };
+        player.angler_cooling = kept.catches;
+        player.interaction_mut().ticked = Some(now);
+        let entity = player.entity;
+        let started = player.cooldowns_mut().resume(kept.cooldowns);
+        (started.into_iter())
+            .map(|started| Outgoing::new(session, started.told(entity)))
+            .collect()
+    }
+
+    /// Tells `session`'s player what its running cooldowns have left, once its client has loaded its
+    /// world: it may count nothing while it shows its loading screen (OpenTRV doesn't).
+    #[must_use]
+    pub fn cooldowns_left(&self, session: SessionId) -> Vec<Outgoing> {
+        let Some(player) = self.player(session) else {
+            return Vec::new();
+        };
+        let running = (player.cooldowns().iter()).filter(|(_, entry)| entry.remaining > 0.0);
+        let told = running.map(|(path, entry)| {
+            let event = WorldEvent::CooldownChanged {
+                player: player.entity,
+                path: path.to_owned(),
+                remaining: entry.remaining,
+                charges: Some(entry.charges),
+            };
+            Outgoing::new(session, event)
+        });
+        told.collect()
+    }
+
+    /// Forgets what `account`'s player waited for as it left its last world: an admin sets the
+    /// account back.
+    pub fn forget_cooldowns(&mut self, account: AccountId) {
+        self.cooldowns.lock().remove(&account);
     }
 }
 

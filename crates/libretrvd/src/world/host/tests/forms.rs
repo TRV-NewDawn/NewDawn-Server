@@ -678,6 +678,20 @@ fn form_throw_cools_60_s() {
     assert_eq!(shots, expected);
 }
 
+/// The throw's cooldown goes with the form at a world change, as at the form's end.
+#[test]
+fn form_throw_cooldown_stays_behind() {
+    let mut kit = mounted();
+    assert_eq!(
+        cooldowns_started(&kit.told, 41),
+        [(prefab_key(THROW), 60.0)]
+    );
+    let f = &mut kit.f;
+    let alice = f.host.members[&SessionId(1)].account;
+    f.host.leave(&mut f.store, SessionId(1));
+    assert_eq!(cooldowns_started(&f.join(1, alice, 43).1, 43), []);
+}
+
 /// The bullet as Alice and Bob are told of it (item a). Her client predicted nothing (the row's
 /// f12 false). So her copy leaves out fields 6 and 7, her client builds it as anyone's, and the
 /// throw draws nothing. Bob's names her as any player's bullet does.
