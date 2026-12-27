@@ -9,7 +9,7 @@ use serde_json::Value;
 use ureq::Agent;
 use zeroize::Zeroizing;
 
-use crate::config::{ConfigError, TroveConfig, secret};
+use crate::config::{ConfigError, Snowflake, TroveConfig, secret};
 use crate::{http, lock};
 
 /// How long a public answer is given again: all of Discord shares the bot's 60 requests a minute.
@@ -145,6 +145,16 @@ impl Trove {
         let after = after.map_or_else(String::new, |after| format!("?after={after}"));
         let path = format!("/api/v1/app/events{after}");
         self.ask("GET", &path, Some(&self.basic()), None)
+    }
+
+    /// The player who connected the Discord account `user` on the server's account page.
+    pub(crate) fn connected(&self, user: Snowflake) -> Result<Option<i64>, TroveError> {
+        let path = format!("/api/v1/app/discord?user={user}");
+        match self.ask("GET", &path, Some(&self.basic()), None) {
+            Ok(player) => Ok(player["id"].as_i64()),
+            Err(TroveError::Missing | TroveError::Off | TroveError::Refused(_)) => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 
     /// Starts a sign-in for `scopes`, which the player goes on with in its browser.

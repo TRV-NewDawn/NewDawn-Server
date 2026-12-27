@@ -382,7 +382,11 @@ impl Commands {
 
     fn player(&self, user: Snowflake, name: &str) -> Result<Reply, TroveError> {
         let path = if name.is_empty() {
-            let Some(account) = self.links.account_of(user) else {
+            let linked = match self.links.account_of(user) {
+                Some(account) => Some(account),
+                None => self.trove.connected(user)?,
+            };
+            let Some(account) = linked else {
                 return Ok("Give a player's name, or link your own player with /link.".into());
             };
             format!("players/by-id/{account}")

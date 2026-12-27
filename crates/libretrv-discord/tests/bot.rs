@@ -1589,3 +1589,22 @@ fn one_who_takes_the_server_apart_loses_the_staffs_roles() {
     let told = discord.got("POST /channels/50/messages").len();
     assert_eq!(told, 4);
 }
+
+#[test]
+fn a_player_connected_on_the_website_needs_no_link() {
+    let discord = StandIn::start(nothing);
+    let trove = StandIn::start(|asked| match asked.line.as_str() {
+        "GET /api/v1/app/discord?user=77" => (200, json!({"id": 5})),
+        "GET /api/v1/players/by-id/5" => (200, player()),
+        _ => (404, json!({"error": "not_found"})),
+    });
+    let bot = bot(&discord, &trove, json!({}));
+    let said = reads(&typed(&discord, &bot, "player", None).json());
+    assert!(said.contains("Mastery **250**"), "{said}");
+    let asked = &trove.got("GET /api/v1/app/discord")[0];
+    assert!(asked.headers["authorization"].starts_with("Basic "));
+
+    trove.answer_with(|_| (403, json!({"error": "forbidden"})));
+    let said = reads(&typed(&discord, &bot, "player", None).json());
+    assert!(said.contains("link your own player with /link"), "{said}");
+}

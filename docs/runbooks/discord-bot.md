@@ -13,6 +13,9 @@ trvd's database, admin socket or files.
 | `/status` | Whether the server's parts work, and how many play |
 | `/link`, `/unlink` | Links your Discord account to your player, or ends that |
 
+A player who connected their Discord account on the website (`discord_connect`, see [players](players.md)) needs no `/link`
+for `/player`, when `api.feed.app` in `trvd.yaml` is this bot's app.
+
 It suggests names while one types, and long answers have buttons for the next page.
 
 It can also [guard the Discord server](#the-guard) against spammers and raids, and has [commands for its
