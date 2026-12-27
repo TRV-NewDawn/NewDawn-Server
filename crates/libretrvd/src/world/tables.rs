@@ -289,16 +289,20 @@ mod tests {
         for item in tables.items() {
             assert!(content.items.get(item).is_some(), "{item}");
         }
+        let mut missing = Vec::new();
         let mut trophies = 0;
         for (_, mob) in content.data.roster() {
             let tags = content.prefabs.get(&mob.prefab).map(|prefab| &prefab.tags);
             for tag in tags.into_iter().flatten() {
                 if tag.to_ascii_lowercase().contains("trophy") {
-                    assert!(!tables.rolls(tag).is_empty(), "{}: {tag}", mob.prefab);
+                    if tables.rolls(tag).is_empty() {
+                        missing.push(format!("{}: {tag}", mob.prefab));
+                    }
                     trophies += 1;
                 }
             }
         }
+        assert!(missing.is_empty(), "{missing:?}");
         assert!(trophies > 100, "{trophies}");
     }
 

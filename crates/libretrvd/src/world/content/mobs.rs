@@ -2157,6 +2157,14 @@ mod tests {
         let minions = content.prefabs.reach_mob(titans.iter().copied()).borne;
         let titans: Vec<&str> = (titans.into_iter())
             .chain(minions.iter().map(|minion| minion.path.as_str()))
+            // The five-star dungeons' bosses have bodies and reaches of their own too.
+            .chain([
+                "npc/giantlands/lobster_giantlands",
+                "npc/giantlands/luna_stars",
+                "npc/giantlands/dream_monster_ultra",
+                "npc/giantlands/dream_monster_ultrafrost",
+                "npc/giantlands/dream_monster_ultrafire",
+            ])
             .collect();
         // The seven prefabs hold 16 empty slots {f0 a null pointer, f1 an int}, 47 floats, a name
         // and an attack list, and no state machine. Counts only.

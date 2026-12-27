@@ -191,6 +191,16 @@ phoenixmote: [{chance: 10, items: {item/crafting/solarion_phoenixmote: [1, 1]}}]
 phoenixmote_boss:
   - {chance: 25, items: {item/crafting/solarion_phoenixmote: [1, 1]}}
   - {chance: 50, items: {item/dragon/egg/dragon_stainedglass_fragment_notrade: [1, 1]}}
+# All five share this trophy tag, so each leaves any of their trophies, at a Titan's 5 %.
+giantlandstrophy_boss:
+  - chance: 5
+    one: true
+    items:
+      placeable/deco/trophy_boss_lobster_giantlands: [1, 1]
+      placeable/deco/giantlands/deco_trophy_giantlands_luna_stars: [1, 1]
+      placeable/deco/giantlands/deco_trophy_giantlands_dream_monster_ultra: [1, 1]
+      placeable/deco/giantlands/deco_trophy_giantlands_dream_monster_ultrafrost: [1, 1]
+      placeable/deco/giantlands/deco_trophy_giantlands_dream_monster_ultrafire: [1, 1]
 empowered_ashen_loot_tag: [{items: {item/dragon/egg/dragonserpent_ashen_fragment_notrade: [1, 1]}}]
 empowered_irradiant_loot_tag: [{items: {item/dragon/egg/dragon_sunseeker_fragment_notrade: [1, 1]}}]
 giantlandstrophy_empowered_hellbugashen: [{chance: 5, items: {placeable/deco/giantlands/deco_trophy_giantlands_emp_hellbug_ashen: [1, 1]}}]

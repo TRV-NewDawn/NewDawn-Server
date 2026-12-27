@@ -74,7 +74,11 @@ fn mob_named(name: &str) -> &'static Mob {
 /// comes 0x0C with the mobs' team alone.
 fn check_birth(birth: &Birth, mob: &Mob, slot: &str) {
     let view = UpdateView::parse(&birth.overrides).expect("the birth reads");
-    let components: Vec<u64> = view.wires().collect();
+    let mut components: Vec<u64> = view.wires().collect();
+    // A mob on the world's health bar says so last, in the component of its own.
+    if components.last() == Some(&0) {
+        components.pop();
+    }
     if let Some(team) = view.component(wires::TEAM) {
         assert_eq!(components, [&BIRTH_COMPONENTS[..], &[wires::TEAM]].concat());
         assert_eq!(
