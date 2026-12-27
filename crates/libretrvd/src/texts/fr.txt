@@ -193,7 +193,7 @@ changed = Votre adresse e-mail ou votre mot de passe a changé ; recommencez.
 
 [first]
 launcher = <a href="{at}">Téléchargez le launcher</a> et ouvrez-le.
-kit = Lancez TRV depuis le kit de lancement LibreTRV que votre administrateur vous a donné.
+kit = Lancez TRV depuis le kit de lancement New Dawn que votre administrateur vous a donné.
 new_login = Saisissez un nouvel identifiant (de 3 à 24 lettres, chiffres, _ - .) et un mot de passe (8 caractères ou plus, pas facile à deviner) dans la fenêtre de connexion du jeu.
 title = Votre première connexion au jeu
 type_name = Saisissez le nom que vous voulez en jeu dans la fenêtre qui s'ouvre.
@@ -275,9 +275,9 @@ all_out = Tout le monde est déconnecté et ses changements sont annulés. Chois
 out_already = C'est déjà déconnecté.
 skips = {browser}, dispensé du code 2FA
 game_window = la fenêtre de connexion du jeu
-launcher = le LibreTRV Launcher
-account_in_launcher = la page du compte dans le LibreTRV Launcher
-kept_launcher = le LibreTRV Launcher, qui reste connecté
+launcher = le New Dawn Launcher
+account_in_launcher = la page du compte dans le New Dawn Launcher
+kept_launcher = le New Dawn Launcher, qui reste connecté
 the_game = le jeu
 a_browser = un navigateur
 a_browser_on = un navigateur sous {system}

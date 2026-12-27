@@ -251,6 +251,12 @@ fn asset(path: &str) -> Option<(&'static str, &'static [u8])> {
     if path == "/icon.png" {
         return Some(("image/png", include_bytes!("../assets/icon.png")));
     }
+    if path == "/icon-180.png" {
+        return Some(("image/png", include_bytes!("../assets/icon-180.png")));
+    }
+    if let Some(font) = libretrv_admin::brand::font(path) {
+        return Some(("font/woff2", font));
+    }
     let (_, text) = SCRIPTS.iter().find(|(name, _)| *name == path)?;
     Some(("text/javascript; charset=utf-8", text.as_bytes()))
 }
@@ -493,7 +499,16 @@ mod tests {
             .chain(SCRIPTS)
         {
             // The name of SVG's namespace, which nothing loads.
-            let text = text.replace("'http://www.w3.org/2000/svg'", "");
+            let mut text = text.replace("'http://www.w3.org/2000/svg'", "");
+            // The page's own fonts and icon, which it serves itself.
+            for own in ["/font/", "/icon-180.png"] {
+                let from = format!("url(\"{own}");
+                while let Some(at) = text.find(&from) {
+                    let path = text[at + 5..].split('"').next().unwrap().to_owned();
+                    assert!(asset(&path).is_some(), "{name} loads {path}");
+                    text = text.replace(&format!("url(\"{path}\")"), "");
+                }
+            }
             for needle in ["http:", "https:", "//cdn", "@import", "url("] {
                 assert!(!text.contains(needle), "{name} holds {needle}");
             }

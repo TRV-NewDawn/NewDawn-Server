@@ -142,6 +142,12 @@ DEALINGS IN THE SOFTWARE.
 `crates/libretrv-discord/assets/OpenSans-Bold.ttf`, version 1.10. Digitized data copyright 2010-2011, Google Corporation.
 Licensed under the Apache License, Version 2.0, http://www.apache.org/licenses/LICENSE-2.0. Not changed.
 
+## Chakra Petch and Barlow
+
+`crates/libretrv-admin/assets/*.woff2`, the Latin letters of Chakra Petch Bold, Barlow Regular and Barlow SemiBold. Copyright
+2018 The Chakra Petch Project Authors and 2017 The Barlow Project Authors. Licensed under the SIL Open Font License 1.1, in
+`chakrapetch-OFL.txt` and `barlow-OFL.txt` beside them. Cut down to Latin letters and packed as WOFF2.
+
 ## Knowledge only (no code copied)
 
 - NepoOwen/rose-launcher (P2, MIT), commit `569c98d6db08f8aa3d247ae2759e885766f68796`: launcher hand-off.

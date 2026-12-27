@@ -193,7 +193,7 @@ changed = Your email address or password changed; start again.
 
 [first]
 launcher = <a href="{at}">Download the launcher</a> and open it.
-kit = Start TRV from the LibreTRV launch kit your admin gave you.
+kit = Start TRV from the New Dawn launch kit your admin gave you.
 new_login = Type a new login name (3 to 24 letters, digits, _ - .) and password (8 or more characters, not an easily guessed one) in the game's login window.
 title = Your first login in the game
 type_name = Type the name you want in game in the box that opens.
@@ -275,9 +275,9 @@ all_out = Everyone is signed out and what they changed is undone. Set a new pass
 out_already = That is signed out already.
 skips = {browser}, which skips the 2FA code
 game_window = the game's login window
-launcher = the LibreTRV Launcher
-account_in_launcher = the account page in the LibreTRV Launcher
-kept_launcher = the LibreTRV Launcher, which stays signed in
+launcher = the New Dawn Launcher
+account_in_launcher = the account page in the New Dawn Launcher
+kept_launcher = the New Dawn Launcher, which stays signed in
 the_game = the game
 a_browser = a browser
 a_browser_on = a browser on {system}

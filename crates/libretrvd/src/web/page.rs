@@ -38,28 +38,28 @@ pub(crate) use crate::texts::{escape, number as grouped};
 use crate::two_factor::{Method, SettingUp, secret_text};
 
 /// The policy of the page: inline style, forms to this server, nothing else.
-const PAGE_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; \
+const PAGE_POLICY: &str = "default-src 'none'; font-src 'self'; style-src 'unsafe-inline'; img-src 'self'; form-action 'self'; \
      base-uri 'none'; frame-ancestors 'none'";
 
 /// The policy of the front page, whose picture may be anywhere.
-const LANDING_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; \
+const LANDING_POLICY: &str = "default-src 'none'; font-src 'self'; style-src 'unsafe-inline'; img-src 'self' https:; \
      form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// The same with the script that keeps the community goals current.
-const LANDING_GOALS_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self' https:; \
+const LANDING_GOALS_POLICY: &str = "default-src 'none'; font-src 'self'; style-src 'unsafe-inline'; img-src 'self' https:; \
      script-src 'self'; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// The policy of the sign-up form, whose script asks whether a name is free, and of the API's page while it can
 /// send requests.
-pub(super) const JOIN_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; \
+pub(super) const JOIN_POLICY: &str = "default-src 'none'; font-src 'self'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; \
      connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// The policy of the page that a mailed link opens, whose script posts the link's key.
-pub(super) const LINK_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; \
+pub(super) const LINK_POLICY: &str = "default-src 'none'; font-src 'self'; style-src 'unsafe-inline'; img-src 'self'; script-src 'self'; \
      form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
 /// The policy of a form with the human check: its script and frame come from Cloudflare.
-const CAPTCHA_POLICY: &str = "default-src 'none'; style-src 'unsafe-inline'; img-src 'self'; \
+const CAPTCHA_POLICY: &str = "default-src 'none'; font-src 'self'; style-src 'unsafe-inline'; img-src 'self'; \
      script-src 'self' https://challenges.cloudflare.com; connect-src 'self'; frame-src https://challenges.cloudflare.com; \
      form-action 'self'; base-uri 'none'; frame-ancestors 'none'";
 
@@ -372,12 +372,8 @@ pub(super) fn landing_page(view: &Landing) -> Response {
     let picture = usize::try_from(view.today)
         .ok()
         .and_then(|day| pictures.get(day.checked_rem(pictures.len())?))
-        .map(|at| {
-            format!(
-                "<img class=\"art\" src=\"{}\" alt=\"\">",
-                escape(at.as_str())
-            )
-        });
+        .map_or_else(|| "/banner.png".into(), |at| escape(at.as_str()));
+    let picture = format!("<img class=\"art\" src=\"{picture}\" alt=\"\">");
     let join = if ups.new_here() {
         format!(
             "<a class=\"button\" href=\"/join\">{t_create_an_account}</a>",
@@ -486,7 +482,7 @@ pub(super) fn landing_page(view: &Landing) -> Response {
 <dt>{t_official}</dt><dd>{t_official_answer}</dd></dl></section></main>\
 <footer>{}{}{}</footer></body></html>\n",
         include_str!("page.css"),
-        picture.unwrap_or_default(),
+        picture,
         download.unwrap_or_default(),
         site_notice(ups),
         view.open,

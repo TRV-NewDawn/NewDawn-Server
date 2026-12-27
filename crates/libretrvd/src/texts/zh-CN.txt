@@ -193,7 +193,7 @@ changed = 你的邮箱地址或密码已更改，请重新开始。
 
 [first]
 launcher = <a href="{at}">下载启动器</a>并打开。
-kit = 用管理员给你的 LibreTRV 启动包启动 TRV。
+kit = 用管理员给你的 New Dawn 启动包启动 TRV。
 new_login = 在游戏的登录窗口里输入新的登录名（3 到 24 个英文字母、数字、_ - .）和密码（至少 8 个字符，且不容易猜到）。
 title = 第一次登录游戏
 type_name = 在打开的框里输入你想在游戏里用的名称。
@@ -275,9 +275,9 @@ all_out = 所有人都已退出，他们更改的内容已还原。请现在设�
 out_already = 那里已经退出登录了。
 skips = {browser}，无需双重验证码
 game_window = 游戏的登录窗口
-launcher = LibreTRV Launcher
-account_in_launcher = LibreTRV Launcher 里的账号页面
-kept_launcher = 保持登录的 LibreTRV Launcher
+launcher = New Dawn Launcher
+account_in_launcher = New Dawn Launcher 里的账号页面
+kept_launcher = 保持登录的 New Dawn Launcher
 the_game = 游戏
 a_browser = 浏览器
 a_browser_on = {system} 上的浏览器
