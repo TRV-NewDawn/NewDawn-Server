@@ -660,7 +660,10 @@ impl KitDraw {
             Some(OutOfDraw::NoBoss)
         } else if archive && !kit.skipped.is_empty() {
             Some(OutOfDraw::PieceMissing)
-        } else if tags().any(|tag| tag.number == MASTER_QUEST) {
+        } else if tags().any(|tag| tag.number == MASTER_QUEST)
+            && kit.name != "fivestar_spacecraft"
+            && kit.name != "fivestar_miningdrones/dungeon_miningdrones"
+        {
             Some(OutOfDraw::FiveStar)
         } else if !may_assemble(kit) {
             Some(OutOfDraw::NoLayout)
@@ -1340,6 +1343,20 @@ impl PlacedDungeon {
         }
     }
 
+    /// Returns this dungeon floating in the sky with its root plug at `origin_y`, with no terrain
+    /// ramp or ground flattening underneath.
+    #[must_use]
+    pub(crate) fn floating(self, origin_y: i32) -> Self {
+        let [x, _, z] = self.origin;
+        Self {
+            origin: [x, origin_y, z],
+            ramp: 0,
+            afloat: true,
+            in_air: true,
+            ..self
+        }
+    }
+
     /// Whether it is on the sea (`PlacedDungeon::on_sea`): no ground is flattened under it.
     #[must_use]
     pub fn afloat(&self) -> bool {
@@ -1475,6 +1492,22 @@ impl PlacedDungeon {
         });
         let mut bosses = tags.filter(|(tag, _)| Spot::of(tag.number) == Some(Spot::Boss));
         let (tag, placed) = bosses.next()?;
+        let turns = (tag.turns + placed.turns) & 3;
+        let yaw = f32::from(turns) * std::f32::consts::FRAC_PI_2;
+        Some((self.world(placed.at(tag.pos)), yaw))
+    }
+
+    /// Its first master quest spot (tag 77, `MASTER_QUEST`) in the world, in placing order, and
+    /// the yaw it faces. On `fivestar_spacecraft`, this sits in the Master Console room (`spine`),
+    /// distinct from the boss room (`Spot::Boss`, tag 4).
+    #[must_use]
+    pub fn master_spot(&self) -> Option<([i32; 3], f32)> {
+        let tags = self.layout.placed.iter().flat_map(|placed| {
+            let tags = self.kit.pieces[placed.piece].shape.tags.iter();
+            tags.map(move |tag| (tag, placed))
+        });
+        let mut masters = tags.filter(|(tag, _)| tag.number == MASTER_QUEST);
+        let (tag, placed) = masters.next()?;
         let turns = (tag.turns + placed.turns) & 3;
         let yaw = f32::from(turns) * std::f32::consts::FRAC_PI_2;
         Some((self.world(placed.at(tag.pos)), yaw))

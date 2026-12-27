@@ -202,6 +202,29 @@ empowered_donation_ashen: [{items: {item/lootbox/giantlands_resource_ashen: [5, 
 empowered_donation_radiant: [{items: {item/lootbox/giantlands_resource_irradiant: [5, 10]}}]
 donation_giantlands_lootbox: [{items: {item/lootbox/giantlands: [1, 3]}}]
 gl_random_ashen_bonus: [{chance: 20, items: {item/crafting/gl_ashen_fern: [1, 2]}}]
+# Small sub-room chest tag on gameplay/chest_quest_gl_5star_sub and chest_quest_gl_5star_sub_boss.
+# Micro-loot approximation (small chance of a Phoenix Mote or Flux Crystal).
+gl_5star_crystal_small:
+  - {chance: 15, items: {item/crafting/solarion_phoenixmote: [1, 1]}}
+  - {chance: 25, items: {item/fluxrock_01: [1, 1]}}
+# Sunder-Ark Cache (`item/key/giantlands_01_loot`): Crystal gear (C1-C3 in U10, C2-C3 with ~4% C4
+# in U11+, matching community U11 farming estimates; no pity counter) and Sundered Uplands rewards.
+gl_5star_crystal:
+  - {zones: [13, 13], gear: [Crystal1, Crystal2]}
+  - {zones: [13, 13], chance: 10, gear: [Crystal3, Crystal3]}
+  - {zones: [14, 15], gear: [Crystal2, Crystal3]}
+  - {zones: [14, 15], chance: 4, gear: [Crystal4, Crystal4]}
+  - {items: {item/lootbox/giantlands_lesser: [1, 2]}}
+  - {chance: 25, items: {item/crafting/gl_sundercharge_crystal: [1, 1]}}
+# Rare exclusive mounts and allies from Sunder-Ark Cache (`item/key/giantlands_01_loot`); rate is a guess.
+gl_5star_key:
+  - chance: 1.5
+    one: true
+    items:
+      item/mount/ufo_sunderer: [1, 1]
+      item/mount/rocket_saucer_notrade: [1, 1]
+      item/pet/griffon_sunderer: [1, 1]
+      item/pet/punchbot_tsaucer_notrade: [1, 1]
 # The Forbidden Spires' dragon ogres and jade creatures (wiki: rare); the rate is a guess.
 phoenixfeather: [{chance: 2, items: {item/phoenixfeather: [1, 1]}}]
 dragonscaleblue: [{chance: 2, items: {item/dragonscale_blue: [1, 1]}}]

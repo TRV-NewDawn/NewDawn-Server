@@ -339,6 +339,12 @@ roster:
   # The Sky Realm's islands' one hostile mob (51 seen; the prefab, a meleeBasic with a 5-block search and
   # three moves); its numbers are mob_tiers.yaml's `fixed` row.
   - {name: radiant_giant, prefab: npc/giant_radiant}
+  # Sundered Uplands five-star dungeon Boss Room bosses (prime waves 2, 3, 5, 7, ...).
+  - {name: lobster_giantlands, prefab: npc/giantlands/lobster_giantlands}
+  - {name: luna_stars, prefab: npc/giantlands/luna_stars}
+  - {name: dream_monster_ultra, prefab: npc/giantlands/dream_monster_ultra}
+  - {name: dream_monster_ultrafrost, prefab: npc/giantlands/dream_monster_ultrafrost}
+  - {name: dream_monster_ultrafire, prefab: npc/giantlands/dream_monster_ultrafire}
 # The hub's critters (libretrv_world::critters), roster mobs that never take a target.
 hub_critters:
   season: winter

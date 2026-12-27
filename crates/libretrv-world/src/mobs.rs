@@ -1816,6 +1816,9 @@ pub struct MobView {
     pub team: i64,
     /// [`MobSeed::stance`]: a mob that stands still is sent its brain's states and no walking slow.
     pub stance: Stance,
+    /// Whether the client should treat this mob as `KHealthBarBehavior::WorldHealth` (0x00 s1 f1 = 4)
+    /// so `worldhealthservice` both shows and clears its boss bar (103-481 `0x1407afaf8`).
+    pub world_health: bool,
 }
 
 /// Returns where a mob placed `offset` from a player at `at` goes. It goes on the centre of its

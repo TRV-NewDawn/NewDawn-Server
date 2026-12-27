@@ -611,9 +611,19 @@ impl Instance {
         let alive = mobs.iter().filter(|&&(_, died)| !died).count();
         let due = swarm_due(swarm, mobs.len(), alive);
         let content = std::sync::Arc::clone(self.content());
+        let fs_round =
+            (totem.skulls.five_star == Some(crate::skulls::FiveStarRole::Round)).then(|| {
+                run.and_then(|r| r.five_star.as_ref())
+                    .map_or(1, |fs| fs.round)
+            });
         let kind = content.data.by_prefab(&swarm.prefab());
         let seed = kind.map(|kind| {
             let mut seed = content.mob_seed(kind, level, MobRole::Wave);
+            if let Some(round) = fs_round {
+                let (hp_scale, dmg_scale) = crate::skulls::five_star_wave_scale(round);
+                seed.max_health *= hp_scale;
+                seed.stats = seed.stats.dealing(dmg_scale);
+            }
             for tag in &totem.skulls.tags {
                 if !seed.tags.contains(tag) {
                     seed.tags.push(tag.clone());

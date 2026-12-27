@@ -4834,6 +4834,7 @@ impl Registry {
             return Vec::new();
         };
         let due = instance.take_wave_loot();
+        self.acts.extend(instance.take_five_star_acts());
         let roll_at = |loot: &crate::skulls::WaveLoot| {
             RollAt::new(loot.difficulty as usize, zone_at(instance, loot.at))
         };

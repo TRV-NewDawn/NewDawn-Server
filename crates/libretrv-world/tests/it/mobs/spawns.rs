@@ -143,6 +143,7 @@ fn spawned_mobs_reach_late_arrivals() {
                 delve: None,
                 team: 2,
                 stance: libretrv_world::mobs::Stance::Walks,
+                world_health: false,
             }
         })
         .collect();

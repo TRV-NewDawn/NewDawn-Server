@@ -953,6 +953,170 @@ pub fn world_quests_done(service: u64, count: usize, done: &[(u64, [i32; 3], i64
     entity_update(service, &[component])
 }
 
+/// Master quest objective component (`0x39C`, index 462): attached to a five-star master quest
+/// entity alongside `QuestController` (`0xC0`) so `0xC0 + 0xA0` (`0x1401084e0` in build 103-481)
+/// is non-null and `megaDungeonProgress.show` receives the timer, wave number, and room icons.
+const MASTER_OBJECTIVE: u64 = 0x39c;
+
+/// `WORLD_SPAWN_ENTITY` for a five-star dungeon's master quest entity (`master`): holds
+/// `QuestController` (`0xC0`, index 96) with a `DungeonMaster` region and `0x39C` so the client's
+/// `megaDungeonProgress.show` handler (103-481 `0x1403e9439`..`0x1403e947e`) finds the entity,
+/// its `0xC0` component, and its objective pointer (`0xC0 + 0xA0`).
+#[must_use]
+pub fn master_quest_spawn(
+    master: u64,
+    bounds: ([i32; 3], [i32; 3]),
+    center: [f32; 3],
+    quests: &[(u64, i64)],
+    start_s: f64,
+) -> RawMessage {
+    let own = encode_sections(&[Object {
+        fields: vec![
+            Field {
+                number: 0,
+                value: Value::Bytes(b""),
+            },
+            Field {
+                number: 2,
+                value: Value::Varint(zigzag(2)),
+            },
+        ],
+    }]);
+    let region = Obj::new()
+        .with(
+            0,
+            Val::Ints(bounds.0.iter().map(|&v| i64::from(v)).collect()),
+        )
+        .with(
+            1,
+            Val::Ints(bounds.1.iter().map(|&v| i64::from(v)).collect()),
+        )
+        .with(2, Val::Int(6)) // DungeonMaster
+        .with(3, Val::Floats(center.to_vec()));
+    let mut controller = Body::new(CONTROLLER).expect(IN_SCHEMA);
+    controller.set(9, Val::Obj(region)).expect(IN_SCHEMA);
+
+    let cell: Vec<i64> = center.iter().map(|&v| v.floor() as i64).collect();
+    let shapes: Vec<Val> = quests
+        .iter()
+        .map(|&(id, shape)| {
+            Val::Obj(
+                Obj::new()
+                    .with(0, Val::I64(id.cast_signed()))
+                    .with(1, Val::Int(shape)),
+            )
+        })
+        .collect();
+    let mut objective = Body::new(MASTER_OBJECTIVE).expect(IN_SCHEMA);
+    objective
+        .set_in(0, 0, Val::Str("quest_spawn_trigger_fivestar_gl".to_owned()))
+        .expect(IN_SCHEMA);
+    objective.set_in(0, 2, Val::Ints(cell)).expect(IN_SCHEMA);
+    objective.set_in(0, 4, Val::F64(start_s)).expect(IN_SCHEMA);
+    objective
+        .set_in(0, 5, Val::Floats(center.to_vec()))
+        .expect(IN_SCHEMA);
+    objective.set_in(1, 0, Val::List(shapes)).expect(IN_SCHEMA);
+
+    let mut entity = EntityBuilder::new(QUEST_KIND_BYTE, master.cast_signed());
+    entity
+        .push_raw(0x00, own)
+        .push(&transform(center, None, None))
+        .push(&controller)
+        .push(&objective)
+        .push_default(0x0c)
+        .expect(IN_SCHEMA)
+        .push(&assault_tags());
+    let mut fields = vec![
+        RawField::new(0, RawValue::Varint(master)),
+        RawField::bytes(1, entity.assemble()),
+    ];
+    fields.extend(cell_fields(3, center));
+    RawMessage {
+        type_id: wire::WorldSpawnEntity::TYPE_ID,
+        fields,
+    }
+}
+
+/// The update of `worldquestservice` (`0xC6` f5, `WorldQuestService.MasterQuestInfo`) for a
+/// five-star dungeon: drives the client's `megaDungeonProgress.show` castle HUD with countdown
+/// timer, wave number, and active/completed skull icons (103-481 visitor `0x140865960`, HUD
+/// updater `0x1403e8e90`..`0x1403e9620`):
+/// - `f1` (`+0x2f8`): completed quest ids (`done_ids`, icon state `2` = `"complete"`);
+/// - `f2` (`+0x3a0`): failed quest ids (icon state `3` = `"failed"`);
+/// - `f4` (`+0x4c8`): the master quest key in `0xC6` f5 (`0x1403e960e` stores it for map updates);
+/// - `f5` (`+0x4f8`): end world time in seconds, `f8` (`+0x5a0`): start world time in seconds
+///   (`remaining = (f5 - f8) - (world_time - f8)`, clamped to `[0, f5 - f8]`);
+/// - `f9` (`+0x250`): all room quest ids (`active_ids`, iterated at `0x1403e8f04` for the 5 skull
+///   slots);
+/// - `f11` (`+0x618`): wave number (`int`, pushed to `megaDungeonProgress.show` after remaining
+///   time; `Compass.swf` shows the wave counter starting at wave 2).
+#[must_use]
+#[allow(clippy::too_many_arguments)]
+pub fn world_master_quest(
+    service: u64,
+    master: u64,
+    bounds: ([i32; 3], [i32; 3]),
+    center: [f32; 3],
+    quests: &[(u64, i64)],
+    done: &[u64],
+    wave: u32,
+    start_s: f64,
+    end_s: f64,
+    remove: bool,
+) -> RawMessage {
+    let mut delta = Delta::new(WORLD_QUESTS).expect(IN_SCHEMA);
+    if remove {
+        delta.map_count(5, 0).expect(IN_SCHEMA);
+        delta.remove_entry(5, master).expect(IN_SCHEMA);
+    } else {
+        let region = Obj::new()
+            .with(
+                0,
+                Val::Ints(bounds.0.iter().map(|&v| i64::from(v)).collect()),
+            )
+            .with(
+                1,
+                Val::Ints(bounds.1.iter().map(|&v| i64::from(v)).collect()),
+            )
+            .with(2, Val::Int(6)) // DungeonMaster
+            .with(3, Val::Floats(center.to_vec()));
+        let active_ids: Vec<Val> = quests
+            .iter()
+            .map(|&(id, _)| Val::I64(id.cast_signed()))
+            .collect();
+        let done_ids: Vec<Val> = done.iter().map(|&id| Val::I64(id.cast_signed())).collect();
+        let shapes: Vec<Val> = quests
+            .iter()
+            .map(|&(id, shape)| {
+                Val::Obj(
+                    Obj::new()
+                        .with(0, Val::I64(id.cast_signed()))
+                        .with(1, Val::Int(shape)),
+                )
+            })
+            .collect();
+        let info = Obj::new()
+            .with(0, Val::Obj(region))
+            .with(1, Val::List(done_ids))
+            .with(2, Val::List(Vec::new()))
+            .with(3, Val::List(shapes))
+            .with(4, Val::I64(master.cast_signed()))
+            .with(5, Val::F64(end_s))
+            .with(6, Val::F64(end_s))
+            .with(8, Val::F64(start_s))
+            .with(9, Val::List(active_ids))
+            .with(11, Val::Int(i64::from(wave)));
+        delta.map_count(5, 1).expect(IN_SCHEMA);
+        delta
+            .insert_entry(5, master, Val::Obj(info))
+            .expect(IN_SCHEMA);
+    }
+    let mut run = UpdateBuilder::new();
+    run.push_delta(&delta);
+    entity_update(service, &[run.bytes()])
+}
+
 /// The Shadow Colosseum's invasion quest (`libretrv_world::invasions`), in place of the assault
 /// form, as the official server sends it. Section 0: field 0 its trigger's prefab, 2 its cell, 4
 /// the world time of its start, below 0 before it and after a wipe. Field 6 is its trigger's mask
@@ -1113,4 +1277,36 @@ pub fn invasion_change(
         frame.push(entity_update(totem, &[shown.bytes()]));
     }
     frame
+}
+
+#[cfg(test)]
+mod master_quest_tests {
+    use super::*;
+
+    #[test]
+    fn master_quest_packets_encode_cleanly() {
+        let bounds = ([-50, 100, -50], [50, 200, 50]);
+        let center = [0.5, 150.0, 0.5];
+        let quests = [(1001, 4), (1002, 4), (1003, 4), (1004, 4), (1005, 4)];
+        let spawn = master_quest_spawn(999, bounds, center, &quests, 12.5);
+        assert_eq!(spawn.type_id, wire::WorldSpawnEntity::TYPE_ID);
+        let update = world_master_quest(
+            6,
+            999,
+            bounds,
+            center,
+            &quests,
+            &[1001],
+            1,
+            12.5,
+            132.5,
+            false,
+        );
+        assert_eq!(update.type_id, wire::WorldEntityUpdate::TYPE_ID);
+        let bytes = update.field(1).and_then(|f| f.value.as_bytes()).unwrap();
+        let view = libretrv_entity::UpdateView::parse(bytes).expect("valid update");
+        assert!(view.component(WORLD_QUESTS).is_some());
+        let removed = world_master_quest(6, 999, bounds, center, &[], &[], 1, 12.5, 132.5, true);
+        assert_eq!(removed.type_id, wire::WorldEntityUpdate::TYPE_ID);
+    }
 }

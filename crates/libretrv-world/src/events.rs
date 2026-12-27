@@ -417,6 +417,28 @@ pub enum WorldEvent {
         /// For a Pinnacle: its floor's text and region size (`quest` in shadow_tower.yaml).
         titan: Option<crate::tower::FloorQuest>,
     },
+    /// A five-star dungeon's MasterQuestInfo entry in `worldquestservice` (0xC6 f5): drives the
+    /// client's 5-star castle HUD (countdown timer, wave number, and active/completed skulls).
+    MasterQuestChanged {
+        /// Master quest key in 0xC6 f5.
+        master: EntityId,
+        /// Ship bounding box `[low, high]`.
+        bounds: ([i32; 3], [i32; 3]),
+        /// Center position of the ship.
+        center: [f32; 3],
+        /// All sub-quests in the current round `(quest_id, shape)` (`4` = room, `5` = boss).
+        quests: Vec<(EntityId, i64)>,
+        /// Completed sub-quest IDs in the current round (shown with a red X).
+        done: Vec<EntityId>,
+        /// Current wave number (1..=100).
+        wave: u32,
+        /// Instant when the 5-star timer started.
+        started: Instant,
+        /// Total timer duration in seconds (e.g. 300.0).
+        duration_s: f64,
+        /// True when removing the entry at the end of the run.
+        remove: bool,
+    },
     /// A totem's quest changed ([`crate::skulls`]): a wave of it began, mobs of it died, a wipe
     /// armed it again, or it ended.
     QuestChanged {

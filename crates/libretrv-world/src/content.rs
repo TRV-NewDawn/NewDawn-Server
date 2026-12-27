@@ -1074,8 +1074,15 @@ fn world_prefabs(
     fishing: &FishingBook,
 ) -> Vec<String> {
     use crate::dungeon_runs::Prop;
-    // The Shadow Colosseum's, which its world's own file names.
-    let props = [Prop::InvasionVault, Prop::Offer];
+    // The Shadow Colosseum's and Sundered Uplands five-star props not listed in biomes.yaml.
+    let props = [
+        Prop::InvasionVault,
+        Prop::Offer,
+        Prop::MasterConsole,
+        Prop::GiantlandsSkulls,
+        Prop::FiveStarSubChest,
+        Prop::FiveStarVault,
+    ];
     let floors = crate::tower::TowerData::builtin().floors.iter();
     let colosseum = crate::worlds::adventure2::colosseum().into_iter();
     // The piñatas the auto-use items' picks birth (`crate::adventures::Bonus::spawns`).
@@ -1090,6 +1097,7 @@ fn world_prefabs(
             let loot = colosseum.lock.iter().map(|key| key.loot.clone());
             loot.chain([colosseum.explosion.clone()])
         }))
+        .chain([crate::locks::FIVE_STAR_VAULT_LOOT.to_owned()])
         .chain(crate::chests::COMMUNITY_CHESTS.map(str::to_owned))
         .chain(crate::chests::CLUB_CHESTS.map(str::to_owned))
         .chain(

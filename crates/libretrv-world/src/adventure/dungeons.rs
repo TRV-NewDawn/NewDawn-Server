@@ -952,7 +952,20 @@ impl AdventureGround {
     /// that is dry. Or it sits on the sea where its ring lies under it ([`PlacedDungeon::on_sea`]).
     /// It stays in the square's bounds ([`AdventureGround::in_square`]).
     fn grounded(&self, placed: PlacedDungeon) -> Option<PlacedDungeon> {
-        let placed = if self.on_the_sea(&placed) {
+        let placed = if placed.kit.name == "fivestar_spacecraft" {
+            // Float the 5-star ship high in the sky above Sundered Uplands plateaus/terrain so
+            // ground never clips into the hull.
+            let highest = self
+                .levels_around(&placed)
+                .into_iter()
+                .map(|l| l.upper.unwrap_or(l.base).max(l.base))
+                .max()
+                .unwrap_or(120);
+            let (low, high) = placed.bounds();
+            let height = high[1] - low[1];
+            let low_y = (highest + 40).min(245 - height);
+            placed.floating(low_y - low[1])
+        } else if self.on_the_sea(&placed) {
             placed.on_sea(self.sea_level())
         } else {
             let [x, _, z] = placed.origin;

@@ -1035,6 +1035,51 @@ impl WorldHost {
                 };
                 one(protocol::quest_spawn(quest.0, trigger, *at, &shown), world)
             }
+            WorldEvent::MasterQuestChanged {
+                master,
+                bounds,
+                center,
+                quests,
+                done,
+                wave,
+                started,
+                duration_s,
+                remove,
+            } => {
+                let Some(service) = self.entry.service_holding(protocol::WORLD_QUESTS) else {
+                    warn!("MasterQuestChanged dropped: no service holds WORLD_QUESTS (0xC6)");
+                    return Vec::new();
+                };
+                let start_s = self.world_time_at(to, *started);
+                let end_s = start_s + *duration_s;
+                let quest_list: Vec<(u64, i64)> = quests.iter().map(|&(id, s)| (id.0, s)).collect();
+                let done_list: Vec<u64> = done.iter().map(|id| id.0).collect();
+                let update = protocol::world_master_quest(
+                    service,
+                    master.0,
+                    *bounds,
+                    *center,
+                    &quest_list,
+                    &done_list,
+                    *wave,
+                    start_s,
+                    end_s,
+                    *remove,
+                );
+                if *remove {
+                    let despawn = protocol::object_despawn(master.0, *center);
+                    vec![(vec![update, despawn], world)]
+                } else {
+                    let spawn = protocol::master_quest_spawn(
+                        master.0,
+                        *bounds,
+                        *center,
+                        &quest_list,
+                        start_s,
+                    );
+                    vec![(vec![spawn, update], world)]
+                }
+            }
             WorldEvent::QuestChanged {
                 quest,
                 totem,

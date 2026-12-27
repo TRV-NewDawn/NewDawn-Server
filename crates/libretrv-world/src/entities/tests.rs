@@ -121,6 +121,7 @@ fn mob() -> (MobSeed, MobView) {
         delve: None,
         team: seed.team,
         stance: seed.stance,
+        world_health: false,
     };
     (seed, view)
 }

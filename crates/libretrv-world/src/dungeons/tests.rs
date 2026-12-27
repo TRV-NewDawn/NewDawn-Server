@@ -524,6 +524,62 @@ fn five_star_kit_never_drawn() {
     }
 }
 
+#[test]
+fn fivestar_spacecraft_is_drawn() {
+    let mut source = MemoryPieces::new();
+    let boss = joint(4, 0, [1, 1, 0]);
+    let master = joint(MASTER_QUEST, 0, [2, 1, 0]);
+    let shape = piece(
+        "fivestar_spacecraft",
+        joint(0, 0, [0, 0, 0]),
+        2,
+        vec![],
+        vec![boss, master],
+        &mut source,
+    );
+    let ship = Kit {
+        name: "fivestar_spacecraft".into(),
+        folder: "giantlands/fivestar_spacecraft".into(),
+        ..kit(KitKind::Dungeon, vec![(shape, 1, 1.0)])
+    };
+    let kits = Kits::new(vec![ship], Arc::new(source), &[]);
+    let (kit, draw) = kits.draws().next().unwrap();
+    assert_eq!(draw.out, None);
+    assert_eq!(draw.biomes, vec![Biome::Giantlands]);
+    assert_eq!(draw.class, KitClass::Large);
+    let layout = assemble(kit, 7).expect("a layout");
+    let placed = PlacedDungeon::new(Arc::clone(kit), layout, [0, 70, 0]);
+    assert!(placed.five_star());
+}
+
+#[test]
+fn fivestar_miningdrones_is_drawn() {
+    let mut source = MemoryPieces::new();
+    let boss = joint(4, 0, [1, 1, 0]);
+    let master = joint(MASTER_QUEST, 0, [2, 1, 0]);
+    let shape = piece(
+        "fivestar_miningdrones",
+        joint(0, 0, [0, 0, 0]),
+        2,
+        vec![],
+        vec![boss, master],
+        &mut source,
+    );
+    let tower = Kit {
+        name: "fivestar_miningdrones/dungeon_miningdrones".into(),
+        folder: "giantlands/fivestar_miningdrones".into(),
+        ..kit(KitKind::Dungeon, vec![(shape, 1, 1.0)])
+    };
+    let kits = Kits::new(vec![tower], Arc::new(source), &[]);
+    let (kit, draw) = kits.draws().next().unwrap();
+    assert_eq!(draw.out, None);
+    assert_eq!(draw.biomes, vec![Biome::Giantlands]);
+    assert_eq!(draw.class, KitClass::Large);
+    let layout = assemble(kit, 7).expect("a layout");
+    let placed = PlacedDungeon::new(Arc::clone(kit), layout, [0, 70, 0]);
+    assert!(placed.five_star());
+}
+
 /// A world.dungeons kit stands in its official land by its exact name (data/kits.yaml
 /// `kit_biomes`), whatever words its name holds. The Forbidden Spires' Dragon Keep stands in the
 /// Spires, not the Dragonfire Peaks. The Arcanium Museum stands in the Desert Frontier, not Neon

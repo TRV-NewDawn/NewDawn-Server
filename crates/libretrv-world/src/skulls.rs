@@ -66,6 +66,154 @@ pub struct Skulls {
     pub tags: Vec<String>,
     /// A gem kit's swarm, which it runs in place of waves ([`crate::kill_quests`]).
     pub swarm: Option<crate::world_quests::Swarm>,
+    /// Role of this totem in a multi-room five-star ship encounter, if any.
+    pub five_star: Option<FiveStarRole>,
+}
+
+/// Role of a totem inside a multi-room five-star dungeon encounter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FiveStarRole {
+    /// Central activation skull: striking/using it starts round 1 in the ship's side rooms.
+    Activator,
+    /// A Cursed Skulls totem spawned for an active round (side room or center boss room).
+    Round,
+}
+
+/// Phase of a multi-room Sundered Uplands five-star encounter.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FiveStarPhase {
+    /// Waiting for the initial Master Console activation (`round == 0`).
+    Idle,
+    /// Wave in progress (120-second countdown).
+    Active,
+    /// Wave cleared; 30-second window to interact with the Master Console for `round + 1`
+    /// (and to open the Boss Room's Sunder-Ark Cache on prime waves).
+    Intermission,
+}
+
+/// Fixed objective type assigned to each of the 5 active side rooms for the entire run.
+/// Every side room uses a `quest_trigger_giantlands` Cursed Skull.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum FiveStarRoomKind {
+    /// 30-mob Swarm Cursed Skull (`quest_trigger_giantlands`).
+    Swarm,
+    /// Multi-wave Cursed Skull (`quest_trigger_giantlands`) ending with a mini-boss.
+    CursedSkull,
+}
+
+/// A directly spawned prime-wave Boss Room boss for a five-star run.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct FiveStarMob {
+    pub(crate) entity: EntityId,
+    pub(crate) quest: EntityId,
+    pub(crate) at: [i32; 3],
+}
+
+/// Multi-room state of a Sundered Uplands five-star encounter (`fivestar_spacecraft`,
+/// `fivestar_miningdrones`).
+#[derive(Debug, Clone)]
+pub(crate) struct FiveStarRun {
+    pub(crate) master_id: EntityId,
+    pub(crate) bounds: ([i32; 3], [i32; 3]),
+    pub(crate) biome: Biome,
+    pub(crate) level: u8,
+    /// Master Console room (`MASTER_QUEST` tag 77): where the console spawns before wave 1 and
+    /// re-appears during each 30-second intermission.
+    pub(crate) master_spot: ([i32; 3], f32),
+    /// Main Boss room (`Spot::Boss` tag 4, red star).
+    pub(crate) boss_room: ([i32; 3], f32),
+    /// Boss prefab fixed for this dungeon run (picked from [`FIVE_STAR_BOSS_PREFABS`]).
+    pub(crate) boss_prefab: String,
+    /// Fixed 5 active side rooms (`Spot::Quest` tag 3) and their fixed objective types.
+    pub(crate) rooms: Vec<([i32; 3], FiveStarRoomKind)>,
+    pub(crate) phase: FiveStarPhase,
+    pub(crate) round: u32,
+    pub(crate) phase_started: Option<Instant>,
+    /// Active Cursed Skull totems for the current wave.
+    pub(crate) active_totems: Vec<EntityId>,
+    /// Active prime-wave Boss Room boss, if any.
+    pub(crate) active_mobs: Vec<FiveStarMob>,
+    /// Keyed Sunder-Ark Cache (`Prop::FiveStarVault`) spawned in the Boss Room during the 30s
+    /// intermission after a prime wave.
+    pub(crate) boss_vault: Option<EntityId>,
+    /// Current round's `(quest_id, shape)` list for the 0xC6 f5 castle HUD.
+    pub(crate) round_quests: Vec<(EntityId, i64)>,
+    /// Cleared quest IDs in the current round (red X in the castle HUD).
+    pub(crate) done_quests: Vec<EntityId>,
+}
+
+/// Sundered Uplands five-star Boss Room bosses (`prefabs/npc/giantlands/`).
+pub(crate) const FIVE_STAR_BOSS_PREFABS: &[&str] = &[
+    "npc/giantlands/lobster_giantlands",
+    "npc/giantlands/luna_stars",
+    "npc/giantlands/dream_monster_ultra",
+    "npc/giantlands/dream_monster_ultrafrost",
+    "npc/giantlands/dream_monster_ultrafire",
+];
+
+/// Time limit for each active five-star wave (2 minutes).
+pub(crate) const FIVE_STAR_ROUND_DURATION: Duration = Duration::from_secs(120);
+
+/// Intermission window after clearing a wave to press the Master Console for the next wave
+/// (and to open the Boss Room's keyed Sunder-Ark Cache on prime waves): 30 seconds.
+pub(crate) const FIVE_STAR_INTERMISSION: Duration = Duration::from_secs(30);
+
+/// Picks the fixed 5 active side rooms (with their fixed objective types) and fixed Boss Room
+/// boss for a five-star run woken at `origin`.
+pub(crate) fn plan_five_star_run(
+    origin: [i32; 3],
+    all_rooms: &[[i32; 3]],
+) -> (String, Vec<([i32; 3], FiveStarRoomKind)>) {
+    let boss_idx = (draw(origin, 0x5f_b055) * FIVE_STAR_BOSS_PREFABS.len() as f64) as usize;
+    let boss_prefab = FIVE_STAR_BOSS_PREFABS
+        [boss_idx.min(FIVE_STAR_BOSS_PREFABS.len().saturating_sub(1))]
+    .to_owned();
+
+    // Pick 5 distinct rooms from the available spots (at most 5), fixed for the entire run.
+    let mut ranked: Vec<(f64, [i32; 3])> = all_rooms
+        .iter()
+        .copied()
+        .map(|at| (draw(at, 0x5f_5001), at))
+        .collect();
+    ranked.sort_by(|a, b| a.0.total_cmp(&b.0));
+    let rooms = ranked
+        .into_iter()
+        .take(5)
+        .enumerate()
+        .map(|(i, (_, at))| {
+            // Guarantee a mix of 30-mob Swarm skulls (2) and multi-wave skulls (3) across the 5 rooms.
+            let kind = if i < 2 {
+                FiveStarRoomKind::Swarm
+            } else {
+                FiveStarRoomKind::CursedSkull
+            };
+            (at, kind)
+        })
+        .collect();
+    (boss_prefab, rooms)
+}
+
+/// Wave scaling factors `(health_factor, damage_factor)` for a five-star wave `round` (from 1).
+/// Approximation: steady exponential ramp so higher waves progressively demand more power/light.
+pub(crate) fn five_star_wave_scale(round: u32) -> (f64, f32) {
+    let steps = round.saturating_sub(1) as f64;
+    let hp = 1.15_f64.powf(steps);
+    let dmg = 1.07_f64.powf(steps) as f32;
+    (hp, dmg)
+}
+
+fn is_prime(n: u32) -> bool {
+    if n < 2 {
+        return false;
+    }
+    let mut d = 2;
+    while d * d <= n {
+        if n.is_multiple_of(d) {
+            return false;
+        }
+        d += 1;
+    }
+    true
 }
 
 impl Skulls {
@@ -122,6 +270,7 @@ impl Skulls {
             invasion: None,
             tags: Vec::new(),
             swarm: None,
+            five_star: None,
         }
     }
 
@@ -303,6 +452,8 @@ pub(crate) struct Totem {
     pub(crate) skulls: Arc<Skulls>,
     /// Its waves' mobs' zone level.
     pub(crate) level: u8,
+    /// When wave 0 of this totem started (used for five-star bonus time limit; cleared on wipe).
+    pub(crate) started: Option<Instant>,
 }
 
 /// A totem's wave that runs.
@@ -359,6 +510,7 @@ impl Instance {
                     wave: None,
                     skulls: Arc::clone(&skulls),
                     level: room.level,
+                    started: None,
                 },
             ));
         }
@@ -366,9 +518,14 @@ impl Instance {
     }
 
     /// `totem` stands in the run woken at `origin`.
-    fn raise_totem(&mut self, origin: [i32; 3], totem: Totem) -> Totem {
+    pub(crate) fn raise_totem(&mut self, origin: [i32; 3], totem: Totem) -> Totem {
+        let prop_kind = match totem.skulls.five_star {
+            Some(FiveStarRole::Activator) => Prop::MasterConsole,
+            Some(FiveStarRole::Round) => Prop::GiantlandsSkulls,
+            None => Prop::Skulls,
+        };
         let entry = RunProp {
-            prop: Prop::Skulls,
+            prop: prop_kind,
             run: crate::dungeon_runs::RunKey::Dungeon(origin),
             partner: None,
         };
@@ -393,6 +550,18 @@ impl Instance {
         if let Some(colosseum) = crate::invasions::colosseum_of(dungeon) {
             let skulls = Arc::new(Skulls::invaded(colosseum, reach));
             return boss.map(|at| (at, skulls)).into_iter().collect();
+        }
+        // Five-star ship (`fivestar_spacecraft`): only place the central activation skull on wake.
+        // Side-room Cursed Skulls and center-room boss waves spawn round-by-round after activation.
+        if dungeon.five_star() {
+            let activator = Skulls {
+                five_star: Some(FiveStarRole::Activator),
+                ..Skulls::of_spot(None, Vec::new(), reach)
+            };
+            return boss
+                .map(|at| (at, Arc::new(activator)))
+                .into_iter()
+                .collect();
         }
         let shares = data.dungeon_row(biome).skulls;
         let spots: Vec<[i32; 3]> = match dungeon.class {
@@ -420,6 +589,559 @@ impl Instance {
             Some((at, Arc::new(Skulls::of_spot(name, waves, reach))))
         };
         spots.into_iter().filter_map(skulls).collect()
+    }
+
+    /// Builds a 30-mob Swarm `quest_trigger_giantlands` Cursed Skull for a five-star side room.
+    fn five_star_room_swarm(
+        &self,
+        biome: Biome,
+        at: [i32; 3],
+        round: u32,
+        reach: i32,
+    ) -> Option<Skulls> {
+        let data = &self.content().data;
+        let kinds = data.biome(biome);
+        let id = kinds
+            .dungeon_mobs
+            .pick(draw(at, 0x5f_a000 + u64::from(round)))?;
+        let prefab = &data.mob(id).prefab;
+        let mob = prefab.strip_prefix("npc/").unwrap_or(prefab).to_owned();
+        let swarm = crate::world_quests::Swarm {
+            quest: String::new(),
+            mob,
+            kills: 30,
+            live: 8,
+            call: 5,
+        };
+        Some(Skulls {
+            five_star: Some(FiveStarRole::Round),
+            swarm: Some(swarm),
+            ..Skulls::of_spot(None, Vec::new(), reach)
+        })
+    }
+
+    /// Builds a 2-wave `quest_trigger_giantlands` Cursed Skulls encounter for a five-star
+    /// side room (non-prime waves).
+    fn five_star_room_skulls(
+        &self,
+        biome: Biome,
+        at: [i32; 3],
+        round: u32,
+        reach: i32,
+    ) -> Option<Skulls> {
+        let data = &self.content().data;
+        let kinds = data.biome(biome);
+        let salt_base = 0x5f00 + u64::from(round) * 32;
+        let pick_prefab = |table: &crate::data::MobDraw, salt: u64| -> Option<String> {
+            let id = table.pick(draw(at, salt))?;
+            Some(data.mob(id).prefab.clone())
+        };
+        let normals: Vec<String> = (0..4)
+            .filter_map(|i| pick_prefab(&kinds.dungeon_mobs, salt_base + i))
+            .collect();
+        if normals.is_empty() {
+            return None;
+        }
+        let mini_table = kinds.mini_bosses.or(&kinds.dungeon_mobs);
+        let mini = pick_prefab(mini_table, salt_base + 10)?;
+        let wave1 = Wave {
+            mobs: normals.clone(),
+            role: MobRole::Wave,
+            loot: Vec::new(),
+            titan: None,
+        };
+        let mut wave2_mobs = normals.into_iter().take(2).collect::<Vec<_>>();
+        wave2_mobs.push(mini);
+        let wave2 = Wave {
+            mobs: wave2_mobs,
+            role: MobRole::MiniBoss,
+            loot: Vec::new(),
+            titan: None,
+        };
+        Some(Skulls {
+            five_star: Some(FiveStarRole::Round),
+            ..Skulls::of_spot(None, vec![wave1, wave2], reach)
+        })
+    }
+
+    /// Spawns the prime-wave Boss Room boss scaled for `round`, with `world_health` enabled so the
+    /// client displays and clears the boss health bar on death.
+    fn spawn_five_star_boss(
+        &mut self,
+        (biome, level, round): (Biome, u8, u32),
+        (at, yaw): ([i32; 3], f32),
+        boss_prefab: &str,
+        now: Instant,
+    ) -> Option<(EntityId, Vec<Outgoing>)> {
+        let content = std::sync::Arc::clone(self.content());
+        let data = &content.data;
+        let kinds = data.biome(biome);
+        let mob_id = data.by_prefab(boss_prefab).or_else(|| {
+            let table = kinds.large_bosses.or(&kinds.bosses).or(&kinds.dungeon_mobs);
+            table.pick(draw(at, 0x5f_b000 + u64::from(round)))
+        })?;
+        let mut seed = content.mob_seed(mob_id, level, MobRole::DungeonBoss);
+        let (hp_scale, dmg_scale) = five_star_wave_scale(round);
+        seed.max_health *= hp_scale;
+        seed.stats = seed.stats.dealing(dmg_scale);
+        let mut view = self.born(&seed, stand(at), at, yaw, now);
+        let entity = view.entity;
+        view.world_health = true;
+        if let Some(mind) = self.sim.ents.brain.get_mut(&entity) {
+            mind.world_health = true;
+            mind.view.world_health = true;
+            mind.boss_of = Some(KitClass::FiveStar);
+        }
+        let mut events = self.to_all(&WorldEvent::MobSpawned(Box::new(view)));
+        events.extend(self.tell_world_health());
+        Some((entity, events))
+    }
+
+    /// Activates the five-star dungeon's Master Console when idle (starts wave 1) or during the
+    /// 30-second intermission (starts `round + 1`). Removes the Master Console prop for the
+    /// duration of the active wave; it re-spawns fresh in [`Self::enter_five_star_intermission`].
+    fn activate_five_star(
+        &mut self,
+        origin: [i32; 3],
+        prop: EntityId,
+        now: Instant,
+    ) -> Vec<Outgoing> {
+        let Some((next_round, old_vault)) = self
+            .runs
+            .runs
+            .get_mut(&origin)
+            .and_then(|run| run.five_star.as_mut())
+            .filter(|fs| fs.phase != FiveStarPhase::Active)
+            .map(|fs| (fs.round + 1, fs.boss_vault.take()))
+        else {
+            return Vec::new();
+        };
+        if let Some(run) = self.runs.runs.get_mut(&origin)
+            && let Some(index) = run.totems.iter().position(|t| t.prop == prop)
+        {
+            run.totems.remove(index);
+        }
+        let mut events = Vec::new();
+        if let Some(position) = self.sim.remove_prop(prop) {
+            let removed = WorldEvent::PropRemoved {
+                entity: prop,
+                position,
+            };
+            events.extend(self.to_all(&removed));
+        }
+        if let Some(vault) = old_vault {
+            self.runs.vaults.remove(&vault);
+            if let Some(position) = self.sim.remove_prop(vault) {
+                let removed = WorldEvent::PropRemoved {
+                    entity: vault,
+                    position,
+                };
+                events.extend(self.to_all(&removed));
+            }
+        }
+        events.extend(self.start_five_star_round(origin, next_round, now));
+        events
+    }
+
+    /// Starts wave `round` (120-second timer):
+    /// - Prime waves (2, 3, 5, 7, 11, ...): spawns ONLY the fixed Boss Room boss directly in
+    ///   `boss_room` (no Cursed Skull, with world health boss bar).
+    /// - Non-prime waves (1, 4, 6, 8, ...): activates ONLY the 5 fixed side rooms, all using
+    ///   `quest_trigger_giantlands` Cursed Skulls (30-mob Swarm or 2-wave mini-boss).
+    fn start_five_star_round(
+        &mut self,
+        origin: [i32; 3],
+        round: u32,
+        now: Instant,
+    ) -> Vec<Outgoing> {
+        let reach = self.content().data.tuning().dungeons.skull_reach;
+        let Some((master_id, bounds, biome, level, master_spot, boss_room, boss_prefab, rooms)) =
+            self.runs
+                .runs
+                .get_mut(&origin)
+                .and_then(|run| run.five_star.as_mut())
+                .map(|fs| {
+                    fs.phase = FiveStarPhase::Active;
+                    fs.round = round;
+                    fs.phase_started = Some(now);
+                    fs.active_totems.clear();
+                    fs.active_mobs.clear();
+                    fs.round_quests.clear();
+                    fs.done_quests.clear();
+                    (
+                        fs.master_id,
+                        fs.bounds,
+                        fs.biome,
+                        fs.level,
+                        fs.master_spot,
+                        fs.boss_room,
+                        fs.boss_prefab.clone(),
+                        fs.rooms.clone(),
+                    )
+                })
+        else {
+            return Vec::new();
+        };
+
+        let mut raised_props = Vec::new();
+        let mut new_totems = Vec::new();
+        let mut new_mobs = Vec::new();
+        let mut round_quests = Vec::new();
+        let mut events = Vec::new();
+
+        if is_prime(round) || rooms.is_empty() {
+            // Prime wave: Boss Room only — immediate boss spawn with boss bar, no Cursed Skull.
+            let quest = self.sim.ids.next();
+            if let Some((entity, mob_events)) =
+                self.spawn_five_star_boss((biome, level, round), boss_room, &boss_prefab, now)
+            {
+                events.extend(mob_events);
+                new_mobs.push(FiveStarMob {
+                    entity,
+                    quest,
+                    at: boss_room.0,
+                });
+                round_quests.push((quest, 5));
+            }
+        } else {
+            // Non-prime wave: 5 fixed side rooms, all Cursed Skulls (30-mob Swarm or multi-wave).
+            for (at, kind) in rooms {
+                let skulls = match kind {
+                    FiveStarRoomKind::Swarm => self.five_star_room_swarm(biome, at, round, reach),
+                    FiveStarRoomKind::CursedSkull => {
+                        self.five_star_room_skulls(biome, at, round, reach)
+                    }
+                };
+                let Some(skulls) = skulls else {
+                    continue;
+                };
+                let prop = self.sim.ids.next();
+                let quest = self.sim.ids.next();
+                let totem = Totem {
+                    at,
+                    yaw: 0.0,
+                    boss: false,
+                    prop,
+                    quest,
+                    wave: None,
+                    skulls: Arc::new(skulls),
+                    level,
+                    started: None,
+                };
+                let raised = self.raise_totem(origin, totem);
+                raised_props.push(raised.prop);
+                round_quests.push((quest, 4));
+                new_totems.push(raised);
+            }
+        }
+
+        if let Some(run) = self.runs.runs.get_mut(&origin) {
+            run.totems.extend(new_totems);
+            if let Some(fs) = run.five_star.as_mut() {
+                fs.active_totems.extend(raised_props.iter().copied());
+                fs.active_mobs.extend(new_mobs);
+                fs.round_quests = round_quests.clone();
+            }
+        }
+
+        let mut shown = Vec::new();
+        for prop in raised_props {
+            shown.extend(self.shown_with_quest(prop));
+        }
+        shown.push(WorldEvent::MasterQuestChanged {
+            master: master_id,
+            bounds,
+            center: stand(master_spot.0),
+            quests: round_quests,
+            done: Vec::new(),
+            wave: round,
+            started: now,
+            duration_s: FIVE_STAR_ROUND_DURATION.as_secs_f64(),
+            remove: false,
+        });
+        events.extend(shown.iter().flat_map(|event| self.to_all(event)));
+        events
+    }
+
+    /// Transitions a cleared five-star wave into the 30-second intermission: pays `FiveStarWave`
+    /// to present players (which awards prime-wave Sundercharge Crystal claims), re-spawns a fresh
+    /// Master Console so players can start `round + 1`, and resets the castle HUD countdown to 30s.
+    fn enter_five_star_intermission(
+        &mut self,
+        origin: [i32; 3],
+        present: &[SessionId],
+        now: Instant,
+    ) -> Vec<Outgoing> {
+        let reach = self.content().data.tuning().dungeons.skull_reach;
+        let Some((master_id, bounds, master_spot, level, round, round_quests, done_quests)) = self
+            .runs
+            .runs
+            .get_mut(&origin)
+            .and_then(|run| run.five_star.as_mut())
+            .map(|fs| {
+                fs.phase = FiveStarPhase::Intermission;
+                fs.phase_started = Some(now);
+                (
+                    fs.master_id,
+                    fs.bounds,
+                    fs.master_spot,
+                    fs.level,
+                    fs.round,
+                    fs.round_quests.clone(),
+                    fs.done_quests.clone(),
+                )
+            })
+        else {
+            return Vec::new();
+        };
+        for &session in present {
+            self.runs
+                .five_star_acts
+                .push((session, crate::Act::FiveStarWave { wave: round }));
+        }
+        // Re-spawn a fresh Master Console prop for the 30-second intermission.
+        let activator = Skulls {
+            five_star: Some(FiveStarRole::Activator),
+            ..Skulls::of_spot(None, Vec::new(), reach)
+        };
+        let console_prop = self.sim.ids.next();
+        let totem = Totem {
+            at: master_spot.0,
+            yaw: master_spot.1,
+            boss: false,
+            prop: console_prop,
+            quest: self.sim.ids.next(),
+            wave: None,
+            skulls: Arc::new(activator),
+            level,
+            started: None,
+        };
+        let raised = self.raise_totem(origin, totem);
+        if let Some(run) = self.runs.runs.get_mut(&origin) {
+            run.totems.push(raised);
+        }
+        let mut shown = self.shown_with_quest(console_prop);
+        shown.push(WorldEvent::MasterQuestChanged {
+            master: master_id,
+            bounds,
+            center: stand(master_spot.0),
+            quests: round_quests,
+            done: done_quests,
+            wave: round,
+            started: now,
+            duration_s: FIVE_STAR_INTERMISSION.as_secs_f64(),
+            remove: false,
+        });
+        shown.iter().flat_map(|event| self.to_all(event)).collect()
+    }
+
+    /// Credits a five-star objective clear (side-room Cursed Skull or prime-wave Boss Room boss)
+    /// to every player in the dungeon: emits `QuestCompleted` (Star Bar, Tome charge,
+    /// `$Quest_Complete`, and quest counters) followed immediately by `clear_experience`, before
+    /// the chest prop spawns so `libretrvd`'s `quest_grants_end` groups them in one frame.
+    fn credit_five_star_clear(
+        &mut self,
+        present: &[SessionId],
+        chest: ChestRole,
+        class: KitClass,
+    ) -> Vec<Outgoing> {
+        let zone = crate::worlds::ZoneLevel::clamped(i64::from(self.sim.level));
+        let per_kill = self.lair_per_kill();
+        let mut events = Vec::new();
+        for &session in present {
+            let Some(player) = self.sim.players.get(&session).map(|p| p.entity) else {
+                continue;
+            };
+            events.push(Outgoing::new(
+                session,
+                WorldEvent::QuestCompleted {
+                    player,
+                    name: None,
+                    chest: Some(chest),
+                },
+            ));
+            events.extend(self.sim.clear_experience(session, zone, class, per_kill));
+        }
+        events
+    }
+
+    /// Handles completion of a five-star side-room Cursed Skull: removes the totem, credits
+    /// `QuestCompleted` + lair clear XP, drops a small `Prop::FiveStarSubChest`
+    /// (`chest_quest_gl_5star_sub`), updates the 0xC6 f5 castle HUD, and enters the 30s
+    /// intermission once every objective of the wave is cleared.
+    fn finish_five_star_totem(
+        &mut self,
+        origin: [i32; 3],
+        prop: EntityId,
+        present: &[SessionId],
+        now: Instant,
+    ) -> Vec<Outgoing> {
+        let Some(run) = self.runs.runs.get_mut(&origin) else {
+            return Vec::new();
+        };
+        let Some(index) = run.totems.iter().position(|t| t.prop == prop) else {
+            return Vec::new();
+        };
+        let totem = run.totems.remove(index);
+        let hud_and_done = run.five_star.as_mut().map(|fs| {
+            fs.active_totems.retain(|&id| id != prop);
+            if !fs.done_quests.contains(&totem.quest) {
+                fs.done_quests.push(totem.quest);
+            }
+            (
+                fs.master_id,
+                fs.bounds,
+                fs.master_spot.0,
+                fs.round,
+                fs.phase_started.unwrap_or(now),
+                fs.round_quests.clone(),
+                fs.done_quests.clone(),
+                fs.active_totems.is_empty() && fs.active_mobs.is_empty(),
+            )
+        });
+
+        let mut events = Vec::new();
+        if let Some(position) = self.sim.remove_prop(prop) {
+            let removed = WorldEvent::PropRemoved {
+                entity: prop,
+                position,
+            };
+            events.extend(self.to_all(&removed));
+        }
+
+        // Credit QuestCompleted (Star Bar + Tome charge) and lair clear XP before the chest.
+        events.extend(self.credit_five_star_clear(present, ChestRole::QuestChest, KitClass::Lair));
+
+        // Drop a small sub-room chest where this room's skull stood.
+        let chest = self.sim.ids.next();
+        let entry = RunProp {
+            prop: Prop::FiveStarSubChest,
+            run: crate::dungeon_runs::RunKey::Dungeon(origin),
+            partner: None,
+        };
+        self.spawn_prop(chest, entry, stand(totem.at));
+        let shown = self.prop_shown(chest);
+        events.extend(shown.iter().flat_map(|event| self.to_all(event)));
+
+        let Some((
+            master_id,
+            bounds,
+            boss_at,
+            round,
+            started,
+            round_quests,
+            done_quests,
+            round_done,
+        )) = hud_and_done
+        else {
+            return events;
+        };
+
+        if round_done {
+            events.extend(self.enter_five_star_intermission(origin, present, now));
+        } else {
+            let hud = WorldEvent::MasterQuestChanged {
+                master: master_id,
+                bounds,
+                center: stand(boss_at),
+                quests: round_quests,
+                done: done_quests,
+                wave: round,
+                started,
+                duration_s: FIVE_STAR_ROUND_DURATION.as_secs_f64(),
+                remove: false,
+            };
+            events.extend(self.to_all(&hud));
+        }
+        events
+    }
+
+    /// Ends a five-star run when its 120s active timer or 30s intermission timer expires: clears
+    /// remaining totems, mobs, Boss Vault and Master Console, removes the castle HUD, emits
+    /// `FiveStarCleared`, and marks the dungeon ended.
+    fn expire_five_star(
+        &mut self,
+        origin: [i32; 3],
+        present: &[SessionId],
+        now: Instant,
+    ) -> Vec<Outgoing> {
+        let Some(run) = self.runs.runs.get_mut(&origin) else {
+            return Vec::new();
+        };
+        let Some(fs) = run
+            .five_star
+            .as_mut()
+            .filter(|fs| fs.phase != FiveStarPhase::Idle)
+        else {
+            return Vec::new();
+        };
+        let (master_id, bounds, master_at, boss_at, round, started) = (
+            fs.master_id,
+            fs.bounds,
+            fs.master_spot.0,
+            fs.boss_room.0,
+            fs.round,
+            fs.phase_started.unwrap_or(now),
+        );
+        let active_totems: Vec<EntityId> = std::mem::take(&mut fs.active_totems);
+        let active_mobs: Vec<FiveStarMob> = std::mem::take(&mut fs.active_mobs);
+        let boss_vault = fs.boss_vault.take();
+        fs.phase = FiveStarPhase::Idle;
+        fs.phase_started = None;
+        fs.round_quests.clear();
+        fs.done_quests.clear();
+
+        let mut gone_mobs: Vec<EntityId> = active_mobs.iter().map(|m| m.entity).collect();
+        let mut removed_props = Vec::new();
+        run.totems.retain(|totem| {
+            let remove = active_totems.contains(&totem.prop)
+                || totem.skulls.five_star == Some(FiveStarRole::Activator);
+            if remove {
+                if let Some(wave) = &totem.wave {
+                    gone_mobs.extend(wave.mobs.iter().map(|&(mob, _)| mob));
+                }
+                removed_props.push(totem.prop);
+                false
+            } else {
+                true
+            }
+        });
+
+        let mut events = self.sim.take_away(gone_mobs, now);
+        events.extend(self.tell_world_health());
+        if let Some(vault) = boss_vault {
+            self.runs.vaults.remove(&vault);
+            removed_props.push(vault);
+        }
+        for prop in removed_props {
+            if let Some(position) = self.sim.remove_prop(prop) {
+                let removed = WorldEvent::PropRemoved {
+                    entity: prop,
+                    position,
+                };
+                events.extend(self.to_all(&removed));
+            }
+        }
+        let clear_hud = WorldEvent::MasterQuestChanged {
+            master: master_id,
+            bounds,
+            center: stand(master_at),
+            quests: Vec::new(),
+            done: Vec::new(),
+            wave: round,
+            started,
+            duration_s: FIVE_STAR_ROUND_DURATION.as_secs_f64(),
+            remove: true,
+        };
+        events.extend(self.to_all(&clear_hud));
+        let in_time = round >= 2;
+        for &session in present {
+            self.runs
+                .five_star_acts
+                .push((session, crate::Act::FiveStarCleared { in_time }));
+        }
+        self.runs.ended.insert(boss_at);
+        events
     }
 
     /// The skull spots of a gem world's kit planned as `plan` ([`crate::dungeon_runs::KitPlan`]),
@@ -505,6 +1227,7 @@ impl Instance {
                 wave: None,
                 skulls,
                 level,
+                started: None,
             };
             totems.push(self.raise_totem(origin, totem));
         }
@@ -541,7 +1264,8 @@ impl Instance {
     /// adventure dungeon's goes with its column instead, its wave with it
     /// ([`Instance::wave_shown`]).
     fn shown(&self, run: &Run, totem: &Totem) -> Vec<WorldEvent> {
-        if run.room.is_none() || !unlocked(&run.totems, totem) {
+        if (run.room.is_none() && totem.skulls.five_star.is_none()) || !unlocked(&run.totems, totem)
+        {
             return Vec::new();
         }
         let mut shown = vec![WorldEvent::QuestShown {
@@ -589,9 +1313,11 @@ impl Instance {
         at: [i32; 3],
         event: &WorldEvent,
     ) -> Vec<Outgoing> {
-        match self.runs.runs.get(&origin).and_then(|run| run.room) {
-            Some(_) => self.to_all(event),
-            None => self.column_told(at, event),
+        let run = self.runs.runs.get(&origin);
+        if run.is_some_and(|run| run.room.is_some() || run.five_star.is_some()) {
+            self.to_all(event)
+        } else {
+            self.column_told(at, event)
         }
     }
 
@@ -650,8 +1376,16 @@ impl Instance {
         let Some(run) = self.runs.runs.get(&origin) else {
             return false;
         };
-        let totem = run.totems.iter().find(|totem| totem.prop == prop);
-        totem.is_some_and(|totem| totem.wave.is_none() && unlocked(&run.totems, totem))
+        let Some(totem) = run.totems.iter().find(|totem| totem.prop == prop) else {
+            return false;
+        };
+        if totem.skulls.five_star == Some(FiveStarRole::Activator) {
+            return run
+                .five_star
+                .as_ref()
+                .is_some_and(|fs| fs.phase != FiveStarPhase::Active);
+        }
+        totem.wave.is_none() && unlocked(&run.totems, totem)
     }
 
     /// The wave `index` of the totem `prop` of the room woken at `origin` begins at `now` (module
@@ -669,6 +1403,9 @@ impl Instance {
         };
         let (at, yaw, level) = (totem.at, totem.yaw, totem.level);
         let skulls = Arc::clone(&totem.skulls);
+        if skulls.five_star == Some(FiveStarRole::Activator) {
+            return self.activate_five_star(origin, prop, now);
+        }
         if skulls.invasion.is_some() {
             return self.begin_invasion_quest(origin, prop, now);
         }
@@ -692,13 +1429,23 @@ impl Instance {
             (self.wave_places(at, reach, count), 0.0)
         };
         let mut born = Vec::new();
-        let run = self.runs.runs.get(&origin);
-        let class = run.map(|run| run.dungeon.class);
-        let adventure = run.is_some_and(|run| run.room.is_none());
+        let (class, adventure, fs_round) = match self.runs.runs.get(&origin) {
+            Some(run) => (
+                Some(run.dungeon.class),
+                run.room.is_none(),
+                run.five_star.as_ref().map_or(1, |fs| fs.round),
+            ),
+            None => (None, false, 1),
+        };
         for (mob, cell) in wave.mobs.iter().zip(places).take(room_left) {
-            let Some((seed, fights)) = self.wave_seed((&skulls, level), wave, mob) else {
+            let Some((mut seed, fights)) = self.wave_seed((&skulls, level), wave, mob) else {
                 continue;
             };
+            if skulls.five_star == Some(FiveStarRole::Round) {
+                let (hp_scale, dmg_scale) = five_star_wave_scale(fs_round);
+                seed.max_health *= hp_scale;
+                seed.stats = seed.stats.dealing(dmg_scale);
+            }
             let view = self.born(&seed, stand(cell), cell, yaw, now);
             // A Titan is its room's boss.
             if let Some(mind) = self.sim.ents.brain.get_mut(&view.entity) {
@@ -731,6 +1478,9 @@ impl Instance {
                     called: None,
                 };
                 change = Some(changed(totem, wave.stage()));
+                if index == 0 {
+                    totem.started = Some(now);
+                }
                 totem.wave = Some(wave);
             }
         }
@@ -868,11 +1618,148 @@ impl Instance {
     pub(crate) fn tick_skulls(&mut self, origin: [i32; 3], now: Instant) -> Vec<Outgoing> {
         let pads = self.pads().cloned();
         let run = self.runs.runs.get(&origin);
-        let Some(run) = run.filter(|run| run.totems.iter().any(|totem| totem.wave.is_some()))
+        let five_star_running = run
+            .and_then(|r| r.five_star.as_ref())
+            .is_some_and(|fs| fs.phase != FiveStarPhase::Idle);
+        let five_star_expired = run.and_then(|r| r.five_star.as_ref()).is_some_and(|fs| {
+            let limit = match fs.phase {
+                FiveStarPhase::Idle => return false,
+                FiveStarPhase::Active => FIVE_STAR_ROUND_DURATION,
+                FiveStarPhase::Intermission => FIVE_STAR_INTERMISSION,
+            };
+            fs.phase_started
+                .is_some_and(|s| now.saturating_duration_since(s) >= limit)
+        });
+        let Some(run) = run
+            .filter(|run| five_star_running || run.totems.iter().any(|totem| totem.wave.is_some()))
         else {
             return Vec::new();
         };
         let present = self.players_in_run(run, pads.as_deref());
+        if five_star_expired {
+            return self.expire_five_star(origin, &present, now);
+        }
+        // Check prime-wave Boss Room boss completion.
+        let mut five_star_events = Vec::new();
+        let fallen_fs_mobs: Vec<FiveStarMob> = {
+            let ents = &self.sim.ents;
+            let alive = |mob: EntityId| ents.brain.contains_key(&mob) && !ents.dead(mob);
+            self.runs
+                .runs
+                .get_mut(&origin)
+                .and_then(|r| r.five_star.as_mut())
+                .filter(|fs| fs.phase == FiveStarPhase::Active && !fs.active_mobs.is_empty())
+                .map(|fs| {
+                    let mut dead = Vec::new();
+                    fs.active_mobs.retain(|m| {
+                        if alive(m.entity) {
+                            true
+                        } else {
+                            dead.push(*m);
+                            if !fs.done_quests.contains(&m.quest) {
+                                fs.done_quests.push(m.quest);
+                            }
+                            false
+                        }
+                    });
+                    dead
+                })
+                .unwrap_or_default()
+        };
+        if !fallen_fs_mobs.is_empty() {
+            let mut prime_dead = Vec::new();
+            for mob in fallen_fs_mobs {
+                // Clear WorldHealth and despawn the boss entity immediately on death so the
+                // client boss bar (and DPS meter mods) reset right away.
+                if let Some(mind) = self.sim.ents.brain.get_mut(&mob.entity) {
+                    mind.world_health = false;
+                }
+                prime_dead.push(mob.entity);
+                // Credit QuestCompleted (Star Bar + Tome charge) and boss clear XP before the
+                // keyed Sunder-Ark Cache spawns.
+                five_star_events.extend(self.credit_five_star_clear(
+                    &present,
+                    ChestRole::Large,
+                    KitClass::Large,
+                ));
+                let vault = self.sim.ids.next();
+                let entry = RunProp {
+                    prop: Prop::FiveStarVault,
+                    run: crate::dungeon_runs::RunKey::Dungeon(origin),
+                    partner: None,
+                };
+                self.spawn_prop(vault, entry, stand(mob.at));
+                self.lock_five_star_vault(vault, origin);
+                if let Some(fs) = self
+                    .runs
+                    .runs
+                    .get_mut(&origin)
+                    .and_then(|r| r.five_star.as_mut())
+                {
+                    fs.boss_vault = Some(vault);
+                }
+                let shown = self.prop_shown(vault);
+                five_star_events.extend(shown.iter().flat_map(|e| self.to_all(e)));
+            }
+            if !prime_dead.is_empty() {
+                five_star_events.extend(self.sim.take_away(prime_dead, now));
+                five_star_events.extend(self.tell_world_health());
+            }
+            let hud_state = self
+                .runs
+                .runs
+                .get(&origin)
+                .and_then(|r| r.five_star.as_ref())
+                .map(|fs| {
+                    (
+                        fs.master_id,
+                        fs.bounds,
+                        fs.master_spot.0,
+                        fs.round,
+                        fs.phase_started.unwrap_or(now),
+                        fs.round_quests.clone(),
+                        fs.done_quests.clone(),
+                        fs.active_totems.is_empty() && fs.active_mobs.is_empty(),
+                    )
+                });
+            if let Some((
+                master_id,
+                bounds,
+                boss_at,
+                round,
+                started,
+                round_quests,
+                done_quests,
+                round_done,
+            )) = hud_state
+            {
+                if round_done {
+                    five_star_events
+                        .extend(self.enter_five_star_intermission(origin, &present, now));
+                } else {
+                    let hud = WorldEvent::MasterQuestChanged {
+                        master: master_id,
+                        bounds,
+                        center: stand(boss_at),
+                        quests: round_quests,
+                        done: done_quests,
+                        wave: round,
+                        started,
+                        duration_s: FIVE_STAR_ROUND_DURATION.as_secs_f64(),
+                        remove: false,
+                    };
+                    five_star_events.extend(self.to_all(&hud));
+                }
+            }
+        }
+        if !self
+            .runs
+            .runs
+            .get(&origin)
+            .is_some_and(|run| run.totems.iter().any(|totem| totem.wave.is_some()))
+        {
+            return five_star_events;
+        }
         let players = present
             .iter()
             .filter_map(|session| self.sim.players.get(session));
@@ -976,7 +1863,8 @@ impl Instance {
         }
         // A wipe's mobs go with the mobs they own and what all of them cast; a Pinnacle's casts
         // stay.
-        let mut events = self.sim.take_away(gone, now);
+        let mut events = five_star_events;
+        events.extend(self.sim.take_away(gone, now));
         events.extend(self.sim.take_away_leaving_casts(lifted, now));
         let difficulty = pads.as_ref().and_then(|pads| pads.difficulty());
         for (mob, rolls) in looted {
@@ -1006,12 +1894,16 @@ impl Instance {
             let (skulls, boss, quest) = (Arc::clone(&totem.skulls), totem.boss, totem.quest);
             match index {
                 None => {
+                    totem.started = None;
                     debug!(world = %self.id(), ?at, "a wipe; the totem is armed again");
                     self.arm(prop, true);
                     events.extend(self.quest_told(origin, at, &armed_again));
                 }
                 Some(index) if index < skulls.waves(boss).len() => {
                     events.extend(self.wave(origin, prop, index, now));
+                }
+                Some(_) if skulls.five_star == Some(FiveStarRole::Round) => {
+                    events.extend(self.finish_five_star_totem(origin, prop, &present, now));
                 }
                 Some(_) => {
                     // The Colosseum's invaders still alive leave its count (crate::invasions).
@@ -1146,6 +2038,11 @@ impl Instance {
         std::mem::take(&mut self.runs.wave_loot)
     }
 
+    /// Five-star wave and completion acts due since the last call.
+    pub(crate) fn take_five_star_acts(&mut self) -> Vec<(SessionId, crate::Act)> {
+        std::mem::take(&mut self.runs.five_star_acts)
+    }
+
     /// The dead players a wave holds: those who died in a room during the wave
     /// running there.
     pub(crate) fn held_by_waves(&self) -> BTreeSet<SessionId> {
@@ -1219,5 +2116,54 @@ impl Instance {
             events.extend(self.to_all(&WorldEvent::PlayerTaken { entity, spawn }));
         }
         events
+    }
+}
+
+#[cfg(test)]
+mod five_star_tests {
+    use super::*;
+
+    #[test]
+    fn plan_picks_five_fixed_rooms_and_valid_boss() {
+        let spots = [
+            [10, 80, 10],
+            [20, 80, 10],
+            [30, 80, 10],
+            [10, 80, 20],
+            [20, 80, 20],
+            [30, 80, 20],
+        ];
+        let (boss, rooms) = plan_five_star_run([0, 80, 0], &spots);
+        assert!(FIVE_STAR_BOSS_PREFABS.contains(&boss.as_str()));
+        assert_eq!(rooms.len(), 5);
+        // Deterministic across calls for the same dungeon origin.
+        let (boss2, rooms2) = plan_five_star_run([0, 80, 0], &spots);
+        assert_eq!(boss, boss2);
+        assert_eq!(rooms, rooms2);
+        // Every boss prefab exists in builtin mobs.yaml.
+        let data = crate::data::Data::builtin();
+        for &prefab in FIVE_STAR_BOSS_PREFABS {
+            assert!(data.by_prefab(prefab).is_some(), "missing {prefab}");
+        }
+    }
+
+    #[test]
+    fn prime_waves_and_scaling_ramp() {
+        assert!(!is_prime(1));
+        assert!(is_prime(2));
+        assert!(is_prime(3));
+        assert!(!is_prime(4));
+        assert!(is_prime(5));
+        assert!(!is_prime(6));
+        assert!(is_prime(7));
+        assert!(is_prime(73));
+        assert!(is_prime(113));
+
+        let (hp1, dmg1) = five_star_wave_scale(1);
+        let (hp10, dmg10) = five_star_wave_scale(10);
+        assert!((hp1 - 1.0).abs() < f64::EPSILON);
+        assert!((dmg1 - 1.0).abs() < f32::EPSILON);
+        assert!(hp10 > hp1 * 3.0);
+        assert!(dmg10 > dmg1 * 1.5);
     }
 }

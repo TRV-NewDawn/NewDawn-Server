@@ -3354,7 +3354,7 @@ impl Instance {
             at.is_some_and(|[x, _, z]| due.contains(&column_origin(x, z)))
         };
         let shown = portals.filter(|(id, _)| in_due(id));
-        let shown = shown.filter_map(|(id, _)| self.prop_shown(id));
+        let shown = shown.flat_map(|(id, _)| self.shown_with_quest(id));
         events.extend(shown.map(|event| Outgoing::new(session, event)));
         let quests = self.kills_in(|origin| due.contains(&origin)).into_iter();
         events.extend(quests.map(|event| Outgoing::new(session, event)));
@@ -3567,6 +3567,7 @@ impl Sim {
             delve: seed.delve.clone(),
             team: seed.team,
             stance: seed.stance,
+            world_health: seed.prefab.as_deref().is_some_and(|p| p.world_health),
         };
         let birth = crate::entities::Birth::Mob {
             seed,
@@ -4068,11 +4069,15 @@ impl Instance {
         let kinds = content.data.biome(biome);
         let mut roster = Roster::of(&dungeon, &self.content.data.tuning().dungeons);
         // A mob-less dungeon: no mob at its spots, its stations placed, and its Dark Heart on its
-        // boss spot (crate::dark_hearts).
+        // boss spot (crate::dark_hearts). Five-star dungeons also place their blueprint stations
+        // (e.g. Loot Collector and Rejuvenation Station beside the Master Console).
         let mut heart = None;
-        if room.is_none() && !self.crewed(ground, &dungeon) {
+        let mobless = room.is_none() && !self.crewed(ground, &dungeon);
+        if mobless {
             heart = self.raise_heart(origin, &dungeon);
             (roster.boss, roster.elites, roster.enemies) = (None, Vec::new(), Vec::new());
+        }
+        if mobless || (room.is_none() && dungeon.five_star()) {
             match ground.map(|ground| ground.dungeon_objects(&dungeon)) {
                 Some(Ok(objects)) => self.runs.standing.extend(objects),
                 Some(Err(error)) => {
@@ -4156,10 +4161,14 @@ impl Instance {
         // The boss and the lesser bosses each spot draws, which their quests name
         // (crate::kill_quests): a cleared dungeon's boss and, in a large one, a lesser boss whose
         // quest ended are not born again.
-        let boss_kind = roster
-            .boss
-            .filter(|&at| skulls_at(at).is_none())
-            .and_then(|at| Some((planned(at, bosses, BOSS_DRAW)?, at)));
+        let boss_kind = if dungeon.five_star() {
+            None
+        } else {
+            roster
+                .boss
+                .filter(|&at| skulls_at(at).is_none())
+                .and_then(|at| Some((planned(at, bosses, BOSS_DRAW)?, at)))
+        };
         // Each boss is affixed from the layers' level, as the open ground's world bosses and
         // quest elites (crate::mobs::affixes). Every official Drowned World boss, a large
         // kit's too, is tagged `dungeon boss` with mods and the * 1.5.
@@ -4179,7 +4188,11 @@ impl Instance {
             add(kind, at, large);
         }
         let mut lesser = Vec::new();
-        for &at in roster.elites.iter().filter(|&&at| skulls_at(at).is_none()) {
+        for &at in roster
+            .elites
+            .iter()
+            .filter(|&&at| !dungeon.five_star() && skulls_at(at).is_none())
+        {
             let Some(kind) = planned(at, mini_bosses, MINI_BOSS_DRAW) else {
                 continue;
             };
@@ -4270,7 +4283,31 @@ impl Instance {
         let (gates, unborn) = self.gates_of(&dungeon, &cells, room, &roster.elites, &stands);
         // An adventure dungeon's quests, those of a lesser boss not born left out but for an
         // ended one (crate::kill_quests); then its skulls' totems, each naming its spot's quest.
-        let quests = if room.is_none() && ground.is_some() {
+        let quests = if room.is_none() && dungeon.five_star() && !cleared {
+            let reach = self.content.data.tuning().dungeons.skull_reach;
+            let master = dungeon
+                .master_spot()
+                .or_else(|| dungeon.boss_spot())
+                .or_else(|| roster.boss.map(|at| (at, 0.0)))
+                .unwrap_or((origin, 0.0));
+            let activator = crate::skulls::Skulls {
+                five_star: Some(crate::skulls::FiveStarRole::Activator),
+                ..crate::skulls::Skulls::of_spot(None, Vec::new(), reach)
+            };
+            let totem = crate::skulls::Totem {
+                at: master.0,
+                yaw: master.1,
+                boss: false,
+                prop: self.sim.ids.next(),
+                quest: self.sim.ids.next(),
+                wave: None,
+                skulls: Arc::new(activator),
+                level,
+                started: None,
+            };
+            totems.push(self.raise_totem(origin, totem));
+            Vec::new()
+        } else if room.is_none() && ground.is_some() && !dungeon.five_star() {
             use crate::kill_quests::{Born, Foe, Quarry};
             // Its adds come at its engage (crate::kill_quests).
             let with_adds = |boss: Option<EntityId>| {
@@ -4326,6 +4363,42 @@ impl Instance {
             .filter(|totem| totem.skulls.invasion.is_some())
             .map(|totem| (totem.at, totem.prop))
             .collect();
+        let five_star_run = (dungeon.five_star() && !cleared).then(|| {
+            let master_spot = dungeon
+                .master_spot()
+                .or_else(|| dungeon.boss_spot())
+                .or_else(|| roster.boss.map(|at| (at, 0.0)))
+                .unwrap_or((origin, 0.0));
+            let boss_room = dungeon
+                .boss_spot()
+                .or_else(|| roster.boss.map(|at| (at, 0.0)))
+                .unwrap_or((origin, 0.0));
+            let all_rooms: Vec<[i32; 3]> = dungeon
+                .spots()
+                .into_iter()
+                .filter(|(s, _)| *s == crate::dungeons::Spot::Quest)
+                .map(|(_, at)| at)
+                .collect();
+            let (boss_prefab, rooms) = crate::skulls::plan_five_star_run(origin, &all_rooms);
+            crate::skulls::FiveStarRun {
+                master_id: self.sim.ids.next(),
+                bounds: dungeon.bounds(),
+                biome,
+                level,
+                master_spot,
+                boss_room,
+                boss_prefab,
+                rooms,
+                phase: crate::skulls::FiveStarPhase::Idle,
+                round: 0,
+                phase_started: None,
+                active_totems: Vec::new(),
+                active_mobs: Vec::new(),
+                boss_vault: None,
+                round_quests: Vec::new(),
+                done_quests: Vec::new(),
+            }
+        });
         self.runs.runs.insert(
             origin,
             Run {
@@ -4342,6 +4415,7 @@ impl Instance {
                 elites,
                 shots,
                 quiet_since: None,
+                five_star: five_star_run,
             },
         );
         for prop in raised {
@@ -4920,7 +4994,7 @@ impl Instance {
 
     /// [`Instance::prop_shown`] of the prop `id`, then a totem's [`Instance::quest_shown`] or a
     /// Dark Heart's [`Instance::heart_shown`].
-    fn shown_with_quest(&self, id: EntityId) -> Vec<WorldEvent> {
+    pub(crate) fn shown_with_quest(&self, id: EntityId) -> Vec<WorldEvent> {
         let shown = self.prop_shown(id).into_iter();
         let quest = self.quest_shown(id).into_iter();
         shown.chain(quest).chain(self.heart_shown(id)).collect()
@@ -5171,7 +5245,7 @@ impl Instance {
     fn unopened(&self, id: EntityId) -> bool {
         use crate::dungeon_runs::Prop;
         match self.sim.ents.prop.get(&id).map(|prop| prop.prop) {
-            Some(Prop::Vault | Prop::InvasionVault) => {
+            Some(Prop::Vault | Prop::InvasionVault | Prop::FiveStarVault) => {
                 (self.runs.vaults.get(&id)).is_some_and(crate::locks::Vault::waits)
             }
             Some(prop) if prop.is_chest() => self.sim.takes_hits(id),
@@ -5272,8 +5346,36 @@ impl Instance {
             !prop.prop.is_portal() || self.holds_prop(session, id)
         };
         let props = self.props_by_run().into_iter().filter(shown_to);
+        let active_master_quests: Vec<WorldEvent> = self
+            .runs
+            .runs
+            .values()
+            .filter_map(|run| run.five_star.as_ref())
+            .filter(|fs| fs.phase != crate::skulls::FiveStarPhase::Idle)
+            .filter_map(|fs| {
+                let started = fs.phase_started?;
+                let duration_s = match fs.phase {
+                    crate::skulls::FiveStarPhase::Intermission => {
+                        crate::skulls::FIVE_STAR_INTERMISSION.as_secs_f64()
+                    }
+                    _ => crate::skulls::FIVE_STAR_ROUND_DURATION.as_secs_f64(),
+                };
+                Some(WorldEvent::MasterQuestChanged {
+                    master: fs.master_id,
+                    bounds: fs.bounds,
+                    center: crate::dungeon_runs::stand(fs.master_spot.0),
+                    quests: fs.round_quests.clone(),
+                    done: fs.done_quests.clone(),
+                    wave: fs.round,
+                    started,
+                    duration_s,
+                    remove: false,
+                })
+            })
+            .collect();
         let mut shown: Vec<Outgoing> = props
             .flat_map(|(id, _)| self.shown_with_quest(id))
+            .chain(active_master_quests)
             .chain(self.ended_quests_shown())
             .chain(self.kills_in(|origin| {
                 self.has_column(session, BlockPos::new(origin[0], 0, origin[1]))

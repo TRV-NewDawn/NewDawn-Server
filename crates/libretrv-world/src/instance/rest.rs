@@ -242,6 +242,7 @@ impl Instance {
             && runs.opened.is_empty()
             && runs.standing.is_empty()
             && runs.wave_loot.is_empty()
+            && runs.five_star_acts.is_empty()
             && runs.raising.is_empty()
             && runs.vaults.values().all(|vault| !vault.opening())
             && self.spawner.awake.is_empty()
