@@ -15,6 +15,7 @@ use tracing::info;
 use zeroize::Zeroizing;
 
 use super::form::Form;
+use super::t;
 use super::{Web, account, devices, failed, make_ticket};
 use crate::config::{AuthMode, Config, KeyExchangeMode};
 use crate::identity::{self, Verdict, kit};
@@ -239,6 +240,9 @@ pub(super) async fn sign_in(
     client: IpAddr,
     form: &Form,
 ) -> Response {
+    if super::network::on(shared) {
+        return Response::text(403, t!("network.only"));
+    }
     let (name, typed) = (form.text("username").trim(), form.text("password"));
     let login = match account::proven(shared, web, client, "launcher", name, typed).await {
         Ok(login) => login,
@@ -266,6 +270,10 @@ pub(super) async fn sign_in(
 
 /// `POST /launcher/resume`: the `token` of a kept sign-in.
 pub(super) async fn resume(shared: &Arc<Shared>, client: IpAddr, form: &Form) -> Response {
+    // The token stays: it connects the account to one of the Network.
+    if super::network::on(shared) {
+        return Response::text(403, t!("network.only"));
+    }
     let (token, now) = (digest(form.text("token")), OffsetDateTime::now_utc());
     let found = shared
         .store

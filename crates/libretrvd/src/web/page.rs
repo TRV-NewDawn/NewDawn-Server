@@ -249,6 +249,8 @@ pub(super) struct SignUps {
     pub(super) here: bool,
     /// Whether it makes new accounts, under rules that let one in.
     pub(super) joins: bool,
+    /// Whether players come with an account of the Network, and none is made here.
+    pub(super) network: bool,
     /// The site key of its human check.
     pub(super) captcha: Option<String>,
     /// The site's notice (`server.notice`).
@@ -404,7 +406,9 @@ pub(super) fn landing_page(view: &Landing) -> Response {
     };
     let on = if view.playing > 0 { " in" } else { "" };
 
-    let account = if !ups.new_here() {
+    let account = if ups.network {
+        format!("<p>{t_join}</p>", t_join = t!("network.join"))
+    } else if !ups.new_here() {
         format!("<p>{t_closed}</p>", t_closed = t!("landing.closed"))
     } else {
         let invite = match admission.open {
@@ -639,7 +643,13 @@ pub(super) fn join_page(ups: &SignUps, notice: &Notice) -> Response {
             t_which_name = t!("signup.which_name")
         )
     } else {
-        let why = if admission.invites && ups.in_game.admission().invites {
+        let why = if ups.network {
+            format!(
+                "<h2>{t_create}</h2><p>{t_join}</p>",
+                t_create = t!("common.create_an_account"),
+                t_join = t!("network.join")
+            )
+        } else if admission.invites && ups.in_game.admission().invites {
             format!(
                 "<h2>{t_create_an_account}</h2><p>{t_in_the_game}</p>",
                 t_in_the_game = t!("signup.in_the_game"),

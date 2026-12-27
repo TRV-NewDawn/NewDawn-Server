@@ -460,6 +460,7 @@ fn sign_ups(shared: &Shared) -> SignUps {
         in_game: shared.login_window_rules(),
         here: shared.web_page(),
         joins: shared.web_joins(),
+        network: network::on(shared),
         captcha: captcha.map(|captcha| captcha.site_key.clone()),
         site_notice: site.notice,
         pages: site.pages.written(),
@@ -752,6 +753,10 @@ async fn login(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> 
     if !matched && let Some(answer) = reset(shared, web, client, &login, typed).await {
         web.failures.note(client, Instant::now());
         return answer;
+    }
+    if matched && network::on(shared) {
+        info!(account = %login.account, "login endpoint: only accounts of the Network play here");
+        return refused();
     }
     let kept = login.clone();
     if !matched {

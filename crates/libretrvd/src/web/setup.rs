@@ -228,8 +228,9 @@ impl Shared {
         here && self.web_sign_ups.setup().proven
     }
 
-    /// Whether the web page makes new accounts: it is on and a proven mail server sends its codes.
+    /// Whether the web page makes new accounts: it is on, a proven mail server sends its codes, and
+    /// players do not come with accounts of the Network.
     pub(crate) fn web_joins(&self) -> bool {
-        self.web_page() && self.web_sign_ups.setup().proven
+        self.web_page() && self.web_sign_ups.setup().proven && !super::network::on(self)
     }
 }

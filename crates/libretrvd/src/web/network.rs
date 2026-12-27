@@ -7,7 +7,6 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use libretrv_admin::Feature;
 use libretrv_admin::http::Response;
 use libretrv_store::auth::{AuthRefusal, Login, SignUp, SignedUp, digest};
 use libretrv_store::{AccountId, Actor, StoreError};
@@ -82,7 +81,7 @@ impl Claims {
 }
 
 pub(super) fn on(shared: &Shared) -> bool {
-    shared.feature_on(Feature::NetworkAccounts)
+    shared.plays_by_network()
 }
 
 type Refused = (u16, &'static str);

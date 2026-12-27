@@ -2468,9 +2468,20 @@ impl Shared {
     /// The rules the game's login window signs up by (`crate::web`, `crate::signup`): those in
     /// force, but nobody new in ([`crate::config::SignupMode::Off`]) while sign-up is open and the
     /// web page is on, where players prove an email address. With that page off, trvd.yaml's
-    /// `auth.signup: open` signs up in the game, the one way to join.
+    /// `auth.signup: open` signs up in the game, the one way to join. While players come with
+    /// accounts of the Network, only a setup code or a reset code gets in here.
     pub(crate) fn login_window_rules(&self) -> crate::identity::SignUpRules {
-        self.sign_up_rules().in_login_window(self.web_page())
+        let mut rules = self.sign_up_rules().in_login_window(self.web_page());
+        if self.plays_by_network() {
+            rules.mode = crate::config::SignupMode::Off;
+        }
+        rules
+    }
+
+    /// Whether players come with accounts of the Network, and with no others: the feature is on and
+    /// an admin named the Network.
+    pub(crate) fn plays_by_network(&self) -> bool {
+        self.feature_on(libretrv_admin::Feature::NetworkAccounts) && self.network.kept().is_some()
     }
 
     /// Changes the sign-up rules in force with `change`; returns them.

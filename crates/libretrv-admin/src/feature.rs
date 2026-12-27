@@ -220,7 +220,7 @@ features! {
         "Shows this server in the list that every New Dawn Launcher has, with its name, tags and number of players.", [Need::Site, Need::PublicUrl];
     /// One account of the Network's for many servers.
     NetworkAccounts, "network_accounts", "Network accounts",
-        "Players sign in with one account that works on every server of the Network that wants it, and accounts made here keep working.", [Need::Site, Need::Feature(Feature::NetworkList)];
+        "Players play only with an account of the Network, which works on every server that takes it. Sign-up here closes, and a player who has an account here connects it.", [Need::Site, Need::Feature(Feature::NetworkList)];
     /// The sign-up in the launcher.
     LauncherSignUp, "launcher_sign_up", "Sign-up in the launcher",
         "Players make their account in the launcher. It cannot show the human check, so the mailed code and the limits for each address stand alone.", [Need::Site];

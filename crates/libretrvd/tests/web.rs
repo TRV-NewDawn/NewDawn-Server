@@ -4175,6 +4175,23 @@ async fn launcher(harness: &Harness, path: &str, form: &str) -> (u16, serde_json
     (answer.status, body)
 }
 
+async fn switch_network(harness: &Harness, on: bool) {
+    let request = libretrv_admin::Request::FeatureSet(libretrv_admin::FeatureSetParams {
+        on,
+        features: vec![libretrv_admin::Feature::NetworkAccounts],
+    });
+    let _: libretrv_admin::FeatureList = harness.admin().await.call_as(&request).await.unwrap();
+}
+
+/// Signs in with an account of the server, which it takes only while the Network's are off.
+async fn own_sign_in(harness: &Harness, form: &str) -> serde_json::Value {
+    switch_network(harness, false).await;
+    let (status, signed) = launcher(harness, "/launcher/signin", form).await;
+    assert_eq!(status, 200, "{signed}");
+    switch_network(harness, true).await;
+    signed
+}
+
 async fn claim(harness: &Harness, pass: &str) -> String {
     let (status, asked) = launcher(harness, "/launcher/network", &format!("pass={pass}")).await;
     assert_eq!(status, 202, "{asked}");
@@ -4247,7 +4264,7 @@ async fn a_network_player_takes_the_account_they_have() {
     assert_eq!((status, &again["name"]), (200, &"Newbie".into()));
 
     let form = "username=newbie&password=old+horse+1&keep=1";
-    let kept = launcher(&harness, "/launcher/signin", form).await.1;
+    let kept = own_sign_in(&harness, form).await;
     let kept = kept["token"].as_str().unwrap().to_owned();
     let other = format!("claim={}&token={kept}", claim(&harness, "bert").await);
     assert_eq!(
@@ -4291,11 +4308,49 @@ async fn a_network_player_takes_the_account_they_have() {
     assert_eq!(done.header("location"), Some("/?done=network-off"));
     assert!(!store.auth().on_network(AccountId(1)).unwrap());
     let form = "username=newbie&password=new+horse+22&keep=1";
-    let kept = launcher(&harness, "/launcher/signin", form).await.1;
+    let kept = own_sign_in(&harness, form).await;
     let kept = kept["token"].as_str().unwrap();
     let other = format!("claim={}&token={kept}", claim(&harness, "bert").await);
     let (status, _) = launcher(&harness, connect, &other).await;
     assert_eq!(status, 200, "a kept sign-in shows whose account it is");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn only_accounts_of_the_network_play_on_it() {
+    let harness = on_network().await;
+    let own = "username=newbie&password=old+horse+1&keep=1";
+    let kept = own_sign_in(&harness, own).await;
+    let kept = format!("token={}", kept["token"].as_str().unwrap());
+    let refused = post(harness.auth_addr(), "/launcher/signin", own).await;
+    assert_eq!(refused.status, 403);
+    assert!(refused.body.contains("Network account"), "{}", refused.body);
+    let refused = post(harness.auth_addr(), "/launcher/resume", &kept).await;
+    assert_eq!(refused.status, 403);
+    assert_eq!(
+        refused.header("x-libretrv-ended"),
+        None,
+        "it stays to connect with"
+    );
+    let game = post(
+        harness.auth_addr(),
+        "/auth/v1_2",
+        "username=newbie&password=old+horse+1",
+    )
+    .await;
+    assert_eq!(game.status, 401, "the game's own window");
+
+    let page = get(harness.auth_addr(), "/join").await;
+    assert!(page.body.contains("New Dawn Network account"));
+    assert!(!page.body.contains("name=\"email\""));
+
+    switch_network(&harness, false).await;
+    let game = post(
+        harness.auth_addr(),
+        "/auth/v1_2",
+        "username=newbie&password=old+horse+1",
+    )
+    .await;
+    assert_eq!(game.status, 200);
 }
 
 async fn switch_mode(harness: &Harness, mode: libretrv_admin::SignupMode) {
