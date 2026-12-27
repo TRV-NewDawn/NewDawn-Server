@@ -514,7 +514,7 @@ auth:
   # require one whose kit lacks it: hand out a new kit after a change.
   key_exchange: require
 
-# What the LibreTRV launcher (https://github.com/AallynReed/LibreTRV-Launcher) learns at
+# What the LibreTRV launcher (https://github.com/AallynReed/NewDawn-Launcher) learns at
 # auth.public_url/launcher.json: the addresses above, the notice and the banner set in the admin page,
 # and these. A player signs in there, and the launcher starts the game signed in.
 launcher:

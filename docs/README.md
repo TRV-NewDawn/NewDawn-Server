@@ -1,4 +1,4 @@
-# LibreTRV docs
+# NewDawn-Server docs
 
 - [admin-gui.md](admin-gui.md): the local admin web page.
 - [api.md](api.md): the HTTP API for the server's data, and apps that ask players for theirs.

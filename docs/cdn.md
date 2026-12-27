@@ -1,6 +1,6 @@
 # Serving the game's files
 
-`trv-cdn` makes a folder that the [LibreTRV launcher](https://github.com/AallynReed/LibreTRV-Launcher) downloads the
+`trv-cdn` makes a folder that the [LibreTRV launcher](https://github.com/AallynReed/NewDawn-Launcher) downloads the
 game from, so that every player has the build your server speaks. Any web server can hand the folder out.
 
 | Path | What it is |

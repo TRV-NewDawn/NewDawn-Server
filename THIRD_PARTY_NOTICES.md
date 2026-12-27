@@ -1,8 +1,16 @@
 # Third-party notices
 
-This repository ports code and format knowledge from the MIT-licensed (and one Boost-licensed) projects below, with
-attribution. Each ported file names its source in a
+NewDawn-Server is a fork of LibreTRV, the first project below. It also ports code and format knowledge from the
+MIT-licensed (and one Boost-licensed) projects after it, with attribution. Each ported file names its source in a
 header comment. Projects used for knowledge only (no code copied) are listed at the end.
+
+## RickSteadX/LibreTRV
+
+Source: https://github.com/RickSteadX/LibreTRV, merged up to commit `037d8834e6b8f5a6d3d0d5eb4af4b74bebd01974`.
+Used for: the whole server. NewDawn-Server is a modified version of LibreTRV, changed since December 2026, and keeps
+merging its changes. The git history shows which changes are whose.
+Licence: GNU Affero General Public License, version 3 or (at your option) any later version. Its full text is in
+[LICENSE](LICENSE), and it covers NewDawn-Server as well. The notices below came with LibreTRV.
 
 ## NepoOwen/trove-network-client (P1)
 

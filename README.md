@@ -1,10 +1,19 @@
-# LibreTRV
+# NewDawn-Server
 
-LibreTRV is an unofficial private game server for the TRV PC client. Players start the unmodified client from
-a launch kit and log in through the game's own login window. It is meant for a few players on one Linux host. It
+NewDawn-Server is the game server of New Dawn, an unofficial private server for the TRV PC client. It is a fork of
+[LibreTRV](https://github.com/RickSteadX/LibreTRV), to which it adds a website with player
+accounts and sign-ups, a larger admin panel, the files and sign-in for the launcher, and a Discord bot. Players start
+the unmodified client from a launch kit and log in through the game's own login window. It is meant for a few players on one Linux host. It
 ships no game assets: it reads the content it needs from your own game install, read-only.
 
-LibreTRV is not affiliated with or endorsed by Gamigo or Trion Worlds. Trove and Glyph are trademarks of their
+The other parts of New Dawn:
+
+- [NewDawn-Launcher](https://github.com/AallynReed/NewDawn-Launcher): installs the game, signs players in and starts it
+- [NewDawn-Client](https://github.com/AallynReed/NewDawn-Client): the New Dawn game client
+
+The programs, crates and settings keep their LibreTRV names, so that changes from LibreTRV can still be merged.
+
+New Dawn is not affiliated with or endorsed by Gamigo or Trion Worlds. Trove and Glyph are trademarks of their
 owners.
 
 ## Status
@@ -33,7 +42,7 @@ You need git, a recent Rust ([rustup.rs](https://rustup.rs)), your own game inst
 GitHub repository `trove-dungeon-archive` (its zip will do). There are no prebuilt binaries.
 
 ```sh
-git clone https://github.com/RickSteadX/LibreTRV.git LibreTRV && cd LibreTRV
+git clone https://github.com/AallynReed/NewDawn-Server.git NewDawn-Server && cd NewDawn-Server
 ./libretrv import <game install> <dungeon archive>
 ./libretrv run
 ```
@@ -80,11 +89,13 @@ the tests, a release build and `tools/ops-selftest.sh`. Tests that need a game i
 `TRV_INSTALL` and are skipped without it.
 
 [docs/](docs/README.md) holds the admin page guide, the HTTP API and the runbooks.
-[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists the code and format knowledge ported from other projects.
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md) lists LibreTRV and the other projects whose code and
+format knowledge are in here.
 
 ## License
 
-LibreTRV is free software under the GNU Affero General Public License, version 3 or (at your option) any later
+NewDawn-Server is a modified version of [LibreTRV](https://github.com/RickSteadX/LibreTRV), changed since
+December 2026. Like LibreTRV, it is free software under the GNU Affero General Public License, version 3 or (at your option) any later
 version: see [LICENSE](LICENSE). If you change it and run it as a server for others, you must offer them the
 source of your version. Code ported from other projects keeps its original notice in
 [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
