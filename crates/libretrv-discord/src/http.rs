@@ -50,7 +50,7 @@ pub(crate) fn send(
     method: &str,
     address: &str,
     headers: &[(&str, &str)],
-    body: Option<(&str, String)>,
+    body: Option<(&str, Vec<u8>)>,
 ) -> Result<Answer, String> {
     let mut request = Request::builder().method(method).uri(address);
     for (name, value) in headers {
@@ -64,6 +64,19 @@ pub(crate) fn send(
         None => agent.run(request.body(()).map_err(|error| error.to_string())?),
     };
     read(answered.map_err(|error| error.to_string())?)
+}
+
+/// The bytes at `address`, at most `most`.
+pub(crate) fn fetch(agent: &Agent, address: &str, most: u64) -> Result<Vec<u8>, String> {
+    let mut answer = agent
+        .get(address)
+        .call()
+        .map_err(|error| error.to_string())?;
+    if !answer.status().is_success() {
+        return Err(format!("status {}", answer.status().as_u16()));
+    }
+    let bytes = answer.body_mut().with_config().limit(most).read_to_vec();
+    bytes.map_err(|error| error.to_string())
 }
 
 fn read(answer: Response<Body>) -> Result<Answer, String> {

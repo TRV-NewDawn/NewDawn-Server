@@ -7,7 +7,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
 use serde::{Deserialize, Serialize};
+use time::OffsetDateTime;
+use tracing::warn;
 
+use crate::config::Snowflake;
 use crate::lock;
 
 /// A Discord user's player.
@@ -16,6 +19,27 @@ pub struct Link {
     pub account: i64,
     /// Its sign-in, kept only while there are roles to give.
     pub refresh: Option<String>,
+}
+
+/// Cases kept of one user; the oldest goes first.
+const CASES_MAX: usize = 50;
+
+/// What was done about a Discord user.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Case {
+    /// Seconds since 1970.
+    pub at: i64,
+    /// Who did it.
+    pub by: String,
+    pub what: String,
+    pub reason: String,
+}
+
+/// What a closed channel said about writing before, as Discord's bits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Closed {
+    pub allow: u64,
+    pub deny: u64,
 }
 
 #[derive(Clone, Debug, Default, Serialize, Deserialize)]
@@ -27,6 +51,10 @@ pub struct Kept {
     pub links: BTreeMap<u64, Link>,
     /// Discord users whose link ended and whose roles Discord did not take back yet.
     pub owing: BTreeSet<u64>,
+    /// By the Discord user's id, the oldest first.
+    pub cases: BTreeMap<u64, Vec<Case>>,
+    /// By the channel's id.
+    pub closed: BTreeMap<u64, Closed>,
 }
 
 pub struct State {
@@ -53,6 +81,25 @@ impl State {
     #[must_use]
     pub fn read(&self) -> Kept {
         lock(&self.kept).clone()
+    }
+
+    /// Keeps a case of `user`.
+    pub(crate) fn record(&self, user: Snowflake, by: String, what: &str, reason: &str) {
+        let case = Case {
+            at: OffsetDateTime::now_utc().unix_timestamp(),
+            by,
+            what: what.to_owned(),
+            reason: reason.to_owned(),
+        };
+        let written = self.change(|kept| {
+            let cases = kept.cases.entry(user.0).or_default();
+            cases.push(case);
+            let over = cases.len().saturating_sub(CASES_MAX);
+            cases.drain(..over);
+        });
+        if let Err(error) = written {
+            warn!(%error, "a case was not written");
+        }
     }
 
     /// Changes what is kept, and writes it.

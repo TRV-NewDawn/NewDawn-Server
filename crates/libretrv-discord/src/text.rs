@@ -12,8 +12,14 @@ const NAME_MAX: usize = 80;
 /// `text` with every mark of Discord's escaped, on one line and cut.
 #[must_use]
 pub fn plain(text: &str) -> String {
+    plain_to(text, NAME_MAX)
+}
+
+/// The same, cut after `most` characters.
+#[must_use]
+pub fn plain_to(text: &str, most: usize) -> String {
     let mut shown = String::with_capacity(text.len());
-    for c in text.chars().take(NAME_MAX) {
+    for c in text.chars().take(most) {
         match c {
             // Marks that turn the direction of what follows, or cannot be seen.
             '\u{200b}'..='\u{200f}'
@@ -54,6 +60,21 @@ pub fn messages(lines: &[String]) -> Vec<String> {
 pub fn moment(at: &str) -> Option<String> {
     let at = OffsetDateTime::parse(at, &Rfc3339).ok()?;
     Some(format!("<t:{}:f>", at.unix_timestamp()))
+}
+
+/// Seconds as minutes and seconds, with hours when there are any.
+#[must_use]
+pub fn clock(seconds: f64) -> String {
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "a time in a dungeon is small"
+    )]
+    let seconds = seconds.round() as i64;
+    let (minutes, seconds) = (seconds.div_euclid(60), seconds.rem_euclid(60));
+    match minutes {
+        0..60 => format!("{minutes}:{seconds:02}"),
+        _ => format!("{}:{:02}:{seconds:02}", minutes / 60, minutes % 60),
+    }
 }
 
 /// `number` with commas between its thousands, and two decimals only when it is not whole.
@@ -109,5 +130,9 @@ mod tests {
         assert_eq!(number(-1000.0), "-1,000");
         assert_eq!(moment("1970-01-01T00:01:00Z").as_deref(), Some("<t:60:f>"));
         assert_eq!(moment("soon"), None);
+        assert_eq!(
+            (clock(61.4), clock(3725.0)),
+            ("1:01".into(), "1:02:05".into())
+        );
     }
 }

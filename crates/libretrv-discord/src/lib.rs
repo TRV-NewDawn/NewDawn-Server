@@ -6,12 +6,17 @@
 //! strangers and no port is opened.
 
 pub mod alerts;
+pub mod arrivals;
+mod card;
 pub mod commands;
 pub mod config;
 pub mod discord;
 pub mod gateway;
+pub mod guard;
 mod http;
 pub mod links;
+pub mod moderation;
+mod picture;
 pub mod state;
 pub mod text;
 pub mod trove;

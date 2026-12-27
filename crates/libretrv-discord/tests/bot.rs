@@ -7,11 +7,14 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use libretrv_discord::alerts::Alerts;
+use libretrv_discord::arrivals::{Arrivals, departures};
 use libretrv_discord::commands::Commands;
 use libretrv_discord::config::Config;
 use libretrv_discord::discord::Discord;
 use libretrv_discord::gateway::{self, Fatal};
+use libretrv_discord::guard::Guard;
 use libretrv_discord::links::Links;
+use libretrv_discord::moderation::{self, Moderation};
 use libretrv_discord::state::{Link, State};
 use libretrv_discord::trove::Trove;
 use serde_json::{Value, json};
@@ -112,7 +115,7 @@ fn serve(stream: TcpStream, asked: &Mutex<Vec<Asked>>, answers: &Mutex<Arc<Answe
     let request = Asked {
         line: line.trim().trim_end_matches(" HTTP/1.1").to_owned(),
         headers,
-        body: String::from_utf8(body).unwrap(),
+        body: String::from_utf8_lossy(&body).into_owned(),
     };
     asked.lock().unwrap().push(request.clone());
     let answers = Arc::clone(&answers.lock().unwrap());
@@ -152,6 +155,8 @@ fn bot(discord: &StandIn, trove: &StandIn, roles: Value) -> Bot {
             "token_file": file("token"),
             "page": "https://trv.example.org",
             "api": discord.address,
+            "protected": ["99"],
+            "pictures": discord.address,
         },
         "trove": {"address": trove.address, "app": "zqbot", "secret_file": file("secret")},
         "state": file("state.json"),
@@ -214,6 +219,17 @@ fn player() -> Value {
     })
 }
 
+/// What a person reads in an answer: its sentence, or a card's title, text and footer.
+fn reads(answer: &Value) -> String {
+    let card = &answer["embeds"][0];
+    if card.is_null() {
+        return answer["content"].as_str().unwrap().to_owned();
+    }
+    let part = |part: &Value| part.as_str().unwrap_or_default().to_owned();
+    let (title, text) = (part(&card["title"]), part(&card["description"]));
+    format!("{title}\n{text}\n{}", part(&card["footer"]["text"]))
+}
+
 /// Types the command `name` over a gateway of the test's own; returns what the bot answered.
 fn typed(discord: &StandIn, bot: &Bot, name: &str, value: Option<&str>) -> Asked {
     let options: Vec<Value> = value
@@ -238,14 +254,16 @@ fn commands_answer_without_formatting_or_mentions_of_players() {
     let discord = StandIn::start(nothing);
     let trove = StandIn::start(|asked| match asked.line.as_str() {
         "GET /api/v1/players/Zq%5FOne" | "GET /api/v1/players/Zq_One" => (200, player()),
-        "GET /api/v1/market?per_page=10&name=zq%20ore" => (
+        "GET /api/v1/market?per_page=10&page=1&name=zq%20ore" => (
             200,
             json!({"total": 12, "items": [{
                 "item": "zq/ore", "name": "Zq *Ore*", "currency": "flux", "currency_name": "Flux",
                 "listings": 2, "count": 1500, "lowest_each": 2.5, "average_each": 3.0,
             }]}),
         ),
-        "GET /api/v1/market?per_page=10&name=none" => (200, json!({"total": 0, "items": []})),
+        "GET /api/v1/market?per_page=10&page=1&name=none" => {
+            (200, json!({"total": 0, "items": []}))
+        }
         "GET /api/v1/events?days=7&per_page=20" => (
             200,
             json!({"items": [
@@ -261,9 +279,17 @@ fn commands_answer_without_formatting_or_mentions_of_players() {
                 {"id": 3, "name": "Zq Deeds"},
             ]}),
         ),
-        "GET /api/v1/boards/1?per_page=10" | "GET /api/v1/boards/3?per_page=10" => (
+        "GET /api/v1/boards/1?per_page=10&page=1" => (
             200,
-            json!({"items": [{"position": 1, "rank": 1, "id": 5, "name": "Zq_One", "score": 1234567.0}]}),
+            json!({"board": {"name": "Zq Mastery"}, "total": 1, "items": [{"position": 1, "rank": 1, "id": 5, "name": "Zq_One", "score": 1234567.0}]}),
+        ),
+        "GET /api/v1/boards/3?per_page=10&page=1" => (
+            200,
+            json!({
+                "board": {"name": "Zq Deeds", "lowest_first": true}, "total": 11,
+                "period_ends_at": "1970-01-01T00:01:00Z",
+                "items": [{"position": 1, "rank": 1, "id": 5, "name": "Zq_One", "score": 83.4}],
+            }),
         ),
         _ => (404, json!({"error": "not_found", "message": "x"})),
     });
@@ -273,13 +299,13 @@ fn commands_answer_without_formatting_or_mentions_of_players() {
         assert!(!answered.headers.contains_key("authorization"));
         let answered = answered.json();
         assert_eq!(answered["allowed_mentions"], json!({"parse": []}));
-        answered["content"].as_str().unwrap().to_owned()
+        reads(&answered)
     };
     let shown = says("player", Some("Zq_One"));
     for part in [
-        "**Zq\\_One**",
-        "Mastery 250, Geode mastery 9",
-        "Power rank 41,234",
+        "Zq\\_One\n",
+        "Mastery **250**, Geode mastery **9**",
+        "Power rank **41,234**",
         "Club: \\*\\*Zq\\*\\* \\@everyone \\<\\@1\\>",
         "- Knight level 30",
     ] {
@@ -293,12 +319,16 @@ fn commands_answer_without_formatting_or_mentions_of_players() {
     assert!(says("player", None).contains("/link"));
     let price = says("price", Some("zq ore"));
     assert!(price.contains("**Zq \\*Ore\\***: from 2.50 Flux each, 3 on average, 1,500 for sale"));
-    assert!(price.contains("and 11 more"));
+    assert!(price.contains("Page 1 of 2"));
     assert_eq!(says("price", Some("none")), "Nobody sells none right now.");
-    assert_eq!(says("event", None), "**Zq Fest** is on until <t:60:f>");
+    assert_eq!(
+        says("event", None),
+        "Events\n## On now\n**Zq Fest**\nuntil <t:60:f>\n"
+    );
     // A whole name wins over a part of others.
-    assert!(says("top", Some("zq mastery")).ends_with("1\\. Zq\\_One: 1,234,567"));
-    assert!(says("top", Some("deeds")).starts_with("**Zq Deeds**"));
+    assert!(says("top", Some("zq mastery")).contains("1\\. **Zq\\_One**: 1,234,567"));
+    let deeds = says("top", Some("deeds"));
+    assert!(deeds.starts_with("Zq Deeds\n1\\. **Zq\\_One**: 1:23\nStarts again <t:60:f>"));
     assert!(says("top", None).starts_with("Which one? Zq Mastery, "));
 }
 
@@ -672,7 +702,7 @@ fn the_gateway_beats_resumes_and_stops_at_a_refused_token() {
         while socket.read().is_ok() {}
     });
     assert!(matches!(
-        gateway::run(&bot.discord, &bot.commands),
+        gateway::run(&bot.discord, &bot.commands, gateway::Watch::default()),
         Fatal::Token
     ));
     server.join().unwrap();
@@ -696,4 +726,657 @@ fn the_commands_are_set_for_the_one_server() {
         let about = command["description"].as_str().unwrap();
         assert!(about.len() <= 100, "{about}");
     }
+}
+
+/// A Discord id made `seconds` after a moment of the test.
+fn id_at(seconds: u64) -> String {
+    ((400_000_000_000 + seconds * 1000) << 22).to_string()
+}
+
+/// The server as Discord tells of it: 1 is its owner, role 60 is of moderators and role 61 of nobody's.
+fn server(asked: &Asked) -> (u16, Value) {
+    if asked.line == "GET /guilds/20" {
+        return (
+            200,
+            json!({"id": "20", "name": "Zq *Server*", "owner_id": "1", "roles": [
+                {"id": "20", "position": 0, "permissions": "8"},
+                {"id": "60", "position": 5, "permissions": (1_u64 << 40).to_string()},
+                {"id": "61", "position": 2, "permissions": "0"},
+            ]}),
+        );
+    }
+    (200, json!({"id": "90"}))
+}
+
+fn guard(bot: &Bot, config: Value) -> Arc<Guard> {
+    let config = serde_json::from_value(config).unwrap();
+    Guard::start(Arc::clone(&bot.discord), Arc::clone(&bot.state), config)
+}
+
+fn wrote(user: &str, channel: &str, seconds: u64, roles: &Value) -> Value {
+    json!({
+        "id": id_at(seconds), "type": 0, "guild_id": "20", "channel_id": channel,
+        "author": {"id": user, "username": "zq_spam"}, "member": {"roles": roles},
+    })
+}
+
+/// The first message that the staff got with `part` in it.
+fn staff_reads(discord: &StandIn, part: &str) -> String {
+    let until = Instant::now() + Duration::from_secs(20);
+    loop {
+        for posted in discord.got("POST /channels/50/messages") {
+            let text = posted.json()["content"].as_str().unwrap().to_owned();
+            if text.contains(part) {
+                return text;
+            }
+        }
+        assert!(Instant::now() < until, "the staff read no {part}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn who_writes_in_the_trap_is_silenced_and_its_messages_go() {
+    let discord = StandIn::start(server);
+    let trove = StandIn::start(nothing);
+    let bot = bot(&discord, &trove, json!({}));
+    let guard = guard(
+        &bot,
+        json!({"channel": "50", "spare": ["61"], "honeypot": {"channel": "51"}}),
+    );
+    assert_eq!(guard.intents(), 1 << 9);
+    let see = |message: &Value| guard.see("MESSAGE_CREATE", message);
+
+    // One of the staff, one with a spared role, a bot, a notice of Discord's and another server.
+    see(&wrote("70", "51", 0, &json!(["60"])));
+    see(&wrote("71", "51", 0, &json!(["61"])));
+    let mut of_bot = wrote("72", "51", 0, &json!([]));
+    of_bot["author"]["bot"] = json!(true);
+    see(&of_bot);
+    let mut notice = wrote("73", "51", 0, &json!([]));
+    notice["type"] = json!(7);
+    see(&notice);
+    let mut elsewhere = wrote("74", "51", 0, &json!([]));
+    elsewhere["guild_id"] = json!("21");
+    see(&elsewhere);
+    assert!(staff_reads(&discord, "(70)").contains("left alone"));
+    assert!(staff_reads(&discord, "(71)").contains("left alone"));
+
+    see(&wrote("77", "52", 10, &json!([])));
+    see(&wrote("77", "51", 11, &json!([])));
+    see(&wrote("77", "53", 12, &json!([])));
+    assert!(staff_reads(&discord, "(77)").contains("was timed out until"));
+    discord.wait_for(&format!("DELETE /channels/53/messages/{}", id_at(12)));
+    for (channel, at) in [("52", 10), ("51", 11)] {
+        let line = format!("DELETE /channels/{channel}/messages/{}", id_at(at));
+        assert_eq!(discord.got(&line).len(), 1, "{line}");
+    }
+    let silenced = discord.got("PATCH /guilds/20/members/");
+    assert_eq!(silenced.len(), 1);
+    assert_eq!(silenced[0].line, "PATCH /guilds/20/members/77");
+    assert!(silenced[0].headers.contains_key("x-audit-log-reason"));
+    assert_eq!(bot.state.read().cases[&77].len(), 1);
+}
+
+#[test]
+fn a_kick_out_of_the_trap_is_a_ban_that_ends() {
+    let discord = StandIn::start(server);
+    let trove = StandIn::start(nothing);
+    let bot = bot(&discord, &trove, json!({}));
+    let guard = guard(
+        &bot,
+        json!({"channel": "50", "honeypot": {"channel": "51", "punish": "kick", "delete_hours": 2}}),
+    );
+    guard.see("MESSAGE_CREATE", &wrote("77", "51", 0, &json!([])));
+    assert!(staff_reads(&discord, "(77)").contains("was removed from the server"));
+    let ban = &discord.got("PUT /guilds/20/bans/77")[0];
+    assert_eq!(ban.json(), json!({"delete_message_seconds": 7200}));
+    assert_eq!(discord.got("DELETE /guilds/20/bans/77").len(), 1);
+
+    discord.answer_with(|asked| match asked.line.as_str() {
+        "PUT /guilds/20/bans/78" => (403, json!({"code": 50013})),
+        _ => server(asked),
+    });
+    guard.see("MESSAGE_CREATE", &wrote("78", "51", 0, &json!([])));
+    assert!(staff_reads(&discord, "(78)").contains("could **not** be"));
+}
+
+#[test]
+fn writing_in_many_channels_at_once_is_spam_and_talking_is_not() {
+    let discord = StandIn::start(server);
+    let trove = StandIn::start(nothing);
+    let bot = bot(&discord, &trove, json!({}));
+    let guard = guard(
+        &bot,
+        json!({"channel": "50", "spam": {"channels": 3, "seconds": 10, "timeout_minutes": 5}}),
+    );
+    let see = |user: &str, channel: &str, at: u64| {
+        guard.see("MESSAGE_CREATE", &wrote(user, channel, at, &json!([])));
+    };
+    for at in 0..20 {
+        see("70", "52", at);
+    }
+    for (channel, at) in [("52", 0), ("53", 9), ("54", 18), ("55", 27)] {
+        see("71", channel, at);
+    }
+    for channel in ["52", "53", "54"] {
+        see("77", channel, 30);
+    }
+    staff_reads(&discord, "(77)");
+    let silenced = discord.got("PATCH /guilds/20/members/");
+    assert_eq!(silenced.len(), 1, "{silenced:?}");
+    assert_eq!(discord.got("DELETE /channels/").len(), 3);
+}
+
+fn joins(user: u64, second: u64) -> Value {
+    json!({
+        "guild_id": "20", "joined_at": format!("2026-01-01T00:00:{second:02}.250000+00:00"),
+        "user": {"id": user.to_string(), "username": "zq_new"},
+    })
+}
+
+#[test]
+fn who_arrives_is_told_with_a_picture_and_bots_are_not() {
+    let discord = StandIn::start(|asked| {
+        if asked.line == "GET /guilds/20?with_counts=true" {
+            return (
+                200,
+                json!({"id": "20", "name": "Zq *Server*", "approximate_member_count": 19}),
+            );
+        }
+        if asked.line == "GET /users/78" {
+            return (200, json!({"id": "78", "username": "zq_shown"}));
+        }
+        server(asked)
+    });
+    let trove = StandIn::start(nothing);
+    let bot = bot(&discord, &trove, json!({}));
+    let arrivals = || {
+        let config = json!({"channel": "55", "text": "{user} came to {server}."});
+        let config = serde_json::from_value(config).unwrap();
+        Arrivals::new(Arc::clone(&bot.discord), config)
+    };
+    let door = arrivals().open();
+    let mut robot = joins(76, 0);
+    robot["user"]["bot"] = json!(true);
+    door.see("GUILD_MEMBER_ADD", &robot);
+    let mut elsewhere = joins(75, 0);
+    elsewhere["guild_id"] = json!("21");
+    door.see("GUILD_MEMBER_ADD", &elsewhere);
+    let mut new = joins(USER, 1);
+    new["user"]["avatar"] = json!("a_zq");
+    door.see("GUILD_MEMBER_ADD", &new);
+    let told = discord.wait_for("POST /channels/55/messages");
+    assert!(told.headers["content-type"].starts_with("multipart/form-data; boundary="));
+    assert!(
+        told.body.contains(r"<@77> came to Zq \\*Server\\*."),
+        "{}",
+        told.body
+    );
+    assert!(told.body.contains(r#""allowed_mentions":{"parse":[]}"#));
+    assert!(told.body.contains("PNG\r\n"));
+    assert_eq!(discord.got("GET /avatars/77/a_zq.png?size=256").len(), 1);
+
+    arrivals().show("78".parse().unwrap()).unwrap();
+    assert_eq!(discord.got("GET /embed/avatars/0.png").len(), 1);
+    assert_eq!(discord.got("POST /channels/55/messages").len(), 2);
+}
+
+#[test]
+fn the_staff_is_told_who_left() {
+    let discord = StandIn::start(server);
+    let trove = StandIn::start(nothing);
+    let bot = bot(&discord, &trove, json!({}));
+    let config = serde_json::from_value(json!({"channel": "50"})).unwrap();
+    let door = departures(Arc::clone(&bot.discord), &config);
+    let mut gone = joins(USER, 0);
+    door.see("GUILD_MEMBER_ADD", &gone);
+    door.see("GUILD_MEMBER_REMOVE", &gone);
+    gone["user"]["global_name"] = json!("Zq *New*");
+    door.see("GUILD_MEMBER_REMOVE", &gone);
+    let said = staff_reads(&discord, "Zq");
+    assert_eq!(
+        said,
+        r"**Zq \*New\*** (77), zq\_new, is no longer in the server."
+    );
+    assert_eq!(
+        staff_reads(&discord, "(77) is"),
+        r"**zq\_new** (77) is no longer in the server."
+    );
+    assert_eq!(discord.got("POST /channels/50/messages").len(), 2);
+}
+
+#[test]
+fn nothing_is_done_to_who_is_protected() {
+    let discord = StandIn::start(|asked| {
+        if asked.line == "GET /channels/52/messages?limit=100" {
+            let made = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis() - 1_420_070_401_000;
+            let id = (made << 22).to_string();
+            return (200, json!([{"id": id, "author": {"id": "99"}}]));
+        }
+        server(asked)
+    });
+    let trove = StandIn::start(nothing);
+    let mut bot = bot(&discord, &trove, json!({}));
+    let guard = guard(
+        &bot,
+        json!({"channel": "50", "honeypot": {"channel": "40", "punish": "ban"},
+            "raid": {"joins": 3, "seconds": 10}}),
+    );
+    let names = ["warn", "timeout", "kick", "ban", "purge", "raid"];
+    moderated(&mut bot, Some(&guard), &names);
+    guard.see("MESSAGE_CREATE", &wrote("99", "40", 0, &json!([])));
+    staff_reads(&discord, "left alone, as one who is protected");
+    for (user, second) in [(99, 1), (98, 2), (97, 3)] {
+        guard.see("GUILD_MEMBER_ADD", &joins(user, second));
+    }
+    staff_reads(&discord, "2 of them are timed out");
+    let everything = u64::MAX >> 1;
+    let at = json!([
+        {"name": "user", "value": "99"},
+        {"name": "length", "value": 5},
+        {"name": "reason", "value": "zq"},
+    ]);
+    for name in ["warn", "timeout", "kick", "ban"] {
+        let said = staff_types(&discord, &bot, name, everything, &at);
+        assert_eq!(
+            said, "The bot's configuration protects that user.",
+            "{name}"
+        );
+    }
+    let all = json!([{"name": "count", "value": 100}]);
+    let said = staff_types(&discord, &bot, "purge", everything, &all);
+    assert!(said.contains("nothing to remove"), "{said}");
+    let ban = json!([{"name": "do", "value": "ban"}]);
+    staff_types(&discord, &bot, "raid", everything, &ban);
+    let banned = discord.got("POST /guilds/20/bulk-ban")[0].json();
+    assert_eq!(banned["user_ids"], json!(["98", "97"]));
+    for line in [
+        "PATCH /guilds/20/members/99",
+        "DELETE /",
+        "PUT /guilds/20/bans",
+    ] {
+        assert!(discord.got(line).is_empty(), "{line}");
+    }
+}
+
+#[test]
+fn a_raid_stops_new_members_until_the_staff_ends_it() {
+    let discord = StandIn::start(server);
+    let trove = StandIn::start(nothing);
+    let mut bot = bot(&discord, &trove, json!({}));
+    let guard = guard(
+        &bot,
+        json!({"channel": "50", "raid": {"joins": 3, "seconds": 10}, "young": {"days": 7}}),
+    );
+    assert_eq!(guard.intents(), 1 << 1);
+    moderated(&mut bot, Some(&guard), &["raid"]);
+    let see = |user: u64, second: u64| guard.see("GUILD_MEMBER_ADD", &joins(user, second));
+    // One who comes and goes, and others far apart.
+    for second in 0..5 {
+        see(70, second);
+    }
+    see(71, 9);
+    see(72, 20);
+    assert!(discord.got("PUT /guilds/20/incident-actions").is_empty());
+    let mut young = joins(0, 21);
+    let made = 1_767_139_200_000_u64 - 1_420_070_400_000;
+    young["user"]["id"] = json!((made << 22).to_string());
+    guard.see("GUILD_MEMBER_ADD", &young);
+    staff_reads(&discord, "new Discord account");
+
+    see(80, 40);
+    see(81, 41);
+    see(82, 42);
+    see(83, 43);
+    staff_reads(&discord, "(83) joined during the raid");
+    assert!(staff_reads(&discord, "Raid").contains("3 accounts joined at once. Nobody can join"));
+    let paused = &discord.got("PUT /guilds/20/incident-actions")[0].json();
+    assert!(paused["invites_disabled_until"].is_string());
+    let held = |asked: Asked| {
+        (
+            asked.line.clone(),
+            asked.json()["communication_disabled_until"].is_null(),
+        )
+    };
+    let silenced = || -> Vec<(String, bool)> {
+        let asked = discord.got("PATCH /guilds/20/members/");
+        asked.into_iter().map(held).collect()
+    };
+    assert_eq!(silenced().len(), 4);
+    assert!(silenced().iter().all(|(_, freed)| !freed));
+
+    // Banning takes more than ending it.
+    let may = 1_u64 << 5;
+    let ban = json!([{"name": "do", "value": "ban"}]);
+    assert_eq!(
+        staff_types(&discord, &bot, "raid", may, &ban),
+        "You may not ban."
+    );
+    let end = json!([{"name": "do", "value": "end"}]);
+    let said = staff_types(&discord, &bot, "raid", may, &end);
+    assert!(said.contains("4 held members are released"), "{said}");
+    let paused = discord.got("PUT /guilds/20/incident-actions");
+    assert!(paused[1].json()["invites_disabled_until"].is_null());
+    assert_eq!(silenced().iter().filter(|(_, freed)| *freed).count(), 4);
+}
+
+fn moderated(bot: &mut Bot, guard: Option<&Arc<Guard>>, commands: &[&str]) {
+    let config = json!({"channel": "50", "commands": commands, "tell_user": true});
+    let moderation = Moderation::new(
+        Arc::clone(&bot.discord),
+        Arc::clone(&bot.state),
+        guard.cloned(),
+        serde_json::from_value(config).unwrap(),
+    );
+    let commands = Commands::new(
+        Arc::clone(&bot.discord),
+        Arc::clone(&bot.trove),
+        Arc::clone(&bot.links),
+    );
+    bot.commands = Arc::new(commands.with_moderation(Some(moderation)));
+}
+
+/// Types a command as a moderator who may do `may`, about user 88 when an option names it; returns the answer.
+fn staff_types(discord: &StandIn, bot: &Bot, name: &str, may: u64, options: &Value) -> String {
+    let key = format!("key{}", discord.asked.lock().unwrap().len());
+    bot.commands.take(json!({
+        "id": "40", "type": 2, "token": key, "guild_id": "20", "channel_id": "52",
+        "member": {
+            "user": {"id": "70", "username": "zq_mod"}, "roles": ["60"], "permissions": may.to_string(),
+        },
+        "data": {"name": name, "options": options, "resolved": {
+            "users": {
+                "88": {"id": "88", "username": "zq_user"}, "89": {"id": "89", "username": "zq_peer"},
+                "87": {"id": "87", "username": "zq_gone"}, "1": {"id": "1", "username": "zq_owner"},
+                "99": {"id": "99", "username": "zq_kept"},
+            },
+            "members": {"88": {"roles": ["61"]}, "89": {"roles": ["60"]}, "1": {"roles": []},
+                "99": {"roles": []}},
+        }},
+    }));
+    let answer = discord.wait_for(&format!("PATCH /webhooks/10/{key}/messages/@original"));
+    answer.json()["content"].as_str().unwrap().to_owned()
+}
+
+#[test]
+fn the_staffs_commands_give_nobody_more_than_discord_does() {
+    let discord = StandIn::start(server);
+    let trove = StandIn::start(nothing);
+    let mut bot = bot(&discord, &trove, json!({}));
+    moderated(&mut bot, None, &["warn", "timeout", "history", "ban"]);
+    let bot = bot;
+    let says =
+        |name: &str, may: u64, options: Value| staff_types(&discord, &bot, name, may, &options);
+    let time_out = 1_u64 << 40;
+    let about = |user: &str| json!([{"name": "user", "value": user}, {"name": "reason", "value": "zq *why*"}]);
+
+    assert_eq!(says("warn", 1 << 13, about("88")), "You may not do that.");
+    assert_eq!(says("ban", time_out, about("88")), "You may not do that.");
+    assert_eq!(says("purge", u64::MAX, json!([])), "This command is gone.");
+    for user in ["89", "1"] {
+        assert!(says("warn", time_out, about(user)).contains("above theirs"));
+    }
+    assert_eq!(says("warn", time_out, about("70")), "That is you.");
+    assert!(says("warn", time_out, about("87")).contains("not in the server"));
+    assert!(bot.state.read().cases.is_empty());
+    assert!(discord.got("POST /channels/").is_empty());
+
+    assert_eq!(
+        says("warn", time_out, about("88")),
+        "**zq\\_user** (88) was warned."
+    );
+    let told = discord.got("POST /channels/90/messages")[0].json();
+    assert_eq!(
+        told["content"],
+        "You were warned in **Zq \\*Server\\***: zq \\*why\\*"
+    );
+    assert!(staff_reads(&discord, "warned by").contains("(70): zq \\*why\\*"));
+
+    let mut options = about("88");
+    options
+        .as_array_mut()
+        .unwrap()
+        .push(json!({"name": "length", "value": 60}));
+    assert!(says("timeout", time_out, options).contains("timed out until"));
+    let asked = &discord.got("PATCH /guilds/20/members/88")[0];
+    assert!(asked.json()["communication_disabled_until"].is_string());
+    assert!(asked.headers["x-audit-log-reason"].starts_with("zq_mod%20%2870%29"));
+    let history = says("history", time_out, about("88"));
+    assert_eq!(history.lines().count(), 3, "{history}");
+
+    // One who left can be banned.
+    assert!(says("ban", 1 << 2, about("87")).contains("was banned"));
+    assert_eq!(discord.got("PUT /guilds/20/bans/87").len(), 1);
+    discord.answer_with(|asked| {
+        let ban = asked.line.starts_with("PUT /guilds/20/bans");
+        if ban {
+            (403, json!({"code": 50013}))
+        } else {
+            server(asked)
+        }
+    });
+    assert!(says("ban", 1 << 2, about("88")).contains("lacks the permission"));
+}
+
+#[test]
+fn a_channel_is_closed_opened_as_it_was_and_cleaned() {
+    let rule = Arc::new(Mutex::new((1_u64 << 11 | 1 << 10, 1_u64 << 6)));
+    let kept = Arc::clone(&rule);
+    let discord = StandIn::start(move |asked| {
+        let mut rule = kept.lock().unwrap();
+        match asked.line.as_str() {
+            "GET /channels/52" => (
+                200,
+                json!({"permission_overwrites": [
+                    {"id": "60", "allow": "1", "deny": "0"},
+                    {"id": "20", "allow": rule.0.to_string(), "deny": rule.1.to_string()},
+                ]}),
+            ),
+            "PUT /channels/52/permissions/20" => {
+                let bits = |name: &str| asked.json()[name].as_str().unwrap().parse().unwrap();
+                *rule = (bits("allow"), bits("deny"));
+                (204, json!({}))
+            }
+            "GET /channels/52/messages?limit=100" => {
+                let made = std::time::UNIX_EPOCH.elapsed().unwrap().as_millis() - 1_420_070_400_000;
+                let id = |ago: u128| ((made - ago) << 22).to_string();
+                (
+                    200,
+                    json!([
+                        {"id": id(1000), "author": {"id": "88"}},
+                        {"id": id(2000), "author": {"id": "89"}},
+                        {"id": id(3000), "author": {"id": "88"}, "pinned": true},
+                        {"id": id(4000), "author": {"id": "88"}},
+                        {"id": id(15 * 86_400_000), "author": {"id": "88"}},
+                    ]),
+                )
+            }
+            _ => server(asked),
+        }
+    });
+    let trove = StandIn::start(nothing);
+    let mut bot = bot(&discord, &trove, json!({}));
+    moderated(&mut bot, None, &["lock", "unlock", "purge", "slowmode"]);
+    let bot = bot;
+    let says = |name: &str, options: Value| staff_types(&discord, &bot, name, 1 << 3, &options);
+    let before = *rule.lock().unwrap();
+    assert!(says("unlock", json!([])).contains("did not close"));
+    assert!(says("lock", json!([])).contains("is closed"));
+    let closed = *rule.lock().unwrap();
+    assert_eq!(closed, (1 << 10, 1 << 6 | 1 << 11 | 1 << 38));
+    assert!(says("lock", json!([])).contains("already"));
+    assert!(says("unlock", json!([])).contains("open again"));
+    assert_eq!(*rule.lock().unwrap(), before);
+
+    let of = json!([{"name": "count", "value": 100}, {"name": "user", "value": "88"}]);
+    assert_eq!(says("purge", of), "2 messages are removed.");
+    let removed = &discord.got("POST /channels/52/messages/bulk-delete")[0];
+    assert_eq!(removed.json()["messages"].as_array().unwrap().len(), 2);
+    says("slowmode", json!([{"name": "seconds", "value": 30}]));
+    let slow = &discord.got("PATCH /channels/52")[0];
+    assert_eq!(slow.json(), json!({"rate_limit_per_user": 30}));
+}
+
+#[test]
+fn each_command_of_the_staff_asks_discord_for_its_permission() {
+    let all = moderation::described(&moderation::NAMES.map(str::to_owned));
+    assert_eq!(all.len(), moderation::NAMES.len());
+    for command in &all {
+        let needs = command["default_member_permissions"].as_str().unwrap();
+        assert!(needs.parse::<u64>().unwrap().is_power_of_two());
+        assert!(command["description"].as_str().unwrap().len() <= 100);
+        for option in command["options"].as_array().unwrap() {
+            assert!(option["description"].as_str().unwrap().len() <= 100);
+        }
+    }
+    assert!(moderation::described(&[]).is_empty());
+}
+
+/// Sends an interaction of the kind `kind`; returns what the bot called back with.
+fn acts(discord: &StandIn, bot: &Bot, kind: u64, data: &Value) -> (String, Value) {
+    let key = format!("key{}", discord.asked.lock().unwrap().len());
+    bot.commands.take(json!({
+        "id": "40", "type": kind, "token": key, "guild_id": "20",
+        "member": {"user": {"id": USER.to_string()}}, "data": data,
+    }));
+    let called = discord.wait_for(&format!("POST /interactions/40/{key}/callback"));
+    (key, called.json())
+}
+
+#[test]
+fn a_button_turns_the_page_and_a_made_up_one_does_nothing() {
+    let discord = StandIn::start(nothing);
+    let trove = StandIn::start(|asked| {
+        let board = json!({"id": 3, "name": "Zq Deeds"});
+        match asked.line.as_str() {
+            "GET /api/v1/boards/3?per_page=10&page=2" => (
+                200,
+                json!({"board": board, "total": 21, "items": [
+                    {"position": 11, "name": "Zq_Two", "score": 5.0},
+                ]}),
+            ),
+            "GET /api/v1/market?per_page=10&page=2&name=a%3Ab" => (
+                200,
+                json!({"total": 11, "items": [{"name": "Zq", "currency": "flux"}]}),
+            ),
+            _ => (404, json!({"error": "not_found"})),
+        }
+    });
+    let bot = bot(&discord, &trove, json!({}));
+    let press = |id: &str| {
+        let (key, called) = acts(&discord, &bot, 3, &json!({"custom_id": id}));
+        assert_eq!(called, json!({"type": 6}));
+        format!("PATCH /webhooks/10/{key}/messages/@original")
+    };
+    let turned = discord.wait_for(&press("top:2:3")).json();
+    assert!(reads(&turned).contains("11\\. **Zq\\_Two**: 5"));
+    let buttons = &turned["components"][0]["components"];
+    assert_eq!(buttons[0]["custom_id"], "top:1:3");
+    assert_eq!(buttons[1]["custom_id"], "top:3:3");
+    let turned = discord.wait_for(&press("price:2:a:b")).json();
+    assert_eq!(
+        turned["components"][0]["components"][0]["custom_id"],
+        "price:1:a:b"
+    );
+
+    let made_up = ["top:0:3", "top:2:../me", "me:1:3", "", "top:2:9"].map(press);
+    std::thread::sleep(Duration::from_millis(300));
+    for answer in made_up {
+        assert!(discord.got(&answer).is_empty(), "{answer}");
+    }
+}
+
+#[test]
+fn what_is_typed_gets_suggestions_without_asking_the_server_each_time() {
+    let discord = StandIn::start(nothing);
+    let trove = StandIn::start(|asked| match asked.line.as_str() {
+        "GET /api/v1/boards" => (
+            200,
+            json!({"boards": [{"name": "Old Zq"}, {"name": "Zq Deeds"}, {"name": "Other"}]}),
+        ),
+        "GET /api/v1/market?per_page=100&page=1" => (
+            200,
+            json!({"total": 2, "items": [{"name": "Zq Ore"}, {"name": "Zq Ore"}, {"name": null}]}),
+        ),
+        "GET /api/v1/players?name=zqo" => (
+            200,
+            json!({"items": [{"name": "ZqOne"}, {"name": "ZqOther"}]}),
+        ),
+        _ => (404, json!({"error": "not_found"})),
+    });
+    let bot = bot(&discord, &trove, json!({}));
+    let suggests = |name: &str, typed: &str| {
+        let options = json!([{"name": "x", "value": typed, "focused": true}]);
+        let data = json!({"name": name, "options": options});
+        let (_, called) = acts(&discord, &bot, 4, &data);
+        assert_eq!(called["type"], 8);
+        let choices = called["data"]["choices"].as_array().unwrap().clone();
+        let names = choices
+            .iter()
+            .map(|choice| choice["value"].as_str().unwrap().to_owned());
+        names.collect::<Vec<_>>()
+    };
+    for typed in ["z", "zq"] {
+        assert_eq!(suggests("top", typed), ["Zq Deeds", "Old Zq"]);
+    }
+    assert_eq!(suggests("price", "ore"), ["Zq Ore"]);
+    assert!(suggests("player", "zq").is_empty());
+    assert_eq!(suggests("player", "zqo"), ["ZqOne", "ZqOther"]);
+    assert_eq!(suggests("player", "zqon"), ["ZqOne"]);
+    assert!(suggests("player", "@@@").is_empty());
+    assert_eq!(trove.got("GET /api/v1/boards").len(), 1);
+    assert_eq!(trove.got("GET /api/v1/players").len(), 2);
+}
+
+#[test]
+fn the_status_tells_what_works() {
+    let discord = StandIn::start(nothing);
+    let trove = StandIn::start(|asked| match asked.line.as_str() {
+        "GET /api/v1/status" => (
+            200,
+            json!({"name": "Zq", "build": "zq-1", "players_online": 3, "started_at": "1970-01-01T00:01:00Z"}),
+        ),
+        "GET /api/v1/status/parts" => (
+            200,
+            json!({"parts": [
+                {"part": "game", "state": "up", "since": null},
+                {"part": "downloads", "state": "down", "since": "1970-01-01T00:01:00Z"},
+                {"part": "mail", "state": "unknown", "since": null},
+            ]}),
+        ),
+        _ => (404, json!({})),
+    });
+    let mut bot = bot(&discord, &trove, json!({}));
+    let said = reads(&typed(&discord, &bot, "status", None).json());
+    for part in [
+        "Something is wrong with Zq",
+        "The game works",
+        "Downloading does not work since <t:60:f>",
+        "Mail could not be checked",
+        "Players online: **3**",
+        "Build zq-1",
+    ] {
+        assert!(said.contains(part), "{part}: {said}");
+    }
+
+    // Without the part that is down all is well.
+    let mut config = bot.config.discord.clone();
+    config.status_parts = vec!["game".to_owned()];
+    bot.discord = Arc::new(Discord::new(&config).unwrap());
+    bot.commands = Arc::new(Commands::new(
+        Arc::clone(&bot.discord),
+        Arc::clone(&bot.trove),
+        Arc::clone(&bot.links),
+    ));
+    let said = reads(&typed(&discord, &bot, "status", None).json());
+    assert!(
+        said.starts_with("Zq is up") && !said.contains("Downloading"),
+        "{said}"
+    );
+
+    let trove = StandIn::start(|_| (500, json!({})));
+    let gone = self::bot(&discord, &trove, json!({}));
+    let said = reads(&typed(&discord, &gone, "status", None).json());
+    assert!(said.starts_with("The server does not answer"));
 }

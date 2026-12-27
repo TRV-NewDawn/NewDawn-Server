@@ -1,5 +1,5 @@
-//! The connection over which Discord sends the slash commands. The bot asks for no intents, so it hears nothing that
-//! is said in the server.
+//! The connection over which Discord sends the slash commands and what the [`Guard`] looks at. Without a guard the bot
+//! asks for no intents, so it hears nothing that is said in the server.
 
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};
@@ -13,9 +13,11 @@ use tracing::{debug, info, warn};
 use tungstenite::protocol::WebSocketConfig;
 use tungstenite::{Error as WsError, Message, WebSocket};
 
+use crate::arrivals::Door;
 use crate::commands::Commands;
 use crate::config::is_local;
 use crate::discord::{Discord, DiscordError};
+use crate::guard::Guard;
 
 const CONNECT: Duration = Duration::from_secs(10);
 /// How long a read waits, so that heartbeats go out in between.
@@ -61,14 +63,40 @@ trait Stream: Read + Write {}
 impl<T: Read + Write> Stream for T {}
 type Socket = WebSocket<Box<dyn Stream>>;
 
+/// Those who look at what happens in the server.
+#[derive(Clone, Copy, Default)]
+pub struct Watch<'a> {
+    pub guard: Option<&'a Guard>,
+    pub doors: &'a [Door],
+}
+
+impl Watch<'_> {
+    fn intents(self) -> u64 {
+        self.guard.map_or(0, Guard::intents)
+            | self.doors.iter().fold(0, |all, door| all | door.intents())
+    }
+
+    fn see(self, kind: &str, event: &Value) {
+        if let Some(guard) = self.guard {
+            guard.see(kind, event);
+        }
+        let raid = self.guard.is_some_and(Guard::in_raid);
+        for door in self.doors {
+            if !(raid && door.is_of_arrivals()) {
+                door.see(kind, event);
+            }
+        }
+    }
+}
+
 /// Hands the commands to `commands` until Discord refuses the bot.
-pub fn run(discord: &Discord, commands: &Arc<Commands>) -> Fatal {
+pub fn run(discord: &Discord, commands: &Arc<Commands>, watch: Watch<'_>) -> Fatal {
     let mut session = None;
     let mut last = None;
     let mut pause = PAUSE;
     loop {
         let began = Instant::now();
-        let ended = connection(discord, commands, &mut session, &mut last);
+        let ended = connection(discord, commands, watch, &mut session, &mut last);
         match ended {
             Ended::Fatal(fatal) => return fatal,
             Ended::Resume(why) => warn!(why, "the gateway's connection ended"),
@@ -192,10 +220,11 @@ fn closed(code: Option<u16>) -> Ended {
 fn connection(
     discord: &Discord,
     commands: &Arc<Commands>,
+    watch: Watch<'_>,
     session: &mut Option<Session>,
     last: &mut Option<i64>,
 ) -> Ended {
-    match serve(discord, commands, session, last) {
+    match serve(discord, commands, watch, session, last) {
         Ok(never) => match never {},
         Err(ended) => ended,
     }
@@ -204,6 +233,7 @@ fn connection(
 fn serve(
     discord: &Discord,
     commands: &Arc<Commands>,
+    watch: Watch<'_>,
     session: &mut Option<Session>,
     last: &mut Option<i64>,
 ) -> Result<std::convert::Infallible, Ended> {
@@ -247,7 +277,7 @@ fn serve(
             "op": 2,
             "d": {
                 "token": discord.token(),
-                "intents": 0,
+                "intents": watch.intents(),
                 "properties": { "os": std::env::consts::OS, "browser": "trv-discord", "device": "trv-discord" },
             },
         }),
@@ -269,7 +299,7 @@ fn serve(
             *last = Some(sequence);
         }
         match message["op"].as_u64() {
-            Some(0) => dispatched(commands, session, message),
+            Some(0) => dispatched(commands, watch, session, message),
             Some(1) => send(&mut socket, &json!({ "op": 1, "d": last }))?,
             Some(7) => return Err(lost("Discord asks for another connection")),
             Some(9) if message["d"] == true => return Err(lost("Discord asks to resume")),
@@ -280,7 +310,12 @@ fn serve(
     }
 }
 
-fn dispatched(commands: &Arc<Commands>, session: &mut Option<Session>, mut message: Value) {
+fn dispatched(
+    commands: &Arc<Commands>,
+    watch: Watch<'_>,
+    session: &mut Option<Session>,
+    mut message: Value,
+) {
     match message["t"].as_str() {
         Some("READY") => {
             let of = |name: &str| message["d"][name].as_str().map(str::to_owned);
@@ -290,7 +325,10 @@ fn dispatched(commands: &Arc<Commands>, session: &mut Option<Session>, mut messa
         }
         Some("RESUMED") => info!("the bot is connected again"),
         Some("INTERACTION_CREATE") => commands.take(message["d"].take()),
-        _ => {}
+        Some(kind) => {
+            watch.see(kind, &message["d"]);
+        }
+        None => {}
     }
 }
 

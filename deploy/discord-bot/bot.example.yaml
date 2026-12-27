@@ -9,7 +9,11 @@ discord:
   # The page that the bot names itself with to Discord: your server's website.
   page: https://trv.example.org
   # The slash commands it answers. An empty list leaves the alerts alone.
-  commands: [player, price, event, top, link, unlink]
+  commands: [player, price, event, top, status, link, unlink]
+  # The parts of the server that /status tells of.
+  status_parts: [game, sign_in, downloads, mail]
+  # Users whom the bot never warns, times out, kicks or bans, and whose messages it never removes.
+  # protected: ["100000000000000010"]
 
 trove:
   # trvd's web endpoint (listen.auth) as the bot's container reaches it.
@@ -47,3 +51,36 @@ alerts:
 #   clubs:
 #     - { club: 12, role: "100000000000000006" }
 #   every_hours: 6
+
+# Tells a channel of everyone who joins the Discord server, with a picture of its avatar and name.
+# arrivals:
+#   channel: "100000000000000009"
+#   # What is written above the picture.
+#   text: "{user} joined {server}."
+
+# Tells the staff's channel of everyone who leaves the Discord server.
+# departures: { channel: "100000000000000003" }
+
+# What keeps spammers and raids out of the Discord server. Each part is on when it is there.
+# guard:
+#   # The staff's channel, told of all that it does.
+#   channel: "100000000000000003"
+#   # Roles that it does nothing to; those with a moderator's permissions are spared anyway.
+#   spare: ["100000000000000007"]
+#   # A channel for bots to fall into. Whoever writes there is punished: timeout (28 days), kick or ban.
+#   honeypot: { channel: "100000000000000008", punish: timeout, delete_hours: 24 }
+#   # One user who writes in so many channels within so many seconds.
+#   spam: { channels: 4, seconds: 15, timeout_minutes: 1440 }
+#   # So many new members within so many seconds: nobody can join for a while, and those who did are timed out.
+#   raid: { joins: 10, seconds: 60, pause_minutes: 60 }
+#   # Tells the staff of new members whose Discord account is younger.
+#   young: { days: 7 }
+
+# The staff's commands. Discord shows each to those who have the permission for it.
+# moderation:
+#   # The staff's channel, told of every command that did something.
+#   channel: "100000000000000003"
+#   # Also kick, ban and unban, when the bot has those permissions; raid needs guard.raid.
+#   commands: [warn, timeout, untimeout, history, purge, slowmode, lock, unlock, raid]
+#   # Whether one who is warned or timed out gets a message that says why.
+#   tell_user: true
