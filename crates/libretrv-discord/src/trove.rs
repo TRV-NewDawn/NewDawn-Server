@@ -9,7 +9,7 @@ use serde_json::Value;
 use ureq::Agent;
 use zeroize::Zeroizing;
 
-use crate::config::{ConfigError, TroveConfig, secret};
+use crate::config::{ConfigError, Snowflake, TroveConfig, secret};
 use crate::{http, lock};
 
 /// How long a public answer is given again: all of Discord shares the bot's 60 requests a minute.
@@ -39,11 +39,16 @@ pub(crate) struct Tokens {
     pub(crate) refresh: String,
 }
 
-pub struct Trove {
-    agent: Agent,
+struct Server {
     address: String,
     app: String,
     secret: Zeroizing<String>,
+}
+
+pub struct Trove {
+    agent: Agent,
+    /// Without one every request fails and none is made.
+    server: Option<Server>,
     held: Mutex<HashMap<String, (Instant, Arc<Value>)>>,
 }
 
@@ -69,18 +74,26 @@ fn form(fields: &[(&str, &str)]) -> String {
 }
 
 impl Trove {
-    pub fn new(config: &TroveConfig) -> Result<Self, ConfigError> {
+    pub fn new(config: Option<&TroveConfig>) -> Result<Self, ConfigError> {
+        let server = config.map(|config| {
+            Ok::<_, ConfigError>(Server {
+                address: config.address.trim_end_matches('/').to_owned(),
+                app: config.app.clone(),
+                secret: secret(&config.secret_file)?,
+            })
+        });
         Ok(Self {
             agent: http::agent(),
-            address: config.address.trim_end_matches('/').to_owned(),
-            app: config.app.clone(),
-            secret: secret(&config.secret_file)?,
+            server: server.transpose()?,
             held: Mutex::default(),
         })
     }
 
     fn basic(&self) -> Zeroizing<String> {
-        let pair = Zeroizing::new(format!("{}:{}", encoded(&self.app), encoded(&self.secret)));
+        let Some(Server { app, secret, .. }) = &self.server else {
+            return Zeroizing::default();
+        };
+        let pair = Zeroizing::new(format!("{}:{}", encoded(app), encoded(secret)));
         Zeroizing::new(format!("Basic {}", Base64::encode_string(pair.as_bytes())))
     }
 
@@ -91,7 +104,8 @@ impl Trove {
         authorization: Option<&str>,
         body: Option<String>,
     ) -> Result<Value, TroveError> {
-        let address = format!("{}{path}", self.address);
+        let server = self.server.as_ref().ok_or(TroveError::Off)?;
+        let address = format!("{}{path}", server.address);
         let mut headers = vec![("User-Agent", "trv-discord")];
         headers.extend(authorization.map(|value| ("Authorization", value)));
         let body = body.map(|body| ("application/x-www-form-urlencoded", body.into_bytes()));
@@ -131,6 +145,16 @@ impl Trove {
         let after = after.map_or_else(String::new, |after| format!("?after={after}"));
         let path = format!("/api/v1/app/events{after}");
         self.ask("GET", &path, Some(&self.basic()), None)
+    }
+
+    /// The player who connected the Discord account `user` on the server's account page.
+    pub(crate) fn connected(&self, user: Snowflake) -> Result<Option<i64>, TroveError> {
+        let path = format!("/api/v1/app/discord?user={user}");
+        match self.ask("GET", &path, Some(&self.basic()), None) {
+            Ok(player) => Ok(player["id"].as_i64()),
+            Err(TroveError::Missing | TroveError::Off | TroveError::Refused(_)) => Ok(None),
+            Err(error) => Err(error),
+        }
     }
 
     /// Starts a sign-in for `scopes`, which the player goes on with in its browser.

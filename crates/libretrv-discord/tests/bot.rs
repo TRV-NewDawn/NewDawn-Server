@@ -167,7 +167,7 @@ fn bot(discord: &StandIn, trove: &StandIn, roles: Value) -> Bot {
     let config = Config::parse(&config.to_string()).unwrap();
     let state = Arc::new(State::open(&config.state).unwrap());
     let discord = Arc::new(Discord::new(&config.discord).unwrap());
-    let trove = Arc::new(Trove::new(&config.trove).unwrap());
+    let trove = Arc::new(Trove::new(config.trove.as_ref()).unwrap());
     let links = Arc::new(Links::new(
         Arc::clone(&discord),
         Arc::clone(&trove),
@@ -1484,4 +1484,127 @@ fn a_ticket_is_a_private_thread_that_its_user_or_the_staff_closes() {
     *locked.lock().unwrap() = true;
     sends(&commands, "k7", 5, user, "50", &filled);
     assert_eq!(answer("k7"), "Your ticket is open: <#500>");
+}
+
+#[test]
+fn the_program_runs_without_a_game_server() {
+    let discord = StandIn::start(nothing);
+    let folder = tempfile::tempdir().unwrap();
+    let file = |name: &str| folder.path().join(name);
+    std::fs::write(file("token"), "zq.token\n").unwrap();
+    let config = json!({
+        "discord": {
+            "application": "10", "guild": "20", "token_file": file("token"), "commands": [],
+            "page": "https://trv.example.org", "api": discord.address, "pictures": discord.address,
+        },
+        "state": file("state.json"),
+        "arrivals": {"channel": "50"},
+        "departures": {"channel": "51"},
+        "guard": {"channel": "51", "honeypot": {"channel": "52"}},
+        "moderation": {"channel": "51", "commands": ["warn", "ban"]},
+    });
+    std::fs::write(file("bot.yaml"), config.to_string()).unwrap();
+    let mut program = std::process::Command::new(env!("CARGO_BIN_EXE_trv-discord"));
+    let mut program = program.arg(file("bot.yaml")).spawn().unwrap();
+    let set = discord.wait_for("PUT /applications/10/guilds/20/commands");
+    discord.wait_for("GET /gateway/bot");
+    let still = program.try_wait().unwrap();
+    program.kill().unwrap();
+    program.wait().unwrap();
+    assert!(still.is_none(), "it stopped");
+    let names: Vec<_> = set
+        .json()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| one["name"].clone())
+        .collect();
+    assert_eq!(names, ["warn", "ban"]);
+}
+
+fn destroys(user: &str, action: u64, second: u64) -> Value {
+    json!({"id": id_at(second), "guild_id": "20", "user_id": user, "target_id": "5", "action_type": action})
+}
+
+#[test]
+fn one_who_takes_the_server_apart_loses_the_staffs_roles() {
+    let discord = StandIn::start(|asked| {
+        let member = |id: &str, bot: bool, roles: Value| {
+            let user = json!({"id": id, "username": "zq_nuker", "bot": bot});
+            (200, json!({"user": user, "roles": roles}))
+        };
+        match asked.line.as_str() {
+            "GET /guilds/20/members/1" => member("1", false, json!([])),
+            "GET /guilds/20/members/70" => member("70", false, json!(["61", "60"])),
+            "GET /guilds/20/members/71" => member("71", true, json!(["60"])),
+            "GET /guilds/20/members/99" => member("99", false, json!(["60"])),
+            _ => server(asked),
+        }
+    });
+    let trove = StandIn::start(nothing);
+    let bot = bot(&discord, &trove, json!({}));
+    let config = json!({"channel": "50", "spare": ["60"], "nuke": {"actions": 3, "seconds": 30}});
+    let guard = guard(&bot, config);
+    assert_eq!(guard.intents(), 1 << 2);
+    let see = |entry: &Value| guard.see("GUILD_AUDIT_LOG_ENTRY_CREATE", entry);
+
+    // Too slow, harmless, the bot itself and another server.
+    for second in [0, 20, 40, 60] {
+        see(&destroys("72", 12, second));
+    }
+    for second in 0..5 {
+        see(&destroys("73", 10, second));
+        see(&destroys("10", 22, second));
+        let mut elsewhere = destroys("74", 12, second);
+        elsewhere["guild_id"] = json!("21");
+        see(&elsewhere);
+    }
+
+    for (action, second) in [(12, 100), (32, 101), (22, 102)] {
+        see(&destroys("70", action, second));
+    }
+    let said = staff_reads(&discord, "(70)");
+    assert!(
+        said.contains("stripped of the staff's roles: <@&60>"),
+        "{said}"
+    );
+    let mut prune = destroys("71", 21, 110);
+    prune["options"] = json!({"members_removed": "40"});
+    see(&prune);
+    assert!(staff_reads(&discord, "(71)").contains("was kicked"));
+    for user in ["1", "99"] {
+        for second in 120..123 {
+            see(&destroys(user, 20, second));
+        }
+        assert!(staff_reads(&discord, &format!("({user})")).contains("left alone"));
+    }
+
+    let changed = discord.got("PATCH /guilds/20/members/");
+    assert_eq!(changed.len(), 1);
+    assert_eq!(changed[0].line, "PATCH /guilds/20/members/70");
+    assert_eq!(changed[0].json(), json!({"roles": ["61"]}));
+    let kicked = discord.got("DELETE /guilds/20/members/");
+    assert_eq!(kicked.len(), 1);
+    assert_eq!(kicked[0].line, "DELETE /guilds/20/members/71");
+    let told = discord.got("POST /channels/50/messages").len();
+    assert_eq!(told, 4);
+}
+
+#[test]
+fn a_player_connected_on_the_website_needs_no_link() {
+    let discord = StandIn::start(nothing);
+    let trove = StandIn::start(|asked| match asked.line.as_str() {
+        "GET /api/v1/app/discord?user=77" => (200, json!({"id": 5})),
+        "GET /api/v1/players/by-id/5" => (200, player()),
+        _ => (404, json!({"error": "not_found"})),
+    });
+    let bot = bot(&discord, &trove, json!({}));
+    let said = reads(&typed(&discord, &bot, "player", None).json());
+    assert!(said.contains("Mastery **250**"), "{said}");
+    let asked = &trove.got("GET /api/v1/app/discord")[0];
+    assert!(asked.headers["authorization"].starts_with("Basic "));
+
+    trove.answer_with(|_| (403, json!({"error": "forbidden"})));
+    let said = reads(&typed(&discord, &bot, "player", None).json());
+    assert!(said.contains("link your own player with /link"), "{said}");
 }

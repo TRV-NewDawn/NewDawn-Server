@@ -54,7 +54,8 @@ impl<'de> Deserialize<'de> for Snowflake {
 #[serde(deny_unknown_fields)]
 pub struct Config {
     pub discord: DiscordConfig,
-    pub trove: TroveConfig,
+    /// The game server; absent, the bot asks none and has no part that needs one.
+    pub trove: Option<TroveConfig>,
     /// The file where the bot keeps its links and where it stands in the feed.
     pub state: PathBuf,
     /// What the staff is told; absent, nothing.
@@ -130,6 +131,7 @@ pub struct GuardConfig {
     pub spam: Option<Spam>,
     pub raid: Option<Raid>,
     pub young: Option<Young>,
+    pub nuke: Option<Nuke>,
 }
 
 /// A channel in which nobody has a reason to write.
@@ -203,6 +205,23 @@ impl Default for Raid {
 #[serde(deny_unknown_fields)]
 pub struct Young {
     pub days: u64,
+}
+
+/// One of the staff who deletes channels and roles or removes members, many in a short time.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Nuke {
+    pub actions: u64,
+    pub seconds: u64,
+}
+
+impl Default for Nuke {
+    fn default() -> Self {
+        Self {
+            actions: 5,
+            seconds: 60,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -374,6 +393,10 @@ impl GuardConfig {
         if let Some(young) = &self.young {
             within("young.days", young.days, 1, 365)?;
         }
+        if let Some(nuke) = &self.nuke {
+            within("nuke.actions", nuke.actions, 2, 100)?;
+            within("nuke.seconds", nuke.seconds, 5, 3600)?;
+        }
         Ok(())
     }
 }
@@ -423,7 +446,20 @@ impl Config {
                 PARTS.join(", ")
             ));
         }
-        let address = &self.trove.address;
+        let Some(trove) = &self.trove else {
+            let needs = |part: &str| wrong(format!("{part} needs trove, the game server"));
+            if self.alerts.is_some() {
+                return needs("alerts");
+            }
+            if self.roles.on() {
+                return needs("roles");
+            }
+            if let Some(name) = self.discord.commands.first() {
+                return needs(&format!("discord.commands: {name}"));
+            }
+            return self.check_rest();
+        };
+        let address = &trove.address;
         if !(address.starts_with("http://") || address.starts_with("https://")) {
             return wrong("trove.address must be http:// or https://".to_owned());
         }
@@ -442,6 +478,12 @@ impl Config {
                 return wrong("alerts.every_seconds is a number from 5 to 3600".to_owned());
             }
         }
+        self.check_rest()
+    }
+
+    /// Checks the parts that need no game server.
+    fn check_rest(&self) -> Result<(), ConfigError> {
+        let wrong = |why: String| Err(ConfigError::Wrong(why));
         if let Some(guard) = &self.guard {
             guard.check().map_err(ConfigError::Wrong)?;
         }
@@ -526,6 +568,25 @@ mod tests {
         assert!(!config.roles.on());
         assert_eq!(config.discord.api, discord_api());
         assert!(config.alerts.is_some());
+    }
+
+    #[test]
+    fn without_a_game_server_what_needs_one_is_refused() {
+        let start = EXAMPLE.find("\ntrove:").unwrap();
+        let end = EXAMPLE.find("\n# Where the bot keeps").unwrap();
+        let none = format!("{}{}", &EXAMPLE[..start], &EXAMPLE[end..]);
+        let why = |text: &str| Config::parse(text).unwrap_err().to_string();
+        assert!(why(&none).contains("alerts needs trove"));
+        let mut value: serde_json::Value = serde_norway::from_str(&none).unwrap();
+        value.as_object_mut().unwrap().remove("alerts");
+        value["roles"] = serde_json::json!({ "mastery": [{ "level": 1, "role": "9" }] });
+        assert!(why(&value.to_string()).contains("roles needs trove"));
+        value.as_object_mut().unwrap().remove("roles");
+        assert!(why(&value.to_string()).contains("player needs trove"));
+        value["discord"]["commands"] = serde_json::json!([]);
+        assert!(Config::parse(&value.to_string()).unwrap().trove.is_none());
+        value["guard"] = serde_json::json!({ "channel": "1", "young": { "days": 0 } });
+        assert!(why(&value.to_string()).contains("guard.young.days"));
     }
 
     #[test]

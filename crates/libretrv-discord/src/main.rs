@@ -60,7 +60,7 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
         }
         _ => return Err(usage.into()),
     }
-    let trove = Arc::new(Trove::new(&config.trove)?);
+    let trove = Arc::new(Trove::new(config.trove.as_ref())?);
     let state = Arc::new(State::open(&config.state)?);
     let links = Arc::new(Links::new(
         Arc::clone(&discord),
@@ -100,13 +100,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             }
         });
     }
-    std::thread::spawn(move || {
-        links.end_unused();
-        loop {
-            links.sync_due();
-            std::thread::sleep(LINKS_EVERY);
-        }
-    });
+    if config.trove.is_some() {
+        std::thread::spawn(move || {
+            links.end_unused();
+            loop {
+                links.sync_due();
+                std::thread::sleep(LINKS_EVERY);
+            }
+        });
+    }
     let left = config.departures;
     let left = left.map(|config| departures(Arc::clone(&discord), &config));
     let doors: Vec<_> = arrivals
