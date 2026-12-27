@@ -321,20 +321,17 @@ again = Tu navegador no ha dado ninguna llave de acceso. Puedes intentarlo de nu
 cannot = Este navegador no admite llaves de acceso. Usa tu contraseña.
 
 [network]
-title = Cuenta de la red
-about = Con una cuenta de New Dawn Network inicias sesión aquí igual que en cualquier otro servidor que la acepte.
-connected = Hay una cuenta de la red conectada a esta.
-how = Para conectar una, inicia sesión con ella en el launcher, pulsa Jugar en este servidor y elige que ya tienes una cuenta aquí.
-disconnect = Desconectar
-own_password = Para volver a jugar, conecta una cuenta de la red en el launcher con el nombre de usuario y la contraseña de este servidor.
 only = Aquí se juega con una cuenta de la red New Dawn. Inicia sesión con la tuya.
 join = Aquí se juega con una cuenta de la red New Dawn. Crea una en el launcher y pulsa Jugar.
 not_you = La red no ha confirmado quién eres. Inténtalo de nuevo.
 silent = La red no responde ahora; inténtalo más tarde.
 start_again = Ha tardado demasiado. Empieza de nuevo.
 taken = Esa cuenta ya tiene una cuenta de la red.
-none = No hay ninguna cuenta de la red conectada.
 finish_first = Termina antes el registro en el juego.
+front_page = Ir a la página principal
+enter_as = Vas a iniciar sesión en este sitio como {name}. Continúa solo si lo abriste desde tu propio launcher.
+enter = Vas a iniciar sesión en este sitio. Continúa solo si lo abriste desde tu propio launcher.
+go_in = Continuar
 
 [discord]
 title = Discord
@@ -596,7 +593,6 @@ appeal = No se ha enviado tu recurso.
 redeem = No se ha canjeado el código.
 passkey = No se ha añadido tu llave de acceso.
 passkey_off = No se ha quitado tu llave de acceso.
-network_off = La cuenta de la red sigue conectada.
 app = No se ha enviado tu solicitud.
 forgot = No se ha pedido ningún correo.
 see_why = Ver por qué
@@ -770,7 +766,6 @@ passkey = Tu llave de acceso está lista. Con ella inicias sesión en este sitio
 passkey_off = Se ha quitado esa llave de acceso. Elimínala también de tu dispositivo.
 discord = Tu cuenta de Discord está conectada.
 discord_off = Tu cuenta de Discord está desconectada.
-network_off = Tu cuenta de la red está desconectada.
 withdrawn = Esa aplicación ya no puede leer tus datos.
 signed_out = Has cerrado la sesión.
 delete_asked = Tu cuenta se eliminará dentro de 7 días. Aquí todavía puedes cambiar de idea.

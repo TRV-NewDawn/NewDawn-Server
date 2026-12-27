@@ -7,7 +7,7 @@ use std::net::IpAddr;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use libretrv_admin::http::Response;
+use libretrv_admin::http::{Request, Response};
 use libretrv_store::auth::{AuthRefusal, Login, SignUp, SignedUp, digest};
 use libretrv_store::{AccountId, Actor, StoreError};
 use serde_json::json;
@@ -15,12 +15,12 @@ use time::OffsetDateTime;
 use tokio::time::Instant;
 use tracing::info;
 
-use super::account::{self, Done, Visitor, prove, turned_off};
+use super::account::{self, turned_off};
 use super::form::Form;
 use super::launcher::{self, CODE, second_step};
-use super::page::{FormName, Refusal};
+use super::page;
 use super::session::new_token;
-use super::{Web, devices, failed, refusal, refused_for};
+use super::{Web, devices, failed, refused_for};
 use crate::identity::{self, SignUpError, Verdict, codes};
 use crate::net::{PerAddress, lock};
 use crate::network::Trouble;
@@ -37,7 +37,15 @@ const PER_MINUTE: usize = 20;
 /// What a pass begins with where the account page asks for the password.
 pub(super) const PASS: &str = "network-pass:";
 
-pub(super) const DISCONNECT: &str = "/network/disconnect";
+pub(super) const ENTER: &str = "/enter";
+/// How long the launcher's way into the website stays open.
+const DOOR_LASTS: Duration = Duration::from_secs(120);
+
+/// A way into the website for one browser.
+struct Door {
+    account: AccountId,
+    at: Instant,
+}
 
 struct Claim {
     player: String,
@@ -47,6 +55,7 @@ struct Claim {
 /// Players whom the Network named and who have no account here yet. A restart forgets them.
 pub(super) struct Claims {
     waiting: Mutex<HashMap<[u8; 32], Claim>>,
+    doors: Mutex<HashMap<[u8; 32], Door>>,
     asked: PerAddress,
 }
 
@@ -54,6 +63,7 @@ impl Claims {
     pub(super) fn new() -> Self {
         Self {
             waiting: Mutex::default(),
+            doors: Mutex::default(),
             asked: PerAddress::new(Duration::from_secs(60), PER_MINUTE),
         }
     }
@@ -259,7 +269,9 @@ pub(super) async fn connect(
         return start_again();
     };
     let token = form.text("token");
-    let login = if token.is_empty() {
+    // Who knows the password may give the account to another Network account than it has.
+    let moves = token.is_empty();
+    let login = if moves {
         let (name, typed) = (form.text("username").trim(), form.text("password"));
         let login = match account::proven(shared, web, client, "network", name, typed).await {
             Ok(login) if login.is_provisional() => {
@@ -295,6 +307,9 @@ pub(super) async fn connect(
         .store
         .call(move |store| {
             let now = OffsetDateTime::now_utc();
+            if moves {
+                store.auth().disconnect_network(Actor::server(), account)?;
+            }
             store.auth().connect_network(account, &player, now)
         })
         .await;
@@ -308,27 +323,59 @@ pub(super) async fn connect(
     enter(shared, client, &login).await
 }
 
-/// Ends the connection. The account's own password shows that its player can still sign in.
-pub(super) async fn disconnect(
-    shared: &Arc<Shared>,
+/// `POST /launcher/account/web`: where the launcher's player opens the website signed in, for the
+/// sign-in there is closed.
+pub(super) fn open_site(shared: &Shared, web: &Web, account: AccountId) -> Response {
+    let (Some(site), Ok(key)) = (shared.auth.public_url.as_deref(), new_token()) else {
+        return failed();
+    };
+    let now = Instant::now();
+    let mut doors = lock(&web.network.doors);
+    doors.retain(|_, door| now.duration_since(door.at) < DOOR_LASTS);
+    if doors.len() >= MOST {
+        return failed();
+    }
+    doors.insert(digest(&key), Door { account, at: now });
+    let open = format!("{}{ENTER}?key={}", site.trim_end_matches('/'), *key);
+    Response::json(200, &json!({ "outcome": "done", "open": open }))
+}
+
+/// `GET /enter?key=`: asks first, since anyone can send somebody a link of their own.
+pub(super) async fn ask_to_enter(shared: &Shared, web: &Web, query: Option<&str>) -> Response {
+    let query = Form::parse(query.unwrap_or_default().as_bytes());
+    let key = query.text("key");
+    let now = Instant::now();
+    let door = lock(&web.network.doors)
+        .get(&digest(key))
+        .filter(|door| now.duration_since(door.at) < DOOR_LASTS)
+        .map(|door| door.account);
+    let Some(account) = door else {
+        return page::closed_page(410, t!("network.start_again"));
+    };
+    let read = shared
+        .store
+        .call(move |store| store.accounts().get(account))
+        .await;
+    match read {
+        Ok(Ok(Some(account))) => page::enter_page(account.display_name.as_deref(), key),
+        _ => failed(),
+    }
+}
+
+/// `POST /enter`: signs the browser in, once.
+pub(super) async fn enter_site(
+    shared: &Shared,
     web: &Web,
     client: IpAddr,
-    visitor: &Visitor,
-    form: &Form,
-) -> Result<Done, Refusal> {
-    let typed = form.text("password");
-    let login = prove(shared, web, client, visitor, FormName::NetworkOff, typed).await?;
-    let account = login.account;
-    let done = shared
-        .store
-        .call(move |store| store.auth().disconnect_network(Actor::server(), account))
-        .await;
-    match done {
-        Ok(Ok(true)) => Ok(Done::Said("network-off")),
-        Ok(Ok(false)) => {
-            let why = t!("network.none");
-            Err(refusal(404, FormName::NetworkOff, None, why))
-        }
-        _ => Ok(Done::Failed),
+    request: &Request,
+) -> Response {
+    let form = Form::parse(&request.body);
+    let door = lock(&web.network.doors).remove(&digest(form.text("key")));
+    let Some(door) = door.filter(|door| door.at.elapsed() < DOOR_LASTS) else {
+        return page::closed_page(410, t!("network.start_again"));
+    };
+    match login_of(shared, door.account).await {
+        Ok(login) => account::enter(shared, client, request, &login, None).await,
+        Err((status, why)) => page::closed_page(status, why),
     }
 }

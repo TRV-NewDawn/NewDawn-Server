@@ -1,5 +1,7 @@
 //! The accounts that players reach with their Network account (`network_accounts`).
 
+use std::collections::BTreeSet;
+
 use rusqlite::{OptionalExtension, params};
 use time::OffsetDateTime;
 
@@ -23,6 +25,14 @@ impl Auth<'_> {
             .store
             .conn
             .query_row(sql, [account], |row| row.get(0))?)
+    }
+
+    /// Every account that belongs to a player of the Network.
+    pub fn network_players(&self) -> Result<BTreeSet<AccountId>> {
+        let sql = "SELECT account_id FROM network_players";
+        let mut stmt = self.store.conn.prepare(sql)?;
+        let ids = stmt.query_map([], |row| row.get(0))?;
+        Ok(ids.collect::<rusqlite::Result<_>>()?)
     }
 
     /// Gives `account` to the Network's `player`; `false` when either has another. Audited as

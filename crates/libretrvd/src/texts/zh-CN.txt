@@ -321,20 +321,17 @@ again = 浏览器没有提供通行密钥。你可以再试一次。
 cannot = 这个浏览器不支持通行密钥。请使用密码。
 
 [network]
-title = 网络账号
-about = 有了 New Dawn Network 账号，你在这里登录就和在其他支持它的服务器上一样。
-connected = 此账号已关联一个网络账号。
-how = 要关联账号，请在启动器中登录网络账号，在本服务器按“开始游戏”，然后选择你在这里已有账号。
-disconnect = 取消关联
-own_password = 要再次游玩，请在启动器中用本服务器的登录名和密码连接一个网络账号。
 only = 本服务器使用 New Dawn 网络账号。请用你的网络账号登录。
 join = 本服务器使用 New Dawn 网络账号。请在启动器中创建账号，然后点“游玩”。
 not_you = 网络未能确认你的身份，请重试。
 silent = 网络目前没有响应，请稍后再试。
 start_again = 用时过长，请重新开始。
 taken = 该账号已关联网络账号。
-none = 没有关联网络账号。
 finish_first = 请先在游戏中完成注册。
+front_page = 前往首页
+enter_as = 你将以 {name} 的身份登录本网站。仅当你是从自己的启动器打开时才继续。
+enter = 你将登录本网站。仅当你是从自己的启动器打开时才继续。
+go_in = 继续
 
 [discord]
 title = Discord
@@ -596,7 +593,6 @@ appeal = 申诉没有发送。
 redeem = 代码没有兑换。
 passkey = 通行密钥没有添加。
 passkey_off = 通行密钥没有移除。
-network_off = 网络账号仍保持关联。
 app = 申请没有发送。
 forgot = 没有请求邮件。
 see_why = 查看原因
@@ -770,7 +766,6 @@ passkey = 通行密钥已准备好。你可以用它登录本站。
 passkey_off = 通行密钥已移除。请在你的设备上也删除它。
 discord = 你的 Discord 账号已连接。
 discord_off = 你的 Discord 账号已断开连接。
-network_off = 你的网络账号已取消关联。
 withdrawn = 那个应用不能再读取你的数据。
 signed_out = 你已退出登录。
 delete_asked = 你的账号将在 7 天后删除。在那之前，你可以在这里改变主意。

@@ -97,7 +97,9 @@ function signingUp(p) {
   return (p.login || '').endsWith(' (signing up)');
 }
 
+// A Network player's login name here is made up, and nobody uses it.
 function loginName(p) {
+  if (p.on_network) return '';
   return (p.login || '').replace(/ \(signing up\)$/, '');
 }
 
@@ -171,6 +173,7 @@ function daysSince(at) {
 function stateOf(p) {
   if (p.banned) return tagged('Banned', 'bad');
   if (!p.allowed) return tagged('Denied', 'bad');
+  if (p.on_network === false) return tagged('Not on the Network');
   if (signingUp(p)) return tagged('Signing up');
   if (p.waiting) return tagged('Waiting for approval');
   if (importHolds(p)) return tagged('Waiting for an import');
@@ -208,8 +211,15 @@ function listPage({ section: part } = {}) {
       { title: 'State', side: true, value: stateOf },
     ].filter(Boolean),
   });
+  const drawAll = (all) => {
+    const local = all.filter((p) => p.on_network === false);
+    if (!local.length) return draw(all);
+    return el('div', { class: 'page' },
+      draw(all.filter((p) => p.on_network !== false)),
+      section({ title: 'Not on the Network', text: 'Accounts made here. Nobody can play them until their player connects a Network account in the launcher.' }, draw(local)));
+  };
   return areaPage('Players', wanted ? `Choose whose ${wanted.label.toLowerCase()} page to open.` : null, '#/players',
-    load(everyone, draw, { lines: 8 }),
+    load(everyone, drawAll, { lines: 8 }),
     wanted ? null : actions(unusedNames()));
 }
 
@@ -1054,7 +1064,7 @@ function playerPage({ id, section: part = '' }) {
       p.waiting === null ? tag('Approval did not load') : null,
       ...tags.map(([text, tone]) => tag(text, tone)),
       session ? `In for ${since(session)}.` : null,
-      `Account ${p.id}${p.label ? '' : ', no name yet'}${p.login ? `, login name ${loginName(p)}` : ''}.`,
+      `Account ${p.id}${p.label ? '' : ', no name yet'}${loginName(p) ? `, login name ${loginName(p)}` : ''}${p.on_network ? ', played with a Network account' : ''}.`,
     ].filter(Boolean).flatMap((piece) => [piece, ' ']));
     const move = session && can('world.tp') ? el('button', { type: 'button', class: 'quiet', 'aria-expanded': String(!panel.hidden), onclick: () => {
       panel.hidden = !panel.hidden;

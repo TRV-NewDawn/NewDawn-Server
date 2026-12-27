@@ -65,6 +65,7 @@ pub(super) async fn answer(
             }
             None => failed(),
         },
+        "/web" if network::on(shared) => network::open_site(shared, web, visitor.login.account),
         "/name/free" => is_free(shared, web, client, &visitor, form.text("name")).await,
         _ => act(shared, web, client, visitor, path, &form).await,
     }

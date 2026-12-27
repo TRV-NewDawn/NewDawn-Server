@@ -23,13 +23,13 @@ A build can name the Network that the form starts with: set `TRVD_NETWORK` to it
 
 ## Network accounts
 
-With the feature `network_accounts` on, players play with one account of the Network, and with nothing else. It needs the server list. This server's own sign-up closes, in the launcher, on the website and in the game, and its own login names start the game no more. They still open the account page. All of this waits until the server list is set up.
+With the feature `network_accounts` on, players play with one account of the Network, and with nothing else. It needs the server list. This server's own sign-up closes, in the launcher, on the website and in the game, and its own login names start the game no more. The website's sign-in and password pages close too; the launcher opens the website signed in, for what it cannot do itself. All of this waits until the server list is set up.
 
 1. The launcher asks the Network for a pass that only this server can use, once and within a minute.
 2. The server asks the Network whose it is. The answer is an id that this server alone knows the player by. No address and no name comes with it.
 3. A player who is new here may have a new account, under the rules of `auth.signup`, or connect the one they have by signing in to it once. Their characters stay.
 
-A new account has no In-Game Name, so the game asks for one. Nobody knows its login name and password; a setup code (`trvctl account setup-code`) gives it ones of its own, for a player who lost their Network account. The account page opens with the Network account too, which stands for the password there. A player ends the connection with the password of this server.
+A new account has no In-Game Name, so the game asks for one. Nobody knows its login name and password; a setup code (`trvctl account setup-code`) gives it ones of its own, for a player who lost their Network account: typed in the launcher, they give the account to a new one. The account page opens with the Network account too, which stands for the password there.
 
 A denied or banned player stays so whichever way they sign in.
 

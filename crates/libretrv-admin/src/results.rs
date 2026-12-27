@@ -85,6 +85,9 @@ pub struct AccountSummary {
     /// Whether a ban on it is in force (`account.list`).
     #[serde(default)]
     pub banned: bool,
+    /// Whether a Network account plays it (`account.list`); absent on a server that takes none.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub on_network: Option<bool>,
 }
 
 impl AccountSummary {

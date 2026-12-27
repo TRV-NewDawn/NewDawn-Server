@@ -274,6 +274,9 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         return answer;
     }
     let page = shared.web_page();
+    if network::on(shared) && is_own_sign_in(&request.path) {
+        return page::sign_in_page(&sign_ups(shared), &page::Notice::None);
+    }
     match (request.method, request.path.as_str()) {
         (Method::Post, "/auth/v1_2") => {
             login(shared, web, client, &Form::parse(&request.body)).await
@@ -312,6 +315,12 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         }
         (Method::Post, "/launcher/network/connect") if network::on(shared) => {
             network::connect(shared, web, client, &Form::parse(&request.body)).await
+        }
+        (Method::Get, network::ENTER) if network::on(shared) => {
+            network::ask_to_enter(shared, web, request.query.as_deref()).await
+        }
+        (Method::Post, network::ENTER) if network::on(shared) => {
+            network::enter_site(shared, web, client, request).await
         }
         (Method::Post, "/launcher/join") if shared.feature_on(Feature::LauncherSignUp) => {
             join::register_in_launcher(shared, web, client, &Form::parse(&request.body)).await
@@ -423,7 +432,6 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             | "/passkeys/new"
             | "/passkeys/remove"
             | discord::DISCONNECT
-            | network::DISCONNECT
             | "/two-factor"
             | "/two-factor/code"
             | "/two-factor/recovery"
@@ -434,6 +442,16 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             .unwrap_or_else(|| Response::text(404, "not found")),
         _ => Response::text(404, "not found"),
     }
+}
+
+/// Whether `path` signs in or up with an account of this server, which is closed while players come
+/// with accounts of the Network.
+fn is_own_sign_in(path: &str) -> bool {
+    let first = path.split('/').nth(1).unwrap_or_default();
+    matches!(
+        first,
+        "signin" | "join" | "register" | "code" | "forgot" | "reset" | "passkeys"
+    )
 }
 
 /// The page at `path` whose text an admin set (`pages`), if any.

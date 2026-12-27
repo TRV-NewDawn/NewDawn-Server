@@ -4252,7 +4252,6 @@ async fn a_network_player_gets_one_new_account() {
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn a_network_player_takes_the_account_they_have() {
     let harness = on_network().await;
-    let mut store = Store::open(&harness.db_path).unwrap();
     let connect = "/launcher/network/connect";
     let first = claim(&harness, "anna").await;
     let wrong = format!("claim={first}&username=newbie&password=wrong+horse");
@@ -4286,33 +4285,39 @@ async fn a_network_player_takes_the_account_they_have() {
     let (status, _) = launcher(&harness, "/launcher/account/open", "pass=bert").await;
     assert_eq!(status, 404);
 
-    let mut browser = Browser::signed_in(harness.auth_addr(), "Newbie", "new+horse+22").await;
-    assert!(
-        browser
-            .get("/")
-            .await
-            .body
-            .contains("action=\"/network/disconnect\"")
+    let (_, opened) = launcher(&harness, "/launcher/account/open", "pass=anna").await;
+    let session = opened["session"].as_str().unwrap();
+    let form = format!("session={session}");
+    let (status, door) = launcher(&harness, "/launcher/account/web", &form).await;
+    assert_eq!(status, 200, "{door}");
+    let door = door["open"].as_str().unwrap();
+    let door = door.strip_prefix("https://trv.example.org").unwrap();
+    let mut browser = Browser::new(harness.auth_addr());
+    let asks = browser.get(door).await;
+    assert!(asks.body.contains("Newbie"), "{}", asks.body);
+    let key = door.replace("/enter?", "");
+    assert_eq!(browser.post("/enter", &key).await.status, 303);
+    let page = browser.get("/").await.body;
+    assert!(page.contains("action=\"/signout\""));
+    assert!(!page.contains("id=\"password\""), "they have none here");
+    let mut other = Browser::new(harness.auth_addr());
+    assert_eq!(
+        other.post("/enter", &key).await.status,
+        410,
+        "it works once"
     );
-    let refused = browser
-        .submit("/network/disconnect", "password=wrong+horse")
-        .await;
-    assert_eq!(refused.status, 401);
-    let done = browser
-        .submit("/network/disconnect", "password=network-pass%3Aanna")
-        .await;
-    assert_eq!(done.status, 401, "ending the connection takes a password");
-    let done = browser
-        .submit("/network/disconnect", "password=new+horse+22")
-        .await;
-    assert_eq!(done.header("location"), Some("/?done=network-off"));
-    assert!(!store.auth().on_network(AccountId(1)).unwrap());
-    let form = "username=newbie&password=new+horse+22&keep=1";
-    let kept = own_sign_in(&harness, form).await;
-    let kept = kept["token"].as_str().unwrap();
-    let other = format!("claim={}&token={kept}", claim(&harness, "bert").await);
-    let (status, _) = launcher(&harness, connect, &other).await;
-    assert_eq!(status, 200, "a kept sign-in shows whose account it is");
+
+    let moved = format!(
+        "claim={}&username=newbie&password=new+horse+22",
+        claim(&harness, "bert").await
+    );
+    assert_eq!(launcher(&harness, connect, &moved).await.0, 200);
+    let (_, again) = launcher(&harness, "/launcher/network", "pass=bert").await;
+    assert_eq!(again["name"], "Newbie", "the password moves it");
+    assert_eq!(
+        launcher(&harness, "/launcher/network", "pass=anna").await.0,
+        202
+    );
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -4342,6 +4347,18 @@ async fn only_accounts_of_the_network_play_on_it() {
     let page = get(harness.auth_addr(), "/join").await;
     assert!(page.body.contains("New Dawn Network account"));
     assert!(!page.body.contains("name=\"email\""));
+    for path in ["/signin", "/forgot", "/signin/passkey"] {
+        let page = get(harness.auth_addr(), path).await;
+        assert!(page.body.contains("New Dawn Network account"), "{path}");
+        assert!(!page.body.contains("name=\"password\""), "{path}");
+    }
+    let mut browser = Browser::new(harness.auth_addr());
+    let own = browser
+        .post("/signin", "login=newbie&password=old+horse+1")
+        .await;
+    assert!(own.header("set-cookie").is_none());
+    let front = get(harness.auth_addr(), "/").await;
+    assert!(!front.body.contains("href=\"/signin\""));
 
     switch_network(&harness, false).await;
     let game = post(

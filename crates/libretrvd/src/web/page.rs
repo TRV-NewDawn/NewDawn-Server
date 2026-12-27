@@ -5,7 +5,6 @@ mod appeal;
 mod developer;
 mod discord;
 mod invites;
-mod network;
 mod passkeys;
 mod security;
 
@@ -140,7 +139,6 @@ pub(super) enum FormName {
     /// A passkey to add.
     Passkey,
     PasskeyOff,
-    NetworkOff,
     /// The request for an app.
     App,
 }
@@ -170,7 +168,6 @@ impl FormName {
             Self::Redeem => "redeem",
             Self::Passkey => "passkey",
             Self::PasskeyOff => "passkey-off",
-            Self::NetworkOff => "network-off",
             Self::App => "app",
         }
     }
@@ -480,11 +477,15 @@ pub(super) fn landing_page(view: &Landing) -> Response {
         true => "",
         false => super::open::GOALS_SCRIPT,
     };
+    let sign_in = match ups.network {
+        true => String::new(),
+        false => format!("<a href=\"/signin\">{}</a>", t!("common.sign_in")),
+    };
     let body = format!(
         "{HEAD}<title>{t_title}</title>\
 <meta name=\"description\" content=\"{about}\">\
 <style>{}</style>{script}</head><body class=\"landing\">\
-<header class=\"board\"><div class=\"top\"><p class=\"brand\">{name}</p><a href=\"/signin\">{t_sign_in}</a></div>\
+<header class=\"board\"><div class=\"top\"><p class=\"brand\">{name}</p>{sign_in}</div>\
 {}<div class=\"pitch\"><div><h1>{name}</h1><p>{about}</p></div>\
 <div class=\"go\">{join}{}</div>\
 <p class=\"now{on}\"><span class=\"lamp\"></span>{playing}</p></div></header>\
@@ -507,7 +508,6 @@ pub(super) fn landing_page(view: &Landing) -> Response {
         about = t!("landing.about"),
         t_create_an_account = t!("common.create_an_account"),
         t_title = t!("landing.title", name),
-        t_sign_in = t!("common.sign_in"),
         t_how_to_start = t!("landing.how_to_start"),
         t_what_this_is = t!("landing.what_this_is"),
         t_what = t!("landing.what", name),
@@ -525,6 +525,9 @@ pub(super) fn landing_page(view: &Landing) -> Response {
 
 /// The page of a browser not signed in.
 pub(super) fn sign_in_page(ups: &SignUps, notice: &Notice) -> Response {
+    if ups.network {
+        return closed_page(notice.status(), t!("network.join"));
+    }
     sign_in_on(ups, notice, None)
 }
 
@@ -610,6 +613,32 @@ pub(super) fn sign_in_on(ups: &SignUps, notice: &Notice, next: Option<&str>) -> 
     )
 }
 
+/// A page that says one thing and leads home.
+pub(super) fn closed_page(status: u16, why: &str) -> Response {
+    let title = t!("common.your_account");
+    let main = format!(
+        "<p>{why}</p><p><a href=\"/\">{}</a></p>",
+        t!("network.front_page")
+    );
+    signed_out(title, title, &main, "", status)
+}
+
+/// Asks whether to sign this browser in as `name`, whose launcher opened it.
+pub(super) fn enter_page(name: Option<&str>, key: &str) -> Response {
+    let title = t!("common.your_account");
+    let asks = match name {
+        Some(name) => t!("network.enter_as", name),
+        None => Html::from(t!("network.enter")),
+    };
+    let main = format!(
+        "<p>{asks}</p><form method=\"post\" action=\"/enter\">\
+<input type=\"hidden\" name=\"key\" value=\"{}\"><button>{}</button></form>",
+        escape(key),
+        t!("network.go_in")
+    );
+    signed_out(title, title, &main, "", 200)
+}
+
 /// The sign-up page.
 pub(super) fn join_page(ups: &SignUps, notice: &Notice) -> Response {
     let admission = ups.rules.admission();
@@ -643,13 +672,7 @@ pub(super) fn join_page(ups: &SignUps, notice: &Notice) -> Response {
             t_which_name = t!("signup.which_name")
         )
     } else {
-        let why = if ups.network {
-            format!(
-                "<h2>{t_create}</h2><p>{t_join}</p>",
-                t_create = t!("common.create_an_account"),
-                t_join = t!("network.join")
-            )
-        } else if admission.invites && ups.in_game.admission().invites {
+        let why = if admission.invites && ups.in_game.admission().invites {
             format!(
                 "<h2>{t_create_an_account}</h2><p>{t_in_the_game}</p>",
                 t_in_the_game = t!("signup.in_the_game"),
@@ -1170,7 +1193,10 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         escape(view.called()),
         t_sign_out = t!("common.sign_out")
     );
-    let email = email(view, &csrf, notice);
+    // A Network player knows no password of this server; the launcher proves who they are.
+    let own = !view.on_network;
+    let of_own = |html: String| if own { html } else { String::new() };
+    let email = of_own(email(view, &csrf, notice));
     let part = |feature, html: String| {
         if view.has(feature) {
             html
@@ -1184,8 +1210,8 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
     };
     let jump = |feature, at, name| link(view.has(feature), at, name);
     let delete = match view.has(Feature::AccountDeletion) || view.erased_at.is_some() {
-        true => delete(view, &csrf, notice.of(FormName::Delete)),
-        false => String::new(),
+        true if own => delete(view, &csrf, notice.of(FormName::Delete)),
+        _ => String::new(),
     };
     let bans = part(
         Feature::Appeals,
@@ -1198,11 +1224,14 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         jump(Feature::InviteLinks, "invite", t!("invites.title")),
         link(true, "devices", t!("devices.title")),
         jump(Feature::NameChange, "name", t!("common.in_game_name")),
-        link(true, "password", t!("common.password")),
-        jump(Feature::Passkeys, "passkeys", t!("passkeys.title")),
-        link(view.two_factor_on, "two-factor", t!("twofa.short")),
+        link(own, "password", t!("common.password")),
+        link(
+            own && view.has(Feature::Passkeys),
+            "passkeys",
+            t!("passkeys.title"),
+        ),
+        link(own && view.two_factor_on, "two-factor", t!("twofa.short")),
         link(!email.is_empty(), "email", t!("email.title")),
-        jump(Feature::NetworkAccounts, "network", t!("network.title")),
         jump(Feature::DiscordConnect, "discord", t!("discord.title")),
         link(true, "privacy", t!("privacy.title")),
         jump(Feature::StreamOverlay, "overlay", t!("overlay.title")),
@@ -1213,7 +1242,7 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
     ]
     .concat();
     let main = format!(
-        "<nav class=\"jump\" aria-label=\"{}\"><ul>{links}</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
+        "<nav class=\"jump\" aria-label=\"{}\"><ul>{links}</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
         t!("account.on_this_page"),
         notice_line(notice),
         held(view),
@@ -1229,8 +1258,8 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
             Feature::NameChange,
             name(view, &csrf, notice.of(FormName::Name))
         ),
-        password(view, &csrf, notice.of(FormName::Password)),
-        part(
+        of_own(password(view, &csrf, notice.of(FormName::Password))),
+        of_own(part(
             Feature::Passkeys,
             passkeys::section(
                 view,
@@ -1240,13 +1269,9 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
                     notice.of(FormName::PasskeyOff)
                 )
             )
-        ),
-        two_factor(view, &csrf, notice),
+        )),
+        of_own(two_factor(view, &csrf, notice)),
         email,
-        part(
-            Feature::NetworkAccounts,
-            network::section(view, &csrf, notice.of(FormName::NetworkOff))
-        ),
         part(Feature::DiscordConnect, discord::section(view, &csrf)),
         privacy(view, &csrf),
         part(Feature::StreamOverlay, super::overlay::section(view, &csrf)),
@@ -2289,7 +2314,6 @@ fn notice_line(notice: &Notice) -> String {
                 FormName::Redeem => t!("refused.redeem"),
                 FormName::Passkey => t!("refused.passkey"),
                 FormName::PasskeyOff => t!("refused.passkey_off"),
-                FormName::NetworkOff => t!("refused.network_off"),
                 FormName::App => t!("refused.app"),
                 FormName::Forgot => t!("refused.forgot"),
                 FormName::Link | FormName::Reset | FormName::Disown => {

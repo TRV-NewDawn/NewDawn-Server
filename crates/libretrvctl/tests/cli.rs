@@ -116,6 +116,7 @@ impl AdminBackend for Fake {
                 created_at: None,
                 last_login: None,
                 banned: false,
+                on_network: None,
             }),
             Request::ImportApply(params) if self.apply_fault.lock().unwrap().is_some() => {
                 let fault = self.apply_fault.lock().unwrap().unwrap();
@@ -153,6 +154,7 @@ impl AdminBackend for Fake {
                     created_at: None,
                     last_login: None,
                     banned: false,
+                    on_network: None,
                 };
                 accounts.push(summary.clone());
                 to_result(&summary)

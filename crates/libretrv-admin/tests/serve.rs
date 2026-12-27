@@ -54,6 +54,7 @@ impl AdminBackend for Fake {
                 created_at: None,
                 last_login: None,
                 banned: false,
+                on_network: None,
             }),
             Request::AccountDeny(params) => Err(AdminError::not_found(format!(
                 "account {} does not exist",
