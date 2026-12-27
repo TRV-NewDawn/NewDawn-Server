@@ -11,7 +11,7 @@ use std::time::Instant;
 use libretrv_admin::http::{Request, Response};
 use libretrv_admin::{ApiScope, Feature};
 use libretrv_store::AccountId;
-use libretrv_store::auth::digest;
+use libretrv_store::auth::{Login, digest};
 use serde_json::{Value, json};
 use time::OffsetDateTime;
 use tracing::info;
@@ -21,6 +21,7 @@ use super::devices;
 use super::form::Form;
 use super::free::{self, Kind};
 use super::launcher::{keep, second_step};
+use super::network;
 use super::page::{self, Notice, Overview, app_address, app_key, rank_name, sanction};
 use super::pages::{path_of, title_of};
 use super::session::SignedIn;
@@ -69,8 +70,19 @@ pub(super) async fn answer(
     }
 }
 
-/// Signs in with `username`, `password` and, once an answer asked for it, `code`.
+/// Signs in with `username`, `password` and, once an answer asked for it, `code`; or with the
+/// Network's `pass`.
 async fn open(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> Response {
+    let pass = form.text("pass");
+    if !pass.is_empty() && network::on(shared) {
+        return match network::known(shared, web, client, pass).await {
+            Ok(network::Known::Player(login)) => opened(shared, client, *login).await,
+            Ok(network::Known::New(_)) => {
+                refuse(404, None, "Play here once; then your account is here.")
+            }
+            Err((status, why)) => refuse(status, None, why),
+        };
+    }
     let (name, typed) = (form.text("username").trim(), form.text("password"));
     let login = match account::proven(shared, web, client, "launcher-account", name, typed).await {
         Ok(login) if login.is_provisional() => {
@@ -95,6 +107,10 @@ async fn open(shared: &Arc<Shared>, web: &Web, client: IpAddr, form: &Form) -> R
         }
         Some(Err(_)) => return failed(),
     }
+    opened(shared, client, login).await
+}
+
+async fn opened(shared: &Arc<Shared>, client: IpAddr, login: Login) -> Response {
     let device_since = devices::signed_in(shared, &login, client, None, devices::LAUNCHER).await;
     let from = SignedIn {
         launcher: true,
@@ -356,6 +372,7 @@ fn told(view: &Overview) -> Value {
         "history": listed.then(|| history.collect::<Vec<_>>()),
         "mails": view.mails,
         "email": view.email,
+        "on_network": view.on_network,
         "proving": view.proving,
         "two_factor_on": view.two_factor_on,
         "two_factor": two_factor,

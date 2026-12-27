@@ -45,6 +45,10 @@ pub struct AuthSettings {
     pub(crate) api_feed: Option<crate::config::FeedConfig>,
     /// `discord`, with its secret.
     pub(crate) discord: Option<Arc<crate::discord::App>>,
+    /// Where the Network is asked in place of its address, for tests.
+    pub(crate) network_at: Option<String>,
+    /// Where the logo and banner for the server list are, beside `auth.secrets_dir`.
+    pub(crate) pictures: std::path::PathBuf,
     /// `auth.public_url`.
     pub(crate) public_url: Option<String>,
     /// The host of `auth.public_url`.
@@ -102,6 +106,8 @@ impl AuthSettings {
             features: Vec::new(),
             api_feed: None,
             discord: None,
+            network_at: None,
+            pictures: config.secrets_dir.with_file_name("network"),
             public_url: config.public_url.clone(),
             public_host: config.public_url.as_deref().and_then(host_of),
             name: crate::config::LauncherConfig::default().name,
@@ -167,6 +173,13 @@ impl AuthSettings {
     #[must_use]
     pub fn with_discord_at(mut self, api: &str) -> Self {
         self.discord = Some(Arc::new(crate::discord::App::at(api, "4242", "zqsecret")));
+        self
+    }
+
+    /// These settings with the Network asked at `address`, for tests.
+    #[must_use]
+    pub fn with_network_at(mut self, address: &str) -> Self {
+        self.network_at = Some(address.to_owned());
         self
     }
 

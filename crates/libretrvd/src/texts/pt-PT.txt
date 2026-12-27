@@ -320,6 +320,20 @@ have_it = Este dispositivo já tem uma chave de acesso para a sua conta.
 again = O seu navegador não deu nenhuma chave de acesso. Pode tentar novamente.
 cannot = Este navegador não suporta chaves de acesso. Use a sua palavra-passe.
 
+[network]
+title = Conta da rede
+about = Com uma conta da New Dawn Network inicia sessão aqui tal como em qualquer outro servidor que a aceite.
+connected = Esta conta tem uma conta da rede associada.
+how = Para associar uma, inicie sessão com ela no launcher, prima Jogar neste servidor e indique que já tem uma conta aqui.
+disconnect = Desassociar
+own_password = Depois inicia sessão com o nome de utilizador e a palavra-passe deste servidor.
+not_you = A rede não confirmou quem é. Tente novamente.
+silent = A rede não responde agora; tente mais tarde.
+start_again = Demorou demasiado. Comece de novo.
+taken = Essa conta já tem uma conta da rede.
+none = Não há nenhuma conta da rede associada.
+finish_first = Conclua primeiro o registo no jogo.
+
 [discord]
 title = Discord
 about = Associe a sua conta do Discord para que o nosso bot do Discord saiba que jogador é. Guardamos apenas o número e o nome dela.
@@ -580,6 +594,7 @@ appeal = O seu recurso não foi enviado.
 redeem = O código não foi resgatado.
 passkey = A sua chave de acesso não foi adicionada.
 passkey_off = A sua chave de acesso não foi removida.
+network_off = A conta da rede continua associada.
 app = O seu pedido não foi enviado.
 forgot = Não foi pedida nenhuma mensagem.
 see_why = Ver porquê
@@ -753,6 +768,7 @@ passkey = A sua chave de acesso está pronta. Com ela inicia sessão neste site.
 passkey_off = Essa chave de acesso foi removida. Elimine-a também no seu dispositivo.
 discord = A sua conta do Discord está associada.
 discord_off = A sua conta do Discord foi desassociada.
+network_off = A sua conta da rede foi desassociada.
 withdrawn = Essa aplicação já não pode ler os seus dados.
 signed_out = A sua sessão foi terminada.
 delete_asked = A sua conta será eliminada daqui a 7 dias. Ainda pode mudar de ideias aqui.

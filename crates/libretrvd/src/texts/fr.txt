@@ -320,6 +320,20 @@ have_it = Cet appareil a déjà une clé d'accès pour votre compte.
 again = Votre navigateur n'a donné aucune clé d'accès. Vous pouvez réessayer.
 cannot = Ce navigateur ne gère pas les clés d'accès. Utilisez votre mot de passe.
 
+[network]
+title = Compte du réseau
+about = Avec un compte New Dawn Network, vous vous connectez ici comme sur tout autre serveur qui l'accepte.
+connected = Un compte du réseau est associé à celui-ci.
+how = Pour en associer un, connectez-vous avec lui dans le launcher, appuyez sur Jouer ici, puis indiquez que vous avez déjà un compte sur ce serveur.
+disconnect = Dissocier
+own_password = Vous vous connectez ensuite avec l'identifiant et le mot de passe de ce serveur.
+not_you = Le réseau n'a pas confirmé qui vous êtes. Réessayez.
+silent = Le réseau ne répond pas pour le moment ; réessayez plus tard.
+start_again = Cela a pris trop de temps. Recommencez.
+taken = Ce compte a déjà un compte du réseau.
+none = Aucun compte du réseau n'est associé.
+finish_first = Terminez d'abord l'inscription dans le jeu.
+
 [discord]
 title = Discord
 about = Connectez votre compte Discord pour que notre bot Discord sache quel joueur vous êtes. Nous ne gardons que son numéro et son nom.
@@ -580,6 +594,7 @@ appeal = Votre recours n'a pas été envoyé.
 redeem = Le code n'a pas été utilisé.
 passkey = Votre clé d'accès n'a pas été ajoutée.
 passkey_off = Votre clé d'accès n'a pas été retirée.
+network_off = Le compte du réseau reste associé.
 app = Votre demande n'a pas été envoyée.
 forgot = Aucun e-mail n'a été demandé.
 see_why = Voir pourquoi
@@ -753,6 +768,7 @@ passkey = Votre clé d'accès est prête. Elle vous connecte à ce site.
 passkey_off = Cette clé d'accès est retirée. Supprimez-la aussi sur votre appareil.
 discord = Votre compte Discord est connecté.
 discord_off = Votre compte Discord est déconnecté.
+network_off = Votre compte du réseau est dissocié.
 withdrawn = Cette application ne peut plus lire vos données.
 signed_out = Vous êtes déconnecté.
 delete_asked = Votre compte sera supprimé dans 7 jours. Vous pouvez encore changer d'avis ici.

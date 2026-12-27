@@ -320,6 +320,20 @@ have_it = Dieses Gerät hat schon einen Passkey für dein Konto.
 again = Dein Browser hat keinen Passkey geliefert. Du kannst es noch einmal versuchen.
 cannot = Dieser Browser kann keine Passkeys. Benutze dein Passwort.
 
+[network]
+title = Netzwerk-Konto
+about = Mit einem Konto des New Dawn Network meldest du dich hier so an wie auf jedem anderen Server, der es annimmt.
+connected = Mit diesem Konto ist ein Netzwerk-Konto verbunden.
+how = Um eines zu verbinden, melde dich damit im Launcher an, drücke hier auf Spielen und wähle, dass du auf diesem Server schon ein Konto hast.
+disconnect = Trennen
+own_password = Danach meldest du dich mit dem Anmeldenamen und dem Passwort dieses Servers an.
+not_you = Das Netzwerk hat nicht bestätigt, wer du bist. Versuch es noch einmal.
+silent = Das Netzwerk antwortet gerade nicht. Versuch es später noch einmal.
+start_again = Das hat zu lange gedauert. Fang noch einmal an.
+taken = Mit diesem Konto ist schon ein Netzwerk-Konto verbunden.
+none = Es ist kein Netzwerk-Konto verbunden.
+finish_first = Schließ zuerst die Registrierung im Spiel ab.
+
 [discord]
 title = Discord
 about = Verbinde dein Discord-Konto, damit unser Discord-Bot weiß, welcher Spieler du bist. Wir speichern nur seine Nummer und seinen Namen.
@@ -580,6 +594,7 @@ appeal = Dein Einspruch wurde nicht gesendet.
 redeem = Der Code wurde nicht eingelöst.
 passkey = Dein Passkey wurde nicht hinzugefügt.
 passkey_off = Dein Passkey wurde nicht entfernt.
+network_off = Das Netzwerk-Konto bleibt verbunden.
 app = Deine Anfrage wurde nicht gesendet.
 forgot = Es wurde keine E-Mail angefordert.
 see_why = Grund ansehen
@@ -753,6 +768,7 @@ passkey = Dein Passkey ist fertig. Er meldet dich auf dieser Website an.
 passkey_off = Dieser Passkey ist entfernt. Lösche ihn auch auf deinem Gerät.
 discord = Dein Discord-Konto ist verbunden.
 discord_off = Dein Discord-Konto ist getrennt.
+network_off = Dein Netzwerk-Konto ist getrennt.
 withdrawn = Diese App kann deine Daten nicht mehr lesen.
 signed_out = Du bist abgemeldet.
 delete_asked = Dein Konto wird in 7 Tagen gelöscht. Du kannst es dir hier noch anders überlegen.

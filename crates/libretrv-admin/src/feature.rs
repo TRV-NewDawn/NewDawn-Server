@@ -218,6 +218,12 @@ features! {
     /// The Network's list of servers.
     NetworkList, "network_list", "Server list",
         "Shows this server in the list that every New Dawn Launcher has, with its name, tags and number of players.", [Need::Site, Need::PublicUrl];
+    /// One account of the Network's for many servers.
+    NetworkAccounts, "network_accounts", "Network accounts",
+        "Players sign in with one account that works on every server of the Network that wants it, and accounts made here keep working.", [Need::Site, Need::Feature(Feature::NetworkList)];
+    /// The sign-up in the launcher.
+    LauncherSignUp, "launcher_sign_up", "Sign-up in the launcher",
+        "Players make their account in the launcher. It cannot show the human check, so the mailed code and the limits for each address stand alone.", [Need::Site];
 }
 
 impl Feature {
@@ -292,6 +298,8 @@ impl Feature {
             | Self::Languages
             | Self::ServerVersion
             | Self::DiscordBot
+            | Self::NetworkAccounts
+            | Self::LauncherSignUp
             | Self::DiscordConnect => &[],
         }
     }

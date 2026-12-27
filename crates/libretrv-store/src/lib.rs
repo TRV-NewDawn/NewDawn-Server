@@ -139,6 +139,7 @@ pub mod metrics;
 mod migrate;
 pub mod moderation;
 pub mod money_watch;
+pub mod network_players;
 pub mod news;
 pub mod oauth;
 pub mod objects;

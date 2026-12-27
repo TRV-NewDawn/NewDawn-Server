@@ -107,6 +107,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(83, "0083_languages.sql"),
     migration!(84, "0084_object_tilts.sql"),
     migration!(85, "0085_discord_accounts.sql"),
+    migration!(86, "0086_network_players.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -270,6 +271,7 @@ mod tests {
                 "market_log",
                 "money_days",
                 "name_colours",
+                "network_players",
                 "news",
                 "news_agreements",
                 "oauth_app_days",

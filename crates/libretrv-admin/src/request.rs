@@ -119,7 +119,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 243] = [
+pub const METHODS: [&str; 246] = [
     "status",
     "server.metrics",
     "server.net",
@@ -288,6 +288,7 @@ pub const METHODS: [&str; 243] = [
     "site.discord_app",
     "site.next_build",
     "site.launcher_colours",
+    "network.show",
     "network.set",
     "mods.banned",
     "mods.ban",
@@ -368,7 +369,7 @@ pub const METHODS: [&str; 243] = [
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 37] = [
+const PARAMLESS: [&str; 38] = [
     "invite.reward",
     "feature.list",
     "mods.banned",
@@ -398,6 +399,7 @@ const PARAMLESS: [&str; 37] = [
     "trade.list",
     "server.state",
     "site.pages",
+    "network.show",
     "news.list",
     "server.backup",
     "admin.role",

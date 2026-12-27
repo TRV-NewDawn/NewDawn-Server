@@ -4097,3 +4097,238 @@ async fn a_player_connects_one_discord_account() {
     assert_eq!(store.auth().by_discord("78").unwrap(), None);
     assert_eq!(other.submit("/discord/disconnect", "").await.status, 303);
 }
+
+/// A stand-in for the Network, for which each pass is of the player that it names.
+async fn network() -> String {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut asked = String::new();
+            let mut part = [0; 4096];
+            while !asked.ends_with('}') {
+                let read = stream.read(&mut part).await.unwrap();
+                asked.push_str(&String::from_utf8_lossy(&part[..read]));
+                if read == 0 {
+                    break;
+                }
+            }
+            let small = asked.to_lowercase();
+            let signed = [
+                "x-network-key: ",
+                "x-network-time: ",
+                "x-network-signature: ",
+            ];
+            let right = asked.starts_with("POST /v1/passes/check ")
+                && signed.iter().all(|header| small.contains(header));
+            let pass = asked.rsplit('"').nth(1).unwrap_or_default().to_owned();
+            let (status, body) = match right && pass != "wrong" {
+                true => (200, format!("{{\"player\":\"{pass}{}\"}}", "0".repeat(20))),
+                false => (404, "{\"error\":\"no\"}".to_owned()),
+            };
+            let answer = format!(
+                "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(answer.as_bytes()).await.unwrap();
+        }
+    });
+    address
+}
+
+/// A server on the Network, with account 1, "Newbie" of [`whole_account`].
+async fn on_network() -> Harness {
+    let auth = libretrvd::AuthSettings::libre(&TICKET_KEY)
+        .with_api("https://trv.example.org")
+        .with_web_signup()
+        .with_network_at(&network().await);
+    let mail = MailSink::start().await;
+    let harness = Harness::start_with(Options {
+        auth: Some(auth),
+        prepare: Some(Box::new(move |store| {
+            whole_account(store, "Newbie", None);
+            MailSink::prove(mail.port, store);
+        })),
+        ..Options::default()
+    })
+    .await;
+    let card = libretrv_admin::network::NetworkCard {
+        network: "https://network.example.org".into(),
+        description: String::new(),
+        region: "europe".into(),
+        language: "en".into(),
+        tags: vec!["PvE".into()],
+        room: 50,
+        files: libretrv_admin::network::GameFiles::Own,
+    };
+    let request = libretrv_admin::Request::NetworkSet(card);
+    let _: libretrv_admin::network::NetworkState =
+        harness.admin().await.call_as(&request).await.unwrap();
+    harness
+}
+
+/// What the launcher is answered when it posts `form` to `path`.
+async fn launcher(harness: &Harness, path: &str, form: &str) -> (u16, serde_json::Value) {
+    let answer = post(harness.auth_addr(), path, form).await;
+    let body = serde_json::from_str(&answer.body).unwrap_or(serde_json::Value::Null);
+    (answer.status, body)
+}
+
+async fn claim(harness: &Harness, pass: &str) -> String {
+    let (status, asked) = launcher(harness, "/launcher/network", &format!("pass={pass}")).await;
+    assert_eq!(status, 202, "{asked}");
+    asked["claim"].as_str().unwrap().to_owned()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_network_player_gets_one_new_account() {
+    let harness = on_network().await;
+    let mut store = Store::open(&harness.db_path).unwrap();
+    switch_mode(&harness, libretrv_admin::SignupMode::Off).await;
+    assert_eq!(
+        launcher(&harness, "/launcher/network", "pass=wrong")
+            .await
+            .0,
+        401
+    );
+    let form = format!("claim={}", claim(&harness, "anna").await);
+    assert_eq!(
+        launcher(&harness, "/launcher/network/new", &form).await.0,
+        403
+    );
+    switch_mode(&harness, libretrv_admin::SignupMode::Invite).await;
+    assert_eq!(
+        launcher(&harness, "/launcher/network/new", &form).await.0,
+        400
+    );
+    switch_mode(&harness, libretrv_admin::SignupMode::Open).await;
+    let (status, made) = launcher(&harness, "/launcher/network/new", &form).await;
+    assert_eq!(status, 200, "{made}");
+    assert!(
+        made["shown"].is_null(),
+        "the game asks for the In-Game Name"
+    );
+    assert_eq!(
+        launcher(&harness, "/launcher/network/new", &form).await.0,
+        410
+    );
+
+    let player = format!("anna{}", "0".repeat(20));
+    let account = store.auth().by_network(&player).unwrap().unwrap();
+    assert_eq!(account, AccountId(2));
+    let (status, again) = launcher(&harness, "/launcher/network", "pass=anna").await;
+    assert_eq!((status, &again["name"]), (200, &made["name"]));
+    let mut config = config_for(TestIdentity::issued(again["ticket"].as_str().unwrap()).unwrap());
+    config.names = vec!["Anna".to_owned()];
+    drop(login_with(harness.as_addr(), config).await);
+    let (_, named) = launcher(&harness, "/launcher/network", "pass=anna").await;
+    assert_eq!(named["shown"], "Anna");
+
+    store.accounts().deny(Actor::server(), account).unwrap();
+    assert_eq!(
+        launcher(&harness, "/launcher/network", "pass=anna").await.0,
+        403
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_network_player_takes_the_account_they_have() {
+    let harness = on_network().await;
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let connect = "/launcher/network/connect";
+    let first = claim(&harness, "anna").await;
+    let wrong = format!("claim={first}&username=newbie&password=wrong+horse");
+    assert_eq!(launcher(&harness, connect, &wrong).await.0, 401);
+    let right = format!("claim={first}&username=newbie&password=old+horse+1");
+    let (status, entered) = launcher(&harness, connect, &right).await;
+    assert_eq!((status, &entered["shown"]), (200, &"Newbie".into()));
+    let (status, again) = launcher(&harness, "/launcher/network", "pass=anna").await;
+    assert_eq!((status, &again["name"]), (200, &"Newbie".into()));
+
+    let form = "username=newbie&password=old+horse+1&keep=1";
+    let kept = launcher(&harness, "/launcher/signin", form).await.1;
+    let kept = kept["token"].as_str().unwrap().to_owned();
+    let other = format!("claim={}&token={kept}", claim(&harness, "bert").await);
+    assert_eq!(
+        launcher(&harness, connect, &other).await.0,
+        409,
+        "it is anna's"
+    );
+    let (_, opened) = launcher(&harness, "/launcher/account/open", "pass=anna").await;
+    assert_eq!(opened["account"]["on_network"], true, "{opened}");
+    let session = opened["session"].as_str().unwrap();
+    for (pass, right) in [("bert", 401), ("anna", 200)] {
+        let form = format!(
+            "session={session}&password=network-pass%3A{pass}&new_password=new+horse+22&\
+             new_password2=new+horse+22"
+        );
+        let (status, said) = launcher(&harness, "/launcher/account/password", &form).await;
+        assert_eq!(status, right, "{said}");
+    }
+    let (status, _) = launcher(&harness, "/launcher/account/open", "pass=bert").await;
+    assert_eq!(status, 404);
+
+    let mut browser = Browser::signed_in(harness.auth_addr(), "Newbie", "new+horse+22").await;
+    assert!(
+        browser
+            .get("/")
+            .await
+            .body
+            .contains("action=\"/network/disconnect\"")
+    );
+    let refused = browser
+        .submit("/network/disconnect", "password=wrong+horse")
+        .await;
+    assert_eq!(refused.status, 401);
+    let done = browser
+        .submit("/network/disconnect", "password=network-pass%3Aanna")
+        .await;
+    assert_eq!(done.status, 401, "ending the connection takes a password");
+    let done = browser
+        .submit("/network/disconnect", "password=new+horse+22")
+        .await;
+    assert_eq!(done.header("location"), Some("/?done=network-off"));
+    assert!(!store.auth().on_network(AccountId(1)).unwrap());
+    let form = "username=newbie&password=new+horse+22&keep=1";
+    let kept = launcher(&harness, "/launcher/signin", form).await.1;
+    let kept = kept["token"].as_str().unwrap();
+    let other = format!("claim={}&token={kept}", claim(&harness, "bert").await);
+    let (status, _) = launcher(&harness, connect, &other).await;
+    assert_eq!(status, 200, "a kept sign-in shows whose account it is");
+}
+
+async fn switch_mode(harness: &Harness, mode: libretrv_admin::SignupMode) {
+    let params = libretrv_admin::AuthSignupParams {
+        mode: Some(mode),
+        approval: Some(false),
+        web: None,
+    };
+    let request = libretrv_admin::Request::AuthSignup(params);
+    let _: libretrv_admin::results::AuthStatus =
+        harness.admin().await.call_as(&request).await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_account_is_made_in_the_launcher() {
+    let (harness, mut mail) = with_newbie_and_mail().await;
+    switch(&harness, libretrv_admin::SignupMode::Open, false).await;
+    let (status, refused) = launcher(&harness, "/launcher/join", &sign_up("", "Newbie")).await;
+    assert_eq!(
+        (status, &refused["field"]),
+        (400, &"login".into()),
+        "{refused}"
+    );
+    let (status, asked) = launcher(&harness, "/launcher/join", &sign_up("", "Anna")).await;
+    assert_eq!(status, 200, "{asked}");
+    let code = mail.next().await.code().unwrap().to_owned();
+    let wait = asked["wait"].as_str().unwrap();
+    let typed = |code: &str| format!("wait={wait}&code={code}");
+    let (_, refused) = launcher(&harness, "/launcher/join/code", &typed("abcdef")).await;
+    assert_eq!(refused["field"], "code");
+    let (status, made) = launcher(&harness, "/launcher/join/code", &typed(&code)).await;
+    assert_eq!((status, &made["waits"]), (200, &false.into()), "{made}");
+    let form = "username=Anna&password=correct+horse";
+    let (status, entered) = launcher(&harness, "/launcher/signin", form).await;
+    assert_eq!((status, &entered["shown"]), (200, &"Anna".into()));
+}

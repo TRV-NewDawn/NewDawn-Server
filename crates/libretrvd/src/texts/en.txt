@@ -320,6 +320,20 @@ have_it = This device has a passkey for your account already.
 again = Your browser gave no passkey. You can try again.
 cannot = This browser has no passkeys. Use your password.
 
+[network]
+title = Network account
+about = With a New Dawn Network account you sign in here as on every other server that takes it.
+connected = A Network account is connected to this one.
+how = To connect one, sign in with it in the launcher, press Play here, and choose that you have an account on this server.
+disconnect = Disconnect
+own_password = You then sign in with the login name and password of this server.
+not_you = The Network did not confirm who you are. Try again.
+silent = The Network does not answer now; try again later.
+start_again = That took too long. Start again.
+taken = That account has a Network account already.
+none = No Network account is connected.
+finish_first = Finish signing up in the game first.
+
 [discord]
 title = Discord
 about = Connect your Discord account, so that our Discord bot knows which player you are. We keep only its number and name.
@@ -580,6 +594,7 @@ appeal = Your appeal was not sent.
 redeem = The code was not redeemed.
 passkey = Your passkey was not added.
 passkey_off = Your passkey was not removed.
+network_off = The Network account stays connected.
 app = Your request was not sent.
 forgot = No mail was asked for.
 see_why = See why
@@ -753,6 +768,7 @@ passkey = Your passkey is ready. It signs you in on this site.
 passkey_off = That passkey is removed. Delete it on your device too.
 discord = Your Discord account is connected.
 discord_off = Your Discord account is disconnected.
+network_off = Your Network account is disconnected.
 withdrawn = That app can no longer read your data.
 signed_out = You are signed out.
 delete_asked = Your account will be deleted in 7 days. You can still change your mind here.

@@ -7,6 +7,7 @@ use std::sync::Arc;
 use libretrv_admin::http::{Request, Response};
 use libretrv_store::auth::{AuthRefusal, SignedUp, digest, is_email};
 use libretrv_store::{AccountId, NameRefusal, SignUpStep, StoreError};
+use serde_json::json;
 use time::OffsetDateTime;
 use tokio::time::Instant;
 use tracing::{info, warn};
@@ -49,7 +50,7 @@ pub(super) async fn register(
     form: &Form,
 ) -> Response {
     let by = invites::known(shared, form.text("by")).await;
-    match begin(shared, web, client, form, by.clone()).await {
+    match begin(shared, web, client, form, by.clone(), true).await {
         Ok(token) => to("/join/code").with_header("Set-Cookie", set_cookie(COOKIE, &token)),
         Err(refused) => again(shared, client, by, refused),
     }
@@ -95,13 +96,15 @@ pub(super) fn is_open_to_new(shared: &Shared, rules: SignUpRules) -> bool {
     shared.web_joins() && rules.admission().invites
 }
 
-/// Checks the sign-up of `form` and mails its code; returns the browser's cookie.
+/// Checks the sign-up of `form` and mails its code; returns the browser's cookie. The human check
+/// is for the page alone (`on_page`): the launcher cannot show it.
 async fn begin(
     shared: &Arc<Shared>,
     web: &Web,
     client: IpAddr,
     form: &Form,
     by: Option<String>,
+    on_page: bool,
 ) -> Result<String, Refusal> {
     let login_name = form.text("login").trim();
     let player_name = form.text("name").trim();
@@ -145,7 +148,7 @@ async fn begin(
         return Err(wrong(SignUpError::Refused(AuthRefusal::CodeRequired)));
     }
     web.sign_ups.note(client, now);
-    if let Err((status, why)) = super::human(shared, form, Action::SignUp).await {
+    if on_page && let Err((status, why)) = super::human(shared, form, Action::SignUp).await {
         return refuse(status, None, why);
     }
     let invite = checked.code;
@@ -311,16 +314,41 @@ fn show_code_form(shared: &Shared, request: &Request, notice: &Notice) -> Respon
 /// `POST /join/code`: the right code makes the account.
 pub(super) async fn prove(shared: &Arc<Shared>, client: IpAddr, request: &Request) -> Response {
     let form = Form::parse(&request.body);
-    let typed = match key(request) {
+    let answer = match finish(shared, client, key(request), form.text("code")).await {
+        Ok(made) => see(signed_up(made)),
+        Err(NotYet::Wrong(refused)) => {
+            return show_code_form(shared, request, &Notice::Refused(*refused));
+        }
+        Err(NotYet::Over(by, refused)) => again(shared, client, by, *refused),
+    };
+    answer.with_header("Set-Cookie", unset_cookie(COOKIE))
+}
+
+/// Why a code typed made no account.
+enum NotYet {
+    /// Another code may be right.
+    Wrong(Box<Refusal>),
+    /// The sign-up begins again, by the invite link of the one it ends.
+    Over(Option<String>, Box<Refusal>),
+}
+
+/// Makes the account that waits under `key` for the code `typed`.
+async fn finish(
+    shared: &Arc<Shared>,
+    client: IpAddr,
+    key: Option<[u8; 32]>,
+    typed: &str,
+) -> Result<SignedUp, NotYet> {
+    let typed = match key {
         Some(key) => {
             let waiting = &shared.web_sign_ups.joining;
-            waiting.typed(&key, form.text("code"), Instant::now())
+            waiting.typed(&key, typed, Instant::now())
         }
         None => Typed::Gone,
     };
     let start_again = |why| {
         let refused = refusal(400, FormName::SignUp, None, why);
-        again(shared, client, None, refused).with_header("Set-Cookie", unset_cookie(COOKIE))
+        Err(NotYet::Over(None, Box::new(refused)))
     };
     let (joining, email) = match typed {
         Typed::Right(joining, email) => {
@@ -332,7 +360,7 @@ pub(super) async fn prove(shared: &Arc<Shared>, client: IpAddr, request: &Reques
             info!(peer = %client, left, "account page: a wrong code from a mail");
             let why = say_many!(left, "why.tries_left");
             let refused = refusal(400, FormName::Proof, Some("code"), &why);
-            return show_code_form(shared, request, &Notice::Refused(refused));
+            return Err(NotYet::Wrong(Box::new(refused)));
         }
         Typed::Gone => return start_again(t!("why.code_gone_sign_up")),
     };
@@ -368,10 +396,10 @@ pub(super) async fn prove(shared: &Arc<Shared>, client: IpAddr, request: &Reques
         })
         .await
         .unwrap_or(Err(SignUpError::Failed));
-    let answer = match done {
+    match done {
         Ok(made) => {
             language::keep(shared, made.account()).await;
-            see(signed_up(made))
+            Ok(made)
         }
         Err(error) => {
             let refused = Refusal {
@@ -380,10 +408,42 @@ pub(super) async fn prove(shared: &Arc<Shared>, client: IpAddr, request: &Reques
                 email,
                 ..wrong(FormName::SignUp, &error)
             };
-            again(shared, client, by, refused)
+            Err(NotYet::Over(by, Box::new(refused)))
         }
-    };
-    answer.with_header("Set-Cookie", unset_cookie(COOKIE))
+    }
+}
+
+/// What the launcher reads of a refusal: `error`, and the `field` that it is about.
+fn told(refused: &Refusal) -> Response {
+    let answer = json!({ "error": refused.why, "field": refused.field });
+    Response::json(refused.status, &answer)
+}
+
+/// `POST /launcher/join`: the page's form, answered with the `wait` of the code that is mailed.
+pub(super) async fn register_in_launcher(
+    shared: &Arc<Shared>,
+    web: &Web,
+    client: IpAddr,
+    form: &Form,
+) -> Response {
+    match begin(shared, web, client, form, None, false).await {
+        Ok(token) => Response::json(200, &json!({ "wait": token })),
+        Err(refused) => told(&refused),
+    }
+}
+
+/// `POST /launcher/join/code`: `wait` and `code`. The answer says whether the account waits for an
+/// admin; one that does not can sign in at once. A `field` of `code` lets the player try again.
+pub(super) async fn prove_in_launcher(
+    shared: &Arc<Shared>,
+    client: IpAddr,
+    form: &Form,
+) -> Response {
+    let key = Some(digest(form.text("wait")));
+    match finish(shared, client, key, form.text("code")).await {
+        Ok(made) => Response::json(200, &json!({ "waits": signed_up(made) == "waiting" })),
+        Err(NotYet::Wrong(refused) | NotYet::Over(_, refused)) => told(&refused),
+    }
 }
 
 /// `POST /join/again`: mails another code.

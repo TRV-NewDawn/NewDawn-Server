@@ -5,6 +5,7 @@ mod appeal;
 mod developer;
 mod discord;
 mod invites;
+mod network;
 mod passkeys;
 mod security;
 
@@ -139,6 +140,7 @@ pub(super) enum FormName {
     /// A passkey to add.
     Passkey,
     PasskeyOff,
+    NetworkOff,
     /// The request for an app.
     App,
 }
@@ -168,6 +170,7 @@ impl FormName {
             Self::Redeem => "redeem",
             Self::Passkey => "passkey",
             Self::PasskeyOff => "passkey-off",
+            Self::NetworkOff => "network-off",
             Self::App => "app",
         }
     }
@@ -343,6 +346,8 @@ pub(super) struct Overview {
     pub(super) passkeys: Vec<PasskeyRow>,
     /// Its Discord account, while those are on and it connected one.
     pub(super) discord: Option<DiscordAccount>,
+    /// Whether a Network account is connected.
+    pub(super) on_network: bool,
     /// Whether it agreed to news by mail.
     pub(super) news_mail: bool,
     /// When it is erased, as its player asked.
@@ -1187,6 +1192,7 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         jump(Feature::Passkeys, "passkeys", t!("passkeys.title")),
         link(view.two_factor_on, "two-factor", t!("twofa.short")),
         link(!email.is_empty(), "email", t!("email.title")),
+        jump(Feature::NetworkAccounts, "network", t!("network.title")),
         jump(Feature::DiscordConnect, "discord", t!("discord.title")),
         link(true, "privacy", t!("privacy.title")),
         jump(Feature::StreamOverlay, "overlay", t!("overlay.title")),
@@ -1197,7 +1203,7 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
     ]
     .concat();
     let main = format!(
-        "<nav class=\"jump\" aria-label=\"{}\"><ul>{links}</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
+        "<nav class=\"jump\" aria-label=\"{}\"><ul>{links}</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
         t!("account.on_this_page"),
         notice_line(notice),
         held(view),
@@ -1227,6 +1233,10 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         ),
         two_factor(view, &csrf, notice),
         email,
+        part(
+            Feature::NetworkAccounts,
+            network::section(view, &csrf, notice.of(FormName::NetworkOff))
+        ),
         part(Feature::DiscordConnect, discord::section(view, &csrf)),
         privacy(view, &csrf),
         part(Feature::StreamOverlay, super::overlay::section(view, &csrf)),
@@ -2269,6 +2279,7 @@ fn notice_line(notice: &Notice) -> String {
                 FormName::Redeem => t!("refused.redeem"),
                 FormName::Passkey => t!("refused.passkey"),
                 FormName::PasskeyOff => t!("refused.passkey_off"),
+                FormName::NetworkOff => t!("refused.network_off"),
                 FormName::App => t!("refused.app"),
                 FormName::Forgot => t!("refused.forgot"),
                 FormName::Link | FormName::Reset | FormName::Disown => {

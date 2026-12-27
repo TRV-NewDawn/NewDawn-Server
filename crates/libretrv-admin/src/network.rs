@@ -7,6 +7,7 @@ use crate::types::InvalidValue;
 
 /// Most tags of a server, and most characters of one.
 pub const TAGS_MAX: usize = 5;
+/// The most letters of a tag.
 pub const TAG_MAX: usize = 20;
 /// Most characters of a server's description.
 pub const DESCRIPTION_MAX: usize = 300;

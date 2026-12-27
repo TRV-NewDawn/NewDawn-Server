@@ -130,6 +130,15 @@ pub(super) fn details(shared: &Shared) -> Response {
     }
     let joins = shared.web_joins() && shared.sign_up_rules().admission().invites;
     let join = joins.then(|| format!("{}/join", details.login));
+    if joins && shared.feature_on(Feature::LauncherSignUp) {
+        answer["join"] = match shared.sign_up_rules().open() {
+            true => "open",
+            false => "invite",
+        }
+        .into();
+    }
+    let network = shared.network.kept().filter(|_| super::network::on(shared));
+    let network = network.map(|kept| kept.address().to_owned());
     let api = shared.api_on().then(|| details.login.clone());
     let version = shared.feature_on(Feature::ServerVersion);
     let version = version.then(version_now);
@@ -141,6 +150,7 @@ pub(super) fn details(shared: &Shared) -> Response {
         ("banner", site.banner),
         ("banner_link", site.banner_link),
         ("sign_up", join),
+        ("network", network),
         ("discord_app", site.discord_app),
         ("next_build", next),
         ("version", version),
@@ -174,7 +184,7 @@ pub(super) fn details(shared: &Shared) -> Response {
 }
 
 /// The header of an answer that asks for the account's second step: `app` or `email`.
-const CODE: &str = "X-LibreTRV-Code";
+pub(super) const CODE: &str = "X-LibreTRV-Code";
 
 /// The header of a refusal that ends a kept sign-in, which an answer from something in between lacks.
 const ENDED: &str = "X-LibreTRV-Ended";
@@ -305,7 +315,7 @@ pub(super) async fn keep(shared: &Arc<Shared>, login: &Login) -> Option<Zeroizin
     matches!(kept, Ok(Ok(()))).then_some(token)
 }
 
-async fn answer(
+pub(super) async fn answer(
     shared: &Arc<Shared>,
     client: IpAddr,
     login: &Login,

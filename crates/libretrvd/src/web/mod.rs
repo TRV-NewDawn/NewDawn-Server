@@ -25,6 +25,7 @@ mod page;
 pub(crate) mod pages;
 pub(crate) use page::grouped;
 mod discord;
+mod network;
 mod passkeys;
 pub(crate) mod proofs;
 pub(crate) mod session;
@@ -104,6 +105,7 @@ struct Web {
     pictures: PerAddress,
     passkeys: passkeys::Passkeys,
     discord: discord::Connecting,
+    network: network::Claims,
     hashing: Semaphore,
     api: api::Api,
 }
@@ -127,6 +129,7 @@ pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
         pictures: PerAddress::new(Duration::from_secs(60), open::showcase::PICTURES_PER_MINUTE),
         passkeys: passkeys::Passkeys::new(),
         discord: discord::Connecting::new(),
+        network: network::Claims::new(),
         hashing: Semaphore::new(HASHING),
         api: api::Api::default(),
     });
@@ -301,6 +304,21 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
         (Method::Post, "/launcher/signin") => {
             launcher::sign_in(shared, web, client, &Form::parse(&request.body)).await
         }
+        (Method::Post, "/launcher/network") if network::on(shared) => {
+            network::sign_in(shared, web, client, &Form::parse(&request.body)).await
+        }
+        (Method::Post, "/launcher/network/new") if network::on(shared) => {
+            network::make(shared, web, client, &Form::parse(&request.body)).await
+        }
+        (Method::Post, "/launcher/network/connect") if network::on(shared) => {
+            network::connect(shared, web, client, &Form::parse(&request.body)).await
+        }
+        (Method::Post, "/launcher/join") if shared.feature_on(Feature::LauncherSignUp) => {
+            join::register_in_launcher(shared, web, client, &Form::parse(&request.body)).await
+        }
+        (Method::Post, "/launcher/join/code") if shared.feature_on(Feature::LauncherSignUp) => {
+            join::prove_in_launcher(shared, client, &Form::parse(&request.body)).await
+        }
         (Method::Post, "/launcher/resume") => {
             launcher::resume(shared, client, &Form::parse(&request.body)).await
         }
@@ -405,6 +423,7 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             | "/passkeys/new"
             | "/passkeys/remove"
             | discord::DISCONNECT
+            | network::DISCONNECT
             | "/two-factor"
             | "/two-factor/code"
             | "/two-factor/recovery"

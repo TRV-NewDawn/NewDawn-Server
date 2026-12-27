@@ -12,7 +12,6 @@ use libretrv_store::{SiteSecret, SiteSetting, Store, StoreError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
-use time::OffsetDateTime;
 use tokio::time::MissedTickBehavior;
 use tracing::{info, warn};
 use zeroize::Zeroizing;
@@ -94,6 +93,11 @@ impl Kept {
         Some(Self { uuid, card, key })
     }
 
+    /// The Network's own address.
+    pub(crate) fn address(&self) -> &str {
+        &self.card.network
+    }
+
     fn host(&self) -> &str {
         self.card.network.trim_start_matches("https://")
     }
@@ -131,8 +135,24 @@ struct Now {
     state: Option<String>,
     verified: bool,
     trouble: Option<String>,
-    at: Option<OffsetDateTime>,
+    at: Option<libretrv_admin::Timestamp>,
     last: i64,
+}
+
+/// Why the Network did not do what it was asked.
+#[derive(Debug)]
+pub(crate) enum Trouble {
+    Silent,
+    Refused(String),
+}
+
+impl std::fmt::Display for Trouble {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str(match self {
+            Self::Silent => "The Network does not answer.",
+            Self::Refused(why) => why,
+        })
+    }
 }
 
 /// This server's place on the Network.
@@ -165,7 +185,7 @@ impl Network {
             state: now.state.clone(),
             verified: now.verified,
             trouble: now.trouble.clone(),
-            at: now.at.map(Into::into),
+            at: now.at,
         }
     }
 }
@@ -185,7 +205,7 @@ fn load(store: &mut Store) -> Result<Option<Kept>, StoreError> {
 }
 
 fn picture(shared: &Shared, kind: &str) -> Option<Picture> {
-    let folder = shared.auth.secrets_dir.parent()?.join("network");
+    let folder = &shared.auth.pictures;
     let find = |end: &str| {
         let file = folder.join(format!("{kind}.{end}"));
         let size = std::fs::metadata(&file).ok()?.len();
@@ -218,33 +238,35 @@ fn card(shared: &Shared, kept: &Kept) -> Result<Value, &'static str> {
         "tags": kept.card.tags,
         "players": players.min(kept.card.room),
         "max": kept.card.room,
-        "login": "own",
+        "login": match shared.feature_on(Feature::NetworkAccounts) {
+            true => "network",
+            false => "own",
+        },
         "files": files,
         "build": launcher.build(),
         "version": crate::web::launcher::version_now(),
-        "open": shared.web_joins() && !shared.sign_up_rules().admission().invites,
+        "open": shared.sign_up_rules().open(),
         "logo": sum("logo"),
         "banner": sum("banner"),
         "colours": crate::web::launcher::colours(shared),
     }))
 }
 
-/// Sends `body` to do `what`, and gives what the Network answered.
+/// Sends `body` to `address` to do `what`, and gives what the Network answered.
 fn send(
     agent: &ureq::Agent,
     kept: &Kept,
-    what: &str,
+    (address, what): (&str, &str),
     time: i64,
     body: &str,
-) -> Result<Value, String> {
+) -> Result<Value, Trouble> {
     let mut request = agent
-        .post(format!("{}/v1/{what}", kept.card.network))
+        .post(address)
         .header("Content-Type", "application/json");
     for (name, value) in kept.headers(what, time, body) {
         request = request.header(name, value);
     }
-    let unreachable = |_| "The Network does not answer.".to_owned();
-    let mut answer = request.send(body).map_err(unreachable)?;
+    let mut answer = request.send(body).map_err(|_| Trouble::Silent)?;
     let status = answer.status().as_u16();
     let said = answer
         .body_mut()
@@ -254,32 +276,48 @@ fn send(
     let said: Value = serde_json::from_str(&said.unwrap_or_default()).unwrap_or_default();
     match status {
         200 => Ok(said),
-        _ => Err(match said["error"].as_str() {
+        500.. => Err(Trouble::Silent),
+        _ => Err(Trouble::Refused(match said["error"].as_str() {
             Some(why) => why.chars().filter(|c| !c.is_control()).take(300).collect(),
             None => format!("The Network answered {status}."),
-        }),
+        })),
     }
 }
 
 async fn ask(
     shared: &Arc<Shared>,
     kept: Kept,
-    what: &'static str,
+    (path, what): (&'static str, &'static str),
     body: String,
-) -> Result<Value, String> {
-    let agent = shared
-        .network
-        .agent
-        .get_or_init(crate::webhooks::guarded)
-        .clone();
+) -> Result<Value, Trouble> {
+    let agent = match &shared.auth.network_at {
+        Some(_) => crate::captcha::web_agent(),
+        None => (shared.network.agent)
+            .get_or_init(crate::webhooks::guarded)
+            .clone(),
+    };
+    let at = shared.auth.network_at.as_ref();
+    let address = format!("{}/v1/{path}", at.unwrap_or(&kept.card.network));
     let time = {
         let mut now = shared.network.now();
         // Each request is later than the one before, or the Network takes it for a copy.
         now.last = crate::tower::now_ms().max(now.last + 1);
         now.last
     };
-    let sent = tokio::task::spawn_blocking(move || send(&agent, &kept, what, time, &body));
-    sent.await.unwrap_or_else(|error| Err(error.to_string()))
+    let sent =
+        tokio::task::spawn_blocking(move || send(&agent, &kept, (&address, what), time, &body));
+    sent.await.unwrap_or(Err(Trouble::Silent))
+}
+
+/// The player that the Network made `pass` for; the same player has another id elsewhere.
+pub(crate) async fn player(shared: &Arc<Shared>, pass: &str) -> Result<String, Trouble> {
+    let kept = shared.network.kept().ok_or(Trouble::Silent)?;
+    let body = json!({ "pass": pass }).to_string();
+    let said = ask(shared, kept, ("passes/check", "pass"), body).await?;
+    let is_id =
+        |id: &&str| (16..=128).contains(&id.len()) && id.bytes().all(|b| b.is_ascii_alphanumeric());
+    let id = said["player"].as_str().filter(is_id);
+    id.map(str::to_owned).ok_or(Trouble::Silent)
 }
 
 /// Tells the Network how the server is now, when it is on the list.
@@ -292,8 +330,8 @@ pub(crate) async fn tell(shared: &Arc<Shared>) {
         return;
     };
     let said = match card(shared, &kept) {
-        Ok(card) => ask(shared, kept, "announce", card.to_string()).await,
-        Err(why) => Err(why.to_owned()),
+        Ok(card) => ask(shared, kept, ("announce", "announce"), card.to_string()).await,
+        Err(why) => Err(Trouble::Refused(why.to_owned())),
     };
     let mut now = shared.network.now();
     match said {
@@ -305,9 +343,10 @@ pub(crate) async fn tell(shared: &Arc<Shared>) {
             now.state = state;
             now.verified = said["verified"] == true;
             now.trouble = None;
-            now.at = Some(OffsetDateTime::now_utc());
+            now.at = Some(libretrv_admin::Timestamp::now());
         }
         Err(why) => {
+            let why = why.to_string();
             if now.trouble.as_ref() != Some(&why) {
                 warn!(why, "the Network did not take this server");
             }
@@ -320,9 +359,9 @@ async fn leave(shared: &Arc<Shared>) {
     let Some(kept) = shared.network.kept() else {
         return;
     };
-    match ask(shared, kept, "leave", String::new()).await {
+    match ask(shared, kept, ("leave", "leave"), String::new()).await {
         Ok(_) => shared.network.now().state = None,
-        Err(why) => info!(why, "the Network was not told that the server leaves"),
+        Err(why) => info!(%why, "the Network was not told that the server leaves"),
     }
 }
 
