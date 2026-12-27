@@ -69,6 +69,31 @@ pub struct Config {
     pub departures: Option<DeparturesConfig>,
     /// The staff's commands; absent, there are none.
     pub moderation: Option<ModerationConfig>,
+    /// Private threads with the staff; absent, there are none.
+    pub tickets: Option<TicketsConfig>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct TicketsConfig {
+    /// Where the buttons stand and the threads are made.
+    pub channel: Snowflake,
+    /// The staff's channel, told of each ticket.
+    pub alerts: Snowflake,
+    /// Roles that a new ticket notifies there.
+    #[serde(default)]
+    pub ping: Vec<Snowflake>,
+    /// What stands above the buttons.
+    pub text: String,
+    /// The buttons, one for each kind of ticket.
+    pub kinds: Vec<String>,
+    /// How many one user may have open.
+    #[serde(default = "tickets_each")]
+    pub each: usize,
+}
+
+fn tickets_each() -> usize {
+    3
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -78,6 +103,8 @@ pub struct ArrivalsConfig {
     /// What is written above the picture; `{user}` and `{server}` stand for their names.
     #[serde(default = "arrival_text")]
     pub text: String,
+    /// A PNG of 1000 by 320 to draw on, in place of the bot's own.
+    pub picture: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -436,6 +463,21 @@ impl Config {
                 .is_some_and(|guard| guard.raid.is_some());
             if !raid && moderation.commands.iter().any(|name| name == "raid") {
                 return wrong("moderation.commands: raid needs guard.raid".to_owned());
+            }
+        }
+        if let Some(tickets) = &self.tickets {
+            let within = |text: &str, most: usize| (1..=most).contains(&text.chars().count());
+            if !within(&tickets.text, 1900) {
+                return wrong("tickets.text has from 1 to 1900 characters".to_owned());
+            }
+            let fits = tickets.kinds.iter().all(|kind| within(kind, 40));
+            if !(1..=5).contains(&tickets.kinds.len()) || !fits {
+                return wrong(
+                    "tickets.kinds has from 1 to 5 names of up to 40 characters".to_owned(),
+                );
+            }
+            if !(1..=20).contains(&tickets.each) {
+                return wrong("tickets.each is a number from 1 to 20".to_owned());
             }
         }
         // A sign-in that is not renewed for 30 days ends.

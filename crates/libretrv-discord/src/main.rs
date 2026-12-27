@@ -1,5 +1,5 @@
 //! `trv-discord CONFIG`: runs the bot until Discord refuses it. `trv-discord CONFIG arrival USER` tells once of a user
-//! as if it joined now.
+//! as if it joined now, and `trv-discord CONFIG tickets` posts the buttons that open tickets.
 
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -16,6 +16,7 @@ use libretrv_discord::guard::Guard;
 use libretrv_discord::links::Links;
 use libretrv_discord::moderation::{self, Moderation};
 use libretrv_discord::state::State;
+use libretrv_discord::tickets::Tickets;
 use libretrv_discord::trove::Trove;
 use tracing::{error, info};
 
@@ -37,20 +38,25 @@ fn main() -> ExitCode {
 
 fn run() -> Result<(), Box<dyn std::error::Error>> {
     let mut arguments = std::env::args_os().skip(1);
-    let usage = "usage: trv-discord CONFIG [arrival USER]";
+    let usage = "usage: trv-discord CONFIG [arrival USER | tickets]";
     let path = arguments.next().ok_or(usage)?;
     let more: Vec<_> = arguments.collect();
     let config = Config::load(&PathBuf::from(path))?;
     let discord = Arc::new(Discord::new(&config.discord)?);
     let arrivals = config
         .arrivals
-        .map(|config| Arrivals::new(Arc::clone(&discord), config));
+        .map(|config| Arrivals::new(Arc::clone(&discord), config))
+        .transpose()?;
     match more.as_slice() {
         [] => {}
         [what, user] if what == "arrival" => {
             let user = user.to_str().and_then(|user| user.parse().ok());
             let arrivals = arrivals.ok_or("the configuration has no arrivals")?;
             return Ok(arrivals.show(user.ok_or(usage)?)?);
+        }
+        [what] if what == "tickets" => {
+            let tickets = config.tickets.ok_or("the configuration has no tickets")?;
+            return Ok(Tickets::show(&discord, &tickets)?);
         }
         _ => return Err(usage.into()),
     }
@@ -77,8 +83,11 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             config,
         )
     });
+    let tickets = config
+        .tickets
+        .map(|config| Tickets::new(Arc::clone(&discord), Arc::clone(&state), config));
     let commands = Commands::new(Arc::clone(&discord), Arc::clone(&trove), Arc::clone(&links));
-    let commands = Arc::new(commands.with_moderation(moderation));
+    let commands = Arc::new(commands.with_moderation(moderation).with_tickets(tickets));
     discord.set_commands(&described)?;
     info!("the slash commands are set");
 

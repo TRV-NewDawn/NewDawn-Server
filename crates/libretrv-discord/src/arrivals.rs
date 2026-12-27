@@ -3,6 +3,7 @@
 use std::sync::Arc;
 use std::sync::mpsc::{SyncSender, sync_channel};
 
+use image::RgbImage;
 use serde_json::Value;
 use time::OffsetDateTime;
 use tracing::{info, warn};
@@ -10,7 +11,7 @@ use tracing::{info, warn};
 use crate::config::{ArrivalsConfig, DeparturesConfig, Snowflake};
 use crate::discord::{Discord, DiscordError};
 use crate::guard::{MEMBERS, called, made};
-use crate::picture::{Arrival, draw};
+use crate::picture::{Arrival, draw, ground};
 use crate::text::plain;
 
 /// Those who wait to be told of; the others of a crowd are left out.
@@ -44,6 +45,7 @@ impl Who {
 pub struct Arrivals {
     discord: Arc<Discord>,
     config: ArrivalsConfig,
+    ground: RgbImage,
 }
 
 /// Where the gateway hands over who joins, or who leaves.
@@ -54,9 +56,16 @@ pub struct Door {
 }
 
 impl Arrivals {
-    #[must_use]
-    pub fn new(discord: Arc<Discord>, config: ArrivalsConfig) -> Self {
-        Self { discord, config }
+    pub fn new(discord: Arc<Discord>, config: ArrivalsConfig) -> Result<Self, String> {
+        let own = config.picture.as_ref().map(|path| {
+            std::fs::read(path).map_err(|error| format!("{}: {error}", path.display()))
+        });
+        let ground = ground(own.transpose()?.as_deref())?;
+        Ok(Self {
+            discord,
+            config,
+            ground,
+        })
     }
 
     /// Tells of arrivals from now on, on a thread of its own.
@@ -84,6 +93,7 @@ impl Arrivals {
         let since = OffsetDateTime::from_unix_timestamp(made(who.id) / 1000).ok();
         let since = since.map(|at| format!("On Discord since {} {}", at.month(), at.year()));
         let picture = draw(&Arrival {
+            ground: &self.ground,
             avatar: avatar.as_deref().ok(),
             names: [&who.shown, &who.username],
             lines: [format!("Member {members}"), since.unwrap_or_default()],

@@ -16,6 +16,7 @@ use libretrv_discord::guard::Guard;
 use libretrv_discord::links::Links;
 use libretrv_discord::moderation::{self, Moderation};
 use libretrv_discord::state::{Link, State};
+use libretrv_discord::tickets::Tickets;
 use libretrv_discord::trove::Trove;
 use serde_json::{Value, json};
 use tungstenite::protocol::CloseFrame;
@@ -894,7 +895,7 @@ fn who_arrives_is_told_with_a_picture_and_bots_are_not() {
     let arrivals = || {
         let config = json!({"channel": "55", "text": "{user} came to {server}."});
         let config = serde_json::from_value(config).unwrap();
-        Arrivals::new(Arc::clone(&bot.discord), config)
+        Arrivals::new(Arc::clone(&bot.discord), config).unwrap()
     };
     let door = arrivals().open();
     let mut robot = joins(76, 0);
@@ -1379,4 +1380,108 @@ fn the_status_tells_what_works() {
     let gone = self::bot(&discord, &trove, json!({}));
     let said = reads(&typed(&discord, &gone, "status", None).json());
     assert!(said.starts_with("The server does not answer"));
+}
+
+/// Sends what somebody pressed or filled in; returns the key it came with.
+fn sends(bot: &Arc<Commands>, key: &str, kind: u8, by: (u64, &str), channel: &str, data: &Value) {
+    bot.take(json!({
+        "id": "41", "type": kind, "token": key, "guild_id": "20", "channel_id": channel,
+        "member": {"user": {"id": by.0.to_string()}, "permissions": by.1},
+        "data": data,
+    }));
+}
+
+#[test]
+fn a_ticket_is_a_private_thread_that_its_user_or_the_staff_closes() {
+    let locked = Arc::new(Mutex::new(false));
+    let is_locked = Arc::clone(&locked);
+    let discord = StandIn::start(move |asked| match asked.line.as_str() {
+        "POST /channels/50/threads" => (201, json!({"id": "500"})),
+        "GET /channels/500" => (
+            200,
+            json!({"thread_metadata": {"locked": *is_locked.lock().unwrap()}}),
+        ),
+        _ => (200, json!({})),
+    });
+    let trove = StandIn::start(nothing);
+    let bot = bot(&discord, &trove, json!({}));
+    let config = serde_json::from_value(json!({
+        "channel": "50", "alerts": "51", "ping": ["52"], "text": "Ask the staff.",
+        "kinds": ["Question", "Appeal"], "each": 1,
+    }));
+    let config = config.unwrap();
+    Tickets::show(&bot.discord, &config).unwrap();
+    let shown = discord.wait_for("POST /channels/50/messages").json();
+    let buttons = &shown["components"][0]["components"];
+    assert_eq!(shown["content"], "Ask the staff.");
+    assert_eq!(buttons[1]["label"], "Appeal");
+
+    let tickets = Tickets::new(Arc::clone(&bot.discord), Arc::clone(&bot.state), config);
+    let commands = Commands::new(
+        Arc::clone(&bot.discord),
+        Arc::clone(&bot.trove),
+        Arc::clone(&bot.links),
+    );
+    let commands = Arc::new(commands.with_tickets(Some(tickets)));
+    let user = (USER, "0");
+    let pressed = json!({"custom_id": buttons[1]["custom_id"]});
+    sends(&commands, "k1", 3, user, "50", &pressed);
+    let form = discord.wait_for("POST /interactions/41/k1/callback").json();
+    assert_eq!(
+        (&form["type"], &form["data"]["title"]),
+        (&json!(9), &json!("Appeal"))
+    );
+
+    let filled = json!({"custom_id": form["data"]["custom_id"], "components": [
+        {"type": 18, "component": {"type": 4, "custom_id": "subject", "value": "My *ban*"}},
+        {"type": 18, "component": {"type": 4, "custom_id": "text", "value": "One\n@everyone two"}},
+    ]});
+    let answer = |key: &str| {
+        let line = format!("PATCH /webhooks/10/{key}/messages/@original");
+        discord.wait_for(&line).json()["content"].clone()
+    };
+    sends(&commands, "k2", 5, user, "50", &filled);
+    assert_eq!(answer("k2"), "Your ticket is open: <#500>");
+    let held = discord.got("POST /interactions/41/k2/callback")[0].json();
+    assert_eq!(held["data"]["flags"], 64, "only its user sees the answer");
+    let thread = discord.got("POST /channels/50/threads")[0].json();
+    assert_eq!(
+        (&thread["type"], &thread["invitable"]),
+        (&json!(12), &json!(false))
+    );
+    let first = discord.got("POST /channels/500/messages")[0].json();
+    assert_eq!(first["embeds"][0]["title"], "My \\*ban\\*");
+    assert_eq!(first["embeds"][0]["description"], "One\n\\@everyone two");
+    assert_eq!(first["allowed_mentions"], json!({"parse": []}));
+    assert_eq!(discord.got("PUT /channels/500/thread-members/77").len(), 1);
+    let told = discord.got("POST /channels/51/messages")[0].json();
+    assert_eq!(told["content"], "<@&52> <@77> opened <#500> (Appeal).");
+    assert_eq!(
+        told["allowed_mentions"],
+        json!({"parse": [], "roles": ["52"]})
+    );
+
+    sends(&commands, "k3", 5, user, "50", &filled);
+    assert!(answer("k3").as_str().unwrap().contains("close one first"));
+    let close = json!({"custom_id": "ticket:close"});
+    sends(&commands, "k4", 3, (78, "2048"), "500", &close);
+    discord.wait_for("POST /interactions/41/k4/callback");
+    std::thread::sleep(Duration::from_millis(200));
+    assert!(discord.got("PATCH /channels/500").is_empty(), "a stranger");
+    let manage_threads = (78, "17179869184");
+    sends(&commands, "k5", 3, manage_threads, "500", &close);
+    let shut = discord.wait_for("PATCH /channels/500").json();
+    assert_eq!(shut, json!({"archived": true, "locked": true}));
+    let until = Instant::now() + Duration::from_secs(20);
+    while !bot.state.read().tickets.is_empty() {
+        assert!(Instant::now() < until, "the ticket is still kept");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+
+    // One that the staff locked by hand counts no more.
+    sends(&commands, "k6", 5, user, "50", &filled);
+    assert_eq!(answer("k6"), "Your ticket is open: <#500>");
+    *locked.lock().unwrap() = true;
+    sends(&commands, "k7", 5, user, "50", &filled);
+    assert_eq!(answer("k7"), "Your ticket is open: <#500>");
 }
