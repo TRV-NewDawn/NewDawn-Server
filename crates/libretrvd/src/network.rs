@@ -236,7 +236,10 @@ fn card(shared: &Shared, kept: &Kept) -> Result<Value, &'static str> {
         "region": kept.card.region,
         "language": kept.card.language,
         "tags": kept.card.tags,
-        "players": players.min(kept.card.room),
+        "players": match kept.card.room {
+            0 => players,
+            room => players.min(room),
+        },
         "max": kept.card.room,
         "login": match shared.feature_on(Feature::NetworkAccounts) {
             true => "network",

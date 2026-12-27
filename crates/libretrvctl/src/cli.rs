@@ -452,7 +452,7 @@ pub enum ServerCommand {
         /// A tag; repeat it for up to 5.
         #[arg(long = "tag", requires = "network")]
         tags: Vec<String>,
-        /// How many players there is room for.
+        /// How many players there is room for; 0 for no limit.
         #[arg(long, requires = "network")]
         room: Option<u32>,
         /// Players get the official files of the version played here, not this server's own.

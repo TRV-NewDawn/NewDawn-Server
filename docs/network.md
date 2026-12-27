@@ -15,7 +15,7 @@ The server needs to reach the Network over https, and the Network needs to reach
 
 ## What is sent
 
-Once a minute: the name, addresses, description, region, language, tags, the number of players and the room for them, the game's build and the server's version. No player's name, account or address is sent.
+Once a minute: the name, addresses, description, region, language, tags, the number of players and the room for them (0 for no limit), the game's build and the server's version. No player's name, account or address is sent.
 
 The server makes a UUID and a secret key the first time that you save. The Network knows it by them. The key stays in the server's database, so a restored backup is still the same server. Do not run two servers from one database.
 

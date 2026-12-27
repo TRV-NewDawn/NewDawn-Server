@@ -51,7 +51,7 @@ pub struct NetworkCard {
     /// Up to [`TAGS_MAX`].
     #[serde(default)]
     pub tags: Vec<String>,
-    /// How many players there is room for.
+    /// How many players there is room for; 0 for no limit.
     pub room: u32,
     /// Where players get the game's files from.
     pub files: GameFiles,
@@ -80,8 +80,10 @@ impl NetworkCard {
         if self.tags.len() > TAGS_MAX || self.tags.iter().any(long) {
             return Err(InvalidValue::new("at most 5 tags, of 2 to 20 characters"));
         }
-        if self.room == 0 || self.room > ROOM_MAX {
-            return Err(InvalidValue::new("there is room for 1 to 5000 players"));
+        if self.room > ROOM_MAX {
+            return Err(InvalidValue::new(
+                "there is room for 1 to 5000 players, or 0 for no limit",
+            ));
         }
         Ok(())
     }

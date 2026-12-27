@@ -23,7 +23,7 @@ function cardForm({ card, usual }) {
       { name: 'tags', label: 'Tags', max: 120, optional: true, value: card?.tags.join(', '), help: 'Up to 5, with commas between them, such as PvE, Building, Relaxed.' },
       { name: 'region', type: 'select', label: 'Region', options: REGIONS, value: card?.region || 'europe' },
       { name: 'language', label: 'Language', max: 8, value: card?.language || 'en', help: 'Two letters, such as en or fr, or pt-PT.' },
-      { name: 'room', type: 'int', label: 'Room for players', min: 1, max: 5000, value: card?.room || 100 },
+      { name: 'room', type: 'int', label: 'Room for players (0 for no limit)', min: 0, max: 5000, value: card?.room ?? 0 },
       { name: 'files', type: 'select', label: 'Players get the game from', options: FILES, value: card?.files || 'own' },
     ],
     build: ({ tags, description, ...rest }) => {

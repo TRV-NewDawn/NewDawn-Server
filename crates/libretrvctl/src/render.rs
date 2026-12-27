@@ -3318,7 +3318,10 @@ pub(crate) fn network(
         clean(&card.region),
         clean(&card.language)
     )?;
-    writeln!(out, "room: {}", card.room)
+    match card.room {
+        0 => writeln!(out, "room: no limit"),
+        room => writeln!(out, "room: {room}"),
+    }
 }
 
 /// `server banned-mods`, `ban-mod` and `allow-mod`.
