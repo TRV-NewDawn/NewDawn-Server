@@ -177,11 +177,12 @@ pub(super) fn dress(shared: &Shared, request: &Request, answer: Response) -> Res
         true => picked.unwrap_or_else(|| theme(shared)),
         false => NONE,
     };
+    let chosen = picked.is_some() || shared.moderation.site().theme.is_some();
     let asks = themed && answer.status == 200 && request.method == Method::Get;
     let ask = ASKS.iter().find(|path| asks && **path == request.path);
     let html = String::from_utf8_lossy(&answer.body);
     let html = html
-        .replacen(HEAD_MARK, &head(shared, theme), 1)
+        .replacen(HEAD_MARK, &head(shared, theme, chosen), 1)
         .replace(SERVER, &escape(&shared.auth.name));
     let mut forms = String::new();
     if request.method == Method::Get
@@ -202,7 +203,7 @@ pub(super) fn dress(shared: &Shared, request: &Request, answer: Response) -> Res
     }
 }
 
-fn head(shared: &Shared, theme: &str) -> String {
+fn head(shared: &Shared, theme: &str, picked: bool) -> String {
     let name = escape(&shared.auth.name);
     let picture = shared.auth.public_url.as_deref().map(|site| {
         let site = escape(site.trim_end_matches('/'));
@@ -218,7 +219,7 @@ fn head(shared: &Shared, theme: &str) -> String {
 <meta property=\"og:type\" content=\"website\"><meta property=\"og:site_name\" content=\"{name}\">\
 <meta property=\"og:description\" content=\"{t_about}\">{}{}",
         picture.unwrap_or_default(),
-        style(theme),
+        style(theme, picked),
         t_about = t!("look.about")
     )
 }
@@ -239,12 +240,14 @@ const REST: &str = "<style>:root:root{--board-2:color-mix(in srgb,var(--board),w
 --ring:var(--lamp);--ground:color-mix(in srgb,var(--board) 22%,#0d100f);\
 --panel:color-mix(in srgb,var(--board) 24%,#171a19);--line:color-mix(in srgb,var(--board) 40%,#2c302e)}}</style>";
 
-fn style(theme: &str) -> String {
+/// The colours of `theme`, where an event keeps the brand's own unless it was `picked`.
+fn style(theme: &str, picked: bool) -> String {
     let event = colours(theme);
     let scene = event.map(|(_, _, land, falls)| (land, falls));
     let Some(([top, middle, low], falls)) = scene.or_else(|| plain_season(theme)) else {
         return format!("<meta name=\"theme-color\" content=\"#{BOARD:06x}\">");
     };
+    let event = event.filter(|_| picked);
     let board = event.map_or(BOARD, |(_, board, ..)| board);
     let own = event.map(|(lamp, ..)| format!("--lamp:#{lamp:06x};--board:#{board:06x};"));
     let rest = if own.is_some() { REST } else { "" };
@@ -297,6 +300,13 @@ mod tests {
             let has = colours(key).is_some() || plain_season(key).is_some();
             assert!(has, "{key}");
         }
+    }
+
+    #[test]
+    fn an_event_recolours_only_when_picked() {
+        assert!(!style("snowfest", false).contains("--board:"));
+        assert!(style("snowfest", false).contains("--fall:#fff"));
+        assert!(style("snowfest", true).contains("--board:#17402f"));
     }
 
     #[test]
