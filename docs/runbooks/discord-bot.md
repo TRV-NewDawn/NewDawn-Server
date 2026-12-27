@@ -108,7 +108,8 @@ can still act on them with Discord's own menus.
 
 Off until `arrivals` in `bot.yaml` names a channel. Everyone who joins, but bots, is told of there with a picture: avatar,
 name, how many members there are now, and since when the account exists. `arrivals.text` is what stands above it; the
-mention in it notifies nobody.
+mention in it notifies nobody. `arrivals.picture` is a PNG of 1000 by 320 to draw on in place of the bot's own; with one
+that is missing or of another size, the bot does not start.
 
 - It needs the Server Members intent in Discord's developer portal, and in the channel the permissions to see it, send
   messages and attach files.

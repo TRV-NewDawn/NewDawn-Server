@@ -44,7 +44,8 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     let discord = Arc::new(Discord::new(&config.discord)?);
     let arrivals = config
         .arrivals
-        .map(|config| Arrivals::new(Arc::clone(&discord), config));
+        .map(|config| Arrivals::new(Arc::clone(&discord), config))
+        .transpose()?;
     match more.as_slice() {
         [] => {}
         [what, user] if what == "arrival" => {

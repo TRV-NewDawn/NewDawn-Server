@@ -78,6 +78,8 @@ pub struct ArrivalsConfig {
     /// What is written above the picture; `{user}` and `{server}` stand for their names.
     #[serde(default = "arrival_text")]
     pub text: String,
+    /// A PNG of 1000 by 320 to draw on, in place of the bot's own.
+    pub picture: Option<PathBuf>,
 }
 
 #[derive(Clone, Debug, Deserialize)]

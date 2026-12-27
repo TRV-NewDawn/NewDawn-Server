@@ -894,7 +894,7 @@ fn who_arrives_is_told_with_a_picture_and_bots_are_not() {
     let arrivals = || {
         let config = json!({"channel": "55", "text": "{user} came to {server}."});
         let config = serde_json::from_value(config).unwrap();
-        Arrivals::new(Arc::clone(&bot.discord), config)
+        Arrivals::new(Arc::clone(&bot.discord), config).unwrap()
     };
     let door = arrivals().open();
     let mut robot = joins(76, 0);
