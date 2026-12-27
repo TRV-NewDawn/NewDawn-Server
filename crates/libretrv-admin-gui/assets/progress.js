@@ -346,13 +346,29 @@ function crafting(player) {
   return inner && section({ title: 'Crafting skill', text: 'The server does not tell the skill they have now.' }, inner);
 }
 
-const SLOTS = ['First', 'Second', 'Third', 'Fourth'];
+const SLOTS = ['First', 'Second', 'Third', 'Fourth', 'Fifth'];
 // One call to the page takes 64 KB.
 const FILE_MAX = 63000;
 
+const POCKETS = [['show', 'See which stand now'], ['stand', 'Put them in pockets'], ['close', 'Save them and take them up'], ['enter', 'Take the player into one'], ['leave', 'Take the player out']];
+
+function pockets(player) {
+  const slot = (n) => (SLOTS[n] || `slot ${n}`).toLowerCase();
+  const inner = form({
+    title: 'Other builds', method: 'cornerstone.pocket', submit: 'Do it', fixed: { account: player.id },
+    fields: [
+      { name: 'action', type: 'select', label: 'What to do', options: POCKETS, value: 'show' },
+      { name: 'slot', type: 'select', optional: true, placeholder: 'All their other slots', options: SLOTS.map((name, i) => [String(i), name]) },
+    ],
+    build: ({ action, slot: n }) => ({ action, ...(n === undefined ? {} : { slot: Number(n) }) }),
+    done: (r) => `${r.home === undefined ? 'No slot stands on their plot.' : `The ${slot(r.home)} slot stands on their plot.`} ${r.pockets.length ? `In pockets: ${r.pockets.map(slot).join(', ')}.` : 'None stands in a pocket.'}`,
+  });
+  return inner && section({ title: 'Pockets', text: 'Their other builds can stand in hidden places of the world their cornerstone is in.' }, inner);
+}
+
 function cornerstone(player) {
   const list = actions({
-    title: 'Load a build from a file', text: 'Puts it in one of their four slots, for the next time they place it.', method: 'cornerstone.import', submit: 'Load it', fixed: { account: player.id },
+    title: 'Load a build from a file', text: 'Puts it in one of their five slots, for the next time they place it.', method: 'cornerstone.import', submit: 'Load it', fixed: { account: player.id },
     fields: [
       { name: 'file', type: 'file', help: 'A cornerstone file. Its first line says trv-cornerstone/1.' },
       { name: 'slot', type: 'select', optional: true, placeholder: 'The one they use now', options: SLOTS.map((name, i) => [String(i), name]) },
@@ -411,7 +427,7 @@ const GROUPS = [
   ['levels', 'Levels', [mastery, trees], ['xp.grant', 'progression.show']],
   ['goals', 'Goals', [badges, titles, adventures, story], ['badges.list', 'titles.list', 'adventures.show', 'goldenthread.show']],
   ['daily', 'Daily', [starBar, tomesAndRest], ['daily.set', 'tome.set', 'rested.set']],
-  ['garden', 'Garden and crafting', [garden, crafting, cornerstone], ['garden.list', 'crafting.skill', 'cornerstone.import']],
+  ['garden', 'Garden and crafting', [garden, crafting, cornerstone, pockets], ['garden.list', 'crafting.skill', 'cornerstone.import', 'cornerstone.pocket']],
   ['counters', 'Counters', [counters], ['metrics.show']],
 ];
 // The group last looked at, so that going from player to player keeps it.
@@ -463,6 +479,7 @@ export const places = [
   place('Age a garden', 'grow plants faster skip time', 'garden.age'),
   place('Set a crafting skill', 'profession gardening ringcrafting gearcrafting', 'crafting.skill'),
   place('Load a cornerstone from a file', 'import build plot blueprint', 'cornerstone.import'),
+  place('Show a player\'s other cornerstones', 'pocket slot build hidden', 'cornerstone.pocket'),
   place('See a player\'s counters', 'metrics statistics stats kills boxes', 'metrics.show'),
   place('Change a counter', 'metric statistic stats kills boxes set', 'metrics.set'),
 ];

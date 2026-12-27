@@ -43,7 +43,7 @@ pub(super) struct Tender {
     /// How often it acts.
     period: Duration,
     /// When it last acted and where its rider stood.
-    last: Option<(Instant, [f32; 3])>,
+    pub(super) last: Option<(Instant, [f32; 3])>,
 }
 
 /// The tenders of `conveyance`'s riding abilities.

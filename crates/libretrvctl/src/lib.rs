@@ -1795,6 +1795,17 @@ fn plan(command: Command) -> Result<Plan, Failure> {
                 slot,
             })
         }
+        Command::Cornerstone(CornerstoneCommand::Pocket {
+            account,
+            action,
+            slot,
+            of,
+        }) => Request::CornerstonePocket(libretrv_admin::CornerstonePocketParams {
+            account,
+            action: action.into(),
+            slot,
+            of,
+        }),
         Command::Audit(AuditCommand::Tail { n, action }) => Request::AuditTail(AuditTailParams {
             n,
             action_prefix: action,
@@ -2608,6 +2619,7 @@ fn print_result(
         | Request::ImportSkip(_) => show(out, err, value, render::import_status),
         Request::ImportApply(_) => show(out, err, value, render::apply_report),
         Request::CornerstoneImport(_) => show(out, err, value, render::cornerstone_imported),
+        Request::CornerstonePocket(_) => show(out, err, value, render::cornerstone_pockets),
         // Not yet rendered as tables (the admin GUI's methods): the JSON.
         Request::MobList
         | Request::MobSpawn(_)

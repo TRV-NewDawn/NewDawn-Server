@@ -98,7 +98,7 @@ const DONE = {
   'import.arm': 'Held @ for an import', 'import.apply': 'Brought over the official profile of @', 'import.apply_first': 'Brought over the official profile of @', 'import.cancel': 'Called off the import of @',
   'import.skip': 'Let @ in without an import', 'import.stage': 'Read the official profile of @',
   'adventures.grant': 'Gave @ an adventure', 'adventures.complete': 'Completed an adventure of @', 'badges.grant': 'Changed the badges of @', 'boards.clear': 'Cleared a leaderboard',
-  'challenge.start': 'Started a challenge', 'challenge.stop': 'Stopped the challenge', 'cornerstone.import': 'Loaded a cornerstone for @', 'crafting.skill': 'Set the crafting skill of @', 'daily.set': 'Set the Star Bar of @',
+  'challenge.start': 'Started a challenge', 'challenge.stop': 'Stopped the challenge', 'cornerstone.import': 'Loaded a cornerstone for @', 'cornerstone.pocket': 'Moved the other cornerstones of @', 'crafting.skill': 'Set the crafting skill of @', 'daily.set': 'Set the Star Bar of @',
   'garden.age': 'Aged the garden of @', 'goldenthread.set': 'Moved the story of @', 'goldenthread.reset': 'Reset the story of @', 'inventory.clear': 'Emptied the bags of @', 'market.cancel': 'Took down a listing of @',
   'metrics.set': 'Set a counter of @', 'mob.despawn': 'Removed creatures', 'mob.kill': 'Killed creatures', 'mob.titan': 'Brought a Titan to @', 'player.command': 'Ran a chat command as @', 'progression.set': 'Set the Star Chart of @',
   'puppet.add': 'Added a puppet', 'puppet.remove': 'Removed a puppet', 'puppet.act': 'Moved a puppet', 'pvp.open': 'Opened a PvP match', 'rested.set': 'Set the rested time of @', 'subclass.set': 'Set the subclass of @', 'tome.set': 'Charged a tome of @',

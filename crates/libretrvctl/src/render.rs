@@ -5,13 +5,13 @@ use std::io::{self, Write};
 
 use libretrv_admin::results::{
     AccountSummary, ApplyReport, AuditEntry, ClassProgress, ClassProgressReport, ClubReport,
-    ClubSummary, CollectionListReport, CollectionReport, CornerstoneImported, DungeonList,
-    DungeonPlaced, DungeonSummary, Given, HeldItem, Histogram, ImportStatus, InventoryReport,
-    ItemMatch, ItemMatches, MadeItem, MasteryProgress, MasteryReport, MessageCount, Metrics,
-    NameMatches, NetBytes, NetReport, ObjectPlaced, OutboxCounts, PendingLogin, ProfileResetReport,
-    ProtectedArea, PuppetStatus, ServerStatus, TelemetryReport, WorldAssignment,
-    WorldProtectionReport, WorldPvpReport, WorldRegenReport, WorldResetReport, WorldSummary,
-    WorldTravel, ZoneReport,
+    ClubSummary, CollectionListReport, CollectionReport, CornerstoneImported, CornerstonePockets,
+    DungeonList, DungeonPlaced, DungeonSummary, Given, HeldItem, Histogram, ImportStatus,
+    InventoryReport, ItemMatch, ItemMatches, MadeItem, MasteryProgress, MasteryReport,
+    MessageCount, Metrics, NameMatches, NetBytes, NetReport, ObjectPlaced, OutboxCounts,
+    PendingLogin, ProfileResetReport, ProtectedArea, PuppetStatus, ServerStatus, TelemetryReport,
+    WorldAssignment, WorldProtectionReport, WorldPvpReport, WorldRegenReport, WorldResetReport,
+    WorldSummary, WorldTravel, ZoneReport,
 };
 use libretrv_admin::results::{
     DetachedClub, GearRestatReport, ListingCancelled, ListingReport, PurgedClub, TradePostReport,
@@ -696,6 +696,24 @@ pub(crate) fn cornerstone_imported(
         report.fixtures,
         report.items_found
     )
+}
+
+/// `cornerstone pocket`.
+pub(crate) fn cornerstone_pockets(
+    out: &mut dyn Write,
+    report: &CornerstonePockets,
+) -> io::Result<()> {
+    let account = clean(&report.account.to_string());
+    let Some(home) = report.home else {
+        return writeln!(out, "account {account}: no cornerstone stands");
+    };
+    write!(out, "account {account}: slot {home} stands on its plot, ")?;
+    let pockets: Vec<String> = report.pockets.iter().map(u8::to_string).collect();
+    match &pockets[..] {
+        [] => writeln!(out, "none in a pocket"),
+        [one] => writeln!(out, "slot {one} in a pocket"),
+        some => writeln!(out, "slots {} in pockets", some.join(", ")),
+    }
 }
 
 /// `import status`, `import arm`, `import cancel`, `import skip`.

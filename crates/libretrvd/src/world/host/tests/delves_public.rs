@@ -195,6 +195,7 @@ pub(super) async fn enter(
                 shown_name: None,
                 clock: None,
                 started: None,
+                revamps: Vec::new(),
             };
             host.join(store, join).map(|_| ()).unwrap();
         })

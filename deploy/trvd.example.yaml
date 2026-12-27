@@ -265,6 +265,13 @@ world:
   # without them its islands stand empty and players arrive on bare ground.
   # skylands: true
 
+classes:
+  # The classes with LibreTRV's own kit in place of the game's, by file stem: neonninja so far
+  # (data/revamps, which also holds their numbers). A player gets it when its client says it knows
+  # it; the original client knows none, and keeps the game's kit on the same server. None by default.
+  # revamps: [neonninja]
+  revamps: []
+
 leaderboards:
   # The weekly contests on the boards the live game named (Power Rank, Effort, Paragon, delves,
   # PvP and others, data/leaderboards.yaml), paid through the Claims window after each Monday

@@ -239,7 +239,14 @@ fn kept_look_follows_player() {
         let ids = f.host.own_ids(EntityId(41));
         let entity = f.host.entry.others_entity(&profile, &ids, alice.0).unwrap();
         let whole = protocol::player_full_data_of(41, &entity);
-        (f.host.arrival_of(&view).unwrap().build().unwrap(), whole)
+        (
+            f.host
+                .arrival_of(&view, SessionId(1))
+                .unwrap()
+                .build()
+                .unwrap(),
+            whole,
+        )
     };
     let (first, whole) = shown(&f);
     assert_eq!(first, whole);

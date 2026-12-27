@@ -273,6 +273,7 @@ fn foreign_creature_throw_keeps_item() {
         player_factor: 1.0,
         unique: false,
         immunity: Vec::new(),
+        clock: Default::default(),
         removable: false,
         factor: 1.0,
     };
@@ -368,6 +369,7 @@ fn grapple_fires_on_release() {
             player_factor: 1.0,
             unique: false,
             immunity: Vec::new(),
+            clock: Default::default(),
             removable: false,
             factor: 1.0,
         };

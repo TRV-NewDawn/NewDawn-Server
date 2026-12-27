@@ -123,6 +123,21 @@ impl EditLayer {
         Ok((layer, stats))
     }
 
+    /// Leaves out of memory every edit where `aside` holds, by whole storage cells; the store keeps
+    /// them. Returns how many.
+    pub(crate) fn set_aside(&mut self, aside: impl Fn(BlockPos) -> bool) -> usize {
+        let hidden = |cell: &ChunkPos| STORAGE_CELL.position(*cell, 0).is_some_and(&aside);
+        let gone: Vec<ChunkPos> = self.cells.keys().copied().filter(hidden).collect();
+        let mut left_out = 0;
+        for cell in gone {
+            left_out += self.cells.remove(&cell).map_or(0, |edits| edits.len());
+            self.words.remove(&cell);
+            self.dirty.remove(&cell);
+        }
+        self.len -= left_out;
+        left_out
+    }
+
     /// Records `block` at `pos`, the word of the block it replaces gone; returns its storage
     /// cell.
     fn insert(&mut self, pos: BlockPos, block: Block) -> ChunkPos {

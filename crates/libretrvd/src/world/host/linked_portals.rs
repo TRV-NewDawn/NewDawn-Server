@@ -1,6 +1,7 @@
 //! The linked portals of a world ([`libretrv_content::tables::LINKED_PORTAL_COMPONENT`]): the geode
 //! hub's transit portals, two blue and two green in its entry (its 0x29C service holds
-//! two collections of two portals).
+//! two collections of two portals). A pair lies within one space of its world: none leads into a
+//! pocket or out of one (`libretrv_world::pockets`).
 
 use libretrv_world::{EntityId, SessionId};
 
@@ -28,9 +29,11 @@ impl WorldHost {
         });
         let portals: Vec<_> = spawns.chain(objects).collect();
         let at = (portals.iter()).position(|(entity, ..)| *entity == Some(subject))?;
-        let colour = portals[at].1;
+        let (_, colour, from) = portals[at];
         let after = portals[at + 1..].iter().chain(&portals[..at]);
-        let (_, _, to) = after.into_iter().find(|(_, other, _)| *other == colour)?;
+        let leads = |to: [f32; 3]| instance.same_space(from, to);
+        let (_, _, to) =
+            (after.into_iter()).find(|(_, other, to)| *other == colour && leads(*to))?;
         Some(*to)
     }
 }

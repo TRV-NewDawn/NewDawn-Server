@@ -124,6 +124,9 @@ pub struct ClientConfig {
     /// The names typed at the server's name prompt (`NM_REQUEST_NAME {}`), in order, the next one
     /// after each refusal; none by default, and a prompt then ends the login.
     pub names: Vec<String>,
+    /// The class revamps the client says it knows after its follow-up (`libretrv_codec::revamp`),
+    /// by name; none by default, and it then says nothing, as the real client.
+    pub revamps: Vec<String>,
 }
 
 /// The public key of trvd's key exchange (`auth.key_exchange`, the launch kit's `server.pem`).
@@ -161,6 +164,7 @@ impl ClientConfig {
             ready_delay: READY_DELAY,
             key_exchange: None,
             names: Vec::new(),
+            revamps: Vec::new(),
         }
     }
 

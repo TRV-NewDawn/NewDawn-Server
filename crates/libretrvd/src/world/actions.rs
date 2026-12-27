@@ -2147,7 +2147,7 @@ impl Actions {
             return Answer::for_inbox(AbilityInput::Fish(input));
         }
         if component.as_i64() == Some(net_event::REVIVER_COMPONENT) {
-            self.reviver_rpc(rpc, counter.as_i64(), payload);
+            self.reviver_rpc(context, rpc, counter.as_i64(), payload);
             return Answer::default();
         }
         let throwers = [
@@ -2679,7 +2679,25 @@ impl Actions {
     /// An RPC of the reviver's 0x182 ([`REVIVER_COMPONENT`]) of the interaction `counter`:
     /// `SetTarget (int64)` names its tombstone, `Cancel` calls it off (`FUN_140736a20`,
     /// `FUN_140736aa0`).
-    fn reviver_rpc(&mut self, rpc: &[u8], counter: Option<i64>, payload: &[u8]) {
+    ///
+    /// The client begins the tombstone, with an empty path, and starts the reviver by itself under
+    /// the same counter (103-475 `0x1407e2070`), so `SetTarget` opens the channel.
+    fn reviver_rpc(
+        &mut self,
+        context: &Context<'_>,
+        rpc: &[u8],
+        counter: Option<i64>,
+        payload: &[u8],
+    ) {
+        if rpc[..] == *net_event::SET_TARGET.as_bytes()
+            && let Some(counter) = counter
+            && self.reviving.is_none_or(|(of, _)| of != counter)
+        {
+            self.drop_revive();
+            let channel = Self::revive_channel(context.prefabs);
+            let is_kept = self.schedule(context.now + channel, Due::Revive { counter });
+            self.reviving = is_kept.then_some((counter, None));
+        }
         let Some((of, target)) = self.reviving.as_mut() else {
             return;
         };
@@ -4193,6 +4211,16 @@ mod tests {
         f.later(4_000);
         assert!(f.due().is_empty());
         assert_eq!(f.actions.take_revive(), Some(901));
+        // As the client does it: the tombstone begun, with an empty path, then `SetTarget`.
+        f.on(begin, &interaction(902, 25, "")).unwrap();
+        let stone = [Param::Int64(902)];
+        f.on(rpc, &item_rpc_params("SetTarget", reviver, 25, &stone));
+        f.later(3_000);
+        f.due();
+        assert_eq!(f.actions.take_revive(), None);
+        f.later(1_000);
+        f.due();
+        assert_eq!(f.actions.take_revive(), Some(902));
 
         // Too many uses waiting: the recall is cancelled instead.
         let mut f = Fixture::new();

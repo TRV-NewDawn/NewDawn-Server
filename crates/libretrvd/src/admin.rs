@@ -2906,6 +2906,7 @@ impl Backend {
                 })
             }
             Request::CornerstoneImport(params) => self.import_cornerstone(actor, params).await,
+            Request::CornerstonePocket(params) => self.pocket(actor, params).await,
             Request::ClubList => {
                 let book = self.shared.clubs.read();
                 to_result(&book.clubs().map(club_summary).collect::<Vec<_>>())
@@ -3107,6 +3108,39 @@ impl Backend {
                     farthest_colour: build.farthest_colour.round() as u32,
                     fixtures: count(build.fixtures.len()),
                     items_found: count(build.items_found),
+                })
+            })
+            .await?;
+        to_result(&report)
+    }
+
+    /// `cornerstone.pocket` on the thread of the world the player is in
+    /// ([`crate::world::host::WorldHost::pocket`]), audited when it does something.
+    async fn pocket(
+        &self,
+        actor: Actor,
+        params: libretrv_admin::CornerstonePocketParams,
+    ) -> Result<Value, AdminError> {
+        let id = self.account_id(params.account).await?;
+        let owner = match params.of {
+            Some(of) => self.account_id(of).await?,
+            None => id,
+        };
+        let (action, slot) = (params.action, params.slot);
+        let report = self
+            .for_account(id, move |store, host| {
+                let account = label(&existing(store, owner)?);
+                let standing = host.pocket(store, (id, owner), action, slot)?;
+                if action != libretrv_admin::PocketAction::Show {
+                    let slot = slot.map_or_else(String::new, |slot| format!(" slot {slot}"));
+                    let note = format!("{action:?}{slot} of account {owner}").to_lowercase();
+                    let target = format!("account:{}", id.0);
+                    audit(store, actor, "cornerstone.pocket", &target, &note)?;
+                }
+                Ok(libretrv_admin::results::CornerstonePockets {
+                    account,
+                    home: standing.home,
+                    pockets: standing.pockets,
                 })
             })
             .await?;

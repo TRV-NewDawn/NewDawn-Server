@@ -3,10 +3,11 @@
 
 use std::collections::BTreeSet;
 use std::sync::{Arc, OnceLock};
+use std::time::Instant;
 
-use libretrv_codec::RawMessage;
+use libretrv_codec::{RawMessage, revamp};
 use libretrv_content::tables::{
-    Category, EffectDetail, FamiliarForm, FuelDef, GRAPPLE_ATTACH_COMPONENT,
+    Category, EffectClock, EffectDetail, FamiliarForm, FuelDef, GRAPPLE_ATTACH_COMPONENT,
     INTERACTION_REQUIREMENT_COMPONENT, NO_RIDE_COMPONENT, POLYMORPH_COMPONENT, RESIZE_COMPONENT,
     SLOT_SWAP_COMPONENT, slot_type,
 };
@@ -64,8 +65,8 @@ pub(super) enum Via {
 /// An event encoded for a player, for the next of its world ([`WorldHost::encode_shared`]).
 pub(super) struct Encoded {
     event: WorldEvent,
-    /// The player's world, and the size its client was told.
-    of: (Option<libretrv_store::WorldId>, Option<u64>),
+    /// The player's world, the size its client was told, and the revamps it lacks.
+    of: (Option<libretrv_store::WorldId>, Option<u64>, u64),
     frames: Vec<(Arc<SharedFrame>, Via)>,
 }
 
@@ -450,7 +451,7 @@ impl WorldHost {
             return None;
         }
         // Its times are in the world's clock, its size of what `to` was told.
-        let of = (self.registry.world_of(to), told_size);
+        let of = (self.registry.world_of(to), told_size, self.lacks(to));
         let same = |last: &Encoded| last.of == of && last.event == *event;
         if !last.as_ref().is_some_and(same) {
             let frames = self.encode(event, to, looks, told_size).into_iter();
@@ -472,6 +473,7 @@ impl WorldHost {
         looks: &Looks,
         told_size: Option<u64>,
     ) -> Vec<(Vec<RawMessage>, Via)> {
+        let event = &*self.told(event, to);
         if let Some(frames) = self.encode_engine(event, to, looks, told_size) {
             return frames;
         }
@@ -501,7 +503,7 @@ impl WorldHost {
         };
         match event {
             WorldEvent::PlayerSpawned(view) => self
-                .arrival(view)
+                .arrival(view, to)
                 .map_or_else(Vec::new, |arrival| one(arrival, world)),
             WorldEvent::PlayerDespawned { entity } => {
                 one(protocol::player_removed(entity.0), world)
@@ -610,6 +612,7 @@ impl WorldHost {
             }
             // A plot as trvd spawns it, to the players who hold its column.
             WorldEvent::PlotShown(plot) => one(self.plot_spawn(plot, to), world),
+            WorldEvent::PlotGone { plot, at } => one(protocol::object_despawn(plot.0, *at), world),
             WorldEvent::CornerstonePlaced { .. }
             | WorldEvent::CornerstoneReady { .. }
             | WorldEvent::CornerstoneLit { .. }
@@ -1193,7 +1196,7 @@ impl WorldHost {
             } if *levels > 0 && !own(*player) => {
                 let mut frame = vec![protocol::apply_level_up_effects(player.0, progress.level)];
                 if let Some(wire) = self.classes.wire(*class)
-                    && let Some(update) = self.level_up_seen(*player, wire, *progress, *levels)
+                    && let Some(update) = self.level_up_seen(to, *player, wire, *progress, *levels)
                 {
                     frame.push(update);
                 }
@@ -1209,15 +1212,18 @@ impl WorldHost {
                 entity,
                 health,
                 raised: true,
+                tombstone,
                 ..
-            } if own(*entity) => vec![(
-                vec![
+            } if own(*entity) => {
+                let gone = (tombstone.iter())
+                    .map(|stone| protocol::object_despawn(stone.entity.0, stone.position));
+                let back = [
                     protocol::on_player_resurrect(entity.0),
                     protocol::set_health_local(entity.0, health.round() as i64),
                     protocol::alive_update(entity.0),
-                ],
-                world,
-            )],
+                ];
+                vec![(gone.chain(back).collect(), world)]
+            }
             WorldEvent::PlayerTaken { entity, spawn } if own(*entity) => {
                 one(protocol::teleport_to(entity.0, spawn.to_array()), world)
             }
@@ -1970,11 +1976,11 @@ impl WorldHost {
     }
 
     /// `WORLD_PLAYER_FULL_DATA` of the player `view`: the entity the hub entry builds for the
-    /// others ([`HubEntry::others_entity`]) of the player as they see it
-    /// ([`WorldHost::shown_profile`]); `None` for a class without a wire number and when the
+    /// others ([`HubEntry::others_entity`]) of the player as `to` sees it
+    /// ([`WorldHost::shown_profile`], [`WorldHost::seen_by`]); `None` for a class without a wire number and when the
     /// builder fails (logged).
-    fn arrival(&self, view: &PlayerView) -> Option<RawMessage> {
-        let built = self.arrival_of(view)?.build();
+    fn arrival(&self, view: &PlayerView, to: SessionId) -> Option<RawMessage> {
+        let built = self.arrival_of(view, to)?.build();
         if built.is_none() {
             debug!("the player's entity for the others was not built; the others are not shown it");
         }
@@ -1983,7 +1989,7 @@ impl WorldHost {
 
     /// [`WorldHost::arrival`] before it is built, which may happen on another thread
     /// ([`super::Arrival::build`]).
-    pub(super) fn arrival_of(&self, view: &PlayerView) -> Option<super::Arrival> {
+    pub(super) fn arrival_of(&self, view: &PlayerView, to: SessionId) -> Option<super::Arrival> {
         let Some(class) = self.classes.wire(view.class) else {
             debug!(
                 class = %view.class,
@@ -1991,7 +1997,7 @@ impl WorldHost {
             );
             return None;
         };
-        let mut profile = self.shown_profile(view, class);
+        let mut profile = self.seen_by(to, self.shown_profile(view, class));
         let at = Standing {
             position: std::mem::take(&mut profile.position),
             facing: std::mem::take(&mut profile.facing),
@@ -2022,17 +2028,18 @@ impl WorldHost {
         })
     }
 
-    /// What the other players get of a level up of `entity`'s player, whose class `wire` is at
+    /// What the other player `to` gets of a level up of `entity`'s player, whose class `wire` is at
     /// `progress` now, `levels` higher: its view's changes in place ([`HubEntry::changes`]); `None`
     /// when nothing changes or the builder fails.
     fn level_up_seen(
         &self,
+        to: SessionId,
         entity: EntityId,
         wire: i64,
         progress: Progress,
         levels: u32,
     ) -> Option<RawMessage> {
-        let after = self.shown_profile(&self.view_of(entity)?, wire);
+        let after = self.seen_by(to, self.shown_profile(&self.view_of(entity)?, wire));
         let before = super::before_level_up(&after, progress, levels);
         let ids = self.own_ids(entity);
         let before_ids = self
@@ -2408,8 +2415,8 @@ impl WorldHost {
                     .map_or_else(Vec::new, one)
             }
             // The patch to everyone, and its `ResetActivationTime` on a player holder to that
-            // player alone; without the patch,
-            // the RPC alone.
+            // player alone; without the patch, the RPC alone. An effect on the real clock has none
+            // beside its patch (`FUN_1406bc770`): the RPC sets f5 and f15 (`FUN_1406bc830`).
             WorldEvent::EffectRefreshed {
                 holder,
                 effect,
@@ -2419,6 +2426,7 @@ impl WorldHost {
                 start,
                 grown,
                 patch,
+                clock,
                 ..
             } => {
                 if !patch {
@@ -2433,7 +2441,7 @@ impl WorldHost {
                     id: effect.0,
                     component: *component,
                     source: source.map(|source| source as u64),
-                    start: at(*start),
+                    start: self.effect_start(to, *clock, *start),
                     grown,
                 };
                 let Some(patch) = effects(
@@ -2445,7 +2453,8 @@ impl WorldHost {
                     return Some(Vec::new());
                 };
                 let mut frame = vec![patch];
-                if own(*holder) || self.session_of_entity(*holder).is_none() {
+                let hears = own(*holder) || self.session_of_entity(*holder).is_none();
+                if hears && *clock != EffectClock::Real {
                     frame.push(protocol::effect_refresh_rpc(holder.0, effect.0, *component));
                 }
                 vec![(frame, world)]
@@ -2590,6 +2599,63 @@ impl WorldHost {
                 .map_or_else(Vec::new, |frame| vec![(frame, world)]),
             WorldEvent::AbilityEntityGone { entity, position } => {
                 one(protocol::object_despawn(entity.0, *position))
+            }
+            WorldEvent::RampChanged {
+                ninja,
+                enemy,
+                stacks,
+                until,
+            } => {
+                let ramp = revamp::Ramp {
+                    ninja: ninja.0,
+                    enemy: enemy.0,
+                    stacks: *stacks,
+                    until: until.map(at),
+                };
+                one(ramp.to_raw())
+            }
+            WorldEvent::EnemiesMarked {
+                ninja,
+                marked,
+                slashes,
+            } => {
+                let marked = revamp::Marked {
+                    ninja: ninja.0,
+                    enemies: marked.iter().map(|enemy| enemy.0).collect(),
+                    slashes: *slashes,
+                };
+                one(marked.to_raw())
+            }
+            WorldEvent::Slashed {
+                ninja,
+                enemy,
+                from,
+                to: end,
+                number,
+                of,
+                last,
+                at: due,
+                hits,
+            } => {
+                let slash = revamp::Slash {
+                    ninja: ninja.0,
+                    enemy: enemy.0,
+                    number: *number,
+                    of: *of,
+                    last: *last,
+                    at: at(*due),
+                    from: *from,
+                    to: *end,
+                    hits: (hits.iter())
+                        .map(|hit| revamp::SlashHit {
+                            enemy: hit.mob.0,
+                            amount: hit.amount.round() as u64,
+                            critical: hit.critical,
+                            health: hit.health_after.round() as u64,
+                        })
+                        .collect(),
+                };
+                one(slash.to_raw())
             }
             WorldEvent::MinionSpawned(view) => one(self.minion_birth(view, to)),
             WorldEvent::MinionActivated { minion } => one(protocol::object_activation(
@@ -2874,6 +2940,21 @@ impl WorldHost {
         Some(protocol::object_activation(mob.0, activation))
     }
 
+    /// An effect's `start` as `to`'s client is sent it, its time running on `clock`.
+    pub(super) fn effect_start(
+        &self,
+        to: SessionId,
+        clock: EffectClock,
+        start: Instant,
+    ) -> protocol::EffectStart {
+        let at = self.world_time_at(to, start);
+        match clock {
+            EffectClock::World => protocol::EffectStart::World(at),
+            EffectClock::Real => protocol::EffectStart::Real(self.registry.wall_ms(start)),
+            EffectClock::Played => protocol::EffectStart::Played(at, start.elapsed().as_secs_f32()),
+        }
+    }
+
     /// Builds the 0x102 add of `effect` on `holder` ([`protocol::effects_update`]), with its times
     /// in the clock of `to`'s world; a grapple's attach as the official server sends it.
     fn effect_add<'a>(
@@ -2885,19 +2966,18 @@ impl WorldHost {
         let at = |instant| self.world_time_at(to, instant);
         let prefabs = &self.registry.content().prefabs;
         let forms = &self.registry.content().forms;
-        let found = (effect.component == GRAPPLE_ATTACH_COMPONENT)
-            .then(|| prefabs.get(&effect.prefab))
-            .flatten();
-        if let Some(EffectDetail::GrappleAttach(attach)) =
-            found.and_then(|found| Some(&found.effect.as_ref()?.detail))
-        {
+        let found = (prefabs.get(&effect.prefab)).and_then(|found| found.effect.as_ref());
+        let clock = found.map_or_else(EffectClock::default, |found| found.base.clock);
+        let start = self.effect_start(to, clock, effect.start);
+        let grapple = found.filter(|_| effect.component == GRAPPLE_ATTACH_COMPONENT);
+        if let Some(EffectDetail::GrappleAttach(attach)) = grapple.map(|found| &found.detail) {
             return protocol::EffectAdd {
                 id: effect.effect.0,
                 prefab: GRAPPLE_CARRIER,
                 component: effect.component,
                 holder: holder.0,
                 source: Some(holder.0),
-                start: at(effect.start),
+                start,
                 next_tick: None,
                 swapped_from: None,
                 slot_types: &attach.slot_types,
@@ -2916,7 +2996,7 @@ impl WorldHost {
             holder: holder.0,
             // The id's eight bytes as they are.
             source: effect.source.map(|source| source as u64),
-            start: at(effect.start),
+            start,
             next_tick: effect.next_tick.map(at),
             swapped_from: (effect.component == SLOT_SWAP_COMPONENT)
                 .then(|| self.swapped_from(holder, &effect.prefab))

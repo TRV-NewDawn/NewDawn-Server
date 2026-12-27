@@ -48,7 +48,7 @@ impl Instance {
         }
         let near: Vec<[f32; 3]> = (self.sim.players.values())
             .filter(|player| player.death.is_none())
-            .map(|player| player.position.to_array())
+            .map(|player| player.outside().to_array())
             .collect();
         let flat = |a: [f32; 3], b: [f32; 3]| (a[0] - b[0]).hypot(a[2] - b[2]);
         let away = |a: [f32; 3], b: [f32; 3]| flat(a, b).hypot(a[1] - b[1]);

@@ -75,6 +75,9 @@ pub enum Error {
         /// Hash of the content read.
         actual: u32,
     },
+    /// A class revamp's data file does not read, or does not fit the install.
+    #[error("class revamp: {0}")]
+    Revamp(String),
     /// A glob pattern is invalid.
     #[error("invalid glob {pattern:?}: {source}")]
     Glob {

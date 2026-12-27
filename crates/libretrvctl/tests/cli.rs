@@ -935,9 +935,9 @@ async fn cornerstone_import_sends_text_slot() {
     let sent = (params.name.as_str(), params.text.as_str(), params.slot);
     assert_eq!(sent, ("zq.jsonl", "{\"type\":\"zq\"}\n", Some(2)));
 
-    // Nothing is sent for slot 4 or a file that does not read.
+    // Nothing is sent for slot 5 or a file that does not read.
     let no_slot = h
-        .run(&["cornerstone", "import", "3", file, "--slot", "4"])
+        .run(&["cornerstone", "import", "3", file, "--slot", "5"])
         .await;
     assert_eq!(no_slot.code, EXIT_USAGE);
     let missing = dir.path().join("gone.jsonl");

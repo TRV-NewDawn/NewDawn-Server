@@ -702,6 +702,7 @@ fn effect(path: &str, component: u64, detail: EffectDetail, conditions: Vec<Cond
         player_factor: 1.0,
         unique: false,
         immunity: Vec::new(),
+        clock: Default::default(),
         removable: false,
         factor: 1.0,
     };

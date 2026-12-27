@@ -377,7 +377,8 @@ pub fn decode(bytes: &[u8], catalog: &BlockCatalog) -> Result<VoxelSet, BlobErro
     if count > (reader.remaining() / 2) as u64 {
         return Err(BlobError::Truncated);
     }
-    let mut voxels = BTreeMap::new();
+    // Collected in order, which builds the maps in a fraction of the time single inserts take.
+    let mut voxels = Vec::with_capacity(count as usize);
     let mut unresolved = 0;
     let mut previous: Option<u64> = None;
     for _ in 0..count {
@@ -407,11 +408,12 @@ pub fn decode(bytes: &[u8], catalog: &BlockCatalog) -> Result<VoxelSet, BlobErro
         match block {
             // index < volume <= 2^30, so it fits u32.
             Some(block) => {
-                voxels.insert(index as u32, block);
+                voxels.push((index as u32, block));
             }
             None => unresolved += 1,
         }
     }
+    let voxels = BTreeMap::from_iter(voxels);
     let words = if version == VERSION {
         BTreeMap::new()
     } else {
@@ -443,7 +445,12 @@ fn read_words(
     if count > (reader.remaining() / 2) as u64 {
         return Err(BlobError::Truncated);
     }
-    let mut words = BTreeMap::new();
+    let mut words = Vec::with_capacity(count as usize);
+    // Beside the voxels, both in order.
+    let mut solid = (voxels.iter())
+        .filter(|(_, block)| !block.is_air())
+        .map(|(&index, _)| index)
+        .peekable();
     let mut previous: Option<u64> = None;
     for _ in 0..count {
         let gap = reader.uleb()?;
@@ -459,11 +466,12 @@ fn read_words(
         previous = Some(index);
         // index < volume <= 2^30, so it fits u32.
         let index = index as u32;
-        if voxels.get(&index).is_some_and(|block| !block.is_air()) {
-            words.insert(index, word);
+        while solid.next_if(|&at| at < index).is_some() {}
+        if solid.peek() == Some(&index) {
+            words.push((index, word));
         }
     }
-    Ok(words)
+    Ok(BTreeMap::from_iter(words))
 }
 
 #[cfg(test)]

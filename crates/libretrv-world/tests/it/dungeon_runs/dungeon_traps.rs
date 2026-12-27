@@ -215,6 +215,7 @@ fn red_mortar_spares_nearby_mobs() {
         player_factor: 1.0,
         unique: false,
         immunity: Vec::new(),
+        clock: Default::default(),
         removable: false,
         factor: 1.0,
     };

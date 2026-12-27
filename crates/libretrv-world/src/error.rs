@@ -105,6 +105,12 @@ pub enum CornerstoneRejection {
     /// A failed save of this slot waits for the next flush.
     #[error("a save of slot {0} waits for the next flush; try again after it")]
     SavePending(u8),
+    /// Another slot was placed too short a time ago (tuning.yaml's `cornerstones`).
+    #[error("another slot was placed a moment ago")]
+    TooSoon,
+    /// The world has no pockets, or each holds a build ([`crate::pockets`]).
+    #[error("no room for another pocket in this world")]
+    NoRoom,
 }
 
 /// Errors of world operations.
@@ -140,6 +146,9 @@ pub enum WorldError {
     /// No hub world has been set up ([`crate::Registry::ensure_hub`]).
     #[error("no hub world is set up")]
     NoHub,
+    /// A plain move ended in another space than its player's ([`crate::pockets`]).
+    #[error("a move into another space of world {0}")]
+    OtherSpace(WorldId),
     /// The world still has players.
     #[error("world {world} still has {players} player(s)")]
     WorldBusy {
@@ -292,6 +301,7 @@ impl WorldError {
             | Self::InvalidName
             | Self::InvalidMaxHealth
             | Self::InvalidPosition(_)
+            | Self::OtherSpace(_)
             | Self::StampTooLarge { .. } => ErrorClass::Invalid,
             Self::UnsupportedKind { .. }
             | Self::WorldBusy { .. }

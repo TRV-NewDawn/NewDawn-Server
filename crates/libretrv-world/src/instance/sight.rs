@@ -158,7 +158,8 @@ fn device_about(event: &WorldEvent) -> Option<EntityId> {
 }
 
 /// The entity an event is about when it may be a mob or what a mob's chain cast: the mob of a
-/// mob's event, the holder of an effect's, the entity of a scale's, a bullet's or a minion's.
+/// mob's event, the holder of an effect's, the enemy of a slash's, the entity of a scale's, a
+/// bullet's or a minion's.
 pub(crate) fn about(event: &WorldEvent) -> Option<EntityId> {
     use WorldEvent as E;
     Some(match event {
@@ -191,6 +192,7 @@ pub(crate) fn about(event: &WorldEvent) -> Option<EntityId> {
         | E::EffectRemoved { holder, .. }
         | E::EffectMarked { holder, .. }
         | E::DamageModified { holder, .. } => *holder,
+        E::Slashed { enemy, .. } => *enemy,
         E::Scaled { entity, .. }
         | E::Reshaped { entity, .. }
         | E::AbilityEntityGone { entity, .. } => *entity,
@@ -385,7 +387,7 @@ impl Sim {
         };
         let near: Vec<SessionId> = (self.players.iter())
             .filter(|(_, player)| {
-                everywhere || flat(player.position.to_array(), at) <= f64::from(enter)
+                everywhere || flat(self.feet_for(player, at), at) <= f64::from(enter)
             })
             .map(|(&session, _)| session)
             .collect();
@@ -418,14 +420,13 @@ impl Instance {
         let (Some((enter, _)), Some(player)) = (sim.sights.band, sim.players.get(&session)) else {
             return Vec::new();
         };
-        let feet = player.position.to_array();
         let near: Vec<EntityId> = (sim.ents.brain.iter())
             .filter(|&(&id, _)| !sim.ents.dead(id))
             .filter(|&(_, mind)| {
                 let at = self
                     .last_tick
                     .map_or(mind.view.position, |now| mind.ai.position(now));
-                mind.world_health || flat(feet, at) <= f64::from(enter)
+                mind.world_health || flat(sim.feet_for(player, at), at) <= f64::from(enter)
             })
             .map(|(&id, _)| id)
             .collect();
@@ -468,10 +469,9 @@ impl Instance {
             .collect();
         let mut changes = Vec::new();
         for (&session, player) in &sim.players {
-            let feet = player.position.to_array();
             let shown = sim.sights.shown.get(&session);
             for &(mob, at, everywhere, dead) in &mobs {
-                let distance = flat(feet, at);
+                let distance = flat(sim.feet_for(player, at), at);
                 if shown.is_some_and(|shown| shown.contains(&mob)) {
                     if !everywhere && distance > leave {
                         changes.push(Change::Drop(session, mob, at));

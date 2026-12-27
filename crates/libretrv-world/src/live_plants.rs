@@ -17,6 +17,7 @@ use crate::combat::{CombatStats, INCOMING_DAMAGE, OUTGOING_DAMAGE};
 use crate::effects::NO_CASTER;
 use crate::events::{EntityId, Outgoing, SessionId, WorldEvent};
 use crate::instance::{Instance, MobDeath, Sim, Vitals};
+use crate::pockets::Space;
 use crate::stats::{MAX_HEALTH, STAT_COUNT};
 
 /// How often the cells are swept (the bomb plant's pulse, 0.5 s).
@@ -61,7 +62,7 @@ pub(crate) fn tick(instance: &mut Instance, now: Instant) -> Vec<Outgoing> {
     let leave = world.mob_view_leave.max(enter);
     let players: Vec<(SessionId, [f32; 3])> = (instance.sim.players.iter())
         .filter(|(_, player)| player.in_play())
-        .map(|(&session, player)| (session, player.position.to_array()))
+        .map(|(&session, player)| (session, player.outside().to_array()))
         .collect();
     let near = |cell: [i32; 3], radius: f32| {
         let at = [cell[0] as f32 + 0.5, cell[2] as f32 + 0.5];
@@ -97,6 +98,7 @@ pub(crate) fn tick(instance: &mut Instance, now: Instant) -> Vec<Outgoing> {
         instance.live_plants.memo.clear();
     }
     let reach = enter.ceil() as i32;
+    let corner = instance.sim.corner;
     let mut due = BTreeMap::new();
     for (_, [x, _, z]) in &players {
         let (x, z) = (x.floor() as i32, z.floor() as i32);
@@ -107,7 +109,8 @@ pub(crate) fn tick(instance: &mut Instance, now: Instant) -> Vec<Outgoing> {
                 let memo = &mut instance.live_plants.memo;
                 let objects = memo.entry([ox, oz]).or_insert_with(|| {
                     let objects = ground.harvest_objects([ox, oz]).into_iter();
-                    objects.filter(|object| object.live).collect()
+                    let grows = (corner).is_none_or(|c| c.space_of(ox, oz) == Space::World);
+                    objects.filter(|object| object.live && grows).collect()
                 });
                 for object in objects.iter() {
                     due.entry(object.cell).or_insert_with(|| object.clone());

@@ -32,6 +32,7 @@ use crate::traps::lob;
 
 pub(crate) use beam::Fall;
 use contact::{Flown, Walk};
+pub(crate) use dash::meets_line;
 pub use minion::MinionView;
 pub(crate) use minion::{DEATH_LINGER, Minion, NO_LOOT};
 use sweep::{Body, Core};
@@ -340,6 +341,8 @@ pub(crate) fn held_end(prefab: &Prefab, prefabs: &Prefabs, born: Instant) -> Opt
 #[derive(Clone, Debug, Default, PartialEq)]
 pub(crate) struct Touched {
     pub(crate) bodies: BTreeSet<EntityId>,
+    /// Whether one of them was a creature hostile to its caster, or a player.
+    pub(crate) met: bool,
     pub(crate) blocks: BTreeSet<BlockPos>,
 }
 
@@ -498,7 +501,7 @@ pub struct BirthEffect {
     pub team: i64,
     /// The entity it came from, 0x0C f2: the holder.
     pub from: EntityId,
-    /// Its start on the instance's clock, section 0 f5.
+    /// Its start on the instance's clock.
     pub start: Instant,
     /// Whether 0xD4 f1 carries `transient`.
     pub transient: bool,
@@ -575,6 +578,9 @@ pub(crate) struct EntitySpawn {
     /// Whether its birth and removal are sent to no one: set for an entity in a mob's chain that a
     /// 0x140 lists.
     pub(crate) untold: bool,
+    /// The players told of its birth and removal; `None` for those told of its caster's
+    /// (`Sim::told_of_cast`).
+    pub(crate) told: Option<Vec<SessionId>>,
     /// The tags its spawner adds to a minion's tags, its birth's 0xD4 f1: [`NO_LOOT`] for a 0x11A
     /// of f9 false in a player's chain.
     pub(crate) tags: Vec<String>,
@@ -616,6 +622,7 @@ impl EntitySpawn {
             mob: false,
             shot: false,
             untold: false,
+            told: None,
             tags: Vec::new(),
             fishing: None,
         }
@@ -1810,6 +1817,7 @@ impl Sim {
             form,
             tags: &[],
             spike: false,
+            ramps: true,
         };
         let targets: Vec<EntityId> = targets.iter().map(|target| target.entity).collect();
         let rolled = !(swing || cast || trap);
@@ -2546,7 +2554,8 @@ impl Sim {
         let told: Vec<SessionId> = if spawn.untold {
             Vec::new()
         } else {
-            self.told_of_cast(spawn.caster)
+            let told = spawn.told.clone();
+            told.unwrap_or_else(|| self.told_of_cast(spawn.caster))
         };
         let sheet = prefab.is_body().then(|| minion::sheet_of(prefab));
         let birth = Birth::Ability {

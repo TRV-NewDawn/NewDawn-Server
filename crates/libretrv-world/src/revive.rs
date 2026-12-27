@@ -17,6 +17,17 @@ use crate::registry::Registry;
 pub const REVIVER: &str = "ability_reviver";
 
 impl Registry {
+    /// Whether `entity` is the tombstone of a dead player of `session`'s world.
+    #[must_use]
+    pub fn is_tombstone(&self, session: SessionId, entity: EntityId) -> bool {
+        let Some(instance) = (self.world_of(session)).and_then(|world| self.instance(world)) else {
+            return false;
+        };
+        (instance.sim.players.values())
+            .filter_map(|player| player.death.as_ref()?.tombstone.as_ref())
+            .any(|(stone, _)| stone.entity == entity)
+    }
+
     /// `session`'s player's reviver channel on `target`, a tombstone, ran its whole length at
     /// `now`: what its world is told; nothing when the raise does not hold.
     pub fn revive(&mut self, session: SessionId, target: EntityId, now: Instant) -> Vec<Outgoing> {

@@ -487,3 +487,44 @@ fn player_health_regens_after_hits() {
     }
     assert_eq!(regen.last(), Some(&100.0));
 }
+
+/// A use of a dead player's tombstone stands, as the reviver runs under its counter, and the
+/// player raised is told that its tombstone is gone.
+#[test]
+fn revived_player_sees_its_tombstone_go() {
+    let mut f = Fixture::new();
+    f.host.set_player_health(1000.0);
+    let (alice, bob) = (f.account("Alice"), f.account("Bob"));
+    let (mut to_alice, _) = f.join(1, alice, 41);
+    let (mut to_bob, _) = f.join(2, bob, 42);
+    f.step(2, [2.0, 0.0, 0.0]);
+    let hub = f.hub;
+    f.host
+        .set_pvp(&mut f.store, Actor::server(), hub, true, Some("test"))
+        .unwrap();
+    let mut at = Instant::now();
+    let mut stone = None;
+    while stone.is_none() {
+        drain(&mut to_bob);
+        at += tuning().combat.hit_window;
+        assert_eq!(
+            f.host
+                .strike(&mut f.store, SessionId(1), Strike::Ability, None, at),
+            1
+        );
+        let told = drain(&mut to_bob);
+        let mut spawns = (told.iter()).filter_map(|m| wire::WorldSpawnEntity::from_raw(m).ok());
+        stone = spawns.next().and_then(|spawn| spawn.entity_id);
+    }
+    let stone = i64::try_from(stone.unwrap()).unwrap();
+    f.host.think(&mut f.store, at + mobs::TICK);
+    drain(&mut to_alice);
+    drain(&mut to_bob);
+    f.host
+        .world_interaction(&mut f.store, SessionId(1), stone, 7);
+    assert!(!names(&drain(&mut to_alice)).contains(&"CancelInteractionRPC".to_owned()));
+    f.host.revive(SessionId(1), stone);
+    let told = names(&drain(&mut to_bob));
+    let gone = format!("0x{:08X}", wire::WorldEntityPosition::TYPE_ID);
+    assert_eq!(told[..2], [gone, "OnPlayerResurrect".to_owned()]);
+}

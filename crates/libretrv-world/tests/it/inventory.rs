@@ -1699,6 +1699,7 @@ fn ego_potion_scales_head_once() {
         player_factor: 1.0,
         unique: true,
         immunity: Vec::new(),
+        clock: Default::default(),
         removable: false,
         factor: 1.0,
     };

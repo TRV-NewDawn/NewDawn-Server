@@ -45,6 +45,8 @@ struct Fixture {
     spawn: [f32; 3],
     /// The map-data outboxes of the clients joined, by session.
     maps: HashMap<u64, OutboxReader>,
+    /// The class revamps a session's client says it knows, before its join.
+    known: HashMap<u64, Vec<String>>,
 }
 
 impl Fixture {
@@ -213,6 +215,7 @@ impl Fixture {
             hub,
             spawn: [spawn.x, spawn.y, spawn.z],
             maps: HashMap::new(),
+            known: HashMap::new(),
         }
     }
 
@@ -300,6 +303,7 @@ impl Fixture {
                     shown_name: None,
                     clock: None,
                     started: None,
+                    revamps: self.known.get(&session).cloned().unwrap_or_default(),
                 },
             )
             .unwrap();
@@ -1154,6 +1158,7 @@ fn effect_base(duration: f32) -> libretrv_content::tables::EffectBase {
         player_factor: 1.0,
         unique: false,
         immunity: Vec::new(),
+        clock: Default::default(),
         removable: false,
         factor: 1.0,
     }
@@ -2703,11 +2708,14 @@ mod paragon;
 mod patron;
 mod pickers;
 mod placed_objects;
+mod pockets;
 mod prefs;
 mod progression;
 mod protection;
 mod quest_ledger;
 mod rested;
+mod revamp_load;
+mod revamps;
 mod riding;
 mod sessions;
 mod signals;

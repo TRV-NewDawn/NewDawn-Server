@@ -218,6 +218,7 @@ fn unpatched_refresh_sends_rpc() {
         start: Instant::now(),
         grown: Vec::new(),
         patch,
+        clock: Default::default(),
     };
     let encode = |patch| {
         f.host
@@ -271,6 +272,7 @@ fn shared_events_go_to_each_as_its_own() {
         start: now,
         grown: Vec::new(),
         patch: true,
+        clock: Default::default(),
     };
     let moved = |x| WorldEvent::MobMoved {
         mob: EntityId(77),

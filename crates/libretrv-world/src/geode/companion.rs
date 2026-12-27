@@ -8,7 +8,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use libretrv_content::binfab::{self, Object, Value};
-use libretrv_content::tables::{EffectDetail, Modifier, STAT_EFFECT_COMPONENT, prefab_key};
+use libretrv_content::tables::{
+    EffectClock, EffectDetail, Modifier, STAT_EFFECT_COMPONENT, prefab_key,
+};
 use serde::Deserialize;
 
 use super::loadout::UpgradeValue;
@@ -760,6 +762,7 @@ fn fire(
                     start: now,
                     grown: Vec::new(),
                     patch: false,
+                    clock: EffectClock::default(),
                 };
                 events.push(Outgoing::new(owner, reset));
             }

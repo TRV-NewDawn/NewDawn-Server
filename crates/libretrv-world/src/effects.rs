@@ -1863,6 +1863,7 @@ impl Sim {
             start: now,
             grown,
             patch: !effect.rpc_refresh,
+            clock: base.clock,
         };
         if effect.rpc_refresh {
             let to = self.ents.session.get(&effect.holder);

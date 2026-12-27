@@ -338,6 +338,9 @@ pub(crate) struct Hit<'a> {
     /// A spike's ([`Sim::spiked`]), which its target's triggers do not hear taken (the
     /// exe's record kind 2, which only the spike sets, `FUN_14056c2c0`).
     pub(crate) spike: bool,
+    /// Whether the stacks its player has on the target raise it
+    /// ([`crate::revamps::neonninja`]).
+    pub(crate) ramps: bool,
 }
 
 impl Hit<'_> {
@@ -356,6 +359,8 @@ pub(crate) enum Rolls<'a> {
     Own,
     /// None, every roll 1.0: a mob's swing or bullet.
     Never,
+    /// These, from the place on, in the order they are asked for: one roll for several targets.
+    Given(&'a [f32], usize),
 }
 
 impl Rolls<'_> {
@@ -365,6 +370,10 @@ impl Rolls<'_> {
             Self::With(dice) => dice.unit(),
             Self::Own => own.unit(),
             Self::Never => 1.0,
+            Self::Given(rolls, next) => {
+                *next += 1;
+                rolls.get(*next - 1).copied().unwrap_or(1.0)
+            }
         }
     }
 }
@@ -748,6 +757,11 @@ impl Sim {
             }),
         };
         let amount = damage_taken(&dealt, attacker, Some(&stats));
+        let amount = if hit.ramps && moved.is_none() {
+            self.ramped(root, target, amount, now)
+        } else {
+            amount
+        };
         let sessions = self.players.keys().copied().collect();
         let struck = Struck {
             target,
@@ -902,6 +916,7 @@ impl Sim {
             },
             tags: &[],
             spike: true,
+            ramps: true,
         };
         let landing = self.land(target, &hit, now, Rolls::Never);
         landing.map(|landing| landing.events).unwrap_or_default()
@@ -946,6 +961,7 @@ impl Sim {
             form: HitForm::Direct,
             tags: &[],
             spike: false,
+            ramps: true,
         };
         let mut events = Vec::new();
         for share in shares {
@@ -1101,8 +1117,10 @@ impl Sim {
         };
         // A provoking hit takes the walking slow off its sheet (crate::mobs::sheet).
         mind.sheet.follow(&mut event);
-        // To those shown the mob (`super::sight`).
-        out.events.extend(self.to_all(&event));
+        // To those shown the mob (`super::sight`), but for a slash's, which its own event tells.
+        if !self.ninjas.gathers(&event) {
+            out.events.extend(self.to_all(&event));
+        }
         if !died {
             out.events
                 .extend(self.knock_mob(struck, (before - health_after, max)));
@@ -1989,6 +2007,7 @@ impl Sim {
             form,
             tags,
             spike: false,
+            ramps: true,
         };
         let rolls = if dealer.kind == HitKind::Trap || own_cost {
             Rolls::Never

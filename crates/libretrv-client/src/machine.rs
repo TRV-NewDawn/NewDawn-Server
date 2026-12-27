@@ -77,6 +77,8 @@ pub(crate) struct Machine {
     username_seen: bool,
     /// The names still to type at a name prompt ([`crate::ClientConfig::names`]), the next first.
     names: VecDeque<String>,
+    /// The class revamps to say it knows ([`crate::ClientConfig::revamps`]), until it has.
+    revamps: Vec<String>,
     channel_request_sent: bool,
     /// The `AUTH_RESP1` token as it stood when the world assignment arrived (P1 copies it then).
     world_token: Option<Secret<i64>>,
@@ -146,6 +148,7 @@ impl Machine {
             keepalive: config.keepalive,
             ready_delay: config.ready_delay,
             names: config.names.iter().cloned().collect(),
+            revamps: config.revamps.clone(),
             limits: config.limits,
             started: now,
             allowed: Stage::AsConnect,
@@ -1234,6 +1237,11 @@ impl Machine {
             let token = self.followup_token.as_ref().map(|t| *t.expose());
             let message = choices::login_followup(self.identity.account_id(), token);
             self.send(Outgoing::LoginFollowup, message, now);
+            let revamps = std::mem::take(&mut self.revamps);
+            if !revamps.is_empty() {
+                let message = libretrv_codec::revamp::known(revamps.iter().map(String::as_str));
+                self.send(Outgoing::SessionData, message, now);
+            }
         }
         if allowed >= Stage::AsLogin && self.recv_login_seen && !self.presence_sent {
             self.presence_sent = true;

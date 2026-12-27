@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::Instant;
 
-use libretrv_content::tables::Prefab;
+use libretrv_content::tables::{Prefab, slot_type};
 
 use super::{Broken, Health, Instance, Player, Vitals};
 use crate::abilities::Release;
@@ -17,7 +17,9 @@ use crate::effects::{EffectStore, Pickup};
 use crate::entities::{Birth, Entities, Marked};
 use crate::events::{EntityId, EntityIds, Outgoing, SessionId, WorldEvent};
 use crate::geom::Position;
+use crate::inventory::{ContainerKind, class_slot};
 use crate::motion::Blocks;
+use crate::pockets::Corner;
 use crate::stats::STAT_COUNT;
 use crate::terrain::TerrainGenerator;
 use crate::wear::BlockWear;
@@ -40,6 +42,12 @@ pub(crate) struct Sim {
     /// The adventure ground the world stands on, whose zones a `ZoneTag` condition reads
     /// ([`Sim::zone_at`]).
     pub(crate) ground: Option<Arc<crate::AdventureGround>>,
+    /// The hidden corner its owners' other builds stand in ([`crate::pockets`]), where it takes
+    /// cornerstones.
+    pub(crate) corner: Option<Corner>,
+    /// The homes of the pockets that stand, by their places: where each one's plot stands, which
+    /// the pocket's zone goes by.
+    pub(crate) homes: BTreeMap<u8, [f32; 3]>,
     /// Where players appear, which a knockout sends them to.
     pub(crate) spawn: Position,
     /// A run's rooms, whose arrivals a knockout and a respawn go to ([`Sim::comeback`]) and whose
@@ -125,6 +133,8 @@ pub(crate) struct Sim {
     pub(crate) pools: BTreeMap<crate::geom::BlockPos, crate::fishing::PoolLeft>,
     /// Its holders' fuel pools ([`crate::fuel`]).
     pub(crate) fuel: crate::fuel::Fuel,
+    /// The revamped ninjas' ramps and slashes ([`crate::revamps::neonninja`]).
+    pub(crate) ninjas: crate::revamps::neonninja::Ninjas,
     /// The A* pops its brains' walks take a tick ([`crate::walks::Budget`]).
     pub(crate) walks: crate::walks::Budget,
     /// Each brain's answer of whether it may take a target, till when it holds
@@ -164,6 +174,8 @@ impl Sim {
             level,
             world_type,
             ground,
+            corner: None,
+            homes: BTreeMap::new(),
             spawn: generator.spawn(),
             pads: super::pads_of(generator).cloned(),
             pvp,
@@ -195,6 +207,7 @@ impl Sim {
             catches: Vec::new(),
             pools: BTreeMap::new(),
             fuel: crate::fuel::Fuel::default(),
+            ninjas: crate::revamps::neonninja::Ninjas::default(),
             walks,
             taken: BTreeMap::new(),
             quiet_slots: false,
@@ -212,6 +225,7 @@ impl Sim {
     /// The recipe's index of the zone of the adventure ground at `at`; `None` off one.
     pub(crate) fn zone_index_at(&self, at: [f32; 3]) -> Option<usize> {
         let ground = self.ground.as_deref()?;
+        let at = self.ground_place(at);
         ground.zone_at(at[0].floor() as i32, at[2].floor() as i32)
     }
 
@@ -350,6 +364,19 @@ impl Sim {
         let class = self.player_of(id)?.1.class;
         let number = self.class_numbers.get(&class)?;
         i64::try_from(*number).ok()
+    }
+
+    /// Whether the class of the player whose entity is `id` has a weapon bound: a piece in its
+    /// weapon slot that the player did not unbind (`FUN_1407c1c90` of slot type 0).
+    pub(crate) fn armed(&self, id: EntityId) -> bool {
+        let Some((_, player)) = self.player_of(id) else {
+            return false;
+        };
+        let number = self.class_numbers.get(&player.class).copied();
+        let number = number.unwrap_or(player.class.0 as usize);
+        let held = player.inventory.container(ContainerKind::Class);
+        let weapon = class_slot(number, slot_type::WEAPON).and_then(|at| held?.get(at));
+        weapon.is_some() && !player.unbound.contains(&slot_type::WEAPON)
     }
 
     /// Where `id`, a player, a mob, an ability entity, a prop or an ally of the instance, stands at
@@ -601,7 +628,7 @@ impl Instance {
         path: &str,
         way: ([f32; 3], [f32; 3]),
         now: Instant,
-    ) -> Vec<Outgoing> {
+    ) -> (Vec<Outgoing>, Vec<EntityId>) {
         let (sim, blocks) = self.sim_and_blocks();
         sim.dash(&blocks, owner, path, way, now)
     }

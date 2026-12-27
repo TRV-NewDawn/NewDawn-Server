@@ -936,6 +936,18 @@ pub struct CornerstoneImported {
     pub items_found: u32,
 }
 
+/// Result of `cornerstone.pocket`: the account's builds that stand now.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CornerstonePockets {
+    /// Whose builds these are.
+    pub account: AccountLabel,
+    /// The slot on the plot it claimed, if one stands.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub home: Option<u8>,
+    /// The slots in pockets.
+    pub pockets: Vec<u8>,
+}
+
 /// Result of `mob.list`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct MobList {

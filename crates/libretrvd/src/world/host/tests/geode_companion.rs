@@ -54,6 +54,7 @@ fn effect(path: &str, component: u64, duration: f32, detail: EffectDetail) -> Pr
         player_factor: 1.0,
         unique: false,
         immunity: Vec::new(),
+        clock: Default::default(),
         removable: false,
         factor: 1.0,
     };
@@ -266,6 +267,7 @@ fn join_in(
         shown_name: None,
         clock: None,
         started: None,
+        revamps: Vec::new(),
     };
     let (before, present) = f.host.join_deferred(&mut f.store, join).unwrap();
     f.host.client_loaded(&mut f.store, SessionId(n));

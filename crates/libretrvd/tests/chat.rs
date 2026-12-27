@@ -684,7 +684,7 @@ async fn join_trade(conn: &mut Client, asked: &str) {
 }
 
 /// A player joins Trade chat (`/join trade`, in any case) and a line there reaches only Trade's
-/// members; `/leave trade` takes a member out.
+/// members; `/leave trade` takes a member out. Nobody leaves the global channel.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn trade_line_reaches_members_only() {
     let harness = Harness::start().await;
@@ -709,11 +709,16 @@ async fn trade_line_reaches_members_only() {
     // Not a member: Gamma neither hears Trade nor speaks on it.
     gamma.as_conn.send(&chat_line_on("wtb", "Trade")).await;
     gamma.as_conn.stays_open(Duration::from_millis(300)).await;
-    let leave = wire::NmChannelLeft {
-        channel_name: "trade".to_owned(),
-        ..Default::default()
+    let leave = |channel: &str| {
+        session_data(wire::NmChannelLeft {
+            channel_name: channel.to_owned(),
+            ..Default::default()
+        })
     };
-    beta.as_conn.send(&session_data(leave)).await;
+    gamma.as_conn.send(&leave("Global_Gamma#en")).await;
+    // `$ChatError_InvalidForChannel`.
+    assert_eq!(expect_chat_error(&mut gamma.as_conn).await, 4);
+    beta.as_conn.send(&leave("trade")).await;
     let left = beta.as_conn.expect(wire::NetNm::TYPE_ID).await;
     let Ok(wire::NetNmInner::NmChannelLeft(left)) = wire::NetNm::from_raw(&left).unwrap().inner()
     else {

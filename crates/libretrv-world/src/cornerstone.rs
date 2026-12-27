@@ -43,9 +43,19 @@ pub const LOT_DIMS: [u32; 3] = [
     LOT_EDGE as u32,
 ];
 
-/// The cornerstone slots a player has (component 0x96 f3 holds four flags,
-/// `FUN_140756080`).
-pub const SLOTS: usize = 4;
+/// The cornerstone slots a player has.
+pub const SLOTS: usize = 5;
+
+/// The slots the original client knows, the first ones (component 0x96 f3 holds four flags,
+/// `FUN_140756080`): a client that says nothing of the fifth is told of these alone.
+pub const CLIENT_SLOTS: usize = 4;
+
+/// The slots a client is told of, `portals` when it said it knows portals
+/// ([`crate::PlayerSeed::portals`]).
+#[must_use]
+pub fn slots_known(portals: bool) -> usize {
+    if portals { SLOTS } else { CLIENT_SLOTS }
+}
 
 /// The chunks of a lot's column, each relit once its plot is ready (`FUN_140755390`).
 pub const LIT_CHUNKS: u32 = (COLUMN_HEIGHT / COLUMN_EDGE) as u32;
@@ -72,6 +82,17 @@ impl CornerstoneSettings {
             .ok()
             .filter(|settings| usize::from(settings.slot) < SLOTS)
             .unwrap_or_default())
+    }
+
+    /// The settings as a client that knows `slots` slots has them: with one it doesn't know
+    /// selected, the first is selected for it, and that one's build is placed.
+    #[must_use]
+    pub fn known_to(self, slots: usize) -> Self {
+        let known = usize::from(self.slot) < slots;
+        Self {
+            slot: if known { self.slot } else { 0 },
+            ..self
+        }
     }
 }
 
@@ -140,6 +161,18 @@ pub(crate) fn fixture_id(entity: EntityId) -> ObjectId {
     ObjectId(-(entity.0 as i64))
 }
 
+/// What of a build changed since it was loaded or last saved.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, PartialOrd, Ord)]
+pub(crate) enum Change {
+    #[default]
+    None,
+    /// Its garden grew, and nothing else: that saves over the revision it was loaded from, or an
+    /// owner who only claims would push every older state of it out of the store.
+    Grown,
+    /// Its owner built, placed, planted or harvested.
+    Built,
+}
+
 /// What a claim places: a slot's content.
 #[derive(Debug, Default)]
 pub(crate) struct Content {
@@ -156,8 +189,8 @@ pub(crate) struct Content {
     /// The slot it saves into, and whether it is damageable.
     pub(crate) settings: CornerstoneSettings,
     pub(crate) revision: Option<u32>,
-    /// Whether it changed since.
-    pub(crate) unsaved: bool,
+    /// What changed since.
+    pub(crate) unsaved: Change,
     /// How many saved cells and fixtures could not be restored.
     pub(crate) dropped: usize,
 }
@@ -166,7 +199,7 @@ pub(crate) struct Content {
 #[derive(Debug)]
 pub(crate) struct Saving {
     pub(crate) slot: u8,
-    /// The claim's own revision, written over in place.
+    /// The revision written over in place: the claim's own, or the one a garden grew since.
     pub(crate) over: Option<u32>,
     pub(crate) blob: Vec<u8>,
     pub(crate) fixtures: Option<Value>,
@@ -259,7 +292,7 @@ impl PlotSpec {
     }
 
     /// The world cell of the lot-frame cell `local`.
-    fn world_of(&self, local: [u32; 3]) -> Option<BlockPos> {
+    pub(crate) fn world_of(&self, local: [u32; 3]) -> Option<BlockPos> {
         let [x, y, z] = local.map(i64::from);
         let [tx, _, tz] = turn([x as i32, 0, z as i32], self.facing);
         let [ox, oz] = TURN_OFFSET[usize::from(self.facing & 3)];
@@ -319,6 +352,8 @@ pub struct PlotView {
     pub owner: Option<AccountId>,
     /// Whether that cornerstone is damageable ([`CornerstoneSettings::damageable`]).
     pub damageable: bool,
+    /// Whether it is a pocket's ([`crate::pockets`]), which nobody claims.
+    pub pocket: bool,
 }
 
 /// One plot of an instance, with the cornerstone standing on it.
@@ -329,6 +364,8 @@ pub(crate) struct Plot {
     /// Placed and taken by [`Plots::stand`] and [`Plots::take`] alone, which keep the index of
     /// the standing ones. Boxed: a world has hundreds of plots and few stand.
     pub(crate) cornerstone: Option<Box<PlacedCornerstone>>,
+    /// Whether it is a pocket's ([`crate::pockets`]), there only while its build stands.
+    pub(crate) pocket: bool,
 }
 
 impl Plot {
@@ -343,14 +380,15 @@ impl Plot {
 
 /// The plots of an instance, by their lot's column. An adventure world holds every lot of its
 /// zones, often a thousand or more, so what runs often looks a plot up by its id or walks the
-/// standing cornerstones alone.
+/// standing cornerstones alone. An owner may have several builds standing, so none is found by its
+/// owner alone: a cell names its lot, a slot its build, and [`Plots::owned`] gives them all.
 #[derive(Debug, Default)]
 pub(crate) struct Plots {
     by_origin: BTreeMap<[i32; 2], Plot>,
     /// Each plot's column by its id, fixed for the instance's life.
     by_id: HashMap<EntityId, [i32; 2]>,
-    /// The columns of the plots a cornerstone stands on.
-    standing: BTreeSet<[i32; 2]>,
+    /// The column each standing build is on, by its owner and slot: a slot stands once at most.
+    standing: BTreeMap<(AccountId, u8), [i32; 2]>,
 }
 
 impl Plots {
@@ -390,6 +428,7 @@ impl Plots {
                     id,
                     spec,
                     cornerstone,
+                    pocket: false,
                 },
             );
         }
@@ -400,13 +439,24 @@ impl Plots {
         Self {
             by_origin: plots,
             by_id,
-            standing: BTreeSet::new(),
+            standing: BTreeMap::new(),
         }
     }
 
     /// The plot whose column holds `pos`.
     pub(crate) fn at(&self, pos: BlockPos) -> Option<&Plot> {
         self.by_origin.get(&column_origin(pos.x, pos.z))
+    }
+
+    /// The cornerstone standing in the column of `pos`, `owner`'s alone.
+    pub(crate) fn own_at_mut(
+        &mut self,
+        owner: AccountId,
+        pos: BlockPos,
+    ) -> Option<&mut PlacedCornerstone> {
+        let plot = self.by_origin.get_mut(&column_origin(pos.x, pos.z))?;
+        let standing = plot.cornerstone.as_deref_mut();
+        standing.filter(|cornerstone| cornerstone.owner == owner)
     }
 
     pub(crate) fn get(&self, id: EntityId) -> Option<&Plot> {
@@ -421,9 +471,9 @@ impl Plots {
         self.by_origin.values()
     }
 
-    /// The plots a cornerstone stands on, by their columns.
+    /// The plots a cornerstone stands on, by its owner and slot.
     pub(crate) fn standing(&self) -> impl Iterator<Item = &Plot> {
-        let plots = self.standing.iter();
+        let plots = self.standing.values();
         plots.filter_map(|origin| self.by_origin.get(origin))
     }
 
@@ -439,31 +489,103 @@ impl Plots {
             .filter_map(|plot| plot.cornerstone.as_deref_mut())
     }
 
-    /// The plot `owner`'s cornerstone stands on.
-    pub(crate) fn of_mut(&mut self, owner: AccountId) -> Option<&mut Plot> {
-        let owns = |plot: &&Plot| {
-            (plot.cornerstone.as_ref()).is_some_and(|cornerstone| cornerstone.owner == owner)
-        };
-        let origin = self.standing().find(owns)?.spec.origin;
-        self.by_origin.get_mut(&origin)
+    /// The plots every build of `owner` stands on, by slot.
+    pub(crate) fn owned(&self, owner: AccountId) -> impl Iterator<Item = &Plot> {
+        let slots = self.standing.range((owner, 0)..=(owner, u8::MAX));
+        slots.filter_map(|(_, origin)| self.by_origin.get(origin))
     }
 
-    /// `cornerstone` stands on the plot `id`; nothing for no such plot.
-    pub(crate) fn stand(&mut self, id: EntityId, cornerstone: PlacedCornerstone) {
-        if let Some(plot) = self.get_mut(id) {
-            plot.cornerstone = Some(Box::new(cornerstone));
-            let origin = plot.spec.origin;
-            self.standing.insert(origin);
+    /// Calls `each` with every build of `owner` that stands, by slot.
+    pub(crate) fn each_owned(
+        &mut self,
+        owner: AccountId,
+        mut each: impl FnMut(&mut PlacedCornerstone),
+    ) {
+        for (_, origin) in self.standing.range((owner, 0)..=(owner, u8::MAX)) {
+            let plot = self.by_origin.get_mut(origin);
+            if let Some(cornerstone) = plot.and_then(|plot| plot.cornerstone.as_deref_mut()) {
+                each(cornerstone);
+            }
         }
     }
 
-    /// The cornerstone of `owner` taken off its plot, with the plot's id.
-    pub(crate) fn take(&mut self, owner: AccountId) -> Option<(EntityId, PlacedCornerstone)> {
-        let plot = self.of_mut(owner)?;
-        let (id, origin) = (plot.id, plot.spec.origin);
-        let cornerstone = plot.cornerstone.take()?;
-        self.standing.remove(&origin);
-        Some((id, *cornerstone))
+    /// `owner`'s build of `slot` counts as changed.
+    #[cfg(test)]
+    pub(crate) fn touch(&mut self, owner: AccountId, slot: u8) {
+        self.each_owned(owner, |build| {
+            if build.slot == slot {
+                build.unsaved = Change::Built;
+            }
+        });
+    }
+
+    /// The plot `owner`'s build of `slot` stands on.
+    pub(crate) fn of(&self, owner: AccountId, slot: u8) -> Option<&Plot> {
+        self.by_origin.get(self.standing.get(&(owner, slot))?)
+    }
+
+    /// The plot `owner` claimed, on which its cornerstone stands; its other builds are in pockets.
+    pub(crate) fn home(&self, owner: AccountId) -> Option<&Plot> {
+        self.owned(owner).find(|plot| !plot.pocket)
+    }
+
+    /// `cornerstone` stands on the plot `id`. Whether it does: not where there is no such plot,
+    /// the plot is taken or the slot stands already, on whatever plot.
+    pub(crate) fn stand(&mut self, id: EntityId, cornerstone: PlacedCornerstone) -> bool {
+        let build = (cornerstone.owner, cornerstone.slot);
+        if self.standing.contains_key(&build) {
+            return false;
+        }
+        let Some(plot) = self.get_mut(id).filter(|plot| plot.cornerstone.is_none()) else {
+            return false;
+        };
+        plot.cornerstone = Some(Box::new(cornerstone));
+        let origin = plot.spec.origin;
+        self.standing.insert(build, origin);
+        true
+    }
+
+    /// [`Plots::stand`] on a plot of its own at `spec`, a pocket's, shown as `id`.
+    pub(crate) fn stand_in_pocket(
+        &mut self,
+        id: EntityId,
+        spec: PlotSpec,
+        cornerstone: PlacedCornerstone,
+    ) -> bool {
+        if self.by_origin.contains_key(&spec.origin) {
+            return false;
+        }
+        let plot = Plot {
+            id,
+            spec,
+            cornerstone: None,
+            pocket: true,
+        };
+        self.by_origin.insert(spec.origin, plot);
+        self.by_id.insert(id, spec.origin);
+        let stands = self.stand(id, cornerstone);
+        if !stands {
+            self.by_origin.remove(&spec.origin);
+            self.by_id.remove(&id);
+        }
+        stands
+    }
+
+    /// `owner`'s build of `slot` taken off its plot, with the plot's id; a pocket's plot goes with
+    /// it.
+    pub(crate) fn take(
+        &mut self,
+        owner: AccountId,
+        slot: u8,
+    ) -> Option<(EntityId, PlacedCornerstone)> {
+        let origin = self.standing.remove(&(owner, slot))?;
+        let plot = self.by_origin.get_mut(&origin)?;
+        let (id, pocket, cornerstone) = (plot.id, plot.pocket, plot.cornerstone.take());
+        if pocket {
+            self.by_origin.remove(&origin);
+            self.by_id.remove(&id);
+        }
+        Some((id, *cornerstone?))
     }
 
     /// What the cornerstone standing in the column of `pos` shows there, if it shows it.
@@ -537,6 +659,8 @@ pub(crate) fn differs(world: Option<Cell>, shown: Option<Cell>) -> bool {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CornerstoneView {
     pub owner: AccountId,
+    /// The slot it saves into.
+    pub slot: u8,
     /// Its band ([`PlotSpec::band`]).
     pub band: Aabb,
     /// Number of edited positions it holds.
@@ -566,6 +690,9 @@ pub(crate) enum Due {
     /// This chunk of the lot's column is relit.
     Lit(u32),
 }
+
+/// What a save costs beside its cells ([`PlacedCornerstone::save_weight`]), in cells.
+const SAVE_WEIGHT: usize = 3_000;
 
 /// The cells of one layer of a column.
 const LAYER: u32 = (COLUMN_EDGE * COLUMN_EDGE) as u32;
@@ -609,7 +736,7 @@ pub(crate) struct PlacedCornerstone {
     slot: u8,
     /// Whether the owner's hits of every damage type pass ([`CornerstoneSettings::damageable`]).
     damageable: bool,
-    unsaved: bool,
+    unsaved: Change,
     /// When a flush first saw it unsaved ([`PlacedCornerstone::save_due`]).
     unsaved_seen: Option<Instant>,
     revision: Option<u32>,
@@ -633,13 +760,38 @@ impl PlacedCornerstone {
         shows: impl Fn(BlockPos) -> bool,
         differs: impl Fn(BlockPos, Shown) -> bool,
     ) -> Self {
+        let mut cornerstone = Self::holding(permit, content, ground, ids, claimed);
+        let hidden = cornerstone.column().filter(|&(_, pos)| !shows(pos));
+        cornerstone.hidden = hidden.map(|(index, _)| index).collect();
+        let writes: Vec<(u32, BlockPos)> = cornerstone
+            .cells()
+            .filter(|&(_, pos, shown)| differs(pos, shown))
+            .map(|(index, pos, _)| (index, pos))
+            .collect();
+        let steps = writes
+            .iter()
+            .map(|&(_, pos)| cornerstone.lot.step_of(pos.y) + 1);
+        let steps = steps.max().unwrap_or(0);
+        cornerstone.writes = writes.into_iter().map(|(index, _)| index).collect();
+        cornerstone.stage = Stage::Building { sent: 0, steps };
+        cornerstone
+    }
+
+    /// [`PlacedCornerstone::new`] before what it shows and writes is worked out: no step of it sent.
+    fn holding(
+        permit: PlotPermit,
+        content: Content,
+        ground: Block,
+        ids: &EntityIds,
+        claimed: Instant,
+    ) -> Self {
         let fixtures = content
             .fixtures
             .into_iter()
             .map(|fixture| (fixture_id(ids.next()), fixture));
         let tended = (content.garden.iter()).filter(|(_, entry)| entry.tending.is_some());
         let upkeep = tended.map(|(&index, _)| (index, ids.next())).collect();
-        let mut cornerstone = Self {
+        Self {
             owner: permit.owner(),
             entity: permit.entity(),
             lot: permit.lot(),
@@ -662,21 +814,24 @@ impl PlacedCornerstone {
             own_revision: false,
             claimed,
             stage: Stage::Building { sent: 0, steps: 0 },
+        }
+    }
+
+    /// A build on a pocket's lot, holding `content`: nothing else shows there and nobody watches it
+    /// rise, so that it is whole and ready at once, at `now`.
+    pub(crate) fn standing(
+        permit: PlotPermit,
+        content: Content,
+        ground: Block,
+        ids: &EntityIds,
+        now: Instant,
+    ) -> Self {
+        let mut build = Self::holding(permit, content, ground, ids, now);
+        build.stage = Stage::Ready {
+            at: now,
+            lit: LIT_CHUNKS,
         };
-        let hidden = cornerstone.column().filter(|&(_, pos)| !shows(pos));
-        cornerstone.hidden = hidden.map(|(index, _)| index).collect();
-        let writes: Vec<(u32, BlockPos)> = cornerstone
-            .cells()
-            .filter(|&(_, pos, shown)| differs(pos, shown))
-            .map(|(index, pos, _)| (index, pos))
-            .collect();
-        let steps = writes
-            .iter()
-            .map(|&(_, pos)| cornerstone.lot.step_of(pos.y) + 1);
-        let steps = steps.max().unwrap_or(0);
-        cornerstone.writes = writes.into_iter().map(|(index, _)| index).collect();
-        cornerstone.stage = Stage::Building { sent: 0, steps };
-        cornerstone
+        build
     }
 
     pub(crate) fn owner(&self) -> AccountId {
@@ -708,7 +863,16 @@ impl PlacedCornerstone {
     }
 
     pub(crate) fn is_unsaved(&self) -> bool {
+        self.unsaved != Change::None
+    }
+
+    pub(crate) fn change(&self) -> Change {
         self.unsaved
+    }
+
+    /// How many objects stand in it.
+    pub(crate) fn fixture_count(&self) -> usize {
+        self.fixtures.len()
     }
 
     pub(crate) fn revision(&self) -> Option<u32> {
@@ -786,7 +950,7 @@ impl PlacedCornerstone {
             .or_insert(Block::Air);
         let id = fixture_id(entity);
         self.fixtures.insert(id, fixture);
-        self.unsaved = true;
+        self.unsaved = Change::Built;
         Some(ObjectView {
             id,
             path: spec.path,
@@ -814,7 +978,7 @@ impl PlacedCornerstone {
             // What grows there is no turned block.
             self.words.remove(&index);
             self.garden.insert(index, entry);
-            self.unsaved = true;
+            self.unsaved = Change::Built;
         }
     }
 
@@ -833,7 +997,9 @@ impl PlacedCornerstone {
         let owner = self.owner;
         let tended = garden::grow(&mut self.voxels, &mut self.garden, owner, now, content);
         self.garden_due = tended.next;
-        self.unsaved |= tended.changed();
+        if tended.changed() {
+            self.unsaved = self.unsaved.max(Change::Grown);
+        }
         // Every garden plant that sprouted is shown with an upkeep entity, as at a claim
         // (`PlacedCornerstone::new`); only cells it shows go out.
         let mut changes = GardenChanges::default();
@@ -903,7 +1069,7 @@ impl PlacedCornerstone {
         if !watered.is_empty() {
             // Its next roll is due a period on (garden::Tending::tend).
             self.garden_due = i64::MIN;
-            self.unsaved = true;
+            self.unsaved = Change::Built;
         }
         watered
     }
@@ -953,7 +1119,7 @@ impl PlacedCornerstone {
         }
         if !harvested.is_empty() {
             self.garden_due = i64::MIN;
-            self.unsaved = true;
+            self.unsaved = Change::Built;
         }
         harvested
     }
@@ -986,7 +1152,7 @@ impl PlacedCornerstone {
         }
         if hastened > 0 {
             self.garden_due = i64::MIN;
-            self.unsaved = true;
+            self.unsaved = Change::Built;
         }
         hastened
     }
@@ -1047,7 +1213,9 @@ impl PlacedCornerstone {
             }
         }
         self.garden_due = i64::MIN;
-        self.unsaved |= !self.garden.is_empty();
+        if !self.garden.is_empty() {
+            self.unsaved = self.unsaved.max(Change::Grown);
+        }
         self.garden.len()
     }
 
@@ -1076,7 +1244,7 @@ impl PlacedCornerstone {
     pub(crate) fn take_fixture(&mut self, id: ObjectId) -> Option<Fixture> {
         self.live.remove(&id);
         let fixture = self.fixtures.remove(&id)?;
-        self.unsaved = true;
+        self.unsaved = Change::Built;
         Some(fixture)
     }
 
@@ -1088,9 +1256,10 @@ impl PlacedCornerstone {
     pub(crate) fn view(&self) -> CornerstoneView {
         CornerstoneView {
             owner: self.owner,
+            slot: self.slot,
             band: self.volume(),
             blocks: self.voxels.len(),
-            unsaved: self.unsaved,
+            unsaved: self.is_unsaved(),
             revision: self.revision,
         }
     }
@@ -1174,7 +1343,7 @@ impl PlacedCornerstone {
         if let Some(index) = self.column_index_of(permit.pos()) {
             self.hidden.remove(&index);
         }
-        self.unsaved = true;
+        self.unsaved = Change::Built;
         true
     }
 
@@ -1196,7 +1365,7 @@ impl PlacedCornerstone {
         };
         self.frame_words(blocks);
         self.keep_word(index, block, word, blocks);
-        self.unsaved = true;
+        self.unsaved = Change::Built;
         true
     }
 
@@ -1329,7 +1498,7 @@ impl PlacedCornerstone {
         };
         Ok(Saving {
             slot: self.slot,
-            over: self.revision.filter(|_| self.own_revision),
+            over: (self.revision).filter(|_| self.own_revision || self.unsaved == Change::Grown),
             blob: encode(LOT_DIMS, &self.voxels, &self.words, blocks)?,
             fixtures: (!elements.is_empty()).then_some(Value::Array(elements)),
         })
@@ -1337,18 +1506,35 @@ impl PlacedCornerstone {
 
     /// Whether it is due a save at `now`: unsaved since a flush first saw it `delay` ago.
     pub(crate) fn save_due(&mut self, delay: Duration, now: Instant) -> bool {
-        if !self.unsaved {
+        if !self.is_unsaved() {
             return false;
         }
         let seen = *self.unsaved_seen.get_or_insert(now);
         now.saturating_duration_since(seen) >= delay
     }
 
-    /// Records a successful save as `revision`, this claim's own from now on.
+    /// When a flush first saw it unsaved.
+    pub(crate) fn unsaved_since(&self) -> Option<Instant> {
+        self.unsaved_seen
+    }
+
+    /// Its save failed at `now`: it is due again with the next flush, behind those that wait longer
+    /// than `delay`.
+    pub(crate) fn save_failed(&mut self, delay: Duration, now: Instant) {
+        self.unsaved_seen = now.checked_sub(delay).or(self.unsaved_seen);
+    }
+
+    /// About how much a save of it is to write, in cells.
+    pub(crate) fn save_weight(&self) -> usize {
+        SAVE_WEIGHT + self.voxels.len() + 10 * (self.fixtures.len() + self.garden.len())
+    }
+
+    /// Records a successful save as `revision`: this claim's own from now on, unless it is the one
+    /// it was loaded from, which a garden that grew wrote over.
     pub(crate) fn mark_saved(&mut self, revision: u32) {
+        self.own_revision |= self.revision != Some(revision);
         self.revision = Some(revision);
-        self.own_revision = true;
-        self.unsaved = false;
+        self.unsaved = Change::None;
         self.unsaved_seen = None;
     }
 }

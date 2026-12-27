@@ -158,13 +158,11 @@ const DASH: &str = "abilities/test/dash";
 
 const DASH_ITEM: u64 = 9_030;
 
-/// A dash clamped to 15 hits each mob on its way once, roots all but a `noroot` one, and pays 45.
-#[test]
-fn dash_hits_each_mob_once() {
-    use libretrv_content::tables::{DASH_COMPONENT, DamageModifier, Dash};
+fn dash_use() -> AbilityUse {
+    use libretrv_content::tables::{DASH_COMPONENT, Dash};
     let mut hit = hit(50, DASH_SPAWN);
     hit.hit.factor = 4.5;
-    let dash = AbilityUse {
+    AbilityUse {
         path: prefab_key(DASH),
         components: vec![DASH_COMPONENT],
         kind: UseKind::Dash(Dash {
@@ -175,7 +173,13 @@ fn dash_hits_each_mob_once() {
         }),
         hits: vec![(DASH_COMPONENT, 1, hit)],
         ..AbilityUse::default()
-    };
+    }
+}
+
+/// A dash clamped to 15 hits each mob on its way once, roots all but a `noroot` one, and pays 45.
+#[test]
+fn dash_hits_each_mob_once() {
+    use libretrv_content::tables::DamageModifier;
     let root = |stat| Modifier {
         stat,
         ..crate::mobs::sheet::slow(0.0, "stasisblade", Modifier::DEFAULT_FLAGS)
@@ -202,9 +206,9 @@ fn dash_hits_each_mob_once() {
         effect(DASH_SNARE, 0x110, 2.0, &["noroot"], snare),
         effect(DASH_GUARD, 0x20A, 2.0, &["noroot"], guard),
     ];
-    let mut rig = Rig::new(vec![dash], prefabs);
+    let mut rig = Rig::new(vec![dash_use()], prefabs);
     assert!(rig.view().content().abilities.engine_ready(DASH));
-    let alice = rig.join_seeded(1, |mut seed| {
+    let alice = rig.join_armed(1, |mut seed| {
         seed.base_stats[PHYSICAL_DAMAGE] = 100.0;
         seed.base_stats[MAX_ENERGY] = 100.0;
         seed
@@ -447,12 +451,10 @@ fn blink_leaves_decoy() {
 
 const RUSH: &str = "abilities/test/rush";
 
-/// A charge hits each mob on its way once and stops by its three rules, with its end hit.
-#[test]
-fn charge_hits_each_mob_once() {
+fn rush_use() -> AbilityUse {
     use libretrv_content::tables::{DASH_COMPONENT, Rush};
     let (path, end) = (hit(30, ""), hit(70, ""));
-    let rush = AbilityUse {
+    AbilityUse {
         path: prefab_key(RUSH),
         components: vec![DASH_COMPONENT],
         kind: UseKind::Rush(Rush {
@@ -465,11 +467,16 @@ fn charge_hits_each_mob_once() {
         }),
         hits: vec![(DASH_COMPONENT, 1, end), (DASH_COMPONENT, 12, path)],
         ..AbilityUse::default()
-    };
-    let mut rig = Rig::new(vec![rush], Vec::new());
+    }
+}
+
+/// A charge hits each mob on its way once and stops by its three rules, with its end hit.
+#[test]
+fn charge_hits_each_mob_once() {
+    let mut rig = Rig::new(vec![rush_use()], Vec::new());
     assert!(rig.view().content().abilities.engine_ready(RUSH));
     // No mob fights them, so the mobs stand.
-    let alice = rig.join_seeded(1, |mut seed| {
+    let alice = rig.join_armed(1, |mut seed| {
         seed.base_stats[MAX_ENERGY] = 200.0;
         seed.with_loading(true)
     });
@@ -575,12 +582,10 @@ fn charge_hits_each_mob_once() {
 
 const SLAM: &str = "abilities/test/slam";
 
-/// A leap jumps at its release and slams where it lands, or at once if it does not jump.
-#[test]
-fn leap_slams_where_it_lands() {
+fn leap_use() -> AbilityUse {
     use libretrv_content::tables::{DASH_COMPONENT, LeapUse};
     let slam = hit(70, STUN);
-    let leap = AbilityUse {
+    AbilityUse {
         path: prefab_key(SLAM),
         components: vec![DASH_COMPONENT],
         kind: UseKind::Leap(LeapUse {
@@ -598,15 +603,20 @@ fn leap_slams_where_it_lands() {
         }),
         hits: vec![(DASH_COMPONENT, 1, slam)],
         ..AbilityUse::default()
-    };
+    }
+}
+
+/// A leap jumps at its release and slams where it lands, or at once if it does not jump.
+#[test]
+fn leap_slams_where_it_lands() {
     let stun = EffectDetail::Stun(Stun {
         freezes_animation: true,
         field_3: false,
     });
-    let mut rig = Rig::new(vec![leap], vec![effect(STUN, 0x1E4, 4.0, &[], stun)]);
+    let mut rig = Rig::new(vec![leap_use()], vec![effect(STUN, 0x1E4, 4.0, &[], stun)]);
     assert!(rig.view().content().abilities.engine_ready(SLAM));
     // No mob fights them, so the mobs stand.
-    let alice = rig.join_seeded(1, |mut seed| {
+    let alice = rig.join_armed(1, |mut seed| {
         seed.base_stats[MAX_ENERGY] = 50.0;
         seed.base_stats[crate::stats::COOLDOWN_SPEED] = 100.0;
         seed.with_loading(true)
@@ -640,7 +650,11 @@ fn leap_slams_where_it_lands() {
         item: DASH_ITEM,
         velocity: [1.0, 15.0, 0.0],
     };
-    assert!(to(&ended, 2).contains(&&jumped));
+    // The velocity before the end, at which the others' copies set off with it.
+    let left = WorldEvent::InteractionEnded { player: alice };
+    let told = to(&ended, 2);
+    let at = |event: &WorldEvent| told.iter().position(|told| *told == event).unwrap();
+    assert!(at(&jumped) < at(&left), "{told:?}");
     let paid = WorldEvent::EnergySet {
         player: alice,
         energy: 40,
@@ -693,6 +707,59 @@ fn leap_slams_where_it_lands() {
     assert!(!to(&begun, 2).iter().any(started));
 }
 
+/// Without a weapon no dash, charge or leap begins: the others hear nothing of it, and its owner
+/// that it is off.
+#[test]
+fn dash_charge_and_leap_need_a_weapon() {
+    use crate::abilities::CancelTo;
+    let uses = vec![dash_use(), rush_use(), leap_use()];
+    let mut rig = Rig::new(uses, vec![bare(DASH_SPAWN, 0.0), bare(STUN, 1.0)]);
+    let rich = |mut seed: PlayerSeed| {
+        seed.base_stats[MAX_ENERGY] = 200.0;
+        seed
+    };
+    let (alice, bob) = (rig.join_armed(1, rich), rig.join_seeded(2, rich));
+    rig.join(3);
+    let mut now = 10;
+    for (counter, path) in (1..).zip([DASH, RUSH, SLAM]) {
+        assert!(rig.view().content().abilities.engine_ready(path));
+        for (session, player) in [(1, alice), (2, bob)] {
+            let (target, position) = ([8.5, GROUND, 0.5], [0.5, GROUND, 0.5]);
+            let aim = AbilityInput::PositionTarget {
+                counter,
+                target,
+                position,
+            };
+            let mut told = Vec::new();
+            for input in [begin(DASH_ITEM, counter, path), aim, end(counter, path)] {
+                told.extend(rig.input(session, now, input));
+                now += 10;
+            }
+            now += 400;
+            told.extend(rig.tick(now));
+            let used = |event: &&&WorldEvent| match event {
+                WorldEvent::InteractionStarted { player: by, .. }
+                | WorldEvent::DashAimed { player: by, .. }
+                | WorldEvent::DashLeapt { player: by, .. }
+                | WorldEvent::InteractionEnded { player: by } => *by == player,
+                _ => false,
+            };
+            let off = WorldEvent::InteractionCancelled {
+                player,
+                counter,
+                to: CancelTo::Owner,
+            };
+            let heard = to(&told, 3).iter().filter(used).count();
+            let refused = to(&told, session).contains(&&off);
+            assert_eq!(
+                (heard > 0, refused),
+                (session == 1, session == 2),
+                "{path}: {told:?}"
+            );
+        }
+    }
+}
+
 /// A leap's end is heard after its slam at the landing, not at its release.
 #[test]
 fn leap_end_follows_landing_slam() {
@@ -735,7 +802,7 @@ fn leap_end_follows_landing_slam() {
     ];
     let mut rig = Rig::new(vec![leap], prefabs);
     // No mob fights them, so the mob stands.
-    let alice = rig.join_seeded(1, |mut seed| {
+    let alice = rig.join_armed(1, |mut seed| {
         seed.base_stats[MAX_ENERGY] = 50.0;
         seed.with_loading(true)
     });

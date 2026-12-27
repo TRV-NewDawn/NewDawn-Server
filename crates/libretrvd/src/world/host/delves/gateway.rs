@@ -146,8 +146,10 @@ impl WorldHost {
         let (now, data) = (Instant::now(), GatewayData::builtin());
         // Placed only in the owner's own Cornerstone lot, nowhere else.
         let stone =
-            (self.registry.instance(world)).and_then(|instance| instance.cornerstone(account));
-        if !stone.is_some_and(|stone| stone.band.contains(cell.x, cell.y, cell.z)) {
+            (self.registry.instance(world)).and_then(|instance| instance.cornerstone_at(cell));
+        if !stone.is_some_and(|stone| {
+            stone.owner == account && stone.band.contains(cell.x, cell.y, cell.z)
+        }) {
             debug!(%session, "a gateway outside its placer's own lot; the cell back");
             self.show_cells(&[session], world, &[cell.to_array()]);
             return true;

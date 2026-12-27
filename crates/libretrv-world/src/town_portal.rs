@@ -8,6 +8,7 @@ use libretrv_store::WorldKind;
 use crate::events::{EntityId, Outgoing, WorldEvent};
 use crate::geom::BlockPos;
 use crate::instance::Instance;
+use crate::pockets::Space;
 
 /// The portal the town portal opens (na: `portal_01`).
 pub const PORTAL_PREFAB: &str = "portal_01";
@@ -69,6 +70,10 @@ impl Instance {
         let origin = self.origin();
         for due in std::mem::take(&mut self.sim.town_portals) {
             events.extend(self.sim.despawn(due.spawn));
+            // None opens in a pocket: its way back would let anybody in (crate::pockets).
+            if self.sim.space_at(due.at) != Space::World {
+                continue;
+            }
             let cell = BlockPos::new(
                 due.at[0].floor() as i32,
                 due.at[1].floor() as i32,

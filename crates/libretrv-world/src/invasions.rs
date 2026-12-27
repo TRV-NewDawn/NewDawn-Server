@@ -173,7 +173,7 @@ impl Instance {
             invading.next = now + invading.invasion.every;
             let players = self.sim.players.values();
             let living = players.filter(|player| player.death.is_none());
-            let at: Vec<[f32; 3]> = living.map(|player| player.position.to_array()).collect();
+            let at: Vec<[f32; 3]> = living.map(|player| player.outside().to_array()).collect();
             for feet in at {
                 invading.dice = crate::worldgen::mix(invading.dice);
                 let unit = |bits: u64| (bits >> 11) as f32 / (1_u64 << 53) as f32;

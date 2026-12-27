@@ -105,7 +105,7 @@ pub fn write(
     }
     let mut stats = PackStats::default();
     let mut dirs: BTreeMap<&str, Dir<'_>> = BTreeMap::new();
-    for entry in install.iter() {
+    for entry in install.iter().filter(|entry| !install.is_offered(entry)) {
         let Some(kept) = keep(entry) else {
             stats.dropped_entries += 1;
             continue;

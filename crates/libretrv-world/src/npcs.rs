@@ -77,8 +77,8 @@ impl Draws {
 #[derive(Debug, Default)]
 pub(crate) struct Walkers {
     by_object: BTreeMap<ObjectId, Walker>,
-    /// The objects shown that do not walk.
-    standing: BTreeSet<ObjectId>,
+    /// The objects not looked at yet: each is once, when it was first shown.
+    unseen: BTreeSet<ObjectId>,
     /// The entry's creatures not yet walking, which the next tick sets walking.
     entry_due: Vec<(EntityId, [f32; 3])>,
     /// The entry's creatures, by entity.
@@ -102,12 +102,27 @@ fn floor_centre(cell: BlockPos) -> [f32; 3] {
 }
 
 impl Walkers {
-    /// The walkers of an instance whose entry's creatures `entry` walk.
-    pub(crate) fn with_entry(entry: &[(EntityId, [f32; 3])]) -> Self {
+    /// The walkers of an instance whose entry's creatures `entry` walk, `placed` its objects.
+    pub(crate) fn with_entry(
+        entry: &[(EntityId, [f32; 3])],
+        placed: impl IntoIterator<Item = ObjectId>,
+    ) -> Self {
         Self {
             entry_due: entry.to_vec(),
+            unseen: BTreeSet::from_iter(placed),
             ..Self::default()
         }
+    }
+
+    /// The object `id` was placed.
+    pub(crate) fn placed(&mut self, id: ObjectId) {
+        self.unseen.insert(id);
+    }
+
+    /// The object `id` is gone.
+    pub(crate) fn taken(&mut self, id: ObjectId) {
+        self.unseen.remove(&id);
+        self.by_object.remove(&id);
     }
 
     /// What the player of `session` is told after the spawn of `object`: where its creature stands
@@ -151,18 +166,16 @@ impl Instance {
     pub(crate) fn tick_walkers(&mut self, now: Instant) -> Vec<Outgoing> {
         let think = self.content().data.tuning().ai.wander_think;
         let mut walkers = std::mem::take(&mut self.walkers);
-        let objects = &self.objects;
-        walkers.by_object.retain(|id, _| objects.contains_key(id));
-        walkers.standing.retain(|id| objects.contains_key(id));
-        // Each object is looked at once, when it was first shown (it has an entity then).
-        for object in objects.values() {
-            let known =
-                walkers.by_object.contains_key(&object.id) || walkers.standing.contains(&object.id);
-            let Some(entity) = object.entity.filter(|_| !known) else {
+        for id in std::mem::take(&mut walkers.unseen) {
+            let Some(object) = self.objects.get(&id) else {
+                continue;
+            };
+            // It has an entity once it was shown.
+            let Some(entity) = object.entity else {
+                walkers.unseen.insert(id);
                 continue;
             };
             if !self.walks(&object.path) {
-                walkers.standing.insert(object.id);
                 continue;
             }
             let home = floor_centre(object.cell);

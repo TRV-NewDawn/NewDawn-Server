@@ -2702,6 +2702,31 @@ impl Refreshes {
     }
 }
 
+/// The clock an effect's time runs on, and so where its client finds what is left of it
+/// (`FUN_1406bc240`).
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub enum EffectClock {
+    /// The world's, from the start in field 5.
+    #[default]
+    World,
+    /// Field 12, before field 13: the real one, from the start in field 14.
+    Real,
+    /// Field 13: its holder's time in play, the seconds it has run in field 15 (`FUN_1406bcf20`).
+    Played,
+}
+
+impl EffectClock {
+    fn read(object: &Object<'_>) -> Self {
+        if boolean(object, 12, false) {
+            Self::Real
+        } else if boolean(object, 13, false) {
+            Self::Played
+        } else {
+            Self::World
+        }
+    }
+}
+
 /// The effect base, the first section of every effect component (the
 /// schema's defaults for the fields a prefab leaves out).
 #[derive(Debug, Clone, PartialEq)]
@@ -2717,6 +2742,8 @@ pub struct EffectBase {
     pub unique: bool,
     /// Field 11: refused on a holder carrying any of these tags (`FUN_1407a2200`).
     pub immunity: Vec<String>,
+    /// Fields 12 and 13: the clock its time runs on.
+    pub clock: EffectClock,
     /// Field 22: its player may end it from its icon, where its prefab holds
     /// [`REMOVABLE_COMPONENT`] (`FUN_1406bd780`).
     pub removable: bool,
@@ -2732,6 +2759,7 @@ impl EffectBase {
             player_factor: float(object, 7).unwrap_or(1.0),
             unique: boolean(object, 10, false),
             immunity: strings(object, 11),
+            clock: EffectClock::read(object),
             removable: boolean(object, 22, false),
             factor: float(object, 25).unwrap_or(1.0),
         }
@@ -5785,6 +5813,8 @@ pub(super) mod tests {
         ]);
         let mut first = base(2.5);
         first.extend([int(10, 1), strings_of(11, &["zqimmune"])]);
+        // On the real clock, whatever field 13 is.
+        first.extend([int(12, 1), int(13, 1)]);
         let snare = read(vec![
             (0x2E, body(vec![vec![real(3, -10.0)]])),
             (
@@ -5823,6 +5853,7 @@ pub(super) mod tests {
                 player_factor: 1.0,
                 unique: true,
                 immunity: vec!["zqimmune".into()],
+                clock: EffectClock::Real,
                 removable: false,
                 factor: 1.0,
             }

@@ -343,6 +343,7 @@ fn switch_reaches_joining_player() {
                     shown_name: None,
                     clock: None,
                     started: None,
+                    revamps: Vec::new(),
                 },
             )
             .unwrap();

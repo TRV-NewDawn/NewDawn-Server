@@ -1105,6 +1105,7 @@ fn compost_bobble_seeds_and_alchemy() {
         player_factor: 1.0,
         unique: false,
         immunity: Vec::new(),
+        clock: Default::default(),
         removable: false,
         factor: 1.0,
     };
@@ -1387,4 +1388,91 @@ fn compost_bobble_seeds_and_alchemy() {
     let list = known(&mut f, &tomes[16]);
     let evolving = list.contains(&badge.badge_recipe);
     assert!(evolving && list.contains(&tomes[16]), "{list:?}");
+}
+
+/// A garden that only grew while its owner built nothing is saved over the revision it came from:
+/// 25 days of claims push none of the 20 kept builds out. The next block is a revision of its own.
+#[test]
+fn growth_spends_no_revisions() {
+    use libretrv_content::tables::{Outcome, Sprout};
+    const DAY: i64 = 24 * 3_600_000;
+    let seed = |day: i64| format!("item/plantseed/zq_{day:02}");
+    let names: Vec<String> = (1..=25).map(seed).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let mut plants = seeds(&names);
+    // One more sprouts each day, into grass.
+    plants.sprouts = (1..)
+        .zip(&names)
+        .map(|(day, seed)| Sprout {
+            seed: (*seed).to_owned(),
+            seconds: 86_400 * day,
+            outcomes: vec![Outcome {
+                light: [0, 15],
+                cell: vec![8, 0, 3],
+                path: String::new(),
+                weight: 1.0,
+            }],
+        })
+        .collect();
+    let mut f = garden_fixture(plants, &Default::default(), [96, 64]);
+    let start = 1_793_793_600_000;
+    let clock = |f: &mut Fixture, ms| f.host.registry.set_wall_clock(Instant::now(), ms);
+    clock(&mut f, start);
+    let alice = f.account("Alice");
+    let _alice = f.join(1, alice, 41);
+    let held = names.iter().chain([&PLAZA_ITEM; 2]);
+    let held: Vec<_> = held
+        .map(|&item| libretrv_world::ItemStack::new(item, 1))
+        .collect();
+    let (host, store, server) = (&mut f.host, &mut f.store, Actor::server());
+    host.grant_items(store, server, "test", alice, &held, "test")
+        .unwrap();
+    f.step(1, [40.0, 0.0, 0.0]);
+    let instance = f.host.registry().instance(f.hub).unwrap();
+    let plot = instance.plots().next().unwrap().id;
+    let claim = |f: &mut Fixture| {
+        f.host.claim_plot(&mut f.store, SessionId(1), plot).unwrap();
+        let raised = Instant::now() + Duration::from_secs(30);
+        f.host.think(&mut f.store, raised);
+    };
+    let put = |f: &mut Fixture, pos, item: &str| {
+        let item = item.as_bytes().to_vec().into();
+        let (to, tool) = (None, 0);
+        let place = BuildRequest::Place {
+            pos,
+            item,
+            to,
+            tool,
+        };
+        (f.host).build(&mut f.store, SessionId(1), place, Instant::now());
+    };
+    let leave = |f: &mut Fixture| {
+        let picked = f.host.remove_cornerstone(&mut f.store, SessionId(1));
+        picked.unwrap();
+        let revisions = f.store.cornerstones().revisions(alice).unwrap();
+        let revisions: Vec<u32> = revisions.iter().map(|row| row.revision).collect();
+        let latest = f.store.cornerstones().latest(alice, 0).unwrap().unwrap();
+        (revisions, latest.fixtures)
+    };
+    claim(&mut f);
+    put(&mut f, [104, 43, 66], PLAZA_ITEM);
+    leave(&mut f);
+    claim(&mut f);
+    for (n, seed) in (0..).zip(&names) {
+        put(&mut f, [100 + 2 * (n % 5), 41, 66 + 2 * (n / 5)], seed);
+    }
+    let (kept, mut before) = leave(&mut f);
+    assert_eq!(kept.len(), 2);
+    for day in 1..=25 {
+        clock(&mut f, start + day * DAY + DAY / 2);
+        claim(&mut f);
+        let (revisions, garden) = leave(&mut f);
+        assert_eq!(revisions, kept, "day {day}");
+        assert_ne!(garden, before, "day {day}: it grew");
+        before = garden;
+    }
+    claim(&mut f);
+    put(&mut f, [106, 43, 66], PLAZA_ITEM);
+    let (revisions, _) = leave(&mut f);
+    assert_eq!(revisions, [kept[0], kept[1], kept[1] + 1]);
 }

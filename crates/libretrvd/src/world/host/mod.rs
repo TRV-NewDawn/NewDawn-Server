@@ -133,6 +133,7 @@ mod new_player;
 mod outbox;
 mod paragon;
 mod plots;
+mod pockets;
 mod prefs;
 mod progress;
 mod progression;
@@ -142,6 +143,7 @@ mod referrals;
 pub(crate) use pvp::{MatchSetup, OpenMatch, PvpRefusal};
 mod renames;
 mod rested;
+mod revamps;
 mod star_bar;
 mod starter;
 mod subclass;
@@ -360,6 +362,9 @@ pub(crate) struct Join {
     pub(crate) clock: Option<Arc<WorldClock>>,
     /// When the login began (the start of the AS session); `None` for a puppet, which logs in now.
     pub(crate) started: Option<std::time::SystemTime>,
+    /// The class revamps its client said it knows, by name
+    /// ([`crate::sessions::Session::revamps`]).
+    pub(crate) revamps: Vec<String>,
 }
 
 /// What the adventure world of a tier and the Sky Realm are made of besides their tier, seed and
@@ -1016,6 +1021,8 @@ const ATTACK_SPEED: usize = 15;
 /// A player in a world, as the host tracks it.
 struct Member {
     account: AccountId,
+    /// The class revamps in force that its client knows (`revamps`).
+    revamps: Vec<Arc<libretrv_content::revamp::Revamp>>,
     entity: EntityId,
     /// The outbox of the world connection.
     world: Lane,
@@ -2487,6 +2494,9 @@ impl WorldHost {
         let npc_purchases = self.stored_extra(store, join.account, merchants::NPC_PURCHASES_KEY);
         let titles = self.titles_at_join(store, join.account);
         self.tell_titles(join.account, &titles);
+        let revamps = self.revamps_known(&join.seat, &join.revamps);
+        let seed = seed.with_revamps_known(revamps.len() == self.registry.content().revamps.len());
+        let revamped = !revamps.is_empty();
         let events = self.registry.join(store, join.world, join.session, seed)?;
         let (follower, events) =
             libretrv_world::geode::companion::split_entry_spawn(events, join.session);
@@ -2511,6 +2521,7 @@ impl WorldHost {
             join.session,
             Member {
                 account: join.account,
+                revamps,
                 entity: join.entity,
                 world: Lane::with(join.outbox, self.relaying.lanes),
                 dropped: 0,
@@ -2605,6 +2616,9 @@ impl WorldHost {
                 moves: motion::MoveCheck::default(),
             },
         );
+        if revamped {
+            self.keep_swaps(join.session, self.swap_ins(join.session));
+        }
         // Its quest record, read and repaired at its standing now, which the entry shows.
         self.quests_at_join(store, join.session);
         self.keep_look(join.session);
@@ -3001,6 +3015,10 @@ impl WorldHost {
         }
         let named = u64::try_from(subject).ok().map(EntityId);
         let now = Instant::now();
+        // A tombstone's begin stands: the reviver runs under its counter (`crate::world::actions`).
+        if named.is_some_and(|stone| self.registry.is_tombstone(session, stone)) {
+            return;
+        }
         // A Delve Gateway's group, or its owner's Ready and Rush (`delves::gateway`).
         if named.is_some_and(|gateway| self.gateway_interaction(store, session, gateway, now)) {
             return;
@@ -4117,11 +4135,10 @@ impl WorldHost {
         self.entry.equipment(&profile, placeable)
     }
 
-    /// Where `session`'s player stands in its world, feet in blocks.
+    /// Where `session`'s player stands in its world, feet in blocks, or for one in a pocket where it
+    /// went in (`libretrv_world::pockets`).
     pub(crate) fn position_of(&self, session: SessionId) -> Option<[f32; 3]> {
-        let world = self.registry.world_of(session)?;
-        let player = self.registry.instance(world)?.player(session)?;
-        Some(player.position.to_array())
+        Some(self.registry.outside_of(session)?.to_array())
     }
 
     /// The frame `session`'s world connection sends right after its `WORLD_TRANSFER`: in a delve's
@@ -4268,6 +4285,9 @@ impl WorldHost {
             return;
         };
         let to = [position.x, position.y, position.z];
+        if !self.stays(session, position, arrived) {
+            return;
+        }
         if !self.check_move(session, to, time, arrived, excused) {
             return;
         }
@@ -4487,16 +4507,26 @@ impl WorldHost {
             return;
         }
         let relays = std::mem::take(&mut self.relays);
+        // Those from a pocket go to those in it (`libretrv_world::pockets`).
+        let pockets = self.registry.has_pockets();
+        let registry = &self.registry;
+        let inside = |from| registry.outside_of(from) != registry.place_of(from);
+        let inside: Vec<bool> = (relays.iter())
+            .map(|relay| pockets && inside(relay.from))
+            .collect();
         for (session, member) in &mut self.members {
             let world = self.registry.world_of(*session);
             let puppet = matches!(member.seat, Seat::Puppet { .. });
             // [`WorldHost::shown_to`].
             let shown = |mover| puppet || !self.hidden.contains(&mover);
-            let due = relays.iter().filter(|relay| {
-                Some(relay.world) == world && relay.from != *session && shown(relay.mover)
+            let due = relays.iter().zip(&inside).filter(|&(relay, inside)| {
+                Some(relay.world) == world
+                    && relay.from != *session
+                    && shown(relay.mover)
+                    && (!inside || registry.sees(*session, relay.from))
             });
             let parts: Vec<(Part, Delivery)> = due
-                .map(|relay| (Part::Shared(Arc::clone(&relay.frame)), relay.delivery))
+                .map(|(relay, _)| (Part::Shared(Arc::clone(&relay.frame)), relay.delivery))
                 .collect();
             if !parts.is_empty() {
                 let pushed = member.world.send_parts(parts);
@@ -4924,12 +4954,14 @@ impl WorldHost {
     /// ([`Registry::swaps`]). Each goes by its prefab key to the item that takes its bar slot, with
     /// that item's slot type ([`PlayerProfile::swaps`]). This is for a class in
     /// [`actions::ENGINE_CLASSES`] alone, every other keeping its bar. It holds none whose item the
-    /// engine cannot run, which stays off the bar until it can.
+    /// engine cannot run, which stays off the bar until it can. A revamped class's kit goes over
+    /// them ([`WorldHost::revamped`]).
     fn swap_ins(&self, session: SessionId) -> BTreeMap<String, Equippable> {
+        let revamped = self.revamped(session).into_iter();
         // A cave explorer's gems are off (`FUN_140670a60`). Officially slot 0
         // holds basic_attack, not the gem's basic_attack_fast.
         if !self.engine_class(session) || self.stripped(session).is_some() {
-            return BTreeMap::new();
+            return revamped.collect();
         }
         let abilities = &self.registry.content().abilities;
         let swaps = self.registry.swaps(session).into_iter();
@@ -4943,7 +4975,7 @@ impl WorldHost {
                 };
                 Some((swap.from, to))
             });
-        swaps.collect()
+        swaps.chain(revamped).collect()
     }
 
     /// The items `session`'s player wears ([`Registry::wear`]). First those of its bar
@@ -5358,13 +5390,13 @@ impl WorldHost {
             (member.slot_swaps, member.form) = (held, form);
         }
         let mut others = Vec::new();
-        match (changed, before, after) {
+        match (changed, &before, &after) {
             (true, Some(before), Some(after)) => {
-                let renewed = self.entry.renewed_roles(&before, &after);
+                let renewed = self.entry.renewed_roles(before, after);
                 self.renew(session, renewed);
                 let changes = self
                     .entry
-                    .changes(&before, &before_ids, &after, &self.own_ids(entity))
+                    .changes(before, &before_ids, after, &self.own_ids(entity))
                     .unwrap_or_default();
                 (own, others) = (changes.own, changes.others);
             }
@@ -5373,10 +5405,10 @@ impl WorldHost {
             (true, None, Some(after)) => {
                 self.renew(session, 0..self.entry.embedded_entities());
                 let ids = self.own_ids(entity);
-                own = self.entry.class_switch(&after, &ids).unwrap_or_default();
+                own = self.entry.class_switch(after, &ids).unwrap_or_default();
                 others = self
                     .entry
-                    .class_change_components(&after, &ids)
+                    .class_change_components(after, &ids)
                     .unwrap_or_default();
             }
             (true, _, None) => {
@@ -5384,6 +5416,7 @@ impl WorldHost {
             }
             (false, ..) => {}
         }
+        let mut granted_seen = Vec::new();
         if changed {
             let items = &self.registry.content().items;
             let deltas = |update: &InventoryUpdate| {
@@ -5397,21 +5430,32 @@ impl WorldHost {
                     .collect::<Vec<_>>()
             };
             own.extend(deltas(&granted));
-            others.extend(deltas(&granted.for_others()));
+            granted_seen = deltas(&granted.for_others());
+            others.extend(granted_seen.iter().cloned());
         }
         // libretrv-world names who sees the switch (`ClassChanged`, which the encode table sends
         // nothing for); they get its changes as their view, before its stats.
         if !others.is_empty() {
-            let update = class_switch_update(entity.0, others);
             let seen_by: Vec<SessionId> = events
                 .iter()
                 .filter(|out| matches!(out.event, WorldEvent::ClassChanged { .. }))
                 .map(|out| out.to)
                 .filter(|to| self.shown_to(entity.0, *to))
                 .collect();
-            for to in seen_by {
-                self.deliver_frame(to, vec![update.clone()], Delivery::Reliable);
-            }
+            let ids = self.own_ids(entity);
+            self.deliver_seen(entity, &seen_by, others, |host, seen| {
+                let players = &host.entry;
+                let made = match (&before, &after) {
+                    (Some(before), Some(after)) => players
+                        .changes(&seen(before), &before_ids, &seen(after), &ids)
+                        .map(|changes| changes.others),
+                    (None, Some(after)) => players.class_change_components(&seen(after), &ids),
+                    (_, None) => None,
+                };
+                let mut made = made.unwrap_or_default();
+                made.extend(granted_seen.iter().cloned());
+                made
+            });
         }
         self.keep_look(session);
         self.keep_swaps(session, swaps.unwrap_or_default());
@@ -6579,9 +6623,35 @@ impl WorldHost {
             let update = class_switch_update(entity.0, changes.own);
             self.deliver_frame(session, vec![update], Delivery::Reliable);
         }
-        if !changes.others.is_empty() {
-            let update = class_switch_update(entity.0, changes.others);
-            self.deliver_to_mates(session, &[update], Delivery::Reliable);
+        let (mates, ids) = (self.world_mates(session), self.own_ids(entity));
+        self.deliver_seen(entity, &mates, changes.others, |host, seen| {
+            let (before, after) = (seen(before), seen(after));
+            let changes = host.entry.changes(&before, before_ids, &after, &ids);
+            changes.unwrap_or_default().others
+        });
+    }
+
+    /// Sends `mates` the changes `others` of `entity`'s player as they see it. Those whose clients
+    /// lack a revamp see another player ([`WorldHost::seen_by`]): for them `again` makes the
+    /// changes from the profiles its argument gives it.
+    fn deliver_seen(
+        &mut self,
+        entity: EntityId,
+        mates: &[SessionId],
+        others: Vec<(u64, Vec<u8>)>,
+        again: impl Fn(&Self, &dyn Fn(&PlayerProfile) -> PlayerProfile) -> Vec<(u64, Vec<u8>)>,
+    ) {
+        let update = |others: Vec<(u64, Vec<u8>)>| {
+            (!others.is_empty()).then(|| class_switch_update(entity.0, others))
+        };
+        let mut made = BTreeMap::from([(0, update(others))]);
+        for &mate in mates {
+            let update = made.entry(self.lacks(mate)).or_insert_with(|| {
+                update(again(self, &|profile| self.seen_by(mate, profile.clone())))
+            });
+            if let Some(update) = update.clone() {
+                self.deliver_frame(mate, vec![update], Delivery::Reliable);
+            }
         }
     }
 
@@ -8113,7 +8183,8 @@ impl WorldHost {
         self.send_trade_ends();
         let mut direct = Vec::new();
         // Each player's arrival, built once for all it goes to.
-        let mut arrivals: HashMap<EntityId, Option<RawMessage>> = HashMap::new();
+        // By player, and by what its viewer lacks (`revamps`).
+        let mut arrivals: HashMap<(EntityId, u64), Option<RawMessage>> = HashMap::new();
         let mut fuel: BTreeMap<(SessionId, u64), BTreeMap<u32, protocol::FuelEntry>> =
             BTreeMap::new();
         // When each holder's pools were last written, which its pickers follow at.
@@ -8151,10 +8222,15 @@ impl WorldHost {
                 looks.insert(player.0, change);
             }
         }
+        let pockets = self.registry.has_pockets();
         for Outgoing { to, event } in events {
             if let Some(about) = event_subject(&event)
-                && !self.shown_to(about, to)
+                && self.hidden_from(about, to)
             {
+                continue;
+            }
+            // What happens in a pocket goes to those in it (`libretrv_world::pockets`).
+            if pockets && !self.registry.tells(to, &event) {
                 continue;
             }
             self.count(to, &event);
@@ -8229,12 +8305,13 @@ impl WorldHost {
                 // The others present, for a newcomer: built off the world's thread, before it is
                 // sent anything else (`Direct`).
                 if Some(to) == newcomer {
-                    let arrival = self.arrival_of(view).map(Box::new);
+                    let arrival = self.arrival_of(view, to).map(Box::new);
                     direct.extend(arrival.map(Direct::Arrival));
                     continue;
                 }
-                let arrival = arrivals.entry(view.entity).or_insert_with(|| {
-                    let arrival = self.arrival_of(view)?;
+                let seen = (view.entity, self.lacks(to));
+                let arrival = arrivals.entry(seen).or_insert_with(|| {
+                    let arrival = self.arrival_of(view, to)?;
                     arrival.build()
                 });
                 if let Some(arrival) = arrival.clone() {
@@ -8455,9 +8532,17 @@ impl WorldHost {
     }
 
     /// Whether the player of `to` is told of the player entity `about`: always, unless `about` is
-    /// a hidden puppet's, which only puppets are told of.
+    /// a hidden puppet's or in a pocket `to` isn't in (`libretrv_world::pockets`).
     fn shown_to(&self, about: u64, to: SessionId) -> bool {
-        !self.hidden.contains(&about) || self.is_puppet(to)
+        let seen = |other: &SessionId| *other == to || self.registry.sees(to, *other);
+        !self.hidden_from(about, to)
+            && (!self.registry.has_pockets()
+                || self.by_entity.get(&EntityId(about)).is_none_or(seen))
+    }
+
+    /// Whether `about` is a hidden puppet's, which only puppets are told of, and `to` is none.
+    fn hidden_from(&self, about: u64, to: SessionId) -> bool {
+        self.hidden.contains(&about) && !self.is_puppet(to)
     }
 
     /// Whether `session` is a puppet's.

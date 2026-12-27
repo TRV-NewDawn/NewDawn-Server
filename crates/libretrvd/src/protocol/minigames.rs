@@ -45,6 +45,9 @@ pub const RESPAWN_KIND: &str = "respawn_minigame";
 /// spawn; the lobby's rows hold the default 10).
 pub const GAME_TEAM: i64 = 11;
 
+/// The first team id of a player on a team of its own.
+pub const LONE_TEAMS: i64 = 100;
+
 /// The team's colour, `0xRRGGBBAA` (grey).
 pub const TEAM_COLOUR: u32 = 0x8080_80FF;
 
@@ -150,19 +153,22 @@ pub fn game_state(service: u64, state: State) -> Result<RawMessage, BuildError> 
 }
 
 /// The scoreboard service `id` of the challenge `key`, of the type `kind` ([`COIN_BOARD`],
-/// [`PVP_BOARD`]), no player in it yet (f8 1, f9 and f11 0, f10 the key; the others at
-/// their defaults).
+/// [`PVP_BOARD`]), no player in it yet (f8 the type, f10 the key; a coin game's f9 and f11 0; the
+/// others at their defaults).
 pub fn scoreboard_service(id: u64, key: &str, kind: i64) -> Result<ServiceEntity, BuildError> {
     let mut body = Body::new(SCOREBOARD_COMPONENT)?;
     body.set(8, Val::Int(kind))?
-        .set(9, Val::Int(0))?
-        .set(10, Val::Str(key.to_owned()))?
-        .set(11, Val::Int(0))?;
+        .set(10, Val::Str(key.to_owned()))?;
+    // f9 and f11 are the personal score's, which a match would show over its teams' scores: their
+    // default, -1, shows none.
+    if kind == COIN_BOARD {
+        body.set(9, Val::Int(0))?.set(11, Val::Int(0))?;
+    }
     Ok(service(id, SCOREBOARD_SERVICE, &body))
 }
 
 /// The `pvpteams` body of the teams `teams`, as a coin game's one, [`COIN_TEAMS`] (f1
-/// 1, grey; its 3-letter name is not shown and left empty here).
+/// 1, but 2 from [`LONE_TEAMS`] on; its 3-letter name is not shown and left empty here).
 pub fn teams_body(teams: &[Team]) -> Result<Vec<u8>, BuildError> {
     Ok(teams_of(teams)?.encode())
 }
@@ -172,7 +178,9 @@ fn teams_of(teams: &[Team]) -> Result<Body, BuildError> {
         Val::Obj(
             Obj::new()
                 .with(0, Val::I64(team.id))
-                .with(1, Val::Int(1))
+                // 2: each player for itself, of whose teams the client shows its own and the best
+                // other (103-475 `0x14029e490`).
+                .with(1, Val::Int(if team.id >= LONE_TEAMS { 2 } else { 1 }))
                 .with(2, Val::Color(team.colour)),
         )
     };
@@ -318,7 +326,8 @@ impl Board {
             delta.insert_entry(0, id.cast_unsigned(), Val::Obj(team))?;
         }
         for (id, score) in self.team_scores {
-            let team = Obj::new().with(1, Val::I64(score));
+            // An int: the client skips a 64-bit number there (103-475 `0x140951fa0`).
+            let team = Obj::new().with(1, Val::Int(score));
             delta.patch_entry(0, id.cast_unsigned(), Val::Obj(team))?;
         }
         match self.timer {
@@ -536,6 +545,12 @@ mod tests {
         assert!(board.update(46).unwrap().is_some());
         let end = Board::default().timer(None).over(GAME_TEAM);
         assert!(end.update(46).unwrap().is_some());
+        // The score as the schema has it.
+        let scored = Board::default().team_score(GAME_TEAM, 6).update(46);
+        let scored = scored.unwrap().unwrap();
+        let run = scored.field(1).and_then(|field| field.value.as_bytes());
+        let update = libretrv_entity::UpdateView::parse(run.unwrap()).unwrap();
+        assert_eq!(update.component(SCOREBOARD_COMPONENT).unwrap().notes(), []);
         // SetDyingVFX's false and true as the official server writes them: `02
         // 00`, `02 02`.
         let vfx = |on| net_event::encode_params(&[Param::Uint(if on { 2 } else { 0 })]);

@@ -9,10 +9,12 @@ mod support;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use libretrv_admin::results::{AuditEntry, CornerstoneImported, WorldProtectionReport};
+use libretrv_admin::results::{
+    AuditEntry, CornerstoneImported, CornerstonePockets, WorldProtectionReport,
+};
 use libretrv_admin::{
-    AccountRef, AdminError, AuditTailParams, CornerstoneImportParams, DisplayName, Request,
-    WorldName, WorldProtectionParams, WorldRef,
+    AccountRef, AdminError, AuditTailParams, CornerstoneImportParams, CornerstonePocketParams,
+    DisplayName, PocketAction, Request, WorldName, WorldProtectionParams, WorldRef,
 };
 use libretrv_codec::generated::exe_103_457 as wire;
 use libretrv_codec::{Blob, Message, RawMessage};
@@ -118,6 +120,11 @@ async fn hub() -> Harness {
 
 /// [`hub`] with its store prepared by `prepare`.
 async fn hub_with(prepare: Option<Prepare>) -> Harness {
+    streaming_hub(prepare, None).await
+}
+
+/// [`hub_with`], its map streamed as `map_stream` says.
+async fn streaming_hub(prepare: Option<Prepare>, map_stream: Option<MapStreamSettings>) -> Harness {
     let dir = tempfile::tempdir().unwrap();
     let path = dir.path().join("entry.jsonl");
     let columns = [
@@ -134,6 +141,7 @@ async fn hub_with(prepare: Option<Prepare>) -> Harness {
     Harness::start_with(Options {
         content: Some(support::entry::built(&path)),
         map_beyond: Some(MapBeyond::Captured),
+        map_stream,
         prepare,
         ..Options::default()
     })
@@ -382,6 +390,20 @@ fn builder_with_slots(store: &mut Store) {
     let meta = ProfileMeta {
         active_class_id: None,
         extra: Some(extra),
+    };
+    store
+        .profile()
+        .upsert_profile_meta_local(account, &meta)
+        .unwrap();
+}
+
+/// [`builder_with_a_build`], with [`SLOT_1`] saved in its fifth slot, which is selected.
+fn builder_with_the_fifth(store: &mut Store) {
+    let account = builder_with_a_build(store);
+    save_glass(store, account, 4, &[SLOT_1]);
+    let meta = ProfileMeta {
+        active_class_id: None,
+        extra: Some(json!({ "cornerstone": { "slot": 4 } })),
     };
     store
         .profile()
@@ -749,6 +771,45 @@ async fn newcomer_sees_cornerstone() {
     assert_eq!((held.get(0, 1), held.get(0, 2)), (None, None), "owner only");
 }
 
+/// A client that says nothing of the fifth slot is told of four with the fifth selected: the first
+/// is, and its claim raises that one's build.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn fifth_slot_unknown_to_client() {
+    let harness = hub_with(Some(Box::new(builder_with_the_fifth))).await;
+    let mut builder = enter(&harness, BUILDER, "builder@example.invalid", 71).await;
+    let blob = builder.loaded.field(2).unwrap().value.as_bytes().unwrap();
+    let own = EntityView::parse(blob).unwrap();
+    let held = own.component(protocol::CORNERSTONES_COMPONENT).unwrap();
+    let Some(Val::Map(slots)) = held.get(0, 1) else {
+        panic!("no slots");
+    };
+    let slots: Vec<u64> = slots.iter().map(|(slot, _)| *slot).collect();
+    assert_eq!(slots, [0, 1, 2, 3]);
+    assert_eq!(held.get(0, 2), Some(Val::Int(0)));
+    assert_eq!(held.get(0, 3), Some(Val::List(vec![Val::Int(1); 4])));
+
+    let plots = entered(&mut builder).await;
+    move_to(&mut builder, NEAR[0], 1.0).await;
+    let actor = builder.entity;
+    builder.world.send(&claim(actor, plots[0], 1)).await;
+    let [x, z] = LOTS[0].origin;
+    let cells = next_change(&mut builder.mapdata).await;
+    let cells: Vec<[i32; 3]> = cells.into_iter().map(|(at, _)| at).collect();
+    assert_eq!(cells, [[x + 5, LOTS[0].floor, z + 10]]);
+
+    // It can neither name nor choose the fifth: only the choice is answered, with what is kept.
+    let event = |name, params: &[Param]| client_event(actor, name, params, None);
+    let den = Param::Text(b"Zq Den".to_vec().into());
+    let rename = event("SetCornerstoneName", &[Param::Int(4), den]);
+    builder.world.send(&rename).await;
+    let choose = event("SetCurrentSlot", &[Param::Uint(4)]);
+    builder.world.send(&choose).await;
+    let run = answer(&mut builder.world, actor).await;
+    let held = held_of(&run);
+    assert_eq!(held.get(0, 2), Some(Val::Int(0)));
+    assert!(held.patch(0, 1).is_none());
+}
+
 /// The cells of the next `MAPDATA_BLOCK_CHANGE` on `mapdata`, each with its kind.
 async fn next_change(mapdata: &mut Client) -> Vec<([i32; 3], u16)> {
     let message = mapdata.expect(wire::MapdataBlockChange::TYPE_ID).await;
@@ -1036,4 +1097,94 @@ async fn imported_hut_rises_on_claim() {
         audit[0].note.as_deref(),
         Some("slot 1, revision 3; from hut.jsonl")
     );
+}
+
+/// `cornerstone.pocket` over the admin's socket and the player's two connections: its second slot
+/// stands, it is taken there with the lot's column and its plot, and back.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn pocket_command_takes_there_and_back() {
+    let prepare: Prepare = Box::new(builder_with_two_slots);
+    let harness = streaming_hub(Some(prepare), Some(MapStreamSettings::default())).await;
+    let mut builder = enter(&harness, BUILDER, "builder@example.invalid", 72).await;
+    let plots = entered(&mut builder).await;
+    move_to(&mut builder, NEAR[0], 1.0).await;
+    let actor = builder.entity;
+    builder.world.send(&claim(actor, plots[0], 1)).await;
+    // Its build rises, among the columns streamed.
+    while builder.mapdata.next().await.type_id != wire::MapdataBlockChange::TYPE_ID {}
+    let mut admin = harness.admin().await;
+    let pocket = |action, slot| {
+        Request::CornerstonePocket(CornerstonePocketParams {
+            account: AccountRef::Name(DisplayName::new("Builder").unwrap()),
+            action,
+            slot,
+            of: None,
+        })
+    };
+    let enter = pocket(PocketAction::Enter, Some(1));
+    let stands: CornerstonePockets = admin.call_as(&enter).await.unwrap();
+    assert_eq!((stands.home, &stands.pockets[..]), (Some(0), &[1][..]));
+
+    let there = teleported(&mut builder.world, actor).await;
+    assert!(there[0] > 2_048.0 && there[2] > 2_048.0, "{there:?}");
+    let shown = loop {
+        let message = builder.world.next().await;
+        if let Some(shown) = reading::parse_object_spawn(&message)
+            && shown.asset_path.as_deref() == Some(protocol::PLOT_PREFAB)
+        {
+            break shown;
+        }
+    };
+    assert_eq!(shown.position, Some(there));
+    let [x, z] = [there[0], there[2]].map(|v| (v / 16.0).floor() as i32 * 16);
+    let lot = loop {
+        // Blocks of the home may still rise between.
+        let message = builder.mapdata.next().await;
+        if let Ok(column) = wire::WorldMapData::from_raw(&message)
+            && (column.x, column.z) == (Some(x), Some(z))
+        {
+            break column.column;
+        }
+    };
+    let lot = KiwiColumn::decode(&kiwi::inflate_column(&lot).unwrap()).unwrap();
+    // [`SLOT_1`] as on the home, which faces 1.
+    let floor = there[1] as usize;
+    let kind = |x, y, z| lot.cell(x, y, z).map_or(0, |cell| cell.kind);
+    assert_ne!(kind(3, floor + 1, 7), 0);
+    assert_eq!((kind(5, floor, 10), kind(3, floor + 2, 7)), (0, 0));
+
+    let leave = pocket(PocketAction::Leave, None);
+    let stands: CornerstonePockets = admin.call_as(&leave).await.unwrap();
+    assert_eq!(stands.pockets, [1]);
+    assert_eq!(teleported(&mut builder.world, actor).await, NEAR[0]);
+    let tail = AuditTailParams {
+        n: 2,
+        action_prefix: Some("cornerstone.pocket".to_owned()),
+    };
+    let audit: Vec<AuditEntry> = admin.call_as(&Request::AuditTail(tail)).await.unwrap();
+    assert_eq!(audit.len(), 2);
+
+    // Its line breaks: both slots are its own again, the pocket gone.
+    drop(builder);
+    harness.wait_for_sessions(0).await;
+    let show = pocket(PocketAction::Show, None);
+    let stands: CornerstonePockets = admin.call_as(&show).await.unwrap();
+    assert_eq!((stands.home, stands.pockets.len()), (None, 0));
+}
+
+/// Where the next `TeleportTo` of `entity` leads.
+async fn teleported(conn: &mut Client, entity: u64) -> [f32; 3] {
+    loop {
+        let message = conn.next().await;
+        let Ok(event) = wire::WorldNetEvent::from_raw(&message) else {
+            continue;
+        };
+        if event.entity_id == entity && event.event_name == net_event::TELEPORT_TO {
+            let params = net_event::parse_params(&event.params.bytes).unwrap();
+            let Param::Vec3f(to) = params[0] else {
+                panic!("no place: {params:?}");
+            };
+            return to;
+        }
+    }
 }

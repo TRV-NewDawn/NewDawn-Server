@@ -6,7 +6,7 @@ use std::f32::consts::FRAC_PI_2;
 
 use libretrv_codec::RawMessage;
 use libretrv_entity::{Body, BuildError, Delta, Obj, UpdateBuilder, Val, wires};
-use libretrv_world::{CornerstoneSettings, PlotSpec, PlotState, SLOTS};
+use libretrv_world::{CornerstoneSettings, PlotSpec, PlotState, slots_known};
 
 use super::entities::{entity_update, object_spawn, transform};
 use super::events::net_event_message;
@@ -238,8 +238,10 @@ pub struct HeldCornerstones {
     pub placed: Vec<(u64, PlotSpec, bool)>,
     /// Its slots' names, by slot; a slot without one shows the client's default name.
     pub names: BTreeMap<u8, String>,
-    /// Its selected slot and its damage setting.
+    /// Its selected slot, one its client knows, and its damage setting.
     pub settings: CornerstoneSettings,
+    /// Whether its client knows portals, and so every slot ([`slots_known`]).
+    pub portals: bool,
 }
 
 /// The name key of a slot its player has not named (every slot of the new-account
@@ -248,8 +250,8 @@ pub const DEFAULT_SLOT_NAME: &str = "$Default_Cornerstone_Name";
 
 /// The player's 0x96 whole, as its entity carries it at entry. f0 is the `CornerstoneInfo` of
 /// each cornerstone in `held` standing in its world. Then, owner-only (the schema's flag), come
-/// its [`SLOTS`] slots, each `{0: slot, 5: its name or [`DEFAULT_SLOT_NAME`]}` (the new-account
-/// capture). Then the selected one and all enabled (officially a new account has slot 0 alone,
+/// the slots its client knows, each `{0: slot, 5: its name or [`DEFAULT_SLOT_NAME`]}` (the
+/// new-account capture). Then the selected one and all enabled (officially a new account has slot 0 alone,
 /// and trvd sells no slot unlock). Then its damage setting (the slots' form).
 pub fn cornerstones_body(
     owner: u64,
@@ -260,7 +262,8 @@ pub fn cornerstones_body(
         let info = placed_info(plot, spec, (owner, name), damageable);
         (plot, Val::Obj(info))
     });
-    let slots = (0..SLOTS as u8).map(|slot| {
+    let known = slots_known(held.portals);
+    let slots = (0..known as u8).map(|slot| {
         let storage = slot_storage(slot, held.names.get(&slot).map(String::as_str));
         (u64::from(slot), Val::Obj(storage))
     });
@@ -268,7 +271,7 @@ pub fn cornerstones_body(
     body.set(0, Val::Map(placed.collect()))?
         .set(1, Val::Map(slots.collect()))?
         .set(2, Val::Int(i64::from(held.settings.slot)))?
-        .set(3, Val::List(vec![Val::Int(1); SLOTS]))?
+        .set(3, Val::List(vec![Val::Int(1); known]))?
         .set(4, Val::Bool(true))?
         .set(5, Val::Bool(held.settings.damageable))?;
     Ok(body)
@@ -323,10 +326,10 @@ pub enum SlotAnswer<'a> {
 }
 
 /// `WORLD_ENTITY_UPDATE` of the player `owner`'s 0x96 with `answer`, to it alone (the fields are
-/// owner-only): a slot's name, the selected slot or the damage setting. Which fields the answers
-/// set is a guess.
+/// owner-only), whose client knows `known` slots: a slot's name, the selected slot or the damage
+/// setting. Which fields the answers set is a guess.
 #[must_use]
-pub fn slot_answer(owner: u64, answer: SlotAnswer<'_>) -> RawMessage {
+pub fn slot_answer(owner: u64, answer: SlotAnswer<'_>, known: usize) -> RawMessage {
     let mut held = Delta::new(CORNERSTONES_COMPONENT).expect(IN_SCHEMA);
     match answer {
         SlotAnswer::Named(slot, Some(name)) => held.patch_entry(
@@ -344,9 +347,47 @@ pub fn slot_answer(owner: u64, answer: SlotAnswer<'_>) -> RawMessage {
     }
     .expect(IN_SCHEMA);
     if let SlotAnswer::Named(..) = answer {
-        held.map_count(1, SLOTS as u64).expect(IN_SCHEMA);
+        held.map_count(1, known as u64).expect(IN_SCHEMA);
     }
     let mut run = UpdateBuilder::new();
     run.push_delta(&held);
     entity_update(owner, &[run.bytes()])
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Five slots to a client that knows portals, the original's four to any other.
+    #[test]
+    fn slots_by_client() {
+        for (portals, known) in [(false, 4), (true, 5)] {
+            let held = HeldCornerstones {
+                names: BTreeMap::from([(4, "Zq".to_owned())]),
+                portals,
+                ..HeldCornerstones::default()
+            };
+            let mut body = UpdateBuilder::new();
+            body.push(&cornerstones_body(7, "Zq", &held).unwrap());
+            let bytes = body.bytes();
+            let entity = libretrv_entity::UpdateView::parse(&bytes).unwrap();
+            let shown = entity.component(CORNERSTONES_COMPONENT).unwrap();
+            let Some(Val::Map(slots)) = shown.get(0, 1) else {
+                panic!("no slots");
+            };
+            assert_eq!(slots.len(), known);
+            let enabled = Val::List(vec![Val::Int(1); known]);
+            assert_eq!(shown.get(0, 3), Some(enabled));
+
+            let answer = slot_answer(7, SlotAnswer::Named(1, None), known);
+            let run = answer.field(1).unwrap().value.as_bytes().unwrap();
+            let entity = libretrv_entity::UpdateView::parse(run).unwrap();
+            let shown = entity.component(CORNERSTONES_COMPONENT).unwrap();
+            assert_eq!(shown.patch(0, 1).unwrap().count, known as u64);
+        }
+        assert_eq!(
+            usize::from(libretrv_admin::CORNERSTONE_SLOTS),
+            libretrv_world::SLOTS
+        );
+    }
 }

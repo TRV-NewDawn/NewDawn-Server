@@ -25,6 +25,7 @@ use crate::inventory::QuickSlotMode;
 use crate::mobs::leap::{CHARGE_LABEL, NO_JUMP};
 use crate::motion::{FALL_LIMIT, PLAYER_BOUNDS, PLAYER_GRAVITY, Terrain, body_box, sweep};
 use crate::registry::Registry;
+use crate::revamps::NinjaKit;
 use crate::stats::{COOLDOWN_SPEED, Source, StatChange};
 
 /// The generator of a player's predicted shots: the exe's TinyMT64 ([`crate::tinymt`]), seeded
@@ -882,6 +883,8 @@ pub(crate) enum Handed {
         from: [f32; 3],
         /// Where it lands.
         to: [f32; 3],
+        /// How long it was held first.
+        held: Duration,
     },
     /// A leap's slam at its player's position (`Sim::leap_slam`).
     Slam {
@@ -1024,6 +1027,8 @@ struct Asked {
     multishot: Option<Volley>,
     /// Whether the owner or an effect it holds is tagged [`Animated::NO_DODGE`].
     no_dodge: bool,
+    /// Whether the owner's class has a weapon bound ([`crate::instance::Sim::armed`]).
+    armed: bool,
     /// The owner's cave module tools by path, each with what its suit's upgrades and its held
     /// module modifiers add to its 0x382 ([`crate::geode::tools::asked`]): each runs whatever its
     /// readiness. Empty outside a cave.
@@ -1057,6 +1062,8 @@ struct Scene<'a> {
     owner: SessionId,
     sessions: &'a [SessionId],
     abilities: &'a AbilityUses,
+    /// The kit of the ninja's revamp, whose dash is charged ([`crate::revamps::neonninja`]).
+    ninja: Option<&'a NinjaKit>,
     /// The conveyance forms, whose throws draw nothing and whose uses end at each throw.
     forms: &'a ConveyanceForms,
     /// What the instance asked before the owner was borrowed.
@@ -1081,6 +1088,7 @@ impl<'a> Scene<'a> {
             owner,
             sessions,
             abilities: &content.abilities,
+            ninja: content.ninja.as_ref(),
             forms: &content.forms,
             asked,
             now,
@@ -1622,10 +1630,15 @@ impl Player {
             UseKind::Thrower(throw) => self
                 .energy(now)
                 .may_begin(throw_cost(ability, throw), EnergyRule::AboveZero),
+            // Never without a weapon (`FUN_14075b4d0`). The others' copies would refuse such a
+            // begin: their player stands still, then is where its own client flew it.
             UseKind::Dash(Dash { cost, .. })
             | UseKind::Rush(Rush { cost, .. })
-            | UseKind::Leap(LeapUse { cost, .. })
-            | UseKind::Blink(Blink { cost, .. }) => self
+            | UseKind::Leap(LeapUse { cost, .. }) => {
+                let energy = self.energy(now);
+                scene.asked.armed && energy.may_begin(*cost as f32, EnergyRule::AboveZero)
+            }
+            UseKind::Blink(Blink { cost, .. }) => self
                 .energy(now)
                 .may_begin(*cost as f32, EnergyRule::AboveZero),
             UseKind::Melee(melee) => self
@@ -1841,7 +1854,10 @@ impl Player {
             UseKind::Dash(dash) => {
                 let slow = crate::mobs::sheet::slow(dash.slow, CHARGE_LABEL, CHARGE_FLAGS);
                 self.set_cast(scene, begin.item, vec![slow]);
-                self.start_cooldown(scene, path, dash.cooldown, ("", ""), 1);
+                // A charged one's at its release ([`Player::dash`]).
+                if !scene.ninja.is_some_and(|kit| kit.is_technique(path)) {
+                    self.start_cooldown(scene, path, dash.cooldown, ("", ""), 1);
+                }
                 RunningKind::Dash { target: None }
             }
             // So too a charge's, whose jump at its end pays (`FUN_14075cd50`).
@@ -2151,7 +2167,7 @@ impl Player {
         let leaps = matches!(running.kind, RunningKind::Leap { .. });
         // A leap's is heard after its slam (`Player::leap`, `Instance::leap_flight`).
         let heard = running.heard.take_if(|_| !leaps);
-        let (item, path) = (running.item, running.path.clone());
+        let (item, path, began) = (running.item, running.path.clone(), running.start);
         let off = running.kind == (RunningKind::SelfCast { off: true });
         let now = scene.now;
         let swing_out = until
@@ -2175,9 +2191,6 @@ impl Player {
             | RunningKind::Swings => (None, None),
         };
         trace!(session = %scene.owner, "an ability ended");
-        scene.tell_others(&WorldEvent::InteractionEnded {
-            player: self.entity,
-        });
         self.heard_end(scene, heard);
         // A summon the engine runs releases at its end (RELEASE_AT_END).
         if leaps {
@@ -2188,9 +2201,15 @@ impl Player {
                 .handed
                 .push(Handed::Release(Release { owner, path, aim }));
         } else if let Some(target) = dash {
-            self.dash(scene, &path, target);
+            let held = now.saturating_duration_since(began);
+            self.dash(scene, (&path, held), target);
             self.jump(scene, &path, target);
         }
+        // Told once the end has run (`FUN_1408cda80`): the others' copies of a leap set off at it,
+        // with the velocity they hold by then (`FUN_14075a930`).
+        scene.tell_others(&WorldEvent::InteractionEnded {
+            player: self.entity,
+        });
         // Its cast modifiers go, and a throw's slow its throw left (the exe's end throws,
         // `FUN_1407a9b20`), but a melee's swing-out's.
         if swing_out.is_some() {
@@ -2237,8 +2256,8 @@ impl Player {
     /// A teleport's move at its end to `target`, its last `SetPositionTarget`'s
     /// (`FUN_14075a930`): farther than [`NO_JUMP`] and paid by its f5, the player
     /// lands [`DASH_SHORT`] short of it and hits on its way once it is released
-    /// (`Instance::hand_off`).
-    fn dash(&mut self, scene: &mut Scene<'_>, path: &str, target: [f32; 3]) {
+    /// (`Instance::hand_off`). It was held for `held`, and a charged one's cooldown starts now.
+    fn dash(&mut self, scene: &mut Scene<'_>, (path, held): (&str, Duration), target: [f32; 3]) {
         let abilities = scene.abilities;
         let Some(UseKind::Dash(dash)) = abilities.get(path).map(|use_| &use_.kind) else {
             return;
@@ -2250,6 +2269,9 @@ impl Player {
         if length <= NO_JUMP || !self.spend(scene, cost, EnergyRule::AboveZero) {
             return;
         }
+        if scene.ninja.is_some_and(|kit| kit.is_technique(path)) {
+            self.start_cooldown(scene, path, dash.cooldown, ("", ""), 1);
+        }
         let to = [0, 1, 2].map(|k| target[k] - way[k] / length * DASH_SHORT);
         let (owner, path) = (self.entity, path.to_owned());
         scene.handed.push(Handed::Dash {
@@ -2257,6 +2279,7 @@ impl Player {
             path,
             from,
             to,
+            held,
         });
     }
 
@@ -3117,6 +3140,7 @@ impl Instance {
             breath: None,
             multishot: None,
             no_dodge: self.sim.holds_tag(holder, Animated::NO_DODGE),
+            armed: self.sim.armed(holder),
             tools: crate::geode::tools::asked(self, holder),
         }
     }
@@ -3307,9 +3331,15 @@ impl Instance {
                     path,
                     from,
                     to,
+                    held,
                 } => {
                     self.land(owner, to);
-                    events.extend(self.dash(owner, &path, (from, to), now));
+                    let (told, hit) = self.dash(owner, &path, (from, to), now);
+                    events.extend(told);
+                    let kit = self.content().ninja.as_ref();
+                    if kit.is_some_and(|kit| kit.is_technique(&path)) {
+                        events.extend(self.sim.release_technique(owner, held, &hit, now));
+                    }
                 }
                 Handed::Slam { owner, path } => {
                     let (sim, blocks) = self.sim_and_blocks();
@@ -3386,11 +3416,14 @@ impl Instance {
     }
 
     /// Records `owner` at `to` with no word to its client, whose own move took it there; not past
-    /// the world's bounds, as a move (`Instance::move_player`).
-    fn land(&mut self, owner: EntityId, to: [f32; 3]) {
+    /// the world's bounds nor into another space, as a move (`Instance::move_player`).
+    pub(crate) fn land(&mut self, owner: EntityId, to: [f32; 3]) {
         let landed = Position::new(to[0], to[1], to[2]);
         let config = self.config();
-        if landed.is_near(&config.bounds, config.movement_margin) {
+        let space = self.sim.space_at(to);
+        let from = self.sim.player_of(owner).map(|(_, player)| player.position);
+        let stays = from.is_some_and(|from| self.sim.space_at(from.to_array()) == space);
+        if stays && landed.is_near(&config.bounds, config.movement_margin) {
             let mut players = self.sim.players.values_mut();
             if let Some(player) = players.find(|player| player.entity == owner) {
                 player.position = landed;

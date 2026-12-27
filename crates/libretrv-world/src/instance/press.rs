@@ -80,7 +80,7 @@ impl Instance {
             self.transient.set(pos, Cell { data: word, ..cell });
         }
         debug!(%world, kind = cell.kind, "a block pressed");
-        Some(self.to_all(&WorldEvent::BlocksChanged(vec![change(self)])))
+        Some(self.tell_cells(vec![change(self)], None))
     }
 }
 

@@ -11,6 +11,7 @@ use crate::cornerstone::{PlacedCornerstone, Plot, PlotSpec, PlotState, Plots};
 use crate::error::{CornerstoneRejection, RejectReason};
 use crate::events::EntityId;
 use crate::geom::BlockPos;
+use crate::pockets::{Corner, Space};
 
 /// The damage type the client asks a column's policy with for a placement, and whose hits skip
 /// the policy (`FUN_1408cd210`; `FUN_14052ac50` gate 4).
@@ -55,6 +56,16 @@ pub(crate) struct Rules<'a> {
     pub(crate) club: Option<ClubAccess<'a>>,
     /// For an adventure world, its ground, whose file may make zones unmodifiable.
     pub(crate) ground: Option<&'a crate::AdventureGround>,
+    /// The hidden corner, where the pockets' builds alone take changes ([`crate::pockets`]).
+    pub(crate) corner: Option<Corner>,
+}
+
+impl Rules<'_> {
+    /// Whether `pos` lies in the hidden corner.
+    fn is_hidden(&self, pos: BlockPos) -> bool {
+        let corner = self.corner;
+        corner.is_some_and(|corner| corner.space_of(pos.x, pos.z) != Space::World)
+    }
 }
 
 /// A club's world's building rights: the club, trvd's one club book, which holds its ranks'
@@ -149,6 +160,9 @@ pub(crate) fn authorize_block(
     if !pos.is_in(rules.bounds) {
         return Err(RejectReason::OutOfBounds);
     }
+    if rules.is_hidden(pos) {
+        return authorize_pocket(rules, editor, pos, cause);
+    }
     if let Some(area) = rules.areas.iter().find(|area| pos.is_in(&area.bounds)) {
         return Err(RejectReason::Protected(area.id));
     }
@@ -181,14 +195,35 @@ pub(crate) fn authorize_block(
     Ok(BlockPermit { pos, target })
 }
 
+/// [`authorize_block`] in the hidden corner: in a pocket's band its owner alone, as on its plot, a
+/// hit of type 31 too; everywhere else nobody, so that nothing there is ever the world's own edit.
+fn authorize_pocket(
+    rules: &Rules<'_>,
+    editor: AccountId,
+    pos: BlockPos,
+    cause: EditCause,
+) -> Result<BlockPermit, RejectReason> {
+    let plot = rules.plots.at(pos).ok_or(RejectReason::OutOfBounds)?;
+    let own = |cornerstone: &PlacedCornerstone| cornerstone.owner() == editor;
+    let standing = plot.cornerstone.as_deref();
+    let mine = standing.is_some_and(|build| own(build) && build.holds(pos));
+    if !mine || !plot_allows(plot, own, pos, cause) {
+        return Err(RejectReason::Lot(plot.id));
+    }
+    Ok(BlockPermit {
+        pos,
+        target: EditTarget::Cornerstone(editor),
+    })
+}
+
 /// Checks that an admin stamp may change the block at `pos`: the bounds and areas of
-/// [`authorize_block`], and every plot's column refused, so the permit always aims at the world's
-/// own edits.
+/// [`authorize_block`], and the hidden corner and every plot's column refused, so the permit always
+/// aims at the world's own edits.
 pub(crate) fn authorize_stamp(
     rules: &Rules<'_>,
     pos: BlockPos,
 ) -> Result<BlockPermit, RejectReason> {
-    if !pos.is_in(rules.bounds) {
+    if !pos.is_in(rules.bounds) || rules.is_hidden(pos) {
         return Err(RejectReason::OutOfBounds);
     }
     if let Some(area) = rules.areas.iter().find(|area| pos.is_in(&area.bounds)) {
@@ -251,6 +286,25 @@ impl PlotPermit {
     }
 }
 
+/// The permit of `owner`, whose player is `entity`, for the lot of a pocket of its own at `lot`,
+/// shown as `plot` ([`crate::pockets`]): its place is the world's to give. `None` off the `i32`
+/// range.
+pub(crate) fn pocket_permit(
+    owner: AccountId,
+    entity: EntityId,
+    plot: EntityId,
+    lot: PlotSpec,
+) -> Option<PlotPermit> {
+    let band = lot.band()?;
+    Some(PlotPermit {
+        owner,
+        entity,
+        plot,
+        lot,
+        band,
+    })
+}
+
 /// Checks that `owner`, whose player is `entity`, may claim `plot` in this instance: the plot is
 /// free, its band overlaps no protected area, and the account's own cornerstone is not under
 /// construction (the client asks for none then).
@@ -270,9 +324,7 @@ pub(crate) fn authorize_plot(
     if building {
         return Err(CornerstoneRejection::Building);
     }
-    let found = rules
-        .plots
-        .get(plot)
+    let found = (rules.plots.get(plot).filter(|found| !found.pocket))
         .ok_or(CornerstoneRejection::NoPlot(plot))?;
     if let Some(other) = &found.cornerstone {
         return Err(CornerstoneRejection::Taken(other.owner()));
@@ -333,6 +385,7 @@ mod tests {
                 plots: &plots,
                 club: None,
                 ground: Some(g),
+                corner: None,
             };
             authorize_block(&rules, AccountId(1), pos, cause).map(|permit| permit.target())
         };
@@ -407,7 +460,7 @@ mod tests {
             let bounds = full();
             let plots = Plots::default();
             let areas = [protected.clone()];
-            let rules = Rules { bounds: &bounds, areas: &areas, plots: &plots, club: None, ground: None };
+            let rules = Rules { bounds: &bounds, areas: &areas, plots: &plots, club: None, ground: None, corner: None };
             let result = authorize_block(&rules, AccountId(1), pos, EditCause::Place).map(|permit| permit.target());
             if protected.bounds.contains(pos.x, pos.y, pos.z) {
                 prop_assert_eq!(result, Err(RejectReason::Protected(AreaId(1))));

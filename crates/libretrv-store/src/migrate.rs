@@ -108,6 +108,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(84, "0084_object_tilts.sql"),
     migration!(85, "0085_discord_accounts.sql"),
     migration!(86, "0086_network_players.sql"),
+    migration!(87, "0087_cornerstone_slot_five.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -410,6 +411,97 @@ mod tests {
         let rotations: Vec<u8> = turned.iter().map(|&(rotation, _)| rotation).collect();
         assert_eq!(rotations, [2, 1, 0, 3, 0, 1, 2, 3]);
         assert!(turned.iter().all(|&(_, tilt)| tilt == 0));
+    }
+
+    /// Version 51 keeps every revision and name of the four slots there were, and takes a fifth.
+    #[test]
+    fn old_cornerstones_keep_their_slots() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        conn.pragma_update(None, "foreign_keys", "ON").unwrap();
+        for migration in MIGRATIONS
+            .iter()
+            .filter(|migration| migration.version <= 50)
+        {
+            conn.execute_batch(migration.sql).unwrap();
+            conn.pragma_update(None, "user_version", migration.version)
+                .unwrap();
+        }
+        for account in 1..=2 {
+            conn.execute(
+                "INSERT INTO accounts (glyph_account_id, created_at) VALUES (?1, '2026-12-01T00:00:00Z')",
+                [format!("test-glyph-{account:04}")],
+            )
+            .unwrap();
+            // The slots' revisions interleaved, as an owner who switches writes them.
+            for revision in 1..=24_u8 {
+                let slot = revision % 4;
+                conn.execute(
+                    "INSERT INTO cornerstones (account_id, revision, voxel_blob, fixtures_json, saved_at, slot)
+                     VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                    rusqlite::params![
+                        account,
+                        revision,
+                        vec![revision; 100 * usize::from(revision)],
+                        (slot != 1).then(|| format!("[{{\"zq\": {revision}}}]")),
+                        format!("2026-12-{revision:02}T00:00:00Z"),
+                        slot,
+                    ],
+                )
+                .unwrap();
+            }
+            for slot in [0, 2, 3] {
+                conn.execute(
+                    "INSERT INTO cornerstone_slots (account_id, slot, name) VALUES (?1, ?2, ?3)",
+                    rusqlite::params![account, slot, format!("Zq {account} {slot}")],
+                )
+                .unwrap();
+            }
+        }
+        let all = |conn: &Connection, table: &str| -> Vec<Vec<rusqlite::types::Value>> {
+            let mut rows = conn
+                .prepare(&format!("SELECT * FROM {table} ORDER BY 1, 2"))
+                .unwrap();
+            let columns = rows.column_count();
+            rows.query_map([], |row| (0..columns).map(|i| row.get(i)).collect())
+                .unwrap()
+                .collect::<rusqlite::Result<_>>()
+                .unwrap()
+        };
+        let tables = ["cornerstones", "cornerstone_slots"];
+        let before = tables.map(|table| all(&conn, table));
+        assert_eq!(before.each_ref().map(Vec::len), [48, 6]);
+        assert!(
+            conn.execute("UPDATE cornerstones SET slot = 4", [])
+                .is_err(),
+            "the old version has four"
+        );
+        assert_eq!(run(&mut conn).unwrap(), latest_version());
+        assert_eq!(tables.map(|table| all(&conn, table)), before);
+        let left: i64 = conn
+            .query_row(
+                "SELECT count(*) FROM sqlite_schema WHERE name LIKE '%before%'",
+                [],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(left, 0);
+        for (slot, fits) in [(4, true), (5, false)] {
+            let named = conn.execute(
+                "INSERT INTO cornerstone_slots (account_id, slot, name) VALUES (1, ?1, 'Zq')",
+                [slot],
+            );
+            assert_eq!(named.is_ok(), fits, "slot {slot}'s name");
+            let saved = conn.execute(
+                "UPDATE cornerstones SET slot = ?1 WHERE revision = 24",
+                [slot],
+            );
+            assert_eq!(saved.is_ok(), fits, "slot {slot}'s build");
+        }
+        let mut plan = conn
+            .prepare("EXPLAIN QUERY PLAN SELECT revision FROM cornerstones WHERE account_id = 1 AND slot = 2 ORDER BY revision DESC LIMIT 1")
+            .unwrap();
+        let plan: String = plan.query_row([], |row| row.get(3)).unwrap();
+        assert!(plan.contains("cornerstones_by_slot"), "{plan}");
     }
 
     #[test]

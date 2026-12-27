@@ -35,6 +35,7 @@ mod model;
 mod objects;
 mod persistence;
 mod pinatas;
+mod pockets;
 mod presence;
 mod progression;
 mod props;

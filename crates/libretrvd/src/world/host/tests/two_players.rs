@@ -236,7 +236,8 @@ fn matchmaker_pairs_two_players() {
 }
 
 /// A team match seats a PvP team's players on one side while it has room. Alice and Bob go on
-/// team 0 of a match of two a side. Carol, their mate too, goes on team 1 once team 0 is full.
+/// the first team of a match of two a side. Carol, their mate too, goes on the second once the
+/// first is full.
 #[test]
 fn team_match_seats_mates_together() {
     let mut f = Fixture::start(None);
@@ -257,5 +258,50 @@ fn team_match_seats_mates_together() {
         readers.push(f.join(n, account, 40 + n).0);
     }
     let teams = [1, 2, 3].map(|n| f.host.pvp_team(SessionId(n)));
-    assert_eq!(teams, [Some(0), Some(0), Some(1)]);
+    assert_eq!(teams, [Some(11), Some(11), Some(12)]);
+}
+
+/// A free-for-all's end tells every player's row its place, from the winner's 1.
+#[test]
+fn free_for_alls_end_places_its_players() {
+    use crate::protocol::minigames::{SCOREBOARD_COMPONENT, row_key};
+    use libretrv_entity::{Change, UpdateView, Val};
+
+    let mut f = Fixture::start(None);
+    let minigames = crate::world::content::Minigames::new(
+        crate::world::content::MinigamesData::builtin(),
+        std::path::Path::new("/nonexistent"),
+        &Default::default(),
+        &[],
+    );
+    f.host.set_minigames(Some(Arc::new(minigames)));
+    f.host.open_test_match(f.hub, "dm_2", 3, f.spawn);
+    let players = ["Alice", "Bob", "Carol"].map(|name| f.account(name));
+    let mut readers = Vec::new();
+    for (n, &account) in (1..).zip(&players) {
+        readers.push(f.join(n, account, 40 + n).0);
+    }
+    drain(&mut readers[0]);
+    f.host.end_test_match(f.hub);
+    let mut places = BTreeMap::new();
+    for message in drain(&mut readers[0]) {
+        let Some(run) = message.field(1).and_then(|field| field.value.as_bytes()) else {
+            continue;
+        };
+        let Ok(update) = UpdateView::parse(run) else {
+            continue;
+        };
+        let board = update.component(SCOREBOARD_COMPONENT);
+        let Some(rows) = board.and_then(|board| board.patch(0, 4)) else {
+            continue;
+        };
+        for (key, change) in rows.entries {
+            if let Change::Update(Val::Obj(row)) = change {
+                places.insert(key, row.get(0, 26).cloned());
+            }
+        }
+    }
+    let want = [1, 2, 3].map(|place| Some(Val::Int(place)));
+    let want = (players.iter().map(|account| row_key(account.0))).zip(want);
+    assert_eq!(places, want.collect());
 }

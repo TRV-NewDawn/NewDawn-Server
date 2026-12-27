@@ -3,8 +3,8 @@
 
 use std::time::{Duration, Instant};
 
-use libretrv_world::SessionId;
-use tracing::{info, warn};
+use libretrv_world::{Position, SessionId};
+use tracing::{debug, info, warn};
 
 use super::{Delivery, Seat, WorldHost};
 use crate::protocol;
@@ -32,6 +32,9 @@ pub(super) const TELEPORT_PAST: f32 = 64.0;
 pub(crate) const EXCUSE_TELEPORT: Duration = Duration::from_secs(3);
 /// How long an interaction excuses moves.
 pub(crate) const EXCUSE_INTERACTION: Duration = Duration::from_secs(1);
+/// How long a client that was sent into another space may go on sending moves from the one it was
+/// in, before it is sent there again: a slow line's round trip.
+const SENT_AGAIN: Duration = Duration::from_secs(2);
 /// The least time between two admin lines about one player.
 const TELL_EVERY: Duration = Duration::from_secs(60);
 
@@ -45,6 +48,8 @@ pub(super) struct MoveCheck {
     snapped: bool,
     /// When the admins were last told of it.
     told: Option<Instant>,
+    /// When the server last sent its client somewhere, by `TeleportTo`.
+    pub(super) sent: Option<Instant>,
 }
 
 /// What a move is found to be.
@@ -59,6 +64,12 @@ pub(super) enum Verdict {
 }
 
 impl MoveCheck {
+    /// The server put the player at `at`, at `now`: its next move goes from there.
+    fn put(&mut self, at: [f32; 3], now: Instant) {
+        self.last = Some((at, now));
+        self.snapped = false;
+    }
+
     /// The verdict on a move to `to`, arriving `at`, by a player of `speed` blocks a second,
     /// `excused` or not, with `snap` on or off. The move is the last one kept unless it is
     /// [`Verdict::Snap`].
@@ -105,6 +116,65 @@ impl MoveCheck {
 }
 
 impl WorldHost {
+    /// The server sent `session`'s player's client to `to` by `TeleportTo`, now. Out of a pocket
+    /// (`libretrv_world::pockets`) it is there at once; into one no teleport leads that doesn't say
+    /// so ([`WorldHost::pocket`]), and its client is sent back.
+    pub(super) fn sent_to(&mut self, session: SessionId, to: [f32; 3]) {
+        let now = Instant::now();
+        let at = Position::new(to[0], to[1], to[2]);
+        let Some(events) = self.registry.follow_teleport(session, at, now) else {
+            debug!(%session, ?to, "a teleport into a pocket; sent back");
+            self.send_back(session, now);
+            return;
+        };
+        self.route(events, None);
+        let world = self.registry.world_of(session);
+        let instance = world.and_then(|world| self.registry.instance(world));
+        let Some(member) = self.members.get_mut(&session) else {
+            return;
+        };
+        member.moves.sent = Some(now);
+        let across = |from| instance.is_some_and(|instance| !instance.same_space(from, to));
+        if member.moves.last.is_some_and(|(from, _)| across(from)) {
+            member.moves.put(to, now);
+            member.walk = None;
+            (member.carried, member.transform_at) = (None, None);
+            for tender in member.tenders.iter_mut().chain(&mut member.ally_tenders) {
+                tender.last = None;
+            }
+        }
+    }
+
+    /// `TeleportTo` where `session`'s player is, to its client, at `now`.
+    fn send_back(&mut self, session: SessionId, now: Instant) {
+        let world = self.registry.world_of(session);
+        let view = world.and_then(|world| self.registry.instance(world)?.player(session));
+        let (Some(view), Some(member)) = (view, self.members.get_mut(&session)) else {
+            return;
+        };
+        member.moves.sent = Some(now);
+        let at = view.position.to_array();
+        let back = protocol::teleport_to(view.entity.0, at);
+        self.deliver_frame(session, vec![back], Delivery::Reliable);
+        self.send_burst(session, at);
+    }
+
+    /// Whether `session`'s move to `to`, arrived at `arrived`, stays in the space its player is in.
+    /// One that doesn't counts for nothing, and is no strike: a client that was just sent there
+    /// hasn't heard of it yet, and any other is sent back, always.
+    pub(super) fn stays(&mut self, session: SessionId, to: Position, arrived: Instant) -> bool {
+        if self.registry.in_reach(session, to) {
+            return true;
+        }
+        self.count_desync("other_space");
+        let sent = (self.members.get(&session)).and_then(|member| member.moves.sent);
+        if sent.is_none_or(|sent| arrived.saturating_duration_since(sent) >= SENT_AGAIN) {
+            debug!(%session, "a move into another space; sent back");
+            self.send_back(session, arrived);
+        }
+        false
+    }
+
     /// Checks `session`'s move to `to` at `arrived` (its client's clock `time`), `excused` or
     /// not; whether the move stands.
     pub(super) fn check_move(

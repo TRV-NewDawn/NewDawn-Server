@@ -9,7 +9,7 @@ use libretrv_content::tables::{RigidBody, SwingSample};
 use crate::combat::rotate;
 use crate::events::EntityId;
 use crate::geom::BlockPos;
-use crate::motion::Blocks;
+use crate::motion::{Blocks, Terrain};
 
 use super::cells::turned;
 use super::contact::REST_OFFSET;
@@ -670,6 +670,14 @@ pub(crate) fn first_block(
         .into_iter()
         .find(|(cell, ..)| blocks.bullet_block(*cell).is_some())?;
     Some((lerp(from, to, along), normal))
+}
+
+/// The share of the way from `from` to `to` at which it first enters a block that stops a body, 0
+/// when it starts in one.
+pub(crate) fn first_solid(from: [f32; 3], to: [f32; 3], blocks: &Blocks) -> Option<f32> {
+    let mut cells = cells(from, to).into_iter();
+    let met = cells.find(|(cell, ..)| blocks.solid(cell.to_array()));
+    met.map(|(_, along, _)| along)
 }
 
 /// The cells of blocks bullets meet that the segment from `from` to `to` crosses, in order: a

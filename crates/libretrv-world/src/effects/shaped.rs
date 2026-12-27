@@ -53,6 +53,7 @@ impl Sim {
             form: HitForm::Direct,
             tags: &[],
             spike: false,
+            ramps: true,
         };
         let mut second = None;
         for target in finder::find(self, caster, &shaped.finder, now) {

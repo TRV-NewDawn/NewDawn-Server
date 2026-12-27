@@ -41,6 +41,7 @@ fn level_passive_follows_level() {
         player_factor: 1.0,
         unique: false,
         immunity: Vec::new(),
+        clock: Default::default(),
         removable: false,
         factor: 1.0,
     };
@@ -220,6 +221,7 @@ fn subclass_passive_takes_slot() {
         player_factor: 1.0,
         unique: false,
         immunity: Vec::new(),
+        clock: Default::default(),
         removable: false,
         factor: 1.0,
     };

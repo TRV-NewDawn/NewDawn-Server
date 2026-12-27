@@ -503,6 +503,65 @@ fn clearing_slot_keeps_revisions() {
     );
 }
 
+/// The fifth slot is told to a client that knows portals alone. To any other, with the fifth
+/// selected, the first counts as selected and stands, and the choice stays until it makes another.
+#[test]
+fn fifth_slot_for_who_knows_it() {
+    let mut t = Harness::plotted();
+    let alice = t.account("Alice");
+    let pos = BlockPos::new(61, SURFACE + 1, 61);
+    let chosen = |t: &mut Harness| CornerstoneSettings::load(&mut t.store, alice).unwrap();
+    let choose = |t: &mut Harness, slot, damageable| {
+        let settings = CornerstoneSettings { slot, damageable };
+        let now = Instant::now();
+        (t.registry).set_cornerstone_settings(&mut t.store, SessionId(1), settings, now)
+    };
+    let enter = |t: &mut Harness, portals| {
+        let seed = PlayerSeed::new(alice).with_portals(portals);
+        (t.registry.join_hub(&mut t.store, SessionId(1), seed)).unwrap();
+        t.place(1, EAST).unwrap();
+        t.hub().cornerstone(alice).unwrap().slot
+    };
+    let leave = |t: &mut Harness| {
+        t.registry.leave(&mut t.store, SessionId(1)).unwrap();
+    };
+
+    assert_eq!(enter(&mut t, true), 0);
+    t.edit(1, pos, RED).unwrap();
+    choose(&mut t, 4, false).unwrap();
+    assert_eq!(t.hub().cornerstone(alice).unwrap().slot, 4);
+    t.registry.tick(Instant::now() + RAISED);
+    t.edit(1, pos, GLASS).unwrap();
+    assert_eq!(rejection(choose(&mut t, 5, false)), {
+        CornerstoneRejection::NoSlot(5)
+    });
+    leave(&mut t);
+
+    // The original client: slot 0's build, whose edits go into slot 0.
+    assert_eq!(enter(&mut t, false), 0);
+    assert_eq!(t.hub().block_at(pos), RED);
+    t.edit(1, pos, STONE).unwrap();
+    assert_eq!(
+        rejection(choose(&mut t, 4, false)),
+        CornerstoneRejection::NoSlot(4)
+    );
+    choose(&mut t, 0, true).unwrap();
+    let kept = CornerstoneSettings {
+        slot: 4,
+        damageable: true,
+    };
+    assert_eq!(chosen(&mut t), kept);
+    leave(&mut t);
+
+    assert_eq!(enter(&mut t, true), 4);
+    assert_eq!(t.hub().block_at(pos), GLASS);
+    leave(&mut t);
+    assert_eq!(enter(&mut t, false), 0);
+    assert_eq!(t.hub().block_at(pos), STONE);
+    choose(&mut t, 2, true).unwrap();
+    assert_eq!(chosen(&mut t).slot, 2);
+}
+
 #[test]
 fn later_protection_stops_owner() {
     let mut t = Harness::plotted();

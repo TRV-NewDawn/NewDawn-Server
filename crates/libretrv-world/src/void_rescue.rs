@@ -11,6 +11,7 @@ use crate::converters::MINIGAME_WORLD_TYPE;
 use crate::events::{Outgoing, SessionId, WorldEvent};
 use crate::geom::{BlockPos, Position};
 use crate::instance::Instance;
+use crate::pockets::Space;
 use crate::worlds::adventure2::Adventure2;
 
 /// What a move below the world does (trvd's `world.void_rescue`).
@@ -114,11 +115,12 @@ impl Instance {
         let bounds = &self.config().bounds;
         let margin = self.config().movement_margin;
         let across = Position::new(position.x, bounds.min()[1] as f32, position.z);
+        let hidden = self.sim.space_at(position.to_array()) != Space::World;
         if self.void_rescue == VoidRescue::Off
             || !position.is_finite()
             || position.y >= tuning.below
             || !across.is_near(bounds, margin)
-            || self.kill_plane().is_some()
+            || (self.kill_plane().is_some() && !hidden)
         {
             return None;
         }
@@ -130,21 +132,31 @@ impl Instance {
         if player.death.is_some() || waits {
             return None;
         }
-        // A place whose ground has gone since sends it to the spawn instead.
+        // A place whose ground has gone since sends it to the spawn instead, or in a pocket to its
+        // plot.
         let stood = player.footing.stood.filter(|&at| self.stands_at(at));
-        let to = stood.unwrap_or(spawn);
+        let lot = position.block().and_then(|at| self.pocket_plate(at));
+        let to = stood.or(lot).unwrap_or(spawn);
+        let stays = self.stays(player, to);
         let player = self.sim.players.get_mut(&session)?;
-        player.position = to;
         player.velocity = [0.0; 3];
         player.footing.rescued = now;
         let entity = player.entity;
+        let mut events = Vec::new();
+        if stays {
+            player.position = to;
+        } else {
+            let at = now.unwrap_or_else(Instant::now);
+            events = self.take_across(session, to, at);
+        }
         debug!(world = %self.id(), player = %entity, "a player below the world is put back");
-        Some(self.to_all(&WorldEvent::PlayerTaken { entity, spawn: to }))
+        events.extend(self.to_all(&WorldEvent::PlayerTaken { entity, spawn: to }));
+        Some(events)
     }
 
     /// The fall of `session`'s player out of its minigame's map or below its world's kill plane,
     /// reported at `position` at `now`. `None` when the move goes on as any other, a dead
-    /// player's too. Else its death or knockout, the move dropped.
+    /// player's too, and one in a pocket, which no plane lies under. Else its death or knockout, the move dropped.
     pub(crate) fn fall_out_of_map(
         &mut self,
         session: SessionId,
@@ -154,7 +166,8 @@ impl Instance {
         let (floor, plane) = match self.map_floor() {
             Some(floor) => (floor, None),
             None => {
-                let plane = self.kill_plane()?;
+                let world = self.sim.space_at(position.to_array()) == Space::World;
+                let plane = self.kill_plane().filter(|_| world)?;
                 (plane.below, Some(plane))
             }
         };

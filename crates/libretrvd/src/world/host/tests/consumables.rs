@@ -164,6 +164,7 @@ fn lure_applies_bait() {
         player_factor: 1.0,
         unique: false,
         immunity: Vec::new(),
+        clock: Default::default(),
         removable: false,
         factor: 1.0,
     };
@@ -238,6 +239,7 @@ fn lure_applies_bait() {
             shown_name: None,
             clock: None,
             started: Some(std::time::SystemTime::UNIX_EPOCH + started),
+            revamps: Vec::new(),
         };
         let direct = f.host.join(&mut f.store, join).unwrap();
         f.host.client_loaded(&mut f.store, SessionId(1));
@@ -534,4 +536,85 @@ fn pureforged_item_gives_piece() {
     assert_eq!(names(&drain(&mut to_alice)), ["CancelInteractionRPC"]);
     let inventory = f.host.registry.inventory(SessionId(1)).unwrap();
     assert_eq!((inventory.count_of(BOX), inventory.count_of(SWORD)), (1, 2));
+}
+
+/// A boost put back at the join with 1,000 s of its hour left tells its start in the fields its own
+/// clock reads, and so does its refresh.
+#[test]
+fn boosts_tell_start_on_their_clock() {
+    use libretrv_content::tables::{BARE_EFFECT_COMPONENT as BARE, EffectClock, EffectDetail};
+    use libretrv_content::tables::{Prefabs, prefab_key};
+    use libretrv_entity::{Change, ComponentView, Obj, Val};
+
+    const WALL: i64 = 1_800_000_000_000;
+    // Each clock with the fields of section 0 its start is in.
+    let clocks: [(_, _, &[u64]); 3] = [
+        ("world", EffectClock::World, &[5]),
+        ("real", EffectClock::Real, &[14]),
+        ("played", EffectClock::Played, &[5, 15]),
+    ];
+    let path = |name| prefab_key(&format!("effects/zq/{name}"));
+    let boosts = clocks.map(|(name, clock, _)| {
+        // Of a particle (0x2C): a bare effect with no shape is told to no one.
+        let components = vec![BARE, 0x2C];
+        let mut boost = effect_prefab(&path(name), components, 3_600.0, EffectDetail::Bare);
+        boost.effect.as_mut().unwrap().base.clock = clock;
+        boost
+    });
+    let content = Arc::unwrap_or_clone(tables::placeholder());
+    let prefabs = Prefabs::from_prefabs(content.prefabs.iter().cloned().chain(boosts));
+    let content = Arc::new(content.with_prefabs(prefabs));
+    let mut f = Fixture::start_with_content(None, synthetic(), None, FIRST_ID, content);
+    let alice = f.account("Alice");
+    let (mut to_alice, _) = f.join(1, alice, 41);
+    drain(&mut to_alice);
+
+    let now = Instant::now();
+    f.host.registry.set_wall_clock(now, WALL);
+    let left = clocks.map(|(name, ..)| (path(name), 1_000_000)).into();
+    let boosted = f.host.registry.resume_boosts(SessionId(1), &left, now);
+    f.host.route(boosted, None);
+    let (added, _) = f1_patches(&drain(&mut to_alice), 41);
+    let real = |ms| Some(Val::Obj(Obj::new().with(0, Val::I64(ms))));
+    for (name, clock, fields) in clocks {
+        let (id, _, overrides) = added.iter().find(|(_, of, _)| *of == path(name)).unwrap();
+        let told = ComponentView::parse_delta(BARE, &overrides[0].1).unwrap();
+        assert_eq!(told.fields(0), [&[0], fields].concat(), "{name}");
+        match clock {
+            EffectClock::World => {}
+            EffectClock::Real => assert_eq!(told.get(0, 14), real(WALL - 2_600_000)),
+            EffectClock::Played => assert!(
+                matches!(told.get(0, 15), Some(Val::F32(ran)) if (2_600.0..2_660.0).contains(&ran))
+            ),
+        }
+
+        let refreshed = WorldEvent::EffectRefreshed {
+            holder: EntityId(41),
+            effect: EntityId(*id),
+            map: libretrv_world::effects::EffectMap::F1,
+            component: BARE,
+            index: BARE / 2,
+            source: None,
+            start: now,
+            grown: Vec::new(),
+            patch: true,
+            clock,
+        };
+        let frames = (f.host).encode(&refreshed, SessionId(1), &Default::default(), Some(3));
+        let frame = &frames[0].0;
+        let body = &deltas(frame, 41, 0x102)[0];
+        let map = ComponentView::parse_delta(0x102, body).unwrap();
+        let patch = map.patch(0, 1).unwrap();
+        let Change::Update(Val::Obj(entry)) = &patch.entries[0].1 else {
+            panic!("not a patch in place");
+        };
+        let Some(Val::Patch { changes }) = entry.get(0, 0) else {
+            panic!("not a patch of the effect it holds");
+        };
+        let told = ComponentView::parse_delta(BARE, &changes[0].1).unwrap();
+        assert_eq!(told.fields(0), fields, "{name}");
+        // `ResetActivationTime` sets nothing the real clock reads, whose new start is the patch's.
+        let rpc = frame.contains(&protocol::effect_refresh_rpc(41, *id, BARE));
+        assert_eq!(rpc, clock != EffectClock::Real, "{name}");
+    }
 }

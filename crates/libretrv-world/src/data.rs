@@ -1251,6 +1251,9 @@ pub struct Cornerstones {
     pub ready_after: Duration,
     #[serde(rename = "light_step_ms", deserialize_with = "millis")]
     pub light_step: Duration,
+    #[serde(rename = "switch_every_ms", deserialize_with = "millis")]
+    pub switch_every: Duration,
+    pub pocket_objects: usize,
 }
 
 /// Gardening on a cornerstone (tuning.yaml's `gardening`, [`crate::garden`]).

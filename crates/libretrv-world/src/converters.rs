@@ -159,6 +159,7 @@ impl Instance {
         let (open, below) = (self.is_open(), BlockPos::new(pos.x, pos.y - 1, pos.z));
         let (cell, under) = (self.cell_at(pos, open)?, self.cell_at(below, open)?);
         let free = pos.is_in(&self.config().bounds)
+            && !self.is_void(pos)
             && self.object_at(pos).is_none()
             && (places || self.is_generated(pos) && self.protection_at(pos).is_none());
         free.then_some((cell, under))

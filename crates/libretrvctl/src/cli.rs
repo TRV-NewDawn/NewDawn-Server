@@ -1083,10 +1083,53 @@ pub enum CornerstoneCommand {
         #[arg(value_parser = quiet::<AccountRef>())]
         account: AccountRef,
         file: PathBuf,
-        /// The slot, 0 to 3; the player's selected slot without it.
-        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u8).range(0..=3))]
+        /// The slot, 0 to 4; the player's selected slot without it.
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u8).range(0..i64::from(libretrv_admin::CORNERSTONE_SLOTS)))]
         slot: Option<u8>,
     },
+    /// Stand a player's other slots in pockets, hidden places of the world its cornerstone stands
+    /// in, and take a player into one to build there, and out again. What is built in a pocket is
+    /// saved into its own slot. They all go when the cornerstone goes.
+    Pocket {
+        /// Local account id, or else its display name.
+        #[arg(value_parser = quiet::<AccountRef>())]
+        account: AccountRef,
+        #[arg(value_enum, default_value = "show")]
+        action: PocketVerb,
+        /// The slot, 0 to 4; for stand and close every other slot without it.
+        #[arg(long, value_name = "N", value_parser = clap::value_parser!(u8).range(0..i64::from(libretrv_admin::CORNERSTONE_SLOTS)))]
+        slot: Option<u8>,
+        /// Whose pocket to enter; the player's own without it.
+        #[arg(long, value_name = "ACCOUNT", value_parser = quiet::<AccountRef>())]
+        of: Option<AccountRef>,
+    },
+}
+
+/// What `cornerstone pocket` does.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum PocketVerb {
+    /// Tell which slots stand.
+    Show,
+    /// Stand the slot, or every other one, in a pocket.
+    Stand,
+    /// Take its pocket, or all, up again, saved; who is in one is put out.
+    Close,
+    /// Take the player into the slot's pocket; its own stands up first.
+    Enter,
+    /// Take the player out again, to where it went in.
+    Leave,
+}
+
+impl From<PocketVerb> for libretrv_admin::PocketAction {
+    fn from(verb: PocketVerb) -> Self {
+        match verb {
+            PocketVerb::Show => Self::Show,
+            PocketVerb::Stand => Self::Stand,
+            PocketVerb::Close => Self::Close,
+            PocketVerb::Enter => Self::Enter,
+            PocketVerb::Leave => Self::Leave,
+        }
+    }
 }
 
 /// `mob` verbs.

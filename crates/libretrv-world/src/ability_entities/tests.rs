@@ -362,6 +362,22 @@ impl Rig {
         self.registry.player(SessionId(session)).unwrap().entity
     }
 
+    /// [`Rig::join_seeded`] with a weapon in its class's slot, without which no dash, charge or
+    /// leap begins.
+    fn join_armed(
+        &mut self,
+        session: u64,
+        change: impl FnOnce(PlayerSeed) -> PlayerSeed,
+    ) -> EntityId {
+        use crate::inventory::class_slot;
+        let class = self.registry.content().classes.default_class().unwrap();
+        let block = self.registry.class_block(class);
+        let at = class_slot(block, libretrv_content::tables::slot_type::WEAPON).unwrap();
+        let weapon = crate::ItemStack::new("equipment/test/weapon", 1);
+        let worn = vec![(crate::ContainerKind::Class, at, weapon)];
+        self.join_seeded(session, |seed| change(seed).with_starter_items(worn))
+    }
+
     /// The world's PvP switch on.
     fn pvp(&mut self) {
         pvp(&mut self.registry, &mut self.store, self.world);
@@ -1784,6 +1800,7 @@ mod minion_follow;
 mod minion_readers;
 mod minion_stats;
 mod minions;
+mod ninja_revamp;
 mod pickups;
 mod pirate_lord;
 mod player_minions;

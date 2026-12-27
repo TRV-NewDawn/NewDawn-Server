@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Instant;
 
+use libretrv_content::tables::EffectClock;
 use libretrv_store::{AccountId, ObjectId, WorldId, WorldKind};
 
 use crate::block::Block;
@@ -200,6 +201,36 @@ pub struct PlayerView {
     pub moved_at: Option<std::time::Instant>,
 }
 
+/// One hit of a slash that its own event brings ([`WorldEvent::Slashed`]).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct SlashHit {
+    pub mob: EntityId,
+    pub amount: f64,
+    pub critical: bool,
+    pub health_after: f64,
+}
+
+impl SlashHit {
+    /// What the creature's hit `event` says of it; `None` for another event.
+    pub(crate) fn of(event: &WorldEvent) -> Option<Self> {
+        match event {
+            WorldEvent::MobHit {
+                mob,
+                amount,
+                critical,
+                health_after,
+                ..
+            } => Some(Self {
+                mob: *mob,
+                amount: *amount,
+                critical: *critical,
+                health_after: *health_after,
+            }),
+            _ => None,
+        }
+    }
+}
+
 /// A replication event. One goes to each player it is for, through every list on its way out, so
 /// its large variants are boxed.
 #[derive(Clone, Debug, PartialEq)]
@@ -303,6 +334,9 @@ pub enum WorldEvent {
     /// ([`crate::Registry::show_objects`]) or in a map column it was just sent
     /// ([`WorldEvent::ColumnsDue`]).
     PlotShown(PlotView),
+    /// The pocket plot `plot`, which stood at `at`, is gone with its build ([`crate::pockets`]), for
+    /// those who hold its column.
+    PlotGone { plot: EntityId, at: [f32; 3] },
     /// A placed object went away.
     ObjectRemoved {
         id: ObjectId,
@@ -1272,7 +1306,7 @@ pub enum WorldEvent {
         position: [f32; 3],
     },
     /// A player's leap 0x78 jumped at `velocity`: the others' copies of its item are sent it
-    /// (`SetLeapVelocity`; `FUN_14075c980`, mode 2).
+    /// (`SetLeapVelocity`; `FUN_14075c980`, mode 2), before the ability's end.
     DashLeapt {
         /// The player entity.
         player: EntityId,
@@ -1411,8 +1445,8 @@ pub enum WorldEvent {
     // Effects ([`crate::effects`])
     /// An effect was added to `holder` ([`crate::effects`]). It carries what the 0x102 add
     /// carries: its map, its id, its prefab and the wire id of its effect component. Then its
-    /// section 0 f1 and f5, and its caster and the caster's team (0x0C f0 and f1). Last, its 0xD4
-    /// `transient` and its kind's fields.
+    /// section 0 f1 and its start, and its caster and the caster's team (0x0C f0 and f1). Last,
+    /// its 0xD4 `transient` and its kind's fields.
     EffectAdded {
         /// The holder, section 0 f0.
         holder: EntityId,
@@ -1429,8 +1463,8 @@ pub enum WorldEvent {
         caster: EntityId,
         /// The caster's team, 0x0C f1.
         team: i64,
-        /// Its start on the instance's clock, section 0 f5 in the world clock's seconds once the
-        /// host has turned it ([`crate::effects`]).
+        /// Its start on the instance's clock, which the host turns to the one its time runs on
+        /// ([`EffectClock`]).
         start: Instant,
         /// Whether 0xD4 f1 carries `transient`.
         transient: bool,
@@ -1444,8 +1478,8 @@ pub enum WorldEvent {
     },
     /// A held effect was refreshed in place. Every player present gets the 0x102 patch of its
     /// effect component. Then comes `ResetActivationTime` with the component's index, an effect
-    /// RPC of mode 1. On a player holder it goes to that player's session alone. On any other
-    /// holder it's assumed to go to everyone.
+    /// RPC of mode 1, unless its time runs on the real clock. On a player holder it goes to that
+    /// player's session alone. On any other holder it's assumed to go to everyone.
     EffectRefreshed {
         holder: EntityId,
         /// The effect's id.
@@ -1457,8 +1491,7 @@ pub enum WorldEvent {
         index: u64,
         /// The patched section 0 f1, where its add carried one; `None` leaves it as it was.
         source: Option<i64>,
-        /// The refresh on the instance's clock, section 0 f5 in the world clock's seconds once the
-        /// host has turned it ([`crate::effects`]).
+        /// The refresh on the instance's clock, its new start.
         start: Instant,
         /// The hits of a damage over time the refresh grew, in the patch to everyone (exe
         /// reads).
@@ -1467,6 +1500,8 @@ pub enum WorldEvent {
         /// ([`crate::effects::Via::System`]). Its refresh is just its `ResetActivationTime`, sent
         /// to its player holder.
         patch: bool,
+        /// The clock its time runs on, by which the patch carries its start.
+        clock: EffectClock,
     },
     /// A held trigger's first activation in a delve's world, its event heard and its cooldown
     /// free, before its chance (an empty patch of its 0x102 entry, custom_raw `0100`,
@@ -1681,6 +1716,43 @@ pub enum WorldEvent {
         player: EntityId,
         /// What its held head scales make.
         factor: f32,
+    },
+    /// A revamped ninja's stacks on an enemy changed ([`crate::revamps`]): to that ninja's player
+    /// alone.
+    RampChanged {
+        ninja: EntityId,
+        enemy: EntityId,
+        /// How many there are now, 0 for none any more.
+        stacks: u32,
+        /// When they go unless another comes; `None` with none.
+        until: Option<Instant>,
+    },
+    /// A revamped ninja's Final Technique hit these on its dash, and `slashes` slashes through them
+    /// are to come: to the players whose clients know the revamp.
+    EnemiesMarked {
+        ninja: EntityId,
+        marked: Vec<EntityId>,
+        slashes: u32,
+    },
+    /// A slash of a Final Technique with its hits, to the players whose clients know the revamp.
+    /// The others are shown a bullet along it, and each creature the slashes of a tick hit as hit
+    /// once ([`WorldEvent::MobHit`]). To all alike go, after it, the hits that killed or provoked
+    /// and those on players.
+    Slashed {
+        ninja: EntityId,
+        /// Who it is for, in its middle.
+        enemy: EntityId,
+        from: [f32; 3],
+        to: [f32; 3],
+        /// Which of the slashes it is, from 1, and of how many.
+        number: u32,
+        of: u32,
+        /// Whether it is the last on this enemy, whose clone then stands at `to`.
+        last: bool,
+        /// When it was due, a tick at most before it is told.
+        at: Instant,
+        /// The hits it brings itself, its enemy's first.
+        hits: Arc<[SlashHit]>,
     },
     /// A bullet or an ability entity went, where it was:
     /// `WORLD_ENTITY_POSITION`.

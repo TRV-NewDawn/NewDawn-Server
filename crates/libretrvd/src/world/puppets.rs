@@ -98,6 +98,10 @@ const SHOT_HEIGHT: f32 = 1.5;
 /// A summon used by path without an aim aims this far ahead of the puppet, in blocks.
 const AIM_AHEAD: f32 = 5.0;
 
+/// A teleport used by path without an aim goes this far ahead of the puppet, in blocks: the
+/// install's one, Stasis Blade's f0.
+const DASH_AHEAD: f32 = 8.0;
+
 /// How far a puppet's charge (a 0x78 of movement 0) moves it each [`RUSH_PERIOD`] after its End,
 /// in blocks, a `MovementUpdate` each, 15 blocks a second, as no capture shows a charge's
 /// pace yet.
@@ -530,6 +534,7 @@ pub(super) async fn seat(
                 shown_name,
                 clock: None,
                 started: None,
+                revamps: Vec::new(),
             };
             let direct = world.join_deferred(store, join);
             let direct = direct.map_err(|error| error.to_string())?;
@@ -1268,6 +1273,14 @@ enum UseRpc {
         target: [f32; 3],
         position: [f32; 3],
     },
+    /// A teleport's (a 0x78 of movement 1): a charge's `SetPositionTarget` as its key is let go,
+    /// held `hold` first (Final Technique's full charge, [`libretrv_world::revamps`]), then its
+    /// own move to where the world put it.
+    Dash {
+        target: [f32; 3],
+        position: [f32; 3],
+        hold: Duration,
+    },
     /// A blink's (0xE6): `SetDirection (vec3f direction)` on 115 (`FUN_1407a4550`), its own
     /// move then made to where the world's blink put it ([`Puppet::blink`]).
     Blink { direction: [f32; 3] },
@@ -1506,7 +1519,11 @@ fn use_events(
             BREATH_USE / 2,
             vec![Param::Vec3f(origin), Param::Vec3f(direction)],
         )),
-        UseRpc::Rush { target, position } | UseRpc::Leap { target, position } => Some((
+        UseRpc::Rush { target, position }
+        | UseRpc::Leap { target, position }
+        | UseRpc::Dash {
+            target, position, ..
+        } => Some((
             net_event::SET_POSITION_TARGET,
             u64::from(net_event::LEAP_COMPONENT),
             vec![Param::Vec3f(target), Param::Vec3f(position)],
@@ -1585,19 +1602,24 @@ fn use_rpc(kind: &UseKind, position: [f32; 3], yaw: f32, aim: Option<[f32; 3]>) 
         UseKind::Blink(blink) => Some(UseRpc::Blink {
             direction: if blink.aim_3d { towards_aim } else { facing },
         }),
-        UseKind::Summon(_) | UseKind::Rush(_) | UseKind::Leap(_) => {
+        UseKind::Summon(_) | UseKind::Rush(_) | UseKind::Leap(_) | UseKind::Dash(_) => {
             let direction = aim
                 .and_then(|[ax, _, az]| normalized([ax - x, 0.0, az - z]))
                 .unwrap_or(facing);
-            let ahead = [
-                x + direction[0] * AIM_AHEAD,
-                y,
-                z + direction[2] * AIM_AHEAD,
-            ];
+            let ahead = match kind {
+                UseKind::Dash(_) => DASH_AHEAD,
+                _ => AIM_AHEAD,
+            };
+            let ahead = [x + direction[0] * ahead, y, z + direction[2] * ahead];
             let target = aim.unwrap_or(ahead);
             Some(match kind {
                 UseKind::Rush(_) => UseRpc::Rush { target, position },
                 UseKind::Leap(_) => UseRpc::Leap { target, position },
+                UseKind::Dash(_) => UseRpc::Dash {
+                    target,
+                    position,
+                    hold: Duration::ZERO,
+                },
                 _ => UseRpc::Aim { direction, target },
             })
         }
@@ -1978,6 +2000,17 @@ impl Puppet {
             .abilities
             .get(used)
             .and_then(|ability| use_rpc(&ability.kind, walker.position, walker.yaw, aim));
+        let charge = (content.ninja.as_ref()).and_then(|kit| kit.full_charge(&prefab_key(used)));
+        let rpc = match rpc {
+            Some(UseRpc::Dash {
+                target, position, ..
+            }) => Some(UseRpc::Dash {
+                target,
+                position,
+                hold: charge.map_or(Duration::ZERO, |charge| charge + DRIVE),
+            }),
+            rpc => rpc,
+        };
         self.routing
             .face(walker.yaw, self.keys, &content.objects, now);
         let (counter, events) = self
@@ -1987,9 +2020,11 @@ impl Puppet {
         self.end_shown();
         // A charged use's RPC, the one before the end, and a held one's end wait for its hold.
         let hold_at = match rpc {
-            Some(UseRpc::Charged { hold, .. } | UseRpc::ChargedThrow { hold, .. }) => {
-                Some((events.len() - 2, hold))
-            }
+            Some(
+                UseRpc::Charged { hold, .. }
+                | UseRpc::ChargedThrow { hold, .. }
+                | UseRpc::Dash { hold, .. },
+            ) => Some((events.len() - 2, hold)),
             Some(UseRpc::Held { hold }) => Some((events.len() - 1, hold)),
             _ => None,
         };
@@ -2011,7 +2046,7 @@ impl Puppet {
         }
         match rpc {
             Some(UseRpc::Rush { target, .. }) => self.rush(target).await,
-            Some(UseRpc::Blink { .. }) => self.blink().await,
+            Some(UseRpc::Blink { .. } | UseRpc::Dash { .. }) => self.blink().await,
             Some(UseRpc::Grapple { .. } | UseRpc::Leap { .. }) => self.ride().await,
             _ => {}
         }

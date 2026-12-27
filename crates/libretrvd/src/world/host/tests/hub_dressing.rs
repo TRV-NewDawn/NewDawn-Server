@@ -17,7 +17,7 @@ fn placed(id: u64, prefab: &str, at: [f32; 3]) -> wire::WorldSpawnEntity {
 }
 
 /// Where the `TeleportTo` of `sent` takes its player, if one is there.
-fn teleport_of(sent: &[RawMessage]) -> Option<[f32; 3]> {
+pub(super) fn teleport_of(sent: &[RawMessage]) -> Option<[f32; 3]> {
     sent.iter().find_map(|message| {
         let event = wire::WorldNetEvent::from_raw(message).ok()?;
         (event.event_name == net_event::TELEPORT_TO).then_some(())?;

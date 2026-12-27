@@ -1,0 +1,166 @@
+# The Neon Ninja's revamp. trvd gives it to the players of the class whose client knows it when
+# `classes.revamps` names the class; everyone else keeps the game's kit, which stays as it is.
+# crates/libretrv-content/src/revamp.rs says how this file is read, by trvd and by the client.
+# Damage is in multiples of the player's own.
+class: neonninja
+# Goes up when a client that knows the version before would show or do the wrong thing.
+version: 1
+
+# What takes the place of the class's abilities, each with its key and the level that unlocks it.
+kit:
+  # The star thrown out of Shadow Flip is always the big one the class gem used to give.
+  abilities/neonninja/shadow_flip_effect_shoot: abilities/neonninja/shadow_flip_effect_shoot_big
+  # Key 1 and the ultimate change places.
+  abilities/neonninja/stasis_blade: abilities/neonninja/revamp/energy_blade
+  abilities/neonninja/mark_for_death: abilities/neonninja/revamp/final_technique
+  abilities/neonninja/mark_for_death_effect_shoot: abilities/neonninja/revamp/energy_blade_effect_shoot
+
+numbers:
+  # Key 1: the energy swords, today's Final Technique for a shorter time.
+  energy_blade:
+    lasts: &lasts 4.0
+    cooldown: &blade_cooldown 15.0
+  # An energy sword puts a stack on the first enemy it hits. Another first enemy ends the stacks of
+  # the one before. Each stack adds `bonus` to all the ninja does to the enemy, from the hit after
+  # it on; `lasts` seconds after the last one they are gone.
+  ramp:
+    bonus: 0.1
+    most: 5
+    lasts: 4.0
+  # The ultimate: held to charge, let go to dash. Its dash is Stasis Blade's, with its hit and its
+  # root, and marks each enemy it hits. The slashes then go one after another through the marked.
+  final_technique:
+    cooldown: &technique_cooldown 40.0
+    # From the slashes of a tap to those of a full charge, which takes `charge` seconds.
+    charge: 1.5
+    slashes: [8, 15]
+    # Seconds from the dash to the first slash, and from one to the next.
+    first: 0.15
+    apart: 0.1
+    # Seconds a slash takes to cross, as the original client is shown it.
+    crosses: 0.1
+    # A slash deals this share of the thrown star's hit, by the stars held at the release (none
+    # counts as one), which it uses up: the throw's own tiers, and the hit of each.
+    share: 0.7
+    throw: abilities/neonninja/shadow_flip_effect_shoot_big
+    stars:
+      - abilities/neonninja/shadow_flip_effect_big_bullet_1_effect_damage
+      - abilities/neonninja/shadow_flip_effect_big_bullet_2_effect_damage
+      - abilities/neonninja/shadow_flip_effect_big_bullet_3_effect_damage
+    # The share of it that any other enemy on its way takes.
+    collateral: 0.2
+    # Blocks to each side of its enemy, and half its width.
+    reach: 3.0
+    radius: 1.0
+    # Degrees up or down.
+    tilt: 45.0
+    # Seen from the enemy, the beginnings of two slashes in a row on it are this many degrees apart
+    # at least. When `draws` draws find no direction with that and with room, the slash goes the
+    # opposite way of the last one on the enemy.
+    turn: 60.0
+    draws: 8
+    # Left where the last slash on each enemy ends.
+    clone: abilities/neonninja/shadow_flip_effect_decoy
+    # With what the class gem puts on its wearer, each slash adds a stack of the ramp to its enemy
+    # and gains by those there; each enemy then keeps its own.
+    gem: abilities/gems/neonninja_swap_shuriken_to_big_shuriken
+
+prefabs:
+  energy_blade:
+    copy: abilities/neonninja/mark_for_death
+    set:
+      0x62.0.1: $revamp_neonninja_energy_blade_name
+      0x62.0.5: $revamp_neonninja_energy_blade_description
+      # Main and ultimate swap their icons with their places.
+      0x62.0.6: ui/ability_icons/ico_neon_ninja_stasisblade.png
+      0x82.0.0: 2
+      0x10E.1.2: [abilities/neonninja/revamp/energy_blade_effect_swap]
+      0x10E.1.3: *blade_cooldown
+  energy_blade_effect_swap:
+    copy: abilities/neonninja/mark_for_death_effect_swap
+    set:
+      0x12E.0.2: $revamp_neonninja_energy_blade_description
+      0x12E.0.4: *lasts
+      0x12E.0.16: ui/ability_icons/ico_neon_ninja_stasisblade.png
+      0x12E.0.23: $revamp_neonninja_energy_blade_name
+  energy_blade_effect_shoot:
+    copy: abilities/neonninja/mark_for_death_effect_shoot
+    set:
+      0xBA.1.8: [abilities/neonninja/revamp/energy_blade_effect_bullet]
+  # Its hit is Final Technique's, x5.5.
+  energy_blade_effect_bullet:
+    copy: abilities/neonninja/mark_for_death_effect_bullet
+  final_technique:
+    copy: abilities/neonninja/stasis_blade
+    set:
+      0x62.0.1: $revamp_neonninja_final_technique_name
+      0x62.0.5: $revamp_neonninja_final_technique_description
+      0x62.0.6: ui/ability_icons/ico_neon_ninja_final.png
+      0x82.0.0: 3
+      # No energy; the cooldown begins at the release.
+      0x78.1.5: 0
+      0x78.1.24: *technique_cooldown
+  # What is seen of a slash: it meets nothing and hits nothing, its line does (mask 0).
+  final_technique_slash:
+    copy: abilities/neonninja/mark_for_death_effect_bullet
+    set:
+      0xAE.0.3.12: 0.0
+      0xAE.0.3.16: ""
+      0xAE.0.6: 0
+
+texts:
+  energy_blade_name:
+    en: Energy Blade
+    de: Energieklinge
+    fr: Lame d'énergie
+    es: Hoja de energía
+    pt-br: Lâmina de Energia
+    ru: Энергетический клинок
+    hu: Energiapenge
+    zh: 能量之刃
+  energy_blade_description:
+    en: For {energy_blade.lasts} s your attacks throw energy swords that go through your enemies. Each sword puts a stack on the first enemy it hits, and each stack makes that enemy take {ramp.bonus%}% more damage from you, up to {ramp.most} stacks. Hitting another enemy first ends them, and so do {ramp.lasts} s without a new one.
+    de: "{energy_blade.lasts} s lang werfen deine Angriffe Energieschwerter, die durch Gegner hindurchgehen. Jedes Schwert gibt dem ersten Gegner, den es trifft, eine Ladung, und durch jede erleidet er {ramp.bonus%} % mehr Schaden von dir, bis zu {ramp.most} Ladungen. Triffst du zuerst einen anderen Gegner oder kommt {ramp.lasts} s lang keine neue hinzu, verfallen sie."
+    fr: Pendant {energy_blade.lasts} s, vos attaques lancent des épées d'énergie qui traversent les ennemis. Chaque épée applique une charge au premier ennemi touché, et chaque charge lui fait subir {ramp.bonus%} % de dégâts supplémentaires de votre part, jusqu'à {ramp.most} charges. Elles prennent fin si vous touchez d'abord un autre ennemi ou après {ramp.lasts} s sans nouvelle charge.
+    es: Durante {energy_blade.lasts} s, tus ataques lanzan espadas de energía que atraviesan a los enemigos. Cada espada aplica una carga al primer enemigo que alcanza, y cada carga hace que reciba un {ramp.bonus%} % más de daño tuyo, hasta {ramp.most} cargas. Terminan si alcanzas primero a otro enemigo o tras {ramp.lasts} s sin una nueva.
+    pt-br: Por {energy_blade.lasts} s, seus ataques lançam espadas de energia que atravessam os inimigos. Cada espada aplica uma carga ao primeiro inimigo atingido, e cada carga faz com que ele receba {ramp.bonus%}% a mais de dano seu, até {ramp.most} cargas. Elas acabam se você atingir outro inimigo primeiro ou após {ramp.lasts} s sem uma nova.
+    ru: В течение {energy_blade.lasts} с ваши атаки выпускают энергетические мечи, пронзающие врагов. Каждый меч накладывает заряд на первого поражённого врага, и за каждый заряд он получает от вас на {ramp.bonus%} % больше урона, до {ramp.most} зарядов. Заряды пропадают, если первым поражён другой враг или если {ramp.lasts} с нет нового.
+    hu: "{energy_blade.lasts} mp-ig a támadásaid energiakardokat dobnak, amelyek áthatolnak az ellenfeleken. Minden kard egy töltetet tesz az elsőként eltalált ellenfélre, aki töltetenként {ramp.bonus%}%-kal több sebzést kap tőled, legfeljebb {ramp.most} töltetig. Megszűnnek, ha előbb más ellenfelet találsz el, vagy ha {ramp.lasts} mp-ig nem jön új."
+    zh: 在 {energy_blade.lasts} 秒内，你的攻击会掷出穿透敌人的能量剑。每把剑会为其首先命中的敌人叠加一层效果，每层使该敌人受到你的伤害提高 {ramp.bonus%}%，最多 {ramp.most} 层。首先命中其他敌人，或 {ramp.lasts} 秒内没有新的叠加，效果便会消失。
+  final_technique_name:
+    en: Final Technique
+    de: Finale Technik
+    fr: Technique finale
+    es: Técnica final
+    pt-br: Técnica Final
+    ru: Последний приём
+    hu: Végső technika
+    zh: 终极奥义
+  final_technique_description:
+    en: Hold to gather for up to {final_technique.charge} s, then let go to dash through your enemies, rooting and marking each one you hit. {final_technique.slashes.0} to {final_technique.slashes.1} slashes follow, more the longer you held, from one marked enemy to another and each from a different side. A slash deals {final_technique.share%}% of your Throwing Stars' damage and uses them up; other enemies in its way take {final_technique.collateral%}% of that. The last slash on each enemy leaves a shadow that draws the others.
+    de: Halte gedrückt, um bis zu {final_technique.charge} s Kraft zu sammeln, und lass los, um durch deine Gegner zu stürmen; jeder Getroffene wird festgehalten und markiert. Danach folgen {final_technique.slashes.0} bis {final_technique.slashes.1} Hiebe, mehr je länger du gehalten hast, von einem Markierten zum nächsten und jeder von einer anderen Seite. Ein Hieb verursacht {final_technique.share%} % des Schadens deiner Wurfsterne und verbraucht sie; andere Gegner auf seinem Weg erleiden {final_technique.collateral%} % davon. Der letzte Hieb auf jeden Gegner hinterlässt einen Schatten, der die anderen anlockt.
+    fr: Maintenez pour vous concentrer jusqu'à {final_technique.charge} s, puis relâchez pour foncer à travers vos ennemis ; chaque ennemi touché est immobilisé et marqué. Suivent {final_technique.slashes.0} à {final_technique.slashes.1} entailles, selon la durée de la charge, d'un ennemi marqué à l'autre et chacune d'un côté différent. Une entaille inflige {final_technique.share%} % des dégâts de vos étoiles de lancer et les consomme ; les autres ennemis sur son passage en subissent {final_technique.collateral%} %. La dernière entaille sur chaque ennemi laisse une ombre qui attire les autres.
+    es: Mantén pulsado para concentrarte hasta {final_technique.charge} s y suelta para embestir a través de tus enemigos; cada uno que alcances queda inmovilizado y marcado. Siguen de {final_technique.slashes.0} a {final_technique.slashes.1} tajos, más cuanto más hayas mantenido, de un enemigo marcado a otro y cada uno desde un lado distinto. Un tajo inflige el {final_technique.share%} % del daño de tus estrellas arrojadizas y las gasta; los demás enemigos en su camino reciben el {final_technique.collateral%} % de ese daño. El último tajo en cada enemigo deja una sombra que atrae a los demás.
+    pt-br: Segure para se concentrar por até {final_technique.charge} s e solte para avançar através dos inimigos; cada um atingido fica preso e marcado. Seguem-se de {final_technique.slashes.0} a {final_technique.slashes.1} cortes, mais quanto mais você segurar, de um inimigo marcado a outro e cada um por um lado diferente. Um corte causa {final_technique.share%}% do dano das suas estrelas de arremesso e as consome; outros inimigos no caminho recebem {final_technique.collateral%}% disso. O último corte em cada inimigo deixa uma sombra que atrai os outros.
+    ru: Удерживайте, чтобы копить силу до {final_technique.charge} с, и отпустите, чтобы пронестись сквозь врагов; каждый задетый обездвижен и помечен. Затем следует от {final_technique.slashes.0} до {final_technique.slashes.1} ударов, тем больше, чем дольше удержание, от одного помеченного врага к другому и каждый с новой стороны. Удар наносит {final_technique.share%} % урона ваших метательных звёзд и расходует их; прочие враги на его пути получают {final_technique.collateral%} % этого урона. Последний удар по каждому врагу оставляет тень, которая отвлекает остальных.
+    hu: Tartsd lenyomva, hogy legfeljebb {final_technique.charge} mp-ig erőt gyűjts, majd engedd el, hogy átrohanj az ellenfeleken; akit eltalálsz, az nem tud mozdulni, és jelölést kap. Ezután {final_technique.slashes.0}-{final_technique.slashes.1} vágás következik, annál több, minél tovább tartottad, egyik jelölt ellenfélről a másikra, mindig más oldalról. Egy vágás a dobócsillagaid sebzésének {final_technique.share%}%-át okozza, és elhasználja őket; az útjába kerülő többi ellenfél ennek {final_technique.collateral%}%-át kapja. Az utolsó vágás minden ellenfélnél egy árnyat hagy, amely magához vonzza a többit.
+    zh: 按住蓄力，最长 {final_technique.charge} 秒，松开后冲刺穿过敌人，命中的每个敌人都会被定身并标记。随后按蓄力时间发出 {final_technique.slashes.0} 至 {final_technique.slashes.1} 道斩击，在被标记的敌人之间接连斩去，每次来自不同方向。每道斩击造成飞镖伤害的 {final_technique.share%}%，并耗尽飞镖；途经的其他敌人受到其中的 {final_technique.collateral%}%。对每个敌人的最后一斩会留下一个吸引其他敌人的影子。
+  # For a client that wants to say so on Shadow Flip and on the class gem.
+  shadow_flip_note:
+    en: The Throwing Star is always the giant one, which goes through enemies and roots them.
+    de: Der Wurfstern ist immer der riesige, der durch Gegner hindurchgeht und sie festhält.
+    fr: L'étoile de lancer est toujours l'étoile géante, qui traverse les ennemis et les immobilise.
+    es: La estrella arrojadiza es siempre la gigante, que atraviesa a los enemigos y los inmoviliza.
+    pt-br: A estrela de arremesso é sempre a gigante, que atravessa os inimigos e os prende.
+    ru: Метательная звезда всегда гигантская; она пронзает врагов и обездвиживает их.
+    hu: A dobócsillag mindig az óriási, amely áthatol az ellenfeleken, és megbénítja őket.
+    zh: 掷出的飞镖始终为巨型飞镖，可穿透敌人并将其定身。
+  gem_description:
+    en: The slashes of Final Technique add to the stacks of Energy Blade and gain by them, each enemy keeping its own.
+    de: Die Hiebe der Finalen Technik erhöhen die Ladungen der Energieklinge und werden durch sie stärker; jeder Gegner behält seine eigenen.
+    fr: Les entailles de Technique finale ajoutent des charges de Lame d'énergie et en profitent, chaque ennemi gardant les siennes.
+    es: Los tajos de Técnica final suman cargas de Hoja de energía y se benefician de ellas; cada enemigo conserva las suyas.
+    pt-br: Os cortes de Técnica Final somam cargas de Lâmina de Energia e se beneficiam delas; cada inimigo mantém as suas.
+    ru: Удары «Последнего приёма» добавляют заряды «Энергетического клинка» и усиливаются ими; у каждого врага они свои.
+    hu: A Végső technika vágásai növelik az Energiapenge tölteteit, és erősödnek tőlük; minden ellenfél a sajátjait tartja meg.
+    zh: 终极奥义的斩击会叠加能量之刃的层数并从中受益，每个敌人各自保留自己的层数。

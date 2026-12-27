@@ -139,7 +139,7 @@ impl Instance {
         }
         let feet: Vec<[f32; 3]> = (self.sim.players.values())
             .filter(|player| player.death.is_none())
-            .map(|player| player.position.to_array())
+            .map(|player| player.outside().to_array())
             .collect();
         let height = tuning.height.max(0);
         // Whole columns are drawn, each cell of one with its own roll: a cell turns as often as if

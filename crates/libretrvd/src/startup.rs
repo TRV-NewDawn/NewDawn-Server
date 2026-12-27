@@ -12,6 +12,7 @@ use libretrv_content::dungeon::{
     Kit, KitError, KitLimits, load_archive, load_kits, load_lairs, load_lone, load_named,
     load_piece_cells, load_poi, load_rooted,
 };
+use libretrv_content::revamp::Revamp;
 use libretrv_content::tables::{FloorSets, RecipeBook};
 use libretrv_content::{BuildFingerprint, Install, blueprint};
 use libretrv_frame::FramingKeys;
@@ -469,6 +470,8 @@ pub fn load_keys(
 /// the others; dropped with it, so that startup holds one index at a time and none after.
 pub struct SharedInstall<'a> {
     path: &'a Path,
+    /// `classes.revamps`, whose files it offers beside its own ([`libretrv_content::revamp`]).
+    revamps: Vec<Arc<Revamp>>,
     opened: OnceLock<Result<Install, String>>,
 }
 
@@ -478,15 +481,23 @@ impl<'a> SharedInstall<'a> {
     pub fn new(config: &'a Config) -> Self {
         Self {
             path: &config.install.path,
+            revamps: (config.classes.revamps.iter())
+                .filter_map(|class| Revamp::of_class(class).cloned())
+                .collect(),
             opened: OnceLock::new(),
         }
     }
 
     /// The install, opened on the first call, or why it could not be.
     pub fn get(&self) -> Result<&Install, &str> {
-        let opened = self
-            .opened
-            .get_or_init(|| Install::open(self.path).map_err(|error| error.to_string()));
+        let opened = self.opened.get_or_init(|| {
+            let install = Install::open(self.path);
+            let install = install.and_then(|install| match &self.revamps[..] {
+                [] => Ok(install),
+                revamps => install.with_revamps(revamps),
+            });
+            install.map_err(|error| error.to_string())
+        });
         opened.as_ref().map_err(String::as_str)
     }
 }

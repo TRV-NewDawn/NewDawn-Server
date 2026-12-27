@@ -41,6 +41,7 @@ fn effect(path: &str, component: u64, duration: f32, detail: EffectDetail) -> Pr
         player_factor: 1.0,
         unique: false,
         immunity: Vec::new(),
+        clock: Default::default(),
         removable: false,
         factor: 1.0,
     };

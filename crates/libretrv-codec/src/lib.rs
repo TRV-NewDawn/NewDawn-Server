@@ -15,6 +15,7 @@ pub mod keys;
 pub mod limits;
 pub mod netevent;
 pub mod raw;
+pub mod revamp;
 pub mod secret;
 pub mod ticket;
 pub mod typed;

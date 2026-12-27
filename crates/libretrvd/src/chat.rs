@@ -1630,19 +1630,15 @@ pub(crate) fn channel_list(shared: &Shared, session: &Session, channel: &str) ->
     protocol::channel_list(session.id, channel, names)
 }
 
-/// `/leave`'s answer for `channel` (`NM_CHANNEL_LEFT`): a global channel or the trade channel
-/// (whatever the case) the player joined is left and confirmed as a world change confirms one;
-/// its world's channels and a club's get `$ChatError_InvalidForChannel`, any
-/// other `$ChatError_ChannelDoesNotExist`.
+/// `/leave`'s answer for `channel` (`NM_CHANNEL_LEFT`): the trade channel (whatever the case), if
+/// the player joined it, is left and confirmed as a world change confirms one. The global
+/// channel, its world's and a club's are not to be left: they get
+/// `$ChatError_InvalidForChannel`, any other `$ChatError_ChannelDoesNotExist`.
 pub(crate) fn leave(session: &Session, channel: &str) -> RawMessage {
-    let channel = if channel.eq_ignore_ascii_case(protocol::TRADE_CHANNEL) {
-        protocol::TRADE_CHANNEL
-    } else {
-        channel
-    };
-    if session.leave_channel(channel) {
-        debug!(session = session.id, "global chat channel left");
-        return protocol::left_channel(session.id, channel);
+    let trade = channel.eq_ignore_ascii_case(protocol::TRADE_CHANNEL);
+    if trade && session.leave_channel(protocol::TRADE_CHANNEL) {
+        debug!(session = session.id, "trade chat channel left");
+        return protocol::left_channel(session.id, protocol::TRADE_CHANNEL);
     }
     match audience(session, channel) {
         Some(_) => protocol::chat_error(session.id, protocol::CHAT_INVALID_FOR_CHANNEL),

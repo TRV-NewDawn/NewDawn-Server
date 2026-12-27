@@ -55,6 +55,9 @@ pub struct Config {
     /// Timeouts and the keepalive cadence, in seconds.
     #[serde(default)]
     pub timeouts: TimeoutsConfig,
+    /// Which classes have LibreTRV's own version.
+    #[serde(default)]
+    pub classes: ClassesConfig,
     /// The leaderboards' contests.
     #[serde(default)]
     pub leaderboards: LeaderboardsConfig,
@@ -382,6 +385,16 @@ impl Default for TelemetryConfig {
             max_mb: 200,
         }
     }
+}
+
+/// `classes`.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClassesConfig {
+    /// The classes revamped (data/revamps), by file stem: a player of one has its new kit when its
+    /// client said it knows it, and the game's otherwise. None by default.
+    #[serde(default)]
+    pub revamps: Vec<String>,
 }
 
 /// `leaderboards`.
@@ -1864,6 +1877,19 @@ impl Config {
             &world.store,
             "a file of data/store.yaml's form",
         )]);
+        for stem in &self.classes.revamps {
+            if libretrv_content::revamp::Revamp::of_class(stem).is_none() {
+                let known = libretrv_content::revamp::Revamp::all().iter();
+                let known: Vec<&str> = known.map(|revamp| revamp.class()).collect();
+                issues.push(
+                    "classes.revamps",
+                    format!(
+                        "{stem:?} is no class trvd has a revamp of ({})",
+                        known.join(", ")
+                    ),
+                );
+            }
+        }
         let stem = &world.starter_class;
         if !crate::world::classes::CLASS_NUMBERS
             .iter()
@@ -2840,6 +2866,21 @@ admin:
         assert_eq!(parse(MINIMAL).unwrap().world.starter_class, "knight");
         let bard = format!("{MINIMAL}  starter_class: bard\n");
         assert_eq!(parse(&bard).unwrap().world.starter_class, "bard");
+    }
+
+    #[test]
+    fn revamps_name_classes_that_have_one() {
+        assert!(
+            parse(MINIMAL).unwrap().classes.revamps.is_empty(),
+            "none by default"
+        );
+        let revamps = |list: &str| parse(&format!("{MINIMAL}classes: {{revamps: [{list}]}}\n"));
+        assert_eq!(revamps("neonninja").unwrap().classes.revamps, ["neonninja"]);
+        let error = revamps("neonninja, knight").unwrap_err().to_string();
+        assert!(
+            error.contains("classes.revamps") && error.contains("knight"),
+            "{error}"
+        );
     }
 
     #[test]

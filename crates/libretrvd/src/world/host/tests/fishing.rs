@@ -102,6 +102,7 @@ fn fishing_content() -> libretrv_world::WorldContent {
         player_factor: 1.0,
         unique: false,
         immunity: Vec::new(),
+        clock: Default::default(),
         removable: false,
         factor: 1.0,
     };

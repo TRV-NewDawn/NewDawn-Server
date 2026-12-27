@@ -23,7 +23,7 @@ const SLAM_WEAR_REACH: f32 = 15.0;
 
 impl Sim {
     /// The hits of `owner`'s teleport at `path` on its way `(from, to)` at `now` over `blocks`:
-    /// what they tell.
+    /// what they tell, and whom it hit.
     pub(crate) fn dash(
         &mut self,
         blocks: &Blocks,
@@ -31,12 +31,13 @@ impl Sim {
         path: &str,
         (from, to): ([f32; 3], [f32; 3]),
         now: Instant,
-    ) -> Vec<Outgoing> {
+    ) -> (Vec<Outgoing>, Vec<EntityId>) {
         let content = Arc::clone(&self.content);
         let Some(UseKind::Dash(dash)) = content.abilities.get(path).map(|use_| &use_.kind) else {
-            return Vec::new();
+            return (Vec::new(), Vec::new());
         };
-        let on_way = |target: &Target| target.hostile && meets(target, (from, to), DASH_RADIUS);
+        let on_way =
+            |target: &Target| target.hostile && meets_line(target, (from, to), DASH_RADIUS);
         let targets: Vec<Target> = self
             .targets(owner, now)
             .into_iter()
@@ -49,7 +50,7 @@ impl Sim {
                 events.extend(self.wear_cell(blocks, owner, cell, attack, now));
             }
         }
-        events
+        (events, targets.iter().map(|target| target.entity).collect())
     }
 
     /// `owner`'s blink at `path` along the unit `direction` at `now` over `blocks`:
@@ -105,7 +106,7 @@ impl Sim {
         let way = (lifted(from, lift), lifted(to, lift));
         let new = |target: &Target| !hit.contains(&target.entity);
         let targets: Vec<Target> = (self.targets(owner, now).into_iter())
-            .filter(|target| target.hostile && new(target) && meets(target, way, rush.radius))
+            .filter(|target| target.hostile && new(target) && meets_line(target, way, rush.radius))
             .collect();
         hit.extend(targets.iter().map(|target| target.entity));
         self.hit_targets(blocks, (owner, owner, None), (&targets, &rush.path), now, 0)
@@ -124,7 +125,8 @@ impl Sim {
         let Some(centre) = self.box_centre(owner, now) else {
             return Vec::new();
         };
-        let near = |target: &Target| target.hostile && meets(target, (centre, centre), rush.radius);
+        let near =
+            |target: &Target| target.hostile && meets_line(target, (centre, centre), rush.radius);
         let targets: Vec<Target> = self.targets(owner, now).into_iter().filter(near).collect();
         let mut events =
             self.hit_targets(blocks, (owner, owner, None), (&targets, &rush.end), now, 0);
@@ -157,7 +159,8 @@ impl Sim {
         let Some(centre) = self.box_centre(owner, now) else {
             return Vec::new();
         };
-        let near = |target: &Target| target.hostile && meets(target, (centre, centre), leap.radius);
+        let near =
+            |target: &Target| target.hostile && meets_line(target, (centre, centre), leap.radius);
         let targets: Vec<Target> = self.targets(owner, now).into_iter().filter(near).collect();
         let mut events =
             self.hit_targets(blocks, (owner, owner, None), (&targets, &leap.hit), now, 0);
@@ -190,7 +193,7 @@ fn lifted([x, y, z]: [f32; 3], lift: f32) -> [f32; 3] {
 
 /// Whether `target`'s body lies within `radius` of the line from `from` to `to`: each of its
 /// capsules, else the column of [`TARGET_RADIUS`] and [`MOB_HEIGHT`] on its feet.
-fn meets(target: &Target, (from, to): ([f32; 3], [f32; 3]), radius: f32) -> bool {
+pub(crate) fn meets_line(target: &Target, (from, to): ([f32; 3], [f32; 3]), radius: f32) -> bool {
     let mut cores = target.cores().peekable();
     if cores.peek().is_none() {
         let head = [target.feet[0], target.feet[1] + MOB_HEIGHT, target.feet[2]];

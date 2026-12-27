@@ -259,6 +259,19 @@ impl LootClock {
         self.waiting.insert(at, waiting);
     }
 
+    /// The waiting cubes whose place `there` takes wait at `to` instead: each as it is now, and
+    /// where it was.
+    pub(crate) fn carry(
+        &mut self,
+        there: impl Fn(Position) -> bool,
+        to: Position,
+    ) -> Vec<(Position, LootCube)> {
+        let carried = self.waiting.iter_mut().filter(|held| there(held.cube.at));
+        carried
+            .map(|held| (std::mem::replace(&mut held.cube.at, to), held.cube.clone()))
+            .collect()
+    }
+
     /// The cubes waiting in this world, oldest first (for a newcomer's view and tests).
     pub(crate) fn waiting(&self) -> impl Iterator<Item = &LootCube> {
         self.waiting.iter().map(|waiting| &waiting.cube)

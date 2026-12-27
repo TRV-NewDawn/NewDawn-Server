@@ -12,7 +12,7 @@ use std::fs::{self, File};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Mutex, MutexGuard, OnceLock, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use bytes::Bytes;
 use globset::GlobBuilder;
@@ -25,6 +25,7 @@ use crate::granny::Library;
 use crate::hash::trv_hash;
 use crate::inflate;
 use crate::reader::Reader;
+use crate::revamp::Revamp;
 use crate::varint::VarintError;
 
 /// File name of an archive directory's index.
@@ -334,6 +335,8 @@ pub struct Install {
     inflated_bytes: AtomicU64,
     /// The rigs and animations read so far.
     models: Library,
+    /// The class revamps whose files it offers ([`Install::with_revamps`]).
+    revamps: Vec<Arc<Revamp>>,
 }
 
 /// Entry ids by a text of theirs, ASCII case ignored: sorted by its hash, then by id, so that
@@ -370,6 +373,8 @@ impl Folded {
 /// How an archive's file holds its zlib stream ([`Install::layout`]).
 #[derive(Debug)]
 enum Layout {
+    /// Not a file: the bytes [`Install::with_revamps`] offers.
+    Offered(Bytes),
     /// Every block stored and none final, the stream exactly as long as the index implies: its
     /// files are read in place.
     Stored(Vec<StoredBlock>),
@@ -480,29 +485,7 @@ impl Install {
             }
         }
 
-        // Stable: the folders and most of their entries come sorted, which it makes use of.
-        entries.sort_by(|a, b| a.path.cmp(&b.path));
-        for (i, entry) in entries.iter().enumerate() {
-            archives[entry.archive].entries.push(i);
-        }
-        // Ids are in path order: of paths equal but for case, the first in path order leads.
-        let by_path = Folded::of(entries.iter().map(Entry::path));
-        let mut repeated: Vec<usize> = (by_path.0.chunk_by(|a, b| a.0 == b.0))
-            .filter(|same| same.len() > 1)
-            .flat_map(|same| {
-                same.iter().enumerate().filter_map(|(n, &(_, id))| {
-                    let path = entries[id].path();
-                    let mut before = same[..n].iter();
-                    before
-                        .any(|&(_, first)| entries[first].path().eq_ignore_ascii_case(path))
-                        .then_some(id)
-                })
-            })
-            .collect();
-        repeated.sort_unstable();
-        let duplicate_paths: Vec<String> = (repeated.iter())
-            .map(|&i| entries[i].path.to_string())
-            .collect();
+        let (by_path, duplicate_paths) = catalogue(&mut archives, &mut entries);
         if let Some(first) = duplicate_paths.first() {
             tracing::warn!(
                 count = duplicate_paths.len(),
@@ -545,7 +528,63 @@ impl Install {
             archives_inflated: AtomicU64::new(0),
             inflated_bytes: AtomicU64::new(0),
             models: Library::default(),
+            revamps: Vec::new(),
         })
+    }
+
+    /// This install with the files of `revamps` beside its own ([`crate::revamp`]), as if it held
+    /// them: their prefabs, made of its own, and their texts. Everything that reads an install
+    /// finds them, but for [`crate::pack::write`], which leaves them out.
+    pub fn with_revamps(mut self, revamps: &[Arc<Revamp>]) -> Result<Self, Error> {
+        let (mut data, mut files) = (Vec::new(), Vec::new());
+        for revamp in revamps {
+            for (path, bytes) in revamp.files(&self)? {
+                if self.entry(&path).is_some() {
+                    return Err(Error::Revamp(format!("the install has its own {path}")));
+                }
+                files.push((path, data.len(), bytes.len(), trv_hash(&bytes)));
+                data.extend_from_slice(&bytes);
+            }
+        }
+        let (id, size) = (self.archives.len(), data.len());
+        self.archives.push(Archive {
+            dir: Box::default(),
+            number: u32::MAX,
+            required_len: size as u64,
+            entries: Vec::new(),
+        });
+        let narrow = |n: usize| {
+            u32::try_from(n).map_err(|_| Error::Revamp("its files pass 4 GiB".to_owned()))
+        };
+        for (path, offset, size, hash) in files {
+            self.entries.push(Entry {
+                path: path.into_boxed_str(),
+                archive: id,
+                archive_number: u32::MAX,
+                offset: narrow(offset)?,
+                size: narrow(size)?,
+                hash,
+            });
+        }
+        (self.by_path, self.duplicate_paths) = catalogue(&mut self.archives, &mut self.entries);
+        self.by_name = OnceLock::new();
+        self.entry_bytes += size as u64;
+        let mut layouts = std::mem::take(&mut self.layouts).into_vec();
+        layouts.push(OnceLock::from(Layout::Offered(Bytes::from(data))));
+        self.layouts = layouts.into();
+        self.revamps.extend(revamps.iter().cloned());
+        Ok(self)
+    }
+
+    /// The class revamps whose files it offers.
+    pub fn revamps(&self) -> &[Arc<Revamp>] {
+        &self.revamps
+    }
+
+    /// Whether `entry` is one of a revamp's, on no disk ([`Install::with_revamps`]).
+    pub fn is_offered(&self, entry: &Entry) -> bool {
+        (self.layouts.get(entry.archive).and_then(OnceLock::get))
+            .is_some_and(|layout| matches!(layout, Layout::Offered(_)))
     }
 
     pub fn root(&self) -> &Path {
@@ -667,10 +706,14 @@ impl Install {
             .archives
             .get(entry.archive)
             .ok_or(Error::ForeignHandle)?;
-        if let Layout::Stored(blocks) = self.layout(entry.archive, archive) {
-            let path = self.archive_file(archive);
-            let file = File::open(&path).map_err(Error::io(&path))?;
-            return self.read_stored(&file, blocks, entry, archive);
+        match self.layout(entry.archive, archive) {
+            Layout::Stored(blocks) => {
+                let path = self.archive_file(archive);
+                let file = File::open(&path).map_err(Error::io(&path))?;
+                return self.read_stored(&file, blocks, entry, archive);
+            }
+            Layout::Offered(data) => return self.extract(data, entry, archive),
+            Layout::Deflated => {}
         }
         let data = self.cached_archive(entry.archive, archive)?;
         let file = self.extract(&data, entry, archive)?;
@@ -692,6 +735,14 @@ impl Install {
     pub fn inflate_archive(&self, archive: &Archive) -> Result<InflatedArchive, Error> {
         if !self.owns_archive(archive) {
             return Err(Error::ForeignHandle);
+        }
+        let id = self.archives.iter().position(|a| std::ptr::eq(a, archive));
+        if let Some(Layout::Offered(data)) = id.and_then(|id| self.layouts[id].get()) {
+            return Ok(InflatedArchive {
+                data: data.clone(),
+                finished: false,
+                trailing_input: 0,
+            });
         }
         let file = self.archive_file(archive);
         let compressed = fs::read(&file).map_err(Error::io(&file))?;
@@ -1003,6 +1054,7 @@ impl<'a> Iterator for Scan<'a> {
                         .map(|file| Held::Stored(file, blocks))
                         .map_err(Error::io(&path))
                 }
+                Layout::Offered(data) => Ok(Held::Inflated(data.clone())),
                 Layout::Deflated => install
                     .inflate_archive(archive)
                     .map(|inflated| Held::Inflated(inflated.data)),
@@ -1030,6 +1082,38 @@ impl<'a> Iterator for Scan<'a> {
     fn size_hint(&self) -> (usize, Option<usize>) {
         self.queue.size_hint()
     }
+}
+
+/// Sorts `entries`, whose place is their id, by path and lists each in its archive: the entries by
+/// path, and the paths that repeat an earlier one's, ignoring case.
+fn catalogue(archives: &mut [Archive], entries: &mut [Entry]) -> (Folded, Vec<String>) {
+    for archive in archives.iter_mut() {
+        archive.entries.clear();
+    }
+    // Stable: the folders and most of their entries come sorted, which it makes use of.
+    entries.sort_by(|a, b| a.path.cmp(&b.path));
+    for (i, entry) in entries.iter().enumerate() {
+        archives[entry.archive].entries.push(i);
+    }
+    // Ids are in path order: of paths equal but for case, the first in path order leads.
+    let by_path = Folded::of(entries.iter().map(Entry::path));
+    let mut repeated: Vec<usize> = (by_path.0.chunk_by(|a, b| a.0 == b.0))
+        .filter(|same| same.len() > 1)
+        .flat_map(|same| {
+            same.iter().enumerate().filter_map(|(n, &(_, id))| {
+                let path = entries[id].path();
+                let mut before = same[..n].iter();
+                before
+                    .any(|&(_, first)| entries[first].path().eq_ignore_ascii_case(path))
+                    .then_some(id)
+            })
+        })
+        .collect();
+    repeated.sort_unstable();
+    let duplicate_paths: Vec<String> = (repeated.iter())
+        .map(|&i| entries[i].path.to_string())
+        .collect();
+    (by_path, duplicate_paths)
 }
 
 // paths and the walk

@@ -40,6 +40,7 @@ use std::time::Duration;
 use libretrv_codec::generated::exe_103_457 as wire;
 use libretrv_codec::{
     GlyphTicket, Message, ParseLimits, RawMessage, SignedTicketError, TicketError, TicketIdentity,
+    revamp,
 };
 use libretrv_store::{AccountId, Actor, ImportKind, ImportState, Store, StoreError, mask_glyph_id};
 use tokio::net::TcpStream;
@@ -1357,6 +1358,16 @@ async fn session_data(
                     .await?;
             }
         }
+        Some(revamp::KNOWN) => match revamp::read_known(&envelope.body, conn.parse_limits()) {
+            Ok(names) => {
+                debug!(known = names.len(), "the client knows class revamps");
+                session.set_revamps(names);
+            }
+            Err(error) => {
+                *outcome = Outcome::Undecodable;
+                debug!(%error, "the class revamps a client knows do not decode; skipped");
+            }
+        },
         Some(wire::SdLoginFollowup::TYPE_ID) => debug!("another login follow-up; ignored"),
         Some(
             wire::SdSetPresence::TYPE_ID

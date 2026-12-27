@@ -39,7 +39,7 @@ use crate::crafting::Crafting;
 use crate::edits::{EditLayer, FlushPolicy};
 use crate::effects::{NO_CASTER, Via, has_tag};
 use crate::energy::{Energy, EnergyStats};
-use crate::error::{EditRejection, RejectReason, WorldError};
+use crate::error::{CornerstoneRejection, EditRejection, RejectReason, WorldError};
 use crate::events::{
     BlockChange, EntityId, EntityIds, Outgoing, PlayerView, SessionId, WorldEvent,
 };
@@ -52,11 +52,12 @@ use crate::loot::LootClock;
 use crate::mobs::{Act, MobSeed, MobView, mob_place, settle};
 use crate::motion::Blocks;
 use crate::objects::{self, MAX_WORLD_OBJECTS, ObjectSpec, ObjectView};
+use crate::pockets::{Corner, Space};
 use crate::progress::Progress;
 use crate::provisional;
 use crate::registry::{MobsSpawned, ToolHits};
 use crate::stats::StatSheet;
-use crate::stream::{ColumnViews, Heading, MAX_STREAM_RADIUS, StreamSettings};
+use crate::stream::{ColumnViews, Extent, Heading, MAX_STREAM_RADIUS, StreamSettings};
 use crate::terrain::TerrainGenerator;
 use crate::wear::BlockTool;
 
@@ -67,6 +68,7 @@ pub(crate) use hits::{
 mod press;
 mod sight;
 pub use sight::ViewData;
+pub(crate) use sight::about;
 mod sim;
 pub(crate) use sim::Sim;
 mod rest;
@@ -231,6 +233,9 @@ pub(crate) struct Player {
     /// Whether it plays its class as a trial, a class it does not own (`crate::class`).
     pub(crate) trial: bool,
     pub(crate) position: Position,
+    /// While it is in a pocket, where it was before it went into any, which it still counts as
+    /// standing at ([`Player::outside`]). Set by [`Instance::take_across`] alone.
+    pub(crate) entered_from: Option<Position>,
     pub(crate) rotation: Rotation,
     /// Where it comes back after a death or a knockout in an adventure2 world: the arrival of its
     /// own start, picked when it joins (`Instance::arrival_now`). On the official server a respawn
@@ -259,6 +264,8 @@ pub(crate) struct Player {
     pub(crate) hit_window: Option<Instant>,
     /// Whether it receives map columns ([`crate::PlayerSeed::columns`]).
     pub(crate) columns: bool,
+    /// Whether its client knows portals ([`crate::PlayerSeed::portals`]).
+    pub(crate) portals: bool,
     /// Its death, while it is dead ([`crate::combat`]), which is exactly while its vitals are at 0:
     /// `Sim::wound` begins it, a transfer carries it and only the respawn ends it.
     pub(crate) death: Option<Death>,
@@ -290,6 +297,8 @@ pub(crate) struct Player {
     /// mob takes it as a target, chases it, swings at it or shoots it (nobody
     /// is hurt before the client has loaded).
     pub(crate) loading: bool,
+    /// Whether its client knows the class revamps in force ([`crate::PlayerSeed::knows_revamps`]).
+    pub(crate) knows_revamps: bool,
     /// Its energy ([`crate::energy`]), reached through [`Player::energy`], which regenerates it
     /// first: full at its join (a transfer's too), regenerated at each tick of its
     /// instance, and left as it was at its respawn.
@@ -492,7 +501,7 @@ impl Death {
 }
 
 impl Player {
-    fn view(&self) -> PlayerView {
+    pub(crate) fn view(&self) -> PlayerView {
         PlayerView {
             entity: self.entity,
             account: self.account,
@@ -522,6 +531,8 @@ pub(crate) struct Arrival {
     pub(crate) death: Option<Death>,
     /// Whether it receives map columns ([`crate::PlayerSeed::columns`]).
     pub(crate) columns: bool,
+    /// Whether its client knows portals ([`crate::PlayerSeed::portals`]).
+    pub(crate) portals: bool,
     /// Its progress in its classes ([`crate::PlayerSeed::progress`]).
     pub(crate) progress: BTreeMap<ClassId, Progress>,
     /// Its subclasses ([`crate::PlayerSeed::subclasses`]).
@@ -535,6 +546,8 @@ pub(crate) struct Arrival {
     pub(crate) unbound: BTreeSet<i64>,
     /// Whether its client is still loading the world ([`crate::PlayerSeed::loading`]).
     pub(crate) loading: bool,
+    /// [`crate::PlayerSeed::knows_revamps`].
+    pub(crate) knows_revamps: bool,
     /// Its profession skills and histories ([`crate::PlayerSeed::crafting`]), no craft.
     pub(crate) crafting: Crafting,
 }
@@ -682,9 +695,9 @@ pub struct Instance {
     pub(crate) sim: Sim,
     /// Which map columns each player holds, and the entries sent before a join
     /// ([`crate::stream`]).
-    views: ColumnViews,
+    pub(crate) views: ColumnViews,
     /// The loot cubes in flight and the players' notices due ([`crate::loot`]).
-    loot: LootClock,
+    pub(crate) loot: LootClock,
     /// The woken dungeons ([`crate::dungeon_runs`]).
     pub(crate) runs: crate::dungeon_runs::Runs,
     /// The dungeons cleared since trvd last took them, by kit name and class, at most
@@ -891,12 +904,34 @@ impl Instance {
             .into_iter()
             .map(Protection::from)
             .collect();
-        let (edits, stats) = EditLayer::load(store, world.id, &content.blocks)?;
+        let (mut edits, stats) = EditLayer::load(store, world.id, &content.blocks)?;
+        // The config's plots, plus those of an adventure ground or the hub's generated ground on
+        // their lots.
+        let mut specs = config.plots.clone();
+        specs.extend(ground_of(&*generator).map_or_else(Vec::new, |ground| ground.plots()));
+        specs.extend(hub_ground_of(&*generator).map_or_else(Vec::new, |hub| hub.plots()));
+        // The corner is the pockets' alone (crate::pockets): a plot there is left out, and what was
+        // built or placed there before stays in the store.
+        let corner = Corner::of(&config.bounds).filter(|_| !specs.is_empty());
+        let hidden =
+            |[x, z]: [i32; 2]| corner.is_some_and(|corner| corner.space_of(x, z) != Space::World);
+        specs.retain(|spec| !hidden(spec.origin));
+        if let Some((corner, terrain)) = corner.zip(generator.columns()) {
+            terrain.set_corner(corner);
+        }
+        let aside = edits.set_aside(|pos| hidden([pos.x, pos.z]));
+        if aside > 0 {
+            warn!(world = %world.id, aside, "edits in the hidden corner are left out");
+        }
         let mut objects = BTreeMap::new();
         let mut object_cells = HashMap::new();
         let mut anchors = HashMap::new();
         for object in store.objects().list(world.id)? {
             let view = ObjectView::from(object);
+            if hidden([view.cell.x, view.cell.z]) {
+                warn!(world = %world.id, object = %view.id, "an object in the hidden corner is left out");
+                continue;
+            }
             object_cells.insert(view.cell, view.id);
             // An object stored before its cell was kept gets it now.
             if let Some(cell) = anchor_of(&content, &view) {
@@ -915,24 +950,21 @@ impl Instance {
             objects = objects.len(),
             "instance loaded"
         );
-        // The config's plots, plus those of an adventure ground or the hub's generated ground on
-        // their lots.
-        let mut specs = config.plots.clone();
-        specs.extend(ground_of(&*generator).map_or_else(Vec::new, |ground| ground.plots()));
-        specs.extend(hub_ground_of(&*generator).map_or_else(Vec::new, |hub| hub.plots()));
         let plots = Plots::new(world.id, &specs, &areas, &ids);
         let views = ColumnViews::new(config.stream);
-        let walkers = crate::npcs::Walkers::with_entry(&config.entry_walkers);
+        let walkers =
+            crate::npcs::Walkers::with_entry(&config.entry_walkers, objects.keys().copied());
         let spawner =
             crate::spawner::Spawner::with_buried(store.worlds().dead_residents(world.id)?);
         let world_type = crate::converters::world_type(world.kind);
-        let sim = Sim::new(
+        let mut sim = Sim::new(
             Arc::clone(&content),
             ids,
             &*generator,
             world.pvp,
             world_type,
         );
+        sim.corner = corner;
         let turf = crate::grow::Turf::new(world.id);
         Ok(Self {
             world,
@@ -1242,17 +1274,24 @@ impl Instance {
             .any(|player| player.account == account)
     }
 
-    /// The placed cornerstones, by their plots' columns.
+    /// The placed cornerstones, by owner and slot.
     pub fn cornerstones(&self) -> impl Iterator<Item = CornerstoneView> + '_ {
         self.plots.placed().map(PlacedCornerstone::view)
     }
 
-    /// The cornerstone of `owner`, if placed here.
+    /// The cornerstone of `owner` on the plot it claimed, if placed here.
     pub fn cornerstone(&self, owner: AccountId) -> Option<CornerstoneView> {
-        self.cornerstones().find(|view| view.owner == owner)
+        let home = self.plots.home(owner)?;
+        home.cornerstone.as_deref().map(PlacedCornerstone::view)
     }
 
-    /// The plots, by their lots' columns.
+    /// The cornerstone standing in the column of `pos`.
+    pub fn cornerstone_at(&self, pos: BlockPos) -> Option<CornerstoneView> {
+        let standing = self.plots.at(pos)?.cornerstone.as_deref();
+        standing.map(PlacedCornerstone::view)
+    }
+
+    /// The plots, by their lots' columns, those of the pockets that stand among them.
     pub fn plots(&self) -> impl Iterator<Item = PlotView> + '_ {
         self.plots.iter().map(|plot| PlotView {
             id: plot.id,
@@ -1263,6 +1302,7 @@ impl Instance {
                 .cornerstone
                 .as_deref()
                 .is_some_and(PlacedCornerstone::damageable),
+            pocket: plot.pocket,
         })
     }
 
@@ -1459,8 +1499,12 @@ impl Instance {
     }
 
     /// The cells the players built in the columns beside the one at `origin`, which its light
-    /// takes in: each column's place about it and its cells ([`Instance::baked_cells`]).
+    /// takes in: each column's place about it and its cells ([`Instance::baked_cells`]). None for
+    /// the open air about a pocket's lot, where a lamp of the lot has nothing to shine on.
     fn edits_beside(&self, origin: [i32; 2]) -> Vec<(usize, Vec<(u32, Cell)>)> {
+        if self.is_void(BlockPos::new(origin[0], 0, origin[1])) {
+            return Vec::new();
+        }
         let near = (0..9).filter(|&i| i != 4).filter_map(|i| {
             // Below 9.
             let [x, z] = [i as i32 % 3 - 1, i as i32 / 3 - 1];
@@ -1568,10 +1612,11 @@ impl Instance {
     /// Whether the player of `session` holds the map column of `cell` ([`crate::stream`]). With
     /// map streaming, it holds a column its entry or streaming sent it that has not left its
     /// circle since. It always does where the world streams no columns, and for a player that
-    /// receives none ([`crate::PlayerSeed::columns`]). Placed objects reach the players that hold
-    /// their column.
+    /// receives none ([`crate::PlayerSeed::columns`]). A pocket's column those in it alone hold
+    /// ([`crate::pockets`]). Placed objects reach the players that hold their column.
     pub fn has_column(&self, session: SessionId, cell: BlockPos) -> bool {
-        !self.keeps_views() || self.views.holds(session, column_origin(cell.x, cell.z))
+        self.sim.sees_into(session, self.space_of(cell))
+            && (!self.keeps_views() || self.views.holds(session, column_origin(cell.x, cell.z)))
     }
 
     /// Whether the world keeps which columns its players hold: its terrain is made of map columns
@@ -1621,11 +1666,7 @@ impl Instance {
         let cells: Vec<BlockPos> = changes.iter().map(|change| change.pos).collect();
         self.wake_changes(&cells, were);
         self.club_light_changed(&cells);
-        let event = WorldEvent::BlocksChanged(changes);
-        match except {
-            Some(session) => self.to_others(session, &event),
-            None => self.to_all(&event),
-        }
+        self.tell_cells(changes, except)
     }
 
     /// The plot whose lot holds `pos`, if one does ([`crate::flow`]'s lot rule).
@@ -1668,6 +1709,7 @@ impl Instance {
             plots: &self.plots,
             club: self.club_access(),
             ground: ground_of(&*self.generator).map(|ground| &**ground),
+            corner: self.sim.corner,
         }
     }
 
@@ -1803,6 +1845,7 @@ impl Instance {
             trial: arrival.trial,
             position: own.map_or_else(|| self.generator.spawn(), |(at, _)| at),
             arrival: own.map(|(_, back)| back),
+            entered_from: None,
             rotation: Rotation::default(),
             velocity: [0.0; 3],
             chosen_block: None,
@@ -1813,6 +1856,7 @@ impl Instance {
             last_save: None,
             hit_window: None,
             columns: arrival.columns,
+            portals: arrival.portals,
             death: arrival.death,
             died_at: None,
             last_fired: Vec::new(),
@@ -1824,6 +1868,7 @@ impl Instance {
             stats,
             unbound: arrival.unbound,
             loading: arrival.loading,
+            knows_revamps: arrival.knows_revamps,
             energy,
             cooldowns: Cooldowns::new(),
             prediction: Prediction::new(entity.0),
@@ -2001,6 +2046,11 @@ impl Instance {
         moved_at: Option<Instant>,
     ) -> Result<(Vec<Outgoing>, bool), WorldError> {
         let world = self.world.id;
+        let player = (self.sim.players.get(&session)).ok_or(WorldError::UnknownSession(session))?;
+        if !self.stays(player, position) {
+            return Err(WorldError::OtherSpace(world));
+        }
+        let hidden = self.sim.space_at(position.to_array()) != Space::World;
         // A fall out of a minigame's map kills, and one out of the world is put back, before the
         // bounds refuse it (crate::void_rescue).
         let at = moved_at.or(self.last_tick);
@@ -2021,6 +2071,7 @@ impl Instance {
         if !valid {
             return Err(WorldError::InvalidPosition(world));
         }
+        debug_assert_eq!(mover.entered_from.is_some(), hidden, "outside of a pocket");
         mover.position = position;
         mover.rotation = rotation;
         mover.velocity = if velocity.iter().all(|v| v.is_finite()) {
@@ -2041,7 +2092,9 @@ impl Instance {
         if !everyone {
             self.move_in_range(session, position, &moved, &mut events);
         }
-        events.extend(self.explore(session, position.to_array(), false));
+        if !hidden {
+            events.extend(self.explore(session, position.to_array(), false));
+        }
         self.keep_footing(session);
         if let Some(now) = moved_at.or(self.last_tick) {
             events.extend(self.follow_liquid(session, now));
@@ -2268,8 +2321,7 @@ impl Instance {
     pub(crate) fn write_block(&mut self, permit: &BlockPermit, block: Block) -> bool {
         match permit.target() {
             EditTarget::World => self.edits.apply(permit, block),
-            EditTarget::Cornerstone(owner) => (self.plots.of_mut(owner))
-                .and_then(|plot| plot.cornerstone.as_mut())
+            EditTarget::Cornerstone(owner) => (self.plots.own_at_mut(owner, permit.pos()))
                 .is_some_and(|cornerstone| cornerstone.set(permit, block, &self.content.blocks)),
         }
     }
@@ -2281,8 +2333,7 @@ impl Instance {
         let pos = permit.pos();
         match permit.target() {
             EditTarget::World => self.edits.set_word(pos, word),
-            EditTarget::Cornerstone(owner) => (self.plots.of_mut(owner))
-                .and_then(|plot| plot.cornerstone.as_mut())
+            EditTarget::Cornerstone(owner) => (self.plots.own_at_mut(owner, pos))
                 .is_some_and(|lot| lot.set_word(pos, word, &self.content.blocks)),
         }
     }
@@ -2313,7 +2364,8 @@ impl Instance {
             return Err(self.object_rejection(pos, RejectReason::NotPlantable));
         }
         let applied = self.edit(session, pos, block, EditCause::Place)?;
-        if let (Some(_), Some(cornerstone)) = (applied.change, self.cornerstone_mut(owner)) {
+        let lot = self.plots.own_at_mut(owner, pos);
+        if let (Some(_), Some(cornerstone)) = (applied.change, lot) {
             cornerstone.plant(pos, seed, planted);
         }
         Ok(applied)
@@ -2387,7 +2439,7 @@ impl Instance {
     }
 
     /// Waters, for `session`'s player at `now` (Unix ms) with `source` (a can's item or a riding
-    /// ability), the garden plants of its own lot that `reach` meets, by an amount for those whose
+    /// ability), the garden plants of its own lots that `reach` meets, by an amount for those whose
     /// upkeep interactive `allowed` names ([`PlacedCornerstone::water`]).
     pub(crate) fn water(
         &mut self,
@@ -2404,13 +2456,18 @@ impl Instance {
             return Vec::new();
         };
         let content = &self.content;
-        let lot = (self.plots.of_mut(owner)).and_then(|plot| plot.cornerstone.as_mut());
-        let meets = |pos| reach.meets(pos);
-        let watered = lot.map(|lot| lot.water(meets, source, allowed, now, content));
-        self.plants_shown(watered.unwrap_or_default(), WorldEvent::PlantsWatered)
+        let mut watered = Vec::new();
+        self.plots.each_owned(owner, |lot| {
+            let meets = |pos| reach.meets(pos);
+            watered.push(lot.water(meets, source, allowed, now, content));
+        });
+        let shown = watered.into_iter();
+        shown
+            .flat_map(|lot| self.plants_shown(lot, WorldEvent::PlantsWatered))
+            .collect()
     }
 
-    /// The upkeep interactives of the garden plants of `session`'s player's own lot whose cell and
+    /// The upkeep interactives of the garden plants of `session`'s player's own lots whose cell and
     /// upkeep entity `meets` takes, each once ([`PlacedCornerstone::upkeeps`]).
     pub(crate) fn own_upkeeps(
         &self,
@@ -2420,13 +2477,15 @@ impl Instance {
         if self.keeps_club_garden() {
             return self.club_upkeeps(meets);
         }
-        let owner = self.account_of(session).ok();
-        let lot = (self.plots.placed()).find(|lot| Some(lot.owner()) == owner);
+        let Ok(owner) = self.account_of(session) else {
+            return BTreeSet::new();
+        };
         let blocks = &self.content.blocks;
-        lot.map_or_else(BTreeSet::new, |lot| lot.upkeeps(meets, blocks))
+        let lots = (self.plots.owned(owner)).filter_map(|plot| plot.cornerstone.as_deref());
+        lots.flat_map(|lot| lot.upkeeps(&meets, blocks)).collect()
     }
 
-    /// Harvests, for `session`'s player at `now` (Unix ms), the ready garden plants of its own lot
+    /// Harvests, for `session`'s player at `now` (Unix ms), the ready garden plants of its own lots
     /// that `meets` takes, by cell and upkeep entity, for those whose upkeep interactive `allowed`
     /// names ([`PlacedCornerstone::harvest`]).
     pub(crate) fn harvest(
@@ -2443,17 +2502,19 @@ impl Instance {
             return (Vec::new(), Vec::new());
         };
         let content = &self.content;
-        let lot = (self.plots.of_mut(owner)).and_then(|plot| plot.cornerstone.as_deref_mut());
-        let harvest = |lot: &mut PlacedCornerstone| lot.harvest(meets, allowed, now, content);
-        let harvested = lot.map_or_else(Vec::new, harvest);
+        let mut harvested = Vec::new();
+        self.plots.each_owned(owner, |lot| {
+            harvested.extend(lot.harvest(&meets, allowed, now, content));
+        });
         let plants = harvested.iter().map(|plant| (plant.pos, Some(plant.state)));
-        let shown = (!harvested.is_empty()).then(|| WorldEvent::PlantsHarvested(plants.collect()));
-        let events = shown.map_or_else(Vec::new, |shown| self.to_all(&shown));
+        let shown = (harvested.first())
+            .map(|first| self.to_space(first.pos, &WorldEvent::PlantsHarvested(plants.collect())));
+        let events = shown.unwrap_or_default();
         (harvested, events)
     }
 
     /// Uses `session`'s player's Insta-Grower `grower` at `now` (Unix ms) with its feet at `feet`
-    /// (crate::garden). Each sprout of the kind it names in the player's own lot whose cell centre
+    /// (crate::garden). Each sprout of the kind it names in the player's own lots whose cell centre
     /// lies within its radius grows at once. It grows as a sweep would grow it. `None` when none
     /// grew.
     pub(crate) fn hasten(
@@ -2474,8 +2535,10 @@ impl Instance {
             gap.iter().map(|v| v * v).sum::<f32>().sqrt() <= grower.radius
         };
         let content = &self.content;
-        let lot = self.plots.of_mut(owner)?.cornerstone.as_mut()?;
-        let hastened = lot.hasten(near, grower.kind, now, content);
+        let mut hastened = 0;
+        self.plots.each_owned(owner, |lot| {
+            hastened += lot.hasten(near, grower.kind, now, content);
+        });
         (hastened > 0).then(|| self.tend_gardens(now))
     }
 
@@ -2491,12 +2554,13 @@ impl Instance {
 
     /// A garden plant's upkeep entity `upkeep` taken away, as a placed object is
     /// ([`Instance::take_object`]), for every player present.
-    fn upkeep_gone(&self, upkeep: &ObjectView) -> Vec<Outgoing> {
-        self.to_all(&WorldEvent::ObjectRemoved {
+    pub(crate) fn upkeep_gone(&self, upkeep: &ObjectView) -> Vec<Outgoing> {
+        let gone = WorldEvent::ObjectRemoved {
             id: upkeep.id,
             cell: upkeep.cell,
             entity: upkeep.entity,
-        })
+        };
+        self.to_space(upkeep.cell, &gone)
     }
 
     /// The state of the garden plant at `pos` the client is shown (crate::garden).
@@ -2506,9 +2570,9 @@ impl Instance {
         Some(cornerstone.plant_at(pos)?.0.tending.as_ref()?.state)
     }
 
-    /// Returns the planted cells of `owner`'s cornerstone, if it is placed here (crate::garden).
-    pub fn garden_of(&self, owner: AccountId) -> Option<Vec<GardenEntry>> {
-        let cornerstone = self.plots.placed().find(|placed| placed.owner() == owner)?;
+    /// Returns the planted cells of `owner`'s build of `slot`, if it stands here (crate::garden).
+    pub fn garden_of(&self, owner: AccountId, slot: u8) -> Option<Vec<GardenEntry>> {
+        let cornerstone = self.plots.of(owner, slot)?.cornerstone.as_deref()?;
         Some(cornerstone.garden().cloned().collect())
     }
 
@@ -2721,7 +2785,21 @@ impl Instance {
         {
             return Err(RejectReason::Occupied);
         }
-        if self.objects.len() + taken.len() >= MAX_WORLD_OBJECTS {
+        // A pocket's things have a cap of their own (crate::pockets).
+        let pockets = self.plots.standing().filter(|plot| plot.pocket);
+        let hidden = pockets.filter_map(|plot| plot.cornerstone.as_deref());
+        let full = match self.space_of(spec.cell) {
+            Space::World => {
+                let hidden: usize = hidden.map(PlacedCornerstone::fixture_count).sum();
+                self.objects.len() - hidden + taken.len() >= MAX_WORLD_OBJECTS
+            }
+            Space::Pocket(_) => {
+                let lot = hidden.filter(|build| build.holds(spec.cell)).last();
+                let most = self.content.data.tuning().cornerstones.pocket_objects;
+                lot.is_none_or(|lot| lot.fixture_count() >= most)
+            }
+        };
+        if full {
             return Err(RejectReason::TooManyObjects);
         }
         Ok(target)
@@ -2770,6 +2848,7 @@ impl Instance {
             object.entity = Some(self.sim.ids.next());
         }
         self.objects.insert(object.id, object.clone());
+        self.walkers.placed(object.id);
         let mut events = Vec::new();
         if anchor.is_some() {
             // The block of the change is the world's; the cell sent is the one shown.
@@ -2890,7 +2969,7 @@ impl Instance {
             .collect()
     }
 
-    /// Places `spec`, checked, from `item` as a fixture of `owner`'s cornerstone
+    /// Places `spec`, checked, from `item` as a fixture of `owner`'s cornerstone on its cell's lot
     /// ([`crate::cornerstone`]), shown as [`Instance::add_object`] shows an object. `None` when no
     /// cornerstone of `owner` holds its cell.
     pub(crate) fn add_fixture(
@@ -2900,16 +2979,15 @@ impl Instance {
         item: Option<String>,
     ) -> Option<(ObjectView, Vec<Outgoing>)> {
         let entity = self.sim.ids.next();
-        let cornerstone = self.plots.of_mut(owner)?.cornerstone.as_mut()?;
+        let cornerstone = self.plots.own_at_mut(owner, spec.cell)?;
         let object = cornerstone.add_fixture(spec, item, entity)?;
         Some(self.add_object(object))
     }
 
     /// The item the fixture `id` was placed from, `Some` for a fixture here.
     pub(crate) fn fixture_item(&self, id: ObjectId) -> Option<Option<String>> {
-        let owner = self.objects.get(&id).filter(|o| o.is_fixture())?.owner?;
-        let mut placed = self.plots.placed();
-        let cornerstone = placed.find(|cornerstone| cornerstone.owner() == owner)?;
+        let object = self.objects.get(&id).filter(|object| object.is_fixture())?;
+        let cornerstone = self.plots.at(object.cell)?.cornerstone.as_deref()?;
         Some(cornerstone.fixture(id)?.item.clone())
     }
 
@@ -2917,8 +2995,9 @@ impl Instance {
     /// away for everyone present, with the entity id it was shown with, if it was.
     pub(crate) fn take_object(&mut self, id: ObjectId) -> Option<(ObjectView, Vec<Outgoing>)> {
         let object = self.objects.remove(&id)?;
+        self.walkers.taken(id);
         if let Some(owner) = object.owner.filter(|_| object.is_fixture())
-            && let Some(cornerstone) = self.cornerstone_mut(owner)
+            && let Some(cornerstone) = self.plots.own_at_mut(owner, object.cell)
         {
             cornerstone.take_fixture(id);
         }
@@ -2926,11 +3005,12 @@ impl Instance {
         let held = self.anchors.remove(&object.cell).is_some();
         let entity = object.entity;
         debug!(world = %self.world.id, object = %id, "object removed");
-        let mut events = self.to_all(&WorldEvent::ObjectRemoved {
+        let gone = WorldEvent::ObjectRemoved {
             id,
             cell: object.cell,
             entity,
-        });
+        };
+        let mut events = self.to_space(object.cell, &gone);
         // What its cell covered shows again: a removal alone gives back air.
         let block = self.block_at(object.cell);
         if held && !block.is_air() {
@@ -2991,9 +3071,9 @@ impl Instance {
         let Some(ground) = self.adventure_ground() else {
             return Vec::new();
         };
-        let objects = origins
-            .iter()
-            .flat_map(|&origin| ground.harvest_objects(origin));
+        // Nothing of the ground grows in the hidden corner (crate::pockets).
+        let grown = origins.iter().filter(|&&[x, z]| self.is_ground(x, z));
+        let objects = grown.flat_map(|&origin| ground.harvest_objects(origin));
         let standing = objects.filter(|object| {
             let [x, y, z] = object.cell;
             !object.live && self.edits.get(BlockPos::new(x, y, z)).is_none()
@@ -3013,7 +3093,7 @@ impl Instance {
         use crate::adventure::harvest::{Form, wild_cell};
         let [x, y, z] = wild_cell(entity.0)?;
         let pos = BlockPos::new(x, y, z);
-        let ground = self.adventure_ground()?;
+        let ground = self.adventure_ground().filter(|_| self.is_ground(x, z))?;
         let grown = ground.harvest_in([x, z], [x, z]);
         let plant = grown.into_iter().find(|grown| grown.at == [x, y, z])?;
         let Form::Wild { tag, .. } = &plant.plant.form else {
@@ -3051,7 +3131,7 @@ impl Instance {
     /// an adventure's harvest layer (crate::adventure::harvest). Or it is a plant of a delve's
     /// dressing or room ([`crate::delves::ground::DelveGround::plant_at`]).
     pub(crate) fn generated_plant_tag(&self, pos: BlockPos) -> Option<String> {
-        if self.edits.get(pos).is_some() {
+        if self.edits.get(pos).is_some() || !self.is_ground(pos.x, pos.z) {
             return None;
         }
         let plant = match self.adventure_ground() {
@@ -3171,7 +3251,8 @@ impl Instance {
         let player = self.sim.players.get(&session);
         let Some((block, heading)) = player.and_then(|player| {
             let heading = Heading::new(player.rotation.yaw, player.velocity);
-            Some((player.position.block()?, heading))
+            let centre = self.stream_centre(player, player.position);
+            Some((centre.block()?, heading))
         }) else {
             return Vec::new();
         };
@@ -3182,7 +3263,10 @@ impl Instance {
             session,
             [block.x, block.z],
             heading,
-            &self.config.bounds,
+            Extent {
+                bounds: &self.config.bounds,
+                corner: self.sim.corner,
+            },
             budget,
             &mut |origin| terrain.is_none_or(|terrain| terrain.is_ready(origin)),
             &mut missing,
@@ -3205,11 +3289,12 @@ impl Instance {
         if !self.keeps_views() || !self.views.streams() {
             return (Vec::new(), false);
         }
-        let Some(block) = to.block() else {
+        let player = self.sim.players.get(&session);
+        let centre = player.map_or(to, |player| self.stream_centre(player, to));
+        let Some(block) = centre.block() else {
             return (Vec::new(), false);
         };
         // It stands once there: only its look counts.
-        let player = self.sim.players.get(&session);
         let heading = player.map(|player| Heading::looking(player.rotation.yaw));
         let heading = heading.unwrap_or_default();
         let terrain = self.generator.columns();
@@ -3218,7 +3303,10 @@ impl Instance {
             session,
             [block.x, block.z],
             heading,
-            &self.config.bounds,
+            Extent {
+                bounds: &self.config.bounds,
+                corner: self.sim.corner,
+            },
             budget,
             &mut |origin| terrain.is_none_or(|terrain| terrain.is_ready(origin)),
             &mut missing,
@@ -3648,7 +3736,7 @@ impl Instance {
             .players
             .values()
             .filter(|player| player.death.is_none())
-            .map(|player| player.position.to_array())
+            .map(|player| player.outside().to_array())
             .collect();
         // Woken by a player near: within the wake reach, or a mob-less dungeon's standing reach;
         // its teleporters standing from the first time a player comes within the standing reach,
@@ -3660,7 +3748,9 @@ impl Instance {
             let mut covering = Vec::new();
             let nearby = ground
                 .iter()
-                .flat_map(|ground| ground.dungeons_covering(x, z, farthest));
+                .flat_map(|ground| ground.dungeons_covering(x, z, farthest))
+                .filter(|dungeon| self.is_ground(dungeon.origin[0], dungeon.origin[2]));
+            let nearby: Vec<_> = nearby.collect();
             for dungeon in nearby {
                 if dungeon.covers(x, z, standing) {
                     events.extend(self.stand_teleporters(&dungeon));
@@ -4452,7 +4542,7 @@ impl Instance {
             .players
             .values()
             .filter(|player| player.death.is_none())
-            .map(|player| player.position.to_array())
+            .map(|player| player.outside().to_array())
             .collect();
         // A resident sleeps by the ground plane, so that a player underground keeps the mobs of the
         // ground above it, and wakes in 3D (births within about 64 blocks of the player).
@@ -4639,7 +4729,7 @@ impl Instance {
         let players = self.sim.players.iter();
         let living = players.filter(|(_, player)| player.death.is_none());
         let at = |player: &Player| {
-            let [x, _, z] = player.position.to_array();
+            let [x, _, z] = player.outside().to_array();
             column_origin(x.floor() as i32, z.floor() as i32)
         };
         let living = living.map(|(&session, player)| (session, at(player)));
@@ -4687,6 +4777,7 @@ impl Instance {
     fn lay_of(&self, mut origins: Vec<[i32; 2]>) -> Option<crate::spawner::Lay> {
         // A square's columns overlap another's: each is laid once.
         let mut seen = HashSet::new();
+        origins.retain(|&[x, z]| self.is_ground(x, z));
         origins.retain(|at| !self.spawner.columns.contains_key(at) && seen.insert(*at));
         if origins.is_empty() || self.world.kind.is_club() {
             return None;
@@ -5599,6 +5690,7 @@ impl Instance {
             form: HitForm::Direct,
             tags: melee.map_or(&[], |melee| melee.tags),
             spike: false,
+            ramps: true,
         };
         // Today's dealer deals every hit, so each lands; an engine-run melee's then puts on its
         // hit's f16 and f20 as an engine's hit does (`Sim::land_all`); its kills wait for the
@@ -5700,6 +5792,8 @@ impl Instance {
         events.extend(crate::live_plants::tick(self, now));
         let (sim, blocks) = self.sim_and_blocks();
         sim.flights(&blocks, now, &mut events);
+        events.extend(sim.tick_techniques(&blocks, now));
+        events.extend(sim.tick_ramps(now));
         // A dungeon's boss that fell is looked for there ([`Instance::clear_if_won`]).
         self.runs.fallen.extend(fallen);
         events.extend(self.tick_converters(now));
@@ -5913,6 +6007,13 @@ impl Instance {
         spawn: Option<Position>,
         now: Instant,
     ) -> Vec<Outgoing> {
+        // Out of its pocket first, seen again by the others.
+        let across = match (spawn, self.sim.players.get(&session)) {
+            (Some(at), Some(player)) if player.death.is_some() && !self.stays(player, at) => {
+                self.take_across(session, at, now)
+            }
+            _ => Vec::new(),
+        };
         let sim = &mut self.sim;
         let Some(player) = sim.players.get_mut(&session) else {
             return Vec::new();
@@ -5944,7 +6045,8 @@ impl Instance {
             tombstone: tombstone.as_ref().map(|(tombstone, _)| *tombstone),
         };
         debug!(player = %entity, raised, "a dead player respawned at the spawn");
-        let mut events = self.to_all(&event);
+        let mut events = across;
+        events.extend(self.to_all(&event));
         // Its tombstone goes with it (1/1, in the frame of its teleport), and its 0x26 is
         // reset where it died in a liquid (1/1, a lava death; trvd sends it to every player).
         events.extend(self.tombstone_gone(session, tombstone));
@@ -6449,6 +6551,7 @@ impl Sim {
             form: HitForm::Direct,
             tags: &[],
             spike: false,
+            ramps: true,
         };
         // The mob's swing through the client's formula with its stats and the player's: a mob rolls
         // no critical or double hit. Today's dealer deals every hit.
@@ -6798,7 +6901,10 @@ impl Instance {
             .filter(|object| shows(object.cell) && !self.object_cells.contains_key(&object.cell))
             .collect();
         let upkeep: Vec<ObjectView> = cornerstone.upkeep_views(blocks).collect();
-        self.plots.stand(plot, cornerstone);
+        let slot = cornerstone.slot();
+        if !self.plots.stand(plot, cornerstone) {
+            return Err(CornerstoneRejection::Standing(slot).into());
+        }
         let mut events = self.to_all(&WorldEvent::CornerstonePlaced {
             plot,
             owner,
@@ -6820,7 +6926,14 @@ impl Instance {
     /// hold its column.
     fn raise_cornerstones(&mut self, now: Instant) -> Vec<Outgoing> {
         let timing = self.content.data.tuning().cornerstones;
-        let ids: Vec<EntityId> = self.plots.standing().map(|plot| plot.id).collect();
+        let rising = self.plots.standing().filter(|plot| {
+            let build = plot.cornerstone.as_deref();
+            build.is_some_and(|build| build.next(&timing).is_some())
+        });
+        let mut rising: Vec<([i32; 2], EntityId)> =
+            rising.map(|plot| (plot.spec.origin, plot.id)).collect();
+        rising.sort_unstable();
+        let ids = rising.into_iter().map(|(_, id)| id);
         let mut events = Vec::new();
         for id in ids {
             while let Some(plot) = self.plots.get(id)
@@ -6870,18 +6983,19 @@ impl Instance {
         Outgoing::each(holders, event).collect()
     }
 
-    /// Removes `owner`'s cornerstone, freeing its plot, takes its fixtures and its lot's flowed
+    /// Removes `owner`'s build of `slot`, freeing its plot, takes its fixtures and its lot's flowed
     /// cells away, and shows the world beneath to everyone present. `part_of_move` is set when a
     /// claim moves it.
     pub(crate) fn take_cornerstone(
         &mut self,
         owner: AccountId,
+        slot: u8,
         part_of_move: bool,
     ) -> Option<(PlacedCornerstone, Vec<Outgoing>)> {
-        let origin = self.plots.of_mut(owner)?.spec.origin;
+        let origin = self.plots.of(owner, slot)?.spec.origin;
         // Its lot's flowed cells go with it, shown or not (crate::flow).
         let (_, flowed) = self.unlay_column(origin);
-        let (plot, cornerstone) = self.plots.take(owner)?;
+        let (plot, cornerstone) = self.plots.take(owner, slot)?;
         let world = self.world_cells(origin);
         let blocks = &self.content.blocks;
         let mut changes: Vec<(BlockChange, Block)> = cornerstone
@@ -6923,42 +7037,42 @@ impl Instance {
         Some((cornerstone, events))
     }
 
-    pub(crate) fn cornerstone_mut(&mut self, owner: AccountId) -> Option<&mut PlacedCornerstone> {
-        self.plots.of_mut(owner)?.cornerstone.as_deref_mut()
+    /// The plot `owner` claimed and the slot of the build on it.
+    pub(crate) fn home(&self, owner: AccountId) -> Option<(EntityId, u8)> {
+        let plot = self.plots.home(owner)?;
+        Some((plot.id, plot.cornerstone.as_deref()?.slot()))
     }
 
-    /// Returns the plot `owner`'s cornerstone is placed on, and the slot it saves into.
-    pub(crate) fn cornerstone_plot(&self, owner: AccountId) -> Option<(EntityId, u8)> {
-        let mut plots = self.plots.standing();
-        plots.find_map(|plot| {
-            let cornerstone = plot.cornerstone.as_ref()?;
-            (cornerstone.owner() == owner).then(|| (plot.id, cornerstone.slot()))
-        })
+    /// The slots of `owner`'s builds that stand here.
+    pub(crate) fn slots_standing(&self, owner: AccountId) -> Vec<u8> {
+        let standing = (self.plots.owned(owner)).filter_map(|plot| plot.cornerstone.as_deref());
+        standing.map(PlacedCornerstone::slot).collect()
     }
 
-    /// Makes `owner`'s cornerstone here damageable or not and tells every player present. Does
-    /// nothing when no cornerstone is placed here or it already is in that state.
+    /// Makes every build of `owner` here damageable or not and tells every player present of each
+    /// that changed.
     pub(crate) fn set_cornerstone_damage(
         &mut self,
         owner: AccountId,
         damageable: bool,
     ) -> Vec<Outgoing> {
-        let Some(plot) = self.plots.of_mut(owner) else {
-            return Vec::new();
-        };
-        let changed = plot
-            .cornerstone
-            .as_mut()
-            .is_some_and(|cornerstone| cornerstone.set_damageable(damageable));
-        if !changed {
-            return Vec::new();
-        }
-        let event = WorldEvent::CornerstoneDamage {
-            plot: plot.id,
-            owner,
-            damageable,
-        };
-        self.to_all(&event)
+        let mut changed = Vec::new();
+        self.plots.each_owned(owner, |cornerstone| {
+            if cornerstone.set_damageable(damageable) {
+                changed.push(cornerstone.slot());
+            }
+        });
+        let changed = changed.into_iter();
+        let plots = changed.filter_map(|slot| self.plots.of(owner, slot));
+        plots
+            .flat_map(|plot| {
+                self.to_all(&WorldEvent::CornerstoneDamage {
+                    plot: plot.id,
+                    owner,
+                    damageable,
+                })
+            })
+            .collect()
     }
 
     pub(crate) fn cornerstones_mut(&mut self) -> impl Iterator<Item = &mut PlacedCornerstone> {

@@ -617,6 +617,7 @@ fn drink_reflects_and_frenzies() {
         form: HitForm::Direct,
         tags: &[],
         spike: false,
+        ramps: true,
     };
     let landing = sim.land(player, &hit, now, Rolls::Never).unwrap();
     let told = to(&landing.events, 1);

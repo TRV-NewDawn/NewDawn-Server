@@ -50,9 +50,9 @@ pub use abilities::{
 };
 pub(crate) use abilities::{
     Allegiance, CooldownEntry, EffectAdd, EffectChange, EffectMapChange, EffectRefresh,
-    EffectShown, ModifierEntry, cooldowns_update, effect_damage_received, effect_refresh_rpc,
-    effects_update, mob_ai_flags, modifiers_update, on_damage_modified, set_combat_energy_local,
-    set_hit_invincibility, set_ncharge_local, slot_touch,
+    EffectShown, EffectStart, ModifierEntry, cooldowns_update, effect_damage_received,
+    effect_refresh_rpc, effects_update, mob_ai_flags, modifiers_update, on_damage_modified,
+    set_combat_energy_local, set_hit_invincibility, set_ncharge_local, slot_touch,
 };
 pub(crate) use abilities::{FuelEntry, fuel_body, fuel_update, on_fuel_changed};
 pub use auth::{

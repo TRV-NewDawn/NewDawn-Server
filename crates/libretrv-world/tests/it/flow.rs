@@ -548,3 +548,55 @@ fn cornerstone_pickup_takes_water() {
         "nothing floats in the plot"
     );
 }
+
+/// The world's water stops at the hidden corner's border, and a pocket's flows in its own lot and
+/// is told to nobody outside.
+#[test]
+fn water_keeps_out_of_the_corner() {
+    let content = water_content(None);
+    let stream = libretrv_world::StreamSettings { radius: 192 };
+    let factory = crate::pockets::factory(&content, Some(stream));
+    let mut t = Harness::with_factory(Store::open_in_memory().unwrap(), content, factory);
+    let (alice, bob) = (t.account("Alice"), t.account("Bob"));
+    t.join(1, alice);
+    t.join(2, bob);
+    let [x, z] = crate::pockets::corner().lot(0);
+    let border = x - 64;
+    let bank = BlockPos::new(border - 1, 21, z);
+    t.edit(2, bank, WATER).unwrap();
+    // Her slot 1 with a water block in the air over its floor.
+    let blocks = &t.registry.content().blocks;
+    let dims = libretrv_world::LOT_DIMS;
+    let index = 8 + dims[0] * (8 + dims[2] * 53);
+    let build = std::collections::BTreeMap::from([(index, WATER)]);
+    let blob = libretrv_world::voxels::encode(dims, &build, blocks).unwrap();
+    t.store
+        .cornerstones()
+        .save(alice, 1, None, &blob, None)
+        .unwrap();
+    t.place(1, EAST).unwrap();
+    let mut now = Instant::now();
+    let place = (t.registry)
+        .stand_pocket(&mut t.store, alice, 1, now)
+        .unwrap();
+    assert_eq!(place, 0);
+    let mut told = Vec::new();
+    for _ in 0..600 {
+        now += TICK;
+        told.extend(t.registry.tick(now));
+    }
+    let wet = |pos| shown(&t, pos).0 == 65 || shown(&t, pos).0 == 19;
+    assert!(wet(BlockPos::new(border - 2, 21, z)), "it flows");
+    for dx in 0..4 {
+        assert!((0..40).all(|y| !wet(BlockPos::new(border + dx, y, z))));
+    }
+    let floor = t.hub().plots().find(|plot| plot.pocket).unwrap().spec.floor;
+    assert!(wet(BlockPos::new(x + 8, floor + 1, z + 8)), "it falls");
+    assert!(wet(BlockPos::new(x + 10, floor, z + 8)), "it runs");
+    assert!(!wet(BlockPos::new(x + 16, floor, z + 8)));
+    let hidden = |out: &&libretrv_world::Outgoing| match &out.event {
+        WorldEvent::BlocksChanged(changes) => changes[0].pos.x >= border,
+        _ => false,
+    };
+    assert_eq!(told.iter().filter(hidden).count(), 0, "nobody is in it");
+}

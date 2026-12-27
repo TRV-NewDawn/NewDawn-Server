@@ -303,6 +303,39 @@ pub struct Allegiance {
     pub origin: u64,
 }
 
+/// An effect's start, in the fields of its base that its clock reads
+/// (`libretrv_content::tables::EffectClock`): the client counts what is left of it from those alone
+/// (`FUN_1406bc240`).
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum EffectStart {
+    /// f5: the world clock's seconds.
+    World(f64),
+    /// f14: the real clock's, in Unix milliseconds.
+    Real(i64),
+    /// f5 as in [`EffectStart::World`], and f15: the seconds it has run, to which the client adds
+    /// its own (`FUN_1406bcf20`).
+    Played(f64, f32),
+}
+
+impl EffectStart {
+    fn set_in(self, effect: &mut Body) -> Result<(), BuildError> {
+        match self {
+            Self::World(at) => {
+                effect.set_in(0, 5, Val::F64(at))?;
+            }
+            Self::Real(ms) => {
+                effect.set_in(0, 14, Val::Obj(Obj::new().with(0, Val::I64(ms))))?;
+            }
+            Self::Played(at, ran) => {
+                effect
+                    .set_in(0, 5, Val::F64(at))?
+                    .set_in(0, 15, Val::F32(ran))?;
+            }
+        }
+        Ok(())
+    }
+}
+
 /// An effect added to a holder's map, as a prefab reference with its overrides.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct EffectAdd<'a> {
@@ -320,8 +353,8 @@ pub struct EffectAdd<'a> {
     /// The source, its f1: for iceward the ability item, for a hit's an id of the server's own;
     /// `None` leaves it out, as every f0 add of the capture did.
     pub source: Option<u64>,
-    /// The world clock at the start in seconds, its f5.
-    pub start: f64,
+    /// Its start.
+    pub start: EffectStart,
     /// The next tick's world clock of a damage over time (0x138 s1 f7, the start + 0.5);
     /// `None` for any other kind.
     pub next_tick: Option<f64>,
@@ -363,8 +396,8 @@ pub struct EffectShown<'a> {
     pub name: Option<&'a str>,
 }
 
-/// A copy of an effect refreshed in place: op 2, patching the effect component (f1 and f5
-/// in f1's map, f5 alone in f0's). A damage over time's s1 hits its refresh grew, each
+/// A copy of an effect refreshed in place: op 2, patching the effect component (f1 and its start
+/// in f1's map, its start alone in f0's). A damage over time's s1 hits its refresh grew, each
 /// read into the client's. An object in a delta is assumed to be read in place, as an
 /// element is.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -375,8 +408,8 @@ pub struct EffectRefresh<'a> {
     pub component: u64,
     /// The new source, f1; `None` leaves it as it was.
     pub source: Option<u64>,
-    /// The world clock of the refresh, f5.
-    pub start: f64,
+    /// The refresh, its new start.
+    pub start: EffectStart,
     /// The hits it grew.
     pub grown: &'a [GrownHit],
 }
@@ -413,7 +446,7 @@ fn effect_body(add: &EffectAdd<'_>) -> Result<Vec<u8>, BuildError> {
     if let Some(source) = add.source {
         effect.set_in(0, 1, Val::I64(signed(source)))?;
     }
-    effect.set_in(0, 5, Val::F64(add.start))?;
+    add.start.set_in(&mut effect)?;
     if let Some(shown) = add.shown {
         effect.set_in(0, 4, Val::F32(shown.duration))?;
         if let Some(icon) = shown.icon {
@@ -488,7 +521,7 @@ fn refresh_entry(refresh: &EffectRefresh<'_>) -> Result<Val, BuildError> {
     if let Some(source) = refresh.source {
         effect.set_in(0, 1, Val::I64(signed(source)))?;
     }
-    effect.set_in(0, 5, Val::F64(refresh.start))?;
+    refresh.start.set_in(&mut effect)?;
     for grown in refresh.grown {
         let factor = grown.factor.map(|factor| (12, Val::F32(factor)));
         let flat = grown.flat.map(|flat| (32, Val::I64(flat)));

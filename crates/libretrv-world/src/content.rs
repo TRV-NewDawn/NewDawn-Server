@@ -6,6 +6,7 @@
 //! trading and the Marketplace.
 
 use libretrv_content::Install;
+use libretrv_content::revamp::Revamp;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
@@ -30,6 +31,7 @@ use crate::forge::AuraBook;
 use crate::loot_tags::LootTags;
 use crate::lootbox::{LootboxBook, LootboxData};
 use crate::objects::ObjectCatalog;
+use crate::revamps::NinjaKit;
 use crate::trade::TradingData;
 use crate::welcome_back::WelcomeBack;
 
@@ -187,6 +189,11 @@ pub struct WorldContent {
     /// The fuel definitions ([`FuelDefs`], [`crate::fuel`]); empty unless read or given, when no
     /// pool changes.
     pub fuels: FuelDefs,
+    /// The class revamps its install offers ([`libretrv_content::revamp`]); empty for one that
+    /// offers none.
+    pub revamps: Vec<Arc<Revamp>>,
+    /// The rules of the ninja's revamp, when it is one of them ([`crate::revamps`]).
+    pub ninja: Option<NinjaKit>,
     /// Gardening's tables ([`Plants`], [`crate::garden`]); empty unless read or given.
     pub plants: Plants,
     /// Fishing's tables ([`FishingBook`], [`crate::fishing`]); empty unless read or given.
@@ -304,6 +311,8 @@ impl WorldContent {
             shown: Shown::default(),
             loot_tags: LootTags::builtin().clone(),
             fuels: FuelDefs::default(),
+            revamps: Vec::new(),
+            ninja: None,
             plants: Plants::default(),
             fishing: FishingBook::default(),
             badges: BadgeTable::default(),
@@ -553,6 +562,13 @@ impl WorldContent {
     pub(crate) fn with_fuels(mut self, fuels: FuelDefs) -> Self {
         self.fuels = fuels;
         self
+    }
+
+    /// This content with `revamps` in force over its abilities and prefabs.
+    pub fn with_revamps(mut self, revamps: Vec<Arc<Revamp>>) -> Result<Self, WorldError> {
+        self.ninja = NinjaKit::of(&revamps, &self.abilities, &self.prefabs)?;
+        self.revamps = revamps;
+        Ok(self)
     }
 
     /// This content with `gem_tiers` as its gem tiers.
@@ -812,6 +828,7 @@ impl WorldContent {
             claims = claims.len(),
             "world content loaded from the install"
         );
+        let ninja = NinjaKit::of(install.revamps(), &abilities, &prefabs)?;
         let mut content = Self {
             blocks,
             classes,
@@ -867,6 +884,8 @@ impl WorldContent {
             shown,
             loot_tags: LootTags::builtin().clone(),
             fuels: FuelDefs::load(install)?,
+            revamps: install.revamps().to_vec(),
+            ninja,
             plants,
             fishing,
             badges: BadgeTable::default(),

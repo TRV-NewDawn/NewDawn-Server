@@ -23,6 +23,7 @@ use crate::geom::{BlockPos, Position};
 use crate::ground_pool::{GroundPool, Need};
 use crate::light::{self, Around, Shade};
 use crate::pads::Pads;
+use crate::pockets::{Corner, Space};
 use crate::provisional;
 use crate::terrain::TerrainGenerator;
 use crate::worldgen::{GenSettings, Generator, PlazaSummary, TintField, plaza};
@@ -1693,6 +1694,8 @@ enum Spot<'a> {
     Delve(&'a DelveGround),
     /// A cave's ground.
     Geode(&'a CaveGround),
+    /// The hidden corner's open air ([`crate::pockets`]), with the set's template.
+    Void(&'a ShellTemplate),
 }
 
 /// The flat column's layers as [`ColumnSet::from_entry`] takes them from a world entry's edge.
@@ -2549,6 +2552,10 @@ struct MemoKey {
     edited: bool,
 }
 
+/// The origin in the key of the hidden corner's empty column, the same blob wherever nothing stands
+/// beside it.
+const VOID_KEY: [i32; 2] = [i32::MIN; 2];
+
 struct MemoEntry {
     baked: Vec<(u32, Cell)>,
     beside: Vec<(usize, Vec<(u32, Cell)>)>,
@@ -2648,6 +2655,9 @@ struct Inner {
     settled: Condvar,
     /// The deflate level of the columns it encodes ([`ColumnTerrain::set_deflate_level`]).
     level: OnceLock<u32>,
+    /// The hidden corner of the world that stands on it, which is open air
+    /// ([`ColumnTerrain::set_corner`]).
+    corner: OnceLock<Corner>,
 }
 
 /// The pool's columns of a terrain ([`ColumnTerrain::warm`]).
@@ -2847,6 +2857,7 @@ impl ColumnTerrain {
             warming: Mutex::new(Warming::default()),
             settled: Condvar::new(),
             level: OnceLock::new(),
+            corner: OnceLock::new(),
         };
         // On the top block of the spawn's column. Over an adventure world's spawn shrine that's
         // its beam (kind 59), which stops no player. The arrival falls onto the shrine's floor,
@@ -2931,7 +2942,9 @@ impl ColumnTerrain {
     /// older form, which keeps none.
     fn class_key(&self, origin: [i32; 2]) -> Option<ClassKey> {
         let set = self.set()?;
+        let void = matches!(self.inner.spot(set, origin), Spot::Void(_));
         let flat = matches!(set.beyond, Beyond::Flat(_)) && !set.columns.contains_key(&origin);
+        let flat = flat && !void;
         Some(if flat {
             ClassKey::Flat
         } else {
@@ -3028,7 +3041,7 @@ impl ColumnTerrain {
             return false;
         };
         let inside = (0..kiwi::COLUMN_HEIGHT as i32).contains(&pos.y);
-        match set.spot(column_origin(pos.x, pos.z)) {
+        match self.inner.spot(set, column_origin(pos.x, pos.z)) {
             Spot::Adventure(ground) if inside => ground.lacks(pos.to_array(), kinds),
             _ => false,
         }
@@ -3052,13 +3065,14 @@ impl ColumnTerrain {
         let Source::Cells(set) = &self.inner.source else {
             return None;
         };
-        Some(match set.spot(origin) {
+        Some(match self.inner.spot(set, origin) {
             Spot::Column(data) => Ok(Cow::Borrowed(&**data)),
             Spot::Generated(generator) => generator.column(origin).map(Cow::Owned),
             Spot::Adventure(ground) => ground.column(origin).map(Cow::Owned),
             Spot::Pads(pads, template) => pads.column(origin, template).map(Cow::Owned),
             Spot::Delve(ground) => ground.column(origin).map(Cow::Owned),
             Spot::Geode(ground) => crate::geode::ground::column(ground, origin).map(Cow::Owned),
+            Spot::Void(template) => void_column(origin, template).map(Cow::Owned),
         })
     }
 
@@ -3091,7 +3105,7 @@ impl ColumnTerrain {
                 "this terrain keeps no map cells to encode".to_owned(),
             ));
         };
-        let spot = set.spot(origin);
+        let spot = self.inner.spot(set, origin);
         let edited = !baked.is_empty() || !beside.is_empty();
         let key = match spot {
             Spot::Column(_) => {
@@ -3108,6 +3122,11 @@ impl ColumnTerrain {
             | Spot::Delve(_)
             | Spot::Geode(_) => MemoKey {
                 origin: Some(origin),
+                open: false,
+                edited,
+            },
+            Spot::Void(_) => MemoKey {
+                origin: Some(if edited { origin } else { VOID_KEY }),
                 open: false,
                 edited,
             },
@@ -3131,6 +3150,7 @@ impl ColumnTerrain {
                 // The flat column is the same everywhere, under the open sky.
                 let lit = match spot {
                     Spot::Column(data) => edited || !(data.lit || key.origin.is_none()),
+                    Spot::Void(_) => edited,
                     _ => true,
                 };
                 let around = lit.then(|| self.around(origin, baked, beside));
@@ -3166,6 +3186,7 @@ impl ColumnTerrain {
                     (_, Spot::Geode(ground)) => {
                         made(crate::geode::ground::column(ground, origin)?)?
                     }
+                    (_, Spot::Void(template)) => made(void_column(origin, template)?)?,
                 }
                 .into();
                 let mut memo = self.memo();
@@ -3184,7 +3205,8 @@ impl ColumnTerrain {
             | Spot::Adventure(_)
             | Spot::Pads(..)
             | Spot::Delve(_)
-            | Spot::Geode(_) => (None, false),
+            | Spot::Geode(_)
+            | Spot::Void(_) => (None, false),
         };
         Ok(EncodedColumn {
             x: origin[0],
@@ -3263,6 +3285,13 @@ impl ColumnTerrain {
         let _ = self.inner.level.set(level.clamp(1, 9));
     }
 
+    /// Makes `corner`, the hidden corner of the world that stands on it, open air
+    /// ([`crate::pockets`]). Every clone shares it, as the hubs do, whose bounds are one; a second
+    /// corner is ignored.
+    pub(crate) fn set_corner(&self, corner: Corner) {
+        let _ = self.inner.corner.set(corner);
+    }
+
     /// Whether the stream may send the column at `origin` without making it now: always without a
     /// pool, for the columns of the model, once the pool made it ([`ColumnTerrain::warm`]) and
     /// once it failed to.
@@ -3273,8 +3302,8 @@ impl ColumnTerrain {
         let Source::Cells(set) = &self.inner.source else {
             return true;
         };
-        match set.spot(origin) {
-            Spot::Column(_) => true,
+        match self.inner.spot(set, origin) {
+            Spot::Column(_) | Spot::Void(_) => true,
             Spot::Generated(_)
             | Spot::Adventure(_)
             | Spot::Pads(..)
@@ -3436,6 +3465,11 @@ fn top_of(profile: &[bool]) -> Option<i32> {
         .and_then(|y| i32::try_from(y).ok())
 }
 
+/// The column at `origin` of a world's hidden corner: open air.
+fn void_column(origin: [i32; 2], template: &ShellTemplate) -> Result<ColumnData, WorldError> {
+    ColumnData::generated(origin, template, None, |_, _, _| AIR_CELL)
+}
+
 impl Inner {
     fn cell_at(&self, pos: BlockPos) -> Option<Cell> {
         let Source::Cells(set) = &self.source else {
@@ -3445,7 +3479,7 @@ impl Inner {
         let [ox, oz] = column_origin(pos.x, pos.z);
         // Inside the column: 0 to 15.
         let (x, z) = ((pos.x - ox) as usize, (pos.z - oz) as usize);
-        match set.spot([ox, oz]) {
+        match self.spot(set, [ox, oz]) {
             Spot::Column(column) => column.cell(x, y, z),
             Spot::Generated(generator) => {
                 (y < kiwi::COLUMN_HEIGHT).then(|| generator.cell(pos.x, pos.y, pos.z))
@@ -3461,13 +3495,24 @@ impl Inner {
             }
             Spot::Geode(ground) => (y < kiwi::COLUMN_HEIGHT)
                 .then(|| crate::geode::ground::cell(ground, [pos.x, pos.y, pos.z])),
+            Spot::Void(_) => (y < kiwi::COLUMN_HEIGHT).then_some(AIR_CELL),
+        }
+    }
+
+    /// Where the cells of `origin` come from: the hidden corner's air, else as `set` has them.
+    fn spot<'a>(&'a self, set: &'a ColumnSet, origin: [i32; 2]) -> Spot<'a> {
+        match self.corner.get() {
+            Some(corner) if corner.space_of(origin[0], origin[1]) != Space::World => {
+                Spot::Void(&set.template)
+            }
+            _ => set.spot(origin),
         }
     }
 
     /// The generated ground at the block column `(x, z)`, when it is generated there.
     fn generated_at(&self, x: i32, z: i32) -> Option<Spot<'_>> {
         match &self.source {
-            Source::Cells(set) => match set.spot(column_origin(x, z)) {
+            Source::Cells(set) => match self.spot(set, column_origin(x, z)) {
                 Spot::Column(_) => None,
                 spot => Some(spot),
             },
@@ -3484,6 +3529,7 @@ impl Inner {
             Some(Spot::Generated(generator)) => return generator.is_solid(x, y, z),
             // The ground's and its decorations' cells; water is no block.
             Some(Spot::Adventure(ground)) => return ground.solid(x, y, z),
+            Some(Spot::Void(_)) => return false,
             Some(Spot::Column(_) | Spot::Pads(..) | Spot::Delve(_) | Spot::Geode(_)) | None => {}
         }
         match &self.source {
@@ -3504,6 +3550,7 @@ impl Inner {
         match self.generated_at(x, z) {
             Some(Spot::Generated(generator)) => return Some(generator.top_solid(x, z)),
             Some(Spot::Adventure(ground)) => return Some(ground.top_solid(x, z)),
+            Some(Spot::Void(_)) => return None,
             Some(Spot::Column(_) | Spot::Pads(..) | Spot::Delve(_) | Spot::Geode(_)) | None => {}
         }
         (0..COLUMN_HEIGHT).rev().find(|&y| self.is_solid(x, y, z))

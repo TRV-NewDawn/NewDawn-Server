@@ -311,6 +311,7 @@ fn guard_stops_push_keeps_lift() {
                 form: HitForm::Direct,
                 tags: &[],
                 spike: false,
+                ramps: true,
             };
             let landing = sim.land(alice, &hit, now, Rolls::Never).unwrap();
             let hurt = to(&landing.events, 1)

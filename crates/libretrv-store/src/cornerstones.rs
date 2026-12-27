@@ -27,7 +27,7 @@ pub struct Cornerstone {
     pub account_id: AccountId,
     /// Revision number, monotonic per account.
     pub revision: u32,
-    /// The slot it belongs to, 0 to 3.
+    /// The slot it belongs to, 0 to 4.
     pub slot: u8,
     /// Encoded voxel content (format owned by trvd).
     pub voxel_blob: Vec<u8>,

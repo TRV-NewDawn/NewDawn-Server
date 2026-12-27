@@ -1032,6 +1032,12 @@ impl AbilityUses {
             })
             .flatten()
             .cloned()
+            .chain(install.revamps().iter().flat_map(|revamp| {
+                revamp.kit().map(|(from, to)| super::Swap {
+                    from: prefab_key(from),
+                    to: prefab_key(to),
+                })
+            }))
             .collect();
         // A prefab's file from the scan, else from the install; `None` for one the install lacks.
         let file = |path: &str| -> Result<Option<bytes::Bytes>, Error> {

@@ -245,6 +245,8 @@ cornerstones:
   layer_step_ms: 122          # a claim's build rises a pair of layers this often
   ready_after_ms: 6000        # its plot turns ready no sooner than this after the claim
   light_step_ms: 122          # then the lot's chunks are relit one this often
+  switch_every_ms: 5000       # another slot takes the plot no sooner than this after the last did: a switch picks up, saves, reads and places builds on the world's thread; chosen here
+  pocket_objects: 1024        # most objects one pocket's lot takes (libretrv_world::pockets), apart from the 4,096 of its whole world; those a build brings along all stand; chosen here
 
 # Gardening on a cornerstone (libretrv_world::garden).
 gardening:

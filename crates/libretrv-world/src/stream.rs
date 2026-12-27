@@ -8,6 +8,7 @@ use libretrv_store::Aabb;
 
 use crate::columns::{COLUMN_EDGE, column_origin};
 use crate::events::{EntityId, SessionId};
+use crate::pockets::{Corner, Space};
 
 /// How far around a player map streaming sends columns by default, in blocks: 192, the official
 /// hub's circle of 12 columns.
@@ -182,6 +183,20 @@ pub fn column_distance(a: [i32; 2], b: [i32; 2]) -> u64 {
     dx.max(dz)
 }
 
+/// The columns there are to stream: those of the world's `bounds`, and of these only the ones of the
+/// space the player stands in ([`crate::pockets`]).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Extent<'a> {
+    pub(crate) bounds: &'a Aabb,
+    pub(crate) corner: Option<Corner>,
+}
+
+impl Extent<'_> {
+    fn space_of(&self, [x, z]: [i32; 2]) -> Space {
+        (self.corner).map_or(Space::World, |corner| corner.space_of(x, z))
+    }
+}
+
 /// Where a player stands as streaming sees it: its column, and the columns it may stand in, the
 /// corners of those within [`FORGET_MARGIN`] of where trvd last saw it (its column alone before
 /// its client reported a draw distance).
@@ -235,6 +250,9 @@ struct ColumnView {
     resend: Vec<[i32; 2]>,
     /// Where a teleport sent it, until it is reported there ("Teleports").
     arrival: Option<Arrival>,
+    /// Columns it holds apart from its circle, however far: its pocket's, for a client that knows
+    /// portals ([`crate::pockets`]).
+    far: Vec<[i32; 2]>,
 }
 
 /// Where a teleport sent a player ([`ColumnViews::teleport_burst`]).
@@ -269,6 +287,9 @@ impl ColumnView {
     /// Whether the player at `spot` still holds the column at `origin` it was sent, in a world
     /// streaming `stream`.
     fn keeps(&self, spot: &Spot, origin: [i32; 2], stream: StreamSettings) -> bool {
+        if self.far.contains(&origin) {
+            return true;
+        }
         match self.draw {
             Some(draw) => spot.farthest(origin) <= drop_limit(draw),
             None => within_reach(spot.here, origin, stream.radius),
@@ -276,14 +297,15 @@ impl ColumnView {
     }
 
     /// The columns due to the player at `spot`, those its `heading` puts first at the front, in a
-    /// world streaming `stream` within `bounds`: those of `offsets` ([`stream_offsets`]) within its
-    /// radius that it does not hold, less those the margin would forget at once.
+    /// world streaming `stream` within `extent`: those it is to hold apart, then those of `offsets`
+    /// ([`stream_offsets`]) within its radius, that it does not hold, less those the margin would
+    /// forget at once.
     fn lacking(
         &self,
         offsets: &[[i32; 2]],
         spot: &Spot,
         heading: Heading,
-        bounds: &Aabb,
+        extent: Extent<'_>,
         stream: StreamSettings,
     ) -> Vec<[i32; 2]> {
         let reach = reach_of(self.radius(stream));
@@ -291,14 +313,17 @@ impl ColumnView {
         let circle = offsets.partition_point(|&offset| square(offset) <= reach * reach);
         let mut lacking: Vec<(f64, [i32; 2])> = (offsets[..circle].iter())
             .filter_map(|&offset| {
-                let origin = origin_in(spot.here, offset, bounds)?;
+                let origin = origin_in(spot.here, offset, extent)?;
                 let due = !self.held.contains(&origin) && self.keeps(spot, origin, stream);
                 due.then(|| (heading.rank(offset), origin))
             })
             .collect();
         // A stable sort: the nearer of two alike goes first.
         lacking.sort_by(|a, b| a.0.total_cmp(&b.0));
-        lacking.into_iter().map(|(_, origin)| origin).collect()
+        let far = self.far.iter().copied();
+        far.filter(|origin| !self.held.contains(origin))
+            .chain(lacking.into_iter().map(|(_, origin)| origin))
+            .collect()
     }
 }
 
@@ -416,6 +441,28 @@ impl ColumnViews {
         true
     }
 
+    /// The player of `session` is to hold the columns `far` apart from its circle from now on, no
+    /// others: those it lacks are due at once, wherever it stands.
+    pub(crate) fn set_far(&mut self, session: SessionId, far: Vec<[i32; 2]>) {
+        if let Some(view) = self.views.get_mut(&session)
+            && view.far != far
+        {
+            view.far = far;
+            view.settled = None;
+            view.forgot = None;
+        }
+    }
+
+    /// The column at `origin` is another from now on, and nobody is told how it changed: nobody
+    /// holds it any more.
+    pub(crate) fn forget(&mut self, origin: [i32; 2]) {
+        for view in self.views.values_mut() {
+            if view.held.remove(&origin) {
+                view.settled = None;
+            }
+        }
+    }
+
     /// The draw distance the client of the player of `session` last reported, in blocks.
     pub(crate) fn draw(&self, session: SessionId) -> Option<u32> {
         self.views.get(&session)?.draw
@@ -486,7 +533,7 @@ impl ColumnViews {
     }
 
     /// What streaming sends the player of `session` standing in the block column `at` (x and z)
-    /// within `bounds`, at most `budget` columns. First the held columns it may have dropped
+    /// within `extent`, at most `budget` columns. First the held columns it may have dropped
     /// are forgotten. Then those due that `ready` passes go, by its `heading`. Of those next in
     /// turn, the ones `ready` does not pass go to `missing`, at most [`WARM`]
     /// ([`crate::ColumnTerrain::warm`]). They do so without a budget too: while the player's pacing
@@ -497,7 +544,7 @@ impl ColumnViews {
         session: SessionId,
         at: [i32; 2],
         heading: Heading,
-        bounds: &Aabb,
+        extent: Extent<'_>,
         budget: usize,
         ready: &mut dyn FnMut([i32; 2]) -> bool,
         missing: &mut Vec<[i32; 2]>,
@@ -531,7 +578,7 @@ impl ColumnViews {
         }
         let mut due = Vec::new();
         let (mut left, mut next) = (false, 0);
-        for origin in view.lacking(&self.offsets, &spot, heading, bounds, stream) {
+        for origin in view.lacking(&self.offsets, &spot, heading, extent, stream) {
             let goes = due.len() < budget;
             if !goes {
                 left = true;
@@ -556,7 +603,7 @@ impl ColumnViews {
 
     /// What a teleport of the player of `session` to the block column `to` (x and z) sends at once
     /// ("Teleports"). Of the first `budget` columns around its column within its radius and
-    /// `bounds` that it does not hold, by its `heading`, those `ready` passes go. The others go to
+    /// `extent` that it does not hold, by its `heading`, those `ready` passes go. The others go to
     /// `missing`, for the stream.
     #[expect(clippy::too_many_arguments, reason = "one caller, a call's own facts")]
     pub(crate) fn teleport_burst(
@@ -564,7 +611,7 @@ impl ColumnViews {
         session: SessionId,
         to: [i32; 2],
         heading: Heading,
-        bounds: &Aabb,
+        extent: Extent<'_>,
         budget: usize,
         ready: &mut dyn FnMut([i32; 2]) -> bool,
         missing: &mut Vec<[i32; 2]>,
@@ -574,7 +621,7 @@ impl ColumnViews {
         };
         let spot = view.spot(to);
         view.arrival = Some(Arrival { spot, passes: 0 });
-        let lacking = view.lacking(&self.offsets, &spot, heading, bounds, stream);
+        let lacking = view.lacking(&self.offsets, &spot, heading, extent, stream);
         let mut due = Vec::new();
         for origin in lacking.into_iter().take(budget) {
             if ready(origin) {
@@ -589,18 +636,20 @@ impl ColumnViews {
 }
 
 /// The origin of the column `offset` columns from the column at `here`, when it lies within
-/// `bounds`: a column wholly outside the world's bounds stays unsent.
-fn origin_in(here: [i32; 2], offset: [i32; 2], bounds: &Aabb) -> Option<[i32; 2]> {
+/// `extent`: a column wholly outside the world's bounds or of another space than `here` stays
+/// unsent.
+fn origin_in(here: [i32; 2], offset: [i32; 2], extent: Extent<'_>) -> Option<[i32; 2]> {
     let along = |at: i32, by: i32| {
         by.checked_mul(COLUMN_EDGE)
             .and_then(|by| at.checked_add(by))
     };
     let origin = [along(here[0], offset[0])?, along(here[1], offset[1])?];
-    let (min, max) = (bounds.min(), bounds.max());
+    let (min, max) = (extent.bounds.min(), extent.bounds.max());
     let inside = |at: i32, low: i32, high: i32| {
         at <= high && at.checked_add(COLUMN_EDGE - 1).is_none_or(|end| end >= low)
     };
-    (inside(origin[0], min[0], max[0]) && inside(origin[1], min[2], max[2])).then_some(origin)
+    let within = inside(origin[0], min[0], max[0]) && inside(origin[1], min[2], max[2]);
+    (within && extent.space_of(origin) == extent.space_of(here)).then_some(origin)
 }
 
 /// The most columns not yet made that one call of [`ColumnViews::columns_due_ready`] has made ahead:
@@ -724,13 +773,17 @@ mod tests {
     fn teleport_burst_outlasts_stale() {
         let mut views = ColumnViews::new(Some(StreamSettings { radius: 192 }));
         let bounds = Aabb::from_corners([-8_192, 0, -8_192], [8_191, 255, 8_191]);
+        let extent = Extent {
+            bounds: &bounds,
+            corner: None,
+        };
         let me = SessionId(1);
         views.open(me, EntityId(7), &[]);
         let mut missing = Vec::new();
         let due = |views: &mut ColumnViews, at| {
             let mut ready = |_| true;
             let heading = Heading::default();
-            views.columns_due_ready(me, at, heading, &bounds, 0, &mut ready, &mut Vec::new())
+            views.columns_due_ready(me, at, heading, extent, 0, &mut ready, &mut Vec::new())
         };
         due(&mut views, [8, 8]);
         // Far out: the first columns around the destination's, its own first, the column (0, 16)
@@ -740,7 +793,7 @@ mod tests {
         let unmade = [here[0], here[1] + 16];
         let north = Heading::looking(0.0);
         let mut ready = |origin| origin != unmade;
-        let burst = views.teleport_burst(me, to, north, &bounds, 40, &mut ready, &mut missing);
+        let burst = views.teleport_burst(me, to, north, extent, 40, &mut ready, &mut missing);
         assert_eq!(burst.len(), 39);
         assert_eq!(burst[0], here);
         assert_eq!(missing, [unmade]);
@@ -749,7 +802,7 @@ mod tests {
         assert!(burst[28..].iter().all(ahead), "{burst:?}");
         // Again there: only what it lacks, the unmade column first.
         let mut all = |_| true;
-        let again = views.teleport_burst(me, to, north, &bounds, 2, &mut all, &mut Vec::new());
+        let again = views.teleport_burst(me, to, north, extent, 2, &mut all, &mut Vec::new());
         assert_eq!(again[0], unmade);
         assert!(!burst.contains(&again[1]));
         // Positions the client sent before it took the teleport forget none of it ...
@@ -764,7 +817,7 @@ mod tests {
         due(&mut views, [136, 8]);
         assert!(burst.iter().all(|&origin| !views.holds(me, origin)));
         // Reported there, the stream goes on from the destination.
-        views.teleport_burst(me, to, north, &bounds, 10, &mut |_| true, &mut Vec::new());
+        views.teleport_burst(me, to, north, extent, 10, &mut |_| true, &mut Vec::new());
         due(&mut views, [to[0] + 3, to[1] - 2]);
         due(&mut views, [8, 8]);
         assert!(
@@ -804,6 +857,10 @@ mod tests {
     fn a_held_back_stream_has_its_next_columns_made() {
         let mut views = ColumnViews::new(Some(StreamSettings { radius: 192 }));
         let bounds = Aabb::from_corners([-8_192, 0, -8_192], [8_191, 255, 8_191]);
+        let extent = Extent {
+            bounds: &bounds,
+            corner: None,
+        };
         let me = SessionId(1);
         views.open(me, EntityId(7), &[]);
         let mut call = |budget, ready: bool| {
@@ -811,7 +868,7 @@ mod tests {
             let north = Heading::looking(0.0);
             let at = [8, 8];
             let due =
-                views.columns_due_ready(me, at, north, &bounds, budget, &mut made, &mut missing);
+                views.columns_due_ready(me, at, north, extent, budget, &mut made, &mut missing);
             (due, missing)
         };
         let (due, first) = call(0, false);
@@ -828,6 +885,10 @@ mod tests {
     fn view_waits_for_due_columns() {
         let mut views = ColumnViews::new(Some(StreamSettings { radius: 32 }));
         let bounds = Aabb::from_corners([-1_024, 0, -1_024], [1_023, 255, 1_023]);
+        let extent = Extent {
+            bounds: &bounds,
+            corner: None,
+        };
         let me = SessionId(1);
         assert!(!views.waits(me));
         views.open(me, EntityId(7), &[]);
@@ -837,7 +898,7 @@ mod tests {
             let mut ready = |origin| ready(origin);
             let heading = Heading::default();
             let due =
-                views.columns_due_ready(me, at, heading, &bounds, budget, &mut ready, &mut missing);
+                views.columns_due_ready(me, at, heading, extent, budget, &mut ready, &mut missing);
             due.len()
         };
         // The pool has not made the column east of it yet: that one waits, with no move to come.

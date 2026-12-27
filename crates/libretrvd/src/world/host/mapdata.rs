@@ -272,6 +272,7 @@ impl WorldHost {
     /// pool has not made yet go at the thinks after, as it makes them, for [`BURST_WAIT`]
     /// ([`WorldHost::send_bursts`]).
     pub(crate) fn send_burst(&mut self, session: SessionId, to: [f32; 3]) {
+        self.sent_to(session, to);
         let Some(member) = self.members.get_mut(&session) else {
             return;
         };

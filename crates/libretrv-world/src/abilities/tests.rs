@@ -2580,6 +2580,7 @@ fn cast_effect_applied_once() {
             start: rig.at(millis),
             grown: Vec::new(),
             patch: true,
+            clock: Default::default(),
         };
         for session in [OWNER, VIEWER] {
             let told = to(&events, session);

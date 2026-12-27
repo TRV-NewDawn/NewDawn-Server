@@ -19,18 +19,18 @@ use super::minigame::centre_top;
 use super::tally::PvpCount;
 use super::{Delivery, GameMap, HostedWorld, WorldHost};
 use crate::protocol;
-use crate::protocol::minigames::{self as wire, Board, Row, State, Team};
+use crate::protocol::minigames::{self as wire, Board, GAME_TEAM, LONE_TEAMS, Row, State, Team};
 use crate::world::content::{PvpData, PvpMode};
 
 /// The label of a match's world, its name's stem.
 const LABEL: &str = "pvp";
 
-/// The first team id of a player on a team of its own.
-const LONE_TEAMS: i64 = 100;
-
 /// The scoreboard row's kills, deaths and score.
 const KILLS_FIELD: u64 = 4;
 const DEATHS_FIELD: u64 = 5;
+
+/// The scoreboard row's place at a free-for-all's end, from 1.
+const PLACE_FIELD: u64 = 26;
 const SCORE_FIELD: u64 = 10;
 
 /// The match whose lobby the hub's portal leads to.
@@ -337,7 +337,7 @@ impl Match {
 }
 
 /// The teams of a match of the mode `look`: each player's own in a free-for-all, from
-/// [`LONE_TEAMS`] in `data`'s lone colour, else the mode's from 0 in `data`'s colours.
+/// [`LONE_TEAMS`] in `data`'s lone colour, else the mode's from [`GAME_TEAM`] in `data`'s colours.
 fn teams_of(look: &PvpMode, data: &PvpData) -> Vec<Team> {
     if look.teams == 0 {
         (0..look.capacity)
@@ -349,7 +349,8 @@ fn teams_of(look: &PvpMode, data: &PvpData) -> Vec<Team> {
     } else {
         (data.colours.iter().take(look.teams).enumerate())
             .map(|(id, &colour)| Team {
-                id: i64::try_from(id).unwrap_or(0),
+                // The client counts its teams from 11 on (103-475 `0x140852790`).
+                id: GAME_TEAM + i64::try_from(id).unwrap_or(0),
                 colour,
             })
             .collect()
@@ -1032,10 +1033,7 @@ impl WorldHost {
         game.state = State::Over;
         game.next = Beat::Home;
         game.home = Some(now + Duration::from_secs_f64(exit_s));
-        // Only a match that played pays (a lobby or countdown left is no match).
-        if played {
-            game.placings = game.placings(now);
-        }
+        let placings = game.placings(now);
         let (team, winner) = game.winner();
         let mut frame: Vec<RawMessage> = wire::game_state(game.game_service, State::Over)
             .ok()
@@ -1048,10 +1046,20 @@ impl WorldHost {
                 None => wire::team_victory(fighter.entity, team),
             });
             frame.push(wire::dying_vfx(fighter.entity, false));
-            let row = Row::default()
+            let mut row = Row::default()
                 .with(14, Val::F64(clock))
                 .with(21, Val::Bool(true));
+            // The card marks a free-for-all's reward by the row's place, 1 the winner's
+            // (103-475 `0x140762900`).
+            let placing = placings.iter().find(|p| p.account == fighter.account);
+            if let Some(placing) = placing.filter(|placing| !placing.team) {
+                row = row.with(PLACE_FIELD, Val::Int(i64::from(placing.place) + 1));
+            }
             ended = ended.patch(fighter.key(), row);
+        }
+        // Only a match that played pays (a lobby or countdown left is no match).
+        if played {
+            game.placings = placings;
         }
         match ended.update(game.board) {
             Ok(update) => frame.extend(update),
@@ -1143,6 +1151,12 @@ impl WorldHost {
             .collect();
         let made = Match::lobby(setup, look, teams, vec![at], sides);
         self.matches.insert(world, made);
+    }
+
+    /// The match of `world` ended now, as its time running out ends it.
+    #[cfg(test)]
+    pub(crate) fn end_test_match(&mut self, world: WorldId) {
+        self.end_match(world, Instant::now());
     }
 
     /// The team of `session`'s player in the match of its world.

@@ -672,3 +672,41 @@ async fn replaced_class_table_maps() {
         ("tombraiser", Some(1))
     );
 }
+
+/// A client that says it knows a class's revamp has its kit from its first world on; the original
+/// client, which says nothing, has the game's on the same server.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn login_says_which_revamps_it_knows() {
+    use libretrv_content::revamp::Revamp;
+    let basic = "abilities/zqsynthetic/adventurer/basic";
+    let own = "abilities/adventurer/revamp/basic";
+    let revamp = Revamp::parse(&format!(
+        "{{class: adventurer, version: 4, kit: {{{basic}: {own}}}, numbers: {{}}, texts: {{}}, \
+         prefabs: {{basic: {{copy: {basic}}}}}}}"
+    ));
+    let revamp = Arc::new(revamp.unwrap());
+    let mut content = (*libretrvd::world::tables::placeholder()).clone();
+    content.revamps = vec![Arc::clone(&revamp)];
+    let mut harness = Harness::start_with(Options {
+        world_content: Some(Arc::new(content)),
+        ..Options::default()
+    })
+    .await;
+    let glyphs = [900_000_000_001_801, 900_000_000_001_802];
+    for (glyph, known) in glyphs.into_iter().zip([true, false]) {
+        harness.allow_and_skip(glyph, "Boomeranger").await;
+        let tap = Tap::start(&harness, untouched()).await;
+        let mut config = client_config(glyph);
+        if known {
+            config.revamps = vec![revamp.name()];
+        }
+        let session = login_with(tap.as_addr(), config).await;
+        let loaded = wire::WorldLocalPlayerLoaded::TYPE_ID;
+        let loaded = tap.first(Leg::World, Dir::ToClient, loaded).unwrap();
+        let entity = loaded.field(2).unwrap().value.as_bytes().unwrap();
+        let holds = |path: &str| entity.windows(path.len()).any(|at| at == path.as_bytes());
+        assert_eq!((holds(own), holds(basic)), (known, !known));
+        session.close().await;
+    }
+    harness.stop().await;
+}

@@ -118,8 +118,7 @@ impl WorldHost {
     ) -> Option<(u64, crate::protocol::EffectAdd<'static>)> {
         let path = desk::data().effect.as_str();
         let found = self.registry.content().prefabs.get(path);
-        let Some(component) = found.and_then(|prefab| Some(prefab.effect.as_ref()?.component))
-        else {
+        let Some(effect) = found.and_then(|prefab| prefab.effect.as_ref()) else {
             debug!(path, "no queue effect in the install; the queue shows none");
             return None;
         };
@@ -127,10 +126,10 @@ impl WorldHost {
         let add = crate::protocol::EffectAdd {
             id,
             prefab: path,
-            component,
+            component: effect.component,
             holder: entity.0,
             source: None,
-            start: self.world_time_at(session, Instant::now()),
+            start: self.effect_start(session, effect.base.clock, Instant::now()),
             next_tick: None,
             swapped_from: None,
             slot_types: &[],
