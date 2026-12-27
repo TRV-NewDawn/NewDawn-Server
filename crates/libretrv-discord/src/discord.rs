@@ -119,6 +119,19 @@ impl Ranks {
         let mut held = roles.iter().filter_map(|role| self.roles.get(role));
         user == self.owner || held.any(|(_, may)| may & may::STAFF != 0)
     }
+
+    pub(crate) fn owns(&self, user: Snowflake) -> bool {
+        user == self.owner
+    }
+
+    /// Those of `roles` with a permission of the staff's.
+    pub(crate) fn powers(&self, roles: &[Snowflake]) -> Vec<Snowflake> {
+        let strong = |role: &&Snowflake| {
+            let role = self.roles.get(role);
+            role.is_some_and(|(_, may)| may & may::STAFF != 0)
+        };
+        roles.iter().filter(strong).copied().collect()
+    }
 }
 
 /// The ids in the list `ids`.
@@ -183,6 +196,11 @@ impl Discord {
     /// Whether the bot does nothing to `user`.
     pub(crate) fn protects(&self, user: Snowflake) -> bool {
         self.protected.contains(&user)
+    }
+
+    /// Whether `user` is the bot itself.
+    pub(crate) fn is_self(&self, user: Snowflake) -> bool {
+        self.application == user
     }
 
     fn may_touch(&self, user: Snowflake) -> Result<(), DiscordError> {
@@ -627,6 +645,26 @@ impl Discord {
             Err(DiscordError::Refused(404, _)) => Ok(None),
             Err(error) => Err(error),
         }
+    }
+
+    /// A member as Discord tells of it.
+    pub(crate) fn member(&self, member: Snowflake) -> Result<Value, DiscordError> {
+        let path = format!("/guilds/{}/members/{member}", self.guild);
+        self.ask("GET", &path, None)
+    }
+
+    /// Leaves `member` with `roles` and no others.
+    pub(crate) fn keep_roles(
+        &self,
+        member: Snowflake,
+        roles: &[Snowflake],
+        why: &str,
+    ) -> Result<(), DiscordError> {
+        self.may_touch(member)?;
+        let path = format!("/guilds/{}/members/{member}", self.guild);
+        let roles: Vec<String> = roles.iter().map(ToString::to_string).collect();
+        self.ask_for("PATCH", &path, Some(&json!({ "roles": roles })), Some(why))
+            .map(|_| ())
     }
 
     pub(crate) fn set_role(

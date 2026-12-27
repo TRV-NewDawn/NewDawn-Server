@@ -1,5 +1,6 @@
 //! What keeps spammers and raids out of the Discord server: a channel that is a trap, a look at who writes in many
-//! channels at once, and a pause for new members when too many join. It sees who writes where and never reads what.
+//! channels at once, and a pause for new members when too many join. It also stops one of the staff who takes the server
+//! apart. It sees who writes where and never reads what.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
@@ -17,6 +18,7 @@ use crate::state::State;
 use crate::text::{messages, plain};
 
 pub(crate) const MEMBERS: u64 = 1 << 1;
+const AUDIT_LOG: u64 = 1 << 2;
 const MESSAGES: u64 = 1 << 9;
 
 /// Milliseconds from 1970 to the first of Discord's ids.
@@ -90,6 +92,8 @@ enum Job {
     /// One who joined during a raid.
     Hold(User),
     Young(User),
+    /// One who destroyed so many things.
+    Nuke(Snowflake, u64),
 }
 
 #[derive(Default)]
@@ -100,6 +104,8 @@ struct Seen {
     /// Until when who joins belongs to a raid, in milliseconds since 1970.
     raid: i64,
     held: Vec<Snowflake>,
+    /// When each of the staff destroyed something, in milliseconds since 1970, and how much.
+    destroyed: HashMap<Snowflake, VecDeque<(i64, u64)>>,
 }
 
 pub struct Guard {
@@ -133,7 +139,9 @@ impl Guard {
         let of = &self.config;
         let messages = of.honeypot.is_some() || of.spam.is_some();
         let members = of.raid.is_some() || of.young.is_some();
-        u64::from(messages) * MESSAGES + u64::from(members) * MEMBERS
+        u64::from(messages) * MESSAGES
+            + u64::from(members) * MEMBERS
+            + u64::from(of.nuke.is_some()) * AUDIT_LOG
     }
 
     /// Whether who joins now belongs to a raid.
@@ -151,12 +159,64 @@ impl Guard {
         let jobs = match kind {
             "MESSAGE_CREATE" => self.wrote(event).into_iter().collect(),
             "GUILD_MEMBER_ADD" => self.joined(event),
+            "GUILD_AUDIT_LOG_ENTRY_CREATE" => self.logged(event).into_iter().collect(),
             _ => return,
         };
         for job in jobs {
-            if self.jobs.try_send(job).is_err() {
-                warn!("the guard has too much to do; something was left out");
+            self.later(job);
+        }
+    }
+
+    fn later(&self, job: Job) {
+        if self.jobs.try_send(job).is_err() {
+            warn!("the guard has too much to do; something was left out");
+        }
+    }
+
+    /// Looks at an entry of the audit log.
+    fn logged(&self, entry: &Value) -> Option<Job> {
+        let much = match entry["action_type"].as_u64()? {
+            // A channel or role deleted, a member kicked or banned.
+            12 | 32 | 20 | 22 => 1,
+            // Many members removed at once; Discord writes the number as text.
+            21 => {
+                let removed = &entry["options"]["members_removed"];
+                removed.as_str().and_then(|text| text.parse().ok())?
             }
+            _ => return None,
+        };
+        let id = |of: &Value| of.as_str().and_then(|id| id.parse::<Snowflake>().ok());
+        let by = id(&entry["user_id"])?;
+        if self.discord.is_self(by) {
+            return None;
+        }
+        self.count(by, made(id(&entry["id"])?), much)
+    }
+
+    fn count(&self, by: Snowflake, at: i64, much: u64) -> Option<Job> {
+        let nuke = self.config.nuke.as_ref()?;
+        let span = i64::try_from(nuke.seconds * 1000).unwrap_or(i64::MAX);
+        let mut seen = lock(&self.seen);
+        seen.destroyed.retain(|_, done| {
+            done.retain(|(then, _)| at - then < span);
+            !done.is_empty()
+        });
+        let done = seen.destroyed.entry(by).or_default();
+        done.push_back((at, much));
+        let all = done
+            .iter()
+            .fold(0_u64, |all, (_, much)| all.saturating_add(*much));
+        if all < nuke.actions {
+            return None;
+        }
+        seen.destroyed.remove(&by);
+        Some(Job::Nuke(by, all))
+    }
+
+    /// Counts a member whom `by` kicked or banned with the bot's own command, which the audit log has as the bot's doing.
+    pub(crate) fn removed_member(&self, by: Snowflake) {
+        if let Some(job) = self.count(by, now() * 1000, 1) {
+            self.later(job);
         }
     }
 
@@ -293,6 +353,7 @@ impl Guard {
                         }
                     });
                 }
+                Job::Nuke(user, all) => self.disarm(user, all),
                 Job::Young(user) => {
                     let made = made(user.id) / 1000;
                     let who = called(&user.name, user.id);
@@ -398,6 +459,54 @@ impl Guard {
             said.push_str(&format!(" {left} of the messages could not be removed."));
         }
         self.tell(&said);
+    }
+
+    /// Takes the staff's roles from one who takes the server apart; a bot is kicked, since its own role stays.
+    fn disarm(&self, user: Snowflake, all: u64) {
+        let seconds = self.config.nuke.clone().unwrap_or_default().seconds;
+        let did =
+            format!("deleted or removed {all} channels, roles or members within {seconds} seconds");
+        let found = self
+            .discord
+            .ranks()
+            .and_then(|ranks| Ok((ranks, self.discord.member(user)?)));
+        let (ranks, member) = match found {
+            Ok(found) => found,
+            Err(error) => {
+                return self.tell(&format!(
+                    "**Nuke:** {user} {did}. They could **not** be stopped: {error}."
+                ));
+            }
+        };
+        let who = called(&name_of(&member["user"]), user);
+        if ranks.owns(user) || self.discord.protects(user) {
+            return self.tell(&format!(
+                "**Nuke:** {who} {did} and was left alone, as the owner or one who is protected. Ask whether it was them; the account may be stolen."
+            ));
+        }
+        let why = format!("The guard: {did}");
+        let roles = snowflakes(&member["roles"]);
+        let powers = ranks.powers(&roles);
+        let (done, what) = if member["user"]["bot"] == true {
+            (self.discord.kick(user, &why), "kicked".to_owned())
+        } else {
+            let kept: Vec<Snowflake> = roles
+                .into_iter()
+                .filter(|role| !powers.contains(role))
+                .collect();
+            let names: Vec<String> = powers.iter().map(|role| format!("<@&{role}>")).collect();
+            (
+                self.discord.keep_roles(user, &kept, &why),
+                format!("stripped of the staff's roles: {}", names.join(" ")),
+            )
+        };
+        self.tell(&match done {
+            Ok(()) => {
+                self.state.record(user, "the guard".to_owned(), "stripped of the staff's roles", &did);
+                format!("**Nuke:** {who} {did} and was {what}. Give roles back only once you know it was them.")
+            }
+            Err(error) => format!("**Nuke:** {who} {did}. They could **not** be {what}: {error}."),
+        });
     }
 
     fn spare(&self, user: Snowflake) {

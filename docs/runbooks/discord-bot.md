@@ -158,6 +158,7 @@ Off until `guard` in `bot.yaml` names its parts. It tells `guard.channel` of all
 | `spam` | Whoever writes in several channels within seconds is timed out | Moderate Members, Manage Messages |
 | `raid` | When many join at once, nobody can join for `pause_minutes`, and those who did are timed out as long | Manage Server, Moderate Members |
 | `young` | Tells the staff of a new member whose Discord account is only days old | |
+| `nuke` | One of the staff who deletes channels or roles or kicks or bans members, `actions` in all within `seconds`, loses every role with a moderator's permission; a bot is kicked | View Audit Log, Manage Roles; Kick Members for bots |
 
 - It removes what a caught user wrote in the last 10 minutes; with `kick` and `ban` Discord removes what it wrote in the
   last `delete_hours`.
@@ -167,6 +168,9 @@ Off until `guard` in `bot.yaml` names its parts. It tells `guard.channel` of all
   there. Its place in the list does not matter to a bot.
 - `raid` and `young` need the Server Members intent in Discord's developer portal. Without it Discord closes the
   connection with code 4014 and the bot stops.
+- `nuke` counts what is done in Discord and with the bot's own `/kick` and `/ban`. It spares nobody but the owner and those
+  in `discord.protected`; for them it only tells the staff. The message names the roles it took. It does not bring back what
+  was deleted.
 - Whom it held in a raid is forgotten when the bot restarts; their timeouts end by themselves.
 - The bot's own role has to be above those of the people it acts against.
 

@@ -91,6 +91,9 @@ alerts:
 #   raid: { joins: 10, seconds: 60, pause_minutes: 60 }
 #   # Tells the staff of new members whose Discord account is younger.
 #   young: { days: 7 }
+#   # One of the staff who deletes channels and roles or removes members, so many within so many seconds, loses the
+#   # staff's roles.
+#   nuke: { actions: 5, seconds: 60 }
 
 # The staff's commands. Discord shows each to those who have the permission for it.
 # moderation:

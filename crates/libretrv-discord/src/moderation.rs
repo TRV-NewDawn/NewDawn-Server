@@ -359,6 +359,11 @@ impl Moderation {
             }
             _ => "warned".to_owned(),
         };
+        if let Some(guard) = &self.guard
+            && matches!(typed.name, "kick" | "ban")
+        {
+            guard.removed_member(typed.by);
+        }
         let reason = plain_to(typed.reason(), REASON_MAX);
         self.state
             .record(target.id, typed.who.clone(), &what, typed.reason());

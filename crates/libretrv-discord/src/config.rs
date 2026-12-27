@@ -131,6 +131,7 @@ pub struct GuardConfig {
     pub spam: Option<Spam>,
     pub raid: Option<Raid>,
     pub young: Option<Young>,
+    pub nuke: Option<Nuke>,
 }
 
 /// A channel in which nobody has a reason to write.
@@ -204,6 +205,23 @@ impl Default for Raid {
 #[serde(deny_unknown_fields)]
 pub struct Young {
     pub days: u64,
+}
+
+/// One of the staff who deletes channels and roles or removes members, many in a short time.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields, default)]
+pub struct Nuke {
+    pub actions: u64,
+    pub seconds: u64,
+}
+
+impl Default for Nuke {
+    fn default() -> Self {
+        Self {
+            actions: 5,
+            seconds: 60,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -374,6 +392,10 @@ impl GuardConfig {
         }
         if let Some(young) = &self.young {
             within("young.days", young.days, 1, 365)?;
+        }
+        if let Some(nuke) = &self.nuke {
+            within("nuke.actions", nuke.actions, 2, 100)?;
+            within("nuke.seconds", nuke.seconds, 5, 3600)?;
         }
         Ok(())
     }
