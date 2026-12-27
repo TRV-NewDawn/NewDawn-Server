@@ -1255,7 +1255,8 @@ async fn the_feed_is_one_apps_and_names_no_hidden_player() {
     ];
     let auth = libretrvd::AuthSettings::libre(&[9; libretrv_codec::SIGNING_KEY_LEN])
         .with_api(SITE)
-        .with_feed("zqbot", &kinds);
+        .with_feed("zqbot", &kinds)
+        .with_discord_at("http://127.0.0.1:9");
     let harness = Harness::start_with(Options {
         auth: Some(auth),
         prepare: Some(Box::new(|store| {
@@ -1311,6 +1312,25 @@ async fn the_feed_is_one_apps_and_names_no_hidden_player() {
     assert_eq!(events[1]["player"], json!({"id": 2, "name": null}));
     let read = json(&ask("zqbot", &format!("?after={}", read["next"])).await);
     assert_eq!(read["events"], json!([]));
+
+    // The same app alone learns who connected a Discord account.
+    let discord = libretrv_store::discord_accounts::DiscordAccount {
+        id: "77".to_owned(),
+        name: "zq".to_owned(),
+    };
+    let now = time::OffsetDateTime::now_utc();
+    let mut auth = store.auth();
+    assert!(auth.connect_discord(AccountId(1), &discord, now).unwrap());
+    let who = async |app: &str, user: &str| {
+        use base64ct::Encoding;
+        let pair = base64ct::Base64::encode_string(format!("{app}:zqsecret").as_bytes());
+        let basic = format!("Basic {pair}");
+        let path = format!("/api/v1/app/discord?user={user}");
+        get_with(endpoint, &path, &[("Authorization", &basic)]).await
+    };
+    assert_eq!(who("zqother", "77").await.status, 403);
+    assert_eq!(who("zqbot", "78").await.status, 404);
+    assert_eq!(json(&who("zqbot", "77").await), json!({"id": 1}));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

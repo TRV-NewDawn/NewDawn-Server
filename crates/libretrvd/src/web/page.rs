@@ -3,6 +3,7 @@
 
 mod appeal;
 mod developer;
+mod discord;
 mod invites;
 mod passkeys;
 mod security;
@@ -14,6 +15,7 @@ use libretrv_admin::WebAddress;
 use libretrv_admin::http::Response;
 use libretrv_admin::{ApiScope, Feature, RedirectAddress};
 use libretrv_store::auth::TicketRow;
+use libretrv_store::discord_accounts::DiscordAccount;
 use libretrv_store::oauth::{App, Grant};
 use libretrv_store::passkeys::PasskeyRow;
 use libretrv_store::two_factor::{AppSecret, TwoFactor};
@@ -24,6 +26,7 @@ use time::{Duration, OffsetDateTime};
 use zeroize::Zeroizing;
 
 pub(super) use developer::{developer_page, secret_page};
+pub(super) use discord::hop;
 pub(super) use invites::Invites;
 pub(super) use passkeys::{new_passkey_page, passkey_page, passkey_script};
 pub(super) use security::{HISTORY, disown_page, disown_script, says};
@@ -338,6 +341,8 @@ pub(super) struct Overview {
     pub(super) overlay: Option<super::overlay::Mine>,
     /// Its passkeys, while they are on.
     pub(super) passkeys: Vec<PasskeyRow>,
+    /// Its Discord account, while those are on and it connected one.
+    pub(super) discord: Option<DiscordAccount>,
     /// Whether it agreed to news by mail.
     pub(super) news_mail: bool,
     /// When it is erased, as its player asked.
@@ -1182,6 +1187,7 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         jump(Feature::Passkeys, "passkeys", t!("passkeys.title")),
         link(view.two_factor_on, "two-factor", t!("twofa.short")),
         link(!email.is_empty(), "email", t!("email.title")),
+        jump(Feature::DiscordConnect, "discord", t!("discord.title")),
         link(true, "privacy", t!("privacy.title")),
         jump(Feature::StreamOverlay, "overlay", t!("overlay.title")),
         link(true, "apps", t!("apps.title")),
@@ -1191,7 +1197,7 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
     ]
     .concat();
     let main = format!(
-        "<nav class=\"jump\" aria-label=\"{}\"><ul>{links}</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
+        "<nav class=\"jump\" aria-label=\"{}\"><ul>{links}</ul></nav>{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}{}",
         t!("account.on_this_page"),
         notice_line(notice),
         held(view),
@@ -1221,6 +1227,7 @@ pub(super) fn account_page(view: &Overview, csrf: &str, notice: &Notice) -> Resp
         ),
         two_factor(view, &csrf, notice),
         email,
+        part(Feature::DiscordConnect, discord::section(view, &csrf)),
         privacy(view, &csrf),
         part(Feature::StreamOverlay, super::overlay::section(view, &csrf)),
         apps(view, &csrf),

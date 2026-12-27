@@ -16,6 +16,7 @@ use tracing::info;
 use zeroize::Zeroizing;
 
 use super::devices;
+use super::discord;
 use super::form::Form;
 use super::invites;
 use super::join::{place_of, send};
@@ -114,6 +115,8 @@ pub(super) fn done(word: &str, signed_in: bool) -> Notice {
         ("untrusted", true) => t!("done.untrusted"),
         ("passkey", true) => t!("done.passkey"),
         ("passkey-off", true) => t!("done.passkey_off"),
+        ("discord", true) => t!("done.discord"),
+        ("discord-off", true) => t!("done.discord_off"),
         ("withdrawn", true) => t!("done.withdrawn"),
         ("signed-out", false) => t!("done.signed_out"),
         ("delete-asked", true) => {
@@ -165,7 +168,7 @@ pub(super) async fn front(shared: &Shared, request: &Request, landing: bool) -> 
 }
 
 /// The player's page with `notice`.
-async fn show(shared: &Shared, visitor: &Visitor, notice: &Notice) -> Response {
+pub(super) async fn show(shared: &Shared, visitor: &Visitor, notice: &Notice) -> Response {
     match view(shared, visitor).await {
         Some(view) => page::account_page(&view, &visitor.session.csrf(), notice),
         None => failed(),
@@ -181,6 +184,7 @@ pub(super) async fn view(shared: &Shared, visitor: &Visitor) -> Option<Overview>
     let invites = shared.feature_on(Feature::InviteLinks);
     let passkeys = shared.feature_on(Feature::Passkeys);
     let overlays = shared.feature_on(Feature::StreamOverlay);
+    let discord = discord::on(shared);
     let read = shared
         .store
         .call(move |store| {
@@ -196,6 +200,9 @@ pub(super) async fn view(shared: &Shared, visitor: &Visitor) -> Option<Overview>
             let mut view = overview(store, login, playing, now)?;
             if passkeys {
                 view.passkeys = store.auth().passkeys_of(view.account)?;
+            }
+            if discord {
+                view.discord = store.auth().discord_of(view.account)?;
             }
             let overlay = match overlays {
                 true => store.overlays().of(view.account)?,
@@ -290,6 +297,7 @@ fn overview(
         invites: None,
         overlay: None,
         passkeys: Vec::new(),
+        discord: None,
         news_mail: store.mailings().agreed(id)?,
     })
 }
@@ -536,6 +544,7 @@ pub(super) async fn perform(
         }
         "/devices/end" => Some(Feature::Devices),
         "/passkeys" | "/passkeys/new" | "/passkeys/remove" => Some(Feature::Passkeys),
+        discord::DISCONNECT => Some(Feature::DiscordConnect),
         "/delete" | "/delete/code" => Some(Feature::AccountDeletion),
         _ => None,
     };
@@ -568,6 +577,7 @@ pub(super) async fn perform(
         }
         "/passkeys/new" => passkeys::add(shared, web, visitor, form).await,
         "/passkeys/remove" => passkeys::remove(shared, web, client, visitor, form).await,
+        discord::DISCONNECT => discord::disconnect(shared, visitor).await,
         "/two-factor" => two_factor::set_up(shared, web, client, visitor, form).await,
         "/two-factor/code" => two_factor::turn_on(shared, visitor, form).await,
         "/two-factor/recovery" => two_factor::recovery(shared, web, client, visitor, form).await,

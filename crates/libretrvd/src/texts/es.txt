@@ -320,6 +320,18 @@ have_it = Este dispositivo ya tiene una llave de acceso para tu cuenta.
 again = Tu navegador no ha dado ninguna llave de acceso. Puedes intentarlo de nuevo.
 cannot = Este navegador no admite llaves de acceso. Usa tu contraseña.
 
+[discord]
+title = Discord
+about = Conecta tu cuenta de Discord para que nuestro bot de Discord sepa qué jugador eres. Solo guardamos su número y su nombre.
+connect = Conectar Discord
+connected = Conectada como {name}.
+disconnect = Desconectar
+go_on = Continuar
+taken = Esa cuenta de Discord ya está conectada a otro jugador.
+start_again = Discord no lo ha confirmado. Conéctala de nuevo.
+down = Discord no responde ahora; inténtalo más tarde.
+too_many = Demasiados intentos; espera una hora y vuelve a intentarlo.
+
 [email]
 title = Correo
 yours = Tu dirección es {email}. Solo la ve el administrador.
@@ -739,6 +751,8 @@ device = Se ha cerrado la sesión de ese dispositivo.
 untrusted = Se vuelve a pedir un código en ese navegador.
 passkey = Tu llave de acceso está lista. Con ella inicias sesión en este sitio.
 passkey_off = Se ha quitado esa llave de acceso. Elimínala también de tu dispositivo.
+discord = Tu cuenta de Discord está conectada.
+discord_off = Tu cuenta de Discord está desconectada.
 withdrawn = Esa aplicación ya no puede leer tus datos.
 signed_out = Has cerrado la sesión.
 delete_asked = Tu cuenta se eliminará dentro de 7 días. Aquí todavía puedes cambiar de idea.

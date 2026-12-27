@@ -320,6 +320,18 @@ have_it = Este dispositivo já tem uma chave de acesso para a sua conta.
 again = O seu navegador não deu nenhuma chave de acesso. Pode tentar novamente.
 cannot = Este navegador não suporta chaves de acesso. Use a sua palavra-passe.
 
+[discord]
+title = Discord
+about = Associe a sua conta do Discord para que o nosso bot do Discord saiba que jogador é. Guardamos apenas o número e o nome dela.
+connect = Associar o Discord
+connected = Associada como {name}.
+disconnect = Desassociar
+go_on = Continuar
+taken = Essa conta do Discord já está associada a outro jogador.
+start_again = O Discord não o confirmou. Associe novamente.
+down = O Discord não responde agora; tente novamente mais tarde.
+too_many = Demasiadas tentativas; espere uma hora e tente novamente.
+
 [email]
 title = Correio
 yours = O seu endereço é {email}. Só o administrador o vê.
@@ -739,6 +751,8 @@ device = A sessão desse dispositivo foi terminada.
 untrusted = Esse navegador volta a ter de dar um código.
 passkey = A sua chave de acesso está pronta. Com ela inicia sessão neste site.
 passkey_off = Essa chave de acesso foi removida. Elimine-a também no seu dispositivo.
+discord = A sua conta do Discord está associada.
+discord_off = A sua conta do Discord foi desassociada.
 withdrawn = Essa aplicação já não pode ler os seus dados.
 signed_out = A sua sessão foi terminada.
 delete_asked = A sua conta será eliminada daqui a 7 dias. Ainda pode mudar de ideias aqui.

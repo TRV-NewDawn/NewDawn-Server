@@ -73,12 +73,25 @@ pub struct Config {
     /// The HTTP API at `listen.auth`.
     #[serde(default)]
     pub api: ApiConfig,
+    /// The Discord app with which players connect their Discord account.
+    #[serde(default)]
+    pub discord: Option<DiscordConfig>,
     /// The features that are on; `trvctl feature on` and `off` switch them.
     #[serde(default)]
     pub features: Vec<libretrv_admin::Feature>,
     /// What the web site's front page shows.
     #[serde(default)]
     pub site: SiteConfig,
+}
+
+/// `discord`: the app of Discord's that asks players who they are there.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DiscordConfig {
+    /// The app's client id, in quotes.
+    pub application: String,
+    /// The file with its client secret alone.
+    pub secret_file: PathBuf,
 }
 
 /// `api`: the HTTP API.

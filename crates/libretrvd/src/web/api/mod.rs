@@ -253,6 +253,9 @@ async fn answer(shared: &Arc<Shared>, api: &Api, client: IpAddr, request: &Reque
             if parts == ["app", "events"] {
                 return feed::answer(shared, api, client, request).await;
             }
+            if parts == ["app", "discord"] {
+                return feed::player(shared, api, client, request).await;
+            }
             if parts[0] == "me" {
                 return private::answer(shared, api, client, request, &parts[1..]).await;
             }

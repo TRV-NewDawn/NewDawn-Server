@@ -320,6 +320,18 @@ have_it = この端末には、このアカウントのパスキーがすでに�
 again = ブラウザーからパスキーを受け取れませんでした。もう一度試せます。
 cannot = このブラウザーではパスキーを使えません。パスワードを使ってください。
 
+[discord]
+title = Discord
+about = Discord アカウントを連携すると、Discord ボットがあなたのプレイヤーを認識できます。保存するのは番号と名前だけです。
+connect = Discord を連携
+connected = {name} として連携しています。
+disconnect = 連携を解除
+go_on = 続ける
+taken = その Discord アカウントは、すでに別のプレイヤーと連携しています。
+start_again = Discord で確認できませんでした。もう一度連携してください。
+down = Discord が応答しません。後でもう一度お試しください。
+too_many = 試行が多すぎます。1 時間待ってからもう一度お試しください。
+
 [email]
 title = メール
 yours = アドレスは {email} です。見えるのは管理者だけです。
@@ -739,6 +751,8 @@ device = その端末をサインアウトしました。
 untrusted = そのブラウザーでは再びコードが必要です。
 passkey = パスキーの準備ができました。このサイトへのサインインに使えます。
 passkey_off = パスキーを削除しました。端末からも削除してください。
+discord = Discord アカウントを連携しました。
+discord_off = Discord アカウントの連携を解除しました。
 withdrawn = そのアプリはもうデータを読めません。
 signed_out = サインアウトしました。
 delete_asked = アカウントは 7 日後に削除されます。それまではここで取りやめられます。

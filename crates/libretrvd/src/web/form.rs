@@ -53,7 +53,7 @@ pub(super) fn percent_decoded(part: &str) -> Option<String> {
 }
 
 /// `text` for a part of an address, percent-encoded.
-pub(super) fn percent_encoded(text: &str) -> String {
+pub(crate) fn percent_encoded(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for byte in text.bytes() {
         if byte.is_ascii_alphanumeric() || b"-._~".contains(&byte) {
