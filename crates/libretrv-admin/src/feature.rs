@@ -203,6 +203,9 @@ features! {
     /// The website and the mails in the reader's language.
     Languages, "languages", "Languages",
         "The website and the mails come in the language that a player picks or their browser asks for.", [Need::Site];
+    /// The server's version in the launcher.
+    ServerVersion, "server_version", "Server version in the launcher",
+        "The launcher shows which version of the server is running.", [Need::Site];
 }
 
 impl Feature {
@@ -273,6 +276,7 @@ impl Feature {
             | Self::StatusPage
             | Self::CollectionTracker
             | Self::Languages
+            | Self::ServerVersion
             | Self::DiscordBot => &[],
         }
     }
