@@ -1198,6 +1198,8 @@ impl ServerBuilder {
                     theme: site(libretrv_store::SiteSetting::Theme)?,
                     discord_app: site(libretrv_store::SiteSetting::DiscordApp)?,
                     next_build: site(libretrv_store::SiteSetting::NextBuild)?,
+                    launcher_colours: site(libretrv_store::SiteSetting::LauncherColours)?
+                        .and_then(|kept| crate::admin::mods::colours(&kept)),
                     banned_mods: Arc::new(crate::admin::mods::read(site(
                         libretrv_store::SiteSetting::BannedMods,
                     )?)),
@@ -1906,6 +1908,7 @@ impl ServerBuilder {
             maps: crate::web::map::Maps::default(),
             overlays: crate::web::overlay::Overlays::default(),
             webhooks: crate::webhooks::Sender::default(),
+            network: crate::network::Network::default(),
             worlds: manager,
             acl: Acl::new(self.allowed_cidrs.clone()),
             limiter: ConnLimiter::new(self.limits.connections_per_ip),
@@ -2006,6 +2009,7 @@ impl ServerBuilder {
         crate::post::serve(&shared);
         crate::mailing::serve(&shared);
         crate::webhooks::serve(&shared);
+        crate::network::serve(&shared);
         crate::web::deletions::serve(&shared);
         crate::web::invites::serve(&shared);
         crate::web::api::serve_usage(&shared);
@@ -2273,6 +2277,7 @@ pub(crate) struct Shared {
     pub(crate) overlays: crate::web::overlay::Overlays,
     /// What tells other programs of events.
     pub(crate) webhooks: crate::webhooks::Sender,
+    pub(crate) network: crate::network::Network,
     /// The sign-up rules in force ([`Shared::sign_up_rules`]).
     sign_up: Mutex<crate::identity::SignUpRules>,
     /// The key exchanges each address ran in the last minute (`crate::kx`).
@@ -2892,6 +2897,7 @@ impl RunningServer {
         let down = libretrv_store::EventKind::ServerDown;
         crate::events::record(&shared, down, None, serde_json::json!({})).await;
         crate::webhooks::farewell(&shared).await;
+        crate::network::farewell(&shared).await;
         if let Some(actor) = self.store_actor.take() {
             actor.shutdown().await;
         }

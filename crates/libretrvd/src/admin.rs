@@ -61,6 +61,7 @@ mod moderation;
 pub(crate) mod mods;
 mod money;
 mod names;
+mod network;
 pub(crate) mod news;
 mod operations;
 mod renames;
@@ -1720,6 +1721,9 @@ impl Backend {
             Request::ShowcaseOpen(params) => self.open_showcase(actor, params).await,
             Request::ShowcaseClose(params) => self.close_showcase(actor, params.id).await,
             Request::ShowcaseDecide(params) => self.decide_showcase(actor, params).await,
+            Request::SiteLauncherColours(params) => self.launcher_colours(actor, params).await,
+            Request::NetworkShow => to_result(&self.shared.network.state()),
+            Request::NetworkSet(card) => self.set_network(actor, card).await,
             Request::WebhookList => self.webhooks(None).await,
             Request::WebhookSave(params) => self.save_webhook(actor, params).await,
             Request::WebhookSecret(params) => self.webhook_secret(actor, params).await,

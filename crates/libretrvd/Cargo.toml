@@ -58,6 +58,7 @@ sha2.workspace = true
 sha1.workspace = true
 qrcodegen.workspace = true
 base64ct.workspace = true
+ed25519-dalek.workspace = true
 hex.workspace = true
 # The client's key exchange ([KeyExchange] PublicKeyFile, crate::kx): an RSA key and its decryption.
 rsa.workspace = true

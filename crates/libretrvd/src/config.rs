@@ -147,6 +147,8 @@ pub struct LauncherConfig {
     /// The `https://` address of the game's files (`trv-cdn`), without a trailing `/`; `None`:
     /// the player chooses a folder that has them.
     pub files: Option<String>,
+    /// The program of the game's folder that the launcher starts; `None`: Trove_x64.exe.
+    pub client: Option<String>,
 }
 
 impl Default for LauncherConfig {
@@ -154,6 +156,7 @@ impl Default for LauncherConfig {
         Self {
             name: "New Dawn".to_owned(),
             files: None,
+            client: None,
         }
     }
 }
@@ -1440,6 +1443,17 @@ impl Config {
         let name = self.launcher.name.trim();
         if name.is_empty() || name.chars().count() > 40 || name.chars().any(char::is_control) {
             issues.push("launcher.name", "must be 1 to 40 characters on one line");
+        }
+        if let Some(client) = &self.launcher.client {
+            let plain = |c: char| c.is_ascii_alphanumeric() || "-_.".contains(c);
+            let name = client.strip_suffix(".exe").unwrap_or_default();
+            if name.is_empty()
+                || name.len() > 60
+                || name.starts_with('.')
+                || !name.chars().all(plain)
+            {
+                issues.push("launcher.client", "must be a file name like client.exe");
+            }
         }
         if let Some(files) = &self.launcher.files {
             if let Err(why) = libretrv_admin::WebAddress::new(files.as_str()) {

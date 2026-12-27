@@ -2764,6 +2764,9 @@ pub struct ServerState {
     /// The build that players may download ahead.
     #[serde(default)]
     pub next_build: Option<String>,
+    /// The launcher's two colours for this server (`site.launcher_colours`), the accent first.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub launcher_colours: Option<[String; 2]>,
     /// The countdown, when one runs.
     pub shutdown: Option<ShutdownInfo>,
     /// Why the last backup failed, when it did.

@@ -773,6 +773,7 @@ impl Backend {
             theme: site.theme,
             discord_app: site.discord_app,
             next_build: site.next_build,
+            launcher_colours: site.launcher_colours,
             shutdown: moderation.countdown().map(|(at, restart)| ShutdownInfo {
                 at: timestamp(at),
                 seconds_left: u64::try_from((at - now).whole_seconds().max(0)).unwrap_or(0),

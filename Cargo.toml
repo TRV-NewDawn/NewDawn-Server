@@ -58,6 +58,8 @@ hmac = "0.13"
 sha1 = "0.11"
 qrcodegen = "1.8"
 base64ct = { version = "1.8", features = ["alloc"] }
+# this server's own key for the Network's list of servers
+ed25519-dalek = "3"
 # PKCS#1 v1.5 decryption with implicit rejection, on constant-time big integers.
 rsa = { version = "0.10", features = ["pkcs1v15"] }
 

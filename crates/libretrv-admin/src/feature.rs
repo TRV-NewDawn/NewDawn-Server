@@ -206,6 +206,12 @@ features! {
     /// The server's version in the launcher.
     ServerVersion, "server_version", "Server version in the launcher",
         "The launcher shows which version of the server is running.", [Need::Site];
+    /// The colours that the launcher takes for this server.
+    LauncherColours, "launcher_colours", "Own colours in the launcher",
+        "The launcher takes this server's two colours while a player has it selected.", [Need::Site];
+    /// The Network's list of servers.
+    NetworkList, "network_list", "Server list",
+        "Shows this server in the list that every New Dawn Launcher has, with its name, tags and number of players.", [Need::Site, Need::PublicUrl];
 }
 
 impl Feature {
@@ -254,6 +260,8 @@ impl Feature {
                 "showcase.close",
                 "showcase.decide",
             ],
+            Self::NetworkList => &["network.show", "network.set"],
+            Self::LauncherColours => &["site.launcher_colours"],
             Self::NameChange
             | Self::StreamOverlay
             | Self::LiveFeed

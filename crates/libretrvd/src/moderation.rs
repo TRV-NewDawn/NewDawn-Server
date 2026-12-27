@@ -101,6 +101,8 @@ pub(crate) struct Site {
     pub(crate) theme: Option<String>,
     pub(crate) discord_app: Option<String>,
     pub(crate) next_build: Option<String>,
+    /// The launcher's accent and main colour.
+    pub(crate) launcher_colours: Option<[String; 2]>,
     pub(crate) banned_mods: Arc<Vec<BannedMod>>,
     pub(crate) pages: SitePages,
     /// The newest first.

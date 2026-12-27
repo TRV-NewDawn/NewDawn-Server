@@ -133,7 +133,8 @@ fn agent_with(resolver: impl Resolver, https_only: bool) -> ureq::Agent {
     ureq::Agent::with_parts(config, DefaultConnector::default(), resolver)
 }
 
-fn guarded() -> ureq::Agent {
+/// Connects to public https addresses alone.
+pub(crate) fn guarded() -> ureq::Agent {
     agent_with(Guarded(DefaultResolver::default()), true)
 }
 

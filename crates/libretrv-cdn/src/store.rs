@@ -260,6 +260,34 @@ impl Store {
         Ok(added)
     }
 
+    /// Puts `from` into `build` at `path`, in place of the file that was there.
+    pub fn put_file(&self, build: &str, path: &str, from: &Path) -> Result<()> {
+        let mut list = self.build(build)?;
+        if !self.is_ours(build) {
+            return Err(not_ours(build));
+        }
+        let plain = |part: &str| {
+            let known = |c: char| c.is_ascii_alphanumeric() || "-_. ".contains(c);
+            !part.is_empty() && !part.starts_with('.') && part.chars().all(known)
+        };
+        if !path.split('/').all(plain) {
+            return Err(Error::Other(format!("{path:?} is no path in a build")));
+        }
+        let mut source = File::open(from).map_err(Error::file(from))?;
+        let put = self.put(&mut source, &from.display().to_string())?;
+        list.files
+            .retain(|file| !file.path.eq_ignore_ascii_case(path));
+        list.files.push(Entry {
+            changes: changes(path),
+            path: path.to_owned(),
+            size: put.size,
+            packed: size_of(&self.packed(&put.sha256)),
+            sha256: put.sha256,
+        });
+        list.files.sort_by(|a, b| a.path.cmp(&b.path));
+        self.write_list(&self.list_of(build)?, &list)
+    }
+
     fn write_list(&self, path: &Path, list: &Build) -> Result<()> {
         let list = serde_json::to_vec(list).map_err(|error| Error::Other(error.to_string()))?;
         self.write(path, &list)

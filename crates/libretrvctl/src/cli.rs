@@ -424,6 +424,41 @@ pub enum ServerCommand {
         #[arg(long, conflicts_with = "build")]
         clear: bool,
     },
+    /// Set the two colours that the launcher takes for this server, or clear them.
+    LauncherColours {
+        /// The Play button and other marks, such as '#ffc526'; leave both out with --clear.
+        #[arg(required_unless_present = "clear", requires = "main")]
+        accent: Option<String>,
+        /// What the window takes its tones from, such as '#4a1fa3'.
+        main: Option<String>,
+        /// Clear them.
+        #[arg(long, conflicts_with = "accent")]
+        clear: bool,
+    },
+    /// Show how launchers list this server, or change it by naming all of it.
+    Network {
+        /// The list's address, such as https://network.example.org; leave it out to show.
+        #[arg(requires_all = ["region", "language", "room"])]
+        network: Option<String>,
+        /// What players read below the name.
+        #[arg(long, default_value = "", requires = "network")]
+        description: String,
+        /// africa, asia, europe, middle-east, north-america, oceania or south-america.
+        #[arg(long, requires = "network")]
+        region: Option<String>,
+        /// The language spoken here, such as en or pt-PT.
+        #[arg(long, requires = "network")]
+        language: Option<String>,
+        /// A tag; repeat it for up to 5.
+        #[arg(long = "tag", requires = "network")]
+        tags: Vec<String>,
+        /// How many players there is room for.
+        #[arg(long, requires = "network")]
+        room: Option<u32>,
+        /// Players get the official files of the version played here, not this server's own.
+        #[arg(long, requires = "network")]
+        official: bool,
+    },
     /// Show the mods that the launcher keeps out of the game.
     BannedMods,
     /// Ban a mod, or a file inside any mod. It fits a mod that has all that you name.

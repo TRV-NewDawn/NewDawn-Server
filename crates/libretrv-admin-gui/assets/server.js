@@ -7,6 +7,7 @@ import { moneyPart } from './money.js';
 import { adminsPart } from './admins.js';
 import { schedulePart } from './schedule.js';
 import { webhooksPart } from './webhooks.js';
+import { networkPart } from './network.js';
 import { auditEntries, auditText, kindOf } from './overview.js';
 
 const CHAT_LINE_MAX = 200;
@@ -16,6 +17,7 @@ const TABS = [
   ['features', 'Features', 'feature.list'],
   ['schedule', 'Schedule', 'schedule.list'],
   ['webhooks', 'Webhooks', 'webhook.list'],
+  ['network', 'Server list', 'network.show'],
   ['health', 'Health', 'server.metrics'],
   ['charts', 'Charts', 'server.history'],
   ['money', 'Money', 'economy.watch'],
@@ -673,7 +675,7 @@ function featureTable({ features }) {
 const featuresPage = () => frame('features', 'Each part of the server can be off alone. A switch here is kept over trvd.yaml.',
   section({ title: 'Features', text: 'What a feature needs has to work before you can turn it on. What it kept stays while it is off.' }, load(() => read('feature.list'), featureTable)));
 
-export const routes = { server, 'server/schedule/:id?': ({ id }) => frame('schedule', 'What the server does later by itself.', schedulePart(id)), 'server/webhooks/:id?': ({ id }) => frame('webhooks', 'Which other programs are told what happens.', webhooksPart(id)), 'server/features': featuresPage, 'server/health': healthPage, 'server/charts': chartsPage, 'server/money': () => frame('money', 'Where credits, cubits and flux come from and go.', moneyPart()), 'server/backups': backupsPage, 'server/telemetry/:section?': telemetry, 'server/audit': audit, 'server/admins': () => frame('admins', 'Who may use this page, and what each may do.', adminsPart()) };
+export const routes = { server, 'server/schedule/:id?': ({ id }) => frame('schedule', 'What the server does later by itself.', schedulePart(id)), 'server/webhooks/:id?': ({ id }) => frame('webhooks', 'Which other programs are told what happens.', webhooksPart(id)), 'server/network': () => frame('network', 'How launchers show this server in their list.', networkPart()), 'server/features': featuresPage, 'server/health': healthPage, 'server/charts': chartsPage, 'server/money': () => frame('money', 'Where credits, cubits and flux come from and go.', moneyPart()), 'server/backups': backupsPage, 'server/telemetry/:section?': telemetry, 'server/audit': audit, 'server/admins': () => frame('admins', 'Who may use this page, and what each may do.', adminsPart()) };
 
 export const places = [
   { title: 'Turn a feature on or off', words: 'switch module enable disable part themes devices bug reports discord bot load test', href: '#/server/features', method: 'feature.set' },
@@ -684,6 +686,7 @@ export const places = [
   { title: 'Backups', words: 'copies database download restore age', href: '#/server/backups', method: 'backups.list' },
   { title: 'Plan something for later', words: 'schedule scheduler timer automatic daily weekly announcement event restart gift sign-ups', href: '#/server/schedule', method: 'schedule.save' },
   { title: 'Webhooks', words: 'discord channel tell other programs events https secret signature rare drop', href: '#/server/webhooks', method: 'webhook.list' },
+  { title: 'Server list', words: 'network launcher listed description tags region verified logo banner', href: '#/server/network', method: 'network.show' },
   { title: 'What is planned', words: 'schedule scheduler tasks log ran skipped', href: '#/server/schedule', method: 'schedule.list' },
   { title: 'Reload the settings', words: 'config trvd.yaml apply', href: '#/server', method: 'server.reload' },
   { title: 'Restart the server', words: 'reboot shutdown countdown maintenance', href: '#/server', method: 'server.shutdown' },

@@ -247,6 +247,27 @@ fn cleaning_deletes_only_what_no_kept_build_needs() {
 }
 
 #[test]
+fn one_file_is_put_into_a_build() {
+    let folder = tempfile::tempdir().unwrap();
+    let from = folder.path().join("game");
+    game(&from, "LIVE-1", &[("Trove_x64.exe", "game")]);
+    let store = Store::open(&folder.path().join("store")).unwrap();
+    store.add(&from, None).unwrap();
+    let client = folder.path().join("client");
+    for text in ["one", "two"] {
+        std::fs::write(&client, text).unwrap();
+        store.put_file("LIVE-1", "client.exe", &client).unwrap();
+        let files = store.build("LIVE-1").unwrap().files;
+        assert_eq!(files.len(), 2);
+        assert_eq!(entry(&files, "client.exe").sha256, mark(text));
+    }
+    assert!(store.check(None).unwrap().is_empty());
+    for bad in ["../client.exe", "/client.exe", "a//b", ""] {
+        assert!(store.put_file("LIVE-1", bad, &client).is_err(), "{bad}");
+    }
+}
+
+#[test]
 fn a_list_stays_in_its_folder() {
     use libretrv_cdn::glyph::read_list;
 

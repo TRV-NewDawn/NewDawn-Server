@@ -287,6 +287,8 @@ pub const METHODS: [&str; 243] = [
     "site.theme",
     "site.discord_app",
     "site.next_build",
+    "site.launcher_colours",
+    "network.set",
     "mods.banned",
     "mods.ban",
     "mods.allow",
@@ -1142,6 +1144,17 @@ pub enum Request {
     /// [`ServerState`](crate::results::ServerState).
     #[serde(rename = "site.next_build")]
     SiteNextBuild(NextBuildParams),
+    /// `site.launcher_colours`: set the two colours that the launcher takes for this server, or clear
+    /// them; returns [`ServerState`](crate::results::ServerState).
+    #[serde(rename = "site.launcher_colours")]
+    SiteLauncherColours(LauncherColoursParams),
+    /// `network.show`: how the server is shown on the Network's list; returns
+    /// [`NetworkState`](crate::network::NetworkState).
+    #[serde(rename = "network.show")]
+    NetworkShow,
+    /// `network.set`: change that; returns [`NetworkState`](crate::network::NetworkState).
+    #[serde(rename = "network.set")]
+    NetworkSet(crate::network::NetworkCard),
     /// `mods.banned`: the mods that the launcher keeps out of the game; returns
     /// [`BannedMods`](crate::results::BannedMods).
     #[serde(rename = "mods.banned")]
@@ -1947,6 +1960,18 @@ pub struct NextBuildParams {
     /// The build's name on the file host; absent, launchers download nothing ahead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build: Option<String>,
+}
+
+/// Parameters of `site.launcher_colours`: both colours, or neither.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LauncherColoursParams {
+    /// The colour of the Play button and other marks, `#rrggbb`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub accent: Option<String>,
+    /// The colour that the window takes its tones from, `#rrggbb`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub main: Option<String>,
 }
 
 /// Parameters of `mods.ban`. At least one of `mod`, `sha256` and `path`; a mod is banned when it
@@ -4053,6 +4078,9 @@ impl Request {
             Self::SiteTheme(_) => "site.theme",
             Self::SiteDiscordApp(_) => "site.discord_app",
             Self::SiteNextBuild(_) => "site.next_build",
+            Self::SiteLauncherColours(_) => "site.launcher_colours",
+            Self::NetworkShow => "network.show",
+            Self::NetworkSet(_) => "network.set",
             Self::ModsBanned => "mods.banned",
             Self::ModsBan(_) => "mods.ban",
             Self::ModsAllow(_) => "mods.allow",
@@ -4211,6 +4239,7 @@ impl Request {
             | Self::AppealsList(_)
             | Self::EconomyWatch(_)
             | Self::WebhookList
+            | Self::NetworkShow
             | Self::WorldMap(_)
             | Self::WorldMapLinks
             | Self::GoalsList
@@ -4355,6 +4384,8 @@ impl Request {
             | Self::SiteTheme(_)
             | Self::SiteDiscordApp(_)
             | Self::SiteNextBuild(_)
+            | Self::SiteLauncherColours(_)
+            | Self::NetworkSet(_)
             | Self::ModsBan(_)
             | Self::ModsAllow(_)
             | Self::NewsSave(_)
@@ -4404,6 +4435,7 @@ impl Request {
             Self::AppealsAnswer(params) => check_reply(&params.text),
             Self::ScheduleSave(params) => params.check(),
             Self::WebhookSave(params) => params.check(),
+            Self::NetworkSet(card) => card.check(),
             Self::WorldMapLink(params) => params.check(),
             Self::GoalsSave(params) => params.check(),
             Self::ShowcaseOpen(params) => params.check(),
@@ -6136,6 +6168,30 @@ mod tests {
                 json!({"method": "site.next_build", "params": {"build": "LIVE-1"}}),
             ),
             (
+                Request::SiteLauncherColours(LauncherColoursParams {
+                    accent: Some("#ffc526".to_owned()),
+                    main: Some("#4a1fa3".to_owned()),
+                }),
+                json!({"method": "site.launcher_colours",
+                    "params": {"accent": "#ffc526", "main": "#4a1fa3"}}),
+            ),
+            (Request::NetworkShow, json!({"method": "network.show"})),
+            (
+                Request::NetworkSet(crate::network::NetworkCard {
+                    network: "https://network.example.org".to_owned(),
+                    description: "A calm place.".to_owned(),
+                    region: "europe".to_owned(),
+                    language: "en".to_owned(),
+                    tags: vec!["PvE".to_owned()],
+                    room: 50,
+                    files: crate::network::GameFiles::Own,
+                }),
+                json!({"method": "network.set", "params": {
+                    "network": "https://network.example.org", "description": "A calm place.",
+                    "region": "europe", "language": "en", "tags": ["PvE"], "room": 50,
+                    "files": "own"}}),
+            ),
+            (
                 Request::ModsBan(ModBanParams {
                     name: "Wall Hack".to_owned(),
                     id: Some("amy/walls".to_owned()),
@@ -6773,6 +6829,8 @@ mod tests {
             "site.theme",
             "site.discord_app",
             "site.next_build",
+            "site.launcher_colours",
+            "network.set",
             "mods.ban",
             "mods.allow",
             "news.save",

@@ -5,7 +5,8 @@ use std::sync::Arc;
 
 use libretrv_admin::results::{BannedMod, BannedMods};
 use libretrv_admin::{
-    AdminError, DiscordAppParams, ModAllowParams, ModBanParams, NextBuildParams, to_result,
+    AdminError, DiscordAppParams, LauncherColoursParams, ModAllowParams, ModBanParams,
+    NextBuildParams, to_result,
 };
 use libretrv_store::moderation::BANNED_MODS_MAX;
 use libretrv_store::{Actor, SiteSetting, Store, StoreError};
@@ -74,7 +75,42 @@ fn ban(params: ModBanParams, number: u32) -> Result<BannedMod, &'static str> {
     })
 }
 
+/// The two colours of `kept`, `#rrggbb #rrggbb`.
+pub(crate) fn colours(kept: &str) -> Option<[String; 2]> {
+    let is_one = |text: &str| {
+        let digits = text.strip_prefix('#');
+        digits.is_some_and(|text| text.len() == 6 && text.bytes().all(|b| b.is_ascii_hexdigit()))
+    };
+    let (accent, main) = kept.split_once(' ')?;
+    (is_one(accent) && is_one(main)).then(|| [accent, main].map(str::to_ascii_lowercase))
+}
+
 impl Backend {
+    /// `site.launcher_colours`.
+    pub(super) async fn launcher_colours(
+        &self,
+        actor: Actor,
+        params: LauncherColoursParams,
+    ) -> Result<Value, AdminError> {
+        let picked = match (params.accent, params.main) {
+            (None, None) => None,
+            (Some(accent), Some(main)) => {
+                let read = colours(&format!("{accent} {main}"));
+                let why = "a colour is like #ffc526";
+                Some(read.ok_or_else(|| AdminError::invalid_params(why))?)
+            }
+            _ => return Err(AdminError::invalid_params("set both colours, or neither")),
+        };
+        let kept = picked.as_ref().map(|picked| picked.join(" "));
+        self.store(move |store| {
+            let settings = [(SiteSetting::LauncherColours, kept.as_deref())];
+            Ok(store.moderation().set_site_settings(actor, &settings)?)
+        })
+        .await?;
+        (self.shared.moderation).set_site(|site| site.launcher_colours = picked);
+        to_result(&self.server_state().await?)
+    }
+
     /// `site.discord_app`.
     pub(super) async fn discord_app(
         &self,

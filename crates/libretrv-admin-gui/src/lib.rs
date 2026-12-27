@@ -50,6 +50,7 @@ const SCRIPTS: [(&str, &str); 27] = [
     ("/schedule.js", include_str!("../assets/schedule.js")),
     ("/links.js", include_str!("../assets/links.js")),
     ("/webhooks.js", include_str!("../assets/webhooks.js")),
+    ("/network.js", include_str!("../assets/network.js")),
     ("/mail.js", include_str!("../assets/mail.js")),
     ("/inbox.js", include_str!("../assets/inbox.js")),
     ("/tools.js", include_str!("../assets/tools.js")),

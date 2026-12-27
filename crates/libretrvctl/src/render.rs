@@ -3274,6 +3274,35 @@ pub(crate) fn announced(
     writeln!(out, "the line went to {} player(s)", announced.players)
 }
 
+/// `server network`.
+pub(crate) fn network(
+    out: &mut dyn Write,
+    now: &libretrv_admin::network::NetworkState,
+) -> io::Result<()> {
+    let Some(card) = &now.card else {
+        return writeln!(out, "not set up");
+    };
+    writeln!(out, "list: {}", clean(&card.network))?;
+    writeln!(
+        out,
+        "state: {}",
+        clean(now.state.as_deref().unwrap_or("not told yet"))
+    )?;
+    writeln!(out, "verified: {}", if now.verified { "yes" } else { "no" })?;
+    if let Some(trouble) = &now.trouble {
+        writeln!(out, "trouble: {}", clean(trouble))?;
+    }
+    writeln!(out, "description: {}", clean(&card.description))?;
+    writeln!(out, "tags: {}", clean(&card.tags.join(", ")))?;
+    writeln!(
+        out,
+        "region: {}, language: {}",
+        clean(&card.region),
+        clean(&card.language)
+    )?;
+    writeln!(out, "room: {}", card.room)
+}
+
 /// `server banned-mods`, `ban-mod` and `allow-mod`.
 pub(crate) fn banned_mods(
     out: &mut dyn Write,
@@ -3368,6 +3397,14 @@ pub(crate) fn server_state(
     }
     if let Some(build) = &state.next_build {
         writeln!(out, "next build: {}", clean(build))?;
+    }
+    if let Some([accent, main]) = &state.launcher_colours {
+        writeln!(
+            out,
+            "launcher colours: {} and {}",
+            clean(accent),
+            clean(main)
+        )?;
     }
     if let Some(app) = &state.discord_app {
         writeln!(out, "Discord application: {}", clean(app))?;

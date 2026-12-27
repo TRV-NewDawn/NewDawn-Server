@@ -1002,6 +1002,30 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
         ServerCommand::NextBuild { build, .. } => {
             Request::SiteNextBuild(libretrv_admin::NextBuildParams { build })
         }
+        ServerCommand::LauncherColours { accent, main, .. } => {
+            Request::SiteLauncherColours(libretrv_admin::LauncherColoursParams { accent, main })
+        }
+        ServerCommand::Network {
+            network: Some(network),
+            description,
+            region: Some(region),
+            language: Some(language),
+            tags,
+            room: Some(room),
+            official,
+        } => Request::NetworkSet(libretrv_admin::network::NetworkCard {
+            network,
+            description,
+            region,
+            language,
+            tags,
+            room,
+            files: match official {
+                true => libretrv_admin::network::GameFiles::Official,
+                false => libretrv_admin::network::GameFiles::Own,
+            },
+        }),
+        ServerCommand::Network { .. } => Request::NetworkShow,
         ServerCommand::BannedMods => Request::ModsBanned,
         ServerCommand::BanMod {
             name,
@@ -2725,9 +2749,11 @@ fn print_result(
         | Request::SiteTheme(_)
         | Request::SiteDiscordApp(_)
         | Request::SiteNextBuild(_)
+        | Request::SiteLauncherColours(_)
         | Request::ServerLock(_)
         | Request::ServerShutdown(_)
         | Request::ServerState => show(out, err, value, render::server_state),
+        Request::NetworkShow | Request::NetworkSet(_) => show(out, err, value, render::network),
         Request::SitePages | Request::SitePageSet(_) => show(out, err, value, render::site_pages),
         Request::ModsBanned | Request::ModsBan(_) | Request::ModsAllow(_) => {
             show(out, err, value, render::banned_mods)
@@ -3283,6 +3309,13 @@ mod tests {
             "server discord-app 123456789012345678" => {"method": "site.discord_app", "params": {"app": "123456789012345678"}},
             "server next-build LIVE-1" => {"method": "site.next_build", "params": {"build": "LIVE-1"}},
             "server next-build --clear" => {"method": "site.next_build", "params": {}},
+            "server launcher-colours #ffc526 #4a1fa3" => {"method": "site.launcher_colours", "params": {"accent": "#ffc526", "main": "#4a1fa3"}},
+            "server launcher-colours --clear" => {"method": "site.launcher_colours", "params": {}},
+            "server network" => {"method": "network.show"},
+            "server network https://network.example.org --region europe --language en --room 50 --tag PvE --official" =>
+                {"method": "network.set", "params": {
+                    "network": "https://network.example.org", "description": "", "region": "europe",
+                    "language": "en", "tags": ["PvE"], "room": 50, "files": "official"}},
             "server banned-mods" => {"method": "mods.banned"},
             "server ban-mod Walls --mod amy/walls" => {"method": "mods.ban", "params": {"name": "Walls", "mod": "amy/walls"}},
             "server allow-mod 2" => {"method": "mods.allow", "params": {"number": 2}},

@@ -111,6 +111,7 @@ export function nextBuild() {
 }
 
 export const pagePlaces = [
+  { title: 'Launcher colours', words: 'brand theme accent look launcher', href: '#/access', method: 'site.launcher_colours' },
   { title: 'Next build', words: 'update download ahead early launcher files', href: '#/access', method: 'site.next_build' },
   { title: 'Banned mods', words: 'mod tmod tpack file hash cheat block launcher', href: '#/access', method: 'mods.ban' },
   { title: 'Discord status', words: 'rich presence application launcher', href: '#/access', method: 'site.discord_app' },

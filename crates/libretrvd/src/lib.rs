@@ -28,6 +28,7 @@ pub(crate) mod mail;
 pub(crate) mod mailing;
 pub mod moderation;
 pub(crate) mod net;
+mod network;
 pub mod notify;
 pub(crate) mod operations;
 pub(crate) mod pending;

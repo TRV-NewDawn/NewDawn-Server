@@ -305,6 +305,10 @@ pub enum SiteSetting {
     SecondAdmin,
     /// What a player gets for a friend its invite link brought, as trvd writes it.
     InviteReward,
+    /// The launcher's two colours, as `#rrggbb #rrggbb`.
+    LauncherColours,
+    /// How the server is shown on the Network's list, as trvd writes it.
+    Network,
 }
 
 /// A secret of the site settings. No list, log or export holds its value.
@@ -316,6 +320,8 @@ pub enum SiteSecret {
     CaptchaSecret,
     /// The keys that sign players in on other websites, as JSON.
     OpenIdKeys,
+    /// The key that shows the Network who this server is.
+    NetworkKey,
 }
 
 impl SiteSecret {
@@ -324,6 +330,7 @@ impl SiteSecret {
             Self::MailPassword => "mail_password",
             Self::CaptchaSecret => "captcha_secret",
             Self::OpenIdKeys => "openid_keys",
+            Self::NetworkKey => "network_key",
         }
     }
 }
@@ -364,6 +371,8 @@ impl SiteSetting {
             Self::BannedMods => "banned_mods",
             Self::SecondAdmin => "second_admin",
             Self::InviteReward => "invite_reward",
+            Self::LauncherColours => "launcher_colours",
+            Self::Network => "network",
         }
     }
 
@@ -385,6 +394,8 @@ impl SiteSetting {
             Self::BannedMods => "mods.ban",
             Self::SecondAdmin => "admins.second",
             Self::InviteReward => "invite.reward_set",
+            Self::LauncherColours => "site.launcher_colours",
+            Self::Network => "network.set",
         }
     }
 
@@ -421,6 +432,8 @@ impl SiteSetting {
             | Self::Theme
             | Self::DiscordApp
             | Self::NextBuild
+            | Self::LauncherColours
+            | Self::Network
             | Self::SecondAdmin => check_text("a site setting", value, SITE_VALUE_MAX),
         }
     }

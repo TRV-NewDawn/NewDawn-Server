@@ -32,6 +32,8 @@ pub struct Details {
     public_key: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     files: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    client: Option<String>,
     build: String,
 }
 
@@ -53,6 +55,7 @@ impl Details {
                 .then(|| std::fs::read_to_string(key).ok())
                 .flatten(),
             files: config.launcher.files.clone(),
+            client: config.launcher.client.clone(),
             build: build.to_owned(),
         })
     }
@@ -63,8 +66,24 @@ impl Details {
         Some(format!("{files}/builds/{}.json", self.build))
     }
 
+    pub(crate) fn name(&self) -> &str {
+        &self.name
+    }
+
+    pub(crate) fn login(&self) -> &str {
+        &self.login
+    }
+
+    pub(crate) fn game(&self) -> &str {
+        &self.game
+    }
+
+    pub(crate) fn build(&self) -> &str {
+        &self.build
+    }
+
     /// Whether the launcher downloads the game.
-    pub(super) fn has_files(&self) -> bool {
+    pub(crate) fn has_files(&self) -> bool {
         self.files.is_some()
     }
 }
@@ -76,6 +95,17 @@ fn version_text(commit: Option<String>) -> String {
         Some(commit) => format!("{version}+{commit:.8}"),
         None => version.to_owned(),
     }
+}
+
+pub(crate) fn version_now() -> String {
+    version_text(crate::telemetry::built_from())
+}
+
+/// The colours that the launcher takes for this server, if an admin picked any.
+pub(crate) fn colours(shared: &Shared) -> Option<serde_json::Value> {
+    let on = shared.feature_on(Feature::LauncherColours);
+    let [accent, main] = shared.moderation.site().launcher_colours.filter(|_| on)?;
+    Some(json!({ "accent": accent, "main": main }))
 }
 
 /// How many posts of the site's news the launcher is told of.
@@ -102,7 +132,7 @@ pub(super) fn details(shared: &Shared) -> Response {
     let join = joins.then(|| format!("{}/join", details.login));
     let api = shared.api_on().then(|| details.login.clone());
     let version = shared.feature_on(Feature::ServerVersion);
-    let version = version.then(|| version_text(crate::telemetry::built_from()));
+    let version = version.then(version_now);
     let theme = (shared.feature_on(Feature::Themes)).then(|| super::looks::theme(shared));
     let next = site.next_build.filter(|next| *next != details.build);
     for (name, value) in [
@@ -119,6 +149,9 @@ pub(super) fn details(shared: &Shared) -> Response {
         if let Some(value) = value {
             answer[name] = value.into();
         }
+    }
+    if let Some(colours) = colours(shared) {
+        answer["colours"] = colours;
     }
     let shown = super::open::shown(shared, "/news");
     let news = site.news.iter().filter(|_| shown).take(NEWS).map(|post| {

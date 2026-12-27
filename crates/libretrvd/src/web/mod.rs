@@ -285,6 +285,15 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             language::pick(shared, request).await
         }
         (Method::Get, "/launcher.json") => launcher::details(shared),
+        (Method::Get, "/network/proof") if shared.feature_on(Feature::NetworkList) => {
+            crate::network::proof(shared, request.query.as_deref())
+        }
+        (Method::Get, "/network/logo") if shared.feature_on(Feature::NetworkList) => {
+            crate::network::shown_picture(shared, "logo")
+        }
+        (Method::Get, "/network/banner") if shared.feature_on(Feature::NetworkList) => {
+            crate::network::shown_picture(shared, "banner")
+        }
         (Method::Post, "/launcher/signin") => {
             launcher::sign_in(shared, web, client, &Form::parse(&request.body)).await
         }

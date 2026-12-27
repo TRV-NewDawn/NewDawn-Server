@@ -37,6 +37,13 @@ enum Command {
         #[arg(long, value_name = "URL", default_value = glyph::LIVE)]
         from: String,
     },
+    /// Put one file into a build, such as another client; it replaces the one at that path.
+    Put {
+        build: String,
+        /// Where it goes in the game's folder, such as client.exe.
+        path: String,
+        file: PathBuf,
+    },
     /// Check the SHA-256 of each file.
     Check {
         /// One build; all of them when absent.
@@ -93,6 +100,10 @@ fn run(cli: Cli) -> Result<ExitCode> {
         }
         Command::Add { game, originals } => tell(&store.add(&game, originals.as_deref())?),
         Command::Glyph { from } => tell(&store.add_newest(&glyph::Glyph::at(&from))?),
+        Command::Put { build, path, file } => {
+            store.put_file(&build, &path, &file)?;
+            println!("{path} is in {build}");
+        }
         Command::Check { build } => {
             let bad = store.check(build.as_deref())?;
             for path in &bad {
