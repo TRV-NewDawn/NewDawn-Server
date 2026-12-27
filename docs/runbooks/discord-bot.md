@@ -18,6 +18,8 @@ It suggests names while one types, and long answers have buttons for the next pa
 It can also [guard the Discord server](#the-guard) against spammers and raids, and has [commands for its
 staff](#moderation). Both are off until `bot.yaml` turns them on.
 
+It can also work [without a game server](#without-a-game-server), and then only looks after the Discord server.
+
 It connects to Discord's gateway itself, so it needs no open port and no address of its own on the internet. It never sees
 what people write; only the guard lets it see who writes where, and who joins.
 
@@ -62,6 +64,15 @@ what people write; only the guard lets it see who writes where, and who joins.
 
 `docker logs` says "the slash commands are set" and "the bot is connected". `RUST_LOG=debug` says more. The bot stops when
 Discord refuses its token; it tries again after any other failure.
+
+## Without a game server
+
+Leave `trove` out of `bot.yaml`, and the bot asks no server and needs no `trove_secret`. The guard, the staff's commands,
+arrivals, departures, tickets and protected users work as before. Leave out `alerts` and `roles` and set
+`discord.commands: []`, since the player commands need a server too; the bot does not start with one of them and says
+which. Skip steps 3 and 4 above, and the `trvd` network and the `trove_secret` mount in `compose.yaml`.
+
+Links that players made before stay in the state, unused.
 
 ## Alerts
 

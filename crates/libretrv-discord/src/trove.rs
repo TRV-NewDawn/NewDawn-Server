@@ -39,11 +39,16 @@ pub(crate) struct Tokens {
     pub(crate) refresh: String,
 }
 
-pub struct Trove {
-    agent: Agent,
+struct Server {
     address: String,
     app: String,
     secret: Zeroizing<String>,
+}
+
+pub struct Trove {
+    agent: Agent,
+    /// Without one every request fails and none is made.
+    server: Option<Server>,
     held: Mutex<HashMap<String, (Instant, Arc<Value>)>>,
 }
 
@@ -69,18 +74,26 @@ fn form(fields: &[(&str, &str)]) -> String {
 }
 
 impl Trove {
-    pub fn new(config: &TroveConfig) -> Result<Self, ConfigError> {
+    pub fn new(config: Option<&TroveConfig>) -> Result<Self, ConfigError> {
+        let server = config.map(|config| {
+            Ok::<_, ConfigError>(Server {
+                address: config.address.trim_end_matches('/').to_owned(),
+                app: config.app.clone(),
+                secret: secret(&config.secret_file)?,
+            })
+        });
         Ok(Self {
             agent: http::agent(),
-            address: config.address.trim_end_matches('/').to_owned(),
-            app: config.app.clone(),
-            secret: secret(&config.secret_file)?,
+            server: server.transpose()?,
             held: Mutex::default(),
         })
     }
 
     fn basic(&self) -> Zeroizing<String> {
-        let pair = Zeroizing::new(format!("{}:{}", encoded(&self.app), encoded(&self.secret)));
+        let Some(Server { app, secret, .. }) = &self.server else {
+            return Zeroizing::default();
+        };
+        let pair = Zeroizing::new(format!("{}:{}", encoded(app), encoded(secret)));
         Zeroizing::new(format!("Basic {}", Base64::encode_string(pair.as_bytes())))
     }
 
@@ -91,7 +104,8 @@ impl Trove {
         authorization: Option<&str>,
         body: Option<String>,
     ) -> Result<Value, TroveError> {
-        let address = format!("{}{path}", self.address);
+        let server = self.server.as_ref().ok_or(TroveError::Off)?;
+        let address = format!("{}{path}", server.address);
         let mut headers = vec![("User-Agent", "trv-discord")];
         headers.extend(authorization.map(|value| ("Authorization", value)));
         let body = body.map(|body| ("application/x-www-form-urlencoded", body.into_bytes()));

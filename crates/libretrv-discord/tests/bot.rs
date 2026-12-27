@@ -167,7 +167,7 @@ fn bot(discord: &StandIn, trove: &StandIn, roles: Value) -> Bot {
     let config = Config::parse(&config.to_string()).unwrap();
     let state = Arc::new(State::open(&config.state).unwrap());
     let discord = Arc::new(Discord::new(&config.discord).unwrap());
-    let trove = Arc::new(Trove::new(&config.trove).unwrap());
+    let trove = Arc::new(Trove::new(config.trove.as_ref()).unwrap());
     let links = Arc::new(Links::new(
         Arc::clone(&discord),
         Arc::clone(&trove),
@@ -1484,4 +1484,40 @@ fn a_ticket_is_a_private_thread_that_its_user_or_the_staff_closes() {
     *locked.lock().unwrap() = true;
     sends(&commands, "k7", 5, user, "50", &filled);
     assert_eq!(answer("k7"), "Your ticket is open: <#500>");
+}
+
+#[test]
+fn the_program_runs_without_a_game_server() {
+    let discord = StandIn::start(nothing);
+    let folder = tempfile::tempdir().unwrap();
+    let file = |name: &str| folder.path().join(name);
+    std::fs::write(file("token"), "zq.token\n").unwrap();
+    let config = json!({
+        "discord": {
+            "application": "10", "guild": "20", "token_file": file("token"), "commands": [],
+            "page": "https://trv.example.org", "api": discord.address, "pictures": discord.address,
+        },
+        "state": file("state.json"),
+        "arrivals": {"channel": "50"},
+        "departures": {"channel": "51"},
+        "guard": {"channel": "51", "honeypot": {"channel": "52"}},
+        "moderation": {"channel": "51", "commands": ["warn", "ban"]},
+    });
+    std::fs::write(file("bot.yaml"), config.to_string()).unwrap();
+    let mut program = std::process::Command::new(env!("CARGO_BIN_EXE_trv-discord"));
+    let mut program = program.arg(file("bot.yaml")).spawn().unwrap();
+    let set = discord.wait_for("PUT /applications/10/guilds/20/commands");
+    discord.wait_for("GET /gateway/bot");
+    let still = program.try_wait().unwrap();
+    program.kill().unwrap();
+    program.wait().unwrap();
+    assert!(still.is_none(), "it stopped");
+    let names: Vec<_> = set
+        .json()
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|one| one["name"].clone())
+        .collect();
+    assert_eq!(names, ["warn", "ban"]);
 }
