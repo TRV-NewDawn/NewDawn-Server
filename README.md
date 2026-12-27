@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/assets/logo.png" alt="New Dawn" width="640"></p>
+
 # NewDawn-Server
 
 NewDawn-Server is the game server of New Dawn, an unofficial private server for the TRV PC client. It is a fork of
