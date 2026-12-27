@@ -118,6 +118,19 @@ that is missing or of another size, the bot does not start.
 - To see one without anybody joining, run it once for a user's id:
   `docker exec CONTAINER trv-discord /etc/trv-discord.yaml arrival USER_ID`.
 
+## Tickets
+
+Off until `tickets` in `bot.yaml` names a channel. Each button there opens a form, and the bot makes a private thread of
+what was typed: its user sees it, and so does everyone who has Manage Threads in that channel. `tickets.alerts` is told, and
+the roles of `tickets.ping` are notified. The button in the thread closes it, for its user and for the staff; closed
+threads stay in Discord, locked.
+
+- In the channel the bot needs to see it, send messages, make private threads, write in them and manage them. Everyone
+  else needs to see it and write in threads, and nothing more.
+- Post the buttons once with `docker exec CONTAINER trv-discord /etc/trv-discord.yaml tickets`, and again after a
+  change of `tickets.kinds`; remove the old message by hand.
+- The bot keeps the user and the kind of each open ticket in its state, not what was written.
+
 ## Departures
 
 Off until `departures` in `bot.yaml` names a channel, one that only the staff sees. It tells of everyone who is no longer

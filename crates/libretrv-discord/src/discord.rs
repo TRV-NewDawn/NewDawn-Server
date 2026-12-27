@@ -67,6 +67,7 @@ pub(crate) mod may {
     pub(crate) const WRITE: u64 = 1 << 11;
     pub(crate) const MANAGE_MESSAGES: u64 = 1 << 13;
     pub(crate) const MANAGE_ROLES: u64 = 1 << 28;
+    pub(crate) const MANAGE_THREADS: u64 = 1 << 34;
     pub(crate) const WRITE_IN_THREADS: u64 = 1 << 38;
     pub(crate) const TIME_OUT: u64 = 1 << 40;
     pub(crate) const STAFF: u64 = KICK
@@ -315,6 +316,57 @@ impl Discord {
     pub fn post(&self, channel: Snowflake, text: &str) -> Result<(), DiscordError> {
         let path = format!("/channels/{channel}/messages");
         self.ask("POST", &path, Some(&message(text))).map(|_| ())
+    }
+
+    /// Posts a message as it was made.
+    pub(crate) fn post_made(&self, channel: Snowflake, made: &Value) -> Result<(), DiscordError> {
+        let path = format!("/channels/{channel}/messages");
+        self.ask("POST", &path, Some(made)).map(|_| ())
+    }
+
+    /// Makes a thread of `channel` that only the staff sees and those who are added.
+    pub(crate) fn private_thread(
+        &self,
+        channel: Snowflake,
+        name: &str,
+    ) -> Result<Snowflake, DiscordError> {
+        let path = format!("/channels/{channel}/threads");
+        let body = json!({ "name": name, "type": 12, "invitable": false, "auto_archive_duration": 10_080 });
+        let thread = self.ask("POST", &path, Some(&body))?;
+        let id = thread["id"].as_str().and_then(|id| id.parse().ok());
+        id.ok_or_else(|| DiscordError::Down("no thread".to_owned()))
+    }
+
+    pub(crate) fn add_to_thread(
+        &self,
+        thread: Snowflake,
+        user: Snowflake,
+    ) -> Result<(), DiscordError> {
+        let path = format!("/channels/{thread}/thread-members/{user}");
+        self.ask("PUT", &path, None).map(|_| ())
+    }
+
+    /// Closes `thread`, so that only the staff can open it again.
+    pub(crate) fn lock_thread(&self, thread: Snowflake) -> Result<(), DiscordError> {
+        let body = json!({ "archived": true, "locked": true });
+        self.ask("PATCH", &format!("/channels/{thread}"), Some(&body))
+            .map(|_| ())
+    }
+
+    /// Whether `thread` is locked or gone.
+    pub(crate) fn is_locked(&self, thread: Snowflake) -> Result<bool, DiscordError> {
+        match self.ask("GET", &format!("/channels/{thread}"), None) {
+            Ok(thread) => Ok(thread["thread_metadata"]["locked"] == true),
+            Err(DiscordError::Refused(404, _)) => Ok(true),
+            Err(error) => Err(error),
+        }
+    }
+
+    /// Shows the one who pressed a button a form.
+    pub(crate) fn show_form(&self, id: &str, key: &str, form: &Value) -> Result<(), DiscordError> {
+        let path = format!("/interactions/{id}/{key}/callback");
+        self.ask("POST", &path, Some(&json!({ "type": 9, "data": form })))
+            .map(|_| ())
     }
 
     /// Posts `text` with the PNG `picture`.

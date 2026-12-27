@@ -19,6 +19,7 @@ pub mod moderation;
 mod picture;
 pub mod state;
 pub mod text;
+pub mod tickets;
 pub mod trove;
 
 use std::sync::{Mutex, MutexGuard, PoisonError};
