@@ -250,6 +250,9 @@ An `after` past `newest` is of another database. Rare drops and contests name on
 who are on the leaderboards. The other kinds name any player. What players do with their own password, address, 2FA and
 apps is never there.
 
+`/api/v1/app/discord?user=` with someone's Discord number tells the same app the number (`id`) of the player who connected
+that Discord account on the account page, or answers 404 when nobody did.
+
 ## Limits
 
 An address may ask 60 times a minute, 20 of them searches for players, and an app 120 times a minute for each player. An

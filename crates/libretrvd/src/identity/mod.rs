@@ -43,6 +43,8 @@ pub struct AuthSettings {
     pub(crate) features: Vec<libretrv_admin::Feature>,
     /// `api.feed`.
     pub(crate) api_feed: Option<crate::config::FeedConfig>,
+    /// `discord`, with its secret.
+    pub(crate) discord: Option<Arc<crate::discord::App>>,
     /// `auth.public_url`.
     pub(crate) public_url: Option<String>,
     /// The host of `auth.public_url`.
@@ -99,6 +101,7 @@ impl AuthSettings {
             api_off: Vec::new(),
             features: Vec::new(),
             api_feed: None,
+            discord: None,
             public_url: config.public_url.clone(),
             public_host: config.public_url.as_deref().and_then(host_of),
             name: crate::config::LauncherConfig::default().name,
@@ -157,6 +160,13 @@ impl AuthSettings {
             app: app.to_owned(),
             kinds: kinds.to_vec(),
         });
+        self
+    }
+
+    /// These settings with a Discord app whose requests go to `api`, for tests.
+    #[must_use]
+    pub fn with_discord_at(mut self, api: &str) -> Self {
+        self.discord = Some(Arc::new(crate::discord::App::at(api, "4242", "zqsecret")));
         self
     }
 

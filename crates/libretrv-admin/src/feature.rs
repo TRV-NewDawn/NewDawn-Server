@@ -23,6 +23,8 @@ pub enum Need {
     PublicUrl,
     /// trvd.yaml's `auth.public_url`, with https and a host name.
     SecureUrl,
+    /// trvd.yaml's `discord`.
+    DiscordApp,
     /// The addresses that logins came from.
     Addresses,
     /// Another feature.
@@ -39,6 +41,7 @@ impl Need {
             Self::Feed => "api.feed in trvd.yaml",
             Self::PublicUrl => "auth.public_url in trvd.yaml",
             Self::SecureUrl => "auth.public_url in trvd.yaml, with https and a host name",
+            Self::DiscordApp => "discord in trvd.yaml",
             Self::Addresses => "admin.address_days above 0 in trvd.yaml",
             Self::Feature(feature) => feature.title(),
         }
@@ -116,6 +119,9 @@ features! {
     /// Events for the Discord bot.
     DiscordBot, "discord_bot", "Discord bot",
         "Tells the Discord bot what happens on the server, for its alerts to staff.", [Need::Api, Need::Feed];
+    /// Discord accounts on the account page.
+    DiscordConnect, "discord_connect", "Discord accounts",
+        "Players connect their Discord account on the account page, and the Discord bot then knows their player.", [Need::Site, Need::SecureUrl, Need::DiscordApp];
     /// Appeals of banned players.
     Appeals, "appeals", "Appeals",
         "Banned players read why on the account page and can write one appeal, which you answer in the inbox.", [Need::Site];
@@ -285,7 +291,8 @@ impl Feature {
             | Self::CollectionTracker
             | Self::Languages
             | Self::ServerVersion
-            | Self::DiscordBot => &[],
+            | Self::DiscordBot
+            | Self::DiscordConnect => &[],
         }
     }
 

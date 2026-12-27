@@ -320,6 +320,18 @@ have_it = This device has a passkey for your account already.
 again = Your browser gave no passkey. You can try again.
 cannot = This browser has no passkeys. Use your password.
 
+[discord]
+title = Discord
+about = Connect your Discord account, so that our Discord bot knows which player you are. We keep only its number and name.
+connect = Connect Discord
+connected = Connected as {name}.
+disconnect = Disconnect
+go_on = Go on
+taken = That Discord account is connected to another player already.
+start_again = Discord did not confirm it. Connect again.
+down = Discord does not answer now; try again later.
+too_many = Too many tries; wait an hour and try again.
+
 [email]
 title = Email
 yours = Your address is {email}. Only the admin sees it.
@@ -739,6 +751,8 @@ device = That device is signed out.
 untrusted = That browser is asked for a code again.
 passkey = Your passkey is ready. It signs you in on this site.
 passkey_off = That passkey is removed. Delete it on your device too.
+discord = Your Discord account is connected.
+discord_off = Your Discord account is disconnected.
 withdrawn = That app can no longer read your data.
 signed_out = You are signed out.
 delete_asked = Your account will be deleted in 7 days. You can still change your mind here.

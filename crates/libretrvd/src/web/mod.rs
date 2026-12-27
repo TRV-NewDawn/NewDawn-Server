@@ -24,6 +24,7 @@ pub(crate) mod overlay;
 mod page;
 pub(crate) mod pages;
 pub(crate) use page::grouped;
+mod discord;
 mod passkeys;
 pub(crate) mod proofs;
 pub(crate) mod session;
@@ -56,6 +57,7 @@ use crate::signals::Kind;
 use crate::texts::{self, Language, t};
 pub(crate) use devices::shown;
 use form::Form;
+pub(crate) use form::percent_encoded;
 pub(crate) use join::place_of;
 pub(crate) use language::Speaks;
 use page::{FormName, Refusal, SignUps};
@@ -101,6 +103,7 @@ struct Web {
     votes: PerAddress,
     pictures: PerAddress,
     passkeys: passkeys::Passkeys,
+    discord: discord::Connecting,
     hashing: Semaphore,
     api: api::Api,
 }
@@ -123,6 +126,7 @@ pub(crate) fn serve(shared: &Arc<Shared>, listener: TcpListener) {
         votes: PerAddress::new(Duration::from_secs(3600), open::showcase::VOTES_PER_HOUR),
         pictures: PerAddress::new(Duration::from_secs(60), open::showcase::PICTURES_PER_MINUTE),
         passkeys: passkeys::Passkeys::new(),
+        discord: discord::Connecting::new(),
         hashing: Semaphore::new(HASHING),
         api: api::Api::default(),
     });
@@ -343,6 +347,12 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             passkeys::new_page(shared, web, request).await
         }
         (Method::Get, "/passkey.js") if passkeys::on(shared) => page::passkey_script(),
+        (Method::Get, discord::CONNECT) if discord::on(shared) => {
+            discord::begin(shared, web, request).await
+        }
+        (Method::Get, discord::CALLBACK) if discord::on(shared) => {
+            discord::end(shared, web, request).await
+        }
         (Method::Get, "/signin/code") => two_factor::form(shared, request).await,
         (Method::Post, "/signin/code") => two_factor::prove(shared, client, request).await,
         (Method::Get, "/forgot") => forgot::form(shared, request.query.as_deref()),
@@ -394,6 +404,7 @@ async fn route(shared: &Arc<Shared>, web: &Web, client: IpAddr, request: &Reques
             | "/passkeys"
             | "/passkeys/new"
             | "/passkeys/remove"
+            | discord::DISCONNECT
             | "/two-factor"
             | "/two-factor/code"
             | "/two-factor/recovery"

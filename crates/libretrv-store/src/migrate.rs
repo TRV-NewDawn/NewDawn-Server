@@ -106,6 +106,7 @@ const MIGRATIONS: &[Migration] = &[
     migration!(82, "0082_showcase.sql"),
     migration!(83, "0083_languages.sql"),
     migration!(84, "0084_object_tilts.sql"),
+    migration!(85, "0085_discord_accounts.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -244,6 +245,7 @@ mod tests {
                 "cornerstones",
                 "dead_residents",
                 "device_links",
+                "discord_accounts",
                 "events",
                 "friends",
                 "goal_gifts",

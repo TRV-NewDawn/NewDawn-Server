@@ -320,6 +320,18 @@ have_it = 이 기기에는 이미 이 계정의 패스키가 있습니다.
 again = 브라우저에서 패스키를 받지 못했습니다. 다시 시도할 수 있습니다.
 cannot = 이 브라우저는 패스키를 지원하지 않습니다. 비밀번호를 쓰세요.
 
+[discord]
+title = Discord
+about = Discord 계정을 연결하면 Discord 봇이 어떤 플레이어인지 알 수 있습니다. 계정 번호와 이름만 저장합니다.
+connect = Discord 연결
+connected = {name}(으)로 연결되었습니다.
+disconnect = 연결 해제
+go_on = 계속
+taken = 그 Discord 계정은 이미 다른 플레이어와 연결되어 있습니다.
+start_again = Discord에서 확인되지 않았습니다. 다시 연결하세요.
+down = 지금 Discord가 응답하지 않습니다. 나중에 다시 시도하세요.
+too_many = 너무 많이 시도했습니다. 한 시간 뒤에 다시 시도하세요.
+
 [email]
 title = 이메일
 yours = 주소는 {email}입니다. 관리자만 볼 수 있습니다.
@@ -739,6 +751,8 @@ device = 그 기기를 로그아웃했습니다.
 untrusted = 그 브라우저에서 다시 코드가 필요합니다.
 passkey = 패스키가 준비되었습니다. 이 사이트에 로그인할 때 쓸 수 있습니다.
 passkey_off = 패스키를 삭제했습니다. 기기에서도 지우세요.
+discord = Discord 계정을 연결했습니다.
+discord_off = Discord 계정 연결을 해제했습니다.
 withdrawn = 그 앱은 더 이상 내 데이터를 읽을 수 없습니다.
 signed_out = 로그아웃했습니다.
 delete_asked = 계정이 7일 뒤에 삭제됩니다. 그 전에는 여기서 마음을 바꿀 수 있습니다.

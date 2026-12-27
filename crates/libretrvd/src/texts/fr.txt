@@ -320,6 +320,18 @@ have_it = Cet appareil a déjà une clé d'accès pour votre compte.
 again = Votre navigateur n'a donné aucune clé d'accès. Vous pouvez réessayer.
 cannot = Ce navigateur ne gère pas les clés d'accès. Utilisez votre mot de passe.
 
+[discord]
+title = Discord
+about = Connectez votre compte Discord pour que notre bot Discord sache quel joueur vous êtes. Nous ne gardons que son numéro et son nom.
+connect = Connecter Discord
+connected = Connecté en tant que {name}.
+disconnect = Déconnecter
+go_on = Continuer
+taken = Ce compte Discord est déjà connecté à un autre joueur.
+start_again = Discord ne l'a pas confirmé. Connectez-le à nouveau.
+down = Discord ne répond pas pour le moment ; réessayez plus tard.
+too_many = Trop d'essais ; attendez une heure et réessayez.
+
 [email]
 title = E-mail
 yours = Votre adresse est {email}. Seul l'administrateur la voit.
@@ -739,6 +751,8 @@ device = Cet appareil est déconnecté.
 untrusted = Un code est de nouveau demandé à ce navigateur.
 passkey = Votre clé d'accès est prête. Elle vous connecte à ce site.
 passkey_off = Cette clé d'accès est retirée. Supprimez-la aussi sur votre appareil.
+discord = Votre compte Discord est connecté.
+discord_off = Votre compte Discord est déconnecté.
 withdrawn = Cette application ne peut plus lire vos données.
 signed_out = Vous êtes déconnecté.
 delete_asked = Votre compte sera supprimé dans 7 jours. Vous pouvez encore changer d'avis ici.

@@ -116,6 +116,7 @@ pub mod club_fixtures;
 pub mod clubs;
 pub mod cornerstones;
 pub mod devices;
+pub mod discord_accounts;
 mod encoding;
 mod error;
 pub mod events;

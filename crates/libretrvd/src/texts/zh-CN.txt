@@ -320,6 +320,18 @@ have_it = 这台设备已有你账号的通行密钥。
 again = 浏览器没有提供通行密钥。你可以再试一次。
 cannot = 这个浏览器不支持通行密钥。请使用密码。
 
+[discord]
+title = Discord
+about = 连接你的 Discord 账号，我们的 Discord 机器人就能知道你是哪位玩家。我们只保存它的编号和名称。
+connect = 连接 Discord
+connected = 已连接为 {name}。
+disconnect = 断开连接
+go_on = 继续
+taken = 这个 Discord 账号已连接到另一位玩家。
+start_again = Discord 没有确认。请重新连接。
+down = Discord 现在没有响应，请稍后再试。
+too_many = 尝试次数太多，请等一小时再试。
+
 [email]
 title = 邮箱
 yours = 你的邮箱地址是 {email}。只有管理员能看到。
@@ -739,6 +751,8 @@ device = 那台设备已退出登录。
 untrusted = 那个浏览器重新需要验证码。
 passkey = 通行密钥已准备好。你可以用它登录本站。
 passkey_off = 通行密钥已移除。请在你的设备上也删除它。
+discord = 你的 Discord 账号已连接。
+discord_off = 你的 Discord 账号已断开连接。
 withdrawn = 那个应用不能再读取你的数据。
 signed_out = 你已退出登录。
 delete_asked = 你的账号将在 7 天后删除。在那之前，你可以在这里改变主意。

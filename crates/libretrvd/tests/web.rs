@@ -3966,3 +3966,134 @@ async fn a_mailed_reset_ends_the_passkeys() {
         (401, false)
     );
 }
+
+/// A stand-in for Discord, for which each code is of the user whose number it is.
+async fn discord() -> String {
+    use serde_json::json;
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let address = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut asked = String::new();
+            let mut part = [0; 4096];
+            loop {
+                let read = stream.read(&mut part).await.unwrap();
+                asked.push_str(&String::from_utf8_lossy(&part[..read]));
+                let Some((head, body)) = asked.split_once("\r\n\r\n") else {
+                    continue;
+                };
+                let length = head
+                    .lines()
+                    .filter_map(|line| line.split_once(": "))
+                    .find(|(name, _)| name.eq_ignore_ascii_case("content-length"))
+                    .map_or(0, |(_, length)| length.parse().unwrap());
+                if read == 0 || body.len() >= length {
+                    break;
+                }
+            }
+            let after = |mark: &str| {
+                let rest = asked.split_once(mark).map_or("", |(_, rest)| rest);
+                let end = rest.find(['&', '\r', ' ']).unwrap_or(rest.len());
+                rest[..end].to_owned()
+            };
+            let (status, body) = if asked.starts_with("POST /oauth2/token") {
+                let right = asked.contains("client_secret=zqsecret")
+                    && asked.contains(
+                        "redirect_uri=https%3A%2F%2Ftrv.example.org%2Fdiscord%2Fcallback",
+                    );
+                match after("code=").as_str() {
+                    code if right && code != "wrong" => (200, json!({"access_token": code})),
+                    _ => (400, json!({"error": "invalid_grant"})),
+                }
+            } else {
+                (200, json!({"id": after("Bearer "), "username": "zq<b>"}))
+            };
+            let body = body.to_string();
+            let answer = format!(
+                "HTTP/1.1 {status} X\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                body.len()
+            );
+            stream.write_all(answer.as_bytes()).await.unwrap();
+        }
+    });
+    address
+}
+
+/// Goes to Discord from `browser`; the state that it leads back with.
+async fn to_discord(browser: &Browser) -> String {
+    let sent = browser.get("/discord/connect").await;
+    let to = sent.header("location").unwrap().to_owned();
+    assert!(
+        to.starts_with("https://discord.com/oauth2/authorize?"),
+        "{to}"
+    );
+    assert!(to.contains("client_id=4242") && to.contains("scope=identify&"));
+    let (_, state) = to.split_once("state=").unwrap();
+    state.split('&').next().unwrap().to_owned()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_player_connects_one_discord_account() {
+    let auth = libretrvd::AuthSettings::libre(&TICKET_KEY)
+        .with_api("https://trv.example.org")
+        .with_discord_at(&discord().await);
+    let harness = Harness::start_with(Options {
+        auth: Some(auth),
+        prepare: Some(Box::new(|store| {
+            whole_account(store, "Newbie", None);
+            whole_account(store, "Other", None);
+        })),
+        ..Options::default()
+    })
+    .await;
+    let endpoint = harness.auth_addr();
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let mut browser = Browser::signed_in(endpoint, "Newbie", "old+horse+1").await;
+    let mut other = Browser::signed_in(endpoint, "Other", "old+horse+1").await;
+    let page = browser.get("/").await.body;
+    assert!(page.contains("href=\"/discord/connect\""));
+    let stranger = Browser::new(endpoint);
+    assert_eq!(stranger.get("/discord/connect").await.status, 401);
+
+    // Discord's own redirect does nothing yet: the page that answers it asks again.
+    let back = |state: &str, code: &str| format!("/discord/callback?code={code}&state={state}");
+    let state = to_discord(&browser).await;
+    let hop = stranger.get(&back(&state, "77")).await;
+    let on = format!("0; url={}&here=1", back(&state, "77"));
+    assert_eq!(hop.header("refresh"), Some(on.as_str()));
+    let odd = stranger.get("/discord/callback?code=%22%3E&state=1").await;
+    assert_eq!(odd.header("refresh"), Some("0; url=/#discord"));
+    let ends = |state: &str, code: &str| format!("{}&here=1", back(state, code));
+
+    // Neither another player nor a browser that is not signed in ends it, and it ends once.
+    assert_eq!(stranger.get(&ends(&state, "77")).await.status, 401);
+    assert_eq!(other.get(&ends(&state, "77")).await.status, 400);
+    let done = browser.get(&ends(&state, "77")).await;
+    assert_eq!(
+        done.header("location"),
+        Some("/?done=discord"),
+        "{}",
+        done.body
+    );
+    assert_eq!(browser.get(&ends(&state, "78")).await.status, 400);
+    let page = browser.get("/").await.body;
+    assert!(page.contains("zq&lt;b&gt;") && page.contains("/discord/disconnect"));
+    assert_eq!(store.auth().by_discord("77").unwrap(), Some(AccountId(1)));
+
+    // One that is another's, one that Discord does not know, and another in place of the first.
+    let state = to_discord(&other).await;
+    assert_eq!(other.get(&ends(&state, "77")).await.status, 409);
+    let state = to_discord(&other).await;
+    assert_eq!(other.get(&ends(&state, "wrong")).await.status, 400);
+    assert_eq!(store.auth().discord_of(AccountId(2)).unwrap(), None);
+    let state = to_discord(&browser).await;
+    browser.get(&ends(&state, "78")).await;
+    assert_eq!(store.auth().by_discord("77").unwrap(), None);
+    assert_eq!(store.auth().by_discord("78").unwrap(), Some(AccountId(1)));
+
+    let ended = browser.submit("/discord/disconnect", "").await;
+    assert_eq!(ended.header("location"), Some("/?done=discord-off"));
+    assert_eq!(store.auth().by_discord("78").unwrap(), None);
+    assert_eq!(other.submit("/discord/disconnect", "").await.status, 303);
+}

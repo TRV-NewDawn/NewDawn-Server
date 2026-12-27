@@ -58,6 +58,7 @@ impl Shared {
                         !host.starts_with('[') && host.parse::<std::net::IpAddr>().is_err()
                     })
             }
+            Need::DiscordApp => self.auth.discord.is_some(),
             Need::Addresses => self.moderation.address_days > 0,
             Need::Feature(other) => self.feature_on(other),
         }

@@ -15,6 +15,7 @@ pub(crate) mod collection_tracker;
 pub mod config;
 pub mod content_pack;
 pub(crate) mod delves;
+pub(crate) mod discord;
 pub(crate) mod events;
 mod features;
 pub(crate) mod friends;

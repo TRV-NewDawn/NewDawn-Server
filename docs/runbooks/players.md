@@ -162,6 +162,19 @@ system service, `deploy/system-service.md` has the commands in order.
    change. A new password on the page and `trvctl auth revoke` keep them; a password set with a mailed link, with a setup
    code or after "This wasn't me" ends them all, so to lock a stranger out give the player a setup code. The game, the
    launcher and `trvctl` know no passkeys.
+   With the feature `discord_connect` a player connects one Discord account on its account page, by Discord's own sign-in.
+   trvd keeps the account's number and name and no token of Discord's. In Discord's developer portal add
+   `auth.public_url` with `/discord/callback` after it to the app's redirects, put the app's client secret alone in a file
+   that trvd can read, and name both in `discord` in `trvd.yaml`:
+
+   ```yaml
+   discord:
+     application: "100000000000000001"
+     secret_file: /etc/trvd/discord_client_secret
+   ```
+
+   The [Discord bot](discord-bot.md) then finds that player by itself in `/player` without a name, when `api.feed.app` is
+   its app.
 8. `trvctl server notice "Test phase: accounts may be wiped."` puts a notice on the web page's
    sign-in and sign-up pages at once, up to 500 characters on 6 lines, and `trvctl server notice
    --clear` takes it off. It survives a restart.
