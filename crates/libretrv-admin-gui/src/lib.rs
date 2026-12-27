@@ -25,7 +25,7 @@ use libretrv_admin::http::{self, Method, Response};
 
 const INDEX_HTML: &str = include_str!("../assets/index.html");
 /// The page's scripts by path: the shell, its kit and one module per area.
-const SCRIPTS: [(&str, &str); 27] = [
+const SCRIPTS: [(&str, &str); 28] = [
     ("/admins.js", include_str!("../assets/admins.js")),
     ("/app.js", include_str!("../assets/app.js")),
     ("/chart.js", include_str!("../assets/chart.js")),
@@ -501,6 +501,8 @@ mod tests {
         {
             // The name of SVG's namespace, which nothing loads.
             let mut text = text.replace("'http://www.w3.org/2000/svg'", "");
+            // An example in an empty field.
+            text = text.replace("'https://network.example.org'", "");
             // The page's own fonts and icon, which it serves itself.
             for own in ["/font/", "/icon-180.png"] {
                 let from = format!("url(\"{own}");

@@ -37,6 +37,11 @@ Once the new build is there, name it with `trvctl server next-build <build>`, or
 launcher then downloads what is new in it while its game is not running, and puts it in the game when the server moves to
 that build. trvd stops naming it once it runs that build itself. Launchers that do not know of this go on as before.
 
+## One more file
+
+`trv-cdn put <build> <path> <file>` puts a file into a build, in place of the one at that path. A server that serves
+another client puts it there and names it as `launcher.client` in `trvd.yaml`; the launcher then starts that program.
+
 ## Smaller downloads
 
 ```sh

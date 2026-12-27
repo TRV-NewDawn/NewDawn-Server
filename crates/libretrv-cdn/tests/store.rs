@@ -254,12 +254,21 @@ fn one_file_is_put_into_a_build() {
     let store = Store::open(&folder.path().join("store")).unwrap();
     store.add(&from, None).unwrap();
     let client = folder.path().join("client");
-    for text in ["one", "two"] {
+    for (text, sum) in [
+        (
+            "one",
+            "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+        ),
+        (
+            "two",
+            "3fc4ccfe745870e2c0d99f71f30ff0656c8dedd41cc1d7d3d376b0dbe685e2f3",
+        ),
+    ] {
         std::fs::write(&client, text).unwrap();
         store.put_file("LIVE-1", "client.exe", &client).unwrap();
         let files = store.build("LIVE-1").unwrap().files;
         assert_eq!(files.len(), 2);
-        assert_eq!(entry(&files, "client.exe").sha256, mark(text));
+        assert_eq!(entry(&files, "client.exe").sha256, sum);
     }
     assert!(store.check(None).unwrap().is_empty());
     for bad in ["../client.exe", "/client.exe", "a//b", ""] {
