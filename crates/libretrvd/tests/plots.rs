@@ -663,15 +663,18 @@ async fn plot_holder_sees_claim() {
         check_tail(&mut player.world, plots[0]).await;
     }
 
-    // A claim of the second plot from beside the first is out of reach: no answer.
+    // A claim of the second plot from 40 blocks beside it is out of reach: no answer.
+    let far = [NEAR[1][0] + 40.0, NEAR[1][1], NEAR[1][2]];
+    move_to(&mut owner, far, 2.0).await;
     owner.world.send(&claim(owner.entity, plots[1], 2)).await;
+    let near = [NEAR[1][0] + 24.0, NEAR[1][1], NEAR[1][2]];
     owner
         .world
-        .send(&movement_update(owner.entity, NEAR[1], 2.0))
+        .send(&movement_update(owner.entity, near, 3.0))
         .await;
     assert!(named(&owner.world.next().await, net_event::CONFIRM));
 
-    // From beside it, the claim moves the cornerstone: the watcher sees the first plot free,
+    // From 24 blocks away, the claim moves the cornerstone: the watcher sees the first plot free,
     // then the second's claim, whose 0x96 takes the first plot out and puts the second in.
     owner.world.send(&claim(owner.entity, plots[1], 3)).await;
     let freed = loop {

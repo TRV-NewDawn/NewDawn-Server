@@ -9,7 +9,7 @@ use libretrv_world::{
     BlockPos, CLIENT_SLOTS, CornerstoneSettings, EntityId, PlotSpec, PlotState, PlotView, SLOTS,
     SessionId, WorldEvent,
 };
-use tracing::{debug, error, warn};
+use tracing::{debug, error, info, warn};
 
 use super::encode::Via;
 use super::{Delivery, WorldHost};
@@ -64,8 +64,8 @@ impl WorldHost {
             .player(session)
             .map(|view| [view.position.x, view.position.y, view.position.z]);
         let stand = plot.spec.stand().map(|v| v.floor() as i32);
-        if !at.is_some_and(|at| build::within_reach(at, stand)) {
-            debug!(session = %session, plot = %plot.id, "a claim from beyond reach, not answered");
+        if !at.is_some_and(|at| build::within_claim_reach(at, stand)) {
+            info!(session = %session, plot = %plot.id, "a claim from beyond reach, not answered");
             return true;
         }
         match self.claim_plot(store, session, plot.id) {
@@ -75,7 +75,7 @@ impl WorldHost {
                 self.adventure_event(session, &event);
             }
             Err(error) => {
-                debug!(session = %session, plot = %plot.id, %error, "a claim refused, not answered");
+                info!(session = %session, plot = %plot.id, %error, "a claim refused, not answered");
                 self.count_refused(&error);
             }
         }

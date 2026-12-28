@@ -17,6 +17,10 @@ use crate::protocol::{self, CellOverride};
 /// block's centre).
 pub(crate) const BUILD_REACH: f32 = 12.0;
 
+/// How far a claim of a plot may reach: the client's 30 blocks (`FUN_1407877e0`) and some for a
+/// player on the move.
+pub(crate) const CLAIM_REACH: f32 = 34.0;
+
 /// How far a hit or a destruction may reach: generous, since ranged attacks break blocks from afar
 /// and a refusal puts a block the client already took away back (mined blocks must stay gone).
 pub(crate) const BREAK_REACH: f32 = 64.0;
@@ -386,6 +390,11 @@ pub(crate) fn block_changes_with(
 /// Whether the centre of the block at `pos` lies within [`BUILD_REACH`] of `at`.
 pub(crate) fn within_reach(at: [f32; 3], pos: [i32; 3]) -> bool {
     within(at, pos, BUILD_REACH)
+}
+
+/// Whether the centre of the block at `pos` lies within [`CLAIM_REACH`] of `at`.
+pub(crate) fn within_claim_reach(at: [f32; 3], pos: [i32; 3]) -> bool {
+    within(at, pos, CLAIM_REACH)
 }
 
 /// Whether the centre of the block at `pos` lies within [`BREAK_REACH`] of `at`.
