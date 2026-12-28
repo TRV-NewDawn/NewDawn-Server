@@ -12,7 +12,7 @@ use libretrv_store::WorldId;
 use serde::Deserialize;
 use tracing::{debug, warn};
 
-use crate::ability_entities::EntitySpawn;
+use crate::ability_entities::{EntitySpawn, THROW_LIFT, lifted};
 use crate::combat::Dice;
 use crate::data::DataError;
 use crate::events::{EntityId, Outgoing, SessionId, WorldEvent};
@@ -773,9 +773,6 @@ pub const POLE_SLOT: i64 = slot_type::FISHING_POLE;
 /// (`FUN_1406d54f0`: 0xAE f6 1).
 const CAST_MASK: i64 = 1;
 
-/// How much of the up direction the aim takes before it is made a unit (`FUN_1406d5900`).
-const CAST_LIFT: f32 = 0.4;
-
 /// The half-side of the box about a pole explosion the authority probes for a liquid
 /// (`FUN_1406d7790`: a 0.1 box).
 const PROBE_HALF: f32 = 0.05;
@@ -1156,10 +1153,9 @@ impl Instance {
     }
 
     /// The projectile of `session`'s cast thrown along `aim` at `now`, once (`FUN_1406d54f0`,
-    /// `FUN_1406d5900`). It leaves from the eye as the engine's throws leave, along
-    /// normalize(aim + 0.4 up) at its pole's 0x200 f3. It falls at its f4, and the blocks its
-    /// mask and liquids stop it. The engine flies it, and its impact is the pole's explosion
-    /// (0x146).
+    /// `FUN_1406d5900`). It leaves from its fisher's bone, turned up as the engine's throws are
+    /// ([`THROW_LIFT`]), at its pole's 0x200 f3. It falls at its f4, and the blocks its mask and
+    /// liquids stop it. The engine flies it, and its impact is the pole's explosion (0x146).
     fn throw_cast(&mut self, session: SessionId, aim: [f32; 3], now: Instant) -> Vec<Outgoing> {
         let content = Arc::clone(self.content());
         let Some(cast) = self
@@ -1171,8 +1167,7 @@ impl Instance {
         let Some(pole) = content.fishing.pole(&cast.pole) else {
             return Vec::new();
         };
-        let lifted = [aim[0], aim[1] + CAST_LIFT, aim[2]];
-        let Some(way) = crate::ability_entities::unit(lifted) else {
+        let Some(way) = lifted(aim, THROW_LIFT) else {
             return Vec::new();
         };
         let (sim, blocks) = self.sim_and_blocks();
@@ -1180,7 +1175,7 @@ impl Instance {
             return Vec::new();
         };
         let entity = player.entity;
-        let origin = sim.throw_origin(&blocks, player, way, now);
+        let origin = sim.cast_origin(player, aim);
         let spawn = EntitySpawn {
             yaw: Some(way[0].atan2(way[2])),
             velocity: way.map(|axis| axis * pole.speed),

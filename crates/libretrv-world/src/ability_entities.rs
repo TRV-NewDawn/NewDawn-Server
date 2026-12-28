@@ -10,7 +10,7 @@ use libretrv_content::tables::{
     AtSpawn, BlockAttack, BoneLaunch, DamageInfo, DamageParameters, EffectDetail, Explosion, Fan,
     INLINE_EFFECT_CLASSES, LURE_CHECK_COMPONENT, MeleeShape, Multishot, NPC_RANKED, NPC_ZONE,
     PULSE_COMPONENT, Prefab, Prefabs, Projectile, RANKED_INLINE_CLASS, RandomVelocity, Ring,
-    Scatter, SpawnPrefabs, ThrowTarget, UseKind, prefab_key,
+    Scatter, SpawnPrefabs, ThrowPoint, ThrowTarget, UseKind, prefab_key,
 };
 use tracing::{debug, trace};
 
@@ -1298,30 +1298,14 @@ impl Sim {
         arrived: Instant,
     ) -> [f32; 3] {
         let [vx, _, vz] = player.velocity;
-        let classes = &self.content.classes;
-        let class = classes.get(player.class).map_or("", |class| &class.key);
-        // A form's rider throws from its look's bone (`crate::conveyance_forms`).
-        let points = &self.content.throw_points;
-        let look = self.content.forms.look_worn(player.form.0.iter());
-        let point = look.and_then(|look| points.look(look));
-        let point = point.unwrap_or_else(|| points.get(class));
+        let point = self.throw_point(player);
         let bone = if vx.hypot(vz) < THROW_STILL_SPEED {
             point.release
         } else {
             point.rest
         };
-        // The heading's sine and cosine, atan2(x, z) as the yaw (ψ 0 along +z).
-        let flat = aim[0].hypot(aim[2]);
-        let (sin, cos) = if flat > 1e-6 {
-            (aim[0] / flat, aim[2] / flat)
-        } else {
-            player.rotation.yaw.sin_cos()
-        };
-        let scale = self.scale_of(player.entity);
-        // The bone turned to the heading and scaled: its offset along x and z.
-        let dx = scale * (bone[0] * cos + bone[2] * sin);
-        let dz = scale * (bone[2] * cos - bone[0] * sin);
-        let axis = |feet: [f32; 3]| [feet[0], feet[1] + scale * bone[1], feet[2]];
+        let [dx, up, dz] = self.bone_off(player, bone, aim);
+        let axis = |feet: [f32; 3]| [feet[0], feet[1] + up, feet[2]];
         let feet = player.position.to_array();
         // Signed: a move the host applied before the throw may have arrived after it.
         let carry = player.moved_at.map_or(0.0, |moved| {
@@ -1339,6 +1323,40 @@ impl Sim {
         };
         let from = axis(feet);
         pulled_back(blocks, from, [from[0] + dx, from[1], from[2] + dz])
+    }
+
+    /// Returns where the projectile of `player`'s fishing pole cast along `aim` leaves from
+    /// (`FUN_1406d54f0`). It is the same bone, which stands at rest in every class's
+    /// `fishing_cast_begin` and `fishing_cast_cycle`, and no block pulls it back.
+    pub(crate) fn cast_origin(&self, player: &Player, aim: [f32; 3]) -> [f32; 3] {
+        let off = self.bone_off(player, self.throw_point(player).rest, aim);
+        let feet = player.position.to_array();
+        [0, 1, 2].map(|axis| feet[axis] + off[axis])
+    }
+
+    /// The throw bone of `player`'s class, or of its conveyance form's look
+    /// (`crate::conveyance_forms`).
+    fn throw_point(&self, player: &Player) -> ThrowPoint {
+        let points = &self.content.throw_points;
+        let look = self.content.forms.look_worn(player.form.0.iter());
+        look.and_then(|look| points.look(look)).unwrap_or_else(|| {
+            let class = self.content.classes.get(player.class);
+            points.get(class.map_or("", |class| &class.key))
+        })
+    }
+
+    /// How far `bone` of `player`'s model lies from its feet, scaled and turned to the heading of
+    /// `aim`.
+    fn bone_off(&self, player: &Player, bone: [f32; 3], aim: [f32; 3]) -> [f32; 3] {
+        // The heading's sine and cosine, atan2(x, z) as the yaw (ψ 0 along +z).
+        let flat = aim[0].hypot(aim[2]);
+        let (sin, cos) = if flat > 1e-6 {
+            (aim[0] / flat, aim[2] / flat)
+        } else {
+            player.rotation.yaw.sin_cos()
+        };
+        let [x, y, z] = bone.map(|axis| axis * self.scale_of(player.entity));
+        [x * cos + z * sin, y, z * cos - x * sin]
     }
 
     /// Runs the spawns of 0x11A effects that an apply or a landing asked for at `now` over
@@ -2861,9 +2879,10 @@ pub(crate) fn unit(way: [f32; 3]) -> Option<[f32; 3]> {
 }
 
 /// Returns `aim` plus `by` times the up vector of its own frame, normalised to one block: turned up
-/// by atan `by`, keeping its yaw (`FUN_1407aa350`, and a launcher's `FUN_14065a440`). `None` for an
-/// aim of zero length. A straight up or down aim has no frame and stays as it is.
-fn lifted(aim: [f32; 3], by: f32) -> Option<[f32; 3]> {
+/// by atan `by`, keeping its yaw (`FUN_1407aa350`, a pole's `FUN_1406d5900` and a launcher's
+/// `FUN_14065a440`). `None` for an aim of zero length. A straight up or down aim has no frame and
+/// stays as it is.
+pub(crate) fn lifted(aim: [f32; 3], by: f32) -> Option<[f32; 3]> {
     let way = unit(aim)?;
     // The world's up less its part along the aim.
     let Some(up) = unit([-way[1] * way[0], 1.0 - way[1] * way[1], -way[1] * way[2]]) else {

@@ -124,7 +124,8 @@ mod tests {
         let Some(root) = std::env::var_os("TRV_INSTALL") else {
             return;
         };
-        let points = ThrowPoints::load(&Install::open(root).unwrap()).unwrap();
+        let install = Install::open(root).unwrap();
+        let points = ThrowPoints::load(&install).unwrap();
         let near = |a: [f32; 3], b: [f32; 3]| (0..3).all(|k| (a[k] - b[k]).abs() < 1e-3);
         // 103-457 (the real client read the same at its throws).
         let ice = points.get("icemage");
@@ -134,5 +135,31 @@ mod tests {
         let lancer = points.get("lunarlancer");
         assert!(near(lancer.rest, DEFAULT_THROW_POINT), "{lancer:?}");
         assert!(near(lancer.release, [-0.456, 1.921, -0.664]), "{lancer:?}");
+        // Who aims a cast holds the bone at rest, in every class.
+        let mut classes = 0;
+        for (entry, data) in install.scan(install.entries("prefabs/class/*.binfab").unwrap()) {
+            let Some(look) = class_look(&data.unwrap()) else {
+                continue;
+            };
+            let rig = class_rig(&install, &look.skeleton, &look.animation_set).unwrap();
+            let bone = rig.skeleton.bone(THROW_BONE).unwrap();
+            for state in ["fishing_cast_begin", "fishing_cast_cycle"] {
+                let files = rig.set.files(state);
+                // One of the 19 prefabs is no class.
+                let Some((_, file)) = files.first() else {
+                    continue;
+                };
+                let animation = install.animation(file).unwrap();
+                for part in 0..=8 {
+                    let time = animation.duration * part as f32 / 8.0;
+                    let at = rig.skeleton.pose(Some(&animation), time)[bone].translation();
+                    let off = (0..3).map(|k| (at[k] - DEFAULT_THROW_POINT[k]).abs());
+                    let off = off.fold(0.0, f32::max);
+                    assert!(off < 0.01, "{} {state} at {time}: {at:?}", entry.name());
+                }
+                classes += usize::from(state == "fishing_cast_cycle");
+            }
+        }
+        assert_eq!(classes, 18);
     }
 }

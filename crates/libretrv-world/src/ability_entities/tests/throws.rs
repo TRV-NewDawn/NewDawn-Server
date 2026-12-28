@@ -1,6 +1,163 @@
 //! Throws and what they leave: bombs, fuses, bodies and spawn lists.
 
+use libretrv_content::tables::{LURE_CHECK_COMPONENT, PlacementMaterial, Pole};
+
 use super::*;
+use crate::fishing::FishInput;
+
+/// The lunar lancer's throw bone (103-457).
+const LANCER: ThrowPoint = ThrowPoint {
+    rest: [0.0, 1.0, 1.5],
+    release: [-0.456, 1.921, -0.664],
+};
+
+/// Looks to all sides, steeply down to well up.
+const LOOKS: [[f32; 3]; 6] = [
+    [0.7399, -0.2588, 0.6209],
+    [0.3, -0.9, -0.2],
+    [-0.8, -0.6, 0.3],
+    [-0.5, 0.0, -0.7],
+    [0.9, 0.3, -0.1],
+    [0.1, 0.8, 0.4],
+];
+
+/// Where the original's client draws the mark of what is thrown at 36 along `look`, falling at 46,
+/// from `bone` of a model of scale 0.5 on `feet`, above a level floor at `floor`: its tilt and its
+/// steps written out (`FUN_1407aa350` and `FUN_1406d5900`, `FUN_1405a7110`).
+fn mark(feet: [f32; 3], bone: [f32; 3], look: [f32; 3], floor: f32) -> [f32; 3] {
+    let [x, y, z] = unit(look).unwrap();
+    let flat = x.hypot(z);
+    let (sin, cos) = (x / flat, z / flat);
+    let up = [-y * sin, flat, -y * cos];
+    let tilted = unit([x + 0.4 * up[0], y + 0.4 * up[1], z + 0.4 * up[2]]).unwrap();
+    let mut velocity = tilted.map(|axis| axis * 36.0);
+    let mut at = [
+        feet[0] + 0.5 * (bone[0] * cos + bone[2] * sin),
+        feet[1] + 0.5 * bone[1],
+        feet[2] + 0.5 * (bone[2] * cos - bone[0] * sin),
+    ];
+    loop {
+        velocity[1] -= 46.0 / 30.0;
+        let to = [0, 1, 2].map(|axis| at[axis] + velocity[axis] / 30.0);
+        if to[1] <= floor {
+            return lerp(at, to, (at[1] - floor) / (at[1] - to[1]));
+        }
+        at = to;
+    }
+}
+
+/// A cast's float lies where its fisher's mark was, from the shore, a bank and a cliff, on still
+/// water that stands half a block high.
+#[test]
+fn a_float_lies_on_its_mark() {
+    const POLE: &str = "collections/test/pole";
+    const CAST: &str = "collections/test/cast";
+    const LANDED: &str = "collections/test/landed";
+    const FLOAT: &str = "collections/test/float";
+    let mut cast = icicle();
+    cast.path = prefab_key(CAST);
+    cast.spawner.as_mut().unwrap().prefab = prefab_key(LANDED);
+    let made = |path: &str, component| Prefab {
+        path: prefab_key(path),
+        components: vec![0x2E, component],
+        ..Prefab::default()
+    };
+    let prefabs = vec![cast, made(LANDED, LURE_CHECK_COMPONENT), made(FLOAT, 0x206)];
+    let mut rig = Rig::with_content(Vec::new(), prefabs, |mut content| {
+        content.throw_points = [("knight".to_owned(), LANCER)].into_iter().collect();
+        let pole = Pole {
+            liquids: vec!["water".into()],
+            projectile: CAST.into(),
+            explosion: LANDED.into(),
+            bobber: FLOAT.into(),
+            speed: 36.0,
+            gravity: -46.0,
+            bobber_fields: ([0; 2], [18.0, 32.0]),
+            ..Pole::default()
+        };
+        content.fishing.poles.insert(POLE.into(), pole);
+        let still = PlacementMaterial {
+            block_type: 19,
+            flags: 0,
+            value: 0,
+        };
+        let keys = palette().entries.into_iter().map(|entry| crate::BlockKey {
+            path: entry.path,
+            raw: entry.raw,
+        });
+        let water = crate::BlockKey::with_material("placeable/block/test/water", still);
+        content.blocks = BlockCatalog::from_keys(keys.chain([water])).unwrap();
+        content
+    });
+    rig.join(1);
+    let water = (rig.registry.content().blocks).palette_block(19, 0, 0);
+    let session = SessionId(1);
+    let mut ms = 0;
+    for (height, look) in [1.0, 3.0, 9.0]
+        .into_iter()
+        .flat_map(|height| LOOKS.map(|look| (height, look)))
+    {
+        let feet = [0.5, GROUND + height, 0.5];
+        let mark = mark(feet, LANCER.rest, look, GROUND + 0.5);
+        let [x, _, z] = mark.map(|axis| axis.floor() as i32);
+        let about = (-1..=1).flat_map(|dx| (-1..=1).map(move |dz| [x + dx, 32, z + dz]));
+        rig.blocks(&about.collect::<Vec<_>>(), water.unwrap());
+        let spot = Position::new(feet[0], feet[1], feet[2]);
+        let moved = (rig.registry).move_player(session, spot, Rotation::default(), [0.0; 3]);
+        moved.unwrap();
+        let begin = FishInput::Begin {
+            item: 1,
+            counter: 1,
+            pole: POLE.into(),
+            owned: vec![POLE.into()],
+            bite: 1.0,
+        };
+        let mut told = Vec::new();
+        for input in [begin, FishInput::Aim(look)] {
+            told.extend(rig.registry.fish(session, input, rig.at(ms)));
+        }
+        for later in (40..=2_400).step_by(40) {
+            told.extend(rig.tick(ms + later));
+        }
+        ms += 2_400;
+        let views = born(&told);
+        if look == LOOKS[0] {
+            // As the original throws it.
+            let thrown = views[0].velocity.unwrap();
+            assert!(distance(thrown, [27.38, 4.26, 22.98]) < 0.01, "{thrown:?}");
+        }
+        let float = views.iter().find(|view| view.prefab == prefab_key(FLOAT));
+        let float = float.unwrap_or_else(|| panic!("no float: {look:?} from {height}"));
+        let off = distance(float.position, mark);
+        assert!(off < 5e-3, "{off} off: {look:?} from {height}");
+        rig.registry.stop_fishing(session);
+    }
+}
+
+/// A bomb bursts where its thrower's mark was, by the same rule from the bone as it throws.
+#[test]
+fn a_bomb_bursts_on_its_mark() {
+    let mut rig = bomb_rig(36.0, -46.0, Some(LANCER));
+    let owner = rig.join(1);
+    for (nth, look) in (0..).zip(LOOKS) {
+        let (ms, x) = (3_000 * nth, 4.5 * nth as f32);
+        rig.place(1, x, 0.5);
+        let mark = mark([x, GROUND, 0.5], LANCER.release, look, GROUND);
+        let mut told = rig.outside(ms, |instance, now| {
+            instance.fire(shot(owner, THROWER, nth, ([0.0; 3], look), now), now)
+        });
+        for later in (40..=2_400).step_by(40) {
+            told.extend(rig.tick(ms + later));
+        }
+        let views = born(&told);
+        let burst = views
+            .iter()
+            .find(|view| view.prefab == prefab_key(BOMB_BLAST));
+        let burst = burst.unwrap_or_else(|| panic!("no burst: {look:?}"));
+        let off = distance(burst.position, mark);
+        assert!(off < 5e-3, "{off} off: {look:?}");
+    }
+}
 
 fn bomb_rig(speed: f32, gravity: f32, points: Option<ThrowPoint>) -> Rig {
     let thrower = thrower_of(speed, gravity);
@@ -1347,11 +1504,7 @@ fn throw_turns_bone_to_aim() {
     }
     // The lancer's bone: its release pose standing, as the real client's throw 8 (ψ 42.48 degrees) left;
     // its rest pose walking, carried 0.1 s on, and 0.1 s back for a move that came after the throw.
-    let lancer = ThrowPoint {
-        rest: [0.0, 1.0, 1.5],
-        release: [-0.456, 1.921, -0.664],
-    };
-    let mut rig = bomb_rig(36.0, -46.0, Some(lancer));
+    let mut rig = bomb_rig(36.0, -46.0, Some(LANCER));
     rig.join(1);
     #[rustfmt::skip]
     let cases = [
