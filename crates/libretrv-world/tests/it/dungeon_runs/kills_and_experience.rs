@@ -228,9 +228,9 @@ fn drowned_boss_drops_gem_box() {
     let level = ZoneLevel::new(12).unwrap();
     // The file's rows, the lair chest's gem box sure, as every world boss carries `lairchest`.
     let file = include_str!("../../../../../data/loot_tags.yaml");
-    let row = "{zones: [4, 15], chance: 65, gem_box: [1, 1]}";
+    let row = "{zones: [4, 14], chance: 65, gem_box: [1, 1]}";
     assert!(file.contains(row));
-    let tables = LootTags::parse(&file.replace(row, "{zones: [4, 15], gem_box: [1, 1]}")).unwrap();
+    let tables = LootTags::parse(&file.replace(row, "{zones: [4, 14], gem_box: [1, 1]}")).unwrap();
     let boss = Prefab {
         path: "npc/zq_worldboss".into(),
         tags: ["lairchest", "worldboss"].map(String::from).to_vec(),

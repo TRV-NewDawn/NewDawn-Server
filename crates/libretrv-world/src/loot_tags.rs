@@ -46,6 +46,10 @@ pub struct Roll {
     /// The step its items' counts go up by from their low (1 when left out).
     #[serde(default = "one")]
     pub step: u32,
+    /// The odds of each of its items' counts from their low, a step at a time; each as likely
+    /// when left out.
+    #[serde(default)]
+    pub odds: Vec<u32>,
     /// The counts of the zone level's gem box it lies between (loot.yaml `gem_boxes`); none when
     /// left out.
     #[serde(default)]
@@ -67,7 +71,8 @@ pub struct Roll {
 impl Roll {
     /// Its first fault. Faults are zones past the highest zone level, a gear row of other than
     /// two rarities, and zones, rarities or counts whose low is above their high. So are a step
-    /// of 0 or one that does not reach an item's high from its low, and a day past Sunday (6).
+    /// of 0 or one that does not reach an item's high from its low, odds of more or fewer counts
+    /// than an item has, and a day past Sunday (6).
     /// So are one of fewer than two items, a daily most with no item to count it by and a table no built-in world lists.
     #[must_use]
     pub fn fault(&self) -> Option<String> {
@@ -92,6 +97,15 @@ impl Roll {
         });
         if let Some((item, [low, high])) = off_step {
             return Some(format!("{item}: a step of {step} from {low} misses {high}"));
+        }
+        let odds = self.odds.len();
+        let mut spans = self
+            .items
+            .values()
+            .map(|[low, high]| high.saturating_sub(*low) / step);
+        if odds > 0 && (self.odds.iter().all(|&o| o == 0) || spans.any(|s| s as usize + 1 != odds))
+        {
+            return Some(format!("{odds} odds are not one for each count"));
         }
         if let Some([low, high]) = self.zones
             && high > max
@@ -489,7 +503,11 @@ impl LootTags {
             let given = roll.items.iter().enumerate();
             let given = given.filter(|&(at, _)| picked.is_none_or(|picked| picked == at));
             for (_, (item, &[low, high])) in given {
-                let steps = between(&mut draw, [0, (high - low) / roll.step]);
+                let steps = if roll.odds.is_empty() {
+                    between(&mut draw, [0, (high - low) / roll.step])
+                } else {
+                    by_odds(&mut draw, &roll.odds)
+                };
                 let count = times(low + steps * roll.step, factor(item), &mut draw);
                 drawn.items.push(ItemStack::new(item, count));
             }
@@ -505,7 +523,74 @@ impl LootTags {
     }
 }
 
+/// A place in `odds`, each as likely as its share of them, drawn with `draw`.
+fn by_odds(draw: &mut impl FnMut(u64) -> u64, odds: &[u32]) -> u32 {
+    let mut left = draw(odds.iter().map(|&odds| u64::from(odds)).sum());
+    for (at, &odds) in (0..).zip(odds) {
+        match left.checked_sub(u64::from(odds)) {
+            Some(rest) => left = rest,
+            None => return at,
+        }
+    }
+    0
+}
+
 /// A count from `low` to `high`, drawn with `draw`.
 fn between(draw: &mut impl FnMut(u64) -> u64, [low, high]: [u32; 2]) -> u32 {
     low + u32::try_from(draw(u64::from(high.saturating_sub(low)) + 1)).unwrap_or(0)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn counts_follow_their_odds() {
+        let shares = |odds: &[u32]| {
+            let mut counts = [0; 3];
+            for left in 0..odds.iter().sum::<u32>() {
+                counts[by_odds(&mut |_| u64::from(left), odds) as usize] += 1;
+            }
+            counts
+        };
+        assert_eq!(shares(&[5, 0, 2]), [5, 0, 2]);
+        assert_eq!(shares(&[1, 3, 4]), [1, 3, 4]);
+    }
+
+    #[test]
+    fn odds_name_every_count() {
+        let fault = |odds: &str| {
+            let tags = format!("zq: [{{items: {{item/zq: [1, 3]}}, odds: {odds}}}]");
+            LootTags::parse(&tags).err().map(|error| error.0)
+        };
+        assert_eq!(fault("[1, 2, 3]"), None);
+        assert!(fault("[1, 2]").is_some_and(|fault| fault.contains("2 odds")));
+        assert!(fault("[0, 0, 0]").is_some());
+    }
+
+    /// An Uber 12 lair chest's rows, by the official shares: 4 to 7 gearcrafting boxes, the
+    /// world's gem box and 1 to 3 Runic Key Fragments always.
+    #[test]
+    fn uber_12_lair_chests_give_the_official_items() {
+        let at = |zone: u8| {
+            let rows = LootTags::builtin().rolls("lairchest");
+            let held = rows
+                .iter()
+                .filter(move |row| row.zones.is_none_or(|[a, b]| (a..=b).contains(&zone)));
+            held.collect::<Vec<_>>()
+        };
+        let counts = |zone, item: &str| {
+            let rows = at(zone).into_iter().filter(|row| row.chance > 99.0);
+            rows.filter_map(|row| row.items.get(item).copied())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(counts(15, "item/lootbox/gearcrafting"), [[4, 7]]);
+        assert_eq!(counts(14, "item/lootbox/gearcrafting"), [[1, 3]]);
+        assert_eq!(counts(15, "item/crafting/runekeyfragment"), [[1, 3]]);
+        let boxes = at(15).into_iter().filter(|row| row.gem_box.is_some());
+        assert_eq!(
+            boxes.map(|row| row.chance > 99.0).collect::<Vec<_>>(),
+            [true]
+        );
+    }
 }

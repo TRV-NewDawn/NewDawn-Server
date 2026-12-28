@@ -23,17 +23,25 @@ lairchest:
   - {items: {item/crafting/warpseed: [1, 1]}}
   - {items: {item/crafting/warpseed: [1, 1]}}
   - {chance: 97, items: {item/crafting/delvekey_01_fragment: [2, 4]}}
-  - {zones: [4, 15], items: {item/lootbox/gearcrafting: [1, 3]}}  # Text "Uber (4) or higher"
-  - {zones: [4, 15], chance: 65, gem_box: [1, 1]}                 # Seen 0 to 2 a roll, mean 0.8; the split chosen here
-  - {zones: [4, 15], chance: 10, gem_box: [1, 1]}
+  - {zones: [4, 14], items: {item/lootbox/gearcrafting: [1, 3]}}  # Text "Uber (4) or higher"
+  - {zones: [4, 14], chance: 65, gem_box: [1, 1]}                 # Seen 0 to 2 a roll, mean 0.8; the split chosen here
+  - {zones: [4, 14], chance: 10, gem_box: [1, 1]}
+  # Uber 12: seen in the 1,081 shares of 374 small chests of the Cursed Skylands and Geode's surface (2026-12-28). The
+  # world's gem box always and a generic one in 413 of them.
+  - {zones: [15, 15], items: {item/lootbox/gearcrafting: [4, 7]}, odds: [723, 305, 48, 3]}
+  - {zones: [15, 15], gem_box: [1, 1]}
+  - {zones: [15, 15], chance: 38, items: {item/lootbox/gems/tier12_generic: [1, 1]}}
   # The Cursed Skylands' E.G.G. Fragment (text: "found rarely from Dungeons in the Cursed
-  # Skylands"). It drops from quest chests at level 8; the half chance is a guess.
-  - {table: LootTable_World_Curselands, chance: 50, items: {item/dragon/egg/atmos_notrade_fragment: [1, 1]}}
+  # Skylands"). It drops from quest chests at level 8, where the half chance is a guess; at Uber 12 seen in 237 of the
+  # 741 shares.
+  - {table: LootTable_World_Curselands, zones: [0, 14], chance: 50, items: {item/dragon/egg/atmos_notrade_fragment: [1, 1]}}
+  - {table: LootTable_World_Curselands, zones: [15, 15], chance: 32, items: {item/dragon/egg/atmos_notrade_fragment: [1, 3]},
+     odds: [125, 82, 30]}
   # The dungeons the texts name: the Runic Key Fragment "by defeating dungeons in the highest difficulty worlds" (an
   # invader's summon asks 3), the Puffed fragment "rarely from Dungeons in Candoria", Salty Trash "rarely from
   # Dungeons in the Fae Forest" (55 a Bin Chicken's meal), the Phoenix Mote "rarely in the Sundered Uplands from
-  # bosses, invaders and dungeons". The rates are guesses.
-  - {zones: [15, 15], items: {item/crafting/runekeyfragment: [1, 1]}}
+  # bosses, invaders and dungeons". The rates are guesses, but for the Runic Key Fragments' of the shares above.
+  - {zones: [15, 15], items: {item/crafting/runekeyfragment: [1, 3]}, odds: [433, 438, 208]}
   - {biomes: [candy], chance: 5, items: {item/dragon/egg/dragonlong_marshmallow_fragment_notrade: [1, 1]}}
   - {biomes: [fae], chance: 15, items: {item/crafting/ggj_seatrash: [2, 5]}}
   - {biomes: [giantlands], chance: 10, items: {item/crafting/solarion_phoenixmote: [1, 1]}}
