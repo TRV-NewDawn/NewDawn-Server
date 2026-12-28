@@ -83,6 +83,7 @@ pub use self::look::{
     CustomHead, CustomHeads, GearLooks, HELMET_HIDES_FACE, Head, ItemLook, Look, POLE_HIDES_WEAPON,
     POLE_POINT, Part, Restyle, STYLE_SLOTS, Style, Worn, applied_head, default_appearance_type,
 };
+pub(crate) use self::welcome::WelcomeBoard;
 /// The head component, 0xDC (`CustomHeadComponent`).
 pub(crate) const HEAD_COMPONENT: u64 = look::HEAD;
 /// The rig component, 0x50.

@@ -372,6 +372,20 @@ pub enum ServerCommand {
         #[arg(long, conflicts_with = "text")]
         clear: bool,
     },
+    /// Set what the game's Welcome screen says, or go back to the usual texts.
+    Welcome {
+        /// The title, quoted, at most 60 characters; leave it out with --clear.
+        #[arg(required_unless_present = "clear", requires = "text")]
+        title: Option<String>,
+        /// The text, quoted, at most 400 characters.
+        text: Option<String>,
+        /// The line under the title, at most 80 characters.
+        #[arg(long, requires = "title")]
+        subtitle: Option<String>,
+        /// Go back to the usual texts.
+        #[arg(long, conflicts_with = "title")]
+        clear: bool,
+    },
     /// Set the notice on the account site's sign-in and sign-up pages, or clear it.
     Notice {
         /// The notice, quoted, at most 6 lines; leave it out with --clear.

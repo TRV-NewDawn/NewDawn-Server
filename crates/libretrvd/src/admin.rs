@@ -1775,6 +1775,7 @@ impl Backend {
             }
             Request::ServerSay(params) => self.say(actor, params).await,
             Request::ServerMotd(params) => self.motd(actor, params).await,
+            Request::ServerWelcome(params) => self.welcome(actor, params).await,
             Request::ServerNotice(params) => self.notice(actor, params).await,
             Request::SitePages => self.site_pages(),
             Request::SiteTheme(params) => self.site_theme(actor, params).await,

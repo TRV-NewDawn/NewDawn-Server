@@ -106,6 +106,20 @@ async fn login_checks_bans_and_motd() {
         }))
         .await
         .unwrap();
+    let half = libretrv_admin::WelcomeParams {
+        title: Some("Zq".to_owned()),
+        ..Default::default()
+    };
+    assert!(half.texts().is_err());
+    let welcome = libretrv_admin::WelcomeParams {
+        text: Some(" Zq text ".to_owned()),
+        ..half
+    };
+    let greeted: ServerState = admin
+        .call_as(&Request::ServerWelcome(welcome))
+        .await
+        .unwrap();
+    assert!(greeted.welcome_set);
     let locked: ServerState = admin
         .call_as(&Request::ServerLock(LockParams { on: true }))
         .await
@@ -117,6 +131,13 @@ async fn login_checks_bans_and_motd() {
     let state: ServerState = admin.call_as(&Request::ServerState).await.unwrap();
     assert!(state.locked);
     assert_eq!(state.motd.as_deref(), Some(motd));
+    assert_eq!(state.welcome, greeted.welcome);
+    assert_eq!(state.welcome.text, "Zq text");
+    let usual: ServerState = admin
+        .call_as(&Request::ServerWelcome(Default::default()))
+        .await
+        .unwrap();
+    assert!(!usual.welcome_set && usual.welcome.title.starts_with("Welcome to "));
 
     let (mut conn, resp2) = up_to_resp2(&harness, ALPHA).await;
     assert!(resp2.unknown_0.is_none());

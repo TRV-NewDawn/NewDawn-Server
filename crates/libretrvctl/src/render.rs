@@ -3406,6 +3406,16 @@ pub(crate) fn server_state(
         Some(motd) => writeln!(out, "message of the day: {}", clean(motd))?,
         None => writeln!(out, "message of the day: none")?,
     }
+    if state.welcome_set {
+        let shown = &state.welcome;
+        for (what, text) in [
+            ("title", &shown.title),
+            ("second line", &shown.subtitle),
+            ("text", &shown.text),
+        ] {
+            writeln!(out, "welcome screen {what}: {}", clean(text))?;
+        }
+    }
     match &state.notice {
         Some(notice) => {
             let lines: Vec<String> = notice.lines().map(clean).collect();

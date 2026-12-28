@@ -1,6 +1,6 @@
 // The server itself: its state and switches, how it is doing, its telemetry and the audit log.
 import {
-  META, actions, api, bytes, can, describe, duration, el, facts, field, icon, learnFeatures, link, load, me, notice, number, page, playerLink, plural, quick, read, refresh, section, sentence, table, tag, toast, when, words,
+  META, actions, api, bytes, can, describe, duration, el, facts, field, form, icon, learnFeatures, link, load, me, notice, number, page, playerLink, plural, quick, read, refresh, section, sentence, table, tag, toast, when, words,
 } from './ui.js';
 import { chart } from './chart.js';
 import { moneyPart } from './money.js';
@@ -113,6 +113,20 @@ function everyday(state) {
   return list;
 }
 
+function welcome({ welcome: shown, welcome_set: own }) {
+  return el('div', { class: 'described' },
+    form({
+      title: 'Save the welcome screen', method: 'server.welcome', submit: 'Save',
+      fields: [
+        { name: 'title', label: 'Title', value: shown.title, max: 60 },
+        { name: 'subtitle', label: 'Second line', value: shown.subtitle || undefined, max: 80, optional: true },
+        { name: 'text', type: 'long', label: 'Text', value: shown.text, max: 400, help: 'On one line, without line breaks.' },
+      ],
+      done: () => 'Players see it from the next time they come in.', then: refresh,
+      extra: own ? quick({ title: 'Use the usual texts', method: 'server.welcome', fixed: {}, done: () => 'The usual texts are back.', then: refresh }) : null,
+    }));
+}
+
 const SPANS = [['0', 'At once'], ['60', 'In 1 minute'], ['300', 'In 5 minutes'], ['900', 'In 15 minutes'], ['1800', 'In 30 minutes'], ['3600', 'In 1 hour']];
 const soon = (seconds) => SPANS.find(([span]) => span === String(seconds))[1].toLowerCase();
 
@@ -136,6 +150,7 @@ function server() {
   return frame('', 'How the server stands, and what you do with it day to day.',
     section({}, load(() => Promise.all([read('status'), read('server.state')]), present)),
     can('server.say') ? section({ title: 'Everyday' }, load(() => read('server.state').catch(() => null), everyday, { lines: 5 })) : null,
+    can('server.welcome') && can('server.state') ? section({ title: 'Welcome screen', text: 'What the Welcome screen says when a player comes into the game.' }, load(() => read('server.state'), welcome)) : null,
     can('server.shutdown') ? section({ title: 'Restart or stop' }, actions(ending(true), ending(false))) : null);
 }
 
@@ -680,6 +695,7 @@ export const routes = { server, 'server/schedule/:id?': ({ id }) => frame('sched
 export const places = [
   { title: 'Turn a feature on or off', words: 'switch module enable disable part themes devices bug reports discord bot load test', href: '#/server/features', method: 'feature.set' },
   { title: 'Server state', words: 'version uptime status motd locked', href: '#/server', method: 'server.state' },
+  { title: 'Welcome screen', words: 'greeting title text news', href: '#/server', method: 'server.welcome' },
   { title: 'Message of the day', words: 'motd welcome greeting', href: '#/server', method: 'server.motd' },
   { title: 'Lock or open logins', words: 'maintenance close door whitelist staff only', href: '#/server', method: 'server.lock' },
   { title: 'Back up now', words: 'backup save copy database', href: '#/server/backups', method: 'server.backup' },

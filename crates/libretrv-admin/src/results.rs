@@ -2752,8 +2752,19 @@ pub struct SitePages {
     pub terms: Option<String>,
 }
 
-/// Result of `server.state`, `server.lock`, `server.motd`, `server.notice`, `server.banner`
-/// and `server.shutdown`.
+/// The texts of the game's Welcome screen (`server.welcome`).
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub struct WelcomeTexts {
+    /// The title.
+    pub title: String,
+    /// The line under it; may be empty.
+    pub subtitle: String,
+    /// The text.
+    pub text: String,
+}
+
+/// Result of `server.state`, `server.lock`, `server.motd`, `server.welcome`, `server.notice`,
+/// `server.banner` and `server.shutdown`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ServerState {
     /// Whether logins are kept to staff and chat admins, by `server.lock` or a countdown's last
@@ -2761,6 +2772,12 @@ pub struct ServerState {
     pub locked: bool,
     /// The message of the day.
     pub motd: Option<String>,
+    /// What the game's Welcome screen shows.
+    #[serde(default)]
+    pub welcome: WelcomeTexts,
+    /// Whether an admin set those texts.
+    #[serde(default)]
+    pub welcome_set: bool,
     /// The notice on the account site's sign-in and sign-up pages.
     pub notice: Option<String>,
     /// The launcher's banner picture.

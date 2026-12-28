@@ -90,7 +90,8 @@ pub use request::{
     ModBanParams, MotdParams, MuteChannelName, MuteParams, NewsDeleteParams, NewsSaveParams,
     NextBuildParams, NoticeParams, ReportResolveParams, ReportsListParams, SANCTION_MINUTES_MAX,
     SANCTION_REASON_MAX, SHUTDOWN_SECONDS_DEFAULT, SHUTDOWN_SECONDS_MAX, ServerSayParams,
-    ShutdownParams, SitePageParams, SiteThemeParams,
+    ShutdownParams, SitePageParams, SiteThemeParams, WELCOME_SUBTITLE_MAX, WELCOME_TEXT_MAX,
+    WELCOME_TITLE_MAX, WelcomeParams,
 };
 pub use request::{CHALLENGE_MINUTES_MAX, ChallengeStartParams, GoldenThreadParams};
 pub use request::{

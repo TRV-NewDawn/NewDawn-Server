@@ -686,6 +686,8 @@ pub(crate) struct HostRecipe {
     pub(crate) minigames: Option<Arc<crate::world::content::Minigames>>,
     /// The server's telemetry, which each host counts into ([`WorldHost::set_telemetry`]).
     pub(crate) telemetry: Arc<crate::telemetry::Telemetry>,
+    /// What the Welcome screen says (`server.welcome`).
+    pub(crate) welcome: Arc<crate::world::content::WelcomeBoard>,
     /// The signals its hosts add to (`crate::signals`).
     pub(crate) signals: Arc<crate::signals::Signals>,
     /// The Public Delve Queue's sign link, with `world.delves` ([`WorldHost::set_delve_sign`]).
@@ -740,6 +742,7 @@ impl HostRecipe {
         host.set_live_events(self.live_events.clone());
         host.set_minigames(self.minigames.clone());
         host.set_telemetry(Arc::clone(&self.telemetry));
+        host.welcome = Arc::clone(&self.welcome);
         host.signals = Arc::clone(&self.signals);
         host.set_clubs(Arc::clone(&self.clubs));
         host.set_club_posts(self.club_posts.clone());
@@ -1511,6 +1514,7 @@ pub(crate) struct WorldHost {
     /// The server's telemetry and what this host counted for it since the last metrics copy,
     /// `None` while it is off ([`WorldHost::merge_telemetry`]).
     telemetry: Arc<crate::telemetry::Telemetry>,
+    welcome: Arc<crate::world::content::WelcomeBoard>,
     tally: Option<crate::telemetry::book::HostTally>,
     /// What its players' clients did that a fair one does not (`crate::signals`).
     signals: Arc<crate::signals::Signals>,
@@ -2135,6 +2139,7 @@ impl WorldHost {
             givers_told: adventures::GiversTold::default(),
             caves_read: adventures::CavesRead::default(),
             telemetry: Arc::clone(crate::telemetry::Telemetry::off()),
+            welcome: Arc::new(crate::world::content::WelcomeBoard::new("", None)),
             signals: Arc::default(),
             tally: None,
             clubs: None,
@@ -2905,6 +2910,7 @@ impl WorldHost {
                 .with_chaos_factor(self.chaos_factor_shown(session))
                 .with_titles_shown(self.shown_titles(session))
                 .with_flash(self.flash)
+                .with_welcome(self.welcome.shown())
                 .with_swaps(self.swap_ins(session))
                 .with_tiers(self.engine_class(session))
                 .with_picks(self.shown_picks(session))

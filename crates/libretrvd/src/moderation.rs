@@ -117,6 +117,8 @@ pub(crate) struct Moderation {
     /// A countdown's lock, from its last minute on; in memory only.
     closing: AtomicBool,
     motd: Mutex<Option<String>>,
+    /// What the game's Welcome screen says, shared with the worlds.
+    pub(crate) welcome: Arc<crate::world::content::WelcomeBoard>,
     /// What the account site and the launcher show (`crate::web`).
     site: Mutex<Site>,
     countdown: Mutex<Option<Countdown>>,
@@ -148,6 +150,7 @@ impl Moderation {
         db_path: Option<PathBuf>,
         locked: bool,
         motd: Option<String>,
+        welcome: crate::world::content::WelcomeBoard,
         site: Site,
         (address_days, signal_days): (u32, u32),
     ) -> Self {
@@ -158,6 +161,7 @@ impl Moderation {
             locked: AtomicBool::new(locked),
             closing: AtomicBool::new(false),
             motd: Mutex::new(motd),
+            welcome: Arc::new(welcome),
             site: Mutex::new(site),
             countdown: Mutex::new(None),
             stop: CancellationToken::new(),

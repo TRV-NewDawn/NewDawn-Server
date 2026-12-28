@@ -1182,7 +1182,7 @@ impl ServerBuilder {
             .map_err(|error| StartError::StoreThread(error.to_string()))??;
         // The maintenance lock, the message of the day and the site settings an admin set
         // (`crate::moderation`).
-        let (locked, motd, site, web_setup) = store
+        let (locked, motd, welcome, site, web_setup) = store
             .call(|store| {
                 let web_setup = crate::web::setup::Setup::load(store)?;
                 let pages = crate::web::pages::SitePages::load(store)?;
@@ -1191,6 +1191,7 @@ impl ServerBuilder {
                 let locked = switches.setting(libretrv_store::ServerSetting::Locked)?;
                 let motd = switches.setting(libretrv_store::ServerSetting::Motd)?;
                 let mut site = |setting| switches.site_setting(setting);
+                let welcome = site(libretrv_store::SiteSetting::Welcome)?;
                 let site = crate::moderation::Site {
                     notice: site(libretrv_store::SiteSetting::Notice)?,
                     banner: site(libretrv_store::SiteSetting::Banner)?,
@@ -1206,18 +1207,26 @@ impl ServerBuilder {
                     pages,
                     news: Arc::new(news),
                 };
-                Ok::<_, StoreError>((locked.is_some(), motd, site, web_setup))
+                Ok::<_, StoreError>((locked.is_some(), motd, welcome, site, web_setup))
             })
             .await
             .map_err(|error| StartError::StoreThread(error.to_string()))??;
         if locked {
             warn!("logins are locked to staff (trvctl server unlock opens them)");
         }
+        let welcome = welcome
+            .map(|kept| serde_json::from_str(&kept))
+            .transpose()
+            .map_err(|error| StartError::Invalid(format!("the welcome screen's texts: {error}")))?;
+        let usual_name = crate::config::LauncherConfig::default().name;
+        let name = (self.launcher.as_ref()).map_or(usual_name.as_str(), |launcher| launcher.name());
+        let welcome = crate::world::content::WelcomeBoard::new(name, welcome);
         let moderation = crate::moderation::Moderation::new(
             self.backups.clone(),
             db_path.clone(),
             locked,
             motd,
+            welcome,
             site,
             (self.address_days, self.signal_days),
         );
@@ -1714,6 +1723,7 @@ impl ServerBuilder {
             live_events,
             minigames: minigames.clone(),
             telemetry: Arc::clone(&telemetry),
+            welcome: Arc::clone(&moderation.welcome),
             signals: Arc::clone(&signals),
             delve_sign,
             delves: delve_desk.link(),

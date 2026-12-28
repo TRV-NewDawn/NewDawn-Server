@@ -522,6 +522,13 @@ async fn changes_leave_an_audit_entry() {
             "exported",
         ),
         ("server.say", json!({"text": "hello"}), "server", "players"),
+        (
+            "server.welcome",
+            json!({"title": "hello", "text": "hello"}),
+            "server",
+            "set",
+        ),
+        ("server.welcome", json!({}), "server", "cleared"),
         ("server.notice", json!({"text": "hello"}), "server", "set"),
         ("server.notice", json!({}), "server", "cleared"),
         ("site.theme", json!({"theme": "winter"}), "server", "set"),

@@ -2490,7 +2490,7 @@ impl PlayerBuilder {
                     }
                 },
                 WELCOME_COMPONENT => {
-                    entity.push_raw(wire, WelcomeData::builtin().body()?);
+                    entity.push_raw(wire, WelcomeData::builtin().body(&profile.welcome)?);
                 }
                 protocol::CHAOS_FACTOR_COMPONENT
                     if profile.chaos_factor != super::ChaosFactorShown::default() =>

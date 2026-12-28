@@ -309,6 +309,8 @@ pub enum SiteSetting {
     LauncherColours,
     /// How the server is shown on the Network's list, as trvd writes it.
     Network,
+    /// The texts of the game's Welcome screen, as trvd writes them.
+    Welcome,
 }
 
 /// A secret of the site settings. No list, log or export holds its value.
@@ -373,6 +375,7 @@ impl SiteSetting {
             Self::InviteReward => "invite_reward",
             Self::LauncherColours => "launcher_colours",
             Self::Network => "network",
+            Self::Welcome => "welcome",
         }
     }
 
@@ -396,6 +399,7 @@ impl SiteSetting {
             Self::InviteReward => "invite.reward_set",
             Self::LauncherColours => "site.launcher_colours",
             Self::Network => "network.set",
+            Self::Welcome => "server.welcome",
         }
     }
 
@@ -434,6 +438,7 @@ impl SiteSetting {
             | Self::NextBuild
             | Self::LauncherColours
             | Self::Network
+            | Self::Welcome
             | Self::SecondAdmin => check_text("a site setting", value, SITE_VALUE_MAX),
         }
     }

@@ -166,6 +166,8 @@ pub struct PlayerProfile {
     pub entitlements: BTreeSet<String>,
     /// Whether a flash deal is live, 0xA6 f14, which plays the store button's deal animation.
     pub flash: bool,
+    /// What its Welcome screen says, 0x354.
+    pub welcome: std::sync::Arc<libretrv_admin::results::WelcomeTexts>,
     /// Its account's referrals counted, 0xA6 f11 (`crate::protocol::REFERRALS_FIELD`).
     pub referrals: u32,
     /// Its account's NPC store purchases by offer key, 0xA6 f15
@@ -470,6 +472,7 @@ impl PlayerProfile {
             wallet: Wallet::default(),
             entitlements: BTreeSet::new(),
             flash: false,
+            welcome: std::sync::Arc::default(),
             referrals: 0,
             npc_purchases: BTreeMap::new(),
             item_expansions: BTreeMap::new(),
@@ -699,6 +702,16 @@ impl PlayerProfile {
     #[must_use]
     pub fn with_flash(mut self, flash: bool) -> Self {
         self.flash = flash;
+        self
+    }
+
+    /// This profile with the Welcome screen's texts (see [`PlayerProfile::welcome`]).
+    #[must_use]
+    pub fn with_welcome(
+        mut self,
+        welcome: std::sync::Arc<libretrv_admin::results::WelcomeTexts>,
+    ) -> Self {
+        self.welcome = welcome;
         self
     }
 

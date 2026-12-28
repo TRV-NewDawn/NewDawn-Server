@@ -991,6 +991,16 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
         ServerCommand::State => Request::ServerState,
         ServerCommand::Say { text, world } => Request::ServerSay(ServerSayParams { text, world }),
         ServerCommand::Motd { text, .. } => Request::ServerMotd(MotdParams { text }),
+        ServerCommand::Welcome {
+            title,
+            text,
+            subtitle,
+            ..
+        } => Request::ServerWelcome(libretrv_admin::WelcomeParams {
+            title,
+            subtitle,
+            text,
+        }),
         ServerCommand::Notice { text, .. } => Request::ServerNotice(NoticeParams { text }),
         ServerCommand::Pages => Request::SitePages,
         ServerCommand::Theme { theme, .. } => {
@@ -2756,6 +2766,7 @@ fn print_result(
         Request::WatchReview(_) => show(out, err, value, render::watch_review),
         Request::ServerSay(_) => show(out, err, value, render::announced),
         Request::ServerMotd(_)
+        | Request::ServerWelcome(_)
         | Request::ServerNotice(_)
         | Request::ServerBanner(_)
         | Request::SiteTheme(_)
@@ -3306,6 +3317,9 @@ mod tests {
             "mod bug-delete 4" => {"method": "bugs.delete", "params": {"id": 4}},
             "mod review 3 harmless --note lag" => {"method": "watch.review",
                 "params": {"account": 3, "note": "lag", "verdict": "harmless"}},
+            "server welcome Hello 'Have fun' --subtitle Hi" => {"method": "server.welcome",
+                "params": {"title": "Hello", "subtitle": "Hi", "text": "Have fun"}},
+            "server welcome --clear" => {"method": "server.welcome", "params": {}},
             "server notice 'Test phase'" => {"method": "server.notice",
                 "params": {"text": "Test phase"}},
             "server notice --clear" => {"method": "server.notice", "params": {}},

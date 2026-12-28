@@ -661,6 +661,26 @@ impl Backend {
         to_result(&self.server_state().await?)
     }
 
+    /// `server.welcome`.
+    pub(super) async fn welcome(
+        &self,
+        actor: Actor,
+        params: libretrv_admin::WelcomeParams,
+    ) -> Result<Value, AdminError> {
+        let texts = (params.texts()).map_err(|why| AdminError::invalid_params(why.to_string()))?;
+        let kept = (texts.as_ref())
+            .map(serde_json::to_string)
+            .transpose()
+            .map_err(|error| AdminError::internal(error.to_string()))?;
+        self.store(move |store| {
+            let settings = [(SiteSetting::Welcome, kept.as_deref())];
+            Ok(store.moderation().set_site_settings(actor, &settings)?)
+        })
+        .await?;
+        self.shared.moderation.welcome.set(texts);
+        to_result(&self.server_state().await?)
+    }
+
     /// `server.notice`.
     pub(super) async fn notice(
         &self,
@@ -767,6 +787,8 @@ impl Backend {
         Ok(ServerState {
             locked: moderation.locked(),
             motd: moderation.motd(),
+            welcome: moderation.welcome.shown().as_ref().clone(),
+            welcome_set: moderation.welcome.own().is_some(),
             notice: site.notice,
             banner: site.banner,
             banner_link: site.banner_link,

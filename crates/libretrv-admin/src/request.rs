@@ -122,7 +122,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 247] = [
+pub const METHODS: [&str; 248] = [
     "status",
     "server.metrics",
     "server.net",
@@ -284,6 +284,7 @@ pub const METHODS: [&str; 247] = [
     "watch.review",
     "server.say",
     "server.motd",
+    "server.welcome",
     "server.notice",
     "server.banner",
     "site.pages",
@@ -1130,6 +1131,10 @@ pub enum Request {
     /// absent; returns [`ServerState`](crate::results::ServerState).
     #[serde(rename = "server.motd")]
     ServerMotd(MotdParams),
+    /// `server.welcome`: set the texts of the game's Welcome screen, or go back to the usual ones
+    /// when all are absent; returns [`ServerState`](crate::results::ServerState).
+    #[serde(rename = "server.welcome")]
+    ServerWelcome(WelcomeParams),
     /// `server.notice`: set the notice on the account site's sign-in and sign-up pages, or clear
     /// it when `text` is absent; returns [`ServerState`](crate::results::ServerState).
     #[serde(rename = "server.notice")]
@@ -1933,6 +1938,62 @@ pub struct MotdParams {
     /// The line; absent, the message of the day is cleared.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<ChatText>,
+}
+
+/// Longest title `server.welcome` takes, in characters.
+pub const WELCOME_TITLE_MAX: usize = 60;
+/// Longest second line `server.welcome` takes, in characters.
+pub const WELCOME_SUBTITLE_MAX: usize = 80;
+/// Longest text `server.welcome` takes, in characters.
+pub const WELCOME_TEXT_MAX: usize = 400;
+
+/// Parameters of `server.welcome`: a title and a text, or nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WelcomeParams {
+    /// The title, 1 to [`WELCOME_TITLE_MAX`] characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub title: Option<String>,
+    /// The line under it, at most [`WELCOME_SUBTITLE_MAX`] characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub subtitle: Option<String>,
+    /// The text, 1 to [`WELCOME_TEXT_MAX`] characters.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+}
+
+impl WelcomeParams {
+    /// The texts, trimmed; `None` for the usual ones.
+    pub fn texts(&self) -> Result<Option<crate::results::WelcomeTexts>, InvalidValue> {
+        let one = |what: &str, text: &Option<String>, max: usize| {
+            let text = text.as_deref().unwrap_or_default().trim();
+            if text.chars().count() > max {
+                return Err(InvalidValue::new(format!(
+                    "the welcome screen's {what} is at most {max} characters"
+                )));
+            }
+            if text.chars().any(char::is_control) {
+                return Err(InvalidValue::new(format!(
+                    "the welcome screen's {what} is on one line"
+                )));
+            }
+            Ok(text.to_owned())
+        };
+        let title = one("title", &self.title, WELCOME_TITLE_MAX)?;
+        let subtitle = one("second line", &self.subtitle, WELCOME_SUBTITLE_MAX)?;
+        let text = one("text", &self.text, WELCOME_TEXT_MAX)?;
+        match (title.is_empty(), text.is_empty()) {
+            (true, true) if subtitle.is_empty() => Ok(None),
+            (false, false) => Ok(Some(crate::results::WelcomeTexts {
+                title,
+                subtitle,
+                text,
+            })),
+            _ => Err(InvalidValue::new(
+                "the welcome screen takes a title and a text",
+            )),
+        }
+    }
 }
 
 /// Parameters of `server.notice`.
@@ -4116,6 +4177,7 @@ impl Request {
             Self::WatchReview(_) => "watch.review",
             Self::ServerSay(_) => "server.say",
             Self::ServerMotd(_) => "server.motd",
+            Self::ServerWelcome(_) => "server.welcome",
             Self::ServerNotice(_) => "server.notice",
             Self::SitePages => "site.pages",
             Self::SitePageSet(_) => "site.page_set",
@@ -4424,6 +4486,7 @@ impl Request {
             | Self::WatchReview(_)
             | Self::ServerSay(_)
             | Self::ServerMotd(_)
+            | Self::ServerWelcome(_)
             | Self::ServerNotice(_)
             | Self::SitePageSet(_)
             | Self::SiteTheme(_)
@@ -4509,6 +4572,7 @@ impl Request {
                 reason, minutes, ..
             }) => check_sanction(reason, *minutes),
             Self::AccountNote(params) => check_note(&params.text),
+            Self::ServerWelcome(params) => params.texts().map(drop),
             Self::ServerBanner(params) if params.picture.is_none() && params.link.is_some() => Err(
                 InvalidValue::new("server.banner takes a link only with a picture"),
             ),
@@ -6200,6 +6264,15 @@ mod tests {
                 json!({"method": "server.motd", "params": {}}),
             ),
             (
+                Request::ServerWelcome(WelcomeParams {
+                    title: Some("Hello".to_owned()),
+                    subtitle: None,
+                    text: Some("Have fun".to_owned()),
+                }),
+                json!({"method": "server.welcome",
+                    "params": {"title": "Hello", "text": "Have fun"}}),
+            ),
+            (
                 Request::ServerNotice(NoticeParams {
                     text: Some(NoticeText::new("Test phase\nMay be wiped").unwrap()),
                 }),
@@ -6892,6 +6965,7 @@ mod tests {
             "watch.review",
             "server.say",
             "server.motd",
+            "server.welcome",
             "server.notice",
             "site.page_set",
             "site.theme",

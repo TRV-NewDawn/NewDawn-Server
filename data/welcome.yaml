@@ -1,8 +1,8 @@
-# The tiles of the Welcome screen's featured panel, in order (the player's own 0x354 f0). A placeholder: one tile
-# without a button, until the server has news of its own to show.
+# The tiles of the Welcome screen's featured panel, in order (the player's own 0x354 f0). One tile without a
+# button. An admin sets the first tile's own texts with `server.welcome`; these show until then.
 tiles:
-  # Each text shows as written; one that starts with $ is a key of the client's language files.
-  - title: Welcome to LibreTRV
+  # {server} is the server's name (`launcher.name`). The rest shows as written; one that starts with $ is a key of the client's language files.
+  - title: Welcome to {server}
     subtitle: A community-run server
     text: Have fun, and help each other out. Server news will show up here.
     # A picture the install holds, 367 by 657 here, or a prefab's path for its model.
