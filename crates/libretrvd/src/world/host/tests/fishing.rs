@@ -562,7 +562,8 @@ fn a_long_aim_still_throws() {
 
 /// A reel in the bite window lands a catch. The reel's begin, `SetClientCasting (false)` and its
 /// end bring Bob states 3 and then 0 with the pole gone. The bobber goes after that update. Alice
-/// gets the water fish as loot and then `SpawnedLoot` of its rarity, with no `CancelFishing`.
+/// gets the water fish as loot and then `SpawnedLoot` of its rarity, with no `CancelFishing`. Her
+/// notice has the fish's weight and size.
 #[test]
 fn timely_reel_lands_fish() {
     let mut p = Pond::new();
@@ -615,9 +616,27 @@ fn timely_reel_lands_fish() {
         .items()
         .find(|(.., slot)| slot.item.prefab == FISH);
     let caught = &caught.expect("the fish in the bag").2.item;
-    assert!(matches!(&caught.data, libretrv_world::ItemData::Fish(fish) if fish.version == 1));
+    let libretrv_world::ItemData::Fish(fish) = caught.data.clone() else {
+        panic!("{:?}", caught.data);
+    };
+    assert!(fish.version == 1 && fish.weight >= 100, "{fish:?}");
     let bait = p.f.host.registry.held_bait(SessionId(1), p.now).unwrap();
     assert_eq!(bait.uses_left, 99);
+    p.think_for(3.0);
+    let name =
+        &p.f.host
+            .registry
+            .content()
+            .items
+            .get(FISH)
+            .unwrap()
+            .name_key;
+    let notice = libretrv_world::Noticed {
+        fish: Some(fish),
+        ..libretrv_world::Noticed::new(name, 1, false)
+    };
+    let all = [mine, drain(&mut p.to_alice)].concat();
+    assert!(all.contains(&protocol::queued_text(41, &[notice])));
     p.f.host.write_tallies(&mut p.f.store, None);
     let fished = libretrv_content::tables::player_metric("ItemsFished").unwrap();
     let rows = p.f.store.metrics().load(p.alice).unwrap();

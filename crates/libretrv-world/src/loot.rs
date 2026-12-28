@@ -12,7 +12,9 @@ use crate::data::Loot;
 use crate::error::WorldError;
 use crate::events::{EntityId, Outgoing, SessionId, WorldEvent};
 use crate::geom::Position;
-use crate::inventory::{ContainerKind, DecayStatus, InventoryRefusal, InventoryUpdate, ItemData};
+use crate::inventory::{
+    ContainerKind, DecayStatus, FishData, InventoryRefusal, InventoryUpdate, ItemData,
+};
 use crate::registry::{Act, Registry};
 
 /// Items of one kind that are not yet anyone's: what a drop, a grant or a chest gives. It becomes
@@ -145,8 +147,31 @@ struct Waiting {
     counted: bool,
 }
 
-/// An item in a notice: its name key, how many and whether it went to the build bag.
-type Noticed = (String, u32, bool);
+/// An item in a notice ([`WorldEvent::LootNoticed`]).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Noticed {
+    /// Its name key.
+    pub name_key: String,
+    /// How many.
+    pub count: u32,
+    /// Whether it went to the build bag.
+    pub block: bool,
+    /// A caught fish's weight and size, which the notice names.
+    pub fish: Option<FishData>,
+}
+
+impl Noticed {
+    /// `count` of the item `name_key`, no caught fish.
+    #[must_use]
+    pub fn new(name_key: impl Into<String>, count: u32, block: bool) -> Self {
+        Self {
+            name_key: name_key.into(),
+            count,
+            block,
+            fish: None,
+        }
+    }
+}
 
 /// The cubes in flight and the notices due of one world (crate::instance's tick sends them).
 #[derive(Clone, Debug, Default)]
@@ -181,22 +206,19 @@ impl LootClock {
         flying.chain(waiting)
     }
 
-    /// `count` of the item whose notice entry is `entry` ([`notice_entry`]) reached `session`'s
-    /// player at `now`, for its notice.
-    pub(crate) fn notice(
-        &mut self,
-        session: SessionId,
-        (name_key, block): (String, bool),
-        count: u32,
-        now: Instant,
-    ) {
+    /// `item` ([`notice_entry`]) reached `session`'s player at `now`, for its notice. More of an
+    /// item adds to its entry, but each caught fish has one of its own.
+    pub(crate) fn notice(&mut self, session: SessionId, item: Noticed, now: Instant) {
         if let Some(starts) = &mut self.cadence {
             starts.entry(session).or_insert(now);
         }
         let (_, items) = self.unnoticed.entry(session).or_insert((now, Vec::new()));
-        match items.iter_mut().find(|(key, ..)| *key == name_key) {
-            Some((_, held, _)) => *held = held.saturating_add(count),
-            None => items.push((name_key, count, block)),
+        let same = |held: &&mut Noticed| {
+            held.name_key == item.name_key && held.fish.is_none() && item.fish.is_none()
+        };
+        match items.iter_mut().find(same) {
+            Some(held) => held.count = held.count.saturating_add(item.count),
+            None => items.push(item),
         }
     }
 
@@ -326,7 +348,7 @@ impl LootClock {
                 continue;
             };
             let most = if self.cadence.is_some() {
-                items.sort_by(|(a, ..), (b, ..)| a.cmp(b));
+                items.sort_by(|a, b| a.name_key.cmp(&b.name_key));
                 items.len()
             } else {
                 loot.notice_items
@@ -392,18 +414,25 @@ pub(crate) fn flight(standing: Position, at: Position) -> f32 {
     (standing.distance_squared(at).sqrt() as f32) / CUBE_FLIGHT_SPEED
 }
 
-/// The entry of the item `prefab` with `data` in its notice. Its name key is its own look's, as
-/// a ring's, else its prefab's 0x62 field 1, else the path. The entry's field 0 flags whether
-/// it goes to the build bag: 1 for a block credit, 0 for an item from a cube. For any other
+/// The entry of `count` of the item `prefab` with `data` in its notice. Its name key is its own
+/// look's, as a ring's, else its prefab's 0x62 field 1, else the path. The entry's field 0 flags
+/// whether it goes to the build bag: 1 for a block credit, 0 for an item from a cube. For any other
 /// build-bag item, a placed object coming back among them, it's a guess.
-fn notice_entry(items: &ItemCatalog, prefab: &str, data: &ItemData) -> (String, bool) {
+fn notice_entry(items: &ItemCatalog, prefab: &str, data: &ItemData, count: u32) -> Noticed {
     let def = items.get(prefab);
     let bag =
         def.is_some_and(|def| ContainerKind::for_category(&def.category) == ContainerKind::Build);
     let name = (data.look().map(|look| &look.name_key))
         .or(def.map(|def| &def.name_key))
         .map_or_else(|| prefab.to_owned(), Clone::clone);
-    (name, bag)
+    let fish = match data {
+        ItemData::Fish(fish) => Some(*fish),
+        _ => None,
+    };
+    Noticed {
+        fish,
+        ..Noticed::new(name, count, bag)
+    }
 }
 
 /// Which waiting cubes a `Loot` names ([`Registry::loot`]).
@@ -625,21 +654,16 @@ impl Registry {
             }
             if at.is_none() {
                 for stack in &outcome.given {
-                    let entry = notice_entry(&content.items, &stack.prefab, &stack.data);
-                    instance
-                        .loot_clock()
-                        .notice(session, entry, stack.count, now);
+                    let entry =
+                        notice_entry(&content.items, &stack.prefab, &stack.data, stack.count);
+                    instance.loot_clock().notice(session, entry, now);
                 }
             }
             for cube in &outcome.cubes {
                 let until = now + Duration::from_secs_f32(cube.flight);
                 instance.loot_clock().fly(cube.cube, cube.at, until);
-                instance.loot_clock().notice(
-                    session,
-                    notice_entry(&content.items, &cube.prefab, &cube.data),
-                    cube.count,
-                    now,
-                );
+                let entry = notice_entry(&content.items, &cube.prefab, &cube.data, cube.count);
+                instance.loot_clock().notice(session, entry, now);
                 let told = instance.to_all(&WorldEvent::LootCollected(Box::new(cube.clone())));
                 outcome.events.extend(told);
             }
@@ -747,12 +771,8 @@ impl Registry {
             for cube in &outcome.cubes {
                 let until = now + Duration::from_secs_f32(cube.flight);
                 instance.loot_clock().fly(cube.cube, cube.at, until);
-                instance.loot_clock().notice(
-                    session,
-                    notice_entry(&content.items, &cube.prefab, &cube.data),
-                    cube.count,
-                    now,
-                );
+                let entry = notice_entry(&content.items, &cube.prefab, &cube.data, cube.count);
+                instance.loot_clock().notice(session, entry, now);
                 let told = instance.to_all(&WorldEvent::LootPickedUp {
                     cube: cube.cube,
                     collector: owner,

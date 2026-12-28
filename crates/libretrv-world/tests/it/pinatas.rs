@@ -313,7 +313,7 @@ fn hub_notices_batch_on_cadence() {
             }
         }
     }
-    let entry = |key: &str| (key.to_owned(), 1, false);
+    let entry = |key| libretrv_world::Noticed::new(key, 1, false);
     let first = ["zq_a_name", "zq_b_name", "zq_c_name"].map(entry).to_vec();
     let ticks = |due: Duration| due.as_nanos().div_ceil(TICK.as_nanos());
     let tick_at = |due| TICK * u32::try_from(ticks(due)).unwrap();

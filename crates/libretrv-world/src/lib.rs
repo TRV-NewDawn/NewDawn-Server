@@ -229,7 +229,7 @@ pub use inventory::{
     ItemData, ReliquaryData, Slot,
 };
 pub use libretrv_store::ObjectId;
-pub use loot::{ItemStack, LootCube, LootDrop, LootOutcome, LootPick};
+pub use loot::{ItemStack, LootCube, LootDrop, LootOutcome, LootPick, Noticed};
 pub use mobs::{
     BossMove, MobAttack, MobKind, MobSeed, MobState, MobView, Ranged, ShooterBasic, SlotTouch,
 };

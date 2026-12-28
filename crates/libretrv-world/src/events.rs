@@ -1158,8 +1158,8 @@ pub enum WorldEvent {
     /// What the player collected lately, for its "+n" notice: each item's name key and how many,
     /// at most tuning.yaml's `loot.notice_items`.
     LootNoticed {
-        /// Name key, count and whether it went to the build bag, in the order they came.
-        items: Vec<(String, u32, bool)>,
+        /// In the order they came.
+        items: Vec<crate::loot::Noticed>,
     },
     /// The player found loot whose roll tells it so ([`crate::loot_tags::Found`]), such as a
     /// Chaos Chest.

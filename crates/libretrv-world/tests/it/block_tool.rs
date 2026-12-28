@@ -22,9 +22,9 @@ use libretrv_world::mobs::TICK;
 use libretrv_world::wear::BlockTool;
 use libretrv_world::{
     Block, BlockCatalog, BlockChange, BlockKey, BlockPos, ContainerKind, EditRejection, EntityId,
-    Inventory, ItemStack, MobAttack, NO_ITEM_CELL_BIT, Outgoing, PROTECTED_CELL_BIT, PlayerSeed,
-    Position, Ranged, RejectReason, Rotation, SessionId, ToolHits, WorldContent, WorldError,
-    WorldEvent,
+    Inventory, ItemStack, MobAttack, NO_ITEM_CELL_BIT, Noticed, Outgoing, PROTECTED_CELL_BIT,
+    PlayerSeed, Position, Ranged, RejectReason, Rotation, SessionId, ToolHits, WorldContent,
+    WorldError, WorldEvent,
 };
 
 use crate::columns::{terrain, terrain_with};
@@ -944,14 +944,13 @@ fn broken_block_fills_build_bag() {
             _ => None,
         })
         .collect();
-    let entry = |item: &str, count, block| (item.to_owned(), count, block);
     assert_eq!(
         noticed,
         [vec![
-            entry(ORE_ITEM, 1, false),
-            entry(BLUE_ITEM, 1, true),
-            entry(green, 14, true),
-            entry(Primal::Red.item(), 1, true),
+            Noticed::new(ORE_ITEM, 1, false),
+            Noticed::new(BLUE_ITEM, 1, true),
+            Noticed::new(green, 14, true),
+            Noticed::new(Primal::Red.item(), 1, true),
         ]]
     );
 }

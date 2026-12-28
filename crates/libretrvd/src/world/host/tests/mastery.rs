@@ -457,7 +457,10 @@ fn dropped_piece_shows_its_look_everywhere() {
     );
     let noticed = later + Data::builtin().tuning().loot.notice_every + Duration::from_millis(10);
     f.host.think(&mut f.store, noticed);
-    let line = protocol::queued_text(41, &[(look.name_key.clone(), 1, false)]);
+    let line = protocol::queued_text(
+        41,
+        &[libretrv_world::Noticed::new(&look.name_key, 1, false)],
+    );
     assert!(
         drain(&mut to_alice).contains(&line),
         "no line naming the look"

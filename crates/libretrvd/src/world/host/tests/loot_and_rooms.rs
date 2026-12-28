@@ -134,11 +134,8 @@ fn loot_cubes_match_official() {
         None,
     );
     assert_eq!(gone[0].0, [protocol::object_despawn(70_000, at)]);
-    let items = vec![(
-        "$prefabs_item_crafting_ore_zq_item_name".to_owned(),
-        2,
-        false,
-    )];
+    let key = "$prefabs_item_crafting_ore_zq_item_name";
+    let items = vec![libretrv_world::Noticed::new(key, 2, false)];
     let noticed = f.host.encode(
         &WorldEvent::LootNoticed {
             items: items.clone(),

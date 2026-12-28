@@ -10,8 +10,8 @@ use libretrv_store::{Store, WorldId, WorldKind};
 use libretrv_world::inventory::{QuickSlotMode, Trashed};
 use libretrv_world::{
     ContainerKind, EntityId, GrantError, Inventory, InventoryError, InventoryRefusal,
-    InventoryRequest, ItemStack, LootDrop, LootPick, PlayerSeed, Position, Registry, SessionId,
-    WorldContent, WorldError, WorldEvent, WorldTarget,
+    InventoryRequest, ItemStack, LootDrop, LootPick, Noticed, PlayerSeed, Position, Registry,
+    SessionId, WorldContent, WorldError, WorldEvent, WorldTarget,
 };
 
 use crate::common::{Harness, content, flat_worlds, joined_entity, recipients, to};
@@ -286,7 +286,7 @@ fn loot_cubes_fly_to_owner() {
         .collect();
     assert_eq!(
         noticed,
-        [(SessionId(1), vec![("zq_potion_name".to_owned(), 5, false)])]
+        [(SessionId(1), vec![Noticed::new("zq_potion_name", 5, false)])]
     );
     // Told once.
     assert!(
@@ -500,7 +500,7 @@ fn gear_waits_for_owner_reach() {
             .iter()
             .any(|out| matches!(out.event, WorldEvent::LootGone { cube, .. } if cube == ring.cube))
     );
-    let noticed: Vec<Vec<(String, u32, bool)>> = t
+    let noticed: Vec<Vec<Noticed>> = t
         .registry
         .tick(now + crate::common::tuning().loot.notice_every)
         .into_iter()
@@ -512,8 +512,8 @@ fn gear_waits_for_owner_reach() {
     assert_eq!(
         noticed,
         [vec![
-            ("zq_potion_name".to_owned(), 2, false),
-            ("zq_ring_name".to_owned(), 1, false)
+            Noticed::new("zq_potion_name", 2, false),
+            Noticed::new("zq_ring_name", 1, false)
         ]]
     );
 }

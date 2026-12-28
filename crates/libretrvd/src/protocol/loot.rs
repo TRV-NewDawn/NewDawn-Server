@@ -7,7 +7,7 @@ use libretrv_codec::{Message, RawField, RawMessage, RawValue};
 use libretrv_content::binfab::{Element, Field, Object, Pointer, Value, encode_sections};
 use libretrv_content::varint::zigzag;
 use libretrv_entity::{BuildError, EntityBuilder, UpdateBuilder, prefab_payload};
-use libretrv_world::LootCube;
+use libretrv_world::{LootCube, Noticed};
 
 use super::entities::{cell_fields, entity_update, transform};
 use super::events::net_event_message;
@@ -151,21 +151,23 @@ pub fn loot_cube_collected(cube: u64, collector: u64, flight: f32) -> RawMessage
     entity_update(cube, &[run.bytes()])
 }
 
-/// `OnQueuedText {0: own, 1: (string text), 4: 84}`: the client's "+n" notice of `items`, each
-/// an item's name key, how many and whether it went to the build bag. Seen in every notice of
-/// the first adventure world capture. The name key is the prefab's 0x62 field 1.
+/// `OnQueuedText {0: own, 1: (string text), 4: 84}`: the client's "+n" notice of `items`. Seen in
+/// every notice of the first adventure world capture. The name key is the prefab's 0x62 field 1.
+/// Field 3 is a caught fish's weight in pounds and field 4 its size class: with a weight the client
+/// names both (`$LootFishFormat`, `FUN_140285220`).
 #[must_use]
-pub fn queued_text(own: u64, items: &[(String, u32, bool)]) -> RawMessage {
+pub fn queued_text(own: u64, items: &[Noticed]) -> RawMessage {
     let entries = items
         .iter()
-        .map(|(name_key, count, block)| {
+        .map(|item| {
+            let fish = item.fish.unwrap_or_default();
             Value::Object(Object {
                 fields: vec![
-                    field(0, int(i64::from(*block))),
-                    field(1, Value::Bytes(name_key.as_bytes())),
-                    field(2, int(i64::from(*count))),
-                    field(3, Value::Fixed32(0.0f32.to_bits())),
-                    field(4, int(0)),
+                    field(0, int(i64::from(item.block))),
+                    field(1, Value::Bytes(item.name_key.as_bytes())),
+                    field(2, int(i64::from(item.count))),
+                    field(3, Value::Fixed32((fish.weight as f32 / 100.0).to_bits())),
+                    field(4, int(i64::from(fish.size))),
                     field(5, Value::Bytes(b"")),
                     field(6, int(0)),
                 ],
@@ -299,11 +301,20 @@ mod tests {
 
     #[test]
     fn notice_names_items_and_counts() {
+        let fish = libretrv_world::FishData {
+            weight: 341,
+            size: 2,
+            version: 1,
+        };
+        let one = Noticed::new("$prefabs_item_zq_one_item_name", 1, false);
         let notice = queued_text(
             41,
             &[
-                ("$prefabs_item_zq_one_item_name".to_owned(), 1, false),
-                ("$prefabs_placeable_zq_two_item_name".to_owned(), 4, true),
+                Noticed {
+                    fish: Some(fish),
+                    ..one
+                },
+                Noticed::new("$prefabs_placeable_zq_two_item_name", 4, true),
             ],
         );
         let event =
@@ -321,6 +332,7 @@ mod tests {
         let Some(Value::Vector { items, .. }) = doc.sections[0].get(0) else {
             panic!("a vector");
         };
+        let mut fish = Vec::new();
         let entries: Vec<(u64, String, u64)> = items
             .iter()
             .map(|item| {
@@ -329,6 +341,7 @@ mod tests {
                 };
                 let numbers: Vec<u64> = entry.fields.iter().map(|f| f.number).collect();
                 assert_eq!(numbers, [0, 1, 2, 3, 4, 5, 6]);
+                fish.push((entry.get(3).cloned(), entry.get(4).cloned()));
                 let (Some(Value::Varint(block)), Some(Value::Varint(count))) =
                     (entry.get(0), entry.get(2))
                 else {
@@ -348,5 +361,8 @@ mod tests {
                 (1, "$prefabs_placeable_zq_two_item_name".to_owned(), 4)
             ]
         );
+        // The fish's 3.41 lb and size, none for the other.
+        let shown = |weight: f32, size| (Some(Value::Fixed32(weight.to_bits())), Some(int(size)));
+        assert_eq!(fish, [shown(3.41, 2), shown(0.0, 0)]);
     }
 }

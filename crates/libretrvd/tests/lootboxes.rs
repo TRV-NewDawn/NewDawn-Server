@@ -904,7 +904,8 @@ async fn stellar_ring_box_gives_ring() {
     );
     let level = ComponentView::parse(0x100, body(0x100)).unwrap().get(0, 7);
     assert_eq!(level, Some(Val::Int(5)));
-    let text = libretrvd::protocol::queued_text(own, &[(key, 1, false)]);
+    let text =
+        libretrvd::protocol::queued_text(own, &[libretrv_world::Noticed::new(key, 1, false)]);
     assert_eq!(noticed, &Told::Event(Some(84), server_event(&text)));
     let sounds = ["", "$SFX_COOLDOWN"].map(NetParam::text);
     let params = [&[NetParam::text(RING_BOX)][..], &sounds].concat();

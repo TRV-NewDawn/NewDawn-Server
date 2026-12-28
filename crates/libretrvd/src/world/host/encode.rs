@@ -1590,7 +1590,10 @@ impl WorldHost {
                 let frame = [
                     spawn,
                     protocol::box_consumed(player.0, *container, item.0),
-                    protocol::queued_text(player.0, &[(name.clone(), cube.count, false)]),
+                    protocol::queued_text(
+                        player.0,
+                        &[libretrv_world::Noticed::new(name, cube.count, false)],
+                    ),
                 ];
                 let collected =
                     protocol::loot_cube_collected(cube.cube.0, cube.owner.0, cube.flight);
