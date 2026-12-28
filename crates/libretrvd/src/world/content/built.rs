@@ -3789,6 +3789,10 @@ fn equipment(
         }
     }
     body.set(2, Val::List(hidden.into_iter().map(Val::Int).collect()))?;
+    if !profile.delve_rides.is_empty() {
+        let ride = |path: &String| Val::Obj(Obj::new().with(0, Val::Str(path.clone())));
+        body.set(4, Val::List(profile.delve_rides.iter().map(ride).collect()))?;
+    }
     Ok(body)
 }
 

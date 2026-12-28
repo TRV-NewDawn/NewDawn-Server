@@ -94,8 +94,9 @@ pub(crate) use cornerstones::{
 };
 pub use crafting::CRAFTING_COMPONENT;
 pub(crate) use crafting::{
-    CraftingChange, crafting_body, crafting_complete, crafting_update, random_collectable,
-    recipe_learnt, recipe_unlock_fail, soul_consumed, station_spawn,
+    CraftingChange, crafting_body, crafting_complete, crafting_update, delve_unlock_blocked,
+    delve_unlock_consumed, random_collectable, recipe_learnt, recipe_unlock_fail, soul_consumed,
+    station_spawn,
 };
 pub use crystal_gear::{CRYSTAL_GEAR_COMPONENT, CRYSTAL_GEAR_SERVICE, crystal_gear_entity};
 pub(crate) use daily_bonus::{DAILY_BONUS_SERVICE, daily_bonus_body, login_bonus};

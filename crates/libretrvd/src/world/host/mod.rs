@@ -1126,6 +1126,8 @@ struct Member {
     seen: Mutex<Option<Arc<SeenLook>>>,
     /// The hide mask of the weapon slot, as the client last set it ([`WorldHost::hide_weapon`]).
     weapon_hidden: i64,
+    /// The rides it made delve usable, as the store keeps them ([`delves::rules::RIDES_KEY`]).
+    delve_rides: BTreeSet<String>,
     /// The item and interaction counter of the use waiting for the client's answer
     /// ([`WorldHost::use_box`] in `lootbox`, [`WorldHost::answer_use`]).
     asking: Option<(i64, i64)>,
@@ -2473,6 +2475,7 @@ impl WorldHost {
         let ally_looks = self.stored_extra(store, join.account, collections::ALLY_LOOKS_KEY);
         let recent = self.stored_extra(store, join.account, collections::RECENT_KEY);
         let heads = self.stored_extra(store, join.account, barbershop::HEADS_KEY);
+        let delve_rides = self.stored_extra(store, join.account, delves::rules::RIDES_KEY);
         let costumes = self.stored_extra(store, join.account, COSTUMES_KEY);
         let secondary = self.stored_extra(store, join.account, SECONDARY_SKINS_KEY);
         let loot_rarity = self.stored_extra(store, join.account, LOOT_RARITY_KEY);
@@ -2569,6 +2572,7 @@ impl WorldHost {
                 heads: (heads, None),
                 seen: Mutex::default(),
                 weapon_hidden: 0,
+                delve_rides,
                 asking: None,
                 riding: None,
                 mount: protocol::MountState::ON_FOOT,
@@ -2892,6 +2896,11 @@ impl WorldHost {
                         .unwrap_or_default(),
                 )
                 .with_weapon_hidden(member.map_or(0, |member| member.weapon_hidden))
+                .with_delve_rides(
+                    member
+                        .map(|member| member.delve_rides.clone())
+                        .unwrap_or_default(),
+                )
                 .with_costumes(
                     member
                         .map(|member| member.costumes.clone())

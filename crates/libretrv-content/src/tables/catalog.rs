@@ -488,6 +488,8 @@ pub const TITLE_ITEM_COMPONENT: u64 = 0x812;
 
 /// The item core 0x68 (registry index 52): field 4 is [`ItemDef::delve_usable`].
 const ITEM_CORE_COMPONENT: u64 = 0x68;
+/// The component of an item that makes a ride delve usable (registry index 1027).
+const DELVE_UNLOCK_COMPONENT: u64 = 0x806;
 
 /// Where the title items lie ([`TITLE_ITEM_COMPONENT`]).
 const TITLE_ITEMS: &str = "item/consumable/titles/";
@@ -637,6 +639,8 @@ pub struct ItemDef {
     /// Flier and the Abyssal Paragon Wings, whose texts say "Usable in Private and Challenge
     /// Delves".
     pub delve_usable: bool,
+    /// 0x806 section 1 field 0: the slot type whose worn ride the item makes delve usable.
+    pub delve_unlocks: Option<i64>,
     /// 0xA0 section 1 field 6: its movement modifiers, per conveyance kind.
     pub movement: Vec<MountMovement>,
     /// 0xD4 fields 0 and 1: its tags (a hull's `galleon` or `clipper`).
@@ -766,6 +770,7 @@ impl ItemDef {
             accessories: Vec::new(),
             conveyance_kinds: Vec::new(),
             delve_usable: false,
+            delve_unlocks: None,
             movement: Vec::new(),
             tags: Vec::new(),
             use_effects: Vec::new(),
@@ -900,6 +905,7 @@ pub fn item_def(path: &str, prefab: &[u8]) -> Option<ItemDef> {
         delve_usable: component(&entity, ITEM_CORE_COMPONENT, |o| int(o, 4))
             .flatten()
             .is_some_and(|usable| usable != 0),
+        delve_unlocks: second(DELVE_UNLOCK_COMPONENT).and_then(|unlock| int(&unlock, 0)),
         movement: conveyance
             .as_ref()
             .map(|conveyance| {

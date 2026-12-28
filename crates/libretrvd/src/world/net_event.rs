@@ -1742,6 +1742,10 @@ pub(crate) const GRANT: &str = "Grant";
 pub(crate) const COIN_COMPONENT_ID: u32 = (COIN_COMPONENT / 2) as u32;
 /// The unlocker component's index, 310, half its id ([`UNLOCKER_COMPONENT`]).
 pub(crate) const UNLOCKER_COMPONENT_ID: u32 = (UNLOCKER_COMPONENT / 2) as u32;
+/// The index of the component of an item that makes a ride delve usable, 0x806.
+pub(crate) const DELVE_UNLOCK_COMPONENT_ID: u32 = 1027;
+/// The Yes of such an item's question, `()` on that component (its No is a `Cancel`).
+pub(crate) const ADD_TO_DELVE_USABLE: &str = "AddToDelveUsable";
 
 /// The client events `crate::world::actions` answers, relays or takes without an answer.
 pub const ACTION_EVENTS: [&str; 20] = [

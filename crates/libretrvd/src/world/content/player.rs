@@ -84,6 +84,8 @@ pub struct PlayerProfile {
     /// (riding, gliding, building; `crate::world::actions`): while any is set its weapon is off
     /// its model.
     pub weapon_hidden: i64,
+    /// The rides its player made delve usable, by item path (0x84 field 4).
+    pub delve_rides: BTreeSet<String>,
     /// The model of the fishing pole in its hand while it fishes, "" for none: a part at the
     /// rig's `AP_pole` (`libretrv_world::fishing`; `FUN_1406d36c0`). Its weapon is off its
     /// model then, as `weapon_hidden` holds [`super::POLE_HIDES_WEAPON`].
@@ -443,6 +445,7 @@ impl PlayerProfile {
             recent: RecentLists::default(),
             heads: BTreeMap::new(),
             weapon_hidden: 0,
+            delve_rides: BTreeSet::new(),
             pole: String::new(),
             costumes: BTreeMap::new(),
             secondary: BTreeMap::new(),
@@ -879,6 +882,13 @@ impl PlayerProfile {
         self
     }
 
+    /// This profile with the rides its player made delve usable.
+    #[must_use]
+    pub fn with_delve_rides(mut self, rides: BTreeSet<String>) -> Self {
+        self.delve_rides = rides;
+        self
+    }
+
     /// This profile with its weapon's hide bits (see [`PlayerProfile::weapon_hidden`]).
     #[must_use]
     pub fn with_weapon_hidden(mut self, hidden: i64) -> Self {
@@ -1033,6 +1043,7 @@ impl fmt::Debug for PlayerProfile {
                 &self.styles.values().map(BTreeMap::len).sum::<usize>(),
             )
             .field("weapon_hidden", &self.weapon_hidden)
+            .field("delve_rides", &self.delve_rides.len())
             .field("pole", &self.pole)
             .field("costumes", &self.costumes.len())
             .field(

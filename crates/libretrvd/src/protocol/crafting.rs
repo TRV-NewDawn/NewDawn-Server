@@ -226,6 +226,23 @@ pub fn recipe_learnt(own: u64, container: u32, item: i64) -> RawMessage {
     )
 }
 
+/// `OnConsumed ()` of `item`, a delve unlock in `container` used up ([`item_rpc_reply`]): the
+/// client plays the item's effect and sound.
+#[must_use]
+pub fn delve_unlock_consumed(own: u64, container: u32, item: i64) -> RawMessage {
+    let component = net_event::DELVE_UNLOCK_COMPONENT_ID.into();
+    item_rpc_reply(own, container, item, net_event::ON_CONSUMED, component, &[])
+}
+
+/// `OnBlocked (why)` of `item`, a delve unlock in `container`: 0 where its player wears nothing
+/// in the item's slot, else the client's general line.
+#[must_use]
+pub fn delve_unlock_blocked(own: u64, container: u32, item: i64, why: u64) -> RawMessage {
+    let component = net_event::DELVE_UNLOCK_COMPONENT_ID.into();
+    let why = [Param::Uint(why)];
+    item_rpc_reply(own, container, item, net_event::ON_BLOCKED, component, &why)
+}
+
 /// `OnConsumed (i64 own)` on the dragon soul component of `item`, a soul in `container` used up by
 /// the player's own entity `own` ([`item_rpc_reply`]). The client plays the soul's sound and
 /// particle on `own` and shows "Ascended {0} {1} Dragon Souls" (`FUN_14024a150`, `FUN_140249e00`).

@@ -1113,6 +1113,13 @@ async fn net_event(
     if let Some(grant) = item_grant(&event) {
         return grant_event(player, conn, entry, grant).await;
     }
+    let delve_unlock = net_event::DELVE_UNLOCK_COMPONENT_ID;
+    if let Some((item, _)) = item_rpc(&event, net_event::ADD_TO_DELVE_USABLE, delve_unlock) {
+        return delve_unlock_event(player, conn, entry, item).await;
+    }
+    if item_rpc(&event, net_event::CANCEL, delve_unlock).is_some() {
+        return Ok(());
+    }
     match event.event_name.as_str() {
         net_event::MOVEMENT_UPDATE => movement(player, conn, entry, &event, &name).await,
         counter if TRADE_COUNTERS.iter().any(|(event, _)| *event == counter) => {
@@ -3180,6 +3187,32 @@ async fn use_answer_event(player: &Player<'_>, entry: &Entry, (item, yes): (i64,
     if let Err(gone) = answered.await {
         debug!(%gone, "the world host is gone; a consumable's answer dropped");
     }
+}
+
+/// The Yes of a delve unlock `item` ([`net_event::ADD_TO_DELVE_USABLE`]), done by the world host
+/// ([`host::WorldHost::make_delve_usable`]) once the frame of the client's tooltip is over. The
+/// player's equipment, sent again, names the ride.
+async fn delve_unlock_event(
+    player: &Player<'_>,
+    conn: &mut Conn,
+    entry: &Entry,
+    item: i64,
+) -> Result<(), ConnError> {
+    if !entry.joined {
+        trace!("a delve unlock before the player entered its world; ignored");
+        return Ok(());
+    }
+    tokio::time::sleep(super::EQUIP_ANSWER_DELAY).await;
+    let (session, placeable) = (player.session, entry.placeable);
+    let body = player.instance.host.call_world(move |store, world| {
+        let made = world.make_delve_usable(store, session, item);
+        made.then(|| world.equipment(store, session, placeable))
+    });
+    if let Ok(Some(Some(body))) = body.await {
+        conn.send_packed(&[equipment_update(player.entity.0, body)])
+            .await?;
+    }
+    Ok(())
 }
 
 /// A terraformer's pick or its countdown's end ([`terraformer_rpc`]), done by the world host

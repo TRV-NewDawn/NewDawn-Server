@@ -28,6 +28,9 @@ const BOMB: &str = "item/delve/bomb";
 /// The Blooming Delevant, a delve-usable mount (its 0x68 f4).
 const DELEVANT: &str = "collections/mount/mammoth_geode_red";
 
+/// The install's item that makes the worn mount delve usable.
+const MOUNT_UNLOCK: &str = "item/consumable/delveusable/delve_usable_mount";
+
 /// The install's Depth Charge and the prefabs its throw reaches, read from their files: its 0x72
 /// bullet, and the explosion that bullet's 0x146 spawns on its contact. `None` without
 /// `TRV_INSTALL` (printed).
@@ -92,7 +95,13 @@ fn content(bomb: Option<&(AbilityUse, Vec<Prefab>)>) -> Arc<libretrv_world::Worl
         delve_usable: true,
         ..ItemDef::new(DELEVANT)
     };
-    content.items = ItemCatalog::from_items(vec![mount, delevant, blue]).into();
+    let unlock = ItemDef {
+        category: "Items".into(),
+        stackable: true,
+        delve_unlocks: Some(12),
+        ..ItemDef::new(MOUNT_UNLOCK)
+    };
+    content.items = ItemCatalog::from_items(vec![mount, delevant, blue, unlock]).into();
     if let Some((bomb, prefabs)) = bomb {
         let prefabs = content
             .prefabs
@@ -549,11 +558,55 @@ fn delve_mount_rides_privately() {
         crate::world::host::delves::rules::data(),
         &f.host.registry.content().items,
     );
-    let passed = |mode, on_bar: &[(&str, usize)]| rules.passed(mode, on_bar, items);
+    let passed =
+        |mode, on_bar: &[(&str, usize)]| rules.passed(mode, on_bar, items, &BTreeSet::new());
     assert_eq!(passed(DelveKind::Private, &[(DELEVANT, 12)]), 1);
     assert_eq!(passed(DelveKind::Challenge, &[(DELEVANT, 12)]), 1);
     assert_eq!(passed(DelveKind::Public, &[(DELEVANT, 12)]), 0);
     assert_eq!(passed(DelveKind::Private, &[(MOUNT, 12)]), 0);
+
+    // Alice's own mount made delve usable: one unlock used up, and her bar lets it through. A
+    // second use on the same mount is refused, and takes nothing.
+    let unlocks = [libretrv_world::ItemStack::new(MOUNT_UNLOCK, 2)];
+    f.host
+        .grant_items(
+            &mut f.store,
+            Actor::server(),
+            "inventory.grant",
+            alice,
+            &unlocks,
+            "test",
+        )
+        .unwrap();
+    drain(&mut to_alice);
+    let session = SessionId(1);
+    let left = |f: &Fixture| {
+        let inventory = f.host.registry.inventory(session).unwrap();
+        inventory.count_of(MOUNT_UNLOCK)
+    };
+    let (kind, item) = {
+        let inventory = f.host.registry.inventory(session).unwrap();
+        let mut held = [ContainerKind::Adventure, ContainerKind::Build].into_iter();
+        let found = held.find_map(|kind| {
+            let mut slots = inventory.container(kind)?.slots().flatten();
+            let slot = slots.find(|slot| slot.item.prefab == MOUNT_UNLOCK)?;
+            Some((kind, slot.item.id.0.cast_signed()))
+        });
+        found.unwrap()
+    };
+    let before = f.host.equipment(&mut f.store, session, None).unwrap();
+    assert!(f.host.make_delve_usable(&mut f.store, session, item));
+    assert_eq!(left(&f), 1);
+    assert_eq!(bars(&drain(&mut to_alice), PASSED), 1);
+    let after = f.host.equipment(&mut f.store, session, None).unwrap();
+    assert!(after.len() > before.len() + made_up.len());
+    assert!(!f.host.make_delve_usable(&mut f.store, session, item));
+    assert_eq!(left(&f), 1);
+    let blocked = protocol::delve_unlock_blocked(41, kind.index(), item, 1);
+    assert!(drain(&mut to_alice).contains(&blocked));
+    let key = crate::world::host::delves::rules::RIDES_KEY;
+    let kept = f.store.profile().extra(alice, key).unwrap();
+    assert_eq!(kept, Some(serde_json::json!([made_up])));
 }
 
 #[test]

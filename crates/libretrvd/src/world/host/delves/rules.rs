@@ -1,12 +1,13 @@
 //! A delve's world rules on the world host (data/delves/rules.yaml).
 
-use std::sync::LazyLock;
+use std::collections::BTreeSet;
+use std::sync::{Arc, LazyLock};
 
 use libretrv_content::tables::ItemCatalog;
-use libretrv_store::{Store, WorldId};
+use libretrv_store::{ItemRow, Store, WorldId};
 use libretrv_world::abilities::AbilityInput;
 use libretrv_world::delves::Refusal;
-use libretrv_world::{DelveKind, SessionId};
+use libretrv_world::{DelveKind, EntityId, GrantError, SessionId};
 use serde::Deserialize;
 use tracing::debug;
 
@@ -14,6 +15,9 @@ use super::super::{Delivery, WorldHost};
 use crate::protocol;
 use crate::world::actions;
 use crate::world::build::{self, BuildRequest};
+
+/// The profile key of the rides an account made delve usable, item paths.
+pub(in crate::world::host) const RIDES_KEY: &str = "delve_rides";
 
 /// data/delves/rules.yaml, built into the binary.
 const RULES_YAML: &str = include_str!("../../../../../../data/delves/rules.yaml");
@@ -41,23 +45,30 @@ impl RulesData {
 
     /// The conveyance kinds a player of a `mode` delve rides whatever the bar, a bit each. That is
     /// the bar slot's kind of each ride of `items` on its bar (`on_bar`: prefab and slot type)
-    /// that is delve usable, in a delve of [`RulesData::usable_in`]. None elsewhere.
+    /// that is delve usable, or that its player `made` so, in a delve of [`RulesData::usable_in`]. None elsewhere.
     pub(in crate::world::host) fn passed(
         &self,
         mode: DelveKind,
         on_bar: &[(&str, usize)],
         items: &ItemCatalog,
+        made: &BTreeSet<String>,
     ) -> u8 {
         if !self.usable_in.contains(&mode) {
             return 0;
         }
-        let usable = |path: &str| items.get(path).is_some_and(|item| item.delve_usable);
+        let usable = |path: &str| usable(items, made, path);
         (on_bar.iter())
             .filter(|(path, _)| usable(path))
             .filter_map(|(_, slot)| protocol::conveyance_kind(i64::try_from(*slot).ok()?))
             .filter_map(|kind| u32::try_from(kind).ok())
             .fold(0, |passed, kind| passed | 1 << kind)
     }
+}
+
+/// Whether the ride `path` is delve usable, or its player `made` it so (`FUN_1407f5cd0`).
+fn usable(items: &ItemCatalog, made: &BTreeSet<String>, path: &str) -> bool {
+    items.get(path).is_some_and(|item| item.delve_usable)
+        || made.iter().any(|ride| ride.eq_ignore_ascii_case(path))
 }
 
 /// A conveyance kind, as the exe's enum names and numbers it.
@@ -98,7 +109,8 @@ impl WorldHost {
         let mode = delve.order().mode;
         let items = &self.registry.content().items;
         let passed = self.player_profile(store, session).map_or(0, |profile| {
-            data().passed(mode, &self.entry.players().chosen_on_bar(&profile), items)
+            let on_bar = self.entry.players().chosen_on_bar(&profile);
+            data().passed(mode, &on_bar, items, &profile.delve_rides)
         });
         barred & !passed
     }
@@ -155,6 +167,74 @@ impl WorldHost {
         member.inbox.bar_rides(barred);
         let bar = protocol::no_ride_update(member.entity.0, member.inbox.barred_rides());
         self.deliver_frame(session, vec![bar], Delivery::Reliable);
+    }
+
+    /// `AddToDelveUsable ()` of `item`, held by `session`'s player: the ride it wears in the item's
+    /// slot is delve usable from now on, and one of the item is used up. Whether it was; else its
+    /// client hears `OnBlocked`, 0 where nothing is worn there (`FUN_140605140`).
+    pub(crate) fn make_delve_usable(
+        &mut self,
+        store: &mut Store,
+        session: SessionId,
+        item: i64,
+    ) -> bool {
+        let content = Arc::clone(self.registry.content());
+        let held = u64::try_from(item)
+            .ok()
+            .and_then(|id| self.registry.inventory(session)?.usable(EntityId(id)))
+            .map(|(kind, at, slot)| (kind, at, slot.item.prefab.clone()));
+        let Some((kind, at, prefab)) = held else {
+            return false;
+        };
+        let Some(slot) = (content.items.get(&prefab)).and_then(|def| def.delve_unlocks) else {
+            return false;
+        };
+        let Some(profile) = self.player_profile(store, session) else {
+            return false;
+        };
+        let Some(member) = self.members.get(&session) else {
+            return false;
+        };
+        let (account, own) = (member.account, member.entity.0);
+        let on_bar = self.entry.players().chosen_on_bar(&profile);
+        let worn = (on_bar.iter())
+            .find(|(_, on)| i64::try_from(*on) == Ok(slot))
+            .map(|(path, _)| (*path).to_owned());
+        let mut rides = profile.delve_rides.clone();
+        let refused = match &worn {
+            None => Some(0),
+            Some(path) => usable(&content.items, &rides, path).then_some(1),
+        };
+        if let Some(why) = refused {
+            let answer = protocol::delve_unlock_blocked(own, kind.index(), item, why);
+            self.deliver_frame(session, vec![answer], Delivery::Reliable);
+            return false;
+        }
+        rides.extend(worn);
+        let kept = serde_json::json!(rides);
+        let starter = self.entry.starter_items();
+        let commit = |store: &mut Store, filled: &[ItemRow], emptied: &[(u32, u32)]| {
+            (store.profile())
+                .set_extras_with_items(account, &[(RIDES_KEY, &kept)], (filled, emptied))
+                .map_err(|error| GrantError::World(error.into()))
+        };
+        let taken =
+            (self.registry).take_items_with(store, account, (kind, at, 1), &starter, commit);
+        let change = match taken {
+            Ok((change, ())) => change,
+            Err(error) => {
+                debug!(session = %session, %error, "a delve unlock not taken");
+                return false;
+            }
+        };
+        if let Some(member) = self.members.get_mut(&session) {
+            member.delve_rides = rides;
+        }
+        let answer = protocol::delve_unlock_consumed(own, kind.index(), item);
+        self.deliver_frame(session, vec![answer], Delivery::Reliable);
+        self.route(change.events, None);
+        self.delve_rides_rechosen(store, session);
+        true
     }
 
     /// Whether `input` of `session`'s player is the begin of a conveyance its own bar in a delve's
