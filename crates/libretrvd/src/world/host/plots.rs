@@ -331,7 +331,8 @@ impl WorldHost {
                 }
                 if let Some(plot) = plot_of(plot).filter(|plot| holds(plot)) {
                     let free = info(&plot, PlotState::Free, None);
-                    frame.push(protocol::plot_update(&free, None));
+                    frame.extend(protocol::leaving(plot.id.0));
+                    frame.push(protocol::plot_update(&free, self.plot_sign(to, &plot.spec)));
                 }
             }
             _ => {}

@@ -677,13 +677,12 @@ async fn plot_holder_sees_claim() {
     // From 24 blocks away, the claim moves the cornerstone: the watcher sees the first plot free,
     // then the second's claim, whose 0x96 takes the first plot out and puts the second in.
     owner.world.send(&claim(owner.entity, plots[1], 3)).await;
-    let freed = loop {
-        let message = watcher.world.next().await;
-        if message.type_id == wire::WorldEntityUpdate::TYPE_ID && update(&message).0 == plots[0] {
-            break message;
-        }
-    };
-    let run = update(&freed).1;
+    let component = protocol::PLOT_COMPONENT;
+    let run = update_where(&mut watcher.world, plots[0], component, |_| true).await;
+    let leaving = UpdateView::parse(&run).unwrap();
+    let leaving = leaving.component(component).unwrap();
+    assert_eq!(leaving.get(1, 1), Some(Val::Int(4)), "leaving");
+    let run = update_where(&mut watcher.world, plots[0], component, |_| true).await;
     let freed = UpdateView::parse(&run).unwrap();
     let cornerstone = freed.component(protocol::PLOT_COMPONENT).unwrap();
     assert_eq!(cornerstone.get(1, 1), Some(Val::Int(0)), "free");

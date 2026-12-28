@@ -51,6 +51,9 @@ impl PlotInfo<'_> {
     }
 }
 
+/// `KCornerstoneState` of a plot its cornerstone leaves.
+const LEAVING: i64 = 4;
+
 /// `KCornerstoneState`: 0 free, 2 under construction, 1 ready.
 fn state_number(state: PlotState) -> i64 {
     match state {
@@ -145,6 +148,21 @@ pub fn ready_lights(plot: u64) -> Vec<RawMessage> {
     let params = [flag(true), Param::Int(0)];
     vec![
         plot_event(plot, net_event::UPDATE_LIGHTING, &params),
+        lighting_enabled(plot, true),
+    ]
+}
+
+/// The plot `plot` before it turns free: its light on and `KCornerstoneState` 4, then its light on
+/// again (a move seen from beside the old plot).
+#[must_use]
+pub fn leaving(plot: u64) -> Vec<RawMessage> {
+    let mut cornerstone = Delta::new(PLOT_COMPONENT).expect(IN_SCHEMA);
+    cornerstone.set(1, Val::Int(LEAVING)).expect(IN_SCHEMA);
+    let mut run = UpdateBuilder::new();
+    run.push_delta(&cornerstone);
+    vec![
+        lighting_enabled(plot, true),
+        entity_update(plot, &[run.bytes()]),
         lighting_enabled(plot, true),
     ]
 }

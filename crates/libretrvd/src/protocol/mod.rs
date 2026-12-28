@@ -86,7 +86,7 @@ pub(crate) use claims::{
 pub use claims::{CLAIMS_COMPONENT, claim_element, seen_answer};
 pub use cornerstones::{
     CORNERSTONES_COMPONENT, DEFAULT_SLOT_NAME, PLOT_COMPONENT, PLOT_PREFAB, PlotInfo,
-    SIGN_COMPONENT, claim_effects, plot_spawn, ready_lights,
+    SIGN_COMPONENT, claim_effects, leaving, plot_spawn, ready_lights,
 };
 pub(crate) use cornerstones::{
     HeldCornerstones, SlotAnswer, chunk_lit, cornerstones_body, lighting_enabled, owner_damage,
