@@ -4603,6 +4603,7 @@ impl WorldHost {
             Ok(false) => {}
             Err(error) => trace!(session = %session, %error, "loaded, but in no world"),
         }
+        self.tutorial_left(session);
         self.world_entered(session);
         self.tell_stores(session);
         self.tell_givers(session);

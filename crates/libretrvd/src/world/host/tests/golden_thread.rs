@@ -292,6 +292,34 @@ fn hub_arrival_ends_tutorial() {
     );
 }
 
+/// A player who comes to the hub with the tutorial's steps unmet, by H or the game menu, has
+/// finished it: the steps skipped count done and Qubesly 01's is held.
+#[test]
+fn leaving_early_ends_tutorial() {
+    use crate::world::host::golden_thread::tutorial_pending;
+    use libretrv_world::golden_thread::ThreadStart;
+    let (mut f, alice) = new_player();
+    let style = "golden_thread_adventureworld_apply_style";
+    let book = Arc::clone(&f.host.registry().content().activities);
+    let mut record = libretrv_world::adventures::Adventurer::default();
+    let thread = ("golden_thread", "golden_thread");
+    record.give_thread(&book, thread, ThreadStart::At(style), 1, &|_| 0);
+    let record = serde_json::to_value(&record).unwrap();
+    let extras = [(crate::world::host::adventures::ADVENTURES_KEY, &record)];
+    f.store.profile().set_extras(alice, &extras).unwrap();
+    assert!(tutorial_pending(&mut f.store, alice));
+
+    let (mut to_alice, _) = f.join(1, alice, 41);
+    f.host.follow_adventures(&mut f.store);
+    drain(&mut to_alice);
+    let ledger = f.host.members.get(&SessionId(1)).unwrap();
+    let ledger = ledger.quests.as_ref().unwrap().record();
+    assert!(ledger.reached(style));
+    assert_eq!(ledger.tracked, QUBESLY_STEP);
+    f.host.leave(&mut f.store, SessionId(1));
+    assert!(!tutorial_pending(&mut f.store, alice));
+}
+
 /// Each state of a whole 0x23A's f6: its id and its base f1, 0 when left out.
 fn base_f1(body: &[u8]) -> Vec<(String, i64)> {
     let doc = binfab::parse_sections(body);

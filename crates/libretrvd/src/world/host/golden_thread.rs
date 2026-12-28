@@ -9,7 +9,7 @@ use libretrv_codec::RawMessage;
 use serde::Deserialize;
 
 use libretrv_content::tables::{Objective, ObjectiveChange, profession};
-use libretrv_store::{AccountId, Actor, Store};
+use libretrv_store::{AccountId, Actor, Store, WorldKind};
 use libretrv_world::adventures::{Adventurer, Event};
 use libretrv_world::golden_thread::{ThreadData, ThreadStart};
 use libretrv_world::{EntityId, SessionId};
@@ -461,6 +461,34 @@ impl WorldHost {
             place: identity.place.as_deref(),
         };
         self.adventure_event(session, &entered);
+    }
+
+    /// `session`'s player came to the hub with its tutorial pending: the steps before the hub's
+    /// count done, so that its arrival ends the tutorial however it left.
+    pub(super) fn tutorial_left(&mut self, session: SessionId) {
+        let world = self.registry.world_of(session);
+        let world = world.and_then(|world| self.registry.instance(world));
+        if world.is_none_or(|world| world.kind() != WorldKind::Hub) {
+            return;
+        }
+        let data = ThreadData::builtin();
+        let thread = data.tracked.as_str();
+        let left = self.quest_record(session).is_some_and(|record| {
+            record.has_thread(thread)
+                && !record.reached(&data.tutorial_done)
+                && record.get(&data.tutorial_done).is_none()
+        });
+        if !left {
+            return;
+        }
+        let book = Arc::clone(&self.registry.content().activities);
+        let standing = self.standing(session);
+        let now = self.registry.wall_ms(Instant::now());
+        self.quest_edit(session, |record| {
+            let start = ThreadStart::At(&data.tutorial_done);
+            record.give_thread(&book, (thread, thread), start, now, &|o| standing.of(o));
+        });
+        info!(session = %session, "a player left the tutorial early");
     }
 
     /// The highest level of `session`'s player's classes; 0 out of a world.
