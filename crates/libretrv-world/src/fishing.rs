@@ -52,8 +52,10 @@ pub struct FishingData {
     nibble: Nibble,
     /// The pole every player owns (until Saltwater Sam's store is served).
     pub starter_pole: String,
-    /// How long a cast may go without a lure before it is reset, in seconds.
+    /// How long after its throw a cast without a lure is reset, in seconds.
     pub cast_most_s: f32,
+    /// How long a cast may be aimed before it is reset, in seconds.
+    pub aim_most_s: f32,
     /// How long after a reel with no end its catch lands, in seconds.
     pub reel_end_s: f32,
     /// How far across (x and z) from its cast spot a fisher's reported position may go.
@@ -175,6 +177,7 @@ struct FishingFile {
     pools: BTreeMap<String, serde_norway::Value>,
     starter_pole: String,
     cast_most_s: f32,
+    aim_most_s: f32,
     reel_end_s: f32,
     move_cancel: f32,
     daily: Daily,
@@ -240,6 +243,7 @@ impl FishingData {
         let odds: Vec<f32> = odds.collect();
         let times = [
             file.cast_most_s,
+            file.aim_most_s,
             file.reel_end_s,
             file.move_cancel,
             file.nibble.every_s,
@@ -291,6 +295,7 @@ impl FishingData {
             nibble: file.nibble,
             starter_pole: file.starter_pole,
             cast_most_s: file.cast_most_s,
+            aim_most_s: file.aim_most_s,
             reel_end_s: file.reel_end_s,
             move_cancel: file.move_cancel,
             bite: file.bite,
@@ -884,6 +889,8 @@ pub struct Cast {
     /// Where the fisher stood at the begin.
     spot: [f32; 3],
     began: Instant,
+    /// When its key came up, which throws it.
+    released: Option<Instant>,
     /// The pole's projectile, once born.
     pub projectile: Option<EntityId>,
     /// The pole's explosion, once born.
@@ -983,9 +990,18 @@ impl Instance {
             // True in any state but 1, false in state 0; false in state 1.
             (FishInput::Casting(_), _) => events.extend(mismatch(self)),
             (FishInput::Aim(aim), Some(CastState::Casting)) => {
+                self.release_cast(session, now);
                 events.extend(self.throw_cast(session, aim, now));
             }
-            (FishInput::Aim(_), _) | (FishInput::End { .. }, None | Some(CastState::Casting)) => {}
+            (FishInput::End { counter }, Some(CastState::Casting)) => {
+                if self
+                    .cast_of(session)
+                    .is_some_and(|cast| cast.counter == counter)
+                {
+                    self.release_cast(session, now);
+                }
+            }
+            (FishInput::Aim(_), _) | (FishInput::End { .. }, None) => {}
             (FishInput::End { counter }, Some(_))
                 if self
                     .cast_of(session)
@@ -1024,6 +1040,7 @@ impl Instance {
         let data = Arc::clone(self.content());
         let data = data.data.fishing();
         let casting = Duration::from_secs_f32(data.cast_most_s);
+        let aiming = Duration::from_secs_f32(data.aim_most_s);
         let reeling = Duration::from_secs_f32(data.reel_end_s);
         let ending: Vec<(SessionId, Ended)> = (self.sim.players.iter())
             .filter_map(|(&session, player)| {
@@ -1043,7 +1060,10 @@ impl Instance {
                     Ended::Server
                 } else {
                     let timed_out = match cast.state {
-                        CastState::Casting => now >= cast.began + casting,
+                        CastState::Casting => match cast.released {
+                            Some(at) => now >= at + casting,
+                            None => now >= cast.began + aiming,
+                        },
                         CastState::Fishing => cast.window.is_none_or(|(_, end)| now > end),
                         CastState::Reeling => cast.reeled_at.is_none_or(|at| now >= at + reeling),
                     };
@@ -1137,6 +1157,7 @@ impl Instance {
             counter,
             spot: player.position.to_array(),
             began: now,
+            released: None,
             projectile: None,
             explosion: None,
             bobber: None,
@@ -1150,6 +1171,13 @@ impl Instance {
         });
         debug!(%session, "a cast began");
         self.tell_state(session, CastState::Casting as i64)
+    }
+
+    /// The key of `session`'s cast came up at `now`: its lure is due from here on.
+    fn release_cast(&mut self, session: SessionId, now: Instant) {
+        if let Some(cast) = self.cast_mut(session) {
+            cast.released.get_or_insert(now);
+        }
     }
 
     /// The projectile of `session`'s cast thrown along `aim` at `now`, once (`FUN_1406d54f0`,

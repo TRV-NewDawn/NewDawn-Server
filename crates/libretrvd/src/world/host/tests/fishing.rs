@@ -535,6 +535,31 @@ fn sounds(messages: &[RawMessage]) -> Vec<i64> {
     messages.iter().filter_map(sound).collect()
 }
 
+/// A key held for longer than a cast may fly still throws when it comes up; one that never does
+/// is reset in the end.
+#[test]
+fn a_long_aim_still_throws() {
+    let mut p = Pond::new();
+    for held in [60.0, 121.0] {
+        p.begin(1);
+        p.pole_rpc(net_event::SET_CLIENT_CASTING, Param::Uint(1));
+        p.think_for(held);
+        let aim = Param::Vec3f([1.0, -1.0, 0.0]);
+        p.pole_rpc(net_event::SET_AIM_DIRECTION, aim);
+        p.end(1);
+        p.think_for(2.0);
+        let mine = drain(&mut p.to_alice);
+        let reset = names(&mine).contains(&"CancelFishing".to_owned());
+        let floats = lures(&mine).len();
+        assert_eq!(
+            (floats, reset),
+            if held < 120.0 { (1, false) } else { (0, true) }
+        );
+        p.f.host.registry.stop_fishing(SessionId(1));
+        drain(&mut p.to_alice);
+    }
+}
+
 /// A reel in the bite window lands a catch. The reel's begin, `SetClientCasting (false)` and its
 /// end bring Bob states 3 and then 0 with the pole gone. The bobber goes after that update. Alice
 /// gets the water fish as loot and then `SpawnedLoot` of its rarity, with no `CancelFishing`.

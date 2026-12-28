@@ -69,7 +69,8 @@ pools:     # a pool's family, the first word of its file name a key here, and th
   mix: []
   src: "the pools' names (Coral & Elementals, Frogs & Anglers, Slugs & Squids, Shark (Rare)); inferred that the fish's pool_<species> tags are what a pool holds"
 starter_pole: collections/fishing/basic_pole   # owned by default until Saltwater Sam's store is served
-cast_most_s: 5.0        # a cast whose projectile has not made a lure by then is reset (the arc lands well inside 2 s)
+cast_most_s: 5.0        # a cast whose projectile has not made a lure so long after its throw is reset (the arc lands well inside 2 s)
+aim_most_s: 120.0       # a cast whose key never comes up is reset (chosen here; the original lets one aim for as long as one likes)
 reel_end_s: 2.5         # the catch lands this long after a reel whose end never comes; the client's own end comes 0.94-0.98 s after its begin, so 2.5 leaves room for a tick and the link's jitter
 move_cancel: 0.05       # a backstop at the client's own scale: a fisher whose reported position is this far across (x and z: a boat bobs) from its cast spot stops fishing (the client cancels at any velocity)
 daily:     # the Daily Bonus's bonus fish: on these weekdays (Monday 0), and every day of a Bonus Week, each catch of a fish goes to this splitter's procs too
