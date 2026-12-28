@@ -217,13 +217,15 @@ const CLASS_GEAR: [i64; 6] = [
 ];
 /// The slot type of a chosen block (Placeable).
 pub const PLACEABLE_SLOT_TYPE: usize = 9;
+/// The recall to the hub.
+const RECALL: &str = "ability_homeworld";
 /// The abilities every player has besides its class's, as on the official bar. Their slot
 /// types: dodge 20, jump 40, block tool 10, homeworld 16, reviver 21, friend finder 25.
 pub const GENERIC_ABILITIES: [&str; 6] = [
     "ability_dodge",
     "abilities/jump/multi",
     "ability_delete_block",
-    "ability_homeworld",
+    RECALL,
     "ability_reviver",
     "ability_friend_finder",
 ];
@@ -3632,6 +3634,14 @@ fn slot(
     if locked {
         overrides.push((ITEM_CORE, item_lock(true)?));
     }
+    // The recall is open to everyone, in the tutorial too, whose steps come before the one its
+    // prefab asks for ([`RECALL_OBJECTIVE`]).
+    if item.path == RECALL {
+        overrides.push((
+            tables::INTERACTION_REQUIREMENT_COMPONENT,
+            super::entry::no_requirements(),
+        ));
+    }
     if item.slot_type == Some(EMBLEM_SLOT_TYPES[1]) {
         let mut equip = Body::new(0x82)?;
         equip.set(0, Val::Int(EMBLEM_SLOT_TYPES[1] as i64))?;
@@ -5152,6 +5162,33 @@ mod tests {
         assert_eq!(base.len(), STAT_COUNT);
         assert_eq!(base[MAX_HEALTH], Value::Fixed32(1000.0f32.to_bits()));
         assert_eq!(base[11], Value::Fixed32(1.0f32.to_bits()));
+    }
+
+    #[test]
+    fn recall_asks_for_nothing() {
+        let overrides = |path: &str| {
+            let item = Equippable {
+                path: path.to_owned(),
+                slot_type: Some(16),
+            };
+            let Val::Obj(held) = slot(&item, 7, (false, None), None, None).unwrap() else {
+                panic!("a slot");
+            };
+            match held.get(0, 0) {
+                Some(Val::Prefab { overrides, .. }) => overrides.clone(),
+                other => panic!("a prefab pointer: {other:?}"),
+            }
+        };
+        let wire = tables::INTERACTION_REQUIREMENT_COMPONENT;
+        let recall = overrides(RECALL);
+        let (_, open) = recall.iter().find(|(of, _)| *of == wire).unwrap();
+        let view = libretrv_entity::ComponentView::parse(wire, open).unwrap();
+        assert!(matches!(view.field(0), Some(Val::List(asked)) if asked.is_empty()));
+        assert!(
+            overrides("ability_reviver")
+                .iter()
+                .all(|(of, _)| *of != wire)
+        );
     }
 
     #[test]
