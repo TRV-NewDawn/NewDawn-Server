@@ -100,6 +100,7 @@ mod entities;
 mod error;
 mod events;
 pub mod explored;
+pub mod far;
 pub mod finder;
 pub mod fishing;
 pub mod flask;

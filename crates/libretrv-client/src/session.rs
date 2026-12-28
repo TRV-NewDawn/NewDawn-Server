@@ -519,6 +519,16 @@ impl Session {
         self.send_queued().await
     }
 
+    /// Asks for the outline of the land out to `blocks`, 0 for no more of it. The real client has no
+    /// such request ([`choices::FAR_REQUEST`]).
+    pub async fn ask_far_land(&mut self, blocks: i32) -> Result<(), ClientError> {
+        if self.failed {
+            return Err(ClientError::Ended);
+        }
+        self.machine.queue_far_request(blocks, Instant::now())?;
+        self.send_queued().await
+    }
+
     /// Tells the server the player changed its draw distance to `blocks`
     /// (`WORLD_CHANNEL_JOIN2`, [`choices::draw_distance`]), as the real client does on every change
     /// of the setting; map streaming follows it.

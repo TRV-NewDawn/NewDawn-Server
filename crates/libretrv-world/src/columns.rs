@@ -6,6 +6,7 @@ use std::borrow::Cow;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::hash::BuildHasherDefault;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::sync::{Arc, Condvar, Mutex, OnceLock, PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
@@ -18,6 +19,7 @@ use crate::block::{Block, BlockCatalog, BlockId};
 use crate::block_kinds::{self, CellClass};
 use crate::delves::ground::DelveGround;
 use crate::error::WorldError;
+use crate::far::{self, Outlines};
 use crate::geode::ground::CaveGround;
 use crate::geom::{BlockPos, Position};
 use crate::ground_pool::{GroundPool, Need};
@@ -988,6 +990,20 @@ impl ColumnData {
                 fixed[i * 4 + 3],
             ])
         }))
+    }
+
+    /// The colour of chunk `k`'s paths as its varint gives it: red, green and blue, the highest byte first, then a byte
+    /// of 0. 0 past the column.
+    pub(crate) fn chunk_colour(&self, k: usize) -> u32 {
+        let bytes = self
+            .shell
+            .chunks
+            .get(k)
+            .map(|chunk| &chunk.fixed[CHUNK_COLOUR..CHUNK_COLOUR + 5]);
+        let bits = bytes.into_iter().flatten().enumerate();
+        bits.fold(0, |colour, (i, byte)| {
+            colour | u32::from(byte & 0x7F) << (7 * i)
+        })
     }
 
     /// Field 4: the column's owner, an entity id.
@@ -2653,6 +2669,8 @@ struct Inner {
     warming: Mutex<Warming>,
     /// Told each time a column leaves [`Warming::making`].
     settled: Condvar,
+    /// Its columns' outlines ([`crate::far`]).
+    outlines: Mutex<Outlines>,
     /// The deflate level of the columns it encodes ([`ColumnTerrain::set_deflate_level`]).
     level: OnceLock<u32>,
     /// The hidden corner of the world that stands on it, which is open air
@@ -2855,6 +2873,7 @@ impl ColumnTerrain {
             shades: Mutex::default(),
             pool: OnceLock::new(),
             warming: Mutex::new(Warming::default()),
+            outlines: Mutex::default(),
             settled: Condvar::new(),
             level: OnceLock::new(),
             corner: OnceLock::new(),
@@ -3340,6 +3359,69 @@ impl ColumnTerrain {
         }
     }
 
+    /// Has the pool make the outline ([`crate::far`]) of the column at `origin`, the cells `edits` built in it, when it
+    /// has nothing else to do; made here without a pool. One made with these edits stays.
+    pub(crate) fn make_outline(&self, origin: [i32; 2], edits: Vec<(u32, Cell)>) {
+        let hash = far::hash_of(&edits);
+        {
+            let mut outlines = self.outlines();
+            let made = outlines.made.get(&origin);
+            if made.is_some_and(|(of, _)| *of == hash) || !outlines.making.insert(origin) {
+                return;
+            }
+        }
+        let terrain = Arc::downgrade(&self.inner);
+        let make = move || {
+            let Some(inner) = terrain.upgrade() else {
+                return;
+            };
+            let terrain = ColumnTerrain { inner };
+            let made = catch_unwind(AssertUnwindSafe(|| {
+                let column = terrain.column_data(origin)?.ok()?;
+                Some(far::outline(origin, &column, &edits))
+            }));
+            let outline = made.ok().flatten().unwrap_or_else(|| {
+                tracing::warn!(?origin, "a column's outline could not be made");
+                Vec::new()
+            });
+            terrain.outlines().keep(origin, hash, outline.into());
+        };
+        match self.inner.pool.get() {
+            Some(pool) => pool.queue(Need::Idle, make),
+            None => make(),
+        }
+    }
+
+    /// Whether the outline of one of `origins` is still being made.
+    pub(crate) fn makes_outline(&self, origins: &[[i32; 2]]) -> bool {
+        let outlines = self.outlines();
+        origins
+            .iter()
+            .any(|origin| outlines.making.contains(origin))
+    }
+
+    /// The outline of the column at `origin`, once made; empty when it could not be.
+    pub(crate) fn outline(&self, origin: [i32; 2]) -> Option<Arc<[u8]>> {
+        let outlines = self.outlines();
+        outlines.made.get(&origin).map(|(_, made)| Arc::clone(made))
+    }
+
+    /// Whether the column at `origin` is land under the sky, not a run's rooms or a cave.
+    pub(crate) fn is_land(&self, origin: [i32; 2]) -> bool {
+        let Source::Cells(set) = &self.inner.source else {
+            return false;
+        };
+        matches!(
+            self.inner.spot(set, origin),
+            Spot::Column(_) | Spot::Generated(_) | Spot::Adventure(_)
+        )
+    }
+
+    fn outlines(&self) -> std::sync::MutexGuard<'_, Outlines> {
+        let outlines = self.inner.outlines.lock();
+        outlines.unwrap_or_else(PoisonError::into_inner)
+    }
+
     /// Whether ground threads make its generated columns ([`ColumnTerrain::attach_pool`]).
     pub(crate) fn is_pooled(&self) -> bool {
         self.inner.pool.get().is_some()
@@ -3439,6 +3521,7 @@ impl ColumnTerrain {
         let classes = self.inner.classes.write();
         *classes.unwrap_or_else(PoisonError::into_inner) = KeptClasses::default();
         *self.shades() = KeptShades::default();
+        self.outlines().made = HashMap::new();
         if let Some(ground) = self.set().and_then(ColumnSet::adventure_ground) {
             ground.shed();
         }

@@ -638,7 +638,7 @@ impl ColumnViews {
 /// The origin of the column `offset` columns from the column at `here`, when it lies within
 /// `extent`: a column wholly outside the world's bounds or of another space than `here` stays
 /// unsent.
-fn origin_in(here: [i32; 2], offset: [i32; 2], extent: Extent<'_>) -> Option<[i32; 2]> {
+pub(crate) fn origin_in(here: [i32; 2], offset: [i32; 2], extent: Extent<'_>) -> Option<[i32; 2]> {
     let along = |at: i32, by: i32| {
         by.checked_mul(COLUMN_EDGE)
             .and_then(|by| at.checked_add(by))

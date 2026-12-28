@@ -758,3 +758,118 @@ async fn the_archive_hub_serves_its_kit() {
     assert_eq!(services, data.services.len());
     drop(session);
 }
+
+/// Stands at the spawn for `steps` movements; returns the far land and the origins of the map columns that came.
+async fn stand(
+    walker: &mut libretrv_client::Session,
+    steps: usize,
+) -> (Vec<Vec<u8>>, HashSet<(i32, i32)>) {
+    let (mut far, mut near) = (Vec::new(), HashSet::new());
+    for _ in 0..steps {
+        let step = Movement {
+            position: Vec3::new(63.5, 41.0, 64.5),
+            velocity: Vec3::new(0.0, 0.0, 0.0),
+        };
+        walker.send_movement(&step).await.unwrap();
+        let deadline = tokio::time::Instant::now() + Duration::from_millis(100);
+        for event in drain_until(walker, deadline).await {
+            match event {
+                Event::FarLand { world, outlines } => {
+                    let data = walker.world_data().unwrap();
+                    let id = data.field(0).and_then(|field| field.value.as_int());
+                    assert_eq!(Some(i128::from(world)), id, "the id of WORLD_DATA");
+                    far.push(outlines);
+                }
+                Event::MapColumn { x, z, .. } => _ = near.insert((x, z)),
+                _ => {}
+            }
+        }
+    }
+    (far, near)
+}
+
+type Outline = ((i32, i32), Vec<[u8; 2]>);
+
+/// The origin and the samples of each outline in `bytes`.
+fn outlines(mut bytes: &[u8]) -> Vec<Outline> {
+    let mut out = Vec::new();
+    while !bytes.is_empty() {
+        let int = |at: usize| i32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+        let kinds = usize::from(bytes[13]);
+        let samples = 14 + 6 * kinds;
+        let end = samples + if kinds == 0 { 0 } else { 32 };
+        let pairs = bytes[samples..end].chunks(2).map(|at| [at[0], at[1]]);
+        out.push(((int(0), int(4)), pairs.collect()));
+        bytes = &bytes[end..];
+    }
+    out
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn far_land_goes_to_who_asks() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("entry.jsonl");
+    write_shared_entry(&path, &ENTRY, GROUND);
+    let harness = Harness::start_with(Options {
+        content: Some(support::entry::built(&path)),
+        map_stream: Some(MapStreamSettings { radius: 32 }),
+        map_beyond: Some(MapBeyond::Captured),
+        ..Options::default()
+    })
+    .await;
+    let switch = async |on| {
+        let params = serde_json::json!({"on": on, "features": ["far_land"]});
+        let request = serde_json::json!({"method": "feature.set", "params": params});
+        let request: Request = serde_json::from_value(request).unwrap();
+        harness.admin().await.call(&request).await.unwrap();
+    };
+    let glyph = 900_000_000_000_411;
+    harness.allow_and_skip(glyph, "Farsighted").await;
+    let mut walker = login(&harness, glyph).await;
+    let (none, mut near) = stand(&mut walker, 15).await;
+    assert!(none.is_empty(), "nobody asked");
+
+    switch(false).await;
+    walker.ask_far_land(192).await.unwrap();
+    assert!(stand(&mut walker, 10).await.0.is_empty(), "switched off");
+
+    switch(true).await;
+    walker.ask_far_land(192).await.unwrap();
+    // 441 columns in batches of 32, one in 200 ms.
+    let (far, more) = stand(&mut walker, 60).await;
+    near.extend(more);
+    near.extend(ENTRY);
+    assert!(far.len() >= 12, "{} batches", far.len());
+    let far: Vec<_> = far.iter().flat_map(|batch| outlines(batch)).collect();
+    let origins: HashSet<(i32, i32)> = far.iter().map(|&(origin, _)| origin).collect();
+    assert_eq!(origins.len(), far.len(), "none twice");
+    assert!(origins.is_disjoint(&near), "none the player holds");
+    let all = stream_offsets(192).into_iter();
+    let all: HashSet<(i32, i32)> = all.map(|[x, z]| (48 + 16 * x, 64 + 16 * z)).collect();
+    assert!(
+        all.iter()
+            .all(|at| origins.contains(at) || near.contains(at))
+    );
+    let square = |&(x, z): &(i32, i32)| ((x - 48) / 16).pow(2) + ((z - 64) / 16).pow(2);
+    assert!(origins.iter().all(|at| square(at) <= 144), "none past 192");
+    assert!(
+        square(&far[0].0) < square(&far[far.len() - 1].0),
+        "near first"
+    );
+    let ground = u8::try_from(GROUND).unwrap();
+    assert!(
+        far.iter()
+            .all(|(_, samples)| *samples == vec![[ground, 0]; 16])
+    );
+
+    walker.ask_far_land(1024).await.unwrap();
+    assert!(!stand(&mut walker, 10).await.0.is_empty());
+    walker.ask_far_land(0).await.unwrap();
+    stand(&mut walker, 3).await;
+    assert!(stand(&mut walker, 10).await.0.is_empty(), "ended");
+    walker.ask_far_land(192).await.unwrap();
+    let (again, _) = stand(&mut walker, 10).await;
+    let first = outlines(&again[0])[0].0;
+    assert!(square(&first) <= 9, "from the nearest again");
+    walker.close().await;
+}

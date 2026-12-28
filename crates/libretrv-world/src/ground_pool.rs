@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, VecDeque};
 use std::ops::Bound;
 use std::panic::{AssertUnwindSafe, catch_unwind};
-use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError, Weak};
 use std::thread;
 
 use libretrv_content::share::{cpu_threads, share_out_over};
@@ -30,6 +30,8 @@ pub enum Need {
         /// Its place.
         rank: u64,
     },
+    /// Whenever no other job waits, and one at a time.
+    Idle,
 }
 
 /// The ground threads. Cheap to share as `Arc<GroundPool>`.
@@ -49,6 +51,9 @@ struct Queue {
     now: VecDeque<Job>,
     /// Per world, its jobs by rank, then by arrival.
     ahead: BTreeMap<usize, BTreeMap<(u64, u64), Job>>,
+    idle: VecDeque<Job>,
+    /// Whether a job of `idle` runs.
+    idling: bool,
     /// The world whose job ran last.
     turn: Option<usize>,
     arrivals: u64,
@@ -65,6 +70,7 @@ impl Queue {
                 let jobs = self.ahead.entry(world).or_default();
                 jobs.insert((rank, self.arrivals), job);
             }
+            Need::Idle => self.idle.push_back(job),
         }
         self.len += 1;
     }
@@ -76,9 +82,24 @@ impl Queue {
         Some(job)
     }
 
-    /// The next job: one needed now, else the first of the next world after the last served.
+    /// The next job: one needed now, else the first of the next world after the last served, else
+    /// an idle one.
     fn pop(&mut self) -> Option<Job> {
-        let job = self.now.pop_front().or_else(|| {
+        let job = self
+            .now
+            .pop_front()
+            .or_else(|| self.pop_ahead())
+            .or_else(|| {
+                let job = (!self.idling).then(|| self.idle.pop_front()).flatten()?;
+                self.idling = true;
+                Some(job)
+            })?;
+        self.len -= 1;
+        Some(job)
+    }
+
+    fn pop_ahead(&mut self) -> Option<Job> {
+        {
             let after = self.turn.map_or(Bound::Unbounded, Bound::Excluded);
             let next = (self.ahead.range((after, Bound::Unbounded)).next())
                 .or_else(|| self.ahead.iter().next())
@@ -90,9 +111,7 @@ impl Queue {
             }
             self.turn = Some(next);
             Some(job)
-        })?;
-        self.len -= 1;
-        Some(job)
+        }
     }
 }
 
@@ -136,7 +155,17 @@ impl GroundPool {
 
     /// Queues `job`, needed as `need` says.
     pub fn queue(&self, need: Need, job: impl FnOnce() + Send + 'static) {
-        self.shared.lock().push(need, Box::new(job));
+        let job: Job = match need {
+            Need::Idle => {
+                let idling = Idling(Arc::downgrade(&self.shared));
+                Box::new(move || {
+                    let _idling = idling;
+                    job();
+                })
+            }
+            Need::Now | Need::Ahead { .. } => Box::new(job),
+        };
+        self.shared.lock().push(need, job);
         self.shared.more.notify_one();
     }
 
@@ -161,6 +190,18 @@ impl GroundPool {
     /// How many threads it has.
     pub fn threads(&self) -> usize {
         self.threads
+    }
+}
+
+/// Lets the next idle job run when one ends, panic or not.
+struct Idling(Weak<Shared>);
+
+impl Drop for Idling {
+    fn drop(&mut self) {
+        if let Some(shared) = self.0.upgrade() {
+            shared.lock().idling = false;
+            shared.more.notify_one();
+        }
     }
 }
 
@@ -228,17 +269,41 @@ mod tests {
             Box::new(move || order.lock().unwrap().push(name))
         };
         let ahead = |world, rank| Need::Ahead { world, rank };
+        queue.push(Need::Idle, job("idle"));
         queue.push(ahead(1, 5), job("a far"));
         queue.push(ahead(1, 0), job("a near"));
         queue.push(ahead(2, 3), job("b"));
         queue.push(Need::Now, job("entry"));
         queue.push(ahead(1, 1), job("a next"));
-        assert_eq!(queue.len, 5);
+        assert_eq!(queue.len, 6);
         while let Some(job) = queue.pop() {
             job();
         }
         let order = order.lock().unwrap().clone();
-        assert_eq!(order, ["entry", "a near", "b", "a next", "a far"]);
+        assert_eq!(order, ["entry", "a near", "b", "a next", "a far", "idle"]);
         assert_eq!(queue.len, 0);
+        // The first still runs.
+        queue.push(Need::Idle, job("another"));
+        assert!(queue.pop().is_none());
+    }
+
+    #[test]
+    fn idle_jobs_run_one_after_another() {
+        let pool = GroundPool::new(3).unwrap();
+        let (tx, rx) = std::sync::mpsc::channel();
+        let running = Arc::new(std::sync::atomic::AtomicUsize::new(0));
+        for _ in 0..20 {
+            let (tx, running) = (tx.clone(), Arc::clone(&running));
+            pool.queue(Need::Idle, move || {
+                use std::sync::atomic::Ordering::SeqCst;
+                let others = running.fetch_add(1, SeqCst);
+                thread::sleep(std::time::Duration::from_millis(1));
+                running.fetch_sub(1, SeqCst);
+                tx.send(others).unwrap();
+                assert!(others > 0, "a panic lets the next run");
+            });
+        }
+        drop(tx);
+        assert_eq!(rx.iter().collect::<Vec<_>>(), [0; 20]);
     }
 }

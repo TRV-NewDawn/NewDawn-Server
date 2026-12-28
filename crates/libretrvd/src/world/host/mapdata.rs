@@ -44,6 +44,9 @@ pub(crate) struct MapStream {
 /// them ([`WorldHost::send_burst`]). Past it the stream sends the rest at its pace.
 pub(crate) const BURST_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
+/// How long after one batch of far land the next may go.
+const FAR_PERIOD: std::time::Duration = std::time::Duration::from_millis(200);
+
 /// A teleport's columns still to go at once ([`WorldHost::send_burst`]).
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Burst {
@@ -417,6 +420,44 @@ impl WorldHost {
         waiting.sort_unstable();
         for session in waiting {
             self.send_streamed(session);
+        }
+    }
+
+    /// The client of `entity`'s player asks for the outline of the land out to `blocks`, 0 for no more of it
+    /// ([`libretrv_world::far`]).
+    pub(crate) fn far_asked(&mut self, entity: EntityId, blocks: u32) {
+        let session = self.by_entity.get(&entity);
+        if let Some(member) = session.and_then(|session| self.members.get_mut(session)) {
+            member.far.see(blocks);
+        }
+    }
+
+    /// At a think, the far land due to each player who asked for it, once no map column waits for it.
+    pub(super) fn send_far(&mut self) {
+        let now = Instant::now();
+        let mut sessions: Vec<SessionId> = (self.members.iter())
+            .filter(|(_, member)| member.far.is_asked() && now >= member.far_next)
+            .map(|(&session, _)| session)
+            .collect();
+        sessions.sort_unstable();
+        for session in sessions {
+            if self.map_budget(session) == 0 || self.registry.stream_waits(session) {
+                continue;
+            }
+            let world = self.registry.world_of(session);
+            let Some((member, world)) = self.members.get_mut(&session).zip(world) else {
+                continue;
+            };
+            if now.saturating_duration_since(member.joined) < self.stream_pacing.hold {
+                continue;
+            }
+            member.far_next = now + FAR_PERIOD;
+            let outlines = self.registry.far_due(session, &mut member.far);
+            if let Some(map) = member.map.as_mut().filter(|_| !outlines.is_empty()) {
+                let message = protocol::far_land(protocol::wire_world_id(world.0), &outlines);
+                let pushed = map.send(vec![(message, Delivery::Reliable)]);
+                member.note(super::MAP_DATA, pushed);
+            }
         }
     }
 

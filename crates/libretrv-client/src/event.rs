@@ -119,6 +119,14 @@ pub enum Event {
         /// Field 1, 0 when left out.
         z: i32,
     },
+    /// The outlines of some columns past the draw distance ([`crate::Session::ask_far_land`]).
+    FarLand {
+        /// The world's id.
+        world: i64,
+        /// The outlines, one after the other.
+        #[serde(skip)]
+        outlines: Vec<u8>,
+    },
     /// `MAPDATA_BLOCK_CHANGE`: cells of one 16^3 chunk changed.
     BlockChanged {
         /// The chunk's minimum corner, in blocks (fields 0 to 2).

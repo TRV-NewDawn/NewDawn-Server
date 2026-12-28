@@ -587,6 +587,17 @@ impl Machine {
         Ok(())
     }
 
+    /// Queues a request for the far land out to `blocks` (in game only).
+    pub(crate) fn queue_far_request(
+        &mut self,
+        blocks: i32,
+        now: Instant,
+    ) -> Result<(), ClientError> {
+        self.in_game_entity("far land is asked for in game only")?;
+        self.send(Outgoing::FarRequest, choices::far_request(blocks), now);
+        Ok(())
+    }
+
     /// Queues `message`, an `AUTH_SESSION_DATA` (an atlas join), on the AS connection (in game
     /// only).
     pub(crate) fn queue_session_data(
@@ -1025,6 +1036,17 @@ impl Machine {
                 }
             }
             self.other(Conn::MapData, raw, len);
+        } else if id == choices::FAR_LAND {
+            if self.in_game() {
+                let value = |num| raw.field(num).map(|field| &field.value);
+                let world = value(0).and_then(|value| value.as_int()).unwrap_or(0);
+                self.push_event(Event::FarLand {
+                    world: i64::try_from(world).unwrap_or(0),
+                    outlines: (value(1).and_then(|value| value.as_bytes()))
+                        .map(|bytes| bytes.to_vec())
+                        .unwrap_or_default(),
+                });
+            }
         } else if id == msgs::MapdataPing::TYPE_ID {
             let answered = self.keepalive == KeepalivePolicy::Ping;
             if answered {

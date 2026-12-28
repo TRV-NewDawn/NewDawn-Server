@@ -17,6 +17,7 @@ mod daily_bonus;
 pub mod delves;
 mod entities;
 mod events;
+mod far;
 pub mod garden;
 mod invasions;
 mod inventory;
@@ -153,6 +154,7 @@ pub(crate) use events::{active_interactable, aim_direction, dash_aim, dash_leap}
 pub(crate) use events::{correct, glide_off, jump_landed, start_client_special};
 pub(crate) use events::{favorites_update, swap_favorite_failed};
 pub(crate) use events::{fishing_area_tag, fishing_nibble};
+pub use far::{FAR_LAND, FAR_REQUEST, far_land, far_request};
 pub(crate) use invasions::{
     HUB_INVASION, INVASION_COMPONENT, SHADOW_INVASION, STANDARD_INVASION, explosion_spawn,
     invasion_body, will_spawn_invader,

@@ -144,6 +144,9 @@ pub(super) async fn serve(
     // player moves ([`super::host::map_outbox`]). Only the first map-data login of a world login
     // gets it.
     let mut inbox = grant.map_inbox;
+    let entity = EntityId(grant.entity);
+    // How far the client asked to see, and what its world was told.
+    let mut far = (0, 0);
     let fell_behind = inbox.as_ref().map(|inbox| inbox.fell_behind().clone());
     loop {
         let step = tokio::select! {
@@ -173,7 +176,11 @@ pub(super) async fn serve(
                     Ok(())
                 }
             },
-            _ = ping.tick() => conn.send(&pings.next()).await,
+            _ = ping.tick() => {
+                // Again and again: the player may not have joined yet, and an admin may switch the feature.
+                tell_far(shared, instance, entity, &mut far);
+                conn.send(&pings.next()).await
+            }
             received = conn.recv() => match received {
                 Ok(message) => {
                     if message.type_id == wire::MapdataPing::TYPE_ID {
@@ -185,6 +192,11 @@ pub(super) async fn serve(
                                 tally.record("map_rtt_ms", ns / 1_000_000);
                             }
                         }
+                    } else if message.type_id == protocol::FAR_REQUEST
+                        && let Some(blocks) = protocol::far_request(&message)
+                    {
+                        far.0 = blocks;
+                        tell_far(shared, instance, entity, &mut far);
                     } else {
                         // The client sends nothing else here except `WORLD_XC_RESPONSE`, and
                         // trvd never asks for one.
@@ -202,6 +214,27 @@ pub(super) async fn serve(
         }
     }
     conn.log_unparsed();
+}
+
+/// Tells the world of `entity`'s player how far its client sees, `asked` while the feature is on and else 0, as long as
+/// that is or was not 0.
+fn tell_far(
+    shared: &Shared,
+    instance: &Instance,
+    entity: EntityId,
+    (asked, told): &mut (u32, u32),
+) {
+    let blocks = match *asked {
+        0 => 0,
+        _ if !shared.feature_on(libretrv_admin::Feature::FarLand) => 0,
+        asked => asked,
+    };
+    if blocks != 0 || *told != 0 {
+        *told = blocks;
+        _ = instance
+            .host
+            .post_world(move |_, host| host.far_asked(entity, blocks));
+    }
 }
 
 /// The next frame of the map-data outbox; never, without one.

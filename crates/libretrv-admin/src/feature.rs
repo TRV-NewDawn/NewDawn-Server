@@ -224,6 +224,9 @@ features! {
     /// The sign-up in the launcher.
     LauncherSignUp, "launcher_sign_up", "Sign-up in the launcher",
         "Players make their account in the launcher. It cannot show the human check, so the mailed code and the limits for each address stand alone.", [Need::Site];
+    /// The outline of the land past the draw distance.
+    FarLand, "far_land", "Far land",
+        "Players whose game asks for it see the outline of the land up to 1024 blocks away.", [];
 }
 
 impl Feature {
@@ -300,6 +303,7 @@ impl Feature {
             | Self::DiscordBot
             | Self::NetworkAccounts
             | Self::LauncherSignUp
+            | Self::FarLand
             | Self::DiscordConnect => &[],
         }
     }

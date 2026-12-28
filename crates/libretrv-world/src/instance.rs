@@ -43,6 +43,7 @@ use crate::error::{CornerstoneRejection, EditRejection, RejectReason, WorldError
 use crate::events::{
     BlockChange, EntityId, EntityIds, Outgoing, PlayerView, SessionId, WorldEvent,
 };
+use crate::far::FarView;
 use crate::garden::{self, GardenEntry};
 use crate::geom::{BlockPos, ChunkGeometry, ChunkPos, Position, Rotation};
 use crate::guard::{self, BlockPermit, EditCause, EditTarget, PlotPermit, Protection, Rules};
@@ -57,7 +58,7 @@ use crate::progress::Progress;
 use crate::provisional;
 use crate::registry::{MobsSpawned, ToolHits};
 use crate::stats::StatSheet;
-use crate::stream::{ColumnViews, Extent, Heading, MAX_STREAM_RADIUS, StreamSettings};
+use crate::stream::{ColumnViews, Extent, Heading, MAX_STREAM_RADIUS, StreamSettings, origin_in};
 use crate::terrain::TerrainGenerator;
 use crate::wear::BlockTool;
 
@@ -3321,6 +3322,33 @@ impl Instance {
     /// ([`crate::Registry::stream_waits`]).
     pub(crate) fn stream_waits(&self, session: SessionId) -> bool {
         self.keeps_views() && self.views.waits(session)
+    }
+
+    /// The outlines of far land due to the player of `session` ([`crate::Registry::far_due`]).
+    pub(crate) fn far_due(&self, session: SessionId, view: &mut FarView) -> Vec<Arc<[u8]>> {
+        let (Some(terrain), Some(player)) =
+            (self.generator.columns(), self.sim.players.get(&session))
+        else {
+            return Vec::new();
+        };
+        let Some(block) = self.stream_centre(player, player.position).block() else {
+            return Vec::new();
+        };
+        if !self.keeps_views() {
+            return Vec::new();
+        }
+        let extent = Extent {
+            bounds: &self.config.bounds,
+            corner: self.sim.corner,
+        };
+        let wanted = |here, offset| {
+            origin_in(here, offset, extent)
+                .filter(|&origin| terrain.is_land(origin) && !self.views.holds(session, origin))
+        };
+        let here = column_origin(block.x, block.z);
+        view.due(terrain, here, wanted, |origin| {
+            self.baked_cells(origin, true)
+        })
     }
 
     /// [`WorldEvent::ColumnsDue`] of `origins` for the player of `session`, in the variant in

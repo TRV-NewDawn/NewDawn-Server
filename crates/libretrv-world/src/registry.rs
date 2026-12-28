@@ -4210,6 +4210,14 @@ impl Registry {
             .is_ok_and(|(_, instance)| instance.stream_waits(session))
     }
 
+    /// The outlines of far land that go to the player of `session` next, at most a batch, `view` what it was sent
+    /// ([`crate::far`]); none while the ground threads still make them.
+    pub fn far_due(&self, session: SessionId, view: &mut crate::far::FarView) -> Vec<Arc<[u8]>> {
+        self.located(session)
+            .map(|(_, instance)| instance.far_due(session, view))
+            .unwrap_or_default()
+    }
+
     // spawned mobs (crate::mobs)
 
     /// Spawns `count` mobs of `seed`'s kind at `now` beside the player of `session` (trvd: an

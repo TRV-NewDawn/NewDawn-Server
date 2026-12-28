@@ -113,6 +113,8 @@ pub enum Outgoing {
     NetEvent,
     /// `WORLD_COLUMN_REQUEST`.
     ColumnRequest,
+    /// [`FAR_REQUEST`], which the real client does not know.
+    FarRequest,
 }
 
 /// How each outgoing message is framed.
@@ -133,7 +135,8 @@ pub const fn framing(out: Outgoing) -> SendFraming {
         | Outgoing::DrawDistance
         | Outgoing::WorldReady
         | Outgoing::NetEvent
-        | Outgoing::ColumnRequest => SendFraming::Plain,
+        | Outgoing::ColumnRequest
+        | Outgoing::FarRequest => SendFraming::Plain,
     }
 }
 
@@ -151,7 +154,7 @@ pub const fn connection(out: Outgoing) -> Conn {
         | Outgoing::SessionData
         | Outgoing::AuthPing
         | Outgoing::Logout => Conn::As,
-        Outgoing::PostLoginAck | Outgoing::MapDataPingEcho => Conn::MapData,
+        Outgoing::PostLoginAck | Outgoing::MapDataPingEcho | Outgoing::FarRequest => Conn::MapData,
         Outgoing::WorldHandshake
         | Outgoing::WorldHandshakeDone
         | Outgoing::WorldLogin
@@ -613,6 +616,20 @@ pub fn draw_distance(blocks: i32) -> RawMessage {
         unknown_fields: Vec::new(),
     }
     .to_raw()
+}
+
+/// trvd's own request for the outline of the land past the draw distance, on the map-data connection.
+pub const FAR_REQUEST: u32 = 0x0FA1_FF01;
+/// Its answer, the outlines of some columns.
+pub const FAR_LAND: u32 = 0x0FA1_FF02;
+
+/// `FAR_REQUEST {0: 1, 1: blocks}`; 0 ends it.
+#[must_use]
+pub fn far_request(blocks: i32) -> RawMessage {
+    RawMessage {
+        type_id: FAR_REQUEST,
+        fields: vec![RawField::int(0, 1), RawField::int(1, blocks.into())],
+    }
 }
 
 /// `WORLD_READY`, empty, at most once per world connection.

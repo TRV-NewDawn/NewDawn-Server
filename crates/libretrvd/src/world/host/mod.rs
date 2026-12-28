@@ -1058,6 +1058,9 @@ struct Member {
     joined: Instant,
     /// When map streaming last sent columns ([`StreamPacing::period`]).
     streamed_at: Option<Instant>,
+    /// The far land its client asked for, and when more may go ([`WorldHost::send_far`]).
+    far: libretrv_world::far::FarView,
+    far_next: Instant,
     /// A teleport's columns still to be sent at once, as the ground pool makes them
     /// ([`WorldHost::send_burst`]).
     burst: Option<mapdata::Burst>,
@@ -2542,6 +2545,8 @@ impl WorldHost {
                 map: join.map.map(Lane::new),
                 joined: Instant::now(),
                 streamed_at: None,
+                far: libretrv_world::far::FarView::default(),
+                far_next: Instant::now(),
                 burst: None,
                 trip: None,
                 embedded: join.embedded,
@@ -5620,6 +5625,7 @@ impl WorldHost {
         self.send_terraform_areas(now);
         self.follow_club_gardens();
         self.stream_waiting();
+        self.send_far();
         let routed = Instant::now();
         for member in self.members.values_mut() {
             let pushed = member.world.flush();
