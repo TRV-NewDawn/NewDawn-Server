@@ -518,6 +518,12 @@ test_libretrv_import() {
 	check "copied content is private (0600 files, 0700 folders)" \
 		test "$(stat -c %a "$srv/content/entry" "$srv/content/entry/new.world-shared.jsonl" "$srv")" == $'700\n600\n700'
 	check "nothing of the unpacked zip is left behind" test -z "$(find "$srv" -maxdepth 1 -name '.import.*')"
+	mkdir -p "$src/launcher/Game/.libretrv"
+	: >"$src/launcher/Game/Trove_x64.exe"
+	printf '{"build":"STABLE-103-475-A-340518","files":[]}' >"$src/launcher/Game/.libretrv/list.json"
+	expect_rc 0 "libretrv import takes a game that the launcher installed" \
+		"$REPO/libretrv" --data "$T/lsrv2" import "$src/launcher"
+	expect_out 'install .*build STABLE-103-475-A-340518' "its build comes from the launcher's list"
 	state1=$(cat "$srv/libretrv.state")
 	expect_rc 0 "libretrv import runs again" \
 		"$REPO/libretrv" --data "$srv" import "$src/steam/Trove" "$c" "$src/dungeons" "$src/lairs" "$src/props" "$src/archive.zip"

@@ -164,7 +164,15 @@ count_files() { find "$1" "${@:2}" -type f -printf '.' 2>/dev/null | wc -c; }
 # import
 
 # What a folder holds, checked before looking inside it.
-is_install() { [[ -f $1/manifest.txt && -f $1/Trove_x64.exe ]]; }
+# A game the launcher fetched has its list in place of Glyph's manifest.
+is_install() { [[ -f $1/Trove_x64.exe && ( -f $1/manifest.txt || -f $1/.libretrv/list.json ) ]]; }
+install_build() {
+	if [[ -f $1/manifest.txt ]]; then
+		sed -n '/^version /{s///p;q}' "$1/manifest.txt"
+	else
+		head -c 200 -- "$1/.libretrv/list.json" | sed -n '1s/^{"build":"\([^"]*\)".*/\1/p'
+	fi
+}
 is_archive() { [[ -d $1/lair && -d $1/shrine ]]; }
 is_props() { [[ -f $1/props.jsonl ]]; }
 is_dungeons() { [[ -n $(find "$1" -mindepth 2 -maxdepth 2 -type f -name '*.dungeon' -print -quit 2>/dev/null) ]]; }
@@ -235,7 +243,7 @@ scan_dir() {
 		return
 	fi
 	if is_install "$d"; then
-		cand install "$(sed -n '/^version /{s///p;q}' "$d/manifest.txt")" "$d"
+		cand install "$(install_build "$d")" "$d"
 		return
 	fi
 	if [[ -d $d/Games/Trove/Live ]] && is_install "$d/Games/Trove/Live"; then
@@ -288,7 +296,7 @@ unpack() {
 describe() {
 	local slot=$1 p=$2 line
 	case $slot in
-	install) printf 'build %s' "$(sed -n '/^version /{s///p;q}' "$p/manifest.txt")" ;;
+	install) printf 'build %s' "$(install_build "$p")" ;;
 	dungeon_archive) printf '%s lair and %s shrine blueprints' "$(count_files "$p/lair" -name '*.blueprint')" "$(count_files "$p/shrine" -name '*.blueprint')" ;;
 	dungeons) printf '%s dungeon kits' "$(find "$p" -mindepth 2 -maxdepth 2 -type f -name '*.dungeon' -printf '.' | wc -c)" ;;
 	lairs) printf '%s lairs' "$(find "$p" "${lair_names[@]}" -type f -printf '.' | wc -c)" ;;

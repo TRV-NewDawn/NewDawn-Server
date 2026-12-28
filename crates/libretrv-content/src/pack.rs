@@ -9,7 +9,7 @@ use std::sync::{Mutex, PoisonError};
 
 use crate::archive::{Entry, INDEX_FILE_NAME, Install};
 use crate::error::Error;
-use crate::fingerprint::{EXE_FILE_NAME, MANIFEST_FILE_NAME};
+use crate::fingerprint::{EXE_FILE_NAME, MANIFEST_FILE_NAME, install_version};
 use crate::inflate::deflate_unfinished;
 use crate::varint::write_uleb;
 
@@ -167,9 +167,18 @@ pub fn write(
         stats.dirs += 1;
     }
     fs::create_dir_all(out).map_err(Error::io(out))?;
-    for name in [MANIFEST_FILE_NAME, EXE_FILE_NAME] {
-        let (from, to) = (install.root().join(name), out.join(name));
+    let (from, to) = (install.root().join(EXE_FILE_NAME), out.join(EXE_FILE_NAME));
+    stats.root_bytes += fs::copy(&from, &to).map_err(Error::io(&from))?;
+    let (from, to) = (
+        install.root().join(MANIFEST_FILE_NAME),
+        out.join(MANIFEST_FILE_NAME),
+    );
+    if from.exists() {
         stats.root_bytes += fs::copy(&from, &to).map_err(Error::io(&from))?;
+    } else {
+        let line = format!("version {}\n", install_version(install.root())?);
+        fs::write(&to, &line).map_err(Error::io(&to))?;
+        stats.root_bytes += line.len() as u64;
     }
     Ok(stats)
 }

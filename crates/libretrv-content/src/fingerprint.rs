@@ -17,24 +17,28 @@ pub const MANIFEST_FILE_NAME: &str = "manifest.txt";
 /// File name of the 64-bit client executable in the install root.
 pub const EXE_FILE_NAME: &str = "Trove_x64.exe";
 
+/// The launcher's list of the build it installed, in the install root. A game it fetched has no
+/// [`MANIFEST_FILE_NAME`].
+pub const LAUNCHER_LIST: &str = ".libretrv/list.json";
+
 /// Longest first line accepted from `manifest.txt` (the real one is 31 bytes).
 const MAX_VERSION_LINE: u64 = 4096;
 
 /// Which client build an install holds.
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct BuildFingerprint {
-    /// Version from the first line of `manifest.txt`, e.g. `STABLE-103-455-A-339046`.
+    /// The install's version ([`install_version`]), e.g. `STABLE-103-455-A-339046`.
     pub manifest_version: String,
     /// sha256 of `Trove_x64.exe`.
     pub exe_sha256: Sha256Digest,
 }
 
 impl BuildFingerprint {
-    /// Reads `manifest.txt` (first line only) and hashes `Trove_x64.exe` under the install root.
+    /// Reads the version ([`install_version`]) and hashes `Trove_x64.exe` under the install root.
     pub fn from_install(root: impl AsRef<Path>) -> Result<Self, Error> {
         let root = root.as_ref();
         Ok(Self {
-            manifest_version: read_manifest_version(&root.join(MANIFEST_FILE_NAME))?,
+            manifest_version: install_version(root)?,
             exe_sha256: sha256_file(&root.join(EXE_FILE_NAME))?,
         })
     }
@@ -80,6 +84,24 @@ pub fn read_manifest_version(path: &Path) -> Result<String, Error> {
         .ok_or_else(|| Error::Manifest {
             path: path.to_path_buf(),
         })
+}
+
+/// The version of the install in `root`, from `manifest.txt`, or without one from the launcher's
+/// list ([`LAUNCHER_LIST`]).
+pub fn install_version(root: &Path) -> Result<String, Error> {
+    let manifest = root.join(MANIFEST_FILE_NAME);
+    let path = root.join(LAUNCHER_LIST);
+    if manifest.exists() || !path.exists() {
+        return read_manifest_version(&manifest);
+    }
+    let text = std::fs::read_to_string(&path).map_err(Error::io(&path))?;
+    let build = text
+        .split_once("\"build\":\"")
+        .and_then(|(_, rest)| rest.split('"').next());
+    build
+        .and_then(parse_manifest_version)
+        .map(str::to_owned)
+        .ok_or(Error::Manifest { path })
 }
 
 /// Streams a file through sha256.
@@ -205,5 +227,24 @@ mod tests {
             BuildFingerprint::from_install(dir.path()),
             Err(Error::Manifest { .. })
         ));
+    }
+
+    #[test]
+    fn launcher_install_has_a_version() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let list = dir.path().join(LAUNCHER_LIST);
+        std::fs::create_dir(list.parent().unwrap()).expect("folder");
+        std::fs::write(&list, r#"{"build":"STABLE-9-8-A-7","files":[]}"#).expect("write");
+        assert_eq!(install_version(dir.path()).unwrap(), "STABLE-9-8-A-7");
+        std::fs::write(
+            dir.path().join(MANIFEST_FILE_NAME),
+            "version STABLE-1-2-A-3\n",
+        )
+        .unwrap();
+        assert_eq!(install_version(dir.path()).unwrap(), "STABLE-1-2-A-3");
+        std::fs::remove_file(dir.path().join(MANIFEST_FILE_NAME)).unwrap();
+        std::fs::write(&list, "{}").expect("write");
+        let refused = install_version(dir.path());
+        assert!(matches!(refused, Err(Error::Manifest { .. })));
     }
 }

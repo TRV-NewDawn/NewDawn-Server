@@ -558,11 +558,7 @@ async fn manifest_moved(shared: &Shared) -> bool {
     let (Some((config, _)), Some(build)) = (&state.applied, &state.build) else {
         return false;
     };
-    let manifest = config
-        .install
-        .path
-        .join(libretrv_content::fingerprint::MANIFEST_FILE_NAME);
-    libretrv_content::fingerprint::read_manifest_version(&manifest)
+    libretrv_content::fingerprint::install_version(&config.install.path)
         .is_ok_and(|version| version != build.manifest)
 }
 
