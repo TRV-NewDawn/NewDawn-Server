@@ -3457,10 +3457,12 @@ fn class_progress(profile: &PlayerProfile) -> Result<Body, BuildError> {
 /// The entity's own fields (type 0x00): an empty base section, then the player's section. It holds
 /// the name (field 2) and the social id (field 3, an int64 the client compares with friend lists,
 /// party members and owner ids). The loot-all rarity is field 28, an enum, when not the default 0
-/// (`SetMinLootAllRarity` writes it, `FUN_1408d0b30`). The privilege level is field 4, when not 0:
-/// an admin's `account.privilege`, 400 or more is staff. The Patron level is field 26, owner only,
-/// when not 0 (`FUN_1403112b0`). The name colours held and preferred are fields 25 and 29, when not
-/// at their defaults (`protocol::write_held_colours`). Every other field is at the default.
+/// (`SetMinLootAllRarity` writes it, `FUN_1408d0b30`). The privilege level is field 4: an admin's
+/// `account.privilege`, 400 or more is staff, or a player's 100 when it is 0. The client starts at
+/// 0 and refuses emotes below 100, and it drops the entry's `SetEffectivePrivilegeLevel`, which
+/// comes before the entity. The Patron level is field 26, owner only, when not 0 (`FUN_1403112b0`).
+/// The name colours held and preferred are fields 25 and 29, when not at their defaults
+/// (`protocol::write_held_colours`). Every other field is at the default.
 fn entity_section(
     name: &str,
     social_id: i64,
@@ -3479,11 +3481,13 @@ fn entity_section(
     // Field 3, eight bytes (nibble 6): token (3 << 4) | 6.
     out.push(0x36);
     out.extend_from_slice(&social_id.to_le_bytes());
-    if privilege != 0 {
-        // Field 4, the privilege level, a varint: token 4 << 4.
-        write_uleb(4 << 4, &mut out);
-        write_uleb(zigzag(privilege), &mut out);
-    }
+    // Field 4, the privilege level, a varint: token 4 << 4.
+    let privilege = match privilege {
+        0 => crate::world::host::PLAYER_PRIVILEGE,
+        set => set,
+    };
+    write_uleb(4 << 4, &mut out);
+    write_uleb(zigzag(privilege), &mut out);
     if flagged != 0 {
         // Field 22, the flagged achievements, eight bytes: token (22 << 4) | 6.
         write_uleb((22 << 4) | 6, &mut out);
@@ -4075,7 +4079,7 @@ mod tests {
     use libretrv_world::data::Data;
 
     #[test]
-    fn privilege_sent_only_when_set() {
+    fn players_privilege_sent_when_none_set() {
         let field_4 = |privilege| {
             let body = entity_section("Zq", 7, 0, privilege, 0, 0, &(Vec::new(), -1));
             let doc = binfab::parse_sections(&body);
@@ -4085,7 +4089,7 @@ mod tests {
                 .and_then(Value::as_zigzag)
         };
         assert_eq!(field_4(400), Some(400));
-        assert_eq!(field_4(0), None, "a player's comes from the entry's event");
+        assert_eq!(field_4(0), Some(100), "a player's");
     }
 
     /// The components the others' view of a built player holds less of than its own entity, in

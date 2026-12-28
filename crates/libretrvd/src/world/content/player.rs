@@ -113,8 +113,7 @@ pub struct PlayerProfile {
     /// default, every rarity).
     pub loot_all_rarity: i64,
     /// Its privilege level, the own section's field 4 and the entry's `SetEffectivePrivilegeLevel`
-    /// (400 or more is staff); 0 leaves
-    /// both as the entry has them, a player's (100).
+    /// (400 or more is staff); 0 makes both a player's (100).
     pub privilege: i64,
     /// Its Patron level, the own section's field 26; 0 when it is no Patron.
     pub patron: i64,
