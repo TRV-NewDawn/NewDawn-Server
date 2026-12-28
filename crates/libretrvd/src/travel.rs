@@ -1551,7 +1551,30 @@ pub(crate) fn refuse(session: &Session, code: i32) {
     }
 }
 
+/// The chat line of a world change refused for want of a starter class.
+const PICK_FIRST: &str = "Pick your class before you leave the tutorial.";
+
+/// Refuses a player who has its starter class to pick
+/// ([`crate::world::host::WorldHost::picks_starter`]).
+async fn starter_picked(shared: &Shared, session: &Session) -> Result<(), i32> {
+    let account = session.account.id;
+    let picks = shared
+        .host_of(account)
+        .call_world(move |store, host| host.picks_starter(store, account))
+        .await
+        .map_err(|gone| {
+            warn!(%gone, "the world host is gone");
+            protocol::WORLD_NOT_FOUND
+        })?;
+    if picks {
+        session.post_line(protocol::system_line(session.id, PICK_FIRST));
+        return Err(protocol::WORLD_REQUIREMENTS_NOT_MET);
+    }
+    Ok(())
+}
+
 async fn change(shared: &Arc<Shared>, session: &Arc<Session>, to: Destination) -> Result<(), i32> {
+    starter_picked(shared, session).await?;
     // No idle stop between the target's choice and the assignment (`end_idle_worlds`).
     let _changing = shared.worlds.idle_lock().read().await;
     // A cave made for this change: its assignment alone in its frame (`serve_cave`).

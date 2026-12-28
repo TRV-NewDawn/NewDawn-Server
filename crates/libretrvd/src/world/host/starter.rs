@@ -1,6 +1,6 @@
 //! The tutorial's starter class pick (account.md N3).
 
-use libretrv_store::Store;
+use libretrv_store::{AccountId, Store, WorldKind};
 use libretrv_world::SessionId;
 use libretrv_world::adventures::Event;
 use tracing::{info, warn};
@@ -26,6 +26,26 @@ pub(crate) enum StarterRefusal {
 }
 
 impl WorldHost {
+    /// Whether `account`'s player stands in a tutorial world with its starter class to pick, which
+    /// keeps it there.
+    pub(crate) fn picks_starter(&self, store: &mut Store, account: AccountId) -> bool {
+        let world = self.session_of_account(account);
+        let world = world.and_then(|session| self.registry.world_of(session));
+        let world = world.and_then(|world| self.registry.instance(world));
+        if world.is_none_or(|world| world.kind() != WorldKind::Tutorial)
+            || !self.registry.classes_owned()
+        {
+            return false;
+        }
+        match store.profile().owned_classes(account) {
+            Ok(owned) => owned.is_empty(),
+            Err(error) => {
+                warn!(account = %account, %error, "a player's classes did not read");
+                false
+            }
+        }
+    }
+
     /// `session`'s player's `UnlockStarterClass (product)`: the class `product`
     /// names granted while it waits for its pick, the player's own entity told.
     pub(crate) fn unlock_starter_class(

@@ -96,6 +96,45 @@ async fn new_account_starts_in_tutorial() {
     hub.close().await;
 }
 
+/// A player without a class stays in the tutorial; once it owns one, the menu's hub entry takes it
+/// to the hub.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn leaves_tutorial_with_class() {
+    let newcomer = 900_000_000_000_906;
+    let mut start = NewStart::builtin().clone();
+    start.tutorial = true;
+    let items = &libretrvd::world::tables::placeholder().items;
+    let entry = libretrvd::HubEntry::synthetic(Some(0)).unwrap();
+    let harness = Harness::start_with(Options {
+        content: Some(Arc::new(entry.with_new_start(start, items))),
+        ..Options::default()
+    })
+    .await;
+    let id = harness.allow_unnamed(newcomer).await;
+    let mut player = login_with(harness.as_addr(), naming(newcomer, &["Newbie"])).await;
+    assert_eq!(player.world_kind(), None, "a tutorial world");
+    let answer = |event: &Event| {
+        matches!(
+            event,
+            Event::WorldChangeRefused { .. } | Event::WorldTransfer { .. }
+        )
+    };
+    player.request_hub().await.unwrap();
+    let refused = player.wait_for_event(TIMEOUT, answer).await.unwrap();
+    assert_eq!(refused, Event::WorldChangeRefused { code: 9 });
+
+    let mut store = Store::open(&harness.db_path).unwrap();
+    let account = libretrv_store::AccountId(id as i64);
+    store
+        .profile()
+        .grant_class_local(account, "knight")
+        .unwrap();
+    player.request_hub().await.unwrap();
+    let left = player.wait_for_event(TIMEOUT, answer).await.unwrap();
+    assert!(matches!(left, Event::WorldTransfer { .. }), "{left:?}");
+    player.close().await;
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn new_account_names_itself() {
     let newcomer = 900_000_000_000_903;
