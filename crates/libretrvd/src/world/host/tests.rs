@@ -120,6 +120,7 @@ impl Fixture {
         let entry = (*self.host.entry).clone();
         let entry = entry.with_new_start(start, &self.host.registry.content().items);
         self.host.registry.set_new_start(entry.new_start().cloned());
+        self.host.services = entry.services_by_component();
         self.host.entry = Arc::new(entry);
         self
     }

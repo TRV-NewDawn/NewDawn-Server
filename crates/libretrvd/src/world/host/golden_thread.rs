@@ -637,7 +637,7 @@ impl WorldHost {
     /// The 0xC6 insert of the quest `quest`'s end in `to`'s world, kept by
     /// [`WorldHost::note_quest_end`]; `None` without the service or the end.
     pub(super) fn quest_done_insert(&self, to: SessionId, quest: u64) -> Option<RawMessage> {
-        let service = self.entry.service_holding(protocol::WORLD_QUESTS)?;
+        let service = self.service_holding(protocol::WORLD_QUESTS)?;
         let done = self.quests_done.get(&self.registry.world_of(to)?)?;
         let &(at, shape) = done.get(&quest)?;
         Some(protocol::world_quests_done(
@@ -650,7 +650,7 @@ impl WorldHost {
     /// Every quest ended in `session`'s world before its player came, inserted into its 0xC6 f6
     /// at its client's load: the entry's service lists none.
     pub(super) fn quests_done_at_load(&mut self, session: SessionId) {
-        let Some(service) = self.entry.service_holding(protocol::WORLD_QUESTS) else {
+        let Some(service) = self.service_holding(protocol::WORLD_QUESTS) else {
             return;
         };
         let world = self.registry.world_of(session);

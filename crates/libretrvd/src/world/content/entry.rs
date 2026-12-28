@@ -2,7 +2,7 @@
 //! entry that the official server sent, held as a world model, with the players trvd builds put
 //! into it.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::fmt;
 use std::sync::Arc;
 
@@ -2285,6 +2285,21 @@ impl HubEntry {
                 .component(wire)
                 .map(|_| service.id)
         })
+    }
+
+    /// By component, the id of the first service entity that holds it: [`HubEntry::service_holding`]
+    /// of each, for who asks often.
+    pub(crate) fn services_by_component(&self) -> HashMap<u64, u64> {
+        let mut services = HashMap::new();
+        for service in self.services() {
+            let Ok(view) = libretrv_entity::EntityView::parse(&service.entity) else {
+                continue;
+            };
+            for wire in view.wires() {
+                services.entry(wire).or_insert(service.id);
+            }
+        }
+        services
     }
 
     /// The body of the component `wire` the first service holding one carries, as captured (the

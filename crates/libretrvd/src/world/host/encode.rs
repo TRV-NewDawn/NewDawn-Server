@@ -947,7 +947,6 @@ impl WorldHost {
                 .map(|message| one(message, world))
                 .unwrap_or_default(),
             WorldEvent::NibbleRose { chance } => self
-                .entry
                 .service_holding(crate::world::content::FISHING_SERVICE)
                 .map(|service| one(protocol::fishing_nibble(service, *chance), world))
                 .unwrap_or_default(),
@@ -1680,7 +1679,8 @@ impl WorldHost {
                 use libretrv_world::invasions::InvasionEvent;
                 match invasion {
                     InvasionEvent::Warned { point } => {
-                        self.invasion_service.map_or_else(Vec::new, |service| {
+                        let service = self.service_holding(protocol::INVASION_COMPONENT);
+                        service.map_or_else(Vec::new, |service| {
                             one(protocol::will_spawn_invader(service, *point), world)
                         })
                     }
@@ -1804,14 +1804,18 @@ impl WorldHost {
         }
     }
 
+    /// The id of the first service entity of the entry that holds the component `wire`
+    /// ([`HubEntry::service_holding`]), for news every player is told.
+    pub(super) fn service_holding(&self, wire: u64) -> Option<u64> {
+        self.services.get(&wire).copied()
+    }
+
     /// The world map's dungeons of `to`'s world with its cleared ones marked
     /// ([`WorldEvent::DungeonsCleared`]): the service's whole body, as S1's update when its lair
     /// was cleared; `None` without that service.
     fn dungeon_marks(&self, to: SessionId) -> Option<RawMessage> {
         let world = self.registry.world_of(to)?;
-        let service = self
-            .entry
-            .service_holding(crate::world::content::DUNGEON_MAP)?;
+        let service = self.service_holding(crate::world::content::DUNGEON_MAP)?;
         let body = super::marked_map_of(&self.registry, world)?;
         let mut run = libretrv_entity::UpdateBuilder::new();
         run.push_raw(crate::world::content::DUNGEON_MAP, body);
@@ -1827,9 +1831,7 @@ impl WorldHost {
         hexes: &[libretrv_world::zones::Hex],
     ) -> Option<RawMessage> {
         let world = self.registry.world_of(to)?;
-        let service = self
-            .entry
-            .service_holding(crate::world::content::DUNGEON_MAP)?;
+        let service = self.service_holding(crate::world::content::DUNGEON_MAP)?;
         let (mapped, cleared) = super::map_now(&self.registry, world)?;
         let cells = crate::world::content::dungeon_map_cells(&mapped, &cleared, hexes);
         let mut run = libretrv_entity::UpdateBuilder::new();
@@ -1842,7 +1844,7 @@ impl WorldHost {
     /// [`WorldHost::dungeon_marks`] form. That the client takes it on a service entity is a
     /// guess. The exe's authority writes the list (`FUN_1407c99a0`). `None` without that service.
     fn world_health(&self, mobs: &[EntityId]) -> Option<RawMessage> {
-        let service = self.entry.service_holding(WORLD_HEALTH)?;
+        let service = self.service_holding(WORLD_HEALTH)?;
         let ids = mobs
             .iter()
             .map(|mob| Val::I64(mob.0.cast_signed()))
@@ -1859,7 +1861,7 @@ impl WorldHost {
     /// entry's `service_bodies`; `None` without that service or world.
     pub(crate) fn fishing_entry_body(&self, session: SessionId) -> Option<(u64, u64, Vec<u8>)> {
         use crate::world::content::FISHING_SERVICE;
-        let service = self.entry.service_holding(FISHING_SERVICE)?;
+        let service = self.service_holding(FISHING_SERVICE)?;
         let chance = self.registry.fishing_nibble(session)?;
         let mut body = Body::new(FISHING_SERVICE).expect("in the schema");
         body.set(0, Val::F32(chance)).expect("its field 0");

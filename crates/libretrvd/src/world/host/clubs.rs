@@ -155,7 +155,7 @@ impl WorldHost {
     /// sent that record, the `worldpermissions` service's one-zone delta
     /// ([`world_permissions_delta`]).
     pub(crate) fn club_zone_changed(&mut self, world: WorldId, key: u32) {
-        let Some(service) = self.entry.service_holding(WORLD_PERMISSIONS) else {
+        let Some(service) = self.service_holding(WORLD_PERMISSIONS) else {
             return debug!("the entry holds no worldpermissions service; the zones go unshown");
         };
         let Some(zones) =

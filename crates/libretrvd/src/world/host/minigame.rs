@@ -237,7 +237,7 @@ impl WorldHost {
                 Ok(vec![service, board])
             })
             .map_err(|error| WorldError::InvalidContent(error.to_string()))?;
-        if self.entry.service_holding(wire::TEAMS_COMPONENT).is_none() {
+        if self.service_holding(wire::TEAMS_COMPONENT).is_none() {
             let teams = wire::teams_service(self.registry.next_entity_id().0, &wire::COIN_TEAMS);
             services.extend(teams.inspect_err(|e| error!(%e, "no team for a coin game")));
         }

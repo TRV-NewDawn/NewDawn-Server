@@ -130,7 +130,7 @@ impl WorldHost {
     /// the standard one, as its entry showed it (`crate::world::adventure_entry`). Then it runs,
     /// each warning told to the world.
     pub(super) fn invade(&mut self, now: Instant) {
-        let Some(service) = self.invasion_service else {
+        let Some(service) = self.service_holding(protocol::INVASION_COMPONENT) else {
             return;
         };
         let worlds: Vec<(WorldId, Option<i64>, Option<u8>)> = (self.registry.instances())

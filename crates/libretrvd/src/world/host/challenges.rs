@@ -291,7 +291,7 @@ impl WorldHost {
         now: Instant,
     ) -> Option<RawMessage> {
         let wire = protocol::challenges::CHALLENGE_SERVICE_COMPONENT;
-        let service = self.entry.service_holding(wire)?;
+        let service = self.service_holding(wire)?;
         let shown = run.map(|run| self.run_shown(world, run, now));
         Some(protocol::challenges::service_update(
             service,

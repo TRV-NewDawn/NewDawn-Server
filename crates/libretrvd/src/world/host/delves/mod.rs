@@ -279,8 +279,7 @@ impl WorldHost {
                 entity,
                 part: Part::Lair(LairPart::Done { cell, shape, count }),
             } => {
-                let Some(service) = self.entry.service_holding(crate::protocol::WORLD_QUESTS)
-                else {
+                let Some(service) = self.service_holding(crate::protocol::WORLD_QUESTS) else {
                     return Vec::new();
                 };
                 let done = [(entity.0, *cell, *shape)];
@@ -291,7 +290,7 @@ impl WorldHost {
                 part: Part::Station(StationPart::Portals { count, entries }),
                 ..
             } => {
-                let Some(service) = self.entry.service_holding(station::PORTALS) else {
+                let Some(service) = self.service_holding(station::PORTALS) else {
                     return Vec::new();
                 };
                 one(station::portals(service, *count, entries))
@@ -341,7 +340,7 @@ impl WorldHost {
         }
         let portals = delve.station().portals();
         if let Some(id) = (!portals.is_empty())
-            .then(|| self.entry.service_holding(station::PORTALS))
+            .then(|| self.service_holding(station::PORTALS))
             .flatten()
         {
             bodies.push((id, station::PORTALS, station::portals_entry(portals)));
