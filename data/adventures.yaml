@@ -184,12 +184,12 @@ events:
   december:
     gates: [event_december2026_10]
     givers:
-      - {prefab: npc/events/2024/december_hub_quest_candy, at: [39, 83, 49], src: chosen here}
-      - {prefab: npc/events/2024/december_hub_quest_fae, at: [34, 83, 59], src: chosen here}
-      - {prefab: npc/events/2024/december_hub_quest_highlands, at: [31, 83, 56], src: chosen here}
-      - {prefab: npc/events/2024/december_hub_quest_neon, at: [31, 83, 50], src: chosen here}
-      - {prefab: npc/events/2024/december_hub_quest_spires, at: [41, 83, 52], src: chosen here}
-      - {prefab: npc/events/2024/december_hub_quest_undead, at: [38, 84, 55], src: chosen here}
+      - {prefab: npc/events/2024/december_hub_quest_candy, at: [98, 82, 59], turn: 1, src: capture}
+      - {prefab: npc/events/2024/december_hub_quest_fae, at: [98, 83, 77], turn: 1, src: capture}
+      - {prefab: npc/events/2024/december_hub_quest_highlands, at: [99, 84, 82], turn: 1, src: capture}
+      - {prefab: npc/events/2024/december_hub_quest_neon, at: [98, 82, 54], turn: 1, src: capture}
+      - {prefab: npc/events/2024/december_hub_quest_spires, at: [93, 83, 81], turn: 2, src: capture}
+      - {prefab: npc/events/2024/december_hub_quest_undead, at: [95, 83, 51], src: capture}
 
 # The class experience an adventure pays at its completion where data/golden_thread.yaml's
 # `experience` names no amount (trvd's world host, `golden_thread`). It is `clears` * its activity's

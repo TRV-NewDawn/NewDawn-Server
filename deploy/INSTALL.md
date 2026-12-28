@@ -23,7 +23,7 @@ For example, with a Steam install and the archive's zip:
 - Folders of your own blueprints, all optional: lairs (`candy_1_A.blueprint`), props (a `props.jsonl` with its blueprints) and a dungeons folder (one subfolder with a `.dungeon` file per dungeon), which trvd uses instead of the archive's `dungeon` folder.
 - Content files of your own, optional too: a hub entry, a `trv-world-entry/2` file, makes trvd serve that captured hub instead, with map columns of the same world. The geode hub's entry opens the Geode hub, which leads to the caves. The others are the base stats and the starter hut's cornerstone file.
 
-`import` says what is still missing. The hub built from the archive lacks a few things only a captured entry holds: wearing titles, the Welcome screen's events, item carry limits, the community leaderboards, the club portals' picks and the catalogs of some merchants. trvd names them in a warning at startup.
+`import` says what is still missing. The hub built from the archive lacks the community leaderboards, which only a captured entry holds. trvd says so in a warning at startup.
 
 Everything lands in `server/content/`, which git ignores, and `server/libretrv.state` records what was chosen. When a folder holds several files of one kind, the newest wins and import lists the others. For world entries and map columns, "newest" means the newest recording, then the newest file. To use another file, import it on its own. Running import again is safe.
 

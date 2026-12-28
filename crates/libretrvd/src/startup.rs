@@ -35,7 +35,7 @@ use crate::world::columns::{
 };
 use crate::world::content::{
     BaseStats, BaseStatsError, CapturedEntryContent, CapturedError, HubData, HubEntry,
-    HubEntryError, HubKit, MobCatalog, PlayerBuilder, SPAWNS_OFF, StoreData, archive_hub_entry,
+    HubEntryError, HubKit, MobCatalog, PlayerBuilder, StoreData, archive_hub_entry,
 };
 use crate::world::tables;
 
@@ -975,12 +975,9 @@ pub fn archive_entry_content(
     archive_hub_entry(HubData::builtin(), kit, &origins, install).map_err(StartupError::ArchiveHub)
 }
 
-/// The one warning of what the archive hub leaves off: `off`, its services', and what only a
-/// captured entry's spawns give ([`SPAWNS_OFF`]).
+/// The one warning of what the archive hub leaves off: `off`, its services'.
 #[must_use]
 pub fn archive_hub_off(off: &[String]) -> String {
-    let mut off = off.to_vec();
-    off.extend(SPAWNS_OFF.map(str::to_owned));
     format!(
         "world.hub: archive: no captured entry gives these, so they are off: {}",
         off.join(", ")
@@ -2452,12 +2449,24 @@ mod tests {
         assert_eq!(pick(1_796_472_000_000), data.pinned("2020_winter"));
         let december = pick(1_797_768_000_000);
         assert_eq!(december.folder, "2020_winter_snowfest");
-        assert!(
-            december
-                .pieces
-                .iter()
-                .all(|piece| piece.ends_with("_december2022"))
-        );
+        assert_eq!(december.pieces, data.pinned("2020_winter").pieces);
+        // December's daily givers stand on the kit's own markers.
+        let folder = kits.join(&december.folder);
+        let kit = load_named(&folder, &december.pieces, &KitLimits::DEFAULT).unwrap();
+        let source = FilePieces::new(KitLimits::DEFAULT);
+        let spawn = libretrv_world::provisional::HUB_SPAWN_COLUMN;
+        let stamp = PlazaStamp::assembled(Arc::new(kit), &source, HUB_KIT_ORIGIN, spawn).unwrap();
+        let givers =
+            &libretrv_world::adventures::AdventuresData::builtin().events["december"].givers;
+        assert_eq!(givers.len(), 6);
+        for giver in givers {
+            let marked = stamp.objects().iter().any(|marker| {
+                marker.path.eq_ignore_ascii_case(&giver.prefab)
+                    && marker.cell.to_array() == giver.at
+                    && marker.rotation == giver.turn
+            });
+            assert!(marked, "{} is off its marker", giver.prefab);
+        }
 
         let winter = data.pinned("2020_winter");
         let folder = kits.join(&winter.folder);
@@ -2476,7 +2485,7 @@ mod tests {
         assert!(!stamp.holds(1, 64) && !stamp.holds(127, 64) && !stamp.holds(64, 127));
         let left_out = (stamp.objects().iter())
             .filter(|marker| data.left_out.contains(&marker.path.to_ascii_lowercase()));
-        assert_eq!(left_out.count(), 3);
+        assert_eq!(left_out.count(), 2);
     }
 
     #[test]

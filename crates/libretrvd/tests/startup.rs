@@ -665,7 +665,7 @@ fn builds_the_archive_hub_without_an_entry() {
         "{stdout}"
     );
     assert!(stdout.contains("warning: world.hub: archive: "), "{stdout}");
-    assert!(stdout.contains("title wearing"), "{stdout}");
+    assert!(stdout.contains("community leaderboards"), "{stdout}");
 }
 
 #[test]

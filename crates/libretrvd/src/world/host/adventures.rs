@@ -953,7 +953,7 @@ impl WorldHost {
             let spec = ObjectSpec {
                 path: giver.prefab.clone(),
                 cell: self.on_ground(hub, giver.at),
-                rotation: 0,
+                rotation: giver.turn,
                 tilt: 0,
             };
             events.extend(self.registry.stand_object(store, hub, &spec));

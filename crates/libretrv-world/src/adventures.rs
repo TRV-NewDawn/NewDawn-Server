@@ -130,6 +130,9 @@ pub struct EventGiver {
     pub prefab: String,
     /// Its cell in the hub, its height the hub's ground there.
     pub at: [i32; 3],
+    /// Its quarter turns, as a kit's marker has them.
+    #[serde(default)]
+    pub turn: u8,
     /// Its source mark.
     pub src: String,
 }

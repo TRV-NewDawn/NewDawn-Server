@@ -25,6 +25,7 @@ fn held(folder: &str) -> BTreeSet<String> {
             "hub_f_delves_november2023",
         ],
         "2020_winter" => &["hub_d_events_january_2024", "hub_d_events_february2025"],
+        "2020_winter_snowfest" => &["hub_d_events_december2022"],
         _ => &[],
     };
     names.iter().map(|name| (*name).to_owned()).collect()
@@ -77,6 +78,11 @@ fn the_date_rule_picks_the_kit_and_its_dated_pieces() {
         (kit.folder.as_str(), kit.ground.as_str()),
         ("2020_winter_snowfest", "winter")
     );
+    // Its plain pieces, as the official hub stood them, with their own layer and zone.
+    assert_eq!(kit.pieces, plain);
+    let square = &data.definition(1, &kit).scenario.zones[2];
+    assert_eq!(square.layers[0], "biome/gen/fixedhub_2020_winter_snowfest");
+    assert_eq!(square.key, "hub/2020_winter_snowfest_center");
 
     // A pinned folder: its plain pieces.
     let kit = data.pinned("2020_spring_bunfest");
@@ -120,7 +126,7 @@ fn the_built_entry_serves_as_a_captured_one() {
     let winter = data.pinned("2020_winter");
     let (content, off) = entry_content(data, &winter, &origins, None).unwrap();
     // Without the install the custom heads are the schema's defaults too.
-    assert_eq!(off.len(), 5, "{off:?}");
+    assert_eq!(off.len(), 2, "{off:?}");
     let entry = HubEntry::new(&content, Arc::new(PlayerBuilder::synthetic()), Some(0)).unwrap();
 
     let services: Vec<(u64, Option<&str>)> = (entry.services())
@@ -132,7 +138,10 @@ fn the_built_entry_serves_as_a_captured_one() {
     assert_eq!((services.len(), &services), (28, &rows));
     assert_eq!(entry.respawn_point(), Some([63.0, -1.0, 64.0]));
     assert!(entry.permission().is_some());
-    assert!(entry.item_limits().is_empty());
+    assert!(!entry.item_limits().is_empty());
+    let titles = entry.service_component(0x80C).unwrap();
+    let titles = libretrv_content::tables::TitleBook::read(&titles);
+    assert_eq!(titles.len(), 653);
     assert_eq!(entry.spawn_burst().count(), 0);
 
     let at = EntryContext::new(5, "hub", WorldKind::Hub, 7, 9, 1_234, [63, 85, 64]);

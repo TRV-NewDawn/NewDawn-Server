@@ -50,14 +50,6 @@ const FIXED: &str = "{fixed}";
 /// Where a kit's own layer lies.
 const FIXED_LAYER: &str = "biome/gen/fixedhub_";
 
-/// What the archive hub lacks besides its services' `off`, for want of a captured entry's spawns:
-/// the stores whose catalogs they carry (data/merchants.yaml `served`, but those with a `placed`
-/// row too) and the club portals they are (`crate::world::host::club_hq`).
-pub const SPAWNS_OFF: [&str; 2] = [
-    "the stores of data/merchants.yaml's served rows",
-    "the club portals' picks",
-];
-
 /// data/hub.yaml.
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -246,6 +238,31 @@ pub enum BodyRow {
     Respawn { rule: i64, at: [f32; 3] },
     /// The component of the install's prefab file.
     Install(String),
+    /// As the official hub sent it (data/hub_recorded).
+    Recorded(Recorded),
+}
+
+/// A service body of data/hub_recorded.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Recorded {
+    ItemLimits,
+    ScheduledEvents,
+    Titles,
+}
+
+impl Recorded {
+    fn body(self) -> &'static [u8] {
+        match self {
+            Self::ItemLimits => {
+                include_bytes!("../../../../../data/hub_recorded/item_limits.body")
+            }
+            Self::ScheduledEvents => {
+                include_bytes!("../../../../../data/hub_recorded/scheduled_events.body")
+            }
+            Self::Titles => include_bytes!("../../../../../data/hub_recorded/titles.body"),
+        }
+    }
 }
 
 /// The kit a hub stamps: its folder in the kits' folder, its pieces by blueprint name (the base
@@ -286,9 +303,9 @@ impl HubData {
         }
     }
 
-    /// The kit on `today` in `season`: a running live event's kit, else the season's. A dated
-    /// piece of a running yearly event takes its piece's place, the latest year of the
-    /// blueprints `held` names in the kit's folder.
+    /// The kit on `today` in `season`: a running live event's kit with its plain pieces, else the
+    /// season's. There a dated piece of a running yearly event takes its piece's place, the
+    /// latest year of the blueprints `held` names in the kit's folder.
     pub fn on(
         &self,
         today: &Today,
@@ -303,7 +320,10 @@ impl HubData {
                 None => return Err(format!("data/hub.yaml has no kit of the season {season}")),
             },
         };
-        let held = held(&folder);
+        let held = match event {
+            Some(_) => BTreeSet::new(),
+            None => held(&folder),
+        };
         let words: Vec<&str> = (today.events.iter())
             .map(|key| self.words.get(key).unwrap_or(key).as_str())
             .collect();
@@ -494,6 +514,7 @@ impl ComponentRow {
                     .expect("the rule's fields");
                 body.encode()
             }
+            BodyRow::Recorded(recorded) => recorded.body().to_vec(),
             BodyRow::Install(file) => {
                 let data = install?.read(file).ok()?;
                 let binfab::Binfab::Entity { components, .. } = binfab::parse(&data) else {

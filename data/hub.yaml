@@ -23,12 +23,14 @@ events:
 
 # A dated piece, `<piece>_<word><year>` or `<piece>_<word>_<year>`, takes its piece's place while
 # the yearly event of data/events.yaml whose key is the word runs, the latest year the kit holds.
+# A live event's kit takes its plain pieces: the official hub of December 2026 stood on
+# 2020_winter_snowfest's, not on its december2022 ones.
 # Here the words of events whose key is not their pieces' word.
 words:
   renewus: january
 
 # Markers of the kits the official hub leaves out.
-left_out: [npc/hub/qubesly_scriptable_04, npc/boulder_lazul, npc/merchant_pvp]
+left_out: [npc/hub/qubesly_scriptable_04, npc/merchant_pvp]
 
 # Its WORLD_DATA: the world definition and the scenario (crate::protocol::WorldDefinition).
 world:
@@ -50,7 +52,7 @@ world:
 # kit's own: biome/gen/fixedhub_<kit>, its dated pieces' suffix after it
 # (fixedhub_2020_autumn_november2024).
 zones:
-  2020_winter: &winter
+  2020_winter:
     - &sea {name: $Objective_SeaofRegret, biome: biome/endoftheworld, rule: [ring, 6, 6],
             lighting: prefabs/zonelighting/forest, music: Set_State_mus_biome_05, colour: 0x3b89a200,
             sprite: 4, effects: prefabs/zonefx/rain, key: adventure/seaofregret,
@@ -69,12 +71,22 @@ zones:
        layers: ["{fixed}", biome/gen/cornerstones05, biome/gen/highlands_newbie_spawns,
                 biome/gen/tundra01],
        unknown: [1, 0.0], player_effects: [[[effects/welcome_back_spawnprefab_delay], true]]}
-    - {name: $Objective_FrozenWastes, biome: biome/hub/winterhub, rule: [weighted, 100, 0],
+    - &wastes {name: $Objective_FrozenWastes, biome: biome/hub/winterhub, rule: [weighted, 100, 0],
        lighting: prefabs/zonelighting/frost, music: Set_State_mus_biome_03, colour: 0xdae8f0ff,
        sprite: 24, on_map: true, effects: prefabs/zonefx/snow, tags: [hub], key: hub/winter,
        layers: [biome/gen/cornerstones05, biome/gen/tundra01],
        unknown: [1, 0.0], player_effects: [[[effects/welcome_back_spawnprefab_delay], true]]}
-  2020_winter_snowfest: *winter
+  2020_winter_snowfest:
+    - *sea
+    - *under
+    - {name: $Objective_HubSquare, biome: biome/hub/winterhub_center, rule: [fixed, 0, 0],
+       lighting: prefabs/zonelighting/frost, music: Set_State_mus_biome_01, colour: 0xdae8f0ff,
+       sprite: 10, on_map: true, effects: prefabs/zonefx/snow, tags: [hub],
+       key: hub/2020_winter_snowfest_center,
+       layers: ["{fixed}", biome/gen/cornerstones05, biome/gen/highlands_newbie_spawns,
+                biome/gen/tundra01],
+       unknown: [1, 0.0], player_effects: [[[effects/welcome_back_spawnprefab_delay], true]]}
+    - *wastes
   2020_autumn:
     - *sea
     - *under
@@ -138,16 +150,16 @@ zones:
 # Its world services, in the order the entry sends them. Each entity holds its own 0x0 (f2 2; f0
 # the scenario's service path for a row of `path`, the install file's stem for a component made
 # from one, else empty), then its components. A component's body is the schema's defaults (no
-# field set) unless `body` names trvd's builder or an install file. A row of `off` names what is
+# field set) unless `body` names trvd's builder, an install file or a body of data/hub_recorded. A row of `off` names what is
 # off while its body holds nothing.
 services:
   - {id: 9, name: towerleaderboard, components: [{wire: 0x32}]}
   - {id: 35, name: gmworldinventory, components: [{wire: 0x822}, {wire: 0x34C}]}
   - {id: 18, name: CommunityLeaderboardService, components: [{wire: 0x804}],
      off: the community leaderboards}
-  - {id: 1, name: scheduledeventservice, components: [{wire: 0x2FA}], off: the Welcome screen's events}
+  - {id: 1, name: scheduledeventservice, components: [{wire: 0x2FA, body: {recorded: scheduled_events}}]}
   - {id: 10, name: auctionservice, components: [{wire: 0x292}]}
-  - {id: 19, name: TitleService, components: [{wire: 0x80C}], off: title wearing}
+  - {id: 19, name: TitleService, components: [{wire: 0x80C, body: {recorded: titles}}]}
   - {id: 2, kind: 0x22}
   - {id: 11, name: LinkedPortalService, components: [{wire: 0x29C}]}
   - {id: 20, name: PersonalObjectiveService, components: [{wire: 0x23C}]}
@@ -166,7 +178,7 @@ services:
   - {id: 15, name: gardeningservice, components: [{wire: 0x39E, body: {garden: {cap: 500}}}]}
   - {id: 41, name: invasion, path: invasion_hub, components: [{wire: 0x18A}]}
   - {id: 7, name: DailyLootBonusService, components: [{wire: 0x228}]}
-  - {id: 16, name: ItemRestrictionService, components: [{wire: 0x3C2}], off: carry limits}
+  - {id: 16, name: ItemRestrictionService, components: [{wire: 0x3C2, body: {recorded: item_limits}}]}
   - {id: 42, name: progression, path: progression}
   - {id: 8, name: challengeservice, components: [{wire: 0x24E, body: challenge}]}
   - {id: 34, name: customheadservice,

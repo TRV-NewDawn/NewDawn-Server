@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use libretrv_content::tables::{Material, Param, RecipeItem, Requirement};
-use libretrv_entity::{Delta, Obj, ObjectBuilder, POLYMORPHIC, UpdateBuilder, Val};
+use libretrv_entity::{ComponentView, Delta, Obj, ObjectBuilder, POLYMORPHIC, UpdateBuilder, Val};
 use libretrv_store::Store;
 use libretrv_world::npcs::WANDERER;
 use libretrv_world::{EntityId, GrantError, InventoryRefusal, ItemStack, ObjectView, SessionId};
@@ -365,9 +365,38 @@ pub(super) fn shows_placed(
     stores.catalogs(prefab) != Some(0) || placed(prefab).is_some() || hub.get(prefab).is_some()
 }
 
+/// The hub's stores as the official hub's spawns carried them (data/hub_recorded/README.md).
+const RECORDED: &[u8] = include_bytes!("../../../../../data/hub_recorded/stores.pack");
+
+/// The catalogs of [`RECORDED`], by prefab.
+fn recorded() -> &'static BTreeMap<String, Vec<Val>> {
+    static STORES: LazyLock<BTreeMap<String, Vec<Val>>> =
+        LazyLock::new(|| unpack(RECORDED).expect("data/hub_recorded/stores.pack"));
+    &STORES
+}
+
+/// The stores of a pack: each its prefab after a u16 length, then its 0x218 body after a u32 one.
+fn unpack(mut pack: &[u8]) -> Option<BTreeMap<String, Vec<Val>>> {
+    let mut stores = BTreeMap::new();
+    while !pack.is_empty() {
+        let (len, rest) = pack.split_first_chunk()?;
+        let (prefab, rest) = rest.split_at_checked(usize::from(u16::from_le_bytes(*len)))?;
+        let (len, rest) = rest.split_first_chunk()?;
+        let (body, rest) = rest.split_at_checked(u32::from_le_bytes(*len).try_into().ok()?)?;
+        let store = ComponentView::parse(NPC_STORE_COMPONENT, body).ok()?;
+        let Some(Val::List(catalogs)) = store.get(1, 0) else {
+            return None;
+        };
+        stores.insert(std::str::from_utf8(prefab).ok()?.to_owned(), catalogs);
+        pack = rest;
+    }
+    Some(stores)
+}
+
 /// The catalogs of the hub's and the geode hub's stores by prefab, ASCII lower case, as their
-/// entries' spawns carry them inline ([`raw_catalogs_of`]), each prefab's first. This is what
-/// the same merchant carries and sells from its spot as a placed object.
+/// entries' spawns carry them inline ([`raw_catalogs_of`]), each prefab's first, else as
+/// [`recorded`]. This is what the same merchant carries and sells from its spot as a placed
+/// object.
 #[derive(Debug, Default)]
 pub(crate) struct HubStores(BTreeMap<String, Vec<Val>>);
 
@@ -380,6 +409,13 @@ impl HubStores {
             if !catalogs.is_empty() {
                 let prefab = prefab.trim_start_matches('!').to_ascii_lowercase();
                 stores.entry(prefab).or_insert(catalogs);
+            }
+        }
+        for (prefab, catalogs) in recorded() {
+            // Only those trvd serves: another's window would open on nothing.
+            if served(prefab).is_some() {
+                let own = || catalogs.clone();
+                stores.entry(prefab.clone()).or_insert_with(own);
             }
         }
         Self(stores)
@@ -1689,6 +1725,51 @@ mod tests {
             }
         }
         assert!(problems.is_empty(), "{}", problems.join("\n"));
+    }
+
+    /// The hub trvd builds has every merchant data/merchants.yaml serves, each with an offer trvd
+    /// sells, its store products at the books' prices.
+    #[test]
+    fn recorded_stores_sell_at_the_books_prices() {
+        let store: serde_norway::Value =
+            serde_norway::from_str(include_str!("../../../../../data/store.yaml")).unwrap();
+        let products = store["products"].as_sequence().unwrap();
+        let price = |id: &str, currency: &str| {
+            let row = products.iter().find(|row| row["id"].as_str() == Some(id));
+            row.map(|row| row[currency].as_i64().unwrap_or(0))
+        };
+        let hub = HubStores::of([]);
+        let mut problems = Vec::new();
+        for row in merchants() {
+            let Some(raw) = hub.get(&row.prefab) else {
+                problems.push(format!("{}: no catalog", row.prefab));
+                continue;
+            };
+            let (catalogs, currencies) = (parsed(raw), currencies(raw));
+            let offers: Vec<&Offer> = catalogs.iter().flat_map(|c| &c.offers).collect();
+            if !(offers.iter()).any(|offer| offer.plain || offer.product.is_some()) {
+                problems.push(format!("{}: no offer trvd sells", row.prefab));
+            }
+            for (offer, id) in offers.iter().filter_map(|o| Some((o, o.product.as_ref()?))) {
+                let credits = currencies.get(id.as_str()) == Some(&CREDITS);
+                let booked = price(id, if credits { "credits" } else { "cubits" });
+                if booked != Some(offer.price.count) {
+                    let asked = offer.price.count;
+                    problems.push(format!("{}: {id}: {asked}, {booked:?}", row.prefab));
+                }
+            }
+        }
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+        assert!(hub.get("npc/luxion_lands/merchant_hub").is_none());
+    }
+
+    /// A pack cut short is refused, not read in part.
+    #[test]
+    fn a_broken_pack_is_refused() {
+        assert_eq!(unpack(RECORDED).map(|stores| stores.len()), Some(43));
+        assert!(unpack(&RECORDED[..RECORDED.len() - 1]).is_none());
+        assert!(unpack(&RECORDED[..1]).is_none());
+        assert!(unpack(&[]).is_some_and(|stores| stores.is_empty()));
     }
 
     /// The deco merchants' Mana Maximizer sells once the MYSTICISM questline's step 08 is done:

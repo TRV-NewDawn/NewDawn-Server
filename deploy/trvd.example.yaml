@@ -88,10 +88,8 @@ world:
   # Where the hub comes from. `captured` serves the hub of entry_content and needs it. `archive`
   # builds the hub from the hub kits of dungeon_archive (its hub folder): it needs dungeon_archive
   # and map_beyond: generated, the default. The default is `captured` when entry_content is set,
-  # else `archive`. Some things have no source outside a captured entry, so the archive hub goes
-  # without them: wearing titles, the Welcome screen's events, item carry limits, the community
-  # leaderboards, the club portals' picks and the catalogs of the merchants trvd serves from a
-  # capture. trvd names them in one warning at start.
+  # else `archive`. The community leaderboards have no source outside a captured entry, so the archive
+  # hub goes without them. trvd says so in one warning at start.
   # hub: archive
   # The archive hub's kit. `auto`, the default, picks by the date: an event's kit (such as
   # 2020_winter_snowfest) while the event runs, else the season's, with the dated
