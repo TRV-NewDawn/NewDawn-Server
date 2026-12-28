@@ -192,7 +192,7 @@ world:
   # Map streaming: as a player walks, trvd sends the hub's map columns past the entry's 64, the
   # ground map_beyond names, and widens the hub to +-4096 blocks, with either hub. Off by default.
   map_stream: true
-  # How far around a player columns are streamed, in blocks (16 to 512): a circle of whole
+  # How far around a player columns are streamed, in blocks (16 to 1024): a circle of whole
   # columns, 12 of them at 192 as the official hub had, or less when the player's client reports
   # a smaller draw distance (at least 96). A column counts as held until the client may have
   # dropped it (1.15 x the draw distance, squared), and goes again when it comes back. The columns

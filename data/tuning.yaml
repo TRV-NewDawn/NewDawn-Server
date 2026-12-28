@@ -333,7 +333,7 @@ turf:
 # machine sets these lower and spends the remaking's CPU instead.
 caches:
   piece_cells: 1000000        # cells of dungeon pieces read from their files, 20 bytes each and read again at about 30 ms a million, every kit source's together, the least recently read dropped past it, and none kept from startup's lair links, as the source the placements read through before the sources shared one
-  column_memo_mib: 64         # encoded map columns a world keeps, the least recently read dropped past it
+  column_memo_mib: 160        # encoded map columns a world keeps, the least recently read dropped past it
   kept_class_columns: null    # map columns whose cell classes a world keeps for walks and stands, the least recently read dropped past it; null keeps every one
 
 # The tether groups (libretrvd's world/host/tether.rs): players near each other join one by invite.

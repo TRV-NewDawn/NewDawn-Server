@@ -619,7 +619,7 @@ pub struct WorldConfig {
     /// How far around a player columns are streamed, in blocks, a circle of whole columns
     /// ([`libretrv_world::stream::within_reach`]). It is the player's draw distance instead when
     /// its client reports a smaller one (at least 96). A column is forgotten once the client may
-    /// have dropped it ([`libretrv_world::stream`]), and goes again when it comes back. 16 to 512,
+    /// have dropped it ([`libretrv_world::stream`]), and goes again when it comes back. 16 to 1024,
     /// 192 by default (the official hub's circle of 12 columns).
     #[serde(default = "default_map_stream_radius")]
     pub map_stream_radius: u32,
@@ -2622,7 +2622,7 @@ admin:
                 &["world.map_stream_radius"],
             ),
             (
-                streaming("map_stream_radius: 513"),
+                streaming("map_stream_radius: 1025"),
                 &["world.map_stream_radius"],
             ),
             // Captured map columns need streaming, and a path.

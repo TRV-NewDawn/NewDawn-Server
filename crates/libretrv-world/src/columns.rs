@@ -2520,7 +2520,7 @@ pub(crate) const FNV_START: u64 = 0xCBF2_9CE4_8422_2325;
 
 /// The memo of encoded columns: one per origin, variant and whether edits are baked. Each is
 /// kept while the baked cells stay the same. The least recently used is dropped past its
-/// budget, tuning.yaml's `caches.column_memo_mib`. By default that is some thousands of
+/// budget, tuning.yaml's `caches.column_memo_mib`. By default that is some tens of thousands of
 /// columns of 2 to 20 KB, every column of the hub capture in both variants (seen sizes).
 struct Memo {
     entries: HashMap<MemoKey, MemoEntry>,
@@ -3377,23 +3377,36 @@ impl ColumnTerrain {
         }
     }
 
-    /// Has the pool make the outlines of `columns` ahead of anyone's asking, the last first, while it has nothing else
-    /// to do; nothing without a pool. Only one is on its way at a time, so that who asks for others waits for none.
-    pub(crate) fn make_outlines_ahead(&self, mut columns: far::Built) {
+    /// Has the pool make the outlines of `columns` ahead of anyone's asking, the last first, and then those of the
+    /// columns `further` gives, while it has nothing else to do; nothing without a pool. Only one is on its way at a
+    /// time, so that who asks for others waits for none.
+    pub(crate) fn make_outlines_ahead(
+        &self,
+        mut columns: far::Built,
+        further: Option<far::Further>,
+    ) {
         let Some(pool) = self.inner.pool.get() else {
             return;
         };
         let terrain = Arc::downgrade(&self.inner);
         pool.queue(Need::Idle, move || {
-            let (Some(inner), Some((origin, edits))) = (terrain.upgrade(), columns.pop()) else {
+            let Some(inner) = terrain.upgrade() else {
                 return;
             };
             let terrain = ColumnTerrain { inner };
-            let shown = (origin, far::Detail::Fine);
-            if terrain.lacks_outline(shown, &edits) {
-                terrain.outline_now(shown, &edits);
+            if let Some((origin, edits)) = columns.pop() {
+                let shown = (origin, far::Detail::Fine);
+                if terrain.is_land(origin) && terrain.lacks_outline(shown, &edits) {
+                    terrain.outline_now(shown, &edits);
+                }
+                terrain.make_outlines_ahead(columns, further);
+            } else if let Some(further) = further {
+                let unbuilt = further().into_iter().map(|origin| (origin, Vec::new()));
+                terrain.make_outlines_ahead(unbuilt.collect(), None);
+            } else if let Some(ground) = terrain.set().and_then(ColumnSet::adventure_ground) {
+                // The caches hold the edge of the world by now, where nobody is.
+                ground.shed();
             }
-            terrain.make_outlines_ahead(columns);
         });
     }
 
@@ -3547,7 +3560,6 @@ impl ColumnTerrain {
         let classes = self.inner.classes.write();
         *classes.unwrap_or_else(PoisonError::into_inner) = KeptClasses::default();
         *self.shades() = KeptShades::default();
-        self.outlines().made = HashMap::new();
         if let Some(ground) = self.set().and_then(ColumnSet::adventure_ground) {
             ground.shed();
         }
@@ -4981,22 +4993,29 @@ mod tests {
         let (terrain, _) = adventure_terrain();
         let edits = vec![(column_index(6, 240, 6).unwrap(), AIR_CELL)];
         let columns = vec![([0, 0], Vec::new()), ([64, -96], edits.clone())];
-        terrain.make_outlines_ahead(columns.clone());
+        terrain.make_outlines_ahead(columns.clone(), None);
         assert!(terrain.outlines().making.is_empty(), "no pool to make them");
         let pool = GroundPool::new(2).unwrap();
         terrain.attach_pool(&pool);
-        terrain.make_outlines_ahead(columns);
+        terrain.make_outlines_ahead(columns, Some(Box::new(|| vec![[128, 0]])));
         let shown = |origin| (origin, far::Detail::Fine);
-        let made = || terrain.outline(shown([0, 0])).is_some();
+        let made = || terrain.outline(shown([128, 0])).is_some();
         let until = Instant::now() + Duration::from_secs(20);
         while !made() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(5));
         }
-        assert!(made() && terrain.outline(shown([64, -96])).is_some());
+        assert!(made(), "the further one last");
+        assert!(
+            [[0, 0], [64, -96]]
+                .iter()
+                .all(|&at| terrain.outline(shown(at)).is_some())
+        );
         assert!(terrain.outlines().making.is_empty());
         // Asked for as it is, it is there; with a block built in it, it is made anew.
         assert!(!terrain.lacks_outline(shown([64, -96]), &edits));
         assert!(terrain.lacks_outline(shown([0, 0]), &edits));
+        terrain.shed();
+        assert!(made(), "a resting world keeps them");
     }
 
     #[test]

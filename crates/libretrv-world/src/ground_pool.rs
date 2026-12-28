@@ -187,9 +187,10 @@ impl GroundPool {
         }
     }
 
-    /// The jobs waiting for a thread.
+    /// The jobs waiting for a thread that someone needs: not the idle ones.
     pub fn queued(&self) -> usize {
-        self.shared.lock().len
+        let queue = self.shared.lock();
+        queue.len - queue.idle.len()
     }
 
     /// How many threads it has.

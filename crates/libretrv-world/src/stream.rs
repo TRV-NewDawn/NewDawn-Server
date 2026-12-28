@@ -15,7 +15,7 @@ use crate::pockets::{Corner, Space};
 pub const STREAM_RADIUS: u32 = 192;
 
 /// The largest streaming radius a world takes, in blocks ([`crate::InstanceConfig::validate`]);
-/// far past trvd's own limit of 512.
+/// far past trvd's own limit of 1024.
 pub const MAX_STREAM_RADIUS: u32 = 4096;
 
 /// Most entries a world keeps recorded for players who have not joined yet; the oldest goes first

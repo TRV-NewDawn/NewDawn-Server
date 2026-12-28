@@ -38,7 +38,7 @@ pub use libretrv_world::stream::STREAM_RADIUS;
 pub use libretrv_world::StreamSettings as MapStreamSettings;
 
 /// The smallest and largest streaming radius the configuration takes, in blocks.
-pub const STREAM_RADIUS_RANGE: std::ops::RangeInclusive<u32> = 16..=512;
+pub const STREAM_RADIUS_RANGE: std::ops::RangeInclusive<u32> = 16..=1024;
 
 /// Columns sent to one player per movement tick, at most. The official server sends 1 to 25 per
 /// frame.
