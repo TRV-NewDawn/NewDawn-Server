@@ -75,7 +75,11 @@ fn content() -> Option<Arc<WorldContent>> {
 /// The host's thinks from `from` for `ms`, one a world tick; from now when the clock passed
 /// `from` (a loaded host: the moves are told at the real instant).
 fn run(f: &mut Fixture, from: Instant, ms: u64) -> Instant {
-    let from = from.max(Instant::now());
+    think(f, from.max(Instant::now()), ms)
+}
+
+/// [`run`] from `from` though the clock passed it, so that no time is left out.
+fn think(f: &mut Fixture, from: Instant, ms: u64) -> Instant {
     let mut at = from;
     while at < from + Duration::from_millis(ms) {
         at += libretrv_world::mobs::TICK;
@@ -236,6 +240,8 @@ fn cave_run_keeps_earnings() {
         ARRIVAL[1].floor() + 0.001,
         ARRIVAL[2] + 6.0,
     ];
+    // The food lies for a second only, which a loaded host's next `run` may leave out.
+    let t = t.max(Instant::now());
     let hungry = (0..40).find_map(|_| {
         let (id, _) = bear_in(&mut f.host.registry, cave, HOPPET, (spot, 0.0), 1, t);
         let id = id.expect("a hoppet is born");
@@ -248,7 +254,7 @@ fn cave_run_keeps_earnings() {
     });
     assert!(hungry.is_some(), "a hungry hoppet in 40 births");
     spawn_in(&mut f.host.registry, cave, FOOD, spot, ALICE, t);
-    let t = run(&mut f, t, 6_500);
+    let t = think(&mut f, t, 6_500);
     assert_eq!(
         adventurer(&f).get(GABBRO).map(|gabbro| gabbro.progress),
         Some(1)
