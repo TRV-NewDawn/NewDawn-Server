@@ -642,13 +642,21 @@ fn body_contact(step: &Step, flight: &Flight, target: &Target) -> Option<Contact
     })
 }
 
-/// The contacts of `step` with the blocks bullets meet, and the liquids too when `liquids`.
+/// The contacts of `step` with the blocks bullets meet, and with the liquids too when `liquids`,
+/// each as high as it stands (`FUN_140921c60`).
 fn block_contacts(step: &Step, blocks: &Blocks, liquids: bool) -> Vec<Contact> {
     cells(step.from, step.to)
         .into_iter()
         .filter_map(|(cell, along, normal)| {
-            let liquid = || liquids.then(|| blocks.liquid_block(cell)).flatten();
-            let hardness = blocks.bullet_block(cell).or_else(liquid)?;
+            let (hardness, along, normal) = match blocks.bullet_block(cell) {
+                Some(hardness) => (hardness, along, normal),
+                None if liquids => {
+                    let (hardness, height) = blocks.liquid_block(cell)?;
+                    let (along, normal) = enters(step, cell, height)?;
+                    (hardness, along, normal)
+                }
+                None => return None,
+            };
             Some(Contact {
                 point: lerp(step.from, step.to, along),
                 normal,
@@ -656,6 +664,35 @@ fn block_contacts(step: &Step, blocks: &Blocks, liquids: bool) -> Vec<Contact> {
             })
         })
         .collect()
+}
+
+/// Where `step` enters the box on the floor of `cell` that is `height` high, as a share of its way,
+/// and the normal of the face it enters by, none when it starts inside; `None` when it passes the
+/// box (`FUN_1408ff690`).
+fn enters(step: &Step, cell: BlockPos, height: f32) -> Option<(f32, [f32; 3])> {
+    let low = [cell.x, cell.y, cell.z].map(|axis| axis as f32);
+    let high = [low[0] + 1.0, low[1] + height, low[2] + 1.0];
+    let (mut enter, mut leave, mut normal) = (0.0, 1.0, [0.0; 3]);
+    for axis in 0..3 {
+        let (from, way) = (step.from[axis], step.to[axis] - step.from[axis]);
+        if way.abs() < 1e-8 {
+            if from < low[axis] || from > high[axis] {
+                return None;
+            }
+            continue;
+        }
+        let (one, other) = ((low[axis] - from) / way, (high[axis] - from) / way);
+        let (near, far) = (one.min(other), one.max(other));
+        if near > leave || far < enter {
+            return None;
+        }
+        if near > enter {
+            (enter, normal) = (near, [0.0; 3]);
+            normal[axis] = -way.signum();
+        }
+        leave = far.min(leave);
+    }
+    Some((enter, normal))
 }
 
 /// Where the segment from `from` to `to` first enters a block bullets meet, and the normal of the

@@ -221,8 +221,23 @@ impl Liquids {
     }
 
     /// Whether `kind` is a row's flowing kind, whose data word carries its level.
-    pub(crate) fn is_flowing(&self, kind: u16) -> bool {
+    fn is_flowing(&self, kind: u16) -> bool {
         self.rows.iter().any(|row| row.flowing == kind)
+    }
+
+    /// How high `cell`, a liquid or a fishing pool, stands in its cell: whole under a liquid or
+    /// falling, a flowing level's sixteenths, else half (its type's box, slot +0x50:
+    /// `FUN_14055cb20` for flowing water, `FUN_140585630` for still, `FUN_1405619c0` for a pool
+    /// and other liquids).
+    pub(crate) fn height(&self, cell: Cell) -> f32 {
+        let level = cell.data & 0xF;
+        if cell.data & (COVERED | FALLING) != 0 {
+            1.0
+        } else if self.is_flowing(cell.kind) && level > 0 {
+            level as f32 / 16.0
+        } else {
+            0.5
+        }
     }
 
     /// The lowest flowing level of the liquid whose still, flowing or source kind `kind` is: 9 less

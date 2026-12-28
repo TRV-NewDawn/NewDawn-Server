@@ -442,15 +442,18 @@ impl<'a> Blocks<'a> {
             .then(|| block_kinds::hardness(cell.kind, block_kinds::variant(cell.data)))
     }
 
-    /// The hardness of the block at `pos` when it is a liquid ([`block_kinds::liquid`]), which a
-    /// projectile with 0xAE f21 meets too (`crate::ability_entities`); `None` for any other.
-    pub(crate) fn liquid_block(&self, pos: BlockPos) -> Option<u32> {
+    /// The hardness of the block at `pos` and how high it stands ([`Liquids::height`]) when it is a
+    /// liquid ([`block_kinds::liquid`]) or a fishing pool, whose type has the same flags (0x1001).
+    /// A projectile with 0xAE f21 meets it too (`crate::ability_entities`). `None` for any other.
+    pub(crate) fn liquid_block(&self, pos: BlockPos) -> Option<(u32, f32)> {
         if !pos.is_in(self.bounds) {
             return None;
         }
         let cell = self.cell_at(pos, self.open)?;
-        block_kinds::liquid(cell.kind)
-            .then(|| block_kinds::hardness(cell.kind, block_kinds::variant(cell.data)))
+        (block_kinds::liquid(cell.kind) || cell.kind == crate::fishing::FISHING_POOL).then(|| {
+            let hardness = block_kinds::hardness(cell.kind, block_kinds::variant(cell.data));
+            (hardness, self.liquids.height(cell))
+        })
     }
 
     /// The maximum health of the block at `pos` when the client's gates let a hit of `tool` by

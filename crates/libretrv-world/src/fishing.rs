@@ -769,10 +769,6 @@ impl Instance {
 /// The bar's slot type of a fishing pole (0x82 f0 27 on all 24 poles).
 pub const POLE_SLOT: i64 = slot_type::FISHING_POLE;
 
-/// A still liquid cell's data bit that makes its box whole, and a flowing one's that says it
-/// falls (`FUN_140585670`).
-const FULL: u32 = 0x10;
-
 /// A pole projectile's collision mask, the blocks alone, as the authority sets it
 /// (`FUN_1406d54f0`: 0xAE f6 1).
 const CAST_MASK: i64 = 1;
@@ -1241,7 +1237,7 @@ impl Instance {
             .map(|secs| secs * bite);
         let (f8, f9) = self.bobber_seeds();
         // A cell's height in the world.
-        let top = pos.y as f32 + liquid_top(content.data.liquids(), cell) + FLOAT;
+        let top = pos.y as f32 + content.data.liquids().height(cell) + FLOAT;
         let spawn = EntitySpawn {
             parent: Some(lure.explosion),
             fishing: Some(FishingSpawn::Bobber {
@@ -1625,20 +1621,6 @@ fn nibble_at(
         next += every;
     }
     (chance, Some(next))
-}
-
-/// The height of `cell`'s liquid above its bottom (`FUN_14055cb20`, `FUN_140585630`): whole when
-/// it's full or falls, a flowing level's sixteenths, else still water's half. The half for the
-/// other still kinds and a pool is a guess.
-fn liquid_top(liquids: &crate::flow::Liquids, cell: Cell) -> f32 {
-    if cell.data & FULL != 0 && cell.kind != FISHING_POOL {
-        return 1.0;
-    }
-    let level = cell.data & 0xF;
-    if liquids.is_flowing(cell.kind) && level > 0 {
-        return level as f32 / 16.0;
-    }
-    0.5
 }
 
 /// The id of the entity of `prefab` the spawn `events` tell first: the one that spawn made.
