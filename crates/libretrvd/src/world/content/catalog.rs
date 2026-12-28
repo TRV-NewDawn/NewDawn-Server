@@ -89,7 +89,7 @@ const COLLECTABLES: [(&str, i64, i64); 16] = [
 ];
 
 /// `KGrantType` Collectable, which names a collectable of any kind (as [`GRANT_RECIPE`]).
-const GRANT_COLLECTABLE: i64 = 9;
+pub const GRANT_COLLECTABLE: i64 = 9;
 
 /// The `KCollectionType` of a claim's collectables that [`Catalog::claimed`] gives as a recipe
 /// grant ([`GRANT_RECIPE`]), not as a collectable: `recipe_prismatic_*_knowledge` lists its

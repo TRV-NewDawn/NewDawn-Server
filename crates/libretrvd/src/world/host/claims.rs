@@ -22,7 +22,10 @@ use super::doublers::Doubled;
 use super::wallet::GiveError;
 use super::{Delivery, WorldHost};
 use crate::protocol;
-use crate::world::content::{Claiming, Cost, GRANT_ITEM, Product, PurchaseRefusal, RewardsData};
+use crate::world::content::{
+    Claiming, Cost, GRANT_COLLECTABLE, GRANT_ITEM, Product, PurchaseRefusal, RewardsData,
+    granted_collectable,
+};
 
 /// `ClaimFailed`'s code for a claim past a carry limit (the client shows
 /// `$Claims_InventoryFull` for every code but 1 and 2, `FUN_14058b4e0`), with
@@ -157,6 +160,11 @@ pub(super) struct Listed {
     seen: bool,
     waiting: bool,
     pub(super) element: Val,
+}
+
+/// Whether `item` is a collection's entry, which no bag holds: claiming it unlocks it.
+fn is_collectable(item: &str) -> bool {
+    item.starts_with("collections/")
 }
 
 /// Refuses a gift whose claim `element` would wait hidden behind a level.
@@ -598,17 +606,22 @@ impl WorldHost {
         Ok(self.tell_new_claim(account, &row))
     }
 
+    /// Whether the install has all of `adhoc`'s items and a player can own its collectables.
+    fn can_give(&self, adhoc: &AdHoc) -> bool {
+        let (items, players) = (&self.registry.content().items, self.entry.players());
+        adhoc.items.iter().all(|(item, _)| {
+            items.get(item).is_some()
+                && (!is_collectable(item)
+                    || granted_collectable(players, GRANT_COLLECTABLE, item).is_some())
+        })
+    }
+
     /// The waiting claim `gift` gives at `now`, its id new and its seq left for the store.
     pub(crate) fn gift_claim(&self, gift: &Gift, now: i64) -> Result<ClaimRow, GiftRefusal> {
         let row = match gift {
             Gift::Template(key) => self.waiting(key, now).ok_or(GiftRefusal::NoTemplate)?,
             Gift::AdHoc(adhoc) => {
-                let items = &self.registry.content().items;
-                if adhoc
-                    .items
-                    .iter()
-                    .any(|(item, _)| items.get(item).is_none())
-                {
+                if !self.can_give(adhoc) {
                     return Err(GiftRefusal::NoItem);
                 }
                 ClaimRow {
@@ -770,12 +783,7 @@ impl WorldHost {
     /// `expires` (Unix ms), its id and seq left for each account's own.
     pub(crate) fn gift_row(&self, adhoc: &AdHoc, expires: i64) -> Result<ClaimRow, GiftRefusal> {
         let now = self.registry.wall_ms(Instant::now());
-        let items = &self.registry.content().items;
-        if adhoc
-            .items
-            .iter()
-            .any(|(item, _)| items.get(item).is_none())
-        {
+        if !self.can_give(adhoc) {
             return Err(GiftRefusal::NoItem);
         }
         let row = ClaimRow {
@@ -973,10 +981,17 @@ impl WorldHost {
             return Some(catalog.claimed(claims, std::slice::from_ref(key), Claiming::Items));
         }
         let adhoc: AdHoc = serde_json::from_value(row.adhoc.clone()?).ok()?;
-        let grants = adhoc.items.into_iter();
+        let grants = adhoc.items.into_iter().map(|(item, n)| {
+            let kind = if is_collectable(&item) {
+                GRANT_COLLECTABLE
+            } else {
+                GRANT_ITEM
+            };
+            (kind, item, n)
+        });
         Some(Product {
             id: "ad-hoc".into(),
-            grants: grants.map(|(item, n)| (GRANT_ITEM, item, n)).collect(),
+            grants: grants.collect(),
             ..Product::default()
         })
     }

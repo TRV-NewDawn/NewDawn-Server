@@ -183,3 +183,47 @@ fn the_351st_claim_removes_the_oldest() {
     let keys: Vec<u64> = listed.iter().map(|claim| claim.key).collect();
     assert_eq!((keys.len(), keys[0]), (350, 1));
 }
+
+/// A gift of a collection's entry, which no bag holds, is unlocked once claimed, and is claimed
+/// too by a player who has it. One that no player can own is not given.
+#[test]
+fn a_gifted_mount_is_unlocked() {
+    use super::super::claims::{AdHoc, Gift, GiftRefusal};
+    use crate::world::content::SYNTHETIC_MARK;
+    use libretrv_content::tables::{ItemCatalog, ItemDef, collection_type};
+    use libretrv_store::claims::CLAIMED;
+
+    let mount = format!("collections/mount/{SYNTHETIC_MARK}_2");
+    let none = "collections/mount/zq_none";
+    let items = [mount.as_str(), none].map(ItemDef::new);
+    let items = ItemCatalog::from_items(items.to_vec());
+    let content = Arc::unwrap_or_clone(tables::placeholder()).with_items(items);
+    let mut f = Fixture::start_with_content(None, synthetic(), None, FIRST_ID, Arc::new(content));
+    let alice = f.account("Alice");
+    let (mut to_alice, _) = f.join(1, alice, 41);
+    let owns = |f: &mut Fixture| {
+        let collected = f.host.stored_collected(&mut f.store, alice);
+        (f.host.entry.players()).earned_of(&collected, collection_type::MOUNT, &mount)
+    };
+    let gift = |f: &mut Fixture, item: &str| {
+        let adhoc = AdHoc {
+            items: vec![(item.to_owned(), 1)],
+            text: "$AdHocClaim_Enjoy".to_owned(),
+        };
+        (f.host).give_gift(&mut f.store, Actor::server(), alice, Gift::AdHoc(adhoc))
+    };
+    assert!(matches!(gift(&mut f, none), Err(GiftRefusal::NoItem)));
+    assert!(!owns(&mut f));
+    let start = Instant::now();
+    for press in 0..2 {
+        assert!(gift(&mut f, &mount).unwrap());
+        drain(&mut to_alice);
+        let rows = f.store.claims().list(alice).unwrap();
+        let id = rows.iter().find(|row| row.state != CLAIMED).unwrap();
+        let at = start + Duration::from_secs(press);
+        f.host.claim(&mut f.store, SessionId(1), &id.id, at);
+        let answers = claim_answers(&drain(&mut to_alice));
+        assert_eq!(answers[0].0, net_event::CLAIM_SUCCEEDED);
+        assert!(owns(&mut f));
+    }
+}
