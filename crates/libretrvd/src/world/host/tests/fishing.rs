@@ -535,6 +535,30 @@ fn sounds(messages: &[RawMessage]) -> Vec<i64> {
     messages.iter().filter_map(sound).collect()
 }
 
+/// How many uses of a bait are gone, by each `SetQuantityGained` of one among `messages`.
+pub(super) fn counted(messages: &[RawMessage]) -> Vec<f32> {
+    let count = |message: &RawMessage| {
+        let event = wire::WorldNetEvent::from_raw(message).ok()?;
+        let params = net_event::parse_params(&event.params.bytes).ok()?;
+        let [
+            Param::Int64(_),
+            Param::Text(rpc),
+            Param::Int(1017),
+            Param::Text(payload),
+        ] = &params[..]
+        else {
+            return None;
+        };
+        assert_eq!(rpc.expose(), b"SetQuantityGained");
+        let (_, list) = payload.expose().split_last()?;
+        match net_event::parse_params(list).ok()?[..] {
+            [Param::F32(gone)] => Some(gone),
+            _ => None,
+        }
+    };
+    messages.iter().filter_map(count).collect()
+}
+
 /// A key held for longer than a cast may fly still throws when it comes up; one that never does
 /// is reset in the end.
 #[test]
@@ -562,8 +586,8 @@ fn a_long_aim_still_throws() {
 
 /// A reel in the bite window lands a catch. The reel's begin, `SetClientCasting (false)` and its
 /// end bring Bob states 3 and then 0 with the pole gone. The bobber goes after that update. Alice
-/// gets the water fish as loot and then `SpawnedLoot` of its rarity, with no `CancelFishing`. Her
-/// notice has the fish's weight and size.
+/// gets the water fish as loot and then `SpawnedLoot` of its rarity, with no `CancelFishing`. She
+/// is told that a use of her bait is gone, and her notice has the fish's weight and size.
 #[test]
 fn timely_reel_lands_fish() {
     let mut p = Pond::new();
@@ -621,7 +645,7 @@ fn timely_reel_lands_fish() {
     };
     assert!(fish.version == 1 && fish.weight >= 100, "{fish:?}");
     let bait = p.f.host.registry.held_bait(SessionId(1), p.now).unwrap();
-    assert_eq!(bait.uses_left, 99);
+    assert_eq!((bait.uses_left, counted(&mine)), (99, vec![1.0]));
     p.think_for(3.0);
     let name =
         &p.f.host

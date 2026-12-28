@@ -151,9 +151,7 @@ impl Registry {
             .located_mut(session)
             .map_err(|_| InventoryError::NotInWorld)?;
         // A bait replaces the one held.
-        let held = instance.sim.effects.on(entity);
-        let held = held.filter(|held| content.fishing.bait(&held.prefab).is_some());
-        let ended = held.map(|held| held.id).collect();
+        let ended = instance.baits_on(entity);
         let mut effect_events = instance.sim.end_effects(ended, true);
         let applied = instance
             .sim
@@ -331,7 +329,39 @@ impl Instance {
         let Some(bait) = player.held_bait(now).cloned() else {
             return Vec::new();
         };
-        self.put_on_until(holder, &bait.effect, bait.ends, now)
+        let mut events = self.put_on_until(holder, &bait.effect, bait.ends, now);
+        if bait.uses_left < bait.keys.uses {
+            events.extend(self.count_bait(session, now));
+        }
+        events
+    }
+
+    /// The bait effects on `holder`.
+    pub(crate) fn baits_on(&self, holder: EntityId) -> Vec<EntityId> {
+        let baits = &self.content().fishing;
+        let held = self.sim.effects.on(holder);
+        held.filter(|held| baits.bait(&held.prefab).is_some())
+            .map(|held| held.id)
+            .collect()
+    }
+
+    /// Tells `session`'s player how many uses of the bait it holds at `now` are gone.
+    pub(crate) fn count_bait(&self, session: SessionId, now: Instant) -> Vec<Outgoing> {
+        let held = (self.player_state(session))
+            .and_then(|player| Some((player.entity, player.held_bait(now)?)));
+        let Some((player, bait)) = held else {
+            return Vec::new();
+        };
+        let gained = (bait.keys.uses - bait.uses_left).max(0);
+        let told = self.baits_on(player).into_iter().map(|effect| {
+            let counted = WorldEvent::BaitCounted {
+                player,
+                effect,
+                gained,
+            };
+            Outgoing::new(session, counted)
+        });
+        told.collect()
     }
 }
 

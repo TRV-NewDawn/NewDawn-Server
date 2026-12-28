@@ -6,7 +6,7 @@
 use libretrv_codec::{RawMessage, Secret};
 use libretrv_entity::{Body, BuildError, Delta, Obj, ObjectBuilder, UpdateBuilder, Val};
 
-use libretrv_content::tables::CLAIM_MODIFIER_COMPONENT;
+use libretrv_content::tables::{BAIT_COMPONENT, CLAIM_MODIFIER_COMPONENT};
 
 use super::abilities::effect_rpc;
 use super::entities::entity_update;
@@ -247,7 +247,18 @@ pub fn daily_bonus_granted(own: u64) -> RawMessage {
 /// the client's reader is `FUN_1405d4ac0`. It is a Dragon Coin Boost's count.
 #[must_use]
 pub fn quantity_gained(own: u64, effect: u64, gained: i64) -> RawMessage {
-    let rpc = (SET_QUANTITY_GAINED, CLAIM_MODIFIER_COMPONENT);
+    counted(own, (effect, CLAIM_MODIFIER_COMPONENT), gained)
+}
+
+/// The same for component 1017 of the bait `effect`, its s1 f1: how many of its uses are gone
+/// (`FUN_1405e1600`, `FUN_1405e1580`).
+#[must_use]
+pub fn bait_counted(own: u64, effect: u64, gained: i64) -> RawMessage {
+    counted(own, (effect, BAIT_COMPONENT), gained)
+}
+
+fn counted(own: u64, (effect, component): (u64, u64), gained: i64) -> RawMessage {
+    let rpc = (SET_QUANTITY_GAINED, component);
     effect_rpc(own, effect, rpc, &[Param::F32(gained as f32)])
 }
 

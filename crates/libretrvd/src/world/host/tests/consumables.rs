@@ -305,12 +305,23 @@ fn lure_applies_bait() {
     );
     assert_eq!(uses_left(&f), Some((BAIT.into(), 100)));
 
-    // A world change keeps it; a new login does not.
+    // A world change keeps it, and its client hears after it how many uses are gone (40 here); a
+    // new login does not.
     f.host.leave(&mut f.store, SessionId(1));
+    let key = crate::world::host::lootbox::BAIT_KEY;
+    let kept: Option<serde_json::Value> = f.host.read_extra(&mut f.store, alice, key);
+    let mut kept = kept.unwrap();
+    kept["bait"]["uses_left"] = 60.into();
+    f.host.store_extra(&mut f.store, alice, key, &kept).unwrap();
     let (_, direct) = join(&mut f, LOGIN);
-    let (added, _) = f1_changes(&direct, 41);
-    assert!(added.iter().any(|(_, path, ..)| path == BAIT), "put back");
-    assert_eq!(uses_left(&f), Some((BAIT.into(), 100)));
+    let puts_on = |message: &RawMessage| {
+        let (added, _) = f1_changes(std::slice::from_ref(message), 41);
+        added.iter().any(|(_, path, ..)| path == BAIT)
+    };
+    let put_on = direct.iter().position(puts_on).expect("put back");
+    let counts = [&direct[..put_on], &direct[put_on..]].map(super::fishing::counted);
+    assert_eq!(counts, [vec![], vec![40.0]]);
+    assert_eq!(uses_left(&f), Some((BAIT.into(), 60)));
     f.host.leave(&mut f.store, SessionId(1));
     join(&mut f, LOGIN + Duration::from_secs(60));
     assert_eq!(uses_left(&f), None, "a bait lasts until disconnect");

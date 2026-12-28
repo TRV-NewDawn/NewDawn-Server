@@ -1401,6 +1401,15 @@ pub enum WorldEvent {
         /// The caught item's own rarity, 0x62 f9 (the boot's 0).
         rarity: i64,
     },
+    /// How many uses of a player's bait are gone ([`crate::baits`]): `SetQuantityGained (float)` on
+    /// the channel of its effect, to its holder alone.
+    BaitCounted {
+        /// The player entity.
+        player: EntityId,
+        /// The bait's effect on it.
+        effect: EntityId,
+        gained: i64,
+    },
     /// A player's energy was set to a new whole number ([`crate::energy`]): `SetCombatEnergyLocal
     /// (int)` to its owner (`FUN_1408c2030`, mode 1), or `SetNChargeLocal (int)` while its
     /// energy is N-Charge (hotbar mode 3, [`crate::energy::EnergyStats::routed`]).

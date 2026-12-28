@@ -1600,15 +1600,14 @@ impl Instance {
     }
 
     /// One use of the bait `session`'s player holds at `now` spent on a catch, `restored` given
-    /// back, never past the bait's uses ([`Registry::bait_restore`]): at its last its effect ends;
-    /// nothing without one.
+    /// back, never past the bait's uses ([`Registry::bait_restore`]): its holder is told the count,
+    /// and at its last its effect ends; nothing without one.
     pub(crate) fn spend_bait(
         &mut self,
         session: SessionId,
         restored: i64,
         now: Instant,
     ) -> Vec<Outgoing> {
-        let content = Arc::clone(self.content());
         let Some(player) = self.player_mut(session) else {
             return Vec::new();
         };
@@ -1619,12 +1618,10 @@ impl Instance {
         let most = bait.keys.uses.max(bait.uses_left);
         bait.uses_left = (bait.uses_left - 1 + restored.max(0)).min(most);
         if bait.uses_left > 0 {
-            return Vec::new();
+            return self.count_bait(session, now);
         }
         player.bait = None;
-        let held = self.sim.effects.on(holder);
-        let baits = held.filter(|held| content.fishing.bait(&held.prefab).is_some());
-        let ended = baits.map(|held| held.id).collect();
+        let ended = self.baits_on(holder);
         self.sim.end_effects(ended, true)
     }
 }

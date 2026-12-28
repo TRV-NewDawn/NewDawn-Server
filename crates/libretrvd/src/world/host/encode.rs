@@ -2402,6 +2402,14 @@ impl WorldHost {
                 one(protocol::spawned_lure(player.0, lure.0))
             }
             WorldEvent::FishingCancelled { player } => one(protocol::cancel_fishing(player.0)),
+            WorldEvent::BaitCounted {
+                player,
+                effect,
+                gained,
+            } if own(*player) => {
+                let counted = protocol::challenges::bait_counted(player.0, effect.0, *gained);
+                one(counted)
+            }
             WorldEvent::FishCaught { player, rarity } if own(*player) => {
                 one(protocol::spawned_loot(player.0, *rarity))
             }
