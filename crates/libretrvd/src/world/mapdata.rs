@@ -9,6 +9,7 @@ use libretrv_codec::generated::exe_103_457 as wire;
 use libretrv_codec::{Message, RawMessage};
 use libretrv_store::{WorldId, mask_glyph_id};
 use libretrv_world::EntityId;
+use libretrv_world::far::Detail;
 use tokio::time::{Instant, MissedTickBehavior};
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, trace, warn};
@@ -145,8 +146,8 @@ pub(super) async fn serve(
     // gets it.
     let mut inbox = grant.map_inbox;
     let entity = EntityId(grant.entity);
-    // How far the client asked to see, and what its world was told.
-    let mut far = (0, 0);
+    // How far the client asked to see, and in what detail, and how far its world was told.
+    let mut far = ((0, Detail::default()), 0);
     let fell_behind = inbox.as_ref().map(|inbox| inbox.fell_behind().clone());
     loop {
         let step = tokio::select! {
@@ -193,9 +194,9 @@ pub(super) async fn serve(
                             }
                         }
                     } else if message.type_id == protocol::FAR_REQUEST
-                        && let Some(blocks) = protocol::far_request(&message)
+                        && let Some(asked) = protocol::far_request(&message)
                     {
-                        far.0 = blocks;
+                        far.0 = asked;
                         tell_far(shared, instance, entity, &mut far);
                     } else {
                         // The client sends nothing else here except `WORLD_XC_RESPONSE`, and
@@ -222,18 +223,19 @@ fn tell_far(
     shared: &Shared,
     instance: &Instance,
     entity: EntityId,
-    (asked, told): &mut (u32, u32),
+    ((asked, detail), told): &mut ((u32, Detail), u32),
 ) {
     let blocks = match *asked {
         0 => 0,
         _ if !shared.feature_on(libretrv_admin::Feature::FarLand) => 0,
         asked => asked,
     };
+    let detail = *detail;
     if blocks != 0 || *told != 0 {
         *told = blocks;
         _ = instance
             .host
-            .post_world(move |_, host| host.far_asked(entity, blocks));
+            .post_world(move |_, host| host.far_asked(entity, blocks, detail));
     }
 }
 

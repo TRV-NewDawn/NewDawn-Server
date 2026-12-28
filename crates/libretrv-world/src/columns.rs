@@ -3359,14 +3359,15 @@ impl ColumnTerrain {
         }
     }
 
-    /// Has the pool make the outline ([`crate::far`]) of the column at `origin`, the cells `edits` built in it, when it
+    /// Has the pool make the outline `shown` ([`crate::far`]), the cells `edits` built in it, when it
     /// has nothing else to do; made here without a pool. One made with these edits stays.
-    pub(crate) fn make_outline(&self, origin: [i32; 2], edits: Vec<(u32, Cell)>) {
+    pub(crate) fn make_outline(&self, shown: far::Shown, edits: Vec<(u32, Cell)>) {
+        let (origin, detail) = shown;
         let hash = far::hash_of(&edits);
         {
             let mut outlines = self.outlines();
-            let made = outlines.made.get(&origin);
-            if made.is_some_and(|(of, _)| *of == hash) || !outlines.making.insert(origin) {
+            let made = outlines.made.get(&shown);
+            if made.is_some_and(|(of, _)| *of == hash) || !outlines.making.insert(shown) {
                 return;
             }
         }
@@ -3378,13 +3379,13 @@ impl ColumnTerrain {
             let terrain = ColumnTerrain { inner };
             let made = catch_unwind(AssertUnwindSafe(|| {
                 let column = terrain.column_data(origin)?.ok()?;
-                Some(far::outline(origin, &column, &edits))
+                Some(far::outline(origin, &column, &edits, detail))
             }));
             let outline = made.ok().flatten().unwrap_or_else(|| {
                 tracing::warn!(?origin, "a column's outline could not be made");
                 Vec::new()
             });
-            terrain.outlines().keep(origin, hash, outline.into());
+            terrain.outlines().keep(shown, hash, outline.into());
         };
         match self.inner.pool.get() {
             Some(pool) => pool.queue(Need::Idle, make),
@@ -3393,17 +3394,17 @@ impl ColumnTerrain {
     }
 
     /// Whether the outline of one of `origins` is still being made.
-    pub(crate) fn makes_outline(&self, origins: &[[i32; 2]]) -> bool {
+    pub(crate) fn makes_outline(&self, origins: &[[i32; 2]], detail: far::Detail) -> bool {
         let outlines = self.outlines();
         origins
             .iter()
-            .any(|origin| outlines.making.contains(origin))
+            .any(|&origin| outlines.making.contains(&(origin, detail)))
     }
 
-    /// The outline of the column at `origin`, once made; empty when it could not be.
-    pub(crate) fn outline(&self, origin: [i32; 2]) -> Option<Arc<[u8]>> {
+    /// The outline `shown`, once made; empty when it could not be.
+    pub(crate) fn outline(&self, shown: far::Shown) -> Option<Arc<[u8]>> {
         let outlines = self.outlines();
-        outlines.made.get(&origin).map(|(_, made)| Arc::clone(made))
+        outlines.made.get(&shown).map(|(_, made)| Arc::clone(made))
     }
 
     /// Whether the column at `origin` is land under the sky, not a run's rooms or a cave.

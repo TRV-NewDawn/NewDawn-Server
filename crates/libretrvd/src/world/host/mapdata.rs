@@ -423,12 +423,17 @@ impl WorldHost {
         }
     }
 
-    /// The client of `entity`'s player asks for the outline of the land out to `blocks`, 0 for no more of it
+    /// The client of `entity`'s player asks for the outline of the land out to `blocks` in `detail`, 0 for no more of it
     /// ([`libretrv_world::far`]).
-    pub(crate) fn far_asked(&mut self, entity: EntityId, blocks: u32) {
+    pub(crate) fn far_asked(
+        &mut self,
+        entity: EntityId,
+        blocks: u32,
+        detail: libretrv_world::far::Detail,
+    ) {
         let session = self.by_entity.get(&entity);
         if let Some(member) = session.and_then(|session| self.members.get_mut(session)) {
-            member.far.see(blocks);
+            member.far.see(blocks, detail);
         }
     }
 
@@ -448,7 +453,8 @@ impl WorldHost {
             let Some((member, world)) = self.members.get_mut(&session).zip(world) else {
                 continue;
             };
-            if now.saturating_duration_since(member.joined) < self.stream_pacing.hold {
+            let pacing = (self.stream_pacing).at_draw(self.registry.draw_distance(session));
+            if now.saturating_duration_since(member.joined) < pacing.hold {
                 continue;
             }
             member.far_next = now + FAR_PERIOD;

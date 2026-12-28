@@ -623,12 +623,12 @@ pub const FAR_REQUEST: u32 = 0x0FA1_FF01;
 /// Its answer, the outlines of some columns.
 pub const FAR_LAND: u32 = 0x0FA1_FF02;
 
-/// `FAR_REQUEST {0: 1, 1: blocks}`; 0 ends it.
+/// `FAR_REQUEST {0: 2, 1: blocks}`; 0 ends it.
 #[must_use]
 pub fn far_request(blocks: i32) -> RawMessage {
     RawMessage {
         type_id: FAR_REQUEST,
-        fields: vec![RawField::int(0, 1), RawField::int(1, blocks.into())],
+        fields: vec![RawField::int(0, 2), RawField::int(1, blocks.into())],
     }
 }
 

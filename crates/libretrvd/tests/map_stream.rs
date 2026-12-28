@@ -788,17 +788,19 @@ async fn stand(
     (far, near)
 }
 
-type Outline = ((i32, i32), Vec<[u8; 2]>);
+type Outline = ((i32, i32), Vec<[u8; 3]>);
 
-/// The origin and the samples of each outline in `bytes`.
+/// The origin and the runs of each outline in `bytes`, flat ground's: one a sample.
 fn outlines(mut bytes: &[u8]) -> Vec<Outline> {
     let mut out = Vec::new();
     while !bytes.is_empty() {
         let int = |at: usize| i32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
         let kinds = usize::from(bytes[13]);
         let samples = 14 + 6 * kinds;
-        let end = samples + if kinds == 0 { 0 } else { 32 };
-        let pairs = bytes[samples..end].chunks(2).map(|at| [at[0], at[1]]);
+        let end = samples + if kinds == 0 { 0 } else { 64 * 3 };
+        let pairs = bytes[samples..end]
+            .chunks(3)
+            .map(|at| [at[0], at[1], at[2]]);
         out.push(((int(0), int(4)), pairs.collect()));
         bytes = &bytes[end..];
     }
@@ -836,7 +838,7 @@ async fn far_land_goes_to_who_asks() {
     switch(true).await;
     walker.ask_far_land(192).await.unwrap();
     // 441 columns in batches of 32, one in 200 ms.
-    let (far, more) = stand(&mut walker, 60).await;
+    let (far, more) = stand(&mut walker, 150).await;
     near.extend(more);
     near.extend(ENTRY);
     assert!(far.len() >= 12, "{} batches", far.len());
@@ -859,7 +861,7 @@ async fn far_land_goes_to_who_asks() {
     let ground = u8::try_from(GROUND).unwrap();
     assert!(
         far.iter()
-            .all(|(_, samples)| *samples == vec![[ground, 0]; 16])
+            .all(|(_, samples)| *samples == vec![[ground, 0, 0]; 64])
     );
 
     walker.ask_far_land(1024).await.unwrap();
