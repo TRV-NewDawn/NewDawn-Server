@@ -56,11 +56,15 @@ pub(crate) const DENIED_NOT_FOUND: i64 = 3;
 pub(crate) const DENIED_LIGHT: i64 = 8;
 pub(crate) const DENIED_RESTRICTED: i64 = 9;
 
+/// SOCIAL_ENTRY f6 of a friend in a world nobody joins (delves, matches; captured).
+const WORLD_CLOSED: i32 = 3;
+
 /// Where an online friend is, as its entry shows it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Whereabouts {
-    /// Its world's name, a language key the client looks up, or a club's name.
-    pub(crate) world: String,
+    /// Its world's name, a language key the client looks up, or a club's name; `None` between
+    /// two worlds.
+    pub(crate) world: Option<String>,
     /// Its Mastery Rank, shown from 1.
     pub(crate) mastery: i32,
     /// Whether JOIN may show for it (f6 0).
@@ -91,8 +95,8 @@ fn entry(view: &SocialView) -> wire::SocialEntry {
     if let Some(online) = &view.online {
         entry.unknown_7 = Some(0);
         entry.unknown_4 = Some(online.mastery);
-        entry.unknown_5 = Some(Secret::new(online.world.clone()));
-        entry.unknown_6 = Some(i32::from(!online.joinable));
+        entry.unknown_5 = online.world.clone().map(Secret::new);
+        entry.unknown_6 = Some(if online.joinable { 0 } else { WORLD_CLOSED });
     }
     entry
 }

@@ -122,20 +122,21 @@ pub(crate) fn shown_online(shared: &Shared, account: AccountId) -> Option<Arc<Se
         .filter(|session| !session.hidden())
 }
 
-/// Where `session`'s player is, as its friends' lists show it, with its `mastery`.
-fn whereabouts(shared: &Shared, session: &Session, mastery: i32) -> Option<Whereabouts> {
-    let instance = shared.worlds.get(session.assignment().world)?;
-    Some(Whereabouts {
-        world: world_shown(shared, &instance),
+/// Where `session`'s player is, as its friends' lists show it, with its `mastery`; online in no
+/// world while its next one is not there yet.
+fn whereabouts(shared: &Shared, session: &Session, mastery: i32) -> Whereabouts {
+    let instance = shared.worlds.get(session.assignment().world);
+    Whereabouts {
+        world: instance.as_ref().map(|at| world_shown(shared, at)),
         mastery,
-        joinable: !restricted(instance.world.kind),
-    })
+        joinable: instance.is_some_and(|at| !restricted(at.world.kind)),
+    }
 }
 
 /// The entry a friend's list shows of `account` now: online with its whereabouts when it is.
 fn friend_view(shared: &Shared, account: AccountId, name: String, mastery: i32) -> SocialView {
     let online =
-        shown_online(shared, account).and_then(|session| whereabouts(shared, &session, mastery));
+        shown_online(shared, account).map(|session| whereabouts(shared, &session, mastery));
     SocialView {
         name,
         id: account.0,
@@ -154,9 +155,10 @@ fn plain_view(account: AccountId, name: String, relation: u32) -> SocialView {
     }
 }
 
-/// Posts `message` to `account`'s session in a world, if it has one.
+/// Posts `message` to `account`'s live session, one still on its way into its first world too: its
+/// list went out at the login, and nothing sends the entry again.
 fn post_to(shared: &Shared, account: AccountId, message: impl FnOnce(u64) -> RawMessage) {
-    if let Some(session) = shared.registry.in_world(account)
+    if let Some(session) = shared.registry.of_account(account)
         && !session.post_line(message(session.id))
     {
         debug!("a social entry could not be queued for a player's AS connection");
@@ -229,9 +231,7 @@ pub(crate) fn announce(shared: &Arc<Shared>, session: &Arc<Session>, online: boo
             warn!("a player's friends did not read; its presence is not told");
             return;
         };
-        let online = (online && !session.hidden())
-            .then(|| whereabouts(&shared, &session, mastery))
-            .flatten();
+        let online = (online && !session.hidden()).then(|| whereabouts(&shared, &session, mastery));
         let view = SocialView {
             name,
             id: account.0,

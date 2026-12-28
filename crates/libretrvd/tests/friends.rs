@@ -318,3 +318,34 @@ async fn join_lands_beside_inviter() {
     };
     assert_eq!(refused.code, Some(4));
 }
+
+/// A friend that comes online while a player is between its login and its first world.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn friend_online_told_before_first_world() {
+    let harness = Harness::start().await;
+    let alpha_id = harness.allow_and_skip(ALPHA, "Alpha").await;
+    let beta_id = harness.allow_and_skip(BETA, "Beta").await;
+    let mut alpha = enter(&harness, ALPHA, "a@example.invalid", 1).await;
+    let mut beta = enter(&harness, BETA, "b@example.invalid", 2).await;
+    beta.as_conn.send(&add("Alpha")).await;
+    assert_eq!(entry(&mut beta.as_conn).await, plain("Alpha", alpha_id, 2));
+    assert_eq!(entry(&mut alpha.as_conn).await, plain("Beta", beta_id, 1));
+    alpha.as_conn.send(&set_state(beta_id, 3)).await;
+    assert_eq!(entry(&mut alpha.as_conn).await, friend("Beta", beta_id));
+    let quit = wire::AuthLogout {
+        reason: Some(1),
+        ..Default::default()
+    };
+    alpha.as_conn.send(&quit.to_raw()).await;
+    drop(alpha);
+    assert_eq!(entry(&mut beta.as_conn).await, friend("Alpha", alpha_id));
+    assert_eq!(entry(&mut beta.as_conn).await, plain("Alpha", alpha_id, 3));
+
+    let Ok(mut waiting) = as_login(&harness, ALPHA, "a@example.invalid").await else {
+        panic!("login refused");
+    };
+    beta.as_conn.send(&presence(false)).await;
+    assert_eq!(entry(&mut waiting.conn).await, plain("Beta", beta_id, 3));
+    beta.as_conn.send(&presence(true)).await;
+    assert_eq!(entry(&mut waiting.conn).await, friend("Beta", beta_id));
+}
