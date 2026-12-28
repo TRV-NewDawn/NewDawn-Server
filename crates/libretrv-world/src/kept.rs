@@ -37,8 +37,9 @@ impl<K: Eq + Hash, V> Kept<K, V> {
         self.entries.contains_key(key)
     }
 
-    /// The value kept under `key`, `value` when none is. With a `cap`, a new key past it first
-    /// drops the least recently read down to seven eighths of it, so that the work is spread.
+    /// The value kept under `key`, `value` when none is, now the most recently read. With a `cap`,
+    /// a new key past it first drops the least recently read down to seven eighths of it, so that
+    /// the work is spread.
     pub(crate) fn keep(&mut self, key: K, value: V, cap: Option<usize>) -> &V {
         if let Some(cap) = cap
             && self.entries.len() >= cap
@@ -47,8 +48,10 @@ impl<K: Eq + Hash, V> Kept<K, V> {
             self.shrink_to(cap - cap.div_ceil(8));
         }
         let now = self.clock.fetch_add(1, Ordering::Relaxed);
-        let entry = self.entries.entry(key);
-        &entry.or_insert_with(|| (value, AtomicU64::new(now))).0
+        let (value, used) =
+            (self.entries.entry(key)).or_insert_with(|| (value, AtomicU64::new(now)));
+        *used.get_mut() = now;
+        value
     }
 
     /// Takes the value kept under `key` away.
@@ -91,8 +94,11 @@ mod tests {
         assert_eq!(kept.len(), 8);
         assert!(!kept.contains_key(&1));
         assert!(kept.contains_key(&0) && kept.contains_key(&2));
-        // A key already kept keeps its value, and no cap keeps everything.
+        // A key already kept keeps its value and is read now, and no cap keeps everything.
         assert_eq!(*kept.keep(8, 0, Some(8)), 80);
+        assert_eq!(*kept.keep(2, 0, Some(8)), 20);
+        kept.keep(9, 90, Some(8));
+        assert!(kept.contains_key(&2) && !kept.contains_key(&3));
         let mut all = Kept::default();
         (0..100).for_each(|key| _ = all.keep(key, (), None));
         assert_eq!(all.len(), 100);

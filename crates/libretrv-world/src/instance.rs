@@ -1532,9 +1532,7 @@ impl Instance {
             return Vec::new();
         }
         let near = (0..9).filter(|&i| i != 4).filter_map(|i| {
-            // Below 9.
-            let [x, z] = [i as i32 % 3 - 1, i as i32 / 3 - 1];
-            let at = [origin[0] + x * COLUMN_EDGE, origin[1] + z * COLUMN_EDGE];
+            let at = crate::columns::place_about(origin, i);
             let built = (self.plots.at(BlockPos::new(at[0], 0, at[1])))
                 .is_some_and(|plot| plot.cornerstone.is_some())
                 || !self.edits.positions_in_column(at).is_empty();

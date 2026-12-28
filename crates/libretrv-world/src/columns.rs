@@ -565,7 +565,9 @@ pub(crate) struct ColumnClasses(Vec<ChunkClasses>, bool);
 /// `caches.kept_class_columns`.
 type KeptClasses = crate::kept::Kept<ClassKey, Arc<ColumnClasses>>;
 
-/// What a terrain keeps to light its columns by their neighbours ([`crate::light`]).
+/// What a terrain keeps to light its columns by their neighbours ([`crate::light`]), of those its
+/// memo doesn't hold: it keeps what a column's blocks do to light with the column
+/// ([`MemoEntry::shade`]).
 #[derive(Default)]
 struct KeptShades {
     /// What each column's blocks do to light, `None` for a column that cannot be made; made once,
@@ -578,12 +580,20 @@ struct KeptShades {
 type ShadeSlot = Arc<OnceLock<Option<Arc<Shade>>>>;
 
 impl KeptShades {
-    /// How many columns' shades a terrain keeps, some 10 KB each, and how many columns whole.
-    const CAPS: [usize; 2] = [768, 192];
+    /// How many columns' shades it keeps, some 4 KB each, and how many columns whole. A crowd that
+    /// rides out all round has some 300 made for their shade before their turn comes.
+    const CAPS: [usize; 2] = [768, 384];
 }
 
 /// The edits of the columns beside one: each column's place in [`Around`] and its edited cells.
 pub(crate) type Beside = [(usize, Vec<(u32, Cell)>)];
+
+/// The origin of the column at the place `at` of [`Around`] about the one at `origin`.
+pub(crate) fn place_about(origin: [i32; 2], at: usize) -> [i32; 2] {
+    // Below 9.
+    let [x, z] = [at as i32 % 3 - 1, at as i32 / 3 - 1].map(|step| step * COLUMN_EDGE);
+    [origin[0] + x, origin[1] + z]
+}
 
 /// Where a terrain keeps a column's classes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -762,6 +772,27 @@ impl ColumnData {
             captured: false,
             lit: false,
         })
+    }
+
+    /// The column with its cells kept small ([`ChunkStore::pack`]), some 220 KB of them else.
+    fn packed(mut self) -> Self {
+        for chunk in self.cells.iter_mut().flatten() {
+            if let ChunkStore::Plain(cells) = chunk {
+                *chunk = ChunkStore::pack(cells);
+            }
+        }
+        self
+    }
+
+    /// The cells `baked`, each lit as the one it replaces.
+    fn lighting(&self, baked: &[(u32, Cell)]) -> Vec<(u32, Cell)> {
+        let lit = |&(at, cell): &(u32, Cell)| {
+            let (index, edge) = (at as usize, kiwi::CHUNK_EDGE);
+            let held = self.cell(index % edge, index / (edge * edge), index / edge % edge);
+            let light = held.map_or(cell.light, |held| held.light);
+            (at, Cell { light, ..cell })
+        };
+        baked.iter().map(lit).collect()
     }
 
     /// A column that came from no capture, at `origin`, whose cell at column-local `(x, y, z)` is
@@ -2577,24 +2608,40 @@ struct MemoKey {
 /// beside it.
 const VOID_KEY: [i32; 2] = [i32::MIN; 2];
 
+impl MemoKey {
+    /// The column of generated ground at `origin`, without edits.
+    fn ground(origin: [i32; 2]) -> Self {
+        Self {
+            origin: Some(origin),
+            open: false,
+            edited: false,
+        }
+    }
+}
+
 struct MemoEntry {
     baked: Vec<(u32, Cell)>,
     beside: Vec<(usize, Vec<(u32, Cell)>)>,
     blob: Arc<[u8]>,
+    /// What its blocks do to light, with a column of generated ground without edits: the columns
+    /// beside it are lit by it, and an edit is told by it from one that changes the light.
+    shade: Option<Arc<Shade>>,
     used: u64,
     /// Kept for good, outside the budget: a column of the set without edits.
     fixed: bool,
 }
 
 impl MemoEntry {
-    /// What it counts against the memo's budget: its blob and its baked cells; nothing when fixed.
+    /// What it counts against the memo's budget: its blob, its shade and its baked cells; nothing
+    /// when fixed.
     fn bytes(&self) -> usize {
         if self.fixed {
             return 0;
         }
         let edits = self.beside.iter().map(|(_, cells)| cells.len());
         let cells = self.baked.len() + edits.sum::<usize>();
-        self.blob.len() + cells * std::mem::size_of::<(u32, Cell)>()
+        let shade = self.shade.as_ref().map_or(0, |shade| shade.bytes());
+        self.blob.len() + shade + cells * std::mem::size_of::<(u32, Cell)>()
     }
 }
 
@@ -2614,11 +2661,20 @@ impl Memo {
         Some(Arc::clone(&entry.blob))
     }
 
+    /// The shade kept with the column of generated ground at `origin`, read now.
+    fn shade(&mut self, origin: [i32; 2]) -> Option<Arc<Shade>> {
+        let entry = self.entries.get_mut(&MemoKey::ground(origin))?;
+        let shade = entry.shade.clone()?;
+        self.clock += 1;
+        entry.used = self.clock;
+        Some(shade)
+    }
+
     fn put(
         &mut self,
         key: MemoKey,
         (baked, beside): (&[(u32, Cell)], &Beside),
-        blob: &Arc<[u8]>,
+        (blob, shade): (&Arc<[u8]>, Option<Arc<Shade>>),
         fixed: bool,
     ) {
         self.clock += 1;
@@ -2626,6 +2682,7 @@ impl Memo {
             baked: baked.to_vec(),
             beside: beside.to_vec(),
             blob: Arc::clone(blob),
+            shade,
             used: self.clock,
             fixed,
         };
@@ -3114,7 +3171,8 @@ impl ColumnTerrain {
     /// [`ColumnTerrain::encode_column`] with the block entities `bodies`
     /// ([`ColumnData::to_kiwi_with`]) and the restores to come `scheduled` ([`with_scheduled`]),
     /// failing as that one does. It is lit ([`crate::light`]), by the edits `beside` it too, but a
-    /// captured column without edits, which keeps its own light.
+    /// captured column without edits, which keeps its own light. Edits that change nothing of what
+    /// their column does to light, turf's, leave the light and the columns beside as they are.
     pub(crate) fn encode_column_with(
         &self,
         origin: [i32; 2],
@@ -3130,6 +3188,7 @@ impl ColumnTerrain {
             ));
         };
         let spot = self.inner.spot(set, origin);
+        let beside = &self.shading(origin, beside)[..];
         let edited = !baked.is_empty() || !beside.is_empty();
         let key = match spot {
             Spot::Column(_) => {
@@ -3171,22 +3230,6 @@ impl ColumnTerrain {
             None => {
                 let began = Instant::now();
                 let official = kiwi::COLUMN_DEFLATE_LEVEL;
-                // The flat column is the same everywhere, under the open sky.
-                let lit = match spot {
-                    Spot::Column(data) => edited || !(data.lit || key.origin.is_none()),
-                    Spot::Void(_) => edited,
-                    _ => true,
-                };
-                let around = lit.then(|| self.around(origin, baked, beside));
-                let encode = |data: &ColumnData, open, level| {
-                    data.encode_scheduled(open, (baked, bodies), scheduled, around.as_ref(), level)
-                };
-                // Generated ground keeps its classes as it is made, at the terrain's level; the
-                // set's own columns without edits go at zlib's best level, once.
-                let made = |data: ColumnData| {
-                    self.keep_classes(ClassKey::Column(origin), &data);
-                    encode(&data, false, *self.inner.level.get().unwrap_or(&official))
-                };
                 // A column of generated ground is kept without its edits as it was sent: its cells
                 // come from there, not from the ground made again.
                 let plain = MemoKey {
@@ -3195,12 +3238,41 @@ impl ColumnTerrain {
                 };
                 let edited = key.edited || !fresh;
                 let sent = (edited && !matches!(spot, Spot::Column(_)))
-                    .then(|| self.memo().get(&plain, (&[], &[])));
+                    .then(|| self.memo().get(&plain, (&[], &[])))
+                    .flatten();
+                // So does its light, unless an edit changes it.
+                let light_holds =
+                    sent.is_some() && beside.is_empty() && !self.shade_changes(origin, baked);
+                // The flat column is the same everywhere, under the open sky.
+                let lit = match spot {
+                    Spot::Column(data) => key.edited || !(data.lit || key.origin.is_none()),
+                    Spot::Void(_) => key.edited && !light_holds,
+                    _ => !light_holds,
+                };
+                let around = lit.then(|| self.around(origin, baked, beside));
+                let encode = |data: &ColumnData, baked: &[(u32, Cell)], open, level| {
+                    data.encode_scheduled(open, (baked, bodies), scheduled, around.as_ref(), level)
+                };
+                // Generated ground keeps its classes as it is made, at the terrain's level; the
+                // set's own columns without edits go at zlib's best level, once.
+                let level = *self.inner.level.get().unwrap_or(&official);
+                let made = |data: ColumnData| {
+                    self.keep_classes(ClassKey::Column(origin), &data);
+                    encode(&data, baked, false, level)
+                };
                 let ready = self.shades().made.take(&origin);
-                let blob: Arc<[u8]> = match (sent.flatten(), spot) {
-                    (Some(sent), _) => made(ColumnData::of_blob(origin, &sent)?)?,
+                let blob: Arc<[u8]> = match (sent, spot) {
+                    (Some(sent), _) => {
+                        let data = ColumnData::of_blob(origin, &sent)?;
+                        self.keep_classes(ClassKey::Column(origin), &data);
+                        if light_holds {
+                            encode(&data, &data.lighting(baked), false, level)?
+                        } else {
+                            encode(&data, baked, false, level)?
+                        }
+                    }
                     (_, Spot::Column(data)) => {
-                        encode(data, open, if fixed { 9 } else { official })?
+                        encode(data, baked, open, if fixed { 9 } else { official })?
                     }
                     _ if let Some(ready) = ready => made(ready)?,
                     (_, Spot::Generated(generator)) => made(generator.column(origin)?)?,
@@ -3220,7 +3292,14 @@ impl ColumnTerrain {
                 let again = key.origin.is_some_and(|origin| !memo.made.insert(origin));
                 memo.counts.again += u64::from(again);
                 if fresh {
-                    memo.put(key, (baked, beside), &blob, fixed);
+                    let shade = around.and_then(|[_, _, _, _, own, ..]| own);
+                    let shade = shade.filter(|_| !key.edited && !fixed);
+                    let moved = shade.is_some();
+                    memo.put(key, (baked, beside), (&blob, shade), fixed);
+                    drop(memo);
+                    if moved {
+                        self.shades().shades.take(&origin);
+                    }
                 }
                 blob
             }
@@ -3244,13 +3323,31 @@ impl ColumnTerrain {
         })
     }
 
+    /// Of the edits `beside` the column at `origin`, those that change what their own column does to
+    /// light: no other shows past it.
+    fn shading(&self, origin: [i32; 2], beside: &Beside) -> Vec<(usize, Vec<(u32, Cell)>)> {
+        let changing = beside.iter().filter_map(|(at, edits)| {
+            let shade = self.shade(place_about(origin, *at))?;
+            let changes = |&&(at, cell): &&(u32, Cell)| shade.changes_by(at, cell);
+            let edits: Vec<(u32, Cell)> = edits.iter().filter(changes).copied().collect();
+            (!edits.is_empty()).then_some((*at, edits))
+        });
+        changing.collect()
+    }
+
+    /// Whether the cells `baked` over the column at `origin` change what it does to light.
+    fn shade_changes(&self, origin: [i32; 2], baked: &[(u32, Cell)]) -> bool {
+        !baked.is_empty()
+            && self
+                .shade(origin)
+                .is_none_or(|shade| baked.iter().any(|&(at, cell)| shade.changes_by(at, cell)))
+    }
+
     /// What the blocks of the column at `origin`, its cells `baked` over it, and of those about it
     /// do to its light, the edits `beside` in them.
     fn around(&self, origin: [i32; 2], baked: &[(u32, Cell)], beside: &Beside) -> Around {
         std::array::from_fn(|i| {
-            // Below 9.
-            let [x, z] = [i as i32 % 3 - 1, i as i32 / 3 - 1].map(|step| step * COLUMN_EDGE);
-            let shade = self.shade([origin[0] + x, origin[1] + z])?;
+            let shade = self.shade(place_about(origin, i))?;
             let edits = match beside.iter().find(|(at, _)| *at == i) {
                 Some((_, edits)) => edits,
                 None if i == 4 => baked,
@@ -3266,6 +3363,9 @@ impl ColumnTerrain {
     /// What the column at `origin` does to light; a column of generated ground made for it is kept
     /// for its own encoding. `None` for one that cannot be made.
     fn shade(&self, origin: [i32; 2]) -> Option<Arc<Shade>> {
+        if let Some(shade) = self.memo().shade(origin) {
+            return Some(shade);
+        }
         let [cap, made_cap] = KeptShades::CAPS;
         let slot = {
             let mut kept = self.shades();
@@ -3277,6 +3377,7 @@ impl ColumnTerrain {
             if let Cow::Owned(data) = data
                 && !self.is_encoded(origin)
             {
+                let data = data.packed();
                 self.shades().made.keep(origin, data, Some(made_cap));
             }
             Some(shade)
@@ -3291,12 +3392,7 @@ impl ColumnTerrain {
 
     /// Whether the memo holds the column of generated ground at `origin`, without its edits.
     fn is_encoded(&self, origin: [i32; 2]) -> bool {
-        let key = MemoKey {
-            origin: Some(origin),
-            open: false,
-            edited: false,
-        };
-        self.memo().entries.contains_key(&key)
+        self.memo().entries.contains_key(&MemoKey::ground(origin))
     }
 
     /// Has the columns of generated ground this terrain sends made by `pool`, ahead of the stream
@@ -4985,6 +5081,128 @@ mod tests {
             assert_eq!(anew.0, kept.0);
             let column = decode_blob(&kept.0);
             assert_eq!(column.cell(6, 240, 6).map(|cell| cell.kind), Some(2));
+        }
+    }
+
+    /// The cells of a crowd's and builders' edits in the column at `origin` of `ground`, by index:
+    /// turf turned to dirt all over it, and by `[x, z]` of the column in its grid a lamp and a wall
+    /// on its border, a shaft into the ground, a plant and air in the sky.
+    fn edits_in(terrain: &ColumnTerrain, origin: [i32; 2], [x, z]: [i32; 2]) -> Vec<(u32, Cell)> {
+        let cell = |kind, data| Cell {
+            kind,
+            data,
+            light: 0,
+        };
+        let top = |x: usize, z: usize| {
+            // Column-local, and a height below 256.
+            let top = terrain.top_solid_y(origin[0] + x as i32, origin[1] + z as i32);
+            top.unwrap() as usize
+        };
+        let mut edits = BTreeMap::new();
+        let mut put = |x, y, z, cell| {
+            edits.insert(column_index(x, y, z).unwrap(), cell);
+        };
+        for i in (0..256).step_by(7) {
+            let (x, z) = (i % 16, i / 16);
+            put(x, top(x, z), z, cell(1, 0));
+        }
+        if x == 1 {
+            put(0, top(0, 5) + 2, 5, cell(94, 0xA4F));
+            (1..6).for_each(|y| put(15, top(15, 9) + y, 9, cell(3, 0)));
+        }
+        if z == 1 {
+            (0..12).for_each(|y| put(8, top(8, 0) - y, 0, cell(0, 0)));
+            put(3, 230, 3, cell(9, 0));
+            put(4, 250, 4, cell(0, 0));
+        }
+        edits.into_iter().collect()
+    }
+
+    /// A column among edited ones is the bytes it is when all of them are made with their edits and
+    /// it is lit by those, whatever of it was kept.
+    #[test]
+    fn edits_light_columns_as_blocks_do() {
+        for (tier, seed) in [(3, 77), (10, 4242)] {
+            let (terrain, ground) = adventure_terrain_of(tier, seed);
+            let first = [320, -160];
+            let places = || (0..4).flat_map(|z| (0..4).map(move |x| [x, z]));
+            let at = |[x, z]: [i32; 2]| [first[0] + x * 16, first[1] + z * 16];
+            let edits: HashMap<[i32; 2], Vec<(u32, Cell)>> = places()
+                .filter(|&place| place != [2, 2])
+                .map(|place| (at(place), edits_in(&terrain, at(place), place)))
+                .collect();
+            let level = kiwi::COLUMN_DEFLATE_LEVEL;
+            let plain = |origin| ground.column(origin).unwrap();
+            let shades: HashMap<[i32; 2], Arc<Shade>> = (-1..5)
+                .flat_map(|z| (-1..5).map(move |x| [x, z]))
+                .map(|place| {
+                    let edits = edits.get(&at(place)).map_or(&[][..], Vec::as_slice);
+                    let made = plain(at(place)).to_kiwi_with(false, edits, &[]);
+                    let blob = kiwi::deflate_column(&made.encode().unwrap()).unwrap();
+                    let made = ColumnData::of_blob(at(place), &blob).unwrap();
+                    (at(place), Arc::new(Shade::of(&made)))
+                })
+                .collect();
+            let mut reached = 0;
+            for kept in [false, true] {
+                for origin in places().map(at) {
+                    if kept {
+                        terrain.encode_column(origin, false, &[]).unwrap();
+                    }
+                    let baked = edits.get(&origin).map_or(&[][..], Vec::as_slice);
+                    let beside: Vec<_> = (0..9)
+                        .filter(|&i| i != 4)
+                        .filter_map(|i| Some((i, edits.get(&place_about(origin, i))?.clone())))
+                        .collect();
+                    let sent = terrain
+                        .encode_column_with(origin, false, baked, (&[], &[]), &beside)
+                        .unwrap();
+                    let around =
+                        std::array::from_fn(|i| shades.get(&place_about(origin, i)).cloned());
+                    let made = plain(origin)
+                        .encode_scheduled(false, (baked, &[]), &[], Some(&around), level)
+                        .unwrap();
+                    assert!(*sent.column == *made, "tier {tier}, {origin:?}, {kept}");
+                    let alone = terrain.encode_column(origin, false, baked).unwrap();
+                    reached += usize::from(alone.column != sent.column);
+                }
+                terrain.shed();
+            }
+            assert!(reached > 0, "no edit lit a column beside its own");
+        }
+    }
+
+    /// Turf turned in a column makes that column again and none beside it, and none of the ground;
+    /// a lamp makes both.
+    #[test]
+    fn only_edits_that_change_light_make_the_columns_beside_again() {
+        let (terrain, _) = adventure_terrain();
+        let (origin, next) = ([64, -96], [80, -96]);
+        let of = |origin, baked: &[(u32, Cell)], beside: &[(u32, Cell)], at| {
+            let beside = [(at, beside.to_vec())];
+            let sent = terrain.encode_column_with(origin, false, baked, (&[], &[]), &beside);
+            let counts = terrain.memo_counts();
+            (sent.unwrap().column, counts.made, counts.again)
+        };
+        let ground: Vec<_> = [origin, next]
+            .map(|origin| terrain.encode_column(origin, false, &[]).unwrap().column)
+            .into();
+        let turf = edits_in(&terrain, next, [0, 0]);
+        let beside = of(origin, &[], &turf, 5);
+        assert!(Arc::ptr_eq(&beside.0, &ground[0]));
+        assert_eq!((beside.1, beside.2), (2, 0));
+        let own = of(next, &turf, &[], 3);
+        assert_eq!((own.1, own.2), (3, 1));
+        assert_ne!(own.0, ground[1]);
+        let lamp = edits_in(&terrain, next, [1, 0]);
+        let lit = of(origin, &[], &lamp, 5);
+        assert_eq!((lit.1, lit.2), (4, 2));
+        assert_ne!(lit.0, ground[0]);
+        // What each does to light is kept with it, not made of the ground again.
+        for origin in [origin, next] {
+            let kept = terrain.memo().shade(origin).unwrap();
+            assert!(Arc::ptr_eq(&kept, &terrain.shade(origin).unwrap()));
+            assert!(!terrain.shades().shades.contains_key(&origin));
         }
     }
 

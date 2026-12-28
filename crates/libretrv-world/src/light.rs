@@ -81,10 +81,23 @@ pub fn glow(cell: Cell) -> u16 {
     }
 }
 
-/// The opacity of a chunk's cells, two to a byte unless all the same.
+/// Every opacity a block has ([`opacity`]).
+const OPACITIES: [u8; 4] = [0, 1, 4, 15];
+
+/// The place of `shade` among [`OPACITIES`].
+const fn code(shade: u8) -> u8 {
+    match shade {
+        0 => 0,
+        1 => 1,
+        4 => 2,
+        _ => 3,
+    }
+}
+
+/// The opacity of a chunk's cells, four to a byte by [`code`] unless all the same.
 enum Shades {
     Even(u8),
-    Cells(Box<[u8; CHUNK_CELLS / 2]>),
+    Cells(Box<[u8; CHUNK_CELLS / 4]>),
 }
 
 /// What a column's blocks do to light, kept small: enough to light the columns around it.
@@ -129,9 +142,10 @@ impl Shade {
             if cells.iter().all(|cell| cell.0 == first) {
                 return Shades::Even(first);
             }
-            let mut packed = Box::new([0; CHUNK_CELLS / 2]);
-            for (byte, pair) in packed.iter_mut().zip(cells.as_chunks::<2>().0) {
-                *byte = pair[0].0 | pair[1].0 << 4;
+            let mut packed = Box::new([0; CHUNK_CELLS / 4]);
+            for (byte, four) in packed.iter_mut().zip(cells.as_chunks::<4>().0) {
+                let four = four.iter().enumerate();
+                *byte = four.fold(0, |byte, (i, cell)| byte | code(cell.0) << (i * 2));
             }
             Shades::Cells(packed)
         });
@@ -143,9 +157,26 @@ impl Shade {
         }
     }
 
+    /// Whether the cell `cell` in place of its own at the column index `at` changes it. Without one
+    /// that does, [`Shade::with`] is the same again. Asked of a column's own, as [`Shade::of`] made
+    /// it.
+    pub(crate) fn changes_by(&self, at: u32, cell: Cell) -> bool {
+        let (index, k) = (at as usize, at as usize / CHUNK_CELLS);
+        if k >= CHUNKS {
+            return false;
+        }
+        if self.empty >> k & 1 != 0 {
+            return cell.kind != 0;
+        }
+        let lamp = self.lamps.binary_search_by_key(&at, |lamp| lamp.0);
+        let light = lamp.map_or(0, |lamp| self.lamps[lamp].1);
+        let shade = self.at(index % EDGE, index / (EDGE * EDGE), index / EDGE % EDGE);
+        (shade, light) != (opacity(cell.kind), glow(cell))
+    }
+
     /// This one with the cells `edits` (column index and cell) in place of its own.
     pub(crate) fn with(&self, edits: &[(u32, Cell)]) -> Self {
-        let mut shades: [Option<Box<[u8; CHUNK_CELLS / 2]>>; CHUNKS] = Default::default();
+        let mut shades: [Option<Box<[u8; CHUNK_CELLS / 4]>>; CHUNKS] = Default::default();
         let mut lamps = self.lamps.clone();
         let edited: HashSet<u32> = edits.iter().map(|&(at, _)| at).collect();
         lamps.retain(|(at, _)| !edited.contains(at));
@@ -160,11 +191,11 @@ impl Shade {
                 continue;
             };
             let chunk = chunk.get_or_insert_with(|| match &self.chunks[k] {
-                Shades::Even(shade) => Box::new([shade | shade << 4; CHUNK_CELLS / 2]),
+                Shades::Even(shade) => Box::new([code(*shade) * 0b0101_0101; CHUNK_CELLS / 4]),
                 Shades::Cells(cells) => cells.clone(),
             });
-            let shift = i % 2 * 4;
-            chunk[i / 2] = chunk[i / 2] & !(0xF << shift) | opacity(cell.kind) << shift;
+            let shift = i % 4 * 2;
+            chunk[i / 4] = chunk[i / 4] & !(0b11 << shift) | code(opacity(cell.kind)) << shift;
             let light = glow(cell);
             if light != 0 {
                 lamps.push((at, light));
@@ -197,13 +228,21 @@ impl Shade {
         edited
     }
 
+    /// The bytes it holds.
+    pub(crate) fn bytes(&self) -> usize {
+        let cells = |chunk: &&Shades| matches!(chunk, Shades::Cells(_));
+        std::mem::size_of::<Self>()
+            + self.chunks.iter().filter(cells).count() * (CHUNK_CELLS / 4)
+            + self.lamps.capacity() * std::mem::size_of::<(u32, u16)>()
+    }
+
     /// The opacity at chunk-local `x`, `z` and height `y`.
     fn at(&self, x: usize, y: usize, z: usize) -> u8 {
         match &self.chunks[y / EDGE] {
             Shades::Even(shade) => *shade,
             Shades::Cells(cells) => {
                 let i = (y % EDGE * EDGE + z) * EDGE + x;
-                cells[i / 2] >> (i % 2 * 4) & 0xF
+                OPACITIES[usize::from(cells[i / 4] >> (i % 4 * 2) & 0b11)]
             }
         }
     }
@@ -535,6 +574,13 @@ mod tests {
         assert_eq!(at(0, 33, 8) >> 4, 0x930);
         assert_eq!(at(4, 33, 8) >> 4, 0x500);
         assert_eq!(at(9, 33, 8) >> 4, 0);
+    }
+
+    #[test]
+    fn every_opacity_has_its_code() {
+        for shade in (0..=0x100).map(opacity) {
+            assert_eq!(OPACITIES[usize::from(code(shade))], shade);
+        }
     }
 
     #[test]
