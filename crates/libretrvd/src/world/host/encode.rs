@@ -603,6 +603,8 @@ impl WorldHost {
                         let state = object.entity.and_then(|post| self.post_state_of(to, post));
                         // A Delve Gateway carries its 0x3b4 (`delves::gateway`).
                         let state = state.or_else(|| self.gateway_state_of(object.entity));
+                        // A club portal, where it leads (`club_hq`).
+                        let state = state.or_else(|| self.club_portal_state(to, object));
                         spawn.map_or_else(Vec::new, |spawn| {
                             let frame = std::iter::once(spawn).chain(state);
                             vec![(frame.collect(), world)]

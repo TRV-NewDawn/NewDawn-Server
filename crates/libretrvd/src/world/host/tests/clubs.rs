@@ -2745,3 +2745,67 @@ fn hub_club_portals_pick_best() {
     };
     assert_eq!(asked.try_recv().ok(), Some(trip));
 }
+
+/// The hub trvd builds has its club portals as placed objects: a player is shown where each leads
+/// with its spawn, again when a look finds a change, and a begin on one goes there.
+#[test]
+fn placed_club_portals_lead_to_clubs() {
+    use libretrv_entity::UpdateView;
+    use libretrv_world::ObjectSpec;
+
+    const PORTAL: &str = "placeable/portal/activenpc_interactive";
+    let entry = HubEntry::synthetic(None).unwrap();
+    let (mut f, _, crew, crew_world, _) = clubs_fixture_in(tables::placeholder(), 1, entry);
+    let (trips, mut asked) = tokio::sync::mpsc::unbounded_channel();
+    f.host.set_trips(trips);
+    let hub = f.host.registry().hub().unwrap();
+    let spawn = f.host.registry().instance(hub).unwrap().spawn();
+    for x in [3, 5, 4] {
+        let object = ObjectSpec {
+            path: PORTAL.to_owned(),
+            cell: BlockPos::new(spawn.x as i32 + x, spawn.y as i32, spawn.z as i32),
+            rotation: 0,
+            tilt: 0,
+        };
+        (f.host.registry).stand_object(&mut f.store, hub, &object);
+    }
+    let worlds = |sent: &[RawMessage]| -> Vec<(u64, i64)> {
+        let updates = sent
+            .iter()
+            .filter(|m| m.type_id == wire::WorldEntityUpdate::TYPE_ID);
+        let worlds = updates.filter_map(|message| {
+            let entity = message.field(0)?.value.as_int()?;
+            let view = UpdateView::parse(message.field(1)?.value.as_bytes()?).ok()?;
+            let placed = view.component(protocol::PLACED_OBJECT_COMPONENT)?;
+            let Some(Val::I64(world)) = placed.field(10) else {
+                return None;
+            };
+            Some((entity as u64, world))
+        });
+        worlds.collect()
+    };
+    let crew_wire = protocol::wire_world_id(crew_world.0);
+
+    // Shown before the first look, they lead nowhere; the look tells the player.
+    let alice = f.account("Zqalice");
+    let (mut to_alice, told) = f.join(1, alice, 41);
+    assert!(worlds(&told).is_empty());
+    let start = Instant::now();
+    f.host.think(&mut f.store, start);
+    let shown = worlds(&drain(&mut to_alice));
+    assert!(!shown.is_empty() && shown.iter().all(|&(_, world)| world == crew_wire));
+    // One that joins later is shown them with their spawns.
+    let bob = f.account("Zqbob");
+    let (mut to_bob, mut told) = f.join(2, bob, 42);
+    told.extend(drain(&mut to_bob));
+    assert_eq!(worlds(&told).len(), shown.len());
+
+    let subject = i64::try_from(shown[0].0).unwrap();
+    f.host
+        .world_interaction(&mut f.store, SessionId(1), subject, 7);
+    let trip = crate::travel::Trip {
+        account: alice,
+        to: crate::travel::Destination::Club(crew),
+    };
+    assert_eq!(asked.try_recv().ok(), Some(trip));
+}

@@ -1,6 +1,7 @@
 //! The hub's club portals (data/club_hq.yaml; `crate::club_hq`): the hub
 //! entry's "Currently Active NPC" portals (`placeable/portal/activenpc_interactive`, 0x134 type 7)
-//! lead to the top clubs of board 1100 and to the club world with the most players now.
+//! lead to the top clubs of board 1100 and to the club world with the most players now. The hub
+//! trvd builds has them as placed objects of its kit, shown with their columns.
 
 use std::collections::{HashMap, HashSet};
 use std::sync::OnceLock;
@@ -9,8 +10,8 @@ use std::time::Instant;
 use libretrv_codec::RawMessage;
 use libretrv_entity::{Body, UpdateBuilder, Val};
 use libretrv_store::{Store, WorldId, WorldKind};
-use libretrv_world::SessionId;
 use libretrv_world::clubs::{Club, ClubId, ClubType};
+use libretrv_world::{ObjectView, SessionId};
 use tracing::{debug, error, info};
 
 use super::{Delivery, WorldHost};
@@ -120,6 +121,41 @@ impl WorldHost {
         })
     }
 
+    /// The club portals among `hub`'s placed objects, in the order of
+    /// [`WorldHost::club_portals`]; none where the entry has its own.
+    fn placed_club_portals(&self, hub: WorldId) -> Vec<&ObjectView> {
+        let instance = self.registry.instance(hub);
+        let Some(instance) = instance.filter(|_| self.club_portals().is_empty()) else {
+            return Vec::new();
+        };
+        let mut portals: Vec<&ObjectView> = (instance.objects())
+            .filter(|object| object.path.eq_ignore_ascii_case(&data().prefab))
+            .collect();
+        portals.sort_by_key(|object| {
+            let [x, _, z] = object.cell.to_array();
+            std::cmp::Reverse((x, z))
+        });
+        portals.truncate(data().picks.len());
+        portals
+    }
+
+    /// What follows the spawn of the placed object `object` to `to` where it is a club portal
+    /// that leads somewhere.
+    pub(super) fn club_portal_state(
+        &self,
+        to: SessionId,
+        object: &ObjectView,
+    ) -> Option<RawMessage> {
+        if !object.path.eq_ignore_ascii_case(&data().prefab) {
+            return None;
+        }
+        let hub = self.registry.world_of(to)?;
+        let mut portals = self.placed_club_portals(hub).into_iter();
+        let at = portals.position(|portal| portal.id == object.id)?;
+        let target = self.club_hq.shown.get(&hub)?.get(at)?.as_ref()?;
+        update(object.entity?.0, label_of(Some(target)))
+    }
+
     /// What each of [`WorldHost::club_portals`] leads to now.
     fn club_picks(&mut self, store: &mut Store) -> Vec<Option<Target>> {
         let picks = &data().picks;
@@ -175,7 +211,8 @@ impl WorldHost {
         }
         self.club_hq.next = Some(now + data().refresh());
         let portals = self.club_portals().to_vec();
-        if portals.is_empty() {
+        let placed = |hub: &WorldId| !self.placed_club_portals(*hub).is_empty();
+        if portals.is_empty() && !hubs.iter().any(placed) {
             return;
         }
         let picks = self.club_picks(store);
@@ -191,12 +228,28 @@ impl WorldHost {
                 .filter(|((_, now), was)| now != was)
                 .filter_map(|((portal, now), _)| update(portal.entity, label_of(now.as_ref())))
                 .collect();
+            let placed: Vec<_> = (self.placed_club_portals(hub).into_iter().zip(&picks))
+                .zip(&before)
+                .filter(|((_, now), was)| now != was)
+                .filter_map(|((object, now), _)| {
+                    let message = update(object.entity?.0, label_of(now.as_ref()))?;
+                    Some((object.cell, message))
+                })
+                .collect();
             self.club_hq.shown.insert(hub, picks.clone());
             let told: Vec<SessionId> = (self.club_hq.told.iter().copied())
                 .filter(|&session| self.registry.world_of(session) == Some(hub))
                 .collect();
             for session in told {
-                self.deliver_frame(session, changed.clone(), Delivery::Reliable);
+                let instance = self.registry.instance(hub);
+                let held = placed.iter().filter(|(cell, _)| {
+                    instance.is_some_and(|instance| instance.has_column(session, *cell))
+                });
+                let mut frame = changed.clone();
+                frame.extend(held.map(|(_, message)| message.clone()));
+                if !frame.is_empty() {
+                    self.deliver_frame(session, frame, Delivery::Reliable);
+                }
             }
         }
         let members = &self.members;
@@ -242,8 +295,12 @@ impl WorldHost {
         subject: i64,
     ) -> Option<crate::travel::Destination> {
         let subject = u64::try_from(subject).ok()?;
-        let at = (self.club_portals().iter()).position(|portal| portal.entity == subject)?;
         let hub = self.registry.world_of(session)?;
+        let of_entry = (self.club_portals().iter()).position(|portal| portal.entity == subject);
+        let at = of_entry.or_else(|| {
+            let mut placed = self.placed_club_portals(hub).into_iter();
+            placed.position(|object| object.entity.is_some_and(|entity| entity.0 == subject))
+        })?;
         let target = self.club_hq.shown.get(&hub)?.get(at)?.as_ref()?;
         debug!(session = %session, "through a club portal of the hub");
         Some(crate::travel::Destination::Club(target.club))
