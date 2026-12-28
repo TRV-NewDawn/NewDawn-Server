@@ -11,7 +11,7 @@ use tracing::{debug, info, warn};
 use crate::net::lock;
 use crate::protocol::{self, SocialView, Whereabouts};
 use crate::server::Shared;
-use crate::sessions::Session;
+use crate::sessions::{Phase, Session};
 use crate::travel::{self, Destination};
 use crate::world::Instance;
 
@@ -231,7 +231,13 @@ pub(crate) fn announce(shared: &Arc<Shared>, session: &Arc<Session>, online: boo
             warn!("a player's friends did not read; its presence is not told");
             return;
         };
-        let online = (online && !session.hidden()).then(|| whereabouts(&shared, &session, mastery));
+        // The player may have left or come back during the read; a newer session tells its own.
+        let newest = shared.registry.in_world(account);
+        if newest.is_some_and(|other| other.id > session.id) {
+            return;
+        }
+        let online = online && session.phase() != Phase::Ended && !session.hidden();
+        let online = online.then(|| whereabouts(&shared, &session, mastery));
         let view = SocialView {
             name,
             id: account.0,
