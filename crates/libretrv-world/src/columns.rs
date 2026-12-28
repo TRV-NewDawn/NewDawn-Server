@@ -2584,7 +2584,7 @@ impl Default for Memo {
 pub struct MemoCounts {
     /// Columns encoded from the memo.
     pub kept: u64,
-    /// Columns made and encoded anew: not kept, or with block entities.
+    /// Columns made and encoded anew: not kept, or with restores to come.
     pub made: u64,
     /// Of those made, the ones it had made before: with other edits, or dropped from the memo since.
     pub again: u64,
@@ -2621,6 +2621,7 @@ impl MemoKey {
 
 struct MemoEntry {
     baked: Vec<(u32, Cell)>,
+    bodies: Vec<CellBody>,
     beside: Vec<(usize, Vec<(u32, Cell)>)>,
     blob: Arc<[u8]>,
     /// What its blocks do to light, with a column of generated ground without edits: the columns
@@ -2632,8 +2633,8 @@ struct MemoEntry {
 }
 
 impl MemoEntry {
-    /// What it counts against the memo's budget: its blob, its shade and its baked cells; nothing
-    /// when fixed.
+    /// What it counts against the memo's budget: its blob, its shade, its baked cells and their
+    /// bodies; nothing when fixed.
     fn bytes(&self) -> usize {
         if self.fixed {
             return 0;
@@ -2641,20 +2642,20 @@ impl MemoEntry {
         let edits = self.beside.iter().map(|(_, cells)| cells.len());
         let cells = self.baked.len() + edits.sum::<usize>();
         let shade = self.shade.as_ref().map_or(0, |shade| shade.bytes());
-        self.blob.len() + shade + cells * std::mem::size_of::<(u32, Cell)>()
+        let bodies: usize = self.bodies.iter().map(|(_, body)| body.len()).sum();
+        self.blob.len() + shade + bodies + cells * std::mem::size_of::<(u32, Cell)>()
     }
 }
 
+/// The edits a column is encoded with: its baked cells, its block entities and the cells beside.
+type Edits<'a> = (&'a [(u32, Cell)], &'a [CellBody], &'a Beside);
+
 impl Memo {
-    fn get(
-        &mut self,
-        key: &MemoKey,
-        (baked, beside): (&[(u32, Cell)], &Beside),
-    ) -> Option<Arc<[u8]>> {
+    fn get(&mut self, key: &MemoKey, (baked, bodies, beside): Edits<'_>) -> Option<Arc<[u8]>> {
         self.clock += 1;
         let clock = self.clock;
         let entry = self.entries.get_mut(key)?;
-        if entry.baked != baked || entry.beside != beside {
+        if entry.baked != baked || entry.bodies != bodies || entry.beside != beside {
             return None;
         }
         entry.used = clock;
@@ -2673,13 +2674,14 @@ impl Memo {
     fn put(
         &mut self,
         key: MemoKey,
-        (baked, beside): (&[(u32, Cell)], &Beside),
+        (baked, bodies, beside): Edits<'_>,
         (blob, shade): (&Arc<[u8]>, Option<Arc<Shade>>),
         fixed: bool,
     ) {
         self.clock += 1;
         let entry = MemoEntry {
             baked: baked.to_vec(),
+            bodies: bodies.to_vec(),
             beside: beside.to_vec(),
             blob: Arc::clone(blob),
             shade,
@@ -3189,10 +3191,12 @@ impl ColumnTerrain {
         };
         let spot = self.inner.spot(set, origin);
         let beside = &self.shading(origin, beside)[..];
-        let edited = !baked.is_empty() || !beside.is_empty();
+        let rebuilt = !baked.is_empty() || !beside.is_empty();
+        let edited = rebuilt || !bodies.is_empty();
+        let flat = matches!(spot, Spot::Column(_)) && !set.columns.contains_key(&origin);
         let key = match spot {
             Spot::Column(_) => {
-                let shared = !set.columns.contains_key(&origin) && !edited;
+                let shared = flat && !edited;
                 MemoKey {
                     origin: (!shared).then_some(origin),
                     open,
@@ -3216,12 +3220,13 @@ impl ColumnTerrain {
         };
         // The set's own columns without edits never change: compressed at zlib's best level once
         // (trvd encodes them all at startup) and kept for good.
-        let fixed = matches!(spot, Spot::Column(_)) && !edited && bodies.is_empty();
-        // A column with block entities or restores to come is made anew each time.
-        let fresh = bodies.is_empty() && scheduled.is_empty();
+        let fixed = matches!(spot, Spot::Column(_)) && !edited;
+        // A column with restores to come is made anew each time.
+        let keeps = scheduled.is_empty();
+        let edits = (baked, bodies, beside);
         let kept = {
             let mut memo = self.memo();
-            let kept = memo.get(&key, (baked, beside)).filter(|_| fresh);
+            let kept = memo.get(&key, edits).filter(|_| keeps);
             memo.counts.kept += u64::from(kept.is_some());
             kept
         };
@@ -3236,17 +3241,16 @@ impl ColumnTerrain {
                     edited: false,
                     ..key
                 };
-                let edited = key.edited || !fresh;
-                let sent = (edited && !matches!(spot, Spot::Column(_)))
-                    .then(|| self.memo().get(&plain, (&[], &[])))
+                let sent = ((edited || !keeps) && !matches!(spot, Spot::Column(_)))
+                    .then(|| self.memo().get(&plain, (&[], &[], &[])))
                     .flatten();
                 // So does its light, unless an edit changes it.
                 let light_holds =
                     sent.is_some() && beside.is_empty() && !self.shade_changes(origin, baked);
                 // The flat column is the same everywhere, under the open sky.
                 let lit = match spot {
-                    Spot::Column(data) => key.edited || !(data.lit || key.origin.is_none()),
-                    Spot::Void(_) => key.edited && !light_holds,
+                    Spot::Column(data) => rebuilt || !(data.lit || flat),
+                    Spot::Void(_) => rebuilt,
                     _ => !light_holds,
                 };
                 let around = lit.then(|| self.around(origin, baked, beside));
@@ -3291,11 +3295,11 @@ impl ColumnTerrain {
                 // The flat column's one blob stands for every origin.
                 let again = key.origin.is_some_and(|origin| !memo.made.insert(origin));
                 memo.counts.again += u64::from(again);
-                if fresh {
+                if keeps {
                     let shade = around.and_then(|[_, _, _, _, own, ..]| own);
                     let shade = shade.filter(|_| !key.edited && !fixed);
                     let moved = shade.is_some();
-                    memo.put(key, (baked, beside), (&blob, shade), fixed);
+                    memo.put(key, edits, (&blob, shade), fixed);
                     drop(memo);
                     if moved {
                         self.shades().shades.take(&origin);
@@ -5052,7 +5056,7 @@ mod tests {
     }
 
     /// An edited column of generated ground is the same bytes from its kept blob as from its
-    /// ground, with an edit in a chunk of air too and with a block entity.
+    /// ground, with an edit in a chunk of air too and with a block entity. It is made once.
     #[test]
     fn edited_columns_reuse_their_blob() {
         let origin = [64, -96];
@@ -5071,9 +5075,12 @@ mod tests {
             if plain {
                 terrain.encode_column(origin, false, &[]).unwrap();
             }
-            let column = terrain.encode_column_with(origin, false, &baked, (bodies, &[]), &[]);
-            let made = terrain.memo_counts().made;
-            (column.unwrap().column, made)
+            let [column, again] = [(); 2].map(|()| {
+                let sent = terrain.encode_column_with(origin, false, &baked, (bodies, &[]), &[]);
+                sent.unwrap().column
+            });
+            assert!(Arc::ptr_eq(&column, &again));
+            (column, terrain.memo_counts().made)
         };
         for bodies in [&[][..], &bodies[..]] {
             let (anew, kept) = (encoded(false, bodies), encoded(true, bodies));
