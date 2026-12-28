@@ -344,9 +344,9 @@ pub(crate) fn metrics(out: &mut dyn Write, metrics: &Metrics) -> io::Result<()> 
     )?;
     let header = [
         "WORLD", "TIER", "PLAYERS", "MOBS", "TICK MS", "FRAMES", "RELAYS", "REPLACED", "DROPPED",
-        "CLOSED", "COLUMNS", "MADE",
+        "CLOSED", "COLUMNS", "MADE", "AGAIN",
     ];
-    let mut table = Table::new(header).right_aligned(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+    let mut table = Table::new(header).right_aligned(&[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12]);
     for world in &metrics.worlds {
         let sent = &world.traffic;
         let both = |count: fn(&OutboxCounts) -> u64| count(&sent.world) + count(&sent.map);
@@ -364,6 +364,7 @@ pub(crate) fn metrics(out: &mut dyn Write, metrics: &Metrics) -> io::Result<()> 
             both(|counts| counts.closed).to_string(),
             sent.columns.to_string(),
             world.columns_made.to_string(),
+            world.columns_again.to_string(),
         ]);
     }
     writeln!(out)?;

@@ -1954,6 +1954,10 @@ pub struct WorldMetrics {
     pub columns_kept: u64,
     /// ... and those it made and encoded anew, generation included; the hubs share one terrain.
     pub columns_made: u64,
+    /// Of those made, the ones made before too: with other edits, or no longer in the memo. Many
+    /// with nobody building tell of work done twice.
+    #[serde(default)]
+    pub columns_again: u64,
     /// The time those took.
     pub made_ns: u64,
     /// Of those made, the ones trvd's ground threads made ahead of the stream; the others

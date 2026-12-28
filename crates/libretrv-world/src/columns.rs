@@ -2528,6 +2528,8 @@ struct Memo {
     clock: u64,
     budget: usize,
     counts: MemoCounts,
+    /// The origins of the columns made so far ([`MemoCounts::again`]).
+    made: HashSet<[i32; 2]>,
 }
 
 impl Default for Memo {
@@ -2541,6 +2543,7 @@ impl Default for Memo {
                 .caches
                 .column_memo_bytes(),
             counts: MemoCounts::default(),
+            made: HashSet::new(),
         }
     }
 }
@@ -2552,7 +2555,9 @@ pub struct MemoCounts {
     pub kept: u64,
     /// Columns made and encoded anew: not kept, or with block entities.
     pub made: u64,
-    /// The time those took, generation included.
+    /// Of those made, the ones it had made before: with other edits, or dropped from the memo since.
+    pub again: u64,
+    /// The time those made took, generation included.
     pub made_time: Duration,
     /// Of those made, the ones the ground pool made ahead of the stream
     /// ([`ColumnTerrain::warm`]); the others were made on the world's thread.
@@ -3211,6 +3216,9 @@ impl ColumnTerrain {
                 let mut memo = self.memo();
                 memo.counts.made += 1;
                 memo.counts.made_time += began.elapsed();
+                // The flat column's one blob stands for every origin.
+                let again = key.origin.is_some_and(|origin| !memo.made.insert(origin));
+                memo.counts.again += u64::from(again);
                 if fresh {
                     memo.put(key, (baked, beside), &blob, fixed);
                 }

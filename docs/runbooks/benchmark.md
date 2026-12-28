@@ -45,6 +45,9 @@ the real players' sight.
 | MOBS | Awake and in all |
 
 A world past its limit shows first in THINK P99 and LATE. `trvctl server metrics` names the jobs that take the time.
+Its MADE counts the map columns a world has made, AGAIN those of them it had made before. Riders come back over the same
+land, so AGAIN should grow by less than MADE did while the land was new: a crowd turns some turf, which makes a column
+again, but none beside it.
 
 For scale, 512 players in a new tier 10 world on a 16-core server, a minute each: walking took 32 % of the world's
 thread, the mix 57 %, all riding 61 %, moves arriving within 63 ms in 99 of 100. They were sent 20 to 34 MB a second in
