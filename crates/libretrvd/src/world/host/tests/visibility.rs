@@ -147,7 +147,7 @@ fn sees_fiona_with_the_banner(runs: bool) {
             &mut f.store,
             SessionId(1),
             banner_slot,
-            EquipRequest::Unequip,
+            EquipRequest::Remove,
         )
         .unwrap();
     f.host.think(&mut f.store, now + Duration::from_secs(4));

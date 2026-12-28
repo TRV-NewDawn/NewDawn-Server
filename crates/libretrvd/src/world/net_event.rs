@@ -482,8 +482,9 @@ pub const HIDE_EQUIPMENT_SLOT: &str = "HideEquipmentSlot";
 /// `EquipItem (int global slot)`: the player chose the item in that inventory slot; the authority
 /// binds it in the equipment component 0x84 (`FUN_1407c13f0`).
 pub(crate) const EQUIP_ITEM: &str = "EquipItem";
-/// `UnequipItem (int global slot)`: the player takes the piece in that slot off where it is; the
-/// authority unbinds it (`FUN_1407c37f0`).
+/// `UnequipItem (int global slot)`: the player puts the item in that slot away: the block in its
+/// hand, or worn gear, which goes to its bag as with [`UNEQUIP_AND_REMOVE`] (left unbound in its
+/// class slot, no window shows it).
 pub(crate) const UNEQUIP_ITEM: &str = "UnequipItem";
 /// `UnequipAndRemove (int global slot)`: the player takes the piece in that slot off into its
 /// bag (`FUN_1407c33e0`).

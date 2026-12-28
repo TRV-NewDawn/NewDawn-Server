@@ -1210,11 +1210,10 @@ async fn net_event(
             Ok(())
         }
         net_event::EQUIP_ITEM => equip_item(player, conn, entry, &event, &name).await,
-        net_event::UNEQUIP_ITEM => {
-            equip_request(player, entry, &event, &name, EquipRequest::Unequip).await;
-            Ok(())
+        net_event::UNEQUIP_ITEM if holds(entry, &event) => {
+            put_block_away(player, conn, entry).await
         }
-        net_event::UNEQUIP_AND_REMOVE => {
+        net_event::UNEQUIP_ITEM | net_event::UNEQUIP_AND_REMOVE => {
             equip_request(player, entry, &event, &name, EquipRequest::Remove).await;
             Ok(())
         }
@@ -1685,22 +1684,40 @@ async fn game_action(
     // on the official entry (slot type 9 at -1).
     if event.event_name == net_event::SET_MODE
         && params.first().and_then(net_event::Param::as_i64) == Some(0)
-        && entry.placeable.take().is_some()
-        && entry.class.is_some()
     {
-        let session = player.session;
-        let body = player
-            .instance
-            .host
-            .call_world(move |store, world| {
-                world.choose_block(session, None);
-                world.equipment(store, session, None)
-            })
-            .await;
-        if let Ok(Some(body)) = body {
-            conn.send_packed(&[equipment_update(player.entity.0, body)])
-                .await?;
-        }
+        put_block_away(player, conn, entry).await?;
+    }
+    Ok(())
+}
+
+/// Whether `event` names the slot of the block in the player's hand.
+fn holds(entry: &Entry, event: &wire::WorldNetEvent) -> bool {
+    let params = net_event::parse_params(&event.params.bytes).unwrap_or_default();
+    let slot = params.first().and_then(net_event::Param::as_i64);
+    slot.is_some() && slot == entry.placeable
+}
+
+/// Takes the chosen block, if any, out of the player's hand.
+async fn put_block_away(
+    player: &Player<'_>,
+    conn: &mut Conn,
+    entry: &mut Entry,
+) -> Result<(), ConnError> {
+    if entry.placeable.take().is_none() || entry.class.is_none() {
+        return Ok(());
+    }
+    let session = player.session;
+    let body = player
+        .instance
+        .host
+        .call_world(move |store, world| {
+            world.choose_block(session, None);
+            world.equipment(store, session, None)
+        })
+        .await;
+    if let Ok(Some(body)) = body {
+        conn.send_packed(&[equipment_update(player.entity.0, body)])
+            .await?;
     }
     Ok(())
 }

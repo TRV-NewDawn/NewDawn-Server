@@ -1,7 +1,7 @@
 //! Equipping end to end. An admin grants libretrv-client a rolled hat, and the client equips it
 //! with `EquipItem`. One update of its own entity carries the bag slot left, the hat slot filled
-//! under a new id, the binding and the stats. `UnequipAndRemove` takes it back to the bag the same
-//! way. A Shadow hat at level 1 is refused, nothing sent.
+//! under a new id, the binding and the stats. `UnequipAndRemove` and `UnequipItem` take it back
+//! to the bag the same way. A Shadow hat at level 1 is refused, nothing sent.
 
 mod support;
 
@@ -316,6 +316,30 @@ async fn equip_and_removal_in_place() {
     let modifiers = update.component(0x0e).unwrap().patch(0, 1).unwrap();
     assert!(!modifiers.removed.is_empty());
 
+    // Put on again and taken off by `UnequipItem`: into the bag too.
+    for (round, (name, slot)) in [("EquipItem", bag_slot), ("UnequipItem", hat_global)]
+        .into_iter()
+        .enumerate()
+    {
+        session
+            .send_net_event(&equip_event(name, slot))
+            .await
+            .unwrap();
+        wait_for_record(&tap, name, |_| {
+            own_updates(&tap, own, 0x84).len() >= 3 + round
+        })
+        .await;
+    }
+    let run = own_updates(&tap, own, 0x84).pop().unwrap();
+    let update = UpdateView::parse(&run).unwrap();
+    let bag = update.component(0x196).unwrap().patch(0, 0).unwrap();
+    assert!(matches!(
+        &bag.entries[..],
+        [(_, Change::Update(Val::Obj(_)))]
+    ));
+    let worn = update.component(0x1c0).unwrap().patch(0, 0).unwrap();
+    assert_eq!(worn.entries.len() + worn.removed.len(), 1);
+
     // A Shadow hat needs level 10: refused, nothing sent, the hat still in the bag.
     let shadow = grant(&mut admin, id, SHADOW_HAT, 7).await;
     let shadow_slot = i64::from(shadow.slots[0].slot);
@@ -340,7 +364,7 @@ async fn equip_and_removal_in_place() {
                 && i64::from(held.slot) == shadow_slot
                 && held.prefab.as_deref() == Some(SHADOW_HAT))
     );
-    assert_eq!(own_updates(&tap, own, 0x84).len(), 2);
+    assert_eq!(own_updates(&tap, own, 0x84).len(), 4);
     drop(session);
     harness.wait_for_sessions(0).await;
     harness.stop().await;

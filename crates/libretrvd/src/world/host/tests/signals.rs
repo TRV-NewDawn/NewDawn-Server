@@ -339,7 +339,7 @@ fn every_slot_raises_equipped() {
         slots: vec![slot],
         ..step("equipped")
     };
-    // Gear: a weapon equipped, unbound, equipped again by its request (the class gear's types).
+    // Gear: a weapon equipped, taken off, equipped again (the class gear's types).
     let (mut f, mut to_alice, _) = picker_fixture();
     let session = SessionId(1);
     let gear = Objective {
@@ -352,12 +352,10 @@ fn every_slot_raises_equipped() {
     assert_eq!(progress(&f, session, "weapon"), 1);
     let slot = 700 + 16 * 6 + 3;
     f.host
-        .equip_request(&mut f.store, session, slot, EquipRequest::Unequip)
+        .equip_request(&mut f.store, session, slot, EquipRequest::Remove)
         .unwrap();
     assert_eq!(progress(&f, session, "weapon"), 1, "an unbinding is none");
-    f.host
-        .equip_request(&mut f.store, session, slot, EquipRequest::Equip)
-        .unwrap();
+    f.host.equip_prefab(&mut f.store, session, weapon).unwrap();
     assert_eq!(progress(&f, session, "weapon"), 2);
     drain(&mut to_alice);
 

@@ -77,7 +77,7 @@ fn weapon_type_sets_picker_play() {
     quiet(&mut to_alice, &mut to_bob);
     let weapon_slot = 700 + 16 * 6 + 3;
     f.host
-        .equip_request(&mut f.store, alice, weapon_slot, EquipRequest::Unequip)
+        .equip_request(&mut f.store, alice, weapon_slot, EquipRequest::Remove)
         .unwrap();
     quiet(&mut to_alice, &mut to_bob);
     // Back to the bow: the value is written, though it is the default.
@@ -324,7 +324,7 @@ fn picks_run_by_played_ids() {
             &mut f.store,
             SessionId(1),
             weapon_slot,
-            EquipRequest::Unequip,
+            EquipRequest::Remove,
         )
         .unwrap();
     drain(&mut to_alice);
@@ -443,7 +443,7 @@ fn picks_run_by_played_ids() {
     let inbox = f.host.inbox(alice).unwrap();
     client.begin(&mut f, picker, 2, "abilities/zq/basic");
     f.host
-        .equip_request(&mut f.store, alice, weapon_slot, EquipRequest::Unequip)
+        .equip_request(&mut f.store, alice, weapon_slot, EquipRequest::Remove)
         .unwrap();
     assert!(drain(&mut to_alice).contains(&cancelled(2)));
     assert!(drain(&mut to_bob).contains(&cancelled(2)));
@@ -458,10 +458,8 @@ fn picks_run_by_played_ids() {
     assert!(drain(&mut to_bob).contains(&cancelled(3)));
     assert_eq!(inbox.take_stopped(), [3]);
     // Armed again, another blade of the type taking its slot cancels too.
-    let [_, _, other] = PICKER_WEAPONS.map(|(path, _)| path);
-    f.host
-        .equip_request(&mut f.store, alice, weapon_slot, EquipRequest::Equip)
-        .unwrap();
+    let [_, blade, other] = PICKER_WEAPONS.map(|(path, _)| path);
+    f.host.equip_prefab(&mut f.store, alice, blade).unwrap();
     drain(&mut to_alice);
     client.begin(&mut f, picker, 4, "abilities/zq/basic");
     f.host.equip_prefab(&mut f.store, alice, other).unwrap();

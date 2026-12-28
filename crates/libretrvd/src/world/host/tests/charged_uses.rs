@@ -136,7 +136,7 @@ fn charged_shot_fires_once() {
             &mut f.store,
             SessionId(1),
             weapon_slot,
-            EquipRequest::Unequip,
+            EquipRequest::Remove,
         )
         .unwrap();
     drain(&mut to_alice);
@@ -842,7 +842,7 @@ fn held_channel_ticks_until_end() {
     // Unarmed, in the class again: cancelled to Alice.
     f.host.switch_class(&mut f.store, SessionId(1), 16).unwrap();
     let weapon_slot = 700 + 16 * 6 + 3;
-    let unequip = EquipRequest::Unequip;
+    let unequip = EquipRequest::Remove;
     f.host
         .equip_request(&mut f.store, SessionId(1), weapon_slot, unequip)
         .unwrap();
