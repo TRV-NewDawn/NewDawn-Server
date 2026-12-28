@@ -56,8 +56,8 @@ pub const FULL_DRAW_SPEED: u32 = 3;
 /// reads columns beside its game and takes them as they come.
 const PAST_FULL: StreamPacing = StreamPacing {
     hold: std::time::Duration::ZERO,
-    period: std::time::Duration::from_millis(100),
-    batch: 48,
+    period: std::time::Duration::from_millis(50),
+    batch: 128,
 };
 
 /// How map streaming paces the columns past a player's entry (the world host's `send_streamed`).

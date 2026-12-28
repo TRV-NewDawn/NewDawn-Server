@@ -148,6 +148,7 @@ pub(super) async fn serve(
     let entity = EntityId(grant.entity);
     // How far the client asked to see, and in what detail, and how far its world was told.
     let mut far = ((0, Detail::default()), 0);
+    let mut told_joined = false;
     let fell_behind = inbox.as_ref().map(|inbox| inbox.fell_behind().clone());
     loop {
         let step = tokio::select! {
@@ -167,6 +168,10 @@ pub(super) async fn serve(
             }
             frame = next_frame(&mut inbox) => match frame {
                 Some(frame) => {
+                    // Only now is it sure that the player joined.
+                    if !std::mem::replace(&mut told_joined, true) {
+                        tell_far(shared, instance, entity, &mut far);
+                    }
                     let frames = ready_frames(frame, inbox.as_mut());
                     let frames: Vec<&[RawMessage]> = frames.iter().map(Vec::as_slice).collect();
                     conn.send_frames(&frames).await

@@ -31,6 +31,8 @@ pub(super) struct Ready {
     refused: Vec<(Destination, Instant)>,
     /// When the processor time was last read, and what it was.
     read: Option<(Instant, Duration)>,
+    /// The worlds whose far land the ground threads were told to outline ([`libretrv_world::far`]).
+    outlined: BTreeSet<WorldId>,
 }
 
 impl Ready {
@@ -45,6 +47,7 @@ impl Ready {
             waiting: BTreeMap::new(),
             refused: Vec::new(),
             read: None,
+            outlined: BTreeSet::new(),
         }
     }
 
@@ -59,9 +62,26 @@ impl Ready {
         if self.count == 0 || !shared.threads.threaded() {
             return;
         }
+        self.outline(shared);
         let quiet = self.quiet(shared, now);
         let settled = now.saturating_duration_since(self.started) >= AFTER_START;
         self.step(shared, quiet && settled).await;
+    }
+
+    /// Has the far land around the spawn of each world new here outlined before its first visitor asks for it.
+    fn outline(&mut self, shared: &Shared) {
+        if !shared.feature_on(libretrv_admin::Feature::FarLand) {
+            return;
+        }
+        let served = shared.worlds.all();
+        let ids: BTreeSet<WorldId> = served.iter().map(|instance| instance.world.id).collect();
+        self.outlined.retain(|world| ids.contains(world));
+        for instance in served {
+            let world = instance.world.id;
+            if self.outlined.insert(world) {
+                _ = (instance.host).post_world(move |_, host| host.outline_ahead(world));
+            }
+        }
     }
 
     /// Whether trvd took less than [`QUIET`] of the machine since the last look and no ground waits

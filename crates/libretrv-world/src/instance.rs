@@ -3324,6 +3324,24 @@ impl Instance {
         self.keeps_views() && self.views.waits(session)
     }
 
+    /// Has the ground threads make the outlines of the land around the spawn before anyone asks for them
+    /// ([`ColumnTerrain::make_outlines_ahead`]).
+    pub fn outline_ahead(&self) {
+        let (Some(terrain), Some(spawn)) = (self.generator.columns(), self.spawn().block()) else {
+            return;
+        };
+        let extent = Extent {
+            bounds: &self.config.bounds,
+            corner: self.sim.corner,
+        };
+        let here = column_origin(spawn.x, spawn.z);
+        let near = (crate::far::offsets().iter().rev())
+            .filter_map(|&offset| origin_in(here, offset, extent))
+            .filter(|&origin| terrain.is_land(origin));
+        let columns = near.map(|origin| (origin, self.baked_cells(origin, true)));
+        terrain.make_outlines_ahead(columns.collect());
+    }
+
     /// The outlines of far land due to the player of `session` ([`crate::Registry::far_due`]).
     pub(crate) fn far_due(&self, session: SessionId, view: &mut FarView) -> Vec<Arc<[u8]>> {
         let (Some(terrain), Some(player)) =

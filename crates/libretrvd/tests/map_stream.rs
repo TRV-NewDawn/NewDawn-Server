@@ -837,11 +837,11 @@ async fn far_land_goes_to_who_asks() {
 
     switch(true).await;
     walker.ask_far_land(192).await.unwrap();
-    // 441 columns in batches of 32, one in 200 ms.
+    // 441 columns in batches of 320.
     let (far, more) = stand(&mut walker, 150).await;
     near.extend(more);
     near.extend(ENTRY);
-    assert!(far.len() >= 12, "{} batches", far.len());
+    assert!(far.len() >= 2, "{} batches", far.len());
     let far: Vec<_> = far.iter().flat_map(|batch| outlines(batch)).collect();
     let origins: HashSet<(i32, i32)> = far.iter().map(|&(origin, _)| origin).collect();
     assert_eq!(origins.len(), far.len(), "none twice");
@@ -865,12 +865,12 @@ async fn far_land_goes_to_who_asks() {
     );
 
     walker.ask_far_land(1024).await.unwrap();
-    assert!(!stand(&mut walker, 10).await.0.is_empty());
+    assert!(!stand(&mut walker, 60).await.0.is_empty());
     walker.ask_far_land(0).await.unwrap();
     stand(&mut walker, 3).await;
     assert!(stand(&mut walker, 10).await.0.is_empty(), "ended");
     walker.ask_far_land(192).await.unwrap();
-    let (again, _) = stand(&mut walker, 10).await;
+    let (again, _) = stand(&mut walker, 60).await;
     let first = outlines(&again[0])[0].0;
     assert!(square(&first) <= 9, "from the nearest again");
     walker.close().await;

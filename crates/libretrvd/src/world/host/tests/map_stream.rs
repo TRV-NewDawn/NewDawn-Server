@@ -127,13 +127,13 @@ fn past_the_full_draw_distance_nothing_holds_columns() {
     f.host.draw_distance(hub, EntityId(41), 304);
     f.host
         .draw_distance(hub, EntityId(42), columns::FULL_DRAW_DISTANCE);
-    assert_eq!(streamed(drain_frames(&mut far)).len(), 48);
+    assert_eq!(streamed(drain_frames(&mut far)).len(), 128);
     assert!(streamed(drain_frames(&mut full)).is_empty(), "held");
     f.step(1, [0.0, 0.0, 0.0]);
     assert!(streamed(drain_frames(&mut far)).is_empty(), "one a period");
-    std::thread::sleep(Duration::from_millis(100));
+    std::thread::sleep(Duration::from_millis(50));
     f.step(1, [0.0, 0.0, 0.0]);
-    assert_eq!(streamed(drain_frames(&mut far)).len(), 48);
+    assert_eq!(streamed(drain_frames(&mut far)).len(), 128);
 }
 
 #[test]

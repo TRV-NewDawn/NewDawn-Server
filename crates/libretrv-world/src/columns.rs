@@ -3359,38 +3359,63 @@ impl ColumnTerrain {
         }
     }
 
-    /// Has the pool make the outline `shown` ([`crate::far`]), the cells `edits` built in it, when it
-    /// has nothing else to do; made here without a pool. One made with these edits stays.
+    /// Has the pool make the outline `shown` ([`crate::far`]), the cells `edits` built in it, behind the
+    /// streams ([`Need::Far`]); made here without a pool. One made with these edits stays.
     pub(crate) fn make_outline(&self, shown: far::Shown, edits: Vec<(u32, Cell)>) {
-        let (origin, detail) = shown;
-        let hash = far::hash_of(&edits);
-        {
-            let mut outlines = self.outlines();
-            let made = outlines.made.get(&shown);
-            if made.is_some_and(|(of, _)| *of == hash) || !outlines.making.insert(shown) {
-                return;
-            }
+        if !self.lacks_outline(shown, &edits) {
+            return;
         }
         let terrain = Arc::downgrade(&self.inner);
         let make = move || {
-            let Some(inner) = terrain.upgrade() else {
+            if let Some(inner) = terrain.upgrade() {
+                ColumnTerrain { inner }.outline_now(shown, &edits);
+            }
+        };
+        match self.inner.pool.get() {
+            Some(pool) => pool.queue(Need::Far, make),
+            None => make(),
+        }
+    }
+
+    /// Has the pool make the outlines of `columns` ahead of anyone's asking, the last first, while it has nothing else
+    /// to do; nothing without a pool. Only one is on its way at a time, so that who asks for others waits for none.
+    pub(crate) fn make_outlines_ahead(&self, mut columns: far::Built) {
+        let Some(pool) = self.inner.pool.get() else {
+            return;
+        };
+        let terrain = Arc::downgrade(&self.inner);
+        pool.queue(Need::Idle, move || {
+            let (Some(inner), Some((origin, edits))) = (terrain.upgrade(), columns.pop()) else {
                 return;
             };
             let terrain = ColumnTerrain { inner };
-            let made = catch_unwind(AssertUnwindSafe(|| {
-                let column = terrain.column_data(origin)?.ok()?;
-                Some(far::outline(origin, &column, &edits, detail))
-            }));
-            let outline = made.ok().flatten().unwrap_or_else(|| {
-                tracing::warn!(?origin, "a column's outline could not be made");
-                Vec::new()
-            });
-            terrain.outlines().keep(shown, hash, outline.into());
-        };
-        match self.inner.pool.get() {
-            Some(pool) => pool.queue(Need::Idle, make),
-            None => make(),
-        }
+            let shown = (origin, far::Detail::Fine);
+            if terrain.lacks_outline(shown, &edits) {
+                terrain.outline_now(shown, &edits);
+            }
+            terrain.make_outlines_ahead(columns);
+        });
+    }
+
+    /// Whether the outline `shown` with `edits` is neither made nor on its way; it is on its way from here on.
+    fn lacks_outline(&self, shown: far::Shown, edits: &[(u32, Cell)]) -> bool {
+        let mut outlines = self.outlines();
+        let hash = far::hash_of(edits);
+        let made = outlines.made.get(&shown).is_some_and(|(of, _)| *of == hash);
+        !made && outlines.making.insert(shown)
+    }
+
+    fn outline_now(&self, shown: far::Shown, edits: &[(u32, Cell)]) {
+        let (origin, detail) = shown;
+        let made = catch_unwind(AssertUnwindSafe(|| {
+            let column = self.column_data(origin)?.ok()?;
+            Some(far::outline(origin, &column, edits, detail))
+        }));
+        let outline = made.ok().flatten().unwrap_or_else(|| {
+            tracing::warn!(?origin, "a column's outline could not be made");
+            Vec::new()
+        });
+        (self.outlines()).keep(shown, far::hash_of(edits), outline.into());
     }
 
     /// Whether the outline of one of `origins` is still being made.
@@ -4949,6 +4974,29 @@ mod tests {
             let column = decode_blob(&kept.0);
             assert_eq!(column.cell(6, 240, 6).map(|cell| cell.kind), Some(2));
         }
+    }
+
+    #[test]
+    fn outlines_are_made_ahead() {
+        let (terrain, _) = adventure_terrain();
+        let edits = vec![(column_index(6, 240, 6).unwrap(), AIR_CELL)];
+        let columns = vec![([0, 0], Vec::new()), ([64, -96], edits.clone())];
+        terrain.make_outlines_ahead(columns.clone());
+        assert!(terrain.outlines().making.is_empty(), "no pool to make them");
+        let pool = GroundPool::new(2).unwrap();
+        terrain.attach_pool(&pool);
+        terrain.make_outlines_ahead(columns);
+        let shown = |origin| (origin, far::Detail::Fine);
+        let made = || terrain.outline(shown([0, 0])).is_some();
+        let until = Instant::now() + Duration::from_secs(20);
+        while !made() && Instant::now() < until {
+            std::thread::sleep(Duration::from_millis(5));
+        }
+        assert!(made() && terrain.outline(shown([64, -96])).is_some());
+        assert!(terrain.outlines().making.is_empty());
+        // Asked for as it is, it is there; with a block built in it, it is made anew.
+        assert!(!terrain.lacks_outline(shown([64, -96]), &edits));
+        assert!(terrain.lacks_outline(shown([0, 0]), &edits));
     }
 
     #[test]

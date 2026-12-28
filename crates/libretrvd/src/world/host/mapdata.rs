@@ -45,7 +45,7 @@ pub(crate) struct MapStream {
 pub(crate) const BURST_WAIT: std::time::Duration = std::time::Duration::from_secs(3);
 
 /// How long after one batch of far land the next may go.
-const FAR_PERIOD: std::time::Duration = std::time::Duration::from_millis(200);
+const FAR_PERIOD: std::time::Duration = std::time::Duration::from_millis(50);
 
 /// A teleport's columns still to go at once ([`WorldHost::send_burst`]).
 #[derive(Debug, Clone, Copy)]
@@ -434,6 +434,13 @@ impl WorldHost {
         let session = self.by_entity.get(&entity);
         if let Some(member) = session.and_then(|session| self.members.get_mut(session)) {
             member.far.see(blocks, detail);
+        }
+    }
+
+    /// Has the far land of `world` outlined ahead ([`libretrv_world::Instance::outline_ahead`]).
+    pub(crate) fn outline_ahead(&self, world: WorldId) {
+        if let Some(instance) = self.registry.instance(world) {
+            instance.outline_ahead();
         }
     }
 

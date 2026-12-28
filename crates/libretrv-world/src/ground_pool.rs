@@ -30,6 +30,8 @@ pub enum Need {
         /// Its place.
         rank: u64,
     },
+    /// Someone waits for it, but behind all that any world's stream needs.
+    Far,
     /// Whenever no other job waits, and one at a time.
     Idle,
 }
@@ -51,6 +53,7 @@ struct Queue {
     now: VecDeque<Job>,
     /// Per world, its jobs by rank, then by arrival.
     ahead: BTreeMap<usize, BTreeMap<(u64, u64), Job>>,
+    far: VecDeque<Job>,
     idle: VecDeque<Job>,
     /// Whether a job of `idle` runs.
     idling: bool,
@@ -70,6 +73,7 @@ impl Queue {
                 let jobs = self.ahead.entry(world).or_default();
                 jobs.insert((rank, self.arrivals), job);
             }
+            Need::Far => self.far.push_back(job),
             Need::Idle => self.idle.push_back(job),
         }
         self.len += 1;
@@ -83,12 +87,13 @@ impl Queue {
     }
 
     /// The next job: one needed now, else the first of the next world after the last served, else
-    /// an idle one.
+    /// a far one, else an idle one.
     fn pop(&mut self) -> Option<Job> {
         let job = self
             .now
             .pop_front()
             .or_else(|| self.pop_ahead())
+            .or_else(|| self.far.pop_front())
             .or_else(|| {
                 let job = (!self.idling).then(|| self.idle.pop_front()).flatten()?;
                 self.idling = true;
@@ -163,7 +168,7 @@ impl GroundPool {
                     job();
                 })
             }
-            Need::Now | Need::Ahead { .. } => Box::new(job),
+            Need::Now | Need::Ahead { .. } | Need::Far => Box::new(job),
         };
         self.shared.lock().push(need, job);
         self.shared.more.notify_one();
@@ -270,17 +275,20 @@ mod tests {
         };
         let ahead = |world, rank| Need::Ahead { world, rank };
         queue.push(Need::Idle, job("idle"));
+        queue.push(Need::Far, job("outline"));
         queue.push(ahead(1, 5), job("a far"));
         queue.push(ahead(1, 0), job("a near"));
         queue.push(ahead(2, 3), job("b"));
         queue.push(Need::Now, job("entry"));
         queue.push(ahead(1, 1), job("a next"));
-        assert_eq!(queue.len, 6);
+        assert_eq!(queue.len, 7);
         while let Some(job) = queue.pop() {
             job();
         }
         let order = order.lock().unwrap().clone();
-        assert_eq!(order, ["entry", "a near", "b", "a next", "a far", "idle"]);
+        let far = ["outline", "idle"];
+        assert_eq!(order[..5], ["entry", "a near", "b", "a next", "a far"]);
+        assert_eq!(order[5..], far);
         assert_eq!(queue.len, 0);
         // The first still runs.
         queue.push(Need::Idle, job("another"));

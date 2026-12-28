@@ -1,7 +1,7 @@
 //! Far land: an outline of the map columns past a player's draw distance, for clients that ask for it. Of each 2 by 2
 //! blocks it holds the block most of them show from above, how high it is and what lies under it, some 250 bytes a map
-//! column in place of kilobytes; the first clients asked for less ([`Detail::Coarse`]). The ground threads make it when they have nothing else to do
-//! ([`Need::Idle`](crate::ground_pool::Need)).
+//! column in place of kilobytes; the first clients asked for less ([`Detail::Coarse`]). The ground threads make it behind the columns of the
+//! streams ([`Need::Far`](crate::ground_pool::Need)), and ahead of anyone's asking around a world's spawn.
 
 use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -17,7 +17,7 @@ use crate::stream::stream_offsets;
 pub const FAR_RANGE: std::ops::RangeInclusive<u32> = 192..=1024;
 
 /// The outlines made and sent at once.
-pub const FAR_BATCH: usize = 32;
+pub const FAR_BATCH: usize = 320;
 
 /// How far a player goes before the nearest outlines are looked for anew, in blocks.
 const RECENTRE: u32 = 64;
@@ -238,10 +238,13 @@ pub(crate) fn hash_of(edits: &[(u32, Cell)]) -> u64 {
 }
 
 /// The columns out to the end of [`FAR_RANGE`], nearest first.
-fn offsets() -> &'static [[i32; 2]] {
+pub(crate) fn offsets() -> &'static [[i32; 2]] {
     static OFFSETS: OnceLock<Vec<[i32; 2]>> = OnceLock::new();
     OFFSETS.get_or_init(|| stream_offsets(*FAR_RANGE.end()))
 }
+
+/// Columns, each with the cells built in it.
+pub(crate) type Built = Vec<([i32; 2], Vec<(u32, Cell)>)>;
 
 /// What a player was sent of the far land of the world it is in.
 #[derive(Debug, Default)]
