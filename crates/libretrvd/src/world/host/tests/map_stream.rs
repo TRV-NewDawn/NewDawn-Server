@@ -115,6 +115,28 @@ fn streaming_batches_after_join() {
 }
 
 #[test]
+fn past_the_full_draw_distance_nothing_holds_columns() {
+    let mut f = Fixture::streaming(MapStreamSettings { radius: 304 });
+    f.host.set_stream_pacing(StreamPacing::SERVED);
+    let (alice, bob) = (f.account("Alice"), f.account("Bob"));
+    f.join(1, alice, 41);
+    f.join(2, bob, 42);
+    let mut far = f.maps.remove(&1).unwrap();
+    let mut full = f.maps.remove(&2).unwrap();
+    let hub = f.hub;
+    f.host.draw_distance(hub, EntityId(41), 304);
+    f.host
+        .draw_distance(hub, EntityId(42), columns::FULL_DRAW_DISTANCE);
+    assert_eq!(streamed(drain_frames(&mut far)).len(), 48);
+    assert!(streamed(drain_frames(&mut full)).is_empty(), "held");
+    f.step(1, [0.0, 0.0, 0.0]);
+    assert!(streamed(drain_frames(&mut far)).is_empty(), "one a period");
+    std::thread::sleep(Duration::from_millis(100));
+    f.step(1, [0.0, 0.0, 0.0]);
+    assert_eq!(streamed(drain_frames(&mut far)).len(), 48);
+}
+
+#[test]
 fn full_draw_distance_streams_faster() {
     let mut f = Fixture::streaming(MapStreamSettings::default());
     let pacing = StreamPacing {

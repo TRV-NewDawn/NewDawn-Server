@@ -277,11 +277,11 @@ impl ColumnView {
         )
     }
 
-    /// The streaming radius for this player in a world streaming `stream`.
+    /// The streaming radius for this player in a world streaming `stream`: at most the default one until its client
+    /// tells its draw distance, since it may drop what is farther.
     fn radius(&self, stream: StreamSettings) -> u32 {
-        self.draw.map_or(stream.radius, |draw| {
-            stream.radius.min(draw.max(DROP_FLOOR))
-        })
+        let draw = self.draw.unwrap_or(STREAM_RADIUS);
+        stream.radius.min(draw.max(DROP_FLOOR))
     }
 
     /// Whether the player at `spot` still holds the column at `origin` it was sent, in a world
@@ -292,7 +292,7 @@ impl ColumnView {
         }
         match self.draw {
             Some(draw) => spot.farthest(origin) <= drop_limit(draw),
-            None => within_reach(spot.here, origin, stream.radius),
+            None => within_reach(spot.here, origin, self.radius(stream)),
         }
     }
 

@@ -52,6 +52,14 @@ pub const FULL_DRAW_DISTANCE: u32 = 210;
 /// official server knows one pace for all.
 pub const FULL_DRAW_SPEED: u32 = 3;
 
+/// The pacing of a client that reports a draw distance past [`FULL_DRAW_DISTANCE`], which the original never does: it
+/// reads columns beside its game and takes them as they come.
+const PAST_FULL: StreamPacing = StreamPacing {
+    hold: std::time::Duration::ZERO,
+    period: std::time::Duration::from_millis(100),
+    batch: 48,
+};
+
 /// How map streaming paces the columns past a player's entry (the world host's `send_streamed`).
 /// None for `hold` after the player joins, then at most `batch` columns once every `period`. Each
 /// is still in a frame of its own unless the map-data outbox is past half.
@@ -87,10 +95,17 @@ impl StreamPacing {
 
     /// The pacing of a player whose client reported the draw distance `draw`: at
     /// [`FULL_DRAW_DISTANCE`] the batches come [`FULL_DRAW_SPEED`] times as often, no larger and
-    /// after the same hold.
+    /// after the same hold. Past it, no later and no less often than [`PAST_FULL`].
     #[must_use]
     pub fn at_draw(self, draw: Option<u32>) -> Self {
-        let full = draw.is_some_and(|draw| draw >= FULL_DRAW_DISTANCE);
+        if draw.is_some_and(|draw| draw > FULL_DRAW_DISTANCE) {
+            return Self {
+                hold: self.hold.min(PAST_FULL.hold),
+                period: self.period.min(PAST_FULL.period),
+                batch: self.batch.max(PAST_FULL.batch),
+            };
+        }
+        let full = draw == Some(FULL_DRAW_DISTANCE);
         Self {
             period: self.period / if full { FULL_DRAW_SPEED } else { 1 },
             ..self
