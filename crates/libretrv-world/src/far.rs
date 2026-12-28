@@ -22,8 +22,8 @@ pub const FAR_BATCH: usize = 320;
 /// How far a player goes before the nearest outlines are looked for anew, in blocks.
 const RECENTRE: u32 = 64;
 
-/// The most outlines a world keeps; past it they are made again when asked for. A whole adventure world has some
-/// 440,000, about 150 MB.
+/// The most outlines a world keeps; past it they are made again when asked for. A whole adventure world would have
+/// some 440,000, about 150 MB.
 const KEPT: usize = 600_000;
 
 const EDGE: usize = kiwi::CHUNK_EDGE;
@@ -246,27 +246,6 @@ pub(crate) fn offsets() -> &'static [[i32; 2]] {
 
 /// Columns, each with the cells built in it.
 pub(crate) type Built = Vec<([i32; 2], Vec<(u32, Cell)>)>;
-
-/// More columns, worked out once they are due.
-pub(crate) type Further = Box<dyn FnOnce() -> Vec<[i32; 2]> + Send>;
-
-/// How far an adventure world's land reaches from the origin at most, in blocks.
-const LAND: i64 = 5_952;
-
-/// The columns of an adventure world's land past [`FAR_RANGE`] of `spawn`, the farthest first.
-pub(crate) fn whole_land(spawn: [i32; 2]) -> Vec<[i32; 2]> {
-    let square = |[x, z]: [i32; 2]| i64::from(x).pow(2) + i64::from(z).pow(2);
-    let away = |[x, z]: [i32; 2]| square([x - spawn[0], z - spawn[1]]);
-    let near = i64::from(*FAR_RANGE.end()).pow(2);
-    // Some 373 columns: the conversion is exact.
-    let reach = (LAND / i64::from(COLUMN_EDGE)) as i32;
-    let mut land: Vec<[i32; 2]> = (-reach..=reach)
-        .flat_map(|x| (-reach..=reach).map(move |z| [x * COLUMN_EDGE, z * COLUMN_EDGE]))
-        .filter(|&origin| square(origin) <= LAND * LAND && away(origin) > near)
-        .collect();
-    land.sort_unstable_by_key(|&origin| std::cmp::Reverse(away(origin)));
-    land
-}
 
 /// What a player was sent of the far land of the world it is in.
 #[derive(Debug, Default)]
@@ -508,19 +487,6 @@ mod tests {
     fn a_column_without_ground_has_no_samples() {
         let column = captured([0, 0], None, false, |_, _, _| cell(0, 0));
         assert_eq!(outline([0, 0], &column, &[], Detail::Fine).len(), 14);
-    }
-
-    #[test]
-    fn the_whole_land_comes_nearest_last() {
-        let land = whole_land([320, -160]);
-        let away = |of: &[i32; 2]| (of[0] - 320).pow(2) + (of[1] + 160).pow(2);
-        assert!(land.is_sorted_by_key(|of| std::cmp::Reverse(away(of))));
-        assert!(
-            (400_000..KEPT - 20_000).contains(&land.len()),
-            "{}",
-            land.len()
-        );
-        assert!(away(land.last().unwrap()) > 1024 * 1024);
     }
 
     #[test]

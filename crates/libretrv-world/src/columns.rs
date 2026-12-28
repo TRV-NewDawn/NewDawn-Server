@@ -3377,14 +3377,9 @@ impl ColumnTerrain {
         }
     }
 
-    /// Has the pool make the outlines of `columns` ahead of anyone's asking, the last first, and then those of the
-    /// columns `further` gives, while it has nothing else to do; nothing without a pool. Only one is on its way at a
-    /// time, so that who asks for others waits for none.
-    pub(crate) fn make_outlines_ahead(
-        &self,
-        mut columns: far::Built,
-        further: Option<far::Further>,
-    ) {
+    /// Has the pool make the outlines of `columns` ahead of anyone's asking, the last first, while it has nothing else
+    /// to do; nothing without a pool. Only one is on its way at a time, so that who asks for others waits for none.
+    pub(crate) fn make_outlines_ahead(&self, mut columns: far::Built) {
         let Some(pool) = self.inner.pool.get() else {
             return;
         };
@@ -3399,12 +3394,9 @@ impl ColumnTerrain {
                 if terrain.is_land(origin) && terrain.lacks_outline(shown, &edits) {
                     terrain.outline_now(shown, &edits);
                 }
-                terrain.make_outlines_ahead(columns, further);
-            } else if let Some(further) = further {
-                let unbuilt = further().into_iter().map(|origin| (origin, Vec::new()));
-                terrain.make_outlines_ahead(unbuilt.collect(), None);
+                terrain.make_outlines_ahead(columns);
             } else if let Some(ground) = terrain.set().and_then(ColumnSet::adventure_ground) {
-                // The caches hold the edge of the world by now, where nobody is.
+                // The caches hold land that nobody walks on yet.
                 ground.shed();
             }
         });
@@ -4993,18 +4985,18 @@ mod tests {
         let (terrain, _) = adventure_terrain();
         let edits = vec![(column_index(6, 240, 6).unwrap(), AIR_CELL)];
         let columns = vec![([0, 0], Vec::new()), ([64, -96], edits.clone())];
-        terrain.make_outlines_ahead(columns.clone(), None);
+        terrain.make_outlines_ahead(columns.clone());
         assert!(terrain.outlines().making.is_empty(), "no pool to make them");
         let pool = GroundPool::new(2).unwrap();
         terrain.attach_pool(&pool);
-        terrain.make_outlines_ahead(columns, Some(Box::new(|| vec![[128, 0]])));
+        terrain.make_outlines_ahead(columns);
         let shown = |origin| (origin, far::Detail::Fine);
-        let made = || terrain.outline(shown([128, 0])).is_some();
+        let made = || terrain.outline(shown([0, 0])).is_some();
         let until = Instant::now() + Duration::from_secs(20);
         while !made() && Instant::now() < until {
             std::thread::sleep(Duration::from_millis(5));
         }
-        assert!(made(), "the further one last");
+        assert!(made(), "the first one last");
         assert!(
             [[0, 0], [64, -96]]
                 .iter()

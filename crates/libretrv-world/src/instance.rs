@@ -3324,8 +3324,7 @@ impl Instance {
         self.keeps_views() && self.views.waits(session)
     }
 
-    /// Has the ground threads make the outlines of the land around the spawn before anyone asks for them, then those
-    /// of an adventure world's whole land
+    /// Has the ground threads make the outlines of the land around the spawn before anyone asks for them
     /// ([`ColumnTerrain::make_outlines_ahead`]).
     pub fn outline_ahead(&self) {
         let (Some(terrain), Some(spawn)) = (self.generator.columns(), self.spawn().block()) else {
@@ -3339,9 +3338,7 @@ impl Instance {
         let near = (crate::far::offsets().iter().rev())
             .filter_map(|&offset| origin_in(here, offset, extent));
         let columns = near.map(|origin| (origin, self.baked_cells(origin, true)));
-        let further = (self.adventure_ground().is_some())
-            .then(|| -> crate::far::Further { Box::new(move || crate::far::whole_land(here)) });
-        terrain.make_outlines_ahead(columns.collect(), further);
+        terrain.make_outlines_ahead(columns.collect());
     }
 
     /// The outlines of far land due to the player of `session` ([`crate::Registry::far_due`]).
