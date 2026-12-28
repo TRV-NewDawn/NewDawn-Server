@@ -2,12 +2,11 @@
 //! no more until something it holds comes due ([`crate::Registry::rest`]). Each tick step either
 //! needs a player, a moving entity or a queued item, or runs on a clock this module reads.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeSet;
 use std::time::Instant;
 
 use super::{Instance, Vitals};
 use crate::dungeon_runs::RunProp;
-use crate::geom::BlockPos;
 use crate::locks::Vault;
 
 /// When a world, or a thread's worlds, must think next.
@@ -56,7 +55,7 @@ pub(crate) struct Keepsake {
     rewards: Vec<Reward>,
     epoch: Option<Instant>,
     transient: crate::traps::Transient,
-    pools: BTreeMap<BlockPos, crate::fishing::PoolLeft>,
+    pools: crate::minigame::SetBodies,
     dice: crate::combat::Dice,
     turf: crate::grow::Turf,
 }

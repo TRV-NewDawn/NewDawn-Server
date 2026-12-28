@@ -22,6 +22,7 @@ use crate::instance::Instance;
 use crate::inventory::{FishData, ItemData};
 use crate::loot::{ItemStack, LootDrop};
 use crate::registry::{Act, Registry};
+use crate::worldgen::mix;
 
 /// The fishing pool's block kind, `fishingpool` (`FUN_14056eca0`).
 pub const FISHING_POOL: u16 = 179;
@@ -816,20 +817,26 @@ pub(crate) struct Landed {
     pub(crate) pole: Option<String>,
 }
 
-/// A fished pool cell's catches left before it empties: drawn in its body's field 0
-/// at its first catch, for the pool item `pool` (another pool's cell there draws anew).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct PoolLeft {
-    pool: String,
-    left: i64,
-}
-
 /// A pole explosion's ask: its fisher, itself and where it stands.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct Lure {
     pub(crate) fisher: SessionId,
     pub(crate) explosion: EntityId,
     pub(crate) at: [f32; 3],
+}
+
+/// The body of the pool cell at `at` of the world of `seed`, `body` its item's: with the fish it
+/// holds, drawn from the place alone within its field 0, so that a column made again says the
+/// same. A body that is no pool's stays as it is.
+pub(crate) fn stocked(body: &Arc<[u8]>, seed: u64, at: [i32; 3]) -> Arc<[u8]> {
+    let Some(([least, most], _)) = Pool::counts(body) else {
+        return Arc::clone(body);
+    };
+    // The coordinates' bits.
+    let draw = (at.into_iter()).fold(mix(seed ^ 0xF154), |hash, v| mix(hash ^ v as u32 as u64));
+    let span = u64::try_from(most - least + 1).unwrap_or(1).max(1);
+    let fish = least + i64::try_from(draw % span).unwrap_or(0);
+    Pool::with_counts(body, [u32::try_from(fish).unwrap_or(0), 0]).into()
 }
 
 /// What trvd hands the fishing of a player.
@@ -1387,10 +1394,13 @@ impl Instance {
         let player = self.player_state(landed.fisher)?;
         let bait = player.held_bait(now).map(|bait| bait.keys);
         let place = self.place_at(pos);
-        let pool = self.pool_at(pos);
+        let content = Arc::clone(self.content());
+        let pool = (self.pool_body(pos)).and_then(|body| Some(content.fishing.pool_of(&body)?.0));
+        // Another's catch may have emptied the pool since: its liquid is fished then.
+        let shown = (self.cell_at(pos, self.is_open())).filter(|_| cell.kind == FISHING_POOL);
         let catch = Catch {
-            liquid: cell.kind,
-            pool: pool.as_deref(),
+            liquid: shown.unwrap_or(cell).kind,
+            pool,
             bait,
             place: &place,
             height: pos.y,
@@ -1399,7 +1409,7 @@ impl Instance {
         let stack = self.draw_catch(&catch);
         let mut items = Vec::new();
         // A boot fires nothing (the procs' Caught is a fish's, so no bait no Marks).
-        let fish = self.content().fishing.fish(&stack.prefab).is_some();
+        let fish = content.fishing.fish(&stack.prefab).is_some();
         if let Some(angler) = angler.filter(|_| fish) {
             let heard = (crate::angler::CAUGHT, stack.prefab.as_str());
             let extras = self.angler_fires(landed.fisher, angler, &catch, heard, now);
@@ -1472,16 +1482,15 @@ impl Instance {
         items
     }
 
-    /// The pool item whose cell stands at `pos` (its prefab key), when the install's book holds
-    /// its body: a placed pool's block, as its item places it ([`crate::BlockCatalog::with_bodies`]).
-    fn pool_at(&self, pos: BlockPos) -> Option<String> {
-        let id = self.block_at(pos).id()?;
-        let path = &self.content().blocks.get(id)?.key.path;
-        self.content().fishing.pool(path).map(|_| prefab_key(path))
+    /// The body of the fishing pool shown at `pos`, if one is: the ground's or a placed one's.
+    fn pool_body(&self, pos: BlockPos) -> Option<Arc<[u8]>> {
+        let shown = self.cell_at(pos, self.is_open())?;
+        (shown.kind == FISHING_POOL).then(|| self.body_at(pos))?
     }
 
-    /// One catch off the pool at `pos` fished by `session`'s player: its count drawn
-    /// in its body's field 0 at its first catch, and at 0 the cell becomes its body's liquid (field
+    /// One catch off the pool at `pos` fished by `session`'s player: its body counts it, and once
+    /// all its fish are caught the cell becomes its body's liquid (field 7) as a world edit under
+    /// the fisher's permit. Where the fisher may not edit, the pool stays and is full again.
     pub(crate) fn fish_pool(
         &mut self,
         session: SessionId,
@@ -1490,26 +1499,26 @@ impl Instance {
         now: Instant,
     ) -> Vec<Outgoing> {
         let content = Arc::clone(self.content());
-        let Some((path, pool)) = (self.pool_at(pos))
-            .and_then(|path| Some((path.clone(), content.fishing.pool(&path)?.clone())))
-        else {
+        let found = self.pool_body(pos).and_then(|body| {
+            let (path, pool) = content.fishing.pool_of(&body)?;
+            Some((path, pool, Pool::counts(&body)?.1))
+        });
+        let Some((path, pool, [fish, caught])) = found else {
             return Vec::new();
         };
-        let held = self.sim.pools.remove(&pos).filter(|held| held.pool == path);
-        let draw = |dice: &mut Dice| {
-            let [least, most] = pool.catches;
-            let span = u64::try_from(most - least + 1).unwrap_or(1).max(1);
-            least + i64::try_from(dice.roll() % span).unwrap_or(0)
-        };
-        let mut left = match held {
-            Some(held) => held.left,
-            None => draw(&mut self.sim.dice),
-        } - 1;
+        let caught = caught + 1;
+        if caught < fish {
+            let body = Pool::with_counts(&pool.body, [fish, caught]);
+            self.sim.pools.set(pos, body.into());
+            return Vec::new();
+        }
+        // Without it the cell's body is as it was before the first catch.
+        self.sim.pools.remove(pos);
         // A Pool Reset that fires keeps it ([`crate::angler`]).
-        if let Some(angler) = angler.filter(|_| left <= 0) {
+        if let Some(angler) = angler {
             let catch = Catch {
                 liquid: FISHING_POOL,
-                pool: Some(&path),
+                pool: Some(path),
                 bait: None,
                 place: "",
                 height: pos.y,
@@ -1519,13 +1528,8 @@ impl Instance {
             let fired = self.angler_fires(session, angler, &catch, heard, now);
             if fired.contains(&crate::angler::Extra::Refill) {
                 debug!(%session, "a pool reset kept a pool");
-                left = draw(&mut self.sim.dice);
+                return Vec::new();
             }
-        }
-        if left > 0 {
-            let left = PoolLeft { pool: path, left };
-            self.sim.pools.insert(pos, left);
-            return Vec::new();
         }
         let blocks = &content.blocks;
         let liquid = blocks.palette_block(pool.liquid, 0, 0);
@@ -1549,6 +1553,19 @@ impl Instance {
         debug!(%session, "a pool emptied");
         let change = crate::BlockChange { pos, block };
         self.tell_changes(vec![change], None)
+    }
+
+    /// The bodies of the pools among `fished`, for every player present that holds their column.
+    fn show_pools(&self, fished: BTreeSet<BlockPos>) -> Vec<Outgoing> {
+        let stand = fished
+            .into_iter()
+            .filter(|&pos| self.pool_body(pos).is_some());
+        let shown = stand.flat_map(|pos| {
+            let holders = self.sessions().filter(move |&to| self.has_column(to, pos));
+            let event = WorldEvent::PlantsChanged(vec![(pos, None)]);
+            Outgoing::each(holders, &event).collect::<Vec<_>>()
+        });
+        shown.collect()
     }
 
     /// Where the cell `pos` lies, for its catch's rares: its zone's biome in an adventure world,
@@ -1658,6 +1675,7 @@ impl Registry {
         let Some(instance) = self.instance_mut(world) else {
             return events;
         };
+        let mut fished = BTreeSet::new();
         for landed in std::mem::take(&mut instance.sim.catches) {
             let fisher = landed.fisher;
             let angler = self.angler(fisher, now);
@@ -1700,8 +1718,12 @@ impl Registry {
             if let Some(instance) = self.instance_mut(world) {
                 let pos = landed.fished.0;
                 events.extend(instance.fish_pool(fisher, pos, angler.as_ref(), now));
+                fished.insert(pos);
             }
             self.note_act(fisher, Act::Fished(caught_prefab));
+        }
+        if let Some(instance) = self.instance_mut(world) {
+            events.extend(instance.show_pools(fished));
         }
         events
     }
@@ -1804,7 +1826,7 @@ mod tests {
                 table: String::new(),
                 liquid: 19,
                 rarity: 8,
-                body: Vec::new(),
+                body: pool_body(name),
             };
             book.pools
                 .insert(format!("placeable/fishingpools/water/{name}"), pool);
@@ -1817,6 +1839,15 @@ mod tests {
         let bands = [[1.0, 20.0], [5.0, 40.0], [15.0, 70.0], [25.0, 120.0]];
         book.weights = (0..).zip(bands).collect();
         book
+    }
+
+    /// The body of a pool item of 3 to 5 fish in water, its table `table`.
+    fn pool_body(table: &str) -> Vec<u8> {
+        let mut body = b"\x0c\x20\x06\x0a\x12\x00\x22\x00\x38\x00\x68".to_vec();
+        body.push(u8::try_from(table.len()).unwrap());
+        body.extend(table.as_bytes());
+        body.extend(b"\x70\x26\x1e");
+        body
     }
 
     fn data() -> &'static FishingData {
@@ -2115,5 +2146,156 @@ mod tests {
             nibble_at((chance, next), later, (every, step), &mut dice).0,
             1.0
         );
+    }
+
+    /// A pool of the ground says in its column how many fish it holds, the same whenever the column
+    /// is made. Each catch is one of its fish and is counted in its body, told to who holds the
+    /// column; that alone is made again for it, once and in the light it had. After the last fish
+    /// the cell is water.
+    #[test]
+    fn a_pool_of_the_ground_counts_its_fish() {
+        use libretrv_content::kiwi::{self, KiwiColumn};
+        use libretrv_content::tables::{
+            ItemCatalog, ItemDef, PlaceableItem, PlaceableItems, PlacementMaterial,
+        };
+
+        use crate::adventure::pools::LandPools;
+        use crate::columns::{ColumnSet, ColumnTerrain, ShellTemplate, column_origin};
+        use crate::test_rig::{ADMIN, account, class, flat_hub, palette, registry};
+        use crate::worlds::ZoneLevel;
+        use crate::{
+            AdventureGround, BlockCatalog, BlockKey, ClassCatalog, PlayerSeed, WorldContent,
+            WorldFactory, WorldSpec, stream::StreamSettings,
+        };
+
+        const POOL: &str = "placeable/fishingpools/water/normal_mix";
+        let material = |block_type| PlacementMaterial {
+            block_type,
+            flags: 0,
+            value: 0,
+        };
+        let items = PlaceableItems {
+            items: vec![PlaceableItem {
+                path: POOL.into(),
+                material: material(179),
+                places: None,
+                record: Vec::new(),
+            }],
+        };
+        let keys = palette().entries.into_iter().map(|entry| BlockKey {
+            path: entry.path,
+            raw: entry.raw,
+        });
+        let water = BlockKey::with_material("placeable/block/gameplay/water", material(19));
+        let blocks = BlockCatalog::from_keys(keys.chain([water])).unwrap();
+        let item = pool_body("normal_mix");
+        let blocks = blocks.with_bodies([(POOL, &item[..])], &items).unwrap();
+        let classes = ClassCatalog::from_classes(&[class("knight")]).unwrap();
+        let mut content = WorldContent::new(blocks, classes);
+        content.fishing = book();
+        // Every fish of rarity 2, for a boot's 0 to show.
+        let fish = content.fishing.fish.keys().map(|path| ItemDef {
+            rarity: 2,
+            ..ItemDef::new(path)
+        });
+        content.items = Arc::new(ItemCatalog::from_items(fish.collect()));
+
+        let mut store = libretrv_store::Store::open_in_memory().unwrap();
+        let content = Arc::new(content);
+        let (flat, own) = (flat_hub(&content.blocks), Arc::clone(&content));
+        let factory = move |spec: &WorldSpec<'_>| {
+            let mut setup = flat.setup(spec)?;
+            if let Some(world) = spec.tier {
+                let ground = AdventureGround::new(world, ShellTemplate::blank())?;
+                let ground = ground.with_pools(LandPools::of(&own.data, &own.blocks));
+                let spawn = ground.spawn_column();
+                let set = ColumnSet::adventure(ground, [column_origin(spawn[0], spawn[1])])?;
+                setup.generator = Box::new(ColumnTerrain::from_set(set, &own.blocks, spawn)?);
+                setup.config.stream = Some(StreamSettings { radius: 32 });
+                setup.config.column_views = true;
+            }
+            Ok(setup)
+        };
+        let mut registry = registry(content, factory);
+        let world = registry
+            .admin_create_tier_world(&mut store, ADMIN, ZoneLevel::MAX, Some(0))
+            .unwrap()
+            .id;
+        let (fisher, far) = (SessionId(1), SessionId(2));
+        for session in [fisher, far] {
+            let seed = PlayerSeed::new(account(&mut store, session.0));
+            registry.join(&mut store, world, session, seed).unwrap();
+        }
+        let ground = (registry.instance(world).unwrap())
+            .adventure_ground()
+            .unwrap();
+        let pools = ground.pools_in([-3_072; 2], [3_071; 2]);
+        let pos = BlockPos::from(pools[0].at);
+        let beside = Position::centre_of(pos);
+        registry
+            .move_player(fisher, beside, Default::default(), [0.0; 3])
+            .unwrap();
+        registry.columns_due(fisher, 1_000);
+
+        let origin = column_origin(pos.x, pos.z);
+        let next = [origin[0] + 16, origin[1]];
+        let sent = |registry: &Registry| {
+            let instance = registry.instance(world).unwrap();
+            instance.column(next, false).unwrap().unwrap();
+            let blob = instance.column(origin, false).unwrap().unwrap().column;
+            let column = KiwiColumn::decode(&kiwi::inflate_column(&blob).unwrap()).unwrap();
+            // Within a column: the conversion is exact.
+            let records = column.chunks[pos.y as usize / 16].records().unwrap();
+            let at = [pos.x - origin[0], pos.y % 16, pos.z - origin[1]];
+            let own = records.block_entities.into_iter().find(|own| own.pos == at);
+            let cells: Vec<_> = column.chunks.into_iter().map(|chunk| chunk.cells).collect();
+            (cells, own.map(|own| own.body))
+        };
+        let made = |registry: &Registry| {
+            let terrain = registry.instance(world).unwrap().column_terrain().unwrap();
+            (terrain.memo_counts().made, terrain.memo_counts().again)
+        };
+        let (cells, body) = sent(&registry);
+        let ([3, 5], [fish @ 3..=5, 0]) = Pool::counts(body.as_ref().unwrap()).unwrap() else {
+            panic!("a pool of 3 to 5: {body:?}");
+        };
+        registry.instance(world).unwrap().shed();
+        assert_eq!(sent(&registry).1, body);
+
+        let cell = |registry: &Registry| registry.instance(world).unwrap().cell_at(pos, false);
+        let pool = cell(&registry).unwrap();
+        // The last one was cast before the pool emptied.
+        for caught in 1..=fish + 1 {
+            let landed = Landed {
+                fisher,
+                fished: (pos, pool),
+                pole: None,
+            };
+            let before = made(&registry);
+            let instance = registry.instance_mut(world).unwrap();
+            instance.sim.catches.push(landed);
+            let events = registry.land_catches(world, Instant::now());
+            let rare =
+                |out: &Outgoing| matches!(out.event, WorldEvent::FishCaught { rarity: 2, .. });
+            assert!(events.iter().any(rare), "a fish, no boot");
+            let told: Vec<SessionId> = (events.iter())
+                .filter(|out| out.event == WorldEvent::PlantsChanged(vec![(pos, None)]))
+                .map(|out| out.to)
+                .collect();
+            if caught >= fish {
+                assert_eq!(told, []);
+                assert_eq!(cell(&registry).map(|cell| cell.kind), Some(19));
+                assert_eq!(registry.instance(world).unwrap().body_at(pos), None);
+                continue;
+            }
+            assert_eq!(told, [fisher]);
+            let shown = registry.instance(world).unwrap().body_at(pos).unwrap();
+            assert_eq!(Pool::counts(&shown), Some(([3, 5], [fish, caught])));
+            for _ in 0..2 {
+                let (lit, body) = sent(&registry);
+                assert!(lit == cells && body.as_deref() == Some(&shown[..]));
+            }
+            assert_eq!(made(&registry), (before.0 + 1, before.1 + 1));
+        }
     }
 }

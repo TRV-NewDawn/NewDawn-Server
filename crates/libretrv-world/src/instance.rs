@@ -44,6 +44,7 @@ use crate::events::{
     BlockChange, EntityId, EntityIds, Outgoing, PlayerView, SessionId, WorldEvent,
 };
 use crate::far::FarView;
+use crate::fishing::{self, FISHING_POOL};
 use crate::garden::{self, GardenEntry};
 use crate::geom::{BlockPos, ChunkGeometry, ChunkPos, Position, Rotation};
 use crate::guard::{self, BlockPermit, EditCause, EditTarget, PlotPermit, Protection, Rules};
@@ -1506,8 +1507,10 @@ impl Instance {
                 bodies.push((index, Arc::clone(record)));
             }
         }
-        // The bodies the server set, over the ground's own records (crate::minigame).
-        for (index, body) in self.set_bodies.in_column(origin) {
+        // The bodies the server set and the fished pools', over the ground's own records
+        // (crate::minigame, crate::fishing).
+        let pools = self.sim.pools.in_column(origin);
+        for (index, body) in self.set_bodies.in_column(origin).chain(pools) {
             bodies.retain(|&(at, _)| at != index);
             bodies.push((index, Arc::clone(body)));
         }
@@ -1688,6 +1691,8 @@ impl Instance {
             return Vec::new();
         }
         let cells: Vec<BlockPos> = changes.iter().map(|change| change.pos).collect();
+        // Another pool there is a full one.
+        cells.iter().for_each(|&pos| self.sim.pools.remove(pos));
         self.wake_changes(&cells, were);
         self.club_light_changed(&cells);
         self.tell_cells(changes, except)
@@ -2608,9 +2613,10 @@ impl Instance {
     /// it is a cornerstone's planted cell's, as its seed places it or what it grew into carries it
     /// ([`crate::BlockCatalog::body`]). Or it is a garden plant's, naming its upkeep entity and
     /// holding its upkeep (`garden::plant_body`; crate::garden). Else it is the body of the block
-    /// shown there, as its item places it (a fishing pool's, crate::fishing).
+    /// shown there, as its item places it, or of a fishing pool with its fish counted, the ground's
+    /// too (crate::fishing).
     pub fn body_at(&self, pos: BlockPos) -> Option<Arc<[u8]>> {
-        if let Some(body) = self.set_bodies.get(pos) {
+        if let Some(body) = (self.set_bodies.get(pos)).or_else(|| self.sim.pools.get(pos)) {
             return Some(Arc::clone(body));
         }
         if let Some(record) = self.record_at(pos) {
@@ -2626,8 +2632,22 @@ impl Instance {
         let Some((cornerstone, entry)) =
             cornerstone.and_then(|lot| Some((lot, lot.garden_at(pos)?)))
         else {
+            if self.is_generated(pos) {
+                // Its other bodies stand in its columns alone.
+                let pool = self.cell_at(pos, self.is_open())?.kind == FISHING_POOL;
+                let columns = self.generator.columns().filter(|_| pool)?;
+                return columns.record_at(pos).map(Arc::from);
+            }
             let id = self.block_at(pos).id()?;
-            return self.content.blocks.body(id).cloned();
+            let body = self.content.blocks.body(id)?;
+            let seed = self.world.seed.unwrap_or_default() as u64;
+            let pool = (self.content.blocks.material(id))
+                .is_some_and(|material| material.block_type == i64::from(FISHING_POOL));
+            return Some(if pool {
+                fishing::stocked(body, seed, pos.to_array())
+            } else {
+                Arc::clone(body)
+            });
         };
         let id = cornerstone.shown(pos)?.block().id()?;
         let body = self.content.blocks.body(id)?;

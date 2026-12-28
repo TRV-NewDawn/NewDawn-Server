@@ -13,6 +13,7 @@ use super::underground::unit;
 use crate::block::BlockCatalog;
 use crate::columns::{FNV_START, fnv, material_cell};
 use crate::data::{Data, LandPoolsTuning, PoolSurface};
+use crate::fishing::stocked;
 use crate::worldgen::mix;
 
 /// Where a layer name without a slash lies (the official zones' f9 paths).
@@ -231,7 +232,7 @@ pub struct Pool {
     pub at: [i32; 3],
     /// Its cell's kind and value.
     pub cell: Cell,
-    /// Its block entity's body.
+    /// Its block entity's body, its fish counted.
     pub body: Arc<[u8]>,
 }
 
@@ -274,9 +275,14 @@ impl LandPools {
                             let [x, z] = candidate.at;
                             let inside =
                                 (low[0]..=high[0]).contains(&x) && (low[1]..=high[1]).contains(&z);
-                            if inside {
-                                found.extend(Self::candidate(ground, layer, sampler, candidate));
+                            if !inside {
+                                continue;
                             }
+                            let laid = Self::candidate(ground, layer, sampler, candidate);
+                            found.extend(laid.map(|pool| Pool {
+                                body: stocked(&pool.body, seed, pool.at),
+                                ..pool
+                            }));
                         }
                     }
                 }

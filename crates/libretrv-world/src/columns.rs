@@ -3139,6 +3139,27 @@ impl ColumnTerrain {
         Some(if opens { open_cell(cell) } else { cell })
     }
 
+    /// The body of the block entity the terrain's own column holds at `pos`, as it is sent.
+    pub(crate) fn record_at(&self, pos: BlockPos) -> Option<Vec<u8>> {
+        let origin = column_origin(pos.x, pos.z);
+        let at = [
+            pos.x - origin[0],
+            pos.y.rem_euclid(COLUMN_EDGE),
+            pos.z - origin[1],
+        ];
+        let chunk = usize::try_from(pos.y.div_euclid(COLUMN_EDGE)).ok()?;
+        let sent = (self.memo()).get(&MemoKey::ground(origin), (&[], &[], &[]));
+        let data = match sent {
+            Some(blob) => Cow::Owned(ColumnData::of_blob(origin, &blob).ok()?),
+            None => self.column_data(origin)?.ok()?,
+        };
+        let records = data.records(chunk)?.block_entities;
+        records
+            .into_iter()
+            .find(|record| record.pos == at)
+            .map(|record| record.body)
+    }
+
     /// The column at `origin` as the model holds it, its cells [`ColumnTerrain::cell_at`]'s: the
     /// set's or the flat one, else made of the generated ground. `None` for the older form.
     pub(crate) fn column_data(

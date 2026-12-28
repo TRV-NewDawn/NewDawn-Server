@@ -462,6 +462,14 @@ impl FishingBook {
         self.pools.get(&prefab_key(path))
     }
 
+    /// The pool whose cell carries `body`, however many fish it holds, with its prefab key.
+    #[must_use]
+    pub fn pool_of(&self, body: &[u8]) -> Option<(&str, &Pool)> {
+        let bare = Pool::with_counts(body, [0, 0]);
+        let found = self.pools.iter().find(|(_, pool)| pool.body == bare)?;
+        Some((found.0.as_str(), found.1))
+    }
+
     /// The Depths effect `path`.
     #[must_use]
     pub fn proc(&self, path: &str) -> Option<&ProcPrefab> {
@@ -697,6 +705,44 @@ impl Pool {
             rarity: whole(body, 8).unwrap_or(0),
             body: whole_body,
         })
+    }
+
+    /// What a pool cell's `body` says: the least and most of field 0, then how many fish it holds
+    /// and how many of them were caught (fields 1 and 2). `None` for a body without field 0.
+    #[must_use]
+    pub fn counts(body: &[u8]) -> Option<([i64; 2], [u32; 2])> {
+        let doc = binfab::parse_sections(body);
+        let root = doc.root()?;
+        let &[least, most] = wholes(root, 0).as_slice() else {
+            return None;
+        };
+        let count = |number| u32::try_from(whole(root, number).unwrap_or(0)).unwrap_or(0);
+        Some(([least, most], [count(1), count(2)]))
+    }
+
+    /// The pool body `body` with `counts` for its fields 1 and 2, the fish it holds and those
+    /// caught, of which the client shows the difference (`0x140559a80`). The 152 official pool
+    /// bodies captured have field 1 within field 0's two and 0 for field 2, both as uints; an
+    /// item's have 0 for both.
+    #[must_use]
+    pub fn with_counts(body: &[u8], counts: [u32; 2]) -> Vec<u8> {
+        let mut root = binfab::parse_sections(body)
+            .root()
+            .cloned()
+            .unwrap_or_default();
+        for (number, count) in (1..).zip(counts) {
+            let value = Value::Uint(u64::from(count));
+            match root
+                .fields
+                .binary_search_by_key(&number, |field| field.number)
+            {
+                Ok(at) => root.fields[at].value = value,
+                Err(at) => root.fields.insert(at, binfab::Field { number, value }),
+            }
+        }
+        let mut stocked = Vec::new();
+        binfab::encode_object(&root, &mut stocked);
+        stocked
     }
 }
 

@@ -2,6 +2,8 @@
 //! cast with the Basic Fishing Pole into placed water, its resets and its catch. Then a cast into
 //! flowed water, and a pool fished until it empties.
 
+use libretrv_content::tables::Pool;
+
 use super::*;
 
 const POLE: &str = "collections/fishing/basic_pole";
@@ -23,7 +25,7 @@ const POLE_MODEL: &str = "basic_pole.blueprint";
 /// The dump has speed 36, gravity -46, the projectile's 5 s life, mask 0x40F and group 0x40. The
 /// bait has 7,200 s, 100 uses and speed key 3, and there are speed rows 0 and 3. The shark pool
 /// has 3 to 5 catches in water at rarity row 8, always rare. `common_01` is an uncommon rarity of
-/// 1 here, so that its sound is not the boot's 0. The pool's body is a stand-in, [`POOL_BODY`].
+/// 1 here, so that its sound is not the boot's 0. The pool's body is [`POOL_BODY`].
 fn fishing_content() -> libretrv_world::WorldContent {
     use libretrv_content::tables::{
         BAIT_COMPONENT, Bait, Effect, EffectBase, EffectDetail, ItemCatalog, ItemDef,
@@ -204,8 +206,8 @@ fn fishing_content() -> libretrv_world::WorldContent {
     content
 }
 
-/// A stand-in for a pool's body: the empty object.
-const POOL_BODY: [u8; 1] = [0x1E];
+/// The shark pool's body in part: 3 to 5 fish in it, none counted yet, in water.
+const POOL_BODY: [u8; 13] = *b"\x0c\x20\x06\x0a\x12\x00\x22\x00\x38\x00\x70\x26\x1e";
 
 /// The synthetic players, the Basic Fishing Pole among the poles and owned by default.
 fn fishing_players() -> crate::world::content::PlayerBuilder {
@@ -621,8 +623,8 @@ impl Pond {
     }
 }
 
-/// A cast into flowed water fishes it, and a pool gives its rares until its count runs out and
-/// it is water. On the real client a cast at a pool is unsettled (unknown): its cast list has
+/// A cast into flowed water fishes it, and a pool gives its rares, telling the others how many are
+/// caught, until its fish run out and it is water. On the real client a cast at a pool is unsettled (unknown): its cast list has
 /// no 179.
 #[test]
 fn cast_into_flow_and_pool() {
@@ -638,24 +640,29 @@ fn cast_into_flow_and_pool() {
     let mut p = Pond::new();
     place(&mut p.f, [LANDING[0], 84, LANDING[2]], 19);
     place(&mut p.f, LANDING, 179);
+    let counts = |body: &[u8]| Pool::counts(body).unwrap().1;
     let shown = planted(&mut p.f, 2);
-    assert_eq!(shown[&LANDING], (179, Some(POOL_BODY.to_vec())));
-    // Rares alone, until its drawn count (3 to 5) of catches: then the cell is water for all.
-    let mut caught = 0;
-    let emptied = loop {
-        let (fished, mine) = p.reel_in(10 * caught + 1);
-        caught += 1;
+    let (179, Some(body)) = &shown[&LANDING] else {
+        panic!("{shown:?}");
+    };
+    let [fish, 0] = counts(body) else {
+        panic!("{:?}", counts(body));
+    };
+    assert_eq!(*body, Pool::with_counts(&POOL_BODY, [fish, 0]));
+    // Rares alone, until its fish (3 to 5) are caught: then the cell is water for all.
+    for caught in 1..=fish {
+        let (fished, mine) = p.reel_in(i64::from(10 * caught + 1));
         assert_eq!(fished.kind, 179, "catch {caught} on the pool");
         assert!(mine.iter().any(|m| drops(m, SHARK)), "{:?}", names(&mine));
         assert_eq!(sounds(&mine), [2], "a rare");
-        let shown = planted(&mut p.f, 2);
-        if let Some(cell) = shown.get(&LANDING) {
-            break cell.clone();
+        let told = planted(&mut p.f, 2).remove(&LANDING);
+        if caught < fish {
+            let body = told.and_then(|(_, body)| body).expect("the pool's body");
+            assert_eq!(counts(&body), [fish, caught]);
+        } else {
+            assert_eq!(told, Some((19, None)), "the pool became water");
         }
-        assert!(caught < 5, "the pool outlasts its count");
-    };
-    assert!((3..=5).contains(&caught), "{caught} catches");
-    assert_eq!(emptied, (19, None), "the pool became water");
+    }
     // The next cast there fishes open water.
     let (fished, mine) = p.reel_in(100);
     assert_eq!(fished.kind, 19);

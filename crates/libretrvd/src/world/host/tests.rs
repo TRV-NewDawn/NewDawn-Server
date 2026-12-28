@@ -2363,7 +2363,8 @@ fn planted(f: &mut Fixture, session: u64) -> BTreeMap<[i32; 3], (u16, Option<Vec
     changes(f, session).into_iter().collect()
 }
 
-/// What the block changes on `session`'s map-data connection show, in their order.
+/// What the block changes on `session`'s map-data connection show, in their order; a body alone as
+/// kind 0.
 fn changes(f: &mut Fixture, session: u64) -> Vec<Planted> {
     let mut shown: Vec<Planted> = Vec::new();
     for message in drain(f.maps.get_mut(&session).unwrap()) {
@@ -2383,11 +2384,10 @@ fn changes(f: &mut Fixture, session: u64) -> Vec<Planted> {
             let entity = wire::Exe0e356d17::from_raw(entity).unwrap();
             let body = entity.unknown_1.unwrap().expose().clone();
             let pos = at(entity.unknown_0.unwrap());
-            let cell = shown[first..]
-                .iter_mut()
-                .find(|(at, _)| *at == pos)
-                .unwrap();
-            cell.1.1 = Some(body);
+            match shown[first..].iter_mut().find(|(at, _)| *at == pos) {
+                Some(cell) => cell.1.1 = Some(body),
+                None => shown.push((pos, (0, Some(body)))),
+            }
         }
     }
     shown

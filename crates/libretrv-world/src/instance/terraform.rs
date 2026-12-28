@@ -110,6 +110,7 @@ impl Instance {
             .collect();
         for &pos in &edited {
             self.edits.remove(pos);
+            self.sim.pools.remove(pos);
         }
         // A neighbouring zone's flow in the area, and its liquids beside the new ground.
         let liquids = self.content.data.liquids();

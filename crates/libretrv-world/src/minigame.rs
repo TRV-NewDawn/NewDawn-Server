@@ -120,7 +120,7 @@ pub fn coin_body(prefab: &str, takers: &[EntityId]) -> Vec<u8> {
 }
 
 /// The block entities the server set at cells while the world is loaded, never saved: each taken
-/// coin's [`coin_body`], by map column and index in it.
+/// coin's [`coin_body`] or each fished pool's, by map column and index in it.
 #[derive(Debug, Default)]
 pub(crate) struct SetBodies(HashMap<[i32; 2], BTreeMap<u32, Arc<[u8]>>>);
 

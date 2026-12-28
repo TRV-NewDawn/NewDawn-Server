@@ -14,6 +14,7 @@ use crate::adventure::{AdventureGround, WATER_KIND, WATER_LIGHT};
 use crate::block::BlockCatalog;
 use crate::columns::{COLUMN_EDGE, FNV_START, column_origin, fnv, material_cell};
 use crate::data::Data;
+use crate::fishing::stocked;
 use crate::worldgen::mix;
 
 /// Flowing water's kind (data/liquids.yaml's water row).
@@ -288,12 +289,13 @@ fn keep<K: std::hash::Hash + Eq, V>(memo: &Mutex<HashMap<K, Arc<V>>>, key: K, va
 
 impl Made {
     /// The column with `water`'s cells in its air and air currents, its cells at the heights
-    /// `pools` the fishing pool `pool` with its body, and its air currents lifted anew.
+    /// `pools` the fishing pool `pool`, a cell and the body it has at a height, and its air
+    /// currents lifted anew.
     pub(super) fn poured(
         &self,
         water: &[(i32, Cell)],
         pools: &[i32],
-        pool: Option<&(Cell, Arc<[u8]>)>,
+        pool: Option<(Cell, impl Fn(i32) -> Arc<[u8]>)>,
     ) -> Self {
         if water.is_empty() && pools.is_empty() {
             return self.clone();
@@ -310,9 +312,9 @@ impl Made {
         if let Some((pool, body)) = pool {
             for &y in pools {
                 if let Ok(at) = cells.binary_search_by_key(&y, |(at, _)| *at) {
-                    cells[at].1 = *pool;
+                    cells[at].1 = pool;
                     records.retain(|(at, _)| *at != y);
-                    records.push((y, body.to_vec()));
+                    records.push((y, body(y).to_vec()));
                 }
             }
             records.sort_by_key(|(y, _)| *y);
@@ -348,7 +350,10 @@ impl AdventureGround {
         let column = self.column_water(water, sky, column_origin(x, z));
         let cells = column.cells.get(&(x, z)).map_or(&[][..], Vec::as_slice);
         let pools = column.pools.get(&(x, z)).map_or(&[][..], Vec::as_slice);
-        made.poured(cells, pools, water.rule.pool.as_ref())
+        let seed = u64::from(self.world.seed);
+        let pool = water.rule.pool.as_ref();
+        let pool = pool.map(|(cell, body)| (*cell, move |y| stocked(body, seed, [x, y, z])));
+        made.poured(cells, pools, pool)
     }
 
     /// The water of the map column at `origin`: every pour that reaches it, the higher form where
