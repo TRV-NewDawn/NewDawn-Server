@@ -49,6 +49,14 @@ pub fn pressed(kind: u16, data: u32) -> Option<u32> {
     }
 }
 
+/// The value a music block in the hand has once it is taken up again, `None` for any other kind
+/// (`GetBlockSuccessor`, the block type table's slot 19).
+#[must_use]
+pub fn taken_again(kind: u16, value: u32) -> Option<u32> {
+    let next = matches!(kind, MUSIC_NOTE | INSTRUMENT).then(|| pressed(kind, value))??;
+    Some(next & MATERIAL_BITS)
+}
+
 impl Instance {
     /// `session`'s player pressed the block at `pos`: its new word kept and told to
     /// every player present, or, where the player may not build there, its cell as shown sent to
@@ -102,6 +110,11 @@ mod tests {
         assert_eq!(pressed(MUSIC_NOTE, 0), Some(0x0100_0001));
         assert_eq!(pressed(MUSIC_NOTE, 0x0100_0001), Some(0x0100_000C));
         assert_eq!(pressed(MUSIC_NOTE, 0x0600_0068), Some(0x0100_0000 | 4));
+        // In the hand only the music blocks change, and hold their value alone.
+        assert_eq!(taken_again(MUSIC_NOTE, 60), Some(61));
+        assert_eq!(taken_again(INSTRUMENT, 18), Some(0));
+        assert_eq!(taken_again(NUMBERS, 3), None);
+        assert_eq!(taken_again(LED, 0), None);
         // Other kinds: no press.
         assert_eq!(pressed(1, 0), None);
         assert_eq!(pressed(150, 0), None);

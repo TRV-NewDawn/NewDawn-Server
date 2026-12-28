@@ -2299,6 +2299,15 @@ impl Actions {
                 ..Answer::default()
             };
         }
+        if rpc[..] == *net_event::GET_BLOCK_SUCCESSOR.as_bytes()
+            && let Some(item) = item.as_i64()
+        {
+            return Answer {
+                // The id's eight bytes as they are.
+                builds: vec![BuildRequest::Turn { item: item as u64 }],
+                ..Answer::default()
+            };
+        }
         if let Some(served) = self.build_rpc(rpc, counter.as_i64(), payload) {
             return served;
         }

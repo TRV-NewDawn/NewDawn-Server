@@ -3892,6 +3892,51 @@ impl Registry {
         }
     }
 
+    /// `session`'s player took the block `item` of its build bag up again: a music block becomes
+    /// the next of its kind.
+    pub fn turn_block(&mut self, session: SessionId, item: u64) {
+        let content = Arc::clone(&self.content);
+        let Some(player) = self.player_mut(session) else {
+            return;
+        };
+        let Some(bag) = player.inventory.container(ContainerKind::Build) else {
+            return;
+        };
+        let held = |at: usize, id: u64| bag.get(at).filter(|slot| slot.item.id.0 == id);
+        player
+            .turned_blocks
+            .retain(|&(at, id), _| held(at, id).is_some());
+        let found = bag.slots().enumerate().find_map(|(at, slot)| {
+            let slot = slot.as_ref().filter(|slot| slot.item.id.0 == item)?;
+            Some((at, &slot.item.prefab))
+        });
+        let Some((at, prefab)) = found else {
+            return;
+        };
+        let blocks = &content.blocks;
+        let material = blocks.item_block(prefab).and_then(|id| blocks.material(id));
+        let Some(cell) = material.and_then(material_cell) else {
+            return;
+        };
+        let value = player.turned_blocks.get(&(at, item)).copied();
+        let value = value.unwrap_or(cell.data & MATERIAL_BITS);
+        if let Some(next) = crate::instance::press::taken_again(cell.kind, value) {
+            player.turned_blocks.insert((at, item), next);
+        }
+    }
+
+    /// The value of the block `item` that `session`'s player chose, where it differs from its
+    /// prefab's ([`Registry::turn_block`]).
+    #[must_use]
+    pub fn turned_value(&self, session: SessionId, item: &str) -> Option<u32> {
+        let player = self.player(session)?;
+        let at = player.chosen_block?;
+        let slot = player.inventory.container(ContainerKind::Build)?.get(at)?;
+        let chosen = slot.item.prefab.eq_ignore_ascii_case(item);
+        let turned = player.turned_blocks.get(&(at, slot.item.id.0)).copied();
+        turned.filter(|_| chosen)
+    }
+
     /// Builds the framework whose blocks are `cells` ([`crate::frameworks`]) for `session`'s
     /// player, with the framework item `item` from its build bag placed at `pos`.
     pub fn build_framework(
@@ -5641,7 +5686,9 @@ impl Registry {
                 debug!(rule, "a chosen block refused by its placement rules");
                 continue;
             }
-            let word = (cell.data & MATERIAL_BITS) | (laying.bits & !MATERIAL_BITS);
+            let value = self.turned_value(session, &item);
+            let value = value.unwrap_or(cell.data & MATERIAL_BITS);
+            let word = value | (laying.bits & !MATERIAL_BITS);
             let word = (word != cell.data).then_some(word);
             let block = Block::Palette(id);
             match self.place_held_block(session, laying.pos, block, &item, word) {

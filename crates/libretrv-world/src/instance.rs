@@ -66,7 +66,7 @@ mod hits;
 pub(crate) use hits::{
     Broken, Dealer, Hit, HitPath, Landed, Landing, MobDeath, Rolls, Vitals, preferred_type,
 };
-mod press;
+pub(crate) mod press;
 mod sight;
 pub use sight::ViewData;
 pub(crate) use sight::about;
@@ -248,6 +248,9 @@ pub(crate) struct Player {
     /// The build bag slot of the block it chose in build mode, the Placeable of its equipment
     /// ([`crate::Registry::choose_block`]): the block a mount of `transformerprefabequipped` lays.
     pub(crate) chosen_block: Option<usize>,
+    /// The values of the music blocks it took up again, by build bag slot and item: its client
+    /// keeps them until the item is sent whole again.
+    pub(crate) turned_blocks: BTreeMap<(usize, u64), u32>,
     /// When its last move arrived, when the host said ([`crate::Registry::move_player_at`]): a
     /// throw carries its feet on from there (`crate::ability_entities`).
     pub(crate) moved_at: Option<Instant>,
@@ -1850,6 +1853,7 @@ impl Instance {
             rotation: Rotation::default(),
             velocity: [0.0; 3],
             chosen_block: None,
+            turned_blocks: BTreeMap::new(),
             moved_at: None,
             regen_at: arrival.health.regen_at,
             regen_from: None,

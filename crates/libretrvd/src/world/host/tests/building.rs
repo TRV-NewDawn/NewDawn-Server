@@ -271,3 +271,45 @@ fn framework_builds_blueprint() {
     assert_eq!(changed(&mut f, 1).len(), 1);
     assert!(changed(&mut f, 2).is_empty());
 }
+
+/// A note taken up again goes to its next pitch, and is placed with it.
+#[test]
+fn note_taken_up_again_changes_pitch() {
+    let mut f = building();
+    let alice = f.account("Alice");
+    let _alice = f.join(1, alice, 41);
+    f.step(1, [40.0, 0.0, 0.0]);
+    grant(&mut f, alice, NOTE, 5);
+    let session = SessionId(1);
+    let now = Instant::now();
+    let (at, item) = {
+        let bag = f.host.registry.inventory(session).unwrap();
+        let bag = bag.container(ContainerKind::Build).unwrap();
+        let mut slots = bag.slots().enumerate();
+        let note = slots.find_map(|(at, slot)| {
+            let slot = slot.as_ref().filter(|slot| slot.item.prefab == NOTE)?;
+            Some((at, slot.item.id.0))
+        });
+        note.unwrap()
+    };
+    f.host.registry.choose_block(session, Some(at));
+    let placed = |f: &mut Fixture, x: i32| {
+        let request = BuildRequest::Place {
+            pos: [x, 85, 64],
+            item: bytes::Bytes::from_static(NOTE.as_bytes()),
+            to: None,
+            tool: 0,
+        };
+        f.host.build(&mut f.store, session, request, now);
+        changed(f, 1).last().unwrap().1.data
+    };
+    assert_eq!(placed(&mut f, 100), 60);
+    for item in [item, item, item + 1] {
+        let turn = BuildRequest::Turn { item };
+        f.host.build(&mut f.store, session, turn, now);
+    }
+    // 60, then 61, then 53; an item it does not hold changes nothing.
+    assert_eq!(placed(&mut f, 101), 53);
+    assert_eq!(placed(&mut f, 102), 53);
+    assert_eq!(held(&f, NOTE), 2);
+}

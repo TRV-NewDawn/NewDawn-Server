@@ -194,7 +194,7 @@ async fn unanswered_calls_counted_per_kind() {
     // An item RPC no arm serves: `build_rpc`'s fall-through.
     let rpc = [
         Param::Int64(5),
-        Param::text("GetBlockSuccessor"),
+        Param::text("Downgrade"),
         Param::Int(100),
         Param::Int64(0),
         Param::text([0x00]),
@@ -235,7 +235,7 @@ async fn unanswered_calls_counted_per_kind() {
         .expect("the RPC counted");
     assert_eq!(
         (not_served.name.as_str(), not_served.f4),
-        ("ReceiveItemRPCFromClient/GetBlockSuccessor", Some(100))
+        ("ReceiveItemRPCFromClient/Downgrade", Some(100))
     );
     assert_eq!(not_served.out.get("not_served"), Some(&1), "{not_served:?}");
     let ping = world_event(&report, "Ping").unwrap();

@@ -7465,6 +7465,7 @@ impl WorldHost {
                     self.take_block(world, session, pos, now);
                 }
             }
+            BuildRequest::Turn { item } => self.registry.turn_block(session, item),
             BuildRequest::Damage { positions } => {
                 // An admin may take anyone's placed objects.
                 let takes_any = self.admins.contains(&account);
@@ -8018,8 +8019,9 @@ impl WorldHost {
         // The building tool's rotation and value in the cell's data word (crate::world::build).
         let material = self.registry.content().blocks.material(block);
         let cell = material.and_then(libretrv_world::material_cell);
+        let turned = self.registry.turned_value(session, &item);
         let word = cell
-            .map(|cell| build::placed_word(cell.data, tool))
+            .map(|cell| build::placed_word(turned.unwrap_or(cell.data), tool))
             .filter(|word| cell.is_some_and(|cell| cell.data != *word));
         let placed = self.registry.place_held_block(
             session,

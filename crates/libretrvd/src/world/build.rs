@@ -118,6 +118,8 @@ pub(crate) enum BuildRequest {
         name: String,
         blueprint: Option<super::stamp::Loaded>,
     },
+    /// The block `item` of the build bag, by its id, was taken up again.
+    Turn { item: u64 },
     /// Wear the blocks at `positions` down.
     Damage { positions: Vec<[i32; 3]> },
     /// Take the block at `pos` away.
@@ -131,6 +133,7 @@ impl BuildRequest {
             Self::Place { .. } => "place",
             Self::PlaceObject { .. } => "place object",
             Self::Framework { .. } => "framework",
+            Self::Turn { .. } => "turn",
             Self::Damage { .. } => "damage",
             Self::Destroy { .. } => "destroy",
         }

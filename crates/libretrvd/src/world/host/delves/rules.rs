@@ -209,7 +209,9 @@ impl WorldHost {
             BuildRequest::PlaceObject { pos, .. } | BuildRequest::Framework { pos, .. } => {
                 vec![*pos]
             }
-            BuildRequest::Damage { .. } | BuildRequest::Destroy { .. } => return false,
+            BuildRequest::Turn { .. }
+            | BuildRequest::Damage { .. }
+            | BuildRequest::Destroy { .. } => return false,
         };
         debug!(session = %session, request = request.name(), "a placement in a delve's world; the editor gets the cells back");
         self.show_cells(&[session], world, &cells);

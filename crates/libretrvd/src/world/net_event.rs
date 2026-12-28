@@ -387,6 +387,8 @@ pub(crate) const SET_PROJECTILE_ORIGIN: &str = "SetProjectileOrigin";
 /// The item RPC of a block placed, `(vec3 block, vec3, int, int)` in its payload, on the item's
 /// placement component (layout).
 pub(crate) const SET_PLACEMENT: &str = "SetPlacement";
+/// The item RPC of a block taken up again, with nothing in its payload, on the same component.
+pub(crate) const GET_BLOCK_SUCCESSOR: &str = "GetBlockSuccessor";
 /// The item RPC of blocks hit by the block tool, `(list[vec3])` in its payload.
 pub(crate) const DAMAGE_BLOCKS: &str = "DamageBlocks";
 /// The item RPC of a block the block tool took away, `(vec3)` in its payload.
