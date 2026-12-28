@@ -544,8 +544,8 @@ pub struct WorldConfig {
     /// player owns.
     #[serde(default)]
     pub tutorial: bool,
-    /// A cornerstone file (`trv-cornerstone/1`) that slot 0 of each new account holds from its
-    /// start, so that its first claim raises it. An account whose slot 0 has a build keeps it.
+    /// A cornerstone file (`trv-cornerstone/1`) for every slot nobody has built in, and for a
+    /// cleared one. Without it, the game's own starter hut (data/starter_cornerstone.jsonl).
     #[serde(default)]
     pub starter_cornerstone: Option<PathBuf>,
     /// The base stats every player gets (0x0E field 0): a `trv-base-stats/1` file; without

@@ -604,9 +604,11 @@ pub fn load_hub_entry(
     let entry = if config.world.new_account_start {
         let mut start = NewStart::builtin().clone();
         start.tutorial = config.world.tutorial;
-        start.cornerstone = (config.world.starter_cornerstone.as_deref())
-            .map(|path| starter_cornerstone(path, content))
-            .transpose()?;
+        start.cornerstone = match config.world.starter_cornerstone.as_deref() {
+            Some(path) => Some(starter_cornerstone(path, content)?),
+            None if config.world.content == ContentSource::Placeholder => None,
+            None => Some(starter_build("built in", STARTER_CORNERSTONE, content)?),
+        };
         entry.with_new_start(start, &content.items)
     } else {
         entry
@@ -618,6 +620,10 @@ pub fn load_hub_entry(
     );
     Ok(Arc::new(entry))
 }
+
+/// The game's own starter cornerstone, a hut with a crafting bench and a flask refiller, as the
+/// official server builds it (a capture's claim of a slot never built in).
+const STARTER_CORNERSTONE: &str = include_str!("../../../data/starter_cornerstone.jsonl");
 
 /// The largest cornerstone file [`starter_cornerstone`] reads: the starter hut's is about 30 KB.
 const MAX_CORNERSTONE_FILE: u64 = 4 << 20;
@@ -636,7 +642,13 @@ fn starter_cornerstone(path: &Path, content: &WorldContent) -> Result<LotBuild, 
         )));
     }
     let text = std::fs::read_to_string(path).map_err(|error| failed(error.to_string()))?;
-    let file = CornerstoneFile::read(&text).map_err(|error| failed(error.to_string()))?;
+    starter_build(&path.display().to_string(), &text, content)
+}
+
+/// The build of the cornerstone file `text`, which `name` names.
+fn starter_build(name: &str, text: &str, content: &WorldContent) -> Result<LotBuild, StartupError> {
+    let failed = |why: String| StartupError::StarterCornerstone(format!("{name}: {why}"));
+    let file = CornerstoneFile::read(text).map_err(|error| failed(error.to_string()))?;
     let build = file
         .build(content)
         .map_err(|error| failed(error.to_string()))?;
@@ -644,7 +656,7 @@ fn starter_cornerstone(path: &Path, content: &WorldContent) -> Result<LotBuild, 
         cells = build.voxels.len(),
         fixtures = build.fixtures.len(),
         stand_ins = build.stand_ins,
-        "a new account's starter cornerstone (world.starter_cornerstone)"
+        "an unbuilt cornerstone's starter build (world.starter_cornerstone)"
     );
     Ok(build)
 }

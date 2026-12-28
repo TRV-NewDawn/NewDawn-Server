@@ -142,8 +142,8 @@ fn tutorial_start_skips_stand_ins() {
 }
 
 /// With a starter build (`world.starter_cornerstone`), a new account's slot 0 holds it from its
-/// start, and its first claim raises its cells and its fixtures in the lot; an account of the
-/// older start has none.
+/// start, and its first claim raises its cells and its fixtures in the lot. An account of the
+/// older start has no revision of it, but its claim raises the same, and a cleared slot holds it.
 #[test]
 fn first_claim_raises_starter_build() {
     use libretrv_world::cornerstone_file::{CornerstoneFile, Fixture as LotFixture, LotCell};
@@ -194,6 +194,32 @@ fn first_claim_raises_starter_build() {
         .map(|spawn| spawn.asset_path.as_deref())
         .collect();
     assert_eq!(shown, [Some(STATION)]);
+
+    // Nothing of an unbuilt slot is kept, and a cleared slot has the build again.
+    let content = f.host.registry().content().clone();
+    let held = |f: &mut Fixture, account| {
+        let saved = f.store.cornerstones().latest(account, 0).unwrap().unwrap();
+        let cells = libretrv_world::voxels::decode(&saved.voxel_blob, &content.blocks).unwrap();
+        (cells.voxels, saved.fixtures)
+    };
+    let built = held(&mut f, alice);
+    f.host
+        .think(&mut f.store, Instant::now() + Duration::from_secs(60));
+    f.host.leave(&mut f.store, SessionId(1));
+    let plot = f.host.registry().instance(f.hub).unwrap().plots().next();
+    let plot = plot.unwrap().id;
+    changes(&mut f, 2);
+    f.host.claim_plot(&mut f.store, SessionId(2), plot).unwrap();
+    f.host
+        .think(&mut f.store, Instant::now() + Duration::from_secs(90));
+    let raised = changes(&mut f, 2);
+    assert!(raised.contains(&([100, 41, 68], (24, None))), "{raised:?}");
+    assert!(f.store.cornerstones().latest(bob, 0).unwrap().is_none());
+    f.host
+        .registry
+        .clear_cornerstone_slot(&mut f.store, SessionId(2), 0, Instant::now())
+        .unwrap();
+    assert_eq!(held(&mut f, bob), built);
 }
 
 /// The Deals tab's free Ball Bundt: bought at 0, its mount is the account's; bought once, it
