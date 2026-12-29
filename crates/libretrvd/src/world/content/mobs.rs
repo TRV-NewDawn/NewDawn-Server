@@ -2164,6 +2164,10 @@ mod tests {
                 "npc/giantlands/dream_monster_ultra",
                 "npc/giantlands/dream_monster_ultrafrost",
                 "npc/giantlands/dream_monster_ultrafire",
+                // And the Rampages'.
+                "npc/rampage/prophet_kikaiju",
+                "npc/rampage/luna_cassandra",
+                "npc/rampage/pinatagod_trojan",
             ])
             .collect();
         // The seven prefabs hold 16 empty slots {f0 a null pointer, f1 an int}, 47 floats, a name
