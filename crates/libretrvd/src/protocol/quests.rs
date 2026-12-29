@@ -641,7 +641,7 @@ const DUNGEON_TAG: &str = "dungeon";
 
 /// The tiny quest offer a quest's end would spawn, 0xC0 f23 `[{0: [1, 100], 1: offer}]`, by its
 /// role (every DW quest: a lair's and a room's `offer_standard`, a large dungeon's
-/// boss's `offer_3star`). The offer is not spawned: trvd does not serve Tiny Quests.
+/// boss's `offer_3star`). Its machine stands while `tiny_quests` is on.
 const OFFER_SMALL: &str = "gameplay/tinyquest/offer_standard";
 const OFFER_LARGE: &str = "gameplay/tinyquest/offer_3star";
 
