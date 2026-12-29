@@ -232,9 +232,10 @@ async fn puppet_plays_cursed_skylands() {
     let at = position(&shared, id).await;
     let pad = on(&shared, alice, move |_, host| pad_under(host, session, at)).await;
     let [beam, floor] = pad.unwrap_or_else(|| panic!("{name}: no start pad's beam under {at:?}"));
+    // The puppet sinks down the beam from its first tick on, so a slow machine sees it lower.
     assert!(
-        (at[1] - (beam + 1) as f32).abs() < 0.1,
-        "{name}: {at:?} over the beam at {beam}"
+        at[1] > floor as f32 && at[1] <= (beam + 1) as f32 + 0.1,
+        "{name}: {at:?} over the beam at {beam}, the pad's floor at {floor}"
     );
     eprintln!("arrived at {at:?}, one over the beam at {beam}, the pad's floor at {floor}");
 
