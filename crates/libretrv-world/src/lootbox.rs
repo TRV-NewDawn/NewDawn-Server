@@ -259,9 +259,12 @@ pub struct GemTierRule {
     /// material default ([`Amounts`]) below every row.
     pub dust: BTreeMap<i64, u32>,
     /// The dust of the tags seen to give another amount, by the tag after `lockbox_gems_`. They
-    /// give no sparks.
+    /// give no sparks but for those of `sparks`.
     #[serde(default)]
     pub tags: BTreeMap<String, u32>,
+    /// The sparks of the tags of `tags` seen to give them, by the same names.
+    #[serde(default)]
+    pub sparks: BTreeMap<String, u32>,
     /// Of the gems of a `_Mix` tag, the percent of its higher tier.
     #[serde(default = "half")]
     pub higher: f64,
@@ -1253,7 +1256,7 @@ fn gem_tier_table(
     tag: &str,
 ) -> Option<Table> {
     let tag = tag.strip_prefix(GEM_TAGS)?;
-    let seen = rule.tags.get(tag);
+    let (seen, sparks) = (rule.tags.get(tag), rule.sparks.get(tag));
     let (colour, tiers) = tag.split_once("_tier")?;
     let colour = rule.colours.get(colour)?;
     let (tiers, dust) = match tiers.strip_suffix("_nodust") {
@@ -1305,8 +1308,9 @@ fn gem_tier_table(
     if dust {
         others.extend(dusts.clone().map(|dusts| item(&dusts.dust, amount)));
     }
-    if dust && seen.is_none() && tiers[0] >= colour.sparks {
-        others.extend(dusts.map(|dusts| item(&dusts.sparks, None)));
+    let sparks = sparks.map(|&amount| [amount, amount]);
+    if dust && (sparks.is_some() || seen.is_none() && tiers[0] >= colour.sparks) {
+        others.extend(dusts.map(|dusts| item(&dusts.sparks, sparks)));
     }
     // Each share by the split, a gem's by its tier and the others alike; the gems all of it without dust.
     let gem_share = if others.is_empty() {

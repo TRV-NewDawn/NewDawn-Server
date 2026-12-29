@@ -22,11 +22,13 @@ gem_tiers:
   src: capture   # the rows: tier2_generic gave red_t2, tier9_generic yellow_t9_concat3, _t8_concat4; their shares chosen here
   split: {gem: 80, dust: 20}   # 5 tier-5 opens gave four gems and one dust; the split fitted to that
   dust: {5: 10, 6: 26, 7: 44, 8: 70, 9: 136, 10: 136}   # Wiki by rarity, Epic to Radiant
-  # The Tier 12 boxes' (82 openings, 16 of them dust and none sparks). Blue, red and yellow are taken as alike: the
-  # 2,500 is blue's and red's, the 300 yellow's and Cosmic's.
-  tags: {red_tier11: 2500, blue_tier11: 2500, yellow_tier11: 2500, generic_tier11: 3500, opal_tier53: 190,
+  # The Tier 12 boxes' (152 openings, 24 of them dust; sparks 4 times, all of the box of every element). Blue, red and
+  # yellow are taken as alike: the 2,500 is blue's and red's, the 300 yellow's, Cosmic's and every element's. The Tier 11
+  # box's 2,500 is of one opening.
+  tags: {red_tier11: 2500, blue_tier11: 2500, yellow_tier11: 2500, generic_tier11: 3500, opal_tier53: 190, generic_tier10: 2500,
          red_tier11_12_Mix: 300, blue_tier11_12_Mix: 300, yellow_tier11_12_Mix: 300, generic_tier11_12_Mix: 300,
          opal_tier53_54_Mix: 300}
+  sparks: {generic_tier11: 2}
   higher: 10   # chosen: none of 10 gems of the Tier 12 boxes' uncommon was of the higher tier
   elements:
     fire: {dust: item/crafting/gemdust_red, sparks: item/crafting/gemamber_red}
