@@ -196,7 +196,7 @@ fn interrupt_keeps_batch_rest() {
 }
 
 #[test]
-fn instant_batch_takes_one_tick() {
+fn instant_batch_makes_one_a_step() {
     // A recipe of a live event, which no world holds.
     let festive = Recipe {
         id: "recipe_zq_festive_dust".into(),
@@ -250,7 +250,7 @@ fn instant_batch_takes_one_tick() {
     let inventory = t.registry.inventory(SessionId(1)).unwrap();
     assert_eq!((inventory.count_of(ORE), inventory.count_of(LAMP)), (2, 0));
 
-    // 100 items of no time: all of them at the first tick.
+    // 100 items of no time: one each 40 ms, the first at the first tick.
     t.registry
         .grant_items(&mut t.store, alice, &[ItemStack::new(ORE, 100)], &[])
         .unwrap();
@@ -261,8 +261,15 @@ fn instant_batch_takes_one_tick() {
         told(&events, 1),
         [
             Told::Started("recipe_zq_dust".into(), 100),
-            Told::Made(100, Some(CraftEnd::Completed)),
+            Told::Made(1, None),
         ]
+    );
+    let events = t.registry.tick(now + ms(400));
+    assert_eq!(told(&events, 1), [Told::Made(10, None)]);
+    let events = t.registry.tick(now + ms(4000));
+    assert_eq!(
+        told(&events, 1),
+        [Told::Made(100, Some(CraftEnd::Completed))]
     );
     let inventory = t.registry.inventory(SessionId(1)).unwrap();
     assert_eq!(

@@ -333,6 +333,10 @@ impl Crafting {
     }
 }
 
+/// The least milliseconds between two items of a batch, one official server step: a batch of items
+/// that take no time made one every 40.5 ms (seen).
+const STEP_MS: u128 = 40;
+
 /// A running craft.
 #[derive(Clone, Debug, PartialEq)]
 struct Batch {
@@ -353,13 +357,14 @@ struct Batch {
 }
 
 impl Batch {
-    /// The items due at `now`: all of them when an item takes no time.
+    /// The items due at `now`, one each [`STEP_MS`] at most.
     fn due(&self, now: Instant) -> u32 {
-        if self.seconds <= 0.0 {
-            return self.count;
+        let elapsed = now.saturating_duration_since(self.started);
+        if self.seconds * 1_000.0 < STEP_MS as f64 {
+            let due = elapsed.as_millis().div_ceil(STEP_MS).max(1);
+            return u32::try_from(due).map_or(self.count, |due| due.min(self.count));
         }
-        let elapsed = now.saturating_duration_since(self.started).as_secs_f64();
-        let due = (elapsed / self.seconds).floor();
+        let due = (elapsed.as_secs_f64() / self.seconds).floor();
         if due >= f64::from(self.count) {
             self.count
         } else {
