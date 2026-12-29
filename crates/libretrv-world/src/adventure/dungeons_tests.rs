@@ -69,10 +69,12 @@ fn standing(g: &AdventureGround) -> Vec<(Hex, Arc<PlacedDungeon>)> {
 
 #[test]
 fn dungeons_keep_their_gap() {
-    let gap = Data::builtin().tuning().dungeons.gap;
+    // Wide enough that dungeons of two hexes meet it.
+    let gap = 50;
     // Hexes drawing five lair sites twice and a large dungeon at 0.6: more than fit.
     let g = ground(1, 77).with_dungeons(crowded());
-    let g = g.with_placing(|rows, _| {
+    let g = g.with_placing(|rows, tuning| {
+        (tuning.gap, tuning.larges_gap) = (gap, gap);
         for biome in Biome::ALL {
             rows.insert(biome, row(vec![0.0, 0.0, 0.0, 0.0, 0.0, 1.0], 0.3, 2.0));
         }

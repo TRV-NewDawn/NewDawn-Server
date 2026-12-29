@@ -2136,7 +2136,7 @@ fn hex_places_dungeon_and_lairs() {
             };
             rows.insert(Biome::Highlands, row);
             (tuning.large_gap, tuning.site_spread) = (large_gap, site_spread);
-            tuning.gap = NARROW;
+            (tuning.gap, tuning.larges_gap) = (NARROW, NARROW);
         });
         let rings = (2..=MAP_RINGS).flat_map(|ring| g.spawn_hex().ring(ring));
         let highlands = |hex: &Hex| {

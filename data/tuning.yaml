@@ -62,7 +62,8 @@ spawner:
 # (libretrv_world::dungeon_runs), and the cells of them a ground keeps.
 dungeons:
   site_tries: 64              # the points a lair site on the ground tries before it holds none; enough that the lairs fill the room the gap leaves
-  gap: 50                     # the least blocks between two dungeons' footprints on the ground, along the line between their nearest cells, their hexes' or not
+  gap: 2                      # the least blocks between two lairs' or outposts' footprints on the ground, their hexes' or not; seen: the markers of 1,500 stand 24 to 31 blocks apart at least, 56 to 68 at the median
+  larges_gap: 50              # the same between two large dungeons'
   air_tries: 8                # the points a lair site in the air (the Sky Realm's) tries before it holds none
   air_gap: 6                  # the blocks between a lair's footprint in the air and another's of its hex
   large_gap: 92               # the blocks from a lair's boss spot to a large dungeon's plug, its hex's or a neighbour's

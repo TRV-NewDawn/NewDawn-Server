@@ -335,7 +335,10 @@ fn boss_leaves_chest_and_portals() {
             .iter()
             .any(|event| matches!(event, WorldEvent::PropSpawned { .. }))
     );
-    assert_eq!(shown_props(&t, away + sleep_after), portals);
+    // Another dungeon's props may have come into sight on the way.
+    let mut shown = shown_props(&t, away + sleep_after);
+    shown.retain(|prop| portals.contains(prop));
+    assert_eq!(shown, portals);
     let homes: Vec<[i32; 3]> = again
         .iter()
         .filter_map(|event| match event {

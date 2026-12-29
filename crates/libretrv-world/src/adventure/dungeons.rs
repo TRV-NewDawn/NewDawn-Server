@@ -73,7 +73,7 @@ pub const NEAR_MARGIN: i32 = 64;
 /// The version of how a ground places its dungeons and makes room for them: a change bumps it,
 /// since stored edits sit on the ground it makes. A ground with dungeons names it in its profile
 /// ([`AdventureGround::profile`]).
-pub const PLACING_VERSION: u32 = 11;
+pub const PLACING_VERSION: u32 = 12;
 
 /// The hexes the map's dungeon list covers from the world's load: this many rings around the
 /// spawn's hex. The dungeons past them join it as players come near
@@ -609,7 +609,13 @@ impl AdventureGround {
         // The Sky Realm's land dungeons keep off its arrival's neighbours.
         let start = if air.is_some() { 0 } else { 1 };
         let sky = self.recipe.realm == Realm::Sky;
-        if zone.role != ZoneRole::Biome || (sky && hex.distance(Hex::ORIGIN) <= start) {
+        // An official starting zone but the Peaceful Hills' holds lairs, and nothing else drawn.
+        let starting = zone.role == ZoneRole::Start
+            && zone.official.is_some()
+            && !sky
+            && biome != Biome::Peaceful;
+        let holds = zone.role == ZoneRole::Biome || starting;
+        if !holds || (sky && hex.distance(Hex::ORIGIN) <= start) {
             return drawn;
         }
         let draw = |salt: u64| {
@@ -621,12 +627,14 @@ impl AdventureGround {
             drawn.air = true;
             return drawn;
         }
-        drawn.large = self.large_of(hex);
+        if !starting {
+            drawn.large = self.large_of(hex);
+        }
         if plan.placed.contains_key(&hex) {
             return drawn;
         }
         let row = &plan.rows[&biome];
-        let ranked = self.world.tier >= row.from_tier;
+        let ranked = !starting && self.world.tier >= row.from_tier;
         let mut placed: Vec<Arc<PlacedDungeon>> = drawn.large.iter().cloned().collect();
         let recipes = plan.drawn(biome, KitClass::Recipe);
         let (mut used, mut recipe_lairs) = (BTreeSet::new(), 0);
@@ -635,7 +643,8 @@ impl AdventureGround {
         let list = zone
             .official
             .map_or("", |official| official.dungeon_list.as_str());
-        for (n, outpost) in row.outposts.iter().enumerate() {
+        let outposts = if starting { &[][..] } else { &row.outposts };
+        for (n, outpost) in outposts.iter().enumerate() {
             let kit = plan
                 .kits
                 .named(&outpost.kit)
@@ -804,9 +813,9 @@ impl AdventureGround {
     }
 
     /// Whether `large`, sited in `hex`, gives way to a large dungeon sited within the tuning's
-    /// `gap` of it by a hex within two rings, of a higher rank ([`AdventureGround::large_of`]).
+    /// `larges_gap` of it by a hex within two rings, of a higher rank ([`AdventureGround::large_of`]).
     fn gives_way(&self, hex: Hex, large: &PlacedDungeon) -> bool {
-        let gap = self.dungeons.tuning.gap;
+        let gap = self.dungeons.tuning.larges_gap;
         let ([x0, z0], [x1, z1]) = large.extent();
         let rank = self.large_rank(hex);
         hex.within_two().into_iter().skip(1).any(|other| {
@@ -1181,6 +1190,9 @@ impl AdventureGround {
         }
         if !self.in_cell(hex, &lair) {
             return Err(Refusal::Cell);
+        }
+        if !(self.shrines().iter()).all(|s| far_apart(&lair, &s.dungeon, tuning.gap)) {
+            return Err(Refusal::Gap);
         }
         if !self.clear_of_larges(hex, &lair) {
             return Err(Refusal::Gap);

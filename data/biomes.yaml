@@ -1,6 +1,6 @@
 # Where the mobs live: each biome's open-ground mobs, its dungeons' mobs, and the dungeons' props.
 starting_lots: 0.092   # 60 of the 654 map columns of the captures' 5 starting zones
-dungeons: {lairs: [0.5, 0.5], large: 0.18, from_tier: 0, density: 2.5, skulls: {lair: 0.26, lesser: 0.44}}   # today's: trvd's setting before the rows, no finding; large seen: 50 of the capture's 274 well-covered biome hexes hold a large dungeon (a matched kit or a map record; a lower bound); density chosen here: about 2.5 times the dungeons, 50 blocks apart (tuning.yaml dungeons.gap)
+dungeons: {lairs: [0.5, 0.5], large: 0.18, from_tier: 0, density: 2.5, skulls: {lair: 0.26, lesser: 0.44}}   # today's: trvd's setting before the rows, no finding; large seen: 50 of the capture's 274 well-covered biome hexes hold a large dungeon (a matched kit or a map record; a lower bound); density chosen here
 # How a biome's open-ground mobs live (libretrv_world::spawner). `share` is the map columns that
 # hold a group, of up to `most` mobs, none within `clear` blocks of a dungeon's footprint. A killed
 # one comes back `respawn_s` later, or never without it. `zone_tags` gives each its zone's tags
@@ -20,7 +20,7 @@ biomes:
     mini_bosses: {bee_waspider: 1, caterpillar_large: 1, bat_shearwing: 1, beetle_golden: 1, skeleton: 1, spider: 1}   # Wiki: the Medieval Highlands' one-star bosses of the roster (Dire Wasp, Hungry Faterpillar, Razorwing Shearfly, Golden Scarab, Restless Dreadbones, Forest Tarantula); the weights chosen here
     dungeon_mobs: {skeleton: 23, bee: 14, wraith: 13, mushroom: 12, firefly: 3}   # Seen aw: 65 lair residents
     lots: 0.016                                      # 47 of 2,971 map columns
-    dungeons: {lairs: [0.58, 0.13, 0.15, 0.10, 0.03, 0.01], recipe: 0.21, from_tier: 1, density: 6, skulls: {lair: 0.35}}   # Lairs of 38 path hexes, mostly Novice, and 75 holding; recipe 6 of 28 lair-likes above Novice, event weeks; no Novice dungeon list or recipe lair; large today's (some 16 holding hexes above Novice); skulls seen aw and na: 11 of 31 lair quests
+    dungeons: {lairs: [0, 1, 3, 6, 8, 2, 4], recipe: 0.21, from_tier: 1, density: 1, skulls: {lair: 0.35}}   # lairs seen in 24 zones' map records; Lairs of 38 path hexes, mostly Novice, and 75 holding; recipe 6 of 28 lair-likes above Novice, event weeks; no Novice dungeon list or recipe lair; large today's (some 16 holding hexes above Novice); skulls seen aw and na: 11 of 31 lair quests
   peaceful:
     open_ground: [ladybug, mushroom, bee]
     bosses: {mushroom_cave_boss: 5, shadow_knight: 2}   # the highlands' (no peaceful lair seen)
@@ -28,7 +28,7 @@ biomes:
     mini_bosses: {bee_waspider: 1, caterpillar_large: 1, bat_shearwing: 1, beetle_golden: 1, skeleton: 1, spider: 1}   # the highlands'
     dungeon_mobs: {skeleton: 23, bee: 14, wraith: 13, mushroom: 12, firefly: 3}   # the highlands'
     lots: 0.024                                      # 3 of 124 map columns, outside the start
-    dungeons: {lairs: [0.82, 0.13, 0.03, 0.02, 0, 0], recipe: 0, large: 0.07, density: 8.5}   # Seen the Lost Isles' (13 path hexes, 34 holding, 0 of 38 recipe), as a stand-in
+    dungeons: {lairs: [0.82, 0.13, 0.03, 0.02, 0, 0], recipe: 0, large: 0.07, density: 1}   # Seen the Lost Isles' (13 path hexes, 34 holding, 0 of 38 recipe), as a stand-in
   undead:
     open_ground: [skeleton, skeleton_knight, skeleton_noble]
     bosses: {death_knight_boss: 8, mushroom_cave_boss: 4, shadow_knight: 3, wraith_boneblade_boss: 2}   # Seen aw: 17 lair bosses at 2 to 10
@@ -36,7 +36,7 @@ biomes:
     mini_bosses: {skeleton_viking_king: 5}           # Seen aw
     dungeon_mobs: {wraith: 57, skeleton_noble: 33, skeleton_knight: 17, skeleton: 17, viking_skeleton: 12, wraith_boneblade: 11, beetle_cave: 6, wight_king: 3}   # Seen aw: 156 lair residents
     lots: 0.012                                      # Inferred: the captures' common layer, 59 of 4,812
-    dungeons: {density: 5, skulls: {lair: 0.19}}   # today's: no capture of its own; skulls seen aw and na: 5 of 27 lair quests
+    dungeons: {lairs: [0, 1, 3, 4], density: 1, skulls: {lair: 0.19}}   # lairs seen in 8 zones' map records; today's: no capture of its own; skulls seen aw and na: 5 of 27 lair quests
   fae:
     open_ground: [wildfae, wildfae_fighter, fae_spider]
     bosses: {shadow_knight: 11, fae_darkfae_queen_boss: 10, fae_darkfae_king_boss: 7, pitcher_plant_boss: 3}   # Seen aw: 31 lair bosses at 4 and 6
@@ -44,7 +44,7 @@ biomes:
     mini_bosses: {fae_darkfae_king_boss: 1, fae_darkfae_queen_boss: 1, pitcher_plant_boss: 1, caterpillar_large: 1}   # Wiki: the Fae Wilds' one-star bosses; the weights chosen here
     dungeon_mobs: {fae_darkfae_mwarrior: 30, fae_darkfae_fwarrior: 26, fae_darkfae_mcaster: 25, wildfae: 21, wildfae_fighter: 18, fae_wildfae_mrogue: 14, fae_wildfae_fcaster: 10, fae_darkfae_frogue: 9}   # Seen aw: 153 lair residents
     lots: 0.012                                      # Inferred: the captures' common layer, 59 of 4,812
-    dungeons: {density: 3.9, skulls: {lair: 0.10}}   # today's: its own sample under every line (3 path hexes, 4 holding, 6 lair-likes); skulls seen aw and na: 2 of 20 lair quests
+    dungeons: {lairs: [5, 17, 19, 17, 10, 1, 1], density: 1, skulls: {lair: 0.10}}   # lairs seen in the 70 zones of an Uber world's map records, every biome's; today's: its own sample under every line (3 path hexes, 4 holding, 6 lair-likes); skulls seen aw and na: 2 of 20 lair quests
   frontier:
     open_ground: [scarab, spider]
     bosses: {punchbot_saloonbot_boss: 8}             # Seen aw: 8 lair bosses at 3 to 10
@@ -52,7 +52,7 @@ biomes:
     mini_bosses: {miner_foreman: 1, cactusking: 1, beetle_golden: 1, steambot_overseer: 1}   # Seen aw
     dungeon_mobs: {steambot: 32, miner_foreman: 23, miner_drudge: 13, iguana_gila: 6, wraith_boneblade: 5, cactusman: 5, crab_desert: 4, bat_shearwing: 4}   # Seen aw: 92 lair residents
     lots: 0.011                                      # 11 of 1,002 map columns
-    dungeons: {lairs: [0.30, 0.40, 0.17, 0.10, 0.03, 0], recipe: 0.09, large: 0.17, density: 10, skulls: {lair: 0.09}}   # Seen in event weeks, few hexes (15 path, 24 holding, 35 lair-likes); skulls seen aw and na: 1 of 11 lair quests
+    dungeons: {lairs: [5, 17, 19, 17, 10, 1, 1], recipe: 0.09, large: 0.17, density: 1, skulls: {lair: 0.09}}   # lairs seen in the 70 zones of an Uber world's map records, every biome's; Seen in event weeks, few hexes (15 path, 24 holding, 35 lair-likes); skulls seen aw and na: 1 of 11 lair quests
   tundra:
     open_ground: [frostfae, icebeetle, tundra_bee]
     bosses: {wraith_rimetalon_boss: 11, wight_king_boss: 2}   # Seen aw: 13 lair bosses at 1 and 2
@@ -60,7 +60,7 @@ biomes:
     mini_bosses: {dragon_ice: 8}                     # Seen aw
     dungeon_mobs: {crystal_spider: 50, caterpillar_polarworm_large: 42, wraith_strangler: 6, wraith_rimetalon: 5, wight_caster: 4, wight: 3, frostfae: 2}   # Seen aw: 112 lair residents
     lots: 0.011                                      # 2 of 186 map columns
-    dungeons: {recipe: 0.20, density: 6.3, skulls: {lair: 0.19}}   # recipe seen (5 of 25 lair-likes, event weeks); the rest today's (2 path hexes, 12 holding); skulls seen aw and na: 6 of 31 lair quests
+    dungeons: {lairs: [5, 17, 19, 17, 10, 1, 1], recipe: 0.20, density: 1, skulls: {lair: 0.19}}   # lairs seen in the 70 zones of an Uber world's map records, every biome's; recipe seen (5 of 25 lair-likes, event weeks); the rest today's (2 path hexes, 12 holding); skulls seen aw and na: 6 of 31 lair quests
   candy:
     open_ground: [candy_beetle, candy_bee]
     bosses: {shadow_knight: 3, candy_icecream_priest: 1}   # Seen aw: 4 lair bosses at 5 and 13
@@ -68,7 +68,7 @@ biomes:
     mini_bosses: {candy_icecream_priest: 10, candy_muffin_king: 3}   # Seen aw
     dungeon_mobs: {candy_ginger_man: 34, candy_beetle: 15, bat_candy: 15, candy_ginger_cultist: 9, candy_icecream_man: 5, candy_bee: 1}   # Seen aw: 79 lair residents
     lots: 0.009                                      # 7 of 743 map columns
-    dungeons: {lairs: [0.41, 0.25, 0.14, 0.06, 0.11, 0.03], recipe: 0.11, large: 0.17, density: 10, skulls: {lair: 0.06}}   # Seen in event weeks, few hexes (14 path, 23 holding, 46 lair-likes); skulls seen aw and na: 1 of 17 lair quests
+    dungeons: {lairs: [5, 17, 19, 17, 10, 1, 1], recipe: 0.11, large: 0.17, density: 1, skulls: {lair: 0.06}}   # lairs seen in the 70 zones of an Uber world's map records, every biome's; Seen in event weeks, few hexes (14 path, 23 holding, 46 lair-likes); skulls seen aw and na: 1 of 17 lair quests
   dragon:
     open_ground: [lava_skeleton, firebug]
     bosses: {lavaman_boss: 11, wraith_emberdrake_boss: 9, shadow_knight: 7, dragon_red: 1}   # Seen aw: 28 lair bosses at 8 and 13
@@ -76,7 +76,7 @@ biomes:
     mini_bosses: {dragon_red: 8}                     # Seen aw
     dungeon_mobs: {wraith_emberdrake: 68, skeleton_drak: 50, lavaman: 49, bee_magmito: 22}   # Seen aw: 189 lair residents
     lots: 0.012                                      # Inferred: the captures' common layer, 59 of 4,812
-    dungeons: {lairs: [0.67, 0.29, 0.05], recipe: 0.08, large: 0.12, density: 3.8, skulls: {lair: 0.30, lesser: 0.30}}   # Seen in event weeks (33 holding hexes, 25 lair-likes) but the empty share, today's (9 path hexes); skulls seen aw and na: 10 of 33 lair quests, 3 of 10 lesser
+    dungeons: {lairs: [5, 17, 19, 17, 10, 1, 1], recipe: 0.08, large: 0.12, density: 1, skulls: {lair: 0.30, lesser: 0.30}}   # lairs seen in the 70 zones of an Uber world's map records, every biome's; Seen in event weeks (33 holding hexes, 25 lair-likes) but the empty share, today's (9 path hexes); skulls seen aw and na: 10 of 33 lair quests, 3 of 10 lesser
   radiant:
     open_ground: [radiant_fae, crystal_spider]
     bosses: {punchbot_boss: 1}
@@ -90,7 +90,7 @@ biomes:
     mini_bosses: {trog_frogboss: 5, trog_apeboss: 4, trog_dinoboss: 3, trog_birdboss: 2}   # Seen aw
     dungeon_mobs: {trog_dino: 20, trog_frog: 9, trog: 5, trog_bird: 3}   # Seen aw: 37 lair residents
     lots: 0.012                                      # Inferred: the captures' common layer, 59 of 4,812
-    dungeons: {density: 5.5, skulls: {lair: 0.22}}   # today's: 5 holding hexes; skulls seen aw and na: 4 of 18 lair quests
+    dungeons: {lairs: [5, 17, 19, 17, 10, 1, 1], density: 1, skulls: {lair: 0.22}}   # lairs seen in the 70 zones of an Uber world's map records, every biome's; today's: 5 holding hexes; skulls seen aw and na: 4 of 18 lair quests
   giantlands:
     open_ground: [viking_skeleton, trog]
     bosses: {shadow_knight: 10, beetle_ashen: 1, boot_radiant: 1, golem_ashen_caster: 1}   # Seen aw: 13 lair bosses at 10 and 13
@@ -99,7 +99,9 @@ biomes:
     dungeon_mobs: {golem_ashen_basic: 10, crab_ashen: 5, caterpillar_ashen_large: 5, golem_ashen_caster: 4, pentapod_radiant: 4}   # Inferred aw: the 28 mobs within 30 blocks of a lair boss
     lots: 0.0                                        # No cornerstones layer, none of 121
     dungeons:
-      density: 6.5
+      lairs: [2, 12, 12, 13, 6, 1]   # Seen in 46 zones' map records
+      large: 0.22                     # The same
+      density: 1
       skulls: {lair: 0.22, lesser: 0.82}   # today's: 4 path hexes, 9 holding, 11 lair-likes; skulls seen aw and na: 11 of 50 lair quests, 18 of 22 lesser
       # The shroom outposts (the archive's lone blueprints; seen aw, 28 whole Uplands hexes of a level-10
       # world: 7 records on the plates, 15 on the floor; their merchants stand in them).
@@ -113,7 +115,7 @@ biomes:
     mini_bosses: {pirate_captain: 9, tail_shark_caster: 1, tail_shark_basic: 1, pirate_undead_cannoneer: 1, pirate_undead_captain: 1}   # Seen aw
     dungeon_mobs: {pirate_melee: 59, tail_shark_basic: 33, tail_shark_caster: 29, crab_blue: 28, pirate_cannoneer: 24, crab_coralshell: 12, pirate_undead_melee: 11, pirate_undead_cannoneer: 6, viking_skeleton: 5, skeleton: 2, wight_king: 2}   # Seen aw: 211 residents of ships and towers, and deep
     lots: 0.0                                        # No cornerstones layer in its zones (aw)
-    dungeons: {lairs: [0.82, 0.13, 0.03, 0.02, 0, 0], recipe: 0, large: 0.24, density: 10, skulls: {lair: 0.23, lesser: 0.25}}   # Seen the Lost Isles' (13 path hexes, 34 holding, 0 of 38 recipe); large: 9 of the capture's 38 well-covered pirate01 hexes hold one, on the sea (a lower bound); density chosen here as the cap: the gap leaves the sea's squares no room past about 1.5 times; skulls seen in the captures: 3 of 13 lair quests, 5 of 20 lesser
+    dungeons: {lairs: [0.82, 0.13, 0.03, 0.02, 0, 0], recipe: 0, large: 0.24, density: 1, skulls: {lair: 0.23, lesser: 0.25}}   # Seen the Lost Isles' (13 path hexes, 34 holding, 0 of 38 recipe); large: 9 of the capture's 38 well-covered pirate01 hexes hold one, on the sea (a lower bound); density chosen here as the cap: the gap leaves the sea's squares no room past about 1.5 times; skulls seen in the captures: 3 of 13 lair quests, 5 of 20 lesser
   spires:
     open_ground: [spider, mushroom, fae, skeleton]   # as the highlands' until a row of its own
     bosses: {beetle_jade_boss: 3}                    # Seen aw: 3 lair bosses at 0 and 9
@@ -121,7 +123,7 @@ biomes:
     mini_bosses: {soulthief_jade: 2}                 # Seen aw
     dungeon_mobs: {terracotta: 31, jade_beetle: 25, soulthief_jade: 8}   # Seen aw: 64 lair residents
     lots: 0.012                                      # Inferred: its zones' cornerstones01, the captures' common layer, 59 of 4,812
-    dungeons: {density: 3.8, skulls: {lair: 0.68}}   # today's: no count of its own; skulls seen aw and na: 15 of 22 lair quests
+    dungeons: {lairs: [5, 17, 19, 17, 10, 1, 1], density: 1, skulls: {lair: 0.68}}   # lairs seen in the 70 zones of an Uber world's map records, every biome's; today's: no count of its own; skulls seen aw and na: 15 of 22 lair quests
   neoncity:
     open_ground: [radiant_fae, crystal_spider]       # as the radiant ruins' until a row of its own
     bosses: {punchbot_boss: 4, shadow_knight: 2}     # Seen aw: 6 lair bosses at 6 to 8
@@ -130,7 +132,8 @@ biomes:
     dungeon_mobs: {robowraith: 26, robot_cannon_biped_amperium: 11, punchbot: 6, golem_ampcannon: 5, robot: 2, bee_cyberdrone: 2, amperiumbot: 2, bee_amperiumdrone: 2, robowraith_amperium: 1}   # Seen aw: 57 lair residents, Data Spires' and Luminopolis'
     lots: 0.012                                      # Inferred: its zones' cornerstones01, the captures' common layer, 59 of 4,812
     dungeons:
-      density: 4.8                                   # today's: no count of its own
+      lairs: [0, 6, 5, 1, 2]         # Seen in 14 zones' map records
+      density: 1
       skulls: {lair: 0.38}                           # Seen aw and na: 8 of 21 lair quests
       # Luminopolis' five kami outposts, in the Luminopolis zones alone. They're the archive's lone
       # blueprints shrine/luminopolis/outpost/*, each with its kami Agency giver; Luminopolis agents

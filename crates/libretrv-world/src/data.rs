@@ -360,8 +360,8 @@ impl DungeonsRow {
             return Err(DataError(what));
         }
         let share = |value: f64| (0.0..=1.0).contains(&value);
-        // 0 to 5 sites: no official hex held more.
-        let weights = row.lairs.len() <= 6 && row.lairs.iter().all(|&w| w >= 0.0 && w.is_finite());
+        // 0 to 7 sites: no official hex held more.
+        let weights = row.lairs.len() <= 8 && row.lairs.iter().all(|&w| w >= 0.0 && w.is_finite());
         if !weights || row.lairs.iter().sum::<f64>() <= 0.0 {
             let what = format!("biomes.yaml: {biome} dungeons.lairs are no weights");
             return Err(DataError(what));
@@ -986,6 +986,7 @@ pub struct Spawner {
 pub struct Dungeons {
     pub site_tries: u32,
     pub gap: i32,
+    pub larges_gap: i32,
     pub air_tries: u32,
     pub air_gap: i32,
     pub large_gap: i32,
@@ -3587,8 +3588,8 @@ mod tests {
             refused.0,
             "biomes.yaml: highlands dungeons.large or recipe is not a share"
         );
-        let six = BIOMES_YAML.replacen("0.03, 0.01]", "0.03, 0.01, 0.01]", 1);
-        let refused = Data::parse(MOBS_YAML, &six, TUNING_YAML, TRAPS_YAML).unwrap_err();
+        let eight = BIOMES_YAML.replacen("6, 8, 2, 4]", "6, 8, 2, 4, 1, 1]", 1);
+        let refused = Data::parse(MOBS_YAML, &eight, TUNING_YAML, TRAPS_YAML).unwrap_err();
         assert_eq!(
             refused.0,
             "biomes.yaml: highlands dungeons.lairs are no weights"
