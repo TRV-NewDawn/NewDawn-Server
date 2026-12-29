@@ -4997,10 +4997,12 @@ impl Registry {
                 .and_then(|item| item.loot)
                 .map_or(1, |loot| loot.count as u32);
             let wearer = self.wearer(session).ok();
+            let class = self.player(session).map(|player| player.class);
             let (days, patron) = self.loot_days(session, now);
             let roll_at = RollAt {
                 pieces: pieces.max(1),
                 wearer: wearer.as_ref(),
+                class: class.map(|class| self.class_block(class)),
                 days,
                 patron,
                 source: Some(crate::loot_tags::Source::Vault),

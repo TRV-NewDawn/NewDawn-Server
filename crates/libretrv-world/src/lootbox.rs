@@ -853,15 +853,7 @@ impl LootboxBook {
         let items = &content.items;
         if let Some(gem) = &row.gem {
             let gems = gems((items, &content.gem_tiers), gem);
-            let def = crate::gems::draw(dice, gems, &GemChoice::default())?;
-            let own = def.gem.as_ref()?.tier;
-            let first = GemSpec {
-                level: Some(1),
-                ..GemSpec::default()
-            };
-            let record = content.gem_tiers.get(own);
-            let made = crate::gems::make(def, own, record, &first, seed).ok()?;
-            return Some(ItemStack::new(def.path.clone(), 1).with_data(ItemData::Gem(made)));
+            return made_gem(content, gems, dice, seed);
         }
         if let Some(gear) = &row.gear {
             if gear.vault {
@@ -1212,6 +1204,47 @@ fn class_items<'a>(items: &'a ItemCatalog, path: &str) -> Vec<&'a ItemDef> {
         !key.is_empty() && !key.contains('/')
     };
     items.items.iter().filter(named).collect()
+}
+
+/// An empowered gem of `rarity` bound to the class `class`, at level 1; `None` when the install has
+/// none.
+pub(crate) fn class_gem(
+    content: &WorldContent,
+    class: usize,
+    rarity: &str,
+    seed: u64,
+) -> Option<ItemStack> {
+    let row = GemRow {
+        element: None,
+        empowered: true,
+        rarity: Some(rarity.to_owned()),
+        tier: None,
+        concentrated: false,
+    };
+    let mut gems = gems((&content.items, &content.gem_tiers), &row);
+    gems.retain(|(def, _)| {
+        let own = def.gem.as_ref().map(|gem| usize::try_from(gem.class));
+        own == Some(Ok(class))
+    });
+    made_gem(content, gems, &mut Dice(seed), seed)
+}
+
+/// One of `gems` made at level 1, as the forge makes a gem with no values of its own: which one
+/// with `dice`, its values from `seed`.
+fn made_gem(
+    content: &WorldContent,
+    gems: Vec<(&ItemDef, GemName)>,
+    dice: &mut Dice,
+    seed: u64,
+) -> Option<ItemStack> {
+    let def = crate::gems::draw(dice, gems, &GemChoice::default())?;
+    let own = def.gem.as_ref()?.tier;
+    let first = GemSpec {
+        level: Some(1),
+        ..GemSpec::default()
+    };
+    let made = crate::gems::make(def, own, content.gem_tiers.get(own), &first, seed).ok()?;
+    Some(ItemStack::new(def.path.clone(), 1).with_data(ItemData::Gem(made)))
 }
 
 /// The gems of `gem`: the install's gems its prefab names ([`GemName`]) of its element, plain or

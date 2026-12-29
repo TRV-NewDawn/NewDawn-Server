@@ -54,6 +54,10 @@ pub struct Roll {
     /// left out.
     #[serde(default)]
     pub gem_box: Option<[u32; 2]>,
+    /// The rarity of one gem bound to its finder's active class: Stellar, Crystal or Mystic, as no
+    /// other gem is bound to a class; none when left out.
+    #[serde(default)]
+    pub class_gem: Option<String>,
     /// What its finder is told when it hits; nothing when left out.
     #[serde(default)]
     pub found: Option<Found>,
@@ -317,6 +321,9 @@ pub struct RollAt<'a> {
     /// What the owner's active class wears, its pieces' types ([`crate::drops::wears`]); any
     /// loot piece when `None`.
     pub(crate) wearer: Option<&'a Wearer>,
+    /// The owner's active class as a class gem names it; `None` where a roll of `class_gem` gives
+    /// none.
+    pub class: Option<usize>,
     /// The game weekdays on, a bit each, Monday's the lowest: today's, or every day's in a
     /// Bonus Week; none, where a roll of `days` holds nowhere.
     pub days: u8,
@@ -345,6 +352,7 @@ impl RollAt<'_> {
             biome: None,
             pieces: 1,
             wearer: None,
+            class: None,
             days: 0,
             finds: None,
             source: None,
@@ -510,6 +518,11 @@ impl LootTags {
                 };
                 let count = times(low + steps * roll.step, factor(item), &mut draw);
                 drawn.items.push(ItemStack::new(item, count));
+            }
+            if let (Some(rarity), Some(class)) = (&roll.class_gem, at.class) {
+                let seed = draw(u64::MAX);
+                let gem = crate::lootbox::class_gem(content, class, rarity, seed);
+                drawn.items.extend(gem);
             }
             if let (Some(counts), Some(gem_box)) = (roll.gem_box, &gem_box) {
                 let count = between(&mut draw, counts);

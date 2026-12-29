@@ -457,6 +457,7 @@ impl TowerData {
                 step: 1,
                 odds: Vec::new(),
                 gem_box: None,
+                class_gem: None,
                 found: None,
                 days: Vec::new(),
                 daily: None,

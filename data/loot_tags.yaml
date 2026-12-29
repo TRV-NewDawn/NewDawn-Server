@@ -829,3 +829,13 @@ delveLootCommon:
 buoyflux: [{items: {item/crafting/flux: [5, 5]}}]
 buoyglim: [{items: {item/crafting/warpseed: [5, 5]}}]
 buoyshell: [{items: {item/crafting/seashell: [5, 5]}}]
+
+# The two keys of the Everdark Vault, after the Shadow Colosseum (data/adventure2/everdark.yaml `lock`).
+# The Class Gem Key: a gem bound to the class its user plays (the wiki, Class Gem). The install has them as Stellar,
+# Crystal and Mystic alone; that the key gives the lowest is a guess, as no recording shows one.
+classgemkey:
+  - {class_gem: Stellar}
+# The Shaper's Star Key: 2 stars at Uber 8, 3 at Uber 9 (the wiki).
+titankey:
+  - {zones: [11, 11], items: {item/crafting/starcore: [2, 2]}}
+  - {zones: [12, 12], items: {item/crafting/starcore: [3, 3]}}

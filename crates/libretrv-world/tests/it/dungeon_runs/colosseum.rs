@@ -1,5 +1,8 @@
 //! The Colosseum's invasion and wipe, the archive's Colosseum and the Everdark vault's keys.
 
+use libretrv_store::AccountId;
+use libretrv_world::{ItemData, ItemStack, WorldContent};
+
 use super::*;
 
 /// The middle of [`colosseum_kits`]' arena, on both axes of its base.
@@ -414,19 +417,30 @@ fn archive_colosseum_kits() -> Kits {
     Kits::with_biomes(kits, source)
 }
 
-/// The archive's Shadow Colosseum, when `TRV_DUNGEON_ARCHIVE` names the archive. Its invaders come
-/// on its arena's floor, off the skull's stepped dais, at 4/5 of the arena's radius (its wall about
-/// 44 to 48 blocks from the skull). Each comes where a player stands. Its end stands no portal.
-#[test]
-fn archive_invaders_on_arena_circle() {
+/// The archive's Shadow Colosseum fought to its end by one player.
+struct Fought {
+    t: Harness,
+    world: WorldId,
+    player: AccountId,
+    /// Where the player stands, beside the skull.
+    here: [f32; 3],
+    /// Where its invaders were told to come.
+    warned: Vec<[f32; 3]>,
+    /// What the player was told.
+    log: Vec<WorldEvent>,
+    ended: Instant,
+}
+
+/// The fight in a world of `content`; none without `TRV_DUNGEON_ARCHIVE`.
+fn fought(content: Arc<WorldContent>) -> Option<Fought> {
     use libretrv_world::invasions::InvasionEvent;
     if std::env::var_os("TRV_DUNGEON_ARCHIVE").is_none() {
         eprintln!("TRV_DUNGEON_ARCHIVE is not set: skipped");
-        return;
+        return None;
     }
     let colosseum = libretrv_world::worlds::adventure2::colosseum().unwrap();
     let store = Store::open_in_memory().unwrap();
-    let mut t = harness_of(store, content_with_chest(), archive_colosseum_kits);
+    let mut t = harness_of(store, content, archive_colosseum_kits);
     let adept = ZoneLevel::new(1).unwrap();
     let world = t.registry.fixed_tier_world(&mut t.store, adept).unwrap();
     let row = t.store.worlds().get(world).unwrap().unwrap();
@@ -466,6 +480,33 @@ fn archive_invaders_on_arena_circle() {
         now += Duration::from_millis(40);
         told = to(&t.registry.tick(now), 1);
     }
+    Some(Fought {
+        t,
+        world,
+        player: alice,
+        here,
+        warned,
+        log,
+        ended: now,
+    })
+}
+
+/// The archive's Shadow Colosseum, when `TRV_DUNGEON_ARCHIVE` names the archive. Its invaders come
+/// on its arena's floor, off the skull's stepped dais, at 4/5 of the arena's radius (its wall about
+/// 44 to 48 blocks from the skull). Each comes where a player stands. Its end stands no portal.
+#[test]
+fn archive_invaders_on_arena_circle() {
+    let Some(fought) = fought(content_with_chest()) else {
+        return;
+    };
+    let Fought {
+        t,
+        world,
+        here,
+        warned,
+        log,
+        ..
+    } = fought;
     let instance = t.registry.instance(world).unwrap();
     let solid = |x: f32, y: f32, z: f32| {
         let pos =
@@ -500,6 +541,78 @@ fn archive_invaders_on_arena_circle() {
     assert!(!log.iter().any(portal));
 }
 
+/// A Class Gem Key opens the Everdark Vault to one gem bound to the class its user plays, for every
+/// class, and a Shaper's Star Key to its stars. Skipped without the install and the archive.
+#[test]
+fn everdark_vault_pays_for_its_keys() {
+    const ICE_SAGE: i64 = 6;
+    let Some(root) = install_root() else {
+        eprintln!("TRV_INSTALL is not set: skipped");
+        return;
+    };
+    let install = libretrv_content::Install::open(root).expect("the install opens");
+    let content = WorldContent::from_install(&install, "en").unwrap();
+    let content = Arc::new(content);
+    let roll = |loot: &str, zone: u8, class: usize, seed: u64| {
+        let mut at = libretrv_world::loot_tags::RollAt::new(0, zone);
+        at.class = Some(class);
+        let tags = &content.prefabs.get(loot).unwrap().tags;
+        content.loot_tags.roll(tags, at, seed, &content).items
+    };
+    let gem_of = |item: &str| content.items.get(item).and_then(|def| def.gem.clone());
+    for class in 0..18 {
+        for seed in 0..20 {
+            let drawn = roll("item/key/classgemkey_01_loot", 11, class, seed);
+            assert_eq!(drawn.len(), 1, "class {class}");
+            let gem = gem_of(&drawn[0].prefab).expect("a gem");
+            assert_eq!(gem.class, class as i64, "{}", drawn[0].prefab);
+            assert!(matches!(&drawn[0].data, ItemData::Gem(made) if made.level == 1));
+        }
+    }
+    for (zone, stars) in [(11, 2), (12, 3)] {
+        let drawn = roll("item/key/titankey_01_loot", zone, 0, 1);
+        let drawn: Vec<_> = drawn.iter().map(|i| (i.prefab.as_str(), i.count)).collect();
+        assert_eq!(drawn, [("item/crafting/starcore", stars)]);
+    }
+
+    let Some(mut won) = fought(Arc::clone(&content)) else {
+        return;
+    };
+    let vault = won.log.iter().find_map(|event| match event {
+        WorldEvent::PropSpawned {
+            prop: Prop::InvasionVault,
+            entity,
+            position,
+            ..
+        } => Some((*entity, *position)),
+        _ => None,
+    });
+    let (_, [x, y, z]) = vault.expect("the Everdark Vault");
+    step(&mut won.t, [x - 1.5, y, z]);
+    let key = "item/key/classgemkey_01";
+    let given = [ItemStack::new(key, 1)];
+    let t = &mut won.t;
+    let played = libretrv_world::ClassId(ICE_SAGE as u32);
+    (t.registry.switch_class(&mut t.store, SessionId(1), played)).unwrap();
+    (t.registry
+        .grant_items(&mut t.store, won.player, &given, &[]))
+    .unwrap();
+    let bag = t.registry.inventory(SessionId(1)).unwrap();
+    let slot = bag.items().find(|(.., slot)| slot.item.prefab == key);
+    let item = slot.expect("the key in the bag").2.item.id;
+    assert!(t.registry.use_key(SessionId(1), item, 1, won.ended));
+    let mut gems = Vec::new();
+    for tick in 1..=250 {
+        let now = won.ended + Duration::from_millis(40 * tick);
+        for event in to(&t.registry.tick(now), 1) {
+            if let WorldEvent::LootSpawned(cube) = event {
+                gems.extend(gem_of(&cube.prefab).map(|gem| gem.class));
+            }
+        }
+    }
+    assert_eq!(gems, [ICE_SAGE], "one gem, of the class played");
+}
+
 /// The Everdark Vault's keys reach its lock in play. trvd's world host takes an interaction for a
 /// key's use only when its item is one of the content's `vault_keys` (the actions' check). The
 /// content reads them from the install, and they hold both of the vault's keys beside the Shadow
@@ -511,7 +624,7 @@ fn everdark_vault_keys_match_host() {
         return;
     };
     let install = libretrv_content::Install::open(root).expect("the install opens");
-    let content = libretrv_world::WorldContent::from_install(&install, "en").unwrap();
+    let content = WorldContent::from_install(&install, "en").unwrap();
     let colosseum = libretrv_world::worlds::adventure2::colosseum().unwrap();
     let tower = libretrv_world::tower::TowerData::builtin();
     let keys = colosseum.lock.iter().map(|key| &key.key).chain(&tower.keys);
