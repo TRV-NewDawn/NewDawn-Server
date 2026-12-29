@@ -10,8 +10,8 @@ keep_weeks: 4             # how long the scores of an ended period are kept, and
 # and 30003 Bomber Royale, 30032 and 30033 the flags, 33001 and 33002 Hart-a-Phones) is left out until it does.
 contests:
   daily: [32000]
-  # Every week. 1100, Club Power Rank, was not named in that span: kept for its claim.
-  weekly: [1, 20, 100, 1100, 2004, 21012, 33001, 33002, 50000]
+  # Every week, 2002 and 10019 in both weeks captured. 1100, Club Power Rank, was not named: kept for its claim.
+  weekly: [1, 20, 100, 1100, 2002, 2004, 10019, 21012, 33001, 33002, 50000]
   # What each week named besides, in turn from the week that began at first_week (2026-06-08 11:00 UTC, in
   # Unix ms), and again from the first after the last. The classes of Power Rank (1000 and the class) and Effort
   # (4000 and the class) are the same three, Paragon's (5000 and the class) one of its own.
@@ -45,12 +45,13 @@ contests:
     - [1010, 1011, 1016, 4010, 4011, 4016, 5000, 30001, 30003, 30013, 30023, 30033]
     - [1001, 1005, 1012, 4001, 4005, 4012, 5013, 2014, 21004]
     - [1004, 1007, 1013, 4004, 4007, 4013, 5010, 30002, 30004, 30012, 30022, 30032]
-    - [1002, 1009, 1017, 4002, 4009, 4017, 5011, 2014, 30001, 30003, 30013, 30023, 30033]
+    # The two weeks captured whole, but for Power Rank's boards, which the captured contests do not hold.
+    - [1002, 1009, 1017, 4002, 4009, 4017, 5011, 2014, 2313, 2413, 10004, 30001, 30003, 30013, 30023, 30033]
+    - [1000, 1003, 1006, 4000, 4003, 4006, 5017, 2013, 2300, 2404, 10009, 21004, 30005, 30015, 30025, 30035]
   # The boards' reward tiers: [claim key, least score, worst rank (below 1 any), an int the client keeps
   # (unknown; -1 where no capture shows it)]. A board gets the tiers of every row that names it.
-  # Captured: 1, 20, 100, Effort, Paragon. From the wiki's list of 2021, whose Effort tiers are the captured
-  # ones: 21004, 21012, 30001, 30004 and the items of 2004 and 2014. By their claims' names: the banners of the
-  # delves and the PvP boards.
+  # Captured (the weeks of 2026-12-21 and 2026-12-28): every row not marked otherwise. The client's claims lack
+  # the captured key of 5011, spelled lunarlancer: the one they have is given.
   rewards:
     # The mastery boards' name colours, to the 2,000 best (claims prefabs/claim/titles: Gold, and the two others).
     - {boards: [1], tiers: [[mastery_leaderboard_title, 1, 2000, 5000]]}
@@ -103,39 +104,106 @@ contests:
     - {boards: [5015], tiers: [[contest_item_prestige_reward_prime_crimefighter, 20, 10, 10]]}
     - {boards: [5016], tiers: [[contest_item_prestige_reward_prime_bard, 20, 10, 10]]}
     - {boards: [5017], tiers: [[contest_item_prestige_reward_prime_solarion, 20, 10, 10]]}
-    # The deepest challenge and private delves. The wiki gives both items of 2004 the rank 100; the vault's is
-    # taken as 16, as on its other delve boards.
+    # The quickest three and the deepest challenge delves, the deepest three and the deepest private ones.
+    - boards: [2002]
+      tiers:
+        - [contest_item_lootbox_delve_freerange_25, 1, 250, -1]
+        - [contest_item_lootbox_delve_cache_25, 1, 100, -1]
+        - [contest_delve_challenge_fastest3_100, 1, 100, -1]
+        - [contest_chaosvault_light_10, 1, 16, -1]
+        - [contest_delve_challenge_fastest3_8, 1, 8, -1]
     - boards: [2004]
       tiers:
-        - [contest_item_lootbox_delve_cache_25, 1, 100, -1]
-        - [contest_chaosvault_light_10, 1, 16, -1]
+        - [contest_item_lootbox_delve_freerange_25, 1, 250, -1]
+        - [contest_chaosvault_light_10, 1, 100, -1]
         - [contest_delve_challenge_deepest_100, 1, 100, -1]
+        - [contest_item_lootbox_delve_cache_25, 1, 100, -1]
         - [contest_delve_challenge_deepest_8, 1, 8, -1]
+    - boards: [2013]
+      tiers:
+        - [contest_item_lootbox_delve_freerange_15, 1, 250, -1]
+        - [contest_item_lootbox_delve_cache_15, 1, 100, -1]
+        - [contest_delve_private_deepest3_100, 1, 100, -1]
+        - [contest_item_consumable_head_big_1, 1, 16, -1]
+        - [contest_delve_private_deepest3_8, 1, 16, -1]
     - boards: [2014]
       tiers:
+        - [contest_item_lootbox_delve_freerange_15, 1, 250, -1]
+        - [contest_item_lootbox_delve_cache_15, 1, 100, -1]
+        - [contest_delve_private_deepest_100, 1, 100, -1]
+        - [contest_item_consumable_head_big_1, 1, 16, -1]
+        - [contest_delve_private_deepest_8, 1, 16, -1]
+    # Public delves as a class (2300 and the class) and with one (2400 and the class).
+    - boards: [2300, 2313]
+      tiers:
+        - [contest_item_lootbox_delve_freerange_10, 1, 250, -1]
         - [contest_item_lootbox_delve_cache_15, 1, 100, -1]
         - [contest_item_consumable_head_big_1, 1, 16, -1]
-        - [contest_delve_private_deepest_100, 1, 100, -1]
-        - [contest_delve_private_deepest_8, 1, 8, -1]
+    - {boards: [2300], tiers: [[contest_delve_public_knight_as, 1, 16, -1]]}
+    - {boards: [2313], tiers: [[contest_delve_public_chloromancer_as, 1, 16, -1]]}
+    - boards: [2404, 2413]
+      tiers:
+        - [contest_item_lootbox_delve_freerange_5, 1, 250, -1]
+        - [contest_item_lootbox_delve_cache_15, 1, 100, -1]
+        - [contest_item_consumable_head_big_1, 1, 16, -1]
+    - {boards: [2404], tiers: [[contest_delve_public_neonninja_with, 1, 100, -1]]}
+    - {boards: [2413], tiers: [[contest_delve_public_chloromancer_with, 1, 100, -1]]}
+    - boards: [10004, 10009]
+      tiers:
+        - [contest_booster1_50, 50, -1, -1]
+        - [contest_booster2_20, 100, -1, -1]
+        - [contest_booster4_10, 100, 25000, 10000]
+        - [contest_empowered_1, 100, 2500, 1000]
+        - [contest_chaosvault_light_5, 100, 250, 50]
+    # Experience of all classes.
+    - boards: [10019]
+      tiers:
+        - [contest_booster5_mystic_1, 10000, -1, 0]
+        - [contest_lootbox_dailychest_1, 20000, -1, -1]
+        - [contest_lootbox_dailychest_1, 100000, -1, -1]
+        - [contest_lootbox_dailychest_1, 500000, -1, -1]
+        - [contest_lootbox_dailychest_2, 2500000, -1, -1]
+    # Leviathans (daily) and Hart-a-Phones, not scored yet.
+    - {boards: [32000], tiers: [[contest_item_consumable_head_big_1, 1, 8, 500]]}
+    - boards: [33001, 33002]
+      tiers:
+        - [contest_item_consumable_head_big_1, 1, -1, 500]
+        - [contest_item_consumable_head_big_1, 2, 100, 500]
+        - [contest_item_consumable_head_big_1, 3, 10, 500]
     # Experience earned for clubs.
     - {boards: [21012], tiers: [[contest_chaoschest_gold_1, 1, 1000, -1]]}
-    # World bosses killed, companion eggs found, adventures completed.
+    # World bosses killed, companion eggs found, adventures completed (30004 inferred from the two others).
     - boards: [21004, 30004]
       tiers:
         - [contest_booster1_50, 15, -1, -1]
         - [contest_booster2_20, 50, -1, -1]
+        - [contest_booster4_10, 50, 5000, 10000]
+        - [contest_empowered_1, 50, 2500, 1000]
     - boards: [30001]
       tiers:
-        - [contest_booster1_50, 25, -1, -1]
-        - [contest_booster2_20, 50, -1, -1]
-    - boards: [21004, 30001, 30004]
+        - [contest_booster1_50, 20, -1, -1]
+        - [contest_booster2_20, 45, -1, -1]
+        - [contest_booster4_10, 45, 5000, 10000]
+        - [contest_empowered_1, 45, 2500, 1000]
+        - [contest_chaosvault_light_5, 45, 250, 50]
+    - {boards: [21004], tiers: [[contest_pinata_version1_notrade_25, 50, 250, 50]]}
+    - {boards: [30004], tiers: [[contest_pinata_crystal_notrade_25, 50, 250, 50]]}
+    # Bomber Royale, Deathmatch, Team Deathmatch and Capture the Flag: each board's coins, then its own two (the
+    # games won inferred from the captured others).
+    - boards: [30002, 30003, 30005, 30012, 30013, 30015, 30022, 30023, 30025, 30032, 30033, 30035]
       tiers:
-        - [contest_booster4_10, 1, 25000, 10000]
-        - [contest_empowered_1, 1, 2500, 1000]
-    - {boards: [21004, 30001], tiers: [[contest_chaosvault_light_5, 1, 250, 50]]}
-    - {boards: [30004], tiers: [[contest_pinata_crystal_notrade_25, 1, 250, 50]]}
-    # Deathmatch and Team Deathmatch, games won and kills.
+        - [contest_pvp_coin_5, 1, 1000, 20000]
+        - [contest_pvp_coin_5, 1, 500, -1]
+        - [contest_pvp_coin_10, 1, 250, -1]
+    - {boards: [30002], tiers: [[contest_bomber_royale_gameswon_100, 1, 100, -1], [contest_bomber_royale_gameswon_10, 1, 10, -1]]}
+    - {boards: [30003], tiers: [[contest_bomber_royale_mostkills_100, 1, 100, -1], [contest_bomber_royale_mostkills_10, 1, 10, -1]]}
+    - {boards: [30005], tiers: [[contest_bomber_royale_mostdamage_100, 1, 100, -1], [contest_bomber_royale_mostdamage_10, 1, 10, -1]]}
     - {boards: [30012], tiers: [[contest_dm_gameswon_100, 1, 100, -1], [contest_dm_gameswon_10, 1, 10, -1]]}
     - {boards: [30013], tiers: [[contest_dm_mostkills_100, 1, 100, -1], [contest_dm_mostkills_10, 1, 10, -1]]}
+    - {boards: [30015], tiers: [[contest_dm_mostdamage_100, 1, 100, -1], [contest_dm_mostdamage_10, 1, 10, -1]]}
     - {boards: [30022], tiers: [[contest_tdm_gameswon_100, 1, 100, -1], [contest_tdm_gameswon_10, 1, 10, -1]]}
     - {boards: [30023], tiers: [[contest_tdm_mostkills_100, 1, 100, -1], [contest_tdm_mostkills_10, 1, 10, -1]]}
+    - {boards: [30025], tiers: [[contest_tdm_mostdamage_100, 1, 100, -1], [contest_tdm_mostdamage_10, 1, 10, -1]]}
+    - {boards: [30032], tiers: [[contest_ctf_gameswon_100, 1, 100, -1], [contest_ctf_gameswon_10, 1, 10, -1]]}
+    - {boards: [30033], tiers: [[contest_ctf_captures_100, 1, 100, -1], [contest_ctf_captures_10, 1, 10, -1]]}
+    - {boards: [30035], tiers: [[contest_ctf_returns_100, 1, 100, -1], [contest_ctf_returns_10, 1, 10, -1]]}

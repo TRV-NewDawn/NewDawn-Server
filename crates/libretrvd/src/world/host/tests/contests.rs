@@ -18,7 +18,7 @@ rewards:
 ";
 
 /// The shipped weeks: each three classes of Power Rank and Effort and one Paragon board, the week
-/// of 2026-12-21 its last and the next its first, and a tier for every board trvd scores.
+/// of 2026-12-28 its last and the next its first, and a tier for every board named.
 #[test]
 fn weeks_follow_the_live_game() {
     use libretrv_content::tables::{Board, BoardSource, Claim, Claims, LeaderboardTable};
@@ -63,21 +63,17 @@ fn weeks_follow_the_live_game() {
     let tiers = rewards.flat_map(|row| row["tiers"].as_array().unwrap());
     let claims = tiers.map(|tier| (tier[0].as_str().unwrap().to_owned(), Claim::default()));
     let contests = Contests::of(file, &table, &Claims::from_claims(claims), |_| None);
-    let unscored = [30002, 30003, 30032, 30033, 33001, 33002];
-    let rewarded = |ids: &[i64]| -> Vec<i64> {
-        let ids = ids.iter().copied();
-        ids.filter(|id| !unscored.contains(id)).collect()
-    };
     let named = |ends: i64| -> Vec<i64> {
         let named = contests.named(2, ends).into_iter();
         named.map(|(board, _)| board).collect()
     };
     const LAST: i64 = 1_798_455_600_000;
     let week = 7 * 86_400_000;
-    let of = |turn: &[i64]| [rewarded(&every), rewarded(turn)].concat();
+    let of = |turn: &[i64]| [&every[..], turn].concat();
     assert_eq!(named(LAST), of(&weeks[28]));
     assert!(named(LAST).contains(&1017) && named(LAST).contains(&5011));
-    assert_eq!(named(LAST + week), of(&weeks[0]));
+    assert_eq!(named(LAST + week), of(&weeks[29]));
+    assert_eq!(named(LAST + 2 * week), of(&weeks[0]));
     assert_eq!(named(LAST - 28 * week), of(&weeks[0]));
     assert!(contests.named(1, LAST).is_empty());
 }
