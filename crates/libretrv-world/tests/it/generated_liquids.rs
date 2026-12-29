@@ -49,26 +49,29 @@ struct Settled {
     flowed: Vec<(BlockPos, Cell, Cell)>,
 }
 
-/// Uber 11's world of seed 0, whose Giantlands sea pours over lower ground some 70 blocks from
-/// the spawn, and player 1 in it at the spawn, looking at the spill and sent every column due: its
-/// column goes among the first, while the tick still has looks to settle it with.
+/// The topmost adventure world of seed 0 whose sea pours over lower ground near the spawn, and
+/// player 1 in it at the spawn, looking at the spill and sent every column due: its column goes
+/// among the first, while the tick still has looks to settle it with.
 fn settled(t: &mut Harness) -> Settled {
-    let world = t
-        .registry
-        .fixed_tier_world(&mut t.store, ZoneLevel::new(14).unwrap())
-        .unwrap();
-    let ground = t.instance(world).adventure_ground().unwrap();
-    let [sx, sz] = ground.spawn_column();
     let reach = (RADIUS / 16) as i32 - 1;
-    let mut near: Vec<(i32, [i32; 2])> = Vec::new();
-    for (dx, dz) in (-reach..=reach).flat_map(|dx| (-reach..=reach).map(move |dz| (dx, dz))) {
-        let origin = libretrv_world::column_origin(sx + dx * 16, sz + dz * 16);
-        let far = dx * dx + dz * dz;
-        if far <= reach * reach && !ground.loose_liquids(origin).is_empty() {
-            near.push((far, origin));
+    let mut spills = (1..=14).rev().filter_map(|tier| {
+        let level = ZoneLevel::new(tier).unwrap();
+        let world = t.registry.fixed_tier_world(&mut t.store, level).unwrap();
+        let ground = t.instance(world).adventure_ground().unwrap();
+        let [sx, sz] = ground.spawn_column();
+        let mut near: Vec<(i32, [i32; 2])> = Vec::new();
+        for (dx, dz) in (-reach..=reach).flat_map(|dx| (-reach..=reach).map(move |dz| (dx, dz))) {
+            let origin = libretrv_world::column_origin(sx + dx * 16, sz + dz * 16);
+            let far = dx * dx + dz * dz;
+            if far <= reach * reach && !ground.loose_liquids(origin).is_empty() {
+                near.push((far, origin));
+            }
         }
-    }
-    let &(_, origin) = near.iter().min().expect("a sea that pours near the spawn");
+        let (_, origin) = near.into_iter().min()?;
+        Some((world, [sx, sz], origin))
+    });
+    let (world, [sx, sz], origin) = spills.next().expect("a sea that pours near a spawn");
+    drop(spills);
     let layer = t.instance(world).flow_counts().layer;
     assert_eq!(layer, 0, "nothing flowed before a send");
 
