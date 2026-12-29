@@ -5,6 +5,7 @@ use libretrv_store::WorldKind;
 
 use super::*;
 use crate::world::content::{EntryContext, HubEntry, PlayerBuilder};
+use libretrv_content::tables::{Param, RecipeBook, StationBook, TitleBook, TitleLocation};
 
 fn today(live: &[&str], events: &[&str]) -> Today {
     let owned = |keys: &[&str]| keys.iter().map(|key| (*key).to_owned()).collect();
@@ -138,11 +139,27 @@ fn the_built_entry_serves_as_a_captured_one() {
     assert_eq!((services.len(), &services), (28, &rows));
     assert_eq!(entry.respawn_point(), Some([63.0, -1.0, 64.0]));
     assert!(entry.permission().is_some());
-    let sent = crate::assets::hub_file("item_limits.body").is_some();
-    assert_eq!(!entry.item_limits().is_empty(), sent);
+    // Its limits, titles and events read as a captured entry's do.
+    let limits = entry.item_limits();
+    assert_eq!(limits.room("item/unlocker/granny", 0, 0), Some(1));
+    assert_eq!(limits.room("item/currency/delve_basic", 590, 0), Some(10));
     let titles = entry.service_component(0x80C).unwrap();
-    let titles = libretrv_content::tables::TitleBook::read(&titles);
-    assert_eq!(titles.len(), if sent { 653 } else { 0 });
+    let titles = TitleBook::read(&titles);
+    let sent = crate::assets::hub_file("titles.body").is_some();
+    let built = super::titles::ids().count();
+    assert_eq!(titles.len(), if sent { 653 } else { built });
+    let masterful = titles.get("meta_metalevel_100_masterful").unwrap();
+    let rule = masterful.requirement.as_ref().unwrap();
+    assert!(masterful.earned && masterful.location == TitleLocation::Suffix);
+    assert_eq!(
+        (rule.kind.as_str(), rule.param(0)),
+        ("metalevel", Some(&Param::Int(100)))
+    );
+    let events = entry
+        .service_component(super::super::SCHEDULE_COMPONENT)
+        .unwrap();
+    let (recipes, stations) = (RecipeBook::default(), StationBook::from_stations([]));
+    assert!(super::super::EventSchedule::new(&events, &recipes, &stations).is_some());
     assert_eq!(entry.spawn_burst().count(), 0);
 
     let at = EntryContext::new(5, "hub", WorldKind::Hub, 7, 9, 1_234, [63, 85, 64]);

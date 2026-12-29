@@ -422,7 +422,7 @@ const PERMISSIONS: u64 = crate::protocol::clubs::WORLD_PERMISSIONS;
 /// ([`super::EventSchedule`]).
 const SCHEDULE: u64 = super::SCHEDULE_COMPONENT;
 /// The `ItemRestrictionService`'s `ItemRestrictionData` (component 0x3C2, index 481).
-const ITEM_RESTRICTIONS: u64 = 0x3C2;
+pub(super) const ITEM_RESTRICTIONS: u64 = 0x3C2;
 
 /// The index in `services` of the first that holds the component `wire` (the contests' 0x2E6, the
 /// hourly challenge's 0x24E, the world permissions' 0xE4, the live events' 0x2FA). This holds

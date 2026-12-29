@@ -1,0 +1,509 @@
+# The titles the TitleService of the hub trvd builds lists (world.hub: archive;
+# crate::world::content::archive_hub::titles), its component 0x80C. The client looks a title up there by its id to name
+# it on a player and in a tooltip (`FUN_1405e9920`), and trvd gives and wears only what it lists. They are the titles of
+# the official service of 2026-12-28 that something here can give: one of the install's title items or recipes, the
+# title's rule, or an admin (developer-granted). Left out are the 43 for the official store's packs and campaigns and
+# two that nothing gives.
+# What the player's install says of a title is read from its languages/en/prefabs_titles.binfab: its name's key,
+# `$prefabs_titles_<id>`, its own or with `_name` or `_prefix` or `_suffix` after it, and its description's,
+# `$prefabs_titles_<id>_description` or `_desc`.
+#
+# A row is titles of the same words:
+#   prefix, suffix, both (f2 1 to 3): the titles that go before a name, after it, or either;
+#   tags (f4): the words its tooltip shows;
+#   text (f7): the description's key where it is not the title's own;
+#   lasts (f9, a `KResetType`): how long one is held, for the tooltip: weekly 2, monthly 3, season 4, three_hours 7;
+#   season (f14, winter 2, spring 3, summer 4, fall 1): held in its season and the next, its rule (f3) too.
+# A title is its id, or more:
+#   name (f1): its name's key where the install has none by the rule above, or the name itself;
+#   shows (f10): the counter (`KPlayerMetric`) whose count takes the name's place for the number;
+#   counter (f13): the title counts itself, `reset` with what it lasts or `kept` for ever (f12);
+#   rule (f3, given by it: f8): metric [counter, least], level (mastery), power_rank, privilege and title_count (each
+#     the least), patron, season (its tag), titles (all held), objective, profession [profession, rank], mount, and all
+#     or any of several.
+titles:
+  - tags: [developer-granted]
+    text: $prefabs_titles_devgrant_description
+    suffix: [devgrant_devfriend, devgrant_friendofpan, devgrant_friendofcheese]
+    prefix: [devgrant_developerhelper, devgrant_goodsamaritan, devgrant_teamtrove, devgrant_teamgamigo,
+      devgrant_communitymanager, devgrant_customersupport, devgrant_seniormoderator, devgrant_moderator,
+      devgrant_contentcreator, devgrant_cheesy]
+    both: [devgrant_ptshero]
+  - tags: [developer-granted]
+    text: $prefabs_titles_trovepoly_winner_description
+    prefix: [{id: devgrant_trovepoly_winner, name: $prefabs_titles_trovepoly_winner_name}]
+  - tags: [developer-granted]
+    text: $prefabs_titles_trovepoly_firstout_description
+    prefix: [{id: devgrant_trovepoly_firstout, name: $prefabs_titles_trovepoly_firstout_name}]
+  - tags: [events]
+    text: $prefabs_titles_events_aug2025_desc
+    suffix: [events_aug2025_knightofelysia]
+    prefix: [events_aug2025_elysianknight]
+  - {tags: [events], suffix: [events_capybara_ybarra], prefix: [events_september2026_tastemaker]}
+  - tags: [events, st_qubeslick]
+    prefix: [events_stqubeslick_2024_lucky, events_stqubeslick_2024_sir, events_stqubeslick_2024_madam,
+      events_stqubeslick_2024_saint, events_stqubeslick_2024_unlucky]
+    suffix: [events_stqubeslick_2024_olucky, events_stqubeslick_2024_thegreen, events_stqubeslick_2024_theunlucky]
+  - tags: [events, bunfest]
+    prefix: [events_bunfest_2024_hopper, events_bunfest_2024_ser, events_bunfest_2024_egghunter,
+      events_sunfest_2024_grillmaster, events_sunfest_2024_tfnpeddler, events_sunfest_2024_patissier,
+      events_sunfest_2024_sandcastleguard, events_sunfest_2024_sandcastleking, events_sunfest_2024_beachlover,
+      events_sunfest_2024_serialcakedevourer]
+    suffix: [events_bunfest_2024_chocoaddict, events_bunfest_2024_theegghunter, events_bunfest_2024_champion,
+      events_bunfest_2024_knightly, events_bunfest_2024_enemyofeggland, events_bunfest_2024_eggcentric,
+      events_bunfest_2024_thehoppy, events_sunfest_2024_thesandcovered, events_sunfest_2024_surfinglegend,
+      events_sunfest_2024_pinzosworstenemy, events_sunfest_2024_pinzosbestfriend, events_sunfest_2024_housecarys,
+      events_sunfest_2024_housepanatea, events_sunfest_2024_housetysorion]
+  - tags: [events, shadowseve]
+    text: $prefabs_titles_events_october_2024_desc
+    suffix: [events_october_2024_catlady_suffix, events_october_2024_catmom_suffix, events_october_2024_catguy_suffix,
+      events_october_2024_catdaddy_suffix, events_october_2024_catperson_suffix, events_october_2024_meow_suffix]
+    prefix: [events_october_2024_meow_prefix]
+  - tags: [events, soccer]
+    text: $prefabs_titles_soccer_2026_description
+    prefix: [{id: events_soccer_2026_01, name: $prefabs_titles_soccer_2026_01_name},
+      {id: events_soccer_2026_02, name: $prefabs_titles_soccer_2026_02_name},
+      {id: events_soccer_2026_03, name: $prefabs_titles_soccer_2026_03_name},
+      {id: events_soccer_2026_04, name: $prefabs_titles_soccer_2026_04_name},
+      {id: events_soccer_2026_05, name: $prefabs_titles_soccer_2026_05_name},
+      {id: events_soccer_2026_06, name: $prefabs_titles_soccer_2026_06_name},
+      {id: events_soccer_2026_07, name: $prefabs_titles_soccer_2026_07_name},
+      {id: events_soccer_2026_08, name: $prefabs_titles_soccer_2026_08_name},
+      {id: events_soccer_2026_09, name: $prefabs_titles_soccer_2026_09_name},
+      {id: events_soccer_2026_10, name: $prefabs_titles_soccer_2026_10_name},
+      {id: events_soccer_2026_11, name: $prefabs_titles_soccer_2026_11_name},
+      {id: events_soccer_2026_12, name: $prefabs_titles_soccer_2026_12_name}]
+    suffix: [{id: events_soccer_2026_champion, name: $prefabs_titles_soccer_2026_champion_name}]
+  - tags: [events, fishing]
+    text: $prefabs_titles_school_fish_01_description
+    prefix: [{id: events_school_fish_01, name: $prefabs_titles_school_fish_01_name}]
+  - tags: [collection]
+    suffix: [{id: collection_mount_raptor_birdgold, rule: {mount: collections/mount/raptor_birdgold}},
+      {id: collection_mount_raptor_birdchaos, rule: {mount: collections/mount/raptor_birdchaos}},
+      {id: collection_mount_raptor_birdkamiyg, rule: {mount: collections/mount/raptor_birdkamiyg}},
+      {id: collection_mount_raptor_birdfae, rule: {mount: collections/mount/raptor_birdfae}},
+      {id: collection_mount_raptor_birdice, rule: {mount: collections/mount/raptor_birdice}},
+      {id: collection_mount_raptor_birdfire, rule: {mount: collections/mount/raptor_birdfire}}]
+  - {tags: [total titles], suffix: [{id: meta_titlecount, rule: {title_count: 250}}]}
+  - tags: [alignment]
+    prefix: [
+      {id: meta_alignment, rule: {titles: [lootbox_chaos_chaotic_good, lootbox_chaos_chaotic_neutral,
+        lootbox_chaos_chaotic_evil, store_lawful_good, store_lawful_neutral, store_lawful_evil, store_neutral_good,
+        store_neutral_neutral, store_neutral_evil]}}]
+  - tags: [astrological]
+    suffix: [
+      {id: meta_zodiac, rule: {titles: [zodiac_aquarius, zodiac_pisces, zodiac_aries, zodiac_taurus, zodiac_gemini,
+        zodiac_cancer, zodiac_leo, zodiac_virgo, zodiac_libra, zodiac_scorpio, zodiac_sagittarius, zodiac_capricorn]}},
+      zodiac_aquarius, zodiac_pisces, zodiac_aries, zodiac_taurus, zodiac_gemini, zodiac_cancer, zodiac_leo,
+      zodiac_virgo, zodiac_libra, zodiac_scorpio, zodiac_sagittarius, zodiac_capricorn]
+  - {tags: [meta], suffix: [meta_emoji_emotive, meta_emoji_chiral]}
+  - tags: [mastery]
+    suffix: [{id: meta_metalevel_100_masterful, rule: {level: 100}},
+      {id: meta_metalevel_300_kingofdragons, rule: {level: 300}},
+      {id: meta_metalevel_400_transcendent, rule: {level: 400}}, {id: meta_metalevel_400_lucielle, rule: {level: 400}},
+      {id: meta_metalevel_500_dancerintheclouds, rule: {level: 500}},
+      {id: meta_metalevel_600_immortalflame, rule: {level: 600}},
+      {id: meta_metalevel_600_magnanimouse, rule: {level: 600}}, {id: meta_metalevel_700_goldheart,
+        rule: {level: 700}},
+      {id: meta_metalevel_700_dragonmagrider, rule: {level: 700}},
+      {id: meta_metalevel_800_lossless, rule: {level: 800}}, {id: meta_metalevel_800_wizened, rule: {level: 800}},
+      {id: meta_metalevel_800_wizenedandfair, rule: {level: 800}},
+      {id: meta_metalevel_900_impermeable, rule: {level: 900}}]
+    prefix: [{id: meta_metalevel_200_monarch, rule: {level: 200}}, {id: meta_metalevel_300_king, rule: {level: 300}},
+      {id: meta_metalevel_300_queen, rule: {level: 300}}, {id: meta_metalevel_500_master, rule: {level: 500}},
+      {id: meta_metalevel_500_mistress, rule: {level: 500}}]
+  - tags: [power rank]
+    suffix: [{id: meta_powerrank_max, rule: {power_rank: 40000}}, {id: meta_powerrank_mid, rule: {power_rank: 30000}},
+      {id: meta_powerrank_low, rule: {power_rank: 20000}}]
+  - tags: [patron]
+    text: $prefabs_titles_meta_patron_description
+    suffix: [{id: meta_patron_suffix, rule: patron}]
+    prefix: [{id: meta_patron_prefix, rule: patron}]
+  - tags: [patron]
+    prefix: [{id: meta_patron_spring, rule: {all: [patron, {season: spring}]}},
+      {id: meta_patron_summer, rule: {all: [patron, {season: summer}]}},
+      {id: meta_patron_autumn, rule: {all: [patron, {season: fall}]}},
+      {id: meta_patron_winter, rule: {all: [patron, {season: winter}]}}]
+  - tags: [class]
+    text: $prefabs_titles_meta_class_description
+    suffix: [{id: meta_class_classclown, rule: {titles: &classes [class_adventurer_30, class_bard_30,
+        class_candybarbarian_30, class_chloromancer_30, class_crimefighter_30, class_dinotamer_30, class_dracolyte_30,
+        class_faetrickster_30, class_gunslinger_30, class_icemage_30, class_knight_30, class_lunarlancer_30,
+        class_neonninja_30, class_piratelord_30, class_shadowhunter_30, class_solarion_30, class_spirittank_30,
+        class_tombraiser_30]}},
+      {id: meta_class_theclassy, rule: {titles: *classes}}]
+    prefix: [{id: meta_class_classy, rule: {titles: *classes}},
+      {id: meta_class_topoftheclass, rule: {titles: *classes}}]
+  - {tags: [class, boomeranger], suffix: [class_adventurer_30]}
+  - {tags: [class, boomeranger, prime], prefix: [class_adventurer_prime_primal]}
+  - {tags: [class, bard], suffix: [class_bard_30]}
+  - {tags: [class, bard, prime], prefix: [class_bard_prime_primal]}
+  - {tags: [class, candy barbarian], suffix: [class_candybarbarian_30]}
+  - {tags: [class, candy barbarian, prime], prefix: [class_candybarbarian_prime_primal]}
+  - {tags: [class, chloromancer], suffix: [class_chloromancer_30]}
+  - {tags: [class, chloromancer, prime], prefix: [class_chloromancer_prime_primal]}
+  - {tags: [class, vanguardian], suffix: [class_crimefighter_30]}
+  - {tags: [class, vanguardian, prime], prefix: [class_crimefighter_prime_primal]}
+  - {tags: [class, dino tamer], suffix: [class_dinotamer_30]}
+  - {tags: [class, dino tamer, prime], prefix: [class_dinotamer_prime_primal]}
+  - {tags: [class, dracolyte], suffix: [class_dracolyte_30]}
+  - {tags: [class, dracolyte, prime], prefix: [class_dracolyte_prime_primal]}
+  - {tags: [class, fae trickster], suffix: [class_faetrickster_30]}
+  - {tags: [class, fae trickster, prime], prefix: [class_faetrickster_prime_primal]}
+  - {tags: [class, gunslinger], suffix: [class_gunslinger_30]}
+  - {tags: [class, gunslinger, prime], prefix: [class_gunslinger_prime_primal]}
+  - {tags: [class, ice sage], suffix: [class_icemage_30]}
+  - {tags: [class, ice sage, prime], prefix: [class_icemage_prime_primal]}
+  - {tags: [class, knight], suffix: [class_knight_30]}
+  - {tags: [class, knight, prime], prefix: [class_knight_prime_primal]}
+  - {tags: [class, lunar lancer], suffix: [class_lunarlancer_30]}
+  - {tags: [class, lunar lancer, prime], prefix: [class_lunarlancer_prime_primal]}
+  - {tags: [class, neon ninja], suffix: [class_neonninja_30]}
+  - {tags: [class, neon ninja, prime], prefix: [class_neonninja_prime_primal]}
+  - {tags: [class, pirate captain], suffix: [class_piratelord_30]}
+  - {tags: [class, pirate captain, prime], prefix: [class_piratelord_prime_primal]}
+  - {tags: [class, shadow hunter], suffix: [class_shadowhunter_30]}
+  - {tags: [class, shadow hunter, prime], prefix: [class_shadowhunter_prime_primal]}
+  - {tags: [class, solarion], suffix: [class_solarion_30]}
+  - {tags: [class, solarion, prime], prefix: [class_solarion_prime_primal]}
+  - {tags: [class, revenant], suffix: [class_spirittank_30]}
+  - {tags: [class, revenant, prime], prefix: [class_spirittank_prime_primal]}
+  - {tags: [class, tomb raiser], suffix: [class_tombraiser_30]}
+  - {tags: [class, tomb raiser, prime], prefix: [class_tombraiser_prime_primal]}
+  - tags: [biome, medieval highlands]
+    suffix: [biome_highlands_highlander]
+    prefix: [biome_highlands_lord, biome_highlands_lady]
+  - {tags: [biome, permafrost], suffix: [biome_tundra_frozen, biome_tundra_coldhearted]}
+  - {tags: [biome, cursed vale], suffix: [biome_undead_cursebreaker, biome_undead_arisen]}
+  - {tags: [biome, desert frontier], prefix: [biome_frontier_deputy, biome_frontier_sheriff]}
+  - {tags: [biome, fae forest], prefix: [biome_fae_warden], suffix: [biome_fae_verdant]}
+  - tags: [biome, lost isles]
+    prefix: [biome_isletreasure_mate, biome_isletreasure_firstmate, biome_isletreasure_matey, biome_isletreasure_salty,
+      biome_isletreasure_sailor, biome_isletreasure_admiral]
+    suffix: [biome_isletreasure_seafarer]
+  - {tags: [biome, candorian], suffix: [biome_candy_chocoholic], prefix: [biome_candy_sweettooth]}
+  - tags: [biome, neon city]
+    suffix: [biome_neon_binary, biome_neon_nonbinary, biome_neon_digital]
+    prefix: [{id: biome_neon_f, name: ƒ}]
+  - {tags: [biome, jurassic jungle], suffix: [biome_dinosaur_savage], prefix: [biome_dinosaur_primitive]}
+  - {tags: [biome, dragonfire peaks], prefix: [biome_dragon_molten], suffix: [biome_dragon_sweltering]}
+  - {tags: [biome, forbidden spires], suffix: [biome_spires_ancientempire, biome_spires_earthen]}
+  - tags: [biome, sundered uplands]
+    suffix: [biome_giantlands_uplifted, biome_giantlands_ashfallen, biome_giantlands_divided]
+  - tags: [purchased, alignment]
+    prefix: [store_lawful_good, store_lawful_neutral, store_lawful_evil, store_neutral_good, store_neutral_neutral,
+      store_neutral_evil]
+  - {tags: [building, expertise], suffix: [{id: expertise_building, rule: {objective: expertise_building_19}}]}
+  - {tags: [fishing, expertise], suffix: [{id: expertise_fishing, rule: {objective: expertise_fishing_18}}]}
+  - {tags: [fluxion, expertise], suffix: [{id: expertise_fluxion, rule: {objective: expertise_fluxion_05}}]}
+  - {tags: [gems, expertise], suffix: [{id: expertise_gems, rule: {objective: expertise_gems_46}}]}
+  - tags: [marketplace, expertise]
+    suffix: [{id: expertise_marketplace, rule: {objective: expertise_marketplace_05_metric}}]
+  - {tags: [paragon, expertise], prefix: [{id: expertise_prestige, rule: {objective: expertise_prestige_workbench}}]}
+  - {tags: [tome, expertise], prefix: [{id: expertise_tomes, rule: {objective: expertise_tomes_04}}]}
+  - tags: [lootbox, teriffic title trove]
+    text: $prefabs_titles_lootbox_titles_generic
+    lasts: three_hours
+    both: [lootbox_titles_owo, lootbox_titles_uwu]
+  - tags: [lootbox, teriffic title trove]
+    text: $prefabs_titles_lootbox_titles_generic
+    prefix: [lootbox_titles_finder_prefix, lootbox_titles_seeker_prefix, lootbox_titles_rescuer_prefix,
+      lootbox_titles_spotter_prefix, lootbox_titles_detector_prefix, lootbox_titles_duck_bearer_prefix,
+      lootbox_titles_duck_supporter_prefix, lootbox_titles_underduck_prefix, lootbox_titles_starry_eyed_prefix,
+      lootbox_titles_hydrochoerus_prefix, lootbox_titles_5star_prefix,
+      {id: lootbox_titles_searcher_prefix, name: $prefabs_titles_lootbox_titles_seacher_prefix}]
+    suffix: [lootbox_titles_finder_suffix, lootbox_titles_seeker_suffix, lootbox_titles_rescuer_suffix,
+      lootbox_titles_spotter_suffix, lootbox_titles_detector_suffix, lootbox_titles_duck_bearer_suffix,
+      lootbox_titles_duck_supporter_suffix, lootbox_titles_underduck_suffix, lootbox_titles_starry_eyed_suffix,
+      lootbox_titles_capykin_suffix, lootbox_titles_capyfriend_suffix,
+      {id: lootbox_titles_searcher_suffix, name: $prefabs_titles_lootbox_titles_seacher_suffix}, lootbox_titles_san,
+      lootbox_titles_chan, lootbox_titles_kun, lootbox_titles_sama, lootbox_titles_ducktopped]
+    both: [lootbox_titles_5asterisk, lootbox_titles_asterisks]
+  - tags: [lootbox, teriffic title trove, mngu]
+    text: $prefabs_titles_lootbox_titles_generic
+    lasts: weekly
+    suffix: [{id: lootbox_titles_incrementor_weekly, counter: reset}]
+  - tags: [lootbox, teriffic title trove, mngu]
+    text: $prefabs_titles_lootbox_titles_generic
+    suffix: [{id: lootbox_titles_incrementor_alltime, counter: kept}]
+  - tags: [lootbox, teriffic title trove, metric display]
+    text: $prefabs_titles_lootbox_titles_generic
+    lasts: monthly
+    suffix: [{id: lootbox_titles_enemy_kills, shows: 1}, {id: lootbox_titles_deaths, shows: 2},
+      {id: lootbox_titles_lootdropssincemagicfindtrigger, shows: 9}, {id: lootbox_titles_itemsdeconstructed,
+        shows: 10},
+      {id: lootbox_titles_boxesopened, shows: 12}, {id: lootbox_titles_daysloggedin, shows: 13},
+      {id: lootbox_titles_pvpbattleroyaleenemykills, shows: 73}, {id: lootbox_titles_invaderskilled, shows: 34},
+      {id: lootbox_titles_deepestpublicdelve, shows: 109}, {id: lootbox_titles_deepestprivatedelve, shows: 110},
+      {id: lootbox_titles_deepestchallengedelve, shows: 113}, {id: lootbox_titles_consecutivedaysloggedin, shows: 14},
+      {id: lootbox_titles_maxconsecutivedaysloggedin, shows: 15}]
+  - tags: [lootbox, teriffic title trove, metric display, paragon]
+    text: $prefabs_titles_lootbox_titles_generic
+    lasts: monthly
+    suffix: [{id: lootbox_titles_paragon_levels, shows: 119}]
+  - tags: [lootbox, teriffic title trove]
+    text: $prefabs_titles_lootbox_titles_generic
+    lasts: weekly
+    prefix: [{id: lootbox_titles_omni, name: $prefabs_titles_lootbox_titles_omni_weekly_prefix},
+      {id: lootbox_titles_mega, name: $prefabs_titles_lootbox_titles_mega_weekly_prefix},
+      {id: lootbox_titles_hyper, name: $prefabs_titles_lootbox_titles_hyper_weekly_prefix},
+      {id: lootbox_titles_uber, name: $prefabs_titles_lootbox_titles_uber_weekly_prefix},
+      {id: lootbox_titles_ultra, name: $prefabs_titles_lootbox_titles_ultra_weekly_prefix},
+      {id: lootbox_titles_mecha, name: $prefabs_titles_lootbox_titles_mecha_weekly_prefix}]
+    suffix: [lootbox_titles_awesome_suffix, lootbox_titles_aware_suffix, lootbox_titles_anxious_suffix,
+      lootbox_titles_brilliant_suffix, lootbox_titles_balanced_suffix, lootbox_titles_beautiful_suffix,
+      lootbox_titles_caring_suffix, lootbox_titles_cheeky_suffix, lootbox_titles_coward_suffix,
+      lootbox_titles_decisive_suffix, lootbox_titles_delicate_suffix, lootbox_titles_demure_suffix,
+      lootbox_titles_efficacious_suffix, lootbox_titles_elusive_suffix, lootbox_titles_eager_suffix,
+      lootbox_titles_ferocious_suffix, lootbox_titles_fabulous_suffix, lootbox_titles_favored_suffix,
+      lootbox_titles_gentle_suffix, lootbox_titles_gorgeous_suffix, lootbox_titles_gifted_suffix,
+      lootbox_titles_hilarious_suffix, lootbox_titles_honest_suffix, lootbox_titles_humble_suffix,
+      lootbox_titles_innocent_suffix, lootbox_titles_impish_suffix, lootbox_titles_ingenious_suffix,
+      lootbox_titles_joyful_suffix, lootbox_titles_jaded_suffix, lootbox_titles_kooky_suffix,
+      lootbox_titles_keeper_suffix, lootbox_titles_kind_suffix, lootbox_titles_lethal_suffix,
+      lootbox_titles_loopy_suffix, lootbox_titles_loquacious_suffix, lootbox_titles_meek_suffix,
+      lootbox_titles_magnetic_suffix, lootbox_titles_mysterious_suffix, lootbox_titles_nerdy_suffix,
+      lootbox_titles_nymph_suffix, lootbox_titles_nostalgic_suffix, lootbox_titles_observant_suffix,
+      lootbox_titles_onerous_suffix, lootbox_titles_ostentatious_suffix, lootbox_titles_playful_suffix,
+      lootbox_titles_patient_suffix, lootbox_titles_proud_suffix, lootbox_titles_quaint_suffix,
+      lootbox_titles_quick_suffix, lootbox_titles_quirky_suffix, lootbox_titles_rabid_suffix,
+      lootbox_titles_rude_suffix, lootbox_titles_rugged_suffix, lootbox_titles_sage_suffix,
+        lootbox_titles_satyr_suffix,
+      lootbox_titles_silent_suffix, lootbox_titles_sanguine_suffix, lootbox_titles_tasteful_suffix,
+      lootbox_titles_talented_suffix, lootbox_titles_tranquil_suffix, lootbox_titles_upbeat_suffix,
+      lootbox_titles_ultimate_suffix, lootbox_titles_underrated_suffix, lootbox_titles_venerable_suffix,
+      lootbox_titles_vagabond_suffix, lootbox_titles_vanilla_suffix, lootbox_titles_wallflower_suffix,
+      lootbox_titles_warm_suffix, lootbox_titles_wayward_suffix, lootbox_titles_xenial_suffix,
+      lootbox_titles_xeric_suffix, lootbox_titles_xfactor_suffix, lootbox_titles_youngatheart_suffix,
+      lootbox_titles_yeoman_suffix, lootbox_titles_yogi_suffix, lootbox_titles_zealot_suffix,
+      lootbox_titles_zephyr_suffix, lootbox_titles_boomer_suffix, lootbox_titles_xoomer_suffix,
+      lootbox_titles_ofyore_suffix, lootbox_titles_zoomer_suffix, lootbox_titles_jabberwocky_suffix,
+      lootbox_titles_handsome_suffix, lootbox_titles_formidable_suffix, lootbox_titles_magnificent_suffix,
+      lootbox_titles_blocky_suffix, lootbox_titles_great_suffix, lootbox_titles_greater_suffix,
+      lootbox_titles_greatest_suffix, lootbox_titles_justok_suffix, lootbox_titles_consistent_suffix,
+      lootbox_titles_inconsistent_suffix, lootbox_titles_stalwart_suffix, lootbox_titles_nocturnal_suffix,
+      lootbox_titles_devious_suffix, lootbox_titles_daredevil_suffix, lootbox_titles_exquisite_suffix]
+  - tags: [lootbox, chaos chest]
+    text: $prefabs_titles_lootbox_chaos_generic
+    prefix: [lootbox_chaos_chaotic, lootbox_chaos_pure_chaotic]
+  - tags: [lootbox, chaos chest, alignment]
+    text: $prefabs_titles_lootbox_chaos_generic
+    prefix: [lootbox_chaos_chaotic_good, lootbox_chaos_chaotic_neutral, lootbox_chaos_chaotic_evil]
+  - tags: [lootbox, mining]
+    text: $prefabs_titles_lootbox_dragon_generic
+    prefix: [lootbox_mining_miner_prefix, lootbox_mining_oredigger]
+    suffix: [lootbox_mining_miner_suffix, lootbox_mining_lasermancer, lootbox_mining_digger]
+  - tags: [lootbox, greater dragon cache]
+    text: $prefabs_titles_lootbox_dragon_generic
+    suffix: [lootbox_dragon_scaled, lootbox_dragon_draconic, lootbox_dragon_hoarder]
+  - tags: [lootbox, greater geodian topside cache]
+    text: $prefabs_titles_lootbox_geodian_generic
+    suffix: [lootbox_geodian_exoplanetscout]
+  - tags: [lootbox, greater crystal cache]
+    text: $prefabs_titles_lootbox_crystal_generic
+    suffix: [lootbox_crystal_glasscannon]
+  - tags: [lootbox, trove of wonder]
+    text: $prefabs_titles_lootbox_wonder_generic
+    suffix: [lootbox_wonder_wonderful_suffix, lootbox_wonder_wonderous]
+    prefix: [lootbox_wonder_wonderful_prefix]
+  - prefix: [generic_mr, generic_ms, generic_mrs, generic_mx, {id: gamemaster, rule: {privilege: 400}},
+      {id: developer, rule: {privilege: 1000}},
+      {id: metric_hearts_total_1, rule: {all: [{metric: [31, 100]}, {metric: [32, 100]}]}}]
+  - tags: [hatastic]
+    suffix: [generic_hatastic_01, generic_hatastic_02, generic_hatastic_03]
+    prefix: [generic_hatastic_04]
+  - tags: [grandiose]
+    suffix: [generic_chase_grandiose, generic_chase_extravagant]
+    prefix: [generic_chase_fashionable, generic_chase_fabulous_prefix]
+  - tags: [dragon, winter season]
+    season: winter
+    suffix: [dragonserpent_vile, dragon_bamboo, dragon_oldblue_03, dragon_beard_03, dragon_winter_2015_03,
+      dragon_amperium, dragon_newyearblue, dragon_newyear, dragon_blacksilver, dragon_choko, dragon_christmas_2016,
+      dragon_ice, dragon_artdeco, dragon_darkshield, dragon_twoheads_battle, dragon_gemblue]
+  - tags: [dragon, winter season]
+    text: $prefabs_titles_dragonsnake_newyear2025_description
+    season: winter
+    suffix: [{id: dragonserpent_newyear2025, name: $prefabs_titles_dragonsnake_newyear2025_name}]
+  - tags: [dragon, winter season]
+    text: $prefabs_titles_dragon_neon_03_description
+    season: winter
+    suffix: [dragon_neon_03_male, dragon_neon_03_female]
+  - tags: [dragon, winter season]
+    text: $prefabs_titles_dragonserpent_capricorn_description
+    season: winter
+    suffix: [{id: dragon_capricorn, name: $prefabs_titles_dragonserpent_capricorn_name}]
+  - tags: [dragon, winter season]
+    text: $prefabs_titles_dragon_aquarus_description
+    season: winter
+    suffix: [dragon_aquarus_male, dragon_aquarus_female]
+  - tags: [dragon, spring season]
+    season: spring
+    suffix: [dragon_luxion_lands, dragonwyvern_amitola, dragon_lunar_03, dragon_starlight_03, dragon_moonsilver,
+      dragonbug_beecat, dragon_music, dragon_deepsea, dragon_flora, dragon_green, dragon_bubble, dragon_constellations,
+      dragon_boltblade, dragon_jet, dragon_twoheads_lightdark, dragon_shpurple, dragon_garden, dragon_gemyellow]
+  - tags: [dragon, summer season]
+    text: $prefabs_titles_dracrogi_newyear2026_description
+    season: summer
+    suffix: [{id: dog_dracorgi_newyear2026, name: $prefabs_titles_dog_dracrogi_newyear2026_name}]
+  - tags: [dragon, summer season]
+    season: summer
+    suffix: [dragon_sol, dragon_resistor, dragon_bomberroyale_sticky, dragon_bomber, dragon_pinata, dragon_pirate,
+      dragon_toyblock, dragon_goldblue, dragon_pinatatrove, dragon_bismuth, dragon_block, dog_dracorgi_red,
+        dragon_bird,
+      dragon_steampunk, dragon_bomberroyale, dragonlong_marshmallow, dragon_sunseeker, dragon_moontouched]
+  - tags: [dragon, mastery, summer season]
+    text: $prefabs_titles_dragon_mastery_03_description
+    season: summer
+    suffix: [dragon_mastery_03_male, dragon_mastery_03_female]
+  - {tags: [dragon, primordial, summer season], season: summer, suffix: [dragon_gemred]}
+  - tags: [dragon, fall season]
+    season: fall
+    suffix: [dragon_pumpkin, dragon_friend_03, dragon_bone_03, dragon_qbthulhu, dragon_flux_03, dragon_chaos,
+      dragon_stainedglass, dragon_balefire, dragon_darkpurple, dragon_infineon, dragon_mechshadow, dragon_spider,
+      dragon_lightspear, dragon_data, dragonserpent_ashen, dragon_gemopal]
+  - {tags: [pts, public, test], suffix: [{id: pts_default, rule: {privilege: 200}}]}
+  - tags: [crystallogy, profession]
+    text: $prefabs_titles_metric_crystallogy_description
+    suffix: [{id: crystallogy, name: $prefabs_titles_metric_crystallogy_name, rule: {profession: [3, 7]}}]
+  - tags: [gardening, profession]
+    text: $prefabs_titles_metric_gardening_description
+    suffix: [{id: gardening, name: $prefabs_titles_metric_gardening_name, rule: {profession: [0, 7]}}]
+  - tags: [ringcrafting, profession]
+    text: $prefabs_titles_metric_ringcrafting_description
+    suffix: [{id: ringcrafting, name: $prefabs_titles_metric_ringcrafting_name, rule: {profession: [1, 7]}}]
+  - tags: [runecrafting, profession]
+    text: $prefabs_titles_metric_runecrafting_description
+    suffix: [{id: runecrafting, name: $prefabs_titles_metric_runecrafting_name, rule: {profession: [2, 6]}}]
+  - tags: [martial arts, profession]
+    text: $prefabs_titles_meta_martialarts_description
+    suffix: [{id: martialarts, name: $prefabs_titles_meta_martialarts_name, rule: {profession: [5, 5]}}]
+  - tags: [mysticism, profession]
+    text: $prefabs_titles_meta_mysticism_description
+    suffix: [{id: mysticism, name: $prefabs_titles_meta_mysticism_name, rule: {profession: [4, 5]}}]
+  - tags: [gearcrafting, profession]
+    text: $prefabs_titles_meta_gearcrafting_description
+    suffix: [{id: gearcrafting, name: $prefabs_titles_meta_gearcrafting_name, rule: {profession: [6, 6]}}]
+  - tags: [enemies defeated, metric]
+    suffix: [{id: metric_enemykills_1, rule: {metric: [1, 1000000]}},
+      {id: metric_enemykills_2, rule: {metric: [1, 2000000]}}, {id: metric_enemykills_3, rule: {metric: [1, 5000000]}}]
+  - tags: [players revived, metric]
+    text: $prefabs_titles_metric_revives_1_description
+    prefix: [{id: metric_revives_1_prefix, rule: {metric: [3, 10]}}]
+    suffix: [{id: metric_revives_1_suffix, rule: {metric: [3, 10]}}]
+  - tags: [players revived, metric]
+    text: $prefabs_titles_metric_revives_2_description
+    prefix: [{id: metric_revives_2_prefix, rule: {metric: [3, 1000]}}]
+    suffix: [{id: metric_revives_2_suffix, rule: {metric: [3, 1000]}}]
+  - tags: [blocks destroyed, metric]
+    suffix: [{id: metric_blocksdestroyed_1, rule: {metric: [5, 2000000]}},
+      {id: metric_blocksdestroyed_2, rule: {metric: [5, 10000000]}},
+      {id: metric_blocksdestroyed_3, rule: {metric: [5, 15000000]}}]
+  - tags: [dungeons, metric]
+    suffix: [{id: metric_quests_1, rule: {metric: [7, 1000]}}, {id: metric_quests_3, rule: {metric: [7, 100000]}}]
+    prefix: [{id: metric_quests_2, rule: {metric: [7, 10000]}}]
+  - tags: [magic find, metric]
+    suffix: [{id: metric_magicfindtriggers_1, rule: {metric: [8, 777]}},
+      {id: metric_magicfindtriggers_2, rule: {metric: [8, 7777]}},
+      {id: metric_magicfindtriggers_3, rule: {metric: [8, 77777]}}]
+  - tags: [fishing, metric]
+    text: $prefabs_titles_metric_itemsfished_1_description
+    prefix: [{id: metric_itemsfished_1_prefix, rule: {metric: [11, 10000]}}]
+    suffix: [{id: metric_itemsfished_1_suffix, rule: {metric: [11, 10000]}}]
+  - tags: [fishing, metric]
+    suffix: [{id: metric_itemsfished_2, rule: {metric: [11, 100000]}}]
+    prefix: [
+      {id: metric_itemsfished_3, name: $prefabs_titles_metric_itemsfished_3_prefix_male_name, rule: {metric: [11,
+        500000]}}]
+  - tags: [days logged in, metric]
+    suffix: [{id: metric_daysloggedin_1, rule: {metric: [13, 1000]}},
+      {id: metric_daysloggedin_2, rule: {metric: [13, 2000]}}]
+  - tags: [marketplace, metric]
+    suffix: [{id: metric_marketplacesales, rule: {metric: [19, 10000]}},
+      {id: metric_marketplacepurchases, rule: {metric: [20, 10000]}}]
+    prefix: [{id: metric_marketplace_usage, rule: {all: [{metric: [20, 20000]}, {metric: [19, 20000]}]}}]
+  - tags: [heart-o-phone, metric]
+    suffix: [{id: metric_heartssent, rule: {metric: [31, 1]}}, {id: metric_heartsreceived, rule: {metric: [32, 1]}}]
+  - tags: [heart-a-phone, metric]
+    both: [{id: metric_hearts_total_2, rule: {all: [{metric: [31, 1000]}, {metric: [32, 1000]}]}}]
+  - {tags: [hart-a-phone, pinkzo, metric], suffix: [{id: metric_hartssent, rule: {metric: [130, 5]}}]}
+  - tags: [pinata, metric]
+    suffix: [{id: metric_pinatasthrown_1, rule: {metric: [35, 10000]}}]
+    prefix: [{id: metric_pinatasthrown_2, rule: {metric: [35, 20000]}},
+      {id: metric_pinatasthrown_3, rule: {metric: [35, 50000]}}]
+  - tags: [world boss, metric]
+    suffix: [{id: metric_worldbosses_1, rule: {any: [{metric: [49, 1000]}, {metric: [115, 1000]}]}}]
+  - tags: [adventure quests, metric]
+    suffix: [{id: metric_adventurescompleted_1, rule: {metric: [70, 1000]}},
+      {id: metric_adventurescompleted_2, rule: {metric: [70, 10000]}}]
+    prefix: [{id: metric_adventurescompleted_3, rule: {metric: [70, 100000]}}]
+  - tags: [geode companion eggs, metric]
+    prefix: [{id: metric_companioneggsfound_1, rule: {metric: [82, 1000]}},
+      {id: metric_companioneggsfound_2, rule: {metric: [82, 3000]}}]
+    suffix: [{id: metric_companioneggsfound_3, rule: {metric: [82, 10000]}}]
+  - tags: [delves, metric]
+    suffix: [{id: metric_delve_public_1, rule: {metric: [109, 150]}},
+      {id: metric_delve_private_1, rule: {metric: [110, 150]}},
+      {id: metric_delve_private_2, rule: {metric: [110, 180]}}]
+    prefix: [{id: metric_delve_challenge_1, rule: {metric: [113, 150]}},
+      {id: metric_delve_challenge_2, rule: {metric: [113, 180]}}]
+  - tags: [delves, metric]
+    text: $prefabs_titles_metric_delve_compound_1_description
+    suffix: [
+      {id: metric_delve_compound_1_suffix, rule: {all: [{metric: [109, 110]}, {metric: [110, 110]}, {metric: [113,
+        110]}]}}]
+    prefix: [
+      {id: metric_delve_compound_1_prefix, rule: {all: [{metric: [109, 110]}, {metric: [110, 110]}, {metric: [113,
+        110]}]}}]
+  - tags: [boxes opened, metric]
+    suffix: [{id: metric_boxes_1, rule: {metric: [12, 100000]}}]
+    prefix: [{id: metric_boxes_2, rule: {metric: [12, 200000]}}]
+  - tags: [deaths, metric]
+    suffix: [{id: metric_deaths_1, rule: {metric: [2, 666]}}, {id: metric_deaths_2, rule: {metric: [2, 1013]}},
+      {id: metric_deaths_3, rule: {metric: [2, 1014]}}, {id: metric_deaths_4, rule: {metric: [2, 1015]}},
+      {id: metric_deaths_5, rule: {metric: [2, 1016]}}, {id: metric_deaths_6, rule: {metric: [2, 1017]}}]
+  - {tags: [happy, emoji], both: [emoji_smile]}
+  - {tags: [playful, emoji], both: [emoji_tongue]}
+  - {tags: [tears, happy, emoji], both: [emoji_happytears]}
+  - {tags: [annoyed, emoji], both: [emoji_annoyed]}
+  - {tags: [unamused, emoji], both: [emoji_unamused]}
+  - {tags: [sad, emoji], both: [emoji_frown]}
+  - {tags: [sad, tears, emoji], both: [emoji_cry]}
+  - {tags: [mad, emoji], both: [emoji_angry]}
+  - {tags: [tears, mad, emoji], both: [emoji_angrytears]}
+  - {tags: [cat, emoji], both: [emoji_cat]}
+  - {tags: [mirrormoji, happy, emoji], both: [emoji_smile_mirror]}
+  - {tags: [mirrormoji, playful, emoji], both: [emoji_tongue_mirror]}
+  - {tags: [mirrormoji, tears, happy, emoji], both: [emoji_happytears_mirror]}
+  - {tags: [mirrormoji, annoyed, emoji], both: [emoji_annoyed_mirror]}
+  - {tags: [mirrormoji, unamused, emoji], both: [emoji_unamused_mirror]}
+  - {tags: [mirrormoji, sad, emoji], both: [emoji_frown_mirror]}
+  - {tags: [mirrormoji, sad, tears, emoji], both: [emoji_cry_mirror]}
+  - {tags: [mirrormoji, mad, emoji], both: [emoji_angry_mirror]}
+  - {tags: [mirrormoji, tears, mad, emoji], both: [emoji_angrytears_mirror]}
+  - tags: [emoji]
+    lasts: monthly
+    both: [{id: emoji_misc_01, name: o.O}, {id: emoji_misc_02, name: T_T}, {id: emoji_misc_03, name: "^-^"},
+      {id: emoji_misc_04, name: "._."}, {id: emoji_misc_05, name: "(>_<)"}, {id: emoji_misc_06, name: ":/"},
+      {id: emoji_misc_07, name: "):<"}, {id: emoji_misc_08, name: ":D"}, {id: emoji_misc_09, name: "D:"},
+      {id: emoji_misc_10, name: ";)"}, {id: emoji_misc_11, name: ":-)"}, {id: emoji_misc_12, name: ">:("},
+      {id: emoji_misc_13, name: ":*("}, {id: emoji_misc_14, name: "\\o/"}, {id: emoji_misc_15, name: "\\m/"},
+      {id: emoji_misc_16, name: ">_<"}, {id: emoji_misc_17, name: o_O}, {id: emoji_misc_18, name: O_o},
+      {id: emoji_misc_19, name: "<_<"}, {id: emoji_misc_21, name: "(*v*)"}, {id: emoji_misc_22, name: "=^!^="},
+      {id: emoji_misc_23, name: "<><"}, {id: emoji_misc_24, name: "(=^_^=)"}, {id: emoji_misc_25, name: "^(OvO)^"},
+      {id: emoji_misc_26, name: "=^.^="}, {id: emoji_misc_27, name: "(\\/)!_!(\\/)"},
+      {id: emoji_misc_28, name: "<(^oo^)>"}, {id: emoji_misc_29, name: "|"}, {id: emoji_misc_30, name: "||"},
+      {id: emoji_misc_31, name: "|||"}]
+  - tags: ["emoji?"]
+    lasts: monthly
+    suffix: [{id: emoji_misc_32, name: ²}, {id: emoji_misc_33, name: ³}]
+    both: [{id: emoji_misc_34, name: "°"}, {id: emoji_misc_35, name: ¼}, {id: emoji_misc_36, name: ½},
+      {id: emoji_misc_37, name: ¾}, {id: emoji_misc_38, name: "∑"}, {id: emoji_misc_39, name: "∞"}]
+    prefix: [{id: emoji_misc_40, name: "√"}]
+  - tags: ["emoji?"]
+    lasts: season
+    both: [{id: emoji_misc_41, name: Γ}, {id: emoji_misc_42, name: Δ}, {id: emoji_misc_43, name: Θ},
+      {id: emoji_misc_44, name: Λ}, {id: emoji_misc_45, name: Ξ}, {id: emoji_misc_46, name: Π},
+      {id: emoji_misc_47, name: Σ}, {id: emoji_misc_48, name: Φ}, {id: emoji_misc_49, name: Ψ},
+      {id: emoji_misc_50, name: Ω}, {id: emoji_misc_51, name: "†"}, {id: emoji_misc_52, name: "‡"},
+      {id: emoji_misc_53, name: "•"}, {id: emoji_misc_54, name: "‹"}, {id: emoji_misc_55, name: "›"},
+      {id: emoji_misc_56, name: "◊"}]
