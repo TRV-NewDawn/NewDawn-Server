@@ -135,7 +135,7 @@ products:
 # turn, the daily deal of the player's day and the weekly deal of the week. Each group's rows take
 # its turns in file order. The weekly deals are the original's four, each with its week's bonus (data/events.yaml
 # `weekly`): Dragon with the Double Star Bar, Gem with Bonus XP, Chaos with the Second Stat Reroll, Boosted with Fast
-# Invasions (SummerHaas's sheet, every week of 2026 from January to August). The client's other four are not sold.
+# Invasions (a players' sheet, every week of 2026 from January to August). The client's other four are not sold.
   - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_FREE_CLASS_COIN, deal: once, items: {item/unlocker/class_notrade_nodecon: 1}, once: DEAL_FREE_CLASS_COIN, credits: 0, image: ui/store/deals/deal_store_non_trade_class_coin.dds, src: "seen: the item, price 0 and its key, held pending in 0xA6 f12 then in f8 (na)"}
   - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_MOUNT_BALL_BUNDT, deal: once, grants: {3: collections/mount/ball_bundt}, once: MOUNT_BALL_BUNDT, credits: 0, image: ui/store/ui_store_mount_bundt.dds, src: "seen: the id, mount, price 0, a new account's buy and its key MOUNT_BALL_BUNDT, held pending in 0xA6 f12 (the new-account capture); the client's image"}
   - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_FREE_WOOD_ONETIME, deal: once, items: {item/lootbox/deal/wood: 1}, credits: 0, image: ui/store/deals/deal_storebox_wood.dds, src: client}

@@ -245,9 +245,9 @@ pub struct RingRarity {
 
 /// The gem boxes' tables, made at load from each tag `lockbox_gems_<colour>_tier<N>[_<M>_Mix]
 /// [_nodust]` of a colour it names that the file has no table of. Each is a plain gem of
-/// 0x2D2 tier N, or N or M (alike, or by `higher` for a tag of `tags`), of each of the colour's elements. Without `_nodust` each
-/// element's dust is in too, `dust`'s amount for tier N, and its sparks from the colour's
-/// `sparks` tier on.
+/// 0x2D2 tier N, or N or M (alike, or by `higher` for a tag of `tags`), of each of the colour's
+/// elements. Without `_nodust` each element's dust is in too, `dust`'s amount for tier N, and its
+/// sparks from the colour's `sparks` tier on.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GemTierRule {
