@@ -81,6 +81,7 @@ progress:
   classprestigelevel: {hook: "the highest class's Paragon level at each change, the level held at the hold (Event::Prestige)", src: chosen here}
   clubMembership: {hook: "the clubs' count at each change of the 0x188 badge, the count held at the hold (Event::Clubs)", src: chosen here}
   craft: {hook: "as craftingComplete (Event::Crafted)", src: chosen here}
+  tinyquestinstacompleted: {hook: "tokens ended a Tiny Quest (Event::TinyQuestInstaCompleted)", src: chosen here}
   deconstructlocked: {hook: "a SetDeconstructLocked taken (Event::DeconstructLocked)", src: chosen here}
   emailoptinstatus: {hook: "world.email_opt_in, at the join and the hold (Event::EmailOptIn)", src: "chosen here: trvd keeps no e-mail address"}
   itemdeconstructed: {hook: "the Loot Collector's take, by the item's prefab and tags, the compost bin's aside (Event::Deconstructed)", src: chosen here}
@@ -92,10 +93,8 @@ progress:
 # `<world> <place>`), each with why. The quests a quest step names that no world produces are
 # data/world_quests.yaml's `blocked`.
 blocked:
-  types:
-    tinyquestinstacompleted: "Tiny Quests are not built"
+  types: {}
   metrics:
-    TinyQuestsCompleted: "Tiny Quests are not built"
     CommunityLeaderboardVote: "Fluxion's community vote (0x802 Vote and OnVote) is not served"
     TotalUpgrades: "the Ring Polisher's upgrade tree (its station UPGRADE_TREE) is not served"
     PVPBattleRoyaleDamage: "Bomber Royale is not served"

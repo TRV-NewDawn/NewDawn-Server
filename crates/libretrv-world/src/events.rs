@@ -548,6 +548,17 @@ pub enum WorldEvent {
         /// `Flawless...UltraKills` counters' "flawless". With no clock, whether it never died here.
         flawless: bool,
     },
+    /// A Tiny Quest's machine is there for the recipient, as it appeared or for a player who
+    /// comes later.
+    TinyOffered {
+        entity: EntityId,
+        machine: Box<crate::tiny_quests::TinyMachine>,
+    },
+    /// Who may still take a Tiny Quest's machine.
+    TinyTakers {
+        entity: EntityId,
+        takers: Vec<AccountId>,
+    },
     /// A dungeon's prop or a totem's quest went away.
     PropRemoved {
         /// Its entity id.

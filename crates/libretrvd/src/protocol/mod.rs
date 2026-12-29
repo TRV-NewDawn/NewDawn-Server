@@ -130,6 +130,7 @@ pub(crate) use entities::{
 };
 pub(crate) use entities::{Size, size_update};
 pub(crate) use entities::{lock_update, loot_item_spawn, open_portal_spawn, vault_spawn};
+pub(crate) use entities::{tiny_offer_spawn, tiny_offer_takers};
 pub(crate) use events::add_external_velocity;
 pub use events::lockbox_opened;
 pub use events::{

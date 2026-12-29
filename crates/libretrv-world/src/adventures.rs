@@ -630,6 +630,8 @@ pub enum Event<'a> {
     },
     /// It locked or unlocked an item for the Loot Collector: `deconstructlocked`.
     DeconstructLocked,
+    /// It ended a Tiny Quest early with tokens: `tinyquestinstacompleted`.
+    TinyQuestInstaCompleted,
     /// It switched its quick-slot mode (`SetMode`): `quickslotmode`.
     QuickSlotMode,
     /// An upgrade at a Geode station left the item holding these upgrade nodes: `upgradepath`,
@@ -751,6 +753,7 @@ pub enum Raised {
         tags: Vec<String>,
     },
     DeconstructLocked,
+    TinyQuestInstaCompleted,
     QuickSlotMode,
     UpgradePath {
         nodes: Vec<String>,
@@ -863,6 +866,7 @@ impl From<&Event<'_>> for Raised {
                 tags: list(tags),
             },
             Event::DeconstructLocked => Self::DeconstructLocked,
+            Event::TinyQuestInstaCompleted => Self::TinyQuestInstaCompleted,
             Event::QuickSlotMode => Self::QuickSlotMode,
             Event::UpgradePath { nodes } => Self::UpgradePath { nodes: list(nodes) },
         }
@@ -967,6 +971,7 @@ impl Raised {
                 tags,
             },
             Self::DeconstructLocked => Event::DeconstructLocked,
+            Self::TinyQuestInstaCompleted => Event::TinyQuestInstaCompleted,
             Self::QuickSlotMode => Event::QuickSlotMode,
             Self::UpgradePath { nodes } => Event::UpgradePath { nodes },
         }
@@ -1213,6 +1218,7 @@ fn advanced(
         | ("bomberroyale", Event::BomberRoyaleShown)
         | ("tutorialstory", Event::TutorialStoryShown)
         | ("deconstructlocked", Event::DeconstructLocked)
+        | ("tinyquestinstacompleted", Event::TinyQuestInstaCompleted)
         | ("quickslotmode", Event::QuickSlotMode) => 1,
         _ => 0,
     };

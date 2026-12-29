@@ -1132,6 +1132,15 @@ impl WorldHost {
             WorldEvent::MagicFindTriggered { player } if own(*player) => {
                 one(protocol::magic_find_line(), world)
             }
+            WorldEvent::TinyOffered { entity, machine } => {
+                let spawn = protocol::tiny_offer_spawn(entity.0, machine);
+                let takers: Vec<_> = machine.takers.iter().copied().collect();
+                let takers = protocol::tiny_offer_takers(entity.0, &takers);
+                vec![(vec![spawn, takers], world)]
+            }
+            WorldEvent::TinyTakers { entity, takers } => {
+                one(protocol::tiny_offer_takers(entity.0, takers), world)
+            }
             WorldEvent::PropRemoved { entity, position } => {
                 one(protocol::object_despawn(entity.0, *position), world)
             }

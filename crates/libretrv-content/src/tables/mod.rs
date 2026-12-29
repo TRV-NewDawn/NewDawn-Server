@@ -47,6 +47,7 @@ mod swing;
 mod throw_points;
 mod thruster;
 mod timed_loot;
+mod tiny_quests;
 mod titles;
 mod tower;
 mod unlocks;
@@ -285,6 +286,10 @@ pub use throw_points::{
 pub use thruster::{THRUSTER_COMPONENT, Thruster, thruster};
 pub use timed_loot::{
     EGG_TIMER_COMPONENT, HASTENER_COMPONENT, Hastener, Influence, LootTimer, TimerKind, unlockers,
+};
+pub use tiny_quests::{
+    OfferWhen, Offered, Sent, SentBonus, TINY_OFFER_COMPONENT, TINY_QUEST_LIST_PATH,
+    TINY_QUESTS_PATH, TinyOffer, TinyOutcome, TinyQuest, TinyQuests,
 };
 pub use titles::{Title, TitleBook, TitleLocation, text_object};
 pub use tower::{FLOOR_SETS_PATH, FloorLevel, FloorSet, FloorSets};

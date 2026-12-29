@@ -556,6 +556,7 @@ impl Instance {
                 granted,
             };
             events.extend(self.kill_told(&quest, &ended));
+            events.extend(self.leave_machine(origin, &quest, now));
         }
         events
     }

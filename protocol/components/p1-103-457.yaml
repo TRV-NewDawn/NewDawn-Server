@@ -9470,8 +9470,31 @@ classes:
       - - {num: 1, type: "string", flags: 0x0}
         - {num: 2, type: "float", flags: 0x0, default: 1.0}
         - {num: 3, type: "objectarray", flags: 0x0, element: {type: "object", class: "polymorphicobject"}}
+  # Hand-written, from a recorded running quest's bytes and the client's reader (11, 15 to 17).
   "TinyQuestsComponent.ActiveTinyQuest":
-    sections: []
+    sections:
+      - - {num: 0, type: "string", flags: 0x0, meaning: "quest id"}
+        - {num: 1, type: "int64", flags: 0x0, default: 0, meaning: "its number in the player's list"}
+        - {num: 2, type: "int64", flags: 0x0, default: 0, meaning: "start, wall clock ms"}
+        - {num: 3, type: "float", flags: 0x0, default: 0.0, meaning: "seconds in all"}
+        - {num: 4, type: "float", flags: 0x0, default: 0.0, meaning: "seconds left"}
+        - {num: 5, type: "enum", flags: 0x0, default: 0, meaning: "0 active, 1 completed, 2 claimed, 3 cancelling"}
+        - {num: 6, type: "array", flags: 0x0, element: {type: "string"}, meaning: "allies"}
+        - {num: 7, type: "array", flags: 0x0, element: {type: "string"}, meaning: "items"}
+        - {num: 8, type: "objectarray", flags: 0x0, element: {type: "object", class: "TinyQuestReward"}}
+        - {num: 9, type: "int", flags: 0x0, default: 0, meaning: "unknown (seen 2577)"}
+        - {num: 10, type: "int", flags: 0x0, default: 0, meaning: "unknown (seen 3)"}
+        - {num: 11, type: "float", flags: 0x0, default: 0.0, meaning: "seconds a cancel waits (inferred)"}
+        - {num: 12, type: "string", flags: 0x0, meaning: "name key"}
+        - {num: 13, type: "string", flags: 0x0, meaning: "description key"}
+        - {num: 14, type: "float", flags: 0x0, default: 0.0, meaning: "experience"}
+        - {num: 15, type: "bool", flags: 0x0, default: false, meaning: "unknown"}
+        - {num: 16, type: "string", flags: 0x0, meaning: "special reward"}
+        - {num: 17, type: "int64", flags: 0x0, default: 0, meaning: "unknown"}
+  "TinyQuestReward":
+    sections:
+      - - {num: 0, type: "int", flags: 0x0, default: 0, meaning: "count"}
+        - {num: 1, type: "string", flags: 0x0, meaning: "claim"}
   "UpgradableModData":
     sections:
       - - {num: 0, type: "string", flags: 0x0}

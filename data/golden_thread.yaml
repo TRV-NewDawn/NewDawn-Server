@@ -82,10 +82,10 @@ auto_complete:
   - {step: expertise_gems_42, waits: world.everdark, src: "chosen here: the Shores of the Everdark (requestWorld adventure2portal_shadow)"}
   - {step: expertise_gems_43, waits: world.everdark, src: "chosen here: the Everdark's Colosseum quest, quest_invasion_shadow"}
   - {step: expertise_gems_44, waits: world.everdark, src: "chosen here: a Class Gem Key, used at the Everdark's vault"}
-  # Welcome Back's two steps trvd cannot move: tiny quests are not built, and PvP only in a match an admin
+  # Welcome Back's two steps: Tiny Quests with their feature, and PvP only in a match an admin
   # opens or at a placed Private 1v1 matchmaker (data/minigames.yaml), which trvd's store does not sell.
   - {step: welcome_back_pvp, waits: unreached, src: "chosen here: Finish a PVP Game"}
-  - {step: welcome_back_tinyquest, waits: blocked, src: "chosen here: Complete 3 Tiny Quests"}
+  - {step: welcome_back_tinyquest, waits: features.tiny_quests, src: "chosen here: Complete 3 Tiny Quests"}
   # Expertise steps whose counter no trvd system feeds (data/adventures.yaml `blocked`); held, their threads would
   # stall before the steps after them, which trvd moves.
   - {step: expertise_fluxion_03, waits: blocked, src: "chosen here: Vote on an Offering (counter 131): Fluxion's community vote is not served"}

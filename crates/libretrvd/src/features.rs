@@ -1,8 +1,15 @@
 //! Which features are on ([`Feature`]): as an admin switched each, else as trvd.yaml's `features` says.
 
+use std::sync::Arc;
+use std::sync::atomic::Ordering::Relaxed;
+use std::time::Duration;
+
 use libretrv_admin::{Feature, Need};
 
 use crate::server::Shared;
+
+/// How often [`serve_world`] looks.
+const LOOK: Duration = Duration::from_secs(2);
 
 /// The switches an admin set, as [`libretrv_store::SiteSetting::Features`] keeps them: `name=1` or `name=0`, with
 /// spaces between.
@@ -68,6 +75,23 @@ impl Shared {
     pub(crate) fn feature_on(&self, feature: Feature) -> bool {
         self.feature_switched(feature) && feature.needs().iter().all(|need| self.has(*need))
     }
+}
+
+/// Tells the worlds' content which of its features are on, as they are switched and read anew.
+pub(crate) fn serve_world(shared: &Arc<Shared>) {
+    let task = Arc::clone(shared);
+    shared.tracker.spawn(async move {
+        let mut looks = tokio::time::interval(LOOK);
+        looks.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
+        loop {
+            tokio::select! {
+                () = task.shutdown.cancelled() => return,
+                _ = looks.tick() => {}
+            }
+            let on = task.feature_on(Feature::TinyQuests);
+            task.world_content.get().tiny_quests_on.store(on, Relaxed);
+        }
+    });
 }
 
 #[cfg(test)]

@@ -227,6 +227,9 @@ features! {
     /// The outline of the land past the draw distance.
     FarLand, "far_land", "Far land",
         "Players whose game asks for it see the outline of the land up to 1024 blocks away.", [];
+    /// Tiny Quests.
+    TinyQuests, "tiny_quests", "Tiny Quests",
+        "Finished dungeons leave a station where players send their allies on Tiny Quests for rewards.", [];
 }
 
 impl Feature {
@@ -304,6 +307,7 @@ impl Feature {
             | Self::NetworkAccounts
             | Self::LauncherSignUp
             | Self::FarLand
+            | Self::TinyQuests
             | Self::DiscordConnect => &[],
         }
     }

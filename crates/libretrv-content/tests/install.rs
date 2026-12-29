@@ -1411,3 +1411,40 @@ fn club_levels_read_their_rows() {
     assert_eq!(levels.to_next(10), None);
     assert_eq!(levels.vault_caps, [3_000, 9_000, -1]);
 }
+
+/// The Tiny Quests: the one start that was recorded costs, lasts and gives what its client told,
+/// its allies' levels unknown. Every quest a machine may offer is known, with conditions trvd
+/// reads.
+#[test]
+fn tiny_quests_reckon_a_recorded_start() {
+    use tables::{Sent, TinyQuests};
+    let install = require_install!();
+    let quests = TinyQuests::load(install).unwrap();
+    assert_eq!(quests.fee, "item/crafting/flux");
+    let quest = &quests.quests["tq_3star_boss_skeletalcat"];
+    let level = quests.level_in(quest, 6);
+    assert_eq!(level, 12);
+    assert_eq!(quests.places(quest, level, 1), Some((3, 3)));
+    let sent = |level, value| Sent {
+        level,
+        stats: vec![(21, 0, value)],
+        tags: Vec::new(),
+    };
+    let (allies, items) = (vec![sent(30, 0.03); 3], vec![sent(5, 0.03); 3]);
+    let out = quests.outcome(quest, level, &allies, &items).unwrap();
+    assert_eq!(out.cost, 7200);
+    assert!((out.seconds - 24_770.33).abs() < 0.01, "{out:?}");
+    assert!((out.experience - 20_790.0).abs() < 0.01, "{out:?}");
+    let gold = ("tinyquest_3star_gold".to_owned(), 11);
+    assert_eq!(out.claims, [gold].into());
+    assert_eq!(
+        quests.offers["gameplay/tinyquest/offer_standard"].seconds,
+        300.0
+    );
+    for offer in quests.offers.values() {
+        for own in &offer.pool {
+            assert!(quests.quests.contains_key(&own.quest), "{}", own.quest);
+            assert!(!format!("{:?}", own.when).contains("Unknown"), "{own:?}");
+        }
+    }
+}

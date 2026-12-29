@@ -92,11 +92,12 @@ enum Feed {
     EggFound,
     ReliquaryFull,
     ModuleUpgraded,
+    TinyQuestDone,
 }
 
 impl Feed {
     /// Every feed, in declaration order: a new one is added here too.
-    const ALL: [Self; 54] = [
+    const ALL: [Self; 55] = [
         Self::Kill,
         Self::Death,
         Self::BlockBroken,
@@ -151,6 +152,7 @@ impl Feed {
         Self::EggFound,
         Self::ReliquaryFull,
         Self::ModuleUpgraded,
+        Self::TinyQuestDone,
     ];
 
     /// The feeds whose rows each name an item.
@@ -172,6 +174,7 @@ impl Feed {
             Self::Purchase => "purchase",
             Self::SecondsInWorld => "seconds_in_world",
             Self::PinataThrown => "pinata_thrown",
+            Self::TinyQuestDone => "tiny_quest_done",
             Self::PinataLooted => "pinata_looted",
             Self::Fished => "fished",
             Self::ItemGained => "item_gained",
@@ -1189,6 +1192,11 @@ impl WorldHost {
         if let Some(act) = feed.act() {
             self.count_act(session, act, n);
         }
+    }
+
+    /// A Tiny Quest of `session`'s player is done.
+    pub(super) fn tiny_quest_counted(&mut self, session: SessionId) {
+        self.feed(session, Feed::TinyQuestDone, 1, |_| true);
     }
 
     /// Raises each counter of `session`'s player that `feed` moves and whose filter `takes` to

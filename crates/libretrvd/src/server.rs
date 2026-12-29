@@ -2017,6 +2017,7 @@ impl ServerBuilder {
         crate::history::serve(&shared);
         crate::schedule::serve(&shared);
         crate::goals::serve(&shared);
+        crate::features::serve_world(&shared);
         crate::post::serve(&shared);
         crate::mailing::serve(&shared);
         crate::webhooks::serve(&shared);

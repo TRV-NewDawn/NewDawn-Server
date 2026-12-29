@@ -712,12 +712,21 @@ impl Instance {
 
     /// The Colosseum woken at `origin` leaves its tiny quest offer beside its vault at `vault`,
     /// shown to every player present.
-    pub(crate) fn stand_offer(&mut self, origin: [i32; 3], vault: [f32; 3]) -> Vec<Outgoing> {
+    pub(crate) fn stand_offer(
+        &mut self,
+        origin: [i32; 3],
+        vault: [f32; 3],
+        now: Instant,
+    ) -> Vec<Outgoing> {
         let Some(colosseum) = crate::worlds::adventure2::colosseum() else {
             return Vec::new();
         };
         let off = colosseum.offer_at;
         let at = [vault[0] + off[0], vault[1] + off[1], vault[2] + off[2]];
+        let machine = self.stand_machine(origin, &colosseum.offer, at, now);
+        if !machine.is_empty() {
+            return machine;
+        }
         let id = self.sim.ids.next();
         let entry = RunProp {
             prop: Prop::Offer,

@@ -123,6 +123,7 @@ fn place_of(event: &WorldEvent) -> Option<[f32; 3]> {
         }
         E::ObjectPlaced(object) => cell(&object.cell),
         E::PlotShown(plot) => Some(plot.spec.stand()),
+        E::TinyOffered { machine, .. } => Some(machine.at),
         E::PropSpawned { position, .. }
         | E::LootItemSpawned { position, .. }
         | E::TownPortalOpened { position, .. }

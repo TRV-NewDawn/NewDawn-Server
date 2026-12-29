@@ -34,6 +34,7 @@ metrics:
   LootDropsSinceMagicFindTrigger: {feed: pieces_since_magic_find, src: "inferred: the counter's name"}
   Purchases:       {feed: purchase, src: "seen: index 17 moved with purchases"}
   SecondsLoggedIn: {feed: seconds_in_world}
+  TinyQuestsCompleted: {feed: tiny_quest_done, src: "inferred: each quest whose time is over or that tokens ended"}
   PinatasThrown:   {feed: pinata_thrown}
   PinatasLooted:   {feed: pinata_looted, src: "the wiki: each drop roll"}
   ItemsFished:     {feed: fished, src: "boots count (Catch Fish (or Boots!))"}

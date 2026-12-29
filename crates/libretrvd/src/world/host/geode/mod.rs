@@ -19,7 +19,7 @@ pub(crate) mod tools;
 pub(crate) mod travel;
 pub(crate) mod world;
 
-pub(crate) use super::{timed_loot, upgrades};
+pub(crate) use super::{timed_loot, tiny_quests, upgrades};
 
 use std::time::Instant;
 
@@ -153,7 +153,7 @@ impl WorldHost {
                 crate::world::net_event::RESET_UPGRADE_SLOT => {
                     upgrades::reset_slot(self, store, session, now)
                 }
-                _ => Route::NotHandled,
+                _ => tiny_quests::call(self, store, session, call, now),
             },
         }
     }
@@ -171,6 +171,7 @@ pub(crate) fn routes_event(name: &str) -> bool {
         crate::world::net_event::RESET_UPGRADE_SLOT,
     ]
     .contains(&name)
+        || tiny_quests::EVENTS.contains(&name)
 }
 
 /// Whether an item RPC on `component` goes to a cave's owner ([`WorldHost::geode_call`]).

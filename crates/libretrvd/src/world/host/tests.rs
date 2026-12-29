@@ -2728,6 +2728,7 @@ mod subclasses;
 mod swings;
 mod throws;
 mod timed_challenges;
+mod tiny_quests;
 mod titles;
 mod tomes;
 mod traders;

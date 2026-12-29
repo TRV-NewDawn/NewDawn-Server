@@ -127,16 +127,20 @@ pub enum Switch {
     /// `world.skylands`: the Cursed Skylands and its spawn pads.
     #[serde(rename = "world.skylands")]
     Skylands,
+    /// The feature `tiny_quests`: the machines finished dungeons leave.
+    #[serde(rename = "features.tiny_quests")]
+    TinyQuests,
 }
 
 impl Switch {
     /// Every switch.
-    pub const ALL: [Self; 5] = [
+    pub const ALL: [Self; 6] = [
         Self::GeodeHub,
         Self::Dungeons,
         Self::Everdark,
         Self::Drowned,
         Self::Skylands,
+        Self::TinyQuests,
     ];
 
     /// Its config key.
@@ -148,6 +152,7 @@ impl Switch {
             Self::Everdark => "world.everdark",
             Self::Drowned => "world.drowned",
             Self::Skylands => "world.skylands",
+            Self::TinyQuests => "features.tiny_quests",
         }
     }
 }

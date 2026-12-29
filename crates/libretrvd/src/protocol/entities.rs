@@ -1653,6 +1653,38 @@ pub fn prop_spawn(
     object_spawn(entity, asset, run.bytes(), position)
 }
 
+/// `WORLD_SPAWN_ENTITY` of a Tiny Quest's machine: its quest and what its places are drawn from.
+pub fn tiny_offer_spawn(
+    entity: u64,
+    machine: &libretrv_world::tiny_quests::TinyMachine,
+) -> RawMessage {
+    use libretrv_entity::{Body, UpdateBuilder, Val};
+    let mut transform = Body::new(0x2E).expect(IN_SCHEMA);
+    transform
+        .set(0, Val::Floats(machine.at.to_vec()))
+        .expect(IN_SCHEMA);
+    let mut offer = Body::new(0x838).expect(IN_SCHEMA);
+    offer
+        .set(2, Val::Str(machine.quest.clone()))
+        .and_then(|offer| offer.set(5, Val::Int(machine.seed.into())))
+        .expect(IN_SCHEMA);
+    let mut run = UpdateBuilder::new();
+    run.push(&transform);
+    run.push(&offer);
+    object_spawn(entity, &machine.prefab, run.bytes(), machine.at)
+}
+
+/// Who may still take the machine `entity`, by account.
+pub fn tiny_offer_takers(entity: u64, takers: &[libretrv_store::AccountId]) -> RawMessage {
+    use libretrv_entity::{Delta, UpdateBuilder, Val};
+    let takers = takers.iter().map(|taker| Val::I64(taker.0)).collect();
+    let mut offer = Delta::new(0x838).expect(IN_SCHEMA);
+    offer.set(4, Val::List(takers)).expect(IN_SCHEMA);
+    let mut run = UpdateBuilder::new();
+    run.push_delta(&offer);
+    entity_update(entity, &[run.bytes()])
+}
+
 /// `WORLD_SPAWN_ENTITY` of a Radiant prism of prefab `asset` at `position`, turned `yaw`, in form
 /// A as the official's. It holds its transform with its turn, its zone's tags (0xD4 f1, the Sky
 /// Realm's) and its health 1 over its prefab's -1.

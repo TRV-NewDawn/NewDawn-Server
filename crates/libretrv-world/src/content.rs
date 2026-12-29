@@ -20,7 +20,7 @@ use libretrv_content::tables::{
 use libretrv_content::tables::{
     Activities, Appearance, AppearancePools, Auction, BadgeTable, Challenges, DailyBonuses,
     FuelDefs, LeaderboardTable, LoginSchedule, NpcBrains, NpcStores, StarBarTiers, StatRanges,
-    UpgradeTrees, VisibilityGates, appearance_type, item_type,
+    TinyQuests, UpgradeTrees, VisibilityGates, appearance_type, item_type,
 };
 
 use crate::block::BlockCatalog;
@@ -223,6 +223,10 @@ pub struct WorldContent {
     /// ([`NpcStores`]): a placed store trvd has no catalog for is not shown; empty unless read or
     /// given.
     pub npc_stores: Arc<NpcStores>,
+    /// The Tiny Quests ([`crate::tiny_quests`]).
+    pub tiny_quests: Arc<TinyQuests>,
+    /// Whether finished dungeons leave their machines.
+    pub tiny_quests_on: Arc<std::sync::atomic::AtomicBool>,
     /// The conveyances that put their rider in a form on foot
     /// ([`crate::conveyance_forms`]); none unless read or given.
     pub forms: crate::conveyance_forms::ConveyanceForms,
@@ -324,6 +328,8 @@ impl WorldContent {
             activities: Arc::default(),
             npc_brains: Arc::default(),
             npc_stores: Arc::default(),
+            tiny_quests: Arc::default(),
+            tiny_quests_on: Arc::default(),
             forms: crate::conveyance_forms::ConveyanceForms::default(),
             visibility: Arc::default(),
             welcome_crates: BTreeMap::new(),
@@ -903,6 +909,8 @@ impl WorldContent {
             ),
             npc_brains: Arc::new(NpcBrains::load(install)?),
             npc_stores: Arc::new(NpcStores::load(install)?),
+            tiny_quests: Arc::new(TinyQuests::load(install)?),
+            tiny_quests_on: Arc::default(),
             forms: forms.clone(),
             visibility: Arc::new(VisibilityGates::load(install)?),
             welcome_crates: crate::welcome_back::crate_pools(install, WelcomeBack::builtin())?,

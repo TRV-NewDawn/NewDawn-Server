@@ -152,6 +152,7 @@ mod tally;
 pub(crate) mod terraform;
 mod tether;
 pub(crate) mod timed_loot;
+pub(crate) mod tiny_quests;
 pub(crate) mod titles;
 mod tomes;
 mod trade;
@@ -1371,6 +1372,8 @@ pub(crate) struct WorldHost {
     upgrades: upgrades::Upgrades,
     /// Each player's Egg Incubator and Reliquary Revealer (`timed_loot`).
     timed_loot: timed_loot::TimedLootHost,
+    /// Each player's Tiny Quests (`tiny_quests`).
+    tiny_quests: tiny_quests::TinyHost,
     /// The block tool every player uses, as libretrv-world decides hits with it
     /// ([`Registry::hit_blocks`]): its power ([`build::BLOCK_TOOL_POWER`]) and what one hit does
     /// ([`build::hit_damage`]).
@@ -2075,6 +2078,7 @@ impl WorldHost {
             adventure2,
             upgrades: upgrades::Upgrades::default(),
             timed_loot: timed_loot::TimedLootHost::default(),
+            tiny_quests: tiny_quests::TinyHost::default(),
             no_block_entities: BlockEntities::default(),
             tool: BlockTool {
                 power: build::BLOCK_TOOL_POWER,
@@ -5618,6 +5622,7 @@ impl WorldHost {
         self.follow_club_hq(store, now);
         upgrades::follow(self, store, now);
         timed_loot::follow(self, store, now);
+        tiny_quests::follow(self, store, now);
         // An item its clock took is no use of it (`bag`).
         let decayed = self.moved_by(BagCause::Moved, |host| host.registry.decay(now));
         // A food used up by its clock is worn no more.

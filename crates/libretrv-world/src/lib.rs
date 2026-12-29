@@ -165,6 +165,7 @@ pub mod terraform;
 mod terrain;
 #[cfg(test)]
 pub(crate) mod test_rig;
+pub mod tiny_quests;
 pub mod tinymt;
 pub mod tower;
 pub mod town_portal;

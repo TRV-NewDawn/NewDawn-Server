@@ -1021,3 +1021,64 @@ fn magic_find_raises_rarity() {
     }
     assert!(raised > 0, "no piece of six raised at the most chance");
 }
+
+/// A cleared dungeon leaves a Tiny Quest's machine while they are on: its player may take it once,
+/// and it goes when its time is over.
+#[test]
+fn cleared_dungeon_leaves_a_tiny_quest() {
+    use libretrv_content::tables::{Offered, TinyOffer, TinyQuest, TinyQuests};
+    use libretrv_world::tiny_quests::{LARGE, SMALL};
+    let mut quest = TinyQuest::default();
+    quest.id = "zq_errand".into();
+    let offer = TinyOffer {
+        pool: vec![Offered {
+            quest: quest.id.clone(),
+            weight: 1.0,
+            when: Vec::new(),
+        }],
+        seconds: 300.0,
+    };
+    let mut content = (*content_for_shots(1.0, 3.0)).clone();
+    let mut rules = TinyQuests::default();
+    rules.quests = [(quest.id.clone(), quest)].into();
+    rules.offers = [SMALL, LARGE]
+        .map(|of| (of.to_owned(), offer.clone()))
+        .into();
+    content.tiny_quests = Arc::new(rules);
+    content
+        .tiny_quests_on
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let (mut t, world, _, _, now) = chest_world(Arc::new(content), 1);
+    // A player who comes later is shown it as it stands.
+    let bob = t.account("Bob");
+    (t.registry)
+        .join(&mut t.store, world, SessionId(2), PlayerSeed::new(bob))
+        .unwrap();
+    let shown = to(&t.registry.show_mobs(SessionId(2), now).unwrap(), 2);
+    let mut offered = shown.into_iter().filter_map(|event| match event {
+        WorldEvent::TinyOffered { entity, machine } => Some((entity, machine)),
+        _ => None,
+    });
+    let (id, machine) = offered.next().expect("a machine");
+    assert_eq!(machine.quest, "zq_errand");
+    assert_eq!(machine.takers.len(), 1, "Bob came too late");
+    assert!(t.registry.tiny_machine(SessionId(2), id).is_none());
+    assert!(t.registry.tiny_machine(SessionId(1), id).is_some());
+    let told = to(&t.registry.leave_tiny_machine(SessionId(1), id), 1);
+    let none = Vec::new();
+    assert_eq!(
+        told,
+        [WorldEvent::TinyTakers {
+            entity: id,
+            takers: none
+        }]
+    );
+    assert!(t.registry.tiny_machine(SessionId(1), id).is_none());
+    assert!(t.registry.leave_tiny_machine(SessionId(1), id).is_empty());
+    let gone = |events: &[libretrv_world::Outgoing]| {
+        (to(events, 1).iter())
+            .any(|event| matches!(event, WorldEvent::PropRemoved { entity, .. } if *entity == id))
+    };
+    assert!(!gone(&t.registry.tick(now + Duration::from_secs(290))));
+    assert!(gone(&t.registry.tick(now + Duration::from_secs(301))));
+}
