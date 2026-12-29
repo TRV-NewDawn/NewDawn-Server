@@ -15,6 +15,7 @@ use libretrv_discord::gateway::{self, Fatal};
 use libretrv_discord::guard::Guard;
 use libretrv_discord::links::Links;
 use libretrv_discord::moderation::{self, Moderation};
+use libretrv_discord::posts::Posts;
 use libretrv_discord::state::{Link, State};
 use libretrv_discord::tickets::Tickets;
 use libretrv_discord::trove::Trove;
@@ -1607,4 +1608,49 @@ fn a_player_connected_on_the_website_needs_no_link() {
     trove.answer_with(|_| (403, json!({"error": "forbidden"})));
     let said = reads(&typed(&discord, &bot, "player", None).json());
     assert!(said.contains("link your own player with /link"), "{said}");
+}
+
+#[test]
+fn a_post_is_closed_once_for_its_tag() {
+    let open = |tags: Value| {
+        move |asked: &Asked| match asked.line.as_str() {
+            "GET /guilds/20/threads/active" => (
+                200,
+                json!({"threads": [
+                    {"id": "61", "applied_tags": tags},
+                    {"id": "62", "applied_tags": ["8"]},
+                    {"id": "63"},
+                ]}),
+            ),
+            _ => (200, json!({})),
+        }
+    };
+    let discord = StandIn::start(|_| (500, json!({})));
+    let trove = StandIn::start(nothing);
+    let bot = bot(&discord, &trove, json!({}));
+    let config = json!({
+        "discord": {"application": "10", "guild": "20", "token_file": "t", "page": "https://trv.example.org", "commands": []},
+        "state": "s",
+        "posts": {"close": ["9"]},
+    });
+    let config = Config::parse(&config.to_string()).unwrap().posts.unwrap();
+    let posts = Posts::new(Arc::clone(&bot.discord), Arc::clone(&bot.state), config);
+    let closed = || discord.got("PATCH /channels/").len();
+
+    discord.answer_with(open(json!(["8", "9"])));
+    posts.turn();
+    let asked = &discord.got("PATCH /channels/")[0];
+    assert_eq!(asked.line, "PATCH /channels/61");
+    assert_eq!(asked.json(), json!({"archived": true}));
+
+    // Someone opened it again: it stays open until it gets the tag anew.
+    posts.turn();
+    assert_eq!(closed(), 1);
+    discord.answer_with(open(json!(["8"])));
+    posts.turn();
+    assert_eq!(closed(), 1);
+    discord.answer_with(open(json!(["9"])));
+    posts.turn();
+    assert_eq!(closed(), 2);
+    assert_eq!(bot.state.read().posts, [61].into());
 }

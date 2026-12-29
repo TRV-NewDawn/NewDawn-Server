@@ -15,6 +15,7 @@ use libretrv_discord::gateway::{self, Watch};
 use libretrv_discord::guard::Guard;
 use libretrv_discord::links::Links;
 use libretrv_discord::moderation::{self, Moderation};
+use libretrv_discord::posts::Posts;
 use libretrv_discord::state::State;
 use libretrv_discord::tickets::Tickets;
 use libretrv_discord::trove::Trove;
@@ -91,6 +92,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
     discord.set_commands(&described)?;
     info!("the slash commands are set");
 
+    if let Some(posts) = config.posts {
+        let posts = Posts::new(Arc::clone(&discord), Arc::clone(&state), posts);
+        std::thread::spawn(move || {
+            loop {
+                posts.turn();
+                std::thread::sleep(posts.every());
+            }
+        });
+    }
     if let Some(alerts) = config.alerts {
         let mut alerts = Alerts::new(Arc::clone(&discord), trove, state, alerts);
         std::thread::spawn(move || {
