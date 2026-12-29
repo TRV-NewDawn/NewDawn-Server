@@ -245,7 +245,7 @@ pub struct RingRarity {
 
 /// The gem boxes' tables, made at load from each tag `lockbox_gems_<colour>_tier<N>[_<M>_Mix]
 /// [_nodust]` of a colour it names that the file has no table of. Each is a plain gem of
-/// 0x2D2 tier N, or N or M by `higher`, of each of the colour's elements. Without `_nodust` each
+/// 0x2D2 tier N, or N or M (alike, or by `higher` for a tag of `tags`), of each of the colour's elements. Without `_nodust` each
 /// element's dust is in too, `dust`'s amount for tier N, and its sparks from the colour's
 /// `sparks` tier on.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -265,7 +265,7 @@ pub struct GemTierRule {
     /// The sparks of the tags of `tags` seen to give them, by the same names.
     #[serde(default)]
     pub sparks: BTreeMap<String, u32>,
-    /// Of the gems of a `_Mix` tag, the percent of its higher tier.
+    /// Of the gems of a `_Mix` tag of `tags`, the percent of its higher tier; half of any other's.
     #[serde(default = "half")]
     pub higher: f64,
     /// Each element's dust and sparks.
@@ -1301,14 +1301,15 @@ fn gem_tier_table(
         }
         None => vec![tiers.parse().ok()?],
     };
+    let higher = if seen.is_some() { rule.higher } else { half() };
     let mut gems = Vec::new();
     for &element in &colour.elements {
         for &tier in &tiers {
             // A tier of no plain gem gives the concentrated ones of it.
             let gem = |concentrated| Row {
                 p: match tiers[..] {
-                    [_, high] if tier == high => rule.higher,
-                    [_, _] => 100.0 - rule.higher,
+                    [_, high] if tier == high => higher,
+                    [_, _] => 100.0 - higher,
                     _ => 100.0,
                 },
                 gem: Some(GemRow {

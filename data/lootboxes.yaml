@@ -29,7 +29,7 @@ gem_tiers:
          red_tier11_12_Mix: 300, blue_tier11_12_Mix: 300, yellow_tier11_12_Mix: 300, generic_tier11_12_Mix: 300,
          opal_tier53_54_Mix: 300}
   sparks: {generic_tier11: 2}
-  higher: 10   # chosen: none of 10 gems of the Tier 12 boxes' uncommon was of the higher tier
+  higher: 10   # of a mix of `tags`, half of any other's. Chosen: none of 10 gems of the Tier 12 boxes' uncommon was of the higher tier
   elements:
     fire: {dust: item/crafting/gemdust_red, sparks: item/crafting/gemamber_red}
     water: {dust: item/crafting/gemdust_blue, sparks: item/crafting/gemamber_blue}

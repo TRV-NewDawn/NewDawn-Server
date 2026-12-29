@@ -820,6 +820,19 @@ fn builtin_lootboxes_resolve() {
     assert_eq!(rows("lockbox_gems_generic_tier10_11_Mix"), Some(6 + 3 + 3));
     // The Tier 12 boxes give no sparks.
     assert_eq!(rows("lockbox_gems_opal_tier53"), Some(2));
+    // Of a mixed tag's gems a tenth are of the higher tier in the Tier 12 boxes, half in the others.
+    let higher = |tag: &str, tier: i64| -> f64 {
+        let rows = &book.tables()[tag].rows;
+        let gems = rows
+            .iter()
+            .filter_map(|row| Some((row.gem.as_ref()?.tier, row.p)));
+        let (high, all) = gems.fold((0.0, 0.0), |(high, all), (of, p)| {
+            (high + if of == Some(tier) { p } else { 0.0 }, all + p)
+        });
+        high / all
+    };
+    assert!((higher("lockbox_gems_generic_tier11_12_Mix", 12) - 0.1).abs() < 1e-9);
+    assert!((higher("lockbox_gems_generic_tier10_11_Mix", 11) - 0.5).abs() < 1e-9);
     let opens = |def: &&ItemDef| def.lockbox.as_ref().is_some_and(|l| book.opens(l));
     let mut open: Vec<_> = items.items.iter().filter(opens).map(|d| &d.path).collect();
     open.sort();
