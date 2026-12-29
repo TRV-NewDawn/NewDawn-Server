@@ -22,6 +22,7 @@ use crate::loot::{ItemStack, LootCube};
 use crate::loot_tags::Drawn;
 use crate::moves::{InventoryError, inventory_events};
 use crate::registry::Registry;
+use crate::sockets::ALL_CLASSES;
 use crate::{WorldContent, ability_entities};
 
 /// Whether a use of `def` gives what its drop names (`donation`), its begin then served. Its
@@ -1213,7 +1214,7 @@ fn class_items<'a>(items: &'a ItemCatalog, path: &str) -> Vec<&'a ItemDef> {
 /// The gems of `gem`: the install's gems its prefab names ([`GemName`]) of its element, plain or
 /// empowered as it says. Their rarity's tag ([`rarity_tag`] of [`ItemDef::effective_rarity`])
 /// begins with its rarity's word. They are of its tier, a tier `records` holds, so that each can
-/// be made.
+/// be made. None is bound to a class.
 fn gems<'a>(
     (items, records): (&'a ItemCatalog, &GemTiers),
     gem: &GemRow,
@@ -1226,6 +1227,7 @@ fn gems<'a>(
             && name.ability.is_some() == gem.empowered
             && gem.tier.is_none_or(|wanted| tier == Some(wanted))
             && gem.rarity.as_deref().is_none_or(rarity)
+            && (def.gem.as_ref()).is_some_and(|own| own.class == ALL_CLASSES)
             && made
     };
     let named = items.under("item/gem/").filter(|def| def.gem.is_some());

@@ -16,7 +16,7 @@ use crate::registry::Registry;
 use crate::stats::{Restat, StatSheet};
 
 /// A gem's class (0x2D2 f2) when any class sockets it (`FUN_140691180`).
-const ALL_CLASSES: i64 = -1;
+pub(crate) const ALL_CLASSES: i64 = -1;
 
 /// A slot swap a player holds ([`Registry::slot_swaps`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

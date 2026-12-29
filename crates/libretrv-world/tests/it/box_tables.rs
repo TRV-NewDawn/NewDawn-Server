@@ -137,6 +137,52 @@ fn box_opens_from_own_table() {
     }
 }
 
+/// No Empowered Gem Box gives a gem bound to a class (none of 24 recorded).
+#[test]
+fn empowered_boxes_give_no_class_gem() {
+    let Some(root) = install_root() else {
+        return;
+    };
+    let install = libretrv_content::Install::open(root).expect("the install opens");
+    let content = Arc::new(WorldContent::from_install(&install, "en").expect("its content"));
+    let factory = flat_worlds(&content.blocks);
+    let store = Store::open_in_memory().unwrap();
+    let mut t = Harness::with_factory(store, Arc::clone(&content), Box::new(factory));
+    let mut gems = 0;
+    for (session, name) in (1..).zip(["", "_stellar", "_crystal", "_mystic"]) {
+        let path = format!("item/lootbox/gems/empowered{name}");
+        let account = t.account(&format!("Opener{session}"));
+        t.join(session, account);
+        (t.registry)
+            .grant_items(
+                &mut t.store,
+                account,
+                &[ItemStack::new(path.clone(), 60)],
+                &[],
+            )
+            .unwrap();
+        let karma = &mut Karma::new();
+        for seed in 0..60 {
+            let (bag, item) = held(&t, session, &path).unwrap();
+            let kind = lockbox_rule::FREE;
+            let opened = (t.registry)
+                .open_box(SessionId(session), item, bag, kind, (karma, false), seed)
+                .unwrap();
+            for out in opened {
+                let WorldEvent::LockboxOpened { reward, .. } = out.event else {
+                    continue;
+                };
+                let def = content.items.get(&reward.prefab).expect("the reward");
+                if let Some(gem) = &def.gem {
+                    assert_eq!(gem.class, -1, "{path}: {}", reward.prefab);
+                    gems += 1;
+                }
+            }
+        }
+    }
+    assert!(gems > 180, "{gems} gems");
+}
+
 /// The Lustrous Gem Box falls from a chest on Wednesday alone (or every day of a Bonus Week),
 /// up to three a game day, six for a Patron, and only where the finder's day is counted.
 #[test]
