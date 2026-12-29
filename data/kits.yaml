@@ -184,6 +184,20 @@ spawn_shrines:                       # each starting zone's outpost (libretrv_wo
     dungeonlist_neoncity_luminopolis: {lairs: "its biome's and the Luminopolis kami outposts (data/biomes.yaml)", src: capture}
     dungeonlist_spires01: {lairs: "its biome's", src: capture}
     dungeonlist_spires02: {lairs: "its biome's", src: capture}
+    # Snowfest's, seen December 2026.
+    dungeonlist_highlands_snowfest_master: {lairs: "as dungeonlist_highlands", src: capture}
+    dungeonlist_undead_snowfest_master: {lairs: "as dungeonlist_undead", src: capture}
+    dungeonlist_fae_snowfest_master: {lairs: "as dungeonlist_fae", src: capture}
+    dungeonlist_frontier_snowfest_master: {lairs: "as dungeonlist_frontier", src: capture}
+    dungeonlist_tundra_snowfest_master: {lairs: "as dungeonlist_tundra", src: capture}
+    dungeonlist_candy_snowfest_master: {lairs: "as dungeonlist_candy", src: capture}
+    dungeonlist_dragon_snowfest_master: {lairs: "as dungeonlist_dragon", src: capture}
+    dungeonlist_dino_snowfest_master: {lairs: "as dungeonlist_dino", src: capture}
+    dungeonlist_neoncity_snowfest_master: {lairs: "as dungeonlist_neoncity", src: capture}
+    dungeonlist_neoncity_luminopolis_snowfest_master: {lairs: "as dungeonlist_neoncity_luminopolis", src: capture}
+    dungeonlist_spires01_snowfest_master: {lairs: "as dungeonlist_spires01", src: capture}
+    dungeonlist_spires02_snowfest_master: {lairs: "as dungeonlist_spires02", src: capture}
+    dungeonlist_isletreasure_snowfest_master_2022: {lairs: "as dungeonlist_isletreasure", src: capture}
     adventure2/shadow/shadow_target_arena: {lairs: "the Everdark's obelisk lairs and Colosseums (data/adventure2/everdark.yaml)", src: capture}
     adventure2/dungeonlist_highlands: {lairs: "an adventure2 world's Larges by large_pools, its lairs by its zone's f9 lair layers (libretrv_world::adventure::dungeons)", src: "seen: the Drowned World's zone 1 and the Skylands'"}
     adventure2/dungeonlist_undead: {lairs: "as adventure2/dungeonlist_highlands", src: "seen: the Drowned World's zone 2 and the Skylands'"}

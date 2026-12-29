@@ -401,7 +401,7 @@ impl WorldDefinition {
                     colour: look.colour,
                     sprite: look.sprite,
                     on_map: zone.on_map(),
-                    effects: look.weather.clone().unwrap_or_default(),
+                    effects: zone.weather().to_owned(),
                     tags: zone.tags.iter().map(|&tag| tag.to_owned()).collect(),
                     key: zone.key(),
                     two_levels: zone.two_levels(),

@@ -52,6 +52,8 @@ prefabs:
   - {prefab: "npc/affix_*", health: 0.4, damage: 0.35, source: "seen: an affix's summon, 5 births at 12 and 3 at 4 to 13 (aw)"}
   - {prefab: "npc/*caterpillar*small*", health: 0.25, damage: 0.6, source: "seen: a large caterpillar's split, 4 births at 5 (goldens) and 10 at 4 to 13 (aw)"}
   - {prefab: "npc/turkey*", health: 2.8, damage: 0.6, source: "seen: the Turkeytopia turkeys, 40 births at 8 to 13 (aw), drawn 1.5 times as large"}
+  - {prefab: "npc/mimic_snowfest_dungeon", health: 1, damage: 1.25, alone: true, source: "seen: a lair's boss at an ordinary mob's health, 101 births at 1, 6 and 15"}
+  - {prefab: "npc/events/2024/december_adv_*_snowman", health: 2.8, damage: 0.6, source: "seen: Snowfest's Snowvaders, some 1,500 births at 0, 1, 2, 6 and 13"}
   - {prefab: "npc/giant_shadow", health: 3.8, damage: 1.1, source: "chosen here from the wiki's 'similar in strength to bosses': a lair boss's numbers (1 + 2.8, 1.1); no capture holds one"}
   - {prefab: "npc/giantlands/biped_golem_ashen_basic", health: 4.5, source: "seen in 134 births at 10 and 13 (aw)"}
   - {prefab: "npc/giantlands/biped_golem_ashen_caster", health: 3.5, source: "seen in 102 births at 10 and 13 (aw), a shooter"}

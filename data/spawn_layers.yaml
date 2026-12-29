@@ -109,6 +109,11 @@ layers:
   dragon_turkeytopia_spawns:       # 153 on 1,583 columns, levels 8 and 13 (the event's layer, data/adventure_worlds.yaml `events`)
     density: 0.097
     mobs: {crab_lava: 69, bat_dragonwhelp: 61, turkey_shadow: 50, fae: 20, firebug: 19}
+  # Snowfest's, beside each land's own: 795 points among 1,600 others in 27 recorded visits of December 2026, 0.44 to
+  # 0.62 for each of a land's own (highlands, tundra, spires and neon city alike), so half their mean density.
+  event_december_2024_snowvader_spawns:
+    density: 0.05
+    mobs: {snowvader_boot: 395, snowvader_biped: 277, snowvader_stiltstitcher: 123}
   # The giantlands' layers: 1,006 mobs on 2,397 columns (levels 10 and 13), the ashen ones on the
   # lower level (y under 100), the radiant ones on the upper. The density is split by the two
   # rosters' shares, the shadow fae halved. lower01 and lower02 cannot be told apart in the capture:

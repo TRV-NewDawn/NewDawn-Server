@@ -469,6 +469,7 @@ impl ClubTemplate {
                     layers: Vec::new(),
                     key_suffix: "",
                     dungeon_list: "",
+                    event_weather: None,
                 }
             })
             .collect();

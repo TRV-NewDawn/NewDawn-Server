@@ -508,6 +508,20 @@ shadowgianttrophy: [{chance: 0.3, items: {placeable/deco/trophy_giant_shadow: [1
 shadowhulktrophy: [{chance: 5, items: {placeable/deco/trophy_dreammonster: [1, 1]}}]
 shadowknighttrophy: [{chance: 0.3, items: {placeable/deco/trophy_shadknight: [1, 1]}}]
 shadowspidertrophy: [{chance: 0.3, items: {placeable/deco/trophy_shadspider: [1, 1]}}]
+# Snowfest's Present Dungeons, December 2026: 30 chests at level 1 and 8 at 6; the levels between are guessed by them.
+snowfest_tree_dungeon:
+  - {zones: [0, 3], items: {item/crafting/events/december2024_pristine_snow: [6, 16]}, odds: [1, 5, 3, 6, 3, 4, 3, 3, 1, 0, 1]}
+  - {zones: [4, 15], items: {item/crafting/events/december2024_pristine_snow: [1, 3]}}
+# Their mimic's, beside its lair's chest: 7 kills, all with 3; the fragments' two counts are read from the sums.
+mimic_snowfest_dungeon:
+  - {items: {item/crafting/events/december2024_pristine_snow: [3, 3]}}
+  - {items: {item/crafting/delvekey_01_fragment: [5, 9]}, odds: [1, 0, 0, 0, 1]}
+  - {chance: 50, items: {item/crafting/warpseed: [3, 3]}}
+# Snowfest's Snowvaders: one remnant a kill (seen, 52 of 52 kills); their trophies' chance as the others'.
+december_2024_snowvader_remnant: [{items: {item/crafting/events/december2024_snowvader_remnants: [1, 1]}}]
+trophy_biped_snowman: [{chance: 0.3, items: {placeable/deco/events/2024/deco_trophy_biped_snowman: [1, 1]}}]
+trophy_boot_snowman: [{chance: 0.3, items: {placeable/deco/events/2024/deco_trophy_boot_snowman: [1, 1]}}]
+trophy_stiltstitcher_snowman: [{chance: 0.3, items: {placeable/deco/events/2024/deco_trophy_stiltstitcher_snowman: [1, 1]}}]
 shadowturkeytrophy: [{chance: 0.3, items: {placeable/deco/trophy_turkey_shadow: [1, 1]}}]
 sharkmanbasictrophy: [{chance: 0.3, items: {placeable/deco/trophy_sharkman_basic: [1, 1]}}]
 sharkmancastertrophy: [{chance: 0.3, items: {placeable/deco/trophy_sharkman_caster: [1, 1]}}]

@@ -143,6 +143,7 @@ events:
       - {role: large, boss: snowfest_yeti_boss, quest: quest_snowfest_kill_yeti_dungeon, adds: {snowfest_yeti: 2}, chest: gameplay/chest_quest_snowfest}   # Seen DW
       - {role: small, boss: snowfest_yeti_boss, quest: quest_snowfest_kill_yeti, adds: {snowfest_yeti: 2}, chest: gameplay/chest_quest_snowfest}   # Seen DW
       - {role: small, boss: snowfest_dragon_ice_boss, quest: quest_snowfest_kill_dragon, adds: {golem_ice: 2}, chest: gameplay/chest_quest_snowfest}   # Seen DW
+      - {role: small, boss: mimic_snowfest_dungeon, quest: quest_snowfest_kill_mimic, adds: {snowfest_yeti: 2}}   # Seen December 2026, 7 lairs, a small chest
     assaults:
       - {quest: quest_snowfest_assault_yeti, waves: [{snowfest_yeti: 3}, {snowfest_yeti: 4}]}   # Seen DW the 7 yetis
 # The quest names the install's objectives filter on that trvd does not produce, by what each waits for.

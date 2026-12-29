@@ -261,6 +261,37 @@ fn live_event_swaps_layers() {
     assert_eq!(recipe.clone().with_events(&[]), recipe);
 }
 
+#[test]
+fn snowfest_brings_snow() {
+    let path = |name: &str| format!("biome/gen/{name}");
+    let has = |zone: &ZoneRecipe, name: &str| zone.layers.contains(&path(name).as_str());
+    let of = |tier: u8, key: &str| {
+        let recipe = Recipe::newest(ZoneLevel::new(tier).unwrap());
+        let recipe = recipe.with_events(&["snowfest".to_owned()]);
+        let zone = |z: &&ZoneRecipe| z.official.unwrap().key == format!("adventure/{key}");
+        recipe.zones.iter().find(zone).unwrap().clone()
+    };
+    const VADERS: &str = "event_december_2024_snowvader_spawns";
+    const MELTED: &str = "harvesting_dec2024_melted_snowvaders";
+    let snowy = of(8, "highlands_deepforest");
+    assert_eq!(snowy.key(), "adventure/highlands_deepforest_dec2024");
+    assert_eq!(snowy.weather(), "prefabs/zonefx/snow");
+    let list = path("dungeonlist_highlands_snowfest_master");
+    assert_eq!(snowy.dungeon_list, list);
+    assert!(snowy.stands().is_some());
+    assert!(has(&snowy, VADERS) && has(&snowy, "lair_highlands_holiday_master"));
+    assert!(!has(&snowy, "highlands_ugc_props"));
+    let tundra = of(8, "tundra_icyhills");
+    assert_eq!(tundra.key(), "adventure/tundra_icyhills");
+    assert!(has(&tundra, VADERS));
+    let hot = of(8, "dragon_volcanicfields");
+    assert!(has(&hot, MELTED) && !has(&hot, VADERS));
+    // Uber 12's lands keep their own weather.
+    let deep = Recipe::newest(ZoneLevel::MAX).with_events(&["snowfest".to_owned()]);
+    assert!(deep.zones.iter().all(|zone| !has(zone, VADERS)));
+    assert!(deep.zones.iter().all(|zone| zone.event_weather.is_none()));
+}
+
 /// Seeds of every kind: small, with the top bit, all ones.
 const SEEDS: [u32; 6] = [0, 1, 77, 0x8000_0000, 0xdead_beef, u32::MAX];
 

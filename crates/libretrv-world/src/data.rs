@@ -475,6 +475,9 @@ pub struct PrefabFactors {
     /// Whether it takes the level 0 row whatever its world's level.
     #[serde(default)]
     pub untiered: bool,
+    /// Whether its health and damage are these whatever its role.
+    #[serde(default)]
+    pub alone: bool,
     /// Where the values come from.
     pub source: String,
 }

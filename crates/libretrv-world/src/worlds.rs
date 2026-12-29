@@ -797,6 +797,8 @@ pub struct ZoneRecipe {
     /// Its dungeon list (f8), or empty: the official zone's, an adventure2 file's event list
     /// where its world was made during that event ([`Recipe::made_during`]).
     pub dungeon_list: &'static str,
+    /// The weather (f15) a live event gives it ([`Recipe::with_events`]), or none: its own.
+    pub event_weather: Option<&'static str>,
 }
 
 impl ZoneRecipe {
@@ -821,6 +823,7 @@ impl ZoneRecipe {
                 .collect(),
             key_suffix: "",
             dungeon_list: official.map_or("", |official| official.dungeon_list.as_str()),
+            event_weather: None,
         }
     }
 
@@ -867,6 +870,13 @@ impl ZoneRecipe {
             Some(official) => official.on_map,
             None => self.role != ZoneRole::Edge,
         }
+    }
+
+    /// The zone's weather (f15): a live event's, else its look's; empty for none.
+    #[must_use]
+    pub fn weather(&self) -> &str {
+        let own = || self.look().weather.as_deref();
+        self.event_weather.or_else(own).unwrap_or_default()
     }
 
     /// Whether the map draws the zone's dungeons with a marker per level (f29): an official
@@ -1112,6 +1122,9 @@ impl Recipe {
                 if !event.zones.is_empty() && !event.zones.contains(&template.key) {
                     continue;
                 }
+                if event.to_level.is_some_and(|to| zone.level.get() > to) {
+                    continue;
+                }
                 let swapped = zone
                     .layers
                     .iter()
@@ -1120,6 +1133,13 @@ impl Recipe {
                         None => Some(layer),
                     });
                 zone.layers = swapped.collect();
+                zone.layers.extend(event.add.iter().map(String::as_str));
+                if let Some(list) = event.lists.get(zone.dungeon_list) {
+                    zone.dungeon_list = list.as_str();
+                }
+                if let Some(weather) = &event.weather {
+                    zone.event_weather = Some(weather.as_str());
+                }
                 if !event.key.is_empty() {
                     zone.key_suffix = event.key.as_str();
                 }

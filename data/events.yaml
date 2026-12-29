@@ -103,10 +103,8 @@ events:
     ids: ["december{year}_event_reward", {id: "december{year}_hub_present_event", from: {month: 12, day: 25}, days: 5}]
     welcome: {name: $Event_december2025_welcomescreen_name, description: $Event_december2025_welcomescreen_description, icon: ui/events/ui_events_dec_2024.dds}
     # Prefabs: tags dec_2024_questgiver_<biome>, which the daily givers' 0x1DE asks for
-    # (data/adventures.yaml). All six and the donation drive's are guesses (the station's pristine
-    # snow recipe is December's).
-    effects: [effects/event/december_2024_questgiver_candy, effects/event/december_2024_questgiver_fae, effects/event/december_2024_questgiver_highlands, effects/event/december_2024_questgiver_neon, effects/event/december_2024_questgiver_spires, effects/event/december_2024_questgiver_undead,
-              effects/event/community_donation_drive_active]
+    # (data/adventures.yaml). All six seen, December 2026, and no donation drive's.
+    effects: [effects/event/december_2024_questgiver_candy, effects/event/december_2024_questgiver_fae, effects/event/december_2024_questgiver_highlands, effects/event/december_2024_questgiver_neon, effects/event/december_2024_questgiver_spires, effects/event/december_2024_questgiver_undead]
     live: [snowfest]
     invasion: ice_giant              # the 12/15/2015 patch notes: "Ice Giants now invade the lands of Trove" for Snowfest
 

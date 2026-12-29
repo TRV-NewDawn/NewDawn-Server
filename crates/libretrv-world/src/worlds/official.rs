@@ -303,6 +303,18 @@ pub struct Event {
     pub key: String,
     /// The layers it replaces in them, each by another or by none.
     pub swap: BTreeMap<String, Option<String>>,
+    /// The layers it adds after them.
+    #[serde(default)]
+    pub add: Vec<String>,
+    /// The dungeon lists (f8) it replaces.
+    #[serde(default)]
+    pub lists: BTreeMap<String, String>,
+    /// The weather (f15) of its zones while it runs, or their own.
+    #[serde(default)]
+    pub weather: Option<String>,
+    /// The highest zone level it changes; every one when left out.
+    #[serde(default)]
+    pub to_level: Option<u8>,
 }
 
 /// One zone of a zone level's list: its template, by index, and its placement.
@@ -581,6 +593,19 @@ impl AdventureWorlds {
                 }
                 event.swap.insert(from, to.map(|to| whole(&to)));
             }
+            event.add.iter_mut().for_each(|layer| *layer = whole(layer));
+            for (from, to) in std::mem::take(&mut event.lists) {
+                let (from, to) = (whole(&from), whole(&to));
+                if !templates.iter().any(|t| t.dungeon_list == from) {
+                    return Err(refuse(format!("events.{name}: no template has {from}")));
+                }
+                self::listed(None, &to).map_err(|why| refuse(format!("events.{name}: {why}")))?;
+                event.lists.insert(from, to);
+            }
+            let weather = event.weather.as_ref();
+            if weather.is_some_and(|path| !path.starts_with("prefabs/zonefx/")) {
+                return Err(refuse(format!("events.{name}: a weather of no zonefx")));
+            }
         }
         Ok(Self {
             grid: file.grid,
@@ -657,7 +682,12 @@ impl AdventureWorlds {
     #[must_use]
     pub fn live(&self, live: &[String]) -> Vec<&Event> {
         (self.events.iter())
-            .filter(|(name, _)| live.contains(name))
+            .filter(|(name, _)| {
+                let event = name
+                    .split_once('.')
+                    .map_or(name.as_str(), |(event, _)| event);
+                live.iter().any(|on| on == event)
+            })
             .map(|(_, event)| event)
             .collect()
     }
