@@ -66,8 +66,8 @@ const WEEK_SLOT: usize = 3;
 const LUXION: &str = "luxion_lands_recipe_";
 const DELVE_BOSSES: &str = "daily_delve_bosses_";
 /// The turtle trader's day event, `turtle_trader_<stock>_day`, and its stocks by weekday from
-/// Monday, in its catalog's order. Only Wednesday's `food` and Saturday's `adventures` are
-/// confirmed; the rest is a guess.
+/// Monday, in its catalog's order: Wednesday's `food` and Saturday's `adventures` are seen, the
+/// rest a players' sheet's.
 const TURTLE_DAY: (&str, &str) = ("turtle_trader_", "_day");
 const TURTLE_STOCKS: [&str; 7] = [
     "paste",
