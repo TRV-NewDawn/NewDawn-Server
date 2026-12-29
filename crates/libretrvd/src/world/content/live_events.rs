@@ -1178,16 +1178,16 @@ mod tests {
         let slot = |now| lists(&schedule.at(now).body())[0][WEEKEND_SLOT].clone();
         let visit = (
             "dragonchaos_store_welcome".to_owned(),
-            at(2026, 11, 28),
+            at(2026, 11, 27),
             at(2026, 11, 30),
         );
-        assert_eq!(slot(at(2026, 11, 28) + HOUR), visit);
+        assert_eq!(slot(at(2026, 11, 27) + HOUR), visit);
         assert_eq!(slot(saturday).0, "all_daily_bonuses_active_welcome");
         assert_eq!(slot(at(2026, 12, 12)).0, "dragonchaos_store_welcome");
         let worn = |now| calendar.today(now).effects;
         let effect = "effects/effect_visibility_dragonchaos".to_owned();
-        assert!(worn(at(2026, 11, 28)).contains(&effect));
-        for now in [at(2026, 11, 28) - 1, at(2026, 11, 30), saturday] {
+        assert!(worn(at(2026, 11, 27)).contains(&effect));
+        for now in [at(2026, 11, 27) - 1, at(2026, 11, 30), saturday] {
             assert!(!worn(now).contains(&effect));
         }
     }

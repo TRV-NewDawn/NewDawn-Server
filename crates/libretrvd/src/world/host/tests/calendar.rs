@@ -385,7 +385,7 @@ fn uber_world_summons_shadow_giant() {
     assert_eq!(giants.len(), 1);
 }
 
-/// Corruxion's visit (data/events.yaml `visits`) reaches a player online: at its Saturday's 11:00
+/// Corruxion's visit (data/events.yaml `visits`) reaches a player online: at its Friday's 11:00
 /// UTC the player in the hub wears its visibility effect beside the season's, and at Monday's turn
 /// it is taken off.
 #[test]
@@ -415,7 +415,7 @@ fn visit_effect_toggles_at_turn() {
     let content = Arc::new(content);
     let mut f = Fixture::start_with_grounds(None, entry, None, FIRST_ID, content, grounds);
     let start = Instant::now();
-    (f.host.registry).set_wall_clock(start, at(2026, 11, 28) - HOUR);
+    (f.host.registry).set_wall_clock(start, at(2026, 11, 27) - HOUR);
     let alice = f.account("Alice");
     let (mut to_alice, _) = f.join(1, alice, 41);
     let worn = |f: &Fixture| -> Vec<String> {
@@ -432,7 +432,7 @@ fn visit_effect_toggles_at_turn() {
     assert!(!drain(&mut to_alice).is_empty(), "the effect told");
     f.host.think(
         &mut f.store,
-        start + Duration::from_secs(3_601 + 2 * 86_400),
+        start + Duration::from_secs(3_601 + 3 * 86_400),
     );
     assert_eq!(worn(&f), [fall]);
 }

@@ -174,9 +174,9 @@ visits:
   # Corruxion and Peetza (npc/merchant_dragonchaos, npc/hub/pizza_scriptable_01), gated `tags visibility_dragonchaos`,
   # which the effect gives (worn in the hub only).
   - key: dragonchaos_store
-    from: {year: 2026, month: 11, day: 28}
+    from: {year: 2026, month: 11, day: 27}
     every_days: 14
-    days: 2                          # Seen on 2026-12-26 and 12-27, an event of a day each
+    days: 3                          # TroveAPI and Trovesaurus: Friday to Monday. Seen on 2026-12-26 and 12-27
     effects: [effects/effect_visibility_dragonchaos]
     welcome: {id: dragonchaos_store_welcome, name: $Event_dragonchaos_store_welcome_name, description: $Welcome_dragonchaos_store_welcome_description, icon: npc/merchant_dragonchaos}
 

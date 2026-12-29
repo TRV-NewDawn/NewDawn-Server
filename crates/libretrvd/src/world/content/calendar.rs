@@ -1115,7 +1115,7 @@ pub(crate) mod tests {
             (
                 "visit",
                 "dragonchaos_store",
-                (at(2026, 11, 28), at(2026, 11, 30)),
+                (at(2026, 11, 27), at(2026, 11, 30)),
             ),
         ] {
             let times = found.iter().filter(|held| **held == expected).count();
@@ -1257,8 +1257,8 @@ pub(crate) mod tests {
         ] {
             assert_eq!(calendar.today(from).week_shown.unwrap().welcome.id, id);
         }
-        // Corruxion's visit, both days of its weekend.
-        for (day, here) in [(25, false), (26, true), (27, true), (28, false)] {
+        // Corruxion's visit, Friday to Monday.
+        for (day, here) in [(24, false), (25, true), (27, true), (28, false)] {
             let visits = calendar.today(at(2026, 12, day)).visits;
             assert_eq!(visits.contains(&"dragonchaos_store".to_owned()), here);
         }
