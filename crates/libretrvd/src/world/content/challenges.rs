@@ -104,11 +104,11 @@ impl ChallengesData {
             Some("a run must last from 1 s to its period".to_owned())
         } else if data.starts_s >= data.period_s {
             Some("a run must start within its period".to_owned())
-        } else if DAY_S % data.period_s != 0 {
+        } else if !DAY_S.is_multiple_of(data.period_s) {
             Some("the period must divide a day".to_owned())
         } else if data.friday.every_s == 0
-            || DAY_S % data.friday.every_s != 0
-            || data.friday.every_s % data.period_s != 0
+            || !DAY_S.is_multiple_of(data.friday.every_s)
+            || !data.friday.every_s.is_multiple_of(data.period_s)
             || data.friday.starts_s >= data.period_s
         {
             Some("friday: every_s of whole periods in a day, a start within a period".to_owned())
