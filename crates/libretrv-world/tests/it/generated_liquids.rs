@@ -224,6 +224,9 @@ fn fishing_pools_on_liquid_surfaces() {
             dx * dx + dz * dz < 100
         });
         assert!(!near, "{:?} has a pool within 10", pool.at);
+        // Read alone, from its square's.
+        let [x, _, z] = pool.at;
+        assert_eq!(ground.pools_in([x, z], [x, z]), std::slice::from_ref(pool));
     }
     for pool in pools.iter().step_by(pools.len() / 6) {
         let [x, y, z] = pool.at;

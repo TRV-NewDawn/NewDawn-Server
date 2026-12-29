@@ -4,6 +4,9 @@
 //! wanted number of points then stand per block column. No two official ore nodes' centres lie
 //! within 11, and no two plants of one harvest layer within 6.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
+
 use super::underground::unit;
 use crate::worldgen::mix;
 
@@ -45,7 +48,7 @@ impl Spaced {
         let spacing = spacing.clamp(0.0, MOST_SPACING);
         Self {
             salt,
-            density: candidate_density(kept, spacing),
+            density: kept_density(kept, spacing),
             spacing,
         }
     }
@@ -102,6 +105,26 @@ fn candidates(salt: u64, density: f64, gx: i32, gz: i32) -> Vec<Candidate> {
         .collect()
 }
 
+/// The most densities a thread keeps: more than the layers' shares and spacings of many worlds.
+const DENSITIES: usize = 4_096;
+
+thread_local! {
+    /// [`candidate_density`] by the bits of what it is of. The layers have few, and ask at each
+    /// square, some at each cell read.
+    static KEPT: RefCell<HashMap<[u64; 2], f64>> = RefCell::default();
+}
+
+/// [`candidate_density`], worked out once a thread.
+fn kept_density(kept: f64, spacing: f64) -> f64 {
+    let key = [kept, spacing].map(f64::to_bits);
+    KEPT.with_borrow_mut(|densities| {
+        if densities.len() >= DENSITIES {
+            densities.clear();
+        }
+        *(densities.entry(key)).or_insert_with(|| candidate_density(kept, spacing))
+    })
+}
+
 /// The candidates' density per block column that leaves `kept` per block column once a candidate
 /// within `spacing` of one of higher priority is dropped. The equation is `(1 - e^(-λA)) / A =
 /// kept` for `A` the disc of `spacing`. It is solved by bisection with a series for the
@@ -134,4 +157,17 @@ fn exp(x: f64) -> f64 {
         sum += term;
     }
     sum
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn kept_densities_are_as_worked_out() {
+        for (kept, spacing) in [(0.002, 6.0), (0.000_1, 11.0), (0.002, 6.0), (0.002, 0.0)] {
+            let density = candidate_density(kept, spacing);
+            assert_eq!(kept_density(kept, spacing).to_bits(), density.to_bits());
+        }
+    }
 }

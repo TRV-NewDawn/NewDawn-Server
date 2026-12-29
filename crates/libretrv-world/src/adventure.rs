@@ -4,7 +4,7 @@ use std::collections::{BTreeSet, HashMap};
 use std::fmt;
 use std::hash::{BuildHasherDefault, Hasher};
 use std::ops::Range;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use libretrv_content::kiwi::Cell;
 
@@ -513,6 +513,48 @@ impl Nodes {
     }
 }
 
+/// A block column read alone ([`AdventureGround::alone`]): its profile and what stands in it, the
+/// rest worked out as a cell of it first asks, since its cells are mostly read a few together.
+struct Alone {
+    profile: Profile,
+    /// The decorations whose footprints reach it.
+    placed: OnceLock<Vec<Placed>>,
+    /// The ore nodes that reach it.
+    nodes: OnceLock<Nodes>,
+    /// The harvest layers' plants in it.
+    grown: OnceLock<Vec<Grown>>,
+}
+
+impl Alone {
+    /// What `slot` holds, `make`'s when nothing yet. It is made before the slot is taken: what
+    /// stands in a column asks for the columns around it.
+    fn read<T>(slot: &OnceLock<T>, make: impl FnOnce() -> T) -> &T {
+        slot.get().unwrap_or_else(|| {
+            let made = make();
+            slot.get_or_init(|| made)
+        })
+    }
+
+    fn placed(&self, ground: &AdventureGround, x: i32, z: i32) -> &[Placed] {
+        Self::read(&self.placed, || ground.placed_near([x, z], [x, z]))
+    }
+
+    fn nodes(&self, ground: &AdventureGround, x: i32, z: i32) -> &Nodes {
+        Self::read(&self.nodes, || ground.ore_nodes([x, z], [x, z]))
+    }
+
+    fn grown(&self, ground: &AdventureGround, x: i32, z: i32) -> &[Grown] {
+        Self::read(&self.grown, || ground.harvest_in([x, z], [x, z]))
+    }
+
+    /// Returns the cell of the harvest layers' plant at height `y`, in a cave's covered air when
+    /// `cave`, if there is one.
+    fn plant(&self, ground: &AdventureGround, [x, y, z]: [i32; 3], cave: bool) -> Option<Cell> {
+        let mut grown = self.grown(ground, x, z).iter();
+        grown.find(|g| g.at == [x, y, z] && g.cave == cave)?.cell()
+    }
+}
+
 /// The value of the first of `nodes` that holds the cell `(x, y, z)`.
 fn ore_of(nodes: &[Arc<OreNode>], x: i32, y: i32, z: i32) -> Option<u32> {
     nodes.iter().find_map(|node| node.at(x, y, z))
@@ -656,8 +698,8 @@ pub struct AdventureGround {
     lots: Arc<lots::Lots>,
     /// The cells read alone lately ([`AdventureGround::cell`]).
     cells: Recent<(i32, i32, i32), Cell>,
-    /// The profiles of the block columns read alone lately ([`AdventureGround::profile_alone`]).
-    profiles: Recent<(i32, i32), Profile>,
+    /// The block columns read alone lately ([`AdventureGround::alone`]).
+    profiles: Recent<(i32, i32), Arc<Alone>>,
     /// The decorations of the grid squares read lately ([`AdventureGround::placed_kept`]).
     placed: Recent<(i32, i32), Arc<[Placed]>>,
     /// The blends of the block columns read lately ([`AdventureGround::natural_at`]).
@@ -702,6 +744,8 @@ pub struct AdventureGround {
     water: Option<Arc<sky::water::Water>>,
     /// For a land world, its fishing pools ([`pools`]), if it lays them.
     pools: Option<Arc<pools::LandPools>>,
+    /// The pools of the squares read lately ([`AdventureGround::pools_in`]).
+    pool_memo: Recent<(i32, i32), Arc<[pools::Pool]>>,
     /// Its starting zones' spawn shrines ([`shrines`]).
     shrines: Arc<shrines::Shrines>,
     /// Per zone index, whether its ground may not be changed ([`AdventureGround::unmodifiable`]).
@@ -781,8 +825,8 @@ impl<K, V> Clone for Recent<K, V> {
 /// worth around the players and the mobs, about 1 MiB.
 const CELL_MEMO: usize = 32_768;
 
-/// The block columns whose profiles [`AdventureGround::profile_alone`] keeps a generation:
-/// the columns around the players and the mobs, whose cells they read one by one, about 0.7 MiB.
+/// The block columns [`AdventureGround::alone`] keeps a generation: the columns around the
+/// players and the mobs, whose cells they read one by one, about 2 MiB.
 const PROFILE_MEMO: usize = 4_096;
 
 /// The decoration grid squares whose decoration [`AdventureGround::placed_kept`] keeps a
@@ -803,6 +847,10 @@ const OUTLINE_MEMO: usize = 1_024;
 
 /// The squares [`PropMemo`] keeps a generation.
 const PROP_MEMO: usize = 4_096;
+
+/// The squares whose pools the ground keeps a generation, a few pools each at most: some 1,000 by
+/// 1,000 blocks.
+const POOL_MEMO: usize = 256;
 
 /// The map columns whose overlays the ground keeps a generation.
 const OVERLAY_MEMO: usize = 1_024;
@@ -1256,6 +1304,7 @@ impl AdventureGround {
             under_reach: CAVE_DEPTH,
             water: None,
             pools: None,
+            pool_memo: Recent::new(POOL_MEMO),
             shrines: Arc::default(),
             guarded,
         };
@@ -1573,6 +1622,7 @@ impl AdventureGround {
         self.overlays.clear();
         self.loose.clear();
         self.prop_memo.clear();
+        self.pool_memo.clear();
         *self.memo() = PointMap::default();
         self.shed_dungeon_cells();
     }
@@ -1588,6 +1638,7 @@ impl AdventureGround {
         self.loose = self.loose.clone();
         self.ore = self.ore.clone();
         self.prop_memo = self.prop_memo.clone();
+        self.pool_memo = self.pool_memo.clone();
         self.read_alone = Arc::default();
         self.isles = self.isles.clone();
     }
@@ -1883,17 +1934,6 @@ impl AdventureGround {
             collides |= cells.any(|(at, cell)| at == y && crate::block_kinds::collides(cell.kind));
         });
         collides
-    }
-
-    /// Returns the highest `y` a decoration's cell may hold in the block column `(x, z)`: the
-    /// highest top of those whose footprints may reach it. A crown may hang over a column far lower
-    /// than its origin's, so no bound over the column's own ground holds.
-    fn decorations_top(&self, x: i32, z: i32) -> i32 {
-        let mut top = i32::MIN;
-        self.visit_placed([x, z], [x, z], |placed| {
-            top = top.max(placed.origin[1] + placed.decoration.top());
-        });
-        top
     }
 
     /// Visits the decorations whose footprints may reach the box from `low` to `high` (block
@@ -3011,37 +3051,36 @@ impl AdventureGround {
             }
             return cell;
         }
-        let mut profile = self.profile_alone(x, z);
+        let alone = self.alone(x, z);
+        let mut profile = alone.profile;
         if let Some(pool) = self.pool_cell(&profile, x, y, z) {
             return pool;
         }
         if y <= profile.height {
             if self.roots(&profile, y)
-                && let Some(root) =
-                    Self::decoration_cell(&self.placed_near([x, z], [x, z]), x, y, z)
+                && let Some(root) = Self::decoration_cell(alone.placed(self, x, z), x, y, z)
             {
                 return root;
             }
             let mut samples = Samples::new(&self.caves);
-            let nodes = self.ore_nodes([x, z], [x, z]);
-            let cell = self.under(&profile, &mut samples, &nodes, x, y, z);
+            let nodes = alone.nodes(self, x, z);
+            let cell = self.under(&profile, &mut samples, nodes, x, y, z);
             if cell == CAVE_AIR
-                && let Some(plant) = self.harvest_cell(x, y, z, true)
+                && let Some(plant) = alone.plant(self, [x, y, z], true)
             {
                 return plant;
             }
             return cell;
         }
+        let placed = alone.placed(self, x, z);
         // Over the ore's reach and the decorations' cells: its levels as they are before a
         // decoration clears one (an upper growth's cells sit over them). Under that: without the
         // levels the decorations clear.
-        let above = y > profile.top_level() + self.ore_rise && y > self.decorations_top(x, z);
-        let (mut near, mut cleared) = (None, false);
-        if !above && profile.layers.levels().next().is_some() {
-            let placed = self.placed_near([x, z], [x, z]);
-            cleared = Self::clear_levels(&placed, &mut profile, x, z);
-            near = Some(placed);
-        }
+        // A crown may hang over a column far lower than its origin's: no bound over the column's
+        // own ground holds.
+        let tops = placed.iter().map(|p| p.origin[1] + p.decoration.top());
+        let above = y > profile.top_level() + self.ore_rise && y > tops.max().unwrap_or(i32::MIN);
+        let cleared = !above && Self::clear_levels(placed, &mut profile, x, z);
         let cell = profile.cell(y);
         let floor = profile.height.max(profile.water);
         if y <= floor {
@@ -3052,7 +3091,7 @@ impl AdventureGround {
         // A wild plant (one standing on something where a decoration cleared the column's
         // level), else a liquid settled at generation, else the column's own cell.
         let plant = |placed: &[Placed]| {
-            (self.harvest_cell(x, y, z, false))
+            (alone.plant(self, [x, y, z], false))
                 .filter(|_| !cleared || Self::stands(placed, &profile, [x, y, z]))
                 .or_else(|| {
                     let overlay = self.overlay(column_origin(x, z))?;
@@ -3065,19 +3104,18 @@ impl AdventureGround {
         }
         // A decoration's cell first, then an air current over its source, then a surface node's
         // ore, then a harvest layer's plant.
-        let placed = near.unwrap_or_else(|| self.placed_near([x, z], [x, z]));
         (!above)
-            .then(|| Self::decoration_cell(&placed, x, y, z))
+            .then(|| Self::decoration_cell(placed, x, y, z))
             .flatten()
-            .or_else(|| self.current(&placed, floor, x, y, z))
+            .or_else(|| self.current(placed, floor, x, y, z))
             .or_else(|| {
                 if above || self.cleared(x, z) {
                     return None;
                 }
-                let nodes = self.ore_nodes([x, z], [x, z]);
+                let nodes = alone.nodes(self, x, z);
                 self.ore_above(&nodes.surface, &profile, x, y, z)
             })
-            .unwrap_or_else(|| plant(&placed))
+            .unwrap_or_else(|| plant(placed))
     }
 
     /// Clears from `profile`, the block column `(x, z)`'s, the level runs (a canopy, a plate) a
@@ -3178,21 +3216,37 @@ impl AdventureGround {
     pub fn with_pools(mut self, pools: pools::LandPools) -> Self {
         if self.layer_services() {
             self.pools = Some(Arc::new(pools));
+            self.pool_memo = self.pool_memo.clone();
             self.isles = self.isles.clone();
         }
         self
     }
 
     /// The fishing pools ([`pools`]) in the box from `low` to `high` (block columns, both
-    /// inclusive).
+    /// inclusive). A box within one square, a map column's or a cell's, is read from the square's
+    /// pools, which are kept.
     #[must_use]
     pub fn pools_in(&self, low: [i32; 2], high: [i32; 2]) -> Vec<pools::Pool> {
-        match &self.pools {
-            Some(pools) if self.layer_services() => {
-                pools.laid_in(self, u64::from(self.world.seed), low, high)
-            }
-            _ => Vec::new(),
+        let Some(pools) = self.pools.as_ref().filter(|_| self.layer_services()) else {
+            return Vec::new();
+        };
+        let laid = |low, high| pools.laid_in(self, u64::from(self.world.seed), low, high);
+        let square @ [gx, gz] = low.map(spaced::Spaced::square_of);
+        if square != high.map(spaced::Spaced::square_of) {
+            return laid(low, high);
         }
+        let kept = self.pool_memo.get(&(gx, gz)).unwrap_or_else(|| {
+            let corner = square.map(|g| g * spaced::SQUARE);
+            let found: Arc<[pools::Pool]> =
+                laid(corner, corner.map(|v| v + spaced::SQUARE - 1)).into();
+            self.pool_memo.put((gx, gz), Arc::clone(&found));
+            found
+        });
+        let inside = |pool: &&pools::Pool| {
+            let [x, _, z] = pool.at;
+            (low[0]..=high[0]).contains(&x) && (low[1]..=high[1]).contains(&z)
+        };
+        kept.iter().filter(inside).cloned().collect()
     }
 
     /// Returns the fishing pool's cell at `(x, y, z)`, with `profile` its column's, if there is
@@ -3220,17 +3274,6 @@ impl AdventureGround {
         );
         let clear = PLATEAU_RADIUS + PLATEAU_RAMP;
         dx * dx + dz * dz > clear * clear && !self.cleared(x, z)
-    }
-
-    /// Returns the cell of the harvest layers' plant at `(x, y, z)`, in a cave's covered air when
-    /// `cave`, if there is one.
-    fn harvest_cell(&self, x: i32, y: i32, z: i32, cave: bool) -> Option<Cell> {
-        if !self.layer_services() {
-            return None;
-        }
-        let grown = self.harvest.grown_in(self, [x, z], [x, z]);
-        let plant = grown.iter().find(|g| g.at == [x, y, z] && g.cave == cave)?;
-        plant.cell()
     }
 
     /// Whether the cell `(x, y, z)` lies inside the ground at any level ([`Profile::inside`]).
@@ -3384,16 +3427,26 @@ impl AdventureGround {
         profile.shaft <= profile.height
     }
 
-    /// The profile of the block column `(x, z)` read alone, kept for the next reads.
+    /// The profile of the block column `(x, z)` read alone ([`AdventureGround::alone`]).
     fn profile_alone(&self, x: i32, z: i32) -> Profile {
-        if let Some(profile) = self.profiles.get(&(x, z)) {
-            return profile;
+        self.alone(x, z).profile
+    }
+
+    /// The block column `(x, z)` read alone, kept for the next reads.
+    fn alone(&self, x: i32, z: i32) -> Arc<Alone> {
+        if let Some(alone) = self.profiles.get(&(x, z)) {
+            return alone;
         }
         let mut samples = Samples::new(&self.caves);
         let mut heights = Heights::alone(self);
-        let profile = self.profile_at(&mut heights, x, z, &mut samples);
-        self.profiles.put((x, z), profile);
-        profile
+        let alone = Arc::new(Alone {
+            profile: self.profile_at(&mut heights, x, z, &mut samples),
+            placed: OnceLock::new(),
+            nodes: OnceLock::new(),
+            grown: OnceLock::new(),
+        });
+        self.profiles.put((x, z), Arc::clone(&alone));
+        alone
     }
 
     /// The column at `origin` (a multiple of 16 on both axes): its 16 * 16 profiles, then
