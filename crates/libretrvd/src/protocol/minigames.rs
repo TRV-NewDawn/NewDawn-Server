@@ -11,6 +11,7 @@ use libretrv_entity::{Body, BuildError, Delta, Obj, UpdateBuilder, Val};
 use super::claims::delta_update;
 use super::entities::{CLASS_COMPONENT, entity_update};
 use super::events::net_event_message;
+use super::stats::STATS_WIRE;
 use crate::world::content::ServiceEntity;
 use crate::world::net_event::{self, Param};
 
@@ -514,6 +515,27 @@ pub fn stat_ranges(own: u64, ranges: i64) -> RawMessage {
     net_event_message(own, net_event::SET_STAT_RESCALER, &ranges, id)
 }
 
+/// The own entity `own`'s stat rule of `ranges` for a player of the class number `class`: 0x0E f3
+/// `{0: {0: "\"minigame\"", 1: {0: class}}}`, by which the client bends its own stats, the walking
+/// speed among them (seen in coin games and PvP matches). A new world's entity carries none.
+pub fn stat_rule(own: u64, ranges: i64, class: i64) -> Result<RawMessage, BuildError> {
+    let rule = if ranges == PVP_RANGES {
+        "\"pvp\""
+    } else {
+        "\"minigame\""
+    };
+    let of_class = match class {
+        0 => Obj::new(),
+        _ => Obj::new().with(0, Val::Int(class)),
+    };
+    let rule = Obj::new().with(0, Val::Str(rule.to_owned()));
+    let mut delta = Delta::new(STATS_WIRE)?;
+    delta.insert_entry(3, 0, Val::Obj(rule.with(1, Val::Obj(of_class))))?;
+    let mut run = UpdateBuilder::new();
+    run.push_delta(&delta);
+    Ok(entity_update(own, &[run.bytes()]))
+}
+
 /// The minigame's stat ranges, `SetStatRescaler`'s 2 (a coin game;
 /// `FUN_14072f450`: `minigame`).
 pub const MINIGAME_RANGES: i64 = 2;
@@ -523,6 +545,23 @@ pub const PVP_RANGES: i64 = 1;
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// The rules captured in a coin game and in PvP matches.
+    #[test]
+    fn stat_rules_match_the_captures() {
+        let hex = |ranges, class| {
+            let update = stat_rule(70, ranges, class).unwrap();
+            let run = update.field(1).and_then(|field| field.value.as_bytes());
+            let run = run.unwrap().iter();
+            run.map(|b| format!("{b:02x}")).collect::<String>()
+        };
+        let captured = "ce03ae0102080a226d696e6967616d6522ae01000c1e1e081e";
+        assert!(hex(MINIGAME_RANGES, 6).ends_with(captured), "{}", hex(2, 6));
+        let captured = "ce03ae010208052270767022ae0100221e1e081e";
+        assert!(hex(PVP_RANGES, 17).ends_with(captured), "{}", hex(1, 17));
+        let captured = "ce03ae010208052270767022ae011e1e081e";
+        assert!(hex(PVP_RANGES, 0).ends_with(captured), "{}", hex(1, 0));
+    }
 
     /// The services and changes build against the schema, and the lobby line's parameters are
     /// the captured form: `00 10` (8), `0c` and a double, `02 02` (true).

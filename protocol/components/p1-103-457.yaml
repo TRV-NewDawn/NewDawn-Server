@@ -9946,10 +9946,14 @@ classes:
       - - {num: 0, type: "float", flags: 0x103, default: -1.0}
         - {num: 1, type: "double", flags: 0x103, default: 0.0}
         - {num: 2, type: "uint", flags: 0x103, default: 0}
+  # The meanings and f1's class hand-written, from captured coin games and PvP matches.
   "class_140872540":
     sections:
-      - - {num: 0, type: "string", flags: 0x0}
-        - {num: 1, type: "object", flags: 0x0}
+      - - {num: 0, type: "string", flags: 0x0, meaning: "the rule, in quotes (seen: \"minigame\", \"pvp\"): the client bends its stats by that rule's stat ranges"}
+        - {num: 1, type: "object", flags: 0x0, class: "StatRuleClass"}
+  "StatRuleClass":
+    sections:
+      - - {num: 0, type: "enum", flags: 0x0, default: 0, meaning: "the player's class"}
   "class_1409338d0":
     sections:
       - - {num: 0, type: "string", flags: 0x0}

@@ -590,6 +590,7 @@ impl WorldHost {
             protocol::no_ride_update(entity, barred),
             protocol::teleport_to(entity, spawn),
         ];
+        own.extend(self.stat_rule(session, wire::PVP_RANGES));
         own.extend(wire::in_match(entity, true).ok());
         if state == State::Lobby {
             own.push(wire::waiting(entity, short, starts_clock));

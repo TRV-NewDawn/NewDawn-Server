@@ -343,6 +343,7 @@ impl WorldHost {
             wire::minigame_stats(entity),
             protocol::no_ride_update(entity, barred),
         ];
+        own.extend(self.stat_rule(session, wire::MINIGAME_RANGES));
         match wire::slot_locks(entity, &data.locked_slots) {
             Ok(locks) => own.push(locks),
             Err(error) => error!(%error, "a coin game's slot locks could not be built"),
@@ -362,6 +363,15 @@ impl WorldHost {
             Err(error) => error!(%error, "a coin game's row could not be built"),
         }
         debug!(session = %session, world = %world, "a player is in a coin game");
+    }
+
+    /// The stat rule of `ranges` on `session`'s player's own entity ([`wire::stat_rule`]).
+    pub(super) fn stat_rule(&self, session: SessionId, ranges: i64) -> Option<RawMessage> {
+        let own = self.members.get(&session)?.entity.0;
+        let class = self.classes.wire(self.active_class(session)?)?;
+        wire::stat_rule(own, ranges, class)
+            .inspect_err(|error| error!(%error, "a match's stat rule could not be built"))
+            .ok()
     }
 
     /// `session`'s player leaves its coin game: its row stays, out of the game (seen f3
