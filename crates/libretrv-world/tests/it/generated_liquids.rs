@@ -145,16 +145,28 @@ fn generated_spill_survives_edits() {
     let mut t = generated();
     let Settled { world, flowed, .. } = settled(&mut t);
     let shown = |t: &Harness, pos| t.instance(world).cell_at(pos, false).unwrap();
+    let mut now = Instant::now();
+    let mut run_dry = |t: &mut Harness| {
+        while t.instance(world).flow_counts().queued > 0 {
+            now += TICK;
+            t.registry.tick(now);
+        }
+    };
+    // The columns beside it flow on after the send, and reach the cells at its edge.
+    run_dry(&mut t);
+    let flowed: Vec<(BlockPos, Cell)> = (flowed.iter())
+        .map(|&(pos, ..)| (pos, shown(&t, pos)))
+        .collect();
     let around = |pos: BlockPos| {
         let sides = [(1, 0, 0), (-1, 0, 0), (0, 0, 1), (0, 0, -1), (0, 1, 0)];
         sides.map(|(dx, dy, dz)| BlockPos::new(pos.x + dx, pos.y + dy, pos.z + dz))
     };
     let open = (flowed.iter())
-        .flat_map(|&(pos, ..)| around(pos))
+        .flat_map(|&(pos, _)| around(pos))
         // A block under a flowed cell would let that cell rest, still.
         .find(|&pos| {
             let above = BlockPos::new(pos.x, pos.y + 1, pos.z);
-            shown(&t, pos).kind == 0 && !flowed.iter().any(|&(at, ..)| at == above)
+            shown(&t, pos).kind == 0 && !flowed.iter().any(|&(at, _)| at == above)
         })
         .expect("an open cell beside the spill or over it, not under it");
     t.edit(1, open, RED).unwrap();
@@ -162,15 +174,8 @@ fn generated_spill_survives_edits() {
         t.instance(world).flow_counts().queued > 0,
         "the change woke the spill"
     );
-    let mut now = Instant::now();
-    loop {
-        now += TICK;
-        t.registry.tick(now);
-        if t.instance(world).flow_counts().queued == 0 {
-            break;
-        }
-    }
-    for &(pos, _, was) in &flowed {
+    run_dry(&mut t);
+    for &(pos, was) in &flowed {
         assert_eq!(shown(&t, pos), was, "{pos:?} stays");
     }
 }
