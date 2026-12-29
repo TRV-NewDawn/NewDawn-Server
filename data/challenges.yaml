@@ -2,6 +2,12 @@
 period_s: 3600
 starts_s: 0
 lasts_s: 1200
+# Each Trove day (11:00 UTC) shuffles a bag and deals its 24 runs from it: each dungeon challenge twice, 14 coin
+# games, 7 Rampages. 3,208 runs noted 2026-06 to 12, 88 days whole: no biome over twice a day, 2 to 7 Rampages; the
+# bag's size is the likeliest of those tried. Which 14 of the coin games is not known: any, none twice.
+daily: {each_dungeon: 2, games: 14, rampages: 7}
+# A Friday has no Rampage on the hour but one at a half hour in each four hours (99 noted on 19 Fridays).
+friday: {every_s: 14400, starts_s: 1800}
 # Who takes part: TRV mastery 10 and up (FUN_140638860; wiki patch 12/1/15).
 min_mastery: 10
 # What one dungeon cleared gives, by zone level, 0 Novice to 15 Uber 12 (the client's table DAT_14110d620;
@@ -21,6 +27,6 @@ bonus_factor: 3
 rampages:
   rampage_luminopolis: {zone: luminopolis, bosses: [rampage_kikaiju, rampage_cassandra, rampage_trojan]}
 # The rotation is every quest challenge of the table whose biome paths name a trvd biome, in the table's order
-# (the table's biome lists; all ten of the 103-457 install's, neon_quest with Neon City's own ground).
-off: []
+# (the table's biome lists), less those that never came in the 1,298 dungeon runs noted.
+off: [dragon_quest, dino_quest, giantlands_quest]
 tiers: {}

@@ -13,6 +13,12 @@ use tracing::{info, warn};
 
 const CHALLENGES_YAML: &str = include_str!("../../../../../data/challenges.yaml");
 
+const DAY_S: u32 = 86_400;
+const DAY_MS: i64 = 86_400_000;
+
+/// When a Trove day starts, 11:00 UTC, ms.
+const DAY_STARTS_MS: i64 = 11 * 3_600_000;
+
 /// The zone levels the points table covers, 0 Novice to 15 Uber 12.
 const LEVELS: usize = 16;
 
@@ -26,6 +32,10 @@ pub struct ChallengesData {
     pub starts_s: u32,
     /// Seconds a run lasts.
     pub lasts_s: u32,
+    /// What a day's runs are dealt from.
+    pub daily: Daily,
+    /// Trove Friday's Rampages, between its other runs.
+    pub friday: Friday,
     /// The TRV mastery level a player takes part from.
     pub min_mastery: u32,
     /// What one dungeon cleared gives, by zone level.
@@ -44,6 +54,26 @@ pub struct ChallengesData {
     pub off: Vec<String>,
     /// The keys kept to worlds of these zone levels, from and to.
     pub tiers: BTreeMap<String, [u8; 2]>,
+}
+
+/// The bag each Trove day shuffles and deals its runs from (`daily`).
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Daily {
+    /// How often each dungeon challenge is in it.
+    pub each_dungeon: usize,
+    /// How many coin games are in it.
+    pub games: usize,
+    /// How many Rampages are in it; none on a Friday.
+    pub rampages: usize,
+}
+
+/// Friday's Rampages (`friday`): one each `every_s`, `starts_s` past one of its periods.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Friday {
+    pub every_s: u32,
+    pub starts_s: u32,
 }
 
 /// A Rampage of data/challenges.yaml.
@@ -74,6 +104,14 @@ impl ChallengesData {
             Some("a run must last from 1 s to its period".to_owned())
         } else if data.starts_s >= data.period_s {
             Some("a run must start within its period".to_owned())
+        } else if DAY_S % data.period_s != 0 {
+            Some("the period must divide a day".to_owned())
+        } else if data.friday.every_s == 0
+            || DAY_S % data.friday.every_s != 0
+            || data.friday.every_s % data.period_s != 0
+            || data.friday.starts_s >= data.period_s
+        {
+            Some("friday: every_s of whole periods in a day, a start within a period".to_owned())
         } else if data.points.len() != LEVELS {
             Some(format!(
                 "points holds {} levels, not {LEVELS}",
@@ -114,6 +152,29 @@ enum Kind {
     Game,
     /// Bosses killed as they come.
     Rampage(Rampage),
+}
+
+/// A [`Kind`] without what it holds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum KindOf {
+    Dungeons,
+    Game,
+    Rampage,
+}
+
+impl Kind {
+    fn of(&self) -> KindOf {
+        match self {
+            Self::Dungeons => KindOf::Dungeons,
+            Self::Game => KindOf::Game,
+            Self::Rampage(_) => KindOf::Rampage,
+        }
+    }
+}
+
+/// Whether the Trove day `day` since 1970 is a Friday.
+fn is_friday(day: i64) -> bool {
+    (day + 3).rem_euclid(7) == 4
 }
 
 impl Rotating {
@@ -299,35 +360,94 @@ impl Schedule {
         }
     }
 
-    /// The run on at `now_ms` in a world of zone level `tier`, `None` for the hub. It is the
-    /// period's key among those that fit the tier, drawn by the period's number: its kind first,
-    /// each as likely (seen: 6 coin games, 5 dungeon challenges and 4 Rampages in 15 hours, one
-    /// for every world), then one of the kind. A key with a
-    /// `tiers` row fits only in its tiers, never the hub. `None` between runs and when no key fits.
+    /// The run on at `now_ms` in a world of zone level `tier`, `None` for the hub. Each Trove day
+    /// shuffles its bag (data/challenges.yaml `daily`) and deals it a period each, the same for
+    /// every world; a Friday's holds no Rampage, which come between its runs instead (`friday`).
+    /// A key with a `tiers` row fits only in its tiers, never the hub: elsewhere another of its
+    /// kind runs, else any that fits. `None` between runs and when no key fits.
     #[must_use]
     pub fn run_at(&self, now_ms: i64, tier: Option<ZoneLevel>) -> Option<Run> {
-        let (number, starts_ms) = self.period_at(now_ms);
-        if now_ms - starts_ms >= self.lasts_ms() {
-            return None;
-        }
-        let mut kinds: [Vec<&Rotating>; 3] = Default::default();
-        for rotating in self.rotation.iter().filter(|r| r.fits(tier)) {
-            kinds[match rotating.kind {
-                Kind::Dungeons => 0,
-                Kind::Game => 1,
-                Kind::Rampage(_) => 2,
-            }]
-            .push(rotating);
-        }
-        let kinds: Vec<_> = kinds.iter().filter(|kind| !kind.is_empty()).collect();
-        let of_kind = splitmix64(number.cast_unsigned());
-        let kind = kinds.get(pick(of_kind, kinds.len())?)?;
-        let rotating = kind.get(pick(splitmix64(of_kind), kind.len())?)?;
+        let lasts = self.lasts_ms();
+        let hourly = self.period_at(now_ms);
+        let (dealt, starts_ms) = if now_ms - hourly < lasts {
+            (self.dealt(hourly)?, hourly)
+        } else {
+            let mut friday = self.friday_near(now_ms);
+            let on = friday.find(|&start| (start..start + lasts).contains(&now_ms))?;
+            let rampages = self.of_kind(KindOf::Rampage);
+            let drawn = splitmix64(on.cast_unsigned());
+            (*rampages.get(pick(drawn, rampages.len())?)?, on)
+        };
+        let rotating = if dealt.fits(tier) {
+            dealt
+        } else {
+            let fitting: Vec<_> = self.rotation.iter().filter(|r| r.fits(tier)).collect();
+            let alike: Vec<_> = (fitting.iter().copied())
+                .filter(|r| r.kind.of() == dealt.kind.of())
+                .collect();
+            let among = if alike.is_empty() { fitting } else { alike };
+            let drawn = splitmix64(starts_ms.cast_unsigned());
+            *among.get(pick(drawn, among.len())?)?
+        };
         Some(Run {
             key: rotating.key.clone(),
             starts_ms,
-            ends_ms: starts_ms + self.lasts_ms(),
+            ends_ms: starts_ms + lasts,
         })
+    }
+
+    /// The rotation's challenges of `kind`.
+    fn of_kind(&self, kind: KindOf) -> Vec<&Rotating> {
+        (self.rotation.iter())
+            .filter(|r| r.kind.of() == kind)
+            .collect()
+    }
+
+    /// What the period starting at `starts_ms` is dealt from its day's bag, which starts again
+    /// when it is shorter than the day.
+    fn dealt(&self, starts_ms: i64) -> Option<&Rotating> {
+        let day = (starts_ms - DAY_STARTS_MS).div_euclid(DAY_MS);
+        let into = (starts_ms - DAY_STARTS_MS).rem_euclid(DAY_MS);
+        let turn = usize::try_from(into / (i64::from(self.data.period_s) * 1000)).ok()?;
+        let mut drawn = splitmix64(day.cast_unsigned());
+        let mut shuffle = |bag: &mut Vec<&Rotating>| {
+            for last in (1..bag.len()).rev() {
+                drawn = splitmix64(drawn);
+                bag.swap(last, pick(drawn, last + 1).unwrap_or(last));
+            }
+        };
+        let daily = self.data.daily;
+        let mut games = self.of_kind(KindOf::Game);
+        shuffle(&mut games);
+        let dungeons = self.of_kind(KindOf::Dungeons);
+        let count = dungeons.len() * daily.each_dungeon;
+        let mut bag: Vec<_> = dungeons.into_iter().cycle().take(count).collect();
+        bag.extend(games.into_iter().cycle().take(daily.games));
+        if !is_friday(day) || bag.is_empty() {
+            let rampages = self.of_kind(KindOf::Rampage);
+            bag.extend(rampages.into_iter().cycle().take(daily.rampages));
+        }
+        shuffle(&mut bag);
+        bag.get(turn.checked_rem(bag.len())?).copied()
+    }
+
+    /// The starts of the Friday Rampages of the days from `now_ms`'s to the next week's, in order.
+    fn friday_near(&self, now_ms: i64) -> impl Iterator<Item = i64> + use<> {
+        let friday = self.data.friday;
+        let period = i64::from(self.data.period_s) * 1000;
+        let every = i64::from(friday.every_s) * 1000;
+        let starts = i64::from(friday.starts_s) * 1000;
+        let any = self.data.daily.rampages > 0 && !self.of_kind(KindOf::Rampage).is_empty();
+        let day = (now_ms - DAY_STARTS_MS).div_euclid(DAY_MS);
+        (day..=day + 7)
+            .filter(move |&day| any && is_friday(day))
+            .flat_map(move |day| {
+                (0..DAY_MS / every).map(move |turn| {
+                    let from = day * DAY_MS + DAY_STARTS_MS + turn * every;
+                    let drawn = splitmix64(from.cast_unsigned()) % (every / period).cast_unsigned();
+                    from + drawn.cast_signed() * period + starts
+                })
+            })
     }
 
     /// The run on at `now_ms` in a world of zone level `tier` under the admin's hold `held`: its
@@ -341,12 +461,11 @@ impl Schedule {
         }
     }
 
-    /// The number of the period `now_ms` is in, and when its run starts, Unix ms.
-    fn period_at(&self, now_ms: i64) -> (i64, i64) {
+    /// When the run of the period `now_ms` is in starts, Unix ms.
+    fn period_at(&self, now_ms: i64) -> i64 {
         let period = i64::from(self.data.period_s) * 1000;
         let offset = i64::from(self.data.starts_s) * 1000;
-        let number = (now_ms - offset).div_euclid(period);
-        (number, number * period + offset)
+        (now_ms - offset).div_euclid(period) * period + offset
     }
 
     /// How long a scheduled run lasts, ms.
@@ -358,14 +477,19 @@ impl Schedule {
     /// When the scheduled run on at `now_ms` ends, `None` between runs.
     #[must_use]
     pub fn window_ends(&self, now_ms: i64) -> Option<i64> {
-        let ends = self.period_at(now_ms).1 + self.lasts_ms();
-        (now_ms < ends).then_some(ends)
+        let lasts = self.lasts_ms();
+        let on = std::iter::once(self.period_at(now_ms)).chain(self.friday_near(now_ms));
+        on.map(|start| (start, start + lasts))
+            .find(|&(start, end)| (start..end).contains(&now_ms))
+            .map(|(_, end)| end)
     }
 
     /// The next scheduled start after `now_ms`, Unix ms.
     #[must_use]
     pub fn next_start(&self, now_ms: i64) -> i64 {
-        self.period_at(now_ms).1 + i64::from(self.data.period_s) * 1000
+        let next = self.period_at(now_ms) + i64::from(self.data.period_s) * 1000;
+        let friday = self.friday_near(now_ms).find(|&start| start > now_ms);
+        friday.map_or(next, |start| start.min(next))
     }
 
     /// What one dungeon cleared gives in a world of zone level `tier`.
@@ -480,6 +604,9 @@ mod tests {
         Some(Install::open(root).expect("the install opens"))
     }
 
+    /// The data's own `off` and `tiers`.
+    const OFF: &str = "off: [dragon_quest, dino_quest, giantlands_quest]\ntiers: {}\n";
+
     fn quest(key: &str, paths: &[&str]) -> Challenge {
         let levels = (1..=3)
             .map(|level| ChallengeLevel {
@@ -509,7 +636,7 @@ mod tests {
     }
 
     fn schedule(extra: &str, table: Vec<Challenge>) -> Schedule {
-        let text = CHALLENGES_YAML.replace("off: []\ntiers: {}\n", extra);
+        let text = CHALLENGES_YAML.replace(OFF, extra);
         let data = ChallengesData::parse(&text).expect("the data reads");
         let challenges = Challenges {
             list: table,
@@ -568,37 +695,75 @@ mod tests {
         }
     }
 
+    /// The day's bag as recorded over 88 days: of 14 dungeon runs (7 biomes twice), 14 coin games
+    /// and 7 Rampages 24 are dealt; a Friday's six Rampages come at a half hour, one each 4 hours.
     #[test]
-    fn each_kind_is_as_likely() {
-        let rampage = || {
-            Kind::Rampage(Rampage {
-                bosses: Vec::new(),
-                zone: String::new(),
-            })
-        };
+    fn day_is_dealt_from_its_bag() {
+        let rampage = Kind::Rampage(Rampage {
+            bosses: Vec::new(),
+            zone: String::new(),
+        });
         let of = |kind: Kind, count: usize| {
             (0..count).map(move |n| Rotating {
-                key: format!("{kind:?}{n}"),
+                key: format!("{:?}{n}", kind.of()),
                 biomes: Vec::new(),
                 tiers: None,
                 kind: kind.clone(),
             })
         };
-        let rotation = of(Kind::Dungeons, 10).chain(of(Kind::Game, 23));
+        let rotation = of(Kind::Dungeons, 7).chain(of(Kind::Game, 23));
         let mixed = Schedule {
-            rotation: rotation.chain(of(rampage(), 1)).collect(),
+            rotation: rotation.chain(of(rampage, 1)).collect(),
             ..Schedule::empty()
         };
-        let drawn = (0..3_000).filter_map(|hour| mixed.run_at(at(0, 0) + hour * 3_600_000, None));
-        let keys: Vec<String> = drawn.map(|run| run.key).collect();
-        for kind in ["Dungeons", "Game", "Rampage"] {
-            let count = keys.iter().filter(|key| key.starts_with(kind)).count();
-            assert!((850..1_150).contains(&count), "{kind}: {count} of 3000");
+        let (hour, half) = (3_600_000, 1_800_000);
+        let mut rampages = 0;
+        // Mondays first, from 11:00 UTC.
+        for day in 0..350 {
+            let start = at(11, 0) + day * DAY_MS;
+            let runs = |from: i64| -> Vec<Option<Run>> {
+                (0..24)
+                    .map(|turn| mixed.run_at(start + from + turn * hour, None))
+                    .collect()
+            };
+            let mut counts = std::collections::BTreeMap::new();
+            for run in runs(0) {
+                *counts
+                    .entry(run.expect("a run on the hour").key)
+                    .or_insert(0) += 1;
+            }
+            let count = |kind: &str| -> i32 {
+                let of = counts.iter().filter(|(key, _)| key.starts_with(kind));
+                of.map(|(_, count)| count).sum()
+            };
+            let dungeons = counts.iter().filter(|(key, _)| key.starts_with("Dungeons"));
+            assert!(dungeons.into_iter().all(|(_, &count)| count <= 2));
+            let games = counts.iter().filter(|(key, _)| key.starts_with("Game"));
+            assert!(games.into_iter().all(|(_, &count)| count == 1));
+            let halves = runs(half);
+            if day % 7 == 4 {
+                assert_eq!(count("Rampage"), 0);
+                assert!(count("Dungeons") >= 10 && count("Game") >= 10);
+                for four in halves.chunks(4) {
+                    let on: Vec<_> = four.iter().flatten().collect();
+                    assert_eq!(on.len(), 1);
+                    assert!(on[0].key.starts_with("Rampage"));
+                    assert_eq!(on[0].ends_ms - on[0].starts_ms, 1_200_000);
+                    assert_eq!(mixed.window_ends(on[0].starts_ms), Some(on[0].ends_ms));
+                    assert_eq!(mixed.next_start(on[0].starts_ms - 1), on[0].starts_ms);
+                }
+            } else {
+                assert!(halves.iter().all(Option::is_none));
+                assert!(count("Rampage") <= 7);
+                rampages += count("Rampage");
+            }
         }
+        // 24 of 35 hold 4.8 of its 7.
+        assert!((1_380..1_500).contains(&rampages), "{rampages} in 300 days");
     }
 
     #[test]
-    fn rotation_has_ten_dungeons() {
+    fn rotation_has_seven_dungeons() {
         let Some(install) = install() else { return };
         let challenges = Challenges::load(&install).expect("the table reads");
         let claims = Claims::load(&install).expect("the claims read");
@@ -617,10 +782,7 @@ mod tests {
             "frontier_quest",
             "tundra_quest",
             "candy_quest",
-            "dragon_quest",
             "neon_quest",
-            "dino_quest",
-            "giantlands_quest",
         ];
         let mut sorted = keys.clone();
         sorted.sort_unstable();
