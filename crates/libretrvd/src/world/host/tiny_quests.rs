@@ -37,6 +37,8 @@ const ACTIVE: i64 = 0;
 const COMPLETED: i64 = 1;
 
 const NOTIFY_START_QUEST: &str = "NotifyStartQuest";
+/// The answer to a start: what the client asked, as it told it.
+const START_QUEST: &str = "StartQuest";
 const CONSUME_REQUIRED_ITEMS: &str = "ConsumeRequiredItems";
 const CONSUME_QUEST_OFFER: &str = "ConsumeQuestOffer";
 const REMOVE_ELIGIBILITY_FROM: &str = "RemoveElegibilityFrom";
@@ -105,6 +107,7 @@ enum Asked {
         items: Vec<String>,
         /// Whether tokens end it at once.
         at_once: bool,
+        told: Vec<Param>,
     },
     Refuse,
 }
@@ -154,6 +157,7 @@ fn start_of(params: &[Param]) -> Option<Asked> {
         allies: texts(allies)?,
         items: texts(items)?,
         at_once: paid(rest.get(counts.len() + 3)).is_some(),
+        told: params.to_vec(),
     })
 }
 
@@ -234,6 +238,7 @@ fn answer(
             allies,
             items,
             at_once,
+            told,
         } => {
             let begun = quest == machine.quest
                 && begin(
@@ -242,7 +247,7 @@ fn answer(
                     session,
                     (&machine, &rules),
                     (allies, items, at_once),
-                    now,
+                    (&told, now),
                 );
             if !begun {
                 debug!(session = %session, quest, "a tiny quest's start refused");
@@ -276,7 +281,7 @@ fn begin(
     session: SessionId,
     (machine, rules): (&libretrv_world::tiny_quests::TinyMachine, &TinyQuests),
     (allies, items, at_once): (Vec<String>, Vec<String>, bool),
-    now: Instant,
+    (told, now): (&[Param], Instant),
 ) -> bool {
     let Some(quest) = rules.quests.get(&machine.quest) else {
         return false;
@@ -346,7 +351,9 @@ fn begin(
         special: outcome.special,
         experience: outcome.experience,
     });
-    if !trade(world, store, session, Some(book), (&take, &[])) {
+    let entity = world.members.get(&session).map(|own| own.entity.0);
+    let begun = entity.map(|id| net_event_message(id, START_QUEST, told, TINY_COMPONENT));
+    if !trade_after(world, store, session, begun, Some(book), (&take, &[])) {
         return false;
     }
     if at_once {
@@ -447,6 +454,18 @@ fn trade(
     book: Option<Book>,
     items: (&[Material], &[ItemStack]),
 ) -> bool {
+    trade_after(world, store, session, None, book, items)
+}
+
+/// [`trade`], with `first` told ahead of the list once it is done.
+fn trade_after(
+    world: &mut WorldHost,
+    store: &mut Store,
+    session: SessionId,
+    first: Option<RawMessage>,
+    book: Option<Book>,
+    items: (&[Material], &[ItemStack]),
+) -> bool {
     let Some(account) = world.members.get(&session).map(|member| member.account) else {
         return false;
     };
@@ -472,7 +491,7 @@ fn trade(
             return false;
         }
     };
-    let mut frame = Vec::new();
+    let mut frame: Vec<RawMessage> = first.into_iter().collect();
     if let Some(book) = book {
         if let Some(kept) = world.tiny_quests.held.get_mut(&session) {
             kept.book = book;
