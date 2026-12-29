@@ -453,7 +453,7 @@ fn station_left_keeps_skill() {
         .world_interaction(&mut f.store, SessionId(1), plant as i64, 8);
     assert!(cancelled(drain(&mut to_alice)) && cancelled(drain(&mut to_bob)));
 
-    // Three rings of no time: all made at the first tick, each +1 to profession 1.
+    // Three rings of no time: one made every 40 ms, each +1 to profession 1.
     let start = Instant::now();
     f.host.begin_craft(
         &mut f.store,
@@ -463,20 +463,17 @@ fn station_left_keeps_skill() {
         station as i64,
         start,
     );
-    f.host.think(&mut f.store, start);
-    let own = drain_frames(&mut to_alice);
-    assert_eq!(own.len(), 1, "the start and the end, in one frame");
-    let skills = Val::List([0, 3, 0, 0, 0, 0, 0].map(Val::Int).to_vec());
-    assert_eq!(
-        crafting_fields(own[0].last().unwrap()),
-        [
-            (6, Val::Bool(false)),
-            (7, Val::Int(-1)),
-            (8, Val::Int(3)),
-            (11, all_time(0, 1, 3, Some("recipe_zq_ring"))),
-            (13, skills.clone()),
-        ]
-    );
+    let skills = |n| Val::List([0, n, 0, 0, 0, 0, 0].map(Val::Int).to_vec());
+    for made in 1..=3 {
+        let at = start + Duration::from_millis(40) * (made - 1);
+        f.host.think(&mut f.store, at);
+        let own = drain(&mut to_alice);
+        let told = crafting_fields(own.last().unwrap());
+        let made = made as i32;
+        assert!(told.contains(&(8, Val::Int(made))), "{told:?}");
+        assert!(told.contains(&(13, skills(made))), "{told:?}");
+        assert_eq!(told.contains(&(7, Val::Int(-1))), made == 3, "{told:?}");
+    }
     let alice = f.host.members[&SessionId(1)].account;
     f.host.leave(&mut f.store, SessionId(1));
     f.join(3, alice, 43);
@@ -487,7 +484,7 @@ fn station_left_keeps_skill() {
     };
     let blob = f.host.entry.players().own(&profile, &ids, 7).unwrap();
     let entity = libretrv_entity::EntityView::parse(&blob).unwrap();
-    assert_eq!(entity.component(0x7a).unwrap().get(0, 13), Some(skills));
+    assert_eq!(entity.component(0x7a).unwrap().get(0, 13), Some(skills(3)));
 }
 
 /// A forge's interaction is left to its window, and a Ring Polisher's is cancelled.
