@@ -54,4 +54,5 @@ five_star:  # the claims a five-star dungeon's run pays its players (world/host/
     src: "prefabs/claim/dungeon and their tooltips: $gl_5star_default_description 'Sundered Uplands 5-Star Dungeon
       Completion Reward', $giantlands_5star_sundercharge_crystal_tooltip_pNN 'Sundered Uplands 5-Star Boss (Wave W)',
       the waves the primes 2 to 113 ('Deep Fallow' from 73). Left: Geode's bronze, silver and gold completion claims,
-      whose rule is unknown (capture: a Geode 5-star run)"
+      as trvd serves no Geode Topside: in the captures the first completion gives all three, the second bronze and
+      silver, each later one bronze"

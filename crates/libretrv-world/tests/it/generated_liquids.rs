@@ -151,8 +151,12 @@ fn generated_spill_survives_edits() {
     };
     let open = (flowed.iter())
         .flat_map(|&(pos, ..)| around(pos))
-        .find(|&pos| shown(&t, pos).kind == 0)
-        .expect("an open cell beside the spill or over it");
+        // A block under a flowed cell would let that cell rest, still.
+        .find(|&pos| {
+            let above = BlockPos::new(pos.x, pos.y + 1, pos.z);
+            shown(&t, pos).kind == 0 && !flowed.iter().any(|&(at, ..)| at == above)
+        })
+        .expect("an open cell beside the spill or over it, not under it");
     t.edit(1, open, RED).unwrap();
     assert!(
         t.instance(world).flow_counts().queued > 0,
