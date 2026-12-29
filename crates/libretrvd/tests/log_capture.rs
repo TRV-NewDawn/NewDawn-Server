@@ -567,7 +567,8 @@ async fn secrets_never_leak() {
         expect_system_line(&mut as_conn).await;
     }
     world.expect(wire::WorldSpawnEntity::TYPE_ID).await;
-    world.expect(wire::WorldEntityUpdate::TYPE_ID).await;
+    // It may act before its first update is out.
+    while world.next().await.type_id != wire::WorldEntityUpdate::TYPE_ID {}
 
     // A refused login of an unknown account with the same markers, a replayed token, and an
     // oversized login frame that carries the marker ticket.
