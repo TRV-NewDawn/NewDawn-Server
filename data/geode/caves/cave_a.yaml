@@ -115,7 +115,8 @@ tiers:
   - {plants: {daydrop: 5, dreamdew: 1, moonlitmoss: 3, acrobatbark: 2}, ore: {gleamstone: 34, moonstone: 25, buildersbox: 0.5}, src: "seen A T2"}
   - {plants: {daydrop: 4, dreamdew: 1, moonlitmoss: 4, acrobatbark: 2},
      ore: {gleamstone: 22, moonstone: 15, quirkstone: 11, builderite: 13.5, buildersbox: 0.1, builderschest: 0.4}, src: "seen A T3"}
-  - {plants: {moonlitmoss: 5, acrobatbark: 3, wallflowers: 5, queentrumpets: 1}, ore: {builderite: 62, builderschest: 0.7}, src: "seen A T4 (3 rooms)"}
+  - {plants: {moonlitmoss: 5, acrobatbark: 3, wallflowers: 5, queentrumpets: 1}, ore: {builderite: 44, quirkstone: 18, builderschest: 0.7},
+     src: "seen A T4 (3 rooms, 62 of builderite); a players' sheet: quirkstone too, as B's and C's second ore; the share chosen here, T5's"}
   - {plants: {wallflowers: 5, queentrumpets: 1}, ore: {builderite: 30, quirkstone: 12, ancientgears: 10, lunarium: 16, bard: 2, builderschest: 0.7, buildersvault: 0.3},
      src: "inferred A T5 kinds, and Bardium by its text (found rarely in Tier 5); the counts chosen here"}
 fixed: {layer: biome/gen/geode_cave_a_fixed, src: "unknown: named in WORLD_DATA; content server-only; not built"}
