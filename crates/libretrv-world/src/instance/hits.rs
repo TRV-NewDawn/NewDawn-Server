@@ -1418,8 +1418,9 @@ impl Sim {
         let dealer = &struck.hit.dealer;
         let mobs = self.ents.brain.contains_key(&dealer.root);
         let saveless = mobs && struck.hit.damage.passes_shields;
-        let by_player = self.players.values().any(|p| p.entity == dealer.root);
-        let spared = !saveless && !by_player;
+        let on = self.content.battle_block_on.load(Ordering::Relaxed);
+        // The look through the players only where it matters.
+        let spared = on && !saveless && !self.players.values().any(|p| p.entity == dealer.root);
         let blow = (amount, saveless, spared, struck.moved);
         let Some((before, after, wounded)) = self.wound(session, blow, struck.now) else {
             return true;
