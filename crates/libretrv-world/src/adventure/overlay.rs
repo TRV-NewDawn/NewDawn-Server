@@ -316,7 +316,12 @@ mod tests {
         assert!(instance.flow_counts().dropped > 0, "the queue at its cap");
 
         let sent: Vec<[i32; 2]> = (0..9).map(|b| [x, z + 64 * b]).collect();
+        let waited = instance.flow.waiting_cells();
         instance.settle_loaded(&sent);
+        // The others wait as they did, each once, beside the looks the settles left.
+        let waits = instance.flow.waiting_cells();
+        assert_eq!(waits.len(), instance.flow_counts().queued);
+        assert!(waited.iter().all(|cell| waits.contains(cell)));
         let mut now = Instant::now();
         for _ in 0..20 {
             now += Duration::from_millis(50);

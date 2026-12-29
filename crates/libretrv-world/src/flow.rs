@@ -523,6 +523,13 @@ impl Flow {
         self.queued.is_empty() && self.woken.is_empty()
     }
 
+    /// The cells waiting for a look, each as often as it waits.
+    #[cfg(test)]
+    pub(crate) fn waiting_cells(&self) -> Vec<BlockPos> {
+        let queued = self.queue.keys().map(|&(_, pos)| pos);
+        queued.chain(self.woken.iter().map(|w| w.0)).collect()
+    }
+
     /// A new disturbance.
     pub(crate) fn origin(&mut self) -> Origin {
         self.last_origin += 1;
@@ -1017,15 +1024,13 @@ impl Instance {
         most: usize,
     ) -> (Vec<BlockPos>, usize) {
         let flow = &mut self.flow;
-        let (before, pending) = if origin.loaded() {
-            flow.queued.clear();
+        let before = origin.loaded().then(|| {
             (
                 std::mem::take(&mut flow.queue),
                 std::mem::take(&mut flow.woken),
+                std::mem::take(&mut flow.queued),
             )
-        } else {
-            Default::default()
-        };
+        });
         self.wake_liquids(cells, origin);
         let data = Arc::clone(&self.content().data);
         let liquids = data.liquids();
@@ -1049,19 +1054,34 @@ impl Instance {
                 break;
             }
         }
-        // Back to their ticks, but those cells the run left a look of its own for.
-        let flow = &mut self.flow;
-        for ((due, pos), origin) in before {
-            if flow.queued.insert(pos) {
-                flow.queue.insert((due, pos), origin);
-            }
-        }
-        for (pos, origin, liquid) in pending {
-            if flow.queued.insert(pos) {
-                flow.woken.push((pos, origin, liquid));
-            }
+        if let Some((queue, woken, queued)) = before {
+            self.await_ticks(queue, woken, queued);
         }
         (changed, looks)
+    }
+
+    /// Puts the cells that waited before a run to rest (`queue`, `woken` and both in `queued`) back
+    /// to their ticks, but those the run left a look of its own for. What it left goes in among
+    /// them, as they are many (up to the budget's `queue_most`) and it leaves few, mostly none: a
+    /// world that streams new land runs this for each map column.
+    fn await_ticks(
+        &mut self,
+        queue: BTreeMap<(Instant, BlockPos), Origin>,
+        woken: Vec<(BlockPos, Origin, LiquidId)>,
+        queued: HashSet<BlockPos>,
+    ) {
+        let flow = &mut self.flow;
+        let left = std::mem::replace(&mut flow.queue, queue);
+        (flow.woken, flow.queued) = (woken, queued);
+        let again: HashSet<BlockPos> = (left.keys().map(|&(_, pos)| pos))
+            .filter(|pos| flow.queued.contains(pos))
+            .collect();
+        if !again.is_empty() {
+            flow.queue.retain(|(_, pos), _| !again.contains(pos));
+            flow.woken.retain(|(pos, ..)| !again.contains(pos));
+        }
+        flow.queued.extend(left.keys().map(|&(_, pos)| pos));
+        flow.queue.extend(left);
     }
 
     /// The liquid state and touches of each player present whose feet cell or the cell below it is
