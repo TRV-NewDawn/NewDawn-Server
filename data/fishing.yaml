@@ -43,7 +43,7 @@ rares:     # the open liquid's rare (wiki Fish): the first row of the liquid who
     - {at: [dino], fish: [lava/rare_zebrafish]}
     - {fish: [lava/rare_ancient]}
   chocolate:
-    - {rod: turtlerarefish, at: [tundra], to: 100, fish: [enchanted/rare_chocolate_turtle]}
+    - {rod: turtlerarefish, at: [tundra], to: 20, fish: [enchanted/rare_chocolate_turtle]}
     - {from: 200, fish: [chocolate/rare_cottoncandy_blue, chocolate/rare_cottoncandy_pink]}
     - {to: 20, fish: [chocolate/rare_gobstopper]}
     - {at: [candy], fish: [chocolate/rare_chocodile]}
