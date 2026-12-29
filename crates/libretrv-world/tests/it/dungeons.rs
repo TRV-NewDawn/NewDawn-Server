@@ -212,7 +212,7 @@ fn private_kits_assemble_in_worlds() {
 
 /// A starting zone takes its outpost's pad, as the official worlds' starting zones name theirs.
 /// That is the Highlands' at Novice, the Cursed Vale's at Elite, Neon City's at Uber 3 and the
-/// Sundered Uplands' from Uber 7. trvd's own recipes' starting zones take their tier's.
+/// Sundered Uplands' from Uber 7, but for Uber 12's own. trvd's own recipes' starting zones take their tier's.
 #[test]
 fn starting_zone_takes_outpost_pad() {
     use libretrv_world::worlds::ZoneLevel;
@@ -225,7 +225,8 @@ fn starting_zone_takes_outpost_pad() {
     assert_eq!(pad(0), "shrine/highlands/spawn_pad_01");
     assert_eq!(pad(2), "shrine/death/spawn_pad_01");
     assert_eq!(pad(6), "shrine/neoncity/spawn_pad_01");
-    assert_eq!(pad(15), "shrine/giantlands/spawn_pad_01");
+    assert_eq!(pad(14), "shrine/giantlands/spawn_pad_01");
+    assert_eq!(pad(15), "shrine/maxuber/spawn_pad_01_startingzone");
 }
 
 /// The archive's spawn pads, when `TRV_DUNGEON_ARCHIVE` names its `poi` folder. Every pad

@@ -49,13 +49,13 @@ struct Settled {
     flowed: Vec<(BlockPos, Cell, Cell)>,
 }
 
-/// Uber 12's world of seed 0, whose Giantlands sea pours over lower ground some 70 blocks from
+/// Uber 11's world of seed 0, whose Giantlands sea pours over lower ground some 70 blocks from
 /// the spawn, and player 1 in it at the spawn, looking at the spill and sent every column due: its
 /// column goes among the first, while the tick still has looks to settle it with.
 fn settled(t: &mut Harness) -> Settled {
     let world = t
         .registry
-        .fixed_tier_world(&mut t.store, ZoneLevel::MAX)
+        .fixed_tier_world(&mut t.store, ZoneLevel::new(14).unwrap())
         .unwrap();
     let ground = t.instance(world).adventure_ground().unwrap();
     let [sx, sz] = ground.spawn_column();
@@ -169,7 +169,7 @@ fn generated_spill_survives_edits() {
 }
 
 /// The land worlds' fishing pools (`libretrv_world::adventure::pools`, tuning.yaml `land_pools`).
-/// Uber 12's world of seed 0, whose catalog holds a made-up `normal_mix` pool item of each liquid
+/// Uber 11's world of seed 0, whose catalog holds a made-up `normal_mix` pool item of each liquid
 /// but lava, lays pools no two within the spacing. Each stands at its liquid's surface with air
 /// over it. Its column holds the pool's cell and body there, as a cell read alone does.
 #[test]
@@ -201,7 +201,7 @@ fn fishing_pools_on_liquid_surfaces() {
     let blocks = BlockCatalog::from_palette(&palette()).unwrap();
     let blocks = blocks.with_items(&items).unwrap();
     let blocks = blocks.with_bodies(bodied, &items).unwrap();
-    let world = TierWorld::new(ZoneLevel::MAX, 0);
+    let world = TierWorld::new(ZoneLevel::new(14).unwrap(), 0);
     let ground = AdventureGround::new(world, crate::worlds::template()).unwrap();
     let ground = ground.with_pools(LandPools::of(Data::builtin(), &blocks));
     let pools = ground.pools_in([-3_072, -3_072], [3_071, 3_071]);

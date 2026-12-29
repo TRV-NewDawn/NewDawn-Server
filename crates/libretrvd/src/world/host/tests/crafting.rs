@@ -465,7 +465,7 @@ fn station_left_keeps_skill() {
     );
     let skills = |n| Val::List([0, n, 0, 0, 0, 0, 0].map(Val::Int).to_vec());
     for made in 1..=3 {
-        let at = start + Duration::from_millis(40) * (made - 1);
+        let at = start + Duration::from_millis(41) * (made - 1);
         f.host.think(&mut f.store, at);
         let own = drain(&mut to_alice);
         let told = crafting_fields(own.last().unwrap());
