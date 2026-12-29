@@ -53,6 +53,10 @@ metrics:
   GoldenSoulMined: {feed: item_gained, item: item/crafting/goldensoul, src: "Golden Soul"}
   GlUpperMined:    {feed: item_gained, item: item/crafting/ore_gl_upper, src: "inferred: Irradium Ore, the ore model gl_upper"}
   GlLowerMined:    {feed: item_gained, item: item/crafting/ore_gl_lower, src: "inferred: Emberslag Ore, the ore model gl_lower"}
+  # Uber 12's ores ($Metrics_OreMaxUber1Mined 'Lichenstone Mined', 'Chunks of Runic Ore', 'Deepstone Mined').
+  OreMaxUber1Mined: {feed: item_gained, item: item/crafting/ore_lichen, src: "seen: moved with BlocksDestroyed"}
+  OreMaxUber2Mined: {feed: item_gained, item: item/crafting/ore_rune}
+  OreMaxUber3Mined: {feed: item_gained, item: item/crafting/ore_deep}
   # The Geode caves, all from the caves' events (libretrv_world::geode::CaveEvent, trvd's world host
   # `adventures`). An ore's item gathered from an ore cell (Gathered from a block of kind 27), an
   # egg found, a reliquary charged to full, a module's upgrade at the Module Forge.
@@ -68,6 +72,7 @@ metrics:
   GleamstoneMined: {feed: cave_mined, item: item/crafting/gleamstone}
   BuilderiteMined: {feed: cave_mined, item: item/crafting/builderite}
   AncientGearsMined: {feed: cave_mined, item: item/crafting/ancientgears}
+  BardiumMined: {feed: cave_mined, item: item/crafting/bardium}
   BuildersBoxMined: {feed: cave_mined, item: item/lootbox/geode/builders_box}
   BuildersChestMined: {feed: cave_mined, item: item/lootbox/geode/builders_chest}
   BuildersVaultMined: {feed: cave_mined, item: item/lootbox/geode/builders_vault}
