@@ -818,7 +818,8 @@ fn builtin_lootboxes_resolve() {
     // A gem tier tag's gems, dust and sparks each of its colour's elements.
     let rows = |tag: &str| book.tables().get(tag).map(|table| table.rows.len());
     assert_eq!(rows("lockbox_gems_generic_tier10_11_Mix"), Some(6 + 3 + 3));
-    assert_eq!(rows("lockbox_gems_opal_tier53"), Some(3));
+    // The Tier 12 boxes give no sparks.
+    assert_eq!(rows("lockbox_gems_opal_tier53"), Some(2));
     let opens = |def: &&ItemDef| def.lockbox.as_ref().is_some_and(|l| book.opens(l));
     let mut open: Vec<_> = items.items.iter().filter(opens).map(|d| &d.path).collect();
     open.sort();

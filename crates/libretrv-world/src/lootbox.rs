@@ -243,7 +243,7 @@ pub struct RingRarity {
 
 /// The gem boxes' tables, made at load from each tag `lockbox_gems_<colour>_tier<N>[_<M>_Mix]
 /// [_nodust]` of a colour it names that the file has no table of. Each is a plain gem of
-/// 0x2D2 tier N, or N or M alike, of each of the colour's elements. Without `_nodust` each
+/// 0x2D2 tier N, or N or M by `higher`, of each of the colour's elements. Without `_nodust` each
 /// element's dust is in too, `dust`'s amount for tier N, and its sparks from the colour's
 /// `sparks` tier on.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -256,10 +256,21 @@ pub struct GemTierRule {
     /// A dust row's amount by the tag's tier N, the row of the highest tier at or below it; the
     /// material default ([`Amounts`]) below every row.
     pub dust: BTreeMap<i64, u32>,
+    /// The dust of the tags seen to give another amount, by the tag after `lockbox_gems_`. They
+    /// give no sparks.
+    #[serde(default)]
+    pub tags: BTreeMap<String, u32>,
+    /// Of the gems of a `_Mix` tag, the percent of its higher tier.
+    #[serde(default = "half")]
+    pub higher: f64,
     /// Each element's dust and sparks.
     pub elements: BTreeMap<GemElement, Dusts>,
     /// The tags' colours, by the word the tags name them by.
     pub colours: BTreeMap<String, Colour>,
+}
+
+fn half() -> f64 {
+    50.0
 }
 
 /// [`GemTierRule::split`]: the weights of a gem box's gems and of its dust and sparks.
@@ -1238,7 +1249,9 @@ fn gem_tier_table(
     rule: &GemTierRule,
     tag: &str,
 ) -> Option<Table> {
-    let (colour, tiers) = tag.strip_prefix(GEM_TAGS)?.split_once("_tier")?;
+    let tag = tag.strip_prefix(GEM_TAGS)?;
+    let seen = rule.tags.get(tag);
+    let (colour, tiers) = tag.split_once("_tier")?;
     let colour = rule.colours.get(colour)?;
     let (tiers, dust) = match tiers.strip_suffix("_nodust") {
         Some(tiers) => (tiers, false),
@@ -1256,6 +1269,11 @@ fn gem_tier_table(
         for &tier in &tiers {
             // A tier of no plain gem gives the concentrated ones of it.
             let gem = |concentrated| Row {
+                p: match tiers[..] {
+                    [_, high] if tier == high => rule.higher,
+                    [_, _] => 100.0 - rule.higher,
+                    _ => 100.0,
+                },
                 gem: Some(GemRow {
                     element: Some(element),
                     empowered: false,
@@ -1271,21 +1289,23 @@ fn gem_tier_table(
         }
     }
     let item = |item: &str, n| Row {
+        p: 100.0,
         item: Some(item.to_owned()),
         n,
         ..Row::default()
     };
     let amount = rule.dust.range(..=tiers[0]).next_back();
-    let amount = amount.map(|(_, &amount)| [amount, amount]);
+    let amount = seen.or(amount.map(|(_, amount)| amount));
+    let amount = amount.map(|&amount| [amount, amount]);
     let dusts = colour.elements.iter().filter_map(|e| rule.elements.get(e));
     let mut others: Vec<Row> = Vec::new();
     if dust {
         others.extend(dusts.clone().map(|dusts| item(&dusts.dust, amount)));
     }
-    if dust && tiers[0] >= colour.sparks {
+    if dust && seen.is_none() && tiers[0] >= colour.sparks {
         others.extend(dusts.map(|dusts| item(&dusts.sparks, None)));
     }
-    // Each share by the split, each row of a share alike; the gems all of it without dust.
+    // Each share by the split, a gem's by its tier and the others alike; the gems all of it without dust.
     let gem_share = if others.is_empty() {
         100.0
     } else {
@@ -1293,8 +1313,11 @@ fn gem_tier_table(
     };
     let mut rows = Vec::new();
     for (share, part) in [(gem_share, &gems), (rule.split.dust, &others)] {
-        let p = share / part.len().max(1) as f64;
-        rows.extend(part.iter().map(|row| Row { p, ..row.clone() }));
+        let whole: f64 = part.iter().map(|row| row.p).sum();
+        rows.extend(part.iter().map(|row| Row {
+            p: share * row.p / whole,
+            ..row.clone()
+        }));
     }
     Some(Table {
         src: rule.src,
