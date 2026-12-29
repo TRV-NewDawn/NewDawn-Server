@@ -469,7 +469,7 @@ fn station_left_keeps_skill() {
         f.host.think(&mut f.store, at);
         let own = drain(&mut to_alice);
         let told = crafting_fields(own.last().unwrap());
-        let made = made as i32;
+        let made = i64::from(made);
         assert!(told.contains(&(8, Val::Int(made))), "{told:?}");
         assert!(told.contains(&(13, skills(made))), "{told:?}");
         assert_eq!(told.contains(&(7, Val::Int(-1))), made == 3, "{told:?}");
