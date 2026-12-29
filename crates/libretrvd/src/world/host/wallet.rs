@@ -320,7 +320,9 @@ impl WorldHost {
             && unlocks.is_empty()
             && bags.is_none()
             && slot_total.is_none()
-            && expanded.is_none();
+            && expanded.is_none()
+            // Battle Block bought is a mark alone (`battle_block`).
+            && marks.iter().all(|(key, _)| *key != super::battle_block::BLOCKS_KEY);
         if nothing && !gives_money && timed.is_none() {
             return Err(Refused(PurchaseRefusal::AlreadyOwn));
         }

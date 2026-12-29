@@ -193,6 +193,8 @@ pub const SET_VELOCITY: &str = "SetVelocity";
 pub(crate) const USE_ITEM_IN_SLOT: &str = "UseItemInSlot";
 /// An entity's health after a hit, `(i64)`, on the health component.
 pub const SET_HEALTH_LOCAL: &str = "SetHealthLocal";
+/// What the own class has left of its Battle Block.
+pub const SET_ARMOR_LOCAL: &str = "SetArmorLocal";
 /// An entity was hit, `(int, i64 attacker, i64 source, int)`, on the health component.
 pub const DAMAGE_RECEIVED: &str = "DamageReceived";
 /// A mob dies, `(uint 2, vec3f facing, f32 1.0, f32 4.0)`.
@@ -2004,6 +2006,7 @@ mod tests {
         // crate::protocol names more, and those the set gives a component agree with it.
         for (name, constant) in [
             (SET_HEALTH_LOCAL, crate::protocol::HEALTH_COMPONENT_ID),
+            (SET_ARMOR_LOCAL, crate::protocol::HEALTH_COMPONENT_ID),
             (DAMAGE_RECEIVED, crate::protocol::HEALTH_COMPONENT_ID),
             (ON_DAMAGE_DEALT, crate::protocol::HEALTH_COMPONENT_ID),
             (QUEUE_COMBAT_TEXT, crate::protocol::COMBAT_TEXT_COMPONENT_ID),

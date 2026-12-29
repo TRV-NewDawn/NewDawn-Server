@@ -72,6 +72,7 @@ mod badges;
 mod bag;
 mod barbershop;
 mod battle;
+mod battle_block;
 mod boards;
 mod broadcasts;
 mod calendar;
@@ -2447,6 +2448,7 @@ impl WorldHost {
             // has loaded (`WorldHost::client_loaded`). A puppet loads nothing.
             .with_loading(join.map.is_some())
             .with_progress(self.stored_progress(store, join.account))
+            .with_blocks(self.stored_blocks(store, join.account))
             .with_subclasses(self.stored_subclasses(store, join.account));
         let mastery = self.stored_mastery(store, join.account);
         self.pay_mastery(store, join.account, Track::Trv, mastery.level);
@@ -2821,6 +2823,7 @@ impl WorldHost {
             .on_trial(self.registry.on_trial(session))
             .with_class_sort(member.map_or(0, |member| member.class_sort))
             .with_progress(self.wire_progress(session))
+            .with_blocks(self.wire_blocks(session))
             .with_subclasses(self.wire_subclasses(session));
         Some((shown, keys))
     }
@@ -4231,6 +4234,7 @@ impl WorldHost {
         self.keep_bait(store, session, Instant::now());
         self.keep_rested(store, session, Instant::now());
         self.keep_flask(store, session);
+        self.keep_blocks(store);
         self.minigame_left(session);
         self.pvp_left(session);
         self.tether_gone(session);

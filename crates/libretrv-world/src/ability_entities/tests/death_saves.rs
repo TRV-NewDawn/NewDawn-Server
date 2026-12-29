@@ -256,3 +256,35 @@ fn bone_spawn_uses_rest_pose() {
         "{view:?}"
     );
 }
+
+/// Two Battle Blocks take two lethal hits before the death save takes the third, and off they take
+/// none.
+#[test]
+fn battle_block_goes_before_death_save() {
+    let block = |told: &[Outgoing]| {
+        to(told, 1).into_iter().find_map(|event| match event {
+            WorldEvent::PlayerHurt { blocked, .. } => *blocked,
+            _ => None,
+        })
+    };
+    for on in [true, false] {
+        let (mut rig, alice, mob) = watched_rig(false, false);
+        let content = std::sync::Arc::clone(rig.registry.content());
+        (content.battle_block_on).store(on, std::sync::atomic::Ordering::Relaxed);
+        let class = rig.registry.player(SessionId(1)).unwrap().class;
+        rig.registry.set_block(SessionId(1), class, 2);
+        if on {
+            for (ms, left, hurt) in [(100, 1, true), (1_100, 0, false)] {
+                let (told, saved, share) = rv5_blow(&mut rig, (alice, mob), ms);
+                assert!(!saved && share > 0.0, "{share}");
+                let blocked = block(&told).unwrap();
+                assert_eq!((blocked.left, blocked.hurt), (left, hurt));
+            }
+            let kept = rig.registry.blocks_to_keep(SessionId(1)).unwrap();
+            assert_eq!(kept[&class], 0);
+            assert!(rig.registry.blocks_to_keep(SessionId(1)).is_none());
+        }
+        let (told, saved, _) = rv5_blow(&mut rig, (alice, mob), 2_100);
+        assert!(saved && block(&told).is_none());
+    }
+}

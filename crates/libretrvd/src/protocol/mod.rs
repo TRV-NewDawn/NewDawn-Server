@@ -149,9 +149,9 @@ pub(crate) use events::{
     completed_badge, damage_received, floor_set_completed, grant_experience, jump_begin_relay,
     jump_end_relay, mastery_experience, mob_motion, on_damage_dealt, on_death_save,
     on_player_death, on_player_resurrect, parts_lost, ping_answer, play_dying_effects,
-    player_dying_effects, privilege_event, queue_combat_text, rotation_local, set_health_local,
-    set_velocity, spawned_loot, spawned_lure, stand_up, start_emote, teleport_to, track_experience,
-    track_level_up, wings_movement,
+    player_dying_effects, privilege_event, queue_combat_text, rotation_local, set_armor_local,
+    set_health_local, set_velocity, spawned_loot, spawned_lure, stand_up, start_emote, teleport_to,
+    track_experience, track_level_up, wings_movement,
 };
 pub(crate) use events::{active_interactable, aim_direction, dash_aim, dash_leap};
 pub(crate) use events::{correct, glide_off, jump_landed, start_client_special};

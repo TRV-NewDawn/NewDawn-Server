@@ -5,7 +5,9 @@
 use std::time::Duration;
 
 use super::*;
-use libretrv_content::tables::{ItemCatalog, ItemDef, NpcBrains, NpcStores};
+use libretrv_content::tables::{
+    ArmorStat, ClassGear, ItemCatalog, ItemDef, NpcBrains, NpcStores, Prefab, Prefabs,
+};
 use libretrv_entity::{UpdateView, Val};
 
 const FLUX_MERCHANT: &str = "npc/merchant_shippirate_flux";
@@ -13,6 +15,9 @@ const FORGE: &str = "placeable/armorforge_interactive";
 const PINZO: &str = "npc/goodkarma/giant_chuckp_mma_store";
 const FLUX: &str = "item/crafting/flux";
 const JELLY_KNIGHT: &str = "item/mount/ball_slimeknight";
+const BLOCKS: &str = "item/crafting/gearcrafting/block_element";
+const ADDS_100: &str = "effects/armor/add_100";
+const ADDS_ALL: &str = "effects/armor/add_9999";
 
 /// A Novice world whose spawn pads stand the Flux merchant, the armor forge and the Pinzo store.
 /// Alice (session 1, entity 41) joins it, her client still loading. Returns the fixture, her
@@ -24,9 +29,44 @@ fn trader_world() -> (Fixture, OutboxReader, Vec<RawMessage>, [u64; 3]) {
         stackable: true,
         ..ItemDef::new(path)
     };
-    let items = vec![item(FLUX, "Crafting"), item(JELLY_KNIGHT, "Items")];
-    let mut content =
-        Arc::unwrap_or_clone(tables::placeholder()).with_items(ItemCatalog::from_items(items));
+    let refill = |path: &str, adds: &str| ItemDef {
+        spawns: vec![adds.into()],
+        ..item(path, "Items")
+    };
+    let items = vec![
+        item(FLUX, "Crafting"),
+        item(BLOCKS, "Crafting"),
+        item(JELLY_KNIGHT, "Items"),
+        refill("item/consumable/armor_100", ADDS_100),
+        refill("item/consumable/armor_full", ADDS_ALL),
+    ];
+    let adds = |path: &str, given| Prefab {
+        path: path.into(),
+        battle_block: Some(Box::new(given)),
+        ..Prefab::default()
+    };
+    let content = Arc::unwrap_or_clone(tables::placeholder());
+    let prefabs = content.prefabs.iter().cloned();
+    let prefabs = prefabs.chain([adds(ADDS_100, 100), adds(ADDS_ALL, 9_999)]);
+    let prefabs = Prefabs::from_prefabs(prefabs);
+    // Health is Battle Block here, so the starter holds some.
+    let guarded = ClassGear {
+        armor: vec![ArmorStat {
+            kind: ArmorStat::EQUIPPED_STATS.into(),
+            profession: String::new(),
+            stat: libretrv_world::stats::MAX_HEALTH as i64,
+            mode: 0,
+            factor: 2.0,
+            weapon_types: Vec::new(),
+        }],
+        ..ClassGear::default()
+    };
+    let gear = content.classes.iter();
+    let gear = gear.map(|class| (class.key.clone(), guarded.clone()));
+    let gear = gear.collect::<BTreeMap<_, _>>();
+    let mut content = (content.with_items(ItemCatalog::from_items(items)))
+        .with_prefabs(prefabs)
+        .with_class_gear(gear);
     let brains = [(FLUX_MERCHANT, "wanderer"), (PINZO, "immobile")];
     content.npc_brains = Arc::new(NpcBrains::from_brains(brains));
     let stores = [(FLUX_MERCHANT, 0), (FORGE, 0), (PINZO, 0)];
@@ -266,4 +306,82 @@ fn placed_stores_reset_once() {
     let entered = drain(&mut to_alice);
     assert_eq!(resets(&entered, forge), 1);
     assert_eq!(resets(&entered, merchant) + resets(&entered, pinzo), 0);
+}
+
+/// The Battery refuses every refill while the feature is off. On, its flask of 100 costs 1,000
+/// blocks and its credits fill the class, both at once, and a full class buys no more. The next
+/// login shows what was left.
+#[test]
+fn forge_refills_battle_block() {
+    use crate::world::content::{Catalog, PlayerBuilder, StoreData};
+    let (mut f, mut to_alice, _, [_, forge, _]) = trader_world();
+    let content = Arc::clone(f.host.registry().content());
+    let players = PlayerBuilder::synthetic();
+    let catalog = Catalog::load(class_page(), StoreData::builtin(), &content, &players);
+    f.host.set_catalog(Arc::new(catalog.unwrap()));
+    let (session, alice) = (SessionId(1), f.account("Alice"));
+    f.host.client_loaded(&mut f.store, session);
+    let blocks = [libretrv_world::ItemStack::new(BLOCKS, 5_000)];
+    (f.host)
+        .grant_items(&mut f.store, Actor::server(), "test", alice, &blocks, "t")
+        .unwrap();
+    (f.store.wallets())
+        .grant(
+            Actor::server(),
+            alice,
+            libretrv_store::Currency::Credits,
+            100,
+        )
+        .unwrap();
+    let subject = i64::try_from(forge).unwrap();
+    f.host.world_interaction(&mut f.store, session, subject, 6);
+    let held = |f: &mut Fixture| {
+        let inventory = f.host.registry().inventory(session).unwrap();
+        let flask = inventory.count_of("item/consumable/armor_100")
+            + inventory.count_of("item/consumable/armor_full");
+        let credits = f.store.wallets().get(alice).unwrap().credits;
+        (inventory.count_of(BLOCKS), flask, credits)
+    };
+    let fill = |f: &mut Fixture| {
+        let fill = (&b"FILLARMOR_CREDITS"[..], &b"TWC"[..]);
+        let bought = (f.host).buy(&mut f.store, session, fill, Instant::now());
+        bought.map(|_| ())
+    };
+    drain(&mut to_alice);
+    f.host.purchase(&mut f.store, session, 0, 3);
+    assert!(fill(&mut f).is_err());
+    assert_eq!(held(&mut f), (5_000, 0, 100));
+
+    let on = &content.battle_block_on;
+    on.store(true, std::sync::atomic::Ordering::Relaxed);
+    drain(&mut to_alice);
+    f.host.purchase(&mut f.store, session, 0, 3);
+    let told = drain(&mut to_alice);
+    let first = [
+        protocol::set_armor_local(41, 100),
+        protocol::purchase_completed_official(41, 3),
+    ];
+    assert_eq!(told[..2], first);
+    assert_eq!(held(&mut f), (4_000, 0, 100));
+
+    let (_, most) = f.host.registry().block_after(session, 9_999).unwrap();
+    fill(&mut f).unwrap();
+    let told = drain(&mut to_alice);
+    assert!(told.contains(&protocol::set_armor_local(41, most)));
+    assert_eq!(held(&mut f), (4_000, 0, 75));
+    f.host.purchase(&mut f.store, session, 0, 3);
+    assert!(fill(&mut f).is_err());
+    assert_eq!(held(&mut f), (4_000, 0, 75));
+
+    f.host.leave(&mut f.store, session);
+    f.join(2, alice, 42);
+    let profile = f.host.own_profile(&mut f.store, SessionId(2)).unwrap();
+    let ids = f.host.own_ids(EntityId(42));
+    let own = f.host.entry.players().own(&profile, &ids, alice.0).unwrap();
+    let own = libretrv_entity::EntityView::parse(&own).unwrap();
+    let Some(Val::List(left)) = own.component(0x14).unwrap().field(14) else {
+        panic!("no Battle Block shown");
+    };
+    let class = usize::try_from(profile.active_class).unwrap();
+    assert_eq!(left[class], Val::I64(most));
 }

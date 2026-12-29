@@ -190,7 +190,7 @@ placed:
           - {item: placeable/frameworks/catastrophe_crypt, price: item/crafting/bones, cost: 1250}
   - prefab: placeable/armorforge_interactive
     reason: "The outposts' armor forge: armor refills for credits or cubits and armor for elemental blocks, each
-      wanting a maximum armor (trvd sells only its plain offer, the forge itself; the others are refused)"
+      wanting a maximum armor (sold with the feature battle_block on; the forge itself always)"
     catalogs:
       - shown: true
         offers:

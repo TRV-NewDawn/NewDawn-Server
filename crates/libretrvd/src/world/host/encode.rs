@@ -14,6 +14,7 @@ use libretrv_content::tables::{
 use libretrv_entity::{Body, UpdateBuilder, Val};
 use libretrv_world::ability_entities::{AbilityEntityView, BirthEffect, MinionView};
 use libretrv_world::allies::AllyView;
+use libretrv_world::battle_block::Blocked;
 use libretrv_world::delves::types::SpawnForm;
 use libretrv_world::mobs::sheet::MobModifier;
 use libretrv_world::stats::Source;
@@ -233,21 +234,27 @@ fn player_hurt_frame(
     amount: f64,
     text: protocol::CombatText,
     saved: bool,
+    blocked: Option<Blocked>,
     push: Option<[f32; 3]>,
     own_victim: bool,
     own_attacker: bool,
 ) -> Vec<RawMessage> {
     let mut frame = Vec::new();
+    if let Some(blocked) = blocked.filter(|_| own_victim) {
+        frame.push(protocol::set_armor_local(victim, blocked.left));
+    }
     if saved {
         frame.push(protocol::set_health_local(victim, 0));
     }
-    frame.push(protocol::set_health_local(
-        victim,
-        health_after.round() as i64,
-    ));
-    frame.push(damage_received(victim, attacker, kind, form));
-    if own_victim && opens_hit_window(form) {
-        frame.push(protocol::set_hit_invincibility(victim));
+    if blocked.is_none_or(|blocked| blocked.hurt) {
+        frame.push(protocol::set_health_local(
+            victim,
+            health_after.round() as i64,
+        ));
+        frame.push(damage_received(victim, attacker, kind, form));
+        if own_victim && opens_hit_window(form) {
+            frame.push(protocol::set_hit_invincibility(victim));
+        }
     }
     frame.push(protocol::cancel_fishing(victim));
     frame.extend(push.map(|velocity| protocol::add_external_velocity(victim, velocity)));
@@ -1153,6 +1160,7 @@ impl WorldHost {
                 critical,
                 text,
                 saved,
+                blocked,
                 form,
                 push,
             } => {
@@ -1165,6 +1173,7 @@ impl WorldHost {
                     *amount,
                     protocol::CombatText::hit(*text, *critical),
                     saved.is_some(),
+                    *blocked,
                     *push,
                     own(*victim),
                     own(*attacker),
@@ -1925,6 +1934,9 @@ impl WorldHost {
         let progress = session
             .map(|session| self.wire_progress(session))
             .unwrap_or_default();
+        let blocks = session
+            .map(|session| self.wire_blocks(session))
+            .unwrap_or_default();
         let swaps = session
             .map(|session| self.swap_ins(session))
             .unwrap_or_default();
@@ -1932,6 +1944,7 @@ impl WorldHost {
             .facing(view.rotation.yaw)
             .with_health(health)
             .with_progress(progress)
+            .with_blocks(blocks)
             .with_selected(
                 member
                     .map(|member| member.selected.clone())

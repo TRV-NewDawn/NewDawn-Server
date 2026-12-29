@@ -264,6 +264,10 @@ pub(crate) struct Player {
     /// When its last death save came, 0x02 f11 (`Sim::wound`); `None` for none since its last
     /// death or its arrival. The exe's value over a transfer is unread.
     pub(crate) last_save: Option<Instant>,
+    /// The Battle Block of its classes ([`crate::battle_block`]).
+    pub(crate) battle_blocks: BTreeMap<ClassId, i64>,
+    /// Whether they are to be kept anew: a hit took of them, or it changed worlds.
+    pub(crate) blocks_moved: bool,
     /// Until when its hit window holds, in which no hit lands on it (`Sim::wound` opens it).
     pub(crate) hit_window: Option<Instant>,
     /// Whether it receives map columns ([`crate::PlayerSeed::columns`]).
@@ -552,6 +556,8 @@ pub(crate) struct Arrival {
     pub(crate) portals: bool,
     /// Its progress in its classes ([`crate::PlayerSeed::progress`]).
     pub(crate) progress: BTreeMap<ClassId, Progress>,
+    /// The Battle Block of its classes ([`crate::PlayerSeed::battle_blocks`]).
+    pub(crate) battle_blocks: BTreeMap<ClassId, i64>,
     /// Its subclasses ([`crate::PlayerSeed::subclasses`]).
     pub(crate) subclasses: BTreeMap<ClassId, ClassId>,
     /// What it holds ([`crate::PlayerSeed::inventory`]).
@@ -1875,6 +1881,8 @@ impl Instance {
             regen_from: None,
             regen_untold: false,
             last_save: None,
+            blocks_moved: !arrival.battle_blocks.is_empty(),
+            battle_blocks: arrival.battle_blocks,
             hit_window: None,
             columns: arrival.columns,
             portals: arrival.portals,

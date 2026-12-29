@@ -16,6 +16,7 @@ use tracing::{debug, info, trace, warn};
 use libretrv_codec::RawMessage;
 use libretrv_store::WorldKind;
 
+use super::battle_block::BLOCKS_KEY;
 use super::{Delivery, WorldHost};
 use crate::protocol::{self, messages as wire};
 use crate::world::content::{HubEntry, PurchaseRefusal, spawn_components, spawn_prefab};
@@ -634,13 +635,14 @@ fn offer_of(offer: &Val) -> Option<Offer> {
 /// (`libretrv_world::requirements`). `setnone` holds with no children, as on Granny's offers;
 /// that it means none is a guess. Any other kind (the stance recipes' `HasCollection`) is
 /// refused.
-const TESTED: [&str; 6] = [
+const TESTED: [&str; 7] = [
     "none",
     "setnone",
     "setany",
     "setall",
     "personalobjective",
     "profession",
+    "stat",
 ];
 
 /// Whether every node of `node` is of a [`TESTED`] kind.
@@ -664,7 +666,12 @@ fn requirement_of(held: &Obj) -> Option<Requirement> {
         kind,
         ..Requirement::default()
     };
-    for (num, value) in &fields[base..] {
+    // Its own fields follow the base's, or are the next section of the object that is its base.
+    let nested = match base.checked_sub(1).and_then(|at| fields.get(at)) {
+        Some((1, Val::Obj(object))) => object.fields(1),
+        _ => &[],
+    };
+    for (num, value) in fields[base..].iter().chain(nested) {
         let param = match value {
             Val::Int(value) => Param::Int(*value),
             Val::F32(value) => Param::Float(*value),
@@ -726,6 +733,8 @@ enum Refusal {
     Items,
     /// No room for the item.
     NoRoom,
+    /// Its class holds all the Battle Block it can.
+    Full,
 }
 
 impl Refusal {
@@ -735,6 +744,7 @@ impl Refusal {
         match self {
             Self::Limit | Self::OverLimit => "$NPC_Store_Cannot_Purchase_Maximum",
             Self::NoRoom => super::trade::NO_ROOM_KEY,
+            Self::Full => "$ArmorForge_AlreadyAtMax",
             _ => "$NPC_Store_Cannot_Purchase_Default",
         }
     }
@@ -963,10 +973,13 @@ impl WorldHost {
                 return refuse(self, Refusal::Items);
             }
         }
+        let refill = self.refill(session, &offer.item).flatten();
         let give = [ItemStack::new(&offer.item, count)];
+        let give = if refill.is_some() { &[][..] } else { &give };
         let starter = self.entry.starter_items();
         let commit = |store: &mut Store, filled: &[_], emptied: &[_]| {
-            let extras = [(NPC_PURCHASES_KEY, &kept)];
+            let mut extras = vec![(NPC_PURCHASES_KEY, &kept)];
+            extras.extend(refill.iter().map(|refill| (BLOCKS_KEY, &refill.kept)));
             let stored =
                 (store.profile()).set_extras_with_items(account, &extras, (filled, emptied));
             stored.map_err(|error| libretrv_world::GrantError::World(error.into()))
@@ -974,7 +987,7 @@ impl WorldHost {
         let take = [offer.price.clone()];
         // The goods are gained, their price no use (`bag`).
         let exchanged = self.moved_by(super::BagCause::Exchanged, |host| {
-            (host.registry).exchange_items(store, account, (&take, &give), &starter, commit)
+            (host.registry).exchange_items(store, account, (&take, give), &starter, commit)
         });
         let held = match exchanged {
             Ok((held, ())) => held,
@@ -997,6 +1010,10 @@ impl WorldHost {
         // One frame: the answer, the containers, then 0xA6 f15 for a keyed offer.
         self.end_pass();
         self.pass = Some(super::ById::default());
+        // The client's line of a refill reads what it holds at the answer.
+        if let Some(refill) = &refill {
+            self.refilled(session, refill);
+        }
         self.deliver_frame(session, vec![done], Delivery::Reliable);
         self.route(held.events, None);
         match keyed.then(|| protocol::npc_purchases_update(own, &counts)) {
@@ -1050,6 +1067,13 @@ impl WorldHost {
             && !self.meets_offer(session, node, now)
         {
             return Err(Refusal::NotDone);
+        }
+        if let Some(None) = self.refill(session, &offer.item) {
+            return Err(if self.registry.battle_block() {
+                Refusal::Full
+            } else {
+                Refusal::NotPlain
+            });
         }
         let key = period_key(&offer.own, offer.reset, now);
         let limits = catalogs.first().map(|first| &first.limits);

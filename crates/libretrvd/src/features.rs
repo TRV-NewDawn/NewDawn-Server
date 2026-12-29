@@ -90,6 +90,8 @@ pub(crate) fn serve_world(shared: &Arc<Shared>) {
             }
             let on = task.feature_on(Feature::TinyQuests);
             task.world_content.get().tiny_quests_on.store(on, Relaxed);
+            let on = task.feature_on(Feature::BattleBlock);
+            task.world_content.get().battle_block_on.store(on, Relaxed);
         }
     });
 }

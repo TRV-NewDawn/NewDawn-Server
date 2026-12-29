@@ -771,6 +771,13 @@ pub fn set_health_local(entity: u64, health: i64) -> RawMessage {
     )
 }
 
+/// `SetArmorLocal {0: own, 1: (i64 left), 4: 1}`: the Battle Block the active class has left.
+#[must_use]
+pub fn set_armor_local(own: u64, left: i64) -> RawMessage {
+    let left = [Param::Int64(left)];
+    action_event(own, net_event::SET_ARMOR_LOCAL, &left, HEALTH_COMPONENT_ID)
+}
+
 /// How a hit came, as `DamageReceived`'s two ints show it (a melee hit on a mob
 /// `(1, 0)`, a projectile's or a mob's hit `(0, 0)`; meanings unknown).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

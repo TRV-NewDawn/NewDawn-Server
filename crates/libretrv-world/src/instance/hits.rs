@@ -1,6 +1,7 @@
 //! The target's side of every hit and heal, and the effects' hits ([`crate::combat`]).
 
 use std::sync::Arc;
+use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 
 use libretrv_content::tables::{
@@ -11,6 +12,7 @@ use tracing::debug;
 
 use super::{Cleared, Death, Health, Sim};
 use crate::ability_entities::{DEATH_LINGER, root_of};
+use crate::battle_block::{self, Blocked};
 use crate::class::ClassId;
 use crate::combat::{
     CLASS_PREFERRED, CombatStats, Dealt, Dice, HitForm, HitKind, OUTGOING_DAMAGE, PreferredType,
@@ -456,6 +458,8 @@ enum Wounded {
     Hurt,
     /// A lethal hit left it at 1, by the death save.
     Saved,
+    /// A lethal hit took a Battle Block, with this many left.
+    Blocked(i64),
     /// It died.
     Killed,
     /// With deaths off, it was knocked out: whole again.
@@ -1414,11 +1418,20 @@ impl Sim {
         let dealer = &struck.hit.dealer;
         let mobs = self.ents.brain.contains_key(&dealer.root);
         let saveless = mobs && struck.hit.damage.passes_shields;
-        let blow = (amount, saveless, struck.moved);
+        let by_player = self.players.values().any(|p| p.entity == dealer.root);
+        let spared = !saveless && !by_player;
+        let blow = (amount, saveless, spared, struck.moved);
         let Some((before, after, wounded)) = self.wound(session, blow, struck.now) else {
             return true;
         };
         let saved = wounded == Wounded::Saved;
+        let blocked = match wounded {
+            Wounded::Blocked(left) => Some(Blocked {
+                left,
+                hurt: before > after,
+            }),
+            _ => None,
+        };
         let ended = matches!(wounded, Wounded::Killed | Wounded::KnockedOut);
         if ended && !matches!(dealer.kind, HitKind::Mob | HitKind::Trap) {
             debug!(attacker = %dealer.entity, victim = %struck.target, ?wounded, "a player's hit to 0");
@@ -1451,11 +1464,16 @@ impl Sim {
             attacker: dealer.entity,
             kind: dealer.kind,
             health_after: after,
-            // A save sends the whole blow, above the last sent health.
-            amount: if saved { amount } else { before - after },
+            // A save sends the whole blow, above the last sent health, and so does a block.
+            amount: if saved || blocked.is_some() {
+                amount
+            } else {
+                before - after
+            },
             critical: struck.critical,
             text: struck.hit.damage.text,
             saved: saved.then_some(struck.now),
+            blocked,
             form: struck.hit.form,
             push,
         };
@@ -1495,11 +1513,13 @@ impl Sim {
     fn wound(
         &mut self,
         session: SessionId,
-        (amount, saveless, moved): (f64, bool, bool),
+        (amount, saveless, spared, moved): (f64, bool, bool, bool),
         now: Instant,
     ) -> Option<(f64, f64, Wounded)> {
         let combat = &self.content.data.tuning().combat;
         let deaths = self.deaths;
+        let block_on = self.content.battle_block_on.load(Ordering::Relaxed);
+        let spared = spared && block_on && battle_block::used_in(self.world_type);
         let player = self.players.get_mut(&session)?;
         let vitals = self.ents.vitals.get_mut(&player.entity)?;
         player.regenerate(vitals, now);
@@ -1507,6 +1527,14 @@ impl Sim {
         let lived = vitals
             .lower(amount, PLAYER_LEAST)
             .map(|after| (after, Wounded::Hurt))
+            .or_else(|| {
+                if spared && player.explorer.is_none() {
+                    let left = player.spend_block()?;
+                    vitals.now = PLAYER_LEAST;
+                    return Some((PLAYER_LEAST, Wounded::Blocked(left)));
+                }
+                None
+            })
             .or_else(|| {
                 let due = before >= vitals.max * SAVE_SHARE
                     || player
@@ -1585,7 +1613,8 @@ impl Sim {
             .vitals
             .get(&victim)
             .map_or(0.0, |vitals| vitals.max);
-        let Some((before, after, wounded)) = self.wound(session, (amount, true, true), now) else {
+        let Some((before, after, wounded)) = self.wound(session, (amount, true, false, true), now)
+        else {
             return Vec::new();
         };
         let hurt = WorldEvent::PlayerHurt {
@@ -1597,6 +1626,7 @@ impl Sim {
             critical: false,
             text: 0,
             saved: None,
+            blocked: None,
             form,
             push: None,
         };
@@ -1621,7 +1651,7 @@ impl Sim {
     ) -> Option<WorldEvent> {
         let player = self.players.get(&session)?;
         match wounded {
-            Wounded::Hurt | Wounded::Saved => None,
+            Wounded::Hurt | Wounded::Saved | Wounded::Blocked(_) => None,
             Wounded::Killed => {
                 let fell_at = player.position.to_array();
                 // A cave handles its own deaths: no tombstone, no respawn (crate::geode::hooks).

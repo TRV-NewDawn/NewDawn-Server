@@ -227,6 +227,8 @@ pub struct WorldContent {
     pub tiny_quests: Arc<TinyQuests>,
     /// Whether finished dungeons leave their machines.
     pub tiny_quests_on: Arc<std::sync::atomic::AtomicBool>,
+    /// Whether Battle Block takes lethal hits ([`crate::battle_block`]).
+    pub battle_block_on: Arc<std::sync::atomic::AtomicBool>,
     /// The conveyances that put their rider in a form on foot
     /// ([`crate::conveyance_forms`]); none unless read or given.
     pub forms: crate::conveyance_forms::ConveyanceForms,
@@ -330,6 +332,7 @@ impl WorldContent {
             npc_stores: Arc::default(),
             tiny_quests: Arc::default(),
             tiny_quests_on: Arc::default(),
+            battle_block_on: Arc::default(),
             forms: crate::conveyance_forms::ConveyanceForms::default(),
             visibility: Arc::default(),
             welcome_crates: BTreeMap::new(),
@@ -911,6 +914,7 @@ impl WorldContent {
             npc_stores: Arc::new(NpcStores::load(install)?),
             tiny_quests: Arc::new(TinyQuests::load(install)?),
             tiny_quests_on: Arc::default(),
+            battle_block_on: Arc::default(),
             forms: forms.clone(),
             visibility: Arc::new(VisibilityGates::load(install)?),
             welcome_crates: crate::welcome_back::crate_pools(install, WelcomeBack::builtin())?,

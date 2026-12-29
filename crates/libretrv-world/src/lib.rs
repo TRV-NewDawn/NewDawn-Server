@@ -63,6 +63,7 @@ pub mod allies;
 pub mod angler;
 pub mod attack;
 pub mod baits;
+pub mod battle_block;
 mod block;
 pub mod block_kinds;
 pub mod boosts;

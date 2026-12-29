@@ -174,6 +174,8 @@ pub struct PlayerProfile {
     /// Its account's NPC store purchases by offer key, 0xA6 f15
     /// ([`crate::protocol::npc_purchase_counts`]); none for the client's defaults.
     pub npc_purchases: BTreeMap<String, i64>,
+    /// The Battle Block of its classes, by wire number (0x14 f14); none while it is off.
+    pub blocks: BTreeMap<i64, i64>,
     /// Its account's carry limit expansions, its own 0x3C4 f0
     /// (`protocol::item_expansions_body`); none for the client's defaults.
     pub item_expansions: libretrv_world::item_limits::Expansions,
@@ -477,6 +479,7 @@ impl PlayerProfile {
             welcome: std::sync::Arc::default(),
             referrals: 0,
             npc_purchases: BTreeMap::new(),
+            blocks: BTreeMap::new(),
             item_expansions: BTreeMap::new(),
             club_badge: libretrv_world::clubs::Badge::default(),
             claims: Vec::new(),
@@ -949,6 +952,13 @@ impl PlayerProfile {
     #[must_use]
     pub fn with_favorites(mut self, favorites: Favorites) -> Self {
         self.favorites = favorites;
+        self
+    }
+
+    /// This profile with the Battle Block of its classes, by wire number.
+    #[must_use]
+    pub fn with_blocks(mut self, blocks: BTreeMap<i64, i64>) -> Self {
+        self.blocks = blocks;
         self
     }
 

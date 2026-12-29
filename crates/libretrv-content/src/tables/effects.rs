@@ -29,6 +29,8 @@ pub const OBJECTIVE_TRIGGER_COMPONENT: u64 = 0x392;
 /// metric 132 `EventsDailyLeaderboard`; `effects/event/soccer_2026_trigger` is another user. This
 /// reading is a guess; the exe's handler is unread.
 pub const METRIC_INCREMENT_COMPONENT: u64 = 0x810;
+/// The effect that gives Battle Block, its amount s1 f0: 100, 500 and 9999 in `effects/armor/add_*`.
+pub const BATTLE_BLOCK_COMPONENT: u64 = 0x834;
 /// The thread removal (103-475, beyond the 457 registry): s1 f0 the objective ids its holder gives
 /// up (the install: `welcome_back_removethread` alone).
 pub const THREAD_REMOVAL_COMPONENT: u64 = 0x854;
@@ -690,6 +692,8 @@ pub struct Prefab {
     /// 0x810: the player counter it adds to and by how much ([`METRIC_INCREMENT_COMPONENT`]; boxed,
     /// few prefabs hold one).
     pub metric_increment: Option<Box<(i64, i64)>>,
+    /// 0x834 s1 f0: the Battle Block it gives.
+    pub battle_block: Option<Box<i64>>,
     /// 0x220 f0: the seconds after which it has its holder removed (default -1, never).
     pub sets_removal: Option<f64>,
     /// 0x1DE, which an effect's CanApply checks of its holder.
@@ -1474,6 +1478,10 @@ impl Prefab {
             town_portal: first_of(TOWN_PORTAL_COMPONENT)
                 .map(|object| double(&object, 0).unwrap_or(90.0)),
             portal: super::OpenPortal::of(&entity).map(Box::new),
+            battle_block: doc(BATTLE_BLOCK_COMPONENT)
+                .and_then(|doc| doc.sections.get(1).and_then(|given| whole(given, 0)))
+                .filter(|given| *given > 0)
+                .map(Box::new),
             metric_increment: first_of(METRIC_INCREMENT_COMPONENT).map(|object| {
                 Box::new((
                     whole(&object, 0).unwrap_or(0),
@@ -4249,8 +4257,8 @@ impl Applies {
 
 /// The trigger's events the engine does not run, by field. That is all but f0, f1, f2, f3, f8, f9,
 /// f10, f11, f13, f14, f15, f17, f26, f28, f32 and f35. Also left out are f14's removal f21, run as
-/// f20, and f33 and f34, run as shares. f37 is left out too: a lethal hit its armor takes, which is
-/// never heard, as trvd gives no player armor (`FUN_1408bfb90`).
+/// f20, and f33 and f34, run as shares. f37 is left out too: a lethal hit its Battle Block takes
+/// (`FUN_1408bfb90`), which nothing hears yet.
 const UNRUN_EVENTS: [u64; 5] = [12, 18, 36, 38, 39];
 
 /// A jump's start, the one phase of 0x388's s2 f0 that fires (its names `0x1413576c0`).
@@ -5647,7 +5655,7 @@ pub(super) mod tests {
         // 4,528 bytes with every component inline, for each of 103-457's 13,874 prefabs; 1,832
         // with the fourteen that few prefabs hold boxed.
         let size = std::mem::size_of::<Prefab>();
-        assert!(size <= 1_900, "{size} bytes");
+        assert!(size <= 1_950, "{size} bytes");
     }
     use crate::varint::zigzag;
 

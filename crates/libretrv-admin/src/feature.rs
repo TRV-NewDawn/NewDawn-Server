@@ -230,6 +230,9 @@ features! {
     /// Tiny Quests.
     TinyQuests, "tiny_quests", "Tiny Quests",
         "Finished dungeons leave a station where players send their allies on Tiny Quests for rewards.", [];
+    /// Battle Block.
+    BattleBlock, "battle_block", "Battle Block",
+        "Players buy Battle Block at the Battle Block Battery, and each one takes a blow that would have killed them.", [];
 }
 
 impl Feature {
@@ -308,6 +311,7 @@ impl Feature {
             | Self::LauncherSignUp
             | Self::FarLand
             | Self::TinyQuests
+            | Self::BattleBlock
             | Self::DiscordConnect => &[],
         }
     }

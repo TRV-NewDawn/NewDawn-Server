@@ -848,7 +848,7 @@ pub enum WorldEvent {
         kind: HitKind,
         /// Its health after the hit: 0 when the hit killed it, 1 when it was saved.
         health_after: f64,
-        /// The health the hit took; a save's, the whole blow.
+        /// The health the hit took; a save's or a block's, the whole blow.
         amount: f64,
         /// Whether a player's hit was critical; a mob's never is.
         critical: bool,
@@ -856,6 +856,8 @@ pub enum WorldEvent {
         text: i64,
         /// When a lethal hit left it at 1 by the death save, which this is ([`crate::combat`]).
         saved: Option<Instant>,
+        /// What a lethal hit took of its Battle Block, when that kept it alive.
+        blocked: Option<crate::battle_block::Blocked>,
         /// How its `DamageReceived` names it: as a swing, a bullet, or an effect with
         /// `SetHitInvincibility`.
         form: crate::combat::HitForm,

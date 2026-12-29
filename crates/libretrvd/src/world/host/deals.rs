@@ -14,6 +14,7 @@ use libretrv_store::{AccountId, Store};
 use libretrv_world::SessionId;
 use tracing::warn;
 
+use super::battle_block::BLOCKS_KEY;
 use super::{Delivery, WorldHost};
 use crate::protocol;
 use crate::world::content::{Catalog, Cost, DEALS, DealView, Deals, PurchaseRefusal};
@@ -104,9 +105,20 @@ impl WorldHost {
         let counts_mark = counts
             .as_ref()
             .map(|counts| (super::merchants::NPC_PURCHASES_KEY, counts));
-        let marks: Vec<_> = mark.into_iter().chain(counts_mark).collect();
+        let refill = self.refill_of(session, sold);
+        let block_mark = refill.as_ref().map(|refill| (BLOCKS_KEY, &refill.kept));
+        let marks: Vec<_> = (mark.into_iter().chain(counts_mark))
+            .chain(block_mark)
+            .collect();
         let cost = Cost::Paid(session, currency, paid);
-        let given = self.grant_marked(store, account, sold, cost, &marks)?;
+        let mut sold = std::borrow::Cow::Borrowed(sold);
+        if refill.is_some() {
+            sold.to_mut().grants.clear();
+        }
+        let given = self.grant_marked(store, account, &sold, cost, &marks)?;
+        if let Some(refill) = &refill {
+            self.refilled(session, refill);
+        }
         if let Some(counts) = counted {
             self.npc_sold(session, counts);
         }
