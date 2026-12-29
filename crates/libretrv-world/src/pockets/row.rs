@@ -344,7 +344,14 @@ impl Row {
         }
         let blocks = BlockCatalog::from_palette(&palette).unwrap();
         let classes = ClassCatalog::from_classes(&[class("knight")]).unwrap();
-        let content = Arc::new(WorldContent::new(blocks, classes));
+        // The model knows no wait between two clears of a slot.
+        let mut tuning = crate::data::Data::builtin().tuning().clone();
+        tuning.cornerstones.clear_cooldown_s = 0;
+        let data = (**crate::data::Data::builtin()).clone().with_tuning(tuning);
+        let content = Arc::new(WorldContent {
+            data: Arc::new(data),
+            ..WorldContent::new(blocks, classes)
+        });
         let (mut stores, threads, worlds) = threads(&path, &content);
         let owners = [1, 2].map(|session| Owner {
             account: account(&mut stores[0], session),
