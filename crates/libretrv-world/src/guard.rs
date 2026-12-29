@@ -7,6 +7,7 @@ use crate::club_world::ClubTemplate;
 use crate::clubs::{ClubId, SharedClubs};
 use crate::zones::ZoneLayout;
 
+use crate::columns::ColumnTerrain;
 use crate::cornerstone::{PlacedCornerstone, Plot, PlotSpec, PlotState, Plots};
 use crate::error::{CornerstoneRejection, RejectReason};
 use crate::events::EntityId;
@@ -56,6 +57,8 @@ pub(crate) struct Rules<'a> {
     pub(crate) club: Option<ClubAccess<'a>>,
     /// For an adventure world, its ground, whose file may make zones unmodifiable.
     pub(crate) ground: Option<&'a crate::AdventureGround>,
+    /// The terrain whose owned columns nobody changes, while the world's protection is on.
+    pub(crate) owned: Option<&'a ColumnTerrain>,
     /// The hidden corner, where the pockets' builds alone take changes ([`crate::pockets`]).
     pub(crate) corner: Option<Corner>,
 }
@@ -178,6 +181,9 @@ pub(crate) fn authorize_block(
             .is_some_and(|club| !club.allows(editor, pos, cause)) =>
         {
             return Err(RejectReason::Club);
+        }
+        None if rules.owned.is_some_and(|land| land.is_owned(pos.x, pos.z)) => {
+            return Err(RejectReason::Unmodifiable);
         }
         None => EditTarget::World,
         Some(plot) if !plot_allows(plot, |c| c.owner() == editor, pos, cause) => {
@@ -385,6 +391,7 @@ mod tests {
                 plots: &plots,
                 club: None,
                 ground: Some(g),
+                owned: None,
                 corner: None,
             };
             authorize_block(&rules, AccountId(1), pos, cause).map(|permit| permit.target())
@@ -460,7 +467,7 @@ mod tests {
             let bounds = full();
             let plots = Plots::default();
             let areas = [protected.clone()];
-            let rules = Rules { bounds: &bounds, areas: &areas, plots: &plots, club: None, ground: None, corner: None };
+            let rules = Rules { bounds: &bounds, areas: &areas, plots: &plots, club: None, ground: None, owned: None, corner: None };
             let result = authorize_block(&rules, AccountId(1), pos, EditCause::Place).map(|permit| permit.target());
             if protected.bounds.contains(pos.x, pos.y, pos.z) {
                 prop_assert_eq!(result, Err(RejectReason::Protected(AreaId(1))));

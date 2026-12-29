@@ -27,7 +27,7 @@ use libretrv_world::{
     WorldError, WorldEvent,
 };
 
-use crate::columns::{terrain, terrain_with};
+use crate::columns::{terrain, terrain_of, terrain_with};
 use crate::common::*;
 
 /// The block tool as trvd has it at its base stats: power 300, 100 a hit.
@@ -60,7 +60,7 @@ fn harness_of(
     Harness::with_factory(Store::open_in_memory().unwrap(), content, factory)
 }
 
-/// Alice joins first and so is entity 1, the columns' owner; Bob is entity 2.
+/// Alice joins first and so is entity 1; Bob is entity 2.
 fn alice_and_bob(t: &mut Harness) -> (EntityId, EntityId) {
     let (alice, bob) = (t.account("Alice"), t.account("Bob"));
     let alice = joined_entity(&t.join(1, alice), 1);
@@ -91,7 +91,7 @@ fn damaged(hits: &[(BlockPos, u32)], hitter: EntityId) -> Vec<Outgoing> {
 
 #[test]
 fn tool_follows_client_gates() {
-    let mut t = harness();
+    let mut t = harness_of(terrain_of(Some(1), &[]), content());
     let (alice, bob) = alice_and_bob(&mut t);
     let hub = t.hub;
     let now = Instant::now();

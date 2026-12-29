@@ -51,6 +51,10 @@ pub(crate) type CellBody = (u32, Arc<[u8]>);
 /// hub's plaza holds it.
 pub const PROTECTED_CELL_BIT: u32 = 0x4000_0000;
 
+/// The owner the official server gives the columns of the hub's plaza: nobody builds there and no
+/// mount lays its path.
+pub const PLAZA_OWNER: u64 = 1;
+
 /// Wire bit 29 of a cell's data word: the cell gives no item when it breaks. The client's drop
 /// stops at it and throws no cube (`FUN_140584cd0`, stored bit 0.1 for the bit order), and the
 /// official server gives nothing.
@@ -2080,6 +2084,8 @@ impl ColumnSet {
                 recipe.cell(ground, y as i32)
             })?;
             column.stamp_plaza(stamp);
+            column.owner = Some(PLAZA_OWNER);
+            column.apply_owner = true;
             columns.insert(origin, Arc::new(column));
         }
         let generator = Generator::new(settings, &columns, Some(ground))?;
@@ -3101,6 +3107,11 @@ impl ColumnTerrain {
         }
     }
 
+    /// Whether the column at `(x, z)` applies an owner other than 0, whose air is protected too.
+    pub(crate) fn is_owned(&self, x: i32, z: i32) -> bool {
+        self.inner.is_owned(x, z)
+    }
+
     /// The model the terrain was made from ([`ColumnTerrain::from_set`]); `None` for the older
     /// form.
     pub fn set(&self) -> Option<&ColumnSet> {
@@ -3748,6 +3759,17 @@ impl Inner {
                 Spot::Void(&set.template)
             }
             _ => set.spot(origin),
+        }
+    }
+
+    /// [`ColumnTerrain::is_owned`].
+    fn is_owned(&self, x: i32, z: i32) -> bool {
+        let Source::Cells(set) = &self.source else {
+            return false;
+        };
+        match self.spot(set, column_origin(x, z)) {
+            Spot::Column(data) => data.apply_owner && data.owner.is_some_and(|owner| owner != 0),
+            _ => false,
         }
     }
 

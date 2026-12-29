@@ -1738,8 +1738,20 @@ impl Instance {
             plots: &self.plots,
             club: self.club_access(),
             ground: ground_of(&*self.generator).map(|ground| &**ground),
+            owned: self.owned_land(),
             corner: self.sim.corner,
         }
+    }
+
+    /// The terrain whose owned columns are protected: none while the protection switch is off.
+    fn owned_land(&self) -> Option<&ColumnTerrain> {
+        self.column_terrain().filter(|_| !self.is_open())
+    }
+
+    /// Whether `pos` is in a protected area or an owned column.
+    pub(crate) fn is_protected(&self, pos: BlockPos) -> bool {
+        let owned = |land: &ColumnTerrain| land.is_owned(pos.x, pos.z);
+        self.protection_at(pos).is_some() || self.owned_land().is_some_and(owned)
     }
 
     fn within_radius(&self, a: Position, b: Position) -> bool {

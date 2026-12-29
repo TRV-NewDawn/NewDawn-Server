@@ -99,8 +99,14 @@ pub fn terrain() -> ColumnTerrain {
 
 /// [`terrain`] with the cells `extra` at their column-local positions in each column.
 pub fn terrain_with(extra: &[([usize; 3], Cell)]) -> ColumnTerrain {
+    terrain_of(None, extra)
+}
+
+/// [`terrain_with`], its columns owned by the entity `owner`.
+pub fn terrain_of(owner: Option<u64>, extra: &[([usize; 3], Cell)]) -> ColumnTerrain {
     let column = ground_column_with(extra);
-    let entry = ENTRY.map(|origin| ColumnData::from_kiwi(origin, &column, &[], Some(1), true));
+    let owned = owner.is_some();
+    let entry = ENTRY.map(|origin| ColumnData::from_kiwi(origin, &column, &[], owner, owned));
     let set = ColumnSet::from_entry(entry.into_iter().map(Result::unwrap)).unwrap();
     ColumnTerrain::from_set(set, &content().blocks, [40, 40]).unwrap()
 }
@@ -279,7 +285,7 @@ fn column_bakes_edits_and_objects() {
     // Nothing edited yet: the column as the terrain has it.
     let before = t.hub().column(origin, false).unwrap().unwrap();
     assert_eq!((before.x, before.z), (32, 32));
-    assert_eq!((before.owner, before.apply_owner), (Some(1), true));
+    assert_eq!((before.owner, before.apply_owner), (None, false));
     assert_eq!(decoded(&before.column), {
         let data = ColumnData::from_kiwi(origin, &ground_column(), &[], None, false).unwrap();
         data.to_kiwi(false, &[])

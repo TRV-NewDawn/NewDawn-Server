@@ -154,14 +154,14 @@ impl Instance {
 
     /// The cell at `pos` and the one under it where a converter may put a cell: in
     /// the world's bounds, with no object, and, unless a player `places` it, of the world's
-    /// generated terrain and in no protected area.
+    /// generated terrain and not protected ([`Instance::is_protected`]).
     fn convertible(&self, pos: BlockPos, places: bool) -> Option<(Cell, Cell)> {
         let (open, below) = (self.is_open(), BlockPos::new(pos.x, pos.y - 1, pos.z));
         let (cell, under) = (self.cell_at(pos, open)?, self.cell_at(below, open)?);
         let free = pos.is_in(&self.config().bounds)
             && !self.is_void(pos)
             && self.object_at(pos).is_none()
-            && (places || self.is_generated(pos) && self.protection_at(pos).is_none());
+            && (places || self.is_generated(pos) && !self.is_protected(pos));
         free.then_some((cell, under))
     }
 

@@ -390,6 +390,32 @@ mod tests {
         assert_ne!(at(69, 81, 64).data & PROTECTED_CELL_BIT, 0);
         assert_eq!((at(50, 80, 50).kind, at(50, 81, 50).kind), (2, 0));
         assert_eq!(set.entry_origins(), stamp.origins());
+        // Its columns are owned, as the official plaza's, and the ground behind is not.
+        let catalog =
+            crate::BlockCatalog::from_keys([crate::BlockKey::path("placeable/block/a")]).unwrap();
+        let terrain = crate::ColumnTerrain::from_set(set.clone(), &catalog, [64, 64]).unwrap();
+        assert!(terrain.is_owned(48, 48) && terrain.is_owned(79, 79));
+        assert!(!terrain.is_owned(47, 64) && !terrain.is_owned(80, 64));
+        // Nobody builds in their air; past them, or with the protection off, anyone does.
+        let bounds = libretrv_store::Aabb::from_corners([0, 0, 0], [127, 255, 127]);
+        let builds = |owned, x| {
+            let rules = crate::guard::Rules {
+                bounds: &bounds,
+                areas: &[],
+                plots: &crate::cornerstone::Plots::default(),
+                club: None,
+                ground: None,
+                owned,
+                corner: None,
+            };
+            let (at, cause) = (
+                crate::BlockPos::new(x, 90, 50),
+                crate::guard::EditCause::Place,
+            );
+            crate::guard::authorize_block(&rules, libretrv_store::AccountId(1), at, cause).is_ok()
+        };
+        let kept = [(Some(&terrain), 50), (Some(&terrain), 80), (None, 50)];
+        assert_eq!(kept.map(|(owned, x)| builds(owned, x)), [false, true, true]);
         assert_eq!(
             set.generator().map(|generator| generator.ground()),
             Some(80)
