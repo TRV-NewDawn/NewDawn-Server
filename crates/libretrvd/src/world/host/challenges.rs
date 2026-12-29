@@ -10,6 +10,7 @@ use std::time::Instant;
 use libretrv_admin::CHALLENGE_MINUTES_MAX;
 use libretrv_admin::results::{ChallengeReport, ChallengeRun};
 use libretrv_codec::RawMessage;
+use libretrv_content::tables::{ChallengeGoal, Challenges};
 use libretrv_entity::{Delta, UpdateBuilder};
 use libretrv_store::{AccountId, Actor, Store, WorldId, WorldKind};
 use libretrv_world::worlds::ZoneLevel;
@@ -154,18 +155,24 @@ impl Challenger {
         true
     }
 
-    fn status_shown(status: &Status) -> StatusShown {
+    fn status_shown(status: &Status, table: &Challenges) -> StatusShown {
+        let needs = match table.get(&status.key).map(|challenge| &challenge.goal) {
+            Some(ChallengeGoal::Minigame { levels }) => levels.clone(),
+            _ => BTreeMap::new(),
+        };
         StatusShown {
             key: status.key.clone(),
             progress: status.progress,
             level: status.level,
+            needs,
         }
     }
 
     /// Its own 0x250.
-    fn shown(&self) -> ChallengesShown {
+    fn shown(&self, table: &Challenges) -> ChallengesShown {
+        let shown = |status| Self::status_shown(status, table);
         ChallengesShown {
-            statuses: self.statuses.iter().map(Self::status_shown).collect(),
+            statuses: self.statuses.iter().map(shown).collect(),
             bonus: self.bonus.clone(),
             key: self.key.clone(),
             run: self.run,
@@ -176,9 +183,15 @@ impl Challenger {
 
     /// The own update of the player's own entity `own` at a start `began`, f5 with it when the day
     /// `rolled` in the same tick.
-    fn started(&self, own: u64, began: &Began, rolled: bool) -> Option<RawMessage> {
+    fn started(
+        &self,
+        own: u64,
+        began: &Began,
+        rolled: bool,
+        table: &Challenges,
+    ) -> Option<RawMessage> {
         let status = began.status.and_then(|(at, count)| {
-            let shown = Self::status_shown(self.statuses.get(at)?);
+            let shown = Self::status_shown(self.statuses.get(at)?, table);
             Some((at as u64, count as u64, shown))
         });
         let status = status
@@ -373,7 +386,8 @@ impl WorldHost {
     /// What `session`'s player's own 0x250 shows; `None` when its record didn't read.
     pub(super) fn challenges_shown(&self, session: SessionId) -> Option<ChallengesShown> {
         let member = self.members.get(&session)?;
-        Some(member.challenger.as_ref()?.shown())
+        let table = &self.registry.content().challenges;
+        Some(member.challenger.as_ref()?.shown(table))
     }
 
     /// The `challengeservice`'s 0x24E for `session`'s player entering its world now: the run its
@@ -445,9 +459,10 @@ impl WorldHost {
         }
         let rolled = challenger.roll_day(wall);
         let began = after.and_then(|run| self.begin(&mut challenger, account, mastery, run));
+        let table = &self.registry.content().challenges;
         let start = began
             .as_ref()
-            .and_then(|began| challenger.started(own, began, rolled));
+            .and_then(|began| challenger.started(own, began, rolled, table));
         match start {
             Some(start) => frame.push(start),
             None if rolled => frame.extend(daily_left_update(own, challenger.daily_left)),
@@ -639,7 +654,7 @@ impl WorldHost {
                 return;
             }
             let daily = rolled.then_some(challenger.daily_left);
-            let told = status_update(own, &challenger, at, daily);
+            let told = status_update(own, &challenger, at, daily, &content.challenges);
             if let Some(member) = self.members.get_mut(&session) {
                 member.challenger = Some(challenger);
             }
@@ -760,7 +775,7 @@ impl WorldHost {
             .ok()?;
         let mut frame = events;
         let parked = gave.update.is_none() && gave.added.is_none();
-        let status = status_delta(&after, at, Some(after.daily_left));
+        let status = status_delta(&after, at, Some(after.daily_left), &content.challenges);
         match tiers {
             [tier] => {
                 frame.extend(gave.update);
@@ -901,14 +916,20 @@ fn status_update(
     challenger: &Challenger,
     at: usize,
     daily: Option<i64>,
+    table: &Challenges,
 ) -> Option<RawMessage> {
-    let delta = status_delta(challenger, at, daily)?;
+    let delta = status_delta(challenger, at, daily, table)?;
     Some(protocol::delta_update(own, &delta))
 }
 
 /// The 0x250 delta of `challenger`'s status at `at`, f5 `daily` with it.
-fn status_delta(challenger: &Challenger, at: usize, daily: Option<i64>) -> Option<Delta> {
-    let status = Challenger::status_shown(challenger.statuses.get(at)?);
+fn status_delta(
+    challenger: &Challenger,
+    at: usize,
+    daily: Option<i64>,
+    table: &Challenges,
+) -> Option<Delta> {
+    let status = Challenger::status_shown(challenger.statuses.get(at)?, table);
     let count = challenger.statuses.len() as u64;
     let delta = protocol::challenges::progressed(at as u64, count, &status, daily);
     delta

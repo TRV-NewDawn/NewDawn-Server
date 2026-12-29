@@ -10083,8 +10083,8 @@ classes:
   # never sent. Yet the captures show a minigame status's level map on the wire (their 6 quest
   # records carry none). The class follows the captured bytes, and trvd sends no subclass field. The
   # category key keeps it apart from a `quest` of another category (0x23A's objectives). `kill` and
-  # `minigame` can join as ChallengeStatus.kill and ChallengeStatus.minigame without a clash. trvd
-  # sends neither, so neither is here.
+  # `minigame` join as ChallengeStatus.kill and ChallengeStatus.minigame without a clash; trvd sends
+  # no `kill`, so it is not here.
   "ChallengeStatus.quest":
     sections:
       - - {num: 0, type: "string", flags: 0x20, meaning: "the challenge key"}
@@ -10094,13 +10094,18 @@ classes:
         - {num: 1, type: "array", flags: 0x3, element: {type: "enum"}, meaning: "the world kinds that count, empty for any (the definition's copy; inferred element type, a world kind)"}
   # Hand-written: a coin game's status, the class 0x250 f0's polymorphic elements name
   # `minigame` in the category ChallengeStatus (the same registry). Section 0 is the base status's,
-  # as quest's; its own section is unread, and trvd sends it empty.
+  # as quest's, and section 1 what its levels ask for, as captured statuses hold it.
   "ChallengeStatus.minigame":
     sections:
       - - {num: 0, type: "string", flags: 0x20, meaning: "the challenge key"}
         - {num: 1, type: "int", flags: 0x20, meaning: "the progress toward the level's goal"}
         - {num: 2, type: "int", flags: 0x20, meaning: "the level, from 1; above the highest, done (`FUN_140635840`)"}
-      - []
+      - - {num: 0, type: "map", flags: 0x20, element: {type: "object", class: "MinigameLevelNeed"}, meaning: "what each level asks for, by level from 1"}
+  # Hand-written: an element of ChallengeStatus.minigame's map.
+  "MinigameLevelNeed":
+    sections:
+      - - {num: 0, type: "enum", flags: 0x0, meaning: "the score type: 0 points, 1 seconds"}
+        - {num: 1, type: "float", flags: 0x0, meaning: "the least points, or the most seconds"}
   # Meanings hand-written: from the constructor 0x14088cfb0 and the setter
   # FUN_14088d190, which takes the name into f0 and then makes f1's object (FUN_14088d2b0). A class this
   # file names after a polymorphic name (ZoneRankPowerRank, Stat) is the class f1 then holds; libretrv-entity

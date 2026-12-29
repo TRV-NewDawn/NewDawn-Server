@@ -3,6 +3,8 @@
 //! player's statuses and the run they play (fields; seen forms in the
 //! captures).
 
+use std::collections::BTreeMap;
+
 use libretrv_codec::{RawMessage, Secret};
 use libretrv_entity::{Body, BuildError, Delta, Obj, ObjectBuilder, UpdateBuilder, Val};
 
@@ -36,7 +38,7 @@ const MINIGAME_STATUS: &str = "ChallengeStatus.minigame";
 const MINIGAME_PREFIX: &str = "minigame_";
 
 /// A status as the client shows it: the base status's three fields (`FUN_140636f50`).
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct StatusShown {
     /// f0: the challenge key.
     pub key: String,
@@ -44,10 +46,13 @@ pub struct StatusShown {
     pub progress: i64,
     /// f2: the level, from 1; above the highest, done.
     pub level: i64,
+    /// A coin game's own f0: by level, the score type and the threshold, which the scorecard
+    /// shows and counts the levels won by. Empty for any other kind.
+    pub needs: BTreeMap<i64, (i64, f32)>,
 }
 
 /// The own 0x250 at an entry; f7 is left out.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq)]
 pub struct ChallengesShown {
     /// f0: the statuses, in first-play order.
     pub statuses: Vec<StatusShown>,
@@ -78,7 +83,7 @@ pub struct RunShown {
 }
 
 /// The f0 element of `status`: `{0: "quest", 1: the status}`, the status with its class's two
-/// sections, the second empty; a coin game's `minigame` alike.
+/// sections, the second empty; a coin game's `minigame` alike, its second the levels' needs.
 fn status_record(status: &StatusShown) -> Result<Val, BuildError> {
     let (kind, class) = if status.key.starts_with(MINIGAME_PREFIX) {
         (MINIGAME, MINIGAME_STATUS)
@@ -89,6 +94,13 @@ fn status_record(status: &StatusShown) -> Result<Val, BuildError> {
     held.set_in(0, 0, Val::Str(status.key.clone()))?;
     held.set_in(0, 1, Val::Int(status.progress))?;
     held.set_in(0, 2, Val::Int(status.level))?;
+    if !status.needs.is_empty() {
+        let needs = status.needs.iter().map(|(&level, &(kind, much))| {
+            let need = Obj::new().with(0, Val::Int(kind));
+            (level.unsigned_abs(), Val::Obj(need.with(1, Val::F32(much))))
+        });
+        held.set_in(1, 0, Val::Map(needs.collect()))?;
+    }
     let record = Obj::new().with(0, Val::Str(kind.to_owned()));
     Ok(Val::Obj(record.with(1, held.into_val())))
 }
@@ -273,7 +285,27 @@ mod tests {
             key: key.to_owned(),
             progress,
             level,
+            needs: BTreeMap::new(),
         }
+    }
+
+    /// A captured entry's status of a coin game begun and not played.
+    #[test]
+    fn coin_game_status_carries_its_needs() {
+        let mut shown = status("minigame_collect_StedParkour", 0, 1);
+        shown.needs = [(1, 30.0), (2, 60.0), (3, 85.0), (4, 100.0)]
+            .map(|(level, points)| (level, (0, points)))
+            .into();
+        let shown = ChallengesShown {
+            statuses: vec![shown],
+            ..Default::default()
+        };
+        let body = challenges_body(&shown).expect("builds").encode();
+        let hex: String = body.iter().map(|b| format!("{b:02x}")).collect();
+        let captured = "08086d696e6967616d65ae01081c6d696e6967616d655f636f6c6c6563745f537465645061\
+                        726b6f7572100020021e4eae0400120000140000f0411e22000014000070421e320000140000\
+                        aa421e420000140000c8421e081e1e";
+        assert!(hex.contains(captured), "{hex}");
     }
 
     #[test]
