@@ -646,7 +646,7 @@ fn coin_game_pays_four_levels() {
 #[test]
 fn rampage_pays_each_boss() {
     use crate::world::content::{ChallengesData, Schedule};
-    use libretrv_content::tables::{ChallengeGoal, Challenges};
+    use libretrv_content::tables::{ChallengeGoal, Challenges, player_metric};
     const KEY: &str = "rampage_luminopolis";
     let mut f = challenge_fixture_of(&[(KEY, "biome/highlands01")], &[1, 1, 1]);
     let content = Arc::clone(f.host.registry().content());
@@ -686,6 +686,19 @@ fn rampage_pays_each_boss() {
     f.host.rampage_killed(&mut f.store, SessionId(1));
     let frames = challenge_told(&mut to_alice);
     assert_eq!(paid(&frames), ["challenge_level_2"]);
+    let done = |f: &Fixture| {
+        let slot = usize::try_from(player_metric("RampagesCompleted").unwrap()).unwrap();
+        f.host.members[&SessionId(1)]
+            .tally
+            .as_ref()
+            .unwrap()
+            .values()[slot]
+    };
+    assert_eq!(done(&f), 0);
+    f.host.rampage_killed(&mut f.store, SessionId(1));
+    let frames = challenge_told(&mut to_alice);
+    assert_eq!(paid(&frames), ["challenge_level_3"]);
+    assert_eq!(done(&f), 1);
     f.host
         .registry
         .set_wall_clock(Instant::now(), TUESDAY_14 + 1_300_000);

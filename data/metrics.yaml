@@ -88,6 +88,7 @@ metrics:
   GardeningHarvests: {feed: garden_harvested, src: "chosen here: each plant harvested"}
   TotalPrestigeLevels: {feed: paragon_total, src: "chosen here: every class's Paragon levels"}
   ChallengesCompleted: {feed: challenge_level, src: "+1 at each level reached, FUN_1406363f0"}
+  RampagesCompleted: {feed: rampage_done, src: "seen: 35 to 36 at a Rampage's third level, in the frame of its challenge level; not at its first two"}
   # The Marketplace: a buy counts for the buyer; a sale at its claim, where
   # the seller's counters are, for the seller. Neither moves item_gained.
   MarketplacePurchases: {feed: market_purchase, src: "KMetric 20"}

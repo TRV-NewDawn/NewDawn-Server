@@ -735,6 +735,8 @@ impl WorldHost {
         let content = Arc::clone(self.registry.content());
         let member = self.members.get(&session)?;
         let (account, own, patron) = (member.account, member.entity.0, member.patron.is_some());
+        let levels = content.challenges.get(key)?.levels.len();
+        let done = usize::try_from(after.statuses[at].level).is_ok_and(|level| level > levels);
         let daily = content.challenges.daily_claim(key).to_owned();
         let daily = content.claims.get(&daily).is_some().then_some(daily);
         let (mut keys, mut events) = (Vec::new(), Vec::new());
@@ -783,6 +785,9 @@ impl WorldHost {
         }
         for _ in tiers {
             self.count_challenge(session);
+        }
+        if done && self.schedule.rampage(key).is_some() {
+            self.count_rampage(session);
         }
         self.deliver_doubled(session, frame, gave.doubled.into_iter().collect());
         Some(after)

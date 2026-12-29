@@ -93,11 +93,12 @@ enum Feed {
     ReliquaryFull,
     ModuleUpgraded,
     TinyQuestDone,
+    RampageDone,
 }
 
 impl Feed {
     /// Every feed, in declaration order: a new one is added here too.
-    const ALL: [Self; 55] = [
+    const ALL: [Self; 56] = [
         Self::Kill,
         Self::Death,
         Self::BlockBroken,
@@ -153,6 +154,7 @@ impl Feed {
         Self::ReliquaryFull,
         Self::ModuleUpgraded,
         Self::TinyQuestDone,
+        Self::RampageDone,
     ];
 
     /// The feeds whose rows each name an item.
@@ -183,6 +185,7 @@ impl Feed {
             Self::LoginDay => "login_day",
             Self::TowerBoss => "tower_boss",
             Self::ChallengeLevel => "challenge_level",
+            Self::RampageDone => "rampage_done",
             Self::MarketPurchase => "market_purchase",
             Self::MarketSale => "market_sale",
             Self::MagicFind => "magic_find",
@@ -1013,6 +1016,11 @@ impl WorldHost {
         self.feed(session, Feed::ChallengeLevel, 1, |_| true);
         let done = libretrv_world::adventures::Event::ChallengeCompleted;
         self.adventure_event(session, &done);
+    }
+
+    /// Counts a Rampage whose last level `session`'s player reached.
+    pub(super) fn count_rampage(&mut self, session: SessionId) {
+        self.feed(session, Feed::RampageDone, 1, |_| true);
     }
 
     pub(super) fn count_purchase(&mut self, session: SessionId) {
