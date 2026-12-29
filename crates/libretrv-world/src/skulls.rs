@@ -91,22 +91,22 @@ pub(crate) enum FiveStarPhase {
     Intermission,
 }
 
-/// Fixed objective type assigned to each of the 5 active side rooms for the entire run.
-/// Every side room uses a `quest_trigger_giantlands` Cursed Skull.
+/// What a side room holds, the same for the whole run.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FiveStarRoomKind {
-    /// 30-mob Swarm Cursed Skull (`quest_trigger_giantlands`).
+    /// 30 [`FIVE_STAR_SWARM_MOB`], 10 at a time, about a `quest_trigger_giantlands`.
     Swarm,
-    /// Multi-wave Cursed Skull (`quest_trigger_giantlands`) ending with a mini-boss.
-    CursedSkull,
+    /// One mini boss.
+    MiniBoss,
 }
 
-/// A directly spawned prime-wave Boss Room boss for a five-star run.
+/// A mob a five-star wave asks for: the Boss Room's boss or a side room's mini boss.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct FiveStarMob {
     pub(crate) entity: EntityId,
     pub(crate) quest: EntityId,
     pub(crate) at: [i32; 3],
+    pub(crate) boss: bool,
 }
 
 /// Multi-room state of a Sundered Uplands five-star encounter (`fivestar_spacecraft`,
@@ -131,7 +131,7 @@ pub(crate) struct FiveStarRun {
     pub(crate) phase_started: Option<Instant>,
     /// Active Cursed Skull totems for the current wave.
     pub(crate) active_totems: Vec<EntityId>,
-    /// Active prime-wave Boss Room boss, if any.
+    /// The wave's boss or mini bosses still up.
     pub(crate) active_mobs: Vec<FiveStarMob>,
     /// Keyed Sunder-Ark Cache (`Prop::FiveStarVault`) spawned in the Boss Room during the 30s
     /// intermission after a prime wave.
@@ -150,6 +150,18 @@ pub(crate) const FIVE_STAR_BOSS_PREFABS: &[&str] = &[
     "npc/giantlands/dream_monster_ultrafrost",
     "npc/giantlands/dream_monster_ultrafire",
 ];
+
+/// The creature of every recorded five-star swarm.
+const FIVE_STAR_SWARM_MOB: &str = "giantlands/foxspirit_radiantfish";
+
+/// The mini bosses of the recorded side rooms.
+const FIVE_STAR_MINI_BOSSES: [&str; 2] = [
+    "npc/giantlands/boot_radiant",
+    "npc/giantlands/pentapod_radiant",
+];
+
+/// How often a side room is a swarm: 14 of the 20 rooms recorded.
+const FIVE_STAR_SWARM_CHANCE: f64 = 0.7;
 
 /// Time limit for each active five-star wave (2 minutes).
 pub(crate) const FIVE_STAR_ROUND_DURATION: Duration = Duration::from_secs(120);
@@ -179,13 +191,11 @@ pub(crate) fn plan_five_star_run(
     let rooms = ranked
         .into_iter()
         .take(5)
-        .enumerate()
-        .map(|(i, (_, at))| {
-            // Guarantee a mix of 30-mob Swarm skulls (2) and multi-wave skulls (3) across the 5 rooms.
-            let kind = if i < 2 {
+        .map(|(_, at)| {
+            let kind = if draw(at, 0x5f_5002) < FIVE_STAR_SWARM_CHANCE {
                 FiveStarRoomKind::Swarm
             } else {
-                FiveStarRoomKind::CursedSkull
+                FiveStarRoomKind::MiniBoss
             };
             (at, kind)
         })
@@ -193,13 +203,33 @@ pub(crate) fn plan_five_star_run(
     (boss_prefab, rooms)
 }
 
-/// Wave scaling factors `(health_factor, damage_factor)` for a five-star wave `round` (from 1).
-/// Approximation: steady exponential ramp so higher waves progressively demand more power/light.
-pub(crate) fn five_star_wave_scale(round: u32) -> (f64, f32) {
-    let steps = round.saturating_sub(1) as f64;
-    let hp = 1.15_f64.powf(steps);
-    let dmg = 1.07_f64.powf(steps) as f32;
-    (hp, dmg)
+/// The boss waves up to wave `round`, itself with them.
+fn five_star_buffs(round: u32) -> u32 {
+    let primes = (2..=round).filter(|&wave| is_prime(wave)).count();
+    u32::try_from(primes).unwrap_or(u32::MAX)
+}
+
+/// The share of its level's Dark (stat 40) that a mob of wave `round` has beyond its role's. The
+/// nth boss wave adds (n + 3) / 2 percent, rounded down. Seen over 90 waves, where health and
+/// damage never moved.
+fn five_star_dark(round: u32) -> f32 {
+    let percent: u32 = (1..=five_star_buffs(round)).map(|n| (n + 3) / 2).sum();
+    percent as f32 / 100.0
+}
+
+/// Makes `seed`, of zone level `level`, a mob of the five-star wave `round`.
+pub(crate) fn five_star_mob(seed: &mut MobSeed, data: &crate::data::Data, level: u8, round: u32) {
+    let zone = crate::worlds::ZoneLevel::clamped(i64::from(level));
+    let dark = seed.stats.stat(crate::combat::DARK);
+    let more = data.mob_tier(zone).dark * five_star_dark(round);
+    seed.stats = seed.stats.with_stat(crate::combat::DARK, dark + more);
+    let waves = (1..=five_star_buffs(round)).map(|n| format!("gl_5star_wavebuff_prime_{n:02}"));
+    let tags = ["dungeon", "5star_npc", "quest"].map(str::to_owned);
+    for tag in tags.into_iter().chain(waves) {
+        if !seed.tags.contains(&tag) {
+            seed.tags.push(tag);
+        }
+    }
 }
 
 fn is_prime(n: u32) -> bool {
@@ -591,80 +621,44 @@ impl Instance {
         spots.into_iter().filter_map(skulls).collect()
     }
 
-    /// Builds a 30-mob Swarm `quest_trigger_giantlands` Cursed Skull for a five-star side room.
-    fn five_star_room_swarm(
-        &self,
-        biome: Biome,
-        at: [i32; 3],
-        round: u32,
-        reach: i32,
-    ) -> Option<Skulls> {
-        let data = &self.content().data;
-        let kinds = data.biome(biome);
-        let id = kinds
-            .dungeon_mobs
-            .pick(draw(at, 0x5f_a000 + u64::from(round)))?;
-        let prefab = &data.mob(id).prefab;
-        let mob = prefab.strip_prefix("npc/").unwrap_or(prefab).to_owned();
+    /// A five-star side room's swarm.
+    fn five_star_room_swarm(reach: i32) -> Skulls {
         let swarm = crate::world_quests::Swarm {
             quest: String::new(),
-            mob,
+            mob: FIVE_STAR_SWARM_MOB.to_owned(),
             kills: 30,
-            live: 8,
-            call: 5,
+            live: 10,
+            call: 10,
         };
-        Some(Skulls {
+        Skulls {
             five_star: Some(FiveStarRole::Round),
             swarm: Some(swarm),
             ..Skulls::of_spot(None, Vec::new(), reach)
-        })
-    }
-
-    /// Builds a 2-wave `quest_trigger_giantlands` Cursed Skulls encounter for a five-star
-    /// side room (non-prime waves).
-    fn five_star_room_skulls(
-        &self,
-        biome: Biome,
-        at: [i32; 3],
-        round: u32,
-        reach: i32,
-    ) -> Option<Skulls> {
-        let data = &self.content().data;
-        let kinds = data.biome(biome);
-        let salt_base = 0x5f00 + u64::from(round) * 32;
-        let pick_prefab = |table: &crate::data::MobDraw, salt: u64| -> Option<String> {
-            let id = table.pick(draw(at, salt))?;
-            Some(data.mob(id).prefab.clone())
-        };
-        let normals: Vec<String> = (0..4)
-            .filter_map(|i| pick_prefab(&kinds.dungeon_mobs, salt_base + i))
-            .collect();
-        if normals.is_empty() {
-            return None;
         }
-        let mini_table = kinds.mini_bosses.or(&kinds.dungeon_mobs);
-        let mini = pick_prefab(mini_table, salt_base + 10)?;
-        let wave1 = Wave {
-            mobs: normals.clone(),
-            role: MobRole::Wave,
-            loot: Vec::new(),
-            titan: None,
-        };
-        let mut wave2_mobs = normals.into_iter().take(2).collect::<Vec<_>>();
-        wave2_mobs.push(mini);
-        let wave2 = Wave {
-            mobs: wave2_mobs,
-            role: MobRole::MiniBoss,
-            loot: Vec::new(),
-            titan: None,
-        };
-        Some(Skulls {
-            five_star: Some(FiveStarRole::Round),
-            ..Skulls::of_spot(None, vec![wave1, wave2], reach)
-        })
     }
 
-    /// Spawns the prime-wave Boss Room boss scaled for `round`, with `world_health` enabled so the
+    /// A five-star side room's mini boss at `at`, the same one every wave.
+    fn spawn_five_star_mini(
+        &mut self,
+        (level, round): (u8, u32),
+        at: [i32; 3],
+        now: Instant,
+    ) -> Option<(EntityId, Vec<Outgoing>)> {
+        let content = std::sync::Arc::clone(self.content());
+        let kinds = FIVE_STAR_MINI_BOSSES;
+        let index = (draw(at, 0x5f_a000) * kinds.len() as f64) as usize;
+        let mob = content.data.by_prefab(kinds[index.min(kinds.len() - 1)])?;
+        let mut seed = content.mob_seed(mob, level, MobRole::MiniBoss);
+        five_star_mob(&mut seed, &content.data, level, round);
+        let view = self.born(&seed, stand(at), at, 0.0, now);
+        let entity = view.entity;
+        let events = self.birth_told(&view, now);
+        let due = now + crate::dungeon_runs::ACTIVATE_AFTER;
+        self.runs.activations.push((due, entity, false));
+        Some((entity, events))
+    }
+
+    /// Spawns the prime-wave Boss Room boss of wave `round`, with `world_health` enabled so the
     /// client displays and clears the boss health bar on death.
     fn spawn_five_star_boss(
         &mut self,
@@ -680,10 +674,8 @@ impl Instance {
             let table = kinds.large_bosses.or(&kinds.bosses).or(&kinds.dungeon_mobs);
             table.pick(draw(at, 0x5f_b000 + u64::from(round)))
         })?;
-        let mut seed = content.mob_seed(mob_id, level, MobRole::DungeonBoss);
-        let (hp_scale, dmg_scale) = five_star_wave_scale(round);
-        seed.max_health *= hp_scale;
-        seed.stats = seed.stats.dealing(dmg_scale);
+        let mut seed = content.mob_seed(mob_id, level, MobRole::FiveStarBoss);
+        five_star_mob(&mut seed, data, level, round);
         let mut view = self.born(&seed, stand(at), at, yaw, now);
         let entity = view.entity;
         view.world_health = true;
@@ -692,7 +684,9 @@ impl Instance {
             mind.view.world_health = true;
             mind.boss_of = Some(KitClass::FiveStar);
         }
-        let mut events = self.to_all(&WorldEvent::MobSpawned(Box::new(view)));
+        let mut events = self.birth_told(&view, now);
+        let due = now + crate::dungeon_runs::ACTIVATE_AFTER;
+        self.runs.activations.push((due, entity, false));
         events.extend(self.tell_world_health());
         Some((entity, events))
     }
@@ -746,8 +740,8 @@ impl Instance {
     /// Starts wave `round` (120-second timer):
     /// - Prime waves (2, 3, 5, 7, 11, ...): spawns ONLY the fixed Boss Room boss directly in
     ///   `boss_room` (no Cursed Skull, with world health boss bar).
-    /// - Non-prime waves (1, 4, 6, 8, ...): activates ONLY the 5 fixed side rooms, all using
-    ///   `quest_trigger_giantlands` Cursed Skulls (30-mob Swarm or 2-wave mini-boss).
+    /// - Other waves (1, 4, 6, 8, ...): the 5 side rooms alone, each a swarm or a mini boss, all of
+    ///   which come at once.
     fn start_five_star_round(
         &mut self,
         origin: [i32; 3],
@@ -800,21 +794,28 @@ impl Instance {
                     entity,
                     quest,
                     at: boss_room.0,
+                    boss: true,
                 });
                 round_quests.push((quest, 5));
             }
         } else {
-            // Non-prime wave: 5 fixed side rooms, all Cursed Skulls (30-mob Swarm or multi-wave).
             for (at, kind) in rooms {
-                let skulls = match kind {
-                    FiveStarRoomKind::Swarm => self.five_star_room_swarm(biome, at, round, reach),
-                    FiveStarRoomKind::CursedSkull => {
-                        self.five_star_room_skulls(biome, at, round, reach)
+                if kind == FiveStarRoomKind::MiniBoss {
+                    let quest = self.sim.ids.next();
+                    if let Some((entity, born)) = self.spawn_five_star_mini((level, round), at, now)
+                    {
+                        events.extend(born);
+                        new_mobs.push(FiveStarMob {
+                            entity,
+                            quest,
+                            at,
+                            boss: false,
+                        });
+                        round_quests.push((quest, 4));
                     }
-                };
-                let Some(skulls) = skulls else {
                     continue;
-                };
+                }
+                let skulls = Self::five_star_room_swarm(reach);
                 let prop = self.sim.ids.next();
                 let quest = self.sim.ids.next();
                 let totem = Totem {
@@ -845,7 +846,7 @@ impl Instance {
         }
 
         let mut shown = Vec::new();
-        for prop in raised_props {
+        for &prop in &raised_props {
             shown.extend(self.shown_with_quest(prop));
         }
         shown.push(WorldEvent::MasterQuestChanged {
@@ -860,6 +861,9 @@ impl Instance {
             remove: false,
         });
         events.extend(shown.iter().flat_map(|event| self.to_all(event)));
+        for prop in raised_props {
+            events.extend(self.call_swarm(origin, prop, false, now));
+        }
         events
     }
 
@@ -965,6 +969,19 @@ impl Instance {
         events
     }
 
+    /// The small chest of a five-star side room cleared at `at`.
+    fn five_star_sub_chest(&mut self, origin: [i32; 3], at: [i32; 3]) -> Vec<Outgoing> {
+        let chest = self.sim.ids.next();
+        let entry = RunProp {
+            prop: Prop::FiveStarSubChest,
+            run: crate::dungeon_runs::RunKey::Dungeon(origin),
+            partner: None,
+        };
+        self.spawn_prop(chest, entry, stand(at));
+        let shown = self.prop_shown(chest);
+        shown.iter().flat_map(|event| self.to_all(event)).collect()
+    }
+
     /// Handles completion of a five-star side-room Cursed Skull: removes the totem, credits
     /// `QuestCompleted` + lair clear XP, drops a small `Prop::FiveStarSubChest`
     /// (`chest_quest_gl_5star_sub`), updates the 0xC6 f5 castle HUD, and enters the 30s
@@ -1012,16 +1029,7 @@ impl Instance {
         // Credit QuestCompleted (Star Bar + Tome charge) and lair clear XP before the chest.
         events.extend(self.credit_five_star_clear(present, ChestRole::QuestChest, Cleared::Room));
 
-        // Drop a small sub-room chest where this room's skull stood.
-        let chest = self.sim.ids.next();
-        let entry = RunProp {
-            prop: Prop::FiveStarSubChest,
-            run: crate::dungeon_runs::RunKey::Dungeon(origin),
-            partner: None,
-        };
-        self.spawn_prop(chest, entry, stand(totem.at));
-        let shown = self.prop_shown(chest);
-        events.extend(shown.iter().flat_map(|event| self.to_all(event)));
+        events.extend(self.five_star_sub_chest(origin, totem.at));
 
         let Some((
             master_id,
@@ -1429,23 +1437,14 @@ impl Instance {
             (self.wave_places(at, reach, count), 0.0)
         };
         let mut born = Vec::new();
-        let (class, adventure, fs_round) = match self.runs.runs.get(&origin) {
-            Some(run) => (
-                Some(run.dungeon.class),
-                run.room.is_none(),
-                run.five_star.as_ref().map_or(1, |fs| fs.round),
-            ),
-            None => (None, false, 1),
+        let (class, adventure) = match self.runs.runs.get(&origin) {
+            Some(run) => (Some(run.dungeon.class), run.room.is_none()),
+            None => (None, false),
         };
         for (mob, cell) in wave.mobs.iter().zip(places).take(room_left) {
-            let Some((mut seed, fights)) = self.wave_seed((&skulls, level), wave, mob) else {
+            let Some((seed, fights)) = self.wave_seed((&skulls, level), wave, mob) else {
                 continue;
             };
-            if skulls.five_star == Some(FiveStarRole::Round) {
-                let (hp_scale, dmg_scale) = five_star_wave_scale(fs_round);
-                seed.max_health *= hp_scale;
-                seed.stats = seed.stats.dealing(dmg_scale);
-            }
             let view = self.born(&seed, stand(cell), cell, yaw, now);
             // A Titan is its room's boss.
             if let Some(mind) = self.sim.ents.brain.get_mut(&view.entity) {
@@ -1639,7 +1638,7 @@ impl Instance {
         if five_star_expired {
             return self.expire_five_star(origin, &present, now);
         }
-        // Check prime-wave Boss Room boss completion.
+        // The wave's fallen boss or mini bosses.
         let mut five_star_events = Vec::new();
         let fallen_fs_mobs: Vec<FiveStarMob> = {
             let ents = &self.sim.ents;
@@ -1669,6 +1668,15 @@ impl Instance {
         if !fallen_fs_mobs.is_empty() {
             let mut prime_dead = Vec::new();
             for mob in fallen_fs_mobs {
+                if !mob.boss {
+                    five_star_events.extend(self.credit_five_star_clear(
+                        &present,
+                        ChestRole::QuestChest,
+                        Cleared::Room,
+                    ));
+                    five_star_events.extend(self.five_star_sub_chest(origin, mob.at));
+                    continue;
+                }
                 // Clear WorldHealth and despawn the boss entity immediately on death so the
                 // client boss bar (and DPS meter mods) reset right away.
                 if let Some(mind) = self.sim.ents.brain.get_mut(&mob.entity) {
@@ -2148,7 +2156,7 @@ mod five_star_tests {
     }
 
     #[test]
-    fn prime_waves_and_scaling_ramp() {
+    fn boss_waves_are_prime() {
         assert!(!is_prime(1));
         assert!(is_prime(2));
         assert!(is_prime(3));
@@ -2158,12 +2166,56 @@ mod five_star_tests {
         assert!(is_prime(7));
         assert!(is_prime(73));
         assert!(is_prime(113));
+    }
 
-        let (hp1, dmg1) = five_star_wave_scale(1);
-        let (hp10, dmg10) = five_star_wave_scale(10);
-        assert!((hp1 - 1.0).abs() < f64::EPSILON);
-        assert!((dmg1 - 1.0).abs() < f32::EPSILON);
-        assert!(hp10 > hp1 * 3.0);
-        assert!(dmg10 > dmg1 * 1.5);
+    /// The Dark of recorded births at zone level 13 (7,620), by wave.
+    #[test]
+    fn boss_waves_darken_later_mobs() {
+        let data = crate::data::Data::builtin();
+        let born = |mob: &str, role, round| {
+            let prefab = libretrv_content::tables::Prefab {
+                path: mob.to_owned(),
+                ..Default::default()
+            };
+            let mut seed = MobSeed::of_tier(mob, data, 13, role, Some(&prefab));
+            five_star_mob(&mut seed, data, 13, round);
+            seed
+        };
+        let swarm = format!("npc/{FIVE_STAR_SWARM_MOB}");
+        for (wave, dark) in [
+            (1, 7848.6),
+            (4, 8153.4),
+            (10, 8610.6),
+            (28, 10439.4),
+            (90, 21564.6),
+        ] {
+            let seed = born(&swarm, MobRole::Swarmer, wave);
+            assert!(
+                (seed.stats.stat(crate::combat::DARK) - dark).abs() < 0.1,
+                "wave {wave}"
+            );
+            assert_eq!(seed.max_health, 4_875_000.0);
+            assert_eq!(seed.stats.stat(crate::combat::OUTGOING_DAMAGE), 5400.0);
+        }
+        for (wave, dark) in [(2, 8382.0), (89, 21945.6)] {
+            let seed = born(FIVE_STAR_BOSS_PREFABS[2], MobRole::FiveStarBoss, wave);
+            assert!(
+                (seed.stats.stat(crate::combat::DARK) - dark).abs() < 0.1,
+                "wave {wave}"
+            );
+            assert!((seed.max_health - 220_350_000.0).abs() < 1.0);
+        }
+        let last = born(&swarm, MobRole::Swarmer, 7);
+        assert!(
+            last.tags
+                .iter()
+                .any(|tag| tag == "gl_5star_wavebuff_prime_04")
+        );
+        assert!(
+            !last
+                .tags
+                .iter()
+                .any(|tag| tag == "gl_5star_wavebuff_prime_05")
+        );
     }
 }

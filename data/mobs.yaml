@@ -354,6 +354,8 @@ roster:
   - {name: dream_monster_ultra, prefab: npc/giantlands/dream_monster_ultra}
   - {name: dream_monster_ultrafrost, prefab: npc/giantlands/dream_monster_ultrafrost}
   - {name: dream_monster_ultrafire, prefab: npc/giantlands/dream_monster_ultrafire}
+  # The five-star side rooms' swarm.
+  - {name: foxspirit_radiantfish, prefab: npc/giantlands/foxspirit_radiantfish}
 # The hub's critters (libretrv_world::critters), roster mobs that never take a target.
 hub_critters:
   season: winter

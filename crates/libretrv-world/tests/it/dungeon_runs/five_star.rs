@@ -1,0 +1,124 @@
+//! A five-star dungeon's waves.
+
+use super::*;
+
+/// Its first wave is its five side rooms, all begun at once: 10 swarm mobs or one mini boss each.
+/// Once cleared, the console begins the second, a prime, whose boss is alone and darker.
+#[test]
+fn rooms_begin_at_once_then_boss_wave() {
+    use libretrv_world::combat::{DARK, OUTGOING_DAMAGE};
+    use libretrv_world::dungeons::MASTER_QUEST;
+    const KIT: &str = "fivestar_spacecraft";
+    const ROOMS: [[i32; 3]; 5] = [[1, 1, 7], [7, 1, 7], [3, 1, 2], [2, 1, 5], [7, 1, 4]];
+    let kits = || {
+        let cells = ROOMS.map(|at| (3, at)).into_iter();
+        let extra: Vec<(u8, [i32; 3])> = cells.chain([(MASTER_QUEST, [5, 1, 1])]).collect();
+        kits_called(KIT, KitKind::Dungeon, &extra)
+    };
+    let level = ZoneLevel::new(13).unwrap();
+    let placed_ship = move |world: TierWorld| {
+        let ground = AdventureGround::new(world, template())
+            .unwrap()
+            .with_dungeons(kits());
+        let mut hexes = (1..=6).flat_map(|ring| libretrv_world::zones::Hex::ORIGIN.ring(ring));
+        let placed = |hex| ground.clone().with_placed([(hex, KIT.to_owned())]);
+        let hex = hexes.find(|&hex| !placed(hex).dungeons_of(hex).is_empty());
+        (placed(hex.expect("a hex stands it")), hex.unwrap())
+    };
+    let content = content_with_chest();
+    let flat = flat_worlds(&content.blocks);
+    let blocks = content.blocks.clone();
+    let made = placed_ship;
+    let factory: Box<dyn WorldFactory> = Box::new(move |spec: &WorldSpec<'_>| {
+        let mut setup = flat.setup(spec)?;
+        if spec.kind == WorldKind::Adventure
+            && let Some(world) = spec.tier
+        {
+            let (ground, _) = made(world);
+            let spawn = ground.spawn_column();
+            let set =
+                ColumnSet::adventure(ground, [libretrv_world::column_origin(spawn[0], spawn[1])])?;
+            setup.generator = Box::new(ColumnTerrain::from_set(set, &blocks, spawn)?);
+        }
+        Ok(setup)
+    });
+    let store = Store::open_in_memory().unwrap();
+    let mut t = Harness::with_options(store, content, factory, options());
+    let world = t.registry.fixed_tier_world(&mut t.store, level).unwrap();
+    let row = t.store.worlds().get(world).unwrap().unwrap();
+    let (ground, hex) = placed_ship(TierWorld::of_row(&row).unwrap());
+    let dungeon = ground.dungeons_of(hex)[0].clone();
+    assert!(dungeon.five_star());
+    let alice = t.account("Alice");
+    t.registry
+        .join(&mut t.store, world, SessionId(1), PlayerSeed::new(alice))
+        .unwrap();
+    let here = stand(dungeon.master_spot().unwrap().0);
+    step(&mut t, here);
+    let mut now = Instant::now() + Duration::from_secs(1);
+    t.registry.tick(now);
+    let born = |told: &[WorldEvent]| -> Vec<MobView> {
+        let waved = |view: &MobView| view.tags.iter().any(|tag| tag == "5star_npc");
+        let born = told.iter().filter_map(|event| match event {
+            WorldEvent::MobSpawned(view) if waved(view) => Some((**view).clone()),
+            _ => None,
+        });
+        born.collect()
+    };
+    let hud = |told: &[WorldEvent]| {
+        let mut shown = told.iter().filter_map(|event| match event {
+            WorldEvent::MasterQuestChanged {
+                quests,
+                done,
+                wave,
+                duration_s,
+                ..
+            } => Some((*wave, quests.len(), done.len(), *duration_s)),
+            _ => None,
+        });
+        shown.next_back()
+    };
+    now += Duration::from_millis(100);
+    let told = to(&t.registry.use_skulls(SessionId(1), None, now).unwrap(), 1);
+    assert_eq!(hud(&told), Some((1, 5, 0, 120.0)));
+    let first = born(&told);
+    let fish = first
+        .iter()
+        .filter(|view| view.kind == "foxspirit_radiantfish");
+    let fish = fish.count();
+    let minis = first.len() - fish;
+    assert_eq!(fish % 10, 0);
+    assert_eq!(fish / 10 + minis, 5, "every room began: {fish} and {minis}");
+    let mut cleared = None;
+    for _ in 0..6 {
+        t.registry
+            .kill_mobs(SessionId(1), 64.0, false, now)
+            .unwrap();
+        let mut told = Vec::new();
+        for _ in 0..15 {
+            now += Duration::from_millis(40);
+            told.extend(to(&t.registry.tick(now), 1));
+        }
+        cleared = hud(&told).or(cleared);
+        if cleared.is_some_and(|(_, _, _, left)| left == 30.0) {
+            break;
+        }
+    }
+    assert_eq!(
+        cleared,
+        Some((1, 5, 5, 30.0)),
+        "all five done, 30 s to go on"
+    );
+    now += Duration::from_millis(100);
+    let told = to(&t.registry.use_skulls(SessionId(1), None, now).unwrap(), 1);
+    assert_eq!(hud(&told), Some((2, 1, 0, 120.0)));
+    let second = born(&told);
+    let [boss] = &second[..] else {
+        panic!("the boss alone: {second:?}");
+    };
+    let told = |stat: usize| boss.told.iter().find(|(at, _)| *at == stat).unwrap().1;
+    assert_eq!(told(DARK).round(), 8382.0);
+    assert_eq!(told(OUTGOING_DAMAGE).round(), 13_050.0);
+    let tag = "gl_5star_wavebuff_prime_01";
+    assert!(boss.tags.iter().any(|held| held == tag));
+}

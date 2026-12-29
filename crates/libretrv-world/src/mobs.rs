@@ -1325,6 +1325,10 @@ pub enum MobRole {
     Elite,
     /// A large dungeon boss's kill-quest add (`quest boss minion`; [`crate::kill_quests`]).
     BossMinion,
+    /// A five-star dungeon's boss.
+    FiveStarBoss,
+    /// A five-star side room's swarm mob.
+    Swarmer,
 }
 
 impl MobRole {
@@ -1352,13 +1356,18 @@ impl MobRole {
             Self::Clone => &roles.clone,
             Self::Elite => &roles.elite,
             Self::BossMinion => &roles.boss_minion,
+            Self::FiveStarBoss => &roles.five_star_boss,
+            Self::Swarmer => &roles.swarmer,
         }
     }
 
     /// Whether it is a boss whose brain neither wanders nor walks home ([`MobSeed::boss`]).
     #[must_use]
     pub fn is_boss(self) -> bool {
-        matches!(self, Self::Boss | Self::DungeonBoss | Self::WorldBoss)
+        matches!(
+            self,
+            Self::Boss | Self::DungeonBoss | Self::WorldBoss | Self::FiveStarBoss
+        )
     }
 }
 

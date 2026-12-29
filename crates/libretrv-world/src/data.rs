@@ -453,6 +453,8 @@ pub struct MobRoles {
     pub clone: RoleFactors,
     pub elite: RoleFactors,
     pub boss_minion: RoleFactors,
+    pub five_star_boss: RoleFactors,
+    pub swarmer: RoleFactors,
 }
 
 /// A prefab row of mob_tiers.yaml's `prefabs`: the prefabs it fits, by path (`*` any text) or by
@@ -768,6 +770,8 @@ impl MobTiers {
             ("clone", &roles.clone),
             ("elite", &roles.elite),
             ("boss_minion", &roles.boss_minion),
+            ("five_star_boss", &roles.five_star_boss),
+            ("swarmer", &roles.swarmer),
         ];
         for (name, role) in roles {
             if !from_zero(role.health_add) || !above(role.damage.into()) {
