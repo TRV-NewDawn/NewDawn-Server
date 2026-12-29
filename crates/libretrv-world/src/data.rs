@@ -1091,7 +1091,10 @@ pub struct Xp {
     pub slowdown: f64,
     pub kill: [u32; 16],
     pub lair: [u32; 16],
+    pub room_factor: f64,
     pub dungeon_factor: f64,
+    pub colosseum_factor: f64,
+    pub jackpot: Jackpot,
     pub boss: BossKills,
     pub level_cap: bool,
     pub cap_clears: bool,
@@ -1124,6 +1127,15 @@ impl Above {
         let ratio = tiers.level(top).health / tiers.level(counted).health;
         ratio.powf(self.exponent).clamp(1.0, self.most)
     }
+}
+
+/// The grants of play that pay several times (tuning.yaml's `xp.jackpot`): `times` the amount at
+/// `chance` percent and the player's JackpotExperience.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Jackpot {
+    pub chance: f64,
+    pub times: f64,
 }
 
 /// What a boss's death pays, in kills (tuning.yaml's `xp.boss`).
@@ -3563,7 +3575,7 @@ mod tests {
         let refused = Data::parse(MOBS_YAML, BIOMES_YAML, &none, TRAPS_YAML).unwrap_err();
         assert_eq!(refused.0, "tuning.yaml: spawner.awake_cap is not above 0");
         // xp: a row of 15 zone levels, a slowdown that would speed experience up.
-        let short = TUNING_YAML.replacen("134, 142, 150]", "134, 142]", 1);
+        let short = TUNING_YAML.replacen("140, 153, 167]", "140, 153]", 1);
         let refused = Data::parse(MOBS_YAML, BIOMES_YAML, &short, TRAPS_YAML).unwrap_err();
         assert!(refused.0.contains("length 16"), "{refused}");
         let fast = TUNING_YAML.replacen("slowdown: 3 ", "slowdown: 0.5 ", 1);

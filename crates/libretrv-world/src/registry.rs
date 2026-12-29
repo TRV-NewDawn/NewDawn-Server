@@ -4650,7 +4650,12 @@ impl Registry {
                             let (mob, prefab) = (death.mob, &death.prefab);
                             crate::delves::xp::kill(instance, sharer, mob, prefab, zone.get(), own)
                         }
-                        None => instance.sim.kill_experience(sharer, zone, death.boss, own),
+                        None => {
+                            let prefab = content.prefabs.get(&death.prefab);
+                            let share = prefab.and_then(|prefab| prefab.xp_share);
+                            let pay = (death.boss, share);
+                            instance.sim.kill_experience(sharer, zone, pay, own)
+                        }
                     };
                     events.extend(gained);
                 }

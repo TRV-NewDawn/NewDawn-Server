@@ -537,8 +537,8 @@ impl Instance {
             for out in done {
                 let session = out.to;
                 events.push(out);
-                let class = crate::dungeons::KitClass::Lair;
-                events.extend(self.sim.clear_experience(session, zone, class, per_kill));
+                let room = crate::instance::Cleared::Room;
+                events.extend(self.sim.clear_experience(session, zone, room, per_kill));
             }
             let granted = quest.rewards();
             let chest = self.sim.ids.next();
@@ -688,7 +688,7 @@ mod tests {
     use super::*;
 
     /// Official experience at a slowdown of 1 (Drowned World and Skylands). A kill pays 66 at L6,
-    /// 94 at L8 and 126 at L12. A lair or room quest pays 2,520 and a Large one 11,340 at L12. A
+    /// 94 at L8 and 126 at L12. A room quest pays 2,520 and the Shadow Colosseum 11,340 at L12. A
     /// file's `xp.lair_per_kill` of 34.85 (the Skylands') pays 3,276 at L8 in place of the row. The
     /// kill of a quest minion, a boss minion or an `xp: false` row (krampus_angry's) pays nothing.
     #[test]
@@ -704,8 +704,12 @@ mod tests {
             [6, 8, 12].map(|level| paid(&xp.kill, level, 1.0)),
             [66, 94, 126]
         );
-        assert_eq!(paid(&xp.lair, 12, 1.0), 2_520);
-        assert_eq!(paid(&xp.lair, 12, xp.dungeon_factor), 11_340);
+        assert_eq!(paid(&xp.lair, 12, xp.room_factor), 2_520);
+        assert_eq!(paid(&xp.lair, 12, xp.colosseum_factor), 11_340);
+        // Uber 12: a room 24 kills, a lair 48 and a dungeon's main boss 96.
+        let kills = [xp.room_factor, 1.0, xp.dungeon_factor]
+            .map(|times| (f64::from(xp.lair[15]) * times / f64::from(xp.kill[15])).round());
+        assert_eq!(kills, [24.0, 48.0, 96.0]);
         let text = format!(
             "{}\nxp: {{lair_per_kill: 34.85, src: test}}\n",
             crate::worlds::adventure2::DROWNED_YAML

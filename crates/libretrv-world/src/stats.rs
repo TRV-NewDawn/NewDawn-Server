@@ -64,6 +64,10 @@ pub const CRAFTING_SPEED: usize = 17;
 /// modifiers' factor ([`StatSheet::experience_factor`]).
 pub const EXPERIENCE_BOOST: usize = 21;
 
+/// The stat of the chance that a grant of play pays several times, `JackpotExperience`, in percent
+/// ([`crate::data::Jackpot`]).
+pub(crate) const JACKPOT_EXPERIENCE: usize = 32;
+
 /// The stats by the exe's names, in stat order (the enum table at `0x141326b40`), as the
 /// store's stat grants name them.
 #[rustfmt::skip]

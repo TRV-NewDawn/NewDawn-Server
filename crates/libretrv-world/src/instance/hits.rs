@@ -9,7 +9,7 @@ use libretrv_content::tables::{
 };
 use tracing::debug;
 
-use super::{Death, Health, Sim};
+use super::{Cleared, Death, Health, Sim};
 use crate::ability_entities::{DEATH_LINGER, root_of};
 use crate::class::ClassId;
 use crate::combat::{
@@ -25,7 +25,7 @@ use crate::effects::{
 };
 use crate::events::{EntityId, Outgoing, SessionId, Tombstone, WorldEvent};
 use crate::mobs::base_stats;
-use crate::stats::MAX_HEALTH;
+use crate::stats::{JACKPOT_EXPERIENCE, MAX_HEALTH};
 use crate::worlds::ZoneLevel;
 
 /// The tag of a mob whose kill counts for nothing (values: a zone spawn's f18).
@@ -1664,13 +1664,14 @@ impl Sim {
 
     /// Grants the experience of `kills` kills at `zone` that count for the player of `session`. It
     /// is `xp.kill` from tuning.yaml at the zone level its class counts ([`Xp::counted`] with
-    /// `level_cap`). For the boss of a lair or a dungeon (`boss`) it is times `xp.boss`'s kills.
+    /// `level_cap`). For the boss of a lair or a dungeon (`boss`) it is times `xp.boss`'s kills,
+    /// and for a mob whose prefab says its `share` (0x4E f11) times that.
     /// It is sent to every player present ([`Sim::experience`]).
     pub(crate) fn kill_experience(
         &mut self,
         session: SessionId,
         zone: ZoneLevel,
-        boss: Option<KitClass>,
+        (boss, share): (Option<KitClass>, Option<f32>),
         kills: u32,
     ) -> Vec<Outgoing> {
         let xp = &self.content.data.tuning().xp;
@@ -1678,28 +1679,29 @@ impl Sim {
             Some(KitClass::Large) => xp.boss.dungeon,
             Some(_) => xp.boss.lair,
             None => 1.0,
-        };
+        } * share.map_or(1.0, f64::from);
         let capped = xp.level_cap;
         self.experience(session, (Row::Kill, capped), zone, times, kills)
     }
 
-    /// Grants the experience of clearing a lair or a dungeon of `class` at `zone` to the player of
-    /// `session`. It is `xp.lair` from tuning.yaml at the zone level its class counts. Or it is
-    /// `per_kill` times its `xp.kill` where the world's file gives that
-    /// (`Instance::lair_per_kill`). It is capped as a kill's while `cap_clears`, and
-    /// `dungeon_factor` times that for a large dungeon.
+    /// Grants the experience of `cleared` at `zone` to the player of `session`. It is `xp.lair`
+    /// from tuning.yaml at the zone level its class counts. Or it is `per_kill` times its
+    /// `xp.kill` where the world's file gives that (`Instance::lair_per_kill`). It is capped as a
+    /// kill's while `cap_clears`, and times `room_factor`, `dungeon_factor` or
+    /// `colosseum_factor` for what is no lair.
     pub(crate) fn clear_experience(
         &mut self,
         session: SessionId,
         zone: ZoneLevel,
-        class: KitClass,
+        cleared: Cleared,
         per_kill: Option<f64>,
     ) -> Vec<Outgoing> {
         let xp = &self.content.data.tuning().xp;
-        let times = if class == KitClass::Large {
-            xp.dungeon_factor
-        } else {
-            1.0
+        let times = match cleared {
+            Cleared::Room => xp.room_factor,
+            Cleared::Lair => 1.0,
+            Cleared::Large => xp.dungeon_factor,
+            Cleared::Colosseum => xp.colosseum_factor,
         };
         let capped = xp.level_cap && xp.cap_clears;
         match per_kill {
@@ -1761,6 +1763,7 @@ impl Sim {
 
     /// Grants `times` the amount of `row` at the zone level the player of `session` counts at
     /// `zone`. That level is [`Xp::counted`], at most its active class's level while `capped`.
+    /// At `xp.jackpot`'s chance it pays its `times`.
     /// The amount is times the difficulty pay of `zone` over that level
     /// ([`crate::data::Above::factor`]). It is also times its ExperienceBoost modifiers' factor
     /// ([`crate::stats::StatSheet::experience_factor`]), slowed ([`Xp::slowed`]).
@@ -1788,7 +1791,11 @@ impl Sim {
         };
         let above = xp.above.factor(zone, counted, data.mob_tiers());
         let official = f64::from(row[usize::from(counted.get())]) * times * above;
-        let amount = xp.slowed(official * self.experience_factor(player));
+        let boosted = official * self.experience_factor(player);
+        let jackpot = xp.jackpot;
+        let chance = jackpot.chance + f64::from(player.stats.value(JACKPOT_EXPERIENCE));
+        let won = f64::from(self.jackpots.unit()) * 100.0 < chance;
+        let amount = xp.slowed(boosted * if won { jackpot.times } else { 1.0 });
         if amount == 0 && kills == 0 {
             return Vec::new();
         }

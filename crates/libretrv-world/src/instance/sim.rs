@@ -32,6 +32,8 @@ pub(crate) struct Sim {
     /// The dice of the engine's hits, an effect's, a bullet's and an explosion's, and of the
     /// finder's random sort (one per instance, seeded as the registry's; [`crate::combat`]).
     pub(crate) dice: Dice,
+    /// The dice of the experience grants that pay several times (tuning.yaml's `xp.jackpot`).
+    pub(crate) jackpots: Dice,
     pub(crate) content: Arc<WorldContent>,
     /// The world's zone level, its adventure ground's tier (0 off one): its spawns' level and its
     /// clears' experience's; a kill's reads where it fell (a Shadow Tower room's floor's).
@@ -170,6 +172,7 @@ impl Sim {
         Self {
             ids,
             dice: Dice::default(),
+            jackpots: Dice::default(),
             content,
             level,
             world_type,

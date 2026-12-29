@@ -171,15 +171,20 @@ loot:
 # short sessions a burst, so leveling is not sluggish and harder dungeons are worth the risk.
 xp:
   slowdown: 3     # every kill and clear grant is divided by this; 1 is the official fit
-  # By zone level (0x56 f10). kill: seen at 0 to 3 (aw), 5, 6 (66, DW), 8 (94, Skylands) and 12
-  # (126, DW), linear between and past 12 on the last step. lair: seen at 0 to 3 and 5, 12 (2,520,
-  # DW: a lair or room quest). 6 to 11 is the kill times a lair-to-kill ratio going from 14 at 5
-  # (756 / 54) to 20 at 12, 20 past it.
-  kill: [6, 12, 19, 28, 41, 54, 66, 80, 94, 102, 110, 118, 126, 134, 142, 150]
-  lair: [24, 68, 73, 276, 516, 756, 981, 1257, 1558, 1778, 2011, 2259, 2520, 2680, 2840, 3000]
-  # (zones 0 to 2 the new-account capture's 10 clears, its Daily Bonus +50 taken off: the tutorial's 24, zone 0 34
-  # twice, zone 1 102 four times and 51 twice in Treasure Isles, zone 2 109)
-  dungeon_factor: 4.5   # a dungeon clear is this many lair clears; seen DW 11,340 / 2,520 at 12 (a Large quest)
+  # By zone level (0x56 f10), all in one scale: 11/12 of the official amounts before a player's
+  # boosts (0x0E stat 21, 120 at its base), which at 15 are 181.8 a kill and 8,750 a lair.
+  # kill: seen at 0 to 3, 5, 6, 8, 12 and 15, linear between. lair: a lair's quest (its tags hold
+  # no `dungeon`), seen at 0 to 3, 5, 6, 8 (the Skylands'), 12 (twice a room's) and 15, linear
+  # between. (zones 0 to 2 the new-account capture's 10 clears, its Daily Bonus +50 taken off: the
+  # tutorial's 24, zone 0 34 twice, zone 1 102 four times and 51 twice in Treasure Isles, zone 2 109)
+  kill: [6, 12, 19, 28, 41, 54, 66, 80, 94, 102, 110, 118, 126, 140, 153, 167]
+  lair: [24, 68, 73, 276, 516, 756, 1049, 2163, 3276, 3717, 4158, 4599, 5040, 6034, 7027, 8021]
+  room_factor: 0.5      # a lesser quest inside a dungeon; seen 24 kills at 15 where a lair gives 48, and 2,520 at 12
+  dungeon_factor: 2     # a dungeon's main boss; seen 17 of 96 kills at 15
+  colosseum_factor: 2.25   # the Shadow Colosseum's quest; seen 11,340 at 12
+  # A kill or a clear that pays `times`: seen 43 of 1,709 kills and 15 of some 575 clears, at a
+  # JackpotExperience (stat 32, percent added to it) of 0.
+  jackpot: {chance: 2.5, times: 4}
   boss: {lair: 1, dungeon: 1}   # a boss's kill experience, in kills
   level_cap: true       # kills count at most the zone the class level is recommended for
   cap_clears: true      # lair and dungeon clears count the same capped zone, so the 3x holds on any tier;

@@ -11,7 +11,7 @@ use crate::dungeon_runs::{ChestRole, Prop, Run, RunProp, stand};
 use crate::dungeons::{KitClass, PlacedDungeon, Spot};
 use crate::events::{EntityId, Outgoing, SessionId, WorldEvent};
 use crate::geom::BlockPos;
-use crate::instance::{Instance, spot_draw as draw};
+use crate::instance::{Cleared, Instance, spot_draw as draw};
 use crate::loot_tags::Roll;
 use crate::mobs::{MobRole, MobSeed};
 use crate::pads::RoomRun;
@@ -943,7 +943,7 @@ impl Instance {
         &mut self,
         present: &[SessionId],
         chest: ChestRole,
-        class: KitClass,
+        cleared: Cleared,
     ) -> Vec<Outgoing> {
         let zone = crate::worlds::ZoneLevel::clamped(i64::from(self.sim.level));
         let per_kill = self.lair_per_kill();
@@ -960,7 +960,7 @@ impl Instance {
                     chest: Some(chest),
                 },
             ));
-            events.extend(self.sim.clear_experience(session, zone, class, per_kill));
+            events.extend(self.sim.clear_experience(session, zone, cleared, per_kill));
         }
         events
     }
@@ -1010,7 +1010,7 @@ impl Instance {
         }
 
         // Credit QuestCompleted (Star Bar + Tome charge) and lair clear XP before the chest.
-        events.extend(self.credit_five_star_clear(present, ChestRole::QuestChest, KitClass::Lair));
+        events.extend(self.credit_five_star_clear(present, ChestRole::QuestChest, Cleared::Room));
 
         // Drop a small sub-room chest where this room's skull stood.
         let chest = self.sim.ids.next();
@@ -1680,7 +1680,7 @@ impl Instance {
                 five_star_events.extend(self.credit_five_star_clear(
                     &present,
                     ChestRole::Large,
-                    KitClass::Large,
+                    Cleared::Large,
                 ));
                 let vault = self.sim.ids.next();
                 let entry = RunProp {
