@@ -56,7 +56,10 @@ pub(super) fn content() -> libretrv_world::WorldContent {
     for activity in [
         step(style, "equipped", style, Objective::default()),
         step(HUB_STEP, "requestWorld", HUB_STEP, world("Hub", -1)),
-        step(QUBESLY_STEP, "interacted", "", talk),
+        Activity {
+            experience: 1.0,
+            ..step(QUBESLY_STEP, "interacted", "", talk)
+        },
         step(
             HIGHLANDS_STEP,
             "requestWorld",

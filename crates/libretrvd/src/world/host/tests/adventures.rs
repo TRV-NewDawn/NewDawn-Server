@@ -2286,8 +2286,8 @@ fn objectives_have_hook_or_blocker() {
 }
 
 /// An agency adventure's completion pays class experience by data/adventures.yaml `experience`.
-/// That is 2 * its field 11 lair clears at the zone the player counts, here the hub's (a level 1
-/// class's Novice: tuning.yaml `xp.lair[0]`), slowed by `xp.slowdown`. A club adventure (category
+/// That is 2 * its field 11 lair clears, in the hub at the zone above the class level's own (a
+/// level 1 class's is tuning.yaml `xp.lair[1]`), slowed by `xp.slowdown`. A club adventure (category
 /// 2), whose field 11 is club experience, pays none.
 #[test]
 fn agency_pays_lair_clear_experience() {
@@ -2319,7 +2319,7 @@ fn agency_pays_lair_clear_experience() {
         progress.values().map(|class| class.total()).sum::<u64>()
     };
     let tuning = &libretrv_world::data::Data::builtin().tuning().xp;
-    let official = 2.0 * 5.0 * f64::from(tuning.lair[0]);
+    let official = 2.0 * 5.0 * f64::from(tuning.lair[1]);
     let paid = u64::from(tuning.slowed(official));
     assert!(paid > 0);
     for (id, gained) in [(AGENCY, paid), (CLUB, 0)] {
