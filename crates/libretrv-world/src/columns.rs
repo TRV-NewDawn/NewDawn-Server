@@ -584,9 +584,10 @@ struct KeptShades {
 type ShadeSlot = Arc<OnceLock<Option<Arc<Shade>>>>;
 
 impl KeptShades {
-    /// How many columns' shades it keeps, some 4 KB each, and how many columns whole. A crowd that
-    /// rides out all round has some 300 made for their shade before their turn comes.
-    const CAPS: [usize; 2] = [768, 384];
+    /// How many columns' shades it keeps, some 4 KB each, and how many columns whole, 7 to 9 KB. A
+    /// crowd that rides out all round has some 300 made for their shade before their turn comes,
+    /// and players far apart some 80 each: those let go before it are made a second time.
+    const CAPS: [usize; 2] = [1_536, 1_536];
 }
 
 /// The edits of the columns beside one: each column's place in [`Around`] and its edited cells.
