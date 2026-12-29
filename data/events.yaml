@@ -8,7 +8,8 @@
 #   and slot 3 (the week's bonus) are made from the official Welcome features. An occurrence the
 #   recorded entry already holds, or one that started before it, stays as recorded: the entry is the
 #   official history up to its instant. The hub trvd builds has no recorded one: its schedule is the Chaos Chest's week,
-#   the `daily` picks and what the calendar adds, from 2026-10-27 (live_events.rs, `built_schedule`);
+#   the `daily` picks and what the calendar adds, from 2026-10-27 (live_events.rs, `built_schedule`). It lists all of
+#   the Chaos Crafter's events as past, so that each of its recipes is open (`with_crafter_open`);
 # - world.live_events (`live`): the zone layers of data/adventure_worlds.yaml `events` and the kits of
 #   data/kits.yaml `events`, in the worlds made while it is on;
 # - the players' event, season and visit effects (`effects`, `seasons`, `visits`), and the merchants' stocks of the

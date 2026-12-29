@@ -177,6 +177,9 @@ pub struct EventSchedule {
     templates: Templates,
     /// f3's `expireitem` lists, each its id, its instant and its prefabs (lower case).
     expiring: Vec<(String, i64, Vec<String>)>,
+    /// The Chaos Crafter's events listed in f2 whether they ran or not
+    /// ([`EventSchedule::with_crafter_open`]).
+    opened: Vec<Placed>,
 }
 
 /// The calendar's events at an instant ([`EventSchedule::calendar_at`]): the ones on, the ones
@@ -318,7 +321,24 @@ impl EventSchedule {
             captured_at,
             templates,
             expiring,
+            opened: Vec::new(),
         })
+    }
+
+    /// This schedule with every recipe of the Chaos Crafter open: f2 lists each of its events as
+    /// a week before the capture's, which is what the client and a craft ask for
+    /// ([`Events::holds`]). They are not [`Events::ended`], so no event item goes by them, and the
+    /// weeks' picks stay the same. Nothing changes without a Chaos Chest's week to make them from.
+    #[must_use]
+    pub fn with_crafter_open(mut self) -> Self {
+        let week = |row: &Row| row.period() == Period::Week;
+        if let Some(index) = self.lists[LIVE].iter().position(week) {
+            let before = self.lists[LIVE][index].start - WEEK;
+            let events = self.categories.iter().flatten();
+            let weeks = events.map(|event| self.chaos_week((LIVE, index), event, before));
+            self.opened = weeks.map(Placed::Made).collect();
+        }
+        self
     }
 
     /// This schedule with `calendar`'s events added at each instant. Those of its yearly events
@@ -637,7 +657,7 @@ impl Events<'_> {
         let lists: &[&[Placed]] = if live_only {
             &[&self.live]
         } else {
-            &[&self.live, &self.past, &expiries]
+            &[&self.live, &self.past, &self.schedule.opened, &expiries]
         };
         let has = |placed: &Placed| self.id(placed).eq_ignore_ascii_case(id);
         lists.iter().any(|list| list.iter().any(has))
@@ -681,9 +701,10 @@ impl Events<'_> {
         self.slots.iter().map(|placed| self.view(placed))
     }
 
-    /// The events that ran (f2), as [`Events::live`].
+    /// The events that ran (f2), the opened ones first, as [`Events::live`].
     pub fn past(&self) -> impl Iterator<Item = (&str, &str, i64, i64)> {
-        self.past.iter().map(|placed| self.view(placed))
+        let past = self.schedule.opened.iter().chain(&self.past);
+        past.map(|placed| self.view(placed))
     }
 
     /// The 0x2FA body of these lists: the captured one with f0, f1 (keyed 0 up) and f2 made
@@ -704,7 +725,8 @@ impl Events<'_> {
         let live: Vec<(u64, Value<'_>)> = (self.live.iter().enumerate())
             .map(|(key, placed)| (key as u64, element(placed)))
             .collect();
-        let past: Vec<Value<'_>> = self.past.iter().map(element).collect();
+        let past = self.schedule.opened.iter().chain(&self.past);
+        let past: Vec<Value<'_>> = past.map(element).collect();
         let (mut slots, mut live, mut past) = (Some(slots), Some(live), Some(past));
         for field in &mut top.fields {
             match (&mut field.value, field.number) {
@@ -1431,6 +1453,83 @@ mod tests {
             schedule(&[Bonus::FreeListing])
                 .at(now)
                 .holds(FREE_LISTING, true)
+        );
+    }
+
+    /// With the Chaos Crafter open, its recipes' events that never ran are held as past ones, but
+    /// not as ended, which would take their event items away. The weeks' picks stay the same.
+    #[test]
+    fn an_open_crafter_holds_every_event() {
+        use libretrv_content::tables::{Category, Recipe, Station};
+
+        let ids: Vec<String> = (0..9).map(|i| format!("chaos_chest_pet_zq_{i}")).collect();
+        let recipe = |event: &String| Recipe {
+            id: format!("recipe_{event}"),
+            event: event.clone(),
+            ..Recipe::default()
+        };
+        let recipes: Vec<Recipe> = ids.iter().map(recipe).collect();
+        let bench = Station {
+            categories: vec![Category {
+                name: "zq".into(),
+                recipes: recipes.iter().map(|recipe| recipe.id.clone()).collect(),
+            }],
+            ..Station::default()
+        };
+        let recipes = RecipeBook::from_recipes(recipes);
+        let stations = StationBook::from_stations([(CHAOS_CRAFTER.to_owned(), bench)]);
+        let built = built_schedule(CalendarData::builtin());
+        let schedule = || EventSchedule::new(&built, &recipes, &stations).unwrap();
+        let (shut, open) = (schedule(), schedule().with_crafter_open());
+        let now = at(2027, 1, 7);
+        let held = |schedule: &EventSchedule, live_only| {
+            let events = schedule.at(now);
+            ids.iter().filter(|id| events.holds(id, live_only)).count()
+        };
+        assert_eq!([held(&shut, false), held(&open, false)], [2, 9]);
+        assert_eq!([held(&shut, true), held(&open, true)], [1, 1]);
+        assert_eq!(shut.at(now).ended(), open.at(now).ended());
+        let live = |schedule: &EventSchedule| lists(&schedule.at(now).body()).swap_remove(1);
+        assert_eq!(live(&shut), live(&open));
+        let past = lists(&open.at(now).body()).swap_remove(2);
+        assert!(
+            ids.iter()
+                .all(|id| past.iter().any(|(held, _, end)| held == id && *end <= now))
+        );
+    }
+
+    /// Every recipe of the install's Chaos Crafter is open on the hub trvd builds.
+    #[test]
+    fn the_installs_crafter_is_open() {
+        let Some(root) = std::env::var_os("TRV_INSTALL").map(std::path::PathBuf::from) else {
+            eprintln!("TRV_INSTALL is not set: skipped");
+            return;
+        };
+        let install = libretrv_content::Install::open(root).expect("the install opens");
+        let recipes = RecipeBook::load(&install).unwrap();
+        let stations = StationBook::load(&install).unwrap();
+        let built = built_schedule(CalendarData::builtin());
+        let schedule = EventSchedule::new(&built, &recipes, &stations).unwrap();
+        let schedule = schedule.with_crafter_open();
+        let events = schedule.at(at(2027, 1, 7));
+        let categories = &stations.get(CHAOS_CRAFTER).unwrap().categories;
+        let listed = categories.iter().flat_map(|category| &category.recipes);
+        let listed: Vec<_> = listed.filter_map(|id| recipes.get(id)).collect();
+        assert!(listed.len() > 200, "{}", listed.len());
+        let shut = listed.iter().filter(|recipe| {
+            !recipe.event.is_empty() && !events.holds(&recipe.event, recipe.live_only)
+        });
+        let shut: Vec<&str> = shut.map(|recipe| recipe.id.as_str()).collect();
+        assert!(
+            shut.is_empty(),
+            "{} of {}: {shut:?}",
+            shut.len(),
+            listed.len()
+        );
+        eprintln!(
+            "{} recipes open, a body of {} bytes",
+            listed.len(),
+            events.body().len()
         );
     }
 

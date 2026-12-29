@@ -29,7 +29,7 @@ use tracing::{debug, error, info, warn};
 
 use crate::admin::Backend;
 use crate::chat::ChatAccounts;
-use crate::config::{Config, ContentSource, PlayerDeath};
+use crate::config::{Config, ContentSource, HubKind, PlayerDeath};
 use crate::net::{Acl, ConnLimiter, ConnPermit, ConnSettings, lock, peer_ip, tune_socket};
 use crate::notify::{NoopNotifier, Notifier};
 use crate::pending::PendingLogins;
@@ -377,6 +377,9 @@ pub struct ServerBuilder {
     pub(crate) shed_on_rest: bool,
     /// `world.chaos_forge_event`: the Chaos Forge's weekly event is on.
     pub(crate) chaos_forge_event: bool,
+    /// Whether every recipe of the Chaos Crafter is open ([`EventSchedule::with_crafter_open`]):
+    /// on the hub trvd builds, whose schedule has no official past.
+    crafter_open: bool,
     /// `world.snap_back`: an impossible teleport is put back; off unless the config says so.
     pub(crate) snap_back: bool,
     /// `world.email_opt_in`: every player counts as opted in to the e-mails.
@@ -501,6 +504,7 @@ impl ServerBuilder {
             void_rescue: libretrv_world::void_rescue::VoidRescue::default(),
             shed_on_rest: false,
             chaos_forge_event: false,
+            crafter_open: false,
             snap_back: false,
             email_opt_in: false,
             switches: BTreeSet::new(),
@@ -599,6 +603,7 @@ impl ServerBuilder {
         builder.void_rescue = config.world.void_rescue;
         builder.shed_on_rest = config.world.shed_on_rest;
         builder.chaos_forge_event = config.world.chaos_forge_event;
+        builder.crafter_open = config.world.hub() == HubKind::Archive;
         builder.snap_back = config.world.snap_back;
         builder.email_opt_in = config.world.email_opt_in;
         builder.switches = (Switch::ALL.into_iter())
@@ -1309,8 +1314,13 @@ impl ServerBuilder {
             Some(_) => info!("the live events rotate from the hub entry's schedule"),
             None => info!("the hub entry has no event schedule that reads: no event is on"),
         }
-        let live_events = live_events
-            .map(|schedule| Arc::new(schedule.with_calendar(Arc::clone(&self.calendar))));
+        let live_events = live_events.map(|schedule| {
+            let schedule = schedule.with_calendar(Arc::clone(&self.calendar));
+            Arc::new(match self.crafter_open {
+                true => schedule.with_crafter_open(),
+                false => schedule,
+            })
+        });
         if self.calendar.is_on() {
             info!(
                 "the yearly event calendar adds its events, bonuses and invasions (data/events.yaml)"
