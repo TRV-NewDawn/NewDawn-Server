@@ -133,7 +133,9 @@ products:
   - {tab: UNLOCKS, id: MARKETPLACE_SLOT, grants: {24: ""}, credits: 200, cubits: 2500, description: "", src: "the client's id, the Marketplace window's lookup in the UNLOCKS book (FUN_1402e5eb0), and grant AuctionSlot 24; the wiki's Player_Marketplace prices"}
 # Deals, each player its own list (deals, below). It holds the free deals, the flash deal of a flash
 # turn, the daily deal of the player's day and the weekly deal of the week. Each group's rows take
-# its turns in file order.
+# its turns in file order. The weekly deals are the original's four, each with its week's bonus (data/events.yaml
+# `weekly`): Dragon with the Double Star Bar, Gem with Bonus XP, Chaos with the Second Stat Reroll, Boosted with Fast
+# Invasions (SummerHaas's sheet, every week of 2026 from January to August). The client's other four are not sold.
   - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_FREE_CLASS_COIN, deal: once, items: {item/unlocker/class_notrade_nodecon: 1}, once: DEAL_FREE_CLASS_COIN, credits: 0, image: ui/store/deals/deal_store_non_trade_class_coin.dds, src: "seen: the item, price 0 and its key, held pending in 0xA6 f12 then in f8 (na)"}
   - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_MOUNT_BALL_BUNDT, deal: once, grants: {3: collections/mount/ball_bundt}, once: MOUNT_BALL_BUNDT, credits: 0, image: ui/store/ui_store_mount_bundt.dds, src: "seen: the id, mount, price 0, a new account's buy and its key MOUNT_BALL_BUNDT, held pending in 0xA6 f12 (the new-account capture); the client's image"}
   - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_FREE_WOOD_ONETIME, deal: once, items: {item/lootbox/deal/wood: 1}, credits: 0, image: ui/store/deals/deal_storebox_wood.dds, src: client}
@@ -148,13 +150,9 @@ products:
   - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_DAILY_EMPOWERED_RED_1, deal: daily, items: {item/lootbox/gems/empowered_red: 1}, credits: 250, image: ui/store/ui_store_daily_deal_redgembox.dds, src: client; price chosen here}
   - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_DAILY_EMPOWERED_YELLOW_1, deal: daily, items: {item/lootbox/gems/empowered_yellow: 1}, credits: 250, image: ui/store/ui_store_daily_deal_yellowgembox.dds, src: client; price chosen here}
   - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_DAILY_EMPOWERED_COSMIC_1, deal: daily, items: {item/lootbox/gems/empowered_cosmic: 1}, credits: 250, image: ui/store/deals/deal_store_gem_empower_box_2.dds, src: client; price chosen here}
-  - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_WEEKLY_MASTERY_3000, deal: weekly, items: {item/lootbox/chaoschest_notrade: 75, item/lootbox/chaoschest_gold_notrade: 2, item/crafting/chaoscore: 10}, credits: 3000, image: ui/store/deals/deal_box_goldenchaos_01.dds, src: client}
-  - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_WEEKLY_POWERRANK_3000, deal: weekly, items: {item/lootbox/gems/booster: 20, item/lootbox/gems/empowered: 8, item/crafting/dragondiamond: 50}, credits: 3000, image: ui/store/deals/deal_store_gem_empower_box_10.dds, src: client}
   - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_WEEKLY_DRAGON_7500, deal: weekly, items: {item/lootbox/dragon/generic_greater_notrade: 15, item/lootbox/dragon/dragondiamondpouch: 2, item/unlocker/dragon: 1}, credits: 7500, image: ui/store/ui_store_great_dragon_cache_12.dds, src: client}
-  - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_WEEKLY_GEODIAN, deal: weekly, items: {item/lootbox/geode/crystal_greater: 75, item/lootbox/geode/crystal_greater_gold: 2, item/egg/silver: 1}, credits: 7500, image: ui/store/ui_store_pack_geode_weekly.dds, src: client; price from the wiki's Deals page}
-  - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_WEEKLY_PROGRESSION_01, deal: weekly, items: {item/consumable/xp_double: 5, item/crafting/goldenkey_gem_notrade: 25}, credits: 1500, image: ui/store/deal_advancement_weekly.dds, src: client; price from the wiki's Deals page}
-  - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_WEEKLY_PROGRESSION_02, deal: weekly, items: {item/crafting/boundbrilliance: 20, item/consumable/xp_double: 10, item/crafting/goldenkey_gem_notrade: 25}, credits: 7500, image: ui/store/deal_advancement_weekly.dds, src: client; price from the wiki's Deals page}
-  - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_WEEKLY_XP_750, deal: weekly, items: {item/consumable/xp_level_10: 1, item/unlocker/patron_3_notrade: 3}, credits: 750, image: ui/store/ui_store_patron_30.dds, src: client}
+  - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_WEEKLY_POWERRANK_3000, deal: weekly, items: {item/lootbox/gems/booster: 20, item/lootbox/gems/empowered: 8, item/crafting/dragondiamond: 50}, credits: 3000, image: ui/store/deals/deal_store_gem_empower_box_10.dds, src: client}
+  - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_WEEKLY_MASTERY_3000, deal: weekly, items: {item/lootbox/chaoschest_notrade: 75, item/lootbox/chaoschest_gold_notrade: 2, item/crafting/chaoscore: 10}, credits: 3000, image: ui/store/deals/deal_box_goldenchaos_01.dds, src: client}
   - {tab: DAILY_DEALS, home: STARTERPACK, id: DEAL_WEEKLY_BOOSTED, deal: weekly, items: {item/unlocker/luxion_event: 1, item/unlocker/patron_15_notrade: 1, item/lootbox/prestige_prime: 5}, credits: 3000, image: ui/store/2023_store/ui_store_pack_pursuit_weekly.dds, src: price seen in a capture; contents from the client}
 # Packs (hub's Deals book): a row gives the class and items, and the collectables
 # in it the account has not earned.
@@ -786,7 +784,7 @@ entitlements:
 # after its last ended. Then the keys the deals' expirations list after the products, in this order,
 # the power-rank deals' never ending (no power-rank deal is sold).
 deals:
-  weekly: {from: "2026-10-26T11:00:00Z", every: 168, src: seen in a capture (DEAL_WEEKLY_BOOSTED's end in S1 and hub)}
+  weekly: {from: "2026-10-26T11:00:00Z", every: 168, src: "seen in a capture: DEAL_WEEKLY_BOOSTED's end in S1 and hub"}
   flash: {key: flashDeals, from: "2026-10-22T14:40:18Z", every: 96, live: 4, src: key and end seen in S1 and the hub; the wiki's Deals page (4 hours every 4 days)}
   daily: {key: dailyDeals, every: 24, live: 4, src: key seen in a capture; 24 hours inferred from a login and the daily deal's 4 hours}
   progression: progressionDeals
