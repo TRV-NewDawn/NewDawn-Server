@@ -1340,9 +1340,9 @@ tiers:
     - [starting_zone_02, fixed, -8, 0]
     - [starting_zone_02, fixed, -4, 4]
     - [starting_zone_02, fixed, 4, 4]
-# Uber 12's three biomes, which change every three hours. Each slot goes through its own list, so the trios come back
-# after 924 turns. Seen: turns 0 to 4, 13 and 15 to 18, turn 0 from 2026-12-26 17:00 UTC, and turn 4's world, whose trio
-# was this. The slots' lengths (12, 11 and 7) are the least that fit them all.
+# Uber 12's three biomes, which change every three hours. Each slot goes through its own list (12, 11 and 14 long), so
+# the trios come back after 924 turns. The lists are TroveAPI's; every turn recorded (0 to 4, 13, 15 to 18, turn 0 from
+# 2026-12-26 17:00 UTC) is as they say.
 rotation:
   tier: 15
   from: 1798304400
@@ -1350,17 +1350,17 @@ rotation:
   weight: 100
   slots:
     - [highlands_deepforest, frontier_alkaliflats, tundra_deadofwinter, giantlands, highlands_fireflyparty, frontier_desertofsecrets,
-       giantlands,                        # the original's Geode Topside (weathered_wastelands), which has no ground here
-       tundra_frozenwastes,
-       giantlands, highlands_friggasfjord, frontier_abandonedboneyard, tundra_icyhills]   # chosen here: not seen
+       giantlands,                        # the original's Geode Topside (Weathered Wastelands), which has no ground here
+       tundra_frozenwastes, highlands_friggasfjord, frontier_abandonedboneyard, giantlands,
+       frontier_alkaliflats]              # the original's Geode Topside (Cerise Sandsea)
     - [undead_cursedvale,
-       spires02,                          # the original's Geode Topside (hollow_dunes)
+       spires02,                          # the original's Geode Topside (Hollow Dunes)
        fae_bewitchingwood, dinosaur_forest,
-       fae_uncannyvalley,                 # the original's Geode Topside (hollow_dunes)
-       spires01, undead_vikingburialgrounds, fae_spellboundthicket, dinosaur_swamplands,
-       undead_cursedvale, spires02]       # chosen here: not seen
+       fae_uncannyvalley,                 # the original's Geode Topside (Hollow Dunes)
+       spires01, undead_vikingburialgrounds, fae_spellboundthicket, dinosaur_swamplands, spires02, fae_uncannyvalley]
     - [candy_cocoacraters, neoncity_dataspires, isletreasure, candy_cupcakecanyon, dragon_dragonsteeth, neoncity_luminopolis,
-       dragon_blazingemberlands]
+       isletreasure, neoncity_dataspires, candy_sugarsteppes, dragon_volcanicfields, isletreasure, neoncity_luminopolis,
+       isletreasure, dragon_blazingemberlands]
   # Seen: the schedule's `ui/biome_icons/biome_<icon>.dds`.
   icons: {highlands: forest, frontier: frontier, tundra: tundra, giantlands: giantland, undead: undead, fae: fae,
     dinosaur: dinosaur, spires: spires, candy: candy, neoncity: neon, isletreasure: pirate, dragon: dragon}
