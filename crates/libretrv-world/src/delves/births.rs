@@ -167,13 +167,18 @@ pub fn level(depth: u32) -> u32 {
     level_of(&DelveData::builtin().plan, depth)
 }
 
-/// The zone level at `depth`: floor(a * sqrt depth - b) within 0 and `max` (plan.yaml
-/// `levels`).
+/// The zone level at `depth`: floor(a * sqrt depth - b) within 0 and `max`, held below a level
+/// of `starts` until its depth (plan.yaml `levels`).
 #[must_use]
 pub fn level_of(data: &PlanData, depth: u32) -> u32 {
     let levels = &data.levels;
     let level = (levels.a * f64::from(depth).sqrt() - levels.b).floor();
-    (level.max(0.0) as u32).min(levels.max)
+    let level = (level.max(0.0) as u32).min(levels.max);
+    let early = levels
+        .starts
+        .range(..=level)
+        .find(|&(_, &from)| depth < from);
+    early.map_or(level, |(&held, _)| held.saturating_sub(1))
 }
 
 /// The zone label 0x3AC f6 tells at `level`: the adventure table's below `delve_from`, else
@@ -697,7 +702,8 @@ mod tests {
             (65, 7),
             (66, 7),
         ];
-        let seen = seen.into_iter().chain([(114, 12), (115, 12), (116, 12)]);
+        let seen = seen.into_iter().chain((103..=112).map(|depth| (depth, 11)));
+        let seen = seen.chain([(113, 12), (114, 12), (115, 12), (116, 12)]);
         let seen: Vec<(u32, u32)> = seen.chain([(117, 13), (126, 13), (127, 13)]).collect();
         let fits = |b: f64| {
             let mut data = data.clone();

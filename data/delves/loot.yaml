@@ -26,8 +26,9 @@ chests:
   caches: {item: item/lootbox/delve_cache, per: 10}                       # Inferred 3 of 3, heavy only: floor(d/10)
   warpseed: {item: item/crafting/warpseed, count: 1}                      # Seen 10 of 10
   # Chance rolls in percent, standard (and personal) and heavy; kept only for a player present > `presence.least`.
-  trophy_case: {item: item/lootbox/trophy, standard: 50, heavy: 33}       # chosen here from seen 4 of 7, 1 of 3
-  banner: {prefix: item/crafting/delvebanner/, standard: 15, heavy: 66}   # chosen here from seen 1 of 7, 2 of 3; the part even
+  trophy_case: {item: item/lootbox/trophy, standard: 29, heavy: 50}       # seen 5 of 17, 3 of 6
+  banner: {prefix: item/crafting/delvebanner/, standard: 29, heavy: 66}   # seen 5 of 17, 4 of 6; the part even
+  boss_unlock: {prefix: item/unlocker/delve/boss/, chance: 6}             # seen 1 of 17, its boss's
   boss_banner: {prefix: item/recipe/equipmentappearance_banner_, chance: 10}  # chosen here from seen 1 of 7, its boss's
   # What the items' texts place in the Delves: the Hexed Dragon Egg Fragment "rarely in Delves from Amperia and the
   # Neon Underground", the Ironclad "from the Volcanic Vaults", the Heirloom Gemerald "rarely from within the halls
@@ -41,6 +42,9 @@ chests:
     - {item: item/crafting/depths_soul, biomes: [TheDepths], standard: 0, heavy: 50}
     - {item: item/crafting/talisman_carpet, biomes: [Library], from: 120, standard: 1, heavy: 3}
     - {item: item/unlocker/memento_random_uncommon, from: 160, standard: 0, heavy: 3}
+    # Condensed Cave Milk 27 and 15 and a Samplebook 32 in three heavy chests at 105 to 111; from 100 is chosen.
+    - {item: item/food/delve/tier_02, from: 100, standard: 0, heavy: 66, count: [15, 32]}
+    - {item: item/lootbox/delve_carpet_006, from: 100, standard: 0, heavy: 33, count: [15, 32]}
   presence:
     least: 0.5              # chosen here: a share above it keeps the chance rolls
     absent: $Delve_Loot_WasntPresentForMajorityOfBossBattle  # Key; once per chest to each absent looter
@@ -50,7 +54,7 @@ chests:
 # prefab is a guess.
 personal:
   tag: delve_matchmaker_t2  # The t2 Depth Stepper's world tag
-  chance: 10                # chosen here (0 of 7 bounds it below about 35 %)
+  chance: 12                # seen 2 of 17
   offset: [2.5, 0.0, 0.5]   # beside the chest at C
 
 # The vault tier's Shadowy Soul Vault and its key.
@@ -64,12 +68,16 @@ vault:
   yaw: 180.0                # Seen: the storage chest and the shadowkey station
   warpseed: 7               # Seen 3 of 3
   shadow_cache: {item: item/lootbox/shadow, from: 4, per_zone: 1.8, less: 8.6}  # round(1.8 z - 8.6)
-  astral:                   # 66 % chosen here from seen 2 of 3, 35 and 20; the found seen (run 2)
+  astral:                   # seen 3 of 6, 35, 20 and 20; the found seen (run 2)
     item: item/currency/progression/progression_essence
-    chance: 66
+    chance: 50
     count: [20, 35]
     found: {particles: Particles/character_mount_star_jump_01.pkfx, sound: Play_ui_magic_find, text: $AstralEchoesDrop}
-  gearcrafting: {item: item/lootbox/gearcrafting, from: 9, count: [2, 2]}  # chosen here from seen 2 at zone 12, 0 at 1 and 7
+  extras:                   # each on its own, from zones 11 and 12; none seen at 1 and 7
+    - {item: item/lootbox/gearcrafting, from: 9, chance: 50, count: [2, 2]}      # seen 2 of 4
+    - {item: item/lootbox/chaoschest, from: 9, chance: 25, count: [1, 1]}        # seen 1 of 4, as the two below
+    - {item: item/crafting/bindingdarkness, from: 9, chance: 25, count: [1, 1]}
+    - {item: item/fluxrock_01, from: 9, chance: 25, count: [1, 1]}
   # The lair's ring, for the devices placed here where the lair has none: a uniform angle, the radius
   # from the ring's start by `step` until every standing device is `apart` away.
   ring: {first: [8.0, 9.5], second: [12.5, 14.9], step: 0.5, apart: 8.0}

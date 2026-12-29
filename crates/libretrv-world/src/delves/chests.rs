@@ -105,12 +105,13 @@ pub struct ChestsData {
     pub warpseed: Counted,
     pub trophy_case: ByChest,
     pub banner: ByChestPrefix,
+    pub boss_unlock: BossBanner,
     pub boss_banner: BossBanner,
     pub finds: Vec<Find>,
     pub presence: Presence,
 }
 
-/// loot.yaml `chests.finds`: an item a chest holds one of now and then.
+/// loot.yaml `chests.finds`: an item a chest holds now and then.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Find {
@@ -123,6 +124,13 @@ pub struct Find {
     pub from: u32,
     pub standard: f32,
     pub heavy: f32,
+    /// How many, evenly from the first to the last.
+    #[serde(default = "one")]
+    pub count: [u32; 2],
+}
+
+const fn one() -> [u32; 2] {
+    [1, 1]
 }
 
 impl LootData {
@@ -231,7 +239,7 @@ pub struct ByChestPrefix {
     pub heavy: f32,
 }
 
-/// The boss's banner recipe, `prefix` + its prefab's tail, at a percent.
+/// The boss's own item, `prefix` + its prefab's tail, at a percent.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BossBanner {
@@ -521,7 +529,9 @@ pub(crate) fn chest_items(
             let here = find.biomes.is_empty() || find.biomes.iter().any(|b| b == roll.biome);
             let hit = dice.unit() * 100.0 < at(find.standard, find.heavy);
             if here && roll.depth >= find.from && hit {
-                stacks.push((find.item.as_str(), 1));
+                let [low, high] = find.count;
+                let more = dice.below(i64::from(high.saturating_sub(low)) + 1);
+                stacks.push((find.item.as_str(), low + u32::try_from(more).unwrap_or(0)));
             }
         }
         let banner = &chests.banner;
@@ -529,13 +539,14 @@ pub(crate) fn chest_items(
             .then(|| one_under(content, &banner.prefix, &mut dice))
             .flatten();
         let tail = roll.boss.rsplit('/').next().unwrap_or(roll.boss);
-        let recipe = format!("{}{tail}", chests.boss_banner.prefix);
-        let recipe = (dice.unit() * 100.0 < chests.boss_banner.chance)
-            .then_some(recipe)
-            .filter(|recipe| content.items.get(recipe).is_some());
+        let own = [&chests.boss_banner, &chests.boss_unlock].map(|own| {
+            (dice.unit() * 100.0 < own.chance)
+                .then(|| format!("{}{tail}", own.prefix))
+                .filter(|path| content.items.get(path).is_some())
+        });
         items.extend(
             part.into_iter()
-                .chain(recipe)
+                .chain(own.into_iter().flatten())
                 .map(|item| ItemStack::new(item, 1)),
         );
     }

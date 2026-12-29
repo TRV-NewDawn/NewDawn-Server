@@ -58,7 +58,7 @@ pub struct VaultData {
     pub warpseed: u32,
     pub shadow_cache: ShadowCache,
     pub astral: Astral,
-    pub gearcrafting: Gearcrafting,
+    pub extras: Vec<Extra>,
     pub ring: Ring,
 }
 
@@ -82,12 +82,13 @@ pub struct Astral {
     pub found: Found,
 }
 
-/// loot.yaml `vault.gearcrafting`.
+/// A row of loot.yaml `vault.extras`: `count` of `item` at `chance` percent from zone `from`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
-pub struct Gearcrafting {
+pub struct Extra {
     pub item: String,
     pub from: u8,
+    pub chance: f32,
     pub count: [u32; 2],
 }
 
@@ -383,9 +384,11 @@ pub(crate) fn vault_items(
         stacks.push((astral.item.clone(), between(&mut dice, astral.count)));
         found.push(astral.found.clone());
     }
-    let crafting = &vault.gearcrafting;
-    if roll.zone >= crafting.from {
-        stacks.push((crafting.item.clone(), between(&mut dice, crafting.count)));
+    for extra in &vault.extras {
+        let hit = dice.unit() * 100.0 < extra.chance;
+        if roll.zone >= extra.from && hit {
+            stacks.push((extra.item.clone(), between(&mut dice, extra.count)));
+        }
     }
     let warpseed = &DelveData::builtin().loot.chests.warpseed.item;
     stacks.push((warpseed.clone(), vault.warpseed));
@@ -667,7 +670,10 @@ mod tests {
             assert!((5..=6).contains(&pieces.count()), "row {index}: {drawn:?}");
             assert!(gear <= drawn.items.len());
             assert_eq!(count(&data().shadow_cache.item), 13);
-            assert_eq!(count(&data().gearcrafting.item), 2);
+            for extra in &data().extras {
+                let given = count(&extra.item);
+                assert!(given == 0 || given == extra.count[0], "{}", extra.item);
+            }
             assert_eq!(count("item/crafting/warpseed"), 7);
         }
     }

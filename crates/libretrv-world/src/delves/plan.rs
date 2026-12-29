@@ -1242,12 +1242,15 @@ fn yes() -> bool {
     true
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Levels {
     pub a: f64,
     pub b: f64,
     pub max: u32,
+    /// The least depth of a level, where it is not the formula's.
+    #[serde(default)]
+    pub starts: BTreeMap<u32, u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]

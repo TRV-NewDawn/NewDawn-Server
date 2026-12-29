@@ -3,8 +3,9 @@ src: chosen here, fitted to the delve capture
 
 # Zone level of a depth: floor(a * sqrt depth - b), clamped to 0..max. It's fitted to the official
 # depths (23-26 -> 1, 63-66 -> 7, 114-116 -> 12, 117 126 127 -> 13); b is pinned to (8.54066,
-# 8.59166]. max 20: lang has $DelveZAD_13..20.
-levels: {a: 2.0, b: 8.56, max: 20}
+# 8.59166]. max 20: lang has $DelveZAD_13..20. `starts` holds a level back to the depth it was seen to start at: 103
+# to 112 are 11 by their label and health, 113 is 12.
+levels: {a: 2.0, b: 8.56, max: 20, starts: {12: 113}}
 
 # The zone label 0x3ac f6 sends: below `delve_from` the adventure table's $ZoneLevel_* (exe names; seen Adept,
 # Uber_4, Uber_9), from it $DelveZAD_<L>.

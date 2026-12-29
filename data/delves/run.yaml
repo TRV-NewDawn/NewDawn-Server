@@ -42,15 +42,16 @@ xp:
   # a tie). kill: by zone level, the row the official bases floor to at 0.2 (2 at 1, 16 at 7, 32 at
   # 12 and 13). tuning.yaml's xp.kill was this row until the Drowned World's 126 at 12 replaced it
   # there.
-  kill: [6, 12, 19, 28, 41, 54, 67, 81, 94, 110, 126, 144, 163, 163, 163, 163]
+  kill: [6, 12, 19, 28, 41, 54, 67, 81, 94, 110, 126, 145, 163, 163, 163, 163]
   kill_bonus:
     1: {2: 0.87, 3: 0.09}     # Seen 4 * 221, 5 * 23, 2 * 10
     7: {2: 0.58}              # Seen 18 * 87, 16 * 62
+    11: {4: 0.72, 5: 0.02}    # Seen 29 * 126, 33 * 350, 34 * 13 at depths 103 to 112, the higher more often deeper down
     12: {2: 0.95}             # Seen 34 * 118, 32 * 6
     13: {2: 1.0}              # Seen 34 * 99
   # A boss's kill at the zone levels seen (the same for every boss of a run); geometric between them,
   # flat past the ends.
-  boss: {1: 144, 7: 3168, 12: 14688, 13: 16157}
+  boss: {1: 144, 7: 3168, 11: 13019, 12: 14688, 13: 16157}
   # The path's end: share * the class's experience to its next level (its Paragon step at the cap)
   # in the postpath frame. For example 87,210 = 0.03 * 2,907,000. Officially it paid at zones 12-13
   # but not at zones 1 and 7; the gate between them is a guess.
