@@ -249,6 +249,33 @@ fn taken_coin_stays_taken() {
     assert_eq!(board_changes(&drain(&mut to_alice)), 0);
 }
 
+/// The round's start ends a dance or a sit: the player's own client is told to stand it up, the
+/// others see it stand.
+#[test]
+fn start_stands_players_up() {
+    let CoinGame {
+        mut f,
+        mut to_alice,
+        ..
+    } = coin_game();
+    let bob = f.account("Bob");
+    let (mut to_bob, _) = f.join(2, bob, 42);
+    drain(&mut to_alice);
+    drain(&mut to_bob);
+    f.host
+        .think(&mut f.store, Instant::now() + Duration::from_secs(25));
+    let sent = drain(&mut to_alice);
+    let emotes = |name: &str| {
+        let named = sent
+            .iter()
+            .filter(|message| names(std::slice::from_ref(*message)) == [name]);
+        let subject = |message: &RawMessage| message.field(0).and_then(|f| f.value.as_int());
+        named.filter_map(subject).collect::<Vec<_>>()
+    };
+    assert_eq!(emotes("StartClientEmote"), [41]);
+    assert_eq!(emotes("StartEmote"), [42]);
+}
+
 /// A fall below the map kills the player, with no respawn screen. A late move of the fall kills it
 /// no more. The server brings it back at the map's spawn tag after the respawn rule's 3 s (a coin
 /// game's death and respawn).

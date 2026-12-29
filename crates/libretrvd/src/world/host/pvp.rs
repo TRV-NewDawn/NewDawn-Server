@@ -950,6 +950,8 @@ impl WorldHost {
                 all.extend(state(State::Spawned));
                 let mut teamed = Board::default();
                 let mut placed: BTreeMap<i64, usize> = BTreeMap::new();
+                let entities: Vec<_> = (fighters.iter()).map(|(s, f)| (*s, f.entity)).collect();
+                own.extend(protocol::stand_up(&entities));
                 for (session, f) in &fighters {
                     if !placed.contains_key(&f.team) {
                         teamed = teamed.team(f.team);

@@ -954,6 +954,9 @@ pub(crate) fn fixture_event(name: &str, params: &[Param]) -> Option<FixtureEvent
 /// the animation the number names (the locomotion component's handler `FUN_140777150` and its
 /// name table `FUN_1405c0c50`). The official server relayed it to the others (rare).
 pub(crate) const START_EMOTE: &str = "StartEmote";
+/// `StartEmote`'s twin on the player's own entity, which its client obeys: a match's start stands
+/// its players up with emote 2 (seen in two coin runs).
+pub(crate) const START_CLIENT_EMOTE: &str = "StartClientEmote";
 /// Field 4 of `StartEmote`: 44, the locomotion component 0x58, the set's component of it.
 pub(crate) const EMOTE_COMPONENT_ID: u32 = component(START_EMOTE);
 

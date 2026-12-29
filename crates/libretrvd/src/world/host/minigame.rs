@@ -735,6 +735,7 @@ impl WorldHost {
                     )
                 });
                 all.extend(teamed.update(board).ok().flatten());
+                own.extend(protocol::stand_up(&entities));
                 for (index, &(session, entity)) in entities.iter().enumerate() {
                     all.extend(wire::team_change(entity, GAME_TEAM).ok());
                     all.push(wire::player_spawned(entity));
