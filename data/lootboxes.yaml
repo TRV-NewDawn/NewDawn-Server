@@ -383,31 +383,36 @@ rolls:
 
 tables:
   # Chaos Chest, its Common 86 % (the odds string, $Store_Lootbox_Probabilities_Desc).
+  # Its amounts by 19 recorded chests: the materials from 9 to 14 of six of them (the other plain ones alike, chosen),
+  # Sun Bulbs and Radiant Shards 65, a soul 1. Plasmium, diamonds and the three ores keep the defaults.
   chaoschest_commonitems:
     src: client
     rows:
-      - {p: 1.69, item: item/crafting/bones}
-      - {p: 1.69, item: item/crafting/bottle}
-      - {p: 1.69, item: item/crafting/buggoo}               # Sticky Ichor
-      - {p: 1.69, item: item/crafting/bulb_sun}
-      - {p: 1.69, item: item/crafting/cupcake}
-      - {p: 1.69, item: item/crafting/enchwood}
-      - {p: 1.69, item: item/crafting/faeriedust}
+      - {p: 1.69, item: item/crafting/bones, n: [9, 14]}
+      - {p: 1.69, item: item/crafting/bottle, n: [9, 14]}
+      - {p: 1.69, item: item/crafting/buggoo, n: [9, 14]}               # Sticky Ichor
+      - {p: 1.69, item: item/crafting/bulb_sun, n: [65, 65]}
+      - {p: 1.69, item: item/crafting/cupcake, n: [9, 14]}
+      - {p: 1.69, item: item/crafting/enchwood, n: [9, 14]}
+      - {p: 1.69, item: item/crafting/faeriedust, n: [9, 14]}
       - {p: 1.69, item: item/crafting/diamond}
       - {p: 1.69, item: item/crafting/plasmium}             # the string's "Pasmium"
-      - {p: 1.69, item: item/crafting/mushroomparts}
+      - {p: 1.69, item: item/crafting/mushroomparts, n: [9, 14]}
       - {p: 1.69, item: item/crafting/ore_common}           # Shapestone Ore
       - {p: 1.69, item: item/crafting/ore_uncommon}         # Formicite Ore
       - {p: 1.69, item: item/crafting/ore_rare}             # Infinium Ore
-      - {p: 1.69, item: item/crafting/ore_cinnabar}
-      - {p: 1.69, item: item/crafting/robotparts}
-      - {p: 1.69, item: item/crafting/blankscroll}
-      - {p: 1.69, item: item/crafting/radiantshard}
-      - {p: 1.69, item: item/crafting/seashell}
-      - {p: 1.69, item: item/crafting/meteor_fragment}
-      - {p: 1.69, item: item/crafting/darksoul}             # Somber Souls
-      - {p: 1.69, item: item/crafting/goldensoul}
-      - {p: 50.59, item: item/crafting/flux, n: [150, 550]} # n: wiki Chaos Chest
+      - {p: 1.69, item: item/crafting/ore_cinnabar, n: [9, 14]}
+      - {p: 1.69, item: item/crafting/robotparts, n: [9, 14]}
+      - {p: 1.69, item: item/crafting/blankscroll, n: [9, 14]}
+      - {p: 1.69, item: item/crafting/radiantshard, n: [65, 65]}
+      - {p: 1.69, item: item/crafting/seashell, n: [9, 14]}
+      - {p: 1.69, item: item/crafting/meteor_fragment, n: [9, 14]}
+      - {p: 1.69, item: item/crafting/darksoul, n: [1, 1]}             # Somber Souls
+      - {p: 1.69, item: item/crafting/goldensoul, n: [1, 1]}
+      # Flux twice each at these three in the captures, no other.
+      - {p: 16.86, item: item/crafting/flux, n: [167, 167]}
+      - {p: 16.86, item: item/crafting/flux, n: [254, 254]}
+      - {p: 16.87, item: item/crafting/flux, n: [359, 359]}
   # Its Uncommon 13 %.
   chaoschest_uncommonitems:
     src: client
@@ -423,13 +428,13 @@ tables:
       - {p: 0.07, item: item/crafting/diamond}
       - {p: 0.07, item: item/crafting/mushroomparts}
       - {p: 0.07, item: item/crafting/ore_common}
-      - {p: 0.07, item: item/crafting/ore_uncommon}
+      - {p: 0.07, item: item/crafting/ore_uncommon, n: [250, 250]}
       - {p: 0.07, item: item/crafting/ore_rare}
       - {p: 0.07, item: item/crafting/robotparts}
       - {p: 0.07, item: item/crafting/blankscroll}
       - {p: 0.07, item: item/crafting/radiantshard}
       - {p: 0.07, item: item/crafting/seashell}
-      - {p: 0.07, item: item/crafting/meteor_fragment}
+      - {p: 0.07, item: item/crafting/meteor_fragment, n: [10, 10]}
       - {p: 0.07, item: item/crafting/darksoul}
       - {p: 0.07, item: item/crafting/goldensoul}
       - {p: 1.72, item: item/crafting/flux}
@@ -437,7 +442,7 @@ tables:
       - {p: 0.72, item: item/unlocker/style_omni}           # Super Style Stash
       - {p: 1.44, item: item/gem/booster/booster2}          # Glittering Horseshoe
       - {p: 0.5, item: item/lootbox/chaoschest, n: [5, 5]}  # n: odds-community
-      - {p: 5.03, item: item/crafting/chaoscore}
+      - {p: 5.03, item: item/crafting/chaoscore, n: [1, 1]}
   # Its Rare 1 %, and the whole Golden Chaos Chest: prefabs/meta/chaoschest's f3, f4 and f6 (0.25, 0.65, 0.1) read
   # as this split; the Golden Chaos Chest's string sums to it, 25 / 65 / 10.03.
   chaoschest_rareitems:
@@ -715,7 +720,7 @@ tables:
   # Greater Dragon Cache (dragon/generic_greater, _notrade): "Contains 10 or more Dragon Coins, and rarely a complete
   # dragon!" (text: 10 the lowest amount, the defaults the highest).
   lockbox_generic_dragon_greater_common: {src: client, rows: [{p: 86, item: item/crafting/dragoncoin, n: [10, 10]}]}
-  lockbox_generic_dragon_greater_uncommon: {src: client, rows: [{p: 13, item: item/crafting/dragoncoin, n: [10, 25]}]}
+  lockbox_generic_dragon_greater_uncommon: {src: client, rows: [{p: 13, item: item/crafting/dragoncoin, n: [50, 50]}]}
   # Its Rare 1 %: each Golden Dragon Egg is its dragon's mount item.
   lockbox_generic_dragon_greater_rare:
     src: client
@@ -1013,15 +1018,16 @@ tables:
 
   # The document's world boxes and the boxes whose text names their prizes: odds-community contents, each tier's rows
   # even (odds-estimate), a Very Rare row in the rare table at a tenth of it.
+  # The amounts by the captures: Glim 8, 10, 12 and 15, Flux 12 once, Eyes 5 once.
   lockbox_adventure_common:
     src: odds-community
     rows:
-      - {p: 1, item: item/crafting/warpseed}                # Glim
-      - {p: 1, item: item/crafting/flux}
+      - {p: 1, item: item/crafting/warpseed, n: [8, 15]}                # Glim
+      - {p: 1, item: item/crafting/flux, n: [8, 15]}
   lockbox_adventure_uncommon:
     src: odds-community
     rows:
-      - {p: 1, item: item/crafting/eye}                     # Eye of Q'bthulhu
+      - {p: 1, item: item/crafting/eye, n: [5, 5]}                     # Eye of Q'bthulhu
       - {p: 1, item: item/random_style}                     # Style Surprise
   lockbox_adventure_cookiephant:
     src: client
@@ -1823,7 +1829,7 @@ tables:
     src: wiki
     rows:
       - {p: 1, item: item/crafting/gleamstone, n: [50, 50]}
-      - {p: 1, item: item/crafting/builderite, n: [50, 50]}
+      - {p: 1, item: item/crafting/builderite, n: [25, 25]}
   lockbox_geode_builders_chest_uncommon: {src: wiki, rows: [{p: 1, item: item/crafting/builderite, n: [50, 50]}]}
   lockbox_geode_builders_chest_rare: {src: wiki, rows: [{p: 1, item: item/crafting/ancientgears, n: [50, 50]}]}
   lockbox_geode_builders_vault_common:
@@ -1831,7 +1837,7 @@ tables:
     rows:
       - {p: 1, item: item/crafting/gleamstone, n: [100, 100]}
       - {p: 1, item: item/crafting/builderite, n: [100, 100]}
-      - {p: 1, item: item/crafting/ancientgears, n: [100, 100]}
+      - {p: 1, item: item/crafting/ancientgears, n: [25, 25]}
   lockbox_geode_builders_vault_uncommon:
     src: wiki
     rows:
@@ -3249,7 +3255,7 @@ tables:
   lockbox_daily_complete_rare:
     src: chosen
     rows:
-      - {p: 3, item: item/crafting/dragoncoin, n: [2, 4]}
+      - {p: 3, item: item/crafting/dragoncoin, n: [2, 5]}
       - {p: 3, item: item/crafting/boundbrilliance, n: [1, 1]}
       - {p: 3, item: item/crafting/crystalline_core, n: [10, 20]}
       - {p: 2, item: item/lootbox/chaoschest_notrade, n: [1, 3]}
