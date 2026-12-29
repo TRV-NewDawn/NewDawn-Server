@@ -1,4 +1,4 @@
-//! Delve mob births, the health curve and the Dark placeholder.
+//! Delve mob births, the health curve and the Dark.
 
 use std::collections::BTreeMap;
 use std::time::Instant;
@@ -167,8 +167,8 @@ pub fn level(depth: u32) -> u32 {
     level_of(&DelveData::builtin().plan, depth)
 }
 
-/// The zone level at `depth`: floor(a * sqrt depth - b) within 0 and `max`, held below a level
-/// of `starts` until its depth (plan.yaml `levels`).
+/// The zone level at `depth`: floor(a * sqrt depth - b) within 0 and `max`, a level of `starts`
+/// from its depth on and never before (plan.yaml `levels`).
 #[must_use]
 pub fn level_of(data: &PlanData, depth: u32) -> u32 {
     let levels = &data.levels;
@@ -178,7 +178,11 @@ pub fn level_of(data: &PlanData, depth: u32) -> u32 {
         .starts
         .range(..=level)
         .find(|&(_, &from)| depth < from);
-    early.map_or(level, |(&held, _)| held.saturating_sub(1))
+    if let Some((&held, _)) = early {
+        return held.saturating_sub(1);
+    }
+    let started = levels.starts.iter().filter(|&(_, &from)| depth >= from);
+    started.map(|(&start, _)| start).fold(level, u32::max)
 }
 
 /// The zone label 0x3AC f6 tells at `level`: the adventure table's below `delve_from`, else
@@ -192,28 +196,26 @@ pub fn zone_key(data: &PlanData, level: u32) -> String {
     zone.name_key().to_owned()
 }
 
-/// A path creature's row at `level`: health, outgoing and stability, mob_tiers.yaml's up to its
-/// last row and `curve.step` times a level past `curve.from` for health and outgoing.
+/// A path creature's row at `level`: health, outgoing and stability, mob_tiers.yaml's up to
+/// `curve.from`, then health and outgoing by ratio to the curve's own at `curve.to`.
 #[must_use]
 pub fn row(data: &PlanData, tiers: &MobTiers, level: u32) -> (f64, f64, f32) {
-    let top = level.min(data.curve.from);
+    let curve = &data.curve;
+    let top = level.min(curve.from);
     let zone = crate::worlds::ZoneLevel::clamped(i64::from(top));
     let row = tiers.level(zone);
-    let grow = data
-        .curve
-        .step
-        .powi(i32::try_from(level - top).unwrap_or(0));
+    let share = f64::from(level - top) / f64::from(curve.to - curve.from);
+    let grown = |low: f64, high: f64| low * (high / low).powf(share);
     (
-        row.health * grow,
-        f64::from(row.outgoing) * grow,
+        grown(row.health, curve.health),
+        grown(f64::from(row.outgoing), curve.outgoing),
         row.stability,
     )
 }
 
 /// The Dark of a birth at `level` with `mods`, and its tag. Below the Dark level it's none
-/// and `delvePreDark`. Else it's `delveDark<L>`, `Less` with an antumbral mod, `Great` with
-/// a tenebrous one (plan.yaml `dark`). 12 and 13 match the official values, and the levels
-/// past them are trvd's own.
+/// and `delvePreDark`. Else it's `delveDark<L>`, with its mod's grade after it: `Less` with an
+/// antumbral one, `Great` and up with a tenebrous one (plan.yaml `dark`).
 #[must_use]
 pub fn dark(data: &PlanData, level: u32, mods: &[String]) -> (f32, String) {
     let rules = &data.dark;
@@ -229,18 +231,13 @@ pub fn dark(data: &PlanData, level: u32, mods: &[String]) -> (f32, String) {
         .filter_map(|id| data.creature_mod(id))
         .find_map(|row| row.dark.as_deref());
     let tag = format!("{}{level}", rules.tag);
-    match grade {
-        Some("less") => {
-            let value = rules.less.get(&level).copied();
-            let value = value.unwrap_or(base - rules.step_less_great);
-            (value, format!("{tag}Less"))
+    match grade.and_then(|grade| rules.grades.get(grade)) {
+        Some(grade) => {
+            let seen = grade.levels.get(&level).copied();
+            let value = seen.unwrap_or(base + grade.step);
+            (value, format!("{tag}{}", grade.tag))
         }
-        Some("great") => {
-            let value = rules.great.get(&level).copied();
-            let value = value.unwrap_or(base + rules.step_less_great);
-            (value, format!("{tag}Great"))
-        }
-        _ => (base, tag),
+        None => (base, tag),
     }
 }
 
@@ -253,7 +250,7 @@ pub struct Numbers {
     pub health: f64,
     /// The stats it sets over its prefab's own, by index (its MaxHealth's among them).
     pub sheet: BTreeMap<usize, f32>,
-    /// Its Dark ([`dark`]), in `sheet` only when applied.
+    /// Its Dark ([`dark`]).
     pub dark: f32,
     pub dark_tag: String,
     /// How much larger than its prefab it is drawn.
@@ -366,7 +363,7 @@ pub fn numbers(data: &PlanData, mobs: &Data, prefab: Option<&Prefab>, birth: &Bi
     };
     let boss = birth.role == Role::Boss;
     for row in birth.mods.iter().filter_map(|id| data.creature_mod(id)) {
-        health *= row.health;
+        health *= (row.boss_health.filter(|_| boss)).unwrap_or(row.health);
         let factor = if boss {
             row.boss_outgoing.unwrap_or(row.outgoing)
         } else {
@@ -386,7 +383,7 @@ pub fn numbers(data: &PlanData, mobs: &Data, prefab: Option<&Prefab>, birth: &Bi
     if birth.role != Role::Npc {
         sheet.insert(OUTGOING, outgoing as f32);
     }
-    if data.dark.apply && dark_value > 0.0 {
+    if dark_value > 0.0 {
         sheet.insert(DARK, dark_value);
     }
     Numbers {
@@ -665,8 +662,7 @@ mod tests {
     }
 
     /// The observed births come out of the level fit, the curve, the prefab tags and the mod
-    /// factors. A level past 15 grows * 1.5 a level. The tags go in the official order. With
-    /// `dark.apply` off, no Dark reaches the sheet or the hit.
+    /// factors. The tags go in the official order. Its Dark reaches the sheet and the hit.
     #[test]
     fn delve_births_match_capture() {
         let data = &DelveData::builtin().plan;
@@ -714,6 +710,7 @@ mod tests {
         assert!(fits(8.56) && fits(8.5407) && fits(8.5916));
         assert!(!fits(8.5406) && !fits(8.5917));
         assert_eq!((level(1), level(164), level(10_000)), (0, 17, 20));
+        assert_eq!((level(202), level(203), level(210)), (19, 20, 20));
         assert_eq!(zone_key(data, 1), "$ZoneLevel_Adept");
         assert_eq!(zone_key(data, 7), "$ZoneLevel_Uber_4");
         assert_eq!(zone_key(data, 12), "$ZoneLevel_Uber_9");
@@ -774,15 +771,26 @@ mod tests {
             Some(1_553_400_064f32.to_bits())
         );
         assert_eq!((stat(&mini, OUTGOING), mini.scale), (Some(8_500.0), 1.2));
-        // Past level 15 * 1.5 a level: level 17 at depth 164.
+        // Level 20's own row, and 17 at depth 164 between 13 and it.
+        let last = born(&melee, Role::Path, 204, &["placebo"]);
+        assert_eq!(stat(&last, MAX_HEALTH), Some(2_854_000_000.0));
+        assert_eq!(stat(&last, OUTGOING), Some(68_664.0));
+        assert_eq!(stat(&last, STABILITY), Some(212.0));
         let deep = born(&melee, Role::Path, 164, &[]);
-        assert_eq!(deep.health, 43_875_000.0 * 2.25);
-        assert_eq!(stat(&deep, OUTGOING), Some(45_562.5));
+        assert!(deep.health > 19_500_000.0 && deep.health < last.health);
+        // An arena creature and boss at 11.
+        let arena = born(&melee, Role::Path, 106, &["arena"]);
+        assert_eq!(
+            (arena.health, stat(&arena, STABILITY)),
+            (10.5e6, Some(424.0))
+        );
+        assert_eq!(stat(&arena, OUTGOING), Some(3_000.0));
 
         // Bosses: their anchors, the fae queen's ranged 11/12, the agile one's 810.
         for (depth, health, outgoing, stability, speed) in [
             (23, 990_990.0f32, 21.01, 10_199.99, 64.0),
             (63, 1e8, 660.0, 21_409.88, 68.0),
+            (110, 1.698_12e9, 5_500.0, 21_409.88, 68.0),
             (114, 7.8e9, 13_200.0, 21_409.88, 68.0),
             (126, 1.245e10, 19_800.0, 21_409.88, 68.0),
         ] {
@@ -803,9 +811,11 @@ mod tests {
             (Some(810.0), Some(102.0))
         );
 
-        // Dark: none below 12; 6,000 / 8,000, Less 5,000 / 7,333, Great 6,667; +2,000 past 13.
+        // Dark: none below 11, each grade its own.
         let darks = [
-            (1, &[][..], 0.0, "delvePreDark"),
+            (10, &[][..], 0.0, "delvePreDark"),
+            (11, &[][..], 3_000.0, "delveDark11"),
+            (11, &["delveAntumbral"][..], 2_000.0, "delveDark11Less"),
             (12, &[][..], 6_000.0, "delveDark12"),
             (12, &["delveAntumbral"][..], 5_000.0, "delveDark12Less"),
             (
@@ -817,6 +827,14 @@ mod tests {
             (13, &[][..], 8_000.0, "delveDark13"),
             (13, &["delveAntumbral"][..], 7_333.0, "delveDark13Less"),
             (14, &[][..], 10_000.0, "delveDark14"),
+            (20, &[][..], 23_500.0, "delveDark20"),
+            (20, &["delveTenebrous2"][..], 25_500.0, "delveDark20Greater"),
+            (
+                20,
+                &["delveTenebrous3"][..],
+                26_500.0,
+                "delveDark20Greatest",
+            ),
         ];
         for (level, mods, value, tag) in darks {
             let mods: Vec<String> = mods.iter().map(|&id| id.to_owned()).collect();
@@ -885,7 +903,7 @@ mod tests {
         assert_eq!(born(&melee, Role::Path, 114, &[]).health, 13e6);
 
         // The wire's stats: the delta over the prefab's own (a boss's 24, 45, 46 and 11 left out),
-        // no Dark while `apply` is off, so a hit is the plain one; with it on the Dark cuts it.
+        // its Dark with them, which cuts a hit.
         let content = WorldContent::new(
             crate::BlockCatalog::from_palette(&crate::test_rig::palette()).unwrap(),
             crate::ClassCatalog::from_classes(&[crate::test_rig::class("knight")]).unwrap(),
@@ -901,14 +919,14 @@ mod tests {
             SpawnForm::Asset,
         );
         let told: Vec<usize> = boss.told.iter().copied().collect();
-        assert_eq!(told, [0, 1, 2, 6, 8, 12, 18, 27]);
+        assert_eq!(told, [0, 1, 2, 6, 8, 12, 18, 27, DARK]);
         let mob = seed(
             &content,
             None,
             &birth(&melee.path, Role::Path, 114, &[]),
             SpawnForm::Asset,
         );
-        assert!(!mob.told.contains(&DARK) && mob.stats.stat(DARK) == 0.0);
+        assert!(mob.told.contains(&DARK) && mob.stats.stat(DARK) == 6_000.0);
         assert_eq!(
             mob.delve.as_ref().map(|delve| (delve.dark, delve.context)),
             Some((6_000.0, 51))
@@ -938,11 +956,9 @@ mod tests {
         let attacker = base_stats();
         let hit =
             |target: &CombatStats| damage_taken(&Dealt::flat(1_000), Some(&attacker), Some(target));
-        assert_eq!(hit(&mob.stats), 1_000);
-        let mut lit = data.clone();
-        lit.dark.apply = true;
+        assert!(hit(&mob.stats) < 1_000);
         let applied = numbers(
-            &lit,
+            data,
             mobs,
             Some(&melee),
             &birth(&melee.path, Role::Path, 114, &[]),

@@ -4,17 +4,17 @@ src: chosen here, fitted to the delve capture
 # Zone level of a depth: floor(a * sqrt depth - b), clamped to 0..max. It's fitted to the official
 # depths (23-26 -> 1, 63-66 -> 7, 114-116 -> 12, 117 126 127 -> 13); b is pinned to (8.54066,
 # 8.59166]. max 20: lang has $DelveZAD_13..20. `starts` holds a level back to the depth it was seen to start at: 103
-# to 112 are 11 by their label and health, 113 is 12.
-levels: {a: 2.0, b: 8.56, max: 20, starts: {12: 113}}
+# to 112 are 11 by their label and health, 113 is 12. A level never comes later than its start: 203 is 20.
+levels: {a: 2.0, b: 8.56, max: 20, starts: {12: 113, 20: 203}}
 
 # The zone label 0x3ac f6 sends: below `delve_from` the adventure table's $ZoneLevel_* (exe names; seen Adept,
 # Uber_4, Uber_9), from it $DelveZAD_<L>.
 zone_keys: {delve_from: 13, prefix: $DelveZAD_}
 
-# The health curve: levels 0-15 are mob_tiers.yaml's rows unchanged (3,794 / 93,000 / 13,000,000 /
-# 19,500,000 at 1 / 7 / 12 / 13 match them exactly). Above 15 health and outgoing grow * 1.5 a level
-# from row 15 (mob_tiers' own * 1.5 a level from 12 to 15 carried on). Stability stays row 15's.
-curve: {from: 15, step: 1.5}
+# The health curve: levels 0 to 13 are mob_tiers.yaml's rows (3,794 / 93,000 / 3,000,000 / 13,000,000 /
+# 19,500,000 at 1 / 7 / 11 / 12 / 13 match them exactly). Level 20's own row is seen in some 4,800 births at depths
+# 203 to 210; 14 to 19 grow by ratio between the two (inferred). Stability stays 13's, 212 at 20 too.
+curve: {from: 13, to: 20, health: 2854000000.0, outgoing: 68664.0}
 
 # Stats every delve birth holds beside its row's 2, 6 and 12 (1,300+ births: 0 = 1 = 12, 8 = 68, 11 = 1,
 # 18 = 100, 24 = 27 = 45 = 46 = 1). 0x0E f5 is 102, context 51. The wire's 0x0E f0 is these over the
@@ -54,11 +54,14 @@ creature_mods:
   - {id: agile, label: Agile, deco: agile, count: 0.85, speed: 1.5, outgoing: 1.25, boss_outgoing: 1.2272727}
   - {id: delveAntumbral, label: Antumbral, deco: antumbral, count: 1.8, dark: less, pool: false}   # Seen zones 12-13
   - {id: delveTenebrous, label: Tenebrous, deco: tenebrous, count: 0.7, dark: great, pool: false}  # Seen T115 T116
+  - {id: delveTenebrous2, label: Tenebrous, deco: tenebrous2, count: 0.7, dark: greater, pool: false}  # Seen T204
+  - {id: delveTenebrous3, label: Tenebrous, deco: tenebrous3, count: 0.7, dark: greatest, pool: false}  # Seen T210
   # On the official server a T115 fae_wildfae_mwarrior had MaxHealth 1.5534e9 (f32 1,553,400,064) of
   # 13e6, outgoing 8,500 of 6,000, scale 1.2 and tag delveMiniBoss12.
   - {id: miniBoss, label: MiniBoss, deco: deltalith_miniBoss, count: 1.0, health: 119.49231, outgoing: 1.4166667, scale: 1.2, tag: delveMiniBoss, pool: false}
-  # Never seen (lang and decos): ids unknown, the label's suffix taken; weight 0.25.
-  - {id: Arena, label: Arena, deco: arena, count: 0.85, weight: 0.25}
+  # Rare or never seen; an id never seen is its label's suffix. slowPlayersOnHit T202 T204, debuffOnRangedDamage T203.
+  # Seen T106 T118 (3.5 times the row's health, 1.2 its outgoing) and the T110 boss.
+  - {id: arena, label: Arena, deco: arena, count: 0.85, weight: 0.25, health: 3.5, outgoing: 1.2, boss_health: 1.8333333, boss_outgoing: 1.1818182, add: {6: 212.0}}
   - {id: icyGround, label: icyGround, deco: icyground_onaggro, count: 0.85, weight: 0.25}
   - {id: antiSolo2, label: antiSolo2, deco: antisolo2, count: 0.85, weight: 0.25}
   - {id: slowPlayersOnHit, label: slowPlayersOnHit, deco: slowplayersonhit, count: 0.85, weight: 0.25, challenge: true}  # Wiki Challenge-only
@@ -70,23 +73,31 @@ creature_mods:
 # vault tier 0-2 uniform, any other exactly 1. A type never takes a mod twice.
 mods_per_type: {high_from: 12, high_two: 0.75, vault: [0, 2], normal: 1}
 
-# The Dark mods are a guess fitted to official zones 12-13. There every tier had >= 1 antumbral type
-# and half had a tenebrous one; zones below 12 had none. From `from_level` one type always takes
-# antumbral, and each other with P `antumbral_more`. Another type takes tenebrous with P
-# `tenebrous_chance`. Each fills one of its type's mod slots, at a drawn place in its list.
-dark_mods: {from_level: 12, antumbral: delveAntumbral, tenebrous: delveTenebrous, antumbral_more: 0.2, tenebrous_chance: 0.5}
+# The Dark mods, each a share of the tiers by level (the nearest row below): seen in 6 of 10 tiers with an antumbral
+# type at 11, 12 of 14 at 12 and 13, 1 of 3 at 20; a tenebrous one in none at 11, about half at 12 and 13, 2 of 3 at 20.
+# Each other type takes antumbral with P `antumbral_more` (a guess). The tenebrous kind is drawn evenly among the row's.
+# Each fills one of its type's mod slots, at a drawn place in its list.
+dark_mods:
+  antumbral: delveAntumbral
+  antumbral_more: 0.2
+  levels:
+    11: {antumbral: 0.6, tenebrous: 0.0, kinds: []}
+    12: {antumbral: 0.85, tenebrous: 0.5, kinds: [delveTenebrous]}
+    20: {antumbral: 0.33, tenebrous: 0.67, kinds: [delveTenebrous, delveTenebrous2, delveTenebrous3]}
 
-# Dark, stat 40: a placeholder: a hook with no gameplay.
+# Dark, stat 40, by zone level (seen at 11, 12, 13 and 20; `step_above` a level between), and each grade's own where
+# seen, else `step` from it.
 dark:
-  apply: false
-  from_level: 12
+  from_level: 11
   pre_tag: delvePreDark
   tag: delveDark
-  by_level: {12: 6000.0, 13: 8000.0}
+  by_level: {11: 3000.0, 12: 6000.0, 13: 8000.0, 20: 23500.0}
   step_above: 2000.0
-  less: {12: 5000.0, 13: 7333.0}
-  great: {12: 6667.0}
-  step_less_great: 667.0
+  grades:
+    less: {tag: Less, step: -667.0, levels: {11: 2000.0, 12: 5000.0, 13: 7333.0, 20: 22500.0}}
+    great: {tag: Great, step: 667.0, levels: {12: 6667.0, 13: 8667.0, 20: 24500.0}}
+    greater: {tag: Greater, step: 1333.0, levels: {20: 25500.0}}
+    greatest: {tag: Greatest, step: 2000.0, levels: {20: 26500.0}}
 
 # Mob-wide tags, in the order a birth's 0xD4 f1 lists them.
 tags:
@@ -409,9 +420,10 @@ boss:
   anchors:
     - {level: 1, health: 990990.0, outgoing: 21.01, stability: 10199.99, speed: 64.0}  # Seen T23 T24 T25
     - {level: 7, health: 1.0e8, outgoing: 660.0, stability: 21409.88, speed: 68.0}    # Seen T63 T64 T65
+    - {level: 11, health: 1.69812e9, outgoing: 5500.0, stability: 21409.88, speed: 68.0}  # Seen T110
     - {level: 12, health: 7.8e9, outgoing: 13200.0, stability: 21409.88, speed: 68.0}  # Seen T114 T116
     - {level: 13, health: 1.245e10, outgoing: 19800.0, stability: 21409.88, speed: 68.0}  # Seen T126
-  row_from: 12
+  row_from: 11
   row_factor: 2.2
   untold: [11]
   tag_factors: [{tag: ranged, health: 0.9166667}]

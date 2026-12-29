@@ -644,31 +644,38 @@ fn choose_mods(
 /// The no-mod mod's id.
 const PLACEBO: &str = "placebo";
 
-/// From the Dark level: one type antumbral, each other with P `antumbral_more`, another
-/// tenebrous with P `tenebrous_chance`; each in a drawn slot of its list (a placebo's first).
+/// With its level's chances one type antumbral, each other then with P `antumbral_more`, and
+/// another tenebrous; each in a drawn slot of its list (a placebo's first).
 fn dark_mods(data: &PlanData, level: u32, types: &mut [PathType], draw: &mut Draw) {
     let rules = &data.dark_mods;
-    if level < rules.from_level {
+    let Some(chances) = rules.at(level) else {
         return;
-    }
+    };
     let mut open: Vec<usize> = (0..types.len()).filter(|&t| !types[t].mini_boss).collect();
     draw.shuffle(&mut open);
     let Some((&first, others)) = open.split_first() else {
         return;
     };
     let mut plain = Vec::new();
-    put(&mut types[first], &rules.antumbral, draw);
+    let antumbral = draw.chance(chances.antumbral);
+    if antumbral {
+        put(&mut types[first], &rules.antumbral, draw);
+    } else {
+        plain.push(first);
+    }
     for &other in others {
-        if draw.chance(rules.antumbral_more) {
+        if antumbral && draw.chance(rules.antumbral_more) {
             put(&mut types[other], &rules.antumbral, draw);
         } else {
             plain.push(other);
         }
     }
     if let Some(&other) = plain.first()
-        && draw.chance(rules.tenebrous_chance)
+        && draw.chance(chances.tenebrous)
+        && !chances.kinds.is_empty()
     {
-        put(&mut types[other], &rules.tenebrous, draw);
+        let kind = usize::try_from(draw.next() % chances.kinds.len() as u64).unwrap_or(0);
+        put(&mut types[other], &chances.kinds[kind], draw);
     }
 }
 
@@ -886,7 +893,7 @@ fn boss_mods(data: &PlanData, run: &Run, level: u32, vault: bool, draw: &mut Dra
                 .take(1),
         );
     }
-    if level >= data.dark_mods.from_level && !mods.is_empty() {
+    if data.dark_mods.at(level).is_some() && !mods.is_empty() {
         let slot = usize::try_from(draw.next() % mods.len() as u64).unwrap_or(0);
         mods[slot].clone_from(&data.dark_mods.antumbral);
     }
@@ -1248,7 +1255,7 @@ pub struct Levels {
     pub a: f64,
     pub b: f64,
     pub max: u32,
-    /// The least depth of a level, where it is not the formula's.
+    /// The first depth of a level, where it is not the formula's.
     #[serde(default)]
     pub starts: BTreeMap<u32, u32>,
 }
@@ -1264,7 +1271,9 @@ pub struct ZoneKeys {
 #[serde(deny_unknown_fields)]
 pub struct Curve {
     pub from: u32,
-    pub step: f64,
+    pub to: u32,
+    pub health: f64,
+    pub outgoing: f64,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -1298,7 +1307,9 @@ pub struct CreatureMod {
     pub health: f64,
     #[serde(default = "one")]
     pub outgoing: f64,
-    /// A boss's outgoing factor where it differs.
+    /// A boss's health and outgoing factors where they differ.
+    #[serde(default)]
+    pub boss_health: Option<f64>,
     #[serde(default)]
     pub boss_outgoing: Option<f64>,
     #[serde(default = "one_f32")]
@@ -1311,7 +1322,7 @@ pub struct CreatureMod {
     pub pool: bool,
     #[serde(default)]
     pub challenge: bool,
-    /// `less` (antumbral) or `great` (tenebrous).
+    /// Its grade in `dark.grades`: `less` (antumbral), `great` and up (tenebrous).
     #[serde(default)]
     pub dark: Option<String>,
     /// The tag a birth takes with its zone level after it (`delveMiniBoss<L>`).
@@ -1333,26 +1344,50 @@ pub struct ModsPerType {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct DarkMods {
-    pub from_level: u32,
     pub antumbral: String,
-    pub tenebrous: String,
     pub antumbral_more: f64,
-    pub tenebrous_chance: f64,
+    /// By the least zone level that takes the row.
+    pub levels: BTreeMap<u32, DarkModChances>,
+}
+
+/// How often a tier has each Dark mod.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DarkModChances {
+    pub antumbral: f64,
+    pub tenebrous: f64,
+    /// The tenebrous mods drawn from.
+    pub kinds: Vec<String>,
+}
+
+impl DarkMods {
+    /// The row of `level`, none below the first.
+    #[must_use]
+    pub fn at(&self, level: u32) -> Option<&DarkModChances> {
+        self.levels.range(..=level).next_back().map(|(_, row)| row)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Dark {
-    /// Whether a birth's Dark is sent and set (stat 40); else only kept.
-    pub apply: bool,
     pub from_level: u32,
     pub pre_tag: String,
     pub tag: String,
     pub by_level: BTreeMap<u32, f32>,
     pub step_above: f32,
-    pub less: BTreeMap<u32, f32>,
-    pub great: BTreeMap<u32, f32>,
-    pub step_less_great: f32,
+    pub grades: BTreeMap<String, DarkGrade>,
+}
+
+/// A Dark mod's grade.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DarkGrade {
+    /// What follows the level in the birth's tag.
+    pub tag: String,
+    /// What it adds to its level's Dark where `levels` has none.
+    pub step: f32,
+    pub levels: BTreeMap<u32, f32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -1753,7 +1788,7 @@ mod tests {
                 assert!((3..=25).contains(&kind.count));
             }
             let antumbral = |mods: &[String]| mods.iter().any(|id| id == "delveAntumbral");
-            assert_eq!(plan.types.iter().any(|kind| antumbral(&kind.mods)), dark);
+            assert!(dark || !plan.types.iter().any(|kind| antumbral(&kind.mods)));
             assert_eq!(antumbral(&plan.boss_mods), dark);
             assert_eq!(plan.types.len(), 4);
             assert_eq!(plan.rooms.len(), 12);
