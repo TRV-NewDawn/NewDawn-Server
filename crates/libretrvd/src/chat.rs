@@ -1631,14 +1631,19 @@ pub(crate) fn channel_list(shared: &Shared, session: &Session, channel: &str) ->
 }
 
 /// `/leave`'s answer for `channel` (`NM_CHANNEL_LEFT`): the trade channel (whatever the case), if
-/// the player joined it, is left and confirmed as a world change confirms one. The global
-/// channel, its world's and a club's are not to be left: they get
-/// `$ChatError_InvalidForChannel`, any other `$ChatError_ChannelDoesNotExist`.
+/// the player joined it, is left and confirmed as a world change confirms one. So is a global
+/// channel it joined, which Settings' "Join Global Chat" leaves when switched off. Its world's
+/// and a club's are not to be left: they get `$ChatError_InvalidForChannel`, any other
+/// `$ChatError_ChannelDoesNotExist`.
 pub(crate) fn leave(session: &Session, channel: &str) -> RawMessage {
     let trade = channel.eq_ignore_ascii_case(protocol::TRADE_CHANNEL);
     if trade && session.leave_channel(protocol::TRADE_CHANNEL) {
         debug!(session = session.id, "trade chat channel left");
         return protocol::left_channel(session.id, protocol::TRADE_CHANNEL);
+    }
+    if channel.starts_with(protocol::GLOBAL_CHANNEL_PREFIX) && session.leave_channel(channel) {
+        debug!(session = session.id, "global chat channel left");
+        return protocol::left_channel(session.id, channel);
     }
     match audience(session, channel) {
         Some(_) => protocol::chat_error(session.id, protocol::CHAT_INVALID_FOR_CHANNEL),

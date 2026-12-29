@@ -687,8 +687,19 @@ async fn join_trade(conn: &mut Client, asked: &str) {
     );
 }
 
+/// The channel the AS confirms left.
+async fn expect_left(conn: &mut Client) -> String {
+    let left = conn.expect(wire::NetNm::TYPE_ID).await;
+    let Ok(wire::NetNmInner::NmChannelLeft(left)) = wire::NetNm::from_raw(&left).unwrap().inner()
+    else {
+        panic!("a channel leave's confirmation");
+    };
+    left.channel_name
+}
+
 /// A player joins Trade chat (`/join trade`, in any case) and a line there reaches only Trade's
-/// members; `/leave trade` takes a member out. Nobody leaves the global channel.
+/// members; `/leave trade` takes a member out. So does leaving the global channel, until it is
+/// joined again.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn trade_line_reaches_members_only() {
     let harness = Harness::start().await;
@@ -719,16 +730,25 @@ async fn trade_line_reaches_members_only() {
             ..Default::default()
         })
     };
+    join_global(&mut alpha.as_conn, "Global_Alpha#en").await;
     gamma.as_conn.send(&leave("Global_Gamma#en")).await;
-    // `$ChatError_InvalidForChannel`.
+    assert_eq!(expect_left(&mut gamma.as_conn).await, "Global_Gamma#en");
+    let line = chat_line_on("hello", "Global_Alpha#en");
+    alpha.as_conn.send(&line).await;
+    let heard = expect_player_line(&mut alpha.as_conn).await;
+    assert_eq!(heard, said("Alpha", "hello", "Global_Alpha#en"));
+    gamma.as_conn.stays_open(Duration::from_millis(300)).await;
+    join_global(&mut gamma.as_conn, "Global_Gamma#en").await;
+    let line = chat_line_on("hello again", "Global_Alpha#en");
+    alpha.as_conn.send(&line).await;
+    let heard = expect_player_line(&mut gamma.as_conn).await;
+    assert_eq!(heard, said("Alpha", "hello again", "Global_Gamma#en"));
+    expect_player_line(&mut alpha.as_conn).await;
+    // Its world's stays: `$ChatError_InvalidForChannel`.
+    gamma.as_conn.send(&leave(HUB_SAY)).await;
     assert_eq!(expect_chat_error(&mut gamma.as_conn).await, 4);
     beta.as_conn.send(&leave("trade")).await;
-    let left = beta.as_conn.expect(wire::NetNm::TYPE_ID).await;
-    let Ok(wire::NetNmInner::NmChannelLeft(left)) = wire::NetNm::from_raw(&left).unwrap().inner()
-    else {
-        panic!("a channel leave's confirmation");
-    };
-    assert_eq!(left.channel_name, "Trade");
+    assert_eq!(expect_left(&mut beta.as_conn).await, "Trade");
     alpha.as_conn.send(&chat_line_on("still", "Trade")).await;
     let heard = expect_player_line(&mut alpha.as_conn).await;
     assert_eq!(heard, said("Alpha", "still", "Trade"));
