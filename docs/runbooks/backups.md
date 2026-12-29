@@ -45,6 +45,19 @@ Everything after the copy's time is lost: logins, items, block edits, market sal
 bans and reports made since. A copy from a newer trvd than the one installed does not open (trvd
 refuses a schema it does not know); install that trvd again first.
 
+## Putting every player back to the start
+
+`./libretrv reset-players`, or `trvd reset-players --yes` with trvd stopped; without `--yes` that only
+says how much would go. It takes every character, item, balance, collection, counter, title, listing,
+cornerstone, friendship and club with its world, and frees every name. Codes can be redeemed again.
+Each player logs in as before, chooses a name and begins as a new account does. Logins, bans, notes,
+the audit log and the currency and trade ledgers stay.
+
+The whole database is copied to `before-reset` in the backups' folder first, and copies there are
+never removed. To undo everything, restore that copy as above. To give one player back what they had,
+all but cornerstones, friends and clubs: `trvctl account snapshots <account>`, then `trvctl account
+restore <account> <snapshot> --yes`.
+
 ## Testing a copy without stopping trvd
 
 Copy the backup again (trvd migrates a database it opens), and start a second trvd on a copy of

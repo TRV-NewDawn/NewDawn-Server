@@ -42,6 +42,14 @@ pub enum Command {
     /// trvd's own accounts (auth.mode libre).
     #[command(subcommand)]
     Auth(AuthCommand),
+    /// Put every player back to the start: characters, items, money, progress, cornerstones,
+    /// friends, clubs and names go, logins stay. Only while trvd does not run; the database is
+    /// copied first. Without --yes it only says how much would go.
+    ResetPlayers {
+        /// Do it.
+        #[arg(long)]
+        yes: bool,
+    },
 }
 
 /// `trvd auth` commands.

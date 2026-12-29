@@ -12,7 +12,7 @@ use crate::audit::{self, Actor, AuditRecord};
 use crate::claims::{self, ClaimRow};
 use crate::encoding;
 use crate::error::{Result, StoreError};
-use crate::ids::AccountId;
+use crate::ids::{AccountId, WorldId};
 use crate::items::{self, ItemRow};
 use crate::ledger::ItemSource;
 use crate::market;
@@ -22,6 +22,7 @@ use crate::profile::{
 };
 use crate::shop::{self, Currency, Wallet};
 use crate::ts::Ts;
+use crate::worlds;
 
 /// The audit action of [`Profiles::restore`].
 pub const RESTORE_ACTION: &str = "account.restore";
@@ -33,6 +34,8 @@ const ERASE_ASKED_ACTION: &str = "account.delete_asked";
 const KEEP_ACTION: &str = "account.kept";
 /// How long a player has to change its mind after [`Store::ask_erasure`].
 pub const MIND_CHANGE: time::Duration = time::Duration::days(7);
+/// The audit action of [`Store::reset_everyone`].
+pub const RESET_EVERYONE_ACTION: &str = "players.reset";
 /// The reason in the ledger where [`Store::wipe_bench_accounts`] closes a balance.
 const BENCH_ACTION: &str = "bench";
 /// The audit action of [`crate::Claims::add_to_many`].
@@ -50,6 +53,38 @@ const SECRET_COLUMNS: [&str; 5] = [
     "stop_key",
     "link_key",
 ];
+/// What [`Store::reset_everyone`] empties beside the profiles: what players built, and what they
+/// are to one another.
+const SHARED: [&str; 25] = [
+    "club_accounts",
+    "club_blocks",
+    "club_chest_items",
+    "club_donations",
+    "club_fixtures",
+    "club_heroes",
+    "club_log",
+    "club_members",
+    "club_ranks",
+    "club_vaults",
+    "club_zone_builders",
+    "club_zones",
+    "clubs",
+    "code_redemptions",
+    "contest_podiums",
+    "contest_standings",
+    "cornerstone_slots",
+    "cornerstones",
+    "friends",
+    "goal_gifts",
+    "goal_parts",
+    "showcase_entries",
+    "showcase_pictures",
+    "showcase_votes",
+    "world_likes",
+];
+/// The accounts of players, which the load test's and the erased ones are not.
+const PLAYERS: &str =
+    "glyph_account_id NOT LIKE 'bench:%' AND glyph_account_id NOT LIKE 'erased:%'";
 /// The column of a setup code's account, a credential of that account alone: an erasure deletes
 /// the code rather than empty it (its kind needs the account).
 const SETUP_CODE_ACCOUNT: (&str, &str) = ("auth_codes", "account_id");
@@ -143,6 +178,17 @@ pub struct EraseReport {
     pub emptied: u64,
     /// Rows kept under the account's id (ledgers, clubs).
     pub kept: u64,
+}
+
+/// How many of what [`Store::reset_everyone`] takes there are.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Everyone {
+    pub players: u64,
+    /// Players who have chosen their name.
+    pub named: u64,
+    pub clubs: u64,
+    /// Cornerstone slots with a build.
+    pub builds: u64,
 }
 
 /// Every column naming an account by a foreign key: its table, its name and whether it may be
@@ -248,6 +294,20 @@ fn wipe(
     Ok(report)
 }
 
+fn everyone(conn: &Connection) -> Result<Everyone> {
+    let count = |sql: &str| -> Result<u64> {
+        let n: i64 = conn.query_row(sql, [], |row| row.get(0))?;
+        Ok(u64::try_from(n).unwrap_or_default())
+    };
+    let players = format!("SELECT count(*) FROM accounts WHERE {PLAYERS}");
+    Ok(Everyone {
+        players: count(&players)?,
+        named: count(&format!("{players} AND display_name IS NOT NULL"))?,
+        clubs: count("SELECT count(*) FROM clubs WHERE disbanded_at IS NULL")?,
+        builds: count("SELECT count(*) FROM (SELECT DISTINCT account_id, slot FROM cornerstones)")?,
+    })
+}
+
 impl Store {
     /// The first `count` accounts of the load test (`bench.set`), made where they are missing and
     /// allowed into worlds until [`Store::wipe_bench_accounts`]. No login names one, as theirs are no
@@ -296,6 +356,59 @@ impl Store {
         )?;
         tx.commit()?;
         Ok(wiped)
+    }
+
+    /// Who and what [`Store::reset_everyone`] would take.
+    pub fn everyone(&self) -> Result<Everyone> {
+        everyone(&self.conn)
+    }
+
+    /// Puts every player back to the start in one transaction with `actor`'s audit rows: each
+    /// profile reset with its snapshot ([`Profiles::reset`]), every cornerstone, friendship and
+    /// club with its world gone, and each name free, which its player chooses again at the next
+    /// login. Codes can be redeemed again, and referrals count anew. Logins, sanctions, notes, the
+    /// ledgers and the worlds that are no club's stay. For a trvd that does not run, as one that
+    /// does holds much of this in memory.
+    pub fn reset_everyone(&mut self, actor: Actor) -> Result<Everyone> {
+        let tx = self.conn.transaction()?;
+        tx.pragma_update(None, "defer_foreign_keys", "ON")?;
+        let found = everyone(&tx)?;
+        let players: Vec<AccountId> = tx
+            .prepare(&format!("SELECT id FROM accounts WHERE {PLAYERS}"))?
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        for player in players {
+            profile::reset_in(&tx, actor, player)?;
+        }
+        tx.execute(
+            "UPDATE auth_codes SET uses_left = min(uses, uses_left +
+                 (SELECT count(*) FROM code_redemptions WHERE code_id = auth_codes.id))
+             WHERE kind = 'redeem'",
+            [],
+        )?;
+        let worlds: Vec<WorldId> = tx
+            .prepare("SELECT world_id FROM clubs")?
+            .query_map([], |row| row.get(0))?
+            .collect::<rusqlite::Result<_>>()?;
+        for table in SHARED {
+            tx.execute(&format!("DELETE FROM {table}"), [])?;
+        }
+        for world in worlds {
+            worlds::delete_rows(&tx, world)?;
+        }
+        tx.execute("UPDATE referrals SET counted_at = NULL", [])?;
+        tx.execute("UPDATE goals SET counted = 0", [])?;
+        tx.execute(
+            &format!("UPDATE accounts SET display_name = NULL, rename_due = 1 WHERE {PLAYERS}"),
+            [],
+        )?;
+        let note = format!(
+            "{} players, {} clubs, {} cornerstone builds",
+            found.players, found.clubs, found.builds
+        );
+        audit::note(&tx, actor, RESET_EVERYONE_ACTION, "everyone", &note)?;
+        tx.commit()?;
+        Ok(found)
     }
 
     /// Everything the store holds of `account`, as JSON: its account (the Glyph id masked) and,
@@ -690,7 +803,13 @@ impl crate::Claims<'_> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
+    use time::OffsetDateTime;
+
     use super::*;
+    use crate::auth::{Admission, CodeKind, NewCode, SignUp, digest};
+    use crate::clubs::NewClub;
 
     /// What names an account and a player does not download ([`PLAYER_TABLES`]): what others wrote
     /// about it, what names other players, credentials, and copies of what it does download.
@@ -751,5 +870,251 @@ mod tests {
                 assert!(of != table || dropped == Some(column), "{table}.{column}");
             }
         }
+    }
+
+    /// What a reset of everyone leaves: who may log in and what was said and done about them, the
+    /// ledgers, the settings, and the worlds that are no club's.
+    const STAYS: [&str; 77] = [
+        "account_deletions",
+        "account_emails",
+        "account_languages",
+        "account_logins",
+        "account_notes",
+        "accounts",
+        "address_bans",
+        "admin_approvals",
+        "admins",
+        "app_requests",
+        "appeals",
+        "audit_log",
+        "auth_codes",
+        "auth_settings",
+        "auth_tickets",
+        "browser_trusts",
+        "bug_reports",
+        "chest_items",
+        "chunk_edits",
+        "dead_residents",
+        "device_links",
+        "discord_accounts",
+        "events",
+        "goals",
+        "import_staging",
+        "invite_links",
+        "item_ledger",
+        "kept_sign_ins",
+        "known_devices",
+        "lb_state",
+        "load_samples",
+        "login_addresses",
+        "mailing_receivers",
+        "mailings",
+        "mails",
+        "map_links",
+        "market_days",
+        "market_log",
+        "money_days",
+        "network_players",
+        "news",
+        "news_agreements",
+        "oauth_app_days",
+        "oauth_apps",
+        "oauth_devices",
+        "oauth_grants",
+        "oauth_tokens",
+        "passkey_handles",
+        "passkeys",
+        "password_resets",
+        "past_names",
+        "placed_objects",
+        "player_days",
+        "profile_snapshots",
+        "protected_areas",
+        "recovery_codes",
+        "referrals",
+        "sanctions",
+        "schedule_runs",
+        "scheduled_tasks",
+        "server_settings",
+        "showcase_rounds",
+        "sign_up_counts",
+        "signal_reviews",
+        "signals",
+        "site_secrets",
+        "site_settings",
+        "spam_reports",
+        "status_days",
+        "status_now",
+        "stream_overlays",
+        "tower_arrivals",
+        "trade_log",
+        "two_factor",
+        "wallet_ledger",
+        "webhooks",
+        "worlds",
+    ];
+    /// Of a world, gone with a club's.
+    const OF_WORLDS: [&str; 3] = ["world_dungeons", "world_garden", "world_terraforms"];
+
+    fn tables(store: &Store) -> BTreeSet<String> {
+        let sql =
+            "SELECT name FROM sqlite_schema WHERE type = 'table' AND name NOT LIKE 'sqlite_%'";
+        let mut statement = store.conn.prepare(sql).unwrap();
+        let names = statement.query_map([], |row| row.get(0)).unwrap();
+        names.collect::<rusqlite::Result<_>>().unwrap()
+    }
+
+    /// A table that comes with a migration is either emptied by a reset of everyone or left by it:
+    /// name it in one of the lists.
+    #[test]
+    fn a_reset_knows_every_table() {
+        let store = Store::open_in_memory().unwrap();
+        let shop = ["wallets", "account_entitlements"];
+        let known = (profile::PROFILE_TABLES.iter())
+            .chain(&SHARED)
+            .chain(&shop)
+            .chain(&STAYS)
+            .chain(&OF_WORLDS)
+            .map(|name| (*name).to_owned());
+        assert_eq!(tables(&store), known.collect());
+    }
+
+    #[test]
+    fn everyone_starts_over() {
+        let mut store = Store::open_in_memory().unwrap();
+        let admin = Actor::Admin { uid: 1, pid: 1 };
+        let now = OffsetDateTime::now_utc();
+        let hash = "$argon2id$v=19$m=19456,t=2,p=1$c29tZXNhbHQ$aGFzaA";
+        let sign_up = |store: &mut Store, name: &str, code: Option<&str>| {
+            let admission = Admission {
+                open: true,
+                invites: true,
+                approval: false,
+            };
+            let new = SignUp {
+                login_name: name,
+                password_hash: hash,
+                email: None,
+                player_name: None,
+                code: code.map(digest),
+                admission,
+            };
+            let account = store.auth().sign_up(admin, &new).unwrap().account();
+            let named = store.accounts().choose_name(admin, account, name);
+            named.unwrap().unwrap();
+            account
+        };
+        let anna = sign_up(&mut store, "Anna", None);
+        for (kind, text) in [(CodeKind::Invite, "FRIEND"), (CodeKind::Redeem, "GIFT")] {
+            let code = NewCode {
+                kind,
+                code: digest(text),
+                account: None,
+                uses: 1,
+                expires_at: None,
+                note: None,
+                inviter: (kind == CodeKind::Invite).then_some(anna),
+                claim: (kind == CodeKind::Redeem).then_some(r#"{"template":"tome_flux"}"#),
+            };
+            store.auth().create_code(admin, &code).unwrap();
+        }
+        let bert = sign_up(&mut store, "Bert", Some("FRIEND"));
+        let claim = ClaimRow {
+            id: "00000000-0000-4000-8000-000000000001".into(),
+            template: Some("tome_flux".into()),
+            ..ClaimRow::default()
+        };
+        let redeem = |store: &mut Store| {
+            let gift = digest("GIFT");
+            (store.auth()).redeem(admin, bert, &gift, &claim, now)
+        };
+        redeem(&mut store).unwrap();
+        store.auth().count_referral(bert, now).unwrap();
+        for account in [anna, bert] {
+            let bag = ItemRow {
+                container: 203,
+                slot: 1,
+                prefab: "item/a".into(),
+                count: 5,
+                data: None,
+            };
+            store.items().write(account, &[bag], &[]).unwrap();
+            let credits = Currency::Credits;
+            store.wallets().grant(admin, account, credits, 100).unwrap();
+            store
+                .profile()
+                .grant_class_local(account, "knight")
+                .unwrap();
+            let build = store.cornerstones().save(account, 0, None, b"build", None);
+            build.unwrap();
+            let named = store.cornerstones().set_name(account, 0, Some("Home"));
+            named.unwrap();
+        }
+        store.friends().request(anna, bert, 1).unwrap();
+        store.friends().accept(bert, anna, 2).unwrap();
+        let club = NewClub {
+            name: "Builders".into(),
+            kind: 0,
+            creator: anna,
+            primary: true,
+            position: 0,
+            joined_at: 1,
+            template: 1,
+        };
+        let world = store.clubs().create(admin, &club).unwrap().club.world;
+        let chest = format!(
+            "INSERT INTO placed_objects (id, world_id, path, x, y, z, rotation, owner_id, created_at, tilt)
+             VALUES (9, {world}, 'placeable/chest', 1, 2, 3, 0, {anna}, '2026-01-01T00:00:00Z', 0);
+             INSERT INTO chest_items (object_id, slot, prefab, count) VALUES (9, 0, 'item/a', 1)",
+            world = world.0,
+            anna = anna.0,
+        );
+        store.conn.execute_batch(&chest).unwrap();
+        let hub = "SELECT count(*) FROM worlds WHERE kind NOT IN ('club', 'vault_club')";
+        let number = |store: &Store, sql: &str| -> i64 {
+            store.conn.query_row(sql, [], |row| row.get(0)).unwrap()
+        };
+        let worlds = number(&store, hub);
+        store.bench_accounts(1).unwrap();
+
+        let found = Everyone {
+            players: 2,
+            named: 2,
+            clubs: 1,
+            builds: 2,
+        };
+        assert_eq!(store.everyone().unwrap(), found);
+        assert_eq!(store.reset_everyone(admin).unwrap(), found);
+        let empty = profile::PROFILE_TABLES.iter().chain(&SHARED);
+        for table in empty.chain(&["wallets", "account_entitlements", "chest_items"]) {
+            let left = number(&store, &format!("SELECT count(*) FROM {table}"));
+            assert_eq!(left, 0, "{table}");
+        }
+        assert_eq!(number(&store, hub), worlds);
+        assert_eq!(number(&store, "SELECT count(*) FROM worlds"), worlds);
+        assert_eq!(number(&store, "SELECT sum(delta) FROM wallet_ledger"), 0);
+        let broken = store.conn.prepare("PRAGMA foreign_key_check").unwrap();
+        assert!(!{ broken }.exists([]).unwrap());
+
+        // They log in as before, and choose a name again: each other's too.
+        for (login, name) in [("Anna", "Bert"), ("Bert", "Anna")] {
+            let login = store.auth().login(login).unwrap().unwrap();
+            assert!(login.allowed && login.approved && login.password_hash == hash);
+            let account = store.accounts().get(login.account).unwrap().unwrap();
+            assert!(account.display_name.is_none() && account.rename_due);
+            assert!(store.profile().is_blank(login.account).unwrap());
+            let named = store.accounts().choose_name(admin, login.account, name);
+            named.unwrap().unwrap();
+        }
+        assert_eq!(store.auth().referrals_counted(anna).unwrap(), 0);
+        assert_eq!(store.auth().count_referral(bert, now).unwrap(), Some(anna));
+        redeem(&mut store).unwrap();
+        assert!(redeem(&mut store).is_err(), "once each time");
+        store.clubs().create(admin, &club).unwrap();
+
+        // An admin can still give one of them the profile that was.
+        let kept = store.profile().snapshots(bert).unwrap();
+        store.profile().restore(admin, bert, kept[0].id).unwrap();
+        assert!(!store.profile().is_blank(bert).unwrap());
     }
 }

@@ -2,6 +2,7 @@
 //! configuration, `trvd content-pack --out DIR` writes a content pack of the install, and `trvd
 //! auth init` writes the keys for local accounts. The `libretrvd` library does the work.
 
+use std::path::Path;
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
@@ -26,13 +27,21 @@ fn main() -> ExitCode {
             libretrvd::content_pack::write_content_pack(&cli.config, out, &mut stdout)
         }
         Some(Command::UpdateAssets) => return update_assets(&cli.config),
-        Some(Command::Auth(command)) => {
-            let config = match Config::load(&cli.config) {
+        Some(Command::ResetPlayers { yes }) => {
+            let config = match load(&cli.config) {
                 Ok(config) => config,
-                Err(error) => {
-                    eprintln!("trvd: {error}");
-                    return ExitCode::from(EXIT_CONFIG);
-                }
+                Err(code) => return code,
+            };
+            let done = libretrvd::reset_players::reset_players(&config, *yes, &mut stdout);
+            if let Err(error) = &done {
+                eprintln!("trvd: {error}");
+            }
+            done.is_ok()
+        }
+        Some(Command::Auth(command)) => {
+            let config = match load(&cli.config) {
+                Ok(config) => config,
+                Err(code) => return code,
             };
             match command {
                 AuthCommand::Init { force } => {
@@ -50,13 +59,17 @@ fn main() -> ExitCode {
     }
 }
 
-fn update_assets(path: &std::path::Path) -> ExitCode {
-    let config = match Config::load(path) {
+fn load(path: &Path) -> Result<Config, ExitCode> {
+    Config::load(path).map_err(|error| {
+        eprintln!("trvd: {error}");
+        ExitCode::from(EXIT_CONFIG)
+    })
+}
+
+fn update_assets(path: &Path) -> ExitCode {
+    let config = match load(path) {
         Ok(config) => config,
-        Err(error) => {
-            eprintln!("trvd: {error}");
-            return ExitCode::from(EXIT_CONFIG);
-        }
+        Err(code) => return code,
     };
     let Some(assets) = &config.assets else {
         eprintln!("trvd: the configuration has no assets section");
@@ -72,12 +85,9 @@ fn update_assets(path: &std::path::Path) -> ExitCode {
 }
 
 fn run(cli: &Cli) -> ExitCode {
-    let config = match Config::load(&cli.config) {
+    let config = match load(&cli.config) {
         Ok(config) => config,
-        Err(error) => {
-            eprintln!("trvd: {error}");
-            return ExitCode::from(EXIT_CONFIG);
-        }
+        Err(code) => return code,
     };
     let exemptions = logging::Exemptions::from_config(&cli.config, &config);
     let telemetry = config.telemetry.enabled;

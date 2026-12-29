@@ -347,6 +347,21 @@ fn check_world_name(name: &str) -> Result<()> {
     Ok(())
 }
 
+/// Deletes `world` and every row that belongs to it.
+pub(crate) fn delete_rows(conn: &Connection, world: WorldId) -> Result<()> {
+    discard_edits(conn, world)?;
+    for table in [
+        "protected_areas",
+        "world_dungeons",
+        "world_terraforms",
+        "dead_residents",
+    ] {
+        conn.execute(&format!("DELETE FROM {table} WHERE world_id = ?1"), [world])?;
+    }
+    conn.execute("DELETE FROM worlds WHERE id = ?1", [world])?;
+    Ok(())
+}
+
 /// Deletes `world`'s chunk edits and its placed objects with what they hold; returns how many
 /// of each went.
 fn discard_edits(conn: &Connection, world: WorldId) -> Result<WorldReset> {
@@ -648,23 +663,7 @@ impl Worlds<'_> {
                 row.kind
             )));
         }
-        tx.execute(
-            "DELETE FROM chest_items WHERE object_id IN
-                 (SELECT id FROM placed_objects WHERE world_id = ?1)",
-            [world],
-        )?;
-        for table in [
-            "placed_objects",
-            "chunk_edits",
-            "protected_areas",
-            "world_dungeons",
-            "world_terraforms",
-            "world_garden",
-            "dead_residents",
-        ] {
-            tx.execute(&format!("DELETE FROM {table} WHERE world_id = ?1"), [world])?;
-        }
-        tx.execute("DELETE FROM worlds WHERE id = ?1", [world])?;
+        delete_rows(&tx, world)?;
         let note = format!("{} {:?}", row.kind, row.name);
         audit::note(&tx, actor, "world.delete", &world.audit_target(), &note)?;
         tx.commit()?;

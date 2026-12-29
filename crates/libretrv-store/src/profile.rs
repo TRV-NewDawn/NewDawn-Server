@@ -448,6 +448,73 @@ pub(crate) fn map_account_fk(err: rusqlite::Error, account: AccountId) -> StoreE
     }
 }
 
+/// The tables of a profile that go by its account alone; its wallet and entitlements go by
+/// [`shop::close`].
+pub(crate) const PROFILE_TABLES: [&str; 11] = [
+    "characters",
+    "inventory",
+    "collections",
+    "profile_meta",
+    "items",
+    "claims",
+    "player_metrics",
+    "board_scores",
+    "market_listings",
+    "titles",
+    "name_colours",
+];
+
+/// [`Profiles::reset`] in the caller's transaction.
+pub(crate) fn reset_in(tx: &Connection, actor: Actor, account: AccountId) -> Result<ResetReport> {
+    accounts::ensure_exists(tx, account)?;
+    let before_json = canonical_json(tx, account)?;
+    let before_hash = encoding::sha256_hex(before_json.as_bytes());
+    let reason = format!("before {RESET_ACTION}");
+    let snapshot = insert_snapshot(tx, account, &reason, &before_json)?;
+    let mut removed = [0u64; PROFILE_TABLES.len()];
+    for (count, table) in removed.iter_mut().zip(PROFILE_TABLES) {
+        let deleted = tx.execute(
+            &format!("DELETE FROM {table} WHERE account_id = ?1"),
+            [account],
+        )?;
+        *count = u64::try_from(deleted).unwrap_or(u64::MAX);
+    }
+    let [characters, inventory, collections, profile_meta, items, ..] = removed;
+    let [.., claims, metrics, board_scores, listings, titles, colours] = removed;
+    let (wallets, entitlements) = shop::close(tx, account, RESET_ACTION)?;
+    let report = ResetReport {
+        snapshot,
+        characters,
+        inventory,
+        collections,
+        profile_meta,
+        items,
+        wallets,
+        entitlements,
+        claims,
+        metrics,
+        board_scores,
+        listings,
+        titles: titles + colours,
+        before_hash,
+        after_hash: hash(tx, account)?,
+    };
+    let note = report.to_string();
+    let target = account.audit_target();
+    audit::append(
+        tx,
+        actor,
+        &AuditRecord {
+            action: RESET_ACTION,
+            target: Some(&target),
+            before_hash: Some(&report.before_hash),
+            after_hash: Some(&report.after_hash),
+            note: Some(&note),
+        },
+    )?;
+    Ok(report)
+}
+
 /// Holds each of `granted` (a collection kind and key) as a gameplay row of `account` unlocked
 /// now, a row held already kept; for each, whether it was new.
 fn insert_collections(
@@ -929,64 +996,7 @@ impl Profiles<'_> {
     /// and after.
     pub fn reset(&mut self, actor: Actor, account: AccountId) -> Result<ResetReport> {
         let tx = self.store.conn.transaction()?;
-        accounts::ensure_exists(&tx, account)?;
-        let before_json = canonical_json(&tx, account)?;
-        let before_hash = encoding::sha256_hex(before_json.as_bytes());
-        let reason = format!("before {RESET_ACTION}");
-        let snapshot = insert_snapshot(&tx, account, &reason, &before_json)?;
-        let mut removed = [0u64; 11];
-        for (count, table) in removed.iter_mut().zip([
-            "characters",
-            "inventory",
-            "collections",
-            "profile_meta",
-            "items",
-            "claims",
-            "player_metrics",
-            "board_scores",
-            "market_listings",
-            "titles",
-            "name_colours",
-        ]) {
-            let deleted = tx.execute(
-                &format!("DELETE FROM {table} WHERE account_id = ?1"),
-                [account],
-            )?;
-            *count = u64::try_from(deleted).unwrap_or(u64::MAX);
-        }
-        let [characters, inventory, collections, profile_meta, items, ..] = removed;
-        let [.., claims, metrics, board_scores, listings, titles, colours] = removed;
-        let (wallets, entitlements) = shop::close(&tx, account, RESET_ACTION)?;
-        let report = ResetReport {
-            snapshot,
-            characters,
-            inventory,
-            collections,
-            profile_meta,
-            items,
-            wallets,
-            entitlements,
-            claims,
-            metrics,
-            board_scores,
-            listings,
-            titles: titles + colours,
-            before_hash,
-            after_hash: hash(&tx, account)?,
-        };
-        let note = report.to_string();
-        let target = account.audit_target();
-        audit::append(
-            &tx,
-            actor,
-            &AuditRecord {
-                action: RESET_ACTION,
-                target: Some(&target),
-                before_hash: Some(&report.before_hash),
-                after_hash: Some(&report.after_hash),
-                note: Some(&note),
-            },
-        )?;
+        let report = reset_in(&tx, actor, account)?;
         tx.commit()?;
         Ok(report)
     }

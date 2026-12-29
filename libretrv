@@ -53,6 +53,9 @@ usage: ./libretrv [--data DIR] COMMAND ...
                       --new-keys      make new WireGuard keys for both ends
                       --off           serve without the proxy again
   service           run the server as a systemd user unit (`service --remove` undoes it)
+  reset-players     put every player back to the start: characters, items, money, progress,
+                    cornerstones, friends, clubs and names go, logins stay. Copies the database
+                    first, asks before it does anything, and stops and starts the service
   build             only build trvd and trvctl
 
 The server folder is ./server unless --data DIR or LIBRETRV_DATA names another.
@@ -857,6 +860,35 @@ cmd_ctl() {
 }
 
 # ---------------------------------------------------------------------------------------------
+# reset-players: every player back to the start (trvd reset-players), with the service stopped.
+
+cmd_reset_players() {
+	local typed='' unit=libretrv.service served=0 done=0
+	(($# == 0)) || die "reset-players takes no arguments"
+	set_config_paths
+	[[ -x $TRVD ]] || die "trvd is not built: $(self_cmd) build"
+	[[ -f $CONFIG ]] || die "there is no server in $(show "$DATA") yet"
+	[[ -t 0 ]] || die "run it in a terminal: it asks before it does anything"
+	if command -v systemctl >/dev/null && systemctl --user is-active --quiet "$unit"; then
+		served=1
+	elif [[ -x $TRVCTL ]] && "$TRVCTL" --socket "$(admin_socket)" status >/dev/null 2>&1; then
+		die "trvd is running: stop it (Ctrl-C) first"
+	fi
+	say "this puts EVERY player back to the start, you too: characters, items, money, progress,"
+	say "cornerstones, friends, clubs and names. Logins stay. The database is copied first."
+	((served == 0)) || say "the server stops for it, which throws out who is on, and starts again after."
+	read -rp "Type RESET to go on: " typed
+	[[ $typed == RESET ]] || die "nothing is changed"
+	((served == 0)) || systemctl --user stop "$unit"
+	"$TRVD" --config "$CONFIG" reset-players --yes || done=$?
+	if ((served)); then
+		systemctl --user start "$unit"
+		say "the server runs again"
+	fi
+	((done == 0)) || die "the players were not reset"
+}
+
+# ---------------------------------------------------------------------------------------------
 # service: a systemd user unit running `./libretrv run --no-build`. trvd replaces the script, so it
 # is the unit's main process and tells systemd when it is ready.
 
@@ -1131,6 +1163,7 @@ main() {
 	ctl) cmd_ctl "$@" ;;
 	service) cmd_service "$@" ;;
 	proxy) cmd_proxy "$@" ;;
+	reset-players) cmd_reset_players "$@" ;;
 	build)
 		(($# == 0)) || die "build takes no arguments"
 		build
