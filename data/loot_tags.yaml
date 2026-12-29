@@ -837,7 +837,7 @@ buoyshell: [{items: {item/crafting/seashell: [5, 5]}}]
 classgemkey:
   - {zones: [0, 11], class_gem: {Stellar: 1}}
   - {zones: [12, 12], class_gem: {Stellar: 60, Crystal: 35, Mystic: 5}}
-# The Shaper's Star Key: 2 stars at Uber 8, 3 at Uber 9 (the wiki).
+# The Shaper's Star Key: 2 stars at Uber 8, 3 at Uber 9 (the wiki). The install names the star stellarsoul.
 titankey:
-  - {zones: [0, 11], items: {item/crafting/starcore: [2, 2]}}
-  - {zones: [12, 12], items: {item/crafting/starcore: [3, 3]}}
+  - {zones: [0, 11], items: {item/crafting/stellarsoul: [2, 2]}}
+  - {zones: [12, 12], items: {item/crafting/stellarsoul: [3, 3]}}

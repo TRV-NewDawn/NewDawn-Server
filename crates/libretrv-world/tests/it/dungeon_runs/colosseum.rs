@@ -578,7 +578,7 @@ fn everdark_vault_pays_for_its_keys() {
     for (zone, stars) in [(11, 2), (12, 3)] {
         let drawn = roll("item/key/titankey_01_loot", zone, 0, 1);
         let drawn: Vec<_> = drawn.iter().map(|i| (i.prefab.as_str(), i.count)).collect();
-        assert_eq!(drawn, [("item/crafting/starcore", stars)]);
+        assert_eq!(drawn, [("item/crafting/stellarsoul", stars)]);
     }
 
     let Some(mut won) = fought(Arc::clone(&content)) else {
