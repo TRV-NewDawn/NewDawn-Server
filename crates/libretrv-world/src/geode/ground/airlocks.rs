@@ -1,14 +1,12 @@
 //! Stamps the airlocks: the install's blueprints stamped on the main path's
 //! tier steps and on each signed branch's junction face.
 
-use std::collections::HashMap;
-
 use libretrv_content::kiwi::Cell;
 use serde::Deserialize;
 
 use super::kits::{CaveKits, Stamp};
 use super::walk::{self, Layout};
-use super::{CaveData, Put};
+use super::{CaveData, Put, Puts};
 use crate::delves::ground::templates::Face;
 use crate::geode::tiers::SLOT_EDGE;
 
@@ -59,9 +57,9 @@ pub fn place(
 
 /// The cells of every airlock of `layout`, by world cell.
 #[must_use]
-pub fn stamp(layout: &Layout, data: &CaveData, kits: &CaveKits) -> HashMap<[i32; 3], Put> {
+pub fn stamp(layout: &Layout, data: &CaveData, kits: &CaveKits) -> Puts {
     let rule = &data.airlocks;
-    let mut cells = HashMap::new();
+    let mut cells = Puts::default();
     for airlock in &layout.airlocks {
         let (name, slot, Place { origin, turns }) = match airlock.tier {
             Some(tier) => (format!("{}{tier}", rule.tier), airlock.near, rule.tier_at),

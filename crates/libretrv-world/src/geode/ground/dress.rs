@@ -4,7 +4,7 @@
 //! plants by tier, crystal coins and the hoard of an end. Then ore nodes grown through the dirt by
 //! tier, and the spawner sites.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, HashSet};
 use std::sync::Arc;
 
 use libretrv_content::kiwi::Cell;
@@ -14,7 +14,7 @@ use super::ends::{EndDraw, Hoard};
 use super::kits::{CaveKits, Kit, Spot};
 use super::sites::{CaveSites, CoinSite, SpawnerSite, TurretSite};
 use super::walk::Room;
-use super::{CaveData, Put};
+use super::{CaveData, Puts};
 use crate::delves::ground::Dice;
 use crate::delves::ground::liquid::{self, LiquidRow, Sheet};
 use crate::delves::ground::templates::{EDGE, Face, Orient};
@@ -205,7 +205,7 @@ struct Dresser<'a> {
     /// The room's slot origin in the world.
     origin: [i32; 3],
     /// The cells laid, by placed cell in the slot.
-    puts: HashMap<[i32; 3], Put>,
+    puts: Puts,
     /// The kit-frame cells taken.
     used: HashSet<[i32; 3]>,
     dice: Dice,
@@ -438,7 +438,7 @@ pub fn dress(
     end: Option<EndDraw>,
     seed: u64,
     sites: &mut CaveSites,
-) -> HashMap<[i32; 3], Put> {
+) -> Puts {
     let mut d = Dresser {
         data,
         kits,
@@ -446,7 +446,7 @@ pub fn dress(
         orient,
         b,
         origin: room.slot.map(|v| v * SLOT_EDGE),
-        puts: HashMap::new(),
+        puts: Puts::default(),
         used: HashSet::new(),
         dice: Dice::new(seed),
     };

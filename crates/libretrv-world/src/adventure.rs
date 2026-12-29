@@ -401,7 +401,12 @@ impl Hasher for PointHasher {
     }
 
     fn write(&mut self, bytes: &[u8]) {
-        for &byte in bytes {
+        // An array of coordinates comes as its bytes: a word each, as a tuple's.
+        let (words, rest) = bytes.as_chunks::<4>();
+        for &word in words {
+            self.write_u64(u64::from(u32::from_ne_bytes(word)));
+        }
+        for &byte in rest {
             self.write_u64(u64::from(byte));
         }
     }

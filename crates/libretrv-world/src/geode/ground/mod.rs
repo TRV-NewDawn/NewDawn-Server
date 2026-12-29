@@ -17,6 +17,7 @@ pub mod spokes;
 pub mod walk;
 
 use std::collections::{BTreeMap, HashMap};
+use std::hash::BuildHasherDefault;
 use std::sync::Arc;
 
 use libretrv_content::kiwi::Cell;
@@ -28,6 +29,7 @@ pub use sites::CaveSites;
 use self::kits::Kit;
 use self::walk::{Layout, Role};
 use super::tiers::{CaveTiers, SLOT_EDGE};
+use crate::IdHasher;
 use crate::columns::{ColumnData, ShellTemplate};
 use crate::delves::ground::templates::{Face, Orient};
 use crate::delves::ground::{Dice, hash};
@@ -46,6 +48,13 @@ const STONE: Cell = Cell {
 
 /// A cell laid and its block-entity body.
 pub type Put = (Cell, Option<Arc<[u8]>>);
+
+/// Something by cell, or by slot. A map column asks its 65,536 cells of the rooms, the airlocks and
+/// the dressing.
+pub type ByCell<T> = HashMap<[i32; 3], T, BuildHasherDefault<IdHasher>>;
+
+/// The cells written, by cell.
+pub type Puts = ByCell<Put>;
 
 /// data/geode/caves/cave_x.yaml.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
@@ -195,7 +204,7 @@ pub struct Placed {
     /// Its place in the write order.
     pub rank: u32,
     /// The dressing over it, by cell in its slot.
-    pub puts: HashMap<[i32; 3], Put>,
+    pub puts: Puts,
     /// What it holds as an end.
     pub end: Option<ends::EndDraw>,
 }
@@ -203,9 +212,9 @@ pub struct Placed {
 /// What the ground was built from and laid.
 #[derive(Debug)]
 struct Laid {
-    rooms: HashMap<[i32; 3], Placed>,
+    rooms: ByCell<Placed>,
     /// The airlocks' cells by world cell.
-    stamps: HashMap<[i32; 3], Put>,
+    stamps: Puts,
     /// The tree.
     layout: Layout,
     /// The stone no room writes.
@@ -329,7 +338,7 @@ fn lay(
         .collect();
     let shell = kits.materials.get(&data.blocks.shell).map(|m| m.0);
     let mut laid = Laid {
-        rooms: HashMap::new(),
+        rooms: ByCell::default(),
         stamps: airlocks::stamp(&layout, data, kits),
         layout: Layout::default(),
         stone: data.blocks.stone,
@@ -386,7 +395,7 @@ fn lay(
         };
         let end = (room.role == Role::End).then(|| ends::draw(data, room.tier, &mut dice));
         let puts = if protected {
-            HashMap::new()
+            Puts::default()
         } else {
             let seed = seeded(seed, 3, &room.slot);
             dress::dress(data, kits, room, &kit, orient, b, end, seed, &mut sites)
