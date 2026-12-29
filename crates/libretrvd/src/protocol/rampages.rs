@@ -2,7 +2,7 @@
 //! of an adventure world with zones a Rampage comes to, and its `WillSpawnRampage` warning.
 
 use libretrv_codec::RawMessage;
-use libretrv_content::binfab::{Field, Object, Value, encode_sections};
+use libretrv_content::binfab::{Element, Field, Object, Value, encode_sections};
 
 use super::events::net_event_message;
 use crate::world::net_event::Param;
@@ -21,17 +21,48 @@ const SERVICE_KIND: u8 = 0x36;
 const WILL_SPAWN_RAMPAGE: &str = "WillSpawnRampage";
 const RAMPAGE_CONSTANT: u32 = 425;
 
-/// The service's 0x352 as seen: the warning's effect, the bosses, 120.0, 900.0, the zones' tag,
-/// 500.0 and what is born with a boss. The client reads the effect.
-const RAMPAGE_BODY: &[u8] = b"\x08\x2EParticles/character_npc_megaboss_spawn_01.pkfx\x1E\
-\x2E\x3E\xAE\x03\x00\x04\
-\x08\x1Anpc/rampage/luna_cassandra\xBE\x01\x08\x00\x08\x1E\
-\x14\x08\x1Cnpc/rampage/pinatagod_trojan\xBE\x01\x08\x00\x08\x1E\
-\x24\x08\x1Bnpc/rampage/prophet_kikaiju\xBE\x01\x08\x00\x08\x1E\
-\x08\x16\x00\x00\x00\x00\x00\x00\x5E\x40\x24\x00\x00\x61\x44\
-\xBE\x03\x18\x00\x04\x0Bluminopolis\x08\x44\x00\x00\xFA\x43\
-\x58\x12invasion_explosion\
-\x68\x2EParticles/character_npc_megaboss_spawn_01.pkfx\x1E\x1E";
+/// What the warning and a boss's birth show.
+const SPAWN_EFFECT: &str = "Particles/character_npc_megaboss_spawn_01.pkfx";
+const BOSSES: [&str; 3] = [
+    "npc/rampage/luna_cassandra",
+    "npc/rampage/pinatagod_trojan",
+    "npc/rampage/prophet_kikaiju",
+];
+/// The tag of the zones a Rampage comes to.
+const ZONES: &str = "luminopolis";
+
+/// The service's 0x352, as every Luminopolis world has it. The client reads the effect; what the
+/// numbers mean is not known.
+fn rampage_body() -> Vec<u8> {
+    let text = |text: &'static str| Value::Bytes(text.as_bytes());
+    let object = |values: Vec<Value<'static>>| Object {
+        fields: (0..)
+            .zip(values)
+            .map(|(number, value)| Field { number, value })
+            .collect(),
+    };
+    let list = |items: Vec<Value<'static>>, element| Value::Vector {
+        items,
+        element,
+        header_extra: 0,
+    };
+    let texts = Element::Scalar(8);
+    let boss = |path| Value::Object(object(vec![text(path), list(Vec::new(), texts)]));
+    let rules = object(vec![
+        list(BOSSES.map(boss).into(), Element::Composite(2)),
+        Value::Fixed64(120.0_f64.to_bits()),
+        Value::Fixed32(900.0_f32.to_bits()),
+        list(vec![text(ZONES)], texts),
+        Value::Fixed32(500.0_f32.to_bits()),
+        text("invasion_explosion"),
+        text(SPAWN_EFFECT),
+    ]);
+    let sections = [
+        object(vec![text(SPAWN_EFFECT)]),
+        object(vec![Value::Object(rules)]),
+    ];
+    encode_sections(&sections)
+}
 
 /// The service's entity under `id`.
 #[must_use]
@@ -50,7 +81,7 @@ pub fn rampage_entity(id: u64) -> Vec<u8> {
     };
     let mut entity = libretrv_entity::EntityBuilder::new(SERVICE_KIND, id.cast_signed());
     entity.push_raw(0, encode_sections(&[own]));
-    entity.push_raw(RAMPAGE_COMPONENT, RAMPAGE_BODY.to_vec());
+    entity.push_raw(RAMPAGE_COMPONENT, rampage_body());
     entity.assemble()
 }
 
