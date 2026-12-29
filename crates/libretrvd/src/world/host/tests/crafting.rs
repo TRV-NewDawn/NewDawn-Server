@@ -166,8 +166,8 @@ fn offline_unlock_waits_for_entry() {
     );
 }
 
-/// The live events at an entry are the captured ones brought up to it. On 2026-12-10 the week's
-/// Chaos Chest is the Chaos Crafter's next item, after the weeks the captures show (tf's of 12-01
+/// The live events at an entry are the captured ones brought up to it. On 2026-12-31 the week's
+/// Chaos Chest is the Chaos Crafter's next item, after the weeks the captures show (that of 12-22
 /// the last). Its recipe crafts then, not the weeks before.
 #[test]
 fn weekly_chaos_chest_crafts() {
@@ -254,10 +254,11 @@ fn weekly_chaos_chest_crafts() {
     assert_eq!(lists[1], [royal], "the events on");
     assert_eq!(held(&f), (1, 0), "refused: its event is not on");
 
-    // Thursday 2026-12-10: the Chaos Crafter's first item, after the weeks seen.
-    let thursday = DEC_1 + WEEK + 2 * 86_400_000 + 3_600_000;
+    // Thursday 2026-12-31: the Chaos Crafter's first item, after the weeks seen.
+    let dec_29 = DEC_1 + 4 * WEEK;
+    let thursday = dec_29 + 2 * 86_400_000 + 3_600_000;
     let lists = craft(&mut f, thursday).unwrap();
-    let live = (goldfish.to_owned(), DEC_1 + WEEK, DEC_1 + 2 * WEEK);
+    let live = (goldfish.to_owned(), dec_29, dec_29 + WEEK);
     assert_eq!(lists[1], std::slice::from_ref(&live), "the events on");
     assert_eq!(lists[0], [(String::new(), 0, 0), live], "the Welcome slots");
     let past: Vec<(&str, i64)> = lists[2]
@@ -271,6 +272,9 @@ fn weekly_chaos_chest_crafts() {
         "chaos_chest_mount_carpet_ace",
         megacore,
         "chaos_chest_pet_goldfish_royal",
+        "chaos_chest_mount_cycle_gingerbread",
+        "chaos_chest_pet_snake_prismatic",
+        "chaos_chest_mount_chariot_xmas",
     ]);
     let weeks = (0..).map(|week| CAPTURED + week * WEEK);
     assert_eq!(
@@ -286,13 +290,13 @@ fn weekly_chaos_chest_crafts() {
     f.host.set_chaos_forge_event(true);
     let body = f.host.live_events_body(start).unwrap();
     let on = crate::world::content::live_events_testing::lists(&body);
-    let monday = DEC_1 + WEEK - 86_400_000;
+    let monday = dec_29 - 86_400_000;
     let forge = (
         "itemupgradepicknewstats_weekly".to_owned(),
         monday,
         monday + WEEK,
     );
-    let chest = (goldfish.to_owned(), DEC_1 + WEEK, DEC_1 + 2 * WEEK);
+    let chest = (goldfish.to_owned(), dec_29, dec_29 + WEEK);
     assert_eq!(on[1], [chest, forge]);
     assert_eq!(f.host.chaos_event(), Some(3));
     use libretrv_content::binfab::{self, Value};

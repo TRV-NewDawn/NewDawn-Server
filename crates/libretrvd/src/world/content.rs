@@ -77,7 +77,7 @@ pub(crate) use self::lines::{JsonLines, open};
 #[cfg(test)]
 pub(crate) use self::live_events::testing as live_events_testing;
 pub use self::live_events::{
-    CHAOS_CRAFTER, CHAOS_FORGE_X, EventSchedule, Events, SCHEDULE_COMPONENT,
+    CHAOS_CRAFTER, CHAOS_FORGE_X, EventSchedule, Events, SCHEDULE_COMPONENT, built_schedule,
 };
 pub use self::look::{
     CustomHead, CustomHeads, GearLooks, HELMET_HIDES_FACE, Head, ItemLook, Look, POLE_HIDES_WEAPON,

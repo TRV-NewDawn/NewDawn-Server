@@ -317,6 +317,29 @@ pub struct MonthlyStock {
     pub sets: Vec<String>,
 }
 
+/// Schedule events of which one is on a day (data/events.yaml `daily`): in turn from `from`'s day
+/// on, else by the weekday, Monday's first.
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DailyPick {
+    #[serde(default)]
+    pub from: Option<Dated>,
+    pub events: Vec<String>,
+}
+
+impl DailyPick {
+    /// The event on at `now`, Unix ms.
+    #[must_use]
+    pub fn pick(&self, now: i64) -> &str {
+        let turn = match self.from {
+            Some(from) => (now - from.at()).div_euclid(DAY),
+            None => weekday_of((now - ROLLOVER).div_euclid(DAY)),
+        };
+        let at = turn.rem_euclid(self.events.len() as i64);
+        &self.events[at as usize]
+    }
+}
+
 /// A store sale of data/events.yaml `sales`: `percent` off the credit prices of its `products` and
 /// of every product of its `tabs`. Also of every product whose id starts with one of its
 /// `prefixes` and, with `packs`, of every pack. It runs from `start`'s 11:00 UTC for `days`.
@@ -373,12 +396,23 @@ pub struct CalendarData {
     /// The merchants' stocks of the month.
     #[serde(default)]
     pub monthly_stock: Vec<MonthlyStock>,
+    /// The events of a day.
+    #[serde(default)]
+    pub daily: Vec<DailyPick>,
     /// The store's sales.
     #[serde(default)]
     pub sales: Vec<SaleEvent>,
 }
 
 impl CalendarData {
+    /// The event of the day at `now`, Unix ms, among those `event` is one of (`daily`; ASCII case
+    /// ignored); `None` for one of no row.
+    #[must_use]
+    pub fn daily_pick(&self, event: &str, now: i64) -> Option<&str> {
+        let named = |row: &&DailyPick| row.events.iter().any(|e| e.eq_ignore_ascii_case(event));
+        self.daily.iter().find(named).map(|row| row.pick(now))
+    }
+
     /// The data file built into the binary.
     pub fn builtin() -> &'static Self {
         static BUILTIN: LazyLock<CalendarData> =
@@ -455,6 +489,11 @@ impl CalendarData {
                 "monthly_stock.{}: sets and {{set}} in event",
                 stock.event
             ));
+        }
+        if (data.daily.iter())
+            .any(|row| row.events.is_empty() || (row.from.is_none() && row.events.len() != 7))
+        {
+            return Err("daily: events in turn from a day, or seven, Monday's first".to_owned());
         }
         if let Some(sale) = (data.sales.iter()).find(|sale| {
             sale.start.in_year(2026).is_none()

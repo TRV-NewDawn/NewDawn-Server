@@ -7,7 +7,8 @@
 #   ended, made from an official `persistentempty` event. The Welcome screen's slot 1 (`welcome`)
 #   and slot 3 (the week's bonus) are made from the official Welcome features. An occurrence the
 #   recorded entry already holds, or one that started before it, stays as recorded: the entry is the
-#   official history up to its instant;
+#   official history up to its instant. The hub trvd builds has no recorded one: its schedule is the Chaos Chest's week,
+#   the `daily` picks and what the calendar adds, from 2026-10-27 (live_events.rs, `built_schedule`);
 # - world.live_events (`live`): the zone layers of data/adventure_worlds.yaml `events` and the kits of
 #   data/kits.yaml `events`, in the worlds made while it is on;
 # - the players' event, season and visit effects (`effects`, `seasons`, `visits`), and the merchants' stocks of the
@@ -97,7 +98,7 @@ events:
     loot:
       - {chance: 1, items: {item/lootbox/event/november2023: [1, 1]}}
       - {chance: 0.3, items: {item/lootbox/holiday/thanksgiving: [1, 1]}}
-  - key: december                    # december2025_event_reward 12-16 (3rd Tuesday) to 12-30, its hub present event from 12-25
+  - key: december                    # december2025_event_reward 12-16 (3rd Tuesday) to 12-30, its hub present event 12-25 to 12-30
     start: {month: 12, tuesday: 3}
     days: 14
     ids: ["december{year}_event_reward", {id: "december{year}_hub_present_event", from: {month: 12, day: 25}, days: 5}]
@@ -175,6 +176,25 @@ monthly_stock:
     sets: [backtoschool_mounts, backtoschool_allies, warriorskins, warriorskins2, warriorskins3, tea_allies, sea_allies,
            spaceaurora_mounts, iceage_allies, monstermounts, animalcostumes_3, birdgliders, rooster_allies,
            animalcostumes_2, animalcostumes_1, puppies, dogs, chessallies, boardgames, pinataballs, squishbirds]
+
+# The events of a day, one of each row from its 11:00 UTC to the next: by the weekday, Monday's first, or in turn from
+# `from`'s day. The turns are those of three entries, of 2026-10-21, 12-05 and 12-27.
+daily:
+  # The hub Delve bench's bosses, by which the Good Karma master's crystals go too.
+  - events: [daily_delve_bosses_01, daily_delve_bosses_02, daily_delve_bosses_03, daily_delve_bosses_04,
+             daily_delve_bosses_05, daily_delve_bosses_06, daily_delve_bosses_07]
+  # The turtle trader's stock, in its catalog's order. Wednesday's, Saturday's and Sunday's are seen, the rest a guess.
+  - events: [turtle_trader_paste_day, turtle_trader_lures_day, turtle_trader_food_day, turtle_trader_coins_day,
+             turtle_trader_nets_day, turtle_trader_adventures_day, turtle_trader_scales_day]
+  # The liquid of Freshwater Fran's orders and of the Overtasked Disciple's fish food.
+  - from: {year: 2026, month: 10, day: 21}
+    events: [lava_fishing_dailies, chocolate_fishing_dailies, plasma_fishing_dailies, water_fishing_dailies]
+  # What the Overtasked Disciple trades for.
+  - from: {year: 2026, month: 10, day: 21}
+    events: [disciple_ore_dailies_04, disciple_ore_dailies_05, disciple_ore_dailies_06, disciple_ore_dailies_01,
+             disciple_ore_dailies_02, disciple_ore_dailies_03]
+  - from: {year: 2026, month: 10, day: 21}
+    events: [disciple_other_dailies_02, disciple_other_dailies_03, disciple_other_dailies_04, disciple_other_dailies_01]
 
 # A merchant's visit to the hub: `days` long from `from`'s 11:00 UTC, every `every_days`; players wear `effects` while it
 # runs, and its Welcome feature fills slot 2 where the bonus weekend's is not.

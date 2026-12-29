@@ -6,8 +6,9 @@ use std::sync::Arc;
 
 use libretrv_content::binfab::{self, Field, Object, Value};
 use libretrv_content::tables::{RecipeBook, StationBook, recipe_item_type};
+use libretrv_content::varint::zigzag;
 
-use super::calendar::{Bonus, Calendar, Shown};
+use super::calendar::{Bonus, Calendar, CalendarData, Shown};
 use super::splitmix64;
 
 /// The `scheduledeventservice`'s component (0x2FA, index 381).
@@ -30,14 +31,23 @@ const MONDAY_WEEK: i64 = MEGACORE_WEEK - DAY;
 const MEGACORE_EVERY: i64 = 4;
 /// The Chaos Megacore's Chaos Chest event.
 const MEGACORE: &str = "chaos_chest_lootbox_chaos_megacore";
-/// The known weeks after S1's, by their offset from [`MEGACORE_WEEK`] in weeks.
-const SEEN_WEEKS: [(i64, &str); 4] = [
+/// The known weeks after S1's, by their offset from [`MEGACORE_WEEK`] in weeks. The last was the
+/// Mega-Core's turn and Christmas's.
+const SEEN_WEEKS: [(i64, &str); 7] = [
     (-3, "chaos_chest_mount_blastflower_bell"),
     (-2, "chaos_chest_pet_caterpillar_duck"),
     (-1, "chaos_chest_mount_carpet_ace"),
     // Seen tf (2026-12-05): the week from 12-01, its icon `collections/pet/goldfish_royal`.
     (1, "chaos_chest_pet_goldfish_royal"),
+    (2, "chaos_chest_mount_cycle_gingerbread"),
+    (3, "chaos_chest_pet_snake_prismatic"),
+    (4, "chaos_chest_mount_chariot_xmas"),
 ];
+/// When the schedule trvd builds begins ([`built_schedule`]): a week of the Mega-Core, from which
+/// on the Chaos Chest's weeks are known.
+const BUILT_FROM: i64 = MEGACORE_WEEK - MEGACORE_EVERY * WEEK;
+/// What the free listing goes by.
+const FREE_LISTING: &str = "auctionlistingfee_free";
 /// The Chaos Crafter, whose categories list the Chaos Chest items' recipes.
 pub const CHAOS_CRAFTER: &str = "placeable/crafting/workbench_chaos_interactive";
 /// The class of a Chaos Chest event, and of an empty Welcome slot.
@@ -62,47 +72,8 @@ const EXPIRE: &str = "expireitem";
 const EVENT_SLOT: usize = 1;
 const WEEKEND_SLOT: usize = 2;
 const WEEK_SLOT: usize = 3;
-/// The id prefixes of the Luxion picks and of the dailies' Delve bosses.
+/// The id prefix of the Luxion picks.
 const LUXION: &str = "luxion_lands_recipe_";
-const DELVE_BOSSES: &str = "daily_delve_bosses_";
-/// The turtle trader's day event, `turtle_trader_<stock>_day`, and its stocks by weekday from
-/// Monday, in its catalog's order: Wednesday's `food` and Saturday's `adventures` are seen, the
-/// rest a players' sheet's.
-const TURTLE_DAY: (&str, &str) = ("turtle_trader_", "_day");
-const TURTLE_STOCKS: [&str; 7] = [
-    "paste",
-    "lures",
-    "food",
-    "coins",
-    "nets",
-    "adventures",
-    "scales",
-];
-/// The day events that take turns, a day each in this order (Seen 2026-12-26 to 12-28: ore 04 to
-/// 06, other 04, 01 and 02, plasma, water and lava; the merchants' offers name every one). That
-/// chocolate follows lava is a guess.
-const DAY_TURNS: [&[&str]; 3] = [
-    &[
-        "disciple_ore_dailies_01",
-        "disciple_ore_dailies_02",
-        "disciple_ore_dailies_03",
-        "disciple_ore_dailies_04",
-        "disciple_ore_dailies_05",
-        "disciple_ore_dailies_06",
-    ],
-    &[
-        "disciple_other_dailies_01",
-        "disciple_other_dailies_02",
-        "disciple_other_dailies_03",
-        "disciple_other_dailies_04",
-    ],
-    &[
-        "plasma_fishing_dailies",
-        "water_fishing_dailies",
-        "lava_fishing_dailies",
-        "chocolate_fishing_dailies",
-    ],
-];
 /// The class and the id of an event of Uber 12's rotating biomes
 /// ([`libretrv_world::worlds::official::Rotation`]), and what the third slot's ids go on with.
 const ROTATING: &str = "rotatingreplacescenarioobjective";
@@ -500,10 +471,11 @@ impl EventSchedule {
         let mut rounds = self.rounds();
         let mut weeks = vec![(row.start, Placed::Kept(at))];
         for offset in first + 1..=first + passed {
-            let event = if offset.rem_euclid(MEGACORE_EVERY) == 0 {
-                MEGACORE
-            } else if let Some((_, seen)) = SEEN_WEEKS.iter().find(|(week, _)| *week == offset) {
+            let event = if let Some((_, seen)) = SEEN_WEEKS.iter().find(|(week, _)| *week == offset)
+            {
                 seen
+            } else if offset.rem_euclid(MEGACORE_EVERY) == 0 {
+                MEGACORE
             } else {
                 // No Chaos Crafter to draw from: a Megacore week, as in the official pauses.
                 rounds.next().unwrap_or(MEGACORE)
@@ -569,18 +541,10 @@ impl EventSchedule {
         let id = match luxion_kind(&row.id) {
             None if turned.is_some() => turned,
             Some(_) => self.luxion_pick(at, span, slot).map(str::to_owned),
-            None if span == DAY && row.id.starts_with(DELVE_BOSSES) => {
-                let weekday = libretrv_world::crafting::weekday(start) + 1;
-                Some(format!("{DELVE_BOSSES}{weekday:02}"))
+            None if span == DAY => {
+                let picked = CalendarData::builtin().daily_pick(&row.id, start);
+                picked.map(str::to_owned)
             }
-            None if span == DAY && turtle_day(&row.id) => {
-                let weekday = libretrv_world::crafting::weekday(start);
-                let stock = usize::try_from(weekday)
-                    .ok()
-                    .and_then(|at| TURTLE_STOCKS.get(at));
-                stock.map(|stock| format!("{}{stock}{}", TURTLE_DAY.0, TURTLE_DAY.1))
-            }
-            None if span == DAY => day_turn(&row.id, (start - row.start) / DAY),
             None => None,
         };
         let id = id.unwrap_or_else(|| row.id.clone());
@@ -814,7 +778,6 @@ fn element<'a>(captured: &[Vec<Value<'a>>], placed: &'a Placed) -> Value<'a> {
 /// The Chaos Forge's event of the week from `start`: the event's fields as a made
 /// one's, its Welcome texts empty, then its class's `{0: x}`.
 fn chaos_forge(start: i64) -> Value<'static> {
-    let field = |number, value| Field { number, value };
     let text = |number, text: &'static str| field(number, Value::Bytes(text.as_bytes()));
     let object = |number, fields| field(number, Value::Object(Object { fields }));
     let time = |number, ms: i64| object(number, vec![field(0, Value::Fixed64(ms as u64))]);
@@ -824,8 +787,7 @@ fn chaos_forge(start: i64) -> Value<'static> {
         time(2, start + WEEK),
         object(3, vec![text(0, ""), text(1, ""), text(2, "")]),
     ];
-    let zigzag = (CHAOS_FORGE_X << 1) ^ (CHAOS_FORGE_X >> 63);
-    let own = vec![field(0, Value::Varint(zigzag as u64))];
+    let own = vec![field(0, Value::Varint(zigzag(CHAOS_FORGE_X)))];
     Value::Sections(vec![
         Object {
             fields: vec![text(0, PICK_NEW_STATS), object(1, base)],
@@ -961,20 +923,6 @@ fn pick(seed: u64, count: usize) -> usize {
     (splitmix64(seed) % count.max(1) as u64) as usize
 }
 
-/// Whether `id` is the turtle trader's day event.
-fn turtle_day(id: &str) -> bool {
-    id.starts_with(TURTLE_DAY.0) && id.ends_with(TURTLE_DAY.1)
-}
-
-/// The day event `days` after `id` in its turns ([`DAY_TURNS`]).
-fn day_turn(id: &str, days: i64) -> Option<String> {
-    DAY_TURNS.iter().find_map(|turns| {
-        let at = turns.iter().position(|turn| *turn == id)? as i64;
-        let next = (at + days).rem_euclid(turns.len() as i64) as usize;
-        Some(turns[next].to_owned())
-    })
-}
-
 /// The event that takes the place of `id`, one of Uber 12's rotating biomes, in the turn from
 /// `start`, and its zone: the one the worlds made then have.
 fn uber_12_turn(id: &str, start: i64) -> Option<(String, TurnZone)> {
@@ -1003,76 +951,173 @@ fn fnv(text: &str) -> u64 {
     text.as_bytes().iter().fold(0xcbf2_9ce4_8422_2325, step)
 }
 
-/// Captured-form schedules made up for tests.
+/// The 0x2FA body of the hub trvd builds, in the captured form, which [`EventSchedule`] brings up
+/// to now and `calendar`'s events join. It holds what turns by itself, the Chaos Chest's week and
+/// the day's picks (data/events.yaml `daily`), from 2026-10-27. Over by then are the forms the
+/// calendar's own are made from: the free listing and the Welcome slots' features.
+#[must_use]
+pub fn built_schedule(calendar: &CalendarData) -> Vec<u8> {
+    let week = || {
+        event(
+            CHAOS_CHEST,
+            0,
+            MEGACORE,
+            [BUILT_FROM, BUILT_FROM + WEEK],
+            "",
+        )
+    };
+    let over = [BUILT_FROM - WEEK, BUILT_FROM];
+    let feature = |slot| event(FEATURE, slot, FEATURE, over, "");
+    let slots = vec![
+        null(),
+        feature(EVENT_SLOT),
+        feature(WEEKEND_SLOT),
+        feature(WEEK_SLOT),
+        week(),
+        null(),
+    ];
+    let today = [BUILT_FROM, BUILT_FROM + DAY];
+    let picks = calendar
+        .daily
+        .iter()
+        .map(|row| event(EMPTY, 0, row.pick(BUILT_FROM), today, ""));
+    let live = std::iter::once(week()).chain(picks).collect();
+    body(slots, live, vec![event(LISTING, 0, FREE_LISTING, over, "")])
+}
+
+/// An event in the official form of its class, a Welcome feature's that of the slot `slot`: `{0:
+/// class, 1: {0: id, 1: {0: start}, 2: {0: end}, 3: {0: name, 1: description, 2: icon, ..}, 4, 5},
+/// ..}`, its class's own fields after them, then an empty section.
+fn event<'a>(
+    class: &'a str,
+    slot: usize,
+    id: &'a str,
+    window: [i64; 2],
+    icon: &'a str,
+) -> Value<'a> {
+    let text = |number, text: &'a str| field(number, Value::Bytes(text.as_bytes()));
+    let int = |number, value: i64| field(number, Value::Varint(zigzag(value)));
+    let object = |number, fields| field(number, Value::Object(Object { fields }));
+    let time = |number, ms: i64| object(number, vec![field(0, Value::Fixed64(ms as u64))]);
+    let zero = |number| field(number, Value::Fixed32(0));
+    let feature = |f2, name, f7| {
+        let kind = [text(0, ""), text(1, ""), int(2, f2), int(3, 0), int(4, 2)];
+        let rest = [text(5, name), text(6, ""), int(7, f7)];
+        kind.into_iter().chain(rest).collect()
+    };
+    // Its base's f3 f3, f4 and f7, the slots it may fill (f5), and its class's own fields.
+    let (shown, slots, own): ([i64; 3], &[i64], Vec<Field<'a>>) = match (class, slot) {
+        (CHAOS_CHEST, _) => {
+            let own = [
+                text(0, ""),
+                text(1, ""),
+                text(2, ""),
+                text(3, id),
+                text(4, ""),
+            ];
+            (
+                [0, 1, 0],
+                &[4],
+                own.into_iter().chain((5..9).map(zero)).collect(),
+            )
+        }
+        (FEATURE, EVENT_SLOT) => ([1, 0, 1], &[1], feature(0, "", 100)),
+        (FEATURE, WEEKEND_SLOT) => ([1, 0, 1], &[2], feature(1, id, 100)),
+        (FEATURE, _) => ([2, 1, 1], &[1, 2, 3], feature(0, id, 51)),
+        (LISTING, _) => {
+            let own = [0, 0, 0, 0, 50_000_000];
+            let own = (0..)
+                .zip(own)
+                .map(|(number, value)| field(number, Value::Uint(value)));
+            ([-1, 0, 1], &[], own.collect())
+        }
+        _ => ([-1, 0, 1], &[], Vec::new()),
+    };
+    let slots = Value::Vector {
+        items: slots
+            .iter()
+            .map(|slot| Value::Varint(zigzag(*slot)))
+            .collect(),
+        element: binfab::Element::Scalar(0),
+        header_extra: 0,
+    };
+    let shown = vec![
+        text(0, ""),
+        text(1, ""),
+        text(2, icon),
+        int(3, shown[0]),
+        int(4, shown[1]),
+        field(5, slots),
+        int(6, 0),
+        int(7, shown[2]),
+        int(8, 0),
+        text(9, ""),
+    ];
+    let base = vec![
+        text(0, id),
+        time(1, window[0]),
+        time(2, window[1]),
+        object(3, shown),
+        zero(4),
+        object(5, vec![int(0, 0)]),
+    ];
+    let mut fields = vec![text(0, class), object(1, base)];
+    fields.extend(own);
+    Value::Sections(vec![Object { fields }, Object::default()])
+}
+
+/// An empty Welcome slot, as the official server sends it: `{0: "null", 1: {}}`.
+pub(crate) fn null() -> Value<'static> {
+    let fields = vec![
+        field(0, Value::Bytes(NULL.as_bytes())),
+        field(1, Value::Object(Object::default())),
+    ];
+    Value::Object(Object { fields })
+}
+
+/// A 0x2FA body of these lists in the captured form, with no expiry.
+pub(crate) fn body(slots: Vec<Value<'_>>, live: Vec<Value<'_>>, past: Vec<Value<'_>>) -> Vec<u8> {
+    let element = binfab::Element::Composite(2);
+    let vector = |number, items| {
+        let vector = Value::Vector {
+            items,
+            element,
+            header_extra: 0,
+        };
+        field(number, vector)
+    };
+    let live = Value::Map {
+        entries: (0..).zip(live).collect(),
+        element,
+        header_extra: 0,
+    };
+    let fields = vec![
+        vector(0, slots),
+        field(1, live),
+        vector(2, past),
+        vector(3, Vec::new()),
+    ];
+    binfab::encode_sections(&[Object { fields }])
+}
+
+fn field(number: u64, value: Value<'_>) -> Field<'_> {
+    Field { number, value }
+}
+
+/// Schedules made up for tests.
 #[cfg(test)]
 pub(crate) mod testing {
     use super::*;
+    pub(crate) use super::{body, null};
 
-    /// A made-up event in the captured form: the class, `{0: id, 1: {0: start}, 2: {0: end}, 3:
-    /// {0: "", 1: "", 2: icon}, 4: 0.0, 5: {0: 0}}`. Then a Chaos Chest's own fields 2 to 4
-    /// with its id in f3, then an empty section.
+    /// A made-up event ([`super::event`]).
     pub(crate) fn event<'a>(
         class: &'a str,
         id: &'a str,
         window: [i64; 2],
         icon: &'a str,
     ) -> Value<'a> {
-        let text = |number, text: &'a str| Field {
-            number,
-            value: Value::Bytes(text.as_bytes()),
-        };
-        let object = |number, fields| Field {
-            number,
-            value: Value::Object(Object { fields }),
-        };
-        let time = |number, ms: i64| {
-            object(
-                number,
-                vec![Field {
-                    number: 0,
-                    value: Value::Fixed64(ms as u64),
-                }],
-            )
-        };
-        let base = vec![
-            text(0, id),
-            time(1, window[0]),
-            time(2, window[1]),
-            object(3, vec![text(0, ""), text(1, ""), text(2, icon)]),
-            Field {
-                number: 4,
-                value: Value::Fixed32(0),
-            },
-            object(
-                5,
-                vec![Field {
-                    number: 0,
-                    value: Value::Varint(0),
-                }],
-            ),
-        ];
-        let mut fields = vec![text(0, class), object(1, base)];
-        if class == CHAOS_CHEST {
-            fields.extend([text(2, ""), text(3, id), text(4, "")]);
-        }
-        Value::Sections(vec![Object { fields }, Object::default()])
-    }
-
-    /// An empty Welcome slot, as the official server sends it: `{0: "null", 1:
-    /// {}}`.
-    pub(crate) fn null() -> Value<'static> {
-        Value::Object(Object {
-            fields: vec![
-                Field {
-                    number: 0,
-                    value: Value::Bytes(NULL.as_bytes()),
-                },
-                Field {
-                    number: 1,
-                    value: Value::Object(Object::default()),
-                },
-            ],
-        })
+        super::event(class, EVENT_SLOT, id, window, icon)
     }
 
     /// The id and window of each event in a 0x2FA body's lists, f0 to f3 (an empty slot's: "",
@@ -1088,42 +1133,6 @@ pub(crate) mod testing {
             rows.map(|row| (row.id, row.start, row.end)).collect()
         };
         (0..4).map(read).collect()
-    }
-
-    /// A 0x2FA body of these lists in the captured form.
-    pub(crate) fn body(
-        slots: Vec<Value<'_>>,
-        live: Vec<Value<'_>>,
-        past: Vec<Value<'_>>,
-    ) -> Vec<u8> {
-        let element = binfab::Element::Composite(2);
-        let vector = |number, items| Field {
-            number,
-            value: Value::Vector {
-                items,
-                element,
-                header_extra: 0,
-            },
-        };
-        let entries = live
-            .into_iter()
-            .enumerate()
-            .map(|(key, value)| (key as u64, value));
-        let map = Field {
-            number: 1,
-            value: Value::Map {
-                entries: entries.collect(),
-                element,
-                header_extra: 0,
-            },
-        };
-        let fields = vec![
-            vector(0, slots),
-            map,
-            vector(2, past),
-            vector(3, Vec::new()),
-        ];
-        binfab::encode_sections(&[Object { fields }])
     }
 }
 
@@ -1369,6 +1378,59 @@ mod tests {
         assert!(
             ended.contains("november2026_event_reward")
                 && !ended.contains("december2026_event_reward")
+        );
+    }
+
+    /// The hub trvd builds has a schedule without a capture: the Chaos Chest's week and the day's
+    /// picks, which the calendar's events and Welcome features join, and the free listing. On
+    /// 2026-12-27 as the official list of that day.
+    #[test]
+    fn built_schedule_follows_the_calendar() {
+        let data = CalendarData::builtin();
+        let (recipes, stations) = (RecipeBook::default(), StationBook::from_stations([]));
+        let schedule = |bonuses: &[Bonus]| {
+            let bonuses = bonuses.iter().copied().collect();
+            let calendar = Calendar::new(data, true, Vec::new(), bonuses);
+            let schedule = EventSchedule::new(&built_schedule(data), &recipes, &stations);
+            schedule.unwrap().with_calendar(Arc::new(calendar))
+        };
+        let now = at(2026, 12, 27) + HOUR;
+        let plain = schedule(&[]);
+        let ids = |list: usize| -> Vec<String> {
+            let mut lists = lists(&plain.at(now).body());
+            lists
+                .swap_remove(list)
+                .into_iter()
+                .map(|(id, ..)| id)
+                .collect()
+        };
+        assert_eq!(
+            ids(1),
+            [
+                "chaos_chest_mount_chariot_xmas",
+                "daily_delve_bosses_07",
+                "turtle_trader_scales_day",
+                "water_fishing_dailies",
+                "disciple_ore_dailies_05",
+                "disciple_other_dailies_01",
+                "seasonal_winter_empty",
+                "cranny_warriorskins_set",
+                "december2026_event_reward",
+                "december2026_hub_present_event",
+            ]
+        );
+        assert_eq!(ids(0)[1], "december2026_welcomescreen");
+        assert_eq!(ids(0)[4], "chaos_chest_mount_chariot_xmas");
+        assert!(plain.at(now).ended().contains("november2026_event_reward"));
+        // No calendar's feature shows as none, not as the form it is made from.
+        let slots = lists(&plain.at(at(2027, 1, 20)).body()).swap_remove(0);
+        assert_eq!(slots[1], (String::new(), 0, 0));
+
+        assert!(!plain.at(now).holds(FREE_LISTING, true));
+        assert!(
+            schedule(&[Bonus::FreeListing])
+                .at(now)
+                .holds(FREE_LISTING, true)
         );
     }
 
