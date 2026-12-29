@@ -691,8 +691,10 @@ impl Events<'_> {
     /// Crafter recipe gives, `None` for one of no recipe (the Mega-Core's).
     #[must_use]
     pub fn chaos_week(&self) -> Option<(String, Option<String>)> {
-        let week = self.live.iter().map(|placed| self.view(placed));
-        let (_, id, ..) = week.into_iter().find(|(class, ..)| *class == CHAOS_CHEST)?;
+        // The official list has one besides that never ends, `.._highvaluerare_pinata_shadow`.
+        let mut live = self.live.iter().map(|placed| self.view(placed));
+        let (_, id, ..) =
+            live.find(|(class, _, start, end)| *class == CHAOS_CHEST && end - start == WEEK)?;
         let collectable = self.schedule.icons.get(&id.to_ascii_lowercase()).cloned();
         Some((id.to_owned(), collectable))
     }
@@ -1368,5 +1370,21 @@ mod tests {
             ended.contains("november2026_event_reward")
                 && !ended.contains("december2026_event_reward")
         );
+    }
+
+    /// The Chaos Chest's week is found beside the official list's Chaos Chest event without end.
+    #[test]
+    fn the_chaos_week_is_not_the_endless_event() {
+        let endless = "chaos_chest_highvaluerare_pinata_shadow";
+        let from = MEGACORE_WEEK;
+        let live = vec![
+            event(CHAOS_CHEST, endless, [from - YEAR, i64::MAX], ""),
+            event(CHAOS_CHEST, MEGACORE, [from, from + WEEK], ""),
+        ];
+        let captured = body(Vec::new(), live, Vec::new());
+        let (recipes, stations) = (RecipeBook::default(), StationBook::from_stations([]));
+        let schedule = EventSchedule::new(&captured, &recipes, &stations).unwrap();
+        let week = schedule.at(from + DAY).chaos_week();
+        assert_eq!(week, Some((MEGACORE.to_owned(), None)));
     }
 }
