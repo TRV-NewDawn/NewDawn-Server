@@ -4,12 +4,29 @@ use super::*;
 use libretrv_world::Act;
 use libretrv_world::rampages::{RAMPAGE_TAG, Rampage};
 
+/// The content with the two bosses' prefabs as the install holds them: a hit takes at most 1.
+fn content_with_bosses() -> Arc<libretrv_world::WorldContent> {
+    use libretrv_content::tables::{HitClamp, Prefab, Prefabs};
+    let bosses = ["prophet_kikaiju", "luna_cassandra"].map(|name| Prefab {
+        path: format!("npc/rampage/{name}"),
+        kind: libretrv_world::mobs::CREATURE_KIND,
+        clamp: Some(HitClamp {
+            share: -1.0,
+            most: 1,
+            least: 0,
+        }),
+        ..Prefab::default()
+    });
+    Arc::new(Arc::unwrap_or_clone(content()).with_prefabs(Prefabs::from_prefabs(bosses)))
+}
+
 /// A wave warns of a point 21 to 51 blocks from the player and its boss is born there 4 s later at
 /// the world's level, 4000 health that every hit takes 1 of; two waves bring each. Its death is
 /// each near player's. No wave comes to another zone, nor after the run, and a boss lives 900 s.
 #[test]
 fn rampage_waves_bring_bosses() {
-    let mut t = harness();
+    let store = Store::open_in_memory().unwrap();
+    let mut t = harness_with(store, content_with_bosses());
     let level = ZoneLevel::new(6).unwrap();
     let world = t.registry.fixed_tier_world(&mut t.store, level).unwrap();
     for (session, name) in [(1, "Alice"), (2, "Bob")] {

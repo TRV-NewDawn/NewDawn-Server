@@ -201,6 +201,8 @@ impl Instance {
         let zone = zone.map(|zone| &ground.recipe().zones[zone]);
         let level = ground.world().tier.get();
         let mut seed = self.content().mob_seed(kind, level, MobRole::Normal);
+        let prefab = self.content().mob_prefab(kind);
+        seed.clamp = prefab.and_then(|prefab| prefab.clamp);
         let tags = zone.map_or(&[][..], |zone| &zone.tags[..]);
         for tag in std::iter::once(&RAMPAGE_TAG).chain(tags) {
             if !seed.tags.iter().any(|held| held == tag) {

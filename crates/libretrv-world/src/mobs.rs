@@ -508,8 +508,8 @@ pub struct MobSeed {
     pub level: Option<i32>,
     /// Its owner, a zone spawn's caster (0x11A f3; `MobSeed::zoned`).
     pub owner: Option<EntityId>,
-    /// What a hit takes of it, its prefab's 0x02 clamp: set for a Titan and for a mob a chain
-    /// bears, and for no other (292 creatures hold an f24 of 0, the hub's too).
+    /// What a hit takes of it, its prefab's 0x02 clamp: set for a Titan, a Rampage boss and a mob
+    /// a chain bears, and for no other (292 creatures hold an f24 of 0, the hub's too).
     pub clamp: Option<HitClamp>,
     /// Whether crowding pushes it ([`crowding`]): its prefab's 0x56 f16 ([`MobSeed::with_kind`];
     /// `FUN_14077b3c0`, 907 of the install's 1,619 npc creatures), a Titan's and its zone
