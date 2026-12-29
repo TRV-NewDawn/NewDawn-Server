@@ -463,9 +463,10 @@ fn tier_world_is_store_row() {
         Some(i64::from(u32::MAX)),
         Some(15),
     );
+    let made = top.created_at.unix_timestamp();
     assert_eq!(
         TierWorld::of_row(&top),
-        Some(TierWorld::new(ZoneLevel::MAX, u32::MAX))
+        Some(TierWorld::new(ZoneLevel::MAX, u32::MAX).made_at(made))
     );
     // A world without a tier, or with a seed no u32 holds, is none.
     for refused in [
@@ -480,6 +481,70 @@ fn tier_world_is_store_row() {
     let world = TierWorld::new(ZoneLevel::new(5).unwrap(), 9);
     assert_eq!(world.recipe, RECIPE_VERSION);
     assert_eq!(world.recipe().unwrap(), Recipe::newest(world.tier));
+}
+
+/// Uber 12's land is the turn's three biomes, a new trio every three hours. The recorded turns: 0
+/// to 4 and 13 to 18 but 14, whose places the original's Geode Topside had aside.
+#[test]
+fn uber_12_biomes_take_turns() {
+    const HOUR: i64 = 3_600;
+    let rotation = &official::AdventureWorlds::builtin().rotation;
+    let trio = |at: i64| -> Vec<String> {
+        let world = TierWorld::new(ZoneLevel::MAX, 7).made_at(at);
+        let recipe = world.recipe().unwrap();
+        recipe.validate().unwrap();
+        assert_eq!(recipe.zones.len(), 13);
+        let land = (recipe.zones.iter()).filter(|zone| zone.role == ZoneRole::Biome);
+        land.map(|zone| zone.key().replace("adventure/", ""))
+            .collect()
+    };
+    for (turn, seen) in [
+        (
+            0,
+            [
+                "highlands_deepforest",
+                "undead_cursedvale",
+                "candy_cocoacraters",
+            ],
+        ),
+        (
+            2,
+            ["tundra_deadofwinter", "fae_bewitchingwood", "isletreasure"],
+        ),
+        (3, ["giantlands", "dinosaur_forest", "candy_cupcakecanyon"]),
+        (
+            13,
+            [
+                "frontier_alkaliflats",
+                "fae_bewitchingwood",
+                "dragon_blazingemberlands",
+            ],
+        ),
+        (16, ["highlands_fireflyparty", "spires01", "isletreasure"]),
+        (
+            17,
+            [
+                "frontier_desertofsecrets",
+                "undead_vikingburialgrounds",
+                "candy_cupcakecanyon",
+            ],
+        ),
+    ] {
+        let from = rotation.from + turn * 3 * HOUR;
+        assert_eq!(trio(from), seen, "turn {turn}");
+        assert_eq!(trio(from + 3 * HOUR - 1), seen, "turn {turn}");
+    }
+    // Before the first turn too, and the other tiers' worlds alike at any time.
+    assert_eq!(trio(rotation.from - 1).len(), 3);
+    let elite = TierWorld::new(ZoneLevel::new(2).unwrap(), 7);
+    assert_eq!(elite.made_at(rotation.from + 4 * HOUR), elite);
+    // A world of the recipe before keeps the list it was made with.
+    let old = TierWorld {
+        recipe: 4,
+        ..TierWorld::new(ZoneLevel::MAX, 7)
+    };
+    assert_eq!(old.made_at(rotation.from + 4 * HOUR), old);
+    assert_eq!(old.recipe().unwrap().zones.len(), 74);
 }
 
 #[test]

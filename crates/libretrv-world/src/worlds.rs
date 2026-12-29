@@ -631,9 +631,9 @@ impl fmt::Display for Biome {
     }
 }
 
-/// The newest version of the built-in recipes, the one a world of a tier is made with: 4, the
-/// official worlds' ([`official`]).
-pub const RECIPE_VERSION: u32 = 4;
+/// The newest version of the built-in recipes, the one a world of a tier is made with: 5, the
+/// official worlds' ([`official`]). Version 4 gave Uber 12 the list of the tier below it.
+pub const RECIPE_VERSION: u32 = 5;
 
 /// Salt of the arrival hex's draw ([`Recipe::spawn_hex`]).
 const ARRIVAL_SALT: u64 = 0xA5_5171_0000_0008;
@@ -1036,7 +1036,7 @@ impl Recipe {
             1 => Ok(Self::made(tier, 1, biomes_of_version_1(tier))),
             2 => Ok(Self::made(tier, 2, biomes_of_version_2(tier))),
             3 => Ok(Self::made(tier, 3, biomes_of_version_3(tier))),
-            4 => Ok(Self::official(tier, 4)),
+            4 | 5 => Ok(Self::official(tier, version, 0)),
             _ => Err(RecipeError::UnknownVersion { tier, version }),
         }
     }
@@ -1044,19 +1044,25 @@ impl Recipe {
     /// The newest built-in recipe for `tier` ([`RECIPE_VERSION`]).
     #[must_use]
     pub fn newest(tier: ZoneLevel) -> Self {
-        Self::official(tier, RECIPE_VERSION)
+        Self::official(tier, RECIPE_VERSION, 0)
     }
 
     /// The official world's recipe for `tier` ([`official`]): its grid and its zone list, each
     /// zone its template's; a zone tagged [`official::STARTING_TAG`] a starting zone, the
-    /// outermost ring zone the edge, every other zone a biome's.
-    fn official(tier: ZoneLevel, version: u32) -> Self {
+    /// outermost ring zone the edge, every other zone a biome's. A tier whose biomes rotate has
+    /// those of the rotation's turn `turn` ([`official::Rotation`]).
+    fn official(tier: ZoneLevel, version: u32, turn: u32) -> Self {
         let data = official::AdventureWorlds::builtin();
-        let edge = (data.zones(tier))
+        let listed: Vec<_> = if version < 5 {
+            data.zones_before_5(tier).collect()
+        } else {
+            data.zones_at(tier, turn).collect()
+        };
+        let edge = (listed.iter())
             .filter(|(_, rule)| rule.placement == Placement::Ring)
             .map(|(_, rule)| rule.b)
             .max();
-        let zones = data.zones(tier).map(|(template, rule)| {
+        let zones = listed.into_iter().map(|(template, rule)| {
             let role = if template.is_start() {
                 ZoneRole::Start
             } else if rule.placement == Placement::Ring && Some(rule.b) == edge {
@@ -1939,6 +1945,9 @@ pub struct TierWorld {
     pub recipe: u32,
     /// Which world it is.
     pub realm: Realm,
+    /// The turn of its biomes' rotation when it was made ([`TierWorld::made_at`]); 0 for a world
+    /// whose biomes do not rotate.
+    pub turn: u32,
 }
 
 impl TierWorld {
@@ -1950,6 +1959,7 @@ impl TierWorld {
             seed,
             recipe: RECIPE_VERSION,
             realm: Realm::Adventure,
+            turn: 0,
         }
     }
 
@@ -1961,6 +1971,7 @@ impl TierWorld {
             seed,
             recipe: SKY_RECIPE_VERSION,
             realm: Realm::Sky,
+            turn: 0,
         }
     }
 
@@ -1973,6 +1984,7 @@ impl TierWorld {
             seed,
             recipe: TUTORIAL_RECIPE_VERSION,
             realm: Realm::Tutorial,
+            turn: 0,
         }
     }
 
@@ -1985,6 +1997,7 @@ impl TierWorld {
             seed,
             recipe: ADVENTURE2_RECIPE_VERSION,
             realm: Realm::Adventure2(key),
+            turn: 0,
         }
     }
 
@@ -2010,10 +2023,13 @@ impl TierWorld {
                 let (key, level) = adventure2::of_name(&world.name)?;
                 Some(Self::adventure2(key, level, seed))
             }
-            libretrv_store::WorldKind::Adventure => Some(Self {
-                recipe: world.recipe?,
-                ..Self::new(ZoneLevel::new(world.tier?)?, seed)
-            }),
+            libretrv_store::WorldKind::Adventure => {
+                let made = Self {
+                    recipe: world.recipe?,
+                    ..Self::new(ZoneLevel::new(world.tier?)?, seed)
+                };
+                Some(made.made_at(world.created_at.unix_timestamp()))
+            }
             libretrv_store::WorldKind::SkyRealm => Some(Self {
                 recipe: world.recipe?,
                 ..Self::sky(seed)
@@ -2026,8 +2042,23 @@ impl TierWorld {
         }
     }
 
+    /// The same world made at the Unix second `at`: the turn its tier's biomes were in then.
+    #[must_use]
+    pub fn made_at(self, at: i64) -> Self {
+        let rotation = &official::AdventureWorlds::builtin().rotation;
+        let rotates =
+            self.realm == Realm::Adventure && self.recipe >= 5 && self.tier.get() == rotation.tier;
+        Self {
+            turn: if rotates { rotation.turn(at) } else { 0 },
+            ..self
+        }
+    }
+
     pub fn recipe(&self) -> Result<Recipe, RecipeError> {
         match self.realm {
+            Realm::Adventure if self.recipe == RECIPE_VERSION => {
+                Ok(Recipe::official(self.tier, self.recipe, self.turn))
+            }
             Realm::Adventure => Recipe::of(self.tier, self.recipe),
             Realm::Sky => Recipe::sky(self.recipe),
             Realm::Tutorial => Recipe::tutorial(self.recipe),

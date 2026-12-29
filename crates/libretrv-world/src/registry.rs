@@ -1169,11 +1169,15 @@ pub fn stops_idle(kind: WorldKind) -> bool {
 
 /// Whether `world` is past `lifetime` from its making at the Unix second `now`: only a hub, an
 /// adventure world, the Sky Realm or a tutorial world expires; the Shadow Tower's lobby and runs
-/// do not.
+/// do not. A world whose biomes rotate also expires with its turn ([`TierWorld::made_at`]).
 pub fn world_expired(world: &World, lifetime: Option<std::time::Duration>, now: i64) -> bool {
     let Some(lifetime) = lifetime else {
         return false;
     };
+    let turned = |made: TierWorld| made.made_at(now).turn != made.turn;
+    if !world.kind.is_club() && TierWorld::of_row(world).is_some_and(turned) {
+        return true;
+    }
     let lifetime = i64::try_from(lifetime.as_secs()).unwrap_or(i64::MAX);
     matches!(
         world.kind,
@@ -1886,12 +1890,19 @@ impl Registry {
         actor: Actor,
         spec: &WorldSpec<'_>,
     ) -> Result<World, WorldError> {
+        // As the stored world will read ([`TierWorld::of_row`]), its biomes' turn included.
+        let at = std::time::UNIX_EPOCH.elapsed().map_or(0, |at| at.as_secs());
+        let at = i64::try_from(at).unwrap_or(i64::MAX);
+        let spec = WorldSpec {
+            tier: spec.tier.map(|tier| tier.made_at(at)),
+            ..*spec
+        };
         if let Some(tier) = spec.tier {
             tier.recipe()?.validate()?;
         }
-        let setup = self.factory.setup(spec)?;
-        let world = self.create_with(store, actor, spec, &setup)?;
-        self.made = Some(Made::of(&world, spec, setup));
+        let setup = self.factory.setup(&spec)?;
+        let world = self.create_with(store, actor, &spec, &setup)?;
+        self.made = Some(Made::of(&world, &spec, setup));
         Ok(world)
     }
 

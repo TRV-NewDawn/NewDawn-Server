@@ -20,6 +20,30 @@ templates:
     on_map: false
     loot: [LootTable_Biome_Highlands]
     layers: [biome/homeworld/gen/unmodifiable]
+  starting_zone_01:                            # Seen: Uber 12's
+    path: biome/pirate01
+    look: {objective: $Objective_MaxUber_StartingZone, music: Set_State_mus_biome_08, lighting: prefabs/zonelighting/isletreasure, colour: 0x11519a00, sprite: 31}
+    dungeons: target_outpost_maxuber
+    tags: [startingzone]
+    f26: 1.0
+    layers: [cornerstones01, isletreasure_underwaterspawns, isletreasure_oceanspawns, maxuber_startingzone_props,
+      fishingpools_water_maxuber]
+  starting_zone_02:                            # Seen: Uber 12's
+    path: biome/pirate01
+    look: {objective: $Objective_MaxUber_StartingZone, music: Set_State_mus_biome_08, lighting: prefabs/zonelighting/isletreasure, colour: 0x11519a00, sprite: 31}
+    dungeons: target_outpost_maxuber
+    tags: [startingzone]
+    f26: 1.0
+    layers: [cornerstones01, isletreasure_underwaterspawns, isletreasure_oceanspawns, maxuber_startingzone_props,
+      fishingpools_water_maxuber]
+  starting_zone_03:                            # Seen: Uber 12's
+    path: biome/pirate01
+    look: {objective: $Objective_MaxUber_StartingZone, music: Set_State_mus_biome_08, lighting: prefabs/zonelighting/isletreasure, colour: 0x11519a00, sprite: 31}
+    dungeons: target_outpost_maxuber
+    tags: [startingzone]
+    f26: 1.0
+    layers: [cornerstones01, isletreasure_underwaterspawns, isletreasure_oceanspawns, maxuber_startingzone_props,
+      fishingpools_water_maxuber]
   isletreasure:                                # Seen (aw)
     path: biome/pirate01
     look: {objective: $Objective_TheLostIsles, music: Set_State_mus_biome_00, lighting: prefabs/zonelighting/isletreasure, colour: 0x45b7bf00, sprite: 22}
@@ -1258,7 +1282,41 @@ tiers:
     - [fae_uncannyvalley, weighted, 100, 0]
   13: {same_as: 10}                       # Uber-10. Seen (aw): 10's list, zone for zone
   14: {same_as: 13}                       # Uber-11. Inferred: not captured, zone level 13's list
-  15: {same_as: 13}                       # Long Shade. Inferred: not captured, zone level 13's list
+  15:                                     # Uber-12, the Long Shade. Seen: its sea and nine starts, then the turn's three biomes (`rotation`)
+    - [seaofregret, ring, 30, 30]
+    - [starting_zone_01, fixed, 0, 0]
+    - [starting_zone_01, fixed, 8, 0]
+    - [starting_zone_01, fixed, 4, -4]
+    - [starting_zone_03, fixed, 0, 8]
+    - [starting_zone_03, fixed, 0, -8]
+    - [starting_zone_03, fixed, -4, -4]
+    - [starting_zone_02, fixed, -8, 0]
+    - [starting_zone_02, fixed, -4, 4]
+    - [starting_zone_02, fixed, 4, 4]
+# Uber 12's three biomes, which change every three hours. Each slot goes through its own list, so the trios come back
+# after 924 turns. Seen: turns 0 to 4, 13 and 15 to 18, turn 0 from 2026-12-26 17:00 UTC, and turn 4's world, whose trio
+# was this. The slots' lengths (12, 11 and 7) are the least that fit them all.
+rotation:
+  tier: 15
+  from: 1798304400
+  every_s: 10800
+  weight: 100
+  slots:
+    - [highlands_deepforest, frontier_alkaliflats, tundra_deadofwinter, giantlands, highlands_fireflyparty, frontier_desertofsecrets,
+       giantlands,                        # the original's Geode Topside (weathered_wastelands), which has no ground here
+       tundra_frozenwastes,
+       giantlands, highlands_friggasfjord, frontier_abandonedboneyard, tundra_icyhills]   # chosen here: not seen
+    - [undead_cursedvale,
+       spires02,                          # the original's Geode Topside (hollow_dunes)
+       fae_bewitchingwood, dinosaur_forest,
+       fae_uncannyvalley,                 # the original's Geode Topside (hollow_dunes)
+       spires01, undead_vikingburialgrounds, fae_spellboundthicket, dinosaur_swamplands,
+       undead_cursedvale, spires02]       # chosen here: not seen
+    - [candy_cocoacraters, neoncity_dataspires, isletreasure, candy_cupcakecanyon, dragon_dragonsteeth, neoncity_luminopolis,
+       dragon_blazingemberlands]
+  # Seen: the schedule's `ui/biome_icons/biome_<icon>.dds`.
+  icons: {highlands: forest, frontier: frontier, tundra: tundra, giantlands: giantland, undead: undead, fae: fae,
+    dinosaur: dinosaur, spires: spires, candy: candy, neoncity: neon, isletreasure: pirate, dragon: dragon}
 # The tutorial world's zones in the client's order, as the official $Tutorial WORLD_DATA lists
 # them. The sea starts at ring 6, and the start village's hex is fixed at the origin. The
 # highlands weigh 10 from ring 6 and 4 from ring 2; the peaceful tutorial zone weighs 1

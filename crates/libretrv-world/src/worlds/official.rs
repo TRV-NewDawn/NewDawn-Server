@@ -312,10 +312,66 @@ struct Listed {
     rule: ZoneRule,
 }
 
+/// The biomes that take turns in the worlds of one zone level, beside its list's zones
+/// (data/adventure_worlds.yaml `rotation`): each turn one of each slot, the slots of different
+/// lengths.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rotation {
+    /// The zone level.
+    pub tier: u8,
+    /// The Unix second turn 0 starts at.
+    pub from: i64,
+    /// The seconds a turn lasts.
+    pub every_s: i64,
+    /// The weight of each of the turn's zones.
+    pub weight: i32,
+    /// Each slot's templates in their order.
+    pub slots: Vec<Vec<String>>,
+    /// The icon of each biome in the schedule's events, by the start of its templates' names.
+    pub icons: BTreeMap<String, String>,
+}
+
+impl Rotation {
+    /// The turn at the Unix second `at`, counted up to where every slot starts over together.
+    #[must_use]
+    pub fn turn(&self, at: i64) -> u32 {
+        let turns: i64 = (self.slots.iter())
+            .map(|slot| i64::try_from(slot.len()).unwrap_or(1))
+            .product();
+        let turn = (at - self.from).div_euclid(self.every_s);
+        u32::try_from(turn.rem_euclid(turns)).unwrap_or_default()
+    }
+
+    /// The Unix second the turn at `at` started at.
+    #[must_use]
+    pub fn started(&self, at: i64) -> i64 {
+        at - (at - self.from).rem_euclid(self.every_s)
+    }
+
+    /// The slot that holds the template `name`.
+    #[must_use]
+    pub fn slot_of(&self, name: &str) -> Option<usize> {
+        let holds = |slot: &Vec<String>| slot.iter().any(|template| template == name);
+        self.slots.iter().position(holds)
+    }
+
+    /// The icon of the template `name`.
+    #[must_use]
+    pub fn icon(&self, name: &str) -> Option<&str> {
+        let mut icons = self.icons.iter();
+        icons.find_map(|(start, icon)| name.starts_with(start).then_some(icon.as_str()))
+    }
+}
+
 /// data/adventure_worlds.yaml, read and checked ([`AdventureWorlds::builtin`]).
 #[derive(Debug)]
 pub struct AdventureWorlds {
     pub grid: Grid,
+    /// The biomes that take turns in Uber 12.
+    pub rotation: Rotation,
+    /// The rotation's templates by slot, by index.
+    turning: Vec<Vec<usize>>,
     templates: Vec<OfficialZone>,
     /// Each zone level's list, by level.
     lists: Vec<Vec<Listed>>,
@@ -332,6 +388,7 @@ struct File {
     biomes: BTreeMap<String, Biome>,
     templates: BTreeMap<String, Template>,
     events: BTreeMap<String, Event>,
+    rotation: Rotation,
     tiers: BTreeMap<u8, Tier>,
     tutorial: Vec<(String, Mode, i32, i32)>,
 }
@@ -495,6 +552,19 @@ impl AdventureWorlds {
             };
             lists.push(listed(&format!("tiers.{at}"), rows)?);
         }
+        let rotation = file.rotation;
+        if rotation.every_s <= 0 || rotation.slots.iter().any(Vec::is_empty) {
+            return Err(refuse("rotation: an empty slot or no time a turn".into()));
+        }
+        let turning = (rotation.slots.iter())
+            .map(|slot| {
+                let slot = slot.iter().map(|name| {
+                    let known = index.get(name).copied();
+                    known.ok_or_else(|| refuse(format!("rotation: {name} is no template")))
+                });
+                slot.collect::<Result<Vec<_>, DataError>>()
+            })
+            .collect::<Result<Vec<_>, _>>()?;
         let mut events = file.events;
         for (name, event) in &mut events {
             for zone in &mut event.zones {
@@ -514,6 +584,8 @@ impl AdventureWorlds {
         }
         Ok(Self {
             grid: file.grid,
+            rotation,
+            turning,
             templates,
             lists,
             tutorial,
@@ -521,8 +593,48 @@ impl AdventureWorlds {
         })
     }
 
-    /// The zones of `level`'s list in the client's order: each one's template and placement.
+    /// The zones of `level`'s list in the client's order: each one's template and placement. A
+    /// level whose biomes rotate has its first turn's.
     pub fn zones(&self, level: ZoneLevel) -> impl Iterator<Item = (&OfficialZone, ZoneRule)> {
+        self.zones_at(level, 0)
+    }
+
+    /// The zones of `level` in the turn `turn` of its biomes' rotation, which follow its list.
+    pub fn zones_at(
+        &self,
+        level: ZoneLevel,
+        turn: u32,
+    ) -> impl Iterator<Item = (&OfficialZone, ZoneRule)> {
+        let turning = if level.get() == self.rotation.tier {
+            self.turning.as_slice()
+        } else {
+            &[]
+        };
+        let rule = ZoneRule::new(Placement::Weighted, self.rotation.weight, 0);
+        let turned = (0..turning.len()).filter_map(move |slot| self.turned(slot, turn));
+        self.listed(level)
+            .chain(turned.map(move |zone| (zone, rule)))
+    }
+
+    /// The zone the slot `slot` of the rotation has in the turn `turn`.
+    #[must_use]
+    pub fn turned(&self, slot: usize, turn: u32) -> Option<&OfficialZone> {
+        let slot = self.turning.get(slot)?;
+        Some(&self.templates[slot[turn as usize % slot.len()]])
+    }
+
+    /// The zones the recipes before version 5 gave `level`: the rotating level had the list of the
+    /// one below it.
+    pub fn zones_before_5(
+        &self,
+        level: ZoneLevel,
+    ) -> impl Iterator<Item = (&OfficialZone, ZoneRule)> {
+        let below = ZoneLevel::new(level.get().saturating_sub(1));
+        let rotates = level.get() == self.rotation.tier;
+        self.listed(below.filter(|_| rotates).unwrap_or(level))
+    }
+
+    fn listed(&self, level: ZoneLevel) -> impl Iterator<Item = (&OfficialZone, ZoneRule)> {
         let list = &self.lists[usize::from(level.get())];
         list.iter()
             .map(|listed| (&self.templates[listed.template], listed.rule))
@@ -568,7 +680,7 @@ mod tests {
                 .map(|(zone, rule)| (zone.key.clone(), rule)))
             .collect()
         };
-        for uncaptured in [11, 14, 15] {
+        for uncaptured in [11, 14] {
             assert_eq!(list(uncaptured), list(13));
         }
         assert_eq!(list(13), list(10));
@@ -606,9 +718,9 @@ mod tests {
             refused.0,
             "adventure_worlds.yaml: tiers.0: zq_outpost is no template"
         );
-        let gone = ADVENTURE_WORLDS_YAML.replacen("15: {same_as: 13}", "15: {same_as: 16}", 1);
+        let gone = ADVENTURE_WORLDS_YAML.replacen("14: {same_as: 13}", "14: {same_as: 16}", 1);
         let refused = AdventureWorlds::parse(&gone).unwrap_err();
-        assert_eq!(refused.0, "adventure_worlds.yaml: tiers.15: no zone list");
+        assert_eq!(refused.0, "adventure_worlds.yaml: tiers.14: no zone list");
         // Every zone's dungeon list says what stands for it; a list the data lacks is refused,
         // where it once stood nothing without a word (the tutorial's highlands outposts).
         let listing: Vec<&OfficialZone> = (data.tutorial_zones())

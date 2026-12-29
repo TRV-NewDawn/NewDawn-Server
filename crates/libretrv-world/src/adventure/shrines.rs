@@ -443,6 +443,9 @@ impl AdventureGround {
             let lowest = shape.plug.pos[1] - shape.bounds.min[1];
             return Some(at([x, z]).with_floor(top + lowest));
         }
+        if spawn && self.starts_afloat(hex) {
+            return Some(at(self.spawn_column()).on_sea(self.sea_level()));
+        }
         if spawn && self.gem_rules().is_some() {
             // A gem world's start pad floats on its sea, its plug on the arrival's square's
             // centre (at y 101).
@@ -475,6 +478,22 @@ impl AdventureGround {
                 .iter()
                 .all(|other| !other.meets(low, high, CLEAR_MARGIN))
         };
+        if self.starts_afloat(hex) {
+            // Off the zone's isles where it can.
+            let sea = self.sea_level();
+            let wet = |placed: &PlacedDungeon| {
+                let ([x0, z0], [x1, z1]) = placed.extent();
+                let along = |low: i32, high: i32| (low..high).step_by(4).chain([high]);
+                along(x0, x1).all(|x| along(z0, z1).all(|z| self.levels_planned(x, z).base <= sea))
+            };
+            let drawn = (0..AROUND_TRIES).map(around);
+            let fitting: Vec<PlacedDungeon> = (points.iter().copied().chain(drawn))
+                .map(|point| at(point).on_sea(sea))
+                .filter(|placed| self.fits(hex, placed).is_ok() && clear(placed))
+                .collect();
+            let best = fitting.iter().find(|placed| wet(placed));
+            return best.or(fitting.first()).cloned();
+        }
         points.into_iter().find_map(|point| {
             let (placed, _) = self.on_ground(at(point))?;
             self.fits(hex, &placed).ok()?;

@@ -126,6 +126,7 @@ spawn_shrines:                       # each starting zone's outpost (libretrv_wo
     giantlands: shrine/giantlands/spawn_pad_01 # The starting zone's buff merchant in the giver's place
     neoncity: shrine/neoncity/spawn_pad_01
     spires: shrine/spires/spawn_pad_01
+    maxuber: shrine/maxuber/spawn_pad_01_startingzone   # Uber 12's
     adventure_start_tutorial: tutorial/e_g_start_adventure_tutorial  # the tutorial's start village (its anchors at the na capture's places, its plug on the spawn column (64, -64))
     everdark_start: spawn_pad_ruins_01       # the Shores of the Everdark's start (data/adventure2/everdark.yaml `outpost`): seen, the archive's pad matched the capture at 0.991, turned 180 degrees, its five stations
     islands: {path: shrine/islands/spawn_pad_01, turn: 2, record: box_centre, src: "seen in the Cursed Skylands' (-4,0): turn 2 (fit 1.000), its record origin + (-1, 22, -1), the box's centre"}
@@ -162,6 +163,7 @@ spawn_shrines:                       # each starting zone's outpost (libretrv_wo
     target_outpost_giantlands: {spawn: giantlands, src: capture}
     target_outpost_neoncity: {spawn: neoncity, src: capture}
     target_outpost_spires: {spawn: spires, src: capture}
+    target_outpost_maxuber: {spawn: maxuber, src: capture}
     target_adventure_start_tutorial: {spawn: adventure_start_tutorial, src: "seen: the tutorial's start village"}
     adventure2/shadow/shadow_target_start: {spawn: everdark_start, src: "seen: the Everdark's start pad (c1101b)"}
     adventure2/islands/islands_target_highlands_start: {spawn: islands, src: "seen: the Cursed Skylands' starts, the islands pad at (-4,0)"}

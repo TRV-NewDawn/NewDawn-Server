@@ -24,11 +24,10 @@ pub(super) fn template() -> ShellTemplate {
 }
 
 pub(super) fn ground(tier: u8, seed: u32) -> AdventureGround {
-    AdventureGround::new(
-        TierWorld::new(ZoneLevel::new(tier).unwrap(), seed),
-        template(),
-    )
-    .unwrap()
+    let world = TierWorld::new(ZoneLevel::new(tier).unwrap(), seed);
+    // Uber 12's before its biomes took turns, which holds every biome's land.
+    let recipe = if tier == 15 { 4 } else { world.recipe };
+    AdventureGround::new(TierWorld { recipe, ..world }, template()).unwrap()
 }
 
 /// A world of `tier` stored with trvd's first recipe (one zone per biome): its Radiant Ruins'
@@ -161,7 +160,7 @@ fn adventure_ground_is_deterministic() {
             start.as_str(),
             "tier=3",
             "seed=77",
-            "recipe=4",
+            "recipe=5",
             "decor=cbf29ce484222325"
         ],
         "{id}"
@@ -1203,7 +1202,8 @@ fn zone_ore_comes_from_layers() {
         names.retain(|name| name.contains("_uber12_"));
         names.len()
     };
-    assert_eq!((banded(14), banded(15)), (0, 24));
+    // One for the ore and one for the plants of each of its three biomes.
+    assert_eq!((banded(14), banded(15)), (0, 6));
     let data = crate::worlds::official::AdventureWorlds::builtin();
     for (template, _) in ZoneLevel::all().flat_map(|level| data.zones(level)) {
         for layer in template.layers.iter().filter(|l| l.contains("/ore_")) {

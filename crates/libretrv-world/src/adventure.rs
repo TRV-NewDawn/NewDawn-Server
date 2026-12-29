@@ -1410,6 +1410,17 @@ impl AdventureGround {
         self
     }
 
+    /// Whether the starting hex `hex` lies at sea, its pad afloat: Uber 12's starts, whose pads'
+    /// plugs lie a block over the water.
+    pub(crate) fn starts_afloat(&self, hex: Hex) -> bool {
+        (self.layout.zone_of(hex)).is_some_and(|zone| {
+            let recipe = &self.recipe.zones[zone];
+            recipe.role == crate::worlds::ZoneRole::Start
+                && recipe.official.is_some()
+                && self.shapes[zone].floods
+        })
+    }
+
     /// Works out the plateau's base and its arrival floor from the spawn zone's shape.
     fn settle_plateau(&mut self) {
         let [x, z] = self.spawn_column();
@@ -1418,6 +1429,12 @@ impl AdventureGround {
         // own. The Drowned World's start pads have their plug at 101 over its sea at 100.
         let least = self.sea.unwrap_or(SEA_LEVEL + 2);
         let base = zone.map_or(f64::from(least), |zone| self.shapes[zone].shape.base());
+        if self.starts_afloat(self.spawn_hex) {
+            // Its bed flat under the pad, the arrival on the water's top.
+            self.plateau_base = base.round() as i32;
+            self.plateau = self.sea_level();
+            return;
+        }
         // Within the column's height after the clamp: the conversion is exact.
         self.plateau_base = (base.round() as i32).clamp(least, MAX_GROUND);
         let floor = self.shape_of(zone).spawn_floor(&SettleAt::new(

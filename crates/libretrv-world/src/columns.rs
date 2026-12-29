@@ -4833,7 +4833,7 @@ mod tests {
         assert_eq!(terrain.beyond_top(), Some(plateau));
         assert!(
             terrain.profile_id().contains(&format!(
-                " beyond=adventure/{} tier=3 seed=77 recipe=4 decor=",
+                " beyond=adventure/{} tier=3 seed=77 recipe=5 decor=",
                 crate::adventure::ADVENTURE_VERSION
             )),
             "{}",
