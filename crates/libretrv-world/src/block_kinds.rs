@@ -1,6 +1,8 @@
 //! What the client's block types say about a map cell's kind: how hard a block of that kind is and
 //! how much damage it takes before it breaks.
 
+pub use libretrv_content::kiwi::liquid;
+
 /// One row of the table: the kinds, their hardness, their maximum health (a terrain type's slot
 /// reads its table by variant instead, [`terrain`]).
 type Row = (&'static [u16], u32, u32);
@@ -381,20 +383,6 @@ pub fn collides(kind: u16) -> bool {
     COLLIDING.binary_search(&kind).is_ok()
 }
 
-/// The liquid kinds, whose type's second flag word (+0x1C) holds flag 0x2 (0x112 or 0x102). Pain
-/// air's 0x100 does not. The source is the registrations of `FUN_14056eca0`, and the boat's liquid
-/// test `FUN_14062f5c0` reads that flag alone. The kinds are water, lava, plasma, chocolate, acid,
-/// balefire and milk with their flowing kinds, pain water and pain lava.
-const LIQUIDS: [u16; 16] = [
-    19, 65, 67, 68, 69, 70, 71, 73, 80, 81, 83, 84, 86, 87, 95, 96,
-];
-
-/// Whether a block of `kind` is a liquid, whose cell a player's 0x26 names ([`crate::liquids`]).
-#[must_use]
-pub fn liquid(kind: u16) -> bool {
-    LIQUIDS.contains(&kind)
-}
-
 /// The kinds whose type clears its walk byte (+0x34, read by vt+0x140). They are lava 67 and
 /// 69, pain water 68, pain lava 73, pain air 74 and balefire 86 and 87. These are the only
 /// clears, in the registrations of `FUN_14056eca0`. The base type sets 1, `FUN_140557ff0`.
@@ -410,8 +398,8 @@ pub fn refuses_walk(kind: u16) -> bool {
 /// The kinds besides the liquids whose type's second flag word (+0x1C) holds 0x10, which a block
 /// converter's `Supported` filter replaces. They are air, 109, 159, 173 and 179 (exe 103-457
 /// `FUN_140623d60` over the registrations of `FUN_14056eca0`; not the spikes). 14 of the
-/// [`LIQUIDS`] hold it too (their +0x1C 0x112) and two do not (0x102, the same registrations).
-/// Which kinds those two are was not paired, so all are taken.
+/// 16 liquids ([`liquid`]) hold it too (their +0x1C 0x112) and two do not (0x102, the same
+/// registrations). Which kinds those two are was not paired, so all are taken.
 const REPLACEABLE: [u16; 5] = [0, 109, 159, 173, 179];
 
 /// Whether a converter's `Supported` filter takes a cell of `kind` over one of `below`'s kind at

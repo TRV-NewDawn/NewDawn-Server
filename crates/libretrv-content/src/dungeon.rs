@@ -31,6 +31,7 @@ use std::sync::Arc;
 use thiserror::Error;
 
 use crate::blueprint::{self, Blueprint, BlueprintEntity, BlueprintError, BoundingBox};
+use crate::kiwi::liquid;
 use crate::share::share_out;
 
 /// A plug: the cell where a piece joins a socket of its number.
@@ -61,7 +62,9 @@ pub const TRAP_KINDS: std::ops::RangeInclusive<u16> = 150..=158;
 /// a cell the client drew nothing for would be an invisible wall.
 pub const LEFT_OUT_ANCHORS: [u16; 10] = [5, 7, 61, 66, 72, 76, 77, 82, 94, MATCHMAKER];
 
-/// The anchor kind whose object spawns in the cell above it.
+/// The anchor kind whose object stands on the floor over it: in the first cell above that holds no
+/// block. The hub kits lay these a block or two under the floor's top (Qubesly, the builder on the
+/// Crafter's Corner's roof), and the official hub stood its Qubeslys on the floor.
 pub const STANDING_ANCHOR: u16 = 76;
 
 /// The switchable portal (the exe's block 77, `$Block_Portal_Switchable_name`): the Shadow
@@ -310,8 +313,8 @@ pub struct PieceCell {
 /// by the anchor's `w` bits 3 and 4 ([`blueprint::anchor_object_turns`] reads them as a facing).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PieceObject {
-    /// The cell it is born in, in the piece's own coordinates: its anchor's, the one over it for
-    /// an anchor of kind [`STANDING_ANCHOR`].
+    /// The cell it is born in, in the piece's own coordinates: its anchor's, the first free one
+    /// over it for an anchor of kind [`STANDING_ANCHOR`].
     pub pos: [i32; 3],
     /// The prefab ([`blueprint::BlueprintEntity::prefab_path`]).
     pub prefab: String,
@@ -439,6 +442,16 @@ pub fn piece_cells(blueprint: &Blueprint) -> PieceCells {
             }
         }
     }
+    // What stands over a standing anchor stands on the blocks there, not in them.
+    let columns: BTreeSet<[i32; 2]> = standing.iter().map(|&[x, _, z]| [x, z]).collect();
+    let blocks: BTreeSet<[i32; 3]> = (out.cells.iter())
+        .filter(|cell| columns.contains(&[cell.pos[0], cell.pos[2]]) && !liquid(cell.kind))
+        .map(|cell| cell.pos)
+        .collect();
+    let floor = |[x, y, z]: [i32; 3]| {
+        let free = (y + 1..).find(|&y| !blocks.contains(&[x, y, z]));
+        [x, free.unwrap_or(y + 1), z]
+    };
     // A record kept with its cell is that block's entity, drawn by the client, not an object.
     let kept = &out.records;
     let objects = blueprint
@@ -446,11 +459,14 @@ pub fn piece_cells(blueprint: &Blueprint) -> PieceCells {
         .iter()
         .filter(|entity| !kept.contains_key(&entity.pos))
         .filter_map(|entity| {
-            let [x, y, z] = entity.pos;
-            let over = i32::from(standing.contains(&entity.pos));
+            let stands = standing.contains(&entity.pos);
             let flags = turns.get(&entity.pos).copied().unwrap_or(0);
             Some(PieceObject {
-                pos: [x, y + over, z],
+                pos: if stands {
+                    floor(entity.pos)
+                } else {
+                    entity.pos
+                },
                 prefab: entity.prefab_path()?.to_owned(),
                 turns: (flags >> 3) & 3,
                 tilt: flags & 7,

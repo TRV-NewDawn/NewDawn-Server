@@ -30,7 +30,7 @@ words:
   renewus: january
 
 # Markers of the kits the official hub leaves out.
-left_out: [npc/hub/qubesly_scriptable_04, npc/merchant_pvp]
+left_out: [npc/merchant_pvp]
 
 # Its WORLD_DATA: the world definition and the scenario (crate::protocol::WorldDefinition).
 world:

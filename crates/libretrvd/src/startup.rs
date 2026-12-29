@@ -2511,7 +2511,23 @@ mod tests {
         assert!(!stamp.holds(1, 64) && !stamp.holds(127, 64) && !stamp.holds(64, 127));
         let left_out = (stamp.objects().iter())
             .filter(|marker| data.left_out.contains(&marker.path.to_ascii_lowercase()));
-        assert_eq!(left_out.count(), 2);
+        assert_eq!(left_out.count(), 1);
+        // The hub's characters stand on its floor, Qubesly 04 in the Crafter's Corner among them.
+        let characters: Vec<_> = (stamp.objects().iter())
+            .filter(|marker| marker.path.contains("_scriptable_"))
+            .collect();
+        let fourth = (characters.iter()).find(|who| who.path == "npc/hub/qubesly_scriptable_04");
+        assert_eq!(fourth.map(|who| who.cell.to_array()), Some([15, 82, 11]));
+        for who in characters {
+            let [x, y, z] = who.cell.to_array();
+            let cell = stamp.cell(x, y, z, libretrv_world::AIR_CELL);
+            assert_eq!(
+                cell.map(|cell| cell.kind),
+                Some(0),
+                "{} is in a block",
+                who.path
+            );
+        }
     }
 
     #[test]

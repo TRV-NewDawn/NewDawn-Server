@@ -181,6 +181,35 @@ fn special_blocks_become_joints() {
     ));
 }
 
+/// A character's anchor lies under the floor it stands on: its object goes up over the blocks
+/// there, and only over those of its own column. Water is no floor.
+#[test]
+fn standing_anchor_puts_its_object_on_the_floor() {
+    let voxel = |pos: [i32; 3], block_type: u16| blueprint::Voxel {
+        pos,
+        block_type,
+        colour: blueprint::Colour { r: 0, g: 0, b: 0 },
+        flags: 0,
+    };
+    let stands = |over: &[([i32; 3], u16)]| {
+        let voxels = (over.iter().map(|&(pos, kind)| voxel(pos, kind)))
+            .chain([voxel([4, 1, 4], STANDING_ANCHOR)]);
+        let entity = blueprint::BlueprintEntity {
+            pos: [4, 1, 4],
+            data: b"\x08\x04sage\x1e".to_vec(),
+        };
+        let cells = piece_cells(&Blueprint::from_voxels(voxels, vec![entity]));
+        assert_eq!((cells.cells.len(), cells.objects.len()), (over.len(), 1));
+        cells.objects[0].pos
+    };
+    assert_eq!(stands(&[]), [4, 2, 4]);
+    assert_eq!(stands(&[([4, 2, 4], 21)]), [4, 3, 4]);
+    assert_eq!(stands(&[([4, 2, 4], 18), ([4, 3, 4], 21)]), [4, 4, 4]);
+    assert_eq!(stands(&[([4, 2, 4], 21), ([4, 3, 4], 19)]), [4, 3, 4]);
+    // A roof higher up, or a block beside it, is not its floor.
+    assert_eq!(stands(&[([4, 5, 4], 21), ([5, 2, 4], 21)]), [4, 2, 4]);
+}
+
 #[test]
 fn kit_folder_skips_broken_pieces() {
     let dir = tempfile::tempdir().unwrap();
