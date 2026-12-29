@@ -4,7 +4,7 @@
 # level on every tiered birth).
 # - health: the ordinary mob's MaxHealth. Levels 14 and
 #   15 carry on 12 to 13's x1.5 a level.
-# - outgoing: stat 12, which scales the mob's every hit (FUN_1408bfb90); 11, 14 and 15 as health.
+# - outgoing: stat 12, which scales the mob's every hit (FUN_1408bfb90); 14 and 15 as health.
 # - stability: stat 6, which takes from a knockback: a step, not a fit (123 at 7 and 8, 212 from 9 to 13);
 #   11, 14 and 15 take 212.
 # - physical: stats 0 and 1, physical and spell damage, the same (6 at 0, 12 from 1 on).
@@ -86,7 +86,6 @@ fixed:
     source: "seen: the Radiant Ruins capture, 77 births of 51 giants alike in a level-4 world; their source unknown"
   - prefab: npc/rampage/*
     health: 4000         # 0x02 f22 of 6 births, the prefabs' rampage_balance_healthbuff
-    per_hit: 1           # every one of 24,000 hits took 1; the prefabs' 0x02 f24
     source: "seen: 6 bosses of a Rampage in an Uber 3 world"
 
 

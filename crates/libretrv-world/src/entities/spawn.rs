@@ -145,9 +145,8 @@ impl Entities {
                 let hurt = seed
                     .health
                     .and_then(|now| Vitals::born(now, seed.max_health));
-                let mut vitals = hurt.unwrap_or_else(|| Vitals::full(seed.max_health));
-                vitals.per_hit = seed.per_hit;
-                self.vitals.insert(id, vitals);
+                self.vitals
+                    .insert(id, hurt.unwrap_or_else(|| Vitals::full(seed.max_health)));
                 self.stats.insert(id, seed.stats);
                 self.holder.insert(id, ());
                 self.body.insert(id, seed.body.clone());

@@ -409,7 +409,6 @@ impl WorldContent {
             Some(fixed) => {
                 let mut seed = seed.with_numbers(&fixed.numbers(None));
                 seed.level = fixed.level.map(i32::from).or(seed.level);
-                seed.per_hit = fixed.per_hit;
                 seed
             }
             None => seed,
