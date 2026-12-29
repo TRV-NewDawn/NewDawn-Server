@@ -1,10 +1,12 @@
 # The NPC stores trvd serves (trvd's world host, `merchants`), each with its reason. The model is generic over the
 # NPC store component 0x218 and shared with the fishing run, whose traders are 0x218 holders too.
 #
-# `served`: merchants of the hub entry, by prefab. Each sells the plain offers of its spawn's own
+# `served`: the hub's merchants, by prefab. In a hub of an entry each sells the plain offers of its spawn's own
 # inline catalogs. They're read from the entry with the component schema (a whole entity's, or a
 # spawn over its prefab's override). An entry file may carry the override
-# by prefab instead. Every other hub 0x218 holder keeps trvd's cancelled interaction. The bomber merchant sells
+# by prefab instead. In the hub trvd builds (world.hub: archive) each sells the `catalogs` of its row, the official
+# hub's of 2026-12-28, without the offers trvd refuses. Every other hub 0x218 holder keeps trvd's cancelled
+# interaction. The bomber merchant sells
 # Battle Coin boosts, whose coins no match here pays. Luxion Lands' sells its worlds' souls, and those worlds are
 # not made. The capybara sells for February's tokens, which nothing gives. The geode hub's PvP merchant's catalog
 # is unknown. A daily offer (f10 1) sells
@@ -23,136 +25,727 @@
 # below in 0x218 s1 f0, as the official server's does. A placed store with none here isn't shown. The values are
 # the official stores' in Novice, Master and Uber 9 worlds, the same in every world but for the weekly key's date.
 # An offer:
-#   item, count (f0, f1, default 1); price, cost (f2, f3: the item paid and how many);
-#   key (f6, the offer's own; f11 too unless `reset`); reset: weekly (f10 2, f11 `<key>-<date>-WeeklyReset`, the date
-#   the next Monday 11:00 UTC reset's, a rule read off one Friday's key);
+#   product (f9: a product of data/store.yaml's NPC store books, which says the rest: its item (f0, f1), its price in
+#     credits or cubits (f3, f15) and, for one with an image, its image, name and description (f12 to f14)). An offer
+#     that is only a product is its id alone. `item` beside it is the item shown where the product gives several.
+#   item, count (f0, f1, default 1); price, cost (f2, f3: the item paid and how many; without a price, the catalog's);
+#   event (f5: the live event it is sold under, in the schedule's f1; data/events.yaml);
+#   key (f6, the offer's own; f11 too unless `reset`); reset: daily, weekly or monthly (f10 1 to 3, f11
+#   `<key>-<date>-WeeklyReset`, the date the next reset's, a week's Monday 11:00 UTC, a rule read off one Friday's key);
 #   limit (the catalog's f1 map, under f6 and the reset key alike);
 #   currency, currency_kind (f9, f15: a price in a wallet currency instead of an item);
-#   requires (f17 `Stat`: the stat, its least value and the refusal text; absent = `none`).
+#   requires (f17, with its refusal text: `Stat`, the stat and its least value; `PersonalObjective`, the objective done;
+#     `Profession`, the profession and its least rank; absent = `none`).
 #   elsewhere (f4: the item goes elsewhere than the bag, true on the club fixture merchants' offers, whose fixtures go
 #   to the club's `clubfixtures` and are paid from its vault: libretrv_world::club_fixtures).
-# A catalog: shown (its f3, unknown; default false), offers. f2 is `$NPCStore_WinTitle` and f4 -1 on all of them.
+# A catalog: shown (its f3, unknown; default false), class (its f4, default -1, any), price, offers, sets. f2 is
+# `$NPCStore_WinTitle` on all of them.
+# `sets`: the collections of Cranny and his Granny, each five products and a last one, free to a player holding what the
+# five give (f16). A catalog of `sets: month` has all six of each set under its event, one of `sets: last` the last of
+# each without it.
 # A store's first spawn to a player is pre-reset (every f11 empty, the limits under the own keys alone); its reset,
 # OnDailyReset then the 0x218 update of f11 and the reset keys, follows.
 # Wiki (trove.fandom.com, Outpost Merchant) agrees with the Outpost Merchant's three trades.
 served:
   - prefab: npc/chloromancer_progression_hub
     reason: The Celestial, the star chart's Celestial Spheres and Constellation Keys for flux and Astral Echoes
+    catalogs:
+      - shown: true
+        price: item/currency/progression/progression_essence
+        offers:
+          - {item: item/currency/progression/progression_branch_unlock, price: item/crafting/flux, cost: 250, key: purchase_branch_1, limit: 3}
+          - {item: item/dragon/egg/dragonserpent_capricorn_fragment_notrade, cost: 7500, key: purchase_capricorn_fragement, limit: 3}
+          - {item: item/currency/progression/progression_node_unlock, price: item/crafting/flux, cost: 100, key: purchase_nodes_free, limit: 3}
+          - {item: item/currency/progression/progression_node_unlock, cost: 1100, key: purchase_nodes_2, limit: 2}
+          - {item: item/currency/progression/progression_node_unlock, cost: 2200, key: purchase_nodes_3, limit: 2}
+          - {item: item/currency/progression/progression_node_unlock, cost: 2800, key: purchase_nodes_4, limit: 3}
+          - {item: item/currency/progression/progression_node_unlock, cost: 3000, key: purchase_nodes_5, limit: 5}
+          - {item: item/currency/progression/progression_node_unlock, cost: 3750, key: purchase_nodes_6, limit: 12}
+          - {item: item/currency/progression/progression_node_unlock, cost: 5000, key: purchase_nodes_7, limit: 6}
+          - {item: item/currency/progression/progression_node_unlock, cost: 7500, key: purchase_nodes_8, limit: 4}
+          - {item: item/currency/progression/progression_node_unlock, cost: 15000, key: purchase_nodes_9, limit: 3}
   - prefab: npc/merchant_radiant
     reason: "The Radiant Sovereign merchant, for Radiant Sovereigns: its 8 plain offers (gem boxes, a chaos chest,
       forges, an experience boost, a class gem key) and its 6 monthly limited ones, the dragon cache (5 a month) and the
       piñatas (version 1, 10 a month; the winter, spring, summer and Shadows Eve ones, 5 a month, each while its
       season's `seasonal_<season>_empty` event is live)"
+    catalogs:
+      - price: item/currency/coin_radiant
+        offers:
+          - {item: item/lootbox/gems/empowered, cost: 1}
+          - {item: item/lootbox/gems/empowered_stellar, cost: 3}
+          - {item: item/lootbox/gems/empowered_crystal, cost: 5}
+          - {item: item/lootbox/gems/foci, cost: 3}
+          - {item: item/lootbox/chaoschest_gold_notrade, cost: 3}
+          - {item: item/lootbox/tower/forge_big_notrade, count: 3, cost: 1}
+          - {item: item/lootbox/dragon/generic_greater_notrade, cost: 1, key: dragoncache_limit, reset: monthly, limit: 5}
+          - {item: item/consumable/xp_double, cost: 1}
+          - {item: item/key/classgemkey_01, cost: 1}
+          - {item: item/pinata_version1_notrade, count: 10, cost: 1, key: pinata_version1_limit, reset: monthly, limit: 10}
+          - {item: item/pinata_winter_notrade, count: 5, cost: 1, event: seasonal_winter_empty, key: pinata_winter_limit, reset: monthly, limit: 5}
+          - {item: item/pinata_spring_notrade, count: 5, cost: 1, event: seasonal_spring_empty, key: pinata_spring_limit, reset: monthly, limit: 5}
+          - {item: item/pinata_summer_notrade, count: 5, cost: 1, event: seasonal_summer_empty, key: pinata_summer_limit, reset: monthly, limit: 5}
+          - {item: item/pinata_shadowseve_notrade, count: 5, cost: 1, event: seasonal_fall_empty, key: pinata_shadowseve_limit, reset: monthly, limit: 5}
   - prefab: npc/merchant_club_male_01
     reason: "The hub's club merchant, for Adventurine (seen in the hub entry's inline catalog, every offer plain and
       unlimited): the LED block recipe, the Platypus Éclair and Peppermint Panda mounts, the Clubit face, helm, spear and
       bow, three llama pets and the Stellar Atomic aura"
+    catalogs:
+      - price: item/currency/adventurine_01
+        offers:
+          - {item: item/unlocker/recipe_block_led_notrade, cost: 60}
+          - {item: item/mount/platypus_eclair_notrade, cost: 6000}
+          - {item: item/mount/dog_panda_peppermint_notrade, cost: 6000}
+          - {item: equipment/adventure/face_clubits_01, cost: 120}
+          - {item: equipment/adventure/helm_clubits_01, cost: 120}
+          - {item: equipment/adventure/weapon_1h_spear_clubits_01, cost: 120}
+          - {item: equipment/adventure/weapon_bow_clubits_01, cost: 120}
+          - {item: item/pet/llama_arcanium_notrade, cost: 4000}
+          - {item: item/pet/llama_basic_notrade, cost: 4000}
+          - {item: item/pet/llama_candy_notrade, cost: 4000}
+          - {item: item/aura/aura_stellar_atomic_01_notrade, cost: 600}
   - prefab: npc/merchant_club_female_01
     reason: "The hub's club decoration merchant, for Adventurine (seen as above): the club banners, carpets, fan
       and statue"
+    catalogs:
+      - price: item/currency/adventurine_01
+        offers:
+          - {item: placeable/deco/club_banner_clubit_top, cost: 100}
+          - {item: placeable/deco/club_banner_clubit_mid, cost: 100}
+          - {item: placeable/deco/club_banner_clubit_bot, cost: 100}
+          - {item: placeable/deco/club_carpet_clubit_corner, cost: 100}
+          - {item: placeable/deco/club_carpet_clubit_edge, cost: 100}
+          - {item: placeable/deco/club_carpet_clubit_center, cost: 100}
+          - {item: placeable/deco/club_fan, cost: 150}
+          - {item: placeable/deco/club_statue_club, cost: 200}
   - prefab: npc/merchant_hubpirate
     reason: "Saltwater Sam of the hub, for Flux and Warpseed (seen as above, every offer plain and unlimited): the
       starter clipper and three sails, the Basic Fishing Pole and the Lure for 40 Flux"
+    catalogs:
+      - price: item/crafting/warpseed
+        offers:
+          - {item: item/boat/clipper_starter, cost: 500}
+          - {item: item/sail/white, cost: 1000}
+          - {item: item/sail/pirate, cost: 5000}
+          - {item: item/sail/lootseeker, cost: 7500}
+          - {item: item/fishing/pole_basic, price: item/crafting/flux, cost: 50}
+          - {item: item/fishing/lure, price: item/crafting/flux, cost: 40}
   - prefab: npc/hub/merchant_martialarts
     reason: "The Neon Punch Club's merchant, for Flux (seen as above): the three martial arts benches and the
       incense, Incense of Brilliance x100 for 100 and Incense of Insight for 1,000; its two stance recipes are refused"
+    catalogs:
+      - shown: true
+        price: item/crafting/flux
+        offers:
+          - {item: placeable/crafting/workbench_martialarts, cost: 2500}
+          - {item: placeable/crafting/workbench_martialarts_karma, cost: 2500}
+          - {item: placeable/crafting/workbench_martialarts_litany, cost: 9999}
+          - {item: item/currency/martialarts/incense_1, count: 100, cost: 100}
+          - {item: item/currency/martialarts/incense_2, cost: 1000}
   - prefab: npc/hub/merchant_martialarts_deco_1
     reason: The Neon Punch Club's banners, chair and tables for Flux; its first offer, a karma recipe, is refused
+    catalogs:
+      - shown: true
+        price: item/crafting/flux
+        offers:
+          - {item: placeable/deco/deco_martial_banner_ribbons_top, cost: 5000}
+          - {item: placeable/deco/deco_martial_banner_ribbons_mid, cost: 5000}
+          - {item: placeable/deco/deco_martial_banner_ribbons_bot, cost: 5000}
+          - {item: placeable/deco/deco_martial_chair_low, cost: 5000}
+          - {item: placeable/deco/deco_martial_table_01, cost: 5000}
+          - {item: placeable/deco/deco_martial_table_02, cost: 5000}
+          - {item: placeable/deco/deco_martial_table_03, cost: 5000}
   - prefab: npc/hub/merchant_martialarts_deco_2
     reason: The Neon Punch Club's chains, platform and poles for Flux
+    catalogs:
+      - shown: true
+        price: item/crafting/flux
+        offers:
+          - {item: placeable/deco/deco_martial_chain_straight, cost: 5000}
+          - {item: placeable/deco/deco_martial_chain_straight_end, cost: 5000}
+          - {item: placeable/deco/deco_martial_platform_top, cost: 5000}
+          - {item: placeable/deco/deco_martial_pole_bot, cost: 5000}
+          - {item: placeable/deco/deco_martial_pole_top, cost: 5000}
+          - {item: placeable/deco/deco_martial_pole_chain_one, cost: 5000}
+          - {item: placeable/deco/deco_martial_pole_chain_two, cost: 5000}
+          - {item: placeable/deco/deco_martial_pole_chain_three, cost: 5000}
+          - {item: placeable/deco/deco_martial_pole_chain_four, cost: 5000}
   - prefab: npc/hub/martialarts_master
     reason: "The Neon Punch Club's master, the Good Karma crystals for 10,000 Flux each, 1 a day (the one source of
       item/consumable/martialarts/dailies/*, seen in both entries): the day's daily (its f5 `daily_delve_bosses_0N`,
       Monday 01: walk, critters, ice ore, build, fire ore, fish food, Nitro Glitterine) and the weeds daily, behind
       expertise_martialarts 10, 13 or 14 or the matching Overtasked Disciple gathering; the four one-offs (1 ever) at
       Profession 5 rank 2 (Fae King), 3 (snowman, pirate) and 4 (Pinzo)"
+    catalogs:
+      - shown: true
+        price: item/crafting/flux
+        offers:
+          - {item: item/consumable/martialarts/dailies/daily_weeds, cost: 10000, key: master_daily_weeds_limit, reset: daily, limit: 1, requires: {objective: expertise_martialarts_10, text: $adv_good_karma_expertise_failureLoc}}
+          - {item: item/consumable/martialarts/dailies/oneoff_faeking, cost: 10000, key: master_faeking_limit, limit: 1, requires: {profession: 5, rank: 2, text: $adv_good_karma_disciple_visibilityrequirement_failureLoc}}
+          - {item: item/consumable/martialarts/dailies/oneoff_snowman, cost: 10000, key: master_snowman_limit, limit: 1, requires: {profession: 5, rank: 3, text: $adv_good_karma_martialist_visibilityrequirement_failureLoc}}
+          - {item: item/consumable/martialarts/dailies/oneoff_pirate, cost: 10000, key: master_pirate_limit, limit: 1, requires: {profession: 5, rank: 3, text: $adv_good_karma_martialist_visibilityrequirement_failureLoc}}
+          - {item: item/consumable/martialarts/dailies/oneoff_pinzo, cost: 10000, key: master_pinzo_limit, limit: 1, requires: {profession: 5, rank: 4, text: $adv_good_karma_champion_visibilityrequirement_failureLoc}}
+          - {item: item/consumable/martialarts/dailies/daily_walk, cost: 10000, event: daily_delve_bosses_01, key: master_daily_limit, reset: daily, limit: 1}
+          - {item: item/consumable/martialarts/dailies/daily_critters, cost: 10000, event: daily_delve_bosses_02, key: master_daily_limit, reset: daily, limit: 1, requires: {objective: expertise_martialarts_14, text: $adv_good_karma_expertise_failureLoc}}
+          - {item: item/consumable/martialarts/dailies/daily_ore_ice, cost: 10000, event: daily_delve_bosses_03, key: master_daily_limit, reset: daily, limit: 1, requires: {objective: adv_good_karma_ore_ice, text: $adv_good_karma_daily_overtasked_store_visibilityrequirement_failureLoc}}
+          - {item: item/consumable/martialarts/dailies/daily_build, cost: 10000, event: daily_delve_bosses_04, key: master_daily_limit, reset: daily, limit: 1}
+          - {item: item/consumable/martialarts/dailies/daily_ore_fire, cost: 10000, event: daily_delve_bosses_05, key: master_daily_limit, reset: daily, limit: 1, requires: {objective: adv_good_karma_ore_fire, text: $adv_good_karma_daily_overtasked_store_visibilityrequirement_failureLoc}}
+          - {item: item/consumable/martialarts/dailies/daily_fishfood, cost: 10000, event: daily_delve_bosses_06, key: master_daily_limit, reset: daily, limit: 1, requires: {objective: expertise_martialarts_13, text: $adv_good_karma_expertise_failureLoc}}
+          - {item: item/consumable/martialarts/dailies/daily_nitro_glitterine, cost: 10000, event: daily_delve_bosses_07, key: master_daily_limit, reset: daily, limit: 1, requires: {objective: adv_good_karma_nitro_glitterine, text: $adv_good_karma_daily_overtasked_store_visibilityrequirement_failureLoc}}
   - prefab: npc/hub/merchant_gearcrafting
     reason: "The gearcrafting merchant, for Flux: the eight molds and the bench; the Pureforge bench for tempered
       elemental blocks; the daily elemental blocks. Its keys from its NPC_STORE_GEARCRAFTING book, for credits or
       cubits (10 a week of the one, 1 a week of the ten)"
+    catalogs:
+      - shown: true
+        price: item/crafting/flux
+        offers:
+          - {product: NPC_ITEM_CRAFTING_GEARCRAFTING_KEY_POINTS, key: gearcrafting_key_weekly, reset: weekly, limit: 10}
+          - NPC_ITEM_CRAFTING_GEARCRAFTING_KEY_CREDITS
+          - {product: NPC_ITEM_CRAFTING_GEARCRAFTING_KEY_10_POINTS, key: gearcrafting_key_10_weekly, reset: weekly, limit: 1}
+          - NPC_ITEM_CRAFTING_GEARCRAFTING_KEY_10_CREDITS
+          - {item: item/crafting/gearcrafting/block_element, count: 100, cost: 1000, key: gearcrafting_block_element_daily, reset: daily, limit: 5}
+          - {item: item/crafting/gearcrafting/mold_face, cost: 1500}
+          - {item: item/crafting/gearcrafting/mold_hat, cost: 1500}
+          - {item: item/crafting/gearcrafting/mold_weapon_melee, cost: 2500}
+          - {item: item/crafting/gearcrafting/mold_weapon_pistol, cost: 2500}
+          - {item: item/crafting/gearcrafting/mold_weapon_bow, cost: 2500}
+          - {item: item/crafting/gearcrafting/mold_weapon_staff, cost: 2500}
+          - {item: item/crafting/gearcrafting/mold_weapon_spear, cost: 2500}
+          - {item: item/crafting/gearcrafting/mold_weapon_fist, cost: 2500}
+          - {item: placeable/crafting/workbench_gearcrafting, cost: 2500}
+          - {item: placeable/crafting/workbench_gearcrafting_progression, price: item/crafting/gearcrafting/tempered_block_element, cost: 5}
   - prefab: npc/hub/merchant_mysticism
     reason: "The mysticism merchant, for Flux: its two benches, the daily mana and the weekly mana expansion; the
       mysticism chests from its NPC_STORE_MYSTICISM book, for credits"
+    catalogs:
+      - shown: true
+        price: item/crafting/flux
+        offers:
+          - {item: item/currency/mysticism/wild_trovian_mana, count: 100, cost: 100, key: mysticism_daily_mana, reset: daily, limit: 10}
+          - {item: placeable/crafting/workbench_mysticism, cost: 2500}
+          - {item: placeable/crafting/workbench_mysticism_alchemy, cost: 7500}
+          - {item: item/unlocker/mysticism/mana_expansion, cost: 6500, key: mysticism_mana_expansion, reset: weekly, limit: 5}
+          - NPC_ITEM_LOOTBOX_MYSTICISM
+          - NPC_ITEM_LOOTBOX_MYSTICISM_11
+          - NPC_ITEM_LOOTBOX_MYSTICISM_33
   - prefab: npc/hub/merchant_mysticism_deco_1
     reason: The mysticism banners and Qbthulhu eyes for Flux; its Mana Maximizer once the MYSTICISM questline's step 08 is done
+    catalogs:
+      - shown: true
+        price: item/crafting/flux
+        offers:
+          - {item: item/unlocker/mysticism/mana_expansion, price: item/crafting/tentacle, cost: 10, key: purchase_mysticism_mana_expansion_expertise_1, limit: 3, requires: {objective: expertise_mysticism_08, text: $NPCStoreProduct_npcstore_merchant_mysticism_deco_mana_expansion_visibilityrequirement_failureLoc}}
+          - {item: placeable/deco/deco_mysticism_banner_cloth_top, cost: 3000}
+          - {item: placeable/deco/deco_mysticism_banner_cloth_mid, cost: 3000}
+          - {item: placeable/deco/deco_mysticism_banner_cloth_bot, cost: 3000}
+          - {item: placeable/deco/deco_qbthulhu_eye_01, cost: 3000}
+          - {item: placeable/deco/deco_qbthulhu_eye_02, cost: 3000}
+          - {item: placeable/deco/deco_qbthulhu_eye_03, cost: 3000}
+          - {item: placeable/deco/deco_qbthulhu_eye_04, cost: 3000}
+          - {item: placeable/deco/deco_qbthulhu_eye_05, cost: 3000}
+          - {item: placeable/deco/deco_qbthulhu_eye_06, cost: 3000}
   - prefab: npc/hub/merchant_mysticism_deco_2
     reason: The mysticism scroll banners and Qbthulhu tentacles for Flux; its Mana Maximizer once the MYSTICISM questline's step 08 is done
+    catalogs:
+      - shown: true
+        price: item/crafting/flux
+        offers:
+          - {item: item/unlocker/mysticism/mana_expansion, price: item/crafting/eye, cost: 10, key: purchase_mysticism_mana_expansion_expertise_2, limit: 3, requires: {objective: expertise_mysticism_08, text: $NPCStoreProduct_npcstore_merchant_mysticism_deco_mana_expansion_visibilityrequirement_failureLoc}}
+          - {item: placeable/deco/deco_mysticism_banner_scroll_top, cost: 3000}
+          - {item: placeable/deco/deco_mysticism_banner_scroll_mid, cost: 3000}
+          - {item: placeable/deco/deco_mysticism_banner_scroll_bot, cost: 3000}
+          - {item: placeable/deco/deco_qbthulhu_tentacle_01, cost: 3000}
+          - {item: placeable/deco/deco_qbthulhu_tentacle_02, cost: 3000}
+          - {item: placeable/deco/deco_qbthulhu_tentacle_03, cost: 3000}
+          - {item: placeable/deco/deco_qbthulhu_tentacle_04, cost: 3000}
+          - {item: placeable/deco/deco_qbthulhu_tentacle_05, cost: 3000}
+          - {item: placeable/deco/deco_qbthulhu_tentacle_06, cost: 3000}
   - prefab: npc/hub/merchant_mysticism_deco_3
     reason: The mysticism mana tiles and carpet for Flux; its Mana Maximizer once the MYSTICISM questline's step 08 is done
+    catalogs:
+      - shown: true
+        price: item/crafting/flux
+        offers:
+          - {item: item/unlocker/mysticism/mana_expansion, cost: 10, key: purchase_mysticism_mana_expansion_expertise_3, limit: 3, requires: {objective: expertise_mysticism_08, text: $NPCStoreProduct_npcstore_merchant_mysticism_deco_mana_expansion_visibilityrequirement_failureLoc}}
+          - {item: placeable/deco/deco_mysticism_mana_colorless_small, cost: 3000}
+          - {item: placeable/deco/deco_mysticism_mana_colorless_medium, cost: 3000}
+          - {item: placeable/deco/deco_mysticism_mana_colorless_tile_horizontal, cost: 3000}
+          - {item: placeable/deco/deco_mysticism_mana_colorless_tile, cost: 3000}
+          - {item: placeable/deco/deco_mysticism_carpet_corner, cost: 3000}
   - prefab: npc/merchant_hub_titles
     reason: "The titles merchant, for Flux: the title authorization, the title bench, three title recipes and the
       daily title stamp; the title boxes from its NPC_STORE_TITLES book, for credits"
+    catalogs:
+      - shown: true
+        price: item/crafting/flux
+        offers:
+          - {item: item/crafting/title/title_stamp, cost: 5000, key: title_stamp_daily, reset: daily, limit: 1}
+          - {item: item/crafting/title/title_authorization, cost: 100}
+          - {item: placeable/crafting/workbench_titles, cost: 5000}
+          - NPC_ITEM_LOOTBOX_TITLES
+          - NPC_ITEM_LOOTBOX_TITLES_11
+          - NPC_ITEM_LOOTBOX_TITLES_33
+          - {item: item/recipe/title_store_lawful_good, cost: 100, key: title_lawful_good, limit: 1}
+          - {item: item/recipe/title_store_lawful_evil, cost: 666, key: title_lawful_evil, limit: 1}
+          - {item: item/recipe/title_store_lawful_neutral, cost: 5555, key: title_lawful_neutral, limit: 1}
   - prefab: npc/merchant_hub_titles_weekend
     reason: The titles merchant's weekend stock, as above with its own three title recipes
+    catalogs:
+      - shown: true
+        price: item/crafting/flux
+        offers:
+          - {item: item/crafting/title/title_stamp, cost: 5000, key: title_stamp_daily, reset: daily, limit: 1}
+          - {item: item/crafting/title/title_authorization, cost: 100}
+          - {item: placeable/crafting/workbench_titles, cost: 5000}
+          - NPC_ITEM_LOOTBOX_TITLES
+          - NPC_ITEM_LOOTBOX_TITLES_11
+          - NPC_ITEM_LOOTBOX_TITLES_33
+          - {item: item/recipe/title_store_neutral_good, cost: 100, key: title_neutral_good, limit: 1}
+          - {item: item/recipe/title_store_neutral_evil, cost: 666, key: title_neutral_evil, limit: 1}
+          - {item: item/recipe/title_store_neutral_neutral, cost: 9999, key: title_neutral_neutral, limit: 1}
   - prefab: npc/dracolyte_merchant_dragon_hub
     reason: "The Dracolyte, the dragon merchant: the dragon guide for 30 Dragon Coins, the dragon title essence (5 a
       month), and its NPC_STORE_DRAGON book for credits or cubits (coins, boosts, caches, eggs, the tome)"
+    catalogs:
+      - shown: true
+        price: item/crafting/dragoncoin
+        offers:
+          - NPC_ITEM_DRAGON_COIN_5
+          - NPC_ITEM_CONSUMABLE_DRAGONCOIN_DOUBLE_50
+          - NPC_ITEM_CONSUMABLE_DRAGONCOIN_DOUBLE_100
+          - NPC_ITEM_CONSUMABLE_DRAGONCOIN_DOUBLE_250
+          - NPC_ITEM_LOOTBOX_DRAGON_GENERIC_GREATER
+          - NPC_ITEM_LOOTBOX_DRAGON_GENERIC_GREATER_11
+          - NPC_ITEM_LOOTBOX_DRAGON_GENERIC_GREATER_33
+          - NPC_ITEM_CHINESE_NEW_YEAR_DRAGON_EGG
+          - NPC_ITEM_DARKPURPLE_DRAGON_EGG
+          - NPC_ITEM_BLACKSILVER_DRAGON_EGG
+          - {item: item/crafting/title/dragon_basic, count: 3, cost: 333, key: draconic_title_essence, reset: monthly, limit: 5}
+          - NPC_TOME_DRAGONCOIN_CREDIT
+          - NPC_TOME_DRAGONCOIN_CUBIT
+          - {item: placeable/guideui/guideui_dragon, cost: 30}
   - prefab: npc/merchant_hub_prestige
     reason: "The Paragon merchant, its NPC_STORE_PRESTIGE book for credits: the weekly Primal Paragon box of 3 (3 a
       week), the box of 5 and the Paragon piñatas by 1, 5 and 50"
+    catalogs:
+      - shown: true
+        offers:
+          - {product: PRESTIGE_PRIME_BOX_WEEKLY, key: weekly_prestige_box, reset: weekly, limit: 3}
+          - PRESTIGE_PRIME_BOX_5
+          - PRESTIGE_PINATA_1
+          - PRESTIGE_PINATA_5
+          - PRESTIGE_PINATA_50
   - prefab: npc/stiltstitcher_merchant_chaos_hub
     reason: "The chaos merchant, its NPC_STORE_CHAOS book for credits: the Chaotic unlocker, the Chaos Chests by 1, 10
       and 100, and the Chaos Chest tome"
+    catalogs:
+      - {shown: true, offers: [NPC_ITEM_UNLOCKER_CHAOTIC_1, NPC_ITEM_LOOTBOX_CHAOSCHEST_1,
+          NPC_ITEM_LOOTBOX_CHAOSCHEST_10, NPC_ITEM_LOOTBOX_CHAOSCHEST_100, NPC_TOME_CHAOSCHEST]}
   - prefab: npc/merchant_hub_flasks
     reason: The flask merchant, its NPC_STORE_FLASKS book of the 3 vials and 6 flask effects, for credits or cubits
+    catalogs:
+      - {offers: [NPC_FLASK_VIAL_PLENTIFUL_CREDIT, NPC_FLASK_VIAL_PLENTIFUL_CUBIT, NPC_FLASK_VIAL_BIGHEAL_CREDIT,
+          NPC_FLASK_VIAL_BIGHEAL_CUBIT, NPC_FLASK_VIAL_AUTO_CREDIT, NPC_FLASK_VIAL_AUTO_CUBIT,
+          NPC_FLASK_EFFECT_PHYSICALDAMAGE_CREDIT, NPC_FLASK_EFFECT_PHYSICALDAMAGE_CUBIT,
+          NPC_FLASK_EFFECT_MAGICDAMAGE_CREDIT, NPC_FLASK_EFFECT_MAGICDAMAGE_CUBIT, NPC_FLASK_EFFECT_ONHITHEAL_CREDIT,
+          NPC_FLASK_EFFECT_ONHITHEAL_CUBIT, NPC_FLASK_EFFECT_COOLDOWNREDUCTION_CREDIT,
+          NPC_FLASK_EFFECT_COOLDOWNREDUCTION_CUBIT, NPC_FLASK_EFFECT_BERSERK_CREDIT, NPC_FLASK_EFFECT_BERSERK_CUBIT,
+          NPC_FLASK_EFFECT_JUMPSPEED_CREDIT, NPC_FLASK_EFFECT_JUMPSPEED_CUBIT]}
   - prefab: npc/hub/tq_merchant
     reason: "The Tiny Quest merchant, its NPC_STORE_TINYQUEST book: the legendary store token and the insta-completes
       for credits, the uncommon token for cubits (5 in all, its key resets never); its pets, gated on a collection
       requirement trvd does not read, are refused"
+    catalogs:
+      - shown: true
+        offers:
+          - NPC_ITEM_CONSUMABLE_TINYQUEST_TAD
+          - {item: item/consumable/tinyquest/key_basic, price: item/currency/tinyquest/reject_tinyquest, cost: 100}
+          - {item: item/lootbox/tinyquest/standard_bronze, count: 5, price: item/crafting/flux, cost: 1000, key: tinyquest_bronze_lootbox_daily, reset: daily, limit: 3}
+          - {product: NPC_ITEM_CURRENCY_TINYQUEST_STORE_TOKEN_UNCOMMON_CUBITS, key: tinyquest_challenge_coin_daily, limit: 5}
+          - NPC_ITEM_CONSUMABLE_TINYQUEST_INSTA_COMPLETE_100
+          - NPC_ITEM_CONSUMABLE_TINYQUEST_INSTA_COMPLETE_150
+          - NPC_ITEM_CONSUMABLE_TINYQUEST_INSTA_COMPLETE_500
+          - NPC_ITEM_CONSUMABLE_TINYQUEST_INSTA_COMPLETE_1000
   - prefab: npc/spirittank_fishing_hub
     reason: "Murkwater Mark, for Marks of the Angler (seen as above, every offer plain): the Depths' node tokens
       (250 Marks for the first 3, then 500, 1,000 and 2,000) and branch unlockers (2,000, 5,000, 10,000), each
       limited by its key, the Lure for 40 Flux, Murkwater Mark's Mucker for 5,000 and the Capricorn fragments for 7,500"
+    catalogs:
+      - shown: true
+        price: item/currency/progression/fishing_coin
+        offers:
+          - {item: item/currency/progression/fishing_node_activate, cost: 250, key: tutorial_nodes, limit: 3}
+          - {item: item/currency/progression/fishing_node_activate, cost: 500, key: 500_cost_nodes, limit: 10}
+          - {item: item/currency/progression/fishing_node_activate, cost: 1000, key: 1000_cost_nodes, limit: 20}
+          - {item: item/currency/progression/fishing_node_activate, cost: 2000, key: 2000_cost_nodes, limit: 34}
+          - {item: item/currency/progression/fishing_branch_unlock, cost: 2000, key: 2000_cost_unlockers, limit: 4}
+          - {item: item/currency/progression/fishing_branch_unlock, cost: 5000, key: 5000_cost_unlockers, limit: 4}
+          - {item: item/currency/progression/fishing_branch_unlock, cost: 10000, key: 10000_cost_unlockers, limit: 3}
+          - {item: item/fishing/lure, price: item/crafting/flux, cost: 40}
+          - {item: item/fishing/pole_crab, cost: 5000, key: crab_pole, limit: 1}
+          - {item: item/dragon/egg/dragonserpent_capricorn_fragment_notrade, cost: 7500, key: caprian_fragments, limit: 3}
   - prefab: npc/fishing/biped_saltwatersam_common
     reason: "Freshwater Fran's Orders (seen as above): one order a day of each rarity her tree node opens, any
       pool for 2,000 to 4,000 Flux, or the day's liquid (its offer's f5 `<liquid>_fishing_dailies` live)"
+    catalogs:
+      - shown: true
+        price: item/crafting/flux
+        offers:
+          - {item: item/consumable/fishingdailies/pools_commons_any, cost: 2000, key: purchase_nodes_daily_commons_any, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_uncommons_any, cost: 3000, key: purchase_nodes_daily_uncommons_any, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_rares_any, cost: 4000, key: purchase_nodes_daily_rares_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_commons_water, cost: 2000, event: water_fishing_dailies, key: purchase_nodes_daily_commons_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_commons_lava, cost: 2000, event: lava_fishing_dailies, key: purchase_nodes_daily_commons_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_commons_plasma, cost: 2000, event: plasma_fishing_dailies, key: purchase_nodes_daily_commons_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_commons_chocolate, cost: 2000, event: chocolate_fishing_dailies, key: purchase_nodes_daily_commons_type, reset: daily, limit: 1}
   - prefab: npc/fishing/biped_saltwatersam_uncommon
     reason: Freshwater Fran's second form, as above with the uncommon orders
+    catalogs:
+      - shown: true
+        price: item/crafting/flux
+        offers:
+          - {item: item/consumable/fishingdailies/pools_commons_any, cost: 2000, key: purchase_nodes_daily_commons_any, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_uncommons_any, cost: 3000, key: purchase_nodes_daily_uncommons_any, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_rares_any, cost: 4000, key: purchase_nodes_daily_rares_any, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_commons_water, cost: 2000, event: water_fishing_dailies, key: purchase_nodes_daily_commons_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_commons_lava, cost: 2000, event: lava_fishing_dailies, key: purchase_nodes_daily_commons_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_commons_plasma, cost: 2000, event: plasma_fishing_dailies, key: purchase_nodes_daily_commons_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_commons_chocolate, cost: 2000, event: chocolate_fishing_dailies, key: purchase_nodes_daily_commons_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_uncommons_water, cost: 3000, event: water_fishing_dailies, key: purchase_nodes_daily_uncommons_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_uncommons_lava, cost: 3000, event: lava_fishing_dailies, key: purchase_nodes_daily_uncommons_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_uncommons_plasma, cost: 3000, event: plasma_fishing_dailies, key: purchase_nodes_daily_uncommons_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_uncommons_chocolate, cost: 3000, event: chocolate_fishing_dailies, key: purchase_nodes_daily_uncommons_type, reset: daily, limit: 1}
   - prefab: npc/fishing/biped_saltwatersam_rare
     reason: Freshwater Fran's third form, as above with the rare orders
+    catalogs:
+      - shown: true
+        price: item/crafting/flux
+        offers:
+          - {item: item/consumable/fishingdailies/pools_commons_any, cost: 2000, key: purchase_nodes_daily_commons_any, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_uncommons_any, cost: 3000, key: purchase_nodes_daily_uncommons_any, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_rares_any, cost: 4000, key: purchase_nodes_daily_rares_any, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_commons_water, cost: 2000, event: water_fishing_dailies, key: purchase_nodes_daily_commons_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_commons_lava, cost: 2000, event: lava_fishing_dailies, key: purchase_nodes_daily_commons_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_commons_plasma, cost: 2000, event: plasma_fishing_dailies, key: purchase_nodes_daily_commons_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_commons_chocolate, cost: 2000, event: chocolate_fishing_dailies, key: purchase_nodes_daily_commons_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_uncommons_water, cost: 3000, event: water_fishing_dailies, key: purchase_nodes_daily_uncommons_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_uncommons_lava, cost: 3000, event: lava_fishing_dailies, key: purchase_nodes_daily_uncommons_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_uncommons_plasma, cost: 3000, event: plasma_fishing_dailies, key: purchase_nodes_daily_uncommons_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_uncommons_chocolate, cost: 3000, event: chocolate_fishing_dailies, key: purchase_nodes_daily_uncommons_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_rares_water, cost: 4000, event: water_fishing_dailies, key: purchase_nodes_daily_rares_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_rares_lava, cost: 4000, event: lava_fishing_dailies, key: purchase_nodes_daily_rares_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_rares_plasma, cost: 4000, event: plasma_fishing_dailies, key: purchase_nodes_daily_rares_type, reset: daily, limit: 1}
+          - {item: item/consumable/fishingdailies/pools_rares_chocolate, cost: 4000, event: chocolate_fishing_dailies, key: purchase_nodes_daily_rares_type, reset: daily, limit: 1}
   - prefab: npc/fishing/tortoise_turtle_trader
     reason: "Mr. Thommas Tortoise, the turtle trader (gate `tags turtle_trader_tag`, the Depths tree): the Turtle Pole
       for 5,000 Marks (1 ever), and the day's stock for a Turtle Shell each, 4 a day (its offers' f5
       `turtle_trader_<stock>_day`, the stock by weekday: paste, lures, food, coins, nets, adventures, scales from
       Monday)"
+    catalogs:
+      - shown: true
+        price: item/crafting/turtle_shell
+        offers:
+          - {item: item/fishing/pole_turtle, price: item/currency/progression/fishing_coin, cost: 5000, key: turtle_pole, limit: 1}
+          - {item: item/crafting/fish_paste_rare, cost: 1, event: turtle_trader_paste_day, key: paste_limit, reset: daily, limit: 4}
+          - {item: item/crafting/fish_paste_uncommon, cost: 1, event: turtle_trader_paste_day, key: paste_limit, reset: daily, limit: 4}
+          - {item: item/crafting/fish_paste_common, cost: 1, event: turtle_trader_paste_day, key: paste_limit, reset: daily, limit: 4}
+          - {item: item/consumable/fishingbait/rarity_03, cost: 1, event: turtle_trader_lures_day, key: lures_limit, reset: daily, limit: 4}
+          - {item: item/consumable/fishingbait/speed_03, cost: 1, event: turtle_trader_lures_day, key: lures_limit, reset: daily, limit: 4}
+          - {item: item/consumable/fishingbait/trophy_03, cost: 1, event: turtle_trader_lures_day, key: lures_limit, reset: daily, limit: 4}
+          - {item: item/food/fishing/generic_3_extended, cost: 1, event: turtle_trader_food_day, key: food_limit, reset: daily, limit: 4}
+          - {item: item/food/fishing/phys_3_extended, cost: 1, event: turtle_trader_food_day, key: food_limit, reset: daily, limit: 4}
+          - {item: item/food/fishing/spell_3_extended, cost: 1, event: turtle_trader_food_day, key: food_limit, reset: daily, limit: 4}
+          - {item: item/currency/progression/fishing_coin, count: 50, cost: 1, event: turtle_trader_coins_day, key: coins_limit, reset: daily, limit: 4}
+          - {item: item/currency/progression/progression_essence, count: 50, cost: 1, event: turtle_trader_coins_day, key: coins_limit, reset: daily, limit: 4}
+          - {item: item/fishing/nets/all_liquids_all_pools/net, cost: 1, event: turtle_trader_nets_day, key: nets_limit, reset: daily, limit: 4}
+          - {item: item/consumable/fishingdailies/pools_rares_chocolate, cost: 1, event: turtle_trader_adventures_day, key: adventures_limit, reset: daily, limit: 4}
+          - {item: item/consumable/fishingdailies/pools_rares_lava, cost: 1, event: turtle_trader_adventures_day, key: adventures_limit, reset: daily, limit: 4}
+          - {item: item/consumable/fishingdailies/pools_rares_plasma, cost: 1, event: turtle_trader_adventures_day, key: adventures_limit, reset: daily, limit: 4}
+          - {item: item/consumable/fishingdailies/pools_rares_water, cost: 1, event: turtle_trader_adventures_day, key: adventures_limit, reset: daily, limit: 4}
+          - {item: item/crafting/scale_depths, cost: 1, event: turtle_trader_scales_day, key: scales_limit, reset: daily, limit: 4}
   - prefab: npc/merchant_dragonchaos
     reason: "Corruxion, the Chaos Core store (Charl's): empowered gem boxes, foci, an experience doubler, Bound
       Brilliance and the chaos egg fragment, 10 a week of all (gate `tags visibility_dragonchaos`: shown on the
       calendar's visits, data/events.yaml)"
+    catalogs:
+      - price: item/crafting/chaoscore
+        offers:
+          - {item: item/lootbox/gems/empowered_blue, cost: 15, key: dragonchaos_store, reset: weekly, limit: 10}
+          - {item: item/lootbox/gems/empowered_red, cost: 15, key: dragonchaos_store, reset: weekly, limit: 10}
+          - {item: item/lootbox/gems/empowered_yellow, cost: 15, key: dragonchaos_store, reset: weekly, limit: 10}
+          - {item: item/lootbox/gems/empowered_cosmic, cost: 15, key: dragonchaos_store, reset: weekly, limit: 10}
+          - {item: item/lootbox/gems/foci, cost: 25, key: dragonchaos_store, reset: weekly, limit: 10}
+          - {item: item/consumable/xp_double, cost: 3, key: dragonchaos_store, reset: weekly, limit: 10}
+          - {item: item/crafting/boundbrilliance, cost: 2, key: dragonchaos_store, reset: weekly, limit: 10}
+          - {item: item/dragon/egg/chaos_notrade_fragment, cost: 1, key: dragonchaos_store, reset: weekly, limit: 10}
   - prefab: npc/merchant_geode_reliquary
     reason: "Reliquary Merchant Thundros, for Crystal: the common, uncommon and rare merchant reliquaries, and the
       tutorial reliquary for its token (reliquaries do not reveal in trvd yet)"
+    catalogs:
+      - price: item/crafting/crystal
+        offers:
+          - {item: item/reliquary/merchant_common, cost: 100}
+          - {item: item/reliquary/merchant_uncommon, cost: 700}
+          - {item: item/reliquary/merchant_rare, cost: 4000}
+          - {item: item/reliquary/tutorial, price: item/currency/geode_tutorial, cost: 1}
   - prefab: npc/delve/merchant_hubdelve
     reason: "Rokatan, for Delve Dust and the Delve Badge: the starting banner, the geode mammoths, white crystal wings,
       the geode butterfly, the Delve Dust wallet expansions (1 each), delve food, the private Depth Stepper (5 a week)
       and the Fiona and Wild Fae Spider steppers (3 each ever); they matter once delves run"
+    catalogs:
+      - shown: true
+        price: item/currency/delve_basic
+        offers:
+          - {item: equipment/delve/starting_banner, cost: 25}
+          - {item: item/mount/mammoth_geode_red_notrade, cost: 125}
+          - {item: item/mount/mammoth_geode_green_notrade, cost: 125}
+          - {item: item/mount/mammoth_geode_undertow_notrade, cost: 625}
+          - {item: item/wings/crystal_white_notrade, cost: 675}
+          - {item: item/mount/butterfly_geode_notrade, cost: 900}
+          - {item: item/unlocker/delve/delve_basic_currency_size_expansion_npcstore, cost: 250, key: purchase_delve_wallet_expansion, limit: 1}
+          - {item: item/unlocker/delve/delve_basic_currency_size_expansion_badge, price: item/currency/delve_badge, cost: 1, key: purchase_delve_wallet_expansion_badge, limit: 1}
+          - {item: item/food/delve/tier_03, count: 99, price: item/food/delve/tier_01, cost: 999}
+          - {item: placeable/matchmaker/t2/private, cost: 600, key: placeable_matchmaker_t2_weekly, reset: weekly, limit: 5}
+          - {item: placeable/matchmaker/crafted/fae_wildfae_spider, count: 3, cost: 999, key: purchase_delve_matchmaker_fae_spider, limit: 3}
+          - {item: placeable/matchmaker/t2/castle_catastrophe_fiona, count: 3, cost: 999, key: placeable_matchmaker_castle_catastrophe_fiona, limit: 3}
   - prefab: npc/delve/merchant_hub_matchmakers
     reason: "Gateway Gladys (gate `metalevel 50`), its NPC_STORE_DELVES book for credits: the private Depth Stepper (10
       ever), the Delve Usable unlockers for wings (3) and mounts (6) and the 37 boss Depth Steppers"
+    catalogs:
+      - shown: true
+        offers:
+          - {product: DELVE_GATEWAY_PRIVATE, key: placeable_matchmaker_t2_private_weekly, limit: 10}
+          - {product: DELVE_USABLE_UNLOCKER_WINGS, key: consumable_delveusable_delve_usable_wings, limit: 3}
+          - {product: DELVE_USABLE_UNLOCKER_MOUNTS, key: consumable_delveusable_delve_usable_mount, limit: 6}
+          - DELVE_GATEWAY_DEPTHS
+          - DELVE_GATEWAY_DEPTHS_KRAKEN
+          - DELVE_GATEWAY_BALEKING
+          - DELVE_GATEWAY_BALEKINGPURPLE
+          - DELVE_GATEWAY_DRAGONBALEFIRE
+          - DELVE_GATEWAY_DRAGONICE
+          - DELVE_GATEWAY_DRAGONRED
+          - DELVE_GATEWAY_LAVAMAN
+          - DELVE_GATEWAY_GIANTICEKING
+          - DELVE_GATEWAY_GOLEMAMPCANNON
+          - DELVE_GATEWAY_SHADOWSHROOMKING
+          - DELVE_GATEWAY_WIGHTKING
+          - DELVE_GATEWAY_BEEWASPIDER
+          - DELVE_GATEWAY_WRAITHBONEBLADE
+          - DELVE_GATEWAY_DIATRYMA
+          - DELVE_GATEWAY_QUETZALCOATLUS
+          - DELVE_GATEWAY_SCISSORHAND
+          - DELVE_GATEWAY_TREX
+          - DELVE_GATEWAY_TRICERATOPS
+          - DELVE_GATEWAY_FAEKING
+          - DELVE_GATEWAY_FAEQUEEN
+          - DELVE_GATEWAY_FAESPIDER
+          - DELVE_GATEWAY_PLASMABLACK
+          - DELVE_GATEWAY_PLASMABLUE
+          - DELVE_GATEWAY_PLASMAGREEN
+          - DELVE_GATEWAY_PLASMARED
+          - DELVE_GATEWAY_FLAKBEARD
+          - DELVE_GATEWAY_SPIKEWALKER
+          - DELVE_GATEWAY_PROPHET
+          - DELVE_GATEWAY_PINATAGOD
+          - DELVE_GATEWAY_HYDRA
+          - DELVE_GATEWAY_DREADNOUGHT
+          - DELVE_GATEWAY_LUNA
+          - DELVE_GATEWAY_LOBSTER
+          - DELVE_GATEWAY_MANTA
+          - DELVE_GATEWAY_JELLYFISH
+          - DELVE_GATEWAY_CATASTROPHE
   - prefab: npc/monkey_merchant_cranny_hub
     reason: "Cranny the Curiosity Cat (gate `golden_thread_22_quest`), its NPC_STORE_CRANNY book: the month's set
       (data/events.yaml `monthly_stock`) of 21, one item for cubits, four for credits and the sixth free to a player
       holding the other five"
+    catalogs:
+      - shown: true
+        sets: month
   - prefab: npc/merchant_granny_hub
     reason: "Cranny's Granny (gate `visit_cranny_00`), NPC_STORE_CRANNY: Granny's Knitting Kit for 1,000 credits (one
       unowned Cranny collectable) and each set's free sixth item, any month, to a player holding the set's other five"
+    catalogs:
+      - shown: true
+        offers:
+          - NPC_ITEM_LOOTBOX_GRANNY
+        sets: last
   - prefab: npc/decoy_merchant_costumes_hub
     reason: The costume merchant, its NPC_STORE_COSTUMES book of 73 costumes for credits
+    catalogs:
+      - {shown: true, class: 16, offers: [NPC_ITEM_SKIN_BARD_JESTER, NPC_ITEM_SKIN_BARD_CYBER,
+          NPC_ITEM_SKIN_BARD_FUTURE, NPC_ITEM_SKIN_BARD_FROST]}
+      - {shown: true, class: 15, offers: [NPC_ITEM_SKIN_CRIMEFIGHTER_PURPLEWHITE]}
+      - {shown: true, class: 14, offers: [NPC_ITEM_SKIN_DINOTAMER_BIKER, NPC_ITEM_SKIN_DINOTAMER_CAMO]}
+      - {shown: true, class: 13, offers: [NPC_ITEM_SKIN_CHLOROMANCER_DUBOMANCER, NPC_ITEM_SKIN_CHLOROMANCER_REDSHROOM]}
+      - {shown: true, class: 11, offers: [NPC_ITEM_SKIN_LUNARLANCER_REDJACK, NPC_ITEM_SKIN_LUNARLANCER_BRONZE,
+          NPC_ITEM_SKIN_LUNARLANCER_DARK, NPC_ITEM_SKIN_LUNARLANCER_MONKEYKING, NPC_ITEM_SKIN_LUNARLANCER_REDSTORM]}
+      - {shown: true, class: 12, offers: [NPC_ITEM_SKIN_SPIRITTANK_CYGNUS, NPC_ITEM_SKIN_SPIRITTANK_ICECREAM]}
+      - {shown: true, class: 10, offers: [NPC_ITEM_SKIN_TOMBRAISER_SOULKEEPER, NPC_ITEM_SKIN_TOMBRAISER_ACID,
+          NPC_ITEM_SKIN_TOMBRAISER_PHARAOH]}
+      - {shown: true, class: 9, offers: [NPC_ITEM_SKIN_BOOMERANGER_DARKRANGER, NPC_ITEM_SKIN_BOOMERANGER_WINTERRANGER,
+          NPC_ITEM_SKIN_BOOMERANGER_COMICHERO, NPC_ITEM_SKIN_BOOMERANGER_MAGICIAN]}
+      - {shown: true, class: 3, offers: [NPC_ITEM_SKIN_DRACOLYTE_TURTLEBORN, NPC_ITEM_SKIN_DRAGON_ASH,
+          NPC_ITEM_SKIN_DRAGON_SHADOW, NPC_ITEM_SKIN_DRAGON_BALEFIRE, NPC_ITEM_SKIN_DRAGON_DREAM,
+          NPC_ITEM_SKIN_DRAGON_MECHA]}
+      - {shown: true, class: 1, offers: [NPC_ITEM_SKIN_GUNSLINGER_FIREFIGHTER, NPC_ITEM_SKIN_GUNSLINGER_RANGER,
+          NPC_ITEM_SKIN_GUNSLINGER_HOTDOG, NPC_ITEM_SKIN_GUNSLINGER_UBER, NPC_ITEM_SKIN_GUNSLINGER_HEART,
+          NPC_ITEM_SKIN_GUNSLINGER_CHINA]}
+      - {shown: true, class: 4, offers: [NPC_ITEM_SKIN_NEON_NINJA_DEEPBLUE, NPC_ITEM_SKIN_NINJA_SNEAK,
+          NPC_ITEM_SKIN_NINJA_LIGHTRED, NPC_ITEM_SKIN_NINJA_LUNAR, NPC_ITEM_SKIN_NINJA_HEART,
+          NPC_ITEM_SKIN_NINJA_REBOOT, NPC_ITEM_SKIN_NINJA_NEONSTROKE]}
+      - {shown: true, class: 5, offers: [NPC_ITEM_SKIN_CANDYBARBARIAN_BORKBARIAN,
+          NPC_ITEM_SKIN_CANDYBARBARIAN_ICECREAM, NPC_ITEM_SKIN_CANDYBARBARIAN_LICORICE,
+          NPC_ITEM_SKIN_CANDYBARBARIAN_INFINEON, NPC_ITEM_SKIN_CANDYBARBARIAN_SKULL,
+          NPC_ITEM_SKIN_CANDYBARBARIAN_JELLYBEARS]}
+      - {shown: true, class: 2, offers: [NPC_ITEM_SKIN_FAE_TRICKSTER_DARK, NPC_ITEM_SKIN_FAE_TRICKSTER_ICE,
+          NPC_ITEM_SKIN_FAE_TRICKSTER_BEE, NPC_ITEM_SKIN_FAE_TRICKSTER_F43, NPC_ITEM_SKIN_FAE_TRICKSTER_GUARDIAN,
+          NPC_ITEM_SKIN_FAE_TRICKSTER_OWL]}
+      - {shown: true, class: 7, offers: [NPC_ITEM_SKIN_SHADOWHUNTER_STONE, NPC_ITEM_SKIN_SHADOWHUNTER_BONE,
+          NPC_ITEM_SKIN_SHADOWHUNTER_SHARP, NPC_ITEM_SKIN_SHADOWHUNTER_SHROUD]}
+      - {shown: true, class: 6, offers: [NPC_ITEM_SKIN_ICEMAGE_TIME, NPC_ITEM_SKIN_ICESAGE_BLACKICE,
+          NPC_ITEM_SKIN_ICESAGE_PINK, NPC_ITEM_SKIN_ICESAGE_DISCIPLE, NPC_ITEM_SKIN_ICESAGE_MOLTEN,
+          NPC_ITEM_SKIN_ICESAGE_SAKURA]}
+      - {shown: true, class: 8, offers: [NPC_ITEM_SKIN_PIRATE_COMMANDER, NPC_ITEM_SKIN_PIRATE_GHOST,
+          NPC_ITEM_SKIN_PIRATE_SCIENTIST, NPC_ITEM_SKIN_PIRATE_SCAVENGER]}
+      - {shown: true, class: 0, offers: [NPC_ITEM_SKIN_KNIGHT_TROVIAN_GUARD, NPC_ITEM_SKIN_KNIGHT_DRAGON,
+          NPC_ITEM_SKIN_KNIGHT_BLOOD, NPC_ITEM_SKIN_KNIGHT_BONE, NPC_ITEM_SKIN_KNIGHT_ELYSIAN]}
   - prefab: npc/pentapod_merchant_collection_hub
     reason: "The collection merchant, its NPC_STORE_COLLECTION book: 12 mounts, an ally, 6 wings, 2 ships, a fishing pole
       and a mag rider for credits, two of the wings for cubits too"
+    catalogs:
+      - {shown: true, offers: [NPC_MOUNT_CYCLE_PLOWRED, NPC_MOUNT_CYCLE_SOWGREEN, NPC_MOUNT_CYCLE_HARVESTYELLOW,
+          NPC_MOUNT_ROCKET_DRILL, NPC_MOUNT_WARHORSE_BUILLBUILDOZER, NPC_MOUNT_BULLDOZER_BASIC, NPC_MOUNT_GRIFFON_MECH,
+          NPC_MOUNT_CYCLE_NEON, NPC_MOUNT_WARHORSE, NPC_MOUNT_CAT_DOMOGATO, NPC_MOUNT_CYCLE_UNICYCLE,
+          NPC_MOUNT_LOG_WATERMELON, NPC_FISHINGPOLE_BIRD_POLE, NPC_PET_HERMITCRAB_CABBAGE, NPC_WINGS_FLAME,
+          NPC_WINGS_VAMPIRE_CREDIT, NPC_WINGS_VAMPIRE_CUBIT, NPC_WINGS_MECHA_CREDIT, NPC_WINGS_MECHA_CUBIT,
+          NPC_WINGS_THUNDERHEAD, NPC_WINGS_ENERGY, NPC_BOAT_GALLEON_DRAGON, NPC_BOAT_GALLEON_GHOST,
+          NPC_MAGRIDER_BOARD_DANCE]}
   - prefab: npc/pebble_merchant_geode_hub
     reason: "The geode merchant, its NPC_STORE_GEODE book for credits: the Inert Geode wallet, the Topside and Crystal
       Caches by 1, 11 and 33, the Crystal Pinatas by 1, 5 and 50 and four legendary tomes"
+    catalogs:
+      - {shown: true, offers: [NPC_ITEM_UNLOCKER_DELVE_DELVE_BASIC_CURRENCY_SIZE_EXPANSION_STORE,
+          NPC_ITEM_LOOTBOX_GEODE_GEODEVUG_GREATER, NPC_ITEM_LOOTBOX_GEODE_GEODEVUG_GREATER_11,
+          NPC_ITEM_LOOTBOX_GEODE_GEODEVUG_GREATER_33, NPC_ITEM_PINATA_CRYSTAL, NPC_ITEM_PINATA_CRYSTAL_5,
+          NPC_ITEM_PINATA_CRYSTAL_50, NPC_ITEM_LOOTBOX_CRYSTAL_GREATER, NPC_ITEM_LOOTBOX_CRYSTAL_GREATER_11,
+          NPC_ITEM_LOOTBOX_CRYSTAL_GREATER_33, NPC_TOME_BUILDERITE_LEGENDARY, NPC_TOME_MOONLITMOSS_LEGENDARY,
+          NPC_TOME_ANCIENTGEARS_LEGENDARY, NPC_TOME_WALLFLOWERS_LEGENDARY]}
   - prefab: npc/biped_tail_merchant_prestige_hub
     reason: The second Paragon merchant, its NPC_STORE_PARAGON book for credits, the two packs, five cubes and the pinatas
+    catalogs:
+      - shown: true
+        offers:
+          - {product: NPC_TROVE_PRESTIGING_PACK_SMALL, item: item/crafting/prestige_collection}
+          - {product: NPC_TROVE_PRESTIGING_PACK_LARGE, item: item/crafting/prestige_collection}
+          - NPC_ITEM_LOOTBOX_PRESTIGE_PRIME_5
+          - NPC_ITEM_PINATA_PRESTIGE
+          - NPC_ITEM_PINATA_PRESTIGE_5
+          - NPC_ITEM_PINATA_PRESTIGE_50
   - prefab: npc/froleek_progression
     reason: 50 Astral Echoes for a Divine Soul, 5 a day (its offer's limit)
+    catalogs:
+      - shown: true
+        offers:
+          - {item: item/currency/progression/progression_essence, count: 50, price: item/crafting/divinesoul, cost: 1, key: trade_limit, reset: daily, limit: 5}
   - prefab: npc/pinzo_heart_hub
-    reason: "Pinzo, for Flux: the Hart-a-Phone for a million and five of his bombs by 25; his pole while its event is live"
+    reason: "Pinzo, for Flux: the Hart-a-Phone for a million and five of his bombs by 25; his pole while its event is
+      live (`twitter_bird_rod_event`, without end since 2022-12-08, so the row below has none)"
+    catalogs:
+      - price: item/crafting/flux
+        offers:
+          - {item: item/broadcast_pinzo_notrade, cost: 1000000}
+          - {item: item/fishing/pole_bird, cost: 8000000}
+          - {item: item/bombs/bomb_pinzo, count: 25, cost: 250000}
+          - {item: item/bombs/bomb_rubber, count: 25, cost: 250000}
+          - {item: item/bombs/bomb_strawberry, count: 25, cost: 250000}
+          - {item: item/bombs/bomb_toyblock, count: 25, cost: 250000}
+          - {item: item/bombs/bomb_wolves, count: 25, cost: 250000}
   - prefab: npc/goodkarma/monkey_martialarts_store
     reason: "The Overtasked Disciple's trades of the day, for his requirement's players: Positive Karma for the day's
       materials, and the fish food of the day's liquid for 1,000 Flux"
+    catalogs:
+      - shown: true
+        price: item/crafting/flux
+        offers:
+          - {item: item/consumable/martialarts/fishfood/fishfood_water, cost: 1000, event: water_fishing_dailies, key: disciple_fishfood, reset: daily, limit: 5}
+          - {item: item/consumable/martialarts/fishfood/fishfood_lava, cost: 1000, event: lava_fishing_dailies, key: disciple_fishfood, reset: daily, limit: 5}
+          - {item: item/consumable/martialarts/fishfood/fishfood_chocolate, cost: 1000, event: chocolate_fishing_dailies, key: disciple_fishfood, reset: daily, limit: 5}
+          - {item: item/consumable/martialarts/fishfood/fishfood_plasma, cost: 1000, event: plasma_fishing_dailies, key: disciple_fishfood, reset: daily, limit: 5}
+          - {item: item/currency/martialarts/karma_positive, count: 10, price: item/crafting/gl_irradiant_powercell, cost: 5, event: disciple_other_dailies_01, key: disciple_daily_gl_irradiant_powercell, reset: daily, limit: 5, requires: {objective: adv_good_karma_gl_irradiant_powercell, text: $NPCStoreProduct_npcstore_monkey_martialarts_store_visibilityrequirement_failureLoc}}
+          - {item: item/currency/martialarts/karma_positive, count: 10, price: item/crafting/gl_ashen_fern, cost: 25, event: disciple_other_dailies_02, key: disciple_daily_gl_ashen_fern, reset: daily, limit: 5, requires: {objective: adv_good_karma_gl_ashen_fern, text: $NPCStoreProduct_npcstore_monkey_martialarts_store_visibilityrequirement_failureLoc}}
+          - {item: item/currency/martialarts/karma_positive, count: 10, price: item/crafting/bulb_moon, cost: 5, event: disciple_other_dailies_03, key: disciple_daily_bulb_moon, reset: daily, limit: 5, requires: {objective: adv_good_karma_bulb_moon, text: $NPCStoreProduct_npcstore_monkey_martialarts_store_visibilityrequirement_failureLoc}}
+          - {item: item/currency/martialarts/karma_positive, count: 10, price: placeable/block/gameplay/plasma, cost: 5, event: disciple_other_dailies_04, key: disciple_daily_plasma, reset: daily, limit: 5, requires: {objective: adv_good_karma_plasma, text: $NPCStoreProduct_npcstore_monkey_martialarts_store_visibilityrequirement_failureLoc}}
+          - {item: item/currency/martialarts/karma_positive, count: 10, price: item/crafting/ore_common, cost: 20, event: disciple_ore_dailies_01, key: disciple_daily_ore_common, reset: daily, limit: 5, requires: {objective: adv_good_karma_ore_common, text: $NPCStoreProduct_npcstore_monkey_martialarts_store_visibilityrequirement_failureLoc}}
+          - {item: item/currency/martialarts/karma_positive, count: 10, price: item/crafting/ore_rare, cost: 5, event: disciple_ore_dailies_02, key: disciple_daily_ore_rare, reset: daily, limit: 5, requires: {objective: adv_good_karma_ore_rare, text: $NPCStoreProduct_npcstore_monkey_martialarts_store_visibilityrequirement_failureLoc}}
+          - {item: item/currency/martialarts/karma_positive, count: 10, price: item/crafting/ore_fire, cost: 5, event: disciple_ore_dailies_03, key: disciple_daily_ore_fire, reset: daily, limit: 5, requires: {objective: adv_good_karma_ore_fire, text: $NPCStoreProduct_npcstore_monkey_martialarts_store_visibilityrequirement_failureLoc}}
+          - {item: item/currency/martialarts/karma_positive, count: 10, price: item/crafting/ore_ice, cost: 10, event: disciple_ore_dailies_04, key: disciple_daily_ore_ice, reset: daily, limit: 5, requires: {objective: adv_good_karma_ore_ice, text: $NPCStoreProduct_npcstore_monkey_martialarts_store_visibilityrequirement_failureLoc}}
+          - {item: item/currency/martialarts/karma_positive, count: 10, price: item/crafting/veridium, cost: 15, event: disciple_ore_dailies_05, key: disciple_daily_veridium, reset: daily, limit: 5, requires: {objective: adv_good_karma_veridium, text: $NPCStoreProduct_npcstore_monkey_martialarts_store_visibilityrequirement_failureLoc}}
+          - {item: item/currency/martialarts/karma_positive, count: 10, price: item/crafting/nitro_glitterine, cost: 5, event: disciple_ore_dailies_06, key: disciple_daily_nitro_glitterine, reset: daily, limit: 5, requires: {objective: adv_good_karma_nitro_glitterine, text: $NPCStoreProduct_npcstore_monkey_martialarts_store_visibilityrequirement_failureLoc}}
+sets:
+  - {event: cranny_tea_allies_set, last: CRANNY_PET_SNAKE_CATERPILLAR,
+     products: [CRANNY_PET_STACK_TEAPOT, CRANNY_PET_PEBBLE_EGGMAN, CRANNY_PET_FLYTOASTER_COOKIEJAR,
+       CRANNY_PET_ZEPPERAY_DESSERT, CRANNY_PET_HERMITCRAB_FLOWERPOT]}
+  - {event: cranny_sea_allies_set, last: CRANNY_PET_FAE_TRITON,
+     products: [CRANNY_PET_JELOTL_SEAMONSTER, CRANNY_PET_WHEEL_FISH, CRANNY_PET_PEBBLE_MERMAID,
+       CRANNY_PET_MUG_MAGICURN, CRANNY_PET_DRAGON_SEAHORSE]}
+  - {event: cranny_spaceaurora_mounts_set, last: CRANNY_MOUNT_DOG_DRACORGI_SPACEAURORA,
+     products: [CRANNY_MOUNT_CYCLE_SPACEAURORA, CRANNY_MOUNT_UFO_SPACEAURORA, CRANNY_MOUNT_CAT_SPACEAURORA,
+       CRANNY_MOUNT_BOARD_SPACEAURORA, CRANNY_MOUNT_DRAGONBUG_SPACEAURORA]}
+  - {event: cranny_iceage_allies_set, last: CRANNY_PET_BIPED_CAVEMAN,
+     products: [CRANNY_PET_UNICORN_MAMMOTH, CRANNY_PET_ROOSTER_ICEDODO, CRANNY_PET_TENTACLE_CAMPFIRE,
+       CRANNY_PET_GUINEAPIG_ICERHINO, CRANNY_PET_CAT_ICETIGER]}
+  - {event: cranny_monstermounts_set, last: CRANNY_MOUNT_GRIFFON_DRAGONLION,
+     products: [CRANNY_MOUNT_RAPTOR_LIZARDCHICKEN, CRANNY_MOUNT_IGUANA_ELECTRICGECKO,
+       CRANNY_MOUNT_DRAGONBUG_FLYINGSPIDER, CRANNY_MOUNT_DRAGONSERPENT_UNICORNSNAKE, CRANNY_MOUNT_LASERTIGER_FLYTRAP]}
+  - {event: cranny_animalcostumes_3_set, last: CRANNY_SKIN_SOLARION_LEMUR,
+     products: [CRANNY_SKIN_ADVENTURER_MONKEY, CRANNY_SKIN_CANDYBARBARIAN_WALRUS, CRANNY_SKIN_DRACOLYTE_PUFFERFISH,
+       CRANNY_SKIN_FAETRICKSTER_PIGGY, CRANNY_SKIN_PIRATE_CRACKER]}
+  - {event: cranny_warriorskins_set, last: CRANNY_SKIN_SPIRITTANK_SANCTURION,
+     products: [CRANNY_SKIN_ADVENTURER_DUNENOMAD, CRANNY_SKIN_ICEMAGE_SOUL, CRANNY_SKIN_LUNARLANCER_SAVANNA,
+       CRANNY_SKIN_NEONNINJA_SPIRIT, CRANNY_SKIN_CRIMEFIGHTER_KNUCKLEBERRY]}
+  - {event: cranny_warriorskins2_set, last: CRANNY_SKIN_BARD_DUELIST,
+     products: [CRANNY_SKIN_KNIGHT_MARECHAL, CRANNY_SKIN_CANDYBARBARIAN_HORNTHANE, CRANNY_SKIN_DINOTAMER_FANGCALLER,
+       CRANNY_SKIN_CHLOROMANCER_WARDEN, CRANNY_SKIN_SHADOWHUNTER_SANDSHADE]}
+  - {event: cranny_warriorskins3_set, last: CRANNY_SKIN_SOLARION_DUSKHOUND,
+     products: [CRANNY_SKIN_DRACOLYTE_EMBERHART, CRANNY_SKIN_FAETRICKSTER_SUNPLUME, CRANNY_SKIN_GUNSLINGER_SKYBOUND,
+       CRANNY_SKIN_TOMBRAISER_BONECALLER, CRANNY_SKIN_PIRATE_JADE]}
+  - {event: cranny_birdgliders_set, last: CRANNY_WINGS_GLIDER_BIRDSHADOW,
+     products: [CRANNY_WINGS_GLIDER_BIRDFAE, CRANNY_WINGS_GLIDER_BIRDFIRE, CRANNY_WINGS_GLIDER_BIRDICE,
+       CRANNY_WINGS_GLIDER_BIRDATLANEAN, CRANNY_WINGS_GLIDER_BIRDGOLD]}
+  - {event: cranny_rooster_allies_set, last: CRANNY_PET_ROOSTER_BIRDFIRE,
+     products: [CRANNY_PET_ROOSTER_KOROKI, CRANNY_PET_ROOSTER_BIRDICE, CRANNY_PET_ROOSTER_BIRDFAE,
+       CRANNY_PET_ROOSTER_MYSTICISM, CRANNY_PET_ROOSTER_MARTIALARTS]}
+  - {event: cranny_animalcostumes_2_set, last: CRANNY_SKIN_BARD_SONGBIRD,
+     products: [CRANNY_SKIN_KNIGHT_PENGUIN, CRANNY_SKIN_DINOTAMER_OPOSSUM, CRANNY_SKIN_SHADOWHUNTER_SQUIRREL,
+       CRANNY_SKIN_SPIRITTANK_MOTH, CRANNY_SKIN_CHLOROMANCER_BUTTERFLY]}
+  - {event: cranny_animalcostumes_1_set, last: CRANNY_SKIN_CRIMEFIGHTER_SHRIMP,
+     products: [CRANNY_SKIN_TOMBRAISER_HERMITCRAB, CRANNY_SKIN_GUNSLINGER_LLAMA, CRANNY_SKIN_LUNARLANCER_TIGER,
+       CRANNY_SKIN_NEONNINJA_HEDGEHOG, CRANNY_SKIN_ICEMAGE_SQUID]}
+  - {event: cranny_backtoschool_allies_set, last: CRANNY_PET_MIMIC_STAPLER,
+     products: [CRANNY_PET_OCTOPUS_LUNCHBOX, CRANNY_PET_JOYSTICK_CALCULATOR, CRANNY_PET_PUNCHBOT_LOCKER,
+       CRANNY_PET_QUBRIK_BOOKS, CRANNY_PET_SNAKE_CLASSROOMPET]}
+  - {event: cranny_backtoschool_mounts_set, last: CRANNY_MOUNT_GRIFFON_BOOK,
+     products: [CRANNY_MOUNT_CARPET_HOMEWORK, CRANNY_MOUNT_CYCLE_BINDERNOTEBOOK, CRANNY_MOUNT_BOARD_LAPTOP,
+       CRANNY_MOUNT_SAWBLADE_OFFICECHAIR, CRANNY_MOUNT_ROCKET_PENCILSHARPENER]}
+  - {event: cranny_puppies_set, last: CRANNY_PET_ZEPPERAY_PUPPY_AVIATOR,
+     products: [CRANNY_PET_EGG_PUPPY_HEART, CRANNY_PET_GRIFFON_PUPPY_IMP, CRANNY_PET_LLAMA_PUPPY_RAINBOW,
+       CRANNY_PET_PANDA_PUPPY_SWORD, CRANNY_PET_BIPED_PUPPY_WORKER]}
+  - {event: cranny_dogs_set, last: CRANNY_MOUNT_WARHORSE_POODLE,
+     products: [CRANNY_MOUNT_LLAMA_GREYHOUND, CRANNY_MOUNT_BUTTERFLY_BASSETHOUND, CRANNY_MOUNT_CENTAUR_KOMONDOR,
+       CRANNY_MOUNT_DOG_GOLDENRETRIEVER, CRANNY_MOUNT_DRAGONLONG_DACHSHUND]}
+  - {event: cranny_chessallies_set, last: CRANNY_PET_TENTACLE_KING,
+     products: [CRANNY_PET_TENTACLE_PAWN, CRANNY_PET_TENTACLE_KNIGHT, CRANNY_PET_TENTACLE_BISHOP,
+       CRANNY_PET_TENTACLE_ROOK, CRANNY_PET_TENTACLE_QUEEN]}
+  - {event: cranny_boardgames_set, last: CRANNY_MOUNT_CARPET_BGAME_TROVEPOLY,
+     products: [CRANNY_MOUNT_CARPET_BGAME_TWISTS, CRANNY_MOUNT_CARPET_BGAME_TROVESS, CRANNY_MOUNT_CARPET_BGAME_BUILDER,
+       CRANNY_MOUNT_CARPET_BGAME_BATTLETROVE, CRANNY_MOUNT_CARPET_BGAME_GUESS]}
+  - {event: cranny_pinataballs_set, last: CRANNY_PET_WHEEL_PINBALL_PRESTIGE,
+     products: [CRANNY_PET_WHEEL_PINBALL_CRYSTAL, CRANNY_PET_WHEEL_PINBALL_WINTER, CRANNY_PET_WHEEL_PINBALL_SPRING,
+       CRANNY_PET_WHEEL_PINBALL_SUMMER, CRANNY_PET_WHEEL_PINBALL_AUTUMN]}
+  - {event: cranny_squishbirds_set, last: CRANNY_MOUNT_BALL_BIRDSHADOW,
+     products: [CRANNY_MOUNT_BALL_BIRDFAE, CRANNY_MOUNT_BALL_BIRDFIRE, CRANNY_MOUNT_BALL_BIRDICE,
+       CRANNY_MOUNT_BALL_BIRDATLANTEAN, CRANNY_MOUNT_BALL_BIRDGOLD]}
 placed:
   - prefab: npc/outpost/adventurine_merchant
     reason: The Outpost Merchant, the Adventurine store of every adventure outpost
@@ -161,16 +754,6 @@ placed:
           - {item: item/key/adventurine, price: item/currency/adventurine_01, cost: 500}
           - {item: item/bomb, count: 99, price: item/currency/adventurine_01, cost: 500}
           - {item: item/lootbox/adventure_lunchbox, price: item/currency/adventurine_01, cost: 250}
-  - prefab: npc/hub/merchant_gearcrafting
-    reason: "The hub's gearcrafting merchant where no entry holds his catalogs (world.hub: archive): his keys alone, at
-      their NPC_STORE_GEARCRAFTING prices. What he sells for Flux is only in the entries. An entry's catalogs come
-      first. The single key's own key is the entry's, the other's is chosen here"
-    catalogs:
-      - offers:
-          - {item: item/key/gearcrafting, cost: 4000, currency: NPC_ITEM_CRAFTING_GEARCRAFTING_KEY_POINTS, currency_kind: 2, key: gearcrafting_key_weekly, reset: weekly, limit: 10}
-          - {item: item/key/gearcrafting, cost: 400, currency: NPC_ITEM_CRAFTING_GEARCRAFTING_KEY_CREDITS, currency_kind: 1}
-          - {item: item/key/gearcrafting, count: 10, cost: 36000, currency: NPC_ITEM_CRAFTING_GEARCRAFTING_KEY_10_POINTS, currency_kind: 2, key: gearcrafting_key_10_weekly, reset: weekly, limit: 1}
-          - {item: item/key/gearcrafting, count: 10, cost: 3600, currency: NPC_ITEM_CRAFTING_GEARCRAFTING_KEY_10_CREDITS, currency_kind: 1}
   - prefab: npc/noncombat/merchant_pentapod_catastrophe
     reason: "Fiona Catastra, the outposts' catastrophe pentapod, for bones (hidden by its prefab's requirement; the
       hub-world golden's copy left the two keyed offers' f11 empty and the weekly key out of the limits)"

@@ -96,6 +96,12 @@ pub const GRANT_COLLECTABLE: i64 = 9;
 /// recipe so (`ClaimCollectable`).
 const CLAIMED_RECIPE: i64 = collection_type::RECIPE;
 
+/// The `KCollectionType` of the collectables a grant of `KGrantType` `kind` names.
+pub(crate) fn collection_of(kind: i64) -> Option<i64> {
+    let found = COLLECTABLES.iter().find(|(_, grant, _)| *grant == kind);
+    found.map(|(.., collection)| *collection)
+}
+
 /// The collectable the grant of `KGrantType` `kind` naming `target` gives, its `KCollectionType`
 /// and its key as `players` spell it; `None` for a grant of no collectable, a recipe's among
 /// them, and for one trvd's players cannot own.

@@ -6,7 +6,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::LazyLock;
 
 use libretrv_content::tables::{Material, Param, RecipeItem, Requirement};
-use libretrv_entity::{ComponentView, Delta, Obj, ObjectBuilder, POLYMORPHIC, UpdateBuilder, Val};
+use libretrv_entity::{ComponentView, Delta, Obj, UpdateBuilder, Val};
 use libretrv_store::Store;
 use libretrv_world::npcs::WANDERER;
 use libretrv_world::{EntityId, GrantError, InventoryRefusal, ItemStack, ObjectView, SessionId};
@@ -19,7 +19,10 @@ use libretrv_store::WorldKind;
 use super::battle_block::BLOCKS_KEY;
 use super::{Delivery, WorldHost};
 use crate::protocol::{self, messages as wire};
-use crate::world::content::{HubEntry, PurchaseRefusal, spawn_components, spawn_prefab};
+use crate::world::content::{
+    GRANT_ITEM, GRANT_SKIN, HubEntry, Product, PurchaseRefusal, StoreData, collection_of,
+    spawn_components, spawn_prefab,
+};
 use crate::world::net_event::{ON_DAILY_RESET, ON_EVENT_ENDED, ON_EVENT_STARTED};
 
 const MERCHANTS_YAML: &str = include_str!("../../../../../data/merchants.yaml");
@@ -50,15 +53,9 @@ const NPC_BOOKS: &str = "NPC_STORE_";
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct MerchantsFile {
-    served: Vec<Served>,
+    served: Vec<Placed>,
     placed: Vec<Placed>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Served {
-    prefab: String,
-    reason: String,
+    sets: Vec<Set>,
 }
 
 /// A store standing as a placed object, with the catalogs its spawn carries (data/merchants.yaml).
@@ -66,7 +63,6 @@ struct Served {
 #[serde(deny_unknown_fields)]
 struct Placed {
     prefab: String,
-    #[expect(dead_code, reason = "the data's why, read by people")]
     reason: String,
     /// A spawn carries one of the catalogs, by its cell ([`placed_store_catalogs`]).
     #[serde(default)]
@@ -80,18 +76,64 @@ struct PlacedCatalog {
     /// Its f3 (unknown).
     #[serde(default)]
     shown: bool,
-    offers: Vec<PlacedOffer>,
+    /// Its f4, the class it is for; any without one.
+    #[serde(default)]
+    class: Option<i64>,
+    /// The item its offers take that name no price of their own.
+    #[serde(default)]
+    price: String,
+    #[serde(default)]
+    offers: Vec<OfferRow>,
+    /// The offers of the file's sets, after its own.
+    #[serde(default)]
+    sets: Option<Sets>,
 }
 
+/// Which offers of each [`Set`] a catalog has.
+#[derive(Deserialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+enum Sets {
+    /// All six, while the set's event is on.
+    Month,
+    /// The last, at any time.
+    Last,
+}
+
+/// A set of collectables: five store products, and a last one for who holds what the five give.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct Set {
+    event: String,
+    products: Vec<String>,
+    last: String,
+}
+
+/// An offer of a catalog: a store product by its id alone, or one with more to it.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum OfferRow {
+    Product(String),
+    Offer(Box<PlacedOffer>),
+}
+
+#[derive(Deserialize, Clone, Default)]
+#[serde(deny_unknown_fields)]
 struct PlacedOffer {
+    /// The store product it sells (data/store.yaml), which says its item, price and texts.
+    #[serde(default)]
+    product: String,
+    /// The product's item where the window shows another than [`product_item`]'s.
+    #[serde(default)]
     item: String,
     #[serde(default = "one")]
     count: i64,
     #[serde(default)]
     price: String,
+    #[serde(default)]
     cost: i64,
+    /// The live event it is sold under.
+    #[serde(default)]
+    event: String,
     #[serde(default)]
     key: String,
     #[serde(default)]
@@ -103,7 +145,10 @@ struct PlacedOffer {
     #[serde(default)]
     currency_kind: i64,
     #[serde(default)]
-    requires: Option<StatRequirement>,
+    requires: Option<OfferRequirement>,
+    /// The collectables a player must hold, each its kind and key.
+    #[serde(skip)]
+    needs: Vec<(i64, String)>,
     /// Its f4: the item goes elsewhere than the bag (a club fixture into the club's
     /// `clubfixtures`).
     #[serde(default)]
@@ -158,13 +203,20 @@ impl Reset {
     }
 }
 
-/// A `Stat` requirement (f17): the stat at `min` or over, else the refusal `text`.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct StatRequirement {
-    stat: i64,
-    min: f32,
-    text: String,
+/// An offer's requirement (f17), else the refusal `text`.
+#[derive(Deserialize, Clone)]
+#[serde(untagged, deny_unknown_fields)]
+enum OfferRequirement {
+    /// `Stat`: the stat at `min` or over.
+    Stat { stat: i64, min: f32, text: String },
+    /// `PersonalObjective`: the objective done.
+    Objective { objective: String, text: String },
+    /// `Profession`: the profession at `rank` or over.
+    Profession {
+        profession: i64,
+        rank: f32,
+        text: String,
+    },
 }
 
 fn data() -> &'static MerchantsFile {
@@ -173,13 +225,14 @@ fn data() -> &'static MerchantsFile {
     &DATA
 }
 
-fn merchants() -> &'static [Served] {
+fn merchants() -> &'static [Placed] {
     &data().served
 }
 
-/// The placed store `prefab` names (ASCII case ignored), if data/merchants.yaml has its catalogs.
+/// The store `prefab` names (ASCII case ignored), if data/merchants.yaml has its catalogs.
 fn placed(prefab: &str) -> Option<&'static Placed> {
-    (data().placed.iter()).find(|placed| placed.prefab.eq_ignore_ascii_case(prefab))
+    let mut rows = data().placed.iter().chain(merchants());
+    rows.find(|placed| placed.prefab.eq_ignore_ascii_case(prefab))
 }
 
 /// [`placed`], but a served merchant's own catalogs in `hub` come before its row's.
@@ -189,7 +242,7 @@ fn placed_row(prefab: &str, hub: &HubStores) -> Option<&'static Placed> {
 }
 
 /// The `served` row of the merchant `prefab` (ASCII case ignored).
-fn served(prefab: &str) -> Option<&'static Served> {
+fn served(prefab: &str) -> Option<&'static Placed> {
     (merchants().iter()).find(|row| row.prefab.eq_ignore_ascii_case(prefab))
 }
 
@@ -231,6 +284,154 @@ fn drop_past_periods(counts: &mut BTreeMap<String, i64>, now: i64) {
     });
 }
 
+/// The products of data/store.yaml's NPC store books, by id.
+fn booked(id: &str) -> Option<&'static Product> {
+    static BOOKED: LazyLock<BTreeMap<String, Product>> = LazyLock::new(|| {
+        let products = StoreData::builtin().products().into_iter();
+        let booked = products.filter(|product| {
+            (product.tab.as_deref()).is_some_and(|tab| tab.starts_with(NPC_BOOKS))
+        });
+        booked
+            .map(|product| (product.id.clone(), product))
+            .collect()
+    });
+    BOOKED.get(id)
+}
+
+/// What an offer of `product` shows of it: the item it gives most of and how many, a costume as
+/// `skins/<costume>`, else its first collectable (the official offers).
+fn product_item(product: &Product) -> (String, i64) {
+    let items = product
+        .grants
+        .iter()
+        .filter(|(kind, ..)| *kind == GRANT_ITEM);
+    let most = items.reduce(|most, item| if item.2 > most.2 { item } else { most });
+    let skin = || product.grants.iter().find(|(kind, ..)| *kind == GRANT_SKIN);
+    let (item, count) = match (most, skin()) {
+        (Some((_, item, count)), _) => (item.clone(), *count),
+        (None, Some((_, skin, _))) => (format!("skins/{skin}"), 1),
+        (None, None) => {
+            (product.grants.first()).map_or_else(Default::default, |grant| (grant.1.clone(), 1))
+        }
+    };
+    (item, i64::from(count))
+}
+
+impl OfferRow {
+    /// Its offer.
+    fn offer(&self) -> PlacedOffer {
+        match self {
+            Self::Product(product) => PlacedOffer::of(product),
+            Self::Offer(offer) => (**offer).clone(),
+        }
+    }
+}
+
+impl PlacedOffer {
+    /// An offer of the store product `product` with nothing more to it.
+    fn of(product: &str) -> Self {
+        Self {
+            product: product.to_owned(),
+            ..Self::default()
+        }
+    }
+
+    /// What it sells: its product's item, price and texts, or its own row's, paid in `price` when
+    /// it names no other.
+    fn sold(&self, price: &str) -> Sold {
+        let Some(product) = booked(&self.product) else {
+            if !self.product.is_empty() {
+                warn!(
+                    product = self.product,
+                    "an offer's product no NPC store book has"
+                );
+            }
+            return Sold {
+                item: self.item.clone(),
+                count: self.count,
+                price: if self.price.is_empty() && self.currency.is_empty() {
+                    price.to_owned()
+                } else {
+                    self.price.clone()
+                },
+                cost: self.cost,
+                currency: self.currency.clone(),
+                currency_kind: self.currency_kind,
+                texts: Default::default(),
+            };
+        };
+        let (item, count) = product_item(product);
+        let (cost, currency_kind) = match product.prices {
+            [Some(credits), _] => (credits, CREDITS),
+            [None, cubits] => (cubits.unwrap_or(0), CUBITS),
+        };
+        // One with a picture shows it with the product's texts, which say how many it gives. One
+        // without shows its item.
+        let pictured = !product.image.is_empty();
+        let [name, description] = product.keys.clone();
+        Sold {
+            item: Some(self.item.clone())
+                .filter(|own| !own.is_empty())
+                .unwrap_or(item),
+            count: if pictured { 1 } else { count },
+            price: String::new(),
+            cost: i64::from(cost),
+            currency: product.id.clone(),
+            currency_kind,
+            texts: if pictured {
+                [product.image.clone(), name, description]
+            } else {
+                Default::default()
+            },
+        }
+    }
+}
+
+/// What an offer sells ([`PlacedOffer::sold`]): f0 to f3, f9, f15 and f12 to f14.
+struct Sold {
+    item: String,
+    count: i64,
+    price: String,
+    cost: i64,
+    currency: String,
+    currency_kind: i64,
+    texts: [String; 3],
+}
+
+impl Set {
+    /// Its last offer: the last product, for a player holding what the five give.
+    fn last(&self) -> PlacedOffer {
+        let given = self
+            .products
+            .iter()
+            .filter_map(|id| booked(id)?.grants.first());
+        let needs = given.filter_map(|(kind, key, _)| Some((collection_of(*kind)?, key.clone())));
+        PlacedOffer {
+            needs: needs.collect(),
+            ..PlacedOffer::of(&self.last)
+        }
+    }
+}
+
+impl PlacedCatalog {
+    /// Its offers in order, its own and then the sets'.
+    fn offers(&self) -> Vec<PlacedOffer> {
+        let mut offers: Vec<_> = self.offers.iter().map(OfferRow::offer).collect();
+        match self.sets {
+            None => {}
+            Some(Sets::Last) => offers.extend(data().sets.iter().map(Set::last)),
+            Some(Sets::Month) => offers.extend(data().sets.iter().flat_map(|set| {
+                let five = set.products.iter().map(|product| PlacedOffer::of(product));
+                five.chain([set.last()]).map(|offer| PlacedOffer {
+                    event: set.event.clone(),
+                    ..offer
+                })
+            })),
+        }
+        offers
+    }
+}
+
 /// The catalogs of `placed` at `now` as its spawn's 0x218 s1 f0 holds them, field for field as the
 /// official spawn's (data/merchants.yaml). After its reset, each keyed offer's f11 is its key and
 /// the limits are under the reset keys too. `fresh`, before it, every f11 is empty and the limits
@@ -241,7 +442,7 @@ fn placed_catalogs(placed: &Placed, now: i64, fresh: bool) -> Vec<Obj> {
     let catalog = |catalog: &PlacedCatalog| {
         let mut limits = BTreeMap::new();
         let mut offers = Vec::new();
-        for offer in &catalog.offers {
+        for offer in catalog.offers() {
             let reset_key = offer.reset.map(|reset| reset_key(&offer.key, reset, now));
             let reset_key = reset_key.filter(|_| !fresh);
             if let Some(limit) = offer.limit {
@@ -254,24 +455,29 @@ fn placed_catalogs(placed: &Placed, now: i64, fresh: bool) -> Vec<Obj> {
             let reset = offer.reset.map_or(0, |reset| reset as i64);
             let counted = reset_key.unwrap_or_else(|| offer.key.clone());
             let counted = if fresh { String::new() } else { counted };
-            let empty = Val::Str(String::new());
+            let needs = offer.needs.iter().map(|(kind, key)| {
+                let need = Obj::new().with(0, Val::Int(*kind)).with(1, text(key));
+                Val::Obj(need.with(2, text("")).with(3, Val::I64(-1)))
+            });
+            let sold = offer.sold(&catalog.price);
+            let [image, name, description] = sold.texts;
             let fields = Obj::new()
-                .with(0, text(&offer.item))
-                .with(1, Val::Int(offer.count))
-                .with(2, text(&offer.price))
-                .with(3, Val::Int(offer.cost))
+                .with(0, Val::Str(sold.item))
+                .with(1, Val::Int(sold.count))
+                .with(2, Val::Str(sold.price))
+                .with(3, Val::Int(sold.cost))
                 .with(4, Val::Bool(offer.elsewhere))
-                .with(5, empty.clone())
+                .with(5, text(&offer.event))
                 .with(6, text(&offer.key))
                 .with(7, Val::Int(-1))
-                .with(9, text(&offer.currency))
+                .with(9, Val::Str(sold.currency))
                 .with(10, Val::Int(reset))
                 .with(11, Val::Str(counted))
-                .with(12, empty.clone())
-                .with(13, empty.clone())
-                .with(14, empty)
-                .with(15, Val::Int(offer.currency_kind))
-                .with(16, Val::List(Vec::new()))
+                .with(12, Val::Str(image))
+                .with(13, Val::Str(name))
+                .with(14, Val::Str(description))
+                .with(15, Val::Int(sold.currency_kind))
+                .with(16, Val::List(needs.collect()))
                 .with(17, requirement(offer.requires.as_ref()));
             offers.push(Val::Obj(fields));
         }
@@ -280,31 +486,43 @@ fn placed_catalogs(placed: &Placed, now: i64, fresh: bool) -> Vec<Obj> {
             .with(1, Val::StrMap(limits.into_iter().collect()))
             .with(2, text("$NPCStore_WinTitle"))
             .with(3, Val::Bool(catalog.shown))
-            .with(4, Val::Int(-1))
+            .with(4, Val::Int(catalog.class.unwrap_or(-1)))
     };
     placed.catalogs.iter().map(catalog).collect()
 }
 
-/// An offer's f17: `none`, or a `Stat` requirement with its base's text, the stat and its least
-/// value (comparison 0, Min: the enum table at 0x141362240), as the armor forge's.
-fn requirement(requires: Option<&StatRequirement>) -> Val {
-    const IN_SCHEMA: &str = "a Stat requirement is of the component schema";
-    let Some(requires) = requires else {
-        let none = Obj::new().with(0, Val::Str("none".into()));
-        return Val::Obj(none.with(1, Val::Obj(Obj::new())));
+/// An offer's f17: `none`, or its requirement, its base's text in one section and its own fields
+/// in the next. A stat's and a profession's f3 is comparison 0 (Min: the enum table at 0x141362240).
+fn requirement(requires: Option<&OfferRequirement>) -> Val {
+    let text = |text: &str| Val::Str(text.to_owned());
+    let least = |of: i64, least: f32| {
+        let bounds = [Val::F32(least), Val::F32(0.0), Val::Int(0)];
+        [Val::Int(of)].into_iter().chain(bounds).collect()
     };
-    let mut stat = ObjectBuilder::new("Stat").expect(IN_SCHEMA);
-    (stat.set_in(0, 0, Val::Str(requires.text.clone())))
-        .and_then(|stat| stat.set_in(1, 0, Val::Int(requires.stat)))
-        .and_then(|stat| stat.set_in(1, 1, Val::F32(requires.min)))
-        .and_then(|stat| stat.set_in(1, 2, Val::F32(0.0)))
-        .and_then(|stat| stat.set_in(1, 3, Val::Int(0)))
-        .expect(IN_SCHEMA);
-    let mut holder = ObjectBuilder::new(POLYMORPHIC).expect(IN_SCHEMA);
-    (holder.set(0, Val::Str("Stat".into())))
-        .and_then(|holder| holder.set(1, stat.into_val()))
-        .expect(IN_SCHEMA);
-    holder.into_val()
+    let (kind, refusal, own): (_, _, Vec<Val>) = match requires {
+        None => {
+            let none = Obj::new().with(0, text("none"));
+            return Val::Obj(none.with(1, Val::Obj(Obj::new())));
+        }
+        Some(OfferRequirement::Stat { stat, min, text }) => ("Stat", text, least(*stat, *min)),
+        Some(OfferRequirement::Profession {
+            profession,
+            rank,
+            text,
+        }) => ("Profession", text, least(*profession, *rank)),
+        Some(OfferRequirement::Objective {
+            objective,
+            text: refusal,
+        }) => {
+            let own = [text(objective), text(""), Val::Int(0), Val::Bool(false)];
+            ("PersonalObjective", refusal, own.into())
+        }
+    };
+    let mut held = Obj::new().with(0, text(refusal));
+    for (num, value) in (0..).zip(own) {
+        held.put(1, num, value);
+    }
+    Val::Obj(Obj::new().with(0, text(kind)).with(1, Val::Obj(held)))
 }
 
 /// The catalogs of the placed store `prefab` standing in `cell` at `now` (Unix ms) as its spawn's
@@ -665,18 +883,20 @@ fn requirement_of(held: &Obj) -> Option<Requirement> {
         .iter()
         .position(|(num, value)| *num == 1 && matches!(value, Val::Obj(_)))
         .map_or(fields.len(), |base| base + 1);
+    // Its own fields follow its base as read, and are the base's next section as [`requirement`]
+    // builds it.
+    let built = match held.get(0, 1) {
+        Some(Val::Obj(base)) => base.fields(1),
+        _ => &[],
+    };
     let mut node = Requirement {
         kind,
         ..Requirement::default()
     };
-    // Its own fields follow the base's, or are the next section of the object that is its base.
-    let nested = match base.checked_sub(1).and_then(|at| fields.get(at)) {
-        Some((1, Val::Obj(object))) => object.fields(1),
-        _ => &[],
-    };
-    for (num, value) in fields[base..].iter().chain(nested) {
+    for (num, value) in fields[base..].iter().chain(built) {
         let param = match value {
             Val::Int(value) => Param::Int(*value),
+            Val::Bool(value) => Param::Int(i64::from(*value)),
             Val::F32(value) => Param::Float(*value),
             Val::Str(text) => Param::Text(text.clone()),
             Val::List(children) if node.kind.starts_with("set") => {
@@ -1500,7 +1720,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::world::content::{CapturedEntryContent, HubEntry, PlayerBuilder};
+    use crate::world::content::{CalendarData, CapturedEntryContent, HubEntry, PlayerBuilder};
 
     /// The install `TRV_INSTALL` names and the hub entry `TRV_PRIVATE_ENTRY` names, if both are set
     /// and there. The entry is the October hub's `.built.` entry, whose merchants are whole
@@ -1568,40 +1788,78 @@ mod tests {
         assert_eq!(kinds.len(), 5, "{kinds:?}");
     }
 
-    /// Without a hub entry, the gearcrafting merchant sells his keys at their books' prices, and
-    /// stands in the hub. An entry's catalogs of his come first.
+    /// Without a hub entry, every merchant trvd serves stands in the hub and sells what its row
+    /// has, its store products at their books' prices. An entry's catalogs come first.
     #[test]
-    fn gearcrafting_merchant_without_entry_sells_keys() {
-        let prefab = "npc/hub/merchant_gearcrafting";
+    fn merchants_without_entry_sell_their_rows() {
         let none = HubStores::default();
-        let stores = libretrv_content::tables::NpcStores::from_stores([(prefab, 0)]);
-        assert!(shows_placed(&stores, &none, prefab));
-        let store: serde_norway::Value =
-            serde_norway::from_str(include_str!("../../../../../data/store.yaml")).unwrap();
-        let products = store["products"].as_sequence().unwrap();
-        let offers = &placed(prefab).unwrap().catalogs[0].offers;
-        assert_eq!(offers.len(), 4);
-        for offer in offers {
-            let mut booked = products.iter();
-            let booked = booked.find(|row| row["id"].as_str() == Some(&offer.currency));
-            let booked = booked.expect(&offer.currency);
-            let currency = if offer.currency_kind == CREDITS {
-                "credits"
-            } else {
-                "cubits"
-            };
-            let given = booked["items"][offer.item.as_str()].as_i64();
-            let price = booked[currency].as_i64();
-            assert_eq!((given, price), (Some(offer.count), Some(offer.cost)));
+        let mut problems = Vec::new();
+        for Placed { prefab, .. } in merchants() {
+            let stores = libretrv_content::tables::NpcStores::from_stores([(prefab, 0)]);
+            assert!(shows_placed(&stores, &none, prefab), "{prefab}");
+            let component = placed_store_component(prefab, [0; 3], &none, (0, false));
+            assert!(component.is_some(), "{prefab}");
+            let raw = placed_store_catalogs(prefab, [0; 3], &none, (0, false)).unwrap();
+            let paid_in = currencies(&raw);
+            let offers: Vec<Offer> = parsed(&raw).into_iter().flat_map(|c| c.offers).collect();
+            assert!(!offers.is_empty(), "{prefab}");
+            for offer in offers {
+                let sold = match &offer.product {
+                    None => offer.plain && !offer.price.prefab.is_empty(),
+                    Some(id) => booked(id).is_some_and(|product| {
+                        let [credits, cubits] = product.prices.map(|price| price.map(i64::from));
+                        let paid_in = paid_in[id.as_str()];
+                        let price = if paid_in == CREDITS { credits } else { cubits };
+                        price == Some(offer.price.count)
+                    }),
+                };
+                if !sold || offer.item.is_empty() {
+                    problems.push(format!("{prefab}: {offer:?}"));
+                }
+            }
         }
-        let sold = |hub| {
-            let catalogs = placed_store_catalogs(prefab, [0; 3], hub, (0, false)).unwrap();
-            parsed(&catalogs)[0].offers.len()
+        assert!(problems.is_empty(), "{}", problems.join("\n"));
+
+        // Every event an offer goes by is one the calendar turns on.
+        let calendar = CalendarData::builtin();
+        let stocks = calendar.monthly_stock.iter().flat_map(|stock| {
+            let events = stock
+                .sets
+                .iter()
+                .map(|set| stock.event.replace("{set}", set));
+            events.collect::<Vec<_>>()
+        });
+        let seasons = calendar
+            .seasons
+            .iter()
+            .map(|row| format!("seasonal_{}_empty", row.name));
+        let daily = calendar.daily.iter().flat_map(|row| row.events.clone());
+        let turned: BTreeSet<String> = stocks.chain(seasons).chain(daily).collect();
+        let offers = merchants().iter().flat_map(|row| &row.catalogs);
+        let named: BTreeSet<String> = (offers.flat_map(PlacedCatalog::offers))
+            .map(|offer| offer.event)
+            .filter(|event| !event.is_empty())
+            .collect();
+        let never: Vec<_> = named.difference(&turned).collect();
+        assert!(never.is_empty(), "{never:?}");
+
+        // Granny's last of a set asks for the five others, as Cranny's does in its month.
+        let offers = |prefab: &str| {
+            let raw = placed_store_catalogs(prefab, [0; 3], &none, (0, false)).unwrap();
+            parsed(&raw).remove(0).offers
         };
-        assert_eq!(sold(&none), 4);
+        let (cranny, granny) = ("npc/monkey_merchant_cranny_hub", "npc/merchant_granny_hub");
+        let (cranny, granny) = (offers(cranny).remove(5), offers(granny).remove(1));
+        assert_eq!((cranny.needs.len(), granny.event.as_str()), (5, ""));
+        assert_eq!(cranny.event, "cranny_tea_allies_set");
+        let event = String::new();
+        assert_eq!(Offer { event, ..cranny }, granny);
+
+        let prefab = "npc/hub/merchant_gearcrafting";
         let own = Obj::new().with(0, Val::List(Vec::new()));
         let own = BTreeMap::from([(prefab.to_owned(), vec![Val::Obj(own)])]);
-        assert_eq!(sold(&HubStores(own)), 0);
+        let own = placed_store_catalogs(prefab, [0; 3], &HubStores(own), (0, false)).unwrap();
+        assert_eq!(parsed(&own)[0].offers.len(), 0);
     }
 
     /// Every fishing and Good Karma adventure crystal of the install is a plain offer of a

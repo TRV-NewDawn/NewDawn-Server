@@ -51,7 +51,8 @@ pub(crate) use self::captured::{decode_base64, parse_line};
 pub use self::catalog::{CREDITS, CUBITS, Catalog, StoreData};
 pub(crate) use self::catalog::{
     Claiming, Cost, GRANT_AUCTION_SLOT, GRANT_COLLECTABLE, GRANT_EXPANSION, GRANT_ITEM,
-    GRANT_ITEM_LIMIT_EXPANSION, GRANT_RECIPE, Product, granted_collectable, item_refusal,
+    GRANT_ITEM_LIMIT_EXPANSION, GRANT_RECIPE, GRANT_SKIN, Product, collection_of,
+    granted_collectable, item_refusal,
 };
 pub(crate) use self::challenges::splitmix64;
 pub use self::challenges::{ChallengesData, Override, Run, Schedule};
