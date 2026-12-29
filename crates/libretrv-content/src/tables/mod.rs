@@ -84,9 +84,9 @@ pub use activities::{
 pub use attacks::RETURNER_COMPONENT;
 pub use attacks::VARIANT_COMPONENT;
 pub use attacks::{
-    ABILITY_PREFABS, BlockAttack, BlockAttacks, DAMAGE_PARAMETERS, DASH_COMPONENT, DamageInfo,
-    DamageParameters, EXPLOSION_COMPONENT, HealingParameters, MELEE_COMPONENT, MINING_DAMAGE_TYPE,
-    PROJECTILE_COMPONENT, SHOOTER_COMPONENT,
+    ABILITY_PREFABS, BlockAttack, BlockAttacks, DAMAGE_PARAMETERS, DASH_COMPONENT, DIG_COMPONENT,
+    DamageInfo, DamageParameters, EXPLOSION_COMPONENT, HealingParameters, MELEE_COMPONENT,
+    MINING_DAMAGE_TYPE, PROJECTILE_COMPONENT, SHOOTER_COMPONENT,
 };
 pub use auction::{AUCTION_DIR, Auction, MAX_PRICE, Tax};
 pub use badges::{BADGES_PATH, BadgeGroup, BadgeTable, BadgeTier, Goal};

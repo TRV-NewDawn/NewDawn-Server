@@ -32,6 +32,10 @@ pub const EXPLOSION_COMPONENT: u64 = 0xB2;
 /// is field 12, a charge's hit on its way, each tick (`FUN_14075bd30`, at `+0x630`).
 pub const DASH_COMPONENT: u64 = 0x78;
 
+/// The component of what wears blocks down while it is used (`destroyblocks`): the block tool's, and
+/// a mount's mining beam's.
+pub const DIG_COMPONENT: u64 = 0x8A;
+
 /// Every place a component holds `DamageParameters` (component, field, in the component's second
 /// section, or its first when it has one). They come in the order an ability's hit is taken from:
 /// melee and projectile first, then the dash, the explosion and the rest. The source is the exe's
@@ -43,7 +47,7 @@ pub const DAMAGE_PARAMETERS: [(u64, u64); 16] = [
     (DASH_COMPONENT, 1),
     (DASH_COMPONENT, 12),
     (EXPLOSION_COMPONENT, 1),
-    (0x8A, 0),
+    (DIG_COMPONENT, 0),
     (0x138, 1),
     (0x138, 2),
     (0x138, 3),

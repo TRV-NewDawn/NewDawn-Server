@@ -6831,10 +6831,11 @@ impl WorldHost {
             .flat_map(|conveyance| conveyance.accessories);
         for part in parts.filter(|part| part.kind == -1 || part.kind == riding.kind) {
             let path = prefab_key(&part.prefab);
-            let launches = matches!(
-                abilities.get(&path).map(|use_| &use_.kind),
-                Some(UseKind::Launcher(_))
-            ) && abilities.engine_ready(&path);
+            // A mount's mining beam too, which the game connection runs as the block tool.
+            let launches = abilities.get(&path).is_some_and(|use_| match use_.kind {
+                UseKind::Launcher(_) => abilities.engine_ready(&path),
+                _ => crate::world::actions::digs(use_),
+            });
             let slot_type = usize::try_from(part.slot_type).ok();
             let free = launchers.iter().all(|held| held.slot_type != slot_type);
             if launches && free && launchers.len() < content::MOST_LAUNCHERS {
@@ -7491,15 +7492,44 @@ impl WorldHost {
                 }
             }
             BuildRequest::Turn { item } => self.registry.turn_block(session, item),
-            BuildRequest::Damage { positions } => {
+            BuildRequest::Damage { positions, by } => {
                 // An admin may take anyone's placed objects.
                 let takes_any = self.admins.contains(&account);
-                self.damage(store, world, session, takes_any, at, &positions, now);
+                let tool = by.map_or(self.tool, |beam| self.beam(session, &beam));
+                self.damage(
+                    store,
+                    world,
+                    session,
+                    (takes_any, tool),
+                    at,
+                    &positions,
+                    now,
+                );
             }
         }
     }
 
-    /// `DamageBlocks`: the block tool's hits within [`build::BREAK_REACH`], as
+    /// The mining beam `path` of the mount `session`'s player rides, its hit from its prefab as
+    /// [`WorldHost::attack_blocks`] takes one; the block tool when no such beam is on its bar.
+    fn beam(&self, session: SessionId, path: &[u8]) -> BlockTool {
+        let path = std::str::from_utf8(path)
+            .map(prefab_key)
+            .unwrap_or_default();
+        let on_bar = (self.members.get(&session))
+            .is_some_and(|member| member.launchers.iter().any(|held| held.path == path));
+        let players = self.entry.players();
+        let mining = f64::from(players.stats().0[build::MINING_STAT]);
+        match players.attacks().get(&path).filter(|_| on_bar) {
+            Some(attack) => BlockTool {
+                power: attack.power,
+                damage: attack.hit(mining),
+                damage_type: attack.damage_type,
+            },
+            None => self.tool,
+        }
+    }
+
+    /// `DamageBlocks`: the block tool's hits, or a mount's beam's, within [`build::BREAK_REACH`], as
     /// libretrv-world decides them, first on the blocks ([`Registry::hit_blocks`]), then on the
     /// placed objects the player may take, any for an admin (`takes_any`,
     /// [`Registry::hit_objects`]).
@@ -7509,7 +7539,7 @@ impl WorldHost {
         store: &mut Store,
         world: WorldId,
         session: SessionId,
-        takes_any: bool,
+        (takes_any, tool): (bool, BlockTool),
         at: [f32; 3],
         positions: &[[i32; 3]],
         now: Instant,
@@ -7522,7 +7552,7 @@ impl WorldHost {
         if let (true, Some(&pos)) = (reached.is_empty(), positions.first()) {
             self.saw(session, Kind::Reach, Some(build::distance(at, pos)));
         }
-        match self.registry.hit_blocks(session, &reached, self.tool, now) {
+        match self.registry.hit_blocks(session, &reached, tool, now) {
             Ok(hits) => {
                 self.route(hits.events, None);
                 for pos in hits.worn_out {
@@ -7534,7 +7564,7 @@ impl WorldHost {
         // The objects' part after the blocks', as the world's wear kept them.
         match self
             .registry
-            .hit_objects(session, &reached, self.tool, takes_any, now)
+            .hit_objects(session, &reached, tool, takes_any, now)
         {
             Ok(hits) => {
                 self.route(hits.events, None);

@@ -706,3 +706,88 @@ fn conveyance_moves_as_ridden() {
     let added = changed(&mine);
     assert_eq!((added.entries.len(), added.count), (12, own + 12));
 }
+
+/// A mount's mining beam is on its rider's bar, and its hits take the damage of its own prefab. Off
+/// the mount they are the block tool's.
+#[test]
+fn mount_beam_wears_blocks_by_its_own_damage() {
+    use crate::world::content::SYNTHETIC_MARK;
+    use libretrv_content::tables::{AbilityUse, AbilityUses, BlockAttack, BlockAttacks};
+    use libretrv_content::tables::{DIG_COMPONENT, IDENTITY_COMPONENT, ItemCatalog, ItemDef};
+    use libretrv_content::tables::{MOUNT_DATA_COMPONENT, MountAccessory, UseKind};
+    use libretrv_entity::{Change, ComponentView, Val};
+    const BEAM: &str = "abilities/zq/beam";
+    let attack = BlockAttack {
+        power: 300,
+        damage: 0,
+        mining_factor: Some(4.0),
+        damage_type: build::BLOCK_TOOL_TYPE,
+    };
+    let players = crate::world::content::PlayerBuilder::synthetic()
+        .with_attacks(BlockAttacks::from_entries([(BEAM, attack)]));
+    let hub = Arc::new(HubEntry::synthetic_with(players, None).unwrap());
+    let mut content = (*tables::placeholder()).clone();
+    content.abilities = AbilityUses::from_uses([AbilityUse {
+        path: BEAM.into(),
+        components: vec![DIG_COMPONENT],
+        kind: UseKind::Other(DIG_COMPONENT),
+        ..AbilityUse::default()
+    }]);
+    content.items = ItemCatalog::from_items(vec![ItemDef {
+        components: vec![IDENTITY_COMPONENT, MOUNT_DATA_COMPONENT],
+        accessories: vec![MountAccessory {
+            slot_type: 29,
+            attach_point: "AP_laser".into(),
+            prefab: BEAM.into(),
+            stands_for: 17,
+            kind: 0,
+        }],
+        ..ItemDef::new(&format!("collections/mount/{SYNTHETIC_MARK}_1"))
+    }])
+    .into();
+    // Stone (600 to wear) under grass.
+    let model = columns::HubModel::from_entry(&columns::tests::sample_entry()).unwrap();
+    let map = MapStream {
+        block_entities: model.block_entities(),
+        terrain: model.terrain(&content.blocks).unwrap(),
+        settings: None,
+        objects: Vec::new(),
+    };
+    let mut f = Fixture::start_with_content(Some(map), hub, None, FIRST_ID, Arc::new(content));
+    let alice = f.account("Alice");
+    f.own_all(alice);
+    f.join(1, alice, 41);
+    f.step(1, [40.0, 0.0, 0.0]);
+    let hit = |f: &mut Fixture, cell: [i32; 3]| {
+        let now = Instant::now();
+        let request = BuildRequest::Damage {
+            positions: vec![cell],
+            by: Some(bytes::Bytes::from_static(BEAM.as_bytes())),
+        };
+        damaged(f, 1);
+        f.host.build(&mut f.store, SessionId(1), request, now);
+        damaged(f, 1).iter().map(|hit| hit.1).collect::<Vec<_>>()
+    };
+    let riding = |slot| crate::world::actions::Riding {
+        slot,
+        kind: 0,
+        shown: slot,
+        joins: true,
+    };
+    assert_eq!(hit(&mut f, [104, 39, 64]), [tool_damage()]);
+    // Bound at slot 29 while it rides.
+    let bound = |f: &mut Fixture, slot| {
+        let [mine, _] = f
+            .host
+            .ride(&mut f.store, SessionId(1), riding(slot))
+            .unwrap();
+        let components = update_components(&mine);
+        let bound = ComponentView::parse_delta(0x84, &components[1].1).unwrap();
+        bound.patch(0, 0).unwrap().entries
+    };
+    let mounted = bound(&mut f, Some(12));
+    assert!(matches!(mounted[..], [(29, Change::Update(Val::Int(item)))] if item >= 400));
+    assert_eq!(hit(&mut f, [104, 39, 66]), [4 * tool_damage()]);
+    assert_eq!(bound(&mut f, None), [(29, Change::Update(Val::Int(-1)))]);
+    assert_eq!(hit(&mut f, [104, 39, 68]), [tool_damage()]);
+}

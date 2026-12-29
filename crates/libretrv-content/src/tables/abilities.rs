@@ -1117,12 +1117,21 @@ impl AbilityUses {
             let discovery = prefab_key(&item.path).starts_with(DISCOVERY_PREFABS);
             discovery && (item.has(SELF_CAST_USE) || item.has(GRAPPLE_USE))
         };
+        // What a mount attaches to dig with.
+        let attached: std::collections::BTreeSet<String> = (catalog.items.iter())
+            .flat_map(|item| &item.accessories)
+            .map(|part| prefab_key(&part.prefab))
+            .collect();
+        let digs = |item: &super::ItemDef| {
+            item.has(super::DIG_COMPONENT) && attached.contains(&prefab_key(&item.path))
+        };
         let used = catalog.items.iter().filter(|item| {
             item.has(THROWER_USE)
                 || item.has(NET_USE)
                 || item.has(LAUNCHER_USE)
                 || ((item.gem.is_some() || food(item)) && item.has(ITEM_EFFECTS_USE))
                 || module(item)
+                || digs(item)
         });
         for item in used {
             let path = prefab_key(&item.path);
@@ -4754,6 +4763,10 @@ mod tests {
         let install = Install::open(root).unwrap();
         let catalog = tables::ItemCatalog::load(&install).unwrap();
         let (uses, _) = AbilityUses::load(&install, &catalog, Vec::new()).unwrap();
+        // Yabaki's laser.
+        let laser = uses.get("abilities/equipment/raptor_birdshadow_delete_block");
+        let digs = UseKind::Other(tables::DIG_COMPONENT);
+        assert_eq!(laser.map(|laser| &laser.kind), Some(&digs));
         let (ruled, bare): (Vec<_>, Vec<_>) = uses
             .pickers()
             .partition(|(_, picker)| picker.rule.is_some());

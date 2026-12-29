@@ -9,8 +9,8 @@ use std::time::Duration;
 use bytes::Bytes;
 use libretrv_codec::RawMessage;
 use libretrv_content::tables::{
-    AbilityUse, AbilityUses, ItemCatalog, ItemDef, MOUNT_DATA_COMPONENT, Prefabs, RecipeBook,
-    StoreItem, UseKind, prefab_key, slot_type,
+    AbilityUse, AbilityUses, DIG_COMPONENT, ItemCatalog, ItemDef, MOUNT_DATA_COMPONENT, Prefabs,
+    RecipeBook, StoreItem, UseKind, prefab_key, slot_type,
 };
 use libretrv_store::WorldKind;
 use libretrv_world::abilities::{AbilityInput, Ride as EngineRide, engine_begins};
@@ -212,6 +212,8 @@ pub(crate) struct EngineAbilities {
     conveyances: BTreeSet<String>,
     /// Every launcher a conveyance attaches, which never takes a class ability's route.
     launchers: BTreeSet<String>,
+    /// Every mining beam a mount attaches, whose block RPCs are the block tool's.
+    beams: BTreeSet<String>,
     /// The engine-ready pickers of the listed classes, bare ones and fuel pickers too, each with
     /// whether one of the slot types it may play, a slot swap's of its class too, is melee
     /// ([`Actions::picker_begin`]).
@@ -287,6 +289,7 @@ impl EngineAbilities {
             }
         }
         let (mut conveyances, mut launchers) = (BTreeSet::new(), BTreeSet::new());
+        let mut beams = BTreeSet::new();
         for item in &items.items {
             if item.has(MOUNT_DATA_COMPONENT) {
                 conveyances.insert(prefab_key(&item.path));
@@ -297,6 +300,8 @@ impl EngineAbilities {
                         runs.entry(path.clone()).or_insert(ShotHit::Full);
                     }
                     launchers.insert(path);
+                } else if abilities.get(&path).is_some_and(digs) {
+                    beams.insert(path);
                 }
             }
         }
@@ -305,6 +310,7 @@ impl EngineAbilities {
             predicted,
             conveyances,
             launchers,
+            beams,
             pickers,
             swings,
             form_mounts: BTreeSet::new(),
@@ -383,10 +389,20 @@ impl EngineAbilities {
         names_one_of(&self.launchers, path)
     }
 
+    /// Whether the item at `path`, as a begin names it, is a mining beam a mount attaches.
+    fn beams(&self, path: &[u8]) -> bool {
+        names_one_of(&self.beams, path)
+    }
+
     /// Whether the item at `path`, as a begin names it, is a conveyance form's mount.
     fn form_mount(&self, path: &[u8]) -> bool {
         names_one_of(&self.form_mounts, path)
     }
+}
+
+/// Whether `ability` wears blocks down while it is used.
+pub(crate) fn digs(ability: &AbilityUse) -> bool {
+    matches!(ability.kind, UseKind::Other(DIG_COMPONENT))
 }
 
 /// Whether `path`, as a begin names it, is one of `keys` ([`prefab_key`]s).
@@ -1159,6 +1175,8 @@ enum Held {
     Framework { item: Bytes, name: String },
     /// `ability_delete_block`, or a class ability (mining).
     BlockTool,
+    /// The mining beam of the ridden mount, by its prefab path.
+    Beam(Bytes),
     /// An ability the engine runs, begun with the item `item`: its block RPCs are the block
     /// tool's, its end, shots and aims go to the inbox.
     Engine {
@@ -1899,6 +1917,9 @@ impl Actions {
         } else if path[..] == *net_event::DELETE_BLOCK_ITEM.as_bytes() {
             self.hold(counter, Held::BlockTool);
             true
+        } else if self.mounted && context.engine.beams(path) {
+            self.hold(counter, Held::Beam(Bytes::copy_from_slice(path)));
+            true
         } else if context.engine.launches(path) {
             // A conveyance's launcher the engine cannot run, a dragon's under abilities/ too.
             false
@@ -2428,13 +2449,21 @@ impl Actions {
                 },
                 net_event::DAMAGE_BLOCKS => match held {
                     Some(Held::BlockTool | Held::Engine { .. } | Held::Picked) => {
-                        build::damaged_blocks(payload)
-                            .map(|positions| BuildRequest::Damage { positions })
+                        build::damaged_blocks(payload).map(|positions| BuildRequest::Damage {
+                            positions,
+                            by: None,
+                        })
+                    }
+                    Some(Held::Beam(beam)) => {
+                        build::damaged_blocks(payload).map(|positions| BuildRequest::Damage {
+                            positions,
+                            by: Some(beam.clone()),
+                        })
                     }
                     _ => None,
                 },
                 net_event::CONFIRM_BLOCK_DESTRUCTION => match held {
-                    Some(Held::BlockTool | Held::Engine { .. } | Held::Picked) => {
+                    Some(Held::BlockTool | Held::Beam(_) | Held::Engine { .. } | Held::Picked) => {
                         build::target_block(payload).map(|pos| BuildRequest::Destroy { pos })
                     }
                     _ => None,
@@ -4446,6 +4475,9 @@ rings:
         let (abilities, prefabs) =
             AbilityUses::load(&install, &catalog, mobs).expect("the abilities load");
         let engine = EngineAbilities::of(&abilities, &prefabs, &catalog);
+        // Yabaki's laser.
+        let laser = b"abilities/equipment/raptor_birdshadow_delete_block";
+        assert!(engine.beams(laser) && !engine.launches(laser));
         // Each engine-ready ability a listed class begins, but its swings, runs in full.
         let mut begun = 0;
         for class in ENGINE_CLASSES {
@@ -4571,7 +4603,8 @@ rings:
         assert_eq!(
             answer.builds,
             [BuildRequest::Damage {
-                positions: vec![[1, 2, 3], [1, 3, 3]]
+                positions: vec![[1, 2, 3], [1, 3, 3]],
+                by: None
             }]
         );
         let target = [Param::Vec3([1, 2, 3])];
