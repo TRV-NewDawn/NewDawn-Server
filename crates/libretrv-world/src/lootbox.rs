@@ -218,8 +218,8 @@ pub struct RingRule {
     pub src: Source,
     /// Every ring's level.
     pub level: i64,
-    /// The names' qualities.
-    pub qualities: Vec<String>,
+    /// The names' qualities, from the least, each with its weight.
+    pub qualities: Vec<(String, f64)>,
     /// The item type of each stat word's rings.
     pub stats: BTreeMap<String, i64>,
     /// Each rarity word's rings.
@@ -234,7 +234,8 @@ pub struct RingRarity {
     pub src: Source,
     /// Their names' n at their rarity's level 1.
     pub name: i64,
-    /// Their blueprint, `{stat}` the stat word in lower case and `{level}` their rarity's level.
+    /// Their blueprint, `{stat}` the stat word in lower case, `{level}` their rarity's level and
+    /// `{quality}` their quality's place, from 1.
     pub blueprint: String,
     /// Their rarity, when not their box's.
     #[serde(default)]
@@ -1037,10 +1038,8 @@ impl LootboxBook {
             .get(&crate::gear::generated_ring_path(item_type)?)?;
         let tuning = &content.data.tuning().gear;
         let mut made = crate::gear::roll(ring, rarity, rule.level, seed.rotate_left(17), tuning)?;
-        let qualities = i64::try_from(rule.qualities.len()).ok()?;
-        let quality = rule
-            .qualities
-            .get(usize::try_from(Dice(seed).below(qualities)).ok()?)?;
+        let qualities: Vec<_> = (1..).zip(&rule.qualities).collect();
+        let (place, (quality, _)) = *pick(&mut Dice(seed), &qualities, |(_, (_, p))| *p)?;
         let (name, n) = (
             libretrv_content::tables::item_type::name(item_type)?,
             word.name + level - 1,
@@ -1048,7 +1047,9 @@ impl LootboxBook {
         let key = |end| format!("$prefabs_loot_{name}_{n}_{quality}_{end}");
         let blueprint = word.blueprint.replace("{stat}", &stat.to_ascii_lowercase());
         made.look = Some(Appearance {
-            blueprint: blueprint.replace("{level}", &level.to_string()),
+            blueprint: blueprint
+                .replace("{level}", &level.to_string())
+                .replace("{quality}", &format!("{place:02}")),
             name_key: key("name"),
             description_key: key("desc"),
             appearance_type: -1,

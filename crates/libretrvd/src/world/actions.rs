@@ -4280,7 +4280,7 @@ tables: {}
 rings:
   src: ours
   level: 5
-  qualities: [default]
+  qualities: [[default, 1]]
   stats: {Magic: 18}
   rarities: {Zq: {src: ours, name: 0, blueprint: zq}}
 ";

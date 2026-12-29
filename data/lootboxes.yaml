@@ -60,16 +60,16 @@ tagged:
 rings:
   src: capture                  # S1: level 5 on 12 of 12; Stellar2 n 17 (5 of 5), Shadow1 6, Uncommon 0
   level: 5
-  qualities: [default, good, great]
+  qualities: [[default, 17], [good, 4], [great, 2]]   # 23 boxes, uncommon and epic
   stats: {Health: 15, Laser: 16, Physical: 17, Magic: 18}   # KItemType Ring_MaxHealth, _Lasermancy, ...
   rarities:
-    Uncommon: {src: capture, name: 0, blueprint: "equipment/ring/uncommon_{stat}_01.blueprint"}
-    Rare: {src: inferred, name: 1, blueprint: "equipment/ring/rare_{stat}_01.blueprint"}
-    Epic: {src: inferred, name: 2, blueprint: "equipment/ring/epic_{stat}_01.blueprint"}
-    Legendary: {src: inferred, name: 3, blueprint: "equipment/ring/legendary_{stat}_01.blueprint"}
-    Relic: {src: inferred, name: 4, blueprint: "equipment/ring/relic_{stat}_01.blueprint"}
-    Resplendent: {src: inferred, name: 5, blueprint: "equipment/ring/resplendent_{stat}_01.blueprint"}
-    Shadow: {src: capture, name: 6, blueprint: "equipment/ring/shadow_{stat}_01.blueprint"}
+    Uncommon: {src: capture, name: 0, blueprint: "equipment/ring/uncommon_{stat}_{quality}.blueprint"}
+    Rare: {src: inferred, name: 1, blueprint: "equipment/ring/rare_{stat}_{quality}.blueprint"}
+    Epic: {src: capture, name: 2, blueprint: "equipment/ring/epic_{stat}_{quality}.blueprint"}
+    Legendary: {src: inferred, name: 3, blueprint: "equipment/ring/legendary_{stat}_{quality}.blueprint"}
+    Relic: {src: inferred, name: 4, blueprint: "equipment/ring/relic_{stat}_{quality}.blueprint"}
+    Resplendent: {src: inferred, name: 5, blueprint: "equipment/ring/resplendent_{stat}_{quality}.blueprint"}
+    Shadow: {src: capture, name: 6, blueprint: "equipment/ring/shadow_{stat}_{quality}.blueprint"}
     Radiant: {src: inferred, name: 11, blueprint: "equipment/ring/ring_radiant{level}_{stat}.blueprint"}
     # In S1, stellar_magic rings from a Stellar1 box were Stellar2 (15). The other stats are assumed
     # alike.
