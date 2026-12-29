@@ -171,6 +171,12 @@ pub(crate) fn splitmix64(x: u64) -> u64 {
     z ^ (z >> 31)
 }
 
+/// `drawn` as one of `count` places, `None` of none.
+fn pick(drawn: u64, count: usize) -> Option<usize> {
+    let count = u64::try_from(count).ok()?;
+    usize::try_from(drawn.checked_rem(count)?).ok()
+}
+
 impl Schedule {
     /// A schedule that runs nothing, a world host's until it is given trvd's.
     #[must_use]
@@ -294,7 +300,9 @@ impl Schedule {
     }
 
     /// The run on at `now_ms` in a world of zone level `tier`, `None` for the hub. It is the
-    /// period's key among those that fit the tier, drawn by the period's number. A key with a
+    /// period's key among those that fit the tier, drawn by the period's number: its kind first,
+    /// each as likely (seen: 6 coin games, 5 dungeon challenges and 4 Rampages in 15 hours, one
+    /// for every world), then one of the kind. A key with a
     /// `tiers` row fits only in its tiers, never the hub. `None` between runs and when no key fits.
     #[must_use]
     pub fn run_at(&self, now_ms: i64, tier: Option<ZoneLevel>) -> Option<Run> {
@@ -302,11 +310,21 @@ impl Schedule {
         if now_ms - starts_ms >= self.lasts_ms() {
             return None;
         }
-        let fitting: Vec<&Rotating> = self.rotation.iter().filter(|r| r.fits(tier)).collect();
-        let count = u64::try_from(fitting.len()).ok().filter(|&n| n > 0)?;
-        let drawn = splitmix64(number.cast_unsigned()) % count;
+        let mut kinds: [Vec<&Rotating>; 3] = Default::default();
+        for rotating in self.rotation.iter().filter(|r| r.fits(tier)) {
+            kinds[match rotating.kind {
+                Kind::Dungeons => 0,
+                Kind::Game => 1,
+                Kind::Rampage(_) => 2,
+            }]
+            .push(rotating);
+        }
+        let kinds: Vec<_> = kinds.iter().filter(|kind| !kind.is_empty()).collect();
+        let of_kind = splitmix64(number.cast_unsigned());
+        let kind = kinds.get(pick(of_kind, kinds.len())?)?;
+        let rotating = kind.get(pick(splitmix64(of_kind), kind.len())?)?;
         Some(Run {
-            key: fitting[usize::try_from(drawn).ok()?].key.clone(),
+            key: rotating.key.clone(),
             starts_ms,
             ends_ms: starts_ms + self.lasts_ms(),
         })
@@ -547,6 +565,35 @@ mod tests {
             assert_eq!(hub.key, "highlands_quest");
             let high = kept.run_at(start, tier(12)).expect("a run in Uber 9");
             assert_ne!(high.key, "tundra_quest");
+        }
+    }
+
+    #[test]
+    fn each_kind_is_as_likely() {
+        let rampage = || {
+            Kind::Rampage(Rampage {
+                bosses: Vec::new(),
+                zone: String::new(),
+            })
+        };
+        let of = |kind: Kind, count: usize| {
+            (0..count).map(move |n| Rotating {
+                key: format!("{kind:?}{n}"),
+                biomes: Vec::new(),
+                tiers: None,
+                kind: kind.clone(),
+            })
+        };
+        let rotation = of(Kind::Dungeons, 10).chain(of(Kind::Game, 23));
+        let mixed = Schedule {
+            rotation: rotation.chain(of(rampage(), 1)).collect(),
+            ..Schedule::empty()
+        };
+        let drawn = (0..3_000).filter_map(|hour| mixed.run_at(at(0, 0) + hour * 3_600_000, None));
+        let keys: Vec<String> = drawn.map(|run| run.key).collect();
+        for kind in ["Dungeons", "Game", "Rampage"] {
+            let count = keys.iter().filter(|key| key.starts_with(kind)).count();
+            assert!((850..1_150).contains(&count), "{kind}: {count} of 3000");
         }
     }
 
