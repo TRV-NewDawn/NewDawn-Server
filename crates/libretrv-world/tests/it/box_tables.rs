@@ -13,7 +13,20 @@ use libretrv_world::{ItemStack, SessionId, WorldContent, WorldEvent};
 use crate::common::{Harness, content, flat_worlds, install_root};
 
 /// Boxes a player comes by here, from a delve's chest, a battle, a bench or a shop.
-const REACHED: [&str; 14] = [
+const REACHED: [&str; 27] = [
+    "item/lootbox/tinyquest/3star_bronze",
+    "item/lootbox/tinyquest/3star_gold",
+    "item/lootbox/tinyquest/3star_silver",
+    "item/lootbox/tinyquest/biome_bronze",
+    "item/lootbox/tinyquest/biome_gold",
+    "item/lootbox/tinyquest/biome_silver",
+    "item/lootbox/tinyquest/mining_bronze",
+    "item/lootbox/tinyquest/mining_gold",
+    "item/lootbox/tinyquest/mining_silver",
+    "item/lootbox/tinyquest/standard_bronze",
+    "item/lootbox/tinyquest/standard_gold",
+    "item/lootbox/tinyquest/standard_silver",
+    "item/lootbox/tinyquest/5star",
     "item/lootbox/trophy",
     "item/lootbox/delve_cache",
     "item/lootbox/mysticism",
