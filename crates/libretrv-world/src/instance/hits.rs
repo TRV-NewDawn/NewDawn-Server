@@ -1744,8 +1744,8 @@ impl Sim {
 
     /// `times` lair clears' experience for the player of `session` at `zone`, counted, capped,
     /// boosted and slowed as a clear's ([`Sim::clear_experience`]). Where `zone` is none, it is
-    /// at the highest zone its class level is recommended for. That is an adventure's completion
-    /// in a hub or a club world.
+    /// at the zone above the highest its class level is recommended for, uncapped. That is a
+    /// step's completion in a hub, a delve or a club world.
     pub(crate) fn lair_experience(
         &mut self,
         session: SessionId,
@@ -1756,9 +1756,11 @@ impl Sim {
             return Vec::new();
         };
         let level = (player.progress.get(&player.class)).map_or(1, |class| class.level);
-        let zone = zone.unwrap_or_else(|| ZoneLevel::highest_for_class(level));
         let xp = &self.content.data.tuning().xp;
-        let capped = xp.level_cap && xp.cap_clears;
+        let (zone, capped) = match zone {
+            Some(zone) => (zone, xp.level_cap && xp.cap_clears),
+            None => (ZoneLevel::highest_for_class(level).next(), false),
+        };
         self.experience(session, (Row::Lair, capped), zone, times, 0)
     }
 

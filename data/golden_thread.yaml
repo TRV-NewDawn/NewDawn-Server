@@ -42,32 +42,14 @@ tutorial_done: golden_thread_adventureworld_hub
 done_ms: 1792972800000
 
 # Class experience a step's completion grants before tuning.yaml's xp.slowdown, sent with the
-# completion (GrantExperience on 0x14).
+# completion (GrantExperience on 0x14), in place of data/adventures.yaml `experience`'s lair clears; 0 pays none.
 experience:
-  golden_thread_00_interact: {xp: 204, src: capture}
-  golden_thread_01_requestworld: {xp: 48, src: capture}
-  golden_thread_02_metric: {xp: 68, src: capture}
-  golden_thread_03_metric: {xp: 68, src: capture}
-  golden_thread_04_interact: {xp: 204, src: capture}
-  golden_thread_07_requestworld: {xp: 204, src: capture}
-  golden_thread_08_interact: {xp: 204, src: capture}
-  golden_thread_09_metric: {xp: 204, src: capture}
-  golden_thread_10_interact: {xp: 782, src: capture}
-  golden_thread_11_activeUI: {xp: 782, src: capture}
-  golden_thread_12_activeUI: {xp: 1306, src: capture}
-  golden_thread_15_metric: {xp: 1306, src: "chosen here: step 12's, the last seen"}
-  golden_thread_16_metric: {xp: 1306, src: "chosen here: step 12's"}
-  golden_thread_17_interact: {xp: 1306, src: "chosen here: step 12's"}
-  golden_thread_18_professionRank: {xp: 1306, src: "chosen here: step 12's"}
-  golden_thread_19_equipped: {xp: 1306, src: "chosen here: step 12's"}
-  golden_thread_19_gearcraft_interact_bench: {xp: 1306, src: "chosen here: step 12's"}
-  golden_thread_19_gearcraft_interact_npc: {xp: 1306, src: "chosen here: step 12's"}
-  golden_thread_19_gearcraft_craft: {xp: 1306, src: "chosen here: step 12's"}
-  golden_thread_19_gearcraft_openlootbox: {xp: 1306, src: "chosen here: step 12's"}
-  golden_thread_20_interact: {xp: 1306, src: "chosen here: step 12's"}
-  golden_thread_21_interact: {xp: 1306, src: "chosen here: step 12's"}
-  golden_thread_22_quest: {xp: 1306, src: "chosen here: step 12's"}
-  golden_thread_23_interact: {xp: 1306, src: "chosen here: step 12's"}
+  golden_thread_05_activeUI: {xp: 0, src: "seen: none told"}
+  golden_thread_06_activeUI: {xp: 0, src: "seen: none told"}
+  golden_thread_13_requireworld: {xp: 0, src: "seen: none told"}
+  golden_thread_14_interact: {xp: 0, src: "seen: none told"}
+  golden_thread_15_metric: {xp: 0, src: "seen: none told"}
+  golden_thread_16_metric: {xp: 0, src: "seen: none told"}
   adv_daily_delve_bosses: {xp: 15888, src: "seen once: delves run 4 T115, in the boss-death frame"}
 
 # Steps completed, and paid, as soon as they are held, each for a world or system trvd does not

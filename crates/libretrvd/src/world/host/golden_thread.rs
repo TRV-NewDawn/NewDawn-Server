@@ -696,7 +696,7 @@ impl WorldHost {
     }
 
     /// Grants `session`'s player the class experience of the completion of `step`, told before
-    /// the completion. It is data/golden_thread.yaml `experience`'s amount where it names one.
+    /// the completion. It is data/golden_thread.yaml `experience`'s amount where it names one, 0 none.
     /// Else it is data/adventures.yaml `experience`'s fixed amount per point of field 11 of a
     /// `per_unit` row that takes it (the Geodian Guild, the Geodian thread). Else its lair clears
     /// at the zone level the player stands at ([`WorldHost::adventure_zone`]).
@@ -708,7 +708,10 @@ impl WorldHost {
             let thread = book.thread_of(step).map(|(thread, _)| thread);
             rule.fixed_of(activity, thread)
         });
-        let events = if official > 0 {
+        let events = if let Some(official) = official {
+            if official == 0 {
+                return;
+            }
             self.registry.grant_experience(session, f64::from(official))
         } else if let Some(fixed) = fixed {
             self.registry.grant_experience(session, fixed)

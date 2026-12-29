@@ -193,10 +193,12 @@ events:
 # The class experience an adventure pays at its completion where data/golden_thread.yaml's
 # `experience` names no amount (trvd's world host, `golden_thread`). It is `clears` * its activity's
 # field 11 lair clears at the zone level the player counts. It is boosted, capped and slowed as a
-# clear is (tuning.yaml `xp`), in the categories listed.
+# clear is (tuning.yaml `xp`), in the categories listed. In a world of no zone level (the hub, a delve)
+# the zone is the one above the class level's own (seen: 19 thread steps in the hub at class levels 2 to 10, and
+# 10 in Adventure Worlds at their own zones; category 1's field 11 is 1 on each).
 experience:
   clears: 2.0
-  categories: [5, 8]
+  categories: [1, 5, 8]
   per_unit:
     - xp: 14688
       categories: [6]

@@ -567,6 +567,21 @@ fn high_tier_adventure_is_capped() {
     assert_eq!(grants(&told, bob), [(xp.slowed(paid), 0)]);
 }
 
+/// A step completed where no zone level is (the hub) pays two lair clears of the zone above the
+/// class level's own: the official amounts seen at each level.
+#[test]
+fn hub_steps_pay_the_zone_above() {
+    let data = libretrv_world::data::Data::builtin();
+    let seen = [(2, 144), (6, 552), (7, 552), (8, 922), (9, 922), (10, 1512)];
+    for (level, official) in seen {
+        let zone = ZoneLevel::new(12).unwrap();
+        let (mut t, [alice, ..]) = xp_world_at(Arc::clone(data), zone, [level, 30, 30]);
+        let told = (t.registry).grant_lair_experience(SessionId(1), None, 2.0);
+        let paid = tuning().xp.slowed(f64::from(official));
+        assert_eq!(grants(&told, alice), [(paid, 0)], "class level {level}");
+    }
+}
+
 /// A zone level 12 world of the made-up lairs ([`xp_world_at`]), every class of Alice's at level
 /// 22 and of Bob's and Carol's at 30.
 fn xp_world(data: Arc<libretrv_world::data::Data>) -> (Harness, [EntityId; 3]) {

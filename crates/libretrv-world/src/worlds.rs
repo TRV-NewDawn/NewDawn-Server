@@ -170,6 +170,12 @@ impl ZoneLevel {
         open.last().unwrap_or(Self::NOVICE)
     }
 
+    /// The level above, at most the highest.
+    #[must_use]
+    pub fn next(self) -> Self {
+        Self::new(self.0 + 1).unwrap_or(Self::MAX)
+    }
+
     /// The name of the level's world in the store and for admins: `novice`, `adept`, `elite`,
     /// `master`, `uber-1` to `uber-12` (from [`ZoneLevel::name_key`]).
     #[must_use]

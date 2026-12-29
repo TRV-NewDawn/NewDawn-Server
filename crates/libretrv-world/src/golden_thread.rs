@@ -236,12 +236,12 @@ impl ThreadData {
         on.map(|row| row.id.as_str())
     }
 
-    /// The official class experience of `step`'s completion; 0 for none.
+    /// The official class experience of `step`'s completion where a row names it, 0 for none told.
     #[must_use]
-    pub fn experience_of(&self, step: &str) -> u32 {
+    pub fn experience_of(&self, step: &str) -> Option<u32> {
         let row = self.experience.iter();
         let mut row = row.filter(|(of, _)| of.eq_ignore_ascii_case(step));
-        row.next().map_or(0, |(_, row)| row.xp)
+        row.next().map(|(_, row)| row.xp)
     }
 
     /// Whether `step` completes as soon as it is held, `on` the switches on: a row that waits
@@ -784,7 +784,8 @@ mod tests {
         let drowned = |switch| switch == Switch::Drowned;
         assert!(!data.completes_at_once("expertise_gems_13", drowned));
         assert!(data.completes_at_once("expertise_gems_13", everdark));
-        assert_eq!(data.experience_of(QUBESLY), 204);
+        assert_eq!(data.experience_of(QUBESLY), None);
+        assert_eq!(data.experience_of("golden_thread_14_interact"), Some(0));
         assert!(!data.hub_npcs.is_empty());
     }
 

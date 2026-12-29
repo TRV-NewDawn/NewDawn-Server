@@ -1567,7 +1567,7 @@ fn delve_deaths_move_adventures() {
     let data = ThreadData::builtin();
     assert!(!data.completes_at_once("golden_thread_22_quest", |_| false));
     assert!(!data.completes_at_once(WELCOME, |_| false));
-    assert_eq!(data.experience_of(BOSSES), 15_888);
+    assert_eq!(data.experience_of(BOSSES), Some(15_888));
     assert!(AdventuresData::builtin().zone_names("Delve Objective", "delve"));
 
     // The book: the install's definitions, its claims the pebble's.
