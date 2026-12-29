@@ -91,6 +91,14 @@ fn rarity_needs_class_level() {
     assert_eq!(required_level(&def, &rolled), 9);
     def.rarity_override = item_rarity::LEGENDARY;
     assert_eq!(effective_rarity(&def, &rolled), item_rarity::LEGENDARY);
+    // Magic Find raised it to Legendary: it asks for its drawn Epic's level still.
+    def.rarity_override = -1;
+    let ItemData::Gear(mut raised) = rolled else {
+        panic!("a rolled piece");
+    };
+    raised.rarity = item_rarity::LEGENDARY;
+    raised.base_rarity = Some(item_rarity::EPIC);
+    assert_eq!(required_level(&def, &ItemData::Gear(raised)), 9);
 }
 
 #[test]

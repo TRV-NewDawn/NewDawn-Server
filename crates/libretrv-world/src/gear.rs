@@ -62,7 +62,8 @@ pub fn effective_rarity(def: &ItemDef, data: &ItemData) -> i64 {
 
 /// The class level an item asks for (`FUN_140760c50`): its rarity's
 /// ([`rarity_level`]) and its 0x100 field 1, a rolled piece's own when it has one; 0 for a block
-/// (slot type 9) or an item without 0x82.
+/// (slot type 9) or an item without 0x82. A piece that Magic Find raised asks for the level of its
+/// drawn rarity, the 0x62 field 17 its tooltip shows.
 #[must_use]
 pub fn required_level(def: &ItemDef, data: &ItemData) -> i64 {
     let own = match data {
@@ -71,7 +72,9 @@ pub fn required_level(def: &ItemDef, data: &ItemData) -> i64 {
     };
     match &def.equip {
         Some(equip) if equip.slot_type != slot_type::PLACEABLE => {
-            rarity_level(effective_rarity(def, data)) + level_offset(def, own)
+            let rarity = data.base_rarity();
+            let rarity = rarity.unwrap_or_else(|| effective_rarity(def, data));
+            rarity_level(rarity) + level_offset(def, own)
         }
         _ => 0,
     }
