@@ -2248,13 +2248,65 @@ tables:
       - {p: 1, item: item/unlocker/delve/decor/toxic}
       - {p: 1, item: item/unlocker/delve/decor/underwater}
       - {p: 1, item: item/unlocker/delve/decor/volcano}
-  # Glowing Crystalline Cache (delve_freerange): trovesaurus' tiers and counts (wiki); its Very Rare 9,999 crystals a
-  # tenth of a rare row (as the adventure boxes' Very Rare); even.
-  lockbox_delve_crystal_common: {src: wiki, rows: [{p: 1, item: item/food/delve/tier_03, n: [7, 9]}]}
-  lockbox_delve_crystal_uncommon: {src: wiki, rows: [{p: 1, item: item/food/delve/tier_03, n: [10, 15]}]}
+  # Glowing Crystalline Cache (delve_freerange): 350 openings, 306 common, 38 uncommon and 6 rare. Each p of crystals is
+  # how often they came, of its tier.
+  lockbox_delve_crystal_common:
+    src: capture
+    rows:
+      - {p: 80, item: item/food/delve/tier_03, n: [7, 7]}
+      - {p: 158, item: item/food/delve/tier_03, n: [8, 8]}
+      - {p: 68, item: item/food/delve/tier_03, n: [9, 9]}
+  # 8 of its 38 were Depth Steppers: the private one twice, the Tyrannosaur's twice and four more. Which others the pool
+  # has is not known: taken as every boss's that is crafted on any day, less the Kraken's and the Depths'.
+  lockbox_delve_crystal_uncommon:
+    src: capture
+    rows:
+      - {p: 12, item: item/food/delve/tier_03, n: [15, 15]}
+      - {p: 10, item: item/food/delve/tier_03, n: [13, 13]}
+      - {p: 8, item: item/food/delve/tier_03, n: [10, 10]}
+      - {p: 2, item: placeable/matchmaker/t2/private, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/baleking_boss, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/baleking_boss_purple, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/bee_waspider, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/dragon_balefire, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/dragon_ice, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/dragon_red, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/dreadnought, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/fae_wildfae_king, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/fae_wildfae_queen, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/fae_wildfae_spider, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/flakbeard, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/giant_ice_king, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/golem_ampcannon, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/graveyard_wraith_boneblade_boss, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/hydra, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/jellyfish, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/lavaman_boss, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/lobster, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/luna, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/manta, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/pinatagod, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/plasmablack_boss, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/plasmablue_boss, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/plasmagreen_boss, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/plasmared_boss, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/prophet, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/saurianSwamp_diatryma, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/saurianSwamp_quetzalcoatlus, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/saurianSwamp_scissorhand, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/saurianSwamp_trex, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/saurianSwamp_triceratops, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/shadowshroom_king, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/spikewalker, n: [1, 1]}
+      - {p: 0.18, item: placeable/matchmaker/t2/wight_king_boss, n: [1, 1]}
+  # All 6 rare were crystals. The collectables are the wiki's, a seventh of the tier together (chosen), and its Very Rare
+  # 9,999 crystals a tenth of one's (as the adventure boxes' Very Rare).
   lockbox_delve_crystal_rare:
     src: wiki
     rows:
+      - {p: 21, item: item/food/delve/tier_03, n: [75, 75], src: capture}
+      - {p: 14, item: item/food/delve/tier_03, n: [100, 100], src: capture}
+      - {p: 7, item: item/food/delve/tier_03, n: [125, 125], src: capture}
       - {p: 1, item: item/pet/seahorse_freerange}   # Crystalline Darter
       - {p: 1, item: item/pet/hellbug_crab}         # The Anxious King
       - {p: 1, item: item/pet/mimic_clam}           # The Great Clamper
@@ -2262,7 +2314,6 @@ tables:
       - {p: 1, item: item/mount/rocket_tempura}     # Spicy Shrimp Tempura
       - {p: 1, item: item/recipe/equipmentappearance_banner_freerange}
       - {p: 1, item: item/recipe/equipmentappearance_banner_biome_underwater}
-      - {p: 1, item: item/food/delve/tier_03, n: [75, 125]}
       - {p: 0.1, item: item/food/delve/tier_03, n: [9999, 9999]}
   # Trove of Wonders (item/lootbox/wonder, the wonder ships' merchant's; its tags and rules, Normal
   # Unlock over every tier and Karma Unlock the rare). Each row's p is how often it came up in 20
