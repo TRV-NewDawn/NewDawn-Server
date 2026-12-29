@@ -147,17 +147,25 @@ invasions:
     ice_giant: invader_ice_giant     # Prefab npc/giant_ice
     wolves: invader_wolf             # Prefab npc/events/2023/giant_wolf_alpha; the pick chosen here
 
-# The Wild Mana and scavenger hunt rotations (data/adventure_worlds.yaml `events`), a set a month from the 1st,
-# the sets in turn from `from`'s month.
+# The Wild Mana rotation (data/adventure_worlds.yaml `events`): each Monday the next land comes and stays three weeks.
+# The order is TroveAPI's; the three lands recorded in each of October, November and December 2026 are as it says.
+wild_mana:
+  from: {year: 2023, month: 11, day: 20}
+  lasts: 3
+  order: [wild_mana_neon, wild_mana_dinosaur, wild_mana_dragon, wild_mana_spires, wild_mana_giantlands, wild_mana_highlands,
+          wild_mana_tundra, wild_mana_undead, wild_mana_frontier, wild_mana_fae, wild_mana_candy]
+
+# The scavenger hunt rotation (data/adventure_worlds.yaml `events`), a set a month from the 1st, the sets in turn from
+# `from`'s month. The original's rule is not known.
 monthly:
   from: {year: 2026, month: 10}
   sets:
-    - [wild_mana_frontier, wild_mana_fae, wild_mana_undead, scavenger_hunt_dragon]           # Seen October 2026
-    - [wild_mana_dragon, wild_mana_dinosaur, wild_mana_spires, scavenger_hunt_fae]          # Seen November 2026
-    - [wild_mana_highlands, wild_mana_tundra, wild_mana_undead, scavenger_hunt_frontier]     # Seen December 2026
-    - [wild_mana_candy, wild_mana_giantlands, wild_mana_neon, scavenger_hunt_undead]         # chosen here from this set on
-    - [wild_mana_fae, wild_mana_undead, wild_mana_dragon, scavenger_hunt_highlands]
-    - [wild_mana_dinosaur, wild_mana_spires, wild_mana_candy, scavenger_hunt_tundra]
+    - [scavenger_hunt_dragon]       # Seen October 2026
+    - [scavenger_hunt_fae]          # Seen November 2026
+    - [scavenger_hunt_frontier]     # Seen December 2026
+    - [scavenger_hunt_undead]       # chosen here from this set on
+    - [scavenger_hunt_highlands]
+    - [scavenger_hunt_tundra]
 
 # A merchant's stock of the month: the schedule event `event` (its offers' f5), `{set}` the month's of `sets`, one a
 # month in their order from `from`, the 1st's 11:00 UTC to the next 1st's, in f1 while on.
