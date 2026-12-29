@@ -168,9 +168,9 @@ pub(super) fn level_cost(
     cost
 }
 
-/// A try at `gem`'s next level, its cost taken: success at the level's chance * the booster's 0x2DE
-/// field 2, or once the karma bar is full; GreatSuccess by field 1; a failure fills the
-/// bar.
+/// A try at `gem`'s next level, its cost taken: success at the chance of the level it is at * the
+/// booster's 0x2DE field 2, or once the karma bar is full; GreatSuccess by field 1. A failure adds
+/// that chance in points to the bar (recorded: 20 a try at level 15, 9 at 25, 2 at 33).
 pub(super) fn level(
     gem: &mut GemData,
     def: &ItemDef,
@@ -179,29 +179,38 @@ pub(super) fn level(
     content: &WorldContent,
 ) -> i64 {
     let tier = content.gem_tiers.get(gem.tier);
-    let next = tier.and_then(|tier| Some((tier, tier.levels.get(&(gem.level + 1))?)));
-    let Some((tier, next)) = next else {
+    let Some(tier) = tier.filter(|tier| tier.levels.contains_key(&(gem.level + 1))) else {
         return gem_upgrade_result::FAILURE;
     };
     let rules = &ForgeData::builtin().gem_levels;
+    let odds = tier.levels.get(&gem.level);
+    let (own, great) = odds.map_or((1.0, 0.0), |level| (level.chance, level.double));
     let factors = content.items.get(booster).and_then(|def| def.booster);
     let (chance, double) = factors.map_or((1.0, 1.0), |b| (b.chance, b.double));
     let karma = gem.karma.unwrap_or_default();
     let sure = rules.chance == GemChance::Always || karma >= KARMA_BAR;
-    if !sure && dice.unit() >= next.chance * chance {
-        gem.karma = Some((karma + rules.karma_per_failure).min(KARMA_BAR));
+    if !sure && dice.unit() >= own * chance {
+        gem.karma = Some((karma + points(own)).min(KARMA_BAR));
         return gem_upgrade_result::FAILURE;
     }
     gem.karma = gem.karma.map(|_| 0);
-    let twice = gem.level + 2 <= tier.highest_level && dice.unit() < next.double * double;
-    for _ in 0..=usize::from(twice) {
+    let great = dice.unit() < great * double;
+    // The last level may be a GreatSuccess too, with one level left to go (recorded).
+    let two = great && gem.level + 2 <= tier.highest_level;
+    for _ in 0..=usize::from(two) {
         crate::gems::level_up(gem, def, tier, dice);
     }
-    if twice {
+    if great {
         gem_upgrade_result::GREAT_SUCCESS
     } else {
         gem_upgrade_result::SUCCESS
     }
+}
+
+/// `chance` in whole points of the karma bar.
+#[allow(clippy::cast_possible_truncation)]
+fn points(chance: f32) -> i64 {
+    (chance * 100.0).round() as i64
 }
 
 /// What `gem` going up a tier costs: its tier's converter (the record's field 9).
@@ -278,5 +287,18 @@ fn restat(gem: &mut GemData, at: usize, tier: &GemTier) {
     let named = gem.stats.iter_mut();
     for stat in named.filter(|stat| stat.stat == roll.stat && stat.op == roll.op) {
         stat.amount = roll.value();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::points;
+
+    #[test]
+    fn karma_is_the_chance_in_points() {
+        // Levels 15, 24, 25, 26, 28, 33, 34 and 35 of a Crystal 4 gem, whose recorded karma is
+        // always a multiple of these.
+        let chances = [0.2, 0.125, 0.12, 0.115, 0.105, 0.0189, 0.0127, 0.0105];
+        assert_eq!(chances.map(points), [20, 13, 12, 12, 11, 2, 1, 1]);
     }
 }

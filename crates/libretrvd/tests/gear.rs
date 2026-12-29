@@ -2722,7 +2722,8 @@ async fn gem_level_up_takes_dust() {
             range(22, 10.0, 20.0, 2.0),
             range(7, 1.0, 2.0, 0.5),
         ],
-        levels: BTreeMap::from([(6, level(1.0)), (7, level(0.0))]),
+        // Failing at level 6 all but always, a point of karma each time.
+        levels: BTreeMap::from([(5, level(1.0)), (6, level(0.006)), (7, level(0.0))]),
         ..GemTier::default()
     };
     let mut content = Arc::unwrap_or_clone(content());
@@ -2830,7 +2831,7 @@ async fn gem_level_up_takes_dust() {
     assert_eq!(field(&changes, 0x2d2, 4), Some(Val::Int(6)));
     let karma = libretrv_entity::Obj::new()
         .with(0, Val::Str("success".into()))
-        .with(1, Val::Int(25));
+        .with(1, Val::Int(1));
     let karma = Some(Val::List(vec![Val::Obj(karma)]));
     assert_eq!(field(&changes, 0x2a4, 0), karma);
     drop(session);

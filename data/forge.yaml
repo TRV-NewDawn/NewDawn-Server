@@ -80,15 +80,10 @@ gem_reroll:
   variants: [[physical_damage, magic_damage]]  # Wiki Gem Forge (its one example)
 
 # The Gems tab's level-ups (the game's odds). A try costs its
-# level's materials, dust and amber whether it succeeds or not; a failure fills the gem's karma bar (125), and a
-# full bar makes the next try succeed.
+# level's materials, dust and amber whether it succeeds or not; a failure adds the level's
+# chance in points to the gem's karma bar (125), and a full bar makes the next try succeed.
 gem_levels:
   chance: install          # install: the level's chance (gem_upgradedata), times a booster's; always: every try
-  # five failures in a row fill the bar, so the sixth try succeeds. No file holds what a failure
-  # adds (the install: gem_upgradedata and gem_insurancedata have no such field). Wiki 2016 says it
-  # was "based on success chance", which would make the high levels about nine times dearer. So it
-  # stays a flat 25 until a capture shows it.
-  karma_per_failure: 25
 
 # The official star gains: a new roll's 5-star value over its 0-star value (0x100 field 8's f9 over
 # f8), by trvd's stat name, then rarity: ratio.

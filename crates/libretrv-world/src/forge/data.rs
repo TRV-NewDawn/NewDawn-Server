@@ -77,8 +77,6 @@ impl<'de> Deserialize<'de> for StarGains {
 pub struct GemLevels {
     /// Whether a try succeeds at the level's own chance or always.
     pub chance: GemChance,
-    /// What a failed try adds to the gem's karma.
-    pub karma_per_failure: i64,
 }
 
 /// Which chance a gem level-up takes.
