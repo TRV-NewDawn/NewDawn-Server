@@ -2,17 +2,16 @@
 
 # One row a zone level, 0 Novice to 15 Uber 12, each the mode of the level's ordinary mobs' births (0x56 f10 the
 # level on every tiered birth).
-# - health: the ordinary mob's MaxHealth. Levels 14 and
-#   15 carry on 12 to 13's x1.5 a level.
+# - health: the ordinary mob's MaxHealth. Level 14's
+#   numbers lie between the seen 13 and 15.
 # - outgoing: stat 12, which scales the mob's every hit (FUN_1408bfb90); 14 and 15 as health.
 # - stability: stat 6, which takes from a knockback: a step, not a fit (123 at 7 and 8, 212 from 9 to 13);
-#   11, 14 and 15 take 212.
+#   500 at 15, 14 takes 212.
 # - physical: stats 0 and 1, physical and spell damage, the same (6 at 0, 12 from 1 on).
 # - dark: stat 40, Dark, which the hit's light factor sets against the player's Light
-#   (FUN_140931e50). No mob up to level 12 carries any. Level 13's is 7,620; older mobs carry 1 %
-#   more for an unknown cause, and quest bosses 7 or 8 % more (the roles' `dark`). It's 3.586 times
-#   the level's Light minimum (DAT_1411692b0, 2,125). Levels 14 and 15 take that ratio of theirs,
-#   6,100 and 10,000.
+#   (FUN_140931e50). No mob up to level 12 carries any. Level 13's is 7,620, 15's 19,000. A
+#   birth's tags add to it, summed: `dungeon` 1 %, `swarmer` 2 %, `assaultquest` 5 %, `killquest` 7 %
+#   (the roles' `dark` hold the last with a dungeon's; the others are not applied).
 levels:
   - {level: 0, health: 1100, outgoing: 0.95, stability: 5, physical: 6, dark: 0, source: "seen in 362 births (aw) and 164 (goldens)"}
   - {level: 1, health: 3794, outgoing: 1.5, stability: 26, physical: 12, dark: 0, source: "seen in 338 births (aw)"}
@@ -28,8 +27,8 @@ levels:
   - {level: 11, health: 3000000, outgoing: 2500, stability: 212, physical: 12, dark: 0, source: "seen in some 2,400 births of a delve at depths 103 to 112"}
   - {level: 12, health: 13000000, outgoing: 6000, stability: 212, physical: 12, dark: 0, source: "seen in 268 births (goldens)"}
   - {level: 13, health: 19500000, outgoing: 9000, stability: 212, physical: 12, dark: 7620, source: "seen in 190 births (aw)"}
-  - {level: 14, health: 29250000, outgoing: 13500, stability: 212, physical: 12, dark: 21875, source: "inferred: health and outgoing x1.5 a level as from 12 to 13, stability the step's, Dark 3.586 x the level's Light minimum"}
-  - {level: 15, health: 43875000, outgoing: 20250, stability: 212, physical: 12, dark: 35860, source: "inferred: health and outgoing x1.5 a level as from 12 to 13, stability the step's, Dark 3.586 x the level's Light minimum"}
+  - {level: 14, health: 44000000, outgoing: 14000, stability: 212, physical: 12, dark: 12000, source: "inferred: about halfway, by ratio, between the seen 13 and 15; stability 13's"}
+  - {level: 15, health: 100000000, outgoing: 22000, stability: 500, physical: 12, dark: 19000, source: "seen in some 60,000 births; the Geode surface's differ in outgoing alone, 35,000"}
 
 # A role's factors (libretrv_world::mobs::MobRole): what it adds to its prefab's health factor and what it multiplies its
 # stat 12 by.
