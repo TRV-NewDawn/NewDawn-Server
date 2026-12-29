@@ -139,6 +139,7 @@ mod progress;
 mod progression;
 mod pvp;
 mod quest_ledger;
+mod rampages;
 mod referrals;
 pub(crate) use pvp::{MatchSetup, OpenMatch, PvpRefusal};
 mod renames;
@@ -1487,6 +1488,8 @@ pub(crate) struct WorldHost {
     /// before it are not run (`calendar`).
     calendar_since: Option<i64>,
     invasion_service: Option<u64>,
+    /// The `rampage` service's id in the adventure worlds' entries.
+    rampage_service: Option<u64>,
     invasions_decided: HashSet<(WorldId, Option<i64>)>,
     /// The worlds no invasion comes to while a load test runs in them ([`WorldHost::hold_invasions`]).
     invasions_held: HashSet<WorldId>,
@@ -1890,6 +1893,7 @@ impl WorldHost {
             .map_err(|error| WorldError::InvalidConfig(error.to_string()))?;
         let calendar = Arc::clone(&adventure.calendar);
         let invasion_service = entry.service_holding(protocol::INVASION_COMPONENT);
+        let rampage_service = entry.rampage_service();
         let mut flat = FlatWorlds::new(&world_content.blocks)?;
         flat.hub.config.interest_radius = interest_radius;
         flat.adventure.config.interest_radius = interest_radius;
@@ -2126,6 +2130,7 @@ impl WorldHost {
             today: content::Today::default(),
             calendar_since: None,
             invasion_service,
+            rampage_service,
             invasions_decided: HashSet::new(),
             invasions_held: HashSet::new(),
             chaos_forge_event: false,
@@ -5603,6 +5608,7 @@ impl WorldHost {
         self.follow_listings(store, now);
         self.follow_calendar(now);
         self.invade(now);
+        self.rampage(now);
         self.new_star_days(now);
         self.new_bonus_days(now);
         self.follow_fixture_periods(now);

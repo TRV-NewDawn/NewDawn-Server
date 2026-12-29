@@ -510,11 +510,17 @@ fn one_f32() -> f32 {
 pub struct FixedMob {
     /// The prefabs it fits, `*` standing for any text.
     pub prefab: String,
-    /// The level its birth tells (0x56 f10).
-    pub level: u8,
+    /// The level its birth tells (0x56 f10); its zone's without it.
+    #[serde(default)]
+    pub level: Option<u8>,
     /// Its MaxHealth.
     pub health: f64,
+    /// What every hit on it takes, whatever it deals (its prefab's 0x02 f24); the formula's
+    /// without it.
+    #[serde(default)]
+    pub per_hit: Option<f64>,
     /// The stats its birth tells, by index.
+    #[serde(default)]
     pub stats: BTreeMap<usize, f32>,
     /// Its births' affixes.
     #[serde(default)]
@@ -787,7 +793,8 @@ impl MobTiers {
                 .chain(kinds.clone().flat_map(|kind| &kind.stats))
                 .all(|(&stat, &value)| stat < STAT_COUNT && value.is_finite());
             let healths = kinds.clone().filter_map(|kind| kind.health);
-            let fits = usize::from(row.level) < levels
+            let fits = row.level.is_none_or(|level| usize::from(level) < levels)
+                && row.per_hit.is_none_or(above)
                 && std::iter::once(row.health).chain(healths).all(above)
                 && stats
                 && affixes

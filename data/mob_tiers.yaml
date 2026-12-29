@@ -84,6 +84,10 @@ fixed:
         - {share: 0.043, stats: {8: 102, 12: 26.815}}                  # Seen 1 of the 23
     experience: 115      # 28 of 28 kills, plain and affixed alike; on no row of xp.kill
     source: "seen: the Radiant Ruins capture, 77 births of 51 giants alike in a level-4 world; their source unknown"
+  - prefab: npc/rampage/*
+    health: 4000         # 0x02 f22 of 6 births, the prefabs' rampage_balance_healthbuff
+    per_hit: 1           # every one of 24,000 hits took 1; the prefabs' 0x02 f24
+    source: "seen: 6 bosses of a Rampage in an Uber 3 world"
 
 
 # The boss modifications (crate::mobs::affixes).

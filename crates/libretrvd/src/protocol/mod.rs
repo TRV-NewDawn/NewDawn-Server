@@ -31,6 +31,7 @@ mod new_player;
 pub mod objectives;
 mod progression;
 mod quests;
+mod rampages;
 mod social;
 mod star_bar;
 mod stats;
@@ -205,6 +206,7 @@ pub use quests::{
     heart_spawn, invasion_change, kill_end, kill_shape, kill_spawn, master_quest_spawn,
     prism_lifetime, quest_change, quest_spawn, world_master_quest, world_quests_done,
 };
+pub(crate) use rampages::{RAMPAGE_SERVICE, rampage_entity, will_spawn_rampage};
 pub(crate) use social::{
     DENIED_LIGHT, DENIED_NOT_FOUND, DENIED_POWER_RANK, DENIED_RESTRICTED, FRIEND_ALREADY,
     FRIEND_IGNORED, FRIEND_NO_SUCH_PLAYER, FRIEND_PENDING, FRIEND_RELATIONSHIP_EXISTS, FRIEND_SELF,

@@ -492,5 +492,6 @@ mod colosseum;
 mod drowned_world;
 mod dungeon_traps;
 mod kills_and_experience;
+mod rampages;
 mod sky_realm;
 mod wakes_and_barricades;

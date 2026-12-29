@@ -149,6 +149,7 @@ pub mod pockets;
 pub mod progress;
 pub mod progression;
 pub mod provisional;
+pub mod rampages;
 mod registry;
 mod requirements;
 pub mod rested;

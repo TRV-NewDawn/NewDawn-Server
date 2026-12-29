@@ -1133,6 +1133,7 @@ impl WorldHost {
                         self.adventure_event(mate, &killed);
                     }
                 }
+                Act::RampageKilled => self.rampage_killed(store, session),
                 Act::GemStatsFull { stats, whole } => {
                     self.feed(session, Feed::GemStatsFull, stats.into(), |_| true);
                     if whole {

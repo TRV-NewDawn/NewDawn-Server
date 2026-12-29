@@ -122,6 +122,7 @@ fn challenge_fixture_of(more: &[(&str, &str)], goals: &[i64]) -> Fixture {
         &content.challenges,
         &claims,
         &|_| false,
+        &|name| content.data.find(name),
     );
     content.claims = claims;
     let content = Arc::new(content);
@@ -638,6 +639,58 @@ fn coin_game_pays_four_levels() {
         frame.iter().all(|message| message.type_id != line),
         "{frame:?}"
     );
+}
+
+/// A Rampage's run draws no bonus class. Each boss's death is one point at any zone level, its
+/// levels paid at the 1st and 2nd, and none counts once the run is over.
+#[test]
+fn rampage_pays_each_boss() {
+    use crate::world::content::{ChallengesData, Schedule};
+    use libretrv_content::tables::{ChallengeGoal, Challenges};
+    const KEY: &str = "rampage_luminopolis";
+    let mut f = challenge_fixture_of(&[(KEY, "biome/highlands01")], &[1, 1, 1]);
+    let content = Arc::clone(f.host.registry().content());
+    let mut kill = content.challenges.list[0].clone();
+    kill.key = KEY.to_owned();
+    kill.goal = ChallengeGoal::Kill {
+        tags: vec!["rampage".to_owned()],
+    };
+    let table = Challenges {
+        list: vec![kill],
+        ..content.challenges.clone()
+    };
+    let mob = |name: &str| content.data.find(name);
+    let data = ChallengesData::builtin();
+    let schedule = Schedule::new(data, &table, &content.claims, &|_| false, &mob);
+    assert_eq!(schedule.keys().collect::<Vec<_>>(), [KEY]);
+    assert_eq!(schedule.rampage(KEY).unwrap().bosses.len(), 3);
+    f.host.set_schedule(Arc::new(schedule));
+    let admin = Actor::Admin { uid: 1, pid: 1 };
+    let low = ZoneLevel::new(1).unwrap();
+    let world = f.host.create_tier_world(&mut f.store, admin, low, Some(42));
+    f.hub = world.unwrap().world.id;
+    let alice = f.account("Alice");
+    master(&mut f, alice, 10);
+    f.host
+        .registry
+        .set_wall_clock(Instant::now(), TUESDAY_14 + 60_000);
+    let (mut to_alice, _) = f.join(1, alice, 41);
+    f.host.think(&mut f.store, Instant::now());
+    drain(&mut to_alice);
+    f.host.rampage_killed(&mut f.store, SessionId(1));
+    let paid = |frames: &[Vec<RawMessage>]| -> Vec<String> {
+        frames.iter().flat_map(|frame| receipts(frame)).collect()
+    };
+    let frames = challenge_told(&mut to_alice);
+    assert_eq!(paid(&frames), ["challenge_daily", "challenge_level_1"]);
+    f.host.rampage_killed(&mut f.store, SessionId(1));
+    let frames = challenge_told(&mut to_alice);
+    assert_eq!(paid(&frames), ["challenge_level_2"]);
+    f.host
+        .registry
+        .set_wall_clock(Instant::now(), TUESDAY_14 + 1_300_000);
+    f.host.rampage_killed(&mut f.store, SessionId(1));
+    assert!(challenge_told(&mut to_alice).is_empty());
 }
 
 /// On a Friday each claim of the first tier is paid twice (2 + 10 Dragon Coins), three times for a

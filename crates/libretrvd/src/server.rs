@@ -1673,6 +1673,7 @@ impl ServerBuilder {
             &content.challenges,
             &content.claims,
             &plays,
+            &|name| content.data.find(name),
         ));
         let challenge_override: Arc<Mutex<crate::world::content::Override>> = Arc::default();
         let pvp_open: Arc<Mutex<Option<crate::world::host::OpenMatch>>> = Arc::default();

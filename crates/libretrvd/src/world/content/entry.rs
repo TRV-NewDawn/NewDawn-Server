@@ -2136,12 +2136,8 @@ impl HubEntry {
         self
     }
 
-    /// The entry with the service `name`, whose entity `entity` makes under the id it is given,
-    /// after its last service. The id is the first above its services' that none of its
-    /// entities holds. An adventure world's own services follow the hub's (aw's
-    /// `crystal_gear_generator` 45 after 44).
-    #[must_use]
-    pub fn with_own_service(mut self, name: &str, entity: impl FnOnce(u64) -> Vec<u8>) -> Self {
+    /// The first id above the services' that no entity of the entry holds.
+    fn free_service_id(&self) -> u64 {
         let spawns = self
             .spawn_burst
             .iter()
@@ -2155,6 +2151,24 @@ impl HubEntry {
         while held.contains(&id) {
             id += 1;
         }
+        id
+    }
+
+    /// The id the `rampage` service has in the adventure entries made of this one, whose first own
+    /// service it is; `None` where no id is free for it.
+    #[must_use]
+    pub fn rampage_service(&self) -> Option<u64> {
+        let id = (self.adventure(wire::WorldData::default(), &[])).free_service_id();
+        (id <= self.highest_entity_id).then_some(id)
+    }
+
+    /// The entry with the service `name`, whose entity `entity` makes under the id it is given,
+    /// after its last service. The id is the first above its services' that none of its
+    /// entities holds. An adventure world's own services follow the hub's (aw's
+    /// `crystal_gear_generator` 45 after 44).
+    #[must_use]
+    pub fn with_own_service(mut self, name: &str, entity: impl FnOnce(u64) -> Vec<u8>) -> Self {
+        let id = self.free_service_id();
         if id > self.highest_entity_id {
             error!(
                 service = name,

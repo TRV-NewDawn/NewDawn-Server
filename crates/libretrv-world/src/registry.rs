@@ -998,6 +998,8 @@ pub enum Act {
         /// The mob's tags.
         tags: Vec<String>,
     },
+    /// A Rampage's boss died within its reach ([`crate::rampages`]); each player there counts it.
+    RampageKilled,
     /// Loot pieces Magic Find tried were dealt to it (`Registry::drop_each`).
     PiecesDealt {
         /// How many.
@@ -4634,6 +4636,11 @@ impl Registry {
                     tags: death.tags.clone(),
                 };
                 kill_acts.push((killer, killed));
+            }
+            let rampage = crate::rampages::RAMPAGE_TAG;
+            if kills > 0 && death.tags.iter().any(|tag| tag == rampage) {
+                let shared = sharers.iter().map(|&sharer| (sharer, Act::RampageKilled));
+                kill_acts.extend(shared);
             }
             let row = (content.data.by_prefab(&death.prefab)).map(|kind| content.data.mob(kind));
             let paid = crate::kill_quests::pays(row, &death.tags);

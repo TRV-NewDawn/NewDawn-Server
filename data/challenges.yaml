@@ -16,6 +16,10 @@ gates: {3: 7, 4: 9}
 # The bonus classes each player draws a run, and what one of them multiplies (FUN_1406389d0, FUN_1400c1310).
 bonus_classes: 2
 bonus_factor: 3
+# The Rampages (libretrv_world::rampages): the zones a boss comes to, by tag, and the bosses in turn. Each death is a
+# point for every player near, no class counts more and no gate holds (seen). The Geodes' is not here: never seen on.
+rampages:
+  rampage_luminopolis: {zone: luminopolis, bosses: [rampage_kikaiju, rampage_cassandra, rampage_trojan]}
 # The rotation is every quest challenge of the table whose biome paths name a trvd biome, in the table's order
 # (the table's biome lists; all ten of the 103-457 install's, neon_quest with Neon City's own ground).
 off: []

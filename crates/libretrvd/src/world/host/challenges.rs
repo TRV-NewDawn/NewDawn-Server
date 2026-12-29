@@ -551,9 +551,10 @@ impl WorldHost {
 
     /// `session`'s player scores `points` in `run` in a world of zone level `tier` at `wall`, times
     /// [`Schedule::bonus_factor`] in one of its bonus classes (`FUN_1406369b0`). This counts when
-    /// it plays the run, its status is not done and its level counts at the tier (`FUN_140635940`),
+    /// it plays the run, its status is not done and its level counts at the tier (`FUN_140635940`;
+    /// a Rampage's at any: its third was reached in an Uber 3 world),
     /// as [`WorldHost::progress`] gains it.
-    fn score_challenge(
+    pub(super) fn score_challenge(
         &mut self,
         store: &mut Store,
         session: SessionId,
@@ -583,7 +584,9 @@ impl WorldHost {
         };
         let level = challenger.statuses[at].level;
         let open = usize::try_from(level - 1).is_ok_and(|index| index < challenge.levels.len());
-        if !open || !self.schedule.gate_ok(level, tier) {
+        let gated =
+            self.schedule.rampage(&run.key).is_none() && !self.schedule.gate_ok(level, tier);
+        if !open || gated {
             return;
         }
         let bonus = class.is_some_and(|class| challenger.bonus.contains(&class));

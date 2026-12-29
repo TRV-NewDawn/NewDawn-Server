@@ -4,7 +4,9 @@ use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use libretrv_content::tables::{ChallengeGoal, Challenges, Claims};
+use libretrv_world::data::MobId;
 use libretrv_world::dungeon_runs::ChestRole;
+use libretrv_world::rampages::Rampage;
 use libretrv_world::worlds::{Biome, ZoneLevel};
 use serde::Deserialize;
 use tracing::{info, warn};
@@ -36,10 +38,22 @@ pub struct ChallengesData {
     pub bonus_classes: usize,
     /// What a bonus class multiplies the points by.
     pub bonus_factor: i64,
+    /// The kill challenges that are Rampages (`libretrv_world::rampages`).
+    pub rampages: BTreeMap<String, RampageRow>,
     /// The keys taken out of the rotation.
     pub off: Vec<String>,
     /// The keys kept to worlds of these zone levels, from and to.
     pub tiers: BTreeMap<String, [u8; 2]>,
+}
+
+/// A Rampage of data/challenges.yaml.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct RampageRow {
+    /// The tag of the zones it comes to.
+    pub zone: String,
+    /// Its bosses in turn, roster names.
+    pub bosses: Vec<String>,
 }
 
 impl ChallengesData {
@@ -88,8 +102,18 @@ struct Rotating {
     biomes: Vec<Biome>,
     /// The zone levels of the worlds it runs in, from and to; `None` for every world.
     tiers: Option<[u8; 2]>,
-    /// Whether it is a coin game, played in its own world through the hub's portal.
-    minigame: bool,
+    kind: Kind,
+}
+
+/// How a challenge of the rotation is played.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Kind {
+    /// Dungeons cleared.
+    Dungeons,
+    /// A coin game, played in its own world through the hub's portal.
+    Game,
+    /// Bosses killed as they come.
+    Rampage(Rampage),
 }
 
 impl Rotating {
@@ -167,6 +191,7 @@ impl Schedule {
         challenges: &Challenges,
         claims: &Claims,
         plays: &dyn Fn(&str) -> bool,
+        mob: &dyn Fn(&str) -> Option<MobId>,
     ) -> Self {
         let off = |key: &str| data.off.iter().any(|off| off.eq_ignore_ascii_case(key));
         let tiers = |key: &str| {
@@ -197,13 +222,34 @@ impl Schedule {
                     let tiers = tiers(key);
                     let key = key.to_owned();
                     let biomes = Vec::new();
-                    let minigame = true;
+                    let kind = Kind::Game;
                     rotation.push(Rotating {
                         key,
                         biomes,
                         tiers,
-                        minigame,
+                        kind,
                     });
+                }
+                continue;
+            }
+            let row = (data.rampages.iter()).find(|(of, _)| of.eq_ignore_ascii_case(key));
+            if let (ChallengeGoal::Kill { .. }, Some((_, row))) = (&challenge.goal, row) {
+                let bosses: Option<Vec<MobId>> = row.bosses.iter().map(|name| mob(name)).collect();
+                let bosses = bosses.filter(|bosses| !bosses.is_empty());
+                match bosses {
+                    Some(bosses) if paid && !off(key) => rotation.push(Rotating {
+                        key: key.to_owned(),
+                        biomes: Vec::new(),
+                        tiers: tiers(key),
+                        kind: Kind::Rampage(Rampage {
+                            bosses,
+                            zone: row.zone.clone(),
+                        }),
+                    }),
+                    _ if off(key) => {
+                        warn!(%key, "a challenge taken off by data/challenges.yaml, left out");
+                    }
+                    _ => warn!(%key, "a rampage without its bosses or claims, left out"),
                 }
                 continue;
             }
@@ -226,20 +272,20 @@ impl Schedule {
             } else {
                 let tiers = tiers(key);
                 let key = key.to_owned();
-                let minigame = false;
+                let kind = Kind::Dungeons;
                 rotation.push(Rotating {
                     key,
                     biomes,
                     tiers,
-                    minigame,
+                    kind,
                 });
             }
         }
         info!(
             rotation = rotation.len(),
-            games = rotation.iter().filter(|r| r.minigame).count(),
+            games = rotation.iter().filter(|r| r.kind == Kind::Game).count(),
             other_kinds,
-            "the hourly challenges trvd runs (kill challenges and the games trvd lacks not run)"
+            "the hourly challenges trvd runs (the Geodes' rampage and the games trvd lacks not run)"
         );
         Self {
             data: data.clone(),
@@ -332,15 +378,15 @@ impl Schedule {
         let rotating = self
             .rotation
             .iter()
-            .find(|r| r.key.eq_ignore_ascii_case(key) && !r.minigame)?;
+            .find(|r| r.key.eq_ignore_ascii_case(key) && r.kind == Kind::Dungeons)?;
         Some(&rotating.biomes)
     }
 
-    /// The bonus classes each player draws a run of `key`: none for a coin game (0x250
-    /// f1 empty at its start, where a dungeon run's holds 2).
+    /// The bonus classes each player draws a run of `key`: none for a coin game or a
+    /// Rampage (0x250 f1 empty at its start, where a dungeon run's holds 2).
     #[must_use]
     pub fn bonus_classes(&self, key: &str) -> usize {
-        if self.is_minigame(key) {
+        if self.is_minigame(key) || self.rampage(key).is_some() {
             0
         } else {
             self.data.bonus_classes
@@ -350,7 +396,25 @@ impl Schedule {
     /// Whether the rotation's `key` is a coin game.
     #[must_use]
     pub fn is_minigame(&self, key: &str) -> bool {
-        (self.rotation.iter()).any(|r| r.minigame && r.key.eq_ignore_ascii_case(key))
+        (self.rotation.iter()).any(|r| r.kind == Kind::Game && r.key.eq_ignore_ascii_case(key))
+    }
+
+    /// The Rampage the rotation's `key` is, if it is one.
+    #[must_use]
+    pub fn rampage(&self, key: &str) -> Option<&Rampage> {
+        let rotating = (self.rotation.iter()).find(|r| r.key.eq_ignore_ascii_case(key))?;
+        match &rotating.kind {
+            Kind::Rampage(rampage) => Some(rampage),
+            _ => None,
+        }
+    }
+
+    /// The rotation's Rampages.
+    pub fn rampages(&self) -> impl Iterator<Item = &Rampage> {
+        (self.rotation.iter()).filter_map(|r| match &r.kind {
+            Kind::Rampage(rampage) => Some(rampage),
+            _ => None,
+        })
     }
 
     /// What a bonus class multiplies the points by.
@@ -433,7 +497,7 @@ mod tests {
             list: table,
             ..Challenges::default()
         };
-        Schedule::new(&data, &challenges, &claims(), &|_| false)
+        Schedule::new(&data, &challenges, &claims(), &|_| false, &|_| None)
     }
 
     /// 2025-11-24 (a Monday) at `hh:mm` UTC, Unix ms.
@@ -491,7 +555,13 @@ mod tests {
         let Some(install) = install() else { return };
         let challenges = Challenges::load(&install).expect("the table reads");
         let claims = Claims::load(&install).expect("the claims read");
-        let built = Schedule::new(ChallengesData::builtin(), &challenges, &claims, &|_| false);
+        let built = Schedule::new(
+            ChallengesData::builtin(),
+            &challenges,
+            &claims,
+            &|_| false,
+            &|_| None,
+        );
         let keys: Vec<_> = built.keys().collect();
         let want = [
             "highlands_quest",

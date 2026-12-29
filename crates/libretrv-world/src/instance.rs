@@ -737,6 +737,8 @@ pub struct Instance {
     world_health: Vec<EntityId>,
     /// Its invasion, if one is on ([`crate::invasions`]).
     pub(crate) invading: Option<crate::invasions::Invading>,
+    /// Its Rampage, while one runs or its bosses live ([`crate::rampages`]).
+    pub(crate) rampaging: Option<crate::rampages::Rampaging>,
     /// A hub's critters ([`crate::critters`]).
     pub(crate) critters: crate::critters::Critters,
     /// For a club's world, its club and building rights ([`crate::Registry::club_world`]).
@@ -1018,6 +1020,7 @@ impl Instance {
             told: 0,
             world_health: Vec::new(),
             invading: None,
+            rampaging: None,
             critters: crate::critters::Critters::default(),
             club: None,
             club_garden: crate::club_garden::ClubGarden::default(),

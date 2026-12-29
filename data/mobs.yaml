@@ -32,6 +32,10 @@ roster:
       walk_slow: 0.4                                           # Round or away from its target
       cast_ms: 850                                             # Each shot's slow
       cast_slow: 0.6
+  # The Rampages' bosses (challenges.yaml's rampages).
+  - {name: rampage_kikaiju, prefab: npc/rampage/prophet_kikaiju}       # Seen: two waves each, in this order
+  - {name: rampage_cassandra, prefab: npc/rampage/luna_cassandra}
+  - {name: rampage_trojan, prefab: npc/rampage/pinatagod_trojan}
   # The dungeons' bosses (biomes.yaml's bosses), prefabs. Each is an official boss of levels 0 to 13
   # unless its comment says otherwise.
   - {name: death_knight_boss, prefab: npc/biped_death_knight_boss, large_name_key: $biped_death_knight_boss2}  # Seen aw: undead lair and large dungeon boss; wiki its three-star name Champion of Doom, the key

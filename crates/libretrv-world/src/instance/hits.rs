@@ -183,7 +183,8 @@ const REGEN_MOST_SCALE: f32 = 0.005;
 pub(crate) struct Vitals {
     now: f64,
     pub(crate) max: f64,
-    /// What every hit takes, whatever it deals: a dungeon chest's; `None` for the formula's.
+    /// What every hit takes, whatever it deals: a dungeon chest's or a Rampage boss's; `None` for
+    /// the formula's.
     pub(crate) per_hit: Option<f64>,
 }
 
@@ -676,7 +677,8 @@ impl Sim {
         // A chest's tail comes before the formula. It takes its one loss whatever the hit deals,
         // and the formula's rolls give only the critical its number shows. The official chest
         // numbers all read 1, most of them critical. The roll is a guess.
-        if let Some(loss) = vitals.per_hit {
+        let brained = self.ents.brain.contains_key(&target);
+        if let Some(loss) = vitals.per_hit.filter(|_| !brained) {
             let roll = &mut || rolls.unit(&mut self.dice);
             let critical = damage_dealt(Some(&dealer.stats), damage, 0, roll).critical;
             landing.events = self.prop_hit(target, dealer, (loss, critical, damage.text), now);
@@ -761,6 +763,11 @@ impl Sim {
             self.ramped(root, target, amount, now)
         } else {
             amount
+        };
+        // A mob that takes the same from every hit (its prefab's 0x02 f24).
+        let amount = match vitals.per_hit {
+            Some(loss) if amount > 0 => loss as i64,
+            _ => amount,
         };
         let sessions = self.players.keys().copied().collect();
         let struck = Struck {

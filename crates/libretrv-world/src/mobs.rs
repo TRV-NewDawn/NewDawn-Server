@@ -541,6 +541,8 @@ pub struct MobSeed {
     /// A delve birth's own data ([`crate::delves::births`]): its form, Dark and spawn effects; its
     /// `told` holds the stats sent on top of its prefab's own.
     pub delve: Option<Box<crate::delves::births::DelveBirth>>,
+    /// What every hit on it takes ([`crate::data::FixedMob::per_hit`]).
+    pub per_hit: Option<f64>,
 }
 
 /// Returns a seed's stats without a tier, as [`MobSeed::new`] uses them (a player's walker's brain,
@@ -1465,6 +1467,7 @@ impl MobSeed {
             scale: 1.0,
             affix: None,
             delve: None,
+            per_hit: None,
         }
     }
 

@@ -703,6 +703,24 @@ pub(crate) fn adventure_entry(
         dungeon_map,
         invasion.as_deref().map(|body| (kind, body)),
     );
+    // The Rampage service goes first, under the id the host sends its warnings to
+    // (`HubEntry::rampage_service`).
+    let rampages = match shared.schedule.rampages().next() {
+        Some(rampage) if club.is_none() => tier
+            .filter(|tier| tier.realm == libretrv_world::worlds::Realm::Adventure)
+            .and_then(|tier| tier.recipe().ok())
+            .is_some_and(|recipe| {
+                let zones = &recipe.zones;
+                zones
+                    .iter()
+                    .any(|zone| zone.tags.contains(&rampage.zone.as_str()))
+            }),
+        _ => false,
+    };
+    if rampages {
+        let entity = crate::protocol::rampage_entity;
+        entry = entry.with_own_service(crate::protocol::RAMPAGE_SERVICE, entity);
+    }
     // The prime worlds' Crystal gear service (crate::protocol::crystal_gear_entity).
     let content = shared.world_content.get();
     let crystal = &content.data.loot().gear.crystal;

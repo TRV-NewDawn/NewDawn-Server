@@ -120,7 +120,11 @@ impl Instance {
     }
 
     /// Takes `invaders` out of the world, those alive.
-    fn dismiss(&mut self, invaders: Vec<(EntityId, Instant)>, now: Instant) -> Vec<Outgoing> {
+    pub(crate) fn dismiss(
+        &mut self,
+        invaders: Vec<(EntityId, Instant)>,
+        now: Instant,
+    ) -> Vec<Outgoing> {
         let (mut events, mut removed) = (Vec::new(), Vec::new());
         for (mob, _) in invaders {
             events.extend(self.sim.drop_ability_entities_of(mob));
