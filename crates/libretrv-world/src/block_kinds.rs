@@ -471,7 +471,15 @@ impl CellClass {
     /// The class of a cell of `kind`.
     #[must_use]
     pub fn of(kind: u16) -> Self {
-        match (collides(kind), stops_bullets(kind)) {
+        let class = CLASSES.get(usize::from(kind));
+        class.copied().unwrap_or(Self::Free)
+    }
+
+    /// The class of a cell of `kind`, by the lists.
+    const fn listed(kind: u16) -> Self {
+        let collides = lists(&COLLIDING, kind);
+        let bullets = lists(&BULLETS_ONLY, kind) || (collides && !lists(&PLAYERS_ONLY, kind));
+        match (collides, bullets) {
             (true, true) => Self::WalkSolid,
             (true, false) => Self::PlayersOnly,
             (false, true) => Self::BulletsOnly,
@@ -490,6 +498,30 @@ impl CellClass {
     pub fn walk_solid(self) -> bool {
         self == Self::WalkSolid
     }
+}
+
+/// The class of each kind the lists hold, all below 256 (a map column asks for its cells': tens of
+/// thousands).
+static CLASSES: [CellClass; 256] = {
+    let mut classes = [CellClass::Free; 256];
+    let mut kind = 0;
+    while kind < classes.len() {
+        classes[kind] = CellClass::listed(kind as u16);
+        kind += 1;
+    }
+    classes
+};
+
+/// Whether `kinds` holds `kind`, for a constant.
+const fn lists(kinds: &[u16], kind: u16) -> bool {
+    let mut at = 0;
+    while at < kinds.len() {
+        if kinds[at] == kind {
+            return true;
+        }
+        at += 1;
+    }
+    false
 }
 
 /// The variant of a cell's data word: its material value, wire data bits 0 to 23.
@@ -516,6 +548,18 @@ mod tests {
         }
         // A converter's air over dirt is supported above the world's floor only.
         assert!(supported(0, 1, 1) && !supported(0, 1, 0));
+    }
+
+    #[test]
+    fn classes_say_what_the_lists_do() {
+        for kind in 0..=300 {
+            let class = CellClass::of(kind);
+            let stops = (
+                class.collides(),
+                class.walk_solid() || class == CellClass::BulletsOnly,
+            );
+            assert_eq!(stops, (collides(kind), stops_bullets(kind)), "{kind}");
+        }
     }
 
     #[test]

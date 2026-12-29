@@ -319,8 +319,7 @@ impl ChunkStore {
         let mut palette = Palette::default();
         let mut indices: Vec<u16> = Vec::with_capacity(CHUNK_CELLS);
         let mut last = None;
-        for i in 0..CHUNK_CELLS {
-            let cell = cells.get(i).unwrap_or_default();
+        for cell in cells.iter() {
             // Runs of one cell are the most common.
             let id = match last {
                 Some((was, id)) if was == cell => id,
@@ -375,29 +374,20 @@ impl ChunkStore {
         }
     }
 
-    /// Its cells' classes ([`ChunkClasses`]), one for the chunk where its palette's cells share it.
+    /// Its cells' classes ([`ChunkClasses`]), one for the chunk where its cells share it.
     fn classes(&self) -> ChunkClasses {
         let class = |cell: Cell| CellClass::of(cell.kind);
-        let one = match self {
-            Self::Uniform(cell) => Some(class(*cell)),
-            Self::Paletted { palette, .. } => {
-                let first = palette.first().map_or(CellClass::Free, |&cell| class(cell));
-                palette
-                    .iter()
-                    .all(|&cell| class(cell) == first)
-                    .then_some(first)
-            }
-            Self::Plain(cells) => {
-                let first = class(cells.get(0).unwrap_or_default());
-                (0..CHUNK_CELLS)
-                    .all(|i| class(cells.get(i).unwrap_or_default()) == first)
-                    .then_some(first)
-            }
-        };
-        one.map_or_else(
-            || ChunkClasses::packed(|i| class(self.get(i))),
-            ChunkClasses::Uniform,
-        )
+        if let Self::Uniform(cell) = self {
+            return ChunkClasses::Uniform(class(*cell));
+        }
+        let mut classes = Vec::with_capacity(CHUNK_CELLS);
+        self.map_onto(&class, &mut classes);
+        let first = classes.first().copied().unwrap_or(CellClass::Free);
+        if classes.iter().all(|&class| class == first) {
+            ChunkClasses::Uniform(first)
+        } else {
+            ChunkClasses::packed(&classes)
+        }
     }
 
     fn unpack(&self) -> ChunkCells {
@@ -405,9 +395,11 @@ impl ChunkStore {
             Self::Uniform(cell) => ChunkCells::filled(*cell),
             Self::Plain(cells) => (**cells).clone(),
             Self::Paletted { .. } => {
+                let mut held = Vec::with_capacity(CHUNK_CELLS);
+                self.map_onto(&|cell| cell, &mut held);
                 let mut cells = ChunkCells::filled(Cell::default());
-                for i in 0..CHUNK_CELLS {
-                    cells.set(i, self.get(i));
+                for (i, cell) in held.into_iter().enumerate() {
+                    cells.set(i, cell);
                 }
                 cells
             }
@@ -425,7 +417,7 @@ impl ChunkStore {
 
     /// Each of its cells through `f`, in index order ([`ChunkCells::index`]), onto `out`: `f`
     /// called once a distinct cell where a palette holds them.
-    fn map_onto<T: Copy>(&self, f: &dyn Fn(Cell) -> T, out: &mut Vec<T>) {
+    fn map_onto<T: Copy>(&self, f: &impl Fn(Cell) -> T, out: &mut Vec<T>) {
         match self {
             Self::Uniform(cell) => out.extend(std::iter::repeat_n(f(*cell), CHUNK_CELLS)),
             Self::Paletted {
@@ -444,9 +436,7 @@ impl ChunkStore {
                     }
                 }
             }
-            Self::Plain(cells) => {
-                out.extend((0..CHUNK_CELLS).map(|i| f(cells.get(i).unwrap_or_default())));
-            }
+            Self::Plain(cells) => out.extend(cells.iter().map(f)),
         }
     }
 
@@ -540,11 +530,12 @@ enum ChunkClasses {
 }
 
 impl ChunkClasses {
-    /// The classes `class` gives each cell index.
-    fn packed(class: impl Fn(usize) -> CellClass) -> Self {
+    /// The classes of the chunk's cells, by index.
+    fn packed(classes: &[CellClass]) -> Self {
         let mut words = Box::new([0u64; CHUNK_CELLS / 32]);
-        for i in 0..CHUNK_CELLS {
-            words[i / 32] |= (class(i) as u64) << (i % 32 * 2);
+        for (word, classes) in words.iter_mut().zip(classes.chunks(32)) {
+            let bits = classes.iter().enumerate();
+            *word = bits.fold(0, |word, (i, &class)| word | (class as u64) << (i * 2));
         }
         Self::Packed(words)
     }

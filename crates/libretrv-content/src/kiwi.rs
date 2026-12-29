@@ -381,6 +381,16 @@ impl ChunkCells {
         })
     }
 
+    /// The cells, by array index.
+    pub fn iter(&self) -> impl Iterator<Item = Cell> + '_ {
+        let cells = self
+            .kind
+            .iter()
+            .zip(self.data.iter())
+            .zip(self.light.iter());
+        cells.map(|((&kind, &data), &light)| Cell { kind, data, light })
+    }
+
     /// Sets the cell at an array index; `false` if the index is out of range.
     pub fn set(&mut self, index: usize, cell: Cell) -> bool {
         match (
