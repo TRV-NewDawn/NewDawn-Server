@@ -209,6 +209,8 @@ fn head(shared: &Shared, theme: &str, picked: bool) -> String {
         let site = escape(site.trim_end_matches('/'));
         format!(
             "<meta property=\"og:image\" content=\"{site}/share.png\">\
+<meta property=\"og:image:width\" content=\"960\"><meta property=\"og:image:height\" content=\"540\">\
+<meta property=\"og:image:alt\" content=\"{name}\">\
 <meta name=\"twitter:card\" content=\"summary_large_image\">"
         )
     });
