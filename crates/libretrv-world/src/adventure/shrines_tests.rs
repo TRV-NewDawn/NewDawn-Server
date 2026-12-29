@@ -164,7 +164,18 @@ fn uber_12_pads_float() {
             assert_eq!(shrine.pad, name);
             let [x, y, z] = shrine.dungeon.origin;
             assert_eq!(y, sea + 1, "{:?}", shrine.hex);
-            assert!(g.solid(x, y + 8, z) && !g.solid(x, sea, z), "{seed}");
+            // Water under the deck and round it.
+            let column = g.column(crate::columns::column_origin(x, z)).unwrap();
+            let [lx, lz] = [x, z].map(|v| v.rem_euclid(16) as usize);
+            let kind = |y: i32| column.cell(lx, y as usize, lz).map(|cell| cell.kind);
+            assert_eq!(kind(y + 8), Some(51), "{seed}: {:?}", shrine.hex);
+            // The arrival's stands on its column, an islet's or not.
+            let dry = g.solid(x, sea, z);
+            assert!(
+                !dry || shrine.hex == g.spawn_hex,
+                "{seed}: {:?}",
+                shrine.hex
+            );
         }
         let [x, z] = g.spawn_column();
         assert_eq!(g.plateau(), sea);
