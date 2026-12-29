@@ -39,6 +39,7 @@ thiserror.workspace = true
 serde_json.workspace = true
 # WORLD_PLAYER_FULL_DATA carries its entity deflated at level 1 (protocol::zlib_unfinished).
 flate2.workspace = true
+tar.workspace = true
 time.workspace = true
 jiff.workspace = true
 ipnet.workspace = true

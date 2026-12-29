@@ -61,7 +61,7 @@ Without a pack, copy the install and trim the copy. `deploy/potato/trim-install.
 it, taking 1.6 GB down to 0.9 GB. The script refuses an install that Steam or Glyph manages.
 
 The dungeon archive (`world.dungeon_archive`, `world.dungeons`) is a separate folder of about 50 MB. Copy it as it is;
-trvd builds the hub and the Shadow Tower from it.
+trvd builds the hub and the Shadow Tower from it. With `assets` set, trvd downloads it instead.
 
 ## 3. The potato
 

@@ -607,7 +607,7 @@ pub fn load_hub_entry(
         start.cornerstone = match config.world.starter_cornerstone.as_deref() {
             Some(path) => Some(starter_cornerstone(path, content)?),
             None if config.world.content == ContentSource::Placeholder => None,
-            None => Some(starter_build("built in", STARTER_CORNERSTONE, content)?),
+            None => starter_hut(config, content)?,
         };
         entry.with_new_start(start, &content.items)
     } else {
@@ -621,9 +621,20 @@ pub fn load_hub_entry(
     Ok(Arc::new(entry))
 }
 
-/// The game's own starter cornerstone, a hut with a crafting bench and a flask refiller, as the
-/// official server builds it (a capture's claim of a slot never built in).
-const STARTER_CORNERSTONE: &str = include_str!("../../../data/starter_cornerstone.jsonl");
+/// The game's own starter cornerstone, a hut with a crafting bench and a flask refiller: the one
+/// of `assets`, `None` without it.
+fn starter_hut(config: &Config, content: &WorldContent) -> Result<Option<LotBuild>, StartupError> {
+    let assets = config.assets.as_ref();
+    let hut = assets.map(|assets| {
+        let folder = assets.dir.join(crate::assets::STARTER_HUT);
+        folder.join(crate::assets::STARTER_HUT_FILE)
+    });
+    let Some(hut) = hut.filter(|hut| hut.is_file()) else {
+        warn!("no starter hut (assets): a cornerstone nobody built in stays empty");
+        return Ok(None);
+    };
+    starter_cornerstone(&hut, content).map(Some)
+}
 
 /// The largest cornerstone file [`starter_cornerstone`] reads: the starter hut's is about 30 KB.
 const MAX_CORNERSTONE_FILE: u64 = 4 << 20;
@@ -1523,6 +1534,9 @@ pub fn raise_open_files() -> std::io::Result<Option<u64>> {
 /// Steps 1 to 8 of the module docs. On the placeholder content the players are left unbuilt
 /// ([`Prepared::hub_entry`]), for a dry run.
 pub fn prepare(config: &Config) -> Result<Prepared, StartupError> {
+    if let Some(assets) = &config.assets {
+        crate::assets::serve_from(assets);
+    }
     let fingerprint = fingerprint(config)?;
     info!(
         build = %fingerprint.manifest_version,

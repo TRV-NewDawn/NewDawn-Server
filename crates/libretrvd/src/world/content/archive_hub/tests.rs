@@ -138,10 +138,11 @@ fn the_built_entry_serves_as_a_captured_one() {
     assert_eq!((services.len(), &services), (28, &rows));
     assert_eq!(entry.respawn_point(), Some([63.0, -1.0, 64.0]));
     assert!(entry.permission().is_some());
-    assert!(!entry.item_limits().is_empty());
+    let sent = crate::assets::hub_file("item_limits.body").is_some();
+    assert_eq!(!entry.item_limits().is_empty(), sent);
     let titles = entry.service_component(0x80C).unwrap();
     let titles = libretrv_content::tables::TitleBook::read(&titles);
-    assert_eq!(titles.len(), 653);
+    assert_eq!(titles.len(), if sent { 653 } else { 0 });
     assert_eq!(entry.spawn_burst().count(), 0);
 
     let at = EntryContext::new(5, "hub", WorldKind::Hub, 7, 9, 1_234, [63, 85, 64]);

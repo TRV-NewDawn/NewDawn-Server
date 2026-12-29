@@ -150,7 +150,7 @@ zones:
 # Its world services, in the order the entry sends them. Each entity holds its own 0x0 (f2 2; f0
 # the scenario's service path for a row of `path`, the install file's stem for a component made
 # from one, else empty), then its components. A component's body is the schema's defaults (no
-# field set) unless `body` names trvd's builder, an install file or a body of data/hub_recorded. A row of `off` names what is
+# field set) unless `body` names trvd's builder, an install file or a body of the hub's pack of assets. A row of `off` names what is
 # off while its body holds nothing.
 services:
   - {id: 9, name: towerleaderboard, components: [{wire: 0x32}]}

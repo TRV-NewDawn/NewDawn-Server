@@ -82,12 +82,17 @@ impl Captcha {
 
 /// What asks other servers over the web, with the roots browsers have.
 pub(crate) fn web_agent() -> ureq::Agent {
+    web_agent_within(TIMEOUT)
+}
+
+/// [`web_agent`] with `timeout` for a whole answer.
+pub(crate) fn web_agent_within(timeout: Duration) -> ureq::Agent {
     let tls = TlsConfig::builder()
         .root_certs(RootCerts::WebPki)
         .unversioned_rustls_crypto_provider(Arc::new(rustls::crypto::aws_lc_rs::default_provider()))
         .build();
     ureq::Agent::config_builder()
-        .timeout_global(Some(TIMEOUT))
+        .timeout_global(Some(timeout))
         .http_status_as_error(false)
         .tls_config(tls)
         .build()

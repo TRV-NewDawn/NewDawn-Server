@@ -36,6 +36,9 @@ pub enum Command {
         #[arg(long, value_name = "DIR")]
         out: PathBuf,
     },
+    /// Download the newest version of every pack of assets; the server takes them at its next
+    /// start.
+    UpdateAssets,
     /// trvd's own accounts (auth.mode libre).
     #[command(subcommand)]
     Auth(AuthCommand),

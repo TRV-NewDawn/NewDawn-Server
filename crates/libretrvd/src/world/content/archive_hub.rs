@@ -238,11 +238,11 @@ pub enum BodyRow {
     Respawn { rule: i64, at: [f32; 3] },
     /// The component of the install's prefab file.
     Install(String),
-    /// As the official hub sent it (data/hub_recorded).
+    /// As the official hub sent it ([`crate::assets`]); the defaults without it.
     Recorded(Recorded),
 }
 
-/// A service body of data/hub_recorded.
+/// A service body of the hub's pack of assets.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Recorded {
@@ -252,16 +252,12 @@ pub enum Recorded {
 }
 
 impl Recorded {
-    fn body(self) -> &'static [u8] {
-        match self {
-            Self::ItemLimits => {
-                include_bytes!("../../../../../data/hub_recorded/item_limits.body")
-            }
-            Self::ScheduledEvents => {
-                include_bytes!("../../../../../data/hub_recorded/scheduled_events.body")
-            }
-            Self::Titles => include_bytes!("../../../../../data/hub_recorded/titles.body"),
-        }
+    fn body(self) -> Option<Vec<u8>> {
+        crate::assets::hub_file(match self {
+            Self::ItemLimits => "item_limits.body",
+            Self::ScheduledEvents => "scheduled_events.body",
+            Self::Titles => "titles.body",
+        })
     }
 }
 
@@ -514,7 +510,9 @@ impl ComponentRow {
                     .expect("the rule's fields");
                 body.encode()
             }
-            BodyRow::Recorded(recorded) => recorded.body().to_vec(),
+            BodyRow::Recorded(recorded) => {
+                recorded.body().unwrap_or_else(|| default_body(self.wire))
+            }
             BodyRow::Install(file) => {
                 let data = install?.read(file).ok()?;
                 let binfab::Binfab::Entity { components, .. } = binfab::parse(&data) else {

@@ -65,6 +65,8 @@ hand as a hardened systemd service instead.
 - `access.allowed_cidrs`: the networks players come from
 - `world.dungeon_archive`, which trvd builds the hub from, or `world.entry_content`, a captured hub entry
 - `world.dungeons`: the archive's `dungeon` folder, for the Shadow Tower
+- or, in place of those two, `assets`: trvd downloads the dungeons, the hub's merchants and the starter hut itself,
+  with a key from whoever runs the source
 
 Check a configuration without starting the server:
 

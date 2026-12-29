@@ -114,7 +114,7 @@ world:
   # tutorial: false
   # A cornerstone file a new account's slot 0 holds from its start, so that its first claim
   # raises it: a trv-cornerstone/1 file, the format the admin cornerstone import reads. Absent,
-  # slot 0 starts empty.
+  # it holds the starter hut of `assets`; without that it starts empty.
   # starter_cornerstone: /var/lib/trvd/starter-hut.cornerstone.jsonl
   # The base stats every player gets (its stats component's base array), a trv-base-stats/1
   # file. Without it trvd uses its own built-in base stats.
@@ -577,3 +577,13 @@ site:
   # asks for none of them.
   # languages: [en, de, es, fr, ja, ko, pt-PT, ru, th, zh-CN]
   # language: en
+
+# The game's dungeons, the hub's merchants and the starter hut, as packs in a folder of trvd's own.
+# At each start trvd downloads what is missing there from url, with the key the source's owner gave
+# this server. A whole pack stays as it is until `trvd update-assets` brings the newest; restart trvd
+# after it. With it, world.dungeon_archive and world.dungeons are the folder's own unless set. Without
+# url nothing is downloaded, and the folder can be filled by hand.
+# assets:
+#   dir: /var/lib/trvd/assets
+#   url: https://example.org/v1/server-assets
+#   key_file: /etc/trvd/assets_key

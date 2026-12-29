@@ -366,13 +366,16 @@ pub(super) fn shows_placed(
     stores.catalogs(prefab) != Some(0) || placed(prefab).is_some() || hub.get(prefab).is_some()
 }
 
-/// The hub's stores as the official hub's spawns carried them (data/hub_recorded/README.md).
-const RECORDED: &[u8] = include_bytes!("../../../../../data/hub_recorded/stores.pack");
-
-/// The catalogs of [`RECORDED`], by prefab.
+/// The hub's stores as the official hub's spawns carried them, by prefab: `stores.pack` of the
+/// hub's pack of assets ([`crate::assets`]), none without it.
 fn recorded() -> &'static BTreeMap<String, Vec<Val>> {
-    static STORES: LazyLock<BTreeMap<String, Vec<Val>>> =
-        LazyLock::new(|| unpack(RECORDED).expect("data/hub_recorded/stores.pack"));
+    static STORES: LazyLock<BTreeMap<String, Vec<Val>>> = LazyLock::new(|| {
+        let stores = crate::assets::hub_file("stores.pack").and_then(|pack| unpack(&pack));
+        if stores.is_none() {
+            tracing::warn!("no hub stores (assets): the hub's merchants sell what trvd knows");
+        }
+        stores.unwrap_or_default()
+    });
     &STORES
 }
 
@@ -1755,6 +1758,10 @@ mod tests {
     /// sells, its store products at the books' prices.
     #[test]
     fn recorded_stores_sell_at_the_books_prices() {
+        if crate::assets::hub_file("stores.pack").is_none() {
+            eprintln!("TRV_ASSETS names no hub pack: skipped");
+            return;
+        }
         let store: serde_norway::Value =
             serde_norway::from_str(include_str!("../../../../../data/store.yaml")).unwrap();
         let products = store["products"].as_sequence().unwrap();
@@ -1790,9 +1797,7 @@ mod tests {
     /// A pack cut short is refused, not read in part.
     #[test]
     fn a_broken_pack_is_refused() {
-        assert_eq!(unpack(RECORDED).map(|stores| stores.len()), Some(43));
-        assert!(unpack(&RECORDED[..RECORDED.len() - 1]).is_none());
-        assert!(unpack(&RECORDED[..1]).is_none());
+        assert!(unpack(&[1]).is_none());
         assert!(unpack(&[]).is_some_and(|stores| stores.is_empty()));
     }
 

@@ -25,6 +25,7 @@ fn main() -> ExitCode {
         Some(Command::ContentPack { out }) => {
             libretrvd::content_pack::write_content_pack(&cli.config, out, &mut stdout)
         }
+        Some(Command::UpdateAssets) => return update_assets(&cli.config),
         Some(Command::Auth(command)) => {
             let config = match Config::load(&cli.config) {
                 Ok(config) => config,
@@ -46,6 +47,27 @@ fn main() -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::from(EXIT_FAILURE)
+    }
+}
+
+fn update_assets(path: &std::path::Path) -> ExitCode {
+    let config = match Config::load(path) {
+        Ok(config) => config,
+        Err(error) => {
+            eprintln!("trvd: {error}");
+            return ExitCode::from(EXIT_CONFIG);
+        }
+    };
+    let Some(assets) = &config.assets else {
+        eprintln!("trvd: the configuration has no assets section");
+        return ExitCode::from(EXIT_CONFIG);
+    };
+    match libretrvd::assets::update(assets, &mut std::io::stdout()) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("trvd: {error}");
+            ExitCode::from(EXIT_FAILURE)
+        }
     }
 }
 
@@ -84,6 +106,9 @@ fn run(cli: &Cli) -> ExitCode {
     // Extend the start timeout until every listener is bound: a cold start on a small machine is
     // slow.
     let grace = StartGrace::start(Arc::clone(&notifier));
+    if let Some(assets) = &config.assets {
+        libretrvd::assets::fetch_missing(assets);
+    }
     // Load the hub entry that trvd builds players into. The placeholder content builds no
     // players, so it is refused here.
     let loaded = startup::prepare(&config)

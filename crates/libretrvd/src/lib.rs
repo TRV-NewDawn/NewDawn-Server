@@ -2,6 +2,7 @@
 //! the admin endpoint.
 
 pub(crate) mod admin;
+pub mod assets;
 pub(crate) mod auth;
 pub(crate) mod broadcasts;
 pub(crate) mod captcha;

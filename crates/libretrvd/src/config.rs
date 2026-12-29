@@ -85,6 +85,23 @@ pub struct Config {
     /// What the web site's front page shows.
     #[serde(default)]
     pub site: SiteConfig,
+    /// Where the packs of game content are kept and downloaded from.
+    #[serde(default)]
+    pub assets: Option<AssetsConfig>,
+}
+
+/// `assets`: the dungeons, the hub's merchants and the starter hut, as packs ([`crate::assets`]).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct AssetsConfig {
+    /// The folder they are kept in, which trvd writes.
+    pub dir: PathBuf,
+    /// Where a missing one is downloaded from at a start; nowhere without it.
+    #[serde(default)]
+    pub url: Option<String>,
+    /// The file with this server's key to that source alone.
+    #[serde(default)]
+    pub key_file: Option<PathBuf>,
 }
 
 /// `discord`: the app of Discord's that asks players who they are there.
@@ -545,7 +562,7 @@ pub struct WorldConfig {
     #[serde(default)]
     pub tutorial: bool,
     /// A cornerstone file (`trv-cornerstone/1`) for every slot nobody has built in, and for a
-    /// cleared one. Without it, the game's own starter hut (data/starter_cornerstone.jsonl).
+    /// cleared one. Without it, the starter hut of `assets`, or none.
     #[serde(default)]
     pub starter_cornerstone: Option<PathBuf>,
     /// The base stats every player gets (0x0E field 0): a `trv-base-stats/1` file; without
@@ -1402,10 +1419,19 @@ impl Config {
         let origin = origin.as_ref();
         // A removed key is an unknown field to serde, which names only the first one it meets and
         // offers no reason: name them all, with what replaced them.
-        let config: Self = serde_norway::from_str(text).map_err(|error| ConfigError::Parse {
-            path: origin.to_owned(),
-            message: removed_keys(text).unwrap_or_else(|| error.to_string()),
-        })?;
+        let mut config: Self =
+            serde_norway::from_str(text).map_err(|error| ConfigError::Parse {
+                path: origin.to_owned(),
+                message: removed_keys(text).unwrap_or_else(|| error.to_string()),
+            })?;
+        if let Some(assets) = &config.assets {
+            let archive = assets.dir.join(crate::assets::DUNGEONS);
+            let world = &mut config.world;
+            world
+                .dungeons
+                .get_or_insert_with(|| archive.join("dungeon"));
+            world.dungeon_archive.get_or_insert(archive);
+        }
         let issues = config.issues();
         if issues.is_empty() {
             Ok(config)
@@ -1434,6 +1460,7 @@ impl Config {
         self.check_store(&mut issues);
         self.check_network(&mut issues);
         self.check_auth(&mut issues);
+        self.check_assets(&mut issues);
         if !self.site.offers(self.site.language) {
             issues.push("site.language", "must be one of site.languages");
         }
@@ -1442,6 +1469,23 @@ impl Config {
             issues.push("site.languages", "must name each language once");
         }
         issues.0
+    }
+
+    fn check_assets(&self, issues: &mut Issues) {
+        let Some(assets) = &self.assets else {
+            return;
+        };
+        if assets.dir.as_os_str().is_empty() {
+            issues.push("assets.dir", "must name a folder trvd may write");
+        }
+        // The key goes with every request.
+        if assets
+            .url
+            .as_ref()
+            .is_some_and(|url| !url.starts_with("https://"))
+        {
+            issues.push("assets.url", "must begin with https://");
+        }
     }
 
     fn check_auth(&self, issues: &mut Issues) {
@@ -2772,6 +2816,11 @@ admin:
     #[test]
     fn dungeons_name_a_folder() {
         assert_eq!(parse(MINIMAL).unwrap().world.dungeons, None);
+        let text = format!("{MINIMAL}\nassets:\n  dir: /a\n  url: https://zq.example/x\n");
+        let world = parse(&text).unwrap().world;
+        assert_eq!(world.dungeons, Some(PathBuf::from("/a/dungeons/dungeon")));
+        assert_eq!(world.dungeon_archive, Some(PathBuf::from("/a/dungeons")));
+        assert!(parse(&text.replace("https", "http")).is_err());
         let text = MINIMAL.replace("world:\n", "world:\n  dungeons: /srv/trv/dungeons\n");
         assert_eq!(
             parse(&text).unwrap().world.dungeons,
