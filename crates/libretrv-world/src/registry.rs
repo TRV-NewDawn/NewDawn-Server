@@ -6406,8 +6406,9 @@ impl Registry {
     }
 
     /// Clears the player's cornerstone slot `slot` (trvd: `ClearCornerstone`): a new revision of
-    /// the start's build, empty without one (the older ones stay), the slot's name back to the client's default, and a failed
-    /// save of it dropped.
+    /// the start's build, empty without one (the older ones stay), the slot's name back to the
+    /// client's default, and a failed save of it dropped. A slot is cleared once in tuning.yaml's
+    /// `cornerstones.clear_cooldown_s`.
     pub fn clear_cornerstone_slot(
         &mut self,
         store: &mut Store,
@@ -6418,6 +6419,17 @@ impl Registry {
         let (world, owner) = self.account_in(session)?;
         if usize::from(slot) >= self.slots_known(session) {
             return Err(CornerstoneRejection::NoSlot(slot).into());
+        }
+        let wall = self.wall_ms(now);
+        let mut times = cornerstone::cleared(store, owner)?;
+        if let Some(last) = times.insert(slot, wall) {
+            let cooldown = self.content.data.tuning().cornerstones.clear_cooldown_s * 1000;
+            let since = wall - last;
+            // A time ahead of the clock, which was set back since, holds nothing up.
+            if (0..cooldown).contains(&since) {
+                let wait_ms = cooldown - since;
+                return Err(CornerstoneRejection::ClearedLately { slot, wait_ms }.into());
+            }
         }
         let (unbuilt, fixtures) = self.unbuilt_saving()?;
         let blocks = &self.content.blocks;
@@ -6444,7 +6456,12 @@ impl Registry {
                 // A failed save of it would bring the old build back.
                 self.pending_saves.remove(&(owner, slot));
                 info!(account = %owner, slot, revision, "cornerstone slot cleared");
-                store.cornerstones().set_name(owner, slot, None).err()
+                let times = serde_json::json!(times);
+                let named = store.cornerstones().set_name(owner, slot, None);
+                let noted = store
+                    .profile()
+                    .set_extras(owner, &[(cornerstone::CLEARED_KEY, &times)]);
+                named.and(noted).err()
             }
             Err(error) if !stands => return Err(error.into()),
             Err(error) => Some(error),

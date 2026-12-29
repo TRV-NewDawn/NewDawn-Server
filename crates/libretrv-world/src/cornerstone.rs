@@ -63,6 +63,22 @@ pub const LIT_CHUNKS: u32 = (COLUMN_HEIGHT / COLUMN_EDGE) as u32;
 /// The key of a player's cornerstone settings in its profile's `extra` (trvd's structure).
 pub const SETTINGS_KEY: &str = "cornerstone";
 
+/// The key of when a player last cleared each of its slots, Unix milliseconds by slot, in its
+/// profile's `extra` (trvd's structure).
+pub(crate) const CLEARED_KEY: &str = "cornerstone_cleared";
+
+/// When `account` last cleared each of its slots; none where nothing is stored or it is
+/// unreadable.
+pub(crate) fn cleared(
+    store: &mut Store,
+    account: AccountId,
+) -> Result<BTreeMap<u8, i64>, StoreError> {
+    let stored = store.profile().extra(account, CLEARED_KEY)?;
+    Ok(stored
+        .and_then(|stored| BTreeMap::deserialize(stored).ok())
+        .unwrap_or_default())
+}
+
 /// A player's cornerstone settings, kept in its profile's `extra` under [`SETTINGS_KEY`].
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]

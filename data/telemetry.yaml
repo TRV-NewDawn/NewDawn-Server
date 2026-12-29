@@ -347,6 +347,7 @@ refusals:
   error::WorldError::Cornerstone: ownership
   error::WorldError::ClassNotOwned: ownership
   plots::SlotRefusal: misuse
+  plots::SlotRefusal::ClearedLately: cooldown
   # A server command (crate::slash): an unknown name, an admin's command of a player, a real-money one,
   # a respawn in a run or a coin game.
   slash::SlashRefusal: misuse

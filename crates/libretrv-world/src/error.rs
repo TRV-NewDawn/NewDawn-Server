@@ -99,6 +99,14 @@ pub enum CornerstoneRejection {
     /// A player has no such cornerstone slot (crate::SLOTS).
     #[error("no cornerstone slot {0}")]
     NoSlot(u8),
+    /// The slot was cleared less than tuning.yaml's `cornerstones.clear_cooldown_s` ago.
+    #[error("slot {slot} was cleared lately; it can be cleared again in {wait_ms} ms")]
+    ClearedLately {
+        /// The slot.
+        slot: u8,
+        /// How long until it can be cleared again.
+        wait_ms: i64,
+    },
     /// The cornerstone of this slot stands in a world.
     #[error("the cornerstone of slot {0} stands in a world; pick it up first")]
     Standing(u8),

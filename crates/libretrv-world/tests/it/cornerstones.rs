@@ -562,6 +562,40 @@ fn fifth_slot_for_who_knows_it() {
     assert_eq!(chosen(&mut t).slot, 2);
 }
 
+/// A slot is cleared once a day, each for itself; a refused clear leaves the build standing.
+#[test]
+fn a_slot_is_cleared_once_a_day() {
+    const HOUR: u64 = 3600;
+    let mut t = Harness::plotted();
+    let alice = t.account("Alice");
+    t.join(1, alice);
+    let now = Instant::now();
+    t.registry.set_wall_clock(now, 1_798_500_000_000);
+    let clear = |t: &mut Harness, slot, hours| {
+        let at = now + Duration::from_secs(hours * HOUR);
+        t.registry
+            .clear_cornerstone_slot(&mut t.store, SessionId(1), slot, at)
+    };
+    clear(&mut t, 0, 0).unwrap();
+    let pos = BlockPos::new(61, SURFACE + 1, 61);
+    save_build(&mut t, 1, EAST, &[(pos, GLASS)]);
+    t.place(1, EAST).unwrap();
+    assert_eq!(
+        rejection(clear(&mut t, 0, 23)),
+        CornerstoneRejection::ClearedLately {
+            slot: 0,
+            wait_ms: 3_600_000
+        }
+    );
+    assert_eq!(t.hub().block_at(pos), GLASS);
+    clear(&mut t, 1, 23).unwrap();
+    clear(&mut t, 0, 24).unwrap();
+    assert_eq!(t.hub().block_at(pos), Block::Air);
+    // The clock was set back since.
+    t.registry.set_wall_clock(now, 1_798_400_000_000);
+    clear(&mut t, 0, 0).unwrap();
+}
+
 #[test]
 fn later_protection_stops_owner() {
     let mut t = Harness::plotted();

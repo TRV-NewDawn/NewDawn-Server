@@ -1276,6 +1276,7 @@ pub struct Cornerstones {
     #[serde(rename = "switch_every_ms", deserialize_with = "millis")]
     pub switch_every: Duration,
     pub pocket_objects: usize,
+    pub clear_cooldown_s: i64,
 }
 
 /// Gardening on a cornerstone (tuning.yaml's `gardening`, [`crate::garden`]).

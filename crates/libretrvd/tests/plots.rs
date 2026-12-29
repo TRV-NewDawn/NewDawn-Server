@@ -955,6 +955,20 @@ async fn slot_switch_replaces_lot() {
     let default = Val::Str(protocol::DEFAULT_SLOT_NAME.to_owned());
     assert_eq!(storage.get(0, 5), Some(&default));
 
+    // Once a day: the second is told how long it has to wait, and changes nothing.
+    builder
+        .world
+        .send(&event("ClearCornerstone", &[Param::Int(0)]))
+        .await;
+    let line = loop {
+        let message = builder.world.expect(wire::ChatMessage::TYPE_ID).await;
+        let line = wire::ChatMessage::from_raw(&message).unwrap();
+        if line.text.expose().contains("clear this cornerstone") {
+            break line.text.expose().clone();
+        }
+    };
+    assert_eq!(line, "You can clear this cornerstone again in 24 h 0 min.");
+
     // The next entry: slot 1 named and selected, and damageable.
     drop(builder);
     harness.wait_for_sessions(0).await;

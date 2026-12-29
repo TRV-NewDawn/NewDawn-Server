@@ -6,8 +6,8 @@ use std::time::Instant;
 use libretrv_codec::RawMessage;
 use libretrv_store::{AccountId, SLOT_NAME_MAX, Store, WorldKind};
 use libretrv_world::{
-    BlockPos, CLIENT_SLOTS, CornerstoneSettings, EntityId, PlotSpec, PlotState, PlotView, SLOTS,
-    SessionId, WorldEvent,
+    BlockPos, CLIENT_SLOTS, CornerstoneRejection, CornerstoneSettings, EntityId, PlotSpec,
+    PlotState, PlotView, SLOTS, SessionId, WorldError, WorldEvent,
 };
 use tracing::{debug, error, info, warn};
 
@@ -24,6 +24,8 @@ pub(crate) enum SlotRefusal {
     BadName,
     /// A clear of no slot.
     NoSlot,
+    /// A clear of a slot cleared less than a day ago.
+    ClearedLately,
 }
 
 /// `plot` as an event leaves it: in `state`, the cornerstone of `owner` on it.
@@ -161,6 +163,16 @@ impl WorldHost {
                     .clear_cornerstone_slot(store, session, slot, now)
                 {
                     Ok(events) => self.route_joined(events),
+                    Err(WorldError::Cornerstone(CornerstoneRejection::ClearedLately {
+                        wait_ms,
+                        ..
+                    })) => {
+                        debug!(%session, slot, wait_ms, "a clear within the cooldown refused");
+                        self.count_refused(&SlotRefusal::ClearedLately);
+                        let line = protocol::world_line(&cleared_lately_line(wait_ms));
+                        self.deliver_frame(session, vec![line], Delivery::Reliable);
+                        return;
+                    }
                     Err(error) => {
                         warn!(%session, %error, "a cornerstone slot could not be cleared");
                         return;
@@ -343,6 +355,14 @@ impl WorldHost {
             vec![(frame, world)]
         }
     }
+}
+
+/// The line that tells a player how long its cornerstone can't be cleared again, the minutes
+/// rounded up. The words are trvd's: the install has none for it.
+fn cleared_lately_line(wait_ms: i64) -> String {
+    let minutes = (wait_ms.max(1) + 59_999) / 60_000;
+    let (hours, minutes) = (minutes / 60, minutes % 60);
+    format!("You can clear this cornerstone again in {hours} h {minutes} min.")
 }
 
 /// The line that tells a player its cornerstone's damage switch as it now stands: the install's
