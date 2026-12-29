@@ -852,7 +852,7 @@ impl LootboxBook {
     ) -> Option<ItemStack> {
         let items = &content.items;
         if let Some(gem) = &row.gem {
-            let gems = gems((items, &content.gem_tiers), gem);
+            let gems = gems((items, &content.gem_tiers), gem, ALL_CLASSES);
             return made_gem(content, gems, dice, seed);
         }
         if let Some(gear) = &row.gear {
@@ -1171,7 +1171,7 @@ fn gives<'a>((items, records): (&'a ItemCatalog, &GemTiers), row: &Row) -> Vec<&
     let one = |def: Option<&'a ItemDef>| def.into_iter().collect();
     match (&row.item, &row.gem, &row.gear) {
         (Some(item), None, None) => one(items.get(item).filter(|def| stacked(def, row.n))),
-        (None, Some(gem), None) if row.n.is_none() => gems((items, records), gem)
+        (None, Some(gem), None) if row.n.is_none() => gems((items, records), gem, ALL_CLASSES)
             .into_iter()
             .map(|(def, _)| def)
             .collect(),
@@ -1221,11 +1221,8 @@ pub(crate) fn class_gem(
         tier: None,
         concentrated: false,
     };
-    let mut gems = gems((&content.items, &content.gem_tiers), &row);
-    gems.retain(|(def, _)| {
-        let own = def.gem.as_ref().map(|gem| usize::try_from(gem.class));
-        own == Some(Ok(class))
-    });
+    let class = i64::try_from(class).ok()?;
+    let gems = gems((&content.items, &content.gem_tiers), &row, class);
     made_gem(content, gems, &mut Dice(seed), seed)
 }
 
@@ -1250,10 +1247,11 @@ fn made_gem(
 /// The gems of `gem`: the install's gems its prefab names ([`GemName`]) of its element, plain or
 /// empowered as it says. Their rarity's tag ([`rarity_tag`] of [`ItemDef::effective_rarity`])
 /// begins with its rarity's word. They are of its tier, a tier `records` holds, so that each can
-/// be made. None is bound to a class.
+/// be made. And they are bound to `class`, or to none with [`ALL_CLASSES`].
 fn gems<'a>(
     (items, records): (&'a ItemCatalog, &GemTiers),
     gem: &GemRow,
+    class: i64,
 ) -> Vec<(&'a ItemDef, GemName)> {
     let fits = |(def, name): &(&ItemDef, GemName)| {
         let tier = def.gem.as_ref().map(|own| own.tier);
@@ -1263,7 +1261,7 @@ fn gems<'a>(
             && name.ability.is_some() == gem.empowered
             && gem.tier.is_none_or(|wanted| tier == Some(wanted))
             && gem.rarity.as_deref().is_none_or(rarity)
-            && (def.gem.as_ref()).is_some_and(|own| own.class == ALL_CLASSES)
+            && (def.gem.as_ref()).is_some_and(|own| own.class == class)
             && made
     };
     let named = items.under("item/gem/").filter(|def| def.gem.is_some());

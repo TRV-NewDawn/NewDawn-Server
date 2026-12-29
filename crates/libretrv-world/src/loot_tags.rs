@@ -54,10 +54,10 @@ pub struct Roll {
     /// left out.
     #[serde(default)]
     pub gem_box: Option<[u32; 2]>,
-    /// The rarity of one gem bound to its finder's active class: Stellar, Crystal or Mystic, as no
-    /// other gem is bound to a class; none when left out.
+    /// The weights of the rarities of one gem bound to its finder's active class: Stellar, Crystal
+    /// and Mystic, as no other gem is bound to a class; none when left out.
     #[serde(default)]
-    pub class_gem: Option<String>,
+    pub class_gem: BTreeMap<String, u32>,
     /// What its finder is told when it hits; nothing when left out.
     #[serde(default)]
     pub found: Option<Found>,
@@ -519,9 +519,12 @@ impl LootTags {
                 let count = times(low + steps * roll.step, factor(item), &mut draw);
                 drawn.items.push(ItemStack::new(item, count));
             }
-            if let (Some(rarity), Some(class)) = (&roll.class_gem, at.class) {
-                let seed = draw(u64::MAX);
-                let gem = crate::lootbox::class_gem(content, class, rarity, seed);
+            if let Some(class) = at.class.filter(|_| !roll.class_gem.is_empty()) {
+                let weights: Vec<u32> = roll.class_gem.values().copied().collect();
+                let at = by_odds(&mut draw, &weights) as usize;
+                let (rarity, seed) = (roll.class_gem.keys().nth(at), draw(u64::MAX));
+                let gem = rarity
+                    .and_then(|rarity| crate::lootbox::class_gem(content, class, rarity, seed));
                 drawn.items.extend(gem);
             }
             if let (Some(counts), Some(gem_box)) = (roll.gem_box, &gem_box) {

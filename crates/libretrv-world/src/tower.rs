@@ -457,7 +457,7 @@ impl TowerData {
                 step: 1,
                 odds: Vec::new(),
                 gem_box: None,
-                class_gem: None,
+                class_gem: BTreeMap::new(),
                 found: None,
                 days: Vec::new(),
                 daily: None,

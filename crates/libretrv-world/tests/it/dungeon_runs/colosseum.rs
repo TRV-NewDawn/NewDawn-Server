@@ -561,12 +561,18 @@ fn everdark_vault_pays_for_its_keys() {
     };
     let gem_of = |item: &str| content.items.get(item).and_then(|def| def.gem.clone());
     for class in 0..18 {
-        for seed in 0..20 {
-            let drawn = roll("item/key/classgemkey_01_loot", 11, class, seed);
-            assert_eq!(drawn.len(), 1, "class {class}");
-            let gem = gem_of(&drawn[0].prefab).expect("a gem");
-            assert_eq!(gem.class, class as i64, "{}", drawn[0].prefab);
-            assert!(matches!(&drawn[0].data, ItemData::Gem(made) if made.level == 1));
+        for (zone, rarities) in [(11, 1), (12, 3)] {
+            let tiers: std::collections::BTreeSet<i64> = (0..200)
+                .map(|seed| {
+                    let drawn = roll("item/key/classgemkey_01_loot", zone, class, seed);
+                    assert_eq!(drawn.len(), 1, "class {class}");
+                    let gem = gem_of(&drawn[0].prefab).expect("a gem");
+                    assert_eq!(gem.class, class as i64, "{}", drawn[0].prefab);
+                    assert!(matches!(&drawn[0].data, ItemData::Gem(made) if made.level == 1));
+                    gem.tier
+                })
+                .collect();
+            assert_eq!(tiers.len(), rarities, "class {class} at {zone}: {tiers:?}");
         }
     }
     for (zone, stars) in [(11, 2), (12, 3)] {
