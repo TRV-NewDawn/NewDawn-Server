@@ -540,25 +540,25 @@ fn overlevel_kill_pays_sqrt_step() {
 }
 
 /// Difficulty pay looks at most `tiers` (3) zone levels up and pays at most `most` (3). A class
-/// 27's zone is Uber 8. An adventure's completion of two lair clears four levels above it pays
-/// its Uber 8 clears times sqrt(Uber 11's health / Uber 8's), not Uber 12's. Four above a class
+/// 10's zone is Uber 1. An adventure's completion of two lair clears four levels above it pays
+/// its Uber 1 clears times sqrt(Uber 4's health / Uber 1's), not Uber 5's. Four above a class
 /// 22's, Uber 5, pays * 3.
 #[test]
 fn high_tier_adventure_is_capped() {
     use libretrv_world::data::Data;
     let (data, xp) = (Data::builtin(), &tuning().xp);
     let level = |level| ZoneLevel::new(level).unwrap();
-    let (uber_5, uber_8) = (level(8), level(11));
-    assert_eq!(ZoneLevel::highest_for_class(27), uber_8);
+    let (uber_1, uber_5) = (level(4), level(8));
+    assert_eq!(ZoneLevel::highest_for_class(10), uber_1);
     assert_eq!(ZoneLevel::highest_for_class(22), uber_5);
-    let (mut t, [alice, bob, _]) = xp_world_at(Arc::clone(data), level(12), [27, 22, 30]);
+    let (mut t, [alice, bob, _]) = xp_world_at(Arc::clone(data), level(12), [10, 22, 30]);
     let health = |at| data.mob_tier(level(at)).health;
-    let third = (health(14) / health(11)).sqrt();
-    assert!(third < xp.above.most && (health(15) / health(11)).sqrt() > xp.above.most);
+    let third = (health(7) / health(4)).sqrt();
+    assert!(third < xp.above.most && (health(8) / health(4)).sqrt() > xp.above.most);
     let told = t
         .registry
-        .grant_lair_experience(SessionId(1), Some(level(15)), 2.0);
-    let paid = f64::from(xp.lair[11]) * 2.0 * third;
+        .grant_lair_experience(SessionId(1), Some(level(8)), 2.0);
+    let paid = f64::from(xp.lair[4]) * 2.0 * third;
     assert_eq!(grants(&told, alice), [(xp.slowed(paid), 0)]);
     let told = t
         .registry
