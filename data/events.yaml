@@ -100,7 +100,7 @@ events:
   - key: december                    # december2025_event_reward 12-16 (3rd Tuesday) to 12-30, its hub present event from 12-25
     start: {month: 12, tuesday: 3}
     days: 14
-    ids: ["december{year}_event_reward", {id: "december{year}_hub_present_event", from: {month: 12, day: 25}}]
+    ids: ["december{year}_event_reward", {id: "december{year}_hub_present_event", from: {month: 12, day: 25}, days: 5}]
     welcome: {name: $Event_december2025_welcomescreen_name, description: $Event_december2025_welcomescreen_description, icon: ui/events/ui_events_dec_2024.dds}
     # Prefabs: tags dec_2024_questgiver_<biome>, which the daily givers' 0x1DE asks for
     # (data/adventures.yaml). All six and the donation drive's are guesses (the station's pristine
@@ -156,8 +156,8 @@ monthly:
   sets:
     - [wild_mana_frontier, wild_mana_fae, wild_mana_undead, scavenger_hunt_dragon]           # Seen October 2026
     - [wild_mana_dragon, wild_mana_dinosaur, wild_mana_spires, scavenger_hunt_fae]          # Seen November 2026
-    - [wild_mana_candy, wild_mana_highlands, wild_mana_neon, scavenger_hunt_frontier]        # chosen here from this set on
-    - [wild_mana_tundra, wild_mana_giantlands, wild_mana_frontier, scavenger_hunt_undead]
+    - [wild_mana_highlands, wild_mana_tundra, wild_mana_undead, scavenger_hunt_frontier]     # Seen December 2026
+    - [wild_mana_candy, wild_mana_giantlands, wild_mana_neon, scavenger_hunt_undead]         # chosen here from this set on
     - [wild_mana_fae, wild_mana_undead, wild_mana_dragon, scavenger_hunt_highlands]
     - [wild_mana_dinosaur, wild_mana_spires, wild_mana_candy, scavenger_hunt_tundra]
 
@@ -178,7 +178,7 @@ visits:
   - key: dragonchaos_store
     from: {year: 2026, month: 11, day: 28}
     every_days: 14
-    days: 1
+    days: 2                          # Seen on 2026-12-26 and 12-27, an event of a day each
     effects: [effects/effect_visibility_dragonchaos]
     welcome: {id: dragonchaos_store_welcome, name: $Event_dragonchaos_store_welcome_name, description: $Welcome_dragonchaos_store_welcome_description, icon: npc/merchant_dragonchaos}
 
@@ -215,11 +215,11 @@ sales:
 
 # The weekly bonus, Monday 11:00 to Monday 11:00 (invasion_fast_welcome 2026-10-19 to 10-26, the Double
 # Star Bar's Welcome feature 2026-11-23 to 11-30, double_xp_welcome 2026-11-30 to 12-07, second_stat_reroll_welcome
-# 2026-12-07 to 12-14, tf).
+# 2026-12-07 to 12-14, tf; then the Double Star Bar's 12-21 to 12-28, double_xp_welcome 12-28 to 2027-01-04 and
+# second_stat_reroll_welcome from 01-04): four bonuses in turn, which every seen week fits.
 weekly:
   from: {year: 2026, month: 10, day: 19}
-  rotation: [fast_invasions, double_ore, fast_fishing, extra_jump, double_pinata, double_star_bar, bonus_xp,
-             second_stat_reroll, free_listing]
+  rotation: [fast_invasions, double_star_bar, bonus_xp, second_stat_reroll]
   # The Bonus Week a weekend, Friday 11:00 to Monday 11:00. The month's first Friday is a guess.
   weekend: {bonus: bonus_week, friday: 1, days: 3}
 

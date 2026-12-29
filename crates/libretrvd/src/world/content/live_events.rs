@@ -1090,7 +1090,7 @@ mod tests {
         let visit = (
             "dragonchaos_store_welcome".to_owned(),
             at(2026, 11, 28),
-            at(2026, 11, 29),
+            at(2026, 11, 30),
         );
         assert_eq!(slot(at(2026, 11, 28) + HOUR), visit);
         assert_eq!(slot(saturday).0, "all_daily_bonuses_active_welcome");
@@ -1098,7 +1098,7 @@ mod tests {
         let worn = |now| calendar.today(now).effects;
         let effect = "effects/effect_visibility_dragonchaos".to_owned();
         assert!(worn(at(2026, 11, 28)).contains(&effect));
-        for now in [at(2026, 11, 28) - 1, at(2026, 11, 29), saturday] {
+        for now in [at(2026, 11, 28) - 1, at(2026, 11, 30), saturday] {
             assert!(!worn(now).contains(&effect));
         }
     }
@@ -1179,14 +1179,20 @@ mod tests {
         let lists = shown(&on, at(2026, 12, 9));
         assert!(ids(&lists[1]).contains(&"seasonal_winter_empty".to_owned()));
         assert_eq!(lists[0][3].0, "second_stat_reroll_welcome");
-        // 2026-12-14: the free listing week; December's event from the 15th.
+        // 2026-12-14: the four bonuses start over; December's event from the 15th. The listing
+        // fee's event only while the config frees it.
         let lists = shown(&on, at(2026, 12, 14));
         let live = ids(&lists[1]);
-        for id in ["seasonal_winter_empty", "auctionlistingfee_free"] {
-            assert!(live.contains(&id.to_owned()), "{id} on: {live:?}");
-        }
+        let fee = "auctionlistingfee_free".to_owned();
+        assert!(live.contains(&"seasonal_winter_empty".to_owned()));
+        assert!(!live.contains(&fee));
+        let forced = BTreeSet::from([Bonus::FreeListing]);
+        let free_calendar = Calendar::new(CalendarData::builtin(), true, Vec::new(), forced);
+        let free = EventSchedule::new(&captured, &recipes, &stations).unwrap();
+        let free = free.with_calendar(Arc::new(free_calendar));
+        assert!(ids(&shown(&free, at(2026, 12, 14))[1]).contains(&fee));
         assert!(ids(&lists[2]).contains(&"november2026_event_reward".to_owned()));
-        assert_eq!(lists[0][3].0, "marketplace_listing_welcome");
+        assert_eq!(lists[0][3].0, "invasion_fast_welcome");
         let december = ids(&shown(&on, at(2026, 12, 16))[1]);
         assert!(december.contains(&"december2026_event_reward".to_owned()));
         let ended = on.at(at(2026, 12, 16)).ended();

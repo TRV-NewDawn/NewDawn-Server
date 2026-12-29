@@ -1115,7 +1115,7 @@ pub(crate) mod tests {
             (
                 "visit",
                 "dragonchaos_store",
-                (at(2026, 11, 28), at(2026, 11, 29)),
+                (at(2026, 11, 28), at(2026, 11, 30)),
             ),
         ] {
             let times = found.iter().filter(|held| **held == expected).count();
@@ -1249,6 +1249,25 @@ pub(crate) mod tests {
             (shown.start, shown.end),
             (at(2026, 12, 7), at(2026, 12, 14))
         );
+        // Four bonuses in turn: the weeks of 12-21, 12-28 and 2027-01-04.
+        for (from, id) in [
+            (at(2026, 12, 21), "double_star_bar_welcome"),
+            (at(2026, 12, 28), "double_xp_welcome"),
+            (at(2027, 1, 4), "second_stat_reroll_welcome"),
+        ] {
+            assert_eq!(calendar.today(from).week_shown.unwrap().welcome.id, id);
+        }
+        // Corruxion's visit, both days of its weekend.
+        for (day, here) in [(25, false), (26, true), (27, true), (28, false)] {
+            let visits = calendar.today(at(2026, 12, day)).visits;
+            assert_eq!(visits.contains(&"dragonchaos_store".to_owned()), here);
+        }
+        // December's Wild Mana lands and scavenger hunt.
+        let snow = calendar.today(at(2026, 12, 27)).live;
+        for key in ["highlands", "tundra", "undead"] {
+            assert!(snow.contains(&format!("wild_mana_{key}")), "{snow:?}");
+        }
+        assert!(snow.contains(&"scavenger_hunt_frontier".to_owned()));
         // Turkeytopia's, from its Tuesday's 11:00 only.
         let turkeys = calendar.today(at(2026, 11, 26));
         assert_eq!(turkeys.invasion.as_deref(), Some("turkey"));

@@ -386,8 +386,8 @@ fn uber_world_summons_shadow_giant() {
 }
 
 /// Corruxion's visit (data/events.yaml `visits`) reaches a player online: at its Saturday's 11:00
-/// UTC the player in the hub wears its visibility effect beside the season's, and at the next
-/// day's turn it is taken off.
+/// UTC the player in the hub wears its visibility effect beside the season's, and at Monday's turn
+/// it is taken off.
 #[test]
 fn visit_effect_toggles_at_turn() {
     use libretrv_content::tables::{BARE_EFFECT_COMPONENT, EffectDetail, Prefabs};
@@ -430,8 +430,10 @@ fn visit_effect_toggles_at_turn() {
         .think(&mut f.store, start + Duration::from_secs(3_601));
     assert_eq!(worn(&f), [visit, fall]);
     assert!(!drain(&mut to_alice).is_empty(), "the effect told");
-    f.host
-        .think(&mut f.store, start + Duration::from_secs(3_601 + 86_400));
+    f.host.think(
+        &mut f.store,
+        start + Duration::from_secs(3_601 + 2 * 86_400),
+    );
     assert_eq!(worn(&f), [fall]);
 }
 
