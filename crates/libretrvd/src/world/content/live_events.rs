@@ -78,6 +78,35 @@ const TURTLE_STOCKS: [&str; 7] = [
     "adventures",
     "scales",
 ];
+/// The day events that take turns, a day each in this order (Seen 2026-12-26 to 12-28: ore 04 to
+/// 06, other 04, 01 and 02, plasma, water and lava; the merchants' offers name every one). That
+/// chocolate follows lava is a guess.
+const DAY_TURNS: [&[&str]; 3] = [
+    &[
+        "disciple_ore_dailies_01",
+        "disciple_ore_dailies_02",
+        "disciple_ore_dailies_03",
+        "disciple_ore_dailies_04",
+        "disciple_ore_dailies_05",
+        "disciple_ore_dailies_06",
+    ],
+    &[
+        "disciple_other_dailies_01",
+        "disciple_other_dailies_02",
+        "disciple_other_dailies_03",
+        "disciple_other_dailies_04",
+    ],
+    &[
+        "plasma_fishing_dailies",
+        "water_fishing_dailies",
+        "lava_fishing_dailies",
+        "chocolate_fishing_dailies",
+    ],
+];
+/// The class and the id of an event of Uber 12's rotating biomes
+/// ([`libretrv_world::worlds::official::Rotation`]), and what the third slot's ids go on with.
+const ROTATING: &str = "rotatingreplacescenarioobjective";
+const UBER_12: (&str, &str) = ("uber_12_rotation_", "water_");
 /// The lists by field number: the Welcome slots, the events on, the past ones, the expiries.
 const SLOTS: usize = 0;
 const LIVE: usize = 1;
@@ -141,6 +170,15 @@ struct Made {
     icon: Option<String>,
     /// A Welcome feature's name and description keys (its base's f3 f0 and f1).
     shown: Option<(String, String)>,
+    zone: Option<TurnZone>,
+}
+
+/// The zone an event of Uber 12's rotation puts in: its class's fields 0, 2 and 3.
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct TurnZone {
+    key: String,
+    icon: String,
+    name: String,
 }
 
 /// The schedule: the captured lists, and what the picks draw from. Built once,
@@ -346,6 +384,7 @@ impl EventSchedule {
             end,
             icon: None,
             shown: None,
+            zone: None,
         };
         if let Some(from) = self.templates.empty {
             for occurrence in calendar.started(self.captured_at, now) {
@@ -509,6 +548,7 @@ impl EventSchedule {
                 .is_none()
                 .then(|| self.icons.get(event).cloned().unwrap_or_default()),
             shown: None,
+            zone: None,
         }
     }
 
@@ -522,7 +562,12 @@ impl EventSchedule {
             return Placed::Kept(at);
         }
         let slot = start.div_euclid(span);
+        let (turned, zone) = (row.class == ROTATING)
+            .then(|| uber_12_turn(&row.id, start))
+            .flatten()
+            .unzip();
         let id = match luxion_kind(&row.id) {
+            None if turned.is_some() => turned,
             Some(_) => self.luxion_pick(at, span, slot).map(str::to_owned),
             None if span == DAY && row.id.starts_with(DELVE_BOSSES) => {
                 let weekday = libretrv_world::crafting::weekday(start) + 1;
@@ -535,6 +580,7 @@ impl EventSchedule {
                     .and_then(|at| TURTLE_STOCKS.get(at));
                 stock.map(|stock| format!("{}{stock}{}", TURTLE_DAY.0, TURTLE_DAY.1))
             }
+            None if span == DAY => day_turn(&row.id, (start - row.start) / DAY),
             None => None,
         };
         let id = id.unwrap_or_else(|| row.id.clone());
@@ -545,6 +591,7 @@ impl EventSchedule {
             end: start + span,
             icon: None,
             shown: None,
+            zone,
         })
     }
 
@@ -868,6 +915,17 @@ fn remade<'a>(element: &Value<'a>, made: &'a Made) -> Value<'a> {
             Value::Bytes(text) if based && old.is_some_and(|old| old.as_bytes() == *text) => {
                 *text = made.id.as_bytes();
             }
+            Value::Bytes(text) if based => {
+                let Some(zone) = &made.zone else {
+                    continue;
+                };
+                *text = match field.number {
+                    0 => zone.key.as_bytes(),
+                    2 => zone.icon.as_bytes(),
+                    3 => zone.name.as_bytes(),
+                    _ => *text,
+                };
+            }
             _ => {}
         }
     }
@@ -904,6 +962,37 @@ fn pick(seed: u64, count: usize) -> usize {
 /// Whether `id` is the turtle trader's day event.
 fn turtle_day(id: &str) -> bool {
     id.starts_with(TURTLE_DAY.0) && id.ends_with(TURTLE_DAY.1)
+}
+
+/// The day event `days` after `id` in its turns ([`DAY_TURNS`]).
+fn day_turn(id: &str, days: i64) -> Option<String> {
+    DAY_TURNS.iter().find_map(|turns| {
+        let at = turns.iter().position(|turn| *turn == id)? as i64;
+        let next = (at + days).rem_euclid(turns.len() as i64) as usize;
+        Some(turns[next].to_owned())
+    })
+}
+
+/// The event that takes the place of `id`, one of Uber 12's rotating biomes, in the turn from
+/// `start`, and its zone: the one the worlds made then have.
+fn uber_12_turn(id: &str, start: i64) -> Option<(String, TurnZone)> {
+    let worlds = libretrv_world::worlds::official::AdventureWorlds::builtin();
+    let rotation = &worlds.rotation;
+    let name = id.strip_prefix(UBER_12.0)?;
+    let slot = match name.strip_prefix(UBER_12.1) {
+        Some(name) => rotation.slot_of(name),
+        None => rotation.slot_of(&name.replace("spires_", "spires")),
+    }?;
+    let zone = worlds.turned(slot, rotation.turn(start / 1_000))?;
+    let name = zone.key.strip_prefix("adventure/")?;
+    let water = if slot == 2 { UBER_12.1 } else { "" };
+    let shown = name.replace("spires", "spires_");
+    let zone = TurnZone {
+        key: zone.key.clone(),
+        icon: format!("ui/biome_icons/biome_{}.dds", rotation.icon(name)?),
+        name: zone.look.objective.clone(),
+    };
+    Some((format!("{}{water}{shown}", UBER_12.0), zone))
 }
 
 /// FNV-1a of `text`, a seed that stays the same from build to build.
@@ -1100,6 +1189,85 @@ mod tests {
         assert!(worn(at(2026, 11, 28)).contains(&effect));
         for now in [at(2026, 11, 28) - 1, at(2026, 11, 30), saturday] {
             assert!(!worn(now).contains(&effect));
+        }
+    }
+
+    /// The days' merchant events take turns, and Uber 12's biomes with them, the zones of the
+    /// worlds made then (the captures of 2026-12-26 to 12-28).
+    #[test]
+    fn days_and_uber_12_take_turns() {
+        let (dec_26, dec_28) = (at(2026, 12, 26), at(2026, 12, 28));
+        let day = |id| event(EMPTY, id, [dec_28, dec_28 + DAY], "");
+        let from = dec_28 - 3 * HOUR;
+        let biome = |id, zone: [&'static str; 3]| {
+            let mut element = event(ROTATING, id, [from, dec_28], "");
+            let Value::Sections(sections) = &mut element else {
+                panic!("sections");
+            };
+            let own = [zone[0], "adventure/biome_01", zone[1], zone[2]];
+            sections[0].fields.truncate(2);
+            sections[0]
+                .fields
+                .extend((0..).zip(own).map(|(number, text)| Field {
+                    number,
+                    value: Value::Bytes(text.as_bytes()),
+                }));
+            element
+        };
+        let live = vec![
+            day("disciple_ore_dailies_06"),
+            day("disciple_other_dailies_02"),
+            day("lava_fishing_dailies"),
+            biome("uber_12_rotation_frontier_alkaliflats", ["a", "b", "c"]),
+            biome("uber_12_rotation_fae_bewitchingwood", ["a", "b", "c"]),
+            biome(
+                "uber_12_rotation_water_dragon_blazingemberlands",
+                ["a", "b", "c"],
+            ),
+        ];
+        let captured = body(vec![null(); 4], live, Vec::new());
+        let (recipes, stations) = (RecipeBook::default(), StationBook::from_stations([]));
+        let schedule = EventSchedule::new(&captured, &recipes, &stations).unwrap();
+        let ids = |now| -> Vec<String> {
+            let lists = lists(&schedule.at(now).body());
+            lists[1].iter().map(|(id, ..)| id.clone()).collect()
+        };
+        assert_eq!(
+            ids(dec_26 + 6 * HOUR),
+            [
+                "disciple_ore_dailies_04",
+                "disciple_other_dailies_04",
+                "plasma_fishing_dailies",
+                "uber_12_rotation_highlands_deepforest",
+                "uber_12_rotation_undead_cursedvale",
+                "uber_12_rotation_water_candy_cocoacraters",
+            ]
+        );
+        assert_eq!(
+            ids(dec_28 + 6 * HOUR)[3..],
+            [
+                "uber_12_rotation_highlands_fireflyparty",
+                "uber_12_rotation_spires_01",
+                "uber_12_rotation_water_isletreasure",
+            ]
+        );
+        assert_eq!(
+            ids(dec_28 + 5 * DAY)[..3],
+            [
+                "disciple_ore_dailies_05",
+                "disciple_other_dailies_03",
+                "chocolate_fishing_dailies",
+            ]
+        );
+        let told = schedule.at(dec_28 + 6 * HOUR).body();
+        let text = String::from_utf8_lossy(&told).into_owned();
+        for held in [
+            "adventure/highlands_fireflyparty",
+            "ui/biome_icons/biome_forest.dds",
+            "$Objective_MedievalHighlands",
+            "adventure/spires01",
+        ] {
+            assert!(text.contains(held), "{held}");
         }
     }
 
