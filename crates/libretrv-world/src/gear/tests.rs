@@ -145,21 +145,24 @@ fn check_covers_class_binding_level() {
 
 #[test]
 fn roll_scales_by_rarity_level() {
-    // Maximum health: 105 a tier where data/gear_values.yaml has no row; a Shadow2 hat (tier 9)
-    // has a 0-star value of 850.5 to 945, and a 5-star value its star gain times that
-    // (forge.yaml's, else tuning's 1.5).
+    // Maximum health: 105 a tier where data/gear_values.yaml has no row, as at Mystic2 (tier 29).
     let def = hat(0);
-    let gains = &crate::forge::ForgeData::builtin().star_gain;
-    let gain = gains.of(stat_kind::MAXIMUM_HEALTH, item_rarity::SHADOW2);
+    let (low, high) = range(
+        stat_kind::MAXIMUM_HEALTH,
+        item_type::HAT,
+        item_rarity::MYSTIC2,
+        0,
+        gear(),
+    );
+    assert!((low - 2740.5).abs() < 0.01 && (high - 3045.0).abs() < 0.01);
+    // A Shadow2 hat has its row's, 1197 at 0 stars and 1542 at 5.
     let rolled = roll(&def, item_rarity::SHADOW2, 2, 7, gear()).unwrap();
     assert_eq!((rolled.rarity, rolled.level), (item_rarity::SHADOW2, 2));
     // The primary and the two secondaries a Shadow piece drops with, 0x100 field 3 counting them.
     assert_eq!((rolled.rolls.len(), rolled.secondaries), (3, 2));
     let first = &rolled.rolls[0];
     assert_eq!((first.stat, first.op, first.boosts), (2, 1, 0));
-    assert!((850.5..=945.0).contains(&first.value), "{}", first.value);
-    let ratio = f64::from(first.top / first.value);
-    assert!((ratio - gain.unwrap_or(1.5)).abs() < 1e-5, "{ratio}");
+    assert_eq!((first.value, first.top), (1197.0, 1542.0));
     // Each roll's modifier adds its amount at the piece's level, or its percent.
     assert_eq!(rolled.stats.len(), 3);
     for (stat, roll) in rolled.stats.iter().zip(&rolled.rolls) {
@@ -207,7 +210,7 @@ fn below_radiant_drop_rolls_official() {
 
 /// A zone-9 drop's Legendary hat and weapon roll aw's values (26 hats and faces and 17
 /// weapons at zones 2 to 13, one range whatever the zone). So do Relic to Shadow 2's
-/// primaries, a ladder that tuning's own Shadow 3 still tops.
+/// primaries, and Shadow 3 tops them.
 #[test]
 fn zone9_legendary_in_aw_range() {
     use stat_kind::{MAXIMUM_HEALTH, PHYSICAL_DAMAGE};
@@ -237,22 +240,20 @@ fn zone9_legendary_in_aw_range() {
 
 #[test]
 fn roll_takes_official_star_gain() {
-    // A Shadow3 hat's maximum health, which data/gear_values.yaml has no row for: its 5-star value
-    // over its 0-star one is the captures' for that stat at Shadow3 (forge.yaml); at Shadow4, where
-    // they show none, 1.5 (tuning's).
+    // Physical damage on a Common hat, which data/gear_values.yaml has no row for: its 5-star value
+    // over its 0-star one is the captures' for that stat at Common (forge.yaml). At Mystic2, where
+    // they show none, it is 1.5 (tuning's).
     let gains = &crate::forge::ForgeData::builtin().star_gain;
-    let health = stat_kind::MAXIMUM_HEALTH;
-    assert_eq!(gains.of(health, item_rarity::SHADOW4), None);
-    let shadow = gains.of(health, item_rarity::SHADOW3).unwrap();
-    for (rarity, gain) in [(item_rarity::SHADOW3, shadow), (item_rarity::SHADOW4, 1.5)] {
-        let rolled = roll(&hat(0), rarity, 5, 11, gear()).unwrap();
-        assert_eq!(kinds(&rolled)[0], health);
-        let first = &rolled.rolls[0];
-        let ratio = f64::from(first.top / first.value);
-        assert!((ratio - gain).abs() < 1e-5, "{ratio} at {rarity}");
-        // At 5 stars its amount is its 5-star value.
-        assert!((rolled.stats[0].amount - first.top).abs() < 0.01);
+    let damage = stat_kind::PHYSICAL_DAMAGE;
+    assert_eq!(gains.of(damage, item_rarity::MYSTIC2), None);
+    let common = gains.of(damage, item_rarity::COMMON).unwrap();
+    for (rarity, gain) in [(item_rarity::COMMON, common), (item_rarity::MYSTIC2, 1.5)] {
+        let top = f64::from(top_of(10.0, damage, item_type::HAT, rarity, gear()));
+        assert!((top / 10.0 - gain).abs() < 1e-5, "{top} at {rarity}");
     }
+    // At 5 stars an amount is the 5-star value.
+    let rolled = roll(&hat(0), item_rarity::SHADOW3, 5, 11, gear()).unwrap();
+    assert!((rolled.stats[0].amount - rolled.rolls[0].top).abs() < 0.01);
 }
 
 /// The kinds of a piece's rolls.
@@ -663,7 +664,7 @@ fn stellar3_weapon_rolls_official() {
 }
 
 /// The admin's restat: a Radiant hat stored with trvd's old health is raised to its row,
-/// 5,266.2 at 0 stars and 5,290.8 at 5, in the store, its level and boosts kept. A dry run first
+/// 4,011 at 0 stars and 5,361 at 5, in the store, its level and boosts kept. A dry run first
 /// finds it and writes nothing, and a second run finds nothing more.
 #[test]
 fn restat_rescales_radiant_hat() {
@@ -712,7 +713,7 @@ fn restat_rescales_radiant_hat() {
     let (stat, op, was, now) = found[0].stats[0];
     assert_eq!((stat, op, was), (2, 1, old.stats[0].amount));
     assert!(
-        (now - (5266.2 + 0.6 * (5290.8 - 5266.2))).abs() < 0.05,
+        (now - (4011.0 + 0.6 * (5361.0 - 4011.0))).abs() < 0.05,
         "{now}"
     );
     assert_eq!(stored(&mut store), before, "a dry run writes nothing");
@@ -723,7 +724,7 @@ fn restat_rescales_radiant_hat() {
         panic!("not gear");
     };
     let roll = &raised.rolls[0];
-    assert!((roll.value - 5266.2).abs() < 0.01 && (roll.top - 5290.8).abs() < 0.05);
+    assert!((roll.value - 4011.0).abs() < 0.01 && (roll.top - 5361.0).abs() < 0.05);
     assert_eq!((raised.level, raised.stats[0].amount), (3, now));
     let again = restat_stored(&mut store, with, admin, false).unwrap();
     assert!(again.is_empty(), "raised once");
