@@ -661,7 +661,7 @@ harvesting_vegetable_plant_carrot: [{items: {item/crafting/gardening/vegetable_c
   {chance: 2, items: {placeable/deco/gardening_deco_carrot: [1, 1]}}]
 harvesting_vegetable_plant_corn: [{items: {item/crafting/gardening/vegetable_corn: [1, 2]}}, *refuse,
   {chance: 2, items: {placeable/deco/gardening_deco_corn: [1, 1]}}]
-# Each alchemy plant: wiki its material and count (ts:goinggreen/plants; fandom gives 150 lures, ts 3).
+# Each alchemy plant: wiki its material and count (ts:goinggreen/plants; its 3 lures are 150 on fandom and on the players' gardening sheet).
 harvestingtomegardeningshapestone: [{items: {item/crafting/ore_common: [400, 400]}}]
 harvestingtomegardeningformicite: [{items: {item/crafting/ore_uncommon: [350, 350]}}]
 harvestingtomegardeninginfinium: [{items: {item/crafting/ore_rare: [425, 425]}}]
@@ -669,7 +669,7 @@ harvestingtomegardeningcinnabar: [{items: {item/crafting/ore_cinnabar: [70, 70]}
 harvestingtomegardeningcrystal: [{items: {item/crafting/crystal: [100, 100]}}]
 harvestingtomegardeningeyeofqbthulhu: [{items: {item/crafting/eye: [750, 750]}}]
 harvestingtomegardeninggleamstone: [{items: {item/crafting/gleamstone: [500, 500]}}]
-harvestingtomegardeningfishinglure: [{items: {item/fishing/lure: [3, 3]}}]
+harvestingtomegardeningfishinglure: [{items: {item/fishing/lure: [150, 150]}}]
 harvestingtomegardeningdaydrop: [{items: {item/crafting/daydrop: [750, 750]}}]
 harvestingtomegardeningsunlightbulb: [{items: {item/crafting/bulb_sun: [400, 400]}}]
 harvestingtomegardeningtentacle: [{items: {item/crafting/tentacle: [15, 15]}}]
