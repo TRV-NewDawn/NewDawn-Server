@@ -1486,8 +1486,29 @@ impl WorldHost {
         after
     }
 
+    /// The placed stores `session`'s player holds and was told the reset of, once in play: each
+    /// one's entity, prefab and cell.
+    fn told_stores(&self, session: SessionId) -> Vec<(u64, String, [i32; 3])> {
+        let clock = &self.store_clock;
+        let told = clock
+            .told
+            .get(&session)
+            .filter(|_| clock.entered.contains(&session));
+        let world = self.registry.world_of(session);
+        let instance = world.and_then(|world| self.registry.instance(world));
+        let (Some(told), Some(instance)) = (told, instance) else {
+            return Vec::new();
+        };
+        let held = instance.objects().filter_map(|object| {
+            let entity = object.entity.filter(|entity| told.contains(&entity.0))?;
+            let held = instance.has_column(session, object.cell);
+            held.then(|| (entity.0, object.path.clone(), object.cell.to_array()))
+        });
+        held.collect()
+    }
+
     /// Follows the stores' clock at `now`, every [`STORE_LOOK`] at most. At each daily reset
-    /// every player of a world with served merchants is told their stores' reset (as
+    /// every player of a world with stores is told their reset (as
     /// [`WorldHost::tell_stores`]). The authority's `FUN_1406fe100` sends `OnDailyReset` and
     /// renews every offer's key at the daily reset. When an event an offer of a store names
     /// starts or ends, `OnEventStarted (name)` or `OnEventEnded (name)` goes on that store.
@@ -1534,6 +1555,14 @@ impl WorldHost {
             return;
         }
         let sessions: Vec<SessionId> = self.members.keys().copied().collect();
+        let turned = |entity: u64, names: &BTreeSet<String>| -> Vec<RawMessage> {
+            let started = started.iter().map(|event| (ON_EVENT_STARTED, event));
+            let changes = started.chain(ended.iter().map(|event| (ON_EVENT_ENDED, event)));
+            changes
+                .filter(|(_, event)| names.contains(event.as_str()))
+                .map(|(told, event)| protocol::npc_store_event(entity, told, event))
+                .collect()
+        };
         for session in sessions {
             let mut frame = Vec::new();
             for spawn in self.shown_merchants(session) {
@@ -1543,13 +1572,16 @@ impl WorldHost {
                 if reset {
                     frame.extend(store_reset_frame(spawn, wall));
                 }
-                let names = offer_events_of(spawn);
-                let changes = [(ON_EVENT_STARTED, &started), (ON_EVENT_ENDED, &ended)];
-                for (told, events) in changes {
-                    let events = events.iter().filter(|event| names.contains(event.as_str()));
-                    let events = events.map(|event| protocol::npc_store_event(entity, told, event));
-                    frame.extend(events);
+                frame.extend(turned(entity, &offer_events_of(spawn)));
+            }
+            for (entity, prefab, cell) in self.told_stores(session) {
+                let hub = self.hub_stores();
+                if reset {
+                    frame.extend(placed_reset_frame(entity, &prefab, cell, hub, wall));
                 }
+                let catalogs = placed_store_catalogs(&prefab, cell, hub, (wall, false));
+                let events = events_of(&parsed(&catalogs.unwrap_or_default()));
+                frame.extend(turned(entity, &events));
             }
             if !frame.is_empty() {
                 self.deliver_frame(session, frame, Delivery::Reliable);
@@ -1558,8 +1590,17 @@ impl WorldHost {
     }
 
     /// The events the offers of the served merchants of the hub's and geode hub's entries name
-    /// (f5).
+    /// (f5), and those of data/merchants.yaml's catalogs.
     fn offer_events(&self) -> BTreeSet<String> {
+        static OF_ROWS: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
+            let rows = data().placed.iter().chain(merchants());
+            let offers = rows
+                .flat_map(|row| &row.catalogs)
+                .flat_map(PlacedCatalog::offers);
+            let events = offers.map(|offer| offer.event);
+            events.filter(|event| !event.is_empty()).collect()
+        });
+
         let geode = self.geode.as_ref().map(|geode| &geode.entry);
         let entries = std::iter::once(&self.entry).chain(geode);
         let spawns = entries.flat_map(|entry| entry.spawn_burst());
@@ -1571,7 +1612,8 @@ impl WorldHost {
                     .any(|row| row.prefab.eq_ignore_ascii_case(prefab))
             })
         });
-        served.flat_map(offer_events_of).collect()
+        let entries = served.flat_map(offer_events_of);
+        entries.chain(OF_ROWS.iter().cloned()).collect()
     }
 }
 
@@ -1600,14 +1642,15 @@ pub(crate) struct StoreClock {
 
 /// The events the offers of `spawn`'s inline 0x218 name (f5).
 fn offer_events_of(spawn: &wire::WorldSpawnEntity) -> BTreeSet<String> {
-    let catalogs = catalogs_of(spawn)
-        .map(|(_, catalogs)| catalogs)
-        .unwrap_or_default();
-    let offers = catalogs.into_iter().flat_map(|catalog| catalog.offers);
-    offers
-        .map(|offer| offer.event)
-        .filter(|event| !event.is_empty())
-        .collect()
+    let catalogs = catalogs_of(spawn).map(|(_, catalogs)| catalogs);
+    events_of(&catalogs.unwrap_or_default())
+}
+
+/// The events the offers of `catalogs` name (f5).
+fn events_of(catalogs: &[Catalog]) -> BTreeSet<String> {
+    let offers = catalogs.iter().flat_map(|catalog| &catalog.offers);
+    let events = offers.map(|offer| &offer.event);
+    events.filter(|event| !event.is_empty()).cloned().collect()
 }
 
 /// What tells the store of `spawn` its reset at `now`: `OnDailyReset ()`, then an update of its

@@ -13,16 +13,17 @@ use libretrv_entity::{UpdateView, Val};
 const FLUX_MERCHANT: &str = "npc/merchant_shippirate_flux";
 const FORGE: &str = "placeable/armorforge_interactive";
 const PINZO: &str = "npc/goodkarma/giant_chuckp_mma_store";
+const TURTLES: &str = "npc/fishing/tortoise_turtle_trader";
 const FLUX: &str = "item/crafting/flux";
 const JELLY_KNIGHT: &str = "item/mount/ball_slimeknight";
 const BLOCKS: &str = "item/crafting/gearcrafting/block_element";
 const ADDS_100: &str = "effects/armor/add_100";
 const ADDS_ALL: &str = "effects/armor/add_9999";
 
-/// A Novice world whose spawn pads stand the Flux merchant, the armor forge and the Pinzo store.
-/// Alice (session 1, entity 41) joins it, her client still loading. Returns the fixture, her
-/// outbox, what her join sent, and the entity of each store near her arrival.
-fn trader_world() -> (Fixture, OutboxReader, Vec<RawMessage>, [u64; 3]) {
+/// A Novice world whose spawn pads stand the Flux merchant, the armor forge, the Pinzo store and
+/// the turtle trader. Alice (session 1, entity 41) joins it, her client still loading. Returns the
+/// fixture, her outbox, what her join sent, and the entity of each store near her arrival.
+fn trader_world() -> (Fixture, OutboxReader, Vec<RawMessage>, [u64; 4]) {
     use libretrv_world::worlds::ZoneLevel;
     let item = |path: &str, category: &str| ItemDef {
         category: category.into(),
@@ -69,12 +70,13 @@ fn trader_world() -> (Fixture, OutboxReader, Vec<RawMessage>, [u64; 3]) {
         .with_class_gear(gear);
     let brains = [(FLUX_MERCHANT, "wanderer"), (PINZO, "immobile")];
     content.npc_brains = Arc::new(NpcBrains::from_brains(brains));
-    let stores = [(FLUX_MERCHANT, 0), (FORGE, 0), (PINZO, 0)];
+    let stores = [FLUX_MERCHANT, FORGE, PINZO, TURTLES].map(|store| (store, 0));
     content.npc_stores = Arc::new(NpcStores::from_stores(stores));
     let objects = [
         ([-3, 8, 0], FLUX_MERCHANT),
         ([3, 8, 2], FORGE),
         ([0, 8, -3], PINZO),
+        ([-3, 8, 3], TURTLES),
     ];
     let grounds = AdventureGrounds {
         shrines: Some(Arc::new(super::adventures::shrine_pads_of(&objects))),
@@ -95,7 +97,7 @@ fn trader_world() -> (Fixture, OutboxReader, Vec<RawMessage>, [u64; 3]) {
         let mut objects = instance.objects().filter(|object| object.path == path);
         objects.find_map(|object| object.entity).unwrap().0
     };
-    let stores = [near(FLUX_MERCHANT), near(FORGE), near(PINZO)];
+    let stores = [FLUX_MERCHANT, FORGE, PINZO, TURTLES].map(near);
     (f, to_alice, joined, stores)
 }
 
@@ -264,7 +266,7 @@ fn flux_merchant_sells_jelly_knight() {
 /// its monthly keys.
 #[test]
 fn placed_stores_reset_once() {
-    let (mut f, mut to_alice, joined, [merchant, forge, pinzo]) = trader_world();
+    let (mut f, mut to_alice, joined, [merchant, forge, pinzo, _]) = trader_world();
     let resets = |messages: &[RawMessage], entity| {
         let reset = |m: &&RawMessage| event_on(m, entity, "OnDailyReset");
         messages.iter().filter(reset).count()
@@ -314,7 +316,7 @@ fn placed_stores_reset_once() {
 #[test]
 fn forge_refills_battle_block() {
     use crate::world::content::{Catalog, PlayerBuilder, StoreData};
-    let (mut f, mut to_alice, _, [_, forge, _]) = trader_world();
+    let (mut f, mut to_alice, _, [_, forge, ..]) = trader_world();
     let content = Arc::clone(f.host.registry().content());
     let players = PlayerBuilder::synthetic();
     let catalog = Catalog::load(class_page(), StoreData::builtin(), &content, &players);
@@ -384,4 +386,45 @@ fn forge_refills_battle_block() {
     };
     let class = usize::try_from(profile.active_class).unwrap();
     assert_eq!(left[class], Val::I64(most));
+}
+
+/// At the daily reset the players in a world are told their placed stores' once more, and a store
+/// whose offers go by the day's event that it ended and the next one started.
+#[test]
+fn placed_stores_turn_with_the_day() {
+    use crate::world::content::{CalendarData, EventSchedule, built_schedule};
+    use libretrv_content::tables::{RecipeBook, StationBook};
+
+    const DAY: u64 = 86_400;
+    // Wednesday 2027-01-06 11:01 UTC: the turtle trader's food day.
+    const WEDNESDAY: i64 = 1_799_233_260_000;
+    let (mut f, mut to_alice, _, stores) = trader_world();
+    let trader = stores[3];
+    let start = Instant::now();
+    f.host.registry.set_wall_clock(start, WEDNESDAY);
+    let (recipes, stations) = (RecipeBook::default(), StationBook::from_stations([]));
+    let schedule = built_schedule(CalendarData::builtin());
+    let schedule = EventSchedule::new(&schedule, &recipes, &stations).unwrap();
+    f.host.set_live_events(Some(Arc::new(schedule)));
+    f.host.client_loaded(&mut f.store, SessionId(1));
+    f.host.think(&mut f.store, start);
+    drain(&mut to_alice);
+
+    f.host.think(&mut f.store, start + Duration::from_secs(60));
+    let count = |told: &[RawMessage], entity, name| {
+        let named = told.iter().filter(|m| event_on(m, entity, name));
+        named.count()
+    };
+    let told = drain(&mut to_alice);
+    assert_eq!(count(&told, trader, "OnDailyReset"), 0, "the same day");
+    f.host.think(&mut f.store, start + Duration::from_secs(DAY));
+    let told = drain(&mut to_alice);
+    for store in stores {
+        assert_eq!(count(&told, store, "OnDailyReset"), 1);
+    }
+    let changes = [
+        protocol::npc_store_event(trader, "OnEventEnded", "turtle_trader_food_day"),
+        protocol::npc_store_event(trader, "OnEventStarted", "turtle_trader_coins_day"),
+    ];
+    assert!(changes.iter().all(|change| told.contains(change)));
 }
