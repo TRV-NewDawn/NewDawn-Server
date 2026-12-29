@@ -6,7 +6,7 @@
 #   numbers lie between the seen 13 and 15.
 # - outgoing: stat 12, which scales the mob's every hit (FUN_1408bfb90); 14 and 15 as health.
 # - stability: stat 6, which takes from a knockback: a step, not a fit (123 at 7 and 8, 212 from 9 to 13);
-#   500 at 15, 14 takes 212.
+#   250 at 14, 500 at 15.
 # - physical: stats 0 and 1, physical and spell damage, the same (6 at 0, 12 from 1 on).
 # - dark: stat 40, Dark, which the hit's light factor sets against the player's Light
 #   (FUN_140931e50). No mob up to level 12 carries any. Level 13's is 7,620, 15's 19,000. A
@@ -27,7 +27,7 @@ levels:
   - {level: 11, health: 3000000, outgoing: 2500, stability: 212, physical: 12, dark: 0, source: "seen in some 2,400 births of a delve at depths 103 to 112"}
   - {level: 12, health: 13000000, outgoing: 6000, stability: 212, physical: 12, dark: 0, source: "seen in 268 births (goldens)"}
   - {level: 13, health: 19500000, outgoing: 9000, stability: 212, physical: 12, dark: 7620, source: "seen in 190 births (aw)"}
-  - {level: 14, health: 44000000, outgoing: 14000, stability: 212, physical: 12, dark: 12000, source: "inferred: about halfway, by ratio, between the seen 13 and 15; stability 13's"}
+  - {level: 14, health: 39000000, outgoing: 12000, stability: 250, physical: 12, dark: 15250, source: "seen in 160 births at Uber 11"}
   - {level: 15, health: 100000000, outgoing: 22000, stability: 500, physical: 12, dark: 19000, source: "seen in some 60,000 births; the Geode surface's differ in outgoing alone, 35,000"}
 
 # A role's factors (libretrv_world::mobs::MobRole): what it adds to its prefab's health factor and what it multiplies its
