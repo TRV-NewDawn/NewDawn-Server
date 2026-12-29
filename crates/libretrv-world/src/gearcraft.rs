@@ -415,29 +415,18 @@ pub fn item_roots(recipes: &RecipeBook, items: &ItemCatalog, path: &str) -> Opti
         .map(|recipe| recipe.completion.clone())
 }
 
-/// A Gearcrafter's Vault's Lucky! piece for `subject`, whose active class wears by `gear`, drawn
-/// from `seed`. A slot is drawn evenly among hat, face and the class's weapon types. Then it is
-/// the first piece its splitter gives ([`made`]), the next slot's when it gives none, and so
-/// round. It is `None` when no slot's gives one.
-pub(crate) fn vault_piece(
-    content: &WorldContent,
-    (subject, gear): (&Subject, Option<&ClassGear>),
-    seed: u64,
-) -> Option<ItemStack> {
+/// A Gearcrafter's Vault's Lucky! item for a class that wears by `gear`: the Pureforged item of a
+/// slot drawn evenly from `seed` among hat, face and the class's weapon types, whose use makes the
+/// piece ([`Registry::use_gearcraft_item`]).
+pub(crate) fn vault_item(gear: Option<&ClassGear>, seed: u64) -> Option<String> {
     let weapons = gear.into_iter().flat_map(|gear| &gear.item_types);
     let weapons = weapons.filter(|kind| VAULT_WEAPONS.contains(kind)).copied();
-    let mut slots: Vec<i64> = [item_type::HAT, item_type::FACE]
+    let slots: Vec<i64> = [item_type::HAT, item_type::FACE]
         .into_iter()
         .chain(weapons)
         .collect();
-    let first = Dice(seed).below(i64::try_from(slots.len()).ok()?);
-    slots.rotate_left(usize::try_from(first).ok()?);
-    slots.into_iter().find_map(|slot| {
-        let roots = [splitter(slot)?];
-        let seed = crate::worldgen::mix(seed);
-        let (pieces, _) = made(content, &roots, (subject, gear), seed);
-        pieces.into_iter().next()
-    })
+    let name = item_type::name(*Dice(seed).pick(&slots)?)?;
+    Some(format!("{PUREFORGED}{}", name.to_ascii_lowercase()))
 }
 
 /// `inventory` with one item of `bag` at `at` taken and `pieces` added, made at the wall time

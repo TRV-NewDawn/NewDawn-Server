@@ -1077,6 +1077,9 @@ fn vault_trees() -> Vec<Prefab> {
     trees
 }
 
+/// A Pureforged item's path before its slot.
+const PUREFORGED: &str = "item/consumable/gearcrafting/vault/";
+
 /// The Block Elements of the vault's common draw (data/lootboxes.yaml), its uncommon's too.
 const BLOCK_ELEMENT: &str = "item/crafting/gearcrafting/block_element";
 
@@ -1151,7 +1154,14 @@ fn vault_open_holding(
         stackable: true,
         ..ItemDef::new(GEARCRAFTERS_VAULT)
     };
-    let items = pieces.into_iter().chain([vault, element, bonus]).collect();
+    let pureforged = ["hat", "face", "weapon_staff"].map(|slot| ItemDef {
+        category: "Items".into(),
+        stackable: true,
+        ..ItemDef::new(&format!("{PUREFORGED}{slot}"))
+    });
+    let items = (pieces.into_iter().chain(pureforged))
+        .chain([vault, element, bonus])
+        .collect();
     let items = ItemCatalog::from_items(items);
     let book = LootboxBook::load(&items, &base.gem_tiers, LootboxData::builtin());
     let data = Data::builtin();
@@ -1216,6 +1226,18 @@ fn vault_open_holding(
             .any(|out| matches!(out.event, WorldEvent::LockboxOpened { .. }))
     );
     let inventory = t.registry.inventory(at).unwrap();
+    let (.., lucky) = (inventory.items())
+        .find(|(.., slot)| slot.item.prefab.starts_with(PUREFORGED))
+        .expect("a Pureforged item");
+    let lucky = i64::try_from(lucky.item.id.0).unwrap();
+    // Refused, the item kept, where its splitter gives the opener nothing.
+    let used = t.registry.use_gearcraft_item(at, lucky, 7, Instant::now());
+    let kept = t.registry.inventory(at).unwrap();
+    let kept = kept
+        .items()
+        .any(|(.., slot)| slot.item.prefab.starts_with(PUREFORGED));
+    assert_eq!(used.is_ok(), !kept);
+    let inventory = t.registry.inventory(at).unwrap();
     let mut made = inventory
         .items()
         .filter(|(.., slot)| slot.item.prefab.starts_with("equipment/"));
@@ -1232,7 +1254,7 @@ fn vault_open_holding(
     (piece, left, inventory.count_of(BLOCK_ELEMENT), bonus)
 }
 
-/// The Gearcrafter's Vault's Lucky! piece follows the opener's Gearcrafting tier and power rank
+/// The piece of the Gearcrafter's Vault's Lucky! item, used, follows the opener's Gearcrafting tier and power rank
 /// through loot.yaml's route. On the official route, Brightforge at 2,000 gives a Radiant 3 to 5
 /// hat, face or staff at the vault stars. The souls route caps the same opener at Shadow 3 to 5.
 /// Novice gives Epic.
@@ -1255,9 +1277,7 @@ fn lucky_piece_follows_route() {
         );
     }
     // Gearcrafting 50 is the second tier, which the made-up trees skip.
-    let (piece, left, elements) = vault_open(VaultRoute::Official, 50);
-    assert_eq!((piece, left), (None, 0));
-    assert!((3..=5).contains(&elements), "{elements} Block Elements");
+    assert_eq!(vault_open(VaultRoute::Official, 50), (None, 0, 0));
     // Vaunted Vaulter I and III held (the made-up leaves test each tag alone): a Lucky! piece
     // brings 1 + 2 Vaults (loot_tags.yaml); no Lucky! piece, none.
     let held = [

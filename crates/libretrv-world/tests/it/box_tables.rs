@@ -36,12 +36,12 @@ fn gives(tables: &BTreeMap<String, Table>, name: &str, into: &mut BTreeSet<Strin
     for row in tables.get(name).map_or(&[][..], |table| &table.rows[..]) {
         into.extend(row.item.clone());
         into.extend(row.gear.as_ref().and_then(|gear| gear.item.clone()));
-        // A made gem, a vault's piece or a class's item, by the start of its path.
+        // A made gem, a vault's item or a class's item, by the start of its path.
         if row.gem.is_some() {
             into.insert("item/gem/".to_owned());
         }
         if row.gear.as_ref().is_some_and(|gear| gear.vault) {
-            into.insert("equipment/".to_owned());
+            into.insert("item/consumable/gearcrafting/vault/".to_owned());
         }
         let of_class = row.class_item.as_ref();
         into.extend(of_class.and_then(|path| Some(path.split_once('{')?.0.to_owned())));
