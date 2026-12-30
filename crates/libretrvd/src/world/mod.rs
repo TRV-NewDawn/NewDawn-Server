@@ -1022,7 +1022,7 @@ mod adventure2_tests {
         let pinned = (
             "invasion_shadow",
             49,
-            0xeb82_8df2_b672_1eea,
+            0x2b39_2def_73ea_f6ba,
             Some("respawn_releasable"),
         );
         assert_eq!(services, pinned);
