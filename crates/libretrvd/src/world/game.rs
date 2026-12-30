@@ -728,9 +728,9 @@ async fn handle(
         }
         wire::NetKeepalive::TYPE_ID => trace!("keepalive"),
         protocol::NAME_STYLES_REQUEST => {
-            let version = protocol::name_styles_request(&message);
-            entry.asks_named_styles |= version == Some(2);
-            let first = version.is_some() && !std::mem::replace(&mut entry.asks_name_styles, true);
+            let fits = protocol::name_styles_request(&message);
+            entry.asks_named_styles |= fits && protocol::asks_named_styles(&message);
+            let first = fits && !std::mem::replace(&mut entry.asks_name_styles, true);
             if first && entry.joined {
                 ask_name_styles(player, entry.asks_named_styles);
             }

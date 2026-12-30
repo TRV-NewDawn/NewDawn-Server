@@ -1601,7 +1601,10 @@ pub async fn enter_naming(
     if harness.asks_name_styles {
         conn.send(&RawMessage {
             type_id: libretrvd::protocol::NAME_STYLES_REQUEST,
-            fields: vec![libretrv_codec::RawField::int(0, 2)],
+            fields: vec![
+                libretrv_codec::RawField::int(0, 1),
+                libretrv_codec::RawField::int(1, 1),
+            ],
         })
         .await;
     }
