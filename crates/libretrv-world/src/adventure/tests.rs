@@ -1277,6 +1277,41 @@ fn zone_ore_comes_from_layers() {
     );
 }
 
+/// The Sugar Steppes list Uber 12's ore and plants twice, the Cocoa Craters once: there lies half
+/// as much. A row's `rates` give a path its own.
+#[test]
+fn layers_listed_twice_lie_twice() {
+    let g = ground(15, 0xdead_beef);
+    let ores = ore::OreTable::builtin().layer("ore_uber12_candy_levelbanded");
+    let plants = harvest::HarvestTable::builtin().layer("harvesting_uber12_candy_levelbanded");
+    let (ores, plants) = (ores.unwrap(), plants.unwrap());
+    let mut rates = BTreeMap::new();
+    for hex in (1..=20).flat_map(|ring| Hex::ORIGIN.ring(ring)) {
+        let [x, z] = g.layout().site(hex).map(|v| v as i32);
+        let Some(zone) = g.zone_at(x, z).map(|zone| &g.recipe().zones[zone]) else {
+            continue;
+        };
+        let most = OreGround::most_rate(&g, ores, &ores.kinds[0]);
+        let ore = OreGround::rate_at(&g, ores, &ores.kinds[0], x, z).map(|rate| rate / most);
+        let plant = HarvestGround::rate_at(&g, plants, x, z);
+        rates.insert(zone.official.unwrap().path.as_str(), (ore, plant));
+    }
+    let of = |path: &str| rates[&format!("biome/{path}")[..]];
+    let ((twice, more), (once, fewer)) = (of("candy01"), of("candy03"));
+    assert_eq!((twice, once), (Some(1.0), Some(0.5)));
+    assert!(more.unwrap() > fewer.unwrap() * 1.5);
+    assert_eq!(of("frontier02"), (None, None));
+    let own = "shapes: {s: {size: {cap: 4}, budget: 1, band: [0, 1], start: [0, 0], walk: 2, \
+               spacing: 6}}\nlayers: {a: [{shape: s, place: floor, rate: 1, rates: {zq: 3}, \
+               values: {0: 1}}]}";
+    let own = ore::OreTable::parse(own).unwrap();
+    let kind = &own.layer("a").unwrap().kinds[0];
+    assert_eq!(
+        (kind.rate_in("biome/zq"), kind.rate_in("biome/xy")),
+        (3.0, 1.0)
+    );
+}
+
 #[test]
 fn underground_cell_matches_column() {
     // Block columns with a cave and with ore, each cell from the floor to the surface.

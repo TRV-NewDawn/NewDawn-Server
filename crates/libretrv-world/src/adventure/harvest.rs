@@ -125,7 +125,7 @@ impl HarvestLayer {
     }
 
     /// Its highest rate in any zone.
-    fn most(&self) -> f64 {
+    pub(crate) fn most(&self) -> f64 {
         self.rates.values().copied().fold(self.rate, f64::max)
     }
 
@@ -360,8 +360,8 @@ impl HarvestTable {
         &self.props
     }
 
-    /// The layers an official zone lists that have a row, each once, by name; none for a zone of
-    /// trvd's own recipes.
+    /// The layers an official zone lists that have a row, by name, each as often as it's listed;
+    /// none for a zone of trvd's own recipes.
     #[must_use]
     pub fn of_zone(&'static self, zone: &ZoneRecipe) -> Vec<&'static HarvestLayer> {
         if zone.official.is_none() {
@@ -374,7 +374,6 @@ impl HarvestTable {
             .filter(|layer| super::ore::lies_at(&layer.name, zone.level))
             .collect();
         found.sort_unstable_by(|a, b| a.name.cmp(&b.name));
-        found.dedup_by(|a, b| a.name == b.name);
         found
     }
 }
@@ -515,9 +514,12 @@ pub fn wild_cell(entity: u64) -> Option<[i32; 3]> {
 
 /// What the harvest asks of the ground it grows on.
 pub trait HarvestGround {
-    /// The rate of `layer` in the zone of the block column `(x, z)`: its path's, where the zone
-    /// lists it; `None` where it does not.
+    /// The rate of `layer` in the zone of the block column `(x, z)`: its path's, as often as the
+    /// zone lists it; `None` where it does not.
     fn rate_at(&self, layer: &HarvestLayer, x: i32, z: i32) -> Option<f64>;
+
+    /// The highest [`HarvestGround::rate_at`] of `layer` anywhere: the candidates are drawn at it.
+    fn most_rate(&self, layer: &HarvestLayer) -> f64;
 
     /// Every harvest layer a zone within some hundred blocks of `(x, z)` lists.
     fn harvest_near(&self, x: i32, z: i32) -> Vec<&'static HarvestLayer>;
@@ -620,7 +622,7 @@ impl HarvestField {
             }
         }
         let salt = mix(self.seed ^ super::salt_of(&layer.name));
-        let most = layer.most();
+        let most = ground.most_rate(layer);
         let per = match layer.place {
             Spot::CaveFloor => 1_000.0 / f64::from(FLOORS),
             _ => 10_000.0,

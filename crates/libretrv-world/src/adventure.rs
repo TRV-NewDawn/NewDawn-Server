@@ -728,11 +728,11 @@ pub struct AdventureGround {
     isles: sky::islands::Kept,
     /// Its ore ([`ore`]).
     ore: OreField,
-    /// Per zone index, the ore layers it lists ([`OreTable::of_zone`]).
+    /// Per zone index, the ore layers it lists, as often as it does ([`OreTable::of_zone`]).
     ore_layers: Vec<Vec<&'static OreLayer>>,
     /// Its harvest layers' plants ([`harvest`]).
     harvest: HarvestField,
-    /// Per zone index, the harvest layers it lists ([`HarvestTable::of_zone`]).
+    /// Per zone index, the harvest layers it lists, as often as it does ([`HarvestTable::of_zone`]).
     harvest_layers: Vec<Vec<&'static HarvestLayer>>,
     /// How far the farthest-reaching prop reaches from its origin, 0 without props.
     prop_reach: i32,
@@ -4003,15 +4003,40 @@ pub(crate) fn layers_around(
     found
 }
 
+/// How often `held`, a zone's layers, names `layer`; `None` where it does not. The official lists
+/// of the Sugar Steppes and the Cupcake Canyon name Uber 12's layers twice, and there they lie
+/// twice as thick as in the Cocoa Craters, whose list names them once.
+pub(crate) fn times<T>(held: &[&'static T], layer: &T) -> Option<f64> {
+    let count = held.iter().filter(|held| std::ptr::eq(**held, layer));
+    let count = u32::try_from(count.count()).unwrap_or(u32::MAX);
+    (count > 0).then(|| f64::from(count))
+}
+
+/// The most often a zone of `layers` (per zone index) names `layer`, 1 at least.
+pub(crate) fn most_times<T>(layers: &[Vec<&'static T>], layer: &T) -> f64 {
+    (layers.iter())
+        .filter_map(|held| times(held, layer))
+        .fold(1.0, f64::max)
+}
+
+/// The rate of `kind` in `zone`: its official path's, else the kind's own.
+pub(crate) fn rate_of(kind: &NodeKind, zone: &ZoneRecipe) -> f64 {
+    (zone.official).map_or(kind.rate, |official| kind.rate_in(&official.path))
+}
+
 impl OreGround for AdventureGround {
     fn tier(&self) -> crate::worlds::ZoneLevel {
         self.world.tier
     }
 
-    fn lists(&self, layer: &OreLayer, x: i32, z: i32) -> bool {
-        self.zone_at(x, z).is_some_and(|zone| {
-            (self.ore_layers[zone].iter()).any(|held| std::ptr::eq(*held, layer))
-        })
+    fn rate_at(&self, layer: &OreLayer, kind: &NodeKind, x: i32, z: i32) -> Option<f64> {
+        let zone = self.zone_at(x, z)?;
+        let times = times(&self.ore_layers[zone], layer)?;
+        Some(rate_of(kind, &self.recipe.zones[zone]) * times)
+    }
+
+    fn most_rate(&self, layer: &OreLayer, kind: &NodeKind) -> f64 {
+        kind.most() * most_times(&self.ore_layers, layer)
     }
 
     fn layers_near(&self, x: i32, z: i32) -> Vec<&'static OreLayer> {
@@ -4054,9 +4079,13 @@ impl OreGround for AdventureGround {
 impl HarvestGround for AdventureGround {
     fn rate_at(&self, layer: &HarvestLayer, x: i32, z: i32) -> Option<f64> {
         let zone = self.zone_at(x, z)?;
-        let lists = (self.harvest_layers[zone].iter()).any(|held| std::ptr::eq(*held, layer));
+        let times = times(&self.harvest_layers[zone], layer)?;
         let path = &self.recipe.zones[zone].official?.path;
-        lists.then(|| layer.rate_in(path))
+        Some(layer.rate_in(path) * times)
+    }
+
+    fn most_rate(&self, layer: &HarvestLayer) -> f64 {
+        layer.most() * most_times(&self.harvest_layers, layer)
     }
 
     fn harvest_near(&self, x: i32, z: i32) -> Vec<&'static HarvestLayer> {
