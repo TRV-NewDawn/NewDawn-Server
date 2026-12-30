@@ -292,11 +292,7 @@ pub fn boss_numbers(data: &PlanData, tiers: &MobTiers, level: u32) -> (f64, f64,
     let boss = &data.boss;
     let anchors = &boss.anchors;
     let health = anchored(anchors, level, |a| a.health, |l| row(data, tiers, l).0);
-    let outgoing = if level >= boss.row_from {
-        f64::from(boss.row_factor) * row(data, tiers, level).1
-    } else {
-        anchored(anchors, level, |a| a.outgoing, |l| row(data, tiers, l).1)
-    };
+    let outgoing = anchored(anchors, level, |a| a.outgoing, |l| row(data, tiers, l).1);
     let stability = anchored(anchors, level, |a| a.stability, |_| 1.0) as f32;
     let speed = (anchors.iter().rev().find(|a| a.level <= level))
         .or(anchors.first())
@@ -719,7 +715,7 @@ mod tests {
         assert!(fits(8.56) && fits(8.5407) && fits(8.5916));
         assert!(!fits(8.5406) && !fits(8.5917));
         assert_eq!((level(1), level(164), level(10_000)), (0, 17, 20));
-        assert_eq!((level(202), level(203), level(210)), (19, 20, 20));
+        assert_eq!([level(128), level(129), level(192), level(193)], [13, 14, 19, 20]);
         assert_eq!(zone_key(data, 1), "$ZoneLevel_Adept");
         assert_eq!(zone_key(data, 7), "$ZoneLevel_Uber_4");
         assert_eq!(zone_key(data, 12), "$ZoneLevel_Uber_9");
@@ -802,13 +798,16 @@ mod tests {
 
         // Bosses: their anchors, the fae queen's ranged 11/12, the agile one's 810.
         for (depth, health, outgoing, stability, speed) in [
-            (23, 990_990.0f32, 21.01, 10_199.99, 64.0),
+            (10, 66_000.0f32, 2.2, 7_170.29, 60.0),
+            (23, 990_990.0, 21.01, 10_199.99, 64.0),
             (63, 1e8, 660.0, 21_409.88, 68.0),
             (110, 1.698_12e9, 5_500.0, 21_409.88, 68.0),
             (114, 7.8e9, 13_200.0, 21_409.88, 68.0),
             (126, 1.245e10, 19_800.0, 21_409.88, 68.0),
-            (165, 2.516_13e10, 77_343.75, 21_409.88, 68.0),
-            (204, 4.727_273e10, 151_060.8, 21_409.88, 68.0),
+            (129, 1.813_95e10, 19_800.0, 21_409.88, 68.0),
+            (145, 2.0e10, 29_700.0, 21_409.88, 68.0),
+            (165, 2.516_13e10, 66_825.0, 21_409.88, 68.0),
+            (204, 4.727_273e10, 225_534.1, 21_409.88, 68.0),
         ] {
             let boss = born(&king, Role::Boss, depth, &["spitsFire"]);
             assert_eq!(stat(&boss, MAX_HEALTH), Some(health));
@@ -843,6 +842,8 @@ mod tests {
             (13, &[][..], 8_000.0, "delveDark13"),
             (13, &["delveAntumbral"][..], 7_333.0, "delveDark13Less"),
             (14, &[][..], 10_000.0, "delveDark14"),
+            (15, &["delveAntumbral"][..], 11_000.0, "delveDark15Less"),
+            (15, &["delveTenebrous"][..], 12_000.0, "delveDark15Great"),
             (20, &[][..], 23_500.0, "delveDark20"),
             (20, &["delveTenebrous2"][..], 25_500.0, "delveDark20Greater"),
             (

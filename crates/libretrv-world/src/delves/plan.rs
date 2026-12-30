@@ -1633,8 +1633,6 @@ pub struct BossMods {
 #[serde(deny_unknown_fields)]
 pub struct BossNumbers {
     pub anchors: Vec<BossAnchor>,
-    pub row_from: u32,
-    pub row_factor: f32,
     pub untold: Vec<usize>,
     pub tag_factors: Vec<TagFactor>,
 }

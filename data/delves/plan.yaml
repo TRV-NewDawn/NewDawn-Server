@@ -4,8 +4,9 @@ src: chosen here, fitted to the delve capture
 # Zone level of a depth: floor(a * sqrt depth - b), clamped to 0..max. It's fitted to the official
 # depths (23-26 -> 1, 63-66 -> 7, 114-116 -> 12, 117 126 127 -> 13); b is pinned to (8.54066,
 # 8.59166]. max 20: lang has $DelveZAD_13..20. `starts` holds a level back to the depth it was seen to start at: 103
-# to 112 are 11 by their label and health, 113 is 12. A level never comes later than its start: 203 is 20.
-levels: {a: 2.0, b: 8.56, max: 20, starts: {12: 113, 20: 203}}
+# to 112 are 11 by their label and health, 113 is 12, 128 is 13 (3 runs) and 129 is 14. A level never comes later than
+# its start: 198 to 215 are 20, and the run that began at 193 was told 20 there.
+levels: {a: 2.0, b: 8.56, max: 20, starts: {12: 113, 14: 129, 20: 193}}
 
 # The zone label 0x3ac f6 sends: below `delve_from` the adventure table's $ZoneLevel_* (exe names; seen Adept,
 # Uber_4, Uber_9), from it $DelveZAD_<L>.
@@ -100,8 +101,8 @@ dark:
   by_level: {11: 3000.0, 12: 6000.0, 13: 8000.0, 14: 10000.0, 15: 11500.0, 16: 13000.0, 17: 14500.0, 18: 17500.0, 19: 20500.0, 20: 23500.0}
   step_above: 2000.0
   grades:
-    less: {tag: Less, step: -667.0, levels: {11: 2000.0, 12: 5000.0, 13: 7333.0, 17: 14000.0, 20: 22500.0}}
-    great: {tag: Great, step: 667.0, levels: {11: 4000.0, 12: 6667.0, 13: 8667.0, 14: 10500.0, 17: 15250.0, 20: 24500.0}}
+    less: {tag: Less, step: -667.0, levels: {11: 2000.0, 12: 5000.0, 13: 7333.0, 15: 11000.0, 17: 14000.0, 20: 22500.0}}
+    great: {tag: Great, step: 667.0, levels: {11: 4000.0, 12: 6667.0, 13: 8667.0, 14: 10500.0, 15: 12000.0, 17: 15250.0, 20: 24500.0}}
     greater: {tag: Greater, step: 1333.0, levels: {20: 25500.0}}
     greatest: {tag: Greatest, step: 2000.0, levels: {20: 26500.0}}
 
@@ -421,20 +422,20 @@ bosses:
     - [saurianSwamp_triceratops, saurianswamp_triceratops, guardian]
     - [spikewalker, spikewalker, guardian]
 
-# Boss numbers: their own table, not the level row ( * 261 / * 1,075 / * 600 / * 638 of it).
+# Boss numbers: their own table, not the level row. Between two levels they grow by ratio, which from 14 to 20 is 1.5
+# a level for the outgoing. Each row: births in December 2026.
 boss:
   anchors:
-    - {level: 0, health: 66000.0, outgoing: 13.31, stability: 10199.99, speed: 64.0}  # The health seen T10
-    - {level: 1, health: 990990.0, outgoing: 21.01, stability: 10199.99, speed: 64.0}  # Seen T23 T24 T25
-    - {level: 7, health: 1.0e8, outgoing: 660.0, stability: 21409.88, speed: 68.0}    # Seen T63 T64 T65
-    - {level: 11, health: 1.69812e9, outgoing: 5500.0, stability: 21409.88, speed: 68.0}  # Seen T110
-    - {level: 12, health: 7.8e9, outgoing: 13200.0, stability: 21409.88, speed: 68.0}  # Seen T114 T116
-    - {level: 13, health: 1.245e10, outgoing: 19800.0, stability: 21409.88, speed: 68.0}  # Seen T126
-    # The health and level of 7 and 9 bosses; the rest by the rows above.
-    - {level: 17, health: 2.51613e10, outgoing: 77343.75, stability: 21409.88, speed: 68.0}
-    - {level: 20, health: 4.727273e10, outgoing: 151060.8, stability: 21409.88, speed: 68.0}
-  row_from: 11
-  row_factor: 2.2
+    - {level: 0, health: 66000.0, outgoing: 2.2, stability: 7170.29, speed: 60.0}            # Seen 4, at 10 to 12
+    - {level: 1, health: 990990.0, outgoing: 21.01, stability: 10199.99, speed: 64.0}        # Seen 3, at 23 to 25
+    - {level: 7, health: 1.0e8, outgoing: 660.0, stability: 21409.88, speed: 68.0}           # Seen 3, at 63 to 65
+    - {level: 11, health: 1.69812e9, outgoing: 5500.0, stability: 21409.88, speed: 68.0}     # Seen 8, at 100 to 110
+    - {level: 12, health: 7.8e9, outgoing: 13200.0, stability: 21409.88, speed: 68.0}        # Seen 6, at 114 to 120
+    - {level: 13, health: 1.245e10, outgoing: 19800.0, stability: 21409.88, speed: 68.0}     # Seen 30, at 117 to 128
+    - {level: 14, health: 1.81395e10, outgoing: 19800.0, stability: 21409.88, speed: 68.0}   # Seen 2, at 129 and 130
+    - {level: 15, health: 2.0e10, outgoing: 29700.0, stability: 21409.88, speed: 68.0}       # Seen 5, at 145 to 149
+    - {level: 17, health: 2.51613e10, outgoing: 66825.0, stability: 21409.88, speed: 68.0}   # Seen 7, at 165 to 168
+    - {level: 20, health: 4.727273e10, outgoing: 225534.1, stability: 21409.88, speed: 68.0} # Seen 5, at 198 to 208
   untold: [11]
   tag_factors: [{tag: ranged, health: 0.9166667}]
 
