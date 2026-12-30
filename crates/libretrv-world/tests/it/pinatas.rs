@@ -440,12 +440,29 @@ fn installed_pinatas_spawn_on_throw() {
     let rows = |name: &str| tables.get(name).map(|table| table.rows.len());
     assert_eq!(rows("pinata_prestige_anyone"), Some(5));
     assert_eq!(rows("pinata_prestige_thrower"), Some(5));
+    // Every player's common x10 and the thrower's x100 (lootboxes.yaml `starbarpinata`).
+    let (born, counts) = throw_installed(&content, "item/pinata_starbar_notrade");
+    assert_eq!(born, 1);
+    assert!(counts.contains(&10) && counts.contains(&100), "{counts:?}");
+    // A party bomb bears five at once, whose thrower rolls as anyone near does.
+    let bomb = "item/consumable/mastery/pinata_partybomb_starbar";
+    let (born, counts) = throw_installed(&content, bomb);
+    assert_eq!(born, 5);
+    assert!(counts.contains(&10) && !counts.contains(&100), "{counts:?}");
+}
+
+/// Alice alone throws the item `path` of `content` and breaks what it bears: how many piñatas, and the counts of the
+/// cubes she collects.
+fn throw_installed(
+    content: &Arc<libretrv_world::WorldContent>,
+    path: &str,
+) -> (usize, BTreeSet<u32>) {
     let factory = Box::new(flat_worlds(&content.blocks));
     let store = Store::open_in_memory().unwrap();
-    let mut t = Harness::with_factory(store, Arc::clone(&content), factory);
+    let mut t = Harness::with_factory(store, Arc::clone(content), factory);
     let account = t.account("Alice");
     let alice = joined_entity(&t.join(1, account), 1);
-    let (now, path) = (Instant::now(), "item/pinata_starbar_notrade".to_owned());
+    let (now, path) = (Instant::now(), path.to_owned());
     let (item, counter, hit) = (9_000, 1, ShotHit::Full);
     let begin = AbilityInput::Begin {
         item,
@@ -465,32 +482,33 @@ fn installed_pinatas_spawn_on_throw() {
     for tick in 1..=25 {
         events.extend(t.registry.tick(now + TICK * tick));
     }
-    let born = events.iter().find_map(|out| match &out.event {
-        WorldEvent::MobSpawned(view) => Some(view.clone()),
-        _ => None,
-    });
-    let born = born.expect("the Starglint piñata is born");
-    assert_eq!(born.kind, "starglint_pinata");
-    let [x, y, z] = born.position;
-    let beside = (Position::new(x - 1.0, y, z), Rotation::default());
-    let moved = t
-        .registry
-        .move_player(SessionId(1), beside.0, beside.1, [0.0; 3]);
-    moved.unwrap();
-    let blow = flat_hit(1_000_000);
+    let born: Vec<_> = (events.iter())
+        .filter_map(|out| match &out.event {
+            WorldEvent::MobSpawned(view) => Some(view.clone()),
+            _ => None,
+        })
+        .collect();
+    assert!(born.iter().all(|born| born.kind == "starglint_pinata"));
     let mut counts = BTreeSet::new();
-    for hit in 1..=20 {
-        let at = now + Duration::from_secs(2) + Duration::from_millis(500 * hit);
-        let struck = t
-            .registry
-            .strike(SessionId(1), Strike::Ability, Some(&blow), at, &|_| true);
-        for out in struck.unwrap().events {
-            if let WorldEvent::LootCollected(cube) = out.event {
-                assert_eq!((hit, cube.owner), (20, alice), "{cube:?}");
-                counts.insert(cube.count);
+    let blow = flat_hit(1_000_000);
+    let mut at = now + Duration::from_secs(2);
+    for born in &born {
+        let [x, y, z] = born.position;
+        let beside = (Position::new(x - 1.0, y, z), Rotation::default());
+        let moved = (t.registry).move_player(SessionId(1), beside.0, beside.1, [0.0; 3]);
+        moved.unwrap();
+        for _ in 1..=20 {
+            at += Duration::from_millis(500);
+            let struck = t
+                .registry
+                .strike(SessionId(1), Strike::Ability, Some(&blow), at, &|_| true);
+            for out in struck.unwrap().events {
+                if let WorldEvent::LootCollected(cube) = out.event {
+                    assert_eq!(cube.owner, alice, "{cube:?}");
+                    counts.insert(cube.count);
+                }
             }
         }
     }
-    // Every player's common x10 and the thrower's x100 (lootboxes.yaml `starbarpinata`).
-    assert!(counts.contains(&10) && counts.contains(&100), "{counts:?}");
+    (born.len(), counts)
 }
