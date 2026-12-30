@@ -5811,14 +5811,14 @@ impl Instance {
             .collect();
         trace!(session = %session, ?strike, ?at, ?near, "a strike's reach");
         // And the bodies of the world and of mobs a player's hit takes as a mob (a live plant,
-        // crate::live_plants; a boss's pylon).
+        // crate::live_plants; a boss's pylon or turret).
         let players_own = |id: &EntityId| {
             ents.owner
                 .get(id)
                 .is_none_or(|o| ents.session.contains_key(o))
         };
         let bodies = (ents.sided.keys())
-            .filter(|id| !players_own(id) && self.sim.is_body(**id))
+            .filter(|id| !players_own(id) && !ents.dead(**id))
             .filter_map(|&id| Some((id, ents.place.get(&id)?.at)));
         let mobs: Vec<(EntityId, [f32; 3])> = mobs.into_iter().chain(bodies).collect();
         // In a PvP world, the other players in play the attacker sees are targets too: alive,

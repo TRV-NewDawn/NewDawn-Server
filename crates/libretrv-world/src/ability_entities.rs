@@ -19,7 +19,7 @@ use crate::columns::COLUMN_HEIGHT;
 use crate::combat::{HitForm, HitKind, MOB_HEIGHT, MeleeReach, TARGET_RADIUS, rotate};
 use crate::conveyance_forms::MARKER_RISE;
 use crate::effects::{EffectMap, NO_CASTER, Outcome, SpawnRequest, Via, shows};
-use crate::entities::{Birth, Chain, Entities};
+use crate::entities::{Birth, Entities};
 use crate::events::{EntityId, Outgoing, SessionId, WorldEvent};
 use crate::geom::BlockPos;
 use crate::instance::{Dealer, Hit, HitPath, Landing, Player, Rolls, Sim, Vitals};
@@ -782,10 +782,11 @@ impl Sim {
             .collect()
     }
 
-    /// The root of `caster`'s chain, and whether the chain is a mob's: `mob`, or its root is one.
+    /// The root of `caster`'s chain, and whether the chain is a mob's: `mob`, or as
+    /// [`crate::entities::Entities::mobs_chain`] says.
     pub(crate) fn side_of(&self, caster: EntityId, mob: bool) -> (EntityId, bool) {
         let root = root_of(&self.ents, caster);
-        (root, mob || self.ents.brain.contains_key(&root))
+        (root, mob || self.ents.mobs_chain(caster))
     }
 
     /// The live entities but `left` that the chain rooted at `root` may take, with where each
@@ -816,10 +817,11 @@ impl Sim {
             .filter(move |&&id| !self.ents.dead(id) && other(id))
             .filter_map(placed);
         // A prop and a fuse on the mob side are no one's friends: listed for a player's chain
-        // alone.
+        // alone. A mob's minion is among the minions.
         let player_chain = self.ents.session.contains_key(&root);
         let sided = (self.ents.sided.keys())
             .filter(move |&&id| player_chain && !self.ents.dead(id) && other(id))
+            .filter(|id| !self.ents.minion.contains_key(id))
             .filter_map(placed);
         let props = self
             .ents
@@ -1438,19 +1440,6 @@ impl Sim {
             debug!(entity = %id, "an ability entity that never goes lost its caster; removed");
             return self.despawn(id);
         }
-        // A minion a mob's chain cast goes with that mob, its lifetime left: the minions' side
-        // is read from its root's brain (`Sim::hostile`), so it would turn on the mobs
-        // (no shipped mob casts one).
-        let mobs_minion = ents.minion.contains_key(&id)
-            && ents.spawned.get(&id).is_some_and(|spawned| {
-                spawned.chain == Chain::Player
-                    && spawned.root != NO_CASTER
-                    && !present(&spawned.root)
-            });
-        if mobs_minion {
-            debug!(minion = %id, "a mob's minion lost its mob; removed");
-            return self.despawn(id);
-        }
         if ents.projectile.contains_key(&id) {
             self.fly(blocks, id, now, 0)
         } else if ents.blast.get(&id).is_some_and(|blast| !blast.spent) {
@@ -1772,9 +1761,12 @@ impl Sim {
         now: Instant,
         depth: u8,
     ) -> Vec<Outgoing> {
-        // What a mob's chain cast deals nothing once that mob is gone.
+        // What a mob's chain cast deals nothing once that mob is gone, but for its minion's own
+        // (seen: a dead boss's turrets go on until they are broken or their time is over).
         let cast = self.ents.spawned.get(&entity).is_some_and(|s| s.mob());
-        if cast && !self.ents.brain.contains_key(&root_of(&self.ents, caster)) {
+        let orphan = !self.ents.brain.contains_key(&root_of(&self.ents, caster))
+            && !self.ents.minion.contains_key(&caster);
+        if cast && orphan {
             debug!(entity = %entity, "a mob's ability entity whose mob is gone deals nothing");
             return Vec::new();
         }

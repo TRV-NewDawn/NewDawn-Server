@@ -604,6 +604,11 @@ impl Sim {
         Some(hit)
     }
 
+    /// Whether `dealer` is of a mob's chain, that mob gone or not.
+    fn of_mobs(&self, dealer: &Dealer) -> bool {
+        self.ents.brain.contains_key(&dealer.root) || self.ents.mobs_chain(dealer.entity)
+    }
+
     /// [`WorldEvent::NothingDealt`] of `dealer` on `target`, to its player alone; nothing for a
     /// mob's.
     fn nothing_dealt(dealer: &Dealer, target: EntityId) -> Vec<Outgoing> {
@@ -709,7 +714,7 @@ impl Sim {
         let sided = self.ents.sided.contains_key(&target) && self.player_of(root).is_some();
         // The mobs fight a player's minion of 0x02 f6, and in a PvP world so do the other
         // players. f6 lets a hostile hit in, and the sides are the roots' (`FUN_140784200`).
-        let foe = self.ents.brain.contains_key(&root)
+        let foe = self.of_mobs(dealer)
             || (self.ents.session.contains_key(&root)
                 && root != root_of(&self.ents, target)
                 && self.rivals(root, root_of(&self.ents, target)));
@@ -1430,7 +1435,7 @@ impl Sim {
         out: &mut Landing,
     ) -> bool {
         let dealer = &struck.hit.dealer;
-        let mobs = self.ents.brain.contains_key(&dealer.root);
+        let mobs = self.of_mobs(dealer);
         let saveless = mobs && struck.hit.damage.passes_shields;
         let on = self.content.battle_block_on.load(Ordering::Relaxed);
         // The look through the players only where it matters.

@@ -255,6 +255,91 @@ fn ticks(
     told
 }
 
+/// What each of `count` strikes of Alice's from `from` ticks after `start`, one a tick, leaves of
+/// `target`: its health and whether it died.
+fn struck(
+    t: &mut Harness,
+    start: Instant,
+    from: u32,
+    count: u32,
+    target: EntityId,
+) -> Vec<(f64, bool)> {
+    let mut left = Vec::new();
+    for step in from..from + count {
+        let blow = flat_hit(1_000_000);
+        let (now, sees) = (start + TICK * step, |_| true);
+        let struck = (t.registry).strike(SessionId(1), Strike::Ability, Some(&blow), now, &sees);
+        left.extend(
+            to(&struck.unwrap().events, 1)
+                .into_iter()
+                .filter_map(|event| match event {
+                    WorldEvent::MobHit {
+                        mob,
+                        health_after,
+                        died,
+                        ..
+                    } if mob == target => Some((health_after, died)),
+                    _ => None,
+                }),
+        );
+    }
+    left
+}
+
+/// The healths `hits` strikes of one each leave, the last one 0.
+fn one_by_one(hits: u32) -> Vec<(f64, bool)> {
+    (0..hits)
+        .rev()
+        .map(|left| (f64::from(left), left == 0))
+        .collect()
+}
+
+/// A dead boss's turrets go on hurting until their hits are through: 6 the flamethrower's, 4 the
+/// shooting one's, whatever each hit deals. Who comes near only after its death is shown them.
+#[test]
+fn turrets_outlive_boss_until_broken() {
+    let start = Instant::now();
+    for (affix, hits) in [("flamethrower_turret", 6), ("turret", 4)] {
+        let Some((mut t, alice, boss)) = modded(affix, 3.0, start) else {
+            return;
+        };
+        let told = ticks(&mut t, start, 1..=5);
+        let turret = told.iter().find_map(|(_, event)| match event {
+            WorldEvent::MinionSpawned(view) => Some((view.entity, view.position)),
+            _ => None,
+        });
+        let (turret, [x, y, z]) = turret.expect(affix);
+        put(&mut t, 1, [x + 1.5, y, z], [0.0; 3]);
+        let bob = t.account("Bob");
+        t.join(2, bob);
+        put(&mut t, 2, [x + 200.0, y, z], [0.0; 3]);
+        let kill = (t.registry).kill_mobs(SessionId(1), 16.0, false, start + TICK * 5);
+        assert_eq!(kill.unwrap().killed.len(), 1);
+        let told = ticks(&mut t, start, 6..=250);
+        let step = |wanted: &dyn Fn(&WorldEvent) -> bool| {
+            let found = told.iter().rev().find(|(_, event)| wanted(event));
+            found.map(|(step, _)| *step)
+        };
+        let gone = step(
+            &|event| matches!(event, WorldEvent::MobRemoved { mob, .. } if *mob == boss.entity),
+        );
+        let hurt = step(&|event| {
+            matches!(event, WorldEvent::PlayerHurt { victim, attacker, .. }
+                if *victim == alice && *attacker == turret)
+        });
+        assert!(gone.is_some() && hurt > gone, "{affix}: {hurt:?} {gone:?}");
+        put(&mut t, 2, [x + 20.0, y, z], [0.0; 3]);
+        let shown = to(&t.registry.tick(start + TICK * 251), 2);
+        let born = |event: &&WorldEvent| matches!(event, WorldEvent::MinionSpawned(view) if view.entity == turret);
+        assert_eq!(shown.iter().filter(born).count(), 1, "{affix}: {shown:?}");
+        assert_eq!(
+            struck(&mut t, start, 252, hits, turret),
+            one_by_one(hits),
+            "{affix}"
+        );
+    }
+}
+
 /// A boss's flamethrower stands up a turret whose flame ticks every 0.2 s, as the recorded ones'
 /// did: whoever stands in it takes one, then the next past its hit window.
 #[test]
@@ -332,39 +417,11 @@ fn gravity_holds_who_is_near() {
     assert_eq!(health, Some(7.0));
     put(&mut t, 1, [x + 1.0, y, z], [0.0; 3]);
     assert!(on(&told, alice, "pylon_gravity_aura_effect"));
-    let now = start + TICK * 210;
-    let mut left = Vec::new();
-    for hit in 0..7u32 {
-        let blow = flat_hit(1_000_000);
-        let struck = (t.registry)
-            .strike(
-                SessionId(1),
-                Strike::Ability,
-                Some(&blow),
-                now + TICK * hit,
-                &|_| true,
-            )
-            .unwrap();
-        left.extend(
-            to(&struck.events, 1)
-                .into_iter()
-                .filter_map(|event| match event {
-                    WorldEvent::MobHit {
-                        mob,
-                        health_after,
-                        died,
-                        ..
-                    } if mob == pylon => Some((health_after, died)),
-                    _ => None,
-                }),
-        );
-    }
-    let want: Vec<(f64, bool)> = (0..7).rev().map(|n| (f64::from(n), n == 0)).collect();
-    assert_eq!(left, want);
+    assert_eq!(struck(&mut t, start, 210, 7, pylon), one_by_one(7));
 }
 
-/// A mushroom master plants three mushrooms, each a creature 4 s on. Many clones are three, at a
-/// quarter of the boss's health and two thirds of its size.
+/// A mushroom master plants three mushrooms, each a creature 4 s on and gone with that. Many clones
+/// are three, at a quarter of the boss's health and two thirds of its size.
 #[test]
 fn mushrooms_grow_and_clones_come_by_threes() {
     let start = Instant::now();

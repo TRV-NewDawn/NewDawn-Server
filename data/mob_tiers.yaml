@@ -213,11 +213,11 @@ mods:
   - name: turret
     slots: [abilities/npc/affixes/turret]
     entries: [{comp: 0x236, particle: particles/character_npc_affix_turret_ambient_01.pkfx, at: vfx_top}]
-    source: "the wiki: Turret; addability_turret, turret (cooldown 11 s, reach 10); seen: its entry"
+    source: "the wiki: Turret; addability_turret, turret (cooldown 11 s, reach 10); seen: its entry; 3 turrets, each gone at its fourth hit, shooting on once their boss was dead"
   - name: flamethrower_turret
     slots: [abilities/npc/affixes/flamethrower]
     entries: [{comp: 0x236, particle: particles/character_npc_affix_turret_flamethrower_ambient_01.pkfx, at: vfx_top}]
-    source: "seen: the most common mod, 19 of 206 bosses; addability_flamethrower, flamethrower: one turret 2 to 4 blocks off, 6 hits, 30 s, its flame a hit each 0.2 s; seen: 48 turrets, 38 of them for 2.4 s in the middle, their hits 0.20 s apart from 1.3 s after the use on"
+    source: "seen: the most common mod, 19 of 206 bosses; addability_flamethrower, flamethrower: one turret 2 to 4 blocks off, 6 hits, 30 s, its boss alive or not, its flame a hit each 0.2 s; seen: 48 turrets, 38 of them for 2.4 s in the middle, their hits 0.20 s apart from 1.3 s after the use on"
   - name: healing_totem
     share: 0             # Seen 0 of 2,270 bosses
     every: [{effect: abilities/npc/affixes/pylon_healing, seconds: 15}]
