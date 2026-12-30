@@ -66,28 +66,93 @@ layers:
     - {shape: small5, place: surface, rate: 0.15, values: {3: 1}, heights: [0, 100]}          # fire 0.145
   ore_sky:                   # The Radiant Ruins' islands, all of value 8, no fire and no soul
     - {shape: sky35, place: surface, rate: 1.34, values: {8: 1}}           # 1.41 nodes of 20 cells or more per 1,000 natural tops (tuned, private_sky_of_the_official_worlds)
-  # Uber 12's (Long Shade, 15): the official zones list a layer a biome, `levelbanded`, whose nodes no capture
-  # holds. Its ores are the models `ore_maxuber1` to `3` (31 to 33). The texts: Lichenstone "found in", Chunks of
-  # Runic Ore "occasionally" and Deepstone "rarely in Long Shade worlds". So the values' order, the shapes and
-  # the rates are guesses.
-  ore_uber12_highlands_levelbanded: &uber12
-    - {shape: mound20, place: surface, rate: 0.2, values: {31: 1}}
-    - {shape: mound20, place: floor, rate: 1.5, spacing: 4, values: {31: 1}}
-    - {shape: mound15, place: surface, rate: 0.1, values: {32: 1}}
-    - {shape: mound15, place: floor, rate: 0.8, spacing: 4, values: {32: 1}}
-    - {shape: small5, place: surface, rate: 0.08, values: {33: 1}}
-    - {shape: small5, place: floor, rate: 0.6, spacing: 4, values: {33: 1}}
-  ore_uber12_undead_levelbanded: *uber12
-  ore_uber12_fae_levelbanded: *uber12
-  ore_uber12_frontier_levelbanded: *uber12
-  ore_uber12_tundra_levelbanded: *uber12
-  ore_uber12_candy_levelbanded: *uber12
-  ore_uber12_dragon_levelbanded: *uber12
-  ore_uber12_dino_levelbanded: *uber12
-  ore_uber12_isletreasure_levelbanded: *uber12
-  ore_uber12_spires_levelbanded: *uber12
-  ore_uber12_neon_levelbanded: *uber12
-  ore_uber12_giantlands_levelbanded: *uber12
+  # Uber 12's (Long Shade, 15), a layer a biome: Lichenstone, Chunks of Runic Ore and Deepstone (31 to 33).
+  # Seen: up to 40, 25 and 15 cells a node; the surface rates of ten biomes on some 27 million land columns, the
+  # second's 0.4 of the first's, the third's 0.02. The undead's and the giantlands' are guesses, the middle of those.
+  ore_uber12_highlands_levelbanded:
+    - {shape: uber40, place: surface, rate: 0.28, values: {31: 1}}
+    - {shape: uber40, place: floor, rate: 1.6, spacing: 4, values: {31: 1}}
+    - {shape: uber25, place: surface, rate: 0.11, values: {32: 1}}
+    - {shape: uber25, place: floor, rate: 0.8, spacing: 4, values: {32: 1}}
+    - {shape: uber15, place: surface, rate: 0.0056, values: {33: 1}}
+    - {shape: uber15, place: floor, rate: 0.04, spacing: 4, values: {33: 1}}
+  ore_uber12_undead_levelbanded:
+    - {shape: uber40, place: surface, rate: 0.25, values: {31: 1}}
+    - {shape: uber40, place: floor, rate: 1.6, spacing: 4, values: {31: 1}}
+    - {shape: uber25, place: surface, rate: 0.1, values: {32: 1}}
+    - {shape: uber25, place: floor, rate: 0.8, spacing: 4, values: {32: 1}}
+    - {shape: uber15, place: surface, rate: 0.005, values: {33: 1}}
+    - {shape: uber15, place: floor, rate: 0.04, spacing: 4, values: {33: 1}}
+  ore_uber12_fae_levelbanded:
+    - {shape: uber40, place: surface, rate: 0.2, values: {31: 1}}
+    - {shape: uber40, place: floor, rate: 1.6, spacing: 4, values: {31: 1}}
+    - {shape: uber25, place: surface, rate: 0.08, values: {32: 1}}
+    - {shape: uber25, place: floor, rate: 0.8, spacing: 4, values: {32: 1}}
+    - {shape: uber15, place: surface, rate: 0.004, values: {33: 1}}
+    - {shape: uber15, place: floor, rate: 0.04, spacing: 4, values: {33: 1}}
+  ore_uber12_frontier_levelbanded:
+    - {shape: uber40, place: surface, rate: 0.38, values: {31: 1}}
+    - {shape: uber40, place: floor, rate: 1.6, spacing: 4, values: {31: 1}}
+    - {shape: uber25, place: surface, rate: 0.15, values: {32: 1}}
+    - {shape: uber25, place: floor, rate: 0.8, spacing: 4, values: {32: 1}}
+    - {shape: uber15, place: surface, rate: 0.0075, values: {33: 1}}
+    - {shape: uber15, place: floor, rate: 0.04, spacing: 4, values: {33: 1}}
+  ore_uber12_tundra_levelbanded:
+    - {shape: uber40, place: surface, rate: 0.23, values: {31: 1}}
+    - {shape: uber40, place: floor, rate: 1.6, spacing: 4, values: {31: 1}}
+    - {shape: uber25, place: surface, rate: 0.093, values: {32: 1}}
+    - {shape: uber25, place: floor, rate: 0.8, spacing: 4, values: {32: 1}}
+    - {shape: uber15, place: surface, rate: 0.0047, values: {33: 1}}
+    - {shape: uber15, place: floor, rate: 0.04, spacing: 4, values: {33: 1}}
+  ore_uber12_candy_levelbanded:
+    - {shape: uber40, place: surface, rate: 0.59, values: {31: 1}}
+    - {shape: uber40, place: floor, rate: 1.6, spacing: 4, values: {31: 1}}
+    - {shape: uber25, place: surface, rate: 0.24, values: {32: 1}}
+    - {shape: uber25, place: floor, rate: 0.8, spacing: 4, values: {32: 1}}
+    - {shape: uber15, place: surface, rate: 0.012, values: {33: 1}}
+    - {shape: uber15, place: floor, rate: 0.04, spacing: 4, values: {33: 1}}
+  ore_uber12_dragon_levelbanded:
+    - {shape: uber40, place: surface, rate: 0.25, values: {31: 1}}
+    - {shape: uber40, place: floor, rate: 1.6, spacing: 4, values: {31: 1}}
+    - {shape: uber25, place: surface, rate: 0.098, values: {32: 1}}
+    - {shape: uber25, place: floor, rate: 0.8, spacing: 4, values: {32: 1}}
+    - {shape: uber15, place: surface, rate: 0.0049, values: {33: 1}}
+    - {shape: uber15, place: floor, rate: 0.04, spacing: 4, values: {33: 1}}
+  ore_uber12_dino_levelbanded:
+    - {shape: uber40, place: surface, rate: 0.25, values: {31: 1}}
+    - {shape: uber40, place: floor, rate: 1.6, spacing: 4, values: {31: 1}}
+    - {shape: uber25, place: surface, rate: 0.1, values: {32: 1}}
+    - {shape: uber25, place: floor, rate: 0.8, spacing: 4, values: {32: 1}}
+    - {shape: uber15, place: surface, rate: 0.005, values: {33: 1}}
+    - {shape: uber15, place: floor, rate: 0.04, spacing: 4, values: {33: 1}}
+  ore_uber12_isletreasure_levelbanded:
+    - {shape: uber40, place: surface, rate: 0.01, values: {31: 1}}
+    - {shape: uber40, place: floor, rate: 1.6, spacing: 4, values: {31: 1}}
+    - {shape: uber25, place: surface, rate: 0.004, values: {32: 1}}
+    - {shape: uber25, place: floor, rate: 0.8, spacing: 4, values: {32: 1}}
+    - {shape: uber15, place: surface, rate: 0.0002, values: {33: 1}}
+    - {shape: uber15, place: floor, rate: 0.04, spacing: 4, values: {33: 1}}
+  ore_uber12_spires_levelbanded:
+    - {shape: uber40, place: surface, rate: 0.14, values: {31: 1}}
+    - {shape: uber40, place: floor, rate: 1.6, spacing: 4, values: {31: 1}}
+    - {shape: uber25, place: surface, rate: 0.054, values: {32: 1}}
+    - {shape: uber25, place: floor, rate: 0.8, spacing: 4, values: {32: 1}}
+    - {shape: uber15, place: surface, rate: 0.0027, values: {33: 1}}
+    - {shape: uber15, place: floor, rate: 0.04, spacing: 4, values: {33: 1}}
+  ore_uber12_neon_levelbanded:
+    - {shape: uber40, place: surface, rate: 0.37, values: {31: 1}}
+    - {shape: uber40, place: floor, rate: 1.6, spacing: 4, values: {31: 1}}
+    - {shape: uber25, place: surface, rate: 0.15, values: {32: 1}}
+    - {shape: uber25, place: floor, rate: 0.8, spacing: 4, values: {32: 1}}
+    - {shape: uber15, place: surface, rate: 0.0073, values: {33: 1}}
+    - {shape: uber15, place: floor, rate: 0.04, spacing: 4, values: {33: 1}}
+  ore_uber12_giantlands_levelbanded:
+    - {shape: uber40, place: surface, rate: 0.25, values: {31: 1}}
+    - {shape: uber40, place: floor, rate: 1.6, spacing: 4, values: {31: 1}}
+    - {shape: uber25, place: surface, rate: 0.1, values: {32: 1}}
+    - {shape: uber25, place: floor, rate: 0.8, spacing: 4, values: {32: 1}}
+    - {shape: uber15, place: surface, rate: 0.005, values: {33: 1}}
+    - {shape: uber15, place: floor, rate: 0.04, spacing: 4, values: {33: 1}}
   # The Geode surface's, below Uber 12 too: 26 beside 27, at the cave's floor as on the ground.
   ore_vug:
     - {shape: vug2, place: surface, rate: 0.4, values: {26: 1}}            # 0.40 per 1,000 land columns

@@ -4,4 +4,4 @@
 # conflict here is settled by running that repin on the merge, never by hand.
 novice-t0-s31 d0a0b3b4365b4007 5d64feef65a34c84
 uber4-t7-s11 aa567e04040cafdc 4b40dd2c7185913d
-longshade-t15-sdeadbeef abb50ae067123422 37df3bfb753489b1
+longshade-t15-sdeadbeef a7b10987b4664d4c d047c132a61b3156
