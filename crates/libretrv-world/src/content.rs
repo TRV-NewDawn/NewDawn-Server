@@ -231,6 +231,8 @@ pub struct WorldContent {
     pub battle_block_on: Arc<std::sync::atomic::AtomicBool>,
     /// Whether every account's bags are at their largest, a feature of trvd's switched at run time.
     pub full_bags_on: Arc<std::sync::atomic::AtomicBool>,
+    /// Whether the sky's day is three times as long.
+    pub long_days_on: Arc<std::sync::atomic::AtomicBool>,
     /// Whether names have the looks that admins gave them.
     pub name_styles_on: Arc<std::sync::atomic::AtomicBool>,
     /// Whether players may enter the Geode surface ([`crate::worlds::adventure2::GEODE_SURFACE`]).
@@ -340,6 +342,7 @@ impl WorldContent {
             tiny_quests_on: Arc::default(),
             battle_block_on: Arc::default(),
             full_bags_on: Arc::default(),
+            long_days_on: Arc::default(),
             name_styles_on: Arc::default(),
             geode_surface_on: Arc::default(),
             forms: crate::conveyance_forms::ConveyanceForms::default(),
@@ -639,6 +642,11 @@ impl WorldContent {
         self
     }
 
+    #[must_use]
+    pub fn long_days(&self) -> bool {
+        self.long_days_on.load(std::sync::atomic::Ordering::Relaxed)
+    }
+
     /// Reads the block palette, the placeable items ([`BlockCatalog::with_items`],
     /// [`ObjectCatalog::from_items`]), the classes, the item catalog ([`ItemCatalog::load`]) and
     /// every other table the world needs from the user's install; only archive files are read,
@@ -925,6 +933,7 @@ impl WorldContent {
             tiny_quests_on: Arc::default(),
             battle_block_on: Arc::default(),
             full_bags_on: Arc::default(),
+            long_days_on: Arc::default(),
             name_styles_on: Arc::default(),
             geode_surface_on: Arc::default(),
             forms: forms.clone(),

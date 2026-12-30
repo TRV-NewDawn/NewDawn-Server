@@ -12,6 +12,9 @@ use super::world_data::WORLD_DEFINITION_CLASS;
 /// constructor's default, the static int at `0x1413663a4`).
 pub const WORLD_DAY_SECONDS: f64 = 480.0;
 
+/// How many times longer the sky's day is with the long days on (`Feature::LongDays`).
+const LONG_DAY: f64 = 3.0;
+
 /// The world definition's field that holds the clock (the definition's visitor).
 const CLOCK_FIELD: u64 = 9;
 
@@ -26,20 +29,42 @@ const IN_SCHEMA: &str = "the clock's fields are in the component schema, of thei
 pub struct WorldTime {
     /// The world's age in seconds, which its clock reads.
     pub age: f64,
+    /// The seconds of its sky's day.
+    pub day_seconds: f64,
 }
 
 impl WorldTime {
-    /// The world day the sky shows: floor(age/480 + 0.5).
+    /// The time at `age` with the original's day.
     #[must_use]
-    pub fn day(self) -> i32 {
-        (self.age / WORLD_DAY_SECONDS + 0.5).floor() as i32
+    pub fn new(age: f64) -> Self {
+        Self {
+            age,
+            day_seconds: WORLD_DAY_SECONDS,
+        }
     }
 
-    /// The hour the sky shows, 0 to 24: (12 + 24 * frac(age/480)) mod 24, noon at age 0 (module
+    /// This time with the long day when it is `on`. Only the sky follows it: creatures come back by
+    /// the original's day (`libretrv_world`'s spawn points).
+    #[must_use]
+    pub fn long(self, on: bool) -> Self {
+        let times = if on { LONG_DAY } else { 1.0 };
+        Self {
+            day_seconds: WORLD_DAY_SECONDS * times,
+            ..self
+        }
+    }
+
+    /// The world day the sky shows: floor(age/day + 0.5).
+    #[must_use]
+    pub fn day(self) -> i32 {
+        (self.age / self.day_seconds + 0.5).floor() as i32
+    }
+
+    /// The hour the sky shows, 0 to 24: (12 + 24 * frac(age/day)) mod 24, noon at age 0 (module
     /// docs).
     #[must_use]
     pub fn hour(self) -> f64 {
-        (12.0 + 24.0 * (self.age / WORLD_DAY_SECONDS).fract()).rem_euclid(24.0)
+        (12.0 + 24.0 * (self.age / self.day_seconds).fract()).rem_euclid(24.0)
     }
 
     /// A world definition holding this time as its clock, f9, alone.
@@ -47,7 +72,7 @@ impl WorldTime {
         let mut clock = ObjectBuilder::new(CLOCK_CLASS).expect(IN_SCHEMA);
         clock
             .set(0, Val::F64(self.age))
-            .and_then(|clock| clock.set(1, Val::F64(WORLD_DAY_SECONDS)))
+            .and_then(|clock| clock.set(1, Val::F64(self.day_seconds)))
             .and_then(|clock| clock.set(2, Val::Int(i64::from(self.day()))))
             .and_then(|clock| clock.set(3, Val::F64(self.hour())))
             .and_then(|clock| clock.set(4, Val::F64(1.0)))
@@ -58,7 +83,7 @@ impl WorldTime {
     }
 }
 
-/// `WORLD_004DBA16 {0: world, 1: {0: age, 1: 480.0, 2: day, 3: hour}}`, `world`
+/// `WORLD_004DBA16 {0: world, 1: {0: age, 1: the day's seconds, 2: day, 3: hour}}`, `world`
 /// the world's id on the wire; the day left out at 0, as the official encoder did.
 #[must_use]
 pub fn world_clock(world: i64, time: WorldTime) -> RawMessage {
@@ -67,7 +92,7 @@ pub fn world_clock(world: i64, time: WorldTime) -> RawMessage {
         unknown_0: Some(world),
         unknown_1: Some(wire::Exe008c7ce0 {
             unknown_0: Some(F64Bits::from_f64(time.age)),
-            unknown_1: Some(F32Bits::from_f32(WORLD_DAY_SECONDS as f32)),
+            unknown_1: Some(F32Bits::from_f32(time.day_seconds as f32)),
             unknown_2: (day != 0).then_some(day),
             unknown_3: Some(F64Bits::from_f64(time.hour())),
             ..Default::default()
@@ -121,10 +146,23 @@ mod tests {
             (3_003.433_356, 6, 18.171_668),
             (18.394_31, 0, 12.919_715),
         ] {
-            let time = WorldTime { age };
+            let time = WorldTime::new(age);
             assert_eq!(time.day(), day);
             assert!((time.hour() - hour).abs() < 1e-5, "{}", time.hour());
         }
+    }
+
+    #[test]
+    fn long_day_slows_sky() {
+        let time = WorldTime::new(120.0);
+        assert!((time.long(false).hour() - 18.0).abs() < 1e-9);
+        let long = time.long(true);
+        assert!((long.hour() - 14.0).abs() < 1e-9);
+        assert_eq!((long.day_seconds, long.day()), (1_440.0, 0));
+        assert_eq!(WorldTime::new(720.0).long(true).day(), 1);
+        let told = wire::World004dba16::from_raw(&world_clock(3, long)).unwrap();
+        let told = told.unknown_1.unwrap();
+        assert_eq!(told.unknown_1.map(|day| day.to_f32()), Some(1_440.0));
     }
 
     #[test]
@@ -133,9 +171,9 @@ mod tests {
         world.set(0, Val::I64(-42)).unwrap();
         world.set(10, Val::Str("hub".into())).unwrap();
         let bare = world.encode();
-        let time = WorldTime { age: 747.0 };
+        let time = WorldTime::new(747.0);
         let clocked = with_world_time(&bare, time).unwrap();
-        let later = with_world_time(&clocked, WorldTime { age: 960.0 }).unwrap();
+        let later = with_world_time(&clocked, WorldTime::new(960.0)).unwrap();
         for (bytes, age) in [(&clocked, 747.0), (&later, 960.0)] {
             let view = ObjectView::parse(WORLD_DEFINITION_CLASS, bytes).unwrap();
             assert_eq!(view.get(0, 0), Some(Val::I64(-42)));
@@ -143,7 +181,7 @@ mod tests {
             let Some(Val::Obj(clock)) = view.get(0, CLOCK_FIELD) else {
                 panic!("no clock");
             };
-            let time = WorldTime { age };
+            let time = WorldTime::new(age);
             assert_eq!(clock.get(0, 0), Some(&Val::F64(age)));
             assert_eq!(clock.get(0, 2), Some(&Val::Int(i64::from(time.day()))));
             assert_eq!(clock.get(0, 3), Some(&Val::F64(time.hour())));

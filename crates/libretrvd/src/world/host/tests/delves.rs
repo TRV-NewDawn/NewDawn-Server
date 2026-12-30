@@ -136,7 +136,7 @@ async fn admin_delve_round_trip() {
 
     // The clock at W 6.2758: hour (12 + W/20) mod 24, day 0, the hub's clock's.
     let clock = &DelveData::builtin().world.clock;
-    let at = WorldTime { age: 6.2758 };
+    let at = WorldTime::new(6.2758);
     let hour = (clock.base_hour + at.age / clock.s_per_hour).rem_euclid(24.0);
     assert!((at.hour() - hour).abs() < 1e-9 && (hour - 12.313_79).abs() < 1e-9);
     assert_eq!(at.day(), 0);

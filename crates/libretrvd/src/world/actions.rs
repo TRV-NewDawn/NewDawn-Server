@@ -510,7 +510,7 @@ impl WorldClock {
 
     /// The world's time at `at`, as an entry tells it ([`crate::protocol::world_clock`]).
     pub(crate) fn time_at(&self, at: std::time::Instant) -> crate::protocol::WorldTime {
-        crate::protocol::WorldTime { age: self.at(at) }
+        crate::protocol::WorldTime::new(self.at(at))
     }
 
     /// The first time from `at` on that the clock reads a whole multiple of `period`, when the

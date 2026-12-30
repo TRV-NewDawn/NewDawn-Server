@@ -3888,7 +3888,7 @@ mod tests {
             let time = clock.time_at(born + std::time::Duration::from_secs_f64(seconds));
             at.world_time = Some(time);
             assert!((time.age - seconds).abs() < 1e-6);
-            let wanted = WorldTime { age: seconds };
+            let wanted = WorldTime::new(seconds);
             let data = adventure.world_data_messages(&at);
             let descriptor = wire::WorldData::from_raw(&data[0]).unwrap();
             let view = ObjectView::parse(WORLD_DEFINITION_CLASS, &descriptor.world).unwrap();

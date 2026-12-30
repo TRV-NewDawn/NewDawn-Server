@@ -536,7 +536,7 @@ mod tests {
             binfab::encode_sections(&[object])
         };
         assert_eq!(record(&joined.world), definition.record);
-        let blob = definition.blob(data, WorldTime { age: 120.0 }, 2, [863, 224, 32]);
+        let blob = definition.blob(data, WorldTime::new(120.0), 2, [863, 224, 32]);
         let blob = wire::World004dba16::from_raw(&blob).unwrap();
         assert_eq!(blob.unknown_0, Some(-56_881));
         let blob = blob

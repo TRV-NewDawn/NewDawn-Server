@@ -239,7 +239,10 @@ impl WorldHost {
         )
         .encode();
         let definition = protocol::with_world_likes(&definition, likes).unwrap_or(definition);
-        let clock = self.clocks.get(&world).map(|clock| clock.time_at(now));
+        let clock = self.clocks.get(&world).map(|clock| {
+            let long = self.registry.content().long_days();
+            clock.time_at(now).long(long)
+        });
         let definition = match clock.and_then(|time| protocol::with_world_time(&definition, time)) {
             Some(clocked) => clocked,
             None => {

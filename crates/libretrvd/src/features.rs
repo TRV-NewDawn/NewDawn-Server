@@ -118,6 +118,8 @@ pub(crate) fn serve_world(shared: &Arc<Shared>) {
             task.world_content.get().tiny_quests_on.store(on, Relaxed);
             let on = task.feature_on(Feature::BattleBlock);
             task.world_content.get().battle_block_on.store(on, Relaxed);
+            let on = task.feature_on(Feature::LongDays);
+            task.world_content.get().long_days_on.store(on, Relaxed);
             let on = task.feature_on(Feature::FullBags);
             task.world_content.get().full_bags_on.store(on, Relaxed);
             let on = task.feature_on(Feature::NameStyles);

@@ -251,7 +251,7 @@ impl WorldHost {
             } => self
                 .delve_definition(to)
                 .map_or_else(Vec::new, |definition| {
-                    one(definition.blob(data(), WorldTime { age: *clock }, *level, *spawn))
+                    one(definition.blob(data(), self.sky(*clock), *level, *spawn))
                 }),
             // A store's catalogs follow its spawn in the frame (the armor forge, `merchants`).
             DelveEvent::Spawn {
@@ -448,6 +448,10 @@ impl WorldHost {
         Ok(start)
     }
 
+    fn sky(&self, age: f64) -> WorldTime {
+        WorldTime::new(age).long(self.registry.content().long_days())
+    }
+
     /// The world descriptor anew for `session`'s player joining its delve's world after a tier
     /// began. It is the blob of the current zone level and respawn point
     /// (`libretrv_world::delves::Delve::descriptor`), which the players present were sent. Its
@@ -457,7 +461,7 @@ impl WorldHost {
         let delve = self.registry.delve(world)?;
         let (clock, level, spawn) = delve.descriptor(Instant::now())?;
         let definition = self.delve_definition(session)?;
-        Some(definition.blob(data(), WorldTime { age: clock }, level, spawn))
+        Some(definition.blob(data(), self.sky(clock), level, spawn))
     }
 
     /// The delve device `subject` names in `session`'s player's world whose use the host's station

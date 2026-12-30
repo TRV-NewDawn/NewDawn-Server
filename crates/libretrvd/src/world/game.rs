@@ -967,7 +967,8 @@ async fn enter(
     let first = clock.next_sync(now, period).saturating_duration_since(now);
     entry.actions.entered(Instant::now() + first, period);
     let mut context = player.context.clone();
-    context.world_time = Some(clock.time_at(now));
+    let long = shared.world_content.get().long_days();
+    context.world_time = Some(clock.time_at(now).long(long));
     entry.class = profile.as_ref().map(|p| p.active_class);
     context.profile = profile;
     context.embedded_ids = embedded;
@@ -4411,7 +4412,9 @@ async fn send_world_data(
 ) -> Result<(), ConnError> {
     if !entry.world_data_sent {
         let mut context = player.context.clone();
-        context.world_time = Some(player.instance.clock.time_at(std::time::Instant::now()));
+        let long = player.shared.world_content.get().long_days();
+        let time = (player.instance.clock).time_at(std::time::Instant::now());
+        context.world_time = Some(time.long(long));
         if player.instance.club.is_some() {
             let world = player.instance.world.id;
             let likes = player
