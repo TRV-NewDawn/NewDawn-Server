@@ -578,6 +578,76 @@ fn charge_hits_each_mob_once() {
     assert_eq!(step(&mut rig, 13.35, 6_250), [(c, 70)]);
 }
 
+/// A charge breaks the plants about its way once, and where a block stops it those about that one.
+#[test]
+fn charge_breaks_plants_on_its_way() {
+    let mut rush = rush_use();
+    let UseKind::Rush(held) = &mut rush.kind else {
+        panic!("a charge");
+    };
+    let wears = |hit: &mut DamageParameters, power, damage| {
+        (hit.hit.power, hit.hit.block_damage) = (Some(power), damage);
+    };
+    // The knight's: its path hit takes plants alone, its end hit the ground too.
+    wears(&mut held.path, 100, 12);
+    wears(&mut held.end, 200, 10);
+    let mut rig = Rig::new(vec![rush], Vec::new());
+    rig.join_armed(1, |mut seed| {
+        seed.base_stats[MAX_ENERGY] = 200.0;
+        seed
+    });
+    rig.place(1, 0.5, 0.5);
+    let row = |z: i32| [3, 4, 5].map(|x| [x, 32, z]);
+    rig.blocks(&[row(0), row(1), row(3)].concat(), PLANT);
+    // Behind the block that stops it, out of its way's reach.
+    rig.wall(&[[9, 32, 0]]);
+    rig.blocks(&[[10, 32, 0]], PLANT);
+    let begun = rig.input(1, 10, begin(DASH_ITEM, 1, RUSH));
+    assert!(!begun.is_empty());
+    let aim = AbilityInput::PositionTarget {
+        counter: 1,
+        target: [12.5, 32.5, 0.5],
+        position: [0.5, 32.0, 0.5],
+    };
+    rig.input(1, 20, aim);
+    rig.input(1, 30, crate::test_rig::end(1, RUSH));
+    let mut step = |x: f32, ms| {
+        let (at, still) = (Position::new(x, GROUND, 0.5), Rotation::default());
+        let now = rig.at(ms);
+        let moved = (rig.registry).move_player_at(SessionId(1), at, still, [0.0; 3], now);
+        let told = moved.unwrap();
+        let worn = to(&told, 1).into_iter().filter_map(|event| match event {
+            WorldEvent::BlockDamaged { pos, amount, .. } => Some(([pos.x, pos.y, pos.z], *amount)),
+            _ => None,
+        });
+        worn.collect::<Vec<_>>()
+    };
+    let mut way = [
+        step(2.5, 80),
+        step(4.5, 130),
+        step(6.5, 180),
+        step(8.4, 230),
+    ]
+    .concat();
+    way.sort_unstable();
+    let mut plants: Vec<_> = [row(0), row(1)]
+        .concat()
+        .iter()
+        .map(|&at| (at, 1))
+        .collect();
+    plants.sort_unstable();
+    assert_eq!(way, plants);
+    let end = step(8.4, 280);
+    assert!(
+        end.contains(&([10, 32, 0], 1)) && end.contains(&([9, 32, 0], 10)),
+        "{end:?}"
+    );
+    assert!(
+        end.contains(&([9, 31, 0], 10)),
+        "the ground about it: {end:?}"
+    );
+}
+
 // a player's leap
 
 const SLAM: &str = "abilities/test/slam";

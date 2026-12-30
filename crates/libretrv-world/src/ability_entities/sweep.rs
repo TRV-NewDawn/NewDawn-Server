@@ -717,15 +717,6 @@ pub(crate) fn first_solid(from: [f32; 3], to: [f32; 3], blocks: &Blocks) -> Opti
     met.map(|(_, along, _)| along)
 }
 
-/// The cells of blocks bullets meet that the segment from `from` to `to` crosses, in order: a
-/// teleport's way (`super::dash`).
-pub(crate) fn crossed(from: [f32; 3], to: [f32; 3], blocks: &Blocks) -> Vec<BlockPos> {
-    let cells = cells(from, to).into_iter().map(|(cell, ..)| cell);
-    cells
-        .filter(|cell| blocks.bullet_block(*cell).is_some())
-        .collect()
-}
-
 /// The cells the segment from `from` to `to` crosses, in order. Each comes with the share of
 /// the way at which it enters and the normal of the face it enters by, none for one entered
 /// at 0. The start cell is first (an Amanatides-Woo walk, at most [`MAX_CELLS`]).

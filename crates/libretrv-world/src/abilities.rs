@@ -19,7 +19,7 @@ use crate::cooldowns::SwitchItem;
 use crate::effects::{Heard, Outcome, SpawnRequest, Via};
 use crate::energy::{EnergyRule, Spend};
 use crate::events::{EntityId, Outgoing, SessionId, WorldEvent};
-use crate::geom::Position;
+use crate::geom::{BlockPos, Position};
 use crate::instance::{Instance, Player};
 use crate::inventory::QuickSlotMode;
 use crate::mobs::leap::{CHARGE_LABEL, NO_JUMP};
@@ -514,6 +514,8 @@ pub struct Flight {
     pub last: f32,
     /// What its path hit hit, each once a use.
     pub hit: BTreeSet<EntityId>,
+    /// The blocks it met, as long.
+    pub worn: BTreeSet<BlockPos>,
 }
 
 /// A leap's flight ([`RunningKind::Leap`]; `FUN_14075a930`, `FUN_14075d820`).
@@ -2304,6 +2306,7 @@ impl Player {
             at,
             last: squared(at, to) + RUSH_SLACK,
             hit: BTreeSet::new(),
+            worn: BTreeSet::new(),
         };
         if let Some(Running {
             kind: RunningKind::Rush { flight: flies, .. },
@@ -3698,7 +3701,8 @@ impl Instance {
         let mut events = Vec::new();
         if by == Fly::Moved {
             let way = (flight.at, at);
-            events = sim.rush_path(&blocks, owner, rush, way, &mut flight.hit, now);
+            let met = (&mut flight.hit, &mut flight.worn);
+            events = sim.rush_path(&blocks, owner, rush, way, met, now);
             (flight.at, flight.last) = (at, d2);
         }
         let running = self

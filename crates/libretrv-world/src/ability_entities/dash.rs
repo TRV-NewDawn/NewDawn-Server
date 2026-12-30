@@ -5,12 +5,12 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::time::Instant;
 
-use libretrv_content::tables::{MeleeShape, Rush, UseKind};
+use libretrv_content::tables::{DamageParameters, Rush, UseKind};
 
-use super::{EntitySpawn, Target, sweep, unit};
+use super::{EntitySpawn, Target, cells, unit};
 use crate::combat::{MOB_HEIGHT, TARGET_RADIUS, segment_segment};
 use crate::events::{EntityId, Outgoing};
-use crate::geom::Position;
+use crate::geom::{BlockPos, Position};
 use crate::instance::Sim;
 use crate::motion::{Blocks, PLAYER_BOUNDS, blink_stop};
 
@@ -18,7 +18,7 @@ use crate::motion::{Blocks, PLAYER_BOUNDS, blink_stop};
 /// (`FUN_14075cf80` -> `FUN_14090ca10`, `FUN_140f56830`).
 pub(crate) const DASH_RADIUS: f32 = 1.0;
 
-/// A leap's slam wears blocks when its f3 is under this (`FUN_14075bc40`: `f3 < 15`).
+/// A charge and a leap's slam wear blocks when their f3 is under this (`FUN_14075bc40`: `f3 < 15`).
 const SLAM_WEAR_REACH: f32 = 15.0;
 
 impl Sim {
@@ -45,8 +45,30 @@ impl Sim {
             .collect();
         let mut events =
             self.hit_targets(blocks, (owner, owner, None), (&targets, &dash.hit), now, 0);
-        if let Some(attack) = dash.hit.hit.block_attack() {
-            for cell in sweep::crossed(from, to, blocks) {
+        let way = ((from, to), DASH_RADIUS);
+        events.extend(self.dash_blocks(blocks, owner, way, &dash.hit, &mut BTreeSet::new(), now));
+        events
+    }
+
+    /// The blocks within `radius` of the way `(from, to)` that `hit` of `owner`'s dash wears at
+    /// `now` over `blocks`: none of `worn`, which takes them in, and plants as any other
+    /// (`FUN_14075b790`).
+    fn dash_blocks(
+        &mut self,
+        blocks: &Blocks,
+        owner: EntityId,
+        ((from, to), radius): (([f32; 3], [f32; 3]), f32),
+        hit: &DamageParameters,
+        worn: &mut BTreeSet<BlockPos>,
+        now: Instant,
+    ) -> Vec<Outgoing> {
+        let attack = hit.hit.block_attack().filter(|attack| attack.damage > 0);
+        let Some(attack) = attack.filter(|_| radius < SLAM_WEAR_REACH) else {
+            return Vec::new();
+        };
+        let mut events = Vec::new();
+        for cell in cells::way_cells(from, to, radius) {
+            if worn.insert(cell) {
                 events.extend(self.wear_cell(blocks, owner, cell, attack, now));
             }
         }
@@ -90,14 +112,15 @@ impl Sim {
     }
 
     /// The path hit of `owner`'s charge `rush` at `now`, its feet gone from `from` to `to` over
-    /// `blocks`: each hostile not in `hit`, which takes them in. What it tells.
+    /// `blocks`: each hostile not in `hit` and each block not in `worn`, which take them in
+    /// (`FUN_14075bd30`). What it tells.
     pub(crate) fn rush_path(
         &mut self,
         blocks: &Blocks,
         owner: EntityId,
         rush: &Rush,
         (from, to): ([f32; 3], [f32; 3]),
-        hit: &mut BTreeSet<EntityId>,
+        (hit, worn): (&mut BTreeSet<EntityId>, &mut BTreeSet<BlockPos>),
         now: Instant,
     ) -> Vec<Outgoing> {
         let Some(lift) = self.lift(owner, now) else {
@@ -109,11 +132,16 @@ impl Sim {
             .filter(|target| target.hostile && new(target) && meets_line(target, way, rush.radius))
             .collect();
         hit.extend(targets.iter().map(|target| target.entity));
-        self.hit_targets(blocks, (owner, owner, None), (&targets, &rush.path), now, 0)
+        let mut events =
+            self.hit_targets(blocks, (owner, owner, None), (&targets, &rush.path), now, 0);
+        let way = (way, rush.radius);
+        events.extend(self.dash_blocks(blocks, owner, way, &rush.path, worn, now));
+        events
     }
 
     /// The end hit of `owner`'s charge `rush` at `now` where it stands, its jump heading along
-    /// `heading`. What it tells.
+    /// `heading`: the hostiles about it, and the blocks about the one ahead (`FUN_14075bfc0`).
+    /// What it tells.
     pub(crate) fn rush_end(
         &mut self,
         blocks: &Blocks,
@@ -136,9 +164,18 @@ impl Sim {
             Position::new(x, centre[1], z).block()
         };
         let cell = if flat > 0.0 { ahead() } else { None };
-        let cell = cell.filter(|cell| blocks.bullet_block(*cell).is_some());
-        if let (Some(cell), Some(attack)) = (cell, rush.end.hit.block_attack()) {
-            events.extend(self.wear_cell(blocks, owner, cell, attack, now));
+        let cell = cell.filter(|cell| blocks.shown_cell(*cell).is_some_and(|cell| cell.is_solid()));
+        if let Some(cell) = cell {
+            let at = Position::centre_of(cell).to_array();
+            let about = ((at, at), rush.radius);
+            events.extend(self.dash_blocks(
+                blocks,
+                owner,
+                about,
+                &rush.end,
+                &mut BTreeSet::new(),
+                now,
+            ));
         }
         events
     }
@@ -164,20 +201,8 @@ impl Sim {
         let targets: Vec<Target> = self.targets(owner, now).into_iter().filter(near).collect();
         let mut events =
             self.hit_targets(blocks, (owner, owner, None), (&targets, &leap.hit), now, 0);
-        let attack = leap
-            .hit
-            .hit
-            .block_attack()
-            .filter(|attack| attack.damage > 0);
-        if let Some(attack) = attack.filter(|_| leap.radius < SLAM_WEAR_REACH) {
-            let sphere = MeleeShape::Sphere {
-                radius: leap.radius,
-            };
-            let cells = super::cells::shape_cells(sphere, centre, 0.0).into_iter();
-            for cell in cells.filter(|cell| blocks.bullet_block(*cell).is_some()) {
-                events.extend(self.wear_cell(blocks, owner, cell, attack, now));
-            }
-        }
+        let about = ((centre, centre), leap.radius);
+        events.extend(self.dash_blocks(blocks, owner, about, &leap.hit, &mut BTreeSet::new(), now));
         events
     }
 

@@ -107,6 +107,39 @@ fn takes(start: [f32; 3], radius: f32, way: Option<[f32; 3]>, low: [f32; 3]) -> 
     squared <= radius * radius
 }
 
+/// The first and last cells of the box from `low` to `high`, +/-1, that a block pass walks; `None`
+/// for one of [`MAX_BLAST_CELLS`] or more (`FUN_140928ec0`, `FUN_140928a60`).
+fn walked(low: [f32; 3], high: [f32; 3]) -> Option<([i32; 3], [i32; 3])> {
+    let first = low.map(|bound| (bound - 1.0).ceil() as i32);
+    let last = high.map(|bound| (bound + 1.0).floor() as i32);
+    let count: i64 = (0..3)
+        .map(|axis| i64::from(last[axis]) - i64::from(first[axis]))
+        .product();
+    let walks = 0 < count && count < MAX_BLAST_CELLS && distance(low, high) as i32 <= 0x1000;
+    walks.then_some((first, last))
+}
+
+/// The cells within `radius` of the way from `from` to `to` (`FUN_140928a60`).
+pub(super) fn way_cells(from: [f32; 3], to: [f32; 3], radius: f32) -> Vec<BlockPos> {
+    let way = [0, 1, 2].map(|axis| to[axis] - from[axis]);
+    let low = [0, 1, 2].map(|axis| from[axis].min(to[axis]) - radius);
+    let high = [0, 1, 2].map(|axis| from[axis].max(to[axis]) + radius);
+    let Some((first, last)) = walked(low, high) else {
+        return Vec::new();
+    };
+    let mut cells = Vec::new();
+    for y in first[1]..=last[1] {
+        for x in first[0]..=last[0] {
+            for z in first[2]..=last[2] {
+                if takes(from, radius, Some(way), [x as f32, y as f32, z as f32]) {
+                    cells.push(BlockPos::new(x, y, z));
+                }
+            }
+        }
+    }
+    cells
+}
+
 /// The cells of `shape`, offset by `offset`, of an explosion at `at` facing `yaw`, with block
 /// damage `damage`. Each has its amount above 0, and they are walked y, x, z. None for
 /// another shape, which has no R, or a box +/-1 of [`MAX_BLAST_CELLS`] or more.
@@ -133,14 +166,9 @@ pub(super) fn blast_cells(
     let way = along.map(|_| [0, 1, 2].map(|axis| end[axis] - centre[axis]));
     let low = [0, 1, 2].map(|axis| centre[axis].min(end[axis]) - radius);
     let high = [0, 1, 2].map(|axis| centre[axis].max(end[axis]) + radius);
-    let first = low.map(|bound| (bound - 1.0).ceil() as i32);
-    let last = high.map(|bound| (bound + 1.0).floor() as i32);
-    let count: i64 = (0..3)
-        .map(|axis| i64::from(last[axis]) - i64::from(first[axis]))
-        .product();
-    if count <= 0 || count >= MAX_BLAST_CELLS || distance(low, high) as i32 > 0x1000 {
+    let Some((first, last)) = walked(low, high) else {
         return Vec::new();
-    }
+    };
     let mut cells = Vec::new();
     for y in first[1]..=last[1] {
         for x in first[0]..=last[0] {

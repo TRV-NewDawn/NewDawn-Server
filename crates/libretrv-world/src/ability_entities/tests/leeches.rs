@@ -1,11 +1,137 @@
-//! Leeches, a channel's heal of its user's minions and a player's knockback guard.
+//! Leeches, what a held channel does to minions and plants, and a player's knockback guard.
 
 use super::*;
+
+/// A held beam of `path`, a tick of `hit` and `heal` within 3 blocks every 0.25 s.
+fn held_beam(path: &str, hit: DamageParameters, heal: HealingParameters) -> AbilityUse {
+    use libretrv_content::tables::CHANNEL_USE;
+    let channel = ChannelUse {
+        state: "melee".into(),
+        volume: Some(MeleeVolume {
+            shape: MeleeShape::Sphere { radius: 3.0 },
+            bone: None,
+        }),
+        period: 0.25,
+        mods: Vec::new(),
+        cooldown: 0.0,
+        at_event: false,
+        most: 50,
+        heal,
+        unread: false,
+    };
+    AbilityUse {
+        path: prefab_key(path),
+        components: vec![CHANNEL_USE],
+        kind: UseKind::Channel(channel),
+        hits: vec![(CHANNEL_USE, 6, hit)],
+        ..AbilityUse::default()
+    }
+}
+
+/// `content` with the beam `path` posed on its class's rig.
+fn posed(mut content: WorldContent, path: &str) -> WorldContent {
+    use libretrv_content::tables::ClassChannels;
+    let posed = (
+        (path.to_owned(), "zq.gsf".to_owned()),
+        swing_path(path, 10.0, &[]),
+    );
+    content.channels = ClassChannels::from_iter([posed]).with_set("knight", "zq.gsf");
+    content
+}
+
+/// The blocks `events` tell worn, each with its damage, and those worn out.
+fn worn(events: &[Outgoing]) -> (Vec<(BlockPos, u32)>, Vec<BlockPos>) {
+    let told = to(events, 1);
+    let damaged = told.iter().filter_map(|event| match event {
+        WorldEvent::BlockDamaged { pos, amount, .. } => Some((*pos, *amount)),
+        _ => None,
+    });
+    let out = told.iter().filter_map(|event| match event {
+        WorldEvent::BlockWornOut { pos, .. } => Some(*pos),
+        _ => None,
+    });
+    (damaged.collect(), out.collect())
+}
+
+/// A held beam of a plant's power wears the plants it meets out once, and no ground.
+#[test]
+fn held_beam_breaks_plants() {
+    const BEAM: &str = "abilities/test/beam";
+    let cut = DamageInfo {
+        power: Some(100),
+        block_damage: 1,
+        ..DamageInfo::DEFAULT
+    };
+    let hit = DamageParameters {
+        hit: cut,
+        on_hit: String::new(),
+        second_effect: String::new(),
+    };
+    let beam = held_beam(BEAM, hit, HealingParameters::default());
+    let mut rig = Rig::with_content(vec![beam], Vec::new(), |content| posed(content, BEAM));
+    rig.join(1);
+    rig.place(1, 0.5, 0.5);
+    rig.blocks(&[[0, 32, 2], [-2, 32, 0], [0, 32, 6]], PLANT);
+    rig.wall(&[[2, 32, 0]]);
+    let mut events = rig.input(1, 0, begin(9_040, 1, BEAM));
+    events.extend((1..=20).flat_map(|tick| rig.tick(tick * 40)));
+    let [ahead, aside] = [[0, 32, 2], [-2, 32, 0]].map(|[x, y, z]| BlockPos::new(x, y, z));
+    let expected = (vec![(aside, 1), (ahead, 1)], vec![aside, ahead]);
+    assert_eq!(worn(&events), expected);
+}
+
+/// Install-gated: the Dracolyte's flames and the Tomb Raiser's beams break the plants before them,
+/// each on the animations of its own rig.
+#[test]
+fn installed_beams_break_plants() {
+    let Some(real) = installed() else {
+        return;
+    };
+    let class_set = |class| real.channels.class_set(class).unwrap().to_owned();
+    let dragon = "dracolyte_ultimate.gsf".to_owned();
+    for (path, set) in [
+        (
+            "abilities/dracolyte/basic_attack_normal",
+            class_set("dracolyte"),
+        ),
+        ("abilities/dracolyte/basic_attack_buffed", dragon),
+        (
+            "abilities/tombraiser/basic_attack_normal",
+            class_set("tombraiser"),
+        ),
+        (
+            "abilities/tombraiser/basic_attack_ghost",
+            class_set("tombraiser"),
+        ),
+    ] {
+        let beam = real.abilities.get(path).unwrap().clone();
+        let channels = real.channels.clone().with_set("knight", &set);
+        let reached = real.prefabs.reach(beam.reaches()).prefabs;
+        let reached = reached.into_iter().cloned().collect();
+        let mut rig = Rig::with_content(vec![beam], reached, |content| WorldContent {
+            channels,
+            ..content
+        });
+        rig.join(1);
+        rig.place(1, 0.5, 0.5);
+        let field: Vec<[i32; 3]> = (-8..=8)
+            .flat_map(|x| (-8..=8).map(move |z| [x, 32, z]))
+            .collect();
+        rig.blocks(&field, PLANT);
+        let mut events = rig.input(1, 0, begin(9_040, 1, path));
+        events.extend((1..=40).flat_map(|tick| rig.tick(tick * 40)));
+        let (_, out) = worn(&events);
+        eprintln!("{path}: {} plants", out.len());
+        for z in 1..=2 {
+            assert!(out.contains(&BlockPos::new(0, 32, z)), "{path}: {out:?}");
+        }
+    }
+}
 
 /// A channel's leech heals once a tick, and its heal reaches its user's own minions, not another's.
 #[test]
 fn channel_leech_heals_user_and_minions() {
-    use libretrv_content::tables::{CHANNEL_USE, ChannelUse, ClassChannels, Leech};
+    use libretrv_content::tables::Leech;
     let path = |name: &str| prefab_key(&format!("abilities/test/tr9_{name}"));
     let beam = path("beam");
     let list = |effects: &[&str]| {
@@ -63,36 +189,12 @@ fn channel_leech_heals_user_and_minions() {
         on_hit: String::new(),
         second_effect: path("split"),
     };
-    let channel = ChannelUse {
-        state: "melee".into(),
-        volume: Some(MeleeVolume {
-            shape: MeleeShape::Sphere { radius: 3.0 },
-            bone: None,
-        }),
-        period: 0.25,
-        mods: Vec::new(),
-        cooldown: 0.0,
-        at_event: false,
-        most: 50,
-        heal: HealingParameters {
-            health: 3,
-            ..HealingParameters::default()
-        },
-        unread: false,
+    let heal = HealingParameters {
+        health: 3,
+        ..HealingParameters::default()
     };
-    let held = AbilityUse {
-        path: beam.clone(),
-        components: vec![CHANNEL_USE],
-        kind: UseKind::Channel(channel),
-        hits: vec![(CHANNEL_USE, 6, hit)],
-        ..AbilityUse::default()
-    };
-    let posed = swing_path(&beam, 10.0, &[]);
-    let mut rig = Rig::with_content(vec![held], prefabs, |mut content| {
-        content.channels = ClassChannels::from_iter([((beam.clone(), "zq.gsf".to_owned()), posed)])
-            .with_set("knight", "zq.gsf");
-        content
-    });
+    let held = held_beam(&beam, hit, heal);
+    let mut rig = Rig::with_content(vec![held], prefabs, |content| posed(content, &beam));
     let (alice, bob) = (rig.join(1), rig.join(2));
     rig.place(1, 0.5, 0.5);
     rig.place(2, 0.5, 8.5);

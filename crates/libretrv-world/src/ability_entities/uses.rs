@@ -8,14 +8,14 @@ use libretrv_content::tables::{
     ChannelUse, DamageParameters, MeleeVolume, Modifier, Prefab, SpawnPattern, SwingPath,
 };
 
-use super::{EntitySpawn, SHOT_MASK, ShotHit, Target};
+use super::{EntitySpawn, SHOT_MASK, ShotHit, Target, root_of};
 use crate::attack::{self, AttackReach};
 use crate::combat::{Anchor, MeleeReach, Sweep};
 use crate::events::{EntityId, Outgoing, WorldEvent};
 use crate::instance::Sim;
 use crate::mobs::sheet::MobModifier;
-use crate::motion::{Blocks, Terrain};
-use crate::{BlockPos, Position};
+use crate::motion::Blocks;
+use crate::{BlockPos, Position, block_kinds};
 
 /// A creature's use under way.
 #[derive(Clone, Debug, PartialEq)]
@@ -414,7 +414,9 @@ impl Sim {
         MeleeReach::of(volume).with_sweep(Sweep::new(anchors).map(Arc::new))
     }
 
-    /// Wears the blocks of `reach` not yet `worn` by the creature or player `id`'s `hit`.
+    /// Wears the blocks of `reach` not yet `worn` by the creature or player `id`'s `hit`: whatever a
+    /// cell holds, so plants too, which stop nobody (`FUN_14076ef00`, `FUN_1406d84c0`). Not by a
+    /// mob, though: what one wears out isn't taken away ([`Sim::wear_by`]).
     fn swung_blocks(
         &mut self,
         blocks: &Blocks,
@@ -432,8 +434,16 @@ impl Sim {
             yaw: self.yaw(id),
             reach: reach.clone(),
         };
-        let solid = |pos: BlockPos| blocks.solid([pos.x, pos.y, pos.z]);
-        let cells = attack::cells(&melee, Position::new(x, y, z), solid, |_| false);
+        let plants = !self.ents.brain.contains_key(&root_of(&self.ents, id));
+        // Hardness first: most of the ground under a held beam is too hard for it.
+        let soft = |pos: BlockPos| {
+            blocks.shown_cell(pos).is_some_and(|cell| {
+                let hardness = block_kinds::hardness(cell.kind, block_kinds::variant(cell.data));
+                hardness <= attack.power
+                    && (block_kinds::collides(cell.kind) || (plants && cell.is_solid()))
+            })
+        };
+        let cells = attack::cells(&melee, Position::new(x, y, z), soft, |_| false);
         let mut events = Vec::new();
         for pos in cells {
             if !worn.contains(&pos) {
