@@ -130,6 +130,10 @@ products:
   - {tab: MORE, id: ITEM_PINATA_SHADOWSEVE, items: {item/pinata_shadowseve_notrade: 1}, credits: 200, image: ui/store/ui_store_fall_pianta_01.dds, src: seen in S1}
   - {tab: CRYSTAL, id: ITEM_UNLOCKER_DELVE_DELVE_BASIC_CURRENCY_SIZE_EXPANSION_STORE, items: {item/unlocker/delve/delve_basic_currency_size_expansion_store: 1}, credits: 1250, once: ITEM_UNLOCKER_DELVE_DELVE_BASIC_CURRENCY_SIZE_EXPANSION_STORE, image: ui/store/ui_store_inertgeode_01.dds, src: "seen in S1, the unlocker its f11 grants; its entitlement of its own id, which no captured book holds, inferred the same"}
   - {tab: UNLOCKS, id: INVENTORY_EXPANSION, grants: {22: ""}, credits: 500, description: "", src: capture}
+  - {tab: UNLOCKS, id: UNLOCK_PERSONAL_INVENTORY_3, grants: {4: PERSONAL_INVENTORY_3}, cubits: 10000, description: "", src: "the client's id and name, the chest window's lookup in the UNLOCKS book (FUN_14035aba0); inferred the grant, KGrantType Unlock; the price chosen here"}
+  - {tab: UNLOCKS, id: UNLOCK_PERSONAL_INVENTORY_4, grants: {4: PERSONAL_INVENTORY_4}, cubits: 20000, description: "", src: "as the third's"}
+  - {tab: UNLOCKS, id: UNLOCK_PERSONAL_INVENTORY_5, grants: {4: PERSONAL_INVENTORY_5}, cubits: 30000, name: $PersonalChest_WinTitle, description: "", src: "as the third's; the client has no name for the fifth, the window's title chosen here"}
+  - {tab: UNLOCKS, id: UNLOCK_PERSONAL_INVENTORY_6, grants: {4: PERSONAL_INVENTORY_6}, cubits: 40000, description: "", src: "as the third's"}
   - {tab: UNLOCKS, id: MARKETPLACE_SLOT, grants: {24: ""}, credits: 200, cubits: 2500, description: "", src: "the client's id, the Marketplace window's lookup in the UNLOCKS book (FUN_1402e5eb0), and grant AuctionSlot 24; the wiki's Player_Marketplace prices"}
 # Deals, each player its own list (deals, below). It holds the free deals, the flash deal of a flash
 # turn, the daily deal of the player's day and the weekly deal of the week. Each group's rows take

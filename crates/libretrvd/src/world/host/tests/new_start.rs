@@ -95,6 +95,96 @@ fn expansion_adds_bag_row() {
     assert_eq!(refused.err(), Some(PurchaseRefusal::AlreadyOwn));
 }
 
+/// Two personal chests are free, and an account keeps those recorded as its own. The others are
+/// bought for cubits, one after the other.
+#[test]
+fn personal_chests_bought_in_turn() {
+    use crate::world::content::{Catalog, PlayerBuilder, PurchaseRefusal, StoreData};
+    use crate::world::shop::Bought;
+    use libretrv_content::tables::{ItemCatalog, ItemDef};
+    use libretrv_entity::{ComponentView, Val};
+    use libretrv_store::{Currency, ItemRow};
+    use libretrv_world::ContainerKind;
+
+    let content = Arc::unwrap_or_clone(tables::placeholder());
+    let content = content.with_items(ItemCatalog::from_items(vec![ItemDef::new("item/zq_ore")]));
+    let content = Arc::new(content);
+    let f = Fixture::start_with_content(None, synthetic(), None, FIRST_ID, content);
+    let mut f = f.on_new_start();
+    let content = f.host.registry().content();
+    let players = PlayerBuilder::synthetic();
+    let catalog = Catalog::load(class_page(), StoreData::builtin(), content, &players).unwrap();
+    f.host.set_catalog(Arc::new(catalog));
+    let (alice, bob) = (f.account("Alice"), f.account("Bob"));
+    let ore = ItemRow {
+        container: ContainerKind::PersonalChest5.index(),
+        slot: 7,
+        prefab: "item/zq_ore".into(),
+        count: 3,
+        data: None,
+    };
+    f.store.items().write(alice, &[ore], &[]).unwrap();
+    let fifth = serde_json::json!([5]);
+    let extras = [(libretrv_world::new_start::CHESTS_KEY, &fifth)];
+    f.store.profile().set_extras(alice, &extras).unwrap();
+    f.join(1, alice, 41);
+    f.join(2, bob, 42);
+    let open = |f: &Fixture, session| {
+        let held = f.host.registry().inventory(SessionId(session)).unwrap();
+        ContainerKind::PERSONAL_CHESTS.map(|kind| held.container(kind).unwrap().is_open())
+    };
+    assert_eq!(open(&f, 1), [true, true, false, false, true, false]);
+    assert_eq!(open(&f, 2), [true, true, false, false, false, false]);
+
+    let buy = |f: &mut Fixture, number: usize| {
+        let id = format!("UNLOCK_PERSONAL_INVENTORY_{number}");
+        let named = (id.as_bytes(), &b"TWP"[..]);
+        let bought = f
+            .host
+            .buy(&mut f.store, SessionId(1), named, Instant::now());
+        bought.map(|(_, bought)| match bought {
+            Bought::Paid { paid, update, .. } => (paid, update.unwrap()),
+            _ => unreachable!(),
+        })
+    };
+    let refused = |f: &mut Fixture, number| buy(f, number).err();
+    assert_eq!(refused(&mut f, 3), Some(PurchaseRefusal::InsufficientFunds));
+    let admin = Actor::Admin { uid: 1, pid: 1 };
+    let cubits = |f: &mut Fixture, amount| {
+        let mut wallets = f.store.wallets();
+        wallets
+            .grant(admin, alice, Currency::Cubits, amount)
+            .unwrap();
+    };
+    cubits(&mut f, 75_000);
+    let out_of_turn = Some(PurchaseRefusal::ProductNotPurchasable);
+    assert_eq!(refused(&mut f, 4), out_of_turn);
+    assert_eq!(refused(&mut f, 6), out_of_turn);
+    assert_eq!(refused(&mut f, 5), Some(PurchaseRefusal::AlreadyOwn));
+    assert_eq!(f.store.wallets().get(alice).unwrap().cubits, 75_000);
+
+    let (paid, update) = buy(&mut f, 3).unwrap();
+    assert_eq!(paid, 10_000);
+    let told = update_components(&update);
+    let (_, body) = told.iter().find(|(wire, _)| *wire == 0xf6).unwrap();
+    let delta = ComponentView::parse_delta(0xf6, body).unwrap();
+    assert_eq!(delta.get(0, 1), Some(Val::Bool(true)));
+    assert_eq!(open(&f, 1), [true, true, true, false, true, false]);
+    assert_eq!(buy(&mut f, 4).unwrap().0, 20_000);
+    assert_eq!(buy(&mut f, 6).unwrap().0, 40_000);
+    assert_eq!(f.store.wallets().get(alice).unwrap().cubits, 5_000);
+
+    let slot = (ContainerKind::PersonalChest5, 7);
+    let taken = f
+        .host
+        .registry
+        .take_items(&mut f.store, alice, slot.0, slot.1, 3, &[]);
+    taken.unwrap();
+    f.host.leave(&mut f.store, SessionId(1));
+    f.join(3, alice, 43);
+    assert_eq!(open(&f, 3), [true; 6]);
+}
+
 /// While new accounts begin in the tutorial (`world.tutorial`), an account on the new-account
 /// start goes without trvd's stand-ins for what the tutorial gives. It lacks each, the
 /// starter mount among them, until play gives it. An account of the older start keeps owning

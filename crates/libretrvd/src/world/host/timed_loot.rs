@@ -13,7 +13,7 @@ use libretrv_world::geode::timed_loot::{
     self, Change, Held, Station, TimedLoot, TimerSlot, Timers, data,
 };
 use libretrv_world::inventory::Item;
-use libretrv_world::{EntityId, GrantError, SessionId};
+use libretrv_world::{EntityId, GrantError, Room, SessionId};
 use tracing::{debug, warn};
 
 use super::geode::{Call, INCUBATOR_COMPONENT, REVEALER_COMPONENT, Route};
@@ -195,7 +195,7 @@ pub(crate) fn generate_loot(
         let stored = (store.profile()).set_extras_with_items(account, &extras, (filled, emptied));
         stored.map_err(|error| GrantError::World(error.into()))
     };
-    let given = (None, &stacks[..], &[][..], None);
+    let given = (None, &stacks[..], &[][..], Room::default());
     let change = match (world.registry).grant_items_with(store, account, given, &starter, commit) {
         Ok((change, ())) => change,
         Err(error) => {

@@ -4,8 +4,8 @@
 use super::*;
 use crate::world::content::{
     Catalog, Cost, GRANT_AUCTION_SLOT, GRANT_EXPANSION, GRANT_ITEM, GRANT_ITEM_LIMIT_EXPANSION,
-    GRANT_PLAYER_CLASS, GRANT_RECIPE, PlayerBuilder, PurchaseRefusal, StoreData,
-    granted_collectable,
+    GRANT_PLAYER_CLASS, GRANT_RECIPE, GRANT_UNLOCK, PlayerBuilder, PurchaseRefusal, StoreData,
+    chest_unlocked, granted_collectable,
 };
 use libretrv_content::tables::{ItemCatalog, ItemDef};
 use libretrv_entity::{Body, Obj, Val};
@@ -1113,6 +1113,11 @@ fn products_give_listed_entries() {
                 }
                 GRANT_PLAYER_CLASS => owned.contains(&target.to_ascii_lowercase()),
                 GRANT_EXPANSION | GRANT_AUCTION_SLOT | GRANT_ITEM_LIMIT_EXPANSION => true,
+                GRANT_UNLOCK => {
+                    let chest = ContainerKind::PERSONAL_CHESTS[chest_unlocked(target).unwrap()];
+                    let held = f.host.registry().inventory(session).unwrap();
+                    held.container(chest).unwrap().is_open()
+                }
                 _ => earned(&mut f, &players, account, *kind, target),
             };
             if !given {

@@ -11,10 +11,9 @@ bag: {slots: 45, src: capture}
 # step of 5.
 expansion: {step: 5, max: 150, src: sizes seen in the capture; one step an expansion inferred}
 
-# Whether each personal chest (0xF2, 0xF4, 0xF6, 0xF8, 0x390, 0x82E) is open to the new account. Seen [true, false,
-# false, false, true, false] at all 10 entries. Ours all open: trvd sells no chest unlock, so a closed chest would stay
-# closed for good.
-personal_chests: {open: [true, true, true, true, true, true], src: closed ones seen in the capture; all open chosen here}
+# The personal chests (0xF2, 0xF4, 0xF6, 0xF8, 0x390, 0x82E) open to every account for free. The others are bought one
+# after the other (data/store.yaml, UNLOCK_PERSONAL_INVENTORY_3 to 6). Seen [true, false, false, false, true, false] at all 10 entries.
+personal_chests: {open: [true, true, false, false, false, false], src: closed ones seen in the capture; the first two chosen here}
 
 # What the account holds at its fresh seed, each stack in its container's slot (the first entry's own
 # entity). trvd adds the starter class's weapon at its class slot while new accounts start owning world.starter_class.

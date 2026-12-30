@@ -9,6 +9,7 @@ use libretrv_content::tables::{Claims, Collectable, Modifier, StoreItem, collect
 use libretrv_entity::{BuildError, Val};
 use libretrv_store::{AccountId, Actor, Currency};
 use libretrv_world::boosts::{boost, effect_use};
+use libretrv_world::inventory::ContainerKind;
 use libretrv_world::lootbox::thrown_pinatas;
 use libretrv_world::{EntityId, SessionId, WorldContent, stats};
 use serde::Deserialize;
@@ -32,6 +33,8 @@ pub const CUBITS: &str = "TWP";
 pub const GRANT_RECIPE: i64 = 1;
 /// `KGrantType` Item (as [`GRANT_RECIPE`]).
 pub const GRANT_ITEM: i64 = 5;
+/// `KGrantType` Unlock (as [`GRANT_RECIPE`]): a personal chest ([`chest_unlocked`]).
+pub const GRANT_UNLOCK: i64 = 4;
 /// `KGrantType` InventoryExpansion (as [`GRANT_RECIPE`]): a new account's bags a step
 /// bigger (`libretrv_world::new_start`).
 pub const GRANT_EXPANSION: i64 = 22;
@@ -54,6 +57,8 @@ const TRADABLE: &str = "_TRADABLE";
 /// What a bound item's path holds beside its tradable copy's (`goldenkey_notrade` and
 /// `goldenkey`, the patron coins, the name changer, the fishing net in the 103-457 install).
 const NOTRADE: &str = "_notrade";
+/// What the target of a personal chest's Unlock grant starts with, before its number.
+const CHEST_UNLOCK: &str = "PERSONAL_INVENTORY_";
 /// The tab of the products [`StoreData::new`] names (the tab list `FUN_14037f880`).
 const NEW: &str = "RECENTLY_ADDED";
 /// A product id's ending that names the product a coin or an unlocker gives (the exe strips
@@ -95,6 +100,14 @@ pub const GRANT_COLLECTABLE: i64 = 9;
 /// grant ([`GRANT_RECIPE`]), not as a collectable: `recipe_prismatic_*_knowledge` lists its
 /// recipe so (`ClaimCollectable`).
 const CLAIMED_RECIPE: i64 = collection_type::RECIPE;
+
+/// The place in [`ContainerKind::PERSONAL_CHESTS`] of the chest an Unlock grant naming `target`
+/// opens (`PERSONAL_INVENTORY_3`, the third); `None` for any other name.
+pub(crate) fn chest_unlocked(target: &str) -> Option<usize> {
+    let number: usize = target.strip_prefix(CHEST_UNLOCK)?.parse().ok()?;
+    let at = number.checked_sub(1)?;
+    (at < ContainerKind::PERSONAL_CHESTS.len()).then_some(at)
+}
 
 /// The `KCollectionType` of the collectables a grant of `KGrantType` `kind` names.
 pub(crate) fn collection_of(kind: i64) -> Option<i64> {
@@ -901,6 +914,7 @@ impl<'a> Uses<'a> {
             GRANT_RECIPE => recipes.get(target).map(|recipe| recipe.id.as_str()),
             GRANT_PLAYER_CLASS => enum_name(target),
             GRANT_EXPANSION | GRANT_AUCTION_SLOT => Some(""),
+            GRANT_UNLOCK => chest_unlocked(target).map(|_| target),
             _ => granted_collectable(self.players, kind, target).map(|(_, key)| key),
         };
         owned

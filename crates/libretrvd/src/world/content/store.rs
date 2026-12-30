@@ -133,7 +133,7 @@ pub enum PurchaseRefusal {
     InvalidCurrency = 6,
     /// What it gives does not fit, or the grant failed.
     NotAllowed = 7,
-    /// A kind of purchase trvd does not sell (BUY FOR TRADE).
+    /// A kind of purchase trvd does not sell (BUY FOR TRADE), or a personal chest before its turn.
     ProductNotPurchasable = 11,
     /// A boost of the kind it gives runs ("You already have an active boost of this type.").
     CurrentlyActive = 12,

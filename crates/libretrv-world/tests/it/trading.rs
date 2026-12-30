@@ -23,7 +23,7 @@ use libretrv_world::trade::{
 };
 use libretrv_world::{
     BlockPos, ContainerKind, EntityId, GrantError, InventoryRequest, ItemStack, Outgoing, Position,
-    Rotation, SessionId, WorldError, WorldEvent,
+    Room, Rotation, SessionId, WorldError, WorldEvent,
 };
 
 /// A wall clock for the decay tests: 2023-11-14.
@@ -583,7 +583,7 @@ fn spend_stored_with_prior_moves() {
             let written = store.items().write(alice, filled, emptied);
             written.map_err(|error| GrantError::World(error.into()))
         };
-        let spent = (Some(potion), &[][..], &[][..], None);
+        let spent = (Some(potion), &[][..], &[][..], Room::default());
         t.registry
             .grant_items_with(&mut t.store, alice, spent, &[], write)
             .unwrap();

@@ -124,6 +124,8 @@ pub struct InventoryChange {
     /// For the Deleted list, when the item of each changed slot that holds one came, and why
     /// ([`Container::trashed`]).
     pub trashed: Vec<(usize, Trashed)>,
+    /// Whether it opened to its owner ([`Inventory::open_chest`]).
+    pub opened: bool,
 }
 
 impl InventoryChange {
@@ -156,6 +158,7 @@ impl InventoryChange {
             kept,
             patched: Vec::new(),
             trashed: Vec::new(),
+            opened: false,
         }
     }
 }
@@ -247,6 +250,7 @@ impl InventoryUpdate {
                         .collect();
                     mine.kept = kept;
                     mine.size = change.size;
+                    mine.opened |= change.opened;
                 }
                 None => self.changes.push(change),
             }
@@ -372,6 +376,7 @@ impl Touched {
                     kept,
                     patched,
                     trashed,
+                    opened: false,
                 })
             })
             .collect();
@@ -1446,6 +1451,21 @@ impl Inventory {
             touched.slot(kind, at);
         }
         touched.finish(self)
+    }
+
+    /// Opens the container `kind` to its owner (a personal chest bought). Nothing for one that is
+    /// open already, or none of that kind.
+    pub fn open_chest(&mut self, kind: ContainerKind) -> InventoryUpdate {
+        let mut update = InventoryUpdate::default();
+        let closed = self.containers.get_mut(&kind);
+        if let Some(container) = closed.filter(|container| !container.is_open()) {
+            container.set_open(true);
+            update.changes.push(InventoryChange {
+                opened: true,
+                ..InventoryChange::of(container, &[], &[])
+            });
+        }
+        update
     }
 
     /// `TrashItem (slot, count)` on `kind` (`FUN_140749ea0`): [`Inventory::destroy`] for

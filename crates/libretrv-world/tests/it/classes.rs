@@ -264,7 +264,7 @@ fn class_restored_on_rejoin() {
 fn switching_keeps_the_other_profile_fields() {
     let mut t = Harness::new();
     let alice = t.account("Alice");
-    let extra = json!({ "flux": 120, "title": "Explorer" });
+    let mut extra = json!({ "flux": 120, "title": "Explorer" });
     t.store
         .profile()
         .upsert_profile_meta_local(
@@ -282,6 +282,8 @@ fn switching_keeps_the_other_profile_fields() {
         .unwrap();
     let meta = t.store.profile().load(alice).unwrap().meta.unwrap().value;
     assert_eq!(meta.active_class_id, Some(10));
+    // The join noted the personal chests it has beside the free ones.
+    extra["personal_chests"] = json!([]);
     assert_eq!(meta.extra, Some(extra));
 }
 

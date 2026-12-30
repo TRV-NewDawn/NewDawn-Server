@@ -663,7 +663,8 @@ fn loot_needs_owner_in_world() {
         ),
         Err(WorldError::UnknownWorld(_))
     ));
-    assert_eq!(t.registry.inventory(SessionId(1)), Some(&Inventory::new()));
+    let held = t.registry.inventory(SessionId(1)).unwrap();
+    assert_eq!(held.items().count(), 0);
 }
 
 /// The power rank is the base's and the class level's, 15 at level 1, with no class records,

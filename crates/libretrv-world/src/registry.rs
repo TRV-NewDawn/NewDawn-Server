@@ -3164,6 +3164,18 @@ impl Registry {
         Ok(start.expanded(start.bag_slots(grown.as_ref()), count))
     }
 
+    /// Which personal chests, in [`ContainerKind::PERSONAL_CHESTS`] order, are open to `account`:
+    /// the free ones and those its `profile_meta` extra records ([`new_start::CHESTS_KEY`]).
+    pub fn open_chests(
+        &self,
+        store: &mut Store,
+        account: AccountId,
+    ) -> Result<[bool; 6], WorldError> {
+        let recorded = store.profile().extra(account, new_start::CHESTS_KEY)?;
+        let more = recorded.and_then(|kept| serde_json::from_value::<Vec<usize>>(kept).ok());
+        Ok(new_start::chests_with(&more.unwrap_or_default()))
+    }
+
     /// The active class `account` has stored (`profile_meta.active_class_id`), else the default
     /// class: the class its player joins in.
     pub fn stored_class(
@@ -3230,6 +3242,12 @@ impl Registry {
             }
             None => (layout, starter.to_vec()),
         };
+        let open = self.open_chests(store, account)?;
+        for (kind, open) in ContainerKind::PERSONAL_CHESTS.into_iter().zip(open) {
+            if let Some(chest) = layout.container_mut(kind) {
+                chest.set_open(open);
+            }
+        }
         if rows.is_empty() {
             let mut given = InventoryUpdate::default();
             for (kind, at, stack) in &starter {

@@ -222,7 +222,7 @@ pub use gear::EquipRefusal;
 pub use geom::{
     BlockPos, ChunkGeometry, ChunkPos, InvalidChunkGeometry, MAX_CHUNK_EDGE, Position, Rotation,
 };
-pub use grants::{GrantError, HeldChange, Pending};
+pub use grants::{GrantError, HeldChange, Pending, Room};
 pub use guard::{EditCause, EditTarget, PLACE_DAMAGE_TYPE, Protection};
 pub use instance::{
     DamageBoard, DamageKind, DamageRow, EditApplied, Health, InitialArea, Instance, InstanceConfig,
