@@ -218,7 +218,7 @@ impl Sim {
         events
     }
 
-    /// The shot events of the turret `id`'s use due at `now`, each a volley.
+    /// The shot events of the turret `id`'s use due at `now`, each a volley, or its channel's ticks.
     fn volleys(&mut self, blocks: &Blocks, id: EntityId, now: Instant) -> Vec<Outgoing> {
         let Some(burst) = self.ents.minion.get(&id).and_then(|minion| minion.burst) else {
             return Vec::new();
@@ -242,11 +242,20 @@ impl Sim {
         let thrown = (creature.zip(thrower)).and_then(|(creature, thrown)| {
             Some((thrown, content.keys.get(creature, &thrown.state)?))
         });
+        let held = creature.zip(used).and_then(|(creature, used)| {
+            let (_, _, hit) = used.hits.first()?;
+            let path = content.swings.get(creature, &used.path)?;
+            Some((used.channel.as_deref()?, path, hit))
+        });
         let elapsed = now.saturating_duration_since(burst.began).as_secs_f32();
         let mut events = Vec::new();
         let mut fired = burst.fired;
         let mut lasts = false;
-        if let (Some(shooter), Some(times)) = (shooter, times) {
+        if let Some((channel, path, hit)) = held {
+            let ticks = ((channel, path, hit), (&mut fired, elapsed));
+            events.extend(self.channel_ticks(blocks, id, ticks.0, ticks.1, now));
+            lasts = elapsed < channel.release(path);
+        } else if let (Some(shooter), Some(times)) = (shooter, times) {
             let due = times.shots.iter().skip(fired);
             for shot in due.take_while(|shot| shot.time <= elapsed) {
                 let volley = (shooter, shot.origin, fired);

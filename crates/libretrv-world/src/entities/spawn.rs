@@ -287,7 +287,9 @@ impl Entities {
                     && spawn.caster == NO_CASTER
                     && prefab.team == Some(MOB_TEAM)
                     && prefab.is_body();
-                if (players && prefab.on_mob_side()) || worlds {
+                // So does a target a mob puts up.
+                let raised = chain == Chain::Mob && prefab.is_target();
+                if (players && prefab.on_mob_side()) || worlds || raised {
                     self.sided.insert(id, prefab.clamp);
                     let body = prefab.rigid_body.as_ref().and_then(Body::of);
                     self.body.extend(body.map(|body| (id, body)));

@@ -226,3 +226,180 @@ fn dying_beeniebot_bears_mana_beast() {
     beasts.dedup();
     assert_eq!(beasts.len(), 4, "{beasts:?}");
 }
+
+/// A boss of the mod `affix` alone born beside Alice at `start`, and she put `off` blocks beside it
+/// along x: the harness, her entity and the boss.
+fn modded(affix: &str, off: f32, start: Instant) -> Option<(Harness, EntityId, MobView)> {
+    let (content, mut t) = titan_stage()?;
+    let [alice] = players(&mut t, None, ["Alice"], Some(1e12));
+    put(&mut t, 1, [40.5, 32.0, -0.5], [0.0; 3]);
+    let mut seed = affixed_boss(&content, 12);
+    seed.affix = Some(affix.to_owned());
+    let boss = spawn_one(&mut t, seed, start);
+    let [x, y, z] = boss.position;
+    put(&mut t, 1, [x + off, y, z], [0.0; 3]);
+    Some((t, alice, boss))
+}
+
+/// Every event Alice is told in the ticks `from` to `to_step` after `start`, each with its tick.
+fn ticks(
+    t: &mut Harness,
+    start: Instant,
+    steps: std::ops::RangeInclusive<u32>,
+) -> Vec<(u32, WorldEvent)> {
+    let mut told = Vec::new();
+    for step in steps {
+        let events = to(&t.registry.tick(start + TICK * step), 1);
+        told.extend(events.into_iter().map(|event| (step, event)));
+    }
+    told
+}
+
+/// A boss's flamethrower stands up a turret whose flame ticks every 0.2 s, as the recorded ones'
+/// did: whoever stands in it takes one, then the next past its hit window.
+#[test]
+fn flame_turret_burns_who_stands_by() {
+    let start = Instant::now();
+    let Some((mut t, _, boss)) = modded("flamethrower_turret", 3.0, start) else {
+        return;
+    };
+    let told = ticks(&mut t, start, 1..=5);
+    let turret = told.iter().find_map(|(_, event)| match event {
+        WorldEvent::MinionSpawned(view) if view.prefab.ends_with("flamethrower_effect_turret") => {
+            Some((view.entity, view.position))
+        }
+        _ => None,
+    });
+    let (turret, [x, y, z]) = turret.expect("a turret");
+    put(&mut t, 1, [x + 1.5, y, z], [0.0; 3]);
+    let burns: Vec<u32> = ticks(&mut t, start, 6..=150)
+        .into_iter()
+        .filter_map(|(step, event)| match event {
+            WorldEvent::PlayerHurt { attacker, .. } if attacker == turret => Some(step),
+            _ => None,
+        })
+        .collect();
+    let in_step = burns
+        .windows(2)
+        .filter(|pair| pair[1] - pair[0] == 10)
+        .count();
+    assert!(burns.len() >= 6 && in_step >= 4, "{burns:?}");
+    assert_ne!(turret, boss.entity);
+}
+
+/// A gravity well holds whoever comes within its 5 blocks and lets go of who leaves them; a gravity
+/// pylon does the same about itself, and seven hits break it.
+#[test]
+fn gravity_holds_who_is_near() {
+    let start = Instant::now();
+    let on = |told: &[(u32, WorldEvent)], who: EntityId, name: &str| {
+        told.iter().any(|(_, event)| {
+            matches!(event, WorldEvent::EffectAdded { holder, prefab, .. }
+                if *holder == who && prefab.ends_with(name))
+        })
+    };
+    let off = |told: &[(u32, WorldEvent)], who: EntityId| {
+        let gone = |event: &WorldEvent| matches!(event, WorldEvent::EffectRemoved { holder, .. } if *holder == who);
+        told.iter().any(|(_, event)| gone(event))
+    };
+    let Some((mut t, alice, boss)) = modded("gravity_well", 30.0, start) else {
+        return;
+    };
+    assert!(!on(
+        &ticks(&mut t, start, 1..=3),
+        alice,
+        "aura_gravity_well_effect"
+    ));
+    let [x, y, z] = boss.position;
+    put(&mut t, 1, [x + 4.0, y, z], [0.0; 3]);
+    assert!(on(
+        &ticks(&mut t, start, 4..=8),
+        alice,
+        "aura_gravity_well_effect"
+    ));
+    put(&mut t, 1, [x + 30.0, y, z], [0.0; 3]);
+    assert!(off(&ticks(&mut t, start, 9..=14), alice));
+
+    let (mut t, alice, _) = modded("gravity_pylon", 3.0, start).unwrap();
+    let told = ticks(&mut t, start, 1..=210);
+    let pylon = told.iter().find_map(|(_, event)| match event {
+        WorldEvent::AbilityEntitySpawned(view) if view.prefab.ends_with("pylon_gravity_pylon") => {
+            Some((view.entity, view.health, view.position))
+        }
+        _ => None,
+    });
+    let (pylon, health, [x, y, z]) = pylon.expect("a pylon");
+    assert_eq!(health, Some(7.0));
+    put(&mut t, 1, [x + 1.0, y, z], [0.0; 3]);
+    assert!(on(&told, alice, "pylon_gravity_aura_effect"));
+    let now = start + TICK * 210;
+    let mut left = Vec::new();
+    for hit in 0..7u32 {
+        let blow = flat_hit(1_000_000);
+        let struck = (t.registry)
+            .strike(
+                SessionId(1),
+                Strike::Ability,
+                Some(&blow),
+                now + TICK * hit,
+                &|_| true,
+            )
+            .unwrap();
+        left.extend(
+            to(&struck.events, 1)
+                .into_iter()
+                .filter_map(|event| match event {
+                    WorldEvent::MobHit {
+                        mob,
+                        health_after,
+                        died,
+                        ..
+                    } if mob == pylon => Some((health_after, died)),
+                    _ => None,
+                }),
+        );
+    }
+    let want: Vec<(f64, bool)> = (0..7).rev().map(|n| (f64::from(n), n == 0)).collect();
+    assert_eq!(left, want);
+}
+
+/// A mushroom master plants three mushrooms, each a creature 4 s on. Many clones are three, at a
+/// quarter of the boss's health and two thirds of its size.
+#[test]
+fn mushrooms_grow_and_clones_come_by_threes() {
+    let start = Instant::now();
+    let Some((mut t, _, _)) = modded("mushroom_master", 3.0, start) else {
+        return;
+    };
+    let told = ticks(&mut t, start, 1..=310);
+    let steps = |wanted: &dyn Fn(&WorldEvent) -> bool| -> Vec<u32> {
+        (told.iter().filter(|(_, event)| wanted(event)))
+            .map(|&(step, _)| step)
+            .collect()
+    };
+    let planted = steps(&|event| {
+        matches!(event, WorldEvent::AbilityEntitySpawned(view)
+        if view.prefab.ends_with("spawn_mushrooms_effect_mushroom"))
+    });
+    let grown =
+        steps(&|event| matches!(event, WorldEvent::MobSpawned(view) if view.kind == "mushroom"));
+    assert_eq!((planted.len(), grown.len()), (3, 3));
+    assert_eq!(grown[0] - planted[0], 100, "4 s");
+
+    let (mut t, _, boss) = modded("mirror_multiple", 3.0, start).unwrap();
+    let told = ticks(&mut t, start, 1..=20);
+    let clones: Vec<EntityId> = (told.iter())
+        .filter_map(|(_, event)| match event {
+            WorldEvent::MobSpawned(view) if view.kind == boss.kind => Some(view.entity),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(clones.len(), 3);
+    for &clone in &clones {
+        let size = told.iter().find_map(|(_, event)| match event {
+            WorldEvent::Scaled { entity, scale, .. } if *entity == clone => Some(*scale),
+            _ => None,
+        });
+        assert!(size.is_some_and(|size| size < boss.scale), "{size:?}");
+    }
+}

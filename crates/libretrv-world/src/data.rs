@@ -653,6 +653,9 @@ pub struct BossMod {
     /// The effects it holds from its birth.
     #[serde(default)]
     pub held: Vec<String>,
+    /// The aura it stands in from its birth.
+    #[serde(default)]
+    pub aura: Option<ModAura>,
     /// The effects it puts on itself each so often while it chases a target.
     #[serde(default)]
     pub every: Vec<ModCast>,
@@ -702,6 +705,35 @@ pub struct ModEntry {
     pub tint: Option<[u8; 4]>,
     #[serde(default)]
     pub s2: BTreeMap<u64, f64>,
+}
+
+/// A [`BossMod`]'s aura: `effect` on the players in the upright capsule of `radius` and `height`
+/// over its boss's feet, looked for each `seconds`, for as long as they stay in it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModAura {
+    pub effect: String,
+    pub seconds: f64,
+    pub radius: f32,
+    pub height: f32,
+}
+
+impl ModAura {
+    /// The path of the prefab it is held as ([`ModAura::prefab`]).
+    #[must_use]
+    pub fn path(&self) -> String {
+        format!("{}_held", self.effect)
+    }
+
+    /// The prefab it is held as, which the content adds to the install's.
+    #[must_use]
+    pub fn prefab(&self) -> libretrv_content::tables::Prefab {
+        let shape = libretrv_content::tables::MeleeShape::Upright {
+            radius: self.radius,
+            length: self.height,
+        };
+        libretrv_content::tables::Prefab::pulse(&self.path(), &self.effect, self.seconds, shape)
+    }
 }
 
 /// An effect a [`BossMod`] puts on its boss each `seconds`.
@@ -858,7 +890,11 @@ impl MobTiers {
             let parts = [&row.tags, &row.held, &row.slots, &row.struck]
                 .into_iter()
                 .flatten()
-                .chain(row.every.iter().map(|cast| &cast.effect));
+                .chain(row.every.iter().map(|cast| &cast.effect))
+                .chain(row.aura.iter().map(|aura| &aura.effect));
+            let aura = row.aura.iter().all(|aura| {
+                above(aura.seconds) && above(aura.radius.into()) && above(aura.height.into())
+            });
             let trigger = row.trigger.is_none_or(|trigger| {
                 trigger.cooldown >= 0.0 && (0.0..=1.0).contains(&trigger.chance)
             });
@@ -873,6 +909,7 @@ impl MobTiers {
                 && parts.clone().all(|part| !part.trim().is_empty())
                 && row.slots.len() < MOD_SLOTS
                 && trigger
+                && aura
                 && entries
                 && row.apart.iter().all(|other| known.contains(other.as_str()));
             if !fits {

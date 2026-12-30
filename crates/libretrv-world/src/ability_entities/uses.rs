@@ -343,7 +343,7 @@ impl Sim {
 
     /// The ticks of the creature `id`'s channel, its `path` and its `hit`, due `elapsed` seconds
     /// into its use, `ticked` of them run before.
-    fn channel_ticks(
+    pub(super) fn channel_ticks(
         &mut self,
         blocks: &Blocks,
         id: EntityId,

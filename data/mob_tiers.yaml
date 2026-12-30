@@ -120,7 +120,7 @@ mods:
     apart: [speedy]      # Seen: 14 bosses held one of them, none both
     source: "the wiki: Tank (Bulky); tags_brute; seen in the DW's brutes (+2.0 health, +0.15 damage, stat 8 68 to 34; bat_gloomwing kq, bee_firefly wb) and the Radiant Ruins brute giant (209999 - 184999 = 2.0 x 12500); seen: its 0x13a pair"
   - name: hard_hitter
-    share: 0             # Seen 0 of 206 bosses
+    share: 0             # Seen 0 of 2,270 bosses
     tags: [berserk]
     damage_add: 0.25
     held: [abilities/npc/affixes/knockback, abilities/npc/affixes/tags_berserk]
@@ -166,15 +166,15 @@ mods:
   - name: mirror_multiple
     slots: [abilities/npc/affixes/spawn_clone_multiple]
     entries: [{comp: 0x236, particle: particles/character_npc_affix_clone_01.pkfx, at: vfx_top}]
-    source: "seen 11 of 206 bosses, a mod beside Mirror; addability_spawn_clone_multiple, spawn_clone_multiple (its effects unread: not run)"
+    source: "seen 11 of 206 bosses, a mod beside Mirror; addability_spawn_clone_multiple, spawn_clone_multiple: three clones at a quarter of its health and two thirds of its size"
   - name: gravity_well
-    held: [abilities/npc/affixes/aura_gravity_well]
+    aura: {effect: abilities/npc/affixes/aura_gravity_well, seconds: 0.066667, radius: 5.0, height: 5.0}
     entries: [{comp: 0x108, particle: particles/character_npc_affix_gravityWell_01.pkfx, at: vfx_ground, s2: {1: 0.066667}}]
-    source: "the wiki: Gravity Well; aura_gravity_well (its aura unread: not run); seen: its 0x108 entry with s2 f1 0.066667"
+    source: "the wiki: Gravity Well; aura_gravity_well; seen: its 0x108 entry (103-475), a pulse each 0.066667 s in an upright shape of 5 by 5, as the gravity pylon's own"
   - name: gravity_pylon
     every: [{effect: abilities/npc/affixes/pylon_gravity, seconds: 8}]
     entries: [{comp: 0x13c, particle: particles/character_npc_affix_gravitypylon_ambient_01.pkfx, at: vfx_top}]
-    source: "seen 13 of 206 bosses, never with Gravity Well, its 0x13C period 8; pylon_gravity (its pylon and aura unread: not run)"
+    source: "seen 13 of 206 bosses, never with Gravity Well, its 0x13C period 8; pylon_gravity: one pylon 1 to 4 blocks off, 7 hits, 60 s, its aura within 5 (no jump, half speed); seen: 16 pylons born"
   - name: vortex
     every: [{effect: abilities/npc/affixes/magnet_attract, seconds: 7}]
     entries: [{comp: 0x13c, particle: particles/character_npc_affix_vortex_ambient_01.pkfx, at: vfx_top}]
@@ -194,7 +194,7 @@ mods:
   - name: mushroom_master
     every: [{effect: abilities/npc/affixes/spawn_mushrooms, seconds: 8}]
     entries: [{comp: 0x13c, particle: particles/character_npc_affix_mushrooms_ambient_01.pkfx, at: vfx_top}]
-    source: "the wiki: Mushroom Master; spawn_mushrooms (its mushroom unread: not run); seen: its 0x13C period 8"
+    source: "the wiki: Mushroom Master; spawn_mushrooms: three mushrooms of 3 hits, each a biped_mushroom after 4 s; seen: 57 born by threes, 8.01 s apart, gone after 4.1 s where nobody broke them"
   - name: thorns
     every: [{effect: abilities/npc/affixes/spikes_effect_spawn, seconds: 11}]
     entries: [{comp: 0x13c, particle: particles/character_npc_affix_spikes_ambient_01.pkfx, at: vfx_ground}]
@@ -210,11 +210,11 @@ mods:
   - name: flamethrower_turret
     slots: [abilities/npc/affixes/flamethrower]
     entries: [{comp: 0x236, particle: particles/character_npc_affix_turret_flamethrower_ambient_01.pkfx, at: vfx_top}]
-    source: "seen: the most common mod, 19 of 206 bosses; addability_flamethrower, flamethrower (its kind 0x184 unread: not run)"
+    source: "seen: the most common mod, 19 of 206 bosses; addability_flamethrower, flamethrower: one turret 2 to 4 blocks off, 6 hits, 30 s, its flame a hit each 0.2 s; seen: 48 turrets, 38 of them for 2.4 s in the middle, their hits 0.20 s apart from 1.3 s after the use on"
   - name: healing_totem
-    share: 0             # Seen 0 of 206 bosses
+    share: 0             # Seen 0 of 2,270 bosses
     every: [{effect: abilities/npc/affixes/pylon_healing, seconds: 15}]
-    source: "the wiki: Healing Totem; pylon_healing (its pylon unread: not run)"
+    source: "the wiki: Healing Totem; pylon_healing: a pylon of 3 hits that heals its side by a tenth each 4.5 s"
   - name: ice_comet
     every: [{effect: abilities/npc/affixes/spawn_icecomet, seconds: 2}]
     entries: [{comp: 0x13c, particle: particles/character_npc_affix_meteor_ice_ambient_01.pkfx, at: vfx_top}]

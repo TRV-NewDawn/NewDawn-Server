@@ -725,6 +725,17 @@ fn walker_uses(prefab: &Prefab, effects: &Prefabs) -> Option<Vec<String>> {
 fn runs_mods(spawn: &super::SpawnPrefabs, effects: &Prefabs) -> bool {
     let detail = |path: &String| Some(&effects.get(path)?.effect.as_ref()?.detail);
     let stats = |path: &String| matches!(detail(path), Some(EffectDetail::Stats(_)));
+    // A zone mob's size too (a boss's small clones).
+    let sizes = |path: &String| {
+        let size = matches!(
+            detail(path),
+            Some(EffectDetail::Resize {
+                other_parts: false,
+                ..
+            })
+        );
+        size && spawn.spawn_type == NPC_ZONE
+    };
     let listed = |path: &String| match detail(path) {
         Some(EffectDetail::Apply(list)) => {
             let once = !list.held && !list.to_owner && list.delay <= 0.0;
@@ -752,7 +763,7 @@ fn runs_mods(spawn: &super::SpawnPrefabs, effects: &Prefabs) -> bool {
         let bare = matches!(detail(path), Some(EffectDetail::Bare));
         bare && spawn.spawn_type != NPC_ZONE && spawn.prefabs.iter().all(walks)
     };
-    let mods = |path: &String| stats(path) || listed(path) || bare(path);
+    let mods = |path: &String| stats(path) || sizes(path) || listed(path) || bare(path);
     spawn.field_14.iter().all(mods) && spawn.prefabs.iter().all(minion)
 }
 
@@ -1698,6 +1709,16 @@ impl Readiness {
             })
             .chain(landing)
             .chain(on_allies(&reach.prefabs, effects))
+            .chain((reach.prefabs.iter()).flat_map(|prefab| {
+                match prefab.effect.as_ref().map(|effect| &effect.detail) {
+                    Some(EffectDetail::Spawn(spawn)) if spawn.spawn_type == NPC_ZONE => {
+                        &spawn.field_14[..]
+                    }
+                    _ => &[],
+                }
+                .iter()
+                .map(String::as_str)
+            }))
             .collect();
         let swung: BTreeSet<String> = reach
             .prefabs
@@ -1705,6 +1726,10 @@ impl Readiness {
             .filter_map(|prefab| walker_uses(prefab, effects))
             .flatten()
             .chain(own)
+            .chain((reach.prefabs.iter()).filter_map(|prefab| {
+                let held = effects.turret_channel(prefab)?;
+                Some(prefab_key(&held.path))
+            }))
             .collect();
         // A turret's own throw, run whole on it.
         let turret_thrown: BTreeSet<&str> = (reach.prefabs.iter())
@@ -1755,12 +1780,15 @@ impl Readiness {
         // An aura ends with the 0x108 that applied it alone: one named otherwise never ends.
         let unpulsed: BTreeSet<String> = (reach.prefabs.iter())
             .flat_map(|prefab| {
-                let pulsed = match prefab.effect.as_ref().map(|effect| &effect.detail) {
-                    Some(EffectDetail::Pulse(pulse)) => Some(prefab_key(&pulse.applies.effect)),
-                    _ => None,
-                };
+                let own = prefab.effect.iter().map(|effect| &effect.detail);
+                let pulsed: Vec<String> = (own.chain(prefab.inline_details()))
+                    .filter_map(|detail| match detail {
+                        EffectDetail::Pulse(pulse) => Some(prefab_key(&pulse.applies.effect)),
+                        _ => None,
+                    })
+                    .collect();
                 let named = prefab.reaches().into_iter().map(prefab_key);
-                named.filter(move |path| pulsed.as_ref() != Some(path))
+                named.filter(move |path| !pulsed.contains(path))
             })
             .chain(started.iter().cloned())
             .collect();

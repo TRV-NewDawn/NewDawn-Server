@@ -730,6 +730,15 @@ impl WorldContent {
         forms.apply(&mut abilities, &mut prefabs);
         forms.hide_banners(install, &mut prefabs);
         crate::flask::use_cooldowns(&mut abilities, &data.tuning().flask.use_cooldowns)?;
+        // The boss modifications' auras, which no file holds.
+        for aura in data
+            .mob_tiers()
+            .mods()
+            .iter()
+            .filter_map(|row| row.aura.as_ref())
+        {
+            prefabs.add(aura.prefab());
+        }
         // What a wear leaves off of a flask the engine runs by its use alone
         // (`Instance::put_on_worn`).
         let partly = |item: &&AbilityUse| {
@@ -765,10 +774,11 @@ impl WorldContent {
         let tower = crate::tower::TowerData::builtin();
         let titans: Vec<&str> = tower.floors.iter().map(|f| f.titan.as_str()).collect();
         // And the mobs their chains bear, which swing and play by their brains, the players'
-        // turrets that throw their own, and the roster's mobs and the delves' path creatures and
+        // turrets that throw or hold their own, and the roster's mobs and the delves' path creatures and
         // bosses, which swing by their files (`crate::delves::births`).
         let borne = prefabs.reach_mob(titans.iter().copied()).borne.into_iter();
-        let turrets = (prefabs.iter()).filter(|p| prefabs.turret_throw(p).is_some());
+        let turrets = (prefabs.iter())
+            .filter(|p| prefabs.turret_throw(p).is_some() || prefabs.turret_channel(p).is_some());
         let roster = data.roster().map(|(_, mob)| mob.prefab.as_str());
         let delve = crate::delves::DelveData::builtin().plan.prefabs();
         let swung: Vec<&str> = (titans.iter().copied())
