@@ -212,6 +212,20 @@ layers:
       "3:3": {caterpillar_large: 434, bat_faewing: 415, moray_mana_water: 81, beeniebot_mana: 13, fae: 10}      # n 509
       "20:1": {crab_blue: 451, pitcher_plant: 417, moray_mana_water: 68, beeniebot_mana: 13, fae: 10}           # n 264
       "2:4": {caterpillar_large: 310, pitcher_plant: 299, fae_spider: 299, moray_mana_water: 63, beeniebot_mana: 13, fae: 10}  # n 174
+  # The Igneous Islands' (data/adventure2/igneous.yaml), level 15: 41,544 points on 40,192 map columns, 6.0 or more
+  # apart; 2,744 births on the 13,415 near the players' way, a fifth of the points there.
+  adventure2/floodlava/flood_dragon_spawns:
+    spacing: 6
+    block: 20
+    cross_zone: 10
+    grounds:
+      # Seen 2.75, 2.62 and 2.35 per 256 of each top; laid at a fifth more, as the spacing leaves that many out.
+      flood_dragon_01: {points: {"20:2": 3.3, "3:4": 3.15, "2:5": 2.85, deco: 1.8}, birth: 0.2}
+    by_top:
+      "20:2": {crab_lava: 453, firebug: 430, iguana_mana_fire: 78, fae: 16, beeniebot_mana: 10, bee_stingdrake: 7, lava_skeleton: 5}   # n 17,849
+      "3:4": {lava_skeleton: 305, firebug: 285, bee_stingdrake: 266, iguana_mana_fire: 80, crab_lava: 26, fae: 18, bat_dragonwhelp: 11,
+              beeniebot_mana: 9}                                                                                 # n 6,962
+      "2:5": {lava_skeleton: 295, bat_dragonwhelp: 272, bee_stingdrake: 248, iguana_mana_fire: 143, beeniebot_mana: 19, fae: 13, firebug: 10}   # n 9,913
   # The isles' land: npc points only, one mix on every top. 61 % of unblocked wakes birth.
   isletreasure_spawns:
     spacing: 6

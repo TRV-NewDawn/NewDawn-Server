@@ -51,6 +51,7 @@ roster:
   - {name: baleking_boss, prefab: npc/biped_baleking_boss}             # not seen
   - {name: wraith_boneblade_boss, prefab: npc/wraith_boneblade_boss}   # Seen aw: undead lair boss
   - {name: wraith_rimetalon_boss, prefab: npc/wraith_rimetalon_boss}   # Seen aw: tundra lair boss
+  - {name: dragon_red_boss, prefab: npc/dragon_red_boss}               # Seen in the Igneous Islands: large dungeon boss, 9 of 37
   - {name: dragon_ice_boss, prefab: npc/dragon_ice_boss}               # Seen aw: tundra large dungeon boss
   - {name: punchbot_saloonbot_boss, prefab: npc/punchbot_saloonbot_boss}  # Seen aw: frontier lair boss
   - {name: golem_minebot_boss, prefab: npc/golem_minebot_boss}         # Seen aw: frontier large dungeon boss
@@ -223,6 +224,7 @@ roster:
   # The gem worlds' open ground (data/spawn_layers.yaml's Drowned World and Cursed Skylands rows).
   - {name: moray_mana_water, prefab: npc/moray_mana_water, attack_state: shootattack}  # Seen DW: every land top, never the sea floor; shooterBasic, noaffix
   - {name: beeniebot_mana, prefab: npc/beeniebot_mana, attack_state: shootattack}      # Seen DW and Skylands; shooterBasic
+  - {name: iguana_mana_fire, prefab: npc/iguana_mana_fire}              # Seen in the Igneous Islands, on every land top; its attack not read
   - {name: diatryma_mana_air, prefab: npc/diatryma_mana_air}            # Seen Skylands; meleeBasic, noaffix
   # The mana beasts: a dying mana beeniebot bears one of the four one time in three, each as often (its prefab's own trigger).
   - {name: foxspirit_manabeast_water, prefab: npc/foxspirit_manabeast_water}  # Seen in the Igneous Islands, 2 births of 3 beeniebots' deaths, a world boss's strength and mods

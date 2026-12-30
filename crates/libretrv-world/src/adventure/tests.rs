@@ -63,7 +63,7 @@ fn lines(span: i32, apart: i32) -> Vec<Vec<(i32, i32)>> {
 fn every_biome_grows_the_installs_blocks() {
     // The install's `placeable/block/natural/` items: kind and
     // material value of the surface, the soil and the stone.
-    let expected: [(Biome, [(u16, u32); 3]); 35] = [
+    let expected: [(Biome, [(u16, u32); 3]); 38] = [
         (Biome::Sea, [(20, 1), (20, 1), (3, 0)]),
         (Biome::Highlands, [(2, 0), (1, 0), (3, 0)]),
         (Biome::Peaceful, [(2, 2), (1, 2), (3, 2)]),
@@ -108,6 +108,10 @@ fn every_biome_grows_the_installs_blocks() {
         (Biome::IslandsUndead, [(2, 1), (1, 1), (3, 12)]),
         (Biome::IslandsUndeadSmall, [(2, 1), (1, 1), (3, 12)]),
         (Biome::Empty, [(3, 0), (3, 0), (3, 0)]),
+        // The Igneous Islands': the land's grass 2:5 over dirt 1:9, the seas' floor sand.
+        (Biome::LavaSea, [(20, 1), (20, 1), (3, 0)]),
+        (Biome::LavaFlows, [(2, 5), (1, 9), (3, 0)]),
+        (Biome::LavaEdge, [(20, 1), (20, 1), (3, 0)]),
     ];
     assert_eq!(expected.len(), Biome::ALL.len());
     for (biome, cells) in expected {

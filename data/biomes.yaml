@@ -256,6 +256,17 @@ biomes:
   # so places none. The dragons are their lairs'.
   flood_dragonlair: *flood_isles
   flood_regret: *flood_placeholder
+  # The Igneous Islands' three (data/adventure2/igneous.yaml): their seas place nothing, and the
+  # land's lairs, Larges and outposts go by that file's rules.
+  flood_lava: *flood_placeholder
+  flood_ocean_lava_02: *flood_placeholder
+  flood_dragon:
+    open_ground: []
+    bosses: {lavaman_boss: 114, wraith_emberdrake_boss: 80, dragon_red: 65}   # Seen: the lairs' and rooms' kill quests, 4 visits
+    large_bosses: {wraith_emberdrake_boss: 28, dragon_red_boss: 9}   # Seen: 37 Larges' boss quests
+    dungeon_mobs: {wraith_emberdrake: 484, skeleton_drak: 393, bee_magmito: 220, shadow_knight: 109, bat_dragonwhelp: 48}   # Seen: the residents of 266 lairs held whole
+    lots: 0.0
+    dungeons: {lairs: [1], large: 0, density: 1, skulls: {lair: 0, lesser: 0}}
   # The Cursed Skylands' own seven biomes (data/adventure2/skylands.yaml): nothing of their own until their units fill
   # them; density 1 and no skulls, as in every gem world.
   islands_highlands_bigisland_01: &islands_inert
@@ -838,6 +849,41 @@ worldgen:
   flood_regret:
     look: {objective: $Objective_SeaofRegret, lighting: prefabs/zonelighting/forest, weather: prefabs/zonefx/rain, colour: 0x3b89a200, sprite: 4, music: Set_State_mus_biome_05}
     ground: {base: 16, relief: 0, wavelength: 128, surface: [3, 0], soil: [3, 0], stone: [3, 0],
+      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
+    plants: []
+    growth: {density: 0, kinds: []}
+    caves: 0
+    ore: []
+  # The Igneous Islands' three biomes (data/adventure2/igneous.yaml). The open lava's floor is sand 20:1 over dirt 1:0.
+  flood_lava:
+    look: {objective: $Objective_LavaEmpty, lighting: prefabs/zonelighting/dragon, weather: prefabs/zonefx/embers, colour: 0xff4a24ff, sprite: 0,
+      music: Set_State_mus_biome_06, clouds: prefabs/zoneclouds/adventure2_highlands}
+    ground: {base: 55, relief: 0, wavelength: 128, surface: [20, 1], soil: [20, 1], stone: [3, 0],
+      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
+    plants: []
+    growth: {density: 0, kinds: []}
+    caves: 0
+    ore: []
+  # The Lava Flows: grass 2:5 over dirt 1:9, stone 3:0 under the soil; sand and stone 3:4 by height.
+  flood_dragon:
+    look: {objective: $Objective_LavaFlows, lighting: prefabs/zonelighting/dragon, weather: prefabs/zonefx/embers, colour: 0xc2612dff, sprite: 26,
+      music: Set_State_mus_biome_06, clouds: prefabs/zoneclouds/adventure2_highlands}
+    ground: {base: 62, relief: 0, wavelength: 128, surface: [2, 5], soil: [1, 9], stone: [3, 0],
+      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
+    plants: []                      # its shape's own, by the top's cap (data/adventure2/igneous.yaml)
+    # Seen 3,214 objects on 40,192 map columns, 8.2 per 10k land and 3.1 per 10k of all; each one's count its weight. The
+    # spikes and the third pillar keep to stone and grass, the other pillars half to the sand; here on any dry top. The
+    # density and the first four's weights are tuned to the counts (pillar_01 830, spike_02 794, spike_01 591, pillar_02 542),
+    # as more of the wide ones find no room.
+    growth: {density: 15, kinds: [[e_dragon_pillar_01, 620], [e_dragon_spike_02, 1150], [e_dragon_spike_01, 1120], [e_dragon_pillar_02, 330],
+      [e_dragon_lava_pool_01, 137], [e_dragon_pillar_03, 123], [e_dragon_lava_pool_02, 115], [e_dragon_lava_pool_03, 74],
+      [e_dragon_med_rock_01, 5], [e_dragon_med_rock_02, 3]]}
+    caves: 0
+    ore: [ore_fire]
+  flood_ocean_lava_02:
+    look: {objective: $Objective_HabaneroSea, lighting: prefabs/zonelighting/dragon, colour: 0xffac38ff, sprite: 0, music: Set_State_mus_biome_05,
+      clouds: prefabs/zoneclouds/pirate}
+    ground: {base: 55, relief: 0, wavelength: 128, surface: [20, 1], soil: [20, 1], stone: [3, 0],
       hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
     plants: []
     growth: {density: 0, kinds: []}

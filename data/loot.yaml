@@ -71,8 +71,8 @@ gem_boxes: {4: tier2_generic, 5: tier2_generic, 6: tier3_generic, 7: tier4_gener
 # Air Gem Boxes _yellow) and the worlds' adventures ("Collect Water Gem Boxes" counts itemacquired of tier3_blue to
 # tier12_blue alone, "Collect Air Gem Boxes" tier5_yellow to tier12_yellow). Every gem box of the Drowned World's two
 # visits was blue (3 tier3_blue at level 6, 11 tier9_blue at 12: world bosses, the sea dragon, quest chests), and the
-# Skylands' quest chest gave a tier5_yellow at level 8.
-gem_box_colours: {drowned: blue, skylands: yellow}
+# Skylands' quest chest gave a tier5_yellow at level 8. The Igneous Islands': 234 tier12_red beside 90 generic at 15.
+gem_box_colours: {drowned: blue, skylands: yellow, igneous: red}
 # What a broken block gives beside its own item (libretrv_world::drops::of_break): loot_tags.yaml rolls, dropped as
 # cubes that fly to the breaker, trampled and bombed blocks alike.
 blocks:

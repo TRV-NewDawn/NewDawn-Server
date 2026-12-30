@@ -217,6 +217,8 @@ pub const BIOME_WORDS: &[(&str, &str)] = &[
     ("shadow_01_groundclutter", "shadow_01_groundclutter"),
     ("flood_ocean_02", "flood_ocean_02"),
     ("flood_ocean_lava_01", "flood_ocean_lava_01"),
+    ("flood_dragon", "flood_dragon"),
+    ("flood_ocean_lava_02", "flood_ocean_lava_02"),
 ];
 
 /// The family word of the official biome path `path` ([`BIOME_WORDS`], the longest prefix of its
@@ -342,11 +344,22 @@ pub enum Biome {
     IslandsUndeadSmall,
     /// The Skylands' Abyss past ring 16, `biome/empty`: no ground.
     Empty,
+    /// The Igneous Islands' open lava, `flood_ocean_lava_01` there as at the Everdark's edge, whose
+    /// path stays [`Biome::ShadowLava`]'s: its file names this biome (its start and its Lava Empty
+    /// zones; data/adventure2/igneous.yaml).
+    #[serde(rename = "flood_lava")]
+    LavaSea,
+    /// The Igneous Islands' land, the Lava Flows, `flood_dragon_01`.
+    #[serde(rename = "flood_dragon")]
+    LavaFlows,
+    /// The Igneous Islands' edge, the Habanero Sea, `flood_ocean_lava_02`.
+    #[serde(rename = "flood_ocean_lava_02")]
+    LavaEdge,
 }
 
 impl Biome {
     /// Every biome.
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 38] = [
         Self::Sea,
         Self::Highlands,
         Self::Peaceful,
@@ -382,6 +395,9 @@ impl Biome {
         Self::IslandsUndead,
         Self::IslandsUndeadSmall,
         Self::Empty,
+        Self::LavaSea,
+        Self::LavaFlows,
+        Self::LavaEdge,
     ];
 
     /// The Shores of the Everdark's biomes, which only its file holds ([`adventure2`]).
@@ -409,6 +425,9 @@ impl Biome {
         Self::FloodRegret,
     ];
 
+    /// The Igneous Islands' biomes, which only its file holds ([`adventure2`]).
+    pub const IGNEOUS: [Self; 3] = [Self::LavaSea, Self::LavaFlows, Self::LavaEdge];
+
     /// The Cursed Skylands' biomes, which only its file holds ([`adventure2`]), and the Sky
     /// Realm's two its Radiant Ruins zones name.
     pub const SKYLANDS: [Self; 9] = [
@@ -423,12 +442,13 @@ impl Biome {
         Self::RadiantIslands,
     ];
 
-    /// Whether only an adventure2 file holds it ([`Biome::EVERDARK`], [`Biome::DROWNED`], the
-    /// Skylands' own): its zones show their file's looks and stand on their file's ground.
+    /// Whether only an adventure2 file holds it ([`Biome::EVERDARK`], [`Biome::DROWNED`],
+    /// [`Biome::IGNEOUS`], the Skylands' own): its zones show their file's looks and stand on their file's ground.
     #[must_use]
     pub fn is_adventure2(self) -> bool {
         Self::EVERDARK.contains(&self)
             || Self::DROWNED.contains(&self)
+            || Self::IGNEOUS.contains(&self)
             || Self::SKYLANDS.contains(&self) && !self.is_sky()
     }
 
@@ -481,6 +501,9 @@ impl Biome {
             Self::IslandsUndead => "islands_undead_01",
             Self::IslandsUndeadSmall => "islands_undead_small_01",
             Self::Empty => "empty",
+            Self::LavaSea => "flood_lava",
+            Self::LavaFlows => "flood_dragon",
+            Self::LavaEdge => "flood_ocean_lava_02",
         }
     }
 

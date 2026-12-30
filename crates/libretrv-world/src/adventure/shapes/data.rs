@@ -222,12 +222,15 @@ pub(crate) fn file(family: Family) -> &'static FamilyFile {
 }
 
 /// The adventure2 file whose `ground` block is `family`'s file, its key and text, if one is: the
-/// Everdark's and the Drowned World's.
+/// Everdark's, the Drowned World's and the Igneous Islands'.
 fn adventure2(family: Family) -> Option<(&'static str, &'static str)> {
-    use crate::worlds::adventure2::{DROWNED, DROWNED_YAML, EVERDARK, EVERDARK_YAML};
+    use crate::worlds::adventure2::{
+        DROWNED, DROWNED_YAML, EVERDARK, EVERDARK_YAML, IGNEOUS, IGNEOUS_YAML,
+    };
     match family {
         Family::Shadow => Some((EVERDARK, EVERDARK_YAML)),
         Family::Flood => Some((DROWNED, DROWNED_YAML)),
+        Family::Lava => Some((IGNEOUS, IGNEOUS_YAML)),
         _ => None,
     }
 }
@@ -264,6 +267,17 @@ pub(crate) fn text(family: Family) -> &'static str {
         .position(|&f| f == family)
         .unwrap_or_default();
     crate::data::SHAPES_YAML[at].1
+}
+
+/// The low bits of the digest of `family`'s adventure2 file, 0 for a family of a file of its own:
+/// joined to its shapes' versions, so that a change to it makes that world's ground anew and no
+/// other world's.
+pub(crate) fn own_digest(family: Family) -> u32 {
+    adventure2(family).map_or(0, |(_, text)| {
+        let mut digest = FNV_START;
+        fnv(&mut digest, text.as_bytes());
+        digest as u32
+    })
 }
 
 /// FNV-1a of the 13 files' texts in [`Family::ALL`]'s order: the adventure2 families' aside,

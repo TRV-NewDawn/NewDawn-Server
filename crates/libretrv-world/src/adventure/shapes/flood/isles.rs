@@ -251,7 +251,7 @@ impl Shape for TreasureIsles {
     }
 
     fn version(&self) -> u32 {
-        super::version()
+        super::VERSION
     }
 
     /// The sea's water is the shape's own ([`Sea`]).

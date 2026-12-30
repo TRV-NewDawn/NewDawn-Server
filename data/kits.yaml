@@ -132,6 +132,8 @@ spawn_shrines:                       # each starting zone's outpost (libretrv_wo
     islands: {path: shrine/islands/spawn_pad_01, turn: 2, record: box_centre, src: "seen in the Cursed Skylands' (-4,0): turn 2 (fit 1.000), its record origin + (-1, 22, -1), the box's centre"}
     flood_start: {path: shrine/flood/spawn_pad_ship_start, turn: 0, record: box_centre, src: "seen 3 of 3 seeds: turn 0, its record plug + (0, 20, -2), the box's centre"}
     flood: {path: shrine/flood/spawn_pad_ship_01, src: "seen: the Drowned World's flood outposts, turned any way, their type-6 records at its origin"}
+    lava_start: {path: shrine/floodlava/spawn_pad_ship_start, turn: 0, record: box_centre, src: "seen 4 of 4 in the Igneous Islands: its record plug + (0, 20, -2), as the Drowned World's; its turn that one's"}
+    lava: {path: shrine/floodlava/spawn_pad_ship_01, src: "seen: the Igneous Islands' outposts, their type-6 records at its origin, y 58"}
     ship_wonder: {path: lair/isletreasure/ship_wonder/ship_wonder, src: "the dungeon archive: the Trove of Wonders ship, a lone blueprint (no .dungeon), which the Drowned World's ships layer stands by its path (data/adventure2/drowned.yaml lists)"}
     # The Drowned World's UGC props (data/adventure2/drowned.yaml `placement.props`): lone blueprints with no plug, rooted at their origins.
     ugc_updrafthouse: {path: shrine/highlands/e_higlands_updrafthouse_succoz, src: "seen in c6 (-5,-7), fit 0.74"}

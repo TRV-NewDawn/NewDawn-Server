@@ -127,7 +127,7 @@ layers:
   dragon_harvesting:
     place: top
     rate: 3.65
-    rates: {dragon01: 2.41, dragon02: 4.61}
+    rates: {dragon01: 2.41, dragon02: 4.61, flood_dragon_01: 5.0}   # The Igneous Islands': skull 4.5, moon 0.3
     plants: [[plant/harvesting_dragonskull, 330], [plant/bulb_moon, 33]]
   # Weeds 2.95, moon 0.25.
   dinosaur_swamp_harvesting:

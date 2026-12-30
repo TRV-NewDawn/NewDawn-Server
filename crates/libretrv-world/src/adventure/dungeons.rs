@@ -11,7 +11,7 @@ use libretrv_content::kiwi::Cell;
 
 use super::shapes::{Level, Levels, Pad};
 use super::sky::land;
-use super::{AdventureGround, LiquidKind, Natural, PLATEAU_RADIUS, PLATEAU_RAMP, Recent};
+use super::{AdventureGround, Natural, PLATEAU_RADIUS, PLATEAU_RAMP, Recent};
 use crate::columns::{AIR_CELL, COLUMN_EDGE, FNV_START, column_origin, fnv};
 use crate::data::{self, Data, DungeonRow};
 use crate::dungeon_runs::PortalPlan;
@@ -1025,7 +1025,7 @@ impl AdventureGround {
         natural.height < level
             && match natural.wet.liquid {
                 None => self.water_of(natural.zone, natural.wet) == level,
-                Some(liquid) => self.sea.is_some() && liquid == (level, LiquidKind::Water),
+                Some(liquid) => self.sea.is_some() && liquid == (level, self.sea_kind()),
             }
     }
 

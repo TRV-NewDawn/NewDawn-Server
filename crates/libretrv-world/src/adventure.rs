@@ -673,9 +673,8 @@ pub struct AdventureGround {
     spawn_hex: Hex,
     /// The height the plateau flattens the ground to: the spawn zone's shape's base.
     plateau_base: i32,
-    /// The sea level its zones' shape family sets ([`shapes::sea_level`]), none for
-    /// [`SEA_LEVEL`]'s.
-    sea: Option<i32>,
+    /// The sea its zones' shape family sets ([`shapes::sea`]), none for [`SEA_LEVEL`]'s water.
+    sea: Option<shapes::toolbox::sea::Sea>,
     /// Whether its sea's top water cell under a lot's or a dungeon's solid is deep water, as its
     /// zones' shape family sets it (`shared.covered_deep` in its file).
     covered_deep: bool,
@@ -1223,7 +1222,7 @@ impl AdventureGround {
             .collect();
         let (ore_layers, harvest_layers) = Self::layers_of(&recipe);
         let guarded = Self::guarded_of(&recipe);
-        let sea = Self::families(&recipe).find_map(shapes::sea_level);
+        let sea = Self::families(&recipe).find_map(shapes::sea);
         let covered_deep = Self::families(&recipe).any(|f| shapes::data::file(f).covered_deep);
         let floor_capped = Self::floor_drawn(&recipe, seed).unwrap_or(false);
         let shapes = Self::zone_shapes(grounds(), &rows, seed, floor_capped);
@@ -1482,7 +1481,7 @@ impl AdventureGround {
         let zone = self.ground_at(x, z);
         // Two blocks over the default sea (a dry arrival); level with the top of a family's
         // own. The Drowned World's start pads have their plug at 101 over its sea at 100.
-        let least = self.sea.unwrap_or(SEA_LEVEL + 2);
+        let least = self.sea.map_or(SEA_LEVEL + 2, |sea| sea.level);
         let base = zone.map_or(f64::from(least), |zone| self.shapes[zone].shape.base());
         if self.starts_afloat(self.spawn_hex) {
             // Its bed flat under the pad, the arrival on the water's top.
@@ -1507,13 +1506,21 @@ impl AdventureGround {
     /// [`SEA_LEVEL`].
     #[must_use]
     pub fn sea_level(&self) -> i32 {
-        self.sea.unwrap_or(SEA_LEVEL)
+        self.sea.map_or(SEA_LEVEL, |sea| sea.level)
+    }
+
+    /// What its sea is of: water, or its family's own ([`shapes::sea`]; the Igneous Islands' lava).
+    pub(crate) fn sea_kind(&self) -> LiquidKind {
+        self.sea.map_or(LiquidKind::Water, |sea| sea.kind)
     }
 
     /// The ground with its sea at `level`, as a family setting it would have it: a test's.
     #[cfg(test)]
     fn with_sea_level(mut self, level: i32) -> Self {
-        self.sea = Some(level);
+        self.sea = Some(shapes::toolbox::sea::Sea {
+            level,
+            kind: LiquidKind::Water,
+        });
         self.forget();
         self.settle_plateau();
         self
@@ -3781,13 +3788,14 @@ impl AdventureGround {
         Ok(column)
     }
 
-    /// `cell`, as deep water where it is its sea's top water cell and the cell over it is
+    /// `cell`, as deep water (or lava) where it is its sea's top cell and the cell over it is
     /// solid and its family says so (`covered_deep`). `over` gives that cell where a lot or a
     /// dungeon puts one. Light is 0 under the solid (0 to 3 under the Drowned World's start
     /// ship).
     fn under_solid(&self, cell: Cell, over: impl FnOnce() -> Option<Cell>) -> Cell {
-        let open_top = self.covered_deep && cell.kind == WATER_KIND && cell.data == 0;
-        if open_top && over().is_some_and(|over| over.kind != 0 && over.kind != WATER_KIND) {
+        let sea = self.sea_kind().still();
+        let open_top = self.covered_deep && cell.kind == sea && cell.data == 0;
+        if open_top && over().is_some_and(|over| over.kind != 0 && over.kind != sea) {
             Cell {
                 data: DEEP_WATER,
                 light: 0,
@@ -4266,6 +4274,8 @@ impl AdventureGround {
     }
 }
 
+#[cfg(test)]
+mod igneous_parity;
 #[cfg(test)]
 mod sky_parity;
 #[cfg(test)]

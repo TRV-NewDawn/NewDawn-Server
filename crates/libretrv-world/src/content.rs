@@ -1005,7 +1005,7 @@ pub const CHALLENGE_REWARD: &str = "$ChallengeRewardFormat";
 
 /// The tags whose data/loot_tags.yaml rows are a mob's own drops, Glim, the families' materials,
 /// the Radiant Giant's and the gem worlds' mana mobs', checked against the served mobs at load.
-pub const MOB_DROPS: [&str; 12] = [
+pub const MOB_DROPS: [&str; 13] = [
     "commondrop_npc",
     "mushroomman",
     "skeleton",
@@ -1018,6 +1018,7 @@ pub const MOB_DROPS: [&str; 12] = [
     "moray_mana_water_trophy",
     "diatryma_mana_air_trophy",
     "beeniebot_mana_trophy",
+    "iguana_mana_fire_trophy",
 ];
 
 /// The texts and images a store product may show (trvd's store). They are every key of the

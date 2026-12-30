@@ -23,6 +23,9 @@ pub(crate) const DROWNED_YAML: &str = include_str!("../../../../data/adventure2/
 /// data/adventure2/skylands.yaml.
 pub(crate) const SKYLANDS_YAML: &str = include_str!("../../../../data/adventure2/skylands.yaml");
 
+/// data/adventure2/igneous.yaml.
+pub(crate) const IGNEOUS_YAML: &str = include_str!("../../../../data/adventure2/igneous.yaml");
+
 /// The Shores of the Everdark's key.
 pub const EVERDARK: &str = "everdark";
 
@@ -32,12 +35,16 @@ pub const DROWNED: &str = "drowned";
 /// The Cursed Skylands' key.
 pub const SKYLANDS: &str = "skylands";
 
+/// The Igneous Islands' key.
+pub const IGNEOUS: &str = "igneous";
+
 /// The built-in files: each its key, its text and the biomes its zones may name (no prime
 /// biome's row reaches an adventure2 zone through its name).
-const FILES: [(&str, &str, &[Biome]); 3] = [
+const FILES: [(&str, &str, &[Biome]); 4] = [
     (EVERDARK, EVERDARK_YAML, &Biome::EVERDARK),
     (DROWNED, DROWNED_YAML, &Biome::DROWNED),
     (SKYLANDS, SKYLANDS_YAML, &Biome::SKYLANDS),
+    (IGNEOUS, IGNEOUS_YAML, &Biome::IGNEOUS),
 ];
 
 /// The built-in files, read and checked, in [`FILES`]' order.
@@ -1602,5 +1609,121 @@ mod tests {
             twice.validate(),
             Err(crate::worlds::RecipeError::Fixed { zone: 1 })
         );
+    }
+
+    /// The seeds (world f4) of the Igneous Islands' four recorded visits.
+    const IGNEOUS_SEEDS: [u32; 4] = [2_940_088_186, 2_052_422_866, 2_786_856_479, 1_375_249_590];
+
+    /// The start's site, f15 and the arrival as the four visits had them, the zones of the ground
+    /// by place, and the seedless caves where the visits' maps show them.
+    #[test]
+    fn igneous_islands_match_official() {
+        let igneous = WorldKey::of(IGNEOUS).unwrap();
+        for level in (10..=15).map(|level| ZoneLevel::new(level).unwrap()) {
+            let recipe = Recipe::adventure2(igneous, level, ADVENTURE2_RECIPE_VERSION).unwrap();
+            recipe.validate().unwrap();
+        }
+        let level = ZoneLevel::new(15).unwrap();
+        assert!(Recipe::adventure2(igneous, ZoneLevel::new(9).unwrap(), 1).is_err());
+        let sites = [
+            [-1162.1, 86.6],
+            [-1193.6, 76.3],
+            [-1185.0, 17.5],
+            [-1161.4, 0.1],
+        ];
+        let fields = [[-64, -1, 64], [64, -1, 64], [-64, -1, -64], [-64, -1, -64]];
+        for (at, seed) in IGNEOUS_SEEDS.into_iter().enumerate() {
+            let world = TierWorld::adventure2(igneous, level, seed);
+            let (recipe, layout) = (world.recipe().unwrap(), world.layout().unwrap());
+            let site = layout.site(Hex::new(-4, 0));
+            let [x, z] = sites[at];
+            assert!(
+                (site[0] - x).abs() < 0.1 && (site[1] - z).abs() < 0.1,
+                "{seed}: {site:?}"
+            );
+            assert_eq!(recipe.spawn_field(seed), Some(fields[at]), "{seed}");
+            assert_eq!(recipe.spawn(seed), [-1215.5, 64.5], "{seed}");
+        }
+        for biome in Biome::IGNEOUS {
+            let _ = (biome.row(), crate::data::Data::builtin().dungeon_row(biome));
+            assert!(biome.is_adventure2() && !biome.is_everdark(), "{biome}");
+        }
+
+        let world = TierWorld::adventure2(igneous, level, IGNEOUS_SEEDS[2]);
+        let ground = AdventureGround::new(world, ShellTemplate::blank()).unwrap();
+        let (lava, painlava, sand) = (67, 73, 20);
+        let mut land = 0;
+        for i in 0..6_000 {
+            let (x, z) = (-3000 + (i * 7919) % 5_600, -2_800 + (i * 104_729) % 5_600);
+            let Some(zone) = ground.zone_at(x, z) else {
+                continue;
+            };
+            let top = ground.height(x, z);
+            let over = ground.cell(x, 60, z);
+            // The lava's top is value 0 at y 60, everything under it value 16.
+            let kind = if zone == 3 && over.kind != lava {
+                painlava
+            } else {
+                lava
+            };
+            if top < 60 {
+                assert_eq!((over.kind, over.data), (kind, 0), "{x} {z}");
+                assert_eq!(ground.cell(x, 61, z).kind, 0, "{x} {z}");
+                let under = ground.cell(x, 59, z);
+                assert!(
+                    top == 59 || (under.kind, under.data) == (kind, 16),
+                    "{x} {z}"
+                );
+                // Its floor is sand, bare stone in the band along the hexes' borders, or a node's ore.
+                let floor = ground.cell(x, top, z).kind;
+                assert!([sand, 3, 27].contains(&floor), "{x} {z}: {floor}");
+            } else if zone == 1 {
+                land += 1;
+            }
+        }
+        assert!(land > 700, "{land} dry columns of the Lava Flows");
+
+        // The caves lie at the same places in every world: their floor's cell and their roof's
+        // lowest at ten columns of the visits' maps, none at four.
+        let caves = [
+            (-277, 2_610, Some((69, 81))),
+            (-1_342, 3_001, Some((70, 76))),
+            (-2_054, -1_896, Some((71, 79))),
+            (-1_983, -1_829, Some((71, 81))),
+            (-2_007, -1_907, Some((74, 76))),
+            (-766, 2_054, Some((70, 76))),
+            (-1_156, 3_715, Some((68, 78))),
+            (1_321, 1_520, Some((70, 78))),
+            (-1_275, -2_223, Some((71, 77))),
+            (159, 2_170, Some((69, 81))),
+            (-569, -2_553, None),
+            (-1_361, 2_030, None),
+            (-1_656, 2_248, None),
+            (93, 2_162, None),
+        ];
+        let mut roofed = 0;
+        for seed in IGNEOUS_SEEDS.into_iter().chain(1..=40) {
+            let world = TierWorld::adventure2(igneous, level, seed);
+            let ground = AdventureGround::new(world, ShellTemplate::blank()).unwrap();
+            for (x, z, cave) in caves {
+                if ground.zone_at(x, z) != Some(1) || ground.height(x, z) < 86 {
+                    continue;
+                }
+                roofed += 1;
+                let air = (62..86).filter(|&y| ground.cell(x, y, z).kind == 0);
+                let air: Vec<i32> = air.collect();
+                let span = air.first().zip(air.last());
+                assert_eq!(
+                    span.map(|(low, high)| (low - 1, high + 1)),
+                    cave,
+                    "{seed} {x} {z}"
+                );
+                if let Some((floor, _)) = cave {
+                    let cell = ground.cell(x, floor, z);
+                    assert_eq!((cell.kind, cell.data), (3, 10), "{seed} {x} {z}");
+                }
+            }
+        }
+        assert!(roofed >= 20, "{roofed} of the columns lie under high ground");
     }
 }

@@ -94,6 +94,12 @@ kills:
   - {role: large, boss: fae_wildfae_king_boss, quest: quest_kill_wildfae_king_dungeon, adds: {fae_wildfae_fwarrior: 2}}   # Seen DW
   - {role: large, boss: fae_wildfae_queen_boss, quest: quest_kill_wildfae_queen_dungeon, adds: {fae_wildfae_mrogue: 1, fae_wildfae_mwarrior: 1}}   # Seen DW
   - {role: large, boss: dragonboss_eggkeeper_water, quest: quest_kill_egg_keeper_dungeon_water, chest: gameplay/chest_quest_dragonegg_water}   # Seen DW: no adds
+  # The Igneous Islands', read off 341 controllers in the map data of four visits.
+  - {role: small, boss: biped_lavaman_boss, quest: quest_kill_biped_lavaman, adds: {bat_dragonwhelp: 2}}   # Seen 114
+  - {role: small, boss: wraith_emberdrake_boss, quest: quest_kill_wraith_emberdrake, adds: {beetle_firebug: 2}}   # Seen 80
+  - {role: small, boss: dragon_red, quest: quest_kill_dragon_red, adds: {bat_dragonwhelp: 2}}   # Seen 65
+  - {role: large, boss: wraith_emberdrake_boss, quest: quest_kill_wraith_emberdrake_dungeon, adds: {bee_magmito: 2}}   # Seen 28
+  - {role: large, boss: dragon_red_boss, quest: quest_kill_dragon_red_dungeon, adds: {wraith_emberdrake: 2}}   # Seen 9
   # The captures' names (0xC0 f21 beside 0xC2 f0, 20 quests); their roles and adds unknown.
   - {role: any, boss: beetle_jade_boss, quest: quest_kill_beetles_jade}   # Seen in the captures
   - {role: any, boss: biped_cactusking, quest: quest_kill_biped_cactusking}   # Seen in the captures
@@ -115,6 +121,8 @@ swarms:
   - {quest: quest_swarm_bats, mob: bat_brown, kills: 10, live: 4, call: 4}   # Seen DW
   - {quest: quest_swarm_ladybugs, mob: beetle_ladybug, kills: 30, live: 10, call: 10}   # Seen DW
   - {quest: quest_swarm_wraiths, mob: wraith, kills: 30, live: 10, call: 10}   # Seen DW
+  - {quest: quest_swarm_lavamen, mob: biped_lavaman, kills: 30, live: 10, call: 10}   # Seen 3 in the Igneous Islands
+  - {quest: quest_swarm_lavaskeletons, mob: biped_skeleton_drak, kills: 30, live: 10, call: 10}   # Seen 5 there
 # A gem world's lair quests by its zones' biome (libretrv_world::dungeon_runs::KitPlan): a lair's controller draws one by
 # weight where its kit's row (data/adventure2/drowned.yaml `kits`) names none trvd runs.
 pools:
@@ -127,6 +135,9 @@ pools:
   flood_undead: {quest_kill_biped_skeleton_viking: 2, quest_kill_death_knight: 1, quest_swarm_wraiths: 1, quest_assault_skeletons: 1,
     quest_assault_skeletons_02: 1, quest_kill_biped_mushroom_cave: 1}
   flood_fae: {quest_kill_darkfae_queen: 3, quest_kill_darkfae_king: 1, quest_assault_darkfae: 1}
+  # The Igneous Islands' lairs, 263 controllers (each kit has a row of its own).
+  flood_dragon: {quest_kill_biped_lavaman: 74, quest_kill_dragon_red: 65, quest_kill_wraith_emberdrake: 64, quest_assault_stingdrakes: 32,
+    quest_assault_lavamen: 30, quest_assault_firebugs: 14, quest_swarm_lavaskeletons: 5, quest_swarm_lavamen: 3}
   # The Cursed Skylands' (data/adventure2/skylands.yaml; no kit row names a quest): one pool per
   # family. The bosses don't follow the kit: officially, thor_crypt held a viking king, a
   # mushroom_cave_boss and a death knight.
@@ -148,8 +159,8 @@ events:
       - {quest: quest_snowfest_assault_yeti, waves: [{snowfest_yeti: 3}, {snowfest_yeti: 4}]}   # Seen DW the 7 yetis
 # The quest names the install's objectives filter on that trvd does not produce, by what each waits for.
 blocked:
-  - waits: "a world that draws them: trvd draws a swarm only from a gem world's kits and zone pools, which name none of these, and no capture gives most of their counts. Seen: forms: quest_swarm_lavaskeletons biped_skeleton_drak 30 (10 at once), quest_gl_swarm_foxspirit_irradiant giantlands/foxspirit_radiantfish 30 (10), quest_gl_swarm_caterpillar_ashen giantlands/caterpillar_ashen_large 30 (10)"
-    names: [quest_swarm_crabwarrior, quest_swarm_cyberdrones, quest_swarm_icespiders, quest_swarm_lavamen, quest_swarm_lavaskeletons,
+  - waits: "a world that draws them: trvd draws a swarm only from a gem world's kits and zone pools, which name none of these, and no capture gives most of their counts. Seen: forms: quest_gl_swarm_foxspirit_irradiant giantlands/foxspirit_radiantfish 30 (10), quest_gl_swarm_caterpillar_ashen giantlands/caterpillar_ashen_large 30 (10)"
+    names: [quest_swarm_crabwarrior, quest_swarm_cyberdrones, quest_swarm_icespiders,
             quest_swarm_robomen, quest_swarm_robospiders, quest_swarm_skeleton_vikings, quest_swarm_wights, quest_swarm_yetis,
             quest_gl_swarm_caterpillar_ashen, quest_gl_swarm_foxspirit_irradiant]
   - waits: "an assault's waves: no capture or wiki row gives them"

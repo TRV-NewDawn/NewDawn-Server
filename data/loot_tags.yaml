@@ -142,6 +142,7 @@ mushroomman: [{items: {item/crafting/mushroomparts: [2, 2]}}]
 krampustrophy: [{chance: 62.5, items: {item/consumable/happiness: [1, 2]}}]
 moray_mana_water_trophy: [{items: {item/currency/mysticism/trovian_mana_water: [2, 2]}}]
 diatryma_mana_air_trophy: [{items: {item/currency/mysticism/trovian_mana_air: [2, 8]}}]
+iguana_mana_fire_trophy: [{items: {item/currency/mysticism/trovian_mana_fire: [2, 2]}}]   # The Igneous Islands': seen 34 drops; how many a drop not read, the moray's
 beeniebot_mana_trophy: [{items: {item/currency/mysticism/wild_trovian_mana: [7, 7]}}]
 # A world boss's bundle beside its lairchest (the tags spawn_layers.yaml's promotion adds; the dragons' prefabs carry
 # them too).
@@ -158,6 +159,11 @@ worldboss:
   - {table: LootTable_World_Curselands, items: {item/crafting/warpseed: [1, 2]}}
   - {table: LootTable_World_Curselands, items: {item/unlocker/mysticism/mana_expansion: [2, 3]}}
   - {table: LootTable_World_Curselands, chance: 50, items: {item/dragon/egg/atmos_notrade_fragment: [1, 1]}}
+  # The Igneous Islands': 36 Mana Maximizers lay beside 59 world bosses born at 15; the Drowned World's bundle.
+  - {table: LootTable_World_Igneous, items: {item/crafting/warpseed: [1, 3]}}
+  - {table: LootTable_World_Igneous, items: {item/crafting/delvekey_01_fragment: [1, 3]}}
+  - {table: LootTable_World_Igneous, gem_box: [1, 1]}
+  - {table: LootTable_World_Igneous, items: {item/unlocker/mysticism/mana_expansion: [2, 3]}}
 skeleton: [{chance: 8, items: {item/crafting/bones: [1, 1]}}]
 bug: [{chance: 8, items: {item/crafting/buggoo: [1, 2]}}]
 # A robot's Kami Dragon Egg Fragment: its text, "obtained rarely from robots" (no tag of its own).

@@ -1,0 +1,315 @@
+# The Igneous Islands (libretrv_world::worlds::adventure2): the adventure world of the atlas's `l10`
+# node, levels 10 to 15, behind the config switch world.igneous. Its scenario, zones and world
+# fields are the official WORLD_DATA's at level 15. The numbers are those of four visits at that
+# level on 26 and 27 December 2026 (build 103-475): 46,064 map columns, 393 lair records, 51 of
+# large dungeons and 82 of outposts. The other levels are assumed the same with their own level.
+# Every value carries its source in `src`: seen.
+
+atlas_node: l10
+
+# The levels served: world f14 = f25 = every zone's f2 = the level.
+levels:
+  10: {src: "estimate: as 15 with its own level"}
+  11: {src: estimate}
+  12: {src: estimate}
+  13: {src: estimate}
+  14: {src: estimate}
+  15: {src: "seen, 4 visits"}
+
+scenario:
+  name: Igneous Islands                         # scenario f0
+  display: $IgneousIslands                      # world f7 and scenario f19
+  portal_key: adventure2portal_flood_lava       # world f10, the atlas item's key
+  mode: 12                                      # scenario f10
+  hex_size: [170, 170]                          # scenario f5
+  noise_scale: [300, 300]                       # scenario f7
+  jitter: 0.85                                  # scenario f12
+  ring_random: true                             # scenario f3
+  f13: false                                    # scenario f13, meaning unknown
+  loot: [LootTable_GlobalDrops, LootTable_World_Igneous, LootTable_Cubits, LootTable_NPCType, LootTable_GlobalHarvesting,
+    LootTable_GlobalHoliday]                    # scenario f1, this order
+  services: [[respawn_controller, respawn_releasable], [worldnpctags, worldnpctags_boss_random]]   # scenario f6
+  npc_tags: {share: 0.025, tags: [affixes, elite, worldboss, raredrop, smallchest, lairchest, bindingdarkness,
+    constellation_dragon_fragment]}             # the worldnpctags service's 0x3FE body, the Drowned World's
+  crystal_gear: false
+  info_f6: level
+  # World f15: the centre of the 128-square holding hex (0, 0)'s site, y -1, as in the Drowned World
+  # (seen [-64, -1, 64], [64, -1, 64] and twice [-64, -1, -64]).
+  spawn_field: {square: 128, y: -1}
+  src: "4 visits, the same but the seed"
+
+# Where a block column's zone is tested: at its corner, as the client tests it.
+layout: {zone_test: corner}
+
+# The world definition's own fields.
+world:
+  f13: true
+  f19: -1
+  f24: [0, 0, 0]
+  f27: {f0: 0}
+  f28: {f0: 1501.0, f1: [], f2: -1, f3: bigmap_clear, f4: 0.5, f5: -1, f6: -1, f7: 77, f8: -1, f9: -1, f10: 0}
+
+# The day clock, world f9.
+clock: {day_s: 480.0, rate: 1.0}
+
+# Where players arrive: the start hex's site's 128-square, this far into it, on the start pad.
+# Seen 4 of 4: (-1215.5, 64.5), the pad's record in the square's middle.
+arrival: {square: 128, at: [64.5, 64.5], src: "seen, 4 visits"}
+
+# The entry, the Drowned World's.
+entry:
+  services: [towerleaderboard, gmworldinventory, CommunityLeaderboardService, scheduledeventservice, auctionservice,
+    TitleService, ~, LinkedPortalService, PersonalObjectiveService, worldhealthservice, MTXMetadataService, BadgeService,
+    worldpermissions, leaderboardcontest, respawn_controller, worldmapdungeon, portalservice, FishingService,
+    autobuildservice, worldnpctags, worldquestservice, gardeningservice, DailyLootBonusService, ItemRestrictionService,
+    challengeservice, customheadservice, AtlasPortalService]
+  notices: by_source
+  welcome: false
+  touch: true
+  src: "the Drowned World's; not read here"
+
+# The dungeon list (zone f8) and the lair layers (f9) only the Igneous Islands name.
+lists:
+  adventure2/flood/flood_target_lava_start: {spawn: lava_start, src: "seen 4 of 4: the ship pad in the middle of the start site's 128-square, its record at y 81"}
+  # Seen on 44 of the 51 records, each kit named by its colours: palace 10, forge 7, temple 7, volcano 5, tower 5, shards
+  # 4, rock 4, castle 2. Even draws give 5.5 each. (The palace's folder holds a second, test manifest, hence its name.)
+  adventure2/dungeonlist_dragon: {large: {dragonpalace/dragonpalace: 1, forge: 1, dragontemple: 1, volcano: 1, ashentower: 1, lavashards: 1, dragonrock: 1, dragoncastle: 1},
+    src: "44 records; equal weights fit (chi-square 7.6 for 7)"}
+  # Seen: 286 of the 393 records judged, a kit's cells in place at 0.98 or better; the weights are the counts.
+  adventure2/lair_dragon: {lairs: {lair/dragon/dragonfire_station: 28, lair/dragon/volcano_shrine: 27, lair/dragon/templeofbones: 27,
+    lair/dragon/blacksmith: 27, lair/dragon/lavasphere: 24, lair/dragon/monument: 24, lair/dragon/dragonspine: 23,
+    lair/dragon/lying_dragon: 21, lair/dragon/chapel: 17, lair/dragon/temple: 17, lair/dragon/dragonegg: 16,
+    lair/dragon/dragonnest: 16, lair/dragon/lavacrystal: 11, lair/dragon/dragonbreath: 5, lair/dragon/statuetower: 3},
+    src: "the draws of 4 seeds"}
+  adventure2/floodlava/lair_floodlava_outpost: {outposts: lava, src: "the ship pads, by `placement.outposts`"}
+
+# Where its kits stand (libretrv_world::adventure::dungeons).
+placement:
+  lairs:
+    ring: {radius: 32, slack: 2, span: [30, 98]}   # the Drowned World's; seen on the records of the one-piece lairs and the 78 outposts
+    inset: 26
+    spacing: 30                                     # Seen 30 the least between two records, 37 at 5 %
+    large_clear: 90                                 # Seen 90 the least from a Large's square's centre
+    # Sites a hex, each with one anchor: one that does not fit stays empty, so that the lairs follow the land (seen
+    # 0.6 a hex under a quarter land, 5.0 over seven tenths, 2.5 in the mean, 8 at most).
+    tries: 1
+    layers:
+      biome/gen/adventure2/lair_dragon: {per_hex: [23, 23], src: "82 whole hexes; the number fitted to their mean"}
+    wet_ring: 0.5                                   # Seen: half dry or more round 237 of 274
+    src: "4 seeds"
+  large_plug: {least: 61, most: 65, src: "the Drowned World's rule on a sea 40 lower: a kit's records lie at one height (the palace 107-108, the forge 54)"}
+  outposts:
+    wet_ring: [0.3, 1.0]           # Seen 0.3 the least, half all lava
+    land_distance: [8, 296]        # Seen 8 to 296 blocks from dry land, 58 the middle one
+    spacing: 114                   # Seen 114 the least
+    rate: {flood_dragon: 0.42}     # Seen 33 in 82 whole hexes, 2 of them with two
+    tries: 16
+    src: "78 pads on 4 seeds"
+  lots:
+    layers:
+      biome/gen/cornerstones01_landonly: {dry: 0.05, src: "the Drowned World's"}
+      biome/gen/adventure2/flood/flood_cornerstones: {wet: 0.025, src: "the Drowned World's"}
+    top: [60, 64]
+    inset: 11
+    large_clear: 72
+    record_clear: 30
+    src: "the Drowned World's on a sea 40 lower"
+
+# What its kits stand (libretrv_world::dungeon_runs::KitPlan), as the Drowned World's `kits`: counted
+# in the map data of the four visits. The Larges' residents are tagged `dungeon`, the lairs' are not.
+kits:
+  lair_residents: 5    # Seen: 5 in 230 of 266 lairs held whole; the shrine 2 to 5, the statue tower 4, the chapel none (its cells)
+  rooms: 2             # Seen: 74 room quests beside 37 boss quests
+  promote: 0.0286      # the Drowned World's; not counted here
+  src: "map data of 4 visits"
+  rows:
+    ashentower: {residents: {bat_dragonwhelp: 36, beetle_firebug: 27, biped_lavaman: 22, biped_skeleton_drak_lava: 14, crab_lava: 14, shadow_knight: 7},
+      bosses: {quest_kill_wraith_emberdrake_dungeon: 3, quest_kill_dragon_red_dungeon: 1}, rooms: {quest_assault_firebugs: 3, quest_kill_biped_lavaman: 2, quest_kill_wraith_emberdrake: 2, quest_assault_stingdrakes: 1}, src: "4 boss quests, 4 held whole"}
+    dragoncastle: {residents: {biped_lavaman: 8, biped_skeleton_drak_lava: 7, bat_dragonwhelp: 5, beetle_firebug: 5, crab_lava: 3, shadow_knight: 1},
+      bosses: {quest_kill_wraith_emberdrake_dungeon: 1}, rooms: {quest_assault_stingdrakes: 1, quest_kill_biped_lavaman: 1}, src: "1 boss quests, 1 held whole"}
+    dragonpalace/dragonpalace: {residents: {bat_dragonwhelp: 48, beetle_firebug: 36, biped_lavaman: 35, biped_skeleton_drak_lava: 25, crab_lava: 13, shadow_knight: 8},
+      bosses: {quest_kill_wraith_emberdrake_dungeon: 7, quest_kill_dragon_red_dungeon: 2}, rooms: {quest_kill_biped_lavaman: 14, quest_kill_wraith_emberdrake: 4}, src: "9 boss quests, 8 held whole"}
+    dragonrock: {residents: {bat_dragonwhelp: 24, biped_lavaman: 20, beetle_firebug: 14, biped_skeleton_drak_lava: 11, crab_lava: 7, shadow_knight: 5},
+      bosses: {quest_kill_wraith_emberdrake_dungeon: 3}, rooms: {quest_kill_biped_lavaman: 4, quest_kill_wraith_emberdrake: 2}, src: "3 boss quests, 3 held whole"}
+    dragontemple: {residents: {bat_dragonwhelp: 20, biped_lavaman: 20, beetle_firebug: 15, crab_lava: 11, biped_skeleton_drak_lava: 6, shadow_knight: 5},
+      bosses: {quest_kill_wraith_emberdrake_dungeon: 3, quest_kill_dragon_red_dungeon: 2}, rooms: {quest_kill_biped_lavaman: 4, quest_assault_firebugs: 3, quest_assault_lavamen: 1, quest_assault_stingdrakes: 1, quest_kill_wraith_emberdrake: 1}, src: "5 boss quests, 4 held whole"}
+    forge: {residents: {bat_dragonwhelp: 48, biped_lavaman: 44, beetle_firebug: 32, biped_skeleton_drak_lava: 27, shadow_knight: 13, crab_lava: 10},
+      bosses: {quest_kill_wraith_emberdrake_dungeon: 5, quest_kill_dragon_red_dungeon: 2}, rooms: {quest_assault_firebugs: 4, quest_kill_biped_lavaman: 4, quest_assault_stingdrakes: 3, quest_kill_wraith_emberdrake: 2, quest_assault_lavamen: 1}, src: "7 boss quests, 6 held whole"}
+    lavashards: {bosses: {quest_kill_wraith_emberdrake_dungeon: 2, quest_kill_dragon_red_dungeon: 1}, rooms: {quest_kill_biped_lavaman: 3, quest_kill_wraith_emberdrake: 3}, src: "3 boss quests, 3 held whole, no resident in any"}
+    volcano: {residents: {bat_dragonwhelp: 9, biped_skeleton_drak_lava: 8, beetle_firebug: 7, shadow_knight: 7, biped_lavaman: 5},
+      bosses: {quest_kill_wraith_emberdrake_dungeon: 4, quest_kill_dragon_red_dungeon: 1}, rooms: {quest_kill_biped_lavaman: 8, quest_kill_wraith_emberdrake: 2}, src: "5 boss quests, 2 held whole"}
+    lair/dragon/blacksmith: {residents: {biped_skeleton_drak: 48, wraith_emberdrake: 47, bee_magmito: 24, shadow_knight: 11},
+      quests: {quest_kill_biped_lavaman: 6, quest_assault_lavamen: 5, quest_kill_wraith_emberdrake: 5, quest_assault_stingdrakes: 4, quest_kill_dragon_red: 4, quest_assault_firebugs: 3}, src: "26 lairs held whole, 27 quests"}
+    lair/dragon/chapel: {quests: {quest_kill_wraith_emberdrake: 6, quest_kill_biped_lavaman: 5, quest_assault_lavamen: 3, quest_assault_stingdrakes: 2, quest_assault_firebugs: 1}, src: "17 lairs held whole, 17 quests, no resident in any"}
+    lair/dragon/dragonbreath: {residents: {wraith_emberdrake: 12, biped_skeleton_drak: 11, bee_magmito: 2},
+      quests: {quest_swarm_lavaskeletons: 3, quest_swarm_lavamen: 2}, src: "5 lairs held whole, 5 quests"}
+    lair/dragon/dragonegg: {residents: {wraith_emberdrake: 28, biped_skeleton_drak: 26, bee_magmito: 23, shadow_knight: 3},
+      quests: {quest_assault_firebugs: 4, quest_assault_stingdrakes: 4, quest_assault_lavamen: 3, quest_kill_biped_lavaman: 2, quest_kill_dragon_red: 2, quest_kill_wraith_emberdrake: 1}, src: "16 lairs held whole, 16 quests"}
+    lair/dragon/dragonfire_station: {residents: {wraith_emberdrake: 55, biped_skeleton_drak: 43, bee_magmito: 20, shadow_knight: 17},
+      quests: {quest_kill_wraith_emberdrake: 8, quest_assault_stingdrakes: 6, quest_assault_lavamen: 4, quest_kill_biped_lavaman: 4, quest_kill_dragon_red: 4, quest_assault_firebugs: 2}, src: "27 lairs held whole, 28 quests"}
+    lair/dragon/dragonnest: {residents: {bat_dragonwhelp: 48, biped_skeleton_drak: 27, shadow_knight: 5},
+      quests: {quest_assault_stingdrakes: 10, quest_kill_dragon_red: 4, quest_kill_wraith_emberdrake: 2}, src: "16 lairs held whole, 16 quests"}
+    lair/dragon/dragonspine: {residents: {wraith_emberdrake: 41, biped_skeleton_drak: 27, bee_magmito: 22, shadow_knight: 10},
+      quests: {quest_kill_biped_lavaman: 11, quest_kill_wraith_emberdrake: 7, quest_kill_dragon_red: 5}, src: "20 lairs held whole, 23 quests"}
+    lair/dragon/lavacrystal: {residents: {wraith_emberdrake: 16, biped_skeleton_drak: 12, bee_magmito: 4, shadow_knight: 3},
+      quests: {quest_kill_biped_lavaman: 3, quest_kill_dragon_red: 3, quest_kill_wraith_emberdrake: 2}, src: "7 lairs held whole, 8 quests"}
+    lair/dragon/lavasphere: {residents: {wraith_emberdrake: 49, biped_skeleton_drak: 34, bee_magmito: 21, shadow_knight: 6},
+      quests: {quest_kill_dragon_red: 9, quest_kill_biped_lavaman: 8, quest_kill_wraith_emberdrake: 5, quest_assault_lavamen: 1}, src: "22 lairs held whole, 23 quests"}
+    lair/dragon/lying_dragon: {residents: {wraith_emberdrake: 42, biped_skeleton_drak: 32, bee_magmito: 15, shadow_knight: 6},
+      quests: {quest_kill_dragon_red: 12, quest_kill_wraith_emberdrake: 5, quest_kill_biped_lavaman: 4}, src: "19 lairs held whole, 21 quests"}
+    lair/dragon/monument: {residents: {wraith_emberdrake: 53, biped_skeleton_drak: 31, bee_magmito: 23, shadow_knight: 13},
+      quests: {quest_kill_biped_lavaman: 9, quest_kill_wraith_emberdrake: 8, quest_kill_dragon_red: 7}, src: "24 lairs held whole, 24 quests"}
+    lair/dragon/statuetower: {residents: {biped_skeleton_drak: 6, wraith_emberdrake: 4, bee_magmito: 2},
+      quests: {quest_swarm_lavaskeletons: 2, quest_swarm_lavamen: 1}, src: "3 lairs held whole, 3 quests, residents a lair 4: 3"}
+    lair/dragon/temple: {residents: {wraith_emberdrake: 34, biped_skeleton_drak: 24, bee_magmito: 7, shadow_knight: 5},
+      quests: {quest_assault_lavamen: 5, quest_assault_firebugs: 3, quest_assault_stingdrakes: 3, quest_kill_biped_lavaman: 3, quest_kill_dragon_red: 1, quest_kill_wraith_emberdrake: 1}, src: "14 lairs held whole, 16 quests"}
+    lair/dragon/templeofbones: {residents: {wraith_emberdrake: 52, biped_skeleton_drak: 36, bee_magmito: 26, shadow_knight: 11},
+      quests: {quest_kill_biped_lavaman: 12, quest_kill_dragon_red: 7, quest_kill_wraith_emberdrake: 7}, src: "25 lairs held whole, 26 quests"}
+    lair/dragon/volcano_shrine: {residents: {wraith_emberdrake: 39, bee_magmito: 21, biped_skeleton_drak: 21, shadow_knight: 11},
+      quests: {quest_assault_lavamen: 9, quest_kill_wraith_emberdrake: 5, quest_kill_dragon_red: 4, quest_assault_stingdrakes: 3, quest_kill_biped_lavaman: 3, quest_assault_firebugs: 1}, src: "25 lairs held whole, 25 quests, residents a lair 3: 10, 5: 10, 2: 4, 4: 1"}
+
+# Where a Large's quest end stamps `poi/red_x` (libretrv_world::dungeon_runs::end_marks).
+end_mark: {at: quest_box, src: "the Drowned World's"}
+
+# Its open ground's births are promoted to world bosses alone (seen 59 of 2,744 births, no open kill-quest elite).
+quest_elites: false
+
+# The f9 layers trvd builds no feature for.
+layers:
+  biome/gen/adventure2/flood/flood_dragon: {noop: true, src: "contents unknown (a server-only file); the ground, its plants and rocks come from the ground rows"}
+  biome/homeworld/gen/unmodifiable: {guard: true, src: "the Habanero Sea's unmodifiable blocks"}
+
+# The zones in the client's order, each as WORLD_DATA holds it (the Drowned World's file says which
+# field is which). Every zone f19 1, f12 0, f14 true.
+zones:
+  - key: adventure2/flood/flood_lava_start
+    path: biome/adventure2/flood/flood_ocean_lava_01
+    biome: flood_lava
+    role: start
+    place: [fixed, -4, 0]
+    look: {objective: $Objective_TheLavaSeas, music: Set_State_mus_biome_05, lighting: prefabs/zonelighting/dragon, colour: 0xc2612dff, sprite: 26, clouds: prefabs/zoneclouds/adventure2_highlands}
+    dungeons: biome/gen/adventure2/flood/flood_target_lava_start
+    layers: [biome/gen/fishingpools_lava_open]
+    loot: [LootTable_Biome_Adventure2_Highlands]
+    tags: [startingzone]
+    f22: 1
+    f26: 1.0
+    src: capture
+  - key: adventure2/flood/flood_dragon
+    path: biome/adventure2/flood/flood_dragon_01
+    biome: flood_dragon
+    role: biome
+    place: [weighted, 6, 1]
+    look: {objective: $Objective_LavaFlows, music: Set_State_mus_biome_06, lighting: prefabs/zonelighting/dragon, weather: prefabs/zonefx/embers, colour: 0xc2612dff, sprite: 26, clouds: prefabs/zoneclouds/adventure2_highlands}
+    dungeons: biome/gen/adventure2/dungeonlist_dragon
+    layers: [biome/gen/ore_fire, biome/gen/adventure2/floodlava/flood_dragon_spawns, biome/gen/adventure2/lair_dragon,
+      biome/gen/adventure2/floodlava/lair_floodlava_outpost, biome/gen/cornerstones01_landonly, biome/gen/adventure2/flood/flood_cornerstones,
+      biome/gen/adventure2/flood/flood_dragon, biome/gen/dragon_harvesting, biome/gen/fishingpools_lava_open]
+    loot: [LootTable_Biome_Adventure2_Highlands]
+    tags: [dragon]
+    f22: 2
+    src: capture
+  - key: adventure2/flood/flood_openlava
+    path: biome/adventure2/flood/flood_ocean_lava_01
+    biome: flood_lava
+    role: biome
+    place: [weighted, 3, 0]
+    look: {objective: $Objective_LavaEmpty, music: Set_State_mus_biome_06, lighting: prefabs/zonelighting/dragon, weather: prefabs/zonefx/embers, colour: 0xff4a24ff, sprite: 0, clouds: prefabs/zoneclouds/adventure2_highlands}
+    layers: [biome/gen/fishingpools_lava_open]
+    loot: [LootTable_Biome_Adventure2_Highlands]
+    f22: 1
+    src: capture
+  - key: adventure2/flood/flood_lava_seaoffire
+    path: biome/adventure2/flood/flood_ocean_lava_02
+    biome: flood_ocean_lava_02
+    role: edge
+    place: [ring, 16, 16]
+    look: {objective: $Objective_HabaneroSea, music: Set_State_mus_biome_05, lighting: prefabs/zonelighting/dragon, colour: 0xffac38ff, sprite: 0, clouds: prefabs/zoneclouds/pirate}
+    layers: [biome/homeworld/gen/unmodifiable]
+    f22: 1
+    src: capture
+
+# The ground of each path (libretrv_world::adventure::shapes::flood), as the Drowned World's.
+ground:
+  family: lava
+  shared:
+    sea_level: 60                     # The lava's top at y 60, in 99.9 % of the lava columns
+    liquid: lava                      # 67, value 16 under the top cell
+    blend: {kind: linear, half: 16, src: "the Drowned World's; the islands end at the open lava's border in the same way"}
+    # The bedrock at y 2, seen the same in every world where two visits' maps overlap (217,000 columns).
+    bedrock: simplex50
+    covered_deep: true                # Seen under the ships' hulls: value 16 at y 60
+    band: {reach: 7.5, fade: [[7.5, 0.62], [8, 0.42], [8.5, 0.17], [9, 0.04], [10, 0]], src: "the Drowned World's; bare columns seen on 0.5 % of the open lava"}
+    floor:
+      waves: [[420, 0.99], [38, 0.01]]
+      seeded: true
+      capped: {p: 0, src: "no visit differs from another: 54 and 55 in all"}
+      src: "the Drowned World's"
+    cuts: {scale: 28, amp: 4, seeded: true, src: "the Drowned World's; the lines' widths fit"}
+    src: "4 visits"
+  rows:
+    # The open lava, the start's and the Lava Empty's: sand 20:1 over dirt 1:0.
+    flood_ocean_lava_01:
+      shape: ocean
+      params:
+        floor:
+          capped: &floor [[0, 52.6], [0.006, 53.5], [0.485, 54.5], [1, 55.499]]
+          open: *floor
+          src: "54 and 55 on 47 and 51 % of 799,000 columns, 53 on 0.6 %"
+        band: {drop: 1, src: "the Drowned World's"}
+        dirt: [1, 0]
+        src: "4 visits"
+    # The Lava Flows, 2,560 whole columns' worth of ground a hex: 10.3 million block columns.
+    flood_dragon_01:
+      shape: flows
+      params:
+        # The land and the lava hold together as the captures' (correlation 0.92, 0.75, 0.62, 0.47, 0.27 at 4, 16,
+        # 32, 64 and 128 blocks), the same along x and z; the octaves' weights ours in it. A hex is all land, all
+        # lava or anything between, whatever its place. Up to the cliff, the shore: sand from 60 to 63.
+        coast:
+          wave: 800
+          octaves: 5
+          divisor: 1.4
+          shore: [[0, 53.6], [0.49, 55.4], [0.52, 56.5], [0.545, 57.5], [0.567, 58.5], [0.59, 59.5], [0.642, 60.5], [0.687, 61.5], [0.722, 62.5],
+            [0.74, 63.4], [1, 64]]
+          cliff: [0.735, 0.76]
+          src: "the tops' shares: 53-55 50.0, 56-59 10.3, 60-63 16.7, over that 23 %"
+        # The plateau: craters, their rings ellipses 1.75 times as long along x. Its heights as the captures' tops from
+        # 64 to 104 where no cave opened; about a tenth under that, the craters' lava and sand. The cell from the
+        # rings' slope (0.2 to 0.35 a block along x within 30) and their number.
+        craters:
+          cell: [130, 75]
+          wander: [300, 0.2]
+          heights: [[0, 54], [0.05, 60], [0.10, 64], [0.25, 69], [0.40, 75], [0.55, 81], [0.70, 87], [0.80, 91], [0.88, 95], [0.94, 98],
+            [0.98, 102], [1, 105]]
+          src: "1.1 million columns"
+        # 165 hills over 108 on 1.1 million columns over 80, from 109 to 145, 16 blocks across.
+        hills: {wave: 80, share: 0.024, most: 145, src: "tops over 107 on 2 % of the plateau"}
+        floor: {capped: *floor, open: *floor, src: "54 and 55 as the open lava's"}
+        # Seen exactly, on 727,000 columns topped 86 or more, the same in every world: the caves know no seed.
+        caves:
+          scale: 50
+          half: [0.0977, 0.1399, 0.2451, 0.3812, 0.5080, 0.5664]
+          middle: [73, 0.2]
+          cell: [3, 10]
+          least: 1
+          src: "two octaves of the exe's simplex at 50 blocks: a cave 1 to 6 cells either way of its middle at 73 to 77"
+        # Sand two cells to 67, stone two to 79, grass one above; half of the tops at 67 and at 79 are capped either way.
+        # The plants a share of their cap's tops.
+        caps:
+          dry:
+            - {cell: [20, 2], cells: 2, plants: [[34, 9, 0.0028], [34, 10, 0.0015]]}
+            - {from: 67.0, swing: 0.8, cell: [3, 4], cells: 2, plants: [[34, 7, 0.0087], [34, 8, 0.0070], [34, 9, 0.0042], [34, 10, 0.0020]]}
+            - {from: 79.0, swing: 1.6, cell: [2, 5], cells: 1, plants: [[34, 7, 0.0150], [34, 8, 0.0061]]}
+          wet: {cell: [20, 2], cells: 2}
+          src: "4 visits: 1.66, 0.68 and 1.08 million tops"
+        src: "4 visits"
+    # The Habanero Sea, the world's edge: the open lava's floor under painlava 73.
+    flood_ocean_lava_02:
+      shape: ocean
+      params:
+        floor: {capped: *floor, open: *floor, src: "54 and 55 on 50 and 49 % of 192,000 columns"}
+        band: {drop: 1, src: "the Drowned World's"}
+        dirt: [1, 0]
+        liquid: {kind: painlava, from: 1, src: "lava on 0.4 % of its columns, at the border"}
+        src: "2 visits"

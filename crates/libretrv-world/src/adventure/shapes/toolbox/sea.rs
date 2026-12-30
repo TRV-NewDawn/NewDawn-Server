@@ -1,5 +1,5 @@
 //! The sea of a family that fills its own, the adventure2 worlds' (the Everdark's, the Drowned
-//! World's). Its liquid stands to the family's sea level over every natural column under it.
+//! World's, the Igneous Islands' of lava). Its liquid stands to the family's sea level over every natural column under it.
 //! In the Everdark, the land's ponds hold the sea's water at its level.
 
 use super::super::LiquidKind;
@@ -12,14 +12,6 @@ pub(crate) struct Sea {
 }
 
 impl Sea {
-    /// The family's water to `level`.
-    pub(crate) fn water(level: i32) -> Self {
-        Self {
-            level,
-            kind: LiquidKind::Water,
-        }
-    }
-
     /// The liquid over ground whose top is `height`: the sea's, to its level, where the ground
     /// lies under it.
     pub(crate) fn over(self, height: i32) -> Option<(i32, LiquidKind)> {

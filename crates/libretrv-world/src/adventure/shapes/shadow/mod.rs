@@ -11,11 +11,11 @@ use super::toolbox::quantiles::Quantiles;
 use super::toolbox::sea::Sea;
 use super::toolbox::soil;
 use super::{Add, Build, ComposeAt, Layers, LiquidKind, SettleAt, Settled, Shape, ShapeRow};
-use crate::columns::{FNV_START, NO_ITEM_CELL_BIT, fnv};
+use crate::columns::NO_ITEM_CELL_BIT;
 use crate::worldgen::mix;
 
 /// Its version in the profile id: a change of this module's code bumps it. The data's own
-/// digest joins it ([`version`]).
+/// digest joins it ([`super::ZoneShape::version`]).
 const VERSION: u32 = 1;
 
 /// The salts of the noises' offsets.
@@ -75,18 +75,6 @@ pub(super) fn build(build: &Build) -> Result<Arc<dyn Shape>, String> {
         other => return Err(format!("{}: no shadow shape named {other}", build.key)),
     };
     Ok(Arc::new(Shadow::new(build, kind)?))
-}
-
-/// The version of a shadow shape: the module's and the data's, so that a change to
-/// data/adventure2/everdark.yaml makes the Everdark's ground anew and no other world's.
-fn version() -> u32 {
-    let mut digest = FNV_START;
-    fnv(
-        &mut digest,
-        crate::worlds::adventure2::EVERDARK_YAML.as_bytes(),
-    );
-    // The digest's low bits, mixed with the code's version.
-    VERSION ^ (digest as u32)
 }
 
 /// A noise's offset of a world: whole blocks within 32,768 either way.
@@ -313,7 +301,7 @@ impl Shape for Shadow {
     }
 
     fn version(&self) -> u32 {
-        version()
+        VERSION
     }
 
     /// The sea level's water is the shape's own ([`Sea`]), not the adventure seas'.

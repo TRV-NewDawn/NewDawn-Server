@@ -1,10 +1,12 @@
-//! The Drowned World's shapes (data/adventure2/drowned.yaml `ground`): one module a ground, each
+//! The Drowned World's shapes (data/adventure2/drowned.yaml `ground`), and the Igneous Islands' over
+//! their sea of lava (data/adventure2/igneous.yaml): one module a ground, each
 //! a placeholder until its study lands, every path
 //! a sea floor at its row's `floor` under the water to the file's sea level.
 
 mod dragonlair;
 mod fae;
 mod fae_sh;
+mod flows;
 mod highlands;
 mod highlands_sh;
 mod isles;
@@ -25,11 +27,10 @@ use super::toolbox::caps::{Cuts, CutsRow};
 use super::toolbox::floor::{Floor, FloorRow};
 use super::toolbox::sea::Sea;
 use super::toolbox::soil;
-use super::{Build, ComposeAt, Layers, SettleAt, Settled, Shape, ShapeRow};
-use crate::columns::{FNV_START, fnv};
+use super::{Build, ComposeAt, Layers, LiquidKind, SettleAt, Settled, Shape, ShapeRow};
 
 /// Its version in the profile id: a change of this module's code bumps it. The data's own
-/// digest joins it ([`version`]).
+/// digest joins it ([`super::ZoneShape::version`]).
 const VERSION: u32 = 2;
 
 /// The file's `shared` block, less the foundation's `blend` and `bedrock` ([`super::data`]).
@@ -37,6 +38,9 @@ const VERSION: u32 = 2;
 #[serde(deny_unknown_fields)]
 struct Shared {
     sea_level: i32,
+    /// What the sea is of, water where it names none.
+    #[serde(default)]
+    liquid: LiquidKind,
     band: BandRow,
     floor: FloorRow,
     cuts: CutsRow,
@@ -66,7 +70,10 @@ impl Pieces {
             serde_norway::from_value(shared).map_err(|error| format!("shared: {error}"))?;
         let seed = build.seeds.family;
         Ok(Self {
-            sea: Sea::water(shared.sea_level),
+            sea: Sea {
+                level: shared.sea_level,
+                kind: shared.liquid,
+            },
             band: Band::new(&shared.band, seed)?,
             floor: Floor::new(&shared.floor, seed, build.floor_capped)?,
             cuts: Cuts::new(&shared.cuts, seed)?,
@@ -95,6 +102,7 @@ pub(super) fn build(build: &Build) -> Result<Arc<dyn Shape>, String> {
         "fae" => fae::build(build),
         "fae_sh" => fae_sh::build(build),
         "isles" => isles::build(build),
+        "flows" => flows::build(build),
         "dragonlair" => dragonlair::build(build),
         "regret" => regret::build(build),
         other => Err(format!("{}: no flood shape named {other}", build.key)),
@@ -104,18 +112,6 @@ pub(super) fn build(build: &Build) -> Result<Arc<dyn Shape>, String> {
 /// The placeholder ground of the row `build.row`.
 fn placeholder(build: &Build) -> Result<Arc<dyn Shape>, String> {
     Ok(Arc::new(Placeholder::new(build)?))
-}
-
-/// The version of a flood shape: the module's and the data's, so that a change to
-/// data/adventure2/drowned.yaml makes the Drowned World's ground anew and no other world's.
-fn version() -> u32 {
-    let mut digest = FNV_START;
-    fnv(
-        &mut digest,
-        crate::worlds::adventure2::DROWNED_YAML.as_bytes(),
-    );
-    // The digest's low bits, mixed with the code's version.
-    VERSION ^ (digest as u32)
 }
 
 /// The placeholder: a flat floor of its biome's cells under the sea.
@@ -171,7 +167,7 @@ impl Shape for Placeholder {
     }
 
     fn version(&self) -> u32 {
-        version()
+        VERSION
     }
 
     /// The sea level's water is the shape's own ([`Sea`]), not the adventure seas'.
