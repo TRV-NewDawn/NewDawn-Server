@@ -28,7 +28,7 @@ biomes:
     mini_bosses: {bee_waspider: 1, caterpillar_large: 1, bat_shearwing: 1, beetle_golden: 1, skeleton: 1, spider: 1}   # the highlands'
     dungeon_mobs: {skeleton: 23, bee: 14, wraith: 13, mushroom: 12, firefly: 3}   # the highlands'
     lots: 0.024                                      # 3 of 124 map columns, outside the start
-    dungeons: {lairs: [0.82, 0.13, 0.03, 0.02, 0, 0], recipe: 0, density: 1}   # Seen the Lost Isles' (13 path hexes, 34 holding, 0 of 38 recipe), as a stand-in
+    dungeons: {lairs: [0.82, 0.13, 0.03, 0.02, 0, 0], recipe: 0, large: 0, density: 1}   # Seen the Lost Isles' (13 path hexes, 34 holding, 0 of 38 recipe), as a stand-in; no large one in 12 whole hexes of a zone without a dungeon list
   undead:
     open_ground: [skeleton, skeleton_knight, skeleton_noble]
     bosses: {death_knight_boss: 8, mushroom_cave_boss: 4, shadow_knight: 3, wraith_boneblade_boss: 2}   # Seen aw: 17 lair bosses at 2 to 10
@@ -122,7 +122,7 @@ biomes:
     mini_bosses: {soulthief_jade: 2}                 # Seen aw
     dungeon_mobs: {terracotta: 31, jade_beetle: 25, soulthief_jade: 8}   # Seen aw: 64 lair residents
     lots: 0.012                                      # Inferred: its zones' cornerstones01, the captures' common layer, 59 of 4,812
-    dungeons: {lairs: [5, 17, 19, 17, 10, 1, 1], density: 1, skulls: {lair: 0.68}}   # lairs seen in the 70 zones of an Uber world's map records, every biome's; today's: no count of its own; skulls seen aw and na: 15 of 22 lair quests
+    dungeons: {lairs: [5, 17, 19, 17, 10, 1, 1], from_tier: 1, density: 1, skulls: {lair: 0.68}}   # the novice zones list no dungeons and held none; lairs seen in the 70 zones of an Uber world's map records, every biome's; today's: no count of its own; skulls seen aw and na: 15 of 22 lair quests
   neoncity:
     open_ground: [radiant_fae, crystal_spider]       # as the radiant ruins' until a row of its own
     bosses: {punchbot_boss: 4, shadow_knight: 2}     # Seen aw: 6 lair bosses at 6 to 8
