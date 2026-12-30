@@ -159,6 +159,16 @@ pub struct GuardConfig {
     pub raid: Option<Raid>,
     pub young: Option<Young>,
     pub nuke: Option<Nuke>,
+    pub invites: Option<Invites>,
+}
+
+/// Invites to other Discord servers.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Invites {
+    /// Servers, besides this one, to which anybody may invite.
+    #[serde(default)]
+    pub allow: Vec<Snowflake>,
 }
 
 /// A channel in which nobody has a reason to write.

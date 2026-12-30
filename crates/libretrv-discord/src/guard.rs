@@ -1,6 +1,6 @@
 //! What keeps spammers and raids out of the Discord server: a channel that is a trap, a look at who writes in many
 //! channels at once, and a pause for new members when too many join. It also stops one of the staff who takes the server
-//! apart. It sees who writes where and never reads what.
+//! apart. It sees who writes where, and reads what only to find invites to other servers.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
@@ -13,6 +13,7 @@ use tracing::{info, warn};
 
 use crate::config::{GuardConfig, Punish, Snowflake};
 use crate::discord::{Discord, DiscordError, snowflakes};
+use crate::invites;
 use crate::lock;
 use crate::state::State;
 use crate::text::{messages, plain};
@@ -20,6 +21,7 @@ use crate::text::{messages, plain};
 pub(crate) const MEMBERS: u64 = 1 << 1;
 const AUDIT_LOG: u64 = 1 << 2;
 const MESSAGES: u64 = 1 << 9;
+const CONTENT: u64 = 1 << 15;
 
 /// Milliseconds from 1970 to the first of Discord's ids.
 const FIRST_ID: i64 = 1_420_070_400_000;
@@ -36,6 +38,9 @@ pub(crate) const TIMEOUT_MAX: i64 = 28 * 86_400 - 60;
 
 const HELD_MAX: usize = 1000;
 const JOBS_MAX: usize = 4096;
+
+/// Invites whose server is remembered.
+const INVITES_MAX: usize = 1000;
 
 /// Names in one message about a raid.
 const NAMED: usize = 30;
@@ -96,6 +101,15 @@ enum Job {
     Nuke(Snowflake, u64),
 }
 
+/// A message with invites in it.
+struct Inviting {
+    user: User,
+    /// `None` when Discord did not say.
+    roles: Option<Vec<Snowflake>>,
+    posted: Posted,
+    codes: Vec<String>,
+}
+
 #[derive(Default)]
 struct Seen {
     posted: HashMap<Snowflake, VecDeque<Posted>>,
@@ -114,6 +128,7 @@ pub struct Guard {
     config: GuardConfig,
     seen: Mutex<Seen>,
     jobs: SyncSender<Job>,
+    inviting: SyncSender<Inviting>,
 }
 
 impl Guard {
@@ -121,27 +136,35 @@ impl Guard {
     #[must_use]
     pub fn start(discord: Arc<Discord>, state: Arc<State>, config: GuardConfig) -> Arc<Self> {
         let (jobs, todo) = sync_channel(JOBS_MAX);
+        let (inviting, invites) = sync_channel(JOBS_MAX);
         let guard = Arc::new(Self {
             discord,
             state,
             config,
             seen: Mutex::default(),
             jobs,
+            inviting,
         });
         let works = Arc::clone(&guard);
         std::thread::spawn(move || works.work(&todo));
+        // On its own, so that many invites to look up do not hold up the rest.
+        if guard.config.invites.is_some() {
+            let works = Arc::clone(&guard);
+            std::thread::spawn(move || works.look_up(&invites));
+        }
         guard
     }
 
-    /// What Discord has to send for it. Neither holds what people write.
+    /// What Discord has to send for it; what people write only when it looks for invites.
     #[must_use]
     pub fn intents(&self) -> u64 {
         let of = &self.config;
-        let messages = of.honeypot.is_some() || of.spam.is_some();
+        let messages = of.honeypot.is_some() || of.spam.is_some() || of.invites.is_some();
         let members = of.raid.is_some() || of.young.is_some();
         u64::from(messages) * MESSAGES
             + u64::from(members) * MEMBERS
             + u64::from(of.nuke.is_some()) * AUDIT_LOG
+            + u64::from(of.invites.is_some()) * CONTENT
     }
 
     /// Whether who joins now belongs to a raid.
@@ -155,6 +178,12 @@ impl Guard {
         let guild = event["guild_id"].as_str().and_then(|id| id.parse().ok());
         if guild != Some(self.discord.guild()) {
             return;
+        }
+        if matches!(kind, "MESSAGE_CREATE" | "MESSAGE_UPDATE")
+            && let Some(inviting) = self.invites(event)
+            && self.inviting.try_send(inviting).is_err()
+        {
+            warn!("too many invites at once; one was not looked up");
         }
         let jobs = match kind {
             "MESSAGE_CREATE" => self.wrote(event).into_iter().collect(),
@@ -282,6 +311,113 @@ impl Guard {
             how,
             posted: posted.into(),
         })
+    }
+
+    fn invites(&self, message: &Value) -> Option<Inviting> {
+        self.config.invites.as_ref()?;
+        if message["webhook_id"].is_string() || message["author"]["bot"] == true {
+            return None;
+        }
+        let codes = invites::of(message);
+        if codes.is_empty() {
+            return None;
+        }
+        let id = |of: &Value| of.as_str().and_then(|id| id.parse::<Snowflake>().ok());
+        let roles = &message["member"]["roles"];
+        Some(Inviting {
+            user: User {
+                id: id(&message["author"]["id"])?,
+                name: name_of(&message["author"]),
+            },
+            roles: roles.is_array().then(|| snowflakes(roles)),
+            posted: Posted {
+                id: id(&message["id"])?,
+                channel: id(&message["channel_id"])?,
+                at: 0,
+            },
+            codes,
+        })
+    }
+
+    /// Looks at each invite and removes the messages that invite to other servers.
+    fn look_up(&self, todo: &Receiver<Inviting>) {
+        let mut known = HashMap::new();
+        for inviting in todo {
+            if known.len() > INVITES_MAX {
+                known.clear();
+            }
+            if let Err(error) = self.invited(&inviting, &mut known) {
+                let who = called(&inviting.user.name, inviting.user.id);
+                let channel = inviting.posted.channel;
+                self.tell(&format!(
+                    "{who} posted an invite in <#{channel}>. Nothing was done about it: {error}."
+                ));
+            }
+        }
+    }
+
+    fn invited(
+        &self,
+        inviting: &Inviting,
+        known: &mut HashMap<String, Option<(Snowflake, String)>>,
+    ) -> Result<(), DiscordError> {
+        let allow = self
+            .config
+            .invites
+            .iter()
+            .flat_map(|invites| &invites.allow);
+        let allow: HashSet<Snowflake> = allow.copied().chain([self.discord.guild()]).collect();
+        let mut other = None;
+        for code in &inviting.codes {
+            let to = match known.get(code) {
+                Some(to) => to.clone(),
+                None => {
+                    let to = self.discord.invited_to(code)?;
+                    known.insert(code.clone(), to.clone());
+                    to
+                }
+            };
+            if to
+                .as_ref()
+                .is_none_or(|(server, _)| !allow.contains(server))
+            {
+                other = Some(to);
+                break;
+            }
+        }
+        let Some(other) = other else {
+            return Ok(());
+        };
+        let user = &inviting.user;
+        if self.discord.protects(user.id) {
+            return Ok(());
+        }
+        let roles = match &inviting.roles {
+            Some(roles) => roles.clone(),
+            None => snowflakes(&self.discord.member(user.id)?["roles"]),
+        };
+        let is_spared = roles.iter().any(|role| self.config.spare.contains(role));
+        if is_spared || self.discord.ranks()?.is_staff(user.id, &roles) {
+            return Ok(());
+        }
+        let posted = inviting.posted;
+        let why = "The guard: an invite to another server";
+        match self.discord.remove(posted.channel, &[posted.id], why) {
+            Ok(()) => {}
+            // It is gone already.
+            Err(DiscordError::Refused(404, _)) => return Ok(()),
+            Err(error) => return Err(error),
+        }
+        let to = other.map_or_else(
+            || "an invite that leads nowhere".to_owned(),
+            |(_, name)| format!("an invite to **{}**", plain(&name)),
+        );
+        self.tell(&format!(
+            "{} posted {to} in <#{}>, and the message was removed.",
+            called(&user.name, user.id),
+            posted.channel
+        ));
+        Ok(())
     }
 
     fn joined(&self, member: &Value) -> Vec<Job> {
