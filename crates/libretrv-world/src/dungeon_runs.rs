@@ -50,6 +50,12 @@ pub enum Prop {
     FiveStarSubChest,
     /// A Sundered Uplands five-star Boss Room's keyed Sunder-Ark Cache (`gameplay/chest_quest_giantlands_5star`).
     FiveStarVault,
+    /// A depths five-star's console (`quest_spawn_trigger_fivestar_depths`; [`crate::depths_run`]).
+    DepthsConsole,
+    /// The chest of one of its rooms (`gameplay/chest_quest_geode_5star_small`).
+    DepthsSubChest,
+    /// The Rune Vault its end leaves (`gameplay/chest_quest_rune_vault_01`).
+    RuneVault,
     /// A Sky Realm lair's Dark Heart, its prism quest's trigger ([`crate::dark_hearts`]).
     DarkHeart,
     /// A Radiant prism placed by its Dark Heart, which any hit breaks ([`crate::dark_hearts`]).
@@ -76,6 +82,7 @@ impl Prop {
                 | Self::ShadowChest
                 | Self::QuestChest
                 | Self::FiveStarSubChest
+                | Self::DepthsSubChest
         )
     }
 
@@ -109,7 +116,7 @@ impl Prop {
         self.is_chest()
             || matches!(
                 self,
-                Self::Vault | Self::InvasionVault | Self::FiveStarVault
+                Self::Vault | Self::InvasionVault | Self::FiveStarVault | Self::RuneVault
             )
             || matches!(self, Self::Delve(kind) if kind.is_reward())
     }
@@ -120,7 +127,10 @@ impl Prop {
     pub const fn goes_with_column(self) -> bool {
         self.is_portal()
             || self.is_reward()
-            || matches!(self, Self::GiantlandsSkulls | Self::MasterConsole)
+            || matches!(
+                self,
+                Self::GiantlandsSkulls | Self::MasterConsole | Self::DepthsConsole
+            )
     }
 
     /// Whether the Loot key or a hit starts its quest: a Cursed Skulls totem or a Dark Heart.
@@ -131,6 +141,7 @@ impl Prop {
             Self::Skulls
                 | Self::GiantlandsSkulls
                 | Self::MasterConsole
+                | Self::DepthsConsole
                 | Self::DarkHeart
                 | Self::Delve(DeviceKind::Trigger2)
         )
@@ -154,8 +165,12 @@ impl Prop {
             Self::Chest(..) => Some(ChestRole::Lair),
             Self::OwnChest(biome, class, _) => Self::Chest(biome, class).chest_role(),
             Self::ShadowChest => Some(ChestRole::ShadowChest),
-            Self::QuestChest | Self::FiveStarSubChest => Some(ChestRole::QuestChest),
-            Self::Vault | Self::InvasionVault | Self::FiveStarVault => Some(ChestRole::Vault),
+            Self::QuestChest | Self::FiveStarSubChest | Self::DepthsSubChest => {
+                Some(ChestRole::QuestChest)
+            }
+            Self::Vault | Self::InvasionVault | Self::FiveStarVault | Self::RuneVault => {
+                Some(ChestRole::Vault)
+            }
             Self::Completion
             | Self::Offer
             | Self::Outside
@@ -163,6 +178,7 @@ impl Prop {
             | Self::Skulls
             | Self::GiantlandsSkulls
             | Self::MasterConsole
+            | Self::DepthsConsole
             | Self::DarkHeart
             | Self::Prism
             | Self::Delve(_) => None,

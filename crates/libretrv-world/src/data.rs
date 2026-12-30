@@ -233,6 +233,8 @@ pub struct DungeonRow {
     pub large: f64,
     /// Whether any hex may hold a large dungeon, as the Everdark's.
     pub large_anywhere: bool,
+    /// The share of its large dungeons that are a depths five-star at Uber 12.
+    pub five_star: f64,
     /// The first tier with large dungeons and recipe lairs.
     pub from_tier: ZoneLevel,
     /// Where its lairs stand in the air, with no floor or ramp: the heights of their records
@@ -314,6 +316,7 @@ struct DungeonsRow {
     recipe: Option<f64>,
     large: Option<f64>,
     large_anywhere: Option<bool>,
+    five_star: Option<f64>,
     from_tier: Option<u8>,
     air: Option<[f64; 11]>,
     mobs: Option<bool>,
@@ -340,6 +343,7 @@ impl DungeonsRow {
             lairs: lairs.ok_or_else(|| missing("lairs"))?,
             recipe: self.recipe.or(today.recipe),
             large: self.large.or(today.large).ok_or_else(|| missing("large"))?,
+            five_star: self.five_star.or(today.five_star).unwrap_or(0.0),
             large_anywhere: (self.large_anywhere.or(today.large_anywhere)).unwrap_or(false),
             from_tier: ZoneLevel::new(tier).ok_or_else(no_tier)?,
             air: self.air.or(today.air),
@@ -375,8 +379,9 @@ impl DungeonsRow {
             let what = format!("biomes.yaml: {biome} dungeons.density is no factor from 0 to 10");
             return Err(DataError(what));
         }
-        if !share(row.large) || !row.recipe.is_none_or(share) {
-            let what = format!("biomes.yaml: {biome} dungeons.large or recipe is not a share");
+        if ![row.large, row.five_star].into_iter().all(share) || !row.recipe.is_none_or(share) {
+            let what =
+                format!("biomes.yaml: {biome} dungeons.large, five_star or recipe is not a share");
             return Err(DataError(what));
         }
         if !share(row.skulls.lair) || !share(row.skulls.lesser) {
@@ -460,6 +465,9 @@ pub struct MobRoles {
     pub boss_minion: RoleFactors,
     pub five_star_boss: RoleFactors,
     pub swarmer: RoleFactors,
+    pub depths_boss: RoleFactors,
+    pub depths_mini: RoleFactors,
+    pub depths_wave: RoleFactors,
 }
 
 /// A prefab row of mob_tiers.yaml's `prefabs`: the prefabs it fits, by path (`*` any text) or by
@@ -777,6 +785,9 @@ impl MobTiers {
             ("boss_minion", &roles.boss_minion),
             ("five_star_boss", &roles.five_star_boss),
             ("swarmer", &roles.swarmer),
+            ("depths_boss", &roles.depths_boss),
+            ("depths_mini", &roles.depths_mini),
+            ("depths_wave", &roles.depths_wave),
         ];
         for (name, role) in roles {
             if !from_zero(role.health_add) || !above(role.damage.into()) {
@@ -2732,6 +2743,9 @@ impl Data {
             Prop::MasterConsole => "quest_spawn_trigger_fivestar_gl",
             Prop::FiveStarSubChest => "gameplay/chest_quest_gl_5star_sub",
             Prop::FiveStarVault => "gameplay/chest_quest_giantlands_5star",
+            Prop::DepthsConsole => "quest_spawn_trigger_fivestar_depths",
+            Prop::DepthsSubChest => "gameplay/chest_quest_geode_5star_small",
+            Prop::RuneVault => "gameplay/chest_quest_rune_vault_01",
             Prop::DarkHeart => &self.props.dark_heart,
             Prop::Prism => &self.props.prism,
             Prop::Vault => &self.props.vault,
