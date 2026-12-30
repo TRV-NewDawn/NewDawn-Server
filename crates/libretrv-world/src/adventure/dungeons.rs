@@ -316,15 +316,24 @@ impl CellsMemo {
         Some(Arc::clone(cells))
     }
 
-    /// Keeps `cells` for `origin`, read at `now`.
-    fn put(&mut self, origin: [i32; 3], cells: &Arc<DungeonCells>, budget: usize, now: Instant) {
+    /// Keeps `cells` for `origin`, read at `now`, and gives back those it lets go of: to free them
+    /// takes tens of milliseconds, which nobody should wait for at the lock.
+    #[must_use]
+    fn put(
+        &mut self,
+        origin: [i32; 3],
+        cells: &Arc<DungeonCells>,
+        budget: usize,
+        now: Instant,
+    ) -> Vec<Arc<DungeonCells>> {
+        let mut gone = Vec::new();
         self.rows += cells.kept();
         if let Some((old, _)) = self.entries.insert(origin, (Arc::clone(cells), true)) {
             self.rows -= old.kept();
         }
         let looked = *self.looked.get_or_insert(now);
         if self.rows <= budget || now.saturating_duration_since(looked) < CELLS_KEPT {
-            return;
+            return gone;
         }
         self.looked = Some(now);
         let rows = &mut self.rows;
@@ -332,9 +341,11 @@ impl CellsMemo {
             let stays = std::mem::take(asked) || *rows <= budget;
             if !stays {
                 *rows -= cells.kept();
+                gone.push(Arc::clone(cells));
             }
             stays
         });
+        gone
     }
 }
 
@@ -1589,7 +1600,12 @@ impl AdventureGround {
         let mut memo = memo();
         if memo.reading.remove(&key).is_some() {
             let budget = self.dungeons.tuning.cells_budget;
-            memo.put(key, &cells, budget, Instant::now());
+            let gone = memo.put(key, &cells, budget, Instant::now());
+            drop(memo);
+            if !gone.is_empty() {
+                // Not on the thread that asked, which may be a world's.
+                std::thread::spawn(move || drop(gone));
+            }
         }
         cells
     }

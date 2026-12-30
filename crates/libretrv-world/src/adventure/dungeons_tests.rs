@@ -1098,18 +1098,19 @@ fn dungeons_in_use_stay_past_the_budget() {
     let mut memo = CellsMemo::default();
     let start = Instant::now();
     // Thirty players, each in a dungeon of their own, with room for one.
-    (0..30).for_each(|n| memo.put(at(n), &room(), 1, start));
+    let put = |memo: &mut CellsMemo, n, now| memo.put(at(n), &room(), 1, now).len();
+    assert_eq!((0..30).map(|n| put(&mut memo, n, start)).sum::<usize>(), 0);
     let ask = |memo: &mut CellsMemo, all: std::ops::Range<i32>| {
         all.filter(|&n| memo.get(at(n)).is_some()).count()
     };
     assert_eq!(ask(&mut memo, 0..30), 30);
     let look = CELLS_KEPT + Duration::from_secs(1);
-    memo.put(at(30), &room(), 1, start + look);
+    assert_eq!(put(&mut memo, 30, start + look), 0);
     assert_eq!(ask(&mut memo, 0..31), 31);
     // Twenty go on; at the next look but one, theirs alone are left, with those just read.
-    memo.put(at(31), &room(), 1, start + look * 2);
+    assert_eq!(put(&mut memo, 31, start + look * 2), 0);
     assert_eq!(ask(&mut memo, 0..20), 20);
-    memo.put(at(32), &room(), 1, start + look * 3);
+    assert_eq!(put(&mut memo, 32, start + look * 3), 12);
     assert_eq!(ask(&mut memo, 0..20), 20);
     assert_eq!(memo.entries.len(), 21);
     let rows: usize = memo.entries.values().map(|(cells, _)| cells.kept()).sum();
