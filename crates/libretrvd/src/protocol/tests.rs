@@ -636,6 +636,12 @@ fn world_info_matches_official() {
     assert_eq!(hex(tail), "12 b3 f9 09 1e 01 2a 23 0a 32 01 3b 20 0f");
 }
 
+/// Both channels of a world joined, in neither muted.
+const HEARD: WorldChats = WorldChats {
+    hears_world: true,
+    muted: [false; 2],
+};
+
 #[test]
 fn login_notices_in_official_order() {
     let world = info("10.0.1.12", WorldKind::Hub);
@@ -647,7 +653,7 @@ fn login_notices_in_official_order() {
         created_ms: Some(1_796_700_000_000),
         world: &world,
         clubs: &[],
-        muted: [false; 2],
+        chats: HEARD,
     });
     let inner: Vec<Vec<u32>> = frames
         .iter()
@@ -2534,7 +2540,7 @@ fn world_change_matches_official() {
         kind: WorldKind::Adventure,
         level: None,
     };
-    let frames = world_change_notices(7, wire_world_id(1), &new, [false; 2]);
+    let frames = world_change_notices(7, wire_world_id(1), &new, HEARD);
     let inner = |message: &RawMessage| wire::NetNm::from_raw(message).unwrap().inner().unwrap();
     let names: Vec<Vec<String>> = frames
         .iter()
@@ -2565,6 +2571,14 @@ fn world_change_matches_official() {
     for message in frames.iter().flatten() {
         assert_eq!(wire::NetNm::from_raw(message).unwrap().unknown_0, Some(7));
     }
+    // A player who left the world channel isn't told of the old one's nor of the new one's.
+    let left = WorldChats {
+        hears_world: false,
+        ..HEARD
+    };
+    let quiet = world_change_notices(7, wire_world_id(1), &new, left);
+    let say = [&frames[1][0], &frames[1][2], &frames[1][3]];
+    assert_eq!(quiet.iter().flatten().collect::<Vec<_>>(), say);
     let assignment = parse_world_assignment(&frames[1][3]).unwrap();
     assert_eq!(assignment.world_id, wire_world_id(3));
 

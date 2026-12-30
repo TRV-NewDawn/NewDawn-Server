@@ -787,6 +787,7 @@ async fn notify(shared: &Arc<Shared>, conn: &mut Conn, login: &Accepted) -> Resu
     let named = login.naming != Naming::No;
     let clubs = crate::clubs::login_states(shared, session);
     crate::moderation::load_mutes(shared, session).await;
+    crate::chat::load_left(shared, session).await;
     let id = session.account.id;
     let account = shared.store.call(move |store| store.accounts().get(id));
     let created_ms = account.await.ok().and_then(Result::ok).flatten();
@@ -801,7 +802,7 @@ async fn notify(shared: &Arc<Shared>, conn: &mut Conn, login: &Accepted) -> Resu
         created_ms,
         world: &login.world,
         clubs: &clubs,
-        muted: crate::moderation::muted_world_channels(session),
+        chats: crate::moderation::world_chats(session),
     });
     for frame in notices.iter().skip(1) {
         conn.send_frame(frame).await?;
@@ -1271,24 +1272,6 @@ async fn on_message(
     Ok(Next::Stay)
 }
 
-/// A join of a chat channel past the most a session keeps (`crate::chat_spam`): refused,
-/// `CHAT_ERROR` 6.
-async fn too_many_channels(
-    shared: &Shared,
-    conn: &mut Conn,
-    session: &Session,
-) -> Result<(), ConnError> {
-    debug!("a chat channel past the most a session keeps; refused");
-    shared
-        .telemetry
-        .refused(&crate::chat_spam::SpamRefusal::TooManyChannels);
-    conn.send(&protocol::chat_error(
-        session.id,
-        protocol::CHAT_TOO_MANY_CHANNELS,
-    ))
-    .await
-}
-
 /// `AUTH_SESSION_DATA` after the login: a request to join a global chat channel is confirmed as
 /// the official AS did, past the most a session keeps refused, a chat line
 /// answered or relayed ([`crate::chat`]).
@@ -1310,32 +1293,8 @@ async fn session_data(
                     return Ok(());
                 }
             };
-            if channel.eq_ignore_ascii_case(protocol::TRADE_CHANNEL) {
-                // `/join trade` and Settings' "Join Trade Chat" (crate::chat): the channel
-                // named "Trade" whatever the case asked.
-                if !session.join_channel(protocol::TRADE_CHANNEL) {
-                    return too_many_channels(shared, conn, session).await;
-                }
-                let muted = session.muted(libretrv_store::MuteChannel::Global).is_some();
-                conn.send(&protocol::trade_channel_joined(session.id, muted))
-                    .await?;
-                debug!("trade chat channel joined");
-            } else if channel.starts_with(protocol::GLOBAL_CHANNEL_PREFIX)
-                && channel.len() <= protocol::MAX_CHANNEL_NAME
-            {
-                // The name holds the player's name: it is echoed and kept for the chat relay,
-                // never logged.
-                if !session.join_channel(&channel) {
-                    return too_many_channels(shared, conn, session).await;
-                }
-                let muted = session.muted(libretrv_store::MuteChannel::Global).is_some();
-                conn.send(&protocol::global_channel_joined(
-                    session.id, &channel, muted,
-                ))
-                .await?;
-                debug!("global chat channel joined");
-            } else {
-                debug!("a channel join trvd does not confirm; ignored");
+            if let Some(answer) = crate::chat::join(shared, session, &channel).await {
+                conn.send(&answer).await?;
             }
         }
         Some(wire::SdSetLanguage::TYPE_ID) => {
@@ -1399,7 +1358,7 @@ async fn session_data(
                     crate::chat::channel_list(shared, session, channel)
                 }
                 Ok(wire::AuthSessionDataInner::NmChannelLeft(left)) => {
-                    crate::chat::leave(session, &left.channel_name)
+                    crate::chat::leave(shared, session, &left.channel_name).await
                 }
                 _ => {
                     *outcome = Outcome::Undecodable;

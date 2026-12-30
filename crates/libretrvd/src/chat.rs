@@ -7,7 +7,7 @@ use libretrv_admin::{BenchActivity, BenchStatus};
 use libretrv_admin::{PrefabPath, TowerDifficulty};
 use libretrv_codec::RawMessage;
 use libretrv_content::kiwi::Cell;
-use libretrv_store::{AccountId, Actor, MuteChannel};
+use libretrv_store::{AccountId, Actor, MuteChannel, Store};
 use libretrv_world::clubs::ClubId;
 use libretrv_world::data::{Data, MobId};
 use libretrv_world::inventory::InventoryRefusal;
@@ -18,7 +18,7 @@ use tracing::{debug, info, warn};
 use crate::net::{Conn, ConnError};
 use crate::protocol;
 use crate::server::Shared;
-use crate::sessions::{Session, channel_language};
+use crate::sessions::{Phase, Session, channel_language};
 use crate::tower::ArrivalLine;
 use crate::world::host::{
     ObjectRefusal, ObjectsSpawned, PickupRefusal, StampRefusal, Stamped, SwitchRefusal,
@@ -1348,8 +1348,8 @@ impl Audience {
     }
 }
 
-/// Who hears a line `session` sent on `channel`: `None` for a channel that is neither the say nor
-/// the world channel of its world, nor a global, trade or club channel its client joined.
+/// Who hears a line `session` sent on `channel`: `None` for a channel that is neither the say
+/// channel of its world, nor its world, a global, the trade or a club channel its client is in.
 fn audience(session: &Session, channel: &str) -> Option<Audience> {
     let world = protocol::wire_world_id(session.assignment().world.0);
     let club = protocol::clubs::club_of_channel(channel);
@@ -1361,7 +1361,7 @@ fn audience(session: &Session, channel: &str) -> Option<Audience> {
     } else if channel == protocol::world_channel_name(protocol::SAY_CHANNEL, world) {
         Some(Audience::Say)
     } else if channel == protocol::world_channel_name(protocol::WORLD_CHANNEL, world) {
-        Some(Audience::World)
+        session.hears_world().then_some(Audience::World)
     } else if channel.starts_with(protocol::GLOBAL_CHANNEL_PREFIX) && session.joined(channel) {
         Some(Audience::Global(channel_language(channel).to_owned()))
     } else if channel == protocol::TRADE_CHANNEL && session.joined(channel) {
@@ -1461,6 +1461,9 @@ pub(crate) async fn spread(
                 let Some(listener) = shared.registry.in_world(*account) else {
                     continue;
                 };
+                if audience == Audience::World && !listener.hears_world() {
+                    continue;
+                }
                 let name = protocol::world_channel_name(
                     class,
                     protocol::wire_world_id(listener.assignment().world.0),
@@ -1606,14 +1609,15 @@ fn whisper_to(session: &Session, addressee: &Session, text: &str) -> RawMessage 
 
 /// `/chatlist`'s answer for `channel` (`CHAT_CHANNEL_LIST_REQUEST`): the names of the players
 /// online on it, by name. Those marked offline are left out, the asker aside. Its world's say
-/// and world channels hold every player of its world (the official reach of say is Unknown).
+/// channel holds every player of its world (the official reach of say is Unknown).
 pub(crate) fn channel_list(shared: &Shared, session: &Session, channel: &str) -> RawMessage {
     let Some(audience) = audience(session, channel) else {
         return protocol::chat_error_about(session.id, protocol::CHAT_NO_CHANNEL, channel);
     };
     let world = session.assignment().world;
     let on = |other: &Session| match &audience {
-        Audience::Say | Audience::World => other.assignment().world == world,
+        Audience::Say => other.assignment().world == world,
+        Audience::World => other.assignment().world == world && other.hears_world(),
         Audience::Global(language) => other.global_channel(language).is_some(),
         Audience::Trade => other.joined(protocol::TRADE_CHANNEL),
         Audience::Club(_) => false,
@@ -1631,25 +1635,211 @@ pub(crate) fn channel_list(shared: &Shared, session: &Session, channel: &str) ->
     protocol::channel_list(session.id, channel, names)
 }
 
-/// `/leave`'s answer for `channel` (`NM_CHANNEL_LEFT`): the trade channel (whatever the case), if
-/// the player joined it, is left and confirmed as a world change confirms one. So is a global
-/// channel it joined, which Settings' "Join Global Chat" leaves when switched off. Its world's
-/// and a club's are not to be left: they get `$ChatError_InvalidForChannel`, any other
-/// `$ChatError_ChannelDoesNotExist`.
-pub(crate) fn leave(session: &Session, channel: &str) -> RawMessage {
+/// The two chat channels a player can leave for good. It always hears one of them.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Lasting {
+    Global,
+    World,
+}
+
+/// The key of `profile_meta`'s extra that holds the one of the two its player left.
+const LEFT_CHAT_KEY: &str = "left_chat";
+
+impl Lasting {
+    /// Which of the two `channel` names: by the name a client is joined under, by the class's key
+    /// or by its English name, as somebody types it.
+    fn named(channel: &str) -> Option<Self> {
+        let is = |class: &str, name: &str| channel == class || channel.eq_ignore_ascii_case(name);
+        let world = channel.split_once('#').map_or(channel, |(class, _)| class);
+        if channel.starts_with(protocol::GLOBAL_CHANNEL_PREFIX)
+            || is(protocol::GLOBAL_CHANNEL, "global")
+        {
+            Some(Self::Global)
+        } else if world == protocol::WORLD_CHANNEL || is(world, "world") {
+            Some(Self::World)
+        } else {
+            None
+        }
+    }
+}
+
+/// Reads which of the two chat channels `session`'s account left, at its login; a store that
+/// fails leaves it in both, logged.
+pub(crate) async fn load_left(shared: &Shared, session: &Session) {
+    let account = session.account.id;
+    let asked = move |store: &mut Store| store.profile().extra(account, LEFT_CHAT_KEY);
+    match shared.store.call(asked).await {
+        Ok(Ok(left)) => {
+            let left = left.and_then(|left| serde_json::from_value(left).ok());
+            session.set_left_chat(left);
+        }
+        Ok(Err(error)) => warn!(%error, "the chat channel an account left does not read"),
+        Err(error) => warn!(%error, "the chat channel an account left does not read"),
+    }
+}
+
+/// Keeps which of the two chat channels `session`'s player left, now and for its next logins.
+async fn keep_left(shared: &Shared, session: &Session, left: Option<Lasting>) {
+    if !session.set_left_chat(left) {
+        return;
+    }
+    let account = session.account.id;
+    let kept = serde_json::to_value(left).unwrap_or_default();
+    let keep = move |store: &mut Store| {
+        let extras = [(LEFT_CHAT_KEY, &kept)];
+        store.profile().set_extras(account, &extras)
+    };
+    match shared.store.call(keep).await {
+        Ok(Ok(())) => {}
+        Ok(Err(error)) => warn!(%error, "the chat channel an account left is not kept"),
+        Err(error) => warn!(%error, "the chat channel an account left is not kept"),
+    }
+}
+
+/// The answer to `session`'s client asking to join `channel` (`CHANNEL_JOIN`): the join confirmed
+/// as the official AS did, or refused past the most a session keeps (`crate::chat_spam`,
+/// `CHAT_ERROR` 6). `None` for a channel trvd doesn't have, and for the global channel the client
+/// asks for by itself at its login, when its player left it. Never logs the channel's name: a
+/// global one's holds the player's.
+pub(crate) async fn join(shared: &Shared, session: &Session, channel: &str) -> Option<RawMessage> {
+    let muted = |kind| session.muted(kind).is_some();
+    let too_many = || {
+        debug!("a chat channel past the most a session keeps; refused");
+        let refusal = crate::chat_spam::SpamRefusal::TooManyChannels;
+        shared.telemetry.refused(&refusal);
+        protocol::chat_error(session.id, protocol::CHAT_TOO_MANY_CHANNELS)
+    };
+    // `/join trade` and Settings' "Join Trade Chat": the channel named "Trade" whatever the case
+    // asked.
+    if channel.eq_ignore_ascii_case(protocol::TRADE_CHANNEL) {
+        if !session.join_channel(protocol::TRADE_CHANNEL) {
+            return Some(too_many());
+        }
+        debug!("trade chat channel joined");
+        let muted = muted(MuteChannel::Global);
+        return Some(protocol::trade_channel_joined(session.id, muted));
+    }
+    match Lasting::named(channel).filter(|_| channel.len() <= protocol::MAX_CHANNEL_NAME) {
+        Some(Lasting::World) => {
+            if session.left_chat() == Some(Lasting::World) {
+                keep_left(shared, session, None).await;
+            }
+            debug!("world chat channel joined");
+            let world = protocol::wire_world_id(session.assignment().world.0);
+            let muted = muted(MuteChannel::World);
+            Some(protocol::world_channel_joined(session.id, world, muted))
+        }
+        Some(Lasting::Global) => {
+            let channel = if channel.starts_with(protocol::GLOBAL_CHANNEL_PREFIX) {
+                session.ask_global(channel);
+                channel.to_owned()
+            } else {
+                session.asked_global()?
+            };
+            let left = session.left_chat() == Some(Lasting::Global);
+            if left && session.phase() != Phase::InWorld {
+                debug!("the login's join of the global chat channel its player left; ignored");
+                return None;
+            }
+            if !session.join_channel(&channel) {
+                return Some(too_many());
+            }
+            if left {
+                keep_left(shared, session, None).await;
+            }
+            debug!("global chat channel joined");
+            let muted = muted(MuteChannel::Global);
+            Some(protocol::global_channel_joined(session.id, &channel, muted))
+        }
+        None => {
+            debug!("a channel join trvd does not confirm; ignored");
+            None
+        }
+    }
+}
+
+/// `session`'s player entered a world. One who left the world channel hears it again if its client
+/// didn't ask for the global one at the login (the original's "Join Global Chat" off): of the two
+/// it always hears one.
+pub(crate) async fn entered_world(shared: &Shared, session: &Session) {
+    if !session.hears_world() && session.first_global_channel().is_none() {
+        keep_left(shared, session, None).await;
+        let world = protocol::wire_world_id(session.assignment().world.0);
+        let muted = session.muted(MuteChannel::World).is_some();
+        session.post_line(protocol::world_channel_joined(session.id, world, muted));
+    }
+}
+
+/// `$ChatError_CannotLeaveChannel`, "You cannot leave this channel.": the client's own answer to
+/// a `/leave` of the global channel (`FUN_1401f7c00`), which `CHAT_ERROR` has no code for.
+const CANNOT_LEAVE: &str = "$ChatError_CannotLeaveChannel";
+
+/// `/leave`'s answer for `channel` (`NM_CHANNEL_LEFT`), confirmed as a world change confirms one:
+/// the trade channel (whatever the case), if the player joined it, and one of the global and its
+/// world's channel, kept for its next logins ([`Lasting`]); of these the last one stays, answered
+/// [`CANNOT_LEAVE`]. A say channel and a club's are not to be left: they get
+/// `$ChatError_InvalidForChannel`, any other `$ChatError_ChannelDoesNotExist`.
+pub(crate) async fn leave(shared: &Shared, session: &Session, channel: &str) -> RawMessage {
     let trade = channel.eq_ignore_ascii_case(protocol::TRADE_CHANNEL);
     if trade && session.leave_channel(protocol::TRADE_CHANNEL) {
         debug!(session = session.id, "trade chat channel left");
         return protocol::left_channel(session.id, protocol::TRADE_CHANNEL);
     }
-    if channel.starts_with(protocol::GLOBAL_CHANNEL_PREFIX) && session.leave_channel(channel) {
-        debug!(session = session.id, "global chat channel left");
-        return protocol::left_channel(session.id, channel);
+    if let Some(lasting) = Lasting::named(channel) {
+        return leave_lasting(shared, session, lasting, channel).await;
     }
     match audience(session, channel) {
         Some(_) => protocol::chat_error(session.id, protocol::CHAT_INVALID_FOR_CHANNEL),
         None => protocol::chat_error_about(session.id, protocol::CHAT_NO_CHANNEL, channel),
     }
+}
+
+/// [`leave`] of the global channel or the world's.
+async fn leave_lasting(
+    shared: &Shared,
+    session: &Session,
+    lasting: Lasting,
+    channel: &str,
+) -> RawMessage {
+    let (name, heard) = match lasting {
+        Lasting::World => {
+            let world = protocol::wire_world_id(session.assignment().world.0);
+            let name = protocol::world_channel_name(protocol::WORLD_CHANNEL, world);
+            (name, session.hears_world())
+        }
+        Lasting::Global => {
+            let typed = !channel.starts_with(protocol::GLOBAL_CHANNEL_PREFIX);
+            let first = typed.then(|| session.first_global_channel()).flatten();
+            let name = first.unwrap_or_else(|| channel.to_owned());
+            let heard = session.leave_channel(&name);
+            (name, heard)
+        }
+    };
+    let another_global = session.first_global_channel().is_some();
+    let last = match lasting {
+        Lasting::World => !another_global,
+        Lasting::Global => !another_global && !session.hears_world(),
+    };
+    if heard && last {
+        if lasting == Lasting::Global {
+            session.join_channel(&name);
+        }
+        debug!(
+            session = session.id,
+            "the last of the two chat channels; not left"
+        );
+        return protocol::keyed_system_line(session.id, CANNOT_LEAVE, &[]);
+    }
+    if heard && (lasting == Lasting::World || !another_global) {
+        keep_left(shared, session, Some(lasting)).await;
+        debug!(
+            session = session.id,
+            ?lasting,
+            "a chat channel left for good"
+        );
+    }
+    protocol::left_channel(session.id, &name)
 }
 
 /// The name `session`'s player goes by, as `NM_USERNAME` gave it to its client.

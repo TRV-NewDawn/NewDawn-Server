@@ -81,6 +81,10 @@ pub(crate) struct Session {
     /// The global chat channels its client joined, at most data/chat_spam.yaml's `channels.most`
     /// (their names hold the player's name: never logged).
     channels: Mutex<Vec<String>>,
+    /// The one of the global and the world chat channel its player left ([`crate::chat::leave`]).
+    left_chat: Mutex<Option<crate::chat::Lasting>>,
+    /// The global chat channel its client asked for last, joined or not: never logged.
+    asked_global: Mutex<Option<String>>,
     /// The club chat channels its client was joined to, each with the club's name it was joined
     /// under (`crate::clubs`), kept apart from the global ones and not counted in
     /// data/chat_spam.yaml's `channels.most`.
@@ -427,6 +431,31 @@ impl Session {
         }
         channels.push(name.to_owned());
         true
+    }
+
+    /// Which of the global and the world chat channel its player left; never both.
+    pub(crate) fn left_chat(&self) -> Option<crate::chat::Lasting> {
+        *lock(&self.left_chat)
+    }
+
+    /// Notes which of the two its player left; whether that changed.
+    pub(crate) fn set_left_chat(&self, left: Option<crate::chat::Lasting>) -> bool {
+        std::mem::replace(&mut *lock(&self.left_chat), left) != left
+    }
+
+    /// Whether its client is joined to its world's world channel.
+    pub(crate) fn hears_world(&self) -> bool {
+        self.left_chat() != Some(crate::chat::Lasting::World)
+    }
+
+    /// The global chat channel its client asked for last.
+    pub(crate) fn asked_global(&self) -> Option<String> {
+        lock(&self.asked_global).clone()
+    }
+
+    /// Notes that its client asked for the global chat channel `name`.
+    pub(crate) fn ask_global(&self, name: &str) {
+        *lock(&self.asked_global) = Some(name.to_owned());
     }
 
     /// Whether its client joined the global chat channel `name`.
@@ -798,6 +827,8 @@ impl Registry {
             loaded: AtomicBool::new(false),
             logged_out: AtomicBool::new(false),
             channels: Mutex::new(Vec::new()),
+            left_chat: Mutex::new(None),
+            asked_global: Mutex::new(None),
             club_channels: Mutex::new(BTreeMap::new()),
             chat_paced_until: Mutex::new(None),
             chat_recent: Mutex::default(),

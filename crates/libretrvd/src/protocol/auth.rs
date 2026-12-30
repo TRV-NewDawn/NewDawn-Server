@@ -218,15 +218,35 @@ pub fn net_nm(connection: u64, inner: impl Into<wire::NetNmInner>) -> RawMessage
     envelope.to_raw()
 }
 
+/// How a player is joined to its world's two chat channels.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct WorldChats {
+    /// Whether it hears the world channel, which a player may leave (`crate::chat::leave`).
+    pub hears_world: bool,
+    /// Whether it is muted in the world channel and in the say channel ([`muted_flag`]).
+    pub muted: [bool; 2],
+}
+
+impl WorldChats {
+    /// The joins of the world `world_id`'s channels.
+    pub(super) fn joined(self, connection: u64, world_id: i64) -> impl Iterator<Item = RawMessage> {
+        let [world, say] = self.muted;
+        let world = (self.hears_world).then(|| world_channel_joined(connection, world_id, world));
+        (world.into_iter()).chain([channel_joined(connection, SAY_CHANNEL, world_id, say)])
+    }
+}
+
+/// The join of the world channel of the world `world_id`, at a login, at a world change and for a
+/// player who left it and asks for it again.
+#[must_use]
+pub fn world_channel_joined(connection: u64, world_id: i64, muted: bool) -> RawMessage {
+    channel_joined(connection, WORLD_CHANNEL, world_id, muted)
+}
+
 /// A chat channel the server joins the client to: `CHANNEL_JOIN {0: "<class>#<world id>",
 /// 1: "<class>"}`, with `2: true` for a player muted there
 /// ([`muted_flag`]).
-pub(super) fn channel_joined(
-    connection: u64,
-    class: &str,
-    world_id: i64,
-    muted: bool,
-) -> RawMessage {
+fn channel_joined(connection: u64, class: &str, world_id: i64, muted: bool) -> RawMessage {
     net_nm(
         connection,
         wire::ChannelJoin {
@@ -266,9 +286,8 @@ pub struct LoginNotices<'a> {
     /// The account's clubs as `CLUB_STATE`s (`crate::clubs::login_states`), a frame of their own
     /// before `NM_ACCOUNT_ID`'s; none, no frame.
     pub clubs: &'a [RawMessage],
-    /// Whether the player is muted in the world channel and in the say channel
-    /// ([`muted_flag`]).
-    pub muted: [bool; 2],
+    /// How the player is joined to its world's chat channels.
+    pub chats: WorldChats,
 }
 
 /// The `NET_NM` messages of an AS login, grouped by the frame they share, in the official order:
@@ -278,7 +297,8 @@ pub struct LoginNotices<'a> {
 /// frame 2: NM_USERNAME {0: name, 1: account made, Unix ms, 5: true after a name prompt}, NM_ACK {}
 /// frame 3: CLUB_STATE of each of the account's clubs, when it is in any
 /// frame 4: NM_ACCOUNT_ID {0: account id}
-/// frame 5: CHANNEL_JOIN $Channel_World#<id>, CHANNEL_JOIN $Channel_Say#<id>, NM_WORLD_INFO
+/// frame 5: CHANNEL_JOIN $Channel_World#<id> unless the player left it, CHANNEL_JOIN
+///          $Channel_Say#<id>, NM_WORLD_INFO
 /// ```
 ///
 /// Seen forms and order. Left out, since trvd has nothing to put in them: the system chat
@@ -297,8 +317,10 @@ pub fn login_notices(notices: &LoginNotices<'_>) -> Vec<Vec<RawMessage>> {
         created_ms,
         world,
         clubs,
-        muted,
+        chats,
     } = *notices;
+    let mut assigned: Vec<RawMessage> = chats.joined(connection, world.world_id).collect();
+    assigned.push(net_nm(connection, world_info(world)));
     let clubs = (!clubs.is_empty()).then(|| clubs.to_vec());
     let mut frames = vec![
         login_queue(connection),
@@ -325,11 +347,7 @@ pub fn login_notices(notices: &LoginNotices<'_>) -> Vec<Vec<RawMessage>> {
                 unknown_fields: Vec::new(),
             },
         )],
-        vec![
-            channel_joined(connection, WORLD_CHANNEL, world.world_id, muted[0]),
-            channel_joined(connection, SAY_CHANNEL, world.world_id, muted[1]),
-            net_nm(connection, world_info(world)),
-        ],
+        assigned,
     ]);
     frames
 }
@@ -516,7 +534,7 @@ pub fn login_refused(connection: u64) -> RawMessage {
 
 /// The server's confirmation of the client's request to join a global chat channel:
 /// `CHANNEL_JOIN {0: the channel's name, 1: "$Channel_Global"}`, 0.21 to 0.28 s after the
-/// request in S1. trvd confirms at once and relays no chat.
+/// request in S1. trvd confirms at once.
 #[must_use]
 pub fn global_channel_joined(connection: u64, channel: &str, muted: bool) -> RawMessage {
     named_channel_joined(connection, channel, GLOBAL_CHANNEL, muted)

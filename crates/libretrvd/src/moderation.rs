@@ -315,14 +315,15 @@ pub(crate) async fn load_mutes(shared: &Shared, session: &Session) {
     }
 }
 
-/// Whether `session` is muted in its world's world and say channels: the `CHANNEL_JOIN` f2 of
+/// Whether `session` hears its world's world channel (`crate::chat::leave`), and whether it is
+/// muted in its world's world and say channels: the `CHANNEL_JOIN` f2 of
 /// their joins (`FUN_1404c0850`: the client prints `$Chat_JoinedMuteChannelFormat`, "Can
 /// listen to channel {0}").
-pub(crate) fn muted_world_channels(session: &Session) -> [bool; 2] {
-    [
-        session.muted(MuteChannel::World).is_some(),
-        session.muted(MuteChannel::Say).is_some(),
-    ]
+pub(crate) fn world_chats(session: &Session) -> crate::protocol::WorldChats {
+    crate::protocol::WorldChats {
+        hears_world: session.hears_world(),
+        muted: [MuteChannel::World, MuteChannel::Say].map(|kind| session.muted(kind).is_some()),
+    }
 }
 
 /// The line that tells a muted player online of its mute (the official server's is

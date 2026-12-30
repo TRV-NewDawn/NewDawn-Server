@@ -976,6 +976,7 @@ async fn enter(
     }
     // The local player exists now: its clubs go on the AS, its friends see where it is.
     if let Some(session) = player.shared.registry.in_world(player.account) {
+        crate::chat::entered_world(shared, &session).await;
         crate::clubs::entered_world(shared, &session);
         crate::friends::announce(shared, &session, true);
     }

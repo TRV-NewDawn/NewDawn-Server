@@ -19,7 +19,7 @@ use libretrv_codec::{Message, RawMessage};
 use libretrv_store::WorldKind;
 
 use super::auth::{
-    SAY_CHANNEL, WORLD_CHANNEL, WorldInfo, channel_joined, net_nm, world_channel_name, world_info,
+    SAY_CHANNEL, WORLD_CHANNEL, WorldChats, WorldInfo, net_nm, world_channel_name, world_info,
 };
 use super::world_kind_number;
 
@@ -119,24 +119,21 @@ pub fn channel_left(connection: u64, class: &str, world_id: i64) -> RawMessage {
 
 /// What the AS sends once a world change's transfer went out, frame by frame, as S1's AS did
 /// (step 7). First the old world's channel left, then the old say channel left. Then the new
-/// world's two channels joined (`muted`: the player is muted in the world and the say
-/// channel, [`muted_flag`](super::muted_flag)) and the new world assignment.
+/// world's two channels joined as `chats` says and the new world assignment. A player who left
+/// the world channel isn't told of it.
 #[must_use]
 pub fn world_change_notices(
     connection: u64,
     old_world_id: i64,
     new: &WorldInfo,
-    muted: [bool; 2],
+    chats: WorldChats,
 ) -> Vec<Vec<RawMessage>> {
-    vec![
-        vec![channel_left(connection, WORLD_CHANNEL, old_world_id)],
-        vec![
-            channel_left(connection, SAY_CHANNEL, old_world_id),
-            channel_joined(connection, WORLD_CHANNEL, new.world_id, muted[0]),
-            channel_joined(connection, SAY_CHANNEL, new.world_id, muted[1]),
-            net_nm(connection, world_info(new)),
-        ],
-    ]
+    let left = |class| channel_left(connection, class, old_world_id);
+    let mut assigned = vec![left(SAY_CHANNEL)];
+    assigned.extend(chats.joined(connection, new.world_id));
+    assigned.push(net_nm(connection, world_info(new)));
+    let world = chats.hears_world.then(|| vec![left(WORLD_CHANNEL)]);
+    world.into_iter().chain([assigned]).collect()
 }
 
 /// A refused world change: `NM_WORLD_INFO {0: code}` in `NET_NM`, which the client shows as the

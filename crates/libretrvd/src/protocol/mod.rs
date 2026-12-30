@@ -61,10 +61,11 @@ pub(crate) use abilities::{
 pub(crate) use abilities::{FuelEntry, fuel_body, fuel_update, on_fuel_changed};
 pub use auth::{
     AUTH_PING_STEP, GLOBAL_CHANNEL, RESP2_TOKEN_MIN, SAY_CHANNEL, TRADE_CHANNEL,
-    TRADE_CHANNEL_CLASS, WORLD_CHANNEL, auth_handshake_accepted, auth_handshake_rejected,
-    auth_ping_answer, auth_resp1, auth_resp2, chat_error, keepalive, login_notices, login_queue,
-    login_received, login_refused, logout_reason, name_answer, name_prompt, net_nm, pending_queue,
-    player_line, queue_place, queued, system_line, world_address, world_channel_name, world_info,
+    TRADE_CHANNEL_CLASS, WORLD_CHANNEL, WorldChats, auth_handshake_accepted,
+    auth_handshake_rejected, auth_ping_answer, auth_resp1, auth_resp2, chat_error, keepalive,
+    login_notices, login_queue, login_received, login_refused, logout_reason, name_answer,
+    name_prompt, net_nm, pending_queue, player_line, queue_place, queued, system_line,
+    world_address, world_channel_joined, world_channel_name, world_info,
 };
 pub(crate) use auth::{
     CHAT_INVALID_FOR_CHANNEL, CHAT_NO_CHANNEL, CHAT_PLAYER_OFFLINE, CHAT_SPAM_REPORTED,

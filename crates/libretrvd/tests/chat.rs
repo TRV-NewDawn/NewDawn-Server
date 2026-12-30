@@ -687,19 +687,113 @@ async fn join_trade(conn: &mut Client, asked: &str) {
     );
 }
 
-/// The channel the AS confirms left.
-async fn expect_left(conn: &mut Client) -> String {
+/// The client's `/leave` of `channel`.
+fn leave(channel: &str) -> libretrv_codec::RawMessage {
+    session_data(wire::NmChannelLeft {
+        channel_name: channel.to_owned(),
+        ..Default::default()
+    })
+}
+
+/// Leaves `channel` and reads the name of the channel the AS says was left.
+async fn left(conn: &mut Client, channel: &str) -> String {
+    conn.send(&leave(channel)).await;
     let left = conn.expect(wire::NetNm::TYPE_ID).await;
-    let Ok(wire::NetNmInner::NmChannelLeft(left)) = wire::NetNm::from_raw(&left).unwrap().inner()
+    match wire::NetNm::from_raw(&left).unwrap().inner() {
+        Ok(wire::NetNmInner::NmChannelLeft(left)) => left.channel_name,
+        other => panic!("a channel leave's confirmation: {other:?}"),
+    }
+}
+
+/// The chat channels a login's notices join the client to.
+fn joined_at(login: &AsSession) -> Vec<String> {
+    let inner = |message| wire::NetNm::from_raw(message).unwrap().inner();
+    let joined = login.notices.iter().flatten().map(inner);
+    let joined = joined.filter_map(|inner| match inner {
+        Ok(wire::NetNmInner::ChannelJoin(join)) => Some(join.channel_name),
+        _ => None,
+    });
+    joined.collect()
+}
+
+/// A player leaves the world channel or the global one, hears and says nothing there, and is still
+/// out of it at the next login, until it joins again. The last of the two stays.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn one_of_global_and_world_left_for_good() {
+    const WORLD: &str = "$Channel_World#-80001";
+    const GLOBAL: &str = "Global_Alpha#en";
+    let harness = Harness::start().await;
+    harness.allow_and_skip(ADMIN, "Alpha").await;
+    harness.allow_and_skip(WATCHER, "Beta").await;
+    let mut alpha = enter(&harness, ADMIN, EMAIL_A, 1).await;
+    let mut beta = enter(&harness, WATCHER, EMAIL_B, 2).await;
+    expect_arrival(&mut alpha.world).await;
+    expect_arrival(&mut beta.world).await;
+    join_global(&mut beta.as_conn, "Global_Beta#en").await;
+
+    // Not in the global channel yet, so the world's stays.
+    alpha.as_conn.send(&leave(WORLD)).await;
+    let refused = expect_system_line(&mut alpha.as_conn).await;
+    assert_eq!(refused, "$ChatError_CannotLeaveChannel");
+    join_global(&mut alpha.as_conn, GLOBAL).await;
+    assert_eq!(left(&mut alpha.as_conn, WORLD).await, WORLD);
+    alpha.as_conn.send(&leave(GLOBAL)).await;
+    let refused = expect_system_line(&mut alpha.as_conn).await;
+    assert_eq!(refused, "$ChatError_CannotLeaveChannel");
+
+    beta.as_conn.send(&chat_line_on("heard", WORLD)).await;
+    let echo = expect_player_line(&mut beta.as_conn).await;
+    assert_eq!(echo, said("Beta", "heard", WORLD));
+    alpha.as_conn.send(&chat_line_on("said", WORLD)).await;
+    for player in [&mut alpha, &mut beta] {
+        (player.as_conn)
+            .stays_open(Duration::from_millis(300))
+            .await;
+    }
+
+    // Again at the next login: the world's channel isn't joined, the global one is as ever.
+    drop(alpha);
+    let mut again = as_login(&harness, ADMIN, EMAIL_A).await.ok().unwrap();
+    assert_eq!(joined_at(&again), [HUB_SAY]);
+    join_global(&mut again.conn, GLOBAL).await;
+    drop(again);
+
+    let mut alpha = enter(&harness, ADMIN, EMAIL_A, 3).await;
+    // Its client asked for no global channel at this login: it hears the world's again.
+    let joined = alpha.as_conn.expect(wire::NetNm::TYPE_ID).await;
+    let Ok(wire::NetNmInner::ChannelJoin(join)) = wire::NetNm::from_raw(&joined).unwrap().inner()
     else {
-        panic!("a channel leave's confirmation");
+        panic!("the world channel joined again");
     };
-    left.channel_name
+    let class = join.channel_class.as_deref();
+    assert_eq!(
+        (join.channel_name.as_str(), class),
+        (WORLD, Some("$Channel_World"))
+    );
+    join_global(&mut alpha.as_conn, GLOBAL).await;
+    assert_eq!(left(&mut alpha.as_conn, GLOBAL).await, GLOBAL);
+    drop(alpha);
+
+    // Its client's own join at the login leaves it out of the global channel; one it asks for
+    // in the world doesn't.
+    let mut again = as_login(&harness, ADMIN, EMAIL_A).await.ok().unwrap();
+    assert_eq!(joined_at(&again), [WORLD, HUB_SAY]);
+    again.conn.send(&global_join(GLOBAL)).await;
+    again.conn.stays_open(Duration::from_millis(300)).await;
+    drop(again);
+    let mut alpha = enter(&harness, ADMIN, EMAIL_A, 4).await;
+    join_global(&mut alpha.as_conn, GLOBAL).await;
+    assert_eq!(left(&mut alpha.as_conn, WORLD).await, WORLD);
+    alpha.as_conn.send(&global_join("$Channel_World")).await;
+    let joined = alpha.as_conn.expect(wire::NetNm::TYPE_ID).await;
+    let joined = wire::NetNm::from_raw(&joined).unwrap().inner();
+    let named =
+        matches!(joined, Ok(wire::NetNmInner::ChannelJoin(join)) if join.channel_name == WORLD);
+    assert!(named, "the world channel by its class's name");
 }
 
 /// A player joins Trade chat (`/join trade`, in any case) and a line there reaches only Trade's
-/// members; `/leave trade` takes a member out. So does leaving the global channel, until it is
-/// joined again.
+/// members; `/leave trade` takes a member out.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn trade_line_reaches_members_only() {
     let harness = Harness::start().await;
@@ -724,31 +818,10 @@ async fn trade_line_reaches_members_only() {
     // Not a member: Gamma neither hears Trade nor speaks on it.
     gamma.as_conn.send(&chat_line_on("wtb", "Trade")).await;
     gamma.as_conn.stays_open(Duration::from_millis(300)).await;
-    let leave = |channel: &str| {
-        session_data(wire::NmChannelLeft {
-            channel_name: channel.to_owned(),
-            ..Default::default()
-        })
-    };
-    join_global(&mut alpha.as_conn, "Global_Alpha#en").await;
-    gamma.as_conn.send(&leave("Global_Gamma#en")).await;
-    assert_eq!(expect_left(&mut gamma.as_conn).await, "Global_Gamma#en");
-    let line = chat_line_on("hello", "Global_Alpha#en");
-    alpha.as_conn.send(&line).await;
-    let heard = expect_player_line(&mut alpha.as_conn).await;
-    assert_eq!(heard, said("Alpha", "hello", "Global_Alpha#en"));
-    gamma.as_conn.stays_open(Duration::from_millis(300)).await;
-    join_global(&mut gamma.as_conn, "Global_Gamma#en").await;
-    let line = chat_line_on("hello again", "Global_Alpha#en");
-    alpha.as_conn.send(&line).await;
-    let heard = expect_player_line(&mut gamma.as_conn).await;
-    assert_eq!(heard, said("Alpha", "hello again", "Global_Gamma#en"));
-    expect_player_line(&mut alpha.as_conn).await;
-    // Its world's stays: `$ChatError_InvalidForChannel`.
     gamma.as_conn.send(&leave(HUB_SAY)).await;
+    // `$ChatError_InvalidForChannel`.
     assert_eq!(expect_chat_error(&mut gamma.as_conn).await, 4);
-    beta.as_conn.send(&leave("trade")).await;
-    assert_eq!(expect_left(&mut beta.as_conn).await, "Trade");
+    assert_eq!(left(&mut beta.as_conn, "trade").await, "Trade");
     alpha.as_conn.send(&chat_line_on("still", "Trade")).await;
     let heard = expect_player_line(&mut alpha.as_conn).await;
     assert_eq!(heard, said("Alpha", "still", "Trade"));

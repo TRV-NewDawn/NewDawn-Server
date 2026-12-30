@@ -1700,12 +1700,12 @@ async fn change(shared: &Arc<Shared>, session: &Arc<Session>, to: Destination) -
         kind: target.world.kind,
         level: target.info_level(),
     };
-    let muted = crate::moderation::muted_world_channels(session);
+    let chats = crate::moderation::world_chats(session);
     let mut frames = protocol::world_change_notices(
         session.id,
         protocol::wire_world_id(left.world.0),
         &info,
-        muted,
+        chats,
     );
     // A made cave's assignment goes alone, once its world is up.
     if fresh && let Some(info) = frames.last_mut().and_then(Vec::pop) {
