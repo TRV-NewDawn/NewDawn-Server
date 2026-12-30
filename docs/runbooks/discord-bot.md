@@ -145,6 +145,13 @@ threads stay in Discord, locked.
   change of `tickets.kinds`; remove the old message by hand.
 - The bot keeps the user and the kind of each open ticket in its state, not what was written.
 
+## Closing posts
+
+Off until `posts.close` in `bot.yaml` lists ids of forum tags, such as the one for a fix that was confirmed. The bot looks
+every `posts.every_seconds` and closes each open post that has one of them, also those that got it while the bot was off.
+It does not lock them: when someone writes in a closed post it opens again and stays open, until the tag is taken off and
+given anew. Let only moderators give such a tag. The bot needs Manage Threads in the forum.
+
 ## Departures
 
 Off until `departures` in `bot.yaml` names a channel, one that only the staff sees. It tells of everyone who is no longer

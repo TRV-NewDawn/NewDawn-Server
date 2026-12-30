@@ -371,6 +371,24 @@ impl Discord {
             .map(|_| ())
     }
 
+    /// The threads and forum posts that are open.
+    pub(crate) fn open_threads(&self) -> Result<Vec<Value>, DiscordError> {
+        let path = format!("/guilds/{}/threads/active", self.guild);
+        let mut open = self.ask("GET", &path, None)?;
+        match open["threads"].take() {
+            Value::Array(threads) => Ok(threads),
+            _ => Err(DiscordError::Down("no list of threads".to_owned())),
+        }
+    }
+
+    /// Closes `thread`; writing in it opens it again.
+    pub(crate) fn close_thread(&self, thread: Snowflake) -> Result<(), DiscordError> {
+        let body = json!({ "archived": true });
+        let path = format!("/channels/{thread}");
+        self.ask_for("PATCH", &path, Some(&body), Some("Its tag closes it"))
+            .map(|_| ())
+    }
+
     /// Whether `thread` is locked or gone.
     pub(crate) fn is_locked(&self, thread: Snowflake) -> Result<bool, DiscordError> {
         match self.ask("GET", &format!("/channels/{thread}"), None) {

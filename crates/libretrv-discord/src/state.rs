@@ -58,6 +58,8 @@ pub struct Kept {
     pub closed: BTreeMap<u64, Closed>,
     /// The open tickets, by the thread's id.
     pub tickets: BTreeMap<u64, Ticket>,
+    /// The forum posts closed for their tag, by their id.
+    pub posts: BTreeSet<u64>,
 }
 
 pub struct State {
