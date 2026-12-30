@@ -16,6 +16,7 @@ use libretrv_discord::guard::Guard;
 use libretrv_discord::links::Links;
 use libretrv_discord::moderation::{self, Moderation};
 use libretrv_discord::posts::Posts;
+use libretrv_discord::publish::Publish;
 use libretrv_discord::state::State;
 use libretrv_discord::tickets::Tickets;
 use libretrv_discord::trove::Trove;
@@ -98,6 +99,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             loop {
                 posts.turn();
                 std::thread::sleep(posts.every());
+            }
+        });
+    }
+    if let Some(publish) = config.publish {
+        let publish = Publish::new(Arc::clone(&discord), Arc::clone(&state), publish);
+        std::thread::spawn(move || {
+            loop {
+                publish.turn();
+                std::thread::sleep(publish.every());
             }
         });
     }

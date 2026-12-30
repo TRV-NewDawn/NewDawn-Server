@@ -16,6 +16,7 @@ use libretrv_discord::guard::Guard;
 use libretrv_discord::links::Links;
 use libretrv_discord::moderation::{self, Moderation};
 use libretrv_discord::posts::Posts;
+use libretrv_discord::publish::Publish;
 use libretrv_discord::state::{Link, State};
 use libretrv_discord::tickets::Tickets;
 use libretrv_discord::trove::Trove;
@@ -1653,4 +1654,61 @@ fn a_post_is_closed_once_for_its_tag() {
     posts.turn();
     assert_eq!(closed(), 2);
     assert_eq!(bot.state.read().posts, [61].into());
+}
+
+#[test]
+fn new_announcements_are_published_once() {
+    let holds = |messages: Value| {
+        move |asked: &Asked| match asked.line.as_str() {
+            "GET /channels/70/messages?limit=100" => (200, messages.clone()),
+            "POST /channels/70/messages/103/crosspost" => (400, json!({"code": 40033})),
+            _ => (200, json!({})),
+        }
+    };
+    let discord = StandIn::start(holds(json!([{"id": "100", "type": 0, "flags": 0}])));
+    let trove = StandIn::start(nothing);
+    let bot = bot(&discord, &trove, json!({}));
+    let config = json!({
+        "discord": {"application": "10", "guild": "20", "token_file": "t", "page": "https://trv.example.org", "commands": []},
+        "state": "s",
+        "publish": {"channels": ["70"]},
+    });
+    let config = Config::parse(&config.to_string()).unwrap().publish.unwrap();
+    let publish = Publish::new(Arc::clone(&bot.discord), Arc::clone(&bot.state), config);
+    let published = || -> Vec<String> {
+        let asked = discord.got("POST /channels/70/messages/");
+        let mut lines: Vec<_> = asked.into_iter().map(|asked| asked.line).collect();
+        // A stand-in's connection may break after it got the request, and the bot then asks again.
+        lines.dedup();
+        lines
+    };
+    let turns = || (0..3).for_each(|_| publish.turn());
+    turns();
+    assert!(published().is_empty(), "what stood there before stays");
+
+    // A pin's notice, one published by hand and one from a followed channel are left alone.
+    discord.answer_with(holds(json!([
+        {"id": "106", "type": 0, "flags": 2},
+        {"id": "105", "type": 0, "flags": 4},
+        {"id": "104", "type": 0, "flags": 1},
+        {"id": "103", "type": 0},
+        {"id": "102", "type": 6},
+        {"id": "101", "type": 0, "flags": 0},
+        {"id": "100", "type": 0, "flags": 0},
+    ])));
+    turns();
+    let line = |id: u64| format!("POST /channels/70/messages/{id}/crosspost");
+    assert_eq!(published(), [line(101), line(103), line(105)]);
+
+    // One that Discord does not take now is tried again.
+    discord.answer_with(|asked| match asked.line.as_str() {
+        "GET /channels/70/messages?limit=100" => (200, json!([{"id": "107", "type": 0}])),
+        _ => (500, json!({})),
+    });
+    turns();
+    assert_eq!(bot.state.read().published[&70], 106);
+    discord.answer_with(holds(json!([{"id": "107", "type": 0}])));
+    turns();
+    assert_eq!(published().last(), Some(&line(107)));
+    assert_eq!(bot.state.read().published[&70], 107);
 }

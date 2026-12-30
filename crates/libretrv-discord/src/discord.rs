@@ -569,6 +569,16 @@ impl Discord {
         }
     }
 
+    /// Sends `message` of an announcement channel to the servers that follow it.
+    pub(crate) fn publish(
+        &self,
+        channel: Snowflake,
+        message: Snowflake,
+    ) -> Result<(), DiscordError> {
+        let path = format!("/channels/{channel}/messages/{message}/crosspost");
+        self.ask("POST", &path, None).map(|_| ())
+    }
+
     /// Removes at most 100 messages of `channel`, none older than 14 days.
     pub(crate) fn remove(
         &self,

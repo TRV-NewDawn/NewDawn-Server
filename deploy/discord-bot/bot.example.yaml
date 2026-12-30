@@ -82,6 +82,11 @@ alerts:
 #   close: ["100000000000000012"]
 #   every_seconds: 30
 
+# Publishes each new message of these announcement channels.
+# publish:
+#   channels: ["100000000000000013"]
+#   every_seconds: 30
+
 # What keeps spammers and raids out of the Discord server. Each part is on when it is there.
 # guard:
 #   # The staff's channel, told of all that it does.
