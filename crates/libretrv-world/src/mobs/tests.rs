@@ -5,11 +5,33 @@ fn role_and_prefab_scale_mob() {
     let data = Data::builtin();
     let row = |level| data.mob_tier(crate::worlds::ZoneLevel::new(level).unwrap());
     let out = |tier: &TierStats| tier.stats.stat(OUTGOING_DAMAGE);
-    // A lair's boss at Uber 9: 3.8 times the row's health, 1.1 times its stat 12, the row's
-    // physical, spell and stability, all told at its birth.
+    // By its own tag `elite` a prefab is stronger in any place: a lair's boss and a room's alike, a
+    // large dungeon's, an ordinary resident; a world boss and a wave's mob are not.
+    let elite = libretrv_content::tables::Prefab {
+        path: "npc/dragon_red_boss".into(),
+        tags: vec!["raredrop".into(), "elite".into()],
+        ..Default::default()
+    };
+    for (role, plain, tagged) in [
+        (MobRole::boss_of(KitClass::Lair), [2.8, 0.85], [3.8, 1.1]),
+        (MobRole::MiniBoss, [2.8, 0.85], [3.8, 1.1]),
+        (MobRole::boss_of(KitClass::Large), [4.8, 0.95], [5.8, 1.2]),
+        (MobRole::Normal, [1.0, 1.0], [2.0, 1.25]),
+        (MobRole::WorldBoss, [3.8, 0.85], [3.8, 0.85]),
+        (MobRole::Wave, [1.0, 0.5], [1.0, 0.5]),
+    ] {
+        for (prefab, [health, damage]) in [(None, plain), (Some(&elite), tagged)] {
+            let tier = TierStats::of(data, 12, role, prefab);
+            let share = f64::from(out(&tier) / row(12).outgoing);
+            assert!(
+                (tier.max_health / row(12).health - health).abs() < 1e-9
+                    && (share - damage).abs() < 1e-6,
+                "{role:?}: {tier:?}"
+            );
+        }
+    }
+    // A lair's boss has the row's physical, spell and stability, all told at its birth.
     let lair = TierStats::of(data, 12, MobRole::boss_of(KitClass::Lair), None);
-    assert_eq!(lair.max_health, row(12).health * 3.8);
-    assert_eq!(out(&lair), row(12).outgoing * 1.1);
     let own = [PHYSICAL_DAMAGE, SPELL_DAMAGE, STABILITY].map(|stat| lair.stats.stat(stat));
     assert_eq!(own, [12.0, 12.0, 212.0]);
     let told: BTreeSet<usize> = lair.told().collect();
@@ -32,16 +54,6 @@ fn role_and_prefab_scale_mob() {
     let mini = TierStats::of(data, 12, MobRole::MiniBoss, Some(&shooter));
     assert!((mini.max_health / row(12).health - 2.55).abs() < 1e-9);
     assert_eq!(out(&mini), row(12).outgoing * 0.85);
-    // A large dungeon's boss of a lesser prefab is less than another's, as a lair's it's the same.
-    let king = libretrv_content::tables::Prefab {
-        path: "npc/biped_candy_muffin_king_boss".into(),
-        ..Default::default()
-    };
-    let of = |role, prefab| TierStats::of(data, 12, role, prefab);
-    let lesser = of(MobRole::DungeonBoss, Some(&king));
-    assert!((lesser.max_health / row(12).health - 4.8).abs() < 1e-9);
-    assert_eq!(out(&lesser), row(12).outgoing * 0.95);
-    assert_eq!(of(MobRole::Boss, Some(&king)), of(MobRole::Boss, None));
     // A merchant takes level 0's row in any world; past Uber 12 the table holds.
     let merchant = libretrv_content::tables::Prefab {
         path: "npc/hub/merchant_zq".into(),
@@ -183,7 +195,7 @@ fn level_13_boss_carries_dark() {
     assert!(uber_10.told.contains(&dark));
     assert_eq!(
         uber_10.stats.stat(crate::combat::OUTGOING_DAMAGE),
-        9_000.0 * 1.1
+        9_000.0 * 0.85
     );
     assert_eq!(at_13(MobRole::MiniBoss), 7_620.0 * 1.07);
     assert_eq!(at_13(MobRole::DungeonBoss), 7_620.0 * 1.08);

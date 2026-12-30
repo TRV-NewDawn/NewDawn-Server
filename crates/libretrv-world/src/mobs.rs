@@ -1366,12 +1366,26 @@ impl MobRole {
         }
     }
 
+    /// Whether a prefab tagged `elite` is stronger in it (mob_tiers.yaml's `elite_prefab`). A world
+    /// boss's, a clone's and an invasion's elite's factors hold the tag already, and no minion of
+    /// such a prefab was seen.
+    #[must_use]
+    pub fn adds_elite(self) -> bool {
+        matches!(
+            self,
+            Self::Normal | Self::MiniBoss | Self::Boss | Self::DungeonBoss
+        )
+    }
+
     /// Whether it is a boss whose brain neither wanders nor walks home ([`MobSeed::boss`]).
     #[must_use]
     pub fn is_boss(self) -> bool {
         matches!(self, Self::Boss | Self::DungeonBoss | Self::WorldBoss)
     }
 }
+
+/// The tag of a prefab that is stronger than its role ([`MobRole::adds_elite`]).
+const ELITE_TAG: &str = "elite";
 
 /// The stats a tiered mob's birth sends on top of `birth_stats` in mobs.yaml ([`TierStats::told`]):
 /// PhysicalDamage, SpellDamage, Stability and stat 12 (every official birth sent its tier's).
@@ -1413,14 +1427,20 @@ impl TierStats {
         let row = tiers.level(level);
         let level = level.get();
         let (health, damage) = own.map_or((1.0, 1.0), |own| (own.health, own.damage));
-        let role = match own {
-            Some(own) if own.lesser && role == MobRole::DungeonBoss => {
-                &tiers.roles.dungeon_boss_lesser
-            }
-            _ => role.factors(&tiers.roles),
-        };
+        let elite = prefab.is_some_and(|prefab| {
+            let mut tags = prefab.tags.iter();
+            role.adds_elite() && tags.any(|tag| tag.eq_ignore_ascii_case(ELITE_TAG))
+        });
+        let role = role.factors(&tiers.roles);
         let (health_add, by_role) = match own {
             Some(own) if own.alone => (0.0, 1.0),
+            _ if elite => {
+                let more = &tiers.elite_prefab;
+                (
+                    role.health_add + more.health_add,
+                    role.damage + more.damage_add,
+                )
+            }
             _ => (role.health_add, role.damage),
         };
         let whole = own.map_or(role.health, |own| if own.alone { 1.0 } else { role.health });

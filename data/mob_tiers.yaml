@@ -38,17 +38,19 @@ roles:
   wave_boss: {health_add: 2.0, damage: 0.6, dark: 1.06, source: "seen: Geode Topside's leviathans, 5 births at 13 to 15"}
   swarm: {health: 0.25, health_add: 0, damage: 0.6, dark: 1.02, source: "seen: a swarm's mob, 1,865 births in Geode Topside at 11, 12 and 15"}
   mini_boss: {health_add: 1.8, damage: 0.85, dark: 1.07, source: "seen: a lair mini boss or a quest elite, 3 births at 0, 5 and 12 (goldens), 121 at 4 to 13 (aw); the robot cannon's 2.55 = 0.75 + 1.8"}
-  boss: {health_add: 2.8, damage: 1.1, dark: 1.07, source: "seen: a lair's boss, 10 births at 0, 5 and 12 (goldens), 107 at 4 to 13 (aw)"}
-  dungeon_boss: {health_add: 4.8, damage: 1.2, dark: 1.08, source: "seen: a large dungeon's boss, 2 births at 12 (goldens), 25 at 4 to 13 (aw)"}
-  dungeon_boss_lesser: {health_add: 3.8, damage: 0.95, dark: 1.08, source: "seen: a large dungeon's boss of a prefab marked `lesser`, some 130 births (December 2026); its dark is dungeon_boss's"}
+  boss: {health_add: 1.8, damage: 0.85, dark: 1.07, source: "seen: a lair's boss as a room's, 837 births at 13 to 15 of prefabs not tagged elite (December 2026); a tagged one's 3.8 and 1.1 in 457 more are `elite_prefab`'s with it"}
+  dungeon_boss: {health_add: 3.8, damage: 0.95, dark: 1.08, source: "seen: a large dungeon's boss of a prefab not tagged elite, 24 births at 13 to 15 (December 2026); a tagged one's 5.8 and 1.2 are `elite_prefab`'s with it"}
   world_boss: {health_add: 2.8, damage: 0.85, source: "seen: a world boss, 2 births at 5 and 12 (goldens), 116 at 4 to 13 (aw)"}
   clone: {health_add: 1.0, damage: 1.25, source: "seen: the clone of a prefab tagged elite, some 80 births at 14 and 15; any other's is an ordinary mob, some 800"}
   elite: {health_add: 1.0, damage: 1.25, source: "seen: the shadow invasion's shadow_knight (tag elite), 182 births at 0 to 13 (aw)"}
   boss_minion: {health_add: 2.0, damage: 0.6, source: "seen: a large dungeon boss's adds (tags quest boss minion), pirate_cannoneer x2 at 3.0 / 0.6 (DW L12); the robot cannons' 2.75 / 0.6 = 0.75 + 2.0 fits"}
 
+# What a prefab's own tag `elite` adds to the factors of the roles normal, mini_boss, boss and dungeon_boss, whatever its
+# place: the shadow_knight's and most `_boss` prefabs'.
+elite_prefab: {health_add: 1.0, damage_add: 0.25, source: "seen: all 2,215 births of 39 such prefabs at 0 to 15, 1,476 of them ordinary shadow knights at 2.0 and 1.25; none of 472 other prefabs (December 2026)"}
+
 # A prefab's factors, the first row that fits a mob's prefab (by its path, `*` any text, or by its behaviour host's
-# class, 0xDE f0); every other prefab's are 1 and 1. `untiered` takes the level 0 row whatever the world's level. `lesser`
-# ones take `dungeon_boss_lesser`'s factors as a large dungeon's boss.
+# class, 0xDE f0); every other prefab's are 1 and 1. `untiered` takes the level 0 row whatever the world's level.
 # The robot cannons as quest minions (2.75 and 0.6, 2 births) are shooters of the `boss_minion` role.
 prefabs:
   - {prefab: "npc/affix_chicken_shadow", health: 1, damage: 1, source: "seen: an affix's summon at an ordinary mob's numbers, 10 births at 13 (aw)"}
@@ -65,9 +67,6 @@ prefabs:
   - {prefab: "npc/nautilus*", health: 2.8, damage: 0.6, source: "seen in 35 births at 12"}
   - {prefab: "npc/observer*", health: 2.8, damage: 0.6, source: "seen in 8 births at 12"}
   - {prefab: "npc/*_noaggro", health: 0.75, damage: 0.5, source: "seen: the hub's critters, 470 births at 0"}
-  - {prefab: "npc/biped_candy_muffin_king_boss", lesser: true, source: "seen at 4.8 and 0.95 as a large dungeon's boss (December 2026)"}
-  - {prefab: "npc/trog_birdboss", lesser: true, source: "seen at 4.8 and 0.95 as a large dungeon's boss (December 2026)"}
-  - {prefab: "npc/giantlands/golem_radiant", lesser: true, source: "seen at 4.8 and 0.95 as a large dungeon's boss (December 2026)"}
   - {prefab: "npc/giantlands/biped_golem_ashen_basic", health: 4.5, source: "seen in 134 births at 10 and 13 (aw)"}
   - {prefab: "npc/giantlands/biped_golem_ashen_caster", health: 3.5, source: "seen in 102 births at 10 and 13 (aw), a shooter"}
   - {prefab: "npc/giantlands/tripod_radiant", health: 3.5, source: "seen in 75 births at 10 and 13 (aw)"}
@@ -80,7 +79,6 @@ prefabs:
   - {prefab: "npc/giantlands/luna_stars", health: 7.5, damage: 1.41667, source: "seen: a five-star boss, 12.3 and 1.7 with a large dungeon's boss's 4.8 and 1.2, 26 births at 13"}
   - {prefab: "npc/giantlands/dream_monster_ultra*", health: 6.5, damage: 1.20833, source: "seen: as luna_stars, 11.3 and 1.45, some 130 births at 13"}
   - {prefab: "npc/giantlands/lobster_giantlands", health: 6.5, damage: 1.20833, source: "seen: as luna_stars, 11.3 and 1.45, 28 births at 13"}
-  - {prefab: "npc/depths/*_boss", lesser: true, source: "seen: the bosses of Uber 12's five-star dungeons at 4.8 and 0.95, 22 of 24 births (December 2026), the others with a power that changes it"}
   - {prefab: "npc/depths/biped_tail_depths_air", health: 1, source: "seen: a shooter at 1, some 120 births at 15 (December 2026)"}
   - {prefab: "npc/depths/pentapod_depths_fire", health: 1, source: "seen: a shooter at 1, some 60 births at 15 (December 2026)"}
   - {prefab: "npc/depths/dragonfly_depths_fire", health: 1, source: "seen: a shooter at 1, 15 births at 15 (December 2026)"}

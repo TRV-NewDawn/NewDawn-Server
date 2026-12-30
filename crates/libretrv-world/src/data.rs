@@ -489,12 +489,23 @@ pub struct MobRoles {
     pub mini_boss: RoleFactors,
     pub boss: RoleFactors,
     pub dungeon_boss: RoleFactors,
-    /// A large dungeon's boss of a [`PrefabFactors::lesser`] prefab.
-    pub dungeon_boss_lesser: RoleFactors,
     pub world_boss: RoleFactors,
     pub clone: RoleFactors,
     pub elite: RoleFactors,
     pub boss_minion: RoleFactors,
+}
+
+/// What a prefab's own tag `elite` adds to its role's factors (mob_tiers.yaml's `elite_prefab`;
+/// [`crate::mobs::MobRole::adds_elite`]).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ElitePrefab {
+    /// Added to the health factor.
+    pub health_add: f64,
+    /// Added to the stat 12 factor.
+    pub damage_add: f32,
+    /// Where the values come from.
+    pub source: String,
 }
 
 /// A prefab row of mob_tiers.yaml's `prefabs`: the prefabs it fits, by path (`*` any text) or by
@@ -520,9 +531,6 @@ pub struct PrefabFactors {
     /// Whether its health and damage are these whatever its role.
     #[serde(default)]
     pub alone: bool,
-    /// Whether it's a lesser boss: as a large dungeon's it takes `dungeon_boss_lesser`'s factors.
-    #[serde(default)]
-    pub lesser: bool,
     /// What an effect it holds from its birth makes of it, by the zone level it holds at.
     #[serde(default)]
     pub buffs: BTreeMap<u8, LevelBuff>,
@@ -799,6 +807,8 @@ pub struct MobTiers {
     levels: Vec<MobTier>,
     /// The roles' factors.
     pub roles: MobRoles,
+    /// What a prefab's own tag `elite` adds to them.
+    pub elite_prefab: ElitePrefab,
     prefabs: Vec<PrefabFactors>,
     #[serde(default)]
     fixed: Vec<FixedMob>,
@@ -870,7 +880,6 @@ impl MobTiers {
             ("mini_boss", &roles.mini_boss),
             ("boss", &roles.boss),
             ("dungeon_boss", &roles.dungeon_boss),
-            ("dungeon_boss_lesser", &roles.dungeon_boss_lesser),
             ("world_boss", &roles.world_boss),
             ("clone", &roles.clone),
             ("elite", &roles.elite),
@@ -882,6 +891,10 @@ impl MobTiers {
             {
                 return Err(fault(format!("roles.{name}: a number out of range")));
             }
+        }
+        let elite = &tiers.elite_prefab;
+        if !from_zero(elite.health_add) || !from_zero(elite.damage_add.into()) {
+            return Err(fault("elite_prefab: a number out of range".to_owned()));
         }
         for (at, row) in tiers.prefabs.iter().enumerate() {
             if row.prefab.is_some() == row.host.is_some() {
@@ -956,6 +969,7 @@ impl MobTiers {
         }
         let sources = (tiers.levels.iter().map(|row| &row.source))
             .chain(roles.iter().map(|(_, role)| &role.source))
+            .chain([&tiers.elite_prefab.source])
             .chain(tiers.prefabs.iter().map(|row| &row.source))
             .chain(tiers.fixed.iter().map(|row| &row.source))
             .chain(tiers.mods.iter().map(|row| &row.source));

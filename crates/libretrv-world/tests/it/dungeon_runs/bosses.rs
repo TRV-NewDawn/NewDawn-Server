@@ -31,9 +31,9 @@ fn pad_room_carries_trap_records() {
     assert_eq!(bodies, vec![vec![0x1E]; TRAPS.len()]);
 }
 
-/// A large dungeon's boss in an Uber 9 world is born at 5.8 times the level's health and 1.2
-/// times its stat 12. Each has its mods' adds (affixed as every boss). Its birth tells its
-/// physical, spell, stability and stat 12.
+/// A large dungeon's boss in an Uber 9 world, its prefab not tagged `elite` here, is born at 4.8
+/// times the level's health and 0.95 times its stat 12. Each has its mods' adds (affixed as every
+/// boss). Its birth tells its physical, spell, stability and stat 12.
 #[test]
 fn uber_9_boss_role_level() {
     let mut t = harness_of(
@@ -68,7 +68,7 @@ fn uber_9_boss_role_level() {
     let level = data.mob_tier(uber_9);
     // Its mods, known by their entries in its spawn in draw order, add to its numbers as they
     // add to its seed's (MobSeed::modded).
-    let (mut health, mut outgoing) = (level.health * 5.8, level.outgoing * 1.2);
+    let (mut health, mut outgoing) = (level.health * 4.8, level.outgoing * 0.95);
     let mut shown = &boss.affixes[..];
     assert!(!shown.is_empty());
     while !shown.is_empty() {
@@ -163,8 +163,9 @@ fn boss_leaves_chest_and_portals() {
             view.kind
         );
     }
-    // A lair's boss of the tier: 3.8 times an ordinary mob of its level (mob_tiers.yaml).
-    assert_eq!(boss.max_health, data.mob_tier(adept).health * 3.8);
+    // A lair's boss of the tier: 2.8 times an ordinary mob of its level, its prefab not tagged
+    // `elite` here (mob_tiers.yaml).
+    assert_eq!(boss.max_health, data.mob_tier(adept).health * 2.8);
     let later = to(&t.registry.tick(start + Duration::from_millis(1_100)), 1);
     let activated = later
         .iter()
