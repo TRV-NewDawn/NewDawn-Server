@@ -13,7 +13,7 @@ use crate::gear::{Dice, StatKind};
 use crate::gems::weighted;
 use crate::inventory::{GemData, GemRoll};
 
-/// The karma bar: a gem whose karma fills it succeeds at its next try (the constant at
+/// The karma bar: a try whose failure would fill it succeeds (the constant at
 /// `0x141357428` the window shows it against; its text "Guarantees a successful upgrade if the
 /// bar fills up").
 const KARMA_BAR: i64 = 125;
@@ -169,8 +169,9 @@ pub(super) fn level_cost(
 }
 
 /// A try at `gem`'s next level, its cost taken: success at the chance of the level it is at * the
-/// booster's 0x2DE field 2, or once the karma bar is full; GreatSuccess by field 1. A failure adds
-/// that chance in points to the bar (recorded: 20 a try at level 15, 9 at 25, 2 at 33).
+/// booster's 0x2DE field 2, or when its failure would fill the karma bar (301 of 301 recorded tries);
+/// GreatSuccess by field 1. A failure adds that chance in points to the bar, a booster's part left
+/// out (recorded: 20 a try at level 15, 9 at 25, 2 at 33).
 pub(super) fn level(
     gem: &mut GemData,
     def: &ItemDef,
@@ -188,9 +189,9 @@ pub(super) fn level(
     let factors = content.items.get(booster).and_then(|def| def.booster);
     let (chance, double) = factors.map_or((1.0, 1.0), |b| (b.chance, b.double));
     let karma = gem.karma.unwrap_or_default();
-    let sure = rules.chance == GemChance::Always || karma >= KARMA_BAR;
+    let sure = rules.chance == GemChance::Always || fills(karma, own);
     if !sure && dice.unit() >= own * chance {
-        gem.karma = Some((karma + points(own)).min(KARMA_BAR));
+        gem.karma = Some(karma + points(own));
         return gem_upgrade_result::FAILURE;
     }
     gem.karma = gem.karma.map(|_| 0);
@@ -205,6 +206,11 @@ pub(super) fn level(
     } else {
         gem_upgrade_result::SUCCESS
     }
+}
+
+/// Whether a failure at `chance` would fill the bar of a gem of `karma`.
+fn fills(karma: i64, chance: f32) -> bool {
+    karma + points(chance) >= KARMA_BAR
 }
 
 /// `chance` in whole points of the karma bar.
@@ -292,7 +298,7 @@ fn restat(gem: &mut GemData, at: usize, tier: &GemTier) {
 
 #[cfg(test)]
 mod tests {
-    use super::points;
+    use super::{fills, points};
 
     #[test]
     fn karma_is_the_chance_in_points() {
@@ -300,5 +306,12 @@ mod tests {
         // always a multiple of these.
         let chances = [0.2, 0.125, 0.12, 0.115, 0.105, 0.0189, 0.0127, 0.0105];
         assert_eq!(chances.map(points), [20, 13, 12, 12, 11, 2, 1, 1]);
+    }
+
+    #[test]
+    fn a_failure_never_fills_the_bar() {
+        // The highest recorded failure left 120; from 64 at 64 % every recorded try succeeded.
+        assert!(!fills(100, 0.2) && !fills(0, 0.95));
+        assert!(fills(120, 0.12) && fills(64, 0.64) && fills(125, 0.01));
     }
 }

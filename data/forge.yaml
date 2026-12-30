@@ -81,7 +81,7 @@ gem_reroll:
 
 # The Gems tab's level-ups (the game's odds). A try costs its
 # level's materials, dust and amber whether it succeeds or not; a failure adds the level's
-# chance in points to the gem's karma bar (125), and a full bar makes the next try succeed.
+# chance in points to the gem's karma bar (125), and a try whose failure would fill it succeeds.
 gem_levels:
   chance: install          # install: the level's chance (gem_upgradedata), times a booster's; always: every try
 
