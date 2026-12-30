@@ -288,8 +288,8 @@ pub use timed_loot::{
     EGG_TIMER_COMPONENT, HASTENER_COMPONENT, Hastener, Influence, LootTimer, TimerKind, unlockers,
 };
 pub use tiny_quests::{
-    OfferWhen, Offered, Sent, SentBonus, TINY_OFFER_COMPONENT, TINY_QUEST_LIST_PATH,
-    TINY_QUESTS_PATH, TinyOffer, TinyOutcome, TinyQuest, TinyQuests,
+    ALLY_MOST, OfferWhen, Offered, Sent, SentBonus, TINY_OFFER_COMPONENT, TINY_QUEST_LIST_PATH,
+    TINY_QUESTS_PATH, TinyOffer, TinyOutcome, TinyQuest, TinyQuests, ally_from, ally_level,
 };
 pub use titles::{Title, TitleBook, TitleLocation, text_object};
 pub use tower::{FLOOR_SETS_PATH, FloorLevel, FloorSet, FloorSets};

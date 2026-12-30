@@ -1447,4 +1447,29 @@ fn tiny_quests_reckon_a_recorded_start() {
             assert!(!format!("{:?}", own.when).contains("Unknown"), "{own:?}");
         }
     }
+    let items = tables::ItemCatalog::load(install).unwrap();
+    let ally = items.get("collections/pet/quarble_stars").unwrap();
+    assert_eq!(quests.names[&ally.name_key], "Staruable");
+}
+
+/// The experience recorded allies had at the ends of their levels.
+#[test]
+fn recorded_allies_stand_at_their_levels() {
+    use tables::{ally_from, ally_level};
+    let recorded = [
+        (1, [709.0, 2_836.0]),
+        (2, [3_545.0, 8_017.0]),
+        (3, [8_797.0, 15_101.0]),
+        (5, [26_508.0, 36_134.0]),
+        (7, [65_658.0, 65_928.0]),
+        (8, [69_787.0, 69_787.0]),
+        (19, [400_070.0, 433_717.0]),
+        (22, [544_807.0, 577_807.0]),
+        (24, [671_498.0, 675_720.0]),
+        (30, [1_000_000.0, 1_000_000.0]),
+    ];
+    for (level, held) in recorded {
+        assert_eq!(held.map(ally_level), [level; 2]);
+    }
+    assert_eq!((ally_level(0.0), ally_from(1)), (1, 0.0));
 }

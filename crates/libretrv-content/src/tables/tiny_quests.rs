@@ -7,6 +7,7 @@ use serde::Serialize;
 
 use super::catalog::{float, int, strings, text};
 use super::effects::prefab_key;
+use super::language::parse_language_file;
 use crate::binfab::{self, Binfab, Object, Value};
 use crate::{Error, Install};
 
@@ -22,6 +23,11 @@ const OFFERS: &str = "prefabs/gameplay/tinyquest/**";
 
 /// The most places for allies, and for items.
 const PLACES: i64 = 7;
+/// Where the allies' English names are.
+const NAMES: [&str; 2] = [
+    "languages/en/prefabs_collections_pet.binfab",
+    "languages/en/prefabs_item_pet.binfab",
+];
 /// The missing levels past which an ally costs no more.
 const PRICED: i64 = 1000;
 
@@ -385,6 +391,8 @@ pub struct TinyQuests {
     pub offers: BTreeMap<String, TinyOffer>,
     /// A claim's item.
     pub items: BTreeMap<String, String>,
+    /// The allies' English names by their name's key: the server tells what one gained in words.
+    pub names: BTreeMap<String, String>,
     levels: Vec<[i64; 2]>,
     costs: [i64; 2],
     step: f32,
@@ -415,6 +423,26 @@ fn levels_of(rarity: i64) -> i64 {
         27..=31 => 11,
         _ => -1,
     }
+}
+
+/// The highest level an ally reaches.
+pub const ALLY_LEVELS: i64 = 30;
+/// The most experience an ally holds: every one recorded at the last level had just this.
+pub const ALLY_MOST: f64 = 1_000_000.0;
+
+/// The experience an ally of `level` has at least. Neither the client nor its files have it: this
+/// is a fit within what 200 recorded allies of 17 levels leave open, a few hundred points.
+#[must_use]
+pub fn ally_from(level: i64) -> f64 {
+    let done = (level - 1).clamp(0, ALLY_LEVELS - 1) as f64;
+    done * 3_276.0 + done * (done - 1.0) / 2.0 * 2_229.0
+}
+
+/// The level of an ally with `experience`.
+#[must_use]
+pub fn ally_level(experience: f64) -> i64 {
+    let reached = |level: &i64| ally_from(*level) <= experience;
+    (1..=ALLY_LEVELS).rev().find(reached).unwrap_or(1)
 }
 
 /// Windows' `rand`, which gives everybody the same places.
@@ -454,6 +482,15 @@ impl TinyQuests {
                 (offer.pool).retain(|own| out.quests.contains_key(&own.quest));
                 out.offers.insert(prefab_key(entry.path()), offer);
             }
+        }
+        for path in NAMES
+            .into_iter()
+            .filter(|path| install.entry(path).is_some())
+        {
+            let data = install.read(path)?;
+            let entries = parse_language_file(&data).entries.into_iter();
+            let names = entries.filter(|(key, _)| key.ends_with("_name"));
+            (out.names).extend(names.map(|(key, name)| (key.into_owned(), name.into_owned())));
         }
         Ok(out)
     }
