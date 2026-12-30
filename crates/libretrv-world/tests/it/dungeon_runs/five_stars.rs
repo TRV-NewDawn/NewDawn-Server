@@ -2,14 +2,18 @@
 //! one left alone and one come back to. A made-up kit under the ship's name, its console in the
 //! middle, its boss's place and six rooms around it.
 
-use libretrv_world::Act;
+use libretrv_content::tables::{ItemCatalog, ItemDef};
+use libretrv_store::AccountId;
 use libretrv_world::five_star::{FiveStarData, MasterChange, Part, Phase};
 use libretrv_world::kill_quests::{KillQuest, Objective, QuestRole};
+use libretrv_world::{Act, ItemStack, WorldContent};
 
 use super::*;
 
 /// The seconds of a wave.
 const WAVE: u64 = 120;
+/// What opens the boss's chest.
+const KEY: &str = "item/key/giantlands_01";
 
 fn ship() -> Kits {
     let path = PathBuf::from("ship.blueprint");
@@ -72,12 +76,23 @@ fn ship() -> Kits {
     Kits::new(vec![kit], Arc::new(source), &[])
 }
 
+fn keyed() -> Arc<WorldContent> {
+    let key = ItemDef {
+        category: "Items".into(),
+        channel: Some(2.0),
+        ..ItemDef::new(KEY)
+    };
+    let items = ItemCatalog::from_items(vec![key]);
+    Arc::new(Arc::unwrap_or_clone(content()).with_items(items))
+}
+
 /// An Uber 10 world with a five-star dungeon, the players and the clock.
 struct Played {
     t: Harness,
     world: WorldId,
     dungeon: Arc<libretrv_world::dungeons::PlacedDungeon>,
     now: Instant,
+    alice: AccountId,
     /// What session 1 was told since the last look.
     told: Vec<WorldEvent>,
     acts: Vec<(SessionId, Act)>,
@@ -86,7 +101,7 @@ struct Played {
 impl Played {
     /// Alice by the console, Bob in the dungeon's far corner and Carol outside its box.
     fn new() -> Self {
-        let mut t = harness_of(Store::open_in_memory().unwrap(), content(), ship);
+        let mut t = harness_of(Store::open_in_memory().unwrap(), keyed(), ship);
         let uber10 = ZoneLevel::new(13).unwrap();
         let world = t.registry.fixed_tier_world(&mut t.store, uber10).unwrap();
         let row = t.store.worlds().get(world).unwrap().unwrap();
@@ -94,8 +109,8 @@ impl Played {
         let mut mapped = ground.mapped_dungeons().into_iter();
         let found = mapped.find(|(_, dungeon)| dungeon.class == KitClass::FiveStar);
         let (_, dungeon) = found.expect("an Uber 10 world holds a five-star dungeon");
-        for (session, name) in [(1, "Alice"), (2, "Bob"), (3, "Carol")] {
-            let account = t.account(name);
+        let players = ["Alice", "Bob", "Carol"].map(|name| t.account(name));
+        for (session, &account) in (1..).zip(&players) {
             let seed = PlayerSeed::new(account);
             (t.registry
                 .join(&mut t.store, world, SessionId(session), seed))
@@ -106,6 +121,7 @@ impl Played {
             world,
             dungeon,
             now: Instant::now(),
+            alice: players[0],
             told: Vec::new(),
             acts: Vec::new(),
         };
@@ -193,6 +209,25 @@ impl Played {
     /// The open quests of the wave that runs.
     fn asked(&self) -> Vec<KillQuest> {
         self.quests().into_iter().filter(open).collect()
+    }
+
+    /// Alice opens the locked chest at `at` with a key of hers, which it takes.
+    fn opens(&mut self, at: [i32; 3]) {
+        self.put(1, stand(at));
+        let (t, alice) = (&mut self.t, SessionId(1));
+        let given = [ItemStack::new(KEY, 1)];
+        (t.registry
+            .grant_items(&mut t.store, self.alice, &given, &[]))
+        .unwrap();
+        let held = |t: &Harness| {
+            let bag = t.registry.inventory(alice).unwrap();
+            let slot = bag.items().find(|(.., slot)| slot.item.prefab == KEY);
+            slot.map(|(.., slot)| slot.item.id)
+        };
+        let item = held(t).expect("the key in the bag");
+        assert!(t.registry.use_key(alice, item, 1, self.now), "it takes one");
+        self.pass(5);
+        assert_eq!(held(&self.t), None, "the key is spent");
     }
 
     /// Plays the wave that the console starts next to its end.
@@ -301,18 +336,19 @@ fn run_won_and_lost() {
     let lock = lock.expect("the boss leaves a locked chest");
     assert_eq!(
         (lock.keys.clone(), lock.reserved.len()),
-        (vec!["item/key/giantlands_01".into()], 2)
+        (vec![KEY.into()], 2)
     );
+    p.opens(asked[0].at);
     // Wave 3 runs while the chest goes, and is lost.
     assert!(p.uses(p.console_at()));
-    p.pass(30);
+    p.pass(25);
     assert_eq!(p.standing(Part::Vault), 1);
     p.pass(3);
     assert_eq!(p.standing(Part::Vault), 0);
     assert!(p.creatures() > 0 && !p.cleared());
     p.acts.clear();
     p.put(1, stand(p.console_at()));
-    p.pass(WAVE - 33);
+    p.pass(WAVE - 28);
     assert!(matches!(p.run().phase, Phase::Over(..)));
     assert_eq!((p.standing(Part::Console), p.cleared()), (0, true));
     let paid: Vec<_> = p

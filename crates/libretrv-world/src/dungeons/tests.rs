@@ -553,7 +553,9 @@ fn uplands_five_stars_drawn_apart() {
     let (kit, _) = kits.draws().next().unwrap();
     let layout = assemble(kit, 7).expect("a layout");
     let placed = PlacedDungeon::new(Arc::clone(kit), layout, [0, 70, 0]);
-    assert_eq!(placed.master_spot().map(|(at, _)| at), Some([2, 71, 0]));
+    // Twice as far out as the boss's, whichever way the kit is turned.
+    let [x, _, z] = placed.boss_spot().unwrap().0;
+    assert_eq!(placed.master_spot().unwrap().0, [2 * x, 71, 2 * z]);
 }
 
 /// A world.dungeons kit stands in its official land by its exact name (data/kits.yaml
