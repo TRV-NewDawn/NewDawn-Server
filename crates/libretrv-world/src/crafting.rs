@@ -148,6 +148,8 @@ pub struct CraftProgress {
     pub done: u32,
     /// The player's skill in each profession, for a profession recipe.
     pub skills: Option<[u32; PROFESSIONS]>,
+    /// The profession whose skill the items made raised, and its skill now.
+    pub raised: Option<(i64, u32)>,
     /// The history of a recipe with a reset kind, by its kind, when items were made.
     pub histories: BTreeMap<i64, History>,
     /// The profession of each tier the items made took the skill past ([`profession`]); the host
@@ -769,7 +771,7 @@ impl Registry {
         } else {
             Vec::new()
         };
-        let mut tiers = Vec::new();
+        let (mut tiers, mut raised) = (Vec::new(), None);
         if let Some(at) = profession
             && let (Some(skill), Ok(of)) = (crafting.skills.get_mut(at), i64::try_from(at))
         {
@@ -777,6 +779,7 @@ impl Registry {
             *skill = skill.saturating_add(made);
             let passed = content.professions.level(of, *skill) - before;
             tiers = vec![of; passed];
+            raised = (made > 0).then_some((of, *skill));
         }
         let mut histories = BTreeMap::new();
         if let Some(recipe) = recipe.filter(|recipe| recipe.reset != 0 && made > 0) {
@@ -797,6 +800,7 @@ impl Registry {
             count,
             done,
             skills: profession.map(|_| crafting.skills),
+            raised,
             histories,
             tiers,
             all_time,

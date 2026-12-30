@@ -1998,6 +1998,7 @@ fn station_craft_moves_step() {
         count: 1,
         done: 1,
         skills: None,
+        raised: None,
         histories: std::collections::BTreeMap::new(),
         tiers: Vec::new(),
         all_time: None,

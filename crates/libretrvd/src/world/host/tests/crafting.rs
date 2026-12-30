@@ -477,6 +477,12 @@ fn station_left_keeps_skill() {
         assert!(told.contains(&(8, Val::Int(made))), "{told:?}");
         assert!(told.contains(&(13, skills(made))), "{told:?}");
         assert_eq!(told.contains(&(7, Val::Int(-1))), made == 3, "{told:?}");
+        let lines: Vec<_> = (own.iter())
+            .filter_map(|message| wire::WorldLocNotification::from_raw(message).ok())
+            .filter_map(|line| line.unknown_4)
+            .collect();
+        let ring = "$Profession_DisplayName_Ringcrafting";
+        assert_eq!(lines, [[ring.to_owned(), made.to_string()]]);
     }
     let alice = f.host.members[&SessionId(1)].account;
     f.host.leave(&mut f.store, SessionId(1));

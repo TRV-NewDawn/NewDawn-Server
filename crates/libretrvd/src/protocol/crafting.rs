@@ -210,6 +210,21 @@ pub fn crafting_complete() -> RawMessage {
     .to_raw()
 }
 
+/// `$Crafting_ProfessionSkillIncreasedFormat` of the profession `name`, each item made one notice with
+/// the skill after it: the last `made` of them up to `skill`.
+pub fn skill_raised(name: &str, skill: u32, made: u32) -> impl Iterator<Item = RawMessage> {
+    let name = format!("$Profession_DisplayName_{name}");
+    (skill.saturating_sub(made) + 1..=skill).map(move |skill| {
+        wire::WorldLocNotification {
+            key: "$Crafting_ProfessionSkillIncreasedFormat".to_owned(),
+            unknown_3: Some(-65_536),
+            unknown_4: Some(vec![name.clone(), skill.to_string()]),
+            ..wire::WorldLocNotification::default()
+        }
+        .to_raw()
+    })
+}
+
 /// `OnConsumed (i64 own, uint 0)` on the collectable component of `item`, a recipe item or another
 /// collectable in `container` that the player learnt ([`item_rpc_reply`], in the dragon souls'
 /// form, Seen). The client plays its sound and particle on the entity of the first value, none

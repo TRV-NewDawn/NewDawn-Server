@@ -188,6 +188,7 @@ fn skill_and_mastery_move_held_steps() {
         count: 1,
         done: 1,
         skills: Some(skills),
+        raised: None,
         histories: BTreeMap::new(),
         tiers: Vec::new(),
         all_time: None,

@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use libretrv_codec::RawMessage;
 use libretrv_content::binfab;
-use libretrv_content::tables::upgrade_station;
 use libretrv_content::tables::{ItemCatalog, MasteryGrant, RecipeItem, Station, StationBook};
+use libretrv_content::tables::{profession, upgrade_station};
 use libretrv_entity::{ComponentView, UpdateView, Val};
 use libretrv_store::{AccountId, Actor, Store};
 use libretrv_world::inventory::InventoryUpdate;
@@ -432,9 +432,16 @@ pub(super) fn frame(event: &WorldEvent, items: &ItemCatalog) -> Option<Vec<RawMe
             return None;
         }
     };
-    Some(if completed {
-        vec![protocol::crafting_complete(), built]
-    } else {
-        vec![built]
-    })
+    let mut told = Vec::new();
+    if let WorldEvent::Crafted { progress, .. } = event
+        && let Some((of, skill)) = progress.raised
+        && let Some((_, name)) = profession::ALL.iter().find(|(value, _)| *value == of)
+    {
+        told.extend(protocol::skill_raised(name, skill, progress.made));
+    }
+    if completed {
+        told.push(protocol::crafting_complete());
+    }
+    told.push(built);
+    Some(told)
 }
