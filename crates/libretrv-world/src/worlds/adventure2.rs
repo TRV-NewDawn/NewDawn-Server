@@ -1632,6 +1632,51 @@ mod tests {
         );
     }
 
+    /// What the Igneous Islands' world bosses and iguanas drop at level 15, by 12 and 7 recorded
+    /// kills: one red gem box, 3 to 5 Glim, 2 to 4 Delve Key Fragments and 2 to 4 Mana Maximizers
+    /// (one gave 5), and 2 to 10 Crystallized Fire Mana.
+    #[test]
+    fn igneous_kills_pay_as_recorded() {
+        use crate::loot_tags::{LootTags, RollAt};
+        let content = crate::WorldContent::new(
+            crate::BlockCatalog::from_keys([crate::BlockKey::path("placeable/block/zq_stone")])
+                .unwrap(),
+            crate::ClassCatalog::from_classes(&[libretrv_content::tables::ClassInfo {
+                id: "zq".into(),
+                display_key: None,
+                display_name: None,
+                is_variant: false,
+            }])
+            .unwrap(),
+        );
+        let scenario = &WorldKey::of(IGNEOUS).unwrap().file().scenario;
+        let boss = &scenario.npc_tags.as_ref().unwrap().tags;
+        let iguana = ["iguana_mana_fire_trophy".to_owned()];
+        let (mut fire, mut single) = (std::collections::BTreeSet::new(), 0);
+        for seed in 0..500 {
+            let paid = |tags: &[String], item: &str| -> u32 {
+                let mut at = RollAt::new(0, 15);
+                at.world = Some(IGNEOUS);
+                let drawn = LootTags::builtin().roll(tags, at, seed, &content).items;
+                let own = drawn.iter().filter(|stack| stack.prefab == item);
+                own.map(|stack| stack.count).sum()
+            };
+            // `raredrop` holds a rare second one.
+            single += u32::from(paid(boss, "item/lootbox/gems/tier12_red") == 1);
+            for (item, seen) in [
+                ("item/crafting/warpseed", 3..=5),
+                ("item/crafting/delvekey_01_fragment", 0..=4),
+                ("item/unlocker/mysticism/mana_expansion", 2..=4),
+            ] {
+                let count = paid(boss, item);
+                assert!(seen.contains(&count), "{item}: {count}");
+            }
+            fire.insert(paid(&iguana, "item/currency/mysticism/trovian_mana_fire"));
+        }
+        assert!(single > 480, "{single} of 500 with one red gem box");
+        assert_eq!(fire, (2..=10).collect());
+    }
+
     /// The seeds (world f4) of the Igneous Islands' four recorded visits.
     const IGNEOUS_SEEDS: [u32; 4] = [2_940_088_186, 2_052_422_866, 2_786_856_479, 1_375_249_590];
 
