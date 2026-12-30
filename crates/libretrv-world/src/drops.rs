@@ -583,17 +583,17 @@ mod tests {
         let content = WorldContent::new(catalog(), ClassCatalog::from_classes(&[class]).unwrap())
             .with_items(ItemCatalog::from_items(items));
         let knight = Wearer::of_types(&[item_type::WEAPON_MELEE]);
-        let given = |level, source| {
+        let given_in = |biome, count, level, source| {
             let at = PiecesAt {
                 kind: WorldKind::Adventure,
                 level,
                 floor: 0,
-                biome: None,
+                biome,
                 source: Some(source),
             };
             let mut given = std::collections::BTreeMap::new();
             for seed in 0..4_000_u64 {
-                for (piece, raised) in of_chest(&content, at, (&knight, 0.0), 3, seed) {
+                for (piece, raised) in of_chest(&content, at, (&knight, 0.0), count, seed) {
                     let ItemData::Gear(gear) = &piece.data else {
                         panic!("{piece:?} is no gear");
                     };
@@ -604,6 +604,7 @@ mod tests {
             }
             given
         };
+        let given = |level, source| given_in(None, 3, level, source);
         let crystal = |given: &std::collections::BTreeMap<i64, u32>, rarity| {
             given.get(&rarity).copied().unwrap_or_default()
         };
@@ -623,6 +624,19 @@ mod tests {
             uber_8.keys().all(|&rarity| rarity < item_rarity::CRYSTAL1),
             "{uber_8:?}"
         );
+        // A share of a small chest, two pieces, in Geode Topside, beside the seen: 87 Crystal
+        // pieces in 295 shares at 11, 233 in 547 at 15.
+        let land = Some(crate::worlds::Biome::VugWeathered);
+        for (level, seen) in [(11, [0.29, 0.0, 0.0]), (15, [0.38, 0.044, 0.004])] {
+            let small = given_in(land, 2, level, Source::Chest);
+            for (rarity, seen) in (item_rarity::CRYSTAL1..).zip(seen) {
+                let ours = f64::from(crystal(&small, rarity)) / 4_000.0;
+                assert!(
+                    (ours - seen).abs() < 0.03,
+                    "{level}: {rarity} {ours}, seen {seen}"
+                );
+            }
+        }
     }
 
     #[test]

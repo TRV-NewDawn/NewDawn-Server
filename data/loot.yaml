@@ -60,10 +60,14 @@ gear:
       # Shade's (Uber-12) dungeon chests. The rates are guesses. Geode Topside's and the Delves'
       # wait for those worlds.
       - {rarity: Crystal4, chance: 0.2, zones: [14, 15], biomes: [giantlands], src: chosen}
-      # Geode Topside's chests: seen 351 pieces beside some 740 chest shares at 11 to 15, 9 of Crystal 2 and 1 of Crystal 3.
-      - {rarity: Crystal1, chance: 45, zones: [11, 15], biomes: &topside [geode_vug_cerise_sandsea, geode_vug_weathered_wastelands, geode_vug_hollow_dunes, geode_vug_worldboss], from: [chest], src: capture}
-      - {rarity: Crystal2, chance: 2, zones: [12, 15], biomes: *topside, from: [chest], src: capture}
-      - {rarity: Crystal3, chance: 0.5, zones: [15, 15], biomes: *topside, from: [chest], src: capture}
+      # Geode Topside's chests, beside the rows above: a chance for each piece, of which a small chest gives a looter two.
+      # Seen in shares of small chests: 87 pieces in 295 at 11, 32 and 2 of Crystal 2 in 103 at 12, and 207, 24 and 2 of
+      # Crystal 3 in 547 at 15; none in the 30 pieces of the leviathans' chests.
+      - {rarity: Crystal1, chance: 15, zones: [11, 12], biomes: &topside [geode_vug_cerise_sandsea, geode_vug_weathered_wastelands, geode_vug_hollow_dunes], from: [chest], src: capture}
+      - {rarity: Crystal1, chance: 17, zones: [13, 15], biomes: *topside, from: [chest], src: capture}
+      - {rarity: Crystal2, chance: 0.8, zones: [12, 14], biomes: *topside, from: [chest], src: capture}
+      - {rarity: Crystal2, chance: 2, zones: [15, 15], biomes: *topside, from: [chest], src: capture}
+      - {rarity: Crystal3, chance: 0.17, zones: [15, 15], biomes: *topside, from: [chest], src: capture}
       - {rarity: Crystal5, chance: 0.1, zones: [15, 15], from: [chest], src: chosen}
 # The gem box a gem_box roll gives, by zone level, under item/lootbox/gems/. the names ("Uber (4)" tier 2,
 # "Fallow (6)" tier 3 ... "Long Shade (15)" tier 12).

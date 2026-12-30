@@ -168,11 +168,11 @@ worldboss:
   # Maximizers 2 to 3 and E.G.G.
   - {table: LootTable_World_Curselands, items: {item/crafting/warpseed: [1, 2]}}
   - {table: LootTable_World_Curselands, items: {item/unlocker/mysticism/mana_expansion: [2, 3]}}
-  # Geode Topside's: seen Mana Maximizers in twos and threes, half as many as its chests' opal gem boxes.
+  # Geode Topside's, beside its lairchest's, which holds the one opal gem box of each: seen in 77 of levels 11 and 12, with
+  # 213 Mana Maximizers and 282 Glim.
   - {biomes: &topside [geode_vug_cerise_sandsea, geode_vug_weathered_wastelands, geode_vug_hollow_dunes, geode_vug_worldboss],
-     items: {item/unlocker/mysticism/mana_expansion: [2, 3]}}
-  - {biomes: *topside, items: {item/crafting/warpseed: [1, 3]}}
-  - {biomes: *topside, gem_box: [1, 1]}
+     items: {item/unlocker/mysticism/mana_expansion: [2, 4]}, odds: [34, 27, 16]}
+  - {biomes: *topside, chance: 66, items: {item/crafting/warpseed: [1, 1]}}
   - {table: LootTable_World_Curselands, chance: 50, items: {item/dragon/egg/atmos_notrade_fragment: [1, 1]}}
   # The Igneous Islands': 36 Mana Maximizers lay beside 59 world bosses born at 15; the Drowned World's bundle.
   - {table: LootTable_World_Igneous, items: {item/crafting/warpseed: [1, 3]}}
