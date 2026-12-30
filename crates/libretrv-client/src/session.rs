@@ -519,6 +519,22 @@ impl Session {
         self.send_queued().await
     }
 
+    /// Asks for the opens of `count` of the box `item` by the rule `kind`, until a rare one when
+    /// `until_rare`. The real client has no such request ([`choices::OPEN_BOXES`]).
+    pub async fn open_boxes(
+        &mut self,
+        (item, kind): (i64, i64),
+        count: i64,
+        until_rare: bool,
+    ) -> Result<(), ClientError> {
+        if self.failed {
+            return Err(ClientError::Ended);
+        }
+        let asked = choices::open_boxes([item, kind, count, until_rare.into()]);
+        self.machine.queue_open_boxes(asked, Instant::now())?;
+        self.send_queued().await
+    }
+
     /// Asks for the outline of the land out to `blocks`, 0 for no more of it. The real client has no
     /// such request ([`choices::FAR_REQUEST`]).
     pub async fn ask_far_land(&mut self, blocks: i32) -> Result<(), ClientError> {

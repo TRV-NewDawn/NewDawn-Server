@@ -32,6 +32,7 @@ pub mod minigames;
 mod name_style;
 mod new_player;
 pub mod objectives;
+mod open_many;
 mod progression;
 mod quests;
 mod rampages;
@@ -211,6 +212,9 @@ pub use name_style::{
 };
 pub use new_player::LOGIN_REWARDS_COMPONENT;
 pub(crate) use new_player::{LoginDays, login_rewards_body, login_rewards_delta};
+pub use open_many::{
+    OPEN_BOXES, OPEN_MANY_REQUEST, OpenBoxes, boxes_opened, open_boxes, open_many_answer,
+};
 pub(crate) use progression::{
     PROGRESSION_COMPONENT, ProgressionShown, progression_body, progression_delta,
     refresh_progression,

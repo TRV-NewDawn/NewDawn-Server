@@ -10,11 +10,12 @@ use libretrv_store::Store;
 use libretrv_world::baits::KeptBait;
 use libretrv_world::boosts::runs_offline;
 use libretrv_world::lootbox::Karma;
-use libretrv_world::{InventoryError, WorldEvent};
+use libretrv_world::{EntityId, InventoryError, Outgoing, WorldEvent};
 use serde::{Deserialize, Serialize};
 use tracing::{debug, warn};
 
-use super::{SessionId, WorldHost};
+use super::{Delivery, SessionId, WorldHost};
+use crate::protocol::{self, OpenBoxes};
 
 /// The key of `profile_meta`'s `extra` under which trvd keeps a player's lockbox karma: an
 /// object from the box's path to its count ([`Karma`]).
@@ -62,6 +63,15 @@ pub(crate) enum OpenRefusal {
     NotOpened,
 }
 
+/// The tier of a rare ([`libretrv_world::lootbox::Reward::tier`]).
+const RARE: i64 = 2;
+
+/// Whether `events` are a refused open's.
+fn refused(events: &[Outgoing]) -> bool {
+    let refused = |out: &Outgoing| matches!(out.event, WorldEvent::LockboxRefused { .. });
+    events.iter().any(refused)
+}
+
 impl WorldHost {
     /// `session`'s player's open of its lockbox `item` in the container of registry index
     /// `container` with the box's rule of `kind`; a karma that didn't read isn't stored.
@@ -73,40 +83,117 @@ impl WorldHost {
         container: u32,
         kind: i64,
     ) -> Result<(), OpenRefusal> {
+        let before = self.karma_of(session);
+        let (prefab, events) = self.draw_box(session, item, container, kind)?;
+        self.keep_karma(store, session, before.as_ref());
+        if self.box_opened(session, prefab.as_deref(), events) {
+            Ok(())
+        } else {
+            Err(OpenRefusal::NotOpened)
+        }
+    }
+
+    /// What `asked` opens of `session`'s player's boxes, each as [`WorldHost::open_box`] opens one,
+    /// until one is refused or a rare comes when it stops there: how many. The player is told of
+    /// each, then their number ([`protocol::boxes_opened`]).
+    pub(crate) fn open_boxes(
+        &mut self,
+        store: &mut Store,
+        session: SessionId,
+        asked: OpenBoxes,
+    ) -> u32 {
+        let before = self.karma_of(session);
+        let mut opened = 0;
+        while opened < asked.count {
+            let Some(container) = self.usable_container(session, asked.item) else {
+                break;
+            };
+            let drawn = self.draw_box(session, asked.item, container, asked.kind);
+            let Ok((prefab, events)) = drawn else {
+                break;
+            };
+            // Out of keys or room after some: their results stand without a refusal.
+            if opened > 0 && refused(&events) {
+                break;
+            }
+            let rare = events.iter().any(|out| {
+                matches!(&out.event, WorldEvent::LockboxOpened { reward, .. } if reward.tier == RARE)
+            });
+            if !self.box_opened(session, prefab.as_deref(), events) {
+                break;
+            }
+            opened += 1;
+            if rare && asked.until_rare {
+                break;
+            }
+        }
+        self.keep_karma(store, session, before.as_ref());
+        let told = vec![protocol::boxes_opened(asked.item, opened)];
+        self.deliver_frame(session, told, Delivery::Reliable);
+        opened
+    }
+
+    /// The registry index of the container that holds `session`'s player's usable `item`.
+    fn usable_container(&self, session: SessionId, item: i64) -> Option<u32> {
+        let id = EntityId(u64::try_from(item).ok()?);
+        let inventory = self.registry.inventory(session)?;
+        Some(inventory.usable(id)?.0.index())
+    }
+
+    /// The karma `session`'s player has, `None` when it didn't read.
+    fn karma_of(&self, session: SessionId) -> Option<Karma> {
+        self.members.get(&session)?.karma.clone()
+    }
+
+    /// Stores `session`'s player's karma when it is no longer `before`.
+    fn keep_karma(&self, store: &mut Store, session: SessionId, before: Option<&Karma>) {
+        let Some(member) = self.members.get(&session) else {
+            return;
+        };
+        if let Some(karma) = member.karma.as_ref().filter(|karma| Some(*karma) != before)
+            && let Err(error) = self.store_extra(store, member.account, KARMA_KEY, karma)
+        {
+            warn!(%error, "a lockbox's karma was not stored");
+        }
+    }
+
+    /// The box's prefab and what its open gives rise to, its karma counted.
+    fn draw_box(
+        &mut self,
+        session: SessionId,
+        item: i64,
+        container: u32,
+        kind: i64,
+    ) -> Result<(Option<String>, Vec<Outgoing>), OpenRefusal> {
         let prefab = self.usable_prefab(session, item);
         let member = self.members.get_mut(&session);
         let member = member.ok_or(InventoryError::NotInWorld)?;
-        let (account, patron) = (member.account, member.patron.is_some());
+        let patron = member.patron.is_some();
         let mut unread = Karma::new();
         let karma = member.karma.as_mut().unwrap_or(&mut unread);
-        let before = karma.clone();
         let seed = crate::admin::roll_seed();
         let events =
             self.registry
                 .open_box(session, item, container, kind, (karma, patron), seed)?;
-        let changed = *karma != before;
-        let kept = self.members.get(&session);
-        let kept = kept.and_then(|member| member.karma.as_ref());
-        if changed
-            && let Some(karma) = kept
-            && let Err(error) = self.store_extra(store, account, KARMA_KEY, karma)
-        {
-            warn!(%error, "a lockbox's karma was not stored");
-        }
-        let refused = events
-            .iter()
-            .any(|outgoing| matches!(outgoing.event, WorldEvent::LockboxRefused { .. }));
-        self.announce_loot(session, prefab.as_deref(), &events);
+        Ok((prefab, events))
+    }
+
+    /// Tells of the `events` of an open of the box `prefab`; whether it opened.
+    fn box_opened(
+        &mut self,
+        session: SessionId,
+        prefab: Option<&str>,
+        events: Vec<Outgoing>,
+    ) -> bool {
+        let refused = refused(&events);
+        self.announce_loot(session, prefab, &events);
         self.route(events, None);
-        if refused {
-            return Err(OpenRefusal::NotOpened);
-        }
         // An open moves the `interacted` objectives of the box (`golden_thread`); what it took
         // and gave is the bag's report's (`bag`).
-        if let Some(prefab) = prefab {
-            self.item_used(session, &prefab);
+        if let Some(prefab) = prefab.filter(|_| !refused) {
+            self.item_used(session, prefab);
         }
-        Ok(())
+        !refused
     }
 
     /// `session`'s player's use of its gearcraft item, boost, bait, item used by its effects, title
@@ -186,7 +273,7 @@ impl WorldHost {
             self.registry.use_gearcraft_item(session, item, seed, now)
         } else if let Some(effect) = self.registry.boost_of(session, item) {
             let used = self.registry.use_boost(session, item, now);
-            let blocked = |events: &Vec<libretrv_world::Outgoing>| {
+            let blocked = |events: &Vec<Outgoing>| {
                 (events.iter()).any(|out| matches!(out.event, WorldEvent::ConsumableBlocked { .. }))
             };
             used.inspect(|events| {
@@ -275,7 +362,7 @@ impl WorldHost {
         store: &mut Store,
         session: SessionId,
         now: Instant,
-    ) -> Vec<libretrv_world::Outgoing> {
+    ) -> Vec<Outgoing> {
         let Some((account, login)) =
             (self.members.get(&session)).and_then(|member| Some((member.account, member.login?)))
         else {

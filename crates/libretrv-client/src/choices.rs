@@ -632,6 +632,21 @@ pub fn far_request(blocks: i32) -> RawMessage {
     }
 }
 
+/// trvd's own request to open several of a box, on the world connection.
+pub const OPEN_BOXES: u32 = 0x0FA1_FF0C;
+/// Its answer's last message, `{0: item, 1: how many opened}`.
+pub const BOXES_OPENED: u32 = 0x0FA1_FF0D;
+
+/// `OPEN_BOXES {0: item, 1: rule kind, 2: count, 3: 1 until a rare}`.
+#[must_use]
+pub fn open_boxes(asked: [i64; 4]) -> RawMessage {
+    let fields = (0..).zip(asked);
+    RawMessage {
+        type_id: OPEN_BOXES,
+        fields: fields.map(|(at, value)| RawField::int(at, value)).collect(),
+    }
+}
+
 /// `WORLD_READY`, empty, at most once per world connection.
 #[must_use]
 pub fn world_ready() -> RawMessage {

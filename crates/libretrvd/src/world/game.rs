@@ -755,6 +755,13 @@ async fn handle(
                 conn.send(&answer).await?;
             }
         }
+        protocol::OPEN_MANY_REQUEST => {
+            let on = player.shared.feature_on(libretrv_admin::Feature::OpenMany);
+            if let Some(answer) = protocol::open_many_answer(&message).filter(|_| on) {
+                conn.send(&answer).await?;
+            }
+        }
+        protocol::OPEN_BOXES => open_boxes(player, conn, entry, &message).await?,
         wire::WorldRename::TYPE_ID => rename_world(player, conn, entry, &message).await?,
         wire::SlashCommandListRequest::TYPE_ID => conn.send(&crate::slash::list()).await?,
         wire::SlashCommand::TYPE_ID => slash_command(player, conn, &message).await?,
@@ -3474,6 +3481,33 @@ async fn open_event(player: &Player<'_>, entry: &Entry, (item, container, kind):
         world.open_box(store, session, item, container, kind)
     })
     .await;
+}
+
+/// A request to open several of a box ([`protocol::OPEN_BOXES`]), done and answered by the world
+/// host ([`host::WorldHost::open_boxes`]) no sooner than an open of one ([`open_event`]). One that
+/// opens nothing here is answered with none opened.
+async fn open_boxes(
+    player: &Player<'_>,
+    conn: &mut Conn,
+    entry: &Entry,
+    message: &RawMessage,
+) -> Result<(), ConnError> {
+    let on = player.shared.feature_on(libretrv_admin::Feature::OpenMany);
+    let asked = match protocol::open_boxes(message) {
+        Ok(asked) if on && entry.joined => asked,
+        Ok(protocol::OpenBoxes { item, .. }) | Err(item) => {
+            return conn.send(&protocol::boxes_opened(item, 0)).await;
+        }
+    };
+    let session = player.session;
+    tokio::time::sleep(super::EQUIP_ANSWER_DELAY).await;
+    let host = &player.instance.host;
+    let opened = host.call_world(move |store, world| world.open_boxes(store, session, asked));
+    match opened.await {
+        Ok(opened) => info!(account = %player.account, opened, "loot boxes opened at once"),
+        Err(gone) => debug!(%gone, "loot boxes not opened"),
+    }
+    Ok(())
 }
 
 /// A `Consume` ([`consumed_item`]): the world host teaches the player what a recipe item teaches

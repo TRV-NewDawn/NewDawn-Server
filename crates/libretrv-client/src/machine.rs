@@ -587,6 +587,17 @@ impl Machine {
         Ok(())
     }
 
+    /// Queues `message`, a [`choices::OPEN_BOXES`], on the world connection (in game only).
+    pub(crate) fn queue_open_boxes(
+        &mut self,
+        message: RawMessage,
+        now: Instant,
+    ) -> Result<(), ClientError> {
+        self.in_game_entity("boxes are opened in game only")?;
+        self.send(Outgoing::NetEvent, message, now);
+        Ok(())
+    }
+
     /// Queues a request for the far land out to `blocks` (in game only).
     pub(crate) fn queue_far_request(
         &mut self,

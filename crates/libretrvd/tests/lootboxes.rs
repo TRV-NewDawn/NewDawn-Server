@@ -335,6 +335,77 @@ async fn lockbox_open_is_refused() {
     harness.stop().await;
 }
 
+/// Several boxes opened with one request: each is answered as one opened alone, then their number.
+/// None while the feature is off, and no more than the stack holds.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn several_boxes_open_at_once() {
+    use libretrv_client::choices::BOXES_OPENED as OPENED;
+    let stacked = ItemDef {
+        stackable: true,
+        ..chest()
+    };
+    let items = vec![stacked, crafting(ORE, true)];
+    let rows = vec![row(ContainerKind::Adventure, 0, CHEST, 8)];
+    let data = LootboxData::parse(TABLES).unwrap();
+    let (mut harness, tap, mut session, own) = start(items, &data, rows, json!({})).await;
+    let chest = first_in_bag(&tap);
+    let switch = async |on| {
+        let params = json!({"on": on, "features": ["open_many"]});
+        let request = json!({"method": "feature.set", "params": params});
+        let request: libretrv_admin::Request = serde_json::from_value(request).unwrap();
+        harness.admin().await.call(&request).await.unwrap();
+    };
+    // The results since `before`, each before the number that ends them.
+    let results = |before: usize| {
+        let since = tap.messages(Leg::World, Dir::ToClient).split_off(before);
+        let ends = since.iter().filter(|message| message.type_id == OPENED);
+        let ends: Vec<_> = ends
+            .map(|end| [0, 1].map(|at| end.field(at).unwrap().value.as_int().unwrap()))
+            .map(|end| end.map(|value| i64::try_from(value).unwrap()))
+            .collect();
+        let last = since.iter().rposition(|message| message.type_id == OPENED);
+        let results = |messages: &[libretrv_codec::RawMessage]| {
+            let events = messages
+                .iter()
+                .filter(|message| wire::WorldNetEvent::from_raw(message).is_ok())
+                .map(server_event);
+            let finished = NetParam::text("OnUpgradeFinished");
+            events
+                .filter(|(to, _, params)| *to == own && params.get(1) == Some(&finished))
+                .count()
+        };
+        let last = last.unwrap_or(0);
+        (ends, results(&since[..last]), results(&since[last..]))
+    };
+    let sent = || tap.messages(Leg::World, Dir::ToClient).len();
+    let free = (chest, lockbox_rule::FREE);
+
+    switch(false).await;
+    let before = sent();
+    session.open_boxes(free, 3, false).await.unwrap();
+    wait_for_record(&tap, "none opened", |_| results(before).0.len() == 1).await;
+    assert_eq!(results(before), (vec![[chest, 0]], 0, 0));
+
+    switch(true).await;
+    let before = sent();
+    session.open_boxes(free, 3, false).await.unwrap();
+    wait_for_record(&tap, "three opened", |_| results(before).0.len() == 1).await;
+    assert_eq!(results(before), (vec![[chest, 3]], 3, 0));
+
+    let before = sent();
+    session.open_boxes(free, 70, false).await.unwrap();
+    wait_for_record(&tap, "the rest opened", |_| results(before).0.len() == 1).await;
+    assert_eq!(results(before), (vec![[chest, 5]], 5, 0));
+
+    let before = sent();
+    session.open_boxes(free, 1, true).await.unwrap();
+    wait_for_record(&tap, "none left", |_| results(before).0.len() == 1).await;
+    assert_eq!(results(before), (vec![[chest, 0]], 0, 0));
+    drop(session);
+    harness.wait_for_sessions(0).await;
+    harness.stop().await;
+}
+
 /// The Trove of Wonders (the install's 0x1E2: Normal Unlock, Free over every tier, and Karma
 /// Unlock the rare) opens to a row of data/lootboxes.yaml's tables of its tags. From the 20
 /// opens of the Drowned World capture: 4 to 10 Wonder Shards common, 50 Wonder Shards or 5 more

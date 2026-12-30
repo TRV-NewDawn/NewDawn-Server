@@ -239,6 +239,9 @@ features! {
     /// Several of a store product at once.
     BuyMany, "buy_many", "Buying several at once",
         "Players whose game asks for it buy up to 100 of a store product with one click.", [];
+    /// Several loot boxes at once.
+    OpenMany, "open_many", "Opening several boxes at once",
+        "Players whose game asks for it open up to 100 loot boxes with one click. Each box is drawn as if opened alone.", [];
     /// Emotes past the original's.
     CustomEmotes, "custom_emotes", "Custom emotes",
         "Players whose game has them can play the server's own dances, each with the name of who made it. Others see the plain dance.", [];
@@ -336,6 +339,7 @@ impl Feature {
             | Self::TinyQuests
             | Self::BattleBlock
             | Self::BuyMany
+            | Self::OpenMany
             | Self::CustomEmotes
             | Self::FullBags
             | Self::LongDays
