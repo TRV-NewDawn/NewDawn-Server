@@ -97,9 +97,9 @@ mod tests {
         assert_eq!(told.len(), custom_emotes().len());
         let field = |num| told[0].field(num).unwrap();
         assert_eq!(field(0).value.as_int(), Some(1001));
-        assert_eq!(field(1).value.as_bytes().unwrap(), b"caramelldansen");
-        assert_eq!(field(2).value.as_bytes().unwrap(), b"Caramelldansen");
-        assert_eq!(field(3).value.as_bytes().unwrap(), b"Wolf");
+        assert_eq!(field(1).value.as_bytes().unwrap(), &b"caramelldansen"[..]);
+        assert_eq!(field(2).value.as_bytes().unwrap(), &b"Caramelldansen"[..]);
+        assert_eq!(field(3).value.as_bytes().unwrap(), &b"Wolf"[..]);
     }
 
     #[test]
