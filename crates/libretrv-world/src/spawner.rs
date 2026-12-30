@@ -2,6 +2,9 @@
 //! first made for the world, and keeps them while the world is loaded.
 
 mod lay;
+mod shares;
+
+pub(crate) use shares::Shares;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::time::{Duration, Instant};

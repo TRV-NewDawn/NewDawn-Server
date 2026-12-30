@@ -997,6 +997,7 @@ pub struct AdminSpawn {
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorldMobs {
+    /// Besides the open ground's.
     pub max_mobs: usize,
     pub titan_summons: usize,
     pub mob_view_enter: f32,
@@ -3619,7 +3620,7 @@ mod tests {
         let twice = MOBS_YAML.replacen("    6: 5.0", "    8: 5.0", 1);
         let refused = Data::parse(&twice, BIOMES_YAML, TUNING_YAML, TRAPS_YAML).unwrap_err();
         assert!(refused.0.contains("8 comes twice"), "{refused}");
-        let none = TUNING_YAML.replacen("awake_cap: 192", "awake_cap: 0", 1);
+        let none = TUNING_YAML.replacen("awake_cap: 1024", "awake_cap: 0", 1);
         let refused = Data::parse(MOBS_YAML, BIOMES_YAML, &none, TRAPS_YAML).unwrap_err();
         assert_eq!(refused.0, "tuning.yaml: spawner.awake_cap is not above 0");
         // xp: a row of 15 zone levels, a slowdown that would speed experience up.

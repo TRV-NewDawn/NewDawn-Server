@@ -3586,10 +3586,13 @@ impl Instance {
 
 impl Sim {
     /// How many mobs it keeps of a Titan's summons (`summoned`), against tuning.yaml's
-    /// `world.titan_summons`, or of the others, against its `max_mobs`.
+    /// `world.titan_summons`, or of the others, against its `max_mobs`. The open ground's are in
+    /// neither, so that they never take a dungeon's room.
     pub(crate) fn mobs_held(&self, summoned: bool) -> usize {
         let minds = self.ents.brain.values();
-        minds.filter(|mind| mind.summoned == summoned).count()
+        minds
+            .filter(|mind| mind.summoned == summoned && !mind.resident)
+            .count()
     }
 
     /// Creates a mob of `seed` born at `position` on its home block `home`, facing `yaw`, kept but
@@ -4732,9 +4735,8 @@ impl Instance {
     /// residents no living player has been near for long enough go back to sleep. The sleeping
     /// ones a living player came near wake, the nearest first.
     fn tick_spawner(&mut self, now: Instant) -> Vec<Outgoing> {
-        use crate::spawner::State;
+        use crate::spawner::{Shares, State};
         let tuning = self.content.data.tuning().spawner;
-        let max_mobs = self.content.data.tuning().world.max_mobs;
         // A resident whose mob is gone, not put to sleep, was killed (or taken away); the awake
         // residents alone are looked up, every tick.
         let ents = &self.sim.ents;
@@ -4769,7 +4771,6 @@ impl Instance {
         // A resident sleeps by the ground plane, so that a player underground keeps the mobs of the
         // ground above it, and wakes in 3D (births within about 64 blocks of the player).
         let flat = |a: [f32; 3], b: [f32; 3]| (a[0] - b[0]).hypot(a[2] - b[2]);
-        let away = |a: [f32; 3], b: [f32; 3]| flat(a, b).hypot(a[1] - b[1]);
         // The columns a waking player might reach get their residents first, whole.
         let reach = (tuning.wake_radius / COLUMN_EDGE as f32).ceil() as i32 + 1;
         let square = |at: &[f32; 3]| {
@@ -4790,7 +4791,8 @@ impl Instance {
         let fresh = std::mem::take(&mut self.spawner.laid);
         let (seed, level) = (u64::from(ground.world().seed), ground.world().tier.get());
         // Those nobody has been near for long enough go back to sleep.
-        let mut asleep = Vec::new();
+        let (mut asleep, mut left) = (Vec::new(), Vec::new());
+        let mut shares = Shares::new(&near, tuning.wake_radius, tuning.awake_per_player);
         let brains = &self.sim.ents.brain;
         for (mob, (_, _, since)) in &mut self.spawner.awake {
             let Some(at) = brains.get(mob).map(|mind| mind.ai.position(now)) else {
@@ -4798,47 +4800,42 @@ impl Instance {
             };
             if near.iter().any(|p| flat(*p, at) <= tuning.sleep_radius) {
                 *since = None;
-            } else if since.is_none() {
-                *since = Some(now);
-            } else if since
-                .is_some_and(|since| now.saturating_duration_since(since) >= tuning.sleep_after)
-            {
+                shares.count(at);
+                continue;
+            }
+            let since = *since.get_or_insert(now);
+            if now.saturating_duration_since(since) >= tuning.sleep_after {
                 asleep.push((*mob, at));
+            } else {
+                left.push((since, *mob, at));
             }
         }
+        // The sleeping ones a player came near wake by their players' shares
+        // (crate::spawner::shares), up to `awake_cap` in all; a point of the points model births by
+        // its rule (crate::spawner::Spawner::wake).
+        let day = crate::spawner::world_day(self.age_at(now));
+        let columns: BTreeSet<[i32; 2]> = near.iter().flat_map(square).collect();
+        let mut homes = Vec::new();
+        for origin in columns {
+            let column = self.spawner.columns.get(&origin).into_iter().flatten();
+            for (index, (resident, _)) in column.enumerate().filter(|(_, one)| one.1.wakes(day)) {
+                let [x, y, z] = resident.home.map(|v| v as f32);
+                homes.push(((origin, index), [x + 0.5, y, z + 0.5]));
+            }
+        }
+        let waking = shares.turns(&homes);
+        // Where the world has no room for them, those left behind go to sleep at once, the
+        // longest left first.
+        let awake = self.spawner.awake.len() - asleep.len();
+        let short = (awake + waking.len()).saturating_sub(tuning.awake_cap);
+        left.sort_unstable_by_key(|&(since, mob, _)| (since, mob));
+        asleep.extend(left.into_iter().take(short).map(|(_, mob, at)| (mob, at)));
         let mut events = Vec::new();
         for &(mob, position) in &asleep {
             self.spawner.settle(mob, State::Asleep);
             self.sim.remove_mob(mob, now);
             events.extend(self.to_all(&WorldEvent::MobRemoved { mob, position }));
         }
-        // The sleeping ones a player came near wake, the nearest first, up to `awake_per_player`
-        // a living player and `awake_cap` in all; a point of the points model births by its rule
-        // (crate::spawner::Spawner::wake).
-        let day = crate::spawner::world_day(self.age_at(now));
-        let mut waking: BTreeMap<([i32; 2], usize), f32> = BTreeMap::new();
-        for at in &near {
-            let here = column_origin(at[0].floor() as i32, at[2].floor() as i32);
-            for dx in -reach..=reach {
-                for dz in -reach..=reach {
-                    let origin = [here[0] + dx * COLUMN_EDGE, here[1] + dz * COLUMN_EDGE];
-                    let Some(column) = self.spawner.columns.get(&origin) else {
-                        continue;
-                    };
-                    for (index, (resident, state)) in column.iter().enumerate() {
-                        let home = resident.home.map(|v| v as f32);
-                        let distance = away(*at, [home[0] + 0.5, home[1], home[2] + 0.5]);
-                        if state.wakes(day) && distance <= tuning.wake_radius {
-                            let nearest = waking.entry((origin, index)).or_insert(distance);
-                            *nearest = nearest.min(distance);
-                        }
-                    }
-                }
-            }
-        }
-        let mut waking: Vec<_> = waking.into_iter().collect();
-        waking.sort_by(|a, b| a.1.total_cmp(&b.1));
-        let cap = tuning.awake_cap.min(tuning.awake_per_player * near.len());
         let content = Arc::clone(&self.content);
         let layers = content.data.spawn_layers();
         let mut born = Vec::new();
@@ -4852,9 +4849,12 @@ impl Instance {
             ground: &ground,
             bounds: &bounds,
         };
-        for ((origin, index), _) in waking {
-            if self.spawner.awake.len() >= cap || self.sim.mobs_held(false) >= max_mobs {
+        for ((origin, index), home) in waking {
+            if self.spawner.awake.len() >= tuning.awake_cap {
                 break;
+            }
+            if !shares.wants(home) {
+                continue;
             }
             let woken = crate::spawner::Waking {
                 seed,
@@ -4867,6 +4867,7 @@ impl Instance {
                 continue;
             };
             creatures.push(spot.map(|v| v as f32));
+            shares.count(home);
             let Some((resident, _)) = self
                 .spawner
                 .columns
@@ -4914,6 +4915,9 @@ impl Instance {
                 .and_then(|column| column.get_mut(index))
             {
                 slot.1 = State::Awake(view.entity);
+            }
+            if let Some(mind) = self.sim.ents.brain.get_mut(&view.entity) {
+                mind.resident = true;
             }
             self.spawner
                 .awake

@@ -4751,6 +4751,9 @@ pub(crate) struct Mind {
     /// Whether a Titan's zone spawn bore it: it counts against tuning.yaml's
     /// `world.titan_summons`, not its `max_mobs`.
     pub(crate) summoned: bool,
+    /// Whether it lives on the open ground ([`crate::spawner`]): it counts against tuning.yaml's
+    /// `spawner.awake_cap`, not `world.max_mobs`.
+    pub(crate) resident: bool,
     /// Whether a ranked impact in a mob's chain bore it: its 0x140's
     /// [`libretrv_content::tables::RANKED_INLINE_CLASS`] runs at its birth.
     pub(crate) ranked: bool,
@@ -4810,6 +4813,7 @@ impl Mind {
             boss_of: None,
             healed_at: None,
             summoned: false,
+            resident: false,
             ranked: seed.ranked,
             world_health: seed
                 .prefab

@@ -1,7 +1,8 @@
 # The potato's values of data/tuning.yaml (docs/runbooks/potato.md). trvd compiles data/tuning.yaml
 # in, so set these in the tree the potato binary is built from; every key not named here keeps its
 # value. Nothing here changes how the game plays: each key bounds a cache (a dropped entry is made
-# again, the same, when next needed) or sends what the official server sent.
+# again, the same, when next needed) or sends what the official server sent. `awake_cap` alone thins
+# the open ground, once a dozen players stand apart.
 
 dungeons:
   # The cells of its placed dungeons a ground keeps, 8 bytes each (default 8 M, 64 MB).
@@ -24,3 +25,6 @@ ai:
 # whole, so nothing near a player is missing.
 spawner:
   populate_per_tick: 8
+  # The open ground's awake mobs (default 1,024, for 64 players apart). Whoever has the fewest about
+  # them comes first; the dungeons keep room of their own.
+  awake_cap: 192
