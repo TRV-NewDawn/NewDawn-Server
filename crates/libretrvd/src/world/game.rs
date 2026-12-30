@@ -39,10 +39,10 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use libretrv_codec::generated::exe_103_457 as wire;
-use libretrv_codec::{Message, RawMessage};
+use libretrv_codec::{Message, RawField, RawMessage};
 use libretrv_entity::UpdateBuilder;
 use libretrv_store::{AccountId, mask_glyph_id};
-use libretrv_world::{EntityId, SessionId};
+use libretrv_world::{Drawing, EntityId, SessionId};
 use tokio::time::Instant;
 use tokio_util::sync::CancellationToken;
 use tracing::{debug, info, trace};
@@ -4313,11 +4313,22 @@ fn trade_counter(conn: &mut Conn, entry: &mut Entry, event: &wire::WorldNetEvent
     }
 }
 
-/// The hub entry's world data, once per connection; the map-data connection's map data follows
-/// it.
+/// A field of the draw distance's report that the original client doesn't have: OpenTRV says 1 in it
+/// to be sent the land at once ([`Drawing::at_once`]).
+const AT_ONCE: u32 = 1;
+
+fn drawing(report: &wire::WorldChannelJoin2) -> Drawing {
+    let at_once = |field: &RawField| field.num == AT_ONCE && field.value.as_int() == Some(1);
+    Drawing {
+        distance: u32::try_from(report.draw_distance).unwrap_or(0),
+        at_once: report.unknown_fields.iter().any(at_once),
+    }
+}
+
+/// The client says how it draws.
 fn draw_distance(player: &Player<'_>, conn: &mut Conn, message: &RawMessage) {
     let draw = match wire::WorldChannelJoin2::from_raw_with(message, conn.parse_limits()) {
-        Ok(report) => u32::try_from(report.draw_distance).unwrap_or(0),
+        Ok(report) => drawing(&report),
         Err(error) => {
             conn.outcome(wire::WorldChannelJoin2::TYPE_ID, Outcome::Undecodable);
             debug!(%error, "WORLD_CHANNEL_JOIN2 does not decode; ignored");
@@ -4325,7 +4336,7 @@ fn draw_distance(player: &Player<'_>, conn: &mut Conn, message: &RawMessage) {
         }
     };
     if let Some(tally) = conn.tally() {
-        tally.record("draw_distance", u64::from(draw));
+        tally.record("draw_distance", u64::from(draw.distance));
     }
     let (world, entity) = (player.instance.world.id, player.entity);
     _ = player
@@ -4334,6 +4345,8 @@ fn draw_distance(player: &Player<'_>, conn: &mut Conn, message: &RawMessage) {
         .post_world(move |_, host| host.draw_distance(world, entity, draw));
 }
 
+/// The hub entry's world data, once per connection; the map-data connection's map data follows
+/// it.
 async fn send_world_data(
     player: &Player<'_>,
     conn: &mut Conn,
@@ -4393,6 +4406,23 @@ mod tests {
 
     /// The relays waiting in the outbox go as one frame, in order, any other frame as it is, and
     /// what comes next waits out [`WRITE_GAP`]; compressed before and after the player is in game.
+    #[test]
+    fn only_a_client_that_says_so_takes_the_land_at_once() {
+        let report = |unknown_fields| {
+            let sent = wire::WorldChannelJoin2 {
+                draw_distance: 210,
+                unknown_fields,
+            };
+            // As it comes over the wire.
+            let raw = sent.to_raw().encode().unwrap();
+            let raw = RawMessage::parse(raw).unwrap();
+            drawing(&wire::WorldChannelJoin2::from_raw(&raw).unwrap())
+        };
+        assert_eq!(report(Vec::new()), Drawing::from(210));
+        assert_eq!(report(vec![RawField::uint(AT_ONCE, 0)]), Drawing::from(210));
+        assert!(report(vec![RawField::uint(AT_ONCE, 1)]).at_once);
+    }
+
     #[tokio::test]
     async fn waiting_relays_share_a_frame() {
         let (mut conn, mut client, mut codec) = loopback(&no_traffic()).await;

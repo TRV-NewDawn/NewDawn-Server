@@ -247,7 +247,7 @@ pub use registry::{
 };
 pub use requirements::HeldTitles;
 pub use revive::REVIVER;
-pub use stream::StreamSettings;
+pub use stream::{Drawing, StreamSettings};
 pub use terrain::{FlatTerrain, TerrainGenerator};
 pub use worldgen::{GenSettings, Generator, PlazaCut, PlazaSummary, TintField, plaza};
 

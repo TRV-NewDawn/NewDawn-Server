@@ -59,7 +59,9 @@ use crate::progress::Progress;
 use crate::provisional;
 use crate::registry::{MobsSpawned, ToolHits};
 use crate::stats::StatSheet;
-use crate::stream::{ColumnViews, Extent, Heading, MAX_STREAM_RADIUS, StreamSettings, origin_in};
+use crate::stream::{
+    ColumnViews, Drawing, Extent, Heading, MAX_STREAM_RADIUS, StreamSettings, origin_in,
+};
 use crate::terrain::TerrainGenerator;
 use crate::wear::BlockTool;
 
@@ -3267,10 +3269,10 @@ impl Instance {
         sessions
     }
 
-    /// The client of `entity`'s player reported the draw distance `draw`, in blocks
+    /// The client of `entity`'s player said how it draws
     /// ([`crate::Registry::set_draw_distance`]): its view takes it, or its join where it has not
     /// joined yet.
-    pub(crate) fn set_draw_distance(&mut self, entity: EntityId, draw: u32) {
+    pub(crate) fn set_draw_distance(&mut self, entity: EntityId, draw: Drawing) {
         if !self.keeps_views() {
             return;
         }
@@ -3280,9 +3282,9 @@ impl Instance {
         }
     }
 
-    /// The draw distance the client of `session`'s player last reported
+    /// How the client of `session`'s player last said it draws
     /// ([`crate::Registry::draw_distance`]).
-    pub(crate) fn draw_distance(&self, session: SessionId) -> Option<u32> {
+    pub(crate) fn draw_distance(&self, session: SessionId) -> Option<Drawing> {
         self.views.draw(session)
     }
 

@@ -31,6 +31,25 @@ pub const DROP_FLOOR: u32 = 96;
 /// works out which columns it may have dropped.
 pub const FORGET_MARGIN: i32 = 8;
 
+/// How a client says it draws the land.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Drawing {
+    /// Its draw distance, in blocks.
+    pub distance: u32,
+    /// Whether it takes columns from its entry on, as fast as they come. The original client says
+    /// nothing of it, and needs time to load its entry.
+    pub at_once: bool,
+}
+
+impl From<u32> for Drawing {
+    fn from(distance: u32) -> Self {
+        Self {
+            distance,
+            at_once: false,
+        }
+    }
+}
+
 /// The client's drop distance squared for the draw distance `draw`, in blocks squared:
 /// `int(1.15 * max(draw, 96)^2)` (FUN_140526310). A column whose origin lies farther than
 /// this from the origin of the player's column is dropped.
@@ -243,8 +262,8 @@ struct ColumnView {
     settled: Option<Spot>,
     /// Where it stood when the held columns were last forgotten.
     forgot: Option<Spot>,
-    /// The draw distance its client reported, in blocks.
-    draw: Option<u32>,
+    /// How its client said it draws.
+    draw: Option<Drawing>,
     /// The columns it holds that go to it again in the variant in force, after a protection
     /// switch: the farthest first, so the nearest pops first.
     resend: Vec<[i32; 2]>,
@@ -280,7 +299,7 @@ impl ColumnView {
     /// The streaming radius for this player in a world streaming `stream`: at most the default one until its client
     /// tells its draw distance, since it may drop what is farther.
     fn radius(&self, stream: StreamSettings) -> u32 {
-        let draw = self.draw.unwrap_or(STREAM_RADIUS);
+        let draw = self.draw.map_or(STREAM_RADIUS, |draw| draw.distance);
         stream.radius.min(draw.max(DROP_FLOOR))
     }
 
@@ -291,7 +310,7 @@ impl ColumnView {
             return true;
         }
         match self.draw {
-            Some(draw) => spot.farthest(origin) <= drop_limit(draw),
+            Some(draw) => spot.farthest(origin) <= drop_limit(draw.distance),
             None => within_reach(spot.here, origin, self.radius(stream)),
         }
     }
@@ -339,9 +358,8 @@ pub(crate) struct ColumnViews {
     /// The variant each entry went out in (whether open), by the entity id of its player, until
     /// the player joins.
     entries: BTreeMap<EntityId, bool>,
-    /// The draw distance each client reported before its player joined, by the entity id of its
-    /// player.
-    draws: BTreeMap<EntityId, u32>,
+    /// How each client said it draws before its player joined, by the entity id of its player.
+    draws: BTreeMap<EntityId, Drawing>,
 }
 
 impl ColumnViews {
@@ -426,10 +444,9 @@ impl ColumnViews {
         }
     }
 
-    /// The client of the player of `session` reported the draw distance `draw`, in blocks:
-    /// streaming takes it from the next call on. Returns whether the player has a
-    /// view.
-    pub(crate) fn set_draw(&mut self, session: SessionId, draw: u32) -> bool {
+    /// The client of the player of `session` said how it draws: streaming takes it from the next
+    /// call on. Returns whether the player has a view.
+    pub(crate) fn set_draw(&mut self, session: SessionId, draw: Drawing) -> bool {
         let Some(view) = self.views.get_mut(&session) else {
             return false;
         };
@@ -463,14 +480,14 @@ impl ColumnViews {
         }
     }
 
-    /// The draw distance the client of the player of `session` last reported, in blocks.
-    pub(crate) fn draw(&self, session: SessionId) -> Option<u32> {
+    /// How the client of the player of `session` last said it draws.
+    pub(crate) fn draw(&self, session: SessionId) -> Option<Drawing> {
         self.views.get(&session)?.draw
     }
 
-    /// The client of `entity`'s player reported the draw distance `draw` before its join: its
-    /// view takes it ([`ColumnViews::open`]). Past [`MAX_PENDING_ENTRIES`] the oldest goes.
-    pub(crate) fn record_draw(&mut self, entity: EntityId, draw: u32) {
+    /// The client of `entity`'s player said how it draws before its join: its view takes it
+    /// ([`ColumnViews::open`]). Past [`MAX_PENDING_ENTRIES`] the oldest goes.
+    pub(crate) fn record_draw(&mut self, entity: EntityId, draw: Drawing) {
         self.draws.insert(entity, draw);
         while self.draws.len() > MAX_PENDING_ENTRIES {
             self.draws.pop_first();

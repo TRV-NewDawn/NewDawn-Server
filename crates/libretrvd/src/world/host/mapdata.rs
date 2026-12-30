@@ -7,7 +7,7 @@ use std::time::Instant;
 use libretrv_codec::RawMessage;
 use libretrv_content::kiwi::Cell;
 use libretrv_store::{Actor, Store, WorldId, WorldKind};
-use libretrv_world::{BlockPos, EntityId, Outgoing, SessionId, WorldError, WorldEvent};
+use libretrv_world::{BlockPos, Drawing, EntityId, Outgoing, SessionId, WorldError, WorldEvent};
 use tracing::{debug, info, trace, warn};
 
 use super::{Delivery, MAP_OUTBOX_BYTES, MAP_OUTBOX_FRAMES, WorldHost};
@@ -351,14 +351,24 @@ impl WorldHost {
         }
     }
 
-    /// The client of `entity`'s player in `world` reported its draw distance, `draw` blocks
+    /// The client of `entity`'s player in `world` said how it draws
     /// ([`Registry::set_draw_distance`]): a player in the world gets the new ring, or forgets
     /// the columns its client drops, at once.
-    pub(crate) fn draw_distance(&mut self, world: WorldId, entity: EntityId, draw: u32) {
+    pub(crate) fn draw_distance(
+        &mut self,
+        world: WorldId,
+        entity: EntityId,
+        draw: impl Into<Drawing>,
+    ) {
         self.registry.set_draw_distance(world, entity, draw);
         if let Some(&session) = self.by_entity.get(&entity) {
             self.send_streamed(session);
         }
+    }
+
+    /// How map streaming paces the player of `session` ([`columns::StreamPacing::at_draw`]).
+    fn pacing_of(&self, session: SessionId) -> columns::StreamPacing {
+        (self.stream_pacing).at_draw(self.registry.draw_distance(session))
     }
 
     /// Whether map streaming may send the player of `session` columns at `now`, by its pacing
@@ -366,7 +376,7 @@ impl WorldHost {
     /// its map-data outbox has room ([`WorldHost::map_budget`]); `None` for no member.
     fn stream_turn(&self, session: SessionId, now: Instant) -> Option<Turn> {
         let member = self.members.get(&session)?;
-        let pacing = (self.stream_pacing).at_draw(self.registry.draw_distance(session));
+        let pacing = self.pacing_of(session);
         let held = now.saturating_duration_since(member.joined) < pacing.hold;
         let early = member
             .streamed_at
@@ -399,8 +409,9 @@ impl WorldHost {
         let events = self.registry.columns_due(session, budget);
         if let Some((columns, _)) = columns_in(&events) {
             trace!(session = %session, columns, "map columns streamed");
+            let pacing = self.pacing_of(session);
             if let Some(member) = self.members.get_mut(&session) {
-                member.streamed_at = Some(now);
+                member.streamed_at = Some(pacing.counts_from(member.streamed_at, now));
                 member.streamed += columns as u64;
             }
         }

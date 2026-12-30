@@ -46,6 +46,7 @@ use crate::pockets::Space;
 use crate::progress::{Progress, Track};
 use crate::provisional;
 use crate::stats::{POWER_RANK, Restat, STAT_COUNT};
+use crate::stream::Drawing;
 use crate::terrain::FlatTerrain;
 use crate::tower::Portal;
 use crate::voxels;
@@ -4208,18 +4209,23 @@ impl Registry {
             .unwrap_or_default()
     }
 
-    /// The client of `entity`'s player in `world` reported its draw distance, `draw` blocks
-    /// (`0x0E7F02AC` f0): map streaming sends it columns within that distance and forgets a
+    /// The client of `entity`'s player in `world` said how it draws, by its distance in blocks
+    /// (`0x0E7F02AC` f0) and maybe more ([`Drawing`]): map streaming sends it columns within that distance and forgets a
     /// column only once the client may have dropped it ([`crate::stream`]).
-    pub fn set_draw_distance(&mut self, world: WorldId, entity: EntityId, draw: u32) {
+    pub fn set_draw_distance(
+        &mut self,
+        world: WorldId,
+        entity: EntityId,
+        draw: impl Into<Drawing>,
+    ) {
         if let Some(instance) = self.instances.get_mut(&world) {
-            instance.set_draw_distance(entity, draw);
+            instance.set_draw_distance(entity, draw.into());
         }
     }
 
-    /// The draw distance the client of the player of `session` last reported, in blocks
+    /// How the client of the player of `session` last said it draws
     /// ([`Registry::set_draw_distance`]); `None` before it did, and for no player.
-    pub fn draw_distance(&self, session: SessionId) -> Option<u32> {
+    pub fn draw_distance(&self, session: SessionId) -> Option<Drawing> {
         let (_, instance) = self.located(session).ok()?;
         instance.draw_distance(session)
     }

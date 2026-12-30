@@ -1,5 +1,7 @@
 //! Map data streaming: the hub columns, their batches and the map outbox.
 
+use libretrv_world::Drawing;
+
 use super::*;
 
 #[test]
@@ -161,6 +163,34 @@ fn full_draw_distance_streams_faster() {
     f.step(2, [0.0, 0.0, 0.0]);
     assert_eq!(streamed(drain_frames(&mut full)).len(), pacing.batch);
     assert!(streamed(drain_frames(&mut default)).is_empty());
+}
+
+/// Who can take the land at once gets it from the entry on; the original client is left its time to
+/// load, whatever its slider says.
+#[test]
+fn land_comes_at_once_to_a_client_that_asks() {
+    let mut f = Fixture::streaming(MapStreamSettings::default());
+    f.host.set_stream_pacing(StreamPacing::SERVED);
+    let (alice, bob) = (f.account("Alice"), f.account("Bob"));
+    f.join(1, alice, 41);
+    f.join(2, bob, 42);
+    let mut asks = f.maps.remove(&1).unwrap();
+    let mut original = f.maps.remove(&2).unwrap();
+    let hub = f.hub;
+    let at_once = Drawing {
+        distance: 192,
+        at_once: true,
+    };
+    f.host.draw_distance(hub, EntityId(41), at_once);
+    (f.host).draw_distance(hub, EntityId(42), columns::FULL_DRAW_DISTANCE);
+    let batch = StreamPacing::AT_ONCE.batch;
+    assert_eq!(streamed(drain_frames(&mut asks)).len(), batch);
+    assert!(streamed(drain_frames(&mut original)).is_empty());
+    std::thread::sleep(StreamPacing::AT_ONCE.period);
+    f.step(1, [0.0, 0.0, 0.0]);
+    f.step(2, [0.0, 0.0, 0.0]);
+    assert_eq!(streamed(drain_frames(&mut asks)).len(), batch);
+    assert!(streamed(drain_frames(&mut original)).is_empty());
 }
 
 #[test]

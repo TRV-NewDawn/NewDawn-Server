@@ -16,8 +16,8 @@ use libretrv_world::adventure::decorations::Decorations;
 use libretrv_world::hub_ground::HubGround;
 use libretrv_world::hub_plaza::PlazaStamp;
 use libretrv_world::{
-    BlockCatalog, COLUMN_EDGE, ColumnData, ColumnOverride, ColumnSet, ColumnTerrain, EncodedColumn,
-    GenSettings, PlazaSummary, WorldError, column_origin, provisional,
+    BlockCatalog, COLUMN_EDGE, ColumnData, ColumnOverride, ColumnSet, ColumnTerrain, Drawing,
+    EncodedColumn, GenSettings, PlazaSummary, WorldError, column_origin, provisional,
 };
 pub use libretrv_world::{HARD_PLAZA_KIND, OPEN_PLAZA_KIND, PROTECTED_CELL_BIT, open_cell};
 use serde::Deserialize;
@@ -86,6 +86,15 @@ impl StreamPacing {
         batch: 33,
     };
 
+    /// To a client that takes columns at once ([`Drawing::at_once`]): from its entry on, about 180 a
+    /// second, three times the pace of [`StreamPacing::SERVED`], in small batches for its frames
+    /// to stay even.
+    pub const AT_ONCE: Self = Self {
+        hold: std::time::Duration::ZERO,
+        period: std::time::Duration::from_millis(50),
+        batch: 9,
+    };
+
     /// At once and with every movement tick, [`COLUMNS_PER_FRAME`] a tick: trvd's own tests.
     pub const IMMEDIATE: Self = Self {
         hold: std::time::Duration::ZERO,
@@ -93,23 +102,42 @@ impl StreamPacing {
         batch: COLUMNS_PER_FRAME,
     };
 
-    /// The pacing of a player whose client reported the draw distance `draw`: at
-    /// [`FULL_DRAW_DISTANCE`] the batches come [`FULL_DRAW_SPEED`] times as often, no larger and
-    /// after the same hold. Past it, no later and no less often than [`PAST_FULL`].
+    /// The pacing of a player whose client said it draws like `draw`: at [`FULL_DRAW_DISTANCE`]
+    /// the batches come [`FULL_DRAW_SPEED`] times as often, no larger and after the same hold.
+    /// Past it, no later and no less often than [`PAST_FULL`]. To one that takes them at once up
+    /// to there by [`StreamPacing::AT_ONCE`], unless this is quicker.
     #[must_use]
-    pub fn at_draw(self, draw: Option<u32>) -> Self {
-        if draw.is_some_and(|draw| draw > FULL_DRAW_DISTANCE) {
+    pub fn at_draw(self, draw: Option<Drawing>) -> Self {
+        if draw.is_some_and(|draw| draw.distance > FULL_DRAW_DISTANCE) {
             return Self {
                 hold: self.hold.min(PAST_FULL.hold),
                 period: self.period.min(PAST_FULL.period),
                 batch: self.batch.max(PAST_FULL.batch),
             };
         }
-        let full = draw == Some(FULL_DRAW_DISTANCE);
+        if self == Self::SERVED && draw.is_some_and(|draw| draw.at_once) {
+            return Self::AT_ONCE;
+        }
+        let full = draw.is_some_and(|draw| draw.distance == FULL_DRAW_DISTANCE);
         Self {
             period: self.period / if full { FULL_DRAW_SPEED } else { 1 },
             ..self
         }
+    }
+}
+
+impl StreamPacing {
+    /// From when the period of a batch counts that goes `now`, after one that counts from `last`.
+    /// By [`StreamPacing::AT_ONCE`] a batch that the world's tick lets go late doesn't put off those
+    /// after it, or a third of the pace would be lost; the others keep their distance.
+    #[must_use]
+    pub fn counts_from(
+        self,
+        last: Option<std::time::Instant>,
+        now: std::time::Instant,
+    ) -> std::time::Instant {
+        let next = (last.filter(|_| self == Self::AT_ONCE)).map(|last| last + self.period);
+        next.filter(|&next| now < next + self.period).unwrap_or(now)
     }
 }
 
@@ -1692,6 +1720,26 @@ pub(crate) mod tests {
             entry_column(48, 64, &synthetic_column(40, 0)),
             entry_column(64, 64, &synthetic_column(40, 6)),
         ]
+    }
+
+    #[test]
+    fn a_late_batch_puts_off_no_other_to_who_takes_them_at_once() {
+        use std::time::{Duration, Instant};
+        let sent = |pacing: StreamPacing| {
+            let (start, mut last, mut batches) = (Instant::now(), None, 0);
+            // The world's ticks come every 27 ms.
+            for tick in 0..100 {
+                let now = start + Duration::from_millis(27) * tick;
+                if last.is_none_or(|last| now >= last + pacing.period) {
+                    last = Some(pacing.counts_from(last, now));
+                    batches += 1;
+                }
+            }
+            batches
+        };
+        assert!((52..=54).contains(&sent(StreamPacing::AT_ONCE)));
+        // One in each 20 ticks of 540 ms.
+        assert_eq!(sent(StreamPacing::SERVED), 5);
     }
 
     #[test]
