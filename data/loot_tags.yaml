@@ -213,6 +213,15 @@ phoenixmote: [{chance: 10, items: {item/crafting/solarion_phoenixmote: [1, 1]}}]
 phoenixmote_boss:
   - {chance: 1.7, items: {item/dragon/egg/dragon_stainedglass_fragment_notrade: [1, 1]}}
   - {chance: 0.03, items: {item/mount/ufo_sunderer: [1, 1]}}
+# Theirs too: one trophy in those 3,421 shares, so the rate and which of the four falls are guesses. The lobster has none.
+giantlandstrophy_boss:
+  - chance: 0.1
+    one: true
+    items:
+      placeable/deco/giantlands/deco_trophy_giantlands_luna_stars: [1, 1]
+      placeable/deco/giantlands/deco_trophy_giantlands_dream_monster_ultra: [1, 1]
+      placeable/deco/giantlands/deco_trophy_giantlands_dream_monster_ultrafrost: [1, 1]
+      placeable/deco/giantlands/deco_trophy_giantlands_dream_monster_ultrafire: [1, 1]
 empowered_ashen_loot_tag: [{items: {item/dragon/egg/dragonserpent_ashen_fragment_notrade: [1, 1]}}]
 empowered_irradiant_loot_tag: [{items: {item/dragon/egg/dragon_sunseeker_fragment_notrade: [1, 1]}}]
 giantlandstrophy_empowered_hellbugashen: [{chance: 5, items: {placeable/deco/giantlands/deco_trophy_giantlands_emp_hellbug_ashen: [1, 1]}}]
@@ -469,6 +478,7 @@ giantlandstrophy_caterpillarashen: [{chance: 0.3, items: {placeable/deco/giantla
 giantlandstrophy_clamashen: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_clam_ashen: [1, 1]}}]
 giantlandstrophy_crabashen: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_crab_ashen: [1, 1]}}]
 giantlandstrophy_empowered_caterpillarashen: [{chance: 5, items: {placeable/deco/giantlands/deco_trophy_giantlands_emp_caterpillar_ashen: [1, 1]}}]
+giantlandstrophy_foxspiritradiantfish: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_foxspirit_radiantfish: [1, 1]}}]
 giantlandstrophy_giantradiantadmiral: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_giant_radiant_admiral: [1, 1]}}]
 giantlandstrophy_golemradiant: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_golem_radiant: [1, 1]}}]
 giantlandstrophy_hellbugashen: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_hellbug_ashen: [1, 1]}}]

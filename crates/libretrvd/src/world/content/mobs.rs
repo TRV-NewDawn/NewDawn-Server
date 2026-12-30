@@ -2154,6 +2154,14 @@ mod tests {
                 "npc/rampage/luna_cassandra",
                 "npc/rampage/pinatagod_trojan",
             ])
+            // As have the five-star dungeons'.
+            .chain([
+                "npc/giantlands/lobster_giantlands",
+                "npc/giantlands/luna_stars",
+                "npc/giantlands/dream_monster_ultra",
+                "npc/giantlands/dream_monster_ultrafrost",
+                "npc/giantlands/dream_monster_ultrafire",
+            ])
             .collect();
         // The seven prefabs hold 16 empty slots {f0 a null pointer, f1 an int}, 47 floats, a name
         // and an attack list, and no state machine. Counts only.
