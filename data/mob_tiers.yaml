@@ -31,10 +31,12 @@ levels:
   - {level: 15, health: 100000000, outgoing: 22000, stability: 500, physical: 12, dark: 19000, source: "seen in some 60,000 births; the Geode surface's hit at 35,000, and below 15 its health is another too"}
 
 # A role's factors (libretrv_world::mobs::MobRole): what it adds to its prefab's health factor and what it multiplies its
-# stat 12 by.
+# stat 12 by. `health` is a factor on the sum. A prefab's `buffs` are an effect's it holds, by the zone level it holds at.
 roles:
   normal: {health_add: 0, damage: 1, source: "seen: an ordinary mob, 4,016 births at 4 to 13 and every one at 0 to 3 (aw), about 170 at 0, 3, 5 and 12 (goldens)"}
   wave: {health_add: 0, damage: 0.5, source: "seen: a lair or assault wave's mob, 25 births at 0, 3, 5 and 12 (goldens), 7 at 4 to 13 (aw)"}
+  wave_boss: {health_add: 2.0, damage: 0.6, dark: 1.06, source: "seen: Geode Topside's leviathans, 5 births at 13 to 15"}
+  swarm: {health: 0.25, health_add: 0, damage: 0.6, dark: 1.02, source: "seen: a swarm's mob, 1,865 births in Geode Topside at 11, 12 and 15"}
   mini_boss: {health_add: 1.8, damage: 0.85, dark: 1.07, source: "seen: a lair mini boss or a quest elite, 3 births at 0, 5 and 12 (goldens), 121 at 4 to 13 (aw); the robot cannon's 2.55 = 0.75 + 1.8"}
   boss: {health_add: 2.8, damage: 1.1, dark: 1.07, source: "seen: a lair's boss, 10 births at 0, 5 and 12 (goldens), 107 at 4 to 13 (aw)"}
   dungeon_boss: {health_add: 4.8, damage: 1.2, dark: 1.08, source: "seen: a large dungeon's boss, 2 births at 12 (goldens), 25 at 4 to 13 (aw)"}
@@ -86,6 +88,7 @@ prefabs:
   - {prefab: "npc/outpost/*", untiered: true, source: "seen: born at the Novice values at every level"}
   - {prefab: "npc/noncombat/*", untiered: true, source: "seen: born at the Novice values at every level"}
   - {prefab: "npc/*merchant*", untiered: true, source: "seen: the merchants, born at the Novice values at every level"}
+  - {prefab: "npc/worldboss/*", buffs: {11: {health: 166.66667, damage: 60, dark: 6000}, 12: {health: 41.666668, dark: 6000}, 13: {health: 33.333332, dark: 6000}, 14: {health: 20, dark: 3000}}, source: "client: the leviathans' generic_healthbuff_11 to _14, a zone level's each, none at 15; seen in the health of 5 births at 13 to 15"}
   - {prefab: "npc/pentapod_shadowcaster", health: 1, source: "seen: Geode Topside's, a shooterBasic at 1, 500 births"}
   - {prefab: "npc/moray_*", health: 1, source: "seen: moray_mana_water, a shooterBasic at 1 (DW)"}
   - {host: shooterBasic, health: 0.75, source: "seen in 40 births of shooters and cannons at 0.75 at 0, 5 and 12 (goldens), about 150 at 4 to 13 (aw); the wiki: ranged about 0.75"}

@@ -1310,6 +1310,11 @@ pub enum MobRole {
     /// A lair's or assault's wave mob (tags `assaultquest quest`, or `quest minion`), a Shadow
     /// Tower room's wave.
     Wave,
+    /// A swarm's mob (tags `quest swarmer`; [`crate::world_quests::Swarm`]).
+    Swarm,
+    /// An assault's boss, which takes no modifications (tags `assaultquest quest boss`: Geode
+    /// Topside's leviathans).
+    WaveBoss,
     /// A lair's mini boss (`affixes killquest quest`), a dungeon's elite, a Shadow Tower room's
     /// mini boss and its Dream Monster.
     MiniBoss,
@@ -1349,6 +1354,8 @@ impl MobRole {
         match self {
             Self::Normal => &roles.normal,
             Self::Wave => &roles.wave,
+            Self::Swarm => &roles.swarm,
+            Self::WaveBoss => &roles.wave_boss,
             Self::MiniBoss => &roles.mini_boss,
             Self::Boss => &roles.boss,
             Self::DungeonBoss => &roles.dungeon_boss,
@@ -1416,16 +1423,19 @@ impl TierStats {
             Some(own) if own.alone => (0.0, 1.0),
             _ => (role.health_add, role.damage),
         };
+        let whole = own.map_or(role.health, |own| if own.alone { 1.0 } else { role.health });
+        let buff = own.and_then(|own| own.buffs.get(&level).copied());
+        let buff = buff.unwrap_or(crate::data::LevelBuff::NONE);
         let mut values = [0.0; crate::stats::STAT_COUNT];
         values[crate::combat::INCOMING_DAMAGE] = 1.0;
-        values[crate::combat::OUTGOING_DAMAGE] = row.outgoing * damage * by_role;
+        values[crate::combat::OUTGOING_DAMAGE] = row.outgoing * damage * by_role * buff.damage;
         values[crate::combat::PHYSICAL_DAMAGE] = row.physical;
         values[crate::combat::SPELL_DAMAGE] = row.physical;
         values[crate::combat::STABILITY] = row.stability;
-        values[crate::combat::DARK] = row.dark * role.dark;
+        values[crate::combat::DARK] = row.dark * role.dark + buff.dark;
         Self {
             level,
-            max_health: row.health * (health + health_add),
+            max_health: row.health * (health + health_add) * whole * buff.health,
             stats: CombatStats::from_values(values),
         }
     }
@@ -1736,18 +1746,19 @@ impl MobSeed {
         self.max_health *= row.health / was.health;
         self.health = (self.health).map(|health| health * row.health / was.health);
         let dealt = self.stats.stat(OUTGOING_DAMAGE) * row.outgoing / was.outgoing;
+        let dark = self.stats.stat(DARK) + (row.dark - was.dark) * dark;
         let stats = [
             (crate::stats::MAX_HEALTH, self.max_health as f32),
             (OUTGOING_DAMAGE, dealt),
             (STABILITY, row.stability),
             (PHYSICAL_DAMAGE, row.physical),
             (SPELL_DAMAGE, row.physical),
-            (DARK, row.dark * dark),
+            (DARK, dark),
         ];
         for (stat, value) in stats {
             self.stats = self.stats.with_stat(stat, value);
         }
-        if row.dark > 0.0 {
+        if dark > 0.0 {
             self.told.insert(DARK);
         }
         self

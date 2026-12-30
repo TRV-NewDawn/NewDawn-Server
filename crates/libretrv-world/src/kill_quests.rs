@@ -647,7 +647,7 @@ impl Instance {
         let content = std::sync::Arc::clone(self.content());
         let kind = content.data.by_prefab(&swarm.prefab());
         let seed = kind.map(|kind| {
-            let mut seed = content.mob_seed(kind, level, MobRole::Wave);
+            let mut seed = content.mob_seed(kind, level, MobRole::Swarm);
             for tag in &totem.skulls.tags {
                 if !seed.tags.contains(tag) {
                     seed.tags.push(tag.clone());

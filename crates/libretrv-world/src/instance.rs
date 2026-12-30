@@ -4328,9 +4328,19 @@ impl Instance {
         }
         if let Some((kind, at)) = boss_kind.filter(|_| !cleared) {
             let role = MobRole::boss_of(dungeon.class);
-            let seed = self.content.mob_seed(kind, level, role);
             let large = role == MobRole::DungeonBoss;
-            let seed = layers.boss_affixed(seed, level);
+            // Its kill row may name another strength than its dungeon's. An assault's boss takes no
+            // modifications.
+            let row = quests.kill(large, &content.data.mob(kind).prefab);
+            let strength = row.and_then(|row| row.strength).unwrap_or(role);
+            let mut seed = self.content.mob_seed(kind, level, strength);
+            seed.boss = role.is_boss();
+            let affixed = if strength == MobRole::WaveBoss {
+                0
+            } else {
+                level
+            };
+            let seed = layers.boss_affixed(seed, affixed);
             wanted.push((seed, at, Spot::Boss));
             add(kind, at, large);
         }

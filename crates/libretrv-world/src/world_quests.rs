@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
+use crate::mobs::MobRole;
 use crate::worlds::Biome;
 
 const WORLD_QUESTS_YAML: &str = include_str!("../../../data/world_quests.yaml");
@@ -96,6 +97,9 @@ pub struct Kill {
     /// The levels of the worlds whose dungeons draw it, every one's where it lists none.
     #[serde(default)]
     pub levels: Vec<u8>,
+    /// The role its boss's strength is, where it is not its dungeon's ([`MobRole::boss_of`]).
+    #[serde(default)]
+    pub strength: Option<MobRole>,
 }
 
 impl Kill {

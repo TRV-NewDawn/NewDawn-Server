@@ -458,6 +458,8 @@ fn swarm_caps_live_then_boss() {
         let views = born_in(&told);
         assert!(views.len() <= 10, "{} in a call", views.len());
         for view in &views {
+            // A quarter of an ordinary mob's 13,000,000.
+            assert_eq!(view.max_health, 3_250_000.0);
             assert!(
                 view.tags.iter().any(|tag| tag == SWARM_TAG),
                 "{:?}",

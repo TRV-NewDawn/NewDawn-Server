@@ -189,6 +189,9 @@ pub enum ChestRole {
     /// A delve tier's end, at its boss's death (`delves::records`): no chest, but a quest's
     /// rewards.
     DelveTier,
+    /// A PvP match's end for a player who did something in it, won and lost: no chest either.
+    MatchWon,
+    MatchLost,
     /// The end of a five-star dungeon's run ([`crate::five_star`]), whose quests left their own:
     /// a quest's rewards.
     FiveStar,

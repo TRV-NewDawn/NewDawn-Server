@@ -74,7 +74,8 @@ same_as: {peaceful: highlands, sea: pirate}   # the Peaceful Hills' dungeons are
 # lair's boss or a large dungeon's room boss (`chest_quest_standard_small`, `offer_standard`),
 # `large` a large dungeon's boss (`chest_quest_standard_large`, `offer_3star`), `any` either. Its
 # name, 0xC0 f21, and the adds its boss is born with, 0xC2 s0 f2, their prefabs under npc/ and how
-# many of each. `chest` a chest of its own, 0xC0 f14.
+# many of each. `chest` a chest of its own, 0xC0 f14. `strength` the role (mob_tiers.yaml) its boss is as strong as, where
+# it is not its dungeon's.
 kills:
   - {role: small, boss: biped_mushroom_boss, quest: quest_kill_biped_mushroom, adds: {biped_mushroom: 2}}   # Seen DW
   - {role: small, boss: biped_mushroom_cave_boss, quest: quest_kill_biped_mushroom_cave, adds: {spider_brown: 2}}   # Seen DW
@@ -106,18 +107,19 @@ kills:
   - {role: small, boss: dragon_red, quest: quest_kill_dragon_red, adds: {bat_dragonwhelp: 2}}   # Seen 65
   - {role: large, boss: wraith_emberdrake_boss, quest: quest_kill_wraith_emberdrake_dungeon, adds: {bee_magmito: 2}}   # Seen 28
   - {role: large, boss: dragon_red_boss, quest: quest_kill_dragon_red_dungeon, adds: {wraith_emberdrake: 2}}   # Seen 9
-  # Geode Topside's, seen December 2026: 89 and 89 lairs, 4 and 3 large dungeons.
-  - {role: small, boss: moray_shadowmage, quest: quest_kill_moraymage, adds: {biped_crabwarrior: 2}}
-  - {role: small, boss: pentapod_shadowcaster, quest: quest_kill_pentapod, adds: {biped_crabwarrior: 2}}
+  # Geode Topside's, seen December 2026: 89 and 89 lairs, 4 and 3 large dungeons. A lair's boss is as strong as a room's: 2.8
+  # times its level's health and 0.85 of its damage in all of 427 births, but for what its modifications add.
+  - {role: small, boss: moray_shadowmage, quest: quest_kill_moraymage, adds: {biped_crabwarrior: 2}, strength: mini_boss}
+  - {role: small, boss: pentapod_shadowcaster, quest: quest_kill_pentapod, adds: {biped_crabwarrior: 2}, strength: mini_boss}
   - {role: large, boss: moray_shadowmage, quest: quest_kill_moraymage_dungeon, adds: {foxspirit_shadowfish: 2}}
   - {role: large, boss: pentapod_shadowcaster, quest: quest_kill_pentapod_dungeon, adds: {foxspirit_shadowfish: 2}}
   # The leviathans of its vale. Seen: the lobster alone at 11, the jellyfish alone at 13, one of the three at 14 and 15, by
   # their signs, chests and births (15 vales). Inferred: the manta alone at 12.
-  - {role: large, boss: worldboss/lobster, quest: geode_worldboss_lobster, levels: [11, 14, 15],
+  - {role: large, boss: worldboss/lobster, quest: geode_worldboss_lobster, strength: wave_boss, levels: [11, 14, 15],
      chest: gameplay/chest_quest_worldboss_all, chest_at: {11: gameplay/chest_quest_worldboss_lobster}}
-  - {role: large, boss: worldboss/manta, quest: geode_worldboss_manta, levels: [12, 14, 15],
+  - {role: large, boss: worldboss/manta, quest: geode_worldboss_manta, strength: wave_boss, levels: [12, 14, 15],
      chest: gameplay/chest_quest_worldboss_all, chest_at: {12: gameplay/chest_quest_worldboss_manta}}
-  - {role: large, boss: worldboss/jellyfish, quest: geode_worldboss_jellyfish, levels: [13, 14, 15],
+  - {role: large, boss: worldboss/jellyfish, quest: geode_worldboss_jellyfish, strength: wave_boss, levels: [13, 14, 15],
      chest: gameplay/chest_quest_worldboss_all, chest_at: {13: gameplay/chest_quest_worldboss_jellyfish}}
   # The captures' names (0xC0 f21 beside 0xC2 f0, 20 quests); their roles and adds unknown.
   - {role: any, boss: beetle_jade_boss, quest: quest_kill_beetles_jade}   # Seen in the captures

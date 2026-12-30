@@ -17,6 +17,9 @@ fn role_and_prefab_scale_mob() {
     // A wave's mob hits at half an ordinary one's stat 12, at its health.
     let wave = TierStats::of(data, 5, MobRole::Wave, None);
     assert_eq!((wave.max_health, out(&wave)), (20_000.0, 32.5 * 0.5));
+    // A swarm's has a quarter of its health and hits at 0.6.
+    let swarm = TierStats::of(data, 5, MobRole::Swarm, None);
+    assert_eq!((swarm.max_health, out(&swarm)), (5_000.0, 32.5 * 0.6));
     // A shooter's 0.75 adds to a mini boss's 1.8 (2.55); its damage factors multiply.
     let shooter = libretrv_content::tables::Prefab {
         path: "npc/zq_cannon".into(),
@@ -48,6 +51,43 @@ fn role_and_prefab_scale_mob() {
     assert_eq!(at_12, TierStats::of(data, 0, MobRole::Normal, None));
     let past = TierStats::of(data, 40, MobRole::Normal, None);
     assert_eq!(past, TierStats::of(data, 15, MobRole::Normal, None));
+}
+
+/// A leviathan of Geode Topside has an assault's boss's strength on its world's own row, and the
+/// buff the client gives it at that zone level: 1,650,000,000 health at 13, 1,485,000,000 at 14
+/// and 300,000,000 at 15, all seen.
+#[test]
+fn leviathans_have_the_seen_health() {
+    let data = Data::builtin();
+    let topside = crate::worlds::adventure2::WorldKey::of("topside")
+        .unwrap()
+        .file();
+    let manta = libretrv_content::tables::Prefab {
+        path: "npc/worldboss/manta".into(),
+        ..Default::default()
+    };
+    for (level, seen) in [
+        (11, [1.5e9, 180_000.0, 2_985.0 * 1.06 + 6_000.0]),
+        (13, [1.65e9, 10_800.0, 7_620.0 * 1.06 + 6_000.0]),
+        (14, [1.485e9, 16_200.0, 15_250.0 * 1.06 + 3_000.0]),
+        (15, [3e8, 21_000.0, 19_000.0 * 1.06]),
+    ] {
+        let was = data.mob_tier(crate::worlds::ZoneLevel::new(level).unwrap());
+        let row = topside.tiers.iter().find(|row| row.level == level).unwrap();
+        let born = MobSeed::of_tier("zq", data, level, MobRole::WaveBoss, Some(&manta));
+        let born = born.on_row(was, row);
+        let stat = |stat| f64::from(born.stats.stat(stat));
+        let (dealt, dark) = (
+            stat(crate::combat::OUTGOING_DAMAGE),
+            stat(crate::combat::DARK),
+        );
+        for (ours, seen) in [born.max_health, dealt, dark].into_iter().zip(seen) {
+            assert!(
+                (ours / seen - 1.0).abs() < 1e-5,
+                "{level}: {ours}, seen {seen}"
+            );
+        }
+    }
 }
 
 #[test]

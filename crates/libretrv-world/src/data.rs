@@ -459,6 +459,9 @@ pub struct MobTier {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RoleFactors {
+    /// The factor on what the prefab and `health_add` make of its health; 1 where the row gives none.
+    #[serde(default = "one")]
+    pub health: f64,
     /// Added to the prefab's health factor.
     pub health_add: f64,
     /// The stat 12 factor.
@@ -481,6 +484,8 @@ fn no_factor() -> f32 {
 pub struct MobRoles {
     pub normal: RoleFactors,
     pub wave: RoleFactors,
+    pub swarm: RoleFactors,
+    pub wave_boss: RoleFactors,
     pub mini_boss: RoleFactors,
     pub boss: RoleFactors,
     pub dungeon_boss: RoleFactors,
@@ -518,8 +523,35 @@ pub struct PrefabFactors {
     /// Whether it's a lesser boss: as a large dungeon's it takes `dungeon_boss_lesser`'s factors.
     #[serde(default)]
     pub lesser: bool,
+    /// What an effect it holds from its birth makes of it, by the zone level it holds at.
+    #[serde(default)]
+    pub buffs: BTreeMap<u8, LevelBuff>,
     /// Where the values come from.
     pub source: String,
+}
+
+/// An effect's stat modifiers on the mob that holds it (a [`PrefabFactors`]' `buffs`).
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct LevelBuff {
+    /// The factor on its health.
+    #[serde(default = "one")]
+    pub health: f64,
+    /// The factor on its stat 12.
+    #[serde(default = "one_f32")]
+    pub damage: f32,
+    /// What it adds to its Dark.
+    #[serde(default)]
+    pub dark: f32,
+}
+
+impl LevelBuff {
+    /// No effect.
+    pub const NONE: Self = Self {
+        health: 1.0,
+        damage: 1.0,
+        dark: 0.0,
+    };
 }
 
 impl PrefabFactors {
@@ -833,6 +865,8 @@ impl MobTiers {
         let roles = [
             ("normal", &roles.normal),
             ("wave", &roles.wave),
+            ("swarm", &roles.swarm),
+            ("wave_boss", &roles.wave_boss),
             ("mini_boss", &roles.mini_boss),
             ("boss", &roles.boss),
             ("dungeon_boss", &roles.dungeon_boss),
@@ -843,7 +877,9 @@ impl MobTiers {
             ("boss_minion", &roles.boss_minion),
         ];
         for (name, role) in roles {
-            if !from_zero(role.health_add) || !above(role.damage.into()) {
+            if ![role.health, role.damage.into()].into_iter().all(above)
+                || !from_zero(role.health_add)
+            {
                 return Err(fault(format!("roles.{name}: a number out of range")));
             }
         }
@@ -853,7 +889,9 @@ impl MobTiers {
                     "prefabs row {at}: not one of prefab and host"
                 )));
             }
-            if !above(row.health) || !above(row.damage.into()) {
+            let buffs = row.buffs.values();
+            let buffs = buffs.flat_map(|buff| [buff.health, buff.damage.into()]);
+            if !buffs.chain([row.health, row.damage.into()]).all(above) {
                 return Err(fault(format!("prefabs row {at}: a factor not above 0")));
             }
         }
