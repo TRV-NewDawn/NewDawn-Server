@@ -58,6 +58,12 @@ pvp:
     dm_2: {scenario: pvp_dm_2, portal: placeable/portal/pvp_dm_2_interactive, name: $DM1v1, info: $PVP_dm_header, teams: 0, capacity: 2, kills: 0, maps: *dm}
     teamdm_3v3: {scenario: pvp_teamdm_3v3, portal: placeable/portal/pvp_teamdm_3v3_interactive, name: $TeamDM3v3, info: $PVP_teamdm_header, teams: 2, capacity: 6, kills: 0, maps: *dm}
     teamdm_5v5: {scenario: pvp_teamdm_5v5, portal: placeable/portal/pvp_teamdm_5v5_transfer_interactive, name: $TeamDM5v5, info: $PVP_teamdm_header, teams: 2, capacity: 10, kills: 0, maps: *dm}
+    # Capture the Flag, from three recorded matches: 5v5, the points of its flags decide (`flags`). The name and
+    # the portal (its prefab says 3v3) are guesses.
+    ctf_5v5: {scenario: pvp_ctf, portal: placeable/portal/pvp_ctf_3v3_transfer_interactive, name: $CTF, info: $PVP_ctf_header, teams: 2, capacity: 10, kills: 0, flags: true, maps: ['e_g_pvp_arena[teekaym]', 'e_g_pvp_battleatsea[tribe_and_stedms]', 'e_g_pvp_graveyard[milambit]', 'e_g_pvp_lava[luke]', 'e_g_pvp_mayan[therealmofempi]', 'e_g_pvp_rainbow[dyanandassociates]', 'e_g_pvp_sand[luke]', 'e_g_pvp_thefridge[screamheart]', 'e_g_pvp_thehideout[gguard]', 'e_g_pvp_waterfalls[eternalskyguards]']}
+  # Capture the Flag, all seen but the reach (a guess): the middle flag scores 1 and is back 30 s after its capture,
+  # a team's scores 3 and is back after 5 s; a dropped flag goes home after 30 s, or at its own team's touch.
+  flags: {neutral_points: 1, team_points: 3, neutral_back_s: 30, team_back_s: 5, loose_s: 30, reach: {across: 1.5, below: 1.0, above: 2.0}}
   # The map a match takes when the admin names none, an archive file's stem.
   map: 'e_g_pvp_arena[teekaym]'
   # The queue of the match card's "Play again" and the welcome screen (`crate::pvp_queue`). A full

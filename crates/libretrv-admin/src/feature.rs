@@ -245,6 +245,9 @@ features! {
     /// The players' queue for a match.
     PvpQueue, "pvp_queue", "Queue for player matches",
         "Players queue for a match against each other, which opens once two or more wait. Off, only an admin opens matches.", [];
+    /// Capture the Flag among the queue's matches.
+    CaptureFlag, "capture_flag", "Capture the Flag",
+        "Four or more queued players may get a match of Capture the Flag: two teams score by bringing home the middle flag and each other's. Off, only an admin opens one.", [];
     /// Emotes past the original's.
     CustomEmotes, "custom_emotes", "Custom emotes",
         "Players whose game has them can play the server's own dances, each with the name of who made it. Others see the plain dance.", [];
@@ -344,6 +347,7 @@ impl Feature {
             | Self::BuyMany
             | Self::OpenMany
             | Self::PvpQueue
+            | Self::CaptureFlag
             | Self::CustomEmotes
             | Self::FullBags
             | Self::LongDays

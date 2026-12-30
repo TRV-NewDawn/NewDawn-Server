@@ -4445,6 +4445,7 @@ impl WorldHost {
         }
         self.tend_by_riding(session, position, rotation.yaw, arrived);
         self.minigame_moved(session, [position.x, position.y, position.z]);
+        self.flag_moved(session, [position.x, position.y, position.z]);
         self.walked(session, [position.x, position.y, position.z]);
         let period = self.transform_period;
         let actual = [position.x, position.y, position.z];

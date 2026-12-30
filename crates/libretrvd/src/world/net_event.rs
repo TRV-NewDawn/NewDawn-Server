@@ -1808,6 +1808,16 @@ pub const BEGIN_GAME: &str = "BeginGame";
 pub const TIME_WARNING: &str = "TimeWarning";
 /// A minigame's end, `TeamVictory (int64 team)` on each player's entity, to every player.
 pub const TEAM_VICTORY: &str = "TeamVictory";
+/// A flag's, `(int64 flag)` on a player's entity, to every player of a Capture the Flag match.
+pub const FLAG_SPAWNED: &str = "FlagSpawned";
+/// See [`FLAG_SPAWNED`].
+pub const FLAG_PICKED_UP: &str = "FlagPickedUp";
+/// See [`FLAG_SPAWNED`].
+pub const FLAG_DROPPED: &str = "FlagDropped";
+/// See [`FLAG_SPAWNED`].
+pub const FLAG_RETURNED: &str = "FlagReturned";
+/// See [`FLAG_SPAWNED`], with the item id the flag had.
+pub const FLAG_CAPTURED: &str = "FlagCaptured";
 /// Field 4 of the minigame announcer's events: its component on the player's entity, 0x2B2's
 /// index (the set's component of `Waiting`).
 pub const ANNOUNCER_COMPONENT_ID: u32 = component(WAITING);

@@ -201,6 +201,14 @@ pub fn spawn_at(tag: [i32; 3]) -> [f32; 3] {
 /// `e_g_pvp_*` maps). A free-for-all spawn is [`SPAWN_TAG`] (`pvptag_pvp_ffaspawn`).
 pub const TEAM_SPAWN_TAGS: [u8; 4] = [16, 17, 18, 19];
 
+/// The gameplay tags of a flag's stand: the neutral flag's, then each team's
+/// (`pvptag_ctf_flagspawn_*`).
+pub const FLAG_STAND_TAGS: [u8; 5] = [20, 21, 22, 23, 24];
+
+/// The gameplay tags of where each team takes the flags it carries
+/// (`pvptag_ctf_flagcapture_*`).
+pub const FLAG_TAKE_TAGS: [u8; 4] = [12, 13, 14, 15];
+
 /// The rule tags of a minigame map, each allowing a conveyance kind (`Mount` 0, `Cart` 1,
 /// `Wings` 2, `Boat` 3). The text: "Placing this in a minigame map allows mounts / mag riders
 /// / wings / boats to be used" (the `gametag_rule_mount|cart|wings|boat` prefabs and their
