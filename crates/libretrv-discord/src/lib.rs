@@ -14,6 +14,7 @@ pub mod discord;
 pub mod gateway;
 pub mod guard;
 mod http;
+mod invites;
 pub mod links;
 pub mod moderation;
 mod picture;

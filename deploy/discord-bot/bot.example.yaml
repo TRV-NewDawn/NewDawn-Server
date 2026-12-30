@@ -104,6 +104,8 @@ alerts:
 #   # One of the staff who deletes channels and roles or removes members, so many within so many seconds, loses the
 #   # staff's roles.
 #   nuke: { actions: 5, seconds: 60 }
+#   # Removes invites to other Discord servers; the ids are of servers to which anybody may invite.
+#   invites: { allow: ["100000000000000014"] }
 
 # The staff's commands. Discord shows each to those who have the permission for it.
 # moderation:

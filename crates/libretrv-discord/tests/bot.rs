@@ -1712,3 +1712,68 @@ fn new_announcements_are_published_once() {
     assert_eq!(published().last(), Some(&line(107)));
     assert_eq!(bot.state.read().published[&70], 107);
 }
+
+#[test]
+fn invites_to_other_servers_are_removed() {
+    let discord = StandIn::start(|asked| match asked.line.as_str() {
+        "GET /invites/ours" => (200, json!({"guild": {"id": "20", "name": "Zq"}})),
+        "GET /invites/friends" => (200, json!({"guild": {"id": "21", "name": "Friends"}})),
+        "GET /invites/other" => (200, json!({"guild": {"id": "22", "name": "Zq *Other*"}})),
+        "GET /invites/old" => (404, json!({"code": 10006})),
+        "GET /invites/broken" => (403, json!({"code": 1})),
+        "GET /guilds/20/members/84" => (200, json!({"roles": ["60"]})),
+        "DELETE /channels/40/messages/6" => (404, json!({"code": 10008})),
+        _ => server(asked),
+    });
+    let trove = StandIn::start(nothing);
+    let bot = bot(&discord, &trove, json!({}));
+    let guard = guard(
+        &bot,
+        json!({"channel": "50", "spare": ["61"], "invites": {"allow": ["21"]}}),
+    );
+    assert_eq!(guard.intents(), 1 << 9 | 1 << 15);
+    let says = |id: &str, user: &str, roles: &Value, text: &str| {
+        json!({
+            "id": id, "type": 0, "guild_id": "20", "channel_id": "40", "content": text,
+            "author": {"id": user, "username": "zq"}, "member": {"roles": roles},
+        })
+    };
+    let none = json!([]);
+    let other = "look https://discord.gg/other";
+    let ours = "discord.gg/ours https://discord.com/invite/friends";
+    guard.see("MESSAGE_CREATE", &says("1", "77", &none, ours));
+    guard.see("MESSAGE_CREATE", &says("2", "99", &none, other));
+    guard.see("MESSAGE_CREATE", &says("3", "82", &json!(["60"]), other));
+    guard.see("MESSAGE_CREATE", &says("4", "83", &json!(["61"]), other));
+    let mut edited = says("5", "84", &none, other);
+    edited["member"] = Value::Null;
+    guard.see("MESSAGE_UPDATE", &edited);
+    guard.see("MESSAGE_CREATE", &says("6", "77", &none, other));
+    guard.see(
+        "MESSAGE_CREATE",
+        &says("7", "77", &none, &format!("{ours} {other}")),
+    );
+    guard.see("MESSAGE_UPDATE", &says("8", "78", &none, "discord.gg/old"));
+    guard.see(
+        "MESSAGE_CREATE",
+        &says("9", "79", &none, "discord.gg/broken"),
+    );
+
+    staff_reads(&discord, "(79) posted an invite in <#40>. Nothing was done");
+    staff_reads(
+        &discord,
+        "(77) posted an invite to **Zq \\*Other\\*** in <#40>",
+    );
+    staff_reads(
+        &discord,
+        "(78) posted an invite that leads nowhere in <#40>",
+    );
+    let mut gone: Vec<_> = discord
+        .got("DELETE ")
+        .into_iter()
+        .map(|asked| asked.line)
+        .collect();
+    gone.dedup();
+    let line = |id: u64| format!("DELETE /channels/40/messages/{id}");
+    assert_eq!(gone, [line(6), line(7), line(8)]);
+}

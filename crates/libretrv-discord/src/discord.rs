@@ -569,6 +569,23 @@ impl Discord {
         }
     }
 
+    /// The server that the invite `code` leads to and its name; `None` when it leads to none.
+    pub(crate) fn invited_to(
+        &self,
+        code: &str,
+    ) -> Result<Option<(Snowflake, String)>, DiscordError> {
+        let invite = match self.ask("GET", &format!("/invites/{code}"), None) {
+            Ok(invite) => invite,
+            Err(DiscordError::Refused(404, _)) => return Ok(None),
+            Err(error) => return Err(error),
+        };
+        let id = invite["guild"]["id"]
+            .as_str()
+            .and_then(|id| id.parse().ok());
+        let name = invite["guild"]["name"].as_str().unwrap_or_default();
+        Ok(id.map(|id| (id, name.to_owned())))
+    }
+
     /// Sends `message` of an announcement channel to the servers that follow it.
     pub(crate) fn publish(
         &self,
