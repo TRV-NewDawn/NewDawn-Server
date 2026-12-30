@@ -4525,7 +4525,7 @@ impl Instance {
                 quiet_since: None,
             },
         );
-        let five_star = five_star.map(|row| self.stand_five_star(origin, row, level));
+        let five_star = five_star.map(|row| self.stand_five_star(origin, row, level, now));
         for prop in raised {
             shown.extend(self.shown_with_quest(prop));
         }

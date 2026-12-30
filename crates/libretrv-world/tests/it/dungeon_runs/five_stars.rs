@@ -577,6 +577,47 @@ fn idle_sleeps_and_pause_runs_out() {
     assert_eq!(paid.count(), 2);
 }
 
+/// A room's chest that nobody breaks stands until the room's next one takes its place.
+#[test]
+fn unbroken_chests_do_not_pile_up() {
+    let mut p = Played::new();
+    // The rooms' waves are 1 and 4, the boss's 2 and 3.
+    for wave in 1..=4 {
+        p.wins();
+        assert_eq!((p.run().wave, p.standing(Part::Chest)), (wave, 5));
+    }
+}
+
+/// A run that is over stays over when its world stopped idle since and is loaded again: no console
+/// stands to begin another.
+#[test]
+fn over_across_an_idle_stop() {
+    use libretrv_world::Rest;
+    let mut p = Played::new();
+    p.wins();
+    p.pass(31);
+    assert!(matches!(p.run().phase, Phase::Over(..)) && p.cleared());
+    for session in [1, 2, 3] {
+        (p.t.registry.leave(&mut p.t.store, SessionId(session))).unwrap();
+    }
+    let left = p.now;
+    while p.t.registry.rest(p.now) == Rest::Busy && p.now < left + Duration::from_secs(300) {
+        p.pass(1);
+    }
+    assert!((p.t.registry).stop_idle(&mut p.t.store, p.world, p.now));
+    (p.t.registry).load(&mut p.t.store, p.world).unwrap();
+    let alice = PlayerSeed::new(p.alice);
+    (p.t.registry
+        .join(&mut p.t.store, p.world, SessionId(1), alice))
+    .unwrap();
+    p.told.clear();
+    p.put(1, stand(p.console_at()));
+    p.pass(2);
+    assert!(matches!(p.run().phase, Phase::Over(..)) && p.cleared());
+    assert_eq!(p.standing(Part::Console), 0);
+    assert!(!p.uses(p.console_at()));
+}
+
 /// The five-star sites: some three in ten of the Uplands' large ones at Uber 10, none below it, and
 /// the others stay as they were.
 #[test]
