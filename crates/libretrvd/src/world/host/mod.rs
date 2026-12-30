@@ -6537,6 +6537,8 @@ impl WorldHost {
         }
         self.deliver_frame(session, frame, Delivery::Reliable);
         if levels > 0 {
+            let before = before_level_up(&profile, progress, levels);
+            self.redress_familiars(session, &before, &profile);
             // Stored before the mastery the levels pay, which is stored at once: a crash between
             // the two may lose that mastery but never pays it twice.
             self.store_progress(store, account, profile.active_class, progress);
@@ -7208,8 +7210,31 @@ impl WorldHost {
             let update = class_switch_update(entity.0, changes.others);
             self.deliver_to_mates(session, &[update], Delivery::Reliable);
         }
+        self.redress_familiars(session, &before, &after);
         debug!(account = %account, on, "a costume changed");
         Ok(())
+    }
+
+    /// The familiars on `session`'s player's shoulder come anew where the skin of `after` dresses
+    /// them otherwise than that of `before`.
+    fn redress_familiars(
+        &mut self,
+        session: SessionId,
+        before: &PlayerProfile,
+        after: &PlayerProfile,
+    ) {
+        let players = self.entry.players();
+        let content = Arc::clone(self.registry.content());
+        let changed = |npc: &str| {
+            let rig = content.prefabs.get(npc).and_then(|npc| npc.rig.as_ref());
+            rig.is_some_and(|rig| {
+                let parts = |profile| players.creature_parts(profile, &rig.skeleton);
+                parts(before) != parts(after)
+            })
+        };
+        let now = Instant::now();
+        let events = self.registry.redress_familiars(session, changed, now);
+        self.route(events, None);
     }
 
     /// The value `profile_meta`'s `extra` keeps under `key` for `account`, read as a `T`; the

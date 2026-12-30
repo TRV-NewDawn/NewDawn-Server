@@ -314,6 +314,9 @@ impl WorldHost {
         if !seen.is_empty() {
             self.deliver_to_mates(session, &seen, Delivery::Reliable);
         }
+        if let (Some(before), true) = (&shown_before, level_changed) {
+            self.redress_familiars(session, before, &profile);
+        }
         if gain {
             self.pay_paragon(store, session, class, (before.paragon, after));
             self.broadcast_levels(session, class, (before.level, before.paragon), after);

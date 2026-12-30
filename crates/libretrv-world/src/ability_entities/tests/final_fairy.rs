@@ -238,8 +238,8 @@ fn familiar_follows_and_hides() {
     assert_eq!(gone(&rig.tick(2_640)), [fairy]);
 }
 
-/// A class's familiar on its shoulder and its subclass's that follows stand side by side. At a
-/// class switch the first goes at once, the other stays.
+/// A class's familiar on its shoulder and its subclass's that follows stand side by side. A new
+/// skin on their player brings the first anew, and a class switch takes it at once; the other stays.
 #[test]
 fn subclass_familiar_stands_beside_the_class_one() {
     const DRAGON: &str = "abilities/test/dragon";
@@ -268,10 +268,18 @@ fn subclass_familiar_stands_beside_the_class_one() {
     let (dragon, fairy) = ((1, prefab_key(DRAGON)), (2, prefab_key(FAIRY)));
     let both = vec![dragon, fairy.clone()];
     rig.registry.wear(SessionId(1), both, Vec::new(), rig.at(0));
-    let [(true, dragon), (true, _)] = changed(&rig.tick(40))[..] else {
+    let [(true, first), (true, _)] = changed(&rig.tick(40))[..] else {
         panic!("both come");
     };
     assert!(changed(&rig.tick(80)).is_empty());
+    // Another skin on its player: the one on the shoulder comes anew.
+    let now = rig.at(90);
+    let dressed = (rig.registry).redress_familiars(SessionId(1), |_| true, now);
+    let [(false, old), (true, dragon)] = changed(&dressed)[..] else {
+        panic!("{dressed:?}");
+    };
+    assert_eq!(old, first);
+    assert!(changed(&rig.tick(95)).is_empty());
     let (alone, now) = ([fairy], rig.at(100));
     let switched = rig.registry.switch_familiar(SessionId(1), &alone, now);
     assert_eq!(changed(&switched), [(false, dragon)]);

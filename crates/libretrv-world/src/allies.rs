@@ -587,6 +587,40 @@ impl crate::Registry {
         self.instance(world)?.sim.ally_of(session, now)
     }
 
+    /// Each familiar that rides `session`'s player and is of an NPC prefab `changed` takes goes at
+    /// `now`, and one of the same prefab is born in its place: what its player's skin hangs on it
+    /// is told at its birth alone. Every player of its world is told.
+    pub fn redress_familiars(
+        &mut self,
+        session: SessionId,
+        changed: impl Fn(&str) -> bool,
+        now: Instant,
+    ) -> Vec<Outgoing> {
+        let Ok(instance) = self.located_mut(session) else {
+            return Vec::new();
+        };
+        let sim = &mut instance.sim;
+        let Some(player) = sim.players.get(&session) else {
+            return Vec::new();
+        };
+        let rides = |id: &EntityId| {
+            let follow = sim.ents.ally.get(id);
+            follow.is_some_and(|follow| follow.form == FamiliarForm::Attached)
+        };
+        let standing = player.familiars.standing.iter();
+        let old: Vec<EntityId> = standing
+            .filter(|(id, npc)| rides(id) && changed(npc))
+            .map(|(id, _)| *id)
+            .collect();
+        let events: Vec<WorldEvent> = (old.into_iter())
+            .flat_map(|old| sim.remake_follower(session, old, now))
+            .collect();
+        events
+            .iter()
+            .flat_map(|event| instance.to_all(event))
+            .collect()
+    }
+
     /// At a class switch of `session`'s player, before its update (trvd: in the switch's own
     /// frame, seen). It does what its new bar `worn` asks of familiars
     /// ([`crate::Registry::wear`]'s rule): those that ride their player go or are born at `now`,
