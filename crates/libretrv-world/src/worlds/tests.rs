@@ -515,7 +515,7 @@ fn tier_world_is_store_row() {
 }
 
 /// Uber 12's land is the turn's three biomes, a new trio every three hours. The recorded turns: 0
-/// to 4 and 13 to 18 but 14, whose places the original's Geode Topside had aside.
+/// to 4 and 12 to 18, Geode Topside's lands among them.
 #[test]
 fn uber_12_biomes_take_turns() {
     const HOUR: i64 = 3_600;
@@ -543,6 +543,14 @@ fn uber_12_biomes_take_turns() {
             ["tundra_deadofwinter", "fae_bewitchingwood", "isletreasure"],
         ),
         (3, ["giantlands", "dinosaur_forest", "candy_cupcakecanyon"]),
+        (
+            12,
+            [
+                "highlands_deepforest",
+                "geode_vug/hollow_dunes",
+                "isletreasure",
+            ],
+        ),
         (
             13,
             [

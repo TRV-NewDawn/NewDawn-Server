@@ -134,6 +134,16 @@ const ROWS: [(&str, [Want; 3]); 25] = [
     ),
 ];
 
+/// The rows of what stands on the ground: the dungeons take their share of it, so that these hold
+/// only where the dungeons are read ([`built`]).
+const STANDING: [std::ops::Range<usize>; 2] = [7..12, 21..25];
+
+/// Whether the kits and rocks are there to read.
+fn built() -> bool {
+    let set = |name| std::env::var_os(name).is_some();
+    set("TRV_INSTALL") && set("TRV_DUNGEON_ARCHIVE")
+}
+
 /// What a land's columns hold.
 #[derive(Default)]
 struct Count {
@@ -441,7 +451,8 @@ fn topside_ground_as_recorded() {
     for (at, (name, wants)) in ROWS.iter().enumerate() {
         let mut line = format!("{name:44}");
         for ((want, by), ours) in wants.iter().zip(&table) {
-            let far = by.is_some_and(|by| (ours[at] - want).abs() > by);
+            let held = built() || !STANDING.iter().any(|rows| rows.contains(&at));
+            let far = held && by.is_some_and(|by| (ours[at] - want).abs() > by);
             line += &format!(
                 " {want:8.2} /{:8.2}{}",
                 ours[at],
@@ -481,9 +492,7 @@ fn starts_and_vale_lie_flat() {
     let arena: Vec<_> = (g.dungeons_of(vale_hex).iter())
         .map(|kit| kit.kit.name.clone())
         .collect();
-    if std::env::var_os("TRV_DUNGEON_ARCHIVE").is_some()
-        && std::env::var_os("TRV_INSTALL").is_some()
-    {
+    if built() {
         assert_eq!(
             arena,
             ["geode/dungeon_worldboss/vug_world_boss_dungeon+sign_all"]
@@ -529,4 +538,32 @@ fn dungeons_run_its_quests() {
 
 fn g_file() -> &'static crate::worlds::adventure2::Adventure2 {
     (crate::worlds::adventure2::WorldKey::of("topside").expect("its file")).file()
+}
+
+/// Uber 12's worlds hold Geode's lands at their turns, on the ground they have in Geode Topside.
+#[test]
+fn uber_12_takes_its_lands_in_turn() {
+    let rotation = &crate::worlds::official::AdventureWorlds::builtin().rotation;
+    let mut held = BTreeSet::new();
+    for turn in 0..14 {
+        let world = TierWorld::new(ZoneLevel::new(15).unwrap(), SEEDS[0]);
+        let world = world.made_at(rotation.from + turn * 3 * 3_600);
+        let g = AdventureGround::new(world, super::tests::template()).unwrap();
+        for land in LANDS {
+            let Some(&hex) = hexes(&g, land, 1).first() else {
+                continue;
+            };
+            held.insert(land);
+            let [x, z] = g.layout().site(hex).map(|v| v.floor() as i32);
+            let tops: Vec<i32> = (-30..30)
+                .map(|d| g.natural_at(x + 2 * d, z).height)
+                .collect();
+            assert!(
+                tops.iter().all(|top| (60..180).contains(top)),
+                "{turn} {land:?}: {tops:?}"
+            );
+            assert_eq!(land.row().ground.surface.data, 16, "{land:?}");
+        }
+    }
+    assert_eq!(held.len(), LANDS.len(), "{held:?}");
 }
