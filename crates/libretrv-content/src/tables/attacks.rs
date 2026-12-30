@@ -221,6 +221,8 @@ impl DamageInfo {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct BlockAttacks {
     by_path: BTreeMap<String, BlockAttack>,
+    /// The hits of the digging abilities ([`DIG_COMPONENT`]), apart since none is a strike.
+    digs: BTreeMap<String, BlockAttack>,
     damage: BTreeMap<String, DamageInfo>,
     /// The ability prefabs that reach no `DamageParameters` that deal damage.
     harmless: std::collections::BTreeSet<String>,
@@ -234,6 +236,7 @@ impl BlockAttacks {
     /// A table of `entries` (path, attack), for tests and fixtures.
     pub fn from_entries<'a>(entries: impl IntoIterator<Item = (&'a str, BlockAttack)>) -> Self {
         Self {
+            digs: BTreeMap::new(),
             by_path: entries
                 .into_iter()
                 .map(|(path, attack)| (path.to_ascii_lowercase(), attack))
@@ -312,6 +315,7 @@ impl BlockAttacks {
     /// Also its hit, which a reach takes through no ability of `bar`, the class bars'.
     pub fn of<'a>(prefabs: &super::Prefabs, bar: impl IntoIterator<Item = &'a str>) -> Self {
         let mut own = BTreeMap::new();
+        let mut digs = BTreeMap::new();
         let mut damage = BTreeMap::new();
         let mut shoots = BTreeMap::new();
         let mut refs: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -323,6 +327,9 @@ impl BlockAttacks {
             let (read, path) = (attack_of(prefab), prefab.path.clone());
             if let Some(volume) = &prefab.melee {
                 melee.insert(path.clone(), volume.clone());
+            }
+            if let Some(dig) = read.dig {
+                digs.insert(path.clone(), dig);
             }
             if let Some(attack) = read.attack {
                 own.insert(path.clone(), attack);
@@ -403,6 +410,7 @@ impl BlockAttacks {
         }
         Self {
             by_path: link(own, &shoots),
+            digs,
             damage: hits,
             harmless,
             melee,
@@ -415,6 +423,25 @@ impl BlockAttacks {
     #[must_use]
     pub fn get(&self, path: &str) -> Option<BlockAttack> {
         self.by_path.get(&path.to_ascii_lowercase()).copied()
+    }
+
+    /// What one hit of the digging ability at `path`, a mount's beam, does to a block (named as for
+    /// [`BlockAttacks::get`]).
+    #[must_use]
+    pub fn dig(&self, path: &str) -> Option<BlockAttack> {
+        self.digs.get(&path.to_ascii_lowercase()).copied()
+    }
+
+    /// These with the digging abilities `entries`: for tests.
+    #[must_use]
+    pub fn with_digs<'a>(
+        mut self,
+        entries: impl IntoIterator<Item = (&'a str, BlockAttack)>,
+    ) -> Self {
+        let entries = entries.into_iter();
+        self.digs
+            .extend(entries.map(|(path, dig)| (path.to_ascii_lowercase(), dig)));
+        self
     }
 
     /// What one hit of the ability prefab at `path` does to a mob or a player (named as for
@@ -459,6 +486,8 @@ fn link<T: Copy>(
 struct PrefabAttack {
     /// Its own melee or projectile attack on blocks.
     attack: Option<BlockAttack>,
+    /// What a digging ability does to a block ([`DIG_COMPONENT`]).
+    dig: Option<BlockAttack>,
     /// What the same attack does to a mob or a player.
     damage: Option<DamageInfo>,
     /// The prefab paths its shooter component names (folded).
@@ -489,6 +518,9 @@ fn attack_of(prefab: &super::Prefab) -> PrefabAttack {
         .or(melee_or_projectile);
     PrefabAttack {
         attack: melee_or_projectile.and_then(block_attack),
+        dig: (prefab.hits.iter())
+            .find(|(kind, field, _)| (*kind, *field) == (DIG_COMPONENT, 0))
+            .and_then(|(_, _, parameters)| block_attack(parameters.hit)),
         damage,
         named: prefab
             .shooter
@@ -966,6 +998,7 @@ mod tests {
             harmless: std::collections::BTreeSet::new(),
             melee: BTreeMap::new(),
             melee_from: BTreeMap::new(),
+            digs: BTreeMap::new(),
             by_path: link(
                 BTreeMap::from([("abilities/icemage/iceshards_bullet".to_owned(), bullet)]),
                 &shoots,

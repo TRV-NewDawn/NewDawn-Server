@@ -71,7 +71,7 @@ impl WorldHost {
         launchers
             .into_iter()
             .flatten()
-            .filter_map(|held| attacks.get(&held.path))
+            .filter_map(|held| attacks.dig(&held.path))
             .filter(|attack| attack.mining_factor.is_some())
             .map(|attack| attack.hit(mining))
             .fold(self.block_tool(session).damage, u32::max)
@@ -124,6 +124,20 @@ mod tests {
     use std::time::Duration;
 
     use super::*;
+
+    /// A mount's laser hits by its own prefab: 480 with 1,200 Mining, where the block tool does 120.
+    #[test]
+    fn mount_laser_is_read_from_install() {
+        let Some(root) = std::env::var_os("TRV_INSTALL") else {
+            return eprintln!("TRV_INSTALL is not set: skipped");
+        };
+        let content = crate::world::tables::from_install(root.as_ref()).expect("the content");
+        let path = "abilities/equipment/raptor_birdshadow_delete_block";
+        let laser = content.attacks.dig(path).expect("the raptor's laser");
+        assert_eq!((laser.power, laser.mining_factor), (300, Some(4.0)));
+        assert_eq!(laser.hit(1_200.0), 480);
+        assert!(content.attacks.get(path).is_none(), "no strike");
+    }
 
     #[test]
     fn steady_digging_is_never_short() {
