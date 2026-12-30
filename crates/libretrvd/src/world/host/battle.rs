@@ -10,7 +10,7 @@ use libretrv_world::progress::Track;
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 
-use super::WorldHost;
+use super::{Delivery, WorldHost};
 use super::pvp::Placing;
 use super::tally::PvpCount;
 use crate::world::content::{Bonus, Claiming};
@@ -18,6 +18,9 @@ use crate::world::content::{Bonus, Claiming};
 /// The key of `profile_meta`'s `extra` under which trvd keeps the game day of a player's last
 /// PvP match and whether its first completed and first won were paid then.
 pub(crate) const PVP_DAILY_KEY: &str = "pvp_daily";
+
+/// The colour of the day's first match's notices.
+const GOLD: i32 = -2_686_976;
 
 /// A player's PvP day ([`PVP_DAILY_KEY`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,13 +89,16 @@ impl WorldHost {
                 ..PvpDay::default()
             }
         };
+        let mut firsts = Vec::new();
         if !day.completed {
             keys.push(data.daily.complete.clone());
             day.completed = true;
+            firsts.push(["$PVP_FirstGameOfDay", "$Claims_PVP_daily_complete"]);
         }
         if placing.won && !day.won {
             keys.push(data.daily.win.clone());
             day.won = true;
+            firsts.push(["$PVP_FirstWinOfDay", "$Claims_PVP_daily_win"]);
         }
         keys.retain(|key| !key.is_empty());
         if keys.is_empty() {
@@ -104,6 +110,10 @@ impl WorldHost {
             Ok(gave) => gave,
             Err(reason) => return debug!(?reason, "a PvP match's claims not paid"),
         };
+        for [key, claim] in firsts {
+            let line = crate::protocol::delves::forms::loc(key, GOLD, &[claim.to_owned()]);
+            self.deliver_frame(session, vec![line], Delivery::Reliable);
+        }
         // What reached the bag moved the adventures in the give (`bag`).
         self.tell_gave(account, gave);
     }
