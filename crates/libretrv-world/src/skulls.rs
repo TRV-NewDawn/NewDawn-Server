@@ -66,7 +66,7 @@ pub struct Skulls {
     pub tags: Vec<String>,
     /// A gem kit's swarm, which it runs in place of waves ([`crate::kill_quests`]).
     pub swarm: Option<crate::world_quests::Swarm>,
-    /// Its mobs' Dark over their level's, a five-star wave's ([`crate::five_star`]).
+    /// Its mobs' Dark over their level's, a five-star dungeon's ([`crate::five_star`]).
     pub dark: Option<f64>,
 }
 
@@ -801,6 +801,10 @@ impl Instance {
                     seed.tags.push(tag.clone());
                 }
             }
+            let seed = match skulls.dark {
+                Some(dark) => seed.with_dark(&content.data, dark),
+                None => seed,
+            };
             Some((seed, false))
         };
         let Some(floor) = wave.titan else {

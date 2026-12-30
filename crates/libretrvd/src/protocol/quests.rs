@@ -42,7 +42,7 @@ const PINNACLE_RADIUS: f32 = 128.0;
 /// line's "Fight off waves of enemies!" rather than "Quickly return to the fight!". Field 11 is
 /// each wave's statuses, `{0: [{0: mob, 1: died}]}`, of which the line counts the current wave's
 /// (`FUN_140821030`).
-const ASSAULT: u64 = 0xee;
+pub(super) const ASSAULT: u64 = 0xee;
 
 /// The totem's sign, field 2 true while its waves run.
 const SIGN: u64 = 0xce;
@@ -702,11 +702,6 @@ pub fn kill_spawn(quest: &KillQuest, chest: &str, trigger: &str) -> RawMessage {
     let region = region.with(3, Val::Floats(position.to_vec()));
     let region = region.with(4, Val::List(f4.iter().map(|&v| Val::Int(v)).collect()));
     let region = region.with(5, Val::Str(quest.uuid()));
-    let range = Val::Ints(vec![0, 100]);
-    let chest = Obj::new()
-        .with(0, range)
-        .with(1, Val::Str(chest.to_owned()));
-    let chest = Val::Obj(chest.with(2, Val::F32(1.0)));
     let large = quest.role == QuestRole::Boss;
     let offer_prefab = if large { OFFER_LARGE } else { OFFER_SMALL };
     let offer = Obj::new().with(0, Val::Ints(vec![1, 100]));
@@ -716,7 +711,7 @@ pub fn kill_spawn(quest: &KillQuest, chest: &str, trigger: &str) -> RawMessage {
         (9, Val::Obj(region)),
         (10, Val::Int(kind)),
         (12, Val::Bool(quest.ended)),
-        (14, Val::List(vec![chest])),
+        (14, chest_left(chest)),
         (15, Val::Str(HEART_MARKER.to_owned())),
         (16, Val::Str(HEART_MARKER.to_owned())),
         // A five-star dungeon's says whether it rests, and offers nothing.
@@ -754,15 +749,14 @@ pub fn kill_spawn(quest: &KillQuest, chest: &str, trigger: &str) -> RawMessage {
         }
         Objective::Skulls(_) | Objective::Swarm(_) | Objective::Invasion(_) => None,
     };
+    let gone = quest.ended || quest.five_star.is_some_and(|part| part.rests);
     let assaulted = match &quest.objective {
         Objective::Kill { .. } => None,
         Objective::Skulls(waves) => {
-            let at = if quest.ended { NO_TRIGGER } else { quest.at };
+            let at = if gone { NO_TRIGGER } else { quest.at };
             Some(assault(trigger, at, waves, None))
         }
         Objective::Swarm(swarm) => {
-            let rests = quest.five_star.is_some_and(|part| part.rests);
-            let gone = quest.ended || rests;
             let at = if gone { NO_TRIGGER } else { quest.at };
             Some(swarm_body(trigger, at, swarm, quest.ended))
         }
@@ -823,7 +817,7 @@ pub fn kill_spawn(quest: &KillQuest, chest: &str, trigger: &str) -> RawMessage {
         .and_then(|list| list.set(1, Val::Bool(quest.ended)))
         .expect(IN_SCHEMA);
     entity.push(&list);
-    // A five-star dungeon's boss's quest names them too, though its end places none.
+    // A five-star dungeon's boss's quest names them too, where its end places none.
     if (marker.is_some() || quest.five_star.is_some()) && !quest.portals.is_empty() {
         let n = quest.portals.len();
         let cells = quest.portals.iter().map(|&(_, at)| cell(at)).collect();
@@ -836,7 +830,7 @@ pub fn kill_spawn(quest: &KillQuest, chest: &str, trigger: &str) -> RawMessage {
             .set(0, Val::List(cells))
             .and_then(|p| p.set(1, Val::List(kinds.collect())))
             .and_then(|p| p.set(2, Val::List(vec![Val::F32(0.0); n])))
-            .and_then(|p| p.set(3, Val::Bool(quest.ended && marker.is_some())))
+            .and_then(|p| p.set(3, Val::Bool(quest.ended && places_portals(quest))))
             .expect(IN_SCHEMA);
         entity.push(&portals);
     }
@@ -851,6 +845,28 @@ pub fn kill_spawn(quest: &KillQuest, chest: &str, trigger: &str) -> RawMessage {
     }
 }
 
+/// Whether the end of `quest` places the portals it names, if any.
+fn places_portals(quest: &KillQuest) -> bool {
+    quest
+        .five_star
+        .map_or(quest.role != QuestRole::Lesser, |part| part.portals)
+}
+
+/// The chest `chest` that a quest's end leaves, its 0xC0 f14.
+pub(super) fn chest_left(chest: &str) -> Val {
+    let left = Obj::new()
+        .with(0, Val::Ints(vec![0, 100]))
+        .with(1, Val::Str(chest.to_owned()));
+    Val::List(vec![Val::Obj(left.with(2, Val::F32(1.0)))])
+}
+
+/// `QuestRewardsGranted` of the quest `quest` at `granted`.
+pub(super) fn rewards_granted(quest: u64, granted: [f32; 3]) -> RawMessage {
+    let event = net_event::QUEST_REWARDS_GRANTED;
+    let component = net_event::QUEST_CONTROLLER_COMPONENT;
+    action_event(quest, event, &[Param::Vec3f(granted)], component)
+}
+
 /// The frame of a dungeon boss's quest's end, after the chest's spawn. It holds
 /// `QuestRewardsGranted` at `granted`, then 0xC0 f12, 0xC2 f4. At a lair's end the official 0xC2
 /// f4 comes in the frame before it; here it's in the same frame. Then, but for a lesser boss's:
@@ -858,9 +874,7 @@ pub fn kill_spawn(quest: &KillQuest, chest: &str, trigger: &str) -> RawMessage {
 #[must_use]
 pub fn kill_end(quest: &KillQuest, granted: [f32; 3]) -> Vec<RawMessage> {
     let id = quest.quest.0;
-    let event = net_event::QUEST_REWARDS_GRANTED;
-    let component = net_event::QUEST_CONTROLLER_COMPONENT;
-    let rewards = action_event(id, event, &[Param::Vec3f(granted)], component);
+    let rewards = rewards_granted(id, granted);
     let marker = quest_marker(quest, true);
     let mut run = UpdateBuilder::new();
     let mut controller = Delta::new(CONTROLLER).expect(IN_SCHEMA);
@@ -907,7 +921,7 @@ pub fn kill_end(quest: &KillQuest, granted: [f32; 3]) -> Vec<RawMessage> {
     let mut list = Delta::new(ENDED_LIST).expect(IN_SCHEMA);
     list.set(1, Val::Bool(true)).expect(IN_SCHEMA);
     run.push_delta(&list);
-    if marker.is_some() && !quest.portals.is_empty() {
+    if places_portals(quest) && !quest.portals.is_empty() {
         let mut portals = Delta::new(PORTALS).expect(IN_SCHEMA);
         portals.set(3, Val::Bool(true)).expect(IN_SCHEMA);
         run.push_delta(&portals);

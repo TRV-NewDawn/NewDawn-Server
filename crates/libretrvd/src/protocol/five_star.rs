@@ -9,14 +9,14 @@ use libretrv_content::binfab::{Field, Object, Value, encode_sections};
 use libretrv_content::varint::zigzag;
 use libretrv_entity::{Body, Delta, EntityBuilder, Obj, UpdateBuilder, Val};
 use libretrv_world::EntityId;
-use libretrv_world::five_star::{FiveStarRow, MasterChange, MasterQuest, Phase};
-use libretrv_world::kill_quests::{KillQuest, Objective, quest_uuid};
+use libretrv_world::five_star::{FiveStarRow, LeftBy, MasterChange, MasterQuest, Phase};
+use libretrv_world::kill_quests::{KillQuest, Objective, REWARDS, quest_uuid};
 
 use super::entities::{cell_fields, entity_update, transform};
 use super::quests::{
-    BOSS_SHAPE, CONTROLLER, HEART_MARKER, IN_SCHEMA, KILL, LESSER_SHAPE, MARKER, NO_TRIGGER,
-    QUEST_KIND_BYTE, SWARM, TRIGGER_CELL, WORLD_QUESTS, kill_ids, quest_own, quest_tags,
-    swarm_live,
+    ASSAULT, BOSS_SHAPE, CONTROLLER, HEART_MARKER, IN_SCHEMA, KILL, LESSER_SHAPE, MARKER,
+    NO_TRIGGER, QUEST_KIND_BYTE, SWARM, TRIGGER_CELL, WORLD_QUESTS, chest_left, kill_ids,
+    quest_own, quest_tags, rewards_granted, swarm_live,
 };
 
 /// The run's own quest's objective: section 0 as an assault's (its trigger's prefab, a sound, the
@@ -99,13 +99,16 @@ pub fn master_spawn(master: &MasterQuest, row: &FiveStarRow, clock: Clock) -> Ra
     let fields = [
         (9, region(master)),
         (10, Val::Int(MASTER_SHAPE)),
+        (12, Val::Bool(master.won)),
         (15, marker()),
         (16, marker()),
         (18, Val::Bool(true)),
         (20, Val::Bool(waves(master))),
-        (21, Val::Str(row.quest.clone())),
+        (21, Val::Str(master.name.clone())),
     ];
-    for (num, value) in fields {
+    // The chest of a run won, seen in the depths' alone.
+    let left = (row.vault.left_by == LeftBy::Run).then(|| (14, chest_left(&row.vault.chest)));
+    for (num, value) in fields.into_iter().chain(left) {
         controller.set(num, value).expect(IN_SCHEMA);
     }
     let mut objective = Body::new(MASTER).expect(IN_SCHEMA);
@@ -129,8 +132,14 @@ pub fn master_spawn(master: &MasterQuest, row: &FiveStarRow, clock: Clock) -> Ra
         objective.set_in(section, num, value).expect(IN_SCHEMA);
     }
     let mut shown = Body::new(MARKER).expect(IN_SCHEMA);
+    let mark = if master.won {
+        HEART_MARKER
+    } else {
+        MASTER_MARKER
+    };
     shown
-        .set(0, Val::Str(MASTER_MARKER.to_owned()))
+        .set(0, Val::Str(mark.to_owned()))
+        .and_then(|shown| shown.set(1, Val::Bool(master.won)))
         .expect(IN_SCHEMA);
     let mut record = Body::new(TRIGGER_CELL).expect(IN_SCHEMA);
     record.set(0, cell(master.record)).expect(IN_SCHEMA);
@@ -156,11 +165,28 @@ pub fn master_spawn(master: &MasterQuest, row: &FiveStarRow, clock: Clock) -> Ra
     }
 }
 
-/// The run's own quest `master` as a wave began or was won, or at its end, which changes its start
-/// alone.
+/// The frame of the run's own quest `master` as a wave began or was won, or at its end. A lost
+/// run's changes its start alone, and a won one's ends as any quest does, its rewards granted where
+/// its console stood.
 #[must_use]
-pub fn master_turned(master: &MasterQuest, clock: Clock) -> RawMessage {
+pub fn master_turned(master: &MasterQuest, clock: Clock) -> Vec<RawMessage> {
     let mut run = UpdateBuilder::new();
+    if master.won {
+        let mut controller = Delta::new(CONTROLLER).expect(IN_SCHEMA);
+        controller.set(12, Val::Bool(true)).expect(IN_SCHEMA);
+        let mut shown = Delta::new(MARKER).expect(IN_SCHEMA);
+        shown
+            .set(0, Val::Str(HEART_MARKER.to_owned()))
+            .and_then(|shown| shown.set(1, Val::Bool(true)))
+            .expect(IN_SCHEMA);
+        run.push_delta(&controller).push_delta(&shown);
+        let [x, y, z] = master.at.map(|v| v as f32);
+        let granted = [x + REWARDS[0], y + REWARDS[1], z + REWARDS[2]];
+        return vec![
+            rewards_granted(master.quest.0, granted),
+            entity_update(master.quest.0, &[run.bytes()]),
+        ];
+    }
     let mut objective = Delta::new(MASTER).expect(IN_SCHEMA);
     if matches!(master.phase, Phase::Over(..)) {
         objective.set_in(0, 4, Val::F64(-1.0)).expect(IN_SCHEMA);
@@ -178,7 +204,7 @@ pub fn master_turned(master: &MasterQuest, clock: Clock) -> RawMessage {
         }
     }
     run.push_delta(&objective);
-    entity_update(master.quest.0, &[run.bytes()])
+    vec![entity_update(master.quest.0, &[run.bytes()])]
 }
 
 /// A quest of a run as it rests or is asked, or as its creature came: 0xC0 f20, with its objective
@@ -218,7 +244,13 @@ pub fn quest_turned(quest: &KillQuest) -> RawMessage {
             swarm.set_in(1, 13, Val::Int(0)).expect(IN_SCHEMA);
             run.push_delta(&swarm);
         }
-        Objective::Skulls(_) | Objective::Invasion(_) => {}
+        Objective::Skulls(_) => {
+            let mut assault = Delta::new(ASSAULT).expect(IN_SCHEMA);
+            let at = if rests { NO_TRIGGER } else { quest.at };
+            assault.set_in(0, 2, cell(at)).expect(IN_SCHEMA);
+            run.push_delta(&assault);
+        }
+        Objective::Invasion(_) => {}
     }
     entity_update(quest.quest.0, &[run.bytes()])
 }
@@ -331,7 +363,6 @@ pub fn master_changed(
 
 #[cfg(test)]
 mod tests {
-    use libretrv_world::worlds::Biome;
     use libretrv_world::zones::Hex;
     use std::time::{Duration, Instant};
 
@@ -346,7 +377,8 @@ mod tests {
             .zip([true].into_iter().chain([false; 5]));
         MasterQuest {
             quest: EntityId(325724),
-            land: Biome::Giantlands,
+            kind: "uplands",
+            name: "quest_gl_5star_upper".into(),
             at: [832, 177, 1208],
             region: ([769, 105, 1153], [896, 219, 1278]),
             record: [832, 162, 1215],
@@ -354,6 +386,7 @@ mod tests {
             quests: quests.collect(),
             wave: 0,
             phase: Phase::Idle,
+            won: false,
             active: Vec::new(),
             done: Vec::new(),
             listed: 1,
@@ -416,7 +449,7 @@ mod tests {
     fn master_reads_back() {
         let run = run();
         let row = libretrv_world::five_star::FiveStarData::builtin();
-        let row = row.land(Biome::Giantlands).unwrap();
+        let row = row.kind("uplands").unwrap();
         let spawn = master_spawn(&run, row, None);
         assert_eq!(spawn.type_id, wire::WorldSpawnEntity::TYPE_ID);
         let listed = service(&master_listed(1, &run, 120.0, None));

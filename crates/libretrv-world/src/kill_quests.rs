@@ -212,12 +212,22 @@ pub(crate) fn add_seeds(
     level: u8,
     large: bool,
 ) -> Vec<MobSeed> {
+    let adds = adds_of(&content.data.mob(kind).prefab, large);
+    seeds_of(content, &adds, level, large)
+}
+
+/// The seeds of the quest adds `adds`, by their prefabs, as [`add_seeds`] gives a boss's.
+pub(crate) fn seeds_of(
+    content: &crate::WorldContent,
+    adds: &[String],
+    level: u8,
+    large: bool,
+) -> Vec<MobSeed> {
     let (role, tags) = if large {
         (MobRole::BossMinion, &BOSS_MINION_TAGS[..])
     } else {
         (MobRole::Wave, &MINION_TAGS[..])
     };
-    let adds = adds_of(&content.data.mob(kind).prefab, large);
     let kinds = adds.iter().filter_map(|add| content.data.by_prefab(add));
     kinds
         .map(|kind| {
@@ -321,6 +331,7 @@ impl Instance {
                     quest.adds.clone_from(&born);
                 }
             }
+            self.five_star_adds(origin, boss, &born);
             debug!(world = %self.id(), ?boss, adds = born.len(), "a boss's quest adds came");
         }
         events

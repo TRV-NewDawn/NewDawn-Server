@@ -995,7 +995,7 @@ impl WorldHost {
                 use libretrv_world::five_star::Part;
                 let skulls = quest
                     .five_star
-                    .map_or(Prop::Skulls, |part| Prop::FiveStar(part.land, Part::Skull));
+                    .map_or(Prop::Skulls, |part| Prop::FiveStar(part.kind, Part::Skull));
                 let trigger = data.prop_prefab(skulls);
                 let own = quest.chest_prefab.as_deref();
                 let chest = own.unwrap_or_else(|| data.prop_prefab(quest.chest));
@@ -1008,7 +1008,7 @@ impl WorldHost {
             }
             WorldEvent::KillQuestTurned(quest) => one(protocol::quest_turned(quest), world),
             WorldEvent::MasterQuestShown(master) => {
-                let Some(row) = FiveStarData::builtin().land(master.land) else {
+                let Some(row) = FiveStarData::builtin().kind(master.kind) else {
                     return Vec::new();
                 };
                 let clock = self.five_star_clock(to, master);
@@ -1016,10 +1016,10 @@ impl WorldHost {
             }
             WorldEvent::MasterQuestTurned(master) => {
                 let clock = self.five_star_clock(to, master);
-                one(protocol::master_turned(master, clock), world)
+                vec![(protocol::master_turned(master, clock), world)]
             }
             WorldEvent::MasterQuestListed(master) => {
-                let row = FiveStarData::builtin().land(master.land);
+                let row = FiveStarData::builtin().kind(master.kind);
                 let service = self.service_holding(protocol::WORLD_QUESTS);
                 let listed = row.zip(service).map(|(row, service)| {
                     let clock = self.five_star_clock(to, master);

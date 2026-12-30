@@ -193,12 +193,12 @@ blocked:
   - waits: "an assault's waves: no capture or wiki row gives them"
     names: [quest_assault, quest_assault_bats, quest_assault_rams,
             quest_assault_robospiders, quest_assault_robots, quest_assaut_bee_amperiumdrone]
-  - waits: "a five-star run that asks them: Geode's and other lands' (data/five_star.yaml has the Uplands' alone), and an assault that none of 100 recorded rooms of the Uplands' asked"
+  - waits: "a five-star run that asks them: Geode Topside's (data/five_star.yaml), and an assault that none of 100 recorded rooms of the Uplands' asked"
     names: [quest_assault_crabwarrior_5star, quest_assault_foxspirit_shadowfish_5star, quest_swarm_crabwarrior_5star,
             quest_gl_5star_sub_assault_irradiant]
   - waits: "the Depths, which trvd does not serve"
-    names: [quest_maxuber_fivestar_colosseum, quest_maxuber_fivestar_kraken, delve_boss_biped_tail_depths_air,
-            delve_boss_clam_depths_fire, delve_boss_golem_depths_water,
+    names: [delve_boss_biped_tail_depths_air,
+            delve_boss_clam_depths_fire, delve_boss_crab_depths_water, delve_boss_golem_depths_water,
             delve_boss_jellyfish_depths_fire, delve_boss_manta_depths_air]
   - waits: "the Unity Shrine's crowd quest (0xC4): 13 spawns seen, none fought"
     names: [quest_crowd3]

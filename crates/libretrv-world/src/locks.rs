@@ -146,11 +146,11 @@ pub(crate) fn keys(content: &WorldContent) -> Vec<String> {
     let own = vault
         .into_iter()
         .flat_map(|vault| vault.keys.iter().cloned());
-    let five_stars = crate::five_star::FiveStarData::builtin().lands.values();
+    let five_stars = crate::five_star::FiveStarData::builtin().kinds.values();
     let everdark = crate::worlds::adventure2::colosseum().into_iter();
     own.chain(TowerData::builtin().keys.iter().cloned())
         .chain(everdark.flat_map(|colosseum| colosseum.lock.iter().map(|key| key.key.clone())))
-        .chain(five_stars.map(|row| row.vault.key.clone()))
+        .chain(five_stars.flat_map(|row| row.vault.keys.iter().map(|key| key.key.clone())))
         .collect()
 }
 
@@ -328,8 +328,9 @@ impl Instance {
         self.runs.vaults.insert(vault, held);
     }
 
-    /// Locks the chest `vault`, just left by a five-star dungeon's boss ([`crate::five_star`]), for
-    /// the players of `present`: the key of its `row` opens it to its loot item. Its sign is its
+    /// Locks the chest `vault`, just left by a five-star dungeon's boss or run
+    /// ([`crate::five_star`]), for the players of `present`: a key of its `row` opens it to that
+    /// key's loot item. Its sign is its
     /// prefab's, and its reach and answer are the tower vault's, as it's the same lock.
     pub(crate) fn lock_five_star_vault(
         &mut self,
@@ -346,8 +347,9 @@ impl Instance {
             .map(|player| (player.account, player.entity))
             .collect();
         let lock = Lock {
-            keys: vec![row.key.clone()],
-            loot: row.loot.clone(),
+            keys: row.keys.iter().map(|key| key.key.clone()).collect(),
+            loot: String::new(),
+            loots: row.keys.iter().map(|key| key.loot.clone()).collect(),
             sign: sign.unwrap_or_default(),
             reserved: members.iter().map(|&(_, member)| member).collect(),
             ..Lock::default()

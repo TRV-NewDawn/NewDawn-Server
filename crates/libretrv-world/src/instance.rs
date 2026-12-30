@@ -4042,6 +4042,23 @@ impl Instance {
         official
     }
 
+    /// The quest portals of the five-star dungeon woken at `origin` stand, once
+    /// ([`crate::five_star`]).
+    pub(crate) fn stand_quest_portals(&mut self, origin: [i32; 3]) -> Vec<Outgoing> {
+        use crate::dungeon_runs::{Prop, RunKey};
+        let quest = |prop: Prop| matches!(prop, Prop::Completion | Prop::Outside);
+        let mut props = self.sim.ents.prop.values();
+        if props.any(|prop| prop.run == RunKey::Dungeon(origin) && quest(prop.prop)) {
+            return Vec::new();
+        }
+        let run = self.runs.runs.get(&origin);
+        let Some(dungeon) = run.map(|run| Arc::clone(&run.dungeon)) else {
+            return Vec::new();
+        };
+        let plan = self.portal_plan(&dungeon);
+        self.stand_portals(origin, &plan.quest)
+    }
+
     /// Places the quest portals of the cleared dungeons again as their clears placed them
     /// ([`crate::dungeon_runs::PortalPlan`]'s portals, each leading to the next), with new ids: a
     /// world stopped while idle and loaded again ([`Instance::come_back`]) lost them with its
@@ -4198,9 +4215,13 @@ impl Instance {
         let mut heart = None;
         // A five-star dungeon's run brings its bosses, and its stations stand by its console
         // (crate::five_star).
-        let five_star = self.five_star_row(&dungeon);
-        if five_star.is_some() {
+        let five_star = Self::five_star_row(&dungeon);
+        if let Some((_, row)) = five_star {
             (roster.boss, roster.elites) = (None, Vec::new());
+            let unit = |at| spot_draw(at, ENEMY_DRAW ^ 0x5F05);
+            if let Some(spots) = row.crew(&dungeon, unit) {
+                roster.enemies = spots;
+            }
         }
         let mobless = room.is_none() && !self.crewed(ground, &dungeon);
         if mobless {
@@ -4332,7 +4353,14 @@ impl Instance {
             let kind = match (&run_mobs, own) {
                 (Some(mobs), _) => mobs.get(index % mobs.len().max(1)).copied(),
                 (None, Some(own)) => content.data.by_prefab(&format!("npc/{own}")),
-                (None, None) => kinds.dungeon_mobs.pick(spot_draw(at, ENEMY_DRAW)),
+                (None, None) => {
+                    let unit = spot_draw(at, ENEMY_DRAW);
+                    let own = five_star.and_then(|(_, row)| row.resident(unit));
+                    own.map_or_else(
+                        || kinds.dungeon_mobs.pick(unit),
+                        |own| content.data.by_prefab(own),
+                    )
+                }
             };
             let Some(kind) = kind else { break };
             let seed = match (resident, zone) {
@@ -4342,6 +4370,14 @@ impl Instance {
                 }
                 _ => self.content.mob_seed(kind, level, MobRole::Normal),
             };
+            let mut seed = seed;
+            if five_star.is_some() {
+                let tags = [
+                    crate::kill_quests::DUNGEON_TAG,
+                    crate::five_star::FIVE_STAR_TAG,
+                ];
+                seed.tags.extend(tags.map(str::to_owned));
+            }
             wanted.push((seed, at, Spot::Enemy));
         }
         let max = self.content.data.tuning().world.max_mobs;

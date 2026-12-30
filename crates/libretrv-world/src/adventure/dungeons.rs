@@ -16,7 +16,7 @@ use crate::columns::{AIR_CELL, COLUMN_EDGE, FNV_START, column_origin, fnv};
 use crate::data::{self, Data, DungeonRow};
 use crate::dungeon_runs::PortalPlan;
 use crate::dungeons::{DungeonCells, KitClass, Kits, Layout, PlacedDungeon, assemble};
-use crate::five_star::{FiveStarData, FiveStarRow};
+use crate::five_star::FiveStarData;
 use crate::ground_pool::share_out;
 use crate::worldgen::{mix, smoothstep};
 use crate::worlds::{Biome, Realm, ZoneRole};
@@ -911,11 +911,12 @@ impl AdventureGround {
         if !ranked || !holds || unit(draw(1)) >= row.large {
             return None;
         }
-        if let Some(five_star) = FiveStarData::builtin().land(biome)
-            && unit(draw(0x5F00)) < five_star.share(self.world.tier)
+        if let Some((five_star, share)) = FiveStarData::builtin().at(biome, self.world.tier)
+            && unit(draw(0x5F00)) < share
         {
             let kits = plan.drawn(biome, KitClass::FiveStar);
-            let weight = |kit: &Arc<Kit>| five_star.kits.get(&kit.name).copied().unwrap_or(0.0);
+            let weight =
+                |kit: &Arc<Kit>| five_star.kits.get(&kit.name).map_or(0.0, |row| row.weight);
             let weights: Vec<f64> = kits.iter().map(weight).collect();
             let kit = kits.get(weighted(&weights, unit(draw(2))));
             let sited = kit.and_then(|kit| self.at_site(hex, std::slice::from_ref(kit), draw));
@@ -933,13 +934,6 @@ impl AdventureGround {
             .cloned()
             .collect();
         self.at_site(hex, &kits, draw)
-    }
-
-    /// The five-star row of the land `placed` stands in, when it is one of a five-star kit.
-    fn five_star_land(&self, placed: &PlacedDungeon) -> Option<&'static FiveStarRow> {
-        let [x, _, z] = placed.origin;
-        let zone = (placed.class == KitClass::FiveStar).then(|| self.zone_at(x, z))??;
-        FiveStarData::builtin().land(self.recipe.zones[zone].biome)
     }
 
     /// Returns the lowest corner of the world-aligned square of [`LARGE_SQUARE`] blocks that
@@ -1013,11 +1007,14 @@ impl AdventureGround {
     /// `placed`, a large dungeon sited in its square ([`AdventureGround::at_site`]), on its ground.
     /// Its root's plug sits one cell above the median natural ground around its footprints, where
     /// that is dry. Or it sits on the sea where its ring lies under it ([`PlacedDungeon::on_sea`]).
-    /// A five-star dungeon hangs at its row's height over any ground (seen: 49 of 49), its map record
-    /// in the middle of its box. It stays in the square's bounds ([`AdventureGround::in_square`]).
+    /// The Uplands' five-star dungeons hang at their row's height over any ground (seen: 49 of 49).
+    /// Every five-star dungeon's map record is in the middle of its box. It stays in the square's bounds ([`AdventureGround::in_square`]).
     fn grounded(&self, placed: PlacedDungeon) -> Option<PlacedDungeon> {
-        let placed = if let Some(row) = self.five_star_land(&placed) {
-            placed.at_height(row.plug_y).with_box_record()
+        let five_star = placed.class == KitClass::FiveStar;
+        let row = five_star.then(|| FiveStarData::builtin().of_kit(&placed.kit.name));
+        let hangs = row.flatten().and_then(|(_, row)| row.plug_y);
+        let placed = if let Some(plug_y) = hangs {
+            placed.at_height(plug_y)
         } else if self.on_the_sea(&placed) {
             placed.on_sea(self.sea_level())
         } else {
@@ -1026,6 +1023,11 @@ impl AdventureGround {
             if !placed.upper() && self.wet(x, z) {
                 return None;
             }
+            placed
+        };
+        let placed = if five_star {
+            placed.with_box_record()
+        } else {
             placed
         };
         self.in_square(&placed).ok()?;

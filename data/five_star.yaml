@@ -1,28 +1,30 @@
-# The five-star dungeons (libretrv_world::five_star): which large sites of a land hold one, and how its run goes.
-# "Seen" is eight recordings of 26 to 28 December 2026, all at zone level 13 (Uber 10): 20 dungeons, some 1,000
-# waves and 8 ends. A land without a row holds none.
-lands:
-  giantlands:  # the Sundered Uplands
-    # The share of the land's large sites that hold one, by zone level; none at a level not listed. Uber 12's sites are
-    # another kind, one run of five quests in 300 s in every land, which this file has the words for but no row.
-    shares: {13: 0.28, 14: 0.28}  # Seen: 107 of 389 sites at 13, none of 496 below it. At 14 only 2 of 16, so 13's stands
-    kits: {fivestar_spacecraft: 31, fivestar_miningdrones/dungeon_miningdrones: 18}  # Seen: how often each stood
+# The five-star dungeons (libretrv_world::five_star): their kinds, which large sites of a land hold one, and how a run of each
+# goes. "Seen" is in recordings of 26 to 28 December 2026. A land without a share holds none.
+kinds:
+  # The Sundered Uplands', waves without end. Seen in eight recordings, all at zone level 13 (Uber 10): 20 dungeons, some 1,000
+  # waves and 8 ends.
+  uplands:
+    # The share of a land's large sites that hold one, by zone level; none at a level not listed. Seen: 107 of 389 sites at 13,
+    # none of 496 below it. At 14 only 2 of 16, so 13's stands.
+    shares: {giantlands: {13: 0.28, 14: 0.28}}
+    kits:                         # `weight`: how often each stood, seen. `quest`: the run's own quest, which the console starts
+      fivestar_spacecraft: {weight: 31, quest: quest_gl_5star_upper}
+      fivestar_miningdrones/dungeon_miningdrones: {weight: 18, quest: quest_gl_5star_upper}
     plug_y: 105                   # Seen: the root's plug of both kits, whatever the ground below (49 of 49)
-    quest: quest_gl_5star_upper   # Seen: the run's own quest, which the console starts
     reward: giantlands_5star_standard
     texts: [$Quest_Master_Active_gl, $Quest_Master_Inactive_gl, $Quest_Master_Paused_gl]
     console: quest_spawn_trigger_fivestar_gl
     skull: quest_trigger_giantlands                 # starts a room's swarm
     chest: gameplay/chest_quest_gl_5star_sub        # what each room leaves
-    vault:                                          # what the boss leaves, for whoever stood in the dungeon at its death
+    vault:                                          # the locked chest, for whoever stood in the dungeon as it came
+      left_by: boss
       chest: gameplay/chest_quest_giantlands_5star
-      key: item/key/giantlands_01
-      loot: item/key/giantlands_01_loot
+      keys: [{key: item/key/giantlands_01, loot: item/key/giantlands_01_loot}]
       lasts_s: 32                 # Seen: 32.0 to 32.7 s, 48 of 48, the next waves going on beside it
     # The run. A wave takes all its quests in its time (a wave with four of five done was lost), and the run is over
     # for good when the time is up. Between two waves the console waits for someone to use it.
     waves: endless                # or a number, after which the run is won. Seen up to 101
-    bosses: primes                # which waves are the boss's alone, or `never`. Seen: 2 to 101
+    bosses: primes                # which waves are the boss's alone, `never`, or `beside`: every wave asks both. Seen: 2 to 101
     wave_s: 120                   # Seen: each wave its own 120 s, 8 ends at 120.4 to 122.5
     pause_s: 30                   # Seen
     boss_pause_s: 60              # Seen, after a boss's wave
@@ -34,13 +36,13 @@ lands:
       - {quest: quest_gl_5star_sub_kill_irradiant_boot, weight: 16, kill: npc/giantlands/boot_radiant}
       - {quest: quest_gl_5star_sub_kill_irradiant_pentapod, weight: 9, kill: npc/giantlands/pentapod_radiant}
       - {quest: quest_gl_5star_sub_kill_irradiant_golem, weight: 4, kill: npc/giantlands/golem_radiant}
-    # The run's boss, drawn once too. Seen: 8, 5, 4, 2 and 1 of 20, which an even draw gives as well.
+    # The run's bosses, one drawn of each list, once too. Seen: 8, 5, 4, 2 and 1 of 20, which an even draw gives as well.
     boss_quests:
-      - {quest: quest_gl_5star_sub_boss_dream_monster_ultrafire, weight: 1, kill: npc/giantlands/dream_monster_ultrafire}
-      - {quest: quest_gl_5star_sub_boss_dream_monster_ultra, weight: 1, kill: npc/giantlands/dream_monster_ultra}
-      - {quest: quest_gl_5star_sub_boss_lobster_giantlands, weight: 1, kill: npc/giantlands/lobster_giantlands}
-      - {quest: quest_gl_5star_sub_boss_luna_stars, weight: 1, kill: npc/giantlands/luna_stars}
-      - {quest: quest_gl_5star_sub_boss_dream_monster_ultrafrost, weight: 1, kill: npc/giantlands/dream_monster_ultrafrost}
+      - - {quest: quest_gl_5star_sub_boss_dream_monster_ultrafire, weight: 1, kill: npc/giantlands/dream_monster_ultrafire}
+        - {quest: quest_gl_5star_sub_boss_dream_monster_ultra, weight: 1, kill: npc/giantlands/dream_monster_ultra}
+        - {quest: quest_gl_5star_sub_boss_lobster_giantlands, weight: 1, kill: npc/giantlands/lobster_giantlands}
+        - {quest: quest_gl_5star_sub_boss_luna_stars, weight: 1, kill: npc/giantlands/luna_stars}
+        - {quest: quest_gl_5star_sub_boss_dream_monster_ultrafrost, weight: 1, kill: npc/giantlands/dream_monster_ultrafrost}
     # What grows from wave to wave: Dark alone, never health or damage (seen in some 55,000 births). A creature's is its
     # level's times `swarm` or `kill`, and each boss's wave begun so far adds its step to that factor and its tag.
     dark:
@@ -50,3 +52,86 @@ lands:
       steps: [0.02, 0.02, 0.03, 0.03, 0.04, 0.04, 0.05, 0.05, 0.06, 0.06, 0.07, 0.07, 0.08, 0.08, 0.09, 0.09, 0.10, 0.10,
         0.11, 0.11, 0.12, 0.12, 0.13, 0.13, 0.14, 0.14, 0.15, 0.15, 0.16, 0.16]
       tag: gl_5star_wavebuff_prime_
+  # Uber 12's (Long Shade), in every land: the Lure of the Deep, one run of five quests, all at once and all needed. Its two
+  # bosses stand in rooms like the others.
+  depths:
+    shares:
+      giantlands: {15: 0.70}      # Seen: 62 of 89 large sites
+      # Seen: 337 of 623 sites of the other lands together.
+      highlands: &others {15: 0.54}
+      fae: *others
+      undead: *others
+      frontier: *others
+      tundra: *others
+      candy: *others
+      dragon: *others
+      dino: *others
+      pirate: *others
+      spires: *others
+      neoncity: *others
+    # `residents`: how many of the kit's mob spots hold a creature, seen in 24 of 30, the others left early.
+    kits:
+      kraken_zephyr: {weight: 115, quest: quest_maxuber_fivestar_kraken, residents: 30}
+      colosseum_of_despair: {weight: 103, quest: quest_maxuber_fivestar_colosseum, residents: 40}
+    # What they are, by the 570 seen in ordinary worlds; the land's own creatures where a kind has no row.
+    residents: {npc/depths/biped_tail_depths_air: 78, npc/depths/biped_tail_depths_water: 65, npc/depths/blastflower_depths_fire: 64,
+      npc/depths/biped_tail_depths_fire: 55, npc/depths/dragonfly_depths_fire: 46, npc/depths/fae_depths_water: 40,
+      npc/depths/iguana_depths_air: 36, npc/depths/floateye_depths_water: 34, npc/shadow_knight: 30, npc/depths/clam_depths_air: 29,
+      npc/depths/soulthief_depths_fire: 28, npc/depths/crab_depths_water: 23, npc/depths/observer_depths_air: 22,
+      npc/depths/pentapod_depths_fire: 20}
+    reward: ""                    # Seen: empty
+    texts: [$Quest_Master_Depths_Active, $Quest_Master_Depths_Inactive, ""]
+    console: quest_spawn_trigger_fivestar_depths
+    skull: quest_assault_trigger
+    chest: gameplay/chest_quest_geode_5star_small   # Seen: a boss leaves the same
+    vault:                        # the Surfaced Depths Cache, seen for those in the dungeon at its end alone; it stayed (267 s)
+      left_by: run
+      chest: gameplay/chest_quest_rune_vault_01
+      keys:
+        - {key: item/key/rune_vault_key_01, loot: item/key/rune_vault_key_01_loot}
+        - {key: item/key/rune_vault_key_02, loot: item/key/rune_vault_key_02_loot}
+    waves: 1
+    bosses: beside
+    wave_s: 300
+    rooms: 3
+    room_quests:
+      - {quest: quest_assault_biped_tail_depths, weight: 34, assault: [
+          [npc/depths/biped_tail_depths_fire, npc/depths/biped_tail_depths_fire],
+          [npc/depths/biped_tail_depths_water, npc/depths/biped_tail_depths_water, npc/depths/biped_tail_depths_water],
+          [npc/depths/biped_tail_depths_air, npc/depths/biped_tail_depths_air, npc/depths/biped_tail_depths_air,
+            npc/depths/biped_tail_depths_air],
+          [npc/depths/biped_tail_depths_air, npc/depths/biped_tail_depths_water, npc/depths/biped_tail_depths_fire,
+            npc/depths/biped_tail_depths_air, npc/depths/biped_tail_depths_water, npc/depths/biped_tail_depths_fire]]}
+      - {quest: quest_assault_depths_fish, weight: 23, assault: [
+          [npc/depths/iguana_depths_air, npc/depths/iguana_depths_air, npc/depths/iguana_depths_air],
+          [npc/depths/pentapod_depths_fire, npc/depths/pentapod_depths_fire, npc/depths/pentapod_depths_fire],
+          [npc/depths/floateye_depths_water, npc/depths/floateye_depths_water, npc/depths/floateye_depths_water],
+          [npc/depths/floateye_depths_water, npc/depths/floateye_depths_water, npc/depths/pentapod_depths_fire,
+            npc/depths/pentapod_depths_fire, npc/depths/iguana_depths_air, npc/depths/iguana_depths_air]]}
+      - {quest: quest_kill_clam_depths_air, weight: 22, kill: npc/depths/clam_depths_air,
+         adds: [npc/depths/iguana_depths_air, npc/depths/iguana_depths_air]}
+      - {quest: quest_kill_crab_depths_water, weight: 13, kill: npc/depths/crab_depths_water,
+         adds: [npc/depths/fae_depths_water, npc/depths/fae_depths_water]}
+      - {quest: quest_kill_biped_tail_depths_fire, weight: 4, kill: npc/depths/biped_tail_depths_fire,
+         adds: [npc/depths/biped_tail_depths_air, npc/depths/biped_tail_depths_water]}
+    # Seen: 32, 18 and 8 of 58, each drawn for itself (the same one twice in 10 of 29).
+    boss_quests:
+      - &depths_bosses
+        - {quest: quest_kill_biped_tail_depths_air_dungeon_5star, weight: 32, kill: npc/depths/biped_tail_depths_air_boss,
+           adds: [npc/depths/biped_tail_depths_fire, npc/depths/biped_tail_depths_water]}
+        - {quest: quest_kill_clam_depths_fire_dungeon_5star, weight: 18, kill: npc/depths/clam_depths_fire_boss,
+           adds: [npc/depths/soulthief_depths_fire, npc/depths/soulthief_depths_fire]}
+        - {quest: quest_kill_crab_depths_water_dunegon_5star, weight: 8, kill: npc/depths/crab_depths_water_boss,
+           adds: [npc/depths/fae_depths_water, npc/depths/fae_depths_water]}
+      - *depths_bosses
+    portals: true                 # Seen: each boss's end places the dungeon's quest portals
+    dark: {swarm: 1.06, kill: 1.08}   # Seen: exact in every birth; nothing grows
+# Kinds whose world trvd doesn't make here yet, by what is known of them; nothing reads them. Each becomes a kind once its lands
+# are in libretrv_world::worlds.
+waiting:
+  # Geode Topside's, in the three lands' large sites: its own eleven kits (geode/dungeon_fivestar), five quests at once in 180 s,
+  # and at level 15 the depths' beside them.
+  topside:
+    lands: [geode_vug_cerise_sandsea, geode_vug_weathered_wastelands, geode_vug_hollow_dunes]
+    levels: [11, 15]
+    share: 0.76                   # Seen: 1,169 large sites

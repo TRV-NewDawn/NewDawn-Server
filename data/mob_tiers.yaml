@@ -78,6 +78,10 @@ prefabs:
   - {prefab: "npc/giantlands/luna_stars", health: 7.5, damage: 1.41667, source: "seen: a five-star boss, 12.3 and 1.7 with a large dungeon's boss's 4.8 and 1.2, 26 births at 13"}
   - {prefab: "npc/giantlands/dream_monster_ultra*", health: 6.5, damage: 1.20833, source: "seen: as luna_stars, 11.3 and 1.45, some 130 births at 13"}
   - {prefab: "npc/giantlands/lobster_giantlands", health: 6.5, damage: 1.20833, source: "seen: as luna_stars, 11.3 and 1.45, 28 births at 13"}
+  - {prefab: "npc/depths/*_boss", lesser: true, source: "seen: the bosses of Uber 12's five-star dungeons at 4.8 and 0.95, 22 of 24 births (December 2026), the others with a power that changes it"}
+  - {prefab: "npc/depths/biped_tail_depths_air", health: 1, source: "seen: a shooter at 1, some 120 births at 15 (December 2026)"}
+  - {prefab: "npc/depths/pentapod_depths_fire", health: 1, source: "seen: a shooter at 1, some 60 births at 15 (December 2026)"}
+  - {prefab: "npc/depths/dragonfly_depths_fire", health: 1, source: "seen: a shooter at 1, 15 births at 15 (December 2026)"}
   - {prefab: "npc/biped_pirate_*cannoneer", health: 1, source: "seen: the pirate cannoneers, shooters at 1, 5 births at 4 to 13 (aw)"}
   - {prefab: "npc/outpost/*", untiered: true, source: "seen: born at the Novice values at every level"}
   - {prefab: "npc/noncombat/*", untiered: true, source: "seen: born at the Novice values at every level"}

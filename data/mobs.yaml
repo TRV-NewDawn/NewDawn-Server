@@ -391,6 +391,10 @@ roster:
   - {name: leviathan_jellyfish, prefab: npc/worldboss/jellyfish}
   - {name: leviathan_lobster, prefab: npc/worldboss/lobster}
   - {name: leviathan_manta, prefab: npc/worldboss/manta}
+  # And the bosses of Uber 12's.
+  - {name: biped_tail_depths_air_boss, prefab: npc/depths/biped_tail_depths_air_boss, attack_state: shootattack}
+  - {name: clam_depths_fire_boss, prefab: npc/depths/clam_depths_fire_boss, attack_state: throwattack}
+  - {name: crab_depths_water_boss, prefab: npc/depths/crab_depths_water_boss}
 # The hub's critters (libretrv_world::critters), roster mobs that never take a target.
 hub_critters:
   season: winter

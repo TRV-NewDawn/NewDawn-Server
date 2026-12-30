@@ -1,10 +1,13 @@
 //! A five-star dungeon's run (`libretrv_world::five_star`), played whole: won waves, a lost one,
 //! one left alone and one come back to. A made-up kit under the ship's name, its console in the
-//! middle, its boss's place and six rooms around it.
+//! middle, its boss's place and six rooms around it, and one under the name of Uber 12's colosseum,
+//! whose bosses stand in its rooms.
+
+use std::collections::BTreeMap;
 
 use libretrv_content::tables::{ItemCatalog, ItemDef};
 use libretrv_store::AccountId;
-use libretrv_world::five_star::{FiveStarData, MasterChange, Part, Phase};
+use libretrv_world::five_star::{MasterChange, Part, Phase};
 use libretrv_world::kill_quests::{KillQuest, Objective, QuestRole};
 use libretrv_world::{Act, ItemStack, WorldContent};
 
@@ -14,9 +17,62 @@ use super::*;
 const WAVE: u64 = 120;
 /// What opens the boss's chest.
 const KEY: &str = "item/key/giantlands_01";
+/// What opens the chest of Uber 12's.
+const LURE_KEY: &str = "item/key/rune_vault_key_01";
 
 fn ship() -> Kits {
-    let path = PathBuf::from("ship.blueprint");
+    let tags = [(4, [20, 1, 0]), (1, [-10, 1, 0])];
+    five_star_kit("fivestar_spacecraft", &tags)
+}
+
+/// Its mob spots, three more than hold a creature.
+const SPOTS: i32 = 43;
+
+fn colosseum() -> Kits {
+    let spots = (0..SPOTS).map(|n| (1, [-21 + n, 1, 10]));
+    let tags = [(8, [2, 1, 3]), (11, [-23, 1, 0])];
+    let tags: Vec<_> = spots.chain(tags).collect();
+    five_star_kit("colosseum_of_despair", &tags)
+}
+
+fn five_star_kit(name: &str, tags: &[(u8, [i32; 3])]) -> Kits {
+    let console = [(77, [0, 1, 0])];
+    let tags: Vec<_> = console.iter().chain(tags).copied().collect();
+    made(&[(name.into(), "made".into(), tags)])
+}
+
+/// The colosseum and a large dungeon for each ordinary land, which no console makes a five-star's.
+fn colosseum_and_larges() -> Kits {
+    let lands = [
+        "highlands",
+        "undead",
+        "fae",
+        "frontier",
+        "tundra",
+        "candy",
+        "dragon",
+        "dino",
+        "giantlands",
+        "isletreasure",
+        "neoncity",
+        "spires",
+    ];
+    let larges = lands.map(|land| (format!("large_{land}"), land.into(), vec![(4, [0, 1, 0])]));
+    let colosseum = (
+        "colosseum_of_despair".into(),
+        "made".into(),
+        vec![(77, [0, 1, 0])],
+    );
+    let all: Vec<_> = larges.into_iter().chain([colosseum]).collect();
+    made(&all)
+}
+
+/// A kit, its folder and its tags beside its six rooms'.
+type Made = (String, String, Vec<(u8, [i32; 3])>);
+
+/// `kits`, each one floor with six rooms' places.
+fn made(kits: &[Made]) -> Kits {
+    let path = PathBuf::from("floor.blueprint");
     let floor = (-24..=24).flat_map(|x| (-24..=24).map(move |z| (x, z)));
     let cells = floor.filter(|&at| at != (0, 0)).map(|(x, z)| PieceCell {
         pos: [x, 0, z],
@@ -26,11 +82,11 @@ fn ship() -> Kits {
     let mut source = MemoryPieces::new();
     let cells: Vec<PieceCell> = cells.collect();
     let count = cells.len();
-    let made = PieceCells {
+    let floor = PieceCells {
         cells,
         ..PieceCells::default()
     };
-    source.insert(path.clone(), made);
+    source.insert(path.clone(), floor);
     let tag = |number, pos| Joint {
         number,
         turns: 0,
@@ -44,50 +100,54 @@ fn ship() -> Kits {
         [0, 1, 20],
         [20, 1, 20],
     ];
-    let tags = [tag(77, [0, 1, 0]), tag(4, [20, 1, 0]), tag(1, [-10, 1, 0])];
-    let shape = PieceShape {
-        name: "hull".into(),
-        path,
-        plug: tag(0, [0, 0, 0]),
-        sockets: Vec::new(),
-        tags: (tags.into_iter())
-            .chain(rooms.map(|at| tag(3, at)))
-            .collect(),
-        bounds: BoundingBox {
-            min: [-24, 0, -24],
-            max: [24, 8, 24],
-        },
-        collisions: Vec::new(),
-        cells: count,
-    };
-    let kit = Kit {
-        name: "fivestar_spacecraft".into(),
-        kind: KitKind::Dungeon,
-        pieces: vec![KitPiece {
-            shape: Arc::new(shape),
-            quantity: 1,
-            weight: 1.0,
-        }],
-        bounds: None,
-        skipped: Vec::new(),
-        folder: "giantlands/fivestar_spacecraft".into(),
-        captured: false,
-    };
-    Kits::new(vec![kit], Arc::new(source), &[])
+    let kits = kits.iter().map(|(name, folder, tags)| {
+        let shape = PieceShape {
+            name: "floor".into(),
+            path: path.clone(),
+            plug: tag(0, [0, 0, 0]),
+            sockets: Vec::new(),
+            tags: (tags.iter().map(|&(number, at)| tag(number, at)))
+                .chain(rooms.map(|at| tag(3, at)))
+                .collect(),
+            bounds: BoundingBox {
+                min: [-24, 0, -24],
+                max: [24, 8, 24],
+            },
+            collisions: Vec::new(),
+            cells: count,
+        };
+        Kit {
+            name: name.clone(),
+            kind: KitKind::Dungeon,
+            pieces: vec![KitPiece {
+                shape: Arc::new(shape),
+                quantity: 1,
+                weight: 1.0,
+            }],
+            bounds: None,
+            skipped: Vec::new(),
+            folder: format!("{folder}/{name}"),
+            captured: false,
+        }
+    });
+    Kits::new(kits.collect(), Arc::new(source), &[])
 }
 
 fn keyed() -> Arc<WorldContent> {
-    let key = ItemDef {
+    let key = |key: &str| ItemDef {
         category: "Items".into(),
         channel: Some(2.0),
-        ..ItemDef::new(KEY)
+        ..ItemDef::new(key)
     };
-    let items = ItemCatalog::from_items(vec![key]);
+    let items = ItemCatalog::from_items(vec![key(KEY), key(LURE_KEY)]);
     Arc::new(Arc::unwrap_or_clone(content()).with_items(items))
 }
 
-/// An Uber 10 world with a five-star dungeon, the players and the clock.
+/// An Uber 10 or 12 world with a five-star dungeon, the players and the clock.
 struct Played {
+    kind: &'static str,
+    /// How far from her a quest's creatures fall.
+    reach: f32,
     t: Harness,
     world: WorldId,
     dungeon: Arc<libretrv_world::dungeons::PlacedDungeon>,
@@ -99,16 +159,20 @@ struct Played {
 }
 
 impl Played {
-    /// Alice by the console, Bob in the dungeon's far corner and Carol outside its box.
     fn new() -> Self {
-        let mut t = harness_of(Store::open_in_memory().unwrap(), keyed(), ship);
-        let uber10 = ZoneLevel::new(13).unwrap();
-        let world = t.registry.fixed_tier_world(&mut t.store, uber10).unwrap();
+        Self::of("uplands", 13, ship)
+    }
+
+    /// Alice by the console, Bob in the dungeon's far corner and Carol outside its box.
+    fn of(kind: &'static str, level: u8, kits: fn() -> Kits) -> Self {
+        let mut t = harness_of(Store::open_in_memory().unwrap(), keyed(), kits);
+        let level = ZoneLevel::new(level).unwrap();
+        let world = t.registry.fixed_tier_world(&mut t.store, level).unwrap();
         let row = t.store.worlds().get(world).unwrap().unwrap();
-        let ground = ground_of(TierWorld::of_row(&row).unwrap(), ship());
+        let ground = ground_of(TierWorld::of_row(&row).unwrap(), kits());
         let mut mapped = ground.mapped_dungeons().into_iter();
         let found = mapped.find(|(_, dungeon)| dungeon.class == KitClass::FiveStar);
-        let (_, dungeon) = found.expect("an Uber 10 world holds a five-star dungeon");
+        let (_, dungeon) = found.expect("the world holds a five-star dungeon");
         let players = ["Alice", "Bob", "Carol"].map(|name| t.account(name));
         for (session, &account) in (1..).zip(&players) {
             let seed = PlayerSeed::new(account);
@@ -117,6 +181,8 @@ impl Played {
             .unwrap();
         }
         let mut played = Self {
+            kind,
+            reach: 9.0,
             t,
             world,
             dungeon,
@@ -189,13 +255,12 @@ impl Played {
     /// creature.
     fn does(&mut self, quest: &KillQuest) {
         self.put(1, stand(quest.at));
-        if let Objective::Swarm(swarm) = &quest.objective {
+        if let Objective::Swarm(_) | Objective::Skulls(_) = &quest.objective {
             assert!(self.uses(quest.at), "its skull starts it");
-            assert_eq!(swarm.kills, 30);
         }
-        for _ in 0..8 {
+        for _ in 0..12 {
             (self.t.registry)
-                .kill_mobs(SessionId(1), 9.0, false, self.now)
+                .kill_mobs(SessionId(1), self.reach, false, self.now)
                 .unwrap();
             self.pass(1);
             let done = |known: &KillQuest| known.quest == quest.quest && !open(known);
@@ -211,17 +276,17 @@ impl Played {
         self.quests().into_iter().filter(open).collect()
     }
 
-    /// Alice opens the locked chest at `at` with a key of hers, which it takes.
-    fn opens(&mut self, at: [i32; 3]) {
+    /// Alice opens the locked chest at `at` with a `key` of hers, which it takes.
+    fn opens(&mut self, at: [i32; 3], key: &str) {
         self.put(1, stand(at));
         let (t, alice) = (&mut self.t, SessionId(1));
-        let given = [ItemStack::new(KEY, 1)];
+        let given = [ItemStack::new(key, 1)];
         (t.registry
             .grant_items(&mut t.store, self.alice, &given, &[]))
         .unwrap();
         let held = |t: &Harness| {
             let bag = t.registry.inventory(alice).unwrap();
-            let slot = bag.items().find(|(.., slot)| slot.item.prefab == KEY);
+            let slot = bag.items().find(|(.., slot)| slot.item.prefab == key);
             slot.map(|(.., slot)| slot.item.id)
         };
         let item = held(t).expect("the key in the bag");
@@ -260,7 +325,7 @@ impl Played {
         for event in &self.told {
             match event {
                 WorldEvent::PropSpawned { entity, prop, .. }
-                    if *prop == Prop::FiveStar(Biome::Giantlands, part) =>
+                    if *prop == Prop::FiveStar(self.kind, part) =>
                 {
                     standing.push(*entity);
                 }
@@ -338,7 +403,7 @@ fn run_won_and_lost() {
         (lock.keys.clone(), lock.reserved.len()),
         (vec![KEY.into()], 2)
     );
-    p.opens(asked[0].at);
+    p.opens(asked[0].at, KEY);
     // Wave 3 runs while the chest goes, and is lost.
     assert!(p.uses(p.console_at()));
     p.pass(25);
@@ -533,5 +598,191 @@ fn stands_by_its_share() {
     assert_eq!(count(12).0, 0);
     let (found, worlds) = count(13);
     assert!(found >= worlds, "{found} in {worlds} worlds");
-    assert!(FiveStarData::builtin().land(Biome::Giantlands).is_some());
+}
+
+/// The seconds of a run of Uber 12's.
+const LURE: u64 = 300;
+
+fn lure() -> Played {
+    Played::of("depths", 15, colosseum)
+}
+
+/// What Alice and Bob got for the run's end, and nobody else.
+fn cleared_acts(p: &mut Played) -> Vec<(SessionId, Act)> {
+    let acts = p.acts.drain(..);
+    acts.filter(|(_, act)| matches!(act, Act::FiveStarCleared { .. }))
+        .collect()
+}
+
+/// Uber 12's, on the ground: its lure asks two bosses and three rooms at once, 40 creatures of the
+/// depths in its mob spots. The fifth of them done wins the run: the locked chest stands where the
+/// lure was, for those in the box alone, takes its key and stays, and the lure doesn't come back.
+/// Each boss leaves a small chest as a room does, and the first of them the dungeon's portals.
+#[test]
+fn lure_won() {
+    let mut p = lure();
+    let quests = p.quests();
+    let bosses = quests.iter().filter(|q| q.role == QuestRole::Boss);
+    assert_eq!((quests.len(), bosses.count()), (5, 2));
+    assert!(!quests.iter().any(open) && p.run().phase == Phase::Idle);
+    assert_eq!((p.standing(Part::Console), p.creatures()), (1, 40));
+    assert!(p.uses(p.console_at()));
+    let asked = p.asked();
+    assert_eq!((asked.len(), p.standing(Part::Console)), (5, 0));
+    let Phase::Wave(_, lasts) = p.run().phase else {
+        panic!("{:?}", p.run());
+    };
+    assert_eq!(lasts.as_secs(), LURE);
+    for (n, quest) in asked.iter().enumerate() {
+        assert!(matches!(p.run().phase, Phase::Wave(..)), "after {n} quests");
+        p.does(quest);
+    }
+    let run = p.run();
+    assert!(run.won && matches!(run.phase, Phase::Over(..)), "{run:?}");
+    assert_eq!(run.done.len(), 5, "the service names the last one, too");
+    assert_eq!((p.standing(Part::Chest), p.standing(Part::Console)), (5, 0));
+    let left = p.told.iter().find_map(|event| match event {
+        WorldEvent::PropSpawned {
+            prop: Prop::FiveStar(_, Part::Vault),
+            position,
+            lock,
+            ..
+        } => Some((*position, lock.clone()?)),
+        _ => None,
+    });
+    let (at, lock) = left.expect("the run leaves its locked chest");
+    let [x, y, z] = p.console_at().map(|v| v as f32);
+    assert_eq!(at, [x + 0.5, y, z - 0.5]);
+    let second = "item/key/rune_vault_key_02".to_owned();
+    assert_eq!(lock.keys, [LURE_KEY.to_owned(), second]);
+    assert_eq!(lock.reserved.len(), 2);
+    let portals = p.told.iter().filter(|event| {
+        matches!(event, WorldEvent::PropSpawned { prop, .. }
+            if matches!(prop, Prop::Completion | Prop::Outside))
+    });
+    assert_eq!(portals.count(), 2);
+    let over = Act::FiveStarCleared {
+        in_time: true,
+        bosses: Vec::new(),
+    };
+    let paid = cleared_acts(&mut p);
+    assert_eq!(paid, [(SessionId(1), over.clone()), (SessionId(2), over)]);
+    p.opens(p.console_at(), LURE_KEY);
+    p.pass(LURE);
+    assert_eq!((p.standing(Part::Vault), p.cleared()), (1, true));
+    assert!(!p.uses(p.console_at()), "the lure is used up");
+}
+
+/// Four of five done when the time is up lose the run for good. Nobody is paid for it, no locked
+/// chest comes, and its last boss goes.
+#[test]
+fn lure_lost() {
+    let mut p = lure();
+    assert!(p.uses(p.console_at()));
+    let asked = p.asked();
+    let boss = asked.iter().position(|q| q.role == QuestRole::Boss);
+    let boss = boss.unwrap();
+    for (n, quest) in asked.iter().enumerate() {
+        if n != boss {
+            p.does(quest);
+        }
+    }
+    p.put(1, stand(p.console_at()));
+    p.pass(LURE);
+    let run = p.run();
+    assert!(!run.won && matches!(run.phase, Phase::Over(..)), "{run:?}");
+    assert_eq!((run.done.len(), p.cleared()), (4, true));
+    assert_eq!((p.standing(Part::Vault), p.standing(Part::Console)), (0, 0));
+    assert!(cleared_acts(&mut p).is_empty());
+    let instance = p.t.registry.instance(p.world).unwrap();
+    let quests = |tags: &[String]| tags.iter().any(|tag| tag == "killquest");
+    assert!(!instance.mobs().any(|mob| quests(&mob.tags)));
+    p.pass(1);
+    assert!(!p.uses(p.console_at()));
+}
+
+/// Who leaves a run finds it as it was, its clock gone on, and wins it. Who joins the world later is
+/// shown its quests done.
+#[test]
+fn lure_left_and_come_back() {
+    let mut p = lure();
+    assert!(p.uses(p.console_at()));
+    let asked = p.asked();
+    p.does(&asked[0]);
+    let [x, y, z] = stand(p.console_at());
+    // Up where nothing hunts them.
+    for session in [1, 2] {
+        p.put(session, [x + 600.0, y + 150.0, z]);
+    }
+    p.pass(70);
+    let run = p.run();
+    assert_eq!((run.done.len(), run.wave), (1, 1));
+    assert!(matches!(run.phase, Phase::Wave(since, _) if p.now - since > Duration::from_secs(70)));
+    // The single creatures first, wherever they went meanwhile, before they kill her.
+    let (kills, assaults): (Vec<_>, Vec<_>) = asked[1..]
+        .iter()
+        .partition(|quest| matches!(quest.objective, Objective::Kill { .. }));
+    p.reach = 60.0;
+    for quest in kills.into_iter().chain(assaults) {
+        p.does(quest);
+    }
+    assert!(p.run().won);
+    // Longer than a dungeon nobody is near stays awake.
+    for session in [1, 2] {
+        p.put(session, [x + 600.0, y + 150.0, z]);
+    }
+    p.pass(65);
+    let dora = p.t.account("Dora");
+    (p.t.registry)
+        .join(&mut p.t.store, p.world, SessionId(4), PlayerSeed::new(dora))
+        .unwrap();
+    put(&mut p.t, 4, [x, y, z]);
+    p.now += Duration::from_secs(1);
+    p.t.registry.tick(p.now);
+    let shown = to(&p.t.registry.show_mobs(SessionId(4), p.now).unwrap(), 4);
+    let ended = shown.iter().filter(
+        |event| matches!(event, WorldEvent::KillQuestShown(quest) if quest.ended && !open(quest)),
+    );
+    assert_eq!(ended.count(), 5);
+    assert!(!p.uses(p.console_at()));
+}
+
+/// Uber 12's sites by the recordings: 62 of 89 large ones of the Uplands and 337 of 623 of the other
+/// lands, and none a level below.
+#[test]
+fn lure_stands_by_its_share() {
+    let count = |level: u8| {
+        let mut sites = BTreeMap::new();
+        for seed in 0..120 {
+            // Each in the next turn of the lands.
+            let world = TierWorld {
+                turn: seed,
+                ..TierWorld::new(ZoneLevel::new(level).unwrap(), 7_919 * (seed + 1))
+            };
+            let ground = ground_of(world, colosseum_and_larges());
+            for (_, dungeon) in ground.mapped_dungeons() {
+                let zone = ground
+                    .zone_at(dungeon.origin[0], dungeon.origin[2])
+                    .unwrap();
+                let uplands = ground.recipe().zones[zone].biome == Biome::Giantlands;
+                let sites: &mut [f64; 2] = sites.entry(uplands).or_default();
+                match dungeon.class {
+                    KitClass::FiveStar => sites[0] += 1.0,
+                    KitClass::Large => sites[1] += 1.0,
+                    _ => {}
+                }
+            }
+        }
+        sites
+    };
+    let sites = count(15);
+    let share = |uplands| {
+        let [five_star, large] = sites[&uplands];
+        assert!(five_star + large > 150.0, "{sites:?}");
+        five_star / (five_star + large)
+    };
+    let (uplands, others) = (share(true), share(false));
+    assert!((uplands - 62.0 / 89.0).abs() < 0.1, "{sites:?}");
+    assert!((others - 337.0 / 623.0).abs() < 0.05, "{sites:?}");
+    assert!(count(12).values().all(|&[five_star, _]| five_star == 0.0));
 }

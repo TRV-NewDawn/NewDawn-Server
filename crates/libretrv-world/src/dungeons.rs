@@ -564,7 +564,7 @@ pub enum KitClass {
     #[serde(rename = "none")]
     Unused,
     /// A five-star dungeon (the exe's `Dungeon_Master`): a kit of data/five_star.yaml that holds
-    /// [`MASTER_QUEST`], drawn for its land's five-star sites alone ([`crate::five_star`]). Another
+    /// [`MASTER_QUEST`], drawn for its lands' five-star sites alone ([`crate::five_star`]). Another
     /// kit with that tag keeps its kind's class and is out of the draw ([`OutOfDraw::FiveStar`]);
     /// only its world map record takes this one ([`PlacedDungeon::five_star`]).
     #[serde(rename = "five_star")]
@@ -599,8 +599,7 @@ pub enum OutOfDraw {
     /// An archive kit with a piece that did not load: the client refuses such a kit
     /// (`FUN_140529490`, "One or more pieces failed to load").
     PieceMissing,
-    /// A five-star kit, holding [`MASTER_QUEST`], that no land's run is known for
-    /// (data/five_star.yaml).
+    /// A five-star kit, holding [`MASTER_QUEST`], whose run no kind of data/five_star.yaml is.
     FiveStar,
     /// data/kits.yaml leaves it out.
     Owner,
@@ -653,10 +652,11 @@ impl KitDraw {
         let tags = || kit.pieces.iter().flat_map(|piece| &piece.shape.tags);
         let boss = |tag: &Joint| matches!(Spot::of(tag.number), Some(Spot::Quest | Spot::Boss));
         let master = tags().any(|tag| tag.number == MASTER_QUEST);
-        let class = if master && FiveStarData::builtin().holds(&kit.name) {
-            KitClass::FiveStar
-        } else {
-            class
+        let five_star = FiveStarData::builtin().of_kit(&kit.name).filter(|_| master);
+        // A five-star kit's lands are its kind's, whatever its folder.
+        let (biomes, class) = match five_star {
+            Some((_, row)) => (row.shares.keys().copied().collect(), KitClass::FiveStar),
+            None => (biomes, class),
         };
         let out = if TowerData::builtin().places(&kit.name) {
             Some(OutOfDraw::Tower)
