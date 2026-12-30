@@ -1267,11 +1267,16 @@ pub struct ZoneKeys {
     pub prefix: String,
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Curve {
     pub from: u32,
-    pub to: u32,
+    pub levels: BTreeMap<u32, CurveRow>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct CurveRow {
     pub health: f64,
     pub outgoing: f64,
 }

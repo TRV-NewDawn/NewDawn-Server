@@ -197,20 +197,29 @@ pub fn zone_key(data: &PlanData, level: u32) -> String {
 }
 
 /// A path creature's row at `level`: health, outgoing and stability, mob_tiers.yaml's up to
-/// `curve.from`, then health and outgoing by ratio to the curve's own at `curve.to`.
+/// `curve.from`, then health and outgoing of the curve's own levels, by ratio between two.
 #[must_use]
 pub fn row(data: &PlanData, tiers: &MobTiers, level: u32) -> (f64, f64, f32) {
     let curve = &data.curve;
     let top = level.min(curve.from);
     let zone = crate::worlds::ZoneLevel::clamped(i64::from(top));
     let row = tiers.level(zone);
-    let share = f64::from(level - top) / f64::from(curve.to - curve.from);
+    let (health, outgoing) = (row.health, f64::from(row.outgoing));
+    let below = curve.levels.range(..=level).next_back();
+    let (low, near) = below.map_or((top, (health, outgoing)), |(&at, row)| {
+        (at, (row.health, row.outgoing))
+    });
+    let above = curve.levels.range(level..).next();
+    let (high, far) = above
+        .filter(|_| level > top)
+        .map_or((low, near), |(&at, row)| (at, (row.health, row.outgoing)));
+    let share = if high > low {
+        f64::from(level - low) / f64::from(high - low)
+    } else {
+        0.0
+    };
     let grown = |low: f64, high: f64| low * (high / low).powf(share);
-    (
-        grown(row.health, curve.health),
-        grown(f64::from(row.outgoing), curve.outgoing),
-        row.stability,
-    )
+    (grown(near.0, far.0), grown(near.1, far.1), row.stability)
 }
 
 /// The Dark of a birth at `level` with `mods`, and its tag. Below the Dark level it's none
@@ -771,13 +780,18 @@ mod tests {
             Some(1_553_400_064f32.to_bits())
         );
         assert_eq!((stat(&mini, OUTGOING), mini.scale), (Some(8_500.0), 1.2));
-        // Level 20's own row, and 17 at depth 164 between 13 and it.
+        // The deep levels' own rows, and 18 at depth 178 between two.
         let last = born(&melee, Role::Path, 204, &["placebo"]);
         assert_eq!(stat(&last, MAX_HEALTH), Some(2_854_000_000.0));
         assert_eq!(stat(&last, OUTGOING), Some(68_664.0));
         assert_eq!(stat(&last, STABILITY), Some(212.0));
-        let deep = born(&melee, Role::Path, 164, &[]);
-        assert!(deep.health > 19_500_000.0 && deep.health < last.health);
+        for (depth, health, outgoing) in [(129, 260e6, 18_000.0), (165, 2_080e6, 35_156.25)] {
+            let deep = born(&melee, Role::Path, depth, &[]);
+            assert_eq!(deep.health, health);
+            assert_eq!(stat(&deep, OUTGOING), Some(outgoing));
+        }
+        let deep = born(&melee, Role::Path, 178, &[]);
+        assert!(deep.health > 2_080e6 && deep.health < last.health);
         // An arena creature and boss at 11.
         let arena = born(&melee, Role::Path, 106, &["arena"]);
         assert_eq!(
@@ -793,6 +807,8 @@ mod tests {
             (110, 1.698_12e9, 5_500.0, 21_409.88, 68.0),
             (114, 7.8e9, 13_200.0, 21_409.88, 68.0),
             (126, 1.245e10, 19_800.0, 21_409.88, 68.0),
+            (165, 2.516_13e10, 77_343.75, 21_409.88, 68.0),
+            (204, 4.727_273e10, 151_060.8, 21_409.88, 68.0),
         ] {
             let boss = born(&king, Role::Boss, depth, &["spitsFire"]);
             assert_eq!(stat(&boss, MAX_HEALTH), Some(health));
