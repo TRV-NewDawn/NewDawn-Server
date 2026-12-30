@@ -2809,18 +2809,18 @@ impl AdventureGround {
 
     /// Whether the caves and the ore may change the cell at `y`, at or under the top of the column
     /// `profile`. They may within [`AdventureGround::under_reach`] of its top. They may also in a
-    /// void band or as far under it as a floor node sinks, at any depth.
+    /// band or as far under it as a floor node sinks, at any depth.
     fn digs(&self, profile: &Profile, y: i32) -> bool {
         // How far a floor node sinks under its seed, its seed's cell included.
         let sink = self.under_reach - CAVE_DEPTH;
         profile.height - y <= self.under_reach
-            || (profile.layers.air_bands())
+            || (profile.layers.floor_bands())
                 .any(|band| (i32::from(band.low) - sink..=i32::from(band.high)).contains(&y))
     }
 
     /// The ore of the floor nodes `floors` in the covered cell `(x, y, z)` of the column
-    /// `profile`: a node's cell standing on the ground or on more of its node's cells, so that
-    /// none floats.
+    /// `profile`: a node's cell standing on the ground, on a covered liquid or on more of its
+    /// node's cells, so that none floats.
     fn floor_ore(
         floors: &[Arc<OreNode>],
         profile: &Profile,
@@ -2831,7 +2831,7 @@ impl AdventureGround {
     ) -> Option<Cell> {
         let node = floors.iter().find(|node| node.at(x, y, z).is_some())?;
         let mut below = y - 1;
-        while Self::covered(samples, profile, x, below, z) {
+        while Self::covered(samples, profile, x, below, z) || profile.layers.over_water(below) {
             if below <= 4 || node.at(x, below, z).is_none() {
                 return None;
             }
@@ -2930,11 +2930,15 @@ impl AdventureGround {
         if y >= profile.shaft {
             return Some(AIR_CELL);
         }
-        // A liquid band's cells stay as they are: no ore fills its liquid or the air over it; nor
-        // a flush liquid's top cell.
+        // A flush liquid's top cell stays as it is.
         let flush_top = y == profile.height && profile.layers.flush();
-        if profile.bare || profile.layers.in_liquid_band(y) || flush_top {
+        if profile.bare || flush_top {
             return None;
+        }
+        // A liquid band's liquid stays as it is; the air over a water may hold ore.
+        if profile.layers.in_liquid_band(y) {
+            let ore = || Self::floor_ore(&nodes.floors, profile, samples, x, y, z);
+            return profile.layers.over_water(y).then(ore).flatten();
         }
         if Self::covered(samples, profile, x, y, z) {
             let ore = Self::floor_ore(&nodes.floors, profile, samples, x, y, z);
@@ -3478,7 +3482,7 @@ impl AdventureGround {
             }
         }
         let edge = COLUMN_EDGE as usize;
-        // The caves' air and the ore under each surface, and in and under its void bands.
+        // The caves' air and the ore under each surface, and in and under its bands.
         let nodes = self.ore_nodes(origin, top);
         let sink = self.under_reach - CAVE_DEPTH;
         let mut below: PointMap<(usize, usize, i32), Cell> = PointMap::default();
@@ -3486,7 +3490,7 @@ impl AdventureGround {
             for z in 0..edge {
                 let profile = &profiles[x * edge + z];
                 let (wx, wz) = (origin[0] + x as i32, origin[1] + z as i32);
-                let bands = profile.layers.air_bands();
+                let bands = profile.layers.floor_bands();
                 let lowest = (bands.map(|band| i32::from(band.low) - sink))
                     .fold(profile.height - self.under_reach, i32::min)
                     .max(4);
@@ -4212,6 +4216,11 @@ impl AdventureGround {
     /// The covered floors of the block column `(x, z)` of `profile`, from the top down: the cells
     /// of ground under covered air. A cave's count within [`CAVE_DEPTH`] of its top where caves
     /// run there, and a void band's at any depth. None near a dungeon.
+    ///
+    /// A liquid band's floor is its liquid's top cell. In the Uncanny Valley's caverns, whose film
+    /// of water lies at y 51, the official ore lies at 50 and 49 and at 52 on the water, never in
+    /// it, and the mushrooms stand at 52. Under Frigga's Fjord's vaults, whose water is deeper than
+    /// a node sinks, both stand on it at y 107.
     fn cave_floors(&self, profile: &Profile, x: i32, z: i32) -> Vec<i32> {
         if profile.bare {
             return Vec::new();
@@ -4248,6 +4257,7 @@ impl AdventureGround {
                 floors.push(y);
             }
         }
+        floors.extend(profile.layers.band_waters());
         if floors.len() > scanned_floors {
             floors.sort_unstable_by(|a, b| b.cmp(a));
             floors.dedup();

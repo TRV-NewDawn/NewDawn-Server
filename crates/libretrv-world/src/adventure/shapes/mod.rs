@@ -709,8 +709,33 @@ impl Layers {
         self.band_kind(y) == Some(BandKind::Air)
     }
 
+    /// Its bands that take ore on their floors, of a sealed column: its void bands and its covered
+    /// waters. Not its lava's: no recording shows what stands on covered lava.
+    pub(crate) fn floor_bands(&self) -> impl Iterator<Item = &Band> {
+        const LAVA: LiquidKind = LiquidKind::Lava;
+        self.sealed_bands()
+            .filter(|band| !matches!(band.kind, BandKind::Liquid { kind: LAVA, .. }))
+    }
+
+    /// The tops of its covered waters, of a sealed column: the floors they are
+    /// ([`Layers::floor_bands`]).
+    pub(crate) fn band_waters(&self) -> impl Iterator<Item = i32> {
+        self.floor_bands().filter_map(|band| match band.kind {
+            BandKind::Liquid { top, .. } if top < band.high => Some(i32::from(top)),
+            _ => None,
+        })
+    }
+
+    /// Whether `y` lies in the covered air over one of those waters, of a sealed column.
+    pub(crate) fn over_water(&self, y: i32) -> bool {
+        match self.band_kind(y) {
+            Some(BandKind::Liquid { top, kind }) => y > i32::from(top) && kind != LiquidKind::Lava,
+            _ => false,
+        }
+    }
+
     /// Whether `y` lies in a liquid band, its liquid or the covered air over it, of a sealed
-    /// column: no cave, ore or plant takes those cells.
+    /// column: no cave takes those cells, and only the ore and the plants on it the air's.
     #[inline]
     pub(crate) fn in_liquid_band(&self, y: i32) -> bool {
         matches!(self.band_kind(y), Some(BandKind::Liquid { .. }))

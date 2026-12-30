@@ -1539,7 +1539,7 @@ fn nothing_floats_over_the_caves() {
 /// A world's nodes are its zones' layers' kinds. A seed lies only in a zone listing its layer,
 /// and its value is one of its kind's. A node has at most its cap of cells. Its other cells
 /// are its kind's mix-ins from their zone level (the golden soul from Adept). A floor node's
-/// seed is on a cave's floor under covered air.
+/// seed is on a cave's floor or a covered liquid's top, under covered air.
 #[test]
 fn node_matches_zone_kinds() {
     let table = ore::OreTable::builtin();
@@ -1584,13 +1584,60 @@ fn node_matches_zone_kinds() {
                         || above.kind == harvest::RESOURCE_KIND,
                     "{node:?} {above:?}"
                 );
-                assert!(g.solid(x, y, z), "{node:?}");
+                let wet = g.profile_alone(x, z).layers.over_water(y + 1);
+                assert!(wet || g.solid(x, y, z), "{node:?}");
             }
         }
     }
     // About one big node in ten holds a golden soul's cell from Adept (8 to 14 %).
     let share = golden[1] as f64 / golden[0] as f64;
     assert!((0.06..=0.15).contains(&share), "{golden:?}");
+}
+
+/// The original lays ore about its covered waters' tops too: in the Uncanny Valley's caverns, under
+/// Frigga's Fjord's vaults and in the Cocoa Craters' roofed lakes. The water keeps its cells, the
+/// ore over them stands on it, and a cell read alone is the column's.
+#[test]
+fn covered_waters_hold_ore() {
+    let g = ground(15, 0xdead_beef);
+    let mut seen =
+        BTreeMap::from(["faewilds03", "highlands_oxbow", "candy03"].map(|p| (p, [0; 2])));
+    for hex in (1..=20).flat_map(|ring| Hex::ORIGIN.ring(ring)) {
+        let [sx, sz] = g.layout().site(hex).map(|v| v as i32);
+        let zone = g.zone_at(sx, sz).map(|zone| &g.recipe().zones[zone]);
+        let path = zone.and_then(|zone| zone.official?.path.rsplit('/').next());
+        let Some([nodes, cells]) = path.and_then(|path| seen.get_mut(path)) else {
+            continue;
+        };
+        if *nodes >= 6 {
+            continue;
+        }
+        for node in g.ore_nodes_near([sx - 110, sz - 110], [sx + 110, sz + 110]) {
+            let [x, y, z] = node.seed;
+            if *nodes >= 6
+                || node.place != Place::Floor
+                || !g.profile_alone(x, z).layers.over_water(y + 1)
+            {
+                continue;
+            }
+            *nodes += 1;
+            assert!(crate::block_kinds::liquid(g.cell(x, y, z).kind), "{node:?}");
+            for ([cx, cy, cz], value) in node.cells() {
+                let cell = g.cell(cx, cy, cz);
+                let origin = column_origin(cx, cz);
+                let [dx, dz] = [cx - origin[0], cz - origin[1]].map(|v| v as usize);
+                let held = g.column(origin).unwrap().cell(dx, cy as usize, dz);
+                assert_eq!(held.unwrap_or(AIR_CELL), cell, "({cx}, {cy}, {cz})");
+                if cell == ore_cell(value) {
+                    *cells += 1;
+                    assert_ne!(g.cell(cx, cy - 1, cz).kind, 0, "{node:?}");
+                }
+            }
+        }
+    }
+    for (path, [nodes, cells]) in &seen {
+        assert!(*nodes >= 6 && *cells >= 12, "{path}: {seen:?}");
+    }
 }
 
 /// The biomes' names the made-up kits are named by, one kit each.
