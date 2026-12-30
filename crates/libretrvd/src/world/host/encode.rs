@@ -1224,11 +1224,11 @@ impl WorldHost {
                     protocol::player_dying_effects(victim.0, *away),
                     protocol::on_player_death(victim.0),
                 ];
-                // A delve's tombstone carries its epitaph (`delves::run`).
+                // A delve's tombstone carries its epitaph (`delves::run`), a match's its own.
                 frame.extend(tombstone.map(|stone| {
-                    let sign = self.delve_epitaph(to, *victim, *killer);
                     let (id, at) = (stone.entity.0, stone.position);
-                    protocol::tombstone_spawn(id, victim.0, at, stone.yaw, sign)
+                    let (prefab, sign) = self.grave(to, (*victim, *killer), id);
+                    protocol::tombstone_spawn(prefab, id, victim.0, at, stone.yaw, sign)
                 }));
                 frame.push(protocol::death_update(victim.0, own(*victim)));
                 vec![(frame, world)]
@@ -1238,10 +1238,10 @@ impl WorldHost {
                 killer,
                 tombstone: stone,
             } => {
-                let sign = self.delve_epitaph(to, *victim, *killer);
                 let (id, at) = (stone.entity.0, stone.position);
+                let (prefab, sign) = self.grave(to, (*victim, *killer), id);
                 one(
-                    protocol::tombstone_spawn(id, victim.0, at, stone.yaw, sign),
+                    protocol::tombstone_spawn(prefab, id, victim.0, at, stone.yaw, sign),
                     world,
                 )
             }

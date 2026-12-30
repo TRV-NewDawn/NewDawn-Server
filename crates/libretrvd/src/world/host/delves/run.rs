@@ -94,14 +94,28 @@ impl WorldHost {
         let world = self.registry.world_of(to)?;
         let instance = self.registry.instance(world)?;
         let epitaph = libretrv_world::delves::death::epitaph(instance, victim, killer)?;
+        let name = self.name_of_dead(world, victim);
+        epitaph_sign([epitaph.title, name], [epitaph.key, epitaph.arg])
+    }
+
+    /// The name shown of the player `victim`, dead in `world`; empty for none.
+    pub(in crate::world::host) fn name_of_dead(&self, world: WorldId, victim: EntityId) -> String {
         let dead = self.by_entity.get(&victim).copied();
         let shown = dead.and_then(|dead| self.members.get(&dead)?.shown_name.clone());
-        let view = dead.and_then(|dead| instance.player(dead));
-        let name = shown.or_else(|| view?.name).unwrap_or_default();
-        let format = |parts: [String; 2]| Val::List(parts.into_iter().map(Val::Str).collect());
-        let mut delta = Delta::new(SIGN).ok()?;
-        delta.set(0, format([epitaph.title, name])).ok()?;
-        delta.set(1, format([epitaph.key, epitaph.arg])).ok()?;
-        Some((delta.wire(), delta.encode()))
+        let instance = self.registry.instance(world);
+        let view = dead.and_then(|dead| instance?.player(dead));
+        shown.or_else(|| view?.name).unwrap_or_default()
     }
+}
+
+/// A tombstone's 0xCE of `title` and `text`, each a format and its argument.
+pub(in crate::world::host) fn epitaph_sign(
+    title: [String; 2],
+    text: [String; 2],
+) -> Option<(u64, Vec<u8>)> {
+    let format = |parts: [String; 2]| Val::List(parts.into_iter().map(Val::Str).collect());
+    let mut delta = Delta::new(SIGN).ok()?;
+    delta.set(0, format(title)).ok()?;
+    delta.set(1, format(text)).ok()?;
+    Some((delta.wire(), delta.encode()))
 }

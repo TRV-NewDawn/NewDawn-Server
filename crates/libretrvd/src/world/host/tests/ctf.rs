@@ -185,6 +185,10 @@ fn a_match_of_capture_the_flag_by_time() {
         .unwrap();
     p.f.host.route(fell, None);
     let told = p.pass(0.1);
+    let grave = protocol::MATCH_TOMBSTONE_PREFAB.as_bytes();
+    let prefab = |m: &RawMessage| m.field(2).and_then(|f| f.value.as_bytes().cloned());
+    let named = |m: &RawMessage| prefab(m).is_some_and(|named| named[..] == *grave);
+    assert!(told.iter().any(named), "a match's own tombstone");
     let lost = [
         ("FlagSpawned".to_owned(), 0),
         ("FlagDropped".to_owned(), 42),

@@ -1669,6 +1669,7 @@ fn death_and_respawn_round_trip() {
     // The tombstone, in the 47 bytes of the club world's (these values made up): its
     // place and facing, then its owner.
     let spawn = round_trip(&tombstone_spawn(
+        TOMBSTONE_PREFAB,
         186_747,
         20_446,
         [-45.1, 4.0, 94.95],

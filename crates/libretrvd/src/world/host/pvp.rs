@@ -50,6 +50,14 @@ const LONGEST_SWEEP: f32 = 8.0;
 /// A move of a player's feet, from one place to another.
 pub(super) type Walk = ([f32; 3], [f32; 3]);
 
+/// The lines on a match's tombstones; the install's 2, 3 and 7 are empty.
+const EPITAPHS: [&str; 4] = [
+    "$PVP_EPITAPH_TEXT_1",
+    "$PVP_EPITAPH_TEXT_4",
+    "$PVP_EPITAPH_TEXT_5",
+    "$PVP_EPITAPH_TEXT_6",
+];
+
 /// The fewest players a match plays on with.
 const FEWEST: usize = 2;
 
@@ -1336,6 +1344,26 @@ impl WorldHost {
         for world in waiting {
             self.registry.keep_run(world);
         }
+    }
+
+    /// The tombstone `stone` the player `victim`, killed by `killer`, left in `to`'s world: its prefab and its sign. A
+    /// match's names the dead over one of the install's lines, a delve's has its own, any other none.
+    pub(super) fn grave(
+        &self,
+        to: SessionId,
+        (victim, killer): (EntityId, EntityId),
+        stone: u64,
+    ) -> (&'static str, Option<(u64, Vec<u8>)>) {
+        let world = self.registry.world_of(to);
+        let Some(world) = world.filter(|world| self.matches.contains_key(world)) else {
+            let sign = self.delve_epitaph(to, victim, killer);
+            return (protocol::TOMBSTONE_PREFAB, sign);
+        };
+        let line = EPITAPHS[(stone % EPITAPHS.len() as u64) as usize];
+        let name = self.name_of_dead(world, victim);
+        let title = ["$PVP_EPITAPH_TITLE".to_owned(), name.clone()];
+        let sign = super::delves::run::epitaph_sign(title, [line.to_owned(), name]);
+        (protocol::MATCH_TOMBSTONE_PREFAB, sign)
     }
 
     /// The match of `world`, ended with its world, is gone.
