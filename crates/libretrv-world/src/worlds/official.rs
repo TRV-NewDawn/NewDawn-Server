@@ -701,7 +701,7 @@ mod tests {
     fn data_covers_every_zone_level() {
         let data = AdventureWorlds::builtin();
         let level = |n| ZoneLevel::new(n).unwrap();
-        // Novice's 26 zones, Uber-5's 74; the levels not captured take Uber-10's.
+        // Novice's 26 zones, Uber-5's 74; Uber-8 has Uber-9's list, Uber-10 and 11 have Uber-7's.
         assert_eq!(data.zones(ZoneLevel::NOVICE).count(), 26);
         assert_eq!(data.zones(level(8)).count(), 74);
         let list = |n| -> Vec<(String, ZoneRule)> {
@@ -710,10 +710,9 @@ mod tests {
                 .map(|(zone, rule)| (zone.key.clone(), rule)))
             .collect()
         };
-        for uncaptured in [11, 14] {
-            assert_eq!(list(uncaptured), list(13));
-        }
-        assert_eq!(list(13), list(10));
+        assert_eq!(list(11), list(12));
+        assert_ne!(list(12), list(13));
+        assert_eq!((list(14), list(13)), (list(13), list(10)));
         let (sea, rule) = data.zones(ZoneLevel::NOVICE).next().unwrap();
         assert_eq!(
             (sea.key.as_str(), sea.biome),

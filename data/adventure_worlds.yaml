@@ -1286,7 +1286,7 @@ tiers:
     - [fae_bewitchingwood, weighted, 100, 10]
     - [fae_spellboundthicket, weighted, 100, 10]
     - [fae_uncannyvalley, weighted, 100, 10]
-  11: {same_as: 13}                       # Uber-8. Inferred: not captured, zone level 13's list
+  11: {same_as: 12}                       # Uber-8. Seen: 2 visits of December 2026, 12's list, zone for zone
   12:                                     # Uber-9. Seen (the hub-world capture)
     - [seaofregret, ring, 30, 30]
     - [isletreasure, weighted, 1600, 1]
@@ -1328,7 +1328,7 @@ tiers:
     - [fae_spellboundthicket, weighted, 100, 0]
     - [fae_uncannyvalley, weighted, 100, 0]
   13: {same_as: 10}                       # Uber-10. Seen (aw): 10's list, zone for zone
-  14: {same_as: 13}                       # Uber-11. Inferred: not captured, zone level 13's list
+  14: {same_as: 13}                       # Uber-11. Seen: 2 visits of December 2026, 13's list, zone for zone
   15:                                     # Uber-12, the Long Shade. Seen: its sea and nine starts, then the turn's three biomes (`rotation`)
     - [seaofregret, ring, 30, 30]
     - [starting_zone_01, fixed, 0, 0]
