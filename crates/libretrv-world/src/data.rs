@@ -228,8 +228,11 @@ pub struct DungeonRow {
     /// The share of its lair sites that are recipe lairs, from `from_tier` on; `None` draws the
     /// recipe designs among the lair designs.
     pub recipe: Option<f64>,
-    /// The chance of a large dungeon in a hex, from `from_tier` on.
+    /// The chance of a large dungeon in a hex that may hold one, from `from_tier` on: one whose
+    /// two coordinates are odd ([`crate::adventure::dungeons::odd`]), or any with `large_anywhere`.
     pub large: f64,
+    /// Whether any hex may hold a large dungeon, as the Everdark's.
+    pub large_anywhere: bool,
     /// The first tier with large dungeons and recipe lairs.
     pub from_tier: ZoneLevel,
     /// Where its lairs stand in the air, with no floor or ramp: the heights of their records
@@ -238,8 +241,8 @@ pub struct DungeonRow {
     /// Whether mobs stand at its dungeons' spots: its boss, elites and enemies.
     pub mobs: bool,
     /// How many times the weights' and the chance's dungeons a hex draws. Its lair sites are this
-    /// many draws by `lairs`, the last one at the factor's fraction. Its large dungeon's chance and
-    /// its most recipe lairs are this many times theirs.
+    /// many draws by `lairs`, the last one at the factor's fraction, and its most recipe lairs this
+    /// many times theirs.
     pub density: f64,
     /// The shares of its dungeons' spots that hold Cursed Skulls in place of a boss
     /// ([`crate::skulls`]).
@@ -310,6 +313,7 @@ struct DungeonsRow {
     lairs: Option<Vec<f64>>,
     recipe: Option<f64>,
     large: Option<f64>,
+    large_anywhere: Option<bool>,
     from_tier: Option<u8>,
     air: Option<[f64; 11]>,
     mobs: Option<bool>,
@@ -336,6 +340,7 @@ impl DungeonsRow {
             lairs: lairs.ok_or_else(|| missing("lairs"))?,
             recipe: self.recipe.or(today.recipe),
             large: self.large.or(today.large).ok_or_else(|| missing("large"))?,
+            large_anywhere: (self.large_anywhere.or(today.large_anywhere)).unwrap_or(false),
             from_tier: ZoneLevel::new(tier).ok_or_else(no_tier)?,
             air: self.air.or(today.air),
             mobs: self.mobs.or(today.mobs).unwrap_or(true),

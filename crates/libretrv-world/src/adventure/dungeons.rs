@@ -73,7 +73,7 @@ pub const NEAR_MARGIN: i32 = 64;
 /// The version of how a ground places its dungeons and makes room for them: a change bumps it,
 /// since stored edits sit on the ground it makes. A ground with dungeons names it in its profile
 /// ([`AdventureGround::profile`]).
-pub const PLACING_VERSION: u32 = 12;
+pub const PLACING_VERSION: u32 = 13;
 
 /// The hexes the map's dungeon list covers from the world's load: this many rings around the
 /// spawn's hex. The dungeons past them join it as players come near
@@ -99,6 +99,13 @@ const CORNERS: [[f64; 2]; 3] = [
 
 /// The dungeons near a map column.
 type Nearby = Arc<Vec<Arc<PlacedDungeon>>>;
+
+/// Whether `hex` is one the official worlds stand a large or five-star dungeon in: both its
+/// coordinates are odd. Of 841 such hexes seen whole, 836 held exactly one, and no other hex did.
+#[must_use]
+pub fn odd(hex: Hex) -> bool {
+    hex.q.rem_euclid(2) == 1 && hex.r.rem_euclid(2) == 1
+}
 
 /// Why a lair site's point held no lair ([`AdventureGround::refusals_of`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -248,6 +255,7 @@ impl DungeonPlan {
                 fnv(&mut digest, &value.to_le_bytes());
             }
             fnv(&mut digest, &[row.from_tier.get(), u8::from(row.mobs)]);
+            fnv(&mut digest, &[u8::from(row.large_anywhere)]);
             for height in row.air.iter().flatten() {
                 fnv(&mut digest, &height.to_le_bytes());
             }
@@ -841,7 +849,8 @@ impl AdventureGround {
 
     /// Returns the large dungeon that `hex`'s own draw sites in its square, before its ground is
     /// read, worked out once per ground. That is an admin's kit placed in it. Otherwise it is its
-    /// biome's draw at its row's chance, `density` times, from the row's first tier on.
+    /// biome's draw at its row's chance, in a hex that may hold one ([`odd`]), from the row's first
+    /// tier on.
     fn large_sited(&self, hex: Hex) -> Option<Arc<PlacedDungeon>> {
         let memo = || (self.dungeons.larges.lock()).unwrap_or_else(PoisonError::into_inner);
         if let Some(found) = memo().get(&hex) {
@@ -882,7 +891,8 @@ impl AdventureGround {
             return self.at_site(hex, kits, draw);
         }
         let ranked = self.world.tier >= row.from_tier;
-        if !ranked || unit(draw(1)) >= (row.large * row.density).min(1.0) {
+        let holds = row.large_anywhere || odd(hex);
+        if !ranked || !holds || unit(draw(1)) >= row.large {
             return None;
         }
         self.at_site(hex, plan.drawn(biome, KitClass::Large), draw)
