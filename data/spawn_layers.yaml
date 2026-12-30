@@ -113,29 +113,33 @@ layers:
   dragon_turkeytopia_spawns:       # 153 births on 1,583 columns (the event's layer, data/adventure_worlds.yaml `events`)
     density: 0.097
     mobs: {crab_lava: 69, bat_dragonwhelp: 61, turkey_shadow: 50, fae: 20, firebug: 19}
-  # The creatures of the depths, at Uber 12 alone (Long Shade) beside each land's own. 0.32 points a column in every land
-  # seen, 0.60 in the candy lands; the densities are estimates, from a simulation of how many of them bear. Air, fire or
-  # water by the land. The undead lands' and the giantlands' have no row: no capture shows them at that level.
+  # The creatures of the depths, at Uber 12 alone (Long Shade) beside each land's own: air, fire or water by the land.
+  # Seen in December 2026: 0.20 to 0.34 points a column (0.46 in spires01), 0.53 in the Sugar Steppes, whose list names
+  # its layer twice; and near the players' way, which gives the densities, 0.057 births a column in the Fae Forest (77),
+  # 0.080 in Frigga's Fjord (46), 0.037 in the tundra (60), 0.052 in Neon City (70), 0.072 in the Sugar Steppes (52),
+  # 0.09 on the isles (9) and 0.039 in the giantlands (13, 9 of them on the upper level). The undead lands' have no row:
+  # no capture shows them at that level.
   spawns_uber12_spires_levelbanded:
-    density: 0.07
+    density: 0.057
     mobs: {fish_wanderer_air: 4151, biped_tail_depths_air: 3842, clam_depths_air: 3142, iguana_depths_air: 2331, observer_depths_air: 1437}
   spawns_uber12_fae_levelbanded: {same_as: spawns_uber12_spires_levelbanded}
   spawns_uber12_dino_levelbanded: {same_as: spawns_uber12_spires_levelbanded}
   spawns_uber12_highlands_levelbanded:
-    density: 0.07
-    mobs: {fish_wanderer_fire: 3221, pentapod_depths_fire: 2963, soulthief_depths_fire: 2591, dragonfly_depths_fire: 1973, biped_tail_depths_fire: 1445,
+    density: 0.06
+    mobs: &depths_fire {fish_wanderer_fire: 3221, pentapod_depths_fire: 2963, soulthief_depths_fire: 2591, dragonfly_depths_fire: 1973, biped_tail_depths_fire: 1445,
            blastflower_depths_fire: 931}
-  spawns_uber12_frontier_levelbanded: {same_as: spawns_uber12_highlands_levelbanded}
-  spawns_uber12_tundra_levelbanded: {same_as: spawns_uber12_highlands_levelbanded}
+  spawns_uber12_frontier_levelbanded: {density: 0.05, mobs: *depths_fire}   # A guess, between the highlands' and the tundra's
+  spawns_uber12_tundra_levelbanded: {density: 0.037, mobs: *depths_fire}
+  spawns_uber12_giantlands_levelbanded: {density: 0.04, mobs: *depths_fire}
   spawns_uber12_dragon_levelbanded:
-    density: 0.07
+    density: 0.05
     mobs: {fish_wanderer_water: 4133, biped_tail_depths_water: 3630, crab_depths_water: 2913, fae_depths_water: 2141, floateye_depths_water: 1407}
   spawns_uber12_neon_levelbanded: {same_as: spawns_uber12_dragon_levelbanded}
-  spawns_uber12_candy_levelbanded:
-    density: 0.09
+  spawns_uber12_candy_levelbanded:                # A listing's; the Sugar Steppes list it twice
+    density: 0.033
     mobs: {fish_wanderer_water: 4133, biped_tail_depths_water: 3630, crab_depths_water: 2913, fae_depths_water: 2141, floateye_depths_water: 1407}
   spawns_uber12_isletreasure_levelbanded:
-    density: 0.1
+    density: 0.09
     place: sea_floor
     mobs: {fish_wanderer_water: 4133, biped_tail_depths_water: 3630, crab_depths_water: 2913, fae_depths_water: 2141, floateye_depths_water: 1407}
   # The Geode surface's, from 73 recorded visits of levels 11 to 15. A third of the points of the Cerise
@@ -290,14 +294,15 @@ ranks:
     role: world_boss
     scale: 1.5                     # The level 0 dragoni, 0.975 = its prefab's 0.65 x 1.5
     tags: [elite, worldboss, smallchest, lairchest, bindingdarkness, constellation_dragon_fragment]
-    shares: [[2, 3, 0.017], [4, 15, 0.035]]   # 6 of 364 ordinary births at 2 and 3, 79 of 2,280 at 4 to 13 (2.3 to 5.6 % a level); none at 0 and 1
+    shares: [[2, 15, 0.024]]       # Seen: 2.3 % of 15,545 open-ground creatures at 11 to 15, 1.9 % of 1,291 at 2 to 10 (December 2026); none at 0 and 1
   quest_elite:
     role: mini_boss
     scale: 1.0
     tags: [killquest, quest]
     shares: [[4, 15, 0.032]]       # 72 of 2,280 at 4 to 13; none at 0 to 3
 # A promoted or prefab world boss and a quest elite are affixed from level `from`: tagged `affixes` first.
-affixes: {from: 2, scale: 1.5, tags: [affixes], count: [[2, 1], [9, 2], [11, 2], [12, 3], [14, 3]]}
+# `count` by the level: seen 4 on 297 of 330 world bosses at 15 and 3 on most of 1,717 at 13 (December 2026).
+affixes: {from: 2, scale: 1.5, tags: [affixes], count: [[2, 1], [9, 2], [12, 3], [15, 4]]}
 
 # The shadow invasion (WORLD_DATA service invasion_standard, seen from Elite), in every zone that has open-ground
 # mobs: packs of shadow fae and lone shadow knights, laid like the layers' points.

@@ -917,9 +917,11 @@ fn populate_with(
     for [dx, dz] in SAMPLES {
         match ground.spawns(origin[0] + dx, origin[1] + dz) {
             Spawns::Layers(listed) => {
-                let named = listed.iter().filter(|layer| table.has(layer));
-                for &layer in named {
-                    if !layers.contains(&layer) {
+                // Each as often as a zone lists it (`crate::adventure::times`).
+                for (at, &layer) in listed.iter().enumerate() {
+                    let times = listed[..=at].iter().filter(|one| **one == layer).count();
+                    let held = layers.iter().filter(|one| **one == layer).count();
+                    if table.has(layer) && held < times {
                         layers.push(layer);
                     }
                 }
@@ -2174,32 +2176,42 @@ mod tests {
         }
     }
 
-    /// The depths' layer lies at Uber 12 alone, beside the land's own and as thick as its row says.
+    /// The depths' layer lies at Uber 12 alone, beside the land's own and as thick as its row says;
+    /// twice as thick where the zone lists it twice.
     #[test]
     fn depths_mobs_live_in_the_long_shade() {
-        struct Shade;
+        struct Shade(&'static [&'static str]);
         impl Ground for Shade {
             fn floor(&self, _: i32, _: i32, _: i32, place: Place, _: [i32; 2]) -> Option<i32> {
                 (place == Place::Ground).then_some(11)
             }
             fn spawns(&self, _: i32, _: i32) -> Spawns<'_> {
-                Spawns::Layers(&["spires02_spawns", "spawns_uber12_spires_levelbanded"])
+                Spawns::Layers(self.0)
             }
         }
+        const LISTED: [&str; 3] = [
+            "spires02_spawns",
+            "spawns_uber12_spires_levelbanded",
+            "spawns_uber12_spires_levelbanded",
+        ];
         let data = Data::builtin();
-        let count = |level| {
+        let count_on = |level, shade: Shade| {
             let born = (0..2_000).flat_map(|i| {
                 let origin = [i % 40 * 16, i / 40 * 16];
-                populate(origin, &Shade, &laying(5, FAR, level))
+                populate(origin, &shade, &laying(5, FAR, level))
             });
             let (depths, own): (Vec<_>, Vec<_>) =
                 born.partition(|one| data.mob(one.kind).prefab.starts_with("npc/depths/"));
             (depths.len(), own.len())
         };
+        let count = |level| count_on(level, Shade(&LISTED[..2]));
         assert_eq!(count(14).0, 0);
         let (depths, own) = count(15);
-        assert!((100..200).contains(&depths), "{depths}");
+        assert!((80..160).contains(&depths), "{depths}");
         assert!(own > depths, "{own}");
+        let (twice, still) = count_on(15, Shade(&LISTED));
+        assert!((160..310).contains(&twice), "{twice}");
+        assert!(own.abs_diff(still) * 10 < own, "{own} {still}");
     }
 
     /// The old model's placements, hashed, match what they were when its layers were last measured.
@@ -2224,7 +2236,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(hash, 0xf8aa_78c3_0b85_035d);
+        assert_eq!(hash, 0x866f_4f0a_d6ce_55b3);
     }
 
     /// A synthetic Drowned World, every block column's top cell at y 100 on land and 60 under the
@@ -2555,7 +2567,7 @@ mod tests {
         assert_eq!((elite.role, elite.scale), (MobRole::MiniBoss, 1.0));
         assert_eq!(elite.tags, ["affixes", "killquest", "quest"]);
         let counts = [0, 1, 2, 9, 11, 12, 15].map(|level| table.affix_count(level));
-        assert_eq!((counts, table.affix_scale()), ([0, 0, 1, 2, 2, 3, 3], 1.5));
+        assert_eq!((counts, table.affix_scale()), ([0, 0, 1, 2, 2, 3, 4], 1.5));
         assert_eq!(
             table.birth(Rank::InvasionElite, false, 4).role,
             MobRole::Elite
