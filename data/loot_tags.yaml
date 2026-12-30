@@ -60,6 +60,15 @@ largechest:
   # Seen 10 of 7, 10 of 8, 12 of 9 and 15 of 11 in 47 chests at levels 1 and 6, December 2026.
   - {items: {item/crafting/delvekey_01_fragment: [7, 11]}, odds: [10, 10, 12, 0, 15]}
   - {zones: [4, 15], gem_box: [1, 2]}
+# Geode's world bosses' chests (item/key/worldboss_*_loot), 11 shares at levels 13 to 15.
+geodeWorldboss:
+  - {zones: [0, 13], items: {item/crafting/nitro_concentrated: [3, 4]}}
+  - {zones: [14, 14], items: {item/crafting/nitro_concentrated: [4, 4]}}
+  - {zones: [15, 15], items: {item/crafting/nitro_concentrated: [9, 9]}}
+  - {items: {item/unlocker/mysticism/mana_expansion: [1, 3]}, odds: [7, 2, 1]}
+  - {items: {item/lootbox/geode/geodevug_lesser: [1, 1]}}
+  - {one: true, items: {equipment/geode/banner/worldbosstorch_01_daily: [1, 1],
+     equipment/geode/banner/worldbosstorch_02_daily: [1, 1], equipment/geode/banner/worldbosstorch_03_daily: [1, 1]}}
 # A recipe lair's chest (gameplay/chest_quest_recipe: its only tags recipe and recipe_event, no
 # pieces, 0x4E f7 0) gives its biome's Recipe. That teaches one of the biome's recipes its player
 # lacks (wiki: "Highlands Recipes are gained by completing Recipe Lairs in Medieval Highlands").

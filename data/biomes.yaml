@@ -361,6 +361,13 @@ props:
     # DW c6, the sea dragon's egg chest at its Large's end and c5's Snowfest chest, the prefabs.
     own: [gameplay/chest_quest_dragonegg_water, gameplay/chest_quest_snowfest, gameplay/chest_quest_worldboss_all, gameplay/chest_quest_worldboss_jellyfish,
       gameplay/chest_quest_worldboss_lobster, gameplay/chest_quest_worldboss_manta]   # The leviathans', seen but the manta's
+    # A chest of those that holds no loot itself: each looter gets the loot of one of these items. Seen: in 5 chests the item
+    # was born for each of 2 looters as the chest broke, at 14 and 15 any of the three.
+    loot_items:
+      gameplay/chest_quest_worldboss_all: [item/key/worldboss_jellyfish_loot, item/key/worldboss_lobster_loot, item/key/worldboss_manta_loot]
+      gameplay/chest_quest_worldboss_jellyfish: [item/key/worldboss_jellyfish_loot]
+      gameplay/chest_quest_worldboss_lobster: [item/key/worldboss_lobster_loot]
+      gameplay/chest_quest_worldboss_manta: [item/key/worldboss_manta_loot]
   chest_per_hit: 1                                   # S1's chest lost 1 a hit
   completion: portal_questcompleted                  # S1's lair; "Dungeon Exit Portal", a quest's kind 1 on tag 8
   outside: portal_questoutside                       # "Dungeon Complete Portal", a quest's kind 2 on tag 11 (FUN_14093d310)
