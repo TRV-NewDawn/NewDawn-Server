@@ -883,6 +883,10 @@ impl LootboxBook {
             .zip(opener.and_then(|o| o.class.as_ref()));
         let classed = classed.map(|(path, class)| path.replace("{class}", class));
         let def = items.get(classed.as_ref().or(row.item.as_ref())?)?;
+        if def.gem.is_some() {
+            let made = crate::gems::given(content, &def.path, seed)?;
+            return Some(ItemStack::new(def.path.clone(), 1).with_data(made));
+        }
         let [lowest, highest] = row.n.unwrap_or_else(|| amount(def));
         let step = row.step.unwrap_or(1).max(1);
         let steps = dice.below(i64::from(highest.saturating_sub(lowest) / step) + 1);
@@ -1170,13 +1174,16 @@ impl crate::Instance {
 }
 
 /// The items `row` gives one of, a `table:` row's not followed. That is its `item`, given as a
-/// stack ([`stacked`]), its `gem`'s gems ([`gems`]) and its `gear` prefab, which must be gear.
+/// stack ([`stacked`]) or a made gem, its `gem`'s gems ([`gems`]) and its `gear` prefab, which must be gear.
 /// None when it gives none of these, or gives an amount of a gem or piece. A vault piece's
 /// items are every loot piece.
 fn gives<'a>((items, records): (&'a ItemCatalog, &GemTiers), row: &Row) -> Vec<&'a ItemDef> {
     let one = |def: Option<&'a ItemDef>| def.into_iter().collect();
     match (&row.item, &row.gem, &row.gear) {
-        (Some(item), None, None) => one(items.get(item).filter(|def| stacked(def, row.n))),
+        (Some(item), None, None) => one(items.get(item).filter(|def| match &def.gem {
+            Some(gem) => row.n.is_none() && records.get(gem.tier).is_some(),
+            None => stacked(def, row.n),
+        })),
         (None, Some(gem), None) if row.n.is_none() => gems((items, records), gem, ALL_CLASSES)
             .into_iter()
             .map(|(def, _)| def)
