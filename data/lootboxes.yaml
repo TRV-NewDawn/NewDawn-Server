@@ -399,9 +399,9 @@ tables:
       - {p: 1.69, item: item/crafting/cupcake, n: [9, 13]}
       - {p: 1.69, item: item/crafting/enchwood, n: [11, 20]}
       - {p: 1.69, item: item/crafting/faeriedust, n: [7, 13]}
-      - {p: 1.69, item: item/crafting/diamond, n: [5, 7]}
+      - {p: 1.69, item: item/crafting/diamond, n: [4, 7]}
       - {p: 1.69, item: item/crafting/plasmium, n: [50, 70]}             # the string's "Pasmium"
-      - {p: 1.69, item: item/crafting/mushroomparts, n: [11, 20]}
+      - {p: 1.69, item: item/crafting/mushroomparts, n: [19, 33]}
       - {p: 1.69, item: item/crafting/ore_common, n: [90, 110]}           # Shapestone Ore
       - {p: 1.69, item: item/crafting/ore_uncommon, n: [45, 65]}         # Formicite Ore
       - {p: 1.69, item: item/crafting/ore_rare, n: [11, 20]}             # Infinium Ore
@@ -410,35 +410,35 @@ tables:
       - {p: 1.69, item: item/crafting/blankscroll, n: [2, 4]}
       - {p: 1.69, item: item/crafting/radiantshard, n: [45, 65]}
       - {p: 1.69, item: item/crafting/seashell, n: [11, 20]}
-      - {p: 1.69, item: item/crafting/meteor_fragment, n: [2, 3]}
+      - {p: 1.69, item: item/crafting/meteor_fragment, n: [1, 3]}
       - {p: 1.69, item: item/crafting/darksoul, n: [1, 2]}             # Somber Souls
       - {p: 1.69, item: item/crafting/goldensoul, n: [1, 2]}
       # Flux at 21 amounts between these two (56 openings of 127), some 17 apart.
       - {p: 50.59, item: item/crafting/flux, n: [150, 550]}
   # Its Uncommon 13 %.
   chaoschest_uncommonitems:
-    src: client
+    src: client   # the amounts of Formicite and meteorite seen, the others as their like by the old starter chest's list
     rows:
-      - {p: 0.07, item: item/crafting/bones}
-      - {p: 0.07, item: item/crafting/bottle}
-      - {p: 0.07, item: item/crafting/buggoo}
-      - {p: 0.07, item: item/crafting/bulb_sun}
-      - {p: 0.07, item: item/crafting/cupcake}
-      - {p: 0.07, item: item/crafting/enchwood}
-      - {p: 0.07, item: item/crafting/faeriedust}
+      - {p: 0.07, item: item/crafting/bones, n: [50, 50]}
+      - {p: 0.07, item: item/crafting/bottle, n: [50, 50]}
+      - {p: 0.07, item: item/crafting/buggoo, n: [75, 75]}
+      - {p: 0.07, item: item/crafting/bulb_sun, n: [250, 250]}
+      - {p: 0.07, item: item/crafting/cupcake, n: [50, 50]}
+      - {p: 0.07, item: item/crafting/enchwood, n: [100, 100]}
+      - {p: 0.07, item: item/crafting/faeriedust, n: [50, 50]}
       - {p: 0.07, item: item/crafting/plasmium}
-      - {p: 0.07, item: item/crafting/diamond}
-      - {p: 0.07, item: item/crafting/mushroomparts}
-      - {p: 0.07, item: item/crafting/ore_common}
+      - {p: 0.07, item: item/crafting/diamond, n: [25, 25]}
+      - {p: 0.07, item: item/crafting/mushroomparts, n: [125, 125]}
+      - {p: 0.07, item: item/crafting/ore_common, n: [500, 500]}
       - {p: 0.07, item: item/crafting/ore_uncommon, n: [250, 250]}
-      - {p: 0.07, item: item/crafting/ore_rare}
-      - {p: 0.07, item: item/crafting/robotparts}
-      - {p: 0.07, item: item/crafting/blankscroll}
-      - {p: 0.07, item: item/crafting/radiantshard}
-      - {p: 0.07, item: item/crafting/seashell}
+      - {p: 0.07, item: item/crafting/ore_rare, n: [75, 75]}
+      - {p: 0.07, item: item/crafting/robotparts, n: [50, 50]}
+      - {p: 0.07, item: item/crafting/blankscroll, n: [15, 15]}
+      - {p: 0.07, item: item/crafting/radiantshard, n: [250, 250]}
+      - {p: 0.07, item: item/crafting/seashell, n: [75, 75]}
       - {p: 0.07, item: item/crafting/meteor_fragment, n: [10, 10]}
-      - {p: 0.07, item: item/crafting/darksoul}
-      - {p: 0.07, item: item/crafting/goldensoul}
+      - {p: 0.07, item: item/crafting/darksoul, n: [5, 5]}
+      - {p: 0.07, item: item/crafting/goldensoul, n: [5, 5]}
       - {p: 1.72, item: item/crafting/flux}
       - {p: 2.15, item: item/crafting/pearl}                # Pearl of Wisdom
       - {p: 0.72, item: item/unlocker/style_omni}           # Super Style Stash
@@ -1203,7 +1203,7 @@ tables:
   lockbox_generic_dragon_lesser2_common: {src: inferred, rows: [{p: 1, table: lockbox_generic_dragon_lesser_common}]}
   lockbox_generic_dragon_lesser2_rare: {src: inferred, rows: [{p: 1, table: lockbox_generic_dragon_lesser_rare}]}
   # Lesser Sundered Uplands Cache (giantlands_lesser): 60 openings, 51 common and 9 uncommon, none rare. Each p is the
-  # number seen; the amounts never varied.
+  # number seen.
   lockbox_giantlands_lesser_common:
     src: capture   # 210 openings, this and the one below
     rows:
