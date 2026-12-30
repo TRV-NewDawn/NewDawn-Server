@@ -92,6 +92,21 @@ alerts:
 #   role: "100000000000000015"
 #   every_seconds: 30
 
+# A role for those who wrote 5 posts with one of these tags in a forum.
+# reporters:
+#   role: "100000000000000016"
+#   forum: "100000000000000017"
+#   tags: ["100000000000000018"]
+#   posts: 5
+#   every_seconds: 300
+#   # Shows who wrote the most, in a channel in which only the bot writes.
+#   board:
+#     channel: "100000000000000019"
+#     title: Bug report leaderboard
+#     text: Who reported the most bugs that were fixed.
+#     color: 0xFFC526
+#     places: 10
+
 # What keeps spammers and raids out of the Discord server. Each part is on when it is there.
 # guard:
 #   # The staff's channel, told of all that it does.
