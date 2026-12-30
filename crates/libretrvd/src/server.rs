@@ -403,6 +403,7 @@ pub struct ServerBuilder {
     /// The dungeon archive's `poi` folder the coin games' maps are read from
     /// (`world.dungeon_archive`).
     minigame_archive: Option<PathBuf>,
+    minigame_data: Option<crate::world::content::MinigamesData>,
     relaying: Relaying,
     budget: Option<Budget>,
     /// Where the accounting keeps its day totals (beside `store.db_path`); `None` keeps none.
@@ -521,6 +522,7 @@ impl ServerBuilder {
             budget: None,
             traffic_file: None,
             minigame_archive: None,
+            minigame_data: None,
             auth: crate::identity::AuthSettings::default(),
             data_dir: None,
             reload_from: None,
@@ -1012,6 +1014,13 @@ impl ServerBuilder {
     #[must_use]
     pub fn minigame_archive(mut self, root: PathBuf) -> Self {
         self.minigame_archive = Some(root);
+        self
+    }
+
+    /// The rules the coin games and matches run by in place of data/minigames.yaml's: a test's shorter times.
+    #[must_use]
+    pub fn minigame_data(mut self, data: crate::world::content::MinigamesData) -> Self {
+        self.minigame_data = Some(data);
         self
     }
 
@@ -1672,7 +1681,8 @@ impl ServerBuilder {
         let served = libretrv_world::ServedWorlds::default();
         // Once, so its warnings are logged once. The coin games run only on the archive's maps.
         let minigames = self.minigame_archive.as_ref().map(|root| {
-            let data = crate::world::content::MinigamesData::builtin();
+            let builtin = crate::world::content::MinigamesData::builtin();
+            let data = self.minigame_data.as_ref().unwrap_or(builtin);
             let made = crate::world::content::Minigames::new(
                 data,
                 root,

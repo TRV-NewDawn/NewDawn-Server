@@ -9,6 +9,8 @@ chests:  # the stars and tome charge a quest's end gives each player it credits,
   shadow_chest: {stars: 6,  charge: 1228, src: "chosen here: as a lair's"}
   vault:        {stars: 0,  charge: 0, src: "chosen here: the tower vault is a reward, not a quest"}
   delve_tier:   {stars: 10, charge: 2047, src: "seen +10 a delve tier, 10 of 10, a timed-out tier's too, no cap seen; the charge chosen here, a large chest's"}
+  match_won:    {stars: 12, charge: 0, src: "seen 12 of 12 PvP matches won, none for an idle player (world/host/battle.rs); no tome charge seen"}
+  match_lost:   {stars: 10, charge: 0, src: "seen 7 of 7 lost"}
 # What a group's chests give each player in a game day from 11:00 UTC, a chest row naming it in `group`; past `stars`
 # each gives `after`. None: the old small cap (42, then +2) was rooms' +2 read as a cap; a daily cap is
 # Unknown, no capture shows lair gains above 42.

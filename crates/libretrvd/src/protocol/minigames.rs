@@ -4,15 +4,18 @@
 //! The fields come from the schema's classes, their meanings where that game shows them. A
 //! match's use of them is trvd's own.
 
+use std::borrow::Cow;
+
 use libretrv_codec::RawMessage;
 use libretrv_content::binfab::{self, Field, Object, Value};
+use libretrv_entity::wires::{RIGID_BODY, TRANSFORM};
 use libretrv_entity::{Body, BuildError, Delta, Obj, UpdateBuilder, Val};
 
 use super::claims::delta_update;
-use super::entities::{CLASS_COMPONENT, entity_update};
+use super::entities::{CLASS_COMPONENT, entity_update, object_spawn};
 use super::events::net_event_message;
 use super::stats::STATS_WIRE;
-use crate::world::content::ServiceEntity;
+use crate::world::content::{BAR_SLOTS, ServiceEntity};
 use crate::world::net_event::{self, Param};
 
 /// The game's service, `minigame_pickup` (index 323).
@@ -27,6 +30,11 @@ pub const RESPAWN_COMPONENT: u64 = 0x28A;
 const TEAM_COMPONENT: u64 = 0xC;
 /// A player's PvP state (index 292).
 const PVP_STATE_COMPONENT: u64 = 0x248;
+
+/// The ability bar, in whose slot a carried flag lies.
+const BAR_COMPONENT: u64 = 0x194;
+/// An effect an entity shows (f0 its key, f3 its offset).
+const EFFECT_COMPONENT: u64 = 0x2C;
 
 /// The entity kind byte of a world service.
 const SERVICE_KIND: u8 = 0x36;
@@ -46,24 +54,38 @@ pub const RESPAWN_KIND: &str = "respawn_minigame";
 /// spawn; the lobby's rows hold the default 10).
 pub const GAME_TEAM: i64 = 11;
 
-/// The first team id of a player on a team of its own.
-pub const LONE_TEAMS: i64 = 100;
+/// The team of nobody: a player's in the lobby, the neutral flag's.
+pub const NO_TEAM: i64 = 10;
+
+/// The first team id of a player on a team of its own (seen: 21 to 24 for four of them).
+pub const LONE_TEAMS: i64 = 21;
+
+/// The trail behind a player on a team of its own (seen).
+pub const LONE_TRAIL: &str = "$VFX_PVP_TEAMTRAIL_TEAMNONE";
 
 /// The team's colour, `0xRRGGBBAA` (grey).
 pub const TEAM_COLOUR: u32 = 0x8080_80FF;
 
-/// A team of a game's `pvpteams`: its id and colour (`0xRRGGBBAA`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// A team of a game's `pvpteams`.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Team {
     /// Its id, the players' 0x0C f1 and the scoreboard's team key.
     pub id: i64,
+    /// `0xRRGGBBAA`.
     pub colour: u32,
+    /// Its name, a key, and the effect behind its players; empty for none (a coin game's three letters are
+    /// not shown).
+    pub name: Cow<'static, str>,
+    /// See [`Team::name`].
+    pub trail: Cow<'static, str>,
 }
 
 /// A coin game's teams: its one, [`GAME_TEAM`], grey.
 pub const COIN_TEAMS: [Team; 1] = [Team {
     id: GAME_TEAM,
     colour: TEAM_COLOUR,
+    name: Cow::Borrowed(""),
+    trail: Cow::Borrowed(""),
 }];
 
 /// The scoreboard's type, f8, of a coin game (1); a PvP match keeps the default 0.
@@ -131,10 +153,13 @@ fn service_at(id: u64, name: &str, path: &str, body: &Body) -> ServiceEntity {
 /// The game's service `id` on the map `map` (the table's path) with its times, in the lobby:
 /// f1 the state, f2 the countdown, f3 the game, f5 the map, f6 the lobby, f17 the after-game
 /// time.
+/// A match's names what it pays besides (`pays`): f11 the claims by place, f18 and f20 the day's
+/// first completed and won, f19 and f21 their lines (seen, with f12 2 and f13 3 in every match).
 pub fn game_service(
     id: u64,
     map: &str,
     [countdown, play, lobby, after]: [f32; 4],
+    pays: Option<([&str; 4], [&str; 2])>,
 ) -> Result<ServiceEntity, BuildError> {
     let mut body = Body::new(GAME_COMPONENT)?;
     body.set(1, Val::Int(State::Lobby as i64))?
@@ -143,7 +168,148 @@ pub fn game_service(
         .set(5, Val::Str(map.to_owned()))?
         .set(6, Val::F32(lobby))?
         .set(17, Val::F32(after))?;
+    if let Some((places, [completed, won])) = pays {
+        let text = |text: &str| Val::Str(text.to_owned());
+        body.set(11, Val::List(places.map(text).to_vec()))?
+            .set(12, Val::Int(2))?
+            .set(13, Val::Int(3))?
+            .set(18, text(completed))?
+            .set(19, text("$PVP_FirstGameOfDay"))?
+            .set(20, text(won))?
+            .set(21, text("$PVP_FirstWinOfDay"))?;
+    }
     Ok(service(id, GAME_SERVICE, &body))
+}
+
+/// A flag that stands or lies in the world, for the game service's f4.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct StandingFlag {
+    /// Its entity.
+    pub entity: u64,
+    pub cell: [i32; 3],
+    /// Whether it lies where it was lost.
+    pub loose: bool,
+    /// The world's clock when it came there.
+    pub since: f64,
+    pub team: i64,
+}
+
+/// The game service `service`'s flags (f4, `CTFFlagManager`): the `carried`, each its carrier's entity and
+/// its team, and the `standing`. A carried one's f1 stays with the player, its meaning unknown; 0 here.
+pub fn flags_state(
+    service: u64,
+    carried: &[(u64, i64)],
+    standing: &[StandingFlag],
+) -> Result<RawMessage, BuildError> {
+    let carried = carried.iter().map(|&(carrier, team)| {
+        let flag = Obj::new().with(0, Val::I64(carrier.cast_signed()));
+        Val::Obj(flag.with(2, Val::I64(team)))
+    });
+    let standing = standing.iter().map(|flag| {
+        Val::Obj(
+            Obj::new()
+                .with(0, Val::I64(flag.entity.cast_signed()))
+                .with(1, Val::Ints(flag.cell.map(i64::from).to_vec()))
+                .with(2, Val::Bool(flag.loose))
+                .with(3, Val::F64(flag.since))
+                .with(4, Val::I64(flag.team)),
+        )
+    });
+    let tracked = Obj::new()
+        .with(0, Val::List(carried.collect()))
+        .with(1, Val::List(standing.collect()));
+    let mut delta = Delta::new(GAME_COMPONENT)?;
+    delta.set(4, Val::Obj(Obj::new().with(0, Val::Obj(tracked))))?;
+    Ok(delta_update(service, &delta))
+}
+
+/// A flag's prefab and, `loose` or at its place, its effect: team 0's from [`GAME_TEAM`] on, the neutral
+/// one's for any lower team.
+#[must_use]
+pub fn flag_looks(team: i64, loose: bool) -> (String, String) {
+    let own = team.checked_sub(GAME_TEAM).filter(|team| *team >= 0);
+    let place = if loose { "LOOSE" } else { "ATHOME" };
+    match own {
+        Some(team) => (
+            format!("pvp/ctf_flag_team{team}"),
+            format!("$VFX_PVP_CTF_FLAG{place}_TEAM{team}"),
+        ),
+        None => (
+            "pvp/ctf_flag_noteam".to_owned(),
+            format!("$VFX_PVP_CTF_FLAG{place}_TEAMNONE"),
+        ),
+    }
+}
+
+/// A flag's birth in the middle of its cell, with its effect half a block down, its collision group and
+/// mask, and no gravity (seen, every flag alike).
+pub fn flag_spawn(flag: &StandingFlag) -> Result<[RawMessage; 2], BuildError> {
+    let (prefab, effect) = flag_looks(flag.team, flag.loose);
+    let at = flag.cell.map(|v| v as f32 + 0.5);
+    let mut transform = Delta::new(TRANSFORM)?;
+    transform.set(0, Val::Floats(at.to_vec()))?;
+    let mut rigid = Delta::new(RIGID_BODY)?;
+    rigid.set(11, Val::Int(1))?.set(12, Val::Int(1038))?;
+    let mut shown = Delta::new(EFFECT_COMPONENT)?;
+    shown
+        .set(0, Val::Str(effect))?
+        .set(3, Val::Floats(vec![0.0, -0.49, 0.0]))?;
+    let mut over = UpdateBuilder::new();
+    over.push_delta(&transform)
+        .push_delta(&rigid)
+        .push_delta(&shown);
+    let mut still = Delta::new(TRANSFORM)?;
+    still.set(5, Val::Bool(false))?;
+    let mut run = UpdateBuilder::new();
+    run.push_delta(&still);
+    Ok([
+        object_spawn(flag.entity, &prefab, over.bytes(), at),
+        entity_update(flag.entity, &[run.bytes()]),
+    ])
+}
+
+/// The flag of `team` whose entity was `flag` in the last slot of the bar of the player `carrier`, or that
+/// slot empty again for `None` (seen: the first slot the class leaves free, the flag its item's prefab).
+pub fn carries(carrier: u64, flag: Option<(u64, i64)>) -> Result<RawMessage, BuildError> {
+    let held = match flag {
+        Some((flag, team)) => {
+            let prefab = flag_looks(team, false).0;
+            let item = Val::prefab_with(&prefab, flag.cast_signed(), Vec::new());
+            Obj::new().with(0, item).with(1, Val::Int(1))
+        }
+        None => Obj::new().with(0, Val::Null).with(1, Val::Int(0)),
+    };
+    let mut bar = Delta::new(BAR_COMPONENT)?;
+    bar.set_index(0, BAR_SLOTS as u64, BAR_SLOTS as u64 - 1, Val::Obj(held))?;
+    let mut run = UpdateBuilder::new();
+    run.push_delta(&bar);
+    Ok(entity_update(carrier, &[run.bytes()]))
+}
+
+/// The event `name` ([`net_event::FLAG_SPAWNED`] and its like) of the flag entity `flag` on the player
+/// `entity`.
+#[must_use]
+pub fn flag_event(entity: u64, name: &str, flag: u64) -> RawMessage {
+    announced(entity, name, &[Param::Int64(flag.cast_signed())])
+}
+
+/// The line of the player `dead`'s death on the scoreboard `service` ([`net_event::ON_DEATH_MESSAGE`]):
+/// `killer` dealt it, or nobody; `fell` when the void took it.
+#[must_use]
+pub fn death_message(service: u64, dead: u64, killer: Option<u64>, fell: bool) -> RawMessage {
+    let how = match killer {
+        Some(_) => 0,
+        None if fell => 2,
+        None => 1,
+    };
+    let params = [
+        Param::Int64(dead.cast_signed()),
+        Param::Int64(killer.unwrap_or(0).cast_signed()),
+        Param::Int(how),
+        Param::Int(1),
+    ];
+    let id = net_event::SCOREBOARD_COMPONENT_ID;
+    net_event_message(service, net_event::ON_DEATH_MESSAGE, &params, id)
 }
 
 /// The game service `service`'s state now `state`.
@@ -169,21 +335,24 @@ pub fn scoreboard_service(id: u64, key: &str, kind: i64) -> Result<ServiceEntity
 }
 
 /// The `pvpteams` body of the teams `teams`, as a coin game's one, [`COIN_TEAMS`] (f1
-/// 1, but 2 from [`LONE_TEAMS`] on; its 3-letter name is not shown and left empty here).
+/// 1, but 2 from [`LONE_TEAMS`] on, f3 the trail, f4 the name).
 pub fn teams_body(teams: &[Team]) -> Result<Vec<u8>, BuildError> {
     Ok(teams_of(teams)?.encode())
 }
 
 fn teams_of(teams: &[Team]) -> Result<Body, BuildError> {
     let team = |team: &Team| {
-        Val::Obj(
-            Obj::new()
-                .with(0, Val::I64(team.id))
-                // 2: each player for itself, of whose teams the client shows its own and the best
-                // other (103-475 `0x14029e490`).
-                .with(1, Val::Int(if team.id >= LONE_TEAMS { 2 } else { 1 }))
-                .with(2, Val::Color(team.colour)),
-        )
+        let named = [(3, &team.trail), (4, &team.name)];
+        let named = named.into_iter().filter(|(_, text)| !text.is_empty());
+        let shown = Obj::new()
+            .with(0, Val::I64(team.id))
+            // 2: each player for itself, of whose teams the client shows its own and the best
+            // other (103-475 `0x14029e490`).
+            .with(1, Val::Int(if team.id >= LONE_TEAMS { 2 } else { 1 }))
+            .with(2, Val::Color(team.colour));
+        Val::Obj(named.fold(shown, |shown, (num, text)| {
+            shown.with(num, Val::Str(text.to_string()))
+        }))
     };
     let mut body = Body::new(TEAMS_COMPONENT)?;
     body.set(0, Val::List(teams.iter().map(team).collect()))?;
@@ -384,10 +553,12 @@ fn announced(entity: u64, name: &str, params: &[Param]) -> RawMessage {
     net_event_message(entity, name, params, net_event::ANNOUNCER_COMPONENT_ID)
 }
 
-/// `Waiting (short, auto start, true)` on the player's own entity `own` ([`net_event::WAITING`]).
+/// `Waiting (seats left, auto start, true)` on the player's own entity `own` ([`net_event::WAITING`]). The
+/// start is -1 while the lobby waits for players (seen).
 #[must_use]
-pub fn waiting(own: u64, short: usize, starts: f64) -> RawMessage {
+pub fn waiting(own: u64, short: usize, starts: Option<f64>) -> RawMessage {
     let short = i64::try_from(short).unwrap_or(0);
+    let starts = starts.unwrap_or(-1.0);
     // A true bool travels as 2 (`02 02`).
     let params = [Param::Int(short), Param::F64(starts), Param::Uint(2)];
     announced(own, net_event::WAITING, &params)
@@ -488,16 +659,12 @@ pub fn sync_timer(service: u64, clock: f64) -> RawMessage {
     net_event_message(service, net_event::SYNC_TIMER, &params, id)
 }
 
-/// `SetShowFlagScores (false)` on the scoreboard service `service`.
+/// `SetShowFlagScores (on)` on the scoreboard service `service`: whether the card shows the flags returned.
 #[must_use]
-pub fn hide_flag_scores(service: u64) -> RawMessage {
+pub fn show_flag_scores(service: u64, on: bool) -> RawMessage {
     let id = net_event::SCOREBOARD_COMPONENT_ID;
-    net_event_message(
-        service,
-        net_event::SET_SHOW_FLAG_SCORES,
-        &[Param::Uint(0)],
-        id,
-    )
+    let on = Param::Uint(if on { 2 } else { 0 });
+    net_event_message(service, net_event::SET_SHOW_FLAG_SCORES, &[on], id)
 }
 
 /// `SetStatRescaler (2)` on the player's own entity `own`: the minigame's stat ranges.
@@ -567,7 +734,7 @@ mod tests {
     /// the captured form: `00 10` (8), `0c` and a double, `02 02` (true).
     #[test]
     fn a_coin_games_forms_build() {
-        game_service(43, "poi/a_map", [3.0, 105.0, 20.0, 60.0]).unwrap();
+        game_service(43, "poi/a_map", [3.0, 105.0, 20.0, 60.0], None).unwrap();
         scoreboard_service(46, "minigame_collect_a", COIN_BOARD).unwrap();
         teams_body(&COIN_TEAMS).unwrap();
         respawn_body(3.0).unwrap();

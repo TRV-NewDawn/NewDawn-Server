@@ -2656,6 +2656,7 @@ mod conveyance;
 mod counters;
 mod crafting;
 mod custom_emotes;
+mod ctf;
 mod daily_bonus;
 mod deals;
 mod delve_devices;

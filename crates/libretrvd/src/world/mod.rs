@@ -894,7 +894,11 @@ pub(crate) fn minigame_entry(
             Err(error) => tracing::error!(%error, "a coin game's team could not be built"),
         }
     }
-    let respawn_s = content::MinigamesData::builtin().respawn_s;
+    let data = content::MinigamesData::builtin();
+    let respawn_s = match map.pvp {
+        Some(_) => data.pvp.respawn_s,
+        None => data.respawn_s,
+    };
     match crate::protocol::minigames::respawn_body(respawn_s) {
         Ok(rule) => entry = entry.with_respawn_rule(RESPAWN_KIND, RESPAWN_COMPONENT, &rule),
         Err(error) => tracing::error!(%error, "a coin game's respawn rule could not be built"),

@@ -109,6 +109,7 @@ mod collections;
 pub(crate) use collections::AllyLookKind;
 mod crafting;
 mod custom_emotes;
+mod ctf;
 mod daily_bonus;
 mod deals;
 mod deconstruct;
@@ -6000,6 +6001,10 @@ impl WorldHost {
             } = &mut input
             {
                 *slot_type = self.bar_slot_type(session, path);
+                // A dodge loses a carried flag (`ctf`).
+                if path == ctf::DODGE_PATH {
+                    self.drop_flag(session, at);
+                }
             }
             // A failed take fires nothing, nor does a picked use's throw of another item; a throw
             // the engine does not await (its begin refused: a creature the world does not bear,

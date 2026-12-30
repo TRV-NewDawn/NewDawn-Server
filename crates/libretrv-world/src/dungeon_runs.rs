@@ -221,6 +221,9 @@ pub enum ChestRole {
     /// A delve tier's end, at its boss's death (`delves::records`): no chest, but a quest's
     /// rewards.
     DelveTier,
+    /// A PvP match's end for a player who did something in it, won and lost: no chest either.
+    MatchWon,
+    MatchLost,
 }
 
 /// Where a dungeon starts, a Shadow Tower room's exit and the admin's start: its outside spot

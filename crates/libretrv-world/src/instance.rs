@@ -691,6 +691,9 @@ pub struct Instance {
     /// The block entities the server set at cells, never saved: the coins taken
     /// ([`crate::minigame::SetBodies`]).
     pub(crate) set_bodies: crate::minigame::SetBodies,
+    /// How long this world's dead wait before they may come back, a PvP match's
+    /// ([`crate::Registry::hold_respawns`]); `None` for tuning.yaml's.
+    pub(crate) respawn_after: Option<Duration>,
     /// When the mobs next meet the players' spikes ([`crate::traps`]).
     pub(crate) mob_spikes: crate::traps::MobSpikes,
     /// The harvest layers' live entities born and spent ([`crate::live_plants`]).
@@ -1007,6 +1010,7 @@ impl Instance {
             edits,
             transient: crate::traps::Transient::default(),
             set_bodies: crate::minigame::SetBodies::default(),
+            respawn_after: None,
             mob_spikes: crate::traps::MobSpikes::default(),
             live_plants: crate::live_plants::LivePlants::default(),
             reverts: Vec::new(),
@@ -6134,6 +6138,8 @@ impl Instance {
         let players = self.sim.players.iter();
         let raised = players.filter(|(_, player)| self.sim.in_pinnacle(player.position));
         let raised: BTreeSet<SessionId> = raised.map(|(&session, _)| session).collect();
+        // A match's gate shows the time from which it is open (its host tells it), and stays so.
+        let timed = self.respawn_after.is_some();
         let mut told = Vec::new();
         for (&session, player) in &mut self.sim.players {
             let entity = player.entity;
@@ -6150,7 +6156,7 @@ impl Instance {
                         WorldEvent::RespawnAllowed { entity },
                     ));
                 }
-            } else if !death.held {
+            } else if !death.held && !timed {
                 death.held = true;
                 told.push(Outgoing::new(session, WorldEvent::RespawnHeld { entity }));
             }
@@ -6184,9 +6190,10 @@ impl Instance {
 
     /// The players whose respawn would wait at `now`: those a wave holds, a Pinnacle's, and those
     /// dead less than tuning.yaml's `combat.respawn_delay_ms` (0 as the PC server's, seen), in
-    /// a delve's world at least its gate (`crate::delves::death::gate`).
+    /// a match's world its own wait, in a delve's at least its gate (`crate::delves::death::gate`).
     fn respawn_waits(&self, now: Instant) -> BTreeSet<SessionId> {
         let delay = self.content.data.tuning().combat.respawn_delay;
+        let delay = self.respawn_after.unwrap_or(delay);
         let delay = crate::delves::death::gate(self).map_or(delay, |gate| gate.max(delay));
         let mut waits = self.held_by_waves();
         for (&session, player) in &self.sim.players {

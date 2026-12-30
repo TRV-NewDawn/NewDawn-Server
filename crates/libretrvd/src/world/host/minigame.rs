@@ -231,7 +231,7 @@ impl WorldHost {
             data.lobby_s as f32,
             data.exit_s as f32,
         ];
-        let mut services = wire::game_service(game_service, &game.map, times)
+        let mut services = wire::game_service(game_service, &game.map, times, None)
             .and_then(|service| {
                 let board = wire::scoreboard_service(board, &game.key, wire::COIN_BOARD)?;
                 Ok(vec![service, board])
@@ -339,7 +339,7 @@ impl WorldHost {
         let starts_clock = clock + starts.saturating_duration_since(now).as_secs_f64();
         let row = Board::default().insert(key, Row::joined(entity, key, &name, clock));
         let mut own = vec![
-            wire::hide_flag_scores(board),
+            wire::show_flag_scores(board, false),
             wire::minigame_stats(entity),
             protocol::no_ride_update(entity, barred),
         ];
@@ -350,7 +350,7 @@ impl WorldHost {
         }
         own.push(protocol::teleport_to(entity, spawn));
         if state == State::Lobby {
-            own.push(wire::waiting(entity, short, starts_clock));
+            own.push(wire::waiting(entity, short, Some(starts_clock)));
         }
         inbox.bar_rides(barred);
         self.deliver_frame(session, own, Delivery::Reliable);
@@ -691,8 +691,9 @@ impl WorldHost {
             let short = data.capacity.saturating_sub(game.players.len());
             let starts_clock = clock + starts.saturating_duration_since(now).as_secs_f64();
             lines.extend(
-                (game.players.iter())
-                    .map(|(&s, player)| (s, wire::waiting(player.entity, short, starts_clock))),
+                (game.players.iter()).map(|(&s, player)| {
+                    (s, wire::waiting(player.entity, short, Some(starts_clock)))
+                }),
             );
         }
         if game.state == State::Playing && game.next_sync.is_some_and(|at| at <= now) {

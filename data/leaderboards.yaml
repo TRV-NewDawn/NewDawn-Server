@@ -7,7 +7,7 @@ grace_s: 60               # after a period ends, before it pays: every world has
 keep_weeks: 4             # how long the scores of an ended period are kept, and paid late
 # The contests, listed and paid while trvd.yaml's leaderboards.contests is on: the boards the live game's
 # contests named from 2026-06-10 to 2026-12-24, by id. A board trvd does not score yet (32000 Leviathans, 30002
-# and 30003 Bomber Royale, 30032 and 30033 the flags, 33001 and 33002 Hart-a-Phones) is left out until it does.
+# and 30003 Bomber Royale, 33001 and 33002 Hart-a-Phones) is left out until it does.
 contests:
   daily: [32000]
   # Every week, 2002 and 10019 in both weeks captured. 1100, Club Power Rank, was not named: kept for its claim.

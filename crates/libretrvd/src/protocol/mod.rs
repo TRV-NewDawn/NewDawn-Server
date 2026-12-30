@@ -139,8 +139,8 @@ pub(crate) use entities::{
     TURRET_SHOOT, WINGS_KIND, WINGS_SLOT, alive_update, ally_spawn, conveyance_body,
     conveyance_kind, death_save_update, facing_update, liquid_update, minion_target, mob_awoke,
     mob_position, mob_state_on, placed_object_spawn_with, predicted_spawn_of, prism_spawn,
-    prop_spawn, respawn_gate_held, respawn_gate_reset, scale_update, slot_hide_update,
-    standing_state, tombstone_spawn,
+    prop_spawn, respawn_gate_held, respawn_gate_opens, respawn_gate_reset, scale_update,
+    slot_hide_update, standing_state, tombstone_spawn,
 };
 pub(crate) use entities::{Size, size_update};
 pub(crate) use entities::{lock_update, loot_item_spawn, open_portal_spawn, vault_spawn};

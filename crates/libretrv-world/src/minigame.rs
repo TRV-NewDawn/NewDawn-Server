@@ -6,9 +6,13 @@ use std::sync::Arc;
 
 use libretrv_content::binfab::{self, Element, Field, Object, Value};
 use libretrv_content::dungeon::Kit;
+use libretrv_content::kiwi::Cell;
 use libretrv_content::varint::zigzag;
 
-use crate::columns::{COLUMN_HEIGHT, column_origin, index_in_column};
+use crate::columns::{
+    COLUMN_HEIGHT, NO_ITEM_CELL_BIT, PROTECTED_CELL_BIT, column_origin, index_in_column,
+};
+
 use crate::dungeons::{Layout, Placed};
 use crate::events::EntityId;
 use crate::geom::BlockPos;
@@ -201,6 +205,70 @@ pub fn spawn_at(tag: [i32; 3]) -> [f32; 3] {
 /// `e_g_pvp_*` maps). A free-for-all spawn is [`SPAWN_TAG`] (`pvptag_pvp_ffaspawn`).
 pub const TEAM_SPAWN_TAGS: [u8; 4] = [16, 17, 18, 19];
 
+/// The gameplay tags of Capture the Flag in a PvP map (the `pvptag_ctf_*` prefabs; seen in three recorded
+/// matches, each flag and capture block at these tags' cells): where a carried flag is brought, by the team
+/// that brings it, 0 to 3.
+pub const FLAG_CAPTURE_TAGS: [u8; 4] = [12, 13, 14, 15];
+
+/// Where the neutral flag stands, a tag drawn anew each time ([`FLAG_CAPTURE_TAGS`]).
+pub const NEUTRAL_FLAG_TAG: u8 = 20;
+
+/// Where the teams' own flags stand, team 0 to 3 ([`FLAG_CAPTURE_TAGS`]).
+pub const FLAG_SPAWN_TAGS: [u8; 4] = [21, 22, 23, 24];
+
+/// The block a capture tag becomes once its match's lobby is over, not solid, its data's low byte the team
+/// (seen; the exe's `Block_CTF_FlagCapture`).
+pub const FLAG_CAPTURE_KIND: u16 = 171;
+
+/// The cell of [`FLAG_CAPTURE_KIND`] of the team `team`, not to be broken.
+#[must_use]
+pub fn capture_cell(team: i64) -> Cell {
+    Cell {
+        kind: FLAG_CAPTURE_KIND,
+        data: (team as u32 & 0xFF) | NO_ITEM_CELL_BIT | PROTECTED_CELL_BIT,
+        light: 0x0F,
+    }
+}
+
+/// A move from one place of the feet to another, by steps of at most half a block: a movement update may
+/// come a block or more after the last, and a longer one than 32 blocks is no walk.
+fn steps(from: [f32; 3], to: [f32; 3]) -> impl Iterator<Item = [f32; 3]> {
+    let span = (0..3)
+        .map(|axis| (to[axis] - from[axis]).abs())
+        .fold(0.0, f32::max);
+    let steps = ((span / 0.5).ceil() as usize).clamp(1, 64);
+    (0..=steps).map(move |step| {
+        let t = step as f32 / steps as f32;
+        [0, 1, 2].map(|axis| from[axis] + (to[axis] - from[axis]) * t)
+    })
+}
+
+/// How far the box of a player whose feet are at `feet` ([`crate::motion::PLAYER_BOUNDS`]) is from the box
+/// `low` to `high`, along each axis.
+fn apart(feet: [f32; 3], low: [f32; 3], high: [f32; 3]) -> [f32; 3] {
+    let [wide, tall, deep] = crate::motion::PLAYER_BOUNDS;
+    let from = [feet[0] - wide / 2.0, feet[1], feet[2] - deep / 2.0];
+    let to = [feet[0] + wide / 2.0, feet[1] + tall, feet[2] + deep / 2.0];
+    [0, 1, 2].map(|axis| (low[axis] - to[axis]).max(from[axis] - high[axis]).max(0.0))
+}
+
+/// Whether the body of a player whose feet move from `from` to `to` touches the block at `cell`.
+#[must_use]
+pub fn body_meets_cell(from: [f32; 3], to: [f32; 3], cell: [i32; 3]) -> bool {
+    let low = cell.map(|v| v as f32);
+    let high = low.map(|v| v + 1.0);
+    steps(from, to).any(|feet| apart(feet, low, high) == [0.0; 3])
+}
+
+/// Whether the body of a player whose feet move from `from` to `to` comes within `radius` of `at`.
+#[must_use]
+pub fn body_meets_ball(from: [f32; 3], to: [f32; 3], at: [f32; 3], radius: f32) -> bool {
+    steps(from, to).any(|feet| {
+        let apart = apart(feet, at, at);
+        apart.iter().map(|d| d * d).sum::<f32>() <= radius * radius
+    })
+}
+
 /// The rule tags of a minigame map, each allowing a conveyance kind (`Mount` 0, `Cart` 1,
 /// `Wings` 2, `Boat` 3). The text: "Placing this in a minigame map allows mounts / mag riders
 /// / wings / boats to be used" (the `gametag_rule_mount|cart|wings|boat` prefabs and their
@@ -285,16 +353,7 @@ impl Reach {
 /// every half block (a movement update may come a block or more after the last).
 #[must_use]
 pub fn touches(reach: &Reach, from: [f32; 3], to: [f32; 3], cell: [i32; 3]) -> bool {
-    let span = (0..3)
-        .map(|axis| (to[axis] - from[axis]).abs())
-        .fold(0.0, f32::max);
-    // At most 64 steps: a teleport's jump is no walk past the coins between.
-    let steps = ((span / 0.5).ceil() as usize).clamp(1, 64);
-    (0..=steps).any(|step| {
-        let t = step as f32 / steps as f32;
-        let at = [0, 1, 2].map(|axis| from[axis] + (to[axis] - from[axis]) * t);
-        reach.holds(at, cell)
-    })
+    steps(from, to).any(|at| reach.holds(at, cell))
 }
 
 #[cfg(test)]
@@ -335,7 +394,6 @@ mod tests {
         use libretrv_content::blueprint::{self, Blueprint, BlueprintEntity, Colour, Voxel};
         use libretrv_content::dungeon::{KitLimits, load_poi};
 
-        use crate::columns::{NO_ITEM_CELL_BIT, PROTECTED_CELL_BIT};
         use crate::dungeons::FilePieces;
 
         let voxel = |pos, block_type, b| Voxel {
@@ -442,6 +500,31 @@ mod tests {
         assert_eq!(farthest(&spawns, [1.0, 0.0, 0.0]), Some([10.0, 0.0, 0.0]));
         assert_eq!(farthest(&spawns, [9.0, 0.0, 0.0]), Some([0.0, 0.0, 0.0]));
         assert_eq!(farthest(&[], [9.0, 0.0, 0.0]), None);
+    }
+
+    /// A carrier's body touches a capture block from beside it, and one who runs by between two updates; a flag
+    /// is taken from two blocks away, body to middle, and not from three.
+    #[test]
+    fn bodies_meet_blocks_and_flags() {
+        let block = [10, 20, 10];
+        let stands = |at: [f32; 3]| body_meets_cell(at, at, block);
+        assert!(stands([10.5, 20.0, 10.5]));
+        assert!(
+            stands([11.2, 20.0, 10.5]),
+            "0.2 beside it, its body half as wide"
+        );
+        assert!(!stands([11.3, 20.0, 10.5]));
+        assert!(stands([10.5, 19.0, 10.5]), "its head in it");
+        assert!(!stands([10.5, 18.8, 10.5]));
+        assert!(body_meets_cell(
+            [7.0, 20.0, 10.5],
+            [13.0, 20.0, 10.5],
+            block
+        ));
+        let flag = [10.5, 20.5, 10.5];
+        let near = |at: [f32; 3]| body_meets_ball(at, at, flag, 2.0);
+        assert!(near([12.7, 20.0, 10.5]) && !near([12.8, 20.0, 10.5]));
+        assert!(near([10.5, 17.5, 10.5]) && !near([10.5, 17.3, 10.5]));
     }
 
     #[test]

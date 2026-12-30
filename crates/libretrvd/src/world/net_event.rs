@@ -1804,6 +1804,21 @@ pub const BEGIN_GAME: &str = "BeginGame";
 pub const TIME_WARNING: &str = "TimeWarning";
 /// A minigame's end, `TeamVictory (int64 team)` on each player's entity, to every player.
 pub const TEAM_VICTORY: &str = "TeamVictory";
+/// Capture the Flag's events, `(int64 flag)` on a player's entity (seen, 7 matches): a flag stands or lies
+/// there, told on every player; one was taken up, lost, sent home or brought, on who did it.
+pub const FLAG_SPAWNED: &str = "FlagSpawned";
+/// See [`FLAG_SPAWNED`].
+pub const FLAG_PICKED_UP: &str = "FlagPickedUp";
+/// See [`FLAG_SPAWNED`].
+pub const FLAG_DROPPED: &str = "FlagDropped";
+/// See [`FLAG_SPAWNED`].
+pub const FLAG_RETURNED: &str = "FlagReturned";
+/// See [`FLAG_SPAWNED`].
+pub const FLAG_CAPTURED: &str = "FlagCaptured";
+/// A match's kill line, `(int64 dead, int64 killer, int, int)` on the scoreboard service. The killer is 0 for
+/// nobody's; the first int is 0 a player's kill, 1 a death nobody dealt, 2 a fall (seen 149 times); the second
+/// one's meaning is unknown.
+pub const ON_DEATH_MESSAGE: &str = "OnDeathMessage";
 /// Field 4 of the minigame announcer's events: its component on the player's entity, 0x2B2's
 /// index (the set's component of `Waiting`).
 pub const ANNOUNCER_COMPONENT_ID: u32 = component(WAITING);

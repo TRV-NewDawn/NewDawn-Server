@@ -1417,12 +1417,12 @@ pub enum PvpCommand {
     Show,
     /// Open a match whose lobby takes players through the hub's portal of its mode.
     Open {
-        /// Its mode: dm_10, dm_2, teamdm_3v3 or teamdm_5v5 (data/minigames.yaml).
+        /// Its mode: dm_10, dm_2, teamdm_3v3, teamdm_5v5, ctf_3v3 or ctf_5v5 (data/minigames.yaml).
         mode: String,
         /// A PvP map of the dungeon archive, a file stem such as `e_g_pvp_arena[teekaym]`.
         #[arg(long, value_name = "MAP")]
         map: Option<String>,
-        /// The kills that win, 1 to 500; the mode's without it.
+        /// The kills that win at once, or in Capture the Flag the points, 1 to 500; the mode's without it.
         #[arg(long, value_name = "N")]
         kills: Option<u32>,
         /// The longest play, 1 to 60 minutes; 5 without it.

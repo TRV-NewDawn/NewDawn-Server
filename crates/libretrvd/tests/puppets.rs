@@ -511,7 +511,7 @@ fn write_pvp_map(poi: &std::path::Path, name: &str) {
 
 /// Two puppets in an admin-opened match. The full lobby starts it, the kills count, and the
 /// match ends at its kills. The winner's 750 Battle XP take it to Battle Level 2 (700). The
-/// loser's 500 leave it at 1, and both go back to the hub.
+/// loser, who did nothing, gets the idle player's 250, and both go back to the hub.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn pvp_match_pays_battle_xp() {
     use libretrv_admin::results::{MasteryReport, MetricsReport, PvpReport};
@@ -525,12 +525,17 @@ async fn pvp_match_pays_battle_xp() {
     let battle = MasteryTable {
         deltas: vec![0, 0, 700, 1000],
         level_rewards: vec![Vec::new(); 4],
-        points: BTreeMap::from([(23, 750), (24, 500)]),
+        points: BTreeMap::from([(23, 750), (24, 500), (25, 250)]),
         ..MasteryTable::default()
     };
     let content = Arc::unwrap_or_clone(libretrvd::world::tables::placeholder());
+    let mut rules = libretrvd::world::content::MinigamesData::builtin().clone();
+    rules.pvp.countdown_s = 1;
+    rules.pvp.respawn_s = 0.5;
+    rules.pvp.exit_s = 1.0;
     let options = Options {
         minigame_archive: Some(archive.path().to_owned()),
+        minigame_data: Some(rules),
         world_content: Some(Arc::new(content.with_pvp_mastery(battle))),
         ..Options::default()
     };
@@ -633,7 +638,7 @@ async fn pvp_match_pays_battle_xp() {
         "{red_counts:?}"
     );
     assert_eq!(metrics(2).await.get("PVPDeaths"), Some(&2));
-    for (id, level, xp) in [(1, 2, 50), (2, 1, 500)] {
+    for (id, level, xp) in [(1, 2, 50), (2, 1, 250)] {
         let report: MasteryReport = harness
             .admin()
             .await

@@ -881,7 +881,7 @@ async fn private_match(shared: &Arc<Shared>, mode: u8, players: [AccountId; 2]) 
     let setup = crate::world::host::MatchSetup {
         mode: key.clone(),
         map: data.map.clone(),
-        kills: look.kills,
+        goal: look.goal,
         play_s: data.play_s,
     };
     let served = {
@@ -933,7 +933,7 @@ pub(crate) async fn open_pvp(
     let setup = crate::world::host::MatchSetup {
         mode: params.mode.clone(),
         map,
-        kills: params.kills.unwrap_or(mode.kills),
+        goal: params.kills.unwrap_or(mode.goal),
         play_s: params
             .minutes
             .map_or(data.play_s, |minutes| f64::from(minutes) * 60.0),

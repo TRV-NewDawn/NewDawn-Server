@@ -5,6 +5,7 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use libretrv_store::Store;
+use libretrv_world::dungeon_runs::ChestRole;
 use libretrv_world::progress::Track;
 use serde::{Deserialize, Serialize};
 use tracing::debug;
@@ -33,15 +34,21 @@ impl WorldHost {
         let Some(data) = self.pvp_data() else {
             return;
         };
-        let (session, account, team) = (placing.session, placing.account, placing.team);
-        self.count_pvp(session, PvpCount::Played, 1, team);
+        let (session, account, game) = (placing.session, placing.account, placing.game);
+        self.count_pvp(session, PvpCount::Played, 1, game);
         if placing.won {
-            self.count_pvp(session, PvpCount::Won, 1, team);
+            self.count_pvp(session, PvpCount::Won, 1, game);
         }
-        self.count_pvp(session, PvpCount::Seconds, placing.seconds, team);
+        self.count_pvp(session, PvpCount::Seconds, placing.seconds, game);
+        self.count_pvp(session, PvpCount::Points, placing.points, game);
+        if placing.idle {
+            self.count_pvp(session, PvpCount::Idle, 1, game);
+        }
         let content = Arc::clone(self.registry.content());
         let slowdown = content.data.tuning().mastery.slowdown;
-        let (source, by) = if placing.won {
+        let (source, by) = if placing.idle {
+            (data.xp.idle, 1.0)
+        } else if placing.won {
             let doubled = self.bonus_on(Bonus::PvpXp);
             (data.xp.win, if doubled { 2.0 } else { 1.0 })
         } else {
@@ -49,6 +56,14 @@ impl WorldHost {
         };
         let grant = content.pvp_mastery.grant(source, 0, "", by, slowdown);
         self.earn_track(store, session, Track::Pvp, grant.as_slice());
+        if !placing.idle {
+            let end = if placing.won {
+                ChestRole::MatchWon
+            } else {
+                ChestRole::MatchLost
+            };
+            self.quest_reward(store, session, end);
+        }
         let placement = &data.placement;
         let mut keys = vec![match placing.place {
             0 => placement.win.clone(),

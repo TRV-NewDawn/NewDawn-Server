@@ -135,19 +135,24 @@ metrics:
   DungeonsRank5WaveCompleted: {feed: five_star_wave}
   DungeonsHighestRank5Wave:   {feed: five_star_best_wave}
   # The PvP matches (world/host/pvp.rs): a kill and a death as they come while a match plays, a hit's
-  # health taken from another player, the rest at a match's end for each player still in. `team`
-  # takes a team match's alone (true) or a free-for-all's (false), none either.
+  # health taken from another player, the rest at a match's end for each player still in. `match`
+  # takes one kind's alone (duel a free-for-all, team, flags), none any.
   PVPGamesPlayed:   {feed: pvp_played, src: "chosen here: each match a player is still in at its end"}
   PVPGamesWon:      {feed: pvp_won, src: "chosen here: the winner, or each player of the winning team; boards 6 and 10006"}
   PVPEnemyKills:    {feed: pvp_kill, src: "chosen here: the kills the scoreboard counts"}
   PVPDeaths:        {feed: pvp_death}
   PVPSecondsPlayed: {feed: pvp_seconds, src: "chosen here: from the match's begin, or the player's arrival, to its end"}
-  PVPDeathmatchGamesWon:       {feed: pvp_won, team: false, src: "board 30012"}
-  PVPDeathmatchEnemyKills:     {feed: pvp_kill, team: false, src: "board 30013"}
-  PVPDeathmatchDamage:         {feed: pvp_damage, team: false, src: "board 30015"}
-  PVPTeamDeathmatchGamesWon:   {feed: pvp_won, team: true, src: "board 30022"}
-  PVPTeamDeathmatchEnemyKills: {feed: pvp_kill, team: true, src: "board 30023"}
-  PVPTeamDeathmatchDamage:     {feed: pvp_damage, team: true, src: "board 30025"}
+  PVPDeathmatchGamesWon:       {feed: pvp_won, match: duel, src: "board 30012"}
+  PVPDeathmatchEnemyKills:     {feed: pvp_kill, match: duel, src: "board 30013"}
+  PVPDeathmatchDamage:         {feed: pvp_damage, match: duel, src: "board 30015"}
+  PVPTeamDeathmatchGamesWon:   {feed: pvp_won, match: team, src: "board 30022"}
+  PVPTeamDeathmatchEnemyKills: {feed: pvp_kill, match: team, src: "board 30023"}
+  PVPTeamDeathmatchDamage:     {feed: pvp_damage, match: team, src: "board 30025"}
+  PVPCTFGamesWon:   {feed: pvp_won, match: flags, src: "board 30032"}
+  PVPFlagsCaptured: {feed: pvp_captured, src: "board 30033: each flag brought home, the neutral one too"}
+  PVPFlagsReturned: {feed: pvp_returned, src: "board 30035: each flag of its own team it sent home by its touch"}
+  PVPPointsScored:  {feed: pvp_points, src: "inferred: the scoreboard's points at the end"}
+  PVPGamesAFK:      {feed: pvp_idle, src: "inferred: a match that paid it as idle"}
 # What meets a badge tier of no counter (status none), by group: owning a collectable, knowing
 # every recipe the recipe items of data/tuning.yaml's gardening badge_tag teach, or consuming an
 # item.

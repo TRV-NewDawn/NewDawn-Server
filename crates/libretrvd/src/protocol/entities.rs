@@ -1013,6 +1013,13 @@ pub fn respawn_gate_held(own: u64) -> RawMessage {
     entity_update(own, &[respawn_gate(&[(1, Val::Bool(false))])])
 }
 
+/// `WORLD_ENTITY_UPDATE {0: own, 1: 0x36 {f2: opens}}`: the world's clock from which a dead player's client
+/// may ask to come back, a match's (seen 132 times, 15 s after the death).
+#[must_use]
+pub fn respawn_gate_opens(own: u64, opens: f64) -> RawMessage {
+    entity_update(own, &[respawn_gate(&[(2, Val::F64(opens))])])
+}
+
 /// `WORLD_ENTITY_UPDATE {0: own, 1: 0x36 {f0: 0.0}}`: the death's 0x36 f0 back, first in a
 /// respawn, in a frame of its own.
 #[must_use]
