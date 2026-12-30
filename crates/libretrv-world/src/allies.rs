@@ -121,21 +121,21 @@ fn ground(at: [f32; 3], drop: f32, terrain: &impl Terrain) -> Option<f32> {
         .map(|y| (y + 1) as f32)
 }
 
-/// A player's familiar.
+/// A player's familiars: its class's, and the Boomeranger's fairy with that as its subclass.
 #[derive(Clone, Debug, Default, PartialEq)]
-pub(crate) struct Familiar {
-    /// The slot type and the NPC prefab its worn bar asks for.
-    pub(crate) wanted: Option<(i64, String)>,
-    /// The one that stands, of what NPC prefab.
-    pub(crate) standing: Option<(EntityId, String)>,
+pub(crate) struct Familiars {
+    /// The slot type and the NPC prefab of each its worn bar asks for.
+    pub(crate) wanted: Vec<(i64, String)>,
+    /// Those that stand, each of what NPC prefab.
+    pub(crate) standing: Vec<(EntityId, String)>,
 }
 
 impl crate::instance::Player {
-    /// The followers it has: its ally, then its familiar, then its companion.
-    pub(crate) fn followers(&self) -> impl Iterator<Item = EntityId> + use<> {
-        let familiar = self.familiar.standing.as_ref().map(|(id, _)| *id);
+    /// The followers it has: its ally, then its familiars, then its companion.
+    pub(crate) fn followers(&self) -> impl Iterator<Item = EntityId> {
+        let familiars = self.familiars.standing.iter().map(|(id, _)| *id);
         let companion = self.companion.as_ref().map(|(id, _)| *id);
-        self.ally.into_iter().chain(familiar).chain(companion)
+        self.ally.into_iter().chain(familiars).chain(companion)
     }
 }
 
@@ -201,25 +201,23 @@ impl Sim {
         WorldEvent::AllySpawned(view)
     }
 
-    /// Each player's familiar in line with what its bar asks and its hides at `now`,
+    /// Each player's familiars in line with what its bar asks and its hides at `now`,
     /// in session order.
     fn keep_familiars(&mut self, now: Instant) -> Vec<WorldEvent> {
-        let asked: Vec<SessionId> = self
-            .players
-            .iter()
-            .filter(|(_, p)| p.familiar.wanted.is_some() || p.familiar.standing.is_some())
+        let asked: Vec<SessionId> = (self.players.iter())
+            .filter(|(_, p)| !(p.familiars.wanted.is_empty() && p.familiars.standing.is_empty()))
             .map(|(session, _)| *session)
             .collect();
         asked
             .into_iter()
-            .flat_map(|session| self.keep_familiar(session, false, now))
+            .flat_map(|session| self.keep_familiars_of(session, false, now))
             .collect()
     }
 
-    /// `session`'s player's familiar in line with what its bar asks and its hides at `now`: the
-    /// one that stands goes, then the asked one comes. With `attached_only`, only when either
-    /// rides its player ([`FamiliarForm::Attached`]).
-    fn keep_familiar(
+    /// `session`'s player's familiars in line with what its bar asks and its hides at `now`: those
+    /// that stand unasked go, then the missing ones come. With `attached_only`, those alone that
+    /// ride their player ([`FamiliarForm::Attached`]).
+    fn keep_familiars_of(
         &mut self,
         session: SessionId,
         attached_only: bool,
@@ -229,34 +227,44 @@ impl Sim {
             return Vec::new();
         };
         let owner = player.entity;
-        let wanted = (player.familiar.wanted.clone())
-            .filter(|(slot, _)| self.hide_mask(owner, *slot) == 0)
-            .map(|(_, npc)| npc);
-        let stands = player.familiar.standing.clone();
-        if stands.as_ref().map(|(_, npc)| npc) == wanted.as_ref() {
-            return Vec::new();
-        }
         let form = |npc: &str| {
             let prefab = self.content.prefabs.get(npc);
             prefab.and_then(Prefab::familiar_form).unwrap_or_default()
         };
-        let rides = |npc: &str| form(npc) == FamiliarForm::Attached;
-        let mut either = stands.iter().map(|(_, npc)| npc).chain(&wanted);
-        if attached_only && !either.any(|npc| rides(npc)) {
+        let due = |npc: &str| !attached_only || form(npc) == FamiliarForm::Attached;
+        let wanted: Vec<&String> = (player.familiars.wanted.iter())
+            .filter(|(slot, _)| self.hide_mask(owner, *slot) == 0)
+            .map(|(_, npc)| npc)
+            .collect();
+        let standing = &player.familiars.standing;
+        let gone: Vec<EntityId> = (standing.iter())
+            .filter(|(_, npc)| due(npc) && !wanted.contains(&npc))
+            .map(|(id, _)| *id)
+            .collect();
+        let new: Vec<(String, FamiliarForm)> = (wanted.into_iter())
+            .filter(|npc| due(npc) && !standing.iter().any(|(_, stands)| stands == *npc))
+            .map(|npc| (npc.clone(), form(npc)))
+            .collect();
+        if gone.is_empty() && new.is_empty() {
             return Vec::new();
         }
-        let new = wanted.map(|npc| {
-            let form = form(&npc);
-            ((self.ids.next(), npc), form)
-        });
+        let new: Vec<_> = (new.into_iter())
+            .map(|(npc, form)| ((self.ids.next(), npc), form))
+            .collect();
         let Some(player) = self.players.get_mut(&session) else {
             return Vec::new();
         };
-        let standing = (player.position.to_array(), player.rotation.yaw);
-        player.familiar.standing = new.as_ref().map(|(new, _)| new.clone());
-        let gone = stands.and_then(|(old, _)| self.ally_gone(old, Some(now)));
-        let born = new.map(|(new, form)| self.follower_born(new, owner, standing, form, now));
-        gone.into_iter().chain(born).collect()
+        let at = (player.position.to_array(), player.rotation.yaw);
+        let standing = &mut player.familiars.standing;
+        standing.retain(|(id, _)| !gone.contains(id));
+        standing.extend(new.iter().map(|(new, _)| new.clone()));
+        let mut events: Vec<WorldEvent> = (gone.into_iter())
+            .filter_map(|old| self.ally_gone(old, Some(now)))
+            .collect();
+        for (new, form) in new {
+            events.push(self.follower_born(new, owner, at, form, now));
+        }
+        events
     }
 
     /// `session`'s ally becomes `ally` (`None`: none), its id drawn by the caller, at `now`: the
@@ -321,7 +329,7 @@ impl Sim {
     }
 
     /// Each follower follows its player at `now` over `terrain`, in its player's
-    /// session order, its familiar brought in line first; what changed goes to every player present.
+    /// session order, its familiars brought in line first; what changed goes to every player present.
     pub(crate) fn follow_allies(&mut self, terrain: &impl Terrain, now: Instant) -> Vec<Outgoing> {
         let tuning = self.content.data.tuning().allies;
         let walk = walk_speed(&self.content.data);
@@ -457,7 +465,9 @@ impl Sim {
         };
         if player.ally == Some(old) {
             player.ally = Some(new);
-        } else if let Some(standing) = player.familiar.standing.as_mut().filter(|s| s.0 == old) {
+        } else if let Some(standing) =
+            (player.familiars.standing.iter_mut()).find(|standing| standing.0 == old)
+        {
             standing.0 = new;
         } else if let Some(companion) = player.companion.as_mut().filter(|c| c.0 == old) {
             companion.0 = new;
@@ -578,10 +588,9 @@ impl crate::Registry {
     }
 
     /// At a class switch of `session`'s player, before its update (trvd: in the switch's own
-    /// frame, seen). It does what its new bar `worn` asks of a familiar
-    /// ([`crate::Registry::wear`]'s rule). When the one that stands or the asked one rides its
-    /// player, the old one goes and the new one is born at `now`. Every player of its world is
-    /// told.
+    /// frame, seen). It does what its new bar `worn` asks of familiars
+    /// ([`crate::Registry::wear`]'s rule): those that ride their player go or are born at `now`,
+    /// any other at the next tick. Every player of its world is told.
     pub fn switch_familiar(
         &mut self,
         session: SessionId,
@@ -591,12 +600,12 @@ impl crate::Registry {
         let Ok(instance) = self.located_mut(session) else {
             return Vec::new();
         };
-        let wanted = crate::abilities::familiar_of(&instance.content().abilities, worn);
+        let wanted = crate::abilities::familiars_of(&instance.content().abilities, worn);
         let Some(player) = instance.player_mut(session) else {
             return Vec::new();
         };
-        player.familiar.wanted = wanted;
-        let events = instance.sim.keep_familiar(session, true, now);
+        player.familiars.wanted = wanted;
+        let events = instance.sim.keep_familiars_of(session, true, now);
         events
             .iter()
             .flat_map(|event| instance.to_all(event))

@@ -325,8 +325,8 @@ pub(crate) struct Player {
     interaction: Interaction,
     /// Its ally's entity ([`crate::allies`]): none at its join, a transfer's too.
     pub(crate) ally: Option<EntityId>,
-    /// Its familiar ([`crate::allies`]): what its worn bar asks for and what is out.
-    pub(crate) familiar: crate::allies::Familiar,
+    /// Its familiars ([`crate::allies`]): what its worn bar asks for and what is out.
+    pub(crate) familiars: crate::allies::Familiars,
     /// Its companion and the NPC prefab of it ([`crate::welcome_back`]): none at its join.
     pub(crate) companion: Option<(EntityId, String)>,
     /// The items it wears, whose effects it holds while it lives ([`crate::Registry::wear`]): none
@@ -1920,7 +1920,7 @@ impl Instance {
             prediction: Prediction::new(entity.0),
             interaction: Interaction::default(),
             ally: None,
-            familiar: crate::allies::Familiar::default(),
+            familiars: crate::allies::Familiars::default(),
             companion: None,
             worn: Vec::new(),
             bar: Vec::new(),

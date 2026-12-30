@@ -82,6 +82,18 @@ fn worn_trigger_stuns_tagged_hits() {
     assert!(!stuns(aura_bullet(), tagged(entry(), false)));
 }
 
+/// An item at `slot_type` whose familiar is of `npc`.
+fn familiar(path: &str, npc: &str, slot_type: i64) -> AbilityUse {
+    AbilityUse {
+        path: prefab_key(path),
+        components: vec![0x9A],
+        slot_type: Some(slot_type),
+        kind: UseKind::Other(0x9A),
+        familiar: Some(prefab_key(npc)),
+        ..AbilityUse::default()
+    }
+}
+
 /// A rig of a charm whose 0x12C fires at a save and a familiar for slot type 28, Alice and Bob in a
 /// PvP world.
 fn fairy_rig() -> (Rig, EntityId, EntityId) {
@@ -111,14 +123,7 @@ fn fairy_rig() -> (Rig, EntityId, EntityId) {
         effect(CURE, 0x1D6, f32::MIN, &[], cure),
         effect(HIDE, 0x298, 2.0, &[], hide),
     ];
-    let fairy = AbilityUse {
-        path: prefab_key(FAIRY),
-        components: vec![0x9A],
-        slot_type: Some(28),
-        kind: UseKind::Other(0x9A),
-        familiar: Some(prefab_key(FAIRY_NPC)),
-        ..AbilityUse::default()
-    };
+    let fairy = familiar(FAIRY, FAIRY_NPC, 28);
     let mut rig = Rig::new(vec![charm, fairy], prefabs);
     let (alice, bob) = (rig.join(1), rig.join(2));
     pvp(&mut rig.registry, &mut rig.store, rig.world);
@@ -231,4 +236,44 @@ fn familiar_follows_and_hides() {
     rig.registry
         .wear(SessionId(1), Vec::new(), Vec::new(), rig.at(2_600));
     assert_eq!(gone(&rig.tick(2_640)), [fairy]);
+}
+
+/// A class's familiar on its shoulder and its subclass's that follows stand side by side. At a
+/// class switch the first goes at once, the other stays.
+#[test]
+fn subclass_familiar_stands_beside_the_class_one() {
+    const DRAGON: &str = "abilities/test/dragon";
+    const DRAGON_NPC: &str = "abilities/test/dragon_npc";
+    let npc = Prefab {
+        path: prefab_key(DRAGON_NPC),
+        attached: Some("AP_pet".into()),
+        ..Prefab::default()
+    };
+    let uses = vec![
+        familiar(DRAGON, DRAGON_NPC, 28),
+        familiar(FAIRY, FAIRY_NPC, 34),
+    ];
+    let mut rig = Rig::new(uses, vec![npc]);
+    rig.join(1);
+    rig.join(2);
+    let changed = |events: &[Outgoing]| -> Vec<(bool, EntityId)> {
+        let told = to(events, 2).into_iter();
+        told.filter_map(|event| match event {
+            WorldEvent::AllySpawned(view) => Some((true, view.ally)),
+            WorldEvent::AllyGone { ally, .. } => Some((false, *ally)),
+            _ => None,
+        })
+        .collect()
+    };
+    let (dragon, fairy) = ((1, prefab_key(DRAGON)), (2, prefab_key(FAIRY)));
+    let both = vec![dragon, fairy.clone()];
+    rig.registry.wear(SessionId(1), both, Vec::new(), rig.at(0));
+    let [(true, dragon), (true, _)] = changed(&rig.tick(40))[..] else {
+        panic!("both come");
+    };
+    assert!(changed(&rig.tick(80)).is_empty());
+    let (alone, now) = ([fairy], rig.at(100));
+    let switched = rig.registry.switch_familiar(SessionId(1), &alone, now);
+    assert_eq!(changed(&switched), [(false, dragon)]);
+    assert!(changed(&rig.tick(120)).is_empty());
 }

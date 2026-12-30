@@ -3892,9 +3892,9 @@ impl Instance {
         bar: Vec<String>,
         (now, switch, cools): (Instant, bool, bool),
     ) -> Vec<Outgoing> {
-        // A 0x9A asks for its familiar; only a 0x12A's item and the class's own are kept.
+        // Each 0x9A asks for its familiar; only a 0x12A's item and the class's own are kept.
         let content = self.content();
-        let familiar = familiar_of(&content.abilities, &worn);
+        let familiars = familiars_of(&content.abilities, &worn);
         worn.retain(|(item, path)| {
             let ability = content.abilities.get(path);
             ability.is_some_and(|ability| ability.worn_effects().is_some())
@@ -3907,7 +3907,7 @@ impl Instance {
             return Vec::new();
         };
         player.bar = bar;
-        player.familiar.wanted = familiar;
+        player.familiars.wanted = familiars;
         let mut was = std::mem::take(&mut player.worn);
         let mut new = Vec::new();
         for (item, path) in worn {
@@ -4418,16 +4418,14 @@ impl Registry {
     }
 }
 
-/// The slot type and the NPC prefab of the first of `worn` that asks for a familiar, a 0x9A's
+/// The slot type and the NPC prefab of each of `worn` that asks for a familiar, a 0x9A's
 /// ([`Registry::wear`]).
-pub(crate) fn familiar_of(
-    abilities: &AbilityUses,
-    worn: &[(u64, String)],
-) -> Option<(i64, String)> {
-    worn.iter().find_map(|(_, path)| {
+pub(crate) fn familiars_of(abilities: &AbilityUses, worn: &[(u64, String)]) -> Vec<(i64, String)> {
+    let asked = worn.iter().filter_map(|(_, path)| {
         let ability = abilities.get(path)?;
         Some((ability.slot_type?, ability.familiar.clone()?))
-    })
+    });
+    asked.collect()
 }
 
 /// An ability's own cooldown as a class switch starts it, by its use kind
