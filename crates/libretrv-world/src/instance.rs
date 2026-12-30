@@ -4227,10 +4227,10 @@ impl Instance {
             content.data.by_prefab(&format!("npc/{}", kill.boss))
         };
         // A depths five-star's crew (crate::depths_run).
-        let depths = room.is_none() && dungeon.depths();
-        if depths {
+        let site = dungeon.site().filter(|_| room.is_none());
+        if let Some(site) = site {
             (roster.boss, roster.elites) = (None, Vec::new());
-            roster.enemies = crate::depths_run::crew_spots(&dungeon);
+            roster.enemies = crate::depths_run::crew_spots(site, &dungeon);
         }
         let mut chest = Prop::Chest(biome, dungeon.class);
         // The Shadow Colosseum's: the Everdark Vault (crate::invasions).
@@ -4329,7 +4329,7 @@ impl Instance {
         for (index, &at) in roster.enemies.iter().enumerate() {
             let resident = plan.as_ref().and_then(|plan| plan.residents.get(index));
             let own = resident.and_then(|resident| resident.prefab.as_deref());
-            let crew = depths.then(|| crate::depths_run::crew(at));
+            let crew = site.map(|site| crate::depths_run::crew(site, at));
             let own = own.or(crew.map(|(prefab, _)| prefab));
             let kind = match (&run_mobs, own) {
                 (Some(mobs), _) => mobs.get(index % mobs.len().max(1)).copied(),
@@ -4344,9 +4344,9 @@ impl Instance {
                 }
                 (None, Some((ground, zone))) if crew.is_some() => {
                     let own = &ground.recipe().zones[zone].tags;
-                    let tags: Vec<&str> = (crate::depths_run::CREW_TAG.into_iter())
-                        .chain(own.iter().copied())
-                        .collect();
+                    let first = site.map_or(&[][..], |site| site.tags());
+                    let tags: Vec<&str> =
+                        (first.iter().copied()).chain(own.iter().copied()).collect();
                     let promoted = crew.is_some_and(|(_, promoted)| promoted);
                     self.kit_resident(kind, level, promoted, (true, &tags))
                 }
@@ -4505,15 +4505,18 @@ impl Instance {
                 .boss_spot()
                 .or_else(|| roster.boss.map(|at| (at, 0.0)))
                 .unwrap_or((origin, 0.0));
-            let all_rooms: Vec<[i32; 3]> = dungeon
-                .spots()
-                .into_iter()
-                .filter(|(s, _)| *s == crate::dungeons::Spot::Quest)
-                .map(|(_, at)| at)
-                .collect();
-            let depths = dungeon.depths();
-            let (boss_prefab, rooms) = if depths {
-                (String::new(), crate::depths_run::rooms(&all_rooms))
+            let spots = dungeon.spots();
+            let spots_of = |kind: Spot| -> Vec<[i32; 3]> {
+                let spots = spots.iter().filter(|(spot, _)| *spot == kind);
+                spots.map(|&(_, at)| at).collect()
+            };
+            let all_rooms = spots_of(Spot::Quest);
+            let site = dungeon.site();
+            let (boss_prefab, rooms) = if let Some(site) = site {
+                (
+                    String::new(),
+                    crate::depths_run::rooms(site, &all_rooms, &spots_of(Spot::Boss)),
+                )
             } else {
                 crate::skulls::plan_five_star_run(origin, &all_rooms)
             };
@@ -4526,7 +4529,7 @@ impl Instance {
                 boss_room,
                 boss_prefab,
                 rooms,
-                depths,
+                site,
                 phase: crate::skulls::FiveStarPhase::Idle,
                 round: 0,
                 phase_started: None,

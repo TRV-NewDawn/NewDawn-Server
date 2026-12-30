@@ -619,10 +619,16 @@ impl Instance {
             });
         let kind = content.data.by_prefab(&swarm.prefab());
         let seed = kind.map(|kind| {
-            let role = fs_round.map_or(MobRole::Wave, |_| MobRole::Swarmer);
+            let role = if fs_round.is_some() && swarm.in_giantlands() {
+                MobRole::Swarmer
+            } else {
+                MobRole::Wave
+            };
             let mut seed = content.mob_seed(kind, level, role);
             if let Some(round) = fs_round {
-                seed.tags.push(SWARM_TAG.to_owned());
+                if totem.skulls.tags.is_empty() {
+                    seed.tags.push(SWARM_TAG.to_owned());
+                }
                 crate::skulls::five_star_mob(&mut seed, &content.data, level, round);
             }
             for tag in &totem.skulls.tags {

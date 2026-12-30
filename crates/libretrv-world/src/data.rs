@@ -235,6 +235,9 @@ pub struct DungeonRow {
     pub large_anywhere: bool,
     /// The share of its large dungeons that are a depths five-star at Uber 12.
     pub five_star: f64,
+    /// The share of its other large dungeons that are one of its land's own five-stars, the
+    /// Topside's: below Uber 12, and there.
+    pub own_five_star: [f64; 2],
     /// The first tier with large dungeons and recipe lairs.
     pub from_tier: ZoneLevel,
     /// Where its lairs stand in the air, with no floor or ramp: the heights of their records
@@ -317,6 +320,7 @@ struct DungeonsRow {
     large: Option<f64>,
     large_anywhere: Option<bool>,
     five_star: Option<f64>,
+    own_five_star: Option<[f64; 2]>,
     from_tier: Option<u8>,
     air: Option<[f64; 11]>,
     mobs: Option<bool>,
@@ -344,6 +348,7 @@ impl DungeonsRow {
             recipe: self.recipe.or(today.recipe),
             large: self.large.or(today.large).ok_or_else(|| missing("large"))?,
             five_star: self.five_star.or(today.five_star).unwrap_or(0.0),
+            own_five_star: (self.own_five_star.or(today.own_five_star)).unwrap_or_default(),
             large_anywhere: (self.large_anywhere.or(today.large_anywhere)).unwrap_or(false),
             from_tier: ZoneLevel::new(tier).ok_or_else(no_tier)?,
             air: self.air.or(today.air),
@@ -379,7 +384,16 @@ impl DungeonsRow {
             let what = format!("biomes.yaml: {biome} dungeons.density is no factor from 0 to 10");
             return Err(DataError(what));
         }
-        if ![row.large, row.five_star].into_iter().all(share) || !row.recipe.is_none_or(share) {
+        if ![
+            row.large,
+            row.five_star,
+            row.own_five_star[0],
+            row.own_five_star[1],
+        ]
+        .into_iter()
+        .all(share)
+            || !row.recipe.is_none_or(share)
+        {
             let what =
                 format!("biomes.yaml: {biome} dungeons.large, five_star or recipe is not a share");
             return Err(DataError(what));
@@ -2745,6 +2759,8 @@ impl Data {
             Prop::FiveStarVault => "gameplay/chest_quest_giantlands_5star",
             Prop::DepthsConsole => "quest_spawn_trigger_fivestar_depths",
             Prop::DepthsSubChest => "gameplay/chest_quest_geode_5star_small",
+            Prop::TopsideConsole => "quest_spawn_trigger_fivestar",
+            Prop::TopsideBossChest => "gameplay/chest_quest_geode_5star_large",
             Prop::RuneVault => "gameplay/chest_quest_rune_vault_01",
             Prop::DarkHeart => &self.props.dark_heart,
             Prop::Prism => &self.props.prism,

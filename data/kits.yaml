@@ -1,7 +1,7 @@
 # What trvd makes of a kit folder (libretrv_world::dungeons): which folders of the dungeon archive
 # it reads, the biome of a land folder and the class of an archive path. Also the kits out of the
 # draw, the events, and how a captured lair finds the kit it was cut from.
-kinds: [lair, shrine, geode/lair, geode/dungeon_threestar]   # the folders of the archive's poi folder trvd reads
+kinds: [lair, shrine, geode/lair, geode/dungeon_threestar, geode/dungeon_fivestar]   # the folders of the archive's poi folder trvd reads
 folders:                             # a land word (an archive path's second part, a world.dungeons kit's parent folder): its biome, or its biomes
   highlands: highlands               # Its kits were in highlands02 zones
   undead: undead                     # Inferred by name: no capture
@@ -68,6 +68,9 @@ kit_biomes:                          # a world.dungeons kit's biome by its exact
 kit_lands:                           # an archive kit's biomes by its exact name, before `folders`
   geode/lair/crystal_harmonizer: [geode_vug_cerise_sandsea]   # 27 of 27
   geode/lair/sphere_tower: [geode_vug_cerise_sandsea, geode_vug_weathered_wastelands]   # 60 of 60
+  geode/dungeon_fivestar/hangcave: [geode_vug_cerise_sandsea, geode_vug_weathered_wastelands]   # 20 of 20
+  geode/dungeon_fivestar/shatteredobservatory: [geode_vug_hollow_dunes]   # 8 of 8
+  geode/dungeon_fivestar/walledkeep: [geode_vug_hollow_dunes]   # 12 of 12
 lair_words: []                      # a captured lair's first word that names no biome of trvd's, with the biome it is in; none today
 classes:                             # an archive path: its class
   - {path: "shrine/*/recipe*", class: recipe}     # Map type 3 records are these
@@ -78,6 +81,7 @@ classes:                             # an archive path: its class
   - {path: "lair/*", class: lair}                 # Type 2
   - {path: "geode/lair/*", class: lair}
   - {path: "geode/dungeon_threestar/*", class: large}   # Type 1
+  - {path: "geode/dungeon_fivestar/*", class: large}    # Type 7 (libretrv_world::depths_run)
 left_out:                            # never drawn, placeable by name; why: owner or test
   shrine/unity: owner                # a lair holding an install blueprint whole is not cut (shrine_unity_three)
   lair/shadow/shadowrocket: owner    # None was in the Everdark's shadow_01 (c1101b), where its folder would draw it

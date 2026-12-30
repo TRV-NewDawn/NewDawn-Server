@@ -219,7 +219,8 @@ biomes:
       lairs: [6, 24, 21, 24, 24, 20, 3, 1]   # 123 whole hexes at Uber 8 to 11
       recipe: 0
       large: 1.0                     # every hex of two odd coordinates seen whole
-      five_star: 0.67                # 429 of 642 at Uber 12
+      five_star: 0.41                # the depths': 1,422 of 1,647 larges are five-stars at Uber 12, 176 of 371 consoles there the depths'
+      own_five_star: [0.63, 0.77]    # the Topside's own: 231 of 367 at Uber 8 to 11; the rest of Uber 12's
       density: 1
       skulls: {lair: 0, lesser: 0}
       outposts:

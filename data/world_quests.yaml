@@ -169,8 +169,7 @@ blocked:
     names: [quest_assault, quest_assault_bats, quest_assault_rams,
             quest_assault_robospiders, quest_assault_robots, quest_assaut_bee_amperiumdrone]
   - waits: "a five-star run: no capture holds one, and its waves are the server's"
-    names: [quest_assault_crabwarrior_5star, quest_assault_foxspirit_shadowfish_5star, quest_swarm_crabwarrior_5star,
-            quest_gl_5star_sub_assault_irradiant, quest_gl_5star_sub_swarm_foxspirit_irradiant]
+    names: [quest_gl_5star_sub_assault_irradiant, quest_gl_5star_sub_swarm_foxspirit_irradiant]
   - waits: "the Depths, which trvd does not serve"
     names: [quest_maxuber_fivestar_colosseum, quest_maxuber_fivestar_kraken, delve_boss_biped_tail_depths_air,
             delve_boss_clam_depths_fire, delve_boss_crab_depths_water, delve_boss_golem_depths_water,

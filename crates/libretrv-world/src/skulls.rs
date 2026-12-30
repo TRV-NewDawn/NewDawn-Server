@@ -77,6 +77,8 @@ pub enum FiveStarRole {
     Activator,
     /// The depths' console ([`crate::depths_run`]).
     DepthsActivator,
+    /// The Topside's own.
+    TopsideActivator,
     /// A Cursed Skulls totem spawned for an active round (side room or center boss room).
     Round,
 }
@@ -84,10 +86,15 @@ pub enum FiveStarRole {
 impl FiveStarRole {
     /// The role of the console of `dungeon`.
     pub(crate) fn activator(dungeon: &PlacedDungeon) -> Self {
-        if dungeon.depths() {
-            Self::DepthsActivator
+        dungeon.site().map_or(Self::Activator, Self::of_site)
+    }
+
+    /// The role of the console of `site`.
+    fn of_site(site: &crate::depths_run::Site) -> Self {
+        if site.topside {
+            Self::TopsideActivator
         } else {
-            Self::Activator
+            Self::DepthsActivator
         }
     }
 
@@ -148,8 +155,8 @@ pub(crate) struct FiveStarRun {
     pub(crate) boss_prefab: String,
     /// Fixed 5 active side rooms (`Spot::Quest` tag 3) and their fixed objective types.
     pub(crate) rooms: Vec<([i32; 3], FiveStarRoomKind)>,
-    /// Whether it is the depths' ([`crate::depths_run`]): one round, no waves.
-    pub(crate) depths: bool,
+    /// The depths' or the Topside's it is ([`crate::depths_run`]): one round, no waves.
+    pub(crate) site: Option<&'static crate::depths_run::Site>,
     pub(crate) phase: FiveStarPhase,
     pub(crate) round: u32,
     pub(crate) phase_started: Option<Instant>,
@@ -169,11 +176,8 @@ pub(crate) struct FiveStarRun {
 impl FiveStarRun {
     /// How long a round may take.
     pub(crate) fn limit(&self) -> Duration {
-        if self.depths {
-            crate::depths_run::DURATION
-        } else {
-            FIVE_STAR_ROUND_DURATION
-        }
+        let site = self.site.map(crate::depths_run::Site::limit);
+        site.unwrap_or(FIVE_STAR_ROUND_DURATION)
     }
 }
 
@@ -587,7 +591,12 @@ impl Instance {
         let prop_kind = match totem.skulls.five_star {
             Some(FiveStarRole::Activator) => Prop::MasterConsole,
             Some(FiveStarRole::DepthsActivator) => Prop::DepthsConsole,
-            Some(FiveStarRole::Round) if totem.skulls.swarm.is_some() => Prop::GiantlandsSkulls,
+            Some(FiveStarRole::TopsideActivator) => Prop::TopsideConsole,
+            Some(FiveStarRole::Round)
+                if (totem.skulls.swarm.as_ref()).is_some_and(|swarm| swarm.in_giantlands()) =>
+            {
+                Prop::GiantlandsSkulls
+            }
             _ => Prop::Skulls,
         };
         let entry = RunProp {
@@ -786,9 +795,9 @@ impl Instance {
     ) -> Vec<Outgoing> {
         let reach = self.content().data.tuning().dungeons.skull_reach;
         let limit = self.five_star_limit(origin);
-        let depths = (self.runs.runs.get(&origin))
+        let site = (self.runs.runs.get(&origin))
             .and_then(|run| run.five_star.as_ref())
-            .is_some_and(|fs| fs.depths);
+            .and_then(|fs| fs.site);
         let Some((master_id, bounds, biome, level, master_spot, boss_room, boss_prefab, rooms)) =
             self.runs
                 .runs
@@ -824,7 +833,7 @@ impl Instance {
         let mut events = Vec::new();
 
         let mut assaults = Vec::new();
-        if (is_prime(round) || rooms.is_empty()) && !depths {
+        if (is_prime(round) || rooms.is_empty()) && site.is_none() {
             // Prime wave: Boss Room only — immediate boss spawn with boss bar, no Cursed Skull.
             let quest = self.sim.ids.next();
             if let Some((entity, mob_events)) =
@@ -845,9 +854,9 @@ impl Instance {
                     FiveStarRoomKind::MiniBoss => {
                         Some(self.spawn_five_star_mini((level, round), at, now))
                     }
-                    FiveStarRoomKind::Depths(prefab, role) => {
-                        Some(self.spawn_depths_boss((prefab, role), level, at, now))
-                    }
+                    FiveStarRoomKind::Depths(prefab, role) => site.map(|site| {
+                        self.spawn_depths_boss((site, origin), (prefab, role), level, at, now)
+                    }),
                     FiveStarRoomKind::Swarm | FiveStarRoomKind::Assault(_) => None,
                 };
                 if let Some(alone) = alone {
@@ -860,12 +869,16 @@ impl Instance {
                             at,
                             boss: false,
                         });
-                        round_quests.push((quest, 4));
+                        let boss = matches!(kind, FiveStarRoomKind::Depths(_, MobRole::DepthsBoss));
+                        round_quests.push((quest, if boss { 5 } else { 4 }));
                     }
                     continue;
                 }
-                let skulls = match kind {
-                    FiveStarRoomKind::Assault(index) => self.depths_assault(at, index, reach),
+                let skulls = match (kind, site) {
+                    (FiveStarRoomKind::Assault(index), Some(site)) => {
+                        self.depths_assault(site, at, index, reach)
+                    }
+                    (_, Some(site)) => self.topside_swarm(site, at, reach),
                     _ => Self::five_star_room_swarm(reach),
                 };
                 let assault = skulls.swarm.is_none();
@@ -944,7 +957,7 @@ impl Instance {
         now: Instant,
     ) -> Vec<Outgoing> {
         if (self.runs.runs.get(&origin))
-            .is_some_and(|run| run.five_star.as_ref().is_some_and(|fs| fs.depths))
+            .is_some_and(|run| run.five_star.as_ref().is_some_and(|fs| fs.site.is_some()))
         {
             return self.finish_depths(origin, present, now);
         }
@@ -1054,15 +1067,14 @@ impl Instance {
 
     /// The small chest of a five-star side room cleared at `at`.
     fn five_star_sub_chest(&mut self, origin: [i32; 3], at: [i32; 3]) -> Vec<Outgoing> {
-        let depths = (self.runs.runs.get(&origin))
-            .is_some_and(|run| run.five_star.as_ref().is_some_and(|fs| fs.depths));
+        let run = (self.runs.runs.get(&origin)).and_then(|run| run.five_star.as_ref());
+        let own = run.and_then(|fs| {
+            let (_, kind) = fs.rooms.iter().find(|(room, _)| *room == at)?;
+            Some(fs.site?.chest(*kind))
+        });
         let chest = self.sim.ids.next();
         let entry = RunProp {
-            prop: if depths {
-                Prop::DepthsSubChest
-            } else {
-                Prop::FiveStarSubChest
-            },
+            prop: own.unwrap_or(Prop::FiveStarSubChest),
             run: crate::dungeon_runs::RunKey::Dungeon(origin),
             partner: None,
         };
@@ -1172,7 +1184,9 @@ impl Instance {
         else {
             return Vec::new();
         };
-        let again = fs.depths.then_some((fs.master_spot, fs.level));
+        let again = fs
+            .site
+            .map(|site| (FiveStarRole::of_site(site), fs.master_spot, fs.level));
         let (master_id, bounds, master_at, boss_at, round, started) = (
             fs.master_id,
             fs.bounds,
@@ -1232,8 +1246,8 @@ impl Instance {
             remove: true,
         };
         events.extend(self.to_all(&clear_hud));
-        if let Some((spot, level)) = again {
-            let shown = self.raise_console(origin, FiveStarRole::DepthsActivator, spot, level);
+        if let Some((role, spot, level)) = again {
+            let shown = self.raise_console(origin, role, spot, level);
             events.extend(shown.iter().flat_map(|event| self.to_all(event)));
             return events;
         }

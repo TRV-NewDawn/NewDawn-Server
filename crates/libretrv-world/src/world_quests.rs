@@ -125,6 +125,11 @@ impl Swarm {
     pub fn prefab(&self) -> String {
         format!("npc/{}", self.mob)
     }
+
+    /// Whether it is a Sundered Uplands five-star's.
+    pub(crate) fn in_giantlands(&self) -> bool {
+        self.mob.starts_with("giantlands/")
+    }
 }
 
 /// An event's quests: its kill quests and its assaults.

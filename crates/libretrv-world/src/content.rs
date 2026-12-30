@@ -1104,6 +1104,8 @@ fn world_prefabs(
         Prop::FiveStarVault,
         Prop::DepthsConsole,
         Prop::DepthsSubChest,
+        Prop::TopsideConsole,
+        Prop::TopsideBossChest,
         Prop::RuneVault,
     ];
     let floors = crate::tower::TowerData::builtin().floors.iter();
