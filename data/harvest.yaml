@@ -208,22 +208,21 @@ layers:
     rates: {flood_isletreasure: 1.6}
     spacing: 6
     plants: [[harvesting/buoy_shell, 81], [harvesting/buoy_glim, 56], [harvesting/buoy_flux, 39]]
-  # Uber 12's (Long Shade, 15): the official zones list a harvest layer a biome, `levelbanded`; no capture holds
-  # one. Each lays its biome's plant, whose material the texts name ("Found in the Candoria biome in Long Shade
-  # difficulty (15) worlds"). The plant of each was told by its model, which looks like its item's. The rate is a
-  # guess.
-  harvesting_uber12_highlands_levelbanded: {place: top, rate: 6, plants: [[plant/harvesting_maxuber_plant_10, 1]]}   # Surface Dried Seaweed
-  harvesting_uber12_undead_levelbanded: {place: top, rate: 6, plants: [[plant/harvesting_maxuber_plant_06, 1]]}   # Cursed Coral
-  harvesting_uber12_fae_levelbanded: {place: top, rate: 6, plants: [[plant/harvesting_maxuber_plant_08, 1]]}   # Depths Mana
-  harvesting_uber12_frontier_levelbanded: {place: top, rate: 6, plants: [[plant/harvesting_maxuber_plant_14, 1]]}   # Petrified Coral
-  harvesting_uber12_tundra_levelbanded: {place: top, rate: 6, plants: [[plant/harvesting_maxuber_plant_11, 1]]}   # Iced Lichen
-  harvesting_uber12_candy_levelbanded: {place: top, rate: 6, plants: [[plant/harvesting_maxuber_plant_01, 1]]}   # Chocolate Algae
-  harvesting_uber12_dragon_levelbanded: {place: top, rate: 6, plants: [[plant/harvesting_maxuber_plant_13, 1]]}   # Pyric Core
-  harvesting_uber12_dino_levelbanded: {place: top, rate: 6, plants: [[plant/harvesting_maxuber_plant_09, 1]]}   # Depths Mold
-  harvesting_uber12_isletreasure_levelbanded: {place: top, rate: 6, plants: [[plant/harvesting_maxuber_plant_15, 1]]}   # Pyrite Seashell
-  harvesting_uber12_spires_levelbanded: {place: top, rate: 6, plants: [[plant/harvesting_maxuber_plant_02, 1]]}   # Cinnabark
-  harvesting_uber12_neon_levelbanded: {place: top, rate: 6, plants: [[plant/harvesting_maxuber_plant_07, 1]]}   # Depths Coolant
-  harvesting_uber12_giantlands_levelbanded: {place: top, rate: 6, plants: [[plant/harvesting_maxuber_plant_12, 1]]}   # Irradiated Rune Fragment
+  # Uber 12's (Long Shade, 15), a layer a biome. Each lays its biome's plant, whose material the texts name ("Found
+  # in the Candoria biome in Long Shade difficulty (15) worlds"). Seen: the plants, and the rates of ten biomes on
+  # some 27 million land columns; the undead's and the giantlands' are guesses, the middle of those.
+  harvesting_uber12_highlands_levelbanded: {place: top, rate: 15.9, plants: [[plant/harvesting_maxuber_plant_10, 1]]}   # Surface Dried Seaweed
+  harvesting_uber12_undead_levelbanded: {place: top, rate: 15, plants: [[plant/harvesting_maxuber_plant_06, 1]]}   # Cursed Coral
+  harvesting_uber12_fae_levelbanded: {place: top, rate: 16.2, rates: {faewilds02: 11.8}, plants: [[plant/harvesting_maxuber_plant_08, 1]]}   # Depths Mana
+  harvesting_uber12_frontier_levelbanded: {place: top, rate: 18.0, plants: [[plant/harvesting_maxuber_plant_14, 1]]}   # Petrified Coral
+  harvesting_uber12_tundra_levelbanded: {place: top, rate: 12.9, plants: [[plant/harvesting_maxuber_plant_11, 1]]}   # Iced Lichen
+  harvesting_uber12_candy_levelbanded: {place: top, rate: 26.7, plants: [[plant/harvesting_maxuber_plant_01, 1]]}   # Chocolate Algae
+  harvesting_uber12_dragon_levelbanded: {place: top, rate: 15.4, plants: [[plant/harvesting_maxuber_plant_13, 1]]}   # Pyric Core
+  harvesting_uber12_dino_levelbanded: {place: top, rate: 17.3, plants: [[plant/harvesting_maxuber_plant_09, 1]]}   # Depths Mold
+  harvesting_uber12_isletreasure_levelbanded: {place: top, rate: 9.7, plants: [[plant/harvesting_maxuber_plant_15, 1]]}   # Pyrite Seashell
+  harvesting_uber12_spires_levelbanded: {place: top, rate: 14.5, plants: [[plant/harvesting_maxuber_plant_02, 1]]}   # Cinnabark
+  harvesting_uber12_neon_levelbanded: {place: top, rate: 25.2, plants: [[plant/harvesting_maxuber_plant_07, 1]]}   # Depths Coolant
+  harvesting_uber12_giantlands_levelbanded: {place: top, rate: 15, plants: [[plant/harvesting_maxuber_plant_12, 1]]}   # Irradiated Rune Fragment
   # The Geode surface's: moon bulbs in every land, 648 in 42,382 map columns, and Uber 12's coral, one a land.
   geode_vug_harvesting: {place: top, rate: 0.5, plants: [[plant/bulb_moon, 1]]}
   harvesting_uber12_cerise_sandsea_levelbanded: {place: top, rate: 24.5, plants: [[plant/harvesting_maxuber_plant_04, 1]]}
