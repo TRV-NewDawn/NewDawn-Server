@@ -736,7 +736,9 @@ async fn handle(
                 .shared
                 .feature_on(libretrv_admin::Feature::CustomEmotes);
             if on && protocol::custom_emotes_request(&message) {
-                conn.send(&protocol::custom_emotes_told()).await?;
+                for emote in protocol::custom_emotes_told() {
+                    conn.send(&emote).await?;
+                }
                 if !std::mem::replace(&mut entry.asks_custom_emotes, true) && entry.joined {
                     ask_custom_emotes(player);
                 }

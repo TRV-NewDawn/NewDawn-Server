@@ -862,8 +862,9 @@ async fn custom_dance_shows_to_who_can_play_it() {
         fields: vec![libretrv_codec::RawField::int(0, 1)],
     };
     b.world.send(&ask).await;
-    let told = b.world.expect(protocol::CUSTOM_EMOTES).await;
-    assert_eq!(told, protocol::custom_emotes_told());
+    for told in protocol::custom_emotes_told() {
+        assert_eq!(b.world.expect(protocol::CUSTOM_EMOTES).await, told);
+    }
     // The world host takes the asking in on a post of its own.
     tokio::time::sleep(Duration::from_millis(200)).await;
     a.world.send(&emote(1003)).await;
