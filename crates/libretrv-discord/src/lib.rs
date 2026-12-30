@@ -17,6 +17,8 @@ mod http;
 pub mod links;
 pub mod moderation;
 mod picture;
+pub mod posts;
+pub mod publish;
 pub mod state;
 pub mod text;
 pub mod tickets;

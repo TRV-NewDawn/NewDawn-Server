@@ -72,6 +72,33 @@ pub struct Config {
     pub moderation: Option<ModerationConfig>,
     /// Private threads with the staff; absent, there are none.
     pub tickets: Option<TicketsConfig>,
+    /// Forum posts that are closed for their tag; absent, none.
+    pub posts: Option<PostsConfig>,
+    /// Announcement channels whose messages are published; absent, none.
+    pub publish: Option<PublishConfig>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PublishConfig {
+    pub channels: Vec<Snowflake>,
+    /// How often the bot looks.
+    #[serde(default = "half_a_minute")]
+    pub every_seconds: u64,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PostsConfig {
+    /// The ids of the tags that close a post.
+    pub close: Vec<Snowflake>,
+    /// How often the bot looks.
+    #[serde(default = "half_a_minute")]
+    pub every_seconds: u64,
+}
+
+fn half_a_minute() -> u64 {
+    30
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -520,6 +547,22 @@ impl Config {
             }
             if !(1..=20).contains(&tickets.each) {
                 return wrong("tickets.each is a number from 1 to 20".to_owned());
+            }
+        }
+        if let Some(posts) = &self.posts {
+            if posts.close.is_empty() {
+                return wrong("posts.close names no tag".to_owned());
+            }
+            if !(10..=3600).contains(&posts.every_seconds) {
+                return wrong("posts.every_seconds is a number from 10 to 3600".to_owned());
+            }
+        }
+        if let Some(publish) = &self.publish {
+            if publish.channels.is_empty() {
+                return wrong("publish.channels names no channel".to_owned());
+            }
+            if !(10..=3600).contains(&publish.every_seconds) {
+                return wrong("publish.every_seconds is a number from 10 to 3600".to_owned());
             }
         }
         // A sign-in that is not renewed for 30 days ends.
