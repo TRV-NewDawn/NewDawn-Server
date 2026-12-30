@@ -581,7 +581,8 @@ impl Instance {
     }
 
     /// The run of the five-star dungeon woken at `origin`, of zone level `level`: told of where it
-    /// is new, its console up while it may be used.
+    /// is new, its console up while it may be used. One whose run was over before its world stopped
+    /// has none any more.
     pub(crate) fn stand_five_star(
         &mut self,
         origin: [i32; 3],
@@ -590,6 +591,9 @@ impl Instance {
     ) -> Vec<Outgoing> {
         let mut events = Vec::new();
         if !self.runs.five_stars.contains_key(&origin) {
+            if self.runs.cleared.contains(&origin) {
+                return events;
+            }
             let Some(dungeon) = self
                 .runs
                 .runs

@@ -759,6 +759,38 @@ fn lure_left_and_come_back() {
     assert!(!p.uses(p.console_at()));
 }
 
+/// A run won stays won when its world stops for want of players and is loaded again: no lure offers it
+/// anew, and its locked chest stands.
+#[test]
+fn lure_stays_won_after_a_stop() {
+    let mut p = lure();
+    assert!(p.uses(p.console_at()));
+    for quest in p.asked() {
+        p.does(&quest);
+    }
+    assert!(p.run().won);
+    for session in [1, 2, 3] {
+        let (t, session) = (&mut p.t, SessionId(session));
+        t.registry.leave(&mut t.store, session).unwrap();
+    }
+    let give_up = p.now + Duration::from_secs(900);
+    while p.t.registry.rest(p.now) == libretrv_world::Rest::Busy && p.now < give_up {
+        p.now += Duration::from_secs(1);
+        p.t.registry.tick(p.now);
+    }
+    let (t, world, now) = (&mut p.t, p.world, p.now);
+    assert!(t.registry.stop_idle(&mut t.store, world, now), "it stops");
+    t.registry.load(&mut t.store, world).unwrap();
+    let seed = PlayerSeed::new(p.alice);
+    (t.registry.join(&mut t.store, world, SessionId(1), seed)).unwrap();
+    p.put(1, stand(p.console_at()));
+    p.pass(1);
+    p.told = to(&p.t.registry.show_mobs(SessionId(1), p.now).unwrap(), 1);
+    let stands = [Part::Vault, Part::Console].map(|part| p.standing(part));
+    assert_eq!((stands, p.cleared()), ([1, 0], true));
+    assert!(!p.uses(p.console_at()));
+}
+
 /// Uber 12's sites by the recordings: 62 of 89 large ones of the Uplands and 337 of 623 of the other
 /// lands, and none a level below.
 #[test]
