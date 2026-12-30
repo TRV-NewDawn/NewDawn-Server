@@ -191,7 +191,7 @@ fn use_of(ability: &Prefab) -> Option<(f64, f32)> {
 
 /// Whether the engine runs the effect at `path` whole.
 fn ready(path: &str, prefabs: &Prefabs) -> bool {
-    Readiness::of_chain(path, prefabs).chain_ready()
+    Readiness::of_mob_chain(path, prefabs).chain_ready()
 }
 
 /// The swap of the teleport at `path`, if it is one.

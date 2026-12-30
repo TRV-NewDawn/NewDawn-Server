@@ -198,7 +198,7 @@ blocked:
             quest_gl_5star_sub_assault_irradiant]
   - waits: "the Depths, which trvd does not serve"
     names: [quest_maxuber_fivestar_colosseum, quest_maxuber_fivestar_kraken, delve_boss_biped_tail_depths_air,
-            delve_boss_clam_depths_fire, delve_boss_crab_depths_water, delve_boss_golem_depths_water,
+            delve_boss_clam_depths_fire, delve_boss_golem_depths_water,
             delve_boss_jellyfish_depths_fire, delve_boss_manta_depths_air]
   - waits: "the Unity Shrine's crowd quest (0xC4): 13 spawns seen, none fought"
     names: [quest_crowd3]
