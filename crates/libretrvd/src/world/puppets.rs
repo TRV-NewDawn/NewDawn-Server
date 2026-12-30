@@ -2145,16 +2145,17 @@ impl Puppet {
                 "nobody heard it: the real players are not shown a hidden puppet".to_owned()
             });
         }
+        let speaker = listeners.shown();
         let mut heard = 0;
-        for account in listeners.accounts {
-            let Some(listener) = self.shared.registry.in_world(account) else {
+        for account in &listeners.accounts {
+            let Some(listener) = self.shared.registry.in_world(*account) else {
                 continue;
             };
             let name = protocol::world_channel_name(
                 class,
                 protocol::wire_world_id(listener.assignment().world.0),
             );
-            let line = protocol::player_line(listener.id, &listeners.name, text, &name);
+            let line = protocol::player_line(listener.id, speaker, text, &name);
             if listener.post_line(line) {
                 heard += 1;
             }

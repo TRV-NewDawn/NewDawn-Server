@@ -223,6 +223,8 @@ fn admin_title_survives_relog() {
         (vec![9], Some(Val::Int(9)))
     );
     assert!(f.host.prefer_name_colour(&mut f.store, session, 3).is_err());
+    // Her chat lines carry the colour too.
+    assert_eq!(f.host.listeners(session).unwrap().colour, Some(9));
 
     // A newcomer is shown the prefix in Alice's arrival.
     let (_, direct) = f.join(3, carol, 43);

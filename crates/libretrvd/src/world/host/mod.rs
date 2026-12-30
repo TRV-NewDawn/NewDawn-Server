@@ -995,8 +995,17 @@ pub(crate) struct Listeners {
     /// The name the others know the speaker by: the name of its entity, which their clients use to
     /// look up the sender of a chat line (`crate::protocol::player_line`).
     pub(crate) name: String,
+    /// The colour of that name in chat, `None` without one.
+    pub(crate) colour: Option<u32>,
     /// The accounts of the game clients that hear the speaker, in no order.
     pub(crate) accounts: Vec<AccountId>,
+}
+
+impl Listeners {
+    /// The speaker as `crate::protocol::player_line` takes it.
+    pub(crate) fn shown(&self) -> (&str, Option<u32>) {
+        (&self.name, self.colour)
+    }
 }
 
 /// A player's attack as the game connection reports it ([`libretrv_world::Strike`]).
@@ -5215,7 +5224,12 @@ impl WorldHost {
             .filter(|member| member.seat == Seat::Client)
             .map(|member| member.account)
             .collect();
-        Some(Listeners { name, accounts })
+        let (_, (_, colour)) = self.shown_titles(session);
+        Some(Listeners {
+            name,
+            colour: u32::try_from(colour).ok(),
+            accounts,
+        })
     }
 
     /// The entity of the player of `session`'s world, itself left out, that is shown under `name`
