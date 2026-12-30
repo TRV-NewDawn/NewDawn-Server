@@ -575,14 +575,18 @@ impl WorldHost {
                 .registry
                 .take_objects(store, hub, |path| minigames.is_portal(path));
             if let Some(portal) = &wanted {
-                let spec = ObjectSpec {
-                    path: portal.clone(),
-                    cell: self.on_ground(hub, minigames.data.portal_at),
-                    rotation: 0,
-                    tilt: 0,
-                };
-                events.extend(self.registry.stand_object(store, hub, &spec));
-                info!(world = %hub, portal, "the hub stands its coin game's portal");
+                if let Some(cell) = self.portal_cell(hub, minigames.data.portal_at, &[]) {
+                    let spec = ObjectSpec {
+                        path: portal.clone(),
+                        cell,
+                        rotation: 0,
+                        tilt: 0,
+                    };
+                    events.extend(self.registry.stand_object(store, hub, &spec));
+                    info!(world = %hub, portal, ?cell, "the hub stands its coin game's portal");
+                } else {
+                    warn!(world = %hub, portal, "no room in the hub for a coin game's portal");
+                }
             }
             self.route(events, None);
             self.minigame_portals.insert(hub, wanted);
@@ -606,6 +610,50 @@ impl WorldHost {
             .filter(|&y| solid(y - 1))
             .unwrap_or(y);
         BlockPos::new(x, y, z)
+    }
+
+    /// The free place nearest to `at` for a hub portal: level ground with room above it, no object
+    /// within two blocks nor one of the cells `apart` within four.
+    pub(super) fn portal_cell(
+        &self,
+        hub: WorldId,
+        at: [i32; 3],
+        apart: &[[i32; 3]],
+    ) -> Option<BlockPos> {
+        const FAR: i32 = 16;
+        let instance = self.registry.instance(hub)?;
+        let solid = |x, y, z| {
+            let cell = instance.cell_at(BlockPos::new(x, y, z), false);
+            cell.is_some_and(|cell| cell.is_solid())
+        };
+        let near = |a: i32, b: i32, most: i32| (a - b).abs() <= most;
+        let free = |cell: BlockPos| {
+            let level = (-1..=1).all(|x| {
+                (-1..=1).all(|z| {
+                    solid(cell.x + x, cell.y - 1, cell.z + z)
+                        && (0..4).all(|y| !solid(cell.x + x, cell.y + y, cell.z + z))
+                })
+            });
+            level
+                && !instance.objects().any(|object| {
+                    near(object.cell.x, cell.x, 2)
+                        && near(object.cell.y, cell.y, 4)
+                        && near(object.cell.z, cell.z, 2)
+                })
+                && !(apart.iter()).any(|&[x, _, z]| near(x, cell.x, 4) && near(z, cell.z, 4))
+        };
+        let mut ways: Vec<[i32; 2]> = (-FAR..=FAR)
+            .flat_map(|x| (-FAR..=FAR).map(move |z| [x, z]))
+            .collect();
+        ways.sort_by_key(|[x, z]| x * x + z * z);
+        // `at` itself as it is when nothing stands there; elsewhere only a good place.
+        let own = self.on_ground(hub, at);
+        if instance.object_at(own).is_none() {
+            return Some(own);
+        }
+        ways.into_iter()
+            .map(|[x, z]| self.on_ground(hub, [at[0] + x, at[1], at[2] + z]))
+            .find(|&cell| free(cell))
     }
 
     /// Whether a coin game here has started its lobby's clock and has beats left.

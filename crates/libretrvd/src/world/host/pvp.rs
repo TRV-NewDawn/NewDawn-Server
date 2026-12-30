@@ -891,14 +891,19 @@ impl WorldHost {
             }
             let mut events = self.registry.take_objects(store, hub, is_portal);
             if let Some(portal) = &wanted {
-                let spec = ObjectSpec {
-                    path: portal.clone(),
-                    cell: self.on_ground(hub, data.portal_at),
-                    rotation: 0,
-                    tilt: 0,
-                };
-                events.extend(self.registry.stand_object(store, hub, &spec));
-                info!(world = %hub, portal, "the hub stands a PvP match's portal");
+                let apart = [minigames.data.portal_at];
+                if let Some(cell) = self.portal_cell(hub, data.portal_at, &apart) {
+                    let spec = ObjectSpec {
+                        path: portal.clone(),
+                        cell,
+                        rotation: 0,
+                        tilt: 0,
+                    };
+                    events.extend(self.registry.stand_object(store, hub, &spec));
+                    info!(world = %hub, portal, ?cell, "the hub stands a PvP match's portal");
+                } else {
+                    warn!(world = %hub, portal, "no room in the hub for a PvP match's portal");
+                }
             }
             self.route(events, None);
             self.pvp_portals.insert(hub, wanted.clone());
