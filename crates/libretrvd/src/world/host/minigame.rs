@@ -526,8 +526,8 @@ impl WorldHost {
     }
 
     /// Whether the placed object shown as `subject` in `session`'s player's world is the hub's
-    /// coin game portal, its run on and the player of TRV mastery
-    /// [`crate::world::content::Schedule::min_mastery`] (its 0x1DE asks for `MetaLevel` 10).
+    /// coin game portal. It asks for the TRV mastery
+    /// [`crate::world::content::Schedule::min_mastery`] (`MetaLevel` 10 in its 0x1DE).
     pub(super) fn minigame_portal_use(&self, session: SessionId, subject: i64) -> bool {
         let Some(minigames) = &self.minigames else {
             return false;
@@ -537,18 +537,13 @@ impl WorldHost {
         };
         let world = self.registry.world_of(session);
         let hub = world.and_then(|world| self.registry.instance(world));
-        let portal = hub.is_some_and(|hub| {
+        hub.is_some_and(|hub| {
             hub.kind() == WorldKind::Hub
                 && (hub.objects()).any(|object| {
                     object.entity.map(|entity| entity.0) == Some(subject)
                         && minigames.is_portal(&object.path)
                 })
-        });
-        let mastery = self
-            .members
-            .get(&session)
-            .map_or(0, |member| member.mastery.level);
-        portal && mastery >= self.schedule.min_mastery()
+        })
     }
 
     /// The hubs here: the one logins go to, one a fresh hub took over from while its players stay,

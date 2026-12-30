@@ -132,6 +132,11 @@ impl WorldHost {
         if self.trade_blocked(store, session, TradeBlockRefusal::Post) {
             return false;
         }
+        let least = self.registry.content().trade_post_mastery;
+        if self.lacks_mastery(session, least.unwrap_or(0)) {
+            self.count_refused(&TradeRefusal::LowMastery);
+            return false;
+        }
         match (self.registry).use_post(session, post, mastery, Instant::now()) {
             Ok(events) => {
                 trace!(session = %session, "a trading post used");

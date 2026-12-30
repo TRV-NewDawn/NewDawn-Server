@@ -363,12 +363,13 @@ fn every_hub_stands_its_portals() {
     follow(&mut f);
     let coins = "placeable/portal/minigame_pickup_interactive";
     let match_world = f.hub;
+    let (trips, mut asked) = tokio::sync::mpsc::unbounded_channel();
+    f.host.set_trips(trips);
     for (session, hub) in [(2, retired), (3, overflow)] {
         f.hub = hub;
         let account = f.account(&format!("Player{session}"));
-        f.join(session, account, 40 + session);
+        let (mut told, _) = f.join(session, account, 40 + session);
         let session = SessionId(session);
-        f.host.members.get_mut(&session).unwrap().mastery.level = 10;
         let entity = |path: &str| {
             let hub = f.host.registry().instance(hub).unwrap();
             let object = (hub.objects()).find(|object| object.path.eq_ignore_ascii_case(path));
@@ -378,7 +379,31 @@ fn every_hub_stands_its_portals() {
         entity(&row.givers[0].prefab);
         assert!(f.host.minigame_portal_use(session, entity(coins)));
         let led = f.host.pvp_portal_use(session, entity(&pvp));
-        assert_eq!(led, Some(match_world));
+        assert_eq!(led, Some((match_world, 10)));
+
+        // Below their mastery it is told what they ask, at it goes in.
+        let coins = entity(coins);
+        for subject in [coins, entity(&pvp)] {
+            drain(&mut told);
+            f.host.world_interaction(&mut f.store, session, subject, 7);
+            let told = drain(&mut told);
+            let notice = told
+                .iter()
+                .find_map(|m| wire::WorldLocNotification::from_raw(m).ok());
+            let notice = notice.expect("why it is refused");
+            assert_eq!(notice.key, "$MoreMasteryRequirement");
+            assert_eq!(notice.unknown_4, Some(vec!["10".to_owned()]));
+            assert!(
+                names(&told)
+                    .iter()
+                    .any(|name| name == "CancelInteractionRPC")
+            );
+        }
+        assert!(asked.try_recv().is_err());
+        f.host.members.get_mut(&session).unwrap().mastery.level = 10;
+        f.host.world_interaction(&mut f.store, session, coins, 8);
+        let to = asked.try_recv().unwrap().to;
+        assert_eq!(to, crate::travel::Destination::Minigame);
     }
 
     *f.host.challenge_override.lock().unwrap() = Override::Stopped { until_ms: i64::MAX };

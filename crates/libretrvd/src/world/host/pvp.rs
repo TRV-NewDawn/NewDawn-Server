@@ -831,10 +831,13 @@ impl WorldHost {
         }
     }
 
-    /// The match the placed object shown as `subject` in `session`'s player's hub leads to: the
-    /// open match's portal, for a player of the data's TRV mastery (the portals' 0x1DE
-    /// asks for `MetaLevel` 10).
-    pub(super) fn pvp_portal_use(&self, session: SessionId, subject: i64) -> Option<WorldId> {
+    /// The match the placed object shown as `subject` in `session`'s player's hub leads to, the
+    /// open match's portal, and the TRV mastery it asks (`MetaLevel` 10 in the portals' 0x1DE).
+    pub(super) fn pvp_portal_use(
+        &self,
+        session: SessionId,
+        subject: i64,
+    ) -> Option<(WorldId, u32)> {
         let data = self.pvp_data()?;
         let subject = u64::try_from(subject).ok()?;
         let world = self.registry.world_of(session)?;
@@ -844,8 +847,7 @@ impl WorldHost {
             object.entity.map(|entity| entity.0) == Some(subject)
                 && object.path.eq_ignore_ascii_case(&open.portal)
         });
-        let mastery = (self.members.get(&session)).map_or(0, |member| member.mastery.level);
-        (portal && mastery >= data.mastery).then_some(open.world)
+        portal.then_some((open.world, data.mastery))
     }
 
     /// The match of `world` at `now`: the lobby's wait, its line and the timer's sync, then each

@@ -1650,6 +1650,10 @@ pub(crate) enum GemRequest {
 /// ([`WorldHost::chest_service`]; seen in the hub entry and with the real client).
 const CHEST_SERVICE: &str = "gmworldinventory";
 
+/// "Requires Trove Mastery Rank {0} or greater": the original client's words for a `MetaLevel` a
+/// player doesn't meet ([`WorldHost::lacks_mastery`]).
+const MORE_MASTERY: &str = "$MoreMasteryRequirement";
+
 /// Returns whether a placed object of prefab `path` is a chest whose window the client opens: the
 /// personal chest (the only prefab in the install with 0xF0), a community chest or a club chest
 /// (`libretrv_world::chests`).
@@ -3203,21 +3207,26 @@ impl WorldHost {
         // The hub's PvP portal: the open match's world (`pvp`), none for a player in a delve
         // queue (`delves::public`).
         let pvp = self.pvp_portal_use(session, subject);
-        if pvp.is_some() && self.delve_queued_refuses_pvp(session) {
+        if let Some((_, mastery)) = pvp
+            && (self.lacks_mastery(session, mastery) || self.delve_queued_refuses_pvp(session))
+        {
             return self.cancel_interaction(session, entity, counter);
         }
-        if let Some(world) = pvp
+        if let Some((world, _)) = pvp
             && self.take_trip(session, crate::travel::Destination::Pvp(world))
         {
             debug!(session = %session, "through the PvP match's portal");
             return;
         }
         // The hub's coin game portal: the game's world (`minigame`).
-        if self.minigame_portal_use(session, subject)
-            && self.take_trip(session, crate::travel::Destination::Minigame)
-        {
-            debug!(session = %session, "through the coin game's portal");
-            return;
+        if self.minigame_portal_use(session, subject) {
+            if self.lacks_mastery(session, self.schedule.min_mastery()) {
+                return self.cancel_interaction(session, entity, counter);
+            }
+            if self.take_trip(session, crate::travel::Destination::Minigame) {
+                debug!(session = %session, "through the coin game's portal");
+                return;
+            }
         }
         // A club portal of the hub: its club's world (`club_hq`).
         if let Some(to) = self.club_hq_portal(session, subject)
@@ -3258,6 +3267,20 @@ impl WorldHost {
             }
         }
         self.cancel_interaction(session, entity, counter);
+    }
+
+    /// Whether `session`'s player is below the TRV mastery `least` that the thing it uses asks
+    /// (the `MetaLevel` of its 0x1DE); it is told so in the words its sign has for it in the
+    /// original client, which lets nobody below it begin a use (`FUN_1407351d0`).
+    fn lacks_mastery(&mut self, session: SessionId, least: u32) -> bool {
+        let level = (self.members.get(&session)).map_or(0, |member| member.mastery.level);
+        if level < least {
+            debug!(session = %session, least, "a use below its TRV mastery refused");
+            let least = [least.to_string()];
+            let notice = protocol::delves::gateway::notice(MORE_MASTERY, &least, false);
+            self.deliver_frame(session, vec![notice], Delivery::Reliable);
+        }
+        level < least
     }
 
     /// `CancelInteractionRPC (counter)` of `session`'s player `entity`, to it and the others.

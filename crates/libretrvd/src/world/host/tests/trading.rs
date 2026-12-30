@@ -272,7 +272,8 @@ fn post_trade_matches_client() {
 }
 
 /// A trading post the hub entry spawns as a whole entity (form B, the October hub's, seen),
-/// its prefab in its own 0x0 f0 with the capture's `!`, is a post: its use lists the player.
+/// its prefab in its own 0x0 f0 with the capture's `!`, is a post: its use lists the player, one
+/// below the post's mastery is told what it asks.
 #[test]
 fn entry_post_lists_user() {
     use libretrv_entity::{Body, EntityBuilder, Val};
@@ -290,11 +291,25 @@ fn entry_post_lists_user() {
         ..wire::WorldSpawnEntity::default()
     };
     let entry = HubEntry::synthetic(None).unwrap().with_spawn(post);
-    let mut f = Fixture::with_hub_entry(Arc::new(entry), None, FIRST_ID);
+    let mut content = Arc::unwrap_or_clone(tables::placeholder());
+    content.trade_post_mastery = Some(20);
+    let content = Arc::new(content);
+    let mut f = Fixture::start_with_content(None, Arc::new(entry), None, FIRST_ID, content);
     let alice = f.account("Alice");
     let (mut to_alice, _) = f.join(1, alice, 41);
     drain(&mut to_alice);
     let subject = i64::try_from(POST).unwrap();
+    f.host
+        .world_interaction(&mut f.store, SessionId(1), subject, 6);
+    assert!(f.host.trades_report(Instant::now()).is_empty());
+    let told = drain(&mut to_alice);
+    let notice = (told.iter()).find_map(|m| wire::WorldLocNotification::from_raw(m).ok());
+    let notice = notice.expect("why it is refused");
+    assert_eq!(notice.key, "$MoreMasteryRequirement");
+    assert_eq!(notice.unknown_4, Some(vec!["20".to_owned()]));
+
+    let member = f.host.members.get_mut(&SessionId(1)).unwrap();
+    member.mastery.level = 20;
     f.host
         .world_interaction(&mut f.store, SessionId(1), subject, 7);
     let report = f.host.trades_report(Instant::now());
