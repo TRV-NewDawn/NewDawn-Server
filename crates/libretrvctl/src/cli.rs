@@ -1198,8 +1198,11 @@ pub enum ClaimsCommand {
         /// Each stack, PREFAB or PREFAB:COUNT.
         #[arg(required_unless_present = "set", value_name = "PREFAB[:COUNT]")]
         items: Vec<String>,
-        /// A full set of the highest gear and gems for this damage in place of stacks, made for the
-        /// class each player claims it with.
+        /// Give it to this account alone: its local id, or else its display name.
+        #[arg(long, value_name = "ACCOUNT", value_parser = quiet::<AccountRef>())]
+        only: Option<AccountRef>,
+        /// A full set of the highest gear and gems for this damage in place of stacks, made for each
+        /// player's highest class of that damage.
         #[arg(long, conflicts_with = "items")]
         set: Option<GearSetArg>,
         /// Its text, the end of an `$AdHocClaim_` text (`GiftFromOperationsTeam` without it).

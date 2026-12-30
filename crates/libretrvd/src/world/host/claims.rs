@@ -761,7 +761,9 @@ impl WorldHost {
         Ok(listed)
     }
 
-    /// The set for `damage` of the class `account` plays, from `seed` ([`maxed::set`]).
+    /// The set for `damage` of `account`'s player, from `seed` ([`maxed::set`]). A tuned one is for
+    /// its highest class of that damage, by level, then Paragon level, then the class it plays;
+    /// without one of that damage, and for a first set, it is for the class it plays.
     pub(super) fn maxed_set(
         &self,
         store: &mut Store,
@@ -769,14 +771,31 @@ impl WorldHost {
         damage: SetDamage,
         seed: u64,
     ) -> Option<Vec<libretrv_world::ItemStack>> {
-        let class = self.registry.stored_class(store, account);
-        let class = class
+        let content = self.registry.content();
+        let plays = self.registry.stored_class(store, account);
+        let plays = plays
             .inspect_err(|error| warn!(%account, %error, "a set's class did not read"))
             .ok()?;
-        let (_, _, weapon) = self.starter_weapon(class)?;
-        let content = self.registry.content();
-        let weapon = content.items.get(&weapon.prefab)?.item_type;
-        maxed::set(content, (self.classes.wire(class)?, weapon), damage, seed)
+        let weapon = |class| {
+            let (_, _, weapon) = self.starter_weapon(class)?;
+            Some(content.items.get(&weapon.prefab)?.item_type)
+        };
+        let progress = (self.session_of_account(account))
+            .filter(|_| damage.tuned())
+            .and_then(|session| self.registry.player_progress(session))
+            .unwrap_or_default();
+        let deals = |class| weapon(class).and_then(libretrv_world::gear::primary);
+        let highest = (progress.iter())
+            .filter(|(class, _)| deals(**class) == Some(damage.stat()))
+            .max_by_key(|(class, had)| (had.level, had.paragon, **class == plays))
+            .map(|(class, _)| *class);
+        let class = highest.unwrap_or(plays);
+        let wearer = maxed::Wearer {
+            class: self.classes.wire(class)?,
+            stem: &content.classes.get(class)?.key,
+            weapon: weapon(class)?,
+        };
+        maxed::set(content, wearer, damage, seed)
     }
 
     /// Keeps `stacks`, which had no room in the bag of `account`'s player as it left, as a claim.

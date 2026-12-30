@@ -95,7 +95,11 @@ pub struct GrantAllParams {
     /// The gift's stacks, 1 to [`GIFT_ITEMS_MAX`]; none with a set.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<Stack>,
-    /// A full set of the highest gear and gems in place of stacks, made for the class that claims it.
+    /// The one account it goes to, in place of all.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub account: Option<crate::AccountRef>,
+    /// A full set of the highest gear and gems in place of stacks, made for the highest class of its
+    /// damage of the player that claims it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub set: Option<GearSet>,
     /// The `$AdHocClaim_` text's end (`GiftFromOperationsTeam` without it).
@@ -161,6 +165,7 @@ pub(crate) fn check_gift(
         (Some(_), true) => Ok(()),
         (None, false) => GrantAllParams {
             items: items.to_vec(),
+            account: None,
             set: None,
             text: None,
             days: None,

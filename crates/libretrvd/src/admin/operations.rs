@@ -289,7 +289,7 @@ impl Backend {
         to_result(&rows)
     }
 
-    /// `claims.grant_all`: one ad-hoc claim of the stacks for every allowed account, expiring
+    /// `claims.grant_all`: one ad-hoc claim of the stacks for every allowed account, or the one named, expiring
     /// after the days, stored in one transaction and audited once. The players in a world see it
     /// at once, the others at their next login until it expires.
     pub(super) async fn grant_all(
@@ -302,9 +302,13 @@ impl Backend {
             .collect();
         let mut adhoc = super::adhoc_gift(items, params.text.as_deref(), "GiftFromOperationsTeam")?;
         adhoc.set = params.set.map(|set| match set {
-            GearSet::Physical => SetDamage::Physical,
-            GearSet::Magic => SetDamage::Magic,
+            GearSet::Physical => SetDamage::TunedPhysical,
+            GearSet::Magic => SetDamage::TunedMagic,
         });
+        let only = match params.account {
+            Some(account) => Some(self.account_id(account).await?),
+            None => None,
+        };
         let days = params.days.unwrap_or(GIFT_DAYS_DEFAULT);
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -325,7 +329,7 @@ impl Backend {
                 let row = host.gift_row(&adhoc, expires)?;
                 let accounts = store.accounts().list()?;
                 let mut gifts: Vec<(AccountId, libretrv_store::ClaimRow)> = (accounts.iter())
-                    .filter(|account| account.allowed)
+                    .filter(|account| account.allowed && only.is_none_or(|only| only == account.id))
                     .map(|account| {
                         let id = crate::protocol::claim_id(row.given_at);
                         (account.id, libretrv_store::ClaimRow { id, ..row.clone() })

@@ -560,6 +560,7 @@ fn task_request(id: Option<u64>, when: TaskWhen, what: TaskArg) -> Result<Reques
                     .iter()
                     .map(|stack| stack_arg(stack))
                     .collect::<Result<_, _>>()?,
+                account: None,
                 set: None,
                 text,
                 days,
@@ -2144,6 +2145,7 @@ fn plan(command: Command) -> Result<Plan, Failure> {
         }
         Command::Claims(ClaimsCommand::GrantAll {
             items,
+            only,
             set,
             text,
             days,
@@ -2161,6 +2163,7 @@ fn plan(command: Command) -> Result<Plan, Failure> {
                     .iter()
                     .map(|stack| stack_arg(stack))
                     .collect::<Result<_, _>>()?,
+                account: only,
                 set: set.map(|set| match set {
                     GearSetArg::Physical => libretrv_admin::operations::GearSet::Physical,
                     GearSetArg::Magic => libretrv_admin::operations::GearSet::Magic,

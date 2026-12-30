@@ -253,7 +253,7 @@ fn maxed_set_claimed_whole() {
     let alice = f.account("Alice");
     let (mut to_alice, _) = f.join(1, alice, 41);
     let start = Instant::now();
-    for (at, damage) in (0..).zip([SetDamage::Magic, SetDamage::Physical]) {
+    for (at, damage) in (0..).zip([SetDamage::TunedMagic, SetDamage::TunedPhysical]) {
         let gift = AdHoc {
             items: Vec::new(),
             text: "$AdHocClaim_Enjoy".to_owned(),
@@ -279,5 +279,5 @@ fn maxed_set_claimed_whole() {
         let slots = (0..150).filter_map(move |at| held.container(kind).unwrap().get(at));
         slots.filter(|slot| matches!(slot.item.data, ItemData::Gear(_) | ItemData::Gem(_)))
     };
-    assert_eq!(made(ContainerKind::Adventure).count(), 30);
+    assert_eq!(made(ContainerKind::Adventure).count(), 32);
 }
