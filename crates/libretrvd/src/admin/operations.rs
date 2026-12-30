@@ -4,11 +4,12 @@
 
 use libretrv_admin::operations::{
     DeleteParams, DeleteResult, EconomyFlow, FLOW_LIMIT_DEFAULT, FlowParams, GIFT_DAYS_DEFAULT,
-    GrantAllParams, GrantedAll, ItemFlowRow, RestoreParams, RestoreResult, SnapshotInfo,
+    GearSet, GrantAllParams, GrantedAll, ItemFlowRow, RestoreParams, RestoreResult, SnapshotInfo,
     TradeHistoryParams, TradeHistoryRow, TradedStack, WalletFlowRow,
 };
 use libretrv_admin::{AccountRef, AdminError, Timestamp, to_result};
 use libretrv_store::{AccountId, Actor, EraseReport, Store, StoreError};
+use libretrv_world::maxed::SetDamage;
 use serde_json::Value;
 use tracing::{info, warn};
 
@@ -299,7 +300,11 @@ impl Backend {
         let items = (params.items.iter())
             .map(|stack| (stack.item.as_str().to_owned(), stack.count))
             .collect();
-        let adhoc = super::adhoc_gift(items, params.text.as_deref(), "GiftFromOperationsTeam")?;
+        let mut adhoc = super::adhoc_gift(items, params.text.as_deref(), "GiftFromOperationsTeam")?;
+        adhoc.set = params.set.map(|set| match set {
+            GearSet::Physical => SetDamage::Physical,
+            GearSet::Magic => SetDamage::Magic,
+        });
         let days = params.days.unwrap_or(GIFT_DAYS_DEFAULT);
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)
@@ -308,8 +313,11 @@ impl Backend {
             });
         let expires = now + i64::from(days) * 86_400_000;
         let note = format!(
-            "{} stack(s), {}, {days} day(s)",
-            adhoc.items.len(),
+            "{}, {}, {days} day(s)",
+            match params.set {
+                Some(set) => format!("a {set:?} set"),
+                None => format!("{} stack(s)", adhoc.items.len()),
+            },
             adhoc.text
         );
         let gifts = self

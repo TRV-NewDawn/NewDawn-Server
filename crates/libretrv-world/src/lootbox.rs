@@ -1256,7 +1256,7 @@ fn made_gem(
 /// empowered as it says. Their rarity's tag ([`rarity_tag`] of [`ItemDef::effective_rarity`])
 /// begins with its rarity's word. They are of its tier, a tier `records` holds, so that each can
 /// be made. And they are bound to `class`, or to none with [`ALL_CLASSES`].
-fn gems<'a>(
+pub(crate) fn gems<'a>(
     (items, records): (&'a ItemCatalog, &GemTiers),
     gem: &GemRow,
     class: i64,

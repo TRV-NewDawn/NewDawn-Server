@@ -55,11 +55,11 @@ use cli::{
     AccountCommand, AdminCommand, AdventuresCommand, ApiCommand, AuditCommand, AuthCommand,
     BadgesCommand, BenchCommand, BoardsCommand, CaptchaCommand, ChallengeCommand, ClaimsCommand,
     ClubCommand, CollectionCommand, Command, CornerstoneCommand, CraftingCommand, DailyCommand,
-    DungeonCommand, FeatureCommand, GardenCommand, GearCommand, GemCommand, GoalCommand,
-    GoldenThreadCommand, HookFormatArg, ImportCommand, IncludeArg, InviteCommand, ItemCommand,
-    LevelCommand, ListingStateArg, MailCommand, MarketCommand, MasteryCommand, MetricsCommand,
-    MobCommand, ModCommand, MuteChannelArg, OnOff, PuppetCommand, PvpCommand, RedeemCommand,
-    RepeatArg, RestedCommand, RoleArg, ScheduleCommand, SecurityArg, ServerCommand,
+    DungeonCommand, FeatureCommand, GardenCommand, GearCommand, GearSetArg, GemCommand,
+    GoalCommand, GoldenThreadCommand, HookFormatArg, ImportCommand, IncludeArg, InviteCommand,
+    ItemCommand, LevelCommand, ListingStateArg, MailCommand, MarketCommand, MasteryCommand,
+    MetricsCommand, MobCommand, ModCommand, MuteChannelArg, OnOff, PuppetCommand, PvpCommand,
+    RedeemCommand, RepeatArg, RestedCommand, RoleArg, ScheduleCommand, SecurityArg, ServerCommand,
     ShowcaseCommand, SignupArg, StoreCommand, TaskArg, TaskWhen, TelemetryCommand, TitlesCommand,
     TomeCommand, TradeCommand, WalletCommand, WebhookCommand, WorldCommand, WriteCommand,
     XpCommand,
@@ -560,6 +560,7 @@ fn task_request(id: Option<u64>, when: TaskWhen, what: TaskArg) -> Result<Reques
                     .iter()
                     .map(|stack| stack_arg(stack))
                     .collect::<Result<_, _>>()?,
+                set: None,
                 text,
                 days,
             })
@@ -2143,6 +2144,7 @@ fn plan(command: Command) -> Result<Plan, Failure> {
         }
         Command::Claims(ClaimsCommand::GrantAll {
             items,
+            set,
             text,
             days,
             yes,
@@ -2159,6 +2161,10 @@ fn plan(command: Command) -> Result<Plan, Failure> {
                     .iter()
                     .map(|stack| stack_arg(stack))
                     .collect::<Result<_, _>>()?,
+                set: set.map(|set| match set {
+                    GearSetArg::Physical => libretrv_admin::operations::GearSet::Physical,
+                    GearSetArg::Magic => libretrv_admin::operations::GearSet::Magic,
+                }),
                 text,
                 days,
             })

@@ -5983,6 +5983,7 @@ mod tests {
                         item: PrefabPath::new("item/crafting/flux").unwrap(),
                         count: 500,
                     }],
+                    set: None,
                     text: Some("ApologyForTheBugs".into()),
                     days: Some(7),
                 }),

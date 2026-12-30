@@ -78,12 +78,24 @@ pub struct Stack {
     pub count: u32,
 }
 
+/// The damage a set of the highest gear and gems is for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum GearSet {
+    Physical,
+    Magic,
+}
+
 /// Parameters of `claims.grant_all`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct GrantAllParams {
-    /// The gift's stacks, 1 to [`GIFT_ITEMS_MAX`].
+    /// The gift's stacks, 1 to [`GIFT_ITEMS_MAX`]; none with a set.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub items: Vec<Stack>,
+    /// A full set of the highest gear and gems in place of stacks, made for the class that claims it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub set: Option<GearSet>,
     /// The `$AdHocClaim_` text's end (`GiftFromOperationsTeam` without it).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub text: Option<String>,
@@ -147,6 +159,7 @@ pub(crate) fn check_gift(
         (Some(_), true) => Ok(()),
         (None, false) => GrantAllParams {
             items: items.to_vec(),
+            set: None,
             text: None,
             days: None,
         }
@@ -218,7 +231,10 @@ impl TradeHistoryParams {
 
 impl GrantAllParams {
     pub(crate) fn check(&self) -> Result<(), InvalidValue> {
-        if self.items.is_empty() || self.items.len() > GIFT_ITEMS_MAX {
+        if self.set.is_some() && !self.items.is_empty() {
+            return Err(InvalidValue::new("a gift is a set or stacks, not both"));
+        }
+        if self.set.is_none() && (self.items.is_empty() || self.items.len() > GIFT_ITEMS_MAX) {
             return Err(InvalidValue::new(format!(
                 "a gift holds 1 to {GIFT_ITEMS_MAX} stacks"
             )));

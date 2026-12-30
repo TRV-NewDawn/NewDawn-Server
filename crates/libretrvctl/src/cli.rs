@@ -1196,8 +1196,12 @@ pub enum ClaimsCommand {
     /// Requires --yes.
     GrantAll {
         /// Each stack, PREFAB or PREFAB:COUNT.
-        #[arg(required = true, value_name = "PREFAB[:COUNT]")]
+        #[arg(required_unless_present = "set", value_name = "PREFAB[:COUNT]")]
         items: Vec<String>,
+        /// A full set of the highest gear and gems for this damage in place of stacks, made for the
+        /// class each player claims it with.
+        #[arg(long, conflicts_with = "items")]
+        set: Option<GearSetArg>,
         /// Its text, the end of an `$AdHocClaim_` text (`GiftFromOperationsTeam` without it).
         #[arg(long)]
         text: Option<String>,
@@ -1208,6 +1212,13 @@ pub enum ClaimsCommand {
         #[arg(long, short = 'y')]
         yes: bool,
     },
+}
+
+/// The damage of a gift's set.
+#[derive(Debug, Clone, Copy, clap::ValueEnum)]
+pub enum GearSetArg {
+    Physical,
+    Magic,
 }
 
 /// `metrics` verbs.

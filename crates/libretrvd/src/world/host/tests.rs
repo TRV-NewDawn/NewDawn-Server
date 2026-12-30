@@ -2612,6 +2612,7 @@ fn gifting() -> (
     drain(&mut to_alice);
     let gift = |f: &mut Fixture, account: AccountId| {
         let adhoc = AdHoc {
+            set: None,
             items: vec![(STONE.to_owned(), 1)],
             text: "$AdHocClaim_Enjoy".to_owned(),
         };

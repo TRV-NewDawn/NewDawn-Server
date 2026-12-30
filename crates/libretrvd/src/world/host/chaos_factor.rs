@@ -111,6 +111,7 @@ impl WorldHost {
         let rolls = 0..u64::try_from(chests).unwrap_or(0);
         let hits = rolls.filter(|n| splitmix64(seed ^ n) % 100 < u64::from(chance));
         let pouch = AdHoc {
+            set: None,
             items: vec![(item.to_owned(), 1)],
             text: text.to_owned(),
         };

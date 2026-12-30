@@ -724,6 +724,7 @@ fn adhoc_gift(
     Ok(AdHoc {
         items,
         text: format!("$AdHocClaim_{text}"),
+        set: None,
     })
 }
 

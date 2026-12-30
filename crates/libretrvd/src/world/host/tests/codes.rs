@@ -13,6 +13,7 @@ use crate::identity::codes::redeem_digest;
 fn redeem_code_once_per_player() {
     let (mut f, alice, mut to_alice, _) = gifting();
     let gift = Gift::AdHoc(AdHoc {
+        set: None,
         items: vec![("item/zq_stone".to_owned(), 2)],
         text: "$AdHocClaim_SpecialCampaignItem".to_owned(),
     });

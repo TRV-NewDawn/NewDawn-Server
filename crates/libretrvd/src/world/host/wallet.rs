@@ -317,6 +317,7 @@ impl WorldHost {
         let timed = timed.map(|(key, _)| Timed { key, days, now_ms });
         let gives_money = product.gives_credits > 0 || product.gives_cubits > 0;
         let nothing = items.is_empty()
+            && product.set.is_none()
             && unlocks.is_empty()
             && bags.is_none()
             && slot_total.is_none()
@@ -333,7 +334,11 @@ impl WorldHost {
                 .map(|(&item, &n)| (item.to_owned(), n))
                 .collect();
             let text = protocol::PURCHASE_TEXT.to_owned();
-            let adhoc = AdHoc { items, text };
+            let adhoc = AdHoc {
+                items,
+                text,
+                set: None,
+            };
             ClaimRow {
                 adhoc: serde_json::to_value(adhoc).ok(),
                 state: CLAIMED,
@@ -342,10 +347,14 @@ impl WorldHost {
         });
         let mut claims = claims.to_vec();
         claims.extend(receipt.as_ref().map(ClaimWrite::Add));
-        let stacks: Vec<ItemStack> = items
+        let mut stacks: Vec<ItemStack> = items
             .into_iter()
             .map(|(p, n)| ItemStack::new(p, n))
             .collect();
+        if let Some((damage, seed)) = product.set {
+            let set = self.maxed_set(store, account, damage, seed);
+            stacks.extend(set.ok_or(Refused(NotAllowed))?);
+        }
         // A purchase's buy-once key passes a pending stage: 0xA6 f12 in its answer's frame, then f8
         // in the next, f12 emptied (na's free class coin deal). The unlocks' update
         // leaves it out.

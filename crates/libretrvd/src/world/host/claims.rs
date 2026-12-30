@@ -15,6 +15,7 @@ use libretrv_store::claims::{CLAIMED, CLAIMS_KEPT, EXPIRED, UNCLAIMED};
 use libretrv_store::invites::Rewarded;
 use libretrv_store::{AccountId, Actor, ClaimRow, ClaimWrite, Store, StoreError};
 use libretrv_world::SessionId;
+use libretrv_world::maxed::{self, SetDamage};
 use serde::{Deserialize, Serialize};
 use tracing::{debug, warn};
 
@@ -40,6 +41,9 @@ const ITEM_CAP_REACHED: &str = "$Claims_ItemCapReached";
 pub(crate) struct AdHoc {
     pub(crate) items: Vec<(String, u32)>,
     pub(crate) text: String,
+    /// The set it gives in place of its items, which only show it ([`maxed`]).
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) set: Option<SetDamage>,
 }
 
 /// What an admin gives, and what a redeem code keeps as its claim (`{"template": key}` or
@@ -757,6 +761,24 @@ impl WorldHost {
         Ok(listed)
     }
 
+    /// The set for `damage` of the class `account` plays, from `seed` ([`maxed::set`]).
+    pub(super) fn maxed_set(
+        &self,
+        store: &mut Store,
+        account: AccountId,
+        damage: SetDamage,
+        seed: u64,
+    ) -> Option<Vec<libretrv_world::ItemStack>> {
+        let class = self.registry.stored_class(store, account);
+        let class = class
+            .inspect_err(|error| warn!(%account, %error, "a set's class did not read"))
+            .ok()?;
+        let (_, _, weapon) = self.starter_weapon(class)?;
+        let content = self.registry.content();
+        let weapon = content.items.get(&weapon.prefab)?.item_type;
+        maxed::set(content, (self.classes.wire(class)?, weapon), damage, seed)
+    }
+
     /// Keeps `stacks`, which had no room in the bag of `account`'s player as it left, as a claim.
     pub(super) fn claim_unplaced(
         &self,
@@ -769,6 +791,7 @@ impl WorldHost {
                 .map(|stack| (stack.prefab.clone(), stack.count))
                 .collect(),
             text: "$AdHocClaim_Enjoy".into(),
+            set: None,
         };
         let row = ClaimRow {
             adhoc: serde_json::to_value(adhoc).ok(),
@@ -783,7 +806,12 @@ impl WorldHost {
     /// `expires` (Unix ms), its id and seq left for each account's own.
     pub(crate) fn gift_row(&self, adhoc: &AdHoc, expires: i64) -> Result<ClaimRow, GiftRefusal> {
         let now = self.registry.wall_ms(Instant::now());
-        if !self.can_give(adhoc) {
+        let mut adhoc = adhoc.clone();
+        if let Some(damage) = adhoc.set {
+            let shown = maxed::shown(self.registry.content(), damage, now.cast_unsigned());
+            adhoc.items = shown.ok_or(GiftRefusal::NoItem)?;
+        }
+        if !self.can_give(&adhoc) {
             return Err(GiftRefusal::NoItem);
         }
         let row = ClaimRow {
@@ -981,6 +1009,13 @@ impl WorldHost {
             return Some(catalog.claimed(claims, std::slice::from_ref(key), Claiming::Items));
         }
         let adhoc: AdHoc = serde_json::from_value(row.adhoc.clone()?).ok()?;
+        if let Some(damage) = adhoc.set {
+            return Some(Product {
+                id: "ad-hoc".into(),
+                set: Some((damage, row.given_at.cast_unsigned())),
+                ..Product::default()
+            });
+        }
         let grants = adhoc.items.into_iter().map(|(item, n)| {
             let kind = if is_collectable(&item) {
                 GRANT_COLLECTABLE

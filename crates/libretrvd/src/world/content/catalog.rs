@@ -692,6 +692,9 @@ pub struct Product {
     pub pack: bool,
     /// The other tabs that list it, each with its home there.
     pub also: Vec<(String, String)>,
+    /// The set of the highest gear a claim gives, for its damage and from its seed
+    /// (`libretrv_world::maxed`).
+    pub set: Option<(libretrv_world::maxed::SetDamage, u64)>,
 }
 
 /// What [`Catalog::claimed`] gives of a claim's items.

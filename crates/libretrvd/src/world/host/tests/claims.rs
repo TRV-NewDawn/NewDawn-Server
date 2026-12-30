@@ -207,6 +207,7 @@ fn a_gifted_mount_is_unlocked() {
     };
     let gift = |f: &mut Fixture, item: &str| {
         let adhoc = AdHoc {
+            set: None,
             items: vec![(item.to_owned(), 1)],
             text: "$AdHocClaim_Enjoy".to_owned(),
         };
@@ -226,4 +227,57 @@ fn a_gifted_mount_is_unlocked() {
         assert_eq!(answers[0].0, net_event::CLAIM_SUCCEEDED);
         assert!(owns(&mut f));
     }
+}
+
+/// A gift of the highest set, claimed in the game's own content: the hat, the face, the weapon of
+/// the class that claims it and twelve gems, in the bag of an account whose bags are full size.
+#[test]
+fn maxed_set_claimed_whole() {
+    use libretrv_store::claims::CLAIMED;
+    use libretrv_world::inventory::{ContainerKind, ItemData};
+    use libretrv_world::maxed::SetDamage;
+
+    let Some(root) = std::env::var_os("TRV_INSTALL").map(std::path::PathBuf::from) else {
+        eprintln!("TRV_INSTALL is not set: skipped");
+        return;
+    };
+    let install = libretrv_content::Install::open(&root).expect("the install opens");
+    let stats = crate::world::content::BaseStats::of(libretrv_world::Data::builtin());
+    let players = crate::world::content::PlayerBuilder::load(&install, stats).unwrap();
+    let entry = HubEntry::synthetic_with(players, Some(0)).unwrap();
+    let content = tables::from_install(&root).unwrap();
+    content
+        .full_bags_on
+        .store(true, std::sync::atomic::Ordering::Relaxed);
+    let mut f = Fixture::start_with_content(None, Arc::new(entry), None, FIRST_ID, content);
+    let alice = f.account("Alice");
+    let (mut to_alice, _) = f.join(1, alice, 41);
+    let start = Instant::now();
+    for (at, damage) in (0..).zip([SetDamage::Magic, SetDamage::Physical]) {
+        let gift = AdHoc {
+            items: Vec::new(),
+            text: "$AdHocClaim_Enjoy".to_owned(),
+            set: Some(damage),
+        };
+        let mut row = f.host.gift_row(&gift, i64::MAX).unwrap();
+        row.id = format!("set-{at}");
+        row.seq = f.store.claims().add(alice, &row).unwrap();
+        assert!(f.host.tell_new_claim(alice, &row));
+        drain(&mut to_alice);
+        let when = start + Duration::from_secs(at);
+        f.host.claim(&mut f.store, SessionId(1), &row.id, when);
+        let answers = claim_answers(&drain(&mut to_alice));
+        assert_eq!(answers[0].0, net_event::CLAIM_SUCCEEDED, "{damage:?}");
+        let rows = f.store.claims().list(alice).unwrap();
+        assert!(
+            rows.iter()
+                .any(|kept| kept.id == row.id && kept.state == CLAIMED)
+        );
+    }
+    let held = f.host.registry().inventory(SessionId(1)).unwrap();
+    let made = |kind| {
+        let slots = (0..150).filter_map(move |at| held.container(kind).unwrap().get(at));
+        slots.filter(|slot| matches!(slot.item.data, ItemData::Gear(_) | ItemData::Gem(_)))
+    };
+    assert_eq!(made(ContainerKind::Adventure).count(), 30);
 }
