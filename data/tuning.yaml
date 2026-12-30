@@ -296,6 +296,7 @@ land_pools:
   reach: 3
   layers:
     fishingpools_water_levelbanded: {liquid: water, rate: 3.4, rates: {pirate01: {rate: 6.0}}}   # Seen 104 pools over 309,071 cells in 10 biome paths; pirate01's sea 1,145 over 1,891,857
+    fishingpools_water_maxuber: {liquid: water, rate: 6.3}                                # Uber 12's sea starts. Seen 233 over 372,541
     # The Drowned World's: rates per 10,000 water columns of each ground, a shallow ground's
     # by its own path; kind 179 data 0 light 0 in place of the sea's top water cell.
     fishingpools_water_open_levelbanded:
