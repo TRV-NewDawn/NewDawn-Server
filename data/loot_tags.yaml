@@ -202,20 +202,11 @@ invader_depths_all_npc_drop: [{items: {item/crafting/deep_core: [1, 1]}}]
 # guesses.
 phoenixmote_low: [{chance: 0.5, items: {item/crafting/solarion_phoenixmote: [1, 1]}}]
 phoenixmote: [{chance: 10, items: {item/crafting/solarion_phoenixmote: [1, 1]}}]
-# The five bosses of the Uplands' 5-star dungeons: their text gives the Stained Dragon Egg Fragment.
+# The five bosses of the Uplands' five-star dungeons, seen in 3,421 shares of their deaths, December 2026: the Stained
+# Dragon Egg Fragment in 58, the Sunderer's ship in one, a Phoenix Mote in none.
 phoenixmote_boss:
-  - {chance: 25, items: {item/crafting/solarion_phoenixmote: [1, 1]}}
-  - {chance: 50, items: {item/dragon/egg/dragon_stainedglass_fragment_notrade: [1, 1]}}
-# All five share this trophy tag, so each leaves any of their trophies, at a Titan's 5 %.
-giantlandstrophy_boss:
-  - chance: 5
-    one: true
-    items:
-      placeable/deco/trophy_boss_lobster_giantlands: [1, 1]
-      placeable/deco/giantlands/deco_trophy_giantlands_luna_stars: [1, 1]
-      placeable/deco/giantlands/deco_trophy_giantlands_dream_monster_ultra: [1, 1]
-      placeable/deco/giantlands/deco_trophy_giantlands_dream_monster_ultrafrost: [1, 1]
-      placeable/deco/giantlands/deco_trophy_giantlands_dream_monster_ultrafire: [1, 1]
+  - {chance: 1.7, items: {item/dragon/egg/dragon_stainedglass_fragment_notrade: [1, 1]}}
+  - {chance: 0.03, items: {item/mount/ufo_sunderer: [1, 1]}}
 empowered_ashen_loot_tag: [{items: {item/dragon/egg/dragonserpent_ashen_fragment_notrade: [1, 1]}}]
 empowered_irradiant_loot_tag: [{items: {item/dragon/egg/dragon_sunseeker_fragment_notrade: [1, 1]}}]
 giantlandstrophy_empowered_hellbugashen: [{chance: 5, items: {placeable/deco/giantlands/deco_trophy_giantlands_emp_hellbug_ashen: [1, 1]}}]
@@ -227,29 +218,6 @@ empowered_donation_ashen: [{items: {item/lootbox/giantlands_resource_ashen: [5, 
 empowered_donation_radiant: [{items: {item/lootbox/giantlands_resource_irradiant: [5, 10]}}]
 donation_giantlands_lootbox: [{items: {item/lootbox/giantlands: [1, 3]}}]
 gl_random_ashen_bonus: [{chance: 20, items: {item/crafting/gl_ashen_fern: [1, 2]}}]
-# Small sub-room chest tag on gameplay/chest_quest_gl_5star_sub and chest_quest_gl_5star_sub_boss.
-# Micro-loot approximation (small chance of a Phoenix Mote or Flux Crystal).
-gl_5star_crystal_small:
-  - {chance: 15, items: {item/crafting/solarion_phoenixmote: [1, 1]}}
-  - {chance: 25, items: {item/fluxrock_01: [1, 1]}}
-# Sunder-Ark Cache (`item/key/giantlands_01_loot`): Crystal gear (C1-C3 in U10, C2-C3 with ~4% C4
-# in U11+, matching community U11 farming estimates; no pity counter) and Sundered Uplands rewards.
-gl_5star_crystal:
-  - {zones: [13, 13], gear: [Crystal1, Crystal2]}
-  - {zones: [13, 13], chance: 10, gear: [Crystal3, Crystal3]}
-  - {zones: [14, 15], gear: [Crystal2, Crystal3]}
-  - {zones: [14, 15], chance: 4, gear: [Crystal4, Crystal4]}
-  - {items: {item/lootbox/giantlands_lesser: [1, 2]}}
-  - {chance: 25, items: {item/crafting/gl_sundercharge_crystal: [1, 1]}}
-# Rare exclusive mounts and allies from Sunder-Ark Cache (`item/key/giantlands_01_loot`); rate is a guess.
-gl_5star_key:
-  - chance: 1.5
-    one: true
-    items:
-      item/mount/ufo_sunderer: [1, 1]
-      item/mount/rocket_saucer_notrade: [1, 1]
-      item/pet/griffon_sunderer: [1, 1]
-      item/pet/punchbot_tsaucer_notrade: [1, 1]
 # The depths' creatures': 84 of 32,701 recorded kills, and 40 of 2,756 for the last four (2026-12-30).
 biped_tail_depths_air_trophy: [{chance: 0.3, items: {placeable/deco/depths/deco_trophy_biped_tail_depths_air: [1, 1]}}]
 iguana_depths_air_trophy: [{chance: 0.3, items: {placeable/deco/depths/deco_trophy_iguana_depths_air: [1, 1]}}]
@@ -264,6 +232,37 @@ clam_depths_air_trophy: [{chance: 1.4, items: {placeable/deco/depths/deco_trophy
 dragonfly_depths_fire_trophy: [{chance: 1.4, items: {placeable/deco/depths/deco_trophy_dragonfly_depths_fire: [1, 1]}}]
 observer_depths_air_trophy: [{chance: 1.4, items: {placeable/deco/depths/deco_trophy_observer_depths_air: [1, 1]}}]
 crab_depths_water_trophy: [{chance: 1.4, items: {placeable/deco/depths/deco_trophy_crab_depths_water: [1, 1]}}]
+# The chests of the Uplands' five-star dungeons (data/five_star.yaml). Seen at Uber 10, December 2026: a room's small one
+# held Crystal gear in 5.3 % of 24,103 shares, and so does the boss's without a key. Above it one tier more, a guess
+# after what players tell of Uber 11.
+gl_5star_crystal_small:
+  - {zones: [13, 13], chance: 4.5, gear: [Crystal1, Crystal1]}
+  - {zones: [13, 13], chance: 0.6, gear: [Crystal2, Crystal2]}
+  - {zones: [13, 13], chance: 0.2, gear: [Crystal3, Crystal3]}
+  - {zones: [14, 15], chance: 4.5, gear: [Crystal2, Crystal2]}
+  - {zones: [14, 15], chance: 0.6, gear: [Crystal3, Crystal3]}
+  - {zones: [14, 15], chance: 0.2, gear: [Crystal4, Crystal4]}
+# The boss's opened with a key, by its loot item. Seen in 124 openings: Crystal 1 in 17, Crystal 2 in 3 and Crystal 3 in 1
+# (here less what the small tag gives), Sundercharge Crystals in 14, the key back in 35. Above Uber 10 as above.
+gl_5star_crystal:
+  - {zones: [13, 13], chance: 9.5, gear: [Crystal1, Crystal1]}
+  - {zones: [13, 13], chance: 2, gear: [Crystal2, Crystal2]}
+  - {zones: [13, 13], chance: 0.7, gear: [Crystal3, Crystal3]}
+  - {zones: [14, 15], chance: 9.5, gear: [Crystal2, Crystal2]}
+  - {zones: [14, 15], chance: 2, gear: [Crystal3, Crystal3]}
+  - {zones: [14, 15], chance: 0.7, gear: [Crystal4, Crystal4]}
+  - {chance: 11, items: {item/crafting/gl_sundercharge_crystal: [1, 1]}}
+gl_5star_key:
+  - {chance: 28, items: {item/key/giantlands_01: [1, 1]}}
+  # A guess: none in the 124 openings.
+  - chance: 1.5
+    one: true
+    items:
+      item/mount/ufo_sunderer: [1, 1]
+      item/mount/rocket_saucer_notrade: [1, 1]
+      item/pet/griffon_sunderer: [1, 1]
+      item/pet/punchbot_tsaucer_notrade: [1, 1]
+# The depths' creatures': 84 of 32,701 recorded kills, and 40 of 2,756 for the last four (2026-12-30).
 # Its five-star bosses': 18 of 1,963 kills, none of the 266 of the water one.
 biped_tail_depths_air_boss_trophy: [{chance: 1, items: {placeable/deco/depths/deco_trophy_biped_tail_depths_air_boss: [1, 1]}}]
 clam_depths_fire_boss_trophy: [{chance: 1, items: {placeable/deco/depths/deco_trophy_clam_depths_fire_boss: [1, 1]}}]
