@@ -14,6 +14,7 @@ pub mod clubs;
 mod cornerstones;
 mod crafting;
 mod crystal_gear;
+mod custom_emotes;
 mod daily_bonus;
 pub mod delves;
 mod entities;
@@ -104,6 +105,10 @@ pub(crate) use crafting::{
     station_spawn,
 };
 pub use crystal_gear::{CRYSTAL_GEAR_COMPONENT, CRYSTAL_GEAR_SERVICE, crystal_gear_entity};
+pub use custom_emotes::{
+    CUSTOM_EMOTES, CUSTOM_EMOTES_REQUEST, CustomEmote, PLAIN_DANCE, custom_emotes,
+    custom_emotes_request, custom_emotes_told,
+};
 pub(crate) use daily_bonus::{DAILY_BONUS_SERVICE, daily_bonus_body, login_bonus};
 pub(crate) use entities::BOAT_KIND;
 pub(crate) use entities::bullet_turned;

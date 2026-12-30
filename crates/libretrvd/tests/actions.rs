@@ -839,3 +839,37 @@ async fn chosen_mount_persists() {
     let again = enter(&harness, glyph, EMAIL_A, 32).await;
     assert_eq!(chosen_mount(&own(&again), 9), (Some(second), 2));
 }
+
+/// A dance past the original's: who asked for the list is told it and sees the dance, who didn't
+/// sees the plain one, and a number of no emote goes to nobody.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn custom_dance_shows_to_who_can_play_it() {
+    let harness = Harness::start().await;
+    let (mut a, mut b) = two_players(&harness, (900_000_000_000_061, 900_000_000_000_062)).await;
+    let emote = |number| {
+        let params = [Param::Int(number)];
+        client_event(a.entity, net_event::START_EMOTE, &params, Some(44))
+    };
+    let shown = |number| {
+        let params = vec![Param::Int(number)];
+        (a.entity, "StartEmote".to_owned(), Some(44), params)
+    };
+    a.world.send(&emote(1003)).await;
+    assert_eq!(expect_event(&mut b.world).await, shown(5));
+
+    let ask = RawMessage {
+        type_id: protocol::CUSTOM_EMOTES_REQUEST,
+        fields: vec![libretrv_codec::RawField::int(0, 1)],
+    };
+    b.world.send(&ask).await;
+    let told = b.world.expect(protocol::CUSTOM_EMOTES).await;
+    assert_eq!(told, protocol::custom_emotes_told());
+    // The world host takes the asking in on a post of its own.
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    a.world.send(&emote(1003)).await;
+    assert_eq!(expect_event(&mut b.world).await, shown(1003));
+
+    a.world.send(&emote(999)).await;
+    b.world.stays_open(Duration::from_millis(300)).await;
+    a.world.stays_open(Duration::from_millis(10)).await;
+}

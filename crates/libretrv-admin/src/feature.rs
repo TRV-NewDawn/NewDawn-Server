@@ -239,6 +239,9 @@ features! {
     /// Several of a store product at once.
     BuyMany, "buy_many", "Buying several at once",
         "Players whose game asks for it buy up to 100 of a store product with one click.", [];
+    /// Emotes past the original's.
+    CustomEmotes, "custom_emotes", "Custom emotes",
+        "Players whose game has them can play the server's own dances, each with the name of who made it. Others see the plain dance.", [];
     /// The Geode Topside.
     GeodeSurface, "geode_surface", "Geode Topside",
         "Players travel from the atlas to the Geode Topside, at Uber 8 to 12.", [];
@@ -327,6 +330,7 @@ impl Feature {
             | Self::TinyQuests
             | Self::BattleBlock
             | Self::BuyMany
+            | Self::CustomEmotes
             | Self::GeodeSurface
             | Self::DiscordConnect => &[],
         }

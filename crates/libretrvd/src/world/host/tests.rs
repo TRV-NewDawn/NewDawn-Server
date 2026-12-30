@@ -2654,6 +2654,7 @@ mod contests;
 mod conveyance;
 mod counters;
 mod crafting;
+mod custom_emotes;
 mod daily_bonus;
 mod deals;
 mod delve_devices;

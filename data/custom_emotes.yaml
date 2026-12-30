@@ -1,0 +1,11 @@
+# Emotes of our own, past the original's. The client holds the animations, under each key.
+# A number is never used again for another emote.
+
+emotes:
+  - {number: 1001, key: caramelldansen, name: Caramelldansen, credit: Wolf}
+  - {number: 1002, key: default, name: Default Dance, credit: Wolf}
+  - {number: 1003, key: macarena, name: Macarena, credit: Wolf}
+  - {number: 1004, key: scuba, name: Scuba, credit: Wolf}
+  - {number: 1005, key: seissiete, name: Six Seven, credit: Wolf}
+  - {number: 1006, key: twerk, name: Twerk, credit: Wolf}
+  - {number: 1007, key: twerkfull, name: Twerk Full, credit: Wolf}

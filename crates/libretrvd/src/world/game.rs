@@ -284,6 +284,8 @@ struct Entry {
     subclass_due: Option<(Instant, (i64, i64))>,
     /// Its client asked for the looks of names, before the entry as a rule.
     asks_name_styles: bool,
+    /// Whether its client asked for the emotes past the original's.
+    asks_custom_emotes: bool,
     /// How the net event being handled was met ([`counted_net_event`]): set by [`note_event`]
     /// and [`note_unhandled`], `handled` otherwise.
     outcome: Outcome,
@@ -729,6 +731,17 @@ async fn handle(
                 ask_name_styles(player);
             }
         }
+        protocol::CUSTOM_EMOTES_REQUEST => {
+            let on = player
+                .shared
+                .feature_on(libretrv_admin::Feature::CustomEmotes);
+            if on && protocol::custom_emotes_request(&message) {
+                conn.send(&protocol::custom_emotes_told()).await?;
+                if !std::mem::replace(&mut entry.asks_custom_emotes, true) && entry.joined {
+                    ask_custom_emotes(player);
+                }
+            }
+        }
         protocol::BUY_MANY_REQUEST => {
             let on = player.shared.feature_on(libretrv_admin::Feature::BuyMany);
             let answer = protocol::buy_many_answer(&message, shop::MOST_AT_ONCE);
@@ -752,6 +765,21 @@ async fn handle(
         }
     }
     Ok(())
+}
+
+fn ask_custom_emotes(player: &Player<'_>) {
+    let session = player.session;
+    _ = (player.instance.host).post_world(move |_, world| world.custom_emotes_asked(session));
+}
+
+/// The number of the emote past the original's that the event `name` with `params` plays, while the
+/// feature is on.
+fn custom_emote(player: &Player<'_>, name: &str, params: &[net_event::Param]) -> Option<i64> {
+    let number = (params.first()).filter(|_| name == net_event::START_EMOTE)?;
+    let number = number.as_i64()?;
+    let known = (protocol::custom_emotes().iter()).any(|emote| emote.number == number);
+    let on = known && (player.shared).feature_on(libretrv_admin::Feature::CustomEmotes);
+    on.then_some(number)
 }
 
 fn ask_name_styles(player: &Player<'_>) {
@@ -989,6 +1017,9 @@ async fn enter(
     }
     if entry.asks_name_styles {
         ask_name_styles(player);
+    }
+    if entry.asks_custom_emotes {
+        ask_custom_emotes(player);
     }
     conn.in_game();
     info!(
@@ -1662,7 +1693,7 @@ async fn game_action(
         trace!(event = %name, "game action before the player entered its world; ignored");
         return Ok(());
     }
-    let params = match net_event::parse_params(&event.params.bytes) {
+    let mut params = match net_event::parse_params(&event.params.bytes) {
         Ok(params) => params,
         Err(error) => {
             debug!(event = %name, %error, "game action parameters do not read");
@@ -1674,6 +1705,11 @@ async fn game_action(
             return Ok(());
         }
     };
+    // One past the original's does what the dance does, and shows as itself to who can play it.
+    let custom = custom_emote(player, &event.event_name, &params);
+    if custom.is_some() {
+        params = vec![net_event::Param::Int(protocol::PLAIN_DANCE)];
+    }
     let content = player.shared.world_content.get();
     let mut context = actions::Context::new(
         player.instance,
@@ -1684,11 +1720,19 @@ async fn game_action(
     );
     context.component = event.event_constant;
     context.catalog = Some(&player.shared.catalog);
-    let Some(answer) = entry.actions.on_event(&context, &event.event_name, &params) else {
+    let Some(mut answer) = (entry.actions).on_event(&context, &event.event_name, &params) else {
         note_event(entry, name, "game action in another layout; ignored");
         return Ok(());
     };
     let (shared, session, now) = (player.shared, player.session, context.now);
+    if let Some(number) = custom {
+        let dance = [protocol::start_emote(
+            player.entity.0,
+            protocol::PLAIN_DANCE,
+        )];
+        answer.others.retain(|(frame, _)| *frame != dance);
+        _ = (player.instance.host).post_world(move |_, world| world.custom_emote(session, number));
+    }
     let own = entry
         .actions
         .carry_out(
