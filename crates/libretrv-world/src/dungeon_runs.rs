@@ -370,9 +370,6 @@ fn name_hash(name: &str) -> u64 {
 pub struct KitBook {
     /// The most residents a lair places on its NPC cells (tag 1); a Large fills every one.
     pub lair_residents: usize,
-    /// The most residents a Large places, where it does not fill every NPC cell.
-    #[serde(default)]
-    pub large_residents: Option<usize>,
     /// How many room controllers a Large places on its quest cells (tag 3).
     pub rooms: usize,
     /// The share of residents promoted ([`Resident::promoted`]).
@@ -537,10 +534,6 @@ impl KitPlan {
             let mut cells = quests;
             shuffle(&mut cells, seed(KIT_CELLS_DRAW));
             cells.truncate(book.rooms);
-            if let Some(most) = book.large_residents {
-                shuffle(&mut npcs, seed(KIT_RESIDENT_DRAW));
-                npcs.truncate(most);
-            }
             let rooms = ran(&row.rooms);
             plan.rooms = (cells.into_iter())
                 .map(|at| Controller {

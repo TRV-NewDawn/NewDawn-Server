@@ -209,14 +209,14 @@ quest_elites: false
 
 # Who stands in its dungeons (libretrv_world::dungeon_runs::KitBook); a lair's quest is its land's pool (data/world_quests.yaml).
 kits:
-  lair_residents: 0      # Seen: none of their own in 390 lairs; open-ground mobs walk in
-  large_residents: 0     # Seen: none in 7
+  lair_residents: 5      # Seen in 583 of 837 lairs a player came near, never born in view; 6 to 9 in 113, with who walked in, none in 110
   rooms: 2               # Seen: 2 in each of 5 seen whole
-  promote: 0.0
+  promote: 0.02          # Seen: 88 of 4,595 residents world bosses
   rows:
-    threestar: {bosses: {quest_kill_moraymage_dungeon: 4, quest_kill_pentapod_dungeon: 3},
+    threestar: {residents: {foxspirit_shadowfish: 249, pentapod_shadowcaster: 165, moray_shadowmage: 139, biped_crabwarrior: 44},
+      bosses: {quest_kill_moraymage_dungeon: 4, quest_kill_pentapod_dungeon: 3},
       rooms: {quest_kill_moraymage: 8, quest_assault_crabwarrior: 4, quest_assault_foxspirit_shadowfish: 3, quest_swarm_crabwarrior: 3, quest_kill_pentapod: 2},
-      src: "seen: 7 bosses, 20 rooms, thin"}
+      src: "seen: 7 bosses and 20 rooms, thin; the residents of 31, as many as 45 in one"}
     vale: {bosses: {geode_worldboss_jellyfish: 1, geode_worldboss_lobster: 1, geode_worldboss_manta: 1},
       src: "seen by level (data/world_quests.yaml); even weights chosen here"}
   zones:

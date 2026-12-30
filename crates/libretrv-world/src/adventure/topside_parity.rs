@@ -500,20 +500,21 @@ fn starts_and_vale_lie_flat() {
     }
 }
 
-/// Its lairs run its lands' five quests, a sixth in Snowfest, and hold no residents. A large dungeon has its boss and two
-/// rooms. The vale's leviathan goes by the world's level, and so does its chest.
+/// Its lairs run its lands' five quests, a sixth in Snowfest, and hold five residents. A large dungeon has its boss, two
+/// rooms and residents of its own draw. The vale's leviathan goes by the world's level, and so does its chest.
 #[test]
 fn dungeons_run_its_quests() {
-    use crate::dungeon_runs::{KitBook, KitPlan};
+    use crate::dungeon_runs::KitBook;
     use crate::world_quests::WorldQuests;
     let quests = WorldQuests::builtin();
     let book: &KitBook = (g_file().kits.as_ref()).expect("its kits");
     for land in [Biome::VugCerise, Biome::VugWeathered, Biome::VugHollow] {
         assert_eq!(quests.pools[&land].len(), 6, "{land:?}");
         let row = book.row("any", crate::dungeons::KitClass::Large, land);
-        assert_eq!(row.expect("a large dungeon's row").bosses.len(), 2);
+        let row = row.expect("a large dungeon's row");
+        assert_eq!((row.bosses.len(), row.residents.len()), (2, 4));
     }
-    assert_eq!(KitPlan::default().residents.len(), book.lair_residents);
+    assert_eq!(book.lair_residents, 5);
     let drawn = |level| {
         let all = ["lobster", "manta", "jellyfish"];
         let name = |boss: &&&str| format!("geode_worldboss_{boss}");

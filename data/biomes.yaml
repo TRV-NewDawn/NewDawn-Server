@@ -322,7 +322,7 @@ biomes:
     open_ground: []
     bosses: {moray_shadowmage: 214, pentapod_shadowcaster: 202}
     large_bosses: {moray_shadowmage: 50, pentapod_shadowcaster: 24}
-    dungeon_mobs: {foxspirit_shadowfish: 1113, crabwarrior: 535}
+    dungeon_mobs: {crabwarrior: 1850, pentapod_shadowcaster: 1328, foxspirit_shadowfish: 893, moray_shadowmage: 416}   # Seen: its lairs' residents, alike in the three lands
     lots: 0.0
     dungeons: 
       lairs: [0, 11, 18, 18, 22, 11, 1, 1]   # Seen: 77 whole hexes but those of two odd coordinates; none without a lair
@@ -339,7 +339,7 @@ biomes:
     open_ground: []
     bosses: {moray_shadowmage: 214, pentapod_shadowcaster: 202}
     large_bosses: {moray_shadowmage: 50, pentapod_shadowcaster: 24}
-    dungeon_mobs: {foxspirit_shadowfish: 1113, crabwarrior: 535}
+    dungeon_mobs: {crabwarrior: 1850, pentapod_shadowcaster: 1328, foxspirit_shadowfish: 893, moray_shadowmage: 416}   # Seen: its lairs' residents, alike in the three lands
     lots: 0.0
     dungeons:
       lairs: [0, 11, 18, 18, 22, 11, 1, 1]
