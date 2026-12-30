@@ -47,7 +47,7 @@ impl Sim {
             self.hit_targets(blocks, (owner, owner, None), (&targets, &dash.hit), now, 0);
         let way = ((from, to), DASH_RADIUS);
         events.extend(self.dash_blocks(blocks, owner, way, &dash.hit, &mut BTreeSet::new(), now));
-        events
+        (events, targets.iter().map(|target| target.entity).collect())
     }
 
     /// The blocks within `radius` of the way `(from, to)` that `hit` of `owner`'s dash wears at
@@ -72,7 +72,7 @@ impl Sim {
                 events.extend(self.wear_cell(blocks, owner, cell, attack, now));
             }
         }
-        (events, targets.iter().map(|target| target.entity).collect())
+        events
     }
 
     /// `owner`'s blink at `path` along the unit `direction` at `now` over `blocks`:

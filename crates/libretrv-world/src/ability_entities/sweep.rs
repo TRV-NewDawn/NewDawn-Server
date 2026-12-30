@@ -720,7 +720,7 @@ pub(crate) fn first_solid(from: [f32; 3], to: [f32; 3], blocks: &Blocks) -> Opti
 /// The cells the segment from `from` to `to` crosses, in order. Each comes with the share of
 /// the way at which it enters and the normal of the face it enters by, none for one entered
 /// at 0. The start cell is first (an Amanatides-Woo walk, at most [`MAX_CELLS`]).
-fn cells(from: [f32; 3], to: [f32; 3]) -> Vec<(BlockPos, f32, [f32; 3])> {
+pub(super) fn cells(from: [f32; 3], to: [f32; 3]) -> Vec<(BlockPos, f32, [f32; 3])> {
     let way = [0, 1, 2].map(|axis| to[axis] - from[axis]);
     let mut cell = from.map(|axis| axis.floor() as i32);
     let step = way.map(|axis| if axis > 0.0 { 1 } else { -1 });

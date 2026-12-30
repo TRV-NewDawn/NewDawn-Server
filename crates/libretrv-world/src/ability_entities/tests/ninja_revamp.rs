@@ -699,7 +699,10 @@ fn the_gem_ramps_the_slashes() {
 /// The solid cells a line crosses.
 fn walls_on(rig: &mut Rig, slash: &Slash) -> usize {
     let (_, blocks) = rig.instance().sim_and_blocks();
-    sweep::crossed(slash.from, slash.to, &blocks).len()
+    let cells = sweep::cells(slash.from, slash.to).into_iter();
+    cells
+        .filter(|(cell, ..)| blocks.bullet_block(*cell).is_some())
+        .count()
 }
 
 /// In the open: 15 slashes on one enemy, each through its middle at full length, each from at least
