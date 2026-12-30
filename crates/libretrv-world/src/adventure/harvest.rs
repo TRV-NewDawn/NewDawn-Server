@@ -57,6 +57,8 @@ pub enum Spot {
     Canopy,
     /// On a cave's covered floor.
     CaveFloor,
+    /// Under the roof of a cavern under a shell (a level run's void band).
+    CaveCeiling,
     /// At the sea's top cell over water.
     Sea,
 }
@@ -299,11 +301,13 @@ impl HarvestTable {
             {
                 return Err(fault("rates of 0 or more and a plant at least"));
             }
-            let spacing = row.spacing.unwrap_or(if row.place == Spot::CaveFloor {
-                0.0
-            } else {
-                SPACING
-            });
+            let spacing = row.spacing.unwrap_or(
+                if matches!(row.place, Spot::CaveFloor | Spot::CaveCeiling) {
+                    0.0
+                } else {
+                    SPACING
+                },
+            );
             if !(0.0..=super::spaced::MOST_SPACING).contains(&spacing) {
                 return Err(fault("a spacing of 0 to 64"));
             }
@@ -632,7 +636,7 @@ impl HarvestField {
         let salt = mix(self.seed ^ super::salt_of(&layer.name));
         let most = ground.most_rate(layer);
         let per = match layer.place {
-            Spot::CaveFloor => 1_000.0 / f64::from(FLOORS),
+            Spot::CaveFloor | Spot::CaveCeiling => 1_000.0 / f64::from(FLOORS),
             _ => 10_000.0,
         };
         let spaced = Spaced::new(salt, most / per / layer.per_candidate, layer.spacing);

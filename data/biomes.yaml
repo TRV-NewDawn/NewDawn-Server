@@ -1000,7 +1000,7 @@ worldgen:
     look: {objective: $Geode_Surface, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff, sprite: 32, music: Set_State_mus_geode_HUB,
       clouds: prefabs/zoneclouds/geode_vug_01}
     ground: *vug_earth
-    plants: &vug_plants [[34, 39, 0.00415], [8, 27, 0.00203]]   # Seen alike on all five grounds, 7.4 million natural tops, pools too
+    plants: &vug_plants [[34, 39, 0.0046], [8, 27, 0.0023]]   # Seen 41 and 20 per 10,000 beside the dungeons, alike on all five grounds, 7.4 million natural tops, pools too
     growth: &vug_growth
       # Seen alike on all five grounds, 11,400 matched to their blueprints: 10.2 per 10,000 columns, each one's lowest cell on the ground.
       density: 11.8       # Laid; what the dungeons leave of it is the 10.2
@@ -1016,7 +1016,7 @@ worldgen:
     look: {objective: $Objective_CeriseSandsea, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff, sprite: 32, music: Set_State_mus_geode_HUB,
       clouds: prefabs/zoneclouds/geode_vug_01}
     ground: *vug_earth
-    plants: *vug_plants
+    plants: [[34, 39, 0.0046], [8, 27, 0.0023], [34, 16777273, 0.00018]]   # The third in this land alone, 1.6 per 10,000: its corkscrew_flower layer
     growth: *vug_growth
     caves: 0
     ore: []

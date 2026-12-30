@@ -36,7 +36,8 @@ plants:
   plant/harvesting_maxuber_plant_04: {kind: 63}
   plant/harvesting_maxuber_plant_05: {kind: 63}
   placeable/block/particles/env_geode_surface_dust_01: {kind: 107}
-  placeable/block/particles/env_geode_surface_fog_01: {kind: 107, heights: [67, 68]}   # Over the glow of the Hollow Dunes' pools alone
+  placeable/block/particles/env_caves_milk_drip_01: {kind: 107}
+  placeable/block/particles/env_geode_surface_fog_01: {kind: 107, heights: [67, 68], group: [3, 4], reach: 4}   # Over the glow of the Hollow Dunes' pools alone
   # The event plants (the paths, interactives and tags are the install's gardening rows). Their
   # value is guessed from the row: the ember trails' as the mana's, the others' as the weeds'.
   plant/harvesting_lunarstar_spin_01: {kind: 64, value: 0, interactive: plant/meta/harvesting_lunar_spin_interactive, tag: harvesting_lunarstar_spin}
@@ -233,12 +234,14 @@ layers:
   geode_vug_harvesting: {place: top, rate: 0.36, plants: [[plant/bulb_moon, 1]]}   # Seen 0.25 to 0.43 in the three lands
   # The dust that drifts over every ground of Geode Topside, pools too: 37 motes per 10,000 natural tops, 97 % of them on
   # the ground's top. Its zones' props layers are taken to lay it (the starts list no other layer that could).
-  geode_startingzone_props: &vug_dust {place: top, rate: 38, spacing: 2, plants: [[placeable/block/particles/env_geode_surface_dust_01, 1]]}
+  geode_startingzone_props: &vug_dust {place: top, rate: 42, spacing: 2, plants: [[placeable/block/particles/env_geode_surface_dust_01, 1]]}
   geode_topside_cerise_sandsea_props: *vug_dust
   geode_topside_weathered_wastelands_props: *vug_dust
   geode_topside_hollow_dunes_props: *vug_dust
   # The fog over the Hollow Dunes' pools, 44 per 10,000 land columns, half of it a block or two higher.
-  geode_vug_cave_floor_props: {place: cave_floor, rate: 60, plants: [[placeable/block/particles/env_geode_surface_fog_01, 1]]}
+  geode_vug_cave_floor_props: {place: cave_floor, rate: 24, plants: [[placeable/block/particles/env_geode_surface_fog_01, 1]]}
+  # What drips from the cavern's roof, 6.9 per 10,000 land columns.
+  geode_vug_cave_ceiling_props: {place: cave_ceiling, rate: 1, plants: [[placeable/block/particles/env_caves_milk_drip_01, 1]]}
   # The Everdark's bombplants grow in shadow_01 alone, 7.5 per 10,000 land columns. None grow in
   # the start biome or the sea. The nearest neighbour stands 9.1 away at least, 20.6 at the
   # median.

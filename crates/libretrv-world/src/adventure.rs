@@ -4196,6 +4196,16 @@ impl HarvestGround for AdventureGround {
                     floors: floors.len() as u32,
                 })
             }
+            Spot::CaveCeiling => {
+                let roof = |y: &i32| *y < profile.height && profile.layers.band_air(*y);
+                let highs = profile.layers.air_bands().map(|band| i32::from(band.high));
+                let mut roofs = highs.filter(roof);
+                roofs.next().filter(|_| !profile.bare).map(|y| Seat {
+                    y,
+                    cave: true,
+                    floors: 1,
+                })
+            }
         }
     }
 }
@@ -4297,3 +4307,5 @@ mod igneous_parity;
 mod sky_parity;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod topside_parity;
