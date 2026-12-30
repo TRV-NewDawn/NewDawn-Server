@@ -171,6 +171,8 @@ pub struct Options {
     pub drowned: bool,
     /// The Cursed Skylands' switch (`world.skylands`); off by default.
     pub skylands: bool,
+    /// The Geode Topside served; its feature `geode_surface` still opens it. Off by default.
+    pub geode_surface: bool,
     /// The caves' kits, as the dungeon archive gives them; none by default.
     pub cave_kits: Option<Arc<libretrv_world::geode::ground::CaveKits>>,
     /// Who may log in and how; Glyph tickets when `None`.
@@ -214,6 +216,7 @@ impl Default for Options {
             everdark: false,
             drowned: false,
             skylands: false,
+            geode_surface: false,
             cave_kits: None,
             auth: None,
             minigame_archive: None,
@@ -249,6 +252,7 @@ struct Settings {
     everdark: bool,
     drowned: bool,
     skylands: bool,
+    geode_surface: bool,
     cave_kits: Option<Arc<libretrv_world::geode::ground::CaveKits>>,
     auth: Option<libretrvd::AuthSettings>,
     minigame_archive: Option<PathBuf>,
@@ -338,6 +342,7 @@ impl Harness {
                 everdark: options.everdark,
                 drowned: options.drowned,
                 skylands: options.skylands,
+                geode_surface: options.geode_surface,
                 cave_kits: options.cave_kits,
                 auth: options.auth,
                 minigame_archive: options.minigame_archive,
@@ -421,6 +426,9 @@ impl Harness {
             .everdark(settings.everdark)
             .drowned(settings.drowned)
             .skylands(settings.skylands);
+        if settings.geode_surface {
+            builder = builder.geode_surface();
+        }
         if let Some(kits) = &settings.cave_kits {
             builder = builder.cave_kits(Arc::clone(kits));
         }

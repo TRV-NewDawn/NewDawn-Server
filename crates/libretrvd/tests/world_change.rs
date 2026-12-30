@@ -11,7 +11,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use libretrv_admin::results::WorldTravel;
-use libretrv_admin::{AccountRef, MasterySetParams, Request, WorldRef, WorldTpParams};
+use libretrv_admin::{
+    AccountRef, Feature, FeatureSetParams, MasterySetParams, Request, WorldRef, WorldTpParams,
+};
 use libretrv_client::{Event, Movement, Session, Vec3};
 use libretrv_codec::Message;
 use libretrv_codec::generated::exe_103_457 as wire;
@@ -1139,6 +1141,58 @@ async fn atlas_cursed_skylands_round_trip() {
             "{name:?} out of order"
         );
     }
+
+    player.request_hub().await.unwrap();
+    follow_change(&mut player, 12, 10, "").await;
+    player.close().await;
+}
+
+/// The Geode Topside: atlas id -48 is refused while the feature `geode_surface` is off. Once on, it
+/// takes a player from the hub to a level-11 Topside, and the recall takes it home.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn atlas_geode_topside_round_trip() {
+    let harness = Harness::start_with(Options {
+        world_content: Some(rank_content(ZoneLevel::new(11).unwrap())),
+        adventure_stream: Some(libretrvd::MapStreamSettings { radius: 32 }),
+        geode_surface: true,
+        ..Options::default()
+    })
+    .await;
+    let tap = Tap::start(&harness, untouched()).await;
+    let glyph = 900_000_000_000_811;
+    harness.allow_and_skip(glyph, "Topsider").await;
+    let mut player = login_with(tap.as_addr(), client_config(glyph)).await;
+    let topsides = || {
+        let worlds = harness.server().worlds().into_iter();
+        worlds
+            .filter(|world| world.name.starts_with("geode_surface-11"))
+            .count()
+    };
+
+    let switch = |on| {
+        Request::FeatureSet(FeatureSetParams {
+            on,
+            features: vec![Feature::GeodeSurface],
+        })
+    };
+    harness.admin().await.call(&switch(false)).await.unwrap();
+    player.join_atlas(-48, 11, true).await.unwrap();
+    let refused = player.wait_for_event(CHANGE, |event| {
+        matches!(
+            event,
+            Event::WorldChangeRefused { .. } | Event::WorldTransfer { .. }
+        )
+    });
+    assert!(matches!(
+        refused.await.unwrap(),
+        Event::WorldChangeRefused { .. }
+    ));
+    assert_eq!(topsides(), 0);
+
+    harness.admin().await.call(&switch(true)).await.unwrap();
+    player.join_atlas(-48, 11, true).await.unwrap();
+    follow_change(&mut player, 10, 12, "geode_vug").await;
+    assert_eq!(topsides(), 1);
 
     player.request_hub().await.unwrap();
     follow_change(&mut player, 12, 10, "").await;
