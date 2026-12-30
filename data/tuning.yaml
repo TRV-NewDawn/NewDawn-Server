@@ -174,14 +174,14 @@ xp:
   # By zone level (0x56 f10), all in one scale: 11/12 of the official amounts before a player's
   # boosts (0x0E stat 21, 120 at its base), which at 15 are 181.8 a kill and 8,750 a lair.
   # kill: seen at 0 to 6, 8, 12 and 15, linear between. lair: a lair's quest (its tags hold
-  # no `dungeon`), seen at 0 to 6, 8 (the Skylands'), 12 (twice a room's) and 15, linear
-  # between. (zones 0 to 2 the new-account capture's 10 clears, its Daily Bonus, 170 of 120, taken off: the
+  # no `dungeon`), seen at 0 to 13 and 15: 7 and 12 on delve floors and 9 to 11 by Titans too, 10 by a class of level 23
+  # to 24 in zone 12, whom its own zones cap. (zones 0 to 2 the new-account capture's 10 clears, its Daily Bonus, 170 of 120, taken off: the
   # tutorial's 24, zone 0 34 twice, zone 1 102 four times and 51 twice in Treasure Isles, zone 2 109)
   kill: [6, 12, 19, 28, 38, 54, 66, 80, 94, 102, 110, 118, 126, 140, 153, 167]
-  lair: [24, 72, 77, 276, 461, 756, 1056, 2166, 3276, 3717, 4158, 4599, 5040, 6034, 7027, 8021]
-  room_factor: 0.5      # a lesser quest inside a dungeon; seen 24 kills at 15 where a lair gives 48, and 2,520 at 12
+  lair: [24, 72, 77, 276, 461, 756, 1056, 1584, 3276, 4914, 5670, 6480, 7344, 8078, 8050, 8021]
+  room_factor: 0.5      # a lesser quest inside a dungeon; seen 24 kills at 15 where a lair gives 48, and 2,520 three times at 12, by a class whom another zone may have capped
   dungeon_factor: 2     # a dungeon's main boss; seen 17 of 96 kills at 15
-  colosseum_factor: 2.25   # the Shadow Colosseum's quest; seen 11,340 at 12
+  colosseum_factor: 2   # the Shadow Colosseum's quest; seen 11,340, zone 10's lair twice
   # A kill or a clear that pays `times`: seen 43 of 1,709 kills and 15 of some 575 clears, at a
   # JackpotExperience (stat 32, percent added to it) of 0.
   jackpot: {chance: 2.5, times: 4}

@@ -695,8 +695,8 @@ mod tests {
     use super::*;
 
     /// Official experience at a slowdown of 1 (Drowned World and Skylands). A kill pays 66 at L6,
-    /// 94 at L8 and 126 at L12. A room quest pays 2,520 and the Shadow Colosseum 11,340 at L12. A
-    /// file's `xp.lair_per_kill` of 34.85 (the Skylands') pays 3,276 at L8 in place of the row. The
+    /// 94 at L8 and 126 at L12. A class that zone 10 caps gets 5,670 for a lair of L12 and 11,340 for
+    /// the Shadow Colosseum. A delve's boss pays 14,688 at L12. A file's `xp.lair_per_kill` of 34.85 (the Skylands') pays 3,276 at L8 in place of the row. The
     /// kill of a quest minion, a boss minion or an `xp: false` row (krampus_angry's) pays nothing.
     #[test]
     fn official_xp_none_for_minions() {
@@ -711,8 +711,9 @@ mod tests {
             [6, 8, 12].map(|level| paid(&xp.kill, level, 1.0)),
             [66, 94, 126]
         );
-        assert_eq!(paid(&xp.lair, 12, xp.room_factor), 2_520);
-        assert_eq!(paid(&xp.lair, 12, xp.colosseum_factor), 11_340);
+        assert_eq!(paid(&xp.lair, 10, 1.0), 5_670);
+        assert_eq!(paid(&xp.lair, 10, xp.colosseum_factor), 11_340);
+        assert_eq!(paid(&xp.lair, 12, xp.dungeon_factor), 14_688);
         // Uber 12: a room 24 kills, a lair 48 and a dungeon's main boss 96.
         let kills = [xp.room_factor, 1.0, xp.dungeon_factor]
             .map(|times| (f64::from(xp.lair[15]) * times / f64::from(xp.kill[15])).round());
