@@ -104,15 +104,15 @@ play_with_kit = 用管理员给你的启动包启动游戏，然后用新账号�
 mods = 可以用模组吗？
 mods_answer = 可以。启动器有“模组”标签页，可以安装模组和模组包。
 source = 本服务器的源代码
-title = {name}：Trove 私人服务器
-about = PC 版 Trove 的非官方私人服务器。
+title = {name}：体素游戏私人服务器
+about = PC 体素游戏的非官方私人服务器。
 how_to_start = 如何开始
 what_this_is = 这是什么
-what = {name} 是一个从零写成的服务器，PC 版 Trove 客户端可以在上面玩。它还在开发中，所以游戏的一些部分缺失或表现不同。
-trove_account = 可以用我的 Trove 账号吗？
-trove_account_answer = 不可以。这里的账号是独立的：Trove 的东西不会转过来，这里的任何操作也不会改变你的 Trove 账号。请使用你没在别处用过的密码。
+what = {name} 是一个从零写成的体素游戏服务器。它还在开发中，所以游戏的一些部分缺失或表现不同。
+trove_account = 可以用我的 Glyph 或 Steam 账号吗？
+trove_account_answer = 不可以。这里的账号是独立的：没有东西会转过来，这里的任何操作也不会改变你的其他账号。请使用你没在别处用过的密码。
 official = 这是官方的吗？
-official_answer = 不是。它与 Gamigo 或 Trion Worlds 没有关系，也没有得到它们的认可。Trove 是其所有者的商标。
+official_answer = 不是。它与 Gamigo 或 Trion Worlds 没有关系，也没有得到它们的认可。所有商标归其所有者所有。
 
 [signin]
 with_passkey = 用通行密钥登录
@@ -876,8 +876,8 @@ your_code = 你的验证码是 {code}
 code_lasts = 有效期 15 分钟。绝不要把它告诉向你索要的人。
 stop = 停止接收这类邮件
 button = 如果按钮无法使用，请把这个地址复制到浏览器里：
-foot_at = 由 {name}（{host}）发送，它是 Trove 的非官方私人服务器。没有人阅读发到这里的回复。
-foot = 由 {name} 发送，它是 Trove 的非官方私人服务器。没有人阅读发到这里的回复。
+foot_at = 由 {name}（{host}）发送，它是体素游戏的非官方私人服务器。没有人阅读发到这里的回复。
+foot = 由 {name} 发送，它是体素游戏的非官方私人服务器。没有人阅读发到这里的回复。
 why_news = 你收到这封邮件，是因为你在账号页面同意了接收新闻邮件。
 to_one = 这是管理员只写给你一个人的。
 change_it = 如果不是你本人，请立刻更改密码并告诉管理员。
@@ -902,7 +902,7 @@ follows = 随季节和活动变化
 plain = 普通
 theme = 主题
 use = 应用
-about = PC 版 Trove 的非官方私人服务器。
+about = PC 体素游戏的非官方私人服务器。
 language = 语言
 
 [seasons]

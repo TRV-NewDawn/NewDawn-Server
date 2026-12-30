@@ -147,7 +147,7 @@ pub(crate) enum PhoneRefusal {
     NotHeld,
     #[error("the item is no phone, or not one of this use")]
     NotAPhone,
-    #[error("the player's Trove Mastery Rank is below the phone's")]
+    #[error("the player's Mastery Rank is below the phone's")]
     Mastery,
     #[error("the account's last phone line is within the cooldown")]
     TooSoon,

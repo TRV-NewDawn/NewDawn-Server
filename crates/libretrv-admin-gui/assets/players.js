@@ -1002,7 +1002,7 @@ function account(p) {
     can('mail.send') ? load(email, (r) => (r?.email ? section({ title: 'Write a mail', text: 'It goes to their confirmed address, at most 5 in a day.' }, writeMail(p)) : null)) : null,
     can('account.name_style') ? nameStyle(p) : null,
     can('account.snapshots') ? section({ title: 'Copies of their profile', text: 'Taken before something replaced it, so that you can go back.' }, load(() => read('account.snapshots', fixed), (rows) => snapshots(p, rows))) : null,
-    can('import.status') ? section({ title: 'Official profile', text: 'What they had on the official Trove servers, brought over to this one.' }, load(() => read('import.status', fixed), (status) => importPart(p, status))) : null,
+    can('import.status') ? section({ title: 'Official profile', text: 'What they had on the official servers, brought over to this one.' }, load(() => read('import.status', fixed), (status) => importPart(p, status))) : null,
     can('account.export') ? section({ title: 'Everything held about them', text: 'One file with all the server keeps of this account but its password, for when they ask for their data.' }, exportButton(p)) : null,
     p.allowed ? actions({
       title: 'Take off the allow list', text: 'They cannot log in any more. A ban does the same and is easier to undo.', method: 'account.deny', fixed, submit: 'Take off the list',

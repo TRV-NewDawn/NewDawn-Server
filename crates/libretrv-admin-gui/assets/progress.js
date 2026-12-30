@@ -30,7 +30,7 @@ const CLASSES = {
 };
 export const className = (key) => CLASSES[key] || words(key);
 const classOptions = () => Object.entries(CLASSES).sort((a, b) => a[1].localeCompare(b[1]));
-const TRACKS = { trv: 'Trove', geode: 'Geode', battle: 'Battle' };
+const TRACKS = { trv: 'New Dawn', geode: 'Geode', battle: 'Battle' };
 const SYSTEMS = { standard: 'Star Chart', gearcrafting: 'Gearcrafting', fishing: 'Fishing', runecrafting: 'Runecrafting' };
 const systemName = (key) => SYSTEMS[key] || words(key);
 
@@ -57,7 +57,7 @@ function mastery(player) {
     },
     {
       title: 'Set a mastery level', text: 'Puts one kind of mastery at a level.', method: 'mastery.set', submit: 'Set', fixed,
-      fields: [{ name: 'level', type: 'int', min: 0, max: limits.mastery_level_max, help: `At most ${number(limits.mastery_level_max)} for Trove, 100 for Geode and 50 for Battle.` }, track],
+      fields: [{ name: 'level', type: 'int', min: 0, max: limits.mastery_level_max, help: `At most ${number(limits.mastery_level_max)} for New Dawn, 100 for Geode and 50 for Battle.` }, track],
       done: masteryDone,
     },
     {
@@ -193,7 +193,7 @@ function titles(player) {
     }));
 }
 
-const CATEGORIES = { 0: 'Events', 1: 'Quests', 2: 'Club', 3: 'Club guest', 4: 'Tutorial', 5: 'Trove Agency', 6: 'Geodian', 7: 'Crystallogy', 8: 'Daily', 11: 'Small quests' };
+const CATEGORIES = { 0: 'Events', 1: 'Quests', 2: 'Club', 3: 'Club guest', 4: 'Tutorial', 5: 'Agency', 6: 'Geodian', 7: 'Crystallogy', 8: 'Daily', 11: 'Small quests' };
 const categoryName = (n) => CATEGORIES[n] || `Group ${n}`;
 
 function adventures(player) {

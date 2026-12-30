@@ -104,15 +104,15 @@ play_with_kit = Lancez le jeu depuis le kit de lancement que votre administrateu
 mods = Puis-je utiliser des mods ?
 mods_answer = Oui. Le launcher a un onglet Mods qui installe des mods et des packs de mods.
 source = Code source de ce serveur
-title = {name} : un serveur privé pour Trove
-about = Un serveur privé non officiel pour Trove sur PC.
+title = {name} : un serveur privé de jeu voxel
+about = Un serveur privé non officiel de jeu voxel sur PC.
 how_to_start = Pour commencer
 what_this_is = Ce que c'est
-what = {name} est un serveur écrit de zéro sur lequel le client PC de Trove peut jouer. Il est encore en chantier : des parties du jeu manquent ou marchent autrement.
-trove_account = Puis-je utiliser mon compte Trove ?
-trove_account_answer = Non. Les comptes d'ici sont séparés : rien ne vient de Trove, et rien de ce que vous faites ici ne change votre compte Trove. Choisissez un mot de passe que vous n'utilisez nulle part ailleurs.
+what = {name} est un serveur de jeu voxel écrit de zéro. Il est encore en chantier : des parties du jeu manquent ou marchent autrement.
+trove_account = Puis-je utiliser mon compte Glyph ou Steam ?
+trove_account_answer = Non. Les comptes d'ici sont séparés : rien n'est repris, et rien de ce que vous faites ici ne change vos autres comptes. Choisissez un mot de passe que vous n'utilisez nulle part ailleurs.
 official = Est-ce officiel ?
-official_answer = Non. Il n'est ni affilié à Gamigo ou à Trion Worlds, ni soutenu par eux. Trove est une marque de son propriétaire.
+official_answer = Non. Il n'est ni affilié à Gamigo ou à Trion Worlds, ni soutenu par eux. Toutes les marques appartiennent à leurs propriétaires.
 
 [signin]
 with_passkey = Se connecter avec une clé d'accès
@@ -876,8 +876,8 @@ your_code = Votre code est {code}
 code_lasts = Il sert pendant 15 minutes. Ne le donnez jamais à quelqu'un qui vous le demande.
 stop = Ne plus recevoir ces e-mails
 button = Si le bouton ne fait rien, copiez cette adresse dans votre navigateur :
-foot_at = Envoyé par {name} ({host}), un serveur privé non officiel pour Trove. Personne ne lit les réponses à cette adresse.
-foot = Envoyé par {name}, un serveur privé non officiel pour Trove. Personne ne lit les réponses à cette adresse.
+foot_at = Envoyé par {name} ({host}), un serveur privé non officiel de jeu voxel. Personne ne lit les réponses à cette adresse.
+foot = Envoyé par {name}, un serveur privé non officiel de jeu voxel. Personne ne lit les réponses à cette adresse.
 why_news = Vous recevez cet e-mail parce que vous avez accepté les actualités par e-mail sur la page du compte.
 to_one = Les administrateurs n'ont écrit ceci qu'à vous.
 change_it = Si ce n'était pas vous, changez votre mot de passe maintenant et prévenez l'administrateur.
@@ -902,7 +902,7 @@ follows = Suit la saison et les événements
 plain = Sobre
 theme = Thème
 use = Utiliser
-about = Un serveur privé non officiel pour Trove sur PC.
+about = Un serveur privé non officiel de jeu voxel sur PC.
 language = Langue
 
 [seasons]

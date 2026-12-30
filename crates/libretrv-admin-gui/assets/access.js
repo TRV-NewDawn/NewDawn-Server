@@ -330,7 +330,7 @@ function stacks() {
 
 // The notes the game has for a gift.
 const GIFT_TEXTS = [
-  ['SpecialCampaignItem', 'Special campaign item'], ['GiftFromTrove', 'Gift from Trove'], ['GiftFromOperationsTeam', 'Gift from the operations team'],
+  ['SpecialCampaignItem', 'Special campaign item'], ['GiftFromTrove', 'Gift from New Dawn'], ['GiftFromOperationsTeam', 'Gift from the operations team'],
   ['ThankYouForYourPatience', 'Thank you for your patience'], ['ApologyForTheBugs', 'Apology for the bugs'], ['Enjoy', 'Enjoy'],
 ];
 

@@ -104,15 +104,15 @@ play_with_kit = Start the game from the launch kit your admin gave you and log i
 mods = Can I use mods?
 mods_answer = Yes. The launcher has a Mods tab that installs mods and modpacks.
 source = Source code of this server
-title = {name}: a private Trove server
-about = An unofficial private server for Trove on PC.
+title = {name}: a private voxel game server
+about = An unofficial private voxel game server for PC.
 how_to_start = How to start
 what_this_is = What this is
-what = {name} is a server written from scratch that the Trove PC client can play on. It is still being made, so parts of the game are missing or work differently.
-trove_account = Can I use my Trove account?
-trove_account_answer = No. Accounts here are separate: nothing carries over from Trove, and nothing you do here changes your Trove account. Choose a password you use nowhere else.
+what = {name} is a voxel game server written from scratch. It is still being made, so parts of the game are missing or work differently.
+trove_account = Can I use my Glyph or Steam account?
+trove_account_answer = No. Accounts here are separate: nothing carries over, and nothing you do here changes your other accounts. Choose a password you use nowhere else.
 official = Is this official?
-official_answer = No. It is not affiliated with or endorsed by Gamigo or Trion Worlds. Trove is a trademark of its owner.
+official_answer = No. It is not affiliated with or endorsed by Gamigo or Trion Worlds. All trademarks belong to their owners.
 
 [signin]
 with_passkey = Sign in with a passkey
@@ -876,8 +876,8 @@ your_code = Your code is {code}
 code_lasts = It works for 15 minutes. Never give it to anyone who asks for it.
 stop = Get no more of these mails
 button = If the button does nothing, copy this address into your browser:
-foot_at = Sent by {name} ({host}), an unofficial private server for Trove. Nobody reads answers to this address.
-foot = Sent by {name}, an unofficial private server for Trove. Nobody reads answers to this address.
+foot_at = Sent by {name} ({host}), an unofficial private voxel game server. Nobody reads answers to this address.
+foot = Sent by {name}, an unofficial private voxel game server. Nobody reads answers to this address.
 why_news = You get this mail because you agreed to news by mail on the account page.
 to_one = The admins wrote this to you alone.
 change_it = If it was not you, change your password now and tell the admin.
@@ -902,7 +902,7 @@ follows = Follows the season and events
 plain = Plain
 theme = Theme
 use = Use
-about = An unofficial private server for Trove on PC.
+about = An unofficial private voxel game server for PC.
 language = Language
 
 [seasons]

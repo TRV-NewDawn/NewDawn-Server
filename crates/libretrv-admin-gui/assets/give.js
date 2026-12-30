@@ -257,7 +257,7 @@ export function productSpec(at) {
 }
 
 export const LINES = [
-  ['GiftFromTrove', 'A gift from Trove'], ['ThankYouForYourPatience', 'Thank you for your patience'], ['ApologyForTheBugs', 'Sorry for the bugs'],
+  ['GiftFromTrove', 'A gift from New Dawn'], ['ThankYouForYourPatience', 'Thank you for your patience'], ['ApologyForTheBugs', 'Sorry for the bugs'],
   ['Enjoy', 'Enjoy'], ['GiftFromOperationsTeam', 'A gift from the operations team'], ['SpecialCampaignItem', 'A special campaign item'],
 ];
 const waits = (online) => (online ? 'It waits in their Claims window now.' : 'It waits in their Claims window for when they next log in.');
