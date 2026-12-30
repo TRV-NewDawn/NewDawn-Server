@@ -3562,7 +3562,7 @@ mod tests {
         };
         let lost = SPAWN_LAYERS_YAML.replacen("{same_as: fae_spawns}", "{same_as: fae}", 1);
         assert!(parse(&lost).contains("fae_spawns_october2026: same_as names no row"));
-        let unknown = SPAWN_LAYERS_YAML.replacen("{fae: 1}", "{fairy: 1}", 1);
+        let unknown = SPAWN_LAYERS_YAML.replacen("{fae: 53}", "{fairy: 53}", 1);
         assert!(
             parse(&unknown).contains("fairy is not a mob"),
             "{}",
@@ -3581,7 +3581,7 @@ mod tests {
         let twice = MOBS_YAML.replacen("    6: 5.0", "    8: 5.0", 1);
         let refused = Data::parse(&twice, BIOMES_YAML, TUNING_YAML, TRAPS_YAML).unwrap_err();
         assert!(refused.0.contains("8 comes twice"), "{refused}");
-        let none = TUNING_YAML.replacen("awake_cap: 128", "awake_cap: 0", 1);
+        let none = TUNING_YAML.replacen("awake_cap: 192", "awake_cap: 0", 1);
         let refused = Data::parse(MOBS_YAML, BIOMES_YAML, &none, TRAPS_YAML).unwrap_err();
         assert_eq!(refused.0, "tuning.yaml: spawner.awake_cap is not above 0");
         // xp: a row of 15 zone levels, a slowdown that would speed experience up.

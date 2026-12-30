@@ -8,13 +8,14 @@ use std::time::{Duration, Instant};
 
 use serde::Deserialize;
 
+use crate::adventure::ore::lies_at;
 use crate::adventure::{LiquidKind, chosen};
 use crate::columns::COLUMN_EDGE;
 use crate::data::{Data, DataError, MobDraw, MobId};
 use crate::events::EntityId;
 use crate::mobs::{MobRole, MobSeed};
 use crate::worldgen::mix;
-use crate::worlds::{Biome, Realm, Recipe, ZoneRecipe};
+use crate::worlds::{Biome, Realm, Recipe, ZoneLevel, ZoneRecipe};
 
 pub(crate) use lay::Lay;
 
@@ -906,6 +907,7 @@ fn populate_with(
         laying,
         draws: Draws::of_column(laying.seed, origin),
         residents: Vec::new(),
+        layer_from: 0,
     };
     let mut layers: Vec<&'static str> = Vec::new();
     let mut biome = None;
@@ -1202,6 +1204,8 @@ struct Column<'a> {
     laying: &'a Laying<'a>,
     draws: Draws,
     residents: Vec<Resident>,
+    /// Where the residents of the layer being laid begin: a layer keeps its gap to its own alone.
+    layer_from: usize,
 }
 
 impl Column<'_> {
@@ -1211,7 +1215,12 @@ impl Column<'_> {
         let laying = self.laying;
         let table = laying.data.spawn_layers();
         let ground = self.ground;
+        let level = ZoneLevel::new(laying.level);
         for &name in layers {
+            if level.is_some_and(|level| !lies_at(name, level)) {
+                continue;
+            }
+            self.layer_from = self.residents.len();
             let Some((layer, density)) = table.row(name).and_then(|l| Some((l, l.density?))) else {
                 continue;
             };
@@ -1302,6 +1311,7 @@ impl Column<'_> {
             Spawns::Biome(_) => false,
         };
         let anywhere = (Place::Ground, ANY_HEIGHT);
+        self.layer_from = self.residents.len();
         for _ in 0..self.draws.count(invasion.elites.density) {
             self.lay(invasion.elites.mob, Rank::InvasionElite, anywhere, &holds);
         }
@@ -1375,7 +1385,7 @@ impl Column<'_> {
     }
 
     /// One point of `kind` and `rank` placed as `place`, at a spot of the column half the gap or
-    /// more inside it. The spot is `points.gap` or more from the column's other residents and
+    /// more inside it. The spot is `points.gap` or more from its layer's others in the column and
     /// clear of the spawn. Up to `points.tries` spots are tried, none if one falls where `fits`
     /// does not take its zone. That way a layer keeps its density over its zones' share of the
     /// column. Its home.
@@ -1400,8 +1410,9 @@ impl Column<'_> {
                 continue;
             };
             let gap = points.gap as f32;
-            let near = self.residents.iter().any(|other| {
+            let near = self.residents.iter().enumerate().any(|(at, other)| {
                 let [ox, _, oz] = other.home;
+                let gap = if at < self.layer_from { 1.0 } else { gap };
                 ((ox - x) as f32).hypot((oz - z) as f32) < gap
             });
             if near || !self.clear_of_spawn(kind, [x, y, z]) {
@@ -2050,7 +2061,10 @@ mod tests {
                     );
                     let apart = residents[..index].iter().all(|other| {
                         let [ox, _, oz] = other.home;
-                        pack || ((ox - x) as f32).hypot((oz - z) as f32) >= gap
+                        // The invasion's are a layer of their own.
+                        let invader = |rank| matches!(rank, Rank::Invader | Rank::InvasionElite);
+                        let theirs = invader(one.rank) != invader(other.rank);
+                        pack || theirs || ((ox - x) as f32).hypot((oz - z) as f32) >= gap
                     });
                     assert!(apart, "{residents:?}");
                     let rank = match one.rank {
@@ -2157,7 +2171,35 @@ mod tests {
         }
     }
 
-    /// The old model's placements, hashed, match the model's output before the points model.
+    /// The depths' layer lies at Uber 12 alone, beside the land's own and as thick as its row says.
+    #[test]
+    fn depths_mobs_live_in_the_long_shade() {
+        struct Shade;
+        impl Ground for Shade {
+            fn floor(&self, _: i32, _: i32, _: i32, place: Place, _: [i32; 2]) -> Option<i32> {
+                (place == Place::Ground).then_some(11)
+            }
+            fn spawns(&self, _: i32, _: i32) -> Spawns<'_> {
+                Spawns::Layers(&["spires02_spawns", "spawns_uber12_spires_levelbanded"])
+            }
+        }
+        let data = Data::builtin();
+        let count = |level| {
+            let born = (0..2_000).flat_map(|i| {
+                let origin = [i % 40 * 16, i / 40 * 16];
+                populate(origin, &Shade, &laying(5, FAR, level))
+            });
+            let (depths, own): (Vec<_>, Vec<_>) =
+                born.partition(|one| data.mob(one.kind).prefab.starts_with("npc/depths/"));
+            (depths.len(), own.len())
+        };
+        assert_eq!(count(14).0, 0);
+        let (depths, own) = count(15);
+        assert!((500..700).contains(&depths), "{depths}");
+        assert!(own > 2 * depths, "{own}");
+    }
+
+    /// The old model's placements, hashed, match what they were when its layers were last measured.
     #[test]
     fn the_old_model_places_as_before() {
         use crate::columns::{FNV_START, fnv};
@@ -2179,7 +2221,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(hash, 0xa69a_7bac_73a0_b2fa);
+        assert_eq!(hash, 0xa0f7_74b3_cf0c_3849);
     }
 
     /// A synthetic Drowned World, every block column's top cell at y 100 on land and 60 under the

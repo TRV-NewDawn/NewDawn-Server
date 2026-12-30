@@ -43,7 +43,7 @@ admin_spawn:
 
 # Every world's mobs: the spawner's, the dungeons' and !spawn's together.
 world:
-  max_mobs: 160               # the most one world keeps; the spawner's awake_cap and the dungeons' woken mobs
+  max_mobs: 240               # the most one world keeps; the spawner's awake_cap and the dungeons' woken mobs
   titan_summons: 100          # and of the mobs a Titan's zone spawns bear, counted apart
   mob_view_enter: 86.0        # a player is shown a mob once it is this near on the ground plane (libretrv_world::instance's sight)
   mob_view_leave: 92.0        # and sent that it is gone once it is farther; 0 shows every mob to every player
@@ -54,8 +54,8 @@ spawner:
   wake_radius: 64.0           # a resident wakes with a player this near its home (3D)
   sleep_radius: 88.0          # and sleeps with none this near on the ground plane
   sleep_after_ms: 15000       # for this long
-  awake_per_player: 24        # the most awake a living player, the nearest first; a lone player in the densest zones (0.42 to 0.49 points a column) has about 24 points within the wake radius
-  awake_cap: 128              # the most awake in one world; a few players in the densest zones, the mobs' AI cost bounded
+  awake_per_player: 48        # the most awake a living player, the nearest first; the spires hold about 44 points within the wake radius, the giantlands far more
+  awake_cap: 192              # the most awake in one world; a few players in the densest zones, the mobs' AI cost bounded
   populate_per_tick: 32       # columns of the stream circles laid ahead at once, nearest first, by a ground thread where there is one; a check lays what of the waking reach is still missing
 
 # Where a hex's lairs may stand (libretrv_world::adventure::dungeons), the dungeons' runs

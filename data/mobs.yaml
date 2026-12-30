@@ -356,6 +356,23 @@ roster:
   - {name: dream_monster_ultrafire, prefab: npc/giantlands/dream_monster_ultrafire}
   # The five-star side rooms' swarm.
   - {name: foxspirit_radiantfish, prefab: npc/giantlands/foxspirit_radiantfish}
+  # The depths, at Uber 12 (data/spawn_layers.yaml). The fish never fight.
+  - {name: fish_wanderer_air, prefab: npc/depths/fish_wanderer_01}
+  - {name: fish_wanderer_fire, prefab: npc/depths/fish_wanderer_02}
+  - {name: fish_wanderer_water, prefab: npc/depths/fish_wanderer_03}
+  - {name: biped_tail_depths_air, prefab: npc/depths/biped_tail_depths_air, attack_state: shootattack}
+  - {name: clam_depths_air, prefab: npc/depths/clam_depths_air, attack_state: throwattack}
+  - {name: iguana_depths_air, prefab: npc/depths/iguana_depths_air}
+  - {name: observer_depths_air, prefab: npc/depths/observer_depths_air}
+  - {name: pentapod_depths_fire, prefab: npc/depths/pentapod_depths_fire, attack_state: shootattack}
+  - {name: soulthief_depths_fire, prefab: npc/depths/soulthief_depths_fire, attack_state: shootattack}
+  - {name: dragonfly_depths_fire, prefab: npc/depths/dragonfly_depths_fire, attack_state: shootattack}
+  - {name: biped_tail_depths_fire, prefab: npc/depths/biped_tail_depths_fire, attack_state: throwattack}
+  - {name: blastflower_depths_fire, prefab: npc/depths/blastflower_depths_fire}
+  - {name: biped_tail_depths_water, prefab: npc/depths/biped_tail_depths_water}
+  - {name: crab_depths_water, prefab: npc/depths/crab_depths_water}
+  - {name: fae_depths_water, prefab: npc/depths/fae_depths_water, attack_state: shootattack}
+  - {name: floateye_depths_water, prefab: npc/depths/floateye_depths_water, attack_state: shootattack}
 # The hub's critters (libretrv_world::critters), roster mobs that never take a target.
 hub_critters:
   season: winter
