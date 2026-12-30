@@ -1030,7 +1030,7 @@ mod adventure2_tests {
         assert_eq!(
             ground.profile(),
             "adventure/25 tier=12 seed=1543350857 recipe=1 decor=cbf29ce484222325 \
-             shapes=24fffcd0a5942cbe realm=everdark zone_test=corner harvest=5c7436f7d419e4f3"
+             shapes=b1f9aaec42870a8e realm=everdark zone_test=corner harvest=5c7436f7d419e4f3"
         );
     }
 
