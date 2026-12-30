@@ -8,14 +8,14 @@ use std::borrow::Cow;
 
 use libretrv_codec::RawMessage;
 use libretrv_content::binfab::{self, Field, Object, Value};
-use libretrv_entity::wires::{RIGID_BODY, TRANSFORM};
+use libretrv_entity::wires::{EQUIPMENT, RIGID_BODY, TRANSFORM};
 use libretrv_entity::{Body, BuildError, Delta, Obj, UpdateBuilder, Val};
 
 use super::claims::delta_update;
 use super::entities::{CLASS_COMPONENT, entity_update, object_spawn};
 use super::events::net_event_message;
 use super::stats::STATS_WIRE;
-use crate::world::content::{BAR_SLOTS, ServiceEntity};
+use crate::world::content::{BAR_BASE, BAR_SLOTS, SLOT_TYPES, ServiceEntity};
 use crate::world::net_event::{self, Param};
 
 /// The game's service, `minigame_pickup` (index 323).
@@ -31,8 +31,13 @@ const TEAM_COMPONENT: u64 = 0xC;
 /// A player's PvP state (index 292).
 const PVP_STATE_COMPONENT: u64 = 0x248;
 
-/// The ability bar, in whose slot a carried flag lies.
+/// The ability bar, in whose last slot a carried flag lies.
 const BAR_COMPONENT: u64 = 0x194;
+/// See [`BAR_COMPONENT`].
+const FLAG_SLOT: u64 = BAR_SLOTS as u64 - 1;
+/// The bar's slot of the power-up a player holds, before the flag's, and the slot type it is bound at.
+const POWERUP_SLOT: u64 = FLAG_SLOT - 1;
+const POWERUP_KEY: u64 = 32;
 /// An effect an entity shows (f0 its key, f3 its offset).
 const EFFECT_COMPONENT: u64 = 0x2C;
 
@@ -195,15 +200,19 @@ pub struct StandingFlag {
 }
 
 /// The game service `service`'s flags (f4, `CTFFlagManager`): the `carried`, each its carrier's entity and
-/// its team, and the `standing`. A carried one's f1 stays with the player, its meaning unknown; 0 here.
+/// its team, and the `standing`. A carried one's f1 is the bar's slot it lies in, as the equipment counts it.
 pub fn flags_state(
     service: u64,
     carried: &[(u64, i64)],
     standing: &[StandingFlag],
 ) -> Result<RawMessage, BuildError> {
     let carried = carried.iter().map(|&(carrier, team)| {
-        let flag = Obj::new().with(0, Val::I64(carrier.cast_signed()));
-        Val::Obj(flag.with(2, Val::I64(team)))
+        Val::Obj(
+            Obj::new()
+                .with(0, Val::I64(carrier.cast_signed()))
+                .with(1, Val::Int(BAR_BASE + FLAG_SLOT as i64))
+                .with(2, Val::I64(team)),
+        )
     });
     let standing = standing.iter().map(|flag| {
         Val::Obj(
@@ -271,19 +280,53 @@ pub fn flag_spawn(flag: &StandingFlag) -> Result<[RawMessage; 2], BuildError> {
 /// The flag of `team` whose entity was `flag` in the last slot of the bar of the player `carrier`, or that
 /// slot empty again for `None` (seen: the first slot the class leaves free, the flag its item's prefab).
 pub fn carries(carrier: u64, flag: Option<(u64, i64)>) -> Result<RawMessage, BuildError> {
-    let held = match flag {
-        Some((flag, team)) => {
-            let prefab = flag_looks(team, false).0;
-            let item = Val::prefab_with(&prefab, flag.cast_signed(), Vec::new());
-            Obj::new().with(0, item).with(1, Val::Int(1))
-        }
+    let looks = flag.map(|(flag, team)| (flag_looks(team, false).0, flag));
+    let held = looks.as_ref().map(|(prefab, flag)| (&prefab[..], *flag));
+    bar_slot(carrier, FLAG_SLOT, held)
+}
+
+/// The power-up `held`, its consumable's prefab and entity, in its slot of the bar of the player `holder`, or that
+/// slot empty for `None`.
+pub fn powerup(holder: u64, held: Option<(&str, u64)>) -> Result<RawMessage, BuildError> {
+    bar_slot(holder, POWERUP_SLOT, held)
+}
+
+/// The slot `slot` of the bar of the player `holder` holds the item `held`, its prefab and entity, or nothing.
+fn bar_slot(holder: u64, slot: u64, held: Option<(&str, u64)>) -> Result<RawMessage, BuildError> {
+    let held = match held {
+        Some((prefab, item)) => Obj::new()
+            .with(0, Val::prefab_with(prefab, item.cast_signed(), Vec::new()))
+            .with(1, Val::Int(1)),
         None => Obj::new().with(0, Val::Null).with(1, Val::Int(0)),
     };
     let mut bar = Delta::new(BAR_COMPONENT)?;
-    bar.set_index(0, BAR_SLOTS as u64, BAR_SLOTS as u64 - 1, Val::Obj(held))?;
+    bar.set_index(0, BAR_SLOTS as u64, slot, Val::Obj(held))?;
     let mut run = UpdateBuilder::new();
     run.push_delta(&bar);
-    Ok(entity_update(carrier, &[run.bytes()]))
+    Ok(entity_update(holder, &[run.bytes()]))
+}
+
+/// The own player `own`'s power-up slot type bound to its power-up's slot of the bar, or to none (seen: 422 for the
+/// bar's slot 22, -1 after its use).
+pub fn powerup_key(own: u64, held: bool) -> Result<RawMessage, BuildError> {
+    let slot = if held {
+        BAR_BASE + POWERUP_SLOT as i64
+    } else {
+        -1
+    };
+    let mut worn = Delta::new(EQUIPMENT)?;
+    worn.set_index(0, SLOT_TYPES as u64, POWERUP_KEY, Val::Int(slot))?;
+    let mut run = UpdateBuilder::new();
+    run.push_delta(&worn);
+    Ok(entity_update(own, &[run.bytes()]))
+}
+
+/// `NotifyPowerupChange ("")` on the player's own entity `own`, when it took a power-up.
+#[must_use]
+pub fn powerup_changed(own: u64) -> RawMessage {
+    let id = net_event::POWERUP_COMPONENT_ID;
+    let none = [Param::Text(Vec::new().into())];
+    net_event_message(own, net_event::NOTIFY_POWERUP_CHANGE, &none, id)
 }
 
 /// The event `name` ([`net_event::FLAG_SPAWNED`] and its like) of the flag entity `flag` on the player

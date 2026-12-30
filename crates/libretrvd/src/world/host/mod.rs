@@ -139,6 +139,7 @@ mod outbox;
 mod paragon;
 mod plots;
 mod pockets;
+mod powerups;
 mod prefs;
 mod progress;
 mod progression;
@@ -6017,6 +6018,13 @@ impl WorldHost {
                 // A dodge loses a carried flag (`ctf`).
                 if path == ctf::DODGE_PATH {
                     self.drop_flag(session, at);
+                }
+                // A match's power-up (`powerups`).
+                let used = path
+                    .starts_with(crate::world::net_event::POWERUP_PREFIX)
+                    .then(|| path.clone());
+                if let Some(used) = used {
+                    self.use_powerup(session, &used, at);
                 }
             }
             // A failed take fires nothing, nor does a picked use's throw of another item; a throw

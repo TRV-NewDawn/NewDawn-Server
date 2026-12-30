@@ -1815,6 +1815,12 @@ pub const FLAG_DROPPED: &str = "FlagDropped";
 pub const FLAG_RETURNED: &str = "FlagReturned";
 /// See [`FLAG_SPAWNED`].
 pub const FLAG_CAPTURED: &str = "FlagCaptured";
+/// `(string)`, "" always, on the own player's 0x36E: what power-up it holds changed (seen 39 times).
+pub const NOTIFY_POWERUP_CHANGE: &str = "NotifyPowerupChange";
+/// Field 4 of [`NOTIFY_POWERUP_CHANGE`].
+pub const POWERUP_COMPONENT_ID: u32 = component(NOTIFY_POWERUP_CHANGE);
+/// Where the power-ups' consumables live; their uses go to the world host (`powerups`).
+pub const POWERUP_PREFIX: &str = "pvp/pvp_consumable_";
 /// A match's kill line, `(int64 dead, int64 killer, int, int)` on the scoreboard service. The killer is 0 for
 /// nobody's; the first int is 0 a player's kill, 1 a death nobody dealt, 2 a fall (seen 149 times); the second
 /// one's meaning is unknown.

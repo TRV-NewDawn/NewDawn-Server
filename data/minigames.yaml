@@ -74,6 +74,17 @@ pvp:
     back_s: {team: 5.0, neutral: 30.0} # Seen after a capture: 4.9 to 5.2 s in 352, 30.0 s in 8
     loose_s: 30                        # a guess: how long a loose flag lies untouched (seen up to 10 s, then touched)
     touch: 2.0                         # The radius round a flag that takes it: prefabs/pvp/ctf_flag_aoe's 0x108
+  # The power-ups at the map's power-up tags, from the set-up on. A touch takes one: one of `items` is drawn evenly
+  # (seen 71, 66 and 62 of 199), each with the effect its use puts on the player (its prefab's 0x10E). A player
+  # holds one, the last it took.
+  powerups:
+    cube: pvp/pvp_powerup
+    items:
+      pvp/pvp_consumable_speed_boost: abilities/pvp/use_consumable_speed_boost
+      pvp/pvp_consumable_heal_35: abilities/pvp/use_consumable_heal_35
+      pvp/pvp_consumable_juggernaut: abilities/pvp/use_consumable_juggernaut
+    back_s: 11           # Seen: the next 10 to 11 s after one was taken (178 of 270)
+    touch: 1.0           # Seen: the cube's own ball, 0x0A f4
   # The queue for matches nobody opens, at the hub's Battle Mode portal and by the client's own key
   # (RequestPVPSession). Its player plays on wherever it likes until enough are in: then a match of one of `modes`
   # that they fill is drawn, on a map of the archive drawn too, and all are taken there; who queues while one
@@ -81,7 +92,7 @@ pvp:
   # free-for-all.
   queue:
     portal: placeable/portal/pvp_matchmaker_interactive
-    portal_at: [59, 85, 56]
+    portal_at: [71, 85, 56]
     modes: [dm_10, ctf_5v5, teamdm_5v5]
     gather_s: 20         # a guess: how long two or more in the queue wait for others
     late_s: 60           # a guess: a match with less time left takes nobody from the queue

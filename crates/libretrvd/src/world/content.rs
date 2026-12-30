@@ -34,13 +34,14 @@ pub use self::atlas::{
     TIER_ITEM, adventure2_item, atlas_body, atlas_item_ids, item_tier, node_key, tier_item_id,
 };
 pub use self::built::{
-    ALLY_KIND, BAR_SLOTS, BASE_STATS_FORMAT, BaseStats, BaseStatsError, COLLECTION_KINDS, Changes,
-    ClassBody, CollectionKind, DEFAULT_MAGRIDER, DEFAULT_MOUNT, EMBLEM_KIND, EMBLEM_SLOT_TYPES,
-    Equippable, FLASK_USER, GEODE_MASTERY, MASTERY, MOST_LAUNCHERS, MOTION_MODE, NONE_BY_DEFAULT,
-    OWN_COMPONENTS, OWNED_KINDS, OthersParts, PLAYER_BOUNDS, PLAYER_GRAVITY, PVP_MASTERY, Pick,
-    PlayerBuilder, PlayerBuilderError, RECALL_OBJECTIVE, RECALL_OBJECTIVE_DONE_MS, START_LEVEL,
-    STARTER_BLOCK_COUNT, STARTER_BLOCKS_DIR, STAT_COUNT, SYNTHETIC_MARK, Standing,
-    TUTORIAL_COMPONENT, collection_field, default_pole, favorites_map, tower_update,
+    ALLY_KIND, BAR_BASE, BAR_SLOTS, BASE_STATS_FORMAT, BaseStats, BaseStatsError, COLLECTION_KINDS,
+    Changes, ClassBody, CollectionKind, DEFAULT_MAGRIDER, DEFAULT_MOUNT, EMBLEM_KIND,
+    EMBLEM_SLOT_TYPES, Equippable, FLASK_USER, GEODE_MASTERY, MASTERY, MOST_LAUNCHERS, MOTION_MODE,
+    NONE_BY_DEFAULT, OWN_COMPONENTS, OWNED_KINDS, OthersParts, PLAYER_BOUNDS, PLAYER_GRAVITY,
+    PVP_MASTERY, Pick, PlayerBuilder, PlayerBuilderError, RECALL_OBJECTIVE,
+    RECALL_OBJECTIVE_DONE_MS, SLOT_TYPES, START_LEVEL, STARTER_BLOCK_COUNT, STARTER_BLOCKS_DIR,
+    STAT_COUNT, SYNTHETIC_MARK, Standing, TUTORIAL_COMPONENT, collection_field, default_pole,
+    favorites_map, tower_update,
 };
 #[cfg(test)]
 pub(crate) use self::calendar::tests as calendar_testing;
@@ -90,7 +91,8 @@ pub(crate) const HEAD_COMPONENT: u64 = look::HEAD;
 /// The rig component, 0x50.
 pub(crate) const RIG_COMPONENT: u64 = look::RIG;
 pub use self::minigames::{
-    ByFlag, Game, Minigames, MinigamesData, PvpData, PvpFlags, PvpMode, PvpTeam, levels_reached,
+    ByFlag, Game, Minigames, MinigamesData, PvpData, PvpFlags, PvpMode, PvpPowerups, PvpTeam,
+    levels_reached,
 };
 #[cfg(test)]
 pub(crate) use self::mobs::plain_view;

@@ -16,7 +16,7 @@ use libretrv_world::{BlockPos, SessionId};
 use tracing::{debug, error, info};
 
 use super::WorldHost;
-use super::pvp::{CAPTURES_FIELD, Match, RETURNS_FIELD, SCORE_FIELD};
+use super::pvp::{CAPTURES_FIELD, Match, RETURNS_FIELD, SCORE_FIELD, Walk};
 use super::tally::{MatchKind, PvpCount};
 use crate::protocol;
 use crate::protocol::minigames::{self as wire, Board, NO_TEAM, Row, StandingFlag, State, Team};
@@ -27,10 +27,6 @@ use crate::world::net_event::{
 
 /// The player's own dodge, which drops a carried flag (seen: 0.3 s after the key).
 pub(super) const DODGE_PATH: &str = "ability_dodge";
-
-/// The longest move between two looks swept for flags; a longer one is a teleport, which touches only
-/// what is where it ends.
-const LONGEST_SWEEP: f32 = 8.0;
 
 /// A match's flags and the blocks they are brought to.
 #[derive(Debug)]
@@ -285,35 +281,23 @@ impl WorldHost {
         told
     }
 
-    /// The flags of the match of `world` at `now`: those touched on the way since the last look are taken up,
+    /// The flags of the match of `world` at `now`: those touched on `walks` are taken up,
     /// sent home or brought, and those due stand at their places again.
-    pub(super) fn follow_flags(&mut self, world: WorldId, now: Instant) {
+    pub(super) fn follow_flags(
+        &mut self,
+        world: WorldId,
+        walks: &BTreeMap<SessionId, Walk>,
+        now: Instant,
+    ) {
         let Some(rules) = self.pvp_data().map(|data| data.flags) else {
             return;
         };
-        let Some(game) = self.matches.get_mut(&world) else {
-            return;
-        };
-        if game.flags.is_none() || game.state != State::Playing {
+        let playing = (self.matches.get(&world))
+            .is_some_and(|game| game.flags.is_some() && game.state == State::Playing);
+        if !playing {
             return;
         }
-        let Some(instance) = self.registry.instance(world) else {
-            return;
-        };
-        let mut walks: BTreeMap<SessionId, ([f32; 3], [f32; 3])> = BTreeMap::new();
-        for (&session, fighter) in &mut game.players {
-            let living = instance
-                .player(session)
-                .filter(|_| !self.registry.is_dead(session));
-            let Some(at) = living.map(|player| player.position.to_array()) else {
-                fighter.last = None;
-                continue;
-            };
-            let from = fighter.last.replace(at).unwrap_or(at);
-            let far = (0..3).any(|axis| (at[axis] - from[axis]).abs() > LONGEST_SWEEP);
-            walks.insert(session, (if far { at } else { from }, at));
-        }
-        for (session, walk) in walks {
+        for (&session, &walk) in walks {
             self.touch_flags(world, session, walk, &rules, now);
         }
         self.flags_due(world, &rules, now);
@@ -325,7 +309,7 @@ impl WorldHost {
         &mut self,
         world: WorldId,
         session: SessionId,
-        (from, at): ([f32; 3], [f32; 3]),
+        (from, at): Walk,
         rules: &PvpFlags,
         now: Instant,
     ) {

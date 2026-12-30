@@ -79,6 +79,8 @@ pub struct PvpData {
     pub map: String,
     /// Capture the Flag's rules.
     pub flags: PvpFlags,
+    /// The power-ups.
+    pub powerups: PvpPowerups,
     /// The public queue.
     pub queue: PvpQueueRules,
     /// The TRV mastery the hub portal asks.
@@ -238,6 +240,20 @@ pub struct PvpMode {
 
 const fn waits() -> bool {
     true
+}
+
+/// The power-ups of [`PvpData`].
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PvpPowerups {
+    /// What stands at the tags.
+    pub cube: String,
+    /// The consumables one may be, each with the effect of its use.
+    pub items: BTreeMap<String, String>,
+    /// How long after one is taken the next stands there, in seconds.
+    pub back_s: f64,
+    /// The radius round one whose touch takes it.
+    pub touch: f32,
 }
 
 /// The public queue of [`PvpData`] (`crate::pvp_queue`).

@@ -216,6 +216,9 @@ pub const NEUTRAL_FLAG_TAG: u8 = 20;
 /// Where the teams' own flags stand, team 0 to 3 ([`FLAG_CAPTURE_TAGS`]).
 pub const FLAG_SPAWN_TAGS: [u8; 4] = [21, 22, 23, 24];
 
+/// Where a match's power-ups stand (`pvptag_pvp_randompowerup`; seen in three recorded matches).
+pub const POWERUP_TAG: u8 = 25;
+
 /// The block a capture tag becomes once its match's lobby is over, not solid, its data's low byte the team
 /// (seen; the exe's `Block_CTF_FlagCapture`).
 pub const FLAG_CAPTURE_KIND: u16 = 171;

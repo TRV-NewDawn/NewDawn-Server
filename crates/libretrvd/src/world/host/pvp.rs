@@ -17,6 +17,7 @@ use tracing::{debug, error, info, warn};
 
 use super::ctf::Flags;
 use super::minigame::centre_top;
+use super::powerups::{Held, Powerups};
 use super::tally::{MatchKind, PvpCount};
 use super::{Delivery, GameMap, HostedWorld, WorldHost};
 use crate::protocol;
@@ -38,6 +39,16 @@ const HURT_FIELD: u64 = 33;
 /// The scoreboard row's place at a free-for-all's end, from 1.
 const PLACE_FIELD: u64 = 26;
 pub(super) const SCORE_FIELD: u64 = 10;
+
+/// The claim of the match's first kill, which the game's service names in every recorded match (its card shows
+/// it), though the one who made it was not paid it ([`PvpData::placement`]).
+const FIRST_BLOOD: &str = "pvp_firstBlood";
+
+/// The longest move between two looks swept for flags and power-ups.
+const LONGEST_SWEEP: f32 = 8.0;
+
+/// A move of a player's feet, from one place to another.
+pub(super) type Walk = ([f32; 3], [f32; 3]);
 
 /// The fewest players a match plays on with.
 const FEWEST: usize = 2;
@@ -144,7 +155,9 @@ pub(super) struct Fighter {
     struck: bool,
     /// Whether it took a flag up.
     pub(super) flagged: bool,
-    /// Where its feet were at the last look for flags.
+    /// The power-up it holds (`super::powerups`).
+    pub(super) power: Option<Held>,
+    /// Where its feet were at the last look ([`WorldHost::walks`]).
     pub(super) last: Option<[f32; 3]>,
     /// Its arrival.
     since: Instant,
@@ -211,6 +224,7 @@ pub(super) struct Match {
     pub(super) scores: BTreeMap<i64, i64>,
     /// Capture the Flag's flags.
     pub(super) flags: Option<Flags>,
+    pub(super) powerups: Powerups,
     arrivals: usize,
     /// When its play began.
     began: Option<Instant>,
@@ -249,6 +263,7 @@ impl Match {
             players: BTreeMap::new(),
             scores: BTreeMap::new(),
             flags: None,
+            powerups: Powerups::default(),
             arrivals: 0,
             began: None,
             first_kill: None,
@@ -536,6 +551,7 @@ impl WorldHost {
                 setup.map
             )));
         }
+        let powerups = Powerups::on(|tag| room.tagged(tag));
         let pads = pads.arriving_at(spawns[0]);
         let id = self
             .registry
@@ -553,7 +569,8 @@ impl WorldHost {
             data.exit_s as f32,
         ];
         let pays = &data.placement;
-        let places = [&pays.win, &pays.second, &pays.rest, &pays.first_blood].map(|key| &key[..]);
+        let [win, second, rest] = [&pays.win, &pays.second, &pays.rest].map(|key| &key[..]);
+        let places = [win, second, rest, FIRST_BLOOD];
         let pays = (places, [&data.daily.complete[..], &data.daily.win[..]]);
         let mut services = wire::game_service(game_service, &path, times, Some(pays))
             .and_then(|service| {
@@ -576,6 +593,7 @@ impl WorldHost {
             game_service,
             board,
             flags,
+            powerups,
             ..Match::lobby(setup, look, teams, spawns, sides)
         };
         let respawn = Duration::from_secs_f64(data.respawn_s);
@@ -657,6 +675,7 @@ impl WorldHost {
             hurt: 0,
             struck: false,
             flagged: false,
+            power: None,
             last: None,
             since: now,
         };
@@ -717,6 +736,7 @@ impl WorldHost {
         self.registry.set_stat_rescaler(session, wire::PVP_RANGES);
         self.send_burst(session, spawn);
         self.tell_match(world, &all);
+        self.powerups_for_newcomer(world, session);
         debug!(session = %session, world = %world, team, "a player is in a PvP match");
     }
 
@@ -1017,6 +1037,29 @@ impl WorldHost {
         portal.then_some((open.world, data.mastery))
     }
 
+    /// Where each living player of the match of `world` went since the last look; one who went farther than
+    /// [`LONGEST_SWEEP`] was put there, and touches only what is where it ends.
+    fn walks(&mut self, world: WorldId) -> BTreeMap<SessionId, Walk> {
+        let mut walks = BTreeMap::new();
+        let (Some(game), Some(instance)) =
+            (self.matches.get_mut(&world), self.registry.instance(world))
+        else {
+            return walks;
+        };
+        for (&session, fighter) in &mut game.players {
+            let living = instance.player(session);
+            let living = living.filter(|_| !self.registry.is_dead(session));
+            let Some(at) = living.map(|player| player.position.to_array()) else {
+                fighter.last = None;
+                continue;
+            };
+            let from = fighter.last.replace(at).unwrap_or(at);
+            let far = (0..3).any(|axis| (at[axis] - from[axis]).abs() > LONGEST_SWEEP);
+            walks.insert(session, (if far { at } else { from }, at));
+        }
+        walks
+    }
+
     /// The match of `world` at `now`: the lobby's wait, its line and the timer's sync, then each
     /// beat due.
     fn follow_match(&mut self, world: WorldId, now: Instant) {
@@ -1059,7 +1102,9 @@ impl WorldHost {
         for (session, line) in lines {
             self.deliver_frame(session, vec![line], Delivery::Reliable);
         }
-        self.follow_flags(world, now);
+        let walks = self.walks(world);
+        self.follow_powerups(world, &walks, now);
+        self.follow_flags(world, &walks, now);
         let Some(starts) = starts else {
             return;
         };
@@ -1197,7 +1242,10 @@ impl WorldHost {
         }
         match beat {
             // Seen in the frames between the lobby's end and the countdown.
-            Beat::Spawn => self.show_captures(world),
+            Beat::Spawn => {
+                self.show_captures(world);
+                self.raise_powerups(world, now);
+            }
             Beat::Begin => self.raise_flags(world, now),
             _ => {}
         }
@@ -1353,9 +1401,11 @@ impl WorldHost {
         let sides = (teams.iter().take(look.teams))
             .map(|team| (team.id, vec![at]))
             .collect();
+        let powerups = Powerups::on(flags);
         let flags = look.flags.then(|| Flags::on(&teams, flags));
         let made = Match {
             flags,
+            powerups,
             ..Match::lobby(setup, look, teams, vec![at], sides)
         };
         let respawn = Duration::from_secs_f64(data.respawn_s);

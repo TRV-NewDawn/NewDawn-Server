@@ -5526,6 +5526,23 @@ impl Registry {
             .respawn(session, now)
     }
 
+    /// The effect `effect` over `session`'s player at `now`, as an item it uses applies it: a match's power-up.
+    pub fn give_effect(&mut self, session: SessionId, effect: &str, now: Instant) -> Vec<Outgoing> {
+        let Ok(instance) = self.located_mut(session) else {
+            return Vec::new();
+        };
+        let Some(holder) = instance
+            .sim
+            .players
+            .get(&session)
+            .map(|player| player.entity)
+        else {
+            return Vec::new();
+        };
+        let who = (holder, holder, None);
+        instance.apply_effect(who, effect, crate::effects::Via::Applier, now)
+    }
+
     /// `session`'s player's click at `now` on the icon of its effect `effect`
     /// (`Instance::click_off`): what that tells every player of its world; nothing when it is in
     /// no world.

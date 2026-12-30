@@ -8,8 +8,9 @@ use crate::protocol::minigames::{GAME_COMPONENT, SCOREBOARD_COMPONENT};
 use crate::world::content::{Minigames, MinigamesData};
 
 /// The flag tags' cells from the spawn's: the reds' (team 11) flag west, the blues' east, the neutral one
-/// north; each team brings flags to its own side, south.
-const CELLS: [(u8, [i32; 3]); 5] = [
+/// north; each team brings flags to its own side, south. A power-up stands in the south's middle.
+const CELLS: [(u8, [i32; 3]); 6] = [
+    (25, [0, 0, -8]),
     (21, [-8, 0, 0]),
     (22, [8, 0, 0]),
     (20, [0, 0, 8]),
@@ -26,15 +27,16 @@ struct Played {
 impl Played {
     /// The match's looks up to `after` seconds from here, ten a second; what the first player was told.
     fn pass(&mut self, after: f64) -> Vec<RawMessage> {
+        let mut told = Vec::new();
         for _ in 0..(after * 10.0).round() as usize {
             self.now += Duration::from_millis(100);
             let Fixture { host, store, .. } = &mut self.f;
             host.follow_matches(store, self.now);
+            let mut readers = self.readers.iter_mut().map(drain);
+            told.extend(readers.next().unwrap_or_default());
+            readers.for_each(drop);
         }
-        for reader in &mut self.readers[1..] {
-            drain(reader);
-        }
-        drain(&mut self.readers[0])
+        told
     }
 
     /// `player` walks to the cell of `tag`; what the first player was told.
@@ -169,7 +171,7 @@ fn a_match_of_capture_the_flag_by_time() {
     assert_eq!(flags_told(&told), Some((0, 3)));
 
     // The reds' own flag at its place is nothing to a red. The others stand apart.
-    p.f.step(3, [0.0, 0.0, -8.0]);
+    p.f.step(3, [0.0, 0.0, -4.0]);
     p.f.step(4, [8.0, 0.0, 5.0]);
     assert_eq!(flagged(&p.walks(1, 21)), []);
     // A blue takes it, falls dead and leaves it there; a second blue may take it on, a red sends it home.
@@ -234,8 +236,33 @@ fn a_match_of_capture_the_flag_by_time() {
     assert_eq!(flags_told(&p.pass(0.6)), Some((0, 2)));
     assert_eq!(flags_told(&p.pass(25.5)), Some((0, 3)));
 
+    // Ann takes the power-up, uses it by the path it has and holds none; the next stands there 11 s after.
+    let took = |told: &[RawMessage]| names(told).contains(&"NotifyPowerupChange".to_owned());
+    assert!(took(&p.walks(1, 25)));
+    let held = p.f.host.pvp_data().unwrap().powerups.items.into_keys();
+    let inbox = p.f.host.members[&SessionId(1)].inbox.clone();
+    for (counter, path) in (20..).zip(held) {
+        let slot_type = None;
+        let used = AbilityInput::Other {
+            counter,
+            path,
+            slot_type,
+        };
+        assert!(inbox.push(used, p.now));
+    }
+    let Fixture { host, store, .. } = &mut p.f;
+    host.drain_inbox(store, SessionId(1));
+    let emptied = deltas(&drain(&mut p.readers[0]), 41, 0x84);
+    assert_eq!(
+        emptied.len(),
+        1,
+        "used once, though every kind was asked for"
+    );
+    assert!(!took(&p.pass(10.8)));
+    assert!(took(&p.pass(0.4)), "she still stands there");
+
     // The time ends it.
-    let told = p.pass(270.0);
+    let told = p.pass(260.0);
     let told = names(&told);
     assert!(told.contains(&"TimeWarning".to_owned()) && told.contains(&"TeamVictory".to_owned()));
     let over = p.f.host.pvp_report(p.f.hub).unwrap();
