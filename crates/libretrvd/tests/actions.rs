@@ -848,7 +848,7 @@ async fn custom_dance_shows_to_who_can_play_it() {
     let (mut a, mut b) = two_players(&harness, (900_000_000_000_061, 900_000_000_000_062)).await;
     let emote = |number| {
         let params = [Param::Int(number)];
-        client_event(a.entity, net_event::START_EMOTE, &params, Some(44))
+        client_event(a.entity, "StartEmote", &params, Some(44))
     };
     let shown = |number| {
         let params = vec![Param::Int(number)];
