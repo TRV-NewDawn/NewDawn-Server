@@ -64,10 +64,20 @@ fn class_switch_sends_entity_update() {
 fn others_are_told_each_mastery() {
     use crate::world::content::testing::{built, entry};
     use crate::world::host::progress::{BATTLE_MASTERY_KEY, GEODE_MASTERY_KEY, MASTERY_KEY};
-    use libretrv_entity::{ComponentView, EntityView, Val};
+    use libretrv_content::tables::MasteryTable;
+    use libretrv_entity::{EntityView, Val};
 
-    let content = Arc::new(entry::hub(built::builder_of(&[0, 6]), Some(0)));
-    let mut f = Fixture::with_hub_entry(content, Some(0), 900_000);
+    let table = MasteryTable {
+        deltas: vec![100; 41],
+        level_rewards: vec![Vec::new(); 41],
+        ..MasteryTable::default()
+    };
+    let mut content = (*tables::placeholder()).clone();
+    content.mastery = table.clone();
+    content.geode_mastery = table.clone();
+    content.pvp_mastery = table;
+    let entry = Arc::new(entry::hub(built::builder_of(&[0, 6]), Some(0)));
+    let mut f = Fixture::start_with_content(None, entry, Some(0), 900_000, Arc::new(content));
     let (alice, bob) = (f.account("Alice"), f.account("Bob"));
     for (key, level) in [
         (MASTERY_KEY, 30),

@@ -2292,11 +2292,12 @@ mod tests {
             let ai = root(wires::AI);
             assert!(ai.str(4).is_some(), "{}: a name", mob.name);
             let attacks = ai.items(19).map_or(0, <[_]>::len);
-            // The Sawblade's is empty: it never draws, nor does a piñata.
+            // The Sawblade's is empty: it never draws, nor does a piñata or a fish of the depths.
             let own = content.prefabs.get(&mob.prefab);
             let pinata = own.is_some_and(|own| content.lootboxes.pinata_tag(&own.tags).is_some());
+            let peaceful = mob.name == "moon_disk" || mob.name.starts_with("fish_wanderer");
             assert!(
-                attacks >= 1 || mob.name == "moon_disk" || pinata,
+                attacks >= 1 || peaceful || pinata,
                 "{}: an attack list",
                 mob.name
             );
