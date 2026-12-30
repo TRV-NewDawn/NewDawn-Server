@@ -274,8 +274,7 @@ walks:
 # save), waits this many seconds before the next, shown on Q; the official value beside each. While a row is set,
 # the 5 s after a vial or emblem change or a class switch also holds the automatic drink (the save still comes).
 flask:
-  use_cooldowns:
-    collections/flask/vial_auto: 60   # a trial; official 0 (0x10E s1.f3 = 0, flask_auto_use s2.f4 = 0.7 to 137 s apart)
+  use_cooldowns: {}   # none: recorded players drink every vial again within a second
 
 # The ore (libretrv_world::adventure::ore). A world's config may give its own (world.ore_node_scale).
 ore:
