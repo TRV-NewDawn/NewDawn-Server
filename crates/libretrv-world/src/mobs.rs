@@ -1424,7 +1424,12 @@ impl TierStats {
         let row = tiers.level(level);
         let level = level.get();
         let (health, damage) = own.map_or((1.0, 1.0), |own| (own.health, own.damage));
-        let role = role.factors(&tiers.roles);
+        let role = match own {
+            Some(own) if own.lesser && role == MobRole::DungeonBoss => {
+                &tiers.roles.dungeon_boss_lesser
+            }
+            _ => role.factors(&tiers.roles),
+        };
         let (health_add, by_role) = match own {
             Some(own) if own.alone => (0.0, 1.0),
             _ => (role.health_add, role.damage),

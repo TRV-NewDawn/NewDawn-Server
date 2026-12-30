@@ -29,6 +29,16 @@ fn role_and_prefab_scale_mob() {
     let mini = TierStats::of(data, 12, MobRole::MiniBoss, Some(&shooter));
     assert!((mini.max_health / row(12).health - 2.55).abs() < 1e-9);
     assert_eq!(out(&mini), row(12).outgoing * 0.85);
+    // A large dungeon's boss of a lesser prefab is less than another's, as a lair's it's the same.
+    let king = libretrv_content::tables::Prefab {
+        path: "npc/biped_candy_muffin_king_boss".into(),
+        ..Default::default()
+    };
+    let of = |role, prefab| TierStats::of(data, 12, role, prefab);
+    let lesser = of(MobRole::DungeonBoss, Some(&king));
+    assert!((lesser.max_health / row(12).health - 4.8).abs() < 1e-9);
+    assert_eq!(out(&lesser), row(12).outgoing * 0.95);
+    assert_eq!(of(MobRole::Boss, Some(&king)), of(MobRole::Boss, None));
     // A merchant takes level 0's row in any world; past Uber 12 the table holds.
     let merchant = libretrv_content::tables::Prefab {
         path: "npc/hub/merchant_zq".into(),
