@@ -442,6 +442,19 @@ fn mushrooms_grow_and_clones_come_by_threes() {
         steps(&|event| matches!(event, WorldEvent::MobSpawned(view) if view.kind == "mushroom"));
     assert_eq!((planted.len(), grown.len()), (3, 3));
     assert_eq!(grown[0] - planted[0], 100, "4 s");
+    let mushrooms: Vec<EntityId> = (told.iter())
+        .filter_map(|(_, event)| match event {
+            WorldEvent::AbilityEntitySpawned(view) => Some(view.entity),
+            _ => None,
+        })
+        .collect();
+    let gone = steps(
+        &|event| matches!(event, WorldEvent::AbilityEntityGone { entity, .. } if mushrooms.contains(entity)),
+    );
+    assert!(
+        gone.len() == 3 && gone.iter().all(|&step| step <= grown[0] + 4),
+        "{grown:?} {gone:?}"
+    );
 
     let (mut t, _, boss) = modded("mirror_multiple", 3.0, start).unwrap();
     let told = ticks(&mut t, start, 1..=20);

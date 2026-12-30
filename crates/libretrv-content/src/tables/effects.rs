@@ -2337,6 +2337,7 @@ impl Effect {
                     interval: double(s1, 5).unwrap_or(1.0),
                     modifiers: (s1.get(8).and_then(Value::as_object))
                         .map_or_else(Vec::new, |group| Modifier::read_list(group, 0)),
+                    lifts_most: boolean(s1, 9, false),
                     growth: float(s1, 11).unwrap_or(0.0),
                     pvp_only: boolean(s1, 13, false),
                 }))
@@ -4159,6 +4160,10 @@ pub struct DamageOverTime {
     /// Field 8's `ModDataGroup` f0: the modifiers it puts on its holder from its start to its end,
     /// on the authority alone (`FUN_14066a110`, `FUN_14066a210`, `FUN_140871d30`).
     pub modifiers: Vec<Modifier>,
+    /// Field 9: a hit of it no one casts takes all it deals, whatever its holder's most a hit (0x02
+    /// f24, [`HitClamp::most`]), which the engine sets to the holder's MaxHealth for the hit
+    /// (`FUN_1406699a0`).
+    pub lifts_most: bool,
     /// Field 11: what each refresh adds to each hit's f12 and f32, a share of their values at its
     /// start (`FUN_140669c90`).
     pub growth: f32,

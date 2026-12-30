@@ -94,6 +94,7 @@ fn over_time() -> DamageOverTime {
         interval: 1.0,
         modifiers: Vec::new(),
         growth: 0.0,
+        lifts_most: false,
         pvp_only: false,
     }
 }

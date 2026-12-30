@@ -1200,6 +1200,12 @@ impl Sim {
         clamp.filter(|_| hit.damage.flags & 2 == 0)
     }
 
+    /// The clamp of `id`, an entity on the side the players' hits take
+    /// ([`crate::entities::Entities::sided`]).
+    fn clamp_of(&mut self, id: EntityId) -> Option<&mut HitClamp> {
+        self.ents.sided.get_mut(&id)?.as_mut()
+    }
+
     /// Lands `amount` of `struck` on its minion, and sends it to the players who see the minion.
     fn minion_hurt(&mut self, struck: &Struck<'_>, amount: f64, out: &mut Landing) -> bool {
         let (target, now, dealer) = (struck.target, struck.now, &struck.hit.dealer);
@@ -2079,7 +2085,16 @@ impl Sim {
                 .events
                 .extend(self.lose_energy(hit.holder, info.energy, now));
         }
-        let Some(landing) = self.land(hit.holder, &blow, now, rolls) else {
+        // No one's hit of f9 lifts the most a hit takes of its holder for itself (`FUN_1406699a0`): a
+        // boss's mushroom dies of it whole, a Dracolyte's idol loses 1 (both seen).
+        let lifts = blow.dealer.entity == NO_CASTER && hit.lifts_most(&content);
+        let most = self.clamp_of(hit.holder).filter(|_| lifts);
+        let most = most.map(|clamp| std::mem::replace(&mut clamp.most, -1));
+        let landing = self.land(hit.holder, &blow, now, rolls);
+        if let (Some(most), Some(clamp)) = (most, self.clamp_of(hit.holder)) {
+            clamp.most = most;
+        }
+        let Some(landing) = landing else {
             return landed;
         };
         landed.events.extend(landing.events);
