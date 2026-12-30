@@ -5,7 +5,7 @@ use super::*;
 /// The install's Double Experience Potion doubles a kill's experience for an hour.
 #[test]
 fn double_xp_potion_lasts_hour() {
-    use crate::world::content::{Catalog, PlayerBuilder, StoreData};
+    use crate::world::content::{Catalog, PlayerBuilder, PurchaseRefusal, StoreData};
     use crate::world::shop::Bought;
     use libretrv_content::tables::{ItemCatalog, Prefab, Prefabs, item_def};
     use libretrv_store::Currency;
@@ -48,6 +48,32 @@ fn double_xp_potion_lasts_hour() {
         let at = Instant::now();
         f.host.buy(&mut f.store, SessionId(1), (PACK, b"TWC"), at)
     };
+    // Three cost more than she has: none is bought. Two take all of it.
+    let several = |f: &mut Fixture, count| {
+        let at = Instant::now();
+        let pack = (PACK, &b"TWC"[..]);
+        f.host.buy_many(&mut f.store, SessionId(1), pack, count, at)
+    };
+    let credits = |f: &mut Fixture| f.store.wallets().get(alice).unwrap().credits;
+    let refused = several(&mut f, 3);
+    assert_eq!(refused, Err(PurchaseRefusal::InsufficientFunds));
+    assert_eq!(credits(&mut f), 1500);
+    let bought = several(&mut f, 2).unwrap().1;
+    assert_eq!(bought.len(), 2);
+    assert_eq!(credits(&mut f), 0);
+    let packs = f.host.registry.inventory(SessionId(1)).unwrap();
+    assert_eq!(packs.count_of(POTION), 10);
+    let frames = crate::world::shop::purchase_frames_of(41, PACK, b"TWC", &bought);
+    let answers = frames.iter().flatten().filter(|message| {
+        wire::WorldNetEvent::from_raw(message)
+            .is_ok_and(|event| event.event_name == "HandlePurchaseUpdate")
+    });
+    assert_eq!(answers.count(), 1);
+    let granted = f
+        .store
+        .wallets()
+        .grant(admin, alice, Currency::Credits, 750);
+    granted.unwrap();
     let bought = buy(&mut f).unwrap().1;
     assert!(
         matches!(bought, Bought::Paid { paid: 750, .. }),
@@ -89,7 +115,7 @@ fn double_xp_potion_lasts_hour() {
         .items()
         .find(|(.., slot)| slot.item.prefab == POTION);
     let item = potion.unwrap().2.item.id.0 as i64;
-    assert_eq!(held(&f), 5);
+    assert_eq!(held(&f), 15);
     drain(&mut to_alice);
     let used_at = Instant::now();
     f.host.use_box(&mut f.store, SessionId(1), item, 7);
@@ -107,7 +133,7 @@ fn double_xp_potion_lasts_hour() {
         Param::Int(398),
     ];
     assert_eq!(params[..3], consumed);
-    assert_eq!(held(&f), 4);
+    assert_eq!(held(&f), 14);
     let (added, _) = f1_changes(&own, 41);
     let [(effect, path, ..)] = added.as_slice() else {
         panic!("{} effects added", added.len());
@@ -118,7 +144,7 @@ fn double_xp_potion_lasts_hour() {
     // The refusal's reason, its answer's f3 (`shop::refusal`).
     let refused = buy(&mut f).unwrap_err();
     assert_eq!(refused as i64, 12, "{refused:?}");
-    assert_eq!(held(&f), 4);
+    assert_eq!(held(&f), 14);
 
     let hour = Duration::from_secs(3600);
     drain(&mut to_alice);

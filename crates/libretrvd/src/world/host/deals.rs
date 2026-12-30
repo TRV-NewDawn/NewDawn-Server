@@ -10,7 +10,7 @@ use std::time::Instant;
 
 use bytes::Bytes;
 use libretrv_codec::RawMessage;
-use libretrv_store::{AccountId, Store};
+use libretrv_store::{AccountId, Currency, Store};
 use libretrv_world::SessionId;
 use tracing::warn;
 
@@ -131,6 +131,59 @@ impl WorldHost {
                 settled,
             },
         ))
+    }
+
+    /// `session`'s player's purchase of `count` of the product `id` ([`WorldHost::buy`]), refused
+    /// whole when its wallet does not hold the price of all. It ends early, with what was bought
+    /// and paid by then, where the next one is refused or no longer has the first one's price.
+    pub(crate) fn buy_many(
+        &mut self,
+        store: &mut Store,
+        session: SessionId,
+        (id, code): (&[u8], &[u8]),
+        count: u32,
+        now: Instant,
+    ) -> Result<(String, Vec<Bought>), PurchaseRefusal> {
+        let price = self.price_of(store, session, (id, code), now);
+        if count > 1
+            && let Some((account, currency, price)) = price
+        {
+            let wallet = store.wallets().get(account).unwrap_or_default();
+            let held = match currency {
+                Currency::Credits => wallet.credits,
+                Currency::Cubits => wallet.cubits,
+            };
+            if held < i64::from(price) * i64::from(count) {
+                return Err(PurchaseRefusal::InsufficientFunds);
+            }
+        }
+        let (tab, first) = self.buy(store, session, (id, code), now)?;
+        let mut bought = vec![first];
+        for _ in 1..count {
+            if self.price_of(store, session, (id, code), now) != price {
+                break;
+            }
+            match self.buy(store, session, (id, code), now) {
+                Ok((_, next)) => bought.push(next),
+                Err(_) => break,
+            }
+        }
+        Ok((tab, bought))
+    }
+
+    /// `session`'s account and what the product `id` costs it at `now` in the currency `code`.
+    fn price_of(
+        &self,
+        store: &mut Store,
+        session: SessionId,
+        (id, code): (&[u8], &[u8]),
+        now: Instant,
+    ) -> Option<(AccountId, Currency, u32)> {
+        let catalog = self.catalog.clone()?;
+        let account = self.members.get(&session)?.account;
+        let (_, view) = self.deal_view(store, &catalog, account, now);
+        let (currency, price) = catalog.cost(catalog.resolve(id, &view).ok()?, code, view.now)?;
+        Some((account, currency, price))
     }
 
     /// `account`'s deals as the store keeps them, `None` when they don't read, and its list of

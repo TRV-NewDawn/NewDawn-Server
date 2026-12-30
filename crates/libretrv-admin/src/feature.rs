@@ -233,6 +233,9 @@ features! {
     /// Battle Block.
     BattleBlock, "battle_block", "Battle Block",
         "Players buy Battle Block at the Battle Block Battery, and each one takes a blow that would have killed them.", [];
+    /// Several of a store product at once.
+    BuyMany, "buy_many", "Buying several at once",
+        "Players whose game asks for it buy up to 100 of a store product with one click.", [];
 }
 
 impl Feature {
@@ -312,6 +315,7 @@ impl Feature {
             | Self::FarLand
             | Self::TinyQuests
             | Self::BattleBlock
+            | Self::BuyMany
             | Self::DiscordConnect => &[],
         }
     }
