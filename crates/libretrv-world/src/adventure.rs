@@ -1812,10 +1812,16 @@ impl AdventureGround {
             }
             pick -= u64::from(weight);
         }
+        let growth = &self.rows[zone].growth;
+        if level == GrowthLevel::Ground && growth.tops.contains_key(chosen.name()) {
+            let roll = (draw(6) >> 11) as f64 / (1u64 << 53) as f64;
+            if roll >= growth.stays(chosen.name(), self.surface(x, z)) {
+                return None;
+            }
+        }
         // Two bits: the conversion is exact.
         let turns = (draw(5) & 3) as u8;
         let mut placed = self.stand(x, z, chosen, turns, level)?;
-        let growth = &self.rows[zone].growth;
         placed.origin[1] -= growth.sunk.get(chosen.name()).copied().unwrap_or(0);
         Some(placed)
     }

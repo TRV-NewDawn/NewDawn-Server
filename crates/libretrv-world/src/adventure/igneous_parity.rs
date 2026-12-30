@@ -30,6 +30,9 @@ const CAPS: [(u16, u32); 3] = [(20, 2), (3, 4), (2, 5)];
 /// The lava's top.
 const SEA: i32 = 60;
 
+/// How many of each decoration stand on each cap, any other's last.
+type Decor = BTreeMap<String, [usize; 4]>;
+
 /// What a hex's ground shows on every fifth block column each way, its kits' and lots' aside.
 #[derive(Default)]
 struct Ground {
@@ -194,13 +197,17 @@ fn igneous_parity_report_prints_all_rows() {
         ([x - 200, z - 200], [x + 200, z + 200])
     };
     let counted = on_threads(&parts, |hexes| {
-        let (mut decor, mut ore, mut pools) = (BTreeMap::<String, usize>::new(), [[0; 2]; 2], 0);
+        let (mut decor, mut ore, mut pools) = (Decor::new(), [[0; 2]; 2], 0);
         for &hex in *hexes {
             let (low, high) = boxed(hex);
             let own = |x: i32, z: i32| g.layout().column_hex(x, z) == hex;
             for placed in g.decorations_in(low, high) {
-                if own(placed.origin[0], placed.origin[2]) {
-                    *decor.entry(placed.name).or_default() += 1;
+                let [x, _, z] = placed.origin;
+                if own(x, z) {
+                    let cap = g.surface(x, z);
+                    let cap = CAPS.iter().position(|&at| at == (cap.kind, cap.data));
+                    let held = decor.entry(placed.name).or_default();
+                    held[cap.unwrap_or(CAPS.len())] += 1;
                 }
             }
             for node in g.ore_nodes_near(low, high) {
@@ -216,11 +223,12 @@ fn igneous_parity_report_prints_all_rows() {
         }
         (decor, ore, pools)
     });
-    let (mut decor, mut ore, mut pools) = (BTreeMap::<String, usize>::new(), [[0; 2]; 2], 0);
+    let (mut decor, mut ore, mut pools) = (Decor::new(), [[0; 2]; 2], 0);
     for (names, nodes, laid) in counted {
-        names
-            .into_iter()
-            .for_each(|(name, n)| *decor.entry(name).or_default() += n);
+        for (name, caps) in names {
+            let held = decor.entry(name).or_default();
+            (held.iter_mut().zip(caps)).for_each(|(own, more)| *own += more);
+        }
         for (own, more) in ore.iter_mut().flatten().zip(nodes.into_iter().flatten()) {
             *own += more;
         }
@@ -228,26 +236,31 @@ fn igneous_parity_report_prints_all_rows() {
     }
     // Every fifth column each way was read.
     let (dry, wet) = (dry * 25, (columns_read - dry) * 25);
-    let objects: usize = decor.values().sum();
+    let objects: usize = decor.values().flatten().sum();
     report.near(
         "decor",
         "rocks per 10k land columns",
         (8.2, 1.6),
         share(objects, dry) * 10_000.0,
     );
-    for (name, seen) in [
-        ("e_dragon_pillar_01", 0.258),
-        ("e_dragon_spike_02", 0.247),
-        ("e_dragon_spike_01", 0.184),
-        ("e_dragon_pillar_02", 0.169),
+    // Each one's share, and those on sand and on stone.
+    for (name, seen, sand, stone) in [
+        ("e_dragon_pillar_01", 0.258, 0.61, 0.20),
+        ("e_dragon_spike_02", 0.247, 0.16, 0.43),
+        ("e_dragon_spike_01", 0.184, 0.15, 0.38),
+        ("e_dragon_pillar_02", 0.169, 0.56, 0.22),
+        ("e_dragon_pillar_03", 0.038, 0.02, 0.11),
     ] {
-        let own = decor.get(name).copied().unwrap_or(0);
-        report.near(
-            "decor",
-            &format!("{name} of them"),
-            (seen, 0.05),
-            share(own, objects),
-        );
+        let caps = decor.get(name).copied().unwrap_or_default();
+        let own: usize = caps.iter().sum();
+        let rows = [
+            ("of them", seen, 0.05, share(own, objects)),
+            ("on sand", sand, 0.1, share(caps[0], own)),
+            ("on stone", stone, 0.1, share(caps[1], own)),
+        ];
+        for (what, want, by, ours) in rows {
+            report.near("decor", &format!("{name} {what}"), (want, by), ours);
+        }
     }
     let rates = [
         ("common ore, on top", 0, 0, 0.20),

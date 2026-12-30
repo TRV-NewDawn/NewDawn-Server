@@ -939,13 +939,21 @@ worldgen:
     ground: {base: 62, relief: 0, wavelength: 128, surface: [2, 5], soil: [1, 9], stone: [3, 0],
       hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
     plants: []                      # its shape's own, by the top's cap (data/adventure2/igneous.yaml)
-    # Seen 3,214 objects on 40,192 map columns, 8.2 per 10k land and 3.1 per 10k of all; each one's count its weight. The
-    # spikes and the third pillar keep to stone and grass, the other pillars half to the sand; here on any dry top. The
-    # density and the first four's weights are tuned to the counts (pillar_01 830, spike_02 794, spike_01 591, pillar_02 542),
-    # as more of the wide ones find no room.
-    growth: {density: 15, kinds: [[e_dragon_pillar_01, 620], [e_dragon_spike_02, 1150], [e_dragon_spike_01, 1120], [e_dragon_pillar_02, 330],
-      [e_dragon_lava_pool_01, 137], [e_dragon_pillar_03, 123], [e_dragon_lava_pool_02, 115], [e_dragon_lava_pool_03, 74],
-      [e_dragon_med_rock_01, 5], [e_dragon_med_rock_02, 3]]}
+    # Seen 3,214 objects on 40,192 map columns, 8.2 per 10k land and 3.1 per 10k of all. The spikes and the third pillar keep
+    # to stone and grass (seen 15, 16 and 2 % of 571, 775 and 122 on sand), the other pillars rather to the sand (61 and 56 %).
+    # The density, the first five's weights and `tops` are tuned to the counts (pillar_01 830, spike_02 794, spike_01 591,
+    # pillar_02 542, pillar_03 123), as more of the wide ones find no room, on stone and grass above all.
+    growth:
+      density: 36
+      kinds: [[e_dragon_pillar_01, 700], [e_dragon_spike_02, 2830], [e_dragon_spike_01, 2550], [e_dragon_pillar_02, 460],
+        [e_dragon_lava_pool_01, 137], [e_dragon_pillar_03, 205], [e_dragon_lava_pool_02, 115], [e_dragon_lava_pool_03, 74],
+        [e_dragon_med_rock_01, 5], [e_dragon_med_rock_02, 3]]
+      tops:        # sand 20:2, stone 3:4, grass 2:5
+        e_dragon_spike_01: [[20, 2, 0.077], [2, 5, 0.87]]
+        e_dragon_spike_02: [[20, 2, 0.12]]
+        e_dragon_pillar_01: [[3, 4, 0.67], [2, 5, 0.53]]
+        e_dragon_pillar_02: [[2, 5, 0.57]]
+        e_dragon_pillar_03: [[20, 2, 0.015], [3, 4, 0.36]]
     caves: 0
     ore: [ore_fire]
   flood_ocean_lava_02:

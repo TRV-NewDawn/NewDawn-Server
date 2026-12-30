@@ -501,6 +501,32 @@ fn decorated(tier: u8, seed: u32) -> AdventureGround {
     ground(tier, seed).with_decorations(made_up_decorations())
 }
 
+/// The Lava Flows' spikes keep to stone and grass, its commonest pillar rather to the sand
+/// (biomes.yaml's `growth.tops`): seen 16 and 61 % of them on sand.
+#[test]
+fn lava_spikes_keep_off_sand() {
+    use crate::worlds::{WorldKey, adventure2::IGNEOUS};
+    let level = ZoneLevel::new(15).unwrap();
+    let world = TierWorld::adventure2(WorldKey::of(IGNEOUS).unwrap(), level, 7);
+    let g = AdventureGround::new(world, template()).unwrap();
+    let g = g.with_decorations(made_up_decorations());
+    // Those on sand and all, of the spikes and of the pillar.
+    let mut counts = [[0u32; 2]; 2];
+    for placed in g.decorations_in([-1_500, -1_500], [1_500, 1_500]) {
+        let kind = match placed.name.as_str() {
+            "e_dragon_spike_01" | "e_dragon_spike_02" => 0,
+            "e_dragon_pillar_01" => 1,
+            _ => continue,
+        };
+        let top = g.surface(placed.origin[0], placed.origin[2]);
+        counts[kind][0] += u32::from((top.kind, top.data) == (20, 2));
+        counts[kind][1] += 1;
+    }
+    let [spikes, pillars] = counts.map(|[sand, all]| f64::from(sand) / f64::from(all));
+    assert!(counts[0][1] > 100 && counts[1][1] > 40, "{counts:?}");
+    assert!(spikes < 0.3 && pillars > 0.4, "{counts:?}");
+}
+
 #[test]
 fn voxel_writes_type_and_colour() {
     use libretrv_content::blueprint::{Colour, Voxel};
