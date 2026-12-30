@@ -28,22 +28,22 @@ use crate::sessions::Session;
 use crate::web::pages::SitePages;
 use libretrv_admin::results::{BannedMod, NewsPost};
 
-/// The official countdown before an update: the seconds left at each line and its key. The
-/// game's language file holds them and the client doesn't, so the server sends them. The
-/// carrier, a keyed `#INFO` line, is a guess.
-pub(crate) const MARKS: [(u64, &str); 12] = [
-    (4 * 3600, "$ScheduledShutdown_InFourHours"),
-    (2 * 3600, "$ScheduledShutdown_InTwoHours"),
-    (3600, "$ScheduledShutdown_InOneHour"),
-    (1800, "$ScheduledShutdown_InThirtyMinutes"),
-    (900, "$ScheduledShutdown_InFifteenMinutes"),
-    (600, "$ScheduledShutdown_InTenMinutes"),
-    (300, "$ScheduledShutdown_InFiveMinutes"),
-    (180, "$ScheduledShutdown_InThreeMinutes"),
-    (120, "$ScheduledShutdown_InTwoMinutes"),
-    (60, "$ScheduledShutdown_InOneMinute"),
-    (30, "$ScheduledShutdown_InThirtySeconds"),
-    (15, "$ScheduledShutdown_InFifteenSeconds"),
+/// The official countdown before an update: the seconds left at each line. The client lacks the
+/// lines' own texts (`$ScheduledShutdown_*`) and shows nothing for them, so each goes out in words
+/// ([`countdown_line`]).
+pub(crate) const MARKS: [u64; 12] = [
+    4 * 3600,
+    2 * 3600,
+    3600,
+    1800,
+    900,
+    600,
+    300,
+    180,
+    120,
+    60,
+    30,
+    15,
 ];
 
 /// The seconds left from which a countdown locks logins: its one-minute line says "starting
@@ -411,11 +411,8 @@ pub(crate) fn schedule_shutdown(shared: &Arc<Shared>, seconds: u64, restart: boo
         before.cancel.cancel();
     }
     info!(seconds, restart, "a shutdown is counting down");
-    if !MARKS.iter().any(|(mark, _)| *mark == seconds) && seconds > 0 {
-        let text = format!(
-            "The servers are coming down for an update in {}.",
-            spell_seconds(seconds)
-        );
+    if !MARKS.contains(&seconds) && seconds > 0 {
+        let text = countdown_line(seconds);
         announce(shared, None, |session| {
             protocol::system_line(session.id, &text)
         });
@@ -427,7 +424,7 @@ pub(crate) fn schedule_shutdown(shared: &Arc<Shared>, seconds: u64, restart: boo
     let tracker = shared.tracker.clone();
     let shared = Arc::clone(shared);
     tracker.spawn(async move {
-        for (mark, key) in MARKS.into_iter().filter(|(mark, _)| *mark <= seconds) {
+        for mark in MARKS.into_iter().filter(|mark| *mark <= seconds) {
             let due = end - Duration::from_secs(mark);
             tokio::select! {
                 () = cancel.cancelled() => return,
@@ -437,8 +434,9 @@ pub(crate) fn schedule_shutdown(shared: &Arc<Shared>, seconds: u64, restart: boo
             if mark <= LOCK_AT {
                 shared.moderation.closing.store(true, Ordering::Relaxed);
             }
+            let text = countdown_line(mark);
             announce(&shared, None, |session| {
-                protocol::keyed_system_line(session.id, key, &[])
+                protocol::system_line(session.id, &text)
             });
         }
         tokio::select! {
@@ -469,6 +467,12 @@ pub(crate) fn cancel_shutdown(shared: &Shared) -> bool {
         )
     });
     true
+}
+
+/// The line that tells the players of a stop in `seconds`.
+fn countdown_line(seconds: u64) -> String {
+    let left = spell_seconds(seconds);
+    format!("The servers are coming down for an update in {left}.")
 }
 
 /// `seconds` in words: `7 minutes 30 seconds`.
@@ -719,7 +723,7 @@ mod tests {
     fn countdown_words_and_marks() {
         assert_eq!(spell_seconds(450), "7 minutes 30 seconds");
         assert_eq!(spell_seconds(3661), "1 hour 1 minute 1 second");
-        assert!(MARKS.windows(2).all(|pair| pair[0].0 > pair[1].0));
+        assert!(MARKS.windows(2).all(|pair| pair[0] > pair[1]));
         assert_eq!(
             muted_line(Some(MuteChannel::Global), None),
             "An admin muted you in global chat."

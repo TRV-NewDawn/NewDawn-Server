@@ -356,7 +356,7 @@ async fn countdown_locks_and_backs_up() {
     assert_eq!(path.parent().unwrap(), harness.dir.path().join("backups"));
     assert!(backup.bytes > 0 && path.exists());
 
-    // 16 s, within the last minute: logins locked at once, trvd's line now and the official
+    // 16 s, within the last minute: logins locked at once, a line now and the
     // 15-second line a second on; called off, the lock goes.
     let counting: ServerState = admin
         .call_as(&Request::ServerShutdown(ShutdownParams {
@@ -373,7 +373,7 @@ async fn countdown_locks_and_backs_up() {
     );
     assert_eq!(
         expect_system_line(&mut a.as_conn).await,
-        "$ScheduledShutdown_InFifteenSeconds"
+        "The servers are coming down for an update in 15 seconds."
     );
     let off: ServerState = admin
         .call_as(&Request::ServerShutdown(ShutdownParams {
