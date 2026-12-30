@@ -1329,6 +1329,12 @@ pub enum MobRole {
     FiveStarBoss,
     /// A five-star side room's swarm mob.
     Swarmer,
+    /// A depths five-star room's boss ([`crate::depths_run`]).
+    DepthsBoss,
+    /// Its lesser boss.
+    DepthsMini,
+    /// Its assault's mob.
+    DepthsWave,
 }
 
 impl MobRole {
@@ -1358,6 +1364,9 @@ impl MobRole {
             Self::BossMinion => &roles.boss_minion,
             Self::FiveStarBoss => &roles.five_star_boss,
             Self::Swarmer => &roles.swarmer,
+            Self::DepthsBoss => &roles.depths_boss,
+            Self::DepthsMini => &roles.depths_mini,
+            Self::DepthsWave => &roles.depths_wave,
         }
     }
 
@@ -1366,7 +1375,11 @@ impl MobRole {
     pub fn is_boss(self) -> bool {
         matches!(
             self,
-            Self::Boss | Self::DungeonBoss | Self::WorldBoss | Self::FiveStarBoss
+            Self::Boss
+                | Self::DungeonBoss
+                | Self::WorldBoss
+                | Self::FiveStarBoss
+                | Self::DepthsBoss
         )
     }
 }

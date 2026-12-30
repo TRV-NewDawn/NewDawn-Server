@@ -373,6 +373,9 @@ roster:
   - {name: crab_depths_water, prefab: npc/depths/crab_depths_water}
   - {name: fae_depths_water, prefab: npc/depths/fae_depths_water, attack_state: shootattack}
   - {name: floateye_depths_water, prefab: npc/depths/floateye_depths_water, attack_state: shootattack}
+  - {name: biped_tail_depths_air_boss, prefab: npc/depths/biped_tail_depths_air_boss, attack_state: shootattack}
+  - {name: clam_depths_fire_boss, prefab: npc/depths/clam_depths_fire_boss, attack_state: throwattack}
+  - {name: crab_depths_water_boss, prefab: npc/depths/crab_depths_water_boss}
 # The hub's critters (libretrv_world::critters), roster mobs that never take a target.
 hub_critters:
   season: winter

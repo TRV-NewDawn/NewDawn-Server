@@ -90,6 +90,7 @@ pub mod dark_hearts;
 pub mod data;
 pub mod deconstruct;
 pub mod delves;
+mod depths_run;
 pub mod drops;
 pub mod dungeon_reach;
 pub mod dungeon_runs;

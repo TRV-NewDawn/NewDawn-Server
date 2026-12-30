@@ -214,8 +214,7 @@ impl LargeFlags {
 /// it.
 #[must_use]
 pub fn holds_large(hex: Hex, flags: LargeFlags) -> bool {
-    let odd = |v: i32| v.rem_euclid(2) == 1;
-    odd(hex.q) && odd(hex.r) && flags.weighted && flags.f22 == LARGE_F22 && flags.listed
+    super::odd(hex) && flags.weighted && flags.f22 == LARGE_F22 && flags.listed
 }
 
 /// The centre column of the world-aligned 128-square holding `site`, where official
