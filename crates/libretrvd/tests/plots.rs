@@ -359,6 +359,7 @@ async fn block_tool_skips_free_lot() {
         .await;
 
     // The free lot's base first, then the plain column's grass: only the second is hit.
+    move_to(&mut player, [97.5, 41.0, 60.5], 1.0).await;
     let ground = GROUND as i64;
     player.world.send(&hit(actor, 1, [97, ground, 70])).await;
     player.world.send(&hit(actor, 1, [97, ground, 50])).await;

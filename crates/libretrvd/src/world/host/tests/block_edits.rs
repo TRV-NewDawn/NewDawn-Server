@@ -203,6 +203,10 @@ fn blocks_break_at_kind_maximum() {
     // plaza's kind 23, hardness 500, and its grass), and the stone of a column owned by 1.
     // None of them is hit.
     let (plaza, plaza_grass, owned_stone) = ([50, 40, 70], [60, 40, 70], [50, 39, 70]);
+    f.step(1, [-9.0, 0.0, 6.0]);
+    for session in [1, 2] {
+        wear_and_changes(&mut f, session);
+    }
     damage(&mut f, vec![plaza, plaza_grass, owned_stone]);
     for session in [1, 2] {
         assert_eq!(wear_and_changes(&mut f, session), (vec![], vec![]));

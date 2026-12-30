@@ -593,8 +593,8 @@ mod tests {
         assert!(!within_reach(at, [22, 80, 10]));
         assert!(!within_reach([f32::NAN, 0.0, 0.0], [0, 0, 0]));
         assert!(within_break_reach(at, [22, 80, 10]));
-        assert!(within_break_reach(at, [73, 80, 10]));
-        assert!(!within_break_reach(at, [74, 80, 10]));
+        assert!(within_break_reach(at, [29, 80, 10]));
+        assert!(!within_break_reach(at, [30, 80, 10]));
     }
 
     #[test]
