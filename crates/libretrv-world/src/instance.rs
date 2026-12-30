@@ -7095,6 +7095,19 @@ impl Instance {
         })
     }
 
+    /// The hits of `tool` that the block at `pos` still stands, at least one ([`BlockWear`]).
+    pub(crate) fn hits_left(
+        &self,
+        session: SessionId,
+        pos: BlockPos,
+        tool: BlockTool,
+    ) -> Option<u32> {
+        let (hitter, _) = self.hitter(session).ok()?;
+        let max = self.tool_max_health(pos, hitter, tool)?;
+        let left = max.saturating_sub(self.sim.wear.damage(pos));
+        Some(left.div_ceil(tool.damage.max(1)).max(1))
+    }
+
     /// The block tool of `tool`'s power in the hands of the player of `session` takes the block at
     /// `pos` away (crate::wear). The edit goes to air. When it applies, the rest of the block's
     /// health goes as one last hit for every player present. Then the end of its wear. A block the

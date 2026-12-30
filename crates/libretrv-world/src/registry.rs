@@ -5842,6 +5842,12 @@ impl Registry {
             .hit_objects(session, positions, tool, takes_any, now)
     }
 
+    /// The hits of `tool` by the player of `session` that the block at `pos` still stands; `None`
+    /// for air and a block the tool does not break.
+    pub fn hits_left(&self, session: SessionId, pos: BlockPos, tool: BlockTool) -> Option<u32> {
+        self.located(session).ok()?.1.hits_left(session, pos, tool)
+    }
+
     /// Breaks the block at `pos` with the block tool of `tool`'s power held by the player of
     /// `session`: an edit to air ([`Registry::edit_block`]), with the rest of the block's health
     /// sent as one last hit ([`crate::WorldEvent::BlockDamaged`]).

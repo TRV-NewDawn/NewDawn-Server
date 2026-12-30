@@ -57,6 +57,8 @@ pub(crate) enum Kind {
     Speed,
     /// A block edit out of reach; `worst` is the distance in blocks.
     Reach,
+    /// Blocks broken faster than the tool breaks them.
+    Digging,
     /// Something put on that the account does not own.
     NotOwned,
     /// More abilities at once than the client starts.
@@ -70,11 +72,12 @@ pub(crate) enum Kind {
 }
 
 impl Kind {
-    pub(crate) const ALL: [Self; 9] = [
+    pub(crate) const ALL: [Self; 10] = [
         Self::Teleport,
         Self::Shots,
         Self::Speed,
         Self::Reach,
+        Self::Digging,
         Self::NotOwned,
         Self::Timers,
         Self::Malformed,
@@ -89,6 +92,7 @@ impl Kind {
             Self::Shots => "shots",
             Self::Speed => "speed",
             Self::Reach => "reach",
+            Self::Digging => "digging",
             Self::NotOwned => "not_owned",
             Self::Timers => "timers",
             Self::Malformed => "malformed",
@@ -104,7 +108,9 @@ impl Kind {
     pub(crate) fn strength(self) -> Strength {
         match self {
             Self::Teleport | Self::Shots => Strength::Strong,
-            Self::Speed | Self::Reach | Self::NotOwned | Self::Timers => Strength::Medium,
+            Self::Speed | Self::Reach | Self::Digging | Self::NotOwned | Self::Timers => {
+                Strength::Medium
+            }
             Self::Malformed | Self::Velocity => Strength::Weak,
             Self::Passwords => Strength::Notice,
         }
@@ -115,7 +121,7 @@ impl Kind {
         match self {
             Self::Teleport | Self::Shots | Self::Timers => 1,
             Self::Speed | Self::NotOwned | Self::Malformed => 3,
-            Self::Reach | Self::Passwords => 5,
+            Self::Reach | Self::Digging | Self::Passwords => 5,
             Self::Velocity => 20,
         }
     }
@@ -127,6 +133,7 @@ impl Kind {
             Self::Shots => "Fired faster than any class can",
             Self::Speed => "Moved faster than their speed allows",
             Self::Reach => "Placed or broke blocks out of reach",
+            Self::Digging => "Broke blocks faster than the tool can",
             Self::NotOwned => "Tried to use something they do not own",
             Self::Timers => "Started more abilities at once than the game does",
             Self::Malformed => "Sent events the server cannot read",

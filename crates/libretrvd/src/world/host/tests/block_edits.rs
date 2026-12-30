@@ -337,3 +337,51 @@ fn probe_reaches_only_its_player() {
     f.host.leave(&mut f.store, SessionId(1));
     assert_eq!(f.host.probe(alice, probe), None);
 }
+
+/// Breaks confirmed faster than the tool hits run out after what a slow connection may hold back;
+/// the rest come back to the editor, and time earns more.
+#[test]
+fn breaks_faster_than_the_tool_come_back() {
+    let mut f = Fixture::with_entry(&columns::tests::sample_entry(), None);
+    let alice = f.account("Alice");
+    f.join(1, alice, 41);
+    f.step(1, [40.0, 0.0, 0.0]);
+    let start = Instant::now();
+    let grass: Vec<[i32; 3]> = (98..110)
+        .flat_map(|x| (62..68).map(move |z| [x, 40, z]))
+        .collect();
+    changed(&mut f, 1);
+    let mut broken = |cells: &[[i32; 3]], at: Instant| {
+        for &pos in cells {
+            let request = BuildRequest::Destroy { pos };
+            f.host.build(&mut f.store, SessionId(1), request, at);
+        }
+        let shown = changed(&mut f, 1);
+        assert_eq!(shown.len(), cells.len());
+        shown.iter().filter(|(_, cell)| cell.kind == 0).count()
+    };
+    assert_eq!(broken(&grass[..50], start), 30);
+    assert_eq!(broken(&grass[50..], start + Duration::from_secs(1)), 12);
+}
+
+/// Nothing past the tool's reach is hit or taken.
+#[test]
+fn far_blocks_stay() {
+    let mut f = Fixture::with_entry(&columns::tests::sample_entry(), None);
+    let alice = f.account("Alice");
+    f.join(1, alice, 41);
+    f.step(1, [40.0, 0.0, 0.0]);
+    let far = [104, 40, 64 + 24];
+    changed(&mut f, 1);
+    let damage = BuildRequest::Damage {
+        positions: vec![far],
+        by: None,
+    };
+    for request in [damage, BuildRequest::Destroy { pos: far }] {
+        f.host
+            .build(&mut f.store, SessionId(1), request, Instant::now());
+    }
+    let cells = changed(&mut f, 1);
+    assert_eq!(cells.len(), 1);
+    assert_ne!(cells[0].1.kind, 0);
+}

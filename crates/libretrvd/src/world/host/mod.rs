@@ -79,6 +79,7 @@ mod calendar;
 mod carry;
 mod challenges;
 mod chaos_factor;
+mod digging;
 mod identity;
 pub(crate) use api::{ApiBoard, ApiContest, ApiPrice, ApiRanking, DAY_MS, time_of};
 pub(crate) use barbershop::HeadEdit;
@@ -1169,6 +1170,8 @@ struct Member {
     /// The block converters that conveyance gives the player, which wear the blocks it passes
     /// ([`WorldHost::ride`]).
     converters: Vec<BlockConverter>,
+    /// The hits its tool may still do ([`WorldHost::dug`]).
+    dig: digging::DigCredit,
     /// The riding abilities of that conveyance that water or harvest what it passes (`garden`).
     tenders: Vec<garden::Tender>,
     /// The tenders that the chosen ally's effects give the player, riding or not (`garden`).
@@ -2621,6 +2624,7 @@ impl WorldHost {
                 ride_pin: Vec::new(),
                 launchers: Vec::new(),
                 converters: Vec::new(),
+                dig: digging::DigCredit::FULL,
                 tenders: Vec::new(),
                 ally_tenders: Vec::new(),
                 hold: None,
@@ -7588,7 +7592,7 @@ impl WorldHost {
                     self.show_cells(&[session], world, &[pos]);
                 } else if self.object_at(world, pos).is_some() {
                     self.break_object(store, world, session, pos, now);
-                } else {
+                } else if self.dug(world, session, pos, now) {
                     self.take_block(world, session, pos, now);
                 }
             }
@@ -7596,7 +7600,10 @@ impl WorldHost {
             BuildRequest::Damage { positions, by } => {
                 // An admin may take anyone's placed objects.
                 let takes_any = self.admins.contains(&account);
-                let tool = by.map_or(self.tool, |beam| self.beam(session, &beam));
+                let tool = by.map_or_else(
+                    || self.block_tool(session),
+                    |beam| self.beam(session, &beam),
+                );
                 self.damage(
                     store,
                     world,
@@ -7618,15 +7625,14 @@ impl WorldHost {
             .unwrap_or_default();
         let on_bar = (self.members.get(&session))
             .is_some_and(|member| member.launchers.iter().any(|held| held.path == path));
-        let players = self.entry.players();
-        let mining = f64::from(players.stats().0[build::MINING_STAT]);
-        match players.attacks().get(&path).filter(|_| on_bar) {
+        let mining = f64::from(self.mining(session));
+        match self.entry.players().attacks().get(&path).filter(|_| on_bar) {
             Some(attack) => BlockTool {
                 power: attack.power,
                 damage: attack.hit(mining),
                 damage_type: attack.damage_type,
             },
-            None => self.tool,
+            None => self.block_tool(session),
         }
     }
 
@@ -7645,7 +7651,7 @@ impl WorldHost {
         positions: &[[i32; 3]],
         now: Instant,
     ) {
-        let reached: Vec<BlockPos> = positions
+        let mut reached: Vec<BlockPos> = positions
             .iter()
             .filter(|&&pos| build::within_break_reach(at, pos))
             .map(|&pos| build::block_pos(pos))
@@ -7653,6 +7659,13 @@ impl WorldHost {
         if let (true, Some(&pos)) = (reached.is_empty(), positions.first()) {
             self.saw(session, Kind::Reach, Some(build::distance(at, pos)));
         }
+        // A hit on what is gone, a confirmed block's last one, does nothing and is free.
+        reached.retain(|&pos| {
+            let stands = self.object_at(world, pos.to_array()).is_some()
+                || (self.registry.instance(world))
+                    .is_some_and(|instance| !instance.block_at(pos).is_air());
+            stands && self.pay_hits(session, 1, now)
+        });
         match self.registry.hit_blocks(session, &reached, tool, now) {
             Ok(hits) => {
                 self.route(hits.events, None);
@@ -7695,7 +7708,7 @@ impl WorldHost {
         let Some(attack) = attack else {
             return;
         };
-        let mining = f64::from(self.entry.players().stats().0[build::MINING_STAT]);
+        let mining = f64::from(self.mining(session));
         let tool = BlockTool {
             power: attack.power,
             damage: attack.hit(mining),

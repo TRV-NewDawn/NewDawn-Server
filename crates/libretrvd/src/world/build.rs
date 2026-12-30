@@ -21,9 +21,10 @@ pub(crate) const BUILD_REACH: f32 = 12.0;
 /// player on the move.
 pub(crate) const CLAIM_REACH: f32 = 34.0;
 
-/// How far a hit or a destruction may reach: generous, since ranged attacks break blocks from afar
-/// and a refusal puts a block the client already took away back (mined blocks must stay gone).
-pub(crate) const BREAK_REACH: f32 = 64.0;
+/// How far a hit or a destruction may reach: the block tool's and a mount's beam's 11 (their 0x8A
+/// f1; at most 11.6 in recorded play) and some for a player on the move. What an ability breaks
+/// from afar trvd breaks itself.
+pub(crate) const BREAK_REACH: f32 = 20.0;
 
 /// Most blocks one `DamageBlocks` names that are taken. The official client names one each.
 pub(crate) const MAX_DAMAGE_CELLS: usize = 16;

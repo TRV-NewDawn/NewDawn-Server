@@ -3154,8 +3154,8 @@ pub struct AltInfo {
 /// world together.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct WatchSignal {
-    /// Its kind: `teleport`, `shots`, `speed`, `reach`, `not_owned`, `timers`, `malformed`,
-    /// `velocity` or `passwords`.
+    /// Its kind: `teleport`, `shots`, `speed`, `reach`, `digging`, `not_owned`, `timers`,
+    /// `malformed`, `velocity` or `passwords`.
     pub kind: String,
     /// How much it says: `strong`, `medium`, `weak`, or `notice` for one about the account and
     /// not its player.
