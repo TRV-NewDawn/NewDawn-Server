@@ -159,6 +159,13 @@ publishes each new message there, so that the servers which follow the channel g
 follow when it is back. What stood in a channel before it was listed stays unpublished. Discord publishes at most 10
 messages an hour in a channel, and the others then wait. The bot needs Send Messages and Manage Messages in the channels.
 
+## A role for everyone
+
+Off until `members` in `bot.yaml` names a `role`. The bot looks every `members.every_seconds` and gives it to each member
+without it, those who were there before included. It leaves out bots, those in `discord.protected` and those who have not
+accepted the server's rules yet. Who loses the role gets it again. The bot needs Manage Roles, a role of its own above this
+one, and the Server Members Intent.
+
 ## Departures
 
 Off until `departures` in `bot.yaml` names a channel, one that only the staff sees. It tells of everyone who is no longer
