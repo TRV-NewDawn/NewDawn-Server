@@ -336,13 +336,14 @@ fn only_admin_remakes_empty_tier() {
 fn recipes_use_install_assets() {
     let Some(root) = install_root() else { return };
     let install = Install::open(root).expect("the install opens");
-    let names = install
-        .read("languages/en/objective.binfab")
-        .expect("the English zone names");
+    // The zones' names, most of them in objective.binfab, Geode's start's in another file.
+    let names = install.entries("languages/en/*.binfab").unwrap();
+    let names: Vec<_> = names
+        .map(|entry| install.read_entry(entry).unwrap())
+        .collect();
     let has_key = |key: &str| {
-        names
-            .windows(key.len())
-            .any(|window| window == key.as_bytes())
+        let holds = |file: &[u8]| (file.windows(key.len())).any(|window| window == key.as_bytes());
+        names.iter().any(|file| holds(file))
     };
     let has_prefab = |path: &str| install.entry(&format!("{path}.binfab")).is_some();
     assert!(has_key(START_OBJECTIVE), "{START_OBJECTIVE}");

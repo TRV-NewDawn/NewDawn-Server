@@ -2142,7 +2142,7 @@ mod tests {
         let minions = content.prefabs.reach_mob(titans.iter().copied()).borne;
         let titans: Vec<&str> = (titans.into_iter())
             .chain(minions.iter().map(|minion| minion.path.as_str()))
-            // The five-star dungeons' bosses have bodies and reaches of their own too.
+            // The Rampages', the five-star dungeons' and Geode Topside's own bosses have bodies and reaches of their own too.
             .chain([
                 "npc/giantlands/lobster_giantlands",
                 "npc/giantlands/luna_stars",
@@ -2153,6 +2153,9 @@ mod tests {
                 "npc/rampage/prophet_kikaiju",
                 "npc/rampage/luna_cassandra",
                 "npc/rampage/pinatagod_trojan",
+                "npc/worldboss/jellyfish",
+                "npc/worldboss/lobster",
+                "npc/worldboss/manta",
             ])
             // As have the five-star dungeons'.
             .chain([
