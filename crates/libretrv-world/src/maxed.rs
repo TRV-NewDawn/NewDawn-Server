@@ -17,8 +17,6 @@ use crate::loot::ItemStack;
 use crate::lootbox::{GemRow, gems as gems_of};
 use crate::sockets::ALL_CLASSES;
 
-mod first;
-
 /// The rarity word of the set's gems.
 const GEMS: &str = "Mystic";
 /// The gear's rarity: the highest whose official values are known (data/gear_values.yaml).
@@ -31,17 +29,16 @@ const PLAIN_ON_DAMAGE: usize = 2;
 /// The boosts of a gem at its highest level.
 const BOOSTS: usize = 3;
 
-/// The damage a set is made for.
+/// The damage a set is made for. The first sets given are stored without `tuned`, and give the
+/// same as the later ones.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SetDamage {
-    /// Physical, as first given ([`first`]).
-    Physical,
-    /// Magic, as first given.
-    Magic,
-    /// Physical, tuned.
+    /// Physical.
+    #[serde(alias = "physical")]
     TunedPhysical,
-    /// Magic, tuned.
+    /// Magic.
+    #[serde(alias = "magic")]
     TunedMagic,
 }
 
@@ -50,15 +47,9 @@ impl SetDamage {
     #[must_use]
     pub fn stat(self) -> StatKind {
         match self {
-            Self::Physical | Self::TunedPhysical => PHYSICAL_DAMAGE,
-            Self::Magic | Self::TunedMagic => MAGIC_DAMAGE,
+            Self::TunedPhysical => PHYSICAL_DAMAGE,
+            Self::TunedMagic => MAGIC_DAMAGE,
         }
-    }
-
-    /// Whether it is the tuned set.
-    #[must_use]
-    pub fn tuned(self) -> bool {
-        matches!(self, Self::TunedPhysical | Self::TunedMagic)
     }
 }
 
@@ -69,8 +60,23 @@ pub struct Wearer<'a> {
     pub class: i64,
     /// Its file stem.
     pub stem: &'a str,
-    /// The item type of its weapons.
-    pub weapon: i64,
+    /// The item types of the weapons it gets, one of each ([`weapons`]).
+    pub weapons: &'a [i64],
+}
+
+/// The item types of the weapons the class `stem` wields that loot has, in its prefab's order.
+#[must_use]
+pub fn weapons(content: &WorldContent, stem: &str) -> Vec<i64> {
+    let kinds = content
+        .class_gear
+        .get(stem)
+        .map_or(&[][..], |gear| &gear.item_types);
+    let armour = [item_type::HAT, item_type::FACE];
+    let looted = |kind: i64| gear::loot_pieces(&content.items).any(|def| def.item_type == kind);
+    let kinds = kinds.iter().copied();
+    kinds
+        .filter(|kind| !armour.contains(kind) && looted(*kind))
+        .collect()
 }
 
 /// The set for `damage` of `wearer`; `None` when the install lacks a part of it.
@@ -82,27 +88,25 @@ pub fn set(
     seed: u64,
 ) -> Option<Vec<ItemStack>> {
     let stat = damage.stat();
-    if !damage.tuned() {
-        return first::set(content, (wearer.class, wearer.weapon), stat, seed);
-    }
     let mut seeds = (0_u32..).map(|at| seed.rotate_left(at * 7).wrapping_add(at.into()));
     let mut made = Vec::new();
-    let pieces = [
+    let armour = [
         (
             item_type::HAT,
             [CRITICAL_DAMAGE, MAXIMUM_HEALTH_PERCENT, ATTACK_SPEED],
         ),
         (item_type::FACE, [CRITICAL_DAMAGE, stat, ATTACK_SPEED]),
-        (wearer.weapon, [CRITICAL_DAMAGE, CRITICAL_HIT, ATTACK_SPEED]),
     ];
-    for (kind, stats) in pieces {
+    let armed = [CRITICAL_DAMAGE, CRITICAL_HIT, ATTACK_SPEED];
+    let weapons = wearer.weapons.iter().map(|kind| (*kind, armed));
+    for (kind, stats) in armour.into_iter().chain(weapons) {
         let seed = seeds.next()?;
         // The other pieces have stats of their own.
         let loot = gear::loot_pieces(&content.items).filter(|def| {
             let rolled = def.gear.as_ref().is_some_and(|gear| gear.rolls.is_empty());
             def.item_type == kind && def.rarity_override == -1 && rolled
         });
-        let def = first::pick(loot.collect(), seed)?;
+        let def = pick(loot.collect(), seed)?;
         made.push(piece(content, def, &stats, None, seed)?);
     }
     made.push(ring(content, wearer.stem, stat, seeds.next()?)?);
@@ -115,7 +119,7 @@ pub fn set(
         for _ in 0..PLAIN {
             let row = row(element, false);
             let tables = (&*content.items, &content.gem_tiers);
-            let (def, _) = first::pick(gems_of(tables, &row, ALL_CLASSES), seeds.next()?)?;
+            let (def, _) = pick(gems_of(tables, &row, ALL_CLASSES), seeds.next()?)?;
             let mut boosts = [if cosmic { LIGHT } else { CRITICAL_DAMAGE }; BOOSTS];
             if !cosmic {
                 if plain < PLAIN_ON_DAMAGE {
@@ -180,7 +184,13 @@ fn empowered(
     } else {
         own
     };
-    Some(first::pick(gems, seed)?.0)
+    Some(pick(gems, seed)?.0)
+}
+
+fn pick<T>(from: Vec<T>, seed: u64) -> Option<T> {
+    let most = u64::try_from(from.len()).ok().filter(|&most| most > 0)?;
+    let at = usize::try_from(seed % most).ok()?;
+    from.into_iter().nth(at)
 }
 
 /// Whether the gem `def` can roll `stat`.
@@ -200,14 +210,13 @@ pub fn shown(content: &WorldContent, damage: SetDamage, seed: u64) -> Option<Vec
     let wearer = Wearer {
         class: ALL_CLASSES,
         stem: "",
-        weapon: item_type::WEAPON_MELEE,
+        weapons: &[item_type::WEAPON_MELEE],
     };
     let mut listed: Vec<(String, u32)> = Vec::new();
     for stack in set(content, wearer, damage, seed)? {
         let def = content.items.get(&stack.prefab)?;
-        let of_class = damage.tuned()
-            && GemName::of(&stack.prefab)
-                .is_some_and(|name| name.element == GemElement::Fire && name.ability.is_some());
+        let of_class = GemName::of(&stack.prefab)
+            .is_some_and(|name| name.element == GemElement::Fire && name.ability.is_some());
         if def.item_type == item_type::WEAPON_MELEE || of_class {
             continue;
         }
@@ -350,6 +359,15 @@ fn gem(
 mod tests {
     use super::*;
 
+    /// The first sets given out read as the ones of now.
+    #[test]
+    fn first_sets_are_read() {
+        let read = |stored: &str| serde_json::from_str::<SetDamage>(stored).unwrap();
+        assert_eq!(read("\"magic\""), SetDamage::TunedMagic);
+        assert_eq!(read("\"physical\""), SetDamage::TunedPhysical);
+        assert_eq!(read("\"tuned_magic\""), SetDamage::TunedMagic);
+    }
+
     /// Every class's own tuned set of the install, and the other damage's: the gems asked, their
     /// boosts 9/0/2/16 with the cosmic ones' on light, gear of the known values and a ring.
     #[test]
@@ -365,14 +383,19 @@ mod tests {
             assert_eq!(listed.iter().map(|(_, count)| count).sum::<u32>(), 14);
             let mut own = 0;
             for (class, stem) in classes() {
+                let weapons = weapons(&content, stem);
+                let deals: Vec<_> = weapons.iter().map(|kind| gear::primary(*kind)).collect();
+                println!("{stem} wields {weapons:?} {deals:?}");
+                assert!(!weapons.is_empty(), "{stem}");
+                assert!(deals.iter().all(|stat| *stat == deals[0]), "{stem}");
                 let wearer = Wearer {
                     class,
                     stem,
-                    weapon: item_type::WEAPON_MELEE,
+                    weapons: &weapons,
                 };
                 let made = set(&content, wearer, damage, 0x51ED * class.cast_unsigned() + 7);
                 let made = made.unwrap_or_else(|| panic!("{stem} {damage:?}"));
-                assert_eq!(made.len(), 16, "{stem}");
+                assert_eq!(made.len(), 15 + weapons.len(), "{stem}");
                 let stat = damage.stat();
                 let (mut big, mut small, mut light) = ([0; 2], [0; 2], 0);
                 let mut powers = Vec::new();
