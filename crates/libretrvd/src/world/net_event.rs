@@ -1327,6 +1327,10 @@ pub(crate) const TETHER_EVENTS: [&str; 5] = [
 /// `InvitePlayerToPVPTeam (string name)` on the inviter's own 0x2F0 (`FUN_140686200`, the
 /// Friends window's OnInviteToJoinPVP).
 pub(crate) const INVITE_PLAYER_TO_PVP_TEAM: &str = "InvitePlayerToPVPTeam";
+/// `RequestPVPSession ()` on the player's own entity: into the queue for a match, or out.
+pub(crate) const REQUEST_PVP_SESSION: &str = "RequestPVPSession";
+/// The welcome screen's, which put players in the same queue (seen: a Capture the Flag match after it).
+pub(crate) const REQUEST_BOMBER_ROYALE_SESSION: &str = "RequestBomberRoyaleSession";
 /// `RespondToPVPInvite (i64 invite, int code)` on the invitee's own 0x2F0 (`FUN_140686910`).
 pub(crate) const RESPOND_TO_PVP_INVITE: &str = "RespondToPVPInvite";
 /// `OnJoinPVPResponse (i64 invite, i64, string, bool)` on the invitee's own 0x2F0, after an
@@ -1811,6 +1815,8 @@ pub const ANNOUNCER_COMPONENT_ID: u32 = component(WAITING);
 pub const SYNC_TIMER: &str = "SyncTimer";
 /// `SetShowFlagScores (bool)` on the scoreboard service.
 pub const SET_SHOW_FLAG_SCORES: &str = "SetShowFlagScores";
+/// `OnDeathMessage (i64 dead, i64 killer, int how, int what)` on the scoreboard service.
+pub const ON_DEATH_MESSAGE: &str = "OnDeathMessage";
 /// Field 4 of the scoreboard's events: 335, its index (the set gives the events no one
 /// component).
 pub const SCOREBOARD_COMPONENT_ID: u32 = 335;

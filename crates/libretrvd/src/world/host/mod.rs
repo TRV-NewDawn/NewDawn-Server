@@ -849,6 +849,8 @@ pub(crate) struct GameMap {
     pub(crate) path: String,
     /// A PvP match's scenario key and display name; `None` for a coin game.
     pub(crate) pvp: Option<[String; 2]>,
+    /// How long after a death its player may come back.
+    pub(crate) respawn_s: f64,
     /// The `pvpteams` teams of the map.
     pub(crate) teams: Vec<crate::protocol::minigames::Team>,
 }
@@ -7451,6 +7453,9 @@ impl WorldHost {
     /// libretrv-world brings it back at the spawn and every player who sees it is told; a request of
     /// a living player, or before the respawn is allowed, changes nothing (libretrv_world::combat).
     pub(crate) fn respawn(&mut self, session: SessionId) {
+        if self.pvp_must_wait(session, Instant::now()) {
+            return;
+        }
         match self.registry.respawn(session, Instant::now()) {
             Ok(events) => {
                 self.route(events, None);

@@ -51,14 +51,19 @@ pvp:
   # The modes, by the key an admin names. Each has the scenario key and hub portal (the
   # `placeable/portal/pvp_*` prefabs' 0x134 f20). It has the name and the header the announcer's
   # SendInfo shows at the start; the keys are the install's, but their use is a guess. Then teams
-  # (0 every player for itself), the most players (the portal's f9) and the kills that win.
+  # (0 every player for itself), the most players (the portal's f9), the kills that win (0 none: seen,
+  # the most kills when the time is up, a 5v5 past 31) and the maps a queue's match takes one of.
   modes:
-    dm_10: {scenario: pvp_dm_10, portal: placeable/portal/pvp_dm_10_interactive, name: $DM10Person, info: $PVP_dm_header, teams: 0, capacity: 10, kills: 15}
-    dm_2: {scenario: pvp_dm_2, portal: placeable/portal/pvp_dm_2_interactive, name: $DM1v1, info: $PVP_dm_header, teams: 0, capacity: 2, kills: 10}
-    teamdm_3v3: {scenario: pvp_teamdm_3v3, portal: placeable/portal/pvp_teamdm_3v3_interactive, name: $TeamDM3v3, info: $PVP_teamdm_header, teams: 2, capacity: 6, kills: 20}
-    teamdm_5v5: {scenario: pvp_teamdm_5v5, portal: placeable/portal/pvp_teamdm_5v5_transfer_interactive, name: $TeamDM5v5, info: $PVP_teamdm_header, teams: 2, capacity: 10, kills: 30}
+    dm_10: {scenario: pvp_dm_10, portal: placeable/portal/pvp_dm_10_interactive, name: $DM10Person, info: $PVP_dm_header, teams: 0, capacity: 10, kills: 0, maps: &dm ['e_g_pvp_chairs[wontons]', 'e_g_pvp_dedust[edgeofabyss]', 'e_g_pvp_hubmap_2026', 'e_g_pvp_kingscourt[heavydirtysoul]', 'e_g_pvp_partyfavors[voxelbusters]', 'e_g_pvp_radiantquackers[frozenhearts]', 'e_g_pvp_skulls[edgeofabyss]', 'e_g_pvp_skycrossing[voxelbusters]', 'e_g_pvp_voxelfort[tribe]', 'e_g_pvp_wifey[wingzor]']}
+    dm_2: {scenario: pvp_dm_2, portal: placeable/portal/pvp_dm_2_interactive, name: $DM1v1, info: $PVP_dm_header, teams: 0, capacity: 2, kills: 0, maps: *dm}
+    teamdm_3v3: {scenario: pvp_teamdm_3v3, portal: placeable/portal/pvp_teamdm_3v3_interactive, name: $TeamDM3v3, info: $PVP_teamdm_header, teams: 2, capacity: 6, kills: 0, maps: *dm}
+    teamdm_5v5: {scenario: pvp_teamdm_5v5, portal: placeable/portal/pvp_teamdm_5v5_transfer_interactive, name: $TeamDM5v5, info: $PVP_teamdm_header, teams: 2, capacity: 10, kills: 0, maps: *dm}
   # The map a match takes when the admin names none, an archive file's stem.
   map: 'e_g_pvp_arena[teekaym]'
+  # The queue of the match card's "Play again" and the welcome screen (`crate::pvp_queue`). A full
+  # match's players go at once, fewer once the first has waited `after_s` (a guess). The mode is any that
+  # `n` players fill to a third at least (a guess: the official one's choice is not known).
+  queue: {size: 10, after_s: 20}
   # The players a match needs to start ($PVP_MinPlayers_2 "At least two players.").
   min_players: 2
   # The TRV mastery the hub portal asks (MetaLevel 10 in the portals' 0x1DE).
@@ -67,20 +72,22 @@ pvp:
   portal_at: [67, 85, 56]
   # How long an opened match's lobby waits for its first player before its world goes.
   open_s: 600
-  lobby_s: 30          # from the first player, sooner once full, later until min_players are in
+  lobby_s: 30          # Seen f6 30.0; sooner once full, later until min_players are in
   waiting_every_s: 5   # as a coin game's
   announce_s: 0.03     # as a coin game's
-  spawn_s: 1.5         # as a coin game's
-  countdown_s: 3       # as a coin game's
-  play_s: 300          # Wiki: a five-minute match
-  warning_s: 30        # as a coin game's
-  exit_s: 10           # after the end, the players go back to the hub (a coin game's clients left after ~10 s)
+  spawn_s: 0.15        # Seen: the first number that long after "GET READY"
+  countdown_s: 10      # Seen f2 10.0
+  play_s: 300          # Seen f3 300.0
+  warning_s: 30        # Seen
+  exit_s: 60           # Seen f17 60.0
+  respawn_s: 15        # Seen, the rule respawn_ctf of every mode
   # What a match pays each player still in at its end (world/host/battle.rs).
-  xp: {win: 23, loss: 24}
+  # Seen of 23 players: 23 pays 750 to who won and fought, 24 pays 500 to who lost and fought, 25 pays
+  # 250 to who hit nobody, on the winning team too.
+  xp: {win: 23, loss: 24, idle: 25}
   # The placement claims (prefabs/claim/pvp: gold 5 Battle Coins, silver 3, bronze 1, first blood
-  # 2). Who takes which is a guess. The winners take gold, a free-for-all's runner-up silver, every
-  # other player bronze. The player of the match's first kill takes first blood too.
-  placement: {win: pvp_gold, second: pvp_silver, rest: pvp_bronze, first_blood: pvp_firstBlood}
+  # 2). Gold, silver and bronze go as the Battle XP does. The player of the match's first kill takes first blood too.
+  placement: {win: pvp_gold, loss: pvp_silver, idle: pvp_bronze, first_blood: pvp_firstBlood}
   # The day's first match completed and first match won, each game day from 11:00 UTC (the claims and their
   # text, "your first Player-vs-Player match each day").
   daily: {complete: pvp_adv_daily_complete_game, win: pvp_adv_daily_win_game}
@@ -93,7 +100,7 @@ pvp:
   # the hub's portal. The mode must be of two players: the match takes a queue's pair only, and a
   # row naming another is refused at load.
   private: {placeable/matchmaker/pvp/dm_1v1_interactive: dm_2}
-  # The teams' colours, team 0 first (red, blue, green, yellow by name; the values are guesses), and
-  # a lone player's.
-  colours: [0xD03030FF, 0x3060D0FF, 0x30B040FF, 0xE0C020FF]
+  # The teams' colours, team 0 first: red and blue seen; green and yellow are guesses. Then a lone
+  # player's, seen.
+  colours: [0xFF0A0AFF, 0x1442FAFF, 0x30B040FF, 0xE0C020FF]
   lone_colour: 0x808080FF

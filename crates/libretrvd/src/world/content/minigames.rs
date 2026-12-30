@@ -98,6 +98,10 @@ pub struct PvpData {
     pub warning_s: f64,
     /// After the end, when the players go back to the hub.
     pub exit_s: f64,
+    /// How long after a death its player may come back.
+    pub respawn_s: f64,
+    /// The players' queue.
+    pub queue: PvpQueue,
     /// The Battle XP sources a match's end pays.
     #[serde(default)]
     pub xp: PvpXp,
@@ -129,27 +133,39 @@ pub struct PvpTeam {
     pub invite_s: f64,
 }
 
-/// The Battle XP of [`PvpData`]: the PvP track's sources (`KMetaExperienceType`) of a win and
-/// a loss; none, 0, pays nothing.
+/// The players' queue of [`PvpData`] (`crate::pvp_queue`).
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PvpQueue {
+    /// The most players one match takes, who go at once.
+    pub size: usize,
+    /// How long its first player waits for more than `min_players`.
+    pub after_s: f64,
+}
+
+/// The Battle XP of [`PvpData`]: the PvP track's sources (`KMetaExperienceType`); none, 0, pays
+/// nothing.
 #[derive(Debug, Clone, Copy, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PvpXp {
-    /// A winner's.
+    /// A winner's who fought.
     pub win: i64,
-    /// Every other player's.
+    /// Another's who fought.
     pub loss: i64,
+    /// Whoever hit nobody's.
+    pub idle: i64,
 }
 
 /// The placement claims of [`PvpData`], each a claim key; an empty one pays nothing.
 #[derive(Debug, Clone, Default, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PvpPlacement {
-    /// The winners'.
+    /// A winner's who fought.
     pub win: String,
-    /// A free-for-all's runner-up's.
-    pub second: String,
-    /// Every other player's.
-    pub rest: String,
+    /// Another's who fought.
+    pub loss: String,
+    /// Whoever hit nobody's.
+    pub idle: String,
     /// The player of the match's first kill's, beside its place's.
     pub first_blood: String,
 }
@@ -179,11 +195,23 @@ pub struct PvpMode {
     pub teams: usize,
     /// The most players.
     pub capacity: usize,
-    /// The kills, of a player or a team, that win.
+    /// The kills, of a player or a team, that win; 0 when only the time ends a match.
     pub kills: u32,
+    /// The maps a queue's match takes one of; the data's `map` when empty.
+    #[serde(default)]
+    pub maps: Vec<String>,
 }
 
 impl PvpData {
+    /// The modes a queue's match of `players` may be, by key: with room for all, a third full.
+    pub(crate) fn queue_modes(&self, players: usize) -> Vec<&str> {
+        let fits = |mode: &PvpMode| players <= mode.capacity && players * 3 >= mode.capacity;
+        (self.modes.iter())
+            .filter(|(_, mode)| fits(mode))
+            .map(|(key, _)| key.as_str())
+            .collect()
+    }
+
     /// What is wrong with it, in words; `None` when nothing is.
     fn wrong(&self) -> Option<&'static str> {
         if self.lobby_s <= 0.0 || self.play_s <= 0.0 || self.countdown_s == 0 {
@@ -192,6 +220,8 @@ impl PvpData {
             Some("a match's warning must come within its play")
         } else if self.announce_s > self.spawn_s || self.waiting_every_s <= 0.0 {
             Some("a match's announcement must come before its spawn")
+        } else if self.respawn_s < 0.0 || self.queue.size < self.min_players {
+            Some("a match's respawn must take some time, its queue its fewest players")
         } else if self.min_players < 2 || self.open_s <= 0.0 {
             Some("a match needs two players and some time to find them")
         } else if (self.private.values())
@@ -200,14 +230,9 @@ impl PvpData {
         {
             Some("a private queue needs a mode of two players, a team two players")
         } else if (self.modes.values()).any(|mode| {
-            mode.teams > self.colours.len()
-                || mode.teams == 1
-                || mode.capacity < self.min_players
-                || mode.kills == 0
+            mode.teams > self.colours.len() || mode.teams == 1 || mode.capacity < self.min_players
         }) {
-            Some(
-                "a mode needs no team or 2 or more with colours, room for a match and kills to win",
-            )
+            Some("a mode needs no team or 2 or more with colours, room for a match")
         } else {
             None
         }

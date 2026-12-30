@@ -41,6 +41,8 @@ pub const GAME_SERVICE: &str = "minigame_pickup";
 pub const SCOREBOARD_SERVICE: &str = "scoreboard";
 /// The respawn service's kind in a coin game.
 pub const RESPAWN_KIND: &str = "respawn_minigame";
+/// A PvP match's, in every mode.
+pub const PVP_RESPAWN_KIND: &str = "respawn_ctf";
 
 /// The team every player of a coin game plays on (`pvpteams`' one team, 11, set at the
 /// spawn; the lobby's rows hold the default 10).
@@ -486,6 +488,16 @@ pub fn sync_timer(service: u64, clock: f64) -> RawMessage {
     let params = [Param::Int(0), Param::F64(clock)];
     let id = net_event::SCOREBOARD_COMPONENT_ID;
     net_event_message(service, net_event::SYNC_TIMER, &params, id)
+}
+
+/// `OnDeathMessage (dead, killer, how, what)` on the scoreboard service `service`: the line of a death,
+/// `killer` 0 when no player did it.
+#[must_use]
+pub fn death_message(service: u64, dead: u64, killer: u64) -> RawMessage {
+    let entity = |id: u64| Param::Int64(id.cast_signed());
+    let params = [entity(dead), entity(killer), Param::Int(0), Param::Int(3)];
+    let id = net_event::SCOREBOARD_COMPONENT_ID;
+    net_event_message(service, net_event::ON_DEATH_MESSAGE, &params, id)
 }
 
 /// `SetShowFlagScores (false)` on the scoreboard service `service`.
