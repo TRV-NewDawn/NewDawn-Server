@@ -322,6 +322,35 @@ fn flags_are_taken_scored_and_returned() {
     drain(&mut to_alice);
 }
 
+/// The only player of the first team leaves at 0 to 0: the one who stayed wins.
+#[test]
+fn a_left_team_does_not_win() {
+    let mut f = Fixture::start(None);
+    let minigames = crate::world::content::Minigames::new(
+        crate::world::content::MinigamesData::builtin(),
+        std::path::Path::new("/nonexistent"),
+        &Default::default(),
+        &[],
+    );
+    f.host.set_minigames(Some(Arc::new(minigames)));
+    f.host.open_test_match(f.hub, "ctf_5v5", 4, f.spawn);
+    let (alice, bob) = (f.account("Alice"), f.account("Bob"));
+    let (_to_alice, _) = f.join(1, alice, 41);
+    let (mut to_bob, _) = f.join(2, bob, 42);
+    f.host.play_test_flags(f.hub, &[], &[]);
+    let stayed = f.host.pvp_team(SessionId(2)).unwrap();
+    assert_ne!(f.host.pvp_team(SessionId(1)), Some(stayed));
+    drain(&mut to_bob);
+    f.host.pvp_left(SessionId(1));
+    let won: Vec<_> = (drain(&mut to_bob).iter())
+        .filter_map(|m| wire::WorldNetEvent::from_raw(m).ok())
+        .filter(|e| e.event_name == "TeamVictory")
+        .map(|e| net_event::parse_params(&e.params.bytes).unwrap())
+        .collect();
+    assert!(!won.is_empty());
+    assert!(won.iter().all(|params| params[0] == Param::Int64(stayed)));
+}
+
 /// A free-for-all's end tells every player's row its place, from the winner's 1.
 #[test]
 fn free_for_alls_end_places_its_players() {

@@ -179,6 +179,8 @@ pub(super) struct Match {
     barred: u8,
     /// Capture the Flag's.
     flags: Option<flags::Flags>,
+    /// The scores of those who left, by team.
+    left: BTreeMap<i64, i32>,
     game_service: u64,
     board: u64,
     state: State,
@@ -220,6 +222,7 @@ impl Match {
             sides,
             barred: 0,
             flags: None,
+            left: BTreeMap::new(),
             game_service: 0,
             board: 0,
             state: State::Lobby,
@@ -273,12 +276,13 @@ impl Match {
         Side { team, spawns }
     }
 
-    /// The score of `team`, its players' together.
+    /// The score of `team`, its players' together, those who left included.
     fn team_score(&self, team: i64) -> i32 {
         (self.players.values())
             .filter(|fighter| fighter.team == team)
             .map(|fighter| fighter.score)
-            .sum()
+            .sum::<i32>()
+            + self.left.get(&team).copied().unwrap_or(0)
     }
 
     /// Its kind for its players' counters: Capture the Flag has none yet.
@@ -338,7 +342,7 @@ impl Match {
     }
 
     /// The winning team, and in a free-for-all its one player's entity: the highest
-    /// score, the earlier player or lower team first on a tie.
+    /// score, the earlier player or lower team first on a tie. A team that all left does not win.
     fn winner(&self) -> (i64, Option<u64>) {
         if self.look.teams == 0 {
             let best = (self.players.values()).fold(None::<&Fighter>, |best, fighter| match best {
@@ -347,16 +351,16 @@ impl Match {
             });
             return best.map_or((LONE_TEAMS, None), |f| (f.team, Some(f.entity)));
         }
-        let team =
-            (self.teams.iter())
-                .map(|team| team.id)
-                .fold(None::<(i64, i32)>, |best, team| {
-                    let score = self.team_score(team);
-                    match best {
-                        Some(best) if best.1 >= score => Some(best),
-                        _ => Some((team, score)),
-                    }
-                });
+        let team = (self.teams.iter())
+            .map(|team| team.id)
+            .filter(|&id| self.players.values().any(|fighter| fighter.team == id))
+            .fold(None::<(i64, i32)>, |best, team| {
+                let score = self.team_score(team);
+                match best {
+                    Some(best) if best.1 >= score => Some(best),
+                    _ => Some((team, score)),
+                }
+            });
         (team.map_or(0, |(team, _)| team), None)
     }
 }
@@ -369,12 +373,12 @@ fn teams_of(look: &PvpMode, data: &PvpData) -> Vec<Team> {
             .map(|n| Team {
                 id: LONE_TEAMS + i64::try_from(n).unwrap_or(0),
                 colour: data.lone_colour,
+                name: "",
+                trail: "",
             })
             .collect()
     } else {
         (data.colours.iter().take(look.teams).enumerate())
-                name: "",
-                trail: "",
             .map(|(id, &colour)| {
                 let (name, trail) = wire::TEAM_LOOKS.get(id).copied().unwrap_or_default();
                 Team {
@@ -517,6 +521,7 @@ impl WorldHost {
         let made = Match {
             barred,
             flags,
+            left: BTreeMap::new(),
             game_service,
             board,
             ..Match::lobby(setup, look, teams, spawns, sides)
@@ -707,6 +712,7 @@ impl WorldHost {
         let Some(fighter) = game.players.remove(&session) else {
             return;
         };
+        *game.left.entry(fighter.team).or_default() += fighter.score;
         let (board, playing) = (game.board, game.state == State::Playing);
         let short = game.players.len() < min_players;
         let _ = self.registry.set_side(session, None);
