@@ -3,10 +3,15 @@
 
 use super::{GrannyError, Limits, bitknit};
 
-/// The little-endian, 32-bit pointer magic (every `.gr2` and `.gsf` of the install; the
+/// The little-endian, 32-bit pointer magic (nearly every `.gr2` and `.gsf` of the install; the
 /// Granny 2.11 runtime in the exe).
 pub const MAGIC_LE32: [u8; 16] = [
     0x29, 0xDE, 0x6C, 0xC0, 0xBA, 0xA4, 0x53, 0x2B, 0x25, 0xF5, 0xB7, 0xA5, 0xF6, 0x66, 0xE2, 0xEE,
+];
+/// The little-endian, 64-bit pointer magic (ten `.gsf` of the install, that of the raptor mounts
+/// among them).
+pub const MAGIC_LE64: [u8; 16] = [
+    0xE5, 0x9B, 0x49, 0x5E, 0x6F, 0x63, 0x1F, 0x14, 0x1E, 0x13, 0xEB, 0xA9, 0x90, 0xBE, 0xED, 0xC4,
 ];
 /// The only file format version read.
 pub const FORMAT_VERSION: u32 = 7;
@@ -95,8 +100,8 @@ impl Kind {
     }
 }
 
-/// One member of a type definition (32 bytes in a 32-bit file: kind, name, type, array count,
-/// three extra words, one reserved).
+/// One member of a type definition (kind, name, type, array count, three extra words, one
+/// reserved; the name, the type and the last are as long as a pointer).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Member<'a> {
     /// What it is.
@@ -108,13 +113,12 @@ pub struct Member<'a> {
     pub count: u32,
 }
 
-/// Size of a member definition in a 32-bit file.
-const MEMBER_DEF: u32 = 32;
-
 /// A parsed Granny file.
 #[derive(Debug, Clone)]
 pub struct GrannyFile {
     sections: Vec<Vec<u8>>,
+    /// How many bytes a pointer takes, 4 or 8.
+    word: u32,
     /// Every pointer that is not null, by section in the order of their places: where it is in the
     /// section, where it points.
     fixups: Vec<Vec<(u32, Ref)>>,
@@ -149,11 +153,11 @@ impl GrannyFile {
         if data.len() > limits.file_bytes {
             return Err(GrannyError::Limit("file size"));
         }
-        if data.get(..16) != Some(&MAGIC_LE32[..]) {
-            return Err(GrannyError::Header(
-                "not a little-endian 32-bit Granny file",
-            ));
-        }
+        let word = match data.first_chunk() {
+            Some(&MAGIC_LE32) => 4,
+            Some(&MAGIC_LE64) => 8,
+            _ => return Err(GrannyError::Header("not a little-endian Granny file")),
+        };
         let header_size = usize_of(u32_at(data, 0x10)?);
         let version = u32_at(data, 0x20)?;
         let file_size = usize_of(u32_at(data, 0x24)?);
@@ -227,7 +231,7 @@ impl GrannyFile {
                     .get(usize_of(target.section))
                     .map(Vec::len)
                     .ok_or(GrannyError::Bounds("fixup to a missing section"))?;
-                if usize_of(at).saturating_add(4) > section.len()
+                if usize_of(at).saturating_add(usize_of(word)) > section.len()
                     || usize_of(target.offset) > target_len
                 {
                     return Err(GrannyError::Bounds("fixup outside its section"));
@@ -242,6 +246,7 @@ impl GrannyFile {
         }
         Ok(Self {
             sections,
+            word,
             fixups,
             root_type,
             root,
@@ -279,13 +284,13 @@ impl GrannyFile {
 
     /// The pointer stored at `at`: its fixup's target, `None` for null.
     pub fn pointer(&self, at: Ref) -> Result<Option<Ref>, GrannyError> {
-        let raw = self.u32(at)?;
+        let is_null = self.bytes(at, self.word)?.iter().all(|&byte| byte == 0);
         let pointers = self.fixups.get(usize_of(at.section));
         let pointers = pointers.map_or(&[][..], Vec::as_slice);
         let found = pointers.binary_search_by_key(&at.offset, |&(at, _)| at);
         match found.ok().map(|found| pointers[found].1) {
             Some(target) => Ok(Some(target)),
-            None if raw == 0 => Ok(None),
+            None if is_null => Ok(None),
             None => Err(GrannyError::Bounds("a pointer without a fixup")),
         }
     }
@@ -309,13 +314,10 @@ impl GrannyFile {
 
     /// The members of the type definition at `ty`.
     pub fn members(&self, ty: Ref) -> Result<Vec<Member<'_>>, GrannyError> {
+        let size = 20 + 3 * self.word;
         let mut members = Vec::new();
         for i in 0..=self.limits.members {
-            let at = ty.plus(
-                u32::try_from(i)
-                    .unwrap_or(u32::MAX)
-                    .saturating_mul(MEMBER_DEF),
-            )?;
+            let at = ty.plus(u32::try_from(i).unwrap_or(u32::MAX).saturating_mul(size))?;
             let Some(kind) = Kind::from_raw(self.u32(at)?)? else {
                 return Ok(members);
             };
@@ -323,8 +325,8 @@ impl GrannyFile {
                 Some(name) => self.string(name)?,
                 None => "",
             };
-            let of = self.pointer(at.plus(8)?)?;
-            let count = self.u32(at.plus(12)?)?;
+            let of = self.pointer(at.plus(4 + self.word)?)?;
+            let count = self.u32(at.plus(4 + 2 * self.word)?)?;
             if count > self.limits.array {
                 return Err(GrannyError::Limit("member array count"));
             }
@@ -365,9 +367,11 @@ impl GrannyFile {
                     .ok_or(GrannyError::Type("inline member without a type"))?;
                 self.type_size_at(of, depth + 1)?
             }
-            Kind::Reference | Kind::String | Kind::Real32 | Kind::Int32 | Kind::EmptyReference => 4,
-            Kind::ReferenceToArray | Kind::ArrayOfReferences | Kind::VariantReference => 8,
-            Kind::ReferenceToVariantArray => 12,
+            Kind::Real32 | Kind::Int32 => 4,
+            Kind::Reference | Kind::String | Kind::EmptyReference => self.word,
+            Kind::ReferenceToArray | Kind::ArrayOfReferences => 4 + self.word,
+            Kind::VariantReference => 2 * self.word,
+            Kind::ReferenceToVariantArray => 4 + 2 * self.word,
             Kind::Transform => 68,
             Kind::Byte => 1,
             Kind::Short | Kind::Real16 => 2,
@@ -560,7 +564,7 @@ impl<'a> Field<'a> {
             return Err(GrannyError::Type("not a variant reference"));
         }
         let ty = self.file.pointer(self.at)?;
-        let at = self.file.pointer(self.at.plus(4)?)?;
+        let at = self.file.pointer(self.at.plus(self.file.word)?)?;
         Ok(ty.zip(at).map(|(ty, at)| self.file.object(ty, at)))
     }
 
@@ -602,7 +606,10 @@ impl<'a> Field<'a> {
             }
             Kind::ArrayOfReferences => {
                 for i in 0..count {
-                    if let Some(at) = self.file.pointer(base.plus(i.saturating_mul(4))?)? {
+                    if let Some(at) = self
+                        .file
+                        .pointer(base.plus(i.saturating_mul(self.file.word))?)?
+                    {
                         items.push(self.file.object(ty, at));
                     }
                 }
@@ -773,5 +780,68 @@ pub(crate) mod tests {
             GrannyFile::parse_with(&ok, limits),
             Err(GrannyError::Limit(_))
         ));
+    }
+
+    /// A text, a number and a list of two objects by their pointers, laid out with pointers of 4 and
+    /// of 8 bytes.
+    #[test]
+    fn reads_pointers_of_both_lengths() {
+        for (magic, word) in [(MAGIC_LE32, 4), (MAGIC_LE64, 8)] {
+            let (mut data, mut fixups) = (Vec::new(), Vec::new());
+            let put = |data: &mut Vec<u8>, v: u32| data.extend_from_slice(&v.to_le_bytes());
+            let at = |data: &Vec<u8>| u32::try_from(data.len()).unwrap();
+            let point = |data: &mut Vec<u8>, fixups: &mut Vec<_>, to: Option<u32>| {
+                fixups.extend(to.map(|to| (at(data), 0, to)));
+                data.resize(data.len() + word, 0);
+            };
+            let mut names = Vec::new();
+            for name in ["Name", "Many", "Speed", "raptor"] {
+                names.push(at(&data));
+                data.extend_from_slice(name.as_bytes());
+                data.push(0);
+            }
+            let mut members = |list: &[(u32, u32, Option<u32>)]| {
+                let start = at(&data);
+                for &(kind, name, of) in list {
+                    put(&mut data, kind);
+                    point(&mut data, &mut fixups, Some(name));
+                    point(&mut data, &mut fixups, of);
+                    data.resize(data.len() + 16 + word, 0);
+                }
+                put(&mut data, 0);
+                start
+            };
+            let inner = members(&[(10, names[2], None)]);
+            let outer = members(&[
+                (8, names[0], None),
+                (4, names[1], Some(inner)),
+                (10, names[2], None),
+            ]);
+            let speeds = [1.5_f32, 2.5].map(|speed| {
+                put(&mut data, speed.to_bits());
+                at(&data) - 4
+            });
+            let list = at(&data);
+            for speed in speeds {
+                point(&mut data, &mut fixups, Some(speed));
+            }
+            let root = at(&data);
+            point(&mut data, &mut fixups, Some(names[3]));
+            put(&mut data, 2);
+            point(&mut data, &mut fixups, Some(list));
+            put(&mut data, 7.0_f32.to_bits());
+
+            let place = |offset| Ref { section: 0, offset };
+            let mut file = build(&[(data, fixups)], place(outer), place(root));
+            file[..16].copy_from_slice(&magic);
+            let file = GrannyFile::parse(&file).unwrap();
+            let root = file.root_object();
+            assert_eq!(root.string("Name").unwrap(), "raptor");
+            assert_eq!(root.real("Speed").unwrap(), 7.0);
+            let many = root.expect("Many", Kind::ArrayOfReferences).unwrap();
+            let many = many.as_array().unwrap();
+            let speeds: Vec<_> = many.iter().map(|it| it.real("Speed").unwrap()).collect();
+            assert_eq!(speeds, [1.5, 2.5]);
+        }
     }
 }
