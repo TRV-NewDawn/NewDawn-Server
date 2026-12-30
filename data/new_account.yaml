@@ -3,7 +3,7 @@
 version: "103-473"
 
 # The bag (0x196), the build bag (0x192) and the geode bag (0x368), which grow together: 45 slots at all 10
-# entries, and the three alike in 438 entries of other players, from 45 to 150.
+# entries, and the three alike in 101 own entries at 45, 55, 75 and 85 slots. Other players' build bag is not sent.
 bag: {slots: 45, src: capture}
 
 # What one bag expansion (the store's INVENTORY_EXPANSION, grant type 22) adds to the three
