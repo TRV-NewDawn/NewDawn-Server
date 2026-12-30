@@ -49,13 +49,21 @@ struct Flag {
 enum Place {
     /// Nowhere until then, for good without a time.
     Away(Option<Instant>),
-    /// In the world; loose since then when it isn't at its place.
-    Stands(StandingFlag, Option<Instant>),
+    /// In the world, at its place or loose.
+    Stands(StandingFlag, Option<Loose>),
     Carried {
         by: SessionId,
         /// Its entity before it was taken up.
         was: u64,
     },
+}
+
+/// How a flag came to lie loose.
+#[derive(Debug, Clone, Copy)]
+struct Loose {
+    since: Instant,
+    /// Who lost it and hasn't been away from it since: it lies at that player's feet, whose touch is none yet.
+    lost_by: Option<SessionId>,
 }
 
 impl Flag {
@@ -168,13 +176,13 @@ impl WorldHost {
         self.route(events, None);
     }
 
-    /// The flag `index` of the match of `world` in the world as a new entity: `loose` in that cell, or at one of
-    /// its places. What everyone is told, but for the service's state.
+    /// The flag `index` of the match of `world` in the world as a new entity: `loose` in that cell, lost by that
+    /// player, or at one of its places. What everyone is told, but for the service's state.
     fn stand_flag(
         &mut self,
         world: WorldId,
         index: usize,
-        loose: Option<[i32; 3]>,
+        loose: Option<([i32; 3], SessionId)>,
         now: Instant,
     ) -> Vec<RawMessage> {
         let since = self.clock_at(world, now);
@@ -185,7 +193,8 @@ impl WorldHost {
         let Some(flag) = (game.flags.as_mut()).and_then(|flags| flags.flags.get_mut(index)) else {
             return Vec::new();
         };
-        let cell = loose.unwrap_or_else(|| flag.spots[crate::pvp_queue::drawn(flag.spots.len())]);
+        let home = || flag.spots[crate::pvp_queue::drawn(flag.spots.len())];
+        let cell = loose.map_or_else(home, |(cell, _)| cell);
         let standing = StandingFlag {
             entity,
             cell,
@@ -193,7 +202,11 @@ impl WorldHost {
             since,
             team: flag.team,
         };
-        flag.place = Place::Stands(standing, loose.map(|_| now));
+        let loose = loose.map(|(_, by)| Loose {
+            since: now,
+            lost_by: Some(by),
+        });
+        flag.place = Place::Stands(standing, loose);
         let born = wire::flag_spawn(&standing);
         let born = born.inspect_err(|error| error!(%error, "a flag could not be built"));
         let mut frame: Vec<RawMessage> = born.into_iter().flatten().collect();
@@ -234,7 +247,7 @@ impl WorldHost {
         match feet.filter(|feet| feet[1] >= 0.0) {
             Some(feet) => {
                 let cell = feet.map(|v| v.floor() as i32);
-                frame.extend(self.stand_flag(world, index, Some(cell), now));
+                frame.extend(self.stand_flag(world, index, Some((cell, session)), now));
                 let flag = (self.matches.get(&world))
                     .and_then(|game| game.flags.as_ref())
                     .map(|flags| flags.flags[index].place);
@@ -304,7 +317,8 @@ impl WorldHost {
     }
 
     /// `session`'s player walked `from` to `at`: a carrier who touched a capture block of its team has brought its
-    /// flag; another takes up an enemy's or the neutral flag it touched, or sends its own team's loose one home.
+    /// flag; another takes up an enemy's or the neutral flag it touched, or sends its own team's loose one home. Who
+    /// lost a flag must first have been away from it.
     fn touch_flags(
         &mut self,
         world: WorldId,
@@ -331,14 +345,18 @@ impl WorldHost {
             }
             return;
         }
-        let touched = flags.flags.iter().enumerate().find_map(|(index, flag)| {
-            let Place::Stands(standing, loose) = flag.place else {
+        let touched = (flags.flags.iter_mut().enumerate()).find_map(|(index, flag)| {
+            let Place::Stands(standing, loose) = &mut flag.place else {
                 return None;
             };
             let middle = standing.cell.map(|v| v as f32 + 0.5);
+            let near = body_meets_ball(from, at, middle, rules.touch);
+            if let Some(loose) = loose.as_mut().filter(|l| l.lost_by == Some(session)) {
+                loose.lost_by = near.then_some(session);
+                return None;
+            }
             let matters = flag.team != team || loose.is_some();
-            let near = matters && body_meets_ball(from, at, middle, rules.touch);
-            near.then_some((index, standing))
+            (near && matters).then_some((index, *standing))
         });
         let Some((index, standing)) = touched else {
             return;
@@ -439,7 +457,7 @@ impl WorldHost {
         let due: Vec<(usize, Option<StandingFlag>)> = flags
             .filter_map(|(index, flag)| match flag.place {
                 Place::Away(Some(back)) if back <= now => Some((index, None)),
-                Place::Stands(standing, Some(since)) if since + loose <= now => {
+                Place::Stands(standing, Some(lies)) if lies.since + loose <= now => {
                     Some((index, Some(standing)))
                 }
                 _ => None,
