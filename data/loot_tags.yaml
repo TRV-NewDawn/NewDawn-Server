@@ -387,6 +387,7 @@ hydrasnektrophy: [{chance: 5, items: {placeable/deco/trophy_hydrasnek: [1, 1]}}]
 # text: a trophy composted gives the souls Martial Arts needs.
 archeosaurusbasictrophy: [{chance: 0.3, items: {placeable/deco/trophy_archeosaurus_basic: [1, 1]}}]
 balefiredragontrophy: [{chance: 0.3, items: {placeable/deco/trophy_dragon_balefire: [1, 1]}}]
+balegazertrophy_mana_fire: [{chance: 0.3, items: {placeable/deco/trophy_manacreature_fire: [1, 1]}}]   # The mana creatures' chance; none seen among 99 of its bearers born
 balekingpurpletrophy: [{chance: 5, items: {placeable/deco/trophy_baleking_purple: [1, 1]}}]
 balekingtrophy: [{chance: 5, items: {placeable/deco/trophy_baleking: [1, 1]}}]
 batbooktrophy: [{chance: 0.3, items: {placeable/deco/trophy_bat_book: [1, 1]}}]
