@@ -60,6 +60,10 @@ gear:
       # Shade's (Uber-12) dungeon chests. The rates are guesses. Geode Topside's and the Delves'
       # wait for those worlds.
       - {rarity: Crystal4, chance: 0.2, zones: [14, 15], biomes: [giantlands], src: chosen}
+      # Geode Topside's chests: seen 351 pieces beside some 740 chest shares at 11 to 15, 9 of Crystal 2 and 1 of Crystal 3.
+      - {rarity: Crystal1, chance: 45, zones: [11, 15], biomes: &topside [geode_vug_cerise_sandsea, geode_vug_weathered_wastelands, geode_vug_hollow_dunes, geode_vug_worldboss], from: [chest], src: capture}
+      - {rarity: Crystal2, chance: 2, zones: [12, 15], biomes: *topside, from: [chest], src: capture}
+      - {rarity: Crystal3, chance: 0.5, zones: [15, 15], biomes: *topside, from: [chest], src: capture}
       - {rarity: Crystal5, chance: 0.1, zones: [15, 15], from: [chest], src: chosen}
 # The gem box a gem_box roll gives, by zone level, under item/lootbox/gems/. the names ("Uber (4)" tier 2,
 # "Fallow (6)" tier 3 ... "Long Shade (15)" tier 12).
@@ -71,8 +75,9 @@ gem_boxes: {4: tier2_generic, 5: tier2_generic, 6: tier3_generic, 7: tier4_gener
 # Air Gem Boxes _yellow) and the worlds' adventures ("Collect Water Gem Boxes" counts itemacquired of tier3_blue to
 # tier12_blue alone, "Collect Air Gem Boxes" tier5_yellow to tier12_yellow). Every gem box of the Drowned World's two
 # visits was blue (3 tier3_blue at level 6, 11 tier9_blue at 12: world bosses, the sea dragon, quest chests), and the
-# Skylands' quest chest gave a tier5_yellow at level 8. The Igneous Islands': 234 tier12_red beside 90 generic at 15.
-gem_box_colours: {drowned: blue, skylands: yellow, igneous: red}
+  # Skylands' quest chest gave a tier5_yellow at level 8. The Igneous Islands': 234 tier12_red beside 90 generic at 15.
+  # Geode Topside's are opal (741 of 741 coloured ones at 11 to 15, tier8_opal to tier12_opal).
+  gem_box_colours: {drowned: blue, skylands: yellow, igneous: red, topside: opal}
 # What a broken block gives beside its own item (libretrv_world::drops::of_break): loot_tags.yaml rolls, dropped as
 # cubes that fly to the breaker, trampled and bombed blocks alike.
 blocks:
