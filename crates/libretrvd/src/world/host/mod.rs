@@ -1420,6 +1420,8 @@ pub(crate) struct WorldHost {
     pass: Option<ById<SessionId, Pass>>,
     /// The moves held ([`WorldHost::send_relays`]), in order.
     relays: Vec<HeldRelay>,
+    /// The blocks charges wore out on the move, for the next engine pass ([`WorldHost::think`]).
+    worn_out: Vec<Outgoing>,
     /// The Shadow Tower, and where the uses of its stations go ([`WorldHost::set_tower`]).
     tower: Option<(Arc<Tower>, UnboundedSender<crate::tower::Ask>)>,
     /// The Delve Gateways placed in this host's hubs, and the desk ([`delves::gateway`]).
@@ -2115,6 +2117,7 @@ impl WorldHost {
             relaying: Relaying::default(),
             pass: None,
             relays: Vec::new(),
+            worn_out: Vec::new(),
             tower: None,
             gateways: delves::gateway::Gateways::default(),
             trips: None,
@@ -4408,6 +4411,10 @@ impl WorldHost {
                 return;
             }
         };
+        // The blocks a charge wore out on its way are taken away by the next engine pass.
+        let worn = |event: &WorldEvent| matches!(event, WorldEvent::BlockWornOut { .. });
+        let (worn, events) = taken_out(events, worn);
+        self.worn_out.extend(worn);
         let now = Instant::now();
         if let Some((converters, (from, moved_at))) = riding.zip(from) {
             let since = moved_at.map(|at| arrived.saturating_duration_since(at));
@@ -5651,7 +5658,8 @@ impl WorldHost {
         }
         self.finish_holds(store, now);
         let drained = Instant::now();
-        let mut events = self.registry.tick(now);
+        let mut events = std::mem::take(&mut self.worn_out);
+        events.extend(self.registry.tick(now));
         events.extend(self.registry.open_next_portals(store));
         events.extend(self.registry.place_standing_objects(store));
         let ticked = Instant::now();

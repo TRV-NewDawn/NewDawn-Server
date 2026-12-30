@@ -153,3 +153,61 @@ fn attacks_wear_blocks_by_power() {
         }
     }
 }
+
+/// The block a charge wears out on the move goes with the next tick.
+#[test]
+fn charge_takes_blocks_on_its_way() {
+    use libretrv_content::tables::{
+        AbilityUse, DASH_COMPONENT, DamageInfo, DamageParameters, Rush, UseKind, prefab_key,
+    };
+    use libretrv_world::Block;
+    const CHARGE: &str = "abilities/zq/charge";
+    let hit = DamageParameters {
+        hit: DamageInfo {
+            power: Some(200),
+            block_damage: 10_000,
+            ..DamageInfo::DEFAULT
+        },
+        on_hit: String::new(),
+        second_effect: String::new(),
+    };
+    let charge = AbilityUse {
+        path: prefab_key(CHARGE),
+        components: vec![DASH_COMPONENT],
+        slot_type: Some(2),
+        kind: UseKind::Rush(Rush {
+            end: hit.clone(),
+            path: hit.clone(),
+            radius: 1.5,
+            slow: 0.5,
+            cost: 0,
+            cooldown: 0.0,
+        }),
+        hits: vec![(DASH_COMPONENT, 1, hit.clone()), (DASH_COMPONENT, 12, hit)],
+        ..AbilityUse::default()
+    };
+    let (mut f, ..) = bare_picker_kit(vec![charge], Vec::new());
+    let mut client = PickerClient::new(&f);
+    let item = bar_id(&f, CHARGE);
+    // Off the hub's plaza, which no charge breaks.
+    let [x, y, z] = f.spawn;
+    let from = [x + 100.0, y, z];
+    f.moved(1, from);
+    let ids = |path| f.host.registry.content().blocks.ids_of_path(path)[0];
+    let block = Block::Palette(ids(tables::PLACEHOLDER_BLOCKS[3]));
+    let pos = libretrv_world::BlockPos::new(from[0].floor() as i32 + 3, y as i32, z.floor() as i32);
+    f.host
+        .registry
+        .edit_block(SessionId(1), pos, block)
+        .unwrap();
+    client.begin(&mut f, item, 1, CHARGE);
+    let to = [from[0] + 8.0, y + 0.5, z];
+    let aim = [Param::Vec3f(to), Param::Vec3f(from)];
+    let on = i64::from(net_event::LEAP_COMPONENT);
+    client.rpc(&mut f, net_event::SET_POSITION_TARGET, on, item, 1, &aim);
+    client.end(&mut f, 1);
+    f.moved(1, [from[0] + 4.0, y, z]);
+    f.host.think(&mut f.store, Instant::now());
+    let left = f.host.registry.instance(f.hub).unwrap().block_at(pos);
+    assert!(left.is_air(), "{left:?}");
+}
