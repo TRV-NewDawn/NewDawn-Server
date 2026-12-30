@@ -3693,17 +3693,19 @@ impl Instance {
             Fly::Begin => true,
         };
         let (sim, blocks) = self.sim_and_blocks();
-        if stops {
-            trace!(%session, "a charge stopped");
-            let heading = [0, 1, 2].map(|k| flight.to[k] - from[k]);
-            return sim.rush_end(&blocks, owner, rush, heading, now);
-        }
         let mut events = Vec::new();
-        if by == Fly::Moved {
+        // The last step too: a slow client may tell of the whole way in one.
+        if by == Fly::Moved && d2 < flight.last {
             let way = (flight.at, at);
             let met = (&mut flight.hit, &mut flight.worn);
             events = sim.rush_path(&blocks, owner, rush, way, met, now);
             (flight.at, flight.last) = (at, d2);
+        }
+        if stops {
+            trace!(%session, "a charge stopped");
+            let heading = [0, 1, 2].map(|k| flight.to[k] - from[k]);
+            events.extend(sim.rush_end(&blocks, owner, rush, heading, now));
+            return events;
         }
         let running = self
             .player_mut(session)

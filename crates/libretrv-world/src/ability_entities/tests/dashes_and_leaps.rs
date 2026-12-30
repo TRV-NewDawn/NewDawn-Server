@@ -576,6 +576,11 @@ fn charge_hits_each_mob_once() {
     let way = step(&mut rig, 13.15, 6_200);
     assert_eq!(way, [(a, 30), (b, 30), (c, 30)]);
     assert_eq!(step(&mut rig, 13.35, 6_250), [(c, 70)]);
+    // Told of in one step, it hits all on its way before the end hit.
+    step(&mut rig, 0.5, 6_300);
+    charge(&mut rig, 7, 14.5, 6_350);
+    let way = step(&mut rig, 13.5, 6_450);
+    assert_eq!(way, [(a, 30), (b, 30), (c, 30), (c, 70)]);
 }
 
 /// A charge breaks the plants about its way once, and where a block stops it those about that one.
