@@ -44,17 +44,17 @@ impl WorldHost {
         self.count_pvp(session, PvpCount::Seconds, placing.seconds, team);
         let content = Arc::clone(self.registry.content());
         let slowdown = content.data.tuning().mastery.slowdown;
-        let source = [data.xp.win, data.xp.loss, data.xp.idle][usize::from(placing.place.min(2))];
+        let placement = &data.placement;
+        let (source, claim) = match (placing.fought, placing.won) {
+            (false, _) => (data.xp.idle, &placement.idle),
+            (true, true) => (data.xp.win, &placement.win),
+            (true, false) => (data.xp.loss, &placement.loss),
+        };
         let doubled = placing.won && self.bonus_on(Bonus::PvpXp);
         let by = if doubled { 2.0 } else { 1.0 };
         let grant = content.pvp_mastery.grant(source, 0, "", by, slowdown);
         self.earn_track(store, session, Track::Pvp, grant.as_slice());
-        let placement = &data.placement;
-        let mut keys = vec![match placing.place {
-            0 => placement.win.clone(),
-            1 => placement.loss.clone(),
-            _ => placement.idle.clone(),
-        }];
+        let mut keys = vec![claim.clone()];
         if placing.first_blood {
             keys.push(placement.first_blood.clone());
         }
