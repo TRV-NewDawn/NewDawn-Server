@@ -5,6 +5,7 @@ use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
 use libretrv_admin::{Feature, Need};
+use libretrv_world::worlds::{WorldKey, adventure2::GEODE_SURFACE};
 
 use crate::server::Shared;
 
@@ -75,6 +76,17 @@ impl Shared {
     pub(crate) fn feature_on(&self, feature: Feature) -> bool {
         self.feature_switched(feature) && feature.needs().iter().all(|need| self.has(*need))
     }
+
+    /// The adventure2 worlds that players may enter now.
+    pub(crate) fn open_worlds(&self) -> Vec<WorldKey> {
+        open_worlds(&self.adventure2, self.feature_on(Feature::GeodeSurface))
+    }
+}
+
+/// The worlds of `served` that players may enter: the Geode surface only while its feature is `on`.
+pub(crate) fn open_worlds(served: &[WorldKey], on: bool) -> Vec<WorldKey> {
+    let open = |key: &WorldKey| on || Some(*key) != WorldKey::of(GEODE_SURFACE);
+    served.iter().copied().filter(open).collect()
 }
 
 /// Tells the worlds' content which of its features are on, as they are switched and read anew.
@@ -92,6 +104,8 @@ pub(crate) fn serve_world(shared: &Arc<Shared>) {
             task.world_content.get().tiny_quests_on.store(on, Relaxed);
             let on = task.feature_on(Feature::BattleBlock);
             task.world_content.get().battle_block_on.store(on, Relaxed);
+            let on = task.feature_on(Feature::GeodeSurface);
+            task.world_content.get().geode_surface_on.store(on, Relaxed);
         }
     });
 }

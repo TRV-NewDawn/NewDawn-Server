@@ -3606,8 +3606,12 @@ impl Sim {
         let level = seed.level.and_then(|level| u8::try_from(level).ok());
         let count = level.map_or(0, |level| layers.affix_count(level));
         let drawn = crate::mobs::affixes::draw(mods, &content.prefabs, seed, count, key);
-        let tier = (content.data.mob_tiers())
-            .level(crate::worlds::ZoneLevel::clamped(level.unwrap_or(0).into()));
+        let zone = crate::worlds::ZoneLevel::clamped(level.unwrap_or(0).into());
+        let common = content.data.mob_tiers().level(zone);
+        let own = level.and_then(|_| self.own_tier(zone));
+        let tier = own.unwrap_or(common);
+        let strong = own.map(|own| seed.clone().on_ground_of(common, own));
+        let seed = strong.as_ref().unwrap_or(seed);
         let modded = (!drawn.is_empty()).then(|| {
             let modded = drawn
                 .iter()
@@ -3686,6 +3690,15 @@ impl Sim {
             mind.affix = Some(Box::new(affixed));
         }
         view
+    }
+
+    /// Its adventure2 world's own strength of the mobs of `level`
+    /// ([`crate::worlds::adventure2::Adventure2::mob_tier`]).
+    fn own_tier(&self, level: crate::worlds::ZoneLevel) -> Option<&'static crate::data::MobTier> {
+        match self.ground.as_ref()?.recipe().realm {
+            crate::worlds::Realm::Adventure2(key) => key.file().mob_tier(level),
+            _ => None,
+        }
     }
 
     /// What the mobs may take: the players in play, then the lures (crate::mobs), then the other

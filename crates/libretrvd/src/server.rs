@@ -958,6 +958,12 @@ impl ServerBuilder {
         self.adventure2_served(libretrv_world::worlds::adventure2::SKYLANDS, on)
     }
 
+    /// The feature `geode_surface`: the atlas's Geode Topside items lead into it while it is on.
+    #[must_use]
+    pub fn geode_surface(self) -> Self {
+        self.adventure2_served(libretrv_world::worlds::adventure2::GEODE_SURFACE, true)
+    }
+
     /// The adventure2 world of the built-in file `key` served (`on`) or not; nothing for a file not
     /// built in.
     fn adventure2_served(mut self, key: &str, on: bool) -> Self {

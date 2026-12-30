@@ -217,6 +217,15 @@ pub const BIOME_WORDS: &[(&str, &str)] = &[
     ("shadow_01_groundclutter", "shadow_01_groundclutter"),
     ("flood_ocean_02", "flood_ocean_02"),
     ("flood_ocean_lava_01", "flood_ocean_lava_01"),
+    ("geode_vug_startzone", "geode_vug_startzone"),
+    ("geode_vug_cerise_sandsea", "geode_vug_cerise_sandsea"),
+    (
+        "geode_vug_weathered_wastelands",
+        "geode_vug_weathered_wastelands",
+    ),
+    ("geode_vug_hollow_dunes", "geode_vug_hollow_dunes"),
+    ("geode_vug_worldboss", "geode_vug_worldboss"),
+    ("endofthevug", "endofthevug"),
 ];
 
 /// The family word of the official biome path `path` ([`BIOME_WORDS`], the longest prefix of its
@@ -342,11 +351,30 @@ pub enum Biome {
     IslandsUndeadSmall,
     /// The Skylands' Abyss past ring 16, `biome/empty`: no ground.
     Empty,
+    /// The Geode surface's starting hexes, `biome/geode_vug_startzone`
+    /// (data/adventure2/geode_surface.yaml): only its file holds its biomes ([`Biome::GEODE`]).
+    #[serde(rename = "geode_vug_startzone")]
+    GeodeStart,
+    /// The Geode surface's Cerise Sandsea.
+    #[serde(rename = "geode_vug_cerise_sandsea")]
+    GeodeSandsea,
+    /// The Geode surface's Weathered Wastelands.
+    #[serde(rename = "geode_vug_weathered_wastelands")]
+    GeodeWastelands,
+    /// The Geode surface's Hollow Dunes.
+    #[serde(rename = "geode_vug_hollow_dunes")]
+    GeodeDunes,
+    /// The Geode surface's world boss hexes.
+    #[serde(rename = "geode_vug_worldboss")]
+    GeodeBoss,
+    /// The Geode surface's edge, the Cliff of Regret, `biome/endofthevug`.
+    #[serde(rename = "endofthevug")]
+    GeodeEdge,
 }
 
 impl Biome {
     /// Every biome.
-    pub const ALL: [Self; 35] = [
+    pub const ALL: [Self; 41] = [
         Self::Sea,
         Self::Highlands,
         Self::Peaceful,
@@ -382,6 +410,12 @@ impl Biome {
         Self::IslandsUndead,
         Self::IslandsUndeadSmall,
         Self::Empty,
+        Self::GeodeStart,
+        Self::GeodeSandsea,
+        Self::GeodeWastelands,
+        Self::GeodeDunes,
+        Self::GeodeBoss,
+        Self::GeodeEdge,
     ];
 
     /// The Shores of the Everdark's biomes, which only its file holds ([`adventure2`]).
@@ -423,12 +457,23 @@ impl Biome {
         Self::RadiantIslands,
     ];
 
+    /// The Geode surface's biomes, which only its file holds ([`adventure2`]).
+    pub const GEODE: [Self; 6] = [
+        Self::GeodeStart,
+        Self::GeodeSandsea,
+        Self::GeodeWastelands,
+        Self::GeodeDunes,
+        Self::GeodeBoss,
+        Self::GeodeEdge,
+    ];
+
     /// Whether only an adventure2 file holds it ([`Biome::EVERDARK`], [`Biome::DROWNED`], the
     /// Skylands' own): its zones show their file's looks and stand on their file's ground.
     #[must_use]
     pub fn is_adventure2(self) -> bool {
         Self::EVERDARK.contains(&self)
             || Self::DROWNED.contains(&self)
+            || Self::GEODE.contains(&self)
             || Self::SKYLANDS.contains(&self) && !self.is_sky()
     }
 
@@ -463,6 +508,12 @@ impl Biome {
             Self::NeonCity => "neoncity",
             Self::RadiantIslands => "radiant01",
             Self::RadiantBigIsland => "radiant_bigisland",
+            Self::GeodeStart => "geode_vug_startzone",
+            Self::GeodeSandsea => "geode_vug_cerise_sandsea",
+            Self::GeodeWastelands => "geode_vug_weathered_wastelands",
+            Self::GeodeDunes => "geode_vug_hollow_dunes",
+            Self::GeodeBoss => "geode_vug_worldboss",
+            Self::GeodeEdge => "endofthevug",
             Self::ShadowStart => "shadow_01_groundclutter",
             Self::Shadow => "shadow_01",
             Self::ShadowSea => "flood_ocean_02",
@@ -1900,7 +1951,7 @@ impl Recipe {
     }
 
     /// [`Recipe::validate`] of an adventure2 world: a positive grid, and one or more fixed zones,
-    /// the starts, on distinct hexes. One ring zone is the edge. Weighted zones have positive
+    /// the starts, on distinct hexes. One ring zone is the edge, any other a land. Weighted zones have positive
     /// weights and scattered ones a count. Names, lightings and weathers are of their kinds, at
     /// the recipe's level.
     fn validate_adventure2(&self) -> Result<(), RecipeError> {
@@ -1921,6 +1972,7 @@ impl Recipe {
                     starts.push(hex);
                 }
                 (Placement::Ring, ZoneRole::Edge) => edge += 1,
+                (Placement::Ring, ZoneRole::Biome) => {}
                 (Placement::Weighted, ZoneRole::Biome) if rule.a > 0 => {}
                 (Placement::Scattered, ZoneRole::Biome) if rule.count > 0 => {}
                 (Placement::Weighted | Placement::Scattered, _) => {
@@ -1931,7 +1983,7 @@ impl Recipe {
             let look = zone.look();
             let weather_ok =
                 (look.weather.as_ref()).is_none_or(|p| p.starts_with("prefabs/zonefx/"));
-            if !zone.name.starts_with("$Objective_")
+            if !zone.name.starts_with('$')
                 || !look.lighting.starts_with("prefabs/zonelighting/")
                 || !weather_ok
                 || zone.level != self.tier

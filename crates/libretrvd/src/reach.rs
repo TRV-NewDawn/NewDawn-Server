@@ -37,6 +37,9 @@ pub(crate) fn on(switch: Switch, config: &Config) -> bool {
         Switch::TinyQuests => config
             .features
             .contains(&libretrv_admin::Feature::TinyQuests),
+        Switch::GeodeSurface => config
+            .features
+            .contains(&libretrv_admin::Feature::GeodeSurface),
     }
 }
 

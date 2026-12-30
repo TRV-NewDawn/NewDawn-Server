@@ -805,10 +805,13 @@ impl Kits {
     pub fn archive(kits: Vec<Kit>, source: Arc<dyn PieceSource>, live: &[String]) -> Self {
         let data = KitData::builtin();
         let kits = kits.into_iter().map(with_added_pieces).map(|kit| {
-            let word = kit.name.split('/').nth(1).unwrap_or_default();
-            let biomes = data
-                .folders
-                .get(word)
+            let mut words = kit.name.split('/');
+            let word = match words.next() {
+                Some("geode") => "geode",
+                _ => words.next().unwrap_or_default(),
+            };
+            let biomes = (data.kit_lands.get(&kit.name))
+                .or_else(|| data.folders.get(word))
                 .map_or_else(Vec::new, |b| b.0.clone());
             let draw = KitDraw::of(&kit, biomes, data.class_of(&kit.name), true, live);
             (Arc::new(kit), draw)
@@ -997,7 +1000,9 @@ impl Kits {
     pub fn digest(&self) -> u64 {
         let mut digest = crate::columns::FNV_START;
         let mut seen = HashSet::new();
-        for (kit, draw) in self.draws() {
+        // The Geode surface's stand in no other world, whose profiles must not follow them.
+        let elsewhere = |kit: &Kit| !kit.name.starts_with("geode/");
+        for (kit, draw) in self.draws().filter(|(kit, _)| elsewhere(kit)) {
             crate::columns::fnv(&mut digest, kit.name.as_bytes());
             crate::columns::fnv(&mut digest, &[kit.kind as u8]);
             for biome in &draw.biomes {

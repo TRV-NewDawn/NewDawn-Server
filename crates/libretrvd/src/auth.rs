@@ -1480,7 +1480,7 @@ async fn session_data(
             // fields are not looked at.
             let fields = travel::request_fields(envelope, conn.parse_limits()).unwrap_or_default();
             let to = if inner == wire::SdAtlasJoin::TYPE_ID {
-                travel::atlas_destination(&fields, &shared.adventure2)
+                travel::atlas_destination(&fields, &shared.open_worlds())
             } else {
                 travel::join_destination(&fields, travel::Served::of(shared), |world| {
                     travel::club_of_wire_world(shared, world)

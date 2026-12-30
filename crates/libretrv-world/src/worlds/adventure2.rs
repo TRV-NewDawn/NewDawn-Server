@@ -11,7 +11,7 @@ use serde::Deserialize;
 
 use super::official::OfficialZone;
 use super::{Biome, ZoneLevel, ZoneLook, ZoneRole};
-use crate::data::DataError;
+use crate::data::{DataError, MobTier};
 use crate::zones::{Placement, ZoneRule, ZoneTest};
 
 /// data/adventure2/everdark.yaml.
@@ -23,6 +23,10 @@ pub(crate) const DROWNED_YAML: &str = include_str!("../../../../data/adventure2/
 /// data/adventure2/skylands.yaml.
 pub(crate) const SKYLANDS_YAML: &str = include_str!("../../../../data/adventure2/skylands.yaml");
 
+/// data/adventure2/geode_surface.yaml.
+pub(crate) const GEODE_SURFACE_YAML: &str =
+    include_str!("../../../../data/adventure2/geode_surface.yaml");
+
 /// The Shores of the Everdark's key.
 pub const EVERDARK: &str = "everdark";
 
@@ -32,12 +36,16 @@ pub const DROWNED: &str = "drowned";
 /// The Cursed Skylands' key.
 pub const SKYLANDS: &str = "skylands";
 
+/// The Geode surface's key.
+pub const GEODE_SURFACE: &str = "geode_surface";
+
 /// The built-in files: each its key, its text and the biomes its zones may name (no prime
 /// biome's row reaches an adventure2 zone through its name).
-const FILES: [(&str, &str, &[Biome]); 3] = [
+const FILES: [(&str, &str, &[Biome]); 4] = [
     (EVERDARK, EVERDARK_YAML, &Biome::EVERDARK),
     (DROWNED, DROWNED_YAML, &Biome::DROWNED),
     (SKYLANDS, SKYLANDS_YAML, &Biome::SKYLANDS),
+    (GEODE_SURFACE, GEODE_SURFACE_YAML, &Biome::GEODE),
 ];
 
 /// The built-in files, read and checked, in [`FILES`]' order.
@@ -507,6 +515,8 @@ struct File {
     #[serde(default)]
     xp: FileXp,
     #[serde(default)]
+    mobs: Vec<MobTier>,
+    #[serde(default)]
     tint: Option<crate::worldgen::FamilyTable>,
     #[serde(default)]
     end_mark: Option<FileEndMark>,
@@ -665,6 +675,8 @@ pub struct Adventure2 {
     /// tuning.yaml's `xp.lair` row, where the file gives it. Captured: the Skylands' 3,276 at L8
     /// is 34.85 kills, and the DW's 2,520 at L12 is 20. No one row holds both.
     pub lair_per_kill: Option<f64>,
+    /// Its mobs' strength by level (`mobs`), in place of mob_tiers.yaml's levels; empty for most.
+    pub mobs: Vec<MobTier>,
     /// The chunk tint per ground family (`tint`), where the file gives it
     /// ([`crate::TintField`]).
     pub(crate) tint: Option<crate::worldgen::FamilyTable>,
@@ -719,7 +731,7 @@ impl Adventure2 {
                 ZoneRole::Start => placement == Placement::Fixed,
                 ZoneRole::Edge => placement == Placement::Ring,
                 ZoneRole::Biome => {
-                    placement == Placement::Weighted
+                    matches!(placement, Placement::Weighted | Placement::Ring)
                         || placement == Placement::Scattered && count >= 1
                 }
             };
@@ -782,6 +794,25 @@ impl Adventure2 {
         if per_kill.is_some_and(|kills| !(kills.is_finite() && kills > 0.0)) {
             return Err(refuse("xp.lair_per_kill not above 0".to_owned()));
         }
+        let sound = |row: &MobTier| {
+            let above = [row.health, row.outgoing.into(), row.physical.into()];
+            above.iter().all(|value| value.is_finite() && *value > 0.0)
+                && [row.stability, row.dark]
+                    .iter()
+                    .all(|value| value.is_finite() && *value >= 0.0)
+        };
+        if !file.mobs.is_empty()
+            && !file
+                .mobs
+                .iter()
+                .map(|row| row.level)
+                .eq(levels.iter().map(|level| level.get()))
+            || !file.mobs.iter().all(sound)
+        {
+            return Err(refuse(
+                "mobs: not its levels in order, or a number out of range".to_owned(),
+            ));
+        }
         if let Some(tint) = &file.tint {
             tint.check().map_err(refuse)?;
         }
@@ -811,10 +842,17 @@ impl Adventure2 {
             void: file.void,
             colosseum: file.colosseum,
             lair_per_kill: per_kill,
+            mobs: file.mobs,
             tint: file.tint,
             end_mark: file.end_mark.map(|mark| mark.at),
             quest_elites: file.quest_elites,
         })
+    }
+
+    /// Its mobs' strength at `level`, where it has its own.
+    #[must_use]
+    pub fn mob_tier(&self, level: ZoneLevel) -> Option<&MobTier> {
+        self.mobs.iter().find(|row| row.level == level.get())
     }
 
     /// Whether it serves `level`.
