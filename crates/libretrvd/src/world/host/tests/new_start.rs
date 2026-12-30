@@ -406,3 +406,34 @@ fn starter_class_gets_weapon() {
     let weapon = "equipment/zqsynthetic/starterweapon_knight";
     assert_eq!(worn(&f, 2), [(3, weapon.to_owned())]);
 }
+
+/// With the bags full for everyone, an account of the new start has 150 slots at its next join and
+/// no expansion to buy. With them small again, what lies past its own size keeps its slot.
+#[test]
+fn full_bags_for_everyone() {
+    let mut f = Fixture::new().on_new_start();
+    let on = Arc::clone(&f.host.registry.content().full_bags_on);
+    let alice = f.account("Alice");
+    let bags = |f: &Fixture, session| {
+        let held = f.host.registry().inventory(SessionId(session)).unwrap();
+        [Adventure, Geode, Build].map(|kind| held.container(kind).unwrap().len())
+    };
+    f.join(1, alice, 41);
+    assert_eq!(bags(&f, 1), [45, 45, 45]);
+    f.host.leave(&mut f.store, SessionId(1));
+
+    on.store(true, std::sync::atomic::Ordering::Relaxed);
+    f.join(2, alice, 42);
+    assert_eq!(bags(&f, 2), [150, 150, 150]);
+    let bought = f.host.registry.expanded_bags(&mut f.store, alice, 1);
+    assert_eq!(bought.unwrap(), None);
+    f.host.leave(&mut f.store, SessionId(2));
+
+    let mut rows = f.store.items().load(alice).unwrap();
+    let mut far = rows.pop().unwrap();
+    (far.container, far.slot) = (Build.index(), 99);
+    f.store.items().write(alice, &[far], &[]).unwrap();
+    on.store(false, std::sync::atomic::Ordering::Relaxed);
+    f.join(3, alice, 43);
+    assert_eq!(bags(&f, 3), [100, 100, 100]);
+}

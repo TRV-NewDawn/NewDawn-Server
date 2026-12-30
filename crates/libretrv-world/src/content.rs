@@ -229,6 +229,8 @@ pub struct WorldContent {
     pub tiny_quests_on: Arc<std::sync::atomic::AtomicBool>,
     /// Whether Battle Block takes lethal hits ([`crate::battle_block`]).
     pub battle_block_on: Arc<std::sync::atomic::AtomicBool>,
+    /// Whether every account's bags are at their largest, a feature of trvd's switched at run time.
+    pub full_bags_on: Arc<std::sync::atomic::AtomicBool>,
     /// Whether names have the looks that admins gave them.
     pub name_styles_on: Arc<std::sync::atomic::AtomicBool>,
     /// Whether players may enter the Geode surface ([`crate::worlds::adventure2::GEODE_SURFACE`]).
@@ -337,6 +339,7 @@ impl WorldContent {
             tiny_quests: Arc::default(),
             tiny_quests_on: Arc::default(),
             battle_block_on: Arc::default(),
+            full_bags_on: Arc::default(),
             name_styles_on: Arc::default(),
             geode_surface_on: Arc::default(),
             forms: crate::conveyance_forms::ConveyanceForms::default(),
@@ -921,6 +924,7 @@ impl WorldContent {
             tiny_quests: Arc::new(TinyQuests::load(install)?),
             tiny_quests_on: Arc::default(),
             battle_block_on: Arc::default(),
+            full_bags_on: Arc::default(),
             name_styles_on: Arc::default(),
             geode_surface_on: Arc::default(),
             forms: forms.clone(),

@@ -242,6 +242,9 @@ features! {
     /// Emotes past the original's.
     CustomEmotes, "custom_emotes", "Custom emotes",
         "Players whose game has them can play the server's own dances, each with the name of who made it. Others see the plain dance.", [];
+    /// Every bag slot from the start.
+    FullBags, "full_bags", "Full bags",
+        "Every player has all bag slots, new and old players alike. Bags grow at the next time they enter a world.", [];
     /// The Geode Topside.
     GeodeSurface, "geode_surface", "Geode Topside",
         "Players travel from the atlas to the Geode Topside, at Uber 8 to 12.", [];

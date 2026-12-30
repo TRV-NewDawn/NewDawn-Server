@@ -4,6 +4,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fmt;
 use std::hash::BuildHasherDefault;
+use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
@@ -282,6 +283,13 @@ impl Default for RegistryOptions {
 
 /// Longest in-game name [`Registry::join`] accepts, as libretrv-store's display names.
 const MAX_NAME_CHARS: usize = 64;
+
+/// The bags that grow together ([`crate::new_start`]).
+const BAGS: [ContainerKind; 3] = [
+    ContainerKind::Adventure,
+    ContainerKind::Build,
+    ContainerKind::Geode,
+];
 
 /// After how much written ([`PlacedCornerstone::save_weight`]) the timer leaves the builds still to
 /// save to its next call: some 15 ms of work, 3 of the fullest lots or 40 huts.
@@ -3089,6 +3097,9 @@ impl Registry {
         let Some(start) = &self.new_start else {
             return Ok(None);
         };
+        if self.content.full_bags_on.load(Ordering::Relaxed) {
+            return Ok(None);
+        }
         let grown = store.profile().extra(account, new_start::BAG_SLOTS_KEY)?;
         Ok(start.expanded(start.bag_slots(grown.as_ref()), count))
     }
@@ -3139,17 +3150,26 @@ impl Registry {
         starter: &[(ContainerKind, usize, ItemStack)],
     ) -> Result<Inventory, WorldError> {
         self.write_items(store, account)?;
+        let rows = store.items().load(account)?;
         // An account on the new-account start has its layout and starter items.
         let start = self.on_new_start(store, account)?;
         let (mut layout, starter) = match self.new_start.clone().filter(|_| start) {
             Some(start) => {
                 let grown = store.profile().extra(account, new_start::BAG_SLOTS_KEY)?;
-                let bag = start.bag_slots(grown.as_ref());
+                let bag = if self.content.full_bags_on.load(Ordering::Relaxed) {
+                    start.max
+                } else {
+                    // What was put in while the bags were full stays in reach.
+                    let used = (rows.iter())
+                        .filter(|row| BAGS.iter().any(|bag| bag.index() == row.container))
+                        .map(|row| usize::try_from(row.slot).unwrap_or(usize::MAX));
+                    let used = used.max().map_or(0, |slot| slot.saturating_add(1));
+                    start.bag_slots(grown.as_ref()).max(used.min(start.max))
+                };
                 (start.lay_out(layout, bag), start.starter)
             }
             None => (layout, starter.to_vec()),
         };
-        let rows = store.items().load(account)?;
         if rows.is_empty() {
             let mut given = InventoryUpdate::default();
             for (kind, at, stack) in &starter {
