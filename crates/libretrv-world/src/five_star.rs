@@ -604,7 +604,8 @@ impl Instance {
             };
             let asks = |asked: &Asked| (asked.quest.at, asked.quest.name.clone());
             let asked: Vec<_> = run.asked.iter().map(asks).collect();
-            debug!(world = %self.id(), kit = %dungeon.kit.name, ?asked, "a five-star dungeon's run stands");
+            let console = run.console_at.0;
+            debug!(world = %self.id(), kit = %dungeon.kit.name, ?console, ?asked, "a five-star dungeon's run stands");
             self.runs.five_stars.insert(origin, run);
             let listed = self.runs.five_stars.len();
             for run in self.runs.five_stars.values_mut() {

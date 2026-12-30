@@ -444,6 +444,25 @@ mod tests {
         assert_eq!(told(&run, MasterChange::Over, 3), over);
     }
 
+    /// The end of a run won, as recorded in Uber 12's: its rewards granted where its console stood,
+    /// then its 0xC0 and its 0x180 byte for byte, where a lost one's changes its start alone.
+    #[test]
+    fn won_run_as_recorded() {
+        let mut run = run();
+        run.phase = Phase::Over(Instant::now(), Duration::from_secs(300));
+        assert_eq!(master_turned(&run, None).len(), 1);
+        run.won = true;
+        let frame = master_turned(&run, None);
+        assert_eq!(frame.len(), 2);
+        let update = frame[1].field(1).and_then(|f| f.value.as_bytes());
+        let update: String = (update.unwrap().iter())
+            .map(|byte| format!("{byte:02x}"))
+            .collect();
+        for part in ["c001021e", "0809706f692f7265645f7810021e"] {
+            assert!(update.contains(part), "{update}");
+        }
+    }
+
     /// The run's own quest and its listing read back: its quests by shape and a wave's time.
     #[test]
     fn master_reads_back() {

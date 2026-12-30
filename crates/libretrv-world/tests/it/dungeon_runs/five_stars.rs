@@ -11,6 +11,7 @@ use libretrv_world::five_star::{MasterChange, Part, Phase};
 use libretrv_world::kill_quests::{KillQuest, Objective, QuestRole};
 use libretrv_world::{Act, ItemStack, WorldContent};
 
+use super::drowned_world::archive_kits;
 use super::*;
 
 /// The seconds of a wave.
@@ -785,4 +786,46 @@ fn lure_stands_by_its_share() {
     assert!((uplands - 62.0 / 89.0).abs() < 0.1, "{sites:?}");
     assert!((others - 337.0 / 623.0).abs() < 0.05, "{sites:?}");
     assert!(count(12).values().all(|&[five_star, _]| five_star == 0.0));
+}
+
+/// With the archive: its kraken and its colosseum stand in boxes of their recorded sizes, the lure at
+/// its recorded height there, as deep in the ground as recorded and the kraken on the sea, too. They
+/// hold more than half of Uber 12's large sites (399 of 712 recorded).
+#[test]
+fn archive_lures_as_recorded() {
+    let Some(kits) = archive_kits() else {
+        return;
+    };
+    let (mut lures, mut larges, mut at_sea) = (0.0_f64, 0.0, 0);
+    for seed in 0..14 {
+        let world = TierWorld {
+            turn: seed,
+            ..TierWorld::new(ZoneLevel::new(15).unwrap(), 7_919 * (seed + 1))
+        };
+        for (_, dungeon) in ground_of(world, kits.clone()).mapped_dungeons() {
+            let (size, up, plug) = match dungeon.kit.name.as_str() {
+                "kraken_zephyr" => ([110, 109, 110], 44, 56),
+                "colosseum_of_despair" => ([125, 100, 125], 10, 61),
+                _ if dungeon.class == KitClass::Large => {
+                    larges += 1.0;
+                    continue;
+                }
+                _ => continue,
+            };
+            assert_eq!(dungeon.class, KitClass::FiveStar);
+            lures += 1.0;
+            let (low, high) = dungeon.union_box();
+            assert_eq!([0, 1, 2].map(|axis| high[axis] - low[axis]), size);
+            let (lure, _) = dungeon.master_spot().unwrap();
+            assert_eq!((lure[1] - low[1], dungeon.origin[1] - low[1]), (up, plug));
+            let rooms = dungeon.spots().into_iter();
+            let rooms = rooms.filter(|(spot, _)| *spot == Spot::Quest).count();
+            assert!(rooms >= 5, "{rooms} rooms");
+            at_sea += u32::from(size[0] == 110 && low[1] == 5);
+        }
+    }
+    let share = lures / (lures + larges);
+    assert!((share - 399.0 / 712.0).abs() < 0.08, "{lures} {larges}");
+    // Seen: 15 of 70 krakens with their lowest cell at 5, none lower.
+    assert!(at_sea > 10, "{at_sea} at sea");
 }

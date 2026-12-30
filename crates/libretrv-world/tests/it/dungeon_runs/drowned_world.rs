@@ -820,7 +820,7 @@ fn eggkeeper_leaves_egg_chest() {
 
 /// The kits of `TRV_DUNGEONS` and the dungeon archive's lairs of `TRV_DUNGEON_ARCHIVE`, read from
 /// their files; `None` (after a note) where either is not set.
-fn archive_kits() -> Option<Kits> {
+pub(super) fn archive_kits() -> Option<Kits> {
     use libretrv_content::dungeon::{KitLimits, load_archive, load_kits};
     use libretrv_world::dungeons::FilePieces;
     let (Some(dungeons), Some(archive)) = (
