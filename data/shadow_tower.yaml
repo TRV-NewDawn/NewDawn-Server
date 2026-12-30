@@ -137,66 +137,52 @@ floors:
 # The Titans' and their summons' numbers, which no install file holds (their prefabs' 0x0E has no
 # MaxHealth). They replace the tiers' for these prefabs, on the mob's sheet and in what its birth
 # tells (0x0E f0, over mobs.yaml's birth_stats). `shared` is every row's, by stat index. A row: the
-# level it was seen at (Normal's 4 to 8, Hard's 9 and 10, one Ultra's 11). health (MaxHealth, as the
-# server holds it). outgoing (stat 12, OutgoingDamageMod). stability (stat 6). more, other stats by index.
-# At another level health and outgoing grow from the nearest row's as an ordinary mob's do in
-# data/mob_tiers.yaml: health x health(level) / health(row level), outgoing alike; the Ultra rows not seen
-# are such guesses. A buff of a prefab's own and a summon's stats effect go
-# on top, as built. The buffs: the Dreadnought's MaxHealth x 3, the Hydrakken's x 3 at shadowTower12,
-# the snake's x 0.5 (their prefabs).
+# level it was seen at, its floor set's Hard level. health (MaxHealth, as the server holds it).
+# outgoing (stat 12, OutgoingDamageMod). stability (stat 6). more, other stats by index. `seen`: the
+# same three at its floor set's Normal level, seen in December 2026 (103-475) at 1 to 3 births each.
+# At a level of neither (Ultra's, 11 to 12) health and outgoing grow from the nearest one known as an
+# ordinary mob's do in data/mob_tiers.yaml: health x health(level) / health(that level), outgoing
+# alike. One Ultra run was recorded, the Spike Walker's at 11; the Prophet's 11 is a guess by it. A buff of a prefab's own and a summon's stats effect go on top, as
+# built. The buffs: the Dreadnought's MaxHealth x 3, the Hydrakken's x 3 at shadowTower12, the snake's
+# x 0.5 (their prefabs).
+# How the numbers are made: a floor and difficulty has one base health and outgoing, and each prefab a
+# factor on it. Health, Normal and Hard: the Spike Walker's floor 3,000 and 675,000, the Prophet's 3,000
+# and 900,000, the Pinata God's 15,000 and 1,850,000, the Hydrakken's 100,000 and 2,812,500, the
+# Dreadnought's 100,000 and 1,850,000, the Daughter's 300,000 and 2,812,500. The factors: 313 a Titan
+# (the Spike Walker 311, the Daughter 713), 12 a summon (a pinfae 11.5). Outgoing: 17.3 and 550, 17.3
+# and 600, 57.24 and 1,100, 180 and 1,700, 180 and 1,100, 400 and 1,700, times 1.9 for a Titan (1.65
+# and 2.4 for those two). Every number seen in both fits it exactly, so the Spikebot's
+# and the eye's Normal rows, which nobody recorded, are worked out by it.
 titan_stats:
   shared: {0: 12.0, 1: 12.0}   # PhysicalDamage, SpellDamage
   rows:
-    npc/shadowtitan/spikewalker:   # Seen 103-463 capture: 1 birth
-      - {level: 4, health: 933000, outgoing: 28.54, stability: 7241.29}
-      - {level: 9, health: 209925000, outgoing: 907.5, stability: 21621.88}
-      - {level: 11, health: 4665000000, outgoing: 8250.0, stability: 21621.88}
-    npc/shadowtitan/prophet:   # Seen 103-463 capture: 1 birth; its Ultra row a guess, by the Spike Walker's
-      - {level: 4, health: 939000, outgoing: 32.87, stability: 7241.29}
-      - {level: 9, health: 281700000, outgoing: 1140.0, stability: 21621.88}
-      - {level: 11, health: 6260000000, outgoing: 10363.6, stability: 21621.88}
-    npc/shadowtitan/pinatagod:   # Seen 103-463 capture: 1 birth
-      - {level: 6, health: 4695000, outgoing: 108.76, stability: 10300.99}
-      - {level: 9, health: 579050000, outgoing: 2090.0, stability: 21621.88}
-    npc/shadowtitan/hydra:   # Seen 103-463 capture: 1 birth
-      - {level: 7, health: 31300000, outgoing: 342.0, stability: 12544.77}
-      - {level: 10, health: 880312500, outgoing: 3230.0, stability: 21621.9}
-    npc/shadowtitan/dreadnought:   # Seen 103-463 capture: 3 births
-      - {level: 8, health: 31300000, outgoing: 342.0, stability: 12544.77}
-      - {level: 10, health: 579050000, outgoing: 2090.0, stability: 21621.9}
-    npc/shadowtitan/luna:   # Seen 103-463 capture: 1 birth
-      - {level: 8, health: 213900000, outgoing: 960.0, stability: 42819.76}
-      - {level: 10, health: 2005312500, outgoing: 4080.0, stability: 42819.76}
+    npc/shadowtitan/spikewalker:    # Seen 1 birth
+      {level: 9, health: 209925000, outgoing: 907.5, stability: 21621.88, seen: {4: {health: 933000, outgoing: 28.545, stability: 7241.29}, 11: {health: 4665000000, outgoing: 8250.0, stability: 21621.88}}}
+    npc/shadowtitan/prophet:        # Seen 1 birth
+      {level: 9, health: 281700000, outgoing: 1140.0, stability: 21621.88, seen: {4: {health: 939000, outgoing: 32.87, stability: 7241.29}, 11: {health: 6260000000, outgoing: 10363.6, stability: 21621.88}}}
+    npc/shadowtitan/pinatagod:      # Seen 1 birth
+      {level: 9, health: 579050000, outgoing: 2090.0, stability: 21621.88, seen: {6: {health: 4695000, outgoing: 108.756, stability: 10300.99}}}
+    npc/shadowtitan/hydra:          # Seen 1 birth
+      {level: 10, health: 880312500, outgoing: 3230.0, stability: 21621.9, seen: {7: {health: 31300000, outgoing: 342.0, stability: 12544.77}}}
+    npc/shadowtitan/dreadnought:    # Seen 3 births
+      {level: 10, health: 579050000, outgoing: 2090.0, stability: 21621.9, seen: {8: {health: 31300000, outgoing: 342.0, stability: 12544.77}}}
+    npc/shadowtitan/luna:           # Seen 1 birth
+      {level: 10, health: 2005312500, outgoing: 4080.0, stability: 42819.76, seen: {8: {health: 213900000, outgoing: 960.0, stability: 42819.76}}}
     # The Spikebot's prefab holds 0 at stats 45 and 46, the other summons' 1; its birth sent 1.
-    npc/shadowtitan/spikewalker_minion_spikebot:   # Seen 103-463 capture: 4 births; its Normal row a guess, by its Titan's
-      - {level: 4, health: 36000, outgoing: 17.3, stability: 7170.29, more: {45: 1.0, 46: 1.0}}
-      - {level: 9, health: 8100000, outgoing: 550.0, stability: 21409.88, more: {45: 1.0, 46: 1.0}}
-      - {level: 11, health: 180000000, outgoing: 5000.0, stability: 21409.88, more: {45: 1.0, 46: 1.0}}
-    npc/shadowtitan/prophet_minion_eye:   # Seen 103-463 capture: 14 births; its Normal row a guess, by its Titan's; its Ultra row a guess, by the Spike Walker's
-      - {level: 4, health: 36000, outgoing: 17.3, stability: 7170.29}
-      - {level: 9, health: 10800000, outgoing: 600.0, stability: 21409.88}
-      - {level: 11, health: 240000000, outgoing: 5454.5, stability: 21409.88}
-    npc/shadowtitan/pinatagod_minion_pinman_basic:   # Seen 103-463 capture
-      - {level: 6, health: 180000, outgoing: 57.24, stability: 10199.99}
-      - {level: 9, health: 22200000, outgoing: 1100.0, stability: 21409.88}
-    npc/shadowtitan/pinatagod_minion_pinman_halloween:   # Seen 103-463 capture
-      - {level: 6, health: 180000, outgoing: 57.24, stability: 10199.99}
-      - {level: 9, health: 22200000, outgoing: 1100.0, stability: 21409.88}
-    npc/shadowtitan/pinatagod_minion_pinman_spring:   # Seen 103-463 capture
-      - {level: 6, health: 180000, outgoing: 57.24, stability: 10199.99}
-      - {level: 9, health: 22200000, outgoing: 1100.0, stability: 21409.88}
-    npc/shadowtitan/pinatagod_minion_pinman_summer:   # Seen 103-463 capture
-      - {level: 6, health: 180000, outgoing: 57.24, stability: 10199.99}
-      - {level: 9, health: 22200000, outgoing: 1100.0, stability: 21409.88}
-    npc/shadowtitan/pinatagod_minion_pinfae_shadow:   # Seen 103-463 capture
-      - {level: 6, health: 172500, outgoing: 57.24, stability: 10199.99}
-      - {level: 9, health: 21275000, outgoing: 1100.0, stability: 21409.88}
-    npc/shadowtitan/pinatagod_minion_pinfae_winter:   # Seen 103-463 capture
-      - {level: 6, health: 172500, outgoing: 57.24, stability: 10199.99}
-      - {level: 9, health: 21275000, outgoing: 1100.0, stability: 21409.88}
-    npc/shadowtitan/hydra_snake:   # Seen 103-463 capture: 17 births
-      - {level: 7, health: 1200000, outgoing: 180.0, stability: 12421.77}
-      - {level: 10, health: 33750000, outgoing: 1700.0, stability: 21409.9}
+    npc/shadowtitan/spikewalker_minion_spikebot:    # Seen 4 births; its Normal worked out
+      {level: 9, health: 8100000, outgoing: 550.0, stability: 21409.88, more: {45: 1.0, 46: 1.0}, seen: {4: {health: 36000, outgoing: 17.3, stability: 7170.29}, 11: {health: 180000000, outgoing: 5000.0, stability: 21409.88}}}
+    npc/shadowtitan/prophet_minion_eye:             # Seen 14 births; its Normal worked out
+      {level: 9, health: 10800000, outgoing: 600.0, stability: 21409.88, seen: {4: {health: 36000, outgoing: 17.3, stability: 7170.29}, 11: {health: 240000000, outgoing: 5454.5, stability: 21409.88}}}
+    npc/shadowtitan/pinatagod_minion_pinman_basic: &pinman
+      {level: 9, health: 22200000, outgoing: 1100.0, stability: 21409.88, seen: {6: {health: 180000, outgoing: 57.24, stability: 10199.99}}}
+    npc/shadowtitan/pinatagod_minion_pinman_halloween: *pinman
+    npc/shadowtitan/pinatagod_minion_pinman_spring: *pinman
+    npc/shadowtitan/pinatagod_minion_pinman_summer: *pinman
+    npc/shadowtitan/pinatagod_minion_pinfae_shadow: &pinfae
+      {level: 9, health: 21275000, outgoing: 1100.0, stability: 21409.88, seen: {6: {health: 172500, outgoing: 57.24, stability: 10199.99}}}
+    npc/shadowtitan/pinatagod_minion_pinfae_winter: *pinfae
+    npc/shadowtitan/hydra_snake:                    # Seen 17 births
+      {level: 10, health: 33750000, outgoing: 1700.0, stability: 21409.9, seen: {7: {health: 1200000, outgoing: 180.0, stability: 12421.77}}}
 summons_leave_after: 1.0   # seconds after a Titan's death that its live summons go, with what they cast, with no death or experience, inside the seen 0.60 to 1.18 s (103-463 capture: 5 of 5 live summons of the Prophet, the Hydrakken and the Daughter)
 crowding: [npc/shadowtitan/pinatagod, npc/shadowtitan/luna]   # the Titans that crowd (0x56 f16), with their summons; the earlier others' fights stay as built
 # The Titans' abilities whose keys the official server plays otherwise than trvd's rule (libretrv_world::mobs's
