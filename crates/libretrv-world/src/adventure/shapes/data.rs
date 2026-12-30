@@ -225,12 +225,13 @@ pub(crate) fn file(family: Family) -> &'static FamilyFile {
 /// Everdark's, the Drowned World's and the Igneous Islands'.
 fn adventure2(family: Family) -> Option<(&'static str, &'static str)> {
     use crate::worlds::adventure2::{
-        DROWNED, DROWNED_YAML, EVERDARK, EVERDARK_YAML, IGNEOUS, IGNEOUS_YAML,
+        DROWNED, DROWNED_YAML, EVERDARK, EVERDARK_YAML, IGNEOUS, IGNEOUS_YAML, TOPSIDE, TOPSIDE_YAML,
     };
     match family {
         Family::Shadow => Some((EVERDARK, EVERDARK_YAML)),
         Family::Flood => Some((DROWNED, DROWNED_YAML)),
         Family::Lava => Some((IGNEOUS, IGNEOUS_YAML)),
+        Family::Vug => Some((TOPSIDE, TOPSIDE_YAML)),
         _ => None,
     }
 }

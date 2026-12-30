@@ -159,6 +159,24 @@ layers:
     band: [100, 256]
     mobs: {golem_radiant: 1194, pentapod_radiant: 1077, boot_radiant: 1056, lobber_radiant_airmine: 1013,
            tripod_radiant: 923, robot_cannon_biped_radiant: 894, fae: 363, giant_radiant_admiral: 104}
+  # Geode Topside's (data/adventure2/topside.yaml), all on its top ground, none in the Hollow Dunes' cavern. The densities
+  # are births a column near the way at 11 and 12 (1,677 and 764), the mixes the points' on 30,000 columns at 11 to 15.
+  # A third of the points of two lands name npc/foxspirite_shadowfish, which no prefab is: they never bore one (0 of 2,400).
+  geode_topside_weathered_wasteland_spawns:
+    density: 0.115
+    mobs: {stiltstitcher_undertow: 2811, pentapod_shadowcaster: 1687, crab_mana_opal: 958, beeniebot_mana: 210, fae: 36}
+  geode_topside_cerise_sandsea_spawns:
+    density: 0.138
+    mobs: {crabwarrior: 2312, moray_shadowmage: 1683, crab_mana_opal: 407, beeniebot_mana: 112}
+  geode_topside_hollow_dunes_spawns:
+    density: 0.173
+    mobs: {crabwarrior: 1241, clam_shadow: 1151, pentapod_shadowcaster: 736, crab_mana_opal: 396, beeniebot_mana: 112, fae: 27}
+  spawns_uber12_cerise_sandsea_levelbanded:                                 # The fire depths, seen in all three lands at 15
+    density: 0.04
+    mobs: {fish_wanderer_fire: 751, pentapod_depths_fire: 702, soulthief_depths_fire: 593, dragonfly_depths_fire: 449, biped_tail_depths_fire: 283,
+           blastflower_depths_fire: 212}
+  spawns_uber12_weathered_wastelands_levelbanded: {same_as: spawns_uber12_cerise_sandsea_levelbanded}
+  spawns_uber12_hollow_dunes_levelbanded: {same_as: spawns_uber12_cerise_sandsea_levelbanded}
   # The Shores of the Everdark's shadow_01 zone (data/adventure2/everdark.yaml). Its mobs are
   # nautilus, shadow armored and stiltstitcher, none in the start or the sea. The rates rest on a
   # small sample.

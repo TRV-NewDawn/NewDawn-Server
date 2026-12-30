@@ -1194,9 +1194,8 @@ fn kits_of_archive(
 fn outposts_of_archive(root: &Path, pieces: &Arc<FilePieces>) -> Kits {
     let mut kits = Vec::new();
     for (biome, outpost) in Data::builtin().outposts() {
-        let path = root.join(format!("{}.blueprint", outpost.kit));
-        match load_lone(&path, &KitLimits::DEFAULT) {
-            Ok(kit) => kits.push((outpost.kit.clone(), kit, biome)),
+        match outpost.read(root, &KitLimits::DEFAULT) {
+            Ok(kit) => kits.push((outpost.name(), kit, biome)),
             Err(error) => {
                 warn!(kit = outpost.kit, %error, "an outpost of world.dungeon_archive does not read: its biome stands none");
             }

@@ -234,14 +234,19 @@ pub(crate) fn add_seeds(
 
 /// Returns the chest that a boss of `kind` leaves in place of its class's `chest`, in the role
 /// of a large dungeon's boss (`large`) or a small one's. That is its kill row's own (`chest` in
-/// world_quests.yaml) where biomes.yaml lists it ([`Prop::OwnChest`]), otherwise `chest`.
-pub(crate) fn own_chest(data: &crate::data::Data, kind: MobId, large: bool, chest: Prop) -> Prop {
+/// world_quests.yaml, at the world's `level`) where biomes.yaml lists it ([`Prop::OwnChest`]), otherwise `chest`.
+pub(crate) fn own_chest(
+    data: &crate::data::Data,
+    kind: MobId,
+    (large, level): (bool, u8),
+    chest: Prop,
+) -> Prop {
     let Prop::Chest(biome, class) = chest else {
         return chest;
     };
     let quests = crate::world_quests::WorldQuests::builtin();
     let row = quests.kill(large, &data.mob(kind).prefab);
-    let own = row.and_then(|row| data.own_chest(row.chest.as_deref()?, biome, class));
+    let own = row.and_then(|row| data.own_chest(row.chest(level)?, biome, class));
     own.unwrap_or(chest)
 }
 
@@ -258,6 +263,12 @@ pub fn pays(row: Option<&Mob>, tags: &[String]) -> bool {
 }
 
 impl Instance {
+    /// The level of the adventure world it runs, 0 elsewhere.
+    fn zone_level(&self) -> u8 {
+        self.adventure_ground()
+            .map_or(0, |ground| ground.world().tier.get())
+    }
+
     /// The kill-quest adds of the woken dungeon at `origin`'s bosses. A boss that used an
     /// ability has them due [`ADDS_AFTER`] later, and bears them then beside it, within the
     /// world's `max_mobs`. They are activated a moment after, and its quest's 0xC2 s1 holds
@@ -364,11 +375,12 @@ impl Instance {
         }
         // A lesser boss's chest is a lair's, of the dungeon's biome.
         if let Some(biome) = chest.chest_biome().filter(|_| large) {
+            let level = self.zone_level();
             for quarry in lesser {
                 let ended = self.runs.ended.contains(&quarry.at);
                 let mut chest = Prop::Chest(biome, KitClass::Lair);
                 if let Foe::Boss(kind, _) = quarry.foe {
-                    chest = own_chest(&self.content().data, kind, false, chest);
+                    chest = own_chest(&self.content().data, kind, (false, level), chest);
                 }
                 let kill = self.kill(dungeon, QuestRole::Lesser, quarry, chest, Vec::new(), ended);
                 kills.push(kill);
@@ -413,7 +425,8 @@ impl Instance {
                 let name = self.content().mob_name(kind, large);
                 let row = quests.kill(large, &boss);
                 let quest = row.map(|row| row.quest.clone());
-                chest_prefab = row.and_then(|row| row.chest.clone());
+                let level = self.zone_level();
+                chest_prefab = row.and_then(|row| row.chest(level).map(str::to_owned));
                 let adds = row.map(crate::world_quests::Kill::adds).unwrap_or_default();
                 let kill = Objective::Kill {
                     boss,

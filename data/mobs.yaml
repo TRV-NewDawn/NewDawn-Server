@@ -380,6 +380,17 @@ roster:
   - {name: floateye_depths_water, prefab: npc/depths/floateye_depths_water, attack_state: shootattack}
   # The Uplands' five-star dungeons' (data/five_star.yaml): their bosses and their swarms' one creature.
   - {name: foxspirit_radiantfish, prefab: npc/giantlands/foxspirit_radiantfish}
+  # Geode Topside's (data/adventure2/topside.yaml).
+  - {name: crabwarrior, prefab: npc/biped_crabwarrior}
+  - {name: foxspirit_shadowfish, prefab: npc/foxspirit_shadowfish}
+  - {name: pentapod_shadowcaster, prefab: npc/pentapod_shadowcaster, attack_state: shootattack}
+  - {name: moray_shadowmage, prefab: npc/moray_shadowmage, attack_state: shootattack}
+  - {name: clam_shadow, prefab: npc/clam_shadow, attack_state: throwattack}
+  - {name: stiltstitcher_undertow, prefab: npc/stiltstitcher_undertow}
+  - {name: crab_mana_opal, prefab: npc/crab_mana_opal}
+  - {name: leviathan_jellyfish, prefab: npc/worldboss/jellyfish}
+  - {name: leviathan_lobster, prefab: npc/worldboss/lobster}
+  - {name: leviathan_manta, prefab: npc/worldboss/manta}
 # The hub's critters (libretrv_world::critters), roster mobs that never take a target.
 hub_critters:
   season: winter
@@ -411,3 +422,5 @@ good_karma:
   - {name: pebble_piratehat, prefab: npc/goodkarma/pebble_piratehat, layers: [isletreasure_underwaterspawns]}             # Seen aw: isles sea floor
   - {name: pebble_snowman_head, prefab: npc/goodkarma/pebble_snowman_head, layers: [tundra_goodkarma_spawns]}                      # Seen aw: tundra
   - {name: pebble_snowman_body, prefab: npc/goodkarma/pebble_snowman_body, layers: [tundra_goodkarma_spawns]}                      # Seen aw: tundra
+  - {name: monkey_martialarts_nitro_glitterine, prefab: npc/goodkarma/monkey_martialarts_nitro_glitterine, layers: [geode_topside_creise_sandsea_goodkarma_spawns]}   # Seen: the Cerise Sandsea, 52 births
+  - {name: monkey_martialarts_veridium, prefab: npc/goodkarma/monkey_martialarts_veridium, layers: [geode_topside_weathered_wasteland_goodkarma_spawns]}   # Seen: the Weathered Wastelands, 75 births

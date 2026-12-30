@@ -133,6 +133,9 @@ pub enum Switch {
     /// `world.igneous`: the Igneous Islands, their spawn pad and their outposts.
     #[serde(rename = "world.igneous")]
     Igneous,
+    /// `world.topside`: Geode Topside and its landing pads.
+    #[serde(rename = "world.topside")]
+    Topside,
 }
 
 impl Switch {
@@ -145,6 +148,7 @@ impl Switch {
         Self::Skylands,
         Self::TinyQuests,
         Self::Igneous,
+        Self::Topside,
     ];
 
     /// Its config key.
@@ -158,6 +162,7 @@ impl Switch {
             Self::Skylands => "world.skylands",
             Self::TinyQuests => "features.tiny_quests",
             Self::Igneous => "world.igneous",
+            Self::Topside => "world.topside",
         }
     }
 }

@@ -99,8 +99,7 @@ blocked:
     TotalUpgrades: "the Ring Polisher's upgrade tree (its station UPGRADE_TREE) is not served"
     PVPBattleRoyaleDamage: "Bomber Royale is not served"
     PVPBattleRoyaleGamesWon: "Bomber Royale is not served"
-  worlds:
-    Adventure geode_vug: "the Geode Topside's vug is not served"
+  worlds: {}
 
 # The auto-use items trvd rolls itself (item/consumable/donation/auto_*): those an adventure claim pays beside its
 # Adventurine (the claims) and those a recipe makes (the Clubit mint's, the recipes), whose abilities roll 0x226

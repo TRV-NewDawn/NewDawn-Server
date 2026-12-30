@@ -291,6 +291,66 @@ biomes:
     dungeons: {lairs: [1], large: 0, density: 1, skulls: {lair: 0, lesser: 0}}
   islands_undead_small_01: *islands_undead_lairs
   empty: *islands_inert
+  # Geode Topside (data/adventure2/topside.yaml). Its open ground's creatures are its spawn layers'. Seen: 1,169 sites of large
+  # dungeons, every one in a hex of two odd coordinates; 76 % of them hold a five-star dungeon, whose sites stay empty here.
+  endofthevug: &vug_inert
+    open_ground: []
+    bosses: {pentapod_shadowcaster: 1}              # no dungeon
+    dungeon_mobs: {crabwarrior: 1}
+    lots: 0.0                                        # No cornerstones layer in its zones
+    dungeons: {lairs: [1], large: 0, density: 1, skulls: {lair: 0, lesser: 0}}
+  geode_vug_startzone: *vug_inert
+  # The vale of the leviathans: one arena in its one hex (seen in 5 of 5), one of the three in it.
+  geode_vug_worldboss:
+    open_ground: []
+    bosses: {leviathan_jellyfish: 1}
+    large_bosses: {leviathan_jellyfish: 1, leviathan_lobster: 1, leviathan_manta: 1}   # Seen the jellyfish and the manta; the lobster by its sign; the weights chosen here
+    dungeon_mobs: {foxspirit_shadowfish: 1}
+    lots: 0.0
+    dungeons:
+      lairs: [1]
+      large: 1
+      large_anywhere: true
+      density: 1
+      skulls: {lair: 0, lesser: 0}
+      outposts:                              # the arena, by the sign of the world's leviathans (data/world_quests.yaml)
+        - {kit: geode/dungeon_worldboss/vug_world_boss_dungeon, pieces: [sign_lobster], upper: false, per_hex: 0, levels: [11, 11]}
+        - {kit: geode/dungeon_worldboss/vug_world_boss_dungeon, pieces: [sign_manta], upper: false, per_hex: 0, levels: [12, 12]}
+        - {kit: geode/dungeon_worldboss/vug_world_boss_dungeon, pieces: [sign_jellyfish], upper: false, per_hex: 0, levels: [13, 13]}
+        - {kit: geode/dungeon_worldboss/vug_world_boss_dungeon, pieces: [sign_all], upper: false, per_hex: 0, levels: [14, 15]}
+  geode_vug_cerise_sandsea: &vug_land
+    open_ground: []
+    bosses: {moray_shadowmage: 214, pentapod_shadowcaster: 202}
+    large_bosses: {moray_shadowmage: 50, pentapod_shadowcaster: 24}
+    dungeon_mobs: {foxspirit_shadowfish: 1113, crabwarrior: 535}
+    lots: 0.0
+    dungeons: 
+      lairs: [0, 11, 18, 18, 22, 11, 1, 1]   # Seen: 77 whole hexes but those of two odd coordinates; none without a lair
+      large: 0.24
+      density: 1
+      skulls: {lair: 0, lesser: 0}
+      # The landing pads, record type 6, seen in 10 of 48 whole hexes: at 11 to 14 the Geodians' (46 matched), at 15 the Depths'
+      # (36, no other).
+      outposts:
+        - {kit: geode/shrine/outpost/e_geode_outpost_00, upper: false, per_hex: 0.2, levels: [11, 14]}
+        - {kit: geode/shrine/outpost/landingpad/e_geode_outpost_landingpad_00, upper: false, per_hex: 0.02, levels: [11, 14]}
+        - {kit: shrine/maxuber/spawn_pad_01_land, upper: false, per_hex: 0.21, levels: [15, 15]}
+  geode_vug_weathered_wastelands: &vug_waste
+    open_ground: []
+    bosses: {moray_shadowmage: 214, pentapod_shadowcaster: 202}
+    large_bosses: {moray_shadowmage: 50, pentapod_shadowcaster: 24}
+    dungeon_mobs: {foxspirit_shadowfish: 1113, crabwarrior: 535}
+    lots: 0.0
+    dungeons:
+      lairs: [0, 11, 18, 18, 22, 11, 1, 1]
+      large: 0.24
+      density: 1
+      skulls: {lair: 0, lesser: 0}
+      outposts:                              # Seen in 14 of 38 whole hexes, and 7 of 20 of the Hollow Dunes'
+        - {kit: geode/shrine/outpost/e_geode_outpost_00, upper: false, per_hex: 0.35, levels: [11, 14]}
+        - {kit: geode/shrine/outpost/landingpad/e_geode_outpost_landingpad_00, upper: false, per_hex: 0.03, levels: [11, 14]}
+        - {kit: shrine/maxuber/spawn_pad_01_land, upper: false, per_hex: 0.38, levels: [15, 15]}
+  geode_vug_hollow_dunes: *vug_waste
 props:
   chests:                                            # a dungeon boss's chest by its kit's class
     lair: gameplay/chest_quest_standard_small        # The chest S1's cleared lair left
@@ -299,7 +359,8 @@ props:
     # The chests a boss's kill row names in place of its class's (world_quests.yaml `chest`). Its
     # end places them with its class's credit (libretrv_world::dungeon_runs::Prop::OwnChest). Seen
     # DW c6, the sea dragon's egg chest at its Large's end and c5's Snowfest chest, the prefabs.
-    own: [gameplay/chest_quest_dragonegg_water, gameplay/chest_quest_snowfest]
+    own: [gameplay/chest_quest_dragonegg_water, gameplay/chest_quest_snowfest, gameplay/chest_quest_worldboss_all, gameplay/chest_quest_worldboss_jellyfish,
+      gameplay/chest_quest_worldboss_lobster, gameplay/chest_quest_worldboss_manta]   # The leviathans', seen but the manta's
   chest_per_hit: 1                                   # S1's chest lost 1 a hit
   completion: portal_questcompleted                  # S1's lair; "Dungeon Exit Portal", a quest's kind 1 on tag 8
   outside: portal_questoutside                       # "Dungeon Complete Portal", a quest's kind 2 on tag 11 (FUN_14093d310)
@@ -923,5 +984,71 @@ worldgen:
       hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
     plants: []
     growth: {density: 0, kinds: []}
+    caves: 0
+    ore: []
+  # Geode Topside's six biomes (data/adventure2/topside.yaml `ground`, whose shapes read the cells here): earth 1:16 from the
+  # bedrock to the top, no soil over a stone.
+  endofthevug:
+    look: {objective: $Objective_CliffOfRegret, lighting: prefabs/zonelighting/geode_vug, colour: 0x303337ff, sprite: 4, music: Set_State_mus_geode_HUB}
+    ground: &vug_earth {base: 98, relief: 0, wavelength: 128, surface: [1, 16], soil: [1, 16], stone: [1, 16],
+      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
+    plants: []
+    growth: {density: 0, kinds: []}
+    caves: 0
+    ore: []
+  geode_vug_startzone:
+    look: {objective: $Geode_Surface, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff, sprite: 32, music: Set_State_mus_geode_HUB,
+      clouds: prefabs/zoneclouds/geode_vug_01}
+    ground: *vug_earth
+    plants: &vug_plants [[34, 39, 0.00415], [8, 27, 0.00203]]   # Seen alike on all five grounds, 7.4 million natural tops, pools too
+    growth: &vug_growth
+      # Seen alike on all five grounds, 11,400 matched to their blueprints: 10.2 per 10,000 columns, each one's lowest cell on the ground.
+      density: 11.8       # Laid; what the dungeons leave of it is the 10.2
+      kinds: [[e_geode_rock_small_06, 262], [e_geode_crescentrock_small_02, 154], [e_geode_crescentrock_small_01, 154],
+        [e_geode_hubbiome_tree_small_01, 155], [e_geode_hubbiome_tree_small_02, 155], [e_geode_rock_small_05, 125], [e_geode_rock_small_04, 3],
+        [e_geode_crescentrock_small_03, 2]]
+      sunk: &vug_lift {e_geode_rock_small_06: -3, e_geode_rock_small_05: -3, e_geode_rock_small_04: -4, e_geode_crescentrock_small_01: -5,
+        e_geode_crescentrock_small_02: -5, e_geode_crescentrock_small_03: -4, e_geode_hubbiome_tree_small_01: -2, e_geode_hubbiome_tree_small_02: -2,
+        e_geode_vugscar_tree_01: -4, e_geode_vugscar_tree_02: -5, e_geode_vugscar_tree_03: -5, e_geode_vugscar_tree_04: -4}
+    caves: 0
+    ore: []
+  geode_vug_cerise_sandsea:
+    look: {objective: $Objective_CeriseSandsea, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff, sprite: 32, music: Set_State_mus_geode_HUB,
+      clouds: prefabs/zoneclouds/geode_vug_01}
+    ground: *vug_earth
+    plants: *vug_plants
+    growth: *vug_growth
+    caves: 0
+    ore: []
+  geode_vug_weathered_wastelands:
+    look: {objective: $Objective_WeatheredWastelands, lighting: prefabs/zonelighting/geode_vug, colour: 0x741a34ff, sprite: 34, music: Set_State_mus_geode_HUB,
+      clouds: prefabs/zoneclouds/geode_vug_01}
+    ground: *vug_earth
+    plants: *vug_plants
+    growth: *vug_growth
+    caves: 0
+    ore: []
+  geode_vug_hollow_dunes:
+    look: {objective: $Objective_HollowDunes, lighting: prefabs/zonelighting/geode_vug, colour: 0xae2447ff, sprite: 33, music: Set_State_mus_geode_HUB,
+      clouds: prefabs/zoneclouds/geode_vug_01}
+    ground: *vug_earth
+    plants: *vug_plants
+    growth:
+      density: 12.4
+      kinds: [[e_geode_rock_small_06, 262], [e_geode_crescentrock_small_02, 154], [e_geode_crescentrock_small_01, 154],
+        [e_geode_hubbiome_tree_small_01, 155], [e_geode_hubbiome_tree_small_02, 155], [e_geode_rock_small_05, 125], [e_geode_rock_small_04, 3],
+        [e_geode_crescentrock_small_03, 2]]
+      sunk: *vug_lift
+      cavern:                         # The glowing trees of the cavern's floor, 1,557 seen
+        density: 7.6
+        kinds: [[e_geode_vugscar_tree_02, 194], [e_geode_vugscar_tree_04, 191], [e_geode_vugscar_tree_01, 125], [e_geode_vugscar_tree_03, 84]]
+    caves: 0
+    ore: []
+  geode_vug_worldboss:
+    look: {objective: $Objective_TopsideWorldboss, lighting: prefabs/zonelighting/geode_vug, weather: prefabs/zonefx/realitytearing, colour: 0x695f87ff, sprite: 31,
+      clouds: prefabs/zoneclouds/geode_vug_01}
+    ground: *vug_earth
+    plants: *vug_plants
+    growth: *vug_growth
     caves: 0
     ore: []

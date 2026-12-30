@@ -26,6 +26,10 @@ pub const RESOURCE_KIND: u16 = 63;
 /// The garden plants' block kind, the wild ones' too (`prefabs/blocks/gardening`).
 pub const WILD_KIND: u16 = 64;
 
+/// The particle blocks' kind (`prefabs/blocks/particles`): the motes of dust and fog that lie on
+/// Geode Topside.
+pub const MOTE_KIND: u16 = 107;
+
 /// A wild plant's cell holds state 2, ready, from bit 16 (the states are in
 /// crate::garden).
 const READY_STATE: u32 = 2 << 16;
@@ -62,6 +66,8 @@ pub enum Spot {
 pub enum Form {
     /// A resource plant (kind 63), broken for its plants.binfab tag's loot.
     Resource,
+    /// A particle block (kind 107), which nobody breaks for anything.
+    Mote,
     /// A wild plant (kind 64), harvested once through its interactive.
     Wild {
         /// Its cell's value.
@@ -247,6 +253,7 @@ impl HarvestTable {
         for (path, row) in file.plants {
             let form = match (row.kind, row.entity, row.interactive, row.tag) {
                 (Some(RESOURCE_KIND), false, None, None) => Form::Resource,
+                (Some(MOTE_KIND), false, None, None) => Form::Mote,
                 (Some(WILD_KIND), false, Some(interactive), Some(tag)) => Form::Wild {
                     value: row.value & 0xFFFF,
                     interactive,
@@ -255,7 +262,7 @@ impl HarvestTable {
                 (None, true, None, None) => Form::Entity { live: row.live },
                 _ => {
                     return Err(format!(
-                        "plants.{path}: kind 63, kind 64 with its interactive and tag, or an entity"
+                        "plants.{path}: kind 63 or 107, kind 64 with its interactive and tag, or an entity"
                     ));
                 }
             };
@@ -420,6 +427,7 @@ impl Grown {
         };
         let (kind, data) = match &self.plant.form {
             Form::Resource => (RESOURCE_KIND, turn),
+            Form::Mote => (MOTE_KIND, 0),
             Form::Wild { value, .. } => (WILD_KIND, READY_STATE | value | turn),
             Form::Entity { .. } => return None,
         };
@@ -430,7 +438,7 @@ impl Grown {
     #[must_use]
     pub fn body(&self) -> Option<Vec<u8>> {
         match &self.plant.form {
-            Form::Resource => Some(super::decorations::prefab_body(&self.plant.path)),
+            Form::Resource | Form::Mote => Some(super::decorations::prefab_body(&self.plant.path)),
             Form::Wild {
                 interactive, tag, ..
             } => Some(wild_body(
@@ -449,7 +457,7 @@ impl Grown {
     #[must_use]
     pub fn object(&self) -> Option<HarvestObject> {
         let (path, rotation) = match &self.plant.form {
-            Form::Resource => return None,
+            Form::Resource | Form::Mote => return None,
             Form::Wild { interactive, .. } => (interactive.clone(), (6 - (self.turn & 3)) % 4),
             Form::Entity { .. } => (self.plant.path.clone(), self.turn & 3),
         };

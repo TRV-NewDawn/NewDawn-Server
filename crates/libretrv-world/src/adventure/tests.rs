@@ -63,7 +63,7 @@ fn lines(span: i32, apart: i32) -> Vec<Vec<(i32, i32)>> {
 fn every_biome_grows_the_installs_blocks() {
     // The install's `placeable/block/natural/` items: kind and
     // material value of the surface, the soil and the stone.
-    let expected: [(Biome, [(u16, u32); 3]); 38] = [
+    let expected: [(Biome, [(u16, u32); 3]); 44] = [
         (Biome::Sea, [(20, 1), (20, 1), (3, 0)]),
         (Biome::Highlands, [(2, 0), (1, 0), (3, 0)]),
         (Biome::Peaceful, [(2, 2), (1, 2), (3, 2)]),
@@ -112,6 +112,13 @@ fn every_biome_grows_the_installs_blocks() {
         (Biome::LavaSea, [(20, 1), (20, 1), (3, 0)]),
         (Biome::LavaFlows, [(2, 5), (1, 9), (3, 0)]),
         (Biome::LavaEdge, [(20, 1), (20, 1), (3, 0)]),
+        // Geode Topside's: its earth all the way down.
+        (Biome::VugCliff, [(1, 16), (1, 16), (1, 16)]),
+        (Biome::VugStart, [(1, 16), (1, 16), (1, 16)]),
+        (Biome::VugCerise, [(1, 16), (1, 16), (1, 16)]),
+        (Biome::VugWeathered, [(1, 16), (1, 16), (1, 16)]),
+        (Biome::VugHollow, [(1, 16), (1, 16), (1, 16)]),
+        (Biome::VugWorldBoss, [(1, 16), (1, 16), (1, 16)]),
     ];
     assert_eq!(expected.len(), Biome::ALL.len());
     for (biome, cells) in expected {
@@ -3852,7 +3859,7 @@ fn harvest_layers_place_plants() {
                 }
                 *counts.entry(plant.layer).or_default() += 1;
                 match &plant.plant.form {
-                    Form::Resource => kinds[0] += 1,
+                    Form::Resource | Form::Mote => kinds[0] += 1,
                     Form::Wild { .. } => kinds[1] += 1,
                     Form::Entity { .. } => kinds[2] += 1,
                 }

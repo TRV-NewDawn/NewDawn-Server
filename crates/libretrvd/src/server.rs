@@ -960,6 +960,13 @@ impl ServerBuilder {
         self.adventure2_served(libretrv_world::worlds::adventure2::SKYLANDS, on)
     }
 
+    /// `world.topside`: the atlas's Geode Topside items and its placed portals lead into Geode
+    /// Topside (`crate::travel`); off by default.
+    #[must_use]
+    pub fn topside(self, on: bool) -> Self {
+        self.adventure2_served(libretrv_world::worlds::adventure2::TOPSIDE, on)
+    }
+
     /// `world.igneous`: the atlas's Igneous Islands items and its placed portals lead into the
     /// Igneous Islands (`crate::travel`); off by default.
     #[must_use]
@@ -2406,7 +2413,7 @@ pub(crate) struct Shared {
     /// How long a hub or an adventure world lives (`world.lifetime`; [`crate::travel`]).
     pub(crate) world_lifetime: Option<Duration>,
     /// The adventure2 worlds whose atlas items and placed portals lead in (`world.everdark`,
-    /// `world.drowned`, `world.skylands`, `world.igneous`; [`crate::travel`]).
+    /// `world.drowned`, `world.skylands`, `world.igneous`, `world.topside`; [`crate::travel`]).
     pub(crate) adventure2: Vec<libretrv_world::worlds::WorldKey>,
     /// How long an adventure world, the Sky Realm or the lobby may stay empty before it stops
     /// (`world.idle_stop`; [`crate::travel::end_idle_worlds`]).

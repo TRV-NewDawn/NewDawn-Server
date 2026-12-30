@@ -8,9 +8,11 @@
 //! (what a dungeon kit is, [`KitData`]).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
+use libretrv_content::dungeon::{Kit, KitEntry, KitError, KitLimits, load_lone, with_pieces};
 use libretrv_content::tables::item_rarity;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
@@ -268,14 +270,42 @@ pub struct OutpostRow {
     /// stands in; empty, every zone of its biome.
     #[serde(default)]
     pub lists: Vec<String>,
+    /// The zone levels it stands at, lowest and highest; every level where none is given.
+    #[serde(default)]
+    pub levels: Option<[u8; 2]>,
+    /// The pieces of its folder that fill its blueprint's sockets.
+    #[serde(default)]
+    pub pieces: Vec<String>,
 }
 
 impl OutpostRow {
-    /// Whether it stands in a zone of the dungeon list `list` (`biome/gen/` or not).
+    /// Its kit's name: its blueprint's path, its pieces after it.
     #[must_use]
-    pub fn stands_in(&self, list: &str) -> bool {
+    pub fn name(&self) -> String {
+        let pieces = self.pieces.iter();
+        pieces.fold(self.kit.clone(), |name, piece| name + "+" + piece)
+    }
+
+    /// Reads its blueprint, its pieces joined, from the dungeon archive's `poi` folder at `root`.
+    pub fn read(&self, root: &Path, limits: &KitLimits) -> Result<Kit, KitError> {
+        let kit = load_lone(&root.join(format!("{}.blueprint", self.kit)), limits)?;
+        let piece = |piece: &String| KitEntry {
+            section: format!("outpost piece {piece}"),
+            blueprint: piece.clone(),
+            quantity: Some(1),
+            weight: 1.0,
+        };
+        let pieces: Vec<KitEntry> = self.pieces.iter().map(piece).collect();
+        Ok(with_pieces(kit, &pieces, limits))
+    }
+
+    /// Whether it stands in a zone of the dungeon list `list` (`biome/gen/` or not) at `level`.
+    #[must_use]
+    pub fn stands_in(&self, list: &str, level: ZoneLevel) -> bool {
         let list = list.strip_prefix(GEN_LISTS).unwrap_or(list);
-        self.lists.is_empty() || self.lists.iter().any(|own| own == list)
+        let levels = self.levels.unwrap_or([0, ZoneLevel::MAX.get()]);
+        (levels[0]..=levels[1]).contains(&level.get())
+            && (self.lists.is_empty() || self.lists.iter().any(|own| own == list))
     }
 }
 

@@ -804,18 +804,20 @@ impl Kits {
     }
 
     /// `kits`, the dungeon archive's (`libretrv_content::dungeon::load_archive`), whose cells
-    /// `source` gives, each in the biome of its path's land word and of its path's class
-    /// (data/kits.yaml `folders`, `classes`), `live` the events on, with the pieces
+    /// `source` gives, each in the biome its path names (data/kits.yaml `kit_biomes`), else of its
+    /// path's land word, and of its path's class (`folders`, `classes`), `live` the events on, with the pieces
     /// data/kits.yaml's `pieces_added` names for it.
     #[must_use]
     pub fn archive(kits: Vec<Kit>, source: Arc<dyn PieceSource>, live: &[String]) -> Self {
         let data = KitData::builtin();
         let kits = kits.into_iter().map(with_added_pieces).map(|kit| {
-            let word = kit.name.split('/').nth(1).unwrap_or_default();
-            let biomes = data
-                .folders
-                .get(word)
-                .map_or_else(Vec::new, |b| b.0.clone());
+            let mut words = kit.name.split('/');
+            let (first, second) = (words.next(), words.next());
+            let land = (second.into_iter().chain(first)).find_map(|word| data.folders.get(word));
+            let biomes = match data.kit_biomes.get(&kit.name) {
+                Some(&biome) => vec![biome],
+                None => land.map_or_else(Vec::new, |biomes| biomes.0.clone()),
+            };
             let draw = KitDraw::of(&kit, biomes, data.class_of(&kit.name), true, live);
             (Arc::new(kit), draw)
         });
@@ -823,12 +825,17 @@ impl Kits {
     }
 
     /// `kits`, outposts (lone blueprints), each named by its blueprint's path and standing in its
-    /// biome, whose cells `source` gives: placed by name ([`KitClass::Outpost`]), never drawn.
+    /// biome, whose cells `source` gives: placed by name ([`KitClass::Outpost`]), never drawn. One
+    /// data/kits.yaml's `classes` call a large dungeon (the leviathans' arena) is its biome's draw.
     #[must_use]
     pub fn outposts(kits: Vec<(String, Kit, Biome)>, source: Arc<dyn PieceSource>) -> Self {
         let kits = kits.into_iter().map(|(name, mut kit, biome)| {
             kit.name = name;
-            let draw = KitDraw::of(&kit, vec![biome], KitClass::Outpost, false, &[]);
+            let class = match KitData::builtin().class_of(&kit.name) {
+                KitClass::Large => KitClass::Large,
+                _ => KitClass::Outpost,
+            };
+            let draw = KitDraw::of(&kit, vec![biome], class, false, &[]);
             (Arc::new(kit), draw)
         });
         Self::of(kits, source)

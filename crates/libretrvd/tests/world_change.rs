@@ -1145,6 +1145,33 @@ async fn atlas_cursed_skylands_round_trip() {
     player.close().await;
 }
 
+/// Geode Topside: atlas id -49 from the hub takes a player into a level-12 one, and the recall
+/// home.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn atlas_geode_topside_round_trip() {
+    let level = ZoneLevel::new(12).unwrap();
+    let harness = Harness::start_with(Options {
+        world_content: Some(rank_content(level)),
+        adventure_stream: Some(libretrvd::MapStreamSettings { radius: 32 }),
+        topside: true,
+        ..Options::default()
+    })
+    .await;
+    let tap = Tap::start(&harness, untouched()).await;
+    let glyph = 900_000_000_000_811;
+    harness.allow_and_skip(glyph, "Vugwalker").await;
+    let mut player = login_with(tap.as_addr(), client_config(glyph)).await;
+    player.join_atlas(-49, 12, true).await.unwrap();
+    follow_change(&mut player, 10, 12, "geode_vug").await;
+    let made = (harness.server().worlds().into_iter())
+        .filter(|world| world.name.starts_with("topside-12"))
+        .count();
+    assert_eq!(made, 1);
+    player.request_hub().await.unwrap();
+    follow_change(&mut player, 12, 10, "").await;
+    player.close().await;
+}
+
 /// The messages to the client on the world connection whose entry held the first message of
 /// `type_id`, from that message on.
 fn entry_messages(tap: &Tap, type_id: u32) -> Vec<libretrv_codec::RawMessage> {

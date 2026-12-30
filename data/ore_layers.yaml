@@ -13,6 +13,7 @@ shapes:
   mound20: {size: {cap: 20}, budget: 0.85, band: [-2, 1], start: [-1, 0], walk: 3, spacing: 12}     # cap seen; 3 layers 57 %, 4 layers 42 %, a footprint of a median 13 columns, cells against the column's top -2 8 %, -1 23 %, +1 38 %, +2 16 %, +3 7 %, 24 to 55 % at the cap, no two seeds within 12 in a Novice world
   mound15: {size: {cap: 15, mean: 12}, budget: 0.95, band: [-2, 1], start: [-1, 0], walk: 3, spacing: 12}     # cap seen (Novice common, cinnabar); 3 or 4 layers, a footprint of 8 to 13, cells p10 1, median 7 to 10, 20 to 23 % at the cap
   mound12: {size: {cap: 12, mean: 4.5}, budget: 1.3, band: [-1, 1], start: [0, 0], walk: 3, spacing: 8}   # cap seen (Irradium, gl_upper); cells p10 1, median 4, p90 10
+  speck2: {size: {cap: 2, mean: 1.1}, budget: 1.3, band: [0, 1], start: [0, 0], walk: 1, spacing: 6}      # Nitro-Glitterine: 1 cell in 91 %, 2 in the rest, of some 9,000
   small5: {size: {cap: 5, mean: 2.2}, budget: 1.3, band: [-1, 0], start: [0, 0], walk: 2, spacing: 4}     # cap seen (fire, ice, Emberslag); cells median 2, 6 to 12 % at the cap, 2 layers, apart from the big nodes
   sky35: {size: {cap: 35}, budget: 1.2, band: [-2, 1], start: [-1, -1], walk: 3, spacing: 12, hang: true}  # the Radiant Ruins' (460 of 975 nodes at exactly 35, 3 or 4 layers, no two centres within 11; 241 of 894 overhang an edge)
 
@@ -61,6 +62,20 @@ layers:
     - {shape: small5, place: surface, rate: 0.15, values: {3: 1}, heights: [0, 100]}          # fire 0.145
   ore_sky:                   # The Radiant Ruins' islands, all of value 8, no fire and no soul
     - {shape: sky35, place: surface, rate: 1.34, values: {8: 1}}           # 1.41 nodes of 20 cells or more per 1,000 natural tops (tuned, private_sky_of_the_official_worlds)
+  # Geode Topside's: Veridium (27) in mounds of up to 12 (median 5, p90 10, of 13,500 nodes) and Nitro-Glitterine (26). The
+  # floor's rates are the Hollow Dunes', 2.08 and 1.24 per 1,000 of its columns, 71 % of them over the cavern.
+  ore_vug:
+    - {shape: mound12, place: surface, rate: 0.66, values: {27: 1}}         # Seen 0.50 to 0.82
+    - {shape: mound12, place: floor, rate: 3.0, spacing: 4, values: {27: 1}}
+    - {shape: speck2, place: surface, rate: 0.36, values: {26: 1}}          # Seen 0.31 to 0.54
+    - {shape: speck2, place: floor, rate: 1.8, spacing: 4, values: {26: 1}}
+  ore_uber12_geodevug_levelbanded:                                          # Seen at 15 on 2.6 million columns
+    - {shape: uber40, place: surface, rate: 0.36, values: {31: 1}}
+    - {shape: uber40, place: floor, rate: 1.3, spacing: 4, values: {31: 1}}
+    - {shape: uber25, place: surface, rate: 0.16, values: {32: 1}}
+    - {shape: uber25, place: floor, rate: 0.65, spacing: 4, values: {32: 1}}
+    - {shape: uber15, place: surface, rate: 0.009, values: {33: 1}}
+    - {shape: uber15, place: floor, rate: 0.04, spacing: 4, values: {33: 1}}
   # Uber 12's (Long Shade, 15), a layer a biome: Lichenstone, Chunks of Runic Ore and Deepstone (31 to 33).
   # Seen: up to 40, 25 and 15 cells a node; the surface rates of ten biomes on some 27 million land columns, the
   # second's 0.4 of the first's, the third's 0.02. The undead's and the giantlands' are guesses, the middle of those.

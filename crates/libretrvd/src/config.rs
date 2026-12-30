@@ -700,6 +700,11 @@ pub struct WorldConfig {
     /// refused. Its Larges come from `dungeons`, its lairs and start pads from `dungeon_archive`.
     #[serde(default = "default_on")]
     pub skylands: bool,
+    /// Whether the atlas's Geode Topside items (levels 11 to 15) and the geode hub's portal lead
+    /// into Geode Topside (data/adventure2/topside.yaml): off, the default, their joins are
+    /// refused. Its lairs, dungeons and landing pads come from `dungeon_archive`.
+    #[serde(default)]
+    pub topside: bool,
     /// Whether the atlas's Igneous Islands items (levels 10 to 15) and its placed portals lead into
     /// the Igneous Islands (data/adventure2/igneous.yaml): off, the default, their joins are refused.
     /// Its Larges come from `dungeons`, its lairs and pads from `dungeon_archive`.
@@ -2515,6 +2520,7 @@ world:
             "the gem worlds served"
         );
         assert!(!config.world.igneous, "the Igneous Islands only on request");
+        assert!(!config.world.topside, "Geode Topside only where asked for");
     }
 
     #[test]

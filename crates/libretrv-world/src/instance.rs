@@ -3621,8 +3621,12 @@ impl Sim {
         let level = seed.level.and_then(|level| u8::try_from(level).ok());
         let count = level.map_or(0, |level| layers.affix_count(level));
         let drawn = crate::mobs::affixes::draw(mods, &content.prefabs, seed, count, key);
-        let tier = (content.data.mob_tiers())
+        let mut tier = (content.data.mob_tiers())
             .level(crate::worlds::ZoneLevel::clamped(level.unwrap_or(0).into()));
+        // A world whose creatures have a strength of their own (Geode Topside).
+        let own = level.and_then(|level| self.ground.as_ref()?.recipe().tier_row(level));
+        let moved = own.map(|own| seed.clone().on_row(std::mem::replace(&mut tier, own), own));
+        let seed = moved.as_ref().unwrap_or(seed);
         let modded = (!drawn.is_empty()).then(|| {
             let modded = drawn
                 .iter()
@@ -4299,7 +4303,7 @@ impl Instance {
         // (crate::kill_quests::own_chest).
         if let Some((kind, _)) = boss_kind {
             let large = MobRole::boss_of(dungeon.class) == MobRole::DungeonBoss;
-            chest = crate::kill_quests::own_chest(&content.data, kind, large, chest);
+            chest = crate::kill_quests::own_chest(&content.data, kind, (large, level), chest);
         }
         if let Some((kind, at)) = boss_kind.filter(|_| !cleared) {
             let role = MobRole::boss_of(dungeon.class);

@@ -22,7 +22,7 @@ owners.
 
 trvd accepts client builds 103-455 to 103-475, with one profile per build in `protocol/profiles/`. It serves
 the hub, adventure worlds of every tier, the Sky Realm, dungeons, the Shadow Tower, the Delves, the Geode hub and
-caves, the Shores of the Everdark, the Drowned World and the Cursed Skylands.
+caves, the Shores of the Everdark, the Drowned World, the Cursed Skylands and (off by default) Geode Topside.
 [deploy/trvd.example.yaml](deploy/trvd.example.yaml) lists which of them are on by default. The Geode hub, which
 leads to the caves, needs an entry file of your own ([deploy/INSTALL.md](deploy/INSTALL.md#what-the-steps-do)).
 

@@ -370,6 +370,9 @@ fn name_hash(name: &str) -> u64 {
 pub struct KitBook {
     /// The most residents a lair places on its NPC cells (tag 1); a Large fills every one.
     pub lair_residents: usize,
+    /// The most residents a Large places, where it does not fill every NPC cell.
+    #[serde(default)]
+    pub large_residents: Option<usize>,
     /// How many room controllers a Large places on its quest cells (tag 3).
     pub rooms: usize,
     /// The share of residents promoted ([`Resident::promoted`]).
@@ -534,6 +537,10 @@ impl KitPlan {
             let mut cells = quests;
             shuffle(&mut cells, seed(KIT_CELLS_DRAW));
             cells.truncate(book.rooms);
+            if let Some(most) = book.large_residents {
+                shuffle(&mut npcs, seed(KIT_RESIDENT_DRAW));
+                npcs.truncate(most);
+            }
             let rooms = ran(&row.rooms);
             plan.rooms = (cells.into_iter())
                 .map(|at| Controller {
@@ -585,7 +592,8 @@ impl KitPlan {
     ) -> Option<Self> {
         let (book, live) = kit_book(ground.recipe())?;
         let quests = crate::world_quests::WorldQuests::builtin();
-        let runs = |quest: &str| quests.runs(quest, &live);
+        let level = ground.world().tier.get();
+        let runs = |quest: &str| quests.runs(quest, &live) && quests.drawn_at(quest, &live, level);
         let zone = (biome, quests.pools.get(&biome));
         Self::of(dungeon, book, zone, &live, &runs)
     }
@@ -618,8 +626,7 @@ fn pick(weights: &[(String, u32)], unit: f64) -> Option<&str> {
 }
 
 /// Returns the kits' book of the gem world of `recipe`, and the events it was made during: the
-/// events whose list a zone of the recipe holds in place of its own
-/// ([`crate::worlds::Recipe::made_during`]).
+/// events one of its zones has a row for ([`crate::worlds::Recipe::made_during`]).
 #[must_use]
 pub fn kit_book(recipe: &crate::worlds::Recipe) -> Option<(&'static KitBook, Vec<&'static str>)> {
     let crate::worlds::Realm::Adventure2(key) = recipe.realm else {
@@ -627,11 +634,7 @@ pub fn kit_book(recipe: &crate::worlds::Recipe) -> Option<(&'static KitBook, Vec
     };
     let file = key.file();
     let book = file.kits.as_ref()?;
-    let mut live: Vec<&'static str> = Vec::new();
-    for (zone, events) in recipe.zones.iter().zip(&file.zone_events) {
-        let chosen = events.iter().filter(|(_, list)| list == zone.dungeon_list);
-        live.extend(chosen.map(|(event, _)| event.as_str()));
-    }
+    let mut live: Vec<&'static str> = recipe.zones.iter().filter_map(|zone| zone.event).collect();
     live.sort_unstable();
     live.dedup();
     Some((book, live))
@@ -1381,7 +1384,12 @@ mod tests {
         let data = crate::data::Data::builtin();
         let known = |quest: &str| quests.runs(quest, &["snowfest"]);
         let skylands = crate::worlds::adventure2::WorldKey::of("skylands").unwrap();
-        let books = [book(), skylands.file().kits.as_ref().unwrap()];
+        let topside = crate::worlds::adventure2::WorldKey::of("topside").unwrap();
+        let books = [
+            book(),
+            skylands.file().kits.as_ref().unwrap(),
+            topside.file().kits.as_ref().unwrap(),
+        ];
         for (kit, row) in books.iter().flat_map(|book| &book.rows) {
             let events = row.events.values().flatten();
             for (prefab, _) in row.residents.iter().chain(events) {

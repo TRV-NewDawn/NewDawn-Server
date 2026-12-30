@@ -1,0 +1,282 @@
+# Geode Topside (libretrv_world::worlds::adventure2), the surface of Geode: the adventure world of the atlas's `geode11` node, levels 11
+# to 15, behind the config switch world.topside. "Seen" is what 41 visits to 24 of its worlds in 14 recordings show (26 to 28 December 2026,
+# build 103-475), 76,000 map columns; the zone list is the same at every level.
+
+atlas_node: geode11
+
+levels:
+  11: {src: seen}
+  12: {src: seen}
+  13: {src: seen}
+  14: {src: seen}
+  15: {src: seen}
+
+scenario:
+  name: Geode Vug                               # scenario f0
+  display: $Geode_Surface                       # scenario f19
+  portal_key: geode_vug                         # world f10, the atlas item's key
+  mode: 12                                      # scenario f10
+  hex_size: [115, 115]                          # scenario f5
+  noise_scale: [300, 300]                       # scenario f7
+  jitter: 1.0                                   # scenario f12
+  ring_random: true                             # scenario f3
+  f13: true                                     # scenario f13, meaning unknown
+  loot: [LootTable_GlobalDrops, LootTable_Cubits, LootTable_NPCType, LootTable_GlobalHarvesting, LootTable_GlobalHoliday,
+    ScalingLootTableGenerationService]          # scenario f1, this order
+  services: [[respawn_controller, respawn_releasable], [worldnpctags, worldnpctags_boss_random], [rampage, rampage_geode],
+    [crystal_gear_generator, geode_vug_crystal_gear_loot_table_generator]]   # scenario f6
+  crystal_gear: true
+  spawn_field: {square: 128, y: -1}             # world f15, as the Skylands'
+  src: seen
+
+world:
+  f13: true
+  f19: -1
+  f24: [0, 0, 0]
+  f27: {f0: 0}
+  f28: {f0: 1501.0, f1: [], f2: -1, f3: bigmap_clear, f4: 0.5, f5: -1, f6: -1, f7: 77, f8: -1, f9: -1, f10: 0}
+
+clock: {day_s: 480.0, rate: 1.0}                # world f9
+
+# The zones in the client's order, as WORLD_DATA holds them.
+zones:
+  - key: geode_vug/cliffofregret
+    path: biome/endofthevug
+    biome: endofthevug
+    role: edge
+    place: [ring, 30, 30]
+    look: {objective: $Objective_CliffOfRegret, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour: 0x303337ff, sprite:
+      4}
+    layers: [biome/homeworld/gen/unmodifiable]
+    loot: [LootTable_World_GeodeSurface]
+    on_map: false
+    f22: 2
+    src: "seen"
+  - key: adventure/startingzone_geodevug
+    path: biome/geode_vug_startzone
+    biome: geode_vug_startzone
+    role: start
+    place: [fixed, 0, 0]
+    look: &startzone_look {objective: $Geode_Surface, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff,
+      sprite: 32, clouds: prefabs/zoneclouds/geode_vug_01}
+    dungeons: biome/gen/target_adventure_geode_start
+    layers: &startzone_layers [biome/gen/geode_startingzone_props, biome/gen/ore_vug]
+    tags: [startingzone, geode_surface]
+    f22: 2
+    f26: 1.0
+    src: "seen"
+  - key: adventure/startingzone_geodevug
+    path: biome/geode_vug_startzone
+    biome: geode_vug_startzone
+    role: start
+    place: [fixed, 8, 0]
+    look: *startzone_look
+    dungeons: biome/gen/target_adventure_geode_start
+    layers: *startzone_layers
+    tags: [startingzone, geode_surface]
+    f22: 2
+    f26: 1.0
+    src: "seen"
+  - key: adventure/startingzone_geodevug
+    path: biome/geode_vug_startzone
+    biome: geode_vug_startzone
+    role: start
+    place: [fixed, -8, 0]
+    look: *startzone_look
+    dungeons: biome/gen/target_adventure_geode_start
+    layers: *startzone_layers
+    tags: [startingzone, geode_surface]
+    f22: 2
+    f26: 1.0
+    src: "seen"
+  - key: adventure/startingzone_geodevug
+    path: biome/geode_vug_startzone
+    biome: geode_vug_startzone
+    role: start
+    place: [fixed, 0, 8]
+    look: *startzone_look
+    dungeons: biome/gen/target_adventure_geode_start
+    layers: *startzone_layers
+    tags: [startingzone, geode_surface]
+    f22: 2
+    f26: 1.0
+    src: "seen"
+  - key: adventure/startingzone_geodevug
+    path: biome/geode_vug_startzone
+    biome: geode_vug_startzone
+    role: start
+    place: [fixed, 0, -8]
+    look: *startzone_look
+    dungeons: biome/gen/target_adventure_geode_start
+    layers: *startzone_layers
+    tags: [startingzone, geode_surface]
+    f22: 2
+    f26: 1.0
+    src: "seen"
+  - key: geode_vug/cerise_sandsea
+    path: biome/geode_vug_cerise_sandsea
+    biome: geode_vug_cerise_sandsea
+    role: biome
+    place: [weighted, 1, 1]
+    look: &cerise_sandsea_look {objective: $Objective_CeriseSandsea, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour:
+      0xef7372ff, sprite: 32, clouds: prefabs/zoneclouds/geode_vug_01}
+    dungeons: biome/gen/dungeonlist_geode_cerisesandsea
+    events: {snowfest: {dungeons: biome/gen/dungeonlist_geode_cerisesandsea, src: "seen in Snowfest: the same name, its mimics' lairs"}}
+    layers: &cerise_sandsea_layers [biome/gen/geode_topside_cerise_sandsea_spawns, biome/gen/lair_cerisesandsea_holiday_master,
+      biome/gen/geode_topside_cerise_sandsea_props, biome/gen/ore_vug, biome/gen/geode_vug_harvesting, biome/gen/corkscrew_flower,
+      biome/gen/geode_vug_cerise_sandsea_wall_props, biome/gen/scavenger_hunt_geode, biome/gen/geode_topside_creise_sandsea_goodkarma_spawns,
+      biome/gen/harvesting_uber12_cerise_sandsea_levelbanded, biome/gen/ore_uber12_geodevug_levelbanded,
+      biome/gen/spawns_uber12_cerise_sandsea_levelbanded]
+    loot: [LootTable_World_GeodeSurface]
+    tags: [geode_surface]
+    f22: 2
+    src: "seen"
+  - key: geode_vug/weathered_wastelands
+    path: biome/geode_vug_weathered_wastelands
+    biome: geode_vug_weathered_wastelands
+    role: biome
+    place: [weighted, 4, 3]
+    look: {objective: $Objective_WeatheredWastelands, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour: 0x741a34ff,
+      sprite: 34, clouds: prefabs/zoneclouds/geode_vug_01}
+    dungeons: biome/gen/dungeonlist_geode_weatheredwastelands
+    events: {snowfest: {dungeons: biome/gen/dungeonlist_geode_weatheredwastelands, src: "seen in Snowfest: the same name, its mimics' lairs"}}
+    layers: [biome/gen/geode_topside_weathered_wasteland_spawns, biome/gen/lair_weatheredwastelands_holiday_master,
+      biome/gen/geode_topside_weathered_wastelands_props, biome/gen/ore_vug, biome/gen/geode_vug_harvesting, biome/gen/scavenger_hunt_geode,
+      biome/gen/geode_topside_weathered_wasteland_goodkarma_spawns, biome/gen/harvesting_uber12_weathered_wastelands_levelbanded,
+      biome/gen/ore_uber12_geodevug_levelbanded, biome/gen/spawns_uber12_weathered_wastelands_levelbanded]
+    loot: [LootTable_World_GeodeSurface]
+    tags: [geode_surface]
+    f22: 2
+    src: "seen"
+  - key: geode_vug/hollow_dunes
+    path: biome/geode_vug_hollow_dunes
+    biome: geode_vug_hollow_dunes
+    role: biome
+    place: [weighted, 4, 3]
+    look: {objective: $Objective_HollowDunes, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour: 0xae2447ff, sprite:
+      33, clouds: prefabs/zoneclouds/geode_vug_01}
+    dungeons: biome/gen/dungeonlist_geode_hollowdunes
+    events: {snowfest: {dungeons: biome/gen/dungeonlist_geode_hollowdunes, src: "seen in Snowfest: the same name, its mimics' lairs"}}
+    layers: [biome/gen/geode_topside_hollow_dunes_spawns, biome/gen/lair_hollowdunes_holiday_master, biome/gen/geode_topside_hollow_dunes_props,
+      biome/gen/ore_vug, biome/gen/geode_vug_harvesting, biome/gen/geode_vug_cave_floor_props, biome/gen/geode_vug_cave_ceiling_props,
+      biome/gen/geode_vug_cave_scar_props, biome/gen/scavenger_hunt_geode, biome/gen/geode_topside_hollow_dunes_goodkarma_spawns,
+      biome/gen/harvesting_uber12_hollow_dunes_levelbanded, biome/gen/ore_uber12_geodevug_levelbanded,
+      biome/gen/spawns_uber12_hollow_dunes_levelbanded]
+    loot: [LootTable_World_GeodeSurface]
+    tags: [geode_surface]
+    f22: 2
+    src: "seen"
+  - key: geode_vug/cerise_sandsea
+    path: biome/geode_vug_cerise_sandsea
+    biome: geode_vug_cerise_sandsea
+    role: biome
+    place: [ring, 29, 29]
+    look: *cerise_sandsea_look
+    dungeons: biome/gen/dungeonlist_geode_cerisesandsea
+    events: {snowfest: {dungeons: biome/gen/dungeonlist_geode_cerisesandsea, src: "seen in Snowfest: the same name, its mimics' lairs"}}
+    layers: *cerise_sandsea_layers
+    loot: [LootTable_World_GeodeSurface]
+    tags: [geode_surface]
+    f22: 2
+    src: "seen"
+  - key: geode_vug/worldboss
+    path: biome/geode_vug_worldboss
+    biome: geode_vug_worldboss
+    role: biome
+    place: [scattered, 3, 6]
+    look: {objective: $Objective_TopsideWorldboss, lighting: prefabs/zonelighting/geode_vug, weather: prefabs/zonefx/realitytearing, colour:
+      0x695f87ff, sprite: 31, clouds: prefabs/zoneclouds/geode_vug_01}
+    dungeons: biome/gen/dungeonlist_geode_worldboss
+    layers: [biome/gen/geode_topside_weathered_wastelands_props, biome/gen/ore_vug, biome/gen/geode_vug_harvesting]
+    loot: [LootTable_World_GeodeSurface]
+    tags: [geode_surface]
+    f22: 1
+    f26: 10.0
+    src: "seen"
+
+layout: {zone_test: corner}
+
+# Its creatures' strength, not data/mob_tiers.yaml's: seen in 4,687 ordinary births.
+tiers:
+  - {level: 11, health: 3000000, outgoing: 5000, stability: 212, physical: 12, dark: 2985, source: "seen in 1,677 births"}
+  - {level: 12, health: 11000000, outgoing: 12000, stability: 212, physical: 12, dark: 5715, source: "seen in 764 births"}
+  - {level: 13, health: 16500000, outgoing: 18000, stability: 212, physical: 12, dark: 7620, source: "seen in 121 births"}
+  - {level: 14, health: 24750000, outgoing: 27000, stability: 250, physical: 12, dark: 15250, source: "seen in 67 births"}
+  - {level: 15, health: 100000000, outgoing: 35000, stability: 500, physical: 12, dark: 19000, source: "seen in 2,058 births"}
+
+# Its births are promoted to world bosses alone (seen 27 of 894 at its spawn points), none to kill-quest elites.
+quest_elites: false
+
+# Who stands in its dungeons (libretrv_world::dungeon_runs::KitBook); a lair's quest is its land's pool (data/world_quests.yaml).
+kits:
+  lair_residents: 0      # Seen: none of their own in 390 lairs; open-ground mobs walk in
+  large_residents: 0     # Seen: none in 7
+  rooms: 2               # Seen: 2 in each of 5 seen whole
+  promote: 0.0
+  rows:
+    threestar: {bosses: {quest_kill_moraymage_dungeon: 4, quest_kill_pentapod_dungeon: 3},
+      rooms: {quest_kill_moraymage: 8, quest_assault_crabwarrior: 4, quest_assault_foxspirit_shadowfish: 3, quest_swarm_crabwarrior: 3, quest_kill_pentapod: 2},
+      src: "seen: 7 bosses, 20 rooms, thin"}
+    vale: {bosses: {geode_worldboss_jellyfish: 1, geode_worldboss_lobster: 1, geode_worldboss_manta: 1},
+      src: "seen by level (data/world_quests.yaml); even weights chosen here"}
+  zones:
+    geode_vug_cerise_sandsea: {larges: [threestar], src: seen}
+    geode_vug_weathered_wastelands: {larges: [threestar], src: seen}
+    geode_vug_hollow_dunes: {larges: [threestar], src: seen}
+    geode_vug_worldboss: {larges: [vale], src: seen}
+  src: "seen, December 2026"
+
+# Which of the five starts a joining player gets: floor(world age / 210 s) mod 5. Seen: 21 of 21 joins, at ages of 2 to 798 s.
+starts:
+  pick: {slot_s: 210}
+
+# Where players arrive: the start hex's site's 128-square, this far into it, on the pad.
+arrival: {square: 128, at: [64.5, 64.5], y: {above: beam, plus: 1.0}, respawn_plus: 0.1, s1_y: -1, src: "seen: 21 joins, at y 102; the respawn's as the Skylands'"}
+
+# The ground of each land, one shape each (libretrv_world::adventure::shapes::vug), fitted to its own columns. Keys as
+# data/shapes/*.yaml. Earth 1:16 all the way down, the Hollow Dunes' 1:17 under their shell.
+ground:
+  shared:
+    # The low plain of the Wastelands, and what the Hollow Dunes' ridges stand on.
+    plain:
+      wave: 330
+      heights: [[0, 98], [0.02, 98], [0.08, 98], [0.2, 99], [0.45, 100], [0.6, 101], [0.8, 102], [0.95, 103], [0.99, 104], [1, 105]]
+    # The glowing pools: bands about the middle of one noise, 4 to 6 wide, in loops and forks.
+    pools: {wave: 60, share: 0.19, cell: [55, 4651738]}
+    src: "seen on 700,000 natural columns of the Wastelands and 510,000 of the Hollow Dunes"
+  rows:
+    endofthevug: {shape: flat, params: {flat: 98, src: "chosen here"}}
+    geode_vug_startzone: {shape: flat, params: {flat: 98, src: "seen, every column"}}
+    geode_vug_worldboss: {shape: flat, params: {flat: 98, src: "seen, every column"}}
+    geode_vug_cerise_sandsea:
+      shape: dunes
+      params:
+        dunes:
+          wave: 275
+          heights: [[0, 98], [0.13, 98], [0.15, 101], [0.2, 105], [0.25, 108], [0.3, 112], [0.4, 119], [0.5, 127], [0.6, 134], [0.7, 141],
+            [0.8, 148], [0.9, 154], [0.95, 157], [0.98, 164], [0.99, 167], [1, 171]]
+        src: "seen on 431,000 natural columns"
+    geode_vug_weathered_wastelands:
+      shape: plain
+      params:
+        pool: {y: 97, air: [5, 5]}
+        src: "seen on 700,000 natural columns; the glow at 97 with 5 of air, ground over 102 closes over it"
+    geode_vug_hollow_dunes:
+      shape: hollow
+      params:
+        pool: {y: 66, air: [2, 3]}
+        hollow:
+          ridges:
+            cell: 90
+            jitter: 0.9
+            rise: [[0, 0], [0.4, 1], [0.6, 2], [0.7, 3], [0.8, 6], [0.85, 9], [0.9, 14], [0.95, 20], [0.98, 27], [0.99, 32], [1, 52]]
+          floor:
+            wave: 290
+            heights: [[0, 68], [0.15, 68], [0.25, 69], [0.45, 70], [0.55, 71], [0.62, 76], [0.7, 83], [0.75, 89], [0.8, 95], [0.85, 100],
+              [0.9, 104], [0.95, 110], [0.98, 117], [1, 130]]
+          ceiling: {y: 96, gap: 20, rough: 3.4, wave: 18}
+          cones: {cell: 26, chance: 0.5, tall: [6, 15], foot: [3, 6]}
+          under: 17
+          close: 24
+          closes_at: 84
+        src: "seen on 512,000 natural columns, 71 % of them over the cavern"

@@ -82,6 +82,7 @@ prefabs:
   - {prefab: "npc/outpost/*", untiered: true, source: "seen: born at the Novice values at every level"}
   - {prefab: "npc/noncombat/*", untiered: true, source: "seen: born at the Novice values at every level"}
   - {prefab: "npc/*merchant*", untiered: true, source: "seen: the merchants, born at the Novice values at every level"}
+  - {prefab: "npc/pentapod_shadowcaster", health: 1, source: "seen: Geode Topside's, a shooterBasic at 1, 500 births"}
   - {prefab: "npc/moray_*", health: 1, source: "seen: moray_mana_water, a shooterBasic at 1 (DW)"}
   - {host: shooterBasic, health: 0.75, source: "seen in 40 births of shooters and cannons at 0.75 at 0, 5 and 12 (goldens), about 150 at 4 to 13 (aw); the wiki: ranged about 0.75"}
 
