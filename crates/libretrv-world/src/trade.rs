@@ -421,7 +421,7 @@ enum Place {
 }
 
 /// A stack of `count` of `slot`'s item, its data and decay kept.
-fn stack_of(slot: &Slot, count: u32) -> ItemStack {
+pub(crate) fn stack_of(slot: &Slot, count: u32) -> ItemStack {
     ItemStack {
         prefab: slot.item.prefab.clone(),
         count,

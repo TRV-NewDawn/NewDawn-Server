@@ -425,14 +425,14 @@ impl Registry {
     /// tuning.yaml's loot `chest_reach`. It is a community chest's own storage
     /// ([`WorldEvent::ChestChanged`] to the players holding its column). Or it is its club's
     /// ([`WorldEvent::ClubChestChanged`] to every player of the world). The change is written at
-    /// the next flush.
+    /// the next flush. What may not be traded may not go in, only out.
     pub fn chest_move(
         &mut self,
         store: &mut Store,
         session: SessionId,
         chest: EntityId,
         request: ChestMove,
-        _now: Instant,
+        now: Instant,
     ) -> Result<Vec<Outgoing>, ChestError> {
         let named = self.named_chest(session, chest)?;
         let world = self.world_of(session).ok_or(ChestError::NotInWorld)?;
@@ -454,6 +454,7 @@ impl Registry {
             .sessions()
             .filter(|other| club || instance.has_column(*other, named.cell))
             .collect();
+        let wall = self.wall_ms(now);
         let mut chests = std::mem::take(&mut self.chests);
         let moved = (|| -> Result<_, ChestError> {
             let container = chests.load(store, named.key, named.slots, &ids, &content.gem_tiers)?;
@@ -465,15 +466,27 @@ impl Registry {
                     at,
                     count,
                     target,
-                } => player.inventory.give_to_container(
-                    from,
-                    at,
-                    count,
-                    container,
-                    target,
-                    &content.items,
-                    &ids,
-                )?,
+                } => {
+                    let held = player.inventory.container(from).and_then(|bag| bag.get(at));
+                    let shut = held.is_some_and(|held| {
+                        (content.items.get(&held.item.prefab)).is_some_and(|def| {
+                            let stack = crate::trade::stack_of(held, count);
+                            !crate::trade::tradable(def, &stack, wall)
+                        })
+                    });
+                    if shut {
+                        return Err(InventoryRefusal::CannotHold.into());
+                    }
+                    player.inventory.give_to_container(
+                        from,
+                        at,
+                        count,
+                        container,
+                        target,
+                        &content.items,
+                        &ids,
+                    )?
+                }
                 ChestMove::Withdraw {
                     at,
                     count,

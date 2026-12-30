@@ -511,11 +511,14 @@ fn club_chest_shared_by_rank() {
     use libretrv_world::inventory::ContainerKind;
 
     const POTION: &str = "item/zq_potion";
-    let items = ItemCatalog::from_items(vec![ItemDef {
+    const BOUND: &str = "item/zq_bound";
+    let item = |path, tradable| ItemDef {
         category: "Items".into(),
         stackable: true,
-        ..ItemDef::new(POTION)
-    }]);
+        tradable,
+        ..ItemDef::new(path)
+    };
+    let items = ItemCatalog::from_items(vec![item(POTION, true), item(BOUND, false)]);
     let content = Arc::new(Arc::unwrap_or_clone(tables::placeholder()).with_items(items));
     let (mut f, [master, member, captain], club, world, _) = clubs_fixture_over(content);
     let mut to_member = join_in(&mut f, world, MEMBER, member);
@@ -534,7 +537,10 @@ fn club_chest_shared_by_rank() {
         (chest, service.0)
     };
     let (chest, service) = placed(&f, world);
-    let grant = [libretrv_world::ItemStack::new(POTION, 5)];
+    let grant = [
+        libretrv_world::ItemStack::new(POTION, 5),
+        libretrv_world::ItemStack::new(BOUND, 1),
+    ];
     (f.host)
         .grant_items(
             &mut f.store,
@@ -600,6 +606,25 @@ fn club_chest_shared_by_rank() {
         )
         .unwrap();
     assert!(!drain(&mut to_captain).is_empty(), "the Captain is told");
+    // What can't be traded stays with its owner.
+    let bound = ChestMove::Deposit {
+        from: ContainerKind::Adventure,
+        at: 1,
+        count: 1,
+        target: None,
+    };
+    let refused = (f.host).chest_move(
+        &mut f.store,
+        SessionId(MEMBER),
+        EntityId(service),
+        bound,
+        now,
+    );
+    let cannot = libretrv_world::InventoryRefusal::CannotHold;
+    assert!(
+        matches!(&refused, Err(ChestError::Refused(why)) if *why == cannot),
+        "{refused:?}"
+    );
     let held = |f: &mut Fixture, session: u64, chest| {
         let found = (f.host.registry).chest(&mut f.store, SessionId(session), chest);
         found
