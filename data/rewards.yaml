@@ -8,6 +8,7 @@ chests:  # the stars and tome charge a quest's end gives each player it credits,
   recipe:       {stars: 6,  charge: 1228, src: "chosen here: as a lair's"}
   shadow_chest: {stars: 6,  charge: 1228, src: "chosen here: as a lair's"}
   vault:        {stars: 0,  charge: 0, src: "chosen here: the tower vault is a reward, not a quest"}
+  five_star:    {stars: 6,  charge: 1228, src: "seen: 11 of 11 ends of Uber 12's, their rooms 2 and their bosses 10 each; the charge chosen here, as a lair's, and both for the Uplands' ends"}
   delve_tier:   {stars: 10, charge: 2047, src: "seen +10 a delve tier, 10 of 10, a timed-out tier's too, no cap seen; the charge chosen here, a large chest's"}
   match_won:    {stars: 12, charge: 0, src: "seen 12 of 12 PvP matches won, none for an idle player (world/host/battle.rs); no tome charge seen"}
   match_lost:   {stars: 10, charge: 0, src: "seen 7 of 7 lost"}

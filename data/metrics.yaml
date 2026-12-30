@@ -14,7 +14,7 @@ metrics:
   # One per quest that ended for the player, at its end, by the role of the chest it left (na c6
   # fr1274, in the end's QuestRewardsGranted frame). A vault is not a quest's. A delve tier's end,
   # which leaves none, as its role.
-  QuestsCompleted: {feed: quest_chest, roles: [lair, room, large, quest_chest, recipe, shadow_chest, delve_tier], src: "chosen here; seen +1 a delve tier, +1 a room (DW)"}
+  QuestsCompleted: {feed: quest_chest, roles: [lair, room, large, quest_chest, recipe, shadow_chest, delve_tier, five_star], src: "chosen here; seen +1 a delve tier, +1 a room (DW)"}
   DungeonsRank1Completed: {feed: quest_chest, roles: [lair], src: "inferred: rank 1 a lair; seen: not a room (DW, 21001 stayed at -1 through 2 room ends)"}
   DungeonsRank3Completed: {feed: quest_chest, roles: [large, delve_tier], src: "inferred: rank 3 a large dungeon; seen +1 a delve tier (board 21002)"}
   ItemsDeconstructed: {feed: deconstructed, src: "chosen here: each item a Loot Collector collects"}

@@ -1125,14 +1125,12 @@ impl Instance {
             Prop::FiveStar(_, part) => part,
             _ => Part::Chest,
         };
-        let role = if part == Part::Vault {
-            ChestRole::Large
+        let (role, cleared) = if boss {
+            (ChestRole::Large, Cleared::Large)
         } else {
-            ChestRole::Room
+            (ChestRole::Room, Cleared::Room)
         };
-        let cleared = if boss { Cleared::Large } else { Cleared::Room };
-        let mut events =
-            self.five_star_paid(&present, quest.name.as_deref(), (Some(role), cleared));
+        let mut events = self.five_star_paid(&present, quest.name.as_deref(), (role, cleared));
         if quest.five_star.is_some_and(|part| part.portals) {
             events.extend(self.stand_quest_portals(origin));
         }
@@ -1177,12 +1175,12 @@ impl Instance {
     }
 
     /// `$Quest_Complete` and the experience of `cleared` for each of `present`, for the quest
-    /// `name` that leaves a chest of `role`.
+    /// `name` of `role`.
     fn five_star_paid(
         &mut self,
         present: &[SessionId],
         name: Option<&str>,
-        (role, cleared): (Option<ChestRole>, Cleared),
+        (role, cleared): (ChestRole, Cleared),
     ) -> Vec<Outgoing> {
         let zone = ZoneLevel::clamped(i64::from(self.sim.level));
         let per_kill = self.lair_per_kill();
@@ -1194,7 +1192,7 @@ impl Instance {
             let done = WorldEvent::QuestCompleted {
                 player,
                 name: name.map(str::to_owned),
-                chest: role,
+                chest: Some(role),
             };
             events.push(Outgoing::new(session, done));
             events.extend((self.sim).clear_experience(session, zone, cleared, per_kill));
@@ -1293,7 +1291,11 @@ impl Instance {
         // Nothing for a run without a wave won (chosen here: no recording shows one with its
         // players there).
         if waves > 0 {
-            events.extend(self.five_star_paid(&present, Some(&name), (None, Cleared::Lair)));
+            events.extend(self.five_star_paid(
+                &present,
+                Some(&name),
+                (ChestRole::FiveStar, Cleared::Lair),
+            ));
             for &session in &present {
                 let Some(player) = self.sim.players.get(&session) else {
                     continue;

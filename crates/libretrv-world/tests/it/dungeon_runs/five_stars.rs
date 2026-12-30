@@ -7,6 +7,7 @@ use std::collections::BTreeMap;
 
 use libretrv_content::tables::{ItemCatalog, ItemDef};
 use libretrv_store::AccountId;
+use libretrv_world::dungeon_runs::ChestRole;
 use libretrv_world::five_star::{MasterChange, Part, Phase};
 use libretrv_world::kill_quests::{KillQuest, Objective, QuestRole};
 use libretrv_world::{Act, ItemStack, WorldContent};
@@ -668,6 +669,16 @@ fn lure_won() {
     };
     let paid = cleared_acts(&mut p);
     assert_eq!(paid, [(SessionId(1), over.clone()), (SessionId(2), over)]);
+    // What each end pays goes by its role: a room's, a boss's, and the run's own.
+    let ended = |role| {
+        let ended = p.told.iter();
+        let ended = ended.filter(|event| {
+            matches!(event, WorldEvent::QuestCompleted { chest, .. } if *chest == Some(role))
+        });
+        ended.count()
+    };
+    let roles = [ChestRole::Room, ChestRole::Large, ChestRole::FiveStar];
+    assert_eq!(roles.map(ended), [3, 2, 1]);
     p.opens(p.console_at(), LURE_KEY);
     p.pass(LURE);
     assert_eq!((p.standing(Part::Vault), p.cleared()), (1, true));

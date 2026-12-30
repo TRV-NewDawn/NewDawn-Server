@@ -129,8 +129,9 @@ kinds:
 # Kinds whose world trvd doesn't make here yet, by what is known of them; nothing reads them. Each becomes a kind once its lands
 # are in libretrv_world::worlds.
 waiting:
-  # Geode Topside's, in the three lands' large sites: its own eleven kits (geode/dungeon_fivestar), five quests at once in 180 s,
-  # and at level 15 the depths' beside them.
+  # Geode Topside's, in the three lands' large sites: its own eleven kits (geode/dungeon_fivestar), two bosses and three rooms at
+  # once in 180 s, no locked chest, and at level 15 the depths' beside them. The end of either pays claims by the day: the first
+  # geode_surface_5star_gold, _silver and _bronze, the second the last two, any other _bronze (seen: 13 ends of 5 players).
   topside:
     lands: [geode_vug_cerise_sandsea, geode_vug_weathered_wastelands, geode_vug_hollow_dunes]
     levels: [11, 15]
