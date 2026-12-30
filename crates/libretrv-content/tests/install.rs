@@ -1039,6 +1039,13 @@ fn gardening_reads_plants_and_cans() {
     for mount in ["cycle_plowred", "foxspirit_dolphin_gardening"] {
         assert!(rides(mount).contains(&waterer.to_owned()), "{mount}");
     }
+    // The boats made for lava hold their immunity to it in their own effect list.
+    let path = "collections/boat/clipper_dragon";
+    let boat = tables::item_def(path, &read(path)).unwrap();
+    assert_eq!(
+        boat.riding_abilities,
+        ["abilities/equipment/boat_lavaimmunity"]
+    );
     // setany(clubpermission 27, worldtype refusing type 11, Home).
     let node = |kind: &str, fields, children| tables::Requirement {
         kind: kind.to_owned(),

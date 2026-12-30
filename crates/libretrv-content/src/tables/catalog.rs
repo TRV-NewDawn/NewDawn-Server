@@ -625,7 +625,9 @@ pub struct ItemDef {
     /// 0x9A field 0: an ally's NPC prefab (`collections/pet/<name>_npc`).
     pub ally_npc: Option<String>,
     /// 0xA0 section 1 field 3: the abilities a conveyance gives its rider, prefab paths
-    /// (`abilities/equipment/mount_block_harvester` on mounts; none on most boats).
+    /// (`abilities/equipment/mount_block_harvester` on mounts; none on most boats), then its own
+    /// effect list's (0x12A field 0): the six boats made for lava and the magma platypus hold
+    /// their immunity to it there.
     pub riding_abilities: Vec<String>,
     /// 0xA0 section 1 field 4: a conveyance's accessories, in file order.
     pub accessories: Vec<MountAccessory>,
@@ -893,7 +895,12 @@ pub fn item_def(path: &str, prefab: &[u8]) -> Option<ItemDef> {
         ally_npc: component(&entity, 0x9a, |o| text(o, 0)),
         riding_abilities: conveyance
             .as_ref()
-            .map(|conveyance| strings(conveyance, 3))
+            .map(|conveyance| {
+                let worn = component(&entity, AUGMENT_COMPONENT, |o| strings(o, 0));
+                let mut abilities = strings(conveyance, 3);
+                abilities.extend(worn.unwrap_or_default());
+                abilities
+            })
             .unwrap_or_default(),
         conveyance_kinds: conveyance
             .as_ref()
@@ -1558,9 +1565,10 @@ mod tests {
         let mut components = vec![(IDENTITY_COMPONENT, identity()), (0xa0, conveyance)];
         components.push((TAGS_COMPONENT, body(vec![strings_of(0, &["zqhull"])])));
         components.push((ITEM_CORE_COMPONENT, body(vec![int(2, 1), int(4, 1)])));
+        components.push((AUGMENT_COMPONENT, body(vec![strings_of(0, &["zq/proof"])])));
         let boat = item_def("collections/boat/zq", &prefab(components)).expect("an item");
         assert!(boat.delve_usable);
-        assert_eq!(boat.riding_abilities, ["zq/rider"]);
+        assert_eq!(boat.riding_abilities, ["zq/rider", "zq/proof"]);
         assert_eq!(boat.tags, ["zqhull"]);
         let [sail, gun] = &boat.accessories[..] else {
             panic!("{:?}", boat.accessories);
