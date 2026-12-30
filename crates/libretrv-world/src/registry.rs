@@ -7528,7 +7528,7 @@ struct Fell<'a> {
 }
 
 /// The biome of the block `pos` of `instance`, an adventure world's or the Sky Realm's.
-fn biome_of(instance: &Instance, pos: BlockPos) -> Option<crate::worlds::Biome> {
+pub(crate) fn biome_of(instance: &Instance, pos: BlockPos) -> Option<crate::worlds::Biome> {
     let at = pos.to_array().map(|v| v as f32);
     Some(instance.sim.zone_at(at)?.biome)
 }
