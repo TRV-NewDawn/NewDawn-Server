@@ -46,11 +46,17 @@ fn hard_floor_plans_three_dungeons() {
         assert!(install.entry(&path).is_some(), "{prefab}");
     }
     let sets = FloorSets::load(&install).unwrap();
-    // Each Titan's numbers were captured at its floor set's Hard level.
+    // Each Titan's numbers were captured at its floor set's Normal and Hard levels.
     for floor in &data.floors {
         let hard = &sets.set(&floor.set).unwrap().levels[Difficulty::Hard as usize];
-        let seen = data.titan_stats.rows[&floor.titan].level;
-        assert_eq!(i64::from(seen), hard.levels[0], "{}", floor.titan);
+        let normal = &sets.set(&floor.set).unwrap().levels[Difficulty::Normal as usize];
+        let rows = &data.titan_stats.rows[&floor.titan];
+        let seen: Vec<i64> = rows.iter().map(|row| row.level.into()).collect();
+        assert!(
+            seen.starts_with(&[normal.levels[0], hard.levels[0]]),
+            "{}",
+            floor.titan
+        );
     }
     let hydrakken = &data.floors[3];
     let hard = &sets.set(&hydrakken.set).unwrap().levels[Difficulty::Hard as usize];
@@ -309,28 +315,26 @@ fn hard_floor_plans_three_dungeons() {
     }
 }
 
-/// A Titan's Normal and Ultra numbers grow from its Hard row as an ordinary mob's do in
-/// mob_tiers.yaml. Health grows by its health column and stat 12 by its outgoing column. The
-/// captured Hard row holds at its own level.
+/// A Titan's captured rows hold at their own levels. Another level's numbers grow from the nearest as
+/// an ordinary mob's do in mob_tiers.yaml: health by its health column, stat 12 by its outgoing one.
 #[test]
 fn titan_stats_follow_zone_curve() {
     use libretrv_world::combat::OUTGOING_DAMAGE;
     let numbers = &TowerData::builtin().titan_stats;
     let tiers = libretrv_world::data::Data::builtin().mob_tiers();
-    let walker = "npc/shadowtitan/spikewalker";
-    let row = &numbers.rows[walker];
+    let walker = "npc/shadowtitan/luna";
     let at = |level| {
         let at = numbers.at(tiers, walker, level).unwrap();
         (at.health, at.stats[&OUTGOING_DAMAGE])
     };
-    assert_eq!(at(row.level), (row.health, row.outgoing));
-    // Its row is level 9's (450,000 health, 415 outgoing): Normal's level 4 is 12,500 and 17.3,
-    // Ultra's level 12 13,000,000 and 6,000.
+    for row in &numbers.rows[walker] {
+        assert_eq!(at(row.level), (row.health, row.outgoing));
+    }
+    // From level 10 (1,125,000 health, 1,000 outgoing) to Ultra's 12 (13,000,000 and 6,000).
     let near = |(health, outgoing): (f64, f32), want: (f64, f32)| {
         (health - want.0).abs() <= 1.0 && (outgoing - want.1).abs() < 1e-2
     };
-    assert!(near(at(4), (5_831_250.0, 37.83)), "{:?}", at(4));
-    assert!(near(at(12), (6_064_500_000.0, 13_120.48)), "{:?}", at(12));
+    assert!(near(at(12), (23_172_500_000.0, 24_480.0)), "{:?}", at(12));
 }
 
 /// Whether the cell of `at` in room `room` of `pads`, and the one above it, hold no solid block.

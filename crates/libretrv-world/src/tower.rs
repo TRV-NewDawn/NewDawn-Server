@@ -186,10 +186,10 @@ pub struct PinnacleZone {
 pub struct TitanStats {
     /// Every row's stats, by index.
     pub shared: BTreeMap<usize, f32>,
-    pub rows: BTreeMap<String, TitanRow>,
+    pub rows: BTreeMap<String, Vec<TitanRow>>,
 }
 
-/// A prefab's numbers at the level they were seen at.
+/// A prefab's numbers at a level they were seen at.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct TitanRow {
@@ -215,13 +215,14 @@ pub struct MobNumbers {
 }
 
 impl TitanStats {
-    /// The numbers of a mob of `prefab` at `level`: its row's. Its health and stat 12 grow from
-    /// its row's level to `level` as an ordinary mob's grow in `tiers`. In mob_tiers.yaml,
+    /// The numbers of a mob of `prefab` at `level`: its row's nearest to it. Its health and stat 12 grow
+    /// from that row's level to `level` as an ordinary mob's grow in `tiers`. In mob_tiers.yaml,
     /// health goes times health(`level`) over health(row level). Stat 12 goes times
     /// outgoing(`level`) over outgoing(row level). This scaling is a guess.
     #[must_use]
     pub fn at(&self, tiers: &MobTiers, prefab: &str, level: u8) -> Option<MobNumbers> {
-        let row = self.rows.get(prefab)?;
+        let rows = self.rows.get(prefab)?;
+        let row = rows.iter().min_by_key(|row| row.level.abs_diff(level))?;
         let tier = |level: u8| tiers.level(ZoneLevel::clamped(level.into()));
         let (to, from) = (tier(level), tier(row.level));
         let health = to.health / from.health;
@@ -389,7 +390,11 @@ impl TowerData {
             return Err(refused("a floor type has no mobs, or there is none"));
         }
         let numbers = &data.titan_stats;
-        let rows = numbers.rows.values();
+        let mut rows = numbers.rows.values();
+        if rows.any(Vec::is_empty) {
+            return Err(refused("a titan_stats prefab has no row"));
+        }
+        let rows = numbers.rows.values().flatten();
         let mut indices = rows
             .flat_map(|row| row.more.keys())
             .chain(numbers.shared.keys());
