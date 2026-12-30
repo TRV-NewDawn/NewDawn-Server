@@ -107,13 +107,13 @@ placement:
     src: "78 pads on 4 seeds"
   lots:
     layers:
-      biome/gen/cornerstones01_landonly: {dry: 0.05, src: "the Drowned World's"}
-      biome/gen/adventure2/flood/flood_cornerstones: {wet: 0.025, src: "the Drowned World's"}
-    top: [60, 64]
+      biome/gen/cornerstones01_landonly: {dry: 0.045, src: "tuned: seen on 3.2 % of the 9,122 map columns with a dry ring, at any height"}
+      biome/gen/adventure2/flood/flood_cornerstones: {wet: 0.03, src: "tuned: seen on 1.7 % of the 10,837 with a wet one"}
+    top: [60, 100]     # Seen 60 to 99, at the lowest side's median on two in three
     inset: 11
     large_clear: 72
     record_clear: 30
-    src: "the Drowned World's on a sea 40 lower"
+    src: "476 lots; the distances the Drowned World's"
 
 # What its kits stand (libretrv_world::dungeon_runs::KitPlan), as the Drowned World's `kits`: counted
 # in the map data of the four visits. The Larges' residents are tagged `dungeon`, the lairs' are not.

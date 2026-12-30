@@ -283,6 +283,9 @@ impl AdventureGround {
         shrines.outposts = self.outpost_pads(pads);
         self.shrines = Arc::new(shrines);
         self.forget();
+        if self.start_ship() {
+            self.settle_plateau();
+        }
         self
     }
 
@@ -552,6 +555,12 @@ impl AdventureGround {
             .is_some()
     }
 
+    /// Whether the arrival's hex holds a pad afloat.
+    pub(super) fn start_ship(&self) -> bool {
+        (self.shrines.list.iter())
+            .any(|shrine| shrine.hex == self.spawn_hex && shrine.dungeon.afloat())
+    }
+
     /// The shrines whose ramps reach the block column `(x, z)`, each as its reach, ramp, floor
     /// ([`super::dungeons::eased`]) and level.
     pub(super) fn shrine_floors(
@@ -560,7 +569,7 @@ impl AdventureGround {
         z: i32,
     ) -> impl Iterator<Item = (i32, i32, i32, Level)> {
         let reaching = self.shrines.meeting([x, z], [x, z], FLOOR_RAMP_MOST);
-        let grounded = |shrine: &&Shrine| !self.starts_afloat(shrine.hex);
+        let grounded = |shrine: &&Shrine| !shrine.dungeon.afloat();
         reaching.filter(grounded).map(move |shrine| {
             let dungeon = &shrine.dungeon;
             (

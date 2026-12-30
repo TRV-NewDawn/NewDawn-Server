@@ -1480,11 +1480,13 @@ impl AdventureGround {
         let [x, z] = self.spawn_column();
         let zone = self.ground_at(x, z);
         // Two blocks over the default sea (a dry arrival); level with the top of a family's
-        // own. The Drowned World's start pads have their plug at 101 over its sea at 100.
+        // own.
         let least = self.sea.map_or(SEA_LEVEL + 2, |sea| sea.level);
         let base = zone.map_or(f64::from(least), |zone| self.shapes[zone].shape.base());
-        if self.starts_afloat(self.spawn_hex) {
-            // Its bed flat under the pad, the arrival on the water's top.
+        // A gem world's start too, once its ship floats there; dry ground at the sea's level
+        // without one.
+        if self.start_ship() || self.starts_afloat(self.spawn_hex) {
+            // Its bed flat under the pad, the arrival on the sea's top.
             self.plateau_base = base.round() as i32;
             self.plateau = self.sea_level();
             return;
