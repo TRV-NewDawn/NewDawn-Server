@@ -282,3 +282,75 @@ fn maxed_set_claimed_whole() {
     // Alice plays a Boomeranger, whose sets hold a bow and a sword.
     assert_eq!(made(ContainerKind::Adventure).count(), 34);
 }
+
+/// A five-star run's end pays by its dungeon's land and level, not by the land under the player,
+/// whom its box may hold over the one beside it: its completion's claim each time, and each boss's
+/// once a week.
+#[test]
+fn five_star_end_pays_by_its_own_land() {
+    use crate::world::content::{Catalog, PlayerBuilder, StoreData};
+    use libretrv_content::tables::{Claim, Claims};
+    use libretrv_world::Act;
+    use libretrv_world::worlds::{Biome, ZoneLevel};
+    const DEFAULT: &str = "giantlands_5star_default";
+    let bosses = [2, 3, 73].map(|wave| {
+        let row = &crate::world::content::RewardsData::builtin().five_star[&Biome::Giantlands];
+        row.boss_waves[&wave].clone()
+    });
+    let mut object = libretrv_entity::ObjectBuilder::new("claimpoints").unwrap();
+    object
+        .set_in(0, 11, libretrv_entity::Val::Bool(false))
+        .unwrap();
+    let claim = Claim {
+        kind: "claimpoints".into(),
+        object: object.encode(),
+        points: 1,
+        ..Claim::default()
+    };
+    let mut content = Arc::unwrap_or_clone(tables::placeholder());
+    let keys = bosses.iter().cloned().chain([DEFAULT.to_owned()]);
+    content.claims = Claims::from_claims(keys.map(|key| (key, claim.clone())));
+    let mut f = Fixture::start_with_content(None, synthetic(), None, FIRST_ID, Arc::new(content));
+    let (content, players) = (f.host.registry().content(), PlayerBuilder::synthetic());
+    let catalog = Catalog::load(class_page(), StoreData::builtin(), content, &players);
+    f.host.set_catalog(Arc::new(catalog.unwrap()));
+    let (admin, uber10) = (Actor::Admin { uid: 1, pid: 1 }, ZoneLevel::new(13).unwrap());
+    let hosted = (f.host).create_tier_world(&mut f.store, admin, uber10, Some(23_757));
+    f.hub = hosted.unwrap().world.id;
+    let alice = f.account("Alice");
+    let (_to_alice, _) = f.join(1, alice, 41);
+    // Another land, as at the edge of the box.
+    let ground = f.host.registry().instance(f.hub).unwrap();
+    let ground = ground.adventure_ground().unwrap();
+    let mut cells = (-40..=40).flat_map(|x| (-40..=40).map(move |z| [x * 100, z * 100]));
+    let beside = cells.find(|&[x, z]| {
+        let zone = ground
+            .zone_at(x, z)
+            .map(|zone| &ground.recipe().zones[zone]);
+        zone.is_some_and(|zone| zone.biome != Biome::Giantlands)
+    });
+    let [x, z] = beside
+        .expect("a zone of another land")
+        .map(|v| v as f32 + 0.5);
+    f.moved(1, [x, 200.0, z]);
+    let under = f.host.registry().biome_of(SessionId(1)).unwrap();
+    assert_ne!(under, Biome::Giantlands);
+    let mut paid = |level: u8, bosses: &[u32]| {
+        let before = f.store.claims().list(alice).unwrap().len();
+        let act = Act::FiveStarCleared {
+            land: Biome::Giantlands,
+            level,
+            in_time: false,
+            bosses: bosses.to_vec(),
+        };
+        f.host.registry.note_act(SessionId(1), act);
+        f.host.count_acts(&mut f.store);
+        let rows = f.store.claims().list(alice).unwrap().into_iter();
+        let new = rows.skip(before).map(|row| row.template.unwrap());
+        new.collect::<Vec<String>>()
+    };
+    let [first, second, deep] = bosses.each_ref().map(String::as_str);
+    assert_eq!(paid(13, &[2, 73]), [DEFAULT, first]);
+    assert_eq!(paid(13, &[2, 3]), [DEFAULT, second]);
+    assert_eq!(paid(14, &[3, 73]), [DEFAULT, deep]);
+}

@@ -424,6 +424,8 @@ fn run_won_and_lost() {
         .filter(|(_, act)| is_five_star(act))
         .collect();
     let over = Act::FiveStarCleared {
+        land: Biome::Giantlands,
+        level: 13,
         in_time: false,
         bosses: vec![2],
     };

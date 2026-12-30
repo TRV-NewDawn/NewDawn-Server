@@ -1,10 +1,11 @@
 //! What a five-star dungeon's run pays its players at its end (data/rewards.yaml `five_star`), to
-//! the Claims window: its biome's completion claim, and the claim of each boss's wave beaten, once
+//! the Claims window: its land's completion claim, and the claim of each boss's wave beaten, once
 //! a week. The claims are in `prefabs/claim/dungeon`.
 
 use libretrv_store::Store;
 use libretrv_world::SessionId;
 use libretrv_world::tower::week_end;
+use libretrv_world::worlds::Biome;
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 
@@ -42,19 +43,21 @@ impl BossesPaid {
 }
 
 impl WorldHost {
-    /// Pays `session`'s player the end of a five-star run in the biome it stands in, with the
-    /// claims of the boss's waves `bosses` that it was not paid this week.
-    pub(super) fn pay_five_star(&mut self, store: &mut Store, session: SessionId, bosses: &[u32]) {
+    /// Pays `session`'s player the end of a five-star run of the land `land` at zone level `level`,
+    /// with the claims of the boss's waves `bosses` that it was not paid this week.
+    pub(super) fn pay_five_star(
+        &mut self,
+        store: &mut Store,
+        session: SessionId,
+        (land, level): (Biome, u8),
+        bosses: &[u32],
+    ) {
         let Some(account) = self.members.get(&session).map(|member| member.account) else {
             return;
         };
-        let Some(biome) = self.registry.biome_of(session) else {
+        let Some(row) = RewardsData::builtin().five_star.get(&land) else {
             return;
         };
-        let Some(row) = RewardsData::builtin().five_star.get(&biome) else {
-            return;
-        };
-        let level = self.adventure_zone(session).map_or(0, |zone| zone.get());
         let mut paid: BossesPaid = self.stored_extra(store, account, PAID_KEY);
         let keys = paid.due(row, (bosses, level), crate::tower::now_ms());
         let mark = serde_json::to_value(paid).unwrap_or_default();
@@ -70,9 +73,8 @@ impl WorldHost {
 mod tests {
     use libretrv_content::Install;
     use libretrv_content::tables::Claims;
-    use libretrv_world::worlds::Biome;
 
-    use super::BossesPaid;
+    use super::{Biome, BossesPaid};
     use crate::world::content::RewardsData;
 
     /// A run's end pays its completion's claim each time, and each boss's once a week.
