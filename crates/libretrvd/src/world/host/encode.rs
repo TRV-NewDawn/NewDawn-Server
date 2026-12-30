@@ -942,6 +942,15 @@ impl WorldHost {
                 let told = protocol::parts_lost(mob.0, &parts, (*entries, pieces), *now);
                 vec![(told, world)]
             }
+            WorldEvent::MobPartsBack {
+                mob,
+                parts,
+                entries,
+                pieces,
+            } => {
+                let told = protocol::parts_back(mob.0, parts, (*entries, *pieces));
+                vec![(told, world)]
+            }
             WorldEvent::WorldHealthMobs { mobs } => self
                 .world_health(mobs)
                 .map(|message| one(message, world))

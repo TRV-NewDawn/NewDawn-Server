@@ -148,7 +148,7 @@ pub(crate) use events::{
     CombatText, EMOTES, MASTERY_NO_SOURCE, ally_motion, apply_level_up_effects, cancel_fishing,
     completed_badge, damage_received, floor_set_completed, grant_experience, jump_begin_relay,
     jump_end_relay, mastery_experience, mob_motion, on_damage_dealt, on_death_save,
-    on_player_death, on_player_resurrect, parts_lost, ping_answer, play_dying_effects,
+    on_player_death, on_player_resurrect, parts_back, parts_lost, ping_answer, play_dying_effects,
     player_dying_effects, privilege_event, queue_combat_text, rotation_local, set_armor_local,
     set_health_local, set_velocity, spawned_loot, spawned_lure, stand_up, start_emote, teleport_to,
     track_experience, track_level_up, wings_movement,

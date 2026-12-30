@@ -183,6 +183,7 @@ pub(crate) fn about(event: &WorldEvent) -> Option<EntityId> {
         | E::MobHealed { mob, .. }
         | E::MobHealth { mob, .. }
         | E::MobPartsLost { mob, .. }
+        | E::MobPartsBack { mob, .. }
         | E::MobHit { mob, .. }
         | E::MobRemoved { mob, .. }
         | E::MobSheetChanged { mob, .. }

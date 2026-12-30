@@ -787,6 +787,16 @@ pub enum WorldEvent {
         /// For a minion: its owner and skeleton, and every part taken off; `None` for a mob.
         dressed: Option<Dressed>,
     },
+    /// Parts a mob had lost are on it again, its health healed back to their shares.
+    MobPartsBack {
+        mob: EntityId,
+        /// The parts, by their index in its 0x1B2 list, in its order.
+        parts: Vec<(usize, libretrv_content::tables::PartEntry)>,
+        /// How many entries the list holds.
+        entries: usize,
+        /// How many pieces its rig holds with them.
+        pieces: usize,
+    },
     /// A player's hit on a mob, or a minion's own death ([`crate::ability_entities`]).
     MobHit {
         /// Whether it has a creature's state, which its death clears; a fuse has
