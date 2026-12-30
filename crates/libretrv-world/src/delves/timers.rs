@@ -3,13 +3,12 @@
 use std::time::Instant;
 
 use super::DelveData;
-use super::events::DelveEvent;
 use super::ground::GroundIndex;
 use super::path;
 use super::plan;
 use super::rating::{self, RatingData};
 use crate::ColumnTerrain;
-use crate::events::{Outgoing, WorldEvent};
+use crate::events::Outgoing;
 use crate::instance::Instance;
 
 /// What the heartbeat writes of f4 and f14 while a pause tracks the clock.
@@ -63,11 +62,7 @@ pub fn beat(instance: &mut Instance, now: Instant) -> Vec<Outgoing> {
     } else {
         &lines.late_in_lair
     };
-    let line = WorldEvent::Delve(DelveEvent::Info {
-        key: key.clone(),
-        args: Vec::new(),
-    });
-    instance.to_all(&line)
+    instance.to_all(&key.event())
 }
 
 /// P of tier `n`: the path part's DSVC f4 offset for the mean path rating of its record's players

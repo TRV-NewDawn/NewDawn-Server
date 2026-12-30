@@ -316,8 +316,23 @@ pub struct Lines {
     pub postpath: String,
     pub complete: String,
     pub challenge_mode: i64,
-    pub late_on_path: String,
-    pub late_in_lair: String,
+    pub deeper: Shown,
+    pub late_on_path: Shown,
+    pub late_in_lair: Shown,
+}
+
+/// An on-screen notice: its key and field 3, its colour.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+pub struct Shown(pub String, pub i32);
+
+impl Shown {
+    pub(crate) fn event(&self) -> WorldEvent {
+        WorldEvent::Delve(DelveEvent::Loc {
+            key: self.0.clone(),
+            f0: self.1,
+            args: Vec::new(),
+        })
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -1203,6 +1218,10 @@ pub(crate) fn died(instance: &mut Instance, mob: EntityId, now: Instant) -> Vec<
     }
     let mut events = ring_spawns(instance, n, lair.sets.of(outcome), now);
     events.extend(super::hooks::on_boss_death(instance, n, mob, now));
+    let mode = (instance.delve()).map(|delve| delve.service().state().scalars.mode);
+    if mode == Some(lair.lines.challenge_mode) && outcome != Outcome::Timeout {
+        events.extend(instance.to_all(&lair.lines.deeper.event()));
+    }
     events.extend(instance.to_all(&info(&lair.lines.complete)));
     let point = tier.point;
     let cell = point.map(|v| v.floor() as i32);
@@ -1973,7 +1992,12 @@ pub(crate) mod tests {
             assert!(scalar(&alice, 14).is_none() && scalar(&alice, 4).is_none());
         }
 
-        // The death frame.
+        // The death frame, in a challenge.
+        let challenge = |registry: &mut Registry| {
+            let delve = instance(registry, world).delve.as_mut().unwrap();
+            delve.service_mut().state_mut().scalars.mode = data().lines.challenge_mode;
+        };
+        challenge(&mut registry);
         let mut events = instance(&mut registry, world)
             .sim
             .admin_kill(boss, ALICE, now);
@@ -2009,6 +2033,8 @@ pub(crate) mod tests {
         });
         let complete = at(&alice, |event| info_of(event, &data().lines.complete));
         let p = lair_point(0);
+        let deeper = at(&alice, |event| *event == data().lines.deeper.event());
+        assert!(deeper < complete);
         let rewards = at(&alice, |event| {
             matches!(event, WorldEvent::Delve(DelveEvent::Net { entity, part: Part::Lair(LairPart::Rewards(at)) })
                 if *entity == controller && *at == [p[0] + 1.5, p[1], p[2] + 0.5])
@@ -2088,8 +2114,6 @@ pub(crate) mod tests {
         });
 
         // Tier 1: its lair past its deadline in a challenge, its boss killed late.
-        let delve = instance(&mut registry, world).delve.as_mut().unwrap();
-        delve.service_mut().state_mut().scalars.mode = data().lines.challenge_mode;
         let lair = to_second(&mut registry, world, 1, &mut now);
         let _ = registry.delve_interaction(ALICE, lair.second.unwrap(), 1, now);
         let _ = until(&mut registry, &mut now, 400, |registry, _| {
@@ -2103,12 +2127,18 @@ pub(crate) mod tests {
         let alice = told(&events, ALICE);
         assert_eq!(scalar(&alice, 18), Some(SVal::Bool(false)));
         let late = &data().lines.late_in_lair;
-        assert_eq!(alice.iter().filter(|event| info_of(event, late)).count(), 1);
+        assert_eq!(
+            alice
+                .iter()
+                .filter(|event| ***event == late.event())
+                .count(),
+            1
+        );
         for _ in 0..80 {
             let events = tick(&mut registry, &mut now);
             let alice = told(&events, ALICE);
             assert!(scalar(&alice, 18).is_none() && scalar(&alice, 14).is_none());
-            assert!(!alice.iter().any(|event| info_of(event, late)));
+            assert!(!alice.iter().any(|event| **event == late.event()));
         }
         let mut events = instance(&mut registry, world)
             .sim
@@ -2129,6 +2159,8 @@ pub(crate) mod tests {
             None,
             Some(DeviceKind::Deconstructor),
         ];
+        let deeper = data().lines.deeper.event();
+        assert!(!alice.iter().any(|event| **event == deeper));
         assert_eq!(kinds, want);
         let npc = alice.iter().find_map(|event| match event {
             WorldEvent::MobSpawned(view) => Some(view),

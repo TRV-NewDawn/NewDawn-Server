@@ -38,14 +38,15 @@ delays:
   leave_boss: [71, 79]      # the boss gone, and the world health list cleared, after the kill
   forge_reset: [230, 230]   # the armor forge's OnDailyReset after its spawn
 
-# The lines. The challenge ones are guesses, sent only in challenge mode (0x3ac f12 = 2,
-# KDelveCreationType Challenge).
+# The lines. The challenge ones are sent only in challenge mode (0x3ac f12 = 2, KDelveCreationType
+# Challenge), with their colour: Seen, deeper at every boss killed in time, late_on_path; late_in_lair a guess.
 lines:
   postpath: $Delve_GetToTheSkullPile
   complete: $Quest_Complete
   challenge_mode: 2
-  late_on_path: $DelveChallengeFailed_OnPath
-  late_in_lair: $DelveChallengeFailed_InLair
+  deeper: [$DelveChallenge_DepthIncreased, -2130739200]
+  late_on_path: [$DelveChallengeFailed_OnPath, -8585216]
+  late_in_lair: [$DelveChallengeFailed_InLair, -8585216]
 
 # QuestRewardsGranted's point: P + this.
 rewards_offset: [1.5, 0.0, 0.5]
