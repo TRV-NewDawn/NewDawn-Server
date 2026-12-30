@@ -41,6 +41,21 @@ scenario:
 # Where a block column's zone is tested: at its corner, as the client tests it.
 layout: {zone_test: corner}
 
+# The chunk tint per ground family, the Drowned World's rule and noises. Read off 104,720 chunk corners 48 or more
+# blocks from another zone: every one within 0.002 of these rows.
+tint:
+  noises:
+    sea: {a: [[200, 600], [200, 80], [175, 400]], b: [[100, 400], [80, 8], [-50, 600]]}
+    land: {a: [[200, 150], [200, 80], [175, 100]], b: [[100, 100], [80, 30], [-50, 120]]}
+  families:
+    lava: {noise: sea, grounds: [flood_ocean_lava_01, flood_ocean_lava_02], rows: [[0, 0, 1, 0, 1]]}
+    flows:
+      noise: land
+      grounds: [flood_dragon_01]
+      rows: [[0, 0.9275, 0.9775, 0.599, 0.999], [64, 0.83, 0.88, 0.5733, 0.9733], [80, 0.5225, 0.5725, 0.501, 0.901]]
+  blend: 41
+  src: "4 visits; the blend the Drowned World's"
+
 # The world definition's own fields.
 world:
   f13: true
@@ -75,7 +90,7 @@ lists:
   # 4, rock 4, castle 2. Even draws give 5.5 each. (The palace's folder holds a second, test manifest, hence its name.)
   adventure2/dungeonlist_dragon: {large: {dragonpalace/dragonpalace: 1, forge: 1, dragontemple: 1, volcano: 1, ashentower: 1, lavashards: 1, dragonrock: 1, dragoncastle: 1},
     src: "44 records; equal weights fit (chi-square 7.6 for 7)"}
-  # Seen: 286 of the 393 records judged, a kit's cells in place at 0.98 or better; the weights are the counts.
+  # Seen: 286 of the 393 records judged, 254 by a kit's cells in place (19 of 20 at 0.986 or better) and 32 by colours; the weights are the counts.
   adventure2/lair_dragon: {lairs: {lair/dragon/dragonfire_station: 28, lair/dragon/volcano_shrine: 27, lair/dragon/templeofbones: 27,
     lair/dragon/blacksmith: 27, lair/dragon/lavasphere: 24, lair/dragon/monument: 24, lair/dragon/dragonspine: 23,
     lair/dragon/lying_dragon: 21, lair/dragon/chapel: 17, lair/dragon/temple: 17, lair/dragon/dragonegg: 16,
@@ -171,7 +186,7 @@ kits:
 # Where a Large's quest end stamps `poi/red_x` (libretrv_world::dungeon_runs::end_marks).
 end_mark: {at: quest_box, src: "the Drowned World's"}
 
-# Its open ground's births are promoted to world bosses alone (seen 59 of 2,744 births, no open kill-quest elite).
+# Its open ground's births are promoted to world bosses alone (seen 59 of 3,948 births; the 219 kill-quest births all stood near a kit).
 quest_elites: false
 
 # The f9 layers trvd builds no feature for.
@@ -233,7 +248,7 @@ zones:
 ground:
   family: lava
   shared:
-    sea_level: 60                     # The lava's top at y 60, in 99.9 % of the lava columns
+    sea_level: 60                     # The lava's top at y 60, in 99.4 % of the lava columns
     liquid: lava                      # 67, value 16 under the top cell
     blend: {kind: linear, half: 16, src: "the Drowned World's; the islands end at the open lava's border in the same way"}
     # The bedrock at y 2, seen the same in every world where two visits' maps overlap (217,000 columns).
@@ -259,7 +274,7 @@ ground:
         band: {drop: 1, src: "the Drowned World's"}
         dirt: [1, 0]
         src: "4 visits"
-    # The Lava Flows, 2,560 whole columns' worth of ground a hex: 10.3 million block columns.
+    # The Lava Flows: 10.3 million block columns seen.
     flood_dragon_01:
       shape: flows
       params:

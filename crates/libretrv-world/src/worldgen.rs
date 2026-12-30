@@ -2520,8 +2520,12 @@ pub(crate) mod tests {
     /// The Drowned World of the capture's seed `seed` at `level` (world f4:
     /// c4 at 6, c6 at 12).
     fn drowned(seed: u32, level: u8) -> crate::adventure::AdventureGround {
+        gem_world(crate::worlds::adventure2::DROWNED, seed, level)
+    }
+
+    fn gem_world(key: &str, seed: u32, level: u8) -> crate::adventure::AdventureGround {
         use crate::worlds::{TierWorld, WorldKey, ZoneLevel};
-        let key = WorldKey::of(crate::worlds::adventure2::DROWNED).unwrap();
+        let key = WorldKey::of(key).unwrap();
         let world = TierWorld::adventure2(key, ZoneLevel::new(level).unwrap(), seed);
         crate::adventure::AdventureGround::new(world, ShellTemplate::blank()).unwrap()
     }
@@ -2566,6 +2570,28 @@ pub(crate) mod tests {
             let [got_b, got_a] = g.tint().at(x, usize::try_from(y / 16).unwrap(), z);
             let near = (got_a - a).abs() < 0.001 && (got_b - b).abs() < 0.001;
             assert!(near, "{family} {x} {y} {z}: {got_a} {got_b}");
+        }
+    }
+
+    /// The Igneous Islands' chunk tint: five recorded corners within 0.001, each 48 or more from
+    /// another zone, two in the Lava Flows and three in the lava.
+    #[test]
+    fn igneous_corners_take_family_tint() {
+        let g = gem_world(crate::worlds::adventure2::IGNEOUS, 2_786_856_479, 15);
+        let families = g.tint().families.as_ref().unwrap();
+        assert!(families.of_ground.iter().all(Option::is_some));
+        for ([x, y, z], b, a) in [
+            ([-576_i64, 160, 3696], 0.743_065_1, 0.563_769_7),
+            ([-2192, 112, 2832], 0.771_483_2, 0.557_529_9),
+            ([-1280, 160, -64], 0.114_867_09, 0.301_494_6),
+            ([-208, 32, 1008], 0.569_759_8, 0.390_012_44),
+            ([-80, 96, 4032], 0.403_369_04, 0.227_853_3),
+        ] {
+            let [got_b, got_a] = g
+                .tint()
+                .at(x / 16, usize::try_from(y / 16).unwrap(), z / 16);
+            let near = (got_a - a).abs() < 0.001_f32 && (got_b - b).abs() < 0.001_f32;
+            assert!(near, "{x} {y} {z}: {got_a} {got_b}");
         }
     }
 
