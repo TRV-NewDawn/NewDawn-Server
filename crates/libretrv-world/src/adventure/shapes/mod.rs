@@ -1357,9 +1357,11 @@ impl Coast {
 pub(crate) fn sea(family: Family) -> Option<toolbox::sea::Sea> {
     let shared = data::file(family).shared.as_ref()?;
     let level = i32::try_from(shared.get("sea_level")?.as_i64()?).ok()?;
-    let kind = shared.get("liquid").map_or(Ok(LiquidKind::Water), |liquid| {
-        serde_norway::from_value(liquid.clone())
-    });
+    let kind = shared
+        .get("liquid")
+        .map_or(Ok(LiquidKind::Water), |liquid| {
+            serde_norway::from_value(liquid.clone())
+        });
     Some(toolbox::sea::Sea {
         level,
         kind: kind.unwrap_or_else(|error| panic!("{}: shared.liquid: {error}", family.name())),

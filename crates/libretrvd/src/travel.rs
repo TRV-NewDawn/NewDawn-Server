@@ -120,7 +120,7 @@ fn int_field(fields: &[RawField], num: u32) -> Option<i128> {
 /// the tier whose item of trvd's atlas it names, the lobby, or the Sky Realm (its official
 /// item, seen the join's f0 -46). It may also be the adventure2 world of its item's node and
 /// level when that world is among `served` (`world.everdark`, `world.drowned`,
-/// `world.skylands`; [`crate::world::content::adventure2_item`]). `None` for an id trvd's
+/// `world.skylands`, `world.igneous`; [`crate::world::content::adventure2_item`]). `None` for an id trvd's
 /// atlas does not hold or serves no world of.
 pub(crate) fn atlas_destination(fields: &[RawField], served: &[WorldKey]) -> Option<Destination> {
     let id = i64::try_from(int_field(fields, ATLAS_ITEM)?).ok()?;
@@ -1861,6 +1861,20 @@ mod tests {
                 ZoneLevel::new(10).unwrap()
             ))
         );
+        // The Igneous Islands' rank-14 portal, nowhere while `world.igneous` is off.
+        let igneous = WorldKey::of(libretrv_world::worlds::adventure2::IGNEOUS).unwrap();
+        let rank14 = keyed("adventure2portal_flood_lava", 14);
+        assert_eq!(
+            portal_destination(&rank14, false, &[drowned, igneous]),
+            Some(Destination::Adventure2(
+                igneous,
+                ZoneLevel::new(14).unwrap()
+            ))
+        );
+        assert_eq!(
+            portal_destination(&rank14, false, &both),
+            Some(Destination::Unserved)
+        );
         let shadow = keyed("adventure2portal_shadow", 12);
         assert_eq!(
             portal_destination(&shadow, false, &both),
@@ -1956,6 +1970,15 @@ mod tests {
             atlas_destination(&[int(0, -29)], &[skylands]),
             Some(Destination::Adventure2(skylands, level(8)))
         );
+        // The Igneous Islands' l10 items, ids -37 - (L - 10), with world.igneous.
+        let igneous = WorldKey::of(libretrv_world::worlds::adventure2::IGNEOUS).unwrap();
+        for (id, at) in [(-37, 10), (-42, 15)] {
+            assert_eq!(
+                atlas_destination(&[int(0, id)], &[igneous]),
+                Some(Destination::Adventure2(igneous, level(at)))
+            );
+            assert_eq!(atlas_destination(&[int(0, id)], &[skylands]), None);
+        }
     }
 
     /// The built-in tower data's tower whose floors, Pinnacles and lobby are all `kits`' first

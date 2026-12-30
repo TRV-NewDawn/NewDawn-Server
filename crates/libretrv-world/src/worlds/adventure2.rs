@@ -1724,6 +1724,9 @@ mod tests {
                 }
             }
         }
-        assert!(roofed >= 20, "{roofed} of the columns lie under high ground");
+        assert!(
+            roofed >= 20,
+            "{roofed} of the columns lie under high ground"
+        );
     }
 }

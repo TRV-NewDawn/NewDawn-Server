@@ -12,6 +12,8 @@ switches:
   - {prefab: npc/outpost/drowned_adventure, needs: world.drowned, src: "the archive's shrine/flood outposts, which the Drowned World's ground places"}
   - {prefab: npc/outpost/drowned_adventure_startingzone, needs: world.drowned, src: "the archive's shrine/flood spawn pad; seen in the DW start"}
   - {prefab: npc/outpost/skylands_adventure_startingzone, needs: world.skylands, src: "the archive's shrine/islands spawn pad, the Cursed Skylands' starts' pad"}
+  - {prefab: npc/outpost/igneous_adventure, needs: world.igneous, src: "the archive's shrine/floodlava outposts; seen 47 on the Igneous Islands' lava"}
+  - {prefab: npc/outpost/igneous_adventure_startingzone, needs: world.igneous, src: "the archive's shrine/floodlava spawn pad; seen in 4 of 4 starts"}
 
 # Givers and targets that stand in no world trvd serves, with why; their quests wait.
 left_out:
@@ -22,8 +24,6 @@ left_out:
   - {prefab: npc/outpost/adventure_biped_hero_yoshimi, why: "no blueprint of the archive holds Yoshimi", src: "the archive"}
   - {prefab: npc/fixtures/adventure_biped_medium_pirrot_drowned, why: "a club hero no row of the install's hero table (club/adventure_npcs) names, so no Rally draws it; its adventure's other giver, Flakbeard, gives it", src: "the install"}
   # Agency outposts of worlds trvd does not serve: their pads are the archive's, their worlds not trvd's.
-  - {prefab: npc/outpost/igneous_adventure, why: "the Igneous Islands' outposts (shrine/floodlava): trvd serves no Igneous Islands", src: "the archive"}
-  - {prefab: npc/outpost/igneous_adventure_startingzone, why: "the Igneous Islands' spawn pad (shrine/floodlava): trvd serves no Igneous Islands", src: "the archive"}
   - {prefab: npc/outpost/geodevug_boulder_greensunwar, why: "the Geode Topside's outposts (geode/shrine/outpost): trvd serves no Geode Topside", src: "the archive"}
   - {prefab: npc/outpost/geodevug_pebble_purplesunmage, why: "the Geode Topside's outposts (geode/shrine/outpost): trvd serves no Geode Topside", src: "the archive"}
   - {prefab: npc/outpost/luminopolis_adventure_startingzone, why: "the Luminopolis spawn pad (shrine/luminopolis/spawn_pad_01), which no recipe's list names: Luminopolis' starting zones list target_outpost_neoncity", src: "the archive; seen in aw: the zones' list"}

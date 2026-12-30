@@ -960,6 +960,13 @@ impl ServerBuilder {
         self.adventure2_served(libretrv_world::worlds::adventure2::SKYLANDS, on)
     }
 
+    /// `world.igneous`: the atlas's Igneous Islands items and its placed portals lead into the
+    /// Igneous Islands (`crate::travel`); off by default.
+    #[must_use]
+    pub fn igneous(self, on: bool) -> Self {
+        self.adventure2_served(libretrv_world::worlds::adventure2::IGNEOUS, on)
+    }
+
     /// The adventure2 world of the built-in file `key` served (`on`) or not; nothing for a file not
     /// built in.
     fn adventure2_served(mut self, key: &str, on: bool) -> Self {
@@ -2399,7 +2406,7 @@ pub(crate) struct Shared {
     /// How long a hub or an adventure world lives (`world.lifetime`; [`crate::travel`]).
     pub(crate) world_lifetime: Option<Duration>,
     /// The adventure2 worlds whose atlas items and placed portals lead in (`world.everdark`,
-    /// `world.drowned`, `world.skylands`; [`crate::travel`]).
+    /// `world.drowned`, `world.skylands`, `world.igneous`; [`crate::travel`]).
     pub(crate) adventure2: Vec<libretrv_world::worlds::WorldKey>,
     /// How long an adventure world, the Sky Realm or the lobby may stay empty before it stops
     /// (`world.idle_stop`; [`crate::travel::end_idle_worlds`]).

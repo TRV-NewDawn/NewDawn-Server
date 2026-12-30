@@ -130,6 +130,9 @@ pub enum Switch {
     /// The feature `tiny_quests`: the machines finished dungeons leave.
     #[serde(rename = "features.tiny_quests")]
     TinyQuests,
+    /// `world.igneous`: the Igneous Islands, their spawn pad and their outposts.
+    #[serde(rename = "world.igneous")]
+    Igneous,
 }
 
 impl Switch {
@@ -141,6 +144,7 @@ impl Switch {
         Self::Drowned,
         Self::Skylands,
         Self::TinyQuests,
+        Self::Igneous,
     ];
 
     /// Its config key.
@@ -153,6 +157,7 @@ impl Switch {
             Self::Drowned => "world.drowned",
             Self::Skylands => "world.skylands",
             Self::TinyQuests => "features.tiny_quests",
+            Self::Igneous => "world.igneous",
         }
     }
 }

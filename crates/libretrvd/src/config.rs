@@ -700,6 +700,11 @@ pub struct WorldConfig {
     /// refused. Its Larges come from `dungeons`, its lairs and start pads from `dungeon_archive`.
     #[serde(default = "default_on")]
     pub skylands: bool,
+    /// Whether the atlas's Igneous Islands items (levels 10 to 15) and its placed portals lead into
+    /// the Igneous Islands (data/adventure2/igneous.yaml): off, the default, their joins are refused.
+    /// Its Larges come from `dungeons`, its lairs and pads from `dungeon_archive`.
+    #[serde(default)]
+    pub igneous: bool,
     /// What a hit that takes a player to 0 does ([`libretrv_world::combat`]): `experimental`, the
     /// default, kills it and its client respawns it at the world's spawn; `off` knocks it out.
     #[serde(default)]
@@ -2509,6 +2514,7 @@ world:
             config.world.everdark && config.world.drowned && config.world.skylands,
             "the gem worlds served"
         );
+        assert!(!config.world.igneous, "the Igneous Islands only on request");
     }
 
     #[test]

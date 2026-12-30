@@ -410,7 +410,7 @@ pub(crate) struct AdventureGrounds {
     /// (`geode::travel`).
     pub(crate) geode_caves: bool,
     /// The adventure2 worlds that placed portals lead into (`world.everdark`, `world.drowned`,
-    /// `world.skylands`; [`crate::travel::portal_destination`]).
+    /// `world.skylands`, `world.igneous`; [`crate::travel::portal_destination`]).
     pub(crate) adventure2: Vec<libretrv_world::worlds::WorldKey>,
     /// The event calendar. The events live when a world is made apply in its zones
     /// ([`AdventureGround::with_events`]) and in the draw of its dungeons.

@@ -37,6 +37,7 @@ pub(crate) fn on(switch: Switch, config: &Config) -> bool {
         Switch::TinyQuests => config
             .features
             .contains(&libretrv_admin::Feature::TinyQuests),
+        Switch::Igneous => config.world.igneous,
     }
 }
 
