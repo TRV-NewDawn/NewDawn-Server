@@ -3,19 +3,20 @@
 # biome/gen/.
 
 # Where points stand.
-points: {gap: 6, arrival_clear: 32, clear: 8, tries: 12, darts: 96}
+points: {gap: 6, arrival_clear: 32, clear: 8, tries: 6, darts: 96}
 
-# One row a spawn layer. A density is its spawn points a column of open ground (kind-80 records of the map columns in 212
-# recorded worlds) times 0.93, the share of them that bore a mob in worlds nobody had played in before.
+# One row a spawn layer. A density is the mobs born a column of open ground. A mix is that of the spawn points (kind-80
+# records of the map columns in 212 recorded worlds) that its row counts. One point in four bore a mob when a player came
+# near (14,105 points in 27 worlds), so the points alone say nothing of the density.
 layers:
   spawns_peacefulhills:            # 53 points on 1,471 columns
-    density: 0.034
+    density: 0.026
     mobs: {fae: 53}
   highlands_firefly_spawns:        # 5,541 points on 11,806 columns
-    density: 0.436
+    density: 0.105
     mobs: {firefly: 2696, bee: 1893, fae: 952}
   highlands_shroomspider_spawns:   # 440 points on 895 columns
-    density: 0.457
+    density: 0.114
     mobs: {spider: 216, mushroom: 151, fae: 73}
     # The Cursed Skylands' grounds (the points model below). Officially the kind-80 points, the
     # alternates too, stand 531 on 450,840 land columns of zones 6-7, 6.0 or more apart. About half
@@ -27,7 +28,7 @@ layers:
       islands_highlands_islandlakes_01: {same_as: islands_highlands_01}
       islands_highlands_bigisland_01: {same_as: islands_highlands_01}
   highlands_skeleton_spawns:       # 458 points on 989 columns
-    density: 0.431
+    density: 0.112
     mobs: {skeleton: 261, skeleton_knight: 98, wraith_boneblade: 63, fae: 36}
     # The Skylands' (as highlands_shroomspider_spawns): 633 on 537,897 land columns of zones 8-10,
     # 6.0 or more apart. Some two in five birth when a player comes near.
@@ -37,34 +38,34 @@ layers:
       islands_undead_small_01: {same_as: islands_undead_01}
       islands_undead_bigisland_01: {same_as: islands_undead_01}
   highlands_viking_spawns:         # 209 points on 537 columns
-    density: 0.362
+    density: 0.086
     mobs: {viking_skeleton: 118, skeleton_viking_king: 49, wraith_boneblade: 26, fae: 16}
   spires01_spawns:                 # 1,603 points on 1,376 columns; the dragoni and the giant terracotta are world bosses by their prefab
-    density: 1.083
+    density: 0.24
     mobs: {terracotta: 683, jade_beetle: 308, triceratops_ramwhite: 222, foxspirit_smoky: 168, soulthief_jade: 108, fae: 66,
            tail_dragoni_green: 23, giant_terracotta: 17, tail_dragoni_purple: 8}
   spires02_spawns:                 # 30,723 points on 35,061 columns
-    density: 0.815
+    density: 0.144
     mobs: {terracotta: 15002, jade_beetle: 6046, triceratops_ramwhite: 4024, foxspirit_smoky: 2363, fae: 2114,
            tail_dragoni_blue: 446, giant_terracotta: 404, tail_dragoni_red: 324}
   tundra_undead_spawns:            # 435 points on 968 columns
-    density: 0.418
+    density: 0.081
     mobs: {wraith_strangler: 118, wight: 105, wraith_rimetalon: 100, wight_caster: 55, wight_king: 39, fae: 18}
   tundra_frostfae_spawns:          # 160 points on 317 columns
-    density: 0.469
+    density: 0.058
     mobs: {frostfae: 45, fae_frostfae_fcaster: 38, fae_frostfae_fwarrior: 31, pitchplant_tenterror: 22,
            fae_frostfae_mcaster: 17, fae: 7}
   tundra_yeti_spawns:              # 595 points on 1,358 columns
-    density: 0.407
+    density: 0.094
     mobs: {yeti: 151, caterpillar_polarworm_large: 151, icebeetle: 110, pitchplant_tenterror: 80, tundra_bee: 58, fae: 45}
   frontier_waspider_spawns:        # 17 points on 62 columns (a small sample); the mix of 64 births
-    density: 0.255
+    density: 0.09
     mobs: {bee_waspider: 50, cactusman: 16, miner_drudge: 12, iguana_gila: 12, fae: 3}
   frontier_boneyard_spawns:        # 8,907 points on 19,388 columns
-    density: 0.427
+    density: 0.108
     mobs: {miner_drudge: 5336, bat_shearwing: 1243, crab_desert: 955, fae: 775, wraith_boneblade: 598}
   isletreasure_underwaterspawns:   # 5,721 points on 15,404 columns, on the sea floor
-    density: 0.345
+    density: 0.082
     place: sea_floor
     mobs: {pirate_undead_melee: 2082, crab_blue: 1891, crab_coralshell: 1748}
     # The Drowned World's isles (the points model below; the Lost Isles keep the density): 0.23 per
@@ -78,63 +79,63 @@ layers:
   # isletreasure_oceanspawns_lesser: no row. Its mobs are probably the sharks (y 46 to 69), but
   # their density and birth are unknown.
   fae_spawns:                      # 4,321 points on 10,867 columns
-    density: 0.37
+    density: 0.134
     mobs: {fae_spider: 1327, caterpillar_large: 1191, pitcher_plant: 860, bat_faewing: 533, fae: 410}
   candy_spawns:                    # 3,504 points on 2,041 columns
-    density: 1.597
+    density: 0.27
     mobs: {candy_lollipop_red: 641, caterpillar_candy_large: 578, candy_muffin_man: 551, punchbot_candy_cake: 458,
            candy_icecream_man: 409, pitchplant_candy: 297, candy_lollipop_blue: 255, fae: 168, crab_candy_muffinmaker: 147}
   neoncity_biped_spawns:           # 3,491 points on 5,328 columns
-    density: 0.609
+    density: 0.145
     mobs: {robot: 787, spider_robot: 729, bee_cyberdrone: 589, robot_cannon_biped: 477, bee_taseroid: 345, fae: 314,
            robot_cannon_flying: 250}
   neoncity_luminopolis_spawns:     # 467 points on 865 columns
-    density: 0.502
+    density: 0.204
     mobs: {crab_amplauncher: 81, amperiumbot: 72, bee_amperiumdrone: 71, golem_ampcannon: 70, punchbot_amperium: 66,
            robot_cannon_biped_amperium: 40, robowraith_amperium: 32, spider_amperium: 22, fae: 13}
   dinosaur_swamp_spawns:           # 2,869 points on 2,233 columns; the t-rex a world boss by its prefab
-    density: 1.195
+    density: 0.276
     mobs: {iguana_sarcosuchus: 409, dimetrodon_basic: 407, triceratops_basic: 399, archeoceratops_basic: 354,
            trog_frog: 337, dragonfly_jade: 329, trog_dino: 286, fae: 278, trex_basic: 70}
   # The forest's two layers, on the ground (y about 66) and on the canopy's top (y 98 to 110).
   dinosaur_forest_spawns_lower:    # 280 points on 161 columns, the shadow fae halved
-    density: 1.617
+    density: 0.204
     band: [0, 90]
     mobs: {trog: 65, diatryma_basic: 56, triceratops_basic: 47, scissorhand_basic: 40, archeoceratops_basic: 34, fae: 30,
            trex_basic: 8}
   dinosaur_forest_spawns_upper:    # 472 points on 161 columns, the shadow fae halved
-    density: 2.726
+    density: 0.286
     band: [90, 256]
     mobs: {quetzalcoatlus_basic: 235, beetle_sabretooth: 117, trog_bird: 91, fae: 29}
   dragon_spawns:                   # 5,642 points on 14,615 columns
-    density: 0.359
+    density: 0.093
     mobs: {lava_skeleton: 1423, crab_lava: 1274, bat_dragonwhelp: 1113, firebug: 754, fae: 592, bee_stingdrake: 486}
-  dragon_turkeytopia_spawns:       # 153 births (the event's layer, data/adventure_worlds.yaml `events`), at the rate of dragon_spawns, which it stands in for
-    density: 0.359
+  dragon_turkeytopia_spawns:       # 153 births on 1,583 columns (the event's layer, data/adventure_worlds.yaml `events`)
+    density: 0.097
     mobs: {crab_lava: 69, bat_dragonwhelp: 61, turkey_shadow: 50, fae: 20, firebug: 19}
-  # The creatures of the depths, at Uber 12 alone (Long Shade) beside each land's own: 0.32 points a column in every
-  # land seen, 0.60 in the candy lands. Air, fire or water by the land. The undead lands' and the giantlands' have no
-  # row: no capture shows them at that level.
+  # The creatures of the depths, at Uber 12 alone (Long Shade) beside each land's own. 0.32 points a column in every land
+  # seen, 0.60 in the candy lands; the densities are estimates, from a simulation of how many of them bear. Air, fire or
+  # water by the land. The undead lands' and the giantlands' have no row: no capture shows them at that level.
   spawns_uber12_spires_levelbanded:
-    density: 0.298
+    density: 0.07
     mobs: {fish_wanderer_air: 4151, biped_tail_depths_air: 3842, clam_depths_air: 3142, iguana_depths_air: 2331, observer_depths_air: 1437}
   spawns_uber12_fae_levelbanded: {same_as: spawns_uber12_spires_levelbanded}
   spawns_uber12_dino_levelbanded: {same_as: spawns_uber12_spires_levelbanded}
   spawns_uber12_highlands_levelbanded:
-    density: 0.298
+    density: 0.07
     mobs: {fish_wanderer_fire: 3221, pentapod_depths_fire: 2963, soulthief_depths_fire: 2591, dragonfly_depths_fire: 1973, biped_tail_depths_fire: 1445,
            blastflower_depths_fire: 931}
   spawns_uber12_frontier_levelbanded: {same_as: spawns_uber12_highlands_levelbanded}
   spawns_uber12_tundra_levelbanded: {same_as: spawns_uber12_highlands_levelbanded}
   spawns_uber12_dragon_levelbanded:
-    density: 0.298
+    density: 0.07
     mobs: {fish_wanderer_water: 4133, biped_tail_depths_water: 3630, crab_depths_water: 2913, fae_depths_water: 2141, floateye_depths_water: 1407}
   spawns_uber12_neon_levelbanded: {same_as: spawns_uber12_dragon_levelbanded}
   spawns_uber12_candy_levelbanded:
-    density: 0.558
+    density: 0.09
     mobs: {fish_wanderer_water: 4133, biped_tail_depths_water: 3630, crab_depths_water: 2913, fae_depths_water: 2141, floateye_depths_water: 1407}
   spawns_uber12_isletreasure_levelbanded:
-    density: 0.316
+    density: 0.1
     place: sea_floor
     mobs: {fish_wanderer_water: 4133, biped_tail_depths_water: 3630, crab_depths_water: 2913, fae_depths_water: 2141, floateye_depths_water: 1407}
   # The Geode surface's, from 73 recorded visits of levels 11 to 15. A third of the points of the Cerise
@@ -163,18 +164,18 @@ layers:
            blastflower_depths_fire: 316, fae: 194}
   # Snowfest's, beside each land's own: 4,741 points on 13,402 columns; the mix of 795 recorded visits' points.
   event_december_2024_snowvader_spawns:
-    density: 0.33
+    density: 0.05
     mobs: {snowvader_boot: 395, snowvader_biped: 277, snowvader_stiltstitcher: 123}
   # The giantlands' layers, the ashen mobs on the lower level (y under 100), the radiant ones on the upper, the shadow
   # fae halved. lower01 and lower02 cannot be told apart in the captures: each takes half.
   giantlands_spawns_lower01:       # half the lower level's 8,764 points on 2,055 columns
-    density: 2.064
+    density: 0.112
     band: [0, 100]
     mobs: {blastflower_ashen: 927, beetle_ashen: 839, crab_ashen: 823, clam_ashen: 682, caterpillar_ashen_large: 531,
            golem_ashen_basic: 253, golem_ashen_caster: 243, hellbug_ashen: 82, fae: 181}
   giantlands_spawns_lower02: {same_as: giantlands_spawns_lower01}
   giantlands_spawns_upper:         # 6,624 points on 2,055 columns
-    density: 2.998
+    density: 0.196
     band: [100, 256]
     mobs: {golem_radiant: 1194, pentapod_radiant: 1077, boot_radiant: 1056, lobber_radiant_airmine: 1013,
            tripod_radiant: 923, robot_cannon_biped_radiant: 894, fae: 363, giant_radiant_admiral: 104}

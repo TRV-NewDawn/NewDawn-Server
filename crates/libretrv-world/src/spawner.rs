@@ -2195,8 +2195,8 @@ mod tests {
         };
         assert_eq!(count(14).0, 0);
         let (depths, own) = count(15);
-        assert!((500..700).contains(&depths), "{depths}");
-        assert!(own > 2 * depths, "{own}");
+        assert!((100..200).contains(&depths), "{depths}");
+        assert!(own > depths, "{own}");
     }
 
     /// The old model's placements, hashed, match what they were when its layers were last measured.
@@ -2221,7 +2221,7 @@ mod tests {
                 }
             }
         }
-        assert_eq!(hash, 0xa0f7_74b3_cf0c_3849);
+        assert_eq!(hash, 0xf8aa_78c3_0b85_035d);
     }
 
     /// A synthetic Drowned World, every block column's top cell at y 100 on land and 60 under the
