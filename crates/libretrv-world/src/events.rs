@@ -417,28 +417,21 @@ pub enum WorldEvent {
         /// For a Pinnacle: its floor's text and region size (`quest` in shadow_tower.yaml).
         titan: Option<crate::tower::FloorQuest>,
     },
-    /// A five-star dungeon's MasterQuestInfo entry in `worldquestservice` (0xC6 f5): drives the
-    /// client's 5-star castle HUD (countdown timer, wave number, and active/completed skulls).
+    /// A five-star run's own quest is there for the recipient, who holds its console's column, as it
+    /// stands ([`crate::five_star`]).
+    MasterQuestShown(Box<crate::five_star::MasterQuest>),
+    /// The quest itself changed, for those who hold it: a wave began or was won, or the run is over.
+    MasterQuestTurned(Box<crate::five_star::MasterQuest>),
+    /// A five-star run is in the world quest service, wherever the recipient is: found, or there
+    /// before it came. The client's clock, wave and quests in the corner go by it.
+    MasterQuestListed(Box<crate::five_star::MasterQuest>),
+    /// How a run the service lists changed, and the run after it.
     MasterQuestChanged {
-        /// Master quest key in 0xC6 f5.
-        master: EntityId,
-        /// Ship bounding box `[low, high]`.
-        bounds: ([i32; 3], [i32; 3]),
-        /// Center position of the ship.
-        center: [f32; 3],
-        /// All sub-quests in the current round `(quest_id, shape)` (`4` = room, `5` = boss).
-        quests: Vec<(EntityId, i64)>,
-        /// Completed sub-quest IDs in the current round (shown with a red X).
-        done: Vec<EntityId>,
-        /// Current wave number (1..=100).
-        wave: u32,
-        /// Instant when the 5-star timer started.
-        started: Instant,
-        /// Total timer duration in seconds (e.g. 300.0).
-        duration_s: f64,
-        /// True when removing the entry at the end of the run.
-        remove: bool,
+        master: Box<crate::five_star::MasterQuest>,
+        change: crate::five_star::MasterChange,
     },
+    /// A five-star run's quest rests or is asked, or its creature came, for those who hold it.
+    KillQuestTurned(Box<crate::kill_quests::KillQuest>),
     /// A totem's quest changed ([`crate::skulls`]): a wave of it began, mobs of it died, a wipe
     /// armed it again, or it ended.
     QuestChanged {

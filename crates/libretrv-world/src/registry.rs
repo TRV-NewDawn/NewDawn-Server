@@ -1043,15 +1043,16 @@ pub enum Act {
         /// The floor's depth.
         depth: u32,
     },
-    /// It completed a five-star (rank 5) dungeon, within its time limit or not. Nothing notes it
-    /// before trvd serves the five-star dungeons.
+    /// It stood in a five-star (rank 5) dungeon as its run was over, with a wave of it won
+    /// ([`crate::five_star`]).
     FiveStarCleared {
-        /// Whether it beat the time limit (`$Metrics_DungeonsRank5Bonus`, "Rank 5 Dungeons
-        /// Completed in Time Limit").
+        /// Whether the run was won within its time (`$Metrics_DungeonsRank5Bonus`, "Rank 5 Dungeons
+        /// Completed in Time Limit"), which a run without a last wave never is.
         in_time: bool,
+        /// The boss's waves it stood in the dungeon at the end of.
+        bosses: Vec<u32>,
     },
-    /// It completed a wave of a five-star dungeon's waves. Nothing notes it before trvd serves
-    /// them.
+    /// It stood in a five-star dungeon as a wave of it was won.
     FiveStarWave {
         /// The wave, from 1.
         wave: u32,
@@ -4944,7 +4945,6 @@ impl Registry {
             return Vec::new();
         };
         let due = instance.take_wave_loot();
-        self.acts.extend(instance.take_five_star_acts());
         let roll_at = |loot: &crate::skulls::WaveLoot| {
             RollAt::new(loot.difficulty as usize, zone_at(instance, loot.at))
         };
@@ -5666,6 +5666,7 @@ impl Registry {
             events.extend(crate::geode::gather::due(self, world, now));
             events.extend(self.lay_chosen(world));
             if let Some(instance) = self.instances.get_mut(&world) {
+                self.acts.append(&mut instance.runs.five_star_acts);
                 // The cave's first: the delve's lets the noted deaths go.
                 events.extend(crate::geode::hooks::tick(instance, now));
                 events.extend(crate::delves::hooks::tick(instance, now));

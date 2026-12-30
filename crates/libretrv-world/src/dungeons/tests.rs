@@ -524,60 +524,36 @@ fn five_star_kit_never_drawn() {
     }
 }
 
+/// The Uplands' two five-star kits, whose runs data/five_star.yaml knows, are drawn for their land's
+/// five-star sites alone: in no draw of a large dungeon.
 #[test]
-fn fivestar_spacecraft_is_drawn() {
-    let mut source = MemoryPieces::new();
-    let boss = joint(4, 0, [1, 1, 0]);
-    let master = joint(MASTER_QUEST, 0, [2, 1, 0]);
-    let shape = piece(
+fn uplands_five_stars_drawn_apart() {
+    let names = [
         "fivestar_spacecraft",
-        joint(0, 0, [0, 0, 0]),
-        2,
-        vec![],
-        vec![boss, master],
-        &mut source,
-    );
-    let ship = Kit {
-        name: "fivestar_spacecraft".into(),
-        folder: "giantlands/fivestar_spacecraft".into(),
-        ..kit(KitKind::Dungeon, vec![(shape, 1, 1.0)])
-    };
-    let kits = Kits::new(vec![ship], Arc::new(source), &[]);
-    let (kit, draw) = kits.draws().next().unwrap();
-    assert_eq!(draw.out, None);
-    assert_eq!(draw.biomes, vec![Biome::Giantlands]);
-    assert_eq!(draw.class, KitClass::Large);
-    let layout = assemble(kit, 7).expect("a layout");
-    let placed = PlacedDungeon::new(Arc::clone(kit), layout, [0, 70, 0]);
-    assert!(placed.five_star());
-}
-
-#[test]
-fn fivestar_miningdrones_is_drawn() {
+        "fivestar_miningdrones/dungeon_miningdrones",
+    ];
     let mut source = MemoryPieces::new();
-    let boss = joint(4, 0, [1, 1, 0]);
-    let master = joint(MASTER_QUEST, 0, [2, 1, 0]);
-    let shape = piece(
-        "fivestar_miningdrones",
-        joint(0, 0, [0, 0, 0]),
-        2,
-        vec![],
-        vec![boss, master],
-        &mut source,
-    );
-    let tower = Kit {
-        name: "fivestar_miningdrones/dungeon_miningdrones".into(),
-        folder: "giantlands/fivestar_miningdrones".into(),
-        ..kit(KitKind::Dungeon, vec![(shape, 1, 1.0)])
+    let kits = names.map(|name| {
+        let (boss, master) = (joint(4, 0, [1, 1, 0]), joint(MASTER_QUEST, 0, [2, 1, 0]));
+        let tags = vec![boss, master];
+        let shape = piece(name, joint(0, 0, [0, 0, 0]), 2, vec![], tags, &mut source);
+        Kit {
+            name: name.into(),
+            folder: format!("giantlands/{}", name.split('/').next().unwrap()),
+            ..kit(KitKind::Dungeon, vec![(shape, 1, 1.0)])
+        }
+    });
+    let kits = Kits::new(kits.into(), Arc::new(source), &[]);
+    let drawn = |class| {
+        let kits = kits.in_draw(Biome::Giantlands, class);
+        kits.map(|kit| kit.name.as_str()).collect::<Vec<_>>()
     };
-    let kits = Kits::new(vec![tower], Arc::new(source), &[]);
-    let (kit, draw) = kits.draws().next().unwrap();
-    assert_eq!(draw.out, None);
-    assert_eq!(draw.biomes, vec![Biome::Giantlands]);
-    assert_eq!(draw.class, KitClass::Large);
+    assert_eq!(drawn(KitClass::FiveStar), [names[1], names[0]]);
+    assert!(drawn(KitClass::Large).is_empty());
+    let (kit, _) = kits.draws().next().unwrap();
     let layout = assemble(kit, 7).expect("a layout");
     let placed = PlacedDungeon::new(Arc::clone(kit), layout, [0, 70, 0]);
-    assert!(placed.five_star());
+    assert_eq!(placed.master_spot().map(|(at, _)| at), Some([2, 71, 0]));
 }
 
 /// A world.dungeons kit stands in its official land by its exact name (data/kits.yaml

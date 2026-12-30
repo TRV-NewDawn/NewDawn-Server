@@ -3017,6 +3017,7 @@ fn colosseum_quest_is_invasion() {
         portals: Vec::new(),
         traps: Vec::new(),
         ended: false,
+        five_star: None,
     };
     let blob_of = |spawn: &RawMessage| spawn.field(1).unwrap().value.as_bytes().unwrap().to_vec();
     let blob = blob_of(&kill_spawn(
@@ -3156,6 +3157,7 @@ fn swarm_quest_ends_at_kills() {
         portals: Vec::new(),
         traps: Vec::new(),
         ended: false,
+        five_star: None,
     };
     let blob_of = |quest: &KillQuest| {
         let spawn = kill_spawn(quest, "gameplay/zq_chest", "quest_assault_trigger");

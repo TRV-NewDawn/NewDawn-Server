@@ -104,6 +104,7 @@ pub mod explored;
 pub mod far;
 pub mod finder;
 pub mod fishing;
+pub mod five_star;
 pub mod flask;
 pub mod flow;
 pub mod forge;

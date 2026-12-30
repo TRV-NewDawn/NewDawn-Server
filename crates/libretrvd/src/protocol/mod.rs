@@ -22,6 +22,7 @@ pub mod delves;
 mod entities;
 mod events;
 mod far;
+mod five_star;
 pub mod garden;
 mod invasions;
 mod inventory;
@@ -172,6 +173,10 @@ pub(crate) use events::{correct, glide_off, jump_landed, start_client_special};
 pub(crate) use events::{favorites_update, swap_favorite_failed};
 pub(crate) use events::{fishing_area_tag, fishing_nibble};
 pub use far::{FAR_LAND, FAR_REQUEST, far_land, far_request};
+pub(crate) use five_star::{
+    MASTER_SHAPE, master_changed, master_listed, master_spawn, master_turned, part_shape,
+    quest_turned,
+};
 pub(crate) use invasions::{
     HUB_INVASION, INVASION_COMPONENT, SHADOW_INVASION, STANDARD_INVASION, explosion_spawn,
     invasion_body, will_spawn_invader,
@@ -224,9 +229,9 @@ pub(crate) use progression::{
     refresh_progression,
 };
 pub use quests::{
-    ASSAULT_SHAPE, Assaulted, HEART_QUEST_SHAPE, QUEST_COMPLETE_LINE, WORLD_QUESTS, heart_change,
-    heart_spawn, invasion_change, kill_end, kill_shape, kill_spawn, master_quest_spawn,
-    prism_lifetime, quest_change, quest_spawn, world_master_quest, world_quests_done,
+    ASSAULT_SHAPE, Assaulted, HEART_QUEST_SHAPE, QUEST_COMPLETE_LINE, QuestDone, WORLD_QUESTS,
+    heart_change, heart_spawn, invasion_change, kill_end, kill_shape, kill_spawn, prism_lifetime,
+    quest_change, quest_spawn, world_quests_done,
 };
 pub(crate) use rampages::{RAMPAGE_SERVICE, rampage_entity, will_spawn_rampage};
 pub(crate) use social::{

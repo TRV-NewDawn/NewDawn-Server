@@ -12,6 +12,7 @@ use crate::delves::devices::DeviceKind;
 use crate::dungeon_reach::DungeonReach;
 use crate::dungeons::{DungeonCells, KitClass, PlacedDungeon, Spot};
 use crate::events::EntityId;
+use crate::five_star::Part;
 use crate::geom::BlockPos;
 use crate::worlds::Biome;
 
@@ -42,14 +43,8 @@ pub enum Prop {
     QuestChest,
     /// A Shadow Tower room's Cursed Skulls ([`crate::skulls`]).
     Skulls,
-    /// A Sundered Uplands five-star room's Cursed Skulls (`quest_trigger_giantlands`).
-    GiantlandsSkulls,
-    /// A Sundered Uplands five-star ship's Master Console (`quest_spawn_trigger_fivestar_gl`).
-    MasterConsole,
-    /// A Sundered Uplands five-star sub-room's small chest (`gameplay/chest_quest_gl_5star_sub`).
-    FiveStarSubChest,
-    /// A Sundered Uplands five-star Boss Room's keyed Sunder-Ark Cache (`gameplay/chest_quest_giantlands_5star`).
-    FiveStarVault,
+    /// A five-star dungeon's, of its land (data/five_star.yaml; [`crate::five_star`]).
+    FiveStar(Biome, crate::five_star::Part),
     /// A Sky Realm lair's Dark Heart, its prism quest's trigger ([`crate::dark_hearts`]).
     DarkHeart,
     /// A Radiant prism placed by its Dark Heart, which any hit breaks ([`crate::dark_hearts`]).
@@ -75,7 +70,7 @@ impl Prop {
                 | Self::OwnChest(..)
                 | Self::ShadowChest
                 | Self::QuestChest
-                | Self::FiveStarSubChest
+                | Self::FiveStar(_, Part::Chest)
         )
     }
 
@@ -109,28 +104,26 @@ impl Prop {
         self.is_chest()
             || matches!(
                 self,
-                Self::Vault | Self::InvasionVault | Self::FiveStarVault
+                Self::Vault | Self::InvasionVault | Self::FiveStar(_, Part::Vault)
             )
             || matches!(self, Self::Delve(kind) if kind.is_reward())
     }
 
     /// Whether a client drops it with its map column, so that it is shown again with the column:
-    /// a portal, a reward, or a five-star console/skull ([`crate::Instance`]'s columns).
+    /// a portal, a reward or a five-star dungeon's ([`crate::Instance`]'s columns).
     #[must_use]
     pub const fn goes_with_column(self) -> bool {
-        self.is_portal()
-            || self.is_reward()
-            || matches!(self, Self::GiantlandsSkulls | Self::MasterConsole)
+        self.is_portal() || self.is_reward() || matches!(self, Self::FiveStar(..))
     }
 
-    /// Whether the Loot key or a hit starts its quest: a Cursed Skulls totem or a Dark Heart.
+    /// Whether the Loot key or a hit starts its quest: a Cursed Skulls totem, a Dark Heart or a
+    /// five-star dungeon's console or skull.
     #[must_use]
     pub const fn triggers(self) -> bool {
         matches!(
             self,
             Self::Skulls
-                | Self::GiantlandsSkulls
-                | Self::MasterConsole
+                | Self::FiveStar(_, Part::Console | Part::Skull)
                 | Self::DarkHeart
                 | Self::Delve(DeviceKind::Trigger2)
         )
@@ -154,15 +147,17 @@ impl Prop {
             Self::Chest(..) => Some(ChestRole::Lair),
             Self::OwnChest(biome, class, _) => Self::Chest(biome, class).chest_role(),
             Self::ShadowChest => Some(ChestRole::ShadowChest),
-            Self::QuestChest | Self::FiveStarSubChest => Some(ChestRole::QuestChest),
-            Self::Vault | Self::InvasionVault | Self::FiveStarVault => Some(ChestRole::Vault),
+            Self::QuestChest => Some(ChestRole::QuestChest),
+            Self::FiveStar(_, Part::Chest) => Some(ChestRole::Room),
+            Self::Vault | Self::InvasionVault | Self::FiveStar(_, Part::Vault) => {
+                Some(ChestRole::Vault)
+            }
             Self::Completion
             | Self::Offer
             | Self::Outside
             | Self::Teleporter
             | Self::Skulls
-            | Self::GiantlandsSkulls
-            | Self::MasterConsole
+            | Self::FiveStar(_, Part::Console | Part::Skull)
             | Self::DarkHeart
             | Self::Prism
             | Self::Delve(_) => None,
@@ -798,8 +793,6 @@ pub(crate) struct Run {
     pub(crate) shots: BTreeMap<BlockPos, Instant>,
     /// Since when no player has been near it.
     pub(crate) quiet_since: Option<Instant>,
-    /// Multi-room five-star ship encounter state ([`crate::skulls::FiveStarRun`]).
-    pub(crate) five_star: Option<crate::skulls::FiveStarRun>,
 }
 
 /// A part of a dungeon whose gates are up ([`crate::traps::gated`]): their cells, and the quest
@@ -893,7 +886,10 @@ pub(crate) struct Runs {
     pub(crate) machines: BTreeMap<EntityId, crate::tiny_quests::TinyMachine>,
     /// The waves' loot due ([`crate::skulls`]).
     pub(crate) wave_loot: Vec<crate::skulls::WaveLoot>,
-    /// Five-star dungeon wave and completion acts due for the registry ([`crate::skulls`]).
+    /// The five-star dungeons' runs, by the cell of their root's plug, from their first waking until
+    /// the world goes ([`crate::five_star`]).
+    pub(crate) five_stars: BTreeMap<[i32; 3], crate::five_star::FiveStarRun>,
+    /// What their waves and ends give their players to note, due for the registry.
     pub(crate) five_star_acts: Vec<(crate::events::SessionId, crate::Act)>,
     /// When a run's first totem first started, which starts the run's clock
     /// ([`crate::WorldEvent::FloorCleared`], [`crate::skulls`]).

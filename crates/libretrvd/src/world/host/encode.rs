@@ -16,6 +16,7 @@ use libretrv_world::ability_entities::{AbilityEntityView, BirthEffect, MinionVie
 use libretrv_world::allies::AllyView;
 use libretrv_world::battle_block::Blocked;
 use libretrv_world::delves::types::SpawnForm;
+use libretrv_world::five_star::FiveStarData;
 use libretrv_world::mobs::sheet::MobModifier;
 use libretrv_world::progress::Track;
 use libretrv_world::stats::Source;
@@ -990,7 +991,12 @@ impl WorldHost {
                 one(spawn, world)
             }
             WorldEvent::KillQuestShown(quest) => {
-                let trigger = data.prop_prefab(libretrv_world::dungeon_runs::Prop::Skulls);
+                use libretrv_world::dungeon_runs::Prop;
+                use libretrv_world::five_star::Part;
+                let skulls = quest
+                    .five_star
+                    .map_or(Prop::Skulls, |part| Prop::FiveStar(part.land, Part::Skull));
+                let trigger = data.prop_prefab(skulls);
                 let own = quest.chest_prefab.as_deref();
                 let chest = own.unwrap_or_else(|| data.prop_prefab(quest.chest));
                 one(protocol::kill_spawn(quest, chest, trigger), world)
@@ -1000,6 +1006,31 @@ impl WorldHost {
                 frame.extend(self.quest_done_insert(to, quest.quest.0));
                 vec![(frame, world)]
             }
+            WorldEvent::KillQuestTurned(quest) => one(protocol::quest_turned(quest), world),
+            WorldEvent::MasterQuestShown(master) => {
+                let Some(row) = FiveStarData::builtin().land(master.land) else {
+                    return Vec::new();
+                };
+                let clock = self.five_star_clock(to, master);
+                one(protocol::master_spawn(master, row, clock), world)
+            }
+            WorldEvent::MasterQuestTurned(master) => {
+                let clock = self.five_star_clock(to, master);
+                one(protocol::master_turned(master, clock), world)
+            }
+            WorldEvent::MasterQuestListed(master) => {
+                let row = FiveStarData::builtin().land(master.land);
+                let service = self.service_holding(protocol::WORLD_QUESTS);
+                let listed = row.zip(service).map(|(row, service)| {
+                    let clock = self.five_star_clock(to, master);
+                    protocol::master_listed(service, master, row.wave_s as f64, clock)
+                });
+                listed.map(|listed| one(listed, world)).unwrap_or_default()
+            }
+            WorldEvent::MasterQuestChanged { master, change } => self
+                .five_star_changed(to, master, *change)
+                .map(|changed| one(changed, world))
+                .unwrap_or_default(),
             WorldEvent::HeartShown(quest) => {
                 let trigger = data.prop_prefab(libretrv_world::dungeon_runs::Prop::DarkHeart);
                 let prism = data.prop_prefab(libretrv_world::dungeon_runs::Prop::Prism);
@@ -1054,51 +1085,6 @@ impl WorldHost {
                     titan: titan.as_ref(),
                 };
                 one(protocol::quest_spawn(quest.0, trigger, *at, &shown), world)
-            }
-            WorldEvent::MasterQuestChanged {
-                master,
-                bounds,
-                center,
-                quests,
-                done,
-                wave,
-                started,
-                duration_s,
-                remove,
-            } => {
-                let Some(service) = self.entry.service_holding(protocol::WORLD_QUESTS) else {
-                    warn!("MasterQuestChanged dropped: no service holds WORLD_QUESTS (0xC6)");
-                    return Vec::new();
-                };
-                let start_s = self.world_time_at(to, *started);
-                let end_s = start_s + *duration_s;
-                let quest_list: Vec<(u64, i64)> = quests.iter().map(|&(id, s)| (id.0, s)).collect();
-                let done_list: Vec<u64> = done.iter().map(|id| id.0).collect();
-                let update = protocol::world_master_quest(
-                    service,
-                    master.0,
-                    *bounds,
-                    *center,
-                    &quest_list,
-                    &done_list,
-                    *wave,
-                    start_s,
-                    end_s,
-                    *remove,
-                );
-                if *remove {
-                    let despawn = protocol::object_despawn(master.0, *center);
-                    vec![(vec![update, despawn], world)]
-                } else {
-                    let spawn = protocol::master_quest_spawn(
-                        master.0,
-                        *bounds,
-                        *center,
-                        &quest_list,
-                        start_s,
-                    );
-                    vec![(vec![spawn, update], world)]
-                }
             }
             WorldEvent::QuestChanged {
                 quest,

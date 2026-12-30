@@ -16,6 +16,7 @@ use crate::columns::{AIR_CELL, COLUMN_EDGE, FNV_START, column_origin, fnv};
 use crate::data::{self, Data, DungeonRow};
 use crate::dungeon_runs::PortalPlan;
 use crate::dungeons::{DungeonCells, KitClass, Kits, Layout, PlacedDungeon, assemble};
+use crate::five_star::{FiveStarData, FiveStarRow};
 use crate::ground_pool::share_out;
 use crate::worldgen::{mix, smoothstep};
 use crate::worlds::{Biome, Realm, ZoneRole};
@@ -74,7 +75,7 @@ pub const NEAR_MARGIN: i32 = 64;
 /// The version of how a ground places its dungeons and makes room for them: a change bumps it,
 /// since stored edits sit on the ground it makes. A ground with dungeons names it in its profile
 /// ([`AdventureGround::profile`]).
-pub const PLACING_VERSION: u32 = 13;
+pub const PLACING_VERSION: u32 = 14;
 
 /// The hexes the map's dungeon list covers from the world's load: this many rings around the
 /// spawn's hex. The dungeons past them join it as players come near
@@ -87,8 +88,13 @@ pub const MAP_REACH: f32 = 256.0;
 /// The most map columns whose nearby dungeons a ground keeps before it starts anew.
 const MEMO: usize = 4_096;
 
-/// The classes a hex's draw places: its large dungeon's and its lair sites'.
-const DRAWN: [KitClass; 3] = [KitClass::Large, KitClass::Lair, KitClass::Recipe];
+/// The classes a hex's draw places: its large or five-star dungeon's and its lair sites'.
+const DRAWN: [KitClass; 4] = [
+    KitClass::Large,
+    KitClass::FiveStar,
+    KitClass::Lair,
+    KitClass::Recipe,
+];
 
 /// Corners 0, 2 and 4 of a hexagon of size 1 about its centre, pointy along z as the grid's hexes
 /// are ([`Hex::centre`]): `(0, 1)` and `(+/-sqrt(3)/2, -1/2)`.
@@ -272,6 +278,7 @@ impl DungeonPlan {
         if let Some(gem) = self.gem {
             fnv(&mut digest, format!("{gem:?}").as_bytes());
         }
+        fnv(&mut digest, FiveStarData::builtin().placing().as_bytes());
         let t = &self.tuning;
         for blocks in [t.gap, t.air_gap, t.large_gap, t.site_spread] {
             fnv(&mut digest, &blocks.to_le_bytes());
@@ -901,7 +908,26 @@ impl AdventureGround {
         if !ranked || !holds || unit(draw(1)) >= row.large {
             return None;
         }
+        if let Some(five_star) = FiveStarData::builtin().land(biome)
+            && unit(draw(0x5F00)) < five_star.share(self.world.tier)
+        {
+            let kits = plan.drawn(biome, KitClass::FiveStar);
+            let weight = |kit: &Arc<Kit>| five_star.kits.get(&kit.name).copied().unwrap_or(0.0);
+            let weights: Vec<f64> = kits.iter().map(weight).collect();
+            let kit = kits.get(weighted(&weights, unit(draw(2))));
+            let sited = kit.and_then(|kit| self.at_site(hex, std::slice::from_ref(kit), draw));
+            if sited.is_some() {
+                return sited;
+            }
+        }
         self.at_site(hex, plan.drawn(biome, KitClass::Large), draw)
+    }
+
+    /// The five-star row of the land `placed` stands in, when it is one of a five-star kit.
+    fn five_star_land(&self, placed: &PlacedDungeon) -> Option<&'static FiveStarRow> {
+        let [x, _, z] = placed.origin;
+        let zone = (placed.class == KitClass::FiveStar).then(|| self.zone_at(x, z))??;
+        FiveStarData::builtin().land(self.recipe.zones[zone].biome)
     }
 
     /// Returns the lowest corner of the world-aligned square of [`LARGE_SQUARE`] blocks that
@@ -975,21 +1001,11 @@ impl AdventureGround {
     /// `placed`, a large dungeon sited in its square ([`AdventureGround::at_site`]), on its ground.
     /// Its root's plug sits one cell above the median natural ground around its footprints, where
     /// that is dry. Or it sits on the sea where its ring lies under it ([`PlacedDungeon::on_sea`]).
-    /// It stays in the square's bounds ([`AdventureGround::in_square`]).
+    /// A five-star dungeon hangs at its row's height over any ground (seen: 49 of 49), its map record
+    /// in the middle of its box. It stays in the square's bounds ([`AdventureGround::in_square`]).
     fn grounded(&self, placed: PlacedDungeon) -> Option<PlacedDungeon> {
-        let placed = if placed.kit.name == "fivestar_spacecraft" {
-            // Float the 5-star ship high in the sky above Sundered Uplands plateaus/terrain so
-            // ground never clips into the hull.
-            let highest = self
-                .levels_around(&placed)
-                .into_iter()
-                .map(|l| l.upper.unwrap_or(l.base).max(l.base))
-                .max()
-                .unwrap_or(120);
-            let (low, high) = placed.bounds();
-            let height = high[1] - low[1];
-            let low_y = (highest + 40).min(245 - height);
-            placed.floating(low_y - low[1])
+        let placed = if let Some(row) = self.five_star_land(&placed) {
+            placed.at_height(row.plug_y).with_box_record()
         } else if self.on_the_sea(&placed) {
             placed.on_sea(self.sea_level())
         } else {

@@ -1582,9 +1582,9 @@ pub(crate) struct WorldHost {
     columns_at_copy: u64,
     /// The titles of the `TitleService` in the hub entry (`titles`).
     titles: Arc<libretrv_content::tables::TitleBook>,
-    /// The ended quests of each loaded world, by quest entity id: their cell and region shape, as
-    /// 0xC6 f6 lists them (`note_quest_end` in `golden_thread`).
-    quests_done: HashMap<libretrv_store::WorldId, BTreeMap<u64, ([i32; 3], i64)>>,
+    /// The ended quests of each loaded world, by quest entity id, as 0xC6 f6 lists them
+    /// (`note_quest_end` in `golden_thread`).
+    quests_done: HashMap<libretrv_store::WorldId, BTreeMap<u64, protocol::QuestDone>>,
 }
 
 /// A map by the ids trvd gives out, which need no defence against chosen keys.

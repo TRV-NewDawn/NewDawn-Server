@@ -1,33 +1,50 @@
-//! What a five-star dungeon's run pays its players (data/rewards.yaml `five_star`), to the Claims
-//! window. Each completion pays its biome's completion claim, and each boss wave completed its
-//! biome's claim of that wave. The claims are in `prefabs/claim/dungeon`. The Sundered Uplands'
-//! completion claim is "Awarded an unlimited number of times each day". There is a Sundercharge
-//! Crystal claim at each prime wave from 2 to 113.
+//! What a five-star dungeon's run pays its players at its end (data/rewards.yaml `five_star`), to
+//! the Claims window: its biome's completion claim, and the claim of each boss's wave beaten, once
+//! a week. The claims are in `prefabs/claim/dungeon`.
 
 use libretrv_store::Store;
 use libretrv_world::SessionId;
+use libretrv_world::tower::week_end;
+use serde::{Deserialize, Serialize};
 use tracing::debug;
 
 use super::WorldHost;
-use crate::world::content::{Claiming, RewardsData};
+use crate::world::content::{Claiming, FiveStarRow, RewardsData};
 
-/// A five-star run's moment that pays.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(super) enum FiveStarPaid {
-    /// The run was completed.
-    Cleared,
-    /// Its wave of this number (from 1) was completed: a boss wave's pays.
-    Wave(u32),
+/// The key of `profile_meta`'s `extra` that keeps the boss waves paid this week ([`BossesPaid`]).
+const PAID_KEY: &str = "five_star_bosses";
+
+/// The boss waves a player was paid in the week that ends at `week`, Unix milliseconds.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+struct BossesPaid {
+    week: i64,
+    waves: Vec<u32>,
+}
+
+impl BossesPaid {
+    /// The claims that the end of a run of `row` at zone level `level` pays at `now` for the boss's
+    /// waves `bosses`, which are kept as paid.
+    fn due(&mut self, row: &FiveStarRow, (bosses, level): (&[u32], u8), now: i64) -> Vec<String> {
+        if self.week <= now {
+            (self.week, self.waves) = (week_end(now), Vec::new());
+        }
+        let mut keys = vec![row.cleared.clone()];
+        for &wave in bosses {
+            if let Some(claim) = row.claim(wave, level)
+                && !self.waves.contains(&wave)
+            {
+                self.waves.push(wave);
+                keys.push(claim.to_owned());
+            }
+        }
+        keys
+    }
 }
 
 impl WorldHost {
-    /// Pays `session`'s player the claim of `paid` in the biome it stands in.
-    pub(super) fn pay_five_star(
-        &mut self,
-        store: &mut Store,
-        session: SessionId,
-        paid: FiveStarPaid,
-    ) {
+    /// Pays `session`'s player the end of a five-star run in the biome it stands in, with the
+    /// claims of the boss's waves `bosses` that it was not paid this week.
+    pub(super) fn pay_five_star(&mut self, store: &mut Store, session: SessionId, bosses: &[u32]) {
         let Some(account) = self.members.get(&session).map(|member| member.account) else {
             return;
         };
@@ -37,17 +54,14 @@ impl WorldHost {
         let Some(row) = RewardsData::builtin().five_star.get(&biome) else {
             return;
         };
-        let wave = match paid {
-            FiveStarPaid::Cleared => None,
-            FiveStarPaid::Wave(wave) => Some(wave),
-        };
-        let Some(claim) = row.claim(wave) else {
-            return;
-        };
-        let keys = [claim.to_owned()];
-        match self.give_claim(store, account, &keys, Claiming::Items, &[]) {
+        let level = self.adventure_zone(session).map_or(0, |zone| zone.get());
+        let mut paid: BossesPaid = self.stored_extra(store, account, PAID_KEY);
+        let keys = paid.due(row, (bosses, level), crate::tower::now_ms());
+        let mark = serde_json::to_value(paid).unwrap_or_default();
+        let marks = [(PAID_KEY, &mark)];
+        match self.give_claim(store, account, &keys, Claiming::Items, &marks) {
             Ok(gave) => self.tell_gave(account, gave),
-            Err(reason) => debug!(?reason, claim = %claim, "no five-star claim given"),
+            Err(reason) => debug!(?reason, claims = keys.len(), "no five-star claim given"),
         }
     }
 }
@@ -58,17 +72,36 @@ mod tests {
     use libretrv_content::tables::Claims;
     use libretrv_world::worlds::Biome;
 
+    use super::BossesPaid;
     use crate::world::content::RewardsData;
 
-    /// The Uplands pay their completion claim and a claim at each prime boss wave from 2 to 113;
-    /// with the install `TRV_INSTALL` names, each is one of its claims.
+    /// A run's end pays its completion's claim each time, and each boss's once a week.
+    #[test]
+    fn bosses_pay_once_a_week() {
+        let row = &RewardsData::builtin().five_star[&Biome::Giantlands];
+        let (mut paid, now) = (BossesPaid::default(), 1_798_000_000_000);
+        let key = |n: u32| format!("giantlands_5star_p{n:02}");
+        let cleared = || row.cleared.clone();
+        let first = paid.due(row, (&[2, 3], 13), now);
+        assert_eq!(first, [cleared(), key(1), key(2)]);
+        assert_eq!(
+            paid.due(row, (&[2, 3, 5], 13), now + 1),
+            [cleared(), key(3)]
+        );
+        let week = 7 * 24 * 3_600_000;
+        assert_eq!(paid.due(row, (&[2], 13), now + week), [cleared(), key(1)]);
+    }
+
+    /// The Uplands pay a claim at each prime boss wave from 2 to 113, those from 73 on at Uber 11
+    /// alone; with the install `TRV_INSTALL` names, each is one of its claims.
     #[test]
     fn uplands_pay_completion_and_waves() {
         let row = &RewardsData::builtin().five_star[&Biome::Giantlands];
-        assert_eq!(row.claim(None), Some("giantlands_5star_default"));
-        assert_eq!(row.claim(Some(2)), Some("giantlands_5star_p01"));
-        assert_eq!(row.claim(Some(4)), None);
-        assert_eq!(row.claim(Some(113)), Some("giantlands_5star_p30"));
+        assert_eq!(row.claim(2, 13), Some("giantlands_5star_p01"));
+        assert_eq!(row.claim(4, 13), None);
+        assert_eq!(row.claim(71, 13), Some("giantlands_5star_p20"));
+        assert_eq!(row.claim(73, 13), None);
+        assert_eq!(row.claim(113, 14), Some("giantlands_5star_p30"));
         let prime = |n: u32| n > 1 && (2..n).all(|d| !n.is_multiple_of(d));
         let primes: Vec<u32> = (1..=113).filter(|&n| prime(n)).collect();
         assert_eq!(row.boss_waves.keys().copied().collect::<Vec<_>>(), primes);

@@ -86,7 +86,7 @@ fn quest_end_credits_once() {
 
 /// The quest names trvd's worlds produce, ASCII case folded: data/world_quests.yaml's assaults and
 /// swarms, the delves' boss rows, the Shadow Tower's room assaults and Titans, the Everdark's
-/// Colosseum.
+/// Colosseum, the five-star dungeons'.
 pub(super) fn produced_quests() -> BTreeSet<String> {
     use libretrv_world::delves::{DelveData, plan};
     use libretrv_world::tower::TowerData;
@@ -94,6 +94,7 @@ pub(super) fn produced_quests() -> BTreeSet<String> {
     let tower = TowerData::builtin();
     let delves = &DelveData::builtin().plan.bosses.rows;
     let quests = WorldQuests::builtin();
+    let five_stars = &libretrv_world::five_star::FiveStarData::builtin().lands;
     (quests.assault_names().chain(quests.swarm_names()))
         .map(str::to_owned)
         .chain(delves.iter().map(|(boss, ..)| plan::lair_entry(boss)))
@@ -103,6 +104,10 @@ pub(super) fn produced_quests() -> BTreeSet<String> {
             (libretrv_world::worlds::adventure2::colosseum().into_iter())
                 .map(|colosseum| colosseum.quest.clone()),
         )
+        .chain(five_stars.values().flat_map(|row| {
+            let quests = row.room_quests.iter().chain(&row.boss_quests);
+            (quests.map(|quest| quest.quest.clone())).chain([row.quest.clone()])
+        }))
         .map(|name| name.to_ascii_lowercase())
         .collect()
 }

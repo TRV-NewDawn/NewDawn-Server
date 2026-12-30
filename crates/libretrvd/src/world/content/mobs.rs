@@ -430,21 +430,6 @@ impl MobPrefab {
             team.set(1, Val::I64(side))?;
             run.push(&team);
         }
-        if view.world_health {
-            use libretrv_content::binfab::{Field, Object, Value, encode_sections};
-            let own = encode_sections(&[
-                Object { fields: Vec::new() },
-                Object {
-                    fields: vec![Field {
-                        number: 1,
-                        // KHealthBarBehavior::WorldHealth (4): required by 103-481 0x1407afaf8
-                        // so `worldhealthservice` clears the boss bar when the entity is removed.
-                        value: Value::Varint(8), // zigzag(4) == 8
-                    }],
-                },
-            ]);
-            run.push_raw(0x00, own);
-        }
         Ok(run.bytes())
     }
 }
@@ -765,7 +750,6 @@ pub(crate) fn plain_view(
         delve: None,
         team: protocol::MOB_TEAM,
         stance: Stance::Walks,
-        world_health: false,
     }
 }
 

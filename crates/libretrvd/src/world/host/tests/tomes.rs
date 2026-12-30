@@ -103,6 +103,7 @@ fn quest_end_pays_tome_charge() {
             portals: Vec::new(),
             traps: Vec::new(),
             ended: true,
+            five_star: None,
         };
         let members: Vec<_> = (f.host.members.iter())
             .map(|(&session, member)| (session, member.entity))

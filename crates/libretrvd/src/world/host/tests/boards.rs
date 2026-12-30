@@ -353,14 +353,18 @@ fn new_feeds_count_acts() {
         tags: tags.iter().map(|&tag| tag.to_owned()).collect(),
     };
     let delve = |kind, depth| Act::DelveCleared { kind, depth };
+    let five_star = |in_time| Act::FiveStarCleared {
+        in_time,
+        bosses: Vec::new(),
+    };
     let acts = [
         killed(&[libretrv_world::spawner::WORLD_BOSS_TAG]),
         killed(&[]),
         delve(DelveKind::Public, 7),
         delve(DelveKind::Public, 5),
         delve(DelveKind::Challenge, 3),
-        Act::FiveStarCleared { in_time: true },
-        Act::FiveStarCleared { in_time: false },
+        five_star(true),
+        five_star(false),
         Act::FiveStarWave { wave: 3 },
         Act::FiveStarWave { wave: 5 },
         Act::FiveStarWave { wave: 4 },

@@ -92,6 +92,8 @@ pub struct KillQuest {
     pub traps: Vec<[i32; 3]>,
     /// Whether it ended.
     pub ended: bool,
+    /// A five-star dungeon's: its run ([`crate::five_star`]).
+    pub five_star: Option<crate::five_star::PartOf>,
 }
 
 /// What a dungeon's quest asks.
@@ -136,18 +138,24 @@ impl KillQuest {
     /// from its id and cell.
     #[must_use]
     pub fn uuid(&self) -> String {
-        let [x, y, z] = self.at.map(|v| u64::from(v.cast_unsigned()));
-        let seed = self.quest.0 ^ x.rotate_left(21) ^ y.rotate_left(42) ^ z;
-        let (high, low) = (crate::worldgen::mix(seed), crate::worldgen::mix(!seed));
-        format!(
-            "{:08x}-{:04x}-4{:03x}-{:04x}-{:012x}",
-            high >> 32,
-            (high >> 16) & 0xffff,
-            high & 0xfff,
-            0x8000 | (low >> 48) & 0x3fff,
-            low & 0xffff_ffff_ffff
-        )
+        quest_uuid(self.quest, self.at)
     }
+}
+
+/// The uuid string ([`KillQuest::uuid`]) of the quest `quest` at the cell `at`.
+#[must_use]
+pub fn quest_uuid(quest: EntityId, at: [i32; 3]) -> String {
+    let [x, y, z] = at.map(|v| u64::from(v.cast_unsigned()));
+    let seed = quest.0 ^ x.rotate_left(21) ^ y.rotate_left(42) ^ z;
+    let (high, low) = (crate::worldgen::mix(seed), crate::worldgen::mix(!seed));
+    format!(
+        "{:08x}-{:04x}-4{:03x}-{:04x}-{:012x}",
+        high >> 32,
+        (high >> 16) & 0xffff,
+        high & 0xfff,
+        0x8000 | (low >> 48) & 0x3fff,
+        low & 0xffff_ffff_ffff
+    )
 }
 
 /// A dungeon boss's quest standing ([`crate::dungeon_runs::Runs::quests`]).
@@ -440,6 +448,7 @@ impl Instance {
             portals,
             traps: Vec::new(),
             ended,
+            five_star: None,
         };
         Kill { quest, target }
     }
@@ -612,25 +621,18 @@ impl Instance {
         let alive = mobs.iter().filter(|&&(_, died)| !died).count();
         let due = swarm_due(swarm, mobs.len(), alive);
         let content = std::sync::Arc::clone(self.content());
-        let fs_round =
-            (totem.skulls.five_star == Some(crate::skulls::FiveStarRole::Round)).then(|| {
-                run.and_then(|r| r.five_star.as_ref())
-                    .map_or(1, |fs| fs.round)
-            });
         let kind = content.data.by_prefab(&swarm.prefab());
         let seed = kind.map(|kind| {
             let mut seed = content.mob_seed(kind, level, MobRole::Wave);
-            if let Some(round) = fs_round {
-                let (hp_scale, dmg_scale) = crate::skulls::five_star_wave_scale(round);
-                seed.max_health *= hp_scale;
-                seed.stats = seed.stats.dealing(dmg_scale);
-            }
             for tag in &totem.skulls.tags {
                 if !seed.tags.contains(tag) {
                     seed.tags.push(tag.clone());
                 }
             }
-            seed
+            match totem.skulls.dark {
+                Some(dark) => seed.with_dark(&content.data, dark),
+                None => seed,
+            }
         });
         let room = (content.data.tuning().world.max_mobs).saturating_sub(self.sim.mobs_held(false));
         let mut born = Vec::new();

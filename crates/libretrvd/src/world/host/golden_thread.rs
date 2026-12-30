@@ -601,12 +601,18 @@ impl WorldHost {
 
     /// Keeps a quest's end that `event` tells `to`'s world (a dungeon boss's, a Cursed Skulls', a
     /// Dark Heart's, at the end itself), once per world: its quest's cell and region shape, which
-    /// 0xC6 f6 lists ([`WorldHost::quest_done_insert`]).
+    /// 0xC6 f6 lists ([`WorldHost::quest_done_insert`]). A five-star run's quests are kept from their
+    /// ends to their wave's, and the run itself from its own.
     pub(super) fn note_quest_end(&mut self, to: SessionId, event: &libretrv_world::WorldEvent) {
         use libretrv_world::WorldEvent;
         let cell = |at: [f32; 3]| at.map(|v| v.floor() as i32);
+        if let WorldEvent::MasterQuestChanged { master, change } = event {
+            self.note_five_star(to, master, *change);
+            return;
+        }
         let (quest, at, shape) = match event {
-            WorldEvent::KillQuestEnded { quest, .. } => {
+            // A five-star run's is the service's own affair (MasterQuestChanged).
+            WorldEvent::KillQuestEnded { quest, .. } if quest.five_star.is_none() => {
                 (quest.quest, quest.at, protocol::kill_shape(quest.role))
             }
             WorldEvent::QuestChanged {
@@ -631,7 +637,71 @@ impl WorldHost {
         self.quests_done
             .retain(|world, _| registry.instance(*world).is_some());
         let done = self.quests_done.entry(world).or_default();
-        done.entry(quest.0).or_insert((at, shape));
+        done.entry(quest.0).or_insert(protocol::QuestDone {
+            at,
+            shape,
+            hex: None,
+        });
+    }
+
+    /// Keeps what `change` of the five-star run `master` in `to`'s world adds to the ended quests or
+    /// takes from them ([`WorldHost::note_quest_end`]).
+    fn note_five_star(
+        &mut self,
+        to: SessionId,
+        master: &libretrv_world::five_star::MasterQuest,
+        change: libretrv_world::five_star::MasterChange,
+    ) {
+        use libretrv_world::five_star::MasterChange;
+        let Some(world) = self.registry.world_of(to) else {
+            return;
+        };
+        let done = self.quests_done.entry(world).or_default();
+        let (quest, at, shape, hex) = match change {
+            MasterChange::Wave => return,
+            MasterChange::Pause => {
+                done.retain(|quest, _| !master.active.iter().any(|active| active.0 == *quest));
+                return;
+            }
+            MasterChange::Done(quest, at, boss) => (quest, at, protocol::part_shape(boss), None),
+            MasterChange::Over => {
+                let hex = five_star_hex(master);
+                (master.quest, master.at, protocol::MASTER_SHAPE, Some(hex))
+            }
+        };
+        done.insert(quest.0, protocol::QuestDone { at, shape, hex });
+    }
+
+    /// `change` of the five-star run `master` for `to`'s client: its service's update, after
+    /// [`WorldHost::note_quest_end`] kept it.
+    pub(super) fn five_star_changed(
+        &self,
+        to: SessionId,
+        master: &libretrv_world::five_star::MasterQuest,
+        change: libretrv_world::five_star::MasterChange,
+    ) -> Option<RawMessage> {
+        let service = self.service_holding(protocol::WORLD_QUESTS)?;
+        let done = self.quests_done.get(&self.registry.world_of(to)?);
+        let ended = (done.map_or(0, |done| done.len()), five_star_hex(master));
+        let clock = self.five_star_clock(to, master);
+        let told = (master, change);
+        Some(protocol::master_changed(service, told, clock, ended))
+    }
+
+    /// The clock of the five-star run `master` in `to`'s world time.
+    pub(super) fn five_star_clock(
+        &self,
+        to: SessionId,
+        master: &libretrv_world::five_star::MasterQuest,
+    ) -> Option<(f64, f64)> {
+        use libretrv_world::five_star::Phase;
+        match master.phase {
+            Phase::Idle => None,
+            Phase::Wave(since, lasts) | Phase::Pause(since, lasts) | Phase::Over(since, lasts) => {
+                let start = self.world_time_at(to, since);
+                Some((start, start + lasts.as_secs_f64()))
+            }
+        }
     }
 
     /// The 0xC6 insert of the quest `quest`'s end in `to`'s world, kept by
@@ -639,11 +709,11 @@ impl WorldHost {
     pub(super) fn quest_done_insert(&self, to: SessionId, quest: u64) -> Option<RawMessage> {
         let service = self.service_holding(protocol::WORLD_QUESTS)?;
         let done = self.quests_done.get(&self.registry.world_of(to)?)?;
-        let &(at, shape) = done.get(&quest)?;
+        let ended = *done.get(&quest)?;
         Some(protocol::world_quests_done(
             service,
             done.len(),
-            &[(quest, at, shape)],
+            &[(quest, ended)],
         ))
     }
 
@@ -657,9 +727,7 @@ impl WorldHost {
         let Some(done) = world.and_then(|world| self.quests_done.get(&world)) else {
             return;
         };
-        let all: Vec<(u64, [i32; 3], i64)> = (done.iter())
-            .map(|(quest, (at, shape))| (*quest, *at, *shape))
-            .collect();
+        let all: Vec<_> = done.iter().map(|(&quest, &done)| (quest, done)).collect();
         let frame = vec![protocol::world_quests_done(service, all.len(), &all)];
         self.deliver_frame(session, frame, Delivery::Reliable);
     }
@@ -899,4 +967,11 @@ impl WorldHost {
     pub(super) fn item_used(&mut self, session: SessionId, prefab: &str) {
         self.adventure_event(session, &Event::Interacted { prefab });
     }
+}
+
+/// The key of the five-star run `master`'s hex on the world map, as an int.
+fn five_star_hex(master: &libretrv_world::five_star::MasterQuest) -> i64 {
+    let key = crate::world::content::cell_key(master.hex);
+    // The two halves of an int, whose sign the upper one's is.
+    i64::from((key as u32).cast_signed())
 }

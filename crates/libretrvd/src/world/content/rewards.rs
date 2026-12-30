@@ -36,10 +36,20 @@ pub struct RewardsData {
 pub struct FiveStarRow {
     /// The claim of each completion.
     pub cleared: String,
-    /// The claim of each boss wave, by its wave (from 1).
+    /// The claim of each boss wave, by its wave (from 1), once a week.
     pub boss_waves: BTreeMap<u32, String>,
+    /// From which wave on they pay at higher zone levels alone.
+    pub deep: DeepRow,
     /// Its source.
     pub src: String,
+}
+
+/// The boss waves from `wave` on, which pay from zone level `level`.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeepRow {
+    pub wave: u32,
+    pub level: u8,
 }
 
 /// What Paragon levels pay besides their class's claims (`crate::world::host::paragon`).
@@ -152,14 +162,12 @@ pub struct CodesRow {
 }
 
 impl FiveStarRow {
-    /// The claim a run pays: its completion's without a `wave`, else the claim of the boss wave
-    /// `wave`, `None` for a wave without a boss.
+    /// The claim of the boss wave `wave` at zone level `level`; `None` for a wave without one.
     #[must_use]
-    pub fn claim(&self, wave: Option<u32>) -> Option<&str> {
-        match wave {
-            None => Some(&self.cleared),
-            Some(wave) => self.boss_waves.get(&wave).map(String::as_str),
-        }
+    pub fn claim(&self, wave: u32, level: u8) -> Option<&str> {
+        let pays = wave < self.deep.wave || level >= self.deep.level;
+        let claim = self.boss_waves.get(&wave).filter(|_| pays);
+        claim.map(String::as_str)
     }
 }
 

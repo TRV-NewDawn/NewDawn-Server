@@ -42,9 +42,13 @@ paragon:   # what Paragon levels pay besides their class's claims (the class pre
     src: "the welcome text: All Paragon Levels have a chance to grant Primal Loops or Mystic Loops for your
       active class, the Mystic when in Long Shade Difficulty (15) worlds; the rolls chosen here"
   src: the rollover from the wiki; the client's HUD shows the level modulo 1,000
-five_star:  # the claims a five-star dungeon's run pays its players (world/host/five_star.rs), by the biome it is in
+# The claims a five-star dungeon's run pays at its end to those in the dungeon (world/host/five_star.rs), by the biome it is
+# in: its completion's, and each boss's beaten, once a week. Seen in 8 ends: ten lesser boxes each, and to a new account,
+# after 80 waves at Uber 10, the bosses' of waves 2 to 71 at once, while seven others who had them got no second.
+five_star:
   giantlands:
     cleared: giantlands_5star_default   # each completion ("Awarded an unlimited number of times each day")
+    deep: {wave: 73, level: 14}         # their texts say "Deep Fallow"; nobody got one at Uber 10 (8 runs past wave 73)
     boss_waves: {2: giantlands_5star_p01, 3: giantlands_5star_p02, 5: giantlands_5star_p03, 7: giantlands_5star_p04,
       11: giantlands_5star_p05, 13: giantlands_5star_p06, 17: giantlands_5star_p07, 19: giantlands_5star_p08,
       23: giantlands_5star_p09, 29: giantlands_5star_p10, 31: giantlands_5star_p11, 37: giantlands_5star_p12,

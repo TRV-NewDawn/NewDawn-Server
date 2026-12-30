@@ -1633,6 +1633,16 @@ impl MobSeed {
         self
     }
 
+    /// This seed with a Dark of `factor` times its level's in place of its role's (a five-star wave's,
+    /// [`crate::five_star`]); as it is at a level without any.
+    #[must_use]
+    pub(crate) fn with_dark(mut self, data: &Data, factor: f64) -> Self {
+        let level = crate::worlds::ZoneLevel::clamped(self.level.unwrap_or(0).into());
+        let dark = f64::from(data.mob_tiers().level(level).dark) * factor;
+        self.stats = self.stats.with_stat(crate::combat::DARK, dark as f32);
+        self
+    }
+
     /// Returns this seed with `numbers` in place of its tier's health and stats, each on its sheet
     /// and sent at its birth ([`MobSeed::told`]; for a Titan and its summons,
     /// [`crate::tower::TitanStats::at`]).
@@ -1825,9 +1835,6 @@ pub struct MobView {
     pub team: i64,
     /// [`MobSeed::stance`]: a mob that stands still is sent its brain's states and no walking slow.
     pub stance: Stance,
-    /// Whether the client should treat this mob as `KHealthBarBehavior::WorldHealth` (0x00 s1 f1 = 4)
-    /// so `worldhealthservice` both shows and clears its boss bar (103-481 `0x1407afaf8`).
-    pub world_health: bool,
 }
 
 /// Returns where a mob placed `offset` from a player at `at` goes. It goes on the centre of its

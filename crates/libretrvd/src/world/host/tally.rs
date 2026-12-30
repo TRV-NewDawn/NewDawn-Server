@@ -15,7 +15,6 @@ use serde::Deserialize;
 use tracing::warn;
 
 use super::boards::{Boards, Move, Slot, Source};
-use super::five_star::FiveStarPaid;
 use super::{Delivery, WorldHost, wallet};
 use crate::protocol;
 use crate::world::net_event::ProgressionAsk;
@@ -1133,8 +1132,8 @@ impl WorldHost {
         });
     }
 
-    /// Counts the acts libretrv-world noted since the last call ([`Act`]); a five-star run's
-    /// completion and boss waves pay their claims too (`five_star`).
+    /// Counts the acts libretrv-world noted since the last call ([`Act`]); a five-star run's end pays
+    /// its claims too (`five_star`).
     pub(super) fn count_acts(&mut self, store: &mut Store) {
         for (session, act) in self.registry.take_acts() {
             match act {
@@ -1202,17 +1201,16 @@ impl WorldHost {
                     self.feed(session, Feed::DelveCleared, 1, takes);
                     self.raise_feed(session, Feed::DelveDepth, depth.into(), takes);
                 }
-                Act::FiveStarCleared { in_time } => {
+                Act::FiveStarCleared { in_time, bosses } => {
                     self.feed(session, Feed::FiveStarCleared, 1, |_| true);
                     if in_time {
                         self.feed(session, Feed::FiveStarInTime, 1, |_| true);
                     }
-                    self.pay_five_star(store, session, FiveStarPaid::Cleared);
+                    self.pay_five_star(store, session, &bosses);
                 }
                 Act::FiveStarWave { wave } => {
                     self.feed(session, Feed::FiveStarWave, 1, |_| true);
                     self.raise_feed(session, Feed::FiveStarBestWave, wave.into(), |_| true);
-                    self.pay_five_star(store, session, FiveStarPaid::Wave(wave));
                 }
             }
         }

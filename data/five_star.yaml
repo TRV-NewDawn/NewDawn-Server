@@ -1,0 +1,52 @@
+# The five-star dungeons (libretrv_world::five_star): which large sites of a land hold one, and how its run goes.
+# "Seen" is eight recordings of 26 to 28 December 2026, all at zone level 13 (Uber 10): 20 dungeons, some 1,000
+# waves and 8 ends. A land without a row holds none.
+lands:
+  giantlands:  # the Sundered Uplands
+    # The share of the land's large sites that hold one, by zone level; none at a level not listed. Uber 12's sites are
+    # another kind, one run of five quests in 300 s in every land, which this file has the words for but no row.
+    shares: {13: 0.28, 14: 0.28}  # Seen: 107 of 389 sites at 13, none of 496 below it. At 14 only 2 of 16, so 13's stands
+    kits: {fivestar_spacecraft: 31, fivestar_miningdrones/dungeon_miningdrones: 18}  # Seen: how often each stood
+    plug_y: 105                   # Seen: the root's plug of both kits, whatever the ground below (49 of 49)
+    quest: quest_gl_5star_upper   # Seen: the run's own quest, which the console starts
+    reward: giantlands_5star_standard
+    texts: [$Quest_Master_Active_gl, $Quest_Master_Inactive_gl, $Quest_Master_Paused_gl]
+    console: quest_spawn_trigger_fivestar_gl
+    skull: quest_trigger_giantlands                 # starts a room's swarm
+    chest: gameplay/chest_quest_gl_5star_sub        # what each room leaves
+    vault:                                          # what the boss leaves, for whoever stood in the dungeon at its death
+      chest: gameplay/chest_quest_giantlands_5star
+      key: item/key/giantlands_01
+      loot: item/key/giantlands_01_loot
+      lasts_s: 32                 # Seen: 32.0 to 32.7 s, 48 of 48, the next waves going on beside it
+    # The run. A wave takes all its quests in its time (a wave with four of five done was lost), and the run is over
+    # for good when the time is up. Between two waves the console waits for someone to use it.
+    waves: endless                # or a number, after which the run is won. Seen up to 101
+    bosses: primes                # which waves are the boss's alone, or `never`. Seen: 2 to 101
+    wave_s: 120                   # Seen: each wave its own 120 s, 8 ends at 120.4 to 122.5
+    pause_s: 30                   # Seen
+    boss_pause_s: 60              # Seen, after a boss's wave
+    rooms: 5                      # Seen: five of the ship's six rooms, the same ones the whole run
+    # What a room asks, drawn once for the run, by the rooms seen.
+    room_quests:
+      - {quest: quest_gl_5star_sub_swarm_foxspirit_irradiant, weight: 71,
+         swarm: {mob: npc/giantlands/foxspirit_radiantfish, kills: 30, live: 10, call: 10}}
+      - {quest: quest_gl_5star_sub_kill_irradiant_boot, weight: 16, kill: npc/giantlands/boot_radiant}
+      - {quest: quest_gl_5star_sub_kill_irradiant_pentapod, weight: 9, kill: npc/giantlands/pentapod_radiant}
+      - {quest: quest_gl_5star_sub_kill_irradiant_golem, weight: 4, kill: npc/giantlands/golem_radiant}
+    # The run's boss, drawn once too. Seen: 8, 5, 4, 2 and 1 of 20, which an even draw gives as well.
+    boss_quests:
+      - {quest: quest_gl_5star_sub_boss_dream_monster_ultrafire, weight: 1, kill: npc/giantlands/dream_monster_ultrafire}
+      - {quest: quest_gl_5star_sub_boss_dream_monster_ultra, weight: 1, kill: npc/giantlands/dream_monster_ultra}
+      - {quest: quest_gl_5star_sub_boss_lobster_giantlands, weight: 1, kill: npc/giantlands/lobster_giantlands}
+      - {quest: quest_gl_5star_sub_boss_luna_stars, weight: 1, kill: npc/giantlands/luna_stars}
+      - {quest: quest_gl_5star_sub_boss_dream_monster_ultrafrost, weight: 1, kill: npc/giantlands/dream_monster_ultrafrost}
+    # What grows from wave to wave: Dark alone, never health or damage (seen in some 55,000 births). A creature's is its
+    # level's times `swarm` or `kill`, and each boss's wave begun so far adds its step to that factor and its tag.
+    dark:
+      swarm: 1.03
+      kill: 1.08
+      # Seen for the first 26, exact in every birth; the rest by the same rule. Past the last, the last.
+      steps: [0.02, 0.02, 0.03, 0.03, 0.04, 0.04, 0.05, 0.05, 0.06, 0.06, 0.07, 0.07, 0.08, 0.08, 0.09, 0.09, 0.10, 0.10,
+        0.11, 0.11, 0.12, 0.12, 0.13, 0.13, 0.14, 0.14, 0.15, 0.15, 0.16, 0.16]
+      tag: gl_5star_wavebuff_prime_

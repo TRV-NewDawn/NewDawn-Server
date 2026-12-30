@@ -282,7 +282,12 @@ impl WorldHost {
                 let Some(service) = self.service_holding(crate::protocol::WORLD_QUESTS) else {
                     return Vec::new();
                 };
-                let done = [(entity.0, *cell, *shape)];
+                let ended = crate::protocol::QuestDone {
+                    at: *cell,
+                    shape: *shape,
+                    hex: None,
+                };
+                let done = [(entity.0, ended)];
                 one(crate::protocol::world_quests_done(service, *count, &done))
             }
             // The portal service's new entries: the host knows the service.

@@ -137,30 +137,20 @@ impl VaultKit {
     }
 }
 
-/// Sunder-Ark Cache key (`item/key/giantlands_01`) and its vault loot prefab
-/// (`item/key/giantlands_01_loot`), as named on `gameplay/chest_quest_giantlands_5star`'s 0x172.
-pub(crate) const FIVE_STAR_VAULT_KEY: &str = "item/key/giantlands_01";
-pub(crate) const FIVE_STAR_VAULT_LOOT: &str = "item/key/giantlands_01_loot";
-
 /// The items a vault's lock takes at any difficulty: its prefab's key, the tower data's, the
-/// Everdark Vault's ([`Instance::lock_invasion_vault`]), and the Sunder-Ark Cache's
-/// ([`Instance::lock_five_star_vault`]). trvd's world host takes an interaction naming one of
-/// these for a key's use, and no other.
+/// Everdark Vault's ([`Instance::lock_invasion_vault`]) and the five-star dungeons'
+/// ([`Instance::lock_five_star_vault`]). trvd's world host takes an interaction naming one of these
+/// for a key's use, and no other.
 pub(crate) fn keys(content: &WorldContent) -> Vec<String> {
     let vault = content.prefabs.get(content.data.prop_prefab(Prop::Vault));
     let own = vault
         .into_iter()
         .flat_map(|vault| vault.keys.iter().cloned());
-    let five_star = content
-        .prefabs
-        .get(content.data.prop_prefab(Prop::FiveStarVault))
-        .filter(|prefab| !prefab.keys.is_empty())
-        .map(|prefab| prefab.keys.clone())
-        .unwrap_or_else(|| vec![FIVE_STAR_VAULT_KEY.to_owned()]);
+    let five_stars = crate::five_star::FiveStarData::builtin().lands.values();
     let everdark = crate::worlds::adventure2::colosseum().into_iter();
     own.chain(TowerData::builtin().keys.iter().cloned())
         .chain(everdark.flat_map(|colosseum| colosseum.lock.iter().map(|key| key.key.clone())))
-        .chain(five_star)
+        .chain(five_stars.map(|row| row.vault.key.clone()))
         .collect()
 }
 
@@ -338,27 +328,26 @@ impl Instance {
         self.runs.vaults.insert(vault, held);
     }
 
-    /// Locks the Sundered Uplands five-star Boss Room's Sunder-Ark Cache (`FiveStarVault`)
-    /// for the players in the dungeon woken at `origin`. Keys and sign come from its prefab
-    /// (`gameplay/chest_quest_giantlands_5star`), with fallback keys when loaded without an install.
-    pub(crate) fn lock_five_star_vault(&mut self, vault: EntityId, origin: [i32; 3]) {
-        let prefab_path = self.content().data.prop_prefab(Prop::FiveStarVault);
-        let prefab = self.content().prefabs.get(prefab_path);
-        let mut keys = prefab.map(|p| p.keys.clone()).unwrap_or_default();
-        if keys.is_empty() {
-            keys = vec![FIVE_STAR_VAULT_KEY.to_owned()];
-        }
-        let sign = prefab.and_then(|p| p.sign.as_deref());
-        let first = |s: &Vec<String>| s.first().cloned().unwrap_or_default();
+    /// Locks the chest `vault`, just left by a five-star dungeon's boss ([`crate::five_star`]), for
+    /// the players of `present`: the key of its `row` opens it to its loot item. Its sign is its
+    /// prefab's, and its reach and answer are the tower vault's, as it's the same lock.
+    pub(crate) fn lock_five_star_vault(
+        &mut self,
+        vault: EntityId,
+        row: &crate::five_star::VaultRow,
+        present: &[SessionId],
+    ) {
+        let prefab = self.content().prefabs.get(&row.chest);
+        let sign = prefab.and_then(|prefab| prefab.sign.as_deref());
+        let first = |keys: &Vec<String>| keys.first().cloned().unwrap_or_default();
         let sign = sign.map(|(title, text)| [first(title), first(text)]);
-        let members: Vec<(AccountId, EntityId)> = (self.players_in_dungeons(&[origin]).iter())
+        let members: Vec<(AccountId, EntityId)> = (present.iter())
             .filter_map(|session| self.sim.players.get(session))
             .map(|player| (player.account, player.entity))
             .collect();
         let lock = Lock {
-            keys,
-            loot: FIVE_STAR_VAULT_LOOT.to_owned(),
-            loots: Vec::new(),
+            keys: vec![row.key.clone()],
+            loot: row.loot.clone(),
             sign: sign.unwrap_or_default(),
             reserved: members.iter().map(|&(_, member)| member).collect(),
             ..Lock::default()
