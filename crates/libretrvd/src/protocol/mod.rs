@@ -27,6 +27,7 @@ mod market;
 mod merchants;
 mod metrics;
 pub mod minigames;
+mod name_style;
 mod new_player;
 pub mod objectives;
 mod progression;
@@ -196,6 +197,7 @@ pub(crate) use merchants::{
 };
 pub use metrics::{METRICS_COMPONENT, SOULS_COMPONENT};
 pub(crate) use metrics::{metrics_body, metrics_delta, souls_body, souls_delta};
+pub use name_style::{NAME_STYLE, NAME_STYLES_REQUEST, name_style, name_styles_request};
 pub use new_player::LOGIN_REWARDS_COMPONENT;
 pub(crate) use new_player::{LoginDays, login_rewards_body, login_rewards_delta};
 pub(crate) use progression::{

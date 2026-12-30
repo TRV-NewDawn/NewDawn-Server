@@ -233,6 +233,9 @@ features! {
     /// Battle Block.
     BattleBlock, "battle_block", "Battle Block",
         "Players buy Battle Block at the Battle Block Battery, and each one takes a blow that would have killed them.", [];
+    /// The looks of players' names.
+    NameStyles, "name_styles", "Name styles",
+        "Names have the colors and effects that you gave them on a player's page. Only the New Dawn client shows them.", [];
 }
 
 impl Feature {
@@ -283,6 +286,11 @@ impl Feature {
             ],
             Self::NetworkList => &["network.show", "network.set"],
             Self::LauncherColours => &["site.launcher_colours"],
+            Self::NameStyles => &[
+                "account.name_style",
+                "account.name_style_check",
+                "account.name_style_set",
+            ],
             Self::NameChange
             | Self::StreamOverlay
             | Self::LiveFeed

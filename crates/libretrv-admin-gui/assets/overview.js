@@ -86,7 +86,7 @@ function needs({ rows, motd }) {
 const DONE = {
   'admins.add': 'Added an admin', 'admins.set': 'Changed an admin', 'admins.remove': 'Removed an admin', 'admins.second': 'Switched whether a second admin has to agree', 'approvals.ask': 'Asked for a second admin', 'approvals.agree': 'Agreed to an action', 'approvals.refuse': 'Called off an action',
   'account.allow': 'Let @ in', 'account.ban': 'Banned @', 'account.delete_asked': '@ asked to delete the account', 'account.kept': '@ kept the account after all', 'account.collections': 'Switched all collections for @', 'account.delete': 'Deleted @',
-  'account.deny': 'Took @ off the allow list', 'account.export': 'Exported the data of @', 'account.mute': 'Muted @', 'account.name': '@ chose a name',
+  'account.deny': 'Took @ off the allow list', 'account.export': 'Exported the data of @', 'account.mute': 'Muted @', 'account.name': '@ chose a name', 'account.name_style_set': 'Changed how the name of @ looks',
   'account.note': 'Wrote a note on @', 'account.privilege': 'Changed the rank of @', 'account.reclaim_name': 'Freed the unused name of @', 'account.rename': 'Renamed @',
   'account.setup_code': 'Made a password code for @', 'account.reset_profile': 'Reset the profile of @', 'account.restore': 'Restored a snapshot of @', 'account.trade_block': 'Blocked @ from trading',
   'account.trade_unblock': 'Let @ trade again', 'account.unban': 'Lifted the ban of @', 'account.unmute': 'Lifted the mute of @', 'access.deny': 'Blocked an address',

@@ -25,7 +25,7 @@ use libretrv_admin::http::{self, Method, Response};
 
 const INDEX_HTML: &str = include_str!("../assets/index.html");
 /// The page's scripts by path: the shell, its kit and one module per area.
-const SCRIPTS: [(&str, &str); 28] = [
+const SCRIPTS: [(&str, &str); 29] = [
     ("/admins.js", include_str!("../assets/admins.js")),
     ("/app.js", include_str!("../assets/app.js")),
     ("/chart.js", include_str!("../assets/chart.js")),
@@ -53,6 +53,7 @@ const SCRIPTS: [(&str, &str); 28] = [
     ("/network.js", include_str!("../assets/network.js")),
     ("/mail.js", include_str!("../assets/mail.js")),
     ("/inbox.js", include_str!("../assets/inbox.js")),
+    ("/namestyle.js", include_str!("../assets/namestyle.js")),
     ("/tools.js", include_str!("../assets/tools.js")),
 ];
 const APP_CSS: &str = include_str!("../assets/app.css");

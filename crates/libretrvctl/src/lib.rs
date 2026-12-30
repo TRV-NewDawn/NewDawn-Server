@@ -2794,6 +2794,10 @@ fn print_result(
         Request::AccountAbout(_) => show(out, err, value, render::about),
         Request::ServerHealth(_) => show(out, err, value, render::health),
         Request::BackupsList => show(out, err, value, render::backups),
+        // No verb: a look is written on the admin page, where it is seen.
+        Request::AccountNameStyle(_)
+        | Request::AccountNameStyleCheck(_)
+        | Request::AccountNameStyleSet(_) => print_json(out, value),
         // No verb: the files are on this host.
         Request::BackupsOpen(_) | Request::BackupsRead(_) => print_json(out, value),
         Request::AccountRename(_) => show(out, err, value, render::renamed),

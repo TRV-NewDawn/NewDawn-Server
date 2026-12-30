@@ -7,6 +7,7 @@ use std::time::Duration;
 use libretrv_admin::{Feature, Need};
 
 use crate::server::Shared;
+use crate::store_actor::WorldHandle;
 
 /// How often [`serve_world`] looks.
 const LOOK: Duration = Duration::from_secs(2);
@@ -92,6 +93,16 @@ pub(crate) fn serve_world(shared: &Arc<Shared>) {
             task.world_content.get().tiny_quests_on.store(on, Relaxed);
             let on = task.feature_on(Feature::BattleBlock);
             task.world_content.get().battle_block_on.store(on, Relaxed);
+            let on = task.feature_on(Feature::NameStyles);
+            if task.world_content.get().name_styles_on.swap(on, Relaxed) != on {
+                let mut hosts: Vec<WorldHandle> = vec![task.store.clone().into()];
+                if task.threads.threaded() {
+                    hosts.extend(task.worlds.hosts());
+                }
+                for host in hosts {
+                    _ = host.post_world(|_, world| world.name_styles_switched());
+                }
+            }
         }
     });
 }

@@ -887,6 +887,39 @@ pub struct PrivilegeReport {
     pub privilege: i64,
 }
 
+/// Result of `account.name_style`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NameStyleReport {
+    /// The account.
+    pub account: AccountLabel,
+    /// The player's name, which the markup has to spell; empty while it has none.
+    pub name: String,
+    /// The HTML as it was written; empty for the name as it is.
+    pub markup: String,
+    /// The CSS as it was written.
+    pub css: String,
+}
+
+/// Result of `account.name_style_check`: what clients make of a look.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NameStyleLook {
+    /// The HTML, written anew from what is allowed.
+    pub markup: String,
+    /// The CSS, written anew from what is allowed.
+    pub css: String,
+}
+
+/// Result of `account.name_style_set`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct NameStyleSet {
+    /// The account.
+    pub account: AccountLabel,
+    /// Whether the player was in a world, where the others see the change at once.
+    pub online: bool,
+    /// Whether the name is a plain one now.
+    pub plain: bool,
+}
+
 /// Result of `wallet.grant`: what was given or taken, never a balance.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct WalletReport {

@@ -122,7 +122,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 248] = [
+pub const METHODS: [&str; 251] = [
     "status",
     "server.metrics",
     "server.net",
@@ -176,6 +176,9 @@ pub const METHODS: [&str; 248] = [
     "mastery.grant",
     "mastery.set",
     "account.privilege",
+    "account.name_style",
+    "account.name_style_check",
+    "account.name_style_set",
     "account.collections",
     "wallet.grant",
     "store.grant",
@@ -654,6 +657,18 @@ pub enum Request {
     /// to open a community chest) or a regular player again (100).
     #[serde(rename = "account.privilege")]
     AccountPrivilege(AccountPrivilegeParams),
+    /// `account.name_style`: show the look of a player's name as it was written; returns
+    /// [`NameStyleReport`](crate::results::NameStyleReport).
+    #[serde(rename = "account.name_style")]
+    AccountNameStyle(AccountParams),
+    /// `account.name_style_check`: show how clients would draw a look, or why they would not;
+    /// changes nothing. Returns [`NameStyleLook`](crate::results::NameStyleLook).
+    #[serde(rename = "account.name_style_check")]
+    AccountNameStyleCheck(NameStyleParams),
+    /// `account.name_style_set`: give a player's name a look, or with both texts empty the plain
+    /// one back; returns [`NameStyleSet`](crate::results::NameStyleSet).
+    #[serde(rename = "account.name_style_set")]
+    AccountNameStyleSet(NameStyleParams),
     /// `account.collections`: set an account's all-collections test switch.
     #[serde(rename = "account.collections")]
     AccountCollections(AccountCollectionsParams),
@@ -3011,6 +3026,20 @@ pub enum PrivilegeName {
     Developer,
 }
 
+/// Parameters of `account.name_style_check` and `account.name_style_set`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct NameStyleParams {
+    /// The account.
+    pub account: AccountRef,
+    /// The name in spans with classes; empty for the name as it is.
+    #[serde(default)]
+    pub markup: String,
+    /// Rules for the classes, `.name` for the whole name.
+    #[serde(default)]
+    pub css: String,
+}
+
 /// Parameters of `account.collections`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -4067,6 +4096,9 @@ impl Request {
             Self::MasteryGrant(_) => "mastery.grant",
             Self::MasterySet(_) => "mastery.set",
             Self::AccountPrivilege(_) => "account.privilege",
+            Self::AccountNameStyle(_) => "account.name_style",
+            Self::AccountNameStyleCheck(_) => "account.name_style_check",
+            Self::AccountNameStyleSet(_) => "account.name_style_set",
             Self::AccountCollections(_) => "account.collections",
             Self::WalletGrant(_) => "wallet.grant",
             Self::StoreGrant(_) => "store.grant",
@@ -4331,6 +4363,8 @@ impl Request {
             | Self::FeatureList
             | Self::ApiAppUsage(_)
             | Self::AccountEmail(_)
+            | Self::AccountNameStyle(_)
+            | Self::AccountNameStyleCheck(_)
             | Self::AuthSessions(_)
             | Self::SanctionsList
             | Self::AdminsList
@@ -4417,6 +4451,7 @@ impl Request {
             | Self::MasterySet(_)
             | Self::AccountPrivilege(_)
             | Self::AccountCollections(_)
+            | Self::AccountNameStyleSet(_)
             | Self::WalletGrant(_)
             | Self::StoreGrant(_)
             | Self::ClaimsGrant(_)
@@ -5307,6 +5342,30 @@ mod tests {
                     level: PrivilegeName::Staff,
                 }),
                 json!({"method": "account.privilege", "params": {"account": 3, "level": "staff"}}),
+            ),
+            (
+                Request::AccountNameStyle(AccountParams {
+                    account: AccountRef::Id(AccountId(3)),
+                }),
+                json!({"method": "account.name_style", "params": {"account": 3}}),
+            ),
+            (
+                Request::AccountNameStyleCheck(NameStyleParams {
+                    account: AccountRef::Id(AccountId(3)),
+                    markup: "<b>Zq</b>".to_owned(),
+                    css: String::new(),
+                }),
+                json!({"method": "account.name_style_check",
+                       "params": {"account": 3, "markup": "<b>Zq</b>", "css": ""}}),
+            ),
+            (
+                Request::AccountNameStyleSet(NameStyleParams {
+                    account: AccountRef::Id(AccountId(3)),
+                    markup: String::new(),
+                    css: ".name { color: gold }".to_owned(),
+                }),
+                json!({"method": "account.name_style_set",
+                       "params": {"account": 3, "markup": "", "css": ".name { color: gold }"}}),
             ),
             (
                 Request::AccountCollections(AccountCollectionsParams {
@@ -6897,6 +6956,7 @@ mod tests {
             "world.place_object",
             "account.privilege",
             "account.collections",
+            "account.name_style_set",
             "wallet.grant",
             "store.grant",
             "claims.grant",

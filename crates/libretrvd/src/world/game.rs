@@ -282,6 +282,8 @@ struct Entry {
     /// A `SetSubclass` the world host took, its class and subclass, waiting for its answer
     /// ([`answer_subclass`]), and when that is due.
     subclass_due: Option<(Instant, (i64, i64))>,
+    /// Its client asked for the looks of names, before the entry as a rule.
+    asks_name_styles: bool,
     /// How the net event being handled was met ([`counted_net_event`]): set by [`note_event`]
     /// and [`note_unhandled`], `handled` otherwise.
     outcome: Outcome,
@@ -721,6 +723,12 @@ async fn handle(
             debug!("WORLD_XC_RESPONSE although trvd never challenges; ignored");
         }
         wire::NetKeepalive::TYPE_ID => trace!("keepalive"),
+        protocol::NAME_STYLES_REQUEST => {
+            let fits = protocol::name_styles_request(&message);
+            if fits && !std::mem::replace(&mut entry.asks_name_styles, true) && entry.joined {
+                ask_name_styles(player);
+            }
+        }
         wire::WorldRename::TYPE_ID => rename_world(player, conn, entry, &message).await?,
         wire::SlashCommandListRequest::TYPE_ID => conn.send(&crate::slash::list()).await?,
         wire::SlashCommand::TYPE_ID => slash_command(player, conn, &message).await?,
@@ -737,6 +745,11 @@ async fn handle(
         }
     }
     Ok(())
+}
+
+fn ask_name_styles(player: &Player<'_>) {
+    let session = player.session;
+    _ = (player.instance.host).post_world(move |_, world| world.name_styles_asked(session));
 }
 
 /// `/renameworld <name>`, `WORLD_RENAME {0: name}` (its builder `FUN_140476570` sends it on
@@ -965,6 +978,9 @@ async fn enter(
         conn.send(&protocol::teleport_to(player.entity.0, at))
             .await?;
         teleported(player, at);
+    }
+    if entry.asks_name_styles {
+        ask_name_styles(player);
     }
     conn.in_game();
     info!(

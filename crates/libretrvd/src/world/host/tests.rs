@@ -2703,6 +2703,7 @@ mod mastery;
 mod merchants;
 mod mob_spawns;
 mod movement;
+mod name_styles;
 mod new_start;
 mod outboxes;
 mod paragon;

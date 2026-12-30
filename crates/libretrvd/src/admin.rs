@@ -60,6 +60,7 @@ mod mailing;
 mod moderation;
 pub(crate) mod mods;
 mod money;
+mod name_styles;
 mod names;
 mod network;
 pub(crate) mod news;
@@ -1794,6 +1795,9 @@ impl Backend {
             Request::ServerState => to_result(&self.server_state().await?),
             Request::ServerBackup => self.backup(actor).await,
             Request::AccountRename(params) => self.rename(actor, params).await,
+            Request::AccountNameStyle(params) => self.name_style(params).await,
+            Request::AccountNameStyleCheck(params) => self.name_style_check(params).await,
+            Request::AccountNameStyleSet(params) => self.name_style_set(actor, params).await,
             Request::AccountReclaimNames(params) => self.reclaim_names(actor, params).await,
             Request::AuthStatus => self.auth_status().await,
             Request::AuthSignup(params) => self.auth_signup(actor, params).await,

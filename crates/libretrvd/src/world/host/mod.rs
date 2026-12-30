@@ -129,6 +129,7 @@ mod market;
 pub(crate) mod merchants;
 mod minigame;
 mod motion;
+pub(crate) mod name_styles;
 pub(crate) mod names;
 mod new_player;
 mod outbox;
@@ -1061,6 +1062,9 @@ struct Member {
     joined: Instant,
     /// When map streaming last sent columns ([`StreamPacing::period`]).
     streamed_at: Option<Instant>,
+    /// How its name looks, and whether its client asked for the looks of names ([`name_styles`]).
+    name_style: name_styles::NameStyle,
+    asks_name_styles: bool,
     /// The far land its client asked for, and when more may go ([`WorldHost::send_far`]).
     far: libretrv_world::far::FarView,
     far_next: Instant,
@@ -2483,6 +2487,7 @@ impl WorldHost {
         let selected = self.stored_selections(store, join.account);
         let favorites = self.stored_extra(store, join.account, collections::FAVORITES_KEY);
         let styles: Styles = self.stored_extra(store, join.account, STYLES_KEY);
+        let name_style = self.stored_name_style(store, join.account);
         let ally_looks = self.stored_extra(store, join.account, collections::ALLY_LOOKS_KEY);
         let recent = self.stored_extra(store, join.account, collections::RECENT_KEY);
         let heads = self.stored_extra(store, join.account, barbershop::HEADS_KEY);
@@ -2557,6 +2562,8 @@ impl WorldHost {
                 map: join.map.map(Lane::new),
                 joined: Instant::now(),
                 streamed_at: None,
+                name_style,
+                asks_name_styles: false,
                 far: libretrv_world::far::FarView::default(),
                 far_next: Instant::now(),
                 burst: None,
@@ -8352,6 +8359,9 @@ impl WorldHost {
                 });
                 if let Some(arrival) = arrival.clone() {
                     self.deliver_frame(to, vec![arrival], Delivery::Reliable);
+                }
+                if let Some(&of) = self.by_entity.get(&view.entity) {
+                    self.send_name_style(to, of);
                 }
                 continue;
             }

@@ -480,3 +480,12 @@ dialog::backdrop { background: rgb(8 20 15 / .55); }
 .tally svg { border-radius: 3px; background: #fcfbff; }
 
 img.build { display: block; width: 100%; max-width: 480px; max-height: 480px; object-fit: contain; }
+
+/* The style of a player's name */
+.name-style { display: grid; gap: 14px; justify-items: start; }
+.name-style .form { width: 100%; }
+.name-style textarea { min-height: 110px; font-family: ui-monospace, monospace; font-size: 13px; }
+.name-preview { max-width: 100%; padding: 18px 26px; overflow: hidden; background: #2b3a55; color: #fff; font-size: 26px; font-weight: 600; }
+.name-choices { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.name-choices select { width: auto; }
+.name-choices input { width: 60px; padding: 4px; }

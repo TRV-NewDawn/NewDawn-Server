@@ -29,6 +29,7 @@ pub mod logging;
 pub(crate) mod mail;
 pub(crate) mod mailing;
 pub mod moderation;
+pub(crate) mod name_style;
 pub(crate) mod net;
 mod network;
 pub mod notify;

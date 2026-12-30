@@ -271,6 +271,8 @@ pub struct Harness {
     /// Whether the players [`enter`] brings in pass over the badges their world pays on its own
     /// clock, and the thread steps it completes so ([`Client::badges_aside`]); off by default.
     pub badges_aside: bool,
+    /// Whether the players [`enter`] brings in ask for the looks of names, as New Dawn's client does.
+    pub asks_name_styles: bool,
     pub dir: TempDir,
     pub sock_dir: TempDir,
     pub db_path: PathBuf,
@@ -308,6 +310,7 @@ impl Harness {
         };
         let mut harness = Self {
             badges_aside: false,
+            asks_name_styles: false,
             dir,
             sock_dir: short_tempdir(),
             db_path,
@@ -1581,6 +1584,13 @@ pub async fn enter_naming(
         .to_raw(),
     )
     .await;
+    if harness.asks_name_styles {
+        conn.send(&RawMessage {
+            type_id: libretrvd::protocol::NAME_STYLES_REQUEST,
+            fields: vec![libretrv_codec::RawField::int(0, 1)],
+        })
+        .await;
+    }
     conn.expect(wire::WorldData::TYPE_ID).await;
     // The map data follows WORLD_DATA, and WORLD_READY the map data, as in S1.
     mapdata.expect(wire::WorldMapData::TYPE_ID).await;

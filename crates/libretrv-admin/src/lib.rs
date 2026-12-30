@@ -53,6 +53,7 @@ pub use grants::{
     StatGiven, StatName, parse_rarity,
 };
 pub use history::{HISTORY_DAYS_MAX, HistoryParams};
+pub use request::NameStyleParams;
 pub use request::{
     AUDIT_TAIL_MAX, AccountAllowParams, AccountCollectionsParams, AccountParams,
     AccountPrivilegeParams, AccountResetProfileParams, AllowPendingParams, AuditTailParams,

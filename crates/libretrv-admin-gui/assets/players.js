@@ -12,6 +12,7 @@ import { inboxPage } from './inbox.js';
 import { timeline } from './timeline.js';
 import { writeMail } from './mail.js';
 import { linksPage, mapLink } from './links.js';
+import { nameStyle } from './namestyle.js';
 
 // libretrv-admin's own bounds, which META.limits does not hold.
 const MINUTES_MAX = 525600;
@@ -999,6 +1000,7 @@ function account(p) {
       done: () => `${p.name} signs in with the password alone now.`, then: refresh,
     }) : null)) : null,
     can('mail.send') ? load(email, (r) => (r?.email ? section({ title: 'Write a mail', text: 'It goes to their confirmed address, at most 5 in a day.' }, writeMail(p)) : null)) : null,
+    can('account.name_style') ? nameStyle(p) : null,
     can('account.snapshots') ? section({ title: 'Copies of their profile', text: 'Taken before something replaced it, so that you can go back.' }, load(() => read('account.snapshots', fixed), (rows) => snapshots(p, rows))) : null,
     can('import.status') ? section({ title: 'Official profile', text: 'What they had on the official Trove servers, brought over to this one.' }, load(() => read('import.status', fixed), (status) => importPart(p, status))) : null,
     can('account.export') ? section({ title: 'Everything held about them', text: 'One file with all the server keeps of this account but its password, for when they ask for their data.' }, exportButton(p)) : null,
@@ -1176,6 +1178,7 @@ export const places = [
   { title: 'Reset a password', words: 'setup code forgot login', method: 'account.setup_code', ...LOGINS },
   { title: 'Make a test login', words: 'ticket token', method: 'auth.ticket', ...LOGINS },
   { title: 'Set a player\'s rank', words: 'staff developer privilege moderator promote', method: 'account.privilege', ...ACCOUNT },
+  { title: 'Style a player\'s name', words: 'name color gradient rainbow effect css html', method: 'account.name_style_set', ...ACCOUNT },
   { title: 'Choose where a player logs in to', words: 'assign world spawn next login', method: 'world.assign', ...ACCOUNT },
   { title: 'Run a chat command as a player', words: 'exclamation !where !help', method: 'player.command', ...ACCOUNT },
   { title: 'Copies of a profile', words: 'snapshots backups', method: 'account.snapshots', ...ACCOUNT },
