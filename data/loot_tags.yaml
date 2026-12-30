@@ -217,12 +217,14 @@ invader_depths_all_npc_drop: [{items: {item/crafting/deep_core: [1, 1]}}]
 # guesses.
 phoenixmote_low: [{chance: 0.5, items: {item/crafting/solarion_phoenixmote: [1, 1]}}]
 phoenixmote: [{chance: 10, items: {item/crafting/solarion_phoenixmote: [1, 1]}}]
-# The five bosses of the Uplands' five-star dungeons, seen in 3,421 shares of their deaths, December 2026: the Stained
-# Dragon Egg Fragment in 58, the Sunderer's ship in one, a Phoenix Mote in none.
+# The five bosses of the Uplands' five-star dungeons, seen in 4,346 shares of their deaths, December 2026: the Stained
+# Dragon Egg Fragment in 63 (58 of 3,421 in three recordings, 5 of 925 in a fourth), the Sunderer's ship in one, a
+# Phoenix Mote in none.
 phoenixmote_boss:
-  - {chance: 1.7, items: {item/dragon/egg/dragon_stainedglass_fragment_notrade: [1, 1]}}
-  - {chance: 0.03, items: {item/mount/ufo_sunderer: [1, 1]}}
-# Theirs too: one trophy in those 3,421 shares, so the rate and which of the four falls are guesses. The lobster has none.
+  - {chance: 1.45, items: {item/dragon/egg/dragon_stainedglass_fragment_notrade: [1, 1]}}
+  - {chance: 0.02, items: {item/mount/ufo_sunderer: [1, 1]}}
+# Theirs too: three trophies in those 4,346 shares, a thin sight (0.07 %), two of them the ultrafire's. Which of the four
+# falls, whichever boss died, is a guess. The lobster has none.
 giantlandstrophy_boss:
   - chance: 0.1
     one: true
