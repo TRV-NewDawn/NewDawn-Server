@@ -53,6 +53,10 @@ const WILD_REACH: i32 = 8_192;
 pub enum Spot {
     /// On the ground's top cell, or on the canopy's where the zone's ground has a canopy.
     Top,
+    /// As [`Spot::Top`], on a shore's sand too.
+    Land,
+    /// On the ground's top cell, under a canopy or a plate too, never on one.
+    Ground,
     /// On the canopy's top only.
     Canopy,
     /// On a cave's covered floor.

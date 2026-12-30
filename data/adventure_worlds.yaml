@@ -678,10 +678,10 @@ events:
   wild_mana_fae: {swap: {mana_fae_inactive: mana_active}}                           # Seen (captures)
   wild_mana_frontier: {swap: {mana_frontier_inactive: mana_active}}                 # Seen (captures)
   wild_mana_giantlands: {swap: {mana_giantlands_inactive: mana_active}}             # Inferred (its inactive layer seen)
-  wild_mana_highlands: {swap: {mana_highlands_inactive: mana_active}}               # Inferred (its inactive layer seen)
+  wild_mana_highlands: {swap: {mana_highlands_inactive: mana_active}}               # Seen (December 2026)
   wild_mana_neon: {swap: {mana_neon_inactive: mana_active}}                         # Inferred (its inactive layer seen)
   wild_mana_spires: {swap: {mana_spires_inactive: mana_active}}                     # Seen (aw)
-  wild_mana_tundra: {swap: {mana_tundra_inactive: mana_active}}                     # Inferred (its inactive layer seen)
+  wild_mana_tundra: {swap: {mana_tundra_inactive: mana_active}}                     # Seen (December 2026)
   wild_mana_undead: {swap: {mana_undead_inactive: mana_active}}                     # Seen (captures)
   scavenger_hunt_candy: {swap: {scavenger_hunt_candy: scavenger_hunt_active}}       # Inferred: as fae's and dragon's
   scavenger_hunt_dinosaur: {swap: {scavenger_hunt_dinosaur: scavenger_hunt_active}} # Inferred: as fae's and dragon's

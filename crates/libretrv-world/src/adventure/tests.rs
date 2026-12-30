@@ -3944,6 +3944,40 @@ fn harvest_layers_place_plants() {
     );
 }
 
+/// A plant of the ground alone stands under the Dinosaur Forest's canopy, where one of the top
+/// stands on it. One of the land stands on the isles' sand too, where one of the top stands not.
+#[test]
+fn plants_stand_under_canopies_and_on_shores() {
+    let g = ground(15, 0xdead_beef);
+    let (mut under, mut sand) = (0, 0);
+    for hex in (1..=20).flat_map(|ring| Hex::ORIGIN.ring(ring)) {
+        let [sx, sz] = g.layout().site(hex).map(|v| v as i32);
+        for at in (-6..=6).flat_map(|i| (-6..=6).map(move |j| [sx + i * 9, sz + j * 9])) {
+            let seat = |spot| HarvestGround::seat(&g, spot, 0, at, None).map(|seat| seat.y);
+            let zone = g.zone_at(at[0], at[1]).map(|zone| &g.recipe().zones[zone]);
+            match zone.map(|zone| zone.biome) {
+                Some(Biome::Dino) => {
+                    if let (Some(low), Some(high)) = (seat(Spot::Ground), seat(Spot::Top)) {
+                        assert!(low <= high, "{at:?}: {low} {high}");
+                        under += usize::from(low + 20 < high);
+                    }
+                }
+                Some(Biome::Isles) if seat(Spot::Top).is_none() => {
+                    if let Some(y) = seat(Spot::Land) {
+                        assert_eq!(g.cell(at[0], y - 1, at[1]).kind, SAND.kind, "{at:?}");
+                        sand += 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if under > 20 && sand > 20 {
+            return;
+        }
+    }
+    panic!("{under} under a canopy, {sand} on sand");
+}
+
 /// A family's props (`world.props`) stand in the zones of the paths data/harvest.yaml names, on
 /// the ground, their plants carrying their bodies, and their plants' prefabs name their loot.
 #[test]

@@ -4017,7 +4017,9 @@ impl AdventureGround {
 
 /// The ore layers the zones of the hexes `home` and the two rings of hexes around it list. They
 /// go by `zone_of` and `layers` (per zone index), each once, by name. That is every layer a block
-/// column within some hundred blocks of `home`'s may lie in.
+/// column within some hundred blocks of `home`'s may lie in. Where nodes meet, the first one's
+/// cells stand. Uber 12's go before the land's own: there the original's common nodes under ground
+/// hold some 10 cells, half their cap.
 pub(crate) fn layers_around(
     home: Hex,
     zone_of: impl Fn(Hex) -> Option<usize>,
@@ -4027,7 +4029,7 @@ pub(crate) fn layers_around(
         .filter_map(zone_of)
         .flat_map(|zone| layers[zone].iter().copied())
         .collect();
-    found.sort_unstable_by(|a, b| a.name.cmp(&b.name));
+    found.sort_unstable_by_key(|layer| (!layer.name.contains("_uber12_"), &layer.name));
     found.dedup_by(|a, b| a.name == b.name);
     found
 }
@@ -4164,11 +4166,11 @@ impl HarvestGround for AdventureGround {
             (high < 255).then(|| open(high + 1))
         };
         match spot {
-            Spot::Top if shape.canopy() => canopy(),
+            Spot::Top | Spot::Land if shape.canopy() => canopy(),
             Spot::Canopy => canopy(),
-            Spot::Top => {
+            Spot::Top | Spot::Land | Spot::Ground => {
                 let height = profile.height;
-                let shore = shape.shore() == Some(profile.layers.surface);
+                let shore = shape.shore() == Some(profile.layers.surface) && spot != Spot::Land;
                 // Dry ground, a hollow below the sea's level too, since the official rates are
                 // probably per land column, the spires' dry hollows among them. No liquid over
                 // the top nor in its cell ([`AdventureGround::liquid_top`]).
@@ -4177,7 +4179,12 @@ impl HarvestGround for AdventureGround {
                 let fits = |top: &Top| {
                     let cell = top.y + 1;
                     let within = heights.is_none_or(|[low, high]| (low..high).contains(&cell));
-                    within && cell < 256 && (ground || !top.open_ground())
+                    let level = if top.open_ground() {
+                        ground
+                    } else {
+                        spot != Spot::Ground
+                    };
+                    within && cell < 256 && level
                 };
                 chosen(profile.levels().tops(), draw, fits).map(|top| open(top.y + 1))
             }
