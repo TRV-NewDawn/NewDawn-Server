@@ -334,6 +334,7 @@ impl Feature {
             | Self::BattleBlock
             | Self::BuyMany
             | Self::CustomEmotes
+            | Self::FullBags
             | Self::GeodeSurface
             | Self::DiscordConnect => &[],
         }

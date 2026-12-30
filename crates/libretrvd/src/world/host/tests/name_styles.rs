@@ -146,14 +146,15 @@ fn looks_by_name_reach_lists() {
     let hers = |name: &str| (name.to_owned(), css.css.clone());
     assert_eq!(named(&mut to_alice), [hers("Carol")]);
 
-    let mut tell = |f: &mut Fixture| {
+    let tell = |f: &mut Fixture| {
         let changed = styles.change(NamedStyles::read(&mut f.store).unwrap());
         f.host.named_styles_changed(&changed);
         changed.len()
     };
     assert_eq!(tell(&mut f), 0);
     let admin = Actor::Admin { uid: 1, pid: 1 };
-    f.store.accounts().rename(admin, carol, "Dora").unwrap();
+    let renamed = f.store.accounts().rename(admin, carol, "Dora");
+    renamed.unwrap().unwrap();
     assert_eq!(tell(&mut f), 2);
     let plain = |name: &str| (name.to_owned(), String::new());
     assert_eq!(named(&mut to_alice), [plain("Carol"), hers("Dora")]);

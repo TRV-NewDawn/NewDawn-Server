@@ -82,7 +82,9 @@ pub struct Stack {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum GearSet {
+    /// Physical damage.
     Physical,
+    /// Magic damage.
     Magic,
 }
 

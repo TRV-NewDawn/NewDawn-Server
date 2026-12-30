@@ -242,7 +242,7 @@ fn maxed_set_claimed_whole() {
         return;
     };
     let install = libretrv_content::Install::open(&root).expect("the install opens");
-    let stats = crate::world::content::BaseStats::of(libretrv_world::Data::builtin());
+    let stats = crate::world::content::BaseStats::of(libretrv_world::data::Data::builtin());
     let players = crate::world::content::PlayerBuilder::load(&install, stats).unwrap();
     let entry = HubEntry::synthetic_with(players, Some(0)).unwrap();
     let content = tables::from_install(&root).unwrap();
@@ -260,7 +260,7 @@ fn maxed_set_claimed_whole() {
             set: Some(damage),
         };
         let mut row = f.host.gift_row(&gift, i64::MAX).unwrap();
-        row.id = format!("set-{at}");
+        row.id = protocol::claim_id(row.given_at);
         row.seq = f.store.claims().add(alice, &row).unwrap();
         assert!(f.host.tell_new_claim(alice, &row));
         drain(&mut to_alice);
