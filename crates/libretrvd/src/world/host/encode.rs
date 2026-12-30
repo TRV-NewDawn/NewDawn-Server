@@ -442,7 +442,9 @@ impl WorldHost {
             | WorldEvent::LiquidChanged { .. }
             | WorldEvent::LootSpawned(_)
             | WorldEvent::LootCollected(_)
-            | WorldEvent::LootGone { .. } => None,
+            | WorldEvent::LootGone { .. }
+            | WorldEvent::DungeonsFound { .. }
+            | WorldEvent::DungeonsCleared => None,
             // A plant's stage goes only to those who hold its column ([`WorldHost::cell_changes`]).
             WorldEvent::BlocksChanged(changes) => {
                 let world = self.registry.world_of(to)?;
