@@ -774,14 +774,29 @@ async fn one_of_global_and_world_left_for_good() {
     assert_eq!(left(&mut alpha.as_conn, GLOBAL).await, GLOBAL);
     drop(alpha);
 
-    // Its client's own join at the login leaves it out of the global channel; one it asks for
-    // in the world doesn't.
+    // Its client's own join at a login leaves it out of the global channel, also when the world
+    // login was read before it; the next join, its player's, doesn't.
+    let mut alpha = enter(&harness, ADMIN, EMAIL_A, 4).await;
+    alpha.as_conn.send(&global_join(GLOBAL)).await;
+    alpha.as_conn.stays_open(Duration::from_millis(300)).await;
+    drop(alpha);
     let mut again = as_login(&harness, ADMIN, EMAIL_A).await.ok().unwrap();
     assert_eq!(joined_at(&again), [WORLD, HUB_SAY]);
     again.conn.send(&global_join(GLOBAL)).await;
     again.conn.stays_open(Duration::from_millis(300)).await;
+    join_global(&mut again.conn, GLOBAL).await;
+    assert_eq!(left(&mut again.conn, GLOBAL).await, GLOBAL);
     drop(again);
-    let mut alpha = enter(&harness, ADMIN, EMAIL_A, 4).await;
+
+    // A client that asks for none at its login has answered a keepalive without: its first join
+    // is the player's.
+    let mut alpha = enter(&harness, ADMIN, EMAIL_A, 5).await;
+    let ping = wire::AuthPing {
+        clock: 30.0.into(),
+        unknown_fields: Vec::new(),
+    };
+    alpha.as_conn.send(&ping.to_raw()).await;
+    alpha.as_conn.expect(wire::AuthPing::TYPE_ID).await;
     join_global(&mut alpha.as_conn, GLOBAL).await;
     assert_eq!(left(&mut alpha.as_conn, WORLD).await, WORLD);
     alpha.as_conn.send(&global_join("$Channel_World")).await;

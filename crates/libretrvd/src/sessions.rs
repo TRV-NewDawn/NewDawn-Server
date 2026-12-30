@@ -85,6 +85,9 @@ pub(crate) struct Session {
     left_chat: Mutex<Option<crate::chat::Lasting>>,
     /// The global chat channel its client asked for last, joined or not: never logged.
     asked_global: Mutex<Option<String>>,
+    /// Whether its client may yet ask for the global chat channel by itself, as at its login
+    /// ([`Session::ask_global`]).
+    login_joins: AtomicBool,
     /// The club chat channels its client was joined to, each with the club's name it was joined
     /// under (`crate::clubs`), kept apart from the global ones and not counted in
     /// data/chat_spam.yaml's `channels.most`.
@@ -453,9 +456,18 @@ impl Session {
         lock(&self.asked_global).clone()
     }
 
-    /// Notes that its client asked for the global chat channel `name`.
-    pub(crate) fn ask_global(&self, name: &str) {
+    /// Notes that its client asked for the global chat channel `name`; whether it did so by itself,
+    /// at its login: the first time, and before [`Session::login_answered`].
+    pub(crate) fn ask_global(&self, name: &str) -> bool {
         *lock(&self.asked_global) = Some(name.to_owned());
+        self.login_joins.swap(false, Ordering::Relaxed)
+    }
+
+    /// Notes that its client answered a keepalive sent after its login's notices: it has read them
+    /// by then and asked for what it asks for by itself. The original asks for nothing while its
+    /// "Join Global Chat" is off (`FUN_1400fcff0`).
+    pub(crate) fn login_answered(&self) {
+        self.login_joins.store(false, Ordering::Relaxed);
     }
 
     /// Whether its client joined the global chat channel `name`.
@@ -829,6 +841,7 @@ impl Registry {
             channels: Mutex::new(Vec::new()),
             left_chat: Mutex::new(None),
             asked_global: Mutex::new(None),
+            login_joins: AtomicBool::new(true),
             club_channels: Mutex::new(BTreeMap::new()),
             chat_paced_until: Mutex::new(None),
             chat_recent: Mutex::default(),

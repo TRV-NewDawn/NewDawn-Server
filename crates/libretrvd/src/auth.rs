@@ -1191,6 +1191,7 @@ async fn on_message(
         wire::AuthPing::TYPE_ID => match wire::AuthPing::from_raw_with(&message, limits) {
             Ok(ping) => {
                 trace!("AS ping");
+                session.login_answered();
                 conn.send(&protocol::auth_ping_answer(ping.clock.to_f64()))
                     .await?;
             }

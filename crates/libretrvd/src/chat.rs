@@ -18,7 +18,7 @@ use tracing::{debug, info, warn};
 use crate::net::{Conn, ConnError};
 use crate::protocol;
 use crate::server::Shared;
-use crate::sessions::{Phase, Session, channel_language};
+use crate::sessions::{Session, channel_language};
 use crate::tower::ArrivalLine;
 use crate::world::host::{
     ObjectRefusal, ObjectsSpawned, PickupRefusal, StampRefusal, Stamped, SwitchRefusal,
@@ -1731,14 +1731,15 @@ pub(crate) async fn join(shared: &Shared, session: &Session, channel: &str) -> O
             Some(protocol::world_channel_joined(session.id, world, muted))
         }
         Some(Lasting::Global) => {
-            let channel = if channel.starts_with(protocol::GLOBAL_CHANNEL_PREFIX) {
-                session.ask_global(channel);
-                channel.to_owned()
+            // Told by the order on this connection alone: the world login comes on another, and
+            // may be read before the login's own join.
+            let (channel, by_itself) = if channel.starts_with(protocol::GLOBAL_CHANNEL_PREFIX) {
+                (channel.to_owned(), session.ask_global(channel))
             } else {
-                session.asked_global()?
+                (session.asked_global()?, false)
             };
             let left = session.left_chat() == Some(Lasting::Global);
-            if left && session.phase() != Phase::InWorld {
+            if left && by_itself {
                 debug!("the login's join of the global chat channel its player left; ignored");
                 return None;
             }
