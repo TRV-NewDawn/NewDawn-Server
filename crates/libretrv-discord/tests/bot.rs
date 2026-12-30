@@ -14,6 +14,7 @@ use libretrv_discord::discord::Discord;
 use libretrv_discord::gateway::{self, Fatal};
 use libretrv_discord::guard::Guard;
 use libretrv_discord::links::Links;
+use libretrv_discord::members::Members;
 use libretrv_discord::moderation::{self, Moderation};
 use libretrv_discord::posts::Posts;
 use libretrv_discord::publish::Publish;
@@ -1711,6 +1712,47 @@ fn new_announcements_are_published_once() {
     turns();
     assert_eq!(published().last(), Some(&line(107)));
     assert_eq!(bot.state.read().published[&70], 107);
+}
+
+#[test]
+fn everyone_gets_the_members_role_once() {
+    let one = |id: u64, roles: Value| json!({"user": {"id": id.to_string()}, "roles": roles});
+    let first: Vec<Value> = (1000..2000)
+        .map(|id| one(id, json!(["60", "65"])))
+        .collect();
+    let mut bot_user = one(2002, json!([]));
+    bot_user["user"]["bot"] = json!(true);
+    let mut waits = one(2003, json!([]));
+    waits["pending"] = json!(true);
+    let rest = [
+        one(2000, json!([])),
+        one(2001, json!(["65"])),
+        bot_user,
+        waits,
+    ]
+    .into_iter()
+    .chain([2004, 99, 2005].map(|id| one(id, json!(["60"]))))
+    .collect::<Vec<_>>();
+    let discord = StandIn::start(move |asked| match asked.line.as_str() {
+        "GET /guilds/20/members?limit=1000&after=0" => (200, json!(first)),
+        "GET /guilds/20/members?limit=1000&after=1999" => (200, json!(rest)),
+        "PUT /guilds/20/members/2004/roles/65" => (404, json!({"code": 10007})),
+        _ => (200, json!({})),
+    });
+    let config = json!({
+        "discord": {"application": "10", "guild": "20", "token_file": "t", "page": "https://trv.example.org", "commands": []},
+        "state": "s",
+        "members": {"role": "65"},
+    });
+    let config = Config::parse(&config.to_string()).unwrap().members.unwrap();
+    let trove = StandIn::start(nothing);
+    let bot = bot(&discord, &trove, json!({}));
+    Members::new(Arc::clone(&bot.discord), config).turn();
+    let given = discord.got("PUT /guilds/20/members/");
+    let mut given: Vec<_> = given.into_iter().map(|asked| asked.line).collect();
+    given.dedup();
+    let line = |id: u64| format!("PUT /guilds/20/members/{id}/roles/65");
+    assert_eq!(given, [line(2000), line(2004), line(2005)]);
 }
 
 #[test]

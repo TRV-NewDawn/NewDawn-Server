@@ -14,6 +14,7 @@ use libretrv_discord::discord::Discord;
 use libretrv_discord::gateway::{self, Watch};
 use libretrv_discord::guard::Guard;
 use libretrv_discord::links::Links;
+use libretrv_discord::members::Members;
 use libretrv_discord::moderation::{self, Moderation};
 use libretrv_discord::posts::Posts;
 use libretrv_discord::publish::Publish;
@@ -108,6 +109,15 @@ fn run() -> Result<(), Box<dyn std::error::Error>> {
             loop {
                 publish.turn();
                 std::thread::sleep(publish.every());
+            }
+        });
+    }
+    if let Some(members) = config.members {
+        let members = Members::new(Arc::clone(&discord), members);
+        std::thread::spawn(move || {
+            loop {
+                members.turn();
+                std::thread::sleep(members.every());
             }
         });
     }

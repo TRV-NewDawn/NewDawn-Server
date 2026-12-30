@@ -16,6 +16,7 @@ pub mod guard;
 mod http;
 mod invites;
 pub mod links;
+pub mod members;
 pub mod moderation;
 mod picture;
 pub mod posts;

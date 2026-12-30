@@ -76,6 +76,17 @@ pub struct Config {
     pub posts: Option<PostsConfig>,
     /// Announcement channels whose messages are published; absent, none.
     pub publish: Option<PublishConfig>,
+    /// A role that everyone gets; absent, none.
+    pub members: Option<MembersConfig>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MembersConfig {
+    pub role: Snowflake,
+    /// How often the bot looks.
+    #[serde(default = "half_a_minute")]
+    pub every_seconds: u64,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -574,6 +585,11 @@ impl Config {
             if !(10..=3600).contains(&publish.every_seconds) {
                 return wrong("publish.every_seconds is a number from 10 to 3600".to_owned());
             }
+        }
+        if let Some(members) = &self.members
+            && !(10..=3600).contains(&members.every_seconds)
+        {
+            return wrong("members.every_seconds is a number from 10 to 3600".to_owned());
         }
         // A sign-in that is not renewed for 30 days ends.
         if !(1..=168).contains(&self.roles.every_hours) {

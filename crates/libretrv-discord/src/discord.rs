@@ -134,6 +134,9 @@ impl Ranks {
     }
 }
 
+/// How many members Discord tells of at once.
+const MEMBERS_MAX: usize = 1000;
+
 /// The ids in the list `ids`.
 pub(crate) fn snowflakes(ids: &Value) -> Vec<Snowflake> {
     let ids = ids.as_array().into_iter().flatten();
@@ -696,6 +699,27 @@ impl Discord {
     pub(crate) fn member(&self, member: Snowflake) -> Result<Value, DiscordError> {
         let path = format!("/guilds/{}/members/{member}", self.guild);
         self.ask("GET", &path, None)
+    }
+
+    /// Everyone in the server, as Discord tells of them.
+    pub(crate) fn members(&self) -> Result<Vec<Value>, DiscordError> {
+        let mut all = Vec::new();
+        let mut after = Snowflake(0);
+        loop {
+            let guild = self.guild;
+            let path = format!("/guilds/{guild}/members?limit={MEMBERS_MAX}&after={after}");
+            let Value::Array(page) = self.ask("GET", &path, None)? else {
+                return Ok(all);
+            };
+            let last = page.last().and_then(|member| member["user"]["id"].as_str());
+            let last = last.and_then(|id| id.parse().ok());
+            let is_full = page.len() == MEMBERS_MAX;
+            all.extend(page);
+            match last {
+                Some(last) if is_full => after = last,
+                _ => return Ok(all),
+            }
+        }
     }
 
     /// Leaves `member` with `roles` and no others.
