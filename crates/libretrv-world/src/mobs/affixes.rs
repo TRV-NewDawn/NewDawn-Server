@@ -263,12 +263,6 @@ fn holds(tags: &[String], tag: &str) -> bool {
     tags.iter().any(|held| held.eq_ignore_ascii_case(tag))
 }
 
-/// Whether a birth of `tags` is affixed.
-#[must_use]
-pub fn affixed(tags: &[String]) -> bool {
-    holds(tags, AFFIXES_TAG) && !holds(tags, NO_AFFIX_TAG)
-}
-
 /// The mods a birth of `seed` takes among `mods`, with their rows, in draw order:
 /// its seed's named one, else for an affixed birth the draws `key` makes until their entries
 /// reach `count`.
@@ -288,7 +282,10 @@ pub fn draw<'a>(
         .prefab
         .as_ref()
         .map_or(&[][..], |prefab| &prefab.tags[..]);
-    if !affixed(&seed.tags) || holds(own, NO_AFFIX_TAG) {
+    // By its birth's tags, or by its prefab's own where that is a world boss's (a mana beast's).
+    let boss = holds(own, crate::spawner::WORLD_BOSS_TAG) && holds(own, AFFIXES_TAG);
+    let kept = holds(&seed.tags, NO_AFFIX_TAG) || holds(own, NO_AFFIX_TAG);
+    if !(boss || holds(&seed.tags, AFFIXES_TAG)) || kept {
         return Vec::new();
     }
     let mut open: Vec<(usize, &BossMod)> = (mods.iter().enumerate())

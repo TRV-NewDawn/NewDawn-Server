@@ -2116,17 +2116,23 @@ impl Sim {
         let plan = (content.mob_kinds.get(&kind)).and_then(|kind| kind.zone_plan.as_ref());
         // A boss's clone (`spawnclonemultiple`) is recognised by its prefab's or its spawn's
         // `clone` tag, and is stronger where its prefab is an elite's; any other is ordinary, and an
-        // affix's creature and a small summon go by their prefab rows (mob_tiers.yaml).
-        let own = content.prefabs.get(prefab).map(|own| &own.tags);
-        let mut tags = (own.into_iter().flatten()).chain(&spawn.tags);
-        let elite = (own.into_iter().flatten()).any(|tag| tag.eq_ignore_ascii_case("elite"));
+        // affix's creature and a small summon go by their prefab rows (mob_tiers.yaml). One of a
+        // world boss's prefab is one, as on the open ground (a mana beast, seen in 3 births).
+        let own = content.prefabs.get(prefab).map_or(&[][..], |own| &own.tags);
+        let named = |tag: &str| own.iter().any(|own| own.eq_ignore_ascii_case(tag));
         let cloned = spawn.flags[3];
-        let role = if elite && (cloned || tags.any(|tag| tag.eq_ignore_ascii_case(CLONE_TAG))) {
+        let clone = (cloned || named(CLONE_TAG))
+            || (spawn.tags.iter()).any(|tag| tag.eq_ignore_ascii_case(CLONE_TAG));
+        let boss = !clone && named(crate::spawner::WORLD_BOSS_TAG);
+        let birth = (content.data.spawn_layers()).birth(crate::spawner::Rank::Plain, boss, level);
+        let role = if clone && named("elite") {
             MobRole::Clone
         } else {
-            MobRole::Normal
+            birth.role
         };
-        let mut seed = content.mob_seed(kind, level, role).zoned(plan);
+        let mut seed = (content.mob_seed(kind, level, role))
+            .zoned(plan)
+            .drawn(birth.scale);
         let ranked = spawn.spawn_type == NPC_RANKED;
         if let Some(level) = told {
             seed.level = Some(if ranked { -1 } else { i32::from(level) });

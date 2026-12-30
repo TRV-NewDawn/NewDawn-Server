@@ -224,6 +224,11 @@ roster:
   - {name: moray_mana_water, prefab: npc/moray_mana_water, attack_state: shootattack}  # Seen DW: every land top, never the sea floor; shooterBasic, noaffix
   - {name: beeniebot_mana, prefab: npc/beeniebot_mana, attack_state: shootattack}      # Seen DW and Skylands; shooterBasic
   - {name: diatryma_mana_air, prefab: npc/diatryma_mana_air}            # Seen Skylands; meleeBasic, noaffix
+  # The mana beasts: a dying mana beeniebot bears one of the four one time in three, each as often (its prefab's own trigger).
+  - {name: foxspirit_manabeast_water, prefab: npc/foxspirit_manabeast_water}  # Seen in the Igneous Islands, 2 births of 3 beeniebots' deaths, a world boss's strength and mods
+  - {name: phoenix_manabeast_air, prefab: npc/phoenix_manabeast_air}    # Seen in the Cursed Skylands, 1 birth of 2 deaths
+  - {name: trex_manabeast_fire, prefab: npc/trex_manabeast_fire}        # The install's; not seen
+  - {name: hellbug_manabeast_opal, prefab: npc/hellbug_manabeast_opal}  # The install's; not seen
   - {name: bat_brown, prefab: npc/bat_brown}                            # Seen DW: highlands stone
   - {name: zombie, prefab: npc/biped_zombie}                            # Seen DW: undead stone
   - {name: miner_drudge, prefab: npc/biped_miner_drudge}                # Seen aw: frontier

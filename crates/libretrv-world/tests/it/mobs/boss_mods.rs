@@ -171,3 +171,58 @@ fn sky_realm_boss_same_count() {
         assert!(boss.affixes.len() >= 3, "{:?}", boss.affixes);
     }
 }
+
+/// A dying mana beeniebot bears one of the four mana beasts one time in three (its prefab's own
+/// trigger), a world boss of the bot's level by its prefab's tags: 3.8 times the level's health,
+/// drawn larger, with its mods. It outlives the bot's corpse.
+#[test]
+fn dying_beeniebot_bears_mana_beast() {
+    use libretrv_world::mobs::MobRole;
+    use libretrv_world::worlds::ZoneLevel;
+    const BOTS: usize = 60;
+    let Some((content, mut t)) = titan_stage() else {
+        return;
+    };
+    players(&mut t, None, ["Alice"], Some(1e12));
+    let bot = content.data.by_prefab("npc/beeniebot_mana").unwrap();
+    let ordinary = content.data.mob_tier(ZoneLevel::new(12).unwrap()).health;
+    let blow = flat_hit(1_000_000_000);
+    let mut now = Instant::now();
+    let mut beasts = Vec::new();
+    for _ in 0..BOTS {
+        let view = spawn_one(&mut t, content.mob_seed(bot, 12, MobRole::Normal), now);
+        put(&mut t, 1, view.position, [0.0; 3]);
+        now += MOB_WAKE;
+        t.registry.tick(now);
+        let struck = t
+            .registry
+            .strike(SessionId(1), Strike::Ability, Some(&blow), now, &|_| true);
+        let mut told = to(&struck.unwrap().events, 1);
+        for _ in 0..120 {
+            now += TICK;
+            told.extend(to(&t.registry.tick(now), 1));
+        }
+        let left = |mob| {
+            (told.iter()).any(
+                |event| matches!(event, WorldEvent::MobRemoved { mob: gone, .. } if *gone == mob),
+            )
+        };
+        assert!(left(view.entity), "the bot's corpse");
+        for event in &told {
+            if let WorldEvent::MobSpawned(beast) = event
+                && beast.kind.contains("_manabeast_")
+                && !beast.tags.iter().any(|tag| tag == "clone")
+            {
+                assert!(beast.max_health >= ordinary * 3.8 - 1.0, "{beast:?}");
+                assert!(beast.level == Some(12) && beast.scale >= 1.5 && !beast.affixes.is_empty());
+                assert!(!left(beast.entity), "{} left with the bot", beast.kind);
+                beasts.push(beast.kind.clone());
+            }
+        }
+        t.registry.despawn_mobs(SessionId(1), now).unwrap();
+    }
+    assert!((10..=32).contains(&beasts.len()), "{beasts:?} of {BOTS}");
+    beasts.sort_unstable();
+    beasts.dedup();
+    assert_eq!(beasts.len(), 4, "{beasts:?}");
+}
