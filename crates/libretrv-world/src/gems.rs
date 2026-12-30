@@ -7,7 +7,7 @@ use libretrv_content::tables::{
 use crate::WorldContent;
 use crate::gear::stat_kind::{MAGIC_DAMAGE, PHYSICAL_DAMAGE};
 use crate::gear::{Dice, GivenStat, StatKind};
-use crate::inventory::{GemData, GemRoll};
+use crate::inventory::{GemData, GemRoll, ItemData};
 
 /// The tiers of the empowered gems: from 100 (103-475, theirs are 109 to 112 and 120 to 123,
 /// the plain gems' below 100).
@@ -319,6 +319,19 @@ fn describe(choice: &GemChoice) -> String {
         words.push(format!("at tier {tier}"));
     }
     words.join(" ")
+}
+
+/// The values of a gem of `prefab` given with none: made at level 1 of its prefab's tier from
+/// `seed`, as the forge makes one. `None` when it is no gem.
+pub(crate) fn given(content: &WorldContent, prefab: &str, seed: u64) -> Option<ItemData> {
+    let def = content.items.get(prefab)?;
+    let tier = def.gem.as_ref()?.tier;
+    let first = GemSpec {
+        level: Some(1),
+        ..GemSpec::default()
+    };
+    let made = make(def, tier, content.gem_tiers.get(tier), &first, seed).ok()?;
+    Some(ItemData::Gem(made))
 }
 
 /// A gem of `def` at `tier`, its level and stats made by `spec`, what it leaves out rolled from

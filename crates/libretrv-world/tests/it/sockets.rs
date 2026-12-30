@@ -323,3 +323,26 @@ fn empowered_gem_is_worn() {
     let worn: Vec<&str> = worn.iter().map(|(_, path)| path.as_str()).collect();
     assert_eq!(worn, [SWAP]);
 }
+
+/// Gems given with no values, as a quest's reward or a product gives them, are made at level 1,
+/// each its own.
+#[test]
+fn plain_gems_are_given_made() {
+    let mut t = harness();
+    let alice = t.account("Alice");
+    t.registry
+        .join_hub(&mut t.store, SessionId(1), PlayerSeed::new(alice))
+        .unwrap();
+    let gems = [ItemStack::new(BLUE, 2)];
+    t.registry
+        .grant_items(&mut t.store, alice, &gems, &[])
+        .unwrap();
+    let held = t.registry.inventory(SessionId(1)).unwrap().items();
+    let levels =
+        held.filter(|(_, _, slot)| slot.item.prefab == BLUE)
+            .map(|(_, _, slot)| match &slot.item.data {
+                ItemData::Gem(gem) => (gem.level, slot.count),
+                _ => (-1, slot.count),
+            });
+    assert_eq!(levels.collect::<Vec<_>>(), [(1, 1), (1, 1)]);
+}

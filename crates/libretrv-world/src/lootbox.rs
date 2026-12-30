@@ -15,7 +15,7 @@ use tracing::{debug, info, warn};
 use crate::data::DataError;
 use crate::events::{EntityId, EntityIds, Outgoing, SessionId, WorldEvent};
 use crate::gear::Dice;
-use crate::gems::{GemChoice, GemElement, GemName, GemSpec};
+use crate::gems::{GemChoice, GemElement, GemName};
 use crate::geom::Position;
 use crate::inventory::{ContainerKind, Inventory, InventoryRefusal, InventoryUpdate, ItemData};
 use crate::loot::{ItemStack, LootCube};
@@ -1241,13 +1241,8 @@ fn made_gem(
     seed: u64,
 ) -> Option<ItemStack> {
     let def = crate::gems::draw(dice, gems, &GemChoice::default())?;
-    let own = def.gem.as_ref()?.tier;
-    let first = GemSpec {
-        level: Some(1),
-        ..GemSpec::default()
-    };
-    let made = crate::gems::make(def, own, content.gem_tiers.get(own), &first, seed).ok()?;
-    Some(ItemStack::new(def.path.clone(), 1).with_data(ItemData::Gem(made)))
+    let made = crate::gems::given(content, &def.path, seed)?;
+    Some(ItemStack::new(def.path.clone(), 1).with_data(made))
 }
 
 /// The gems of `gem`: the install's gems its prefab names ([`GemName`]) of its element, plain or

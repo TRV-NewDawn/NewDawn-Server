@@ -4,6 +4,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use crate::content::WorldContent;
 use crate::error::WorldError;
 use crate::events::{EntityId, EntityIds, Outgoing, SessionId};
 use crate::instance::Instance;
@@ -135,6 +136,28 @@ pub(crate) fn put_empty(
     update
 }
 
+/// `stacks` as they are given: a plain fish is a fresh one, not "Fermented"
+/// ([`crate::fishing::given`]), and each plain gem one made at level 1 ([`crate::gems::given`]).
+fn fresh(content: &WorldContent, stacks: &[ItemStack], ids: &EntityIds) -> Vec<ItemStack> {
+    let mut fresh = Vec::new();
+    for stack in stacks {
+        if stack.data != ItemData::Plain {
+            fresh.push(stack.clone());
+        } else if let Some(fish) = crate::fishing::given(&content.fishing, &stack.prefab) {
+            fresh.push(stack.clone().with_data(ItemData::Fish(fish)));
+        } else if let Some(gem) = crate::gems::given(content, &stack.prefab, ids.next().0) {
+            fresh.push(ItemStack::new(stack.prefab.clone(), 1).with_data(gem));
+            for _ in 1..stack.count {
+                let gem = crate::gems::given(content, &stack.prefab, ids.next().0);
+                fresh.extend(gem.map(|gem| ItemStack::new(stack.prefab.clone(), 1).with_data(gem)));
+            }
+        } else {
+            fresh.push(stack.clone());
+        }
+    }
+    fresh
+}
+
 impl Registry {
     /// Gives `stacks` to `account`'s player, each stack all of it or nothing and the whole grant
     /// all or nothing ([`Inventory::add`]: into the container its category names, onto a stack
@@ -147,16 +170,7 @@ impl Registry {
         starter: &[(ContainerKind, usize, ItemStack)],
     ) -> Result<HeldChange, GrantError> {
         let done = |_: &mut Store, _: &[ItemRow], _: &[(u32, u32)]| Ok(());
-        // A fish given plain is a fresh one, not "Fermented" ([`crate::fishing::given`]).
-        let book = &self.content().fishing;
-        let fresh = |stack: &ItemStack| match crate::fishing::given(book, &stack.prefab) {
-            Some(fish) if stack.data == ItemData::Plain => {
-                stack.clone().with_data(ItemData::Fish(fish))
-            }
-            _ => stack.clone(),
-        };
-        let stacks: Vec<ItemStack> = stacks.iter().map(fresh).collect();
-        let given = (None, &stacks[..], &[][..], None);
+        let given = (None, stacks, &[][..], None);
         let (change, ()) =
             self.grant_given(store, account, given, starter, Saved::AtFlush, done)?;
         Ok(change)
@@ -192,6 +206,7 @@ impl Registry {
         let items = self.content().items.clone();
         let ids = self.entity_ids().clone();
         let now = self.wall_ms(Instant::now());
+        let stacks = fresh(self.content(), stacks, &ids);
         let add = |inventory: &mut Inventory| {
             let mut update = InventoryUpdate::default();
             for kind in [
@@ -209,7 +224,7 @@ impl Registry {
                 update.merge(inventory.take(kind, at, 1)?);
             }
             update.merge(put_empty(inventory, placed, &ids));
-            for stack in stacks {
+            for stack in &stacks {
                 update.merge(inventory.add(stack, &items, &ids, now)?);
             }
             Ok(update)
@@ -285,13 +300,14 @@ impl Registry {
         let items = self.content().items.clone();
         let ids = self.entity_ids().clone();
         let now = self.wall_ms(Instant::now());
+        let give = fresh(self.content(), give, &ids);
         let exchange = |inventory: &mut Inventory| {
             let mut update = InventoryUpdate::default();
             for material in take {
                 let count = u64::try_from(material.count).unwrap_or_default();
                 update.merge(inventory.take_prefab(&material.prefab, count, &items)?);
             }
-            for stack in give {
+            for stack in &give {
                 update.merge(inventory.add(stack, &items, &ids, now)?);
             }
             Ok(update)
