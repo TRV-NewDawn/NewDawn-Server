@@ -1076,3 +1076,42 @@ fn lair_reads_nearest_island() {
     assert_eq!(nearest_top(&column, 85), Some(110));
     assert_eq!(nearest_top(&[], 85), None);
 }
+
+/// Past its budget a ground lets go of the dungeons nobody asked for lately, never of one in use: a
+/// walk asks for its dungeon a cell at a time, and more players in dungeons of their own than the
+/// budget holds read them all anew for each cell.
+#[test]
+fn dungeons_in_use_stay_past_the_budget() {
+    use super::{CELLS_KEPT, CellsMemo};
+    use crate::dungeons::DungeonCells;
+    use std::time::{Duration, Instant};
+    let room = || {
+        let mut cells = DungeonCells::default();
+        cells.stand(
+            [0, 40, 0],
+            libretrv_content::kiwi::Cell::default(),
+            Vec::new(),
+        );
+        Arc::new(cells)
+    };
+    let at = |n: i32| [n * 100, 40, 0];
+    let mut memo = CellsMemo::default();
+    let start = Instant::now();
+    // Thirty players, each in a dungeon of their own, with room for one.
+    (0..30).for_each(|n| memo.put(at(n), &room(), 1, start));
+    let ask = |memo: &mut CellsMemo, all: std::ops::Range<i32>| {
+        all.filter(|&n| memo.get(at(n)).is_some()).count()
+    };
+    assert_eq!(ask(&mut memo, 0..30), 30);
+    let look = CELLS_KEPT + Duration::from_secs(1);
+    memo.put(at(30), &room(), 1, start + look);
+    assert_eq!(ask(&mut memo, 0..31), 31);
+    // Twenty go on; at the next look but one, theirs alone are left, with those just read.
+    memo.put(at(31), &room(), 1, start + look * 2);
+    assert_eq!(ask(&mut memo, 0..20), 20);
+    memo.put(at(32), &room(), 1, start + look * 3);
+    assert_eq!(ask(&mut memo, 0..20), 20);
+    assert_eq!(memo.entries.len(), 21);
+    let rows: usize = memo.entries.values().map(|(cells, _)| cells.kept()).sum();
+    assert_eq!(memo.rows, rows);
+}

@@ -2070,16 +2070,6 @@ fn ground_reads_dungeon_pieces_once() {
         }
     }
     assert_eq!(reads(), 30, "each dungeon's pieces are read once");
-    // A ground keeping fewer cells than a room holds keeps the room being read, and drops it for
-    // the next.
-    let tight = g.with_cells_budget(1);
-    let (a, b) = (&mapped[0].1, &mapped[1].1);
-    ask(&tight, a);
-    ask(&tight, a);
-    assert_eq!(reads(), 31);
-    ask(&tight, b);
-    ask(&tight, a);
-    assert_eq!(reads(), 33);
 }
 
 #[test]

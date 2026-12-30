@@ -148,11 +148,12 @@ fn private_kits_assemble_in_worlds() {
             }
         }
         // The map's dungeons' cells: what a ground keeping them all would hold (it keeps the
-        // tuning's `cells_budget` at most).
-        let (mut cells, mut bytes) = (0, 0);
+        // tuning's `cells_budget` of rows, and those in use).
+        let (mut cells, mut rows, mut bytes) = (0, 0, 0);
         for (_, dungeon) in &mapped {
             let held = dungeon.cells(kits.source().as_ref(), true).unwrap();
-            (cells, bytes) = (cells + held.len(), bytes + held.bytes());
+            (cells, rows) = (cells + held.len(), rows + held.kept());
+            bytes += held.bytes();
         }
         let mut records: BTreeMap<KitClass, usize> = BTreeMap::new();
         for (_, dungeon) in &mapped {
@@ -161,11 +162,10 @@ fn private_kits_assemble_in_worlds() {
                 .or_default() += 1;
         }
         println!(
-            "tier {tier}: {} dungeons on the map ({bosses} with a boss, {records:?}) placed in {spent:?}; {columns} columns of one in {:?}; their cells {cells} in {} MB, {} bytes a cell",
+            "tier {tier}: {} dungeons on the map ({bosses} with a boss, {records:?}) placed in {spent:?}; {columns} columns of one in {:?}; their cells {cells} in {rows} rows, {} MB",
             mapped.len(),
             started.elapsed(),
-            bytes >> 20,
-            bytes / cells.max(1)
+            bytes >> 20
         );
         assert!(!mapped.is_empty());
         // Per biome, the mean of lairs and large dungeons a hex against its row's, and the lair

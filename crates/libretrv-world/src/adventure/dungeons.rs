@@ -4,6 +4,7 @@
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 use libretrv_content::dungeon::Kit;
 use libretrv_content::kiwi::Cell;
@@ -291,49 +292,49 @@ impl DungeonPlan {
     }
 }
 
-/// The cells of a ground's placed dungeons by origin, the least recently used dropped past its
-/// budget. The dungeon just read always stays, so one larger than the budget isn't read again
-/// and again.
+/// The cells of a ground's placed dungeons by origin. Past its budget those go that nobody asked for
+/// since the last look, [`CELLS_KEPT`] ago or longer. One in use stays whatever the budget says: a
+/// walk or a sight asks for it cell by cell, and would read all of it anew for each.
 #[derive(Default)]
 struct CellsMemo {
-    /// Each dungeon's cells, how many they are and when they were last read.
-    entries: HashMap<[i32; 3], (Arc<DungeonCells>, usize, u64)>,
+    /// Each dungeon's cells and whether anybody asked for them since the last look.
+    entries: HashMap<[i32; 3], (Arc<DungeonCells>, bool)>,
     /// The dungeons being read: the threads that make their columns ask for them at once.
     reading: HashMap<[i32; 3], Once<DungeonCells>>,
-    cells: usize,
-    clock: u64,
+    /// The rows they keep ([`DungeonCells::kept`]).
+    rows: usize,
+    looked: Option<Instant>,
 }
+
+/// How long a dungeon's cells stay at the least after somebody asked for them.
+const CELLS_KEPT: Duration = Duration::from_secs(10);
 
 impl CellsMemo {
     fn get(&mut self, origin: [i32; 3]) -> Option<Arc<DungeonCells>> {
-        self.clock += 1;
-        let (cells, _, used) = self.entries.get_mut(&origin)?;
-        *used = self.clock;
+        let (cells, asked) = self.entries.get_mut(&origin)?;
+        *asked = true;
         Some(Arc::clone(cells))
     }
 
-    /// Keeps `cells`, `len` of them, for `origin`.
-    fn put(&mut self, origin: [i32; 3], cells: &Arc<DungeonCells>, len: usize, budget: usize) {
-        self.clock += 1;
-        self.cells += len;
-        let entry = (Arc::clone(cells), len, self.clock);
-        if let Some((_, old, _)) = self.entries.insert(origin, entry) {
-            self.cells -= old;
+    /// Keeps `cells` for `origin`, read at `now`.
+    fn put(&mut self, origin: [i32; 3], cells: &Arc<DungeonCells>, budget: usize, now: Instant) {
+        self.rows += cells.kept();
+        if let Some((old, _)) = self.entries.insert(origin, (Arc::clone(cells), true)) {
+            self.rows -= old.kept();
         }
-        while self.cells > budget && self.entries.len() > 1 {
-            let Some(oldest) = self
-                .entries
-                .iter()
-                .filter(|(at, _)| **at != origin)
-                .min_by_key(|(_, (_, _, used))| *used)
-                .map(|(at, _)| *at)
-            else {
-                break;
-            };
-            if let Some((_, old, _)) = self.entries.remove(&oldest) {
-                self.cells -= old;
+        let looked = *self.looked.get_or_insert(now);
+        if self.rows <= budget || now.saturating_duration_since(looked) < CELLS_KEPT {
+            return;
+        }
+        self.looked = Some(now);
+        let rows = &mut self.rows;
+        self.entries.retain(|_, (cells, asked)| {
+            let stays = std::mem::take(asked) || *rows <= budget;
+            if !stays {
+                *rows -= cells.kept();
             }
-        }
+            stays
+        });
     }
 }
 
@@ -470,12 +471,6 @@ impl AdventureGround {
         change: impl FnOnce(&mut BTreeMap<Biome, DungeonRow>, &mut data::Dungeons),
     ) -> Self {
         self.planned(|plan| change(&mut plan.rows, &mut plan.tuning))
-    }
-
-    /// The ground keeping at most `cells` cells of its placed dungeons, and the one being read.
-    #[cfg(test)]
-    pub(super) fn with_cells_budget(self, cells: usize) -> Self {
-        self.with_placing(|_, tuning| tuning.cells_budget = cells)
     }
 
     /// The ground with the kits an admin placed, by hex, in place of those it
@@ -1552,7 +1547,7 @@ impl AdventureGround {
         let once = Arc::clone(memo.entry(dungeon.origin).or_default());
         drop(memo);
         let plan = || {
-            let began = std::time::Instant::now();
+            let began = Instant::now();
             let plan = PortalPlan::of(dungeon, &self.dungeon_cells(dungeon));
             let ms = began.elapsed().as_secs_f64() * 1000.0;
             tracing::debug!(kit = %dungeon.kit.name, ms, "a dungeon's portals planned");
@@ -1591,10 +1586,10 @@ impl AdventureGround {
             Arc::clone(memo.reading.entry(key).or_default())
         };
         let cells = Arc::clone(once.get_or_init(|| Arc::new(self.read_cells(dungeon))));
-        let len = cells.len();
         let mut memo = memo();
         if memo.reading.remove(&key).is_some() {
-            memo.put(key, &cells, len, self.dungeons.tuning.cells_budget);
+            let budget = self.dungeons.tuning.cells_budget;
+            memo.put(key, &cells, budget, Instant::now());
         }
         cells
     }

@@ -5,7 +5,8 @@
 # the open ground, once a dozen players stand apart.
 
 dungeons:
-  # The cells of its placed dungeons a ground keeps, 8 bytes each (default 8 M, 64 MB).
+  # The rows of its placed dungeons' cells a ground keeps, 8 bytes each (default 8 M, 64 MB); those
+  # that players stand in stay past it.
   cells_budget: 1000000
 
 caches:
