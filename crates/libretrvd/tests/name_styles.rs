@@ -5,7 +5,7 @@ mod support;
 use std::time::Duration;
 
 use libretrv_admin::Request;
-use libretrvd::protocol::NAME_STYLE;
+use libretrvd::protocol::{NAME_STYLE, NAMED_STYLE};
 use serde_json::{Value, json};
 use support::*;
 
@@ -41,6 +41,26 @@ async fn look(player: &mut Player) -> (i128, String, String) {
     tokio::time::timeout(Duration::from_secs(10), found)
         .await
         .expect("a look")
+}
+
+/// The next look by name the client gets: the name and the CSS.
+async fn named(player: &mut Player) -> (String, String) {
+    let found = async {
+        loop {
+            let message = player.world.next().await;
+            if message.type_id != NAMED_STYLE {
+                continue;
+            }
+            let text = |num| {
+                let bytes = message.field(num).unwrap().value.as_bytes().unwrap();
+                String::from_utf8(bytes.to_vec()).unwrap()
+            };
+            return (text(0), text(2));
+        }
+    };
+    tokio::time::timeout(Duration::from_secs(10), found)
+        .await
+        .expect("a look by name")
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -81,6 +101,8 @@ async fn an_admin_styles_a_name() {
     let own = i128::from(player.entity);
     let text = |key: &str| style[key].as_str().unwrap().to_owned();
     assert_eq!(look(&mut player).await, (own, text("markup"), text("css")));
+    let listed = named(&mut player).await;
+    assert_eq!(listed, ("Zqstyled".to_owned(), text("css")));
 
     let plain = json!({"account": id, "markup": "", "css": ""});
     let set = call(&harness, "account.name_style_set", plain)
@@ -91,4 +113,6 @@ async fn an_admin_styles_a_name() {
         (&json!(true), &json!(true))
     );
     assert_eq!(look(&mut player).await, (own, String::new(), String::new()));
+    let listed = named(&mut player).await;
+    assert_eq!(listed, ("Zqstyled".to_owned(), String::new()));
 }

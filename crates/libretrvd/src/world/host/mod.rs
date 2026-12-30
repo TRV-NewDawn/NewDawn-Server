@@ -1077,6 +1077,7 @@ struct Member {
     /// How its name looks, and whether its client asked for the looks of names ([`name_styles`]).
     name_style: name_styles::NameStyle,
     asks_name_styles: bool,
+    asks_named_styles: bool,
     /// Whether its client plays the emotes past the original's ([`custom_emotes`]).
     asks_custom_emotes: bool,
     /// The far land its client asked for, and when more may go ([`WorldHost::send_far`]).
@@ -2589,6 +2590,7 @@ impl WorldHost {
                 streamed_at: None,
                 name_style,
                 asks_name_styles: false,
+                asks_named_styles: false,
                 asks_custom_emotes: false,
                 far: libretrv_world::far::FarView::default(),
                 far_next: Instant::now(),

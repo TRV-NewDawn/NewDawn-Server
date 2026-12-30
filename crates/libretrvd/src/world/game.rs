@@ -284,6 +284,8 @@ struct Entry {
     subclass_due: Option<(Instant, (i64, i64))>,
     /// Its client asked for the looks of names, before the entry as a rule.
     asks_name_styles: bool,
+    /// And of the names in lists.
+    asks_named_styles: bool,
     /// Whether its client asked for the emotes past the original's.
     asks_custom_emotes: bool,
     /// How the net event being handled was met ([`counted_net_event`]): set by [`note_event`]
@@ -726,9 +728,11 @@ async fn handle(
         }
         wire::NetKeepalive::TYPE_ID => trace!("keepalive"),
         protocol::NAME_STYLES_REQUEST => {
-            let fits = protocol::name_styles_request(&message);
-            if fits && !std::mem::replace(&mut entry.asks_name_styles, true) && entry.joined {
-                ask_name_styles(player);
+            let version = protocol::name_styles_request(&message);
+            entry.asks_named_styles |= version == Some(2);
+            let first = version.is_some() && !std::mem::replace(&mut entry.asks_name_styles, true);
+            if first && entry.joined {
+                ask_name_styles(player, entry.asks_named_styles);
             }
         }
         protocol::CUSTOM_EMOTES_REQUEST => {
@@ -784,9 +788,15 @@ fn custom_emote(player: &Player<'_>, name: &str, params: &[net_event::Param]) ->
     on.then_some(number)
 }
 
-fn ask_name_styles(player: &Player<'_>) {
+fn ask_name_styles(player: &Player<'_>, named: bool) {
     let session = player.session;
-    _ = (player.instance.host).post_world(move |_, world| world.name_styles_asked(session));
+    let shared = Arc::clone(player.shared);
+    _ = (player.instance.host).post_world(move |_, world| {
+        world.name_styles_asked(session);
+        if named {
+            world.named_styles_asked(session, &shared.named_styles);
+        }
+    });
 }
 
 /// `/renameworld <name>`, `WORLD_RENAME {0: name}` (its builder `FUN_140476570` sends it on
@@ -1018,7 +1028,7 @@ async fn enter(
         teleported(player, at);
     }
     if entry.asks_name_styles {
-        ask_name_styles(player);
+        ask_name_styles(player, entry.asks_named_styles);
     }
     if entry.asks_custom_emotes {
         ask_custom_emotes(player);

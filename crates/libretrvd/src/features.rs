@@ -1,14 +1,18 @@
 //! Which features are on ([`Feature`]): as an admin switched each, else as trvd.yaml's `features` says.
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::sync::atomic::Ordering::Relaxed;
 use std::time::Duration;
 
 use libretrv_admin::{Feature, Need};
+use libretrv_codec::RawMessage;
 use libretrv_world::worlds::{WorldKey, adventure2::GEODE_SURFACE};
+use tracing::{debug, warn};
 
 use crate::server::Shared;
 use crate::store_actor::WorldHandle;
+use crate::world::host::name_styles::NamedStyles;
 
 /// How often [`serve_world`] looks.
 const LOOK: Duration = Duration::from_secs(2);
@@ -90,6 +94,15 @@ pub(crate) fn open_worlds(served: &[WorldKey], on: bool) -> Vec<WorldKey> {
     served.iter().copied().filter(open).collect()
 }
 
+/// Every thread that holds worlds.
+fn hosts(shared: &Shared) -> Vec<WorldHandle> {
+    let mut hosts: Vec<WorldHandle> = vec![shared.store.clone().into()];
+    if shared.threads.threaded() {
+        hosts.extend(shared.worlds.hosts());
+    }
+    hosts
+}
+
 /// Tells the worlds' content which of its features are on, as they are switched and read anew.
 pub(crate) fn serve_world(shared: &Arc<Shared>) {
     let task = Arc::clone(shared);
@@ -109,13 +122,24 @@ pub(crate) fn serve_world(shared: &Arc<Shared>) {
             task.world_content.get().full_bags_on.store(on, Relaxed);
             let on = task.feature_on(Feature::NameStyles);
             if task.world_content.get().name_styles_on.swap(on, Relaxed) != on {
-                let mut hosts: Vec<WorldHandle> = vec![task.store.clone().into()];
-                if task.threads.threaded() {
-                    hosts.extend(task.worlds.hosts());
-                }
-                for host in hosts {
+                for host in hosts(&task) {
                     _ = host.post_world(|_, world| world.name_styles_switched());
                 }
+            }
+            let named = match on {
+                true => task.store.call(NamedStyles::read).await,
+                false => Ok(Ok(BTreeMap::new())),
+            };
+            match named {
+                Ok(Ok(named)) => {
+                    let changed: Arc<[RawMessage]> = task.named_styles.change(named).into();
+                    for host in hosts(&task).into_iter().filter(|_| !changed.is_empty()) {
+                        let changed = Arc::clone(&changed);
+                        _ = host.post_world(move |_, world| world.named_styles_changed(&changed));
+                    }
+                }
+                Ok(Err(error)) => warn!(%error, "the looks of names did not read"),
+                Err(gone) => debug!(%gone, "the looks of names did not read"),
             }
             let on = task.feature_on(Feature::GeodeSurface);
             task.world_content.get().geode_surface_on.store(on, Relaxed);

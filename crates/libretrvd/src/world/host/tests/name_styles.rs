@@ -1,6 +1,6 @@
 //! The looks of names (`super::super::name_styles`).
 
-use super::super::name_styles::NameStyle;
+use super::super::name_styles::{NameStyle, NamedStyles};
 use super::*;
 
 fn gold(name: &str) -> NameStyle {
@@ -109,4 +109,56 @@ fn a_new_name_is_plain_until_styled_again() {
         .change_name_style(&mut f.store, Actor::server(), alice, style.clone())
         .unwrap();
     assert_eq!(kept(&mut f), style);
+}
+
+/// The name and the CSS of each look by name that `reader` got.
+fn named(reader: &mut OutboxReader) -> Vec<(String, String)> {
+    let text = |message: &RawMessage, num| {
+        let bytes = message.field(num).unwrap().value.as_bytes().unwrap();
+        String::from_utf8(bytes.to_vec()).unwrap()
+    };
+    drain(reader)
+        .iter()
+        .filter(|message| message.type_id == protocol::NAMED_STYLE)
+        .map(|message| (text(message, 0), text(message, 2)))
+        .collect()
+}
+
+/// A client that shows looks in lists gets those of players who are away, each change of them, and
+/// the old name plain after a rename.
+#[test]
+fn looks_by_name_reach_lists() {
+    let mut f = Fixture::new();
+    let (alice, bob, carol) = (f.account("Alice"), f.account("Bob"), f.account("Carol"));
+    let (mut to_alice, _) = f.join(1, alice, 41);
+    let (mut to_bob, _) = f.join(2, bob, 42);
+    let styles = NamedStyles::default();
+    let mut css = gold("Carol");
+    css.markup.clear();
+    let give = |f: &mut Fixture, style: &NameStyle| {
+        (f.host)
+            .change_name_style(&mut f.store, Actor::server(), carol, style.clone())
+            .unwrap();
+    };
+    give(&mut f, &css);
+    styles.change(NamedStyles::read(&mut f.store).unwrap());
+    f.host.named_styles_asked(SessionId(1), &styles);
+    let hers = |name: &str| (name.to_owned(), css.css.clone());
+    assert_eq!(named(&mut to_alice), [hers("Carol")]);
+
+    let mut tell = |f: &mut Fixture| {
+        let changed = styles.change(NamedStyles::read(&mut f.store).unwrap());
+        f.host.named_styles_changed(&changed);
+        changed.len()
+    };
+    assert_eq!(tell(&mut f), 0);
+    let admin = Actor::Admin { uid: 1, pid: 1 };
+    f.store.accounts().rename(admin, carol, "Dora").unwrap();
+    assert_eq!(tell(&mut f), 2);
+    let plain = |name: &str| (name.to_owned(), String::new());
+    assert_eq!(named(&mut to_alice), [plain("Carol"), hers("Dora")]);
+    give(&mut f, &NameStyle::default());
+    assert_eq!(tell(&mut f), 1);
+    assert_eq!(named(&mut to_alice), [plain("Dora")]);
+    assert_eq!(named(&mut to_bob), [], "never asked");
 }

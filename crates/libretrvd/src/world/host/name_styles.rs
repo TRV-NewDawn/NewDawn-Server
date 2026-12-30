@@ -1,7 +1,9 @@
 //! The looks that admins give players' names (`account.name_style_set`). They go only to clients that asked for them
 //! ([`protocol::NAME_STYLES_REQUEST`]), since the original one doesn't know the message.
 
+use std::collections::BTreeMap;
 use std::sync::atomic::Ordering;
+use std::sync::{Mutex, PoisonError};
 
 use super::*;
 
@@ -34,7 +36,77 @@ impl NameStyle {
     }
 }
 
+/// The looks of every styled name, for the lists that name players away from the reader.
+#[derive(Debug, Default)]
+pub(crate) struct NamedStyles(Mutex<BTreeMap<String, NameStyle>>);
+
+impl NamedStyles {
+    /// The looks the store holds now, by the name each player has now.
+    pub(crate) fn read(
+        store: &mut Store,
+    ) -> Result<BTreeMap<String, NameStyle>, libretrv_store::StoreError> {
+        let mut named = BTreeMap::new();
+        for (account, kept) in store.profile().extras(KEY)? {
+            let known = store.accounts().get(account)?;
+            let Some(name) = known.and_then(|account| account.display_name) else {
+                continue;
+            };
+            let style: NameStyle = serde_json::from_value(kept).unwrap_or_default();
+            let style = style.worn_by(&name);
+            if !style.is_plain() {
+                named.insert(name, style);
+            }
+        }
+        Ok(named)
+    }
+
+    /// Takes `now` as the looks; the messages that tell what changed, the names gone plain first.
+    pub(crate) fn change(&self, now: BTreeMap<String, NameStyle>) -> Vec<RawMessage> {
+        let mut held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let gone = held.keys().filter(|name| !now.contains_key(*name));
+        let gone = gone.map(|name| protocol::named_style(name, "", ""));
+        let new = now
+            .iter()
+            .filter(|(name, style)| held.get(*name) != Some(style));
+        let new = new.map(|(name, style)| protocol::named_style(name, &style.markup, &style.css));
+        let told = gone.chain(new).collect();
+        *held = now;
+        told
+    }
+
+    fn all(&self) -> Vec<RawMessage> {
+        let held = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        let all = held.iter();
+        all.map(|(name, style)| protocol::named_style(name, &style.markup, &style.css))
+            .collect()
+    }
+}
+
 impl WorldHost {
+    /// The client of `session` shows looks in its lists: it gets every styled name's now, and what changes later.
+    pub(crate) fn named_styles_asked(&mut self, session: SessionId, named: &NamedStyles) {
+        let Some(member) = self.members.get_mut(&session) else {
+            return;
+        };
+        member.asks_named_styles = true;
+        let all = named.all();
+        if !all.is_empty() {
+            self.deliver_frame(session, all, Delivery::Reliable);
+        }
+    }
+
+    /// Tells `changed` to every client that shows looks in its lists.
+    pub(crate) fn named_styles_changed(&mut self, changed: &[RawMessage]) {
+        let mut asked: Vec<SessionId> = (self.members.iter())
+            .filter(|(_, member)| member.asks_named_styles)
+            .map(|(session, _)| *session)
+            .collect();
+        asked.sort_unstable();
+        for session in asked {
+            self.deliver_frame(session, changed.to_vec(), Delivery::Reliable);
+        }
+    }
+
     /// The style of `account`'s name, as the store keeps it.
     pub(crate) fn stored_name_style(&self, store: &mut Store, account: AccountId) -> NameStyle {
         let kept: NameStyle = self.stored_extra(store, account, KEY);

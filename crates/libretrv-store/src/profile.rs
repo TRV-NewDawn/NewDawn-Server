@@ -718,6 +718,27 @@ impl Profiles<'_> {
         Ok(extra.flatten())
     }
 
+    /// The value of `key` in the profile `extra` of every account that has one, by account.
+    pub fn extras(&self, key: &str) -> Result<Vec<(AccountId, Value)>> {
+        let mut statement = self.store.conn.prepare_cached(
+            "SELECT account_id, extra_json FROM profile_meta
+             WHERE instr(extra_json, json_quote(?1)) > 0 ORDER BY account_id",
+        )?;
+        let rows = statement.query_map([key], |row| {
+            let text = row.get_ref(1)?.as_str()?;
+            let value = encoding::json_field(text, key).map_err(|err| {
+                rusqlite::Error::FromSqlConversionFailure(1, Type::Text, Box::new(err))
+            })?;
+            Ok((row.get(0)?, value))
+        })?;
+        let mut found = Vec::new();
+        for row in rows {
+            let (account, value) = row?;
+            found.extend(value.map(|value| (account, value)));
+        }
+        Ok(found)
+    }
+
     /// Canonical JSON of the live profile (sorted keys, rows in key order, `modified_locally`
     /// included, latest cornerstone by revision and digest). This is what snapshots store.
     pub fn canonical_json(&self, account: AccountId) -> Result<String> {

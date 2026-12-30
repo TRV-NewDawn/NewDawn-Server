@@ -1972,6 +1972,7 @@ impl ServerBuilder {
             started: Instant::now(),
             daemon_uid,
             world_content: crate::reload::Live::shared(world_content),
+            named_styles: crate::world::host::name_styles::NamedStyles::default(),
             hub_columns: column_world.is_some(),
             map_deflate: self.map_deflate,
             world_lifetime,
@@ -2378,6 +2379,8 @@ pub(crate) struct Shared {
     /// The block palette, object items and class table the worlds run with.
     /// The worlds' content, whose data a reload may change (`crate::reload`).
     pub(crate) world_content: crate::reload::Live<WorldContent>,
+    /// The looks of every styled name (`crate::features::serve_world` keeps them).
+    pub(crate) named_styles: crate::world::host::name_styles::NamedStyles,
     /// Whether the hubs' terrain is the entry's map columns: their map-data connections ask the
     /// world host for the entry's map data (`crate::world::host::WorldHost::entry_map_data`),
     /// whose columns go out in the variant the hub's protection switch puts in force.
