@@ -43,12 +43,15 @@ pub fn open_many_answer(message: &RawMessage) -> Option<RawMessage> {
 }
 
 /// What `message`, an [`OPEN_BOXES`], asks for, its count held to [`MOST_BOXES`]; the item id alone
-/// for one that asks for no box.
+/// for one that asks for no box. The wire leaves out a field that is 0, so an absent kind is 0.
 pub fn open_boxes(message: &RawMessage) -> Result<OpenBoxes, i64> {
     let item = int(message, 0).unwrap_or(0);
     let count = int(message, 2).unwrap_or(0).min(i64::from(MOST_BOXES));
     let count = u32::try_from(count).ok().filter(|count| *count > 0);
-    let kind = int(message, 1);
+    let kind = match message.field(1) {
+        Some(_) => int(message, 1),
+        None => Some(0),
+    };
     let (count, kind) = count.zip(kind).ok_or(item)?;
     Ok(OpenBoxes {
         item,
@@ -103,5 +106,17 @@ mod tests {
         assert_eq!(read(&[7, 1, 0, 0]), Err(7));
         assert_eq!(read(&[7, 1, -3, 0]), Err(7));
         assert_eq!(read(&[7]), Err(7));
+
+        let free = RawMessage {
+            type_id: OPEN_BOXES,
+            fields: vec![RawField::int(0, 7), RawField::int(2, 10)],
+        };
+        let asked = OpenBoxes {
+            item: 7,
+            kind: 0,
+            count: 10,
+            until_rare: false,
+        };
+        assert_eq!(open_boxes(&free), Ok(asked));
     }
 }
