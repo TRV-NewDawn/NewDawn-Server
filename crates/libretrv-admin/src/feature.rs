@@ -242,6 +242,9 @@ features! {
     /// Several loot boxes at once.
     OpenMany, "open_many", "Opening several boxes at once",
         "Players whose game asks for it open up to 100 loot boxes with one click. Each box is drawn as if opened alone.", [];
+    /// The players' queue for a match.
+    PvpQueue, "pvp_queue", "Queue for player matches",
+        "Players queue for a match against each other, which opens once two or more wait. Off, only an admin opens matches.", [];
     /// Emotes past the original's.
     CustomEmotes, "custom_emotes", "Custom emotes",
         "Players whose game has them can play the server's own dances, each with the name of who made it. Others see the plain dance.", [];
@@ -340,6 +343,7 @@ impl Feature {
             | Self::BattleBlock
             | Self::BuyMany
             | Self::OpenMany
+            | Self::PvpQueue
             | Self::CustomEmotes
             | Self::FullBags
             | Self::LongDays

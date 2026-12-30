@@ -1949,6 +1949,7 @@ impl ServerBuilder {
             catalog,
             blueprints: self.blueprints.clone(),
             tower: self.tower.clone().map(crate::tower::Desk::new),
+            pvp_queue: crate::pvp_queue::PvpQueue::default(),
             delves: delve_desk,
             clubs: crate::clubs::Clubs::new(clubs),
             puppets: crate::world::puppets::Puppets::default(),
@@ -2024,6 +2025,7 @@ impl ServerBuilder {
         crate::tower::serve(&shared, asked);
         crate::delves::serve(&shared, delves_asked);
         crate::travel::serve_trips(&shared, trips_asked);
+        crate::pvp_queue::serve(&shared);
         crate::clubs::serve_posts(&shared, club_posts_asked);
         crate::clubs::serve_fixture_news(&shared, club_news_heard);
         crate::club_hq::serve(&shared);
@@ -2335,6 +2337,8 @@ pub(crate) struct Shared {
     pub(crate) blueprints: Option<Arc<Blueprints>>,
     /// The Shadow Tower trvd serves (`crate::tower`).
     pub(crate) tower: Option<crate::tower::Desk>,
+    /// The players queued for a match (`crate::pvp_queue`).
+    pub(crate) pvp_queue: crate::pvp_queue::PvpQueue,
     /// The Delves' desk (`crate::delves`).
     pub(crate) delves: crate::delves::Desk,
     /// The clubs and their requests (`crate::clubs`).

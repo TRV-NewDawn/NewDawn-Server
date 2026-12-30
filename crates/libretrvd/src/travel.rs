@@ -884,9 +884,39 @@ async fn private_match(shared: &Arc<Shared>, mode: u8, players: [AccountId; 2]) 
         kills: look.kills,
         play_s: data.play_s,
     };
+    match_of(shared, setup, &players).await;
+}
+
+/// A match of the mode `mode` on `map` for the queue's `players` (`crate::pvp_queue`), as a private
+/// one.
+pub(crate) async fn queued_match(
+    shared: &Arc<Shared>,
+    mode: &str,
+    map: String,
+    players: &[AccountId],
+) {
+    let data = shared.minigames.as_ref().map(|m| &m.data.pvp);
+    let Some((data, look)) = data.and_then(|data| Some((data, data.modes.get(mode)?))) else {
+        return;
+    };
+    let setup = crate::world::host::MatchSetup {
+        mode: mode.to_owned(),
+        map,
+        kills: look.kills,
+        play_s: data.play_s,
+    };
+    match_of(shared, setup, players).await;
+}
+
+async fn match_of(
+    shared: &Arc<Shared>,
+    setup: crate::world::host::MatchSetup,
+    players: &[AccountId],
+) {
+    let mode = setup.mode.clone();
     let served = {
         let _creating = shared.worlds.creation_lock().lock().await;
-        serve_made(shared, "a private PvP match", move |store, host| {
+        serve_made(shared, "a PvP match", move |store, host| {
             host.serve_pvp(store, setup)
         })
         .await
@@ -894,12 +924,12 @@ async fn private_match(shared: &Arc<Shared>, mode: u8, players: [AccountId; 2]) 
     let world = match served {
         Ok(instance) => instance.world.id,
         Err(code) => {
-            warn!(code, "a private PvP match was not served");
+            warn!(code, "a PvP match was not served");
             return;
         }
     };
-    info!(world = %world, mode = key, "a private PvP match is open");
-    for account in players {
+    info!(world = %world, mode, players = players.len(), "a PvP match is open");
+    for &account in players {
         if let Some(session) = shared.registry.in_world(account) {
             let _ = change_world(shared, &session, Destination::Pvp(world)).await;
         } else if let Some(puppet) = shared.puppets.of_account(account) {

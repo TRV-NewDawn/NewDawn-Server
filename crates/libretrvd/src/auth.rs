@@ -158,6 +158,7 @@ async fn run(shared: &Arc<Shared>, stream: TcpStream, peer: IpAddr, conn_id: u64
     crate::clubs::logged_out(shared, &session);
     crate::friends::logged_out(shared, &session);
     crate::pvp_teams::logged_out(shared, &session);
+    crate::pvp_queue::logged_out(shared, &session);
     crate::delves::public::logged_out(shared, &session);
 }
 
