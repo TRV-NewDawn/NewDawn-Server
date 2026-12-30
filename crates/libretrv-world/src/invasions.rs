@@ -346,14 +346,12 @@ const LONGEST_RAY: f32 = 80.0;
 const FLOOR_DEPTH: i32 = 12;
 
 /// What the Colosseum's quest called while it runs. It holds its next call, and the points warned
-/// of with their births' times and their invaders. It holds how many invaders it called and the
-/// golems among them. Then the invaders born and the golems among them, and its arena.
+/// of with their births' times and their invaders. It holds how often it called. Then the invaders born and the golems among them, and its arena.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Called {
     next: Instant,
     warned: Vec<(Instant, [f32; 3], String)>,
     calls: usize,
-    golem_calls: usize,
     last: Option<Instant>,
     last_golem: Option<Instant>,
     born: Vec<(EntityId, String)>,
@@ -426,7 +424,6 @@ impl Instance {
             next: now,
             warned: Vec::new(),
             calls: 0,
-            golem_calls: 0,
             last: None,
             last_golem: None,
             born: Vec::new(),
@@ -523,21 +520,22 @@ impl Instance {
         if now >= called.next {
             let every = Duration::from_millis(colosseum.every_ms);
             called.next = (called.next + every).max(now);
-            let prefab = colosseum
-                .invader(called.calls, called.golem_calls)
-                .to_owned();
-            let golem = prefab == colosseum.golem;
-            called.calls += 1;
             called.last = Some(now);
+            let mut golem = false;
+            // One for each player who fights.
+            for nth in 0..self.fighters(at, called.arena).max(1) {
+                called.dice = crate::worldgen::mix(called.dice);
+                let prefab = colosseum.invader(called.calls, nth, called.dice).to_owned();
+                golem |= prefab == colosseum.golem;
+                let point = self.ring_point(at, called.arena, colosseum.ring, called.dice);
+                let birth = now + Duration::from_millis(colosseum.warning_ms);
+                called.warned.push((birth, point, prefab));
+                told.extend(self.to_all(&WorldEvent::Invasion(InvasionEvent::Warned { point })));
+            }
+            called.calls += 1;
             if golem {
-                called.golem_calls += 1;
                 called.last_golem = Some(now);
             }
-            called.dice = crate::worldgen::mix(called.dice);
-            let point = self.ring_point(at, called.arena, colosseum.ring, called.dice);
-            let birth = now + Duration::from_millis(colosseum.warning_ms);
-            called.warned.push((birth, point, prefab));
-            told.extend(self.to_all(&WorldEvent::Invasion(InvasionEvent::Warned { point })));
             changes.push(InvasionChange::Called { at: now, golem });
         }
         // The dungeons' next look comes by the next call or birth.
@@ -568,6 +566,19 @@ impl Instance {
             told.extend(self.quest_told(origin, at, &event));
         }
         told
+    }
+
+    /// The living players in the `arena` round the Colosseum's skull at `at`.
+    fn fighters(&self, at: [i32; 3], arena: Option<Arena>) -> usize {
+        let radius = arena.map_or(LONGEST_RAY, |arena| arena.radius);
+        let within = |feet: [f32; 3]| {
+            let [x, z] = [0, 2].map(|axis| feet[axis] - at[axis] as f32 - 0.5);
+            x.hypot(z) <= radius
+        };
+        let living = (self.sim.players.values()).filter(|player| player.death.is_none());
+        living
+            .filter(|player| within(player.outside().to_array()))
+            .count()
     }
 
     /// The arena round the Colosseum's skull at `at`, from the world's cells. Each of [`RAYS`]

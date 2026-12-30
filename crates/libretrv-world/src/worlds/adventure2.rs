@@ -601,17 +601,16 @@ impl Colosseum {
             .collect()
     }
 
-    /// The prefab of the `index`th invader (from 0) of a run that called `golems` golems before
-    /// it: each wave's first a golem while golems are due, else the others in turn.
+    /// The prefab of the invader the call `call` (from 0) brings its player `nth` (from 0): each
+    /// wave's first a golem, else one of the others by `dice`.
     #[must_use]
-    pub fn invader(&self, index: usize, golems: usize) -> &str {
-        if golems < self.golems && index.is_multiple_of(self.wave.max(1)) {
+    pub fn invader(&self, call: usize, nth: usize, dice: u64) -> &str {
+        if nth == 0 && call.is_multiple_of(self.wave.max(1)) {
             return &self.golem;
         }
-        let others = index - golems.min(index);
-        self.others
-            .get(others % self.others.len().max(1))
-            .unwrap_or(&self.golem)
+        let many = u64::try_from(self.others.len().max(1)).unwrap_or(1);
+        let drawn = usize::try_from((dice >> 7) % many).unwrap_or(0);
+        self.others.get(drawn).unwrap_or(&self.golem)
     }
 }
 

@@ -166,17 +166,16 @@ ground:
 colosseum:
   kit: lair/shadow/shadowcollosseum
   quest: quest_invasion_shadow                  # The install's objectives (expertise_gems_43)
-  every_ms: 6700                                # 6.65 to 7.86 s, 9 in a row
+  every_ms: 6750                                # Seen in 34 runs
   warning_ms: 4000                              # 4.0 to 4.05 s
   ring: 0.8                                     # the invaders come on the arena's circle at 4/5 of its radius (c1101b conn 8: 0x2DC s1 f3 40.0, 4/5 of the kit's ~50-block arena; the points 8 to 47 blocks from the skull)
-  # The invaders: golem_shadow_noloot 3, boot_shadow_noloot_noaffix 3, boot_shadow_noloot 1,
-  # nautilus_noloot_noaffix 2, observer_noloot_noaffix 1. Waves of three are a guess. Each wave's
-  # first is a golem until `golems` came; the rest are trvd's draw of the others, in turn.
+  # The invaders, one for each player in the arena at every call: every third call's first is a golem,
+  # past `golems` too, each other one of the others as often (seen 92, 90 and 85).
   golem: npc/golem_shadow_noloot
   golems: 3
   wave: 3
-  others: [npc/boot_shadow_noloot_noaffix, npc/nautilus_noloot_noaffix, npc/boot_shadow_noloot, npc/observer_noloot_noaffix]
-  survive_s: 60
+  others: [npc/boot_shadow_noloot_noaffix, npc/nautilus_noloot_noaffix, npc/observer_noloot_noaffix]
+  survive_s: 60                                 # Seen: the vault at 60.0 s, later while a golem lives
   explosion: invasion_explosion                 # Prefabs/invasion_explosion
   chest: gameplay/chest_shadow_animated
   offer: gameplay/tinyquest/offer_shadow_12
@@ -184,4 +183,4 @@ colosseum:
   lock:
     - {key: item/key/titankey_01, loot: item/key/titankey_01_loot}
     - {key: item/key/classgemkey_01, loot: item/key/classgemkey_01_loot}
-  src: "c1101b conn 8 (one run) unless marked; WIKI the win; the lock and the names"
+  src: "34 recorded runs, the rest c1101b conn 8; WIKI the win; the lock and the names"
