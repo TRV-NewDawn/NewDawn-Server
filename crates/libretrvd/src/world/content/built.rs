@@ -2037,6 +2037,18 @@ impl PlayerBuilder {
             .count()
     }
 
+    /// The id role of the ability a Rally Blade speaks through, of those every player has besides
+    /// its class's; `None` when the builder has none.
+    #[must_use]
+    pub fn friend_finder_role(&self) -> Option<usize> {
+        let slot = Some(slot_type::FRIEND_FINDER as usize);
+        let at = self
+            .generic
+            .iter()
+            .position(|item| item.slot_type == slot)?;
+        Some(self.ability_roles() + at)
+    }
+
     /// The id role of the collectable bound at slot type `slot_type`, one entry of
     /// [`COLLECTION_KINDS`] (an emblem kind has two). It is the index into [`OwnIds::embedded`]
     /// of the id the one there has. `None` for an entry the builder holds none of.
@@ -2410,7 +2422,7 @@ impl PlayerBuilder {
                             profile.loot_all_rarity,
                             profile.privilege,
                             profile.patron,
-                            profile.flags.flagged,
+                            (profile.flags.flagged, profile.flags.unfindable),
                             &profile.name_colours,
                         ),
                     );
@@ -3468,14 +3480,15 @@ fn class_progress(profile: &PlayerProfile) -> Result<Body, BuildError> {
 /// 0 and refuses emotes below 100, and it drops the entry's `SetEffectivePrivilegeLevel`, which
 /// comes before the entity. The Patron level is field 26, owner only, when not 0 (`FUN_1403112b0`).
 /// The name colours held and preferred are fields 25 and 29, when not at their defaults
-/// (`protocol::write_held_colours`). Every other field is at the default.
+/// (`protocol::write_held_colours`). Field 11 is false for a player whom no Rally Blade finds.
+/// Every other field is at the default.
 fn entity_section(
     name: &str,
     social_id: i64,
     loot_all_rarity: i64,
     privilege: i64,
     patron: i64,
-    flagged: i64,
+    (flagged, unfindable): (i64, bool),
     (colours, preferred): &(Vec<(i64, i64)>, i64),
 ) -> Vec<u8> {
     use libretrv_content::varint::{write_uleb, zigzag};
@@ -3494,6 +3507,11 @@ fn entity_section(
     };
     write_uleb(4 << 4, &mut out);
     write_uleb(zigzag(privilege), &mut out);
+    if unfindable {
+        // Field 11, a false: token 11 << 4.
+        write_uleb(11 << 4, &mut out);
+        out.push(0);
+    }
     if flagged != 0 {
         // Field 22, the flagged achievements, eight bytes: token (22 << 4) | 6.
         write_uleb((22 << 4) | 6, &mut out);
@@ -4091,7 +4109,7 @@ mod tests {
     #[test]
     fn players_privilege_sent_when_none_set() {
         let field_4 = |privilege| {
-            let body = entity_section("Zq", 7, 0, privilege, 0, 0, &(Vec::new(), -1));
+            let body = entity_section("Zq", 7, 0, privilege, 0, (0, false), &(Vec::new(), -1));
             let doc = binfab::parse_sections(&body);
             doc.sections
                 .get(1)

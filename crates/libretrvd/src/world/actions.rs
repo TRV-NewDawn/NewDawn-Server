@@ -653,8 +653,8 @@ pub(super) struct Answer {
     /// to let stand when the entity is a chest or a vault takes the key, and to cancel otherwise
     /// ([`super::host::WorldHost::world_interaction`]).
     pub(super) interactive: Option<(i64, i64)>,
-    /// The end of a key's use or a garden item's hold (its counter), for the world host to end
-    /// the vault's opening or the hold it began ([`super::host::WorldHost::end_key`]).
+    /// The end of a key's use, a garden item's hold or a world entity's use (its counter), for the
+    /// world host to end what it began ([`super::host::WorldHost::end_key`]).
     pub(super) key_end: Option<i64>,
     /// A consumable's use (its item and counter), for the world host to carry out or cancel
     /// ([`super::host::WorldHost::use_box`]).
@@ -1786,7 +1786,8 @@ impl Actions {
         };
         let served = if path.is_empty() {
             // A world interactive: the target is the spawned entity, the path empty
-            // (all 32 of S1).
+            // (all 32 of S1). The world host hears its end too: a Rally Blade's key is timed.
+            self.hold(counter, Held::Key);
             answer.interactive = Some((subject, counter));
             true
         } else if path.starts_with(POLE_PREFIX) && path.len() <= MAX_PATH {
@@ -4122,6 +4123,9 @@ mod tests {
         assert!(entity.own.is_empty());
         assert_eq!(entity.others, [begun(500)]);
         assert_eq!(entity.interactive, Some((500, 1)));
+        let let_go = [Param::Int64(1), text("")];
+        let end = f.on(net_event::END_OR_QUEUE_INTERACTION, &let_go);
+        assert_eq!(end.unwrap().key_end, Some(1));
         let answer = f
             .on(begin, &interaction(500, 2, "item/consumable/x"))
             .unwrap();

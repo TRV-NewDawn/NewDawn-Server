@@ -528,6 +528,14 @@ pub const TELEPORT_TO: &str = "TeleportTo";
 /// The client's confirmation of a `TeleportTo`, `(vec3f position)`, no field 4.
 pub const FINISH_TELEPORT: &str = "FinishTeleport";
 
+/// The Rally Blade's switch, `(bool)`, told by the player's ability `ability_friend_finder`
+/// (`FUN_1406dac70`).
+pub(crate) const ON_ACTIVE_CHANGED: &str = "OnActiveChanged";
+/// The Rally Blade found nobody, `()`, told as [`ON_ACTIVE_CHANGED`] (`FUN_1406daf10`).
+pub(crate) const ON_NO_TARGETS_FOUND: &str = "OnNoTargetsFound";
+/// The component the two name: 0x1DC's index.
+pub(crate) const FRIEND_FINDER_COMPONENT: i64 = 0x1dc / 2;
+
 /// The claim's effect on a plot, `()` (every claim of the captures;
 /// `FUN_140756b00`).
 pub(crate) const PLAY_CLAIM_EFFECT: &str = "PlayClaimEffect";

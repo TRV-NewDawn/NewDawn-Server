@@ -110,11 +110,10 @@ cyclic:
 
 # The world entities whose interaction the official server left unanswered, beside every
 # `scriptable` NPC (the Qubesly, the hub's pizza). A step that names one completes from the begin.
-# trvd cancels the begin of any entity it does not serve. No answer came to the begins of 3 Qubesly,
-# the Rally Blade, which the client then ends itself, and the Adventure Board, whose window is the
-# client's.
+# trvd cancels the begin of any entity it does not serve. No answer came to the begins of 3 Qubesly
+# and the Adventure Board, whose window is the client's. (Nor to the Rally Blade's, which trvd serves
+# when its key is let go or held, `rally_blade`.)
 unanswered:
-  - placeable/friendstone_interactive
   - placeable/hub/claims_interactive
   - placeable/hub/store_interactive
   - placeable/hub/adventures_interactive

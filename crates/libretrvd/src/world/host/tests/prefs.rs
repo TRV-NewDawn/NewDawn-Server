@@ -35,7 +35,8 @@ fn own_entity(f: &mut Fixture, session: SessionId, account: AccountId) -> Vec<u8
 
 /// A tutorial step, a flagged achievement and the weapons shown while riding. Each is told
 /// as the official server told the tutorial's (the own 0x1FE `{0: 2}`, seen na), the weapons
-/// to the others too. Each is kept over a relog in the own entity.
+/// to the others too, as whether a Rally Blade finds the player. Each is kept over a relog in the
+/// own entity.
 #[test]
 fn client_flags_survive_relog() {
     let mut f = Fixture::new();
@@ -66,6 +67,11 @@ fn client_flags_survive_relog() {
         .unwrap();
     assert_eq!(drain(&mut to_alice).len(), 1);
     assert_eq!(drain(&mut to_bob).len(), 1);
+    f.host
+        .client_flag(&mut f.store, s, FlagChange::Findable(false))
+        .unwrap();
+    assert_eq!(drain(&mut to_alice).len(), 1);
+    assert_eq!(drain(&mut to_bob).len(), 1);
 
     f.host.leave(&mut f.store, s);
     let (mut to_alice, _) = f.join(1, alice, 41);
@@ -74,6 +80,7 @@ fn client_flags_survive_relog() {
         tutorial: 2,
         flagged: 8,
         weapons_visible: true,
+        unfindable: true,
     };
     assert_eq!(f.host.player_profile(&mut f.store, s).unwrap().flags, kept);
     let blob = own_entity(&mut f, s, alice);
@@ -82,6 +89,7 @@ fn client_flags_survive_relog() {
         |wire: u64, section: usize, num: u64| own.component(wire).unwrap().get(section, num);
     assert_eq!(field(0x1fe, 0, 0), Some(Val::I64(2)));
     assert_eq!(field(0x00, 1, 22), Some(Val::I64(8)));
+    assert_eq!(field(0x00, 1, 11), Some(Val::Bool(false)));
     assert_eq!(field(0xa2, 0, 3), Some(Val::Bool(true)));
 }
 

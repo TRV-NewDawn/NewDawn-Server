@@ -141,6 +141,7 @@ mod progress;
 mod progression;
 mod pvp;
 mod quest_ledger;
+mod rally_blade;
 mod rampages;
 mod referrals;
 pub(crate) use pvp::{MatchSetup, OpenMatch, PvpRefusal};
@@ -1082,6 +1083,8 @@ struct Member {
     burst: Option<mapdata::Burst>,
     /// A dungeon portal trip the player took: when it goes and where ([`WorldHost::portal_trip`]).
     trip: Option<(Instant, [f32; 3])>,
+    /// Its use of a Rally Blade under way (`rally_blade`).
+    blade: Option<rally_blade::BladeUse>,
     /// The ids of the entities embedded in the player's own entity ([`Join::embedded`]).
     embedded: Vec<u64>,
     /// While a level up is being sent: the ids the player's own entity had before it, which the
@@ -2581,6 +2584,7 @@ impl WorldHost {
                 far_next: Instant::now(),
                 burst: None,
                 trip: None,
+                blade: None,
                 embedded: join.embedded,
                 level_up_ids: None,
                 swaps,
@@ -3253,7 +3257,11 @@ impl WorldHost {
         if self.claim_on_wire(store, session, subject) {
             return;
         }
-        // A Qubesly, the Rally Blade or a hub board leaves its begin unanswered (`golden_thread`).
+        // The Rally Blade's begin stands, answered once its key is let go or held (`rally_blade`).
+        if self.begin_blade(session, prefab.as_deref(), counter, now) {
+            return;
+        }
+        // A Qubesly or a hub board leaves its begin unanswered (`golden_thread`).
         if prefab.is_some_and(|prefab| self.leaves_unanswered(&prefab)) {
             trace!(session = %session, "a begin left unanswered, as the official server left it");
             return;
@@ -3400,11 +3408,12 @@ impl WorldHost {
         }
     }
 
-    /// `session`'s client ended its interaction `counter`, a key's use
-    /// (`EndOrQueueInteraction`, `crate::world::actions`): the vault's opening it began ends with
-    /// nothing, the key kept ([`Registry::end_key`]); the tick tells the lock.
+    /// `session`'s client ended its interaction `counter`, a key's use or one with a thing of the
+    /// world (`EndOrQueueInteraction`, `crate::world::actions`): the vault's opening it began ends
+    /// with nothing, the key kept ([`Registry::end_key`]); the tick tells the lock.
     pub(crate) fn end_key(&mut self, store: &mut Store, session: SessionId, counter: i64) {
         self.end_hold(store, session, counter);
+        self.end_blade(session, counter, Instant::now());
         if self.registry.end_key(session, counter, Instant::now()) {
             debug!(session = %session, "a vault's opening ended by its client");
         }
@@ -5695,6 +5704,7 @@ impl WorldHost {
         self.follow_gates(now);
         self.tell_tallies(now);
         self.trips_due(now);
+        self.blades_due(store, now);
         self.send_bursts();
         self.send_terraform_areas(now);
         self.follow_club_gardens();

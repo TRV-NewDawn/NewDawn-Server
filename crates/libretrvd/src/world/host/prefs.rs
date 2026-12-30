@@ -2,7 +2,8 @@
 //! steps (`SetTriggeredByIndex (int index, bool on)` on 0x1FE: bit `index` of f0, `FUN_1407b5f40`).
 //! Its flagged achievements (`SetFlaggedAchievement (int n)`: bit `n` of the entity's owner-only s1
 //! f22, `FUN_1408d0a70`). Whether its weapons show while it rides (`SetWeaponsVisible (bool)` on
-//! 0xA2: f3, which hides a rider's weapon slot when false, `FUN_140771b00`).
+//! 0xA2: f3, which hides a rider's weapon slot when false, `FUN_140771b00`). Whether a Rally Blade
+//! may take others to it (`rally_blade`: the entity's s1 f11).
 
 use libretrv_codec::RawMessage;
 use libretrv_entity::{Body, Delta, UpdateBuilder, Val, wires};
@@ -25,6 +26,8 @@ pub(crate) enum FlagChange {
     FlaggedAchievement(u32),
     /// The weapons shown, or not, while riding.
     WeaponsVisible(bool),
+    /// Found by the others' Rally Blades, or not. No event asks it: the blade's key does.
+    Findable(bool),
 }
 
 impl FlagChange {
@@ -58,6 +61,7 @@ impl FlagChange {
             Self::TutorialStep(index, _) => flags.tutorial &= !(1 << index),
             Self::FlaggedAchievement(n) => flags.flagged |= 1 << n,
             Self::WeaponsVisible(on) => flags.weapons_visible = on,
+            Self::Findable(on) => flags.unfindable = !on,
         }
         flags
     }
@@ -82,6 +86,11 @@ impl FlagChange {
                 delta.set(3, Val::Bool(on)).expect(IN_SCHEMA);
                 run.push_delta(&delta);
             }
+            Self::Findable(on) => {
+                let mut own = Body::new(wires::ENTITY).expect(IN_SCHEMA);
+                own.set_in(1, 11, Val::Bool(on)).expect(IN_SCHEMA);
+                run.push(&own);
+            }
         }
         protocol::entity_update(entity, &[run.bytes()])
     }
@@ -105,7 +114,11 @@ impl WorldHost {
         member.flags = flags;
         let (entity, account) = (member.entity, member.account);
         let update = change.update(entity.0, &flags);
-        if matches!(change, FlagChange::WeaponsVisible(_)) {
+        let seen = matches!(
+            change,
+            FlagChange::WeaponsVisible(_) | FlagChange::Findable(_)
+        );
+        if seen {
             self.deliver_to_mates(session, std::slice::from_ref(&update), Delivery::Reliable);
         }
         self.deliver_frame(session, vec![update], Delivery::Reliable);

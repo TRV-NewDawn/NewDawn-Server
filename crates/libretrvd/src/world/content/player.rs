@@ -235,6 +235,9 @@ pub struct ClientFlags {
     /// Whether its weapons show while it rides, 0xA2 f3 (`SetWeaponsVisible`), which the others
     /// see too.
     pub weapons_visible: bool,
+    /// Whether the others' Rally Blades leave it out, the entity's s1 f11 turned around
+    /// (`crate::world::host`'s `rally_blade`).
+    pub unfindable: bool,
 }
 
 /// What an account earned of the collectables: its rows, each kind's keys as the builder spells

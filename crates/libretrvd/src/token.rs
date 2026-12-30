@@ -14,6 +14,13 @@ pub(crate) fn fill_random(buf: &mut [u8]) -> Result<(), RandomError> {
     getrandom::fill(buf).map_err(|_| RandomError)
 }
 
+/// A number under `n`, 0 for none under it or without random bytes. Not even for a large `n`.
+pub(crate) fn random_below(n: usize) -> usize {
+    let mut bytes = [0u8; 8];
+    let drawn = fill_random(&mut bytes).map_or(0, |()| usize::from_le_bytes(bytes));
+    drawn.checked_rem(n).unwrap_or(0)
+}
+
 /// A 64-bit session token.
 pub(crate) struct Token([u8; 8]);
 
