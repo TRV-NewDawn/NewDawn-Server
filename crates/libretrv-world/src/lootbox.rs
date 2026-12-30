@@ -245,8 +245,7 @@ pub struct RingRarity {
 
 /// The gem boxes' tables, made at load from each tag `lockbox_gems_<colour>_tier<N>[_<M>_Mix]
 /// [_nodust]` of a colour it names that the file has no table of. Each is a plain gem of
-/// 0x2D2 tier N, or N or M (alike, or by `higher` for a tag of `tags`), of each of the colour's
-/// elements. Without `_nodust` each element's dust is in too, `dust`'s amount for tier N, and its
+/// 0x2D2 tier N, or N or M by `higher`, of each of the colour's elements. Without `_nodust` each element's dust is in too, `dust`'s amount for tier N, and its
 /// sparks from the colour's `sparks` tier on.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -265,7 +264,7 @@ pub struct GemTierRule {
     /// The sparks of the tags of `tags` seen to give them, by the same names.
     #[serde(default)]
     pub sparks: BTreeMap<String, u32>,
-    /// Of the gems of a `_Mix` tag of `tags`, the percent of its higher tier; half of any other's.
+    /// Of the gems of a `_Mix` tag, the percent of its higher tier.
     #[serde(default = "half")]
     pub higher: f64,
     /// Each element's dust and sparks.
@@ -302,6 +301,13 @@ pub struct Colour {
     pub elements: Vec<GemElement>,
     /// The lowest tier N whose tags give sparks.
     pub sparks: i64,
+    /// Of the dust and sparks of a tag that gives both, the percent of sparks.
+    #[serde(default = "even")]
+    pub spark_share: u32,
+}
+
+fn even() -> u32 {
+    50
 }
 
 /// Where a figure comes from. Each also reads under its older spelling (`FACT`, `OBSERVED`,
@@ -1301,7 +1307,7 @@ fn gem_tier_table(
         }
         None => vec![tiers.parse().ok()?],
     };
-    let higher = if seen.is_some() { rule.higher } else { half() };
+    let higher = rule.higher;
     let mut gems = Vec::new();
     for &element in &colour.elements {
         for &tier in &tiers {
@@ -1323,11 +1329,13 @@ fn gem_tier_table(
             };
             let fills = |row: &Row| !gives((items, records), row).is_empty();
             let gem = [gem(false), gem(true)].into_iter().find(fills)?;
-            gems.push(gem);
+            if gem.p > 0.0 {
+                gems.push(gem);
+            }
         }
     }
-    let item = |item: &str, n| Row {
-        p: 100.0,
+    let item = |item: &str, p, n| Row {
+        p,
         item: Some(item.to_owned()),
         n,
         ..Row::default()
@@ -1337,14 +1345,16 @@ fn gem_tier_table(
     let amount = amount.map(|&amount| [amount, amount]);
     let dusts = colour.elements.iter().filter_map(|e| rule.elements.get(e));
     let mut others: Vec<Row> = Vec::new();
+    let share = f64::from(colour.spark_share);
     if dust {
-        others.extend(dusts.clone().map(|dusts| item(&dusts.dust, amount)));
+        let rows = dusts.clone();
+        others.extend(rows.map(|dusts| item(&dusts.dust, 100.0 - share, amount)));
     }
     let sparks = sparks.map(|&amount| [amount, amount]);
     if dust && (sparks.is_some() || seen.is_none() && tiers[0] >= colour.sparks) {
-        others.extend(dusts.map(|dusts| item(&dusts.sparks, sparks)));
+        others.extend(dusts.map(|dusts| item(&dusts.sparks, share, sparks)));
     }
-    // Each share by the split, a gem's by its tier and the others alike; the gems all of it without dust.
+    // Each share by the split, a gem's by its tier and the sparks' by the colour; the gems all of it without dust.
     let gem_share = if others.is_empty() {
         100.0
     } else {

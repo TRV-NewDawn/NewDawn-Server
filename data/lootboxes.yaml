@@ -19,17 +19,21 @@ amounts:
 # gives each element's dust too, and its sparks from the colour's `sparks` tier on (the boxes'
 # text).
 gem_tiers:
-  src: capture   # the rows: tier2_generic gave red_t2, tier9_generic yellow_t9_concat3, _t8_concat4; their shares chosen here
-  split: {gem: 80, dust: 20}   # 5 tier-5 opens gave four gems and one dust; the split fitted to that
-  dust: {5: 10, 6: 26, 7: 44, 8: 70, 9: 136, 10: 136}   # Wiki by rarity, Epic to Radiant
-  # The Tier 12 boxes' (152 openings, 24 of them dust; sparks 4 times, all of the box of every element). Blue, red and
-  # yellow are taken as alike: the 2,500 is blue's and red's, the 300 yellow's, Cosmic's and every element's. The Tier 11
-  # box's 2,500 is of one opening.
-  tags: {red_tier11: 2500, blue_tier11: 2500, yellow_tier11: 2500, generic_tier11: 3500, opal_tier53: 190, generic_tier10: 2500,
+  src: capture   # the rows: tier2_generic gave red_t2, tier9_generic yellow_t9_concat3, _t8_concat4
+  split: {gem: 80, dust: 20}   # 74 to 85 % gems in every tag of a hundred openings or more
+  dust: {2: 4, 4: 10, 6: 26, 7: 44, 8: 70, 9: 136, 10: 136}
+  # Seen in 5,100 openings; the three plain colours are taken as alike. The tier below the box's own gives the most, and
+  # it alone sparks, one or two.
+  tags: {red_tier10: 2500, blue_tier10: 2500, yellow_tier10: 2500, generic_tier10: 2500,
+         red_tier10_11_Mix: 136, blue_tier10_11_Mix: 136, yellow_tier10_11_Mix: 136, generic_tier10_11_Mix: 136,
+         red_tier11: 2500, blue_tier11: 2500, yellow_tier11: 2500, generic_tier11: 3500,
+         opal_tier49: 30, opal_tier49_50_Mix: 100, opal_tier50: 70, opal_tier50_51_Mix: 116, opal_tier51: 136,
+         opal_tier51_52_Mix: 166, opal_tier52: 190, opal_tier52_53_Mix: 166, opal_tier53: 190,
          red_tier11_12_Mix: 300, blue_tier11_12_Mix: 300, yellow_tier11_12_Mix: 300, generic_tier11_12_Mix: 300,
          opal_tier53_54_Mix: 300}
-  sparks: {generic_tier11: 2}
-  higher: 10   # of a mix of `tags`, half of any other's. Chosen: none of 10 gems of the Tier 12 boxes' uncommon was of the higher tier
+  sparks: {red_tier10: 1, blue_tier10: 1, yellow_tier10: 1, generic_tier10: 1,
+           red_tier11: 1, blue_tier11: 1, yellow_tier11: 1, generic_tier11: 2, opal_tier52: 1, opal_tier53: 2}
+  higher: 0   # of a mix: none of 255 gems was of its higher tier
   elements:
     fire: {dust: item/crafting/gemdust_red, sparks: item/crafting/gemamber_red}
     water: {dust: item/crafting/gemdust_blue, sparks: item/crafting/gemamber_blue}
@@ -40,7 +44,7 @@ gem_tiers:
     blue: {elements: [water], sparks: 10}
     yellow: {elements: [air], sparks: 10}
     generic: {elements: [fire, water, air], sparks: 10}   # "Can not contain Cosmic Gems."
-    opal: {elements: [cosmic], sparks: 52}
+    opal: {elements: [cosmic], sparks: 52, spark_share: 30}   # 108 sparks to 257 of dust; the others' 60 to 64
 
 # The tables made of every item an item tag marks, one of each alike (the weights).
 tagged:
@@ -385,36 +389,32 @@ rolls:
 
 tables:
   # Chaos Chest, its Common 86 % (the odds string, $Store_Lootbox_Probabilities_Desc).
-  # Its amounts by 19 recorded chests: the materials from 9 to 14 of six of them (the other plain ones alike, chosen),
-  # Sun Bulbs and Radiant Shards 65, a soul 1. Plasmium, diamonds and the three ores keep the defaults.
   chaoschest_commonitems:
-    src: client
+    src: client   # the amounts: the ends of those seen in 127 openings, the few not seen as their like
     rows:
-      - {p: 1.69, item: item/crafting/bones, n: [9, 14]}
-      - {p: 1.69, item: item/crafting/bottle, n: [9, 14]}
-      - {p: 1.69, item: item/crafting/buggoo, n: [9, 14]}               # Sticky Ichor
-      - {p: 1.69, item: item/crafting/bulb_sun, n: [65, 65]}
-      - {p: 1.69, item: item/crafting/cupcake, n: [9, 14]}
-      - {p: 1.69, item: item/crafting/enchwood, n: [9, 14]}
-      - {p: 1.69, item: item/crafting/faeriedust, n: [9, 14]}
-      - {p: 1.69, item: item/crafting/diamond}
-      - {p: 1.69, item: item/crafting/plasmium}             # the string's "Pasmium"
-      - {p: 1.69, item: item/crafting/mushroomparts, n: [9, 14]}
-      - {p: 1.69, item: item/crafting/ore_common}           # Shapestone Ore
-      - {p: 1.69, item: item/crafting/ore_uncommon}         # Formicite Ore
-      - {p: 1.69, item: item/crafting/ore_rare}             # Infinium Ore
-      - {p: 1.69, item: item/crafting/ore_cinnabar, n: [9, 14]}
-      - {p: 1.69, item: item/crafting/robotparts, n: [9, 14]}
-      - {p: 1.69, item: item/crafting/blankscroll, n: [9, 14]}
-      - {p: 1.69, item: item/crafting/radiantshard, n: [65, 65]}
-      - {p: 1.69, item: item/crafting/seashell, n: [9, 14]}
-      - {p: 1.69, item: item/crafting/meteor_fragment, n: [9, 14]}
-      - {p: 1.69, item: item/crafting/darksoul, n: [1, 1]}             # Somber Souls
-      - {p: 1.69, item: item/crafting/goldensoul, n: [1, 1]}
-      # Flux twice each at these three in the captures, no other.
-      - {p: 16.86, item: item/crafting/flux, n: [167, 167]}
-      - {p: 16.86, item: item/crafting/flux, n: [254, 254]}
-      - {p: 16.87, item: item/crafting/flux, n: [359, 359]}
+      - {p: 1.69, item: item/crafting/bones, n: [9, 13]}
+      - {p: 1.69, item: item/crafting/bottle, n: [9, 13]}
+      - {p: 1.69, item: item/crafting/buggoo, n: [11, 20]}               # Sticky Ichor
+      - {p: 1.69, item: item/crafting/bulb_sun, n: [45, 65]}
+      - {p: 1.69, item: item/crafting/cupcake, n: [9, 13]}
+      - {p: 1.69, item: item/crafting/enchwood, n: [11, 20]}
+      - {p: 1.69, item: item/crafting/faeriedust, n: [7, 13]}
+      - {p: 1.69, item: item/crafting/diamond, n: [5, 7]}
+      - {p: 1.69, item: item/crafting/plasmium, n: [50, 70]}             # the string's "Pasmium"
+      - {p: 1.69, item: item/crafting/mushroomparts, n: [11, 20]}
+      - {p: 1.69, item: item/crafting/ore_common, n: [90, 110]}           # Shapestone Ore
+      - {p: 1.69, item: item/crafting/ore_uncommon, n: [45, 65]}         # Formicite Ore
+      - {p: 1.69, item: item/crafting/ore_rare, n: [11, 20]}             # Infinium Ore
+      - {p: 1.69, item: item/crafting/ore_cinnabar, n: [7, 13]}
+      - {p: 1.69, item: item/crafting/robotparts, n: [9, 13]}
+      - {p: 1.69, item: item/crafting/blankscroll, n: [2, 4]}
+      - {p: 1.69, item: item/crafting/radiantshard, n: [45, 65]}
+      - {p: 1.69, item: item/crafting/seashell, n: [11, 20]}
+      - {p: 1.69, item: item/crafting/meteor_fragment, n: [2, 3]}
+      - {p: 1.69, item: item/crafting/darksoul, n: [1, 2]}             # Somber Souls
+      - {p: 1.69, item: item/crafting/goldensoul, n: [1, 2]}
+      # Flux at 21 amounts between these two (56 openings of 127), some 17 apart.
+      - {p: 50.59, item: item/crafting/flux, n: [150, 550]}
   # Its Uncommon 13 %.
   chaoschest_uncommonitems:
     src: client
@@ -453,37 +453,9 @@ tables:
       - {p: 25, table: chaos_featured_current}              # "Current Item of the Week"
       - {p: 65, table: chaos_featured_previous}             # "A Previous Item of the Week"
       - {p: 10, table: chaos_chaotic}
-  # The Starter Chaos Chest (chaoschest_starter_notrade) has its own tags. Trovesaurus lists its commons but no odds,
-  # so they are even. Its higher tiers have no source; they draw the Chaos Chest's tables at the same odds.
-  chaoschest_commonitems_starter:
-    src: wiki
-    rows:
-      - {p: 1, item: item/unlocker/recipe_block_texture}
-      - {p: 1, item: item/lootbox/chaoschest_starter_notrade, n: [5, 5]}
-      - {p: 1, item: item/unlocker/recipe_block_plain, n: [5, 5]}
-      - {p: 1, item: item/unlocker/recipe_block_metal, n: [5, 5]}
-      - {p: 1, item: item/unlocker/recipe_block_glass, n: [5, 5]}
-      - {p: 1, item: item/unlocker/style_omni, n: [5, 5]}
-      - {p: 1, item: item/crafting/goldensoul, n: [5, 5]}
-      - {p: 1, item: item/crafting/darksoul, n: [5, 5]}
-      - {p: 1, item: item/crafting/meteor_fragment, n: [10, 10]}
-      - {p: 1, item: item/crafting/blankscroll, n: [15, 15]}
-      - {p: 1, item: item/crafting/diamond, n: [25, 25]}
-      - {p: 1, item: item/crafting/bottle, n: [50, 50]}
-      - {p: 1, item: item/crafting/robotparts, n: [50, 50]}
-      - {p: 1, item: item/crafting/bones, n: [50, 50]}
-      - {p: 1, item: item/crafting/cupcake, n: [50, 50]}
-      - {p: 1, item: item/crafting/faeriedust, n: [50, 50]}
-      - {p: 1, item: item/crafting/buggoo, n: [75, 75]}
-      - {p: 1, item: item/crafting/ore_rare, n: [75, 75]}
-      - {p: 1, item: item/crafting/seashell, n: [75, 75]}
-      - {p: 1, item: item/crafting/enchwood, n: [100, 100]}
-      - {p: 1, item: item/crafting/mushroomparts, n: [125, 125]}
-      - {p: 1, item: item/crafting/radiantshard, n: [250, 250]}
-      - {p: 1, item: item/crafting/bulb_sun, n: [250, 250]}
-      - {p: 1, item: item/crafting/ore_uncommon, n: [250, 250]}
-      - {p: 1, item: item/crafting/ore_common, n: [500, 500]}
-      - {p: 1, item: item/crafting/flux, n: [1500, 5500]}
+  # The Starter Chaos Chest (chaoschest_starter_notrade) has its own tags; 7 openings gave the Chaos Chest's items and
+  # amounts, so it draws its tables.
+  chaoschest_commonitems_starter: {src: capture, rows: [{p: 1, table: chaoschest_commonitems}]}
   chaoschest_uncommonitems_starter: {src: chosen, rows: [{p: 1, table: chaoschest_uncommonitems}]}
   chaoschest_rareitems_starter: {src: chosen, rows: [{p: 1, table: chaoschest_rareitems}]}
   # The weekly item, fixed: the Chaos Mega-Core, featured for weeks in 2026.
@@ -1000,23 +972,25 @@ tables:
   # Miner's TRV (mining): Shapestone, Formicite, Infinium / Diamond, Shadow Diamond ("block recipes" is no list) /
   # Diggsly (odds-community).
   lockbox_mining_common:
-    src: odds-community
+    src: capture   # 163 openings, this and the one below
     rows:
-      - {p: 1, item: item/crafting/ore_common, n: [15, 15], src: capture}   # 15 seen, one open
-      - {p: 1, item: item/crafting/ore_uncommon}
-      - {p: 1, item: item/crafting/ore_rare}
-      - {p: 1, item: item/crafting/ore_cinnabar, n: [10, 10]}   # Trovesaurus, and the block recipes
+      - {p: 54, item: item/crafting/ore_common, n: [15, 15]}
+      - {p: 31, item: item/crafting/ore_uncommon, n: [10, 10]}
+      - {p: 28, item: item/crafting/ore_cinnabar, n: [10, 10]}
+      - {p: 22, item: item/crafting/ore_rare, n: [10, 10]}
   lockbox_mining_uncommon:
-    src: odds-community
+    src: capture
     rows:
-      - {p: 1, item: item/crafting/diamond}
-      - {p: 1, item: item/crafting/diamondshadow}
-      - {p: 1, item: item/crafting/ore_gl_upper, n: [5, 5]}     # seen 2 of 6
-      - {p: 0.4, item: item/unlocker/recipe_block_plain}
-      - {p: 0.4, item: item/unlocker/recipe_block_glass}
-      - {p: 0.4, item: item/unlocker/recipe_block_metal}
-      - {p: 0.4, item: item/unlocker/recipe_block_glow}
-      - {p: 0.4, item: item/unlocker/recipe_block_texture}
+      - {p: 8, item: item/crafting/diamond, n: [1, 1]}
+      - {p: 6, item: item/crafting/ore_gl_upper, n: [5, 5]}
+      - {p: 3, item: item/crafting/veridium, n: [10, 10]}
+      - {p: 1, item: item/crafting/diamondshadow, n: [1, 1]}
+      - {p: 1, item: item/crafting/nitro_glitterine, n: [5, 5]}
+      - {p: 1.6, item: item/unlocker/recipe_block_plain, n: [1, 1]}   # the five alike, 8 seen
+      - {p: 1.6, item: item/unlocker/recipe_block_glass, n: [1, 1]}
+      - {p: 1.6, item: item/unlocker/recipe_block_metal, n: [1, 1]}
+      - {p: 1.6, item: item/unlocker/recipe_block_glow, n: [1, 1]}
+      - {p: 1.6, item: item/unlocker/recipe_block_texture, n: [1, 1]}
   lockbox_mining_rare: {src: odds-community, rows: [{p: 1, item: item/pet/qubesly_diggsly}]}
 
   # The document's world boxes and the boxes whose text names their prizes: odds-community contents, each tier's rows
@@ -1127,18 +1101,30 @@ tables:
   # "the rare material"), Wings of Darkest Night, a Voidwatcher Dragon Egg Fragment and, Very Rare, a Dormant Infineon Dragon
   # Egg (wiki).
   lockbox_shadow_common:
-    src: odds-community
-    rows: [{p: 1, item: item/crafting/eye, n: [2, 10]}, {p: 1, item: item/crafting/tentacle, n: [1, 1]}]
-  lockbox_shadow_uncommon:
-    src: odds-community
-    rows: [{p: 1, item: item/crafting/eye, n: [50, 50]}, {p: 1, item: item/crafting/tentacle, n: [3, 3]}]
-  lockbox_shadow_rare:
-    src: odds-community
+    src: capture   # 1,264 openings, this and the two below
     rows:
-      - {p: 30, item: item/crafting/shadowsoul, n: [5, 5]}  # Heart of Darkness
-      - {p: 30, item: item/wings/dark}
-      - {p: 30, item: item/dragon/egg/qbthulhu_notrade_fragment, src: wiki}
-      - {p: 10, item: item/dragon/egg/infineon_notrade, src: wiki}
+      - {p: 344, item: item/crafting/eye, n: [7, 7]}
+      - {p: 155, item: item/crafting/eye, n: [8, 8]}
+      - {p: 119, item: item/crafting/eye, n: [5, 5]}
+      - {p: 77, item: item/crafting/eye, n: [10, 10]}
+      - {p: 73, item: item/crafting/eye, n: [3, 3]}
+      - {p: 35, item: item/crafting/eye, n: [12, 12]}
+      - {p: 259, item: item/crafting/tentacle, n: [1, 1]}
+  lockbox_shadow_uncommon:
+    src: capture
+    rows:
+      - {p: 113, item: item/crafting/eye, n: [50, 50]}
+      - {p: 42, item: item/crafting/tentacle, n: [3, 3]}
+      - {p: 14, item: item/crafting/shadowsoul, n: [1, 1]}
+      - {p: 6, item: item/crafting/shadowsoul, n: [2, 2]}
+  lockbox_shadow_rare:
+    src: capture   # 27 of this tier, neither the wings nor the egg among them: one share each
+    rows:
+      - {p: 15, item: item/crafting/shadowsoul, n: [3, 3]}  # Heart of Darkness
+      - {p: 7, item: item/crafting/shadowsoul, n: [5, 10]}
+      - {p: 5, item: item/dragon/egg/qbthulhu_notrade_fragment, n: [1, 1]}
+      - {p: 1, item: item/wings/dark, src: odds-community}
+      - {p: 1, item: item/dragon/egg/infineon_notrade, src: wiki}
   # Light and Dark Chaos Vaults (chaosvault_light, _dark): a Chaos Chest's common / a past weekly item / the (dark)
   # pegasus wings or a Lightspear (Darkshield) egg fragment, and, very rarely, the pegasus (text).
   lockbox_chaosvault_light_common: {src: odds-community, rows: [{p: 1, table: chaoschest_commonitems}]}
@@ -1219,21 +1205,23 @@ tables:
   # Lesser Sundered Uplands Cache (giantlands_lesser): 60 openings, 51 common and 9 uncommon, none rare. Each p is the
   # number seen; the amounts never varied.
   lockbox_giantlands_lesser_common:
-    src: capture
+    src: capture   # 210 openings, this and the one below
     rows:
-      - {p: 19, item: item/crafting/gl_ashen_fern, n: [3, 3]}
-      - {p: 15, item: item/crafting/ore_gl_lower, n: [1, 1]}
-      - {p: 7, item: item/crafting/gl_ashen_device, n: [1, 1]}
-      - {p: 6, item: item/crafting/gl_irradiant_powercell, n: [1, 1]}
-      - {p: 4, item: item/crafting/ore_gl_upper, n: [1, 1]}
+      - {p: 61, item: item/crafting/gl_ashen_fern, n: [3, 3]}
+      - {p: 46, item: item/crafting/ore_gl_lower, n: [1, 1]}
+      - {p: 34, item: item/crafting/ore_gl_upper, n: [1, 1]}
+      - {p: 17, item: item/crafting/gl_irradiant_powercell, n: [1, 1]}
+      - {p: 16, item: item/crafting/gl_ashen_device, n: [1, 1]}
   lockbox_giantlands_lesser_uncommon:
     src: capture
     rows:
-      - {p: 4, item: item/crafting/gl_ashen_fern, n: [7, 7]}
-      - {p: 2, item: item/crafting/gl_irradiant_powercell, n: [2, 2]}
-      - {p: 1, item: item/crafting/gl_irradiantsoul, n: [1, 1]}
-      - {p: 1, item: item/crafting/ore_gl_upper, n: [5, 5]}
-      - {p: 1, item: item/crafting/ore_gl_lower, n: [5, 5]}
+      - {p: 11, item: item/crafting/gl_ashen_fern, n: [7, 7]}
+      - {p: 7, item: item/crafting/gl_irradiant_powercell, n: [2, 2]}
+      - {p: 6, item: item/crafting/ore_gl_upper, n: [5, 5]}
+      - {p: 5, item: item/crafting/ore_gl_lower, n: [5, 5]}
+      - {p: 2, item: item/crafting/gl_irradiantsoul, n: [1, 1]}
+      - {p: 1, item: item/crafting/gl_ashensoul, n: [1, 1]}
+      - {p: 1, item: item/crafting/gl_ashen_device, n: [1, 1]}
   # Ashen and Cloudy Caches (giantlands_resource_ashen, _irradiant): "essentially 100% materials" (odds-estimate) in
   # every tier, at the Greater cache's common weights. The Ashen takes its three of the Ashen Wastes and the Cloudy its
   # two of the Cloud Layer (the items' text). The Lesser's rare tier is theirs, of all five.
@@ -2017,24 +2005,11 @@ tables:
   lockbox_geode_builders_box_common: {src: wiki, rows: [{p: 1, item: item/crafting/gleamstone, n: [25, 25]}]}
   lockbox_geode_builders_box_uncommon: {src: wiki, rows: [{p: 1, item: item/crafting/builderite, n: [25, 25]}]}
   lockbox_geode_builders_box_rare: {src: wiki, rows: [{p: 1, item: item/crafting/ancientgears, n: [25, 25]}]}
-  lockbox_geode_builders_chest_common:
-    src: wiki
-    rows:
-      - {p: 1, item: item/crafting/gleamstone, n: [50, 50]}
-      - {p: 1, item: item/crafting/builderite, n: [25, 25]}
+  lockbox_geode_builders_chest_common: {src: capture, rows: [{p: 1, item: item/crafting/builderite, n: [25, 25]}]}   # all of 22
   lockbox_geode_builders_chest_uncommon: {src: wiki, rows: [{p: 1, item: item/crafting/builderite, n: [50, 50]}]}
   lockbox_geode_builders_chest_rare: {src: wiki, rows: [{p: 1, item: item/crafting/ancientgears, n: [50, 50]}]}
-  lockbox_geode_builders_vault_common:
-    src: wiki
-    rows:
-      - {p: 1, item: item/crafting/gleamstone, n: [100, 100]}
-      - {p: 1, item: item/crafting/builderite, n: [100, 100]}
-      - {p: 1, item: item/crafting/ancientgears, n: [25, 25]}
-  lockbox_geode_builders_vault_uncommon:
-    src: wiki
-    rows:
-      - {p: 1, item: item/crafting/builderite, n: [100, 100]}
-      - {p: 1, item: item/crafting/ancientgears, n: [100, 100]}
+  lockbox_geode_builders_vault_common: {src: capture, rows: [{p: 1, item: item/crafting/ancientgears, n: [25, 25]}]}   # all of 12
+  lockbox_geode_builders_vault_uncommon: {src: capture, rows: [{p: 1, item: item/crafting/ancientgears, n: [50, 50]}]}   # one seen
   lockbox_geode_builders_vault_rare: {src: wiki, rows: [{p: 1, item: item/crafting/ancientgears, n: [100, 100]}]}
   # Lesser Neon Cache (neon_lesser, the Luminopolis Rampages' claims): the wiki's tiers and counts (wiki), even.
   lockbox_neon_lesser_common:
@@ -3252,7 +3227,7 @@ tables:
       placeable/deco/events/2023/deco_trophy_spirittank_xmasdandee,
       placeable/deco/events/2023/deco_trophy_tomb_raiser_joyfuldead]
   # its text: "materials normally only found in the Long Shade difficulty"; the counts chosen here, but one of a rune,
-  # a core or a runic ore (5 openings)
+  # a core, a runic ore, a fishbone, a soul or a key fragment (10 openings)
   lockbox_depths_harvests_common:
     src: inferred
     rows:
@@ -3277,6 +3252,9 @@ tables:
       - {p: 1, item: item/crafting/rune_water, n: [1, 1]}
       - {p: 1, item: item/crafting/rune_air, n: [1, 1]}
       - {p: 1, item: item/crafting/deep_core, n: [1, 1]}
+      - {p: 1, item: item/crafting/fishbone, n: [1, 1]}
+      - {p: 1, item: item/crafting/depths_soul, n: [1, 1]}
+      - {p: 1, item: item/crafting/runekeyfragment, n: [1, 1]}
   # its text: "one Paragon's Palace themed Decoration"
   lockbox_prestige_deco:
     src: inferred
@@ -3501,17 +3479,15 @@ tables:
       placeable/deco/delve/tysorian_table_corner, placeable/deco/delve/tysorian_table_edge]
   # its text: "a valuable item or materials"
   lockbox_daily_complete_rare:
-    src: chosen
+    src: capture   # 5 openings
     rows:
-      - {p: 3, item: item/crafting/dragoncoin, n: [2, 5]}
-      - {p: 3, item: item/crafting/boundbrilliance, n: [1, 1]}
-      - {p: 3, item: item/crafting/crystalline_core, n: [10, 20]}
-      - {p: 2, item: item/lootbox/chaoschest_notrade, n: [1, 3]}
-  # the same, twice as much
+      - {p: 2, item: item/crafting/dragoncoin, n: [5, 5]}
+      - {p: 2, item: item/crafting/depths_soul, n: [3, 3]}
+      - {p: 1, item: item/crafting/dragondiamond, n: [3, 3]}
+  # one opening, three Dragon Coins; the others as above
   lockbox_win_rare:
-    src: chosen
+    src: inferred
     rows:
-      - {p: 3, item: item/crafting/dragoncoin, n: [4, 8]}
-      - {p: 3, item: item/crafting/boundbrilliance, n: [2, 2]}
-      - {p: 3, item: item/crafting/crystalline_core, n: [20, 40]}
-      - {p: 2, item: item/lootbox/chaoschest_notrade, n: [2, 6]}
+      - {p: 2, item: item/crafting/dragoncoin, n: [3, 3], src: capture}
+      - {p: 2, item: item/crafting/depths_soul, n: [3, 3]}
+      - {p: 1, item: item/crafting/dragondiamond, n: [3, 3]}
