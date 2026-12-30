@@ -33,6 +33,7 @@ mod dragon;
 mod fae;
 mod flood;
 mod frontier;
+mod geode;
 mod giantlands;
 mod highlands;
 mod isles;
@@ -81,10 +82,12 @@ pub(crate) enum Family {
     Shadow,
     /// The Drowned World's, whose rows are data/adventure2/drowned.yaml's `ground`.
     Flood,
+    /// The Geode surface's, whose rows are data/adventure2/geode_surface.yaml's `ground`.
+    Geode,
 }
 
 impl Family {
-    pub(crate) const ALL: [Self; 15] = [
+    pub(crate) const ALL: [Self; 16] = [
         Self::Giantlands,
         Self::Highlands,
         Self::Peaceful,
@@ -100,6 +103,7 @@ impl Family {
         Self::Neon,
         Self::Shadow,
         Self::Flood,
+        Self::Geode,
     ];
 
     /// Its data file's and module's name.
@@ -120,6 +124,7 @@ impl Family {
             Self::Neon => "neon",
             Self::Shadow => "shadow",
             Self::Flood => "flood",
+            Self::Geode => "geode",
         }
     }
 
@@ -150,6 +155,12 @@ impl Family {
             | Biome::FloodIsles
             | Biome::FloodDragonlair
             | Biome::FloodRegret => Self::Flood,
+            Biome::GeodeStart
+            | Biome::GeodeSandsea
+            | Biome::GeodeWastelands
+            | Biome::GeodeDunes
+            | Biome::GeodeBoss
+            | Biome::GeodeEdge => Self::Geode,
             Biome::Sea
             | Biome::Radiant
             | Biome::RadiantIslands
@@ -182,6 +193,7 @@ impl Family {
             Self::Neon => neon::build(build),
             Self::Shadow => shadow::build(build),
             Self::Flood => flood::build(build),
+            Self::Geode => geode::build(build),
         }
     }
 }

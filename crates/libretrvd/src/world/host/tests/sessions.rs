@@ -22,6 +22,7 @@ fn puppet_knows_bar_and_listeners() {
         f.host.listeners(SessionId(3)),
         Some(Listeners {
             name: "Shown".to_owned(),
+            colour: None,
             accounts: vec![alice],
         })
     );

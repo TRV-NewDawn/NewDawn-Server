@@ -17,6 +17,7 @@ use libretrv_world::allies::AllyView;
 use libretrv_world::battle_block::Blocked;
 use libretrv_world::delves::types::SpawnForm;
 use libretrv_world::mobs::sheet::MobModifier;
+use libretrv_world::progress::Track;
 use libretrv_world::stats::Source;
 use libretrv_world::tower::{Portal, TowerData};
 use libretrv_world::{
@@ -940,6 +941,15 @@ impl WorldHost {
                 });
                 let (parts, pieces) = worn.unwrap_or_else(|| (parts.clone(), *pieces));
                 let told = protocol::parts_lost(mob.0, &parts, (*entries, pieces), *now);
+                vec![(told, world)]
+            }
+            WorldEvent::MobPartsBack {
+                mob,
+                parts,
+                entries,
+                pieces,
+            } => {
+                let told = protocol::parts_back(mob.0, parts, (*entries, *pieces));
                 vec![(told, world)]
             }
             WorldEvent::WorldHealthMobs { mobs } => self
@@ -1998,6 +2008,12 @@ impl WorldHost {
                     .unwrap_or_default(),
             )
             .with_mastery(member.and_then(|member| self.shown_mastery(member.mastery)))
+            .with_geode_mastery(
+                member.and_then(|member| self.shown_track(Track::Geode, member.geode_mastery)),
+            )
+            .with_pvp_mastery(
+                member.and_then(|member| self.shown_track(Track::Pvp, member.battle_mastery)),
+            )
             .with_swaps(swaps)
             .with_tiers(session.is_some_and(|session| self.engine_class(session)))
             .with_picks(

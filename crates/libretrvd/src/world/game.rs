@@ -729,6 +729,13 @@ async fn handle(
                 ask_name_styles(player);
             }
         }
+        protocol::BUY_MANY_REQUEST => {
+            let on = player.shared.feature_on(libretrv_admin::Feature::BuyMany);
+            let answer = protocol::buy_many_answer(&message, shop::MOST_AT_ONCE);
+            if let Some(answer) = answer.filter(|_| on) {
+                conn.send(&answer).await?;
+            }
+        }
         wire::WorldRename::TYPE_ID => rename_world(player, conn, entry, &message).await?,
         wire::SlashCommandListRequest::TYPE_ID => conn.send(&crate::slash::list()).await?,
         wire::SlashCommand::TYPE_ID => slash_command(player, conn, &message).await?,
@@ -4055,8 +4062,15 @@ async fn store_event(
         note_event(entry, name, "store event in another layout; ignored");
         return Ok(());
     };
-    if let shop::Request::Purchase { product, currency } = &request {
-        return purchase(player, conn, entry, product, currency).await;
+    if let shop::Request::Purchase {
+        product,
+        currency,
+        count,
+    } = &request
+    {
+        let many = player.shared.feature_on(libretrv_admin::Feature::BuyMany);
+        let count = if many { *count } else { 1 };
+        return purchase(player, conn, entry, (product, currency), count).await;
     }
     if let shop::Request::RealMoney { refusal, .. } = &request {
         player.shared.telemetry.refused(refusal);
@@ -4095,17 +4109,17 @@ async fn store_event(
 
 /// `RequestPurchase` (module docs of [`shop`]): a class product of the class page is bought for
 /// its price and its class activated through the world host ([`host::WorldHost::buy_class`]);
-/// anything else is a store product ([`buy`]).
+/// anything else is a store product, `count` of it ([`buy`]).
 async fn purchase(
     player: &Player<'_>,
     conn: &mut Conn,
     entry: &mut Entry,
-    product: &bytes::Bytes,
-    currency: &bytes::Bytes,
+    (product, currency): (&bytes::Bytes, &bytes::Bytes),
+    count: u32,
 ) -> Result<(), ConnError> {
     let own = player.entity.0;
     if player.shared.catalog.class_of(product).is_none() {
-        return buy(player, conn, entry, product, currency).await;
+        return buy(player, conn, entry, (product, currency), count).await;
     }
     let session = player.session;
     let (id, code) = (product.clone(), currency.clone());
@@ -4196,25 +4210,31 @@ async fn purchase(
     Ok(())
 }
 
-/// A purchase of a store product (module docs of [`shop`]): one of the player's books priced in
-/// the currency named, given for its price by the world host ([`host::WorldHost::buy`]).
+/// A purchase of `count` of a store product (module docs of [`shop`]): one of the player's books
+/// priced in the currency named, given for its price by the world host
+/// ([`host::WorldHost::buy_many`]).
 async fn buy(
     player: &Player<'_>,
     conn: &mut Conn,
     entry: &mut Entry,
-    product: &bytes::Bytes,
-    currency: &bytes::Bytes,
+    (product, currency): (&bytes::Bytes, &bytes::Bytes),
+    count: u32,
 ) -> Result<(), ConnError> {
     let (account, session) = (player.account, player.session);
     let (id, code) = (product.clone(), currency.clone());
     let granted = player.instance.host.call_world(move |store, world| {
-        world.buy(store, session, (&id, &code), std::time::Instant::now())
+        let now = std::time::Instant::now();
+        world.buy_many(store, session, (&id, &code), count, now)
     });
     let own = player.entity.0;
     match granted.await {
         Ok(Ok((tab, bought))) => {
-            info!(account = %account, %tab, "a store product bought");
-            for frame in shop::purchase_frames(own, product, currency, &bought) {
+            info!(account = %account, %tab, count = bought.len(), "a store product bought");
+            let frames = match &bought[..] {
+                [one] => shop::purchase_frames(own, product, currency, one),
+                many => shop::purchase_frames_of(own, product, currency, many),
+            };
+            for frame in frames {
                 conn.send_frame(&frame).await?;
             }
             Ok(())

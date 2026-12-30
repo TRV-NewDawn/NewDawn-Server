@@ -1329,6 +1329,12 @@ pub enum MobRole {
     FiveStarBoss,
     /// A five-star side room's swarm mob.
     Swarmer,
+    /// A depths five-star room's boss ([`crate::depths_run`]).
+    DepthsBoss,
+    /// Its lesser boss.
+    DepthsMini,
+    /// Its assault's mob.
+    DepthsWave,
 }
 
 impl MobRole {
@@ -1358,6 +1364,9 @@ impl MobRole {
             Self::BossMinion => &roles.boss_minion,
             Self::FiveStarBoss => &roles.five_star_boss,
             Self::Swarmer => &roles.swarmer,
+            Self::DepthsBoss => &roles.depths_boss,
+            Self::DepthsMini => &roles.depths_mini,
+            Self::DepthsWave => &roles.depths_wave,
         }
     }
 
@@ -1366,7 +1375,11 @@ impl MobRole {
     pub fn is_boss(self) -> bool {
         matches!(
             self,
-            Self::Boss | Self::DungeonBoss | Self::WorldBoss | Self::FiveStarBoss
+            Self::Boss
+                | Self::DungeonBoss
+                | Self::WorldBoss
+                | Self::FiveStarBoss
+                | Self::DepthsBoss
         )
     }
 }
@@ -1622,6 +1635,34 @@ impl MobSeed {
             boss: role.is_boss(),
             ..Self::new(kind, data, tier.max_health)
         }
+    }
+
+    /// This seed, of the strength mob_tiers.yaml's row `from` gives, at the strength of `to`, its
+    /// world's own row of the same level ([`crate::worlds::adventure2::Adventure2::mob_tier`]).
+    #[must_use]
+    pub(crate) fn on_ground_of(
+        mut self,
+        from: &crate::data::MobTier,
+        to: &crate::data::MobTier,
+    ) -> Self {
+        use crate::combat::{DARK, OUTGOING_DAMAGE, STABILITY};
+        self.max_health *= to.health / from.health;
+        self.health = (self.health).map(|health| health * to.health / from.health);
+        let dark = if from.dark > 0.0 {
+            self.stats.stat(DARK) * to.dark / from.dark
+        } else {
+            to.dark
+        };
+        let outgoing = self.stats.stat(OUTGOING_DAMAGE) * to.outgoing / from.outgoing;
+        self.stats = (self.stats)
+            .with_stat(crate::stats::MAX_HEALTH, self.max_health as f32)
+            .with_stat(OUTGOING_DAMAGE, outgoing)
+            .with_stat(STABILITY, to.stability)
+            .with_stat(DARK, dark);
+        if dark > 0.0 {
+            self.told.insert(DARK);
+        }
+        self
     }
 
     /// This seed born at `health`, its most, on its sheet too (an admin's spawn outside a tiered

@@ -231,6 +231,8 @@ pub struct WorldContent {
     pub battle_block_on: Arc<std::sync::atomic::AtomicBool>,
     /// Whether names have the looks that admins gave them.
     pub name_styles_on: Arc<std::sync::atomic::AtomicBool>,
+    /// Whether players may enter the Geode surface ([`crate::worlds::adventure2::GEODE_SURFACE`]).
+    pub geode_surface_on: Arc<std::sync::atomic::AtomicBool>,
     /// The conveyances that put their rider in a form on foot
     /// ([`crate::conveyance_forms`]); none unless read or given.
     pub forms: crate::conveyance_forms::ConveyanceForms,
@@ -336,6 +338,7 @@ impl WorldContent {
             tiny_quests_on: Arc::default(),
             battle_block_on: Arc::default(),
             name_styles_on: Arc::default(),
+            geode_surface_on: Arc::default(),
             forms: crate::conveyance_forms::ConveyanceForms::default(),
             visibility: Arc::default(),
             welcome_crates: BTreeMap::new(),
@@ -919,6 +922,7 @@ impl WorldContent {
             tiny_quests_on: Arc::default(),
             battle_block_on: Arc::default(),
             name_styles_on: Arc::default(),
+            geode_surface_on: Arc::default(),
             forms: forms.clone(),
             visibility: Arc::new(VisibilityGates::load(install)?),
             welcome_crates: crate::welcome_back::crate_pools(install, WelcomeBack::builtin())?,
@@ -1098,6 +1102,9 @@ fn world_prefabs(
         Prop::GiantlandsSkulls,
         Prop::FiveStarSubChest,
         Prop::FiveStarVault,
+        Prop::DepthsConsole,
+        Prop::DepthsSubChest,
+        Prop::RuneVault,
     ];
     let floors = crate::tower::TowerData::builtin().floors.iter();
     let colosseum = crate::worlds::adventure2::colosseum().into_iter();
@@ -1114,6 +1121,7 @@ fn world_prefabs(
             loot.chain([colosseum.explosion.clone()])
         }))
         .chain([crate::locks::FIVE_STAR_VAULT_LOOT.to_owned()])
+        .chain(crate::locks::RUNE_VAULT_KEYS.map(crate::locks::loot_named))
         .chain(crate::chests::COMMUNITY_CHESTS.map(str::to_owned))
         .chain(crate::chests::CLUB_CHESTS.map(str::to_owned))
         .chain(

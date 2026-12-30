@@ -7,6 +7,7 @@ mod abilities;
 mod auth;
 mod boards;
 mod broadcasts;
+mod buy_many;
 pub mod challenges;
 mod claims;
 pub mod clubs;
@@ -81,6 +82,7 @@ pub(crate) use boards::{
     club_board_entries, contests_body,
 };
 pub(crate) use broadcasts::{level_broadcast, loot_announcement, packed_colour, phone_line};
+pub use buy_many::{BUY_MANY_REQUEST, buy_many_answer};
 pub(crate) use claims::{
     ADHOC_CLASS, GIFT_TEXTS, PURCHASE_TEXT, adhoc_element, claim_all_answer, claim_answer,
     claim_id, claims_body, claims_delta, claims_update, delta_update,
@@ -149,7 +151,7 @@ pub(crate) use events::{
     CombatText, EMOTES, MASTERY_NO_SOURCE, ally_motion, apply_level_up_effects, cancel_fishing,
     completed_badge, damage_received, floor_set_completed, grant_experience, jump_begin_relay,
     jump_end_relay, mastery_experience, mob_motion, on_damage_dealt, on_death_save,
-    on_player_death, on_player_resurrect, parts_lost, ping_answer, play_dying_effects,
+    on_player_death, on_player_resurrect, parts_back, parts_lost, ping_answer, play_dying_effects,
     player_dying_effects, privilege_event, queue_combat_text, rotation_local, set_armor_local,
     set_health_local, set_velocity, spawned_loot, spawned_lure, stand_up, start_emote, teleport_to,
     track_experience, track_level_up, wings_movement,

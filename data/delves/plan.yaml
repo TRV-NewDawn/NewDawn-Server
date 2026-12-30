@@ -12,9 +12,15 @@ levels: {a: 2.0, b: 8.56, max: 20, starts: {12: 113, 20: 203}}
 zone_keys: {delve_from: 13, prefix: $DelveZAD_}
 
 # The health curve: levels 0 to 13 are mob_tiers.yaml's rows (3,794 / 93,000 / 3,000,000 / 13,000,000 /
-# 19,500,000 at 1 / 7 / 11 / 12 / 13 match them exactly). Level 20's own row is seen in some 4,800 births at depths
-# 203 to 210; 14 to 19 grow by ratio between the two (inferred). Stability stays 13's, 212 at 20 too.
-curve: {from: 13, to: 20, health: 2854000000.0, outgoing: 68664.0}
+# 19,500,000 at 1 / 7 / 11 / 12 / 13 match them exactly). Above it the levels' own rows are seen, 14 in 145 births at
+# depth 129, 17 in 1,074 at 165 to 169 and 20 in 38,200 at 203 to 233; the levels between grow by ratio (inferred), the
+# outgoing 1.25 a level through all three. Stability stays 13's, 212 at 20 too.
+curve:
+  from: 13
+  levels:
+    14: {health: 260000000.0, outgoing: 18000.0}
+    17: {health: 2080000000.0, outgoing: 35156.25}
+    20: {health: 2854000000.0, outgoing: 68664.0}
 
 # Stats every delve birth holds beside its row's 2, 6 and 12 (1,300+ births: 0 = 1 = 12, 8 = 68, 11 = 1,
 # 18 = 100, 24 = 27 = 45 = 46 = 1). 0x0E f5 is 102, context 51. The wire's 0x0E f0 is these over the
@@ -85,17 +91,17 @@ dark_mods:
     12: {antumbral: 0.85, tenebrous: 0.5, kinds: [delveTenebrous]}
     20: {antumbral: 0.33, tenebrous: 0.67, kinds: [delveTenebrous, delveTenebrous2, delveTenebrous3]}
 
-# Dark, stat 40, by zone level (seen at 11, 12, 13 and 20; `step_above` a level between), and each grade's own where
-# seen, else `step` from it.
+# Dark, stat 40, by zone level (seen at 11 to 14, 17 and 20, even steps between them; `step_above` a level beyond), and
+# each grade's own where seen, else `step` from it.
 dark:
   from_level: 11
   pre_tag: delvePreDark
   tag: delveDark
-  by_level: {11: 3000.0, 12: 6000.0, 13: 8000.0, 20: 23500.0}
+  by_level: {11: 3000.0, 12: 6000.0, 13: 8000.0, 14: 10000.0, 15: 11500.0, 16: 13000.0, 17: 14500.0, 18: 17500.0, 19: 20500.0, 20: 23500.0}
   step_above: 2000.0
   grades:
-    less: {tag: Less, step: -667.0, levels: {11: 2000.0, 12: 5000.0, 13: 7333.0, 20: 22500.0}}
-    great: {tag: Great, step: 667.0, levels: {12: 6667.0, 13: 8667.0, 20: 24500.0}}
+    less: {tag: Less, step: -667.0, levels: {11: 2000.0, 12: 5000.0, 13: 7333.0, 17: 14000.0, 20: 22500.0}}
+    great: {tag: Great, step: 667.0, levels: {11: 4000.0, 12: 6667.0, 13: 8667.0, 14: 10500.0, 17: 15250.0, 20: 24500.0}}
     greater: {tag: Greater, step: 1333.0, levels: {20: 25500.0}}
     greatest: {tag: Greatest, step: 2000.0, levels: {20: 26500.0}}
 
@@ -418,11 +424,15 @@ bosses:
 # Boss numbers: their own table, not the level row ( * 261 / * 1,075 / * 600 / * 638 of it).
 boss:
   anchors:
+    - {level: 0, health: 66000.0, outgoing: 13.31, stability: 10199.99, speed: 64.0}  # The health seen T10
     - {level: 1, health: 990990.0, outgoing: 21.01, stability: 10199.99, speed: 64.0}  # Seen T23 T24 T25
     - {level: 7, health: 1.0e8, outgoing: 660.0, stability: 21409.88, speed: 68.0}    # Seen T63 T64 T65
     - {level: 11, health: 1.69812e9, outgoing: 5500.0, stability: 21409.88, speed: 68.0}  # Seen T110
     - {level: 12, health: 7.8e9, outgoing: 13200.0, stability: 21409.88, speed: 68.0}  # Seen T114 T116
     - {level: 13, health: 1.245e10, outgoing: 19800.0, stability: 21409.88, speed: 68.0}  # Seen T126
+    # The health and level of 7 and 9 bosses; the rest by the rows above.
+    - {level: 17, health: 2.51613e10, outgoing: 77343.75, stability: 21409.88, speed: 68.0}
+    - {level: 20, health: 4.727273e10, outgoing: 151060.8, stability: 21409.88, speed: 68.0}
   row_from: 11
   row_factor: 2.2
   untold: [11]

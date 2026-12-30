@@ -2147,7 +2147,8 @@ mod tests {
             ["", "_a", "_b", "_c", "_d", "_e", "_f", "_g", "_h"].map(|s| format!("bobble_pod{s}"));
         let turrets =
             ["blastflower_ashen", "lobber_radiant_airmine", "moon_pistol"].map(String::from);
-        let turrets: Vec<(&str, Stance)> = (turrets.iter().chain(&pods))
+        let depths = "blastflower_depths_fire".to_owned();
+        let turrets: Vec<(&str, Stance)> = (turrets.iter().chain(&pods).chain([&depths]))
             .map(|name| (name.as_str(), Stance::Turret))
             .collect();
         assert_eq!(standing, turrets);
@@ -2291,11 +2292,12 @@ mod tests {
             let ai = root(wires::AI);
             assert!(ai.str(4).is_some(), "{}: a name", mob.name);
             let attacks = ai.items(19).map_or(0, <[_]>::len);
-            // The Sawblade's is empty: it never draws, nor does a piñata.
+            // The Sawblade's is empty: it never draws, nor does a piñata or a fish of the depths.
             let own = content.prefabs.get(&mob.prefab);
             let pinata = own.is_some_and(|own| content.lootboxes.pinata_tag(&own.tags).is_some());
+            let peaceful = mob.name == "moon_disk" || mob.name.starts_with("fish_wanderer");
             assert!(
-                attacks >= 1 || mob.name == "moon_disk" || pinata,
+                attacks >= 1 || peaceful || pinata,
                 "{}: an attack list",
                 mob.name
             );
@@ -2317,6 +2319,10 @@ mod tests {
             ("hellbug_ashen", 2.5, MOB_GRAVITY),
             ("lobber_radiant_airmine", 2.0, -10.0),
             ("affix_chicken_shadow", 2.0, -10.0),
+            ("fish_wanderer_air", 2.0, -10.0),
+            ("fish_wanderer_fire", 2.0, -10.0),
+            ("fish_wanderer_water", 2.0, -10.0),
+            ("floateye_depths_water", 2.0, -10.0),
         ];
         assert_eq!(own, wanted);
     }
@@ -2503,14 +2509,17 @@ mod tests {
             chicken,
             spikebot,
             eye,
+            "npc/depths/fish_wanderer_01",
+            "npc/depths/fish_wanderer_02",
+            "npc/depths/fish_wanderer_03",
         ];
         assert_eq!(given, wanted);
         assert_eq!(
             census,
             BTreeMap::from([
                 (0, 3),
-                (1, 2),
-                (protocol::MOB_TEAM, Data::builtin().roster().count() - 5)
+                (1, 5),
+                (protocol::MOB_TEAM, Data::builtin().roster().count() - 8)
             ])
         );
     }

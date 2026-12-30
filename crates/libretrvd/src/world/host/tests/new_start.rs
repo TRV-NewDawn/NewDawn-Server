@@ -33,10 +33,10 @@ fn fresh_account_matches_official() {
     assert!(!new_start::is_new_start(&mut f.store, bob).unwrap());
     let held = f.host.registry().inventory(SessionId(2)).unwrap();
     let size = |kind| held.container(kind).unwrap().len();
-    assert_eq!([Adventure, Geode, Build].map(size), [150, 150, 55]);
+    assert_eq!([Adventure, Geode, Build].map(size), [150, 150, 150]);
 }
 
-/// A new account's bag expansion grows its bag and geode bag by a row of 5. It is told in the
+/// A new account's bag expansion grows its three bags by a row of 5. It is told in the
 /// purchase's own update and kept for its next join. An account of the older start, whose bags
 /// hold 150, is refused it as owned.
 #[test]
@@ -77,18 +77,18 @@ fn expansion_adds_bag_row() {
     let update = given.unwrap().update.unwrap();
     let grown: Vec<(u64, u64)> = update_components(&update)
         .iter()
-        .filter(|(wire, _)| [0x196, 0x368].contains(wire))
+        .filter(|(wire, _)| [0x196, 0x192, 0x368].contains(wire))
         .map(|(wire, body)| {
             let delta = ComponentView::parse_delta(*wire, body).unwrap();
             (*wire, delta.patch(0, 0).unwrap().count)
         })
         .collect();
-    assert_eq!(grown, [(0x196, 50), (0x368, 50)]);
+    assert_eq!(grown, [(0x196, 50), (0x192, 50), (0x368, 50)]);
     f.host.leave(&mut f.store, SessionId(1));
     f.join(3, alice, 43);
     let held = f.host.registry().inventory(SessionId(3)).unwrap();
     let size = |kind| held.container(kind).unwrap().len();
-    assert_eq!([Adventure, Geode].map(size), [50, 50]);
+    assert_eq!([Adventure, Geode, Build].map(size), [50, 50, 50]);
 
     let cost = Cost::Paid(SessionId(2), currency, paid);
     let refused = f.host.grant_product(&mut f.store, bob, expansion, cost);

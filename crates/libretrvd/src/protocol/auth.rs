@@ -638,12 +638,19 @@ pub fn world_channel_name(class: &str, world_id: i64) -> String {
 /// sender, 7: text, 9: channel, 10: 1}`. That is the form in which S1's AS echoed the owner's
 /// own lines and relayed the others', on a channel the client joined ([`world_channel_name`]).
 #[must_use]
-pub fn player_line(connection: u64, sender: &str, text: &str, channel: &str) -> RawMessage {
+pub fn player_line(
+    connection: u64,
+    (sender, colour): (&str, Option<u32>),
+    text: &str,
+    channel: &str,
+) -> RawMessage {
     net_nm(
         connection,
         wire::ChatMessage {
             line_kind: Some(PLAYER_LINE_KIND),
             sender_name: Some(Secret::new(sender.to_owned())),
+            // Field 4, the sender's name colour (`KPlayerTitleColorType`), absent for none.
+            unknown_4: colour,
             text: Secret::new(text.to_owned()),
             channel: channel.to_owned(),
             unknown_10: Some(true),

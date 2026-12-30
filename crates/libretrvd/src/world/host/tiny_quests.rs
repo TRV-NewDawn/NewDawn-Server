@@ -6,8 +6,9 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Instant;
 
-use libretrv_codec::RawMessage;
-use libretrv_content::tables::{ItemDef, Material, Sent, TinyQuests};
+use libretrv_codec::generated::exe_103_457 as wire;
+use libretrv_codec::{Message, RawMessage};
+use libretrv_content::tables::{ALLY_MOST, ItemDef, Material, Sent, TinyQuests, ally_level};
 use libretrv_entity::{Delta, Obj, UpdateBuilder, Val};
 use libretrv_store::{ItemRow, Store};
 use libretrv_world::adventures::Event;
@@ -26,6 +27,9 @@ use crate::world::net_event::Param;
 /// 0x83E's index in the client.
 pub(crate) const TINY_COMPONENT: u32 = 1055;
 const TINY_WIRE: u64 = 0x83E;
+/// The collections, and their field of each ally's level and experience.
+const COLLECTIONS: u64 = 0x1BC;
+const ALLY_LEVEL: u64 = 25;
 /// Where an account's quests are kept.
 const STORE_KEY: &str = "tiny_quests";
 /// How many run at once (the slot upgrades' texts: "from 3 to 4").
@@ -96,6 +100,12 @@ struct Book {
     quests: Vec<Running>,
     /// The experience each ally earned.
     experience: BTreeMap<String, f64>,
+}
+
+impl Book {
+    fn level(&self, ally: &str) -> i64 {
+        ally_level(self.experience.get(ally).copied().unwrap_or_default())
+    }
 }
 
 /// What a player asked of the machine it names next ([`REMOVE_ELIGIBILITY_FROM`]).
@@ -313,9 +323,8 @@ fn begin(
         return false;
     }
     let content = Arc::clone(world.registry.content());
-    // No ally has a level here yet: each is at its first.
     let party: Option<Vec<Sent>> = (allies.iter())
-        .map(|ally| Some(sent(content.items.get(ally)?, 1)))
+        .map(|ally| Some(sent(content.items.get(ally)?, book.level(ally))))
         .collect();
     let extras: Option<Vec<Sent>> = (items.iter())
         .map(|item| {
@@ -391,15 +400,74 @@ fn claim(world: &mut WorldHost, store: &mut Store, session: SessionId, id: i64) 
         }
     }
     give.extend(own.special.iter().map(|item| stack(item, 1)));
+    let content = Arc::clone(world.registry.content());
+    let mut told = Vec::new();
     for ally in &own.allies {
-        *book.experience.entry(ally.clone()).or_default() += f64::from(own.experience);
+        let before = book.level(ally);
+        let held = book.experience.entry(ally.clone()).or_default();
+        let gained = f64::from(own.experience).clamp(0.0, (ALLY_MOST - *held).max(0.0));
+        *held += gained;
+        let key = content.items.get(ally).map(|item| &item.name_key);
+        let Some(name) = key.and_then(|key| rules.names.get(key)) else {
+            continue;
+        };
+        told.push(line(format!("{name} gained {gained:.0} EXP!")));
+        if book.level(ally) > before {
+            told.push(line(format!("{name} leveled up!")));
+        }
     }
-    if trade(world, store, session, Some(book), (&[], &give))
-        && let Some(entity) = world.members.get(&session).map(|own| own.entity.0)
-    {
-        let told = net_event_message(entity, "QuestClaimed", &[], TINY_COMPONENT);
-        world.deliver_frame(session, vec![told], Delivery::Reliable);
+    let Some(entity) = world.members.get(&session).map(|own| own.entity.0) else {
+        return;
+    };
+    let levels = levels_update(entity, &book, own.allies.iter());
+    if trade(world, store, session, Some(book), (&[], &give)) {
+        told.push(net_event_message(
+            entity,
+            "QuestClaimed",
+            &[],
+            TINY_COMPONENT,
+        ));
+        told.extend(levels);
+        world.deliver_frame(session, told, Delivery::Reliable);
     }
+}
+
+/// A line of plain words, with its sound.
+fn line(words: String) -> RawMessage {
+    wire::WorldLocNotification {
+        unknown_0: Some(true),
+        key: words,
+        unknown_3: Some(protocol::SYSTEM_LINE_KIND),
+        ..wire::WorldLocNotification::default()
+    }
+    .to_raw()
+}
+
+/// The level and experience of `allies` in the collections of the player `entity`.
+fn levels_update<'a>(
+    entity: u64,
+    book: &Book,
+    allies: impl Iterator<Item = &'a String>,
+) -> Option<RawMessage> {
+    let mut delta = Delta::new(COLLECTIONS).ok()?;
+    for ally in allies {
+        let experience = book.experience.get(ally)?;
+        let own = Obj::new()
+            .with(0, Val::I64(book.level(ally)))
+            .with(1, Val::I64(*experience as i64));
+        delta
+            .patch_named_entry(ALLY_LEVEL, ally, Val::Obj(own))
+            .ok()?;
+    }
+    if delta.is_empty() {
+        return None;
+    }
+    delta
+        .map_count(ALLY_LEVEL, book.experience.len() as u64)
+        .ok()?;
+    let mut run = UpdateBuilder::new();
+    run.push_delta(&delta);
+    Some(protocol::entity_update(entity, &[run.bytes()]))
 }
 
 /// A quest called off is gone at once, and what its start cost is not given back. Chosen: how long
@@ -522,6 +590,7 @@ fn load(world: &mut WorldHost, store: &mut Store, session: SessionId) -> Option<
     }
     let book: Book = world.read_extra(store, account, STORE_KEY)?;
     let is_empty = book.quests.is_empty();
+    let levels = levels_update(member.entity.0, &book, book.experience.keys());
     let kept = Kept {
         joined,
         book,
@@ -532,6 +601,9 @@ fn load(world: &mut WorldHost, store: &mut Store, session: SessionId) -> Option<
     if !is_empty {
         let frame = own_update(world, session).into_iter().collect();
         world.deliver_frame(session, frame, Delivery::Reliable);
+    }
+    if let Some(levels) = levels {
+        world.deliver_frame(session, vec![levels], Delivery::Reliable);
     }
     Some(())
 }

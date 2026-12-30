@@ -1,7 +1,8 @@
-//! A mob's parts that come off as its health falls (0x1B2).
+//! A mob's parts that come off as its health falls and are back as it heals (0x1B2).
 
 use libretrv_content::tables::{PartEntry, Prefab};
 
+use crate::ability_entities::sweep::Body;
 use crate::events::{Dressed, EntityId, Outgoing, WorldEvent};
 use crate::instance::Sim;
 
@@ -13,6 +14,8 @@ pub(crate) struct Parts {
     pieces: usize,
     off: Vec<bool>,
     dressed: Option<(EntityId, String)>,
+    /// The body with every part on, once one came off.
+    whole: Option<Body>,
 }
 
 impl Parts {
@@ -23,6 +26,7 @@ impl Parts {
             entries: prefab.parts.clone(),
             pieces: prefab.pieces,
             dressed: None,
+            whole: None,
         })
     }
 
@@ -42,6 +46,44 @@ impl Parts {
             index
         })
         .collect()
+    }
+
+    /// The entries off whose share is no longer above `fraction`, in list order, now back on; none
+    /// of a minion's.
+    fn regain(&mut self, fraction: f32) -> Vec<usize> {
+        if self.dressed.is_some() {
+            return Vec::new();
+        }
+        let entries = self.entries.iter().zip(&mut self.off).enumerate();
+        let due = entries.filter(|(_, (entry, off))| **off && entry.share <= fraction);
+        due.map(|(index, (_, off))| {
+            *off = false;
+            index
+        })
+        .collect()
+    }
+
+    /// The whole body without the shapes of the parts that are off.
+    fn body(&self) -> Option<Body> {
+        let off = self.off.iter().zip(&self.entries).filter(|(off, _)| **off);
+        off.fold(self.whole.clone(), |body, (_, entry)| {
+            let without = body.as_ref()?.without(&entry.attach);
+            without.or(body)
+        })
+    }
+
+    /// The event of the parts `back` on `mob`.
+    fn told_back(&self, mob: EntityId, back: &[usize]) -> WorldEvent {
+        let erased = self.off.iter().zip(&self.entries);
+        let erased = erased.filter(|(off, entry)| **off && entry.piece.is_some());
+        WorldEvent::MobPartsBack {
+            mob,
+            parts: (back.iter())
+                .map(|&i| (i, self.entries[i].clone()))
+                .collect(),
+            entries: self.entries.len(),
+            pieces: self.pieces.saturating_sub(erased.count()),
+        }
     }
 
     /// The event of the parts `lost` of `mob`, told as they come off `now` or later.
@@ -74,8 +116,8 @@ impl Parts {
 }
 
 impl Sim {
-    /// The parts' pass of a tick: the parts each mob and minion sheds, in id order,
-    /// each shape on a lost part's bone out of its body, its viewers told.
+    /// The parts' pass of a tick: the parts each mob and minion sheds or regains, in id order,
+    /// each shape on a lost part's bone out of its body until it is back, its viewers told.
     pub(crate) fn shed_parts(&mut self) -> Vec<Outgoing> {
         let mut told = Vec::new();
         for (&holder, parts) in &mut self.ents.parts {
@@ -83,21 +125,64 @@ impl Sim {
                 continue;
             };
             let fraction = (vitals.now() as i64) as f32 / vitals.max as f32;
-            let lost = parts.shed(fraction);
-            if lost.is_empty() {
+            let (lost, back) = (parts.shed(fraction), parts.regain(fraction));
+            if lost.is_empty() && back.is_empty() {
                 continue;
             }
             if let Some(body) = self.ents.body.get_mut(&holder) {
-                for &i in &lost {
-                    if let Some(without) = body.without(&parts.entries[i].attach) {
-                        *body = without;
-                    }
+                parts.whole.get_or_insert_with(|| body.clone());
+                if let Some(now) = parts.body() {
+                    *body = now;
                 }
             }
-            told.push((holder, parts.told(holder, &lost, true)));
+            if !lost.is_empty() {
+                told.push((holder, parts.told(holder, &lost, true)));
+            }
+            if !back.is_empty() {
+                told.push((holder, parts.told_back(holder, &back)));
+            }
         }
         (told.iter())
             .flat_map(|(holder, event)| self.to_viewers(*holder, event))
             .collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use libretrv_content::tables::RigPiece;
+
+    #[test]
+    fn parts_return_at_their_shares() {
+        let part = |share: f32, key| PartEntry {
+            attach: format!("AP_{key}"),
+            share,
+            sound: String::new(),
+            piece: Some(RigPiece {
+                key,
+                model: format!("zq_{key}"),
+            }),
+        };
+        let prefab = Prefab {
+            parts: vec![part(0.8, 1), part(0.6, 2), part(0.4, 3)],
+            pieces: 9,
+            ..Prefab::default()
+        };
+        let mut parts = Parts::of(&prefab).unwrap();
+        assert_eq!(parts.shed(0.3), [0, 1, 2]);
+        assert!(parts.regain(0.3).is_empty());
+        assert_eq!(parts.regain(0.6), [1, 2]);
+        let WorldEvent::MobPartsBack {
+            parts: back,
+            pieces,
+            ..
+        } = parts.told_back(EntityId(7), &[1, 2])
+        else {
+            panic!("no return");
+        };
+        assert_eq!((back.len(), pieces), (2, 8));
+        assert_eq!((parts.shed(0.5), parts.regain(1.0)), (vec![1], vec![0, 1]));
+        assert!(parts.shown(EntityId(7)).is_none());
     }
 }

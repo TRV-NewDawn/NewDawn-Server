@@ -228,8 +228,13 @@ pub struct DungeonRow {
     /// The share of its lair sites that are recipe lairs, from `from_tier` on; `None` draws the
     /// recipe designs among the lair designs.
     pub recipe: Option<f64>,
-    /// The chance of a large dungeon in a hex, from `from_tier` on.
+    /// The chance of a large dungeon in a hex that may hold one, from `from_tier` on: one whose
+    /// two coordinates are odd ([`crate::adventure::dungeons::odd`]), or any with `large_anywhere`.
     pub large: f64,
+    /// Whether any hex may hold a large dungeon, as the Everdark's.
+    pub large_anywhere: bool,
+    /// The share of its large dungeons that are a depths five-star at Uber 12.
+    pub five_star: f64,
     /// The first tier with large dungeons and recipe lairs.
     pub from_tier: ZoneLevel,
     /// Where its lairs stand in the air, with no floor or ramp: the heights of their records
@@ -238,8 +243,8 @@ pub struct DungeonRow {
     /// Whether mobs stand at its dungeons' spots: its boss, elites and enemies.
     pub mobs: bool,
     /// How many times the weights' and the chance's dungeons a hex draws. Its lair sites are this
-    /// many draws by `lairs`, the last one at the factor's fraction. Its large dungeon's chance and
-    /// its most recipe lairs are this many times theirs.
+    /// many draws by `lairs`, the last one at the factor's fraction, and its most recipe lairs this
+    /// many times theirs.
     pub density: f64,
     /// The shares of its dungeons' spots that hold Cursed Skulls in place of a boss
     /// ([`crate::skulls`]).
@@ -310,6 +315,8 @@ struct DungeonsRow {
     lairs: Option<Vec<f64>>,
     recipe: Option<f64>,
     large: Option<f64>,
+    large_anywhere: Option<bool>,
+    five_star: Option<f64>,
     from_tier: Option<u8>,
     air: Option<[f64; 11]>,
     mobs: Option<bool>,
@@ -336,6 +343,8 @@ impl DungeonsRow {
             lairs: lairs.ok_or_else(|| missing("lairs"))?,
             recipe: self.recipe.or(today.recipe),
             large: self.large.or(today.large).ok_or_else(|| missing("large"))?,
+            five_star: self.five_star.or(today.five_star).unwrap_or(0.0),
+            large_anywhere: (self.large_anywhere.or(today.large_anywhere)).unwrap_or(false),
             from_tier: ZoneLevel::new(tier).ok_or_else(no_tier)?,
             air: self.air.or(today.air),
             mobs: self.mobs.or(today.mobs).unwrap_or(true),
@@ -370,8 +379,9 @@ impl DungeonsRow {
             let what = format!("biomes.yaml: {biome} dungeons.density is no factor from 0 to 10");
             return Err(DataError(what));
         }
-        if !share(row.large) || !row.recipe.is_none_or(share) {
-            let what = format!("biomes.yaml: {biome} dungeons.large or recipe is not a share");
+        if ![row.large, row.five_star].into_iter().all(share) || !row.recipe.is_none_or(share) {
+            let what =
+                format!("biomes.yaml: {biome} dungeons.large, five_star or recipe is not a share");
             return Err(DataError(what));
         }
         if !share(row.skulls.lair) || !share(row.skulls.lesser) {
@@ -455,6 +465,9 @@ pub struct MobRoles {
     pub boss_minion: RoleFactors,
     pub five_star_boss: RoleFactors,
     pub swarmer: RoleFactors,
+    pub depths_boss: RoleFactors,
+    pub depths_mini: RoleFactors,
+    pub depths_wave: RoleFactors,
 }
 
 /// A prefab row of mob_tiers.yaml's `prefabs`: the prefabs it fits, by path (`*` any text) or by
@@ -772,6 +785,9 @@ impl MobTiers {
             ("boss_minion", &roles.boss_minion),
             ("five_star_boss", &roles.five_star_boss),
             ("swarmer", &roles.swarmer),
+            ("depths_boss", &roles.depths_boss),
+            ("depths_mini", &roles.depths_mini),
+            ("depths_wave", &roles.depths_wave),
         ];
         for (name, role) in roles {
             if !from_zero(role.health_add) || !above(role.damage.into()) {
@@ -2727,6 +2743,9 @@ impl Data {
             Prop::MasterConsole => "quest_spawn_trigger_fivestar_gl",
             Prop::FiveStarSubChest => "gameplay/chest_quest_gl_5star_sub",
             Prop::FiveStarVault => "gameplay/chest_quest_giantlands_5star",
+            Prop::DepthsConsole => "quest_spawn_trigger_fivestar_depths",
+            Prop::DepthsSubChest => "gameplay/chest_quest_geode_5star_small",
+            Prop::RuneVault => "gameplay/chest_quest_rune_vault_01",
             Prop::DarkHeart => &self.props.dark_heart,
             Prop::Prism => &self.props.prism,
             Prop::Vault => &self.props.vault,
@@ -3004,6 +3023,9 @@ pub struct KitData {
     /// ([`crate::dungeons::kit_biome`]).
     #[serde(deserialize_with = "unique")]
     pub kit_biomes: BTreeMap<String, Biome>,
+    /// An archive kit's biomes by its exact name, before `folders`.
+    #[serde(default, deserialize_with = "unique")]
+    pub kit_lands: BTreeMap<String, Biomes>,
     /// A captured lair's biome by its first word, where that names no biome of trvd's
     /// ([`crate::dungeons::lair_biome`]).
     pub lair_words: Vec<(String, Biome)>,
@@ -3562,7 +3584,7 @@ mod tests {
         };
         let lost = SPAWN_LAYERS_YAML.replacen("{same_as: fae_spawns}", "{same_as: fae}", 1);
         assert!(parse(&lost).contains("fae_spawns_october2026: same_as names no row"));
-        let unknown = SPAWN_LAYERS_YAML.replacen("{fae: 1}", "{fairy: 1}", 1);
+        let unknown = SPAWN_LAYERS_YAML.replacen("{fae: 53}", "{fairy: 53}", 1);
         assert!(
             parse(&unknown).contains("fairy is not a mob"),
             "{}",
@@ -3581,7 +3603,7 @@ mod tests {
         let twice = MOBS_YAML.replacen("    6: 5.0", "    8: 5.0", 1);
         let refused = Data::parse(&twice, BIOMES_YAML, TUNING_YAML, TRAPS_YAML).unwrap_err();
         assert!(refused.0.contains("8 comes twice"), "{refused}");
-        let none = TUNING_YAML.replacen("awake_cap: 128", "awake_cap: 0", 1);
+        let none = TUNING_YAML.replacen("awake_cap: 192", "awake_cap: 0", 1);
         let refused = Data::parse(MOBS_YAML, BIOMES_YAML, &none, TRAPS_YAML).unwrap_err();
         assert_eq!(refused.0, "tuning.yaml: spawner.awake_cap is not above 0");
         // xp: a row of 15 zone levels, a slowdown that would speed experience up.
@@ -3608,7 +3630,7 @@ mod tests {
         let refused = Data::parse(MOBS_YAML, &over, TUNING_YAML, TRAPS_YAML).unwrap_err();
         assert_eq!(
             refused.0,
-            "biomes.yaml: highlands dungeons.large or recipe is not a share"
+            "biomes.yaml: highlands dungeons.large, five_star or recipe is not a share"
         );
         let eight = BIOMES_YAML.replacen("6, 8, 2, 4]", "6, 8, 2, 4, 1, 1]", 1);
         let refused = Data::parse(MOBS_YAML, &eight, TUNING_YAML, TRAPS_YAML).unwrap_err();

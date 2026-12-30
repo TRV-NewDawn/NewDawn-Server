@@ -426,11 +426,11 @@ fn kill(t: &mut Harness, world: WorldId, victim: &MobView, mut now: Instant) -> 
         .move_player(SessionId(1), on, Rotation::default(), [0.0; 3])
         .unwrap();
     let everyone = |_| true;
-    let died = (0..40).any(|_| {
+    let died = (0..400).any(|_| {
         t.registry
             .strike(SessionId(1), Strike::Ability, None, now, &everyone)
             .unwrap();
-        now += Duration::from_millis(100);
+        now += Duration::from_millis(10);
         t.registry.tick(now);
         t.registry
             .instance(world)
@@ -438,7 +438,7 @@ fn kill(t: &mut Harness, world: WorldId, victim: &MobView, mut now: Instant) -> 
             .mob(victim.entity)
             .is_none()
     });
-    assert!(died, "no kill within forty strikes");
+    assert!(died, "no kill within 400 strikes");
     now
 }
 

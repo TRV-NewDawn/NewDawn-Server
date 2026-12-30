@@ -12,6 +12,8 @@ switches:
   - {prefab: npc/outpost/drowned_adventure, needs: world.drowned, src: "the archive's shrine/flood outposts, which the Drowned World's ground places"}
   - {prefab: npc/outpost/drowned_adventure_startingzone, needs: world.drowned, src: "the archive's shrine/flood spawn pad; seen in the DW start"}
   - {prefab: npc/outpost/skylands_adventure_startingzone, needs: world.skylands, src: "the archive's shrine/islands spawn pad, the Cursed Skylands' starts' pad"}
+  - {prefab: npc/outpost/geodevug_boulder_greensunwar, needs: features.geode_surface, src: "the archive's geode/shrine/outpost, which the Geode Topside's ground places"}
+  - {prefab: npc/outpost/geodevug_pebble_purplesunmage, needs: features.geode_surface, src: "the archive's geode/shrine/outpost, which the Geode Topside's ground places"}
 
 # Givers and targets that stand in no world trvd serves, with why; their quests wait.
 left_out:
@@ -24,8 +26,6 @@ left_out:
   # Agency outposts of worlds trvd does not serve: their pads are the archive's, their worlds not trvd's.
   - {prefab: npc/outpost/igneous_adventure, why: "the Igneous Islands' outposts (shrine/floodlava): trvd serves no Igneous Islands", src: "the archive"}
   - {prefab: npc/outpost/igneous_adventure_startingzone, why: "the Igneous Islands' spawn pad (shrine/floodlava): trvd serves no Igneous Islands", src: "the archive"}
-  - {prefab: npc/outpost/geodevug_boulder_greensunwar, why: "the Geode Topside's outposts (geode/shrine/outpost): trvd serves no Geode Topside", src: "the archive"}
-  - {prefab: npc/outpost/geodevug_pebble_purplesunmage, why: "the Geode Topside's outposts (geode/shrine/outpost): trvd serves no Geode Topside", src: "the archive"}
   - {prefab: npc/outpost/luminopolis_adventure_startingzone, why: "the Luminopolis spawn pad (shrine/luminopolis/spawn_pad_01), which no recipe's list names: Luminopolis' starting zones list target_outpost_neoncity", src: "the archive; seen in aw: the zones' list"}
   # Targets of worlds or kits trvd does not serve.
   - {prefab: npc/luxion_lands/adventure_r0, why: "the Trials of Luxion's world (luxion_lands/e_g_start), which trvd does not serve", src: "the archive"}

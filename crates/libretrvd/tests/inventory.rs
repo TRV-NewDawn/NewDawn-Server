@@ -245,7 +245,7 @@ async fn bag_changes_survive_relog() {
     // A new player's 14 stacks, the Primal set's 7 and the placeholder's 7 placeables, in the
     // build bag's first slots.
     let blocks = session.own_container(BUILD_WIRE).unwrap().to_vec();
-    assert_eq!(blocks.len(), 55);
+    assert_eq!(blocks.len(), 150);
     let counts: Vec<i64> = blocks.iter().map(|slot| slot.count).collect();
     assert_eq!(counts[..15], [[STACK; 14].as_slice(), &[0]].concat());
     let name = |at: usize| blocks[at].item.clone().unwrap().0;

@@ -356,6 +356,34 @@ roster:
   - {name: dream_monster_ultrafire, prefab: npc/giantlands/dream_monster_ultrafire}
   # The five-star side rooms' swarm.
   - {name: foxspirit_radiantfish, prefab: npc/giantlands/foxspirit_radiantfish}
+  # The depths, at Uber 12 (data/spawn_layers.yaml). The fish never fight.
+  - {name: fish_wanderer_air, prefab: npc/depths/fish_wanderer_01}
+  - {name: fish_wanderer_fire, prefab: npc/depths/fish_wanderer_02}
+  - {name: fish_wanderer_water, prefab: npc/depths/fish_wanderer_03}
+  - {name: biped_tail_depths_air, prefab: npc/depths/biped_tail_depths_air, attack_state: shootattack}
+  - {name: clam_depths_air, prefab: npc/depths/clam_depths_air, attack_state: throwattack}
+  - {name: iguana_depths_air, prefab: npc/depths/iguana_depths_air}
+  - {name: observer_depths_air, prefab: npc/depths/observer_depths_air}
+  - {name: pentapod_depths_fire, prefab: npc/depths/pentapod_depths_fire, attack_state: shootattack}
+  - {name: soulthief_depths_fire, prefab: npc/depths/soulthief_depths_fire, attack_state: shootattack}
+  - {name: dragonfly_depths_fire, prefab: npc/depths/dragonfly_depths_fire, attack_state: shootattack}
+  - {name: biped_tail_depths_fire, prefab: npc/depths/biped_tail_depths_fire, attack_state: throwattack}
+  - {name: blastflower_depths_fire, prefab: npc/depths/blastflower_depths_fire}
+  - {name: biped_tail_depths_water, prefab: npc/depths/biped_tail_depths_water}
+  - {name: crab_depths_water, prefab: npc/depths/crab_depths_water}
+  - {name: fae_depths_water, prefab: npc/depths/fae_depths_water, attack_state: shootattack}
+  - {name: floateye_depths_water, prefab: npc/depths/floateye_depths_water, attack_state: shootattack}
+  # The Geode surface's (data/adventure2/geode_surface.yaml), seen in 73 visits; each attack by its prefab's brain.
+  - {name: biped_crabwarrior, prefab: npc/biped_crabwarrior}
+  - {name: foxspirit_shadowfish, prefab: npc/foxspirit_shadowfish}
+  - {name: moray_shadowmage, prefab: npc/moray_shadowmage, attack_state: shootattack}
+  - {name: clam_shadow, prefab: npc/clam_shadow, attack_state: throwattack}
+  - {name: pentapod_shadowcaster, prefab: npc/pentapod_shadowcaster, attack_state: shootattack}
+  - {name: stiltstitcher_undertow, prefab: npc/stiltstitcher_undertow}
+  - {name: crab_mana_opal, prefab: npc/crab_mana_opal}
+  - {name: biped_tail_depths_air_boss, prefab: npc/depths/biped_tail_depths_air_boss, attack_state: shootattack}
+  - {name: clam_depths_fire_boss, prefab: npc/depths/clam_depths_fire_boss, attack_state: throwattack}
+  - {name: crab_depths_water_boss, prefab: npc/depths/crab_depths_water_boss}
 # The hub's critters (libretrv_world::critters), roster mobs that never take a target.
 hub_critters:
   season: winter
@@ -384,6 +412,8 @@ good_karma:
   - {name: monkey_martialarts_plasma, prefab: npc/goodkarma/monkey_martialarts_plasma, layers: [neoncity_goodkarma_spawns]}          # Seen aw: neon city
   - {name: monkey_martialarts_gl_ashen_fern, prefab: npc/goodkarma/monkey_martialarts_gl_ashen_fern, layers: [giantlands_lower_goodkarma_spawns]}  # Seen aw: giantlands' lower level
   - {name: monkey_martialarts_gl_irradiant_powercell, prefab: npc/goodkarma/monkey_martialarts_gl_irradiant_powercell, layers: [giantlands_upper_goodkarma_spawns]}  # Seen aw: giantlands' upper level
+  - {name: monkey_martialarts_nitro_glitterine, prefab: npc/goodkarma/monkey_martialarts_nitro_glitterine, layers: [geode_topside_creise_sandsea_goodkarma_spawns]}  # Seen: the Cerise Sandsea
+  - {name: monkey_martialarts_veridium, prefab: npc/goodkarma/monkey_martialarts_veridium, layers: [geode_topside_weathered_wasteland_goodkarma_spawns]}  # Seen: the Weathered Wastelands
   - {name: pebble_piratehat, prefab: npc/goodkarma/pebble_piratehat, layers: [isletreasure_underwaterspawns]}             # Seen aw: isles sea floor
   - {name: pebble_snowman_head, prefab: npc/goodkarma/pebble_snowman_head, layers: [tundra_goodkarma_spawns]}                      # Seen aw: tundra
   - {name: pebble_snowman_body, prefab: npc/goodkarma/pebble_snowman_body, layers: [tundra_goodkarma_spawns]}                      # Seen aw: tundra

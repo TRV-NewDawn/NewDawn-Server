@@ -224,10 +224,13 @@ pub(crate) fn file(family: Family) -> &'static FamilyFile {
 /// The adventure2 file whose `ground` block is `family`'s file, its key and text, if one is: the
 /// Everdark's and the Drowned World's.
 fn adventure2(family: Family) -> Option<(&'static str, &'static str)> {
-    use crate::worlds::adventure2::{DROWNED, DROWNED_YAML, EVERDARK, EVERDARK_YAML};
+    use crate::worlds::adventure2::{
+        DROWNED, DROWNED_YAML, EVERDARK, EVERDARK_YAML, GEODE_SURFACE, GEODE_SURFACE_YAML,
+    };
     match family {
         Family::Shadow => Some((EVERDARK, EVERDARK_YAML)),
         Family::Flood => Some((DROWNED, DROWNED_YAML)),
+        Family::Geode => Some((GEODE_SURFACE, GEODE_SURFACE_YAML)),
         _ => None,
     }
 }

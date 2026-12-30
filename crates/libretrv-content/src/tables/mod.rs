@@ -84,9 +84,9 @@ pub use activities::{
 pub use attacks::RETURNER_COMPONENT;
 pub use attacks::VARIANT_COMPONENT;
 pub use attacks::{
-    ABILITY_PREFABS, BlockAttack, BlockAttacks, DAMAGE_PARAMETERS, DASH_COMPONENT, DamageInfo,
-    DamageParameters, EXPLOSION_COMPONENT, HealingParameters, MELEE_COMPONENT, MINING_DAMAGE_TYPE,
-    PROJECTILE_COMPONENT, SHOOTER_COMPONENT,
+    ABILITY_PREFABS, BlockAttack, BlockAttacks, DAMAGE_PARAMETERS, DASH_COMPONENT, DIG_COMPONENT,
+    DamageInfo, DamageParameters, EXPLOSION_COMPONENT, HealingParameters, MELEE_COMPONENT,
+    MINING_DAMAGE_TYPE, PROJECTILE_COMPONENT, SHOOTER_COMPONENT,
 };
 pub use auction::{AUCTION_DIR, Auction, MAX_PRICE, Tax};
 pub use badges::{BADGES_PATH, BadgeGroup, BadgeTable, BadgeTier, Goal};
@@ -288,8 +288,8 @@ pub use timed_loot::{
     EGG_TIMER_COMPONENT, HASTENER_COMPONENT, Hastener, Influence, LootTimer, TimerKind, unlockers,
 };
 pub use tiny_quests::{
-    OfferWhen, Offered, Sent, SentBonus, TINY_OFFER_COMPONENT, TINY_QUEST_LIST_PATH,
-    TINY_QUESTS_PATH, TinyOffer, TinyOutcome, TinyQuest, TinyQuests,
+    ALLY_MOST, OfferWhen, Offered, Sent, SentBonus, TINY_OFFER_COMPONENT, TINY_QUEST_LIST_PATH,
+    TINY_QUESTS_PATH, TinyOffer, TinyOutcome, TinyQuest, TinyQuests, ally_from, ally_level,
 };
 pub use titles::{Title, TitleBook, TitleLocation, text_object};
 pub use tower::{FLOOR_SETS_PATH, FloorLevel, FloorSet, FloorSets};

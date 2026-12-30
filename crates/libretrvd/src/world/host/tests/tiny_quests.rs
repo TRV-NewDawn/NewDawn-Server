@@ -60,12 +60,17 @@ fn tiny_quests_end_pay_and_stay() {
         stackable: true,
         ..ItemDef::new(path)
     };
-    let items = ItemCatalog::from_items(vec![item(TOKEN), item(BOX)]);
+    let ally = ItemDef {
+        name_key: "$zq_ally_name".into(),
+        ..ItemDef::new(ALLY)
+    };
+    let items = ItemCatalog::from_items(vec![item(TOKEN), item(BOX), ally]);
     let mut content = Arc::unwrap_or_clone(tables::placeholder()).with_items(items);
     let mut rules = TinyQuests::default();
     rules.token = TOKEN.into();
     rules.token_seconds = 120.0;
     rules.items = [("zq_box".to_owned(), BOX.to_owned())].into();
+    rules.names = [("$zq_ally_name".to_owned(), "Zed".to_owned())].into();
     content.tiny_quests = Arc::new(rules);
     let on = Arc::clone(&content.tiny_quests_on);
     on.store(true, std::sync::atomic::Ordering::Relaxed);
@@ -84,7 +89,7 @@ fn tiny_quests_end_pay_and_stay() {
     let now = f.host.registry.wall_ms(start);
     // One over while she was away, one of 5 minutes, two of an hour.
     let quests = [(1, -10), (2, 300), (3, 3600), (4, 3600)].map(|(id, left)| kept(id, now, left));
-    let book = serde_json::json!({"next": 5, "quests": quests, "experience": {}});
+    let book = serde_json::json!({"next": 5, "quests": quests, "experience": {ALLY: 3275.0}});
     let extras = [("tiny_quests", &book)];
     (f.store.profile())
         .set_extras_with_items(alice, &extras, (&[], &[]))
@@ -118,9 +123,22 @@ fn tiny_quests_end_pay_and_stay() {
     assert_eq!(held(&f, TOKEN), 2);
     let cancel = ask("CancelQuest", 4);
     call(&mut f.host, &mut f.store, session, &cancel, start);
-    assert_eq!(states(&drain(&mut to_alice)), [(2, 1), (3, 0)]);
+    let told = drain(&mut to_alice);
+    assert_eq!(states(&told), [(2, 1), (3, 0)]);
+    // The claim tells what the ally gained and its new level.
+    let lines: Vec<String> = (told.iter())
+        .filter_map(|own| wire::WorldLocNotification::from_raw(own).ok())
+        .map(|own| own.key)
+        .collect();
+    assert_eq!(lines, ["Zed gained 8 EXP!", "Zed leveled up!"]);
+    let levels = deltas(&told, 41, 0x1BC);
+    let view = ComponentView::parse_delta(0x1BC, levels.last().unwrap()).unwrap();
+    let own = Obj::new().with(0, Val::I64(2)).with(1, Val::I64(3282));
+    let levels = view.named_patch(0, 25).unwrap();
+    let own = libretrv_entity::Change::Update(Val::Obj(own));
+    assert_eq!(levels.entries, [(ALLY.to_owned(), own)]);
     let stored = f.store.profile().extra(alice, "tiny_quests").unwrap();
     let stored = stored.expect("kept");
     assert_eq!(stored["quests"].as_array().unwrap().len(), 2);
-    assert_eq!(stored["experience"][ALLY], 7.5);
+    assert_eq!(stored["experience"][ALLY], 3282.5);
 }

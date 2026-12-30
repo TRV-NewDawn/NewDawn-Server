@@ -194,9 +194,14 @@ impl Registry {
         let now = self.wall_ms(Instant::now());
         let add = |inventory: &mut Inventory| {
             let mut update = InventoryUpdate::default();
-            if let Some(size) = bags {
-                update.merge(inventory.grow(ContainerKind::Adventure, size));
-                update.merge(inventory.grow(ContainerKind::Geode, size));
+            for kind in [
+                ContainerKind::Adventure,
+                ContainerKind::Build,
+                ContainerKind::Geode,
+            ] {
+                if let Some(size) = bags {
+                    update.merge(inventory.grow(kind, size));
+                }
             }
             if let Some(spent) = spent {
                 let held = inventory.usable(spent).map(|(kind, at, _)| (kind, at));

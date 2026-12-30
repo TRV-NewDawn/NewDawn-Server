@@ -201,6 +201,8 @@ pub const DAMAGE_RECEIVED: &str = "DamageReceived";
 pub(crate) const PLAY_DYING_EFFECTS: &str = "PlayDyingEffects";
 /// A mob's part came off, `(string attach point, string sound)` (`FUN_1407046d0`; seen).
 pub(crate) const DETACH_PART: &str = "DetachPart";
+/// A part that is back on, `(string attach point, string model)`, on the same component.
+pub(crate) const ATTACH_PART: &str = "AttachPart";
 /// Field 4 of `DetachPart`: 217, the part loss component 0x1B2, the set's component of it.
 pub const PARTS_COMPONENT: u32 = component(DETACH_PART);
 /// The number over a target, to the attacker, `(i64, i64, i64 amount, int kind)`.

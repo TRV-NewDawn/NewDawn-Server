@@ -97,6 +97,7 @@ fn damaged_blocks_regrow_unless_they_go() {
         SessionId(1),
         BuildRequest::Damage {
             positions: vec![stone, air],
+            by: None,
         },
         start,
     );
@@ -117,6 +118,7 @@ fn damaged_blocks_regrow_unless_they_go() {
         SessionId(1),
         BuildRequest::Damage {
             positions: vec![stone],
+            by: None,
         },
         later,
     );
@@ -149,7 +151,10 @@ fn blocks_break_at_kind_maximum() {
         f.host.build(
             &mut f.store,
             SessionId(1),
-            BuildRequest::Damage { positions },
+            BuildRequest::Damage {
+                positions,
+                by: None,
+            },
             now,
         );
     };

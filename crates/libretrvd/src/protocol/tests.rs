@@ -1122,7 +1122,7 @@ fn system_lines_use_info_channel() {
 fn player_lines_echo_on_world() {
     let channel = world_channel_name(SAY_CHANNEL, -80_001);
     assert_eq!(channel, "$Channel_Say#-80001");
-    let line = round_trip(&player_line(7, "Dummy", "hello there", &channel));
+    let line = round_trip(&player_line(7, ("Dummy", None), "hello there", &channel));
     let nm = wire::NetNm::from_raw(&line).unwrap();
     assert_eq!(
         (nm.unknown_0, nm.inner_type),
@@ -1148,6 +1148,12 @@ fn player_lines_echo_on_world() {
         })
     );
     assert_eq!(parse_system_line(&line), None);
+    let coloured = player_line(7, ("Dummy", Some(5)), "hello there", "$Channel_Say#-80001");
+    let nm = wire::NetNm::from_raw(&round_trip(&coloured)).unwrap();
+    let wire::NetNmInner::ChatMessage(chat) = nm.inner().unwrap() else {
+        panic!("not a chat line");
+    };
+    assert_eq!(chat.unknown_4, Some(5));
     assert_eq!(parse_player_line(&system_line(7, "x")), None);
 }
 
@@ -1507,6 +1513,26 @@ fn lost_parts_detach_then_update() {
     let later = parts_lost(41, &parts, (6, 9), false);
     assert_eq!((frame.len(), later.len()), (3, 1));
     assert_eq!(round_trip(&later[0]), update);
+    // Healed, each is back with its model, its piece in the rig and its entry empty.
+    let frame = parts_back(41, &parts[..1], (6, 10));
+    let sides = vec![Param::text("a"), Param::text("zq_a")];
+    assert_eq!(
+        event_parts(&frame[0]),
+        ("AttachPart".to_owned(), 41, Some(217), sides)
+    );
+    let update = round_trip(&frame[1]);
+    let view = UpdateView::parse(update.field(1).unwrap().value.as_bytes().unwrap()).unwrap();
+    let (list, rig) = (
+        view.component(0x1B2).unwrap(),
+        view.component(0x50).unwrap(),
+    );
+    let (list, rig) = (list.patch(0, 0).unwrap(), rig.patch(0, 1).unwrap());
+    assert_eq!(list.entries, [(1, model(""))]);
+    let hung = Obj::new()
+        .with(0, Val::Str("zq_a".into()))
+        .with(1, Val::Str("a".into()));
+    assert_eq!((rig.count, rig.removed.len()), (10, 0));
+    assert_eq!(rig.entries, [(3, Change::Update(Val::Obj(hung)))]);
 }
 
 /// A mob's leap tells its velocity and a dash its aim as item RPCs, in the schema's kinds.

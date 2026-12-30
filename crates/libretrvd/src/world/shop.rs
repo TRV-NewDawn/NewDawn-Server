@@ -100,6 +100,9 @@ pub enum RealMoneyRefusal {
 /// Longest category and product id read (S1's longest product id has about 40 bytes).
 const MAX_KEY: usize = 128;
 
+/// The most of a product one purchase buys.
+pub(crate) const MOST_AT_ONCE: u32 = 100;
+
 /// A store event as trvd reads it. `Debug` leaves texts out.
 #[derive(Clone, PartialEq, Eq)]
 pub enum Request {
@@ -111,12 +114,15 @@ pub enum Request {
     Featured,
     /// `RequestPaymentMethods()`.
     PaymentMethods,
-    /// `RequestPurchase(product, currency, int)`.
+    /// `RequestPurchase(product, currency, payment method)`, with a count after them from a game that
+    /// buys several at once.
     Purchase {
         /// The product id.
         product: Bytes,
         /// The currency code.
         currency: Bytes,
+        /// How many: a fourth parameter of New Dawn's own. The original game sends three, for one.
+        count: u32,
     },
     /// A real-money event, refused; a Steam purchase's product and currency, when they read.
     RealMoney {
@@ -158,6 +164,12 @@ pub fn request(name: &str, params: &[Param]) -> Option<Request> {
         REQUEST_PURCHASE => Some(Request::Purchase {
             product: text(0)?,
             currency: text(1)?,
+            count: match params.get(3) {
+                Some(Param::Int(count)) => {
+                    u32::try_from(*count).unwrap_or(1).clamp(1, MOST_AT_ONCE)
+                }
+                _ => 1,
+            },
         }),
         REQUEST_STEAM_PURCHASE => Some(Request::RealMoney {
             refusal: RealMoneyRefusal::SteamPurchase,
@@ -242,6 +254,35 @@ pub enum Bought {
         /// The own update that settles the pending key into f8, for the frame after.
         settled: Option<RawMessage>,
     },
+}
+
+/// The frames that answer a purchase of several of `product`, one `bought` each: told once, with
+/// the price of all.
+#[must_use]
+pub(crate) fn purchase_frames_of(
+    own: u64,
+    product: &[u8],
+    currency: &[u8],
+    bought: &[Bought],
+) -> Vec<Vec<RawMessage>> {
+    let mut total = 0u32;
+    let mut updates = Vec::new();
+    for bought in bought {
+        if let Bought::Paid {
+            paid,
+            update,
+            settled,
+        } = bought
+        {
+            total = total.saturating_add(*paid);
+            updates.extend([update, settled].into_iter().flatten().cloned());
+        }
+    }
+    let granted = purchase_granted(product, currency, total, &transaction_id());
+    std::iter::once(protocol::purchase_update(own, granted))
+        .chain(updates)
+        .map(|message| vec![message])
+        .collect()
 }
 
 /// The frames that answer a purchase, in order, to the player of entity `own`.
@@ -330,8 +371,17 @@ mod tests {
             Some(Request::Purchase {
                 product: Bytes::from_static(b"PLAYERCLASS_ZQ"),
                 currency: Bytes::from_static(b"ZQC"),
+                count: 1,
             })
         );
+        for (asked, got) in [(0, 1), (1, 1), (7, 7), (100, 100), (5000, 100)] {
+            let (method, asked_for) = (Param::Int(-1), Param::Int(asked));
+            let params = [text(b"X"), text(b"ZQC"), method, asked_for];
+            let Some(Request::Purchase { count, .. }) = request(REQUEST_PURCHASE, &params) else {
+                panic!("not a purchase");
+            };
+            assert_eq!(count, got, "asked {asked}");
+        }
         assert_eq!(request(REQUEST_BALANCE_UPDATE, &[]), Some(Request::Balance));
         assert_eq!(
             request(UPDATE_FEATURED_PRODUCT, &[]),

@@ -58,6 +58,48 @@ fn class_switch_sends_entity_update() {
     assert!(alone.changed);
 }
 
+/// The wings of a player's sigil show its TRV and Geode mastery added up, so the others are told
+/// both, and the Battle Level.
+#[test]
+fn others_are_told_each_mastery() {
+    use crate::world::content::testing::{built, entry};
+    use crate::world::host::progress::{BATTLE_MASTERY_KEY, GEODE_MASTERY_KEY, MASTERY_KEY};
+    use libretrv_content::tables::MasteryTable;
+    use libretrv_entity::{EntityView, Val};
+
+    let table = MasteryTable {
+        deltas: vec![100; 41],
+        level_rewards: vec![Vec::new(); 41],
+        ..MasteryTable::default()
+    };
+    let mut content = (*tables::placeholder()).clone();
+    content.mastery = table.clone();
+    content.geode_mastery = table.clone();
+    content.pvp_mastery = table;
+    let entry = Arc::new(entry::hub(built::builder_of(&[0, 6]), Some(0)));
+    let mut f = Fixture::start_with_content(None, entry, Some(0), 900_000, Arc::new(content));
+    let (alice, bob) = (f.account("Alice"), f.account("Bob"));
+    for (key, level) in [
+        (MASTERY_KEY, 30),
+        (GEODE_MASTERY_KEY, 20),
+        (BATTLE_MASTERY_KEY, 10),
+    ] {
+        let track = serde_json::json!({"level": level, "xp": 0, "total": 0});
+        f.host
+            .store_extra(&mut f.store, alice, key, &track)
+            .unwrap();
+    }
+    f.join(1, alice, 41);
+    let (_, direct) = f.join(2, bob, 42);
+    let blob = shown_blob(&direct[0]);
+    let shown = EntityView::parse(&blob).unwrap();
+    let level = |wire| shown.component(wire).unwrap().field(1);
+    assert_eq!(
+        [0x1C4, 0x360, 0x2C2].map(level),
+        [30, 20, 10].map(|level| Some(Val::Int(level)))
+    );
+}
+
 #[test]
 fn players_see_each_others_built_entity() {
     use crate::world::content::testing::{built, entry};

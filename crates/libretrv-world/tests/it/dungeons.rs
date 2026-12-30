@@ -481,7 +481,6 @@ fn lair_manifest(dir: &Path, name: &str, pieces: &[&str]) {
 /// A made-up dungeon archive under `root`: a kit of each of its forms and fates, a folder whose
 /// name is not UTF-8, a `geode` kit, and the kits `more`, each a folder and its manifest's name.
 fn made_up_archive(root: &Path, more: &[(&str, &str)]) {
-    use std::os::unix::ffi::OsStrExt;
     let kits = [
         ("lair/candy/cookie", "cookie"),
         ("lair/highlands", "tomb"),
@@ -497,8 +496,17 @@ fn made_up_archive(root: &Path, more: &[(&str, &str)]) {
     }
     kit(root, Path::new("lair/undead/crypt"), "crypt", "room gone");
     std::fs::create_dir_all(root.join("lair/candy/cookie/notes")).unwrap();
-    let not_utf8 = Path::new("lair/candy").join(std::ffi::OsStr::from_bytes(b"lollipop\xff"));
-    kit(root, &not_utf8, "lollipop", "room");
+    #[cfg(unix)]
+    {
+        use std::os::unix::ffi::OsStrExt;
+        let not_utf8 = std::ffi::OsStr::from_bytes(b"lollipop\xff");
+        kit(
+            root,
+            &Path::new("lair/candy").join(not_utf8),
+            "lollipop",
+            "room",
+        );
+    }
 }
 
 #[test]

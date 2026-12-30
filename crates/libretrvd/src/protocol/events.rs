@@ -874,6 +874,49 @@ pub fn parts_lost(
     frame
 }
 
+/// Parts of `mob` are back on: per part `AttachPart` with its model, then one update that puts its
+/// piece in 0x50 f1 again and empties its entry's f1. The original gave each piece a new key; here
+/// it has its own again.
+#[must_use]
+pub fn parts_back(
+    mob: u64,
+    parts: &[(usize, libretrv_content::tables::PartEntry)],
+    (entries, pieces): (usize, usize),
+) -> Vec<RawMessage> {
+    const IN_SCHEMA: &str = "0x1B2 and 0x50 are the schema's";
+    let mut frame = Vec::new();
+    let mut list = Delta::new(PARTS_WIRE).expect(IN_SCHEMA);
+    let mut rig = Delta::new(RIG_WIRE).expect(IN_SCHEMA);
+    for (index, part) in parts {
+        let Some(piece) = &part.piece else {
+            continue;
+        };
+        let sides = [&part.attach, &piece.model].map(|text| Param::text(text.as_bytes()));
+        frame.push(action_event(
+            mob,
+            net_event::ATTACH_PART,
+            &sides,
+            net_event::PARTS_COMPONENT,
+        ));
+        let on = Val::Obj(Obj::new().with(1, Val::Str(String::new())));
+        list.set_index(0, entries as u64, *index as u64, on)
+            .expect(IN_SCHEMA);
+        let hung = Obj::new()
+            .with(0, Val::Str(piece.model.clone()))
+            .with(1, Val::Str(part.attach.clone()));
+        rig.patch_entry(1, piece.key, Val::Obj(hung))
+            .expect(IN_SCHEMA);
+    }
+    if frame.is_empty() {
+        return frame;
+    }
+    rig.map_count(1, pieces as u64).expect(IN_SCHEMA);
+    let mut run = UpdateBuilder::new();
+    run.push_delta(&rig).push_delta(&list);
+    frame.push(entity_update(mob, &[run.bytes()]));
+    frame
+}
+
 /// `PlayDyingEffects {0: player, 1: (uint 2, vec3f away, f32 1.0, f32 4.0), 4: 32}` of a dying
 /// player. `away` is the unit vector from its killer to it on the ground plane, 0 for a death
 /// in lava. Then 4.0, where the PS4 code has 2.0.

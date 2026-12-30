@@ -63,7 +63,7 @@ fn lines(span: i32, apart: i32) -> Vec<Vec<(i32, i32)>> {
 fn every_biome_grows_the_installs_blocks() {
     // The install's `placeable/block/natural/` items: kind and
     // material value of the surface, the soil and the stone.
-    let expected: [(Biome, [(u16, u32); 3]); 35] = [
+    let expected: [(Biome, [(u16, u32); 3]); 41] = [
         (Biome::Sea, [(20, 1), (20, 1), (3, 0)]),
         (Biome::Highlands, [(2, 0), (1, 0), (3, 0)]),
         (Biome::Peaceful, [(2, 2), (1, 2), (3, 2)]),
@@ -108,6 +108,13 @@ fn every_biome_grows_the_installs_blocks() {
         (Biome::IslandsUndead, [(2, 1), (1, 1), (3, 12)]),
         (Biome::IslandsUndeadSmall, [(2, 1), (1, 1), (3, 12)]),
         (Biome::Empty, [(3, 0), (3, 0), (3, 0)]),
+        // The Geode surface: its lands all of dirt 1:16, the Cliff of Regret of 74:0.
+        (Biome::GeodeStart, [(1, 16), (1, 16), (1, 16)]),
+        (Biome::GeodeSandsea, [(1, 16), (1, 16), (1, 16)]),
+        (Biome::GeodeWastelands, [(1, 16), (1, 16), (1, 16)]),
+        (Biome::GeodeDunes, [(1, 16), (1, 16), (1, 16)]),
+        (Biome::GeodeBoss, [(1, 16), (1, 16), (1, 16)]),
+        (Biome::GeodeEdge, [(74, 0), (74, 0), (74, 0)]),
     ];
     assert_eq!(expected.len(), Biome::ALL.len());
     for (biome, cells) in expected {
@@ -2127,6 +2134,8 @@ fn hex_places_dungeon_and_lairs() {
                 lairs,
                 recipe: Some(1.0),
                 large: 1.0,
+                large_anywhere: true,
+                five_star: 0.0,
                 from_tier,
                 air: None,
                 mobs: true,
@@ -2309,6 +2318,8 @@ fn ships_on_the_sea(
             lairs: vec![1.0],
             recipe: None,
             large: 1.0,
+            large_anywhere: true,
+            five_star: 0.0,
             density: 1.0,
             from_tier: ZoneLevel::new(0).unwrap(),
             air: None,

@@ -3606,8 +3606,12 @@ impl Sim {
         let level = seed.level.and_then(|level| u8::try_from(level).ok());
         let count = level.map_or(0, |level| layers.affix_count(level));
         let drawn = crate::mobs::affixes::draw(mods, &content.prefabs, seed, count, key);
-        let tier = (content.data.mob_tiers())
-            .level(crate::worlds::ZoneLevel::clamped(level.unwrap_or(0).into()));
+        let zone = crate::worlds::ZoneLevel::clamped(level.unwrap_or(0).into());
+        let common = content.data.mob_tiers().level(zone);
+        let own = level.and_then(|_| self.own_tier(zone));
+        let tier = own.unwrap_or(common);
+        let strong = own.map(|own| seed.clone().on_ground_of(common, own));
+        let seed = strong.as_ref().unwrap_or(seed);
         let modded = (!drawn.is_empty()).then(|| {
             let modded = drawn
                 .iter()
@@ -3686,6 +3690,15 @@ impl Sim {
             mind.affix = Some(Box::new(affixed));
         }
         view
+    }
+
+    /// Its adventure2 world's own strength of the mobs of `level`
+    /// ([`crate::worlds::adventure2::Adventure2::mob_tier`]).
+    fn own_tier(&self, level: crate::worlds::ZoneLevel) -> Option<&'static crate::data::MobTier> {
+        match self.ground.as_ref()?.recipe().realm {
+            crate::worlds::Realm::Adventure2(key) => key.file().mob_tier(level),
+            _ => None,
+        }
     }
 
     /// What the mobs may take: the players in play, then the lures (crate::mobs), then the other
@@ -3970,7 +3983,7 @@ impl Instance {
     /// Returns the portals of `dungeon` ([`crate::dungeon_runs::PortalPlan::of`]) with its cells
     /// from the world's adventure ground, which keeps them; for a run's room, its run's portals
     /// ([`crate::pads::RoomRun::portals`]); in another world, only the exe's portals.
-    fn portal_plan(
+    pub(crate) fn portal_plan(
         &self,
         dungeon: &crate::dungeons::PlacedDungeon,
     ) -> crate::dungeon_runs::PortalPlan {
@@ -4055,7 +4068,7 @@ impl Instance {
 
     /// `portals` of the dungeon at `origin` come into being, each leading where its plan says,
     /// shown as [`Instance::portal_shown`] says.
-    fn stand_portals(
+    pub(crate) fn stand_portals(
         &mut self,
         origin: [i32; 3],
         portals: &[crate::dungeon_runs::Portal],
@@ -4213,6 +4226,12 @@ impl Instance {
             let kill = quests.kill_named(quest, &live)?;
             content.data.by_prefab(&format!("npc/{}", kill.boss))
         };
+        // A depths five-star's crew (crate::depths_run).
+        let depths = room.is_none() && dungeon.depths();
+        if depths {
+            (roster.boss, roster.elites) = (None, Vec::new());
+            roster.enemies = crate::depths_run::crew_spots(&dungeon);
+        }
         let mut chest = Prop::Chest(biome, dungeon.class);
         // The Shadow Colosseum's: the Everdark Vault (crate::invasions).
         if room.is_none() && crate::invasions::colosseum_of(&dungeon).is_some() {
@@ -4310,6 +4329,8 @@ impl Instance {
         for (index, &at) in roster.enemies.iter().enumerate() {
             let resident = plan.as_ref().and_then(|plan| plan.residents.get(index));
             let own = resident.and_then(|resident| resident.prefab.as_deref());
+            let crew = depths.then(|| crate::depths_run::crew(at));
+            let own = own.or(crew.map(|(prefab, _)| prefab));
             let kind = match (&run_mobs, own) {
                 (Some(mobs), _) => mobs.get(index % mobs.len().max(1)).copied(),
                 (None, Some(own)) => content.data.by_prefab(&format!("npc/{own}")),
@@ -4320,6 +4341,14 @@ impl Instance {
                 (Some(resident), Some((ground, zone))) => {
                     let zone = &ground.recipe().zones[zone];
                     self.kit_resident(kind, level, resident.promoted, (large, &zone.tags))
+                }
+                (None, Some((ground, zone))) if crew.is_some() => {
+                    let own = &ground.recipe().zones[zone].tags;
+                    let tags: Vec<&str> = (crate::depths_run::CREW_TAG.into_iter())
+                        .chain(own.iter().copied())
+                        .collect();
+                    let promoted = crew.is_some_and(|(_, promoted)| promoted);
+                    self.kit_resident(kind, level, promoted, (true, &tags))
                 }
                 _ => self.content.mob_seed(kind, level, MobRole::Normal),
             };
@@ -4394,7 +4423,7 @@ impl Instance {
                 .or_else(|| roster.boss.map(|at| (at, 0.0)))
                 .unwrap_or((origin, 0.0));
             let activator = crate::skulls::Skulls {
-                five_star: Some(crate::skulls::FiveStarRole::Activator),
+                five_star: Some(crate::skulls::FiveStarRole::activator(&dungeon)),
                 ..crate::skulls::Skulls::of_spot(None, Vec::new(), reach)
             };
             let totem = crate::skulls::Totem {
@@ -4482,7 +4511,12 @@ impl Instance {
                 .filter(|(s, _)| *s == crate::dungeons::Spot::Quest)
                 .map(|(_, at)| at)
                 .collect();
-            let (boss_prefab, rooms) = crate::skulls::plan_five_star_run(origin, &all_rooms);
+            let depths = dungeon.depths();
+            let (boss_prefab, rooms) = if depths {
+                (String::new(), crate::depths_run::rooms(&all_rooms))
+            } else {
+                crate::skulls::plan_five_star_run(origin, &all_rooms)
+            };
             crate::skulls::FiveStarRun {
                 master_id: self.sim.ids.next(),
                 bounds: dungeon.bounds(),
@@ -4492,6 +4526,7 @@ impl Instance {
                 boss_room,
                 boss_prefab,
                 rooms,
+                depths,
                 phase: crate::skulls::FiveStarPhase::Idle,
                 round: 0,
                 phase_started: None,
@@ -4553,7 +4588,7 @@ impl Instance {
         kind: crate::data::MobId,
         level: u8,
         promoted: bool,
-        (large, zone_tags): (bool, &[&'static str]),
+        (large, zone_tags): (bool, &[&str]),
     ) -> crate::mobs::MobSeed {
         use crate::spawner::Rank;
         let rank = if promoted {
@@ -5278,17 +5313,8 @@ impl Instance {
             }
             events.extend(self.mark_large_end(origin));
         }
-        events.extend(self.to_all(&WorldEvent::DungeonsCleared));
-        if self.dungeon_clears.len() < CLEARS_KEPT {
-            self.dungeon_clears.push((kit, class));
-        }
-        for (session, player) in credited {
-            let done = WorldEvent::DungeonCompleted { player };
-            events.push(Outgoing::new(session, done));
-            let heard = self.sim.hear_dungeon_done(player, now);
-            events.extend(heard.events);
-            events.extend(self.run_spawns(heard.spawns, now));
-        }
+        let present: Vec<SessionId> = credited.iter().map(|&(session, _)| session).collect();
+        events.extend(self.dungeon_done((kit, class), &present, now));
         // A large dungeon's switched traps stay on (seen in the Drowned World: its quest lists
         // none, its end switched none); its gates go.
         let switched = |pos: &BlockPos| {
@@ -5333,6 +5359,30 @@ impl Instance {
         events
     }
 
+    /// A dungeon, its kit and class `done`, was cleared by the players of `present`.
+    pub(crate) fn dungeon_done(
+        &mut self,
+        done: (String, crate::dungeons::KitClass),
+        present: &[SessionId],
+        now: Instant,
+    ) -> Vec<Outgoing> {
+        let mut events = self.to_all(&WorldEvent::DungeonsCleared);
+        if self.dungeon_clears.len() < CLEARS_KEPT {
+            self.dungeon_clears.push(done);
+        }
+        for &session in present {
+            let Some(player) = self.sim.players.get(&session).map(|p| p.entity) else {
+                continue;
+            };
+            let done = WorldEvent::DungeonCompleted { player };
+            events.push(Outgoing::new(session, done));
+            let heard = self.sim.hear_dungeon_done(player, now);
+            events.extend(heard.events);
+            events.extend(self.run_spawns(heard.spawns, now));
+        }
+        events
+    }
+
     /// The woken dungeons whose bosses are among `fallen`, their deaths just settled, cleared now
     /// ([`Instance::clear_if_won`]): an adventure dungeon's end shares its boss's death frame,
     /// after its kill's experience and loot.
@@ -5366,7 +5416,7 @@ impl Instance {
     fn unopened(&self, id: EntityId) -> bool {
         use crate::dungeon_runs::Prop;
         match self.sim.ents.prop.get(&id).map(|prop| prop.prop) {
-            Some(Prop::Vault | Prop::InvasionVault | Prop::FiveStarVault) => {
+            Some(Prop::Vault | Prop::InvasionVault | Prop::FiveStarVault | Prop::RuneVault) => {
                 (self.runs.vaults.get(&id)).is_some_and(crate::locks::Vault::waits)
             }
             Some(prop) if prop.is_chest() => self.sim.takes_hits(id),
@@ -5480,7 +5530,7 @@ impl Instance {
                     crate::skulls::FiveStarPhase::Intermission => {
                         crate::skulls::FIVE_STAR_INTERMISSION.as_secs_f64()
                     }
-                    _ => crate::skulls::FIVE_STAR_ROUND_DURATION.as_secs_f64(),
+                    _ => fs.limit().as_secs_f64(),
                 };
                 Some(WorldEvent::MasterQuestChanged {
                     master: fs.master_id,

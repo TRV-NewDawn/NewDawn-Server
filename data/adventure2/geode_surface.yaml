@@ -1,0 +1,280 @@
+# The Geode surface (libretrv_world::worlds::adventure2): the adventure world of the atlas's `geode11`
+# node. Its scenario and zones are the recorded WORLD_DATA's of levels 11 to 15, alike but for the
+# level. Its ground's shapes are libretrv_world::adventure::shapes::geode.
+
+atlas_node: geode11
+
+levels:
+  11: {src: "one visit"}
+  12: {src: "8 visits"}
+  13: {src: "7 visits"}
+  14: {src: "10 visits"}
+  15: {src: "47 visits"}
+
+scenario:
+  name: Geode Vug
+  display: $Geode_Surface
+  portal_key: geode_vug
+  mode: 12
+  hex_size: [115, 115]
+  noise_scale: [300, 300]
+  jitter: 1.0
+  ring_random: true
+  f13: true
+  loot: [LootTable_GlobalDrops, LootTable_Cubits, LootTable_NPCType, LootTable_GlobalHarvesting, LootTable_GlobalHoliday,
+    ScalingLootTableGenerationService]
+  services: [[respawn_controller, respawn_releasable], [worldnpctags, worldnpctags_boss_random], [rampage, rampage_geode],
+    [crystal_gear_generator, geode_vug_crystal_gear_loot_table_generator]]
+  crystal_gear: true
+  # The worldnpctags service's 0x3FE body, one on every visit.
+  npc_tags: {share: 0.025, tags: [affixes, elite, worldboss, raredrop, smallchest, lairchest, bindingdarkness,
+    constellation_dragon_fragment]}
+  spawn_field: {square: 128, y: -1}             # all four centres about hex (0, 0) seen
+  src: "73 visits, five levels"
+
+# Where a block column's zone is tested: at its corner, as the client tests it.
+layout: {zone_test: corner}
+
+# The world definition's own fields, one form on every visit and the Drowned World's.
+world:
+  f13: true
+  f19: -1
+  f24: [0, 0, 0]
+  f27: {f0: 0}
+  f28: {f0: 1501.0, f1: [], f2: -1, f3: bigmap_clear, f4: 0.5, f5: -1, f6: -1, f7: 77, f8: -1, f9: -1, f10: 0}
+
+# The day clock, world f9 (f1 480, f4 1.0 on every visit).
+clock: {day_s: 480.0, rate: 1.0}
+
+# The entry's services, as the Drowned World's: the recorded entries add the rampage's.
+entry:
+  services: [towerleaderboard, gmworldinventory, CommunityLeaderboardService, scheduledeventservice, auctionservice,
+    TitleService, ~, LinkedPortalService, PersonalObjectiveService, worldhealthservice, MTXMetadataService, BadgeService,
+    worldpermissions, leaderboardcontest, respawn_controller, worldmapdungeon, portalservice, FishingService,
+    autobuildservice, worldnpctags, worldquestservice, gardeningservice, DailyLootBonusService, ItemRestrictionService,
+    challengeservice, customheadservice, AtlasPortalService]
+  notices: by_source
+  welcome: false
+  touch: true
+
+arrival: {square: 128, at: [64.5, 64.5], src: "guess: as the other worlds of this kind"}
+
+# Its open ground's births are promoted to world bosses alone: no kill-quest elite in 11,397 births.
+quest_elites: false
+
+# What its kits stand. A lair draws its zone's pool (data/world_quests.yaml).
+kits:
+  lair_residents: 5    # at most 5 in 992 of 1,148 lairs, the others open ground's among them
+  rooms: 2
+  promote: 0.0225      # 195 of 8,681 residents
+  src: "73 visits"
+  rows:
+    former_musichall: &three_star
+      residents: {foxspirit_shadowfish: 307, pentapod_shadowcaster: 217, moray_shadowmage: 186, biped_crabwarrior: 62}
+      bosses: {quest_kill_moraymage_dungeon: 16, quest_kill_pentapod_dungeon: 6}
+      rooms: {quest_kill_moraymage: 8, quest_kill_pentapod: 4, quest_assault_crabwarrior: 2, quest_assault_foxspirit_shadowfish: 2}
+      src: "the 772 residents and 22 bosses of every three-star seen; no difference by kit was measured"
+    leviathan_storage: *three_star
+    rowans_rocketsite: *three_star
+    shuttle_crash: *three_star
+    stargate: *three_star
+    three_towers: *three_star
+    undertowthrone: *three_star
+    weathered_battlegrounds: *three_star
+
+# Its mobs' strength, in place of data/mob_tiers.yaml's levels.
+mobs:
+  - {level: 11, health: 3000000, outgoing: 5000, stability: 212, physical: 12, dark: 2985, source: "seen in some 1,600 births"}
+  - {level: 12, health: 11000000, outgoing: 12000, stability: 212, physical: 12, dark: 5715, source: "seen in some 2,000 births"}
+  - {level: 13, health: 16500000, outgoing: 18000, stability: 212, physical: 12, dark: 7620, source: "seen in some 900 births"}
+  - {level: 14, health: 24750000, outgoing: 27000, stability: 250, physical: 12, dark: 15250, source: "seen in some 550 births"}
+  - {level: 15, health: 100000000, outgoing: 35000, stability: 500, physical: 12, dark: 19000, source: "seen in some 14,000 births"}
+
+# What stands for its dungeon lists.
+lists:
+  target_adventure_geode_start: {spawn: geode_start, src: "37 of 37 starts"}
+  dungeonlist_geode_cerisesandsea: {none: "drawn by its biome (data/biomes.yaml)", src: "2,059 buildings matched to their kits"}
+  dungeonlist_geode_weatheredwastelands: {none: "drawn by its biome (data/biomes.yaml)", src: "2,059 buildings matched to their kits"}
+  dungeonlist_geode_hollowdunes: {none: "drawn by its biome (data/biomes.yaml)", src: "2,059 buildings matched to their kits"}
+  dungeonlist_geode_worldboss: {none: "its arena is not placed yet", src: "73 visits"}
+
+zones:
+  - key: geode_vug/cliffofregret
+    path: biome/endofthevug
+    biome: endofthevug
+    role: edge
+    place: [ring, 30, 30]
+    look: {objective: $Objective_CliffOfRegret, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour: 0x303337ff, sprite: 4}
+    layers: [biome/homeworld/gen/unmodifiable]
+    loot: [LootTable_World_GeodeSurface]
+    f22: 2
+    on_map: false
+    src: "73 visits, five levels"
+  - key: adventure/startingzone_geodevug
+    path: biome/geode_vug_startzone
+    biome: geode_vug_startzone
+    role: start
+    place: [fixed, 0, 0]
+    look: {objective: $Geode_Surface, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff, sprite: 32, clouds: prefabs/zoneclouds/geode_vug_01}
+    dungeons: biome/gen/target_adventure_geode_start
+    layers: [biome/gen/geode_startingzone_props, biome/gen/ore_vug]
+    tags: [startingzone, geode_surface]
+    f22: 2
+    f26: 1.0
+    src: "73 visits, five levels"
+  - key: adventure/startingzone_geodevug
+    path: biome/geode_vug_startzone
+    biome: geode_vug_startzone
+    role: start
+    place: [fixed, 8, 0]
+    look: {objective: $Geode_Surface, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff, sprite: 32, clouds: prefabs/zoneclouds/geode_vug_01}
+    dungeons: biome/gen/target_adventure_geode_start
+    layers: [biome/gen/geode_startingzone_props, biome/gen/ore_vug]
+    tags: [startingzone, geode_surface]
+    f22: 2
+    f26: 1.0
+    src: "73 visits, five levels"
+  - key: adventure/startingzone_geodevug
+    path: biome/geode_vug_startzone
+    biome: geode_vug_startzone
+    role: start
+    place: [fixed, -8, 0]
+    look: {objective: $Geode_Surface, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff, sprite: 32, clouds: prefabs/zoneclouds/geode_vug_01}
+    dungeons: biome/gen/target_adventure_geode_start
+    layers: [biome/gen/geode_startingzone_props, biome/gen/ore_vug]
+    tags: [startingzone, geode_surface]
+    f22: 2
+    f26: 1.0
+    src: "73 visits, five levels"
+  - key: adventure/startingzone_geodevug
+    path: biome/geode_vug_startzone
+    biome: geode_vug_startzone
+    role: start
+    place: [fixed, 0, 8]
+    look: {objective: $Geode_Surface, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff, sprite: 32, clouds: prefabs/zoneclouds/geode_vug_01}
+    dungeons: biome/gen/target_adventure_geode_start
+    layers: [biome/gen/geode_startingzone_props, biome/gen/ore_vug]
+    tags: [startingzone, geode_surface]
+    f22: 2
+    f26: 1.0
+    src: "73 visits, five levels"
+  - key: adventure/startingzone_geodevug
+    path: biome/geode_vug_startzone
+    biome: geode_vug_startzone
+    role: start
+    place: [fixed, 0, -8]
+    look: {objective: $Geode_Surface, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff, sprite: 32, clouds: prefabs/zoneclouds/geode_vug_01}
+    dungeons: biome/gen/target_adventure_geode_start
+    layers: [biome/gen/geode_startingzone_props, biome/gen/ore_vug]
+    tags: [startingzone, geode_surface]
+    f22: 2
+    f26: 1.0
+    src: "73 visits, five levels"
+  - key: geode_vug/cerise_sandsea
+    path: biome/geode_vug_cerise_sandsea
+    biome: geode_vug_cerise_sandsea
+    role: biome
+    place: [weighted, 1, 1]
+    look: {objective: $Objective_CeriseSandsea, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff, sprite: 32, clouds: prefabs/zoneclouds/geode_vug_01}
+    dungeons: biome/gen/dungeonlist_geode_cerisesandsea
+    layers: [biome/gen/geode_topside_cerise_sandsea_spawns, biome/gen/lair_cerisesandsea_holiday_master, biome/gen/geode_topside_cerise_sandsea_props, biome/gen/ore_vug, biome/gen/geode_vug_harvesting, biome/gen/corkscrew_flower, biome/gen/geode_vug_cerise_sandsea_wall_props, biome/gen/scavenger_hunt_geode, biome/gen/geode_topside_creise_sandsea_goodkarma_spawns, biome/gen/harvesting_uber12_cerise_sandsea_levelbanded, biome/gen/ore_uber12_geodevug_levelbanded, biome/gen/spawns_uber12_cerise_sandsea_levelbanded]
+    loot: [LootTable_World_GeodeSurface]
+    tags: [geode_surface]
+    f22: 2
+    src: "73 visits, five levels"
+  - key: geode_vug/weathered_wastelands
+    path: biome/geode_vug_weathered_wastelands
+    biome: geode_vug_weathered_wastelands
+    role: biome
+    place: [weighted, 4, 3]
+    look: {objective: $Objective_WeatheredWastelands, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour: 0x741a34ff, sprite: 34, clouds: prefabs/zoneclouds/geode_vug_01}
+    dungeons: biome/gen/dungeonlist_geode_weatheredwastelands
+    layers: [biome/gen/geode_topside_weathered_wasteland_spawns, biome/gen/lair_weatheredwastelands_holiday_master, biome/gen/geode_topside_weathered_wastelands_props, biome/gen/ore_vug, biome/gen/geode_vug_harvesting, biome/gen/scavenger_hunt_geode, biome/gen/geode_topside_weathered_wasteland_goodkarma_spawns, biome/gen/harvesting_uber12_weathered_wastelands_levelbanded, biome/gen/ore_uber12_geodevug_levelbanded, biome/gen/spawns_uber12_weathered_wastelands_levelbanded]
+    loot: [LootTable_World_GeodeSurface]
+    tags: [geode_surface]
+    f22: 2
+    src: "73 visits, five levels"
+  - key: geode_vug/hollow_dunes
+    path: biome/geode_vug_hollow_dunes
+    biome: geode_vug_hollow_dunes
+    role: biome
+    place: [weighted, 4, 3]
+    look: {objective: $Objective_HollowDunes, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour: 0xae2447ff, sprite: 33, clouds: prefabs/zoneclouds/geode_vug_01}
+    dungeons: biome/gen/dungeonlist_geode_hollowdunes
+    layers: [biome/gen/geode_topside_hollow_dunes_spawns, biome/gen/lair_hollowdunes_holiday_master, biome/gen/geode_topside_hollow_dunes_props, biome/gen/ore_vug, biome/gen/geode_vug_harvesting, biome/gen/geode_vug_cave_floor_props, biome/gen/geode_vug_cave_ceiling_props, biome/gen/geode_vug_cave_scar_props, biome/gen/scavenger_hunt_geode, biome/gen/geode_topside_hollow_dunes_goodkarma_spawns, biome/gen/harvesting_uber12_hollow_dunes_levelbanded, biome/gen/ore_uber12_geodevug_levelbanded, biome/gen/spawns_uber12_hollow_dunes_levelbanded]
+    loot: [LootTable_World_GeodeSurface]
+    tags: [geode_surface]
+    f22: 2
+    src: "73 visits, five levels"
+  - key: geode_vug/cerise_sandsea
+    path: biome/geode_vug_cerise_sandsea
+    biome: geode_vug_cerise_sandsea
+    role: biome
+    place: [ring, 29, 29]
+    look: {objective: $Objective_CeriseSandsea, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff, sprite: 32, clouds: prefabs/zoneclouds/geode_vug_01}
+    dungeons: biome/gen/dungeonlist_geode_cerisesandsea
+    layers: [biome/gen/geode_topside_cerise_sandsea_spawns, biome/gen/lair_cerisesandsea_holiday_master, biome/gen/geode_topside_cerise_sandsea_props, biome/gen/ore_vug, biome/gen/geode_vug_harvesting, biome/gen/corkscrew_flower, biome/gen/geode_vug_cerise_sandsea_wall_props, biome/gen/scavenger_hunt_geode, biome/gen/geode_topside_creise_sandsea_goodkarma_spawns, biome/gen/harvesting_uber12_cerise_sandsea_levelbanded, biome/gen/ore_uber12_geodevug_levelbanded, biome/gen/spawns_uber12_cerise_sandsea_levelbanded]
+    loot: [LootTable_World_GeodeSurface]
+    tags: [geode_surface]
+    f22: 2
+    src: "73 visits, five levels"
+  - key: geode_vug/worldboss
+    path: biome/geode_vug_worldboss
+    biome: geode_vug_worldboss
+    role: biome
+    place: [scattered, 3, 6]
+    look: {objective: $Objective_TopsideWorldboss, music: '', lighting: prefabs/zonelighting/geode_vug, weather: prefabs/zonefx/realitytearing, colour: 0x695f87ff, sprite: 31, clouds: prefabs/zoneclouds/geode_vug_01}
+    dungeons: biome/gen/dungeonlist_geode_worldboss
+    layers: [biome/gen/geode_topside_weathered_wastelands_props, biome/gen/ore_vug, biome/gen/geode_vug_harvesting]
+    loot: [LootTable_World_GeodeSurface]
+    tags: [geode_surface]
+    f22: 1
+    f26: 10.0
+    src: "73 visits, five levels"
+
+ground:
+  rows:
+    geode_vug_startzone: &flat
+      shape: land
+      params:
+        wave: 64
+        heights: [[0, 98], [0.97, 98], [1, 99]]
+        src: "97 % of 452,946 columns at 98"
+    geode_vug_worldboss: *flat
+    geode_vug_cerise_sandsea:
+      shape: land
+      params:
+        wave: 256
+        heights: [[0, 98], [0.1, 99], [0.25, 109], [0.5, 126], [0.75, 143], [0.9, 154], [0.95, 158], [0.99, 167], [1, 172]]
+        src: "3,978,553 columns; the mean change at 1/4/16/64/128 blocks 0.32/1.16/4.15/14.8/24.0"
+    geode_vug_weathered_wastelands:
+      shape: land
+      params:
+        wave: 200
+        heights: [[0, 98], [0.04, 99], [0.17, 100], [0.38, 101], [0.59, 102], [0.79, 103], [0.93, 104], [1, 105]]
+        channels: {wave: 64, share: 0.19, floor: 97, cell: [55, 218]}
+        src: "5,072,268 columns, 18.7 % of them channels"
+    geode_vug_hollow_dunes:
+      shape: land
+      params:
+        wave: 128
+        heights: [[0, 98], [0.05, 99], [0.15, 100], [0.3, 101], [0.45, 102], [0.62, 103], [0.8, 104], [0.95, 105], [1, 106]]
+        ridges: {wave: 256, share: 0.25, crest: [5, 48], crest_wave: 180}
+        cave:
+          wave: 420
+          from: 0.16
+          cover: 0.24
+          to: 0.32
+          floor_wave: 64
+          floor: [[0, 67], [0.25, 68], [0.6, 69], [0.85, 71], [1, 73]]
+          ceiling_wave: 14
+          ceiling: [[0, 92], [0.1, 94], [0.5, 96], [0.9, 98], [1, 99]]
+          channels: {wave: 64, share: 0.13, floor: 66, cell: [55, 218]}
+          stone: [1, 17]
+        src: "3,311,670 columns: a cave under 77 %, the crust 7 to 10 thick"
+    endofthevug:
+      shape: land
+      params:
+        wave: 64
+        heights: [[0, 128], [1, 128]]
+        src: "85,104 columns, all at 128"

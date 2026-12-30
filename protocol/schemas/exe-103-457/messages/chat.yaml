@@ -59,7 +59,7 @@ CHAT_MESSAGE:
       optional: true
       sensitive: personal
       notes: String in the 103-457 exe's descriptors and reader (protocol/seeds/exe-103-457/messages.json); meaning unknown
-    - {num: 4, name: unknown_4, kind: int, int: u32, optional: true, notes: seen once in S1; meaning unknown}
+    - {num: 4, name: unknown_4, kind: int, int: u32, optional: true, notes: "the sender's name colour in a player's line (KPlayerTitleColorType), absent for none"}
     - num: 5
       name: unknown_5
       kind: string

@@ -120,8 +120,11 @@ pub(crate) enum BuildRequest {
     },
     /// The block `item` of the build bag, by its id, was taken up again.
     Turn { item: u64 },
-    /// Wear the blocks at `positions` down.
-    Damage { positions: Vec<[i32; 3]> },
+    /// Wear the blocks at `positions` down, with the ridden mount's beam `by`, or with the block tool.
+    Damage {
+        positions: Vec<[i32; 3]>,
+        by: Option<Bytes>,
+    },
     /// Take the block at `pos` away.
     Destroy { pos: [i32; 3] },
 }

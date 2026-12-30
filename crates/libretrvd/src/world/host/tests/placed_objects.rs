@@ -83,6 +83,7 @@ fn owner_breaks_placed_object() {
         SessionId(2),
         BuildRequest::Damage {
             positions: vec![cell],
+            by: None,
         },
         now,
     );
@@ -100,6 +101,7 @@ fn owner_breaks_placed_object() {
             SessionId(1),
             BuildRequest::Damage {
                 positions: vec![cell],
+                by: None,
             },
             now,
         );
@@ -113,6 +115,7 @@ fn owner_breaks_placed_object() {
         SessionId(1),
         BuildRequest::Damage {
             positions: vec![cell],
+            by: None,
         },
         now,
     );

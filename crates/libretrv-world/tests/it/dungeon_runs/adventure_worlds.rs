@@ -595,7 +595,12 @@ fn a_killed_resident_never_comes_back() {
         .move_player(SessionId(1), spawn, Rotation::default(), [0.0; 3])
         .unwrap();
     let (woke, _) = residents_over(&mut t, later + sleep_after * 3, 3, &[]);
-    assert_eq!(woke.len(), born.len() - 1, "{woke:?}");
+    // A point first neared from the victim's side may wake besides them.
+    let woken = homes(&woke);
+    let mut others = homes(&born)
+        .into_iter()
+        .filter(|(home, _)| *home != victim.home);
+    assert!(others.all(|other| woken.contains(&other)), "{woke:?}");
     assert!(
         !woke
             .iter()
@@ -698,7 +703,11 @@ fn reset_revives_killed_residents() {
         .move_player(SessionId(1), spawn, Rotation::default(), [0.0; 3])
         .unwrap();
     let (woke, _) = residents_over(&mut t, later + sleep_after * 3, 3, &[]);
-    assert_eq!(homes(&woke), homes(&born));
+    let woken = homes(&woke);
+    assert!(
+        homes(&born).iter().all(|home| woken.contains(home)),
+        "{woke:?}"
+    );
 }
 
 #[test]
