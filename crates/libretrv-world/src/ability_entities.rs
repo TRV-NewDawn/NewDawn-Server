@@ -2115,12 +2115,13 @@ impl Sim {
         let level = told.unwrap_or_else(|| u8::try_from(self.level).unwrap_or(u8::MAX));
         let plan = (content.mob_kinds.get(&kind)).and_then(|kind| kind.zone_plan.as_ref());
         // A boss's clone (`spawnclonemultiple`) is recognised by its prefab's or its spawn's
-        // `clone` tag; any other is ordinary, and an affix's creature and a small summon go by
-        // their prefab rows (mob_tiers.yaml).
+        // `clone` tag, and is stronger where its prefab is an elite's; any other is ordinary, and an
+        // affix's creature and a small summon go by their prefab rows (mob_tiers.yaml).
         let own = content.prefabs.get(prefab).map(|own| &own.tags);
         let mut tags = (own.into_iter().flatten()).chain(&spawn.tags);
+        let elite = (own.into_iter().flatten()).any(|tag| tag.eq_ignore_ascii_case("elite"));
         let cloned = spawn.flags[3];
-        let role = if cloned || tags.any(|tag| tag.eq_ignore_ascii_case(CLONE_TAG)) {
+        let role = if elite && (cloned || tags.any(|tag| tag.eq_ignore_ascii_case(CLONE_TAG))) {
             MobRole::Clone
         } else {
             MobRole::Normal
