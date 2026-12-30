@@ -4435,7 +4435,7 @@ mod tests {
             let paths: Vec<String> = bar.iter().map(|(path, _)| path.clone()).collect();
             assert_eq!(filled, paths, "{stem}");
             let blocks = slots_of(&own, 0x192);
-            assert_eq!(blocks.len(), 55, "{stem}");
+            assert_eq!(blocks.len(), 150, "{stem}");
             assert_eq!(
                 blocks.iter().filter(|slot| held(slot).is_some()).count(),
                 SYNTHETIC_PRIMAL.len() + PLACEHOLDER_BLOCKS.len() + PLACEHOLDER_OBJECTS.len(),

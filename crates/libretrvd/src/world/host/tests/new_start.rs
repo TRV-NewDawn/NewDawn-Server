@@ -83,7 +83,7 @@ fn expansion_adds_bag_row() {
             (*wire, delta.patch(0, 0).unwrap().count)
         })
         .collect();
-    assert_eq!(grown, [(0x196, 50), (0x368, 50)]);
+    assert_eq!(grown, [(0x196, 50), (0x192, 50), (0x368, 50)]);
     f.host.leave(&mut f.store, SessionId(1));
     f.join(3, alice, 43);
     let held = f.host.registry().inventory(SessionId(3)).unwrap();

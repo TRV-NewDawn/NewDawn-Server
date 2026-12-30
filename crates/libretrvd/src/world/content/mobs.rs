@@ -2147,7 +2147,8 @@ mod tests {
             ["", "_a", "_b", "_c", "_d", "_e", "_f", "_g", "_h"].map(|s| format!("bobble_pod{s}"));
         let turrets =
             ["blastflower_ashen", "lobber_radiant_airmine", "moon_pistol"].map(String::from);
-        let turrets: Vec<(&str, Stance)> = (turrets.iter().chain(&pods))
+        let depths = "blastflower_depths_fire".to_owned();
+        let turrets: Vec<(&str, Stance)> = (turrets.iter().chain(&pods).chain([&depths]))
             .map(|name| (name.as_str(), Stance::Turret))
             .collect();
         assert_eq!(standing, turrets);
@@ -2503,14 +2504,17 @@ mod tests {
             chicken,
             spikebot,
             eye,
+            "npc/depths/fish_wanderer_01",
+            "npc/depths/fish_wanderer_02",
+            "npc/depths/fish_wanderer_03",
         ];
         assert_eq!(given, wanted);
         assert_eq!(
             census,
             BTreeMap::from([
                 (0, 3),
-                (1, 2),
-                (protocol::MOB_TEAM, Data::builtin().roster().count() - 5)
+                (1, 5),
+                (protocol::MOB_TEAM, Data::builtin().roster().count() - 8)
             ])
         );
     }
