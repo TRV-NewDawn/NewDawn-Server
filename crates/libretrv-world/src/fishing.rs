@@ -2219,8 +2219,10 @@ mod tests {
             Ok(setup)
         };
         let mut registry = registry(content, factory);
+        // The highest level's lands change every three hours, and not all of them have a pool.
+        let level = ZoneLevel::new(ZoneLevel::MAX.get() - 1).unwrap();
         let world = registry
-            .admin_create_tier_world(&mut store, ADMIN, ZoneLevel::MAX, Some(0))
+            .admin_create_tier_world(&mut store, ADMIN, level, Some(0))
             .unwrap()
             .id;
         let (fisher, far) = (SessionId(1), SessionId(2));
