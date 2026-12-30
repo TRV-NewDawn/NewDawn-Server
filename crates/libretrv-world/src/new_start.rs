@@ -43,13 +43,11 @@ pub fn is_fresh(store: &mut Store, account: AccountId) -> Result<bool, StoreErro
 pub struct NewStart {
     /// The version its marker names.
     pub version: String,
-    /// The slots of the bag and the geode bag before any expansion.
+    /// The slots of the bag, the build bag and the geode bag before any expansion.
     pub bag: usize,
-    /// The slots of the build bag.
-    pub build: usize,
-    /// The slots one expansion adds to the bag and the geode bag.
+    /// The slots one expansion adds to each of them.
     pub step: usize,
-    /// The most slots the bag and the geode bag get.
+    /// The most slots they get.
     pub max: usize,
     /// Whether each personal chest, in [`ContainerKind::PERSONAL_CHESTS`] order, is open.
     pub chests_open: [bool; 6],
@@ -76,7 +74,6 @@ const NEW_ACCOUNT_YAML: &str = include_str!("../../../data/new_account.yaml");
 struct File {
     version: String,
     bag: Slots,
-    build: Slots,
     expansion: Expansion,
     personal_chests: Chests,
     starter: Vec<Stack>,
@@ -156,7 +153,6 @@ impl NewStart {
         let start = Self {
             version: file.version,
             bag: file.bag.slots,
-            build: file.build.slots,
             step: file.expansion.step,
             max: file.expansion.max,
             chests_open: file.personal_chests.open,
@@ -179,7 +175,7 @@ impl NewStart {
             (start.version.is_empty(), "version is empty"),
             (start.step == 0, "expansion.step is 0"),
             (
-                start.bag == 0 || start.bag > start.max || start.build == 0,
+                start.bag == 0 || start.bag > start.max,
                 "a bag of no slots, or above expansion.max",
             ),
             (
@@ -215,8 +211,8 @@ impl NewStart {
         self
     }
 
-    /// `layout` as an account of the start whose bags hold `bag` slots has it. The bag and the
-    /// geode bag have `bag` slots, and the build bag [`NewStart::build`]. Each personal chest
+    /// `layout` as an account of the start whose bags hold `bag` slots has it. The bag, the
+    /// build bag and the geode bag have `bag` slots. Each personal chest
     /// is open or not as [`NewStart::chests_open`] says, and the other containers are as they
     /// were.
     #[must_use]
@@ -224,7 +220,7 @@ impl NewStart {
         let sizes = [
             (ContainerKind::Adventure, bag),
             (ContainerKind::Geode, bag),
-            (ContainerKind::Build, self.build),
+            (ContainerKind::Build, bag),
         ];
         for (kind, size) in sizes {
             let open = layout.container(kind).is_none_or(Container::is_open);
@@ -272,10 +268,7 @@ mod tests {
     #[test]
     fn builtin_start_matches_capture() {
         let start = NewStart::builtin();
-        assert_eq!(
-            (start.version.as_str(), start.bag, start.build),
-            ("103-473", 45, 45)
-        );
+        assert_eq!((start.version.as_str(), start.bag), ("103-473", 45));
         let laid = start.lay_out(Inventory::new(), start.bag_slots(None));
         let size = |kind| laid.container(kind).unwrap().len();
         let sizes = [

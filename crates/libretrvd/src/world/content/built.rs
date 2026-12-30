@@ -4536,11 +4536,11 @@ mod tests {
                 (40, 403)
             ]
         );
-        // The blocks: two stacks in the build bag's 55 slots; choosing the second binds it
+        // The blocks: two stacks in the build bag's 150 slots; choosing the second binds it
         // at the Placeable slot type, and without a choice nothing is bound there.
         let view = EntityView::parse(&blob).unwrap();
         let blocks = slots_of(&view, 0x192);
-        assert_eq!(blocks.len(), 55);
+        assert_eq!(blocks.len(), 150);
         assert_eq!(
             blocks.iter().filter_map(held).collect::<Vec<_>>(),
             [

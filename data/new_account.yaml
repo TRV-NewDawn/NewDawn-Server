@@ -2,15 +2,12 @@
 # 103-473, one account, its 10 world entries).
 version: "103-473"
 
-# The bag (0x196) and the geode bag (0x368), which grow together: seen 45 slots at all 10 entries.
+# The bag (0x196), the build bag (0x192) and the geode bag (0x368), which grow together: 45 slots at all 10
+# entries, and the three alike in 438 entries of other players, from 45 to 150.
 bag: {slots: 45, src: capture}
 
-# The build bag (0x192): seen 45 slots at all 10 entries. It does not grow with the bag (no capture shows one
-# that did).
-build: {slots: 45, src: capture}
-
-# What one bag expansion (the store's INVENTORY_EXPANSION, grant type 22) adds to the bag and the
-# geode bag, and the largest they get. Official players' bags run from 45 to 150 slots, every size a
+# What one bag expansion (the store's INVENTORY_EXPANSION, grant type 22) adds to the three
+# bags, and the largest they get. Official players' bags run from 45 to 150 slots, every size a
 # step of 5.
 expansion: {step: 5, max: 150, src: sizes seen in the capture; one step an expansion inferred}
 

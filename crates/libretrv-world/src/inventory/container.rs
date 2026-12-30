@@ -222,16 +222,15 @@ impl ContainerKind {
     }
 
     /// Its size in [`super::Inventory::new`]. The bag is 150 and the geode bag the same (the
-    /// geode bag is the bag's size in every player of the captures, seen). The build bag is 55,
-    /// the class inventory 18 classes * 6 and the currency bag 500. The discovery bag and the
+    /// geode bag and the build bag are the bag's size in every player of the captures, seen). The
+    /// class inventory 18 classes * 6 and the currency bag 500. The discovery bag and the
     /// modules are 25, each personal chest 50 and the Deleted list 100. The overflow is 1 (in
     /// the captures), and the gems 18 classes * 12 ([`super::GEM_SLOTS`]). The bar is 60 (its
     /// constructor) and the Escrow [`ESCROW_SLOTS`].
     #[must_use]
     pub const fn default_size(self) -> usize {
         match self {
-            Self::Adventure | Self::Geode => 150,
-            Self::Build => 55,
+            Self::Adventure | Self::Build | Self::Geode => 150,
             Self::Bar => 60,
             Self::Class => super::CLASS_COUNT * super::CLASS_SLOTS,
             Self::Currency => 500,
