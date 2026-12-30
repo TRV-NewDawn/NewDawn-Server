@@ -236,6 +236,13 @@ fn topside_run_ends_without_a_vault() {
         );
         stood.count()
     };
+    let done = told.iter().filter_map(|event| match event {
+        WorldEvent::QuestCompleted { name, .. } => name.as_deref(),
+        _ => None,
+    });
+    let done: Vec<&str> = done.collect();
+    assert_eq!(done.len(), 6, "{done:?}");
+    assert_eq!(done[5], "quest_geode_fivestar_biodomes");
     assert_eq!(props(Prop::TopsideBossChest), 2);
     assert_eq!(props(Prop::DepthsSubChest), 3);
     assert_eq!(props(Prop::RuneVault), 0);

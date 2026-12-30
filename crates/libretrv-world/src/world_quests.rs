@@ -237,6 +237,11 @@ impl WorldQuests {
         quests.filter_map(|assault| assault.quest.as_deref())
     }
 
+    /// The names of the quests of the depths' and the Topside's five-star dungeons.
+    pub fn five_star_names() -> impl Iterator<Item = String> {
+        crate::depths_run::quest_names()
+    }
+
     /// The names of the swarm quests trvd runs.
     pub fn swarm_names(&self) -> impl Iterator<Item = &str> {
         self.swarms.iter().map(|swarm| swarm.quest.as_str())

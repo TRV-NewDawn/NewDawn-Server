@@ -171,7 +171,7 @@ blocked:
   - waits: "a five-star run: no capture holds one, and its waves are the server's"
     names: [quest_gl_5star_sub_assault_irradiant, quest_gl_5star_sub_swarm_foxspirit_irradiant]
   - waits: "the Depths, which trvd does not serve"
-    names: [quest_maxuber_fivestar_colosseum, quest_maxuber_fivestar_kraken, delve_boss_biped_tail_depths_air,
+    names: [delve_boss_biped_tail_depths_air,
             delve_boss_clam_depths_fire, delve_boss_crab_depths_water, delve_boss_golem_depths_water,
             delve_boss_jellyfish_depths_fire, delve_boss_manta_depths_air]
   - waits: "the Geode Topside's world boss arena, which trvd does not run"

@@ -179,7 +179,80 @@ fn pick(kinds: &[(&'static str, u32)], part: f64) -> &'static str {
     found.or(kinds.last()).map_or("", |(kind, _)| kind)
 }
 
+/// The quests of the bosses, by their prefabs; a Topside's assaults, swarm and bosses are named by
+/// [`Site::quest`]. One holds the original's own misspelling.
+const BOSS_QUESTS: [(&str, &str); 8] = [
+    (
+        "npc/depths/biped_tail_depths_air_boss",
+        "quest_kill_biped_tail_depths_air_dungeon_5star",
+    ),
+    (
+        "npc/depths/clam_depths_fire_boss",
+        "quest_kill_clam_depths_fire_dungeon_5star",
+    ),
+    (
+        "npc/depths/crab_depths_water_boss",
+        "quest_kill_crab_depths_water_dunegon_5star",
+    ),
+    ("npc/depths/clam_depths_air", "quest_kill_clam_depths_air"),
+    (
+        "npc/depths/crab_depths_water",
+        "quest_kill_crab_depths_water",
+    ),
+    (
+        "npc/depths/biped_tail_depths_fire",
+        "quest_kill_biped_tail_depths_fire",
+    ),
+    ("npc/moray_shadowmage", "quest_kill_moraymage_dungeon_5star"),
+    (
+        "npc/pentapod_shadowcaster",
+        "quest_kill_pentapod_dungeon_5star",
+    ),
+];
+
+/// The names of the quests of the rooms with no boss, and of the runs themselves.
+pub(crate) fn quest_names() -> impl Iterator<Item = String> {
+    let bosses = BOSS_QUESTS.iter().map(|(_, quest)| (*quest).to_owned());
+    let rooms = [&SITES[0], &SITES[2]].into_iter().flat_map(|site| {
+        let kinds = [FiveStarRoomKind::Assault(0), FiveStarRoomKind::Assault(1)].into_iter();
+        let swarm = site.topside.then_some(FiveStarRoomKind::Swarm);
+        kinds.chain(swarm).filter_map(|kind| site.quest(kind))
+    });
+    let rooms = rooms.map(str::to_owned);
+    (bosses.chain(rooms)).chain(SITES.iter().map(Site::master_quest))
+}
+
 impl Site {
+    /// The name of the quest of a room of `kind`.
+    pub(crate) fn quest(&self, kind: FiveStarRoomKind) -> Option<&'static str> {
+        match (kind, self.topside) {
+            (FiveStarRoomKind::Depths(prefab, _), _) => {
+                let mut quests = BOSS_QUESTS.iter();
+                quests
+                    .find(|(boss, _)| *boss == prefab)
+                    .map(|(_, name)| *name)
+            }
+            (FiveStarRoomKind::Assault(0), true) => Some("quest_assault_crabwarrior_5star"),
+            (FiveStarRoomKind::Assault(_), true) => {
+                Some("quest_assault_foxspirit_shadowfish_5star")
+            }
+            (FiveStarRoomKind::Assault(0), false) => Some("quest_assault_biped_tail_depths"),
+            (FiveStarRoomKind::Assault(_), false) => Some("quest_assault_depths_fish"),
+            (FiveStarRoomKind::Swarm, true) => Some("quest_swarm_crabwarrior_5star"),
+            _ => None,
+        }
+    }
+
+    /// The name of the whole run's quest.
+    fn master_quest(&self) -> String {
+        match self.name {
+            "colosseum_of_despair" => "quest_maxuber_fivestar_colosseum".to_owned(),
+            "kraken_zephyr" => "quest_maxuber_fivestar_kraken".to_owned(),
+            "ancientsrest" => "quest_geode_fivestar_ancientrest".to_owned(),
+            name => format!("quest_geode_fivestar_{name}"),
+        }
+    }
+
     /// How long a run may take.
     pub(crate) fn limit(&self) -> Duration {
         Duration::from_secs(self.seconds)
@@ -304,8 +377,9 @@ impl Instance {
 
     /// The Cursed Skulls of the Topside's swarm at `at`.
     pub(crate) fn topside_swarm(&self, site: &Site, at: [i32; 3], reach: i32) -> Skulls {
+        let name = site.quest(FiveStarRoomKind::Swarm).map(str::to_owned);
         let swarm = crate::world_quests::Swarm {
-            quest: String::new(),
+            quest: name.clone().unwrap_or_default(),
             mob: "biped_crabwarrior".to_owned(),
             kills: 30,
             live: 10,
@@ -319,7 +393,7 @@ impl Instance {
             tags: (tags.map(str::to_owned))
                 .chain(self.land_tags(at))
                 .collect(),
-            ..Skulls::of_spot(None, Vec::new(), reach)
+            ..Skulls::of_spot(name, Vec::new(), reach)
         }
     }
 
@@ -346,11 +420,14 @@ impl Instance {
         let tags = [crate::kill_quests::ASSAULT_TAG, "dungeon"].into_iter();
         let tags = tags.chain(site.tags().iter().copied()).chain(["quest"]);
         let tags = tags.map(str::to_owned);
+        let name = site
+            .quest(FiveStarRoomKind::Assault(index))
+            .map(str::to_owned);
         let last = (!site.topside).then(|| "noloot".to_owned());
         Skulls {
             five_star: Some(FiveStarRole::Round),
             tags: (tags.chain(self.land_tags(at))).chain(last).collect(),
-            ..Skulls::of_spot(None, waves, reach)
+            ..Skulls::of_spot(name, waves, reach)
         }
     }
 
@@ -431,7 +508,13 @@ impl Instance {
         self.runs.cleared.insert(origin);
         let portals = self.portal_plan(&dungeon);
         events.extend(self.stand_portals(origin, &portals.quest));
-        events.extend(self.credit_five_star_clear(present, ChestRole::Vault, Cleared::Large));
+        let name = run.site.map(Site::master_quest);
+        events.extend(self.credit_five_star_clear(
+            present,
+            name.as_deref(),
+            ChestRole::Vault,
+            Cleared::Large,
+        ));
         let at = stand(run.master_spot.0);
         if !topside {
             let vault = self.sim.ids.next();
