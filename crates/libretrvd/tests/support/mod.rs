@@ -829,6 +829,12 @@ impl Client {
         self.framed.get_ref().local_addr().unwrap()
     }
 
+    /// Has the system hold as little as it can of what this client does not read.
+    pub fn hold_little(&self) {
+        let socket = socket2::SockRef::from(self.framed.get_ref());
+        socket.set_recv_buffer_size(4096).unwrap();
+    }
+
     async fn feed(&mut self, frame: OutFrame) -> std::io::Result<()> {
         self.framed
             .send(frame)

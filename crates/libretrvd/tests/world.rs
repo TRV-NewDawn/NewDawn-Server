@@ -687,7 +687,9 @@ async fn stalled_reader_is_dropped() {
     harness.wait_for_players(3).await;
 
     // From here on B never reads (a frozen client, a laptop gone to sleep), but it keeps
-    // writing, so the idle limit never applies to it.
+    // writing, so the idle limit never applies to it. A system with large buffers would hold minutes
+    // of A's movement for it.
+    b.world.hold_little();
     let keepalive = wire::NetKeepalive::default().to_raw();
     let b_writes = {
         let keepalive = keepalive.clone();
