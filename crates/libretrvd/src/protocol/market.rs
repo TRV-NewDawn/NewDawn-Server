@@ -107,7 +107,8 @@ pub fn own_listings(open_slots: u32, listings: &[Listing], now: i64) -> Val {
             .with(5, Val::Bool(open && !expired))
             .with(6, Val::Bool(sold))
             .with(7, Val::Bool(false))
-            .with(8, timepoint(listing.ends_at.div_euclid(1000).max(0) as u64))
+            // When it was listed, in milliseconds (recorded); the client counts its week from it.
+            .with(8, timepoint(listing.listed_at.max(0) as u64))
             .with(
                 9,
                 Val::Bool(expired || listing.state == ListingState::Revoked),
@@ -404,7 +405,7 @@ mod tests {
             currency: "item/crafting/flux".to_owned(),
             price: 1_000 * i64::from(slot + 1),
             fee: 25,
-            listed_at: 0,
+            listed_at: 500,
             ends_at: 604_800_000,
             state,
             buyer: None,
@@ -489,8 +490,8 @@ mod tests {
             assert_eq!(field(0, 0), Some(Val::Str(mine[0].id.clone())));
             assert_eq!(field(0, 5), Some(Val::Bool(!expired)));
             assert_eq!(field(0, 9), Some(Val::Bool(expired)));
-            let end = Val::Obj(Obj::new().with(0, Val::I64(604_800)));
-            assert_eq!(field(0, 8), Some(end));
+            let listed = Val::Obj(Obj::new().with(0, Val::I64(500)));
+            assert_eq!(field(0, 8), Some(listed));
             assert_eq!(field(0, 11), None, "-1, the default");
             assert_eq!(
                 (field(3, 6), field(3, 11)),
