@@ -229,8 +229,8 @@ fn a_gifted_mount_is_unlocked() {
     }
 }
 
-/// A gift of the highest set, claimed in the game's own content: the hat, the face, the weapon of
-/// the class that claims it and twelve gems, in the bag of an account whose bags are full size.
+/// A gift of the highest set, claimed in the game's own content: the hat, the face, the weapons of
+/// the class that claims it, a ring and twelve gems, in the bag of an account whose bags are full size.
 #[test]
 fn maxed_set_claimed_whole() {
     use libretrv_store::claims::CLAIMED;
@@ -279,5 +279,6 @@ fn maxed_set_claimed_whole() {
         let slots = (0..150).filter_map(move |at| held.container(kind).unwrap().get(at));
         slots.filter(|slot| matches!(slot.item.data, ItemData::Gear(_) | ItemData::Gem(_)))
     };
-    assert_eq!(made(ContainerKind::Adventure).count(), 32);
+    // Alice plays a Boomeranger, whose sets hold a bow and a sword.
+    assert_eq!(made(ContainerKind::Adventure).count(), 34);
 }
