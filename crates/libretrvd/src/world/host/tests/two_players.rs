@@ -254,7 +254,7 @@ fn team_match_seats_mates_together() {
     let mut readers = Vec::new();
     for (n, &account) in (1..).zip(&team) {
         let mates = team.iter().copied().filter(|&mate| mate != account);
-        let hold = Duration::from_secs(60);
+        let hold = (Instant::now(), Duration::from_secs(60));
         assert!(f.host.pvp_seat(f.hub, account, mates.collect(), hold));
         readers.push(f.join(n, account, 40 + n).0);
     }

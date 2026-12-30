@@ -1,5 +1,5 @@
 //! What a PvP match pays each player still in at its end ([`Placing`]; data/minigames.yaml
-//! `pvp:`'s `xp`, `placement` and `daily`), at the tick after the end.
+//! `pvp:`'s `xp`, `placement`, `daily` and `least_s`), at the tick after the end.
 
 use std::sync::Arc;
 use std::time::Instant;
@@ -63,6 +63,9 @@ impl WorldHost {
                 ChestRole::MatchLost
             };
             self.quest_reward(store, session, end);
+        }
+        if placing.idle || !placing.claims {
+            return;
         }
         let placement = &data.placement;
         let mut keys = vec![match placing.place {

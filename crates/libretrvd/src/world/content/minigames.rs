@@ -103,6 +103,10 @@ pub struct PvpData {
     pub play_s: f64,
     /// The warning before the time is up.
     pub warning_s: f64,
+    /// The least time left of a match that still takes players, in seconds.
+    pub late_s: f64,
+    /// The least time in a match's play that its end pays, in seconds.
+    pub least_s: f64,
     /// After the end, when the players go back to the hub.
     pub exit_s: f64,
     /// How long a dead player waits before it may come back.
@@ -267,8 +271,8 @@ pub struct PvpQueueRules {
     pub modes: Vec<String>,
     /// How long the queue waits for more players than its smallest match needs, in seconds.
     pub gather_s: f64,
-    /// The least time left of a match that still takes players of the queue, in seconds.
-    pub late_s: f64,
+    /// How long it takes nobody who left a match early, in seconds.
+    pub leaver_s: f64,
 }
 
 impl PvpData {
@@ -282,6 +286,8 @@ impl PvpData {
             Some("a match's announcement must come before its spawn")
         } else if self.open_s <= 0.0 || self.respawn_s < 0.0 || !self.respawn_s.is_finite() {
             Some("a match needs some time to find its players, and a respawn wait of 0 or more")
+        } else if self.least_s > self.late_s {
+            Some("who still gets into a match must have the time its end pays")
         } else if self.flags.touch <= 0.0 || self.flags.loose_s <= 0.0 {
             Some("a flag must be touched from somewhere and lie loose for a while")
         } else if (self.private.values())

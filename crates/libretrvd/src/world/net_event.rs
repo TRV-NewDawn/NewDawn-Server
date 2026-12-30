@@ -1867,6 +1867,10 @@ pub const PVP_STATE_COMPONENT_ID: u32 = component(RESET_PARTICLES);
 pub const REQUEST_PVP_SESSION: &str = "RequestPVPSession";
 /// The queue's notice (seen 4 times).
 pub const PVP_QUEUED: &str = "$Matchmaker_PvP_Queued";
+/// The queue's answer to who left a match early, `{0}` the minutes it still waits (the install's text; not seen).
+pub const PVP_LEFT_EARLY: &str = "$Matchmaker_LeftPVPMatchEarly";
+/// The queue's answer to who can't queue where it is: "Unable to queue for PVP, please try again later" (as before).
+pub const PVP_NOT_NOW: &str = "$Matchmaker_ExceededAfkThreshold_Fallback";
 
 // The client's own flags and its relays (`crate::world::host`'s `prefs` module)
 

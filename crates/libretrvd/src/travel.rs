@@ -854,7 +854,8 @@ async fn seat_in_match(
     let hold = WORLD_INFO_AFTER_TRANSFER + shared.timeouts.world_login;
     let mates = crate::pvp_teams::mates_of(shared, account);
     let seat = move |_: &mut Store, host: &mut WorldHost| {
-        let seated = host.pvp_seat(world, account, mates, hold);
+        let held = (std::time::Instant::now(), hold);
+        let seated = host.pvp_seat(world, account, mates, held);
         if seated {
             host.keep_minigame(world);
         }
@@ -908,6 +909,7 @@ async fn private_match(shared: &Arc<Shared>, mode: u8, players: [AccountId; 2]) 
         map: data.map.clone(),
         goal: look.goal,
         play_s: data.play_s,
+        public: false,
     };
     let world = match made_match(shared, "a private PvP match", setup).await {
         Ok(world) => world,
@@ -955,6 +957,7 @@ pub(crate) async fn open_pvp(
         play_s: params
             .minutes
             .map_or(data.play_s, |minutes| f64::from(minutes) * 60.0),
+        public: true,
     };
     let portal = mode.portal.clone();
     let instance = {

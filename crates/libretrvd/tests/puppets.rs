@@ -532,6 +532,7 @@ async fn pvp_match_pays_battle_xp() {
     let mut rules = libretrvd::world::content::MinigamesData::builtin().clone();
     rules.pvp.countdown_s = 1;
     rules.pvp.respawn_s = 0.5;
+    rules.pvp.least_s = 0.0;
     rules.pvp.exit_s = 1.0;
     let options = Options {
         minigame_archive: Some(archive.path().to_owned()),

@@ -3,6 +3,7 @@
 //! they are taken there. Who queues while that match still takes players goes into it. The hosts put players in
 //! and out and show them so (`crate::world::host`'s `pvp_queue`).
 
+use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
@@ -29,6 +30,8 @@ pub(crate) struct PvpQueue {
     enough: Option<Instant>,
     /// The match last opened for the queue.
     current: Option<WorldId>,
+    /// Who left a match early, each until the queue takes it again.
+    barred: BTreeMap<AccountId, Instant>,
 }
 
 #[derive(Debug)]
@@ -57,7 +60,19 @@ impl PvpQueue {
         !was
     }
 
-    fn take(&mut self, accounts: &[AccountId]) {
+    /// Keeps `account`, which left a match early at `now`, out for `long`.
+    pub(crate) fn bar(&mut self, account: AccountId, now: Instant, long: Duration) {
+        self.barred.retain(|_, until| *until > now);
+        self.barred.insert(account, now + long);
+    }
+
+    /// How long from `now` `account` is still kept out ([`PvpQueue::bar`]); `None` when it isn't.
+    pub(crate) fn barred(&self, account: AccountId, now: Instant) -> Option<Duration> {
+        let left = self.barred.get(&account)?.checked_duration_since(now)?;
+        (!left.is_zero()).then_some(left)
+    }
+
+    pub(crate) fn take(&mut self, accounts: &[AccountId]) {
         self.queued
             .retain(|queued| !accounts.contains(&queued.account));
     }
@@ -164,6 +179,7 @@ async fn pass(shared: &Arc<Shared>, minigames: &Minigames) {
             map: map.clone(),
             goal: mode.goal,
             play_s: data.play_s,
+            public: true,
         };
         world = travel::made_match(shared, "a queue's PvP match", setup).await;
         if world.is_ok() {

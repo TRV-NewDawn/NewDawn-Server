@@ -68,6 +68,7 @@ impl Game {
         rules.pvp.play_s = play_s;
         rules.pvp.warning_s = play_s / 2.0;
         rules.pvp.respawn_s = 0.5;
+        rules.pvp.least_s = 0.0;
         rules.pvp.flags.back_s.team = 0.05;
         // The install's first Battle Levels and its points of a win, a loss and an idle player.
         let battle = MasteryTable {

@@ -72,7 +72,7 @@ pvp:
   flags:
     points: {team: 3, neutral: 1}      # Seen 360 of 362 and 9 of 9
     back_s: {team: 5.0, neutral: 30.0} # Seen after a capture: 4.9 to 5.2 s in 352, 30.0 s in 8
-    loose_s: 30                        # a guess: how long a loose flag lies untouched (seen up to 10 s, then touched)
+    loose_s: 30                        # Seen once, 1 of 1: a flag nobody touched was home again 30.0 s after it was lost
     touch: 2.0                         # The radius round a flag that takes it: prefabs/pvp/ctf_flag_aoe's 0x108
   # The power-ups at the map's power-up tags, from the set-up on. A touch takes one: one of `items` is drawn evenly
   # (seen 71, 66 and 62 of 199), each with the effect its use puts on the player (its prefab's 0x10E). A player
@@ -95,7 +95,8 @@ pvp:
     portal_at: [71, 85, 56]
     modes: [dm_10, ctf_5v5, teamdm_5v5]
     gather_s: 20         # a guess: how long two or more in the queue wait for others
-    late_s: 60           # a guess: a match with less time left takes nobody from the queue
+    leaver_s: 600        # a guess: how long the queue takes nobody who left a match early (the text
+                         # $Matchmaker_LeftPVPMatchEarly names minutes; none was recorded)
   # The map a match takes when the admin names none, an archive file's stem.
   map: 'e_g_pvp_arena[teekaym]'
   # The TRV mastery the hub portal asks (MetaLevel 10 in the portals' 0x1DE).
@@ -111,6 +112,8 @@ pvp:
   countdown_s: 10      # Seen f2 10.0: UpdateCountdown 10 to 1, then BeginGame
   play_s: 300          # Seen f3 300.0
   warning_s: 30        # Seen 30 s before the end
+  late_s: 60           # a guess: a match with less time left takes nobody more, from the queue or the hub's portal
+  least_s: 45          # a guess: who was in the play for less is paid nothing at its end and has no match counted
   exit_s: 60           # Seen f17 60.0: after the end, the players go back to the hub (some clients stayed up to 81 s)
   respawn_s: 15        # Seen 0x28A s1 f0 15.0: the client asks 15.0 s after its death (132 of 132)
   suicide: -1          # Seen once, a fall in a free-for-all: the points of a death nobody dealt, but in Capture the Flag (3 seen, none)
@@ -121,7 +124,9 @@ pvp:
   # The placement claims (prefabs/claim/pvp: gold 5 Battle Coins, silver 3, bronze 1, first blood
   # 2). Seen: a free-for-all's winner took gold, once, and a loser of Capture the Flag bronze, once; a runner-up's
   # silver is a guess. That winner had made the match's first kill and got no first blood, so nobody does. The
-  # club portals' matches pay none (seen 41 of 41); trvd opens none of those.
+  # club portals' matches pay no claims (seen 41 of 41), so those of the private queues below pay none either, and
+  # nothing at all when a player gives one up (chosen here). An idle player gets no claims (chosen here: no
+  # recording shows one's).
   placement: {win: pvp_gold, second: pvp_silver, rest: pvp_bronze, first_blood: ""}
   # The day's first match completed and first match won, each game day from 11:00 UTC (the claims and their
   # text, "your first Player-vs-Player match each day"; the first seen in 2 of 2 matches of the hub's queue).
