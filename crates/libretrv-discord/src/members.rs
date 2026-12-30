@@ -5,7 +5,7 @@ use std::time::Duration;
 
 use tracing::{info, warn};
 
-use crate::config::{MembersConfig, Snowflake};
+use crate::config::MembersConfig;
 use crate::discord::{Discord, DiscordError, snowflakes};
 
 pub struct Members {
