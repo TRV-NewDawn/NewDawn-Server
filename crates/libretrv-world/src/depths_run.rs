@@ -1,7 +1,7 @@
 //! The depths' five-star dungeons, which stand in place of most large ones at Uber 12: the
 //! Colosseum of Despair and the Kraken Zephyr. A crew of forty stands in one from the start. Its
 //! console starts five rooms at once: two bosses, and in each other room an assault of three calls
-//! or a lesser boss. Each room leaves a small chest, and the last one a Rune Vault where the
+//! or a lesser boss. An assault's calls wait for a player to strike its skulls. Each room leaves a small chest, and the last one a Rune Vault where the
 //! console stood, with a tiny quest's offer beside it. Seen in 312 runs.
 //!
 //! And the Geode Topside's own eleven, at every level, whose run is the same but for its crew, its

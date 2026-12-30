@@ -832,7 +832,6 @@ impl Instance {
         let mut round_quests = Vec::new();
         let mut events = Vec::new();
 
-        let mut assaults = Vec::new();
         if (is_prime(round) || rooms.is_empty()) && site.is_none() {
             // Prime wave: Boss Room only — immediate boss spawn with boss bar, no Cursed Skull.
             let quest = self.sim.ids.next();
@@ -881,7 +880,6 @@ impl Instance {
                     (_, Some(site)) => self.topside_swarm(site, at, reach),
                     _ => Self::five_star_room_swarm(reach),
                 };
-                let assault = skulls.swarm.is_none();
                 let prop = self.sim.ids.next();
                 let quest = self.sim.ids.next();
                 let totem = Totem {
@@ -897,9 +895,6 @@ impl Instance {
                 };
                 let raised = self.raise_totem(origin, totem);
                 raised_props.push(raised.prop);
-                if assault {
-                    assaults.push(raised.prop);
-                }
                 round_quests.push((quest, 4));
                 new_totems.push(raised);
             }
@@ -930,10 +925,9 @@ impl Instance {
             remove: false,
         });
         events.extend(shown.iter().flat_map(|event| self.to_all(event)));
-        for prop in raised_props {
-            if assaults.contains(&prop) {
-                events.extend(self.wave(origin, prop, 0, now));
-            } else {
+        // The depths' and the Topside's wait for a player to strike each.
+        if site.is_none() {
+            for prop in raised_props {
                 events.extend(self.call_swarm(origin, prop, false, now));
             }
         }

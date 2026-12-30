@@ -165,9 +165,13 @@ fn depths_run_ends_in_a_vault() {
             .count()
     };
     assert_eq!(tagged("boss"), 2);
-    assert!(tagged("5star_npc") >= 5);
+    assert!(tagged("5star_npc") >= 2);
+    assert_eq!(tagged("assaultquest"), 0, "until its skulls are struck");
     let mut told = Vec::new();
     for _ in 0..12 {
+        if let Some(called) = t.registry.use_skulls(SessionId(1), None, now) {
+            told.extend(to(&called, 1));
+        }
         t.registry
             .kill_mobs(SessionId(1), 64.0, false, now)
             .unwrap();
@@ -219,9 +223,20 @@ fn topside_run_ends_without_a_vault() {
             .count()
     };
     assert_eq!(tagged("boss"), 2);
-    assert!(tagged("topsideFivestarNPC") >= 5);
+    assert!(tagged("topsideFivestarNPC") >= 2);
+    assert_eq!(tagged("assaultquest"), 0, "until its skulls are struck");
+    let skulls = told.iter().filter_map(|event| match event {
+        WorldEvent::PropSpawned { prop, position, .. } if *prop == Prop::Skulls => Some(*position),
+        _ => None,
+    });
+    let skulls: Vec<[f32; 3]> = skulls.collect();
+    assert_eq!(skulls.len(), 3);
     let mut told = Vec::new();
-    for _ in 0..16 {
+    for turn in 0..24 {
+        step(&mut t, skulls[turn % 3]);
+        if let Some(called) = t.registry.use_skulls(SessionId(1), None, now) {
+            told.extend(to(&called, 1));
+        }
         t.registry
             .kill_mobs(SessionId(1), 64.0, false, now)
             .unwrap();
