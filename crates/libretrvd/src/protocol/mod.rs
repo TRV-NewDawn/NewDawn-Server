@@ -7,6 +7,7 @@ mod abilities;
 mod auth;
 mod boards;
 mod broadcasts;
+mod buy_many;
 pub mod challenges;
 mod claims;
 pub mod clubs;
@@ -80,6 +81,7 @@ pub(crate) use boards::{
     club_board_entries, contests_body,
 };
 pub(crate) use broadcasts::{level_broadcast, loot_announcement, packed_colour, phone_line};
+pub use buy_many::{BUY_MANY_REQUEST, buy_many_answer};
 pub(crate) use claims::{
     ADHOC_CLASS, GIFT_TEXTS, PURCHASE_TEXT, adhoc_element, claim_all_answer, claim_answer,
     claim_id, claims_body, claims_delta, claims_update, delta_update,

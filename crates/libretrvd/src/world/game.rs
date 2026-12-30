@@ -721,6 +721,13 @@ async fn handle(
             debug!("WORLD_XC_RESPONSE although trvd never challenges; ignored");
         }
         wire::NetKeepalive::TYPE_ID => trace!("keepalive"),
+        protocol::BUY_MANY_REQUEST => {
+            let on = player.shared.feature_on(libretrv_admin::Feature::BuyMany);
+            let answer = protocol::buy_many_answer(&message, shop::MOST_AT_ONCE);
+            if let Some(answer) = answer.filter(|_| on) {
+                conn.send(&answer).await?;
+            }
+        }
         wire::WorldRename::TYPE_ID => rename_world(player, conn, entry, &message).await?,
         wire::SlashCommandListRequest::TYPE_ID => conn.send(&crate::slash::list()).await?,
         wire::SlashCommand::TYPE_ID => slash_command(player, conn, &message).await?,
