@@ -55,11 +55,11 @@ pvp:
   # (0 every player for itself), the most players (the portal's f9), the players its lobby needs
   # before its clock runs (seen 4 in the team modes, two a side: a lobby of three waited 85 s with no
   # clock, 1 of 1) and `goal`, the points of a player or a team that win at once, a kill's 1 each. 0: only the
-  # time ends it (seen 5 of 5 team deathmatches, 22 to 31 kills in 300 s, and the duel).
+  # time ends it (seen 5 of 5 team deathmatches, 22 to 31 kills in 300 s, and a free-for-all at 5).
   modes:
-    dm_10: {scenario: pvp_dm_10, portal: placeable/portal/pvp_dm_10_interactive, name: $DM10Person, info: $PVP_dm_header, teams: 0, capacity: 10, min: 2, goal: 15}
-    # A duel (seen twice under this scenario key with 3 and 4 players, each for itself): no lobby wait.
-    dm_2: {scenario: pvp_dm_2, portal: placeable/portal/pvp_dm_2_interactive, name: $DM1v1, info: $PVP_dm_header, teams: 0, capacity: 2, min: 2, goal: 0}
+    # Each for itself, begun as soon as two are in (`waits`; seen 2 of 2, with 3 and 4 players, a late one in play).
+    dm_10: {scenario: pvp_dm_10, portal: placeable/portal/pvp_dm_10_interactive, name: $DM10Person, info: $PVP_dm_header, teams: 0, capacity: 10, min: 2, goal: 0, waits: false}
+    dm_2: {scenario: pvp_dm_2, portal: placeable/portal/pvp_dm_2_interactive, name: $DM1v1, info: $PVP_dm_header, teams: 0, capacity: 2, min: 2, goal: 0, waits: false}
     teamdm_3v3: {scenario: pvp_teamdm_3v3, portal: placeable/portal/pvp_teamdm_3v3_interactive, name: $TeamDM3v3, info: $PVP_teamdm_header, teams: 2, capacity: 6, min: 4, goal: 0}
     teamdm_5v5: {scenario: pvp_teamdm_5v5, portal: placeable/portal/pvp_teamdm_5v5_transfer_interactive, name: $TeamDM5v5, info: $PVP_teamdm_header, teams: 2, capacity: 10, min: 4, goal: 0}
     # Capture the Flag: `flags` its rules' below. Seen 5 of 5 won at 100 ended at once, the other 2 by time.
@@ -74,6 +74,17 @@ pvp:
     back_s: {team: 5.0, neutral: 30.0} # Seen after a capture: 4.9 to 5.2 s in 352, 30.0 s in 8
     loose_s: 30                        # a guess: how long a loose flag lies untouched (seen up to 10 s, then touched)
     touch: 2.0                         # The radius round a flag that takes it: prefabs/pvp/ctf_flag_aoe's 0x108
+  # The queue for matches nobody opens, at the hub's Battle Mode portal and by the client's own key
+  # (RequestPVPSession). Its player plays on wherever it likes until enough are in: then a match of one of `modes`
+  # that they fill is drawn, on a map of the archive drawn too, and all are taken there; who queues while one
+  # plays goes into it. Seen: a match 47 to 181 s after the queueing, twice Capture the Flag 5v5, twice a
+  # free-for-all.
+  queue:
+    portal: placeable/portal/pvp_matchmaker_interactive
+    portal_at: [59, 85, 56]
+    modes: [dm_10, ctf_5v5, teamdm_5v5]
+    gather_s: 20         # a guess: how long two or more in the queue wait for others
+    late_s: 60           # a guess: a match with less time left takes nobody from the queue
   # The map a match takes when the admin names none, an archive file's stem.
   map: 'e_g_pvp_arena[teekaym]'
   # The TRV mastery the hub portal asks (MetaLevel 10 in the portals' 0x1DE).

@@ -183,16 +183,13 @@ impl WorldHost {
     ) -> Vec<RawMessage> {
         let since = self.clock_at(world, now);
         let entity = self.registry.next_entity_id().0;
-        let mut drawn = [0; 4];
-        let _ = getrandom::fill(&mut drawn);
-        let drawn = u32::from_le_bytes(drawn) as usize;
         let Some(game) = self.matches.get_mut(&world) else {
             return Vec::new();
         };
         let Some(flag) = (game.flags.as_mut()).and_then(|flags| flags.flags.get_mut(index)) else {
             return Vec::new();
         };
-        let cell = loose.unwrap_or_else(|| flag.spots[drawn % flag.spots.len()]);
+        let cell = loose.unwrap_or_else(|| flag.spots[crate::pvp_queue::drawn(flag.spots.len())]);
         let standing = StandingFlag {
             entity,
             cell,

@@ -262,3 +262,73 @@ async fn a_dead_carrier_loses_the_flag() {
     });
     let _: PuppetStatus = game.harness.admin().await.call_as(&alive).await.unwrap();
 }
+
+/// The next message of the type `kind` on `conn`, others skipped.
+async fn next_of(conn: &mut Client, kind: u32) -> libretrv_codec::RawMessage {
+    loop {
+        let message = conn.next().await;
+        if message.type_id == kind {
+            return message;
+        }
+    }
+}
+
+/// Two players ask for a match by the client's key: each is told it is queued and shown so, and once the queue has
+/// waited they are taken to a free-for-all, the one mode two players fill. A third who asks while it plays goes in
+/// too.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn queued_players_are_taken_to_a_match() {
+    use libretrv_codec::Message;
+    use libretrv_codec::generated::exe_103_457 as wire;
+    use libretrvd::protocol;
+    use libretrvd::world::net_event;
+
+    let archive = tempfile::tempdir().unwrap();
+    write_map(archive.path(), "e_g_pvp_flags");
+    let mut rules = MinigamesData::builtin().clone();
+    rules.pvp.mastery = 0;
+    rules.pvp.queue.gather_s = 1.0;
+    rules.pvp.map = "e_g_pvp_flags".into();
+    let harness = Harness::start_with(Options {
+        minigame_archive: Some(archive.path().to_owned()),
+        minigame_data: Some(rules),
+        ..Options::default()
+    })
+    .await;
+    let mut players = Vec::new();
+    for (n, name) in (1..).zip(["Ann", "Bea", "Cid"]) {
+        let account = 900_000_000_000_700 + n;
+        harness.allow_and_skip(account, name).await;
+        let mail = format!("{name}@example.invalid");
+        players.push(enter(&harness, account, &mail, n as i64).await);
+    }
+    let ask = |entity: u64| {
+        let state = net_event::PVP_STATE_COMPONENT_ID;
+        protocol::net_event_message(entity, net_event::REQUEST_PVP_SESSION, &[], state)
+    };
+    for player in &mut players[..2] {
+        player.world.send(&ask(player.entity)).await;
+        let notice = next_of(&mut player.world, wire::WorldLocNotification::TYPE_ID).await;
+        let notice = wire::WorldLocNotification::from_raw(&notice).unwrap();
+        assert_eq!(notice.key, net_event::PVP_QUEUED);
+    }
+    let shown = async || {
+        let mut admin = harness.admin().await;
+        let shown: Vec<PvpReport> = admin.call_as(&Request::PvpShow).await.unwrap();
+        shown
+    };
+    let deadline = Instant::now() + Duration::from_secs(20);
+    while shown().await.is_empty() {
+        assert!(Instant::now() < deadline, "no match");
+        tokio::time::sleep(Duration::from_millis(200)).await;
+    }
+    let made = shown().await;
+    assert_eq!((made.len(), &*made[0].mode), (1, "dm_10"));
+    for player in &mut players[..2] {
+        next_of(&mut player.world, wire::WorldTransfer::TYPE_ID).await;
+    }
+    let late = &mut players[2];
+    late.world.send(&ask(late.entity)).await;
+    next_of(&mut late.world, wire::WorldTransfer::TYPE_ID).await;
+    assert_eq!(shown().await.len(), 1);
+}

@@ -37,6 +37,7 @@ pub(crate) mod operations;
 pub(crate) mod pending;
 pub(crate) mod post;
 pub mod protocol;
+pub(crate) mod pvp_queue;
 pub(crate) mod pvp_teams;
 pub(crate) mod queue;
 pub(crate) mod reach;

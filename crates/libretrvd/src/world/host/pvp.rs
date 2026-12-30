@@ -328,7 +328,7 @@ impl Match {
     }
 
     /// The lobby's clock at `now`: it runs `lobby_s` of `data` from the moment its mode's `min` are in, ends at
-    /// once when it is full, and stands while too few are in.
+    /// once when it is full or its mode doesn't wait, and stands while too few are in.
     fn gathers(&mut self, data: &PvpData, now: Instant) {
         if self.state != State::Lobby {
             return;
@@ -339,7 +339,7 @@ impl Match {
         }
         let wait = Duration::from_secs_f64(data.lobby_s);
         let starts = *self.starts.get_or_insert(now + wait);
-        if self.players.len() >= self.look.capacity {
+        if !self.look.waits || self.players.len() >= self.look.capacity {
             self.starts = Some(now.min(starts));
         }
     }
@@ -950,6 +950,7 @@ impl WorldHost {
     /// ended paid.
     pub(super) fn follow_matches(&mut self, store: &mut Store, now: Instant) {
         self.follow_pvp_portal(store);
+        self.follow_queue_portal(store);
         let worlds: Vec<WorldId> = self.matches.keys().copied().collect();
         for world in worlds {
             self.follow_match(world, now);
@@ -1255,6 +1256,21 @@ impl WorldHost {
         self.close_portal_of(world);
         info!(world = %world, team, "a PvP match ends");
         self.tell_match(world, &frame);
+    }
+
+    /// The seats the match of `world` has for players of the public queue at `now`: none once it is over or has
+    /// less than `late_s` left.
+    pub(crate) fn seats_for_queue(&self, world: WorldId, now: Instant) -> usize {
+        let (Some(game), Some(data)) = (self.matches.get(&world), self.pvp_data()) else {
+            return 0;
+        };
+        let left = Duration::from_secs_f64((game.setup.play_s - data.queue.late_s).max(0.0));
+        let late = (game.began).is_some_and(|began| now.saturating_duration_since(began) >= left);
+        if late || !game.open() {
+            return 0;
+        }
+        let taken = game.promised.len() + game.players.len();
+        game.look.capacity.saturating_sub(taken)
     }
 
     /// The opened matches' worlds whose lobby has had no player yet and is younger than the

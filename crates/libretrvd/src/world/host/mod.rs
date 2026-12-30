@@ -143,6 +143,7 @@ mod prefs;
 mod progress;
 mod progression;
 mod pvp;
+mod pvp_queue;
 mod quest_ledger;
 mod rally_blade;
 mod rampages;
@@ -686,6 +687,8 @@ pub(crate) struct HostRecipe {
     pub(crate) challenge_override: Arc<Mutex<Override>>,
     /// The PvP match whose lobby the hub portal leads to; one cell shared by every host (`pvp`).
     pub(crate) pvp_open: Arc<Mutex<Option<OpenMatch>>>,
+    /// The public PvP queue, one for every host (`crate::pvp_queue`).
+    pub(crate) pvp_queue: Arc<Mutex<crate::pvp_queue::PvpQueue>>,
     /// The live events, built once at the start from the hub entry; `None` without them.
     pub(crate) live_events: Option<Arc<EventSchedule>>,
     /// The coin games trvd runs; `None` without the dungeon archive.
@@ -745,6 +748,7 @@ impl HostRecipe {
         host.set_schedule(Arc::clone(&self.schedule));
         host.share_challenge_override(Arc::clone(&self.challenge_override));
         host.pvp_open = Arc::clone(&self.pvp_open);
+        host.pvp_queue = Arc::clone(&self.pvp_queue);
         host.set_live_events(self.live_events.clone());
         host.set_minigames(self.minigames.clone());
         host.set_telemetry(Arc::clone(&self.telemetry));
@@ -1540,6 +1544,9 @@ pub(crate) struct WorldHost {
     delve_sign: Option<delves::public::Sign>,
     pvp_open: Arc<Mutex<Option<OpenMatch>>>,
     pvp_portals: HashMap<WorldId, Option<String>>,
+    /// The public PvP queue and the hubs here whose portal to it stands (`pvp_queue`).
+    pvp_queue: Arc<Mutex<crate::pvp_queue::PvpQueue>>,
+    queue_portals: BTreeSet<WorldId>,
     /// The yearly events whose daily adventures were last shown to the players and the hubs here
     /// (`adventures`).
     events_shown: adventures::EventsShown,
@@ -2177,6 +2184,8 @@ impl WorldHost {
             delve_sign: None,
             pvp_open: Arc::default(),
             pvp_portals: HashMap::new(),
+            pvp_queue: Arc::default(),
+            queue_portals: BTreeSet::new(),
             events_shown: adventures::EventsShown::default(),
             givers_told: adventures::GiversTold::default(),
             caves_read: adventures::CavesRead::default(),
@@ -3232,8 +3241,11 @@ impl WorldHost {
         if self.delve_sign_use(session, prefab.as_deref()) {
             return;
         }
-        // A private PvP matchmaker queues its player (`duel`).
-        if self.private_queue_use(session, subject) {
+        // The hub's Battle Mode portal queues its player for a match (`pvp_queue`), as a private matchmaker does
+        // for its own (`duel`).
+        if self.queue_portal_use(session, prefab.as_deref())
+            || self.private_queue_use(session, subject)
+        {
             return self.cancel_interaction(session, entity, counter);
         }
         // The hub's PvP portal: the open match's world (`pvp`), none for a player in a delve
@@ -4704,6 +4716,7 @@ impl WorldHost {
                 debug!(session = %session, "the player is in play: its client has loaded");
                 self.minigame_joined(session);
                 self.pvp_joined(session);
+                self.show_pvp_queued(session);
                 self.quests_done_at_load(session);
                 self.garden_records_told(session);
                 self.welcome_loaded(store, session);

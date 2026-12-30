@@ -1703,6 +1703,7 @@ impl ServerBuilder {
         ));
         let challenge_override: Arc<Mutex<crate::world::content::Override>> = Arc::default();
         let pvp_open: Arc<Mutex<Option<crate::world::host::OpenMatch>>> = Arc::default();
+        let pvp_queue: Arc<Mutex<crate::pvp_queue::PvpQueue>> = Arc::default();
         let telemetry = Telemetry::new(self.telemetry.clone(), self.build_profile.clone());
         let signals = crate::signals::Signals::new(self.signal_days);
         // The live clubs, one book for the club service and every world host (crate::clubs).
@@ -1747,6 +1748,7 @@ impl ServerBuilder {
             schedule: Arc::clone(&schedule),
             challenge_override: Arc::clone(&challenge_override),
             pvp_open: Arc::clone(&pvp_open),
+            pvp_queue: Arc::clone(&pvp_queue),
             live_events,
             minigames: minigames.clone(),
             telemetry: Arc::clone(&telemetry),
@@ -1995,6 +1997,7 @@ impl ServerBuilder {
             challenge_override,
             open_minigame: Mutex::new(None),
             pvp_open,
+            pvp_queue,
             assignments: Mutex::new(std::collections::HashMap::new()),
             left_worlds: Mutex::new(std::collections::HashMap::new()),
             next_conn: AtomicU64::new(1),
@@ -2033,6 +2036,7 @@ impl ServerBuilder {
         crate::travel::watch_worlds(&shared);
         crate::tower::serve(&shared, asked);
         crate::delves::serve(&shared, delves_asked);
+        crate::pvp_queue::serve(&shared);
         crate::travel::serve_trips(&shared, trips_asked);
         crate::clubs::serve_posts(&shared, club_posts_asked);
         crate::clubs::serve_fixture_news(&shared, club_news_heard);
@@ -2423,6 +2427,8 @@ pub(crate) struct Shared {
     /// The PvP match whose lobby the hub's portal leads to, one cell for every host
     /// (`crate::world::host::pvp`).
     pub(crate) pvp_open: Arc<Mutex<Option<crate::world::host::OpenMatch>>>,
+    /// The players waiting for a PvP match (`crate::pvp_queue`).
+    pub(crate) pvp_queue: Arc<Mutex<crate::pvp_queue::PvpQueue>>,
     /// The worlds `world.assign` sends accounts' logins to, in memory only
     /// ([`Shared::assigned`]).
     assignments: Mutex<std::collections::HashMap<AccountId, WorldId>>,

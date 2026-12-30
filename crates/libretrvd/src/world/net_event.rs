@@ -1856,6 +1856,11 @@ pub const SHOW_DEATH_UI: &str = "ShowDeathUI";
 pub const DEATH_UI_COMPONENT_ID: u32 = component(SHOW_DEATH_UI);
 /// Field 4 of `ResetParticles` (0x248's index).
 pub const PVP_STATE_COMPONENT_ID: u32 = component(RESET_PARTICLES);
+/// The client's key for a PvP match, `()` on its own 0x248: into the public queue (seen once, answered by the notice
+/// [`PVP_QUEUED`] and 0x7D6 f0).
+pub const REQUEST_PVP_SESSION: &str = "RequestPVPSession";
+/// The queue's notice (seen 4 times).
+pub const PVP_QUEUED: &str = "$Matchmaker_PvP_Queued";
 
 // The client's own flags and its relays (`crate::world::host`'s `prefs` module)
 

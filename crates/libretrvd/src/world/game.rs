@@ -1627,6 +1627,14 @@ async fn net_event(
             _ = host.post_world(move |_, world| world.tether_event(session, &name, &params, at));
             Ok(())
         }
+        net_event::REQUEST_PVP_SESSION
+            if entry.joined && event.event_constant == Some(net_event::PVP_STATE_COMPONENT_ID) =>
+        {
+            let session = player.session;
+            let host = &player.instance.host;
+            _ = host.post_world(move |_, world| world.pvp_queue_asked(session));
+            Ok(())
+        }
         net_event::INVITE_PLAYER | net_event::JOIN_PLAYER
             if entry.joined && event.event_constant == Some(net_event::SOCIAL_COMPONENT_ID) =>
         {

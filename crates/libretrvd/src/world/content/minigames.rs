@@ -18,6 +18,9 @@ const MINIGAMES_YAML: &str = include_str!("../../../../../data/minigames.yaml");
 /// trvd is given is its `poi` folder (`world.dungeon_archive`).
 const MAP_FOLDER: &str = "poi/";
 
+/// The beginning of the archive's PvP maps' names.
+const PVP_MAPS: &str = "e_g_pvp_";
+
 /// data/minigames.yaml (the file's comments say what each row does).
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -76,6 +79,8 @@ pub struct PvpData {
     pub map: String,
     /// Capture the Flag's rules.
     pub flags: PvpFlags,
+    /// The public queue.
+    pub queue: PvpQueueRules,
     /// The TRV mastery the hub portal asks.
     pub mastery: u32,
     /// The cell of the hub's portal while a match's lobby takes players.
@@ -226,6 +231,28 @@ pub struct PvpMode {
     /// Whether it is Capture the Flag ([`PvpFlags`]).
     #[serde(default)]
     pub flags: bool,
+    /// Whether its lobby waits `lobby_s` for more players once `min` are in.
+    #[serde(default = "waits")]
+    pub waits: bool,
+}
+
+const fn waits() -> bool {
+    true
+}
+
+/// The public queue of [`PvpData`] (`crate::pvp_queue`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PvpQueueRules {
+    /// The hub's portal whose use queues, and its cell.
+    pub portal: String,
+    pub portal_at: [i32; 3],
+    /// The modes a match of it is drawn from.
+    pub modes: Vec<String>,
+    /// How long the queue waits for more players than its smallest match needs, in seconds.
+    pub gather_s: f64,
+    /// The least time left of a match that still takes players of the queue, in seconds.
+    pub late_s: f64,
 }
 
 impl PvpData {
@@ -246,6 +273,10 @@ impl PvpData {
             || self.team.size < 2
         {
             Some("a private queue needs a mode of two players, a team two players")
+        } else if self.queue.modes.is_empty()
+            || (self.queue.modes.iter()).any(|mode| !self.modes.contains_key(mode))
+        {
+            Some("the queue needs modes, each one of `modes`")
         } else if (self.modes.values()).any(|mode| {
             mode.teams > self.sides.len()
                 || mode.teams == 1
@@ -331,6 +362,8 @@ pub struct Minigames {
     pub data: MinigamesData,
     games: BTreeMap<String, Game>,
     root: PathBuf,
+    /// The archive's PvP maps, by file stem.
+    pvp_maps: Vec<String>,
 }
 
 impl Minigames {
@@ -387,6 +420,7 @@ impl Minigames {
             data: data.clone(),
             games,
             root: root.to_owned(),
+            pvp_maps: pvp_maps(root),
         }
     }
 
@@ -397,20 +431,10 @@ impl Minigames {
         map_file(&self.root, map)
     }
 
-    /// The maps [`Minigames::pvp_map`] finds, by name.
+    /// The archive's PvP maps, by file stem, in order.
     #[must_use]
-    pub fn pvp_maps(&self) -> Vec<String> {
-        let files = std::fs::read_dir(&self.root)
-            .inspect_err(|error| warn!(%error, "the dungeon archive's poi folder does not read"));
-        let mut maps: Vec<String> = (files.into_iter().flatten().flatten())
-            .filter_map(|file| {
-                let name = file.file_name().into_string().ok()?;
-                Some(name.strip_suffix(".blueprint")?.to_owned())
-            })
-            .filter(|map| self.pvp_map(map).is_some())
-            .collect();
-        maps.sort();
-        maps
+    pub fn pvp_maps(&self) -> &[String] {
+        &self.pvp_maps
     }
 
     /// The game of the challenge `key`, in any case.
@@ -432,6 +456,19 @@ impl Minigames {
             .values()
             .any(|game| game.portal.eq_ignore_ascii_case(path))
     }
+}
+
+/// The file stems of the PvP maps in the archive's `poi` folder `root`, in order.
+fn pvp_maps(root: &Path) -> Vec<String> {
+    let files = std::fs::read_dir(root).into_iter().flatten().flatten();
+    let stems = files.filter_map(|file| {
+        let name = file.file_name().into_string().ok()?;
+        let stem = name.strip_suffix(".blueprint")?;
+        stem.starts_with(PVP_MAPS).then(|| stem.to_owned())
+    });
+    let mut stems: Vec<String> = stems.collect();
+    stems.sort_unstable();
+    stems
 }
 
 /// The archive file of the map path `map` under the archive's `poi` folder `root`, when it is

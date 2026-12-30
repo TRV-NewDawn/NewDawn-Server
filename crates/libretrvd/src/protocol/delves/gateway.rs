@@ -203,6 +203,14 @@ pub fn queue_flag(own: u64, queued: bool) -> RawMessage {
     one_delta(own, &delta)
 }
 
+/// Own 0x7d6 {0: `queued`}: in the queue for a PvP match.
+#[must_use]
+pub fn pvp_queue_flag(own: u64, queued: bool) -> RawMessage {
+    let mut delta = Delta::new(QUEUE_COMPONENT).expect("0x7d6 is in the schema");
+    delta.set(0, Val::Bool(queued)).expect("0x7d6 f0 is a bool");
+    one_delta(own, &delta)
+}
+
 /// Own 0x2f0 f1 {f2 `at`, a FILETIME, f3 `level`}: the world-creation throttle as the placement
 /// settled it.
 #[must_use]
