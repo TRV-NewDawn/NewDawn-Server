@@ -474,9 +474,13 @@ fn whole(name: &str) -> String {
     }
 }
 
-/// A template's key (f24).
+/// A template's key (f24): under `adventure/`, but one with a folder of its own (Geode Topside's).
 fn zone_key(template: &str) -> String {
-    format!("adventure/{template}")
+    if template.contains('/') {
+        template.to_owned()
+    } else {
+        format!("adventure/{template}")
+    }
 }
 
 impl AdventureWorlds {

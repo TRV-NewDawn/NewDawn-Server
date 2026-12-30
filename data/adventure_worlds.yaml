@@ -55,6 +55,37 @@ templates:
       harvesting_uber12_isletreasure_levelbanded, ore_uber12_isletreasure_levelbanded,
       spawns_uber12_isletreasure_levelbanded, spawns_event_september_inactive, isletreasure_generic_event_empty,
       spawns_event_october_inactive, spawns_fire_horse_ash_inactive]
+  # Geode Topside's three lands (data/adventure2/topside.yaml), which also take their turns in Uber 12's worlds.
+  geode_vug/weathered_wastelands:
+    path: biome/geode_vug_weathered_wastelands
+    look: {objective: $Objective_WeatheredWastelands, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour: 0x741a34ff, sprite: 34, clouds: prefabs/zoneclouds/geode_vug_01}
+    dungeons: dungeonlist_geode_weatheredwastelands
+    loot: [LootTable_World_GeodeSurface]
+    tags: [geode_surface]
+    layers: [geode_topside_weathered_wasteland_spawns, lair_weatheredwastelands_holiday_master,
+      geode_topside_weathered_wastelands_props, ore_vug, geode_vug_harvesting, scavenger_hunt_geode,
+      geode_topside_weathered_wasteland_goodkarma_spawns, harvesting_uber12_weathered_wastelands_levelbanded,
+      ore_uber12_geodevug_levelbanded, spawns_uber12_weathered_wastelands_levelbanded]
+  geode_vug/cerise_sandsea:
+    path: biome/geode_vug_cerise_sandsea
+    look: {objective: $Objective_CeriseSandsea, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff, sprite: 32, clouds: prefabs/zoneclouds/geode_vug_01}
+    dungeons: dungeonlist_geode_cerisesandsea
+    loot: [LootTable_World_GeodeSurface]
+    tags: [geode_surface]
+    layers: [geode_topside_cerise_sandsea_spawns, lair_cerisesandsea_holiday_master, geode_topside_cerise_sandsea_props, ore_vug,
+      geode_vug_harvesting, corkscrew_flower, geode_vug_cerise_sandsea_wall_props, scavenger_hunt_geode,
+      geode_topside_creise_sandsea_goodkarma_spawns, harvesting_uber12_cerise_sandsea_levelbanded,
+      ore_uber12_geodevug_levelbanded, spawns_uber12_cerise_sandsea_levelbanded]
+  geode_vug/hollow_dunes:
+    path: biome/geode_vug_hollow_dunes
+    look: {objective: $Objective_HollowDunes, music: Set_State_mus_geode_HUB, lighting: prefabs/zonelighting/geode_vug, colour: 0xae2447ff, sprite: 33, clouds: prefabs/zoneclouds/geode_vug_01}
+    dungeons: dungeonlist_geode_hollowdunes
+    loot: [LootTable_World_GeodeSurface]
+    tags: [geode_surface]
+    layers: [geode_topside_hollow_dunes_spawns, lair_hollowdunes_holiday_master, geode_topside_hollow_dunes_props, ore_vug,
+      geode_vug_harvesting, geode_vug_cave_floor_props, geode_vug_cave_ceiling_props, geode_vug_cave_scar_props,
+      scavenger_hunt_geode, geode_topside_hollow_dunes_goodkarma_spawns, harvesting_uber12_hollow_dunes_levelbanded,
+      ore_uber12_geodevug_levelbanded, spawns_uber12_hollow_dunes_levelbanded]
   peaceful_outpost:                            # Seen (aw)
     path: biome/peacefulhills_falltrees_caves
     look: {objective: $Objective_PeacefulHills, music: Set_State_mus_biome_01, lighting: prefabs/zonelighting/peaceful, colour: 0x476100ff, sprite: 25}
@@ -1350,20 +1381,21 @@ rotation:
   weight: 100
   slots:
     - [highlands_deepforest, frontier_alkaliflats, tundra_deadofwinter, giantlands, highlands_fireflyparty, frontier_desertofsecrets,
-       giantlands,                        # the original's Geode Topside (Weathered Wastelands), which has no ground here
+       geode_vug/weathered_wastelands,
        tundra_frozenwastes, highlands_friggasfjord, frontier_abandonedboneyard, giantlands,
-       frontier_alkaliflats]              # the original's Geode Topside (Cerise Sandsea)
+       geode_vug/cerise_sandsea]
     - [undead_cursedvale,
-       spires02,                          # the original's Geode Topside (Hollow Dunes)
+       geode_vug/hollow_dunes,            # Seen in turn 12
        fae_bewitchingwood, dinosaur_forest,
-       fae_uncannyvalley,                 # the original's Geode Topside (Hollow Dunes)
+       geode_vug/hollow_dunes,
        spires01, undead_vikingburialgrounds, fae_spellboundthicket, dinosaur_swamplands, spires02, fae_uncannyvalley]
     - [candy_cocoacraters, neoncity_dataspires, isletreasure, candy_cupcakecanyon, dragon_dragonsteeth, neoncity_luminopolis,
        isletreasure, neoncity_dataspires, candy_sugarsteppes, dragon_volcanicfields, isletreasure, neoncity_luminopolis,
        isletreasure, dragon_blazingemberlands]
   # Seen: the schedule's `ui/biome_icons/biome_<icon>.dds`.
   icons: {highlands: forest, frontier: frontier, tundra: tundra, giantlands: giantland, undead: undead, fae: fae,
-    dinosaur: dinosaur, spires: spires, candy: candy, neoncity: neon, isletreasure: pirate, dragon: dragon}
+    dinosaur: dinosaur, spires: spires, candy: candy, neoncity: neon, isletreasure: pirate, dragon: dragon,
+    geode_vug/weathered: wasteland, geode_vug/cerise: sandsea, geode_vug/hollow: dunes}   # The install's
 # The tutorial world's zones in the client's order, as the official $Tutorial WORLD_DATA lists
 # them. The sea starts at ring 6, and the start village's hex is fixed at the origin. The
 # highlands weigh 10 from ring 6 and 4 from ring 2; the peaceful tutorial zone weighs 1
