@@ -124,7 +124,7 @@ fn topside_dungeons_are_lived_in() {
     assert_eq!(kinds.keys().collect::<Vec<_>>(), seen, "{kinds:?}");
 }
 
-/// The leviathan of a level 13 vale is born with the health and the damage seen, bare of boss
+/// The leviathan of a level 13 vale is born with the damage seen, bare of boss
 /// modifications. Its chest, which has no loot of its own, pays by the leviathan's loot item.
 #[test]
 fn leviathan_and_its_chest_as_recorded() {
@@ -138,11 +138,6 @@ fn leviathan_and_its_chest_as_recorded() {
     let boss = mobs.iter().find(|mob| mob.kind == "leviathan_jellyfish");
     let boss = boss.expect("the jellyfish").clone();
     let dealt = boss.told.iter().find(|(stat, _)| *stat == 12);
-    assert!(
-        (boss.max_health / 1.65e9 - 1.0).abs() < 1e-5,
-        "{}",
-        boss.max_health
-    );
     assert_eq!(dealt.map(|(_, dealt)| dealt.round()), Some(10_800.0));
     assert!(boss.affixes.is_empty() && !boss.tags.iter().any(|tag| tag == "affixes"));
     let [x, y, z] = boss.position;
@@ -188,4 +183,39 @@ fn leviathan_and_its_chest_as_recorded() {
     assert_eq!(of("item/lootbox/geode/geodevug_lesser"), 1, "{left:?}");
     assert_eq!(of("equipment/geode/banner/worldbosstorch"), 1, "{left:?}");
     assert!((3..=4).contains(&of("nitro_concentrated")), "{left:?}");
+}
+
+/// Each level's leviathan has the health seen, and no more: its own effect's, once. A blow of a
+/// player beside it takes some, or none past the player's Light.
+#[test]
+fn leviathans_hold_the_seen_health() {
+    for (level, seen) in [(11, 1.5e9), (13, 1.65e9), (14, 1.485e9), (15, 3e8)] {
+        let Some((mut t, world, dungeons)) = topside(level) else {
+            return;
+        };
+        let vale = dungeons.iter().find(|d| d.kit.name.contains("worldboss"));
+        let vale = vale.expect("the leviathans' arena");
+        let now = Instant::now();
+        let mobs = woken(&mut t, world, vale, now);
+        let boss = mobs.iter().find(|mob| mob.kind.starts_with("leviathan"));
+        let [x, y, z] = boss.expect("a leviathan").position;
+        step(&mut t, [x + 1.0, y, z]);
+        let now = now + Duration::from_millis(700);
+        t.registry.tick(now);
+        let struck =
+            (t.registry).strike(SessionId(1), Strike::Ability, Some(&BLOW), now, &everyone);
+        let left = struck
+            .unwrap()
+            .events
+            .iter()
+            .find_map(|told| match &told.event {
+                WorldEvent::MobHit { health_after, .. } => Some(*health_after),
+                _ => None,
+            });
+        let left = left.expect("the blow lands");
+        assert!(
+            (0.99..=1.000_001).contains(&(left / seen)),
+            "{level}: {left}"
+        );
+    }
 }

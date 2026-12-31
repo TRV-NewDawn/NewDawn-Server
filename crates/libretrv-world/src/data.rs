@@ -276,6 +276,10 @@ pub struct OutpostRow {
     /// The pieces of its folder that fill its blueprint's sockets.
     #[serde(default)]
     pub pieces: Vec<String>,
+    /// The height of its ground whatever lies about it, of a large one that is its world's only
+    /// one: it gives way to no other.
+    #[serde(default)]
+    pub floor: Option<i32>,
 }
 
 impl OutpostRow {
@@ -531,35 +535,8 @@ pub struct PrefabFactors {
     /// Whether its health and damage are these whatever its role.
     #[serde(default)]
     pub alone: bool,
-    /// What an effect it holds from its birth makes of it, by the zone level it holds at.
-    #[serde(default)]
-    pub buffs: BTreeMap<u8, LevelBuff>,
     /// Where the values come from.
     pub source: String,
-}
-
-/// An effect's stat modifiers on the mob that holds it (a [`PrefabFactors`]' `buffs`).
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct LevelBuff {
-    /// The factor on its health.
-    #[serde(default = "one")]
-    pub health: f64,
-    /// The factor on its stat 12.
-    #[serde(default = "one_f32")]
-    pub damage: f32,
-    /// What it adds to its Dark.
-    #[serde(default)]
-    pub dark: f32,
-}
-
-impl LevelBuff {
-    /// No effect.
-    pub const NONE: Self = Self {
-        health: 1.0,
-        damage: 1.0,
-        dark: 0.0,
-    };
 }
 
 impl PrefabFactors {
@@ -902,9 +879,7 @@ impl MobTiers {
                     "prefabs row {at}: not one of prefab and host"
                 )));
             }
-            let buffs = row.buffs.values();
-            let buffs = buffs.flat_map(|buff| [buff.health, buff.damage.into()]);
-            if !buffs.chain([row.health, row.damage.into()]).all(above) {
+            if ![row.health, row.damage.into()].into_iter().all(above) {
                 return Err(fault(format!("prefabs row {at}: a factor not above 0")));
             }
         }

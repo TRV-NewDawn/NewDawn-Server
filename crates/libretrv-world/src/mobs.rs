@@ -1444,18 +1444,16 @@ impl TierStats {
             _ => (role.health_add, role.damage),
         };
         let whole = own.map_or(role.health, |own| if own.alone { 1.0 } else { role.health });
-        let buff = own.and_then(|own| own.buffs.get(&level).copied());
-        let buff = buff.unwrap_or(crate::data::LevelBuff::NONE);
         let mut values = [0.0; crate::stats::STAT_COUNT];
         values[crate::combat::INCOMING_DAMAGE] = 1.0;
-        values[crate::combat::OUTGOING_DAMAGE] = row.outgoing * damage * by_role * buff.damage;
+        values[crate::combat::OUTGOING_DAMAGE] = row.outgoing * damage * by_role;
         values[crate::combat::PHYSICAL_DAMAGE] = row.physical;
         values[crate::combat::SPELL_DAMAGE] = row.physical;
         values[crate::combat::STABILITY] = row.stability;
-        values[crate::combat::DARK] = row.dark * role.dark + buff.dark;
+        values[crate::combat::DARK] = row.dark * role.dark;
         Self {
             level,
-            max_health: row.health * (health + health_add) * whole * buff.health,
+            max_health: row.health * (health + health_add) * whole,
             stats: CombatStats::from_values(values),
         }
     }
