@@ -1042,7 +1042,6 @@ impl Instance {
     pub(crate) fn credit_five_star_clear(
         &mut self,
         present: &[SessionId],
-        name: Option<&str>,
         chest: ChestRole,
         cleared: Cleared,
     ) -> Vec<Outgoing> {
@@ -1057,20 +1056,13 @@ impl Instance {
                 session,
                 WorldEvent::QuestCompleted {
                     player,
-                    name: name.map(str::to_owned),
+                    name: None,
                     chest: Some(chest),
                 },
             ));
             events.extend(self.sim.clear_experience(session, zone, cleared, per_kill));
         }
         events
-    }
-
-    /// The name of the quest of the room at `at` of the five-star run woken at `origin`.
-    fn five_star_quest(&self, origin: [i32; 3], at: [i32; 3]) -> Option<&'static str> {
-        let run = self.runs.runs.get(&origin)?.five_star.as_ref()?;
-        let (_, kind) = run.rooms.iter().find(|(room, _)| *room == at)?;
-        run.site?.quest(*kind)
     }
 
     /// The small chest of a five-star side room cleared at `at`.
@@ -1136,13 +1128,7 @@ impl Instance {
         }
 
         // Credit QuestCompleted (Star Bar + Tome charge) and lair clear XP before the chest.
-        let name = self.five_star_quest(origin, totem.at);
-        events.extend(self.credit_five_star_clear(
-            present,
-            name,
-            ChestRole::QuestChest,
-            Cleared::Room,
-        ));
+        events.extend(self.credit_five_star_clear(present, ChestRole::QuestChest, Cleared::Room));
 
         events.extend(self.five_star_sub_chest(origin, totem.at));
 
@@ -1792,10 +1778,8 @@ impl Instance {
             let mut prime_dead = Vec::new();
             for mob in fallen_fs_mobs {
                 if !mob.boss {
-                    let name = self.five_star_quest(origin, mob.at);
                     five_star_events.extend(self.credit_five_star_clear(
                         &present,
-                        name,
                         ChestRole::QuestChest,
                         Cleared::Room,
                     ));
@@ -1812,7 +1796,6 @@ impl Instance {
                 // keyed Sunder-Ark Cache spawns.
                 five_star_events.extend(self.credit_five_star_clear(
                     &present,
-                    None,
                     ChestRole::Large,
                     Cleared::Large,
                 ));
