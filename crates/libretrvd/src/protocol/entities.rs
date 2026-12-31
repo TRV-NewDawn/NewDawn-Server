@@ -15,6 +15,8 @@ use libretrv_world::locks::Lock;
 use libretrv_world::mobs::sheet::{CAST_SLOW_KEY, HEAL_KEY, MATCH_LABEL, WALK_SLOW_KEY};
 use libretrv_world::tower::Portal;
 
+use super::abilities::{MODEL_COMPONENT, Model};
+
 /// Why a body here is never refused.
 const IN_SCHEMA: &str = "the body's fields are in the component schema, of their types";
 
@@ -509,10 +511,26 @@ pub struct BulletSpawn<'a> {
     pub mask: Option<i64>,
     /// A 0x22A's own, which its spawn holds in place of 0xAE; `None` for a 0xAE.
     pub returner: Option<libretrv_world::ability_entities::ReturnerSpawn>,
+    /// The model it shows, 0x4A, when its shooter's skin overrides its prefab's
+    /// ([`crate::world::content::PlayerBuilder::model_override`]); `None` leaves it at the
+    /// prefab's.
+    pub model: Option<Model<'a>>,
     /// Whether fields 6 and 7 are left out: a spawn its owner's client builds as anyone's rather
     /// than matching a prediction (`FUN_1404ebb50`), for a conveyance form's throw, which it
     /// did not predict (crate::world::host::forms).
     pub unclaimed: bool,
+}
+
+/// The 0x4A delta of `model`: f0 the blueprint and, when given, f1 its scale.
+fn model_delta(model: Model<'_>) -> Delta {
+    let mut blueprint = Delta::new(MODEL_COMPONENT).expect(IN_SCHEMA);
+    blueprint
+        .set(0, Val::Str(model.blueprint.to_owned()))
+        .expect(IN_SCHEMA);
+    if let Some(scale) = model.scale {
+        blueprint.set(1, Val::F32(scale)).expect(IN_SCHEMA);
+    }
+    blueprint
 }
 
 /// `WORLD_SPAWN_ENTITY {0: bullet, 1: overrides, 2: prefab, 3/4/5: cell, 6: owner, 7: draw}`: the
@@ -571,10 +589,12 @@ pub fn bullet_spawn_of(spawn: &BulletSpawn<'_>) -> RawMessage {
     let mut predicted = Delta::new(wires::PREDICTED).expect(IN_SCHEMA);
     predicted.set(0, Val::Bool(true)).expect(IN_SCHEMA);
     let mut run = UpdateBuilder::new();
-    run.push_delta(&transform)
-        .push_delta(&projectile)
-        .push_delta(&team)
-        .push_delta(&predicted);
+    run.push_delta(&transform).push_delta(&projectile);
+    if let Some(model) = spawn.model {
+        let model = model_delta(model);
+        run.push_delta(&model);
+    }
+    run.push_delta(&team).push_delta(&predicted);
     let mut fields = vec![
         RawField::new(0, RawValue::Varint(spawn.bullet)),
         RawField::bytes(1, run.bytes()),
@@ -602,6 +622,7 @@ pub fn predicted_spawn_of(
     draw: u64,
     path: &str,
     origin: [f32; 3],
+    model: Option<Model<'_>>,
 ) -> RawMessage {
     let mut transform = Delta::new(wires::TRANSFORM).expect(IN_SCHEMA);
     transform
@@ -615,9 +636,12 @@ pub fn predicted_spawn_of(
     let mut predicted = Delta::new(wires::PREDICTED).expect(IN_SCHEMA);
     predicted.set(0, Val::Bool(true)).expect(IN_SCHEMA);
     let mut run = UpdateBuilder::new();
-    run.push_delta(&transform)
-        .push_delta(&ids)
-        .push_delta(&predicted);
+    run.push_delta(&transform);
+    if let Some(model) = model {
+        let model = model_delta(model);
+        run.push_delta(&model);
+    }
+    run.push_delta(&ids).push_delta(&predicted);
     let mut fields = vec![
         RawField::new(0, RawValue::Varint(entity)),
         RawField::bytes(1, run.bytes()),

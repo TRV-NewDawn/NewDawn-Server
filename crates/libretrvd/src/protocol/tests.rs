@@ -3296,6 +3296,7 @@ fn a_mobs_bullet_keeps_its_bytes() {
         lifetime: life,
         mask: None,
         returner: None,
+        model: None,
         unclaimed: false,
     });
     let expected: String = MOB_BULLET.split_whitespace().collect::<Vec<_>>().join(" ");
@@ -3320,6 +3321,7 @@ fn player_bullet_names_owner() {
         lifetime: Duration::from_millis(170),
         mask: None,
         returner: None,
+        model: None,
         unclaimed: false,
     };
     let spawn = round_trip(&bullet_spawn_of(&shot));
@@ -3381,6 +3383,7 @@ fn returner_spawn_holds_0x22a() {
             turns_on: 0x40F,
             start: [66.5, 86.25, -3.5],
         }),
+        model: None,
         unclaimed: false,
     }));
     let run = spawn.field(1).unwrap().value.as_bytes().unwrap().to_vec();

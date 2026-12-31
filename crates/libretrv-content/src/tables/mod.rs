@@ -229,7 +229,7 @@ pub use keys::{
 pub use language::{LANGUAGES_DIR, LanguageFile, LanguageTable, parse_language_file};
 pub use leaderboards::{Board, BoardSource, LEADERBOARDS_PATH, LeaderboardTable};
 pub use look::{
-    ClassHead, ClassLook, EffectMappings, HEAD_POINTS, HEADS_PATH, ParticleMapping,
+    ClassHead, ClassLook, EffectMappings, HEAD_POINTS, HEADS_PATH, ModelOverride, ParticleMapping,
     SECONDARY_SKIN_DIR, SKIN_DIR, SecondarySkin, Skin, SkinBody, SkinPart, Skins, SoundMapping,
     class_effects, class_heads, class_look, load_skins, secondary_skin, skin,
 };

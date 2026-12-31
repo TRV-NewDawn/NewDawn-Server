@@ -132,6 +132,8 @@ pub struct Skin {
     /// The rigs of the root's field 2 after the first: each creature skeleton the skin dresses
     /// and its parts, in file order.
     pub creatures: Vec<SkinBody>,
+    /// The root's field 3: the models the skin puts in place of the ones its prefabs show.
+    pub model_overrides: Vec<ModelOverride>,
 }
 
 impl Skin {
@@ -145,6 +147,14 @@ impl Skin {
     #[must_use]
     pub fn creature_parts(&self, skeleton: &str) -> Option<&[SkinPart]> {
         self.creature(skeleton).map(|body| body.parts.as_slice())
+    }
+
+    /// The model the skin puts in place of the one the prefab `prefab`, by its key
+    /// (`abilities/dinotamer/meat_summon_projectile`), shows; `None` when it leaves it be. An
+    /// empty blueprint hides it ([ModelOverride::blueprint]).
+    #[must_use]
+    pub fn model_override(&self, prefab: &str) -> Option<&ModelOverride> {
+        (self.model_overrides.iter()).find(|found| found.prefab.eq_ignore_ascii_case(prefab))
     }
 }
 
@@ -160,6 +170,20 @@ pub struct SkinBody {
     pub head_scale: Option<f32>,
     /// Field 3.
     pub effects: EffectMappings,
+}
+
+/// One `Override`: the model a skin puts in place of the one a prefab shows, a projectile's or an
+/// effect's (a skin's root field 3, a secondary skin's field 1, both a `vector<Override>`).
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ModelOverride {
+    /// Field 0: the prefab whose model it replaces, by the key the world holds its entities by
+    /// (`abilities/dinotamer/meat_summon_projectile`: lowercase, no `prefabs/`, no file ending).
+    pub prefab: String,
+    /// Field 1: the blueprint shown instead; empty in the 25 skins that hide the model
+    /// (`abilities/adventurer/revamp/random_throw_effect_super_buff`).
+    pub blueprint: String,
+    /// Field 2: the scale, `Some` in every override of build 103-455 (0.013 to 0.3).
+    pub scale: Option<f32>,
 }
 
 /// The attach points of a body's head: a part at one is drawn at the body's head scale, not its
@@ -212,10 +236,41 @@ pub struct SoundMapping {
 pub struct SecondarySkin {
     /// Field 0: its effect mappings.
     pub effects: EffectMappings,
+    /// Field 1: the models it puts in place of the ones its prefabs show, as a skin's field 3.
+    pub model_overrides: Vec<ModelOverride>,
     /// Field 3: the name key.
     pub name_key: String,
     /// Field 5: the group of abilities it dresses; one secondary skin of a group at a time.
     pub group: String,
+}
+
+impl SecondarySkin {
+    /// The model the secondary skin puts in place of the one the prefab `prefab`, by its key,
+    /// shows; `None` when it leaves it be, as [Skin::model_override].
+    #[must_use]
+    pub fn model_override(&self, prefab: &str) -> Option<&ModelOverride> {
+        (self.model_overrides.iter()).find(|found| found.prefab.eq_ignore_ascii_case(prefab))
+    }
+}
+
+/// The model overrides of a root object's field `field`, a `vector<Override>`: each entry with a
+/// prefab key, in file order. A repeated key is kept (two of dinotamer_coffee's), the first wins.
+fn model_overrides(root: &Object<'_>, field: u64) -> Vec<ModelOverride> {
+    let items = root.items(field).unwrap_or_default().iter();
+    items
+        .filter_map(first_section)
+        .filter_map(|item| {
+            let prefab = item.str(0).filter(|s| !s.is_empty())?;
+            Some(ModelOverride {
+                prefab: prefab.to_owned(),
+                blueprint: item.str(1).unwrap_or_default().to_owned(),
+                scale: match item.get(2) {
+                    Some(Value::Fixed32(bits)) => Some(f32::from_bits(*bits)),
+                    _ => None,
+                },
+            })
+        })
+        .collect()
 }
 
 /// The effect mappings of a `SpecialEffectMappings` object.
@@ -286,6 +341,7 @@ pub fn secondary_skin(data: &[u8]) -> Option<SecondarySkin> {
     };
     Some(SecondarySkin {
         effects: effect_mappings(mappings),
+        model_overrides: model_overrides(root, 1),
         name_key: root.str(3).unwrap_or_default().to_owned(),
         group: root.str(5).unwrap_or_default().to_owned(),
     })
@@ -372,6 +428,7 @@ pub fn skin(data: &[u8]) -> Option<Skin> {
         name_key: root.str(5).unwrap_or_default().to_owned(),
         effects,
         creatures,
+        model_overrides: model_overrides(root, 3),
     })
 }
 
@@ -664,6 +721,63 @@ mod tests {
         assert_eq!(skin.effects.sounds[0].rtpcs, [("zq_pitch".to_owned(), 0.5)]);
     }
 
+    #[test]
+    fn a_skin_overrides_models() {
+        let over = |prefab: &'static str, blueprint: &'static str, scale: f32| {
+            Value::Object(object(vec![
+                field(0, Value::Bytes(prefab.as_bytes())),
+                field(1, Value::Bytes(blueprint.as_bytes())),
+                field(2, Value::Fixed32(scale.to_bits())),
+            ]))
+        };
+        let body = Value::Object(object(vec![field(
+            0,
+            Value::Bytes(b"zq_medium.skeleton.gr2"),
+        )]));
+        let file = encode_sections(&[object(vec![
+            field(
+                2,
+                Value::Vector {
+                    items: vec![body],
+                    element: Element::Composite(2),
+                    header_extra: 0,
+                },
+            ),
+            field(
+                3,
+                Value::Vector {
+                    items: vec![
+                        over(
+                            "abilities/zq/throw_projectile",
+                            "2022/skins/zq/C_P_zq_ball",
+                            0.05,
+                        ),
+                        over("abilities/zq/super_buff", "", 0.09),
+                    ],
+                    element: Element::Composite(2),
+                    header_extra: 0,
+                },
+            ),
+        ])]);
+        let skin = skin(&file).expect("a skin");
+        assert_eq!(skin.model_overrides.len(), 2);
+        let thrown = skin.model_override("abilities/zq/throw_projectile");
+        let thrown = thrown.expect("the thrown projectile's");
+        assert_eq!(
+            (thrown.blueprint.as_str(), thrown.scale),
+            ("2022/skins/zq/C_P_zq_ball", Some(0.05))
+        );
+        // The key is matched without case, as the world holds it lowercase.
+        assert!(
+            skin.model_override("Abilities/ZQ/Throw_Projectile")
+                .is_some()
+        );
+        // An empty blueprint is kept: the skin hides that model.
+        let hidden = skin.model_override("abilities/zq/super_buff");
+        assert_eq!(hidden.map(|over| over.blueprint.as_str()), Some(""));
+        assert_eq!(skin.model_override("abilities/zq/absent"), None);
+    }
+
     /// A `SpecialEffectMappings` object of one particle mapping named `name` and one sound.
     fn mappings(name: &'static str) -> Value<'static> {
         let list = |items: Vec<Value<'static>>| Value::Vector {
@@ -701,10 +815,27 @@ mod tests {
     fn secondary_skin_carries_mappings() {
         let file = encode_sections(&[object(vec![
             field(0, mappings("$VFX_ZQ_BOMB")),
+            field(
+                1,
+                Value::Vector {
+                    items: vec![Value::Object(object(vec![
+                        field(0, Value::Bytes(b"abilities/zq/bomb_projectile")),
+                        field(1, Value::Bytes(b"C_P_zq_bomb")),
+                        field(2, Value::Fixed32(0.05f32.to_bits())),
+                    ]))],
+                    element: Element::Composite(2),
+                    header_extra: 0,
+                },
+            ),
             field(3, Value::Bytes(b"@Zq Bomb")),
             field(5, Value::Bytes(b"basic_bomb")),
         ])]);
         let found = secondary_skin(&file).expect("a secondary skin");
+        let bomb = found.model_override("abilities/zq/bomb_projectile");
+        assert_eq!(
+            bomb.map(|over| over.blueprint.as_str()),
+            Some("C_P_zq_bomb")
+        );
         assert_eq!(
             (found.group.as_str(), found.name_key.as_str()),
             ("basic_bomb", "@Zq Bomb")

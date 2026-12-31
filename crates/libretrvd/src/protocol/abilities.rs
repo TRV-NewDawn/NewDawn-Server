@@ -780,15 +780,15 @@ pub fn on_damage_modified(holder: u64, modifier: u64) -> RawMessage {
     effect_rpc(holder, modifier, rpc, &[])
 }
 
-/// A model an ability entity shows: a blueprint and its parts' float. Every icicle has one,
+/// A model an ability entity or a bullet shows: a blueprint and its scale. Every icicle has one,
 /// the blueprint from the caster's look.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Model<'a> {
     /// The blueprint path: 0x4A f0 and 0x178 f4.
     pub blueprint: &'a str,
-    /// 0x178 f5, a float of default 1/12, probably a scale of the attached parts. The
+    /// 0x4A f1 and 0x178 f5, a float of default 1/12 (`None` leaves it at the default). The
     /// entity's own scale is 0x2E f4, [`AbilityEntitySpawn::scale`].
-    pub scale: f32,
+    pub scale: Option<f32>,
 }
 
 /// The stats an ability entity takes from its caster (0x11A's inheritance).
@@ -914,6 +914,9 @@ pub fn ability_entity_spawn(spawn: &AbilityEntitySpawn<'_>) -> Result<Vec<RawMes
     if let Some(model) = spawn.model {
         let mut blueprint = Delta::new(MODEL_COMPONENT)?;
         blueprint.set(0, Val::Str(model.blueprint.to_owned()))?;
+        if let Some(scale) = model.scale {
+            blueprint.set(1, Val::F32(scale))?;
+        }
         run.push_delta(&blueprint);
     }
     let mut team = Delta::new(wires::TEAM)?;
@@ -936,9 +939,10 @@ pub fn ability_entity_spawn(spawn: &AbilityEntitySpawn<'_>) -> Result<Vec<RawMes
     }
     if let Some(model) = spawn.model {
         let mut parts = Delta::new(PARTS_COMPONENT)?;
-        parts
-            .set(4, Val::Str(model.blueprint.to_owned()))?
-            .set(5, Val::F32(model.scale))?;
+        parts.set(4, Val::Str(model.blueprint.to_owned()))?;
+        if let Some(scale) = model.scale {
+            parts.set(5, Val::F32(scale))?;
+        }
         run.push_delta(&parts);
     }
     if let Some(FishingSpawn::Bobber { seeds, range }) = spawn.fishing {

@@ -539,7 +539,7 @@ fn icicle_spawns_in_form_a() {
         velocity: Some([0.75, 3.25, -2.0]),
         model: Some(Model {
             blueprint: "zq_made_up_weapon.blueprint",
-            scale: 0.25,
+            scale: Some(0.25),
         }),
         caster: OWN,
         team: None,

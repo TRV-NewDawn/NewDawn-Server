@@ -2637,7 +2637,13 @@ impl WorldHost {
                 flies: false,
                 ..
             } => one(protocol::predicted_spawn_of(
-                bullet.0, owner.0, *team, *draw, prefab, *origin,
+                bullet.0,
+                owner.0,
+                *team,
+                *draw,
+                prefab,
+                *origin,
+                self.model_override(*owner, prefab),
             )),
             WorldEvent::BulletFired {
                 bullet,
@@ -2671,6 +2677,7 @@ impl WorldHost {
                 lifetime: *life,
                 mask: *mask,
                 returner: returner.as_deref().copied(),
+                model: self.model_override(*owner, prefab),
                 unclaimed: *unpredicted && own(*owner),
             })),
             WorldEvent::BulletTurned {
@@ -2873,7 +2880,7 @@ impl WorldHost {
             rotation: view.rotation(),
             world_time: view.flies.then(|| self.world_time_at(to, view.start)),
             velocity: view.velocity,
-            model: None,
+            model: self.model_override(view.caster, &view.prefab),
             caster: view.caster.0,
             team: (view.team != held.unwrap_or(0)).then_some(view.team),
             health: view.health,
@@ -2923,6 +2930,19 @@ impl WorldHost {
         let class = self.classes.wire(owner.class)?;
         let profile = self.shown_profile(&owner, class);
         self.entry.players().summoned_weapon(&profile)
+    }
+
+    /// The model `owner`'s skin puts in place of the one the prefab `prefab` shows, when one does
+    /// ([`crate::world::content::PlayerBuilder::model_override`]).
+    fn model_override(&self, owner: EntityId, prefab: &str) -> Option<protocol::Model<'_>> {
+        let owner = self.view_of(owner)?;
+        let class = self.classes.wire(owner.class)?;
+        let profile = self.shown_profile(&owner, class);
+        let found = self.entry.players().model_override(&profile, prefab)?;
+        Some(protocol::Model {
+            blueprint: &found.blueprint,
+            scale: found.scale,
+        })
     }
 
     /// Builds the birth of the minion `view` as `to` receives it

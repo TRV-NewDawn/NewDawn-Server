@@ -180,7 +180,9 @@ impl Costumes {
     }
 
     /// The effect mappings of the class of wire number `class` wearing `skin` with `profile`'s
-    /// secondary skins: the class's own, the skin's, then each secondary skin's.
+    /// secondary skins: the class's own, the skin's, the form's body's while a polymorph of this
+    /// profile holds ([`Skin::creature`] of its costume key, the mappings 0x178 carries too), then
+    /// each secondary skin's.
     #[must_use]
     pub fn mappings<'a>(
         &'a self,
@@ -189,6 +191,12 @@ impl Costumes {
         skin: Option<&'a Skin>,
     ) -> Vec<&'a EffectMappings> {
         let own = self.classes.get(&class);
+        // A form with parts of its own (a copied look's, `Polymorph::copying`) takes neither the
+        // skin's body nor its mappings.
+        let form = profile.form.as_ref().filter(|form| form.parts.is_empty());
+        let body = form
+            .and_then(|form| skin.and_then(|skin| skin.creature(&form.costume)))
+            .map(|body| &body.effects);
         let secondary = profile
             .secondary
             .get(&class)
@@ -198,6 +206,7 @@ impl Costumes {
             .map(|found| &found.effects);
         own.into_iter()
             .chain(skin.map(|skin| &skin.effects))
+            .chain(body)
             .chain(secondary)
             .collect()
     }
@@ -460,6 +469,7 @@ mod tests {
                 sounds: Vec::new(),
             },
             creatures: Vec::new(),
+            model_overrides: Vec::new(),
         }
     }
 
@@ -481,6 +491,7 @@ mod tests {
                 }],
                 sounds: Vec::new(),
             },
+            model_overrides: Vec::new(),
             name_key: format!("${name}"),
             group: "basic_bomb".into(),
         };

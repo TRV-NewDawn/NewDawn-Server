@@ -8,8 +8,8 @@ use std::sync::Arc;
 use libretrv_content::Install;
 use libretrv_content::binfab;
 use libretrv_content::tables::{
-    self, ClassLook, EffectMappings, ParticleMapping, Polymorph, Skin, SkinBody, SkinPart,
-    slot_type,
+    self, ClassLook, EffectMappings, ModelOverride, ParticleMapping, Polymorph, Skin, SkinBody,
+    SkinPart, slot_type,
 };
 use libretrv_entity::{Body, BuildError, Delta, EntityBuilder, Obj, ReadError, Val, wires};
 use libretrv_store::Wallet;
@@ -3102,8 +3102,8 @@ impl PlayerBuilder {
         costume::effects_body(&mappings)
     }
 
-    /// `profile`'s player's own effect mappings: its class's, its worn skin's, its secondary
-    /// skins' (`super::costume`).
+    /// `profile`'s player's own effect mappings: its class's, its worn skin's, its polymorph's
+    /// body's, its secondary skins' (`super::costume`).
     fn own_effects(&self, profile: &PlayerProfile) -> Vec<&EffectMappings> {
         let class = profile.active_class;
         let skin = self.worn_skin(profile, class).map(|(_, skin)| skin);
@@ -3112,7 +3112,10 @@ impl PlayerBuilder {
 
     /// The look of `profile`'s player (`super::look`), on its class's skeleton. It holds the parts
     /// of its gear and of the skin it wears (its costume, else the skin of its level). Also the
-    /// head's hat and face and the face a helmet hides. `None` for a class the builder lacks.
+    /// head's hat and face and the face a helmet hides. In a polymorph the rig is the form's: its
+    /// skeleton and the parts of the skin's body for the form's costume key (or the form's own
+    /// parts, a copied look's) and, while the form leaves the head showing (`!form.hides`), the
+    /// gear's hat and face at the body's head scale. `None` for a class the builder lacks.
     #[must_use]
     pub fn look(&self, profile: &PlayerProfile) -> Option<Look> {
         let body = self.classes.get(&profile.active_class)?;
@@ -3133,9 +3136,35 @@ impl PlayerBuilder {
                 .into_iter()
                 .flat_map(|body| dressed(&body.parts, body.head_scale))
                 .chain(form.parts.iter().map(skin_part));
+            let mut rig: BTreeMap<u64, Part> = (0..).zip(parts).collect();
+            // A form that leaves the head showing (the Dino Tamer's mount, not the Dracolyte's
+            // dragon) keeps the gear's hat and face, which 0xDC still names, at the head scale of
+            // its body (0x178 f2, `Self::attachments`), after its own parts.
+            if form.parts.is_empty() && !form.hides {
+                let scale = worn.and_then(|body| body.head_scale).unwrap_or(1.0);
+                let points = self.looks.points(profile.active_class).len() as u64;
+                let head: Vec<Part> = look
+                    .parts
+                    .range(..points)
+                    .filter(|(_, part)| {
+                        ["AP_hat", "AP_face"]
+                            .iter()
+                            .any(|point| point.eq_ignore_ascii_case(&part.point))
+                    })
+                    .map(|(_, part)| Part {
+                        scale,
+                        ..part.clone()
+                    })
+                    .collect();
+                let mut key = rig.keys().next_back().map_or(0, |key| key + 1);
+                for part in head {
+                    rig.insert(key, part);
+                    key += 1;
+                }
+            }
             look = Look {
                 skeleton: form.skeleton.clone(),
-                parts: (0..).zip(parts).collect(),
+                parts: rig,
                 head: look::Head {
                     hidden: form.hides,
                     ..look.head
@@ -3187,6 +3216,27 @@ impl PlayerBuilder {
                 ..part
             })
             .collect()
+    }
+
+    /// The model `profile`'s player puts in place of the one the prefab `prefab` shows, when a
+    /// skin it wears overrides it: a secondary skin's, the last one winning, else its worn
+    /// skin's (`tables::Skin::model_override`, `tables::SecondarySkin::model_override`).
+    #[must_use]
+    pub fn model_override(&self, profile: &PlayerProfile, prefab: &str) -> Option<&ModelOverride> {
+        let class = profile.active_class;
+        let secondary = profile
+            .secondary
+            .get(&class)
+            .into_iter()
+            .flatten()
+            .rev()
+            .filter_map(|name| self.costumes.secondary(name))
+            .find_map(|found| found.model_override(prefab));
+        if secondary.is_some() {
+            return secondary;
+        }
+        self.worn_skin(profile, class)
+            .and_then(|(_, skin)| skin.model_override(prefab))
     }
 
     /// The part an armed summon of `profile`'s player carries (a 0x16E's f8). It is the
@@ -5055,6 +5105,7 @@ mod tests {
                 }],
                 sounds: Vec::new(),
             },
+            model_overrides: Vec::new(),
             name_key: "$zq_bomb".into(),
             group: "basic_bomb".into(),
         };
@@ -5139,6 +5190,139 @@ mod tests {
         bomb.secondary.insert(0, vec!["zq_bomb".into()]);
         let changes = players.changes(&plain, &ids, &bomb, &ids).unwrap();
         assert_eq!(wires(&changes.own), [0x1ac, 0x1ca]);
+    }
+
+    /// A polymorph's body mappings (`skin.creature(&form.costume)`, the Dino Tamer's dino) go to
+    /// 0x1CA after the skin's and before the secondary skins', and a form that leaves the head
+    /// showing (`!form.hides`, no parts of its own) keeps the gear's hat and face at its body's
+    /// head scale. Its start and end tell 0x1CA whole, to the owner and to the others.
+    #[test]
+    fn form_body_mappings_and_head_gear() {
+        use super::super::costume::Costumes;
+        use libretrv_content::tables::{SecondarySkin, SkinBody};
+        let mapping = |name: &str, effect: &str| EffectMappings {
+            particles: vec![ParticleMapping {
+                name: name.into(),
+                effect: effect.into(),
+                colors: None,
+            }],
+            sounds: Vec::new(),
+        };
+        let part = SkinPart {
+            model: "C_P_zq_dino".into(),
+            attach_point: "AP_torso".into(),
+            ..knight().skins["zq_lvl1"].parts[0].clone()
+        };
+        let mut pirate = knight().skins["zq_lvl1"].clone();
+        pirate.class = Some(0);
+        pirate.head_scale = Some(0.6);
+        pirate.effects = mapping("$VFX_ZQ_SKIN", "zq_skin.pkfx");
+        pirate.creatures = vec![SkinBody {
+            skeleton: "zq_dino.skeleton.gr2".into(),
+            parts: vec![part.clone()],
+            head_scale: Some(0.25),
+            effects: mapping("$VFX_ZQ_DINO", "zq_dino.pkfx"),
+        }];
+        let bomb = SecondarySkin {
+            effects: mapping("$VFX_ZQ_BOMB", "zq_bomb.pkfx"),
+            model_overrides: Vec::new(),
+            name_key: "$zq_bomb".into(),
+            group: "basic_bomb".into(),
+        };
+        let players = dressed().with_costumes(Costumes::from_parts(
+            [("zq_pirate".to_owned(), pirate)].into(),
+            [("zq_bomb".to_owned(), bomb)].into(),
+            BTreeMap::new(),
+        ));
+        let mut profile = wearing(
+            &players,
+            &[
+                (slot_type::HAT, "equipment/zq_hat", 42),
+                (slot_type::FACE, "equipment/zq_face", 43),
+            ],
+        );
+        profile.costumes.insert(0, "zq_pirate".into());
+        profile.secondary.insert(0, vec!["zq_bomb".into()]);
+        let form = |costume: &str, hides: bool| Polymorph {
+            animations: "zq_dino.gsf".into(),
+            skeleton: "zq_dino.skeleton.gr2".into(),
+            costume: costume.into(),
+            hides,
+            ..Polymorph::default()
+        };
+        let particles = |profile: &PlayerProfile| -> Vec<String> {
+            players
+                .own_effects(profile)
+                .into_iter()
+                .flat_map(|mappings| &mappings.particles)
+                .map(|particle| particle.name.clone())
+                .collect()
+        };
+        assert_eq!(particles(&profile), ["$VFX_ZQ_SKIN", "$VFX_ZQ_BOMB"]);
+        let mounted = profile
+            .clone()
+            .with_form(Some(form("zq_dino.skeleton.gr2", false)));
+        assert_eq!(
+            particles(&mounted),
+            ["$VFX_ZQ_SKIN", "$VFX_ZQ_DINO", "$VFX_ZQ_BOMB"]
+        );
+        // A form with parts of its own (a copied look's) takes no body, and one the skin dresses
+        // no body for takes none either.
+        let copied = Polymorph {
+            parts: vec![part],
+            ..form("zq_dino.skeleton.gr2", false)
+        };
+        assert_eq!(
+            particles(&profile.clone().with_form(Some(copied))),
+            ["$VFX_ZQ_SKIN", "$VFX_ZQ_BOMB"]
+        );
+        let unknown = profile
+            .clone()
+            .with_form(Some(form("zq_other.skeleton.gr2", false)));
+        assert_eq!(particles(&unknown), ["$VFX_ZQ_SKIN", "$VFX_ZQ_BOMB"]);
+        // The gear's hat and face at the head's scale, the skin's without a form.
+        let gear_at = |profile: &PlayerProfile, point: &str| -> Option<(String, f32)> {
+            let look = players.look(profile)?;
+            let part = look.parts.values().find(|part| part.point == point)?;
+            Some((part.blueprint.clone(), part.scale))
+        };
+        let head =
+            |profile: &PlayerProfile| (gear_at(profile, "AP_hat"), gear_at(profile, "AP_face"));
+        let worn = |scale: f32| {
+            (
+                Some(("zq_hat.blueprint".to_owned(), scale)),
+                Some(("zq_face.blueprint".to_owned(), scale)),
+            )
+        };
+        assert_eq!(head(&profile), worn(0.6));
+        let look = players.look(&mounted).unwrap();
+        assert_eq!(look.skeleton, "zq_dino.skeleton.gr2");
+        assert!(!look.head.hidden);
+        assert_eq!(head(&mounted), worn(0.25));
+        assert!(
+            look.parts
+                .values()
+                .any(|part| part.blueprint == "C_P_zq_dino"),
+            "the form's body"
+        );
+        // A form that hides the head (the Dracolyte's dragon) keeps neither part.
+        let hidden = profile
+            .clone()
+            .with_form(Some(form("zq_dino.skeleton.gr2", true)));
+        assert_eq!(head(&hidden), (None, None));
+        assert!(players.look(&hidden).unwrap().head.hidden);
+        // Both edges of the form tell 0x1CA whole, the owner's and the others'.
+        let ids = OwnIds {
+            entity: 5,
+            embedded: (300..300 + players.max_embedded() as u64).collect(),
+        };
+        let (plain, mounted) = (owning_all(profile), owning_all(mounted));
+        let entered = players.changes(&plain, &ids, &mounted, &ids).unwrap();
+        assert!(wires(&entered.own).contains(&0x1ca));
+        assert!(wires(&entered.others).contains(&0x1ca));
+        let left = players.changes(&mounted, &ids, &plain, &ids).unwrap();
+        assert!(wires(&left.own).contains(&0x1ca));
+        assert!(wires(&left.others).contains(&0x1ca));
     }
 
     #[test]
