@@ -1815,8 +1815,8 @@ fn who_reported_enough_gets_a_role_and_stands_on_the_board() {
         "state": "s",
         "reporters": {
             "role": "65", "forum": "80", "tags": ["8", "9"], "posts": 2,
-            "board": {"channel": "82", "title": "Zq", "text": "Fixed.", "places": 4,
-                      "exploits": {"70": 4, "72": 3, "75": 9}},
+            "board": {"channel": "82", "title": "Zq", "text": "Fixed.", "places": 4},
+            "exploits": {"70": 4, "72": 3, "75": 9},
         },
     });
     let config = Config::parse(&config.to_string())
@@ -1830,9 +1830,11 @@ fn who_reported_enough_gets_a_role_and_stands_on_the_board() {
     (0..3).for_each(|_| reporters.turn());
     let mut given: Vec<_> = discord.got("PUT /").into_iter().map(|a| a.line).collect();
     given.dedup();
-    assert_eq!(given, ["PUT /guilds/20/members/70/roles/65"]);
+    let role = |user: u64| format!("PUT /guilds/20/members/{user}/roles/65");
+    assert_eq!(given[..2], [role(70), role(72)]);
+    assert!(given.iter().all(|line| [role(70), role(72)].contains(line)));
     let board = discord.got("POST /channels/82/messages")[0].json();
-    // 72 has too few posts for the role whatever its exploits, and 75 is not in the server.
+    // 72 has enough only with its exploits, and 75 is not in the server.
     let text = "Fixed.\n\n\u{1f947} <@70> **2** | **4** \u{2b50}\n\u{1f948} <@72> **1** | **3** \u{2b50}\n\
                 \u{1f949} <@73> **2**\n\u{1f949} <@99> **2**";
     assert_eq!(board["embeds"][0]["description"], text);

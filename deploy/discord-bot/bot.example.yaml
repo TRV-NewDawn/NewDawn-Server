@@ -99,6 +99,8 @@ alerts:
 #   tags: ["100000000000000018"]
 #   posts: 5
 #   every_seconds: 300
+#   # Exploits that a user reported, counted by hand. The board shows them after the posts with a star.
+#   exploits: { "100000000000000020": 3 }
 #   # Shows who wrote the most, in a channel in which only the bot writes.
 #   board:
 #     channel: "100000000000000019"
@@ -106,8 +108,6 @@ alerts:
 #     text: Who reported the most bugs that were fixed.
 #     color: 0xFFC526
 #     places: 10
-#     # Exploits that a user reported, counted by hand and shown after the posts with a star.
-#     exploits: { "100000000000000020": 3 }
 
 # What keeps spammers and raids out of the Discord server. Each part is on when it is there.
 # guard:

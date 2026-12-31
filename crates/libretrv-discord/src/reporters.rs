@@ -45,12 +45,15 @@ impl Reporters {
                 posts.insert(id.to_owned(), post["owner_id"].clone());
             }
         }
-        let mut written = BTreeMap::<Snowflake, u32>::new();
+        let mut counts = BTreeMap::<Snowflake, (u32, u32)>::new();
         for user in posts
             .values()
             .filter_map(|user| user.as_str()?.parse().ok())
         {
-            *written.entry(user).or_insert(0) += 1;
+            counts.entry(user).or_default().0 += 1;
+        }
+        for (&user, &exploits) in &self.config.exploits {
+            counts.entry(user).or_default().1 = exploits;
         }
         let mut roles = BTreeMap::<Snowflake, _>::new();
         for member in self.discord.members()? {
@@ -62,9 +65,10 @@ impl Reporters {
             }
         }
         // Who left the server neither gets the role nor stands on the board.
-        written.retain(|user, _| roles.contains_key(user));
+        counts.retain(|user, _| roles.contains_key(user));
         let role = self.config.role;
-        for (&user, &count) in &written {
+        for (&user, count) in &counts {
+            let count = total(count);
             let has = roles[&user].contains(&role);
             if count >= self.config.posts && !has && !self.discord.protects(user) {
                 self.discord.set_role(user, role, true)?;
@@ -72,18 +76,7 @@ impl Reporters {
             }
         }
         match &self.config.board {
-            Some(board) => {
-                let mut counts: BTreeMap<_, _> = written
-                    .iter()
-                    .map(|(&user, &count)| (user, (count, 0)))
-                    .collect();
-                for (&user, &exploits) in &board.exploits {
-                    if roles.contains_key(&user) {
-                        counts.entry(user).or_insert((0, 0)).1 = exploits;
-                    }
-                }
-                self.show(board, &counts)
-            }
+            Some(board) => self.show(board, &counts),
             None => Ok(()),
         }
     }
@@ -121,9 +114,12 @@ impl Reporters {
     }
 }
 
+fn total(&(posts, exploits): &(u32, u32)) -> u32 {
+    posts.saturating_add(exploits)
+}
+
 /// The board's text, from each user's posts and exploits; those with as many of both together share a place.
 fn places(board: &BoardConfig, counts: &BTreeMap<Snowflake, (u32, u32)>) -> String {
-    let total = |&(posts, exploits): &(u32, u32)| posts.saturating_add(exploits);
     let mut order: Vec<_> = counts.iter().collect();
     order.sort_by_key(|&(user, count)| (Reverse(total(count)), *user));
     let mut lines = vec![board.text.clone(), String::new()];
