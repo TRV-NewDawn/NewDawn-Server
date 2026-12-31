@@ -653,9 +653,6 @@ impl Instance {
     ) -> Vec<Outgoing> {
         let mut events = Vec::new();
         if !self.runs.five_stars.contains_key(&origin) {
-            if self.runs.cleared.contains(&origin) {
-                return events;
-            }
             let Some(dungeon) = self
                 .runs
                 .runs
