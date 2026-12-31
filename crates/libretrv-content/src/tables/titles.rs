@@ -69,6 +69,12 @@ pub struct Title {
 }
 
 impl Title {
+    /// Its name when that is the text itself, no language key.
+    #[must_use]
+    pub fn plain_name(&self) -> Option<&str> {
+        (!self.name.is_empty() && !self.name.starts_with('$')).then_some(self.name.as_str())
+    }
+
     /// The title as an element of a player's 0x80A list, with the player's favourite and new
     /// flags in fields 5 and 6.
     #[must_use]

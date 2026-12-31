@@ -314,7 +314,7 @@ impl WorldHost {
         titles.sort_by_key(|held| held.worn == 0);
         let titles = titles.into_iter().map(|held| {
             let known = self.titles.get(&held.title);
-            let name = known.and_then(|title| content.text(&title.name));
+            let name = known.and_then(|title| content.text(&title.name).or(title.plain_name()));
             json!({"title": held.title, "name": name, "worn": held.worn != 0})
         });
         Ok((badges.collect(), titles.collect()))
@@ -540,7 +540,7 @@ impl WorldHost {
         let content = self.registry.content();
         let titles = store.titles().list(account)?.into_iter().map(|held| {
             let known = self.titles.get(&held.title);
-            let name = known.and_then(|title| content.text(&title.name));
+            let name = known.and_then(|title| content.text(&title.name).or(title.plain_name()));
             json!({"title": held.title, "name": name, "worn": held.worn != 0})
         });
         Ok(json!({

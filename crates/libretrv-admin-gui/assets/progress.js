@@ -173,7 +173,7 @@ function titles(player) {
     actions(
       {
         title: 'Give a title', text: 'One title to wear.', method: 'titles.grant', submit: 'Give', fixed,
-        fields: [{ name: 'title', names: 'title', placeholder: 'metric_enemykills_1', help: 'Its name in the game files, such as metric_enemykills_1.' }],
+        fields: [{ name: 'title', names: 'title', placeholder: 'metric_enemykills_1', help: 'Its name, such as Developer, or its name in the game files, such as metric_enemykills_1.' }],
         done: (r, p) => `Gave ${spaced(p.title)}. ${arrives(r.online)}`, then,
       },
       {

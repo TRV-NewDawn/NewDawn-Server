@@ -2490,11 +2490,19 @@ impl Backend {
             }
             Request::TitlesGrant(params) => {
                 let id = self.account_id(params.account).await?;
+                let own_titles = self
+                    .shared
+                    .feature_on(libretrv_admin::Feature::ServerTitles);
                 account_report!(self, id, |store, host, account| {
                     let colour = params
                         .colour
                         .map(|colour| (colour, params.days.unwrap_or(7)));
                     let asked = (params.title.as_deref(), colour, params.remove);
+                    let ours = asked.0.is_some_and(crate::world::content::server_title);
+                    if ours && !params.remove && !own_titles {
+                        let off = "this server's own titles are off (Settings, Features)";
+                        return Err(JobError::Refused(off.to_owned()));
+                    }
                     host.admin_titles(store, actor, id, asked)
                         .map_err(|refusal| JobError::Refused(refusal.to_string()))?;
                     Ok(host.titles_report(store, id, account)?)

@@ -18,7 +18,7 @@ use super::progress::audit_progress;
 use super::tally::SLOTS;
 use super::{Delivery, Member, WorldHost};
 use crate::protocol;
-use crate::world::content::PlayerProfile;
+use crate::world::content::{PlayerProfile, server_title};
 
 /// How many times one test of a player's earned titles goes over them at most: a title given may
 /// meet another's `hastitle` (the class titles' four meta titles), which the next pass gives.
@@ -617,7 +617,7 @@ impl WorldHost {
     }
 
     /// An admin's change of `account`'s titles (`titles.grant`). `title` is given or, with
-    /// `remove`, taken (`all` for every title of the service). The name colour `colour` is given
+    /// `remove`, taken (`all` for every title of the service, but for the server's own when given). The name colour `colour` is given
     /// for `days` or taken. The change is stored, audited and shown at once to its player in a
     /// world.
     pub(crate) fn admin_titles(
@@ -628,7 +628,9 @@ impl WorldHost {
         (title, colour, remove): (Option<&str>, Option<(i64, u32)>, bool),
     ) -> Result<(), TitleRefusal> {
         let titles: Vec<String> = match title {
-            Some("all") => self.titles.iter().map(|title| title.id.clone()).collect(),
+            Some("all") => (self.titles.iter().map(|title| title.id.clone()))
+                .filter(|title| remove || !server_title(title))
+                .collect(),
             Some(title) if self.titles.get(title).is_some() => vec![title.to_owned()],
             Some(_) => return Err(TitleRefusal::Unknown),
             None => Vec::new(),

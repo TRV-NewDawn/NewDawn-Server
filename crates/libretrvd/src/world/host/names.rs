@@ -81,7 +81,11 @@ impl WorldHost {
                     .collect()
             }
             NameSearchKind::Title => (self.titles.iter())
-                .map(|title| (title.id.clone(), text(&title.name)))
+                .map(|title| {
+                    let name = text(&title.name);
+                    let name = name.or_else(|| title.plain_name().map(str::to_owned));
+                    (title.id.clone(), name)
+                })
                 .collect(),
             NameSearchKind::Gift => (content.claims.keys())
                 .filter_map(|key| Some((key.to_owned(), self.claim_text(content.claims.get(key)?))))

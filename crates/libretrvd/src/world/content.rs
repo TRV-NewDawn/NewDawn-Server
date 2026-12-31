@@ -28,6 +28,7 @@ use std::fmt;
 use libretrv_codec::generated::exe_103_457 as wire;
 use libretrv_store::{WorldKind, mask_glyph_id};
 
+pub(crate) use self::archive_hub::titles::server_title;
 pub use self::archive_hub::{HubData, HubKit, entry_content as archive_hub_entry};
 pub use self::atlas::{
     ATLAS_SERVICE, HUB_ITEM, HUB_ITEM_ID, HUB_NODE, LOBBY_ITEM_ID, LOBBY_LEVEL, SKY_ITEM_ID,

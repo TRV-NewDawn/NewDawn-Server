@@ -13,6 +13,9 @@ use serde::Deserialize;
 
 const TITLES_YAML: &str = include_str!("../../../../../../data/titles.yaml");
 
+/// The server's own titles, rows as data/titles.yaml's.
+const SERVER_TITLES_YAML: &str = include_str!("../../../../../../data/server_titles.yaml");
+
 /// The language file that holds the titles' texts, the same keys in every language.
 const TEXTS: &str = "languages/en/prefabs_titles.binfab";
 
@@ -142,6 +145,38 @@ fn data() -> &'static TitlesFile {
     &DATA
 }
 
+/// data/server_titles.yaml.
+fn server_data() -> &'static TitlesFile {
+    static DATA: LazyLock<TitlesFile> = LazyLock::new(|| {
+        serde_norway::from_str(SERVER_TITLES_YAML).expect("data/server_titles.yaml")
+    });
+    &DATA
+}
+
+/// Whether `id` is one of the server's own titles, which an admin alone gives, by its id.
+pub(crate) fn server_title(id: &str) -> bool {
+    listed(server_data(), &HashSet::new())
+        .iter()
+        .any(|title| title.id == id)
+}
+
+/// The 0x80C `body` with the server's own titles after its own.
+pub(super) fn with_server_titles(body: &[u8]) -> Vec<u8> {
+    let listed = listed(server_data(), &HashSet::new());
+    let mut document = binfab::parse_sections(body);
+    let list = (document.sections.first_mut())
+        .and_then(|root| root.fields.iter_mut().find(|field| field.number == 0))
+        .and_then(|field| match &mut field.value {
+            Value::Object(list) => list.fields.iter_mut().find(|field| field.number == 0),
+            _ => None,
+        });
+    let Some(Value::Vector { items, .. }) = list.map(|field| &mut field.value) else {
+        return body.to_vec();
+    };
+    items.extend(listed.iter().map(Listed::element));
+    binfab::encode_sections(&document.sections)
+}
+
 /// A title as the service lists it: its row, and its texts' keys.
 struct Listed<'a> {
     row: &'a Row,
@@ -155,7 +190,9 @@ struct Listed<'a> {
 /// The ids of the titles.
 #[cfg(test)]
 pub(super) fn ids() -> impl Iterator<Item = &'static str> {
-    listed(&HashSet::new()).into_iter().map(|title| title.id)
+    listed(data(), &HashSet::new())
+        .into_iter()
+        .map(|title| title.id)
 }
 
 /// The 0x80C body of the titles, their texts' keys those `install` holds.
@@ -163,7 +200,7 @@ pub(super) fn body(install: Option<&Install>) -> Vec<u8> {
     let texts = install.and_then(|install| install.read(TEXTS).ok());
     let texts = texts.as_deref().map(parse_language_file);
     let entries = texts.iter().flat_map(|file| &file.entries);
-    let listed = listed(&entries.map(|(key, _)| key.as_ref()).collect());
+    let listed = listed(data(), &entries.map(|(key, _)| key.as_ref()).collect());
     let list = field(
         0,
         vector(
@@ -177,11 +214,11 @@ pub(super) fn body(install: Option<&Install>) -> Vec<u8> {
     }])
 }
 
-/// The titles of data/titles.yaml in its order, with their texts' keys among `keys`: a title's
+/// The titles of `file` in its order, with their texts' keys among `keys`: a title's
 /// name by its plain key where they hold none of its.
-fn listed(keys: &HashSet<&str>) -> Vec<Listed<'static>> {
+fn listed(file: &'static TitlesFile, keys: &HashSet<&str>) -> Vec<Listed<'static>> {
     let mut titles = Vec::new();
-    for row in &data().titles {
+    for row in &file.titles {
         let places = [
             (TitleLocation::Prefix, "_prefix", &row.prefix),
             (TitleLocation::Suffix, "_suffix", &row.suffix),
@@ -367,6 +404,28 @@ fn vector(items: Vec<Value<'_>>, element: Element) -> Value<'_> {
 mod tests {
     use super::*;
     use libretrv_content::tables::TitleBook;
+
+    #[test]
+    fn server_titles_follow_the_games() {
+        let game = body(None);
+        let all = with_server_titles(&game);
+        let (before, after) = (TitleBook::read(&game), TitleBook::read(&all));
+        assert_eq!(after.len(), before.len() + 6);
+        assert!(before.iter().zip(after.iter()).all(|(old, new)| old == new));
+        for title in after.iter().skip(before.len()) {
+            assert!(server_title(&title.id) && title.requirement.is_none() && !title.earned);
+            assert_eq!(title.plain_name(), Some(title.name.as_str()));
+        }
+        let of = after.get("newdawn_of_new_dawn").unwrap();
+        assert_eq!(
+            (of.name.as_str(), of.location),
+            (", of New Dawn", TitleLocation::Suffix)
+        );
+        let developer = after.get("newdawn_developer").unwrap();
+        assert_eq!(developer.location, TitleLocation::Prefix);
+        assert!(!server_title("devgrant_moderator"));
+        assert_eq!(with_server_titles(&[]), Vec::<u8>::new());
+    }
 
     /// Every title has its name's text in the install (`TRV_INSTALL`) or is its own text, and one
     /// of the install's items or recipes gives it where its rule does not and it is no admin's to

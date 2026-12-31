@@ -245,6 +245,9 @@ features! {
     /// Battle Block.
     BattleBlock, "battle_block", "Battle Block",
         "Players buy Battle Block at the Battle Block Battery, and each one takes a blow that would have killed them.", [];
+    /// The server's own titles.
+    ServerTitles, "server_titles", "Titles of this server",
+        "You give players this server's own titles, such as Developer, on their page. Nothing else gives them.", [];
     /// The looks of players' names.
     NameStyles, "name_styles", "Name styles",
         "Names have the colors and effects that you gave them on a player's page. Only the New Dawn client shows them.", [];
@@ -367,6 +370,7 @@ impl Feature {
             | Self::BuyMany
             | Self::OpenMany
             | Self::CustomEmotes
+            | Self::ServerTitles
             | Self::FullBags
             | Self::LongDays
             | Self::DiscordConnect => &[],

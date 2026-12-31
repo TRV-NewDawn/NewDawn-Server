@@ -3,6 +3,7 @@
 //! earned once, a title item's given and the item used up. Every title and id is made up.
 
 use super::*;
+use crate::world::host::titles::TitleRefusal;
 use libretrv_content::binfab::{self as fab, Element, Field, Object, Value};
 use libretrv_content::tables::{Param as Node, Requirement, text_object};
 use libretrv_entity::{ComponentView, EntityView, Val};
@@ -134,6 +135,41 @@ fn gate(kind: &str, title: &str, mode: i64) -> Requirement {
         fields: vec![(0, Node::Texts(vec![title.into()])), (1, Node::Int(mode))],
         children: Vec::new(),
     }
+}
+
+/// One of the server's own titles is given by its name alone, never with `all`, worn only while
+/// owned, and off once taken.
+#[test]
+fn server_title_is_given_by_name() {
+    const OWN: &str = "newdawn_developer";
+    let entry = HubEntry::synthetic(None).unwrap();
+    let service = title_service_of(&[(EITHER, 3, None, false), (OWN, 1, None, false)]);
+    let entry = Arc::new(entry.with_sent_service(SERVICE, service));
+    let mut f = Fixture::with_hub_entry(entry, None, FIRST_ID);
+    let alice = f.account("Alice");
+    let (mut to_alice, _) = f.join(1, alice, 41);
+    let session = SessionId(1);
+    let refused = f.host.equip_title(&mut f.store, session, OWN, 1);
+    assert!(matches!(refused, Err(TitleRefusal::NotOwned)));
+    let ask = |f: &mut Fixture, title, remove| {
+        let asked = (Some(title), None, remove);
+        (f.host).admin_titles(&mut f.store, Actor::server(), alice, asked)
+    };
+    let owned = |f: &mut Fixture| -> Vec<(String, i64)> {
+        let rows = f.store.titles().list(alice).unwrap();
+        rows.into_iter().map(|row| (row.title, row.worn)).collect()
+    };
+    ask(&mut f, "all", false).unwrap();
+    assert_eq!(owned(&mut f), [(EITHER.to_owned(), 0)]);
+    ask(&mut f, OWN, false).unwrap();
+    f.host.equip_title(&mut f.store, session, OWN, 1).unwrap();
+    assert!(owned(&mut f).contains(&(OWN.to_owned(), 1)));
+    drain(&mut to_alice);
+    ask(&mut f, OWN, true).unwrap();
+    assert_eq!(owned(&mut f), [(EITHER.to_owned(), 0)]);
+    let told = deltas(&drain(&mut to_alice), 41, protocol::TITLES_COMPONENT);
+    let shown = vec![(EITHER.into(), 0, 1)];
+    assert_eq!(listed(&told[0]), (shown, String::new(), String::new()));
 }
 
 /// Alice gets a title and a name colour from an admin: her own 0x80A lists it new, her colour

@@ -24,7 +24,7 @@ use super::{CalendarData, Today, wire};
 use crate::assets::hub_file;
 use crate::protocol::{self, NO_ZONE_LEVEL, Scenario, WorldDefinition, Zone};
 
-mod titles;
+pub(crate) mod titles;
 
 const HUB_YAML: &str = include_str!("../../../../../data/hub.yaml");
 
@@ -244,7 +244,7 @@ pub enum BodyRow {
     /// The component of the install's prefab file.
     Install(String),
     /// As the official hub sent them ([`crate::assets`]), else the titles of data/titles.yaml
-    /// ([`titles::body`]).
+    /// ([`titles::body`]); the server's own after them.
     Titles,
     /// The live events' schedule, the official hub's or [`built_schedule`]'s.
     Schedule,
@@ -512,7 +512,9 @@ impl ComponentRow {
                     .expect("the rule's fields");
                 body.encode()
             }
-            BodyRow::Titles => hub_file("titles.body").unwrap_or_else(|| titles::body(install)),
+            BodyRow::Titles => titles::with_server_titles(
+                &hub_file("titles.body").unwrap_or_else(|| titles::body(install)),
+            ),
             BodyRow::Schedule => hub_file("scheduled_events.body")
                 .unwrap_or_else(|| built_schedule(CalendarData::at_start())),
             BodyRow::ItemLimits(limits) => {

@@ -1,0 +1,13 @@
+# The server's own titles, listed after the game's (data/titles.yaml, whose rows these have). A name here is the name
+# itself: the game has no text of them. Only an admin gives and takes them, one by one (`titles.grant`), and only while
+# the switch `server_titles` is on.
+titles:
+  - tags: [developer-granted]
+    prefix:
+      - {id: newdawn_developer, name: Developer}
+      - {id: newdawn_contributor, name: Contributor}
+      - {id: newdawn_designer, name: Designer}
+      - {id: newdawn_vfx_artist, name: VFX Artist}
+      - {id: newdawn_animator, name: Animator}
+    suffix:
+      - {id: newdawn_of_new_dawn, name: ", of New Dawn"}

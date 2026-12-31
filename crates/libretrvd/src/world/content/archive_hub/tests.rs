@@ -147,7 +147,7 @@ fn the_built_entry_serves_as_a_captured_one() {
     let titles = TitleBook::read(&titles);
     let sent = crate::assets::hub_file("titles.body").is_some();
     let built = super::titles::ids().count();
-    assert_eq!(titles.len(), if sent { 653 } else { built });
+    assert_eq!(titles.len(), if sent { 653 } else { built } + 6);
     let masterful = titles.get("meta_metalevel_100_masterful").unwrap();
     let rule = masterful.requirement.as_ref().unwrap();
     assert!(masterful.earned && masterful.location == TitleLocation::Suffix);
