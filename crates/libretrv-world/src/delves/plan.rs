@@ -250,12 +250,16 @@ impl TierPlan {
             .then(|| pick_row(&data.path_mods.rows, |row| row.weight, &mut draw))
             .flatten()
             .map(|row| row.id.clone());
-        let mutator = draw
-            .chance(data.mutators.chance)
-            .then(|| pick_row(&data.mutators.rows, |row| row.weight, &mut draw))
+        let terror = depth >= data.mutators.terror_from;
+        let weight = |row: &Mutator| {
+            let held = !terror || row.id == "terror";
+            if held { row.weight } else { 0.0 }
+        };
+        let mutator = (draw.chance(data.mutators.chance) || terror)
+            .then(|| pick_row(&data.mutators.rows, weight, &mut draw))
             .flatten()
             .and_then(|row| {
-                row.deco(level, &mut draw)
+                row.deco(depth, &mut draw)
                     .map(|deco| (row.id.clone(), deco))
             });
         Self {
@@ -1223,7 +1227,8 @@ impl PlanData {
             .filter_map(|row| row.deco.as_deref());
         let lairs = self.lair_mods.rows.iter().map(|row| row.deco.as_str());
         let mutators = (self.mutators.rows.iter()).flat_map(|row| {
-            let stepped = row.by_level.iter().map(|(_, deco)| deco.as_str());
+            let stepped = (row.by_depth.iter()).flat_map(|(_, decos)| decos.keys());
+            let stepped = stepped.map(String::as_str);
             row.decos.iter().map(String::as_str).chain(stepped)
         });
         let vault = std::iter::once(self.vault.deco.as_str());
@@ -1538,6 +1543,8 @@ pub struct LairMod {
 #[serde(deny_unknown_fields)]
 pub struct Mutators {
     pub chance: f64,
+    /// The depth from which every tier has the terror row's.
+    pub terror_from: u32,
     pub rows: Vec<Mutator>,
 }
 
@@ -1549,15 +1556,17 @@ pub struct Mutator {
     #[serde(default)]
     pub decos: Vec<String>,
     #[serde(default)]
-    pub by_level: Vec<(u32, String)>,
+    pub by_depth: Vec<(u32, BTreeMap<String, f64>)>,
 }
 
 impl Mutator {
-    /// Its deco at `level`: its `by_level` step's, else one of its `decos` drawn.
-    fn deco(&self, level: u32, draw: &mut Draw) -> Option<String> {
-        let stepped = (self.by_level.iter().rev()).find(|(from, _)| *from <= level);
-        if let Some((_, deco)) = stepped {
-            return Some(deco.clone());
+    /// Its deco at `depth`: one of its `by_depth` step's by weight, else one of its `decos`.
+    fn deco(&self, depth: u32, draw: &mut Draw) -> Option<String> {
+        let stepped = (self.by_depth.iter().rev()).find(|(from, _)| *from <= depth);
+        if let Some((_, decos)) = stepped {
+            let weights: Vec<f64> = decos.values().copied().collect();
+            let at = draw.weighted(&weights)?;
+            return decos.keys().nth(at).cloned();
         }
         if self.decos.is_empty() {
             return None;
@@ -1761,6 +1770,48 @@ mod tests {
         }
         for id in ["icyGround", "antiSolo2", "slowPlayersOnHit"] {
             assert!(!has(200, id), "{id}");
+        }
+    }
+
+    /// Terror climbs with the depth and from `terror_from` on every tier has it; each deco a tier
+    /// draws has its effect.
+    #[test]
+    fn terror_climbs_with_depth() {
+        let builtin = DelveData::builtin();
+        let met = |depth: u32| -> std::collections::BTreeSet<String> {
+            let plans = (0..200).map(|seed| {
+                let run = Run {
+                    seed,
+                    depth,
+                    challenge: false,
+                    forced: Vec::new(),
+                };
+                let made = TierPlan::of(&builtin.plan, &run, 0, &[]).mutator;
+                made.map_or_else(String::new, |(_, deco)| deco)
+            });
+            plans.collect()
+        };
+        for (depth, grade) in [
+            (207, 4),
+            (208, 5),
+            (216, 8),
+            (217, 9),
+            (219, 10),
+            (220, 11),
+            (300, 13),
+        ] {
+            let want =
+                std::collections::BTreeSet::from([format!("increaseplayerdamage_{grade:02}")]);
+            assert_eq!(met(depth), want, "{depth}");
+        }
+        let shallow = met(110);
+        assert!(shallow.contains("increaseplayerdamage_02") && shallow.contains("vampirism"));
+        assert!(!shallow.contains("increaseplayerdamage_03") && shallow.contains(""));
+        for row in &builtin.plan.mutators.rows {
+            let stepped = row.by_depth.iter().flat_map(|(_, decos)| decos.keys());
+            for deco in row.decos.iter().chain(stepped) {
+                assert!(builtin.mods.mutators.contains_key(deco), "{deco}");
+            }
         }
     }
 

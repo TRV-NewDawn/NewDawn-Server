@@ -47,6 +47,18 @@ mutators:
   increaseplayerdamage_01: {effect: abilities/delve/mutators/tier_player_set_incomingdamagemod_t01, stats: true}  # Seen 1.55
   increaseplayerdamage_02: {effect: abilities/delve/mutators/tier_player_set_incomingdamagemod_t02, stats: true}  # Seen 2.4
   increaseplayerdamage_03: {effect: abilities/delve/mutators/tier_player_set_incomingdamagemod_t03, stats: true}  # Seen 3.73
+  # The rest 1.55 to the power of their number: 4, 5, 8 to 11 and 13 seen in the hits
+  increaseplayerdamage_04: {effect: abilities/delve/mutators/tier_player_set_incomingdamagemod_t04, stats: true}
+  increaseplayerdamage_05: {effect: abilities/delve/mutators/tier_player_set_incomingdamagemod_t05, stats: true}
+  increaseplayerdamage_06: {effect: abilities/delve/mutators/tier_player_set_incomingdamagemod_t06, stats: true}
+  increaseplayerdamage_07: {effect: abilities/delve/mutators/tier_player_set_incomingdamagemod_t07, stats: true}
+  increaseplayerdamage_08: {effect: abilities/delve/mutators/tier_player_set_incomingdamagemod_t08, stats: true}
+  increaseplayerdamage_09: {effect: abilities/delve/mutators/tier_player_set_incomingdamagemod_t09, stats: true}
+  increaseplayerdamage_10: {effect: abilities/delve/mutators/tier_player_set_incomingdamagemod_t10, stats: true}
+  increaseplayerdamage_11: {effect: abilities/delve/mutators/tier_player_set_incomingdamagemod_t11, stats: true}
+  increaseplayerdamage_12: {effect: abilities/delve/mutators/tier_player_set_incomingdamagemod_t12, stats: true}
+  increaseplayerdamage_13: {effect: abilities/delve/mutators/tier_player_set_incomingdamagemod_t13, stats: true}
+  flasks_0: {effect: abilities/delve/mutators/tier_player_set_flasks_0, stats: true}
   flasks_n01: {effect: abilities/delve/mutators/tier_player_sub_flasks_01, stats: true}  # -1
   flasks_n02: {effect: abilities/delve/mutators/tier_player_sub_flasks_02, stats: true}  # Seen -2
   flasks_n03: {effect: abilities/delve/mutators/tier_player_sub_flasks_03, stats: true}  # -3

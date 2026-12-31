@@ -183,14 +183,34 @@ lair_mods:
     - {id: Gravity, deco: deltalith_bossantigrav, weight: 0.25}
     - {id: graveyardAoeRoot, deco: deltalith_graveyard_creaturaoeroot, weight: 0.25}
 
-# Tier mutators: P `chance`, then a weighted draw; a row's deco by zone level (`by_level`, the
-# largest `from` at or below the level) or drawn uniformly (`decos`). Seen Terror I at zone 1, II at 12, III at 13.
+# Tier mutators: P `chance`, then a weighted draw, the weights the depths each was recorded at (terror 38, vampirism 22,
+# thirsty 10); from depth `terror_from` terror alone, always (9 of 9 depths). A row's deco is drawn from the last
+# `by_depth` row at or above the depth, by weight, or evenly from `decos`. Recorded Terror: II at 12 depths from 24 to
+# 116; I at 121 and 122, III at 120 and 125 to 128; IV at 130, 136 to 140, 146 to 149, 165 and 207, III at 135 and
+# 145; V at 208, VIII at 216, IX at 217, X at 218 and 219, XI at 220, XIII at 233. The game has 13; the depths of VI,
+# VII, XII and XIII's start are chosen here.
 mutators:
   chance: 0.9
+  terror_from: 207
   rows:
-    - {id: vampirism, weight: 0.4, decos: [vampirism]}                       # Seen * 4
-    - {id: terror, weight: 0.4, by_level: [[0, increaseplayerdamage_01], [12, increaseplayerdamage_02], [13, increaseplayerdamage_03]]}
-    - {id: thirsty, weight: 0.2, decos: [flasks_n01, flasks_n02, flasks_n03]}  # Seen flasks_n02 at T25; decos
+    - {id: vampirism, weight: 22, decos: [vampirism]}
+    - id: terror
+      weight: 38
+      by_depth:
+        - [0, {increaseplayerdamage_01: 1, increaseplayerdamage_02: 12}]
+        - [117, {increaseplayerdamage_01: 2, increaseplayerdamage_03: 5}]
+        - [129, {increaseplayerdamage_03: 2, increaseplayerdamage_04: 12}]
+        - [207, {increaseplayerdamage_04: 1}]
+        - [208, {increaseplayerdamage_05: 1}]
+        - [211, {increaseplayerdamage_06: 1}]
+        - [214, {increaseplayerdamage_07: 1}]
+        - [216, {increaseplayerdamage_08: 1}]
+        - [217, {increaseplayerdamage_09: 1}]
+        - [218, {increaseplayerdamage_10: 1}]
+        - [220, {increaseplayerdamage_11: 1}]
+        - [224, {increaseplayerdamage_12: 1}]
+        - [228, {increaseplayerdamage_13: 1}]
+    - {id: thirsty, weight: 10, decos: [flasks_0, flasks_n01, flasks_n02, flasks_n03]}
 
 # The vault (Shadowy Soul Vault, loot tag `lootlevel`): every `every`th consecutive boss of a run, tier index 2, 5, 8 ...;
 # its births carry tier2, the others tier1.
