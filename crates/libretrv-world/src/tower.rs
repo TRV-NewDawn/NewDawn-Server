@@ -489,6 +489,7 @@ impl TowerData {
                 step: 1,
                 odds: Vec::new(),
                 gem_box: None,
+                prime: false,
                 class_gem: BTreeMap::new(),
                 found: None,
                 days: Vec::new(),

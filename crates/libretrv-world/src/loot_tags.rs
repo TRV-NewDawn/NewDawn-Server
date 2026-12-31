@@ -54,6 +54,9 @@ pub struct Roll {
     /// left out.
     #[serde(default)]
     pub gem_box: Option<[u32; 2]>,
+    /// Whether its gem box is a prime world's, any of the three alike, in place of the world's own.
+    #[serde(default)]
+    pub prime: bool,
     /// The weights of the rarities of one gem bound to its finder's active class: Stellar, Crystal
     /// and Mystic, as no other gem is bound to a class; none when left out.
     #[serde(default)]
@@ -387,6 +390,9 @@ impl RollAt<'_> {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct LootTags(BTreeMap<String, Vec<Roll>>);
 
+/// The prime adventure worlds, by their files' keys (data/adventure2).
+const PRIME_WORLDS: [&str; 3] = ["drowned", "skylands", "igneous"];
+
 const LOOT_TAGS_YAML: &str = include_str!("../../../data/loot_tags.yaml");
 
 impl LootTags {
@@ -466,9 +472,15 @@ impl LootTags {
         };
         let rolls = rolls.filter(holds);
         let boosts = at.boosts(content);
-        let gem_box = content.data.loot().gem_box(at.zone, at.world);
+        let own_box = content.data.loot().gem_box(at.zone, at.world);
         let mut drawn = Drawn::default();
         for roll in rolls {
+            let gem_box = if roll.prime {
+                let world = PRIME_WORLDS[draw(PRIME_WORLDS.len() as u64) as usize];
+                content.data.loot().gem_box(at.zone, Some(world))
+            } else {
+                own_box.clone()
+            };
             // The Daily Bonus's chance factor, the most of the roll's items'.
             let named =
                 (roll.items.keys().map(String::as_str)).chain(roll.gem_box.and(gem_box.as_deref()));

@@ -2,7 +2,8 @@
 # tier gives the members whose primary club it is. Every value is from the 103-475 install, unless
 # it is marked. That covers each fixture prefab's 0x332 (minimum level f0; per tier the Clubit cost
 # f0, the weekly rent f2 and the blueprint f3; KFixtureType f4). It also covers its tiers' effect
-# prefabs `abilities/fixture/<name>_effect_N` (0x110 f4: stat, operation, amount, label, flags). The
+# prefabs `abilities/fixture/<name>_effect_N` (0x110 f4: stat, operation, amount, label, flags), and its
+# `loot`: the loot_tags.yaml tables its tiers add to the members' loot from sources of the tags. The
 # generators' upkeep modifiers are their tiers' `UpkeepMod` bonus (f4).
 #
 # KFixtureType: 0 Base, 1 Combat, 2 Utility, 3 Ultimate, 4 Event.
@@ -118,6 +119,7 @@ fixtures:
     costs: [900, 2080, 4260]
     rents: [135, 180, 270]
     blueprint: fixtures/fixture_stable
+    loot: {tags: [raredrop], tables: [LootTable_Fixture_Stable, LootTable_Fixture_Stable2, LootTable_Fixture_Stable3]}
     stats:
       - [[9, 1, 2.0, stable1fixturemods, 1]]
       - [[9, 1, 3.0, stable2fixturemods, 1]]
@@ -128,6 +130,7 @@ fixtures:
     costs: [900, 1540, 3630]
     rents: [135, 180, 270]
     blueprint: fixtures/fixture_spotlight
+    loot: {tags: [raredrop], tables: [LootTable_Fixture_Spotlight, LootTable_Fixture_Spotlight2, LootTable_Fixture_Spotlight3]}
     stats:
       - [[26, 3, 0.0, glide_movespeed, 3], [26, 2, 105.0, spotlight1fixturemods, 1]]
       - [[26, 3, 0.0, glide_movespeed, 3], [26, 2, 110.0, spotlight2fixturemods, 1]]
@@ -146,6 +149,7 @@ fixtures:
     costs: [3600, 5320, 8040]
     rents: [540, 720, 1080]
     blueprint: fixtures/fixture_hoard
+    loot: {tags: [raredrop, lairchest, dungeonchest], tables: [LootTable_Fixture_Hoard, LootTable_Fixture_Hoard2, LootTable_Fixture_Hoard3]}
     stats:
       - [[13, 1, 100.0, hoard1fixturemods, 1]]
       - [[13, 1, 150.0, hoard2fixturemods, 1]]
@@ -157,6 +161,7 @@ fixtures:
     costs: [5000, 7000, 10000]
     rents: [375, 500, 750]
     blueprint: fixtures/fixture_gem
+    loot: {tags: [lairchest, dungeonchest], tables: [LootTable_Fixture_Gem, LootTable_Fixture_Gem2, LootTable_Fixture_Gem3]}
     stats:
       - [[33, 1, 5.0, gem1fixturemods, 51]]
       - [[33, 1, 10.0, gem2fixturemods, 51]]

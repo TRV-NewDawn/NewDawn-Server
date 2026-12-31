@@ -4644,9 +4644,19 @@ impl Registry {
             }
             let looter_entity = self.player(looter).map(|player| player.entity);
             let instance = self.instances.get(&world);
-            let added = (instance.zip(looter_entity))
+            let mut added = (instance.zip(looter_entity))
                 .map(|(instance, entity)| instance.modifier_tables(entity, fell.tags))
                 .unwrap_or_default();
+            if let Some((account, book)) = account.zip(self.clubs.as_ref()) {
+                let place = (kind, self.pvp_state(world));
+                let book = book
+                    .read()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let now = self.wall_ms(now);
+                let tables =
+                    crate::club_fixtures::loot_tables_of(&book, account, place, now, fell.tags);
+                added.extend(tables);
+            }
             let modified = tables.roll(&added, at_level, seed.rotate_left(53), &content);
             let holiday = Arc::clone(&self.holiday_loot);
             let holiday =

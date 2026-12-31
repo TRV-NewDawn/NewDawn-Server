@@ -335,7 +335,7 @@ radiantgianttrophy: [{chance: 1, items: {placeable/deco/trophy_giant_radiant: [1
 raredrop:
   - chance: 0.5
     one: true
-    items: {item/lootbox/adventure/budgie: [1, 1], item/lootbox/adventure/cookiephant: [1, 1],
+    items: &adventure_boxes {item/lootbox/adventure/budgie: [1, 1], item/lootbox/adventure/cookiephant: [1, 1],
             item/lootbox/adventure/dragonkami: [1, 1], item/lootbox/adventure/earthdragon: [1, 1],
             item/lootbox/adventure/eggster: [1, 1], item/lootbox/adventure/icegiant: [1, 1],
             item/lootbox/adventure/iguana: [1, 1], item/lootbox/adventure/manta: [1, 1],
@@ -350,6 +350,39 @@ raredrop:
   - {table: LootTable_World_Curselands, chance: 0.2, items: {item/crafting/talisman_griffon: [1, 1]}}
   - {zones: [8, 15], chance: 1, items: {item/lootbox/gearcrafting: [1, 1]}}
   - {zones: [8, 15], chance: 1, gem_box: [1, 1]}
+# What a club's fixtures add to its members' loot (data/club_fixtures.yaml `loot`), by their tiers. The items and each
+# tier's 1, 2 and 4 times are the fixtures' texts, as the Beacon's 5, 10 and 15 %; the others' first chances are guesses.
+LootTable_Fixture_Stable:
+  - {chance: 0.1, one: true,
+     items: {item/crafting/talisman_corgi: [1, 1], item/crafting/talisman_cat: [1, 1],
+       item/crafting/talisman_shmeep: [1, 1], item/crafting/talisman_centaur: [1, 1]}}
+LootTable_Fixture_Stable2:
+  - {chance: 0.2, one: true,
+     items: {item/crafting/talisman_corgi: [1, 1], item/crafting/talisman_cat: [1, 1],
+       item/crafting/talisman_shmeep: [1, 1], item/crafting/talisman_centaur: [1, 1],
+       item/crafting/talisman_llama: [1, 1], item/crafting/talisman_rat: [1, 1],
+       item/crafting/talisman_panda: [1, 1]}}
+LootTable_Fixture_Stable3:
+  - {chance: 0.4, one: true,
+     items: {item/crafting/talisman_corgi: [1, 1], item/crafting/talisman_cat: [1, 1],
+       item/crafting/talisman_shmeep: [1, 1], item/crafting/talisman_centaur: [1, 1],
+       item/crafting/talisman_llama: [1, 1], item/crafting/talisman_rat: [1, 1],
+       item/crafting/talisman_panda: [1, 1], item/crafting/talisman_griffon: [1, 1]}}
+LootTable_Fixture_Spotlight: [{chance: 5, items: {item/crafting/plasmium: [1, 1]}}]
+LootTable_Fixture_Spotlight2: [{chance: 10, items: {item/crafting/plasmium: [1, 1]}}]
+LootTable_Fixture_Spotlight3: [{chance: 15, items: {item/crafting/plasmium: [1, 1]}}]
+LootTable_Fixture_Hoard:
+  - {chance: 0.25, one: true, items: *adventure_boxes}
+  - {chance: 0.25, items: {item/crafting/pearl: [1, 1]}}
+LootTable_Fixture_Hoard2:
+  - {chance: 0.5, one: true, items: *adventure_boxes}
+  - {chance: 0.5, items: {item/crafting/pearl: [1, 1]}}
+LootTable_Fixture_Hoard3:
+  - {chance: 1, one: true, items: *adventure_boxes}
+  - {chance: 1, items: {item/crafting/pearl: [1, 1]}}
+LootTable_Fixture_Gem: [{chance: 5, gem_box: [1, 1], prime: true}]
+LootTable_Fixture_Gem2: [{chance: 10, gem_box: [1, 1], prime: true}]
+LootTable_Fixture_Gem3: [{chance: 20, gem_box: [1, 1], prime: true}]
 # A gearcraft's progression leaf (libretrv_world::gearcraft). The item text says
 # crafting at the Gearcrafting Forge sometimes gives a Gearcrafter's Vault; the 5 % is
 # a guess.
