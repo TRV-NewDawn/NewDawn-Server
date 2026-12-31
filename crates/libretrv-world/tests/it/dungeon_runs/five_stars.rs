@@ -303,6 +303,39 @@ impl Played {
         assert_eq!(held(&self.t), None, "the key is spent");
     }
 
+    /// The world stops for want of players and is loaded again, where Alice comes back alone.
+    fn stops_and_loads(&mut self) {
+        for session in [1, 2, 3] {
+            let (t, session) = (&mut self.t, SessionId(session));
+            t.registry.leave(&mut t.store, session).unwrap();
+        }
+        let give_up = self.now + Duration::from_secs(900);
+        while self.t.registry.rest(self.now) == libretrv_world::Rest::Busy && self.now < give_up {
+            self.now += Duration::from_secs(1);
+            self.t.registry.tick(self.now);
+        }
+        let (t, world, now) = (&mut self.t, self.world, self.now);
+        assert!(t.registry.stop_idle(&mut t.store, world, now), "it stops");
+        t.registry.load(&mut t.store, world).unwrap();
+        let seed = PlayerSeed::new(self.alice);
+        (t.registry.join(&mut t.store, world, SessionId(1), seed)).unwrap();
+        self.put(1, stand(self.console_at()));
+        self.pass(1);
+        self.told = to(
+            &self.t.registry.show_mobs(SessionId(1), self.now).unwrap(),
+            1,
+        );
+    }
+
+    /// How many quest portals she was shown.
+    fn portals(&self) -> usize {
+        let portals = self.told.iter().filter(|event| {
+            matches!(event, WorldEvent::PropSpawned { prop, .. }
+                if matches!(prop, Prop::Completion | Prop::Outside))
+        });
+        portals.count()
+    }
+
     /// Plays the wave that the console starts next to its end.
     fn wins(&mut self) {
         assert!(self.uses(self.console_at()), "the console starts a wave");
@@ -707,11 +740,7 @@ fn lure_won() {
     let second = "item/key/rune_vault_key_02".to_owned();
     assert_eq!(lock.keys, [LURE_KEY.to_owned(), second]);
     assert_eq!(lock.reserved.len(), 2);
-    let portals = p.told.iter().filter(|event| {
-        matches!(event, WorldEvent::PropSpawned { prop, .. }
-            if matches!(prop, Prop::Completion | Prop::Outside))
-    });
-    assert_eq!(portals.count(), 2);
+    assert_eq!(p.portals(), 2);
     let over = Act::FiveStarCleared {
         in_time: true,
         bosses: Vec::new(),
@@ -808,36 +837,28 @@ fn lure_left_and_come_back() {
     assert!(!p.uses(p.console_at()));
 }
 
-/// A run won stays won when its world stops for want of players and is loaded again: no lure offers it
-/// anew, and its locked chest stands.
+/// A run stays over when its world stops for want of players and is loaded again: no lure offers it
+/// anew. The locked chest and the portals of one won stand, and a lost one, whose bosses lived, has
+/// neither.
 #[test]
-fn lure_stays_won_after_a_stop() {
-    let mut p = lure();
-    assert!(p.uses(p.console_at()));
-    for quest in p.asked() {
-        p.does(&quest);
+fn lure_stays_over_after_a_stop() {
+    for won in [true, false] {
+        let mut p = lure();
+        assert!(p.uses(p.console_at()));
+        if won {
+            for quest in p.asked() {
+                p.does(&quest);
+            }
+        } else {
+            p.pass(LURE);
+        }
+        assert_eq!(p.run().won, won);
+        p.stops_and_loads();
+        let stands = [Part::Vault, Part::Console].map(|part| p.standing(part));
+        let left = if won { ([1, 0], 2) } else { ([0, 0], 0) };
+        assert_eq!((stands, p.portals()), left);
+        assert!(p.cleared() && !p.uses(p.console_at()));
     }
-    assert!(p.run().won);
-    for session in [1, 2, 3] {
-        let (t, session) = (&mut p.t, SessionId(session));
-        t.registry.leave(&mut t.store, session).unwrap();
-    }
-    let give_up = p.now + Duration::from_secs(900);
-    while p.t.registry.rest(p.now) == libretrv_world::Rest::Busy && p.now < give_up {
-        p.now += Duration::from_secs(1);
-        p.t.registry.tick(p.now);
-    }
-    let (t, world, now) = (&mut p.t, p.world, p.now);
-    assert!(t.registry.stop_idle(&mut t.store, world, now), "it stops");
-    t.registry.load(&mut t.store, world).unwrap();
-    let seed = PlayerSeed::new(p.alice);
-    (t.registry.join(&mut t.store, world, SessionId(1), seed)).unwrap();
-    p.put(1, stand(p.console_at()));
-    p.pass(1);
-    p.told = to(&p.t.registry.show_mobs(SessionId(1), p.now).unwrap(), 1);
-    let stands = [Part::Vault, Part::Console].map(|part| p.standing(part));
-    assert_eq!((stands, p.cleared()), ([1, 0], true));
-    assert!(!p.uses(p.console_at()));
 }
 
 /// Uber 12's sites by the recordings: 62 of 89 large ones of the Uplands and 337 of 623 of the other

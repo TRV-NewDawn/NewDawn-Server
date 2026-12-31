@@ -4045,10 +4045,7 @@ impl Instance {
     /// The quest portals of the five-star dungeon woken at `origin` stand, once
     /// ([`crate::five_star`]).
     pub(crate) fn stand_quest_portals(&mut self, origin: [i32; 3]) -> Vec<Outgoing> {
-        use crate::dungeon_runs::{Prop, RunKey};
-        let quest = |prop: Prop| matches!(prop, Prop::Completion | Prop::Outside);
-        let mut props = self.sim.ents.prop.values();
-        if props.any(|prop| prop.run == RunKey::Dungeon(origin) && quest(prop.prop)) {
+        if self.with_quest_portals().any(|with| with == origin) {
             return Vec::new();
         }
         let run = self.runs.runs.get(&origin);
@@ -4059,16 +4056,25 @@ impl Instance {
         self.stand_portals(origin, &plan.quest)
     }
 
-    /// Places the quest portals of the cleared dungeons again as their clears placed them
+    /// The dungeons whose quest portals stand, one for each portal.
+    pub(crate) fn with_quest_portals(&self) -> impl Iterator<Item = [i32; 3]> {
+        use crate::dungeon_runs::{Prop, RunKey};
+        let props = self.sim.ents.prop.values();
+        props.filter_map(|prop| match (prop.run, prop.prop) {
+            (RunKey::Dungeon(origin), Prop::Completion | Prop::Outside) => Some(origin),
+            _ => None,
+        })
+    }
+
+    /// Places the quest portals of the dungeons `of` again as their clears placed them
     /// ([`crate::dungeon_runs::PortalPlan`]'s portals, each leading to the next), with new ids: a
     /// world stopped while idle and loaded again ([`Instance::come_back`]) lost them with its
     /// entities.
-    fn stand_cleared_portals(&mut self) {
+    fn stand_portals_again(&mut self, of: BTreeSet<[i32; 3]>) {
         let Some(ground) = self.adventure_ground() else {
             return;
         };
-        let cleared: Vec<[i32; 3]> = self.runs.cleared.iter().copied().collect();
-        for origin in cleared {
+        for origin in of {
             // In the hex of its root's plug, else among the dungeons near it.
             let [x, _, z] = origin;
             let mine = |dungeon: &&Arc<crate::dungeons::PlacedDungeon>| dungeon.origin == origin;
@@ -4083,7 +4089,7 @@ impl Instance {
                     .cloned()
             });
             let Some(dungeon) = found else {
-                warn!(world = %self.world.id, ?origin, "a cleared dungeon is not on its ground; its quest portals stay down");
+                warn!(world = %self.world.id, ?origin, "a dungeon is not on its ground; its quest portals stay down");
                 continue;
             };
             let plan = self.portal_plan(&dungeon);
