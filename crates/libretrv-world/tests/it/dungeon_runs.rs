@@ -491,7 +491,6 @@ mod chests;
 mod colosseum;
 mod drowned_world;
 mod dungeon_traps;
-mod five_star;
 mod kills_and_experience;
 mod rampages;
 mod sky_realm;

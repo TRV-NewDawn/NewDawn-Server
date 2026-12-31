@@ -43,16 +43,12 @@ roles:
   clone: {health_add: 1.0, damage: 1.25, source: "seen: the clone of a prefab tagged elite, some 80 births at 14 and 15; any other's is an ordinary mob, some 800"}
   elite: {health_add: 1.0, damage: 1.25, source: "seen: the shadow invasion's shadow_knight (tag elite), 182 births at 0 to 13 (aw)"}
   boss_minion: {health_add: 2.0, damage: 0.6, source: "seen: a large dungeon boss's adds (tags quest boss minion), pirate_cannoneer x2 at 3.0 / 0.6 (DW L12); the robot cannons' 2.75 / 0.6 = 0.75 + 2.0 fits"}
-  five_star_boss: {health_add: 10.3, damage: 1.45, dark: 1.08, source: "seen: a five-star dungeon's boss, 52 births at 13; its waves add to dark (libretrv_world::skulls)"}
-  swarmer: {health_add: 0, damage: 1, dark: 1.03, source: "seen: a five-star side room's swarm, some 29,700 births at 13"}
 
 # A prefab's factors, the first row that fits a mob's prefab (by its path, `*` any text, or by its behaviour host's
 # class, 0xDE f0); every other prefab's are 1 and 1. `untiered` takes the level 0 row whatever the world's level. `lesser`
 # ones take `dungeon_boss_lesser`'s factors as a large dungeon's boss.
 # The robot cannons as quest minions (2.75 and 0.6, 2 births) are shooters of the `boss_minion` role.
 prefabs:
-  - {prefab: "npc/giantlands/foxspirit_radiantfish", health: 0.25, damage: 0.6, source: "seen in some 29,700 births at 13"}
-  - {prefab: "npc/giantlands/luna_stars", health: 2, damage: 1.1724, source: "seen in 24 births at 13, a five-star boss at 12.3 and 1.7"}
   - {prefab: "npc/affix_chicken_shadow", health: 1, damage: 1, source: "seen: an affix's summon at an ordinary mob's numbers, 10 births at 13 (aw)"}
   - {prefab: "npc/affix_fae_shadow_caster", health: 1, damage: 1, source: "seen: as the chicken, a shooter at 1, 1 birth at 13 (aw)"}
   - {prefab: "npc/affix_*", health: 0.4, damage: 0.35, source: "seen: an affix's summon, 5 births at 12 and 3 at 4 to 13 (aw)"}

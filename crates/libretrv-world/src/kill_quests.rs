@@ -619,11 +619,11 @@ impl Instance {
             });
         let kind = content.data.by_prefab(&swarm.prefab());
         let seed = kind.map(|kind| {
-            let role = fs_round.map_or(MobRole::Wave, |_| MobRole::Swarmer);
-            let mut seed = content.mob_seed(kind, level, role);
+            let mut seed = content.mob_seed(kind, level, MobRole::Wave);
             if let Some(round) = fs_round {
-                seed.tags.push(SWARM_TAG.to_owned());
-                crate::skulls::five_star_mob(&mut seed, &content.data, level, round);
+                let (hp_scale, dmg_scale) = crate::skulls::five_star_wave_scale(round);
+                seed.max_health *= hp_scale;
+                seed.stats = seed.stats.dealing(dmg_scale);
             }
             for tag in &totem.skulls.tags {
                 if !seed.tags.contains(tag) {

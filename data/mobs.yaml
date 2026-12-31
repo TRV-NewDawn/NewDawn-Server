@@ -359,8 +359,6 @@ roster:
   - {name: dream_monster_ultra, prefab: npc/giantlands/dream_monster_ultra}
   - {name: dream_monster_ultrafrost, prefab: npc/giantlands/dream_monster_ultrafrost}
   - {name: dream_monster_ultrafire, prefab: npc/giantlands/dream_monster_ultrafire}
-  # The five-star side rooms' swarm.
-  - {name: foxspirit_radiantfish, prefab: npc/giantlands/foxspirit_radiantfish}
   # The depths, at Uber 12 (data/spawn_layers.yaml). The fish never fight.
   - {name: fish_wanderer_air, prefab: npc/depths/fish_wanderer_01}
   - {name: fish_wanderer_fire, prefab: npc/depths/fish_wanderer_02}
