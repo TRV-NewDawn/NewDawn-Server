@@ -63,10 +63,11 @@ chests:
     - {item: item/crafting/talisman_carpet, biomes: [Library], from: 120, standard: 1, heavy: 3}
     - {item: item/unlocker/memento_random_uncommon, from: 160, standard: 0, heavy: 3}
     # The snacks fell in 136 of 221 heavy shares from depth 100: tier_02 to 119, tier_03 from 120. tier_01 was
-    # seen at 25 and 28, tier_02 at 85; 50 between them is chosen. The counts are of three heavy chests.
-    - {item: item/food/delve/tier_01, to: 49, standard: 0, heavy: 62, count: [15, 32]}
-    - {item: item/food/delve/tier_02, from: 50, to: 119, standard: 0, heavy: 62, count: [15, 32]}
-    - {item: item/food/delve/tier_03, from: 120, standard: 0, heavy: 62, count: [15, 32]}
+    # seen at 25 and 28, tier_02 at 85; 50 between them is chosen, and tier_01's count, unseen, is tier_02's.
+    - {item: item/food/delve/tier_01, to: 49, standard: 0, heavy: 62, count: [9, 27]}
+    - {item: item/food/delve/tier_02, from: 50, to: 119, standard: 0, heavy: 62, count: [9, 27]}
+    - {item: item/food/delve/tier_03, from: 120, standard: 0, heavy: 62, count: [5, 14]}
+    - {item: placeable/matchmaker/t2/private, from: 100, standard: 1, heavy: 7}   # 1 of 113 and 2 of 27
   presence:
     least: 0.5              # chosen here: a share above it keeps the chance rolls
     absent: $Delve_Loot_WasntPresentForMajorityOfBossBattle  # Key; once per chest to each absent looter

@@ -66,6 +66,17 @@ gear:
 # What a world boss (the tag `worldboss`) has over its prefab's 0x4E: pieces (f7) and drop factor (f13). Seen in 188
 # kills of December 2026: 2 pieces, a third in 21 of 173, and its other tags at five times a mob's rate.
 world_boss: {count: 2, factor: 4}
+# What a quest chest leaves besides its loot, each looter's own chance: Long Shade's Kraken Eggs, whose loot is their
+# own (loot_tags.yaml depths_dungeon_egg). The client's prefabs: these four chests bear the egg for every player about
+# at zone level 15, by a weight of 2 to 1. Seen: 65 % of the chests of one who hunts alone, 95 % of three together. The
+# original asks that the player is on the Rising Tide quests, which we don't have, so here everybody's do.
+chest_brood:
+  - zones: [15, 15]
+    chests: [gameplay/chest_quest_standard_small, gameplay/chest_quest_standard_large,
+             gameplay/chest_quest_geode_5star_small, gameplay/chest_quest_geode_5star_large]
+    prefab: effects/depths/dungeon_egg
+    chance: 66.7
+    src: client
 # The gem box a gem_box roll gives, by zone level, under item/lootbox/gems/. the names ("Uber (4)" tier 2,
 # "Fallow (6)" tier 3 ... "Long Shade (15)" tier 12).
 gem_boxes: {4: tier2_generic, 5: tier2_generic, 6: tier3_generic, 7: tier4_generic, 8: tier5_generic,

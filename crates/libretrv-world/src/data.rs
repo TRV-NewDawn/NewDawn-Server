@@ -1830,6 +1830,9 @@ pub struct LootRules {
     pub gem_box_colours: BTreeMap<String, String>,
     /// What a world boss has over its prefab's 0x4E.
     pub world_boss: WorldBossLoot,
+    /// The creatures broken quest chests leave.
+    #[serde(default)]
+    pub chest_brood: Vec<Brood>,
     /// The Gearcrafter's Vault's.
     pub vault: LootVault,
     /// What a broken block gives beside its own item.
@@ -1854,6 +1857,22 @@ impl LootRules {
             None => format!("item/lootbox/gems/{generic}"),
         })
     }
+}
+
+/// A row of loot.yaml's `chest_brood`: a creature a broken quest chest leaves for each of its looters, by chance.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Brood {
+    /// The lowest and highest zone level it holds at.
+    pub zones: [u8; 2],
+    /// The chests' prefabs.
+    pub chests: Vec<String>,
+    /// The creature's prefab, a mob of the roster.
+    pub prefab: String,
+    /// Its percent chance for each looter.
+    pub chance: f32,
+    /// Where it comes from.
+    pub src: Marker,
 }
 
 /// loot.yaml's `world_boss`: what a mob tagged [`crate::spawner::WORLD_BOSS_TAG`] has over its prefab's 0x4E.
@@ -3699,8 +3718,11 @@ mod tests {
     #[test]
     fn builtin_data_refuses_broken_name() {
         let data = Data::builtin();
-        // Every prefab an `npc/` one but the Sawblade's, a creature filed among abilities.
-        let filed = |mob: &Mob| mob.prefab.starts_with("npc/") || mob.name == "moon_disk";
+        // Every prefab an `npc/` one but the Sawblade's and the Kraken Egg's, creatures filed among abilities and
+        // effects.
+        let elsewhere = ["moon_disk", "kraken_egg"];
+        let filed =
+            |mob: &Mob| mob.prefab.starts_with("npc/") || elsewhere.contains(&mob.name.as_str());
         assert!(data.roster().all(|(_, mob)| filed(mob)));
         assert_eq!(data.find("Fae"), None, "names are exact");
         let broken = BIOMES_YAML.replacen("trog_dinoboss: 3", "trog_dinosaur: 3", 1);

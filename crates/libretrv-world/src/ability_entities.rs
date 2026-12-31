@@ -2247,6 +2247,23 @@ impl Sim {
         events
     }
 
+    /// The creature `prefab` a chest broken at `at` leaves at `now` over `blocks` for the player `looter`, nobody's own.
+    pub(crate) fn brood_born(
+        &mut self,
+        blocks: &Blocks,
+        prefab: &str,
+        looter: EntityId,
+        at: [f32; 3],
+        now: Instant,
+    ) -> Vec<Outgoing> {
+        let born = SpawnPrefabs {
+            spawn_type: NPC_ZONE,
+            ..SpawnPrefabs::default()
+        };
+        let cast = (looter, looter);
+        self.zone_born(blocks, (&born, prefab), cast, (at, 0.0, [0.0; 3]), now)
+    }
+
     /// The piñata creature `prefab` born for the player `player` at `at` facing `yaw` at `now`
     /// over `blocks`, as one they threw is ([`Sim::pinata_born`]): a reward's
     /// ([`crate::Registry::give_pinata`]). Nothing for a prefab that is no piñata.

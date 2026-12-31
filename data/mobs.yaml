@@ -335,6 +335,7 @@ roster:
   - {name: romancing_pinata, prefab: npc/pinata_valentines, own_health: true}
   - {name: shamrockin_pinata, prefab: npc/pinata_stqubeslick, own_health: true}
   - {name: starglint_pinata, prefab: npc/pinata_starbar, own_health: true}
+  - {name: kraken_egg, prefab: effects/depths/dungeon_egg}            # Long Shade's chests leave it (loot.yaml chest_brood)
   - {name: curious_clubyata, prefab: npc/pinata_clubit, own_health: true}
   - {name: primal_paragon_pinata, prefab: npc/pinata_prestige, own_health: true}
   - {name: shadow_pinata, prefab: npc/pinata_shadow, own_health: true}

@@ -929,4 +929,50 @@ fn cleared_dungeon_leaves_a_tiny_quest() {
     };
     assert!(!gone(&t.registry.tick(now + Duration::from_secs(290))));
     assert!(gone(&t.registry.tick(now + Duration::from_secs(301))));
+
+/// A chest leaves a Kraken Egg for each of its looters whose chance hits, at Long Shade's level alone (data/loot.yaml
+/// `chest_brood`, here zone 1, where her blows fell a boss), and the egg gives its own loot when it breaks.
+#[test]
+fn chest_leaves_kraken_egg() {
+    const SHELL: &str = "item/crafting/kraken_shell_fragment";
+    let Some(root) = install_root() else {
+        return;
+    };
+    let install = libretrv_content::Install::open(root).expect("the install opens");
+    let mut content = libretrv_world::WorldContent::from_install(&install, "en").unwrap();
+    let mut loot = content.data.loot().clone();
+    assert_eq!(loot.chest_brood[0].zones, [15, 15]);
+    (loot.chest_brood[0].zones, loot.chest_brood[0].chance) = ([1, 1], 100.0);
+    content.data = Arc::new(content.data.as_ref().clone().with_loot(loot).unwrap());
+    let content = Arc::new(content);
+    let shells = |zone| {
+        let (mut t, _, _, (_, at), now) = chest_world_of(Arc::clone(&content), zone, kits);
+        step(&mut t, [at[0] + 0.5, at[1], at[2]]);
+        let mut told = Vec::new();
+        for hit in 1..=3 {
+            let at = now + Duration::from_millis(500 * hit);
+            let swing = Strike::Swing { yaw: None };
+            let struck = t.registry.strike(SessionId(1), swing, None, at, &everyone);
+            told.extend(to(&struck.unwrap().events, 1));
+        }
+        let eggs = told.iter().filter(
+            |event| matches!(event, WorldEvent::MobSpawned(view) if view.kind == "kraken_egg"),
+        );
+        let eggs = eggs.count();
+        let (later, blow) = (now + Duration::from_secs(3), flat_hit(1_000_000_000));
+        let struck =
+            t.registry
+                .strike(SessionId(1), Strike::Ability, Some(&blow), later, &everyone);
+        let got = to(&struck.unwrap().events, 1)
+            .into_iter()
+            .filter_map(|event| match event {
+                WorldEvent::LootCollected(cube) if cube.prefab == SHELL => Some(cube.count),
+                _ => None,
+            });
+        (eggs, got.sum::<u32>())
+    };
+    let (eggs, got) = shells(1);
+    assert_eq!(eggs, 1);
+    assert!((3..=22).contains(&got), "{got}");
+    assert_eq!(shells(2), (0, 0));
 }

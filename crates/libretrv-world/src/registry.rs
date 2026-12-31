@@ -4516,7 +4516,8 @@ impl Registry {
                 // A plugin chest's prefab is its device's.
                 let device = instance.sim.ents.device.get(&chest.entity);
                 let path = device.map_or(content.data.prop_prefab(prop), |device| &device.prefab);
-                let prefab = content.prefabs.get(path);
+                let path = path.to_owned();
+                let prefab = content.prefabs.get(&path);
                 let loot = prefab.and_then(|prefab| prefab.loot);
                 let reach = loot.map_or(near.reach, |loot| loot.reach);
                 let looters = instance.chest_looters(by, at, (reach, near.most));
@@ -4528,11 +4529,11 @@ impl Registry {
                     roll_at: (difficulty, zone_at(instance, at)),
                     biome: prop.chest_biome(),
                 };
-                (by, prop, fell, looters)
+                (by, prop, (path, fell), looters)
             })
             .collect();
         let mut events = paid;
-        for (by, prop, fell, looters) in chests {
+        for (by, prop, (path, fell), looters) in chests {
             let at = fell.at;
             let items = content
                 .data
@@ -4554,10 +4555,42 @@ impl Registry {
                 };
                 events.extend(self.drop_each(world, &fell, &[looter], now, "a chest's item's"));
             }
+            events.extend(self.leave_brood(world, (&path, &fell), &looters, now));
             if let Some(role) = prop.chest_role() {
                 let biome = prop.chest_biome();
                 let broken = crate::WorldEvent::ChestBroken { role, at, biome };
                 events.push(Outgoing::new(by, broken));
+            }
+        }
+        events
+    }
+
+    /// The creatures the chest `path` leaves where it `fell` for its `looters` (loot.yaml's `chest_brood`), each by its
+    /// own roll of the registry's dice.
+    fn leave_brood(
+        &mut self,
+        world: WorldId,
+        (path, fell): (&str, &Fell<'_>),
+        looters: &[SessionId],
+        now: Instant,
+    ) -> Vec<Outgoing> {
+        let content = Arc::clone(&self.content);
+        let zone = fell.roll_at.1;
+        let rows = content.data.loot().chest_brood.iter().filter(|row| {
+            let [low, high] = row.zones;
+            (low..=high).contains(&zone) && row.chests.iter().any(|chest| chest == path)
+        });
+        let mut events = Vec::new();
+        for row in rows {
+            for &looter in looters {
+                let hit = crate::gear::Dice(self.dice.roll()).unit() * 100.0 < row.chance;
+                let entity = self.player(looter).map(|player| player.entity);
+                let instance = self.instances.get_mut(&world);
+                let Some((entity, instance)) = entity.zip(instance).filter(|_| hit) else {
+                    continue;
+                };
+                let (sim, blocks) = instance.sim_and_blocks();
+                events.extend(sim.brood_born(&blocks, &row.prefab, entity, fell.at, now));
             }
         }
         events
@@ -5056,6 +5089,7 @@ impl Registry {
         let Some(instance) = self.instances.get_mut(&world) else {
             return Vec::new();
         };
+        let gem_world = instance.adventure2();
         let (mut events, through) = instance.tick_locks(now);
         let through: Vec<_> = (through.into_iter())
             .map(|opened| (zone_at(instance, opened.at), opened))
@@ -5086,8 +5120,11 @@ impl Registry {
             let wearer = self.wearer(session).ok();
             let class = self.player(session).map(|player| player.class);
             let (days, patron) = self.loot_days(session, now);
+            let tired = self.served.tired(opened.account);
             let roll_at = RollAt {
                 factor: loot.map_or(1.0, |loot| loot.factor),
+                tired: Some((&tired, now)),
+                world: gem_world.map(WorldKey::as_str),
                 pieces: pieces.max(1),
                 wearer: wearer.as_ref(),
                 class: class.map(|class| self.class_block(class)),
@@ -5100,6 +5137,7 @@ impl Registry {
                 .content
                 .loot_tags
                 .roll(tags, roll_at, self.dice.roll(), &self.content);
+            self.served.tire(opened.account, &drawn.tired);
             events.extend(self.drop_drawn(world, session, at, drawn, now, "a vault's"));
             events.push(souls);
         }
