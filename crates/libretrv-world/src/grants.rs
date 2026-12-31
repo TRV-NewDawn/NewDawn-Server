@@ -145,14 +145,15 @@ fn fresh(content: &WorldContent, stacks: &[ItemStack], ids: &EntityIds) -> Vec<I
             fresh.push(stack.clone());
         } else if let Some(fish) = crate::fishing::given(&content.fishing, &stack.prefab) {
             fresh.push(stack.clone().with_data(ItemData::Fish(fish)));
-        } else if let Some(gem) = crate::gems::given(content, &stack.prefab, ids.next().0) {
-            fresh.push(ItemStack::new(stack.prefab.clone(), 1).with_data(gem));
-            for _ in 1..stack.count {
-                let gem = crate::gems::given(content, &stack.prefab, ids.next().0);
-                fresh.extend(gem.map(|gem| ItemStack::new(stack.prefab.clone(), 1).with_data(gem)));
-            }
         } else {
-            fresh.push(stack.clone());
+            let gem = |_| {
+                let gem = crate::gems::given(content, &stack.prefab, ids.next().0)?;
+                Some(ItemStack::new(stack.prefab.clone(), 1).with_data(gem))
+            };
+            match (0..stack.count).map(gem).collect::<Option<Vec<_>>>() {
+                Some(gems) if !gems.is_empty() => fresh.extend(gems),
+                _ => fresh.push(stack.clone()),
+            }
         }
     }
     fresh
