@@ -377,8 +377,8 @@ fn teams_of(look: &PvpMode, data: &PvpData) -> Vec<Team> {
             .map(|n| Team {
                 id: LONE_TEAMS + i64::try_from(n).unwrap_or(0),
                 colour: data.lone_colour,
-                name: "",
-                trail: "",
+                name: wire::LONE_LOOK.0,
+                trail: wire::LONE_LOOK.1,
             })
             .collect()
     } else {
@@ -1189,7 +1189,7 @@ impl WorldHost {
         game.next = Beat::Home;
         game.home = Some(now + Duration::from_secs_f64(exit_s));
         let placings = game.placings(now);
-        let (team, winner) = game.winner();
+        let (team, _) = game.winner();
         let mut frame: Vec<RawMessage> = wire::game_state(game.game_service, State::Over)
             .ok()
             .into_iter()
@@ -1197,10 +1197,7 @@ impl WorldHost {
         frame.extend(game.flags_down());
         let mut ended = Board::default().timer(None).over(team);
         for fighter in game.players.values() {
-            frame.push(match winner {
-                Some(winner) => wire::individual_victory(fighter.entity, winner),
-                None => wire::team_victory(fighter.entity, team),
-            });
+            frame.push(wire::team_victory(fighter.entity, team));
             frame.push(wire::dying_vfx(fighter.entity, false));
             let mut row = Row::default()
                 .with(14, Val::F64(clock))

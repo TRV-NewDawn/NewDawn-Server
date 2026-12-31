@@ -1840,8 +1840,6 @@ pub const SCOREBOARD_COMPONENT_ID: u32 = 335;
 pub const SET_STAT_RESCALER: &str = "SetStatRescaler";
 /// Field 4 of `SetStatRescaler` (the set's component).
 pub const STAT_RESCALER_COMPONENT_ID: u32 = component(SET_STAT_RESCALER);
-/// A PvP match's winner, `IndividualVictory (int64)` on the announcer (the event).
-pub const INDIVIDUAL_VICTORY: &str = "IndividualVictory";
 /// The match's line on the announcer, `SendInfo (string)` (seen twice in a coin game, at the
 /// prepare and the spawn, its text redacted; no handler in the client, so its 345 the
 /// capture's).

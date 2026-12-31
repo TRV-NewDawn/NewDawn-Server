@@ -48,8 +48,11 @@ pub const PVP_RESPAWN_KIND: &str = "respawn_ctf";
 /// spawn; the lobby's rows hold the default 10).
 pub const GAME_TEAM: i64 = 11;
 
-/// The first team id of a player on a team of its own.
-pub const LONE_TEAMS: i64 = 100;
+/// The first team id of a player on a team of its own, the next arrival's one higher (seen 21 to 23).
+pub const LONE_TEAMS: i64 = 21;
+
+/// The name and trail of each such team, as recorded.
+pub const LONE_LOOK: (&str, &str) = ("All", "$VFX_PVP_TEAMTRAIL_TEAMNONE");
 
 /// The team's colour, `0xRRGGBBAA` (grey).
 pub const TEAM_COLOUR: u32 = 0x8080_80FF;
@@ -446,13 +449,6 @@ pub fn time_warning(own: u64) -> RawMessage {
 #[must_use]
 pub fn team_victory(entity: u64, team: i64) -> RawMessage {
     announced(entity, net_event::TEAM_VICTORY, &[Param::Int64(team)])
-}
-
-/// `IndividualVictory (winner)` on the player `entity`: the free-for-all's winner, its entity.
-#[must_use]
-pub fn individual_victory(entity: u64, winner: u64) -> RawMessage {
-    let winner = Param::Int64(winner.cast_signed());
-    announced(entity, net_event::INDIVIDUAL_VICTORY, &[winner])
 }
 
 /// `SendInfo (text)` on the player's own entity `own`.

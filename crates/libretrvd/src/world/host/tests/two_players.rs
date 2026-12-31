@@ -455,7 +455,8 @@ fn a_left_team_does_not_win() {
     assert!(won.iter().all(|params| params[0] == Param::Int64(stayed)));
 }
 
-/// A free-for-all's end tells every player's row its place, from the winner's 1.
+/// A free-for-all's end names the winner's own team as the recorded 1v1's did, and tells every player's
+/// row its place, from the winner's 1.
 #[test]
 fn free_for_alls_end_places_its_players() {
     use crate::protocol::minigames::{SCOREBOARD_COMPONENT, row_key};
@@ -477,8 +478,21 @@ fn free_for_alls_end_places_its_players() {
     }
     drain(&mut readers[0]);
     f.host.end_test_match(f.hub);
+    let ended = drain(&mut readers[0]);
+    let won: Vec<_> = (ended.iter())
+        .filter_map(|m| wire::WorldNetEvent::from_raw(m).ok())
+        .filter(|e| e.event_name.ends_with("Victory"))
+        .map(|e| {
+            (
+                e.event_name,
+                net_event::parse_params(&e.params.bytes).unwrap(),
+            )
+        })
+        .collect();
+    let first = ("TeamVictory".to_owned(), vec![Param::Int64(21)]);
+    assert_eq!(won, [first.clone(), first.clone(), first]);
     let mut places = BTreeMap::new();
-    for message in drain(&mut readers[0]) {
+    for message in ended {
         let Some(run) = message.field(1).and_then(|field| field.value.as_bytes()) else {
             continue;
         };
