@@ -84,6 +84,14 @@ struct Began {
 }
 
 impl Challenger {
+    /// First unpaid tier before this attempt. Earlier hours do not count.
+    pub(super) fn next_unpaid(&self, run: &Run) -> i64 {
+        self.statuses
+            .iter()
+            .find(|s| s.run == run.starts_ms && s.key.eq_ignore_ascii_case(&run.key))
+            .map_or(1, |s| s.level.max(1))
+    }
+
     /// Its day after `now`: when the day of its count has ended, one daily bonus on the day that
     /// ends next. Whether it started anew.
     fn roll_day(&mut self, now: i64) -> bool {
@@ -1022,6 +1030,28 @@ fn daily_left_update(own: u64, left: i64) -> Option<RawMessage> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeat_coin_attempt_starts_at_first_unpaid_tier() {
+        let run = Run {
+            key: "minigame_collect_test".into(),
+            starts_ms: 10,
+            ends_ms: 20,
+        };
+        let mut player = Challenger::default();
+        assert_eq!(player.next_unpaid(&run), 1);
+        player.begin(&run, 4, Vec::new());
+        player.statuses[0].level = 3;
+        assert_eq!(player.next_unpaid(&run), 3);
+        assert_eq!(
+            player.next_unpaid(&Run {
+                starts_ms: 30,
+                ends_ms: 40,
+                ..run
+            }),
+            1
+        );
+    }
 
     /// Two worlds running two keys under one hour's id (a `tiers` row): entering the second resets
     /// its key's status from an earlier run, and coming back keeps the first key's progress.

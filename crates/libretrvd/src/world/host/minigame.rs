@@ -865,10 +865,17 @@ impl WorldHost {
         for (&session, player) in &game.players {
             frame.push(wire::team_victory(player.entity, GAME_TEAM));
             let reached = levels_reached(&game.thresholds, player.score);
-            let level = i64::try_from(reached).unwrap_or(0) + 1;
+            // Hidden Dojo replays: the same player had (f17,f18) = (1,3),
+            // (3,4), (4,4). The last attempt awarded no new tier.
+            let previous = self
+                .members
+                .get(&session)
+                .and_then(|member| member.challenger.as_ref())
+                .map_or(1, |player| player.next_unpaid(&run));
+            let level = previous.max(i64::try_from(reached).unwrap_or(0) + 1);
             let row = Row::default()
                 .with(14, libretrv_entity::Val::F64(clock))
-                .with(17, libretrv_entity::Val::Int(1))
+                .with(17, libretrv_entity::Val::Int(previous))
                 .with(18, libretrv_entity::Val::Int(level))
                 .with(21, libretrv_entity::Val::Bool(true));
             ended = ended.patch(player.key, row);
