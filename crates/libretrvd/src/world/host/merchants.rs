@@ -1248,7 +1248,7 @@ impl WorldHost {
     }
 
     /// The offer `at` of catalog `catalog` that `session`'s player may buy now, its key its
-    /// period's.
+    /// period's; a store product's as it stands.
     fn offer(&self, session: SessionId, catalog: u64, at: u64) -> Result<Offer, Refusal> {
         let member = self.members.get(&session).ok_or(Refusal::NoStore)?;
         let merchant = member.merchant.ok_or(Refusal::NoStore)?;
@@ -1257,7 +1257,12 @@ impl WorldHost {
         let index = |i: u64| usize::try_from(i).unwrap_or(usize::MAX);
         let of = catalogs.get(index(catalog)).ok_or(Refusal::NoOffer)?;
         let offer = of.offers.get(index(at)).ok_or(Refusal::NoOffer)?;
-        if !(offer.plain || offer.fixture || offer.product.is_some()) || !of.any {
+        // What its player paid the store for was checked there, before the count that is now at its
+        // limit: a refusal here would be of something it holds.
+        if offer.product.is_some() {
+            return Ok(offer.clone());
+        }
+        if !(offer.plain || offer.fixture) || !of.any {
             return Err(Refusal::NotPlain);
         }
         self.sellable(session, &catalogs, offer, &member.npc_purchases, now)

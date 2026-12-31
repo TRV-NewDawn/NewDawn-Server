@@ -1353,6 +1353,74 @@ fn karma_crystal_needs_objective() {
     assert_eq!(bag.count_of(CRYSTAL), 1);
 }
 
+/// The costume merchant's offers are the store's products, each class's in a catalog of its own. What
+/// its player paid the store for is answered as bought, though its count is at its limit by then; a
+/// plain offer for one class stays refused.
+#[test]
+fn a_paid_costume_is_answered_as_bought() {
+    use libretrv_entity::EntityBuilder;
+
+    const TAILOR: u64 = 900_032;
+    const COSTUME: &str = "NPC_ITEM_SKIN_BARD_JESTER";
+    let offer = |fields: [(u64, Val); 3]| {
+        let offer = Obj::new()
+            .with(0, Val::Str(LURE.into()))
+            .with(1, Val::Int(1));
+        let offer = fields
+            .into_iter()
+            .fold(offer, |offer, (num, val)| offer.with(num, val));
+        Val::Obj(offer)
+    };
+    let costume = offer([
+        (6, Val::Str("jester".into())),
+        (9, Val::Str(COSTUME.into())),
+        (15, Val::Int(1)),
+    ]);
+    let plain = offer([
+        (2, Val::Str(FLUX.into())),
+        (3, Val::Int(1)),
+        (6, Val::Str(String::new())),
+    ]);
+    let limit = Val::Obj(Obj::new().with(0, Val::Int(1)));
+    let catalog = Obj::new()
+        .with(0, Val::List(vec![costume, plain]))
+        .with(1, Val::StrMap(vec![("jester".into(), limit)]))
+        .with(4, Val::Int(16));
+    let mut store = Body::new(0x218).unwrap();
+    store
+        .set_in(1, 0, Val::List(vec![Val::Obj(catalog)]))
+        .unwrap();
+    let mut own = Body::new(0x00).unwrap();
+    own.set_in(0, 0, Val::Str("npc/hub/martialarts_master".into()))
+        .unwrap();
+    let subject = i64::try_from(TAILOR).unwrap();
+    let mut entity = EntityBuilder::new(0x58, subject);
+    entity.push(&own).push(&store);
+    let spawn = wire::WorldSpawnEntity {
+        entity_id: Some(TAILOR),
+        entity: entity.assemble().into(),
+        ..wire::WorldSpawnEntity::default()
+    };
+    let entry = HubEntry::synthetic(None).unwrap().with_spawn(spawn);
+    let mut f =
+        Fixture::start_with_content(None, Arc::new(entry), None, FIRST_ID, tables::placeholder());
+    let alice = f.account("Alice");
+    let (mut to_alice, _) = f.join(1, alice, 41);
+    let session = SessionId(1);
+    (f.host).world_interaction(&mut f.store, session, subject, 1);
+    drain(&mut to_alice);
+    // As the store's purchase leaves it.
+    let member = f.host.members.get_mut(&session).unwrap();
+    member.npc_purchases.insert("jester".into(), 1);
+    for (at, bought) in [(0, true), (1, false)] {
+        f.host.purchase(&mut f.store, session, 0, at);
+        let frames = drain_frames(&mut to_alice);
+        let answer = protocol::purchase_completed(41, at, bought);
+        assert_eq!(frames.last().and_then(|frame| frame.first()), Some(&answer));
+    }
+    assert_eq!(f.host.members[&session].npc_purchases["jester"], 1);
+}
+
 /// The Jump Starter Pack (data/store.yaml), a money product only an admin grants (the default
 /// one). Its player cannot buy it in credits, since it is in no book. A Steam purchase of it is
 /// refused in S1's form. An admin's grant gives its contents' items and its two mounts, told the
