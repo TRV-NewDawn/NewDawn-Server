@@ -18,9 +18,6 @@ use crate::world::content::{Bonus, Claiming};
 /// PvP match and whether its first completed and first won were paid then.
 pub(crate) const PVP_DAILY_KEY: &str = "pvp_daily";
 
-/// The colour of the day's first match's notices.
-const GOLD: i32 = -2_686_976;
-
 /// A player's PvP day ([`PVP_DAILY_KEY`]).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
 struct PvpDay {
@@ -68,16 +65,13 @@ impl WorldHost {
                 ..PvpDay::default()
             }
         };
-        let mut firsts = Vec::new();
         if !day.completed {
             keys.push(data.daily.complete.clone());
             day.completed = true;
-            firsts.push(["$PVP_FirstGameOfDay", "$Claims_PVP_daily_complete"]);
         }
         if placing.won && !day.won {
             keys.push(data.daily.win.clone());
             day.won = true;
-            firsts.push(["$PVP_FirstWinOfDay", "$Claims_PVP_daily_win"]);
         }
         keys.retain(|key| !key.is_empty());
         if keys.is_empty() {
@@ -89,10 +83,6 @@ impl WorldHost {
             Ok(gave) => gave,
             Err(reason) => return debug!(?reason, "a PvP match's claims not paid"),
         };
-        for [key, claim] in firsts {
-            let line = crate::protocol::delves::forms::loc(key, GOLD, &[claim.to_owned()]);
-            self.queue(session, &[line]);
-        }
         // What reached the bag moved the adventures in the give (`bag`).
         self.tell_gave(account, gave);
     }
