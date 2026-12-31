@@ -62,10 +62,10 @@ taglights:
     - [yellow, 0xC84]
     - [red, 0xE11]
     - [green, 0x1E1]
-    - [blue, 0x22E]          # by name
+    - [blue, 0x1EE]          # Seen in Underwater tiers
     - [chartreuse_yellow, 0xBE1]  # by name
     - [pink, 0xE6A]          # by name
-    - [sail_blue, 0x6AE]     # by name
+    - [sail_blue, 0xABE]     # Seen in Underwater tiers
     - [white, 0xDDD]         # by name
     - [white_bright, 0xFFF]  # by name
 

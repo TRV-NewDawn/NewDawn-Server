@@ -1,29 +1,27 @@
-# CastleCatastra: its delve tier dressing, its own row; the rules every row shares are
-# data/delves/dressing.yaml. A placeholder: the official dressing of this biome is unknown. Its
-# ranges are its twin's. Its colours and sets come from the install where marked F. Every unmarked
-# value is a guess.
-src: chosen here on its twin Graveyard; the capture never entered this biome
+# CastleCatastra: its delve tier dressing, its own row; the rules every row shares are data/delves/dressing.yaml.
+# Measured on recorded rooms; the counts are a tier's (14 rooms).
+src: 19 recorded rooms of 2 depths, nearly all of one depth
 key: CastleCatastra
-dressing: placeholder
-twin: Graveyard
-colour: 0x919CA4          # the memento's darkest theme colour
-tint: [[0.785, 0.997], [0.858, 0.998]]   # the twin's
-liquid: {still: 86, flowing: 87, bits: 0, flowed: 1030}   # balefire ("Balefire Outgrowth" decor)
+dressing: observed
+colour: 0x919CA4          # chosen here: the memento's darkest theme colour
+tint: [[0.785, 0.997], [0.858, 0.998]]   # chosen here: Graveyard's
+liquid: {still: 86, flowing: 87, bits: 0, flowed: 1030}   # chosen here: seen none in its rooms
 ornaments:            # tag 9: a hanger of a set, grown down from the slot
-  fill: 0.41             # the twin's fill and size; the set's colours (F)
-  size: [6, 18]
+  fill: 0.47             # Seen 173 of 372
+  size: [24, 394]
   hangers:
-    - {weight: 1.0, parts: [{kind: 55, colours: [0xF0F0F0, 0xE5E5E5, 0xF9F9F9, 0xFFFFFF, 0xD6D6D6], high: 1}]}   # rock_white
-sources: 0.84            # tag 10: the twin's
+    - {weight: 1.00, parts: [{kind: 21, colours: [0x162016, 0x7CBE31, 0x192419, 0xA5CE33, 0x1F311F]}]}
+sources: 0.84            # chosen here: its own rooms have no tag 10
 lights:               # tag 11
-  fill: 0.73             # the twin's fill; the picks chosen here
+  fill: 0.78             # Seen 269 of 345
   pick:
-    - {taglight: green, weight: 1}
-    - {taglight: purple, weight: 1}
-# decor: its plants, its kind-34 range less its props, a particle by name
+    - {taglight: white_dim, weight: 269}
+# decor: seen cells (stacks) a tier, mount, rotation and high bits
 decor:
-  - {at: floor, kind: 63, plant: geode_cave_moonlitmoss, n: 13}
-  - {at: wall, kind: 63, rot: 1, plant: geode_cave_wallflowers, n: 13}
-  - {at: floor, kind: 34, value: 0x26, n: 15}
-  - {at: floor, kind: 34, value: 0x37, n: 15}
+  - {at: wall, kind: 34, value: 0x38, rot: 1, high: 1, n: 23}
+  - {at: floor, kind: 4, high: 1, prefab: deco/events/oct2021/deco_werewolf_bones_04, n: 18}
+  - {at: floor, kind: 4, high: 1, prefab: deco/events/oct2021/deco_werewolf_bones_01, n: 15}
+  - {at: floor, kind: 4, high: 1, prefab: deco/events/oct2021/deco_werewolf_bones_02, n: 15}
+  - {at: floor, kind: 4, high: 1, prefab: deco/events/oct2021/deco_werewolf_bones_03, n: 13}
+  - {at: floor, kind: 63, plant: harvesting_dragonskull, n: 13}
 coins: {coin: delve_crystal_catastrophe_small, share: 0.25}   # Inferred its text: found in Castle Catastra, the share chosen here
