@@ -701,14 +701,14 @@ pub struct WorldConfig {
     #[serde(default = "default_on")]
     pub skylands: bool,
     /// Whether the atlas's Geode Topside items (levels 11 to 15) and the geode hub's portal lead
-    /// into Geode Topside (data/adventure2/topside.yaml): off, the default, their joins are
+    /// into Geode Topside (data/adventure2/topside.yaml): on, the default; off, their joins are
     /// refused. Its lairs, dungeons and landing pads come from `dungeon_archive`.
-    #[serde(default)]
+    #[serde(default = "default_on")]
     pub topside: bool,
     /// Whether the atlas's Igneous Islands items (levels 10 to 15) and its placed portals lead into
-    /// the Igneous Islands (data/adventure2/igneous.yaml): off, the default, their joins are refused.
-    /// Its Larges come from `dungeons`, its lairs and pads from `dungeon_archive`.
-    #[serde(default)]
+    /// the Igneous Islands (data/adventure2/igneous.yaml): on, the default; off, their joins are
+    /// refused. Its Larges come from `dungeons`, its lairs and pads from `dungeon_archive`.
+    #[serde(default = "default_on")]
     pub igneous: bool,
     /// What a hit that takes a player to 0 does ([`libretrv_world::combat`]): `experimental`, the
     /// default, kills it and its client respawns it at the world's spawn; `off` knocks it out.
@@ -2519,8 +2519,7 @@ world:
             config.world.everdark && config.world.drowned && config.world.skylands,
             "the gem worlds served"
         );
-        assert!(!config.world.igneous, "the Igneous Islands only on request");
-        assert!(!config.world.topside, "Geode Topside only where asked for");
+        assert!(config.world.topside && config.world.igneous, "and these");
     }
 
     #[test]

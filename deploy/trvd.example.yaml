@@ -262,13 +262,13 @@ world:
   # default. Its Larges come from dungeons, its lairs and start pads from dungeon_archive;
   # without them its islands stand empty and players arrive on bare ground.
   # skylands: true
-  # The Igneous Islands behind the atlas's levels 10 to 15 and its placed rank portals: off, the
+  # Geode Topside behind the atlas's geode11 items (levels 11 to 15) and the geode hub's portal: on, the default. Its
+  # lairs, dungeons and landing pads come from dungeon_archive (its geode folder).
+  # topside: true
+  # The Igneous Islands behind the atlas's levels 10 to 15 and its placed rank portals: on, the
   # default. Its Larges come from dungeons, its lairs, ships and start ship from dungeon_archive;
   # without them its ground stands bare.
-  # igneous: false
-  # Geode Topside behind the atlas's geode11 items (levels 11 to 15) and the geode hub's portal: off by default. Its
-  # lairs, dungeons and landing pads come from dungeon_archive (its geode folder).
-  # topside: false
+  # igneous: true
 
 classes:
   # The classes with LibreTRV's own kit in place of the game's, by file stem: neonninja so far
