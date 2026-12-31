@@ -500,14 +500,14 @@ pub fn death_message(service: u64, dead: u64, killer: u64) -> RawMessage {
     net_event_message(service, net_event::ON_DEATH_MESSAGE, &params, id)
 }
 
-/// `SetShowFlagScores (shown)` on the scoreboard service `service`.
+/// `SetShowFlagScores (false)` on the scoreboard service `service`.
 #[must_use]
-pub fn show_flag_scores(service: u64, shown: bool) -> RawMessage {
+pub fn hide_flag_scores(service: u64) -> RawMessage {
     let id = net_event::SCOREBOARD_COMPONENT_ID;
     net_event_message(
         service,
         net_event::SET_SHOW_FLAG_SCORES,
-        &[Param::Uint(if shown { 2 } else { 0 })],
+        &[Param::Uint(0)],
         id,
     )
 }

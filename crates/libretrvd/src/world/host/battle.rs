@@ -9,9 +9,9 @@ use libretrv_world::progress::Track;
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 
+use super::WorldHost;
 use super::pvp::Placing;
 use super::tally::PvpCount;
-use super::{Delivery, WorldHost};
 use crate::world::content::{Bonus, Claiming};
 
 /// The key of `profile_meta`'s `extra` under which trvd keeps the game day of a player's last
@@ -36,7 +36,7 @@ impl WorldHost {
         let Some(data) = self.pvp_data() else {
             return;
         };
-        let (session, account, team) = (placing.session, placing.account, placing.counted);
+        let (session, account, team) = (placing.session, placing.account, placing.team);
         self.count_pvp(session, PvpCount::Played, 1, team);
         if placing.won {
             self.count_pvp(session, PvpCount::Won, 1, team);
@@ -91,7 +91,7 @@ impl WorldHost {
         };
         for [key, claim] in firsts {
             let line = crate::protocol::delves::forms::loc(key, GOLD, &[claim.to_owned()]);
-            self.deliver_frame(session, vec![line], Delivery::Reliable);
+            self.queue(session, &[line]);
         }
         // What reached the bag moved the adventures in the give (`bag`).
         self.tell_gave(account, gave);

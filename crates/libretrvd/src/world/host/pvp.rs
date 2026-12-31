@@ -1,7 +1,5 @@
 //! The PvP matches an admin opens (data/minigames.yaml's `pvp:`, "PvP match").
 
-mod flags;
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
@@ -125,11 +123,6 @@ struct Fighter {
     team: i64,
     kills: u32,
     deaths: u32,
-    /// Its kills; in Capture the Flag the points of its flags.
-    score: i32,
-    captures: u32,
-    /// Where it last was.
-    last: Option<[f32; 3]>,
     /// Whether it hit another player.
     fought: bool,
     /// When it may come back from its death.
@@ -152,8 +145,6 @@ pub(super) struct Placing {
     pub(super) account: AccountId,
     /// Whether the match was a team match.
     pub(super) team: bool,
-    /// The match's kind for the player's counters ([`WorldHost::count_pvp`]).
-    pub(super) counted: Option<bool>,
     /// Whether it won: the winner, or a player of the winning team.
     pub(super) won: bool,
     /// Its place: 0 the winners, 1 a free-for-all's runner-up, 2 every other player.
@@ -177,8 +168,6 @@ pub(super) struct Match {
     /// Each team's spawns.
     sides: BTreeMap<i64, Vec<[f32; 3]>>,
     barred: u8,
-    /// Capture the Flag's.
-    flags: Option<flags::Flags>,
     game_service: u64,
     board: u64,
     state: State,
@@ -219,7 +208,6 @@ impl Match {
             spawns,
             sides,
             barred: 0,
-            flags: None,
             game_service: 0,
             board: 0,
             state: State::Lobby,
@@ -273,17 +261,12 @@ impl Match {
         Side { team, spawns }
     }
 
-    /// The score of `team`, its players' together.
-    fn team_score(&self, team: i64) -> i32 {
+    /// The kills of `team`.
+    fn team_kills(&self, team: i64) -> u32 {
         (self.players.values())
             .filter(|fighter| fighter.team == team)
-            .map(|fighter| fighter.score)
+            .map(|fighter| fighter.kills)
             .sum()
-    }
-
-    /// Its kind for its players' counters: Capture the Flag has none yet.
-    fn counted(&self) -> Option<bool> {
-        (!self.look.flags).then_some(self.look.teams > 0)
     }
 
     /// Where the match is, in words.
@@ -326,7 +309,6 @@ impl Match {
                 session,
                 account: f.account,
                 team: self.look.teams > 0,
-                counted: self.counted(),
                 won: won(f),
                 place,
                 fought: f.fought,
@@ -337,8 +319,8 @@ impl Match {
         self.players.iter().map(placing).collect()
     }
 
-    /// The winning team, and in a free-for-all its one player's entity: the highest
-    /// score, the earlier player or lower team first on a tie.
+    /// The winning team, and in a free-for-all its one player's entity: the most kills, the
+    /// earlier player or lower team first on a tie.
     fn winner(&self) -> (i64, Option<u64>) {
         if self.look.teams == 0 {
             let best = (self.players.values()).fold(None::<&Fighter>, |best, fighter| match best {
@@ -350,11 +332,11 @@ impl Match {
         let team =
             (self.teams.iter())
                 .map(|team| team.id)
-                .fold(None::<(i64, i32)>, |best, team| {
-                    let score = self.team_score(team);
+                .fold(None::<(i64, u32)>, |best, team| {
+                    let kills = self.team_kills(team);
                     match best {
-                        Some(best) if best.1 >= score => Some(best),
-                        _ => Some((team, score)),
+                        Some(best) if best.1 >= kills => Some(best),
+                        _ => Some((team, kills)),
                     }
                 });
         (team.map_or(0, |(team, _)| team), None)
@@ -450,16 +432,6 @@ impl WorldHost {
             spawns.push(centre_top(&pads, offset));
         }
         let barred = minigame::map_barred_rides(&pads);
-        let ids: Vec<i64> = (teams_of(&look, data).iter().take(look.teams))
-            .map(|team| team.id)
-            .collect();
-        let flags = (look.flags.then(|| flags::Flags::of_map(&pads, &ids))).flatten();
-        if look.flags && flags.is_none() {
-            warn!(
-                map = setup.map,
-                "a map without the stands of Capture the Flag"
-            );
-        }
         if !room.tagged(CLASS_RULE_TAG).is_empty() {
             warn!(
                 map = setup.map,
@@ -509,7 +481,6 @@ impl WorldHost {
         };
         let made = Match {
             barred,
-            flags,
             game_service,
             board,
             ..Match::lobby(setup, look, teams, spawns, sides)
@@ -586,9 +557,6 @@ impl WorldHost {
             team,
             kills: 0,
             deaths: 0,
-            score: 0,
-            captures: 0,
-            last: None,
             fought: false,
             back: None,
             since: now,
@@ -609,7 +577,6 @@ impl WorldHost {
             game.spawns[game.arrivals % game.spawns.len()]
         };
         let (board, barred, state) = (game.board, game.barred, game.state);
-        let flag_scores = game.look.flags;
         let short = game.look.capacity.saturating_sub(game.players.len());
         let starts_clock = clock
             + game
@@ -627,7 +594,7 @@ impl WorldHost {
             Err(error) => error!(%error, "a PvP match's row could not be built"),
         }
         let mut own = vec![
-            wire::show_flag_scores(board, flag_scores),
+            wire::hide_flag_scores(board),
             wire::stat_ranges(entity, wire::PVP_RANGES),
             wire::death_ui(entity, began),
             protocol::no_ride_update(entity, barred),
@@ -648,9 +615,6 @@ impl WorldHost {
             }
         }
         own.extend(self.rows_for_newcomer(&others, began, board));
-        if state == State::Playing {
-            own.extend(self.flags_for_newcomer(world));
-        }
         inbox.bar_rides(barred);
         self.deliver_frame(session, own, Delivery::Reliable);
         self.registry.set_stat_rescaler(session, wire::PVP_RANGES);
@@ -660,7 +624,7 @@ impl WorldHost {
     }
 
     /// The scoreboard as it stands of the players `others`, for a newcomer's: their rows with
-    /// their kills and deaths and, once the match `began`, their teams with their scores.
+    /// their kills and deaths and, once the match `began`, their teams with their kills.
     fn rows_for_newcomer(&self, others: &[Fighter], began: bool, board: u64) -> Option<RawMessage> {
         let mut caught_up = Board::default();
         let mut teams: BTreeMap<i64, i64> = BTreeMap::new();
@@ -672,13 +636,13 @@ impl WorldHost {
                 .with(1, Val::I64(other.team))
                 .with(KILLS_FIELD, Val::Int(other.kills.into()))
                 .with(DEATHS_FIELD, Val::Int(other.deaths.into()))
-                .with(SCORE_FIELD, Val::Int(other.score.into()));
+                .with(SCORE_FIELD, Val::Int(other.kills.into()));
             caught_up = caught_up.insert(other.key(), row);
-            *teams.entry(other.team).or_default() += i64::from(other.score);
+            *teams.entry(other.team).or_default() += i64::from(other.kills);
         }
         if began {
-            for (team, score) in teams {
-                caught_up = caught_up.team(team).team_score(team, score);
+            for (team, kills) in teams {
+                caught_up = caught_up.team(team).team_score(team, kills);
             }
         }
         caught_up.update(board).ok().flatten()
@@ -693,7 +657,6 @@ impl WorldHost {
         let Some(min_players) = self.pvp_data().map(|data| data.min_players) else {
             return;
         };
-        self.drop_flag(world, session, Instant::now());
         let Some(game) = self.matches.get_mut(&world) else {
             return;
         };
@@ -736,13 +699,13 @@ impl WorldHost {
         if game.state != State::Playing {
             return;
         }
-        let counted = game.counted();
         let Some(victim) = game.players.get_mut(&session) else {
             return;
         };
         victim.deaths += 1;
         victim.back = Some(Instant::now() + respawn);
         let (dead, deaths) = (victim.entity, victim.deaths);
+        let team_match = game.look.teams > 0;
         let mut board = Board::default().patch(
             victim.key(),
             Row::default().with(DEATHS_FIELD, Val::Int(deaths.into())),
@@ -759,22 +722,18 @@ impl WorldHost {
             scorer.fought = true;
             let (entity, key, team, kills) =
                 (scorer.entity, scorer.key(), scorer.team, scorer.kills);
-            let mut row = Row::default().with(KILLS_FIELD, Val::Int(kills.into()));
-            if !game.look.flags {
-                scorer.score += 1;
-                let score = scorer.score;
-                row = row.with(SCORE_FIELD, Val::Int(score.into()));
-                let team_score = game.team_score(team);
-                board = board.team_score(team, team_score.into());
-                let reached = if game.look.teams == 0 {
-                    score
-                } else {
-                    team_score
-                };
-                won = game.setup.kills > 0 && i64::from(reached) >= i64::from(game.setup.kills);
-            }
-            board = board.patch(key, row);
-            debug!(world = %world, killer = entity, dead, kills, "a PvP kill");
+            let row = Row::default()
+                .with(KILLS_FIELD, Val::Int(kills.into()))
+                .with(SCORE_FIELD, Val::Int(kills.into()));
+            let team_kills = game.team_kills(team);
+            board = board.patch(key, row).team_score(team, team_kills.into());
+            let reached = if game.look.teams == 0 {
+                kills
+            } else {
+                team_kills
+            };
+            won = game.setup.kills > 0 && reached >= game.setup.kills;
+            debug!(world = %world, killer = entity, dead, kills, team_kills, "a PvP kill");
         }
         let by = killer_session.map_or(0, |_| hitter);
         let mut told = vec![wire::death_message(game.board, dead, by)];
@@ -783,10 +742,9 @@ impl WorldHost {
             Err(error) => error!(%error, "a PvP match's kill could not be shown"),
         }
         self.tell_match(world, &told);
-        self.drop_flag(world, session, Instant::now());
-        self.count_pvp(session, PvpCount::Death, 1, counted);
+        self.count_pvp(session, PvpCount::Death, 1, team_match);
         if let Some(killer) = killer_session {
-            self.count_pvp(killer, PvpCount::Kill, 1, counted);
+            self.count_pvp(killer, PvpCount::Kill, 1, team_match);
         }
         if won {
             info!(world = %world, "a PvP match is won on its kills");
@@ -815,9 +773,9 @@ impl WorldHost {
             if let Some(fighter) = game.players.get_mut(&session) {
                 fighter.fought = true;
             }
-            let counted = game.counted();
+            let team_match = game.look.teams > 0;
             let amount = amount.round() as i64;
-            self.count_pvp(session, PvpCount::Damage, amount, counted);
+            self.count_pvp(session, PvpCount::Damage, amount, team_match);
         }
     }
 
@@ -966,7 +924,6 @@ impl WorldHost {
         for (session, line) in lines {
             self.deliver_frame(session, vec![line], Delivery::Reliable);
         }
-        self.follow_flags(world, now);
         loop {
             let Some(game) = self.matches.get_mut(&world) else {
                 return;
@@ -982,9 +939,6 @@ impl WorldHost {
             };
             game.next = beat.next(&data);
             self.match_beat(world, beat, &data, now, due);
-            if beat == Beat::Begin {
-                self.follow_flags(world, now);
-            }
         }
     }
 
@@ -1127,7 +1081,6 @@ impl WorldHost {
             .ok()
             .into_iter()
             .collect();
-        frame.extend(game.flags_down());
         let mut ended = Board::default().timer(None).over(team);
         for fighter in game.players.values() {
             frame.push(match winner {
@@ -1246,30 +1199,6 @@ impl WorldHost {
     #[cfg(test)]
     pub(crate) fn end_test_match(&mut self, world: WorldId) {
         self.end_match(world, Instant::now());
-    }
-
-    /// The match of `world` plays now, Capture the Flag with a flag at each of `stands` and a
-    /// place to take flags to at each of `takes`, each a team's.
-    #[cfg(test)]
-    pub(crate) fn play_test_flags(
-        &mut self,
-        world: WorldId,
-        stands: &[(i64, [i32; 3])],
-        takes: &[(i64, [i32; 3])],
-    ) {
-        let Some(game) = self.matches.get_mut(&world) else {
-            return;
-        };
-        game.state = State::Playing;
-        game.flags = Some(flags::Flags::at(stands, takes));
-        self.follow_flags(world, Instant::now());
-    }
-
-    /// The score of `session`'s player in the match of its world.
-    #[cfg(test)]
-    pub(crate) fn pvp_score(&self, session: SessionId) -> Option<i32> {
-        let game = self.matches.get(&self.registry.world_of(session)?)?;
-        game.players.get(&session).map(|fighter| fighter.score)
     }
 
     /// The team of `session`'s player in the match of its world.

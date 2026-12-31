@@ -22,7 +22,6 @@ pub mod delves;
 mod entities;
 mod events;
 mod far;
-pub(crate) mod flags;
 pub mod garden;
 mod invasions;
 mod inventory;
@@ -107,8 +106,8 @@ pub(crate) use cornerstones::{
 pub use crafting::CRAFTING_COMPONENT;
 pub(crate) use crafting::{
     CraftingChange, crafting_body, crafting_complete, crafting_update, delve_unlock_blocked,
-    delve_unlock_consumed, random_collectable, recipe_learnt, recipe_unlock_fail, skill_raised,
-    soul_consumed, station_spawn,
+    delve_unlock_consumed, random_collectable, recipe_learnt, recipe_unlock_fail, soul_consumed,
+    station_spawn,
 };
 pub use crystal_gear::{CRYSTAL_GEAR_COMPONENT, CRYSTAL_GEAR_SERVICE, crystal_gear_entity};
 pub use custom_emotes::{

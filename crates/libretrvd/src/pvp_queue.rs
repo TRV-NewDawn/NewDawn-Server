@@ -103,7 +103,7 @@ async fn open_match(shared: &Arc<Shared>) {
     let after = Duration::from_secs_f64(data.queue.after_s.max(0.0));
     let now = Instant::now();
     let players = (shared.pvp_queue).ready(now, data.queue.size, data.min_players, after);
-    let modes = data.queue_modes(players.len(), shared.feature_on(Feature::CaptureFlag));
+    let modes = data.queue_modes(players.len());
     let Some(mode) = pick(&modes) else {
         return;
     };
@@ -151,11 +151,9 @@ mod tests {
     fn every_number_of_players_has_a_mode() {
         let data = &MinigamesData::builtin().pvp;
         for players in data.min_players..=data.queue.size {
-            assert!(!data.queue_modes(players, false).is_empty(), "{players}");
+            assert!(!data.queue_modes(players).is_empty(), "{players}");
         }
-        assert_eq!(data.queue_modes(2, true), ["dm_2", "teamdm_3v3"]);
-        assert_eq!(data.queue_modes(9, false), ["dm_10", "teamdm_5v5"]);
-        let flags = ["ctf_5v5", "dm_10", "teamdm_5v5"];
-        assert_eq!(data.queue_modes(9, true), flags);
+        assert_eq!(data.queue_modes(2), ["dm_2", "teamdm_3v3"]);
+        assert_eq!(data.queue_modes(9), ["dm_10", "teamdm_5v5"]);
     }
 }

@@ -117,30 +117,10 @@ pub struct PvpData {
     /// two players (`crate::travel`'s `Destination::Private` carries a pair).
     #[serde(default)]
     pub private: BTreeMap<String, String>,
-    /// Capture the Flag's.
-    pub flags: PvpFlags,
     /// The teams' colours, team 0 first.
     pub colours: Vec<u32>,
     /// The colour of a player on a team of its own.
     pub lone_colour: u32,
-}
-
-/// Capture the Flag's points and waits, in seconds.
-#[derive(Debug, Clone, Copy, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct PvpFlags {
-    /// What the neutral flag scores.
-    pub neutral_points: i32,
-    /// What another team's flag scores.
-    pub team_points: i32,
-    /// How long after its capture the neutral flag is back.
-    pub neutral_back_s: f64,
-    /// How long after its capture a team's flag is back.
-    pub team_back_s: f64,
-    /// How long a dropped flag lies.
-    pub loose_s: f64,
-    /// How near a player must come to a flag, or to its team's place for them.
-    pub reach: libretrv_world::minigame::Reach,
 }
 
 /// The teams of [`PvpData`] made by invite (`crate::pvp_teams`).
@@ -220,18 +200,12 @@ pub struct PvpMode {
     /// The maps a queue's match takes one of; the data's `map` when empty.
     #[serde(default)]
     pub maps: Vec<String>,
-    /// Whether it is Capture the Flag ([`PvpFlags`]), whose teams score by flags alone.
-    #[serde(default)]
-    pub flags: bool,
 }
 
 impl PvpData {
-    /// The modes a queue's match of `players` may be, by key: with room for all, a third full;
-    /// Capture the Flag only with `flags`.
-    pub(crate) fn queue_modes(&self, players: usize, flags: bool) -> Vec<&str> {
-        let fits = |mode: &PvpMode| {
-            players <= mode.capacity && players * 3 >= mode.capacity && (flags || !mode.flags)
-        };
+    /// The modes a queue's match of `players` may be, by key: with room for all, a third full.
+    pub(crate) fn queue_modes(&self, players: usize) -> Vec<&str> {
+        let fits = |mode: &PvpMode| players <= mode.capacity && players * 3 >= mode.capacity;
         (self.modes.iter())
             .filter(|(_, mode)| fits(mode))
             .map(|(key, _)| key.as_str())
@@ -248,16 +222,6 @@ impl PvpData {
             Some("a match's announcement must come before its spawn")
         } else if self.respawn_s < 0.0 || self.queue.size < self.min_players {
             Some("a match's respawn must take some time, its queue its fewest players")
-        } else if [
-            self.flags.neutral_back_s,
-            self.flags.team_back_s,
-            self.flags.loose_s,
-        ]
-        .iter()
-        .any(|&wait| wait < 0.0)
-            || (self.modes.values()).any(|mode| mode.flags && mode.teams < 2)
-        {
-            Some("a flag's waits must not be below 0, its match needs teams")
         } else if self.min_players < 2 || self.open_s <= 0.0 {
             Some("a match needs two players and some time to find them")
         } else if (self.private.values())

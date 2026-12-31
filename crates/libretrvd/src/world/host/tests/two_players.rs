@@ -261,67 +261,6 @@ fn team_match_seats_mates_together() {
     assert_eq!(teams, [Some(11), Some(11), Some(12)]);
 }
 
-/// Capture the Flag: Alice brings the middle flag home for 1 point and dies with Bob's team's flag,
-/// which goes back to its stand at his touch.
-#[test]
-fn flags_are_taken_scored_and_returned() {
-    let mut f = Fixture::start(None);
-    let minigames = crate::world::content::Minigames::new(
-        crate::world::content::MinigamesData::builtin(),
-        std::path::Path::new("/nonexistent"),
-        &Default::default(),
-        &[],
-    );
-    f.host.set_minigames(Some(Arc::new(minigames)));
-    f.host.open_test_match(f.hub, "ctf_5v5", 4, f.spawn);
-    let (alice, bob) = (f.account("Alice"), f.account("Bob"));
-    let (mut to_alice, _) = f.join(1, alice, 41);
-    let (mut to_bob, _) = f.join(2, bob, 42);
-    let cell = |x: i32| {
-        let at = [f.spawn[0] + x as f32, f.spawn[1], f.spawn[2]];
-        at.map(|v| v.floor() as i32)
-    };
-    let (middle, theirs, home) = (cell(4), cell(8), cell(-6));
-    let far = cell(60);
-    f.host.play_test_flags(
-        f.hub,
-        &[(10, middle), (12, theirs)],
-        &[(11, home), (12, far)],
-    );
-    let flags = |reader: &mut _| -> Vec<String> {
-        let mut said = names(&drain(reader));
-        said.retain(|name| name.starts_with("Flag"));
-        said
-    };
-    // Each flag for each player.
-    assert_eq!(flags(&mut to_bob), ["FlagSpawned"; 4]);
-
-    f.step(1, [4.0, 0.0, 0.0]);
-    assert_eq!(flags(&mut to_bob), ["FlagPickedUp"]);
-    f.step(1, [0.0, 0.0, 0.0]);
-    f.step(1, [-6.0, 0.0, 0.0]);
-    assert_eq!(flags(&mut to_bob), ["FlagCaptured"]);
-    assert_eq!(f.host.pvp_score(SessionId(1)), Some(1));
-
-    // Bob's own flag stays at its stand for him.
-    f.step(2, [8.0, 0.0, 0.0]);
-    f.step(2, [16.0, 0.0, 0.0]);
-    assert_eq!(flags(&mut to_bob), Vec::<String>::new());
-    f.step(1, [1.0, 0.0, 0.0]);
-    f.step(1, [8.0, 0.0, 0.0]);
-    f.step(1, [2.0, 0.0, 0.0]);
-    f.host.pvp_died(SessionId(1), EntityId(42));
-    let dropped = ["FlagPickedUp", "FlagSpawned", "FlagSpawned", "FlagDropped"];
-    assert_eq!(flags(&mut to_bob), dropped);
-    f.step(2, [9.0, 0.0, 0.0]);
-    f.step(2, [2.0, 0.0, 0.0]);
-    let mut back = flags(&mut to_bob);
-    back.truncate(1);
-    assert_eq!(back, ["FlagReturned"]);
-    assert_eq!(f.host.pvp_score(SessionId(2)), Some(0));
-    drain(&mut to_alice);
-}
-
 /// A free-for-all's end tells every player's row its place, from the winner's 1.
 #[test]
 fn free_for_alls_end_places_its_players() {

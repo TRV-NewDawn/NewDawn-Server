@@ -25,7 +25,7 @@ const LABEL: &str = "minigame";
 
 /// The longest move of one movement update swept for coins (a longer one is a teleport or a
 /// fall, which takes only the coins where it ends).
-pub(super) const LONGEST_SWEEP: f32 = 8.0;
+const LONGEST_SWEEP: f32 = 8.0;
 
 /// How far the hub's portal rises over or sinks under its data's cell to stand on the ground there.
 const PORTAL_RISE: i32 = 8;
@@ -340,7 +340,7 @@ impl WorldHost {
         let starts_clock = clock + starts.saturating_duration_since(now).as_secs_f64();
         let row = Board::default().insert(key, Row::joined(entity, key, &name, clock));
         let mut own = vec![
-            wire::show_flag_scores(board, false),
+            wire::hide_flag_scores(board),
             wire::minigame_stats(entity),
             protocol::no_ride_update(entity, barred),
         ];

@@ -871,17 +871,10 @@ impl WorldHost {
 
     /// Counts `n` of `count` for `session`'s player in a PvP match, a team match's when `team`
     /// (data/metrics.yaml's pvp rows).
-    /// `team` tells a team match's from a free-for-all's; `None` for one that is neither.
-    pub(super) fn count_pvp(
-        &mut self,
-        session: SessionId,
-        count: PvpCount,
-        n: i64,
-        team: Option<bool>,
-    ) {
+    pub(super) fn count_pvp(&mut self, session: SessionId, count: PvpCount, n: i64, team: bool) {
         if n > 0 {
             self.feed(session, count.feed(), n, |c| {
-                c.team.is_none_or(|t| team == Some(t))
+                c.team.is_none_or(|t| t == team)
             });
         }
     }
