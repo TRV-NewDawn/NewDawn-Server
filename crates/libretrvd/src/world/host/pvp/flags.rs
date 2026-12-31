@@ -9,7 +9,7 @@ use libretrv_store::WorldId;
 use libretrv_world::SessionId;
 use libretrv_world::minigame::{self, FLAG_STAND_TAGS, FLAG_TAKE_TAGS};
 use libretrv_world::pads::Pads;
-use tracing::{debug, error, info};
+use tracing::{debug, error};
 
 use super::{Match, SCORE_FIELD, WorldHost};
 use crate::protocol::flags::{self as wire, Carried, FlagEvent, NEUTRAL, Standing};
@@ -234,13 +234,7 @@ impl WorldHost {
         };
         let touched = |cell: [i32; 3]| minigame::touches(&data.reach, from, to, cell);
         let told = game.flag_touched(session, (item, slot), &data, now, &touched);
-        let team = game.players.get(&session).map(|fighter| fighter.team);
-        let won = team.is_some_and(|team| game.wins(game.team_score(team)));
         self.tell_match(world, &told);
-        if won {
-            info!(world = %world, "a PvP match is won on its flags");
-            self.end_match(world, now);
-        }
     }
 
     /// `session`'s player died or left: the flag it carries lies where it was.
@@ -365,7 +359,6 @@ impl Match {
                     continue;
                 }
                 flag.at = At::Gone { due: now };
-                fighter.returns += 1;
                 told.0
                     .push(wire::event(player, FlagEvent::Returned, entity));
             } else {
