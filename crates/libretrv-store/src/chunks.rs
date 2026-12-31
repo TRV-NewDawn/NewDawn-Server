@@ -45,6 +45,20 @@ fn upsert_error(err: rusqlite::Error, world: WorldId) -> StoreError {
     }
 }
 
+/// [`ChunkEdits::upsert`] in the caller's transaction.
+pub(crate) fn put(
+    conn: &rusqlite::Connection,
+    world: WorldId,
+    [cx, cy, cz]: [i32; 3],
+    blob: &[u8],
+) -> Result<i64> {
+    conn.prepare_cached(UPSERT)?
+        .query_row(params![world, cx, cy, cz, blob, Ts(ts::now())], |row| {
+            row.get(0)
+        })
+        .map_err(|err| upsert_error(err, world))
+}
+
 /// Chunk edit operations; obtained from [`Store::chunk_edits`].
 pub struct ChunkEdits<'s> {
     pub(crate) store: &'s mut Store,
@@ -60,14 +74,7 @@ impl ChunkEdits<'_> {
         cz: i32,
         edit_blob: &[u8],
     ) -> Result<i64> {
-        self.store
-            .conn
-            .prepare_cached(UPSERT)?
-            .query_row(
-                params![world, cx, cy, cz, edit_blob, Ts(ts::now())],
-                |row| row.get(0),
-            )
-            .map_err(|err| upsert_error(err, world))
+        put(&self.store.conn, world, [cx, cy, cz], edit_blob)
     }
 
     /// [`ChunkEdits::upsert`] of each `(cx, cy, cz, blob)` of `edits`, in one transaction:
@@ -78,14 +85,8 @@ impl ChunkEdits<'_> {
         edits: impl IntoIterator<Item = (i32, i32, i32, &'b [u8])>,
     ) -> Result<()> {
         let tx = self.store.conn.transaction()?;
-        {
-            let mut put = tx.prepare_cached(UPSERT)?;
-            for (cx, cy, cz, blob) in edits {
-                put.query_row(params![world, cx, cy, cz, blob, Ts(ts::now())], |row| {
-                    row.get::<_, i64>(0)
-                })
-                .map_err(|err| upsert_error(err, world))?;
-            }
+        for (cx, cy, cz, blob) in edits {
+            put(&tx, world, [cx, cy, cz], blob)?;
         }
         tx.commit()?;
         Ok(())

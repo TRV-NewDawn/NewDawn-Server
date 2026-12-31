@@ -9,11 +9,13 @@ use time::OffsetDateTime;
 use crate::Store;
 use crate::accounts;
 use crate::audit::{self, Actor};
+use crate::cornerstones::HeldLot;
 use crate::error::{Result, StoreError};
-use crate::ids::{AccountId, ClubId, ObjectId};
+use crate::ids::{AccountId, ClubId, ObjectId, WorldId};
 use crate::items::{self, ChestRow, ItemRow, MAX_ITEM_PREFAB};
 use crate::ledger::ItemSource;
 use crate::ts::{self, Ts};
+use crate::worlds::GardenRow;
 
 /// The audit action of a finished trade ([`Trades::commit`]).
 pub const TRADE_ACTION: &str = "trade.done";
@@ -59,6 +61,17 @@ pub struct Held<'a> {
     pub players: &'a [HeldRows<'a>],
     /// The chests' slots.
     pub chests: &'a [HeldChest<'a>],
+}
+
+/// Changed ground written with the items it took or gave.
+#[derive(Clone, Copy, Debug, Default)]
+pub struct HeldGround<'a> {
+    /// The edited cells of worlds ([`crate::ChunkEdits::upsert`]).
+    pub cells: &'a [(WorldId, [i32; 3], Vec<u8>)],
+    /// The whole gardens of clubs' worlds ([`crate::Worlds::save_garden`]).
+    pub gardens: &'a [(WorldId, Vec<GardenRow>)],
+    /// The builds of players' slots.
+    pub lots: &'a [HeldLot<'a>],
 }
 
 /// A stack one side of a trade gave, as the trade log keeps it.

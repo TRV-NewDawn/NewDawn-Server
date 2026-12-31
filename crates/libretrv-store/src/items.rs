@@ -240,6 +240,29 @@ impl Items<'_> {
         tx.commit()?;
         Ok(())
     }
+
+    /// [`Items::write_held`] with the ground `ground` in the same transaction; returns the
+    /// revision of each of its lots.
+    pub fn write_with_ground(
+        &mut self,
+        held: &crate::Held<'_>,
+        ground: &crate::HeldGround<'_>,
+    ) -> Result<Vec<u32>> {
+        let keep = self.store.options.cornerstone_revisions_kept;
+        let tx = self.store.conn.transaction()?;
+        crate::trades::write_held(&tx, held, ItemSource::World)?;
+        for (world, cell, blob) in ground.cells {
+            crate::chunks::put(&tx, *world, *cell, blob)?;
+        }
+        for (world, rows) in ground.gardens {
+            crate::worlds::put_garden(&tx, *world, rows)?;
+        }
+        let lots = ground.lots.iter();
+        let revisions = lots.map(|lot| crate::cornerstones::put(&tx, lot, keep));
+        let revisions = revisions.collect::<Result<_>>()?;
+        tx.commit()?;
+        Ok(revisions)
+    }
 }
 
 /// Whose storage a stored item lies in ([`Items::rewrite_data`]).

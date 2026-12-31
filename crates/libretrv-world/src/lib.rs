@@ -118,6 +118,7 @@ pub mod geode;
 mod geom;
 pub mod golden_thread;
 mod grants;
+mod ground;
 pub mod ground_pool;
 mod grow;
 mod guard;

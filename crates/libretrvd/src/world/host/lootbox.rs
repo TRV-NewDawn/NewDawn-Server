@@ -146,12 +146,14 @@ impl WorldHost {
     }
 
     /// Stores `session`'s player's karma when it is no longer `before`.
-    fn keep_karma(&self, store: &mut Store, session: SessionId, before: Option<&Karma>) {
+    fn keep_karma(&mut self, store: &mut Store, session: SessionId, before: Option<&Karma>) {
         let Some(member) = self.members.get(&session) else {
             return;
         };
-        if let Some(karma) = member.karma.as_ref().filter(|karma| Some(*karma) != before)
-            && let Err(error) = self.store_extra(store, member.account, KARMA_KEY, karma)
+        let account = member.account;
+        let karma = member.karma.as_ref().filter(|karma| Some(*karma) != before);
+        if let Some(karma) = karma.cloned()
+            && let Err(error) = self.store_extra(store, account, KARMA_KEY, &karma)
         {
             warn!(%error, "a lockbox's karma was not stored");
         }
@@ -311,7 +313,7 @@ impl WorldHost {
 
     /// Keeps the time left at `now` of each boost `session`'s player runs ([`BOOSTS_KEY`]), when
     /// it kept any since its join.
-    pub(crate) fn keep_boosts(&self, store: &mut Store, session: SessionId, now: Instant) {
+    pub(crate) fn keep_boosts(&mut self, store: &mut Store, session: SessionId, now: Instant) {
         let account = self.members.get(&session).map(|member| member.account);
         let Some((account, left)) = account.zip(self.registry.boosts(session, now)) else {
             return;
@@ -338,7 +340,7 @@ impl WorldHost {
     /// Keeps the bait `session`'s player holds at `now` for its next join in this login
     /// ([`BAIT_KEY`]). It's written when it holds one or the row kept one of this login. Nothing
     /// for a puppet or a store that didn't read.
-    pub(crate) fn keep_bait(&self, store: &mut Store, session: SessionId, now: Instant) {
+    pub(crate) fn keep_bait(&mut self, store: &mut Store, session: SessionId, now: Instant) {
         let Some((account, login)) =
             (self.members.get(&session)).and_then(|member| Some((member.account, member.login?)))
         else {

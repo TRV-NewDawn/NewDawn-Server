@@ -367,13 +367,13 @@ impl WorldHost {
 
     /// Stores `rows` and `marks` as `account`'s with the items it has waiting for the store.
     pub(super) fn store_claims(
-        &self,
+        &mut self,
         store: &mut Store,
         account: AccountId,
         rows: &[ClaimRow],
         marks: &[(&str, &serde_json::Value)],
     ) -> Result<Vec<i64>, StoreError> {
-        let pending = self.registry.pending_of(&[account]);
+        let pending = self.registry.pending_of(store, &[account])?;
         pending.with(|held| store.claims().add_marked_with(account, rows, marks, held))
     }
 

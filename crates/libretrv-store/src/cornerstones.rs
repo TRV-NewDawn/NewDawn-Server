@@ -90,6 +90,50 @@ pub(crate) fn latest(
         .optional()?)
 }
 
+/// A build to save ([`Cornerstones::save`]).
+#[derive(Clone, Copy, Debug)]
+pub struct HeldLot<'a> {
+    /// Its owner.
+    pub account: AccountId,
+    /// Its slot.
+    pub slot: u8,
+    /// The revision written over in place, if the store still keeps it.
+    pub over: Option<u32>,
+    /// Its cells.
+    pub voxel_blob: &'a [u8],
+    /// Its fixtures.
+    pub fixtures: Option<&'a Value>,
+}
+
+/// [`Cornerstones::save`] in the caller's transaction.
+pub(crate) fn put(conn: &Connection, lot: &HeldLot<'_>, keep: NonZeroU32) -> Result<u32> {
+    if let Some(revision) = lot.over {
+        let updated = conn.execute(
+            "UPDATE cornerstones SET voxel_blob = ?4, fixtures_json = ?5, saved_at = ?6
+             WHERE account_id = ?1 AND slot = ?2 AND revision = ?3",
+            params![
+                lot.account,
+                lot.slot,
+                revision,
+                lot.voxel_blob,
+                json_param(lot.fixtures),
+                Ts(ts::now())
+            ],
+        )?;
+        if updated == 1 {
+            return Ok(revision);
+        }
+    }
+    insert_revision(
+        conn,
+        lot.account,
+        lot.slot,
+        lot.voxel_blob,
+        lot.fixtures,
+        Some(keep),
+    )
+}
+
 /// Writes a new revision (`max + 1`) of `slot` and, when `keep` is given, prunes all but the
 /// slot's newest `keep` revisions. Returns the new revision number.
 pub(crate) fn insert_revision(
@@ -142,26 +186,14 @@ impl Cornerstones<'_> {
     ) -> Result<u32> {
         let keep = self.store.options.cornerstone_revisions_kept;
         let tx = self.store.conn.transaction()?;
-        let mut written = None;
-        if let Some(revision) = over {
-            let updated = tx.execute(
-                "UPDATE cornerstones SET voxel_blob = ?4, fixtures_json = ?5, saved_at = ?6
-                 WHERE account_id = ?1 AND slot = ?2 AND revision = ?3",
-                params![
-                    account,
-                    slot,
-                    revision,
-                    voxel_blob,
-                    json_param(fixtures),
-                    Ts(ts::now())
-                ],
-            )?;
-            written = (updated == 1).then_some(revision);
-        }
-        let revision = match written {
-            Some(revision) => revision,
-            None => insert_revision(&tx, account, slot, voxel_blob, fixtures, Some(keep))?,
+        let lot = HeldLot {
+            account,
+            slot,
+            over,
+            voxel_blob,
+            fixtures,
         };
+        let revision = put(&tx, &lot, keep)?;
         tx.commit()?;
         Ok(revision)
     }

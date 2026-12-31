@@ -985,8 +985,15 @@ fn ready_plant_harvest_and_mushroom_loot() {
 
     // The owner's use harvests it: its cell and body, stage 0, and a cabbage flying to it from
     // half a block over the cell's centre.
+    f.host.registry.flush_all(&mut f.store).unwrap();
+    let lot = |f: &mut Fixture| f.store.cornerstones().latest(alice, 0).unwrap().unwrap();
+    let before = lot(&mut f).fixtures;
     f.host
         .world_interaction(&mut f.store, SessionId(1), id_a as i64, 2);
+    // What its bag stores next goes with the lot as harvested.
+    let kept = (f.host).store_extra(&mut f.store, alice, "zq_kept", &1);
+    kept.unwrap();
+    assert_ne!(lot(&mut f).fixtures, before);
     let stamp = day + 35 * HOUR - 1000;
     let body = plant_body(id_a, cabbage, [grow, stamp], ("", 0));
     let harvested = vec![

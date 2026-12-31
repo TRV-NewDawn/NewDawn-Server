@@ -231,10 +231,47 @@ fn member_plants_to_cap() {
     assert_eq!(planted(&f), ready);
     assert_eq!(logs_posted(&mut posted), []);
 
-    // The planter harvests it, logged 48 GardenHarvestCommon by it, one plant.
+    // The planter harvests it, logged 48 GardenHarvestCommon by it, one plant. What its bag
+    // stores next goes with the garden as harvested.
+    f.host.registry.flush_all(&mut f.store).unwrap();
+    let before = f.store.worlds().garden(world).unwrap();
     f.host
         .world_interaction(&mut f.store, SessionId(MEMBER), upkeep, 2);
+    let kept = (f.host).store_extra(&mut f.store, member, "zq_kept", &1);
+    kept.unwrap();
+    assert_ne!(f.store.worlds().garden(world).unwrap(), before);
     f.host.think(&mut f.store, later(4_000));
     assert_ne!(planted(&f), ready);
     assert_eq!(logs_posted(&mut posted), [(club, 48, member.0, 1)]);
+}
+
+/// A planted seed leaves the store with the plant it became there.
+#[test]
+fn planted_seed_is_stored_with_its_plant() {
+    let (seed, flower) = ("item/plantseed/zq_flower", "plant/zq_flower");
+    let (mut f, [_, member, _], _, world, _) = clubs_fixture_over(garden_content(seed, flower));
+    let _to_member = join_in(&mut f, world, MEMBER, member);
+    let stored = |f: &mut Fixture| {
+        let rows = f.store.items().load(member).unwrap();
+        let seeds = rows.iter().filter(|row| row.prefab == seed);
+        let seeds: u32 = seeds.map(|row| row.count).sum();
+        (seeds, f.store.worlds().garden(world).unwrap().len())
+    };
+    let seeds = [libretrv_world::ItemStack::new(seed, 2)];
+    let server = Actor::server();
+    (f.host)
+        .grant_items(&mut f.store, server, "test", member, &seeds, "test")
+        .unwrap();
+    f.host.registry.flush_all(&mut f.store).unwrap();
+    assert_eq!(stored(&mut f), (2, 0));
+    let place = BuildRequest::Place {
+        pos: beside_spawn(&f, world, 2).0.to_array(),
+        item: seed.as_bytes().to_vec().into(),
+        to: None,
+        tool: 0,
+    };
+    (f.host).build(&mut f.store, SessionId(MEMBER), place, Instant::now());
+    let kept = (f.host).store_extra(&mut f.store, member, "zq_kept", &1);
+    kept.unwrap();
+    assert_eq!(stored(&mut f), (1, 1));
 }

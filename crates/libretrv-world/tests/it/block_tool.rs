@@ -586,6 +586,78 @@ const ORE: BlockPos = BlockPos::new(38, 20, 38);
 /// The common ore's item, as the install names it.
 const ORE_ITEM: &str = "item/crafting/ore_common";
 
+/// A hub whose columns hold [`ORE`], Alice and Bob in it.
+fn ore_field() -> (Harness, [libretrv_store::AccountId; 2]) {
+    let ore = Cell {
+        kind: 27,
+        data: 0,
+        light: 0,
+    };
+    let items = ItemCatalog::from_items(vec![ItemDef {
+        category: "Crafting".into(),
+        stackable: true,
+        ..ItemDef::new(ORE_ITEM)
+    }]);
+    let content = Arc::new(Arc::unwrap_or_clone(content()).with_items(items));
+    let mut t = harness_of(terrain_with(&[([6, 20, 6], ore)]), content);
+    let accounts = [t.account("Alice"), t.account("Bob")];
+    t.join(1, accounts[0]);
+    t.join(2, accounts[1]);
+    (t, accounts)
+}
+
+/// The ore `account`'s stored bag holds, and how many cells of edits its world's store does.
+fn ore_and_cells(t: &mut Harness, account: libretrv_store::AccountId) -> (u32, usize) {
+    let rows = t.store.items().load(account).unwrap();
+    let ore = rows.iter().filter(|row| row.prefab == ORE_ITEM);
+    let ore = ore.map(|row| row.count).sum();
+    (ore, t.store.chunk_edits().load_all(t.hub).unwrap().len())
+}
+
+#[test]
+fn mined_ore_is_stored_with_its_block() {
+    let (mut t, [alice, _]) = ore_field();
+    let mined = Instant::now();
+    (t.registry)
+        .break_block(SessionId(1), ORE, TOOL, mined)
+        .unwrap();
+    // The timer leaves both to the block's own wait.
+    t.registry.flush_due(&mut t.store, mined).unwrap();
+    assert_eq!(ore_and_cells(&mut t, alice), (0, 0));
+    // An earlier write of the bag takes the block along.
+    t.buy(alice, ORE_ITEM);
+    assert_eq!(ore_and_cells(&mut t, alice), (2, 1));
+}
+
+#[test]
+fn mined_ore_is_stored_by_the_timer() {
+    let (mut t, [alice, _]) = ore_field();
+    (t.registry)
+        .break_block(SessionId(1), ORE, TOOL, Instant::now())
+        .unwrap();
+    // The timer's first look starts the block's wait.
+    for wait in [0, 60] {
+        let at = Instant::now() + std::time::Duration::from_secs(wait);
+        t.registry.flush_due(&mut t.store, at).unwrap();
+    }
+    assert_eq!(ore_and_cells(&mut t, alice), (1, 1));
+}
+
+/// Another's bag is stored while the miner's waits, and the miner's leave stores both.
+#[test]
+fn mined_ore_holds_back_its_miner_alone() {
+    let (mut t, [alice, bob]) = ore_field();
+    let mined = Instant::now();
+    (t.registry)
+        .break_block(SessionId(1), ORE, TOOL, mined)
+        .unwrap();
+    t.buy(bob, ORE_ITEM);
+    assert_eq!(ore_and_cells(&mut t, bob), (1, 0));
+    assert_eq!(ore_and_cells(&mut t, alice), (0, 0));
+    t.registry.leave(&mut t.store, SessionId(1)).unwrap();
+    assert_eq!(ore_and_cells(&mut t, alice), (1, 1));
+}
+
 #[test]
 fn broken_ore_goes_to_breaker() {
     // The resource block, kind 27, with the common ore's model, value 0.

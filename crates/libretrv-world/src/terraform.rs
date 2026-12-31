@@ -15,6 +15,7 @@ use crate::columns::COLUMN_EDGE;
 use crate::error::WorldError;
 use crate::events::{EntityId, Outgoing, SessionId};
 use crate::inventory::ContainerKind;
+use crate::registry::FlushReport;
 use crate::worlds::Biome;
 use crate::zones::{Hex, Placement, ZoneLayout, ZoneRule};
 
@@ -463,6 +464,17 @@ impl crate::Registry {
         let holders = instance.area_holders(&site.area);
         let Hex { q, r } = site.area.hex;
         info!(world = %world, q, r, edits, objects, columns = site.area.columns.len(), "a club's zone made anew");
+        let mut failure = None;
+        self.write_ground(
+            store,
+            world,
+            None,
+            &mut FlushReport::default(),
+            &mut failure,
+        );
+        if let Some(error) = failure {
+            warn!(world = %world, %error, "a terraformed zone's edits wait for the next flush");
+        }
         Ok(Terraformed {
             events,
             template,

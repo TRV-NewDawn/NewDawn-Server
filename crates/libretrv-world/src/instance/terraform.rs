@@ -131,9 +131,6 @@ impl Instance {
             area.columns.contains(&origin)
         };
         let events = self.sim.remake_followers_in(inside, now);
-        if let Err(error) = self.flush(store) {
-            warn!(world = %self.world.id, %error, "a terraformed zone's edits wait for the next flush");
-        }
         Ok((events, edited.len()))
     }
 

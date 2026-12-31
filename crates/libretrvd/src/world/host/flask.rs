@@ -152,7 +152,7 @@ impl WorldHost {
     /// [`WorldHost::fill_flask`] for `account`, whose player is in no world: the store's pair
     /// alone, nothing sent.
     pub(super) fn fill_stored_flask(
-        &self,
+        &mut self,
         store: &mut Store,
         account: AccountId,
         new: &[(i64, String)],
@@ -171,7 +171,7 @@ impl WorldHost {
     /// Stores `emblems` as `account`'s flask pair, its charges as they were; refused, writing
     /// nothing, when the store's flask doesn't read.
     fn keep_emblems(
-        &self,
+        &mut self,
         store: &mut Store,
         account: AccountId,
         emblems: &[String; 2],
@@ -222,7 +222,7 @@ impl WorldHost {
     /// At the leave of `session`'s player: its flask's charges kept, when it holds a flask's pool
     /// ([`libretrv_world::Registry::kept_charges`]), the emblems as they were; nothing is written when
     /// the store did not read.
-    pub(super) fn keep_flask(&self, store: &mut Store, session: SessionId) {
+    pub(super) fn keep_flask(&mut self, store: &mut Store, session: SessionId) {
         let Some(account) = self.members.get(&session).map(|member| member.account) else {
             return;
         };

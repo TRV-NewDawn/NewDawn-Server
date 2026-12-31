@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, PoisonError};
 
 use libretrv_content::tables::{InstaGrower, SPROUT_KIND, item_rarity};
-use libretrv_store::{AccountId, GardenRow, Store, WorldKind};
+use libretrv_store::{AccountId, GardenRow, WorldKind};
 use tracing::warn;
 
 use super::{EditApplied, Instance};
@@ -81,11 +81,8 @@ impl Instance {
         self.club_garden.due = i64::MIN;
     }
 
-    /// Writes its club garden whole when it changed.
-    pub(crate) fn write_club_garden(&mut self, store: &mut Store) -> Result<(), WorldError> {
-        if !self.club_garden.unsaved {
-            return Ok(());
-        }
+    /// The club's garden as the store keeps it; `None` with nothing of it unsaved.
+    pub(crate) fn unsaved_garden(&self) -> Option<Vec<GardenRow>> {
         let row = |(pos, plant): (&BlockPos, &ClubPlant)| {
             let entry = serde_json::to_string(plant).ok()?;
             Some(GardenRow {
@@ -93,10 +90,8 @@ impl Instance {
                 entry,
             })
         };
-        let rows: Vec<GardenRow> = self.club_garden.plants.iter().filter_map(row).collect();
-        store.worlds().save_garden(self.world.id, &rows)?;
-        self.club_garden.unsaved = false;
-        Ok(())
+        let garden = &self.club_garden;
+        (garden.unsaved).then(|| garden.plants.iter().filter_map(row).collect())
     }
 
     /// `session`'s player plants the seed `seed` (its 0x64 refusals `refusals`), which places
@@ -131,7 +126,7 @@ impl Instance {
                 records: BTreeMap::new(),
             };
             self.club_garden.plants.insert(pos, plant);
-            self.club_garden.touched();
+            self.club_garden.touched_by(planter);
         }
         Ok(applied)
     }
@@ -161,6 +156,7 @@ impl Instance {
             None => LogKind::GardenDestructionCommon.at(0).count(1),
         };
         self.club_garden.news.logs.push(entry.by(by));
+        self.club_garden.touched_by(by);
         gone
     }
 
@@ -529,7 +525,7 @@ impl Instance {
         if harvested.is_empty() {
             return (harvested, Vec::new());
         }
-        self.club_garden.touched();
+        self.club_garden.touched_by(account);
         let rare: Vec<String> = (harvested.iter())
             .filter_map(|plant| self.rare_name(&plant.plant))
             .collect();
@@ -549,6 +545,7 @@ impl Instance {
         }
         for &(pos, _, word) in &shown {
             self.edits.set_word(pos, Some(word));
+            self.edits.note_editor(pos, account);
         }
         let plants = shown.into_iter().map(|(pos, stage, _)| (pos, stage));
         let events = self.to_all(&WorldEvent::PlantsHarvested(plants.collect()));

@@ -259,7 +259,7 @@ impl WorldHost {
     /// Writes the crafting of `session`'s player, `account`'s, when it leaves during a craft,
     /// which ends with the leave (`libretrv_world::crafting`).
     pub(super) fn keep_crafting_at_leave(
-        &self,
+        &mut self,
         store: &mut Store,
         session: SessionId,
         account: AccountId,
@@ -312,11 +312,11 @@ impl WorldHost {
     }
 
     /// Writes the crafting of `session`'s player, `account`'s, as it is now.
-    fn keep_crafting(&self, store: &mut Store, session: SessionId, account: AccountId) {
-        let Some(crafting) = self.registry.crafting(session) else {
+    fn keep_crafting(&mut self, store: &mut Store, session: SessionId, account: AccountId) {
+        let Some(crafting) = self.registry.crafting(session).cloned() else {
             return;
         };
-        if let Err(error) = self.store_extra(store, account, CRAFTING_KEY, crafting) {
+        if let Err(error) = self.store_extra(store, account, CRAFTING_KEY, &crafting) {
             warn!(account = %account, %error, "the crafting was not stored");
         }
     }

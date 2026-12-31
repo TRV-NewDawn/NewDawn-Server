@@ -231,3 +231,36 @@ fn placed_object_is_stored_with_its_cost() {
         .unwrap();
     assert!(t.store.items().load(alice).unwrap().is_empty());
 }
+
+/// A player whose items the store refuses holds back the ground it changed, not another's.
+#[test]
+fn refused_builder_holds_back_its_own_ground() {
+    let dir = tempfile::tempdir().unwrap();
+    let mut s = Scene::new(&dir.path().join("trvd.db"));
+    let floor = libretrv_world::provisional::FLAT_SURFACE_Y;
+    let block = crate::common::RED;
+    for (session, account, x) in [(1, s.alice, -40), (2, s.bob, 200)] {
+        s.t.edit(session, BlockPos::new(x, floor + 1, -40), block)
+            .unwrap();
+        (s.t.registry)
+            .grant_items(&mut s.t.store, account, &[ItemStack::new(STONE, 1)], &[])
+            .unwrap();
+    }
+    s.refuse(&format!(
+        "INSERT ON items WHEN NEW.account_id = {}",
+        s.alice.0
+    ));
+    assert!(s.flush().is_err());
+    let cells = |s: &mut Scene| s.t.store.chunk_edits().load_all(s.t.hub).unwrap().len();
+    let stones = |s: &mut Scene, account| {
+        let rows = s.t.store.items().load(account).unwrap();
+        rows.iter().filter(|row| row.prefab == STONE).count()
+    };
+    let (alice, bob) = (s.alice, s.bob);
+    assert_eq!(cells(&mut s), 1);
+    assert_eq!((stones(&mut s, alice), stones(&mut s, bob)), (0, 1));
+    s.allow();
+    s.flush().unwrap();
+    assert_eq!(cells(&mut s), 2);
+    assert_eq!((stones(&mut s, alice), stones(&mut s, bob)), (1, 1));
+}

@@ -8,16 +8,17 @@ use crate::chests::Storage;
 use crate::content::WorldContent;
 use crate::error::WorldError;
 use crate::events::{EntityId, EntityIds, Outgoing, SessionId};
+use crate::ground::{Group, Written};
 use crate::instance::Instance;
 use crate::inventory::{
     ContainerKind, Inventory, InventoryRefusal, InventoryUpdate, ItemData, Sweep,
 };
 use crate::loot::ItemStack;
 use crate::registry::Registry;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use libretrv_content::tables::Material;
-use libretrv_store::{AccountId, Held, HeldChest, HeldRows, ItemRow, Store};
+use libretrv_store::{AccountId, Held, HeldChest, HeldRows, ItemRow, Store, StoreError};
 
 /// What a grant or a removal changed.
 #[derive(Clone, Debug, PartialEq)]
@@ -366,6 +367,8 @@ impl Registry {
             }
         }
         let (members, storage) = holders(instance);
+        let accounts: Vec<AccountId> = tried.iter().map(|side| side.account).collect();
+        self.settle(store, &accounts)?;
         let updates = {
             let mut sides: Vec<&mut Inventory> =
                 tried.iter_mut().map(|side| &mut side.inventory).collect();
@@ -460,100 +463,141 @@ impl Registry {
     }
 
     /// What of `members` and `storage` one write may take, with what is linked to them
-    /// ([`crate::chests::Chests::link`]). A member the store refused at the last flush is left to
-    /// the flush with all that is linked to it, unless a `changed` account is.
+    /// ([`Registry::link`]). A member the store refused at the last flush, and one whose items wait
+    /// with changed ground, is left to the flush with all that is linked to it, unless a `changed`
+    /// account is.
     fn writable(
         &self,
         members: Vec<AccountId>,
         storage: Vec<Storage>,
         changed: &[(AccountId, &InventoryUpdate)],
     ) -> (Vec<AccountId>, Vec<Storage>) {
-        let mut accounts: BTreeSet<AccountId> = members.into_iter().collect();
-        let mut storage: BTreeSet<Storage> = storage.into_iter().collect();
-        self.chests.link(&mut accounts, &mut storage);
-        let refused: Vec<AccountId> = (accounts.iter())
-            .filter(|account| self.slots_refused(**account))
-            .copied()
-            .collect();
-        for account in refused {
-            let (mut with, mut its) = (BTreeSet::from([account]), BTreeSet::new());
-            self.chests.link(&mut with, &mut its);
-            if changed.iter().any(|(of, _)| with.contains(of)) {
+        let mut group = Group {
+            accounts: members.into_iter().collect(),
+            storage: storage.into_iter().collect(),
+            ..Group::default()
+        };
+        self.link(&mut group);
+        for account in group.accounts.clone() {
+            let refused = self.slots_refused(account);
+            let mut its = Group::of(account);
+            self.link(&mut its);
+            if !refused && its.ground.is_empty()
+                || (changed.iter()).any(|(of, _)| its.accounts.contains(of))
+            {
                 continue;
             }
-            tracing::warn!(account = %account, "a member's unsaved items were refused at the last flush; a move between owners leaves them to the flush");
-            accounts.retain(|account| !with.contains(account));
-            storage.retain(|key| !its.contains(key));
+            if refused {
+                tracing::warn!(account = %account, "a member's unsaved items were refused at the last flush; a move between owners leaves them to the flush");
+            }
+            group.accounts.retain(|of| !its.accounts.contains(of));
+            group.storage.retain(|key| !its.storage.contains(key));
         }
         (
-            accounts.into_iter().collect(),
-            storage.into_iter().collect(),
+            group.accounts.into_iter().collect(),
+            group.storage.into_iter().collect(),
         )
     }
 
-    /// The rows of `accounts` waiting for the store and those linked to them, to be written in one
-    /// commit with what they pay for.
-    #[must_use]
-    pub fn pending_of(&self, accounts: &[AccountId]) -> Pending {
-        self.pending(accounts.iter().copied().collect(), BTreeSet::new(), &[])
+    /// Writes the ground each of `accounts` changed with what waits with it ([`crate::ground`]), so
+    /// that the rest of its waiting rows may go in one commit with what they pay for.
+    fn settle(&mut self, store: &mut Store, accounts: &[AccountId]) -> Result<(), WorldError> {
+        for &account in accounts {
+            if self.waits_with_ground(Group::before_write(account)) {
+                self.write_linked(store, Group::before_write(account))?;
+            }
+        }
+        Ok(())
     }
 
-    fn pending(
-        &self,
-        mut accounts: BTreeSet<AccountId>,
-        mut storage: BTreeSet<Storage>,
-        changed: &[(AccountId, &InventoryUpdate)],
-    ) -> Pending {
-        self.chests.link(&mut accounts, &mut storage);
-        let accounts: Vec<AccountId> = accounts.into_iter().collect();
+    /// The rows of `accounts` waiting for the store and those linked to them, to be written in one
+    /// commit with what they pay for; what waits with changed ground is written first, and on an
+    /// error nothing it paid for may be stored.
+    pub fn pending_of(
+        &mut self,
+        store: &mut Store,
+        accounts: &[AccountId],
+    ) -> Result<Pending, StoreError> {
+        self.settle(store, accounts).map_err(|error| match error {
+            WorldError::Store(error) => error,
+            other => StoreError::InvalidInput(other.to_string()),
+        })?;
+        let mut group = Group {
+            accounts: accounts.iter().copied().collect(),
+            ..Group::default()
+        };
+        self.link(&mut group);
+        Ok(self.pending(&group, &[]))
+    }
+
+    fn pending(&self, group: &Group, changed: &[(AccountId, &InventoryUpdate)]) -> Pending {
+        let accounts: Vec<AccountId> = group.accounts.iter().copied().collect();
         Pending {
             rows: self.held_rows(&accounts, changed),
-            chests: self.chests.unsaved_of(storage),
+            chests: self.chests.unsaved_of(group.storage.iter().copied()),
         }
     }
 
     /// [`Registry::pending_of`] `account`, with `update` over its slots.
-    pub(crate) fn pending_with(&self, account: AccountId, update: &InventoryUpdate) -> Pending {
-        self.pending(
-            BTreeSet::from([account]),
-            BTreeSet::new(),
-            &[(account, update)],
-        )
-    }
-
-    /// Writes the waiting rows of `accounts` and `storage` and those linked to them in one
-    /// transaction; returns how many player slots. On an error all of them stay unsaved.
-    fn write_linked(
+    pub(crate) fn pending_with(
         &mut self,
         store: &mut Store,
-        accounts: BTreeSet<AccountId>,
-        storage: BTreeSet<Storage>,
-    ) -> Result<usize, WorldError> {
-        let pending = self.pending(accounts, storage, &[]);
-        if pending.rows.is_empty() && pending.chests.is_empty() {
-            return Ok(0);
-        }
-        if let Err(error) = pending.with(|held| store.items().write_held(held)) {
-            for rows in &pending.rows {
-                self.mark_slots_refused(rows.account);
-            }
-            return Err(error.into());
-        }
-        for rows in &pending.rows {
-            self.mark_slots_written(rows.account);
-        }
-        self.chests.mark_written(&pending.chests);
-        let slots = |rows: &AccountRows| rows.filled.len() + rows.emptied.len();
-        Ok(pending.rows.iter().map(slots).sum())
+        account: AccountId,
+        update: &InventoryUpdate,
+    ) -> Result<Pending, WorldError> {
+        self.settle(store, &[account])?;
+        let mut group = Group::of(account);
+        self.link(&mut group);
+        Ok(self.pending(&group, &[(account, update)]))
     }
 
-    /// Writes `account`'s waiting slots, with the chests it moved items through.
+    /// Writes `group` and all that is linked to it ([`Registry::link`]) in one transaction. On an
+    /// error all of it stays unsaved.
+    pub(crate) fn write_linked(
+        &mut self,
+        store: &mut Store,
+        mut group: Group,
+    ) -> Result<Written, WorldError> {
+        self.link(&mut group);
+        loop {
+            let pending = self.pending(&group, &[]);
+            let ground = self.ground_rows(&group.ground)?;
+            if pending.rows.is_empty() && pending.chests.is_empty() && ground.is_empty() {
+                return Ok(Written::default());
+            }
+            let revisions = match pending.with(|held| ground.write(store, held)) {
+                Ok(revisions) => revisions,
+                Err(StoreError::WorldNotFound(world)) if self.forget_ground(&mut group, world) => {
+                    tracing::warn!(world = %world, "changed ground of a world the store no longer holds; its players' items go without it");
+                    continue;
+                }
+                Err(error) => {
+                    for rows in &pending.rows {
+                        self.mark_slots_refused(rows.account);
+                    }
+                    return Err(error.into());
+                }
+            };
+            for rows in &pending.rows {
+                self.mark_slots_written(rows.account);
+            }
+            self.chests.mark_written(&pending.chests);
+            let slots = |rows: &AccountRows| rows.filled.len() + rows.emptied.len();
+            return Ok(Written {
+                slots: pending.rows.iter().map(slots).sum(),
+                ..self.mark_ground(&ground, &revisions)
+            });
+        }
+    }
+
+    /// Writes `account`'s waiting slots, with the chests it moved items through and the ground it
+    /// changed.
     pub(crate) fn write_slots(
         &mut self,
         store: &mut Store,
         account: AccountId,
     ) -> Result<usize, WorldError> {
-        self.write_linked(store, BTreeSet::from([account]), BTreeSet::new())
+        Ok(self.write_linked(store, Group::of(account))?.slots)
     }
 
     /// Writes every chest's waiting slots, each with who moved items through it; what fails stays
@@ -561,7 +605,7 @@ impl Registry {
     pub(crate) fn write_chests(&mut self, store: &mut Store) -> Option<WorldError> {
         let mut failure = None;
         for key in self.chests.unsaved_keys() {
-            if let Err(error) = self.write_linked(store, BTreeSet::new(), BTreeSet::from([key])) {
+            if let Err(error) = self.write_linked(store, Group::chest(key)) {
                 tracing::warn!(chest = ?key, %error, "writing a chest failed; it stays unsaved");
                 failure.get_or_insert(error);
             }
@@ -692,11 +736,11 @@ impl Registry {
         if saved == Saved::AtFlush {
             return commit(store, &[], &[]);
         }
-        // `commit` writes this account's rows alone: what waits with a chest goes first.
-        let (mut with, mut its) = (BTreeSet::from([account]), BTreeSet::new());
-        self.chests.link(&mut with, &mut its);
-        if !its.is_empty() {
-            self.write_linked(store, with, its)?;
+        // `commit` writes this account's rows alone: what waits with a chest or ground goes first.
+        let mut group = Group::before_write(account);
+        self.link(&mut group);
+        if !group.storage.is_empty() || !group.ground.is_empty() {
+            self.write_linked(store, group)?;
         }
         let rows = self.held_rows(&[account], &[(account, update)]);
         match rows.first() {

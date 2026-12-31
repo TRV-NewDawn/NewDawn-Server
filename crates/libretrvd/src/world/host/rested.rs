@@ -196,7 +196,7 @@ impl WorldHost {
 
     /// Keeps `session`'s pool as it is at `now` ([`RESTED_KEY`]), with the wall clock and its
     /// login, so that the next login refills it by the time since: at its leave and each step.
-    pub(super) fn keep_rested(&self, store: &mut Store, session: SessionId, now: Instant) {
+    pub(super) fn keep_rested(&mut self, store: &mut Store, session: SessionId, now: Instant) {
         let content = Arc::clone(self.registry.content());
         let paused = self.rested_paused(&content.data.tuning().xp.rested, session);
         let Some(member) = self.members.get(&session) else {

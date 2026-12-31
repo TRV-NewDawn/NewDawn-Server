@@ -32,6 +32,7 @@ use crate::error::{CornerstoneRejection, RejectReason, WorldError};
 use crate::events::{BlockChange, EntityId, EntityIds, Outgoing, SessionId, WorldEvent};
 use crate::garden::{self, GardenEntry};
 use crate::geom::{BlockPos, Position, Rotation};
+use crate::ground::{Ground, Group, Written};
 use crate::guard::{EditCause, EditTarget, Protection};
 use crate::instance::{
     Arrival, EditApplied, Health, InitialArea, Instance, InstanceConfig, InstanceSetup, Player,
@@ -871,6 +872,14 @@ pub struct FlushReport {
     pub cornerstones_saved: usize,
     /// Slots of players' inventories written.
     pub items_written: usize,
+}
+
+impl FlushReport {
+    pub(crate) fn add(&mut self, written: &Written) {
+        self.chunks_written += written.cells;
+        self.cornerstones_saved += written.lots.len();
+        self.items_written += written.slots;
+    }
 }
 
 /// An account's inventory changes not yet written ([`Registry::flush_due`]): each changed slot's
@@ -2946,7 +2955,18 @@ impl Registry {
                 players: instance.player_count(),
             });
         }
-        instance.flush(store)?;
+        let mut failure = None;
+        self.write_ground(
+            store,
+            world,
+            None,
+            &mut FlushReport::default(),
+            &mut failure,
+        );
+        if let Some(error) = failure {
+            return Err(error);
+        }
+        let instance = (self.instances.get(&world)).ok_or(WorldError::UnknownWorld(world))?;
         // Its club's chests are written and let go: its next load reads them (crate::chests).
         if let Some(club) = instance.club() {
             if let Some(error) = self.write_chests(store) {
@@ -3476,17 +3496,20 @@ impl Registry {
                 error!(account = %account, error = %err, "cornerstone could not be encoded; its unsaved edits are lost");
                 Err(WorldError::Encode(err))
             }
-            Ok(saving) => match saving.write(store, account) {
-                Ok(revision) => {
-                    info!(account = %account, revision, "cornerstone saved on leave");
-                    Ok(Some(revision))
+            Ok(saving) => {
+                self.pending_saves.insert((account, slot), saving);
+                match self.write_linked(store, Group::ground(Ground::Lot(account, slot))) {
+                    Ok(written) => {
+                        let revision = written.lots.get(&(account, slot)).copied();
+                        info!(account = %account, ?revision, "cornerstone saved on leave");
+                        Ok(revision)
+                    }
+                    Err(err) => {
+                        warn!(account = %account, error = %err, "saving the cornerstone failed; it stays in memory and the next flush retries");
+                        Err(err)
+                    }
                 }
-                Err(err) => {
-                    warn!(account = %account, error = %err, "saving the cornerstone failed; it stays in memory and the next flush retries");
-                    self.pending_saves.insert((account, saving.slot), saving);
-                    Err(err.into())
-                }
-            },
+            }
         };
         Some((cornerstone, events, saved))
     }
@@ -3591,10 +3614,9 @@ impl Registry {
                 };
             }
         }
-        let flushed = match self.instances.get_mut(&world) {
-            Some(instance) => instance.flush(store),
-            None => Ok(0),
-        };
+        let (mut report, mut failure) = (FlushReport::default(), None);
+        self.write_ground(store, world, None, &mut report, &mut failure);
+        let flushed = failure.map_or(Ok(report.chunks_written), Err);
         let items = self.write_items(store, player.account);
         if let Err(err) = &items {
             warn!(account = %player.account, error = %err, "writing the player's inventory on leave failed; it stays unsaved");
@@ -4124,8 +4146,7 @@ impl Registry {
         (rotation, tilt): (u8, u8),
     ) -> Result<ObjectPlacement, WorldError> {
         let at = self.held_slot(session, cell, &object.item)?;
-        let cost = self.cost_of(session, at)?;
-        let item = Some((object.item.as_str(), cost));
+        let item = Some((object.item.as_str(), at));
         let mut placement =
             self.put_object(store, session, &object.spawn, cell, (rotation, tilt), item)?;
         let spent = self.spend(session, at);
@@ -4134,15 +4155,21 @@ impl Registry {
     }
 
     /// The rows that store one of build bag slot `at` of `session`'s player as spent.
-    fn cost_of(&self, session: SessionId, at: usize) -> Result<crate::grants::Pending, WorldError> {
+    fn cost_of(
+        &mut self,
+        store: &mut Store,
+        session: SessionId,
+        at: usize,
+    ) -> Result<crate::grants::Pending, WorldError> {
         let player = self.player(session);
         let player = player.ok_or(WorldError::UnknownSession(session))?;
         let taken = (player.inventory.clone()).take(ContainerKind::Build, at, 1);
-        Ok(self.pending_with(player.account, &taken.unwrap_or_default()))
+        let account = player.account;
+        self.pending_with(store, account, &taken.unwrap_or_default())
     }
 
-    /// [`Registry::place_object`], the object keeping `item`, the one it was placed from, stored
-    /// with that item's cost.
+    /// [`Registry::place_object`], the object keeping `item`, the one it was placed from out of its
+    /// build bag slot, stored with that item's cost.
     fn put_object(
         &mut self,
         store: &mut Store,
@@ -4150,10 +4177,9 @@ impl Registry {
         path: &str,
         cell: BlockPos,
         (rotation, tilt): (u8, u8),
-        item: Option<(&str, crate::grants::Pending)>,
+        item: Option<(&str, usize)>,
     ) -> Result<ObjectPlacement, WorldError> {
-        let (item, cost) = item.unzip();
-        let cost = cost.unwrap_or_default();
+        let (item, held) = item.unzip();
         let (world, account) = self.account_in(session)?;
         let instance = self
             .instances
@@ -4183,7 +4209,13 @@ impl Registry {
             owner: Some(account),
             item: item.map(str::to_owned),
         };
+        let cost = match held {
+            Some(at) => self.cost_of(store, session, at)?,
+            None => crate::grants::Pending::default(),
+        };
         let stored = cost.with(|held| store.objects().place_with(world, &object, held))?;
+        let instance =
+            (self.instances.get_mut(&world)).ok_or(WorldError::UnknownSession(session))?;
         let (object, events) = instance.add_object(ObjectView::from(stored));
         Ok(ObjectPlacement { object, events })
     }
@@ -6480,17 +6512,32 @@ impl Registry {
         Ok(plants)
     }
 
-    /// Saves `cornerstone` into its slot: over its claim's own revision once it has one, else as a
-    /// new revision (the store keeps a slot's newest 20). Returns the revision.
-    fn save_placed(
+    /// Saves `owner`'s standing builds that `which` takes, each with the items that wait with it,
+    /// until one fails; returns each one's revision by slot.
+    fn save_standing(
+        &mut self,
         store: &mut Store,
-        blocks: &BlockCatalog,
-        cornerstone: &mut PlacedCornerstone,
-    ) -> Result<u32, WorldError> {
-        let saving = cornerstone.saving(blocks).map_err(WorldError::Encode)?;
-        let revision = saving.write(store, cornerstone.owner())?;
-        cornerstone.mark_saved(revision);
-        Ok(revision)
+        owner: AccountId,
+        which: impl Fn(&PlacedCornerstone) -> bool,
+    ) -> Result<BTreeMap<u8, u32>, WorldError> {
+        let world = self.cornerstone_hosts.get(&owner);
+        let instance = world.and_then(|world| self.instances.get(world));
+        let plots = instance.into_iter().flat_map(|i| i.plots.owned(owner));
+        let slots: Vec<u8> = plots
+            .filter_map(|plot| plot.cornerstone.as_deref())
+            .filter(|lot| which(lot))
+            .map(PlacedCornerstone::slot)
+            .collect();
+        let mut saved = BTreeMap::new();
+        for slot in slots {
+            if saved.contains_key(&slot) {
+                continue;
+            }
+            let written = self.write_linked(store, Group::ground(Ground::Lot(owner, slot)))?;
+            let its = (written.lots.into_iter()).filter(|((of, _), _)| *of == owner);
+            saved.extend(its.map(|((_, slot), revision)| (slot, revision)));
+        }
+        Ok(saved)
     }
 
     /// Saves every build of the player that stands, as [`Registry::flush_due`] does those that
@@ -6501,19 +6548,10 @@ impl Registry {
         session: SessionId,
     ) -> Result<u32, WorldError> {
         let (world, owner) = self.account_in(session)?;
-        let blocks = &self.content.blocks;
-        let instance = (self.instances.get_mut(&world)).ok_or(CornerstoneRejection::NotPlaced)?;
+        let instance = (self.instances.get(&world)).ok_or(CornerstoneRejection::NotPlaced)?;
         let (_, home) = (instance.home(owner)).ok_or(CornerstoneRejection::NotPlaced)?;
-        let mut saved = Ok(0);
-        instance.plots.each_owned(owner, |build| {
-            let slot = build.slot();
-            match (&saved, Self::save_placed(store, blocks, build)) {
-                (Ok(_), Err(error)) => saved = Err(error),
-                (Ok(_), Ok(revision)) if slot == home => saved = Ok(revision),
-                _ => {}
-            }
-        });
-        let revision = saved?;
+        let saved = self.save_standing(store, owner, |_| true)?;
+        let revision = *(saved.get(&home)).ok_or(CornerstoneRejection::NotPlaced)?;
         info!(account = %owner, revision, "cornerstone saved");
         Ok(revision)
     }
@@ -6526,24 +6564,10 @@ impl Registry {
         session: SessionId,
     ) -> Result<CornerstoneRemoval, WorldError> {
         let (world, owner) = self.account_in(session)?;
-        let blocks = &self.content.blocks;
-        let instance = self
-            .instances
-            .get_mut(&world)
-            .ok_or(WorldError::UnknownSession(session))?;
+        let instance = (self.instances.get(&world)).ok_or(WorldError::UnknownSession(session))?;
         let (_, home) = (instance.home(owner)).ok_or(CornerstoneRejection::NotPlaced)?;
-        let mut saved = Ok(None);
-        instance.plots.each_owned(owner, |build| {
-            if saved.is_err() || !build.is_unsaved() {
-                return;
-            }
-            match Self::save_placed(store, blocks, build) {
-                Ok(revision) if build.slot() == home => saved = Ok(Some(revision)),
-                Ok(_) => {}
-                Err(error) => saved = Err(error),
-            }
-        });
-        let revision = saved?;
+        let saved = self.save_standing(store, owner, PlacedCornerstone::is_unsaved)?;
+        let revision = saved.get(&home).copied();
         let picked = self.pick_up(store, world, owner, false);
         let picked = picked.ok_or(CornerstoneRejection::NotPlaced)?;
         let (taken, _) = (picked.builds.first()).ok_or(CornerstoneRejection::NotPlaced)?;
@@ -6635,18 +6659,13 @@ impl Registry {
             }
         }
         let (unbuilt, fixtures) = self.unbuilt_saving()?;
-        let blocks = &self.content.blocks;
-        let instance = (self.instances.get_mut(&world)).ok_or(WorldError::UnknownWorld(world))?;
+        let instance = (self.instances.get(&world)).ok_or(WorldError::UnknownWorld(world))?;
         let home = instance.home(owner);
         let stands = instance.slots_standing(owner).contains(&slot);
         // What stands is saved first: with a store that refuses it nothing changes.
-        let mut saved = Ok(());
-        instance.plots.each_owned(owner, |build| {
-            if saved.is_ok() && build.slot() == slot && build.is_unsaved() {
-                saved = Self::save_placed(store, blocks, build).map(|_| ());
-            }
-        });
-        saved?;
+        self.save_standing(store, owner, |build| {
+            build.slot() == slot && build.is_unsaved()
+        })?;
         let mut events = Vec::new();
         if stands && let Some(picked) = self.pick_up(store, world, owner, false) {
             events = picked.events;
@@ -6954,18 +6973,17 @@ impl Registry {
     ) {
         let keys: Vec<(AccountId, u8)> = self.pending_saves.keys().copied().collect();
         for (account, slot) in keys {
-            let Some(saving) = self.pending_saves.get(&(account, slot)) else {
+            if !self.pending_saves.contains_key(&(account, slot)) {
                 continue;
-            };
-            match saving.write(store, account) {
-                Ok(revision) => {
-                    self.pending_saves.remove(&(account, slot));
-                    report.cornerstones_saved += 1;
-                    info!(account = %account, revision, "pending cornerstone saved");
+            }
+            match self.write_linked(store, Group::ground(Ground::Lot(account, slot))) {
+                Ok(written) => {
+                    report.add(&written);
+                    info!(account = %account, "pending cornerstone saved");
                 }
                 Err(err) => {
                     warn!(account = %account, error = %err, "saving a pending cornerstone failed again");
-                    failure.get_or_insert(err.into());
+                    failure.get_or_insert(err);
                 }
             }
         }
@@ -6974,8 +6992,8 @@ impl Registry {
     /// trvd's timer: writes each world's edits once they are due ([`crate::FlushPolicy`]). It
     /// saves each placed cornerstone changed since a call saw it the policy's delay ago, a few
     /// large ones a call at most, and retries cornerstone saves that failed. It writes every
-    /// inventory change since the last call. trvd calls it each second, so a change is stored
-    /// within about one. A player's leave and [`Registry::flush_all`] write them too.
+    /// inventory change since the last call but those that wait with changed ground
+    /// ([`crate::ground`]). trvd calls it each second, so a change is stored within about one. A player's leave and [`Registry::flush_all`] write them too.
     pub fn flush_due(
         &mut self,
         store: &mut Store,
@@ -6999,48 +7017,45 @@ impl Registry {
     ) -> Result<FlushReport, WorldError> {
         let mut report = FlushReport::default();
         let mut failure = None;
-        let blocks = &self.content.blocks;
         let mut weight = 0;
-        for instance in self.instances.values_mut() {
-            let (world, delay) = (instance.id(), instance.config().flush.delay);
-            let written = match due {
-                Some(now) => instance.flush_due(store, now),
-                None => instance.flush(store),
+        let worlds: Vec<WorldId> = self.instances.keys().copied().collect();
+        for &world in &worlds {
+            self.write_ground(store, world, due, &mut report, &mut failure);
+            let Some(instance) = self.instances.get_mut(&world) else {
+                continue;
             };
-            match written {
-                Ok(written) => report.chunks_written += written,
-                Err(err) => {
-                    warn!(world = %world, error = %err, "writing block edits failed; they stay pending");
-                    failure.get_or_insert(err);
-                }
-            }
-            let mut saving: Vec<&mut PlacedCornerstone> = (instance.cornerstones_mut())
+            let delay = instance.config().flush.delay;
+            let mut saving: Vec<_> = (instance.cornerstones_mut())
                 .filter_map(|cornerstone| {
                     let saving = match due {
                         Some(now) => cornerstone.save_due(delay, now),
                         None => cornerstone.is_unsaved(),
                     };
-                    saving.then_some(cornerstone)
+                    let lot = (cornerstone.owner(), cornerstone.slot());
+                    saving.then(|| (cornerstone.unsaved_since(), lot, cornerstone.save_weight()))
                 })
                 .collect();
             // The timer saves what waits longest first, and leaves the rest to its next call.
-            saving.sort_by_key(|cornerstone| cornerstone.unsaved_since());
-            for cornerstone in saving {
+            saving.sort_by_key(|&(since, ..)| since);
+            for (_, (owner, slot), its) in saving {
                 if due.is_some() && weight >= SAVE_AT_ONCE {
                     break;
                 }
-                weight += cornerstone.save_weight();
-                let owner = cornerstone.owner();
-                match Self::save_placed(store, blocks, cornerstone) {
-                    Ok(_) => report.cornerstones_saved += 1,
-                    Err(err) if let Some(now) = due => {
-                        warn!(%world, error = %err, "saving a cornerstone failed; it stays unsaved");
-                        cornerstone.save_failed(delay, now);
-                        failure.get_or_insert(err);
-                    }
+                weight += its;
+                let saved =
+                    self.save_standing(store, owner, |lot| lot.slot() == slot && lot.is_unsaved());
+                match saved {
+                    Ok(saved) => report.cornerstones_saved += saved.len(),
                     Err(err) => {
-                        warn!(world = %world, account = %owner, error = %err, "saving a cornerstone failed");
+                        warn!(%world, account = %owner, error = %err, "saving a cornerstone failed; it stays unsaved");
                         failure.get_or_insert(err);
+                        if let (Some(now), Some(instance)) = (due, self.instances.get_mut(&world)) {
+                            instance.plots.each_owned(owner, |lot| {
+                                if lot.slot() == slot {
+                                    lot.save_failed(delay, now);
+                                }
+                            });
+                        }
                     }
                 }
             }
@@ -7048,7 +7063,6 @@ impl Registry {
         self.retry_pending_saves(store, &mut report, &mut failure);
         // Each world's players and chests in one transaction (crate::grants), then whatever no
         // world holds: an account that left, a chest of no loaded world.
-        let worlds: Vec<WorldId> = self.instances.keys().copied().collect();
         for world in worlds {
             let (written, failed) = self.write_world_items(store, world);
             report.items_written += written;
@@ -7056,9 +7070,15 @@ impl Registry {
                 failure.get_or_insert(error);
             }
         }
-        self.write_all_items(store, &mut report, &mut failure);
-        if let Some(error) = self.write_chests(store) {
-            failure.get_or_insert(error);
+        self.write_all_items(store, due.is_some(), &mut report, &mut failure);
+        for key in self.chests.unsaved_keys() {
+            if due.is_some() && self.waits_with_ground(Group::chest(key)) {
+                continue;
+            }
+            if let Err(error) = self.write_linked(store, Group::chest(key)) {
+                warn!(chest = ?key, %error, "writing a chest failed; it stays unsaved");
+                failure.get_or_insert(error);
+            }
         }
         failure.map_or(Ok(report), Err)
     }
@@ -7157,15 +7177,20 @@ impl Registry {
     }
 
     /// Writes every account's unsaved inventory changes that its world's write left (an account
-    /// in no world, one whose slots were refused), each alone, noting the first failure.
+    /// in no world, one whose slots were refused), each alone, noting the first failure. With
+    /// `timed` it leaves those that wait with changed ground.
     fn write_all_items(
         &mut self,
         store: &mut Store,
+        timed: bool,
         report: &mut FlushReport,
         failure: &mut Option<WorldError>,
     ) {
         let accounts: Vec<AccountId> = self.unsaved_items.keys().copied().collect();
         for account in accounts {
+            if timed && self.waits_with_ground(Group::of(account)) {
+                continue;
+            }
             match self.write_items(store, account) {
                 Ok(written) => report.items_written += written,
                 Err(err) => {
@@ -7200,6 +7225,28 @@ impl Registry {
         held.slots.extend(items.slots);
         held.quick_slots = items.quick_slots.or(held.quick_slots.take());
         held.refused |= items.refused;
+    }
+
+    pub(crate) fn instances_by_id(&self) -> impl Iterator<Item = (&WorldId, &Instance)> {
+        self.instances.iter()
+    }
+
+    /// The world `account`'s cornerstone stands in.
+    pub(crate) fn cornerstone_world(&self, account: AccountId) -> Option<WorldId> {
+        self.cornerstone_hosts.get(&account).copied()
+    }
+
+    /// The builds whose save failed, by owner and slot.
+    pub(crate) fn pending_lots(&self) -> Vec<(AccountId, u8)> {
+        self.pending_saves.keys().copied().collect()
+    }
+
+    pub(crate) fn pending_lot(&self, account: AccountId, slot: u8) -> Option<&Saving> {
+        self.pending_saves.get(&(account, slot))
+    }
+
+    pub(crate) fn drop_pending_lot(&mut self, account: AccountId, slot: u8) {
+        self.pending_saves.remove(&(account, slot));
     }
 
     /// Whether a cornerstone save of `account` failed and waits for the next flush.

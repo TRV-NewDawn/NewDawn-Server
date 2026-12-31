@@ -16,6 +16,8 @@ use crate::common::{
 };
 
 const STATION: &str = "placeable/crafting/forge_interactive";
+/// An item the shared test content has.
+const ITEM: &str = "zq_item";
 
 /// The band of the facing-0 plot on the ground at `origin`.
 fn band(origin: [i32; 2]) -> Aabb {
@@ -1120,25 +1122,45 @@ fn generated_world_plot_takes_claim() {
     assert_eq!((block(&t, on_floor), block(&t, base)), (RED, Block::Air));
 }
 
-/// What is taken from a lot is saved as gone at the next flush, not after its usual wait.
+/// What is taken from a lot is stored as gone with the first items its owner's bag stores after,
+/// and items stored with no change to the lot make no revision of it.
 #[test]
-fn pick_up_saves_its_lot_at_once() {
-    let mut t = Harness::plotted();
+fn pick_up_is_stored_with_its_items() {
+    let item = libretrv_content::tables::ItemDef {
+        category: "Items".into(),
+        stackable: true,
+        ..libretrv_content::tables::ItemDef::new(ITEM)
+    };
+    let items = libretrv_content::tables::ItemCatalog::from_items(vec![item]);
+    let content = std::sync::Arc::unwrap_or_clone(crate::common::content()).with_items(items);
+    let worlds = crate::common::plotted_worlds(&content.blocks);
+    let store = libretrv_store::Store::open_in_memory().unwrap();
+    let mut t = Harness::with_factory(store, std::sync::Arc::new(content), Box::new(worlds));
     let alice = t.account("Alice");
     t.join(1, alice);
     t.place(1, EAST).unwrap();
     let cell = BlockPos::new(EAST[0] + 3, SURFACE + 1, EAST[1] + 11);
-    let saved = |t: &mut Harness| {
-        let report = t.registry.flush_due(&mut t.store, Instant::now()).unwrap();
-        report.cornerstones_saved
+    let things = |t: &mut Harness| {
+        let row = t.store.cornerstones().latest(alice, 0).unwrap().unwrap();
+        let fixtures = row.fixtures.map(|fixtures| fixtures.to_string());
+        (
+            fixtures.is_some_and(|all| all.contains(STATION)),
+            row.revision,
+        )
     };
     (t.registry)
         .place_object(&mut t.store, SessionId(1), STATION, cell, 1)
         .unwrap();
-    assert_eq!(saved(&mut t), 0);
+    t.registry.flush_all(&mut t.store).unwrap();
+    assert!(things(&mut t).0);
+
     (t.registry)
         .remove_object(&mut t.store, SessionId(1), cell, Instant::now())
         .unwrap();
-    assert_eq!(saved(&mut t), 1);
-    assert_eq!(saved(&mut t), 0);
+    t.buy(alice, ITEM);
+    let (stands, revision) = things(&mut t);
+    assert!(!stands);
+    t.buy(alice, ITEM);
+    t.buy(alice, ITEM);
+    assert_eq!(things(&mut t), (false, revision));
 }

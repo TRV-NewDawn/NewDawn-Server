@@ -212,7 +212,7 @@ pub(crate) struct Content {
 }
 
 /// A cornerstone's save, as [`libretrv_store::Cornerstones::save`] writes it.
-#[derive(Debug)]
+#[derive(Clone, Debug)]
 pub(crate) struct Saving {
     pub(crate) slot: u8,
     /// The revision written over in place: the claim's own, or the one a garden grew since.
@@ -222,11 +222,15 @@ pub(crate) struct Saving {
 }
 
 impl Saving {
-    /// Writes it for `owner`; returns the revision written.
-    pub(crate) fn write(&self, store: &mut Store, owner: AccountId) -> Result<u32, StoreError> {
-        let fixtures = self.fixtures.as_ref();
-        let mut cornerstones = store.cornerstones();
-        cornerstones.save(owner, self.slot, self.over, &self.blob, fixtures)
+    /// It as the store writes it for `account`.
+    pub(crate) fn held(&self, account: AccountId) -> libretrv_store::HeldLot<'_> {
+        libretrv_store::HeldLot {
+            account,
+            slot: self.slot,
+            over: self.over,
+            voxel_blob: &self.blob,
+            fixtures: self.fixtures.as_ref(),
+        }
     }
 }
 
@@ -755,8 +759,6 @@ pub(crate) struct PlacedCornerstone {
     unsaved: Change,
     /// When a flush first saw it unsaved ([`PlacedCornerstone::save_due`]).
     unsaved_seen: Option<Instant>,
-    /// Something was taken from it: the next flush saves it, before what was taken.
-    taken: bool,
     revision: Option<u32>,
     /// Whether `revision` is this claim's own, which its saves write over.
     own_revision: bool,
@@ -828,7 +830,6 @@ impl PlacedCornerstone {
             damageable: content.settings.damageable,
             unsaved: content.unsaved,
             unsaved_seen: None,
-            taken: false,
             revision: content.revision,
             own_revision: false,
             claimed,
@@ -1139,7 +1140,6 @@ impl PlacedCornerstone {
         if !harvested.is_empty() {
             self.garden_due = i64::MIN;
             self.unsaved = Change::Built;
-            self.taken = true;
         }
         harvested
     }
@@ -1265,7 +1265,6 @@ impl PlacedCornerstone {
         self.live.remove(&id);
         let fixture = self.fixtures.remove(&id)?;
         self.unsaved = Change::Built;
-        self.taken = true;
         Some(fixture)
     }
 
@@ -1531,12 +1530,12 @@ impl PlacedCornerstone {
             return false;
         }
         let seen = *self.unsaved_seen.get_or_insert(now);
-        self.taken || now.saturating_duration_since(seen) >= delay
+        now.saturating_duration_since(seen) >= delay
     }
 
     /// When a flush first saw it unsaved.
     pub(crate) fn unsaved_since(&self) -> Option<Instant> {
-        self.unsaved_seen.filter(|_| !self.taken)
+        self.unsaved_seen
     }
 
     /// Its save failed at `now`: it is due again with the next flush, behind those that wait longer
@@ -1557,7 +1556,6 @@ impl PlacedCornerstone {
         self.revision = Some(revision);
         self.unsaved = Change::None;
         self.unsaved_seen = None;
-        self.taken = false;
     }
 }
 

@@ -186,7 +186,7 @@ impl WorldHost {
 
     /// `session`'s player of `account` used a boost of the effect `path`: what a claim modifier
     /// of it gave before is forgotten, so the new one starts from nothing.
-    pub(super) fn doubler_put_on(&self, store: &mut Store, account: AccountId, path: &str) {
+    pub(super) fn doubler_put_on(&mut self, store: &mut Store, account: AccountId, path: &str) {
         let gained: Option<BTreeMap<String, i64>> =
             self.read_extra(store, account, COIN_DOUBLERS_KEY);
         let Some(mut gained) = gained.filter(|gained| gained.contains_key(path)) else {

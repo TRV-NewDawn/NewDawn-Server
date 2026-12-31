@@ -1555,12 +1555,9 @@ impl Instance {
         let Some(player) = self.player_state(session) else {
             return Vec::new();
         };
-        let permit = crate::guard::authorize_block(
-            &self.rules(),
-            player.account,
-            pos,
-            crate::EditCause::Place,
-        );
+        let fisher = player.account;
+        let permit =
+            crate::guard::authorize_block(&self.rules(), fisher, pos, crate::EditCause::Place);
         let (Some(liquid), Ok(permit)) = (liquid, permit) else {
             debug!(%session, "an emptied pool stays: no liquid block, or not the fisher's to edit");
             return Vec::new();
@@ -1569,6 +1566,7 @@ impl Instance {
         if !self.write_block(&permit, block) {
             return Vec::new();
         }
+        self.edits.note_editor(pos, fisher);
         debug!(%session, "a pool emptied");
         let change = crate::BlockChange { pos, block };
         self.tell_changes(vec![change], None)

@@ -73,6 +73,8 @@ pub(crate) struct ClubGarden {
     /// When it is next due a growth, Unix ms.
     pub(crate) due: i64,
     pub(crate) unsaved: bool,
+    /// The players who changed it since it was last written: their items are written with it.
+    pub(crate) gardeners: BTreeSet<AccountId>,
     pub(crate) news: GardenNews,
 }
 
@@ -80,6 +82,12 @@ impl ClubGarden {
     /// The cell whose upkeep entity is `entity`.
     pub(crate) fn cell_of(&self, entity: EntityId) -> Option<BlockPos> {
         (self.upkeep.iter()).find_map(|(&pos, &shown)| (shown == entity).then_some(pos))
+    }
+
+    /// [`ClubGarden::touched`] by `account`, whose items are written with it.
+    pub(crate) fn touched_by(&mut self, account: AccountId) {
+        self.gardeners.insert(account);
+        self.touched();
     }
 
     /// Marks it changed: saved at the next flush, swept at the next sweep.

@@ -315,6 +315,23 @@ impl Harness {
             .unwrap()
     }
 
+    /// Gives `account` one `item` in a write of its own, as a purchase does.
+    pub fn buy(&mut self, account: AccountId, item: &str) {
+        let given = [libretrv_world::ItemStack::new(item, 1)];
+        (self.registry)
+            .exchange_items(
+                &mut self.store,
+                account,
+                (&[], &given),
+                &[],
+                |store, filled, emptied| {
+                    let written = store.items().write(account, filled, emptied);
+                    Ok(written.map_err(WorldError::from)?)
+                },
+            )
+            .unwrap();
+    }
+
     pub fn edit(
         &mut self,
         session: u64,

@@ -3,7 +3,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::time::{Duration, Instant};
 
-use libretrv_store::{Store, WorldId};
+use libretrv_store::{AccountId, Store, WorldId};
 use tracing::{debug, info, warn};
 
 use crate::block::{Block, BlockCatalog};
@@ -48,6 +48,8 @@ pub(crate) struct EditLayer {
     /// ([`voxels::encode_with_words`]).
     words: HashMap<ChunkPos, BTreeMap<u32, u32>>,
     dirty: BTreeSet<ChunkPos>,
+    /// The players who edited the unsaved cells.
+    editors: BTreeMap<ChunkPos, BTreeSet<AccountId>>,
     /// When `flush_due` first saw unsaved cells.
     dirty_seen: Option<Instant>,
     len: usize,
@@ -286,6 +288,7 @@ impl EditLayer {
         self.cells.clear();
         self.words.clear();
         self.dirty.clear();
+        self.editors.clear();
         self.dirty_seen = None;
         self.len = 0;
     }
@@ -300,56 +303,87 @@ impl EditLayer {
         self.dirty.len()
     }
 
-    /// Writes every unsaved cell, in one transaction. Returns the number written; on error none
-    /// is, and every one stays unsaved.
+    /// Notes that `account` made an edit at `pos`: its items are written with the cell's.
+    pub(crate) fn note_editor(&mut self, pos: BlockPos, account: AccountId) {
+        let (cell, _) = STORAGE_CELL.locate(pos);
+        if self.dirty.contains(&cell) {
+            self.editors.entry(cell).or_default().insert(account);
+        }
+    }
+
+    /// The unsaved cells players edited, each with who did.
+    pub(crate) fn editors(&self) -> &BTreeMap<ChunkPos, BTreeSet<AccountId>> {
+        &self.editors
+    }
+
+    /// Forgets who made the unsaved edits: their world is gone from the store.
+    pub(crate) fn forget_editors(&mut self) {
+        self.editors.clear();
+    }
+
+    /// The unsaved `cell` as the store keeps it; `None` with nothing of it unsaved.
+    pub(crate) fn unsaved_blob(
+        &self,
+        cell: ChunkPos,
+        blocks: &BlockCatalog,
+    ) -> Result<Option<Vec<u8>>, WorldError> {
+        if !self.dirty.contains(&cell) {
+            return Ok(None);
+        }
+        let (empty, no_words) = (BTreeMap::new(), BTreeMap::new());
+        let edits = self.cells.get(&cell).unwrap_or(&empty);
+        let words = self.words.get(&cell).unwrap_or(&no_words);
+        let blob = voxels::encode_with_words(STORAGE_CELL.size(), edits, words, blocks);
+        blob.map(Some).map_err(WorldError::Encode)
+    }
+
+    /// Records that the store holds `cell` as it is.
+    pub(crate) fn mark_written(&mut self, cell: ChunkPos) {
+        self.dirty.remove(&cell);
+        self.editors.remove(&cell);
+        if self.dirty.is_empty() {
+            self.dirty_seen = None;
+        }
+    }
+
+    /// Writes every unsaved cell but `waiting`, in one transaction. Returns the number written; on
+    /// error none is, and every one stays unsaved.
     pub(crate) fn flush(
         &mut self,
         store: &mut Store,
         world: WorldId,
         blocks: &BlockCatalog,
+        waiting: &BTreeSet<ChunkPos>,
     ) -> Result<usize, WorldError> {
-        let (empty, no_words) = (BTreeMap::new(), BTreeMap::new());
-        let blobs = (self.dirty.iter())
-            .map(|cell| {
-                let edits = self.cells.get(cell).unwrap_or(&empty);
-                let words = self.words.get(cell).unwrap_or(&no_words);
-                let blob = voxels::encode_with_words(STORAGE_CELL.size(), edits, words, blocks);
-                Ok((*cell, blob.map_err(WorldError::Encode)?))
-            })
-            .collect::<Result<Vec<_>, WorldError>>()?;
+        let mut blobs = Vec::new();
+        for &cell in &self.dirty {
+            if !waiting.contains(&cell)
+                && let Some(blob) = self.unsaved_blob(cell, blocks)?
+            {
+                blobs.push((cell, blob));
+            }
+        }
         let rows = blobs
             .iter()
             .map(|(c, blob)| (c.x, c.y, c.z, blob.as_slice()));
         store.chunk_edits().upsert_all(world, rows)?;
-        let written = blobs.len();
-        self.dirty.clear();
-        self.dirty_seen = None;
-        if written > 0 {
-            debug!(world = %world, cells = written, "block edits written");
+        for (cell, _) in &blobs {
+            self.mark_written(*cell);
         }
-        Ok(written)
+        if !blobs.is_empty() {
+            debug!(world = %world, cells = blobs.len(), "block edits written");
+        }
+        Ok(blobs.len())
     }
 
-    /// Writes the unsaved cells if the policy says it is time (see the module notes).
-    pub(crate) fn flush_due(
-        &mut self,
-        store: &mut Store,
-        world: WorldId,
-        blocks: &BlockCatalog,
-        policy: &FlushPolicy,
-        now: Instant,
-    ) -> Result<usize, WorldError> {
+    /// Whether the policy says that it is time to write the unsaved cells (see the module notes).
+    pub(crate) fn is_due(&mut self, policy: &FlushPolicy, now: Instant) -> bool {
         if self.dirty.is_empty() {
             self.dirty_seen = None;
-            return Ok(0);
+            return false;
         }
         let seen = *self.dirty_seen.get_or_insert(now);
-        if self.dirty.len() >= policy.max_dirty_cells
+        self.dirty.len() >= policy.max_dirty_cells
             || now.saturating_duration_since(seen) >= policy.delay
-        {
-            self.flush(store, world, blocks)
-        } else {
-            Ok(0)
-        }
     }
 }

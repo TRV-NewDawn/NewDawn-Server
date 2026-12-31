@@ -382,6 +382,30 @@ pub struct Worlds<'s> {
     pub(crate) store: &'s mut Store,
 }
 
+/// [`Worlds::save_garden`] in the caller's transaction.
+pub(crate) fn put_garden(
+    conn: &rusqlite::Connection,
+    world: WorldId,
+    rows: &[GardenRow],
+) -> Result<()> {
+    conn.execute("DELETE FROM world_garden WHERE world_id = ?1", [world])?;
+    let mut insert = conn.prepare_cached(
+        "INSERT INTO world_garden (world_id, x, y, z, entry) VALUES (?1, ?2, ?3, ?4, ?5)",
+    )?;
+    for row in rows {
+        let [x, y, z] = row.pos;
+        let put = insert.execute(rusqlite::params![world, x, y, z, row.entry]);
+        put.map_err(|err| {
+            if crate::encoding::is_foreign_key_violation(&err) {
+                StoreError::WorldNotFound(world)
+            } else {
+                err.into()
+            }
+        })?;
+    }
+    Ok(())
+}
+
 impl Worlds<'_> {
     /// Creates a world. Audited as `world.create`.
     pub fn create(&mut self, actor: Actor, world: &NewWorld) -> Result<World> {
@@ -779,16 +803,7 @@ impl Worlds<'_> {
     /// Writes `rows` as the whole garden of `world`, in one transaction.
     pub fn save_garden(&mut self, world: WorldId, rows: &[GardenRow]) -> Result<()> {
         let tx = self.store.conn.transaction()?;
-        tx.execute("DELETE FROM world_garden WHERE world_id = ?1", [world])?;
-        {
-            let mut insert = tx.prepare_cached(
-                "INSERT INTO world_garden (world_id, x, y, z, entry) VALUES (?1, ?2, ?3, ?4, ?5)",
-            )?;
-            for row in rows {
-                let [x, y, z] = row.pos;
-                insert.execute(rusqlite::params![world, x, y, z, row.entry])?;
-            }
-        }
+        put_garden(&tx, world, rows)?;
         tx.commit()?;
         Ok(())
     }

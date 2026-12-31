@@ -685,7 +685,7 @@ pub struct Instance {
     pub(crate) generator: Box<dyn TerrainGenerator>,
     content: Arc<WorldContent>,
     areas: Vec<Protection>,
-    edits: EditLayer,
+    pub(crate) edits: EditLayer,
     /// The cells the server changed, never saved ([`crate::traps`]).
     pub(crate) transient: crate::traps::Transient,
     /// The block entities the server set at cells, never saved: the coins taken
@@ -764,7 +764,7 @@ pub struct Instance {
     /// A cave's world's cave ([`crate::geode`]); `None` in any other world.
     pub(crate) geode: Option<Box<crate::geode::Cave>>,
     /// A club's world's garden (crate::club_garden).
-    club_garden: crate::club_garden::ClubGarden,
+    pub(crate) club_garden: crate::club_garden::ClubGarden,
     /// What a move below the world does ([`crate::void_rescue`]).
     pub(crate) void_rescue: crate::void_rescue::VoidRescue,
     /// The grass and dirt around its players ([`crate::grow`]).
@@ -2324,6 +2324,7 @@ impl Instance {
                 events: Vec::new(),
             });
         }
+        self.edits.note_editor(pos, editor);
         if word.is_some() {
             self.write_word(&permit, word);
         }
@@ -3183,6 +3184,9 @@ impl Instance {
         if !self.edits.apply(&permit, Block::Air) {
             return None;
         }
+        if let Ok(account) = self.account_of(session) {
+            self.edits.note_editor(pos, account);
+        }
         let change = BlockChange {
             pos,
             block: Block::Air,
@@ -3486,32 +3490,19 @@ impl Instance {
         self.areas.len() != before
     }
 
-    /// Writes the unsaved block edits and the residents killed since the last write. Returns
-    /// the cells written.
-    pub(crate) fn flush(&mut self, store: &mut Store) -> Result<usize, WorldError> {
-        let buried = self.write_dead(store).and(self.write_club_garden(store));
-        let written = self
-            .edits
-            .flush(store, self.world.id, &self.content.blocks)?;
-        buried.map(|()| written)
-    }
-
-    /// Writes the block edits once they are due, and the residents killed since the last
-    /// write (rare: one at most each kill, at trvd's timer of about a second).
-    pub(crate) fn flush_due(
+    /// Writes the unsaved block edits but those of the cells `waiting`, which players' items wait
+    /// with ([`crate::Registry::write_ground`]).
+    pub(crate) fn write_edits(
         &mut self,
         store: &mut Store,
-        now: Instant,
+        waiting: &BTreeSet<crate::geom::ChunkPos>,
     ) -> Result<usize, WorldError> {
-        let buried = self.write_dead(store).and(self.write_club_garden(store));
-        let written = self.edits.flush_due(
-            store,
-            self.world.id,
-            &self.content.blocks,
-            &self.config.flush,
-            now,
-        )?;
-        buried.map(|()| written)
+        (self.edits).flush(store, self.world.id, &self.content.blocks, waiting)
+    }
+
+    /// Whether the block edits are due a write at `now`.
+    pub(crate) fn edits_due(&mut self, now: Instant) -> bool {
+        self.edits.is_due(&self.config.flush, now)
     }
 
     /// Every resident of the open ground killed lives again ([`crate::spawner`]): a world reset.
@@ -3521,7 +3512,7 @@ impl Instance {
 
     /// Records the residents killed since the last write ([`crate::spawner`]); on error they
     /// stay unsaved.
-    fn write_dead(&mut self, store: &mut Store) -> Result<(), WorldError> {
+    pub(crate) fn write_dead(&mut self, store: &mut Store) -> Result<(), WorldError> {
         let count = self.spawner.unsaved().len();
         if count == 0 {
             return Ok(());

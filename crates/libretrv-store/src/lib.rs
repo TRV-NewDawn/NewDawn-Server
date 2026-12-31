@@ -180,6 +180,7 @@ pub use clubs::{
     CLUB_NAME_MAX, ClubAccount, ClubChange, ClubRecord, ClubRow, Clubs, DetachedClub, HeroRow,
     LogEntry, LogRow, MemberRow, NewClub, ProgressRow, Purged, RankRow, ZoneRow,
 };
+pub use cornerstones::HeldLot;
 pub use cornerstones::{
     Cornerstone, CornerstoneRevision, Cornerstones, SLOT_NAME_MAX, StagedCornerstone,
 };
@@ -229,7 +230,8 @@ pub use status::{PartStatus, Status, StatusDay, StatusPart, StatusState};
 pub use timeline::{Moment, MomentKind};
 pub use titles::{TitleRow, Titles, WORN_PREFIX, WORN_SUFFIX};
 pub use trades::{
-    ChestStorage, Held, HeldChest, HeldRows, MovedStack, TRADE_ACTION, TradeEntry, Trades,
+    ChestStorage, Held, HeldChest, HeldGround, HeldRows, MovedStack, TRADE_ACTION, TradeEntry,
+    Trades,
 };
 pub use visibility::{Podium, Seen, Shows, Visibility};
 pub use worlds::{

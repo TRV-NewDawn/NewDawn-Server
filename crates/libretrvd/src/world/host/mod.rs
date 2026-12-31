@@ -108,8 +108,8 @@ pub(crate) use tomes::TomeSet;
 mod collections;
 pub(crate) use collections::AllyLookKind;
 mod crafting;
-mod custom_emotes;
 mod ctf;
+mod custom_emotes;
 mod daily_bonus;
 mod deals;
 mod deconstruct;
@@ -5283,8 +5283,11 @@ impl WorldHost {
             return;
         }
         let owners: Vec<AccountId> = due.iter().map(|(owner, ..)| *owner).collect();
-        let pending = self.registry.pending_of(&owners);
-        match pending.with(|held| store.profile().upsert_progress_with(&due, held)) {
+        let pending = self.registry.pending_of(store, &owners);
+        let stored = pending.and_then(|pending| {
+            pending.with(|held| store.profile().upsert_progress_with(&due, held))
+        });
+        match stored {
             Ok(()) => {
                 for (owner, class, ..) in due {
                     self.progress_due.remove(&(owner, class));
@@ -7512,7 +7515,7 @@ impl WorldHost {
 
     /// Writes `value` under `key` of `account`'s `profile_meta` `extra`, keeping the rest.
     fn store_extra<T: serde::Serialize>(
-        &self,
+        &mut self,
         store: &mut Store,
         account: AccountId,
         key: &str,
@@ -7525,12 +7528,12 @@ impl WorldHost {
     /// Writes `extras` of `account`'s `profile_meta` `extra` with the items it has waiting for the
     /// store, all or none: what it used is gone wherever what that gave it is stored.
     fn store_extras(
-        &self,
+        &mut self,
         store: &mut Store,
         account: AccountId,
         extras: &[(&str, &serde_json::Value)],
     ) -> Result<(), StoreError> {
-        let pending = self.registry.pending_of(&[account]);
+        let pending = self.registry.pending_of(store, &[account])?;
         pending.with(|held| store.profile().set_extras_with(account, extras, held))
     }
 

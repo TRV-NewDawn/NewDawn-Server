@@ -626,7 +626,7 @@ impl WorldHost {
     /// Writes `account`'s `record`, its `owed` claims into the Claims window in the same commit:
     /// the rows stored, `None` when the store refused.
     fn write_quests(
-        &self,
+        &mut self,
         store: &mut Store,
         account: AccountId,
         record: &Adventurer,
@@ -671,7 +671,8 @@ impl WorldHost {
         else {
             return;
         };
-        let Some(rows) = self.write_quests(store, account, &ledger.record) else {
+        let record = ledger.record.clone();
+        let Some(rows) = self.write_quests(store, account, &record) else {
             return;
         };
         if let Some(ledger) = self.ledger(session) {

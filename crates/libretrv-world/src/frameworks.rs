@@ -57,6 +57,7 @@ impl Instance {
         for (permit, block, was) in permits {
             if self.write_block(&permit, block) {
                 let pos = permit.pos();
+                self.edits.note_editor(pos, editor);
                 changes.push(BlockChange {
                     pos,
                     block: self.block_at(pos),
