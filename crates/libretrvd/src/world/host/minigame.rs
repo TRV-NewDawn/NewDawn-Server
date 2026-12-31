@@ -611,8 +611,9 @@ impl WorldHost {
         BlockPos::new(x, y, z)
     }
 
-    /// The free place nearest to `at` for a hub portal: level ground with room above it, no object
-    /// within two blocks nor one of the cells `apart` within four.
+    /// The place for a hub portal wanted at `at`: there, or the nearest free one, on the plaza's
+    /// level and in the portals' row before anywhere else. Free is level ground with room above
+    /// it, no object within two blocks, no other portal within four nor one of the cells `apart`.
     pub(super) fn portal_cell(
         &self,
         hub: WorldId,
@@ -626,33 +627,43 @@ impl WorldHost {
             cell.is_some_and(|cell| cell.is_solid())
         };
         let near = |a: i32, b: i32, most: i32| (a - b).abs() <= most;
-        let free = |cell: BlockPos| {
-            let level = (-1..=1).all(|x| {
+        let level = |cell: BlockPos| {
+            (-1..=1).all(|x| {
                 (-1..=1).all(|z| {
                     solid(cell.x + x, cell.y - 1, cell.z + z)
                         && (0..4).all(|y| !solid(cell.x + x, cell.y + y, cell.z + z))
                 })
-            });
-            level
-                && !instance.objects().any(|object| {
-                    near(object.cell.x, cell.x, 2)
-                        && near(object.cell.y, cell.y, 4)
-                        && near(object.cell.z, cell.z, 2)
-                })
-                && !(apart.iter()).any(|&[x, _, z]| near(x, cell.x, 4) && near(z, cell.z, 4))
+            })
         };
-        let mut ways: Vec<[i32; 2]> = (-FAR..=FAR)
-            .flat_map(|x| (-FAR..=FAR).map(move |z| [x, z]))
-            .collect();
-        ways.sort_by_key(|[x, z]| x * x + z * z);
-        // `at` itself as it is when nothing stands there; elsewhere only a good place.
+        let clear = |cell: BlockPos| {
+            !instance.objects().any(|object| {
+                let most = if object.path.starts_with("placeable/portal/") {
+                    4
+                } else {
+                    2
+                };
+                near(object.cell.x, cell.x, most)
+                    && near(object.cell.y, cell.y, 4)
+                    && near(object.cell.z, cell.z, most)
+            }) && !(apart.iter()).any(|&[x, _, z]| near(x, cell.x, 4) && near(z, cell.z, 4))
+        };
         let own = self.on_ground(hub, at);
-        if instance.object_at(own).is_none() {
+        let vacant = instance.object_at(own).is_none();
+        if vacant && level(own) {
             return Some(own);
         }
-        ways.into_iter()
-            .map(|[x, z]| self.on_ground(hub, [at[0] + x, at[1], at[2] + z]))
-            .find(|&cell| free(cell))
+        let plaza = self.minigames.as_ref().map(|games| games.data.portal_at);
+        let plaza = self.on_ground(hub, plaza.unwrap_or(at)).y;
+        let mut places: Vec<BlockPos> = (-FAR..=FAR)
+            .flat_map(|x| (-FAR..=FAR).map(move |z| [at[0] + x, at[1], at[2] + z]))
+            .map(|place| self.on_ground(hub, place))
+            .collect();
+        places.sort_by_key(|cell| {
+            let [x, z] = [cell.x - at[0], cell.z - at[2]];
+            (cell.y != plaza, z != 0, x * x + z * z)
+        });
+        let found = places.into_iter().find(|&cell| level(cell) && clear(cell));
+        found.or(vacant.then_some(own))
     }
 
     /// Whether a coin game here has started its lobby's clock and has beats left.

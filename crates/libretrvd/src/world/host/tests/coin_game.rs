@@ -415,3 +415,36 @@ fn every_hub_stands_its_portals() {
         assert!(portals.next().is_none());
     }
 }
+
+/// The queue's portal leaves its place when something stands there: it goes along the portals'
+/// row, on the plaza, clear of the other portals.
+#[test]
+fn queue_portal_finds_free_ground() {
+    let CoinGame { mut f, .. } = coin_game();
+    let hub = f.host.registry().hub().unwrap();
+    let data = &MinigamesData::builtin().pvp;
+    let own = f.host.on_ground(hub, data.queue.portal_at);
+    let taken = libretrv_world::ObjectSpec {
+        path: "npc/zq_vendor".to_owned(),
+        cell: own,
+        rotation: 0,
+        tilt: 0,
+    };
+    f.host.registry.stand_object(&mut f.store, hub, &taken);
+    f.host.queue_portals.clear();
+    f.host.follow_queue_portal(&mut f.store);
+    let instance = f.host.registry().instance(hub).unwrap();
+    let portal =
+        |object: &&libretrv_world::ObjectView| object.path.eq_ignore_ascii_case(&data.queue.portal);
+    let cells: Vec<BlockPos> = (instance.objects().filter(portal))
+        .map(|object| object.cell)
+        .collect();
+    let [cell] = cells[..] else {
+        panic!("{cells:?}");
+    };
+    assert_eq!((cell.y, cell.z), (own.y, own.z));
+    assert!((cell.x - own.x).abs() > 2);
+    for [x, ..] in [data.portal_at, MinigamesData::builtin().portal_at] {
+        assert!((cell.x - x).abs() > 4);
+    }
+}

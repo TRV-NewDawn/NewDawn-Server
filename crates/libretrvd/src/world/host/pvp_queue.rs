@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 
 use libretrv_store::{AccountId, Store, WorldKind};
 use libretrv_world::{ObjectSpec, SessionId};
-use tracing::{debug, info};
+use tracing::{debug, info, warn};
 
 use super::{Delivery, WorldHost};
 use crate::protocol::delves::{gateway, queue};
@@ -122,9 +122,11 @@ impl WorldHost {
 
     /// Each hub here stands the queue's portal.
     pub(super) fn follow_queue_portal(&mut self, store: &mut Store) {
-        let Some(data) = self.pvp_data() else {
+        let Some(minigames) = self.minigames.clone() else {
             return;
         };
+        let data = &minigames.data.pvp;
+        let apart = [minigames.data.portal_at, data.portal_at];
         let hubs = self.hubs();
         self.queue_portals.retain(|hub| hubs.contains(hub));
         for hub in hubs {
@@ -135,14 +137,18 @@ impl WorldHost {
             let portal = &data.queue.portal;
             let ours = |path: &str| portal.eq_ignore_ascii_case(path);
             let mut events = self.registry.take_objects(store, hub, ours);
-            let spec = ObjectSpec {
-                path: portal.clone(),
-                cell: self.on_ground(hub, data.queue.portal_at),
-                rotation: 0,
-                tilt: 0,
-            };
-            events.extend(self.registry.stand_object(store, hub, &spec));
-            info!(world = %hub, portal, "the hub stands the PvP queue's portal");
+            if let Some(cell) = self.portal_cell(hub, data.queue.portal_at, &apart) {
+                let spec = ObjectSpec {
+                    path: portal.clone(),
+                    cell,
+                    rotation: 0,
+                    tilt: 0,
+                };
+                events.extend(self.registry.stand_object(store, hub, &spec));
+                info!(world = %hub, portal, ?cell, "the hub stands the PvP queue's portal");
+            } else {
+                warn!(world = %hub, portal, "no room in the hub for the PvP queue's portal");
+            }
             self.route(events, None);
         }
     }
