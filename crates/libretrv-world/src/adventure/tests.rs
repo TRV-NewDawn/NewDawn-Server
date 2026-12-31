@@ -3901,7 +3901,11 @@ fn harvest_layers_place_plants() {
                 }
                 *counts.entry(plant.layer).or_default() += 1;
                 match &plant.plant.form {
-                    Form::Resource | Form::Mote => kinds[0] += 1,
+                    Form::Resource => kinds[0] += 1,
+                    Form::Mote => {
+                        let body = plant.body().unwrap();
+                        assert!(body.starts_with(b"h"), "its prefab is in field 6");
+                    }
                     Form::Wild { .. } => kinds[1] += 1,
                     Form::Entity { .. } => kinds[2] += 1,
                 }

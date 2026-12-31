@@ -446,7 +446,11 @@ impl Grown {
     #[must_use]
     pub fn body(&self) -> Option<Vec<u8>> {
         match &self.plant.form {
-            Form::Resource | Form::Mote => Some(super::decorations::prefab_body(&self.plant.path)),
+            Form::Resource => Some(super::decorations::prefab_body(&self.plant.path)),
+            // All 295 of the recorded Geode hub have it so. By field 0 the client shows nothing.
+            Form::Mote => Some(crate::delves::ground::chevrons::prefab_body(
+                &self.plant.path,
+            )),
             Form::Wild {
                 interactive, tag, ..
             } => Some(wild_body(
