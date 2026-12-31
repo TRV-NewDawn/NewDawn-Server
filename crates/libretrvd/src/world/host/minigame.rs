@@ -613,7 +613,7 @@ impl WorldHost {
 
     /// The place for a hub portal wanted at `at`: there, or the nearest free one, on the plaza's
     /// level and in the portals' row before anywhere else. Free is level ground with room above
-    /// it, no object within two blocks, no other portal within four nor one of the cells `apart`.
+    /// it, no object within two blocks, no other portal within three nor one of the cells `apart`.
     pub(super) fn portal_cell(
         &self,
         hub: WorldId,
@@ -638,18 +638,18 @@ impl WorldHost {
         let clear = |cell: BlockPos| {
             !instance.objects().any(|object| {
                 let most = if object.path.starts_with("placeable/portal/") {
-                    4
+                    3
                 } else {
                     2
                 };
                 near(object.cell.x, cell.x, most)
                     && near(object.cell.y, cell.y, 4)
                     && near(object.cell.z, cell.z, most)
-            }) && !(apart.iter()).any(|&[x, _, z]| near(x, cell.x, 4) && near(z, cell.z, 4))
+            }) && !(apart.iter()).any(|&[x, _, z]| near(x, cell.x, 3) && near(z, cell.z, 3))
         };
         let own = self.on_ground(hub, at);
         let vacant = instance.object_at(own).is_none();
-        if vacant && level(own) {
+        if level(own) && clear(own) {
             return Some(own);
         }
         let plaza = self.minigames.as_ref().map(|games| games.data.portal_at);
@@ -660,7 +660,7 @@ impl WorldHost {
             .collect();
         places.sort_by_key(|cell| {
             let [x, z] = [cell.x - at[0], cell.z - at[2]];
-            (cell.y != plaza, z != 0, x * x + z * z)
+            (cell.y != plaza, z != 0, x != 0, x * x + z * z)
         });
         let found = places.into_iter().find(|&cell| level(cell) && clear(cell));
         found.or(vacant.then_some(own))

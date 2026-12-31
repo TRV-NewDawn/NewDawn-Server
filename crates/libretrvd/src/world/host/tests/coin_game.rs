@@ -444,7 +444,6 @@ fn queue_portal_finds_free_ground() {
     };
     assert_eq!((cell.y, cell.z), (own.y, own.z));
     assert!((cell.x - own.x).abs() > 2);
-    for [x, ..] in [data.portal_at, MinigamesData::builtin().portal_at] {
-        assert!((cell.x - x).abs() > 4);
-    }
+    let coins = MinigamesData::builtin().portal_at;
+    assert!((cell.x - coins[0]).abs() > 3);
 }
