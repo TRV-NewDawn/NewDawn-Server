@@ -32,6 +32,11 @@ pub(crate) const COLLECTIONS_ALL_KEY: &str = "collections_all";
 /// wire number ([`crate::world::content::AllyLook`]).
 pub(crate) const ALLY_LOOKS_KEY: &str = "ally_looks";
 
+/// Mount, ally, mag rider, wings, boat and sail. Consumables, tools and tomes stay shared.
+pub(super) fn by_class(kind: i64) -> bool {
+    matches!(kind, 2 | 3 | 5 | 7 | 9 | 10)
+}
+
 /// The key of `profile_meta`'s `extra` under which trvd keeps a player's recent lists
 /// ([`crate::world::content::RecentLists`]).
 pub(crate) const RECENT_KEY: &str = "recent";
@@ -442,6 +447,20 @@ impl WorldHost {
             audit_change(store, actor, account, grant, &note);
             debug!(account = %account, changed = changed.len(), grant, "collections changed");
         }
+        if !grant && !changed.is_empty() {
+            let mut saved: BTreeMap<String, String> =
+                self.stored_extra(store, account, COLLECTIONS_KEY);
+            let mut dirty = false;
+            for value in saved.values_mut() {
+                if keys.contains(value) {
+                    value.clear();
+                    dirty = true;
+                }
+            }
+            if dirty {
+                self.store_extra(store, account, COLLECTIONS_KEY, &saved)?;
+            }
+        }
         if grant && session.is_none() {
             self.fill_stored_flask(store, account, &changed);
         }
@@ -475,7 +494,14 @@ impl WorldHost {
                 let mut chosen: BTreeMap<String, String> =
                     self.stored_extra(store, account, COLLECTIONS_KEY);
                 for kind in &cleared {
-                    chosen.insert(kind.to_string(), String::new());
+                    let slot = match self
+                        .active_class(session)
+                        .and_then(|c| self.classes.wire(c))
+                    {
+                        Some(wire) if by_class(*kind) => format!("{wire}:{kind}"),
+                        _ => kind.to_string(),
+                    };
+                    chosen.insert(slot, String::new());
                 }
                 self.store_extra(store, account, COLLECTIONS_KEY, &chosen)?;
             }
