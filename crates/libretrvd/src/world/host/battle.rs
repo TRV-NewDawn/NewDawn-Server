@@ -10,9 +10,9 @@ use libretrv_world::progress::Track;
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 
-use super::{Delivery, WorldHost};
 use super::pvp::Placing;
 use super::tally::PvpCount;
+use super::{Delivery, WorldHost};
 use crate::world::content::{Bonus, Claiming};
 
 /// The key of `profile_meta`'s `extra` under which trvd keeps the game day of a player's last
