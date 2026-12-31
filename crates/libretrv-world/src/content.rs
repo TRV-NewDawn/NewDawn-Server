@@ -1111,9 +1111,6 @@ fn world_prefabs(
         Prop::GiantlandsSkulls,
         Prop::FiveStarSubChest,
         Prop::FiveStarVault,
-        Prop::DepthsConsole,
-        Prop::DepthsSubChest,
-        Prop::RuneVault,
     ];
     let floors = crate::tower::TowerData::builtin().floors.iter();
     let colosseum = crate::worlds::adventure2::colosseum().into_iter();
@@ -1130,7 +1127,6 @@ fn world_prefabs(
             loot.chain([colosseum.explosion.clone()])
         }))
         .chain([crate::locks::FIVE_STAR_VAULT_LOOT.to_owned()])
-        .chain(crate::locks::RUNE_VAULT_KEYS.map(crate::locks::loot_named))
         .chain(crate::chests::COMMUNITY_CHESTS.map(str::to_owned))
         .chain(crate::chests::CLUB_CHESTS.map(str::to_owned))
         .chain(

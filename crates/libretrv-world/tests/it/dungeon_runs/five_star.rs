@@ -2,27 +2,33 @@
 
 use super::*;
 
-/// A player beside the console of the five-star `kit`, a made-up room of `rooms` side rooms, in a
-/// world of level `level`; and the time.
-fn at_console(kit: &'static str, rooms: &[[i32; 3]], level: u8) -> (Harness, Instant) {
+/// Its first wave is its five side rooms, all begun at once: 10 swarm mobs or one mini boss each.
+/// Once cleared, the console begins the second, a prime, whose boss is alone and darker.
+#[test]
+fn rooms_begin_at_once_then_boss_wave() {
+    use libretrv_world::combat::{DARK, OUTGOING_DAMAGE};
     use libretrv_world::dungeons::MASTER_QUEST;
-    let cells = rooms.iter().map(|&at| (3, at));
-    let extra: Vec<(u8, [i32; 3])> = cells.chain([(MASTER_QUEST, [5, 1, 1])]).collect();
-    let kits = move || kits_called(kit, KitKind::Dungeon, &extra);
-    let level = ZoneLevel::new(level).unwrap();
+    const KIT: &str = "fivestar_spacecraft";
+    const ROOMS: [[i32; 3]; 5] = [[1, 1, 7], [7, 1, 7], [3, 1, 2], [2, 1, 5], [7, 1, 4]];
+    let kits = || {
+        let cells = ROOMS.map(|at| (3, at)).into_iter();
+        let extra: Vec<(u8, [i32; 3])> = cells.chain([(MASTER_QUEST, [5, 1, 1])]).collect();
+        kits_called(KIT, KitKind::Dungeon, &extra)
+    };
+    let level = ZoneLevel::new(13).unwrap();
     let placed_ship = move |world: TierWorld| {
         let ground = AdventureGround::new(world, template())
             .unwrap()
             .with_dungeons(kits());
         let mut hexes = (1..=6).flat_map(|ring| libretrv_world::zones::Hex::ORIGIN.ring(ring));
-        let placed = |hex| ground.clone().with_placed([(hex, kit.to_owned())]);
+        let placed = |hex| ground.clone().with_placed([(hex, KIT.to_owned())]);
         let hex = hexes.find(|&hex| !placed(hex).dungeons_of(hex).is_empty());
         (placed(hex.expect("a hex stands it")), hex.unwrap())
     };
     let content = content_with_chest();
     let flat = flat_worlds(&content.blocks);
     let blocks = content.blocks.clone();
-    let made = placed_ship.clone();
+    let made = placed_ship;
     let factory: Box<dyn WorldFactory> = Box::new(move |spec: &WorldSpec<'_>| {
         let mut setup = flat.setup(spec)?;
         if spec.kind == WorldKind::Adventure
@@ -49,19 +55,8 @@ fn at_console(kit: &'static str, rooms: &[[i32; 3]], level: u8) -> (Harness, Ins
         .unwrap();
     let here = stand(dungeon.master_spot().unwrap().0);
     step(&mut t, here);
-    let now = Instant::now() + Duration::from_secs(1);
+    let mut now = Instant::now() + Duration::from_secs(1);
     t.registry.tick(now);
-    (t, now)
-}
-
-/// Its first wave is its five side rooms, all begun at once: 10 swarm mobs or one mini boss each.
-/// Once cleared, the console begins the second, a prime, whose boss is alone and darker.
-#[test]
-fn rooms_begin_at_once_then_boss_wave() {
-    use libretrv_world::combat::{DARK, OUTGOING_DAMAGE};
-    const KIT: &str = "fivestar_spacecraft";
-    const ROOMS: [[i32; 3]; 5] = [[1, 1, 7], [7, 1, 7], [3, 1, 2], [2, 1, 5], [7, 1, 4]];
-    let (mut t, mut now) = at_console(KIT, &ROOMS, 13);
     let born = |told: &[WorldEvent]| -> Vec<MobView> {
         let waved = |view: &MobView| view.tags.iter().any(|tag| tag == "5star_npc");
         let born = told.iter().filter_map(|event| match event {
@@ -126,68 +121,4 @@ fn rooms_begin_at_once_then_boss_wave() {
     assert_eq!(told(OUTGOING_DAMAGE).round(), 13_050.0);
     let tag = "gl_5star_wavebuff_prime_01";
     assert!(boss.tags.iter().any(|held| held == tag));
-}
-
-/// The depths' run: its rooms begin at once, two of them bosses, and it has five minutes. Each room
-/// leaves a small chest, and the last one the Rune Vault in the console's place, once.
-#[test]
-fn depths_run_ends_in_a_vault() {
-    const ROOMS: [[i32; 3]; 6] = [
-        [1, 1, 7],
-        [7, 1, 7],
-        [3, 1, 2],
-        [2, 1, 5],
-        [7, 1, 4],
-        [4, 1, 6],
-    ];
-    let (mut t, mut now) = at_console("kraken_zephyr", &ROOMS, 15);
-    let quests = |told: &[WorldEvent]| {
-        let mut shown = told.iter().filter_map(|event| match event {
-            WorldEvent::MasterQuestChanged {
-                quests,
-                duration_s,
-                remove,
-                ..
-            } => Some((quests.len(), *duration_s, *remove)),
-            _ => None,
-        });
-        shown.next_back()
-    };
-    now += Duration::from_millis(100);
-    let told = to(&t.registry.use_skulls(SessionId(1), None, now).unwrap(), 1);
-    assert_eq!(quests(&told), Some((5, 300.0, false)));
-    let tagged = |tag: &str| {
-        let born = told.iter().filter_map(|event| match event {
-            WorldEvent::MobSpawned(view) => Some(view),
-            _ => None,
-        });
-        born.filter(|view| view.tags.iter().any(|held| held == tag))
-            .count()
-    };
-    assert_eq!(tagged("boss"), 2);
-    assert!(tagged("5star_npc") >= 5);
-    let mut told = Vec::new();
-    for _ in 0..12 {
-        t.registry
-            .kill_mobs(SessionId(1), 64.0, false, now)
-            .unwrap();
-        for _ in 0..15 {
-            // At once, before they kill the player, of level 1.
-            t.registry
-                .kill_mobs(SessionId(1), 64.0, false, now)
-                .unwrap();
-            now += Duration::from_millis(40);
-            told.extend(to(&t.registry.tick(now), 1));
-        }
-    }
-    let props = |prop: Prop| {
-        let stood = told.iter().filter(
-            |event| matches!(event, WorldEvent::PropSpawned { prop: stood, .. } if *stood == prop),
-        );
-        stood.count()
-    };
-    assert_eq!(props(Prop::DepthsSubChest), 5);
-    assert_eq!(props(Prop::RuneVault), 1);
-    assert_eq!(props(Prop::DepthsConsole), 0);
-    assert!(quests(&told).unwrap().2, "its clock goes");
 }

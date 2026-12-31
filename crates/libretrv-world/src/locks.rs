@@ -142,16 +142,6 @@ impl VaultKit {
 pub(crate) const FIVE_STAR_VAULT_KEY: &str = "item/key/giantlands_01";
 pub(crate) const FIVE_STAR_VAULT_LOOT: &str = "item/key/giantlands_01_loot";
 
-/// The keys of the Rune Vault, as its prefab's 0x172 names them, each to its own loot
-/// ([`loot_named`]).
-pub(crate) const RUNE_VAULT_KEYS: [&str; 2] =
-    ["item/key/rune_vault_key_01", "item/key/rune_vault_key_02"];
-
-/// The loot item of the five-star vault key `key`, as every one is named.
-pub(crate) fn loot_named(key: &str) -> String {
-    format!("{key}_loot")
-}
-
 /// The items a vault's lock takes at any difficulty: its prefab's key, the tower data's, the
 /// Everdark Vault's ([`Instance::lock_invasion_vault`]), and the Sunder-Ark Cache's
 /// ([`Instance::lock_five_star_vault`]). trvd's world host takes an interaction naming one of
@@ -171,7 +161,6 @@ pub(crate) fn keys(content: &WorldContent) -> Vec<String> {
     own.chain(TowerData::builtin().keys.iter().cloned())
         .chain(everdark.flat_map(|colosseum| colosseum.lock.iter().map(|key| key.key.clone())))
         .chain(five_star)
-        .chain(RUNE_VAULT_KEYS.map(str::to_owned))
         .collect()
 }
 
@@ -349,21 +338,15 @@ impl Instance {
         self.runs.vaults.insert(vault, held);
     }
 
-    /// Locks the vault `kind` of a five-star dungeon (`FiveStarVault` or `RuneVault`) for the players in the dungeon woken at `origin`. Keys and sign come from its prefab
+    /// Locks the Sundered Uplands five-star Boss Room's Sunder-Ark Cache (`FiveStarVault`)
+    /// for the players in the dungeon woken at `origin`. Keys and sign come from its prefab
     /// (`gameplay/chest_quest_giantlands_5star`), with fallback keys when loaded without an install.
-    pub(crate) fn lock_five_star_vault(
-        &mut self,
-        (vault, kind): (EntityId, Prop),
-        origin: [i32; 3],
-    ) {
-        let prefab_path = self.content().data.prop_prefab(kind);
+    pub(crate) fn lock_five_star_vault(&mut self, vault: EntityId, origin: [i32; 3]) {
+        let prefab_path = self.content().data.prop_prefab(Prop::FiveStarVault);
         let prefab = self.content().prefabs.get(prefab_path);
         let mut keys = prefab.map(|p| p.keys.clone()).unwrap_or_default();
         if keys.is_empty() {
-            keys = match kind {
-                Prop::RuneVault => RUNE_VAULT_KEYS.map(str::to_owned).to_vec(),
-                _ => vec![FIVE_STAR_VAULT_KEY.to_owned()],
-            };
+            keys = vec![FIVE_STAR_VAULT_KEY.to_owned()];
         }
         let sign = prefab.and_then(|p| p.sign.as_deref());
         let first = |s: &Vec<String>| s.first().cloned().unwrap_or_default();
@@ -373,9 +356,9 @@ impl Instance {
             .map(|player| (player.account, player.entity))
             .collect();
         let lock = Lock {
-            loots: keys.iter().map(|key| loot_named(key)).collect(),
             keys,
-            loot: String::new(),
+            loot: FIVE_STAR_VAULT_LOOT.to_owned(),
+            loots: Vec::new(),
             sign: sign.unwrap_or_default(),
             reserved: members.iter().map(|&(_, member)| member).collect(),
             ..Lock::default()
