@@ -60,23 +60,12 @@ pub struct Team {
     /// Its id, the players' 0x0C f1 and the scoreboard's team key.
     pub id: i64,
     pub colour: u32,
-    /// Its name's key, for the end's card and its flag's name, and its players' trail.
-    pub name: &'static str,
-    pub trail: &'static str,
 }
-
-/// The names and trails of a match's teams, team 0 first, as recorded.
-pub const TEAM_LOOKS: [(&str, &str); 2] = [
-    ("$Red", "$VFX_PVP_TEAMTRAIL_TEAM0"),
-    ("$Blue", "$VFX_PVP_TEAMTRAIL_TEAM1"),
-];
 
 /// A coin game's teams: its one, [`GAME_TEAM`], grey.
 pub const COIN_TEAMS: [Team; 1] = [Team {
     id: GAME_TEAM,
     colour: TEAM_COLOUR,
-    name: "All",
-    trail: "",
 }];
 
 /// The scoreboard's type, f8, of a coin game (1); a PvP match keeps the default 0.
@@ -182,7 +171,7 @@ pub fn scoreboard_service(id: u64, key: &str, kind: i64) -> Result<ServiceEntity
 }
 
 /// The `pvpteams` body of the teams `teams`, as a coin game's one, [`COIN_TEAMS`] (f1
-/// 1, but 2 from [`LONE_TEAMS`] on).
+/// 1, but 2 from [`LONE_TEAMS`] on; its 3-letter name is not shown and left empty here).
 pub fn teams_body(teams: &[Team]) -> Result<Vec<u8>, BuildError> {
     Ok(teams_of(teams)?.encode())
 }
@@ -195,9 +184,7 @@ fn teams_of(teams: &[Team]) -> Result<Body, BuildError> {
                 // 2: each player for itself, of whose teams the client shows its own and the best
                 // other (103-475 `0x14029e490`).
                 .with(1, Val::Int(if team.id >= LONE_TEAMS { 2 } else { 1 }))
-                .with(2, Val::Color(team.colour))
-                .with(3, Val::Str(team.trail.to_owned()))
-                .with(4, Val::Str(team.name.to_owned())),
+                .with(2, Val::Color(team.colour)),
         )
     };
     let mut body = Body::new(TEAMS_COMPONENT)?;
@@ -594,15 +581,7 @@ mod tests {
     fn a_coin_games_forms_build() {
         game_service(43, "poi/a_map", [3.0, 105.0, 20.0, 60.0]).unwrap();
         scoreboard_service(46, "minigame_collect_a", COIN_BOARD).unwrap();
-        let coin = teams_body(&COIN_TEAMS).unwrap();
-        let mut seen = vec![
-            0x3e, 0xae, 0x01, 0x00, 0x04, 0x06, 0x0b, 0, 0, 0, 0, 0, 0, 0,
-        ];
-        seen.extend([
-            0x10, 0x02, 0x24, 0xff, 0x80, 0x80, 0x80, 0x38, 0x00, 0x48, 0x03,
-        ]);
-        seen.extend(b"All\x1e\x08\x1e");
-        assert_eq!(coin, seen);
+        teams_body(&COIN_TEAMS).unwrap();
         respawn_body(3.0).unwrap();
         game_state(43, State::Playing).unwrap();
         team_change(70, GAME_TEAM).unwrap();

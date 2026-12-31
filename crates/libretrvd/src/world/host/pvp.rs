@@ -373,17 +373,10 @@ fn teams_of(look: &PvpMode, data: &PvpData) -> Vec<Team> {
             .collect()
     } else {
         (data.colours.iter().take(look.teams).enumerate())
-                name: "",
-                trail: "",
-            .map(|(id, &colour)| {
-                let (name, trail) = wire::TEAM_LOOKS.get(id).copied().unwrap_or_default();
-                Team {
-                    // The client counts its teams from 11 on (103-475 `0x140852790`).
-                    id: GAME_TEAM + i64::try_from(id).unwrap_or(0),
-                    colour,
-                    name,
-                    trail,
-                }
+            .map(|(id, &colour)| Team {
+                // The client counts its teams from 11 on (103-475 `0x140852790`).
+                id: GAME_TEAM + i64::try_from(id).unwrap_or(0),
+                colour,
             })
             .collect()
     }
