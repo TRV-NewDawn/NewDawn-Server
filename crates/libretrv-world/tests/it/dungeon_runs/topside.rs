@@ -210,7 +210,7 @@ fn leviathan_and_its_chest_as_recorded() {
         held.map(|(_, count)| *count).sum::<u32>()
     };
     assert_eq!(of("item/lootbox/geode/geodevug_lesser"), 1, "{left:?}");
-    assert_eq!(of("equipment/geode/banner/worldbosstorch"), 1, "{left:?}");
+    assert_eq!(of("banner/worldbosstorch_03_daily"), 1, "{left:?}");
     assert!((3..=4).contains(&of("nitro_concentrated")), "{left:?}");
 }
 

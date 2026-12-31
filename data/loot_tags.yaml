@@ -67,8 +67,17 @@ geodeWorldboss:
   - {zones: [15, 15], items: {item/crafting/nitro_concentrated: [9, 9]}}
   - {items: {item/unlocker/mysticism/mana_expansion: [1, 3]}, odds: [7, 2, 1]}
   - {items: {item/lootbox/geode/geodevug_lesser: [1, 1]}}
-  - {one: true, items: {equipment/geode/banner/worldbosstorch_01_daily: [1, 1],
-     equipment/geode/banner/worldbosstorch_02_daily: [1, 1], equipment/geode/banner/worldbosstorch_03_daily: [1, 1]}}
+# Each leviathan's own torches, by its loot item: the one that lasts a day, and the kept one, "this incredibly rare
+# find from Lobstroso" (text), whose 1 % is a guess.
+item/key/worldboss_lobster_loot:
+  - {items: {equipment/geode/banner/worldbosstorch_01_daily: [1, 1]}}
+  - {chance: 1, items: {equipment/geode/banner/worldbosstorch_01_perm: [1, 1]}}
+item/key/worldboss_manta_loot:
+  - {items: {equipment/geode/banner/worldbosstorch_02_daily: [1, 1]}}
+  - {chance: 1, items: {equipment/geode/banner/worldbosstorch_02_perm: [1, 1]}}
+item/key/worldboss_jellyfish_loot:
+  - {items: {equipment/geode/banner/worldbosstorch_03_daily: [1, 1]}}
+  - {chance: 1, items: {equipment/geode/banner/worldbosstorch_03_perm: [1, 1]}}
 # A recipe lair's chest (gameplay/chest_quest_recipe: its only tags recipe and recipe_event, no
 # pieces, 0x4E f7 0) gives its biome's Recipe. That teaches one of the biome's recipes its player
 # lacks (wiki: "Highlands Recipes are gained by completing Recipe Lairs in Medieval Highlands").

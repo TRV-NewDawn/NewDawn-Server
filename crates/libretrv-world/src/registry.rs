@@ -4524,10 +4524,13 @@ impl Registry {
             }
             // A chest that pays by loot items: one of them for each looter.
             for &looter in looters.iter().filter(|_| !items.is_empty()) {
-                let item = crate::gear::Dice(self.dice.roll()).pick(items);
-                let item = item.and_then(|item| content.prefabs.get(item));
+                let path = crate::gear::Dice(self.dice.roll()).pick(items);
+                let item = path.and_then(|item| content.prefabs.get(item));
+                // Its tags, and its own path as one more.
+                let tags = item.map_or(&[][..], |item| &item.tags);
+                let tags: Vec<String> = tags.iter().chain(path).cloned().collect();
                 let fell = Fell {
-                    tags: item.map_or(&[][..], |item| &item.tags),
+                    tags: &tags,
                     loot: item.and_then(|item| item.loot),
                     ..fell
                 };
