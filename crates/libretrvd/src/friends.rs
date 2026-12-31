@@ -649,7 +649,7 @@ pub(crate) async fn report_spam(
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
 pub(crate) enum JoinRefusal {
     #[error("asked again within the invite gap")]
-    TooSoon,
+    TooSoon(Duration),
     #[error("the world takes nobody by invite or join")]
     Restricted,
     #[error("a tutorial world")]
@@ -703,12 +703,7 @@ fn refused(
         Answer::Told
     };
     match refusal {
-        JoinRefusal::TooSoon => {
-            let left = lock(&session.social)
-                .next_invite
-                .map_or(Duration::ZERO, |at| {
-                    at.saturating_duration_since(Instant::now())
-                });
+        JoinRefusal::TooSoon(left) => {
             let seconds = i32::try_from(left.as_secs() + 1).unwrap_or(i32::MAX);
             result(protocol::JOIN_COOLDOWN, seconds)
         }
@@ -767,9 +762,10 @@ pub(crate) async fn invite(
     name: &str,
 ) -> Answer {
     let now = Instant::now();
-    let soon = lock(&session.social).next_invite.is_some_and(|at| at > now);
-    if soon {
-        return refused(shared, session, entity, JoinRefusal::TooSoon, true);
+    let next = lock(&session.social).next_invite;
+    if let Some(at) = next.filter(|at| *at > now) {
+        let left = at.duration_since(now);
+        return refused(shared, session, entity, JoinRefusal::TooSoon(left), true);
     }
     lock(&session.social).next_invite = Some(now + crate::chat_spam::invite_gap());
     if instance.world.kind == WorldKind::GeodeCave {
@@ -790,6 +786,15 @@ pub(crate) async fn invite(
     {
         return refused(shared, session, entity, refusal, true);
     }
+    let again = {
+        let mut social = lock(&target.social);
+        social.invited.retain(|_, until| *until > now);
+        social.invited.get(&inviter).copied()
+    };
+    if let Some(at) = again {
+        let left = at.duration_since(now);
+        return refused(shared, session, entity, JoinRefusal::TooSoon(left), true);
+    }
     let mine = own_name(shared, session).await;
     let world = world_shown(shared, instance);
     let message = protocol::world_invite(
@@ -805,6 +810,8 @@ pub(crate) async fn invite(
             .invites
             .retain(|(from, until)| *from != inviter && *until > now);
         social.invites.push((inviter, now + INVITE_LIFETIME));
+        let quiet = crate::chat_spam::same_player_gap();
+        social.invited.insert(inviter, now + quiet);
     }
     if !target.post_line(message) {
         debug!("a world invite could not be queued for the target's AS connection");
@@ -821,7 +828,11 @@ pub(crate) async fn join(
     name: &str,
 ) -> Answer {
     let joiner = session.account.id;
-    let Some((target, _)) = reachable(shared, joiner, name).await else {
+    let target = find(shared, name).await.and_then(|(account, _)| {
+        let target = shared.registry.in_world(account)?;
+        (account != joiner && !ignores(&target, joiner)).then_some(target)
+    });
+    let Some(target) = target else {
         return refused(shared, session, entity, JoinRefusal::NotFound, false);
     };
     let other = target.account.id;
@@ -831,6 +842,10 @@ pub(crate) async fn join(
         social.invites.retain(|(_, until)| *until > now);
         social.invites.iter().any(|(from, _)| *from == other)
     };
+    // Whoever invited may be found, even one that hides itself.
+    if target.hidden() && !invited {
+        return refused(shared, session, entity, JoinRefusal::NotFound, false);
+    }
     let friends = shared
         .store
         .call(move |store| store.friends().relation(joiner, other))

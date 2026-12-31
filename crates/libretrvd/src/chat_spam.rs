@@ -36,6 +36,7 @@ pub(crate) struct RepeatData {
 #[serde(deny_unknown_fields)]
 pub(crate) struct InvitesData {
     pub(crate) gap_s: u64,
+    pub(crate) same_player_s: u64,
 }
 
 /// The channels a session keeps (data/chat_spam.yaml `channels`).
@@ -55,6 +56,11 @@ pub(crate) fn data() -> &'static ChatSpamData {
 /// The time between two invites of one session.
 pub(crate) fn invite_gap() -> Duration {
     Duration::from_secs(data().invites.gap_s)
+}
+
+/// The time between two invites of one player to the same other.
+pub(crate) fn same_player_gap() -> Duration {
+    Duration::from_secs(data().invites.same_player_s)
 }
 
 /// Why a chat line or join was refused, for telemetry (data/telemetry.yaml `refusals`).

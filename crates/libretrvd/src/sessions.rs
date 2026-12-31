@@ -130,6 +130,8 @@ pub(crate) struct Social {
     /// The world invites it got and may still answer with a join: the inviter and when the
     /// invite lapses.
     pub(crate) invites: Vec<(AccountId, Instant)>,
+    /// Who invited it, and until when its client shows no other invite of theirs.
+    pub(crate) invited: std::collections::BTreeMap<AccountId, Instant>,
     /// The accounts it reported for spam: one report each per session.
     pub(crate) reported: std::collections::BTreeSet<AccountId>,
     /// When it may invite again.

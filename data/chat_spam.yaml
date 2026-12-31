@@ -15,6 +15,9 @@ invites:
   # answered WORLD_JOIN_RESULT 3 with the seconds left. The wiki (12/6/16) mentions "an internal
   # cooldown to reduce /joinme spamming"; the gap of 3 is a guess.
   gap_s: 3
+  # The same player again, answered the same way: the client shows no other invite of one player
+  # for 31 seconds after it showed one.
+  same_player_s: 32
 channels:
   # The global chat channels and Trade a session keeps at once; one more is refused CHAT_ERROR 6,
   # $ChatError_TooManyChannels. The 4 is a guess: the official client joins one per login.
