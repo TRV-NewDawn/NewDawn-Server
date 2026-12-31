@@ -2750,6 +2750,9 @@ impl WorldHost {
         let before = self.route(follower, Some(join.session));
         let before = before.into_iter().filter_map(Direct::build).collect();
         let mut direct = self.route(events, Some(join.session));
+        // A Star Chart of another class than the one played: one stored before each class had its
+        // own, or a switch that a crash cut short. The spawn shows its spheres.
+        self.follow_chart(store, join.session);
         self.hold_grants(join.session);
         let (worn, bar) = (self.worn(join.session), self.bar(join.session));
         let effects = self.registry.entry_wear(join.session, worn, bar, now);
@@ -5507,6 +5510,8 @@ impl WorldHost {
         let mut granted = granted.clone();
         granted.merge(started);
         self.keep_trial(session, class, wire);
+        // Its Star Chart is the class's too, before what it wears is read.
+        let spheres = self.follow_chart(store, session);
         // Its fuel resets go before its update, as in the official switch frame. The official
         // frame holds both, but here the resets get a separate frame. An attached familiar goes
         // or comes after them in that frame.
@@ -5519,6 +5524,13 @@ impl WorldHost {
         self.end_pass();
         self.pass = Some(ById::default());
         self.route(fuel, None);
+        if let Some(spheres) = spheres {
+            self.route(spheres, None);
+            // Without the window's refresh, which would open the window.
+            let update = self.progression_update(session, entity.0);
+            self.deliver_frame(session, update.into_iter().collect(), Delivery::Reliable);
+            self.hold_grants(session);
+        }
         let worn = self.worn(session);
         let familiar = self
             .registry

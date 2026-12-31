@@ -2,7 +2,8 @@
 # (prefabs/progression: standard, fishing, gearcrafting, runecrafting); a request for one this list
 # does not name changes nothing and gets the window's refresh alone.
 served:
-  - standard       # the Star Chart, opened at the Grand Orrery; refunds with a Constellation Key
+  - standard       # the Star Chart, opened at the Grand Orrery; refunds with a Constellation Key;
+                   # each class has its own stars, lit from the same spheres
   - gearcrafting   # the gearcrafting bench; its tier upgrades give the Crystal recipes' tags,
                    # its Gearcrafting Key resets the chosen upgrades (reset mode 1)
   - fishing        # the Depths of the Angler, opened at the Pond of Power; its upgrades' tags open

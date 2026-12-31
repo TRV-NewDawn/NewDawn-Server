@@ -9,8 +9,8 @@ use libretrv_codec::RawMessage;
 use libretrv_content::tables::{Grant, RecipeItem};
 use libretrv_store::{AccountId, Actor, Store, StoreError};
 use libretrv_world::GrantError;
-use libretrv_world::progression::{Change, Held, InWorld, Refusal, Status};
-use libretrv_world::{ItemStack, SessionId, WorldContent};
+use libretrv_world::progression::{Change, Held, InWorld, Refusal, STAR_CHART, Status};
+use libretrv_world::{ItemStack, Outgoing, SessionId, WorldContent};
 use serde::Deserialize;
 use tracing::{debug, info, warn};
 
@@ -170,7 +170,7 @@ impl WorldHost {
         if !created && *ask == ProgressionAsk::Touch {
             return;
         }
-        let status = held.unwrap_or_else(|| Status::new(chart));
+        let status = held.unwrap_or_else(|| self.new_status(Some(session), chart));
         if created {
             self.keep_progression(session, system, status.clone());
             let kept = self.progression_statuses(session);
@@ -222,6 +222,57 @@ impl WorldHost {
                 Err(error) => warn!(?error, system, "a progression request's claims not paid"),
             }
         }
+    }
+
+    /// A new status of `system`, the Star Chart's of the class `session`'s player plays.
+    fn new_status(
+        &self,
+        session: Option<SessionId>,
+        system: &libretrv_content::tables::ProgressionSystem,
+    ) -> Status {
+        let class = session.filter(|_| system.name == STAR_CHART);
+        Status {
+            class: class.and_then(|at| self.class_key(at)).unwrap_or_default(),
+            ..Status::new(system)
+        }
+    }
+
+    /// Makes the Star Chart of `session`'s player that of the class it plays
+    /// ([`Status::change_class`]) and stores it with the spheres taken or given back. What the
+    /// world is told of those; `None` when nothing changed.
+    pub(super) fn follow_chart(
+        &mut self,
+        store: &mut Store,
+        session: SessionId,
+    ) -> Option<Vec<Outgoing>> {
+        let class = self.class_key(session)?;
+        let member = self.members.get(&session)?;
+        let (account, status) = (member.account, member.progression.get(STAR_CHART)?);
+        if status.class == class {
+            return None;
+        }
+        let chart = self.registry.content().progression.get(STAR_CHART)?;
+        let inventory = self.registry.inventory(session)?;
+        let change = status.change_class(chart, &class, |prefab| {
+            i64::try_from(inventory.crafting_count(prefab)).unwrap_or(i64::MAX)
+        });
+        match self.pay_progression(store, account, session, STAR_CHART, &change) {
+            Ok(held) => {
+                self.keep_progression(session, STAR_CHART, change.status);
+                Some(held.events)
+            }
+            Err(error) => {
+                warn!(%error, class, "a star chart did not follow its player's class");
+                None
+            }
+        }
+    }
+
+    /// The key of the class `session`'s player plays.
+    fn class_key(&self, session: SessionId) -> Option<String> {
+        let class = self.active_class(session)?;
+        let class = self.registry.content().classes.get(class)?;
+        Some(class.key.clone())
     }
 
     /// What the rules make of `ask` on `status` for `session`'s player.
@@ -335,7 +386,7 @@ impl WorldHost {
         let held = kept.get(system).cloned();
         let status = admin_change(
             chart,
-            held.unwrap_or_else(|| Status::new(chart)),
+            held.unwrap_or_else(|| self.new_status(session, chart)),
             node,
             action,
         )?;
@@ -381,7 +432,7 @@ impl WorldHost {
     }
 
     /// The own update of 0x7E8 of `session`'s player, whose entity is `own`.
-    fn progression_update(&self, session: SessionId, own: u64) -> Option<RawMessage> {
+    pub(super) fn progression_update(&self, session: SessionId, own: u64) -> Option<RawMessage> {
         let shown = self.progression_shown(session);
         match protocol::progression_delta(&shown) {
             Ok(delta) => Some(protocol::delta_update(own, &delta)),
@@ -463,9 +514,18 @@ fn admin_change(
                 return Err(ProgressionRefused::Root(node.to_owned()));
             }
             status.unlocked.retain(|held| held != node);
-            // It and the upgrades held under it end; their costs are not given back.
+            // It and the upgrades held under it end, every class's; their costs are not given
+            // back.
             if let Ok(change) = status.downgrade(system, node) {
                 status = change.status;
+            }
+            for others in status.others.values_mut() {
+                let held = Status {
+                    upgrades: std::mem::take(others),
+                    ..Status::default()
+                };
+                let ended = held.downgrade(system, node);
+                *others = ended.map_or(held.upgrades, |change| change.status.upgrades);
             }
         }
     }
