@@ -44,7 +44,7 @@ pub const TOPSIDE: &str = "topside";
 
 /// The built-in files: each its key, its text and the biomes its zones may name (no prime
 /// biome's row reaches an adventure2 zone through its name).
-const FILES: [(&str, &str, &[Biome]); 4] = [
+const FILES: [(&str, &str, &[Biome]); 5] = [
     (EVERDARK, EVERDARK_YAML, &Biome::EVERDARK),
     (DROWNED, DROWNED_YAML, &Biome::DROWNED),
     (SKYLANDS, SKYLANDS_YAML, &Biome::SKYLANDS),

@@ -186,7 +186,7 @@ pub struct PinnacleZone {
 pub struct TitanStats {
     /// Every row's stats, by index.
     pub shared: BTreeMap<usize, f32>,
-    pub rows: BTreeMap<String, Vec<TitanRow>>,
+    pub rows: BTreeMap<String, TitanRow>,
 }
 
 /// A prefab's numbers at a level they were seen at.
@@ -421,11 +421,7 @@ impl TowerData {
             return Err(refused("a floor type has no mobs, or there is none"));
         }
         let numbers = &data.titan_stats;
-        let mut rows = numbers.rows.values();
-        if rows.any(Vec::is_empty) {
-            return Err(refused("a titan_stats prefab has no row"));
-        }
-        let rows = numbers.rows.values().flatten();
+        let rows = numbers.rows.values();
         let mut indices = rows
             .flat_map(|row| row.more.keys())
             .chain(numbers.shared.keys());

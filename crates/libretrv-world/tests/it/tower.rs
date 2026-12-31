@@ -50,13 +50,10 @@ fn hard_floor_plans_three_dungeons() {
     for floor in &data.floors {
         let hard = &sets.set(&floor.set).unwrap().levels[Difficulty::Hard as usize];
         let normal = &sets.set(&floor.set).unwrap().levels[Difficulty::Normal as usize];
-        let rows = &data.titan_stats.rows[&floor.titan];
-        let seen: Vec<i64> = rows.iter().map(|row| row.level.into()).collect();
-        assert!(
-            seen.starts_with(&[normal.levels[0], hard.levels[0]]),
-            "{}",
-            floor.titan
-        );
+        let row = &data.titan_stats.rows[&floor.titan];
+        let least = row.seen.keys().next().copied().map(i64::from);
+        let seen = (i64::from(row.level), least);
+        assert_eq!(seen, (hard.levels[0], Some(normal.levels[0])), "{}", floor.titan);
     }
     let hydrakken = &data.floors[3];
     let hard = &sets.set(&hydrakken.set).unwrap().levels[Difficulty::Hard as usize];

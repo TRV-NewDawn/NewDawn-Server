@@ -294,7 +294,7 @@ fn five_star_end_pays_by_its_own_land() {
     use libretrv_world::worlds::{Biome, ZoneLevel};
     const DEFAULT: &str = "giantlands_5star_default";
     let bosses = [2, 3, 73].map(|wave| {
-        let row = &crate::world::content::RewardsData::builtin().five_star[&Biome::Giantlands];
+        let row = &crate::world::content::RewardsData::builtin().five_star["uplands"];
         row.boss_waves[&wave].clone()
     });
     let mut object = libretrv_entity::ObjectBuilder::new("claimpoints").unwrap();

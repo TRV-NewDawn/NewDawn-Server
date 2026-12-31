@@ -11,7 +11,7 @@ use crate::dungeon_runs::{ChestRole, Prop, Run, RunProp, stand};
 use crate::dungeons::{KitClass, PlacedDungeon, Spot};
 use crate::events::{EntityId, Outgoing, SessionId, WorldEvent};
 use crate::geom::BlockPos;
-use crate::instance::{Cleared, Instance, spot_draw as draw};
+use crate::instance::{Instance, spot_draw as draw};
 use crate::loot_tags::Roll;
 use crate::mobs::{MobRole, MobSeed};
 use crate::pads::RoomRun;

@@ -140,7 +140,7 @@ pub enum Switch {
 
 impl Switch {
     /// Every switch.
-    pub const ALL: [Self; 6] = [
+    pub const ALL: [Self; 8] = [
         Self::GeodeHub,
         Self::Dungeons,
         Self::Everdark,

@@ -540,7 +540,7 @@ fn chest_pieces_wear_one_style() {
                 .rarities
                 .iter()
                 .rev()
-                .find(|(r, _)| r.level() <= gear.rarity);
+                .find(|(r, _)| **r <= libretrv_world::data::DropRarity::Is(gear.rarity));
             pieces.push((group.clone(), rarity.map(|(_, group)| group.clone())));
             *worn.entry(group).or_insert(0) += 1;
         }

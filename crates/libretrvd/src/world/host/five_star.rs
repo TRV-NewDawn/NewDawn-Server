@@ -145,7 +145,7 @@ mod tests {
     /// alone; with the install `TRV_INSTALL` names, each is one of its claims.
     #[test]
     fn uplands_pay_completion_and_waves() {
-        let row = &RewardsData::builtin().five_star[&Biome::Giantlands];
+        let row = &RewardsData::builtin().five_star["uplands"];
         assert_eq!(row.claim(2, 13), Some("giantlands_5star_p01"));
         assert_eq!(row.claim(4, 13), None);
         assert_eq!(row.claim(71, 13), Some("giantlands_5star_p20"));

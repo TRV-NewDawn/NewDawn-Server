@@ -90,7 +90,7 @@ pub(crate) enum Family {
 }
 
 impl Family {
-    pub(crate) const ALL: [Self; 16] = [
+    pub(crate) const ALL: [Self; 17] = [
         Self::Giantlands,
         Self::Highlands,
         Self::Peaceful,

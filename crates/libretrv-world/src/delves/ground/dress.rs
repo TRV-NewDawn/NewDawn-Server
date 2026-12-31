@@ -2,7 +2,7 @@
 //! row (`data/delves/biomes/<key>.yaml`) and the rules every row shares
 //! (data/delves/dressing.yaml).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use libretrv_content::kiwi::{Anchor, Cell};
@@ -29,6 +29,7 @@ pub struct DressingData {
     pub liquid: FlowRules,
     pub taglights: Taglights,
     pub light: LightRules,
+    pub trophies: Trophies,
     pub tint_wave: f64,
     pub empty_body: Vec<u16>,
     pub wall_rotation: u32,
@@ -228,6 +229,8 @@ pub struct TierLook {
     pub level: u32,
     /// Whether it is a vault tier.
     pub vault: bool,
+    /// Its creatures, by their path prefabs' names.
+    pub creatures: Vec<String>,
 }
 
 /// Region n's tier look (the tier plans plug in here; [`DelveGround::with_tiers`]).
@@ -245,6 +248,7 @@ pub fn tiers(data: &'static PlanData, run: Run) -> Tiers {
             biome: plan.biome.clone(),
             level: plan.level,
             vault: plan.vault,
+            creatures: plan.types.iter().map(|kind| kind.name.clone()).collect(),
         }
     })
 }
@@ -1081,6 +1085,7 @@ pub(crate) fn dress(
             rules.light,
         );
     }
+    hang_trophies(&mut lay, &look.creatures);
     decorate(&mut lay, row, &kept, &slotted);
     // The row's passes last, around the coins and decor: no vine cuts a stack short or takes a
     // coin's end (FaeWild's tier carries its whole row of decor, every stack whole, among
@@ -1530,6 +1535,7 @@ mod tests {
             biome: biome.to_owned(),
             level: crate::delves::births::level(depth),
             vault,
+            creatures: vec!["trog_frog".to_owned(), "bee".to_owned()],
         };
         DelveGround::new(rooms, run, &ShellTemplate::blank())
             .with_tiers(Arc::new(move |_| look.clone()))

@@ -781,6 +781,7 @@ fn archive_rooms_cover_every_biome() {
                 biome: biome.to_owned(),
                 level: 3,
                 vault: false,
+                creatures: Vec::new(),
             };
             let ground = ground_of(Arc::clone(&rooms), run(seed, 23)).with_tiers(Arc::new(look));
             assert_eq!(ground.set_of(0).key, set);

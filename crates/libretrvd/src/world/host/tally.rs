@@ -423,7 +423,7 @@ pub(super) enum PvpCount {
 }
 
 impl PvpCount {
-    const ALL: [Self; 60] = [
+    const ALL: [Self; 10] = [
         Self::Played,
         Self::Won,
         Self::Kill,
