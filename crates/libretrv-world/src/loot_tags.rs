@@ -169,6 +169,7 @@ impl Default for Roll {
             step: one(),
             odds: Vec::new(),
             gem_box: None,
+            prime: false,
             generic: false,
             crystal: BTreeMap::new(),
             class_gem: BTreeMap::new(),

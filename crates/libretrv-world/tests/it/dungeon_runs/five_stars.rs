@@ -168,6 +168,7 @@ fn keyed() -> Arc<WorldContent> {
         path: format!("{key}_loot"),
         tags: vec![tag.into()],
         loot: Some(LootSpec {
+            factor: 1.0,
             count,
             floor,
             reach: 45.0,

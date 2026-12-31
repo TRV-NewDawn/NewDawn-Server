@@ -1015,7 +1015,7 @@ pub const CHALLENGE_REWARD: &str = "$ChallengeRewardFormat";
 
 /// The tags whose data/loot_tags.yaml rows are a mob's own drops, Glim, the families' materials,
 /// the Radiant Giant's and the gem worlds' mana mobs', checked against the served mobs at load.
-pub const MOB_DROPS: [&str; 13] = [
+pub const MOB_DROPS: [&str; 14] = [
     "commondrop_npc",
     "smallcubits",
     "mushroomman",
