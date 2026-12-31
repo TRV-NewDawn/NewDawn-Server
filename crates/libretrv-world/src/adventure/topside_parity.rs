@@ -506,6 +506,24 @@ fn starts_and_vale_lie_flat() {
     }
 }
 
+/// Every world has its arena, on the vale's own ground: in these its neighbours' hills or large
+/// dungeons are so near that it once stood seven blocks up, or not at all.
+#[test]
+fn every_vale_holds_its_arena() {
+    if !built() {
+        return;
+    }
+    for seed in [4, 14, 16, 34, 36, 41, 48, 59] {
+        let g = ground(seed * 7_919);
+        let of = |hex: Hex| g.recipe().zone_of_hex(g.layout(), hex).map(|of| of.ground);
+        let mut hexes = (0..30).flat_map(|ring| Hex::ORIGIN.ring(ring));
+        let vale = hexes.find(|&hex| of(hex) == Some(Biome::VugWorldBoss));
+        let arena = g.dungeons_of(vale.expect("its vale"));
+        let at: Vec<i32> = arena.iter().map(|arena| arena.origin[1]).collect();
+        assert_eq!(at, [99], "{seed}");
+    }
+}
+
 /// Its lairs run its lands' five quests, a sixth in Snowfest, and hold five residents. A large dungeon has its boss, two
 /// rooms and residents of its own draw. The vale's leviathan goes by the world's level, and so does its chest.
 #[test]

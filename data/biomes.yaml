@@ -314,10 +314,11 @@ biomes:
       density: 1
       skulls: {lair: 0, lesser: 0}
       outposts:                              # the arena, by the sign of the world's leviathans (data/world_quests.yaml)
-        - {kit: geode/dungeon_worldboss/vug_world_boss_dungeon, pieces: [sign_lobster], upper: false, per_hex: 0, levels: [11, 11]}
-        - {kit: geode/dungeon_worldboss/vug_world_boss_dungeon, pieces: [sign_manta], upper: false, per_hex: 0, levels: [12, 12]}
-        - {kit: geode/dungeon_worldboss/vug_world_boss_dungeon, pieces: [sign_jellyfish], upper: false, per_hex: 0, levels: [13, 13]}
-        - {kit: geode/dungeon_worldboss/vug_world_boss_dungeon, pieces: [sign_all], upper: false, per_hex: 0, levels: [14, 15]}
+        # On the vale's own ground whatever its neighbours' (seen: its leviathan at 35 in three of four, at 34 in one).
+        - {kit: geode/dungeon_worldboss/vug_world_boss_dungeon, pieces: [sign_lobster], floor: 98, upper: false, per_hex: 0, levels: [11, 11]}
+        - {kit: geode/dungeon_worldboss/vug_world_boss_dungeon, pieces: [sign_manta], floor: 98, upper: false, per_hex: 0, levels: [12, 12]}
+        - {kit: geode/dungeon_worldboss/vug_world_boss_dungeon, pieces: [sign_jellyfish], floor: 98, upper: false, per_hex: 0, levels: [13, 13]}
+        - {kit: geode/dungeon_worldboss/vug_world_boss_dungeon, pieces: [sign_all], floor: 98, upper: false, per_hex: 0, levels: [14, 15]}
   geode_vug_cerise_sandsea: &vug_land
     open_ground: []
     bosses: {moray_shadowmage: 214, pentapod_shadowcaster: 202}

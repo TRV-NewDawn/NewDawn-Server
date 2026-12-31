@@ -276,6 +276,9 @@ impl DungeonPlan {
                 if let Some(levels) = outpost.levels {
                     fnv(&mut digest, &levels);
                 }
+                if let Some(floor) = outpost.floor {
+                    fnv(&mut digest, &floor.to_le_bytes());
+                }
             }
         }
         if let Some(gem) = self.gem {
@@ -856,11 +859,16 @@ impl AdventureGround {
         })
     }
 
-    /// The rank of `hex`'s large dungeon among those near ([`AdventureGround::large_of`]).
+    /// The rank of `hex`'s large dungeon among those near ([`AdventureGround::large_of`]): an
+    /// admin's kit first, and with it one that stands on a ground of its own
+    /// ([`OutpostRow::floor`]).
     fn large_rank(&self, hex: Hex) -> (bool, u64, Hex) {
         let draw =
             mix(self.seed ^ mix(0xD0_6E00 ^ 0x1A46E ^ mix(hex.q as u64 ^ mix(hex.r as u64))));
-        (self.dungeons.placed.contains_key(&hex), draw, hex)
+        let biome = self.zone_of(hex).map(|zone| self.recipe.zones[zone].biome);
+        let row = biome.map(|biome| &self.dungeons.rows[&biome]);
+        let own = row.is_some_and(|row| row.outposts.iter().any(|row| row.floor.is_some()));
+        (own || self.dungeons.placed.contains_key(&hex), draw, hex)
     }
 
     /// Returns the large dungeon that `hex`'s own draw sites in its square, before its ground is
@@ -1077,8 +1085,8 @@ impl AdventureGround {
 
     /// `placed` on the upper level (`upper`) or its lower ground. `around` is the natural levels
     /// around its footprints ([`AdventureGround::levels_around`]), with that level's heights
-    /// there, sorted. Its root's plug sits one cell above their median. Its ramp ([`FLOOR_RAMP`])
-    /// is half the largest step from its floor to them.
+    /// there, sorted. Its root's plug sits one cell above their median, or above its own
+    /// row's [`OutpostRow::floor`]. Its ramp ([`FLOOR_RAMP`]) is half the largest step from its floor to them.
     fn placed_on(
         &self,
         placed: PlacedDungeon,
@@ -1089,8 +1097,14 @@ impl AdventureGround {
             .filter_map(|levels| on_level(levels, upper))
             .collect();
         heights.sort_unstable();
-        let floor = *heights.get(heights.len() / 2)?;
         let [x, _, z] = placed.origin;
+        let zone = self.zone_at(x, z).map(|zone| self.recipe.zones[zone].biome);
+        let row = zone.map(|biome| &self.dungeons.rows[&biome]);
+        let own = row.and_then(|row| {
+            let mut rows = row.outposts.iter().filter(|row| row.floor.is_some());
+            rows.find(|row| row.name() == placed.kit.name)?.floor
+        });
+        let floor = own.or_else(|| heights.get(heights.len() / 2).copied())?;
         // Legacy ground under the sea's level is shore; a redone shape's dry ground there is land
         // (the Uplands' floor lies under it on a third of its columns, dry in captures).
         let legacy = self.legacy_of(self.natural_at(x, z).zone).is_some();
@@ -1100,7 +1114,7 @@ impl AdventureGround {
             return None;
         }
         // Sorted: the largest step is to the lowest or the highest.
-        let step = (floor - heights[0]).max(heights[heights.len() - 1] - floor);
+        let step = (floor - heights.first()?).max(heights.last()? - floor);
         let ramp = (step / 2).clamp(FLOOR_RAMP, FLOOR_RAMP_MOST);
         let placed = placed.with_floor(floor).with_ramp(ramp);
         let placed = if upper { placed.on_upper() } else { placed };
