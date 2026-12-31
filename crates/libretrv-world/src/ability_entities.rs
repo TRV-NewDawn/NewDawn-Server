@@ -2248,6 +2248,7 @@ impl Sim {
     }
 
     /// The creature of `row` a chest broken at `at` leaves at `now` over `blocks` for the player `looter`, nobody's own.
+    /// It goes with no death where nobody made it burst in time.
     pub(crate) fn brood_born(
         &mut self,
         blocks: &Blocks,
@@ -2258,13 +2259,15 @@ impl Sim {
     ) -> Vec<Outgoing> {
         let born = SpawnPrefabs {
             spawn_type: NPC_ZONE,
+            lasts: Some(row.lasts.as_secs_f64()),
             ..SpawnPrefabs::default()
         };
         let (cast, before) = ((looter, looter), self.zone_born.len());
         let events = self.zone_born(blocks, (&born, &row.prefab), cast, (at, 0.0, [0.0; 3]), now);
-        let burst = row.bursts_ms.map(|ms| now + Duration::from_millis(ms));
-        let mob = self.zone_born.get(before).copied();
-        self.bursting.extend(burst.zip(mob));
+        let mob = self.zone_born.get(before);
+        if let Some(mind) = mob.and_then(|mob| self.ents.brain.get_mut(mob)) {
+            mind.bursts_at = row.bursts_ms.map(|ms| now + Duration::from_millis(ms));
+        }
         events
     }
 

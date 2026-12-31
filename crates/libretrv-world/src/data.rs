@@ -1826,7 +1826,7 @@ pub struct LootRules {
     /// box, `tier<N>_generic`.
     pub gem_boxes: BTreeMap<u8, String>,
     /// A gem world's colour of its gem boxes, by its adventure2 file's key ([`LootRules::gem_box`]).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "unique")]
     pub gem_box_colours: BTreeMap<String, String>,
     /// What a world boss has over its prefab's 0x4E.
     pub world_boss: WorldBossLoot,
@@ -1859,7 +1859,8 @@ impl LootRules {
     }
 }
 
-/// A row of loot.yaml's `chest_brood`: a creature a broken quest chest leaves for each of its looters, by chance.
+/// A row of loot.yaml's `chest_brood`: a creature a broken quest chest leaves for each of its looters near it, by
+/// chance.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Brood {
@@ -1869,11 +1870,16 @@ pub struct Brood {
     pub chests: Vec<String>,
     /// The creature's prefab, a mob of the roster.
     pub prefab: String,
-    /// Its percent chance for each looter.
+    /// How far from the chest a looter stands at most to be left one, in blocks.
+    pub reach: f32,
+    /// Its percent chance for each of them.
     pub chance: f32,
     /// From when after its birth it bursts by itself, once it is after somebody; never when left out.
     #[serde(default)]
     pub bursts_ms: Option<u64>,
+    /// How long after its birth it goes, where nobody killed it or made it burst: a world that holds one never rests.
+    #[serde(rename = "lasts_ms", deserialize_with = "millis")]
+    pub lasts: Duration,
     /// Where it comes from.
     pub src: Marker,
 }
@@ -2242,7 +2248,16 @@ impl LootGear {
             let row = self.rarity.iter().find(|row| row.zones[1] >= level);
             row.map(|row| &row.weights)
         });
-        match row?.draw(dice)? {
+        self.drawn(row?, dice)
+    }
+
+    /// The rarity a piece of `row` is drawn at with `dice`, a `Shadow` one's of `shadow`.
+    pub(crate) fn drawn(
+        &self,
+        row: &Weights<DropRarity>,
+        dice: &mut crate::gear::Dice,
+    ) -> Option<i64> {
+        match row.draw(dice)? {
             DropRarity::Is(rarity) => Some(rarity),
             DropRarity::Shadow => match self.shadow.draw(dice)? {
                 DropRarity::Is(rarity) => Some(rarity),

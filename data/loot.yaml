@@ -67,16 +67,20 @@ gear:
 # kills of December 2026: 2 pieces, a third in 21 of 173, and its other tags at five times a mob's rate.
 world_boss: {count: 2, factor: 4}
 # What a quest chest leaves besides its loot, each looter's own chance: Long Shade's Kraken Eggs, whose loot is their
-# own (loot_tags.yaml depths_dungeon_egg). The client's prefabs: these four chests bear the egg for every player about
-# at zone level 15, by a weight of 2 to 1. Seen: 65 % of the chests of one who hunts alone, 95 % of three together. The
-# original asks that the player is on the Rising Tide quests, which we don't have, so here everybody's do.
+# own (loot_tags.yaml depths_dungeon_egg). The client's prefabs: these four chests bear the egg for every player within
+# 7.5 blocks at zone level 15, by a weight of 2 to 1, and it stays two minutes at most (dungeons_spawn_egg_spawnprefab,
+# its _aoe and its _spawnchance). Seen: 61 % of 440 chests of one who hunts alone and stood within 5 blocks, 95 % of
+# three together, none of 9 broken from over 20. The original asks that the player is on the Rising Tide quests, which
+# we don't have, so here everybody's do.
 chest_brood:
   - zones: [15, 15]
     chests: [gameplay/chest_quest_standard_small, gameplay/chest_quest_standard_large,
              gameplay/chest_quest_geode_5star_small, gameplay/chest_quest_geode_5star_large]
     prefab: effects/depths/dungeon_egg
+    reach: 7.5
     chance: 66.7
-    bursts_ms: 400   # Its one ability kills it once a foe is within 12 blocks; seen: gone 0.2 to 0.8 s after its birth
+    bursts_ms: 400   # Its one ability kills it once a foe is within 12 blocks; seen: gone 0.1 to 1.5 s after its birth
+    lasts_ms: 120000
     src: client
 # The gem box a gem_box roll gives, by zone level, under item/lootbox/gems/. the names ("Uber (4)" tier 2,
 # "Fallow (6)" tier 3 ... "Long Shade (15)" tier 12).

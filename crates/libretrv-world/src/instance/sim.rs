@@ -105,8 +105,6 @@ pub(crate) struct Sim {
     pub(crate) zone_born: Vec<EntityId>,
     /// The dead Titans whose live summons leave, each with when (`Sim::summons_leave`).
     pub(crate) leaving: Vec<(Instant, EntityId)>,
-    /// The mobs that burst by themselves, each from when on ([`crate::data::Brood`]).
-    pub(crate) bursting: Vec<(Instant, EntityId)>,
     /// The mobs whose health their zone spawn's effects changed at their births, each with when
     /// it is told (`Sim::mob_born`).
     pub(crate) health_due: Vec<(Instant, EntityId)>,
@@ -203,7 +201,6 @@ impl Sim {
             wearing: Vec::new(),
             zone_born: Vec::new(),
             leaving: Vec::new(),
-            bursting: Vec::new(),
             health_due: Vec::new(),
             affix_struck: Vec::new(),
             broken_pinatas: Vec::new(),

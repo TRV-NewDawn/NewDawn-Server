@@ -929,9 +929,11 @@ fn cleared_dungeon_leaves_a_tiny_quest() {
     };
     assert!(!gone(&t.registry.tick(now + Duration::from_secs(290))));
     assert!(gone(&t.registry.tick(now + Duration::from_secs(301))));
+}
 
-/// A chest leaves a Kraken Egg for each of its looters whose chance hits, at Long Shade's level alone (data/loot.yaml
-/// `chest_brood`, here zone 1, where her blows fell a boss). The egg bursts by itself and gives its own loot.
+/// A chest leaves a Kraken Egg for each of its looters near it whose chance hits, at Long Shade's level alone
+/// (data/loot.yaml `chest_brood`, here zone 1, where her blows fell a boss). The egg bursts by itself and gives its own
+/// loot. One she left behind goes after two minutes, and her world rests.
 #[test]
 fn chest_leaves_kraken_egg() {
     const SHELL: &str = "item/crafting/kraken_shell_fragment";
@@ -939,14 +941,20 @@ fn chest_leaves_kraken_egg() {
         return;
     };
     let install = libretrv_content::Install::open(root).expect("the install opens");
-    let mut content = libretrv_world::WorldContent::from_install(&install, "en").unwrap();
-    let mut loot = content.data.loot().clone();
-    assert_eq!(loot.chest_brood[0].zones, [15, 15]);
-    (loot.chest_brood[0].zones, loot.chest_brood[0].chance) = ([1, 1], 100.0);
-    content.data = Arc::new(content.data.as_ref().clone().with_loot(loot).unwrap());
-    let content = Arc::new(content);
-    let shells = |zone| {
-        let (mut t, _, _, (_, at), now) = chest_world_of(Arc::clone(&content), zone, kits);
+    let base = libretrv_world::WorldContent::from_install(&install, "en").unwrap();
+    assert_eq!(base.data.loot().chest_brood[0].zones, [15, 15]);
+    let content_of = |reach: Option<f32>| {
+        let mut content = base.clone();
+        let mut loot = content.data.loot().clone();
+        let row = &mut loot.chest_brood[0];
+        (row.zones, row.chance, row.reach) = ([1, 1], 100.0, reach.unwrap_or(row.reach));
+        content.data = Arc::new(content.data.as_ref().clone().with_loot(loot).unwrap());
+        Arc::new(content)
+    };
+    let content = content_of(None);
+    // The eggs and shells of a chest broken at `zone`; where she `leaves`, how long her world stays awake without her.
+    let shells = |content: &Arc<_>, zone, leaves: bool| {
+        let (mut t, _, _, (_, at), now) = chest_world_of(Arc::clone(content), zone, kits);
         step(&mut t, [at[0] + 0.5, at[1], at[2]]);
         let mut told = Vec::new();
         for hit in 1..=3 {
@@ -954,6 +962,9 @@ fn chest_leaves_kraken_egg() {
             let swing = Strike::Swing { yaw: None };
             let struck = t.registry.strike(SessionId(1), swing, None, at, &everyone);
             told.extend(to(&struck.unwrap().events, 1));
+        }
+        if leaves {
+            step(&mut t, [at[0] + 30.0, at[1], at[2]]);
         }
         for ms in (1_520..=3_000).step_by(40) {
             let events = t.registry.tick(now + Duration::from_millis(ms));
@@ -967,10 +978,26 @@ fn chest_leaves_kraken_egg() {
             WorldEvent::LootCollected(cube) if cube.prefab == SHELL => Some(cube.count),
             _ => None,
         });
-        (eggs, got.sum::<u32>())
+        let got = got.sum::<u32>();
+        let awake = leaves.then(|| {
+            t.registry.leave(&mut t.store, SessionId(1)).unwrap();
+            let still = |second: &u64| {
+                let clock = now + Duration::from_secs(*second);
+                t.registry.tick(clock);
+                t.registry.take_acts();
+                t.registry.rest(clock) == libretrv_world::Rest::Busy
+            };
+            (4..400).take_while(still).last().unwrap_or(0)
+        });
+        (eggs, got, awake)
     };
-    let (eggs, got) = shells(1);
+    let (eggs, got, _) = shells(&content, 1, false);
     assert_eq!(eggs, 1);
     assert!((3..=22).contains(&got), "{got}");
-    assert_eq!(shells(2), (0, 0));
+    assert_eq!(shells(&content, 2, false), (0, 0, None));
+    // Too far from the chest she gets none.
+    assert_eq!(shells(&content_of(Some(0.1)), 1, false), (0, 0, None));
+    let (eggs, got, awake) = shells(&content, 1, true);
+    assert_eq!((eggs, got), (1, 0), "it waits for her");
+    assert!(awake.is_some_and(|s| (100..130).contains(&s)), "{awake:?}");
 }

@@ -4772,6 +4772,8 @@ pub(crate) struct Mind {
     /// When it goes away: dead, tuning.yaml's `combat.remove_after_death_ms` after its killing
     /// blow; alive, a zone spawn's mob at its spawner's f8 or its 0x142, the sooner.
     pub(crate) remove_at: Option<Instant>,
+    /// From when on it bursts by itself, once it is after somebody ([`crate::data::Brood`]).
+    pub(crate) bursts_at: Option<Instant>,
     /// Until when a zone spawn's mob takes no hit (its spawner's f11).
     pub(crate) unhurt_until: Option<Instant>,
     /// What a hit takes of it ([`MobSeed::clamp`]).
@@ -4837,6 +4839,7 @@ impl Mind {
                 sheet::MobSheet::standing(&seed.ai)
             },
             remove_at: None,
+            bursts_at: None,
             unhurt_until: None,
             clamp: seed.clamp,
             cooling: BTreeMap::new(),

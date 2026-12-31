@@ -4565,8 +4565,8 @@ impl Registry {
         events
     }
 
-    /// The creatures the chest `path` leaves where it `fell` for its `looters` (loot.yaml's `chest_brood`), each by its
-    /// own roll of the registry's dice.
+    /// The creatures the chest `path` leaves where it `fell` for those of its `looters` near it (loot.yaml's
+    /// `chest_brood`), each by its own roll of the registry's dice.
     fn leave_brood(
         &mut self,
         world: WorldId,
@@ -4581,10 +4581,16 @@ impl Registry {
             (low..=high).contains(&zone) && row.chests.iter().any(|chest| chest == path)
         });
         let mut events = Vec::new();
+        let [x, y, z] = fell.at;
+        let chest = Position::new(x, y, z);
         for row in rows {
+            let reach = f64::from(row.reach);
             for &looter in looters {
                 let hit = crate::gear::Dice(self.dice.roll()).unit() * 100.0 < row.chance;
-                let entity = self.player(looter).map(|player| player.entity);
+                let near = self
+                    .player(looter)
+                    .filter(|player| player.position.distance_squared(chest) <= reach * reach);
+                let entity = near.map(|player| player.entity);
                 let instance = self.instances.get_mut(&world);
                 let Some((entity, instance)) = entity.zip(instance).filter(|_| hit) else {
                     continue;

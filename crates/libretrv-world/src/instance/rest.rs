@@ -229,7 +229,6 @@ impl Instance {
             && sim.wearing.is_empty()
             && sim.zone_born.is_empty()
             && sim.leaving.is_empty()
-            && sim.bursting.is_empty()
             && sim.health_due.is_empty()
             && sim.broken_pinatas.is_empty()
             && sim.thrown_pinatas.is_empty()
