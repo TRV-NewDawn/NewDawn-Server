@@ -3490,6 +3490,9 @@ pub struct LootSpec {
     /// Field 8: the lowest rarity of its pieces, a `KItemRarity` (5, Relic, on the Shadow Tower
     /// vaults' loot items).
     pub floor: i64,
+    /// Field 13: the factor on the chances of its tags' rolls: 10 on a large chest, 5 on a small one, 1 on most
+    /// mobs, 0.25 on a delve's and 100,000 on a recipe lair's chest. Inferred from the shares seen (December 2026).
+    pub factor: f32,
     /// Field 19: how close a player must be to get the loot, in blocks (45 on most).
     pub reach: f32,
 }
@@ -3499,6 +3502,7 @@ impl LootSpec {
         Self {
             count: float(object, 7).unwrap_or(0.0),
             floor: whole(object, 8).unwrap_or(0),
+            factor: float(object, 13).unwrap_or(1.0),
             reach: float(object, 19).unwrap_or(0.0),
         }
     }

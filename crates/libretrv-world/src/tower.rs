@@ -479,21 +479,9 @@ impl TowerData {
             let items = items.map(|input| (input.prefab.clone(), counts));
             Some(Roll {
                 difficulty: Some(difficulty),
-                zones: None,
-                biomes: Vec::new(),
-                table: None,
                 chance,
-                gear: Vec::new(),
                 items: items.collect(),
-                one: false,
-                step: 1,
-                odds: Vec::new(),
-                gem_box: None,
-                prime: false,
-                class_gem: BTreeMap::new(),
-                found: None,
-                days: Vec::new(),
-                daily: None,
+                ..Roll::default()
             })
         });
         self.drops = drops.collect();

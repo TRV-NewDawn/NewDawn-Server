@@ -724,6 +724,7 @@ mod tests {
             loot: Some(LootSpec {
                 count: 5.0,
                 floor: item_rarity::EPIC,
+                factor: 1.0,
                 reach: 0.0,
             }),
             ..Prefab::default()

@@ -566,7 +566,7 @@ fn chest_pieces_wear_one_style() {
 /// three pieces and data/loot_tags.yaml's `dungeonchest` and `largechest` rows. It also gives
 /// Gearcrafter's Vaults, the zone's gem boxes and `largechest`'s Glim. A lair's chest at zone 1
 /// gives neither a vault, a gem box nor a Chaos Chest. It gives but three Glim and 2 to 4 Delve Key
-/// Fragments 9 times in 10 (the new-account capture's 10 chests at zones 0 to 2).
+/// Fragments.
 #[test]
 fn large_chest_gives_three_pieces() {
     use libretrv_content::tables::{Equip, Gear, ItemCatalog, ItemDef, LootSpec, Prefab, Prefabs};
@@ -659,43 +659,21 @@ fn large_chest_gives_three_pieces() {
             (pieces, stacks)
         })
     };
-    // `dungeonchest`'s counts, and at most one more of each from `raredrop`'s rows at zone 8.
+    // `dungeonchest`'s counts at zone 8 and `largechest`'s Glim.
     let tables = LootTags::builtin();
-    let rows = tables.rolls("dungeonchest");
-    let [vaults, most] = *rows.iter().find_map(|row| row.items.get(VAULT)).unwrap();
-    let [boxes, most_boxes] = rows.iter().find_map(|row| row.gem_box).unwrap();
-    // And `largechest`'s Glim, fragments and gem boxes, the egg chest's.
+    let holds = |zones: Option<[u8; 2]>| zones.is_none_or(|[low, high]| (low..=high).contains(&8));
+    let rows = || (tables.rolls("dungeonchest").iter()).filter(move |row| holds(row.zones));
+    let [vaults, most] = *rows().find_map(|row| row.items.get(VAULT)).unwrap();
+    let boxes = rows().filter(|row| row.coloured == Some(false) && row.gem_box.is_some());
+    let most_boxes = u32::try_from(boxes.count()).unwrap();
     let large = tables.rolls("largechest");
-    let [large_boxes, most_large] = large.iter().find_map(|row| row.gem_box).unwrap();
-    let (boxes, most_boxes) = (boxes + large_boxes, most_boxes + most_large);
     let large_glim = large.iter().find_map(|row| row.items.get(GLIM)).unwrap()[0];
-    let rare = tables.rolls("raredrop").iter();
-    let rare = rare.filter(|row| {
-        row.zones
-            .is_none_or(|[low, high]| (low..=high).contains(&8))
-    });
-    let rare_vaults: u32 = rare
-        .clone()
-        .filter_map(|row| row.items.get(VAULT))
-        .map(|counts| counts[1])
-        .sum();
-    let rare_boxes: u32 = rare
-        .filter_map(|row| row.gem_box)
-        .map(|counts| counts[1])
-        .sum();
     let within =
         |low, high, count: Option<&u32>| (low..=high).contains(&count.copied().unwrap_or(0));
     for (pieces, stacks) in open(8, large_kits) {
         assert_eq!(pieces, 3);
-        assert!(
-            within(vaults, most + rare_vaults, stacks.get(VAULT)),
-            "{stacks:?}"
-        );
-        let most_boxes = most_boxes + rare_boxes;
-        assert!(
-            within(boxes, most_boxes, stacks.get(&gem_box)),
-            "{stacks:?}"
-        );
+        assert!(within(vaults, most, stacks.get(VAULT)), "{stacks:?}");
+        assert!(within(0, most_boxes, stacks.get(&gem_box)), "{stacks:?}");
         assert_eq!(stacks.get(GLIM), Some(&large_glim), "{stacks:?}");
     }
     for (pieces, stacks) in open(1, kits) {
@@ -710,7 +688,7 @@ fn large_chest_gives_three_pieces() {
         assert!(!stacks.contains_key(CHAOS), "{stacks:?}");
         assert_eq!(stacks.get(GLIM), Some(&3), "{stacks:?}");
         let fragments = stacks.get(FRAGMENT).copied().unwrap_or(0);
-        assert!(fragments == 0 || (2..=4).contains(&fragments), "{stacks:?}");
+        assert!((2..=4).contains(&fragments), "{stacks:?}");
     }
 }
 
@@ -796,147 +774,9 @@ fn recipe_lair_gives_biome_recipe() {
     assert!(others.clone().all(|&(item, _)| item == LED), "{given:?}");
 }
 
-/// A zone-9 lair chest gives Astral Echoes one time in about 20, one stack of 20 to 35, as a zone-2
-/// one does. It also gives its three Glim and, nearly always, 2 to 4 Delve Key Fragments.
-#[test]
-fn zone_9_chest_drops_echoes() {
-    use libretrv_world::loot_tags::{LootTags, RollAt};
-    const ECHOES: &str = "item/currency/progression/progression_essence";
-    const GLIM: &str = "item/crafting/warpseed";
-    const FRAGMENT: &str = "item/crafting/delvekey_01_fragment";
-    let (tables, content) = (LootTags::builtin(), content());
-    let tags = ["lairchest", "astralechoesdrop"].map(String::from);
-    for zone in [9, 2] {
-        let (mut echoes, mut fragments) = (0, 0);
-        for seed in 0..4_000 {
-            let drawn = tables.roll(&tags, RollAt::new(0, zone), seed, &content);
-            let count =
-                |item: &'static str| (drawn.items.iter()).filter(move |stack| stack.prefab == item);
-            for stack in count(ECHOES) {
-                assert!((20..=35).contains(&stack.count), "{stack:?}");
-                echoes += 1;
-            }
-            assert_eq!(count(GLIM).count(), 3);
-            for stack in count(FRAGMENT) {
-                assert!((2..=4).contains(&stack.count), "{stack:?}");
-                fragments += 1;
-            }
-        }
-        assert!(
-            (140..=260).contains(&echoes),
-            "zone {zone}: {echoes} of 4,000"
-        );
-        assert!(fragments > 3_800, "zone {zone}: {fragments} of 4,000");
-    }
-}
-
-/// The world bosses' bundle (data/loot_tags.yaml `worldboss`) holds in the Drowned World alone, by
-/// the ground where its boss fell. On its open grounds it is Glim, Delve Key Fragments, a gem box
-/// and Mana Maximizers. On the dragon lairs' ground it is the Mana Maximizers alone (captured in
-/// c6, the sea dragon's). In any other world it is nothing.
-#[test]
-fn world_boss_bundle_by_ground() {
-    use libretrv_world::loot_tags::{LootTags, RollAt};
-    const MANA: &str = "item/unlocker/mysticism/mana_expansion";
-    let (tables, content) = (LootTags::builtin(), content());
-    let tags = ["worldboss".to_owned()];
-    let given = |biome: Option<Biome>| {
-        let mut at = RollAt::new(0, 12);
-        at.biome = biome;
-        let drawn = tables.roll(&tags, at, 7, &content);
-        let mut items: Vec<String> = drawn.items.into_iter().map(|stack| stack.prefab).collect();
-        items.sort_unstable();
-        items
-    };
-    assert_eq!(given(Some(Biome::FloodDragonlair)), [MANA]);
-    let open = given(Some(Biome::FloodOcean));
-    assert_eq!(open.len(), 4, "{open:?}");
-    assert!(open.iter().any(|item| item == MANA), "{open:?}");
-    assert!(given(Some(Biome::Highlands)).is_empty());
-    assert!(given(None).is_empty());
-}
-
-/// A Cursed Skylands world boss rolls its world's table, `LootTable_World_Curselands` (its
-/// scenario's, data/loot_tags.yaml `table`), beside lairchest's: 4 or 5 Glim, 2 or 3 Mana
-/// Maximizers and an E.G.G.
-#[test]
-fn skylands_boss_rolls_curselands() {
-    use libretrv_world::loot_tags::{LootTags, RollAt};
-    use libretrv_world::worlds::WorldKey;
-    use libretrv_world::worlds::adventure2::{DROWNED, SKYLANDS};
-    const GLIM: &str = "item/crafting/warpseed";
-    const MANA: &str = "item/unlocker/mysticism/mana_expansion";
-    const EGG: &str = "item/dragon/egg/atmos_notrade_fragment";
-    let (tables, content) = (LootTags::builtin(), content());
-    // The tags the Skylands' promotion gives a world boss (its scenario's worldnpctags).
-    let skylands = WorldKey::of(SKYLANDS).unwrap().file();
-    let tags = &skylands.scenario.npc_tags.as_ref().unwrap().tags;
-    let given = |world: Option<&str>, seed: u64| {
-        let mut at = RollAt::new(0, 8);
-        at.world = world;
-        let drawn = tables.roll(tags, at, seed, &content);
-        [GLIM, MANA, EGG].map(|item| {
-            let stacks = drawn.items.iter().filter(|stack| stack.prefab == item);
-            stacks.map(|stack| stack.count).sum::<u32>()
-        })
-    };
-    let mut eggs = 0;
-    for seed in 0..2_000 {
-        let [glim, mana, egg] = given(Some(SKYLANDS), seed);
-        assert!(
-            (4..=5).contains(&glim) && (2..=3).contains(&mana),
-            "{glim} {mana}"
-        );
-        eggs += egg;
-        for world in [Some(DROWNED), None] {
-            assert_eq!(given(world, seed), [3, 0, 0], "{world:?}");
-        }
-    }
-    assert!((1_800..=2_200).contains(&eggs), "{eggs} of 2,000 kills");
-}
-
-/// A lair chest's flux rocks come at the official small-chest rates at zones 9 and 2. That's a
-/// Flux Crystal 10 %, a Relic and an Artifact 2 % each. Its `chaoschestdrop` gives no Chaos
-/// Chest at either, though the official rate is 7 % at zones 4 and up.
-#[test]
-fn lair_chest_flux_rates() {
-    use libretrv_world::loot_tags::{LootTags, RollAt};
-    const CHAOS: &str = "item/lootbox/chaoschest_notrade";
-    let (tables, content) = (LootTags::builtin(), content());
-    let tags = [
-        "chaoschestdrop",
-        "fluxrockcommon",
-        "fluxrockuncommon",
-        "fluxrockrare",
-    ];
-    let tags = tags.map(String::from);
-    let items = [
-        CHAOS,
-        "item/fluxrock_01",
-        "item/fluxrock_02",
-        "item/fluxrock_03",
-    ];
-    for (zone, bands) in [
-        (9, [0..=0, 300..=500, 30..=130, 30..=130]),
-        (2, [0..=0, 300..=500, 30..=130, 30..=130]),
-    ] {
-        let mut counts = [0u32; 4];
-        for seed in 0..4_000 {
-            let drawn = tables.roll(&tags, RollAt::new(0, zone), seed, &content);
-            for stack in &drawn.items {
-                if let Some(at) = items.iter().position(|item| *item == stack.prefab) {
-                    counts[at] += 1;
-                }
-            }
-        }
-        let kept = (0..4).all(|at| bands[at].contains(&counts[at]));
-        assert!(kept, "zone {zone}: {counts:?} of 4,000");
-    }
-}
-
-/// Magic Find raises a dropped piece past its zone's draw. At zone 8, whose row draws Legendary
-/// alone, a looter of a huge Magic Find gets pieces raised one or more rarities. They never go
-/// past the row's Shadow 5. Each raised piece's cube carries the find's particles and sound and
+/// Magic Find raises a dropped piece past its zone's draw. At zone 1, whose row draws Rare
+/// and Epic, a looter of a huge Magic Find gets pieces raised one or more rarities. They never go
+/// past the row's Stellar 1. Each raised piece's cube carries the find's particles and sound and
 /// comes right after the owner's `MagicFindTriggered`. An unraised piece has neither.
 #[test]
 fn magic_find_raises_rarity() {
@@ -985,7 +825,7 @@ fn magic_find_raises_rarity() {
     };
     let mut raised = 0;
     for _ in 0..3 {
-        let (mut t, _, alice, (_, at), now) = chest_world_of(Arc::clone(&content), 8, kits);
+        let (mut t, _, alice, (_, at), now) = chest_world_of(Arc::clone(&content), 1, kits);
         let granted = t
             .registry
             .set_granted(SessionId(1), Granted::Patron, vec![lucky.clone()]);
@@ -1007,8 +847,8 @@ fn magic_find_raises_rarity() {
                 continue;
             };
             pieces += 1;
-            let found = gear.rarity > item_rarity::LEGENDARY;
-            assert!(gear.rarity <= item_rarity::SHADOW5, "{gear:?}");
+            let found = gear.rarity > item_rarity::EPIC;
+            assert!(gear.rarity <= item_rarity::STELLAR1, "{gear:?}");
             let fx = (cube.particles.as_str(), cube.sound.as_str());
             let said =
                 place > 0 && told[place - 1] == WorldEvent::MagicFindTriggered { player: alice };

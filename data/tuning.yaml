@@ -151,17 +151,16 @@ loot:
   notice_after_ms: 1000       # the "+n" notice goes this after the first item
   notice_items: 5             # the most items a notice names
   notice_every_ms: 2025       # the hub's and a cave's notices, a fixed per-player cadence
-  lifetime_ms: 300000         # a cube waits this long for its owner; the official one is unknown
+  lifetime_ms: 180000         # a cube waits this long for its owner; seen: 20,163 cubes, December 2026
   chest_reach: 12.0           # a player this near a chest uses it; chosen here (the chest's CanInteract tests no range: see dungeons' interact_reach)
   pickup_after_ms: 527        # a drop's cube flies to its player this after its birth
   pickup_toss_out: 2.56       # the most a drop's cube is tossed to the side
-  # Magic Find on a dropped gear piece (libretrv_world::drops::magic_find): a step's chance is the
-  # looter's MagicFind (stat 13) times per_point, at most most_chance. Each step raises the piece
-  # one rarity and the next step may follow, up to its zone row's `most` (loot.yaml). wiki: a chance
-  # on every drop, several triggers stack.
+  # Magic Find on a dropped gear piece (libretrv_world::drops::magic_find): a step's chance is mf / (mf + half_at),
+  # mf the looter's MagicFind (stat 13). Each step raises the piece one rarity and the next step may follow, up to
+  # its zone row's `most` (loot.yaml). Seen in 34,900 pieces, some 100,000 steps, December 2026: at 1,020 28 %, 1,970
+  # 41 %, 3,350 54 %, 7,090 70 %, 23,200 89 %.
   magic_find:
-    per_point: 0.00025        # Inferred: na's 1 trigger in 30 dropped pieces at about 125 (the base 100 seen, wiki's kill bonus up to 50); aw's 29 in 108 then put that account near 1,100
-    most_chance: 0.75
+    half_at: 3000.0
 
 # Experience (libretrv_world::progress). A kill pays its zone level's `kill` to the killer and to
 # each player near (loot.yaml's near), a lair's or dungeon's boss `boss` kills. A cleared lair pays

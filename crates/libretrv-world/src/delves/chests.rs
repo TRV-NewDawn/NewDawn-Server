@@ -939,9 +939,11 @@ impl Registry {
                 loot.trophies.path
             };
             // Its tag's own row rolls with the kill's loot; the rest of the delve's rate here.
+            let spec = (content.prefabs.get(&death.prefab)).and_then(|prefab| prefab.loot);
+            let factor = spec.map_or(1.0, |spec| spec.factor);
             let had = |tag: &str| -> f32 {
                 let rolls = content.loot_tags.rolls(tag).iter();
-                rolls.map(|roll| roll.chance).sum()
+                rolls.map(|roll| roll.chance_at(factor)).sum()
             };
             let trophy = (death.tags.iter())
                 .find_map(|tag| Some((trophy_of(&content, tag)?, (rate - had(tag)).max(0.0))));
@@ -950,9 +952,7 @@ impl Registry {
                 delve.plans.made(n).map_or(0, |plan| plan.depth)
             });
             let coin = loot.xp_coin.on && !boss && depth >= loot.xp_coin.from_depth;
-            let reach = (content.prefabs.get(&death.prefab))
-                .and_then(|prefab| prefab.loot)
-                .map_or(near.reach, |spec| spec.reach);
+            let reach = spec.map_or(near.reach, |spec| spec.reach);
             let killer = death
                 .killer
                 .filter(|k| instance.sim.players.contains_key(k));
@@ -1333,6 +1333,7 @@ mod tests {
         let loot = |count: f32, reach: f32| LootSpec {
             count,
             floor: item_rarity::EPIC,
+            factor: 1.0,
             reach,
         };
         let standard = Prefab {

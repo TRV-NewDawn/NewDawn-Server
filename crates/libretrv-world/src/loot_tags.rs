@@ -2,11 +2,12 @@
 
 use std::collections::BTreeMap;
 use std::sync::LazyLock;
+use std::time::Instant;
 
 use serde::Deserialize;
 
 use crate::content::WorldContent;
-use crate::data::DataError;
+use crate::data::{DataError, DropRarity};
 use crate::gear::Wearer;
 use crate::loot::ItemStack;
 use crate::worldgen::mix;
@@ -31,9 +32,19 @@ pub struct Roll {
     /// `scenario.loot`; [`RollAt::world`]); any world when left out.
     #[serde(default)]
     pub table: Option<String>,
+    /// Whether it holds alone in a world with gem boxes of its own colour (loot.yaml `gem_box_colours`), or alone in
+    /// the others; in either when left out.
+    #[serde(default)]
+    pub coloured: Option<bool>,
     /// Its chance in percent.
     #[serde(default = "always")]
     pub chance: f32,
+    /// Its chance in percent for each unit of its source's drop factor ([`RollAt::factor`]), in place of `chance`.
+    #[serde(default)]
+    pub per_unit: Option<f32>,
+    /// What its finder's last chests take off its chance; nothing when left out.
+    #[serde(default)]
+    pub tires: Option<Tires>,
     /// The rarities its loot piece lies between; no piece when left out.
     #[serde(default, deserialize_with = "crate::data::rarities")]
     pub gear: Vec<i64>,
@@ -57,6 +68,13 @@ pub struct Roll {
     /// Whether its gem box is a prime world's, any of the three alike, in place of the world's own.
     #[serde(default)]
     pub prime: bool,
+    /// Whether `gem_box` is the generic one in a world of its own colour too.
+    #[serde(default)]
+    pub generic: bool,
+    /// The weights of the levels of one Crystal piece its finder wears (loot.yaml `gear.crystal`), at no stars; none
+    /// when left out.
+    #[serde(default)]
+    pub crystal: BTreeMap<DropRarity, u32>,
     /// The weights of the rarities of one gem bound to its finder's active class: Stellar, Crystal
     /// and Mystic, as no other gem is bound to a class; none when left out.
     #[serde(default)]
@@ -75,7 +93,100 @@ pub struct Roll {
     pub daily: Option<[u32; 2]>,
 }
 
+/// How a roll's chance wears off as its finder breaks chest after chest, and comes back with time. The chance is whole
+/// for a rested finder. Each roll of it takes `share` percent of what is left, and `rest_s` seconds bring back all
+/// of it. A hit leaves nothing, and nothing comes back for `found_s` seconds. Fitted to 24,100 chests of 660 players,
+/// December 2026.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Tires {
+    /// What the player's rest from it is kept by.
+    pub name: String,
+    /// The percent of the chance one roll takes.
+    pub share: f32,
+    /// The seconds in which it comes back from none.
+    pub rest_s: f32,
+    /// The seconds after a hit without any; when left out, a hit takes no more than a miss.
+    #[serde(default)]
+    pub found_s: Option<f32>,
+}
+
+/// What is left of a [`Tires`] roll's chance for one player, by [`Tires::name`].
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Left {
+    /// The share that was left, 0 to 1.
+    pub share: f32,
+    /// Since when it comes back.
+    pub since: Instant,
+}
+
+/// Each tiring roll's [`Left`], by its name.
+pub type Tired = BTreeMap<String, Left>;
+
+impl Tires {
+    /// What of the chance is back at `now`, 0 to 1.
+    fn left(&self, last: Option<&Left>, now: Instant) -> f32 {
+        last.map_or(1.0, |last| {
+            let rested = now.saturating_duration_since(last.since).as_secs_f32();
+            (last.share + rested / self.rest_s).min(1.0)
+        })
+    }
+
+    /// What a roll at `now` leaves, `last` what the one before left.
+    fn after(&self, last: Option<&Left>, hit: bool, now: Instant) -> Left {
+        if let Some(wait) = self.found_s.filter(|_| hit) {
+            return Left {
+                share: 0.0,
+                since: now + std::time::Duration::from_secs_f32(wait),
+            };
+        }
+        // The wait after a hit goes on through the misses in it.
+        if let Some(waiting) = last.filter(|last| last.since > now) {
+            return *waiting;
+        }
+        Left {
+            share: self.left(last, now) * (1.0 - self.share / 100.0),
+            since: now,
+        }
+    }
+}
+
+impl Default for Roll {
+    /// A sure roll of nothing, anywhere.
+    fn default() -> Self {
+        Self {
+            difficulty: None,
+            zones: None,
+            biomes: Vec::new(),
+            table: None,
+            coloured: None,
+            chance: always(),
+            per_unit: None,
+            tires: None,
+            gear: Vec::new(),
+            items: BTreeMap::new(),
+            one: false,
+            step: one(),
+            odds: Vec::new(),
+            gem_box: None,
+            generic: false,
+            crystal: BTreeMap::new(),
+            class_gem: BTreeMap::new(),
+            found: None,
+            days: Vec::new(),
+            daily: None,
+        }
+    }
+}
+
 impl Roll {
+    /// Its chance in percent for a source of the drop factor `factor`, 100 at most.
+    #[must_use]
+    pub fn chance_at(&self, factor: f32) -> f32 {
+        self.per_unit
+            .map_or(self.chance, |unit| (unit * factor).min(100.0))
+    }
+
     /// Its first fault. Faults are zones past the highest zone level, a gear row of other than
     /// two rarities, and zones, rarities or counts whose low is above their high. So are a step
     /// of 0 or one that does not reach an item's high from its low, odds of more or fewer counts
@@ -93,6 +204,17 @@ impl Roll {
         }
         if self.daily.is_some() && self.items.is_empty() {
             return Some("a daily most with no item to count it by".to_owned());
+        }
+        if self.per_unit.is_some() && self.chance != always() {
+            return Some("both a chance and a chance per unit".to_owned());
+        }
+        if let Some(tires) = &self.tires
+            && !((0.0..=100.0).contains(&tires.share) && tires.rest_s > 0.0)
+        {
+            return Some("tires takes a share of 0 to 100 and rests over 0 seconds".to_owned());
+        }
+        if self.crystal.keys().any(|level| !level.is_crystal()) {
+            return Some("crystal names a rarity that is no Crystal level".to_owned());
         }
         if self.one && self.items.len() < 2 {
             return Some("one of fewer than two items".to_owned());
@@ -297,6 +419,8 @@ pub struct Drawn {
     pub raised: Vec<usize>,
     /// The items that count the daily rolls that hit ([`Roll::daily`]), one each.
     pub daily: Vec<String>,
+    /// What the tiring rolls leave of their chances ([`Roll::tires`]).
+    pub tired: Tired,
 }
 
 fn always() -> f32 {
@@ -319,6 +443,12 @@ pub struct RollAt<'a> {
     /// The biome of the dungeon whose chest broke, or of the ground where a mob fell; `None` for
     /// any other loot, where a roll of `biomes` holds nowhere.
     pub biome: Option<Biome>,
+    /// The source's drop factor, its 0x4E f13 ([`libretrv_content::tables::LootSpec::factor`]), 1 for one without:
+    /// [`Roll::per_unit`]'s chances are for each unit of it.
+    pub factor: f32,
+    /// What is left of the tiring rolls' chances for the finder ([`Roll::tires`]), and when it is; `None` where that is
+    /// not counted, every chance whole.
+    pub tired: Option<(&'a Tired, Instant)>,
     /// The pieces a roll's gear gives: one, or a Shadow Tower vault's loot item's 0x4E f7.
     pub pieces: u32,
     /// What the owner's active class wears, its pieces' types ([`crate::drops::wears`]); any
@@ -353,6 +483,8 @@ impl RollAt<'_> {
             difficulty,
             zone,
             biome: None,
+            factor: 1.0,
+            tired: None,
             pieces: 1,
             wearer: None,
             class: None,
@@ -450,8 +582,11 @@ impl LootTags {
     ) -> Drawn {
         let mut draw = dice(seed);
         let rolls = rolls.into_iter();
+        let rules = content.data.loot();
+        let coloured = (at.world).is_some_and(|world| rules.gem_box_colours.contains_key(world));
         let holds = |roll: &&Roll| {
-            roll.difficulty.is_none_or(|only| only == at.difficulty)
+            roll.coloured.is_none_or(|only| only == coloured)
+                && roll.difficulty.is_none_or(|only| only == at.difficulty)
                 && roll
                     .zones
                     .is_none_or(|[low, high]| (low..=high).contains(&at.zone))
@@ -472,23 +607,42 @@ impl LootTags {
         };
         let rolls = rolls.filter(holds);
         let boosts = at.boosts(content);
-        let own_box = content.data.loot().gem_box(at.zone, at.world);
+        let own_box = rules.gem_box(at.zone, at.world);
+        let generic_box = rules.gem_box(at.zone, None);
         let mut drawn = Drawn::default();
         for roll in rolls {
-            let gem_box = if roll.prime {
+            let prime_box = roll.prime.then(|| {
                 let world = PRIME_WORLDS[draw(PRIME_WORLDS.len() as u64) as usize];
-                content.data.loot().gem_box(at.zone, Some(world))
-            } else {
-                own_box.clone()
+                rules.gem_box(at.zone, Some(world))
+            });
+            let gem_box = match &prime_box {
+                Some(prime) => prime,
+                None if roll.generic => &generic_box,
+                None => &own_box,
             };
+            let base = roll.chance_at(at.factor);
             // The Daily Bonus's chance factor, the most of the roll's items'.
             let named =
                 (roll.items.keys().map(String::as_str)).chain(roll.gem_box.and(gem_box.as_deref()));
             let chance_factor = named
                 .map(|item| most(&boosts, BoostOn::Chance, item))
                 .fold(1.0, f32::max);
-            let chance = roll.chance * chance_factor;
-            if draw(10_000) as f32 >= chance * 100.0 {
+            let mut chance = base * chance_factor;
+            let tires = roll.tires.as_ref().zip(at.tired);
+            let tires = tires.map(|(tires, (tired, now))| {
+                let last = drawn.tired.get(&tires.name).or(tired.get(&tires.name));
+                (tires, last.copied(), now)
+            });
+            if let Some((tires, last, now)) = &tires {
+                chance *= tires.left(last.as_ref(), *now);
+            }
+            // In millionths, as the rarest are some of 10,000.
+            let hit = (draw(1_000_000) as f32) < chance * 10_000.0;
+            if let Some((tires, last, now)) = tires {
+                let left = tires.after(last.as_ref(), hit, now);
+                (drawn.tired).insert(tires.name.clone(), left);
+            }
+            if !hit {
                 continue;
             }
             drawn.found.extend(roll.found.clone());
@@ -516,7 +670,7 @@ impl LootTags {
             // A boosted chance's part past 100 % multiplies the counts of the items it boosts.
             let factor = |item: &str| {
                 let boosted = most(&boosts, BoostOn::Chance, item);
-                let past = (boosted > 1.0).then(|| boosted * roll.chance / 100.0);
+                let past = (boosted > 1.0).then(|| boosted * base / 100.0);
                 past.unwrap_or(1.0).max(1.0) * most(&boosts, BoostOn::Count, item)
             };
             let picked = (roll.one).then(|| draw(roll.items.len() as u64) as usize);
@@ -539,7 +693,16 @@ impl LootTags {
                     .and_then(|rarity| crate::lootbox::class_gem(content, class, rarity, seed));
                 drawn.items.extend(gem);
             }
-            if let (Some(counts), Some(gem_box)) = (roll.gem_box, &gem_box) {
+            if let Some(wearer) = at.wearer.filter(|_| !roll.crystal.is_empty()) {
+                let weights: Vec<u32> = roll.crystal.values().copied().collect();
+                let level = by_odds(&mut draw, &weights) as usize;
+                let (level, seed) = (roll.crystal.keys().nth(level), draw(u64::MAX));
+                let piece = level.and_then(|level| {
+                    crate::drops::crystal(content, wearer, level.level(), at.biome, seed)
+                });
+                drawn.items.extend(piece);
+            }
+            if let (Some(counts), Some(gem_box)) = (roll.gem_box, gem_box) {
                 let count = between(&mut draw, counts);
                 let count = times(count, factor(gem_box), &mut draw);
                 drawn
@@ -569,6 +732,9 @@ fn between(draw: &mut impl FnMut(u64) -> u64, [low, high]: [u32; 2]) -> u32 {
 }
 
 #[cfg(test)]
+mod shares;
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -594,31 +760,5 @@ mod tests {
         assert_eq!(fault("[1, 2, 3]"), None);
         assert!(fault("[1, 2]").is_some_and(|fault| fault.contains("2 odds")));
         assert!(fault("[0, 0, 0]").is_some());
-    }
-
-    /// An Uber 12 lair chest's rows, by the official shares: 4 to 7 gearcrafting boxes, the
-    /// world's gem box and 1 to 3 Runic Key Fragments always.
-    #[test]
-    fn uber_12_lair_chests_give_the_official_items() {
-        let at = |zone: u8| {
-            let rows = LootTags::builtin().rolls("lairchest");
-            let held = rows
-                .iter()
-                .filter(move |row| row.zones.is_none_or(|[a, b]| (a..=b).contains(&zone)));
-            held.collect::<Vec<_>>()
-        };
-        let counts = |zone, item: &str| {
-            let rows = at(zone).into_iter().filter(|row| row.chance > 99.0);
-            rows.filter_map(|row| row.items.get(item).copied())
-                .collect::<Vec<_>>()
-        };
-        assert_eq!(counts(15, "item/lootbox/gearcrafting"), [[4, 7]]);
-        assert_eq!(counts(14, "item/lootbox/gearcrafting"), [[1, 3]]);
-        assert_eq!(counts(15, "item/crafting/runekeyfragment"), [[1, 3]]);
-        let boxes = at(15).into_iter().filter(|row| row.gem_box.is_some());
-        assert_eq!(
-            boxes.map(|row| row.chance > 99.0).collect::<Vec<_>>(),
-            [true]
-        );
     }
 }

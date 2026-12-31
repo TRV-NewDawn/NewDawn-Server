@@ -1338,6 +1338,7 @@ fn skulls_leave_room_chests() {
     let loot = libretrv_content::tables::LootSpec {
         count: 2.0,
         floor: 0,
+        factor: 1.0,
         reach: 45.0,
     };
     let chest = |prop, hits| Prefab {
@@ -2265,6 +2266,7 @@ fn key_opens_vault_once() {
         loot: Some(libretrv_content::tables::LootSpec {
             count: 7.0,
             floor: item_rarity::RELIC,
+            factor: 1.0,
             reach: 0.0,
         }),
         ..Prefab::default()

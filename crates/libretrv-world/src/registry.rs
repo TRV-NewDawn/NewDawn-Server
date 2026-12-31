@@ -1086,6 +1086,8 @@ pub struct ServedWorlds {
     /// Each account's game day and its finds of the daily loot rolls that day, by item
     /// ([`crate::loot_tags::Roll::daily`]): counted across worlds, forgotten at a restart.
     finds: Arc<Mutex<BTreeMap<AccountId, DayFinds>>>,
+    /// What is left of the tiring loot rolls' chances for each account ([`crate::loot_tags::Tires`]), since trvd began.
+    tired: Arc<Mutex<BTreeMap<AccountId, crate::loot_tags::Tired>>>,
 }
 
 /// A game day and the finds of the daily loot rolls that day, by item ([`ServedWorlds`]).
@@ -1142,6 +1144,22 @@ impl ServedWorlds {
             (*on, *found) = (day, BTreeMap::new());
         }
         *found.entry(item.to_owned()).or_default() += 1;
+    }
+
+    /// What is left of the tiring loot rolls' chances for `account`.
+    pub(crate) fn tired(&self, account: AccountId) -> crate::loot_tags::Tired {
+        let tired = (self.tired.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+        tired.get(&account).cloned().unwrap_or_default()
+    }
+
+    /// `left` is what `account`'s tiring loot rolls leave it.
+    pub(crate) fn tire(&self, account: AccountId, left: &crate::loot_tags::Tired) {
+        if left.is_empty() {
+            return;
+        }
+        let mut tired = (self.tired.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+        let own = tired.entry(account).or_default();
+        own.extend(left.iter().map(|(item, left)| (item.clone(), *left)));
     }
 }
 
@@ -4590,8 +4608,8 @@ impl Registry {
             level,
             floor,
             biome,
-            source: Some(fell.source),
         };
+        let factor = fell.loot.map_or(1.0, |loot| loot.factor);
         let game_day = crate::crafting::game_day(self.wall_ms(now));
         let mut events = Vec::new();
         for (turn, &looter) in (1..).zip(looters) {
@@ -4624,8 +4642,11 @@ impl Registry {
             // The looter's day of the daily rolls, counted across worlds (`ServedWorlds::finds_on`).
             let account = self.player(looter).map(|player| player.account);
             let found = account.map(|account| self.served.finds_on(account, game_day));
+            let tired = account.map(|account| self.served.tired(account));
             let (days, patron) = self.loot_days(looter, now);
             let at_level = RollAt {
+                factor,
+                tired: tired.as_ref().map(|tired| (tired, now)),
                 wearer: wearer.as_ref(),
                 biome: fell.biome,
                 days,
@@ -4641,6 +4662,7 @@ impl Registry {
                 for item in &tagged.daily {
                     self.served.found(account, game_day, item);
                 }
+                self.served.tire(account, &tagged.tired);
             }
             let looter_entity = self.player(looter).map(|player| player.entity);
             let instance = self.instances.get(&world);
@@ -4753,9 +4775,14 @@ impl Registry {
             }
             let room = instance.pads().and_then(|pads| pads.run_at(death.at[0]));
             let lootless = (death.tags.iter()).any(|tag| tag.eq_ignore_ascii_case(NO_LOOT));
-            let Some(loot) = loot.filter(|_| room.is_none() && !lootless && !death.pinata) else {
+            let Some(mut loot) = loot.filter(|_| room.is_none() && !lootless && !death.pinata)
+            else {
                 continue;
             };
+            let world_boss = crate::spawner::WORLD_BOSS_TAG;
+            if (death.tags.iter()).any(|tag| tag.eq_ignore_ascii_case(world_boss)) {
+                loot = content.data.loot().world_boss.over(loot);
+            }
             // The ground's biome where it fell, which a roll's `biomes` read (crate::loot_tags).
             let [x, y, z] = death.at;
             let ground = Position::new(x, y, z).block();
@@ -5053,14 +5080,14 @@ impl Registry {
             }
             let item = self.content.prefabs.get(&opened.loot);
             let tags = item.map(|item| item.tags.as_slice()).unwrap_or_default();
+            let loot = item.and_then(|item| item.loot);
             // Its loot item's 0x4E f7 pieces, 7, one without.
-            let pieces = item
-                .and_then(|item| item.loot)
-                .map_or(1, |loot| loot.count as u32);
+            let pieces = loot.map_or(1, |loot| loot.count as u32);
             let wearer = self.wearer(session).ok();
             let class = self.player(session).map(|player| player.class);
             let (days, patron) = self.loot_days(session, now);
             let roll_at = RollAt {
+                factor: loot.map_or(1.0, |loot| loot.factor),
                 pieces: pieces.max(1),
                 wearer: wearer.as_ref(),
                 class: class.map(|class| self.class_block(class)),
@@ -7640,6 +7667,7 @@ mod tests {
             loot: Some(LootSpec {
                 count: 2.0,
                 floor: 0,
+                factor: 1.0,
                 reach: 45.0,
             }),
             ..Prefab::default()

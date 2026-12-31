@@ -146,6 +146,7 @@ const LAIR_CHEST: Prop = Prop::Chest(Biome::Sea, KitClass::Lair);
 const LAIR_LOOT: libretrv_content::tables::LootSpec = libretrv_content::tables::LootSpec {
     count: 2.0,
     floor: 0,
+    factor: 5.0,
     reach: 45.0,
 };
 
