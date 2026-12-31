@@ -1567,7 +1567,7 @@ impl AdventureGround {
     }
 
     /// The ground with `marker` stamped over each dungeon whose quest ends
-    /// ([`crate::dungeon_runs::end_marks`]; the Sky Realm's `poi/red_x`). It is no part of the
+    /// ([`crate::dungeon_runs::end_marks`]; `poi/red_x`). It is no part of the
     /// generated ground: the stamp is an edit of the running world.
     #[must_use]
     pub fn with_quest_marker(self, marker: Arc<libretrv_content::blueprint::Blueprint>) -> Self {

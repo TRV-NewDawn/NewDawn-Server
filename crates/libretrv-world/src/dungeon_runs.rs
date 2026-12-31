@@ -667,8 +667,7 @@ pub fn kit_book(recipe: &crate::worlds::Recipe) -> Option<(&'static KitBook, Vec
 }
 
 /// Where a quest's end stamps its ground's marker over its dungeon ([`end_marks`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MarkAt {
     /// On top of its cells, centred on them in x and z, its base a cell above the highest.
     /// The Radiant Ruins: both ends centred on the quest's box, the base on its top. That
@@ -680,18 +679,8 @@ pub enum MarkAt {
     QuestBox,
 }
 
-/// Where the quest end of a Large of a world of `realm` stamps its ground's marker
-/// ([`end_marks`]): an adventure2 world's file's `end_mark`; `None` elsewhere.
-#[must_use]
-pub fn large_end_mark(realm: crate::worlds::Realm) -> Option<MarkAt> {
-    match realm {
-        crate::worlds::Realm::Adventure2(key) => key.file().end_mark,
-        _ => None,
-    }
-}
-
 /// Returns what the end of `dungeon`'s quest stamps over it, for a Sky Realm lair
-/// ([`crate::Registry::end_dungeon_quest`]) or for a Large where [`large_end_mark`] says so (its
+/// ([`crate::Registry::end_dungeon_quest`]) or for a boss's quest of any adventure world (its
 /// quest portals are its [`PortalPlan`]'s).
 #[must_use]
 pub fn end_marks(
@@ -732,22 +721,16 @@ pub fn end_marks(
 }
 
 impl crate::instance::Instance {
-    /// The end of the quest of the cleared Large at `origin`, marked over it where its world's file
-    /// says ([`large_end_mark`]). Seen in a Drowned World capture: the red X 1 ms after the end
-    /// frame, so in the same tick. Nothing for another dungeon or world.
-    pub(crate) fn mark_large_end(&mut self, origin: [i32; 3]) -> Vec<crate::events::Outgoing> {
-        let Some(run) = self.runs.runs.get(&origin) else {
-            return Vec::new();
-        };
-        if run.room.is_some() || run.dungeon.class != KitClass::Large {
-            return Vec::new();
-        }
-        let realm = self.adventure_ground().map(|ground| ground.recipe().realm);
-        let Some(at) = realm.and_then(large_end_mark) else {
+    /// The end of the boss's quest of the cleared dungeon at `origin`, marked over it. Seen at
+    /// 1,373 of the 1,401 ends whose blocks were recorded, lairs and Larges alike, in the tick
+    /// of the end. Nothing for a run's room.
+    pub(crate) fn mark_quest_end(&mut self, origin: [i32; 3]) -> Vec<crate::events::Outgoing> {
+        let run = self.runs.runs.get(&origin);
+        let Some(run) = run.filter(|run| run.room.is_none()) else {
             return Vec::new();
         };
         let dungeon = Arc::clone(&run.dungeon);
-        self.stamp_end_mark(&dungeon, at)
+        self.stamp_end_mark(&dungeon, MarkAt::QuestBox)
     }
 
     /// The quest marker of its ground stamped over `dungeon` where `at` says, as one change, kept
@@ -1493,12 +1476,11 @@ mod tests {
         }
     }
 
-    /// A Drowned World Large's end stamps its marker on its quest box, centred on
+    /// A boss's quest's end stamps its marker on its quest box, centred on
     /// the floor of the box's centre; the Radiant Ruins' rule on top of its cells; both
     /// unturned, their base over its highest cell.
     #[test]
-    fn large_end_marks_quest_box() {
-        use crate::worlds::{Realm, adventure2::WorldKey};
+    fn quest_end_marks_its_box() {
         use libretrv_content::blueprint::{Blueprint, Colour, Voxel};
         // One piece of 10 * 6 * 6 cells, the centres of its cells and of its box a half apart.
         let mut kit = kit_dungeon("k", &[], [0; 3]).kit.as_ref().clone();
@@ -1553,10 +1535,6 @@ mod tests {
         };
         assert_eq!(marked(MarkAt::QuestBox), [[105, 76, -47], [106, 78, -47]]);
         assert_eq!(marked(MarkAt::Top), [[104, 76, -48], [105, 78, -48]]);
-        // The Drowned World's file marks its Larges on their quest box; the Everdark's none.
-        let of = |key| large_end_mark(Realm::Adventure2(WorldKey::of(key).unwrap()));
-        assert_eq!(of("drowned"), Some(MarkAt::QuestBox));
-        assert_eq!(of(crate::worlds::adventure2::EVERDARK), None);
     }
 
     #[test]

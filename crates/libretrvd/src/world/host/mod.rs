@@ -391,8 +391,8 @@ pub(crate) struct AdventureGrounds {
     /// kit) with the source of its cells. Without it the Sky Realm uses a stand-in
     /// (`libretrv_world::adventure::sky`).
     pub(crate) arrival: Option<(Arc<libretrv_content::dungeon::Kit>, Arc<dyn PieceSource>)>,
-    /// The blueprint stamped over a Sky Realm lair whose quest ends, and over a Large in a world
-    /// whose file asks for it (`libretrv_world::dungeon_runs::end_marks`).
+    /// The blueprint stamped over a dungeon whose quest ends
+    /// (`libretrv_world::dungeon_runs::end_marks`).
     pub(crate) marker: Option<Arc<libretrv_content::blueprint::Blueprint>>,
     /// The spawn pads of the starting zones (`libretrv_world::adventure::shrines`). Without them
     /// there are no shrines.
@@ -501,9 +501,7 @@ impl AdventureGrounds {
                 }
             };
         }
-        let marked = world.realm == Realm::Sky
-            || libretrv_world::dungeon_runs::large_end_mark(world.realm).is_some();
-        if let Some(marker) = self.marker.as_ref().filter(|_| marked) {
+        if let Some(marker) = &self.marker {
             ground = ground.with_quest_marker(Arc::clone(marker));
         }
         if let Some(pads) = &self.shrines {

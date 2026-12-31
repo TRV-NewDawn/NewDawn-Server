@@ -278,6 +278,38 @@ fn completion_portals_survive_idle_stop() {
     assert_eq!(quest_portals(&mut t, 2, at), before);
 }
 
+/// A lair's end stands the red X over it: centred on its box, its base at the box's top.
+#[test]
+fn cleared_lair_stands_its_marker() {
+    let store = Store::open_in_memory().unwrap();
+    let mut t = harness_with(store, with_red(content_with_chest()));
+    let adept = ZoneLevel::new(1).unwrap();
+    let world = t.registry.fixed_tier_world(&mut t.store, adept).unwrap();
+    let alice = t.account("Alice");
+    t.registry
+        .join(&mut t.store, world, SessionId(1), PlayerSeed::new(alice))
+        .unwrap();
+    let (_, cleared) = lair_cleared(&mut t, &[(1, 1.5, 0.0)], Instant::now());
+    let row = t.store.worlds().get(world).unwrap().unwrap();
+    let ground = ground_of(TierWorld::of_row(&row).unwrap(), kits());
+    let (_, lair) = ground.mapped_dungeons().remove(0);
+    let [x, _, z] = lair.box_centre();
+    let base = [x, lair.union_box().1[1], z];
+    let mut wanted: Vec<[i32; 3]> = (marker().voxels.iter())
+        .map(|voxel| std::array::from_fn(|axis| base[axis] + voxel.pos[axis]))
+        .collect();
+    wanted.sort_unstable();
+    let stands = to(&cleared, 1).into_iter().any(|event| {
+        let WorldEvent::BlocksChanged(changes) = event else {
+            return false;
+        };
+        let mut cells: Vec<[i32; 3]> = changes.iter().map(|c| c.pos.to_array()).collect();
+        cells.sort_unstable();
+        cells == wanted
+    });
+    assert!(stands, "{cleared:#?}");
+}
+
 /// A cleared lair's boss chest that nobody broke outlives the lair's sleep and its world's idle
 /// stop, its hits as they were, and breaks at its last hit.
 #[test]

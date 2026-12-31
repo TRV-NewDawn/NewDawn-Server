@@ -297,7 +297,7 @@ fn harness_streamed(
         if spec.kind == WorldKind::Adventure
             && let Some(world) = spec.tier
         {
-            let ground = ground_of(world, kits());
+            let ground = ground_of(world, kits()).with_quest_marker(marker());
             let spawn = ground.spawn_column();
             let set =
                 ColumnSet::adventure(ground, [libretrv_world::column_origin(spawn[0], spawn[1])])?;

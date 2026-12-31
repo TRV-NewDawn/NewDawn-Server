@@ -518,19 +518,8 @@ struct File {
     mobs: Vec<MobTier>,
     #[serde(default)]
     tint: Option<crate::worldgen::FamilyTable>,
-    #[serde(default)]
-    end_mark: Option<FileEndMark>,
     #[serde(default = "yes")]
     quest_elites: bool,
-}
-
-/// Where a file's Larges' quest ends stamp the quest marker (`end_mark`).
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct FileEndMark {
-    at: crate::dungeon_runs::MarkAt,
-    #[serde(rename = "src")]
-    _src: String,
 }
 
 /// A file's own experience rules (`xp`).
@@ -679,9 +668,6 @@ pub struct Adventure2 {
     /// The chunk tint per ground family (`tint`), where the file gives it
     /// ([`crate::TintField`]).
     pub(crate) tint: Option<crate::worldgen::FamilyTable>,
-    /// Where its Larges' quest ends stamp the quest marker (`end_mark.at`;
-    /// [`crate::dungeon_runs::end_marks`]); `None`: they stamp none.
-    pub end_mark: Option<crate::dungeon_runs::MarkAt>,
     /// Whether its open ground's births are promoted to kill-quest elites (`quest_elites`, by
     /// default; data/spawn_layers.yaml `ranks.quest_elite`).
     pub quest_elites: bool,
@@ -843,7 +829,6 @@ impl Adventure2 {
             lair_per_kill: per_kill,
             mobs: file.mobs,
             tint: file.tint,
-            end_mark: file.end_mark.map(|mark| mark.at),
             quest_elites: file.quest_elites,
         })
     }

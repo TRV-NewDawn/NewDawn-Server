@@ -5321,7 +5321,7 @@ impl Instance {
             if let Some(quest) = quest.filter(|_| cleared != Cleared::Colosseum) {
                 events.extend(self.leave_machine(origin, &quest, now));
             }
-            events.extend(self.mark_large_end(origin));
+            events.extend(self.mark_quest_end(origin));
         }
         let present: Vec<SessionId> = credited.iter().map(|&(session, _)| session).collect();
         events.extend(self.dungeon_done((kit, class), &present, now));
