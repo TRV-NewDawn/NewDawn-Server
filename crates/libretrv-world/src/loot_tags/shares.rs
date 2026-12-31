@@ -189,6 +189,32 @@ fn uplands_chests_give_the_seen_shares() {
     );
 }
 
+/// The Uplands' key chest, the Unstable Sunder-Ark Cache, by its loot item's tags: 136 shares at level 13.
+#[test]
+fn sunder_ark_caches_give_the_seen_shares() {
+    let cache: Vec<&str> = (LARGE.into_iter())
+        .chain(["gl_5star_crystal", "gl_5star_crystal_small", "gl_5star_key"])
+        .collect();
+    let got = shares(&cache, (1.0, 13, None));
+    counts("cache", &got, VAULT, &[(2, 101), (3, 35)]);
+    counts("cache", &got, DELVE, &[(7, 36), (8, 35), (9, 29), (11, 36)]);
+    let generic = "item/lootbox/gems/tier10_generic";
+    counts("cache", &got, generic, &[(0, 117), (1, 18), (2, 1)]);
+    counts("cache", &got, CRYSTAL, &[(0, 111), (1, 25)]);
+    let (key, crystals) = (
+        "item/key/giantlands_01",
+        "item/crafting/gl_sundercharge_crystal",
+    );
+    counts("cache", &got, key, &[(0, 99), (1, 37)]);
+    counts("cache", &got, crystals, &[(0, 120), (1, 13), (2, 3)]);
+    holds(
+        "flux",
+        &got,
+        |share| count(share, "item/fluxrock_01") > 0,
+        [8, 92],
+    );
+}
+
 /// A small chest at Uber 12: in the Cursed Skylands, a world with a gem box of its own, and in Long Shade.
 #[test]
 fn uber_12_small_chests_give_the_seen_shares() {

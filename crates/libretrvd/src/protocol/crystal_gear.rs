@@ -1,6 +1,7 @@
 //! The `crystal_gear_generator` world service of the adventure worlds from loot.yaml's
 //! `gear.crystal.service_from` (`libretrv_world::drops`): a service entity whose 0x40A holds the
-//! Crystal chances trvd rolls and the pieces of each level.
+//! Crystal chances of its rows, the official ones, and the pieces of each level. trvd's own rolls are the chests'
+//! (data/loot_tags.yaml `crystal`).
 
 use libretrv_content::binfab::{Element, Field, Object, Value, encode_sections};
 use libretrv_content::tables::{ItemCatalog, item_type};

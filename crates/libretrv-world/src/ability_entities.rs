@@ -2247,11 +2247,11 @@ impl Sim {
         events
     }
 
-    /// The creature `prefab` a chest broken at `at` leaves at `now` over `blocks` for the player `looter`, nobody's own.
+    /// The creature of `row` a chest broken at `at` leaves at `now` over `blocks` for the player `looter`, nobody's own.
     pub(crate) fn brood_born(
         &mut self,
         blocks: &Blocks,
-        prefab: &str,
+        row: &crate::data::Brood,
         looter: EntityId,
         at: [f32; 3],
         now: Instant,
@@ -2260,8 +2260,12 @@ impl Sim {
             spawn_type: NPC_ZONE,
             ..SpawnPrefabs::default()
         };
-        let cast = (looter, looter);
-        self.zone_born(blocks, (&born, prefab), cast, (at, 0.0, [0.0; 3]), now)
+        let (cast, before) = ((looter, looter), self.zone_born.len());
+        let events = self.zone_born(blocks, (&born, &row.prefab), cast, (at, 0.0, [0.0; 3]), now);
+        let burst = row.bursts_ms.map(|ms| now + Duration::from_millis(ms));
+        let mob = self.zone_born.get(before).copied();
+        self.bursting.extend(burst.zip(mob));
+        events
     }
 
     /// The piñata creature `prefab` born for the player `player` at `at` facing `yaw` at `now`

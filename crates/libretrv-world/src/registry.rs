@@ -4590,7 +4590,7 @@ impl Registry {
                     continue;
                 };
                 let (sim, blocks) = instance.sim_and_blocks();
-                events.extend(sim.brood_born(&blocks, &row.prefab, entity, fell.at, now));
+                events.extend(sim.brood_born(&blocks, row, entity, fell.at, now));
             }
         }
         events

@@ -931,7 +931,7 @@ fn cleared_dungeon_leaves_a_tiny_quest() {
     assert!(gone(&t.registry.tick(now + Duration::from_secs(301))));
 
 /// A chest leaves a Kraken Egg for each of its looters whose chance hits, at Long Shade's level alone (data/loot.yaml
-/// `chest_brood`, here zone 1, where her blows fell a boss), and the egg gives its own loot when it breaks.
+/// `chest_brood`, here zone 1, where her blows fell a boss). The egg bursts by itself and gives its own loot.
 #[test]
 fn chest_leaves_kraken_egg() {
     const SHELL: &str = "item/crafting/kraken_shell_fragment";
@@ -955,20 +955,18 @@ fn chest_leaves_kraken_egg() {
             let struck = t.registry.strike(SessionId(1), swing, None, at, &everyone);
             told.extend(to(&struck.unwrap().events, 1));
         }
+        for ms in (1_520..=3_000).step_by(40) {
+            let events = t.registry.tick(now + Duration::from_millis(ms));
+            told.extend(to(&events, 1));
+        }
         let eggs = told.iter().filter(
             |event| matches!(event, WorldEvent::MobSpawned(view) if view.kind == "kraken_egg"),
         );
         let eggs = eggs.count();
-        let (later, blow) = (now + Duration::from_secs(3), flat_hit(1_000_000_000));
-        let struck =
-            t.registry
-                .strike(SessionId(1), Strike::Ability, Some(&blow), later, &everyone);
-        let got = to(&struck.unwrap().events, 1)
-            .into_iter()
-            .filter_map(|event| match event {
-                WorldEvent::LootCollected(cube) if cube.prefab == SHELL => Some(cube.count),
-                _ => None,
-            });
+        let got = told.iter().filter_map(|event| match event {
+            WorldEvent::LootCollected(cube) if cube.prefab == SHELL => Some(cube.count),
+            _ => None,
+        });
         (eggs, got.sum::<u32>())
     };
     let (eggs, got) = shells(1);

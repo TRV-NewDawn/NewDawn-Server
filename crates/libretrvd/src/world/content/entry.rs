@@ -3578,8 +3578,8 @@ mod tests {
             ..ItemDef::new(path)
         };
         let items = ItemCatalog::from_items(vec![
-            piece("equipment/geode/crystal_helm_drop_05", item_type::HAT),
-            piece("equipment/geode/crystal_face_drop_05", item_type::FACE),
+            piece("equipment/geode/crystal_helm_drop_04", item_type::HAT),
+            piece("equipment/geode/crystal_face_drop_04", item_type::FACE),
         ]);
         let hub = hub(&rich_lines(&[]));
         let adventure = hub.adventure(hub.descriptor().unwrap().clone(), &[]);
@@ -3612,11 +3612,11 @@ mod tests {
         let Some(Value::Map { entries, .. }) = root.get(1) else {
             panic!("no pieces map");
         };
-        let (_, Value::Object(level_5)) = entries.iter().find(|(key, _)| *key == 26).unwrap()
+        let (_, Value::Object(level_4)) = entries.iter().find(|(key, _)| *key == 25).unwrap()
         else {
-            panic!("no Crystal 5 pieces");
+            panic!("no Crystal 4 pieces");
         };
-        let Some(Value::StringMap { entries, .. }) = level_5.get(0) else {
+        let Some(Value::StringMap { entries, .. }) = level_4.get(0) else {
             panic!("no slots");
         };
         let slots: Vec<&[u8]> = entries.iter().map(|(name, _)| *name).collect();

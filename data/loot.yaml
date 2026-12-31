@@ -76,6 +76,7 @@ chest_brood:
              gameplay/chest_quest_geode_5star_small, gameplay/chest_quest_geode_5star_large]
     prefab: effects/depths/dungeon_egg
     chance: 66.7
+    bursts_ms: 400   # Its one ability kills it once a foe is within 12 blocks; seen: gone 0.2 to 0.8 s after its birth
     src: client
 # The gem box a gem_box roll gives, by zone level, under item/lootbox/gems/. the names ("Uber (4)" tier 2,
 # "Fallow (6)" tier 3 ... "Long Shade (15)" tier 12).

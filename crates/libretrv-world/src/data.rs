@@ -1871,6 +1871,9 @@ pub struct Brood {
     pub prefab: String,
     /// Its percent chance for each looter.
     pub chance: f32,
+    /// From when after its birth it bursts by itself, once it is after somebody; never when left out.
+    #[serde(default)]
+    pub bursts_ms: Option<u64>,
     /// Where it comes from.
     pub src: Marker,
 }

@@ -2314,6 +2314,7 @@ mod tests {
             ("hellbug_ashen", 2.5, MOB_GRAVITY),
             ("lobber_radiant_airmine", 2.0, -10.0),
             ("affix_chicken_shadow", 2.0, -10.0),
+            ("kraken_egg", 12.0, MOB_GRAVITY),
             ("fish_wanderer_air", 2.0, -10.0),
             ("fish_wanderer_fire", 2.0, -10.0),
             ("fish_wanderer_water", 2.0, -10.0),
