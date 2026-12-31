@@ -1047,7 +1047,6 @@ pub fn master_quest_spawn(
 /// - `f4` (`+0x4c8`): the master quest key in `0xC6` f5 (`0x1403e960e` stores it for map updates);
 /// - `f5` (`+0x4f8`): end world time in seconds, `f8` (`+0x5a0`): start world time in seconds
 ///   (`remaining = (f5 - f8) - (world_time - f8)`, clamped to `[0, f5 - f8]`);
-/// - `f6`: how long it lasts in seconds, in all 3,213 recorded;
 /// - `f9` (`+0x250`): all room quest ids (`active_ids`, iterated at `0x1403e8f04` for the 5 skull
 ///   slots);
 /// - `f11` (`+0x618`): wave number (`int`, pushed to `megaDungeonProgress.show` after remaining
@@ -1104,7 +1103,7 @@ pub fn world_master_quest(
             .with(3, Val::List(shapes))
             .with(4, Val::I64(master.cast_signed()))
             .with(5, Val::F64(end_s))
-            .with(6, Val::F64(end_s - start_s))
+            .with(6, Val::F64(end_s))
             .with(8, Val::F64(start_s))
             .with(9, Val::List(active_ids))
             .with(11, Val::Int(i64::from(wave)));
