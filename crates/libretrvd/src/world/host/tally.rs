@@ -909,7 +909,7 @@ impl WorldHost {
     }
 
     /// Counts `n` of `count` for `session`'s player in a PvP match of the kind `game`
-    /// (data/metrics.yaml's pvp rows).
+    /// (data/metrics.yaml's pvp rows). A kill there is one of `EnemyKills` too, as recorded.
     pub(super) fn count_pvp(
         &mut self,
         session: SessionId,
@@ -921,6 +921,9 @@ impl WorldHost {
             self.feed(session, count.feed(), n, |c| {
                 c.game.is_none_or(|kind| kind == game)
             });
+            if count == PvpCount::Kill {
+                self.feed(session, Feed::Kill, n, |_| true);
+            }
         }
     }
 
