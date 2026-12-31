@@ -1557,8 +1557,14 @@ mod tests {
         // Sheet cells (flowing, not falling) and those of level 2 or more beside dry cave air at
         // their height while on a floor. Such a pool isn't filled.
         let mut sheet = [0usize; 2];
-        for (biome, depth, vault, ores, showing, plants, k59, flowing) in tiers {
-            let ground = ground_on(Arc::clone(&rooms), biome, depth, vault, 0xF0 + depth as u64);
+        // Each tier grown from three seeds: one alone strays far.
+        let grown = tiers
+            .iter()
+            .flat_map(|tier| (0..3).map(move |salt| (tier, salt)));
+        let mut tier_showing = 0;
+        for (&(biome, depth, vault, ores, showing, plants, k59, flowing), salt) in grown {
+            let seed = 0xF0 + depth as u64 + (salt << 16);
+            let ground = ground_on(Arc::clone(&rooms), biome, depth, vault, seed);
             let liquid = &row_of(biome).liquid;
             let open = |c: Cell| {
                 (c.kind == 0 && c.data == 0)
@@ -1626,7 +1632,14 @@ mod tests {
             );
             let share = ours[4] as f64 / flowing as f64;
             assert!((0.7..=1.3).contains(&share), "{biome}{depth}: {ours:?}");
-            assert!(2 * ours[1] >= showing, "{biome}{depth}: {ours:?}");
+            tier_showing += ours[1];
+            if salt == 2 {
+                assert!(
+                    2 * tier_showing >= 3 * showing,
+                    "{biome}{depth}: {tier_showing}"
+                );
+                tier_showing = 0;
+            }
             for (k, n) in capture.into_iter().enumerate() {
                 sums[0][k] += ours[k];
                 sums[1][k] += n;

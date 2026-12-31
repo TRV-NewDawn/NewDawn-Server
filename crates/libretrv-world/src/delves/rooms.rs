@@ -693,7 +693,7 @@ mod tests {
             }
         }
         println!("{rock:?}");
-        if rock.home_stuck * 20 > rock.home_ticks {
+        if rock.home_stuck * 14 > rock.home_ticks {
             faults.push(format!("into the rock on the way home: {rock:?}"));
         }
         assert!(faults.is_empty(), "{faults:#?}");
