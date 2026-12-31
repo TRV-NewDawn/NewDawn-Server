@@ -262,7 +262,6 @@ const RING: [StatKind; 6] = [
     JUMP,
     MAGIC_FIND,
 ];
-const RING_CRYSTAL: [StatKind; 4] = [ENERGY_REGEN, CRITICAL_HIT, JUMP, MAGIC_FIND];
 
 /// The two groups the secondary stats of a piece of `kind` and `rarity` alternate between, the
 /// first and third secondary from the first group, the second from the other; a ring's two are
@@ -276,8 +275,7 @@ pub fn secondary_groups(kind: GearKind, rarity: i64) -> [&'static [StatKind]; 2]
         (GearKind::Face, true) => [&HAT_FIRST, &FACE_SECOND_CRYSTAL],
         (GearKind::Weapon, false) => [&WEAPON_FIRST, &WEAPON_SECOND],
         (GearKind::Weapon, true) => [&WEAPON_FIRST, &WEAPON_SECOND_CRYSTAL],
-        (GearKind::Ring, false) => [&RING, &RING],
-        (GearKind::Ring, true) => [&RING_CRYSTAL, &RING_CRYSTAL],
+        (GearKind::Ring, _) => [&RING, &RING],
     }
 }
 
