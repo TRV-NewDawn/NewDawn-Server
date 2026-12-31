@@ -217,8 +217,7 @@ impl DungeonPlan {
             .filter(|(_, kits)| !kits.is_empty())
             .collect();
         let depths = kits.list().iter();
-        let depths =
-            depths.filter(|kit| crate::depths_run::site(kit).is_some_and(|site| !site.topside));
+        let depths = depths.filter(|kit| crate::depths_run::is_kit(kit));
         Self {
             depths: depths.cloned().collect(),
             kits,
@@ -912,18 +911,6 @@ impl AdventureGround {
         if self.world.tier == crate::worlds::ZoneLevel::MAX && unit(draw(0x5_57A2)) < row.five_star
         {
             let five_star = self.at_site(hex, &plan.depths, draw);
-            if five_star.is_some() {
-                return five_star;
-            }
-        }
-        let own = row.own_five_star[usize::from(self.world.tier == crate::worlds::ZoneLevel::MAX)];
-        if own > 0.0 && unit(draw(0x5_57A3)) < own {
-            let topside = plan.kits.draws().filter(|(kit, drawn)| {
-                let site = crate::depths_run::site(kit);
-                site.is_some_and(|site| site.topside) && drawn.biomes.contains(&biome)
-            });
-            let topside: Vec<Arc<Kit>> = topside.map(|(kit, _)| Arc::clone(kit)).collect();
-            let five_star = self.at_site(hex, &topside, draw);
             if five_star.is_some() {
                 return five_star;
             }

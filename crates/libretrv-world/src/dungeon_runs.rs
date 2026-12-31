@@ -54,10 +54,6 @@ pub enum Prop {
     DepthsConsole,
     /// The chest of one of its rooms (`gameplay/chest_quest_geode_5star_small`).
     DepthsSubChest,
-    /// The console of the Topside's own five-star (`quest_spawn_trigger_fivestar`).
-    TopsideConsole,
-    /// The chest of one of its two bosses (`gameplay/chest_quest_geode_5star_large`).
-    TopsideBossChest,
     /// The Rune Vault its end leaves (`gameplay/chest_quest_rune_vault_01`).
     RuneVault,
     /// A Sky Realm lair's Dark Heart, its prism quest's trigger ([`crate::dark_hearts`]).
@@ -87,7 +83,6 @@ impl Prop {
                 | Self::QuestChest
                 | Self::FiveStarSubChest
                 | Self::DepthsSubChest
-                | Self::TopsideBossChest
         )
     }
 
@@ -134,10 +129,7 @@ impl Prop {
             || self.is_reward()
             || matches!(
                 self,
-                Self::GiantlandsSkulls
-                    | Self::MasterConsole
-                    | Self::DepthsConsole
-                    | Self::TopsideConsole
+                Self::GiantlandsSkulls | Self::MasterConsole | Self::DepthsConsole
             )
     }
 
@@ -150,7 +142,6 @@ impl Prop {
                 | Self::GiantlandsSkulls
                 | Self::MasterConsole
                 | Self::DepthsConsole
-                | Self::TopsideConsole
                 | Self::DarkHeart
                 | Self::Delve(DeviceKind::Trigger2)
         )
@@ -174,10 +165,9 @@ impl Prop {
             Self::Chest(..) => Some(ChestRole::Lair),
             Self::OwnChest(biome, class, _) => Self::Chest(biome, class).chest_role(),
             Self::ShadowChest => Some(ChestRole::ShadowChest),
-            Self::QuestChest
-            | Self::FiveStarSubChest
-            | Self::DepthsSubChest
-            | Self::TopsideBossChest => Some(ChestRole::QuestChest),
+            Self::QuestChest | Self::FiveStarSubChest | Self::DepthsSubChest => {
+                Some(ChestRole::QuestChest)
+            }
             Self::Vault | Self::InvasionVault | Self::FiveStarVault | Self::RuneVault => {
                 Some(ChestRole::Vault)
             }
@@ -189,7 +179,6 @@ impl Prop {
             | Self::GiantlandsSkulls
             | Self::MasterConsole
             | Self::DepthsConsole
-            | Self::TopsideConsole
             | Self::DarkHeart
             | Self::Prism
             | Self::Delve(_) => None,

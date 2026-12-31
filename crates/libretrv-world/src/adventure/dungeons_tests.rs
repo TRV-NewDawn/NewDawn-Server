@@ -24,7 +24,6 @@ fn row(lairs: Vec<f64>, large: f64, density: f64) -> DungeonRow {
         large,
         large_anywhere: true,
         five_star: 0.0,
-        own_five_star: [0.0; 2],
         from_tier: ZoneLevel::new(0).unwrap(),
         air: None,
         mobs: true,

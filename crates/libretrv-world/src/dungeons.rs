@@ -1394,10 +1394,10 @@ impl PlacedDungeon {
         tags.any(|tag| tag.number == MASTER_QUEST)
     }
 
-    /// The depths' or the Topside's five-star it is, if one ([`crate::depths_run`]).
+    /// Whether it is one of the depths' five-stars, whose run is [`crate::depths_run`]'s.
     #[must_use]
-    pub(crate) fn site(&self) -> Option<&'static crate::depths_run::Site> {
-        crate::depths_run::site(&self.kit)
+    pub fn depths(&self) -> bool {
+        crate::depths_run::is_kit(&self.kit)
     }
 
     /// Whether its floor lies on its ground's upper level, a slab over the ground's lower one (the
