@@ -73,6 +73,8 @@ pub(crate) mod press;
 mod sight;
 pub use sight::ViewData;
 pub(crate) use sight::about;
+mod damage;
+pub use damage::{DamageBoard, DamageKind, DamageRow};
 mod sim;
 pub(crate) use sim::Sim;
 mod rest;
@@ -719,6 +721,8 @@ pub struct Instance {
     in_range: BTreeSet<(SessionId, SessionId)>,
     /// What the hit and effects cascade reads and writes, its players and mobs among it ([`Sim`]).
     pub(crate) sim: Sim,
+    /// The fights its players are in ([`Instance::damage_board`]).
+    damage: damage::Meter,
     /// Which map columns each player holds, and the entries sent before a join
     /// ([`crate::stream`]).
     pub(crate) views: ColumnViews,
@@ -1017,6 +1021,7 @@ impl Instance {
             anchors,
             in_range: BTreeSet::new(),
             sim,
+            damage: damage::Meter::default(),
             views,
             loot: LootClock::default(),
             runs: crate::dungeon_runs::Runs::default(),
@@ -6005,6 +6010,7 @@ impl Instance {
     pub(crate) fn tick(&mut self, now: Instant) -> Vec<Outgoing> {
         let began = Instant::now();
         let events = self.tick_at(now);
+        self.collect_damage(now);
         self.ticks = (self.ticks.0 + 1, self.ticks.1 + began.elapsed());
         events
     }

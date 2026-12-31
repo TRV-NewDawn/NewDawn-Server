@@ -27,6 +27,8 @@ use crate::worlds::ZoneRecipe;
 
 /// What the hit and effects cascade reads and writes.
 pub(crate) struct Sim {
+    /// What players took from creatures this tick, by the creature and the player.
+    pub(super) damage: BTreeMap<(EntityId, SessionId), super::damage::Loss>,
     /// The registry's entity ids.
     pub(crate) ids: EntityIds,
     /// The dice of the engine's hits, an effect's, a bullet's and an explosion's, and of the
@@ -171,6 +173,7 @@ impl Sim {
         let sights = super::sight::Sights::new(&content.data.tuning().world);
         Self {
             ids,
+            damage: BTreeMap::new(),
             dice: Dice::default(),
             jackpots: Dice::default(),
             content,

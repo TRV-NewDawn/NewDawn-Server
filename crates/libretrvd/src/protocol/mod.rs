@@ -16,6 +16,7 @@ mod crafting;
 mod crystal_gear;
 mod custom_emotes;
 mod daily_bonus;
+mod damage;
 pub mod delves;
 mod entities;
 mod events;
@@ -114,6 +115,7 @@ pub use custom_emotes::{
     custom_emotes_request, custom_emotes_told,
 };
 pub(crate) use daily_bonus::{DAILY_BONUS_SERVICE, daily_bonus_body, login_bonus};
+pub use damage::{DAMAGE_REQUEST, damage_report, damage_request};
 pub(crate) use entities::BOAT_KIND;
 pub(crate) use entities::bullet_turned;
 pub(crate) use entities::fishing_state_update;

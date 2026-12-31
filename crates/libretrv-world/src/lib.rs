@@ -224,7 +224,8 @@ pub use geom::{
 pub use grants::{GrantError, HeldChange};
 pub use guard::{EditCause, EditTarget, PLACE_DAMAGE_TYPE, Protection};
 pub use instance::{
-    EditApplied, Health, InitialArea, Instance, InstanceConfig, InstanceSetup, Rest, StampedCell,
+    DamageBoard, DamageKind, DamageRow, EditApplied, Health, InitialArea, Instance, InstanceConfig,
+    InstanceSetup, Rest, StampedCell,
 };
 pub use inventory::{
     ContainerKind, FishData, Inventory, InventoryChange, InventoryRefusal, InventoryUpdate, Item,

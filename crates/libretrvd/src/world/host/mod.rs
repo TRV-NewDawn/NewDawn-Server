@@ -5410,6 +5410,27 @@ impl WorldHost {
         }
     }
 
+    /// Tells `session` of its player's fight, and of its boss's.
+    pub(crate) fn damage_report(&mut self, session: SessionId) {
+        let world = self.registry.world_of(session);
+        let Some(instance) = world.and_then(|world| self.registry.instance(world)) else {
+            return;
+        };
+        let none = libretrv_world::DamageBoard {
+            kind: libretrv_world::DamageKind::Target,
+            elapsed_ms: 0,
+            peak: 0,
+            target: 0,
+            rows: Vec::new(),
+        };
+        let area = instance.damage_board(session, false).unwrap_or(none);
+        let told = std::iter::once(area)
+            .chain(instance.damage_board(session, true))
+            .map(|board| protocol::damage_report(&board, |class| self.classes.wire(class)))
+            .collect();
+        self.send_own(session, vec![told]);
+    }
+
     /// A class given free, as a puppet's switch to a class it lacks gives it (the store's purchase
     /// takes its price, [`WorldHost::buy_class`]). The class of file stem `key` is granted to the
     /// player of `session` with its starter weapon in its empty weapon slot

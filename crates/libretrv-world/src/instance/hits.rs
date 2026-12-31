@@ -1072,6 +1072,8 @@ impl Sim {
         let Some(mind) = self.ents.brain.get_mut(&target) else {
             return true;
         };
+        let home = mind.view.home;
+        let boss = mind.boss_of.is_some();
         let was_moving = mind.ai.moving();
         let Some(vitals) = self.ents.vitals.get_mut(&target) else {
             return true;
@@ -1097,6 +1099,18 @@ impl Sim {
                 (0.0, true, false)
             }
         };
+        // For the damage meter: the health it really lost, a summon's hit its owner's.
+        let loss = before - health_after;
+        if loss.is_finite()
+            && loss > 0.0
+            && let Some((session, _)) = self.player_of(dealer.root)
+        {
+            let lost = self.damage.entry((target, session)).or_default();
+            lost.amount += loss;
+            lost.home = home;
+            lost.boss = boss;
+            lost.died |= died;
+        }
         // The mind again: `mob_dies` took the whole sim.
         let Some(mind) = self.ents.brain.get_mut(&target) else {
             return true;
