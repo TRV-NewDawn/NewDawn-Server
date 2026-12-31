@@ -4215,7 +4215,7 @@ impl Instance {
         let mut heart = None;
         // A five-star dungeon's run brings its bosses, and its stations stand by its console
         // (crate::five_star).
-        let five_star = Self::five_star_row(&dungeon);
+        let five_star = crate::five_star::FiveStarRow::of(&dungeon);
         if let Some((_, row)) = five_star {
             (roster.boss, roster.elites) = (None, Vec::new());
             let unit = |at| spot_draw(at, ENEMY_DRAW ^ 0x5F05);

@@ -16,7 +16,7 @@ use crate::columns::{AIR_CELL, COLUMN_EDGE, FNV_START, column_origin, fnv};
 use crate::data::{self, Data, DungeonRow};
 use crate::dungeon_runs::PortalPlan;
 use crate::dungeons::{DungeonCells, KitClass, Kits, Layout, PlacedDungeon, assemble};
-use crate::five_star::FiveStarData;
+use crate::five_star::{FiveStarData, FiveStarRow};
 use crate::ground_pool::share_out;
 use crate::worldgen::{mix, smoothstep};
 use crate::worlds::{Biome, Realm, ZoneRole};
@@ -864,9 +864,9 @@ impl AdventureGround {
     }
 
     /// Returns the large dungeon that `hex`'s own draw sites in its square, before its ground is
-    /// read, worked out once per ground. That is an admin's kit placed in it. Otherwise it is its
-    /// biome's draw at its row's chance, in a hex that may hold one ([`odd`]), from the row's first
-    /// tier on.
+    /// read but for a five-star one's, worked out once per ground. That is an admin's kit placed in
+    /// it. Otherwise it is its biome's draw at its row's chance, in a hex that may hold one
+    /// ([`odd`]), from the row's first tier on.
     fn large_sited(&self, hex: Hex) -> Option<Arc<PlacedDungeon>> {
         let memo = || (self.dungeons.larges.lock()).unwrap_or_else(PoisonError::into_inner);
         if let Some(found) = memo().get(&hex) {
@@ -914,14 +914,19 @@ impl AdventureGround {
         if let Some((five_star, share)) = FiveStarData::builtin().at(biome, self.world.tier)
             && unit(draw(0x5F00)) < share
         {
-            let kits = plan.drawn(biome, KitClass::FiveStar);
-            let weight =
-                |kit: &Arc<Kit>| five_star.kits.get(&kit.name).map_or(0.0, |row| row.weight);
-            let weights: Vec<f64> = kits.iter().map(weight).collect();
-            let kit = kits.get(weighted(&weights, unit(draw(2))));
-            let sited = kit.and_then(|kit| self.at_site(hex, std::slice::from_ref(kit), draw));
-            if sited.is_some() {
-                return sited;
+            let kits = plan.drawn(biome, KitClass::FiveStar).iter();
+            let (weights, mut kits): (Vec<f64>, Vec<&Arc<Kit>>) = kits
+                .filter_map(|kit| Some((five_star.kits.get(&kit.name)?.weight, kit)))
+                .unzip();
+            // The drawn one, else another that stands on the site's ground, else a large dungeon.
+            let first = weighted(&weights, unit(draw(2)));
+            if let Some(head) = kits.get_mut(..=first) {
+                head.rotate_right(1);
+            }
+            let kits = kits.into_iter().map(std::slice::from_ref);
+            let mut sited = kits.filter_map(|kit| self.at_site(hex, kit, draw));
+            if let Some(stands) = sited.find(|sited| self.grounded(sited.clone()).is_some()) {
+                return Some(stands);
             }
         }
         // One an `outposts` row names stands at the row's levels alone (the leviathans' arenas).
@@ -1011,8 +1016,7 @@ impl AdventureGround {
     /// Every five-star dungeon's map record is in the middle of its box. It stays in the square's bounds ([`AdventureGround::in_square`]).
     fn grounded(&self, placed: PlacedDungeon) -> Option<PlacedDungeon> {
         let five_star = placed.class == KitClass::FiveStar;
-        let row = five_star.then(|| FiveStarData::builtin().of_kit(&placed.kit.name));
-        let hangs = row.flatten().and_then(|(_, row)| row.plug_y);
+        let hangs = FiveStarRow::of(&placed).and_then(|(_, row)| row.plug_y);
         let placed = if let Some(plug_y) = hangs {
             placed.at_height(plug_y)
         } else if self.on_the_sea(&placed) {
@@ -1135,7 +1139,8 @@ impl AdventureGround {
     /// Whether `placed` stays within the world's height.
     fn in_height(&self, placed: &PlacedDungeon) -> Result<(), Refusal> {
         let (low, high) = placed.layout.bounds(&placed.kit);
-        if placed.origin[1] + low[1] < 4 || placed.origin[1] + high[1] > 255 {
+        let lowest = FiveStarRow::of(placed).and_then(|(_, row)| row.lowest_y);
+        if placed.origin[1] + low[1] < lowest.unwrap_or(4) || placed.origin[1] + high[1] > 255 {
             return Err(Refusal::Sea);
         }
         Ok(())

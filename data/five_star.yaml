@@ -69,6 +69,7 @@ kinds:
       pirate: *others
       spires: *others
       neoncity: *others
+    lowest_y: 0                   # Seen: 4 of 42 colosseums with their lowest cell at 0, 2, 2 and 3. Without it, 4
     # `residents`: how many of the kit's mob spots hold a creature, seen in 24 of 30, the others left early.
     kits:
       kraken_zephyr: {weight: 115, quest: quest_maxuber_fivestar_kraken, residents: 30}

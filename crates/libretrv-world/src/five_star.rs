@@ -67,6 +67,8 @@ pub struct FiveStarRow {
     pub residents: BTreeMap<String, f64>,
     #[serde(default)]
     pub plug_y: Option<i32>,
+    #[serde(default)]
+    pub lowest_y: Option<i32>,
     pub reward: String,
     /// The master quest's lines: while a wave runs, before the first, and between two.
     pub texts: [String; 3],
@@ -317,13 +319,26 @@ impl FiveStarData {
         let rows = self.kinds.iter();
         let rows = rows.map(|(kind, row)| {
             let kits = row.kits.iter().map(|(kit, row)| (kit, row.weight));
-            (kind, &row.shares, kits.collect::<Vec<_>>(), row.plug_y)
+            let (plug_y, lowest_y) = (row.plug_y, row.lowest_y);
+            (
+                kind,
+                &row.shares,
+                kits.collect::<Vec<_>>(),
+                plug_y,
+                lowest_y,
+            )
         });
         format!("{:?}", rows.collect::<Vec<_>>())
     }
 }
 
 impl FiveStarRow {
+    /// The kind and row of the five-star dungeon `dungeon`; `None` for any other.
+    pub(crate) fn of(dungeon: &PlacedDungeon) -> Option<(Kind, &'static Self)> {
+        let five_star = dungeon.class == KitClass::FiveStar;
+        five_star.then(|| FiveStarData::builtin().of_kit(&dungeon.kit.name))?
+    }
+
     /// The share of `biome`'s large sites that hold one at zone level `level`.
     #[must_use]
     pub fn share(&self, biome: Biome, level: ZoneLevel) -> f64 {
@@ -576,12 +591,6 @@ fn drawn(quests: &'static [QuestRow], unit: f64) -> Option<&'static QuestRow> {
 }
 
 impl Instance {
-    /// The kind and row of the five-star dungeon `dungeon`; `None` for any other.
-    pub(crate) fn five_star_row(dungeon: &PlacedDungeon) -> Option<(Kind, &'static FiveStarRow)> {
-        let five_star = dungeon.class == KitClass::FiveStar;
-        five_star.then(|| FiveStarData::builtin().of_kit(&dungeon.kit.name))?
-    }
-
     /// The run of the five-star dungeon woken at `origin`, of zone level `level`: told of where it
     /// is new, its console up while it may be used. One whose run was over before its world stopped
     /// has none any more.

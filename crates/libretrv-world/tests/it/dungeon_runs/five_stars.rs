@@ -10,6 +10,7 @@ use libretrv_store::AccountId;
 use libretrv_world::dungeon_runs::ChestRole;
 use libretrv_world::five_star::{MasterChange, Part, Phase};
 use libretrv_world::kill_quests::{KillQuest, Objective, QuestRole};
+use libretrv_world::zones::Hex;
 use libretrv_world::{Act, ItemStack, WorldContent};
 
 use super::drowned_world::archive_kits;
@@ -27,6 +28,8 @@ fn ship() -> Kits {
     five_star_kit("fivestar_spacecraft", &tags)
 }
 
+const COLOSSEUM: &str = "colosseum_of_despair";
+
 /// Its mob spots, three more than hold a creature.
 const SPOTS: i32 = 43;
 
@@ -34,17 +37,18 @@ fn colosseum() -> Kits {
     let spots = (0..SPOTS).map(|n| (1, [-21 + n, 1, 10]));
     let tags = [(8, [2, 1, 3]), (11, [-23, 1, 0])];
     let tags: Vec<_> = spots.chain(tags).collect();
-    five_star_kit("colosseum_of_despair", &tags)
+    five_star_kit(COLOSSEUM, &tags)
 }
 
 fn five_star_kit(name: &str, tags: &[(u8, [i32; 3])]) -> Kits {
     let console = [(77, [0, 1, 0])];
     let tags: Vec<_> = console.iter().chain(tags).copied().collect();
-    made(&[(name.into(), "made".into(), tags)])
+    made(&[(name.into(), "made".into(), 0, tags)])
 }
 
-/// The colosseum and a large dungeon for each ordinary land, which no console makes a five-star's.
-fn colosseum_and_larges() -> Kits {
+/// The five-star kits `fives`, each with how far it reaches below its plug, and a large dungeon for
+/// each ordinary land, which no console makes a five-star's.
+fn with_larges(fives: &[(&str, i32)]) -> Kits {
     let lands = [
         "highlands",
         "undead",
@@ -59,18 +63,20 @@ fn colosseum_and_larges() -> Kits {
         "neoncity",
         "spires",
     ];
-    let larges = lands.map(|land| (format!("large_{land}"), land.into(), vec![(4, [0, 1, 0])]));
-    let colosseum = (
-        "colosseum_of_despair".into(),
-        "made".into(),
-        vec![(77, [0, 1, 0])],
-    );
-    let all: Vec<_> = larges.into_iter().chain([colosseum]).collect();
+    let larges = lands.map(|land| {
+        let name = format!("large_{land}");
+        (name, land.into(), 0, vec![(4, [0, 1, 0])])
+    });
+    let fives = fives.iter().map(|&(name, deep)| {
+        let console = vec![(77, [0, 1, 0])];
+        (name.into(), "made".into(), deep, console)
+    });
+    let all: Vec<_> = larges.into_iter().chain(fives).collect();
     made(&all)
 }
 
-/// A kit, its folder and its tags beside its six rooms'.
-type Made = (String, String, Vec<(u8, [i32; 3])>);
+/// A kit, its folder, how far its box reaches below its plug, and its tags beside its six rooms'.
+type Made = (String, String, i32, Vec<(u8, [i32; 3])>);
 
 /// `kits`, each one floor with six rooms' places.
 fn made(kits: &[Made]) -> Kits {
@@ -102,7 +108,7 @@ fn made(kits: &[Made]) -> Kits {
         [0, 1, 20],
         [20, 1, 20],
     ];
-    let kits = kits.iter().map(|(name, folder, tags)| {
+    let kits = kits.iter().map(|(name, folder, deep, tags)| {
         let shape = PieceShape {
             name: "floor".into(),
             path: path.clone(),
@@ -112,7 +118,7 @@ fn made(kits: &[Made]) -> Kits {
                 .chain(rooms.map(|at| tag(3, at)))
                 .collect(),
             bounds: BoundingBox {
-                min: [-24, 0, -24],
+                min: [-24, -deep, -24],
                 max: [24, 8, 24],
             },
             collisions: Vec::new(),
@@ -846,7 +852,7 @@ fn lure_stands_by_its_share() {
                 turn: seed,
                 ..TierWorld::new(ZoneLevel::new(level).unwrap(), 7_919 * (seed + 1))
             };
-            let ground = ground_of(world, colosseum_and_larges());
+            let ground = ground_of(world, with_larges(&[(COLOSSEUM, 0)]));
             for (_, dungeon) in ground.mapped_dungeons() {
                 let zone = ground
                     .zone_at(dungeon.origin[0], dungeon.origin[2])
@@ -874,6 +880,45 @@ fn lure_stands_by_its_share() {
     assert!(count(12).values().all(|&[five_star, _]| five_star == 0.0));
 }
 
+/// No site stays empty for a lure that can't stand in it. The colosseum, 61 cells deep, stands with
+/// its lowest cell at 0 on the sea. One too deep for a site gives way to the other kit there, and
+/// where that is none to a large dungeon.
+#[test]
+fn lure_leaves_no_site_empty() {
+    // Each site: whether a five-star dungeon is in it, and its lowest cell.
+    let sites = |fives: &[(&str, i32)]| {
+        let mut sites: BTreeMap<(u32, Hex), (bool, i32)> = BTreeMap::new();
+        for seed in 0..12 {
+            let world = TierWorld {
+                turn: seed,
+                ..TierWorld::new(ZoneLevel::new(15).unwrap(), 7_919 * (seed + 1))
+            };
+            for (hex, dungeon) in ground_of(world, with_larges(fives)).mapped_dungeons() {
+                let five_star = dungeon.class == KitClass::FiveStar;
+                if five_star || dungeon.class == KitClass::Large {
+                    let (low, _) = dungeon.union_box();
+                    sites.insert((seed, hex), (five_star, low[1]));
+                }
+            }
+        }
+        sites
+    };
+    let fives = |sites: &BTreeMap<(u32, Hex), (bool, i32)>| -> Vec<(u32, Hex)> {
+        let fives = sites.iter().filter(|(_, (five_star, _))| *five_star);
+        fives.map(|(&site, _)| site).collect()
+    };
+    let larges = sites(&[]);
+    let recorded = sites(&[(COLOSSEUM, 61)]);
+    let deeper = sites(&[(COLOSSEUM, 66)]);
+    let beside = sites(&[(COLOSSEUM, 66), ("kraken_zephyr", 0)]);
+    for with in [&recorded, &deeper, &beside] {
+        assert!(with.keys().eq(larges.keys()));
+    }
+    assert_eq!(recorded.values().map(|&(_, low)| low).min(), Some(0));
+    assert!(fives(&deeper).len() < fives(&recorded).len());
+    assert_eq!(fives(&beside), fives(&sites(&[(COLOSSEUM, 0)])));
+}
+
 /// With the archive: its kraken and its colosseum stand in boxes of their recorded sizes, the lure at
 /// its recorded height there, as deep in the ground as recorded and the kraken on the sea, too. They
 /// hold more than half of Uber 12's large sites (399 of 712 recorded).
@@ -882,7 +927,7 @@ fn archive_lures_as_recorded() {
     let Some(kits) = archive_kits() else {
         return;
     };
-    let (mut lures, mut larges, mut at_sea) = (0.0_f64, 0.0, 0);
+    let (mut lures, mut larges, mut at_sea, mut low_down) = (0.0_f64, 0.0, 0, 0);
     for seed in 0..14 {
         let world = TierWorld {
             turn: seed,
@@ -891,7 +936,7 @@ fn archive_lures_as_recorded() {
         for (_, dungeon) in ground_of(world, kits.clone()).mapped_dungeons() {
             let (size, up, plug) = match dungeon.kit.name.as_str() {
                 "kraken_zephyr" => ([110, 109, 110], 44, 56),
-                "colosseum_of_despair" => ([125, 100, 125], 10, 61),
+                COLOSSEUM => ([125, 100, 125], 10, 61),
                 _ if dungeon.class == KitClass::Large => {
                     larges += 1.0;
                     continue;
@@ -908,10 +953,13 @@ fn archive_lures_as_recorded() {
             let rooms = rooms.filter(|(spot, _)| *spot == Spot::Quest).count();
             assert!(rooms >= 5, "{rooms} rooms");
             at_sea += u32::from(size[0] == 110 && low[1] == 5);
+            low_down += u32::from(size[0] == 125 && low[1] < 4);
         }
     }
     let share = lures / (lures + larges);
     assert!((share - 399.0 / 712.0).abs() < 0.08, "{lures} {larges}");
     // Seen: 15 of 70 krakens with their lowest cell at 5, none lower.
     assert!(at_sea > 10, "{at_sea} at sea");
+    // Seen: 4 of 42 colosseums with their lowest cell at 0, 2, 2 and 3.
+    assert!(low_down > 0);
 }
