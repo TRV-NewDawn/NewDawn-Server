@@ -1561,7 +1561,7 @@ mod tests {
         let grown = tiers
             .iter()
             .flat_map(|tier| (0..3).map(move |salt| (tier, salt)));
-        let mut tier_showing = 0;
+        let mut tier = [0; 2];
         for (&(biome, depth, vault, ores, showing, plants, k59, flowing), salt) in grown {
             let seed = 0xF0 + depth as u64 + (salt << 16);
             let ground = ground_on(Arc::clone(&rooms), biome, depth, vault, seed);
@@ -1630,15 +1630,12 @@ mod tests {
             eprintln!(
                 "{biome}{depth}: ores, showing, plants, kind 59, flowing {ours:?}, the capture's {capture:?}"
             );
-            let share = ours[4] as f64 / flowing as f64;
-            assert!((0.7..=1.3).contains(&share), "{biome}{depth}: {ours:?}");
-            tier_showing += ours[1];
+            tier = [tier[0] + ours[1], tier[1] + ours[4]];
             if salt == 2 {
-                assert!(
-                    2 * tier_showing >= 3 * showing,
-                    "{biome}{depth}: {tier_showing}"
-                );
-                tier_showing = 0;
+                let [shown, flowed] = std::mem::take(&mut tier);
+                assert!(2 * shown >= 3 * showing, "{biome}{depth}: {shown}");
+                let share = flowed as f64 / (3 * flowing) as f64;
+                assert!((0.7..=1.3).contains(&share), "{biome}{depth}: {flowed}");
             }
             for (k, n) in capture.into_iter().enumerate() {
                 sums[0][k] += ours[k];

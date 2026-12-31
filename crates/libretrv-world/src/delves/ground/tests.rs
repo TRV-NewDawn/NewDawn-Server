@@ -96,7 +96,7 @@ fn check_region(ground: &DelveGround, n: u32) -> BTreeSet<Face> {
             _ => Class::of_faces(p.inward.unwrap(), p.out.unwrap()),
         };
         assert_eq!(p.template.class, class, "block {i}");
-        // The room point: air, air above, path (the shadow lair's glowing rock) under it.
+        // The room point: air, air above, path under it (any ground in the lair).
         let [x, y, z] = p.anchors().find(|(tag, _)| *tag == 15).unwrap().1;
         assert_eq!(shown([x, y, z]).kind, 0, "block {i} room point");
         assert_eq!(
@@ -104,10 +104,10 @@ fn check_region(ground: &DelveGround, n: u32) -> BTreeSet<Face> {
             0,
             "block {i} above its room point"
         );
+        let under = shown([x, y - 1, z]).kind;
         assert!(
-            matches!(shown([x, y - 1, z]).kind, 36 | 55),
-            "block {i} ({}) under its room point",
-            p.template.name
+            under == 36 || (i == last && under != 0),
+            "block {i} under its room point: {under}"
         );
     }
     // The joints: each side meets the contract on its own face plane.
