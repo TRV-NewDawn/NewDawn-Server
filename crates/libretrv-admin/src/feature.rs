@@ -248,9 +248,6 @@ features! {
     /// Capture the Flag among the queue's matches.
     CaptureFlag, "capture_flag", "Capture the Flag",
         "Four or more queued players may get a match of Capture the Flag: two teams score by bringing home the middle flag and each other's. Off, only an admin opens one.", [];
-    /// The powerups of player matches.
-    PvpPowerups, "pvp_powerups", "Powerups in player matches",
-        "Maps of player matches have boxes with an item that heals, speeds up or protects its taker. A match that already runs stays as it is.", [];
     /// Emotes past the original's.
     CustomEmotes, "custom_emotes", "Custom emotes",
         "Players whose game has them can play the server's own dances, each with the name of who made it. Others see the plain dance.", [];
@@ -351,7 +348,6 @@ impl Feature {
             | Self::OpenMany
             | Self::PvpQueue
             | Self::CaptureFlag
-            | Self::PvpPowerups
             | Self::CustomEmotes
             | Self::FullBags
             | Self::LongDays

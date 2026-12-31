@@ -36,7 +36,6 @@ mod name_style;
 mod new_player;
 pub mod objectives;
 mod open_many;
-pub(crate) mod powerups;
 mod progression;
 pub(crate) mod pvp_queue;
 mod quests;
