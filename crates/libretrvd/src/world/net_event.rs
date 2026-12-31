@@ -1818,10 +1818,6 @@ pub const FLAG_DROPPED: &str = "FlagDropped";
 pub const FLAG_RETURNED: &str = "FlagReturned";
 /// See [`FLAG_SPAWNED`], with the item id the flag had.
 pub const FLAG_CAPTURED: &str = "FlagCaptured";
-/// `UpdateRigidBody (vec3f position, matrix turn, vec3f velocity, vec3f spin)` on an entity.
-pub const UPDATE_RIGID_BODY: &str = "UpdateRigidBody";
-/// Field 4 of [`UPDATE_RIGID_BODY`], as recorded.
-pub const RIGID_BODY_COMPONENT_ID: u32 = 5;
 /// `NotifyPowerupChange (string)` on the player who took a PvP powerup, always seen with an empty text.
 pub const NOTIFY_POWERUP_CHANGE: &str = "NotifyPowerupChange";
 /// Field 4 of [`NOTIFY_POWERUP_CHANGE`].
