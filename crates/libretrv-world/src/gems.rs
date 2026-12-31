@@ -5,7 +5,7 @@ use libretrv_content::tables::{
 };
 
 use crate::WorldContent;
-use crate::gear::stat_kind::{MAGIC_DAMAGE, PHYSICAL_DAMAGE};
+use crate::gear::stat_kind::{LIGHT, MAGIC_DAMAGE, PHYSICAL_DAMAGE};
 use crate::gear::{Dice, GivenStat, StatKind};
 use crate::inventory::{GemData, GemRoll, ItemData};
 
@@ -335,7 +335,8 @@ pub(crate) fn given(content: &WorldContent, prefab: &str, seed: u64) -> Option<I
 }
 
 /// A gem of `def` at `tier`, its level and stats made by `spec`, what it leaves out rolled from
-/// `seed`. `tier` is the prefab's own unless the admin gave another.
+/// `seed`. `tier` is the prefab's own unless the admin gave another. A cosmic gem always holds
+/// light, unless the admin gave all its stats.
 pub fn make(
     def: &ItemDef,
     tier: i64,
@@ -388,7 +389,12 @@ pub fn make(
     {
         return Err(GemRefusal::BothDamages);
     }
-    let given: Vec<StatKind> = spec.stats.iter().map(|given| given.kind).collect();
+    let mut given: Vec<StatKind> = spec.stats.iter().map(|given| given.kind).collect();
+    let cosmic = def.path.contains(&format!("/{}_", GemElement::Cosmic.colour()));
+    let lit = cosmic && record.range(LIGHT.stat, LIGHT.op).is_some();
+    if lit && given.len() < count && !given.contains(&LIGHT) {
+        given.push(LIGHT);
+    }
     pool.retain(|(kind, _)| !given.contains(kind));
     let fixed = |kind: &StatKind| {
         spec.stats
