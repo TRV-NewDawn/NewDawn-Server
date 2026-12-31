@@ -221,8 +221,6 @@ impl DamageInfo {
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct BlockAttacks {
     by_path: BTreeMap<String, BlockAttack>,
-    /// The hits of the digging abilities ([`DIG_COMPONENT`]), apart since none is a strike.
-    digs: BTreeMap<String, BlockAttack>,
     damage: BTreeMap<String, DamageInfo>,
     /// The ability prefabs that reach no `DamageParameters` that deal damage.
     harmless: std::collections::BTreeSet<String>,
@@ -236,7 +234,6 @@ impl BlockAttacks {
     /// A table of `entries` (path, attack), for tests and fixtures.
     pub fn from_entries<'a>(entries: impl IntoIterator<Item = (&'a str, BlockAttack)>) -> Self {
         Self {
-            digs: BTreeMap::new(),
             by_path: entries
                 .into_iter()
                 .map(|(path, attack)| (path.to_ascii_lowercase(), attack))
@@ -311,11 +308,10 @@ impl BlockAttacks {
     }
 
     /// The attacks of every ability prefab of `prefabs` (those under [`ABILITY_PREFABS`]). That is
-    /// its own melee or projectile attack, else the attack of the projectile its shooter names.
+    /// its own attack on blocks, else that of the projectile its shooter names.
     /// Also its hit, which a reach takes through no ability of `bar`, the class bars'.
     pub fn of<'a>(prefabs: &super::Prefabs, bar: impl IntoIterator<Item = &'a str>) -> Self {
         let mut own = BTreeMap::new();
-        let mut digs = BTreeMap::new();
         let mut damage = BTreeMap::new();
         let mut shoots = BTreeMap::new();
         let mut refs: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -327,9 +323,6 @@ impl BlockAttacks {
             let (read, path) = (attack_of(prefab), prefab.path.clone());
             if let Some(volume) = &prefab.melee {
                 melee.insert(path.clone(), volume.clone());
-            }
-            if let Some(dig) = read.dig {
-                digs.insert(path.clone(), dig);
             }
             if let Some(attack) = read.attack {
                 own.insert(path.clone(), attack);
@@ -410,7 +403,6 @@ impl BlockAttacks {
         }
         Self {
             by_path: link(own, &shoots),
-            digs,
             damage: hits,
             harmless,
             melee,
@@ -423,25 +415,6 @@ impl BlockAttacks {
     #[must_use]
     pub fn get(&self, path: &str) -> Option<BlockAttack> {
         self.by_path.get(&path.to_ascii_lowercase()).copied()
-    }
-
-    /// What one hit of the digging ability at `path`, a mount's beam, does to a block (named as for
-    /// [`BlockAttacks::get`]).
-    #[must_use]
-    pub fn dig(&self, path: &str) -> Option<BlockAttack> {
-        self.digs.get(&path.to_ascii_lowercase()).copied()
-    }
-
-    /// These with the digging abilities `entries`: for tests.
-    #[must_use]
-    pub fn with_digs<'a>(
-        mut self,
-        entries: impl IntoIterator<Item = (&'a str, BlockAttack)>,
-    ) -> Self {
-        let entries = entries.into_iter();
-        self.digs
-            .extend(entries.map(|(path, dig)| (path.to_ascii_lowercase(), dig)));
-        self
     }
 
     /// What one hit of the ability prefab at `path` does to a mob or a player (named as for
@@ -484,10 +457,8 @@ fn link<T: Copy>(
 /// What one ability prefab says of its attack.
 #[derive(Debug, Default, PartialEq)]
 struct PrefabAttack {
-    /// Its own melee or projectile attack on blocks.
+    /// Its own attack on blocks: melee, projectile or digging.
     attack: Option<BlockAttack>,
-    /// What a digging ability does to a block ([`DIG_COMPONENT`]).
-    dig: Option<BlockAttack>,
     /// What the same attack does to a mob or a player.
     damage: Option<DamageInfo>,
     /// The prefab paths its shooter component names (folded).
@@ -501,14 +472,14 @@ struct PrefabAttack {
 /// What the ability `prefab` says of its attack.
 fn attack_of(prefab: &super::Prefab) -> PrefabAttack {
     // The block attack is the melee component's or the projectile component's parameters, as
-    // the client's block code reads them.
-    let melee_or_projectile = prefab
-        .hits
-        .iter()
-        .find(|(kind, field, _)| {
-            [(MELEE_COMPONENT, 0), (PROJECTILE_COMPONENT, 3)].contains(&(*kind, *field))
-        })
-        .map(|(_, _, parameters)| parameters.hit);
+    // the client's block code reads them, or those of what digs, a mount's beam.
+    let hit_of = |places: &[(u64, u64)]| {
+        let mut hits = prefab.hits.iter();
+        let hit = hits.find(|(kind, field, _)| places.contains(&(*kind, *field)));
+        hit.map(|(_, _, parameters)| parameters.hit)
+    };
+    let melee_or_projectile = hit_of(&[(MELEE_COMPONENT, 0), (PROJECTILE_COMPONENT, 3)]);
+    let on_blocks = melee_or_projectile.or_else(|| hit_of(&[(DIG_COMPONENT, 0)]));
     // The hit on mobs and players: the first that deals damage, else the melee's or projectile's.
     let damage = prefab
         .hits
@@ -517,10 +488,7 @@ fn attack_of(prefab: &super::Prefab) -> PrefabAttack {
         .find(DamageInfo::deals_damage)
         .or(melee_or_projectile);
     PrefabAttack {
-        attack: melee_or_projectile.and_then(block_attack),
-        dig: (prefab.hits.iter())
-            .find(|(kind, field, _)| (*kind, *field) == (DIG_COMPONENT, 0))
-            .and_then(|(_, _, parameters)| block_attack(parameters.hit)),
+        attack: on_blocks.and_then(block_attack),
         damage,
         named: prefab
             .shooter
@@ -813,6 +781,13 @@ mod tests {
             .hit(1000.0),
             0
         );
+        // A mount's beam digs, by the player's mining too.
+        let beam = prefab(vec![(
+            DIG_COMPONENT,
+            body(vec![field(0, parameters(300, 0, 3, 0.4))]),
+        )]);
+        let beam = read_prefab(&beam).attack.unwrap();
+        assert_eq!((beam.power, beam.hit(1300.0)), (300, 52));
         // What the knight's basic attack does to a mob: its flat 150 and 4.55 * physical damage.
         let knight = read_prefab(&melee).damage.unwrap();
         assert_eq!(
@@ -998,7 +973,6 @@ mod tests {
             harmless: std::collections::BTreeSet::new(),
             melee: BTreeMap::new(),
             melee_from: BTreeMap::new(),
-            digs: BTreeMap::new(),
             by_path: link(
                 BTreeMap::from([("abilities/icemage/iceshards_bullet".to_owned(), bullet)]),
                 &shoots,

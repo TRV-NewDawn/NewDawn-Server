@@ -7773,7 +7773,7 @@ impl WorldHost {
         let on_bar = (self.members.get(&session))
             .is_some_and(|member| member.launchers.iter().any(|held| held.path == path));
         let mining = f64::from(self.mining(session));
-        match self.entry.players().attacks().dig(&path).filter(|_| on_bar) {
+        match self.entry.players().attacks().get(&path).filter(|_| on_bar) {
             Some(attack) => BlockTool {
                 power: attack.power,
                 damage: attack.hit(mining),

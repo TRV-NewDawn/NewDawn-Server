@@ -71,7 +71,7 @@ impl WorldHost {
         launchers
             .into_iter()
             .flatten()
-            .filter_map(|held| attacks.dig(&held.path))
+            .filter_map(|held| attacks.get(&held.path))
             .filter(|attack| attack.mining_factor.is_some())
             .map(|attack| attack.hit(mining))
             .fold(self.block_tool(session).damage, u32::max)
@@ -133,10 +133,9 @@ mod tests {
         };
         let content = crate::world::tables::from_install(root.as_ref()).expect("the content");
         let path = "abilities/equipment/raptor_birdshadow_delete_block";
-        let laser = content.attacks.dig(path).expect("the raptor's laser");
+        let laser = content.attacks.get(path).expect("the raptor's laser");
         assert_eq!((laser.power, laser.mining_factor), (300, Some(4.0)));
         assert_eq!(laser.hit(1_200.0), 480);
-        assert!(content.attacks.get(path).is_none(), "no strike");
     }
 
     #[test]

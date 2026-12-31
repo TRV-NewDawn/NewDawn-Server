@@ -724,7 +724,7 @@ fn mount_beam_wears_blocks_by_its_own_damage() {
         damage_type: build::BLOCK_TOOL_TYPE,
     };
     let players = crate::world::content::PlayerBuilder::synthetic()
-        .with_attacks(BlockAttacks::default().with_digs([(BEAM, attack)]));
+        .with_attacks(BlockAttacks::from_entries([(BEAM, attack)]));
     let hub = Arc::new(HubEntry::synthetic_with(players, None).unwrap());
     let mut content = (*tables::placeholder()).clone();
     content.abilities = AbilityUses::from_uses([AbilityUse {
