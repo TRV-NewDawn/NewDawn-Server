@@ -2464,12 +2464,12 @@ impl WorldHost {
         // on (the libretrv-world column view; see the `mapdata` module docs). A puppet holds every
         // column.
         let collected = self.stored_collected(store, join.account);
-        let emblems = self.stored_emblems(store, join.account);
         let saved_class = store
             .profile()
             .active_class(join.account)?
             .and_then(|id| self.classes.wire(ClassId(id)));
         let selected = self.stored_selections(store, join.account, saved_class);
+        let emblems = self.stored_emblems(store, join.account, saved_class);
         let owning = PlayerProfile::new(String::new(), 0, [0.0; 3])
             .with_selected(selected.clone())
             .with_emblems(emblems.clone())
@@ -2572,7 +2572,12 @@ impl WorldHost {
         } else {
             self.stored_selections(store, join.account, actual)
         };
-        let refresh_choices = selected != owning.selected;
+        let emblems = if actual == saved_class {
+            emblems
+        } else {
+            self.stored_emblems(store, join.account, actual)
+        };
+        let refresh_choices = selected != owning.selected || emblems != owning.emblems;
         let (follower, events) =
             libretrv_world::geode::companion::split_entry_spawn(events, join.session);
         let claims = self.listed_claims(store, join.account, join.started);
@@ -5515,10 +5520,11 @@ impl WorldHost {
         if had != Some(class) {
             let account = self.members[&session].account;
             let selected = self.stored_selections(store, account, Some(wire));
+            let emblems = self.stored_emblems(store, account, Some(wire));
             if let Some(member) = self.members.get_mut(&session)
-                && selected != member.selected
+                && (selected != member.selected || emblems != member.emblems)
             {
-                member.selected = selected;
+                (member.selected, member.emblems) = (selected, emblems);
                 choices_changed = true;
             }
         }

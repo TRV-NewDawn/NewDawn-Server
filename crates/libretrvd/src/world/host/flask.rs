@@ -3,6 +3,8 @@
 //! a change of world. The count its bar slot shows goes with each change of its pool
 //! (`WorldHost::route`).
 
+use std::collections::BTreeMap;
+
 use libretrv_store::{AccountId, Store};
 use libretrv_world::EntityId;
 use serde::{Deserialize, Serialize};
@@ -14,18 +16,30 @@ use crate::world::content::EMBLEM_KIND;
 /// The key of `profile_meta`'s `extra` under which trvd keeps a player's flask ([`Kept`]).
 pub(crate) const FLASK_KEY: &str = "flask";
 
-/// What trvd keeps of a player's flask ([`FLASK_KEY`]), one value for every class as the pool
-/// is (fuel type 3 is kept at a class switch). Each write keeps the field it does not
-/// change.
+/// What trvd keeps of a player's flask ([`FLASK_KEY`]): the charges one value for every class as
+/// the pool is (fuel type 3 is kept at a class switch), the emblems by class. Each write keeps the
+/// field it does not change.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub(crate) struct Kept {
     /// Its charges, the pool's whole number at the last leave; `None` before any, and a player
     /// trvd kept none of starts with a full flask.
     #[serde(default)]
     pub(crate) charges: Option<i64>,
-    /// The emblems in its two slots, 30 and 31, "" for none.
+    /// The emblems in its two slots, 30 and 31, "" for none, of a class not in `classes`: those
+    /// kept before each class had its own.
     #[serde(default)]
     pub(crate) emblems: [String; 2],
+    /// The emblems of each class that chose its own, by class wire number.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub(crate) classes: BTreeMap<i64, [String; 2]>,
+}
+
+impl Kept {
+    /// The emblems of the class `wire`.
+    pub(crate) fn of(&self, wire: Option<i64>) -> &[String; 2] {
+        let own = wire.and_then(|wire| self.classes.get(&wire));
+        own.unwrap_or(&self.emblems)
+    }
 }
 
 /// The emblems of `new` (each kind and key) put into the empty slots of `emblems` in order. A
@@ -52,10 +66,21 @@ fn fill_emblems(
 }
 
 impl WorldHost {
-    /// The emblems `account` put in its flask, as the store keeps them ([`Kept::emblems`]); none
-    /// when the store cannot be read.
-    pub(super) fn stored_emblems(&self, store: &mut Store, account: AccountId) -> [String; 2] {
-        self.stored_extra::<Kept>(store, account, FLASK_KEY).emblems
+    /// The emblems `account` put in the flask of its class `wire`, as the store keeps them
+    /// ([`Kept::of`]); none when the store cannot be read.
+    pub(super) fn stored_emblems(
+        &self,
+        store: &mut Store,
+        account: AccountId,
+        wire: Option<i64>,
+    ) -> [String; 2] {
+        let kept: Kept = self.stored_extra(store, account, FLASK_KEY);
+        kept.of(wire).clone()
+    }
+
+    /// The wire number of the class `session`'s player is on.
+    fn wire_now(&self, session: SessionId) -> Option<i64> {
+        (self.active_class(session)).and_then(|id| self.classes.wire(id))
     }
 
     /// `session`'s player put the emblem `key` into the flask's slot `index`, or with `None` took
@@ -85,7 +110,8 @@ impl WorldHost {
         }
         let (account, mut emblems) = (member.account, member.emblems.clone());
         emblems[slot] = key.to_owned();
-        self.keep_emblems(store, account, &emblems)?;
+        let wire = self.wire_now(session);
+        self.keep_emblems(store, (account, wire), &emblems)?;
         self.put_emblems(store, session, emblems);
         // An emblem put in binds the flask's slot type (`golden_thread`).
         if !key.is_empty() {
@@ -139,7 +165,7 @@ impl WorldHost {
         let owned = |held: &str| players.owns_of(&member.collected, EMBLEM_KIND, held);
         let account = member.account;
         if !fill_emblems(&mut emblems, new, owned)
-            || self.keep_emblems(store, account, &emblems).is_err()
+            || (self.keep_emblems(store, (account, self.wire_now(session)), &emblems)).is_err()
         {
             return false;
         }
@@ -159,28 +185,35 @@ impl WorldHost {
     ) {
         let collected = self.stored_collected(store, account);
         let players = self.entry.players();
-        let mut emblems = self.stored_emblems(store, account);
+        let class = store.profile().active_class(account).ok().flatten();
+        let wire = class.and_then(|id| self.classes.wire(libretrv_world::ClassId(id)));
+        let mut emblems = self.stored_emblems(store, account, wire);
         let owned = |held: &str| players.owns_of(&collected, EMBLEM_KIND, held);
         if fill_emblems(&mut emblems, new, owned)
-            && self.keep_emblems(store, account, &emblems).is_ok()
+            && self.keep_emblems(store, (account, wire), &emblems).is_ok()
         {
             info!(account = %account, "an emblem earned went into the flask");
         }
     }
 
-    /// Stores `emblems` as `account`'s flask pair, its charges as they were; refused, writing
+    /// Stores `emblems` as `account`'s flask pair on its class, its charges as they were; refused, writing
     /// nothing, when the store's flask doesn't read.
     fn keep_emblems(
         &mut self,
         store: &mut Store,
-        account: AccountId,
+        (account, wire): (AccountId, Option<i64>),
         emblems: &[String; 2],
     ) -> Result<(), EquipRefusal> {
         let Some(mut kept) = self.read_extra::<Kept>(store, account, FLASK_KEY) else {
             warn!("a player's flask did not read; its emblems are not changed");
             return Err(EquipRefusal::FlaskUnread);
         };
-        kept.emblems.clone_from(emblems);
+        match wire {
+            Some(wire) => {
+                kept.classes.insert(wire, emblems.clone());
+            }
+            None => kept.emblems.clone_from(emblems),
+        }
         self.store_extra(store, account, FLASK_KEY, &kept)?;
         Ok(())
     }

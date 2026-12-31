@@ -479,7 +479,7 @@ fn flask_emblem_kept_and_shown() {
     f.own_all(alice);
     let kept = Kept {
         charges: Some(5),
-        emblems: Default::default(),
+        ..Kept::default()
     };
     (f.host)
         .store_extra(&mut f.store, alice, FLASK_KEY, &kept)
@@ -602,6 +602,7 @@ fn flask_emblem_kept_and_shown() {
     assert!(entries(&bound[0], 0x84).contains(&unbound));
     assert_eq!(flask_effect(&f, "FlaskEffect2"), 0.0);
 
+    let first_class = f.host.active_class(alice_session).unwrap();
     // The store kept the charges beside the pair, and a rejoin finds both.
     let stored: Kept = f.host.stored_extra(&mut f.store, alice, FLASK_KEY);
     assert_eq!(stored.charges, Some(5));
@@ -650,4 +651,32 @@ fn flask_emblem_kept_and_shown() {
         .unwrap();
     let told = q(&mut f, &mut to_alice, 2, t0 + Duration::from_secs(12));
     assert_eq!(told, [spend(5.0)]);
+
+    // Another class has its own pair, empty until it chooses; hers waits for her return.
+    f.host
+        .switch_collections(&mut f.store, Actor::server(), alice, true)
+        .unwrap();
+    let emblems = |f: &Fixture| f.host.members[&alice_session].emblems.clone();
+    let hers = emblems(&f);
+    f.host
+        .switch_class(&mut f.store, alice_session, 16)
+        .unwrap();
+    assert_eq!(emblems(&f), [String::new(), String::new()]);
+    assert_eq!(flask_effect(&f, "FlaskEffect1"), 0.0);
+    (f.host)
+        .place_emblem(&mut f.store, alice_session, 0, Some(NOCONSUME))
+        .unwrap();
+    let first = f.host.classes.wire(first_class).unwrap();
+    drain(&mut to_alice);
+    let back = (f.host)
+        .switch_class(&mut f.store, alice_session, first)
+        .unwrap();
+    assert_eq!(emblems(&f), hers);
+    // Her client is told of the pair.
+    let own = (back.own.into_iter()).filter(|(component, _)| *component == FLASK_USER);
+    let mut told: Vec<_> = own.map(|(_, body)| body).collect();
+    told.extend(deltas(&drain(&mut to_alice), 41, FLASK_USER));
+    let shown = [hers[0].as_str(), hers[1].as_str()];
+    assert_eq!(told, [flask_user(shown)]);
+    assert_eq!(flask_effect(&f, "FlaskEffect1"), 50.0);
 }
