@@ -1,4 +1,9 @@
+
 # What a loot item's tags hold (libretrv_world::loot_tags): by tag, its rolls, each drawn on its own.
+# `per_unit` is a chance for each unit of the source's drop factor, its 0x4E f13 in the client's prefabs: 10 on a large
+# chest, 5 on a small one, 4 and 8 on Geode's five-star ones, 1.5 on the Uplands', 5 on a world boss, 1 on most
+# creatures and 0.25 on a delve's. Seen in 24,100 chest shares and 8,000 kills of 26 to 28 December 2026: the shares
+# follow it. `coloured` rows hold where the world's gem boxes have a colour of their own, or only elsewhere.
 shadowchest:
   - {difficulty: 0, gear: [Relic, Relic], items: {item/crafting/shadowshard: [3, 5]}}
   - {difficulty: 1, gear: [Shadow1, Shadow2], items: {item/lootbox/shadow: [1, 1]}}
@@ -6,60 +11,137 @@ shadowchest:
 # The install's Chaos Chest drop, on the dungeon and lair chests and the vaults' loot items, gives
 # nothing: it is turned off. So a dungeon's Chaos Chests come from the Chaos Factor alone. The
 # Credit Pouch that rode it is now an upgrade to the Chaos Factor's chest (data/store.yaml
-# chaos_factor).
+# chaos_factor). The original's, for a switch back: 400 in 24,103 shares of December 2026, the Golden one 5 in 486, which
+# {chance: 12, tires: {name: chaoschestdrop, share: 40, rest_s: 300}} of item/lootbox/chaoschest_notrade fits.
 chaoschestdrop: []
 # Astral Echoes, the Celestial's currency for the star chart's spheres:
-# Text "obtained from Dungeon Chests", the tag on every dungeon and lair chest prefab (68 holders, 0xD4).
+# Text "obtained from Dungeon Chests", the tags on every dungeon and lair chest prefab (68 holders, 0xD4).
+# Seen 724 times in 24,103 chests of 660 players, December 2026, by a player's rest and not by the drop factor. The
+# first tag gives 20 or 25, never within 200 seconds of the last; the second gives 35, and mostly to the rested.
 astralechoesdrop:
-  - chance: 5
-    items: {item/currency/progression/progression_essence: [20, 35]}
-    found: {particles: Particles/character_mount_star_jump_01.pkfx, sound: Play_ui_magic_find,
-            text: $AstralEchoesDrop}
+  - chance: 10
+    tires: {name: astralechoesdrop, share: 40, rest_s: 50, found_s: 200}
+    items: {item/currency/progression/progression_essence: [20, 25]}
+    step: 5
+    odds: [522, 102]
+    found: &echoes {particles: Particles/character_mount_star_jump_01.pkfx, sound: Play_ui_magic_find,
+                    text: $AstralEchoesDrop}
+astralechoesdroplong:
+  - chance: 4
+    tires: {name: astralechoesdroplong, share: 30, rest_s: 1200}
+    items: {item/currency/progression/progression_essence: [35, 35]}
+    found: *echoes
 # A lair's and a dungeon's chest: each prefab carries raredrop,
 # chaoschestdrop and the three fluxrock tags, beside lairchest or dungeonchest (0xD4); no Radiant Cache
-# from chests.
+# from chests. The counts are those of 24,103 shares seen from 26 to 28 December 2026, but where a row says otherwise.
 lairchest:
   - {items: {item/crafting/warpseed: [1, 1]}}
   - {items: {item/crafting/warpseed: [1, 1]}}
   - {items: {item/crafting/warpseed: [1, 1]}}
-  - {chance: 97, items: {item/crafting/delvekey_01_fragment: [2, 4]}}
-  - {zones: [4, 14], items: {item/lootbox/gearcrafting: [1, 3]}}  # Text "Uber (4) or higher"
-  - {zones: [4, 14], chance: 65, gem_box: [1, 1]}                 # Seen 0 to 2 a roll, mean 0.8; the split chosen here
-  - {zones: [4, 14], chance: 10, gem_box: [1, 1]}
-  # Uber 12: seen in the 1,081 shares of 374 small chests of the Cursed Skylands and Geode's surface (2026-12-28). The
-  # world's gem box always and a generic one in 413 of them.
-  - {zones: [15, 15], items: {item/lootbox/gearcrafting: [4, 7]}, odds: [723, 305, 48, 3]}
-  - {zones: [15, 15], gem_box: [1, 1]}
-  - {zones: [15, 15], chance: 38, items: {item/lootbox/gems/tier12_generic: [1, 1]}}
-  # The Cursed Skylands' E.G.G. Fragment (text: "found rarely from Dungeons in the Cursed
-  # Skylands"). It drops from quest chests at level 8, where the half chance is a guess; at Uber 12 seen in 237 of the
-  # 741 shares.
-  - {table: LootTable_World_Curselands, zones: [0, 14], chance: 50, items: {item/dragon/egg/atmos_notrade_fragment: [1, 1]}}
-  - {table: LootTable_World_Curselands, zones: [15, 15], chance: 32, items: {item/dragon/egg/atmos_notrade_fragment: [1, 3]},
-     odds: [125, 82, 30]}
-  # The dungeons the texts name: the Runic Key Fragment "by defeating dungeons in the highest difficulty worlds" (an
-  # invader's summon asks 3), the Puffed fragment "rarely from Dungeons in Candoria", Salty Trash "rarely from
+  - {items: {item/crafting/delvekey_01_fragment: [2, 4]}}
+  # Gearcrafter's Vaults: text "Uber (4) or higher"; zone 5 as 6.
+  - {zones: [4, 4], chance: 75, items: {item/lootbox/gearcrafting: [1, 1]}}                   # 12 of 16
+  - {zones: [5, 6], items: {item/lootbox/gearcrafting: [1, 2]}, odds: [58, 18]}
+  - {zones: [7, 14], items: {item/lootbox/gearcrafting: [2, 3]}, odds: [14201, 2589]}
+  - {zones: [15, 15], items: {item/lootbox/gearcrafting: [4, 7]}, odds: [1021, 442, 75, 4]}
+  # Gem boxes: two rolls of the generic one (seen: 5,098 of 21,528 at 1.5, 113 of 161 at 4 and 5). In a world of its
+  # own colour always one of that, and one roll of the generic (708 of 1,958).
+  - {zones: [4, 15], coloured: false, per_unit: 8.4, gem_box: [1, 1]}
+  - {zones: [4, 15], coloured: false, per_unit: 8.4, gem_box: [1, 1]}
+  - {zones: [4, 15], coloured: true, gem_box: [1, 1]}
+  - {zones: [4, 15], coloured: true, per_unit: 7, generic: true, gem_box: [1, 1]}
+  # Uber 12: Runic Key Fragments ("by defeating dungeons in the highest difficulty worlds"; an invader's summon asks
+  # 3), one more in Long Shade itself (145 shares), whose chests give Crystal gear too (72 of 176).
+  - {zones: [15, 15], coloured: true, items: {item/crafting/runekeyfragment: [1, 3]}, odds: [562, 581, 266]}
+  - {zones: [15, 15], coloured: false, items: {item/crafting/runekeyfragment: [2, 4]}, odds: [65, 54, 56]}
+  - {zones: [15, 15], coloured: false, chance: 41, crystal: &long_shade {Crystal1: 660, Crystal2: 60, Crystal5: 3}}   # Crystal 5: wiki, "Long Shade's dungeon chests"; not seen
+  # The Cursed Skylands' E.G.G. Fragment (text: "found rarely from Dungeons in the Cursed Skylands"): 238 of 708 at
+  # Uber 12, 2 of 13 at levels 8 and 9.
+  - {table: LootTable_World_Curselands, per_unit: 6.6, items: {item/dragon/egg/atmos_notrade_fragment: [1, 3]},
+     odds: [125, 73, 40]}
+  # The dungeons the texts name: the Puffed fragment "rarely from Dungeons in Candoria", Salty Trash "rarely from
   # Dungeons in the Fae Forest" (55 a Bin Chicken's meal), the Phoenix Mote "rarely in the Sundered Uplands from
-  # bosses, invaders and dungeons". The rates are guesses, but for the Runic Key Fragments' of the shares above.
-  - {zones: [15, 15], items: {item/crafting/runekeyfragment: [1, 3]}, odds: [433, 438, 208]}
+  # bosses, invaders and dungeons". The rates are guesses, the Trash's the highest that 55 shares without any allow.
   - {biomes: [candy], chance: 5, items: {item/dragon/egg/dragonlong_marshmallow_fragment_notrade: [1, 1]}}
-  - {biomes: [fae], chance: 15, items: {item/crafting/ggj_seatrash: [2, 5]}}
+  - {biomes: [fae], chance: 5, items: {item/crafting/ggj_seatrash: [2, 5]}}
   - {biomes: [giantlands], chance: 10, items: {item/crafting/solarion_phoenixmote: [1, 1]}}
+  # The land's own, by the chests of 2 looters and more: 3 Seashells in a small and 10 in a large chest of the Isles,
+  # every looter's in 13 of 13; a Faerie Dust for both of two in 6 of 12 of the Fae Forest's, for one alone in the
+  # others; Luminopolis materials in 1 of 8 of Neon City's (thin).
+  - {biomes: &isles [pirate, flood_isletreasure], items: {item/crafting/seashell: [3, 3]}}
+  - {biomes: &fae_lands [fae, flood_fae], chance: 67, items: {item/crafting/faeriedust: [1, 1]}}
+  - &luminopolis {biomes: [neoncity], chance: 22, items: {item/lootbox/update/luminopolis_bonus_materials: [1, 1]}}
+  # Geode Topside's, by 772 shares: more Delve Key Fragments with each level, 7 or 8 in all at Uber 12, and Crystal gear
+  # (102 of 338 at 11, 47 of 141 at 12 to 14, 119 of 296 at 15).
+  - {biomes: &topside [geode_vug_cerise_sandsea, geode_vug_weathered_wastelands, geode_vug_hollow_dunes, geode_vug_worldboss],
+     zones: [11, 11], items: {item/crafting/delvekey_01_fragment: [1, 1]}}
+  - {biomes: *topside, zones: [12, 12], items: {item/crafting/delvekey_01_fragment: [2, 2]}}
+  - {biomes: *topside, zones: [13, 13], items: {item/crafting/delvekey_01_fragment: [3, 3]}}   # 6 shares
+  - {biomes: *topside, zones: [14, 14], items: {item/crafting/delvekey_01_fragment: [4, 4]}}   # 9 shares
+  - {biomes: *topside, zones: [15, 15], items: {item/crafting/delvekey_01_fragment: [4, 5]}}
+  - {biomes: *topside, zones: [11, 11], chance: 30, crystal: {Crystal1: 101, Crystal2: 1}}
+  - {biomes: *topside, zones: [12, 14], chance: 34, crystal: {Crystal1: 45, Crystal2: 2}}
+  - {biomes: *topside, zones: [15, 15], chance: 41, crystal: {Crystal1: 107, Crystal2: 11, Crystal3: 1}}
 dungeonchest:
-  - {zones: [4, 15], items: {item/lootbox/gearcrafting: [2, 3]}}  # Seen 2; wiki "at least 1" at Uber 9
-  - {zones: [4, 15], gem_box: [1, 2]}                             # Seen 1; wiki "a variable number"
-  # As the lairs', oftener.
-  - {zones: [15, 15], items: {item/crafting/runekeyfragment: [2, 3]}}
+  - {zones: [4, 4], chance: 75, items: {item/lootbox/gearcrafting: [1, 1]}}
+  - {zones: [5, 6], items: {item/lootbox/gearcrafting: [1, 2]}, odds: [58, 18]}
+  - {zones: [7, 14], items: {item/lootbox/gearcrafting: [2, 3]}, odds: [14201, 2589]}
+  - {zones: [15, 15], items: {item/lootbox/gearcrafting: [4, 5]}, odds: [21, 18]}
+  # Gem boxes: 72 of 210 shares with a generic one, at a factor of 1 to 10. In a coloured world one of the world's, a
+  # second in the Skylands', the Drowned World's and the Igneous Islands' (33 of 33, and none of 65 on Geode), and one
+  # roll of the generic.
+  - {zones: [4, 15], coloured: false, per_unit: 7, gem_box: [1, 1]}
+  - {zones: [4, 15], coloured: false, per_unit: 7, gem_box: [1, 1]}
+  - {zones: [4, 15], coloured: true, gem_box: [1, 1]}
+  - {zones: [4, 15], table: LootTable_World_Curselands, gem_box: [1, 1]}
+  - {zones: [4, 15], table: LootTable_World_Drowned, gem_box: [1, 1]}
+  - {zones: [4, 15], table: LootTable_World_Igneous, gem_box: [1, 1]}
+  - {zones: [4, 15], coloured: true, per_unit: 7, generic: true, gem_box: [1, 1]}
+  # Uber 12, as the lairs': 32 shares in coloured worlds; 7, and 15 of the Surfaced Depths Caches, in Long Shade.
+  - {zones: [15, 15], coloured: true, items: {item/crafting/runekeyfragment: [3, 9]}, step: 2, odds: [10, 11, 7, 4]}
+  - {zones: [15, 15], coloured: false, items: {item/crafting/runekeyfragment: [7, 11]}, odds: [70, 80, 70, 0, 70]}   # as its delve keys
+  - {zones: [15, 15], coloured: false, chance: 41, crystal: *long_shade}
   - {biomes: [candy], chance: 15, items: {item/dragon/egg/dragonlong_marshmallow_fragment_notrade: [1, 1]}}
-  - {biomes: [fae], chance: 30, items: {item/crafting/ggj_seatrash: [3, 8]}}
+  - {biomes: [fae], chance: 10, items: {item/crafting/ggj_seatrash: [3, 8]}}
   - {biomes: [giantlands], chance: 25, items: {item/crafting/solarion_phoenixmote: [1, 1]}}
+  - {biomes: *isles, items: {item/crafting/seashell: [10, 10]}}
+  - {biomes: *fae_lands, chance: 67, items: {item/crafting/faeriedust: [1, 1]}}
+  - *luminopolis
+  # Geode Topside's: 9 to 13 fragments in all below Uber 12 (56 shares), 13 or 14 there (11), Crystal gear in 28 of 65.
+  - {biomes: *topside, zones: [11, 14], items: {item/crafting/delvekey_01_fragment: [2, 3]}}
+  - {biomes: *topside, zones: [15, 15], items: {item/crafting/delvekey_01_fragment: [5, 5]}}
+  - {biomes: [geode_vug_cerise_sandsea, geode_vug_weathered_wastelands, geode_vug_hollow_dunes],   # None in 30 of the leviathans' pieces
+     zones: [11, 15], chance: 43, crystal: {Crystal1: 27, Crystal2: 2}}
 # A large chest's beside dungeonchest (0xD4: chest_quest_standard_large, the egg chests and the Snowfest chest
 # carry largechest).
 largechest:
   - {items: {item/crafting/warpseed: [7, 7]}}
-  # Seen 10 of 7, 10 of 8, 12 of 9 and 15 of 11 in 47 chests at levels 1 and 6, December 2026.
-  - {items: {item/crafting/delvekey_01_fragment: [7, 11]}, odds: [10, 10, 12, 0, 15]}
-  - {zones: [4, 15], gem_box: [1, 2]}
+  - {items: {item/crafting/delvekey_01_fragment: [7, 11]}, odds: [70, 80, 70, 0, 70]}   # 290 shares of every level
+  - &gateway_2 {zones: [2, 2], per_unit: 0.44, items: {placeable/matchmaker/depth_t02: [1, 1]}}
+  - &gateway_3 {zones: [3, 3], per_unit: 0.44, items: {placeable/matchmaker/depth_t03: [1, 1]}}
+  - &gateway_4 {zones: [4, 4], per_unit: 0.44, items: {placeable/matchmaker/depth_t04: [1, 1]}}
+  - &gateway_5 {zones: [5, 5], per_unit: 0.44, items: {placeable/matchmaker/depth_t05: [1, 1]}}
+  - &gateway_6 {zones: [6, 6], per_unit: 0.44, items: {placeable/matchmaker/depth_t06: [1, 1]}}
+  - &gateway_7 {zones: [7, 7], per_unit: 0.44, items: {placeable/matchmaker/depth_t07: [1, 1]}}
+  - &gateway_8 {zones: [8, 8], per_unit: 0.44, items: {placeable/matchmaker/depth_t08: [1, 1]}}
+  - &gateway_9 {zones: [9, 9], per_unit: 0.44, items: {placeable/matchmaker/depth_t09: [1, 1]}}
+  - &gateway_10 {zones: [10, 10], per_unit: 0.44, items: {placeable/matchmaker/depth_t10: [1, 1]}}
+  - &gateway_11 {zones: [11, 11], per_unit: 0.44, items: {placeable/matchmaker/depth_t11: [1, 1]}}
+  - &gateway_12 {zones: [12, 12], per_unit: 0.44, items: {placeable/matchmaker/depth_t12: [1, 1]}}
+  - &gateway_13 {zones: [13, 13], per_unit: 0.44, items: {placeable/matchmaker/depth_t13: [1, 1]}}
+  - &gateway_14 {zones: [14, 14], per_unit: 0.44, items: {placeable/matchmaker/depth_t14: [1, 1]}}
+  - &gateway_15 {zones: [15, 15], per_unit: 0.28, items: {placeable/matchmaker/depth_t14: [1, 1]}}
+  - &gateway_16 {zones: [15, 15], per_unit: 0.16, items: {placeable/matchmaker/depth_t15: [1, 1]}}
+# Every small and large chest's Stable Gateway, to a delve of its zone's own depth (in the rows above): 182 in 23,872
+# shares, by the factor as the rest. Seen at levels 2, 6, 7 and 11 to 15; at Uber 12 20 of the fourteenth and 11 of the
+# fifteenth depth.
+smallchest: [*gateway_2, *gateway_3, *gateway_4, *gateway_5, *gateway_6, *gateway_7, *gateway_8, *gateway_9, *gateway_10, *gateway_11, *gateway_12, *gateway_13, *gateway_14, *gateway_15, *gateway_16]
+# A depths five-star room's small chest beside lairchest, and its Rune Vault's keys' loot beside largechest and
+# dungeonchest: seen in 174 and 1,167 openings by one player, and 35 of the second key's (2026-12-30).
+geode_5star_sub:
+  - {items: {item/crafting/warpseed: [1, 1]}}
+  - {items: {item/crafting/runekeyfragment: [1, 1]}}
+  - {items: {item/crafting/kraken_shell_fragment: [1, 7]}, odds: [14, 14, 24, 45, 33, 27, 15]}
 # Geode's world bosses' chests (item/key/worldboss_*_loot), 11 shares at levels 13 to 15.
 geodeWorldboss:
   - {zones: [0, 13], items: {item/crafting/nitro_concentrated: [3, 4]}}
@@ -78,6 +160,25 @@ item/key/worldboss_manta_loot:
 item/key/worldboss_jellyfish_loot:
   - {items: {equipment/geode/banner/worldbosstorch_03_daily: [1, 1]}}
   - {chance: 1, items: {equipment/geode/banner/worldbosstorch_03_perm: [1, 1]}}
+runecrafting_5star_cache:
+  - {items: {item/crafting/deep_core: [1, 1]}}
+  - {items: {item/lootbox/gearcrafting: [2, 3]}, odds: [2, 1]}
+  - {chance: 63, items: {item/crafting/depths_soul: [1, 6]}, odds: [153, 201, 199, 105, 60, 19]}
+  - {chance: 40, items: {item/lootbox/depths_harvests: [1, 2]}, odds: [385, 82]}
+  - {chance: 26, items: {item/crafting/runecrafting/rune_fragment: [1, 3]}, odds: [226, 56, 24]}
+runecrafting_5star_cache_sparkling:
+  - {items: {item/crafting/deep_core: [1, 1]}}
+  - {items: {item/crafting/ore_deep: [1, 3]}, odds: [13, 0, 21]}
+  - {items: {item/crafting/runecrafting/rune_fragment: [1, 3]}, odds: [8, 1, 19]}
+# A Kraken Egg's (loot.yaml `chest_brood`), beside its one piece: 860 seen.
+depths_dungeon_egg:
+  - {items: {item/crafting/kraken_shell_fragment: [3, 8]}, odds: [70, 132, 219, 185, 119, 55]}
+  - {chance: 9.3, items: {item/crafting/kraken_shell_fragment: [10, 14]}, step: 2}
+# The Runic Depths Vault of the Depths' delves (item/key/rune_vault_key_03_loot): two shares, both with these.
+runecrafting_delve_vault:
+  - {items: {item/crafting/depths_soul: [1, 1]}}
+  - {items: {item/crafting/ore_deep: [1, 3]}, step: 2}
+  - {items: {item/crafting/kraken_shell_fragment: [2, 9]}}
 # A recipe lair's chest (gameplay/chest_quest_recipe: its only tags recipe and recipe_event, no
 # pieces, 0x4E f7 0) gives its biome's Recipe. That teaches one of the biome's recipes its player
 # lacks (wiki: "Highlands Recipes are gained by completing Recipe Lairs in Medieval Highlands").
@@ -96,6 +197,7 @@ recipe:
   - {biomes: [pirate], items: {item/unlocker/recipe_isletreasure: [1, 1]}}
   - {biomes: [spires], items: {item/unlocker/recipe_spires: [1, 1]}}
   - {biomes: [neoncity], items: {item/unlocker/recipe_neoncity: [1, 1]}}
+  - {biomes: [neoncity], chance: 75, items: {item/lootbox/update/luminopolis_bonus_materials: [1, 1]}}   # 3 of 4
   # A Spires recipe lair's Advanced Framework recipe (wiki; the item, its group's 8 recipes). The
   # chance is a guess. The Luminopolis Recipe (recipe_neoncity_resistor) is left out: its group
   # "Luminopolis" names no recipe.
@@ -104,11 +206,11 @@ recipe:
 recipe_gllower:
   - {items: {item/unlocker/recipe_giantlands_lower: [1, 1]}}
   - {chance: 5, items: {item/unlocker/recipe_block_led: [1, 1]}}
-# The items and their 100, 200 and 500 flux. Small chests give a Crystal, a Relic or an Artifact
-# about 6, 1 and 1 times in 58, rounded.
-fluxrockcommon: [{chance: 10, items: {item/fluxrock_01: [1, 1]}}]
-fluxrockuncommon: [{chance: 2, items: {item/fluxrock_02: [1, 1]}}]
-fluxrockrare: [{chance: 2, items: {item/fluxrock_03: [1, 1]}}]
+# The items and their 100, 200 and 500 flux: a small chest's 16, 8 and 1.8 %. Seen in 24,103 shares, Sunday's twice as
+# many (loot.yaml `daily_bonus`).
+fluxrockcommon: [{per_unit: 3.3, items: {item/fluxrock_01: [1, 1]}}]
+fluxrockuncommon: [{per_unit: 1.6, items: {item/fluxrock_02: [1, 1]}}]
+fluxrockrare: [{per_unit: 0.36, items: {item/fluxrock_03: [1, 1]}}]
 # The Lustrous Gem Box, Wednesday's Gem Day: the tag on every lair and dungeon chest, key vault and
 # world boss chest (0xD4, 44 holders). "3 drops maximum on Wednesday. 6 if you have Patron Pass
 # active" (wiki Lustrous Gem Box, Daily Bonus). "You found a Lustrous Gem Box!" ( $SparkChestDrop),
@@ -142,15 +244,20 @@ waterdragonfragment:   # Deep Sea Dragon Egg Fragment; Uber 3 one, 4 to 6 two
   - {zones: [10, 10], items: {item/dragon/egg/deepsea_notrade_fragment: [3, 3]}}
   - {zones: [11, 11], items: {item/dragon/egg/deepsea_notrade_fragment: [4, 4]}}
   - {zones: [12, 15], items: {item/dragon/egg/deepsea_notrade_fragment: [5, 5]}}
-# A mob's drops, rolled for its killer and each player near it: Glim, and its family's material.
-# Mushroom men give mushroom chunks, skeletons bones, bugs bug goo, robots robot parts, candy mobs
-# cupcakes and fae faerie dust. The 8 % is a guess.
+# A mob's drops, rolled for its killer and each player near it: Glim, a bomb now and then and its family's material.
+# Mushroom men give mushroom chunks, skeletons bones, bugs bug goo, robots robot parts, candy mobs cupcakes and fae
+# faerie dust. Seen in 8,059 kills of December 2026, most of a factor of 1, a delve's of 0.25: Glim from 8 % of the
+# mobs, and from 40 % of those that carry smallcubits too.
 commondrop_npc:
-  - {chance: 17, items: {item/crafting/warpseed: [1, 1]}}
+  - {per_unit: 8, items: {item/crafting/warpseed: [1, 1]}}
+  - {per_unit: 0.65, items: {item/bomb: [1, 1]}}                 # 32 of 4,862 kills weighed by the factor
   # The Treasure Isles' creatures: "common loot by defeating enemies" (Trovesaurus); seen at Uber 5. The
   # families' rate.
-  - {biomes: [pirate, flood_isletreasure, flood_ocean], chance: 8, items: {item/crafting/seashell: [1, 1]}}
-mushroomman: [{items: {item/crafting/mushroomparts: [2, 2]}}]
+  - {biomes: [pirate, flood_isletreasure, flood_ocean], per_unit: 14, items: {item/crafting/seashell: [1, 1]}}
+smallcubits: [{per_unit: 32, items: {item/crafting/warpseed: [1, 1]}}]
+mushroomman: [{per_unit: 100, items: {item/crafting/mushroomparts: [2, 2]}}]   # 181 of 194 at 1, 7 of 38 at 0.25
+# Many elites': 17 of 337 world bosses, whose factor is 5.
+bindingdarkness: [{per_unit: 1, items: {item/crafting/bindingdarkness: [1, 1]}}]
 # The gem worlds' mana mobs, each by its prefab's own tag. The Drowned World's moray gives 2
 # Crystallized Aquatic Mana; the rate is a guess. The Skylands' diatryma gives 2 to 8 Crystallized
 # Air Mana, and its beeniebot 7 Wild Trovian Mana. Then krampus_angry's trophy tag (its prefab's
@@ -160,53 +267,37 @@ mushroomman: [{items: {item/crafting/mushroomparts: [2, 2]}}]
 krampustrophy: [{chance: 62.5, items: {item/consumable/happiness: [1, 2]}}]
 moray_mana_water_trophy: [{items: {item/currency/mysticism/trovian_mana_water: [2, 2]}}]
 diatryma_mana_air_trophy: [{items: {item/currency/mysticism/trovian_mana_air: [2, 8]}}]
-iguana_mana_fire_trophy: [{items: {item/currency/mysticism/trovian_mana_fire: [2, 10]}}]   # The Igneous Islands': seen 7 kills at level 15, 2 to 10, 6.3 in the mean, December 2026
 crab_mana_opal_trophy: [{chance: 4, items: {item/currency/mysticism/trovian_mana_opal: [1, 1]}}]   # Seen: Geode Topside, 9 cubes beside some 230 kills
+iguana_mana_fire_trophy: [{items: {item/currency/mysticism/trovian_mana_fire: [2, 10]}}]   # The Igneous Islands': seen 7 kills at level 15, 2 to 10, 6.3 in the mean, December 2026
 beeniebot_mana_trophy: [{items: {item/currency/mysticism/wild_trovian_mana: [7, 7]}}]
-# A world boss's bundle beside its lairchest (the tags spawn_layers.yaml's promotion adds; the dragons' prefabs carry
-# them too).
+# A world boss's beside its lairchest (the tags spawn_layers.yaml's promotion adds; the dragons' prefabs carry them
+# too): Mana Maximizers in every world, seen in 188 kills from level 4 on and 2 below. Its pieces and its factor are
+# loot.yaml's `world_boss`.
 worldboss:
-  - {biomes: &dw_open [flood_ocean, flood_highlands, flood_undead, flood_fae, flood_isletreasure, flood_regret],
-     items: {item/crafting/warpseed: [1, 3]}}
-  - {biomes: *dw_open, items: {item/crafting/delvekey_01_fragment: [1, 3]}}
-  - {biomes: *dw_open, zones: [4, 15], gem_box: [1, 1]}
-  - {biomes: [flood_ocean, flood_highlands, flood_undead, flood_fae, flood_isletreasure, flood_dragonlair, flood_regret],
-     items: {item/unlocker/mysticism/mana_expansion: [2, 3]}}
-  # The Cursed Skylands' (its scenario's LootTable_World_Curselands): seen 3 world bosses at level 8,
-  # each Glim 4 to 5, Delve Key Fragments 2 to 4, gearcrafting 2, one Air gem box, Mana
-  # Maximizers 2 to 3 and E.G.G.
-  - {table: LootTable_World_Curselands, items: {item/crafting/warpseed: [1, 2]}}
-  - {table: LootTable_World_Curselands, items: {item/unlocker/mysticism/mana_expansion: [2, 3]}}
-  # Geode Topside's, beside its lairchest's, which holds the one opal gem box of each: seen in 77 of levels 11 and 12, with
-  # 213 Mana Maximizers and 282 Glim.
-  - {biomes: &topside [geode_vug_cerise_sandsea, geode_vug_weathered_wastelands, geode_vug_hollow_dunes, geode_vug_worldboss],
-     items: {item/unlocker/mysticism/mana_expansion: [2, 4]}, odds: [34, 27, 16]}
-  - {biomes: *topside, chance: 66, items: {item/crafting/warpseed: [1, 1]}}
-  - {table: LootTable_World_Curselands, chance: 50, items: {item/dragon/egg/atmos_notrade_fragment: [1, 1]}}
-  # The Igneous Islands': seen 12 kills at level 15, December 2026: 2 to 5 Mana Maximizers, and one red gem box, 3 or 4
-  # Glim and 2 to 4 fragments, which are `lairchest`'s and `raredrop`'s.
-  - {table: LootTable_World_Igneous, items: {item/unlocker/mysticism/mana_expansion: [2, 4]}}
-skeleton: [{chance: 8, items: {item/crafting/bones: [1, 1]}}]
-bug: [{chance: 8, items: {item/crafting/buggoo: [1, 2]}}]
+  - {zones: [0, 3], items: {item/unlocker/mysticism/mana_expansion: [1, 1]}}
+  - {zones: [4, 15], items: {item/unlocker/mysticism/mana_expansion: [2, 4]}, odds: [88, 75, 24]}
+# The families' materials, one each: 143 in 993 kills weighed by the factor, Plasmium 27 in 82.
+skeleton: [{per_unit: 14, items: {item/crafting/bones: [1, 1]}}]
+bug: [{per_unit: 14, items: {item/crafting/buggoo: [1, 1]}}]
 # A robot's Kami Dragon Egg Fragment: its text, "obtained rarely from robots" (no tag of its own).
 robot:
-  - {chance: 8, items: {item/crafting/robotparts: [1, 2]}}
-  - {chance: 1, items: {item/dragon/egg/mechshadow_notrade_fragment_new: [1, 1]}}
-plasmium: [{chance: 8, items: {item/crafting/plasmium: [1, 2]}}]   # The Neon City's robots; seen in the captures
+  - {per_unit: 14, items: {item/crafting/robotparts: [1, 1]}}
+  - {per_unit: 1, items: {item/dragon/egg/mechshadow_notrade_fragment_new: [1, 1]}}
+plasmium: [{per_unit: 33, items: {item/crafting/plasmium: [1, 1]}}]   # The Neon City's robots
 # The egg fragments of a kind of creature, each with its own tag; 100 make an egg. The texts and the wiki: rarely
-# from bees, dinosaurs, the Dragonfire Peaks' creatures and spiders, and from the elite world bosses. The rates are
-# guesses (none fell in 163 kills nor from 28 Radiant Giants).
-beecatdragonfragment: [{chance: 1, items: {item/dragon/egg/beecat_notrade_fragment: [1, 1]}}]
-jungledragonfragment: [{chance: 1, items: {item/dragon/egg/green_notrade_fragment_new: [1, 1]}}]
-lavadragonfragment: [{chance: 1, items: {item/dragon/egg/lava_notrade_fragment: [1, 1]}}]
-spiderdragonfragment: [{chance: 1, items: {item/dragon/egg/spider_notrade_fragment_new: [1, 1]}}]
-constellation_dragon_fragment: [{chance: 5, items: {item/dragon/egg/constellations_notrade_fragment_new: [1, 1]}}]
+# from bees, dinosaurs, the Dragonfire Peaks' creatures and spiders, and from the elite world bosses. Seen 3 in 540 kills
+# weighed by the factor; the constellations' none in 337 world bosses, its rate a guess below that.
+beecatdragonfragment: [{per_unit: 1, items: {item/dragon/egg/beecat_notrade_fragment: [1, 1]}}]
+jungledragonfragment: [{per_unit: 1, items: {item/dragon/egg/green_notrade_fragment_new: [1, 1]}}]
+lavadragonfragment: [{per_unit: 1, items: {item/dragon/egg/lava_notrade_fragment: [1, 1]}}]
+spiderdragonfragment: [{per_unit: 1, items: {item/dragon/egg/spider_notrade_fragment_new: [1, 1]}}]
+constellation_dragon_fragment: [{per_unit: 0.1, items: {item/dragon/egg/constellations_notrade_fragment_new: [1, 1]}}]
 # The invaders' (wiki): the Shadow and Ice Giants' Eye of Q'bthulhu, "common", their Tentacle, "uncommon", and the
-# Shadow Giant's Pearl of Wisdom, "rare"; the Ice Giant's Winter Chest and the heckbugs' Skittering Heart Box,
+# Shadow Giant's Pearl of Wisdom, "rare" (seen: both the Eye and the Tentacle in 8 of 8 kills, no Pearl); the Ice Giant's Winter Chest and the heckbugs' Skittering Heart Box,
 # "common"; the Turkeytopia turkey's box, "uncommon", and mounts, "rare"; the Ladybug Invader's. The rates are guesses.
 shadowgiant:
-  - {chance: 50, items: {item/crafting/eye: [1, 1]}}
-  - {chance: 13, items: {item/crafting/tentacle: [1, 1]}}
+  - {items: {item/crafting/eye: [1, 1]}}
+  - {items: {item/crafting/tentacle: [1, 1]}}
   - {chance: 2, items: {item/crafting/pearl: [1, 1]}}
 icegiantinvader: [{chance: 50, items: {item/lootbox/adventure/icegiant: [1, 1]}}]
 event_hellbug_2020: &heartbox [{chance: 50, items: {item/lootbox/adventure/vday_2016: [1, 1]}}]
@@ -240,6 +331,15 @@ giantlandstrophy_boss:
       placeable/deco/giantlands/deco_trophy_giantlands_dream_monster_ultra: [1, 1]
       placeable/deco/giantlands/deco_trophy_giantlands_dream_monster_ultrafrost: [1, 1]
       placeable/deco/giantlands/deco_trophy_giantlands_dream_monster_ultrafire: [1, 1]
+# Their own: a trophy seen 9 times in some 740 rolls of the first two, the Sunderer's mount once in 270; the others'
+# alike.
+giantlands_dream_mon_rareloot_ultra: [{per_unit: 1.2, items: {placeable/deco/giantlands/deco_trophy_giantlands_dream_monster_ultra: [1, 1]}}]
+giantlands_dream_mon_fire_rareloot_ultra: [{per_unit: 1.2, items: {placeable/deco/giantlands/deco_trophy_giantlands_dream_monster_ultrafire: [1, 1]}}]
+giantlands_dream_mon_frost_rareloot_ultra: [{per_unit: 1.2, items: {placeable/deco/giantlands/deco_trophy_giantlands_dream_monster_ultrafrost: [1, 1]}}]
+giantlands_luna_stars_rareloot: [{per_unit: 1.2, items: {placeable/deco/giantlands/deco_trophy_giantlands_luna_stars: [1, 1]}}]
+giantlands_lobster_rareloot:
+  - {per_unit: 1.2, items: {placeable/deco/trophy_boss_lobster_giantlands: [1, 1]}}
+  - {per_unit: 0.4, items: {item/mount/ufo_sunderer: [1, 1]}}
 empowered_ashen_loot_tag: [{items: {item/dragon/egg/dragonserpent_ashen_fragment_notrade: [1, 1]}}]
 empowered_irradiant_loot_tag: [{items: {item/dragon/egg/dragon_sunseeker_fragment_notrade: [1, 1]}}]
 giantlandstrophy_empowered_hellbugashen: [{chance: 5, items: {placeable/deco/giantlands/deco_trophy_giantlands_emp_hellbug_ashen: [1, 1]}}]
@@ -265,75 +365,38 @@ clam_depths_air_trophy: [{chance: 1.4, items: {placeable/deco/depths/deco_trophy
 dragonfly_depths_fire_trophy: [{chance: 1.4, items: {placeable/deco/depths/deco_trophy_dragonfly_depths_fire: [1, 1]}}]
 observer_depths_air_trophy: [{chance: 1.4, items: {placeable/deco/depths/deco_trophy_observer_depths_air: [1, 1]}}]
 crab_depths_water_trophy: [{chance: 1.4, items: {placeable/deco/depths/deco_trophy_crab_depths_water: [1, 1]}}]
-# The chests of the Uplands' five-star dungeons (data/five_star.yaml). Seen at Uber 10, December 2026: a room's small one
-# held Crystal gear in 5.3 % of 24,103 shares, and so does the boss's without a key. Above it one tier more, a guess
-# after what players tell of Uber 11.
+# The Uplands' five-star chests. The small one's Crystal gear: seen in 1,103 of 21,528 shares at a factor of 1.5 at
+# level 13. The Unstable Sunder-Ark Cache's (item/key/giantlands_01_loot, a factor of 1): 25 of 136 with it, 37 with
+# another key and 16 with Sundercharge Crystals. Crystal 4 "in the Sundered Uplands at Uber 11" is the wiki's, its
+# weight chosen here.
 gl_5star_crystal_small:
-  - {zones: [13, 13], chance: 4.5, gear: [Crystal1, Crystal1]}
-  - {zones: [13, 13], chance: 0.6, gear: [Crystal2, Crystal2]}
-  - {zones: [13, 13], chance: 0.2, gear: [Crystal3, Crystal3]}
-  - {zones: [14, 15], chance: 4.5, gear: [Crystal2, Crystal2]}
-  - {zones: [14, 15], chance: 0.6, gear: [Crystal3, Crystal3]}
-  - {zones: [14, 15], chance: 0.2, gear: [Crystal4, Crystal4]}
-# The boss's opened with a key, by its loot item. Seen in 124 openings: Crystal 1 in 17, Crystal 2 in 3 and Crystal 3 in 1
-# (here less what the small tag gives), Sundercharge Crystals in 14, the key back in 35. Above Uber 10 as above.
-gl_5star_crystal:
-  - {zones: [13, 13], chance: 9.5, gear: [Crystal1, Crystal1]}
-  - {zones: [13, 13], chance: 2, gear: [Crystal2, Crystal2]}
-  - {zones: [13, 13], chance: 0.7, gear: [Crystal3, Crystal3]}
-  - {zones: [14, 15], chance: 9.5, gear: [Crystal2, Crystal2]}
-  - {zones: [14, 15], chance: 2, gear: [Crystal3, Crystal3]}
-  - {zones: [14, 15], chance: 0.7, gear: [Crystal4, Crystal4]}
-  - {chance: 11, items: {item/crafting/gl_sundercharge_crystal: [1, 1]}}
+  - {zones: [0, 13], per_unit: 3.44, crystal: {Crystal1: 945, Crystal2: 123, Crystal3: 44}}
+  - {zones: [14, 15], per_unit: 3.44, crystal: {Crystal1: 945, Crystal2: 123, Crystal3: 44, Crystal4: 15}}
+gl_5star_crystal: [{per_unit: 15.5, crystal: {Crystal1: 17, Crystal2: 6, Crystal3: 1}}]
 gl_5star_key:
-  - {chance: 28, items: {item/key/giantlands_01: [1, 1]}}
-  # A guess: none in the 124 openings.
-  - chance: 1.5
-    one: true
-    items:
-      item/mount/ufo_sunderer: [1, 1]
-      item/mount/rocket_saucer_notrade: [1, 1]
-      item/pet/griffon_sunderer: [1, 1]
-      item/pet/punchbot_tsaucer_notrade: [1, 1]
-# The depths' creatures': 84 of 32,701 recorded kills, and 40 of 2,756 for the last four (2026-12-30).
-# Its five-star bosses': 18 of 1,963 kills, none of the 266 of the water one.
-biped_tail_depths_air_boss_trophy: [{chance: 1, items: {placeable/deco/depths/deco_trophy_biped_tail_depths_air_boss: [1, 1]}}]
-clam_depths_fire_boss_trophy: [{chance: 1, items: {placeable/deco/depths/deco_trophy_clam_depths_fire_boss: [1, 1]}}]
-crab_depths_water_boss_trophy: [{chance: 1, items: {placeable/deco/depths/deco_trophy_crab_depths_water_boss: [1, 1]}}]
-# A depths five-star room's small chest beside lairchest, and its Rune Vault's keys' loot beside largechest and
-# dungeonchest: seen in 174 and 1,167 openings by one player, and 35 of the second key's (2026-12-30).
-geode_5star_sub:
-  - {items: {item/crafting/warpseed: [1, 1]}}
-  - {items: {item/crafting/runekeyfragment: [1, 1]}}
-  - {items: {item/crafting/kraken_shell_fragment: [1, 7]}, odds: [14, 14, 24, 45, 33, 27, 15]}
-runecrafting_5star_cache:
-  - {items: {item/crafting/deep_core: [1, 1]}}
-  - {items: {item/lootbox/gearcrafting: [2, 3]}, odds: [2, 1]}
-  - {chance: 63, items: {item/crafting/depths_soul: [1, 6]}, odds: [153, 201, 199, 105, 60, 19]}
-  - {chance: 40, items: {item/lootbox/depths_harvests: [1, 2]}, odds: [385, 82]}
-  - {chance: 26, items: {item/crafting/runecrafting/rune_fragment: [1, 3]}, odds: [226, 56, 24]}
-runecrafting_5star_cache_sparkling:
-  - {items: {item/crafting/deep_core: [1, 1]}}
-  - {items: {item/crafting/ore_deep: [1, 3]}, odds: [13, 0, 21]}
-  - {items: {item/crafting/runecrafting/rune_fragment: [1, 3]}, odds: [8, 1, 19]}
+  - {per_unit: 27, items: {item/key/giantlands_01: [1, 1]}}
+  - {per_unit: 12, items: {item/crafting/gl_sundercharge_crystal: [1, 2]}, odds: [13, 3]}
+  # What their names say of the Sunderer and its saucers. A guess: none in the 136.
+  - {per_unit: 1, one: true, items: {item/mount/ufo_sunderer: [1, 1], item/mount/rocket_saucer_notrade: [1, 1],
+     item/pet/griffon_sunderer: [1, 1], item/pet/punchbot_tsaucer_notrade: [1, 1]}}
 # The Forbidden Spires' dragon ogres and jade creatures (wiki: rare); the rate is a guess.
 phoenixfeather: [{chance: 2, items: {item/phoenixfeather: [1, 1]}}]
 dragonscaleblue: [{chance: 2, items: {item/dragonscale_blue: [1, 1]}}]
-candynpc: [{chance: 8, items: {item/crafting/cupcake: [1, 1]}}]
-fae: [{chance: 8, items: {item/crafting/faeriedust: [1, 1]}}]
+candynpc: [{per_unit: 14, items: {item/crafting/cupcake: [1, 1]}}]
+fae: [{per_unit: 14, items: {item/crafting/faeriedust: [1, 1]}}]
 # The Sky Realm's (the Radiant Ruins capture, one player).
 harvestingradiantprism: [{items: {item/crafting/radiantshard: [1, 1]}},
                          {chance: 1, items: {item/lootbox/radiant: [1, 1]}}]
 radiantgiant: [{items: {item/crafting/radiantshard: [18, 24]}, step: 2},
                {chance: 18, items: {item/lootbox/radiant: [1, 1]}}]
 radiantgianttrophy: [{chance: 1, items: {placeable/deco/trophy_giant_radiant: [1, 1]}}]
-# Every creature's and both chests' rare drops. The vaults and gem boxes, from Uber 5 (zone 8), have no seen basis.
-# An adventure box: "all adventure boxes could drop rarely from any monster" (wiki, Phoenix Adventurer's
-# Chest); seen, one Spire Spirits box in some 200 rolls. The talismans' worlds are their texts' ("Found very rarely
-# in Pure Midnight (11) and higher adventure worlds"), one a mount; their rates are guesses. Thursday doubles both
-# (data/loot.yaml daily_bonus).
+# Every creature's and both chests' rare drops. An adventure box: "all adventure boxes could drop rarely from any
+# monster" (wiki, Phoenix Adventurer's Chest); seen 577 in 49,000 rolls weighed by the factor, each box as often. The
+# talismans' worlds are their texts' ("Found very rarely in Pure Midnight (11) and higher adventure worlds"), one a
+# mount: seen 6 in the same rolls, the Shmeep's, the Panda's and the Rat's. The others' rates are guesses below what
+# was seen. No vault and no gem box in 7,900 kills. Thursday doubles both (data/loot.yaml daily_bonus).
 raredrop:
-  - chance: 0.5
+  - per_unit: 1.2
     one: true
     items: &adventure_boxes {item/lootbox/adventure/budgie: [1, 1], item/lootbox/adventure/cookiephant: [1, 1],
             item/lootbox/adventure/dragonkami: [1, 1], item/lootbox/adventure/earthdragon: [1, 1],
@@ -342,14 +405,12 @@ raredrop:
             item/lootbox/adventure/panda: [1, 1], item/lootbox/adventure/phoenix: [1, 1],
             item/lootbox/adventure/spider: [1, 1], item/lootbox/adventure/spires_01: [1, 1],
             item/lootbox/adventure/sushi: [1, 1]}
-  - {chance: 0.1, items: {item/crafting/talisman_llama: [1, 1]}}
-  - {zones: [0, 10], chance: 0.2, one: true, items: {item/crafting/talisman_corgi: [1, 1], item/crafting/talisman_cat: [1, 1]}}
-  - {zones: [11, 15], chance: 0.2, one: true, items: {item/crafting/talisman_panda: [1, 1],
+  - {per_unit: 0.004, items: {item/crafting/talisman_llama: [1, 1]}}
+  - {zones: [0, 10], per_unit: 0.012, one: true, items: {item/crafting/talisman_corgi: [1, 1], item/crafting/talisman_cat: [1, 1]}}
+  - {zones: [11, 15], per_unit: 0.012, one: true, items: {item/crafting/talisman_panda: [1, 1],
      item/crafting/talisman_rat: [1, 1], item/crafting/talisman_shmeep: [1, 1]}}
-  - {zones: [12, 15], chance: 0.1, items: {item/crafting/talisman_centaur: [1, 1]}}
-  - {table: LootTable_World_Curselands, chance: 0.2, items: {item/crafting/talisman_griffon: [1, 1]}}
-  - {zones: [8, 15], chance: 1, items: {item/lootbox/gearcrafting: [1, 1]}}
-  - {zones: [8, 15], chance: 1, gem_box: [1, 1]}
+  - {zones: [12, 15], per_unit: 0.004, items: {item/crafting/talisman_centaur: [1, 1]}}
+  - {table: LootTable_World_Curselands, per_unit: 0.004, items: {item/crafting/talisman_griffon: [1, 1]}}
 # What a club's fixtures add to its members' loot (data/club_fixtures.yaml `loot`), by their tiers. The items and each
 # tier's 1, 2 and 4 times are the fixtures' texts, as the Beacon's 5, 10 and 15 %; the others' first chances are guesses.
 LootTable_Fixture_Stable:
@@ -383,6 +444,8 @@ LootTable_Fixture_Hoard3:
 LootTable_Fixture_Gem: [{chance: 5, gem_box: [1, 1], prime: true}]
 LootTable_Fixture_Gem2: [{chance: 10, gem_box: [1, 1], prime: true}]
 LootTable_Fixture_Gem3: [{chance: 20, gem_box: [1, 1], prime: true}]
+# A rampage's creatures: seen for all 130 looters of 17.
+rampage_loot: [{items: {item/lootbox/update/luminopolis_bonus_materials: [1, 2]}, odds: [84, 16]}]
 # A gearcraft's progression leaf (libretrv_world::gearcraft). The item text says
 # crafting at the Gearcrafting Forge sometimes gives a Gearcrafter's Vault; the 5 % is
 # a guess.
@@ -401,8 +464,8 @@ gearcrafting_lootbox_lootbox_prog_02: [{items: {item/lootbox/gearcrafting: [1, 1
 gearcrafting_lootbox_lootbox_prog_03: [{items: {item/lootbox/gearcrafting: [2, 2]}}]
 # The Drop Booster's table: its effect (effects/gearcrafting/gearcrafting_dropbooster, 3,600 s) adds it to lairchest and
 # dungeonchest loot while it runs (its 0x394); the official table was the server's (unknown). Here
-# it is one Gearcrafter's Vault a chest, at any zone.
-LootTable_Gearcrafting_Dropbooster: [{items: {item/lootbox/gearcrafting: [1, 1]}}]
+# two more Gearcrafter's Vaults in three chests of four, seen in 2,957 shares of 49 players at levels 11 to 13.
+LootTable_Gearcrafting_Dropbooster: [{chance: 75, items: {item/lootbox/gearcrafting: [2, 2]}}]
 # Wiki, the Titans' drop tables: each one's mount caches, a second "very rare"; 5 / 8 / 12 %, a fifth of that.
 shadowtitan_spikewalker_rareloot: [{chance: 5, items: {item/lootbox/tower/spider_spikewalker: [1, 1]}}]
 shadowtitan_spikewalker_rareloot_hard: [{chance: 8, items: {item/lootbox/tower/spider_spikewalker: [1, 1]}}]
@@ -434,197 +497,200 @@ shadowtitan_dreadnought_trophy: [{chance: 5, items: {placeable/deco/trophy_boss_
 moontitan_luna_trophy: [{chance: 5, items: {placeable/deco/trophy_boss_luna: [1, 1]}}]
 hydrasnektrophy: [{chance: 5, items: {placeable/deco/trophy_hydrasnek: [1, 1]}}]
 # Every creature's wall trophy, by its prefab's trophy tag: "drops very rarely from monsters" (wiki, Wall
-# Trophy), a boss's oftener. 0.3 % is the Delves' (seen 2 in 630 kills), a boss's 5 % the Titans'. The items'
+# Trophy), a boss's oftener. Seen 18 of these in 5,107 kills, 3,150 weighed by the factor; a boss's 5 % is the Titans' (0
+# of 62 seen). The items'
 # text: a trophy composted gives the souls Martial Arts needs.
-archeosaurusbasictrophy: [{chance: 0.3, items: {placeable/deco/trophy_archeosaurus_basic: [1, 1]}}]
-balefiredragontrophy: [{chance: 0.3, items: {placeable/deco/trophy_dragon_balefire: [1, 1]}}]
-balegazertrophy_mana_fire: [{chance: 0.3, items: {placeable/deco/trophy_manacreature_fire: [1, 1]}}]   # The mana creatures' chance; none seen among 99 of its bearers born
+archeosaurusbasictrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_archeosaurus_basic: [1, 1]}}]
+balefiredragontrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_dragon_balefire: [1, 1]}}]
 balekingpurpletrophy: [{chance: 5, items: {placeable/deco/trophy_baleking_purple: [1, 1]}}]
 balekingtrophy: [{chance: 5, items: {placeable/deco/trophy_baleking: [1, 1]}}]
-batbooktrophy: [{chance: 0.3, items: {placeable/deco/trophy_bat_book: [1, 1]}}]
-batshadowtrophy: [{chance: 0.3, items: {placeable/deco/trophy_bat_shadow: [1, 1]}}]
-battrophy: [{chance: 0.3, items: {placeable/deco/trophy_bat: [1, 1]}}]
-beeshadowshoottrophy: [{chance: 0.3, items: {placeable/deco/trophy_bee_shadowshoot: [1, 1]}}]
-beeshadowtrophy: [{chance: 0.3, items: {placeable/deco/trophy_bee_shadow: [1, 1]}}]
-beetlejadetrophy: [{chance: 0.3, items: {placeable/deco/trophy_beetle_jade: [1, 1]}}]
-beetlesabretoothtrophy: [{chance: 0.3, items: {placeable/deco/trophy_beetle_sabretooth: [1, 1]}}]
-beetleshadowtrophy: [{chance: 0.3, items: {placeable/deco/trophy_beetle_shadow: [1, 1]}}]
-beetrophy: [{chance: 0.3, items: {placeable/deco/trophy_bee: [1, 1]}}]
-biped_bunfest_smasher_trophy: [{chance: 0.3, items: {placeable/deco/trophy_biped_bunfest_smasher: [1, 1]}}]
-biped_bunfest_thrower_trophy: [{chance: 0.3, items: {placeable/deco/trophy_biped_bunfest_thrower: [1, 1]}}]
-bipedshadowarmored01trophy: [{chance: 0.3, items: {placeable/deco/trophy_biped_shadow_armored_01: [1, 1]}}]
-blastflowergreentrophy: [{chance: 0.3, items: {placeable/deco/trophy_blastflower_greencave: [1, 1]}}]
-blastflowerorangetrophy: [{chance: 0.3, items: {placeable/deco/trophy_blastflower_orangecave: [1, 1]}}]
-blastflowerpurpletrophy: [{chance: 0.3, items: {placeable/deco/trophy_blastflower_purplecave: [1, 1]}}]
-bluepopmantrophy: [{chance: 0.3, items: {placeable/deco/trophy_candy_bipedm_popmanblue: [1, 1]}}]
-bonebladetrophy: [{chance: 0.3, items: {placeable/deco/trophy_boneblade: [1, 1]}}]
-bunfestclamtrophy: [{chance: 0.3, items: {placeable/deco/trophy_bunfestclam: [1, 1]}}]
-bunfestpinfaetrophy: [{chance: 0.3, items: {placeable/deco/trophy_bunfestpinfae: [1, 1]}}]
-cactuskingtrophy: [{chance: 0.3, items: {placeable/deco/trophy_cactus_king: [1, 1]}}]
-cactusmantrophy: [{chance: 0.3, items: {placeable/deco/trophy_cactus_man: [1, 1]}}]
-candybeetletrophy: [{chance: 0.3, items: {placeable/deco/trophy_candy_beetle: [1, 1]}}]
-candycornettrophy: [{chance: 0.3, items: {placeable/deco/trophy_candy_bee: [1, 1]}}]
-cannonbotbipedtrophy: [{chance: 0.3, items: {placeable/deco/trophy_robot_03: [1, 1]}}]
-cannonbotbipedtrophyamperium: [{chance: 0.3, items: {placeable/deco/trophy_robot_cannon_biped_amperium: [1, 1]}}]
-cannonbottrophy: [{chance: 0.3, items: {placeable/deco/trophy_robot: [1, 1]}}]
-cannonbottrophy_mana: [{chance: 0.3, items: {placeable/deco/trophy_manacreature_colorless: [1, 1]}}]
-castle_catastra_biped_tail_cat_caster_trophy: [{chance: 0.3, items: {placeable/deco/trophy_biped_tail_cat_caster: [1, 1]}}]
-castle_catastra_biped_tail_cat_reaper_trophy: [{chance: 0.3, items: {placeable/deco/trophy_biped_tail_cat_reaper: [1, 1]}}]
-castle_catastra_cat_skeleton_trophy: [{chance: 0.3, items: {placeable/deco/trophy_cat_skeleton: [1, 1]}}]
-castle_catastra_crab_catskull_trophy: [{chance: 0.3, items: {placeable/deco/trophy_crab_catskull: [1, 1]}}]
-castle_catastra_floateye_catskull_trophy: [{chance: 0.3, items: {placeable/deco/trophy_floateye_catskull: [1, 1]}}]
+batbooktrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_bat_book: [1, 1]}}]
+batshadowtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_bat_shadow: [1, 1]}}]
+battrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_bat: [1, 1]}}]
+beeshadowshoottrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_bee_shadowshoot: [1, 1]}}]
+beeshadowtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_bee_shadow: [1, 1]}}]
+beetlejadetrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_beetle_jade: [1, 1]}}]
+beetlesabretoothtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_beetle_sabretooth: [1, 1]}}]
+beetleshadowtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_beetle_shadow: [1, 1]}}]
+beetrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_bee: [1, 1]}}]
+biped_bunfest_smasher_trophy: [{per_unit: 0.6, items: {placeable/deco/trophy_biped_bunfest_smasher: [1, 1]}}]
+biped_bunfest_thrower_trophy: [{per_unit: 0.6, items: {placeable/deco/trophy_biped_bunfest_thrower: [1, 1]}}]
+bipedshadowarmored01trophy: [{per_unit: 0.6, items: {placeable/deco/trophy_biped_shadow_armored_01: [1, 1]}}]
+blastflowergreentrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_blastflower_greencave: [1, 1]}}]
+blastflowerorangetrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_blastflower_orangecave: [1, 1]}}]
+blastflowerpurpletrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_blastflower_purplecave: [1, 1]}}]
+bluepopmantrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_candy_bipedm_popmanblue: [1, 1]}}]
+bonebladetrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_boneblade: [1, 1]}}]
+bunfestclamtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_bunfestclam: [1, 1]}}]
+bunfestpinfaetrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_bunfestpinfae: [1, 1]}}]
+cactuskingtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_cactus_king: [1, 1]}}]
+cactusmantrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_cactus_man: [1, 1]}}]
+candybeetletrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_candy_beetle: [1, 1]}}]
+candycornettrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_candy_bee: [1, 1]}}]
+cannonbotbipedtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_robot_03: [1, 1]}}]
+cannonbotbipedtrophyamperium: [{per_unit: 0.6, items: {placeable/deco/trophy_robot_cannon_biped_amperium: [1, 1]}}]
+cannonbottrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_robot: [1, 1]}}]
+cannonbottrophy_mana: [{per_unit: 0.6, items: {placeable/deco/trophy_manacreature_colorless: [1, 1]}}]
+castle_catastra_biped_tail_cat_caster_trophy: [{per_unit: 0.6, items: {placeable/deco/trophy_biped_tail_cat_caster: [1, 1]}}]
+castle_catastra_biped_tail_cat_reaper_trophy: [{per_unit: 0.6, items: {placeable/deco/trophy_biped_tail_cat_reaper: [1, 1]}}]
+castle_catastra_cat_skeleton_trophy: [{per_unit: 0.6, items: {placeable/deco/trophy_cat_skeleton: [1, 1]}}]
+castle_catastra_crab_catskull_trophy: [{per_unit: 0.6, items: {placeable/deco/trophy_crab_catskull: [1, 1]}}]
+castle_catastra_floateye_catskull_trophy: [{per_unit: 0.6, items: {placeable/deco/trophy_floateye_catskull: [1, 1]}}]
 castle_catastra_generic_cat_caster_boss_trophy: [{chance: 5, items: {placeable/deco/trophy_castle_catastrophe_cat_caster_boss: [1, 1]}}]
-castle_catastra_nautilus_catskull_trophy: [{chance: 0.3, items: {placeable/deco/trophy_nautilus_catskull: [1, 1]}}]
-castle_catastra_soulthief_balefire_trophy: [{chance: 0.3, items: {placeable/deco/trophy_soulthief_balefire: [1, 1]}}]
-caterpillartentacletrophy: [{chance: 0.3, items: {placeable/deco/trophy_caterpillar_tentacle: [1, 1]}}]
-caterpillartrophy: [{chance: 0.3, items: {placeable/deco/trophy_caterpillar: [1, 1]}}]
-cavebeetletrophy: [{chance: 0.3, items: {placeable/deco/trophy_beetle_02: [1, 1]}}]
-caveshroomantrophy: [{chance: 0.3, items: {placeable/deco/trophy_shroomandark: [1, 1]}}]
-crabbluetrophy: [{chance: 0.3, items: {placeable/deco/trophy_crab_blue: [1, 1]}}]
-crabdeserttrophy: [{chance: 0.3, items: {placeable/deco/trophy_crab_desert: [1, 1]}}]
-crabshadowkingtrophy: [{chance: 0.3, items: {placeable/deco/trophy_crab_shadowking: [1, 1]}}]
-crabshadowtrophy: [{chance: 0.3, items: {placeable/deco/trophy_crab_shadow: [1, 1]}}]
-crabtrophy: [{chance: 0.3, items: {placeable/deco/trophy_crab: [1, 1]}}]
-crabtrophyamperium: [{chance: 0.3, items: {placeable/deco/trophy_crab_amplauncher: [1, 1]}}]
-crystalspidertrophy: [{chance: 0.3, items: {placeable/deco/trophy_crystalspider: [1, 1]}}]
-cyberdronetrophy: [{chance: 0.3, items: {placeable/deco/trophy_robot_02: [1, 1]}}]
-cyberdronetrophyamperium: [{chance: 0.3, items: {placeable/deco/trophy_bee_amperiumdrone: [1, 1]}}]
-darkfaefwarriortrophy: [{chance: 0.3, items: {placeable/deco/trophy_dfaefewar: [1, 1]}}]
-darkfaeroguetrophy: [{chance: 0.3, items: {placeable/deco/trophy_dfaeferog: [1, 1]}}]
-deathknighttrophy: [{chance: 0.3, items: {placeable/deco/trophy_deathknight: [1, 1]}}]
-dfaekingtrophy: [{chance: 0.3, items: {placeable/deco/trophy_dfaeking: [1, 1]}}]
-dfaemcastertrophy: [{chance: 0.3, items: {placeable/deco/trophy_dfaemacast: [1, 1]}}]
-dfaemwarriortrophy: [{chance: 0.3, items: {placeable/deco/trophy_dfaemawar: [1, 1]}}]
-dfaequeentrophy: [{chance: 0.3, items: {placeable/deco/trophy_dfaequeen: [1, 1]}}]
-diatrymabasictrophy: [{chance: 0.3, items: {placeable/deco/trophy_diatryma_basic: [1, 1]}}]
-diatrymabasictrophy_mana: [{chance: 0.3, items: {placeable/deco/trophy_manacreature_air: [1, 1]}}]
-dimetrodonbasictrophy: [{chance: 0.3, items: {placeable/deco/trophy_dimetrodon_basic: [1, 1]}}]
-dragonflyjadetrophy: [{chance: 0.3, items: {placeable/deco/trophy_dragonfly_jade: [1, 1]}}]
-dragonibluetrophy: [{chance: 0.3, items: {placeable/deco/trophy_dragoni_blue: [1, 1]}}]
-dragonigreentrophy: [{chance: 0.3, items: {placeable/deco/trophy_dragoni_green: [1, 1]}}]
-dragonipurpletrophy: [{chance: 0.3, items: {placeable/deco/trophy_dragoni_purple: [1, 1]}}]
-dragoniredtrophy: [{chance: 0.3, items: {placeable/deco/trophy_dragoni_red: [1, 1]}}]
-dragonwhelptrophy: [{chance: 0.3, items: {placeable/deco/trophy_dwhelp: [1, 1]}}]
-egyptianskeletontrophy: [{chance: 0.3, items: {placeable/deco/trophy_skeleton_emperor: [1, 1]}}]
-emberdraketrophy: [{chance: 0.3, items: {placeable/deco/trophy_drake: [1, 1]}}]
-faespidertrophy: [{chance: 0.3, items: {placeable/deco/trophy_faespider: [1, 1]}}]
-faewingtrophy: [{chance: 0.3, items: {placeable/deco/trophy_faewing: [1, 1]}}]
-firebugtrophy: [{chance: 0.3, items: {placeable/deco/trophy_lavabeetle: [1, 1]}}]
-fireflytrophy: [{chance: 0.3, items: {placeable/deco/trophy_firefly: [1, 1]}}]
-floateyepumpkintrophy: [{chance: 0.3, items: {placeable/deco/trophy_floateye_pumpkin: [1, 1]}}]
+castle_catastra_nautilus_catskull_trophy: [{per_unit: 0.6, items: {placeable/deco/trophy_nautilus_catskull: [1, 1]}}]
+castle_catastra_soulthief_balefire_trophy: [{per_unit: 0.6, items: {placeable/deco/trophy_soulthief_balefire: [1, 1]}}]
+caterpillartentacletrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_caterpillar_tentacle: [1, 1]}}]
+caterpillartrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_caterpillar: [1, 1]}}]
+cavebeetletrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_beetle_02: [1, 1]}}]
+caveshroomantrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_shroomandark: [1, 1]}}]
+crabbluetrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_crab_blue: [1, 1]}}]
+crabdeserttrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_crab_desert: [1, 1]}}]
+crabshadowkingtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_crab_shadowking: [1, 1]}}]
+crabshadowtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_crab_shadow: [1, 1]}}]
+crabtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_crab: [1, 1]}}]
+crabtrophyamperium: [{per_unit: 0.6, items: {placeable/deco/trophy_crab_amplauncher: [1, 1]}}]
+crystalspidertrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_crystalspider: [1, 1]}}]
+cyberdronetrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_robot_02: [1, 1]}}]
+cyberdronetrophyamperium: [{per_unit: 0.6, items: {placeable/deco/trophy_bee_amperiumdrone: [1, 1]}}]
+darkfaefwarriortrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_dfaefewar: [1, 1]}}]
+darkfaeroguetrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_dfaeferog: [1, 1]}}]
+deathknighttrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_deathknight: [1, 1]}}]
+dfaekingtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_dfaeking: [1, 1]}}]
+dfaemcastertrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_dfaemacast: [1, 1]}}]
+dfaemwarriortrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_dfaemawar: [1, 1]}}]
+dfaequeentrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_dfaequeen: [1, 1]}}]
+diatrymabasictrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_diatryma_basic: [1, 1]}}]
+diatrymabasictrophy_mana: [{per_unit: 0.6, items: {placeable/deco/trophy_manacreature_air: [1, 1]}}]
+dimetrodonbasictrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_dimetrodon_basic: [1, 1]}}]
+dragonflyjadetrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_dragonfly_jade: [1, 1]}}]
+dragonibluetrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_dragoni_blue: [1, 1]}}]
+dragonigreentrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_dragoni_green: [1, 1]}}]
+dragonipurpletrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_dragoni_purple: [1, 1]}}]
+dragoniredtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_dragoni_red: [1, 1]}}]
+dragonwhelptrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_dwhelp: [1, 1]}}]
+egyptianskeletontrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_skeleton_emperor: [1, 1]}}]
+emberdraketrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_drake: [1, 1]}}]
+faespidertrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_faespider: [1, 1]}}]
+faewingtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_faewing: [1, 1]}}]
+firebugtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_lavabeetle: [1, 1]}}]
+fireflytrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_firefly: [1, 1]}}]
+floateyepumpkintrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_floateye_pumpkin: [1, 1]}}]
 # The mana beasts': beside a world boss's loot the water one gave 23 and 100 Crystallized Aquatic Mana in 2 kills (December
 # 2026, thin); the others' inferred as its.
 foxspirit_manabeast_water_trophy:
   - {items: {item/currency/mysticism/trovian_mana_water: [20, 100]}}
-  - {chance: 0.3, items: {placeable/deco/trophy_manabeast_water: [1, 1]}}
-foxspiritsmokytrophy: [{chance: 0.3, items: {placeable/deco/trophy_foxspirit_smoky: [1, 1]}}]
-fruitbattrophy: [{chance: 0.3, items: {placeable/deco/trophy_candy_bat: [1, 1]}}]
-giant_wolf_alpha_trophy: [{chance: 0.3, items: {placeable/deco/events/august2022/trophy_giant_shadow_alpha: [1, 1]}}]
-giantlandstrophy_airfishradiant: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_airfish_radiant: [1, 1]}}]
-giantlandstrophy_beetleashen: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_beetle_ashen: [1, 1]}}]
-giantlandstrophy_bipedgiantashenbasic: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_biped_giant_ashen_basic: [1, 1]}}]
-giantlandstrophy_bipedgiantashencaster: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_biped_giant_ashen_caster: [1, 1]}}]
-giantlandstrophy_blastflowerashen: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_blastflower_ashen: [1, 1]}}]
-giantlandstrophy_bootradiant: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_boot_radiant: [1, 1]}}]
-giantlandstrophy_caterpillarashen: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_caterpillar_ashen: [1, 1]}}]
-giantlandstrophy_clamashen: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_clam_ashen: [1, 1]}}]
-giantlandstrophy_crabashen: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_crab_ashen: [1, 1]}}]
+  - {per_unit: 0.6, items: {placeable/deco/trophy_manabeast_water: [1, 1]}}
+foxspiritsmokytrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_foxspirit_smoky: [1, 1]}}]
+fruitbattrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_candy_bat: [1, 1]}}]
+giant_wolf_alpha_trophy: [{per_unit: 0.6, items: {placeable/deco/events/august2022/trophy_giant_shadow_alpha: [1, 1]}}]
+giantlandstrophy_airfishradiant: [{per_unit: 0.6, items: {placeable/deco/giantlands/deco_trophy_giantlands_airfish_radiant: [1, 1]}}]
+giantlandstrophy_beetleashen: [{per_unit: 0.6, items: {placeable/deco/giantlands/deco_trophy_giantlands_beetle_ashen: [1, 1]}}]
+giantlandstrophy_bipedgiantashenbasic: [{per_unit: 0.6, items: {placeable/deco/giantlands/deco_trophy_giantlands_biped_giant_ashen_basic: [1, 1]}}]
+giantlandstrophy_bipedgiantashencaster: [{per_unit: 0.6, items: {placeable/deco/giantlands/deco_trophy_giantlands_biped_giant_ashen_caster: [1, 1]}}]
+giantlandstrophy_blastflowerashen: [{per_unit: 0.6, items: {placeable/deco/giantlands/deco_trophy_giantlands_blastflower_ashen: [1, 1]}}]
+giantlandstrophy_bootradiant: [{per_unit: 0.6, items: {placeable/deco/giantlands/deco_trophy_giantlands_boot_radiant: [1, 1]}}]
+giantlandstrophy_caterpillarashen: [{per_unit: 0.6, items: {placeable/deco/giantlands/deco_trophy_giantlands_caterpillar_ashen: [1, 1]}}]
+giantlandstrophy_clamashen: [{per_unit: 0.6, items: {placeable/deco/giantlands/deco_trophy_giantlands_clam_ashen: [1, 1]}}]
+giantlandstrophy_crabashen: [{per_unit: 0.6, items: {placeable/deco/giantlands/deco_trophy_giantlands_crab_ashen: [1, 1]}}]
 giantlandstrophy_empowered_caterpillarashen: [{chance: 5, items: {placeable/deco/giantlands/deco_trophy_giantlands_emp_caterpillar_ashen: [1, 1]}}]
-giantlandstrophy_foxspiritradiantfish: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_foxspirit_radiantfish: [1, 1]}}]
-giantlandstrophy_giantradiantadmiral: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_giant_radiant_admiral: [1, 1]}}]
-giantlandstrophy_golemradiant: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_golem_radiant: [1, 1]}}]
-giantlandstrophy_hellbugashen: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_hellbug_ashen: [1, 1]}}]
-giantlandstrophy_lobberradiantairmine: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_lobber_radiant_airmine: [1, 1]}}]
-giantlandstrophy_pentapod_radiant: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_pentapod_radiant: [1, 1]}}]
-giantlandstrophy_robotcannonbipedradiant: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_robot_cannon_biped_radiant: [1, 1]}}]
-giantlandstrophy_tripodradiant: [{chance: 0.3, items: {placeable/deco/giantlands/deco_trophy_giantlands_tripod_radiant: [1, 1]}}]
-giantterracottatrophy: [{chance: 0.3, items: {placeable/deco/trophy_giant_terracotta: [1, 1]}}]
-gilatrophy: [{chance: 0.3, items: {placeable/deco/trophy_gila: [1, 1]}}]
-gingerbreadcultisttrophy: [{chance: 0.3, items: {placeable/deco/trophy_candy_bipedm_gingerbreadcultist: [1, 1]}}]
-gingerbreadmantrophy: [{chance: 0.3, items: {placeable/deco/trophy_candy_bipedm_gingerbreadman: [1, 1]}}]
-gloomwingtrophy: [{chance: 0.3, items: {placeable/deco/trophy_gloomwing: [1, 1]}}]
-goldenbeetletrophy: [{chance: 0.3, items: {placeable/deco/trophy_beetlegold: [1, 1]}}]
+giantlandstrophy_foxspiritradiantfish: [{per_unit: 0.6, items: {placeable/deco/giantlands/deco_trophy_giantlands_foxspirit_radiantfish: [1, 1]}}]
+giantlandstrophy_giantradiantadmiral: [{per_unit: 0.6, items: {placeable/deco/giantlands/deco_trophy_giantlands_giant_radiant_admiral: [1, 1]}}]
+giantlandstrophy_golemradiant: [{per_unit: 0.6, items: {placeable/deco/giantlands/deco_trophy_giantlands_golem_radiant: [1, 1]}}]
+giantlandstrophy_hellbugashen: [{per_unit: 0.6, items: {placeable/deco/giantlands/deco_trophy_giantlands_hellbug_ashen: [1, 1]}}]
+giantlandstrophy_lobberradiantairmine: [{per_unit: 0.6, items: {placeable/deco/giantlands/deco_trophy_giantlands_lobber_radiant_airmine: [1, 1]}}]
+giantlandstrophy_pentapod_radiant: [{per_unit: 0.6, items: {placeable/deco/giantlands/deco_trophy_giantlands_pentapod_radiant: [1, 1]}}]
+giantlandstrophy_robotcannonbipedradiant: [{per_unit: 0.6, items: {placeable/deco/giantlands/deco_trophy_giantlands_robot_cannon_biped_radiant: [1, 1]}}]
+giantlandstrophy_tripodradiant: [{per_unit: 0.6, items: {placeable/deco/giantlands/deco_trophy_giantlands_tripod_radiant: [1, 1]}}]
+giantterracottatrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_giant_terracotta: [1, 1]}}]
+gilatrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_gila: [1, 1]}}]
+gingerbreadcultisttrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_candy_bipedm_gingerbreadcultist: [1, 1]}}]
+gingerbreadmantrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_candy_bipedm_gingerbreadman: [1, 1]}}]
+gloomwingtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_gloomwing: [1, 1]}}]
+goldenbeetletrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_beetlegold: [1, 1]}}]
 golem_depths_water_trophy: [{chance: 5, items: {placeable/deco/depths/deco_trophy_golem_depths_water: [1, 1]}}]
-golem_qbthulhu_trophy: [{chance: 0.3, items: {placeable/deco/trophy_golem_qbthulhu: [1, 1]}}]
-golemtrophyamperium: [{chance: 0.3, items: {placeable/deco/trophy_golem_ampcannon: [1, 1]}}]
-griffonshadowtrophy: [{chance: 0.3, items: {placeable/deco/trophy_griffon_shadow: [1, 1]}}]
-gummywormLtrophy: [{chance: 0.3, items: {placeable/deco/trophy_candy_caterpillar: [1, 1]}}]
+golem_qbthulhu_trophy: [{per_unit: 0.6, items: {placeable/deco/trophy_golem_qbthulhu: [1, 1]}}]
+golemtrophyamperium: [{per_unit: 0.6, items: {placeable/deco/trophy_golem_ampcannon: [1, 1]}}]
+griffonshadowtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_griffon_shadow: [1, 1]}}]
+gummywormLtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_candy_caterpillar: [1, 1]}}]
 hellbug_manabeast_opal_trophy:
   - {items: {item/currency/mysticism/trovian_mana_opal: [20, 100]}}
-  - {chance: 0.3, items: {placeable/deco/trophy_manabeast_opal: [1, 1]}}
-icebeetletrophy: [{chance: 0.3, items: {placeable/deco/trophy_icebeetle: [1, 1]}}]
-icecreammantrophy: [{chance: 0.3, items: {placeable/deco/trophy_candy_bipedm_icecreamman: [1, 1]}}]
-icecreampriesttrophy: [{chance: 0.3, items: {placeable/deco/trophy_candy_bipedm_icecreampriest: [1, 1]}}]
-icedragontrophy: [{chance: 0.3, items: {placeable/deco/trophy_dragon_ice: [1, 1]}}]
+  - {per_unit: 0.6, items: {placeable/deco/trophy_manabeast_opal: [1, 1]}}
+icebeetletrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_icebeetle: [1, 1]}}]
+icecreammantrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_candy_bipedm_icecreamman: [1, 1]}}]
+icecreampriesttrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_candy_bipedm_icecreampriest: [1, 1]}}]
+icedragontrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_dragon_ice: [1, 1]}}]
 icegiantkingtrophy: [{chance: 5, items: {placeable/deco/trophy_giant_ice_king: [1, 1]}}]
-icegianttrophy: [{chance: 0.3, items: {placeable/deco/trophy_giant_ice: [1, 1]}}]
-iguanatrophy: [{chance: 0.3, items: {placeable/deco/trophy_iguana_green: [1, 1]}}]
+icegianttrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_giant_ice: [1, 1]}}]
+iguanatrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_iguana_green: [1, 1]}}]
 jellyfish_depths_fire_trophy: [{chance: 5, items: {placeable/deco/depths/deco_trophy_jellyfish_depths_fire: [1, 1]}}]
-ladybugtrophy: [{chance: 0.3, items: {placeable/deco/trophy_ladybug: [1, 1]}}]
-lavacrabtrophy: [{chance: 0.3, items: {placeable/deco/trophy_lavacrab: [1, 1]}}]
-lavamantrophy: [{chance: 0.3, items: {placeable/deco/trophy_lavaman: [1, 1]}}]
-licoricelashertrophy: [{chance: 0.3, items: {placeable/deco/trophy_candy_pplant: [1, 1]}}]
+ladybugtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_ladybug: [1, 1]}}]
+lavacrabtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_lavacrab: [1, 1]}}]
+lavamantrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_lavaman: [1, 1]}}]
+licoricelashertrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_candy_pplant: [1, 1]}}]
 lunacassandratrophy: [{chance: 5, items: {placeable/deco/trophy_luna_cassandra: [1, 1]}}]
-magmadraktrophy: [{chance: 0.3, items: {placeable/deco/trophy_magmadrak: [1, 1]}}]
-magmitotrophy: [{chance: 0.3, items: {placeable/deco/trophy_magmito: [1, 1]}}]
+magmadraktrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_magmadrak: [1, 1]}}]
+magmitotrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_magmito: [1, 1]}}]
 manta_depths_air_trophy: [{chance: 5, items: {placeable/deco/depths/deco_trophy_manta_depths_air: [1, 1]}}]
-march2024_caterpillar_lucky_trophy: [{chance: 0.3, items: {placeable/deco/events/2024/deco_trophy_mar2024_caterpillar_lucky: [1, 1]}}]
-march2024_moray_lucky_trophy: [{chance: 0.3, items: {placeable/deco/events/2024/deco_trophy_mar2024_moray_lucky: [1, 1]}}]
-minebottrophy: [{chance: 0.3, items: {placeable/deco/trophy_golem_minebot: [1, 1]}}]
-minerdrudgetrophy: [{chance: 0.3, items: {placeable/deco/trophy_miner_drudge: [1, 1]}}]
-minerforemantrophy: [{chance: 0.3, items: {placeable/deco/trophy_miner_foreman: [1, 1]}}]
-muffinkingtrophy: [{chance: 0.3, items: {placeable/deco/trophy_candy_bipedm_muffinking: [1, 1]}}]
-muffinmakertrophy: [{chance: 0.3, items: {placeable/deco/trophy_candy_cupcakecatapult: [1, 1]}}]
-muffinmantrophy: [{chance: 0.3, items: {placeable/deco/trophy_candy_bipedm_muffinman: [1, 1]}}]
+march2024_caterpillar_lucky_trophy: [{per_unit: 0.6, items: {placeable/deco/events/2024/deco_trophy_mar2024_caterpillar_lucky: [1, 1]}}]
+march2024_moray_lucky_trophy: [{per_unit: 0.6, items: {placeable/deco/events/2024/deco_trophy_mar2024_moray_lucky: [1, 1]}}]
+minebottrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_golem_minebot: [1, 1]}}]
+minerdrudgetrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_miner_drudge: [1, 1]}}]
+minerforemantrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_miner_foreman: [1, 1]}}]
+muffinkingtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_candy_bipedm_muffinking: [1, 1]}}]
+muffinmakertrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_candy_cupcakecatapult: [1, 1]}}]
+muffinmantrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_candy_bipedm_muffinman: [1, 1]}}]
 phoenix_manabeast_air_trophy:
   - {items: {item/currency/mysticism/trovian_mana_air: [20, 100]}}
-  - {chance: 0.3, items: {placeable/deco/trophy_manabeast_air: [1, 1]}}
+  - {per_unit: 0.6, items: {placeable/deco/trophy_manabeast_air: [1, 1]}}
 pinatagodtrojantrophy: [{chance: 5, items: {placeable/deco/trophy_pinatagod_trojan: [1, 1]}}]
-piratecannoneertrophy: [{chance: 0.3, items: {placeable/deco/trophy_pirate_cannoneer: [1, 1]}}]
-piratecaptaintrophy: [{chance: 0.3, items: {placeable/deco/trophy_pirate_captain: [1, 1]}}]
-piratemeleetrophy: [{chance: 0.3, items: {placeable/deco/trophy_pirate_melee: [1, 1]}}]
-pirateundeadcannoneertrophy: [{chance: 0.3, items: {placeable/deco/trophy_pirate_undead_cannoneer: [1, 1]}}]
-pirateundeadcaptaintrophy: [{chance: 0.3, items: {placeable/deco/trophy_pirate_undead_captain: [1, 1]}}]
-pirateundeadmeleetrophy: [{chance: 0.3, items: {placeable/deco/trophy_pirate_undead_melee: [1, 1]}}]
-pitcherplanttrophy: [{chance: 0.3, items: {placeable/deco/trophy_pplant: [1, 1]}}]
+piratecannoneertrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_pirate_cannoneer: [1, 1]}}]
+piratecaptaintrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_pirate_captain: [1, 1]}}]
+piratemeleetrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_pirate_melee: [1, 1]}}]
+pirateundeadcannoneertrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_pirate_undead_cannoneer: [1, 1]}}]
+pirateundeadcaptaintrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_pirate_undead_captain: [1, 1]}}]
+pirateundeadmeleetrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_pirate_undead_melee: [1, 1]}}]
+pitcherplanttrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_pplant: [1, 1]}}]
 plasmablack_boss_trophy: [{chance: 5, items: {placeable/deco/trophy_pirate_plasmablack_boss: [1, 1]}}]
 plasmablue_boss_trophy: [{chance: 5, items: {placeable/deco/trophy_pirate_plasmablue_boss: [1, 1]}}]
 plasmagreen_boss_trophy: [{chance: 5, items: {placeable/deco/trophy_pirate_plasmagreen_boss: [1, 1]}}]
 plasmared_boss_trophy: [{chance: 5, items: {placeable/deco/trophy_pirate_plasmared_boss: [1, 1]}}]
-polarwormtrophy: [{chance: 0.3, items: {placeable/deco/trophy_polarworm: [1, 1]}}]
+polarwormtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_polarworm: [1, 1]}}]
 prophetkikaijutrophy: [{chance: 5, items: {placeable/deco/trophy_prophet_kikaiju: [1, 1]}}]
-punchbotshadowtrophy: [{chance: 0.3, items: {placeable/deco/trophy_punchbotshadow: [1, 1]}}]
-punchbottrophy: [{chance: 0.3, items: {placeable/deco/trophy_punchbot: [1, 1]}}]
-punchbottrophyamperium: [{chance: 0.3, items: {placeable/deco/trophy_punchbot_amperium: [1, 1]}}]
+punchbotshadowtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_punchbotshadow: [1, 1]}}]
+punchbottrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_punchbot: [1, 1]}}]
+punchbottrophyamperium: [{per_unit: 0.6, items: {placeable/deco/trophy_punchbot_amperium: [1, 1]}}]
 punchbottrophyamperiumboss: [{chance: 5, items: {placeable/deco/trophy_punchbot_amperium_boss: [1, 1]}}]
-punchcaketrophy: [{chance: 0.3, items: {placeable/deco/trophy_candy_punchcake: [1, 1]}}]
-quetzalcoatlusbasictrophy: [{chance: 0.3, items: {placeable/deco/trophy_quetzalcoatlus_basic: [1, 1]}}]
-quetzalcoatlustrophyamperium: [{chance: 0.3, items: {placeable/deco/trophy_quetzalcoatlus_amperium: [1, 1]}}]
-qutezCrowTrophy: [{chance: 0.3, items: {placeable/deco/events/oct2021/trophy_oct2021_quetzalcoatlus_crow: [1, 1]}}]
-qutezOwlTrophy: [{chance: 0.3, items: {placeable/deco/events/oct2021/trophy_oct2021_quetzalcoatlus_owl: [1, 1]}}]
-radiantmeleetrophy: [{chance: 0.3, items: {placeable/deco/trophy_radiant_melee: [1, 1]}}]
-reddragontrophy: [{chance: 0.3, items: {placeable/deco/trophy_dragon_red: [1, 1]}}]
-redpopmantrophy: [{chance: 0.3, items: {placeable/deco/trophy_candy_bipedm_popmanred: [1, 1]}}]
-rimetalontrophy: [{chance: 0.3, items: {placeable/deco/trophy_wraithice: [1, 1]}}]
-robobeetrophy: [{chance: 0.3, items: {placeable/deco/trophy_decompiler: [1, 1]}}]
-robohumanoidtrophy: [{chance: 0.3, items: {placeable/deco/trophy_cyberian: [1, 1]}}]
-robohumanoidtrophyamperium: [{chance: 0.3, items: {placeable/deco/trophy_biped_amperiumbot: [1, 1]}}]
-robospidertrophy: [{chance: 0.3, items: {placeable/deco/trophy_robospider: [1, 1]}}]
-robospidertrophyamperium: [{chance: 0.3, items: {placeable/deco/trophy_spider_amperium: [1, 1]}}]
-robowraithtrophy: [{chance: 0.3, items: {placeable/deco/trophy_robowraith: [1, 1]}}]
-robowraithtrophyamperium: [{chance: 0.3, items: {placeable/deco/trophy_robowraith_amperium: [1, 1]}}]
-saloonbottrophy: [{chance: 0.3, items: {placeable/deco/trophy_saloonbot: [1, 1]}}]
-sarcosuchustrophy: [{chance: 0.3, items: {placeable/deco/trophy_sarcosuchus: [1, 1]}}]
-scarabtrophy: [{chance: 0.3, items: {placeable/deco/trophy_beetle: [1, 1]}}]
-scissorhandbasictrophy: [{chance: 0.3, items: {placeable/deco/trophy_scissorhand_basic: [1, 1]}}]
-scissorhandshadowtrophy: [{chance: 0.3, items: {placeable/deco/trophy_scissorhand_shadow: [1, 1]}}]
-shadowbipedtrophy: [{chance: 0.3, items: {placeable/deco/trophy_shaddude: [1, 1]}}]
-shadowgianttrophy: [{chance: 0.3, items: {placeable/deco/trophy_giant_shadow: [1, 1]}}]
+punchcaketrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_candy_punchcake: [1, 1]}}]
+quetzalcoatlusbasictrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_quetzalcoatlus_basic: [1, 1]}}]
+quetzalcoatlustrophyamperium: [{per_unit: 0.6, items: {placeable/deco/trophy_quetzalcoatlus_amperium: [1, 1]}}]
+qutezCrowTrophy: [{per_unit: 0.6, items: {placeable/deco/events/oct2021/trophy_oct2021_quetzalcoatlus_crow: [1, 1]}}]
+qutezOwlTrophy: [{per_unit: 0.6, items: {placeable/deco/events/oct2021/trophy_oct2021_quetzalcoatlus_owl: [1, 1]}}]
+radiantmeleetrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_radiant_melee: [1, 1]}}]
+reddragontrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_dragon_red: [1, 1]}}]
+redpopmantrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_candy_bipedm_popmanred: [1, 1]}}]
+rimetalontrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_wraithice: [1, 1]}}]
+robobeetrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_decompiler: [1, 1]}}]
+robohumanoidtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_cyberian: [1, 1]}}]
+robohumanoidtrophyamperium: [{per_unit: 0.6, items: {placeable/deco/trophy_biped_amperiumbot: [1, 1]}}]
+robospidertrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_robospider: [1, 1]}}]
+robospidertrophyamperium: [{per_unit: 0.6, items: {placeable/deco/trophy_spider_amperium: [1, 1]}}]
+robowraithtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_robowraith: [1, 1]}}]
+robowraithtrophyamperium: [{per_unit: 0.6, items: {placeable/deco/trophy_robowraith_amperium: [1, 1]}}]
+saloonbottrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_saloonbot: [1, 1]}}]
+sarcosuchustrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_sarcosuchus: [1, 1]}}]
+scarabtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_beetle: [1, 1]}}]
+scissorhandbasictrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_scissorhand_basic: [1, 1]}}]
+scissorhandshadowtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_scissorhand_shadow: [1, 1]}}]
+shadowbipedtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_shaddude: [1, 1]}}]
+shadowgianttrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_giant_shadow: [1, 1]}}]
 shadowhulktrophy: [{chance: 5, items: {placeable/deco/trophy_dreammonster: [1, 1]}}]
-shadowknighttrophy: [{chance: 0.3, items: {placeable/deco/trophy_shadknight: [1, 1]}}]
-shadowspidertrophy: [{chance: 0.3, items: {placeable/deco/trophy_shadspider: [1, 1]}}]
+shadowknighttrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_shadknight: [1, 1]}}]
+shadowspidertrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_shadspider: [1, 1]}}]
 # Snowfest's Present Dungeons, December 2026: 30 chests at level 1 and 8 at 6; the levels between are guessed by them.
+# Beside dungeonchest's two rolls a third for a gem box: 44 in 43 shares at levels 6 to 15, where a factor of 5 alone
+# would give 30.
 snowfest_tree_dungeon:
+  - {zones: [4, 15], chance: 32, gem_box: [1, 1]}
   - {zones: [0, 3], items: {item/crafting/events/december2024_pristine_snow: [6, 16]}, odds: [1, 5, 3, 6, 3, 4, 3, 3, 1, 0, 1]}
   - {zones: [4, 15], items: {item/crafting/events/december2024_pristine_snow: [1, 3]}}
 # Their mimic's, beside its lair's chest: 7 kills, all with 3; the fragments' two counts are read from the sums.
@@ -634,92 +700,98 @@ mimic_snowfest_dungeon:
   - {chance: 50, items: {item/crafting/warpseed: [3, 3]}}
 # Snowfest's Snowvaders: one remnant a kill (seen, 52 of 52 kills); their trophies' chance as the others'.
 december_2024_snowvader_remnant: [{items: {item/crafting/events/december2024_snowvader_remnants: [1, 1]}}]
-trophy_biped_snowman: [{chance: 0.3, items: {placeable/deco/events/2024/deco_trophy_biped_snowman: [1, 1]}}]
-trophy_boot_snowman: [{chance: 0.3, items: {placeable/deco/events/2024/deco_trophy_boot_snowman: [1, 1]}}]
-trophy_stiltstitcher_snowman: [{chance: 0.3, items: {placeable/deco/events/2024/deco_trophy_stiltstitcher_snowman: [1, 1]}}]
-shadowturkeytrophy: [{chance: 0.3, items: {placeable/deco/trophy_turkey_shadow: [1, 1]}}]
-sharkmanbasictrophy: [{chance: 0.3, items: {placeable/deco/trophy_sharkman_basic: [1, 1]}}]
-sharkmancastertrophy: [{chance: 0.3, items: {placeable/deco/trophy_sharkman_caster: [1, 1]}}]
-sharkmanspeartrophy: [{chance: 0.3, items: {placeable/deco/trophy_sharkman_spear: [1, 1]}}]
-shearwingtrophy: [{chance: 0.3, items: {placeable/deco/trophy_shearwing: [1, 1]}}]
-shriketrophy: [{chance: 0.3, items: {placeable/deco/trophy_shrikeblue: [1, 1]}}]
-shroomantrophy: [{chance: 0.3, items: {placeable/deco/trophy_shrooman: [1, 1]}}]
-skeledraktrophy: [{chance: 0.3, items: {placeable/deco/trophy_skeledrak: [1, 1]}}]
-skeltrophy: [{chance: 0.3, items: {placeable/deco/trophy_skeleton: [1, 1]}}]
-snowspiritftrophy: [{chance: 0.3, items: {placeable/deco/trophy_snowspiritf: [1, 1]}}]
-snowspiritmtrophy: [{chance: 0.3, items: {placeable/deco/trophy_snowspiritm: [1, 1]}}]
-soulthiefjadetrophy: [{chance: 0.3, items: {placeable/deco/trophy_soulthief_jade: [1, 1]}}]
-spidertrophy: [{chance: 0.3, items: {placeable/deco/trophy_spider_01: [1, 1]}}]
-steambotbosstrophy: [{chance: 0.3, items: {placeable/deco/trophy_steambot_boss: [1, 1]}}]
-steambottrophy: [{chance: 0.3, items: {placeable/deco/trophy_steambot: [1, 1]}}]
-stingdraketrophy: [{chance: 0.3, items: {placeable/deco/trophy_stingdrake: [1, 1]}}]
-stranglertrophy: [{chance: 0.3, items: {placeable/deco/trophy_strangler: [1, 1]}}]
-sunfesttrophy_crabcarys: [{chance: 0.3, items: {placeable/deco/trophy_sunfest_carys_crab: [1, 1]}}]
-sunfesttrophy_crabpanatea: [{chance: 0.3, items: {placeable/deco/trophy_sunfest_panatea_crab: [1, 1]}}]
-sunfesttrophy_crabtysorion: [{chance: 0.3, items: {placeable/deco/trophy_sunfest_tysorion_crab: [1, 1]}}]
-sunfesttrophy_diatrymacarys: [{chance: 0.3, items: {placeable/deco/trophy_sunfest_carys_diatryma: [1, 1]}}]
-sunfesttrophy_diatrymapanatea: [{chance: 0.3, items: {placeable/deco/trophy_sunfest_panatea_diatryma: [1, 1]}}]
-sunfesttrophy_diatrymatysorion: [{chance: 0.3, items: {placeable/deco/trophy_sunfest_tysorion_diatryma: [1, 1]}}]
-sunfesttrophy_iguanacarys: [{chance: 0.3, items: {placeable/deco/trophy_sunfest_carys_iguana: [1, 1]}}]
-sunfesttrophy_iguanapanatea: [{chance: 0.3, items: {placeable/deco/trophy_sunfest_panatea_iguana: [1, 1]}}]
-sunfesttrophy_iguanatysorion: [{chance: 0.3, items: {placeable/deco/trophy_sunfest_tysorion_iguana: [1, 1]}}]
-sunfesttrophy_quetzalcoatluscarys: [{chance: 0.3, items: {placeable/deco/trophy_sunfest_carys_quetzalcoatlus: [1, 1]}}]
-sunfesttrophy_quetzalcoatluspanatea: [{chance: 0.3, items: {placeable/deco/trophy_sunfest_panatea_quetzalcoatlus: [1, 1]}}]
-sunfesttrophy_quetzalcoatlustysorion: [{chance: 0.3, items: {placeable/deco/trophy_sunfest_tysorion_quetzalcoatlus: [1, 1]}}]
-taseroidtrophy: [{chance: 0.3, items: {placeable/deco/trophy_taseroid: [1, 1]}}]
-tenterrortrophy: [{chance: 0.3, items: {placeable/deco/trophy_tenterror: [1, 1]}}]
-terracottawarriortrophy: [{chance: 0.3, items: {placeable/deco/trophy_terracotta_warrior: [1, 1]}}]
+trophy_biped_snowman: [{per_unit: 0.6, items: {placeable/deco/events/2024/deco_trophy_biped_snowman: [1, 1]}}]
+trophy_boot_snowman: [{per_unit: 0.6, items: {placeable/deco/events/2024/deco_trophy_boot_snowman: [1, 1]}}]
+trophy_stiltstitcher_snowman: [{per_unit: 0.6, items: {placeable/deco/events/2024/deco_trophy_stiltstitcher_snowman: [1, 1]}}]
+shadowturkeytrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_turkey_shadow: [1, 1]}}]
+sharkmanbasictrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_sharkman_basic: [1, 1]}}]
+sharkmancastertrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_sharkman_caster: [1, 1]}}]
+sharkmanspeartrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_sharkman_spear: [1, 1]}}]
+shearwingtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_shearwing: [1, 1]}}]
+shriketrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_shrikeblue: [1, 1]}}]
+shroomantrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_shrooman: [1, 1]}}]
+skeledraktrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_skeledrak: [1, 1]}}]
+skeltrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_skeleton: [1, 1]}}]
+snowspiritftrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_snowspiritf: [1, 1]}}]
+snowspiritmtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_snowspiritm: [1, 1]}}]
+soulthiefjadetrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_soulthief_jade: [1, 1]}}]
+spidertrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_spider_01: [1, 1]}}]
+steambotbosstrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_steambot_boss: [1, 1]}}]
+steambottrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_steambot: [1, 1]}}]
+stingdraketrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_stingdrake: [1, 1]}}]
+stranglertrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_strangler: [1, 1]}}]
+sunfesttrophy_crabcarys: [{per_unit: 0.6, items: {placeable/deco/trophy_sunfest_carys_crab: [1, 1]}}]
+sunfesttrophy_crabpanatea: [{per_unit: 0.6, items: {placeable/deco/trophy_sunfest_panatea_crab: [1, 1]}}]
+sunfesttrophy_crabtysorion: [{per_unit: 0.6, items: {placeable/deco/trophy_sunfest_tysorion_crab: [1, 1]}}]
+sunfesttrophy_diatrymacarys: [{per_unit: 0.6, items: {placeable/deco/trophy_sunfest_carys_diatryma: [1, 1]}}]
+sunfesttrophy_diatrymapanatea: [{per_unit: 0.6, items: {placeable/deco/trophy_sunfest_panatea_diatryma: [1, 1]}}]
+sunfesttrophy_diatrymatysorion: [{per_unit: 0.6, items: {placeable/deco/trophy_sunfest_tysorion_diatryma: [1, 1]}}]
+sunfesttrophy_iguanacarys: [{per_unit: 0.6, items: {placeable/deco/trophy_sunfest_carys_iguana: [1, 1]}}]
+sunfesttrophy_iguanapanatea: [{per_unit: 0.6, items: {placeable/deco/trophy_sunfest_panatea_iguana: [1, 1]}}]
+sunfesttrophy_iguanatysorion: [{per_unit: 0.6, items: {placeable/deco/trophy_sunfest_tysorion_iguana: [1, 1]}}]
+sunfesttrophy_quetzalcoatluscarys: [{per_unit: 0.6, items: {placeable/deco/trophy_sunfest_carys_quetzalcoatlus: [1, 1]}}]
+sunfesttrophy_quetzalcoatluspanatea: [{per_unit: 0.6, items: {placeable/deco/trophy_sunfest_panatea_quetzalcoatlus: [1, 1]}}]
+sunfesttrophy_quetzalcoatlustysorion: [{per_unit: 0.6, items: {placeable/deco/trophy_sunfest_tysorion_quetzalcoatlus: [1, 1]}}]
+taseroidtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_taseroid: [1, 1]}}]
+tenterrortrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_tenterror: [1, 1]}}]
+terracottawarriortrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_terracotta_warrior: [1, 1]}}]
 trex_manabeast_fire_trophy:
   - {items: {item/currency/mysticism/trovian_mana_fire: [20, 100]}}
-  - {chance: 0.3, items: {placeable/deco/trophy_manabeast_fire: [1, 1]}}
-trexbasictrophy: [{chance: 0.3, items: {placeable/deco/trophy_trex_basic: [1, 1]}}]
-triceratopsbasictrophy: [{chance: 0.3, items: {placeable/deco/trophy_triceratops_basic: [1, 1]}}]
-triceratopsramwhitetrophy: [{chance: 0.3, items: {placeable/deco/trophy_ram_white: [1, 1]}}]
-trogapebosstrophy: [{chance: 0.3, items: {placeable/deco/trophy_trog_apeboss: [1, 1]}}]
-trogapetrophy: [{chance: 0.3, items: {placeable/deco/trophy_trog_ape: [1, 1]}}]
-trogbirdbosstrophy: [{chance: 0.3, items: {placeable/deco/trophy_trog_birdboss: [1, 1]}}]
-trogbirdtrophy: [{chance: 0.3, items: {placeable/deco/trophy_trog_bird: [1, 1]}}]
-trogdinobosstrophy: [{chance: 0.3, items: {placeable/deco/trophy_trog_dinoboss: [1, 1]}}]
-trogdinotrophy: [{chance: 0.3, items: {placeable/deco/trophy_trog_dino: [1, 1]}}]
-trogfrogbosstrophy: [{chance: 0.3, items: {placeable/deco/trophy_trog_frogboss: [1, 1]}}]
-trogfrogtrophy: [{chance: 0.3, items: {placeable/deco/trophy_trog_frog: [1, 1]}}]
+  - {per_unit: 0.6, items: {placeable/deco/trophy_manabeast_fire: [1, 1]}}
+trexbasictrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_trex_basic: [1, 1]}}]
+triceratopsbasictrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_triceratops_basic: [1, 1]}}]
+triceratopsramwhitetrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_ram_white: [1, 1]}}]
+trogapebosstrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_trog_apeboss: [1, 1]}}]
+trogapetrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_trog_ape: [1, 1]}}]
+trogbirdbosstrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_trog_birdboss: [1, 1]}}]
+trogbirdtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_trog_bird: [1, 1]}}]
+trogdinobosstrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_trog_dinoboss: [1, 1]}}]
+trogdinotrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_trog_dino: [1, 1]}}]
+trogfrogbosstrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_trog_frogboss: [1, 1]}}]
+trogfrogtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_trog_frog: [1, 1]}}]
 trophy_boss_pinatagod: [{chance: 5, items: {placeable/deco/trophy_boss_pinatagod: [1, 1]}}]
 trophy_dragon_pirate: [{chance: 5, items: {placeable/deco/trophy_dragon_pirate: [1, 1]}}]
-trophyGeodePentapodShadowcaster: [{chance: 0.3, items: {placeable/deco/trophy_geode_pentapod_shadowcaster: [1, 1]}}]
-trophyGeodeMorayShadowmage: [{chance: 0.3, items: {placeable/deco/trophy_geode_moray_shadowmage: [1, 1]}}]
-trophyGeodeFoxspiritShadowfish: [{chance: 0.3, items: {placeable/deco/trophy_geode_foxspirit_shadowfish: [1, 1]}}]
-trophyGeodeClamShadow: [{chance: 0.3, items: {placeable/deco/trophy_geode_clam_shadow: [1, 1]}}]
-crabbluetrophy_mana_opal: [{chance: 0.3, items: {placeable/deco/trophy_manacreature_opal: [1, 1]}}]
-trophyGeodeBipedmedCrabwarrior: [{chance: 0.3, items: {placeable/deco/trophy_geode_bipedmed_crabwarrior: [1, 1]}}]
+trophyGeodePentapodShadowcaster: [{per_unit: 0.6, items: {placeable/deco/trophy_geode_pentapod_shadowcaster: [1, 1]}}]
+trophyGeodeMorayShadowmage: [{per_unit: 0.6, items: {placeable/deco/trophy_geode_moray_shadowmage: [1, 1]}}]
+trophyGeodeFoxspiritShadowfish: [{per_unit: 0.6, items: {placeable/deco/trophy_geode_foxspirit_shadowfish: [1, 1]}}]
+trophyGeodeClamShadow: [{per_unit: 0.6, items: {placeable/deco/trophy_geode_clam_shadow: [1, 1]}}]
+# The depths' creatures': 84 of 32,701 recorded kills, and 40 of 2,756 for the last four (2026-12-30).
+# Its five-star bosses': 18 of 1,963 kills, none of the 266 of the water one.
+biped_tail_depths_air_boss_trophy: [{chance: 1, items: {placeable/deco/depths/deco_trophy_biped_tail_depths_air_boss: [1, 1]}}]
+clam_depths_fire_boss_trophy: [{chance: 1, items: {placeable/deco/depths/deco_trophy_clam_depths_fire_boss: [1, 1]}}]
+crab_depths_water_boss_trophy: [{chance: 1, items: {placeable/deco/depths/deco_trophy_crab_depths_water_boss: [1, 1]}}]
+balegazertrophy_mana_fire: [{per_unit: 0.6, items: {placeable/deco/trophy_manacreature_fire: [1, 1]}}]
+crabbluetrophy_mana_opal: [{per_unit: 0.6, items: {placeable/deco/trophy_manacreature_opal: [1, 1]}}]
+trophyGeodeBipedmedCrabwarrior: [{per_unit: 0.6, items: {placeable/deco/trophy_geode_bipedmed_crabwarrior: [1, 1]}}]
 trophyGeodeJellyfishShadow: [{chance: 5, items: {placeable/deco/trophy_geode_jellyfish_shadow: [1, 1]}}]
 trophyGeodeLobsterBrawler: [{chance: 5, items: {placeable/deco/trophy_geode_lobster_brawler: [1, 1]}}]
 trophyGeodeMantaShadow: [{chance: 5, items: {placeable/deco/trophy_geode_manta_shadow: [1, 1]}}]
-trophyGeodeMorayShadowmage_mana_water: [{chance: 0.3, items: {placeable/deco/trophy_manacreature_water: [1, 1]}}]
-trophyGeodeStiltstitcherShadow: [{chance: 0.3, items: {placeable/deco/trophy_geode_stiltstitcher_shadow: [1, 1]}}]
-trophyGeodeStiltstitcherUndertow: [{chance: 0.3, items: {placeable/deco/trophy_geode_stiltstitcher_undertow: [1, 1]}}]
-vesracnatrophy: [{chance: 0.3, items: {placeable/deco/trophy_vesracna: [1, 1]}}]
-vikingskeletonkingtrophy: [{chance: 0.3, items: {placeable/deco/trophy_skeletonvikingking: [1, 1]}}]
-vikingskeletontrophy: [{chance: 0.3, items: {placeable/deco/trophy_skeletonviking: [1, 1]}}]
-waspidertrophy: [{chance: 0.3, items: {placeable/deco/trophy_waspider: [1, 1]}}]
-werewolfBasicTrophy: [{chance: 0.3, items: {placeable/deco/events/oct2021/trophy_oct2021_biped_tail_werewolf_basic: [1, 1]}}]
-werewolfCasterTrophy: [{chance: 0.3, items: {placeable/deco/events/oct2021/trophy_oct2021_biped_tail_werewolf_caster: [1, 1]}}]
-werewolfSpearTrophy: [{chance: 0.3, items: {placeable/deco/events/oct2021/trophy_oct2021_biped_tail_werewolf_spear: [1, 1]}}]
-wfaefemcasttrophy: [{chance: 0.3, items: {placeable/deco/trophy_wfaefemcast: [1, 1]}}]
-wfaefewartrophy: [{chance: 0.3, items: {placeable/deco/trophy_wfaefewar: [1, 1]}}]
-wfaekingtrophy: [{chance: 0.3, items: {placeable/deco/trophy_wfaeking: [1, 1]}}]
-wfaemarogtrophy: [{chance: 0.3, items: {placeable/deco/trophy_wfaemarog: [1, 1]}}]
-wfaemawartrophy: [{chance: 0.3, items: {placeable/deco/trophy_wfaemawar: [1, 1]}}]
-wfaequeentrophy: [{chance: 0.3, items: {placeable/deco/trophy_wfaequeen: [1, 1]}}]
-wightcastertrophy: [{chance: 0.3, items: {placeable/deco/trophy_wight_caster: [1, 1]}}]
-wightkingtrophy: [{chance: 0.3, items: {placeable/deco/trophy_wight_king: [1, 1]}}]
-wighttrophy: [{chance: 0.3, items: {placeable/deco/trophy_wight: [1, 1]}}]
-wolf_shadow_trophy: [{chance: 0.3, items: {placeable/deco/events/august2022/trophy_wolf_shadow: [1, 1]}}]
-wolfBrownTrophy: [{chance: 0.3, items: {placeable/deco/events/oct2021/trophy_oct2021_wolf_brown: [1, 1]}}]
-wolfGreyTrophy: [{chance: 0.3, items: {placeable/deco/events/oct2021/trophy_oct2021_wolf_grey: [1, 1]}}]
-wolfWhiteTrophy: [{chance: 0.3, items: {placeable/deco/events/oct2021/trophy_oct2021_wolf_white: [1, 1]}}]
-wraithshadowtrophy: [{chance: 0.3, items: {placeable/deco/trophy_wraith_shadow: [1, 1]}}]
-wraithtrophy: [{chance: 0.3, items: {placeable/deco/trophy_wraith: [1, 1]}}]
-yetitrophy: [{chance: 0.3, items: {placeable/deco/trophy_yeti: [1, 1]}}]
+trophyGeodeMorayShadowmage_mana_water: [{per_unit: 0.6, items: {placeable/deco/trophy_manacreature_water: [1, 1]}}]
+trophyGeodeStiltstitcherShadow: [{per_unit: 0.6, items: {placeable/deco/trophy_geode_stiltstitcher_shadow: [1, 1]}}]
+trophyGeodeStiltstitcherUndertow: [{per_unit: 0.6, items: {placeable/deco/trophy_geode_stiltstitcher_undertow: [1, 1]}}]
+vesracnatrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_vesracna: [1, 1]}}]
+vikingskeletonkingtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_skeletonvikingking: [1, 1]}}]
+vikingskeletontrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_skeletonviking: [1, 1]}}]
+waspidertrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_waspider: [1, 1]}}]
+werewolfBasicTrophy: [{per_unit: 0.6, items: {placeable/deco/events/oct2021/trophy_oct2021_biped_tail_werewolf_basic: [1, 1]}}]
+werewolfCasterTrophy: [{per_unit: 0.6, items: {placeable/deco/events/oct2021/trophy_oct2021_biped_tail_werewolf_caster: [1, 1]}}]
+werewolfSpearTrophy: [{per_unit: 0.6, items: {placeable/deco/events/oct2021/trophy_oct2021_biped_tail_werewolf_spear: [1, 1]}}]
+wfaefemcasttrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_wfaefemcast: [1, 1]}}]
+wfaefewartrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_wfaefewar: [1, 1]}}]
+wfaekingtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_wfaeking: [1, 1]}}]
+wfaemarogtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_wfaemarog: [1, 1]}}]
+wfaemawartrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_wfaemawar: [1, 1]}}]
+wfaequeentrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_wfaequeen: [1, 1]}}]
+wightcastertrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_wight_caster: [1, 1]}}]
+wightkingtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_wight_king: [1, 1]}}]
+wighttrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_wight: [1, 1]}}]
+wolf_shadow_trophy: [{per_unit: 0.6, items: {placeable/deco/events/august2022/trophy_wolf_shadow: [1, 1]}}]
+wolfBrownTrophy: [{per_unit: 0.6, items: {placeable/deco/events/oct2021/trophy_oct2021_wolf_brown: [1, 1]}}]
+wolfGreyTrophy: [{per_unit: 0.6, items: {placeable/deco/events/oct2021/trophy_oct2021_wolf_grey: [1, 1]}}]
+wolfWhiteTrophy: [{per_unit: 0.6, items: {placeable/deco/events/oct2021/trophy_oct2021_wolf_white: [1, 1]}}]
+wraithshadowtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_wraith_shadow: [1, 1]}}]
+wraithtrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_wraith: [1, 1]}}]
+yetitrophy: [{per_unit: 0.6, items: {placeable/deco/trophy_yeti: [1, 1]}}]
 # Runecrafting's runes and leaflets, which drop when they break or fill. A rune's fragments by its tier, the counts
 # guesses; the Harvest Rune's trunk (its text); a leaflet "Produces 10 ... when fully charged".
 rune_break_runefragment_tag_t1: [{items: {item/crafting/runecrafting/rune_fragment: [1, 1]}}]
@@ -806,7 +878,7 @@ harvestingtomegardeninggemdustred: [{items: {item/crafting/gemdust_red: [750, 12
 harvestingtomegardeninggemdustyellow: [{items: {item/crafting/gemdust_yellow: [750, 1250]}}]
 harvestingtomegardeninggemdustopal: [{items: {item/crafting/gemdust_opal: [750, 1250]}}]
 harvestingtomegardeningpearlofwisdom: [{items: {item/crafting/pearl: [4, 4]}}]
-harvestingtomegardeningchaoschest: [{items: {item/lootbox/chaoschest: [1, 1]}}]
+harvestingtomegardeningchaoschest: [{items: {item/lootbox/chaoschest_notrade: [1, 1]}}]
 harvestingtomegardeninggoldenwateringcan: [{items: {item/gardening/wateringcan_golden: [1, 1]}}]
 # The alchemy plants' 0xD4 tag: Superior Organic Refuse, its N a count.
 harvestingtome_superiororganicrefuse_2: [{items: {item/crafting/gardening/compost_material_03: [2, 2]}}]

@@ -5,10 +5,11 @@
 
 use std::collections::BTreeMap;
 
-use libretrv_content::tables::{ItemCatalog, ItemDef};
+use libretrv_content::tables::{ItemCatalog, ItemDef, LootSpec, Prefab, Prefabs, item_rarity};
 use libretrv_store::AccountId;
 use libretrv_world::dungeon_runs::ChestRole;
 use libretrv_world::five_star::{MasterChange, Part, Phase};
+use libretrv_world::inventory::ItemData;
 use libretrv_world::kill_quests::{KillQuest, Objective, QuestRole};
 use libretrv_world::zones::Hex;
 use libretrv_world::{Act, ItemStack, WorldContent};
@@ -155,14 +156,32 @@ fn made(kits: &[MadeUp]) -> Kits {
     Kits::new(kits.collect(), Arc::new(source), &[])
 }
 
+/// The content with the keys, their loot items with the install's 0x4E, and a hat to drop. The
+/// Uplands' has a tag whose gear row always hits, too.
 fn keyed() -> Arc<WorldContent> {
     let key = |key: &str| ItemDef {
         category: "Items".into(),
         channel: Some(2.0),
         ..ItemDef::new(key)
     };
-    let items = ItemCatalog::from_items(vec![key(KEY), key(LURE_KEY)]);
-    Arc::new(Arc::unwrap_or_clone(content()).with_items(items))
+    let loot = |key: &str, tag: &str, count, floor| Prefab {
+        path: format!("{key}_loot"),
+        tags: vec![tag.into()],
+        loot: Some(LootSpec {
+            count,
+            floor,
+            reach: 45.0,
+        }),
+        ..Prefab::default()
+    };
+    let prefabs = Prefabs::from_prefabs([
+        libretrv_world::mobs::firefly_bullet(),
+        loot(KEY, "shadowchest", 3.0, 0),
+        loot(LURE_KEY, "", 2.0, item_rarity::RELIC),
+    ]);
+    let items = ItemCatalog::from_items(vec![key(KEY), key(LURE_KEY), loot_hat()]);
+    let content = Arc::unwrap_or_clone(content()).with_items(items);
+    Arc::new(content.with_prefabs(prefabs))
 }
 
 /// An Uber 10 or 12 world with a five-star dungeon, the players and the clock.
@@ -311,8 +330,9 @@ impl Played {
         self.quests().into_iter().filter(open).collect()
     }
 
-    /// Alice opens the locked chest at `at` with a `key` of hers, which it takes.
-    fn opens(&mut self, at: [i32; 3], key: &str) {
+    /// Alice opens the locked chest at `at` with a `key` of hers, which it takes: the rarities of
+    /// the gear it gives her.
+    fn opens(&mut self, at: [i32; 3], key: &str) -> Vec<i64> {
         self.put(1, stand(at));
         let (t, alice) = (&mut self.t, SessionId(1));
         let given = [ItemStack::new(key, 1)];
@@ -326,8 +346,18 @@ impl Played {
         };
         let item = held(t).expect("the key in the bag");
         assert!(t.registry.use_key(alice, item, 1, self.now), "it takes one");
+        let before = self.told.len();
         self.pass(5);
         assert_eq!(held(&self.t), None, "the key is spent");
+        let fell = self.told[before..].iter();
+        let gear = fell.filter_map(|event| match event {
+            WorldEvent::LootSpawned(cube) => match &cube.data {
+                ItemData::Gear(gear) => Some(gear.rarity),
+                _ => None,
+            },
+            _ => None,
+        });
+        gear.collect()
     }
 
     /// The world stops for want of players and is loaded again, where Alice comes back alone.
@@ -471,7 +501,8 @@ fn run_won_and_lost() {
         (lock.keys.clone(), lock.reserved.len()),
         (vec![KEY.into()], 2)
     );
-    p.opens(asked[0].at, KEY);
+    // The three pieces of its key's loot item, and one of its tag's gear row, not three more.
+    assert_eq!(p.opens(asked[0].at, KEY).len(), 4);
     // Wave 3 runs while the chest goes, and is lost.
     assert!(p.uses(p.console_at()));
     p.pass(25);
@@ -788,7 +819,9 @@ fn lure_won() {
     };
     let roles = [ChestRole::Room, ChestRole::Large, ChestRole::FiveStar];
     assert_eq!(roles.map(ended), [3, 2, 1]);
-    p.opens(p.console_at(), LURE_KEY);
+    let gear = p.opens(p.console_at(), LURE_KEY);
+    let from_relic = gear.iter().all(|&rarity| rarity >= item_rarity::RELIC);
+    assert!(gear.len() == 2 && from_relic, "{gear:?}");
     p.pass(LURE);
     assert_eq!((p.standing(Part::Vault), p.cleared()), (1, true));
     assert!(!p.uses(p.console_at()), "the lure is used up");

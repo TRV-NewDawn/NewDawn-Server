@@ -4628,7 +4628,6 @@ impl Registry {
         source: &str,
     ) -> Vec<Outgoing> {
         let content = Arc::clone(&self.content);
-        let gear = &content.data.loot().gear;
         let ((difficulty, level), seed) = (fell.roll_at, self.dice.roll());
         let Some(kind) = self.instances.get(&world).map(Instance::kind) else {
             return Vec::new();
@@ -4653,31 +4652,9 @@ impl Registry {
         let mut events = Vec::new();
         for (turn, &looter) in (1..).zip(looters) {
             let seed = crate::worldgen::mix(seed ^ turn);
-            let count = fell
-                .loot
-                .map_or(0, |loot| crate::drops::piece_count(&loot, gear, seed));
             let wearer = self.wearer(looter).ok();
-            let magic_find = self.player(looter).map_or(0.0, |player| {
-                player.stats.value(crate::drops::MAGIC_FIND_STAT)
-            });
-            let pieces = wearer.as_ref().map(|wearer| {
-                let seed = seed.rotate_left(13);
-                crate::drops::of_chest(&content, pieces_at, (wearer, magic_find), count, seed)
-            });
-            let (pieces, raised): (Vec<ItemStack>, Vec<bool>) =
-                pieces.unwrap_or_default().into_iter().unzip();
-            if let Ok(dealt @ 1..) = u32::try_from(raised.len()) {
-                let last = raised.iter().rposition(|&raised| raised);
-                let after = last.and_then(|last| u32::try_from(raised.len() - 1 - last).ok());
-                let after_raise = after;
-                self.acts.push((
-                    looter,
-                    Act::PiecesDealt {
-                        pieces: dealt,
-                        after_raise,
-                    },
-                ));
-            }
+            let (pieces, raised) =
+                self.deal_pieces((looter, wearer.as_ref()), fell.loot, pieces_at, seed);
             // The looter's day of the daily rolls, counted across worlds (`ServedWorlds::finds_on`).
             let account = self.player(looter).map(|player| player.account);
             let found = account.map(|account| self.served.finds_on(account, game_day));
@@ -4722,9 +4699,6 @@ impl Registry {
             let holiday = Arc::clone(&self.holiday_loot);
             let holiday =
                 LootTags::roll_each(&holiday[..], at_level, seed.rotate_left(59), &content);
-            let raised = (raised.iter().enumerate())
-                .filter_map(|(at, &raised)| raised.then_some(at))
-                .collect();
             // The Gearcrafter's Vaults of a dungeon chest, by the looter's upgrades.
             let route = content.data.vault_route();
             let subject = crate::gearcraft::Subject::of(self, looter, route);
@@ -4748,6 +4722,43 @@ impl Registry {
             events.extend(self.drop_drawn(world, looter, fell.at, drawn, now, source));
         }
         events
+    }
+
+    /// The pieces that a source of 0x4E `loot` deals `looter`, who wears by its `wearer`, drawn
+    /// `at` from `seed` ([`crate::drops::of_chest`]), and the places among them of those its Magic
+    /// Find raised.
+    fn deal_pieces(
+        &mut self,
+        (looter, wearer): (SessionId, Option<&crate::gear::Wearer>),
+        loot: Option<libretrv_content::tables::LootSpec>,
+        at: crate::drops::PiecesAt,
+        seed: u64,
+    ) -> (Vec<ItemStack>, Vec<usize>) {
+        let Some((loot, wearer)) = loot.zip(wearer) else {
+            return Default::default();
+        };
+        let content = Arc::clone(&self.content);
+        let count = crate::drops::piece_count(&loot, &content.data.loot().gear, seed);
+        let magic_find = self.player(looter).map_or(0.0, |player| {
+            player.stats.value(crate::drops::MAGIC_FIND_STAT)
+        });
+        let seed = seed.rotate_left(13);
+        let pieces = crate::drops::of_chest(&content, at, (wearer, magic_find), count, seed);
+        let (pieces, raised): (Vec<ItemStack>, Vec<bool>) = pieces.into_iter().unzip();
+        if let Ok(dealt @ 1..) = u32::try_from(raised.len()) {
+            let last = raised.iter().rposition(|&raised| raised);
+            let after_raise = last.and_then(|last| u32::try_from(raised.len() - 1 - last).ok());
+            self.acts.push((
+                looter,
+                Act::PiecesDealt {
+                    pieces: dealt,
+                    after_raise,
+                },
+            ));
+        }
+        let raised = raised.iter().enumerate();
+        let raised = raised.filter_map(|(at, &raised)| raised.then_some(at));
+        (pieces, raised.collect())
     }
 
     /// Settles the mobs that died in `world` since the last call, each once. Each is settled for
@@ -5095,12 +5106,18 @@ impl Registry {
         let Some(instance) = self.instances.get_mut(&world) else {
             return Vec::new();
         };
-        let gem_world = instance.adventure2();
+        let (gem_world, kind) = (instance.adventure2(), instance.kind());
         let (mut events, through) = instance.tick_locks(now);
         let through: Vec<_> = (through.into_iter())
-            .map(|opened| (zone_at(instance, opened.at), opened))
+            .map(|opened| {
+                let [x, y, z] = opened.at;
+                let under = Position::new(x, y, z).block();
+                let biome = under.and_then(|at| biome_of(instance, at));
+                (zone_at(instance, opened.at), biome, opened)
+            })
             .collect();
-        for (zone, opened) in through {
+        let content = Arc::clone(&self.content);
+        for (zone, biome, opened) in through {
             let crate::locks::Opened { session, at, .. } = opened;
             let event = crate::WorldEvent::VaultOpened {
                 floor: opened.floor,
@@ -5118,11 +5135,22 @@ impl Registry {
                 events.extend(self.delve_vault_opened(world, session, (vault, owner), now));
                 continue;
             }
-            let item = self.content.prefabs.get(&opened.loot);
+            let item = content.prefabs.get(&opened.loot);
             let tags = item.map(|item| item.tags.as_slice()).unwrap_or_default();
             let loot = item.and_then(|item| item.loot);
-            // Its loot item's 0x4E f7 pieces, 7, one without.
-            let pieces = loot.map_or(1, |loot| loot.count as u32);
+            // A Shadow Tower floor's vault deals its loot item's pieces, 7, by its tag's gear rows,
+            // whose rarities go by difficulty. Any other deals them as a broken chest does its own,
+            // and a gear row gives one more.
+            let (own, by_rows) = match loot {
+                Some(loot) if opened.floor > 0 => (None, loot.count as u32),
+                loot => (loot, 1),
+            };
+            let pieces_at = crate::drops::PiecesAt {
+                kind,
+                level: zone,
+                floor: own.map_or(0, |loot| loot.floor),
+                biome,
+            };
             let wearer = self.wearer(session).ok();
             let class = self.player(session).map(|player| player.class);
             let (days, patron) = self.loot_days(session, now);
@@ -5131,7 +5159,7 @@ impl Registry {
                 factor: loot.map_or(1.0, |loot| loot.factor),
                 tired: Some((&tired, now)),
                 world: gem_world.map(WorldKey::as_str),
-                pieces: pieces.max(1),
+                pieces: by_rows.max(1),
                 wearer: wearer.as_ref(),
                 class: class.map(|class| self.class_block(class)),
                 days,
@@ -5139,11 +5167,16 @@ impl Registry {
                 source: Some(crate::loot_tags::Source::Vault),
                 ..RollAt::new(opened.difficulty as usize, zone)
             };
-            let drawn = self
-                .content
-                .loot_tags
-                .roll(tags, roll_at, self.dice.roll(), &self.content);
-            self.served.tire(opened.account, &drawn.tired);
+            let seed = self.dice.roll();
+            let tagged = content.loot_tags.roll(tags, roll_at, seed, &content);
+            self.served.tire(opened.account, &tagged.tired);
+            let dealt_to = (session, wearer.as_ref());
+            let (pieces, raised) = self.deal_pieces(dealt_to, own, pieces_at, seed.rotate_left(31));
+            let drawn = Drawn {
+                items: [pieces, tagged.items].concat(),
+                raised,
+                ..tagged
+            };
             events.extend(self.drop_drawn(world, session, at, drawn, now, "a vault's"));
             events.push(souls);
         }
