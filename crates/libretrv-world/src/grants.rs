@@ -4,6 +4,7 @@
 use std::sync::Arc;
 use std::time::Instant;
 
+use crate::chests::Storage;
 use crate::content::WorldContent;
 use crate::error::WorldError;
 use crate::events::{EntityId, EntityIds, Outgoing, SessionId};
@@ -13,7 +14,7 @@ use crate::inventory::{
 };
 use crate::loot::ItemStack;
 use crate::registry::Registry;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use libretrv_content::tables::Material;
 use libretrv_store::{AccountId, Held, HeldChest, HeldRows, ItemRow, Store};
@@ -57,10 +58,26 @@ struct Tried {
 }
 
 /// An account's rows a [`Registry::commit_held`] writes.
+#[derive(Debug)]
 struct AccountRows {
     account: AccountId,
     filled: Vec<ItemRow>,
     emptied: Vec<(u32, u32)>,
+}
+
+/// Rows waiting for the store that must be written with what an account gains
+/// ([`Registry::pending_of`]). They may be written again at the next flush, which changes nothing.
+#[derive(Debug, Default)]
+pub struct Pending {
+    rows: Vec<AccountRows>,
+    chests: Vec<crate::chests::UnsavedChest>,
+}
+
+impl Pending {
+    /// Calls `write` with them as the store writes them.
+    pub fn with<T>(&self, write: impl FnOnce(&Held<'_>) -> T) -> T {
+        with_held(&self.rows, &self.chests, write)
+    }
 }
 
 /// Why a grant or a removal changed nothing.
@@ -367,6 +384,7 @@ impl Registry {
             .map(|side| side.account)
             .zip(&updates)
             .collect();
+        let (members, storage) = self.writable(members, storage, &changed);
         let rows = self.held_rows(&members, &changed);
         let chests = self.chests.unsaved_of(storage);
         let committed = with_held(&rows, &chests, |held| commit(store, held))?;
@@ -413,6 +431,7 @@ impl Registry {
             return (0, None);
         };
         let (members, storage) = holders(instance);
+        let (members, storage) = self.writable(members, storage, &[]);
         let rows = self.held_rows(&members, &[]);
         let chests = self.chests.unsaved_of(storage);
         if rows.is_empty() && chests.is_empty() {
@@ -433,23 +452,121 @@ impl Registry {
             }
             Err(error) => WorldError::from(error),
         };
-        tracing::warn!(world = %world, %error, "writing a world's items in one transaction failed; each player alone");
-        let mut alone = 0;
-        let mut all = true;
-        for rows in &rows {
-            match self.write_items(store, rows.account) {
-                Ok(count) => alone += count,
-                Err(_) => all = false,
-            }
-        }
-        if all {
-            let keys: Vec<_> = chests.iter().map(|chest| chest.key).collect();
-            let (_, failed) = self.chests.flush_where(store, |key| keys.contains(key));
-            if failed.is_some() {
-                tracing::warn!(world = %world, "a world's chests stay unsaved");
-            }
-        }
+        tracing::warn!(world = %world, %error, "writing a world's items in one transaction failed; each player with the chests it used");
+        let alone = (rows.iter())
+            .filter_map(|rows| self.write_items(store, rows.account).ok())
+            .sum();
         (alone, Some(error))
+    }
+
+    /// What of `members` and `storage` one write may take, with what is linked to them
+    /// ([`crate::chests::Chests::link`]). A member the store refused at the last flush is left to
+    /// the flush with all that is linked to it, unless a `changed` account is.
+    fn writable(
+        &self,
+        members: Vec<AccountId>,
+        storage: Vec<Storage>,
+        changed: &[(AccountId, &InventoryUpdate)],
+    ) -> (Vec<AccountId>, Vec<Storage>) {
+        let mut accounts: BTreeSet<AccountId> = members.into_iter().collect();
+        let mut storage: BTreeSet<Storage> = storage.into_iter().collect();
+        self.chests.link(&mut accounts, &mut storage);
+        let refused: Vec<AccountId> = (accounts.iter())
+            .filter(|account| self.slots_refused(**account))
+            .copied()
+            .collect();
+        for account in refused {
+            let (mut with, mut its) = (BTreeSet::from([account]), BTreeSet::new());
+            self.chests.link(&mut with, &mut its);
+            if changed.iter().any(|(of, _)| with.contains(of)) {
+                continue;
+            }
+            tracing::warn!(account = %account, "a member's unsaved items were refused at the last flush; a move between owners leaves them to the flush");
+            accounts.retain(|account| !with.contains(account));
+            storage.retain(|key| !its.contains(key));
+        }
+        (
+            accounts.into_iter().collect(),
+            storage.into_iter().collect(),
+        )
+    }
+
+    /// The rows of `accounts` waiting for the store and those linked to them, to be written in one
+    /// commit with what they pay for.
+    #[must_use]
+    pub fn pending_of(&self, accounts: &[AccountId]) -> Pending {
+        self.pending(accounts.iter().copied().collect(), BTreeSet::new(), &[])
+    }
+
+    fn pending(
+        &self,
+        mut accounts: BTreeSet<AccountId>,
+        mut storage: BTreeSet<Storage>,
+        changed: &[(AccountId, &InventoryUpdate)],
+    ) -> Pending {
+        self.chests.link(&mut accounts, &mut storage);
+        let accounts: Vec<AccountId> = accounts.into_iter().collect();
+        Pending {
+            rows: self.held_rows(&accounts, changed),
+            chests: self.chests.unsaved_of(storage),
+        }
+    }
+
+    /// [`Registry::pending_of`] `account`, with `update` over its slots.
+    pub(crate) fn pending_with(&self, account: AccountId, update: &InventoryUpdate) -> Pending {
+        self.pending(
+            BTreeSet::from([account]),
+            BTreeSet::new(),
+            &[(account, update)],
+        )
+    }
+
+    /// Writes the waiting rows of `accounts` and `storage` and those linked to them in one
+    /// transaction; returns how many player slots. On an error all of them stay unsaved.
+    fn write_linked(
+        &mut self,
+        store: &mut Store,
+        accounts: BTreeSet<AccountId>,
+        storage: BTreeSet<Storage>,
+    ) -> Result<usize, WorldError> {
+        let pending = self.pending(accounts, storage, &[]);
+        if pending.rows.is_empty() && pending.chests.is_empty() {
+            return Ok(0);
+        }
+        if let Err(error) = pending.with(|held| store.items().write_held(held)) {
+            for rows in &pending.rows {
+                self.mark_slots_refused(rows.account);
+            }
+            return Err(error.into());
+        }
+        for rows in &pending.rows {
+            self.mark_slots_written(rows.account);
+        }
+        self.chests.mark_written(&pending.chests);
+        let slots = |rows: &AccountRows| rows.filled.len() + rows.emptied.len();
+        Ok(pending.rows.iter().map(slots).sum())
+    }
+
+    /// Writes `account`'s waiting slots, with the chests it moved items through.
+    pub(crate) fn write_slots(
+        &mut self,
+        store: &mut Store,
+        account: AccountId,
+    ) -> Result<usize, WorldError> {
+        self.write_linked(store, BTreeSet::from([account]), BTreeSet::new())
+    }
+
+    /// Writes every chest's waiting slots, each with who moved items through it; what fails stays
+    /// unsaved. Returns the first error.
+    pub(crate) fn write_chests(&mut self, store: &mut Store) -> Option<WorldError> {
+        let mut failure = None;
+        for key in self.chests.unsaved_keys() {
+            if let Err(error) = self.write_linked(store, BTreeSet::new(), BTreeSet::from([key])) {
+                tracing::warn!(chest = ?key, %error, "writing a chest failed; it stays unsaved");
+                failure.get_or_insert(error);
+            }
+        }
+        failure
     }
 
     /// The rows [`Registry::commit_held`] writes: each of `members`' unsaved slots, with each
@@ -459,17 +576,8 @@ impl Registry {
         members: &[AccountId],
         changed: &[(AccountId, &InventoryUpdate)],
     ) -> Vec<AccountRows> {
-        let named = |account: &AccountId| changed.iter().any(|(of, _)| of == account);
-        let writable = |account: &&AccountId| {
-            let refused = !named(account) && self.slots_refused(**account);
-            if refused {
-                tracing::warn!(account = %account, "a member's unsaved items were refused at the last flush; a move between owners leaves them to the flush");
-            }
-            !refused
-        };
         let mut slots: BTreeMap<AccountId, BTreeMap<(u32, u32), Option<ItemRow>>> = members
             .iter()
-            .filter(writable)
             .filter_map(|account| Some((*account, self.unsaved_slots(*account)?.clone())))
             .collect();
         for (account, update) in changed {
@@ -574,7 +682,7 @@ impl Registry {
     /// `commit` of `update`, a change of `account`'s items: given the account's whole unsaved
     /// slots with the update's over them when it is `saved` [`Saved::AtCommit`], else nothing.
     fn commit_change<T>(
-        &self,
+        &mut self,
         store: &mut Store,
         account: AccountId,
         update: &InventoryUpdate,
@@ -583,6 +691,12 @@ impl Registry {
     ) -> Result<T, GrantError> {
         if saved == Saved::AtFlush {
             return commit(store, &[], &[]);
+        }
+        // `commit` writes this account's rows alone: what waits with a chest goes first.
+        let (mut with, mut its) = (BTreeSet::from([account]), BTreeSet::new());
+        self.chests.link(&mut with, &mut its);
+        if !its.is_empty() {
+            self.write_linked(store, with, its)?;
         }
         let rows = self.held_rows(&[account], &[(account, update)]);
         match rows.first() {

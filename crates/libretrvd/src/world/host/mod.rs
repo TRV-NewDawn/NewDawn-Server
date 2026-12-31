@@ -5282,7 +5282,9 @@ impl WorldHost {
         if due.is_empty() {
             return;
         }
-        match store.profile().upsert_progress_local(&due) {
+        let owners: Vec<AccountId> = due.iter().map(|(owner, ..)| *owner).collect();
+        let pending = self.registry.pending_of(&owners);
+        match pending.with(|held| store.profile().upsert_progress_with(&due, held)) {
             Ok(()) => {
                 for (owner, class, ..) in due {
                     self.progress_due.remove(&(owner, class));
@@ -7510,7 +7512,19 @@ impl WorldHost {
         value: &T,
     ) -> Result<(), StoreError> {
         let value = serde_json::to_value(value).unwrap_or(serde_json::Value::Null);
-        store.profile().set_extras(account, &[(key, &value)])
+        self.store_extras(store, account, &[(key, &value)])
+    }
+
+    /// Writes `extras` of `account`'s `profile_meta` `extra` with the items it has waiting for the
+    /// store, all or none: what it used is gone wherever what that gave it is stored.
+    fn store_extras(
+        &self,
+        store: &mut Store,
+        account: AccountId,
+        extras: &[(&str, &serde_json::Value)],
+    ) -> Result<(), StoreError> {
+        let pending = self.registry.pending_of(&[account]);
+        pending.with(|held| store.profile().set_extras_with(account, extras, held))
     }
 
     /// Legacy kind-only entries remain defaults for classes without an explicit choice.

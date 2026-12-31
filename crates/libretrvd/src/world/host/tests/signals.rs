@@ -112,7 +112,7 @@ fn told(
 }
 
 /// The id of the first stack of `prefab` in `session`'s bag, and its container's index.
-fn stack_of(f: &Fixture, session: SessionId, prefab: &str) -> (i64, u32) {
+pub(super) fn stack_of(f: &Fixture, session: SessionId, prefab: &str) -> (i64, u32) {
     let inventory = f.host.registry.inventory(session).unwrap();
     let (kind, _, slot) = (inventory.items())
         .find(|(.., slot)| slot.item.prefab == prefab)

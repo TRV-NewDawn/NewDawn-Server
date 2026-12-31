@@ -329,7 +329,7 @@ impl WorldHost {
             .collect();
         let (left, ends) = (serde_json::json!(left), serde_json::json!(ends));
         let extras = [(BOOSTS_KEY, &left), (OFFLINE_BOOSTS_KEY, &ends)];
-        let kept = store.profile().set_extras(account, &extras);
+        let kept = self.store_extras(store, account, &extras);
         if let Err(error) = kept {
             warn!(%error, "a player's boosts were not stored");
         }

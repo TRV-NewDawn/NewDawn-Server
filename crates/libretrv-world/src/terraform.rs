@@ -425,8 +425,7 @@ impl crate::Registry {
             ..crate::WorldSpec::of_row(&row)
         })?;
         // A chest's emptied slots go first, so that the store sees it empty (crate::chests).
-        let (_, failed) = self.chests.flush(store);
-        if let Some(error) = failed {
+        if let Some(error) = self.write_chests(store) {
             return Err(error);
         }
         let standing = self

@@ -534,6 +534,10 @@ fn challenge_crystal_adds_adventure() {
     assert!(accept.windows(8).any(|w| w == item.to_le_bytes()));
     let left = f.host.registry().inventory(session).unwrap();
     assert_eq!(left.count_of(CRYSTAL), 0);
+    // Stored together, whenever the server stops.
+    let kept = f.store.profile().extra(alice, "adventures").unwrap();
+    assert!(kept.is_some_and(|kept| kept.to_string().contains(CHALLENGE)));
+    assert_eq!(super::held(&mut f, alice, CRYSTAL), 0);
     f.host.use_box(&mut f.store, session, item, 8);
     assert_eq!(drain(&mut to_alice), [protocol::cancel_interaction(41, 8)]);
 

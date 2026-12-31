@@ -365,6 +365,18 @@ impl WorldHost {
         self.give_claim_with(store, account, reward, marks)
     }
 
+    /// Stores `rows` and `marks` as `account`'s with the items it has waiting for the store.
+    pub(super) fn store_claims(
+        &self,
+        store: &mut Store,
+        account: AccountId,
+        rows: &[ClaimRow],
+        marks: &[(&str, &serde_json::Value)],
+    ) -> Result<Vec<i64>, StoreError> {
+        let pending = self.registry.pending_of(&[account]);
+        pending.with(|held| store.claims().add_marked_with(account, rows, marks, held))
+    }
+
     /// [`WorldHost::give_claim`] of `reward`, a row's text kept in its `adhoc` as
     /// `{"text": [...]}`.
     pub(crate) fn give_claim_with(
@@ -454,7 +466,7 @@ impl WorldHost {
                 }
             }
         }
-        let seqs = store.claims().add_marked(account, &rows, marks, (&[], &[]));
+        let seqs = self.store_claims(store, account, &rows, marks);
         let seqs = seqs.inspect_err(|error| warn!(%error, "a reward's claims not stored"));
         let seqs = seqs.map_err(|_| refused)?;
         for (row, seq) in rows.iter_mut().zip(seqs) {

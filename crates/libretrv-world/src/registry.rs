@@ -2949,7 +2949,10 @@ impl Registry {
         instance.flush(store)?;
         // Its club's chests are written and let go: its next load reads them (crate::chests).
         if let Some(club) = instance.club() {
-            self.chests.release_club(store, club)?;
+            if let Some(error) = self.write_chests(store) {
+                return Err(error);
+            }
+            self.chests.release_club(club);
         }
         self.instances.remove(&world);
         self.initial_objects.remove(&world);
@@ -4121,7 +4124,8 @@ impl Registry {
         (rotation, tilt): (u8, u8),
     ) -> Result<ObjectPlacement, WorldError> {
         let at = self.held_slot(session, cell, &object.item)?;
-        let item = Some(object.item.as_str());
+        let cost = self.cost_of(session, at)?;
+        let item = Some((object.item.as_str(), cost));
         let mut placement =
             self.put_object(store, session, &object.spawn, cell, (rotation, tilt), item)?;
         let spent = self.spend(session, at);
@@ -4129,7 +4133,16 @@ impl Registry {
         Ok(placement)
     }
 
-    /// [`Registry::place_object`], the object keeping `item`, the one it was placed from.
+    /// The rows that store one of build bag slot `at` of `session`'s player as spent.
+    fn cost_of(&self, session: SessionId, at: usize) -> Result<crate::grants::Pending, WorldError> {
+        let player = self.player(session);
+        let player = player.ok_or(WorldError::UnknownSession(session))?;
+        let taken = (player.inventory.clone()).take(ContainerKind::Build, at, 1);
+        Ok(self.pending_with(player.account, &taken.unwrap_or_default()))
+    }
+
+    /// [`Registry::place_object`], the object keeping `item`, the one it was placed from, stored
+    /// with that item's cost.
     fn put_object(
         &mut self,
         store: &mut Store,
@@ -4137,8 +4150,10 @@ impl Registry {
         path: &str,
         cell: BlockPos,
         (rotation, tilt): (u8, u8),
-        item: Option<&str>,
+        item: Option<(&str, crate::grants::Pending)>,
     ) -> Result<ObjectPlacement, WorldError> {
+        let (item, cost) = item.unzip();
+        let cost = cost.unwrap_or_default();
         let (world, account) = self.account_in(session)?;
         let instance = self
             .instances
@@ -4160,17 +4175,15 @@ impl Registry {
                 .ok_or(CornerstoneRejection::NotPlaced)?;
             return Ok(ObjectPlacement { object, events });
         }
-        let stored = store.objects().place(
-            world,
-            &NewObject {
-                path: spec.path,
-                pos: cell.to_array(),
-                rotation,
-                tilt,
-                owner: Some(account),
-                item: item.map(str::to_owned),
-            },
-        )?;
+        let object = NewObject {
+            path: spec.path,
+            pos: cell.to_array(),
+            rotation,
+            tilt,
+            owner: Some(account),
+            item: item.map(str::to_owned),
+        };
+        let stored = cost.with(|held| store.objects().place_with(world, &object, held))?;
         let (object, events) = instance.add_object(ObjectView::from(stored));
         Ok(ObjectPlacement { object, events })
     }
@@ -4205,8 +4218,7 @@ impl Registry {
             None => {
                 // A chest's emptied slots go first, so that the store sees it empty
                 // (crate::chests).
-                let (_, failed) = self.chests.flush(store);
-                if let Some(error) = failed {
+                if let Some(error) = self.write_chests(store) {
                     return Err(error);
                 }
                 let removed = store.objects().remove(id)?;
@@ -6972,18 +6984,6 @@ impl Registry {
         self.flush(store, Some(now))
     }
 
-    /// Writes the unsaved slots of the chests no loaded world reaches ([`crate::chests`]); a
-    /// world's own go with its players' ([`Registry::write_world_items`]).
-    fn write_chests(&mut self, store: &mut Store, failure: &mut Option<WorldError>) {
-        let reached: BTreeSet<crate::chests::Storage> = (self.instances.values())
-            .flat_map(|instance| crate::grants::holders(instance).1)
-            .collect();
-        let (_, failed) = (self.chests).flush_where(store, |key| !reached.contains(key));
-        if let Some(error) = failed {
-            failure.get_or_insert(error);
-        }
-    }
-
     /// Writes everything unsaved: every world's edits, every placed cornerstone that changed
     /// (the cornerstones stay placed), the pending saves and the inventory changes. Call it on
     /// shutdown. Every write is tried; the first error is returned.
@@ -7057,7 +7057,9 @@ impl Registry {
             }
         }
         self.write_all_items(store, &mut report, &mut failure);
-        self.write_chests(store, &mut failure);
+        if let Some(error) = self.write_chests(store) {
+            failure.get_or_insert(error);
+        }
         failure.map_or(Ok(report), Err)
     }
 
@@ -7111,11 +7113,19 @@ impl Registry {
         (self.unsaved_items.get(&account)).is_some_and(|unsaved| unsaved.refused)
     }
 
+    /// Notes that the store refused `account`'s noted slots ([`Registry::slots_refused`]).
+    pub(crate) fn mark_slots_refused(&mut self, account: AccountId) {
+        if let Some(unsaved) = self.unsaved_items.get_mut(&account) {
+            unsaved.refused = true;
+        }
+    }
+
     /// Forgets `account`'s noted slots, which another write stored ([`Registry::commit_held`]);
     /// its noted quick slots stay.
     pub(crate) fn mark_slots_written(&mut self, account: AccountId) {
         if let Some(unsaved) = self.unsaved_items.get_mut(&account) {
             unsaved.slots.clear();
+            unsaved.refused = false;
             if unsaved.quick_slots.is_none() {
                 self.unsaved_items.remove(&account);
             }
@@ -7134,26 +7144,10 @@ impl Registry {
         store: &mut Store,
         account: AccountId,
     ) -> Result<usize, WorldError> {
+        let written = self.write_slots(store, account)?;
         let Some(unsaved) = self.unsaved_items.get_mut(&account) else {
-            return Ok(0);
+            return Ok(written);
         };
-        let written = unsaved.slots.len();
-        if written > 0 {
-            let mut filled = Vec::new();
-            let mut emptied = Vec::new();
-            for (slot, row) in &unsaved.slots {
-                match row {
-                    Some(row) => filled.push(row.clone()),
-                    None => emptied.push(*slot),
-                }
-            }
-            if let Err(error) = store.items().write(account, &filled, &emptied) {
-                unsaved.refused = true;
-                return Err(error.into());
-            }
-            unsaved.slots.clear();
-            unsaved.refused = false;
-        }
         if let Some(quick_slots) = &unsaved.quick_slots {
             (store.profile()).set_extras(account, &[(QUICK_SLOTS_KEY, quick_slots)])?;
             unsaved.quick_slots = None;
@@ -7581,8 +7575,7 @@ impl Registry {
             note: Some(&note),
             ..AuditRecord::default()
         };
-        let (_, failed) = self.chests.flush(store);
-        if let Some(error) = failed {
+        if let Some(error) = self.write_chests(store) {
             return Err(error);
         }
         store

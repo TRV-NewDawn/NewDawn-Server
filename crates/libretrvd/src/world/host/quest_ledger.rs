@@ -600,10 +600,7 @@ impl WorldHost {
         }
         let record = serde_json::to_value(self.quest_record(session)?).unwrap_or_default();
         let marks = [(ADVENTURES_KEY, &record)];
-        match store
-            .claims()
-            .add_marked(account, &rows, &marks, (&[], &[]))
-        {
+        match self.store_claims(store, account, &rows, &marks) {
             Ok(seqs) => {
                 if let Some(ledger) = self.ledger(session) {
                     ledger.dirty = None;
@@ -652,9 +649,7 @@ impl WorldHost {
             fields.remove("owed");
         }
         let marks = [(ADVENTURES_KEY, &value)];
-        let seqs = store
-            .claims()
-            .add_marked(account, &rows, &marks, (&[], &[]));
+        let seqs = self.store_claims(store, account, &rows, &marks);
         let seqs = seqs.inspect_err(|error| warn!(%error, %account, "adventures not stored"));
         for (row, seq) in rows.iter_mut().zip(seqs.ok()?) {
             row.seq = seq;

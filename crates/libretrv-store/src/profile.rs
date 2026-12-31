@@ -791,7 +791,17 @@ impl Profiles<'_> {
         &mut self,
         rows: &[(AccountId, u32, u32, i64, u32)],
     ) -> Result<()> {
+        self.upsert_progress_with(rows, &crate::Held::default())
+    }
+
+    /// [`Profiles::upsert_progress_local`] with `held` in the same transaction.
+    pub fn upsert_progress_with(
+        &mut self,
+        rows: &[(AccountId, u32, u32, i64, u32)],
+        held: &crate::Held<'_>,
+    ) -> Result<()> {
         let tx = self.store.conn.transaction()?;
+        crate::trades::write_held(&tx, held, crate::ItemSource::World)?;
         {
             let mut put = tx.prepare_cached(
                 "INSERT INTO characters (account_id, class_id, level, xp, prestige, modified_locally)
@@ -1043,6 +1053,22 @@ impl Profiles<'_> {
             set_extra(&tx, account, key, value.clone())?;
         }
         items::write(&tx, account, filled, emptied, crate::ItemSource::World)?;
+        tx.commit()?;
+        Ok(())
+    }
+
+    /// [`Profiles::set_extras`] with `held` in the same transaction.
+    pub fn set_extras_with(
+        &mut self,
+        account: AccountId,
+        extras: &[(&str, &Value)],
+        held: &crate::Held<'_>,
+    ) -> Result<()> {
+        let tx = self.store.conn.transaction()?;
+        crate::trades::write_held(&tx, held, crate::ItemSource::World)?;
+        for &(key, value) in extras {
+            set_extra(&tx, account, key, value.clone())?;
+        }
         tx.commit()?;
         Ok(())
     }

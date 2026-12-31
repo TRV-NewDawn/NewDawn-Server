@@ -518,9 +518,7 @@ impl WorldHost {
         }
         challenger.seen = challenger.key.clone();
         let record = serde_json::to_value(&challenger).unwrap_or_default();
-        let stored = store
-            .profile()
-            .set_extras(account, &[(CHALLENGES_KEY, &record)]);
+        let stored = self.store_extras(store, account, &[(CHALLENGES_KEY, &record)]);
         if let Err(error) = stored {
             warn!(%error, "a player's challenge alert seen was not stored");
             return;
@@ -654,9 +652,7 @@ impl WorldHost {
         status.progress = status.progress.saturating_add(points);
         let Some(mut tier) = challenger.next_tier(at, &challenge.levels) else {
             let record = serde_json::to_value(&challenger).unwrap_or_default();
-            let stored = store
-                .profile()
-                .set_extras(account, &[(CHALLENGES_KEY, &record)]);
+            let stored = self.store_extras(store, account, &[(CHALLENGES_KEY, &record)]);
             if let Err(error) = stored {
                 warn!(%error, "a player's challenge progress was not stored");
                 return;

@@ -261,7 +261,7 @@ impl WorldHost {
             }
             None => {
                 let value = serde_json::to_value(&tomes).unwrap_or_default();
-                let stored = store.profile().set_extras(account, &[(TOMES_KEY, &value)]);
+                let stored = self.store_extras(store, account, &[(TOMES_KEY, &value)]);
                 if let Err(error) = stored {
                     warn!(%error, "a player's tome bars not stored");
                     return (before, deltas);

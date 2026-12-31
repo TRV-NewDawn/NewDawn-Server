@@ -476,10 +476,10 @@ impl WorldHost {
 
     /// Writes everything unsaved (shutdown, and the `flush` operation).
     pub(crate) fn flush_all(&mut self, store: &mut Store) -> Result<FlushReport, WorldError> {
+        let report = self.registry.flush_all(store);
         self.write_progress(store, None);
         self.keep_blocks(store);
         self.write_tallies(store, None);
-        let report = self.registry.flush_all(store);
         self.release_seats();
         match &report {
             Ok(report) => debug!(
