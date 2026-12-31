@@ -235,7 +235,7 @@ impl<T: Copy> BySource<T> {
     }
 }
 
-/// loot.yaml `chests.rarity`: each source's rows.
+/// loot.yaml `chests.rarity`: each source's rows, for the zone levels below those where it goes by data/loot.yaml's.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rarities {
@@ -693,9 +693,9 @@ fn weighed<'a>(
 }
 
 /// `count` loot pieces for `wearer` with `magic_find` at zone level `zone`. Each is drawn from
-/// the first of `rows` that holds there (the last past them all). Then it is raised by Magic Find
-/// up to the zone row's `most` (`crate::drops`), with whether it was. There are fewer where the
-/// install has none it wears.
+/// the first of `rows` that holds there, past them all as any other piece of that level is. Then it
+/// is raised by Magic Find up to the zone row's `most` (`crate::drops`), with whether it was. There
+/// are fewer where the install has none it wears.
 pub(crate) fn pieces(
     content: &WorldContent,
     rows: &[RarityRow],
@@ -706,19 +706,14 @@ pub(crate) fn pieces(
 ) -> Vec<(ItemStack, bool)> {
     let rules = &content.data.loot().gear;
     let chance = content.data.tuning().loot.magic_find.chance(magic_find);
-    let row = rows.iter().find(|row| row.to >= zone).or(rows.last());
-    let Some(row) = row else {
-        return Vec::new();
-    };
+    let row = rows.iter().find(|row| row.to >= zone);
     let made = (0..count).filter_map(|turn| {
         let seed = crate::worldgen::mix(seed.wrapping_add(u64::from(turn) + 1));
         let mut dice = Dice(seed);
-        let drawn = match row.rarity.draw(&mut dice)? {
-            DropRarity::Is(rarity) => rarity,
-            DropRarity::Shadow => match rules.shadow.draw(&mut dice)? {
-                DropRarity::Is(rarity) => rarity,
-                DropRarity::Shadow => return None,
-            },
+        let kind = libretrv_store::WorldKind::Delve;
+        let drawn = match row {
+            Some(row) => rules.drawn(&row.rarity, &mut dice)?,
+            None => rules.rarity_at(kind, zone, &mut dice)?,
         };
         let rarity = drops::magic_find(drawn, chance, rules.most_at(zone), &mut dice);
         let stars = rules.stars.draw(&mut dice)?.0;
@@ -1215,10 +1210,19 @@ mod tests {
                 let allowed = match (zone, source) {
                     (1, ChestSource::Heavy) => vec![item_rarity::LEGENDARY],
                     (1, _) => vec![item_rarity::EPIC, item_rarity::LEGENDARY],
+                    (7, _) => vec![
+                        item_rarity::LEGENDARY,
+                        item_rarity::RELIC,
+                        item_rarity::RESPLENDENT,
+                        item_rarity::SHADOW1,
+                        item_rarity::SHADOW2,
+                    ],
                     _ => vec![
                         item_rarity::LEGENDARY,
                         item_rarity::RESPLENDENT,
                         item_rarity::SHADOW1,
+                        item_rarity::SHADOW2,
+                        item_rarity::SHADOW3,
                     ],
                 };
                 assert!(
@@ -1226,6 +1230,20 @@ mod tests {
                     "{prefab}: {rarities:?}"
                 );
             }
+        }
+        // At 15 as any other chest's: 75 Relic and 68 Legendary pieces of 193 seen.
+        let made = pieces(
+            content,
+            &chests.rarity.standard,
+            15,
+            (&wearer, 0.0),
+            2_000,
+            7,
+        );
+        for wanted in [item_rarity::LEGENDARY, item_rarity::RELIC] {
+            let is = |piece: &&(ItemStack, bool)| matches!(&piece.0.data, ItemData::Gear(data) if data.rarity == wanted);
+            let share = made.iter().filter(is).count() as f32 / made.len() as f32;
+            assert!((0.28..0.42).contains(&share), "{wanted}: {share}");
         }
     }
 

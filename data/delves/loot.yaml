@@ -11,17 +11,15 @@ chests:
   reach: {standard: 96.0, heavy: 96.0, personal: 45.0}  # 0x4E f19
   offset: [0.5, 0.0, 0.5]   # Seen: the chest at C = P + (0.5, 0, 0.5)
   sharing: 8                # each player within f19 rolls its own, at most 8, the breaker among them
-  # 0x62 f17, the rarity before Magic Find, by source; each row holds up to its zone level `to`.
+  # 0x62 f17, the rarity before Magic Find, by source; each row holds up to its zone level `to`. Above it a piece comes
+  # as any other of its level (data/loot.yaml gear.rarity): 407 at levels 11 to 14 and 193 at 15, December 2026, fit.
   rarity:
     standard:
       - {to: 3, rarity: {src: chosen, Epic: 3, Legendary: 2}}                            # Seen Epic 2 of 2 at zone 1
-      - {to: 15, rarity: {src: capture, Legendary: 21, Resplendent: 3, Shadow1: 2}}      # data/loot.yaml's 9-15 row; 27/2/3 of 32 at zones 7-13
     heavy:
       - {to: 3, rarity: {src: capture, Legendary: 1}}                                    # 3 of 3 at zone 1
-      - {to: 15, rarity: {src: capture, Legendary: 21, Resplendent: 3, Shadow1: 2}}
     vault:
       - {to: 3, rarity: {src: capture, Epic: 4, Legendary: 1}}                           # 5 pieces at zone 1
-      - {to: 15, rarity: {src: capture, Legendary: 21, Resplendent: 3, Shadow1: 2}}
   geodes: {item: item/currency/delve_basic, least: 5, per: 10, heavy: 3}  # Inferred 10 of 10: max(5, floor(d/10)), * 3 heavy
   caches: {item: item/lootbox/delve_cache, per: 10}                       # Inferred 3 of 3, heavy only: floor(d/10)
   warpseed: {item: item/crafting/warpseed, count: 1}                      # Seen 10 of 10
@@ -90,17 +88,20 @@ vault:
   despawn_ms: [34, 40]      # The key loot's LEAVE after its spawn
   yaw: 180.0                # Seen: the storage chest and the shadowkey station
   warpseed: 7               # Seen 3 of 3
-  shadow_cache: {item: item/lootbox/shadow, from: 4, per_zone: 1.8, less: 8.6}  # round(1.8 z - 8.6)
-  astral:                   # seen 3 of 6, 35, 20 and 20; the found seen (run 2)
+  # round(1.8 z - 8.6), seen 11, 15 and 17 at 11, 13 and 14 (25 shares); at 15 twice that, 36 for the three of one vault.
+  shadow_cache: {item: item/lootbox/shadow, from: 4, per_zone: 1.8, less: 8.6, twice_from: 15}
+  astral:                   # seen in 7 of 34, 20 to 40 (but for the fixed 80 of the week's sixth vault); the found seen (run 2)
     item: item/currency/progression/progression_essence
-    chance: 50
+    chance: 20
     count: [20, 35]
     found: {particles: Particles/character_mount_star_jump_01.pkfx, sound: Play_ui_magic_find, text: $AstralEchoesDrop}
-  extras:                   # each on its own, from zones 11 and 12; none seen at 1 and 7
-    - {item: item/lootbox/gearcrafting, from: 9, chance: 50, count: [2, 2]}      # seen 2 of 4
-    - {item: item/lootbox/chaoschest, from: 9, chance: 25, count: [1, 1]}        # seen 1 of 4, as the two below
-    - {item: item/crafting/bindingdarkness, from: 9, chance: 25, count: [1, 1]}
-    - {item: item/fluxrock_01, from: 9, chance: 25, count: [1, 1]}
+  extras:                   # data/loot_tags.yaml's rolls. None seen at 1 and 7, these in 32 shares at 11 to 15
+    # Gearcrafter's Vaults as a dungeon's chest gives them, but in 24 of 29 up to level 14; 4, 4 and 5 in one vault at 15.
+    - {zones: [9, 14], chance: 83, items: {item/lootbox/gearcrafting: [2, 3]}, odds: [14201, 2589]}
+    - {zones: [15, 15], items: {item/lootbox/gearcrafting: [4, 5]}, odds: [21, 18]}
+    - {zones: [9, 15], chance: 28, items: {item/lootbox/chaoschest: [1, 1]}}        # 9
+    - {zones: [9, 15], chance: 9, items: {item/crafting/bindingdarkness: [1, 1]}}   # 3
+    - {zones: [9, 15], chance: 3, items: {item/fluxrock_01: [1, 1]}}                # 1
   # The lair's ring, for the devices placed here where the lair has none: a uniform angle, the radius
   # from the ring's start by `step` until every standing device is `apart` away.
   ring: {first: [8.0, 9.5], second: [12.5, 14.9], step: 0.5, apart: 8.0}

@@ -291,6 +291,26 @@ fn large_and_low_chests_give_the_seen_shares() {
         "item/lootbox/gems/tier3_generic",
         &[(0, 18), (1, 15), (2, 5)],
     );
+    // Snowfest's Present Dungeons: 44 gem boxes in 43 shares, by a roll of their own beside the large chest's two.
+    let present: Vec<&str> = (LARGE.into_iter())
+        .chain(["snowfest_tree_dungeon"])
+        .collect();
+    let present = shares(&present, (5.0, 6, None));
+    let boxes = present
+        .iter()
+        .map(|share| count(share, "item/lootbox/gems/"));
+    let mean = f64::from(boxes.sum::<u32>()) / ROLLS as f64;
+    assert!((mean - 44.0 / 43.0).abs() < 0.1, "{mean}");
+}
+
+/// The five-star bosses' egg fragment: 59 of the 1,050 looters that 419 with Glim tell of, one or three each.
+#[test]
+fn five_star_bosses_give_the_seen_fragments() {
+    let got = shares(&["phoenixmote_boss"], (1.0, 13, None));
+    let fragment = "item/dragon/egg/dragon_stainedglass_fragment_notrade";
+    counts("boss", &got, fragment, &[(0, 991), (1, 49), (3, 10)]);
+    let three = got.iter().any(|share| count(share, fragment) == 3);
+    assert!(three && got.iter().all(|share| count(share, fragment) != 2));
 }
 
 /// Creatures by their prefabs' factors: a skeleton of the open ground, a delve's, one without smallcubits, and a
