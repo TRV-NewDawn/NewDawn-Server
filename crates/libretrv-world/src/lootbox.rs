@@ -1258,6 +1258,10 @@ fn made_gem(
     Some(ItemStack::new(def.path.clone(), 1).with_data(made))
 }
 
+/// The class gems the game no longer gives: seen in a list of every item alone, their classes' other
+/// gems in over 200 recordings.
+const RETIRED_GEMS: [&str; 3] = ["dinotamer_tripleshot", "trickster_shield", "trickster_swap"];
+
 /// The gems of `gem`: the install's gems its prefab names ([`GemName`]) of its element, plain or
 /// empowered as it says. Their rarity's tag ([`rarity_tag`] of [`ItemDef::effective_rarity`])
 /// begins with its rarity's word. They are of its tier, a tier `records` holds, so that each can
@@ -1276,6 +1280,7 @@ pub(crate) fn gems<'a>(
             && gem.tier.is_none_or(|wanted| tier == Some(wanted))
             && gem.rarity.as_deref().is_none_or(rarity)
             && (def.gem.as_ref()).is_some_and(|own| own.class == class)
+            && (name.ability.as_deref()).is_none_or(|ability| !RETIRED_GEMS.contains(&ability))
             && made
     };
     let named = items.under("item/gem/").filter(|def| def.gem.is_some());
