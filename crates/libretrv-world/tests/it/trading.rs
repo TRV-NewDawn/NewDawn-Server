@@ -88,6 +88,16 @@ fn install_marks_tradable_items() {
         assert!(trades(path), "{path}");
     }
     assert!(!trades("item/lootbox/chaoschest_starter_notrade"));
+
+    // Those that come as another are that one but for their path, and trade like it.
+    for (path, other) in &TradingData::builtin().given_as {
+        let twin = ItemDef {
+            path: def(other).path.clone(),
+            ..def(path).clone()
+        };
+        assert_eq!(&twin, def(other));
+        assert!(trades(path) && trades(other), "{path}");
+    }
     assert!(!trades("item/lootbox/event/xp_potion_weekly_autoconsume"));
 
     // No equippable gear trades, by trading.yaml's closed_item_types, though its prefab lets it:

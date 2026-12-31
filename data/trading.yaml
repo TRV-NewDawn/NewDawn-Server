@@ -1,4 +1,11 @@
 # Player trading and the Marketplace, built into libretrv-world.
+# Items the install has twice, alike in all but their path, which don't stack with each other: whoever is given the first
+# gets the second, whatever gave it. The Chaos Chest's is the one the original drops and sells, and the only one its
+# adventures count. The Starter Chaos Chest is a box of its own.
+given_as:
+  item/lootbox/chaoschest: item/lootbox/chaoschest_notrade
+  item/lootbox/chaoschest_gold: item/lootbox/chaoschest_gold_notrade
+  item/lootbox/dragon/generic_greater: item/lootbox/dragon/generic_greater_notrade   # The Greater Dragon Cache
 trade:
   # Seconds an offer stands unchanged before ACCEPT counts: 1.5 (FUN_1407b2e20; wiki 02/17/15). Client-fixed.
   accept_after_s: 1.5

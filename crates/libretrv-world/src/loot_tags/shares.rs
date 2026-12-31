@@ -176,7 +176,7 @@ fn uplands_chests_give_the_seen_shares() {
         ("placeable/matchmaker/depth_t13", [141, 21_528]),
         ("item/lootbox/gems/tier10_blue", [0, 21_528]),
         // Seen in 316 of them, but the owner's servers give Chaos Chests by the Chaos Factor alone.
-        ("item/lootbox/chaoschest", [0, 21_528]),
+        ("item/lootbox/chaoschest_notrade", [0, 21_528]),
         ("equipment/geode/crystal_helm_drop_04", [0, 21_528]),
     ] {
         holds(item, &got, |share| count(share, item) > 0, seen);

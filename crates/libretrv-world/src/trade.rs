@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, LazyLock};
 use std::time::Instant;
 
-use libretrv_content::tables::{ItemDef, Param, Requirement, item_rarity};
+use libretrv_content::tables::{ItemCatalog, ItemDef, Param, Requirement, item_rarity};
 use libretrv_store::{Held, MovedStack, Store, WorldId};
 use serde::Deserialize;
 use tracing::{debug, warn};
@@ -100,6 +100,9 @@ pub struct TradingData {
     pub trade: TradeRules,
     /// The Marketplace's.
     pub market: MarketRules,
+    /// The items that another is given in place of, by that other's path
+    /// ([`libretrv_content::tables::ItemDef::given_as`]).
+    pub given_as: BTreeMap<String, String>,
 }
 
 /// data/trading.yaml's `trade`.
@@ -157,6 +160,20 @@ impl TradingData {
             Some((_, why)) => Err(DataError(format!("trading.yaml: {why}"))),
             None => Ok(data),
         }
+    }
+
+    /// `catalog` with its items that are given as another marked so; one whose own or whose other
+    /// the catalog lacks is left as it is.
+    #[must_use]
+    pub fn apply(&self, mut catalog: ItemCatalog) -> ItemCatalog {
+        for (path, other) in &self.given_as {
+            if catalog.get(other).is_some()
+                && let Some(def) = catalog.get_mut(path)
+            {
+                def.given_as = Some(other.clone());
+            }
+        }
+        catalog
     }
 }
 

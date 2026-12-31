@@ -679,6 +679,8 @@ impl WorldContent {
         let catalog = crate::custom_items::CustomItems::builtin().apply(catalog);
         // The items used the moment they reach a player (data/used_on_grant.yaml).
         let catalog = crate::used_on_grant::UsedOnGrant::builtin().apply(catalog);
+        // Those of two alike that are given as the other (data/trading.yaml `given_as`).
+        let catalog = crate::trade::TradingData::builtin().apply(catalog);
         let pools = AppearancePools::load(install)?;
         let (styles, style_groups) = styles_by_item_type(&pools);
         let looks = pools

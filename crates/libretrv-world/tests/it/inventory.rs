@@ -1878,3 +1878,41 @@ fn inert_geode_stack_caps() {
     assert_eq!(kill(1, true), [15, 15, 15]);
     assert_eq!(kill(2, true), [5, 5, 5]);
 }
+
+/// The Chaos Chest that the install has twice comes as one item whichever is given, and stacks; so
+/// does the golden one. The Starter Chaos Chest stays a box of its own.
+#[test]
+fn chaos_chests_are_one_item() {
+    const CHEST: &str = "item/lootbox/chaoschest_notrade";
+    const GOLD: &str = "item/lootbox/chaoschest_gold_notrade";
+    const STARTER: &str = "item/lootbox/chaoschest_starter_notrade";
+    let twice = ["item/lootbox/chaoschest", "item/lootbox/chaoschest_gold"];
+    let boxes = twice.into_iter().chain([CHEST, GOLD, STARTER]);
+    let boxes = boxes.map(|path| ItemDef {
+        category: "Items".into(),
+        stackable: true,
+        ..ItemDef::new(path)
+    });
+    let catalog = ItemCatalog::from_items(boxes.collect());
+    let catalog = libretrv_world::trade::TradingData::builtin().apply(catalog);
+    let content = Arc::new(Arc::unwrap_or_clone(content()).with_items(catalog));
+    let factory = flat_worlds(&content.blocks);
+    let mut t = Harness::with_factory(Store::open_in_memory().unwrap(), content, Box::new(factory));
+    let alice = t.account("Alice");
+    t.registry
+        .join_hub(&mut t.store, SessionId(1), PlayerSeed::new(alice))
+        .unwrap();
+    for path in [twice[0], CHEST, twice[1], GOLD, STARTER, twice[0]] {
+        let given = [ItemStack::new(path, 2)];
+        t.registry
+            .grant_items(&mut t.store, alice, &given, &[])
+            .unwrap();
+    }
+    let held = t.registry.inventory(SessionId(1)).unwrap().items();
+    let mut held: Vec<_> = held
+        .map(|(_, _, slot)| (slot.item.prefab.clone(), slot.count))
+        .collect();
+    held.sort();
+    let one = [(GOLD, 4), (CHEST, 6), (STARTER, 2)].map(|(path, n)| (path.to_owned(), n));
+    assert_eq!(held, one);
+}

@@ -310,6 +310,25 @@ mod tests {
         assert!(trophies > 100, "{trophies}");
     }
 
+    /// Nothing asks a player for an item that comes as another (data/trading.yaml `given_as`), which
+    /// nobody can hold: no recipe is paid with one.
+    #[test]
+    fn recipes_ask_for_items_players_hold() {
+        let Some(root) = std::env::var_os("TRV_INSTALL").map(std::path::PathBuf::from) else {
+            eprintln!("TRV_INSTALL is not set: skipped");
+            return;
+        };
+        let content = from_install(&root).unwrap();
+        let gone = |path: &str| (content.items.get(path)).is_some_and(|def| def.given_as.is_some());
+        assert!(gone("item/lootbox/chaoschest") && gone("item/lootbox/chaoschest_gold"));
+        let asked = content.recipes.iter().filter(|recipe| {
+            let mut inputs = recipe.inputs.iter();
+            inputs.any(|input| gone(&input.prefab))
+        });
+        let asked: Vec<&str> = asked.map(|recipe| recipe.id.as_str()).collect();
+        assert!(asked.is_empty(), "{asked:?}");
+    }
+
     /// Every player sees every mob the worlds may spawn: none is of a prefab shown to those on a
     /// quest alone, which fights the others unseen.
     #[test]

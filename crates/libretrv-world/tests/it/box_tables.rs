@@ -87,7 +87,9 @@ fn box_opens_from_own_table() {
     let mut t = Harness::with_factory(store, Arc::clone(&content), Box::new(factory));
     let book = &content.lootboxes;
     let mut open = Vec::new();
-    for def in &content.items.items {
+    // One that comes as another is in nobody's bag.
+    let kept = |def: &&libretrv_content::tables::ItemDef| def.given_as.is_none();
+    for def in content.items.items.iter().filter(kept) {
         if def.lockbox.as_ref().is_some_and(|own| book.opens(own)) {
             open.push(def.path.as_str());
         }

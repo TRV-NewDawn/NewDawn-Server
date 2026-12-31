@@ -742,6 +742,9 @@ pub struct ItemDef {
     /// Used the moment it reaches a player, never held: no field of the install says so, the
     /// world's data does (libretrv-world's `used_on_grant`). False as read.
     pub used_on_grant: bool,
+    /// The item a player gets in its place: one the install has twice under two paths, which
+    /// don't stack (libretrv-world's data/trading.yaml `given_as`). None as read.
+    pub given_as: Option<String>,
 }
 
 impl ItemDef {
@@ -811,6 +814,7 @@ impl ItemDef {
             adventure: None,
             whole: false,
             used_on_grant: false,
+            given_as: None,
         }
     }
 
@@ -1183,6 +1187,15 @@ impl ItemCatalog {
             .binary_search_by(|item| folded_cmp(&item.path, path))
             .ok()
             .and_then(|at| self.items.get(at))
+    }
+
+    /// The item a player is given for that at `path`: itself, or the one in its place
+    /// ([`ItemDef::given_as`]).
+    #[must_use]
+    pub fn given(&self, path: &str) -> Option<&ItemDef> {
+        let def = self.get(path)?;
+        let other = def.given_as.as_deref().and_then(|other| self.get(other));
+        Some(other.unwrap_or(def))
     }
 
     /// The item at `path` (ASCII case ignored), to change it in place (a world's data over the

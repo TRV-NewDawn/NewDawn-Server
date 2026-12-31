@@ -1055,7 +1055,8 @@ impl Inventory {
 
     /// Puts a stack into the container its category names (`FUN_1408d4bd0`), wherever it
     /// goes there (`Container::add_anywhere`, `FUN_140744150`), all of it or nothing
-    /// (`FUN_140744710`); `now` in Unix milliseconds.
+    /// (`FUN_140744710`); `now` in Unix milliseconds. An item that is given as another comes as that
+    /// one ([`ItemCatalog::given`]).
     pub fn add(
         &mut self,
         stack: &ItemStack,
@@ -1092,7 +1093,7 @@ impl Inventory {
         now: i64,
     ) -> Result<InventoryUpdate, InventoryRefusal> {
         let def = items
-            .get(&stack.prefab)
+            .given(&stack.prefab)
             .ok_or(InventoryRefusal::UnknownItem)?;
         if stack.count < 1 {
             return Err(InventoryRefusal::BadCount);
@@ -1131,7 +1132,7 @@ impl Inventory {
         items: &'a ItemCatalog,
     ) -> Result<&'a ItemDef, InventoryRefusal> {
         let def = items
-            .get(&stack.prefab)
+            .given(&stack.prefab)
             .ok_or(InventoryRefusal::UnknownItem)?;
         if stack.count < 1 {
             return Err(InventoryRefusal::BadCount);
