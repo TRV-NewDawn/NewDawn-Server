@@ -725,10 +725,12 @@ impl WorldContent {
             .into_iter()
             .chain(paragon_prefabs(&class_gear, &claims, &catalog))
             .chain(effects)
-            .chain(forms.roots());
+            .chain(forms.roots())
+            .chain(crate::subclass::unnamed_heals());
         let (mut abilities, mut prefabs) = AbilityUses::load(install, &catalog, roots)?;
         forms.apply(&mut abilities, &mut prefabs);
         forms.hide_banners(install, &mut prefabs);
+        crate::subclass::mend_last_tiers(&mut prefabs);
         crate::flask::use_cooldowns(&mut abilities, &data.tuning().flask.use_cooldowns)?;
         // The boss modifications' auras, which no file holds.
         for aura in data

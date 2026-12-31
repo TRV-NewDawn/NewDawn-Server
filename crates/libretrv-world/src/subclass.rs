@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use libretrv_content::tables::{Condition, prefab_key};
+use libretrv_content::tables::{Condition, EffectDetail, Prefabs, prefab_key};
 use libretrv_store::Store;
 
 use crate::class::ClassId;
@@ -45,6 +45,56 @@ impl Standing {
             _ => return None,
         };
         Some(value.is_some_and(|value| in_band(*mode, *low, *high, value)))
+    }
+}
+
+/// The Boomeranger's fairy and the Dracolyte's burn, by the paths of their files.
+const FAIRY: &str = "abilities/subclass/adventurer/adventurer_effect";
+const BURN: &str = "abilities/subclass/dracolyte/dracolyte_effect";
+
+/// The Dracolyte's chances at 35,000 and 40,000, chosen: the steps of the Shadow Hunter's.
+const BURN_CHANCES: [(u32, f64); 2] = [(8, 0.25), (9, 0.3)];
+
+/// The fairy's heals at 35,000 and 40,000, 45 and 50 %, which no file of the game's names.
+pub(crate) fn unnamed_heals() -> impl Iterator<Item = String> {
+    (8..=9).map(|tier| format!("{FAIRY}_heal_tier{tier}"))
+}
+
+/// Gives the last two tiers, from 35,000 and 40,000 on, what the game's files leave out: the
+/// fairy's go on with the seventh's heal, and the burn's do not exist. Their triggers are never
+/// told, so that a client needs no file of them.
+pub(crate) fn mend_last_tiers(prefabs: &mut Prefabs) {
+    for tier in 8..=9 {
+        let heal = format!("{FAIRY}_heal_tier{tier}");
+        let Some(mut spawn) = prefabs
+            .get(&format!("{FAIRY}_spawn_heal_tier{tier}"))
+            .filter(|_| prefabs.get(&heal).is_some())
+            .cloned()
+        else {
+            continue;
+        };
+        if let Some(EffectDetail::Trigger(on)) = spawn.effect.as_mut().map(|e| &mut e.detail) {
+            on.applies.effect = heal;
+            prefabs.add(spawn);
+        }
+    }
+    for (tier, chance) in BURN_CHANCES {
+        let path = format!("{BURN}_tier{tier}");
+        // The fairy's band is that of every class.
+        let band = prefabs
+            .get(&format!("{FAIRY}_tier{tier}"))
+            .map(|of| of.requirements.clone());
+        let seventh = prefabs.get(&format!("{BURN}_tier7")).cloned();
+        let Some((mut burn, band)) = seventh.zip(band).filter(|_| prefabs.get(&path).is_none())
+        else {
+            continue;
+        };
+        if let Some(EffectDetail::Trigger(on)) = burn.effect.as_mut().map(|e| &mut e.detail) {
+            on.chance = chance;
+            burn.path = path;
+            burn.requirements = band;
+            prefabs.add(burn);
+        }
     }
 }
 
@@ -278,5 +328,68 @@ impl Registry {
             equipment: false,
         };
         self.restat(session, what)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use libretrv_content::tables::Readiness;
+
+    use super::*;
+
+    /// With the install, from 35,000 on the fairy heals 45 and then 50 %, and the burn goes on at
+    /// its raised chances, in the bands of the other classes, told to nobody.
+    #[test]
+    fn last_tiers_have_their_passives() {
+        let Some(root) = std::env::var_os("TRV_INSTALL") else {
+            eprintln!("TRV_INSTALL is not set: skipped");
+            return;
+        };
+        let install = libretrv_content::Install::open(root).unwrap();
+        let content = WorldContent::from_install(&install, "en").unwrap();
+        let prefabs = &content.prefabs;
+        let trigger = |path: &str| {
+            let found = prefabs.get(path).expect(path);
+            match &found.effect.as_ref().expect(path).detail {
+                EffectDetail::Trigger(on) => (on.chance, on.cooldown, on.applies.effect.clone()),
+                other => panic!("{path}: {other:?}"),
+            }
+        };
+        for tier in 8..=9 {
+            let heal = format!("{FAIRY}_heal_tier{tier}");
+            assert_eq!(trigger(&format!("{FAIRY}_spawn_heal_tier{tier}")).2, heal);
+            let shown = format!("{:?}", prefabs.get(&heal).unwrap().effect);
+            let share = ["0.45", "0.5"][tier - 8];
+            assert!(shown.contains(&format!("health_share: {share}")), "{shown}");
+        }
+        let seventh = trigger(&format!("{BURN}_tier7"));
+        for (tier, chance) in BURN_CHANCES {
+            let path = format!("{BURN}_tier{tier}");
+            assert_eq!(trigger(&path), (chance, seventh.1, seventh.2.clone()));
+            let burn = prefabs.get(&path).unwrap();
+            assert!(!crate::effects::shows(burn));
+            let fairy = prefabs.get(&format!("{FAIRY}_tier{tier}")).unwrap();
+            assert_eq!(burn.requirements, fairy.requirements);
+        }
+        for class in ["adventurer", "dracolyte"] {
+            let passive = format!("abilities/subclass/{class}/{class}");
+            assert!(content.abilities.engine_ready(&passive), "{class}");
+            let bands = gates(&content, &passive);
+            for rank in [0, 29_999, 34_999, 35_000, 39_999, 40_000, 60_000] {
+                let standing = Some(Standing {
+                    power_rank: rank,
+                    level: 30,
+                });
+                let ranks = bands
+                    .iter()
+                    .filter(|gate| matches!(gate, Condition::SubclassPowerRank { .. }));
+                let open = ranks.filter(|gate| Standing::holds(standing, gate) == Some(true));
+                assert_eq!(open.count(), 1, "{class} at {rank}");
+            }
+        }
+        for tier in 8..=9 {
+            let burn = format!("{BURN}_tier{tier}");
+            assert!(Readiness::of_chain(&burn, prefabs).chain_ready());
+        }
     }
 }
