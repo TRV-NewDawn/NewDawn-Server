@@ -1117,6 +1117,46 @@ fn club_adventure_raises_level() {
     assert_eq!(again.log.entries.len(), 1);
 }
 
+/// A member is told its club's whole log, in parts, the newest first; a visitor nothing.
+#[test]
+fn whole_log_told_to_members() {
+    use libretrv_world::clubs::LogKind;
+    let (mut f, [master, ..], club, world, _) = clubs_fixture();
+    let visitor = f.account("Zqvisitor");
+    let mut to_master = join_in(&mut f, world, MASTER, master);
+    let mut to_visitor = join_in(&mut f, world, VISITOR, visitor);
+    let clubs = f.host.clubs.clone().unwrap();
+    for at in 0..450 {
+        let mut book = clubs.write().unwrap();
+        let mut plan = libretrv_world::clubs::Plan::default();
+        let entry = LogKind::MotdChanged.at(at).by(master).text("a\tb");
+        book.log(&mut plan, club, entry);
+        book.apply(&plan);
+    }
+    drain(&mut to_master);
+    drain(&mut to_visitor);
+    f.host.tell_club_log(SessionId(MASTER), club);
+    f.host.tell_club_log(SessionId(VISITOR), club);
+    let is_log = |m: &RawMessage| m.type_id == crate::protocol::CLUB_LOG;
+    assert!(!drain(&mut to_visitor).iter().any(is_log));
+    let told: Vec<_> = drain(&mut to_master).into_iter().filter(is_log).collect();
+    let left = |m: &RawMessage| m.field(1).and_then(|f| f.value.as_int());
+    let lefts: Vec<_> = told.iter().map(left).collect();
+    assert_eq!(lefts, [Some(1), Some(0)]);
+    let rows = |m: &RawMessage| {
+        let text = m
+            .field(2)
+            .and_then(|f| f.value.as_bytes())
+            .map(|b| String::from_utf8_lossy(b).into_owned());
+        text.unwrap()
+    };
+    assert_eq!(rows(&told[0]).lines().count(), 400);
+    assert_eq!(rows(&told[1]).lines().count(), 50);
+    let newest = rows(&told[0]).lines().next().unwrap().to_owned();
+    let cells: Vec<_> = newest.split('\t').collect();
+    assert_eq!((cells.len(), cells[0], cells[9]), (10, "450", "a b"));
+}
+
 /// Armor bought for 450 Clubits and placed in Combat 1,
 /// the vault pays the week's rent of 68, the fixture's 0x332 f3 is the period's end, and a member
 /// whose primary club it is takes 2.5 % less damage.

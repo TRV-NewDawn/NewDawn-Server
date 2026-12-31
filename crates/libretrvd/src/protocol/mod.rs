@@ -10,6 +10,7 @@ mod broadcasts;
 mod buy_many;
 pub mod challenges;
 mod claims;
+mod club_log;
 pub mod clubs;
 mod cornerstones;
 mod crafting;
@@ -95,6 +96,7 @@ pub(crate) use claims::{
     claim_id, claims_body, claims_delta, claims_update, delta_update,
 };
 pub use claims::{CLAIMS_COMPONENT, claim_element, seen_answer};
+pub use club_log::{CLUB_LOG, CLUB_LOG_REQUEST, club_log, club_log_request};
 pub use cornerstones::{
     CORNERSTONES_COMPONENT, DEFAULT_SLOT_NAME, PLOT_COMPONENT, PLOT_PREFAB, PlotInfo,
     SIGN_COMPONENT, claim_effects, leaving, plot_spawn, ready_lights,

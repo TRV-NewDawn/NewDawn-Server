@@ -284,10 +284,12 @@ struct Entry {
     subclass_due: Option<(Instant, (i64, i64))>,
     /// Its client asked for the looks of names, before the entry as a rule.
     asks_name_styles: bool,
-    /// When its damage meter may ask again.
-    damage_due: Option<Instant>,
     /// And of the names in lists.
     asks_named_styles: bool,
+    /// When its damage meter may ask again.
+    damage_due: Option<Instant>,
+    /// When it may ask for a club's whole log again.
+    club_log_due: Option<Instant>,
     /// Whether its client asked for the emotes past the original's.
     asks_custom_emotes: bool,
     /// How the net event being handled was met ([`counted_net_event`]): set by [`note_event`]
@@ -530,6 +532,9 @@ const WRITE_GAP: Duration = Duration::from_millis(10);
 /// How often a damage meter is answered.
 const DAMAGE_EVERY: Duration = Duration::from_millis(400);
 
+/// How often a player is given a club's whole log.
+const CLUB_LOG_EVERY: Duration = Duration::from_millis(500);
+
 /// The next frame of the world host's outbox, from `after` on ([`WRITE_GAP`]).
 pub(super) async fn next_frame(
     inbox: &mut host::OutboxReader,
@@ -732,6 +737,18 @@ async fn handle(
             debug!("WORLD_XC_RESPONSE although trvd never challenges; ignored");
         }
         wire::NetKeepalive::TYPE_ID => trace!("keepalive"),
+        protocol::CLUB_LOG_REQUEST => {
+            let now = Instant::now();
+            if let Some(club) = protocol::club_log_request(&message)
+                && entry.joined
+                && entry.club_log_due.is_none_or(|due| now >= due)
+            {
+                entry.club_log_due = Some(now + CLUB_LOG_EVERY);
+                let session = player.session;
+                _ = (player.instance.host)
+                    .post_world(move |_, world| world.tell_club_log(session, club));
+            }
+        }
         protocol::DAMAGE_REQUEST => {
             let now = Instant::now();
             if entry.joined
