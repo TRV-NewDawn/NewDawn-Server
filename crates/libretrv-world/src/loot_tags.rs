@@ -520,7 +520,7 @@ impl RollAt<'_> {
 
 /// data/loot_tags.yaml, read: each tag's rolls.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct LootTags(BTreeMap<String, Vec<Roll>>);
+pub struct LootTags(#[serde(deserialize_with = "crate::data::unique")] BTreeMap<String, Vec<Roll>>);
 
 /// The prime adventure worlds, by their files' keys (data/adventure2).
 const PRIME_WORLDS: [&str; 3] = ["drowned", "skylands", "igneous"];
@@ -749,6 +749,13 @@ mod tests {
         };
         assert_eq!(shares(&[5, 0, 2]), [5, 0, 2]);
         assert_eq!(shares(&[1, 3, 4]), [1, 3, 4]);
+    }
+
+    /// Two branches that each add a tag may merge without a word, and the later rows would win.
+    #[test]
+    fn a_tag_comes_once() {
+        let twice = LootTags::parse("zq: []\nzr: []\nzq: [{items: {item/zq: [1, 1]}}]\n");
+        assert!(twice.unwrap_err().0.contains("zq comes twice"));
     }
 
     #[test]

@@ -103,6 +103,7 @@ pub struct LootboxData {
     /// The amounts of the rows that give none.
     pub amounts: Amounts,
     /// The tables, by the loot tag that names them.
+    #[serde(deserialize_with = "crate::data::unique")]
     pub tables: BTreeMap<String, Table>,
     /// The rule that makes the gem boxes' tables from their tags.
     #[serde(default)]
@@ -174,6 +175,7 @@ pub struct PinataRule {
     /// How many of the other players roll.
     pub others: usize,
     /// Each tag's rolls.
+    #[serde(deserialize_with = "crate::data::unique")]
     pub tags: BTreeMap<String, PinataRolls>,
 }
 
