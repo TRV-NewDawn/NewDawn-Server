@@ -58,7 +58,7 @@ impl Backend {
             NameSearchKind::Dungeon => unnamed(self.shared.threads.dungeon_kits()),
             NameSearchKind::PvpMap => {
                 let games = self.shared.minigames.as_ref();
-                unnamed(games.map(|games| games.pvp_maps()).unwrap_or_default())
+                unnamed(games.map(|games| games.pvp_maps().to_vec()).unwrap_or_default())
             }
             NameSearchKind::Command => (crate::chat::commands().into_iter())
                 .map(|(name, usage)| {
