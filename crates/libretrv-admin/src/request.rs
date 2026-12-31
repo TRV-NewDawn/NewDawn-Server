@@ -2058,7 +2058,7 @@ pub struct NextBuildParams {
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ChatLinksParams {
-    /// Like `example.org` or `example.org/folder`, with spaces or lines between them; empty for none, absent for the
+    /// Like `example.org`, `example.org/folder` or, only for clubs, `club:example.org`, with spaces or lines between them; empty for none, absent for the
     /// usual ones.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub sites: Option<String>,

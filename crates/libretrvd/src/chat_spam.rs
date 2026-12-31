@@ -52,7 +52,7 @@ pub(crate) struct ChannelsData {
 #[serde(deny_unknown_fields)]
 pub(crate) struct LinksData {
     pub(crate) sites: Vec<String>,
-    /// The system line for who writes another one.
+    /// What who writes another one is told.
     pub(crate) answer: String,
 }
 

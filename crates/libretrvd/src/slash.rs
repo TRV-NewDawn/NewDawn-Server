@@ -290,8 +290,10 @@ async fn say(ask: &Ask<'_>) -> Answer {
 
 async fn reply(ask: &Ask<'_>) -> Answer {
     if !ask.args.is_empty() && !chat_refused(ask, ask.args) {
-        ask.session
-            .post_line(crate::chat::reply(ask.shared, ask.session, ask.args));
+        let answer = crate::chat::reply(ask.shared, ask.session, ask.args);
+        if let Some(answer) = answer {
+            ask.session.post_line(answer);
+        }
     }
     Vec::new()
 }

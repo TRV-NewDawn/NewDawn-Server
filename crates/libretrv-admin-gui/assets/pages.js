@@ -121,7 +121,7 @@ function chatLinks({ chat_links: sites }) {
 }
 
 export function linksInChat() {
-  return can('site.chat_links') && can('server.state') ? section({ title: 'Links in chat', text: 'Players can only write links to these sites. Developers can write any, and club messages can have any.' }, load(() => read('server.state'), chatLinks)) : null;
+  return can('site.chat_links') && can('server.state') ? section({ title: 'Links in chat', text: 'Players can only write links to these sites. Developers can write any. Put club: before a site to allow it only in club chat and club messages.' }, load(() => read('server.state'), chatLinks)) : null;
 }
 
 export const pagePlaces = [

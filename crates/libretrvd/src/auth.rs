@@ -1477,9 +1477,10 @@ async fn session_data(
             if line.chat.channel == protocol::WHISPER_CHANNEL {
                 // Field 5, the whisper's addressee.
                 let to = line.chat.unknown_5.as_ref().map_or("", |to| to.expose());
-                return conn
-                    .send(&crate::chat::whisper(shared, session, to, text))
-                    .await;
+                return match crate::chat::whisper(shared, session, to, text) {
+                    Some(answer) => conn.send(&answer).await,
+                    None => Ok(()),
+                };
             }
             let data = &shared.world_content.get().data;
             if let Some(reply) = crate::tower::floor_line(shared, session.account.id, text).await {

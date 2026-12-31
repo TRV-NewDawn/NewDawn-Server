@@ -507,6 +507,11 @@ pub(crate) async fn window_event(shared: &Arc<Shared>, session: &Arc<Session>, e
             &named,
         );
     }
+    if let Command::SetMotd { text, .. } = &asked
+        && crate::chat::refuses_link(shared, session, text, true)
+    {
+        return;
+    }
     let named = named_of(shared, &asked);
     ask_book(shared, session, asked, &named, loud).await;
 }

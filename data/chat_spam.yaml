@@ -24,7 +24,8 @@ channels:
   most: 4
 links:
   # The sites whose addresses players may write in chat while the feature chat_links is on, until an admin sets others
-  # (site.chat_links). All below a site counts, and with a folder only that.
+  # (site.chat_links). All below a site counts, and with a folder only that. With club: before it, a site counts only in
+  # club chat and club messages.
   sites:
     - trovesaurus.com
     - trove.aallyn.net
@@ -33,9 +34,13 @@ links:
     - wolfkit.dev
     - mystic-cave.com
     - libretrv.com
-    - discord.gg
-    - discord.com/invite
-  # The system line for who writes another one.
-  answer: You can't send links to that site in chat.
+    - discord.gg/trv-newdawn
+    - discord.gg/libretrv
+    - discord.com/invite/trv-newdawn
+    - discord.com/invite/libretrv
+    - club:discord.gg
+    - club:discord.com/invite
+  # What who writes another one is told.
+  answer: That link isn't allowed here.
 # Mastery gates ($ChatError_MasteryRequiredToJoin, $ChatError_MasteryRequiredForChat; wiki Mastery Rank 5 to join a
 # custom channel) are off on a small server. trvd serves no custom channel.

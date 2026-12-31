@@ -838,6 +838,7 @@ fn custom_emote(player: &Player<'_>, name: &str, params: &[net_event::Param]) ->
 }
 
 fn ask_chat_links(player: &Player<'_>) {
+    player.login.set_shows_toasts();
     let session = player.session;
     let shared = Arc::clone(player.shared);
     _ = (player.instance.host).post_world(move |_, world| {

@@ -104,6 +104,13 @@ impl WorldHost {
         }
     }
 
+    /// Tells the client of `account` that an address was refused.
+    pub(crate) fn chat_link_refused(&mut self, account: AccountId, toast: RawMessage) {
+        if let Some(session) = self.session_of_account(account) {
+            self.deliver_frame(session, vec![toast], Delivery::Reliable);
+        }
+    }
+
     pub(crate) fn chat_links_changed(&mut self, told: &RawMessage) {
         let mut asked: Vec<SessionId> = (self.members.iter())
             .filter(|(_, member)| member.asks_chat_links)
