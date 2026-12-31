@@ -81,6 +81,31 @@ async fn club_state(conn: &mut Client) -> (i64, Vec<(u64, Val)>) {
     }
 }
 
+/// Reads `CLUB_STATE`s until one shows exactly the members `online` online (f4's bit).
+async fn shows_online(conn: &mut Client, online: &[u64]) {
+    loop {
+        let message = conn.expect(wire::NetNm::TYPE_ID).await;
+        let nm = wire::NetNm::from_raw(&message).unwrap();
+        let Ok(wire::NetNmInner::ClubState(state)) = nm.inner() else {
+            continue;
+        };
+        let state = state.club.unwrap();
+        let club = ObjectView::parse(CLUB_CLASS, state.expose()).unwrap();
+        let Some(Val::Map(members)) = club.get(0, 4) else {
+            panic!("f4");
+        };
+        let shown = members.into_iter().filter_map(|(key, member)| {
+            let Val::Obj(member) = member else {
+                panic!("a member");
+            };
+            (member.get(0, 4) == Some(&Val::Int(1))).then_some(key)
+        });
+        if shown.eq(online.iter().copied()) {
+            return;
+        }
+    }
+}
+
 /// The next system line on an AS connection, `CLUB_STATE`s skipped.
 async fn line(conn: &mut Client) -> String {
     loop {
@@ -185,6 +210,19 @@ async fn an_invite_joins_a_club() {
         primary_shown(&mut b.world, b.entity).await,
         Some(Val::I64(club))
     );
+
+    // B marks itself offline: A no longer sees it online, B itself does. Then online again.
+    let presence = |online| {
+        session_data(wire::SdSetPresence {
+            unknown_0: Some(online),
+            ..wire::SdSetPresence::default()
+        })
+    };
+    b.as_conn.send(&presence(false)).await;
+    shows_online(&mut a.as_conn, &[1]).await;
+    shows_online(&mut b.as_conn, &[1, 2]).await;
+    b.as_conn.send(&presence(true)).await;
+    shows_online(&mut a.as_conn, &[1, 2]).await;
 }
 
 /// The inner types of an AS login's frames, each frame's in order.

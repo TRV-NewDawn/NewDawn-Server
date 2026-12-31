@@ -1346,6 +1346,7 @@ async fn session_data(
                     // comes before its world, whose entry tells them.
                     if changed && session.phase() == crate::sessions::Phase::InWorld {
                         crate::friends::announce(shared, session, true);
+                        crate::clubs::presence_changed(shared, session);
                     }
                     protocol::system_line(session.id, protocol::presence_line(online))
                 }

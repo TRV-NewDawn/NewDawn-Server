@@ -118,6 +118,26 @@ fn online(shared: &Shared) -> BTreeMap<AccountId, Arc<Session>> {
     sessions.map(|s| (s.account.id, s)).collect()
 }
 
+/// Whether the club list of `viewer` shows `member` online: who marked itself offline (`/hide`)
+/// shows so to everyone else.
+fn shown_online(
+    online: &BTreeMap<AccountId, Arc<Session>>,
+    viewer: AccountId,
+    member: AccountId,
+) -> bool {
+    member == viewer || online.get(&member).is_some_and(|session| !session.hidden())
+}
+
+/// `session`'s player marked itself offline or online again: its clubs' online members are sent
+/// them again.
+pub(crate) fn presence_changed(shared: &Shared, session: &Session) {
+    let online = online(shared);
+    let held = shared.clubs.read().clubs_of(session.account.id);
+    for club in held {
+        send_state(shared, &online, club, None);
+    }
+}
+
 /// A name as typed: quotes around it taken off.
 fn unquote(name: &str) -> String {
     name.trim().trim_matches('"').trim().to_owned()
@@ -1124,7 +1144,7 @@ pub(crate) fn chat_listeners(
 }
 
 /// Sends `club`'s state to each of its online members and invites but `besides`, every member
-/// shown online when `online` holds it.
+/// shown online by [`shown_online`].
 fn send_state(
     shared: &Shared,
     online: &BTreeMap<AccountId, Arc<Session>>,
@@ -1136,9 +1156,9 @@ fn send_state(
         return;
     };
     let world = protocol::wire_world_id(found.world.0);
-    let is_online = |account: AccountId| online.contains_key(&account);
     for account in found.members.keys().filter(|&&a| Some(a) != besides) {
         if let Some(session) = online.get(account) {
+            let is_online = |member: AccountId| shown_online(online, *account, member);
             let state = wire::club_state(session.id, found, book.data(), is_online, world);
             if !session.post_line(state) {
                 debug!("a club state could not be queued; the next one carries it");
@@ -1176,7 +1196,7 @@ fn badge_changed(shared: &Shared, account: AccountId, badge: Badge) {
 pub(crate) fn login_states(shared: &Shared, session: &Session) -> Vec<libretrv_codec::RawMessage> {
     let account = session.account.id;
     let online = online(shared);
-    let is_online = |member: AccountId| member == account || online.contains_key(&member);
+    let is_online = |member: AccountId| shown_online(&online, account, member);
     let book = shared.clubs.read();
     let joined = |club: &&libretrv_world::clubs::Club| {
         (club.members.get(&account)).is_some_and(|member| member.rank > Rank::INVITED)
@@ -1202,7 +1222,7 @@ pub(crate) fn entered_world(shared: &Arc<Shared>, session: &Arc<Session>) {
     let held = {
         let book = shared.clubs.read();
         let held = book.clubs_of(account);
-        let is_online = |account: AccountId| online.contains_key(&account);
+        let is_online = |member: AccountId| shown_online(&online, account, member);
         for club in held.iter().filter_map(|&club| book.club(club)) {
             let world = protocol::wire_world_id(club.world.0);
             let state = wire::club_state(session.id, club, book.data(), is_online, world);
