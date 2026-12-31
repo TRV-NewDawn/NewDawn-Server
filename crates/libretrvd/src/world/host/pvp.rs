@@ -147,10 +147,8 @@ pub(super) struct Placing {
     pub(super) team: bool,
     /// Whether it won: the winner, or a player of the winning team.
     pub(super) won: bool,
-    /// Its place: 0 the winners, 1 a free-for-all's runner-up, 2 every other player.
+    /// Its place: 0 a winner who fought, 1 another who fought, 2 whoever hit nobody.
     pub(super) place: u8,
-    /// Whether it hit another player.
-    pub(super) fought: bool,
     /// Whether it made the match's first kill.
     pub(super) first_blood: bool,
     /// Its seconds in the match's play.
@@ -280,29 +278,16 @@ impl Match {
         }
     }
 
-    /// Each player's place at the end `now` ([`Placing`]): the winners first; in a
-    /// free-for-all the most kills of the rest second, the earlier player first on a tie.
+    /// Each player's place at the end `now` ([`Placing`]).
     fn placings(&self, now: Instant) -> Vec<Placing> {
         let (team, winner) = self.winner();
         let won = |f: &Fighter| winner.map_or(f.team == team, |entity| f.entity == entity);
         let began = self.began.unwrap_or(now);
-        let runner_up = (self.look.teams == 0)
-            .then(|| {
-                let rest = self.players.values().filter(|f| !won(f));
-                rest.fold(None::<&Fighter>, |best, f| match best {
-                    Some(best) if best.kills >= f.kills => Some(best),
-                    _ => Some(f),
-                })
-            })
-            .flatten()
-            .map(|f| f.entity);
         let placing = |(&session, f): (&SessionId, &Fighter)| {
-            let place = if won(f) {
-                0
-            } else if runner_up == Some(f.entity) {
-                1
-            } else {
-                2
+            let place = match (f.fought, won(f)) {
+                (true, true) => 0,
+                (true, false) => 1,
+                (false, _) => 2,
             };
             let from = f.since.max(began);
             Placing {
@@ -311,7 +296,6 @@ impl Match {
                 team: self.look.teams > 0,
                 won: won(f),
                 place,
-                fought: f.fought,
                 first_blood: self.first_kill == Some(session),
                 seconds: now.saturating_duration_since(from).as_secs() as i64,
             }
