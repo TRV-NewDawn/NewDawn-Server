@@ -183,9 +183,6 @@ kits:
     lair/dragon/volcano_shrine: {residents: {wraith_emberdrake: 39, bee_magmito: 21, biped_skeleton_drak: 21, shadow_knight: 11},
       quests: {quest_assault_lavamen: 9, quest_kill_wraith_emberdrake: 5, quest_kill_dragon_red: 4, quest_assault_stingdrakes: 3, quest_kill_biped_lavaman: 3, quest_assault_firebugs: 1}, src: "25 lairs held whole, 25 quests, residents a lair 3: 10, 5: 10, 2: 4, 4: 1"}
 
-# Where a Large's quest end stamps `poi/red_x` (libretrv_world::dungeon_runs::end_marks).
-end_mark: {at: quest_box, src: "the Drowned World's"}
-
 # Its open ground's births are promoted to world bosses alone (seen 59 of 3,948 births; the 219 kill-quest births all stood near a kit).
 quest_elites: false
 

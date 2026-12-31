@@ -3748,7 +3748,7 @@ mod tests {
         let refused = Data::parse(MOBS_YAML, &over, TUNING_YAML, TRAPS_YAML).unwrap_err();
         assert_eq!(
             refused.0,
-            "biomes.yaml: highlands dungeons.large, five_star or recipe is not a share"
+            "biomes.yaml: highlands dungeons.large or recipe is not a share"
         );
         let eight = BIOMES_YAML.replacen("12, 12, 13, 6, 1]", "12, 12, 13, 6, 1, 1, 1, 1]", 1);
         let refused = Data::parse(MOBS_YAML, &eight, TUNING_YAML, TRAPS_YAML).unwrap_err();
