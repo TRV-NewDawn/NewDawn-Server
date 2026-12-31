@@ -870,9 +870,7 @@ pub(crate) fn minigame_entry(
     spawn: [i32; 3],
     map: &host::GameMap,
 ) -> Arc<content::HubEntry> {
-    use crate::protocol::minigames::{
-        PVP_RESPAWN_KIND, RESPAWN_COMPONENT, RESPAWN_KIND, TEAMS_COMPONENT,
-    };
+    use crate::protocol::minigames::{RESPAWN_COMPONENT, RESPAWN_KIND, TEAMS_COMPONENT};
     let id = crate::protocol::wire_world_id(world.id.0);
     let column = [spawn[0], spawn[2]];
     let seed = u32::try_from(world.id.0).unwrap_or_default();
@@ -896,12 +894,9 @@ pub(crate) fn minigame_entry(
             Err(error) => tracing::error!(%error, "a coin game's team could not be built"),
         }
     }
-    let kind = match map.pvp {
-        Some(_) => PVP_RESPAWN_KIND,
-        None => RESPAWN_KIND,
-    };
-    match crate::protocol::minigames::respawn_body(map.respawn_s) {
-        Ok(rule) => entry = entry.with_respawn_rule(kind, RESPAWN_COMPONENT, &rule),
+    let respawn_s = content::MinigamesData::builtin().respawn_s;
+    match crate::protocol::minigames::respawn_body(respawn_s) {
+        Ok(rule) => entry = entry.with_respawn_rule(RESPAWN_KIND, RESPAWN_COMPONENT, &rule),
         Err(error) => tracing::error!(%error, "a coin game's respawn rule could not be built"),
     }
     Arc::new(entry)

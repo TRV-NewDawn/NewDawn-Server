@@ -254,7 +254,6 @@ impl WorldHost {
             map: Some(super::GameMap {
                 path: game.map.clone(),
                 pvp: None,
-                respawn_s: minigames.data.respawn_s,
                 teams: wire::COIN_TEAMS.to_vec(),
             }),
             ..hosted

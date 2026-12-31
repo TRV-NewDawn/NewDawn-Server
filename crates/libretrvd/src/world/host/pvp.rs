@@ -123,10 +123,6 @@ struct Fighter {
     team: i64,
     kills: u32,
     deaths: u32,
-    /// Whether it hit another player.
-    fought: bool,
-    /// When it may come back from its death.
-    back: Option<Instant>,
     /// Its arrival.
     since: Instant,
 }
@@ -147,7 +143,7 @@ pub(super) struct Placing {
     pub(super) team: bool,
     /// Whether it won: the winner, or a player of the winning team.
     pub(super) won: bool,
-    /// Its place: 0 a winner who fought, 1 another who fought, 2 whoever hit nobody.
+    /// Its place: 0 the winners, 1 a free-for-all's runner-up, 2 every other player.
     pub(super) place: u8,
     /// Whether it made the match's first kill.
     pub(super) first_blood: bool,
@@ -278,16 +274,29 @@ impl Match {
         }
     }
 
-    /// Each player's place at the end `now` ([`Placing`]).
+    /// Each player's place at the end `now` ([`Placing`]): the winners first; in a
+    /// free-for-all the most kills of the rest second, the earlier player first on a tie.
     fn placings(&self, now: Instant) -> Vec<Placing> {
         let (team, winner) = self.winner();
         let won = |f: &Fighter| winner.map_or(f.team == team, |entity| f.entity == entity);
+        let runner_up = (self.look.teams == 0)
+            .then(|| {
+                let rest = self.players.values().filter(|f| !won(f));
+                rest.fold(None::<&Fighter>, |best, f| match best {
+                    Some(best) if best.kills >= f.kills => Some(best),
+                    _ => Some(f),
+                })
+            })
+            .flatten()
+            .map(|f| f.entity);
         let began = self.began.unwrap_or(now);
         let placing = |(&session, f): (&SessionId, &Fighter)| {
-            let place = match (f.fought, won(f)) {
-                (true, true) => 0,
-                (true, false) => 1,
-                (false, _) => 2,
+            let place = if won(f) {
+                0
+            } else if runner_up == Some(f.entity) {
+                1
+            } else {
+                2
             };
             let from = f.since.max(began);
             Placing {
@@ -460,7 +469,6 @@ impl WorldHost {
         let entry = GameMap {
             path,
             pvp: Some([look.scenario.clone(), look.name.clone()]),
-            respawn_s: data.respawn_s,
             teams: teams.clone(),
         };
         let made = Match {
@@ -541,8 +549,6 @@ impl WorldHost {
             team,
             kills: 0,
             deaths: 0,
-            fought: false,
-            back: None,
             since: now,
         };
         game.players.insert(session, fighter);
@@ -672,10 +678,6 @@ impl WorldHost {
         if !self.matches.contains_key(&world) {
             return;
         }
-        let Some(respawn) = self.pvp_data().map(|data| data.respawn_s) else {
-            return;
-        };
-        let respawn = Duration::from_secs_f64(respawn);
         let hitter = self.registry.hitter_of(world, killer).0;
         let Some(game) = self.matches.get_mut(&world) else {
             return;
@@ -687,7 +689,6 @@ impl WorldHost {
             return;
         };
         victim.deaths += 1;
-        victim.back = Some(Instant::now() + respawn);
         let (dead, deaths) = (victim.entity, victim.deaths);
         let team_match = game.look.teams > 0;
         let mut board = Board::default().patch(
@@ -703,7 +704,6 @@ impl WorldHost {
             killer_session = Some(scorer_session);
             game.first_kill.get_or_insert(scorer_session);
             scorer.kills += 1;
-            scorer.fought = true;
             let (entity, key, team, kills) =
                 (scorer.entity, scorer.key(), scorer.team, scorer.kills);
             let row = Row::default()
@@ -716,16 +716,14 @@ impl WorldHost {
             } else {
                 team_kills
             };
-            won = game.setup.kills > 0 && reached >= game.setup.kills;
+            won = reached >= game.setup.kills;
             debug!(world = %world, killer = entity, dead, kills, team_kills, "a PvP kill");
         }
-        let by = killer_session.map_or(0, |_| hitter);
-        let mut told = vec![wire::death_message(game.board, dead, by)];
         match board.update(game.board) {
-            Ok(update) => told.extend(update),
+            Ok(Some(update)) => self.tell_match(world, &[update]),
+            Ok(None) => {}
             Err(error) => error!(%error, "a PvP match's kill could not be shown"),
         }
-        self.tell_match(world, &told);
         self.count_pvp(session, PvpCount::Death, 1, team_match);
         if let Some(killer) = killer_session {
             self.count_pvp(killer, PvpCount::Kill, 1, team_match);
@@ -747,31 +745,17 @@ impl WorldHost {
         let Some(world) = self.registry.world_of(session) else {
             return;
         };
-        let hitter = self.registry.hitter_of(world, attacker).0;
-        let Some(game) = self.matches.get_mut(&world) else {
+        let Some(game) = self.matches.get(&world) else {
             return;
         };
         let own = game.players.get(&session).map(|f| f.entity);
+        let hitter = self.registry.hitter_of(world, attacker).0;
         let hurt = (game.players.values()).any(|f| f.entity == victim.0 && Some(f.entity) != own);
         if game.state == State::Playing && own == Some(hitter) && hurt {
-            if let Some(fighter) = game.players.get_mut(&session) {
-                fighter.fought = true;
-            }
             let team_match = game.look.teams > 0;
             let amount = amount.round() as i64;
             self.count_pvp(session, PvpCount::Damage, amount, team_match);
         }
-    }
-
-    /// Whether `session`'s dead player must still wait in its match at `now`; a little early is on
-    /// time, as its client counts by itself.
-    pub(super) fn pvp_must_wait(&self, session: SessionId, now: Instant) -> bool {
-        let game = (self.registry.world_of(session)).and_then(|world| self.matches.get(&world));
-        let fighter = game
-            .filter(|game| game.state == State::Playing)
-            .and_then(|game| game.players.get(&session));
-        let back = fighter.and_then(|fighter| fighter.back);
-        back.is_some_and(|back| back > now + Duration::from_secs(1))
     }
 
     /// Queues `frame` for every player of the match of `world`.
@@ -1212,13 +1196,6 @@ mod tests {
             Beat::Close,
             Beat::Prepare,
             Beat::Spawn,
-            Beat::Count(9),
-            Beat::Count(8),
-            Beat::Count(7),
-            Beat::Count(6),
-            Beat::Count(5),
-            Beat::Count(4),
-            Beat::Count(3),
             Beat::Count(2),
             Beat::Count(1),
             Beat::Begin,
