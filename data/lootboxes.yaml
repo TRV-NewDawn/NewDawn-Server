@@ -446,7 +446,7 @@ tables:
       - {p: 2.15, item: item/crafting/pearl}                # Pearl of Wisdom
       - {p: 0.72, item: item/unlocker/style_omni}           # Super Style Stash
       - {p: 1.44, item: item/gem/booster/booster2}          # Glittering Horseshoe
-      - {p: 0.5, item: item/lootbox/chaoschest, n: [5, 5]}  # n: odds-community
+      - {p: 0.5, item: item/lootbox/chaoschest_notrade, n: [5, 5]}  # n: odds-community
       - {p: 5.03, item: item/crafting/chaoscore, n: [1, 1]}
   # Its Rare 1 %, and the whole Golden Chaos Chest: prefabs/meta/chaoschest's f3, f4 and f6 (0.25, 0.65, 0.1) read
   # as this split; the Golden Chaos Chest's string sums to it, 25 / 65 / 10.03.
@@ -488,7 +488,7 @@ tables:
       - {p: 0.63, item: item/pet/mimic_chaos}
       - {p: 0.63, item: item/boat/clipper_chaos}
       - {p: 0.63, item: item/boat/galleon_chaos}
-      - {p: 2.6, item: item/lootbox/chaoschest, n: [50, 50]} # n: odds-community
+      - {p: 2.6, item: item/lootbox/chaoschest_notrade, n: [50, 50]} # n: odds-community
       - {p: 2.6, item: item/pinata_shadow}
 
   # Chaos Mega-Core: Chaos Cores * 4 or 6-10 / 11-13 / 21 or 33 (odds-community), each choice even (odds-estimate).
