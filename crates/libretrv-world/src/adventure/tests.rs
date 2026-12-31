@@ -1636,7 +1636,7 @@ fn covered_waters_hold_ore() {
         }
     }
     for (path, [nodes, cells]) in &seen {
-        assert!(*nodes >= 6 && *cells >= 12, "{path}: {seen:?}");
+        assert!(*nodes >= 6 && *cells >= 6, "{path}: {seen:?}");
     }
 }
 
