@@ -1,33 +1,49 @@
-# TheDepths: its delve tier dressing, its own row; the rules every row shares are
-# data/delves/dressing.yaml. A placeholder: the official dressing of this biome is unknown. Its
-# ranges are its twin's. Its colours and sets come from the install where marked F. Every unmarked
-# value is a guess.
-src: chosen here on its twin Pirate; the capture never entered this biome
+# TheDepths: its delve tier dressing, its own row; the rules every row shares are data/delves/dressing.yaml.
+# Measured on recorded rooms; the counts are a tier's (14 rooms).
+src: 427 recorded rooms of 12 depths
 key: TheDepths
-dressing: placeholder
-twin: Pirate
-colour: 0x32393E          # the memento's darkest theme colour
-tint: [[0.778, 0.804], [0.551, 0.578]]   # the twin's
-liquid: {still: 19, flowing: 65, bits: 0, flowed: 1004}   # water; deep water's bit 4 (19/16, F) left out, as a flowing cell's bit 4 says it falls
+dressing: observed
+colour: 0xA0B1B3          # Seen the chunk colour (its varint is RGB << 8)
+tint: [[0.102, 0.109], [0.969, 0.976]]   # Seen the two fields' ranges
+liquid: {still: 19, flowing: 65, bits: 0, flowed: 1004}   # chosen here: seen none in its rooms
 ornaments:            # tag 9: a hanger of a set, grown down from the slot
-  fill: 0.32             # the twin's fill and size; the set's colours (F)
-  size: [8, 28]
+  fill: 0.36             # Seen 2539 of 6980
+  size: [59, 150]
   hangers:
-    - {weight: 0.5, parts: [{kind: 21, colours: [0x344338, 0x657011, 0x576513, 0x4A5B15, 0x2F3E26]}]}   # sea_weeds
-    - {weight: 0.5, parts: [{kind: 21, colours: [0xC47E0E, 0xB27109, 0x89125B, 0xD27E0C]}]}   # sea_coral
-sources: 0.94            # tag 10: the twin's
+    - {weight: 0.51, parts: [{kind: 21, colours: [0x454A4C, 0x4B5053, 0x32393E, 0x595E60, 0x363E43]}]}
+    - {weight: 0.49, parts: [{kind: 21, colours: [0x32393E, 0x363E43, 0x3D464C, 0x454A4C, 0x4B5053]}]}
+sources: 0.94            # chosen here: its own rooms have no tag 10
 lights:               # tag 11
-  fill: 0.95             # the twin's fill; the picks chosen here
+  fill: 0.98             # Seen 6184 of 6291
   pick:
-    - {taglight: blue, weight: 1}
-    - {taglight: sail_blue, weight: 1}
-# decor: its plants, its kind-34 range less its props, a particle by name
+    - {taglight: white_dim, weight: 6184}
+# decor: seen cells (stacks) a tier, mount, rotation and high bits
 decor:
-  - {at: floor, kind: 63, plant: geode_cave_cavekelp_green, n: 13}
-  - {at: floor, kind: 34, value: 0xF1, n: 15}
-  - {at: floor, kind: 34, value: 0xF3, n: 15}
-  - {at: floor, kind: 34, value: 0xF5, n: 15}
-  - {at: floor, kind: 34, value: 0xF7, n: 15}
-  - {at: floor, kind: 34, value: 0xF9, n: 15}
-  - {at: floor, kind: 34, value: 0xFB, n: 15}
-  - {at: ceiling, kind: 107, prefab: block/particles/env_delve_water_dripping, n: 30}
+  - {at: ceiling, kind: 4, high: 1, stack: [deco/depths_chain, deco/depths_chain, deco/depths_lamp], mids: [2, 8], n: 29}
+  - {at: floor, kind: 34, value: 0xF5, high: 1, n: 128}
+  - {at: floor, kind: 8, value: 0x23, high: 1, n: 81}
+  - {at: ceiling, kind: 34, value: 0xFB, high: 1, n: 76}
+  - {at: floor, kind: 8, value: 0x21, high: 1, n: 70}
+  - {at: floor, kind: 8, value: 0x22, high: 1, n: 70}
+  - {at: floor, kind: 8, value: 0x20, high: 1, n: 69}
+  - {at: wall, kind: 34, value: 0xFD, n: 68}
+  - {at: wall, kind: 34, value: 0xF1, n: 67}
+  - {at: wall, kind: 34, value: 0xF7, n: 67}
+  - {at: wall, kind: 34, value: 0xF6, n: 67}
+  - {at: wall, kind: 34, value: 0xF8, n: 66}
+  - {at: floor, kind: 34, value: 0xF3, high: 1, n: 66}
+  - {at: floor, kind: 34, value: 0xFC, high: 1, n: 59}
+  - {at: wall, kind: 63, rot: 1, plant: harvesting_maxuber_plant_15_delve_wall, n: 54}
+  - {at: wall, kind: 34, value: 0xFD, rot: 1, n: 50}
+  - {at: wall, kind: 34, value: 0xF1, rot: 1, n: 50}
+  - {at: floor, kind: 106, value: 0x8, high: 1, n: 49}
+  - {at: floor, kind: 34, value: 0xF2, high: 1, n: 48}
+  - {at: floor, kind: 106, value: 0x9, high: 1, n: 47}
+  - {at: floor, kind: 106, value: 0x7, high: 1, n: 47}
+  - {at: floor, kind: 106, value: 0x6, high: 1, n: 46}
+  - {at: floor, kind: 34, value: 0xF4, high: 1, n: 39}
+  - {at: wall, kind: 34, value: 0xF9, n: 38}
+  - {at: wall, kind: 34, value: 0xFA, n: 37}
+  - {at: ceiling, kind: 63, plant: harvesting_maxuber_plant_15_delve_ceiling, n: 29}
+  - {at: wall, kind: 34, value: 0xFE, n: 28}
+  - {at: floor, kind: 63, plant: harvesting_maxuber_plant_15, n: 13}

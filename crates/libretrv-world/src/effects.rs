@@ -2600,7 +2600,7 @@ impl Sim {
         let before = self.ents.vitals.get(&id).copied();
         let mut out = Application::default();
         for path in paths.unwrap_or_default() {
-            if !Readiness::of_chain(path, &content.prefabs).chain_ready() {
+            if !Readiness::of_mob_chain(path, &content.prefabs).chain_ready() {
                 debug!(effect = %path, "a mob's own effect the engine does not run whole");
                 continue;
             }
@@ -2664,8 +2664,23 @@ impl Sim {
         let content = Arc::clone(&self.content);
         let before = self.ents.vitals.get(&id).copied();
         let mut events = Vec::new();
+        // A size alone runs on any mob (a boss's small clones').
+        let sizes = |path: &str| {
+            let effect = content
+                .prefabs
+                .get(path)
+                .and_then(|found| found.effect.as_ref());
+            let detail = effect.map(|effect| &effect.detail);
+            matches!(
+                detail,
+                Some(EffectDetail::Resize {
+                    other_parts: false,
+                    ..
+                })
+            )
+        };
         for path in attached {
-            if !Readiness::of_chain(path, &content.prefabs).chain_ready() {
+            if !sizes(path) && !Readiness::of_mob_chain(path, &content.prefabs).chain_ready() {
                 debug!(effect = %path, "a mob's zone spawn's effect the engine does not run whole");
                 continue;
             }

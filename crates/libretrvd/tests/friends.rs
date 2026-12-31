@@ -288,12 +288,35 @@ async fn join_lands_beside_inviter() {
     };
     assert_eq!(paced.code, Some(3));
     assert!(paced.unknown_3.is_some_and(|s| (1..=3).contains(&s)));
+    // The same player again later: Beta's client would not show it yet.
+    tokio::time::sleep(std::time::Duration::from_millis(3100)).await;
+    alpha
+        .world
+        .send(&social_event(alpha.entity, "InvitePlayer", "Beta"))
+        .await;
+    let wire::NetNmInner::WorldJoinResult(paced) = as_inner(&mut alpha.as_conn).await else {
+        panic!("not a join result");
+    };
+    assert_eq!(paced.code, Some(3));
+    assert!(paced.unknown_3.is_some_and(|s| (4..=32).contains(&s)));
+
+    // Alpha hides itself: Gamma, not invited, does not find it, and Beta does.
+    alpha.as_conn.send(&presence(false)).await;
+    as_inner(&mut alpha.as_conn).await;
+    gamma
+        .world
+        .send(&social_event(gamma.entity, "JoinPlayer", "Alpha"))
+        .await;
+    let denied = world_event(&mut gamma.world, "OnRequestDenied").await;
+    assert_eq!(denied, [Param::Int(3), Param::Uint(0)]);
 
     // Beta joins Alpha: within the hub, a teleport beside it.
     beta.world
         .send(&social_event(beta.entity, "JoinPlayer", "Alpha"))
         .await;
     world_event(&mut beta.world, "TeleportTo").await;
+    alpha.as_conn.send(&presence(true)).await;
+    as_inner(&mut alpha.as_conn).await;
     // Gamma, neither a friend nor invited, may not join; nor invite one in do not disturb.
     gamma
         .world

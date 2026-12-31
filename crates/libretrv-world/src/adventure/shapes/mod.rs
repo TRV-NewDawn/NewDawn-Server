@@ -33,7 +33,6 @@ mod dragon;
 mod fae;
 mod flood;
 mod frontier;
-mod geode;
 mod giantlands;
 mod highlands;
 mod isles;
@@ -43,6 +42,7 @@ mod shadow;
 mod spires;
 mod tundra;
 mod undead;
+mod vug;
 
 pub(crate) use data::ShapeRow;
 pub(crate) use legacy::Legacy;
@@ -82,12 +82,15 @@ pub(crate) enum Family {
     Shadow,
     /// The Drowned World's, whose rows are data/adventure2/drowned.yaml's `ground`.
     Flood,
-    /// The Geode surface's, whose rows are data/adventure2/geode_surface.yaml's `ground`.
-    Geode,
+    /// The Igneous Islands', whose rows are data/adventure2/igneous.yaml's `ground`: the Drowned
+    /// World's shapes over a sea of lava.
+    Lava,
+    /// Geode Topside's, whose rows are data/adventure2/topside.yaml's `ground`.
+    Vug,
 }
 
 impl Family {
-    pub(crate) const ALL: [Self; 16] = [
+    pub(crate) const ALL: [Self; 17] = [
         Self::Giantlands,
         Self::Highlands,
         Self::Peaceful,
@@ -103,7 +106,8 @@ impl Family {
         Self::Neon,
         Self::Shadow,
         Self::Flood,
-        Self::Geode,
+        Self::Lava,
+        Self::Vug,
     ];
 
     /// Its data file's and module's name.
@@ -124,7 +128,8 @@ impl Family {
             Self::Neon => "neon",
             Self::Shadow => "shadow",
             Self::Flood => "flood",
-            Self::Geode => "geode",
+            Self::Lava => "lava",
+            Self::Vug => "vug",
         }
     }
 
@@ -155,12 +160,13 @@ impl Family {
             | Biome::FloodIsles
             | Biome::FloodDragonlair
             | Biome::FloodRegret => Self::Flood,
-            Biome::GeodeStart
-            | Biome::GeodeSandsea
-            | Biome::GeodeWastelands
-            | Biome::GeodeDunes
-            | Biome::GeodeBoss
-            | Biome::GeodeEdge => Self::Geode,
+            Biome::LavaSea | Biome::LavaFlows | Biome::LavaEdge => Self::Lava,
+            Biome::VugCliff
+            | Biome::VugStart
+            | Biome::VugCerise
+            | Biome::VugWeathered
+            | Biome::VugHollow
+            | Biome::VugWorldBoss => Self::Vug,
             Biome::Sea
             | Biome::Radiant
             | Biome::RadiantIslands
@@ -192,8 +198,8 @@ impl Family {
             Self::Spires => spires::build(build),
             Self::Neon => neon::build(build),
             Self::Shadow => shadow::build(build),
-            Self::Flood => flood::build(build),
-            Self::Geode => geode::build(build),
+            Self::Flood | Self::Lava => flood::build(build),
+            Self::Vug => vug::build(build),
         }
     }
 }
@@ -272,7 +278,8 @@ pub(crate) struct Levels {
 }
 
 /// The kind of a column's liquid top: three bits in the packed `Natural`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
 pub(crate) enum LiquidKind {
     #[default]
     Water,
@@ -282,18 +289,21 @@ pub(crate) enum LiquidKind {
     /// The Sea of Regret's: still 68 alone, no flowing kind and no row
     /// of data/liquids.yaml's `liquids`, so no flow moves it or enters it.
     Painwater,
+    /// The Igneous Islands' edge's, the Habanero Sea: still 73 alone, as painwater.
+    Painlava,
 }
 
 impl LiquidKind {
-    pub(crate) const ALL: [Self; 5] = [
+    pub(crate) const ALL: [Self; 6] = [
         Self::Water,
         Self::Lava,
         Self::Plasma,
         Self::Chocolate,
         Self::Painwater,
+        Self::Painlava,
     ];
 
-    /// Its still kind (data/liquids.yaml's rows; painwater its `contact` row's).
+    /// Its still kind (data/liquids.yaml's rows; painwater's and painlava's their `contact` rows').
     pub(crate) fn still(self) -> u16 {
         match self {
             Self::Water => super::WATER_KIND,
@@ -301,16 +311,18 @@ impl LiquidKind {
             Self::Plasma => 70,
             Self::Chocolate => 80,
             Self::Painwater => 68,
+            Self::Painlava => 73,
         }
     }
 
     /// Its cell `depth` blocks under its top. For the sea that's its water ([`water`]).
-    /// Painwater is value 0 on top and 16 under it, light 0 at every depth. The other kinds get
-    /// their still cell, value and light 0.
+    /// Lava, painwater and painlava are value 0 on top and 16 under it, light 0 at every depth
+    /// (lava seen in the Igneous Islands' sea). The other kinds get their still cell, value and
+    /// light 0.
     pub(crate) fn cell(self, depth: i32) -> Cell {
         match self {
             Self::Water => water(depth),
-            Self::Painwater => Cell {
+            Self::Lava | Self::Painwater | Self::Painlava => Cell {
                 kind: self.still(),
                 data: if depth > 0 { super::DEEP_WATER } else { 0 },
                 light: 0,
@@ -342,6 +354,7 @@ impl LiquidKind {
             Self::Plasma => "plasma",
             Self::Chocolate => "chocolate",
             Self::Painwater => "painwater",
+            Self::Painlava => "painlava",
         }
     }
 
@@ -352,6 +365,7 @@ impl LiquidKind {
             Self::Plasma => 2,
             Self::Chocolate => 3,
             Self::Painwater => 4,
+            Self::Painlava => 5,
         }
     }
 
@@ -709,8 +723,33 @@ impl Layers {
         self.band_kind(y) == Some(BandKind::Air)
     }
 
+    /// Its bands that take ore on their floors, of a sealed column: its void bands and its covered
+    /// waters. Not its lava's: no recording shows what stands on covered lava.
+    pub(crate) fn floor_bands(&self) -> impl Iterator<Item = &Band> {
+        const LAVA: LiquidKind = LiquidKind::Lava;
+        self.sealed_bands()
+            .filter(|band| !matches!(band.kind, BandKind::Liquid { kind: LAVA, .. }))
+    }
+
+    /// The tops of its covered waters, of a sealed column: the floors they are
+    /// ([`Layers::floor_bands`]).
+    pub(crate) fn band_waters(&self) -> impl Iterator<Item = i32> {
+        self.floor_bands().filter_map(|band| match band.kind {
+            BandKind::Liquid { top, .. } if top < band.high => Some(i32::from(top)),
+            _ => None,
+        })
+    }
+
+    /// Whether `y` lies in the covered air over one of those waters, of a sealed column.
+    pub(crate) fn over_water(&self, y: i32) -> bool {
+        match self.band_kind(y) {
+            Some(BandKind::Liquid { top, kind }) => y > i32::from(top) && kind != LiquidKind::Lava,
+            _ => false,
+        }
+    }
+
     /// Whether `y` lies in a liquid band, its liquid or the covered air over it, of a sealed
-    /// column: no cave, ore or plant takes those cells.
+    /// column: no cave takes those cells, and only the ore and the plants on it the air's.
     #[inline]
     pub(crate) fn in_liquid_band(&self, y: i32) -> bool {
         matches!(self.band_kind(y), Some(BandKind::Liquid { .. }))
@@ -1182,7 +1221,14 @@ pub(crate) trait Shape: Send + Sync + fmt::Debug {
         2
     }
 
+    /// Whether its voids run on under a dungeon's pieces, which then hang over them; else the
+    /// ground under a dungeon is solid.
+    fn undermined(&self) -> bool {
+        false
+    }
+
     /// Its family module's `VERSION`, in the ground's profile id: a change of its code bumps it.
+    /// An adventure2 family's file joins it ([`ZoneShape::version`]).
     fn version(&self) -> u32;
 
     /// Whether water fills its ground to the sea's level, and its neighbours' as far as it reaches.
@@ -1230,6 +1276,9 @@ pub(crate) struct ZoneShape {
     /// The share of its land's quantile its field keeps on a sea's outline, if it falls
     /// ([`Coast`]).
     pub(crate) keep: Option<f64>,
+    /// Its part of the profile id: its module's version, mixed with its family's own file where
+    /// that is an adventure2 world's ([`data::own_digest`]).
+    pub(crate) version: u32,
 }
 
 impl ZoneShape {
@@ -1247,6 +1296,7 @@ impl ZoneShape {
             coast: None,
             sea: false,
             keep: None,
+            version: shape.version(),
             shape,
         }
     }
@@ -1291,6 +1341,7 @@ pub(crate) fn shape_of(
         .unwrap_or_else(|error| panic!("data/shapes/{}.yaml: {key}: {error}", family.name()));
     let coast = file.coast.as_ref();
     ZoneShape {
+        version: shape.version() ^ data::own_digest(family),
         blend: file.blend,
         bedrock: file.bedrock,
         coast: coast.map(|row| Coast { reach: row.reach }),
@@ -1318,16 +1369,21 @@ impl Coast {
     }
 }
 
-/// The sea level `family`'s file sets, its `shared:` block's `sea_level` (the Everdark's 90, the
-/// Drowned World's 100), none where it sets none: a ground of its zones then has
-/// [`crate::adventure::SEA_LEVEL`].
-pub(crate) fn sea_level(family: Family) -> Option<i32> {
-    let level = data::file(family)
-        .shared
-        .as_ref()?
-        .get("sea_level")?
-        .as_i64()?;
-    i32::try_from(level).ok()
+/// The sea `family`'s file sets: its `shared:` block's `sea_level` (the Everdark's 90, the Drowned
+/// World's 100, the Igneous Islands' 60) and `liquid`, water where it names none. None where it
+/// sets no level: a ground of its zones then has [`crate::adventure::SEA_LEVEL`]'s water.
+pub(crate) fn sea(family: Family) -> Option<toolbox::sea::Sea> {
+    let shared = data::file(family).shared.as_ref()?;
+    let level = i32::try_from(shared.get("sea_level")?.as_i64()?).ok()?;
+    let kind = shared
+        .get("liquid")
+        .map_or(Ok(LiquidKind::Water), |liquid| {
+            serde_norway::from_value(liquid.clone())
+        });
+    Some(toolbox::sea::Sea {
+        level,
+        kind: kind.unwrap_or_else(|error| panic!("{}: shared.liquid: {error}", family.name())),
+    })
 }
 
 /// FNV-1a of `name`, as the ground salts its rows.
@@ -1342,7 +1398,7 @@ pub(crate) fn digest(shapes: &[ZoneShape]) -> u64 {
     let mut digest = FNV_START;
     fnv(&mut digest, &data::digest().to_le_bytes());
     for zone in shapes {
-        fnv(&mut digest, &zone.shape.version().to_le_bytes());
+        fnv(&mut digest, &zone.version.to_le_bytes());
     }
     digest
 }

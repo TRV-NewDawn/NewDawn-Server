@@ -158,7 +158,6 @@ async fn run(shared: &Arc<Shared>, stream: TcpStream, peer: IpAddr, conn_id: u64
     crate::clubs::logged_out(shared, &session);
     crate::friends::logged_out(shared, &session);
     crate::pvp_teams::logged_out(shared, &session);
-    crate::pvp_queue::logged_out(shared, &session);
     crate::delves::public::logged_out(shared, &session);
 }
 
@@ -1347,6 +1346,7 @@ async fn session_data(
                     // comes before its world, whose entry tells them.
                     if changed && session.phase() == crate::sessions::Phase::InWorld {
                         crate::friends::announce(shared, session, true);
+                        crate::clubs::presence_changed(shared, session);
                     }
                     protocol::system_line(session.id, protocol::presence_line(online))
                 }
@@ -1441,7 +1441,7 @@ async fn session_data(
             // fields are not looked at.
             let fields = travel::request_fields(envelope, conn.parse_limits()).unwrap_or_default();
             let to = if inner == wire::SdAtlasJoin::TYPE_ID {
-                travel::atlas_destination(&fields, &shared.open_worlds())
+                travel::atlas_destination(&fields, &shared.adventure2)
             } else {
                 travel::join_destination(&fields, travel::Served::of(shared), |world| {
                     travel::club_of_wire_world(shared, world)
@@ -1477,9 +1477,10 @@ async fn session_data(
             if line.chat.channel == protocol::WHISPER_CHANNEL {
                 // Field 5, the whisper's addressee.
                 let to = line.chat.unknown_5.as_ref().map_or("", |to| to.expose());
-                return conn
-                    .send(&crate::chat::whisper(shared, session, to, text))
-                    .await;
+                return match crate::chat::whisper(shared, session, to, text) {
+                    Some(answer) => conn.send(&answer).await,
+                    None => Ok(()),
+                };
             }
             let data = &shared.world_content.get().data;
             if let Some(reply) = crate::tower::floor_line(shared, session.account.id, text).await {

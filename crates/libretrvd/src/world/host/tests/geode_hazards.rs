@@ -67,6 +67,7 @@ fn over_time(start: DamageInfo, tick: DamageInfo, interval: f64) -> EffectDetail
         interval,
         modifiers: Vec::new(),
         growth: 0.0,
+        lifts_most: false,
         pvp_only: false,
     }))
 }

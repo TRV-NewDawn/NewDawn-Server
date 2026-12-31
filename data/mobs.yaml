@@ -51,6 +51,7 @@ roster:
   - {name: baleking_boss, prefab: npc/biped_baleking_boss}             # not seen
   - {name: wraith_boneblade_boss, prefab: npc/wraith_boneblade_boss}   # Seen aw: undead lair boss
   - {name: wraith_rimetalon_boss, prefab: npc/wraith_rimetalon_boss}   # Seen aw: tundra lair boss
+  - {name: dragon_red_boss, prefab: npc/dragon_red_boss}               # Seen in the Igneous Islands: large dungeon boss, 9 of 37
   - {name: dragon_ice_boss, prefab: npc/dragon_ice_boss}               # Seen aw: tundra large dungeon boss
   - {name: punchbot_saloonbot_boss, prefab: npc/punchbot_saloonbot_boss}  # Seen aw: frontier lair boss
   - {name: golem_minebot_boss, prefab: npc/golem_minebot_boss}         # Seen aw: frontier large dungeon boss
@@ -223,7 +224,13 @@ roster:
   # The gem worlds' open ground (data/spawn_layers.yaml's Drowned World and Cursed Skylands rows).
   - {name: moray_mana_water, prefab: npc/moray_mana_water, attack_state: shootattack}  # Seen DW: every land top, never the sea floor; shooterBasic, noaffix
   - {name: beeniebot_mana, prefab: npc/beeniebot_mana, attack_state: shootattack}      # Seen DW and Skylands; shooterBasic
+  - {name: iguana_mana_fire, prefab: npc/iguana_mana_fire}              # Seen in the Igneous Islands, on every land top; its attack not read
   - {name: diatryma_mana_air, prefab: npc/diatryma_mana_air}            # Seen Skylands; meleeBasic, noaffix
+  # The mana beasts: a dying mana beeniebot bears one of the four one time in three, each as often (its prefab's own trigger).
+  - {name: foxspirit_manabeast_water, prefab: npc/foxspirit_manabeast_water}  # Seen in the Igneous Islands, 2 births of 3 beeniebots' deaths, a world boss's strength and mods
+  - {name: phoenix_manabeast_air, prefab: npc/phoenix_manabeast_air}    # Seen in the Cursed Skylands, 1 birth of 2 deaths
+  - {name: trex_manabeast_fire, prefab: npc/trex_manabeast_fire}        # The install's; not seen
+  - {name: hellbug_manabeast_opal, prefab: npc/hellbug_manabeast_opal}  # The install's; not seen
   - {name: bat_brown, prefab: npc/bat_brown}                            # Seen DW: highlands stone
   - {name: zombie, prefab: npc/biped_zombie}                            # Seen DW: undead stone
   - {name: miner_drudge, prefab: npc/biped_miner_drudge}                # Seen aw: frontier
@@ -328,6 +335,7 @@ roster:
   - {name: romancing_pinata, prefab: npc/pinata_valentines, own_health: true}
   - {name: shamrockin_pinata, prefab: npc/pinata_stqubeslick, own_health: true}
   - {name: starglint_pinata, prefab: npc/pinata_starbar, own_health: true}
+  - {name: kraken_egg, prefab: effects/depths/dungeon_egg}            # Long Shade's chests leave it (loot.yaml chest_brood)
   - {name: curious_clubyata, prefab: npc/pinata_clubit, own_health: true}
   - {name: primal_paragon_pinata, prefab: npc/pinata_prestige, own_health: true}
   - {name: shadow_pinata, prefab: npc/pinata_shadow, own_health: true}
@@ -354,8 +362,6 @@ roster:
   - {name: dream_monster_ultra, prefab: npc/giantlands/dream_monster_ultra}
   - {name: dream_monster_ultrafrost, prefab: npc/giantlands/dream_monster_ultrafrost}
   - {name: dream_monster_ultrafire, prefab: npc/giantlands/dream_monster_ultrafire}
-  # The five-star side rooms' swarm.
-  - {name: foxspirit_radiantfish, prefab: npc/giantlands/foxspirit_radiantfish}
   # The depths, at Uber 12 (data/spawn_layers.yaml). The fish never fight.
   - {name: fish_wanderer_air, prefab: npc/depths/fish_wanderer_01}
   - {name: fish_wanderer_fire, prefab: npc/depths/fish_wanderer_02}
@@ -373,14 +379,20 @@ roster:
   - {name: crab_depths_water, prefab: npc/depths/crab_depths_water}
   - {name: fae_depths_water, prefab: npc/depths/fae_depths_water, attack_state: shootattack}
   - {name: floateye_depths_water, prefab: npc/depths/floateye_depths_water, attack_state: shootattack}
-  # The Geode surface's (data/adventure2/geode_surface.yaml), seen in 73 visits; each attack by its prefab's brain.
-  - {name: biped_crabwarrior, prefab: npc/biped_crabwarrior}
+  # The Uplands' five-star dungeons' (data/five_star.yaml): their bosses and their swarms' one creature.
+  - {name: foxspirit_radiantfish, prefab: npc/giantlands/foxspirit_radiantfish}
+  # Geode Topside's (data/adventure2/topside.yaml).
+  - {name: crabwarrior, prefab: npc/biped_crabwarrior}
   - {name: foxspirit_shadowfish, prefab: npc/foxspirit_shadowfish}
+  - {name: pentapod_shadowcaster, prefab: npc/pentapod_shadowcaster, attack_state: shootattack}
   - {name: moray_shadowmage, prefab: npc/moray_shadowmage, attack_state: shootattack}
   - {name: clam_shadow, prefab: npc/clam_shadow, attack_state: throwattack}
-  - {name: pentapod_shadowcaster, prefab: npc/pentapod_shadowcaster, attack_state: shootattack}
   - {name: stiltstitcher_undertow, prefab: npc/stiltstitcher_undertow}
   - {name: crab_mana_opal, prefab: npc/crab_mana_opal}
+  - {name: leviathan_jellyfish, prefab: npc/worldboss/jellyfish}
+  - {name: leviathan_lobster, prefab: npc/worldboss/lobster}
+  - {name: leviathan_manta, prefab: npc/worldboss/manta}
+  # And the bosses of Uber 12's.
   - {name: biped_tail_depths_air_boss, prefab: npc/depths/biped_tail_depths_air_boss, attack_state: shootattack}
   - {name: clam_depths_fire_boss, prefab: npc/depths/clam_depths_fire_boss, attack_state: throwattack}
   - {name: crab_depths_water_boss, prefab: npc/depths/crab_depths_water_boss}
@@ -412,8 +424,8 @@ good_karma:
   - {name: monkey_martialarts_plasma, prefab: npc/goodkarma/monkey_martialarts_plasma, layers: [neoncity_goodkarma_spawns]}          # Seen aw: neon city
   - {name: monkey_martialarts_gl_ashen_fern, prefab: npc/goodkarma/monkey_martialarts_gl_ashen_fern, layers: [giantlands_lower_goodkarma_spawns]}  # Seen aw: giantlands' lower level
   - {name: monkey_martialarts_gl_irradiant_powercell, prefab: npc/goodkarma/monkey_martialarts_gl_irradiant_powercell, layers: [giantlands_upper_goodkarma_spawns]}  # Seen aw: giantlands' upper level
-  - {name: monkey_martialarts_nitro_glitterine, prefab: npc/goodkarma/monkey_martialarts_nitro_glitterine, layers: [geode_topside_creise_sandsea_goodkarma_spawns]}  # Seen: the Cerise Sandsea
-  - {name: monkey_martialarts_veridium, prefab: npc/goodkarma/monkey_martialarts_veridium, layers: [geode_topside_weathered_wasteland_goodkarma_spawns]}  # Seen: the Weathered Wastelands
   - {name: pebble_piratehat, prefab: npc/goodkarma/pebble_piratehat, layers: [isletreasure_underwaterspawns]}             # Seen aw: isles sea floor
   - {name: pebble_snowman_head, prefab: npc/goodkarma/pebble_snowman_head, layers: [tundra_goodkarma_spawns]}                      # Seen aw: tundra
   - {name: pebble_snowman_body, prefab: npc/goodkarma/pebble_snowman_body, layers: [tundra_goodkarma_spawns]}                      # Seen aw: tundra
+  - {name: monkey_martialarts_nitro_glitterine, prefab: npc/goodkarma/monkey_martialarts_nitro_glitterine, layers: [geode_topside_creise_sandsea_goodkarma_spawns]}   # Seen: the Cerise Sandsea, 52 births
+  - {name: monkey_martialarts_veridium, prefab: npc/goodkarma/monkey_martialarts_veridium, layers: [geode_topside_weathered_wasteland_goodkarma_spawns]}   # Seen: the Weathered Wastelands, 75 births

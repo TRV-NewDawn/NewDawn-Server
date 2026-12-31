@@ -82,8 +82,14 @@ impl Entities {
     /// Whether a mob's chain casts the ability entity `spawn` asks for: one its caller marks so,
     /// or one whose chain's root is a mob, never a swing's.
     pub(crate) fn of_mob(&self, spawn: &EntitySpawn) -> bool {
-        spawn.swing.is_none()
-            && (spawn.mob || self.brain.contains_key(&root_of(self, spawn.caster)))
+        spawn.swing.is_none() && (spawn.mob || self.mobs_chain(spawn.caster))
+    }
+
+    /// Whether the chain `id` is of is a mob's: it is one itself, its root is, or its stamp says so
+    /// once that mob is gone (a boss's turret stands and shoots on).
+    pub(crate) fn mobs_chain(&self, id: EntityId) -> bool {
+        self.brain.contains_key(&root_of(self, id))
+            || self.spawned.get(&id).is_some_and(Spawned::mob)
     }
 
     /// The chain the ability entity `spawn` asks for is of: a mob's as [`Entities::of_mob`]
@@ -204,13 +210,17 @@ impl Entities {
                 born,
             } => {
                 let (path, trap, mask) = (prefab.path.clone(), spawn.trap, spawn.mask);
-                // A player's minion is a summon; a mob's (an affix turret) is not.
+                // A player's minion is a summon; a mob's (an affix turret) is not, and takes the
+                // players' hits as a target a mob puts up does.
                 let root = root_of(self, spawn.caster);
                 let chain = if self.session.contains_key(&root) {
                     Chain::Summon
                 } else {
-                    Chain::Player
+                    self.chain_of(spawn)
                 };
+                if chain == Chain::Mob {
+                    self.sided.insert(id, prefab.clamp);
+                }
                 self.spawned.insert(
                     id,
                     Spawned {
@@ -287,7 +297,9 @@ impl Entities {
                     && spawn.caster == NO_CASTER
                     && prefab.team == Some(MOB_TEAM)
                     && prefab.is_body();
-                if (players && prefab.on_mob_side()) || worlds {
+                // So does a target a mob puts up.
+                let raised = chain == Chain::Mob && prefab.is_target();
+                if (players && prefab.on_mob_side()) || worlds || raised {
                     self.sided.insert(id, prefab.clamp);
                     let body = prefab.rigid_body.as_ref().and_then(Body::of);
                     self.body.extend(body.map(|body| (id, body)));

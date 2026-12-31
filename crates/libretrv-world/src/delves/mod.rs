@@ -579,8 +579,12 @@ impl DelveData {
             .map_err(|error| DataError(format!("delves/mods.yaml: {error}")))?;
         let lair = serde_norway::from_str(LAIR_YAML)
             .map_err(|error| DataError(format!("delves/lair.yaml: {error}")))?;
-        let loot = serde_norway::from_str(LOOT_YAML)
+        let loot: chests::LootData = serde_norway::from_str(LOOT_YAML)
             .map_err(|error| DataError(format!("delves/loot.yaml: {error}")))?;
+        let mut extras = loot.vault.extras.iter();
+        if let Some(fault) = extras.find_map(crate::loot_tags::Roll::fault) {
+            return Err(DataError(format!("delves/loot.yaml: extras: {fault}")));
+        }
         let coins = serde_norway::from_str(COINS_YAML)
             .map_err(|error| DataError(format!("delves/coins.yaml: {error}")))?;
         let station = serde_norway::from_str(STATION_YAML)

@@ -48,6 +48,10 @@ impl Instance {
         reach: f32,
         now: Instant,
     ) -> Vec<Outgoing> {
+        // A match's dead wait their time out.
+        if self.respawn_after.is_some() {
+            return Vec::new();
+        }
         let Some(reviver) = self.sim.players.get(&session).filter(|p| p.death.is_none()) else {
             return Vec::new();
         };

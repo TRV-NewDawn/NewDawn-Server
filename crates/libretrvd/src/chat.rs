@@ -1414,6 +1414,27 @@ pub(crate) async fn relay(
     }
 }
 
+/// Whether `text` has an address that `session`'s player may not write there (`crate::chat_links`). They are told: with a
+/// toast when the client has them, else with a system line.
+pub(crate) fn refuses_link(shared: &Shared, session: &Session, text: &str, in_club: bool) -> bool {
+    let account = session.account.id;
+    if !shared.chat_links.refuses(account, text, in_club) {
+        return false;
+    }
+    debug!(session = session.id, "a chat line with a link; refused");
+    let refusal = crate::chat_spam::SpamRefusal::Link;
+    shared.telemetry.refused(&refusal);
+    let answer = &crate::chat_spam::data().links.answer;
+    if session.shows_toasts() {
+        let toast = protocol::chat_link_refused(answer);
+        let host = shared.host_of(account);
+        _ = host.post_world(move |_, world| world.chat_link_refused(account, toast));
+    } else {
+        session.post_line(protocol::system_line(session.id, answer));
+    }
+    true
+}
+
 /// [`relay`]'s line to those who hear it; returns the speaker's copy, `None` for a line not
 /// relayed.
 pub(crate) async fn spread(
@@ -1430,6 +1451,9 @@ pub(crate) async fn spread(
         debug!("a chat line on a channel trvd does not relay");
         return None;
     };
+    if refuses_link(shared, session, text, matches!(audience, Audience::Club(_))) {
+        return None;
+    }
     if !shared.chat_accounts.contains(session.account.id) && session.repeats_line(text) {
         debug!(session = session.id, "a chat line repeated; refused");
         let refusal = crate::chat_spam::SpamRefusal::Repeated;
@@ -1541,15 +1565,23 @@ pub(crate) async fn spread(
 
 /// `session`'s whisper `text` to the player online named `to`: the addressee's
 /// client gets it, and this returns what the sender's gets, its copy or
-/// `$ChatError_PlayerOffline`. Never logs the text or the names.
-pub(crate) fn whisper(shared: &Shared, session: &Session, to: &str, text: &str) -> RawMessage {
+/// `$ChatError_PlayerOffline`, `None` for one with a refused address. Never logs the text or the names.
+pub(crate) fn whisper(
+    shared: &Shared,
+    session: &Session,
+    to: &str,
+    text: &str,
+) -> Option<RawMessage> {
     let named = |other: &Arc<Session>| shown_name(other).eq_ignore_ascii_case(to.trim());
     let addressee = shared.registry.in_world_sessions().into_iter().find(named);
     match addressee {
-        Some(addressee) => whisper_to(session, &addressee, text),
+        Some(addressee) => whisper_to(shared, session, &addressee, text),
         None => {
             debug!(session = session.id, "a whisper to nobody online");
-            protocol::chat_error(session.id, protocol::CHAT_PLAYER_OFFLINE)
+            Some(protocol::chat_error(
+                session.id,
+                protocol::CHAT_PLAYER_OFFLINE,
+            ))
         }
     }
 }
@@ -1557,22 +1589,33 @@ pub(crate) fn whisper(shared: &Shared, session: &Session, to: &str, text: &str) 
 /// `/reply`'s whisper `text` (crate::slash): to the account whose whisper reached `session`'s
 /// client last, while it is online; else `$ChatError_PlayerOffline` (the wiki's "will
 /// begin a new whisper" has no form trvd knows).
-pub(crate) fn reply(shared: &Shared, session: &Session, text: &str) -> RawMessage {
+pub(crate) fn reply(shared: &Shared, session: &Session, text: &str) -> Option<RawMessage> {
     let addressee =
         (session.last_whisperer()).and_then(|account| shared.registry.in_world(account));
     match addressee {
-        Some(addressee) => whisper_to(session, &addressee, text),
+        Some(addressee) => whisper_to(shared, session, &addressee, text),
         None => {
             debug!(session = session.id, "a reply to nobody online");
-            protocol::chat_error(session.id, protocol::CHAT_PLAYER_OFFLINE)
+            Some(protocol::chat_error(
+                session.id,
+                protocol::CHAT_PLAYER_OFFLINE,
+            ))
         }
     }
 }
 
-fn whisper_to(session: &Session, addressee: &Session, text: &str) -> RawMessage {
+fn whisper_to(
+    shared: &Shared,
+    session: &Session,
+    addressee: &Session,
+    text: &str,
+) -> Option<RawMessage> {
     if session.muted(MuteChannel::Whisper).is_some() {
         debug!(session = session.id, "a muted player's whisper; refused");
-        return protocol::chat_error(session.id, protocol::CHAT_MUTED);
+        return Some(protocol::chat_error(session.id, protocol::CHAT_MUTED));
+    }
+    if refuses_link(shared, session, text, false) {
+        return None;
     }
     let own = shown_name(session);
     let name = shown_name(addressee);
@@ -1584,14 +1627,21 @@ fn whisper_to(session: &Session, addressee: &Session, text: &str) -> RawMessage 
                 session = session.id,
                 "a whisper to a player marked offline or ignoring"
             );
-            return protocol::chat_error(session.id, protocol::CHAT_PLAYER_OFFLINE);
+            return Some(protocol::chat_error(
+                session.id,
+                protocol::CHAT_PLAYER_OFFLINE,
+            ));
         }
         if addressee.dnd() {
             debug!(
                 session = session.id,
                 "a whisper to a player in do-not-disturb mode"
             );
-            return protocol::chat_error_about(session.id, protocol::CHAT_TARGET_DND, &name);
+            return Some(protocol::chat_error_about(
+                session.id,
+                protocol::CHAT_TARGET_DND,
+                &name,
+            ));
         }
         let line =
             protocol::player_line(addressee.id, (&own, None), text, protocol::WHISPER_CHANNEL);
@@ -1604,7 +1654,7 @@ fn whisper_to(session: &Session, addressee: &Session, text: &str) -> RawMessage 
         addressee.whispered_by(session.account.id);
     }
     debug!(session = session.id, "whisper delivered");
-    protocol::whisper_echo(session.id, &own, &name, text)
+    Some(protocol::whisper_echo(session.id, &own, &name, text))
 }
 
 /// `/chatlist`'s answer for `channel` (`CHAT_CHANNEL_LIST_REQUEST`): the names of the players

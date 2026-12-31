@@ -430,21 +430,6 @@ impl MobPrefab {
             team.set(1, Val::I64(side))?;
             run.push(&team);
         }
-        if view.world_health {
-            use libretrv_content::binfab::{Field, Object, Value, encode_sections};
-            let own = encode_sections(&[
-                Object { fields: Vec::new() },
-                Object {
-                    fields: vec![Field {
-                        number: 1,
-                        // KHealthBarBehavior::WorldHealth (4): required by 103-481 0x1407afaf8
-                        // so `worldhealthservice` clears the boss bar when the entity is removed.
-                        value: Value::Varint(8), // zigzag(4) == 8
-                    }],
-                },
-            ]);
-            run.push_raw(0x00, own);
-        }
         Ok(run.bytes())
     }
 }
@@ -765,7 +750,6 @@ pub(crate) fn plain_view(
         delve: None,
         team: protocol::MOB_TEAM,
         stance: Stance::Walks,
-        world_health: false,
     }
 }
 
@@ -2158,7 +2142,7 @@ mod tests {
         let minions = content.prefabs.reach_mob(titans.iter().copied()).borne;
         let titans: Vec<&str> = (titans.into_iter())
             .chain(minions.iter().map(|minion| minion.path.as_str()))
-            // The five-star dungeons' bosses have bodies and reaches of their own too.
+            // The Rampages', the five-star dungeons' and Geode Topside's own bosses have bodies and reaches of their own too.
             .chain([
                 "npc/giantlands/lobster_giantlands",
                 "npc/giantlands/luna_stars",
@@ -2169,6 +2153,17 @@ mod tests {
                 "npc/rampage/prophet_kikaiju",
                 "npc/rampage/luna_cassandra",
                 "npc/rampage/pinatagod_trojan",
+                "npc/worldboss/jellyfish",
+                "npc/worldboss/lobster",
+                "npc/worldboss/manta",
+            ])
+            // As have the five-star dungeons'.
+            .chain([
+                "npc/giantlands/lobster_giantlands",
+                "npc/giantlands/luna_stars",
+                "npc/giantlands/dream_monster_ultra",
+                "npc/giantlands/dream_monster_ultrafrost",
+                "npc/giantlands/dream_monster_ultrafire",
             ])
             .collect();
         // The seven prefabs hold 16 empty slots {f0 a null pointer, f1 an int}, 47 floats, a name
@@ -2319,6 +2314,7 @@ mod tests {
             ("hellbug_ashen", 2.5, MOB_GRAVITY),
             ("lobber_radiant_airmine", 2.0, -10.0),
             ("affix_chicken_shadow", 2.0, -10.0),
+            ("kraken_egg", 12.0, MOB_GRAVITY),
             ("fish_wanderer_air", 2.0, -10.0),
             ("fish_wanderer_fire", 2.0, -10.0),
             ("fish_wanderer_water", 2.0, -10.0),

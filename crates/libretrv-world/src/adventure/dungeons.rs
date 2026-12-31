@@ -4,17 +4,19 @@
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
+use std::time::{Duration, Instant};
 
 use libretrv_content::dungeon::Kit;
 use libretrv_content::kiwi::Cell;
 
 use super::shapes::{Level, Levels, Pad};
 use super::sky::land;
-use super::{AdventureGround, LiquidKind, Natural, PLATEAU_RADIUS, PLATEAU_RAMP, Recent};
+use super::{AdventureGround, Natural, PLATEAU_RADIUS, PLATEAU_RAMP, Recent};
 use crate::columns::{AIR_CELL, COLUMN_EDGE, FNV_START, column_origin, fnv};
 use crate::data::{self, Data, DungeonRow};
 use crate::dungeon_runs::PortalPlan;
 use crate::dungeons::{DungeonCells, KitClass, Kits, Layout, PlacedDungeon, assemble};
+use crate::five_star::{FiveStarData, FiveStarRow};
 use crate::ground_pool::share_out;
 use crate::worldgen::{mix, smoothstep};
 use crate::worlds::{Biome, Realm, ZoneRole};
@@ -32,6 +34,25 @@ pub const CLEAR_MARGIN: i32 = 3;
 /// square's middle, 128 i + 64. The client's dungeon box is 128 * 256 * 128, with the plug at (64,
 /// 100, 64) (`FUN_140528540`, `FUN_140529ee0`).
 pub const LARGE_SQUARE: i32 = 128;
+
+/// The side of a lair's or an outpost's square, in blocks: a quarter of a large dungeon's, which
+/// takes the place of four. The official ones stand on the ring through the four squares' middles,
+/// 32 blocks from the middle of the large square along x or z: 89 % of the 11,400 lairs recorded in
+/// Geode Topside and of the 10,000 in the ordinary lands of one level, by their boss spots, which
+/// most of their kits have in line with their plug. So a lair's plug is up to [`LAIR_SLIDE`] from its
+/// square's middle toward one of the two next squares of its four. A hex has the squares whose
+/// middles it holds, and each is drawn for itself (a hex's count has a binomial's spread).
+pub const LAIR_SQUARE: i32 = 64;
+
+/// How far a lair slides from its square's middle at most, in blocks (seen: any distance alike).
+const LAIR_SLIDE: u64 = 32;
+
+/// How far around its middle, in blocks along x and z, a lair's square lies in its hex, or holds
+/// none. Chosen here: the official ones thin out from some 32 to none at 0, and this holds as many.
+const SQUARE_HELD: i32 = 20;
+
+/// The places, each with a layout of its own, a lair tries in its square before it holds none.
+const SQUARE_TRIES: u64 = 16;
 
 /// The farthest a large dungeon square's middle lies from its hex's site, in blocks (the official
 /// ones lay 16 to 83 blocks from it). A large dungeon then reaches no map column whose hex lies
@@ -73,7 +94,7 @@ pub const NEAR_MARGIN: i32 = 64;
 /// The version of how a ground places its dungeons and makes room for them: a change bumps it,
 /// since stored edits sit on the ground it makes. A ground with dungeons names it in its profile
 /// ([`AdventureGround::profile`]).
-pub const PLACING_VERSION: u32 = 13;
+pub const PLACING_VERSION: u32 = 15;
 
 /// The hexes the map's dungeon list covers from the world's load: this many rings around the
 /// spawn's hex. The dungeons past them join it as players come near
@@ -86,8 +107,13 @@ pub const MAP_REACH: f32 = 256.0;
 /// The most map columns whose nearby dungeons a ground keeps before it starts anew.
 const MEMO: usize = 4_096;
 
-/// The classes a hex's draw places: its large dungeon's and its lair sites'.
-const DRAWN: [KitClass; 3] = [KitClass::Large, KitClass::Lair, KitClass::Recipe];
+/// The classes a hex's draw places: its large or five-star dungeon's and its lair sites'.
+const DRAWN: [KitClass; 4] = [
+    KitClass::Large,
+    KitClass::FiveStar,
+    KitClass::Lair,
+    KitClass::Recipe,
+];
 
 /// Corners 0, 2 and 4 of a hexagon of size 1 about its centre, pointy along z as the grid's hexes
 /// are ([`Hex::centre`]): `(0, 1)` and `(+/-sqrt(3)/2, -1/2)`.
@@ -159,8 +185,6 @@ pub(super) struct DungeonPlan {
     kits: Kits,
     /// The kits of each biome's draw by class ([`DRAWN`]).
     drawn: BTreeMap<(Biome, KitClass), Vec<Arc<Kit>>>,
-    /// The depths' five-stars, in no biome's draw ([`crate::depths_run`]).
-    depths: Vec<Arc<Kit>>,
     /// The kits an admin placed, by hex.
     placed: BTreeMap<Hex, String>,
     rows: BTreeMap<Biome, DungeonRow>,
@@ -215,11 +239,7 @@ impl DungeonPlan {
             })
             .filter(|(_, kits)| !kits.is_empty())
             .collect();
-        let depths = kits.list().iter();
-        let depths =
-            depths.filter(|kit| crate::depths_run::site(kit).is_some_and(|site| !site.topside));
         Self {
-            depths: depths.cloned().collect(),
             kits,
             drawn,
             placed: BTreeMap::new(),
@@ -254,11 +274,11 @@ impl DungeonPlan {
         let mut digest = FNV_START;
         fnv(&mut digest, &PLACING_VERSION.to_le_bytes());
         fnv(&mut digest, &self.kits.digest().to_le_bytes());
-        let elsewhere = |biome: &Biome| !Biome::GEODE.contains(biome);
-        for (biome, row) in self.rows.iter().filter(|(biome, _)| elsewhere(biome)) {
+        for (biome, row) in &self.rows {
             fnv(&mut digest, biome.name().as_bytes());
             let recipe = row.recipe.unwrap_or(-1.0);
-            let shares = [&recipe, &row.large, &row.five_star, &row.density];
+            let squares = row.squares.unwrap_or(-1.0);
+            let shares = [&recipe, &row.large, &row.density, &squares];
             for value in row.lairs.iter().chain(shares) {
                 fnv(&mut digest, &value.to_le_bytes());
             }
@@ -268,17 +288,25 @@ impl DungeonPlan {
                 fnv(&mut digest, &height.to_le_bytes());
             }
             for outpost in &row.outposts {
-                fnv(&mut digest, outpost.kit.as_bytes());
+                fnv(&mut digest, outpost.name().as_bytes());
                 fnv(&mut digest, &[u8::from(outpost.upper)]);
                 fnv(&mut digest, &outpost.per_hex.to_le_bytes());
+                fnv(&mut digest, &outpost.share.to_le_bytes());
                 for list in &outpost.lists {
                     fnv(&mut digest, list.as_bytes());
+                }
+                if let Some(levels) = outpost.levels {
+                    fnv(&mut digest, &levels);
+                }
+                if let Some(floor) = outpost.floor {
+                    fnv(&mut digest, &floor.to_le_bytes());
                 }
             }
         }
         if let Some(gem) = self.gem {
             fnv(&mut digest, format!("{gem:?}").as_bytes());
         }
+        fnv(&mut digest, FiveStarData::builtin().placing().as_bytes());
         let t = &self.tuning;
         for blocks in [t.gap, t.air_gap, t.large_gap, t.site_spread] {
             fnv(&mut digest, &blocks.to_le_bytes());
@@ -291,49 +319,60 @@ impl DungeonPlan {
     }
 }
 
-/// The cells of a ground's placed dungeons by origin, the least recently used dropped past its
-/// budget. The dungeon just read always stays, so one larger than the budget isn't read again
-/// and again.
+/// The cells of a ground's placed dungeons by origin. Past its budget those go that nobody asked for
+/// since the last look, [`CELLS_KEPT`] ago or longer. One in use stays whatever the budget says: a
+/// walk or a sight asks for it cell by cell, and would read all of it anew for each.
 #[derive(Default)]
 struct CellsMemo {
-    /// Each dungeon's cells, how many they are and when they were last read.
-    entries: HashMap<[i32; 3], (Arc<DungeonCells>, usize, u64)>,
+    /// Each dungeon's cells and whether anybody asked for them since the last look.
+    entries: HashMap<[i32; 3], (Arc<DungeonCells>, bool)>,
     /// The dungeons being read: the threads that make their columns ask for them at once.
     reading: HashMap<[i32; 3], Once<DungeonCells>>,
-    cells: usize,
-    clock: u64,
+    /// The rows they keep ([`DungeonCells::kept`]).
+    rows: usize,
+    looked: Option<Instant>,
 }
+
+/// How long a dungeon's cells stay at the least after somebody asked for them.
+const CELLS_KEPT: Duration = Duration::from_secs(10);
 
 impl CellsMemo {
     fn get(&mut self, origin: [i32; 3]) -> Option<Arc<DungeonCells>> {
-        self.clock += 1;
-        let (cells, _, used) = self.entries.get_mut(&origin)?;
-        *used = self.clock;
+        let (cells, asked) = self.entries.get_mut(&origin)?;
+        *asked = true;
         Some(Arc::clone(cells))
     }
 
-    /// Keeps `cells`, `len` of them, for `origin`.
-    fn put(&mut self, origin: [i32; 3], cells: &Arc<DungeonCells>, len: usize, budget: usize) {
-        self.clock += 1;
-        self.cells += len;
-        let entry = (Arc::clone(cells), len, self.clock);
-        if let Some((_, old, _)) = self.entries.insert(origin, entry) {
-            self.cells -= old;
+    /// Keeps `cells` for `origin`, read at `now`, and gives back those it lets go of: to free them
+    /// takes tens of milliseconds, which nobody should wait for at the lock.
+    #[must_use]
+    fn put(
+        &mut self,
+        origin: [i32; 3],
+        cells: &Arc<DungeonCells>,
+        budget: usize,
+        now: Instant,
+    ) -> Vec<Arc<DungeonCells>> {
+        let mut gone = Vec::new();
+        self.rows += cells.kept();
+        if let Some((old, _)) = self.entries.insert(origin, (Arc::clone(cells), true)) {
+            self.rows -= old.kept();
         }
-        while self.cells > budget && self.entries.len() > 1 {
-            let Some(oldest) = self
-                .entries
-                .iter()
-                .filter(|(at, _)| **at != origin)
-                .min_by_key(|(_, (_, _, used))| *used)
-                .map(|(at, _)| *at)
-            else {
-                break;
-            };
-            if let Some((_, old, _)) = self.entries.remove(&oldest) {
-                self.cells -= old;
+        let looked = *self.looked.get_or_insert(now);
+        if self.rows <= budget || now.saturating_duration_since(looked) < CELLS_KEPT {
+            return gone;
+        }
+        self.looked = Some(now);
+        let rows = &mut self.rows;
+        self.entries.retain(|_, (cells, asked)| {
+            let stays = std::mem::take(asked) || *rows <= budget;
+            if !stays {
+                *rows -= cells.kept();
+                gone.push(Arc::clone(cells));
             }
-        }
+            stays
+        });
+        gone
     }
 }
 
@@ -470,12 +509,6 @@ impl AdventureGround {
         change: impl FnOnce(&mut BTreeMap<Biome, DungeonRow>, &mut data::Dungeons),
     ) -> Self {
         self.planned(|plan| change(&mut plan.rows, &mut plan.tuning))
-    }
-
-    /// The ground keeping at most `cells` cells of its placed dungeons, and the one being read.
-    #[cfg(test)]
-    pub(super) fn with_cells_budget(self, cells: usize) -> Self {
-        self.with_placing(|_, tuning| tuning.cells_budget = cells)
     }
 
     /// The ground with the kits an admin placed, by hex, in place of those it
@@ -660,11 +693,33 @@ impl AdventureGround {
             .official
             .map_or("", |official| official.dungeon_list.as_str());
         let outposts = if starting { &[][..] } else { &row.outposts };
-        for (n, outpost) in outposts.iter().enumerate() {
-            let kit = plan
-                .kits
-                .named(&outpost.kit)
-                .filter(|_| outpost.stands_in(list));
+        let outposts: Vec<Option<&Arc<Kit>>> = (outposts.iter())
+            .map(|outpost| {
+                (plan.kits.named(&outpost.name()))
+                    .filter(|_| outpost.stands_in(list, self.world.tier))
+            })
+            .collect();
+        // What each free square holds, in a land that has its lairs by them. The recorded ones of two
+        // levels don't.
+        let squares = row.squares.filter(|_| !two_levels).map(|share| {
+            let mut held = vec![Vec::new(); outposts.len() + 1];
+            for at in self.free_squares(hex) {
+                let shares = row.outposts.iter().map(|outpost| outpost.share);
+                let shares = shares.zip(&outposts);
+                let shares = shares.map(|(share, kit)| kit.map_or(0.0, |_| share));
+                let mut left = unit(draw(mix(0x5A0A) ^ at.0));
+                let taken = std::iter::once(share).chain(shares).position(|share| {
+                    left -= share;
+                    left < 0.0
+                });
+                if let Some(taken) = taken {
+                    held[taken].push(at);
+                }
+            }
+            held
+        });
+        let square = |at: &(u64, [i32; 2])| (at.0, Some(at.1));
+        for (n, (outpost, kit)) in row.outposts.iter().zip(&outposts).enumerate() {
             let Some(kit) = kit else {
                 continue;
             };
@@ -672,10 +727,14 @@ impl AdventureGround {
             // A few at most: the conversion is exact.
             let whole = outpost.per_hex.floor() as u64;
             let count = whole + u64::from(unit(draw(0)) < outpost.per_hex.fract());
+            let sites: Vec<(u64, Option<[i32; 2]>)> = match &squares {
+                Some(held) => held[n + 1].iter().map(square).collect(),
+                None => (0..count).map(|k| (k, None)).collect(),
+            };
             let upper = two_levels && outpost.upper;
-            for k in 0..count {
+            for (k, at) in sites {
                 let draw = |salt: u64| draw(mix(0x5172 ^ k) ^ salt);
-                let site = self.lair_site(hex, kit, draw, &placed, upper, &mut drawn.refused);
+                let site = self.lair_site(hex, kit, draw, (at, upper), &placed, &mut drawn.refused);
                 if let Some(site) = site.map(Arc::new) {
                     drawn.lairs.push((draw(0x4A4E), Arc::clone(&site)));
                     placed.push(site);
@@ -684,7 +743,13 @@ impl AdventureGround {
         }
         // A few at most: the conversion is exact.
         let recipe_most = (plan.tuning.recipe_most as f64 * row.density).ceil() as usize;
-        for site in 0..site_count(row, draw) {
+        let sites: Vec<(u64, Option<[i32; 2]>)> = match &squares {
+            Some(held) => held[0].iter().map(square).collect(),
+            None => (0..site_count(row, draw))
+                .map(|site| (site, None))
+                .collect(),
+        };
+        for (site, at) in sites {
             let draw = |salt: u64| draw(mix(0x517E ^ site) ^ salt);
             let upper = two_levels && unit(draw(0x1E7E)) < UPPER_LAIRS;
             // A recipe lair at the row's share while a recipe design is left, else a lair.
@@ -706,7 +771,7 @@ impl AdventureGround {
                 continue;
             };
             used.insert(plan.kits.design_of(kit));
-            let lair = self.lair_site(hex, kit, draw, &placed, upper, &mut drawn.refused);
+            let lair = self.lair_site(hex, kit, draw, (at, upper), &placed, &mut drawn.refused);
             if let Some(lair) = lair.map(Arc::new) {
                 recipe_lairs += usize::from(lair.class == KitClass::Recipe);
                 drawn.lairs.push((draw(0x4A4E), Arc::clone(&lair)));
@@ -848,17 +913,22 @@ impl AdventureGround {
         })
     }
 
-    /// The rank of `hex`'s large dungeon among those near ([`AdventureGround::large_of`]).
+    /// The rank of `hex`'s large dungeon among those near ([`AdventureGround::large_of`]): an
+    /// admin's kit first, and with it one that stands on a ground of its own
+    /// ([`OutpostRow::floor`]).
     fn large_rank(&self, hex: Hex) -> (bool, u64, Hex) {
         let draw =
             mix(self.seed ^ mix(0xD0_6E00 ^ 0x1A46E ^ mix(hex.q as u64 ^ mix(hex.r as u64))));
-        (self.dungeons.placed.contains_key(&hex), draw, hex)
+        let biome = self.zone_of(hex).map(|zone| self.recipe.zones[zone].biome);
+        let row = biome.map(|biome| &self.dungeons.rows[&biome]);
+        let own = row.is_some_and(|row| row.outposts.iter().any(|row| row.floor.is_some()));
+        (own || self.dungeons.placed.contains_key(&hex), draw, hex)
     }
 
     /// Returns the large dungeon that `hex`'s own draw sites in its square, before its ground is
-    /// read, worked out once per ground. That is an admin's kit placed in it. Otherwise it is its
-    /// biome's draw at its row's chance, in a hex that may hold one ([`odd`]), from the row's first
-    /// tier on.
+    /// read but for a five-star one's, worked out once per ground. That is an admin's kit placed in
+    /// it. Otherwise it is its biome's draw at its row's chance, in a hex that may hold one
+    /// ([`odd`]), from the row's first tier on.
     fn large_sited(&self, hex: Hex) -> Option<Arc<PlacedDungeon>> {
         let memo = || (self.dungeons.larges.lock()).unwrap_or_else(PoisonError::into_inner);
         if let Some(found) = memo().get(&hex) {
@@ -903,26 +973,33 @@ impl AdventureGround {
         if !ranked || !holds || unit(draw(1)) >= row.large {
             return None;
         }
-        if self.world.tier == crate::worlds::ZoneLevel::MAX && unit(draw(0x5_57A2)) < row.five_star
-        {
-            let five_star = self.at_site(hex, &plan.depths, draw);
-            if five_star.is_some() {
-                return five_star;
+        let five_star = FiveStarData::builtin();
+        if let Some(five_star) = five_star.at(biome, self.world.tier, unit(draw(0x5F00))) {
+            let kits = plan.drawn(biome, KitClass::FiveStar).iter();
+            let (weights, mut kits): (Vec<f64>, Vec<&Arc<Kit>>) = kits
+                .filter_map(|kit| Some((five_star.kits.get(&kit.name)?.weight, kit)))
+                .unzip();
+            // The drawn one, else another that stands on the site's ground, else a large dungeon.
+            let first = weighted(&weights, unit(draw(2)));
+            if let Some(head) = kits.get_mut(..=first) {
+                head.rotate_right(1);
+            }
+            let kits = kits.into_iter().map(std::slice::from_ref);
+            let mut sited = kits.filter_map(|kit| self.at_site(hex, kit, draw));
+            if let Some(stands) = sited.find(|sited| self.grounded(sited.clone()).is_some()) {
+                return Some(stands);
             }
         }
-        let own = row.own_five_star[usize::from(self.world.tier == crate::worlds::ZoneLevel::MAX)];
-        if own > 0.0 && unit(draw(0x5_57A3)) < own {
-            let topside = plan.kits.draws().filter(|(kit, drawn)| {
-                let site = crate::depths_run::site(kit);
-                site.is_some_and(|site| site.topside) && drawn.biomes.contains(&biome)
-            });
-            let topside: Vec<Arc<Kit>> = topside.map(|(kit, _)| Arc::clone(kit)).collect();
-            let five_star = self.at_site(hex, &topside, draw);
-            if five_star.is_some() {
-                return five_star;
-            }
-        }
-        self.at_site(hex, plan.drawn(biome, KitClass::Large), draw)
+        // One an `outposts` row names stands at the row's levels alone (the leviathans' arenas).
+        let at_level = |kit: &&Arc<Kit>| {
+            let row = row.outposts.iter().find(|row| row.name() == kit.name);
+            row.is_none_or(|row| row.stands_in(zone.dungeon_list, self.world.tier))
+        };
+        let kits: Vec<Arc<Kit>> = (plan.drawn(biome, KitClass::Large).iter())
+            .filter(at_level)
+            .cloned()
+            .collect();
+        self.at_site(hex, &kits, draw)
     }
 
     /// Returns the lowest corner of the world-aligned square of [`LARGE_SQUARE`] blocks that
@@ -968,7 +1045,8 @@ impl AdventureGround {
 
     /// Returns a kit of `kits` as `hex`'s large dungeon in its square
     /// ([`AdventureGround::large_square`]), with its root's plug over the square's middle: the
-    /// first of the hex's layouts that stays inside the square.
+    /// first of the hex's layouts that stays inside the square, and that has a place for each of a
+    /// five-star run's quests.
     fn at_site(
         &self,
         hex: Hex,
@@ -985,6 +1063,7 @@ impl AdventureGround {
         let inside = |placed: &PlacedDungeon| {
             let (from, to) = placed.extent();
             (0..2).all(|a| from[a] >= low[a] && to[a] < low[a] + LARGE_SQUARE)
+                && FiveStarRow::of(placed).is_none_or(|(_, row)| row.fits(placed))
         };
         let placed = (0..ASSEMBLY_TRIES)
             .filter_map(|n| assemble(kit, draw(3 + n)))
@@ -996,21 +1075,13 @@ impl AdventureGround {
     /// `placed`, a large dungeon sited in its square ([`AdventureGround::at_site`]), on its ground.
     /// Its root's plug sits one cell above the median natural ground around its footprints, where
     /// that is dry. Or it sits on the sea where its ring lies under it ([`PlacedDungeon::on_sea`]).
-    /// It stays in the square's bounds ([`AdventureGround::in_square`]).
+    /// The Uplands' five-star dungeons hang at their row's height over any ground (seen: 49 of 49).
+    /// Every five-star dungeon's map record is in the middle of its box. It stays in the square's bounds ([`AdventureGround::in_square`]).
     fn grounded(&self, placed: PlacedDungeon) -> Option<PlacedDungeon> {
-        let placed = if placed.kit.name == "fivestar_spacecraft" {
-            // Float the 5-star ship high in the sky above Sundered Uplands plateaus/terrain so
-            // ground never clips into the hull.
-            let highest = self
-                .levels_around(&placed)
-                .into_iter()
-                .map(|l| l.upper.unwrap_or(l.base).max(l.base))
-                .max()
-                .unwrap_or(120);
-            let (low, high) = placed.bounds();
-            let height = high[1] - low[1];
-            let low_y = (highest + 40).min(245 - height);
-            placed.floating(low_y - low[1])
+        let five_star = placed.class == KitClass::FiveStar;
+        let hangs = FiveStarRow::of(&placed).and_then(|(_, row)| row.plug_y);
+        let placed = if let Some(plug_y) = hangs {
+            placed.at_height(plug_y)
         } else if self.on_the_sea(&placed) {
             placed.on_sea(self.sea_level())
         } else {
@@ -1019,6 +1090,11 @@ impl AdventureGround {
             if !placed.upper() && self.wet(x, z) {
                 return None;
             }
+            placed
+        };
+        let placed = if five_star {
+            placed.with_box_record()
+        } else {
             placed
         };
         self.in_square(&placed).ok()?;
@@ -1046,7 +1122,7 @@ impl AdventureGround {
         natural.height < level
             && match natural.wet.liquid {
                 None => self.water_of(natural.zone, natural.wet) == level,
-                Some(liquid) => self.sea.is_some() && liquid == (level, LiquidKind::Water),
+                Some(liquid) => self.sea.is_some() && liquid == (level, self.sea_kind()),
             }
     }
 
@@ -1064,8 +1140,8 @@ impl AdventureGround {
 
     /// `placed` on the upper level (`upper`) or its lower ground. `around` is the natural levels
     /// around its footprints ([`AdventureGround::levels_around`]), with that level's heights
-    /// there, sorted. Its root's plug sits one cell above their median. Its ramp ([`FLOOR_RAMP`])
-    /// is half the largest step from its floor to them.
+    /// there, sorted. Its root's plug sits one cell above their median, or above its own
+    /// row's [`OutpostRow::floor`]. Its ramp ([`FLOOR_RAMP`]) is half the largest step from its floor to them.
     fn placed_on(
         &self,
         placed: PlacedDungeon,
@@ -1076,8 +1152,14 @@ impl AdventureGround {
             .filter_map(|levels| on_level(levels, upper))
             .collect();
         heights.sort_unstable();
-        let floor = *heights.get(heights.len() / 2)?;
         let [x, _, z] = placed.origin;
+        let zone = self.zone_at(x, z).map(|zone| self.recipe.zones[zone].biome);
+        let row = zone.map(|biome| &self.dungeons.rows[&biome]);
+        let own = row.and_then(|row| {
+            let mut rows = row.outposts.iter().filter(|row| row.floor.is_some());
+            rows.find(|row| row.name() == placed.kit.name)?.floor
+        });
+        let floor = own.or_else(|| heights.get(heights.len() / 2).copied())?;
         // Legacy ground under the sea's level is shore; a redone shape's dry ground there is land
         // (the Uplands' floor lies under it on a third of its columns, dry in captures).
         let legacy = self.legacy_of(self.natural_at(x, z).zone).is_some();
@@ -1087,7 +1169,7 @@ impl AdventureGround {
             return None;
         }
         // Sorted: the largest step is to the lowest or the highest.
-        let step = (floor - heights[0]).max(heights[heights.len() - 1] - floor);
+        let step = (floor - heights.first()?).max(heights.last()? - floor);
         let ramp = (step / 2).clamp(FLOOR_RAMP, FLOOR_RAMP_MOST);
         let placed = placed.with_floor(floor).with_ramp(ramp);
         let placed = if upper { placed.on_upper() } else { placed };
@@ -1126,7 +1208,8 @@ impl AdventureGround {
     /// Whether `placed` stays within the world's height.
     fn in_height(&self, placed: &PlacedDungeon) -> Result<(), Refusal> {
         let (low, high) = placed.layout.bounds(&placed.kit);
-        if placed.origin[1] + low[1] < 4 || placed.origin[1] + high[1] > 255 {
+        let lowest = FiveStarRow::of(placed).and_then(|(_, row)| row.lowest_y);
+        if placed.origin[1] + low[1] < lowest.unwrap_or(4) || placed.origin[1] + high[1] > 255 {
             return Err(Refusal::Sea);
         }
         Ok(())
@@ -1176,22 +1259,81 @@ impl AdventureGround {
         Ok(())
     }
 
+    /// The squares of [`LAIR_SQUARE`] blocks whose middle `hex` holds ([`SQUARE_HELD`]) and no large
+    /// dungeon's square near covers, each its key and its middle, in the order of the keys.
+    fn free_squares(&self, hex: Hex) -> Vec<(u64, [i32; 2])> {
+        // Within a few hundred blocks of a site of the layout: the conversions are exact.
+        let site = self.layout.site(hex).map(f64::from);
+        let [i0, j0] = site.map(|v| (v / f64::from(LAIR_SQUARE)).floor() as i32);
+        // A cell of the layout reaches at most its size and its site's jitter from the site.
+        let [wx, wz] = self.layout.hex_size().map(f64::from);
+        let reach = (2.0 * wx.max(wz) / f64::from(LAIR_SQUARE)).ceil() as i32;
+        let around = (-reach..=reach).flat_map(|i| (-reach..=reach).map(move |j| [i0 + i, j0 + j]));
+        let held = |[x, z]: [i32; 2]| {
+            let d = SQUARE_HELD;
+            let mut corners = [[-d, -d], [-d, d], [d, -d], [d, d]].into_iter();
+            corners.all(|[a, b]| {
+                let at = [x + a, z + b].map(|v| v as f32 + 0.5);
+                self.layout.cell_at(at[0], at[1]) == hex
+            })
+        };
+        let mut squares: Vec<[i32; 2]> = around
+            .map(|square| square.map(|v| v * LAIR_SQUARE + LAIR_SQUARE / 2))
+            .filter(|&middle| held(middle))
+            .collect();
+        for other in hex.within_two() {
+            let Some(low) = self.large_square(other) else {
+                continue;
+            };
+            let under = |middle: &[i32; 2]| {
+                (0..2).all(|axis| (low[axis]..low[axis] + LARGE_SQUARE).contains(&middle[axis]))
+            };
+            if squares.iter().any(under) && self.large_of(other).is_some() {
+                squares.retain(|middle| !under(middle));
+            }
+        }
+        let key = |[x, z]: [i32; 2]| mix(self.seed ^ mix(x as u64 ^ mix(z as u64)));
+        let mut squares: Vec<_> = (squares.into_iter()).map(|at| (key(at), at)).collect();
+        squares.sort_unstable();
+        squares
+    }
+
     /// `kit` as a lair site of `hex` beside `others`, the hex's dungeons so far, on its upper
-    /// level where `upper`: assembled once by `draw`'s seeds and tried at the site's points,
-    /// each point refused counted in `refused`.
+    /// level where `upper`: on the ring through the middle `at` of its square ([`LAIR_SQUARE`]), or
+    /// without one assembled once by `draw`'s seeds and tried at the site's points. Each point
+    /// refused is counted in `refused`, a square's last alone.
     fn lair_site(
         &self,
         hex: Hex,
         kit: &Arc<Kit>,
         draw: impl Fn(u64) -> u64,
+        (at, upper): (Option<[i32; 2]>, bool),
         others: &[Arc<PlacedDungeon>],
-        upper: bool,
         refused: &mut BTreeMap<Refusal, usize>,
     ) -> Option<PlacedDungeon> {
+        if let Some(at) = at {
+            let mut last = None;
+            let lair = (0..SQUARE_TRIES).find_map(|n| {
+                let layout = assemble(kit, draw(3 + n))?;
+                let slide = draw(0x100 + n);
+                let axis = (slide & 1) as usize;
+                // At most the slide: the conversion is exact.
+                let by = ((slide >> 1) % (LAIR_SLIDE + 1)) as i32;
+                let mut point = at;
+                let first = at[axis].rem_euclid(LARGE_SQUARE) < LAIR_SQUARE;
+                point[axis] += if first { by } else { -by };
+                let lair = self.lair_at(hex, kit, &layout, point, others, (upper, true));
+                lair.map_err(|refusal| last = Some(refusal)).ok()
+            });
+            if let Some(refusal) = last.filter(|_| lair.is_none()) {
+                *refused.entry(refusal).or_default() += 1;
+            }
+            return lair;
+        }
         let layout = (0..ASSEMBLY_TRIES).find_map(|n| assemble(kit, draw(3 + n)))?;
         (0..u64::from(self.dungeons.tuning.site_tries)).find_map(|n| {
             let point = self.point_in(hex, [0, 1, 2].map(|k| draw(0x100 + 3 * n + k)));
-            match self.lair_at(hex, kit, &layout, point, others, upper) {
+            match self.lair_at(hex, kit, &layout, point, others, (upper, false)) {
                 Ok(lair) => Some(lair),
                 Err(refusal) => {
                     *refused.entry(refusal).or_default() += 1;
@@ -1204,7 +1346,8 @@ impl AdventureGround {
     /// `layout` of `kit` as a lair of `hex` at `point`. Its plug sits one cell above the median
     /// natural ground around its footprints, on the upper level where `upper`, else on the lower
     /// ground. It goes beside `others`, the hex's dungeons so far, and the large dungeons near, if
-    /// the point holds it.
+    /// the point holds it: in a square (`square`) however steep the ground is, as a large dungeon
+    /// (seen: as many on the Cerise Sandsea's hills as on the Wastelands' plain).
     fn lair_at(
         &self,
         hex: Hex,
@@ -1212,7 +1355,7 @@ impl AdventureGround {
         layout: &Layout,
         [x, z]: [i32; 2],
         others: &[Arc<PlacedDungeon>],
-        upper: bool,
+        (upper, square): (bool, bool),
     ) -> Result<PlacedDungeon, Refusal> {
         let lair = PlacedDungeon::new(Arc::clone(kit), layout.clone(), [x, 0, z])
             .with_class(self.dungeons.kits.class_of(kit));
@@ -1249,8 +1392,7 @@ impl AdventureGround {
             .collect();
         let spread = |heights: &[i32]| {
             let (low, high) = (heights.iter().min(), heights.iter().max());
-            low.zip(high)
-                .is_some_and(|(low, high)| high - low > tuning.site_spread)
+            !square && (low.zip(high)).is_some_and(|(low, high)| high - low > tuning.site_spread)
         };
         if spread(&heights) {
             return Err(Refusal::Spread);
@@ -1552,7 +1694,7 @@ impl AdventureGround {
         let once = Arc::clone(memo.entry(dungeon.origin).or_default());
         drop(memo);
         let plan = || {
-            let began = std::time::Instant::now();
+            let began = Instant::now();
             let plan = PortalPlan::of(dungeon, &self.dungeon_cells(dungeon));
             let ms = began.elapsed().as_secs_f64() * 1000.0;
             tracing::debug!(kit = %dungeon.kit.name, ms, "a dungeon's portals planned");
@@ -1591,10 +1733,15 @@ impl AdventureGround {
             Arc::clone(memo.reading.entry(key).or_default())
         };
         let cells = Arc::clone(once.get_or_init(|| Arc::new(self.read_cells(dungeon))));
-        let len = cells.len();
         let mut memo = memo();
         if memo.reading.remove(&key).is_some() {
-            memo.put(key, &cells, len, self.dungeons.tuning.cells_budget);
+            let budget = self.dungeons.tuning.cells_budget;
+            let gone = memo.put(key, &cells, budget, Instant::now());
+            drop(memo);
+            if !gone.is_empty() {
+                // Not on the thread that asked, which may be a world's.
+                std::thread::spawn(move || drop(gone));
+            }
         }
         cells
     }

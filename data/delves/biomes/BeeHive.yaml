@@ -1,35 +1,37 @@
-# BeeHive: its delve tier dressing, its own row; the rules every row shares are
-# data/delves/dressing.yaml. A placeholder: the official dressing of this biome is unknown. Its
-# ranges are its twin's. Its colours and sets come from the install where marked F. Every unmarked
-# value is a guess.
-src: chosen here on its twin Pirate; the capture never entered this biome
+# BeeHive: its delve tier dressing, its own row; the rules every row shares are data/delves/dressing.yaml.
+# Measured on recorded rooms; the counts are a tier's (14 rooms).
+src: 216 recorded rooms of 16 depths
 key: BeeHive
-dressing: placeholder
-twin: Pirate
-colour: 0x393426          # the memento's darkest theme colour
-tint: [[0.778, 0.804], [0.551, 0.578]]   # the twin's
-liquid: {still: 80, flowing: 81, bits: 32, flowed: 0}   # honey (80 with bit 5, F) stands as data/liquids.yaml says, so it lays no flow
+dressing: observed
+colour: 0x75643B          # Seen the chunk colour (its varint is RGB << 8)
+tint: [[0.628, 0.766], [0.589, 0.761]]   # Seen the two fields' ranges
+liquid: {still: 80, flowing: 81, bits: 32, flowed: 971}   # Seen 645 of 685 sources
 ornaments:            # tag 9: a hanger of a set, grown down from the slot
-  fill: 0.32             # the twin's fill and size; the set's colours (F)
-  size: [8, 28]
+  fill: 0.62             # Seen 864 of 1393
+  size: [19, 62]
   hangers:
-    - {weight: 1.0, parts: [{kind: 56, colours: [0xE9C454, 0xDCB239], rot: 6, high: 1}, {kind: 21, colours: [0x544517, 0x604F1B]}]}   # beehive (memento colours)
-sources: 0.94            # tag 10: the twin's
+    - {weight: 0.68, parts: [{kind: 56, colours: [0xE5BA39], rot: 4, high: 1}, {kind: 56, colours: [0xDCB239], rot: 5, high: 1}, {kind: 56, colours: [0xD1A82B], rot: 6, high: 1}, {kind: 56, colours: [0xD1A82B], rot: 6, high: 1}]}
+    - {weight: 0.32, parts: [{kind: 21, colours: [0xF7E1A2, 0xF1D78D]}, {kind: 21, colours: [0xF7E1A2, 0xF1D78D]}, {kind: 56, colours: [0xDCB239], rot: 5, high: 1}, {kind: 56, colours: [0xD1A82B], rot: 6, high: 1}]}
+sources: 0.84            # tag 10: seen 685 of 819
 lights:               # tag 11
-  fill: 0.95             # the twin's fill; the picks chosen here
+  fill: 0.73             # Seen 2021 of 2756
   pick:
-    - {taglight: yellow, weight: 1}
-    - {taglight: white_dim, weight: 1}
-# decor: its plants, its kind-34 range less its props, a particle by name
+    - {kind: 107, prefab: block/particles/env_placeable_club_bees_01, weight: 668}
+    - {taglight: yellow, weight: 663}
+    - {taglight: orange, weight: 347}
+    - {taglight: white_dim, weight: 343}
+# decor: seen cells (stacks) a tier, mount, rotation and high bits
 decor:
-  - {at: floor, kind: 63, plant: geode_cave_honeyhex, n: 13}
-  - {at: floor, kind: 63, plant: geode_cave_queentrumpets, n: 13}
-  - {at: ceiling, kind: 63, plant: geode_cave_daydrop, n: 13}
-  - {at: floor, kind: 34, value: 0x48, n: 15}
-  - {at: floor, kind: 34, value: 0x49, n: 15}
-  - {at: wall, kind: 34, value: 0x4A, rot: 1, n: 15}
-  - {at: wall, kind: 34, value: 0x4B, rot: 1, n: 15}
-  - {at: wall, kind: 34, value: 0x4C, rot: 1, n: 15}
-  - {at: ceiling, kind: 34, value: 0x4D, n: 15}
-  - {at: ceiling, kind: 34, value: 0x4E, n: 15}
-  - {at: ceiling, kind: 107, prefab: block/particles/env_delve_bees, n: 30}
+  - {at: wall, kind: 34, value: 0x4C, rot: 1, n: 76}
+  - {at: wall, kind: 63, rot: 1, plant: geode_cave_honeyhex, n: 76}
+  - {at: wall, kind: 34, value: 0x4A, rot: 1, n: 75}
+  - {at: wall, kind: 34, value: 0x4B, rot: 1, n: 74}
+  - {at: ceiling, kind: 105, prefab: block/particles/env_caves_milk_drip_01, n: 30}
+  - {at: ceiling, kind: 63, plant: geode_cave_daydrop, n: 24}
+  - {at: floor, kind: 34, value: 0x4E, n: 19}
+  - {at: floor, kind: 34, value: 0x48, n: 19}
+  - {at: floor, kind: 34, value: 0x4D, n: 18}
+  - {at: floor, kind: 34, value: 0x49, n: 17}
+  - {at: floor, kind: 63, plant: geode_cave_sunsap, n: 12}
+  - {at: floor, kind: 63, plant: geode_cave_queentrumpets, n: 12}
+  - {at: ceiling, kind: 63, plant: geode_cave_acrobatbark, n: 6}

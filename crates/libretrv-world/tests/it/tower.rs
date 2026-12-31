@@ -50,10 +50,12 @@ fn hard_floor_plans_three_dungeons() {
     for floor in &data.floors {
         let hard = &sets.set(&floor.set).unwrap().levels[Difficulty::Hard as usize];
         let normal = &sets.set(&floor.set).unwrap().levels[Difficulty::Normal as usize];
-        let rows = &data.titan_stats.rows[&floor.titan];
-        let seen: Vec<i64> = rows.iter().map(|row| row.level.into()).collect();
-        assert!(
-            seen.starts_with(&[normal.levels[0], hard.levels[0]]),
+        let row = &data.titan_stats.rows[&floor.titan];
+        let least = row.seen.keys().next().copied().map(i64::from);
+        let seen = (i64::from(row.level), least);
+        assert_eq!(
+            seen,
+            (hard.levels[0], Some(normal.levels[0])),
             "{}",
             floor.titan
         );
@@ -315,26 +317,35 @@ fn hard_floor_plans_three_dungeons() {
     }
 }
 
-/// A Titan's captured rows hold at their own levels. Another level's numbers grow from the nearest as
-/// an ordinary mob's do in mob_tiers.yaml: health by its health column, stat 12 by its outgoing one.
+/// A Titan's numbers at its floor's Normal and Hard levels are the recorded ones. An Ultra one's grow
+/// from the nearest as an ordinary mob's do in mob_tiers.yaml. Each is health, outgoing (12), stability (6).
 #[test]
-fn titan_stats_follow_zone_curve() {
+fn titan_numbers_are_the_seen_levels() {
     use libretrv_world::combat::OUTGOING_DAMAGE;
     let numbers = &TowerData::builtin().titan_stats;
     let tiers = libretrv_world::data::Data::builtin().mob_tiers();
-    let walker = "npc/shadowtitan/luna";
-    let at = |level| {
-        let at = numbers.at(tiers, walker, level).unwrap();
-        (at.health, at.stats[&OUTGOING_DAMAGE])
+    let at = |prefab: &str, level| {
+        let prefab = format!("npc/shadowtitan/{prefab}");
+        let at = numbers.at(tiers, &prefab, level).unwrap();
+        (at.health, at.stats[&OUTGOING_DAMAGE], at.stats[&6])
     };
-    for row in &numbers.rows[walker] {
-        assert_eq!(at(row.level), (row.health, row.outgoing));
+    for (titan, level, seen) in [
+        ("spikewalker", 4, (933_000.0, 28.545, 7_241.29)),
+        ("spikewalker", 9, (209_925_000.0, 907.5, 21_621.88)),
+        ("spikewalker_minion_spikebot", 4, (36_000.0, 17.3, 7_170.29)),
+        ("prophet", 4, (939_000.0, 32.87, 7_241.29)),
+        ("pinatagod", 6, (4_695_000.0, 108.756, 10_300.99)),
+        ("hydra", 7, (31_300_000.0, 342.0, 12_544.77)),
+        ("hydra_snake", 7, (1_200_000.0, 180.0, 12_421.77)),
+        ("dreadnought", 8, (31_300_000.0, 342.0, 12_544.77)),
+        ("luna", 8, (213_900_000.0, 960.0, 42_819.76)),
+    ] {
+        assert_eq!(at(titan, level), seen, "{titan} at {level}");
     }
-    // From level 10 (1,125,000 health, 1,000 outgoing) to Ultra's 12 (13,000,000 and 6,000).
-    let near = |(health, outgoing): (f64, f32), want: (f64, f32)| {
-        (health - want.0).abs() <= 1.0 && (outgoing - want.1).abs() < 1e-2
-    };
-    assert!(near(at(12), (23_172_500_000.0, 24_480.0)), "{:?}", at(12));
+    // Ultra's level 11 is 3,000,000 health and 2,500 outgoing in the tiers, its 12 13,000,000 and 6,000.
+    let (health, outgoing, _) = at("spikewalker", 12);
+    assert!((health - 20_215_000_000.0).abs() < 1.0, "{health}");
+    assert!((outgoing - 19_800.0).abs() < 1e-2, "{outgoing}");
 }
 
 /// Whether the cell of `at` in room `room` of `pads`, and the one above it, hold no solid block.
@@ -1327,6 +1338,7 @@ fn skulls_leave_room_chests() {
     let loot = libretrv_content::tables::LootSpec {
         count: 2.0,
         floor: 0,
+        factor: 1.0,
         reach: 45.0,
     };
     let chest = |prop, hits| Prefab {
@@ -2254,6 +2266,7 @@ fn key_opens_vault_once() {
         loot: Some(libretrv_content::tables::LootSpec {
             count: 7.0,
             floor: item_rarity::RELIC,
+            factor: 1.0,
             reach: 0.0,
         }),
         ..Prefab::default()

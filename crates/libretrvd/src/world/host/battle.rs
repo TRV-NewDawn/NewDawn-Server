@@ -1,17 +1,18 @@
 //! What a PvP match pays each player still in at its end ([`Placing`]; data/minigames.yaml
-//! `pvp:`'s `xp`, `placement` and `daily`), at the tick after the end.
+//! `pvp:`'s `xp`, `placement`, `daily` and `least_s`), at the tick after the end.
 
 use std::sync::Arc;
 use std::time::Instant;
 
 use libretrv_store::Store;
+use libretrv_world::dungeon_runs::ChestRole;
 use libretrv_world::progress::Track;
 use serde::{Deserialize, Serialize};
 use tracing::debug;
 
+use super::{Delivery, WorldHost};
 use super::pvp::Placing;
 use super::tally::PvpCount;
-use super::{Delivery, WorldHost};
 use crate::world::content::{Bonus, Claiming};
 
 /// The key of `profile_meta`'s `extra` under which trvd keeps the game day of a player's last
@@ -36,25 +37,45 @@ impl WorldHost {
         let Some(data) = self.pvp_data() else {
             return;
         };
-        let (session, account, team) = (placing.session, placing.account, placing.counted);
-        self.count_pvp(session, PvpCount::Played, 1, team);
+        let (session, account, game) = (placing.session, placing.account, placing.game);
+        self.count_pvp(session, PvpCount::Played, 1, game);
         if placing.won {
-            self.count_pvp(session, PvpCount::Won, 1, team);
+            self.count_pvp(session, PvpCount::Won, 1, game);
         }
-        self.count_pvp(session, PvpCount::Seconds, placing.seconds, team);
+        self.count_pvp(session, PvpCount::Seconds, placing.seconds, game);
+        self.count_pvp(session, PvpCount::Points, placing.points, game);
+        if placing.idle {
+            self.count_pvp(session, PvpCount::Idle, 1, game);
+        }
         let content = Arc::clone(self.registry.content());
         let slowdown = content.data.tuning().mastery.slowdown;
-        let placement = &data.placement;
-        let (source, claim) = match (placing.fought, placing.won) {
-            (false, _) => (data.xp.idle, &placement.idle),
-            (true, true) => (data.xp.win, &placement.win),
-            (true, false) => (data.xp.loss, &placement.loss),
+        let (source, by) = if placing.idle {
+            (data.xp.idle, 1.0)
+        } else if placing.won {
+            let doubled = self.bonus_on(Bonus::PvpXp);
+            (data.xp.win, if doubled { 2.0 } else { 1.0 })
+        } else {
+            (data.xp.loss, 1.0)
         };
-        let doubled = placing.won && self.bonus_on(Bonus::PvpXp);
-        let by = if doubled { 2.0 } else { 1.0 };
         let grant = content.pvp_mastery.grant(source, 0, "", by, slowdown);
         self.earn_track(store, session, Track::Pvp, grant.as_slice());
-        let mut keys = vec![claim.clone()];
+        if !placing.idle {
+            let end = if placing.won {
+                ChestRole::MatchWon
+            } else {
+                ChestRole::MatchLost
+            };
+            self.quest_reward(store, session, end);
+        }
+        if placing.idle || !placing.claims {
+            return;
+        }
+        let placement = &data.placement;
+        let mut keys = vec![match placing.place {
+            0 => placement.win.clone(),
+            1 => placement.second.clone(),
+            _ => placement.rest.clone(),
+        }];
         if placing.first_blood {
             keys.push(placement.first_blood.clone());
         }

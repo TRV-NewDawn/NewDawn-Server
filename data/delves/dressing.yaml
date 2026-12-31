@@ -62,10 +62,10 @@ taglights:
     - [yellow, 0xC84]
     - [red, 0xE11]
     - [green, 0x1E1]
-    - [blue, 0x22E]          # by name
+    - [blue, 0x1EE]          # Seen in Underwater tiers
     - [chartreuse_yellow, 0xBE1]  # by name
     - [pink, 0xE6A]          # by name
-    - [sail_blue, 0x6AE]     # by name
+    - [sail_blue, 0xABE]     # Seen in Underwater tiers
     - [white, 0xDDD]         # by name
     - [white_bright, 0xFFF]  # by name
 
@@ -77,3 +77,100 @@ tint_wave: 3.0               # the noise's wavelength in chunk corners (the capt
 empty_body: [8, 34, 106]     # Seen these kinds carry an empty block entity body (1e)
 wall_rotation: 1             # Seen a decor cell of rotation 1 (bits 24-26) stands against a wall and faces away from it
                              # (every one in the 10 tiers); so does any decor at a wall end (bits 27-28: wall +x 3, -x 1, +z 2, -z 0)
+# The trophies of a tier's four creatures, on the walls of its start by the deltaliths: seen in all 69 tiers of December
+# 2026 whose start was sent, one a creature, always at these four cells of the start's blueprint, on the wall named. Which
+# creature hangs at which is ours, the plan's order. A creature without a row hangs none.
+trophies:
+  kind: 59
+  high: 2
+  walls:
+    delve_entrance_east_private: [[[48, 30, 24], N], [[48, 29, 39], S], [[43, 28, 23], N], [[43, 27, 40], S]]
+    delve_entrance_east_challenge: [[[48, 29, 24], N], [[47, 28, 40], S], [[42, 27, 23], N], [[42, 26, 41], S]]
+    delve_entrance_east_public: [[[48, 29, 25], N], [[47, 28, 38], S], [[43, 27, 24], N], [[42, 26, 39], S]]
+    castle_entrance_west_crypt: [[[47, 28, 23], N], [[47, 28, 40], S], [[41, 27, 22], N], [[41, 27, 41], S]]
+    depths_south_entrance: [[[41, 28, 8], E], [[22, 28, 8], W], [[42, 27, 13], E], [[21, 27, 13], W]]
+  of:
+    archeoceratops: trophy_archeosaurus_basic
+    bat_brown: trophy_bat
+    bat_dragonwhelp: trophy_dwhelp
+    bee: trophy_bee
+    bee_amperiumdrone: trophy_bee_amperiumdrone
+    bee_candy: trophy_candy_bee
+    bee_decompiler: trophy_decompiler
+    bee_firefly: trophy_firefly
+    bee_magmito: trophy_magmito
+    bee_taseroid: trophy_taseroid
+    bee_vesracna: trophy_vesracna
+    beetle_firebug: trophy_lavabeetle
+    beetle_jade: trophy_beetle_jade
+    biped_amperiumbot: trophy_biped_amperiumbot
+    biped_candy_ginger_man: trophy_candy_bipedM_gingerbreadman
+    biped_candy_lollipop_red: trophy_candy_bipedM_popmanred
+    biped_candy_muffin_man: trophy_candy_bipedM_muffinman
+    biped_crabwarrior: trophy_geode_bipedmed_crabwarrior
+    biped_lavaman: trophy_lavaman
+    biped_mushroom_cave: trophy_shroomandark
+    biped_pirate_cannoneer: trophy_pirate_cannoneer
+    biped_pirate_melee: trophy_pirate_melee
+    biped_pirate_undead_cannoneer: trophy_pirate_undead_cannoneer
+    biped_pirate_undead_melee: trophy_pirate_undead_melee
+    biped_robot: trophy_cyberian
+    biped_tail_cat_reaper: trophy_biped_tail_cat_reaper
+    biped_tail_depths_air: depths/deco_trophy_biped_tail_depths_air
+    biped_tail_depths_fire: depths/deco_trophy_biped_tail_depths_fire
+    biped_tail_depths_water: depths/deco_trophy_biped_tail_depths_water
+    biped_tail_dragoni_purple: trophy_dragoni_purple
+    biped_tail_dragoni_red: trophy_dragoni_red
+    biped_tail_shark_basic: trophy_sharkman_basic
+    biped_tail_shark_caster: trophy_sharkman_caster
+    biped_terracotta: trophy_terracotta_warrior
+    biped_yeti: trophy_yeti
+    blastflower_depths_fire: depths/deco_trophy_blastflower_depths_fire
+    blastflower_greencave: trophy_blastflower_greencave
+    cat_skeleton: trophy_cat_skeleton
+    clam_depths_air: depths/deco_trophy_clam_depths_air
+    crab_blue: trophy_crab_blue
+    crab_coralshell: trophy_crab
+    crab_depths_water: depths/deco_trophy_crab_depths_water
+    crab_lava: trophy_lavacrab
+    dimetrodon: trophy_dimetrodon_basic
+    dragon_red: trophy_dragon_red
+    dragonfly_depths_fire: depths/deco_trophy_dragonfly_depths_fire
+    dragonfly_jade: trophy_dragonfly_jade
+    fae_depths_water: depths/deco_trophy_fae_depths_water
+    fae_wildfae_faewing: trophy_faewing
+    fae_wildfae_fcaster: trophy_wFaeFemCast
+    fae_wildfae_fwarrior: trophy_wFaeFeWar
+    fae_wildfae_mrogue: trophy_wFaeMaRog
+    fae_wildfae_mwarrior: trophy_wFaeMaWar
+    fae_wildfae_pitcher_plant: trophy_pplant
+    floateye_depths_water: depths/deco_trophy_floateye_depths_water
+    floateye_pumpkin: trophy_floateye_pumpkin
+    foxspirit_shadowfish: trophy_geode_foxspirit_shadowfish
+    foxspirit_smoky: trophy_foxspirit_smoky
+    golem_ice: trophy_icegolem
+    iguana_depths_air: depths/deco_trophy_iguana_depths_air
+    iguana_green: trophy_iguana_green
+    observer_depths_air: depths/deco_trophy_observer_depths_air
+    pentapod_depths_fire: depths/deco_trophy_pentapod_depths_fire
+    pentapod_shadowcaster: trophy_geode_pentapod_shadowcaster
+    punchbot_amperium: trophy_punchbot_amperium
+    punchbot_candy_cake: trophy_candy_punchcake
+    robot_cannon_biped: trophy_robot_03
+    robot_cannon_biped_amperium: trophy_robot_cannon_biped_amperium
+    robot_cannon_flying: trophy_robot
+    robowraith: trophy_robowraith
+    soulthief_balefire: trophy_soulthief_balefire
+    soulthief_depths_fire: depths/deco_trophy_soulthief_depths_fire
+    soulthief_jade: trophy_soulthief_jade
+    spider_amperium: trophy_spider_amperium
+    spider_brown: trophy_spider_01
+    spider_robot: trophy_robospider
+    stiltstitcher: trophy_geode_stiltstitcher_shadow
+    stiltstitcher_undertow: trophy_geode_stiltstitcher_undertow
+    trog_ape: trophy_trog_ape
+    trog_bird: trophy_trog_bird
+    trog_dino: trophy_trog_dino
+    trog_frog: trophy_trog_frog
+    wraith: trophy_wraith
+    wraith_boneblade: trophy_boneblade

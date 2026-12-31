@@ -12,6 +12,7 @@ use crate::delves::devices::DeviceKind;
 use crate::dungeon_reach::DungeonReach;
 use crate::dungeons::{DungeonCells, KitClass, PlacedDungeon, Spot};
 use crate::events::EntityId;
+use crate::five_star::Part;
 use crate::geom::BlockPos;
 use crate::worlds::Biome;
 
@@ -42,24 +43,8 @@ pub enum Prop {
     QuestChest,
     /// A Shadow Tower room's Cursed Skulls ([`crate::skulls`]).
     Skulls,
-    /// A Sundered Uplands five-star room's Cursed Skulls (`quest_trigger_giantlands`).
-    GiantlandsSkulls,
-    /// A Sundered Uplands five-star ship's Master Console (`quest_spawn_trigger_fivestar_gl`).
-    MasterConsole,
-    /// A Sundered Uplands five-star sub-room's small chest (`gameplay/chest_quest_gl_5star_sub`).
-    FiveStarSubChest,
-    /// A Sundered Uplands five-star Boss Room's keyed Sunder-Ark Cache (`gameplay/chest_quest_giantlands_5star`).
-    FiveStarVault,
-    /// A depths five-star's console (`quest_spawn_trigger_fivestar_depths`; [`crate::depths_run`]).
-    DepthsConsole,
-    /// The chest of one of its rooms (`gameplay/chest_quest_geode_5star_small`).
-    DepthsSubChest,
-    /// The console of the Topside's own five-star (`quest_spawn_trigger_fivestar`).
-    TopsideConsole,
-    /// The chest of one of its two bosses (`gameplay/chest_quest_geode_5star_large`).
-    TopsideBossChest,
-    /// The Rune Vault its end leaves (`gameplay/chest_quest_rune_vault_01`).
-    RuneVault,
+    /// A five-star dungeon's, of its kind (data/five_star.yaml; [`crate::five_star`]).
+    FiveStar(crate::five_star::Kind, crate::five_star::Part),
     /// A Sky Realm lair's Dark Heart, its prism quest's trigger ([`crate::dark_hearts`]).
     DarkHeart,
     /// A Radiant prism placed by its Dark Heart, which any hit breaks ([`crate::dark_hearts`]).
@@ -85,9 +70,7 @@ impl Prop {
                 | Self::OwnChest(..)
                 | Self::ShadowChest
                 | Self::QuestChest
-                | Self::FiveStarSubChest
-                | Self::DepthsSubChest
-                | Self::TopsideBossChest
+                | Self::FiveStar(_, Part::Chest | Part::BossChest)
         )
     }
 
@@ -121,36 +104,26 @@ impl Prop {
         self.is_chest()
             || matches!(
                 self,
-                Self::Vault | Self::InvasionVault | Self::FiveStarVault | Self::RuneVault
+                Self::Vault | Self::InvasionVault | Self::FiveStar(_, Part::Vault)
             )
             || matches!(self, Self::Delve(kind) if kind.is_reward())
     }
 
     /// Whether a client drops it with its map column, so that it is shown again with the column:
-    /// a portal, a reward, or a five-star console/skull ([`crate::Instance`]'s columns).
+    /// a portal, a reward or a five-star dungeon's ([`crate::Instance`]'s columns).
     #[must_use]
     pub const fn goes_with_column(self) -> bool {
-        self.is_portal()
-            || self.is_reward()
-            || matches!(
-                self,
-                Self::GiantlandsSkulls
-                    | Self::MasterConsole
-                    | Self::DepthsConsole
-                    | Self::TopsideConsole
-            )
+        self.is_portal() || self.is_reward() || matches!(self, Self::FiveStar(..))
     }
 
-    /// Whether the Loot key or a hit starts its quest: a Cursed Skulls totem or a Dark Heart.
+    /// Whether the Loot key or a hit starts its quest: a Cursed Skulls totem, a Dark Heart or a
+    /// five-star dungeon's console or skull.
     #[must_use]
     pub const fn triggers(self) -> bool {
         matches!(
             self,
             Self::Skulls
-                | Self::GiantlandsSkulls
-                | Self::MasterConsole
-                | Self::DepthsConsole
-                | Self::TopsideConsole
+                | Self::FiveStar(_, Part::Console | Part::Skull)
                 | Self::DarkHeart
                 | Self::Delve(DeviceKind::Trigger2)
         )
@@ -174,11 +147,10 @@ impl Prop {
             Self::Chest(..) => Some(ChestRole::Lair),
             Self::OwnChest(biome, class, _) => Self::Chest(biome, class).chest_role(),
             Self::ShadowChest => Some(ChestRole::ShadowChest),
-            Self::QuestChest
-            | Self::FiveStarSubChest
-            | Self::DepthsSubChest
-            | Self::TopsideBossChest => Some(ChestRole::QuestChest),
-            Self::Vault | Self::InvasionVault | Self::FiveStarVault | Self::RuneVault => {
+            Self::QuestChest => Some(ChestRole::QuestChest),
+            Self::FiveStar(_, Part::Chest) => Some(ChestRole::Room),
+            Self::FiveStar(_, Part::BossChest) => Some(ChestRole::Large),
+            Self::Vault | Self::InvasionVault | Self::FiveStar(_, Part::Vault) => {
                 Some(ChestRole::Vault)
             }
             Self::Completion
@@ -186,10 +158,7 @@ impl Prop {
             | Self::Outside
             | Self::Teleporter
             | Self::Skulls
-            | Self::GiantlandsSkulls
-            | Self::MasterConsole
-            | Self::DepthsConsole
-            | Self::TopsideConsole
+            | Self::FiveStar(_, Part::Console | Part::Skull)
             | Self::DarkHeart
             | Self::Prism
             | Self::Delve(_) => None,
@@ -221,6 +190,12 @@ pub enum ChestRole {
     /// A delve tier's end, at its boss's death (`delves::records`): no chest, but a quest's
     /// rewards.
     DelveTier,
+    /// A PvP match's end for a player who did something in it, won and lost: no chest either.
+    MatchWon,
+    MatchLost,
+    /// The end of a five-star dungeon's run ([`crate::five_star`]), whose quests left their own:
+    /// a quest's rewards.
+    FiveStar,
 }
 
 /// Where a dungeon starts, a Shadow Tower room's exit and the admin's start: its outside spot
@@ -614,7 +589,8 @@ impl KitPlan {
     ) -> Option<Self> {
         let (book, live) = kit_book(ground.recipe())?;
         let quests = crate::world_quests::WorldQuests::builtin();
-        let runs = |quest: &str| quests.runs(quest, &live);
+        let level = ground.world().tier.get();
+        let runs = |quest: &str| quests.runs(quest, &live) && quests.drawn_at(quest, &live, level);
         let zone = (biome, quests.pools.get(&biome));
         Self::of(dungeon, book, zone, &live, &runs)
     }
@@ -647,8 +623,7 @@ fn pick(weights: &[(String, u32)], unit: f64) -> Option<&str> {
 }
 
 /// Returns the kits' book of the gem world of `recipe`, and the events it was made during: the
-/// events whose list a zone of the recipe holds in place of its own
-/// ([`crate::worlds::Recipe::made_during`]).
+/// events one of its zones has a row for ([`crate::worlds::Recipe::made_during`]).
 #[must_use]
 pub fn kit_book(recipe: &crate::worlds::Recipe) -> Option<(&'static KitBook, Vec<&'static str>)> {
     let crate::worlds::Realm::Adventure2(key) = recipe.realm else {
@@ -656,19 +631,14 @@ pub fn kit_book(recipe: &crate::worlds::Recipe) -> Option<(&'static KitBook, Vec
     };
     let file = key.file();
     let book = file.kits.as_ref()?;
-    let mut live: Vec<&'static str> = Vec::new();
-    for (zone, events) in recipe.zones.iter().zip(&file.zone_events) {
-        let chosen = events.iter().filter(|(_, list)| list == zone.dungeon_list);
-        live.extend(chosen.map(|(event, _)| event.as_str()));
-    }
+    let mut live: Vec<&'static str> = recipe.zones.iter().filter_map(|zone| zone.event).collect();
     live.sort_unstable();
     live.dedup();
     Some((book, live))
 }
 
 /// Where a quest's end stamps its ground's marker over its dungeon ([`end_marks`]).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MarkAt {
     /// On top of its cells, centred on them in x and z, its base a cell above the highest.
     /// The Radiant Ruins: both ends centred on the quest's box, the base on its top. That
@@ -680,18 +650,8 @@ pub enum MarkAt {
     QuestBox,
 }
 
-/// Where the quest end of a Large of a world of `realm` stamps its ground's marker
-/// ([`end_marks`]): an adventure2 world's file's `end_mark`; `None` elsewhere.
-#[must_use]
-pub fn large_end_mark(realm: crate::worlds::Realm) -> Option<MarkAt> {
-    match realm {
-        crate::worlds::Realm::Adventure2(key) => key.file().end_mark,
-        _ => None,
-    }
-}
-
 /// Returns what the end of `dungeon`'s quest stamps over it, for a Sky Realm lair
-/// ([`crate::Registry::end_dungeon_quest`]) or for a Large where [`large_end_mark`] says so (its
+/// ([`crate::Registry::end_dungeon_quest`]) or for a boss's quest of any adventure world (its
 /// quest portals are its [`PortalPlan`]'s).
 #[must_use]
 pub fn end_marks(
@@ -732,22 +692,16 @@ pub fn end_marks(
 }
 
 impl crate::instance::Instance {
-    /// The end of the quest of the cleared Large at `origin`, marked over it where its world's file
-    /// says ([`large_end_mark`]). Seen in a Drowned World capture: the red X 1 ms after the end
-    /// frame, so in the same tick. Nothing for another dungeon or world.
-    pub(crate) fn mark_large_end(&mut self, origin: [i32; 3]) -> Vec<crate::events::Outgoing> {
-        let Some(run) = self.runs.runs.get(&origin) else {
-            return Vec::new();
-        };
-        if run.room.is_some() || run.dungeon.class != KitClass::Large {
-            return Vec::new();
-        }
-        let realm = self.adventure_ground().map(|ground| ground.recipe().realm);
-        let Some(at) = realm.and_then(large_end_mark) else {
+    /// The end of the boss's quest of the cleared dungeon at `origin`, marked over it. Seen at
+    /// 1,373 of the 1,401 ends whose blocks were recorded, lairs and Larges alike, in the tick
+    /// of the end. Nothing for a run's room.
+    pub(crate) fn mark_quest_end(&mut self, origin: [i32; 3]) -> Vec<crate::events::Outgoing> {
+        let run = self.runs.runs.get(&origin);
+        let Some(run) = run.filter(|run| run.room.is_none()) else {
             return Vec::new();
         };
         let dungeon = Arc::clone(&run.dungeon);
-        self.stamp_end_mark(&dungeon, at)
+        self.stamp_end_mark(&dungeon, MarkAt::QuestBox)
     }
 
     /// The quest marker of its ground stamped over `dungeon` where `at` says, as one change, kept
@@ -839,8 +793,6 @@ pub(crate) struct Run {
     pub(crate) shots: BTreeMap<BlockPos, Instant>,
     /// Since when no player has been near it.
     pub(crate) quiet_since: Option<Instant>,
-    /// Multi-room five-star ship encounter state ([`crate::skulls::FiveStarRun`]).
-    pub(crate) five_star: Option<crate::skulls::FiveStarRun>,
 }
 
 /// A part of a dungeon whose gates are up ([`crate::traps::gated`]): their cells, and the quest
@@ -934,7 +886,10 @@ pub(crate) struct Runs {
     pub(crate) machines: BTreeMap<EntityId, crate::tiny_quests::TinyMachine>,
     /// The waves' loot due ([`crate::skulls`]).
     pub(crate) wave_loot: Vec<crate::skulls::WaveLoot>,
-    /// Five-star dungeon wave and completion acts due for the registry ([`crate::skulls`]).
+    /// The five-star dungeons' runs, by the cell of their root's plug, from their first waking until
+    /// the world goes ([`crate::five_star`]).
+    pub(crate) five_stars: BTreeMap<[i32; 3], crate::five_star::FiveStarRun>,
+    /// What their waves and ends give their players to note, due for the registry.
     pub(crate) five_star_acts: Vec<(crate::events::SessionId, crate::Act)>,
     /// When a run's first totem first started, which starts the run's clock
     /// ([`crate::WorldEvent::FloorCleared`], [`crate::skulls`]).
@@ -1426,7 +1381,12 @@ mod tests {
         let data = crate::data::Data::builtin();
         let known = |quest: &str| quests.runs(quest, &["snowfest"]);
         let skylands = crate::worlds::adventure2::WorldKey::of("skylands").unwrap();
-        let books = [book(), skylands.file().kits.as_ref().unwrap()];
+        let topside = crate::worlds::adventure2::WorldKey::of("topside").unwrap();
+        let books = [
+            book(),
+            skylands.file().kits.as_ref().unwrap(),
+            topside.file().kits.as_ref().unwrap(),
+        ];
         for (kit, row) in books.iter().flat_map(|book| &book.rows) {
             let events = row.events.values().flatten();
             for (prefab, _) in row.residents.iter().chain(events) {
@@ -1493,12 +1453,11 @@ mod tests {
         }
     }
 
-    /// A Drowned World Large's end stamps its marker on its quest box, centred on
+    /// A boss's quest's end stamps its marker on its quest box, centred on
     /// the floor of the box's centre; the Radiant Ruins' rule on top of its cells; both
     /// unturned, their base over its highest cell.
     #[test]
-    fn large_end_marks_quest_box() {
-        use crate::worlds::{Realm, adventure2::WorldKey};
+    fn quest_end_marks_its_box() {
         use libretrv_content::blueprint::{Blueprint, Colour, Voxel};
         // One piece of 10 * 6 * 6 cells, the centres of its cells and of its box a half apart.
         let mut kit = kit_dungeon("k", &[], [0; 3]).kit.as_ref().clone();
@@ -1553,10 +1512,6 @@ mod tests {
         };
         assert_eq!(marked(MarkAt::QuestBox), [[105, 76, -47], [106, 78, -47]]);
         assert_eq!(marked(MarkAt::Top), [[104, 76, -48], [105, 78, -48]]);
-        // The Drowned World's file marks its Larges on their quest box; the Everdark's none.
-        let of = |key| large_end_mark(Realm::Adventure2(WorldKey::of(key).unwrap()));
-        assert_eq!(of("drowned"), Some(MarkAt::QuestBox));
-        assert_eq!(of(crate::worlds::adventure2::EVERDARK), None);
     }
 
     #[test]

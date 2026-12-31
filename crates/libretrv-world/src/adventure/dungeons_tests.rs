@@ -13,18 +13,17 @@ use crate::adventure::tests::{ground, made_up_kits};
 use crate::data::{Data, DungeonRow, SkullShares};
 use crate::dungeons::{KitClass, Kits, PlacedDungeon};
 use crate::worldgen::mix;
-use crate::worlds::{Biome, ZoneLevel};
+use crate::worlds::{Biome, ZoneLevel, ZoneRole};
 use crate::zones::Hex;
 
 /// A row of `lairs` weights, a large dungeon at `large`, drawn `density` times.
 fn row(lairs: Vec<f64>, large: f64, density: f64) -> DungeonRow {
     DungeonRow {
+        squares: None,
         lairs,
         recipe: None,
         large,
         large_anywhere: true,
-        five_star: 0.0,
-        own_five_star: [0.0; 2],
         from_tier: ZoneLevel::new(0).unwrap(),
         air: None,
         mobs: true,
@@ -131,6 +130,60 @@ fn hex_draws_density_sites() {
     let mean = sites.iter().sum::<u64>() as f64 / sites.len() as f64;
     assert!((mean - 1.875).abs() < 0.08, "{mean}");
     assert!(sites.iter().all(|&n| n <= 6));
+}
+
+/// The lairs of a land by squares stand as the recorded ones: 32 blocks from the middle of a large
+/// dungeon's square along x or z and no more along the other, one at most in each of its four, none
+/// where one stands, and in as many of a hex's free ones as the land's share says.
+#[test]
+fn lairs_stand_on_their_squares() {
+    let share = 0.6;
+    let row = DungeonRow {
+        squares: Some(share),
+        large_anywhere: false,
+        ..row(vec![1.0], 1.0, 1.0)
+    };
+    let (mut free, mut held, mut larges) = (0, 0, 0);
+    for seed in [77, 78, 79] {
+        let g = ground(12, seed).with_dungeons(crowded());
+        let g = g.with_placing(|rows, _| rows.extend(Biome::ALL.map(|land| (land, row.clone()))));
+        let block = |[x, _, z]: [i32; 3]| [x, z].map(|v| v.div_euclid(super::LARGE_SQUARE));
+        let mut squares = std::collections::BTreeSet::new();
+        for hex in (2..=MAP_RINGS).flat_map(|ring| g.spawn_hex().ring(ring)) {
+            let zone = g.zone_of(hex).map(|zone| &g.recipe().zones[zone]);
+            let Some(zone) = zone.filter(|zone| !zone.two_levels()) else {
+                continue;
+            };
+            let dungeons = g.dungeons_of(hex);
+            for lair in dungeons.iter().filter(|kit| kit.class == KitClass::Lair) {
+                let [x, _, z] = lair.origin;
+                let off = [x, z].map(|v| (v.rem_euclid(super::LARGE_SQUARE) - 64).abs());
+                assert_eq!(off[0].max(off[1]), 32, "{:?}", lair.origin);
+                let square = [x, z].map(|v| v.div_euclid(super::LAIR_SQUARE));
+                // One slid all the way is on the line between two.
+                let slid = off.contains(&0);
+                assert!(squares.insert(square) || slid, "{square:?} holds two");
+            }
+            let large = dungeons.iter().find(|kit| kit.class == KitClass::Large);
+            if let Some(large) = large {
+                let at = block(large.origin);
+                let there = |lair: &Arc<PlacedDungeon>| block(lair.origin) == at;
+                assert_eq!(dungeons.iter().filter(|kit| there(kit)).count(), 1);
+                larges += 1;
+            }
+            // The sea's lands refuse theirs.
+            if zone.role == ZoneRole::Biome && g.refusals_of(hex).is_empty() {
+                free += g.free_squares(hex).len();
+                held += dungeons
+                    .iter()
+                    .filter(|kit| kit.class == KitClass::Lair)
+                    .count();
+            }
+        }
+    }
+    assert!(larges > 20 && free > 600, "{larges} large, {free} squares");
+    let ours = held as f64 / free as f64;
+    assert!((ours - share).abs() < 0.07, "{ours} of {free}");
 }
 
 /// Luminopolis' kami outposts stand in the Luminopolis zones of the worlds that hold them
@@ -1075,4 +1128,44 @@ fn lair_reads_nearest_island() {
     assert_eq!(nearest_top(&column, 95), Some(110));
     assert_eq!(nearest_top(&column, 85), Some(110));
     assert_eq!(nearest_top(&[], 85), None);
+}
+
+/// Past its budget a ground lets go of the dungeons nobody asked for lately, never of one in use: a
+/// walk asks for its dungeon a cell at a time, and more players in dungeons of their own than the
+/// budget holds read them all anew for each cell.
+#[test]
+fn dungeons_in_use_stay_past_the_budget() {
+    use super::{CELLS_KEPT, CellsMemo};
+    use crate::dungeons::DungeonCells;
+    use std::time::{Duration, Instant};
+    let room = || {
+        let mut cells = DungeonCells::default();
+        cells.stand(
+            [0, 40, 0],
+            libretrv_content::kiwi::Cell::default(),
+            Vec::new(),
+        );
+        Arc::new(cells)
+    };
+    let at = |n: i32| [n * 100, 40, 0];
+    let mut memo = CellsMemo::default();
+    let start = Instant::now();
+    // Thirty players, each in a dungeon of their own, with room for one.
+    let put = |memo: &mut CellsMemo, n, now| memo.put(at(n), &room(), 1, now).len();
+    assert_eq!((0..30).map(|n| put(&mut memo, n, start)).sum::<usize>(), 0);
+    let ask = |memo: &mut CellsMemo, all: std::ops::Range<i32>| {
+        all.filter(|&n| memo.get(at(n)).is_some()).count()
+    };
+    assert_eq!(ask(&mut memo, 0..30), 30);
+    let look = CELLS_KEPT + Duration::from_secs(1);
+    assert_eq!(put(&mut memo, 30, start + look), 0);
+    assert_eq!(ask(&mut memo, 0..31), 31);
+    // Twenty go on; at the next look but one, theirs alone are left, with those just read.
+    assert_eq!(put(&mut memo, 31, start + look * 2), 0);
+    assert_eq!(ask(&mut memo, 0..20), 20);
+    assert_eq!(put(&mut memo, 32, start + look * 3), 12);
+    assert_eq!(ask(&mut memo, 0..20), 20);
+    assert_eq!(memo.entries.len(), 21);
+    let rows: usize = memo.entries.values().map(|(cells, _)| cells.kept()).sum();
+    assert_eq!(memo.rows, rows);
 }

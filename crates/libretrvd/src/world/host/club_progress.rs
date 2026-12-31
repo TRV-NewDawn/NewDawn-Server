@@ -137,6 +137,27 @@ impl WorldHost {
         }
     }
 
+    /// Tells `session`'s player, a member of `club`, its whole log, a frame per part.
+    pub(crate) fn tell_club_log(&mut self, session: SessionId, club: ClubId) {
+        let (Some(clubs), Some(member)) = (&self.clubs, self.members.get(&session)) else {
+            return;
+        };
+        let parts = {
+            let book = clubs
+                .read()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            let is_member = |club: &&libretrv_world::clubs::Club| {
+                let own = club.members.get(&member.account);
+                own.is_some_and(|own| own.rank > libretrv_world::clubs::Rank::INVITED)
+            };
+            let Some(club) = book.club(club).filter(is_member) else {
+                return;
+            };
+            crate::protocol::club_log(club)
+        };
+        self.send_own(session, parts.into_iter().map(|part| vec![part]).collect());
+    }
+
     /// Notes `session`'s player's power rank in its clubs at its world entry: the book's
     /// members and the store's (`libretrv_store::Clubs::seen`), not audited.
     pub(crate) fn club_member_seen(&self, store: &mut Store, session: SessionId) {

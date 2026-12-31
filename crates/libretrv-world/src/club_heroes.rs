@@ -8,7 +8,7 @@ use libretrv_store::{AccountId, HeroRow, ObjectId, Store, WorldId};
 use serde::Deserialize;
 use tracing::{debug, warn};
 
-use crate::clubs::{ClubId, Permission};
+use crate::clubs::{ClubId, LogKind, Permission};
 use crate::events::{EntityId, Outgoing, SessionId};
 use crate::geom::BlockPos;
 use crate::objects::ObjectView;
@@ -305,12 +305,12 @@ pub struct BoardRow {
     pub summoner: Option<AccountId>,
 }
 
-/// A club log entry of a hero change, for trvd's club log (types 33 to 35,
-/// `$ClubLogLine_NpcAdded`, `_NpcChanged`, `_NpcRemoved`).
+/// A club log entry of a hero change, for trvd's club log.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HeroLog {
-    /// The log type: 33 summoned, 35 banished.
-    pub kind: u32,
+    /// [`LogKind::NpcAdded`] for one that came, [`LogKind::NpcRemoved`] for one banished ("paid {1}
+    /// Clubits to banish"). `NpcChanged` is "to wake", which no hero of trvd's needs.
+    pub kind: LogKind,
     /// The member; `None` for a hero that came by itself.
     pub actor: Option<AccountId>,
     /// The hero's prefab, whose name key is `$prefabs_<path with _>_name`.
@@ -572,7 +572,7 @@ impl Registry {
             change.events.extend(self.show_hero(world, slot, &prefab));
             change.slots.push(slot);
             change.log.push(HeroLog {
-                kind: 33,
+                kind: LogKind::NpcAdded,
                 actor: by,
                 prefab,
                 cost: 0,
@@ -600,7 +600,7 @@ impl Registry {
         let mut change = RallyChange::new(club, world);
         change.cost = cost;
         change.log.push(HeroLog {
-            kind: 35,
+            kind: LogKind::NpcRemoved,
             actor: Some(account),
             prefab: hero.prefab.clone(),
             cost,

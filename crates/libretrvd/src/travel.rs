@@ -120,7 +120,7 @@ fn int_field(fields: &[RawField], num: u32) -> Option<i128> {
 /// the tier whose item of trvd's atlas it names, the lobby, or the Sky Realm (its official
 /// item, seen the join's f0 -46). It may also be the adventure2 world of its item's node and
 /// level when that world is among `served` (`world.everdark`, `world.drowned`,
-/// `world.skylands`; [`crate::world::content::adventure2_item`]). `None` for an id trvd's
+/// `world.skylands`, `world.igneous`; [`crate::world::content::adventure2_item`]). `None` for an id trvd's
 /// atlas does not hold or serves no world of.
 pub(crate) fn atlas_destination(fields: &[RawField], served: &[WorldKey]) -> Option<Destination> {
     let id = i64::try_from(int_field(fields, ATLAS_ITEM)?).ok()?;
@@ -854,7 +854,8 @@ async fn seat_in_match(
     let hold = WORLD_INFO_AFTER_TRANSFER + shared.timeouts.world_login;
     let mates = crate::pvp_teams::mates_of(shared, account);
     let seat = move |_: &mut Store, host: &mut WorldHost| {
-        let seated = host.pvp_seat(world, account, mates, hold);
+        let held = (std::time::Instant::now(), hold);
+        let seated = host.pvp_seat(world, account, mates, held);
         if seated {
             host.keep_minigame(world);
         }
@@ -865,6 +866,31 @@ async fn seat_in_match(
     } else {
         Err(protocol::WORLD_FULL)
     }
+}
+
+/// The world of a PvP match of `setup`, called `what`, served now and not shown at the hub's portal.
+pub(crate) async fn made_match(
+    shared: &Arc<Shared>,
+    what: &str,
+    setup: crate::world::host::MatchSetup,
+) -> Result<WorldId, i32> {
+    let _creating = shared.worlds.creation_lock().lock().await;
+    let made = serve_made(shared, what, move |store, host| {
+        host.serve_pvp(store, setup)
+    });
+    made.await.map(|instance| instance.world.id)
+}
+
+/// The seats the match of `world` has for players of the public queue ([`WorldHost::seats_for_queue`]); none for a
+/// world no longer served.
+pub(crate) async fn queue_seats(shared: &Shared, world: WorldId) -> usize {
+    let Some(instance) = served(shared, world) else {
+        return 0;
+    };
+    let seats = move |_: &mut Store, host: &mut WorldHost| {
+        host.seats_for_queue(world, std::time::Instant::now())
+    };
+    instance.host.call_world(seats).await.unwrap_or(0)
 }
 
 /// A private PvP match of the mode at `mode` (`crate::world::host`'s `duel`): served now on
@@ -881,55 +907,19 @@ async fn private_match(shared: &Arc<Shared>, mode: u8, players: [AccountId; 2]) 
     let setup = crate::world::host::MatchSetup {
         mode: key.clone(),
         map: data.map.clone(),
-        kills: look.kills,
+        goal: look.goal,
         play_s: data.play_s,
+        public: false,
     };
-    match_of(shared, setup, &players).await;
-}
-
-/// A match of the mode `mode` on `map` for the queue's `players` (`crate::pvp_queue`), as a private
-/// one.
-pub(crate) async fn queued_match(
-    shared: &Arc<Shared>,
-    mode: &str,
-    map: String,
-    players: &[AccountId],
-) {
-    let data = shared.minigames.as_ref().map(|m| &m.data.pvp);
-    let Some((data, look)) = data.and_then(|data| Some((data, data.modes.get(mode)?))) else {
-        return;
-    };
-    let setup = crate::world::host::MatchSetup {
-        mode: mode.to_owned(),
-        map,
-        kills: look.kills,
-        play_s: data.play_s,
-    };
-    match_of(shared, setup, players).await;
-}
-
-async fn match_of(
-    shared: &Arc<Shared>,
-    setup: crate::world::host::MatchSetup,
-    players: &[AccountId],
-) {
-    let mode = setup.mode.clone();
-    let served = {
-        let _creating = shared.worlds.creation_lock().lock().await;
-        serve_made(shared, "a PvP match", move |store, host| {
-            host.serve_pvp(store, setup)
-        })
-        .await
-    };
-    let world = match served {
-        Ok(instance) => instance.world.id,
+    let world = match made_match(shared, "a private PvP match", setup).await {
+        Ok(world) => world,
         Err(code) => {
-            warn!(code, "a PvP match was not served");
+            warn!(code, "a private PvP match was not served");
             return;
         }
     };
-    info!(world = %world, mode, players = players.len(), "a PvP match is open");
-    for &account in players {
+    info!(world = %world, mode = key, "a private PvP match is open");
+    for account in players {
         if let Some(session) = shared.registry.in_world(account) {
             let _ = change_world(shared, &session, Destination::Pvp(world)).await;
         } else if let Some(puppet) = shared.puppets.of_account(account) {
@@ -963,10 +953,11 @@ pub(crate) async fn open_pvp(
     let setup = crate::world::host::MatchSetup {
         mode: params.mode.clone(),
         map,
-        kills: params.kills.unwrap_or(mode.kills),
+        goal: params.kills.unwrap_or(mode.goal),
         play_s: params
             .minutes
             .map_or(data.play_s, |minutes| f64::from(minutes) * 60.0),
+        public: true,
     };
     let portal = mode.portal.clone();
     let instance = {
@@ -1870,6 +1861,20 @@ mod tests {
                 ZoneLevel::new(10).unwrap()
             ))
         );
+        // The Igneous Islands' rank-14 portal, nowhere while `world.igneous` is off.
+        let igneous = WorldKey::of(libretrv_world::worlds::adventure2::IGNEOUS).unwrap();
+        let rank14 = keyed("adventure2portal_flood_lava", 14);
+        assert_eq!(
+            portal_destination(&rank14, false, &[drowned, igneous]),
+            Some(Destination::Adventure2(
+                igneous,
+                ZoneLevel::new(14).unwrap()
+            ))
+        );
+        assert_eq!(
+            portal_destination(&rank14, false, &both),
+            Some(Destination::Unserved)
+        );
         let shadow = keyed("adventure2portal_shadow", 12);
         assert_eq!(
             portal_destination(&shadow, false, &both),
@@ -1965,6 +1970,15 @@ mod tests {
             atlas_destination(&[int(0, -29)], &[skylands]),
             Some(Destination::Adventure2(skylands, level(8)))
         );
+        // The Igneous Islands' l10 items, ids -37 - (L - 10), with world.igneous.
+        let igneous = WorldKey::of(libretrv_world::worlds::adventure2::IGNEOUS).unwrap();
+        for (id, at) in [(-37, 10), (-42, 15)] {
+            assert_eq!(
+                atlas_destination(&[int(0, id)], &[igneous]),
+                Some(Destination::Adventure2(igneous, level(at)))
+            );
+            assert_eq!(atlas_destination(&[int(0, id)], &[skylands]), None);
+        }
     }
 
     /// The built-in tower data's tower whose floors, Pinnacles and lobby are all `kits`' first

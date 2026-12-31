@@ -14,9 +14,9 @@ motd_most: 200
 # ($ClubCommand_Invite_Cooldown). A decline starts none: the client declines pending invites itself when its club
 # cache is torn down (FUN_140236da0, when unknown).
 invite_cooldown_s: 10
-# Wiki (devposts 2017-18): seconds between two changes of the primary club (0x188 f2), 24 h; any turn of a member's
-# primary flag starts it, and it is kept over a restart.
-primary_cooldown_s: 86400
+# Seconds between two changes of the primary club (0x188 f2), 0 for no wait: New Dawn's choice. The wiki (devposts
+# 2017-18) has 24 h. Any turn of a member's primary flag starts it, and it is kept over a restart.
+primary_cooldown_s: 0
 # Wiki (8/7/18): seconds a Master (President) may stay offline before a member whose rank holds
 # PresidentialCandidate takes the club over, 30 days. The old Master becomes a Leader (VP). Among
 # several candidates trvd picks one online or seen within this time, then the highest rank, then the

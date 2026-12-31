@@ -171,8 +171,10 @@ pub struct Options {
     pub drowned: bool,
     /// The Cursed Skylands' switch (`world.skylands`); off by default.
     pub skylands: bool,
-    /// The Geode Topside served; its feature `geode_surface` still opens it. Off by default.
-    pub geode_surface: bool,
+    /// The Igneous Islands' switch (`world.igneous`); off by default.
+    pub igneous: bool,
+    /// Geode Topside's switch (`world.topside`); off by default.
+    pub topside: bool,
     /// The caves' kits, as the dungeon archive gives them; none by default.
     pub cave_kits: Option<Arc<libretrv_world::geode::ground::CaveKits>>,
     /// Who may log in and how; Glyph tickets when `None`.
@@ -180,6 +182,8 @@ pub struct Options {
     /// The dungeon archive's `poi` folder the coin games and PvP matches read their maps from
     /// (`world.dungeon_archive`); none by default.
     pub minigame_archive: Option<PathBuf>,
+    /// The rules the coin games and matches run by, data/minigames.yaml's by default.
+    pub minigame_data: Option<libretrvd::world::content::MinigamesData>,
     /// A folder of world data files read over the built-in ones (`world.data_dir`); none by
     /// default.
     pub data_dir: Option<PathBuf>,
@@ -216,10 +220,12 @@ impl Default for Options {
             everdark: false,
             drowned: false,
             skylands: false,
-            geode_surface: false,
+            igneous: false,
+            topside: false,
             cave_kits: None,
             auth: None,
             minigame_archive: None,
+            minigame_data: None,
             data_dir: None,
             hub_plaza: None,
         }
@@ -252,10 +258,12 @@ struct Settings {
     everdark: bool,
     drowned: bool,
     skylands: bool,
-    geode_surface: bool,
+    igneous: bool,
+    topside: bool,
     cave_kits: Option<Arc<libretrv_world::geode::ground::CaveKits>>,
     auth: Option<libretrvd::AuthSettings>,
     minigame_archive: Option<PathBuf>,
+    minigame_data: Option<libretrvd::world::content::MinigamesData>,
     data_dir: Option<PathBuf>,
     hub_plaza: Option<libretrvd::world::columns::HubPlaza>,
 }
@@ -345,10 +353,12 @@ impl Harness {
                 everdark: options.everdark,
                 drowned: options.drowned,
                 skylands: options.skylands,
-                geode_surface: options.geode_surface,
+                igneous: options.igneous,
+                topside: options.topside,
                 cave_kits: options.cave_kits,
                 auth: options.auth,
                 minigame_archive: options.minigame_archive,
+                minigame_data: options.minigame_data,
                 data_dir: options.data_dir,
                 hub_plaza: options.hub_plaza,
             },
@@ -428,15 +438,17 @@ impl Harness {
         builder = builder
             .everdark(settings.everdark)
             .drowned(settings.drowned)
-            .skylands(settings.skylands);
-        if settings.geode_surface {
-            builder = builder.geode_surface();
-        }
+            .skylands(settings.skylands)
+            .igneous(settings.igneous)
+            .topside(settings.topside);
         if let Some(kits) = &settings.cave_kits {
             builder = builder.cave_kits(Arc::clone(kits));
         }
         if let Some(archive) = &settings.minigame_archive {
             builder = builder.minigame_archive(archive.clone());
+        }
+        if let Some(data) = &settings.minigame_data {
+            builder = builder.minigame_data(data.clone());
         }
         if let Some(dir) = &settings.data_dir {
             builder = builder.data_dir(dir.clone());

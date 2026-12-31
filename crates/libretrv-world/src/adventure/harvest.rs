@@ -26,6 +26,10 @@ pub const RESOURCE_KIND: u16 = 63;
 /// The garden plants' block kind, the wild ones' too (`prefabs/blocks/gardening`).
 pub const WILD_KIND: u16 = 64;
 
+/// The particle blocks' kind (`prefabs/blocks/particles`): the motes of dust and fog that lie on
+/// Geode Topside.
+pub const MOTE_KIND: u16 = 107;
+
 /// A wild plant's cell holds state 2, ready, from bit 16 (the states are in
 /// crate::garden).
 const READY_STATE: u32 = 2 << 16;
@@ -49,10 +53,16 @@ const WILD_REACH: i32 = 8_192;
 pub enum Spot {
     /// On the ground's top cell, or on the canopy's where the zone's ground has a canopy.
     Top,
+    /// As [`Spot::Top`], on a shore's sand too.
+    Land,
+    /// On the ground's top cell, under a canopy or a plate too, never on one.
+    Ground,
     /// On the canopy's top only.
     Canopy,
     /// On a cave's covered floor.
     CaveFloor,
+    /// Under the roof of a cavern under a shell (a level run's void band).
+    CaveCeiling,
     /// At the sea's top cell over water.
     Sea,
 }
@@ -62,6 +72,8 @@ pub enum Spot {
 pub enum Form {
     /// A resource plant (kind 63), broken for its plants.binfab tag's loot.
     Resource,
+    /// A particle block (kind 107), which nobody breaks for anything.
+    Mote,
     /// A wild plant (kind 64), harvested once through its interactive.
     Wild {
         /// Its cell's value.
@@ -125,7 +137,7 @@ impl HarvestLayer {
     }
 
     /// Its highest rate in any zone.
-    fn most(&self) -> f64 {
+    pub(crate) fn most(&self) -> f64 {
         self.rates.values().copied().fold(self.rate, f64::max)
     }
 
@@ -247,6 +259,7 @@ impl HarvestTable {
         for (path, row) in file.plants {
             let form = match (row.kind, row.entity, row.interactive, row.tag) {
                 (Some(RESOURCE_KIND), false, None, None) => Form::Resource,
+                (Some(MOTE_KIND), false, None, None) => Form::Mote,
                 (Some(WILD_KIND), false, Some(interactive), Some(tag)) => Form::Wild {
                     value: row.value & 0xFFFF,
                     interactive,
@@ -255,7 +268,7 @@ impl HarvestTable {
                 (None, true, None, None) => Form::Entity { live: row.live },
                 _ => {
                     return Err(format!(
-                        "plants.{path}: kind 63, kind 64 with its interactive and tag, or an entity"
+                        "plants.{path}: kind 63 or 107, kind 64 with its interactive and tag, or an entity"
                     ));
                 }
             };
@@ -292,11 +305,13 @@ impl HarvestTable {
             {
                 return Err(fault("rates of 0 or more and a plant at least"));
             }
-            let spacing = row.spacing.unwrap_or(if row.place == Spot::CaveFloor {
-                0.0
-            } else {
-                SPACING
-            });
+            let spacing = row.spacing.unwrap_or(
+                if matches!(row.place, Spot::CaveFloor | Spot::CaveCeiling) {
+                    0.0
+                } else {
+                    SPACING
+                },
+            );
             if !(0.0..=super::spaced::MOST_SPACING).contains(&spacing) {
                 return Err(fault("a spacing of 0 to 64"));
             }
@@ -360,8 +375,8 @@ impl HarvestTable {
         &self.props
     }
 
-    /// The layers an official zone lists that have a row, each once, by name; none for a zone of
-    /// trvd's own recipes.
+    /// The layers an official zone lists that have a row, by name, each as often as it's listed;
+    /// none for a zone of trvd's own recipes.
     #[must_use]
     pub fn of_zone(&'static self, zone: &ZoneRecipe) -> Vec<&'static HarvestLayer> {
         if zone.official.is_none() {
@@ -374,7 +389,6 @@ impl HarvestTable {
             .filter(|layer| super::ore::lies_at(&layer.name, zone.level))
             .collect();
         found.sort_unstable_by(|a, b| a.name.cmp(&b.name));
-        found.dedup_by(|a, b| a.name == b.name);
         found
     }
 }
@@ -421,6 +435,7 @@ impl Grown {
         };
         let (kind, data) = match &self.plant.form {
             Form::Resource => (RESOURCE_KIND, turn),
+            Form::Mote => (MOTE_KIND, 0),
             Form::Wild { value, .. } => (WILD_KIND, READY_STATE | value | turn),
             Form::Entity { .. } => return None,
         };
@@ -431,7 +446,7 @@ impl Grown {
     #[must_use]
     pub fn body(&self) -> Option<Vec<u8>> {
         match &self.plant.form {
-            Form::Resource => Some(super::decorations::prefab_body(&self.plant.path)),
+            Form::Resource | Form::Mote => Some(super::decorations::prefab_body(&self.plant.path)),
             Form::Wild {
                 interactive, tag, ..
             } => Some(wild_body(
@@ -450,7 +465,7 @@ impl Grown {
     #[must_use]
     pub fn object(&self) -> Option<HarvestObject> {
         let (path, rotation) = match &self.plant.form {
-            Form::Resource => return None,
+            Form::Resource | Form::Mote => return None,
             Form::Wild { interactive, .. } => (interactive.clone(), (6 - (self.turn & 3)) % 4),
             Form::Entity { .. } => (self.plant.path.clone(), self.turn & 3),
         };
@@ -515,9 +530,12 @@ pub fn wild_cell(entity: u64) -> Option<[i32; 3]> {
 
 /// What the harvest asks of the ground it grows on.
 pub trait HarvestGround {
-    /// The rate of `layer` in the zone of the block column `(x, z)`: its path's, where the zone
-    /// lists it; `None` where it does not.
+    /// The rate of `layer` in the zone of the block column `(x, z)`: its path's, as often as the
+    /// zone lists it; `None` where it does not.
     fn rate_at(&self, layer: &HarvestLayer, x: i32, z: i32) -> Option<f64>;
+
+    /// The highest [`HarvestGround::rate_at`] of `layer` anywhere: the candidates are drawn at it.
+    fn most_rate(&self, layer: &HarvestLayer) -> f64;
 
     /// Every harvest layer a zone within some hundred blocks of `(x, z)` lists.
     fn harvest_near(&self, x: i32, z: i32) -> Vec<&'static HarvestLayer>;
@@ -620,9 +638,9 @@ impl HarvestField {
             }
         }
         let salt = mix(self.seed ^ super::salt_of(&layer.name));
-        let most = layer.most();
+        let most = ground.most_rate(layer);
         let per = match layer.place {
-            Spot::CaveFloor => 1_000.0 / f64::from(FLOORS),
+            Spot::CaveFloor | Spot::CaveCeiling => 1_000.0 / f64::from(FLOORS),
             _ => 10_000.0,
         };
         let spaced = Spaced::new(salt, most / per / layer.per_candidate, layer.spacing);

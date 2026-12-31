@@ -480,21 +480,32 @@ impl WorldHost {
     }
 
     /// `session`'s player's YES to its adventure crystal `item`'s offer `id`: the
-    /// adventure accepted, the crystal its giver, then the crystal taken; a refused accept keeps
-    /// it, its refusal answered.
+    /// adventure accepted, the crystal its giver, then the crystal taken, both stored together; a
+    /// refused accept keeps it, its refusal answered.
     fn accept_crystal(&mut self, store: &mut Store, session: SessionId, id: &str, item: i64) {
         let prefab = self.usable_prefab(session, item);
-        if let Err(refusal) = self.accept_adventure(store, session, id, (item, true)) {
-            return self.refuse_request(session, &refusal);
-        }
-        match self.registry.use_adventure_item(session, item) {
-            Ok(events) => {
-                self.route(events, None);
-                if let Some(prefab) = prefab {
-                    self.item_used(session, &prefab);
+        let used = self.quest_change(store, session, true, |host, store| {
+            host.accept_adventure(store, session, id, (item, true))?;
+            host.tell_quests(session);
+            match host.registry.use_adventure_item(session, item) {
+                Ok(events) => {
+                    host.route(events, None);
+                    Ok(true)
+                }
+                Err(error) => {
+                    warn!(session = %session, %error, "an accepted crystal was not taken");
+                    Ok(false)
                 }
             }
-            Err(error) => warn!(session = %session, %error, "an accepted crystal was not taken"),
+        });
+        let used = used.unwrap_or_else(|| {
+            self.count_refused(&Refused::NoRecord);
+            Err(Refusal::Unknown)
+        });
+        match (used, prefab) {
+            (Err(refusal), _) => self.refuse_request(session, &refusal),
+            (Ok(true), Some(prefab)) => self.item_used(session, &prefab),
+            (Ok(_), _) => {}
         }
     }
 

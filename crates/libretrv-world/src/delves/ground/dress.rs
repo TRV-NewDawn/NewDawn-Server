@@ -2,7 +2,7 @@
 //! row (`data/delves/biomes/<key>.yaml`) and the rules every row shares
 //! (data/delves/dressing.yaml).
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 
 use libretrv_content::kiwi::{Anchor, Cell};
@@ -29,9 +29,22 @@ pub struct DressingData {
     pub liquid: FlowRules,
     pub taglights: Taglights,
     pub light: LightRules,
+    pub trophies: Trophies,
     pub tint_wave: f64,
     pub empty_body: Vec<u16>,
     pub wall_rotation: u32,
+}
+
+/// dressing.yaml `trophies`: the creatures' trophies on a start's walls.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Trophies {
+    pub kind: u16,
+    pub high: u32,
+    /// Their cells by the start's name, each with the wall it hangs on, in the start's frame.
+    pub walls: BTreeMap<String, Vec<([i32; 3], Face)>>,
+    /// The trophy of each creature, by its path prefab's name.
+    pub of: BTreeMap<String, String>,
 }
 
 /// dressing.yaml `taglights`: their kind, prefab stem and colour by name.
@@ -216,6 +229,8 @@ pub struct TierLook {
     pub level: u32,
     /// Whether it is a vault tier.
     pub vault: bool,
+    /// Its creatures, by their path prefabs' names.
+    pub creatures: Vec<String>,
 }
 
 /// Region n's tier look (the tier plans plug in here; [`DelveGround::with_tiers`]).
@@ -233,6 +248,7 @@ pub fn tiers(data: &'static PlanData, run: Run) -> Tiers {
             biome: plan.biome.clone(),
             level: plan.level,
             vault: plan.vault,
+            creatures: plan.types.iter().map(|kind| kind.name.clone()).collect(),
         }
     })
 }
@@ -1069,6 +1085,7 @@ pub(crate) fn dress(
             rules.light,
         );
     }
+    hang_trophies(&mut lay, &look.creatures);
     decorate(&mut lay, row, &kept, &slotted);
     // The row's passes last, around the coins and decor: no vine cuts a stack short or takes a
     // coin's end (FaeWild's tier carries its whole row of decor, every stack whole, among
@@ -1188,6 +1205,27 @@ fn run_pass(lay: &mut Laying<'_>, pass: &Pass) {
                 }
             }
         }
+    }
+}
+
+/// The trophies of a tier's `creatures` on its start's walls (dressing.yaml `trophies`).
+fn hang_trophies(lay: &mut Laying<'_>, creatures: &[String]) {
+    let rules = &lay.data.trophies;
+    let start = lay.region.placements.first();
+    let cells = start.and_then(|start| Some((start, rules.walls.get(&start.template.name)?)));
+    let Some((start, cells)) = cells else {
+        return;
+    };
+    for (creature, &(cell, wall)) in creatures.iter().zip(cells) {
+        let (at, wall) = (start.world(cell), start.orient.face(wall));
+        let trophy = rules.of.get(creature).filter(|_| lay.grid.air(at));
+        let Some(trophy) = trophy.filter(|_| lay.walls(at).contains(&wall)) else {
+            continue;
+        };
+        let rot = lay.data.wall_rotation;
+        let data = rot << 24 | facing(wall) << 27 | rules.high << 29;
+        let body = lay.body(rules.kind, Some(&format!("deco/{trophy}")), None);
+        lay.put(at, rules.kind, data, body, 0);
     }
 }
 
@@ -1497,6 +1535,7 @@ mod tests {
             biome: biome.to_owned(),
             level: crate::delves::births::level(depth),
             vault,
+            creatures: vec!["trog_frog".to_owned(), "bee".to_owned()],
         };
         DelveGround::new(rooms, run, &ShellTemplate::blank())
             .with_tiers(Arc::new(move |_| look.clone()))
@@ -1553,12 +1592,19 @@ mod tests {
             ("FaeWild", 115, false, 840, 164, 149, 2626, 914),
             ("Graveyard", 116, true, 441, 122, 45, 34, 1006),
         ];
-        let mut sums = [[0usize; 5]; 2];
-        // Sheet cells (flowing, not falling) and those of level 2 or more beside dry cave air at
-        // their height while on a floor. Such a pool isn't filled.
-        let mut sheet = [0usize; 2];
-        for (biome, depth, vault, ores, showing, plants, k59, flowing) in tiers {
-            let ground = ground_on(Arc::clone(&rooms), biome, depth, vault, 0xF0 + depth as u64);
+        // Each tier grown from three seeds: one alone strays far.
+        let grown: Vec<_> = (tiers.iter())
+            .flat_map(|tier| (0..3).map(move |salt| (tier, salt)))
+            .collect();
+        let count = |&(&(biome, depth, vault, ores, showing, plants, k59, flowing), salt): &(
+            &(&str, u32, bool, usize, usize, usize, usize, usize),
+            u64,
+        )| {
+            // Sheet cells (flowing, not falling) and those of level 2 or more beside dry cave air
+            // at their height while on a floor. Such a pool isn't filled.
+            let mut sheet = [0usize; 2];
+            let seed = 0xF0 + depth as u64 + (salt << 16);
+            let ground = ground_on(Arc::clone(&rooms), biome, depth, vault, seed);
             let liquid = &row_of(biome).liquid;
             let open = |c: Cell| {
                 (c.kind == 0 && c.data == 0)
@@ -1573,6 +1619,18 @@ mod tests {
             };
             let mut ours = [0usize; 5];
             let region = ground.region(0).unwrap();
+            // Its creatures' trophies hang by the start's deltaliths.
+            let (start, rules) = (&region.placements[0], &all.dressing.trophies);
+            let walls = &rules.walls[&start.template.name];
+            for (&(cell, _), creature) in walls.iter().zip(["trog_frog", "bee"]) {
+                let hung = ground.dressing(0).unwrap().cell(start.world(cell));
+                let (cell, body) = hung.unwrap_or_else(|| panic!("{biome}: no {creature}"));
+                let body = String::from_utf8_lossy(body.as_deref().unwrap());
+                assert!(
+                    cell.kind == 59 && body.contains(&rules.of[creature]),
+                    "{body}"
+                );
+            }
             for o in region.placements.iter().map(|p| p.origin) {
                 for i in 0..EDGE * EDGE * EDGE {
                     let p = [
@@ -1624,13 +1682,25 @@ mod tests {
             eprintln!(
                 "{biome}{depth}: ores, showing, plants, kind 59, flowing {ours:?}, the capture's {capture:?}"
             );
-            let share = ours[4] as f64 / flowing as f64;
-            assert!((0.7..=1.3).contains(&share), "{biome}{depth}: {ours:?}");
-            assert!(2 * ours[1] >= showing, "{biome}{depth}: {ours:?}");
-            for (k, n) in capture.into_iter().enumerate() {
+            (ours, capture, sheet)
+        };
+        let mut sums = [[0usize; 5]; 2];
+        let mut sheet = [0usize; 2];
+        let counted = libretrv_content::share::share_out(&grown, count);
+        for (tier, three) in tiers.iter().zip(counted.chunks(3)) {
+            let (biome, depth, showing, flowing) = (tier.0, tier.1, tier.4, tier.7);
+            let sum = |k: usize| three.iter().map(|(ours, ..)| ours[k]).sum::<usize>();
+            let (shown, flowed) = (sum(1), sum(4));
+            assert!(2 * shown >= 3 * showing, "{biome}{depth}: {shown}");
+            let share = flowed as f64 / (3 * flowing) as f64;
+            assert!((0.7..=1.3).contains(&share), "{biome}{depth}: {flowed}");
+        }
+        for (ours, capture, wet) in counted {
+            for k in 0..5 {
                 sums[0][k] += ours[k];
-                sums[1][k] += n;
+                sums[1][k] += capture[k];
             }
+            sheet = [sheet[0] + wet[0], sheet[1] + wet[1]];
         }
         // Across the ten: ores showing within a quarter, about a fifth of them; the plants within
         // 5 %; the stacked decor of kind 59 within 15 %.

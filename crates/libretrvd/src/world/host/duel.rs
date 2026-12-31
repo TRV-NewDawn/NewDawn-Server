@@ -78,7 +78,7 @@ impl WorldHost {
         self.private_queues.retain(|_, queue| !queue.is_empty());
     }
 
-    fn queue_line(&mut self, session: SessionId, line: &str) {
+    pub(super) fn queue_line(&mut self, session: SessionId, line: &str) {
         let line = protocol::clubs::club_notice(line, &[]);
         self.deliver_frame(session, vec![line], Delivery::Reliable);
     }

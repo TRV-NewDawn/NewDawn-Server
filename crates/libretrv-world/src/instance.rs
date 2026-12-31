@@ -73,6 +73,8 @@ pub(crate) mod press;
 mod sight;
 pub use sight::ViewData;
 pub(crate) use sight::about;
+mod damage;
+pub use damage::{DamageBoard, DamageKind, DamageRow};
 mod sim;
 pub(crate) use sim::Sim;
 mod rest;
@@ -689,6 +691,9 @@ pub struct Instance {
     /// The block entities the server set at cells, never saved: the coins taken
     /// ([`crate::minigame::SetBodies`]).
     pub(crate) set_bodies: crate::minigame::SetBodies,
+    /// How long this world's dead wait before they may come back, a PvP match's
+    /// ([`crate::Registry::hold_respawns`]); `None` for tuning.yaml's.
+    pub(crate) respawn_after: Option<Duration>,
     /// When the mobs next meet the players' spikes ([`crate::traps`]).
     pub(crate) mob_spikes: crate::traps::MobSpikes,
     /// The harvest layers' live entities born and spent ([`crate::live_plants`]).
@@ -719,6 +724,8 @@ pub struct Instance {
     in_range: BTreeSet<(SessionId, SessionId)>,
     /// What the hit and effects cascade reads and writes, its players and mobs among it ([`Sim`]).
     pub(crate) sim: Sim,
+    /// The fights its players are in ([`Instance::damage_board`]).
+    damage: damage::Meter,
     /// Which map columns each player holds, and the entries sent before a join
     /// ([`crate::stream`]).
     pub(crate) views: ColumnViews,
@@ -1003,6 +1010,7 @@ impl Instance {
             edits,
             transient: crate::traps::Transient::default(),
             set_bodies: crate::minigame::SetBodies::default(),
+            respawn_after: None,
             mob_spikes: crate::traps::MobSpikes::default(),
             live_plants: crate::live_plants::LivePlants::default(),
             reverts: Vec::new(),
@@ -1017,6 +1025,7 @@ impl Instance {
             anchors,
             in_range: BTreeSet::new(),
             sim,
+            damage: damage::Meter::default(),
             views,
             loot: LootClock::default(),
             runs: crate::dungeon_runs::Runs::default(),
@@ -3459,9 +3468,10 @@ impl Instance {
             at.is_some_and(|[x, _, z]| due.contains(&column_origin(x, z)))
         };
         let shown = portals.filter(|(id, _)| in_due(id));
-        let shown = shown.flat_map(|(id, _)| self.shown_with_quest(id));
+        let shown = shown.filter_map(|(id, _)| self.prop_shown(id));
         events.extend(shown.map(|event| Outgoing::new(session, event)));
         let quests = self.kills_in(|origin| due.contains(&origin)).into_iter();
+        let quests = quests.chain(self.five_stars_in(|origin| due.contains(&origin)));
         events.extend(quests.map(|event| Outgoing::new(session, event)));
         events
     }
@@ -3581,10 +3591,13 @@ impl Instance {
 
 impl Sim {
     /// How many mobs it keeps of a Titan's summons (`summoned`), against tuning.yaml's
-    /// `world.titan_summons`, or of the others, against its `max_mobs`.
+    /// `world.titan_summons`, or of the others, against its `max_mobs`. The open ground's are in
+    /// neither, so that they never take a dungeon's room.
     pub(crate) fn mobs_held(&self, summoned: bool) -> usize {
         let minds = self.ents.brain.values();
-        minds.filter(|mind| mind.summoned == summoned).count()
+        minds
+            .filter(|mind| mind.summoned == summoned && !mind.resident)
+            .count()
     }
 
     /// Creates a mob of `seed` born at `position` on its home block `home`, facing `yaw`, kept but
@@ -3608,12 +3621,12 @@ impl Sim {
         let level = seed.level.and_then(|level| u8::try_from(level).ok());
         let count = level.map_or(0, |level| layers.affix_count(level));
         let drawn = crate::mobs::affixes::draw(mods, &content.prefabs, seed, count, key);
-        let zone = crate::worlds::ZoneLevel::clamped(level.unwrap_or(0).into());
-        let common = content.data.mob_tiers().level(zone);
-        let own = level.and_then(|_| self.own_tier(zone));
-        let tier = own.unwrap_or(common);
-        let strong = own.map(|own| seed.clone().on_ground_of(common, own));
-        let seed = strong.as_ref().unwrap_or(seed);
+        let mut tier = (content.data.mob_tiers())
+            .level(crate::worlds::ZoneLevel::clamped(level.unwrap_or(0).into()));
+        // A world whose creatures have a strength of their own (Geode Topside).
+        let own = level.and_then(|level| self.ground.as_ref()?.recipe().tier_row(level));
+        let moved = own.map(|own| seed.clone().on_row(std::mem::replace(&mut tier, own), own));
+        let seed = moved.as_ref().unwrap_or(seed);
         let modded = (!drawn.is_empty()).then(|| {
             let modded = drawn
                 .iter()
@@ -3676,7 +3689,6 @@ impl Sim {
             delve: seed.delve.clone(),
             team: seed.team,
             stance: seed.stance,
-            world_health: seed.prefab.as_deref().is_some_and(|p| p.world_health),
         };
         let birth = crate::entities::Birth::Mob {
             seed,
@@ -3692,15 +3704,6 @@ impl Sim {
             mind.affix = Some(Box::new(affixed));
         }
         view
-    }
-
-    /// Its adventure2 world's own strength of the mobs of `level`
-    /// ([`crate::worlds::adventure2::Adventure2::mob_tier`]).
-    fn own_tier(&self, level: crate::worlds::ZoneLevel) -> Option<&'static crate::data::MobTier> {
-        match self.ground.as_ref()?.recipe().realm {
-            crate::worlds::Realm::Adventure2(key) => key.file().mob_tier(level),
-            _ => None,
-        }
     }
 
     /// What the mobs may take: the players in play, then the lures (crate::mobs), then the other
@@ -3899,6 +3902,7 @@ impl Instance {
         let origins: Vec<[i32; 3]> = self.runs.runs.keys().copied().collect();
         for &origin in &origins {
             events.extend(self.tick_skulls(origin, now));
+            events.extend(self.tick_five_star(origin, now));
             events.extend(self.bear_adds(origin, now));
             events.extend(self.end_lesser_quests(origin, now));
             events.extend(self.open_gates(origin));
@@ -3910,13 +3914,16 @@ impl Instance {
                 Some(run) if run.room.is_none() => self.reach_of(ground.as_deref(), &run.dungeon),
                 _ => tuning.wake_reach,
             };
+            let five_star = self.five_star_runs(origin);
             let Some(run) = self.runs.runs.get_mut(&origin) else {
                 continue;
             };
-            // A running Dark Heart keeps its lair awake (crate::dark_hearts).
+            // A running Dark Heart keeps its lair awake (crate::dark_hearts), and a five-star run its
+            // dungeon until it is over (crate::five_star).
             let running = run.heart.as_ref();
             let running = running.is_some_and(|heart| heart.started.is_some() && !heart.ended);
             let watched = running
+                || five_star
                 || near.iter().any(|at| {
                     run.dungeon
                         .covers(at[0].floor() as i32, at[2].floor() as i32, reach)
@@ -3985,7 +3992,7 @@ impl Instance {
     /// Returns the portals of `dungeon` ([`crate::dungeon_runs::PortalPlan::of`]) with its cells
     /// from the world's adventure ground, which keeps them; for a run's room, its run's portals
     /// ([`crate::pads::RoomRun::portals`]); in another world, only the exe's portals.
-    pub(crate) fn portal_plan(
+    fn portal_plan(
         &self,
         dungeon: &crate::dungeons::PlacedDungeon,
     ) -> crate::dungeon_runs::PortalPlan {
@@ -4035,16 +4042,39 @@ impl Instance {
         official
     }
 
-    /// Places the quest portals of the cleared dungeons again as their clears placed them
+    /// The quest portals of the five-star dungeon woken at `origin` stand, once
+    /// ([`crate::five_star`]).
+    pub(crate) fn stand_quest_portals(&mut self, origin: [i32; 3]) -> Vec<Outgoing> {
+        if self.with_quest_portals().any(|with| with == origin) {
+            return Vec::new();
+        }
+        let run = self.runs.runs.get(&origin);
+        let Some(dungeon) = run.map(|run| Arc::clone(&run.dungeon)) else {
+            return Vec::new();
+        };
+        let plan = self.portal_plan(&dungeon);
+        self.stand_portals(origin, &plan.quest)
+    }
+
+    /// The dungeons whose quest portals stand, one for each portal.
+    pub(crate) fn with_quest_portals(&self) -> impl Iterator<Item = [i32; 3]> {
+        use crate::dungeon_runs::{Prop, RunKey};
+        let props = self.sim.ents.prop.values();
+        props.filter_map(|prop| match (prop.run, prop.prop) {
+            (RunKey::Dungeon(origin), Prop::Completion | Prop::Outside) => Some(origin),
+            _ => None,
+        })
+    }
+
+    /// Places the quest portals of the dungeons `of` again as their clears placed them
     /// ([`crate::dungeon_runs::PortalPlan`]'s portals, each leading to the next), with new ids: a
     /// world stopped while idle and loaded again ([`Instance::come_back`]) lost them with its
     /// entities.
-    fn stand_cleared_portals(&mut self) {
+    fn stand_portals_again(&mut self, of: BTreeSet<[i32; 3]>) {
         let Some(ground) = self.adventure_ground() else {
             return;
         };
-        let cleared: Vec<[i32; 3]> = self.runs.cleared.iter().copied().collect();
-        for origin in cleared {
+        for origin in of {
             // In the hex of its root's plug, else among the dungeons near it.
             let [x, _, z] = origin;
             let mine = |dungeon: &&Arc<crate::dungeons::PlacedDungeon>| dungeon.origin == origin;
@@ -4059,7 +4089,7 @@ impl Instance {
                     .cloned()
             });
             let Some(dungeon) = found else {
-                warn!(world = %self.world.id, ?origin, "a cleared dungeon is not on its ground; its quest portals stay down");
+                warn!(world = %self.world.id, ?origin, "a dungeon is not on its ground; its quest portals stay down");
                 continue;
             };
             let plan = self.portal_plan(&dungeon);
@@ -4070,7 +4100,7 @@ impl Instance {
 
     /// `portals` of the dungeon at `origin` come into being, each leading where its plan says,
     /// shown as [`Instance::portal_shown`] says.
-    pub(crate) fn stand_portals(
+    fn stand_portals(
         &mut self,
         origin: [i32; 3],
         portals: &[crate::dungeon_runs::Portal],
@@ -4089,9 +4119,9 @@ impl Instance {
         shown
     }
 
-    /// Returns the dungeon portal `id` shown to the players who hold its map column, as a placed
-    /// object is ([`Instance::add_object`]).
-    fn portal_shown(&self, id: EntityId) -> Vec<Outgoing> {
+    /// Returns the dungeon portal `id`, or a five-star dungeon's prop, shown to the players who hold
+    /// its map column, as a placed object is ([`Instance::add_object`]).
+    pub(crate) fn portal_shown(&self, id: EntityId) -> Vec<Outgoing> {
         let Some(event) = self.prop_shown(id) else {
             return Vec::new();
         };
@@ -4187,15 +4217,27 @@ impl Instance {
         let kinds = content.data.biome(biome);
         let mut roster = Roster::of(&dungeon, &self.content.data.tuning().dungeons);
         // A mob-less dungeon: no mob at its spots, its stations placed, and its Dark Heart on its
-        // boss spot (crate::dark_hearts). Five-star dungeons also place their blueprint stations
-        // (e.g. Loot Collector and Rejuvenation Station beside the Master Console).
+        // boss spot (crate::dark_hearts).
         let mut heart = None;
+        // A five-star dungeon's run brings its bosses, and its stations stand by its console
+        // (crate::five_star).
+        let five_star = crate::five_star::FiveStarRow::of(&dungeon);
+        if let Some((_, row)) = five_star {
+            (roster.boss, roster.elites) = (None, Vec::new());
+            let unit = |at| spot_draw(at, ENEMY_DRAW ^ 0x5F05);
+            if let Some(spots) = row.crew(&dungeon, unit) {
+                roster.enemies = spots;
+            }
+        }
+        let own_tags = (five_star.zip(ground))
+            .map(|((_, row), ground)| row.creature_tags(ground, &dungeon))
+            .unwrap_or_default();
         let mobless = room.is_none() && !self.crewed(ground, &dungeon);
         if mobless {
             heart = self.raise_heart(origin, &dungeon);
             (roster.boss, roster.elites, roster.enemies) = (None, Vec::new(), Vec::new());
         }
-        if mobless || (room.is_none() && dungeon.five_star()) {
+        if mobless || five_star.is_some() {
             match ground.map(|ground| ground.dungeon_objects(&dungeon)) {
                 Some(Ok(objects)) => self.runs.standing.extend(objects),
                 Some(Err(error)) => {
@@ -4207,7 +4249,7 @@ impl Instance {
         let cleared = self.runs.cleared.contains(&origin);
         // A gem world's kit places its own residents and controllers
         // (crate::dungeon_runs::KitPlan).
-        let plan = (room.is_none() && self.crewed(ground, &dungeon))
+        let plan = (room.is_none() && five_star.is_none() && self.crewed(ground, &dungeon))
             .then(|| zone.and_then(|(ground, _)| KitPlan::of_ground(ground, &dungeon, biome)))
             .flatten();
         if let Some(plan) = &plan {
@@ -4228,12 +4270,6 @@ impl Instance {
             let kill = quests.kill_named(quest, &live)?;
             content.data.by_prefab(&format!("npc/{}", kill.boss))
         };
-        // A depths five-star's crew (crate::depths_run).
-        let site = dungeon.site().filter(|_| room.is_none());
-        if let Some(site) = site {
-            (roster.boss, roster.elites) = (None, Vec::new());
-            roster.enemies = crate::depths_run::crew_spots(site, &dungeon);
-        }
         let mut chest = Prop::Chest(biome, dungeon.class);
         // The Shadow Colosseum's: the Everdark Vault (crate::invasions).
         if room.is_none() && crate::invasions::colosseum_of(&dungeon).is_some() {
@@ -4285,14 +4321,10 @@ impl Instance {
         // The boss and the lesser bosses each spot draws, which their quests name
         // (crate::kill_quests): a cleared dungeon's boss and, in a large one, a lesser boss whose
         // quest ended are not born again.
-        let boss_kind = if dungeon.five_star() {
-            None
-        } else {
-            roster
-                .boss
-                .filter(|&at| skulls_at(at).is_none())
-                .and_then(|at| Some((planned(at, bosses, BOSS_DRAW)?, at)))
-        };
+        let boss_kind = roster
+            .boss
+            .filter(|&at| skulls_at(at).is_none())
+            .and_then(|at| Some((planned(at, bosses, BOSS_DRAW)?, at)));
         // Each boss is affixed from the layers' level, as the open ground's world bosses and
         // quest elites (crate::mobs::affixes). Every official Drowned World boss, a large
         // kit's too, is tagged `dungeon boss` with mods and the * 1.5.
@@ -4301,22 +4333,28 @@ impl Instance {
         // (crate::kill_quests::own_chest).
         if let Some((kind, _)) = boss_kind {
             let large = MobRole::boss_of(dungeon.class) == MobRole::DungeonBoss;
-            chest = crate::kill_quests::own_chest(&content.data, kind, large, chest);
+            chest = crate::kill_quests::own_chest(&content.data, kind, (large, level), chest);
         }
         if let Some((kind, at)) = boss_kind.filter(|_| !cleared) {
             let role = MobRole::boss_of(dungeon.class);
-            let seed = self.content.mob_seed(kind, level, role);
             let large = role == MobRole::DungeonBoss;
-            let seed = layers.boss_affixed(seed, level);
+            // Its kill row may name another strength than its dungeon's. An assault's boss takes no
+            // modifications.
+            let row = quests.kill(large, &content.data.mob(kind).prefab);
+            let strength = row.and_then(|row| row.strength).unwrap_or(role);
+            let mut seed = self.content.mob_seed(kind, level, strength);
+            seed.boss = role.is_boss();
+            let affixed = if strength == MobRole::WaveBoss {
+                0
+            } else {
+                level
+            };
+            let seed = layers.boss_affixed(seed, affixed);
             wanted.push((seed, at, Spot::Boss));
             add(kind, at, large);
         }
         let mut lesser = Vec::new();
-        for &at in roster
-            .elites
-            .iter()
-            .filter(|&&at| !dungeon.five_star() && skulls_at(at).is_none())
-        {
+        for &at in roster.elites.iter().filter(|&&at| skulls_at(at).is_none()) {
             let Some(kind) = planned(at, mini_bosses, MINI_BOSS_DRAW) else {
                 continue;
             };
@@ -4331,12 +4369,17 @@ impl Instance {
         for (index, &at) in roster.enemies.iter().enumerate() {
             let resident = plan.as_ref().and_then(|plan| plan.residents.get(index));
             let own = resident.and_then(|resident| resident.prefab.as_deref());
-            let crew = site.map(|site| crate::depths_run::crew(site, at));
-            let own = own.or(crew.map(|(prefab, _)| prefab));
             let kind = match (&run_mobs, own) {
                 (Some(mobs), _) => mobs.get(index % mobs.len().max(1)).copied(),
                 (None, Some(own)) => content.data.by_prefab(&format!("npc/{own}")),
-                (None, None) => kinds.dungeon_mobs.pick(spot_draw(at, ENEMY_DRAW)),
+                (None, None) => {
+                    let unit = spot_draw(at, ENEMY_DRAW);
+                    let own = five_star.and_then(|(_, row)| row.resident(unit));
+                    own.map_or_else(
+                        || kinds.dungeon_mobs.pick(unit),
+                        |own| content.data.by_prefab(own),
+                    )
+                }
             };
             let Some(kind) = kind else { break };
             let seed = match (resident, zone) {
@@ -4344,16 +4387,17 @@ impl Instance {
                     let zone = &ground.recipe().zones[zone];
                     self.kit_resident(kind, level, resident.promoted, (large, &zone.tags))
                 }
-                (None, Some((ground, zone))) if crew.is_some() => {
-                    let own = &ground.recipe().zones[zone].tags;
-                    let first = site.map_or(&[][..], |site| site.tags());
-                    let tags: Vec<&str> =
-                        (first.iter().copied()).chain(own.iter().copied()).collect();
-                    let promoted = crew.is_some_and(|(_, promoted)| promoted);
-                    self.kit_resident(kind, level, promoted, (true, &tags))
-                }
                 _ => self.content.mob_seed(kind, level, MobRole::Normal),
             };
+            let mut seed = seed;
+            if five_star.is_some() {
+                let tags = [
+                    crate::kill_quests::DUNGEON_TAG,
+                    crate::five_star::FIVE_STAR_TAG,
+                ];
+                seed.tags.extend(tags.map(str::to_owned));
+                seed.tags.extend(own_tags.iter().cloned());
+            }
             wanted.push((seed, at, Spot::Enemy));
         }
         let max = self.content.data.tuning().world.max_mobs;
@@ -4417,31 +4461,7 @@ impl Instance {
         let (gates, unborn) = self.gates_of(&dungeon, &cells, room, &roster.elites, &stands);
         // An adventure dungeon's quests, those of a lesser boss not born left out but for an
         // ended one (crate::kill_quests); then its skulls' totems, each naming its spot's quest.
-        let quests = if room.is_none() && dungeon.five_star() && !cleared {
-            let reach = self.content.data.tuning().dungeons.skull_reach;
-            let master = dungeon
-                .master_spot()
-                .or_else(|| dungeon.boss_spot())
-                .or_else(|| roster.boss.map(|at| (at, 0.0)))
-                .unwrap_or((origin, 0.0));
-            let activator = crate::skulls::Skulls {
-                five_star: Some(crate::skulls::FiveStarRole::activator(&dungeon)),
-                ..crate::skulls::Skulls::of_spot(None, Vec::new(), reach)
-            };
-            let totem = crate::skulls::Totem {
-                at: master.0,
-                yaw: master.1,
-                boss: false,
-                prop: self.sim.ids.next(),
-                quest: self.sim.ids.next(),
-                wave: None,
-                skulls: Arc::new(activator),
-                level,
-                started: None,
-            };
-            totems.push(self.raise_totem(origin, totem));
-            Vec::new()
-        } else if room.is_none() && ground.is_some() && !dungeon.five_star() {
+        let quests = if room.is_none() && ground.is_some() {
             use crate::kill_quests::{Born, Foe, Quarry};
             // Its adds come at its engage (crate::kill_quests).
             let with_adds = |boss: Option<EntityId>| {
@@ -4497,51 +4517,6 @@ impl Instance {
             .filter(|totem| totem.skulls.invasion.is_some())
             .map(|totem| (totem.at, totem.prop))
             .collect();
-        let five_star_run = (dungeon.five_star() && !cleared).then(|| {
-            let master_spot = dungeon
-                .master_spot()
-                .or_else(|| dungeon.boss_spot())
-                .or_else(|| roster.boss.map(|at| (at, 0.0)))
-                .unwrap_or((origin, 0.0));
-            let boss_room = dungeon
-                .boss_spot()
-                .or_else(|| roster.boss.map(|at| (at, 0.0)))
-                .unwrap_or((origin, 0.0));
-            let spots = dungeon.spots();
-            let spots_of = |kind: Spot| -> Vec<[i32; 3]> {
-                let spots = spots.iter().filter(|(spot, _)| *spot == kind);
-                spots.map(|&(_, at)| at).collect()
-            };
-            let all_rooms = spots_of(Spot::Quest);
-            let site = dungeon.site();
-            let (boss_prefab, rooms) = if let Some(site) = site {
-                (
-                    String::new(),
-                    crate::depths_run::rooms(site, &all_rooms, &spots_of(Spot::Boss)),
-                )
-            } else {
-                crate::skulls::plan_five_star_run(origin, &all_rooms)
-            };
-            crate::skulls::FiveStarRun {
-                master_id: self.sim.ids.next(),
-                bounds: dungeon.bounds(),
-                biome,
-                level,
-                master_spot,
-                boss_room,
-                boss_prefab,
-                rooms,
-                site,
-                phase: crate::skulls::FiveStarPhase::Idle,
-                round: 0,
-                phase_started: None,
-                active_totems: Vec::new(),
-                active_mobs: Vec::new(),
-                boss_vault: None,
-                round_quests: Vec::new(),
-                done_quests: Vec::new(),
-            }
-        });
         self.runs.runs.insert(
             origin,
             Run {
@@ -4558,9 +4533,9 @@ impl Instance {
                 elites,
                 shots,
                 quiet_since: None,
-                five_star: five_star_run,
             },
         );
+        let five_star = five_star.map(|row| self.stand_five_star(origin, row, level, now));
         for prop in raised {
             shown.extend(self.shown_with_quest(prop));
         }
@@ -4578,6 +4553,7 @@ impl Instance {
         events.extend(anchored);
         events.extend(shown.iter().flat_map(|event| self.to_all(event)));
         events.extend(quests);
+        events.extend(five_star.into_iter().flatten());
         events.extend(self.clear_traps(&unborn));
         events
     }
@@ -4593,7 +4569,7 @@ impl Instance {
         kind: crate::data::MobId,
         level: u8,
         promoted: bool,
-        (large, zone_tags): (bool, &[&str]),
+        (large, zone_tags): (bool, &[&'static str]),
     ) -> crate::mobs::MobSeed {
         use crate::spawner::Rank;
         let rank = if promoted {
@@ -4727,9 +4703,8 @@ impl Instance {
     /// residents no living player has been near for long enough go back to sleep. The sleeping
     /// ones a living player came near wake, the nearest first.
     fn tick_spawner(&mut self, now: Instant) -> Vec<Outgoing> {
-        use crate::spawner::State;
+        use crate::spawner::{Shares, State};
         let tuning = self.content.data.tuning().spawner;
-        let max_mobs = self.content.data.tuning().world.max_mobs;
         // A resident whose mob is gone, not put to sleep, was killed (or taken away); the awake
         // residents alone are looked up, every tick.
         let ents = &self.sim.ents;
@@ -4764,7 +4739,6 @@ impl Instance {
         // A resident sleeps by the ground plane, so that a player underground keeps the mobs of the
         // ground above it, and wakes in 3D (births within about 64 blocks of the player).
         let flat = |a: [f32; 3], b: [f32; 3]| (a[0] - b[0]).hypot(a[2] - b[2]);
-        let away = |a: [f32; 3], b: [f32; 3]| flat(a, b).hypot(a[1] - b[1]);
         // The columns a waking player might reach get their residents first, whole.
         let reach = (tuning.wake_radius / COLUMN_EDGE as f32).ceil() as i32 + 1;
         let square = |at: &[f32; 3]| {
@@ -4785,7 +4759,8 @@ impl Instance {
         let fresh = std::mem::take(&mut self.spawner.laid);
         let (seed, level) = (u64::from(ground.world().seed), ground.world().tier.get());
         // Those nobody has been near for long enough go back to sleep.
-        let mut asleep = Vec::new();
+        let (mut asleep, mut left) = (Vec::new(), Vec::new());
+        let mut shares = Shares::new(&near, tuning.wake_radius, tuning.awake_per_player);
         let brains = &self.sim.ents.brain;
         for (mob, (_, _, since)) in &mut self.spawner.awake {
             let Some(at) = brains.get(mob).map(|mind| mind.ai.position(now)) else {
@@ -4793,47 +4768,42 @@ impl Instance {
             };
             if near.iter().any(|p| flat(*p, at) <= tuning.sleep_radius) {
                 *since = None;
-            } else if since.is_none() {
-                *since = Some(now);
-            } else if since
-                .is_some_and(|since| now.saturating_duration_since(since) >= tuning.sleep_after)
-            {
+                shares.count(at);
+                continue;
+            }
+            let since = *since.get_or_insert(now);
+            if now.saturating_duration_since(since) >= tuning.sleep_after {
                 asleep.push((*mob, at));
+            } else {
+                left.push((since, *mob, at));
             }
         }
+        // The sleeping ones a player came near wake by their players' shares
+        // (crate::spawner::shares), up to `awake_cap` in all; a point of the points model births by
+        // its rule (crate::spawner::Spawner::wake).
+        let day = crate::spawner::world_day(self.age_at(now));
+        let columns: BTreeSet<[i32; 2]> = near.iter().flat_map(square).collect();
+        let mut homes = Vec::new();
+        for origin in columns {
+            let column = self.spawner.columns.get(&origin).into_iter().flatten();
+            for (index, (resident, _)) in column.enumerate().filter(|(_, one)| one.1.wakes(day)) {
+                let [x, y, z] = resident.home.map(|v| v as f32);
+                homes.push(((origin, index), [x + 0.5, y, z + 0.5]));
+            }
+        }
+        let waking = shares.turns(&homes);
+        // Where the world has no room for them, those left behind go to sleep at once, the
+        // longest left first.
+        let awake = self.spawner.awake.len() - asleep.len();
+        let short = (awake + waking.len()).saturating_sub(tuning.awake_cap);
+        left.sort_unstable_by_key(|&(since, mob, _)| (since, mob));
+        asleep.extend(left.into_iter().take(short).map(|(_, mob, at)| (mob, at)));
         let mut events = Vec::new();
         for &(mob, position) in &asleep {
             self.spawner.settle(mob, State::Asleep);
             self.sim.remove_mob(mob, now);
             events.extend(self.to_all(&WorldEvent::MobRemoved { mob, position }));
         }
-        // The sleeping ones a player came near wake, the nearest first, up to `awake_per_player`
-        // a living player and `awake_cap` in all; a point of the points model births by its rule
-        // (crate::spawner::Spawner::wake).
-        let day = crate::spawner::world_day(self.age_at(now));
-        let mut waking: BTreeMap<([i32; 2], usize), f32> = BTreeMap::new();
-        for at in &near {
-            let here = column_origin(at[0].floor() as i32, at[2].floor() as i32);
-            for dx in -reach..=reach {
-                for dz in -reach..=reach {
-                    let origin = [here[0] + dx * COLUMN_EDGE, here[1] + dz * COLUMN_EDGE];
-                    let Some(column) = self.spawner.columns.get(&origin) else {
-                        continue;
-                    };
-                    for (index, (resident, state)) in column.iter().enumerate() {
-                        let home = resident.home.map(|v| v as f32);
-                        let distance = away(*at, [home[0] + 0.5, home[1], home[2] + 0.5]);
-                        if state.wakes(day) && distance <= tuning.wake_radius {
-                            let nearest = waking.entry((origin, index)).or_insert(distance);
-                            *nearest = nearest.min(distance);
-                        }
-                    }
-                }
-            }
-        }
-        let mut waking: Vec<_> = waking.into_iter().collect();
-        waking.sort_by(|a, b| a.1.total_cmp(&b.1));
-        let cap = tuning.awake_cap.min(tuning.awake_per_player * near.len());
         let content = Arc::clone(&self.content);
         let layers = content.data.spawn_layers();
         let mut born = Vec::new();
@@ -4847,9 +4817,12 @@ impl Instance {
             ground: &ground,
             bounds: &bounds,
         };
-        for ((origin, index), _) in waking {
-            if self.spawner.awake.len() >= cap || self.sim.mobs_held(false) >= max_mobs {
+        for ((origin, index), home) in waking {
+            if self.spawner.awake.len() >= tuning.awake_cap {
                 break;
+            }
+            if !shares.wants(home) {
+                continue;
             }
             let woken = crate::spawner::Waking {
                 seed,
@@ -4862,6 +4835,7 @@ impl Instance {
                 continue;
             };
             creatures.push(spot.map(|v| v as f32));
+            shares.count(home);
             let Some((resident, _)) = self
                 .spawner
                 .columns
@@ -4909,6 +4883,9 @@ impl Instance {
                 .and_then(|column| column.get_mut(index))
             {
                 slot.1 = State::Awake(view.entity);
+            }
+            if let Some(mind) = self.sim.ents.brain.get_mut(&view.entity) {
+                mind.resident = true;
             }
             self.spawner
                 .awake
@@ -5128,20 +5105,21 @@ impl Instance {
         }
         let totem = self.standing(id).map(|(_, totem)| totem.quest);
         let heart = || self.heart_quest(id);
+        let console = || self.console_quest(id);
         Some(WorldEvent::PropSpawned {
             entity: id,
             prop: prop.prop,
             position: place.at,
             yaw: place.yaw,
             health: ents.vitals.get(&id).map_or(0, Vitals::hits_left),
-            quest: totem.or_else(heart),
+            quest: totem.or_else(heart).or_else(console),
             lock: self.lock_of(id).map(Box::new),
         })
     }
 
     /// [`Instance::prop_shown`] of the prop `id`, then a totem's [`Instance::quest_shown`] or a
     /// Dark Heart's [`Instance::heart_shown`].
-    pub(crate) fn shown_with_quest(&self, id: EntityId) -> Vec<WorldEvent> {
+    fn shown_with_quest(&self, id: EntityId) -> Vec<WorldEvent> {
         let shown = self.prop_shown(id).into_iter();
         let quest = self.quest_shown(id).into_iter();
         shown.chain(quest).chain(self.heart_shown(id)).collect()
@@ -5316,10 +5294,19 @@ impl Instance {
             if let Some(quest) = quest.filter(|_| cleared != Cleared::Colosseum) {
                 events.extend(self.leave_machine(origin, &quest, now));
             }
-            events.extend(self.mark_large_end(origin));
+            events.extend(self.mark_quest_end(origin));
         }
-        let present: Vec<SessionId> = credited.iter().map(|&(session, _)| session).collect();
-        events.extend(self.dungeon_done((kit, class), &present, now));
+        events.extend(self.to_all(&WorldEvent::DungeonsCleared));
+        if self.dungeon_clears.len() < CLEARS_KEPT {
+            self.dungeon_clears.push((kit, class));
+        }
+        for (session, player) in credited {
+            let done = WorldEvent::DungeonCompleted { player };
+            events.push(Outgoing::new(session, done));
+            let heard = self.sim.hear_dungeon_done(player, now);
+            events.extend(heard.events);
+            events.extend(self.run_spawns(heard.spawns, now));
+        }
         // A large dungeon's switched traps stay on (seen in the Drowned World: its quest lists
         // none, its end switched none); its gates go.
         let switched = |pos: &BlockPos| {
@@ -5364,41 +5351,31 @@ impl Instance {
         events
     }
 
-    /// A dungeon, its kit and class `done`, was cleared by the players of `present`.
-    pub(crate) fn dungeon_done(
-        &mut self,
-        done: (String, crate::dungeons::KitClass),
-        present: &[SessionId],
-        now: Instant,
-    ) -> Vec<Outgoing> {
-        let mut events = self.to_all(&WorldEvent::DungeonsCleared);
-        if self.dungeon_clears.len() < CLEARS_KEPT {
-            self.dungeon_clears.push(done);
-        }
-        for &session in present {
-            let Some(player) = self.sim.players.get(&session).map(|p| p.entity) else {
-                continue;
-            };
-            let done = WorldEvent::DungeonCompleted { player };
-            events.push(Outgoing::new(session, done));
-            let heard = self.sim.hear_dungeon_done(player, now);
-            events.extend(heard.events);
-            events.extend(self.run_spawns(heard.spawns, now));
-        }
-        events
-    }
-
     /// The woken dungeons whose bosses are among `fallen`, their deaths just settled, cleared now
     /// ([`Instance::clear_if_won`]): an adventure dungeon's end shares its boss's death frame,
     /// after its kill's experience and loot.
     pub(crate) fn clear_fallen(&mut self, fallen: &[EntityId], now: Instant) -> Vec<Outgoing> {
+        let five_stars = self.five_star_fallen(fallen, now);
         let runs = self.runs.runs.iter();
         let won = runs.filter(|(_, run)| run.boss.is_some_and(|boss| fallen.contains(&boss)));
         let origins: Vec<[i32; 3]> = won.map(|(&origin, _)| origin).collect();
         let cleared = origins
             .into_iter()
             .map(|origin| self.clear_if_won(origin, now));
-        cleared.flatten().collect()
+        cleared.flatten().chain(five_stars).collect()
+    }
+
+    /// The five-star dungeon at `origin` counts as cleared: its run is over
+    /// ([`crate::five_star`]).
+    pub(crate) fn clear_five_star(&mut self, origin: [i32; 3]) {
+        self.runs.cleared.insert(origin);
+        let Some(run) = self.runs.runs.get(&origin) else {
+            return;
+        };
+        let cleared = (run.dungeon.kit.name.clone(), run.dungeon.class);
+        if self.dungeon_clears.len() < CLEARS_KEPT {
+            self.dungeon_clears.push(cleared);
+        }
     }
 
     /// Where what the boss `boss` leaves lies, once it died: `None` while it lives, and for one taken away by
@@ -5421,9 +5398,11 @@ impl Instance {
     fn unopened(&self, id: EntityId) -> bool {
         use crate::dungeon_runs::Prop;
         match self.sim.ents.prop.get(&id).map(|prop| prop.prop) {
-            Some(Prop::Vault | Prop::InvasionVault | Prop::FiveStarVault | Prop::RuneVault) => {
-                (self.runs.vaults.get(&id)).is_some_and(crate::locks::Vault::waits)
-            }
+            Some(
+                Prop::Vault
+                | Prop::InvasionVault
+                | Prop::FiveStar(_, crate::five_star::Part::Vault),
+            ) => (self.runs.vaults.get(&id)).is_some_and(crate::locks::Vault::waits),
             Some(prop) if prop.is_chest() => self.sim.takes_hits(id),
             Some(Prop::Offer) => self.runs.machines.contains_key(&id),
             _ => false,
@@ -5493,6 +5472,7 @@ impl Instance {
         for totem in anchored {
             events.extend(self.stand_skull_cell(totem.at, None));
         }
+        events.extend(self.five_star_slept(origin));
         events
     }
 
@@ -5520,43 +5500,18 @@ impl Instance {
     /// portals in the columns it holds ([`Instance::portal_shown`]), every other.
     fn show_props(&self, session: SessionId) -> Vec<Outgoing> {
         let shown_to = |&(id, prop): &(EntityId, crate::dungeon_runs::RunProp)| {
-            !prop.prop.is_portal() || self.holds_prop(session, id)
+            let five_star = matches!(prop.prop, crate::dungeon_runs::Prop::FiveStar(..));
+            !(prop.prop.is_portal() || five_star) || self.holds_prop(session, id)
         };
+        let held =
+            |origin: [i32; 2]| self.has_column(session, BlockPos::new(origin[0], 0, origin[1]));
         let props = self.props_by_run().into_iter().filter(shown_to);
-        let active_master_quests: Vec<WorldEvent> = self
-            .runs
-            .runs
-            .values()
-            .filter_map(|run| run.five_star.as_ref())
-            .filter(|fs| fs.phase != crate::skulls::FiveStarPhase::Idle)
-            .filter_map(|fs| {
-                let started = fs.phase_started?;
-                let duration_s = match fs.phase {
-                    crate::skulls::FiveStarPhase::Intermission => {
-                        crate::skulls::FIVE_STAR_INTERMISSION.as_secs_f64()
-                    }
-                    _ => fs.limit().as_secs_f64(),
-                };
-                Some(WorldEvent::MasterQuestChanged {
-                    master: fs.master_id,
-                    bounds: fs.bounds,
-                    center: crate::dungeon_runs::stand(fs.master_spot.0),
-                    quests: fs.round_quests.clone(),
-                    done: fs.done_quests.clone(),
-                    wave: fs.round,
-                    started,
-                    duration_s,
-                    remove: false,
-                })
-            })
-            .collect();
         let mut shown: Vec<Outgoing> = props
             .flat_map(|(id, _)| self.shown_with_quest(id))
-            .chain(active_master_quests)
             .chain(self.ended_quests_shown())
-            .chain(self.kills_in(|origin| {
-                self.has_column(session, BlockPos::new(origin[0], 0, origin[1]))
-            }))
+            .chain(self.kills_in(held))
+            .chain(self.five_stars_listed())
+            .chain(self.five_stars_in(held))
             .map(|event| Outgoing::new(session, event))
             .collect();
         // The entry's map lists the first rings alone; the dungeons found since, and the marks
@@ -5865,9 +5820,15 @@ impl Instance {
             .map(|(id, position)| (ents.brain[id].view.kind.as_str(), *position))
             .collect();
         trace!(session = %session, ?strike, ?at, ?near, "a strike's reach");
-        // And the world's bodies a player's hit takes as a mob (a live plant, crate::live_plants).
+        // And the bodies of the world and of mobs a player's hit takes as a mob (a live plant,
+        // crate::live_plants; a boss's pylon or turret).
+        let players_own = |id: &EntityId| {
+            ents.owner
+                .get(id)
+                .is_none_or(|o| ents.session.contains_key(o))
+        };
         let bodies = (ents.sided.keys())
-            .filter(|id| ents.owner.get(id) == Some(&NO_CASTER) && self.sim.is_body(**id))
+            .filter(|id| !players_own(id) && !ents.dead(**id))
             .filter_map(|&id| Some((id, ents.place.get(&id)?.at)));
         let mobs: Vec<(EntityId, [f32; 3])> = mobs.into_iter().chain(bodies).collect();
         // In a PvP world, the other players in play the attacker sees are targets too: alive,
@@ -6005,6 +5966,7 @@ impl Instance {
     pub(crate) fn tick(&mut self, now: Instant) -> Vec<Outgoing> {
         let began = Instant::now();
         let events = self.tick_at(now);
+        self.collect_damage(now);
         self.ticks = (self.ticks.0 + 1, self.ticks.1 + began.elapsed());
         events
     }
@@ -6124,6 +6086,8 @@ impl Instance {
         let players = self.sim.players.iter();
         let raised = players.filter(|(_, player)| self.sim.in_pinnacle(player.position));
         let raised: BTreeSet<SessionId> = raised.map(|(&session, _)| session).collect();
+        // A match's gate shows the time from which it is open (its host tells it), and stays so.
+        let timed = self.respawn_after.is_some();
         let mut told = Vec::new();
         for (&session, player) in &mut self.sim.players {
             let entity = player.entity;
@@ -6140,7 +6104,7 @@ impl Instance {
                         WorldEvent::RespawnAllowed { entity },
                     ));
                 }
-            } else if !death.held {
+            } else if !death.held && !timed {
                 death.held = true;
                 told.push(Outgoing::new(session, WorldEvent::RespawnHeld { entity }));
             }
@@ -6174,9 +6138,10 @@ impl Instance {
 
     /// The players whose respawn would wait at `now`: those a wave holds, a Pinnacle's, and those
     /// dead less than tuning.yaml's `combat.respawn_delay_ms` (0 as the PC server's, seen), in
-    /// a delve's world at least its gate (`crate::delves::death::gate`).
+    /// a match's world its own wait, in a delve's at least its gate (`crate::delves::death::gate`).
     fn respawn_waits(&self, now: Instant) -> BTreeSet<SessionId> {
         let delay = self.content.data.tuning().combat.respawn_delay;
+        let delay = self.respawn_after.unwrap_or(delay);
         let delay = crate::delves::death::gate(self).map_or(delay, |gate| gate.max(delay));
         let mut waits = self.held_by_waves();
         for (&session, player) in &self.sim.players {
@@ -6378,6 +6343,7 @@ impl Sim {
             return Vec::new();
         }
         events.extend(self.summons_leave(now));
+        events.extend(self.burst_due(now));
         events.extend(self.born_health(now));
         let (players, lured) = self.quarry();
         // Whom each brain that looks for a target at this tick may take, the first valid

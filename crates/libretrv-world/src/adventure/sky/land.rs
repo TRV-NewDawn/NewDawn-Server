@@ -9,7 +9,9 @@ use std::sync::{Arc, Mutex, PoisonError};
 use libretrv_content::kiwi::Cell;
 
 use super::super::ore::{NodeKind, OreGround, OreLayer, OreTable, Place};
-use super::super::{AdventureGround, BiomeGround, fractal, ground_in, layers_around};
+use super::super::{
+    AdventureGround, BiomeGround, fractal, ground_in, layers_around, most_times, rate_of, times,
+};
 use super::{isles_highlands, isles_radiant, isles_undead, slabs};
 use crate::columns::{FNV_START, fnv};
 use crate::worldgen::mix;
@@ -586,9 +588,20 @@ impl OreGround for Land {
         self.recipe.tier
     }
 
-    fn lists(&self, layer: &OreLayer, x: i32, z: i32) -> bool {
-        self.zone_at(x, z)
-            .is_some_and(|zone| (self.ore[zone].iter()).any(|held| std::ptr::eq(*held, layer)))
+    /// Scaled by its file's `ore` row of the column's ground's biome and `layer`, if there is one:
+    /// the Skylands' (data/adventure2/skylands.yaml `ore`).
+    fn rate_at(&self, layer: &OreLayer, kind: &NodeKind, x: i32, z: i32) -> Option<f64> {
+        let zone = self.zone_at(x, z)?;
+        let times = times(&self.ore[zone], layer)?;
+        let own = super::super::ore::GroundOre::of(&self.recipe).zip(self.biome_at(x, z));
+        let scale = (own.and_then(|(own, biome)| own.row(biome, layer))).map_or(1.0, |r| r.scale);
+        Some(rate_of(kind, &self.recipe.zones[zone]) * times * scale)
+    }
+
+    fn most_rate(&self, layer: &OreLayer, kind: &NodeKind) -> f64 {
+        let own = super::super::ore::GroundOre::of(&self.recipe);
+        let most = own.map_or(1.0, super::super::ore::GroundOre::most);
+        kind.most() * most_times(&self.ore, layer) * most
     }
 
     fn layers_near(&self, x: i32, z: i32) -> Vec<&'static OreLayer> {
@@ -604,19 +617,6 @@ impl OreGround for Land {
         }
         let (y, natural) = self.natural_top(x, z)?;
         (natural && !self.plated(x, z)).then_some(y)
-    }
-
-    /// The share of its file's `ore` row of the column's ground's biome and `layer`, 1 without
-    /// one: the Skylands' (data/adventure2/skylands.yaml `ore`).
-    fn rate_scale(&self, layer: &OreLayer, x: i32, z: i32) -> f64 {
-        let own = super::super::ore::GroundOre::of(&self.recipe).zip(self.biome_at(x, z));
-        own.and_then(|(own, biome)| own.row(biome, layer))
-            .map_or(1.0, |row| row.scale)
-    }
-
-    fn most_rate_scale(&self) -> f64 {
-        let own = super::super::ore::GroundOre::of(&self.recipe);
-        own.map_or(1.0, super::super::ore::GroundOre::most)
     }
 
     fn extra_mix(&self, layer: &OreLayer, x: i32, z: i32) -> &[super::super::ore::MixIn] {

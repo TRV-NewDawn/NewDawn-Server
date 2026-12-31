@@ -359,6 +359,22 @@ impl Prefabs {
         .keyed()
     }
 
+    /// Adds `prefab`, in place of one of its path.
+    pub fn add(&mut self, prefab: Prefab) {
+        self.by_path.insert(prefab.path.clone(), Box::new(prefab));
+    }
+
+    /// Returns the ability the turret minion `creature` holds on its target: the first of its first
+    /// sequence, when that is a channel the engine runs whole (a boss's flamethrower turret).
+    #[must_use]
+    pub fn turret_channel(&self, creature: &Prefab) -> Option<&Prefab> {
+        let turret = |brain: &&Behaviour| creature.is_minion() && brain.is("turret");
+        creature.behaviour.as_ref().filter(turret)?;
+        let used = self.get(creature.sequences.first()?.abilities.first()?)?;
+        let channel = used.channel.as_deref()?;
+        channel.runs_whole().then_some(used)
+    }
+
     /// This table with its [`Prefabs::player_keys`] read.
     fn keyed(mut self) -> Self {
         let details = self
@@ -1765,6 +1781,48 @@ impl Prefab {
         self.path.contains(INLINE_MARK)
     }
 
+    /// Makes the prefab `path` of a 0x108 alone: for as long as it is held it applies `effect`, cast
+    /// by its holder, to the hostiles within `shape` every `period` seconds. A boss modification's
+    /// aura, which no file of the install holds.
+    #[must_use]
+    pub fn pulse(path: &str, effect: &str, period: f64, shape: super::MeleeShape) -> Self {
+        let base = EffectBase {
+            world_check: true,
+            duration: f32::MIN,
+            player_factor: 1.0,
+            unique: false,
+            immunity: Vec::new(),
+            clock: EffectClock::World,
+            removable: false,
+            factor: 1.0,
+        };
+        let pulse = Pulse {
+            applies: Applies {
+                effect: prefab_key(effect),
+                by_holder: true,
+                transient: false,
+                removed_at_end: false,
+            },
+            period,
+            shape: Some(shape),
+            bone: String::new(),
+            offset: [0.0; 3],
+            at_holder: false,
+            keeps_holder: false,
+            delay: 0.0,
+        };
+        Self {
+            path: prefab_key(path),
+            components: vec![PULSE_COMPONENT],
+            effect: Some(Effect {
+                component: PULSE_COMPONENT,
+                base,
+                detail: EffectDetail::Pulse(pulse),
+            }),
+            ..Self::default()
+        }
+    }
+
     /// Returns the list of an inline 0x5C. Such an effect is a spawn list without its own timing,
     /// and the list is what actually lands.
     #[must_use]
@@ -1862,6 +1920,19 @@ impl Prefab {
             && self.max_health().is_some_and(|max| max > 0.0)
             && (self.inline_details())
                 .any(|detail| matches!(detail, EffectDetail::Trigger(t) if t.on_death))
+    }
+
+    /// Returns whether a spawn of this prefab is a target a mob puts up: it has health of its own and
+    /// a time to go, but neither a brain, an effect of its own nor anything that fires at its death
+    /// (a boss's pylons and its growing mushrooms).
+    #[must_use]
+    pub fn is_target(&self) -> bool {
+        self.health.is_some()
+            && self.behaviour.is_none()
+            && self.effect.is_none()
+            && self.lifetime.is_some_and(|seconds| seconds > 0.0)
+            && self.max_health().is_some_and(|max| max > 0.0)
+            && !self.is_body()
     }
 
     /// Returns whether a spawn of this prefab is a fuse: a body that also has an inline 0x13C
@@ -2266,6 +2337,7 @@ impl Effect {
                     interval: double(s1, 5).unwrap_or(1.0),
                     modifiers: (s1.get(8).and_then(Value::as_object))
                         .map_or_else(Vec::new, |group| Modifier::read_list(group, 0)),
+                    lifts_most: boolean(s1, 9, false),
                     growth: float(s1, 11).unwrap_or(0.0),
                     pvp_only: boolean(s1, 13, false),
                 }))
@@ -3418,6 +3490,9 @@ pub struct LootSpec {
     /// Field 8: the lowest rarity of its pieces, a `KItemRarity` (5, Relic, on the Shadow Tower
     /// vaults' loot items).
     pub floor: i64,
+    /// Field 13: the factor on the chances of its tags' rolls: 10 on a large chest, 5 on a small one, 1 on most
+    /// mobs, 0.25 on a delve's and 100,000 on a recipe lair's chest. Inferred from the shares seen (December 2026).
+    pub factor: f32,
     /// Field 19: how close a player must be to get the loot, in blocks (45 on most).
     pub reach: f32,
 }
@@ -3427,6 +3502,7 @@ impl LootSpec {
         Self {
             count: float(object, 7).unwrap_or(0.0),
             floor: whole(object, 8).unwrap_or(0),
+            factor: float(object, 13).unwrap_or(1.0),
             reach: float(object, 19).unwrap_or(0.0),
         }
     }
@@ -4088,6 +4164,10 @@ pub struct DamageOverTime {
     /// Field 8's `ModDataGroup` f0: the modifiers it puts on its holder from its start to its end,
     /// on the authority alone (`FUN_14066a110`, `FUN_14066a210`, `FUN_140871d30`).
     pub modifiers: Vec<Modifier>,
+    /// Field 9: a hit of it no one casts takes all it deals, whatever its holder's most a hit (0x02
+    /// f24, [`HitClamp::most`]), which the engine sets to the holder's MaxHealth for the hit
+    /// (`FUN_1406699a0`).
+    pub lifts_most: bool,
     /// Field 11: what each refresh adds to each hit's f12 and f32, a share of their values at its
     /// start (`FUN_140669c90`).
     pub growth: f32,

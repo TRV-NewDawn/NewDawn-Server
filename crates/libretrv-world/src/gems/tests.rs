@@ -207,6 +207,25 @@ fn gem_rolls_weighted_stats() {
     }
 }
 
+/// The plain cosmic gems' own list lacks light.
+#[test]
+fn cosmic_gem_always_has_light() {
+    let def = gem("item/gem/small/opal_t11", 53);
+    let mut record = tier();
+    record.ranges.push(GemStatRange {
+        stat: 39,
+        op: 1,
+        low: 5.0,
+        high: 10.0,
+        step: 1.0,
+    });
+    for seed in 0..100 {
+        let made = make(&def, 53, Some(&record), &GemSpec::default(), seed).unwrap();
+        let light = made.stats.iter().filter(|stat| stat.stat == 39).count();
+        assert_eq!((made.stats.len(), light), (3, 1), "{:?}", made.stats);
+    }
+}
+
 #[test]
 fn gem_checks_admin_values() {
     let def = gem("item/gem/small/blue_t1", 1);

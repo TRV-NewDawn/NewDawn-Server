@@ -104,6 +104,7 @@ mod tests {
             loot: Some(LootSpec {
                 count: 0.0,
                 floor: 0,
+                factor: 1.0,
                 reach: 45.0,
             }),
             stats: Some(vec![0.0, 0.0, 3.0]),

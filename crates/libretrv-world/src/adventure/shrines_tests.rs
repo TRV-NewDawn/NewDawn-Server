@@ -194,6 +194,38 @@ fn uber_12_pads_float() {
     }
 }
 
+/// The gem worlds' start ships float too: their sea runs under them down to its bed, no ground
+/// drawn up to the hull.
+#[test]
+fn gem_world_ships_float() {
+    for (key, word, kind) in [
+        ("drowned", "flood_start", 19),
+        ("igneous", "lava_start", 67),
+    ] {
+        let mut source = MemoryPieces::default();
+        let deck = (-20..=20).flat_map(|x| (-20..=20).map(move |z| voxel([x, 8, z], 3, 0)));
+        let deck = deck.chain([voxel([0, 0, 0], PLUG, 0)]).collect();
+        let deck = pad(word, deck, &[], &mut source);
+        let data = KitData::builtin().spawn_shrines.clone();
+        let name = data.pad_of(word).to_owned();
+        let pads = ShrinePads::new(vec![(name, deck)], Arc::new(source), data);
+        let level = crate::worlds::ZoneLevel::new(12).unwrap();
+        let world = TierWorld::adventure2(crate::worlds::WorldKey::of(key).unwrap(), level, 7);
+        let g = AdventureGround::new(world, template()).unwrap();
+        let g = g.with_shrines(&pads);
+        let sea = g.sea_level();
+        let [x, y, z] = g.shrines()[0].dungeon.origin;
+        assert_eq!((y, g.plateau()), (sea + 1, sea), "{key}");
+        for (x, z) in [(x, z), (x + 9, z - 4), (x - 18, z + 18)] {
+            let bed = (0..sea).rev().find(|&y| g.solid(x, y, z)).unwrap();
+            assert!(bed < sea - 3, "{key} {x} {z}: a bed at {bed}");
+            for y in bed + 1..=sea {
+                assert_eq!(g.cell(x, y, z).kind, kind, "{key} {x} {y} {z}");
+            }
+        }
+    }
+}
+
 /// The mining pits the ground stands.
 fn pits(g: &AdventureGround) -> impl Iterator<Item = &super::Shrine> {
     (g.shrines().iter()).filter(|shrine| shrine.pad.starts_with("tutorial/mining_pit/"))

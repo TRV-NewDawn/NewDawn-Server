@@ -25,8 +25,9 @@ pub struct RewardsData {
     pub codes: CodesRow,
     /// What Paragon levels pay besides their claims.
     pub paragon: ParagonRow,
-    /// What a five-star dungeon's run pays, by the biome it stands in.
-    pub five_star: BTreeMap<Biome, FiveStarRow>,
+    /// What a five-star dungeon's run pays, by its kind (data/five_star.yaml `kinds`) or its land
+    /// ([`RewardsData::five_star`]).
+    pub five_star: BTreeMap<String, FiveStarRow>,
 }
 
 /// The claims a five-star dungeon's run pays its players in one biome (`crate::world::host`'s
@@ -34,12 +35,37 @@ pub struct RewardsData {
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FiveStarRow {
-    /// The claim of each completion.
-    pub cleared: String,
-    /// The claim of each boss wave, by its wave (from 1).
+    /// The lands where a run of any kind pays this row, and not its kind's.
+    #[serde(default)]
+    pub lands: Vec<Biome>,
+    /// The claims of each completion.
+    pub cleared: Vec<ClearedRow>,
+    /// The claim of each boss wave, by its wave (from 1), once a week.
+    #[serde(default)]
     pub boss_waves: BTreeMap<u32, String>,
+    /// From which wave on they pay at higher zone levels alone.
+    #[serde(default)]
+    pub deep: Option<DeepRow>,
     /// Its source.
     pub src: String,
+}
+
+/// A claim of a five-star run's completion.
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ClearedRow {
+    pub claim: String,
+    /// With how many of a game day's completions it comes, the first ones; every one's without it.
+    #[serde(default)]
+    pub a_day: Option<u32>,
+}
+
+/// The boss waves from `wave` on, which pay from zone level `level`.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DeepRow {
+    pub wave: u32,
+    pub level: u8,
 }
 
 /// What Paragon levels pay besides their class's claims (`crate::world::host::paragon`).
@@ -152,14 +178,13 @@ pub struct CodesRow {
 }
 
 impl FiveStarRow {
-    /// The claim a run pays: its completion's without a `wave`, else the claim of the boss wave
-    /// `wave`, `None` for a wave without a boss.
+    /// The claim of the boss wave `wave` at zone level `level`; `None` for a wave without one.
     #[must_use]
-    pub fn claim(&self, wave: Option<u32>) -> Option<&str> {
-        match wave {
-            None => Some(&self.cleared),
-            Some(wave) => self.boss_waves.get(&wave).map(String::as_str),
-        }
+    pub fn claim(&self, wave: u32, level: u8) -> Option<&str> {
+        let pays = |deep: DeepRow| wave < deep.wave || level >= deep.level;
+        let pays = self.deep.is_none_or(pays);
+        let claim = self.boss_waves.get(&wave).filter(|_| pays);
+        claim.map(String::as_str)
     }
 }
 
@@ -169,6 +194,14 @@ impl RewardsData {
         static BUILTIN: LazyLock<RewardsData> =
             LazyLock::new(|| RewardsData::parse(REWARDS_YAML).expect("built-in rewards data"));
         &BUILTIN
+    }
+
+    /// What a five-star run of the kind `kind` in `land` pays, if any claim.
+    #[must_use]
+    pub fn five_star(&self, kind: &str, land: Biome) -> Option<&FiveStarRow> {
+        let mut rows = self.five_star.values();
+        rows.find(|row| row.lands.contains(&land))
+            .or_else(|| self.five_star.get(kind))
     }
 
     /// The rewards of `text`; an unknown role, a negative number, or a group without a cap

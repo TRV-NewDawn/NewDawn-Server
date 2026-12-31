@@ -323,6 +323,7 @@ fn sky_realm_drops_its_loot() {
         loot: Some(LootSpec {
             count: 1.0,
             floor: item_rarity::LEGENDARY,
+            factor: 1.0,
             reach: 45.0,
         }),
         ..Default::default()

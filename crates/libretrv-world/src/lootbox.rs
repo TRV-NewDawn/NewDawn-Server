@@ -103,6 +103,7 @@ pub struct LootboxData {
     /// The amounts of the rows that give none.
     pub amounts: Amounts,
     /// The tables, by the loot tag that names them.
+    #[serde(deserialize_with = "crate::data::unique")]
     pub tables: BTreeMap<String, Table>,
     /// The rule that makes the gem boxes' tables from their tags.
     #[serde(default)]
@@ -174,6 +175,7 @@ pub struct PinataRule {
     /// How many of the other players roll.
     pub others: usize,
     /// Each tag's rolls.
+    #[serde(deserialize_with = "crate::data::unique")]
     pub tags: BTreeMap<String, PinataRolls>,
 }
 
@@ -206,6 +208,11 @@ pub(crate) struct Pinata {
     pub(crate) tag: String,
     pub(crate) hatted: bool,
     pub(crate) reach: Option<f32>,
+    /// The entity that bore it, its throw's.
+    pub(crate) throw: Option<EntityId>,
+    /// Whether that bore others too, as a Compressed item and the Pinata Party Popper do: its thrower then rolls as
+    /// anyone near does (seen: 685 of 685, December 2026).
+    pub(crate) one_of_many: bool,
 }
 
 /// The ring boxes' rings. A box whose use spawns an entity of the tag `ring<Rarity><Stat>`, of a
@@ -915,7 +922,7 @@ impl LootboxBook {
     }
 
     /// What one player of `pinata` rolls with `seed` ([`PinataRule`]): its tag's anyone rows,
-    /// its hatted rows for a hatted one, and its `thrower`'s rows for its thrower.
+    /// its hatted rows for a hatted one, and its `thrower`'s rows for the thrower of one alone.
     pub(crate) fn roll_pinata(
         &self,
         content: &WorldContent,
@@ -926,7 +933,8 @@ impl LootboxBook {
         let Some(rolls) = self.data.pinatas.tags.get(&pinata.tag) else {
             return Drawn::default();
         };
-        let own: &[Row] = if thrower { &rolls.thrower } else { &[] };
+        let own = thrower && !pinata.one_of_many;
+        let own: &[Row] = if own { &rolls.thrower } else { &[] };
         let hatted: &[Row] = if pinata.hatted { &rolls.hatted } else { &[] };
         let lead =
             |rows: &[Row]| (rows.iter().rposition(|row| row.p >= 100.0)).map_or(0, |at| at + 1);
@@ -1252,6 +1260,10 @@ fn made_gem(
     Some(ItemStack::new(def.path.clone(), 1).with_data(made))
 }
 
+/// The class gems the game no longer gives: seen in a list of every item alone, their classes' other
+/// gems in over 200 recordings.
+const RETIRED_GEMS: [&str; 3] = ["dinotamer_tripleshot", "trickster_shield", "trickster_swap"];
+
 /// The gems of `gem`: the install's gems its prefab names ([`GemName`]) of its element, plain or
 /// empowered as it says. Their rarity's tag ([`rarity_tag`] of [`ItemDef::effective_rarity`])
 /// begins with its rarity's word. They are of its tier, a tier `records` holds, so that each can
@@ -1270,6 +1282,7 @@ pub(crate) fn gems<'a>(
             && gem.tier.is_none_or(|wanted| tier == Some(wanted))
             && gem.rarity.as_deref().is_none_or(rarity)
             && (def.gem.as_ref()).is_some_and(|own| own.class == class)
+            && (name.ability.as_deref()).is_none_or(|ability| !RETIRED_GEMS.contains(&ability))
             && made
     };
     let named = items.under("item/gem/").filter(|def| def.gem.is_some());

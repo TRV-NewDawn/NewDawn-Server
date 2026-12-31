@@ -1,7 +1,5 @@
 //! The PvP matches an admin opens (data/minigames.yaml's `pvp:`, "PvP match").
 
-mod flags;
-
 use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError};
 use std::time::{Duration, Instant};
@@ -17,8 +15,10 @@ use libretrv_world::pads::Pads;
 use libretrv_world::{EntityId, ObjectSpec, SessionId, WorldError};
 use tracing::{debug, error, info, warn};
 
+use super::ctf::Flags;
 use super::minigame::centre_top;
-use super::tally::PvpCount;
+use super::powerups::{Held, Powerups};
+use super::tally::{MatchKind, PvpCount};
 use super::{Delivery, GameMap, HostedWorld, WorldHost};
 use crate::protocol;
 use crate::protocol::minigames::{self as wire, Board, GAME_TEAM, LONE_TEAMS, Row, State, Team};
@@ -27,13 +27,36 @@ use crate::world::content::{PvpData, PvpMode};
 /// The label of a match's world, its name's stem.
 const LABEL: &str = "pvp";
 
-/// The scoreboard row's kills, deaths and score.
+/// The scoreboard row's kills, deaths, flags brought home, flags sent home, points, and health taken from
+/// others and lost.
 const KILLS_FIELD: u64 = 4;
 const DEATHS_FIELD: u64 = 5;
+pub(super) const CAPTURES_FIELD: u64 = 6;
+pub(super) const RETURNS_FIELD: u64 = 7;
+const DAMAGE_FIELD: u64 = 32;
+const HURT_FIELD: u64 = 33;
 
 /// The scoreboard row's place at a free-for-all's end, from 1.
 const PLACE_FIELD: u64 = 26;
-const SCORE_FIELD: u64 = 10;
+pub(super) const SCORE_FIELD: u64 = 10;
+
+/// The claim of the match's first kill, which the game's service names in every recorded match (its card shows
+/// it), though the one who made it was not paid it ([`PvpData::placement`]).
+const FIRST_BLOOD: &str = "pvp_firstBlood";
+
+/// The longest move between two looks swept for flags and power-ups.
+const LONGEST_SWEEP: f32 = 8.0;
+
+/// A move of a player's feet, from one place to another.
+pub(super) type Walk = ([f32; 3], [f32; 3]);
+
+/// The lines on a match's tombstones; the install's 2, 3 and 7 are empty.
+const EPITAPHS: [&str; 4] = [
+    "$PVP_EPITAPH_TEXT_1",
+    "$PVP_EPITAPH_TEXT_4",
+    "$PVP_EPITAPH_TEXT_5",
+    "$PVP_EPITAPH_TEXT_6",
+];
 
 /// The match whose lobby the hub's portal leads to.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,9 +72,13 @@ pub(crate) struct MatchSetup {
     pub(crate) mode: String,
     /// The map, an archive file's stem.
     pub(crate) map: String,
-    pub(crate) kills: u32,
+    /// The points that win at once, 0 for none ([`PvpMode::goal`]).
+    pub(crate) goal: u32,
     /// The longest play, in seconds.
     pub(crate) play_s: f64,
+    /// Whether anybody may come, through the hub's portal or the queue. A match between friends pays no claims, and
+    /// nothing at all when one gives it up.
+    pub(crate) public: bool,
 }
 
 /// Why an admin's `pvp.open` was refused.
@@ -119,29 +146,40 @@ impl Beat {
 
 /// A match's player.
 #[derive(Debug, Clone)]
-struct Fighter {
-    entity: u64,
+pub(super) struct Fighter {
+    pub(super) entity: u64,
     account: AccountId,
-    team: i64,
+    pub(super) team: i64,
     kills: u32,
     deaths: u32,
-    /// Its kills; in Capture the Flag the points of its flags.
-    score: i32,
-    captures: u32,
-    /// Where it last was.
-    last: Option<[f32; 3]>,
-    /// Whether it hit another player.
-    fought: bool,
-    /// When it may come back from its death.
-    back: Option<Instant>,
+    /// Its flags brought home and those of its own team it sent home (`super::ctf`).
+    pub(super) captures: u32,
+    pub(super) returns: u32,
+    /// Its points: a kill's and a suicide's in a deathmatch, its flags' in Capture the Flag.
+    pub(super) points: i64,
+    /// The health it took from others and lost to them, and whether the scoreboard is yet to be told.
+    damage: i64,
+    hurt: i64,
+    struck: bool,
+    /// Whether it took a flag up.
+    pub(super) flagged: bool,
+    /// The power-up it holds (`super::powerups`).
+    pub(super) power: Option<Held>,
+    /// Where its feet were at the last look ([`WorldHost::walks`]).
+    pub(super) last: Option<[f32; 3]>,
     /// Its arrival.
     since: Instant,
 }
 
 impl Fighter {
     /// Its scoreboard row's key ([`wire::row_key`]).
-    fn key(&self) -> u64 {
+    pub(super) fn key(&self) -> u64 {
         wire::row_key(self.account.0)
+    }
+
+    /// Whether it did nothing in the match: no health taken from anybody, no flag taken up.
+    fn idle(&self) -> bool {
+        self.damage == 0 && !self.flagged
     }
 }
 
@@ -150,26 +188,26 @@ impl Fighter {
 pub(super) struct Placing {
     pub(super) session: SessionId,
     pub(super) account: AccountId,
-    /// Whether the match was a team match.
-    pub(super) team: bool,
-    /// The match's kind for the player's counters ([`WorldHost::count_pvp`]).
-    pub(super) counted: Option<bool>,
+    pub(super) game: MatchKind,
     /// Whether it won: the winner, or a player of the winning team.
     pub(super) won: bool,
     /// Its place: 0 the winners, 1 a free-for-all's runner-up, 2 every other player.
     pub(super) place: u8,
-    /// Whether it hit another player.
-    pub(super) fought: bool,
     /// Whether it made the match's first kill.
     pub(super) first_blood: bool,
     /// Its seconds in the match's play.
     pub(super) seconds: i64,
+    pub(super) points: i64,
+    /// Whether it did nothing in it ([`Fighter::idle`]).
+    pub(super) idle: bool,
+    /// Whether the match pays claims ([`MatchSetup::public`]).
+    pub(super) claims: bool,
 }
 
 /// One PvP match, its world's.
 #[derive(Debug)]
 pub(super) struct Match {
-    setup: MatchSetup,
+    pub(super) setup: MatchSetup,
     look: PvpMode,
     teams: Vec<Team>,
     /// The free-for-all's spawns, where the lobby takes its players.
@@ -177,13 +215,11 @@ pub(super) struct Match {
     /// Each team's spawns.
     sides: BTreeMap<i64, Vec<[f32; 3]>>,
     barred: u8,
-    /// Capture the Flag's.
-    flags: Option<flags::Flags>,
-    game_service: u64,
-    board: u64,
-    state: State,
+    pub(super) game_service: u64,
+    pub(super) board: u64,
+    pub(super) state: State,
     opened: Instant,
-    /// The lobby's end, set at the first arrival.
+    /// The lobby's end, set once enough players are in.
     starts: Option<Instant>,
     next: Beat,
     /// When the players go home, set at the end.
@@ -193,7 +229,12 @@ pub(super) struct Match {
     /// The seats promised to accounts on their way in, each until its world login is due, with
     /// the account's PvP team mates (`crate::pvp_teams`), which pick its side.
     promised: BTreeMap<AccountId, (Instant, Vec<AccountId>)>,
-    players: BTreeMap<SessionId, Fighter>,
+    pub(super) players: BTreeMap<SessionId, Fighter>,
+    /// The teams' points, a leaver's staying.
+    pub(super) scores: BTreeMap<i64, i64>,
+    /// Capture the Flag's flags.
+    pub(super) flags: Option<Flags>,
+    pub(super) powerups: Powerups,
     arrivals: usize,
     /// When its play began.
     began: Option<Instant>,
@@ -219,7 +260,6 @@ impl Match {
             spawns,
             sides,
             barred: 0,
-            flags: None,
             game_service: 0,
             board: 0,
             state: State::Lobby,
@@ -231,6 +271,9 @@ impl Match {
             next_sync: None,
             promised: BTreeMap::new(),
             players: BTreeMap::new(),
+            scores: BTreeMap::new(),
+            flags: None,
+            powerups: Powerups::default(),
             arrivals: 0,
             began: None,
             first_kill: None,
@@ -238,9 +281,37 @@ impl Match {
         }
     }
 
-    /// Whether it takes another player through the portal: in its lobby with a seat left.
-    fn open(&self) -> bool {
-        self.state == State::Lobby && self.promised.len() + self.players.len() < self.look.capacity
+    /// The seats it has for more players at `now` (seen: a fifth player came 81 s into the play): none once it is
+    /// over or has less than `late_s` of `data` left.
+    fn seats(&self, data: &PvpData, now: Instant) -> usize {
+        let last = Duration::from_secs_f64((self.setup.play_s - data.late_s).max(0.0));
+        let late = (self.began).is_some_and(|began| now.saturating_duration_since(began) >= last);
+        if late || self.state == State::Over {
+            return 0;
+        }
+        let taken = self.promised.len() + self.players.len();
+        self.look.capacity.saturating_sub(taken)
+    }
+
+    /// Whether its lobby is behind it and its end isn't.
+    fn under_way(&self) -> bool {
+        !matches!(self.state, State::Lobby | State::Over)
+    }
+
+    /// Whether two sides at least are in it: two teams, or two players each for itself.
+    fn contested(&self) -> bool {
+        let mut teams = self.players.values().map(|fighter| fighter.team);
+        let first = teams.next();
+        teams.any(|team| Some(team) != first)
+    }
+
+    /// Its kind, for the counters.
+    fn kind(&self) -> MatchKind {
+        match (self.look.teams, self.look.flags) {
+            (_, true) => MatchKind::Flags,
+            (0, _) => MatchKind::Duel,
+            _ => MatchKind::Team,
+        }
     }
 
     /// The team of the next player, whose PvP team mates are `mates`: a mate's team while it has
@@ -273,17 +344,47 @@ impl Match {
         Side { team, spawns }
     }
 
-    /// The score of `team`, its players' together.
-    fn team_score(&self, team: i64) -> i32 {
-        (self.players.values())
-            .filter(|fighter| fighter.team == team)
-            .map(|fighter| fighter.score)
-            .sum()
+    /// `points` more for the player of `session` and its team; what the player or, in a team match, its team
+    /// has now.
+    pub(super) fn score(&mut self, session: SessionId, points: i64) -> i64 {
+        let Some(fighter) = self.players.get_mut(&session) else {
+            return 0;
+        };
+        fighter.points += points;
+        let team = self.scores.entry(fighter.team).or_default();
+        *team += points;
+        if self.look.teams == 0 {
+            fighter.points
+        } else {
+            *team
+        }
     }
 
-    /// Its kind for its players' counters: Capture the Flag has none yet.
-    fn counted(&self) -> Option<bool> {
-        (!self.look.flags).then_some(self.look.teams > 0)
+    /// Whether `points` win the match at once.
+    pub(super) fn won_by(&self, points: i64) -> bool {
+        self.setup.goal > 0 && points >= i64::from(self.setup.goal)
+    }
+
+    /// The points of `team`.
+    pub(super) fn team_points(&self, team: i64) -> i64 {
+        self.scores.get(&team).copied().unwrap_or_default()
+    }
+
+    /// The lobby's clock at `now`: it runs `lobby_s` of `data` from the moment its mode's `min` are in, ends at
+    /// once when it is full or its mode doesn't wait, and stands while too few are in, or one side alone.
+    fn gathers(&mut self, data: &PvpData, now: Instant) {
+        if self.state != State::Lobby {
+            return;
+        }
+        if self.players.len() < self.look.min || !self.contested() {
+            self.starts = None;
+            return;
+        }
+        let wait = Duration::from_secs_f64(data.lobby_s);
+        let starts = *self.starts.get_or_insert(now + wait);
+        if !self.look.waits || self.players.len() >= self.look.capacity {
+            self.starts = Some(now.min(starts));
+        }
     }
 
     /// Where the match is, in words.
@@ -298,21 +399,21 @@ impl Match {
     }
 
     /// Each player's place at the end `now` ([`Placing`]): the winners first; in a
-    /// free-for-all the most kills of the rest second, the earlier player first on a tie.
+    /// free-for-all the most points of the rest second, the earlier player first on a tie.
     fn placings(&self, now: Instant) -> Vec<Placing> {
         let (team, winner) = self.winner();
         let won = |f: &Fighter| winner.map_or(f.team == team, |entity| f.entity == entity);
-        let began = self.began.unwrap_or(now);
         let runner_up = (self.look.teams == 0)
             .then(|| {
                 let rest = self.players.values().filter(|f| !won(f));
                 rest.fold(None::<&Fighter>, |best, f| match best {
-                    Some(best) if best.kills >= f.kills => Some(best),
+                    Some(best) if best.points >= f.points => Some(best),
                     _ => Some(f),
                 })
             })
             .flatten()
             .map(|f| f.entity);
+        let began = self.began.unwrap_or(now);
         let placing = |(&session, f): (&SessionId, &Fighter)| {
             let place = if won(f) {
                 0
@@ -325,36 +426,40 @@ impl Match {
             Placing {
                 session,
                 account: f.account,
-                team: self.look.teams > 0,
-                counted: self.counted(),
+                game: self.kind(),
                 won: won(f),
                 place,
-                fought: f.fought,
                 first_blood: self.first_kill == Some(session),
                 seconds: now.saturating_duration_since(from).as_secs() as i64,
+                points: f.points,
+                idle: f.idle(),
+                claims: self.setup.public,
             }
         };
         self.players.iter().map(placing).collect()
     }
 
-    /// The winning team, and in a free-for-all its one player's entity: the highest
-    /// score, the earlier player or lower team first on a tie.
+    /// The winning team, and in a free-for-all its one player's entity: the most points, the
+    /// earlier player or lower team first on a tie. A side alone, the others gone, has won.
     fn winner(&self) -> (i64, Option<u64>) {
         if self.look.teams == 0 {
             let best = (self.players.values()).fold(None::<&Fighter>, |best, fighter| match best {
-                Some(best) if best.kills >= fighter.kills => Some(best),
+                Some(best) if best.points >= fighter.points => Some(best),
                 _ => Some(fighter),
             });
             return best.map_or((LONE_TEAMS, None), |f| (f.team, Some(f.entity)));
         }
+        if let Some(left) = self.players.values().next().filter(|_| !self.contested()) {
+            return (left.team, None);
+        }
         let team =
             (self.teams.iter())
                 .map(|team| team.id)
-                .fold(None::<(i64, i32)>, |best, team| {
-                    let score = self.team_score(team);
+                .fold(None::<(i64, i64)>, |best, team| {
+                    let points = self.team_points(team);
                     match best {
-                        Some(best) if best.1 >= score => Some(best),
-                        _ => Some((team, score)),
+                        Some(best) if best.1 >= points => Some(best),
+                        _ => Some((team, points)),
                     }
                 });
         (team.map_or(0, |(team, _)| team), None)
@@ -362,21 +467,25 @@ impl Match {
 }
 
 /// The teams of a match of the mode `look`: each player's own in a free-for-all, from
-/// [`LONE_TEAMS`] in `data`'s lone colour, else the mode's from [`GAME_TEAM`] in `data`'s colours.
+/// [`LONE_TEAMS`] in `data`'s lone colour, else the mode's from [`GAME_TEAM`], as `data`'s sides show.
 fn teams_of(look: &PvpMode, data: &PvpData) -> Vec<Team> {
     if look.teams == 0 {
         (0..look.capacity)
             .map(|n| Team {
                 id: LONE_TEAMS + i64::try_from(n).unwrap_or(0),
                 colour: data.lone_colour,
+                name: "".into(),
+                trail: wire::LONE_TRAIL.into(),
             })
             .collect()
     } else {
-        (data.colours.iter().take(look.teams).enumerate())
-            .map(|(id, &colour)| Team {
+        (data.sides.iter().take(look.teams).enumerate())
+            .map(|(id, side)| Team {
                 // The client counts its teams from 11 on (103-475 `0x140852790`).
                 id: GAME_TEAM + i64::try_from(id).unwrap_or(0),
-                colour,
+                colour: side.colour,
+                name: side.name.clone().into(),
+                trail: side.trail.clone().into(),
             })
             .collect()
     }
@@ -450,16 +559,6 @@ impl WorldHost {
             spawns.push(centre_top(&pads, offset));
         }
         let barred = minigame::map_barred_rides(&pads);
-        let ids: Vec<i64> = (teams_of(&look, data).iter().take(look.teams))
-            .map(|team| team.id)
-            .collect();
-        let flags = (look.flags.then(|| flags::Flags::of_map(&pads, &ids))).flatten();
-        if look.flags && flags.is_none() {
-            warn!(
-                map = setup.map,
-                "a map without the stands of Capture the Flag"
-            );
-        }
         if !room.tagged(CLASS_RULE_TAG).is_empty() {
             warn!(
                 map = setup.map,
@@ -474,6 +573,17 @@ impl WorldHost {
                 (team.id, at.clone())
             })
             .collect();
+        let flags = look.flags.then(|| {
+            let cells = |tag: u8| room.tagged(tag);
+            Flags::on(&teams, cells)
+        });
+        if flags.as_ref().is_some_and(|flags| !flags.playable()) {
+            return Err(WorldError::InvalidConfig(format!(
+                "the map {} has no flags to capture",
+                setup.map
+            )));
+        }
+        let powerups = Powerups::on(|tag| room.tagged(tag));
         let pads = pads.arriving_at(spawns[0]);
         let id = self
             .registry
@@ -490,7 +600,12 @@ impl WorldHost {
             data.lobby_s as f32,
             data.exit_s as f32,
         ];
-        let mut services = wire::game_service(game_service, &path, times)
+        let pays = &data.placement;
+        let [win, second, rest] = [&pays.win, &pays.second, &pays.rest].map(|key| &key[..]);
+        let places = [win, second, rest, FIRST_BLOOD];
+        let pays = (places, [&data.daily.complete[..], &data.daily.win[..]]);
+        let pays = setup.public.then_some(pays);
+        let mut services = wire::game_service(game_service, &path, times, pays)
             .and_then(|service| {
                 let board = wire::scoreboard_service(board, &look.scenario, wire::PVP_BOARD)?;
                 Ok(vec![service, board])
@@ -504,16 +619,18 @@ impl WorldHost {
         let entry = GameMap {
             path,
             pvp: Some([look.scenario.clone(), look.name.clone()]),
-            respawn_s: data.respawn_s,
             teams: teams.clone(),
         };
         let made = Match {
             barred,
-            flags,
             game_service,
             board,
+            flags,
+            powerups,
             ..Match::lobby(setup, look, teams, spawns, sides)
         };
+        let respawn = Duration::from_secs_f64(data.respawn_s);
+        self.registry.hold_respawns(id, Some(respawn));
         self.matches.insert(id, made);
         Ok(HostedWorld {
             services,
@@ -522,21 +639,20 @@ impl WorldHost {
         })
     }
 
-    /// A seat in the match of `world` for `account`'s player on its way in through the hub's
-    /// portal, held for `hold`, while its lobby has one; whether it was given.
+    /// A seat in the match of `world` for `account`'s player on its way in, held from `now` for `hold`, while it has
+    /// one ([`Match::seats`]); whether it was given.
     pub(crate) fn pvp_seat(
         &mut self,
         world: WorldId,
         account: AccountId,
         mates: Vec<AccountId>,
-        hold: Duration,
+        (now, hold): (Instant, Duration),
     ) -> bool {
-        let Some(game) = self.matches.get_mut(&world) else {
+        let (Some(data), Some(game)) = (self.pvp_data(), self.matches.get_mut(&world)) else {
             return false;
         };
-        let now = Instant::now();
         (game.promised).retain(|holder, (due, _)| *holder != account && *due > now);
-        let open = game.open();
+        let open = game.seats(&data, now) > 0;
         if open {
             game.promised.insert(account, (now + hold, mates));
         }
@@ -546,8 +662,8 @@ impl WorldHost {
     /// `session`'s player is in a match's world (its client loaded it, or a puppet joined). It
     /// gets its team and row, the PvP stat ranges, the death effects off and the rides the map
     /// bars. It stands at a lobby spawn with the lobby's line. When the match has begun, it
-    /// stands at its side's spawn with its team. The first arrival starts the lobby. A full
-    /// lobby ends now.
+    /// stands at its side's spawn with its team. The lobby's clock starts once its mode's `min` are in
+    /// ([`Match::gathers`]).
     pub(super) fn pvp_joined(&mut self, session: SessionId) {
         let world = self.registry.world_of(session);
         let Some(world) = world.filter(|world| self.matches.contains_key(world)) else {
@@ -573,11 +689,9 @@ impl WorldHost {
         }
         // The players before it, whose rows its scoreboard lacks (its entry held none).
         let others: Vec<Fighter> = game.players.values().cloned().collect();
+        let scores = game.scores.clone();
         let mates = (game.promised.remove(&account)).map_or_else(Vec::new, |(_, mates)| mates);
         let team = game.team_for_next(&mates);
-        let starts = *game
-            .starts
-            .get_or_insert(now + Duration::from_secs_f64(data.lobby_s));
         game.next_waiting
             .get_or_insert(now + Duration::from_secs_f64(data.waiting_every_s));
         let fighter = Fighter {
@@ -586,18 +700,20 @@ impl WorldHost {
             team,
             kills: 0,
             deaths: 0,
-            score: 0,
             captures: 0,
+            returns: 0,
+            points: 0,
+            damage: 0,
+            hurt: 0,
+            struck: false,
+            flagged: false,
+            power: None,
             last: None,
-            fought: false,
-            back: None,
             since: now,
         };
         game.players.insert(session, fighter);
         game.arrivals += 1;
-        if game.state == State::Lobby && game.players.len() >= game.look.capacity {
-            game.starts = Some(now.min(starts));
-        }
+        game.gathers(&data, now);
         let began = !matches!(
             game.state,
             State::Lobby | State::Closed | State::Prepare | State::Ready
@@ -609,12 +725,10 @@ impl WorldHost {
             game.spawns[game.arrivals % game.spawns.len()]
         };
         let (board, barred, state) = (game.board, game.barred, game.state);
-        let flag_scores = game.look.flags;
+        let flags = game.look.flags;
         let short = game.look.capacity.saturating_sub(game.players.len());
-        let starts_clock = clock
-            + game
-                .starts
-                .map_or(0.0, |at| (at - now.min(at)).as_secs_f64());
+        let starts_clock =
+            (game.starts).map(|at| clock + at.saturating_duration_since(now).as_secs_f64());
         let key = wire::row_key(account.0);
         let row = Row::joined(entity, key, &name, clock)
             .with(1, Val::I64(team))
@@ -627,7 +741,7 @@ impl WorldHost {
             Err(error) => error!(%error, "a PvP match's row could not be built"),
         }
         let mut own = vec![
-            wire::show_flag_scores(board, flag_scores),
+            wire::show_flag_scores(board, flags),
             wire::stat_ranges(entity, wire::PVP_RANGES),
             wire::death_ui(entity, began),
             protocol::no_ride_update(entity, barred),
@@ -647,23 +761,27 @@ impl WorldHost {
                 debug!(session = %session, %error, "no side for a late player");
             }
         }
-        own.extend(self.rows_for_newcomer(&others, began, board));
-        if state == State::Playing {
-            own.extend(self.flags_for_newcomer(world));
-        }
+        own.extend(self.rows_for_newcomer(&others, &scores, began, board));
         inbox.bar_rides(barred);
+        own.extend(self.flags_for_newcomer(world));
         self.deliver_frame(session, own, Delivery::Reliable);
         self.registry.set_stat_rescaler(session, wire::PVP_RANGES);
         self.send_burst(session, spawn);
         self.tell_match(world, &all);
+        self.powerups_for_newcomer(world, session);
         debug!(session = %session, world = %world, team, "a player is in a PvP match");
     }
 
-    /// The scoreboard as it stands of the players `others`, for a newcomer's: their rows with
-    /// their kills and deaths and, once the match `began`, their teams with their scores.
-    fn rows_for_newcomer(&self, others: &[Fighter], began: bool, board: u64) -> Option<RawMessage> {
+    /// The scoreboard as it stands of the players `others`, for a newcomer's: their rows and, once the match
+    /// `began`, their teams with their points, `scores`.
+    fn rows_for_newcomer(
+        &self,
+        others: &[Fighter],
+        scores: &BTreeMap<i64, i64>,
+        began: bool,
+        board: u64,
+    ) -> Option<RawMessage> {
         let mut caught_up = Board::default();
-        let mut teams: BTreeMap<i64, i64> = BTreeMap::new();
         for other in others {
             let Some((_, name)) = self.shown_owner(other.account) else {
                 continue;
@@ -672,52 +790,60 @@ impl WorldHost {
                 .with(1, Val::I64(other.team))
                 .with(KILLS_FIELD, Val::Int(other.kills.into()))
                 .with(DEATHS_FIELD, Val::Int(other.deaths.into()))
-                .with(SCORE_FIELD, Val::Int(other.score.into()));
+                .with(CAPTURES_FIELD, Val::Int(other.captures.into()))
+                .with(RETURNS_FIELD, Val::Int(other.returns.into()))
+                .with(DAMAGE_FIELD, Val::Int(other.damage))
+                .with(HURT_FIELD, Val::Int(other.hurt))
+                .with(SCORE_FIELD, Val::Int(other.points));
             caught_up = caught_up.insert(other.key(), row);
-            *teams.entry(other.team).or_default() += i64::from(other.score);
         }
-        if began {
-            for (team, score) in teams {
-                caught_up = caught_up.team(team).team_score(team, score);
-            }
+        let teams: std::collections::BTreeSet<i64> =
+            others.iter().map(|other| other.team).collect();
+        for team in teams.into_iter().filter(|_| began) {
+            let points = scores.get(&team).copied().unwrap_or_default();
+            caught_up = caught_up.team(team).team_score(team, points);
         }
         caught_up.update(board).ok().flatten()
     }
 
-    /// `session`'s player leaves its match: its row stays, out of the game (f3 false), and a
-    /// match left with fewer than `min_players` ends.
+    /// `session`'s player leaves its match: a flag it carried drops, and its row stays, out of the game (f3
+    /// false). A lobby left short waits again. Who leaves a public match under way is kept out of the queue for a
+    /// while.
     pub(super) fn pvp_left(&mut self, session: SessionId) {
         let Some(world) = self.registry.world_of(session) else {
             return;
         };
-        let Some(min_players) = self.pvp_data().map(|data| data.min_players) else {
+        if !self.matches.contains_key(&world) {
+            return;
+        }
+        let Some(data) = self.pvp_data() else {
             return;
         };
-        self.drop_flag(world, session, Instant::now());
+        self.drop_flag(session, Instant::now());
         let Some(game) = self.matches.get_mut(&world) else {
             return;
         };
         let Some(fighter) = game.players.remove(&session) else {
             return;
         };
-        let (board, playing) = (game.board, game.state == State::Playing);
-        let short = game.players.len() < min_players;
+        let (board, early) = (game.board, game.setup.public && game.under_way());
+        game.gathers(&data, Instant::now());
         let _ = self.registry.set_side(session, None);
+        if early {
+            self.bar_from_queue(fighter.account, &data);
+        }
         let row = Row::default().with(3, Val::Bool(false));
         match Board::default().patch(fighter.key(), row).update(board) {
             Ok(Some(update)) => self.tell_match(world, &[update]),
             Ok(None) => {}
             Err(error) => error!(%error, "a PvP match's leaver could not be shown"),
         }
-        if playing && short {
-            info!(world = %world, "a PvP match ends: too few players are left");
-            self.end_match(world, Instant::now());
-        }
     }
 
-    /// The player of `session` died, `killer` dealing the hit. In a match that plays, its death
-    /// and its killer's kill are counted and the scoreboard told. The match ends once the
-    /// killer (each for itself) or its team reaches the kills.
+    /// The player of `session` died, `killer` dealing the hit: it may come back after the match's wait. In a
+    /// match that plays, its flag drops, its death and its killer's kill are counted and the scoreboard told.
+    /// In a deathmatch a kill is a point and a death nobody dealt costs `suicide`; the match ends once the
+    /// player (each for itself) or its team has its goal.
     pub(super) fn pvp_died(&mut self, session: SessionId, killer: EntityId) {
         let Some(world) = self.registry.world_of(session) else {
             return;
@@ -725,77 +851,88 @@ impl WorldHost {
         if !self.matches.contains_key(&world) {
             return;
         }
-        let Some(respawn) = self.pvp_data().map(|data| data.respawn_s) else {
+        let Some(data) = self.pvp_data() else {
             return;
         };
-        let respawn = Duration::from_secs_f64(respawn);
+        let now = Instant::now();
+        let opens = self.clock_at(world, now) + data.respawn_s;
         let hitter = self.registry.hitter_of(world, killer).0;
+        let fell = (self.registry.instance(world))
+            .and_then(|instance| instance.player(session))
+            .is_some_and(|player| player.position.y < 0.0);
+        self.drop_flag(session, now);
         let Some(game) = self.matches.get_mut(&world) else {
             return;
         };
-        if game.state != State::Playing {
-            return;
-        }
-        let counted = game.counted();
         let Some(victim) = game.players.get_mut(&session) else {
             return;
         };
+        let (dead, key) = (victim.entity, victim.key());
+        let gate = protocol::respawn_gate_opens(dead, opens);
+        if game.state != State::Playing {
+            self.deliver_frame(session, vec![gate], Delivery::Reliable);
+            return;
+        }
         victim.deaths += 1;
-        victim.back = Some(Instant::now() + respawn);
-        let (dead, deaths) = (victim.entity, victim.deaths);
-        let mut board = Board::default().patch(
-            victim.key(),
-            Row::default().with(DEATHS_FIELD, Val::Int(deaths.into())),
-        );
+        let deaths = victim.deaths;
+        let mut row = Row::default().with(DEATHS_FIELD, Val::Int(deaths.into()));
+        let kind = game.kind();
+        let mut board = Board::default();
         // A fall's, a mob's or its own hit counts no kill.
-        let scorer =
-            (game.players.iter_mut()).find(|(_, f)| f.entity == hitter && f.entity != dead);
+        let scorer = (game.players.iter_mut())
+            .find(|(_, f)| f.entity == hitter && f.entity != dead)
+            .map(|(&session, scorer)| {
+                scorer.kills += 1;
+                (
+                    session,
+                    scorer.entity,
+                    scorer.key(),
+                    scorer.team,
+                    scorer.kills,
+                )
+            });
         let mut won = false;
-        let mut killer_session = None;
-        if let Some((&scorer_session, scorer)) = scorer {
-            killer_session = Some(scorer_session);
-            game.first_kill.get_or_insert(scorer_session);
-            scorer.kills += 1;
-            scorer.fought = true;
-            let (entity, key, team, kills) =
-                (scorer.entity, scorer.key(), scorer.team, scorer.kills);
+        let line = scorer.map(|(_, entity, ..)| entity);
+        let line = wire::death_message(game.board, dead, line, fell);
+        if let Some((scorer, entity, key, team, kills)) = scorer {
+            game.first_kill.get_or_insert(scorer);
             let mut row = Row::default().with(KILLS_FIELD, Val::Int(kills.into()));
-            if !game.look.flags {
-                scorer.score += 1;
-                let score = scorer.score;
-                row = row.with(SCORE_FIELD, Val::Int(score.into()));
-                let team_score = game.team_score(team);
-                board = board.team_score(team, team_score.into());
-                let reached = if game.look.teams == 0 {
-                    score
-                } else {
-                    team_score
+            if kind != MatchKind::Flags {
+                won = {
+                    let points = game.score(scorer, 1);
+                    game.won_by(points)
                 };
-                won = game.setup.kills > 0 && i64::from(reached) >= i64::from(game.setup.kills);
+                row = row.with(SCORE_FIELD, Val::Int(game.players[&scorer].points));
+                board = board.team_score(team, game.team_points(team));
             }
             board = board.patch(key, row);
             debug!(world = %world, killer = entity, dead, kills, "a PvP kill");
+        } else if kind != MatchKind::Flags && data.suicide != 0 {
+            game.score(session, data.suicide);
+            let own = &game.players[&session];
+            row = row.with(SCORE_FIELD, Val::Int(own.points));
+            board = board.team_score(own.team, game.team_points(own.team));
         }
-        let by = killer_session.map_or(0, |_| hitter);
-        let mut told = vec![wire::death_message(game.board, dead, by)];
-        match board.update(game.board) {
-            Ok(update) => told.extend(update),
+        let mut frame = vec![line];
+        match board.patch(key, row).update(game.board) {
+            Ok(update) => frame.extend(update),
             Err(error) => error!(%error, "a PvP match's kill could not be shown"),
         }
-        self.tell_match(world, &told);
-        self.drop_flag(world, session, Instant::now());
-        self.count_pvp(session, PvpCount::Death, 1, counted);
-        if let Some(killer) = killer_session {
-            self.count_pvp(killer, PvpCount::Kill, 1, counted);
+        self.tell_match(world, &frame);
+        self.deliver_frame(session, vec![gate], Delivery::Reliable);
+        self.count_pvp(session, PvpCount::Death, 1, kind);
+        if let Some((killer, ..)) = scorer {
+            self.count_pvp(killer, PvpCount::Kill, 1, kind);
         }
         if won {
-            info!(world = %world, "a PvP match is won on its kills");
-            self.end_match(world, Instant::now());
+            info!(world = %world, "a PvP match is won on its points");
+            self.end_match(world, now);
         }
     }
 
     /// `session`'s player saw `victim` take `amount` from `attacker`: when that hit was its own on
-    /// another player of its match while it plays, it counts as its PvP damage.
+    /// another player of its match while it plays, it counts as its PvP damage; when it was the
+    /// one hit by another, as what it lost.
     pub(super) fn pvp_hurt(
         &mut self,
         session: SessionId,
@@ -805,35 +942,34 @@ impl WorldHost {
         let Some(world) = self.registry.world_of(session) else {
             return;
         };
+        if !self.matches.contains_key(&world) {
+            return;
+        }
         let hitter = self.registry.hitter_of(world, attacker).0;
         let Some(game) = self.matches.get_mut(&world) else {
             return;
         };
-        let own = game.players.get(&session).map(|f| f.entity);
-        let hurt = (game.players.values()).any(|f| f.entity == victim.0 && Some(f.entity) != own);
-        if game.state == State::Playing && own == Some(hitter) && hurt {
-            if let Some(fighter) = game.players.get_mut(&session) {
-                fighter.fought = true;
-            }
-            let counted = game.counted();
-            let amount = amount.round() as i64;
-            self.count_pvp(session, PvpCount::Damage, amount, counted);
+        let hurt = |id: u64| (game.players.values()).any(|f| f.entity == id);
+        if game.state != State::Playing || hitter == victim.0 || !hurt(victim.0) || !hurt(hitter) {
+            return;
+        }
+        let kind = game.kind();
+        let Some(own) = game.players.get_mut(&session) else {
+            return;
+        };
+        let amount = amount.round() as i64;
+        if own.entity == victim.0 {
+            own.hurt += amount;
+            own.struck = true;
+        } else if own.entity == hitter {
+            own.damage += amount;
+            own.struck = true;
+            self.count_pvp(session, PvpCount::Damage, amount, kind);
         }
     }
 
-    /// Whether `session`'s dead player must still wait in its match at `now`; a little early is on
-    /// time, as its client counts by itself.
-    pub(super) fn pvp_must_wait(&self, session: SessionId, now: Instant) -> bool {
-        let game = (self.registry.world_of(session)).and_then(|world| self.matches.get(&world));
-        let fighter = game
-            .filter(|game| game.state == State::Playing)
-            .and_then(|game| game.players.get(&session));
-        let back = fighter.and_then(|fighter| fighter.back);
-        back.is_some_and(|back| back > now + Duration::from_secs(1))
-    }
-
     /// Queues `frame` for every player of the match of `world`.
-    fn tell_match(&mut self, world: WorldId, frame: &[RawMessage]) {
+    pub(super) fn tell_match(&mut self, world: WorldId, frame: &[RawMessage]) {
         if frame.is_empty() {
             return;
         }
@@ -854,15 +990,18 @@ impl WorldHost {
             .unwrap_or_else(|| self.delve_barred_rides(world))
     }
 
-    /// Whether a match here has started its lobby's clock and has beats left.
+    /// Whether a match here has players or has started its lobby's clock, and has beats left.
     pub(super) fn matches_running(&self) -> bool {
-        (self.matches.values()).any(|game| game.starts.is_some() && game.next != Beat::Done)
+        (self.matches.values()).any(|game| {
+            game.next != Beat::Done && (game.starts.is_some() || !game.players.is_empty())
+        })
     }
 
     /// The hub's portal and each match here, at `now`; the players of a match that
     /// ended paid.
     pub(super) fn follow_matches(&mut self, store: &mut Store, now: Instant) {
         self.follow_pvp_portal(store);
+        self.follow_queue_portal(store);
         let worlds: Vec<WorldId> = self.matches.keys().copied().collect();
         for world in worlds {
             self.follow_match(world, now);
@@ -891,14 +1030,19 @@ impl WorldHost {
             }
             let mut events = self.registry.take_objects(store, hub, is_portal);
             if let Some(portal) = &wanted {
-                let spec = ObjectSpec {
-                    path: portal.clone(),
-                    cell: self.on_ground(hub, data.portal_at),
-                    rotation: 0,
-                    tilt: 0,
-                };
-                events.extend(self.registry.stand_object(store, hub, &spec));
-                info!(world = %hub, portal, "the hub stands a PvP match's portal");
+                let apart = [minigames.data.portal_at];
+                if let Some(cell) = self.portal_cell(hub, data.portal_at, &apart) {
+                    let spec = ObjectSpec {
+                        path: portal.clone(),
+                        cell,
+                        rotation: 0,
+                        tilt: 0,
+                    };
+                    events.extend(self.registry.stand_object(store, hub, &spec));
+                    info!(world = %hub, portal, ?cell, "the hub stands a PvP match's portal");
+                } else {
+                    warn!(world = %hub, portal, "no room in the hub for a PvP match's portal");
+                }
             }
             self.route(events, None);
             self.pvp_portals.insert(hub, wanted.clone());
@@ -924,8 +1068,31 @@ impl WorldHost {
         portal.then_some((open.world, data.mastery))
     }
 
+    /// Where each living player of the match of `world` went since the last look; one who went farther than
+    /// [`LONGEST_SWEEP`] was put there, and touches only what is where it ends.
+    fn walks(&mut self, world: WorldId) -> BTreeMap<SessionId, Walk> {
+        let mut walks = BTreeMap::new();
+        let (Some(game), Some(instance)) =
+            (self.matches.get_mut(&world), self.registry.instance(world))
+        else {
+            return walks;
+        };
+        for (&session, fighter) in &mut game.players {
+            let living = instance.player(session);
+            let living = living.filter(|_| !self.registry.is_dead(session));
+            let Some(at) = living.map(|player| player.position.to_array()) else {
+                fighter.last = None;
+                continue;
+            };
+            let from = fighter.last.replace(at).unwrap_or(at);
+            let far = (0..3).any(|axis| (at[axis] - from[axis]).abs() > LONGEST_SWEEP);
+            walks.insert(session, (if far { at } else { from }, at));
+        }
+        walks
+    }
+
     /// The match of `world` at `now`: the lobby's wait, its line and the timer's sync, then each
-    /// beat due.
+    /// beat due. One under way with one side left ends.
     fn follow_match(&mut self, world: WorldId, now: Instant) {
         let Some(data) = self.pvp_data() else {
             return;
@@ -935,19 +1102,16 @@ impl WorldHost {
         let Some(game) = self.matches.get_mut(&world) else {
             return;
         };
-        let Some(mut starts) = game.starts else {
-            return;
-        };
-        // The lobby waits on for its players.
-        if game.state == State::Lobby && now >= starts && game.players.len() < data.min_players {
-            starts = now + Duration::from_secs_f64(data.waiting_every_s);
-            game.starts = Some(starts);
+        if game.under_way() && !game.contested() {
+            info!(world = %world, "a PvP match ends: one side is left at most");
+            return self.end_match(world, now);
         }
         let mut lines: Vec<(SessionId, RawMessage)> = Vec::new();
         if game.state == State::Lobby && game.next_waiting.is_some_and(|at| at <= now) {
             game.next_waiting = Some(now + Duration::from_secs_f64(data.waiting_every_s));
             let short = game.look.capacity.saturating_sub(game.players.len());
-            let starts_clock = clock + starts.saturating_duration_since(now).as_secs_f64();
+            let starts_clock =
+                (game.starts).map(|at| clock + at.saturating_duration_since(now).as_secs_f64());
             lines.extend(
                 (game.players.iter())
                     .map(|(&s, fighter)| (s, wire::waiting(fighter.entity, short, starts_clock))),
@@ -955,13 +1119,30 @@ impl WorldHost {
         }
         if game.state == State::Playing && game.next_sync.is_some_and(|at| at <= now) {
             game.next_sync = Some(now + sync_every);
+            let mut struck = Board::default();
+            for fighter in game.players.values_mut().filter(|f| f.struck) {
+                fighter.struck = false;
+                let row = Row::default()
+                    .with(DAMAGE_FIELD, Val::Int(fighter.damage))
+                    .with(HURT_FIELD, Val::Int(fighter.hurt));
+                struck = struck.patch(fighter.key(), row);
+            }
             let sync = wire::sync_timer(game.board, clock);
-            lines.extend(game.players.keys().map(|&s| (s, sync.clone())));
+            let told = std::iter::once(sync).chain(struck.update(game.board).ok().flatten());
+            let told: Vec<RawMessage> = told.collect();
+            let players = game.players.keys();
+            lines.extend(players.flat_map(|&s| told.iter().map(move |line| (s, line.clone()))));
         }
+        let starts = game.starts;
         for (session, line) in lines {
             self.deliver_frame(session, vec![line], Delivery::Reliable);
         }
-        self.follow_flags(world, now);
+        let walks = self.walks(world);
+        self.follow_powerups(world, &walks, now);
+        self.follow_flags(world, &walks, now);
+        let Some(starts) = starts else {
+            return;
+        };
         loop {
             let Some(game) = self.matches.get_mut(&world) else {
                 return;
@@ -977,13 +1158,11 @@ impl WorldHost {
             };
             game.next = beat.next(&data);
             self.match_beat(world, beat, &data, now, due);
-            if beat == Beat::Begin {
-                self.follow_flags(world, now);
-            }
         }
     }
 
     /// The beat `beat` of the match of `world`, due at `due`.
+    #[expect(clippy::too_many_lines, reason = "one arm a beat")]
     fn match_beat(
         &mut self,
         world: WorldId,
@@ -1014,7 +1193,6 @@ impl WorldHost {
                     all.push(wire::dying_vfx(f.entity, false));
                     own.push((*session, wire::death_ui(f.entity, false)));
                 }
-                self.close_portal_of(world);
             }
             Beat::Prepare => {
                 game.state = State::Prepare;
@@ -1070,7 +1248,7 @@ impl WorldHost {
                 all.extend(begun.timer(Some(ends)).update(board).ok().flatten());
                 all.push(wire::sync_timer(board, clock));
                 self.registry.hold_pvp(world, true);
-                game.began = Some(now);
+                game.began = Some(due);
                 info!(world = %world, players = fighters.len(), "a PvP match begins");
             }
             Beat::Warn => {
@@ -1097,21 +1275,31 @@ impl WorldHost {
         for (session, spawn) in sent {
             self.send_burst(session, spawn);
         }
+        match beat {
+            // Seen in the frames between the lobby's end and the countdown.
+            Beat::Spawn => {
+                self.show_captures(world);
+                self.raise_powerups(world, now);
+            }
+            Beat::Begin => self.raise_flags(world, now),
+            _ => {}
+        }
     }
 
     /// The end of the match of `world` at `now`: PvP off, [7], the victory, the death effects off
-    /// and the scoreboard's end; the way home `exit_s` later.
-    fn end_match(&mut self, world: WorldId, now: Instant) {
-        let Some(exit_s) = self.pvp_data().map(|data| data.exit_s) else {
+    /// and the scoreboard's end; the way home `exit_s` later. It pays who played `least_s` of it.
+    pub(super) fn end_match(&mut self, world: WorldId, now: Instant) {
+        let Some((exit_s, least_s)) = self.pvp_data().map(|data| (data.exit_s, data.least_s))
+        else {
             return;
         };
         let clock = self.clock_at(world, now);
+        if (self.matches.get(&world)).is_none_or(|game| game.state == State::Over) {
+            return;
+        }
         let Some(game) = self.matches.get_mut(&world) else {
             return;
         };
-        if game.state == State::Over {
-            return;
-        }
         let played = game.state == State::Playing;
         game.state = State::Over;
         game.next = Beat::Home;
@@ -1122,7 +1310,6 @@ impl WorldHost {
             .ok()
             .into_iter()
             .collect();
-        frame.extend(game.flags_down());
         let mut ended = Board::default().timer(None).over(team);
         for fighter in game.players.values() {
             frame.push(match winner {
@@ -1136,14 +1323,15 @@ impl WorldHost {
             // The card marks a free-for-all's reward by the row's place, 1 the winner's
             // (103-475 `0x140762900`).
             let placing = placings.iter().find(|p| p.account == fighter.account);
-            if let Some(placing) = placing.filter(|placing| !placing.team) {
+            if let Some(placing) = placing.filter(|placing| placing.game == MatchKind::Duel) {
                 row = row.with(PLACE_FIELD, Val::Int(i64::from(placing.place) + 1));
             }
             ended = ended.patch(fighter.key(), row);
         }
         // Only a match that played pays (a lobby or countdown left is no match).
-        if played {
-            game.placings = placings;
+        if played && (game.setup.public || game.contested()) {
+            let enough = |placing: &Placing| placing.seconds as f64 >= least_s;
+            game.placings = placings.into_iter().filter(enough).collect();
         }
         match ended.update(game.board) {
             Ok(update) => frame.extend(update),
@@ -1153,6 +1341,14 @@ impl WorldHost {
         self.close_portal_of(world);
         info!(world = %world, team, "a PvP match ends");
         self.tell_match(world, &frame);
+    }
+
+    /// The seats the match of `world` has for players of the public queue at `now` ([`Match::seats`]).
+    pub(crate) fn seats_for_queue(&self, world: WorldId, now: Instant) -> usize {
+        let (Some(game), Some(data)) = (self.matches.get(&world), self.pvp_data()) else {
+            return 0;
+        };
+        game.seats(&data, now)
     }
 
     /// The opened matches' worlds whose lobby has had no player yet and is younger than the
@@ -1172,6 +1368,26 @@ impl WorldHost {
         }
     }
 
+    /// The tombstone `stone` the player `victim`, killed by `killer`, left in `to`'s world: its prefab and its sign. A
+    /// match's names the dead over one of the install's lines, a delve's has its own, any other none.
+    pub(super) fn grave(
+        &self,
+        to: SessionId,
+        (victim, killer): (EntityId, EntityId),
+        stone: u64,
+    ) -> (&'static str, Option<(u64, Vec<u8>)>) {
+        let world = self.registry.world_of(to);
+        let Some(world) = world.filter(|world| self.matches.contains_key(world)) else {
+            let sign = self.delve_epitaph(to, victim, killer);
+            return (protocol::TOMBSTONE_PREFAB, sign);
+        };
+        let line = EPITAPHS[(stone % EPITAPHS.len() as u64) as usize];
+        let name = self.name_of_dead(world, victim);
+        let title = ["$PVP_EPITAPH_TITLE".to_owned(), name.clone()];
+        let sign = super::delves::run::epitaph_sign(title, [line.to_owned(), name]);
+        (protocol::MATCH_TOMBSTONE_PREFAB, sign)
+    }
+
     /// The match of `world`, ended with its world, is gone.
     pub(super) fn forget_match(&mut self, world: WorldId) {
         if self.matches.remove(&world).is_some() {
@@ -1188,6 +1404,7 @@ impl WorldHost {
                 team: fighter.team,
                 kills: fighter.kills,
                 deaths: fighter.deaths,
+                points: fighter.points,
             })
             .collect();
         Some(PvpReport {
@@ -1195,7 +1412,7 @@ impl WorldHost {
             mode: game.setup.mode.clone(),
             map: game.setup.map.clone(),
             phase: game.phase().to_owned(),
-            kills: game.setup.kills,
+            kills: game.setup.goal,
             seconds: game.setup.play_s as u32,
             players,
         })
@@ -1207,7 +1424,7 @@ impl WorldHost {
     }
 
     /// A match of the mode `mode` with room for `capacity` in `world`, its lobby waiting, every
-    /// spawn at `at`: a test's, with no map read.
+    /// spawn at `at` and its flags where `flags` has their tags: a test's, with no map read.
     #[cfg(test)]
     pub(crate) fn open_test_match(
         &mut self,
@@ -1215,6 +1432,7 @@ impl WorldHost {
         mode: &str,
         capacity: usize,
         at: [f32; 3],
+        flags: &dyn Fn(u8) -> Vec<[i32; 3]>,
     ) {
         let Some(data) = self.pvp_data() else {
             return;
@@ -1226,14 +1444,23 @@ impl WorldHost {
         let setup = MatchSetup {
             mode: mode.to_owned(),
             map: data.map.clone(),
-            kills: look.kills,
+            goal: look.goal,
             play_s: data.play_s,
+            public: true,
         };
         let teams = teams_of(&look, &data);
         let sides = (teams.iter().take(look.teams))
             .map(|team| (team.id, vec![at]))
             .collect();
-        let made = Match::lobby(setup, look, teams, vec![at], sides);
+        let powerups = Powerups::on(flags);
+        let flags = look.flags.then(|| Flags::on(&teams, flags));
+        let made = Match {
+            flags,
+            powerups,
+            ..Match::lobby(setup, look, teams, vec![at], sides)
+        };
+        let respawn = Duration::from_secs_f64(data.respawn_s);
+        self.registry.hold_respawns(world, Some(respawn));
         self.matches.insert(world, made);
     }
 
@@ -1241,30 +1468,6 @@ impl WorldHost {
     #[cfg(test)]
     pub(crate) fn end_test_match(&mut self, world: WorldId) {
         self.end_match(world, Instant::now());
-    }
-
-    /// The match of `world` plays now, Capture the Flag with a flag at each of `stands` and a
-    /// place to take flags to at each of `takes`, each a team's.
-    #[cfg(test)]
-    pub(crate) fn play_test_flags(
-        &mut self,
-        world: WorldId,
-        stands: &[(i64, [i32; 3])],
-        takes: &[(i64, [i32; 3])],
-    ) {
-        let Some(game) = self.matches.get_mut(&world) else {
-            return;
-        };
-        game.state = State::Playing;
-        game.flags = Some(flags::Flags::at(stands, takes));
-        self.follow_flags(world, Instant::now());
-    }
-
-    /// The score of `session`'s player in the match of its world.
-    #[cfg(test)]
-    pub(crate) fn pvp_score(&self, session: SessionId) -> Option<i32> {
-        let game = self.matches.get(&self.registry.world_of(session)?)?;
-        game.players.get(&session).map(|fighter| fighter.score)
     }
 
     /// The team of `session`'s player in the match of its world.
@@ -1290,30 +1493,16 @@ mod tests {
         while *beats.last().unwrap() != Beat::Done {
             beats.push(beats.last().unwrap().next(data));
         }
-        let want = [
-            Beat::Close,
-            Beat::Prepare,
-            Beat::Spawn,
-            Beat::Count(9),
-            Beat::Count(8),
-            Beat::Count(7),
-            Beat::Count(6),
-            Beat::Count(5),
-            Beat::Count(4),
-            Beat::Count(3),
-            Beat::Count(2),
-            Beat::Count(1),
-            Beat::Begin,
-            Beat::Warn,
-            Beat::End,
-            Beat::Home,
-            Beat::Done,
-        ];
-        assert_eq!(beats, want);
+        let counted = (1..data.countdown_s).rev().map(Beat::Count);
+        let want = [Beat::Close, Beat::Prepare, Beat::Spawn].into_iter();
+        let last = [Beat::Begin, Beat::Warn, Beat::End, Beat::Home, Beat::Done];
+        assert_eq!(beats, want.chain(counted).chain(last).collect::<Vec<_>>());
         let at = |beat: Beat| beat.after(data, 120.0).unwrap();
-        assert_eq!(at(Beat::Begin) - at(Beat::Count(1)), 1.0);
-        assert_eq!(at(Beat::End) - at(Beat::Begin), 120.0);
-        assert_eq!(at(Beat::End) - at(Beat::Warn), data.warning_s);
+        let apart =
+            |later: Beat, sooner: Beat| ((at(later) - at(sooner)) * 1000.0).round() / 1000.0;
+        assert_eq!(apart(Beat::Begin, Beat::Count(1)), 1.0);
+        assert_eq!(apart(Beat::End, Beat::Begin), 120.0);
+        assert_eq!(apart(Beat::End, Beat::Warn), data.warning_s);
         assert_eq!(Beat::Home.after(data, 120.0), None);
     }
 }

@@ -12,13 +12,14 @@ use libretrv_content::dungeon::{
 };
 use libretrv_content::kiwi::Cell;
 
-use self::stamp::{Held, Stamp, Wrote};
+use self::stamp::{CellColumn, Stamp, Wrote};
 use crate::block_kinds;
 use crate::columns::{
     HARD_PLAZA_KIND, NO_ITEM_CELL_BIT, PROTECTED_CELL_BIT, SOLID_LIGHT, stamp_marks,
 };
 use crate::data::KitData;
 use crate::error::WorldError;
+use crate::five_star::FiveStarData;
 use crate::geom::BlockPos;
 use crate::objects::ObjectSpec;
 use crate::tower::TowerData;
@@ -562,9 +563,10 @@ pub enum KitClass {
     /// A shrine of no known use, never drawn.
     #[serde(rename = "none")]
     Unused,
-    /// A five-star dungeon (the exe's `Dungeon_Master`): a kit holding [`MASTER_QUEST`], never
-    /// drawn ([`OutOfDraw::FiveStar`]). Only its world map record takes this class
-    /// ([`PlacedDungeon::five_star`]); its draw keeps its kind's, so that [`Kits::digest`] holds.
+    /// A five-star dungeon (the exe's `Dungeon_Master`): a kit of data/five_star.yaml that holds
+    /// [`MASTER_QUEST`], drawn for its lands' five-star sites alone ([`crate::five_star`]). Another
+    /// kit with that tag keeps its kind's class and is out of the draw ([`OutOfDraw::FiveStar`]);
+    /// only its world map record takes this one ([`PlacedDungeon::five_star`]).
     #[serde(rename = "five_star")]
     FiveStar,
     /// A trader ship on the sea (the Drowned World's `lair_isletreasure_vendor`): placed by its
@@ -597,7 +599,7 @@ pub enum OutOfDraw {
     /// An archive kit with a piece that did not load: the client refuses such a kit
     /// (`FUN_140529490`, "One or more pieces failed to load").
     PieceMissing,
-    /// A five-star kit, holding [`MASTER_QUEST`]: trvd has no five-star mode.
+    /// A five-star kit, holding [`MASTER_QUEST`], whose run no kind of data/five_star.yaml is.
     FiveStar,
     /// data/kits.yaml leaves it out.
     Owner,
@@ -649,6 +651,13 @@ impl KitDraw {
         let biomes = KitData::builtin().event_biomes(&kit.name, biomes);
         let tags = || kit.pieces.iter().flat_map(|piece| &piece.shape.tags);
         let boss = |tag: &Joint| matches!(Spot::of(tag.number), Some(Spot::Quest | Spot::Boss));
+        let master = tags().any(|tag| tag.number == MASTER_QUEST);
+        let five_star = FiveStarData::builtin().of_kit(&kit.name).filter(|_| master);
+        // A five-star kit's lands are its kind's, whatever its folder.
+        let (biomes, class) = match five_star {
+            Some((_, row)) => (row.shares.keys().copied().collect(), KitClass::FiveStar),
+            None => (biomes, class),
+        };
         let out = if TowerData::builtin().places(&kit.name) {
             Some(OutOfDraw::Tower)
         } else if biomes.is_empty()
@@ -660,10 +669,7 @@ impl KitDraw {
             Some(OutOfDraw::NoBoss)
         } else if archive && !kit.skipped.is_empty() {
             Some(OutOfDraw::PieceMissing)
-        } else if tags().any(|tag| tag.number == MASTER_QUEST)
-            && kit.name != "fivestar_spacecraft"
-            && kit.name != "fivestar_miningdrones/dungeon_miningdrones"
-        {
+        } else if master && class != KitClass::FiveStar {
             Some(OutOfDraw::FiveStar)
         } else if !may_assemble(kit) {
             Some(OutOfDraw::NoLayout)
@@ -798,21 +804,20 @@ impl Kits {
     }
 
     /// `kits`, the dungeon archive's (`libretrv_content::dungeon::load_archive`), whose cells
-    /// `source` gives, each in the biome of its path's land word and of its path's class
-    /// (data/kits.yaml `folders`, `classes`), `live` the events on, with the pieces
+    /// `source` gives, each in the biome its path names (data/kits.yaml `kit_biomes`), else of its
+    /// path's land word, and of its path's class (`folders`, `classes`), `live` the events on, with the pieces
     /// data/kits.yaml's `pieces_added` names for it.
     #[must_use]
     pub fn archive(kits: Vec<Kit>, source: Arc<dyn PieceSource>, live: &[String]) -> Self {
         let data = KitData::builtin();
         let kits = kits.into_iter().map(with_added_pieces).map(|kit| {
             let mut words = kit.name.split('/');
-            let word = match words.next() {
-                Some("geode") => "geode",
-                _ => words.next().unwrap_or_default(),
+            let (first, second) = (words.next(), words.next());
+            let land = (second.into_iter().chain(first)).find_map(|word| data.folders.get(word));
+            let biomes = match data.kit_biomes.get(&kit.name) {
+                Some(&biome) => vec![biome],
+                None => land.map_or_else(Vec::new, |biomes| biomes.0.clone()),
             };
-            let biomes = (data.kit_lands.get(&kit.name))
-                .or_else(|| data.folders.get(word))
-                .map_or_else(Vec::new, |b| b.0.clone());
             let draw = KitDraw::of(&kit, biomes, data.class_of(&kit.name), true, live);
             (Arc::new(kit), draw)
         });
@@ -820,12 +825,17 @@ impl Kits {
     }
 
     /// `kits`, outposts (lone blueprints), each named by its blueprint's path and standing in its
-    /// biome, whose cells `source` gives: placed by name ([`KitClass::Outpost`]), never drawn.
+    /// biome, whose cells `source` gives: placed by name ([`KitClass::Outpost`]), never drawn. One
+    /// data/kits.yaml's `classes` call a large dungeon (the leviathans' arena) is its biome's draw.
     #[must_use]
     pub fn outposts(kits: Vec<(String, Kit, Biome)>, source: Arc<dyn PieceSource>) -> Self {
         let kits = kits.into_iter().map(|(name, mut kit, biome)| {
             kit.name = name;
-            let draw = KitDraw::of(&kit, vec![biome], KitClass::Outpost, false, &[]);
+            let class = match KitData::builtin().class_of(&kit.name) {
+                KitClass::Large => KitClass::Large,
+                _ => KitClass::Outpost,
+            };
+            let draw = KitDraw::of(&kit, vec![biome], class, false, &[]);
             (Arc::new(kit), draw)
         });
         Self::of(kits, source)
@@ -1000,9 +1010,7 @@ impl Kits {
     pub fn digest(&self) -> u64 {
         let mut digest = crate::columns::FNV_START;
         let mut seen = HashSet::new();
-        // The Geode surface's stand in no other world, whose profiles must not follow them.
-        let elsewhere = |kit: &Kit| !kit.name.starts_with("geode/");
-        for (kit, draw) in self.draws().filter(|(kit, _)| elsewhere(kit)) {
+        for (kit, draw) in self.draws() {
             crate::columns::fnv(&mut digest, kit.name.as_bytes());
             crate::columns::fnv(&mut digest, &[kit.kind as u8]);
             for biome in &draw.biomes {
@@ -1348,20 +1356,6 @@ impl PlacedDungeon {
         }
     }
 
-    /// Returns this dungeon floating in the sky with its root plug at `origin_y`, with no terrain
-    /// ramp or ground flattening underneath.
-    #[must_use]
-    pub(crate) fn floating(self, origin_y: i32) -> Self {
-        let [x, _, z] = self.origin;
-        Self {
-            origin: [x, origin_y, z],
-            ramp: 0,
-            afloat: true,
-            in_air: true,
-            ..self
-        }
-    }
-
     /// Whether it is on the sea (`PlacedDungeon::on_sea`): no ground is flattened under it.
     #[must_use]
     pub fn afloat(&self) -> bool {
@@ -1386,18 +1380,11 @@ impl PlacedDungeon {
     }
 
     /// Whether its kit is a five-star dungeon's: a piece holds the master quest's tag
-    /// [`MASTER_QUEST`] (the exe's tag names). The draw never picks one
-    /// ([`OutOfDraw::FiveStar`]); an admin places one by name (`trvctl world dungeon place`).
+    /// [`MASTER_QUEST`] (the exe's tag names).
     #[must_use]
     pub fn five_star(&self) -> bool {
         let mut tags = self.kit.pieces.iter().flat_map(|piece| &piece.shape.tags);
         tags.any(|tag| tag.number == MASTER_QUEST)
-    }
-
-    /// The depths' or the Topside's five-star it is, if one ([`crate::depths_run`]).
-    #[must_use]
-    pub(crate) fn site(&self) -> Option<&'static crate::depths_run::Site> {
-        crate::depths_run::site(&self.kit)
     }
 
     /// Whether its floor lies on its ground's upper level, a slab over the ground's lower one (the
@@ -1508,9 +1495,8 @@ impl PlacedDungeon {
         Some((self.world(placed.at(tag.pos)), yaw))
     }
 
-    /// Its first master quest spot (tag 77, `MASTER_QUEST`) in the world, in placing order, and
-    /// the yaw it faces. On `fivestar_spacecraft`, this sits in the Master Console room (`spine`),
-    /// distinct from the boss room (`Spot::Boss`, tag 4).
+    /// Its first master quest spot ([`MASTER_QUEST`]) in the world, in placing order, and the yaw it
+    /// faces: where a five-star dungeon's console stands ([`crate::five_star`]).
     #[must_use]
     pub fn master_spot(&self) -> Option<([i32; 3], f32)> {
         let tags = self.layout.placed.iter().flat_map(|placed| {
@@ -1702,7 +1688,7 @@ impl PlacedDungeon {
         Ok(DungeonCells {
             traps: Vec::new(),
             columns: (columns.into_iter())
-                .map(|(at, cells)| (at, packed(rising(cells))))
+                .map(|(at, cells)| (at, CellColumn::of(rising(cells))))
                 .collect(),
             records: (records.into_iter())
                 .filter(|(_, column)| !column.is_empty())
@@ -1848,13 +1834,6 @@ impl PlacedDungeon {
     }
 }
 
-/// The rising `cells` as a dungeon keeps them, those past the world's height left out.
-fn packed(cells: Vec<(i32, Option<Cell>)>) -> CellColumn {
-    let mut held = Vec::with_capacity(cells.len());
-    held.extend(cells.into_iter().filter_map(|(y, cell)| Held::of(y, cell)));
-    held
-}
-
 /// `cells` by height, rising.
 fn rising<T>(cells: impl IntoIterator<Item = (i32, T)>) -> Vec<(i32, T)> {
     let mut cells: Vec<(i32, T)> = cells.into_iter().collect();
@@ -1902,9 +1881,6 @@ pub const FAKE_AIR: Cell = Cell {
 /// 103-457, `FUN_1408b5540` with the dungeon builder's flags).
 const STAMP_KEEPS: [u16; 3] = [15, 26, 60];
 
-/// A block column of a dungeon's cells, rising.
-type CellColumn = Vec<Held>;
-
 /// A block column of the block entities a dungeon's cells carry, rising: height and body.
 type RecordColumn = Vec<(i32, Vec<u8>)>;
 
@@ -1930,18 +1906,12 @@ impl DungeonCells {
         x: i32,
         z: i32,
     ) -> impl DoubleEndedIterator<Item = (i32, Option<Cell>)> + Clone + '_ {
-        self.held(x, z).iter().map(|held| held.cell())
-    }
-
-    /// The cells of the block column `(x, z)`, rising.
-    fn held(&self, x: i32, z: i32) -> &[Held] {
-        self.columns.get(&(x, z)).map_or(&[], Vec::as_slice)
+        (self.columns.get(&(x, z)).into_iter()).flat_map(CellColumn::cells)
     }
 
     /// Each block column it holds cells or air in, with the lowest and the highest of them.
     pub fn spans(&self) -> impl Iterator<Item = ((i32, i32), [i32; 2])> + '_ {
-        (self.columns.iter())
-            .filter_map(|(&at, cells)| Some((at, [cells.first()?.y(), cells.last()?.y()])))
+        (self.columns.iter()).filter_map(|(&at, cells)| Some((at, cells.span()?)))
     }
 
     /// Returns the positions of its cells of `kind`.
@@ -1949,7 +1919,7 @@ impl DungeonCells {
     pub fn of_kind(&self, kind: u16) -> Vec<[i32; 3]> {
         let mut found: Vec<[i32; 3]> = (self.columns.iter())
             .flat_map(|(&(x, z), cells)| {
-                (cells.iter().map(|held| held.cell()))
+                (cells.cells())
                     .filter(move |(_, cell)| cell.is_some_and(|cell| cell.kind == kind))
                     .map(move |(y, _)| [x, y, z])
             })
@@ -1967,9 +1937,8 @@ impl DungeonCells {
     /// `cell` standing at `at` with its block entity `record` ([`crate::pads::Pads::with_stations`]).
     pub(crate) fn stand(&mut self, [x, y, z]: [i32; 3], cell: Cell, record: Vec<u8>) {
         let column = self.columns.entry((x, z)).or_default();
-        column.retain(|held| held.y() != y);
-        column.extend(Held::of(y, Some(cell)));
-        column.sort_unstable_by_key(Held::y);
+        let others = column.cells().filter(|(at, _)| *at != y);
+        *column = CellColumn::of(rising(others.chain([(y, Some(cell))])));
         let records = self.records.entry((x, z)).or_default();
         records.retain(|(at, _)| *at != y);
         records.push((y, record));
@@ -1979,9 +1948,7 @@ impl DungeonCells {
     /// The cell at `(x, y, z)`, if the dungeon holds one there.
     #[must_use]
     pub fn at(&self, x: i32, y: i32, z: i32) -> Option<Option<Cell>> {
-        let column = self.held(x, z);
-        let index = column.binary_search_by_key(&y, Held::y).ok()?;
-        Some(column[index].cell().1)
+        self.columns.get(&(x, z))?.at(y)
     }
 
     /// Its cells with each block column, rising, as `change` leaves it.
@@ -1991,8 +1958,7 @@ impl DungeonCells {
         change: impl Fn(Vec<(i32, Option<Cell>)>) -> Vec<(i32, Option<Cell>)>,
     ) -> Self {
         for column in self.columns.values_mut() {
-            let changed = change(column.iter().map(Held::cell).collect());
-            *column = packed(changed);
+            *column = CellColumn::of(change(column.cells().collect()));
         }
         self
     }
@@ -2000,7 +1966,14 @@ impl DungeonCells {
     /// How many cells and carves it holds.
     #[must_use]
     pub fn len(&self) -> usize {
-        self.columns.values().map(Vec::len).sum()
+        self.columns.values().map(|c| c.cells().count()).sum()
+    }
+
+    /// How many rows it keeps them in, 8 bytes each: one for each stretch of alike cells in a block
+    /// column.
+    #[must_use]
+    pub fn kept(&self) -> usize {
+        self.columns.values().map(CellColumn::kept).sum()
     }
 
     /// Whether it holds none.
@@ -2016,13 +1989,12 @@ impl DungeonCells {
         use std::mem::size_of;
         // A map's slot: its key, its vector and a control byte.
         let slot = size_of::<(i32, i32)>() + size_of::<Vec<()>>() + 1;
-        let rows = |column: &CellColumn| column.capacity() * size_of::<Held>();
         let records = |column: &RecordColumn| {
             let bodies: usize = column.iter().map(|(_, body)| body.capacity()).sum();
             column.capacity() * size_of::<(i32, Vec<u8>)>() + bodies
         };
         (self.columns.capacity() + self.records.capacity()) * slot
-            + self.columns.values().map(rows).sum::<usize>()
+            + self.kept() * 8
             + self.records.values().map(records).sum::<usize>()
             + self.traps.capacity() * size_of::<([i32; 3], usize)>()
     }

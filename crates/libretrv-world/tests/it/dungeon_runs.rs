@@ -146,6 +146,7 @@ const LAIR_CHEST: Prop = Prop::Chest(Biome::Sea, KitClass::Lair);
 const LAIR_LOOT: libretrv_content::tables::LootSpec = libretrv_content::tables::LootSpec {
     count: 2.0,
     floor: 0,
+    factor: 5.0,
     reach: 45.0,
 };
 
@@ -238,6 +239,14 @@ fn content_for_shots(size: f32, health: f32) -> Arc<libretrv_world::WorldContent
     let uses = [shooter(SHOOTER, &bullet), shooter(AREA_SHOOTER, &area)];
     let prefabs = Prefabs::from_prefabs([chest, bullet, area]);
     let uses = AbilityUses::from_uses(uses).with_readiness(&prefabs);
+    let content = Arc::unwrap_or_clone(content()).with_prefabs(prefabs);
+    let items = ItemCatalog::from_items(vec![loot_hat()]);
+    Arc::new(content.with_abilities(uses).with_items(items))
+}
+
+/// A hat that every class wears, of the loot pieces.
+fn loot_hat() -> libretrv_content::tables::ItemDef {
+    use libretrv_content::tables::*;
     let rolls = vec![StatRoll {
         stat: 2,
         op: 1,
@@ -245,7 +254,7 @@ fn content_for_shots(size: f32, health: f32) -> Arc<libretrv_world::WorldContent
         value: 0.0,
         top: 0.0,
     }];
-    let hat = ItemDef {
+    ItemDef {
         item_type: item_type::HAT,
         gear: Some(Gear {
             level_requirement: 0,
@@ -263,10 +272,7 @@ fn content_for_shots(size: f32, health: f32) -> Arc<libretrv_world::WorldContent
             class: -1,
         }),
         ..ItemDef::new("equipment/zq_hat")
-    };
-    let content = Arc::unwrap_or_clone(content()).with_prefabs(prefabs);
-    let items = ItemCatalog::from_items(vec![hat]);
-    Arc::new(content.with_abilities(uses).with_items(items))
+    }
 }
 
 /// [`harness`] over `store` with `content`: trvd started anew on the same database.
@@ -290,6 +296,19 @@ fn harness_streamed(
     kits: fn() -> Kits,
     stream: Option<StreamSettings>,
 ) -> Harness {
+    harness_made(store, content, (|world| world, kits), stream)
+}
+
+/// What an adventure world is made anew as, and its dungeons' kits.
+type Made = (fn(TierWorld) -> TierWorld, fn() -> Kits);
+
+/// [`harness_streamed`], each adventure world as `made` has it.
+fn harness_made(
+    store: Store,
+    content: Arc<libretrv_world::WorldContent>,
+    (made, kits): Made,
+    stream: Option<StreamSettings>,
+) -> Harness {
     let flat = flat_worlds(&content.blocks);
     let blocks = content.blocks.clone();
     let factory: Box<dyn WorldFactory> = Box::new(move |spec: &WorldSpec<'_>| {
@@ -297,7 +316,7 @@ fn harness_streamed(
         if spec.kind == WorldKind::Adventure
             && let Some(world) = spec.tier
         {
-            let ground = ground_of(world, kits());
+            let ground = ground_of(made(world), kits()).with_quest_marker(marker());
             let spawn = ground.spawn_column();
             let set =
                 ColumnSet::adventure(ground, [libretrv_world::column_origin(spawn[0], spawn[1])])?;
@@ -491,8 +510,9 @@ mod chests;
 mod colosseum;
 mod drowned_world;
 mod dungeon_traps;
-mod five_star;
+mod five_stars;
 mod kills_and_experience;
 mod rampages;
 mod sky_realm;
+mod topside;
 mod wakes_and_barricades;

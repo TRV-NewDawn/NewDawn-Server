@@ -92,6 +92,8 @@ pub struct KillQuest {
     pub traps: Vec<[i32; 3]>,
     /// Whether it ended.
     pub ended: bool,
+    /// A five-star dungeon's: its run ([`crate::five_star`]).
+    pub five_star: Option<crate::five_star::PartOf>,
 }
 
 /// What a dungeon's quest asks.
@@ -136,18 +138,24 @@ impl KillQuest {
     /// from its id and cell.
     #[must_use]
     pub fn uuid(&self) -> String {
-        let [x, y, z] = self.at.map(|v| u64::from(v.cast_unsigned()));
-        let seed = self.quest.0 ^ x.rotate_left(21) ^ y.rotate_left(42) ^ z;
-        let (high, low) = (crate::worldgen::mix(seed), crate::worldgen::mix(!seed));
-        format!(
-            "{:08x}-{:04x}-4{:03x}-{:04x}-{:012x}",
-            high >> 32,
-            (high >> 16) & 0xffff,
-            high & 0xfff,
-            0x8000 | (low >> 48) & 0x3fff,
-            low & 0xffff_ffff_ffff
-        )
+        quest_uuid(self.quest, self.at)
     }
+}
+
+/// The uuid string ([`KillQuest::uuid`]) of the quest `quest` at the cell `at`.
+#[must_use]
+pub fn quest_uuid(quest: EntityId, at: [i32; 3]) -> String {
+    let [x, y, z] = at.map(|v| u64::from(v.cast_unsigned()));
+    let seed = quest.0 ^ x.rotate_left(21) ^ y.rotate_left(42) ^ z;
+    let (high, low) = (crate::worldgen::mix(seed), crate::worldgen::mix(!seed));
+    format!(
+        "{:08x}-{:04x}-4{:03x}-{:04x}-{:012x}",
+        high >> 32,
+        (high >> 16) & 0xffff,
+        high & 0xfff,
+        0x8000 | (low >> 48) & 0x3fff,
+        low & 0xffff_ffff_ffff
+    )
 }
 
 /// A dungeon boss's quest standing ([`crate::dungeon_runs::Runs::quests`]).
@@ -204,12 +212,22 @@ pub(crate) fn add_seeds(
     level: u8,
     large: bool,
 ) -> Vec<MobSeed> {
+    let adds = adds_of(&content.data.mob(kind).prefab, large);
+    seeds_of(content, &adds, level, large)
+}
+
+/// The seeds of the quest adds `adds`, by their prefabs, as [`add_seeds`] gives a boss's.
+pub(crate) fn seeds_of(
+    content: &crate::WorldContent,
+    adds: &[String],
+    level: u8,
+    large: bool,
+) -> Vec<MobSeed> {
     let (role, tags) = if large {
         (MobRole::BossMinion, &BOSS_MINION_TAGS[..])
     } else {
         (MobRole::Wave, &MINION_TAGS[..])
     };
-    let adds = adds_of(&content.data.mob(kind).prefab, large);
     let kinds = adds.iter().filter_map(|add| content.data.by_prefab(add));
     kinds
         .map(|kind| {
@@ -226,14 +244,19 @@ pub(crate) fn add_seeds(
 
 /// Returns the chest that a boss of `kind` leaves in place of its class's `chest`, in the role
 /// of a large dungeon's boss (`large`) or a small one's. That is its kill row's own (`chest` in
-/// world_quests.yaml) where biomes.yaml lists it ([`Prop::OwnChest`]), otherwise `chest`.
-pub(crate) fn own_chest(data: &crate::data::Data, kind: MobId, large: bool, chest: Prop) -> Prop {
+/// world_quests.yaml, at the world's `level`) where biomes.yaml lists it ([`Prop::OwnChest`]), otherwise `chest`.
+pub(crate) fn own_chest(
+    data: &crate::data::Data,
+    kind: MobId,
+    (large, level): (bool, u8),
+    chest: Prop,
+) -> Prop {
     let Prop::Chest(biome, class) = chest else {
         return chest;
     };
     let quests = crate::world_quests::WorldQuests::builtin();
     let row = quests.kill(large, &data.mob(kind).prefab);
-    let own = row.and_then(|row| data.own_chest(row.chest.as_deref()?, biome, class));
+    let own = row.and_then(|row| data.own_chest(row.chest(level)?, biome, class));
     own.unwrap_or(chest)
 }
 
@@ -250,6 +273,12 @@ pub fn pays(row: Option<&Mob>, tags: &[String]) -> bool {
 }
 
 impl Instance {
+    /// The level of the adventure world it runs, 0 elsewhere.
+    fn zone_level(&self) -> u8 {
+        self.adventure_ground()
+            .map_or(0, |ground| ground.world().tier.get())
+    }
+
     /// The kill-quest adds of the woken dungeon at `origin`'s bosses. A boss that used an
     /// ability has them due [`ADDS_AFTER`] later, and bears them then beside it, within the
     /// world's `max_mobs`. They are activated a moment after, and its quest's 0xC2 s1 holds
@@ -302,6 +331,7 @@ impl Instance {
                     quest.adds.clone_from(&born);
                 }
             }
+            self.five_star_adds(origin, boss, &born);
             debug!(world = %self.id(), ?boss, adds = born.len(), "a boss's quest adds came");
         }
         events
@@ -356,11 +386,12 @@ impl Instance {
         }
         // A lesser boss's chest is a lair's, of the dungeon's biome.
         if let Some(biome) = chest.chest_biome().filter(|_| large) {
+            let level = self.zone_level();
             for quarry in lesser {
                 let ended = self.runs.ended.contains(&quarry.at);
                 let mut chest = Prop::Chest(biome, KitClass::Lair);
                 if let Foe::Boss(kind, _) = quarry.foe {
-                    chest = own_chest(&self.content().data, kind, false, chest);
+                    chest = own_chest(&self.content().data, kind, (false, level), chest);
                 }
                 let kill = self.kill(dungeon, QuestRole::Lesser, quarry, chest, Vec::new(), ended);
                 kills.push(kill);
@@ -405,7 +436,8 @@ impl Instance {
                 let name = self.content().mob_name(kind, large);
                 let row = quests.kill(large, &boss);
                 let quest = row.map(|row| row.quest.clone());
-                chest_prefab = row.and_then(|row| row.chest.clone());
+                let level = self.zone_level();
+                chest_prefab = row.and_then(|row| row.chest(level).map(str::to_owned));
                 let adds = row.map(crate::world_quests::Kill::adds).unwrap_or_default();
                 let kill = Objective::Kill {
                     boss,
@@ -440,6 +472,7 @@ impl Instance {
             portals,
             traps: Vec::new(),
             ended,
+            five_star: None,
         };
         Kill { quest, target }
     }
@@ -612,31 +645,18 @@ impl Instance {
         let alive = mobs.iter().filter(|&&(_, died)| !died).count();
         let due = swarm_due(swarm, mobs.len(), alive);
         let content = std::sync::Arc::clone(self.content());
-        let fs_round =
-            (totem.skulls.five_star == Some(crate::skulls::FiveStarRole::Round)).then(|| {
-                run.and_then(|r| r.five_star.as_ref())
-                    .map_or(1, |fs| fs.round)
-            });
         let kind = content.data.by_prefab(&swarm.prefab());
         let seed = kind.map(|kind| {
-            let role = if fs_round.is_some() && swarm.in_giantlands() {
-                MobRole::Swarmer
-            } else {
-                MobRole::Wave
-            };
-            let mut seed = content.mob_seed(kind, level, role);
-            if let Some(round) = fs_round {
-                if totem.skulls.tags.is_empty() {
-                    seed.tags.push(SWARM_TAG.to_owned());
-                }
-                crate::skulls::five_star_mob(&mut seed, &content.data, level, round);
-            }
+            let mut seed = content.mob_seed(kind, level, MobRole::Swarm);
             for tag in &totem.skulls.tags {
                 if !seed.tags.contains(tag) {
                     seed.tags.push(tag.clone());
                 }
             }
-            seed
+            match totem.skulls.dark {
+                Some(dark) => seed.with_dark(&content.data, dark),
+                None => seed,
+            }
         });
         let room = (content.data.tuning().world.max_mobs).saturating_sub(self.sim.mobs_held(false));
         let mut born = Vec::new();
@@ -695,8 +715,8 @@ mod tests {
     use super::*;
 
     /// Official experience at a slowdown of 1 (Drowned World and Skylands). A kill pays 66 at L6,
-    /// 94 at L8 and 126 at L12. A room quest pays 2,520 and the Shadow Colosseum 11,340 at L12. A
-    /// file's `xp.lair_per_kill` of 34.85 (the Skylands') pays 3,276 at L8 in place of the row. The
+    /// 94 at L8 and 126 at L12. A class that zone 10 caps gets 5,670 for a lair of L12 and 11,340 for
+    /// the Shadow Colosseum. A delve's boss pays 14,688 at L12. A file's `xp.lair_per_kill` of 34.85 (the Skylands') pays 3,276 at L8 in place of the row. The
     /// kill of a quest minion, a boss minion or an `xp: false` row (krampus_angry's) pays nothing.
     #[test]
     fn official_xp_none_for_minions() {
@@ -711,8 +731,9 @@ mod tests {
             [6, 8, 12].map(|level| paid(&xp.kill, level, 1.0)),
             [66, 94, 126]
         );
-        assert_eq!(paid(&xp.lair, 12, xp.room_factor), 2_520);
-        assert_eq!(paid(&xp.lair, 12, xp.colosseum_factor), 11_340);
+        assert_eq!(paid(&xp.lair, 10, 1.0), 5_670);
+        assert_eq!(paid(&xp.lair, 10, xp.colosseum_factor), 11_340);
+        assert_eq!(paid(&xp.lair, 12, xp.dungeon_factor), 14_688);
         // Uber 12: a room 24 kills, a lair 48 and a dungeon's main boss 96.
         let kills = [xp.room_factor, 1.0, xp.dungeon_factor]
             .map(|times| (f64::from(xp.lair[15]) * times / f64::from(xp.kill[15])).round());

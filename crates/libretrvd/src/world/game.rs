@@ -286,6 +286,12 @@ struct Entry {
     asks_name_styles: bool,
     /// And of the names in lists.
     asks_named_styles: bool,
+    /// Its client asked which addresses in chat it may open.
+    asks_chat_links: bool,
+    /// When its damage meter may ask again.
+    damage_due: Option<Instant>,
+    /// When it may ask for a club's whole log again.
+    club_log_due: Option<Instant>,
     /// Whether its client asked for the emotes past the original's.
     asks_custom_emotes: bool,
     /// How the net event being handled was met ([`counted_net_event`]): set by [`note_event`]
@@ -525,6 +531,12 @@ const FRAMES_PER_WRITE: usize = 16;
 /// anything the connection sends of its own ([`send_waiting`]).
 const WRITE_GAP: Duration = Duration::from_millis(10);
 
+/// How often a damage meter is answered.
+const DAMAGE_EVERY: Duration = Duration::from_millis(400);
+
+/// How often a player is given a club's whole log.
+const CLUB_LOG_EVERY: Duration = Duration::from_millis(500);
+
 /// The next frame of the world host's outbox, from `after` on ([`WRITE_GAP`]).
 pub(super) async fn next_frame(
     inbox: &mut host::OutboxReader,
@@ -727,12 +739,42 @@ async fn handle(
             debug!("WORLD_XC_RESPONSE although trvd never challenges; ignored");
         }
         wire::NetKeepalive::TYPE_ID => trace!("keepalive"),
+        protocol::CLUB_LOG_REQUEST => {
+            let now = Instant::now();
+            if let Some(club) = protocol::club_log_request(&message)
+                && entry.joined
+                && entry.club_log_due.is_none_or(|due| now >= due)
+            {
+                entry.club_log_due = Some(now + CLUB_LOG_EVERY);
+                let session = player.session;
+                _ = (player.instance.host)
+                    .post_world(move |_, world| world.tell_club_log(session, club));
+            }
+        }
+        protocol::DAMAGE_REQUEST => {
+            let now = Instant::now();
+            if entry.joined
+                && protocol::damage_request(&message)
+                && entry.damage_due.is_none_or(|due| now >= due)
+            {
+                entry.damage_due = Some(now + DAMAGE_EVERY);
+                let session = player.session;
+                _ = (player.instance.host).post_world(move |_, world| world.damage_report(session));
+            }
+        }
         protocol::NAME_STYLES_REQUEST => {
             let fits = protocol::name_styles_request(&message);
             entry.asks_named_styles |= fits && protocol::asks_named_styles(&message);
             let first = fits && !std::mem::replace(&mut entry.asks_name_styles, true);
             if first && entry.joined {
                 ask_name_styles(player, entry.asks_named_styles);
+            }
+        }
+        protocol::CHAT_LINKS_REQUEST => {
+            let fits = protocol::chat_links_request(&message);
+            let first = fits && !std::mem::replace(&mut entry.asks_chat_links, true);
+            if first && entry.joined {
+                ask_chat_links(player);
             }
         }
         protocol::CUSTOM_EMOTES_REQUEST => {
@@ -793,6 +835,15 @@ fn custom_emote(player: &Player<'_>, name: &str, params: &[net_event::Param]) ->
     let known = (protocol::custom_emotes().iter()).any(|emote| emote.number == number);
     let on = known && (player.shared).feature_on(libretrv_admin::Feature::CustomEmotes);
     on.then_some(number)
+}
+
+fn ask_chat_links(player: &Player<'_>) {
+    player.login.set_shows_toasts();
+    let session = player.session;
+    let shared = Arc::clone(player.shared);
+    _ = (player.instance.host).post_world(move |_, world| {
+        world.chat_links_asked(session, shared.chat_links.told());
+    });
 }
 
 fn ask_name_styles(player: &Player<'_>, named: bool) {
@@ -1002,10 +1053,6 @@ async fn enter(
             .player_loaded_messages(&context),
     )
     .await?;
-    let queued = crate::pvp_queue::entered(shared, player.account, player.entity.0);
-    if let Some(queued) = queued {
-        conn.send(&queued).await?;
-    }
     // A delve's own 0x2F0, the frame after WORLD_LOCAL_PLAYER_LOADED.
     let touch = crate::delves::entry_touch(
         shared,
@@ -1041,6 +1088,9 @@ async fn enter(
     }
     if entry.asks_name_styles {
         ask_name_styles(player, entry.asks_named_styles);
+    }
+    if entry.asks_chat_links {
+        ask_chat_links(player);
     }
     if entry.asks_custom_emotes {
         ask_custom_emotes(player);
@@ -1598,19 +1648,18 @@ async fn net_event(
             _ = host.post_world(move |_, world| world.tether_event(session, &name, &params, at));
             Ok(())
         }
+        net_event::REQUEST_PVP_SESSION
+            if entry.joined && event.event_constant == Some(net_event::PVP_STATE_COMPONENT_ID) =>
+        {
+            let session = player.session;
+            let host = &player.instance.host;
+            _ = host.post_world(move |_, world| world.pvp_queue_asked(session));
+            Ok(())
+        }
         net_event::INVITE_PLAYER | net_event::JOIN_PLAYER
             if entry.joined && event.event_constant == Some(net_event::SOCIAL_COMPONENT_ID) =>
         {
             social_event(player, conn, entry, &event, &name).await
-        }
-        net_event::REQUEST_PVP_SESSION | net_event::REQUEST_BOMBER_ROYALE_SESSION
-            if entry.joined =>
-        {
-            let own = player.entity.0;
-            for message in crate::pvp_queue::asked(player.shared, player.account, own) {
-                conn.send(&message).await?;
-            }
-            Ok(())
         }
         net_event::INVITE_PLAYER_TO_PVP_TEAM
         | net_event::RESPOND_TO_PVP_INVITE

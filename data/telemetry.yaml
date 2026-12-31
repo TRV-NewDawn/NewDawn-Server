@@ -555,6 +555,7 @@ refusals:
   # A chat line repeated or a channel past the most a session keeps (crate::chat_spam).
   chat_spam::SpamRefusal: cooldown
   chat_spam::SpamRefusal::TooManyChannels: admission
+  chat_spam::SpamRefusal::Link: admission
   # A PvP team invite (crate::pvp_teams): the target's state is its admission, the invite's pace.
   pvp_teams::PvpInviteRefusal: admission
   pvp_teams::PvpInviteRefusal::TooSoon: cooldown

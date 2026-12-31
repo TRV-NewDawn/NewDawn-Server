@@ -278,6 +278,38 @@ fn completion_portals_survive_idle_stop() {
     assert_eq!(quest_portals(&mut t, 2, at), before);
 }
 
+/// A lair's end stands the red X over it: centred on its box, its base at the box's top.
+#[test]
+fn cleared_lair_stands_its_marker() {
+    let store = Store::open_in_memory().unwrap();
+    let mut t = harness_with(store, with_red(content_with_chest()));
+    let adept = ZoneLevel::new(1).unwrap();
+    let world = t.registry.fixed_tier_world(&mut t.store, adept).unwrap();
+    let alice = t.account("Alice");
+    t.registry
+        .join(&mut t.store, world, SessionId(1), PlayerSeed::new(alice))
+        .unwrap();
+    let (_, cleared) = lair_cleared(&mut t, &[(1, 1.5, 0.0)], Instant::now());
+    let row = t.store.worlds().get(world).unwrap().unwrap();
+    let ground = ground_of(TierWorld::of_row(&row).unwrap(), kits());
+    let (_, lair) = ground.mapped_dungeons().remove(0);
+    let [x, _, z] = lair.box_centre();
+    let base = [x, lair.union_box().1[1], z];
+    let mut wanted: Vec<[i32; 3]> = (marker().voxels.iter())
+        .map(|voxel| std::array::from_fn(|axis| base[axis] + voxel.pos[axis]))
+        .collect();
+    wanted.sort_unstable();
+    let stands = to(&cleared, 1).into_iter().any(|event| {
+        let WorldEvent::BlocksChanged(changes) = event else {
+            return false;
+        };
+        let mut cells: Vec<[i32; 3]> = changes.iter().map(|c| c.pos.to_array()).collect();
+        cells.sort_unstable();
+        cells == wanted
+    });
+    assert!(stands, "{cleared:#?}");
+}
+
 /// A cleared lair's boss chest that nobody broke outlives the lair's sleep and its world's idle
 /// stop, its hits as they were, and breaks at its last hit.
 #[test]
@@ -537,6 +569,55 @@ fn residents_spawn_once_per_column() {
         woke.iter()
             .all(|view| born.iter().all(|first| first.entity != view.entity))
     );
+}
+
+/// The open ground's mobs take no room from the dungeons: with `max_mobs` of them awake already, a
+/// dungeon still wakes with its boss.
+#[test]
+fn full_open_ground_leaves_a_dungeon_its_boss() {
+    use libretrv_world::data::Data;
+    const MOST: usize = 8;
+    let text = include_str!("../../../../../data/tuning.yaml");
+    let few = text.replace("max_mobs: 768", &format!("max_mobs: {MOST}"));
+    assert_ne!(few, text);
+    let data = Data::parse(
+        include_str!("../../../../../data/mobs.yaml"),
+        include_str!("../../../../../data/biomes.yaml"),
+        &few,
+        include_str!("../../../../../data/traps.yaml"),
+    );
+    let mut content = Arc::unwrap_or_clone(content_with_chest());
+    content.data = Arc::new(data.unwrap());
+    let mut t = harness_with(Store::open_in_memory().unwrap(), Arc::new(content));
+    let uber = ZoneLevel::new(4).unwrap();
+    let world = t.registry.fixed_tier_world(&mut t.store, uber).unwrap();
+    let alice = t.account("Alice");
+    t.registry
+        .join(&mut t.store, world, SessionId(1), PlayerSeed::new(alice))
+        .unwrap();
+    let start = Instant::now();
+    let check = tuning().spawner.check;
+    let instance = t.registry.instance(world).unwrap();
+    let spawn = instance.player(SessionId(1)).unwrap().position;
+    // A walk through the land, its mobs awake behind the player.
+    for part in 0..5 {
+        step(&mut t, [spawn.x + 60.0 * part as f32, spawn.y, spawn.z]);
+        t.registry.tick(start + check * part);
+    }
+    let awake = t.registry.instance(world).unwrap().awake_count();
+    assert!(awake >= MOST, "{awake}");
+    let row = t.store.worlds().get(world).unwrap().unwrap();
+    let ground = ground_of(TierWorld::of_row(&row).unwrap(), kits());
+    let (_, dungeon) = ground.mapped_dungeons().remove(0);
+    let spots = dungeon.spots();
+    let (_, boss) = spots.iter().find(|(spot, _)| *spot == Spot::Boss).unwrap();
+    step(&mut t, stand(*boss));
+    let told = to(&t.registry.tick(start + check * 5), 1);
+    let homes = told.iter().filter_map(|event| match event {
+        WorldEvent::MobSpawned(view) => Some(view.home),
+        _ => None,
+    });
+    assert!(homes.into_iter().any(|home| home == *boss));
 }
 
 /// The first of `born` with no other within a strike's reach, which a kill takes alone.

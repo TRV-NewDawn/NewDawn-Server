@@ -1,6 +1,6 @@
 # The delve ground's geometry: the walk of a tier region, the room openings, the cells the templates and the filler
 # write, the chunk word and the block tier, the exit markers and the god strike.
-src: the delve capture (10 chains of 14 blocks)
+src: the delve capture (10 chains of 14 blocks); the walk from 262 whole depths of other recordings
 
 # The entry's map manifest: these 64 column origins in this order (the same in all 4 runs).
 entry_columns: [
@@ -15,12 +15,13 @@ entry_columns: [
 walk:
   start: [0, 3, 0]         # Seen the start cell of every tier, exit E; block 1 is always (1, 3, 0)
   moves: 12                # Seen 12 moves after block 1: 12 path blocks and the lair (14 cells)
-  straight: 0.45           # chosen here (a move repeats the last one 44 % of the time)
-  turn: 0.35               # split evenly between the two sides
-  down: 0.20               # only above gy 0 (D 24 of 120 moves)
+  straight: 0.25           # each open way as likely as the others: 262 depths take 33 % straight,
+  turn: 0.50               # 46 % turns (split evenly between the two sides) and 21 % down, this walk
+  down: 0.25               # 31, 46 and 23 %; only above gy 0
+  flat: 0.12               # 13 % of the depths of every biome never go down, 2 % by chance alone
   gy: [0, 3]
-  gx: [1, 12]              # only the start uses gx 0; gx 12 is the region's last cell
-  gz: [-12, 12]            # the world's z bounds (world.yaml bounds_z)..+6
+  gx: [1, 7]               # only the start uses gx 0; no room of 262 depths past gx 7
+  gz: [-7, 8]              # nor past these
   tries: 64                # a walk that traps itself is walked again
 
 contract:

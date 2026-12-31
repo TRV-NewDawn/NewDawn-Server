@@ -46,6 +46,7 @@ mod stats;
 mod streaming;
 mod switches;
 mod tower;
+mod saves;
 mod trading;
 mod transfer;
 mod traps;

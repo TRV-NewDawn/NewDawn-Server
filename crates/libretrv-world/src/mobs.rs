@@ -541,6 +541,10 @@ pub struct MobSeed {
     /// A delve birth's own data ([`crate::delves::births`]): its form, Dark and spawn effects; its
     /// `told` holds the stats sent on top of its prefab's own.
     pub delve: Option<Box<crate::delves::births::DelveBirth>>,
+    /// The factor its role puts on its level's Dark, where its strength is its zone level's row's
+    /// ([`MobSeed::of_tier`]): what [`MobSeed::on_row`] may move to another; `None` for one of
+    /// its own numbers.
+    pub tiered: Option<f32>,
 }
 
 /// Returns a seed's stats without a tier, as [`MobSeed::new`] uses them (a player's walker's brain,
@@ -1306,6 +1310,11 @@ pub enum MobRole {
     /// A lair's or assault's wave mob (tags `assaultquest quest`, or `quest minion`), a Shadow
     /// Tower room's wave.
     Wave,
+    /// A swarm's mob (tags `quest swarmer`; [`crate::world_quests::Swarm`]).
+    Swarm,
+    /// An assault's boss, which takes no modifications (tags `assaultquest quest boss`: Geode
+    /// Topside's leviathans).
+    WaveBoss,
     /// A lair's mini boss (`affixes killquest quest`), a dungeon's elite, a Shadow Tower room's
     /// mini boss and its Dream Monster.
     MiniBoss,
@@ -1325,16 +1334,6 @@ pub enum MobRole {
     Elite,
     /// A large dungeon boss's kill-quest add (`quest boss minion`; [`crate::kill_quests`]).
     BossMinion,
-    /// A five-star dungeon's boss.
-    FiveStarBoss,
-    /// A five-star side room's swarm mob.
-    Swarmer,
-    /// A depths five-star room's boss ([`crate::depths_run`]).
-    DepthsBoss,
-    /// Its lesser boss.
-    DepthsMini,
-    /// Its assault's mob.
-    DepthsWave,
 }
 
 impl MobRole {
@@ -1355,6 +1354,8 @@ impl MobRole {
         match self {
             Self::Normal => &roles.normal,
             Self::Wave => &roles.wave,
+            Self::Swarm => &roles.swarm,
+            Self::WaveBoss => &roles.wave_boss,
             Self::MiniBoss => &roles.mini_boss,
             Self::Boss => &roles.boss,
             Self::DungeonBoss => &roles.dungeon_boss,
@@ -1362,27 +1363,29 @@ impl MobRole {
             Self::Clone => &roles.clone,
             Self::Elite => &roles.elite,
             Self::BossMinion => &roles.boss_minion,
-            Self::FiveStarBoss => &roles.five_star_boss,
-            Self::Swarmer => &roles.swarmer,
-            Self::DepthsBoss => &roles.depths_boss,
-            Self::DepthsMini => &roles.depths_mini,
-            Self::DepthsWave => &roles.depths_wave,
         }
+    }
+
+    /// Whether a prefab tagged `elite` is stronger in it (mob_tiers.yaml's `elite_prefab`). A world
+    /// boss's, a clone's and an invasion's elite's factors hold the tag already, and no minion of
+    /// such a prefab was seen.
+    #[must_use]
+    pub fn adds_elite(self) -> bool {
+        matches!(
+            self,
+            Self::Normal | Self::MiniBoss | Self::Boss | Self::DungeonBoss
+        )
     }
 
     /// Whether it is a boss whose brain neither wanders nor walks home ([`MobSeed::boss`]).
     #[must_use]
     pub fn is_boss(self) -> bool {
-        matches!(
-            self,
-            Self::Boss
-                | Self::DungeonBoss
-                | Self::WorldBoss
-                | Self::FiveStarBoss
-                | Self::DepthsBoss
-        )
+        matches!(self, Self::Boss | Self::DungeonBoss | Self::WorldBoss)
     }
 }
+
+/// The tag of a prefab that is stronger than its role ([`MobRole::adds_elite`]).
+const ELITE_TAG: &str = "elite";
 
 /// The stats a tiered mob's birth sends on top of `birth_stats` in mobs.yaml ([`TierStats::told`]):
 /// PhysicalDamage, SpellDamage, Stability and stat 12 (every official birth sent its tier's).
@@ -1424,11 +1427,23 @@ impl TierStats {
         let row = tiers.level(level);
         let level = level.get();
         let (health, damage) = own.map_or((1.0, 1.0), |own| (own.health, own.damage));
+        let elite = prefab.is_some_and(|prefab| {
+            let mut tags = prefab.tags.iter();
+            role.adds_elite() && tags.any(|tag| tag.eq_ignore_ascii_case(ELITE_TAG))
+        });
         let role = role.factors(&tiers.roles);
         let (health_add, by_role) = match own {
             Some(own) if own.alone => (0.0, 1.0),
+            _ if elite => {
+                let more = &tiers.elite_prefab;
+                (
+                    role.health_add + more.health_add,
+                    role.damage + more.damage_add,
+                )
+            }
             _ => (role.health_add, role.damage),
         };
+        let whole = own.map_or(role.health, |own| if own.alone { 1.0 } else { role.health });
         let mut values = [0.0; crate::stats::STAT_COUNT];
         values[crate::combat::INCOMING_DAMAGE] = 1.0;
         values[crate::combat::OUTGOING_DAMAGE] = row.outgoing * damage * by_role;
@@ -1438,7 +1453,7 @@ impl TierStats {
         values[crate::combat::DARK] = row.dark * role.dark;
         Self {
             level,
-            max_health: row.health * (health + health_add),
+            max_health: row.health * (health + health_add) * whole,
             stats: CombatStats::from_values(values),
         }
     }
@@ -1491,6 +1506,7 @@ impl MobSeed {
             scale: 1.0,
             affix: None,
             delve: None,
+            tiered: None,
         }
     }
 
@@ -1633,36 +1649,9 @@ impl MobSeed {
             stats: tier.stats,
             told: tier.told().collect(),
             boss: role.is_boss(),
+            tiered: Some(role.factors(&data.mob_tiers().roles).dark),
             ..Self::new(kind, data, tier.max_health)
         }
-    }
-
-    /// This seed, of the strength mob_tiers.yaml's row `from` gives, at the strength of `to`, its
-    /// world's own row of the same level ([`crate::worlds::adventure2::Adventure2::mob_tier`]).
-    #[must_use]
-    pub(crate) fn on_ground_of(
-        mut self,
-        from: &crate::data::MobTier,
-        to: &crate::data::MobTier,
-    ) -> Self {
-        use crate::combat::{DARK, OUTGOING_DAMAGE, STABILITY};
-        self.max_health *= to.health / from.health;
-        self.health = (self.health).map(|health| health * to.health / from.health);
-        let dark = if from.dark > 0.0 {
-            self.stats.stat(DARK) * to.dark / from.dark
-        } else {
-            to.dark
-        };
-        let outgoing = self.stats.stat(OUTGOING_DAMAGE) * to.outgoing / from.outgoing;
-        self.stats = (self.stats)
-            .with_stat(crate::stats::MAX_HEALTH, self.max_health as f32)
-            .with_stat(OUTGOING_DAMAGE, outgoing)
-            .with_stat(STABILITY, to.stability)
-            .with_stat(DARK, dark);
-        if dark > 0.0 {
-            self.told.insert(DARK);
-        }
-        self
     }
 
     /// This seed born at `health`, its most, on its sheet too (an admin's spawn outside a tiered
@@ -1671,10 +1660,21 @@ impl MobSeed {
     pub fn with_health(mut self, health: f64) -> Self {
         let mut values: [f32; crate::stats::STAT_COUNT] =
             std::array::from_fn(|stat| self.stats.stat(stat));
+        self.tiered = None;
         self.max_health = health;
         let most = health as f32;
         values[crate::stats::MAX_HEALTH] = most;
         self.stats = CombatStats::from_values(values);
+        self
+    }
+
+    /// This seed with a Dark of `factor` times its level's in place of its role's (a five-star wave's,
+    /// [`crate::five_star`]); as it is at a level without any.
+    #[must_use]
+    pub(crate) fn with_dark(mut self, data: &Data, factor: f64) -> Self {
+        let level = crate::worlds::ZoneLevel::clamped(self.level.unwrap_or(0).into());
+        let dark = f64::from(data.mob_tiers().level(level).dark) * factor;
+        self.stats = self.stats.with_stat(crate::combat::DARK, dark as f32);
         self
     }
 
@@ -1685,6 +1685,7 @@ impl MobSeed {
     pub fn with_numbers(mut self, numbers: &crate::tower::MobNumbers) -> Self {
         let mut values: [f32; crate::stats::STAT_COUNT] =
             std::array::from_fn(|stat| self.stats.stat(stat));
+        self.tiered = None;
         self.max_health = numbers.health;
         let most = numbers.health as f32;
         values[crate::stats::MAX_HEALTH] = most;
@@ -1744,6 +1745,39 @@ impl MobSeed {
             let dealt = self.stats.stat(outgoing) + tier.outgoing * row.damage_add;
             self.stats = self.stats.with_stat(outgoing, dealt);
             self.told.insert(outgoing);
+        }
+        self
+    }
+
+    /// This seed, whose strength is the zone level's row `was`, at the same factors of the row
+    /// `row`, a world's own (Geode Topside's, [`crate::worlds::Adventure2::tiers`]). One of its
+    /// own numbers or of another level stays as it is.
+    #[must_use]
+    pub fn on_row(mut self, was: &crate::data::MobTier, row: &crate::data::MobTier) -> Self {
+        let Some(dark) = self
+            .tiered
+            .filter(|_| self.level == Some(i32::from(row.level)))
+        else {
+            return self;
+        };
+        use crate::combat::{DARK, OUTGOING_DAMAGE, PHYSICAL_DAMAGE, SPELL_DAMAGE, STABILITY};
+        self.max_health *= row.health / was.health;
+        self.health = (self.health).map(|health| health * row.health / was.health);
+        let dealt = self.stats.stat(OUTGOING_DAMAGE) * row.outgoing / was.outgoing;
+        let dark = self.stats.stat(DARK) + (row.dark - was.dark) * dark;
+        let stats = [
+            (crate::stats::MAX_HEALTH, self.max_health as f32),
+            (OUTGOING_DAMAGE, dealt),
+            (STABILITY, row.stability),
+            (PHYSICAL_DAMAGE, row.physical),
+            (SPELL_DAMAGE, row.physical),
+            (DARK, dark),
+        ];
+        for (stat, value) in stats {
+            self.stats = self.stats.with_stat(stat, value);
+        }
+        if dark > 0.0 {
+            self.told.insert(DARK);
         }
         self
     }
@@ -1870,9 +1904,6 @@ pub struct MobView {
     pub team: i64,
     /// [`MobSeed::stance`]: a mob that stands still is sent its brain's states and no walking slow.
     pub stance: Stance,
-    /// Whether the client should treat this mob as `KHealthBarBehavior::WorldHealth` (0x00 s1 f1 = 4)
-    /// so `worldhealthservice` both shows and clears its boss bar (103-481 `0x1407afaf8`).
-    pub world_health: bool,
 }
 
 /// Returns where a mob placed `offset` from a player at `at` goes. It goes on the centre of its
@@ -4741,6 +4772,8 @@ pub(crate) struct Mind {
     /// When it goes away: dead, tuning.yaml's `combat.remove_after_death_ms` after its killing
     /// blow; alive, a zone spawn's mob at its spawner's f8 or its 0x142, the sooner.
     pub(crate) remove_at: Option<Instant>,
+    /// From when on it bursts by itself, once it is after somebody ([`crate::data::Brood`]).
+    pub(crate) bursts_at: Option<Instant>,
     /// Until when a zone spawn's mob takes no hit (its spawner's f11).
     pub(crate) unhurt_until: Option<Instant>,
     /// What a hit takes of it ([`MobSeed::clamp`]).
@@ -4751,6 +4784,9 @@ pub(crate) struct Mind {
     /// Whether a Titan's zone spawn bore it: it counts against tuning.yaml's
     /// `world.titan_summons`, not its `max_mobs`.
     pub(crate) summoned: bool,
+    /// Whether it lives on the open ground ([`crate::spawner`]): it counts against tuning.yaml's
+    /// `spawner.awake_cap`, not `world.max_mobs`.
+    pub(crate) resident: bool,
     /// Whether a ranked impact in a mob's chain bore it: its 0x140's
     /// [`libretrv_content::tables::RANKED_INLINE_CLASS`] runs at its birth.
     pub(crate) ranked: bool,
@@ -4803,6 +4839,7 @@ impl Mind {
                 sheet::MobSheet::standing(&seed.ai)
             },
             remove_at: None,
+            bursts_at: None,
             unhurt_until: None,
             clamp: seed.clamp,
             cooling: BTreeMap::new(),
@@ -4810,6 +4847,7 @@ impl Mind {
             boss_of: None,
             healed_at: None,
             summoned: false,
+            resident: false,
             ranked: seed.ranked,
             world_health: seed
                 .prefab

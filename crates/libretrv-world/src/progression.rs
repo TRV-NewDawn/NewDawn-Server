@@ -12,6 +12,14 @@ use serde::{Deserialize, Serialize};
 
 use crate::{Registry, SessionId};
 
+/// The Star Chart's system, the one whose held upgrades each class has of its own
+/// ([`Status::change_class`]).
+pub const STAR_CHART: &str = "standard";
+
+/// The most stars a class may light on the [`STAR_CHART`] beside its roots: as many as an account
+/// can buy spheres (`data/merchants.yaml`).
+pub const STAR_LIMIT: usize = 40;
+
 /// The path a held upgrade `node` of `system` is worn under.
 #[must_use]
 pub fn worn_path(system: &str, node: &str) -> String {
@@ -172,6 +180,14 @@ pub struct Status {
     pub upgrade_claims: Vec<(String, String)>,
     /// The (node, claim) pairs paid.
     pub unlock_claims: Vec<(String, String)>,
+    /// The key of the class whose upgrades `upgrades` is. It's empty in a system whose upgrades
+    /// all classes share, and in a chart stored before each class had its own.
+    #[serde(skip_serializing_if = "String::is_empty")]
+    pub class: String,
+    /// The other classes' upgrades by class key. They are not held, so nothing is paid for them
+    /// until their class is played ([`Status::change_class`]).
+    #[serde(skip_serializing_if = "BTreeMap::is_empty")]
+    pub others: BTreeMap<String, Vec<String>>,
 }
 
 /// Why a request changes nothing.
@@ -342,6 +358,10 @@ impl Status {
         if at_cap(system.upgrade_cap, self.upgrades.len()) {
             return Err(Refusal::UpgradeCap);
         }
+        let most = STAR_LIMIT + system.creation_roots().count();
+        if system.name == STAR_CHART && self.upgrades.len() >= most {
+            return Err(Refusal::UpgradeCap);
+        }
         let open = self.open(system, holder);
         let node = system.nodes.get(id).filter(|_| open.contains(id));
         let node = node.ok_or(Refusal::Closed)?;
@@ -455,6 +475,58 @@ impl Status {
         Ok(change)
     }
 
+    /// The upgrades of `class` held instead of those of the class played before, which `others`
+    /// keeps. The costs of the old ones are given back and those of the new ones taken; what the
+    /// player cannot pay with `count` of an item is dropped, the last taken first. A class without
+    /// upgrades yet starts with the creation roots. The unlocked nodes and the paid claims are
+    /// every class's.
+    #[must_use]
+    pub fn change_class(
+        &self,
+        system: &ProgressionSystem,
+        class: &str,
+        count: impl Fn(&str) -> i64,
+    ) -> Change {
+        let mut status = self.clone();
+        status.class = class.to_owned();
+        let mut net: BTreeMap<&str, i64> = BTreeMap::new();
+        if !self.class.is_empty() && self.class != class {
+            let own = status.others.remove(class);
+            status.upgrades = own.unwrap_or_else(|| Self::new(system).upgrades);
+            let old = self.upgrades.clone();
+            status.others.insert(self.class.clone(), old);
+            let costs = |id: &String| system.upgrades.get(id).into_iter().flat_map(|u| &u.cost);
+            for cost in self.upgrades.iter().flat_map(costs) {
+                *net.entry(&cost.prefab).or_default() += cost.count;
+            }
+            for cost in status.upgrades.iter().flat_map(costs) {
+                *net.entry(&cost.prefab).or_default() -= cost.count;
+            }
+            while net.iter().any(|(prefab, net)| count(prefab) + net < 0) {
+                let Some(last) = status.upgrades.pop() else {
+                    break;
+                };
+                for cost in costs(&last) {
+                    *net.entry(&cost.prefab).or_default() += cost.count;
+                }
+            }
+        }
+        let moved = |sign: i64| {
+            let moved = net.iter().filter(|(_, net)| **net * sign > 0);
+            let moved = moved.map(|(prefab, net)| Material {
+                prefab: (*prefab).to_owned(),
+                count: net * sign,
+            });
+            moved.collect()
+        };
+        Change {
+            take: moved(-1),
+            give: moved(1),
+            status,
+            ..Change::default()
+        }
+    }
+
     /// The gate of a refund or a reset, `mode` the request's (`FUN_1405e3430`).
     fn gate(
         &self,
@@ -481,11 +553,15 @@ impl Status {
                 + status.unlocked.len()
                 + status.upgrade_claims.len()
                 + status.unlock_claims.len()
+                + status.others.values().map(Vec::len).sum::<usize>()
         };
         let before = len(self);
         let upgrade = |id: &String| system.upgrades.contains_key(id);
         let node = |id: &String| system.nodes.contains_key(id);
         self.upgrades.retain(upgrade);
+        for others in self.others.values_mut() {
+            others.retain(upgrade);
+        }
         self.unlocked.retain(node);
         self.upgrade_claims.retain(|(id, _)| upgrade(id));
         self.unlock_claims.retain(|(id, _)| node(id));

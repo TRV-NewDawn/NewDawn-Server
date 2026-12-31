@@ -54,19 +54,25 @@ impl Turf {
     }
 }
 
-/// The land biomes' grass and dirt values, each row's grass surface over its dirt soil, in
-/// [`Biome::ALL`]'s order, each pair once.
+/// The grass and dirt values of `biome`'s ground, `None` where it isn't grass over dirt.
+fn pair_of(biome: Biome) -> Option<(u32, u32)> {
+    let ground = &biome.row().ground;
+    let (surface, soil) = (ground.surface, ground.soil);
+    ((surface.kind, soil.kind) == (GRASS, DIRT)).then(|| {
+        (
+            block_kinds::variant(surface.data),
+            block_kinds::variant(soil.data),
+        )
+    })
+}
+
+/// The land biomes' pairs ([`pair_of`]) in [`Biome::ALL`]'s order, each grass and each dirt in the
+/// first that has it.
 fn pairs() -> &'static [(u32, u32)] {
     static PAIRS: LazyLock<Vec<(u32, u32)>> = LazyLock::new(|| {
-        let mut pairs = Vec::new();
-        for biome in Biome::ALL {
-            let ground = &biome.row().ground;
-            let (surface, soil) = (ground.surface, ground.soil);
-            let pair = (
-                block_kinds::variant(surface.data),
-                block_kinds::variant(soil.data),
-            );
-            if (surface.kind, soil.kind) == (GRASS, DIRT) && !pairs.contains(&pair) {
+        let mut pairs: Vec<(u32, u32)> = Vec::new();
+        for pair in Biome::ALL.into_iter().filter_map(pair_of) {
+            if pairs.iter().all(|p| p.0 != pair.0 && p.1 != pair.1) {
                 pairs.push(pair);
             }
         }
@@ -75,10 +81,13 @@ fn pairs() -> &'static [(u32, u32)] {
     &PAIRS
 }
 
-/// What a cell of `kind` and `value` turns into: the other half of its pair, `None` for a cell
-/// that is neither grass nor dirt of a pair.
-fn turned(kind: u16, value: u32) -> Option<(u16, u32)> {
-    pairs().iter().find_map(|&(grass, dirt)| match kind {
+/// What a cell of `kind` and `value` in `biome` turns into: the other half of its pair, the
+/// biome's own first (the Lava Flows' grass 5 lies over dirt 9, the Dragonfire Peaks' over 4).
+/// `None` for a cell that is neither grass nor dirt of a pair.
+fn turned(kind: u16, value: u32, biome: Option<Biome>) -> Option<(u16, u32)> {
+    let own = biome.and_then(pair_of);
+    let mut pairs = own.iter().chain(pairs());
+    pairs.find_map(|&(grass, dirt)| match kind {
         GRASS if value == grass => Some((DIRT, dirt)),
         DIRT if value == dirt => Some((GRASS, grass)),
         _ => None,
@@ -185,7 +194,8 @@ impl Instance {
                     GRASS => (block_kinds::collides(above), tuning.to_dirt),
                     _ => (above == AIR, tuning.to_grass),
                 };
-                let into = turned(cell.kind, block_kinds::variant(cell.data));
+                let biome = crate::registry::biome_of(self, pos);
+                let into = turned(cell.kind, block_kinds::variant(cell.data), biome);
                 let block = into.and_then(|into| natural(&self.content().blocks, into));
                 if let (true, true, Some(block)) = (due, roll < rate, block) {
                     turns.insert(pos, block);
@@ -215,9 +225,9 @@ mod tests {
     #[test]
     fn biome_grass_pairs_with_dirt() {
         // The radiant grass and dirt (the install's items), and the highlands'.
-        assert_eq!(turned(GRASS, 9), Some((DIRT, 8)));
-        assert_eq!(turned(DIRT, 8), Some((GRASS, 9)));
-        assert_eq!(turned(GRASS, 0), Some((DIRT, 0)));
+        assert_eq!(turned(GRASS, 9, None), Some((DIRT, 8)));
+        assert_eq!(turned(DIRT, 8, None), Some((GRASS, 9)));
+        assert_eq!(turned(GRASS, 0, None), Some((DIRT, 0)));
         // What `Instance::may_turn` rests on.
         let classes = [GRASS, DIRT, AIR].map(CellClass::of);
         assert_eq!(
@@ -225,8 +235,14 @@ mod tests {
             [CellClass::WalkSolid, CellClass::WalkSolid, CellClass::Free]
         );
         // Stone and an unpaired grass turn into nothing.
-        assert_eq!(turned(3, 9), None);
-        assert_eq!(turned(GRASS, 999), None);
+        assert_eq!(turned(3, 9, None), None);
+        assert_eq!(turned(GRASS, 999, None), None);
+        // A biome's own pair comes before the one another biome made of the same grass or dirt.
+        let flows = Some(Biome::LavaFlows);
+        assert_eq!(turned(DIRT, 9, flows), Some((GRASS, 5)));
+        assert_eq!(turned(GRASS, 5, flows), Some((DIRT, 9)));
+        assert_eq!(turned(DIRT, 9, None), Some((GRASS, 10)));
+        assert_eq!(turned(GRASS, 5, None), Some((DIRT, 4)));
         // Each grass and each dirt in one pair alone.
         let all = pairs();
         for (k, a) in all.iter().enumerate() {

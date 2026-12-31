@@ -9,18 +9,21 @@ mod boards;
 mod broadcasts;
 mod buy_many;
 pub mod challenges;
+mod chat_links;
 mod claims;
+mod club_log;
 pub mod clubs;
 mod cornerstones;
 mod crafting;
 mod crystal_gear;
 mod custom_emotes;
 mod daily_bonus;
+mod damage;
 pub mod delves;
 mod entities;
 mod events;
 mod far;
-pub(crate) mod flags;
+mod five_star;
 pub mod garden;
 mod invasions;
 mod inventory;
@@ -35,7 +38,6 @@ mod new_player;
 pub mod objectives;
 mod open_many;
 mod progression;
-pub(crate) mod pvp_queue;
 mod quests;
 mod rampages;
 mod social;
@@ -88,11 +90,16 @@ pub(crate) use boards::{
 };
 pub(crate) use broadcasts::{level_broadcast, loot_announcement, packed_colour, phone_line};
 pub use buy_many::{BUY_MANY_REQUEST, buy_many_answer};
+pub use chat_links::{
+    CHAT_LINK_REFUSED, CHAT_LINKS, CHAT_LINKS_REQUEST, chat_link_refused, chat_links,
+    chat_links_request,
+};
 pub(crate) use claims::{
     ADHOC_CLASS, GIFT_TEXTS, PURCHASE_TEXT, adhoc_element, claim_all_answer, claim_answer,
     claim_id, claims_body, claims_delta, claims_update, delta_update,
 };
 pub use claims::{CLAIMS_COMPONENT, claim_element, seen_answer};
+pub use club_log::{CLUB_LOG, CLUB_LOG_REQUEST, club_log, club_log_request};
 pub use cornerstones::{
     CORNERSTONES_COMPONENT, DEFAULT_SLOT_NAME, PLOT_COMPONENT, PLOT_PREFAB, PlotInfo,
     SIGN_COMPONENT, claim_effects, leaving, plot_spawn, ready_lights,
@@ -113,6 +120,7 @@ pub use custom_emotes::{
     custom_emotes_request, custom_emotes_told,
 };
 pub(crate) use daily_bonus::{DAILY_BONUS_SERVICE, daily_bonus_body, login_bonus};
+pub use damage::{DAMAGE_REQUEST, damage_report, damage_request};
 pub(crate) use entities::BOAT_KIND;
 pub(crate) use entities::bullet_turned;
 pub(crate) use entities::fishing_state_update;
@@ -120,16 +128,16 @@ pub(crate) use entities::no_ride_update;
 pub(crate) use entities::walk_slow;
 pub use entities::{
     ACTIVATION_DELAY, CLASS_COMPONENT, COLLISION_MASK, DEAD_COLLISION_MASK, DEAD_HIDE_MASK,
-    FISHING_STATE_COMPONENT, HEALTH_COMPONENT, MOB_MOTION_COMPONENT, MOB_TEAM, MobState,
-    MountState, RESPAWN_COLLISION_MASK, TOMBSTONE_PREFAB, TRANSFORM_COMPONENT, ally_activation,
-    ally_pace, asset_spawn, build_mode_update, bullet_spawn_of, cell_origin, conveyance_component,
-    conveyance_update, death_update, entity_update, fixture_slot_update, flight_quaternion,
-    head_scale_update, health_component, health_update, hide_mask_component, hide_mask_update,
-    input_update, locomotion_state, mob_cast, mob_healed, mob_healing, mob_locomotion,
-    mob_motion_component, mob_pace, mob_state, mob_transform_component, object_activation,
-    object_despawn, object_spawn, placed_object_position, placed_object_spawn, placed_object_yaw,
-    player_full_data_of, player_removed, respawn_gate_open, transform_component, transform_update,
-    walker_state, yaw_quaternion, zlib_unfinished,
+    FISHING_STATE_COMPONENT, HEALTH_COMPONENT, MATCH_TOMBSTONE_PREFAB, MOB_MOTION_COMPONENT,
+    MOB_TEAM, MobState, MountState, RESPAWN_COLLISION_MASK, TOMBSTONE_PREFAB, TRANSFORM_COMPONENT,
+    ally_activation, ally_pace, asset_spawn, build_mode_update, bullet_spawn_of, cell_origin,
+    conveyance_component, conveyance_update, death_update, entity_update, fixture_slot_update,
+    flight_quaternion, head_scale_update, health_component, health_update, hide_mask_component,
+    hide_mask_update, input_update, locomotion_state, mob_cast, mob_healed, mob_healing,
+    mob_locomotion, mob_motion_component, mob_pace, mob_state, mob_transform_component,
+    object_activation, object_despawn, object_spawn, placed_object_position, placed_object_spawn,
+    placed_object_yaw, player_full_data_of, player_removed, respawn_gate_open, transform_component,
+    transform_update, walker_state, yaw_quaternion, zlib_unfinished,
 };
 pub(crate) use entities::{
     ALLY_TAG, BulletSpawn, CONVEYANCE_COMPONENT, CONVEYANCE_HIDE_REASON, EQUIPMENT_COMPONENT,
@@ -137,8 +145,8 @@ pub(crate) use entities::{
     TURRET_SHOOT, WINGS_KIND, WINGS_SLOT, alive_update, ally_spawn, conveyance_body,
     conveyance_kind, death_save_update, facing_update, liquid_update, minion_target, mob_awoke,
     mob_position, mob_state_on, placed_object_spawn_with, predicted_spawn_of, prism_spawn,
-    prop_spawn, respawn_gate_held, respawn_gate_reset, scale_update, slot_hide_update,
-    standing_state, tombstone_spawn,
+    prop_spawn, respawn_gate_held, respawn_gate_opens, respawn_gate_reset, scale_update,
+    slot_hide_update, standing_state, tombstone_spawn,
 };
 pub(crate) use entities::{Size, size_update};
 pub(crate) use entities::{lock_update, loot_item_spawn, open_portal_spawn, vault_spawn};
@@ -170,6 +178,10 @@ pub(crate) use events::{correct, glide_off, jump_landed, start_client_special};
 pub(crate) use events::{favorites_update, swap_favorite_failed};
 pub(crate) use events::{fishing_area_tag, fishing_nibble};
 pub use far::{FAR_LAND, FAR_REQUEST, far_land, far_request};
+pub(crate) use five_star::{
+    MASTER_SHAPE, master_changed, master_listed, master_spawn, master_turned, part_shape,
+    quest_turned,
+};
 pub(crate) use invasions::{
     HUB_INVASION, INVASION_COMPONENT, SHADOW_INVASION, STANDARD_INVASION, explosion_spawn,
     invasion_body, will_spawn_invader,
@@ -222,9 +234,9 @@ pub(crate) use progression::{
     refresh_progression,
 };
 pub use quests::{
-    ASSAULT_SHAPE, Assaulted, HEART_QUEST_SHAPE, QUEST_COMPLETE_LINE, WORLD_QUESTS, heart_change,
-    heart_spawn, invasion_change, kill_end, kill_shape, kill_spawn, master_quest_spawn,
-    prism_lifetime, quest_change, quest_spawn, world_master_quest, world_quests_done,
+    ASSAULT_SHAPE, Assaulted, HEART_QUEST_SHAPE, QUEST_COMPLETE_LINE, QuestDone, WORLD_QUESTS,
+    heart_change, heart_spawn, invasion_change, kill_end, kill_shape, kill_spawn, prism_lifetime,
+    quest_change, quest_spawn, world_quests_done,
 };
 pub(crate) use rampages::{RAMPAGE_SERVICE, rampage_entity, will_spawn_rampage};
 pub(crate) use social::{

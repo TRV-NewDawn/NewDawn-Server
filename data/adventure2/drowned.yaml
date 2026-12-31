@@ -315,10 +315,6 @@ kits:
     flood_fae: {larges: [faestatue], src: "the zone's held Large"}
     flood_isletreasure: {larges: [piratecove, lighthouseisland, crescentisle], src: "the zone's held Larges"}
 
-# Where a Large's quest end stamps `poi/red_x` (libretrv_world::dungeon_runs::end_marks): its
-# quest box (0xC0 f9), centred on the floor of the box's centre in x and z, its base at the box's top f1.y, unturned.
-end_mark: {at: quest_box, src: "c7 fr1433, the lighthouse boss end's 1,120 cells"}
-
 # The f9 layers trvd builds no feature for.
 layers:
   biome/gen/adventure2/flood/flood_highlands: {noop: true, src: "contents UNKNOWN (a server-only file); the ground, decorations and coastal lots come from the ground rows"}

@@ -4,8 +4,9 @@ src: chosen here, fitted to the delve capture
 # Zone level of a depth: floor(a * sqrt depth - b), clamped to 0..max. It's fitted to the official
 # depths (23-26 -> 1, 63-66 -> 7, 114-116 -> 12, 117 126 127 -> 13); b is pinned to (8.54066,
 # 8.59166]. max 20: lang has $DelveZAD_13..20. `starts` holds a level back to the depth it was seen to start at: 103
-# to 112 are 11 by their label and health, 113 is 12. A level never comes later than its start: 203 is 20.
-levels: {a: 2.0, b: 8.56, max: 20, starts: {12: 113, 20: 203}}
+# to 112 are 11 by their label and health, 113 is 12, 128 is 13 (3 runs) and 129 is 14. A level never comes later than
+# its start: 198 to 215 are 20, and the run that began at 193 was told 20 there.
+levels: {a: 2.0, b: 8.56, max: 20, starts: {12: 113, 14: 129, 20: 193}}
 
 # The zone label 0x3ac f6 sends: below `delve_from` the adventure table's $ZoneLevel_* (exe names; seen Adept,
 # Uber_4, Uber_9), from it $DelveZAD_<L>.
@@ -45,7 +46,7 @@ prefab_tags:
 creature_mods:
   - {id: placebo, label: Placebo, count: 1.0, weight: 2.0}                       # Seen T23 T24 T63 T64 T65 T116
   - {id: berserker, label: berserker, deco: berserker, count: 0.85}              # Seen T23
-  - {id: berserkerHard, label: berserkerHard, deco: berserkerstacking, count: 0.85}  # Seen T114
+  - {id: berserkerHard, label: berserkerHard, deco: berserkerstacking, count: 0.85, from: 11}
   - {id: spitsFire, label: SummonTurret, deco: spawnturret, count: 0.85}         # Seen T23 T126 T114
   - {id: buffOnDeath, label: buffOnDeath, deco: buffondeath, count: 1.1}         # Seen T23 T25 T64 T126 T115 T116
   - {id: spellResistant, label: SpellResistant, deco: spellresistant, count: 0.85}  # Seen T24 T25
@@ -65,15 +66,17 @@ creature_mods:
   # On the official server a T115 fae_wildfae_mwarrior had MaxHealth 1.5534e9 (f32 1,553,400,064) of
   # 13e6, outgoing 8,500 of 6,000, scale 1.2 and tag delveMiniBoss12.
   - {id: miniBoss, label: MiniBoss, deco: deltalith_miniBoss, count: 1.0, health: 119.49231, outgoing: 1.4166667, scale: 1.2, tag: delveMiniBoss, pool: false}
-  # Rare or never seen; an id never seen is its label's suffix. slowPlayersOnHit T202 T204, debuffOnRangedDamage T203.
+  # `from` is the zone level a mod is first drawn at. In 872 recorded path types arena and berserkerHard come from
+  # depths 109 and 104 on, debuffOnRangedDamage and the immunities from 130 and none before, each then as often as any
+  # other; icyGround and antiSolo2 never.
   # Seen T106 T118 (3.5 times the row's health, 1.2 its outgoing) and the T110 boss.
-  - {id: arena, label: Arena, deco: arena, count: 0.85, weight: 0.25, health: 3.5, outgoing: 1.2, boss_health: 1.8333333, boss_outgoing: 1.1818182, add: {6: 212.0}}
-  - {id: icyGround, label: icyGround, deco: icyground_onaggro, count: 0.85, weight: 0.25}
-  - {id: antiSolo2, label: antiSolo2, deco: antisolo2, count: 0.85, weight: 0.25}
-  - {id: slowPlayersOnHit, label: slowPlayersOnHit, deco: slowplayersonhit, count: 0.85, weight: 0.25, challenge: true}  # Wiki Challenge-only
-  - {id: debuffOnRangedDamage, label: debuffOnRangedDamage, deco: debuffonranged, count: 0.85, weight: 0.25}
-  - {id: SpellImmune, label: SpellImmune, deco: spellimmune, count: 0.85, weight: 0.25}
-  - {id: PhysicalImmune, label: PhysicalImmune, deco: physicalimmune, count: 0.85, weight: 0.25}
+  - {id: arena, label: Arena, deco: arena, count: 0.85, from: 11, health: 3.5, outgoing: 1.2, boss_health: 1.8333333, boss_outgoing: 1.1818182, add: {6: 212.0}}
+  - {id: icyGround, label: icyGround, deco: icyground_onaggro, count: 0.85, weight: 0.0}
+  - {id: antiSolo2, label: antiSolo2, deco: antisolo2, count: 0.85, weight: 0.0}
+  - {id: slowPlayersOnHit, label: slowPlayersOnHit, deco: slowplayersonhit, count: 0.85, from: 11, challenge: true}  # Wiki Challenge-only
+  - {id: debuffOnRangedDamage, label: debuffOnRangedDamage, deco: debuffonranged, count: 0.85, from: 14}
+  - {id: SpellImmune, label: SpellImmune, deco: spellimmune, count: 0.85, from: 14}
+  - {id: PhysicalImmune, label: PhysicalImmune, deco: physicalimmune, count: 0.85, from: 14}
 
 # Mods per path type (fitted to the capture's 10 tiers): from level `high_from` 1 or 2 (P(2) `high_two`); below it a
 # vault tier 0-2 uniform, any other exactly 1. A type never takes a mod twice.
@@ -100,8 +103,8 @@ dark:
   by_level: {11: 3000.0, 12: 6000.0, 13: 8000.0, 14: 10000.0, 15: 11500.0, 16: 13000.0, 17: 14500.0, 18: 17500.0, 19: 20500.0, 20: 23500.0}
   step_above: 2000.0
   grades:
-    less: {tag: Less, step: -667.0, levels: {11: 2000.0, 12: 5000.0, 13: 7333.0, 17: 14000.0, 20: 22500.0}}
-    great: {tag: Great, step: 667.0, levels: {11: 4000.0, 12: 6667.0, 13: 8667.0, 14: 10500.0, 17: 15250.0, 20: 24500.0}}
+    less: {tag: Less, step: -667.0, levels: {11: 2000.0, 12: 5000.0, 13: 7333.0, 15: 11000.0, 17: 14000.0, 20: 22500.0}}
+    great: {tag: Great, step: 667.0, levels: {11: 4000.0, 12: 6667.0, 13: 8667.0, 14: 10500.0, 15: 12000.0, 17: 15250.0, 20: 24500.0}}
     greater: {tag: Greater, step: 1333.0, levels: {20: 25500.0}}
     greatest: {tag: Greatest, step: 2000.0, levels: {20: 26500.0}}
 
@@ -159,7 +162,8 @@ path_mods:
     - {id: spikeCovered, weight: 0.0}                                                # Lang; no deco found
 
 # Lair mods: none below `from_depth`; Vulnerable
-# I-III and Trigger Finger weight 1, others 0.25. `tag` goes on the boss (unknown for the unseen ones).
+# I-III and Trigger Finger weight 1, others 0.25. `tag` goes on the boss (down_60 and _75 by the seen
+# 15 to 45, unknown for the others without one).
 lair_mods:
   from_depth: 25
   rows:
@@ -167,11 +171,11 @@ lair_mods:
     - {id: increaseIncDmg_30, deco: deltalith_bossIncreaseDamage_30, tag: dlv_lair_incdmg_up_30, weight: 1.0}  # Seen * 2
     - {id: increaseIncDmg_45, deco: deltalith_bossIncreaseDamage_45, tag: dlv_lair_incdmg_up_45, weight: 1.0}  # Seen * 2
     - {id: stopDpsStun, deco: deltalith_stopDpsStun, tag: dlv_lair_stopdps_stun, weight: 1.0}                 # Seen T65
-    - {id: reduceIncDmg_15, deco: deltalith_bossreduceincdmg_15, weight: 0.25}
-    - {id: reduceIncDmg_30, deco: deltalith_bossreduceincdmg_30, weight: 0.25}
-    - {id: reduceIncDmg_45, deco: deltalith_bossreduceincdmg_45, weight: 0.25}
-    - {id: reduceIncDmg_60, deco: deltalith_bossreduceincdmg_60, weight: 0.25}
-    - {id: reduceIncDmg_75, deco: deltalith_bossreduceincdmg_75, weight: 0.25}
+    - {id: reduceIncDmg_15, deco: deltalith_bossreduceincdmg_15, tag: dlv_lair_incdmg_down_15, weight: 0.25}
+    - {id: reduceIncDmg_30, deco: deltalith_bossreduceincdmg_30, tag: dlv_lair_incdmg_down_30, weight: 0.25}
+    - {id: reduceIncDmg_45, deco: deltalith_bossreduceincdmg_45, tag: dlv_lair_incdmg_down_45, weight: 0.25}
+    - {id: reduceIncDmg_60, deco: deltalith_bossreduceincdmg_60, tag: dlv_lair_incdmg_down_60, weight: 0.25}
+    - {id: reduceIncDmg_75, deco: deltalith_bossreduceincdmg_75, tag: dlv_lair_incdmg_down_75, weight: 0.25}
     - {id: bossBerserker, deco: berserkerboss, weight: 0.25}
     - {id: floorToLavaShort, deco: deltalith_bossfloorlavashort, weight: 0.25}
     - {id: floorToLavaLong, deco: deltalith_bossfloorlavalong, weight: 0.25}
@@ -179,14 +183,34 @@ lair_mods:
     - {id: Gravity, deco: deltalith_bossantigrav, weight: 0.25}
     - {id: graveyardAoeRoot, deco: deltalith_graveyard_creaturaoeroot, weight: 0.25}
 
-# Tier mutators: P `chance`, then a weighted draw; a row's deco by zone level (`by_level`, the
-# largest `from` at or below the level) or drawn uniformly (`decos`). Seen Terror I at zone 1, II at 12, III at 13.
+# Tier mutators: P `chance`, then a weighted draw, the weights the depths each was recorded at (terror 38, vampirism 22,
+# thirsty 10); from depth `terror_from` terror alone, always (9 of 9 depths). A row's deco is drawn from the last
+# `by_depth` row at or above the depth, by weight, or evenly from `decos`. Recorded Terror: II at 12 depths from 24 to
+# 116; I at 121 and 122, III at 120 and 125 to 128; IV at 130, 136 to 140, 146 to 149, 165 and 207, III at 135 and
+# 145; V at 208, VIII at 216, IX at 217, X at 218 and 219, XI at 220, XIII at 233. The game has 13; the depths of VI,
+# VII, XII and XIII's start are chosen here.
 mutators:
   chance: 0.9
+  terror_from: 207
   rows:
-    - {id: vampirism, weight: 0.4, decos: [vampirism]}                       # Seen * 4
-    - {id: terror, weight: 0.4, by_level: [[0, increaseplayerdamage_01], [12, increaseplayerdamage_02], [13, increaseplayerdamage_03]]}
-    - {id: thirsty, weight: 0.2, decos: [flasks_n01, flasks_n02, flasks_n03]}  # Seen flasks_n02 at T25; decos
+    - {id: vampirism, weight: 22, decos: [vampirism]}
+    - id: terror
+      weight: 38
+      by_depth:
+        - [0, {increaseplayerdamage_01: 1, increaseplayerdamage_02: 12}]
+        - [117, {increaseplayerdamage_01: 2, increaseplayerdamage_03: 5}]
+        - [129, {increaseplayerdamage_03: 2, increaseplayerdamage_04: 12}]
+        - [207, {increaseplayerdamage_04: 1}]
+        - [208, {increaseplayerdamage_05: 1}]
+        - [211, {increaseplayerdamage_06: 1}]
+        - [214, {increaseplayerdamage_07: 1}]
+        - [216, {increaseplayerdamage_08: 1}]
+        - [217, {increaseplayerdamage_09: 1}]
+        - [218, {increaseplayerdamage_10: 1}]
+        - [220, {increaseplayerdamage_11: 1}]
+        - [224, {increaseplayerdamage_12: 1}]
+        - [228, {increaseplayerdamage_13: 1}]
+    - {id: thirsty, weight: 10, decos: [flasks_0, flasks_n01, flasks_n02, flasks_n03]}
 
 # The vault (Shadowy Soul Vault, loot tag `lootlevel`): every `every`th consecutive boss of a run, tier index 2, 5, 8 ...;
 # its births carry tier2, the others tier1.
@@ -421,20 +445,20 @@ bosses:
     - [saurianSwamp_triceratops, saurianswamp_triceratops, guardian]
     - [spikewalker, spikewalker, guardian]
 
-# Boss numbers: their own table, not the level row ( * 261 / * 1,075 / * 600 / * 638 of it).
+# Boss numbers: their own table, not the level row. Between two levels they grow by ratio, which from 14 to 20 is 1.5
+# a level for the outgoing. Each row: births in December 2026.
 boss:
   anchors:
-    - {level: 0, health: 66000.0, outgoing: 13.31, stability: 10199.99, speed: 64.0}  # The health seen T10
-    - {level: 1, health: 990990.0, outgoing: 21.01, stability: 10199.99, speed: 64.0}  # Seen T23 T24 T25
-    - {level: 7, health: 1.0e8, outgoing: 660.0, stability: 21409.88, speed: 68.0}    # Seen T63 T64 T65
-    - {level: 11, health: 1.69812e9, outgoing: 5500.0, stability: 21409.88, speed: 68.0}  # Seen T110
-    - {level: 12, health: 7.8e9, outgoing: 13200.0, stability: 21409.88, speed: 68.0}  # Seen T114 T116
-    - {level: 13, health: 1.245e10, outgoing: 19800.0, stability: 21409.88, speed: 68.0}  # Seen T126
-    # The health and level of 7 and 9 bosses; the rest by the rows above.
-    - {level: 17, health: 2.51613e10, outgoing: 77343.75, stability: 21409.88, speed: 68.0}
-    - {level: 20, health: 4.727273e10, outgoing: 151060.8, stability: 21409.88, speed: 68.0}
-  row_from: 11
-  row_factor: 2.2
+    - {level: 0, health: 66000.0, outgoing: 2.2, stability: 7170.29, speed: 60.0}            # Seen 4, at 10 to 12
+    - {level: 1, health: 990990.0, outgoing: 21.01, stability: 10199.99, speed: 64.0}        # Seen 3, at 23 to 25
+    - {level: 7, health: 1.0e8, outgoing: 660.0, stability: 21409.88, speed: 68.0}           # Seen 3, at 63 to 65
+    - {level: 11, health: 1.69812e9, outgoing: 5500.0, stability: 21409.88, speed: 68.0}     # Seen 8, at 100 to 110
+    - {level: 12, health: 7.8e9, outgoing: 13200.0, stability: 21409.88, speed: 68.0}        # Seen 6, at 114 to 120
+    - {level: 13, health: 1.245e10, outgoing: 19800.0, stability: 21409.88, speed: 68.0}     # Seen 30, at 117 to 128
+    - {level: 14, health: 1.81395e10, outgoing: 19800.0, stability: 21409.88, speed: 68.0}   # Seen 2, at 129 and 130
+    - {level: 15, health: 2.0e10, outgoing: 29700.0, stability: 21409.88, speed: 68.0}       # Seen 5, at 145 to 149
+    - {level: 17, health: 2.51613e10, outgoing: 66825.0, stability: 21409.88, speed: 68.0}   # Seen 7, at 165 to 168
+    - {level: 20, health: 4.727273e10, outgoing: 225534.1, stability: 21409.88, speed: 68.0} # Seen 5, at 198 to 208
   untold: [11]
   tag_factors: [{tag: ranged, health: 0.9166667}]
 

@@ -18,16 +18,21 @@ blocks:
 entrance: {slot: [0, 3, 0], src: "seen every visit: slot (0, 3, 0), o0, bits 0, every cell protected"}
 rooms_cy: {range: [0, 3], src: capture}
 walk:
-  # First-order steps on the main path, airlock steps included; `n` the steps counted.
-  rows:
-    "+z": {to: {"+z": 0.24, "-x": 0.35, "+x": 0.12, "-y": 0.21, "+y": 0.09}, n: 34, src: seen A}
-    "-x": {to: {"+z": 0.55, "-x": 0.41, "+y": 0.05}, n: 22, src: seen A}
-    "+x": {to: {"+z": 0.74, "+x": 0.26}, n: 23, src: "seen: pooled A+B+C (A alone n 7)"}
-    "-y": {to: {"+z": 0.81, "-y": 0.06, "-x": 0.06, "+x": 0.06}, n: 16, src: "seen: pooled A+B+C (A alone n 8)"}
-    "+y": {to: {"+z": 0.67, "-x": 0.33}, n: 9, src: "seen: pooled A+B+C (A alone n 4)"}
-  airlock_scale: 0.94    # the +z share of the non-+z rows * 0.59 / 0.63: the forced airlock step is not counted twice
-  targets: {z_after_z: 0.24, z_after_other: 0.63}   # with the airlocks: the share test's
-  src: "seen; inferred the scale"
+  # The four paths out of the entrance, each through every tier. After a step, the weights of the next among the
+  # steps the rules leave: never back, never next to a room it is not joined to, never out of its quarter.
+  inside: 2              # ahead less beside, at least, off the path's line
+  path:
+    ahead: {ahead: 1, side: 2.7, up: 0.95, down: 1.4}
+    side: {ahead: 1, side: 1, up: 0.15, down: 0.1}
+    up: {ahead: 1, side: 0.6, up: 0.4, down: 0}
+    down: {ahead: 1, side: 0.75, up: 0, down: 0.9}
+  branch:                # in the frame of its last level step
+    ahead: {ahead: 1, side: 1, up: 1.4, down: 1.4}
+    side: {ahead: 1, side: 1, up: 1.4, down: 1.4}
+    up: {ahead: 1, side: 1, back: 1, up: 0.7, down: 0}
+    down: {ahead: 1, side: 1, back: 1, up: 0, down: 0.4}
+  shares: {ahead: 0.40, side: 0.23, up: 0.07, down: 0.07}   # past tier 1, the airlock steps included: the share test's
+  src: "seen, pooled A+B+C: 740 path and 573 branch steps, every one within the rules; -z seen to room 12, -x and +x to tiers 4 and 3"
 tier:
   rooms: 15              # walk 15 rooms; the airlock on the step out of room 15 when it is +z
   force_at: 16           # else +z is forced out of room 16
@@ -41,21 +46,15 @@ airlocks:
   tier_at: {origin: [32, 24, 63], turns: 3}   # in the near room, on its +z step
   branch_at: {origin: [0, 24, 32], turns: 0}  # in the first branch room, on a +x step; the others turn with the slot
   src: "the install blueprints; seen in the places and bits (1152/1152 tier cells, the sign cells, A1 map)"
-spokes:
-  headings: ["-x", "-z", "+x"]
-  length: [10, 16]       # rooms, the end included
-  fork: 0.1              # a spoke's one unsigned fork
-  branches: 0.44         # signed branches a spoke
-  src: "seen: headings and 0.44 (pooled A+B+C: 8 in 18 spokes); chosen here: the length (O at least 10, every spoke clipped) and the fork (O one in B2)"
 branches:
-  per_tier: [3, 5]
-  junction: [2, 13]      # the junction's room in its tier
-  double: 0.12           # a junction with two
-  faces: {"+x": 22, "-x": 16, "+z": 12, "-z": 6}
-  length: {1: 6, 2: 4, 3: 5, 4: 4, 5: 23}   # rooms, the end included
-  src: "seen: pooled A+B+C (7 of 57 junctions double)"
+  per_tier: {2: 3, 3: 6, 4: 12, 5: 8}
+  junction: [2, 14]      # the junction's room in its tier, the entrance the first of tier 1
+  double: 0.11           # a junction with two
+  faces: {ahead: 1, side: 0.75, back: 1, up: 0, down: 0}
+  length: {1: 6, 2: 16, 3: 13, 4: 15, 5: 94}   # rooms, the end included; some run out of room before it
+  src: "seen: pooled A+B+C (29 whole tiers, 144 whole branches, none forks; 19 of 173 junctions double)"
 ends:
-  kits: {up: 9, south: 7, down: 1, deadend: 8, lair: 17}
+  kits: {up: 97, south: 10, down: 37, deadend: 26, lair: 52}   # drawn among those that fit the step in
   lairs: [south_lair_orb, south_lair_crystaltree_00, south_lair_magiclotus_00, up_lair_gazebo, down_lair_tunnelbridges_00]
   hoards: {ore: 5, crystals: 5, plants: 8}
   egg: {prefab: placeable/block/gameplay/pickup_egg_bronze, from_tier: 2, chance: 0.4}

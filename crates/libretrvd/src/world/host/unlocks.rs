@@ -587,8 +587,19 @@ impl WorldHost {
                     all.add(granted);
                 }
             }
-            if !all.is_empty() {
-                self.unlock(store, outgoing.to, &all);
+            if all.is_empty() {
+                continue;
+            }
+            let account = self.members.get(&outgoing.to).map(|member| member.account);
+            let Some(account) = account else {
+                continue;
+            };
+            // What it cost first: a stored unlock is never without it.
+            match self.registry.write_items(store, account) {
+                Ok(_) => self.unlock(store, outgoing.to, &all),
+                Err(error) => {
+                    warn!(%account, %error, "a crafted unlock not given: its cost was not stored")
+                }
             }
         }
     }

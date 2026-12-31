@@ -276,8 +276,9 @@ mod tests {
         assert!(heart.rigid_body.is_some());
     }
 
-    /// Every creature the worlds hold whose prefab names a trophy drops one, and every item the
-    /// drop tables name is the install's.
+    /// Every creature the worlds hold whose prefab names a trophy drops one, by that tag or by
+    /// another of its own (the Uplands' five-star bosses), and every item the drop tables name is
+    /// the install's.
     #[test]
     fn drop_tables_fit_the_install() {
         let Some(root) = std::env::var_os("TRV_INSTALL").map(std::path::PathBuf::from) else {
@@ -293,9 +294,12 @@ mod tests {
         let mut trophies = 0;
         for (_, mob) in content.data.roster() {
             let tags = content.prefabs.get(&mob.prefab).map(|prefab| &prefab.tags);
-            for tag in tags.into_iter().flatten() {
+            let tags = tags.into_iter().flatten();
+            let mut rolls = tags.clone().flat_map(|tag| tables.rolls(tag));
+            let other = rolls.any(|roll| roll.items.keys().any(|item| item.contains("trophy")));
+            for tag in tags {
                 if tag.to_ascii_lowercase().contains("trophy") {
-                    if tables.rolls(tag).is_empty() {
+                    if !other && tables.rolls(tag).is_empty() {
                         missing.push(format!("{}: {tag}", mob.prefab));
                     }
                     trophies += 1;

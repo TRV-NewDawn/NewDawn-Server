@@ -3430,6 +3430,9 @@ pub(crate) fn server_state(
     if let Some(build) = &state.next_build {
         writeln!(out, "next build: {}", clean(build))?;
     }
+    if !state.chat_links.is_empty() {
+        writeln!(out, "links in chat: {}", clean(&state.chat_links.join(" ")))?;
+    }
     if let Some([accent, main]) = &state.launcher_colours {
         writeln!(
             out,

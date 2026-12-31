@@ -1,4 +1,4 @@
-//! Stamps the airlocks: the install's blueprints stamped on the main path's
+//! Stamps the airlocks: the install's blueprints stamped on the paths'
 //! tier steps and on each signed branch's junction face.
 
 use libretrv_content::kiwi::Cell;
@@ -55,6 +55,17 @@ pub fn place(
     })
 }
 
+/// The place `at` of an airlock on a `from` step, turned with its slot onto a `to` step.
+pub fn turned(at: Place, from: Face, to: Face) -> Place {
+    let t = (0..4).find(|&t| walk::turn(from, t) == to).unwrap_or(0);
+    let [x, y, z] = at.origin;
+    let (x, z) = (0..t).fold((x, z), |(x, z), _| (SLOT_EDGE - 1 - z, x));
+    Place {
+        origin: [x, y, z],
+        turns: (at.turns + t) % 4,
+    }
+}
+
 /// The cells of every airlock of `layout`, by world cell.
 #[must_use]
 pub fn stamp(layout: &Layout, data: &CaveData, kits: &CaveKits) -> Puts {
@@ -62,24 +73,16 @@ pub fn stamp(layout: &Layout, data: &CaveData, kits: &CaveKits) -> Puts {
     let mut cells = Puts::default();
     for airlock in &layout.airlocks {
         let (name, slot, Place { origin, turns }) = match airlock.tier {
-            Some(tier) => (format!("{}{tier}", rule.tier), airlock.near, rule.tier_at),
-            None => {
-                // The +x place turned with the slot: one turn takes +x to +z.
-                let t = (0..4)
-                    .find(|&t| walk::turn(Face::E, t) == airlock.step)
-                    .unwrap_or(0);
-                let edge = SLOT_EDGE - 1;
-                let [mut x, y, mut z] = rule.branch_at.origin;
-                for _ in 0..t {
-                    (x, z) = (edge - z, x);
-                }
-                let place = Place {
-                    origin: [x, y, z],
-                    turns: (rule.branch_at.turns + t) % 4,
-                };
-                let far = walk::next(airlock.near, airlock.step);
-                (rule.branch.clone(), far, place)
-            }
+            Some(tier) => (
+                format!("{}{tier}", rule.tier),
+                airlock.near,
+                turned(rule.tier_at, Face::S, airlock.step),
+            ),
+            None => (
+                rule.branch.clone(),
+                walk::next(airlock.near, airlock.step),
+                turned(rule.branch_at, Face::E, airlock.step),
+            ),
         };
         let Some(stamp) = kits.airlocks.get(&name) else {
             continue;

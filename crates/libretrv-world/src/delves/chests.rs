@@ -104,9 +104,12 @@ pub struct ChestsData {
     pub caches: PerDepth,
     pub warpseed: Counted,
     pub trophy_case: ByChest,
-    pub banner: ByChestPrefix,
+    pub banner: BannerParts,
     pub boss_unlock: BossBanner,
     pub boss_banner: BossBanner,
+    pub path_unlock: BossBanner,
+    pub decor_unlock: ByChestPrefix,
+    pub samples: Samples,
     pub finds: Vec<Find>,
     pub presence: Presence,
 }
@@ -122,6 +125,9 @@ pub struct Find {
     /// The least depth it is found at.
     #[serde(default)]
     pub from: u32,
+    /// The most.
+    #[serde(default = "deepest")]
+    pub to: u32,
     pub standard: f32,
     pub heavy: f32,
     /// How many, evenly from the first to the last.
@@ -131,6 +137,57 @@ pub struct Find {
 
 const fn one() -> [u32; 2] {
     [1, 1]
+}
+
+const fn deepest() -> u32 {
+    u32::MAX
+}
+
+/// loot.yaml `chests.samples`: the one item every chest of `biome` holds, by weight.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Samples {
+    pub biome: String,
+    pub count: [u32; 2],
+    pub items: std::collections::BTreeMap<String, u32>,
+}
+
+/// loot.yaml `chests.banner`: the banner parts under `prefix`, each at its own percent.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BannerParts {
+    pub prefix: String,
+    pub parts: Vec<PartRow>,
+    /// A part's that no row names.
+    pub rest: PartRate,
+}
+
+/// The parts of one chance.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartRow {
+    pub names: Vec<String>,
+    pub standard: f32,
+    pub heavy: f32,
+}
+
+/// A percent by chest.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PartRate {
+    pub standard: f32,
+    pub heavy: f32,
+}
+
+impl BannerParts {
+    /// The chance of the part `name` (its path after `prefix`).
+    fn rate(&self, name: &str) -> PartRate {
+        let row = (self.parts.iter()).find(|row| row.names.iter().any(|n| n == name));
+        row.map_or(self.rest, |row| PartRate {
+            standard: row.standard,
+            heavy: row.heavy,
+        })
+    }
 }
 
 impl LootData {
@@ -178,7 +235,7 @@ impl<T: Copy> BySource<T> {
     }
 }
 
-/// loot.yaml `chests.rarity`: each source's rows.
+/// loot.yaml `chests.rarity`: each source's rows, for the zone levels below those where it goes by data/loot.yaml's.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Rarities {
@@ -230,16 +287,34 @@ pub struct ByChest {
     pub heavy: f32,
 }
 
-/// One of the items under `prefix`, evenly, at a percent per chest.
+/// The item `prefix` + the tier's own name, at a percent by chest.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ByChestPrefix {
     pub prefix: String,
     pub standard: f32,
     pub heavy: f32,
+    /// The most a hit gives, from one on, each as often.
+    #[serde(default = "single")]
+    pub most: Most,
 }
 
-/// The boss's own item, `prefix` + its prefab's tail, at a percent.
+/// [`ByChestPrefix::most`], by the chest.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Most {
+    pub standard: u32,
+    pub heavy: u32,
+}
+
+fn single() -> Most {
+    Most {
+        standard: 1,
+        heavy: 1,
+    }
+}
+
+/// A creature's own item, `prefix` + its prefab's name, at a percent.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BossBanner {
@@ -476,6 +551,10 @@ pub struct ChestRoll<'a> {
     pub boss: &'a str,
     /// Its tier's biome.
     pub biome: &'a str,
+    /// Its tier's decor.
+    pub decor: &'a str,
+    /// Its tier's path creatures' names.
+    pub path: &'a [String],
 }
 
 /// What `roll` gives a looter who wears by `wearer` (none for one whose class is unknown) with
@@ -528,27 +607,59 @@ pub(crate) fn chest_items(
         for find in &chests.finds {
             let here = find.biomes.is_empty() || find.biomes.iter().any(|b| b == roll.biome);
             let hit = dice.unit() * 100.0 < at(find.standard, find.heavy);
-            if here && roll.depth >= find.from && hit {
+            if here && (find.from..=find.to).contains(&roll.depth) && hit {
                 let [low, high] = find.count;
                 let more = dice.below(i64::from(high.saturating_sub(low)) + 1);
                 stacks.push((find.item.as_str(), low + u32::try_from(more).unwrap_or(0)));
             }
         }
+        let samples = &chests.samples;
+        if roll.biome == samples.biome
+            && let Some(item) = weighed(&samples.items, &mut dice)
+        {
+            let [low, high] = samples.count;
+            let more = dice.below(i64::from(high.saturating_sub(low)) + 1);
+            stacks.push((item, low + u32::try_from(more).unwrap_or(0)));
+        }
         let banner = &chests.banner;
-        let part = (dice.unit() * 100.0 < at(banner.standard, banner.heavy))
-            .then(|| one_under(content, &banner.prefix, &mut dice))
-            .flatten();
-        let tail = roll.boss.rsplit('/').next().unwrap_or(roll.boss);
-        let own = [&chests.boss_banner, &chests.boss_unlock].map(|own| {
-            (dice.unit() * 100.0 < own.chance)
-                .then(|| format!("{}{tail}", own.prefix))
-                .filter(|path| content.items.get(path).is_some())
-        });
-        items.extend(
-            part.into_iter()
-                .chain(own.into_iter().flatten())
-                .map(|item| ItemStack::new(item, 1)),
-        );
+        for part in content.items.under(&banner.prefix) {
+            let rate = banner.rate(part.path.strip_prefix(&banner.prefix).unwrap_or_default());
+            if dice.unit() * 100.0 < at(rate.standard, rate.heavy) {
+                items.push(ItemStack::new(part.path.clone(), 1));
+            }
+        }
+        let boss = (roll.boss.split_once("/boss/")).map_or(roll.boss, |(_, name)| name);
+        let path = usize::try_from(dice.below(roll.path.len().max(1) as i64)).unwrap_or(0);
+        let path = roll.path.get(path).map_or("", String::as_str);
+        let decor = &chests.decor_unlock;
+        let own = [
+            (
+                &chests.boss_banner.prefix,
+                boss.replace('/', "_"),
+                chests.boss_banner.chance,
+            ),
+            (
+                &chests.boss_unlock.prefix,
+                boss.to_owned(),
+                chests.boss_unlock.chance,
+            ),
+            (
+                &chests.path_unlock.prefix,
+                path.to_owned(),
+                chests.path_unlock.chance,
+            ),
+            (
+                &decor.prefix,
+                roll.decor.to_lowercase(),
+                at(decor.standard, decor.heavy),
+            ),
+        ];
+        for (prefix, name, chance) in own {
+            let item = format!("{prefix}{name}");
+            if dice.unit() * 100.0 < chance && content.items.get(&item).is_some() {
+                items.push(ItemStack::new(item, 1));
+            }
+        }
     }
     let made = stacks.into_iter().filter(|&(_, count)| count > 0);
     items.extend(made.map(|(item, count)| ItemStack::new(item, count)));
@@ -563,22 +674,28 @@ pub(crate) fn chest_items(
     (drawn, gear)
 }
 
-/// One of the install's items under `prefix`, evenly; `None` for none.
-fn one_under(content: &WorldContent, prefix: &str, dice: &mut Dice) -> Option<String> {
-    let under: Vec<&str> = (content.items.under(prefix))
-        .map(|def| def.path.as_str())
-        .collect();
-    if under.is_empty() {
-        return None;
-    }
-    let at = usize::try_from(dice.below(i64::try_from(under.len()).ok()?)).ok()?;
-    under.get(at).map(|&path| path.to_owned())
+/// One of `items` by weight; `None` for none.
+fn weighed<'a>(
+    items: &'a std::collections::BTreeMap<String, u32>,
+    dice: &mut Dice,
+) -> Option<&'a str> {
+    let mut at = dice.below(
+        items
+            .values()
+            .map(|&weight| i64::from(weight))
+            .sum::<i64>()
+            .max(1),
+    );
+    items.iter().find_map(|(item, &weight)| {
+        at -= i64::from(weight);
+        (at < 0).then_some(item.as_str())
+    })
 }
 
 /// `count` loot pieces for `wearer` with `magic_find` at zone level `zone`. Each is drawn from
-/// the first of `rows` that holds there (the last past them all). Then it is raised by Magic Find
-/// up to the zone row's `most` (`crate::drops`), with whether it was. There are fewer where the
-/// install has none it wears.
+/// the first of `rows` that holds there, past them all as any other piece of that level is. Then it
+/// is raised by Magic Find up to the zone row's `most` (`crate::drops`), with whether it was. There
+/// are fewer where the install has none it wears.
 pub(crate) fn pieces(
     content: &WorldContent,
     rows: &[RarityRow],
@@ -589,19 +706,14 @@ pub(crate) fn pieces(
 ) -> Vec<(ItemStack, bool)> {
     let rules = &content.data.loot().gear;
     let chance = content.data.tuning().loot.magic_find.chance(magic_find);
-    let row = rows.iter().find(|row| row.to >= zone).or(rows.last());
-    let Some(row) = row else {
-        return Vec::new();
-    };
+    let row = rows.iter().find(|row| row.to >= zone);
     let made = (0..count).filter_map(|turn| {
         let seed = crate::worldgen::mix(seed.wrapping_add(u64::from(turn) + 1));
         let mut dice = Dice(seed);
-        let drawn = match row.rarity.draw(&mut dice)? {
-            DropRarity::Is(rarity) => rarity,
-            DropRarity::Shadow => match rules.shadow.draw(&mut dice)? {
-                DropRarity::Is(rarity) => rarity,
-                DropRarity::Shadow => return None,
-            },
+        let kind = libretrv_store::WorldKind::Delve;
+        let drawn = match row {
+            Some(row) => rules.drawn(&row.rarity, &mut dice)?,
+            None => rules.rarity_at(kind, zone, &mut dice)?,
         };
         let rarity = drops::magic_find(drawn, chance, rules.most_at(zone), &mut dice);
         let stars = rules.stars.draw(&mut dice)?.0;
@@ -744,6 +856,12 @@ impl Registry {
         let plans = instance.delve().map(|delve| &delve.plans);
         let plan = plans.and_then(|plans| plans.made(device.tier));
         let biome = plan.map(|plan| plan.biome.clone()).unwrap_or_default();
+        let decor = (DelveData::builtin().plan.biomes.iter())
+            .find(|row| row.key == biome)
+            .map_or("", |row| row.decor.as_str());
+        let path: Vec<String> = plan.map_or_else(Vec::new, |plan| {
+            plan.types.iter().map(|made| made.name.clone()).collect()
+        });
         let looters: Vec<_> = (looters.into_iter())
             .filter_map(|session| {
                 let player = instance.sim.players.get(&session)?;
@@ -780,6 +898,8 @@ impl Registry {
                 present,
                 boss: &state.boss,
                 biome: &biome,
+                decor,
+                path: &path,
             };
             let made = chest_items(&content, &roll, (wearer.as_ref(), magic_find), seed);
             let (mut drawn, gear) = made;
@@ -832,9 +952,11 @@ impl Registry {
                 loot.trophies.path
             };
             // Its tag's own row rolls with the kill's loot; the rest of the delve's rate here.
+            let spec = (content.prefabs.get(&death.prefab)).and_then(|prefab| prefab.loot);
+            let factor = spec.map_or(1.0, |spec| spec.factor);
             let had = |tag: &str| -> f32 {
                 let rolls = content.loot_tags.rolls(tag).iter();
-                rolls.map(|roll| roll.chance).sum()
+                rolls.map(|roll| roll.chance_at(factor)).sum()
             };
             let trophy = (death.tags.iter())
                 .find_map(|tag| Some((trophy_of(&content, tag)?, (rate - had(tag)).max(0.0))));
@@ -843,9 +965,7 @@ impl Registry {
                 delve.plans.made(n).map_or(0, |plan| plan.depth)
             });
             let coin = loot.xp_coin.on && !boss && depth >= loot.xp_coin.from_depth;
-            let reach = (content.prefabs.get(&death.prefab))
-                .and_then(|prefab| prefab.loot)
-                .map_or(near.reach, |spec| spec.reach);
+            let reach = spec.map_or(near.reach, |spec| spec.reach);
             let killer = death
                 .killer
                 .filter(|k| instance.sim.players.contains_key(k));
@@ -1063,6 +1183,8 @@ mod tests {
                         present: true,
                         boss: "",
                         biome: "",
+                        decor: "",
+                        path: &[],
                     };
                     let (drawn, gear) = chest_items(content, &roll, (Some(&wearer), 0.0), seed);
                     assert_eq!(gear, want as usize, "{prefab} seed {seed}");
@@ -1088,10 +1210,19 @@ mod tests {
                 let allowed = match (zone, source) {
                     (1, ChestSource::Heavy) => vec![item_rarity::LEGENDARY],
                     (1, _) => vec![item_rarity::EPIC, item_rarity::LEGENDARY],
+                    (7, _) => vec![
+                        item_rarity::LEGENDARY,
+                        item_rarity::RELIC,
+                        item_rarity::RESPLENDENT,
+                        item_rarity::SHADOW1,
+                        item_rarity::SHADOW2,
+                    ],
                     _ => vec![
                         item_rarity::LEGENDARY,
                         item_rarity::RESPLENDENT,
                         item_rarity::SHADOW1,
+                        item_rarity::SHADOW2,
+                        item_rarity::SHADOW3,
                     ],
                 };
                 assert!(
@@ -1099,6 +1230,20 @@ mod tests {
                     "{prefab}: {rarities:?}"
                 );
             }
+        }
+        // At 15 as any other chest's: 75 Relic and 68 Legendary pieces of 193 seen.
+        let made = pieces(
+            content,
+            &chests.rarity.standard,
+            15,
+            (&wearer, 0.0),
+            2_000,
+            7,
+        );
+        for wanted in [item_rarity::LEGENDARY, item_rarity::RELIC] {
+            let is = |piece: &&(ItemStack, bool)| matches!(&piece.0.data, ItemData::Gear(data) if data.rarity == wanted);
+            let share = made.iter().filter(is).count() as f32 / made.len() as f32;
+            assert!((0.28..0.42).contains(&share), "{wanted}: {share}");
         }
     }
 
@@ -1123,6 +1268,8 @@ mod tests {
                 present: true,
                 boss: "",
                 biome,
+                decor: "",
+                path: &[],
             };
             (0..400).any(|seed| {
                 let seed = crate::worldgen::mix(seed);
@@ -1131,8 +1278,80 @@ mod tests {
             })
         };
         let (hexed, carpet) = (&finds[0].item, &finds[4].item);
+        let snacks = &finds[finds.len() - 4..finds.len() - 1];
+        for (depth, held) in [(49, 0), (50, 1), (119, 1), (120, 2)] {
+            for (n, snack) in snacks.iter().enumerate() {
+                assert_eq!(
+                    given("", depth, &snack.item),
+                    n == held,
+                    "{} at {depth}",
+                    snack.item
+                );
+            }
+        }
+        for seed in 0..40 {
+            let roll = ChestRoll {
+                source: ChestSource::Standard,
+                depth: 30,
+                zone: 1,
+                pieces: 0,
+                present: true,
+                boss: "",
+                biome: "Library",
+                decor: "",
+                path: &[],
+            };
+            let (drawn, _) = chest_items(&content, &roll, (None, 0.0), crate::worldgen::mix(seed));
+            let books = drawn
+                .items
+                .iter()
+                .filter(|stack| stack.prefab.contains("delve_carpet"));
+            assert_eq!(books.count(), 1, "seed {seed}");
+        }
         assert!(given("Neon", 20, hexed) && !given("Volcano", 20, hexed));
         assert!(given("Library", 120, carpet) && !given("Library", 119, carpet));
+    }
+
+    /// A chest gives the unlocks and banner of its own tier, a generic boss's as well.
+    #[test]
+    fn a_chest_gives_its_tiers_unlocks() {
+        let own = [
+            "item/unlocker/delve/boss/generic/plasmared_boss",
+            "item/recipe/equipmentappearance_banner_generic_plasmared_boss",
+            "item/unlocker/delve/path/crab_blue",
+            "item/unlocker/delve/decor/neonunderground",
+        ];
+        let part = "item/crafting/delvebanner/banner_flag_neoncity_blue_001";
+        let made = own.iter().chain([&part]).map(|path| item(path)).collect();
+        let (_store, registry, _) = world(made, Vec::new());
+        let path = ["crab_blue".to_owned()];
+        let roll = ChestRoll {
+            source: ChestSource::Heavy,
+            depth: 120,
+            zone: 12,
+            pieces: 0,
+            present: true,
+            boss: "npc/delve/boss/generic/plasmared_boss",
+            biome: "Neon",
+            decor: "neonUnderground",
+            path: &path,
+        };
+        let mut fell = BTreeMap::new();
+        for seed in 0..4000 {
+            let seed = crate::worldgen::mix(seed);
+            let (drawn, _) = chest_items(registry.content(), &roll, (None, 0.0), seed);
+            for stack in drawn.items {
+                *fell.entry(stack.prefab).or_insert(0u32) += 1;
+            }
+        }
+        for (path, percent) in own
+            .into_iter()
+            .zip([5.0, 4.0, 7.0, 2.0])
+            .chain([(part, 7.1)])
+        {
+            let share = fell.get(path).map_or(0.0, |&n| f64::from(n) / 40.0);
+            assert!((share - percent).abs() < 1.5, "{path}: {share} %");
+        }
     }
 
     #[test]
@@ -1150,6 +1369,7 @@ mod tests {
         let loot = |count: f32, reach: f32| LootSpec {
             count,
             floor: item_rarity::EPIC,
+            factor: 1.0,
             reach,
         };
         let standard = Prefab {

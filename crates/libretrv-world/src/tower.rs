@@ -186,7 +186,7 @@ pub struct PinnacleZone {
 pub struct TitanStats {
     /// Every row's stats, by index.
     pub shared: BTreeMap<usize, f32>,
-    pub rows: BTreeMap<String, Vec<TitanRow>>,
+    pub rows: BTreeMap<String, TitanRow>,
 }
 
 /// A prefab's numbers at a level they were seen at.
@@ -203,6 +203,34 @@ pub struct TitanRow {
     /// Its other stats, by index.
     #[serde(default)]
     pub more: BTreeMap<usize, f32>,
+    /// Its numbers at the other levels it was seen at.
+    #[serde(default)]
+    pub seen: BTreeMap<u8, SeenNumbers>,
+}
+
+/// What a level a prefab was seen at says of it.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct SeenNumbers {
+    pub health: f64,
+    pub outgoing: f32,
+    pub stability: f32,
+}
+
+impl TitanRow {
+    /// The level seen nearest to `level` (of two as near, the higher one) and its numbers.
+    fn nearest(&self, level: u8) -> (u8, SeenNumbers) {
+        let own = SeenNumbers {
+            health: self.health,
+            outgoing: self.outgoing,
+            stability: self.stability,
+        };
+        let seen = self.seen.iter().map(|(&level, &numbers)| (level, numbers));
+        let key = |at: u8| (at.abs_diff(level), std::cmp::Reverse(at));
+        seen.fold((self.level, own), |best, row| {
+            if key(row.0) < key(best.0) { row } else { best }
+        })
+    }
 }
 
 /// A mob's numbers at its level ([`TitanStats::at`]): its MaxHealth, and its stats by index.
@@ -215,25 +243,28 @@ pub struct MobNumbers {
 }
 
 impl TitanStats {
-    /// The numbers of a mob of `prefab` at `level`: its row's nearest to it. Its health and stat 12 grow
-    /// from that row's level to `level` as an ordinary mob's grow in `tiers`. In mob_tiers.yaml,
-    /// health goes times health(`level`) over health(row level). Stat 12 goes times
-    /// outgoing(`level`) over outgoing(row level). This scaling is a guess.
+    /// The numbers of a mob of `prefab` at `level`: the ones seen there. At a level it wasn't seen
+    /// at, health and stat 12 grow from the nearest that was as an ordinary mob's do in `tiers`,
+    /// each by its column of mob_tiers.yaml, which is a guess.
     #[must_use]
     pub fn at(&self, tiers: &MobTiers, prefab: &str, level: u8) -> Option<MobNumbers> {
-        let rows = self.rows.get(prefab)?;
-        let row = rows.iter().min_by_key(|row| row.level.abs_diff(level))?;
-        let tier = |level: u8| tiers.level(ZoneLevel::clamped(level.into()));
-        let (to, from) = (tier(level), tier(row.level));
-        let health = to.health / from.health;
-        let outgoing = f64::from(to.outgoing) / f64::from(from.outgoing);
+        let row = self.rows.get(prefab)?;
+        let (known, numbers) = row.nearest(level);
+        let (health, outgoing) = if known == level {
+            (1.0, 1.0)
+        } else {
+            let tier = |level: u8| tiers.level(ZoneLevel::clamped(level.into()));
+            let (to, from) = (tier(level), tier(known));
+            let outgoing = f64::from(to.outgoing) / f64::from(from.outgoing);
+            (to.health / from.health, outgoing)
+        };
         let mut stats = self.shared.clone();
         stats.extend(&row.more);
-        stats.insert(crate::combat::STABILITY, row.stability);
-        let outgoing = (f64::from(row.outgoing) * outgoing) as f32;
+        stats.insert(crate::combat::STABILITY, numbers.stability);
+        let outgoing = (f64::from(numbers.outgoing) * outgoing) as f32;
         stats.insert(crate::combat::OUTGOING_DAMAGE, outgoing);
         Some(MobNumbers {
-            health: (row.health * health).round(),
+            health: (numbers.health * health).round(),
             stats,
         })
     }
@@ -390,11 +421,7 @@ impl TowerData {
             return Err(refused("a floor type has no mobs, or there is none"));
         }
         let numbers = &data.titan_stats;
-        let mut rows = numbers.rows.values();
-        if rows.any(Vec::is_empty) {
-            return Err(refused("a titan_stats prefab has no row"));
-        }
-        let rows = numbers.rows.values().flatten();
+        let rows = numbers.rows.values();
         let mut indices = rows
             .flat_map(|row| row.more.keys())
             .chain(numbers.shared.keys());
@@ -452,20 +479,9 @@ impl TowerData {
             let items = items.map(|input| (input.prefab.clone(), counts));
             Some(Roll {
                 difficulty: Some(difficulty),
-                zones: None,
-                biomes: Vec::new(),
-                table: None,
                 chance,
-                gear: Vec::new(),
                 items: items.collect(),
-                one: false,
-                step: 1,
-                odds: Vec::new(),
-                gem_box: None,
-                class_gem: BTreeMap::new(),
-                found: None,
-                days: Vec::new(),
-                daily: None,
+                ..Roll::default()
             })
         });
         self.drops = drops.collect();

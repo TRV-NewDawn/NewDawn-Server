@@ -40,9 +40,9 @@ impl Rest {
 }
 
 /// What a stopped world held in memory alone, given back at its next load. That is its
-/// fog, the dungeons found and cleared and their ended quests, and the rewards nobody
-/// took yet. It also holds the traps' clock and the cells they changed, the fished
-/// pools and the dice.
+/// fog, the dungeons found and cleared, their ended quests and which had their quest
+/// portals, and the rewards nobody took yet. It also holds the traps' clock and the cells
+/// they changed, the fished pools and the dice.
 #[derive(Debug)]
 pub(crate) struct Keepsake {
     explored: crate::explored::Explored,
@@ -52,6 +52,7 @@ pub(crate) struct Keepsake {
         std::sync::Arc<crate::dungeons::PlacedDungeon>,
     )>,
     ended: BTreeSet<[i32; 3]>,
+    portals: BTreeSet<[i32; 3]>,
     rewards: Vec<Reward>,
     epoch: Option<Instant>,
     transient: crate::traps::Transient,
@@ -85,12 +86,14 @@ impl Instance {
     /// that still stand.
     pub(crate) fn keepsake(&mut self) -> Keepsake {
         let rewards = self.rewards();
+        let portals = self.with_quest_portals().collect();
         let runs = &mut self.runs;
         Keepsake {
             explored: std::mem::take(&mut self.explored),
             cleared: std::mem::take(&mut runs.cleared),
             found: std::mem::take(&mut runs.found),
             ended: std::mem::take(&mut runs.ended),
+            portals,
             rewards,
             epoch: runs.epoch.take(),
             transient: std::mem::take(&mut self.transient),
@@ -101,13 +104,14 @@ impl Instance {
     }
 
     /// A stopped world loaded again: `kept` given back ([`Instance::restore`]), the quest portals
-    /// of its cleared dungeons standing again where and as their clears stood them
-    /// (`Instance::stand_cleared_portals`), and its rewards nobody took where they stood, with
+    /// of its dungeons standing again where and as their clears stood them
+    /// (`Instance::stand_portals_again`), and its rewards nobody took where they stood, with
     /// new ids. The world is empty, so nobody is told.
     pub(crate) fn come_back(&mut self, mut kept: Keepsake) {
         let rewards = std::mem::take(&mut kept.rewards);
+        let portals = std::mem::take(&mut kept.portals);
         self.restore(kept);
-        self.stand_cleared_portals();
+        self.stand_portals_again(portals);
         for reward in rewards {
             let id = self.sim.ids.next();
             self.spawn_prop(id, reward.prop, reward.at);

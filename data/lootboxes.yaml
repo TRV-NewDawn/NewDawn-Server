@@ -99,6 +99,8 @@ pinatas:
   src: client
   others: 7    # The items' text
   tags:
+    # "2 Mount" in the odds string: two that come apart, as seen of Spring's, Summer's, Winter's, the Party Animals',
+    # Starglint's, Shamrockin's and the Primal thrower's (161 cubes of December 2026, an even number each time).
     springpinata:   # Spring Pinatas
       src: client
       items: [item/pinata_spring, item/pinata_spring_notrade, item/consumable/mastery/pinata_partybomb_spring,
@@ -106,14 +108,14 @@ pinatas:
       anyone:
         - {p: 0.01, item: item/dragon/egg/pinata_notrade}
         - {p: 10, item: item/unlocker/recipe_springpinata}
-        - {p: 0.03, item: item/mount/pinata_spring}
+        - {p: 0.03, item: item/mount/pinata_spring, n: [2, 2], apart: true}
         - {p: 1, gear: {item: equipment/spring_helm_pinata}}
         - {p: 10, item: item/unlocker/style_spring}
-        - {p: 100, table: pinata_spring_common, n: [10, 10]}
+        - {p: 100, table: pinata_spring_common, n: [15, 15]}   # seen 693 times
       thrower:
         - {p: 0.2, item: item/dragon/egg/pinata_notrade}
         - {p: 25, item: item/unlocker/recipe_springpinata}
-        - {p: 2, item: item/mount/pinata_spring}
+        - {p: 2, item: item/mount/pinata_spring, n: [2, 2], apart: true}
         - {p: 4, gear: {item: equipment/spring_helm_pinata}}
         - {p: 25, item: item/unlocker/style_spring}
         - {p: 100, table: pinata_spring_common, n: [100, 100]}
@@ -124,14 +126,14 @@ pinatas:
       anyone:
         - {p: 0.01, item: item/dragon/egg/pinata_notrade}
         - {p: 10, item: item/unlocker/recipe_summerpinata}
-        - {p: 0.03, item: item/mount/pinata_summer}
+        - {p: 0.03, item: item/mount/pinata_summer, n: [2, 2], apart: true}
         - {p: 1, gear: {item: equipment/summer_helm_pinata}}
         - {p: 10, item: item/unlocker/style_summer}
         - {p: 100, table: pinata_summer_common, n: [10, 10]}
       thrower:
         - {p: 0.2, item: item/dragon/egg/pinata_notrade}
         - {p: 25, item: item/unlocker/recipe_summerpinata}
-        - {p: 2, item: item/mount/pinata_summer}
+        - {p: 2, item: item/mount/pinata_summer, n: [2, 2], apart: true}
         - {p: 4, gear: {item: equipment/summer_helm_pinata}}
         - {p: 25, item: item/unlocker/style_summer}
         - {p: 100, table: pinata_summer_common, n: [100, 100]}
@@ -141,12 +143,12 @@ pinatas:
               item/pinata_partybomb]
       anyone:
         - {p: 0.01, item: item/dragon/egg/pinata_notrade}
-        - {p: 0.03, item: item/mount/pinata_halloween}
+        - {p: 0.03, item: item/mount/pinata_halloween, n: [2, 2], apart: true}
         - {p: 1, gear: {item: equipment/shadowseve_helm_pinata}}
         - {p: 100, table: pinata_summer_common, n: [10, 10]}
       thrower:
         - {p: 0.2, item: item/dragon/egg/pinata_notrade}
-        - {p: 2, item: item/mount/pinata_halloween}
+        - {p: 2, item: item/mount/pinata_halloween, n: [2, 2], apart: true}
         - {p: 4, gear: {item: equipment/shadowseve_helm_pinata}}
         - {p: 25, item: item/unlocker/style_autumn}
         - {p: 100, table: pinata_summer_common, n: [100, 100]}
@@ -157,13 +159,13 @@ pinatas:
       anyone:
         - {p: 0.01, item: item/dragon/egg/pinata_notrade}
         - {p: 5, item: item/unlocker/recipe_winterpinata}
-        - {p: 0.03, item: item/mount/pinata_winter}
+        - {p: 0.03, item: item/mount/pinata_winter, n: [2, 2], apart: true}
         - {p: 5, table: pinata_winter_styles}
         - {p: 100, table: pinata_winter_common, n: [10, 10]}
       thrower:
         - {p: 0.2, item: item/dragon/egg/pinata_notrade}
         - {p: 30, item: item/unlocker/recipe_winterpinata}
-        - {p: 2, item: item/mount/pinata_winter}
+        - {p: 2, item: item/mount/pinata_winter, n: [2, 2], apart: true}
         - {p: 25, table: pinata_winter_styles}
         - {p: 100, table: pinata_winter_common, n: [100, 100]}
     pinata:   # Party Animals
@@ -172,40 +174,42 @@ pinatas:
               item/pinata_partybomb]
       anyone:
         - {p: 0.01, item: item/dragon/egg/pinata_notrade}
-        - {p: 0.03, item: item/mount/pinata}
+        - {p: 0.03, item: item/mount/pinata, n: [2, 2], apart: true}
         - {p: 3, table: pinata_block_recipes}
         - {p: 5, table: pinata_biome_recipes}
-        - {p: 100, table: pinata_party_common, n: [10, 10]}
+        - {p: 100, table: pinata_party_common, n: [15, 15]}   # seen 278 times
       thrower:
         - {p: 0.2, item: item/dragon/egg/pinata_notrade}
-        - {p: 2, item: item/mount/pinata}
+        - {p: 2, item: item/mount/pinata, n: [2, 2], apart: true}
         - {p: 1, item: item/crafting/pearl}
         - {p: 5, gear: {item: equipment/helm_pinata}}
         - {p: 30, table: pinata_biome_recipes}
         - {p: 100, table: pinata_party_common, n: [100, 100]}
-    crystalpinata:   # Crystal Pinatas
+    crystalpinata:   # Crystal Pinatas; the amounts by 1,778 of them, ten times as many for the thrower
       src: client
       items: [item/pinata_crystal_notrade, item/consumable/mastery/pinata_partybomb_crystal]
       anyone:
         - {p: 0.01, item: item/dragon/egg/pinata_notrade}
         - {p: 0.06, table: pinata_crystal_rares}
-        - {p: 100, table: pinata_crystal_common, n: [10, 10]}
+        - {p: 2.5, table: pinata_crystal_styles}
+        - {p: 100, table: pinata_crystal_common}
       thrower:
         - {p: 0.2, item: item/dragon/egg/pinata_notrade}
         - {p: 6, table: pinata_crystal_rares}
-        - {p: 100, table: pinata_crystal_common, n: [100, 100]}
+        - {p: 25, table: pinata_crystal_styles}
+        - {p: 100, table: pinata_crystal_common_thrower}
     valentinespinata:   # Romancing Pinatas
       src: client
       items: [item/pinata_valentines_notrade, item/consumable/mastery/pinata_partybomb_valentines,
               item/pinata_partybomb]
       anyone:
-        - {p: 0.03, item: item/mount/pinata_valentines}
-        - {p: 0.03, item: item/pet/fae_cupid}
-        - {p: 0.008, item: item/wings/heart}
+        - {p: 0.03, item: item/mount/pinata_valentines, n: [2, 2], apart: true}
+        - {p: 0.03, item: item/pet/fae_cupid, n: [2, 2], apart: true}
+        - {p: 0.008, item: item/wings/heart, n: [2, 2], apart: true}
         - {p: 5, table: pinata_romancing_styles}
         - {p: 100, table: pinata_summer_common, n: [10, 10]}
       thrower:
-        - {p: 10, table: pinata_romancing_rares}
+        - {p: 10, table: pinata_romancing_rares, n: [2, 2], apart: true}
         - {p: 25, table: pinata_romancing_styles}
         - {p: 100, table: pinata_summer_common, n: [100, 100]}
     stqubeslickpinata:   # Shamrockin' Pinatas
@@ -213,42 +217,43 @@ pinatas:
       items: [item/pinata_stqubeslick_notrade, item/consumable/mastery/pinata_partybomb_stqubeslick,
               item/pinata_partybomb]
       anyone:
-        - {p: 0.03, item: item/mount/pinata_stqubeslick}
-        - {p: 0.03, item: item/pet/wheel_springflower}
+        - {p: 0.03, item: item/mount/pinata_stqubeslick, n: [2, 2], apart: true}
+        - {p: 0.03, item: item/pet/wheel_springflower, n: [2, 2], apart: true}
         - {p: 5, table: pinata_shamrockin_styles}
         - {p: 100, table: pinata_summer_common, n: [10, 10]}
       thrower:
-        - {p: 10, table: pinata_shamrockin_rares}
+        - {p: 10, table: pinata_shamrockin_rares, n: [2, 2], apart: true}
         - {p: 25, table: pinata_shamrockin_styles}
         - {p: 100, table: pinata_summer_common, n: [100, 100]}
-    # Starglint Pinatas: no odds in their text, so these follow what 21 throws dropped in S1. The
-    # others' commons x10, the thrower's x10 and x100. A style came for the thrower 9 in 21, for the
-    # others 4 in 147. The chances are guesses: the others' 5 as the styled pinatas' above, the
-    # thrower's 40 to give about 9 in 21.
+    # Starglint Pinatas and Curious Clubyatas have no odds in their text. These follow what 1,967 and 997 of them gave in
+    # December 2026, 14,088 and 7,049 rolls of the players near and 1,967 and 997 of their throwers: the commons in
+    # Summer's shares, a style 7 % and 7.5 % for anyone and some 27 % and 34 % for the thrower.
     starbarpinata:
       src: capture
       items: [item/pinata_starbar_notrade, item/consumable/mastery/pinata_partybomb_starbar]
       anyone:
-        - {p: 5, table: pinata_starbar_styles, src: chosen}
-        - {p: 100, table: pinata_starbar_common, n: [10, 10]}
+        - {p: 0.01, item: item/dragon/egg/pinata_notrade, src: inferred}
+        - {p: 0.03, item: item/mount/pinata_starbar, n: [2, 2], apart: true}
+        - {p: 7, table: pinata_starbar_styles}
+        - {p: 100, table: pinata_summer_common, n: [10, 10]}
       thrower:
-        - {p: 40, table: pinata_starbar_styles, src: chosen}
-        - {p: 100, table: pinata_starbar_common, n: [100, 100]}
-    # Curious Clubyatas: no odds in their text, so what one thrower's 17 throws dropped in a club's
-    # world (103-475; no one else near). A common x10 and a common x100 from each, a style 3 in 17,
-    # the mount 1 in 17. No rare ore and no egg (none in Starglint's either, whose creature bears
-    # the same egg tag).
-    clubitpinata:
+        - {p: 0.2, item: item/dragon/egg/pinata_notrade}
+        - {p: 2, item: item/mount/pinata_starbar, n: [2, 2], apart: true}
+        - {p: 28, table: pinata_starbar_styles}
+        - {p: 100, table: pinata_summer_common, n: [100, 100]}
+    clubitpinata:   # one mount
       src: capture
       items: [item/pinata_clubit, item/pinata_clubit_notrade, item/consumable/mastery/pinata_partybomb_clubit]
       anyone:
-        - {p: 0.03, item: item/mount/pinata_clubit, src: chosen}
-        - {p: 5, table: pinata_clubit_styles, src: chosen}
-        - {p: 100, table: pinata_clubit_common, n: [10, 10]}
+        - {p: 0.01, item: item/dragon/egg/pinata_notrade, src: inferred}
+        - {p: 0.03, item: item/mount/pinata_clubit}
+        - {p: 8, table: pinata_clubit_styles}
+        - {p: 100, table: pinata_summer_common, n: [10, 10]}
       thrower:
-        - {p: 6, item: item/mount/pinata_clubit}
-        - {p: 13, table: pinata_clubit_styles}
-        - {p: 100, table: pinata_clubit_common, n: [100, 100]}
+        - {p: 0.2, item: item/dragon/egg/pinata_notrade}
+        - {p: 2, item: item/mount/pinata_clubit}
+        - {p: 30, table: pinata_clubit_styles}
+        - {p: 100, table: pinata_summer_common, n: [100, 100]}
     # Bobble Pods: the tag of all nine pods its explosion's 0x226 draws. The eight hat pods also
     # carry its _hat tag. They give their "Rare for Bobble Pods spawned with Hats - 6%" (the
     # install's odds string), the Ridable Bobble Pod mount's unlocker, to every player who rolls.
@@ -299,7 +304,7 @@ pinatas:
       anyone:
         - {p: 0.01, item: item/dragon/egg/pinata_notrade, src: client}
         - {p: 0.03, item: item/mount/pinata_shadow, src: client}
-        - {p: 10, item: item/unlocker/style_shadow, src: chosen} # the wiki's "Shadow Style Surprise"
+        - {p: 5, item: item/unlocker/style_shadow, src: capture} # the wiki's "Shadow Style Surprise"; 9 of 189
         - {p: 100, table: pinata_shadow_common, n: [20, 20]}
       thrower:
         - {p: 0.2, item: item/dragon/egg/pinata_notrade, src: client}
@@ -308,23 +313,21 @@ pinatas:
         - {p: 5, gear: {item: equipment/helm_pinata_shadow}, src: client}
         - {p: 25, item: item/unlocker/style_shadow, n: [1, 2], src: chosen}
         - {p: 100, table: pinata_shadow_common, n: [140, 140]}   # the wiki's 20-140
-    # Mastery Pinatas: Flux 100, Formicite 30, Infinium 30, the two stashes, the helm, the mount and the egg (wiki).
+    # Mastery Pinatas: Flux, Formicite, Infinium, the two stashes, the helm, the mount and the egg (wiki).
     masterypinata:
       src: wiki
       items: [item/pinata_mastery, item/consumable/mastery/pinata_partybomb_mastery, item/pinata_partybomb]
       anyone:
         - {p: 0.01, item: item/dragon/egg/pinata_notrade, src: client}
         - {p: 0.03, item: item/mount/pinata_mastery, src: client}
-        - {p: 5, item: item/unlocker/style_omni, src: chosen}  # Super Style Stash
-        - {p: 5, item: item/unlocker/recipe_omni, src: chosen} # Super Recipe Stash
-        - {p: 100, table: pinata_mastery_common_anyone, src: chosen}
+        - {p: 5, item: item/unlocker/style_omni, src: capture}  # Super Style Stash; 57 of 1,218
+        - {p: 2, item: item/unlocker/recipe_omni, src: capture} # Super Recipe Stash; 22 of 1,218
+        - {p: 100, table: pinata_mastery_common_anyone, src: capture}
       thrower:
         - {p: 0.2, item: item/dragon/egg/pinata_notrade, src: client}
         - {p: 2, item: item/mount/pinata_mastery, src: client}
         - {p: 5, gear: {item: equipment/helm_pinata_mastery}, src: client}
-        - {p: 25, item: item/unlocker/style_omni, src: chosen}
-        - {p: 25, item: item/unlocker/recipe_omni, src: chosen}
-        - {p: 100, table: pinata_mastery_common}
+        - {p: 100, table: pinata_mastery_common}   # no stash of the thrower's own: 7 in 174, as many as anyone's
     # Celebratory Pinatas: Pinata Coins 1-3 and a Confetti Ball, the Pinhead and the mount (wiki); no egg tag.
     trovepinata:
       src: wiki
@@ -399,51 +402,51 @@ tables:
       - {p: 1.69, item: item/crafting/cupcake, n: [9, 13]}
       - {p: 1.69, item: item/crafting/enchwood, n: [11, 20]}
       - {p: 1.69, item: item/crafting/faeriedust, n: [7, 13]}
-      - {p: 1.69, item: item/crafting/diamond, n: [5, 7]}
-      - {p: 1.69, item: item/crafting/plasmium, n: [50, 70]}             # the string's "Pasmium"
-      - {p: 1.69, item: item/crafting/mushroomparts, n: [11, 20]}
+      - {p: 1.69, item: item/crafting/diamond, n: [4, 7]}
+      - {p: 1.69, item: item/crafting/plasmium, n: [50, 90]}             # the string's "Pasmium"
+      - {p: 1.69, item: item/crafting/mushroomparts, n: [19, 33]}
       - {p: 1.69, item: item/crafting/ore_common, n: [90, 110]}           # Shapestone Ore
-      - {p: 1.69, item: item/crafting/ore_uncommon, n: [45, 65]}         # Formicite Ore
+      - {p: 1.69, item: item/crafting/ore_uncommon, n: [35, 65]}         # Formicite Ore
       - {p: 1.69, item: item/crafting/ore_rare, n: [11, 20]}             # Infinium Ore
       - {p: 1.69, item: item/crafting/ore_cinnabar, n: [7, 13]}
       - {p: 1.69, item: item/crafting/robotparts, n: [9, 13]}
       - {p: 1.69, item: item/crafting/blankscroll, n: [2, 4]}
       - {p: 1.69, item: item/crafting/radiantshard, n: [45, 65]}
       - {p: 1.69, item: item/crafting/seashell, n: [11, 20]}
-      - {p: 1.69, item: item/crafting/meteor_fragment, n: [2, 3]}
+      - {p: 1.69, item: item/crafting/meteor_fragment, n: [1, 3]}
       - {p: 1.69, item: item/crafting/darksoul, n: [1, 2]}             # Somber Souls
       - {p: 1.69, item: item/crafting/goldensoul, n: [1, 2]}
       # Flux at 21 amounts between these two (56 openings of 127), some 17 apart.
       - {p: 50.59, item: item/crafting/flux, n: [150, 550]}
   # Its Uncommon 13 %.
   chaoschest_uncommonitems:
-    src: client
+    src: client   # the amounts of Formicite and meteorite seen, the others as their like by the old starter chest's list
     rows:
-      - {p: 0.07, item: item/crafting/bones}
-      - {p: 0.07, item: item/crafting/bottle}
-      - {p: 0.07, item: item/crafting/buggoo}
-      - {p: 0.07, item: item/crafting/bulb_sun}
-      - {p: 0.07, item: item/crafting/cupcake}
-      - {p: 0.07, item: item/crafting/enchwood}
-      - {p: 0.07, item: item/crafting/faeriedust}
+      - {p: 0.07, item: item/crafting/bones, n: [50, 50]}
+      - {p: 0.07, item: item/crafting/bottle, n: [50, 50]}
+      - {p: 0.07, item: item/crafting/buggoo, n: [75, 75]}
+      - {p: 0.07, item: item/crafting/bulb_sun, n: [250, 250]}
+      - {p: 0.07, item: item/crafting/cupcake, n: [50, 50]}
+      - {p: 0.07, item: item/crafting/enchwood, n: [100, 100]}
+      - {p: 0.07, item: item/crafting/faeriedust, n: [50, 50]}
       - {p: 0.07, item: item/crafting/plasmium}
-      - {p: 0.07, item: item/crafting/diamond}
-      - {p: 0.07, item: item/crafting/mushroomparts}
-      - {p: 0.07, item: item/crafting/ore_common}
+      - {p: 0.07, item: item/crafting/diamond, n: [25, 25]}
+      - {p: 0.07, item: item/crafting/mushroomparts, n: [125, 125]}
+      - {p: 0.07, item: item/crafting/ore_common, n: [500, 500]}
       - {p: 0.07, item: item/crafting/ore_uncommon, n: [250, 250]}
-      - {p: 0.07, item: item/crafting/ore_rare}
-      - {p: 0.07, item: item/crafting/robotparts}
-      - {p: 0.07, item: item/crafting/blankscroll}
-      - {p: 0.07, item: item/crafting/radiantshard}
-      - {p: 0.07, item: item/crafting/seashell}
+      - {p: 0.07, item: item/crafting/ore_rare, n: [75, 75]}
+      - {p: 0.07, item: item/crafting/robotparts, n: [50, 50]}
+      - {p: 0.07, item: item/crafting/blankscroll, n: [15, 15]}
+      - {p: 0.07, item: item/crafting/radiantshard, n: [250, 250]}
+      - {p: 0.07, item: item/crafting/seashell, n: [75, 75]}
       - {p: 0.07, item: item/crafting/meteor_fragment, n: [10, 10]}
-      - {p: 0.07, item: item/crafting/darksoul}
-      - {p: 0.07, item: item/crafting/goldensoul}
+      - {p: 0.07, item: item/crafting/darksoul, n: [5, 5]}
+      - {p: 0.07, item: item/crafting/goldensoul, n: [5, 5]}
       - {p: 1.72, item: item/crafting/flux}
       - {p: 2.15, item: item/crafting/pearl}                # Pearl of Wisdom
       - {p: 0.72, item: item/unlocker/style_omni}           # Super Style Stash
       - {p: 1.44, item: item/gem/booster/booster2}          # Glittering Horseshoe
-      - {p: 0.5, item: item/lootbox/chaoschest, n: [5, 5]}  # n: odds-community
+      - {p: 0.5, item: item/lootbox/chaoschest_notrade, n: [5, 5]}  # n: odds-community
       - {p: 5.03, item: item/crafting/chaoscore, n: [1, 1]}
   # Its Rare 1 %, and the whole Golden Chaos Chest: prefabs/meta/chaoschest's f3, f4 and f6 (0.25, 0.65, 0.1) read
   # as this split; the Golden Chaos Chest's string sums to it, 25 / 65 / 10.03.
@@ -485,7 +488,7 @@ tables:
       - {p: 0.63, item: item/pet/mimic_chaos}
       - {p: 0.63, item: item/boat/clipper_chaos}
       - {p: 0.63, item: item/boat/galleon_chaos}
-      - {p: 2.6, item: item/lootbox/chaoschest, n: [50, 50]} # n: odds-community
+      - {p: 2.6, item: item/lootbox/chaoschest_notrade, n: [50, 50]} # n: odds-community
       - {p: 2.6, item: item/pinata_shadow}
 
   # Chaos Mega-Core: Chaos Cores * 4 or 6-10 / 11-13 / 21 or 33 (odds-community), each choice even (odds-estimate).
@@ -511,13 +514,13 @@ tables:
   lockbox_tower_forge_big_uncommon: {src: client, rows: [{p: 13, item: item/crafting/flux, n: [5000, 7500]}]}  # n: wiki
   lockbox_tower_forge_big_rare: {src: client, rows: [{p: 1, item: item/crafting/fluxcanister, n: [1, 1]}]}
   # Gem Booster Box (gems/booster).
-  lockbox_gems_booster_common:
+  lockbox_gems_booster_common:   # the dusts' amount by one opening, the keys' four below too
     src: client
     rows:
-      - {p: 16.39, item: item/crafting/gemdust_blue}        # the string's Blue Gem Dust, now Water
-      - {p: 16.39, item: item/crafting/gemdust_red}         # Red, now Fire
-      - {p: 16.39, item: item/crafting/gemdust_yellow}      # Yellow, now Air
-      - {p: 16.39, item: item/crafting/gemdust_opal}
+      - {p: 16.39, item: item/crafting/gemdust_blue, n: [200, 200]}        # the string's Blue Gem Dust, now Water
+      - {p: 16.39, item: item/crafting/gemdust_red, n: [200, 200]}         # Red, now Fire
+      - {p: 16.39, item: item/crafting/gemdust_yellow, n: [200, 200]}      # Yellow, now Air
+      - {p: 16.39, item: item/crafting/gemdust_opal, n: [200, 200]}
       - {p: 16.38, item: item/gem/booster/booster2}         # Glittering Horseshoes
       - {p: 6.14, item: item/crafting/bindingdarkness}
   lockbox_gems_booster_uncommon:
@@ -525,7 +528,7 @@ tables:
     rows:
       - {p: 2.6, item: item/crafting/bindingdarkness}
       - {p: 7.8, item: item/gem/booster/booster4}           # Lapis Luckbugs
-      - {p: 2.6, item: item/crafting/goldenkey_gem_notrade}
+      - {p: 2.6, item: item/crafting/goldenkey_gem_notrade, n: [4, 4]}
   lockbox_gems_booster_rare:
     src: client
     rows:
@@ -978,19 +981,20 @@ tables:
       - {p: 31, item: item/crafting/ore_uncommon, n: [10, 10]}
       - {p: 28, item: item/crafting/ore_cinnabar, n: [10, 10]}
       - {p: 22, item: item/crafting/ore_rare, n: [10, 10]}
-  lockbox_mining_uncommon:
+  lockbox_mining_uncommon:   # the weights those seen, 22 older ones and 23 of December 2026
     src: capture
     rows:
-      - {p: 8, item: item/crafting/diamond, n: [1, 1]}
-      - {p: 6, item: item/crafting/ore_gl_upper, n: [5, 5]}
-      - {p: 3, item: item/crafting/veridium, n: [10, 10]}
-      - {p: 1, item: item/crafting/diamondshadow, n: [1, 1]}
-      - {p: 1, item: item/crafting/nitro_glitterine, n: [5, 5]}
-      - {p: 1.6, item: item/unlocker/recipe_block_plain, n: [1, 1]}   # the five alike, 8 seen
-      - {p: 1.6, item: item/unlocker/recipe_block_glass, n: [1, 1]}
-      - {p: 1.6, item: item/unlocker/recipe_block_metal, n: [1, 1]}
-      - {p: 1.6, item: item/unlocker/recipe_block_glow, n: [1, 1]}
-      - {p: 1.6, item: item/unlocker/recipe_block_texture, n: [1, 1]}
+      - {p: 13, item: item/crafting/diamond, n: [1, 1]}
+      - {p: 10, item: item/crafting/ore_gl_upper, n: [5, 5]}
+      - {p: 5, item: item/crafting/veridium, n: [10, 10]}
+      - {p: 3, item: item/crafting/diamondshadow, n: [1, 1]}
+      - {p: 2, item: item/crafting/nitro_glitterine, n: [5, 5]}
+      - {p: 2, item: item/crafting/ore_gl_lower, n: [5, 5]}
+      - {p: 3, item: item/unlocker/recipe_block_plain, n: [1, 1]}
+      - {p: 3, item: item/unlocker/recipe_block_glass, n: [1, 1]}
+      - {p: 3, item: item/unlocker/recipe_block_metal, n: [1, 1]}
+      - {p: 3, item: item/unlocker/recipe_block_glow, n: [1, 1]}
+      - {p: 3, item: item/unlocker/recipe_block_texture, n: [1, 1]}
   lockbox_mining_rare: {src: odds-community, rows: [{p: 1, item: item/pet/qubesly_diggsly}]}
 
   # The document's world boxes and the boxes whose text names their prizes: odds-community contents, each tier's rows
@@ -1061,7 +1065,7 @@ tables:
   lockbox_adventure_icegiant_common:
     src: wiki
     rows:
-      - {p: 1, item: item/unlocker/style_omni}
+      - {p: 20, item: item/unlocker/style_omni, src: capture}   # 12 of 15 commons
       - {p: 1, gear: {item: equipment/bow_warwreath}}
       - {p: 1, gear: {item: equipment/pistol_slayingsleigh}}
       - {p: 1, gear: {item: equipment/hat_xmashorns}}
@@ -1143,6 +1147,55 @@ tables:
       - {p: 45, item: item/wings/pegasus_shadow}
       - {p: 45, item: item/dragon/egg/darkshield_notrade_fragment}
       - {p: 10, item: item/mount/pegasus_shadow_notrade}    # Princey McEvilface
+  # The Tiny Quests' three-star boxes (their three tiers' tag is one): "Usually contains a random consumable item for
+  # your Allies" (text). By 6 and 3 openings, December 2026: a bronze box gives one, a silver one two, a gold one three.
+  # That they draw one list is inferred.
+  lockbox_tinyquest_3star_bronze:
+    src: capture
+    rows:
+      - {p: 2, item: item/consumable/tinyquest/stat_movementspeed_02, n: [1, 1]}
+      - {p: 2, item: item/consumable/tinyquest/stat_mining_02, n: [1, 1]}
+      - {p: 1, item: item/consumable/tinyquest/stat_energyregen_02, n: [1, 1]}
+      - {p: 1, item: item/consumable/tinyquest/stat_crit_both_02, n: [1, 1]}
+      - {p: 1, item: item/consumable/tinyquest/stat_flaskcapacity_02, n: [1, 1]}
+      - {p: 1, item: item/consumable/tinyquest/stat_experienceboost_02, n: [1, 1]}
+      - {p: 1, item: item/consumable/tinyquest/tag_flying_02, n: [1, 1]}
+  lockbox_tinyquest_3star_silver:
+    src: capture
+    rows:
+      - {p: 2, item: item/consumable/tinyquest/stat_movementspeed_02, n: [2, 2]}
+      - {p: 2, item: item/consumable/tinyquest/stat_mining_02, n: [2, 2]}
+      - {p: 1, item: item/consumable/tinyquest/stat_energyregen_02, n: [2, 2]}
+      - {p: 1, item: item/consumable/tinyquest/stat_crit_both_02, n: [2, 2]}
+      - {p: 1, item: item/consumable/tinyquest/stat_flaskcapacity_02, n: [2, 2]}
+      - {p: 1, item: item/consumable/tinyquest/stat_experienceboost_02, n: [2, 2]}
+      - {p: 1, item: item/consumable/tinyquest/tag_flying_02, n: [2, 2]}
+  lockbox_tinyquest_3star_gold:
+    src: inferred
+    rows:
+      - {p: 2, item: item/consumable/tinyquest/stat_movementspeed_02, n: [3, 3]}
+      - {p: 2, item: item/consumable/tinyquest/stat_mining_02, n: [3, 3]}
+      - {p: 1, item: item/consumable/tinyquest/stat_energyregen_02, n: [3, 3]}
+      - {p: 1, item: item/consumable/tinyquest/stat_crit_both_02, n: [3, 3]}
+      - {p: 1, item: item/consumable/tinyquest/stat_flaskcapacity_02, n: [3, 3]}
+      - {p: 1, item: item/consumable/tinyquest/stat_experienceboost_02, n: [3, 3]}
+      - {p: 1, item: item/consumable/tinyquest/tag_flying_02, n: [3, 3]}
+  # "Contains a tiny amount of a random, valuable currency": 36 openings of one player, their counts the weights.
+  lockbox_tinyquest_5star_common:
+    src: capture
+    rows:
+      - {p: 12, item: item/crafting/depths_soul, n: [1, 1]}
+      - {p: 5, item: item/crafting/dragoncoin, n: [1, 2]}
+      - {p: 4, item: item/lootbox/gems/empowered_crystal, n: [1, 1]}
+      - {p: 3, item: item/crafting/metamatter, n: [2, 2]}
+      - {p: 3, item: item/crafting/dragondiamond, n: [1, 1]}
+      - {p: 3, item: item/crafting/sentience_shard, n: [1, 1]}
+      - {p: 2, item: item/crafting/boundbrilliance, n: [1, 1]}
+      - {p: 2, item: item/crafting/crystalline_core, n: [1, 1]}
+      - {p: 1, item: item/crafting/divinesoul, n: [1, 1]}
+      - {p: 1, item: item/crafting/bindingdarkness, n: [1, 1]}
+  lockbox_tinyquest_5star_uncommon: {src: capture, rows: [{p: 1, item: item/crafting/dragondiamond, n: [2, 2]}]}   # one sight
+  lockbox_tinyquest_5star_rare: {src: chosen, rows: [{p: 1, item: item/crafting/dragondiamond, n: [4, 4]}]}   # never seen
   # Leaderboard Reward Chest (dailychest): the document's lists at its figures; the Very Rare megas are the Loot
   # Collector's items.
   lockbox_daily_leaderboard_chest_common:
@@ -1159,7 +1212,7 @@ tables:
     src: odds-community
     rows:
       - {p: 1, item: item/crafting/dragoncoin}
-      - {p: 1, item: item/gem/booster/booster4}             # Lapis Luckbug
+      - {p: 1, item: item/gem/booster/booster4, n: [3, 3]}   # Lapis Luckbug; three in the one seen
       - {p: 1, item: item/consumable/xp_level_10}           # Minor Experience Coin
   lockbox_dailychest_rare:
     src: odds-estimate
@@ -1203,7 +1256,7 @@ tables:
   lockbox_generic_dragon_lesser2_common: {src: inferred, rows: [{p: 1, table: lockbox_generic_dragon_lesser_common}]}
   lockbox_generic_dragon_lesser2_rare: {src: inferred, rows: [{p: 1, table: lockbox_generic_dragon_lesser_rare}]}
   # Lesser Sundered Uplands Cache (giantlands_lesser): 60 openings, 51 common and 9 uncommon, none rare. Each p is the
-  # number seen; the amounts never varied.
+  # number seen.
   lockbox_giantlands_lesser_common:
     src: capture   # 210 openings, this and the one below
     rows:
@@ -1270,7 +1323,7 @@ tables:
       - {p: 16, item: item/consumable/tinyquest/stat_jump_01, n: [3, 3]}
       - {p: 9, item: item/consumable/tinyquest/key_basic, n: [3, 3]}
       - {p: 3, item: item/consumable/tinyquest/key_basic, n: [1, 1]}
-  # Equipment Pouch and Ally Equipment Cache, none seen opened: "Contains Tiny, consumable items" (their text). Chosen
+  # Equipment Pouch, none seen opened: "Contains Tiny, consumable items" (its text). Chosen
   # here: the first of each Tiny item the Frogpack does not give, alike, one to three by the metal.
   lockbox_tinyquest_biome_bronze:
     src: chosen
@@ -1323,57 +1376,6 @@ tables:
       - {p: 1, item: item/consumable/tinyquest/stat_stability_01, n: [3, 3]}
       - {p: 1, item: item/consumable/tinyquest/tag_flying_01, n: [3, 3]}
       - {p: 1, item: item/consumable/tinyquest/tag_waterbreathing_01, n: [3, 3]}
-  lockbox_tinyquest_3star_bronze:
-    src: chosen
-    rows:
-      - {p: 1, item: item/consumable/tinyquest/stat_attackspeed_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_crit_both_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_energyregen_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_experienceboost_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_flaskcapacity_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_healthregen_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_magicfind_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_maxenergy_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_movementspeed_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_physicaldamage_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_spelldamage_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_stability_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/tag_flying_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/tag_waterbreathing_01, n: [1, 1]}
-  lockbox_tinyquest_3star_silver:
-    src: chosen
-    rows:
-      - {p: 1, item: item/consumable/tinyquest/stat_attackspeed_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_crit_both_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_energyregen_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_experienceboost_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_flaskcapacity_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_healthregen_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_magicfind_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_maxenergy_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_movementspeed_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_physicaldamage_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_spelldamage_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_stability_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/tag_flying_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/tag_waterbreathing_01, n: [2, 2]}
-  lockbox_tinyquest_3star_gold:
-    src: chosen
-    rows:
-      - {p: 1, item: item/consumable/tinyquest/stat_attackspeed_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_crit_both_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_energyregen_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_experienceboost_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_flaskcapacity_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_healthregen_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_magicfind_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_maxenergy_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_movementspeed_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_physicaldamage_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_spelldamage_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_stability_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/tag_flying_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/tag_waterbreathing_01, n: [3, 3]}
   # Mining Trunk, none seen opened: "Often contains a Tiny amount of ore" (its text). Chosen here.
   lockbox_tinyquest_mining_bronze:
     src: chosen
@@ -1399,22 +1401,6 @@ tables:
       - {p: 3, item: item/crafting/ore_cinnabar, n: [12, 12]}
       - {p: 2, item: item/crafting/ore_rare, n: [9, 9]}
       - {p: 3, item: item/consumable/tinyquest/stat_mining_01, n: [3, 3]}
-  # Tiny Stellar Chest, none seen opened: "a tiny amount of a random, valuable currency" (its text). Chosen here.
-  lockbox_tinyquest_5star_common:
-    src: chosen
-    rows:
-      - {p: 1, item: item/crafting/flux, n: [250, 250]}
-      - {p: 1, item: item/crafting/dragoncoin, n: [1, 1]}
-  lockbox_tinyquest_5star_uncommon:
-    src: chosen
-    rows:
-      - {p: 1, item: item/crafting/flux, n: [750, 750]}
-      - {p: 1, item: item/crafting/dragoncoin, n: [3, 3]}
-  lockbox_tinyquest_5star_rare:
-    src: chosen
-    rows:
-      - {p: 1, item: item/crafting/flux, n: [2500, 2500]}
-      - {p: 1, item: item/crafting/dragoncoin, n: [10, 10]}
   # Snowfest Mystery Box (holiday/snowfest): Chestnut, Snowball, Snowfest Surprise / Winter Warden, Resolute Redsnout,
   # Frigid Fiend, rolled / Snug Snowman, Laden Sleigh.
   lockbox_snowfestcommon:
@@ -1591,7 +1577,7 @@ tables:
       - {p: 50, item: item/crafting/ore_common}   # Shapestone Ore
       - {p: 25, item: item/crafting/flux}
       - {p: 25, item: item/crafting/warpseed}     # Glim
-  pinata_summer_common:   # Summer, Autumn, Romancing and Shamrockin'
+  pinata_summer_common:   # Summer, Autumn, Romancing, Shamrockin', Starglint's and the Clubyatas'
     src: client
     rows:
       - {p: 20, item: item/crafting/ore_common}
@@ -1605,8 +1591,9 @@ tables:
       - {p: 44.44, item: item/crafting/ore_common}
       - {p: 11.11, item: item/crafting/ore_uncommon}
       - {p: 11.11, item: item/crafting/ore_rare}
-      - {p: 22.22, item: item/crafting/warpseed}
-      - {p: 11.11, item: item/crafting/flux}
+      # The odds string has these two the other way round; seen Flux 52 times and Glim 40 in 265 rolls.
+      - {p: 22.22, item: item/crafting/flux, src: capture}
+      - {p: 11.11, item: item/crafting/warpseed, src: capture}
   pinata_party_common:
     src: client
     rows:
@@ -1637,12 +1624,19 @@ tables:
     src: client
     rows:
       - {p: 100, class_item: "item/currency/prestige/{class}", n: [1, 1]}
+  # The odds string's split; the counts are the ends of five even steps seen (Day Drops 5, 5, 6, 6 and 7).
   pinata_crystal_common:
-    src: client
+    src: capture
     rows:
-      - {p: 33.33, item: item/crafting/crystal}
-      - {p: 33.33, item: item/crafting/gleamstone}
-      - {p: 33.33, item: item/crafting/daydrop}
+      - {p: 33.33, item: item/crafting/crystal, n: [57, 82]}
+      - {p: 33.33, item: item/crafting/gleamstone, n: [38, 55]}
+      - {p: 33.33, item: item/crafting/daydrop, n: [5, 7]}
+  pinata_crystal_common_thrower:
+    src: capture
+    rows:
+      - {p: 33.33, item: item/crafting/crystal, n: [570, 820]}
+      - {p: 33.33, item: item/crafting/gleamstone, n: [380, 550]}
+      - {p: 33.33, item: item/crafting/daydrop, n: [47, 68]}
   pinata_crystal_rares:   # Rare Items for Anyone 0.06 and for Owner 6
     src: client
     rows:
@@ -1679,6 +1673,16 @@ tables:
       - {p: 1, item: item/unlocker/recipe_neoncity}
       - {p: 1, item: item/unlocker/recipe_candy}    # Candoria
       - {p: 1, item: item/unlocker/recipe_dino}     # Jurassic
+  pinata_crystal_styles:   # the odds string's "Crystal Styles", the install's seven, alike (as seen: 343 and 217)
+    src: client
+    rows:
+      - {p: 1, gear: {item: equipment/helm_pinata_crystal}}
+      - {p: 1, gear: {item: equipment/crystal_sword_001}}
+      - {p: 1, gear: {item: equipment/crystal_bow_001}}
+      - {p: 1, gear: {item: equipment/crystal_pistol_001}}
+      - {p: 1, gear: {item: equipment/crystal_staff_001}}
+      - {p: 1, gear: {item: equipment/crystal_spear_001}}
+      - {p: 1, gear: {item: equipment/crystal_fist_001}}
   pinata_winter_styles:
     src: client
     rows:
@@ -1713,14 +1717,6 @@ tables:
       - {p: 1, gear: {item: equipment/stqubeslick_staff_001}}
       - {p: 1, gear: {item: equipment/stqubeslick_spear_001}}
       - {p: 1, gear: {item: equipment/stqubeslick_spear_002}}
-  pinata_starbar_common:   # the 189 cubes of S1, the thrower's and the others', their counts the weights
-    src: capture
-    rows:
-      - {p: 43, item: item/crafting/ore_common}
-      - {p: 28, item: item/crafting/ore_uncommon}
-      - {p: 21, item: item/crafting/ore_rare}
-      - {p: 44, item: item/crafting/warpseed}
-      - {p: 53, item: item/crafting/flux}
   pinata_starbar_styles:   # the install's seven Starglint styles, alike
     src: client
     rows:
@@ -1731,17 +1727,11 @@ tables:
       - {p: 1, gear: {item: equipment/staff_pinata_starbar}}
       - {p: 1, gear: {item: equipment/spear_pinata_starbar}}
       - {p: 1, gear: {item: equipment/fist_pinata_starbar}}
-  pinata_clubit_common:   # the 34 common cubes of 17 Clubyatas, their counts the weights
-    src: capture
-    rows:
-      - {p: 13, item: item/crafting/flux}
-      - {p: 9, item: item/crafting/warpseed}
-      - {p: 8, item: item/crafting/ore_common}
-      - {p: 4, item: item/crafting/ore_uncommon}
-  pinata_clubit_styles:   # the install's seven tradable Clubyata styles (its untradable face left out), alike
+  pinata_clubit_styles:   # the install's eight Clubyata styles, alike (as seen: 526 and 341)
     src: client
     rows:
       - {p: 1, gear: {item: equipment/helm_pinata_clubit}}
+      - {p: 1, gear: {item: equipment/face_pinata_clubit}}
       - {p: 1, gear: {item: equipment/sword_pinata_clubit}}
       - {p: 1, gear: {item: equipment/bow_pinata_clubit}}
       - {p: 1, gear: {item: equipment/pistol_pinata_clubit}}
@@ -2512,26 +2502,26 @@ tables:
       - {p: 1, item: item/mount/dragon_bomber}
       - {p: 1, item: item/mount/dragon_music}
   # The Shadow, Mastery and Celebratory Pinatas' commons (wiki items and counts; the Mastery's others' a tenth).
-  pinata_shadow_common:   # Flux, Glim, Shapestone, Formicite, Infinium (wiki), even
-    src: wiki
+  pinata_shadow_common:   # the wiki's five; their shares the counts of 243 rolls, December 2026
+    src: capture
     rows:
-      - {p: 1, item: item/crafting/flux}
-      - {p: 1, item: item/crafting/warpseed}
-      - {p: 1, item: item/crafting/ore_common}
-      - {p: 1, item: item/crafting/ore_uncommon}
-      - {p: 1, item: item/crafting/ore_rare}
-  pinata_mastery_common:
-    src: wiki
+      - {p: 126, item: item/crafting/ore_common}
+      - {p: 40, item: item/crafting/flux}
+      - {p: 30, item: item/crafting/warpseed}
+      - {p: 27, item: item/crafting/ore_uncommon}
+      - {p: 20, item: item/crafting/ore_rare}
+  pinata_mastery_common:   # the thrower's own: 108 times 300 Flux in 174
+    src: capture
     rows:
-      - {p: 1, item: item/crafting/flux, n: [100, 100]}
-      - {p: 1, item: item/crafting/ore_uncommon, n: [30, 30]}
-      - {p: 1, item: item/crafting/ore_rare, n: [30, 30]}
-  pinata_mastery_common_anyone:
-    src: chosen
+      - {p: 60, item: item/crafting/flux, n: [300, 300]}
+      - {p: 20, item: item/crafting/ore_uncommon, n: [30, 30]}
+      - {p: 20, item: item/crafting/ore_rare, n: [30, 30]}
+  pinata_mastery_common_anyone:   # 723, 231 and 264 of 1,218
+    src: capture
     rows:
-      - {p: 1, item: item/crafting/flux, n: [10, 10]}
-      - {p: 1, item: item/crafting/ore_uncommon, n: [3, 3]}
-      - {p: 1, item: item/crafting/ore_rare, n: [3, 3]}
+      - {p: 60, item: item/crafting/flux, n: [100, 100]}
+      - {p: 20, item: item/crafting/ore_uncommon, n: [30, 30]}
+      - {p: 20, item: item/crafting/ore_rare, n: [30, 30]}
   pinata_trove_common:
     src: wiki
     rows:
@@ -3315,7 +3305,8 @@ tables:
   # its text: "a random Trophy": the creatures'
   lockbox_trophy_common:
     src: inferred
-    each: [placeable/deco/giantlands/deco_trophy_giantlands_airfish_radiant,
+    each: [placeable/deco/trophy_pitcherplant_shadow,   # seen once
+      placeable/deco/giantlands/deco_trophy_giantlands_airfish_radiant,
       placeable/deco/giantlands/deco_trophy_giantlands_beetle_ashen,
       placeable/deco/giantlands/deco_trophy_giantlands_biped_giant_ashen_basic,
       placeable/deco/giantlands/deco_trophy_giantlands_biped_giant_ashen_caster,

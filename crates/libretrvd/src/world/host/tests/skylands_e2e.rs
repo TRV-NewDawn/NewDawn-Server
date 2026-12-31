@@ -1,7 +1,8 @@
-//! The Cursed Skylands end to end, as [`super::drowned_e2e`] plays the Drowned World. A puppet is
-//! in a running trvd on the install's content, with `world.dungeons` and `world.dungeon_archive`
-//! as startup loads them. The Skylands are served by `world.skylands`'s default. Its store is on
-//! disk so that each world runs on a thread of its own.
+//! The Cursed Skylands and the Igneous Islands end to end, as [`super::drowned_e2e`] plays the
+//! Drowned World. A puppet is in a running trvd on the install's content, with `world.dungeons`
+//! and `world.dungeon_archive` as startup loads them. The Skylands are served by
+//! `world.skylands`'s default, the Igneous Islands by `world.igneous: true`. Its store is on disk
+//! so that each world runs on a thread of its own.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -15,7 +16,8 @@ use libretrv_store::{AccountId, Actor, Store, WorldKind};
 use libretrv_world::SessionId;
 use libretrv_world::dungeon_runs::KitPlan;
 use libretrv_world::dungeons::{KitClass, PlacedDungeon, Spot};
-use libretrv_world::worlds::{WorldKey, ZoneLevel, adventure2::SKYLANDS};
+use libretrv_world::worlds::adventure2::{IGNEOUS, SKYLANDS};
+use libretrv_world::worlds::{WorldKey, ZoneLevel};
 
 use super::super::WorldHost;
 use crate::RunningServer;
@@ -44,12 +46,12 @@ fn real() -> Option<[PathBuf; 3]> {
 
 /// A running trvd as startup makes one of a config naming the install and the two folders, its
 /// store in `dir`: its kits, pads and quest marker by startup's loaders, the gem worlds by the
-/// config's defaults.
+/// config's defaults and the Igneous Islands.
 async fn server(dir: &Path, [root, dungeons, archive]: &[PathBuf; 3]) -> RunningServer {
     let text = format!(
         "install: {{path: '{}'}}\nlisten: {{as: ['127.0.0.1:6560'], world: [127.0.0.1]}}\n\
          world:\n  public_world_address: 127.0.0.1\n  entry_content: /unused\n  \
-         dungeons: '{}'\n  dungeon_archive: '{}'\n",
+         dungeons: '{}'\n  dungeon_archive: '{}'\n  igneous: true\n",
         root.display(),
         dungeons.display(),
         archive.display()
@@ -71,6 +73,7 @@ async fn server(dir: &Path, [root, dungeons, archive]: &[PathBuf; 3]) -> Running
         .everdark(config.world.everdark)
         .drowned(config.world.drowned)
         .skylands(config.world.skylands)
+        .igneous(config.world.igneous)
         .start()
         .await
         .unwrap()
@@ -195,9 +198,21 @@ fn kill_lairs(host: &WorldHost, session: SessionId) -> Vec<(Arc<PlacedDungeon>, 
     found
 }
 
-/// The run.
+/// The Cursed Skylands from their level-8 atlas item.
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn puppet_plays_cursed_skylands() {
+    plays(SKYLANDS, 8, -29).await;
+}
+
+/// The Igneous Islands from their level-15 atlas item.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn puppet_plays_igneous_islands() {
+    plays(IGNEOUS, 15, -42).await;
+}
+
+/// The run: into the world `key` at `level` by its atlas item `item`, a walk on the start's pad, a
+/// lair's quest to its end, and home.
+async fn plays(key: &str, level: u8, item: i64) {
     let Some(real) = real() else {
         return eprintln!("TRV_INSTALL, TRV_DUNGEONS or TRV_DUNGEON_ARCHIVE is not set: skipped");
     };
@@ -208,21 +223,22 @@ async fn puppet_plays_cursed_skylands() {
     // Bob stays in the hub, so that it thinks every tick.
     let (bob, ..) = puppet(&shared, "test-glyph-bob").await;
     let hub = world_of(&shared, bob);
-    let skylands = WorldKey::of(SKYLANDS).unwrap();
-    let level = ZoneLevel::new(8).unwrap();
+    let of = (WorldKey::of(key).unwrap(), ZoneLevel::new(level).unwrap());
 
-    // 1. The atlas's level-8 item: made on its own thread, the hub thinking on.
-    let to = atlas_destination(&[RawField::int(0, -29)], &shared.adventure2);
-    assert_eq!(to, Some(Destination::Adventure2(skylands, level)));
+    // 1. The atlas's item: made on its own thread, the hub thinking on.
+    let to = atlas_destination(&[RawField::int(0, item)], &shared.adventure2);
+    assert_eq!(to, Some(Destination::Adventure2(of.0, of.1)));
     let before = thinks(&hub).await;
     let began = Instant::now();
     move_puppet(&shared, id, alice, to.unwrap()).await;
     let took = began.elapsed();
     let thought = thinks(&hub).await - before;
-    eprintln!("level 8 made and entered in {took:?}; the hub thought {thought} times meanwhile");
+    eprintln!(
+        "{key} level {level} made and entered in {took:?}; the hub thought {thought} times meanwhile"
+    );
     let world = world_of(&shared, alice);
     let name = world.world.name.clone();
-    assert!(name.starts_with("skylands-8"), "{name}");
+    assert!(name.starts_with(&format!("{key}-{level}")), "{name}");
     assert_eq!(world.world.kind, WorldKind::Adventure);
     let tick = libretrv_world::mobs::TICK.as_secs_f64();
     assert!(

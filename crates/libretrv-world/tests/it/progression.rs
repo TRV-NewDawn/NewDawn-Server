@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use libretrv_content::tables::{
     Grant, Material, Node, Param, ProgressionSystem, Requirement, Root, Upgrade,
 };
-use libretrv_world::progression::{Change, Holder, Refusal, Status};
+use libretrv_world::progression::{Change, Holder, Refusal, STAR_CHART, Status};
 
 const KEY: &str = "item/key";
 const SPHERE: &str = "item/sphere";
@@ -274,4 +274,235 @@ fn downgrade_and_reset_follow_sysdef() {
     assert_eq!(reset.status.upgrades, ids(&["r"]));
     assert_eq!(reset.status.unlocked, ids(&["r.a"]));
     assert_eq!(status.refund(&resetting, &rich), Err(Refusal::Reset));
+}
+
+/// `status` with `ids` upgraded in turn, each paid from a full bag.
+fn lit(chart: &ProgressionSystem, status: &Status, ids: &[&str]) -> Status {
+    ids.iter().fold(status.clone(), |status, id| {
+        status.upgrade(chart, id, &bag(20, 10)).unwrap().status
+    })
+}
+
+/// A chart of the knight's with `r.a` unlocked and the stars `ids` lit.
+fn knights(chart: &ProgressionSystem, ids: &[&str]) -> Status {
+    let new = Status {
+        class: "knight".to_owned(),
+        ..Status::new(chart)
+    };
+    let open = new.unlock(chart, "r.a", &bag(3, 0)).unwrap().status;
+    lit(chart, &open, ids)
+}
+
+/// Each class has its own upgrades, paid from the same items. A class without its own starts with
+/// the root alone and the items of the others' to spend. The nodes unlocked and the claims paid are
+/// every class's, so no claim is paid twice.
+#[test]
+fn each_class_has_its_own_upgrades() {
+    let chart = chart();
+    let all = ["r.a", "r.a.0", "r.a.0.a"];
+    let knight = knights(&chart, &all);
+    let none = |_: &str| 0;
+
+    // The first time as a bard: no star, and the knight's three spheres back.
+    let first = knight.change_class(&chart, "bard", none);
+    assert_eq!((first.take, first.give), (Vec::new(), cost(SPHERE, 3)));
+    let bard = first.status;
+    assert_eq!(
+        (bard.class.as_str(), &bard.upgrades),
+        ("bard", &ids(&["r"]))
+    );
+    assert_eq!(bard.unlocked, knight.unlocked);
+    assert_eq!(
+        bard.others,
+        [("knight".to_owned(), knight.upgrades.clone())].into()
+    );
+
+    // The bard lights one star. The knight's come back for the two spheres left, and the bard's
+    // one star for two spheres back.
+    let bard = lit(&chart, &bard, &["r.a"]);
+    let back = bard.change_class(&chart, "knight", |item| bag(0, 2).count(item));
+    assert_eq!((back.take, back.give), (cost(SPHERE, 2), Vec::new()));
+    assert_eq!(back.status.upgrades, knight.upgrades);
+    let again = back.status.change_class(&chart, "bard", none);
+    assert_eq!((again.take, again.give), (Vec::new(), cost(SPHERE, 2)));
+    assert_eq!(again.status, bard);
+
+    // A star whose claim the knight was paid pays the bard nothing.
+    let bard = lit(&chart, &again.status, &["r.a.0"]);
+    let light = bard.upgrade(&chart, "r.a.0.a", &bag(0, 1)).unwrap();
+    assert!(light.pay.is_empty());
+    assert_eq!(light.status.unlock_claims, knight.unlock_claims);
+    assert_eq!(light.status.upgrade_claims, knight.upgrade_claims);
+
+    // A path the bard opens is open to the knight.
+    let opened = bard.unlock(&chart, "r.b", &bag(12, 0)).unwrap().status;
+    let knight = opened.change_class(&chart, "knight", |item| bag(0, 9).count(item));
+    assert_eq!(knight.status.unlocked, ids(&["r.a", "r.b"]));
+}
+
+/// A chart stored before each class had its own is the first class's that is played. The same
+/// class changes nothing.
+#[test]
+fn a_chart_of_no_class_is_the_first_ones() {
+    let chart = chart();
+    let old = Status {
+        class: String::new(),
+        ..knights(&chart, &["r.a"])
+    };
+    let kept = old.change_class(&chart, "bard", |_| 0);
+    let stamped = Status {
+        class: "bard".to_owned(),
+        ..old.clone()
+    };
+    assert_eq!(
+        kept,
+        Change {
+            status: stamped.clone(),
+            ..Change::default()
+        }
+    );
+    assert_eq!(stamped.change_class(&chart, "bard", |_| 0), kept);
+
+    // What the store holds: the old form reads, and a system without classes writes it still.
+    let written = serde_json::to_value(&old).unwrap();
+    let keys: Vec<&String> = written.as_object().unwrap().keys().collect();
+    assert_eq!(keys.len(), 4, "{keys:?}");
+    assert_eq!(serde_json::from_value::<Status>(written).unwrap(), old);
+    let both = stamped.change_class(&chart, "knight", |_| 0).status;
+    let written = serde_json::to_value(&both).unwrap();
+    assert_eq!(serde_json::from_value::<Status>(written).unwrap(), both);
+}
+
+/// Spheres that went elsewhere light no star: as many as are left light, each after its parent.
+#[test]
+fn a_class_lights_what_it_can_pay() {
+    let chart = chart();
+    let knight = knights(&chart, &["r.a", "r.a.0", "r.a.0.a"]);
+    let bard = knight.change_class(&chart, "bard", |_| 0).status;
+    for (left, held) in [
+        (0, &["r"][..]),
+        (1, &["r", "r.a"]),
+        (2, &["r", "r.a", "r.a.0"]),
+        (3, &["r", "r.a", "r.a.0", "r.a.0.a"]),
+        (9, &["r", "r.a", "r.a.0", "r.a.0.a"]),
+    ] {
+        let back = bard.change_class(&chart, "knight", |item| bag(0, left).count(item));
+        assert_eq!(back.status.upgrades, ids(held), "{left} spheres");
+        let paid = held.len() as i64 - 1;
+        let take = if paid == 0 {
+            Vec::new()
+        } else {
+            cost(SPHERE, paid)
+        };
+        assert_eq!((back.take, back.give), (take, Vec::new()), "{left} spheres");
+    }
+}
+
+/// Whatever the classes light, refund and change to, the spheres held and lit stay as many, and
+/// every star of a chart stands under its parent.
+#[test]
+fn class_changes_make_no_spheres() {
+    let chart = chart();
+    let (classes, stars) = (
+        ["knight", "bard", "gunner"],
+        ["r.a", "r.a.0", "r.a.0.a", "r.b"],
+    );
+    let mut status = knights(&chart, &[]);
+    status.unlocked.push("r.b".to_owned());
+    let (mut spheres, mut paid) = (3i64, BTreeMap::<String, usize>::new());
+    // A fixed row of numbers that looks random (Knuth's multiplier).
+    let mut seed = 1u32;
+    for _ in 0..5_000 {
+        seed = seed.wrapping_mul(2_654_435_761).wrapping_add(12_345);
+        let pick = (seed >> 16) as usize;
+        let change = match pick % 8 {
+            0..=2 => Some(status.change_class(&chart, classes[pick / 8 % 3], |item| {
+                bag(0, spheres).count(item)
+            })),
+            3 => status.refund(&chart, &bag(1, spheres)).ok(),
+            _ => status
+                .upgrade(&chart, stars[pick / 8 % 4], &bag(0, spheres))
+                .ok(),
+        };
+        let Some(change) = change else { continue };
+        let sum = |of: &[Material]| -> i64 {
+            let spheres = of.iter().filter(|m| m.prefab == SPHERE);
+            spheres.map(|m| m.count).sum()
+        };
+        spheres += sum(&change.give) - sum(&change.take);
+        for claim in change.pay {
+            *paid.entry(claim).or_default() += 1;
+        }
+        status = change.status;
+        let lit = status.upgrades.len() as i64 - 1;
+        assert!(spheres >= 0);
+        assert_eq!(spheres + lit, 3);
+        for id in &status.upgrades {
+            let parent = chart.upgrades[id].parent.as_ref();
+            assert!(parent.is_none_or(|parent| status.holds(parent)), "{id}");
+        }
+        assert!(!status.others.contains_key(&status.class));
+    }
+    assert_eq!(status.others.len(), 2);
+    assert_eq!(paid, [("pet".to_owned(), 1)].into(), "a claim is paid once");
+}
+
+/// A class lights 40 stars at most, however many spheres the player has, and another class its own
+/// 40. A chart that held more before keeps them, but lights no other.
+#[test]
+fn a_class_lights_forty_stars_at_most() {
+    let mut chart = chart();
+    chart.name = STAR_CHART.to_owned();
+    let star = chart.upgrades["r.a"].clone();
+    let stars: Vec<String> = (0..60).map(|n| format!("star{n}")).collect();
+    for id in &stars {
+        chart.nodes.insert(id.clone(), Node::default());
+        let star = Upgrade {
+            children: Vec::new(),
+            ..star.clone()
+        };
+        chart.upgrades.insert(id.clone(), star);
+    }
+    let rich = bag(0, 500);
+    let light_all = |mut status: Status| {
+        for id in &stars {
+            match status.upgrade(&chart, id, &rich) {
+                Ok(change) => status = change.status,
+                Err(refusal) => assert_eq!(refusal, Refusal::UpgradeCap),
+            }
+        }
+        status
+    };
+    let knight = Status {
+        class: "knight".to_owned(),
+        ..Status::new(&chart)
+    };
+    let knight = light_all(knight);
+    assert_eq!(knight.upgrades.len(), 41, "the root and 40 stars");
+    let bard = knight.change_class(&chart, "bard", |_| 500);
+    assert_eq!(bard.give, cost(SPHERE, 40));
+    let bard = light_all(bard.status);
+    assert_eq!(bard.upgrades.len(), 41);
+    let back = bard.change_class(&chart, "knight", |_| 500);
+    assert!(back.take.is_empty() && back.give.is_empty());
+    assert_eq!(back.status.upgrades, knight.upgrades);
+
+    let mut old = Status::new(&chart);
+    old.upgrades.extend(stars[..50].iter().cloned());
+    let refused = old.upgrade(&chart, &stars[55], &rich);
+    assert_eq!(refused, Err(Refusal::UpgradeCap));
+    let kept = old.change_class(&chart, "knight", |_| 0).status;
+    assert_eq!(kept.upgrades, old.upgrades);
+}
+
+/// Ids an install no longer has go from every class's chart.
+#[test]
+fn unknown_ids_go_from_every_class() {
+    let chart = chart();
+    let mut status = knights(&chart, &["r.a"]);
+    status.others = [("bard".to_owned(), ids(&["r", "gone", "r.a"]))].into();
+    status.upgrades.push("gone".to_owned());
+    assert_eq!(status.retain_known(&chart), 2);
+    assert_eq!(status.upgrades, ids(&["r", "r.a"]));
+    assert_eq!(status.others["bard"], ids(&["r", "r.a"]));
 }

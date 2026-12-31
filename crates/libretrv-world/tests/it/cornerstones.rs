@@ -1119,3 +1119,26 @@ fn generated_world_plot_takes_claim() {
     t.place(1, plot.spec.origin).unwrap();
     assert_eq!((block(&t, on_floor), block(&t, base)), (RED, Block::Air));
 }
+
+/// What is taken from a lot is saved as gone at the next flush, not after its usual wait.
+#[test]
+fn pick_up_saves_its_lot_at_once() {
+    let mut t = Harness::plotted();
+    let alice = t.account("Alice");
+    t.join(1, alice);
+    t.place(1, EAST).unwrap();
+    let cell = BlockPos::new(EAST[0] + 3, SURFACE + 1, EAST[1] + 11);
+    let saved = |t: &mut Harness| {
+        let report = t.registry.flush_due(&mut t.store, Instant::now()).unwrap();
+        report.cornerstones_saved
+    };
+    (t.registry)
+        .place_object(&mut t.store, SessionId(1), STATION, cell, 1)
+        .unwrap();
+    assert_eq!(saved(&mut t), 0);
+    (t.registry)
+        .remove_object(&mut t.store, SessionId(1), cell, Instant::now())
+        .unwrap();
+    assert_eq!(saved(&mut t), 1);
+    assert_eq!(saved(&mut t), 0);
+}

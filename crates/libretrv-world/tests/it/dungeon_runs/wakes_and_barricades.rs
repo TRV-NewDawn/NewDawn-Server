@@ -420,10 +420,12 @@ fn boss_only_wake_opens_barricades() {
     }
     step(&mut t, stand(*boss));
     let told = to(&t.registry.tick(start), 1);
+    // The open ground's about it are born beside.
     let born = told.iter().filter_map(|event| match event {
         WorldEvent::MobSpawned(view) => Some(view.home),
         _ => None,
     });
+    let born = born.filter(|home| dungeon.covers(home[0], home[2], 0));
     assert_eq!(born.collect::<Vec<_>>(), [*boss]);
     let changed = told.iter().filter_map(|event| match event {
         WorldEvent::BlocksChanged(changes) => {

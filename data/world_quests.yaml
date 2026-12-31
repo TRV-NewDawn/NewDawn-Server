@@ -56,6 +56,12 @@ assaults:
     - {quest: quest_assault_beetles_jade, waves: [{beetle_jade: 3}, {beetle_jade: 4}]}   # Seen aw
     - {quest: quest_assault_soulthief, waves: [{soulthief_jade: 3}, {soulthief_jade: 4}]}   # Seen aw
     - {quest: quest_assault_fox, waves: [{foxspirit_smoky: 3}, {foxspirit_smoky: 4}]}   # Seen aw
+  # Geode Topside's, seen December 2026: 74 and 55 (its three lands draw the same two).
+  geode_vug_cerise_sandsea: &topside_assaults
+    - {quest: quest_assault_crabwarrior, waves: [{biped_crabwarrior: 2, foxspirit_shadowfish: 1}, {biped_crabwarrior: 2, foxspirit_shadowfish: 2}]}
+    - {quest: quest_assault_foxspirit_shadowfish, waves: [{foxspirit_shadowfish: 3}, {foxspirit_shadowfish: 4}]}
+  geode_vug_weathered_wastelands: *topside_assaults
+  geode_vug_hollow_dunes: *topside_assaults
   neoncity:
     - {quest: quest_assault_cannonbots, waves: [{robot_cannon_biped: 1, robot_cannon_flying: 1}, {robot_cannon_biped: 2, robot_cannon_flying: 1}]}   # Seen aw
     - {quest: quest_assault_cyberdrones, waves: [{bee_cyberdrone: 2, bee_taseroid: 1}, {bee_cyberdrone: 2, bee_taseroid: 2}]}   # Seen in the captures
@@ -63,15 +69,13 @@ assaults:
     - {quest: quest_assault_spider_amperium, waves: [{spider_amperium: 3}, {spider_amperium: 4}]}   # Seen aw
     - {quest: quest_assault_punchbot_amperium, waves: [{punchbot_amperium: 3}, {punchbot_amperium: 4}]}   # Seen aw
     - {quest: ~, waves: [{biped_shadow_armored_01: 4}, {shadow_knight: 2}]}   # Seen aw; the name unknown (27 characters, none of the objectives')
-  geode_vug_cerise_sandsea:
-    - {quest: quest_assault_crabwarrior, waves: [{biped_crabwarrior: 2, foxspirit_shadowfish: 1}, {biped_crabwarrior: 2, foxspirit_shadowfish: 2}]}   # Seen in the captures
-    - {quest: quest_assault_foxspirit_shadowfish, waves: [{foxspirit_shadowfish: 3}, {foxspirit_shadowfish: 4}]}   # Seen in the captures
-same_as: {peaceful: highlands, sea: pirate, geode_vug_weathered_wastelands: geode_vug_cerise_sandsea, geode_vug_hollow_dunes: geode_vug_cerise_sandsea}   # the Peaceful Hills' dungeons are the highlands', the sea's the isles'
+same_as: {peaceful: highlands, sea: pirate}   # the Peaceful Hills' dungeons are the highlands', the sea's the isles'
 # A dungeon boss's kill quest by its role and its boss (libretrv_world::kill_quests). `small` a
 # lair's boss or a large dungeon's room boss (`chest_quest_standard_small`, `offer_standard`),
 # `large` a large dungeon's boss (`chest_quest_standard_large`, `offer_3star`), `any` either. Its
 # name, 0xC0 f21, and the adds its boss is born with, 0xC2 s0 f2, their prefabs under npc/ and how
-# many of each. `chest` a chest of its own, 0xC0 f14.
+# many of each. `chest` a chest of its own, 0xC0 f14. `strength` the role (mob_tiers.yaml) its boss is as strong as, where
+# it is not its dungeon's.
 kills:
   - {role: small, boss: biped_mushroom_boss, quest: quest_kill_biped_mushroom, adds: {biped_mushroom: 2}}   # Seen DW
   - {role: small, boss: biped_mushroom_cave_boss, quest: quest_kill_biped_mushroom_cave, adds: {spider_brown: 2}}   # Seen DW
@@ -91,16 +95,32 @@ kills:
   - {role: small, boss: biped_skeleton_viking_king, quest: quest_kill_biped_skeleton_viking, adds: {biped_skeleton_viking: 2}}   # Seen DW
   - {role: small, boss: wraith_boneblade_boss, quest: quest_kill_wraith_boneblade, adds: {bat_shearwing: 2}}   # Seen DW
   - {role: small, boss: wraith_rimetalon_boss, quest: quest_kill_wraith_rimetalon, adds: {wraith: 2}}   # Seen DW
-  - {role: small, boss: moray_shadowmage, quest: quest_kill_moraymage, adds: {biped_crabwarrior: 2}}   # Seen in the captures
-  - {role: small, boss: pentapod_shadowcaster, quest: quest_kill_pentapod, adds: {biped_crabwarrior: 2}}   # Seen in the captures
-  - {role: large, boss: moray_shadowmage, quest: quest_kill_moraymage_dungeon, adds: {foxspirit_shadowfish: 2}}   # Seen in the captures
-  - {role: large, boss: pentapod_shadowcaster, quest: quest_kill_pentapod_dungeon, adds: {foxspirit_shadowfish: 2}}   # Seen in the captures
   - {role: large, boss: biped_mushroom_boss, quest: quest_kill_biped_mushroom_dungeon, adds: {spider_brown: 2}}   # Seen DW
   - {role: large, boss: biped_death_knight_boss, quest: quest_kill_death_knight_dungeon, adds: {wraith_boneblade: 2}}   # Seen DW
   - {role: large, boss: biped_pirate_captain_boss, quest: quest_kill_pirate_captain_dungeon, adds: {biped_pirate_cannoneer: 2}}   # Seen DW
   - {role: large, boss: fae_wildfae_king_boss, quest: quest_kill_wildfae_king_dungeon, adds: {fae_wildfae_fwarrior: 2}}   # Seen DW
   - {role: large, boss: fae_wildfae_queen_boss, quest: quest_kill_wildfae_queen_dungeon, adds: {fae_wildfae_mrogue: 1, fae_wildfae_mwarrior: 1}}   # Seen DW
   - {role: large, boss: dragonboss_eggkeeper_water, quest: quest_kill_egg_keeper_dungeon_water, chest: gameplay/chest_quest_dragonegg_water}   # Seen DW: no adds
+  # The Igneous Islands', read off 341 controllers in the map data of four visits.
+  - {role: small, boss: biped_lavaman_boss, quest: quest_kill_biped_lavaman, adds: {bat_dragonwhelp: 2}}   # Seen 114
+  - {role: small, boss: wraith_emberdrake_boss, quest: quest_kill_wraith_emberdrake, adds: {beetle_firebug: 2}}   # Seen 80
+  - {role: small, boss: dragon_red, quest: quest_kill_dragon_red, adds: {bat_dragonwhelp: 2}}   # Seen 65
+  - {role: large, boss: wraith_emberdrake_boss, quest: quest_kill_wraith_emberdrake_dungeon, adds: {bee_magmito: 2}}   # Seen 28
+  - {role: large, boss: dragon_red_boss, quest: quest_kill_dragon_red_dungeon, adds: {wraith_emberdrake: 2}}   # Seen 9
+  # Geode Topside's, seen December 2026: 89 and 89 lairs, 4 and 3 large dungeons. A lair's boss is as strong as a room's: 2.8
+  # times its level's health and 0.85 of its damage in all of 427 births, but for what its modifications add.
+  - {role: small, boss: moray_shadowmage, quest: quest_kill_moraymage, adds: {biped_crabwarrior: 2}, strength: mini_boss}
+  - {role: small, boss: pentapod_shadowcaster, quest: quest_kill_pentapod, adds: {biped_crabwarrior: 2}, strength: mini_boss}
+  - {role: large, boss: moray_shadowmage, quest: quest_kill_moraymage_dungeon, adds: {foxspirit_shadowfish: 2}}
+  - {role: large, boss: pentapod_shadowcaster, quest: quest_kill_pentapod_dungeon, adds: {foxspirit_shadowfish: 2}}
+  # The leviathans of its vale. Seen: the lobster alone at 11, the jellyfish alone at 13, one of the three at 14 and 15, by
+  # their signs, chests and births (15 vales). Inferred: the manta alone at 12.
+  - {role: large, boss: worldboss/lobster, quest: geode_worldboss_lobster, strength: wave_boss, levels: [11, 14, 15],
+     chest: gameplay/chest_quest_worldboss_all, chest_at: {11: gameplay/chest_quest_worldboss_lobster}}
+  - {role: large, boss: worldboss/manta, quest: geode_worldboss_manta, strength: wave_boss, levels: [12, 14, 15],
+     chest: gameplay/chest_quest_worldboss_all, chest_at: {12: gameplay/chest_quest_worldboss_manta}}
+  - {role: large, boss: worldboss/jellyfish, quest: geode_worldboss_jellyfish, strength: wave_boss, levels: [13, 14, 15],
+     chest: gameplay/chest_quest_worldboss_all, chest_at: {13: gameplay/chest_quest_worldboss_jellyfish}}
   # The captures' names (0xC0 f21 beside 0xC2 f0, 20 quests); their roles and adds unknown.
   - {role: any, boss: beetle_jade_boss, quest: quest_kill_beetles_jade}   # Seen in the captures
   - {role: any, boss: biped_cactusking, quest: quest_kill_biped_cactusking}   # Seen in the captures
@@ -121,8 +141,10 @@ swarms:
   - {quest: quest_swarm_sharkmen, mob: biped_tail_shark_basic, kills: 30, live: 10, call: 10}   # Seen DW
   - {quest: quest_swarm_bats, mob: bat_brown, kills: 10, live: 4, call: 4}   # Seen DW
   - {quest: quest_swarm_ladybugs, mob: beetle_ladybug, kills: 30, live: 10, call: 10}   # Seen DW
-  - {quest: quest_swarm_crabwarrior, mob: biped_crabwarrior, kills: 30, live: 10, call: 10}   # Seen in the captures
   - {quest: quest_swarm_wraiths, mob: wraith, kills: 30, live: 10, call: 10}   # Seen DW
+  - {quest: quest_swarm_lavamen, mob: biped_lavaman, kills: 30, live: 10, call: 10}   # Seen 3 in the Igneous Islands
+  - {quest: quest_swarm_lavaskeletons, mob: biped_skeleton_drak, kills: 30, live: 10, call: 10}   # Seen 5 there
+  - {quest: quest_swarm_crabwarrior, mob: biped_crabwarrior, kills: 30, live: 10, call: 10}   # Seen in Geode Topside, 57 lairs
 # A gem world's lair quests by its zones' biome (libretrv_world::dungeon_runs::KitPlan): a lair's controller draws one by
 # weight where its kit's row (data/adventure2/drowned.yaml `kits`) names none trvd runs.
 pools:
@@ -135,6 +157,9 @@ pools:
   flood_undead: {quest_kill_biped_skeleton_viking: 2, quest_kill_death_knight: 1, quest_swarm_wraiths: 1, quest_assault_skeletons: 1,
     quest_assault_skeletons_02: 1, quest_kill_biped_mushroom_cave: 1}
   flood_fae: {quest_kill_darkfae_queen: 3, quest_kill_darkfae_king: 1, quest_assault_darkfae: 1}
+  # The Igneous Islands' lairs, 263 controllers (each kit has a row of its own).
+  flood_dragon: {quest_kill_biped_lavaman: 74, quest_kill_dragon_red: 65, quest_kill_wraith_emberdrake: 64, quest_assault_stingdrakes: 32,
+    quest_assault_lavamen: 30, quest_assault_firebugs: 14, quest_swarm_lavaskeletons: 5, quest_swarm_lavamen: 3}
   # The Cursed Skylands' (data/adventure2/skylands.yaml; no kit row names a quest): one pool per
   # family. The bosses don't follow the kit: officially, thor_crypt held a viking king, a
   # mushroom_cave_boss and a death knight.
@@ -144,11 +169,13 @@ pools:
   islands_undead_01: &skylands_undead {quest_kill_biped_mushroom_cave: 10, quest_kill_biped_skeleton_viking: 7, quest_kill_death_knight: 5,
     quest_assault_wraiths: 2, quest_assault_skeletons_02: 1}
   islands_undead_small_01: *skylands_undead
-  # The Geode surface's, 2,068 lair quests of 73 visits, the same in its three lands.
-  geode_vug_cerise_sandsea: &geode_lairs {quest_kill_moraymage: 572, quest_kill_pentapod: 511, quest_assault_crabwarrior: 394,
-    quest_assault_foxspirit_shadowfish: 309, quest_swarm_crabwarrior: 282}
-  geode_vug_weathered_wastelands: *geode_lairs
-  geode_vug_hollow_dunes: *geode_lairs
+  # Geode Topside's (data/adventure2/topside.yaml), seen land by land, December 2026.
+  geode_vug_cerise_sandsea: {quest_kill_moraymage: 19, quest_assault_crabwarrior: 12, quest_kill_pentapod: 11, quest_swarm_crabwarrior: 8,
+    quest_assault_foxspirit_shadowfish: 3, quest_snowfest_kill_mimic: 3}
+  geode_vug_weathered_wastelands: {quest_kill_pentapod: 54, quest_kill_moraymage: 45, quest_assault_crabwarrior: 39,
+    quest_swarm_crabwarrior: 31, quest_assault_foxspirit_shadowfish: 31, quest_snowfest_kill_mimic: 12}
+  geode_vug_hollow_dunes: {quest_kill_pentapod: 24, quest_assault_crabwarrior: 23, quest_kill_moraymage: 22,
+    quest_assault_foxspirit_shadowfish: 21, quest_swarm_crabwarrior: 18, quest_snowfest_kill_mimic: 13}
 # An event's quests, run while its event is (events.yaml): its kill quests as `kills`, its assaults as `assaults`' rows.
 events:
   snowfest:
@@ -156,26 +183,24 @@ events:
       - {role: large, boss: snowfest_yeti_boss, quest: quest_snowfest_kill_yeti_dungeon, adds: {snowfest_yeti: 2}, chest: gameplay/chest_quest_snowfest}   # Seen DW
       - {role: small, boss: snowfest_yeti_boss, quest: quest_snowfest_kill_yeti, adds: {snowfest_yeti: 2}, chest: gameplay/chest_quest_snowfest}   # Seen DW
       - {role: small, boss: snowfest_dragon_ice_boss, quest: quest_snowfest_kill_dragon, adds: {golem_ice: 2}, chest: gameplay/chest_quest_snowfest}   # Seen DW
-      - {role: small, boss: mimic_snowfest_dungeon, quest: quest_snowfest_kill_mimic, adds: {snowfest_yeti: 2}}   # Seen December 2026, 7 lairs, a small chest
+      - {role: small, boss: mimic_snowfest_dungeon, quest: quest_snowfest_kill_mimic, adds: {snowfest_yeti: 2}}   # Seen December 2026, 35 lairs, a small chest
     assaults:
       - {quest: quest_snowfest_assault_yeti, waves: [{snowfest_yeti: 3}, {snowfest_yeti: 4}]}   # Seen DW the 7 yetis
 # The quest names the install's objectives filter on that trvd does not produce, by what each waits for.
 blocked:
-  - waits: "a world that draws them: trvd draws a swarm only from a gem world's kits and zone pools, which name none of these, and no capture gives most of their counts. Seen: forms: quest_swarm_lavaskeletons biped_skeleton_drak 30 (10 at once), quest_gl_swarm_foxspirit_irradiant giantlands/foxspirit_radiantfish 30 (10), quest_gl_swarm_caterpillar_ashen giantlands/caterpillar_ashen_large 30 (10)"
-    names: [quest_swarm_cyberdrones, quest_swarm_icespiders, quest_swarm_lavamen, quest_swarm_lavaskeletons,
+  - waits: "a world that draws them: trvd draws a swarm only from a gem world's kits and zone pools, which name none of these, and no capture gives most of their counts. Seen: forms: quest_gl_swarm_foxspirit_irradiant giantlands/foxspirit_radiantfish 30 (10), quest_gl_swarm_caterpillar_ashen giantlands/caterpillar_ashen_large 30 (10)"
+    names: [quest_swarm_cyberdrones, quest_swarm_icespiders,
             quest_swarm_robomen, quest_swarm_robospiders, quest_swarm_skeleton_vikings, quest_swarm_wights, quest_swarm_yetis,
             quest_gl_swarm_caterpillar_ashen, quest_gl_swarm_foxspirit_irradiant]
   - waits: "an assault's waves: no capture or wiki row gives them"
     names: [quest_assault, quest_assault_bats, quest_assault_rams,
             quest_assault_robospiders, quest_assault_robots, quest_assaut_bee_amperiumdrone]
-  - waits: "a five-star run: no capture holds one, and its waves are the server's"
-    names: [quest_gl_5star_sub_assault_irradiant, quest_gl_5star_sub_swarm_foxspirit_irradiant]
+  - waits: "a five-star run that asks it: none of 100 recorded rooms of the Uplands' did"
+    names: [quest_gl_5star_sub_assault_irradiant]
   - waits: "the Depths, which trvd does not serve"
     names: [delve_boss_biped_tail_depths_air,
             delve_boss_clam_depths_fire, delve_boss_crab_depths_water, delve_boss_golem_depths_water,
             delve_boss_jellyfish_depths_fire, delve_boss_manta_depths_air]
-  - waits: "the Geode Topside's world boss arena, which trvd does not run"
-    names: [geode_worldboss_jellyfish, geode_worldboss_lobster, geode_worldboss_manta]
   - waits: "the Unity Shrine's crowd quest (0xC4): 13 spawns seen, none fought"
     names: [quest_crowd3]
   - waits: "the removed Shadow Arena: no blueprint is left of it"

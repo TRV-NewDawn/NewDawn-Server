@@ -1,35 +1,49 @@
-# Underwater: its delve tier dressing, its own row; the rules every row shares are
-# data/delves/dressing.yaml. A placeholder: the official dressing of this biome is unknown. Its
-# ranges are its twin's. Its colours and sets come from the install where marked F. Every unmarked
-# value is a guess.
-src: chosen here on its twin Pirate; the capture never entered this biome
+# Underwater: its delve tier dressing, its own row; the rules every row shares are data/delves/dressing.yaml.
+# Measured on recorded rooms; the counts are a tier's (14 rooms).
+src: 223 recorded rooms of 15 depths
 key: Underwater
-dressing: placeholder
-twin: Pirate
-colour: 0x4F4999          # the memento's darkest theme colour
-tint: [[0.778, 0.804], [0.551, 0.578]]   # the twin's
-liquid: {still: 19, flowing: 65, bits: 0, flowed: 1004}   # water, no bits
+dressing: observed
+colour: 0x1E468C          # Seen the chunk colour (its varint is RGB << 8)
+tint: [[0.597, 0.801], [0.156, 0.375]]   # Seen the two fields' ranges
+liquid: {still: 19, flowing: 65, bits: 0, flowed: 1102}   # Seen 840 of 840 sources
 ornaments:            # tag 9: a hanger of a set, grown down from the slot
-  fill: 0.32             # the twin's fill and size; the set's colours (F)
-  size: [8, 28]
+  fill: 0.18             # Seen 269 of 1460
+  size: [5, 38]
   hangers:
-    - {weight: 0.6, parts: [{kind: 21, colours: [0xC47E0E, 0xB27109, 0x89125B, 0xD27E0C]}]}   # sea_coral
-    - {weight: 0.4, parts: [{kind: 55, colours: [0xF0F0F0, 0xE5E5E5, 0xF9F9F9, 0xFFFFFF, 0xD6D6D6], high: 1}]}   # rock_white
-sources: 0.94            # tag 10: the twin's
+    - {weight: 0.69, parts: [{kind: 21, colours: [0xC47E0E, 0xB27109, 0xD27E0C, 0xD19418], rot: 3}]}
+    - {weight: 0.31, parts: [{kind: 21, colours: [0x89125B, 0xA73B4F, 0x9B2249, 0x98234E], rot: 3}]}
+sources: 1.00            # tag 10: seen 840 of 840
 lights:               # tag 11
-  fill: 0.95             # the twin's fill; the picks chosen here
+  fill: 0.72             # Seen 2035 of 2840
   pick:
-    - {taglight: sail_blue, weight: 1}
-    - {taglight: blue, weight: 1}
-# decor: its plants, its kind-34 range less its props, a particle by name
+    - {kind: 107, prefab: block/particles/env_placeable_club_water_dripping_01, weight: 797}
+    - {taglight: blue, weight: 428}
+    - {taglight: sail_blue, weight: 414}
+    - {kind: 107, prefab: block/particles/env_placeable_club_rain_01, weight: 396}
+# decor: seen cells (stacks) a tier, mount, rotation and high bits
 decor:
-  - {at: floor, kind: 63, plant: geode_cave_cavekelp_green, n: 13}
-  - {at: ceiling, kind: 63, plant: geode_cave_daydrop, n: 13}
-  - {at: floor, kind: 63, plant: geode_cave_cavebirds_red, n: 13}
-  - {at: floor, kind: 34, value: 0xB1, n: 15}
-  - {at: floor, kind: 34, value: 0xB2, n: 15}
-  - {at: floor, kind: 34, value: 0xB6, n: 15}
-  - {at: floor, kind: 34, value: 0xB7, n: 15}
-  - {at: floor, kind: 34, value: 0xB8, n: 15}
-  - {at: floor, kind: 34, value: 0xB9, n: 15}
-  - {at: ceiling, kind: 107, prefab: block/particles/env_delve_water_dripping, n: 30}
+  - {at: wall, kind: 59, high: 1, stack: [deco/geode_cave_a_vine_wall_pink_001, deco/geode_cave_a_vine_wall_pink_002, deco/geode_cave_a_vine_wall_pink_003], mids: [0, 2], n: 824}
+  - {at: ceiling, kind: 59, high: 1, stack: [deco/geode_cave_a_vine_pink_001, deco/geode_cave_a_vine_pink_002, deco/geode_cave_a_vine_pink_003], mids: [2, 6], n: 82}
+  - {at: ceiling, kind: 59, high: 1, stack: [deco/geode_cave_a_vine_blue_001, deco/geode_cave_a_vine_blue_002, deco/geode_cave_a_vine_blue_003], mids: [2, 6], n: 81}
+  - {at: wall, kind: 59, high: 2, stack: [deco/isletreasure_banner_gshell_top, deco/isletreasure_banner_gshell_mid, deco/isletreasure_banner_gshell_bot], mids: [1, 3], n: 53}
+  - {at: wall, kind: 34, value: 0xB8, rot: 1, n: 144}
+  - {at: wall, kind: 34, value: 0xB9, rot: 1, n: 137}
+  - {at: wall, kind: 34, value: 0x39, rot: 1, n: 130}
+  - {at: ceiling, kind: 105, prefab: block/particles/env_caves_milk_drip_01, n: 57}
+  - {at: ceiling, kind: 63, plant: geode_cave_daydrop, n: 23}
+  - {at: ceiling, kind: 34, value: 0xB2, n: 22}
+  - {at: ceiling, kind: 34, value: 0xB5, n: 20}
+  - {at: ceiling, kind: 34, value: 0xB1, n: 19}
+  - {at: floor, kind: 34, value: 0x37, n: 17}
+  - {at: floor, kind: 63, plant: geode_cave_cavebirds_red, n: 12}
+  - {at: floor, kind: 63, plant: geode_cave_cavekelp_green, n: 12}
+  - {at: floor, kind: 63, plant: geode_cave_moonlitmoss, n: 12}
+  - {at: floor, kind: 34, value: 0xB, n: 7}
+  - {at: ceiling, kind: 63, plant: geode_cave_acrobatbark, n: 7}
+  - {at: floor, kind: 34, value: 0xC, n: 7}
+  - {at: floor, kind: 34, value: 0xD, n: 6}
+  - {at: floor, kind: 34, value: 0xE, n: 6}
+  - {at: floor, kind: 34, value: 0xB7, n: 6}
+  - {at: floor, kind: 34, value: 0xB6, n: 6}
+  - {at: floor, kind: 34, value: 0x10, n: 6}
+  - {at: floor, kind: 34, value: 0xF, n: 5}

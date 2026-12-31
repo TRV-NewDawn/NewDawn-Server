@@ -458,6 +458,8 @@ fn swarm_caps_live_then_boss() {
         let views = born_in(&told);
         assert!(views.len() <= 10, "{} in a call", views.len());
         for view in &views {
+            // A quarter of an ordinary mob's 13,000,000.
+            assert_eq!(view.max_health, 3_250_000.0);
             assert!(
                 view.tags.iter().any(|tag| tag == SWARM_TAG),
                 "{:?}",
@@ -820,7 +822,7 @@ fn eggkeeper_leaves_egg_chest() {
 
 /// The kits of `TRV_DUNGEONS` and the dungeon archive's lairs of `TRV_DUNGEON_ARCHIVE`, read from
 /// their files; `None` (after a note) where either is not set.
-fn archive_kits() -> Option<Kits> {
+pub(super) fn archive_kits() -> Option<Kits> {
     use libretrv_content::dungeon::{KitLimits, load_archive, load_kits};
     use libretrv_world::dungeons::FilePieces;
     let (Some(dungeons), Some(archive)) = (

@@ -59,10 +59,7 @@ fn check_chain(chain: &Chain, rule: &WalkRule) {
         assert_ne!(face, Face::U, "never up");
     }
     let last = *chain.moves.last().unwrap();
-    assert!(
-        !matches!(last, Face::D | Face::W),
-        "into the lair by {last:?}"
-    );
+    assert_ne!(last, Face::D, "into the lair from above");
     for (i, cell) in cells.iter().enumerate().skip(1) {
         assert!((rule.gy[0]..=rule.gy[1]).contains(&cell[1]));
         assert!((rule.gx[0]..=rule.gx[1]).contains(&cell[0]));
@@ -99,7 +96,7 @@ fn check_region(ground: &DelveGround, n: u32) -> BTreeSet<Face> {
             _ => Class::of_faces(p.inward.unwrap(), p.out.unwrap()),
         };
         assert_eq!(p.template.class, class, "block {i}");
-        // The room point: air, air above, path under it.
+        // The room point: air, air above, path under it (any ground in the lair).
         let [x, y, z] = p.anchors().find(|(tag, _)| *tag == 15).unwrap().1;
         assert_eq!(shown([x, y, z]).kind, 0, "block {i} room point");
         assert_eq!(
@@ -107,9 +104,10 @@ fn check_region(ground: &DelveGround, n: u32) -> BTreeSet<Face> {
             0,
             "block {i} above its room point"
         );
+        let under = shown([x, y - 1, z]).kind;
         assert!(
-            matches!(shown([x, y - 1, z]).kind, 36),
-            "block {i} under its room point"
+            under == 36 || (i == last && under != 0),
+            "block {i} under its room point: {under}"
         );
     }
     // The joints: each side meets the contract on its own face plane.
@@ -783,6 +781,7 @@ fn archive_rooms_cover_every_biome() {
                 biome: biome.to_owned(),
                 level: 3,
                 vault: false,
+                creatures: Vec::new(),
             };
             let ground = ground_of(Arc::clone(&rooms), run(seed, 23)).with_tiers(Arc::new(look));
             assert_eq!(ground.set_of(0).key, set);

@@ -371,30 +371,43 @@ impl Sim {
     /// world those are the ones whose view holds its column ([`columns`]). One of the world
     /// health bar is shown to every player. Its birth then goes to them.
     pub(crate) fn admit_near(&mut self, mob: EntityId, at: [f32; 3]) {
-        let everywhere = self.shown_everywhere(mob);
-        if let Some(columns) = self.sights.columns.as_deref() {
-            let viewers = if everywhere {
-                self.players.keys().copied().collect()
-            } else {
-                columns.viewers(columns::column_at(at))
-            };
-            for session in viewers {
-                self.sights.admit(session, mob);
-            }
-            return;
-        }
-        let Some((enter, _)) = self.sights.band else {
-            return;
-        };
-        let near: Vec<SessionId> = (self.players.iter())
-            .filter(|(_, player)| {
-                everywhere || flat(self.feet_for(player, at), at) <= f64::from(enter)
-            })
-            .map(|(&session, _)| session)
-            .collect();
-        for session in near {
+        for session in self.viewers(at, self.shown_everywhere(mob)) {
             self.sights.admit(session, mob);
         }
+    }
+
+    /// The players shown what is born at `at`, all of them when `everywhere`; none without sights.
+    fn viewers(&self, at: [f32; 3], everywhere: bool) -> Vec<SessionId> {
+        if let Some(columns) = self.sights.columns.as_deref().filter(|_| !everywhere) {
+            return columns.viewers(columns::column_at(at));
+        }
+        let enter = self.sights.band.map_or(0.0, |(enter, _)| f64::from(enter));
+        (self.players.iter())
+            .filter(|_| self.sights.gated())
+            .filter(|(_, player)| everywhere || flat(self.feet_for(player, at), at) <= enter)
+            .map(|(&session, _)| session)
+            .collect()
+    }
+
+    /// The standing minions whose mob is gone (a dead boss's turrets) are shown to the players
+    /// near them not told of them yet.
+    fn show_orphans(&mut self) -> Vec<Outgoing> {
+        let ents = &self.ents;
+        let orphans: Vec<(EntityId, [f32; 3])> = (ents.birth.keys())
+            .filter(|&&id| ents.minion.contains_key(&id) && !self.is_sighted_mob(root_of(ents, id)))
+            .filter_map(|&id| Some((id, ents.place.get(&id)?.at)))
+            .collect();
+        let mut events = Vec::new();
+        for (id, at) in orphans {
+            for session in self.viewers(at, false) {
+                if !self.told_cast(session, id) {
+                    self.ents.told.entry(id).or_default().push(session);
+                    let shown = self.shown_cast(id).into_iter();
+                    events.extend(shown.map(|event| Outgoing::new(session, event)));
+                }
+            }
+        }
+        events
     }
 }
 
@@ -451,14 +464,16 @@ impl Instance {
     /// within the enter radius. Each mob goes in spawn order.
     pub(crate) fn sweep_sights(&mut self, now: Instant) -> Vec<Outgoing> {
         self.sim.sights.settle_gone();
+        let mut events = self.sim.show_orphans();
         if self.sim.sights.columns.is_some() {
-            return self.sweep_columns(now);
+            events.extend(self.sweep_columns(now));
+            return events;
         }
         let Some((enter, leave)) = self.sim.sights.band else {
-            return Vec::new();
+            return events;
         };
         if self.sim.players.is_empty() {
-            return Vec::new();
+            return events;
         }
         let (enter, leave) = (f64::from(enter), f64::from(leave));
         let sim = &self.sim;
@@ -482,7 +497,6 @@ impl Instance {
                 }
             }
         }
-        let mut events = Vec::new();
         for change in changes {
             match change {
                 Change::Drop(session, mob, position) => {

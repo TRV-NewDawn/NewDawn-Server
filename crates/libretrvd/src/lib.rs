@@ -7,6 +7,7 @@ pub(crate) mod auth;
 pub(crate) mod broadcasts;
 pub(crate) mod captcha;
 pub(crate) mod chat;
+pub(crate) mod chat_links;
 pub(crate) mod chat_moderation;
 pub(crate) mod chat_spam;
 pub mod cli;

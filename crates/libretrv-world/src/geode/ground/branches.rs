@@ -1,88 +1,79 @@
-//! The signed branches: `per_tier` of them a tier, at junction rooms `junction` of the tier's
-//! main path, `double` of the junctions taking two. Each leaves by a side face by the pooled face
-//! weights. It runs `length` rooms by the pooled histogram (its end included) in its junction's
-//! tier. It has the branch airlock on its junction face.
+//! The signed branches of each path: `per_tier` of them a tier, at junction rooms `junction` of
+//! its rooms there, `double` of the junctions taking two. Each leaves by a level face, runs
+//! `length` rooms (its end included) in its junction's tier, and has the branch airlock on its
+//! junction face.
 
 use std::collections::BTreeMap;
 
 use serde::Deserialize;
 
 use super::CaveData;
-use super::walk::{self, Airlock, Layout, Role};
+use super::walk::{self, Airlock, Layout, Role, Steps};
 use crate::delves::ground::Dice;
-use crate::delves::ground::templates::Face;
 
 /// cave_x.yaml `branches`.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct BranchData {
-    pub per_tier: [u32; 2],
+    pub per_tier: BTreeMap<u32, f64>,
     pub junction: [u32; 2],
     pub double: f64,
-    pub faces: BTreeMap<String, f64>,
+    /// The first step's weights, in the frame of the path's heading.
+    pub faces: Steps,
     pub length: BTreeMap<u32, f64>,
     pub src: String,
 }
 
-/// Lays each tier's branches off the main path.
+/// Lays the branches of every tier of every path.
 pub fn lay(layout: &mut Layout, data: &CaveData, dice: &mut Dice) {
     let rule = &data.branches;
-    let tiers = layout.planes.len() + 1;
-    for tier in 1..=u8::try_from(tiers).unwrap_or(u8::MAX) {
-        let path: Vec<usize> = (layout.main.iter().copied())
-            .filter(|&k| layout.rooms[k].tier == tier && layout.rooms[k].role != Role::End)
-            .collect();
-        let [low, high] = rule.per_tier;
-        let count = low + dice.below(u64::from(high.saturating_sub(low)) + 1) as u32;
-        let [first, last] = rule.junction;
-        let mut junctions: Vec<usize> = (first..=last)
-            .filter_map(|n| path.get(usize::try_from(n).ok()?.checked_sub(1)?).copied())
-            .collect();
-        let mut laid = 0;
-        while laid < count && !junctions.is_empty() {
-            let from = junctions.swap_remove(dice.below(junctions.len() as u64) as usize);
-            let two = laid + 2 <= count && dice.unit() < rule.double;
-            for _ in 0..if two { 2 } else { 1 } {
-                if grow(layout, data, from, Role::Branch, true, dice).is_some() {
-                    laid += 1;
+    for k in 0..layout.paths.len() {
+        let tiers = u8::try_from(layout.paths[k].planes.len() + 1).unwrap_or(u8::MAX);
+        for tier in 1..=tiers {
+            let path: Vec<usize> = (layout.paths[k].rooms.iter().copied())
+                .filter(|&k| layout.rooms[k].tier == tier && layout.rooms[k].role != Role::End)
+                .collect();
+            let count = number(&rule.per_tier, dice);
+            let [first, last] = rule.junction;
+            let mut junctions: Vec<usize> = (first..=last)
+                .filter_map(|n| path.get(usize::try_from(n).ok()?.checked_sub(1)?).copied())
+                .collect();
+            let mut laid = 0;
+            while laid < count && !junctions.is_empty() {
+                let from = junctions.swap_remove(dice.below(junctions.len() as u64) as usize);
+                let two = laid + 2 <= count && dice.unit() < rule.double;
+                for _ in 0..if two { 2 } else { 1 } {
+                    laid += u32::from(grow(layout, data, from, dice));
                 }
             }
         }
     }
 }
 
-/// Grows an arm off room `from`: its first step a free side face by the face weights, its length
-/// by the histogram, its rooms `role` in `from`'s tier; behind a sign and an airlock when
-/// `signed`. `None` when no face is free.
-pub fn grow(
-    layout: &mut Layout,
-    data: &CaveData,
-    from: usize,
-    role: Role,
-    signed: bool,
-    dice: &mut Dice,
-) -> Option<Vec<usize>> {
+/// A number drawn from `weights`.
+fn number(weights: &BTreeMap<u32, f64>, dice: &mut Dice) -> u32 {
+    let weights: Vec<(u32, f64)> = weights.iter().map(|(&n, &w)| (n, w)).collect();
+    dice.weighted(&weights).map_or(1, |k| weights[k].0)
+}
+
+/// Grows a branch off room `from` behind an airlock; false when no face of it is free.
+fn grow(layout: &mut Layout, data: &CaveData, from: usize, dice: &mut Dice) -> bool {
     let rule = &data.branches;
-    let tier = layout.rooms[from].tier;
-    let [low, high] = layout.band(tier);
-    let at = layout.rooms[from].slot;
-    let faces: Vec<(Face, f64)> = (rule.faces.iter())
-        .filter_map(|(key, &weight)| Some((walk::step_of(key)?, weight)))
-        .filter(|&(face, _)| {
-            let slot = walk::next(at, face);
-            layout.open(slot) && (low..=high).contains(&slot[2])
-        })
-        .collect();
-    let first = faces[dice.weighted(&faces)?].0;
-    let lengths: Vec<(u32, f64)> = rule.length.iter().map(|(&n, &w)| (n, w)).collect();
-    let length = dice.weighted(&lengths).map_or(1, |k| lengths[k].0);
-    let rooms = walk::arm(layout, data, from, first, length, role, tier, signed, dice)?;
-    if signed {
-        layout.airlocks.push(Airlock {
-            near: at,
-            step: first,
-            tier: None,
-        });
-    }
-    Some(rooms)
+    let heading = layout.rooms[from].heading;
+    let first = walk::draw(
+        |step| rule.faces.of(step, heading),
+        |step| walk::opens(layout, from, step),
+        dice,
+    );
+    let Some(first) = first else {
+        return false;
+    };
+    let length = number(&rule.length, dice);
+    layout.airlocks.push(Airlock {
+        near: layout.rooms[from].slot,
+        step: first,
+        tier: None,
+    });
+    walk::branch(layout, data, from, first, length, dice);
+    true
 }

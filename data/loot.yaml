@@ -6,21 +6,27 @@ near:
   most: 8        # Text: "up to eight Trovians can get their own loot from a single source"
   reach: 45      # blocks, for a source with no 0x4E; otherwise its own f19 (45 on 4,936 of 4,957; inferred)
 gear:
-  mob_scale: 0.6 # a 0x4E f7 under 1 is a chance times this; 0.15 -> 9 %
+  mob_scale: 0.84 # a 0x4E f7 under 1 is a chance times this; 0.15 -> 12.6 %, seen in 4,414 kills, December 2026
   # A dropped piece's rarity: a draw by weight from the row of the world's zone level (a Shadow Tower room's floor's),
-  # then Magic Find's steps up to the row's `most` (libretrv_world::drops::magic_find).
+  # then Magic Find's steps up to the row's `most` (libretrv_world::drops::magic_find). Seen in 34,900 pieces of 26 to
+  # 28 December 2026, chests' and creatures' alike, a cube naming both its drawn and its final rarity. Some 985 of them
+  # stop at Stellar 3, from zone 4 on, and none goes past it (a step goes from Radiant 1 to Stellar 1 to Radiant 2, as
+  # the client numbers them). Zones 3 and 5 were not seen.
   rarity:
-    - {zones: [0, 0], src: capture, most: Shadow5, Uncommon: 7}                        # na: zone 0's 4, the tutorial's 3
-    - {zones: [1, 1], src: capture, most: Shadow5, Rare: 15, Epic: 1}                  # aw 2 Rare; na 13 Rare, 1 Epic
-    - {zones: [2, 2], src: capture, most: Shadow5, Epic: 11, Legendary: 1}             # aw 4 Epic; na 7 Epic, 1 Legendary
-    - {zones: [3, 3], src: chosen, most: Shadow5, Legendary: 1}                        # zone 4's
-    - {zones: [4, 8], src: capture, most: Shadow5, Legendary: 19}                      # aw: 19 of 19 at zones 4, 6, 7, 8
-    - {zones: [9, 15], src: capture, most: Radiant1, Legendary: 21, Resplendent: 3, Shadow1: 2}   # aw, zones 9, 10, 13
+    - {zones: [0, 0], src: capture, most: Stellar3, Uncommon: 7}                       # na: zone 0's 4, the tutorial's 3
+    - {zones: [1, 1], src: capture, most: Stellar3, Rare: 49, Epic: 4}
+    - {zones: [2, 2], src: capture, most: Stellar3, Epic: 32, Legendary: 2}
+    - {zones: [3, 6], src: capture, most: Stellar3, Legendary: 326, Relic: 6, Resplendent: 3, Shadow1: 3}
+    - {zones: [7, 10], src: capture, most: Stellar3, Legendary: 163, Relic: 1, Resplendent: 9, Shadow1: 6, Shadow2: 1}
+    - {zones: [11, 14], src: capture, most: Stellar3, Legendary: 21717, Resplendent: 2928, Shadow1: 1627, Shadow2: 597,
+       Shadow3: 258}
+    - {zones: [15, 15], src: capture, most: Stellar3, Legendary: 2335, Relic: 2404, Resplendent: 1170, Shadow1: 481,
+       Shadow2: 226, Shadow3: 125, Shadow4: 49, Shadow5: 12}
   # A world kind's own row, by its store name, in place of its zone level's (its zone level's `most` still holds).
   worlds:
     sky_realm: {src: inferred, Legendary: 1}
   shadow: {src: chosen, Shadow1: 35, Shadow2: 30, Shadow3: 18, Shadow4: 12, Shadow5: 5}  # Seen 4: S1, S2, S2, S5
-  stars: {src: capture, 0: 60, 1: 6, 2: 3, 3: 3}                                        # 72 adventure pieces
+  stars: {src: capture, 0: 819, 1: 101, 2: 49, 3: 21, 4: 9}     # shares of 8,775 pieces, December 2026
   # A gearcraft's piece comes at these stars, a crafted leaf's (f25 gearcrafting_crafted_*) or a vault leaf's
   # (gearcrafting_vault_*), with no pearls. wiki GU24: crafted gear is always one star; vault equipment has at
   # least two.
@@ -41,26 +47,41 @@ gear:
     # A gearcraft's piece: the install's only styles tagged $CollectableTag_Gearcrafting. That they
     # dress crafted pieces is a guess from their models (2024/equipment/crafted_*).
     crafted: [GearcraftingPhysical, GearcraftingMagic]
-  # Crystal gear (libretrv_world::drops): a piece made in an adventure world is first a Crystal piece at a row's
-  # percent `chance`, the rows that hold there rolled from the highest level down, the first that hits.
+  # Crystal gear: the pieces a roll of data/loot_tags.yaml `crystal` gives, at no stars. Seen in December 2026 beside
+  # the other pieces of the chests of Long Shade, Geode's surface and the Uplands' five-star dungeons alone, and never
+  # from a creature that is no world boss (0 of 1,250 pieces).
   crystal:
     piece: equipment/geode/crystal_<slot>_drop_0<level>
     slots: [face, helm, weapon_bow, weapon_fist, weapon_1h_sword, weapon_pistol, weapon_1h_spear, weapon_staff]
     # Seen (aw): of its 12 adventure worlds, Novice to Uber-7 and Uber-10, only the Uber-10 one (zone 13) lists
     # the crystal_gear_generator service. Uber-8 and Uber-9 were not captured (none).
     service_from: 13
+    # What that service tells the client, no roll of ours. Seen (aw, its 0x40A): Crystal 1 to 4 at 0.02, 0.002, 0.0002
+    # and 0.0002 (f1), Crystal 1 to 3 from zone 13 and Crystal 4 from zone 14 (f3), to 100 (f4).
     rows:
-      # Seen (aw, that service's 0x40A): Crystal 1 to 4 at 0.02, 0.002, 0.0002 and 0.0002 (f1), Crystal 1 to 3
-      # from zone 13 and Crystal 4 from zone 14 (f3), to 100 (f4).
       - {rarity: Crystal1, chance: 2, zones: [13, 15], src: capture}
       - {rarity: Crystal2, chance: 0.2, zones: [13, 15], src: capture}
       - {rarity: Crystal3, chance: 0.02, zones: [13, 15], src: capture}
       - {rarity: Crystal4, chance: 0.02, zones: [14, 15], src: capture}
-      # Wiki Rarity: Crystal 4 in the Sundered Uplands (giantlands) at Uber-11, Crystal 5 in Long
-      # Shade's (Uber-12) dungeon chests. The rates are guesses. Geode Topside's and the Delves'
-      # wait for those worlds.
-      - {rarity: Crystal4, chance: 0.2, zones: [14, 15], biomes: [giantlands], src: chosen}
-      - {rarity: Crystal5, chance: 0.1, zones: [15, 15], from: [chest], src: chosen}
+# What a world boss (the tag `worldboss`) has over its prefab's 0x4E: pieces (f7) and drop factor (f13). Seen in 188
+# kills of December 2026: 2 pieces, a third in 21 of 173, and its other tags at five times a mob's rate.
+world_boss: {count: 2, factor: 4}
+# What a quest chest leaves besides its loot, each looter's own chance: Long Shade's Kraken Eggs, whose loot is their
+# own (loot_tags.yaml depths_dungeon_egg). The client's prefabs: these four chests bear the egg for every player within
+# 7.5 blocks at zone level 15, by a weight of 2 to 1, and it stays two minutes at most (dungeons_spawn_egg_spawnprefab,
+# its _aoe and its _spawnchance). Seen: 61 % of 440 chests of one who hunts alone and stood within 5 blocks, 95 % of
+# three together, none of 9 broken from over 20. The original asks that the player is on the Rising Tide quests, which
+# we don't have, so here everybody's do.
+chest_brood:
+  - zones: [15, 15]
+    chests: [gameplay/chest_quest_standard_small, gameplay/chest_quest_standard_large,
+             gameplay/chest_quest_geode_5star_small, gameplay/chest_quest_geode_5star_large]
+    prefab: effects/depths/dungeon_egg
+    reach: 7.5
+    chance: 66.7
+    bursts_ms: 400   # Its one ability kills it once a foe is within 12 blocks; seen: gone 0.1 to 1.5 s after its birth
+    lasts_ms: 120000
+    src: client
 # The gem box a gem_box roll gives, by zone level, under item/lootbox/gems/. the names ("Uber (4)" tier 2,
 # "Fallow (6)" tier 3 ... "Long Shade (15)" tier 12).
 gem_boxes: {4: tier2_generic, 5: tier2_generic, 6: tier3_generic, 7: tier4_generic, 8: tier5_generic,
@@ -71,8 +92,9 @@ gem_boxes: {4: tier2_generic, 5: tier2_generic, 6: tier3_generic, 7: tier4_gener
 # Air Gem Boxes _yellow) and the worlds' adventures ("Collect Water Gem Boxes" counts itemacquired of tier3_blue to
 # tier12_blue alone, "Collect Air Gem Boxes" tier5_yellow to tier12_yellow). Every gem box of the Drowned World's two
 # visits was blue (3 tier3_blue at level 6, 11 tier9_blue at 12: world bosses, the sea dragon, quest chests), and the
-# Skylands' quest chest gave a tier5_yellow at level 8.
-gem_box_colours: {drowned: blue, skylands: yellow}
+# Skylands' quest chest gave a tier5_yellow at level 8. The Igneous Islands': 234 tier12_red beside 90 generic at 15.
+# Geode Topside's are opal (741 of 741 coloured ones at 11 to 15, tier8_opal to tier12_opal).
+gem_box_colours: {drowned: blue, skylands: yellow, igneous: red, topside: opal}
 # What a broken block gives beside its own item (libretrv_world::drops::of_break): loot_tags.yaml rolls, dropped as
 # cubes that fly to the breaker, trampled and bombed blocks alike.
 blocks:

@@ -25,7 +25,7 @@ const LABEL: &str = "minigame";
 
 /// The longest move of one movement update swept for coins (a longer one is a teleport or a
 /// fall, which takes only the coins where it ends).
-pub(super) const LONGEST_SWEEP: f32 = 8.0;
+const LONGEST_SWEEP: f32 = 8.0;
 
 /// How far the hub's portal rises over or sinks under its data's cell to stand on the ground there.
 const PORTAL_RISE: i32 = 8;
@@ -231,7 +231,7 @@ impl WorldHost {
             data.lobby_s as f32,
             data.exit_s as f32,
         ];
-        let mut services = wire::game_service(game_service, &game.map, times)
+        let mut services = wire::game_service(game_service, &game.map, times, None)
             .and_then(|service| {
                 let board = wire::scoreboard_service(board, &game.key, wire::COIN_BOARD)?;
                 Ok(vec![service, board])
@@ -254,7 +254,6 @@ impl WorldHost {
             map: Some(super::GameMap {
                 path: game.map.clone(),
                 pvp: None,
-                respawn_s: minigames.data.respawn_s,
                 teams: wire::COIN_TEAMS.to_vec(),
             }),
             ..hosted
@@ -351,7 +350,7 @@ impl WorldHost {
         }
         own.push(protocol::teleport_to(entity, spawn));
         if state == State::Lobby {
-            own.push(wire::waiting(entity, short, starts_clock));
+            own.push(wire::waiting(entity, short, Some(starts_clock)));
         }
         inbox.bar_rides(barred);
         self.deliver_frame(session, own, Delivery::Reliable);
@@ -575,14 +574,18 @@ impl WorldHost {
                 .registry
                 .take_objects(store, hub, |path| minigames.is_portal(path));
             if let Some(portal) = &wanted {
-                let spec = ObjectSpec {
-                    path: portal.clone(),
-                    cell: self.on_ground(hub, minigames.data.portal_at),
-                    rotation: 0,
-                    tilt: 0,
-                };
-                events.extend(self.registry.stand_object(store, hub, &spec));
-                info!(world = %hub, portal, "the hub stands its coin game's portal");
+                if let Some(cell) = self.portal_cell(hub, minigames.data.portal_at, &[]) {
+                    let spec = ObjectSpec {
+                        path: portal.clone(),
+                        cell,
+                        rotation: 0,
+                        tilt: 0,
+                    };
+                    events.extend(self.registry.stand_object(store, hub, &spec));
+                    info!(world = %hub, portal, ?cell, "the hub stands its coin game's portal");
+                } else {
+                    warn!(world = %hub, portal, "no room in the hub for a coin game's portal");
+                }
             }
             self.route(events, None);
             self.minigame_portals.insert(hub, wanted);
@@ -606,6 +609,50 @@ impl WorldHost {
             .filter(|&y| solid(y - 1))
             .unwrap_or(y);
         BlockPos::new(x, y, z)
+    }
+
+    /// The free place nearest to `at` for a hub portal: level ground with room above it, no object
+    /// within two blocks nor one of the cells `apart` within four.
+    pub(super) fn portal_cell(
+        &self,
+        hub: WorldId,
+        at: [i32; 3],
+        apart: &[[i32; 3]],
+    ) -> Option<BlockPos> {
+        const FAR: i32 = 16;
+        let instance = self.registry.instance(hub)?;
+        let solid = |x, y, z| {
+            let cell = instance.cell_at(BlockPos::new(x, y, z), false);
+            cell.is_some_and(|cell| cell.is_solid())
+        };
+        let near = |a: i32, b: i32, most: i32| (a - b).abs() <= most;
+        let free = |cell: BlockPos| {
+            let level = (-1..=1).all(|x| {
+                (-1..=1).all(|z| {
+                    solid(cell.x + x, cell.y - 1, cell.z + z)
+                        && (0..4).all(|y| !solid(cell.x + x, cell.y + y, cell.z + z))
+                })
+            });
+            level
+                && !instance.objects().any(|object| {
+                    near(object.cell.x, cell.x, 2)
+                        && near(object.cell.y, cell.y, 4)
+                        && near(object.cell.z, cell.z, 2)
+                })
+                && !(apart.iter()).any(|&[x, _, z]| near(x, cell.x, 4) && near(z, cell.z, 4))
+        };
+        let mut ways: Vec<[i32; 2]> = (-FAR..=FAR)
+            .flat_map(|x| (-FAR..=FAR).map(move |z| [x, z]))
+            .collect();
+        ways.sort_by_key(|[x, z]| x * x + z * z);
+        // `at` itself as it is when nothing stands there; elsewhere only a good place.
+        let own = self.on_ground(hub, at);
+        if instance.object_at(own).is_none() {
+            return Some(own);
+        }
+        ways.into_iter()
+            .map(|[x, z]| self.on_ground(hub, [at[0] + x, at[1], at[2] + z]))
+            .find(|&cell| free(cell))
     }
 
     /// Whether a coin game here has started its lobby's clock and has beats left.
@@ -644,8 +691,9 @@ impl WorldHost {
             let short = data.capacity.saturating_sub(game.players.len());
             let starts_clock = clock + starts.saturating_duration_since(now).as_secs_f64();
             lines.extend(
-                (game.players.iter())
-                    .map(|(&s, player)| (s, wire::waiting(player.entity, short, starts_clock))),
+                (game.players.iter()).map(|(&s, player)| {
+                    (s, wire::waiting(player.entity, short, Some(starts_clock)))
+                }),
             );
         }
         if game.state == State::Playing && game.next_sync.is_some_and(|at| at <= now) {
@@ -817,10 +865,17 @@ impl WorldHost {
         for (&session, player) in &game.players {
             frame.push(wire::team_victory(player.entity, GAME_TEAM));
             let reached = levels_reached(&game.thresholds, player.score);
-            let level = i64::try_from(reached).unwrap_or(0) + 1;
+            // Hidden Dojo replays: the same player had (f17,f18) = (1,3),
+            // (3,4), (4,4). The last attempt awarded no new tier.
+            let previous = self
+                .members
+                .get(&session)
+                .and_then(|member| member.challenger.as_ref())
+                .map_or(1, |player| player.next_unpaid(&run));
+            let level = previous.max(i64::try_from(reached).unwrap_or(0) + 1);
             let row = Row::default()
                 .with(14, libretrv_entity::Val::F64(clock))
-                .with(17, libretrv_entity::Val::Int(1))
+                .with(17, libretrv_entity::Val::Int(previous))
                 .with(18, libretrv_entity::Val::Int(level))
                 .with(21, libretrv_entity::Val::Bool(true));
             ended = ended.patch(player.key, row);

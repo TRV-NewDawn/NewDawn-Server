@@ -163,13 +163,13 @@ fn listing_fee_follows_client() {
 
 use crate::common::{Harness, joined_entity};
 
-const STONE: &str = "item/zq_stone";
-const SCROLL: &str = "item/zq_scroll";
+pub(crate) const STONE: &str = "item/zq_stone";
+pub(crate) const SCROLL: &str = "item/zq_scroll";
 const POTION: &str = "item/zq_potion";
 const FLUX: &str = "item/zq_flux";
 /// A chest that opens free, its every tier one stone.
 const CHEST: &str = "item/lootbox/zq_chest";
-const BAG: ContainerKind = ContainerKind::Adventure;
+pub(crate) const BAG: ContainerKind = ContainerKind::Adventure;
 
 /// [`CHEST`]'s tables: each tier's one row a stone.
 const CHEST_TABLES: &str = "
@@ -183,7 +183,7 @@ tables:
 
 /// A file-backed harness whose items are four bag items and [`CHEST`], and whose prefabs hold the
 /// community chest, 16 slots as the install's, and the trading post.
-fn on_file(path: &Path) -> Harness {
+pub(crate) fn on_file(path: &Path) -> Harness {
     let item = |path: &str| ItemDef {
         category: "Items".into(),
         stackable: true,

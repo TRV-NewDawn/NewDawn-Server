@@ -169,6 +169,25 @@ impl Claims<'_> {
         Ok(seqs)
     }
 
+    /// [`Claims::add_marked`] with `held` in the same transaction.
+    pub fn add_marked_with(
+        &mut self,
+        account: AccountId,
+        claims: &[ClaimRow],
+        marks: &[(&str, &Value)],
+        held: &crate::Held<'_>,
+    ) -> Result<Vec<i64>> {
+        let tx = self.store.conn.transaction()?;
+        crate::trades::write_held(&tx, held, crate::ItemSource::World)?;
+        let seqs = claims.iter().map(|claim| insert(&tx, account, claim));
+        let seqs = seqs.collect::<Result<Vec<_>>>()?;
+        for &(key, value) in marks {
+            crate::profile::set_extra(&tx, account, key, value.clone())?;
+        }
+        tx.commit()?;
+        Ok(seqs)
+    }
+
     /// `account`'s claims, by `seq`.
     pub fn list(&self, account: AccountId) -> Result<Vec<ClaimRow>> {
         load(&self.store.conn, account)

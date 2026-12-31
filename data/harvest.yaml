@@ -21,9 +21,6 @@ plants:
   # Uber 12's plants, one a biome.
   plant/harvesting_maxuber_plant_01: {kind: 63}
   plant/harvesting_maxuber_plant_02: {kind: 63}
-  plant/harvesting_maxuber_plant_03: {kind: 63}
-  plant/harvesting_maxuber_plant_04: {kind: 63}
-  plant/harvesting_maxuber_plant_05: {kind: 63}
   plant/harvesting_maxuber_plant_06: {kind: 63}
   plant/harvesting_maxuber_plant_07: {kind: 63}
   plant/harvesting_maxuber_plant_08: {kind: 63}
@@ -34,6 +31,13 @@ plants:
   plant/harvesting_maxuber_plant_13: {kind: 63}
   plant/harvesting_maxuber_plant_14: {kind: 63}
   plant/harvesting_maxuber_plant_15: {kind: 63}
+  # Geode Topside's three, and what drifts over its ground and its pools.
+  plant/harvesting_maxuber_plant_03: {kind: 63}
+  plant/harvesting_maxuber_plant_04: {kind: 63}
+  plant/harvesting_maxuber_plant_05: {kind: 63}
+  placeable/block/particles/env_geode_surface_dust_01: {kind: 107}
+  placeable/block/particles/env_caves_milk_drip_01: {kind: 107}
+  placeable/block/particles/env_geode_surface_fog_01: {kind: 107, heights: [67, 68], group: [3, 4], reach: 4}   # Over the glow of the Hollow Dunes' pools alone
   # The event plants (the paths, interactives and tags are the install's gardening rows). Their
   # value is guessed from the row: the ember trails' as the mana's, the others' as the weeds'.
   plant/harvesting_lunarstar_spin_01: {kind: 64, value: 0, interactive: plant/meta/harvesting_lunar_spin_interactive, tag: harvesting_lunarstar_spin}
@@ -53,11 +57,15 @@ plants:
   harvesting/buoy_glim: {entity: true, live: true, health: 1}
   gameplay/bombplant/bombplant: {entity: true, live: true}   # The prefab and its chain (a radius-3 pulse, the bomb, the blast); its hits chosen here
 layers:
-  # Mushrooms 1.2 to 2.3 per 1,000 floors by path, moon bulbs 0.03 to 0.16; not spaced (the least 1).
+  # Mushrooms 1.2 to 2.3 per 1,000 floors by path, moon bulbs 0.03 to 0.16; not spaced (the least 1). The fae's 02 and
+  # 03, the fjord's, the tundra's and frontier02's are set by December 2026's counts, 5.3, 5.1, 1.1, 3.4, 0.3 and 3.4
+  # mushrooms a 10,000 land (1,045 in all), many of them on covered water. None over 2.3, at which every land's are drawn:
+  # a higher one would move them in every land. The fae's 03 comes out a quarter short of its count so.
   caves01_harvesting:
     place: cave_floor
     rate: 1.7
-    rates: {frontier01: 2.3, frontier02: 1.5, peacefulhills_falltrees_caves: 1.5, highlands_undead: 1.8, tundra02: 1.4, dragon03: 1.25}
+    rates: {frontier01: 2.3, frontier02: 2.3, peacefulhills_falltrees_caves: 1.5, highlands_undead: 1.8, tundra02: 2.3, tundra03: 0.45,
+      dragon03: 1.25, faewilds02: 2.3, faewilds03: 2.3, highlands_oxbow: 1.95}
     spacing: 0
     plants: [[plant/harvesting_mushroom, 95], [plant/bulb_moon, 5]]
   # The tutorial's start and peaceful zones' layers, by name (its zones' f9). Sun bulbs grow there,
@@ -119,7 +127,7 @@ layers:
   tundra01_harvesting:
     place: top
     rate: 2.79
-    rates: {tundra02: 1.8, tundra03: 1.08}
+    rates: {tundra02: 1.8, tundra03: 2.35}   # tundra03 seen again in December 2026: bottle 1.46, moon 0.57 (96 plants)
     plants: [[plant/harvesting_bottle, 160], [plant/bulb_moon, 55]]
   # Cupcake 1.04 to 1.50, moon 0.57.
   candy_harvesting:
@@ -130,19 +138,19 @@ layers:
   dragon_harvesting:
     place: top
     rate: 3.65
-    rates: {dragon01: 2.41, dragon02: 4.61}
+    rates: {dragon01: 2.41, dragon02: 4.61, flood_dragon_01: 5.0}   # The Igneous Islands': skull 4.5, moon 0.3
     plants: [[plant/harvesting_dragonskull, 330], [plant/bulb_moon, 33]]
-  # Weeds 2.95, moon 0.25.
+  # Weeds 2.95, moon 0.25; 3.47 weeds in December 2026 (89).
   dinosaur_swamp_harvesting:
     place: top
-    rate: 3.2
+    rate: 4.6
     plants: [[plant/harvesting_good_karma_weeds, 295], [plant/bulb_moon, 25]]
   # Meteor fragment 2.90, moon 0.56, all on the canopy, none on the forest floor.
   dinosaur_harvesting:
     place: canopy
     rate: 3.46
     plants: [[plant/harvesting_meteor_fragment, 290], [plant/bulb_moon, 56]]
-  # Spires01 weeds 4.44, moon 0.37; spires02 2.23, 0.11.
+  # Spires01 weeds 4.44, moon 0.37, in one visit of December 2026 7.12 and 0.51 (89 plants); spires02 2.23, 0.11.
   spires_harvesting:
     place: top
     rate: 4.81
@@ -154,20 +162,21 @@ layers:
     rate: 0.27
     plants: [[plant/bulb_moon, 1]]
   # Fern 2.80 on both levels, powercell 1.29 on the upper, device 0.12. Which of the biome's four
-  # tagged layers lays them is a guess.
+  # tagged layers lays them is a guess. December 2026: 2.51, 1.18 and 0.12 on 346,000 land.
   giantlands_tag_placeable_00:
     place: top
-    rate: 4.21
-    plants: [[plant/harvesting_ashen_fern, 280], [plant/harvesting_irradiant_powercell, 129], [plant/harvesting_ashen_device, 12]]
+    rate: 5.2
+    plants: [[plant/harvesting_ashen_fern, 280], [plant/harvesting_irradiant_powercell, 230], [plant/harvesting_ashen_device, 12]]
   # Wild Trovian Mana: the layer a live event's swap brings into a biome's zones
   # (data/adventure_worlds.yaml `events` wild_mana_*, config world.live_events). Its text: it
   # "migrates its way across all Trovian ADVENTURE WORLD biomes". Seen in the dinosaur, dragon and
-  # spires zones in November, and the frontier, fae and undead ones in October.
+  # spires zones in November, the frontier, fae and undead ones in October, the highlands and tundra ones in December
+  # (2,122 plants on 8,517 map columns at Uber 12).
   mana_active:
     place: top
     rate: 11.9
     rates: {dragon01: 7.76, dragon02: 12.5, dragon03: 9.14, dinosaur_swamp_01: 12.2, dinosaur_forest_01: 14.3, spires01: 16.8,
-      spires02: 10.3}
+      spires02: 10.3, highlands02: 13.2, highlands_oxbow: 11.5, tundra02: 11.5, tundra03: 11.6}
     plants: [[plant/wild_trovian_mana, 1]]
   # The event plants' layers, which a live event swaps in for `empty_event_overland_harvests`
   # (data/adventure_worlds.yaml `events`). The official layers are unknown, so the names, the rates
@@ -184,13 +193,16 @@ layers:
     place: top
     rate: 3
     plants: [[plant/harvesting_ash_trail_01, 1], [plant/harvesting_ash_trail_02, 1]]
-  # Snowfest's in the hot lands: the names are seen, December 2026, the rate is a guess as those above.
-  harvesting_dec2024_melted_snowvaders: &melted_snowvaders
+  # Snowfest's in the hot lands. Seen in December 2026: 4.1 to 5.2 a 10,000 land in the frontier (88 plants), 5.8 in the
+  # swamps (148), 6.7 on the forest's canopy and 13.7 on the ground under it (303), each of the three as often. The dragon
+  # lands' weren't seen and take the frontier's.
+  harvesting_dec2024_melted_snowvaders:
     place: top
-    rate: 3
-    plants: [[plant/harvesting_event_december2024_snowvader_remnant_1, 1], [plant/harvesting_event_december2024_snowvader_remnant_2, 1],
+    rate: 5.2
+    rates: {dinosaur_swamp_01: 7.3, dinosaur_forest_01: 8.2}
+    plants: &melted_snowvaders [[plant/harvesting_event_december2024_snowvader_remnant_1, 1], [plant/harvesting_event_december2024_snowvader_remnant_2, 1],
       [plant/harvesting_event_december2024_snowvader_remnant_3, 1]]
-  harvesting_dec2024_melted_snowvaders_dino_lower: *melted_snowvaders
+  harvesting_dec2024_melted_snowvaders_dino_lower: {place: ground, rate: 15, plants: *melted_snowvaders}
   # The Lost Isles' buoys: officially flux 34, shell 32 and glim 26 kind-78 records at the sea's
   # top. They stand 0.46 per 10,000 water columns, at every zone level 0 to 13. The layer is
   # assumed, as the Drowned World's buoys' name without its `_lesser`.
@@ -209,25 +221,37 @@ layers:
     spacing: 6
     plants: [[harvesting/buoy_shell, 81], [harvesting/buoy_glim, 56], [harvesting/buoy_flux, 39]]
   # Uber 12's (Long Shade, 15), a layer a biome. Each lays its biome's plant, whose material the texts name ("Found
-  # in the Candoria biome in Long Shade difficulty (15) worlds"). Seen: the plants, and the rates of ten biomes on
-  # some 27 million land columns; the undead's and the giantlands' are guesses, the middle of those.
-  harvesting_uber12_highlands_levelbanded: {place: top, rate: 15.9, plants: [[plant/harvesting_maxuber_plant_10, 1]]}   # Surface Dried Seaweed
+  # in the Candoria biome in Long Shade difficulty (15) worlds"). Seen in December 2026: the plants, and how many stand on
+  # the land of 18 lands on some 29,300 map columns, 10 to 27 a 10,000, tuned so that trvd's worlds count as those do. The
+  # dragon's and spires02's were counted in recordings that are not here; the undead's are a guess, the middle of those.
+  # The candy lands' are a listing's: the Sugar Steppes and the Cupcake Canyon list the layer twice.
+  harvesting_uber12_highlands_levelbanded: {place: top, rate: 13.5, rates: {highlands_oxbow: 11.6}, plants: [[plant/harvesting_maxuber_plant_10, 1]]}   # Surface Dried Seaweed
   harvesting_uber12_undead_levelbanded: {place: top, rate: 15, plants: [[plant/harvesting_maxuber_plant_06, 1]]}   # Cursed Coral
-  harvesting_uber12_fae_levelbanded: {place: top, rate: 16.2, rates: {faewilds02: 11.8}, plants: [[plant/harvesting_maxuber_plant_08, 1]]}   # Depths Mana
-  harvesting_uber12_frontier_levelbanded: {place: top, rate: 18.0, plants: [[plant/harvesting_maxuber_plant_14, 1]]}   # Petrified Coral
-  harvesting_uber12_tundra_levelbanded: {place: top, rate: 12.9, plants: [[plant/harvesting_maxuber_plant_11, 1]]}   # Iced Lichen
-  harvesting_uber12_candy_levelbanded: {place: top, rate: 26.7, plants: [[plant/harvesting_maxuber_plant_01, 1]]}   # Chocolate Algae
+  harvesting_uber12_fae_levelbanded: {place: top, rate: 12.3, rates: {faewilds02: 10.9}, plants: [[plant/harvesting_maxuber_plant_08, 1]]}   # Depths Mana
+  harvesting_uber12_frontier_levelbanded: {place: top, rate: 12.3, plants: [[plant/harvesting_maxuber_plant_14, 1]]}   # Petrified Coral
+  harvesting_uber12_tundra_levelbanded: {place: top, rate: 11.8, plants: [[plant/harvesting_maxuber_plant_11, 1]]}   # Iced Lichen
+  harvesting_uber12_candy_levelbanded: {place: top, rate: 12, plants: [[plant/harvesting_maxuber_plant_01, 1]]}   # Chocolate Algae
   harvesting_uber12_dragon_levelbanded: {place: top, rate: 15.4, plants: [[plant/harvesting_maxuber_plant_13, 1]]}   # Pyric Core
-  harvesting_uber12_dino_levelbanded: {place: top, rate: 17.3, plants: [[plant/harvesting_maxuber_plant_09, 1]]}   # Depths Mold
-  harvesting_uber12_isletreasure_levelbanded: {place: top, rate: 9.7, plants: [[plant/harvesting_maxuber_plant_15, 1]]}   # Pyrite Seashell
-  harvesting_uber12_spires_levelbanded: {place: top, rate: 14.5, plants: [[plant/harvesting_maxuber_plant_02, 1]]}   # Cinnabark
-  harvesting_uber12_neon_levelbanded: {place: top, rate: 25.2, plants: [[plant/harvesting_maxuber_plant_07, 1]]}   # Depths Coolant
-  harvesting_uber12_giantlands_levelbanded: {place: top, rate: 15, plants: [[plant/harvesting_maxuber_plant_12, 1]]}   # Irradiated Rune Fragment
-  # The Geode surface's: moon bulbs in every land, 648 in 42,382 map columns, and Uber 12's coral, one a land.
-  geode_vug_harvesting: {place: top, rate: 0.5, plants: [[plant/bulb_moon, 1]]}
-  harvesting_uber12_cerise_sandsea_levelbanded: {place: top, rate: 24.5, plants: [[plant/harvesting_maxuber_plant_04, 1]]}
-  harvesting_uber12_weathered_wastelands_levelbanded: {place: top, rate: 25.6, plants: [[plant/harvesting_maxuber_plant_03, 1]]}
-  harvesting_uber12_hollow_dunes_levelbanded: {place: top, rate: 19.4, plants: [[plant/harvesting_maxuber_plant_05, 1]]}
+  harvesting_uber12_dino_levelbanded: {place: top, rate: 19, plants: [[plant/harvesting_maxuber_plant_09, 1]]}   # Depths Mold
+  harvesting_uber12_isletreasure_levelbanded: {place: land, rate: 28, plants: [[plant/harvesting_maxuber_plant_15, 1]]}   # Pyrite Seashell
+  harvesting_uber12_spires_levelbanded: {place: top, rate: 14.5, rates: {spires01: 29.5}, plants: [[plant/harvesting_maxuber_plant_02, 1]]}   # Cinnabark
+  harvesting_uber12_neon_levelbanded: {place: top, rate: 13.7, plants: [[plant/harvesting_maxuber_plant_07, 1]]}   # Depths Coolant
+  harvesting_uber12_giantlands_levelbanded: {place: top, rate: 19.5, plants: [[plant/harvesting_maxuber_plant_12, 1]]}   # Irradiated Rune Fragment
+  # Geode Topside's three lands, seen on 0.86, 1.02 and 0.72 million land columns at level 15.
+  harvesting_uber12_weathered_wastelands_levelbanded: {place: top, rate: 11.6, plants: [[plant/harvesting_maxuber_plant_03, 1]]}   # Seen 12.2
+  harvesting_uber12_cerise_sandsea_levelbanded: {place: top, rate: 12.9, plants: [[plant/harvesting_maxuber_plant_04, 1]]}   # Seen 13.2
+  harvesting_uber12_hollow_dunes_levelbanded: {place: top, rate: 7.4, plants: [[plant/harvesting_maxuber_plant_05, 1]]}   # Seen 8.9
+  geode_vug_harvesting: {place: top, rate: 0.36, plants: [[plant/bulb_moon, 1]]}   # Seen 0.25 to 0.43 in the three lands
+  # The dust that drifts over every ground of Geode Topside, pools too: 37 motes per 10,000 natural tops, 97 % of them on
+  # the ground's top. Its zones' props layers are taken to lay it (the starts list no other layer that could).
+  geode_startingzone_props: &vug_dust {place: top, rate: 42, spacing: 2, plants: [[placeable/block/particles/env_geode_surface_dust_01, 1]]}
+  geode_topside_cerise_sandsea_props: *vug_dust
+  geode_topside_weathered_wastelands_props: *vug_dust
+  geode_topside_hollow_dunes_props: *vug_dust
+  # The fog over the Hollow Dunes' pools, 44 per 10,000 land columns, half of it a block or two higher.
+  geode_vug_cave_floor_props: {place: cave_floor, rate: 24, plants: [[placeable/block/particles/env_geode_surface_fog_01, 1]]}
+  # What drips from the cavern's roof, 6.9 per 10,000 land columns.
+  geode_vug_cave_ceiling_props: {place: cave_ceiling, rate: 1, plants: [[placeable/block/particles/env_caves_milk_drip_01, 1]]}
   # The Everdark's bombplants grow in shadow_01 alone, 7.5 per 10,000 land columns. None grow in
   # the start biome or the sea. The nearest neighbour stands 9.1 away at least, 20.6 at the
   # median.

@@ -11,7 +11,7 @@
 //!           u16 kind[4096] u32 data[4096] u16 light[4096], only if fixed's u32 at 74 is not 0
 //!           records: varint b, b x { svarint x y z; varint len; binfab body }   (block entities)
 //!                    varint e, e x { varint kind; svarint id; varint len; body } (entities)
-//! fixed   = u32 word[16]; varint colour (5 bytes in every observed chunk); u8 flag; u32 word;
+//! fixed   = u32 word[16]; varint colour (1 to 5 bytes, kept as 5 here); u8 flag; u32 word;
 //!           u32 cell_count
 //! cell    = y * 256 + z * 16 + x, with x, y, z local to the chunk
 //! ```
@@ -19,10 +19,11 @@
 //! The chunk layout is for build 103-457: it is what the client's column reader (`FUN_14094f5b0`)
 //! and chunk reader (`FUN_14094f170`) read.
 //!
-//! Official columns hold version 29 in every column and chunk, and a colour varint of 5 bytes
-//! in every chunk. What most parts mean is unknown or a guess, noted on each field. The fixed
-//! part and the records are kept as raw bytes. So [`KiwiColumn::encode`] gives back exactly
-//! what [`KiwiColumn::decode`] read.
+//! Official columns hold version 29 in every column and chunk, and nearly always a colour varint
+//! of 5 bytes. A shorter one is widened to 5 bytes, its value unchanged. What most parts mean is
+//! unknown or a guess, noted on each field. The fixed part and the records are kept as raw bytes.
+//! So but for a short colour [`KiwiColumn::encode`] gives back exactly what
+//! [`KiwiColumn::decode`] read.
 //!
 //! The records after the cells (the chunk's "tail") are two counted lists, so their length comes
 //! from their structure. The first holds block entities, whose body the client reads with the
@@ -67,7 +68,7 @@ pub const EMPTY_CHUNK_LEN: usize = CHUNK_MAGIC.len() + 4 + CHUNK_FIXED_LEN + NO_
 /// Offset in the fixed part of the cell count, which is non-zero exactly when the chunk has cells
 /// (the chunk reader reads the cells when it is not 0).
 pub const FIXED_CELLS_WORD: usize = 74;
-/// Offset in the fixed part of the colour varint, which must take exactly 5 bytes here.
+/// Offset in the fixed part of the colour varint, which always takes 5 bytes here.
 const FIXED_COLOUR: usize = 64;
 /// A fixed part of zeros for made-up chunks, its colour varint (0) written in 5 bytes.
 pub const BLANK_FIXED: [u8; CHUNK_FIXED_LEN] = {
@@ -540,7 +541,7 @@ pub enum KiwiError {
         /// The chunk, 0 at the bottom.
         chunk: usize,
     },
-    /// A colour varint of other than 5 bytes, which the fixed-size fixed part cannot hold.
+    /// A colour varint past 5 bytes, or a chunk to encode whose own is not held in 5.
     #[error("chunk at byte {offset}: a colour varint of {len} bytes is not supported")]
     UnsupportedColour {
         /// Where the chunk starts.
@@ -817,17 +818,7 @@ fn decode_chunk(data: &[u8], start: usize, k: usize) -> Result<(KiwiChunk, usize
         };
     }
     let mut r = Reader::at(data, start + CHUNK_MARKER.len());
-    let fixed = r.array::<CHUNK_FIXED_LEN>().ok_or(KiwiError::Truncated {
-        what: "chunk fixed part",
-        offset: r.pos(),
-    })?;
-    let colour = colour_len(&fixed);
-    if colour != 5 {
-        return Err(KiwiError::UnsupportedColour {
-            offset: start,
-            len: colour,
-        });
-    }
+    let fixed = read_fixed(&mut r, start)?;
     let body = r.pos();
     let cells = if fixed_says_cells(&fixed) {
         let cells = r
@@ -923,6 +914,45 @@ fn read_records(r: &mut Reader<'_>) -> Result<ChunkRecords, KiwiError> {
         records.entities.push(EntityRecord { kind, id, body });
     }
     Ok(records)
+}
+
+/// The fixed part of the chunk at `start`, its colour varint widened to 5 bytes.
+fn read_fixed(r: &mut Reader<'_>, start: usize) -> Result<[u8; CHUNK_FIXED_LEN], KiwiError> {
+    let at = r.pos();
+    let truncated = KiwiError::Truncated {
+        what: "chunk fixed part",
+        offset: at,
+    };
+    let mut fixed = [0; CHUNK_FIXED_LEN];
+    let Some(words) = r.take(FIXED_COLOUR) else {
+        return Err(truncated);
+    };
+    fixed[..FIXED_COLOUR].copy_from_slice(words);
+    let mut len = 0;
+    loop {
+        let Some([byte]) = r.array::<1>() else {
+            return Err(truncated);
+        };
+        fixed[FIXED_COLOUR + len] = byte;
+        len += 1;
+        if byte & 0x80 == 0 {
+            break;
+        }
+        if len == 5 {
+            return Err(KiwiError::UnsupportedColour {
+                offset: start,
+                len: 6,
+            });
+        }
+    }
+    for at in len..5 {
+        fixed[FIXED_COLOUR + at - 1] |= 0x80;
+    }
+    let Some(rest) = r.take(CHUNK_FIXED_LEN - FIXED_COLOUR - 5) else {
+        return Err(truncated);
+    };
+    fixed[FIXED_COLOUR + 5..].copy_from_slice(rest);
+    Ok(fixed)
 }
 
 /// Bytes of the fixed part's colour varint; 6 when the five it has room for do not end it.
@@ -1377,16 +1407,45 @@ mod tests {
         let column = KiwiColumn::decode(&tailed).expect("decodes");
         assert_eq!(column.chunks[0].tail, entity);
         assert!(column.chunks[0].cells.is_none());
-        // A colour varint of other than 5 bytes.
+        // A colour varint past 5 bytes.
         let mut colour = empty_column().encode().expect("encode");
-        colour[first + 9 + 64] = 0x01;
+        colour[first + 9 + FIXED_COLOUR..][..5].fill(0x80);
         assert_eq!(
             KiwiColumn::decode(&colour),
             Err(KiwiError::UnsupportedColour {
                 offset: first,
-                len: 1
+                len: 6
             })
         );
+    }
+
+    #[test]
+    fn short_colours_are_widened() {
+        let whole = mixed_column().encode().expect("encode");
+        let first = (whole.windows(CHUNK_MARKER.len()))
+            .position(|w| w == CHUNK_MARKER)
+            .expect("a chunk");
+        let at = first + CHUNK_MARKER.len() + FIXED_COLOUR;
+        for (short, wide) in [
+            (&[0x00][..], [0x80, 0x80, 0x80, 0x80, 0x00]),
+            (&[0x7F], [0xFF, 0x80, 0x80, 0x80, 0x00]),
+            (&[0x80, 0xB6, 0x4D], [0x80, 0xB6, 0xCD, 0x80, 0x00]),
+            (&[0x80, 0x80, 0x80, 0x01], [0x80, 0x80, 0x80, 0x81, 0x00]),
+            (
+                &[0x80, 0xB6, 0xCD, 0x81, 0x0F],
+                [0x80, 0xB6, 0xCD, 0x81, 0x0F],
+            ),
+        ] {
+            let mut want = whole.clone();
+            want[at..at + 5].copy_from_slice(&wide);
+            let mut bytes = want.clone();
+            bytes.splice(at..at + 5, short.iter().copied());
+            let column = KiwiColumn::decode(&bytes).expect("decodes");
+            assert_eq!(column, KiwiColumn::decode(&want).expect("decodes"));
+            assert_eq!(column.encode().expect("encode"), want);
+            let value = (short.iter().rev()).fold(0u64, |v, b| v << 7 | u64::from(b & 0x7F));
+            assert_eq!(u64::from(column.chunks[0].fixed_parts().colour), value);
+        }
     }
 
     #[test]

@@ -90,6 +90,8 @@ pub struct NodeKind {
     pub place: Place,
     /// Nodes per 1,000 eligible block columns.
     pub rate: f64,
+    /// A biome path's own rate, by its last part.
+    pub rates: BTreeMap<String, f64>,
     /// How near a seed of higher priority drops a seed, in blocks: its own, else its shape's.
     pub spacing: f64,
     /// Its nodes' values with their weights.
@@ -98,6 +100,20 @@ pub struct NodeKind {
     pub heights: Option<[i32; 2]>,
     /// The cells mixed into its nodes.
     pub mix: Vec<MixIn>,
+}
+
+impl NodeKind {
+    /// Its rate in a zone of the biome path `path` (`biome/dinosaur01`).
+    #[must_use]
+    pub fn rate_in(&self, path: &str) -> f64 {
+        let last = path.rsplit('/').next().unwrap_or(path);
+        self.rates.get(last).copied().unwrap_or(self.rate)
+    }
+
+    /// Its highest rate in any zone.
+    pub(crate) fn most(&self) -> f64 {
+        self.rates.values().copied().fold(self.rate, f64::max)
+    }
 }
 
 /// An ore layer: its name under `biome/gen/` and its node kinds.
@@ -130,6 +146,8 @@ struct KindRow {
     shape: String,
     place: Place,
     rate: f64,
+    #[serde(default)]
+    rates: BTreeMap<String, f64>,
     #[serde(default)]
     spacing: Option<f64>,
     values: BTreeMap<u32, u32>,
@@ -168,6 +186,7 @@ impl OreTable {
                     shape,
                     place: row.place,
                     rate: row.rate,
+                    rates: row.rates,
                     values: row.values.into_iter().collect(),
                     heights: row.heights,
                     mix: row.mix,
@@ -192,8 +211,8 @@ impl OreTable {
         self.layers.values()
     }
 
-    /// The layers `zone` lists that have a row, each once, by name: an official zone's own (f9),
-    /// else its row's (data/biomes.yaml `ore`).
+    /// The layers `zone` lists that have a row, by name, each as often as it's listed: an official
+    /// zone's own (f9), else its row's (data/biomes.yaml `ore`).
     #[must_use]
     pub fn of_zone(&'static self, zone: &ZoneRecipe) -> Vec<&'static OreLayer> {
         let mut found: Vec<&'static OreLayer> = match zone.official {
@@ -206,7 +225,6 @@ impl OreTable {
         };
         found.retain(|layer| lies_at(&layer.name, zone.level));
         found.sort_unstable_by(|a, b| a.name.cmp(&b.name));
-        found.dedup_by(|a, b| a.name == b.name);
         found
     }
 }
@@ -245,8 +263,9 @@ fn kind_fault(kind: &NodeKind) -> Option<String> {
     if kind.values.is_empty() || kind.values.iter().any(|&(v, w)| w == 0 || !model(v)) {
         return Some("values of ore models, each weighed above 0".to_owned());
     }
-    if !(kind.rate >= 0.0 && kind.rate.is_finite()) {
-        return Some(format!("a rate of {}", kind.rate));
+    let mut rates = kind.rates.values().chain([&kind.rate]);
+    if let Some(rate) = rates.find(|rate| !(**rate >= 0.0 && rate.is_finite())) {
+        return Some(format!("a rate of {rate}"));
     }
     if !(kind.spacing > 0.0 && kind.spacing <= MOST_SPACING) {
         return Some(format!("a spacing above 0 to {MOST_SPACING}"));
@@ -646,8 +665,13 @@ pub trait OreGround {
     /// The world's tier, from which a mix-in may start ([`MixIn::from`]).
     fn tier(&self) -> ZoneLevel;
 
-    /// Whether the zone of the block column `(x, z)` lists `layer`.
-    fn lists(&self, layer: &OreLayer, x: i32, z: i32) -> bool;
+    /// The nodes of `layer`'s `kind` per 1,000 eligible block columns at the block column `(x, z)`:
+    /// its zone's path's, as often as the zone lists the layer, by the share the world's own rows
+    /// give ([`GroundOre`]); `None` where it does not list it.
+    fn rate_at(&self, layer: &OreLayer, kind: &NodeKind, x: i32, z: i32) -> Option<f64>;
+
+    /// The highest [`OreGround::rate_at`] of `kind` anywhere: the candidates are drawn at it.
+    fn most_rate(&self, layer: &OreLayer, kind: &NodeKind) -> f64;
 
     /// Every ore layer a zone within some hundred blocks of `(x, z)` lists.
     fn layers_near(&self, x: i32, z: i32) -> Vec<&'static OreLayer>;
@@ -655,18 +679,6 @@ pub trait OreGround {
     /// The `y` of a seed of `kind` in the block column `(x, z)`, if one may stand there; `draw`
     /// to choose among its places.
     fn anchor(&self, kind: &NodeKind, draw: u64, x: i32, z: i32) -> Option<i32>;
-
-    /// The share of `layer`'s nodes seeded in the block column `(x, z)` that stand: 1 but where
-    /// the world's own rows say ([`GroundOre`]).
-    fn rate_scale(&self, _layer: &OreLayer, _x: i32, _z: i32) -> f64 {
-        1.0
-    }
-
-    /// The highest [`OreGround::rate_scale`] anywhere, 1 at least: the candidates are drawn at
-    /// it.
-    fn most_rate_scale(&self) -> f64 {
-        1.0
-    }
 
     /// The cells mixed into a big node of `layer` seeded in the block column `(x, z)` beside its
     /// kind's ([`GroundRow::mix_add`]): none but where the world's own rows say.
@@ -791,15 +803,15 @@ impl OreField {
         let kind = &layer.kinds[index];
         let salt = mix(self.seed ^ mix(super::salt_of(&layer.name) ^ mix(index as u64)));
         let spacing = (kind.spacing * self.scale.root).min(MOST_SPACING);
-        // Drawn at the world's highest share, each kept by its ground's share of that.
-        let most = ground.most_rate_scale();
-        let spaced = Spaced::new(salt, kind.rate * most / 1_000.0, spacing);
+        // Drawn at the world's highest rate, each kept by its ground's share of that.
+        let most = ground.most_rate(layer, kind);
+        let spaced = Spaced::new(salt, most / 1_000.0, spacing);
         let kept = |c: &super::spaced::Candidate| {
-            let share = ground.rate_scale(layer, c.at[0], c.at[1]) / most;
-            share >= 1.0 || unit(mix(c.seed ^ 0x5CA1E)) < share
+            let rate = ground.rate_at(layer, kind, c.at[0], c.at[1]);
+            rate.is_some_and(|rate| rate >= most || unit(mix(c.seed ^ 0x5CA1E)) < rate / most)
         };
         let nodes: Arc<[Arc<OreNode>]> = (spaced.kept(gx, gz).into_iter())
-            .filter(|c| ground.lists(layer, c.at[0], c.at[1]) && kept(c))
+            .filter(kept)
             .filter_map(|c| self.node(ground, layer, kind, c))
             .map(Arc::new)
             .collect();

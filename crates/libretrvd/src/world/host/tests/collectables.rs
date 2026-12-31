@@ -338,3 +338,28 @@ fn migration_18_keeps_rewards() {
     f.host.settle_collections(&mut f.store);
     assert!(!collected(&mut f, alice).all);
 }
+
+#[test]
+fn mount_selection_follows_class_and_survives_rejoin() {
+    use crate::world::content::SYNTHETIC_MARK;
+    let mut f = Fixture::new();
+    let account = f.account("Rider");
+    let mount = format!("collections/mount/{SYNTHETIC_MARK}_2");
+    f.collect(account, &[(2, mount.clone())]);
+    let session = SessionId(1);
+    let (_out, _) = f.join(1, account, 41);
+    let first = f
+        .host
+        .player_profile(&mut f.store, session)
+        .unwrap()
+        .active_class;
+    let second = if first == 0 { 17 } else { 0 };
+    f.host.equip(&mut f.store, session, 2, &mount).unwrap();
+    f.host.switch_class(&mut f.store, session, second).unwrap();
+    assert_ne!(f.host.members[&session].selected.get(&2), Some(&mount));
+    f.host.switch_class(&mut f.store, session, first).unwrap();
+    assert_eq!(f.host.members[&session].selected.get(&2), Some(&mount));
+    f.host.leave(&mut f.store, session);
+    let (_out, _) = f.join(2, account, 42);
+    assert_eq!(f.host.members[&SessionId(2)].selected.get(&2), Some(&mount));
+}

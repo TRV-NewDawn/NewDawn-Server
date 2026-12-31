@@ -242,24 +242,18 @@ features! {
     /// Several loot boxes at once.
     OpenMany, "open_many", "Opening several boxes at once",
         "Players whose game asks for it open up to 100 loot boxes with one click. Each box is drawn as if opened alone.", [];
-    /// The players' queue for a match.
-    PvpQueue, "pvp_queue", "Queue for player matches",
-        "Players queue for a match against each other, which opens once two or more wait. Off, only an admin opens matches.", [];
-    /// Capture the Flag among the queue's matches.
-    CaptureFlag, "capture_flag", "Capture the Flag",
-        "Four or more queued players may get a match of Capture the Flag: two teams score by bringing home the middle flag and each other's. Off, only an admin opens one.", [];
     /// Emotes past the original's.
     CustomEmotes, "custom_emotes", "Custom emotes",
         "Players whose game has them can play the server's own dances, each with the name of who made it. Others see the plain dance.", [];
+    /// Addresses in chat.
+    ChatLinks, "chat_links", "Links in chat",
+        "Players can only write links to the sites you list. Developers can write any.", [];
     /// Every bag slot from the start.
     FullBags, "full_bags", "Full bags",
         "Every player has all bag slots, new and old players alike. Bags grow at the next time they enter a world.", [];
     /// A slower sky.
     LongDays, "long_days", "Long days",
         "Day and night take 24 minutes in place of 8. Players see it at the next time they enter a world.", [];
-    /// The Geode Topside.
-    GeodeSurface, "geode_surface", "Geode Topside",
-        "Players travel from the atlas to the Geode Topside, at Uber 8 to 12.", [];
 }
 
 impl Feature {
@@ -309,6 +303,7 @@ impl Feature {
                 "showcase.decide",
             ],
             Self::NetworkList => &["network.show", "network.set"],
+            Self::ChatLinks => &["site.chat_links"],
             Self::LauncherColours => &["site.launcher_colours"],
             Self::NameStyles => &[
                 "account.name_style",
@@ -346,12 +341,9 @@ impl Feature {
             | Self::BattleBlock
             | Self::BuyMany
             | Self::OpenMany
-            | Self::PvpQueue
-            | Self::CaptureFlag
             | Self::CustomEmotes
             | Self::FullBags
             | Self::LongDays
-            | Self::GeodeSurface
             | Self::DiscordConnect => &[],
         }
     }

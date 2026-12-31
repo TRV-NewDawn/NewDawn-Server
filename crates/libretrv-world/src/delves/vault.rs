@@ -24,7 +24,7 @@ use crate::gear::{Dice, Wearer};
 use crate::instance::Instance;
 use crate::locks::{Lock, VaultKit};
 use crate::loot::ItemStack;
-use crate::loot_tags::{Drawn, Found, RollAt, Source};
+use crate::loot_tags::{Drawn, Found, LootTags, Roll, RollAt, Source};
 use crate::{Registry, worlds::ZoneLevel};
 
 /// The Shadowy Soul Vault's state.
@@ -58,11 +58,12 @@ pub struct VaultData {
     pub warpseed: u32,
     pub shadow_cache: ShadowCache,
     pub astral: Astral,
-    pub extras: Vec<Extra>,
+    /// What else it may give, each on its own.
+    pub extras: Vec<Roll>,
     pub ring: Ring,
 }
 
-/// loot.yaml `vault.shadow_cache`: round(`per_zone` * zone - `less`) from zone `from`.
+/// loot.yaml `vault.shadow_cache`: round(`per_zone` * zone - `less`) from zone `from`, twice that from `twice_from`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ShadowCache {
@@ -70,6 +71,7 @@ pub struct ShadowCache {
     pub from: u8,
     pub per_zone: f64,
     pub less: f64,
+    pub twice_from: u8,
 }
 
 /// loot.yaml `vault.astral`.
@@ -80,16 +82,6 @@ pub struct Astral {
     pub chance: f32,
     pub count: [u32; 2],
     pub found: Found,
-}
-
-/// A row of loot.yaml `vault.extras`: `count` of `item` at `chance` percent from zone `from`.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Extra {
-    pub item: String,
-    pub from: u8,
-    pub chance: f32,
-    pub count: [u32; 2],
 }
 
 /// loot.yaml `vault.ring`.
@@ -372,6 +364,7 @@ pub(crate) fn vault_items(
     let zone = f64::from(roll.zone);
     let cache = &vault.shadow_cache;
     let caches = (cache.per_zone * zone - cache.less).round().max(0.0) as u32;
+    let caches = caches * if roll.zone >= cache.twice_from { 2 } else { 1 };
     let mut stacks = Vec::new();
     if roll.zone >= cache.from {
         stacks.push((cache.item.clone(), caches));
@@ -384,16 +377,12 @@ pub(crate) fn vault_items(
         stacks.push((astral.item.clone(), between(&mut dice, astral.count)));
         found.push(astral.found.clone());
     }
-    for extra in &vault.extras {
-        let hit = dice.unit() * 100.0 < extra.chance;
-        if roll.zone >= extra.from && hit {
-            stacks.push((extra.item.clone(), between(&mut dice, extra.count)));
-        }
-    }
     let warpseed = &DelveData::builtin().loot.chests.warpseed.item;
     stacks.push((warpseed.clone(), vault.warpseed));
     let stacks = stacks.into_iter().filter(|(_, count)| *count > 0);
     items.extend(stacks.map(|(item, count)| ItemStack::new(item, count)));
+    let at = RollAt::new(0, roll.zone);
+    items.extend(LootTags::roll_each(&vault.extras, at, seed.rotate_left(53), content).items);
     let drawn = Drawn {
         items,
         found,
@@ -670,11 +659,39 @@ mod tests {
             assert!((5..=6).contains(&pieces.count()), "row {index}: {drawn:?}");
             assert!(gear <= drawn.items.len());
             assert_eq!(count(&data().shadow_cache.item), 13);
-            for extra in &data().extras {
-                let given = count(&extra.item);
-                assert!(given == 0 || given == extra.count[0], "{}", extra.item);
-            }
             assert_eq!(count("item/crafting/warpseed"), 7);
+        }
+        // Shadow Caches and Gearcrafter's Vaults by level: 25 shares below 15, and three at it.
+        for (zone, caches, some, vaults) in [
+            (11, 11, 150..190, [2, 3]),
+            (13, 15, 150..190, [2, 3]),
+            (15, 36, 200..201, [4, 5]),
+        ] {
+            let roll = VaultRoll {
+                index: 99,
+                zone,
+                pieces: 0,
+                light: 0.0,
+                wearer: None,
+                magic_find: 0.0,
+            };
+            let mut with = 0;
+            for seed in 0..200 {
+                let seed = crate::worldgen::mix(seed);
+                let (drawn, _) = vault_items(content, &roll, &mut [0; 5], seed);
+                let count = |item: &str| {
+                    let stacks = drawn.items.iter().filter(|stack| stack.prefab == item);
+                    stacks.map(|stack| stack.count).sum::<u32>()
+                };
+                assert_eq!(count(&data().shadow_cache.item), caches);
+                let given = count("item/lootbox/gearcrafting");
+                assert!(
+                    given == 0 || vaults.contains(&given),
+                    "zone {zone}: {given}"
+                );
+                with += u32::from(given > 0);
+            }
+            assert!(some.contains(&with), "zone {zone}: {with} of 200");
         }
     }
 
@@ -724,6 +741,7 @@ mod tests {
             loot: Some(LootSpec {
                 count: 5.0,
                 floor: item_rarity::EPIC,
+                factor: 1.0,
                 reach: 0.0,
             }),
             ..Prefab::default()

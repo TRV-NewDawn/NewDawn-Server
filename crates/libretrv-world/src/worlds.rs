@@ -217,6 +217,9 @@ pub const BIOME_WORDS: &[(&str, &str)] = &[
     ("shadow_01_groundclutter", "shadow_01_groundclutter"),
     ("flood_ocean_02", "flood_ocean_02"),
     ("flood_ocean_lava_01", "flood_ocean_lava_01"),
+    ("flood_dragon", "flood_dragon"),
+    ("flood_ocean_lava_02", "flood_ocean_lava_02"),
+    ("endofthevug", "endofthevug"),
     ("geode_vug_startzone", "geode_vug_startzone"),
     ("geode_vug_cerise_sandsea", "geode_vug_cerise_sandsea"),
     (
@@ -225,7 +228,6 @@ pub const BIOME_WORDS: &[(&str, &str)] = &[
     ),
     ("geode_vug_hollow_dunes", "geode_vug_hollow_dunes"),
     ("geode_vug_worldboss", "geode_vug_worldboss"),
-    ("endofthevug", "endofthevug"),
 ];
 
 /// The family word of the official biome path `path` ([`BIOME_WORDS`], the longest prefix of its
@@ -351,30 +353,41 @@ pub enum Biome {
     IslandsUndeadSmall,
     /// The Skylands' Abyss past ring 16, `biome/empty`: no ground.
     Empty,
-    /// The Geode surface's starting hexes, `biome/geode_vug_startzone`
-    /// (data/adventure2/geode_surface.yaml): only its file holds its biomes ([`Biome::GEODE`]).
-    #[serde(rename = "geode_vug_startzone")]
-    GeodeStart,
-    /// The Geode surface's Cerise Sandsea.
-    #[serde(rename = "geode_vug_cerise_sandsea")]
-    GeodeSandsea,
-    /// The Geode surface's Weathered Wastelands.
-    #[serde(rename = "geode_vug_weathered_wastelands")]
-    GeodeWastelands,
-    /// The Geode surface's Hollow Dunes.
-    #[serde(rename = "geode_vug_hollow_dunes")]
-    GeodeDunes,
-    /// The Geode surface's world boss hexes.
-    #[serde(rename = "geode_vug_worldboss")]
-    GeodeBoss,
-    /// The Geode surface's edge, the Cliff of Regret, `biome/endofthevug`.
+    /// The Igneous Islands' open lava, `flood_ocean_lava_01` there as at the Everdark's edge, whose
+    /// path stays [`Biome::ShadowLava`]'s: its file names this biome (its start and its Lava Empty
+    /// zones; data/adventure2/igneous.yaml).
+    #[serde(rename = "flood_lava")]
+    LavaSea,
+    /// The Igneous Islands' land, the Lava Flows, `flood_dragon_01`.
+    #[serde(rename = "flood_dragon")]
+    LavaFlows,
+    /// The Igneous Islands' edge, the Habanero Sea, `flood_ocean_lava_02`.
+    #[serde(rename = "flood_ocean_lava_02")]
+    LavaEdge,
+    /// Geode Topside's edge, the Cliff of Regret, `biome/endofthevug` (data/adventure2/topside.yaml):
+    /// only its file holds Geode Topside's biomes ([`Biome::TOPSIDE`]).
     #[serde(rename = "endofthevug")]
-    GeodeEdge,
+    VugCliff,
+    /// Geode Topside's five starting zones, `biome/geode_vug_startzone`.
+    #[serde(rename = "geode_vug_startzone")]
+    VugStart,
+    /// Geode Topside's Cerise Sandsea.
+    #[serde(rename = "geode_vug_cerise_sandsea")]
+    VugCerise,
+    /// Geode Topside's Weathered Wastelands.
+    #[serde(rename = "geode_vug_weathered_wastelands")]
+    VugWeathered,
+    /// Geode Topside's Hollow Dunes, the one with caves.
+    #[serde(rename = "geode_vug_hollow_dunes")]
+    VugHollow,
+    /// Geode Topside's one hex of the leviathans, `biome/geode_vug_worldboss`.
+    #[serde(rename = "geode_vug_worldboss")]
+    VugWorldBoss,
 }
 
 impl Biome {
     /// Every biome.
-    pub const ALL: [Self; 41] = [
+    pub const ALL: [Self; 44] = [
         Self::Sea,
         Self::Highlands,
         Self::Peaceful,
@@ -410,12 +423,15 @@ impl Biome {
         Self::IslandsUndead,
         Self::IslandsUndeadSmall,
         Self::Empty,
-        Self::GeodeStart,
-        Self::GeodeSandsea,
-        Self::GeodeWastelands,
-        Self::GeodeDunes,
-        Self::GeodeBoss,
-        Self::GeodeEdge,
+        Self::LavaSea,
+        Self::LavaFlows,
+        Self::LavaEdge,
+        Self::VugCliff,
+        Self::VugStart,
+        Self::VugCerise,
+        Self::VugWeathered,
+        Self::VugHollow,
+        Self::VugWorldBoss,
     ];
 
     /// The Shores of the Everdark's biomes, which only its file holds ([`adventure2`]).
@@ -443,6 +459,9 @@ impl Biome {
         Self::FloodRegret,
     ];
 
+    /// The Igneous Islands' biomes, which only its file holds ([`adventure2`]).
+    pub const IGNEOUS: [Self; 3] = [Self::LavaSea, Self::LavaFlows, Self::LavaEdge];
+
     /// The Cursed Skylands' biomes, which only its file holds ([`adventure2`]), and the Sky
     /// Realm's two its Radiant Ruins zones name.
     pub const SKYLANDS: [Self; 9] = [
@@ -457,23 +476,24 @@ impl Biome {
         Self::RadiantIslands,
     ];
 
-    /// The Geode surface's biomes, which only its file holds ([`adventure2`]).
-    pub const GEODE: [Self; 6] = [
-        Self::GeodeStart,
-        Self::GeodeSandsea,
-        Self::GeodeWastelands,
-        Self::GeodeDunes,
-        Self::GeodeBoss,
-        Self::GeodeEdge,
+    /// Geode Topside's biomes, which only its file holds ([`adventure2`]).
+    pub const TOPSIDE: [Self; 6] = [
+        Self::VugCliff,
+        Self::VugStart,
+        Self::VugCerise,
+        Self::VugWeathered,
+        Self::VugHollow,
+        Self::VugWorldBoss,
     ];
 
-    /// Whether only an adventure2 file holds it ([`Biome::EVERDARK`], [`Biome::DROWNED`], the
-    /// Skylands' own): its zones show their file's looks and stand on their file's ground.
+    /// Whether only an adventure2 file holds it ([`Biome::EVERDARK`], [`Biome::DROWNED`],
+    /// [`Biome::IGNEOUS`], [`Biome::TOPSIDE`], the Skylands' own): its zones show their file's looks and stand on their file's ground.
     #[must_use]
     pub fn is_adventure2(self) -> bool {
         Self::EVERDARK.contains(&self)
             || Self::DROWNED.contains(&self)
-            || Self::GEODE.contains(&self)
+            || Self::IGNEOUS.contains(&self)
+            || Self::TOPSIDE.contains(&self)
             || Self::SKYLANDS.contains(&self) && !self.is_sky()
     }
 
@@ -508,12 +528,6 @@ impl Biome {
             Self::NeonCity => "neoncity",
             Self::RadiantIslands => "radiant01",
             Self::RadiantBigIsland => "radiant_bigisland",
-            Self::GeodeStart => "geode_vug_startzone",
-            Self::GeodeSandsea => "geode_vug_cerise_sandsea",
-            Self::GeodeWastelands => "geode_vug_weathered_wastelands",
-            Self::GeodeDunes => "geode_vug_hollow_dunes",
-            Self::GeodeBoss => "geode_vug_worldboss",
-            Self::GeodeEdge => "endofthevug",
             Self::ShadowStart => "shadow_01_groundclutter",
             Self::Shadow => "shadow_01",
             Self::ShadowSea => "flood_ocean_02",
@@ -532,6 +546,15 @@ impl Biome {
             Self::IslandsUndead => "islands_undead_01",
             Self::IslandsUndeadSmall => "islands_undead_small_01",
             Self::Empty => "empty",
+            Self::LavaSea => "flood_lava",
+            Self::LavaFlows => "flood_dragon",
+            Self::LavaEdge => "flood_ocean_lava_02",
+            Self::VugCliff => "endofthevug",
+            Self::VugStart => "geode_vug_startzone",
+            Self::VugCerise => "geode_vug_cerise_sandsea",
+            Self::VugWeathered => "geode_vug_weathered_wastelands",
+            Self::VugHollow => "geode_vug_hollow_dunes",
+            Self::VugWorldBoss => "geode_vug_worldboss",
         }
     }
 
@@ -675,7 +698,9 @@ pub struct ZoneLook {
     pub colour: u32,
     /// The zone's sprite on the map (f13), a `KWorldMapSpriteType`.
     pub sprite: i32,
-    /// The zone's music (f5), a state of the exe's music table.
+    /// The zone's music (f5), a state of the exe's music table; empty for none (the vale of Geode
+    /// Topside's leviathans).
+    #[serde(default)]
     pub music: String,
     /// The zone's clouds (f18), a `prefabs/zoneclouds` prefab, or none (left out).
     #[serde(default)]
@@ -854,6 +879,8 @@ pub struct ZoneRecipe {
     /// Its dungeon list (f8), or empty: the official zone's, an adventure2 file's event list
     /// where its world was made during that event ([`Recipe::made_during`]).
     pub dungeon_list: &'static str,
+    /// The event it was made during, where its file has a row for it ([`Recipe::made_during`]).
+    pub event: Option<&'static str>,
     /// The weather (f15) a live event gives it ([`Recipe::with_events`]), or none: its own.
     pub event_weather: Option<&'static str>,
 }
@@ -880,6 +907,7 @@ impl ZoneRecipe {
                 .collect(),
             key_suffix: "",
             dungeon_list: official.map_or("", |official| official.dungeon_list.as_str()),
+            event: None,
             event_weather: None,
         }
     }
@@ -1826,8 +1854,8 @@ impl Recipe {
         };
         for (zone, events) in self.zones.iter_mut().zip(&file.zone_events) {
             let chosen = events.iter().find(|(event, _)| live.contains(event));
-            if let Some((_, list)) = chosen {
-                zone.dungeon_list = list.as_str();
+            if let Some((event, list)) = chosen {
+                (zone.dungeon_list, zone.event) = (list.as_str(), Some(event.as_str()));
             }
         }
         self
@@ -1914,6 +1942,13 @@ impl Recipe {
         })
     }
 
+    /// The strength of an ordinary mob at zone level `level` where the world's file has a row of
+    /// its own for it ([`Adventure2::tiers`]), in place of data/mob_tiers.yaml's.
+    #[must_use]
+    pub fn tier_row(&self, level: u8) -> Option<&'static crate::data::MobTier> {
+        self.file()?.tiers.iter().find(|row| row.level == level)
+    }
+
     /// Whether the world lists the adventure worlds' `worldnpctags` service, which promotes its
     /// layers' births: an adventure2 world's scenario f6 says (the captured Everdark's does
     /// not), every other world does.
@@ -1951,9 +1986,9 @@ impl Recipe {
     }
 
     /// [`Recipe::validate`] of an adventure2 world: a positive grid, and one or more fixed zones,
-    /// the starts, on distinct hexes. One ring zone is the edge, any other a land. Weighted zones have positive
-    /// weights and scattered ones a count. Names, lightings and weathers are of their kinds, at
-    /// the recipe's level.
+    /// the starts, on distinct hexes. One ring zone is the edge, any other a land's (Geode Topside's). Weighted zones have positive
+    /// weights and scattered ones a count. Names (language keys: Geode Topside's starts are
+    /// `$Geode_Surface`), lightings and weathers are of their kinds, at the recipe's level.
     fn validate_adventure2(&self) -> Result<(), RecipeError> {
         let positive = |v: f32| v.is_finite() && v > 0.0;
         let grid = self.hex_size.into_iter().chain(self.noise_scale);

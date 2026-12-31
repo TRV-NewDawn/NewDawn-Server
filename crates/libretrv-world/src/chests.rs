@@ -5,7 +5,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use std::time::Instant;
 
-use libretrv_store::{ChestRow, ObjectId, Store};
+use libretrv_store::{AccountId, ChestRow, ObjectId, Store};
 use tracing::warn;
 
 use crate::clubs::{ClubId, Permission};
@@ -162,6 +162,8 @@ pub(crate) struct UnsavedChest {
 pub(crate) struct Chests {
     held: BTreeMap<Storage, Container>,
     unsaved: BTreeMap<Storage, BTreeSet<usize>>,
+    /// Who moved items into or out of the unsaved ones: their rows are written with the chest's.
+    movers: BTreeMap<Storage, BTreeSet<AccountId>>,
     /// How many slots a community chest holds.
     slots: usize,
 }
@@ -284,50 +286,30 @@ impl Chests {
     pub(crate) fn mark_written(&mut self, written: &[UnsavedChest]) {
         for chest in written {
             self.unsaved.remove(&chest.key);
+            self.movers.remove(&chest.key);
         }
     }
 
-    /// Writes the slots not yet written; what fails stays unsaved. Returns how many chests it
-    /// wrote and the first error.
-    pub(crate) fn flush(&mut self, store: &mut Store) -> (usize, Option<WorldError>) {
-        self.flush_where(store, |_| true)
+    /// The storage with slots not yet written.
+    pub(crate) fn unsaved_keys(&self) -> Vec<Storage> {
+        self.unsaved.keys().copied().collect()
     }
 
-    /// [`Chests::flush`] of the storage `chosen` picks, each chest in its own transaction.
-    pub(crate) fn flush_where(
-        &mut self,
-        store: &mut Store,
-        chosen: impl Fn(&Storage) -> bool,
-    ) -> (usize, Option<WorldError>) {
-        let mut written = 0;
-        let mut failure = None;
-        let (pending, kept): (BTreeMap<_, _>, BTreeMap<_, _>) = std::mem::take(&mut self.unsaved)
-            .into_iter()
-            .partition(|(key, _)| chosen(key));
-        self.unsaved = kept;
-        for (key, slots) in pending {
-            let Some(UnsavedChest {
-                filled, emptied, ..
-            }) = self.rows_of(key, &slots)
-            else {
-                continue;
-            };
-            let wrote = match key {
-                Storage::Placed(object) => store.chest_items().write(object, &filled, &emptied),
-                Storage::Club { club, officer } => {
-                    (store.club_chest_items()).write(club, officer, &filled, &emptied)
-                }
-            };
-            match wrote {
-                Ok(()) => written += 1,
-                Err(error) => {
-                    warn!(chest = ?key, %error, "writing a chest failed; it stays unsaved");
-                    self.unsaved.entry(key).or_default().extend(slots);
-                    failure.get_or_insert(WorldError::from(error));
+    /// Adds to `accounts` and `storage` all that must be written with them: who moved items through
+    /// a chest among them, the chests those moved items through, and so on.
+    pub(crate) fn link(&self, accounts: &mut BTreeSet<AccountId>, storage: &mut BTreeSet<Storage>) {
+        loop {
+            let before = (accounts.len(), storage.len());
+            for (key, movers) in &self.movers {
+                if storage.contains(key) || !movers.is_disjoint(accounts) {
+                    storage.insert(*key);
+                    accounts.extend(movers);
                 }
             }
+            if before == (accounts.len(), storage.len()) {
+                return;
+            }
         }
-        (written, failure)
     }
 
     /// Reads every loaded chest from the store again, each at its size: after a change of the
@@ -338,39 +320,27 @@ impl Chests {
         store: &mut Store,
         ids: &crate::events::EntityIds,
         tiers: &libretrv_content::tables::GemTiers,
-    ) -> Result<(), WorldError> {
-        if let (_, Some(error)) = self.flush(store) {
-            return Err(error);
-        }
+    ) {
         let held = std::mem::take(&mut self.held);
         for (key, chest) in held {
             if let Err(error) = self.load(store, key, chest.len(), ids, tiers) {
                 warn!(chest = ?key, %error, "a chest did not read again; it loads at its next use");
             }
         }
-        Ok(())
     }
 
     /// Forgets the community chest of `object`, taken away.
     pub(crate) fn forget(&mut self, object: ObjectId) {
         self.held.remove(&Storage::Placed(object));
         self.unsaved.remove(&Storage::Placed(object));
+        self.movers.remove(&Storage::Placed(object));
     }
 
-    /// Forgets `club`'s chests, written first, its world unloaded: the next load of its world,
-    /// maybe on another thread, reads them from the store. Returns the first write error; the
-    /// chests stay held then.
-    pub(crate) fn release_club(
-        &mut self,
-        store: &mut Store,
-        club: ClubId,
-    ) -> Result<(), WorldError> {
-        if let (_, Some(error)) = self.flush(store) {
-            return Err(error);
-        }
+    /// Forgets `club`'s chests, all written, its world unloaded: the next load of its world,
+    /// maybe on another thread, reads them from the store.
+    pub(crate) fn release_club(&mut self, club: ClubId) {
         self.held
             .retain(|key, _| !matches!(key, Storage::Club { club: of, .. } if *of == club));
-        Ok(())
     }
 }
 
@@ -515,6 +485,7 @@ impl Registry {
                 .entry(named.key)
                 .or_default()
                 .extend(change.slots.iter().map(|(at, _)| *at));
+            chests.movers.entry(named.key).or_default().insert(account);
             Ok((account, update, change))
         })();
         self.chests = chests;
@@ -543,7 +514,11 @@ impl Registry {
     pub fn reload_chests(&mut self, store: &mut Store) -> Result<(), WorldError> {
         let content = std::sync::Arc::clone(self.content());
         let ids = self.entity_ids().clone();
-        self.chests.reload(store, &ids, &content.gem_tiers)
+        if let Some(error) = self.write_chests(store) {
+            return Err(error);
+        }
+        self.chests.reload(store, &ids, &content.gem_tiers);
+        Ok(())
     }
 
     /// The slots of the loaded community chest of `object`, for its spawn's ServiceInventory; `None`

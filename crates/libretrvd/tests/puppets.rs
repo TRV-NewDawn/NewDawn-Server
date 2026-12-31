@@ -511,7 +511,7 @@ fn write_pvp_map(poi: &std::path::Path, name: &str) {
 
 /// Two puppets in an admin-opened match. The full lobby starts it, the kills count, and the
 /// match ends at its kills. The winner's 750 Battle XP take it to Battle Level 2 (700). The
-/// loser, who hit nobody, gets 250 and stays at 1, and both go back to the hub.
+/// loser, who did nothing, gets the idle player's 250, and both go back to the hub.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn pvp_match_pays_battle_xp() {
     use libretrv_admin::results::{MasteryReport, MetricsReport, PvpReport};
@@ -521,7 +521,7 @@ async fn pvp_match_pays_battle_xp() {
 
     let archive = tempfile::tempdir().unwrap();
     write_pvp_map(archive.path(), "e_g_pvp_test");
-    // The install's first Battle Levels and its points (pvpmeta.binfab).
+    // The install's first Battle Levels and its win and loss points (pvpmeta.binfab).
     let battle = MasteryTable {
         deltas: vec![0, 0, 700, 1000],
         level_rewards: vec![Vec::new(); 4],
@@ -529,8 +529,14 @@ async fn pvp_match_pays_battle_xp() {
         ..MasteryTable::default()
     };
     let content = Arc::unwrap_or_clone(libretrvd::world::tables::placeholder());
+    let mut rules = libretrvd::world::content::MinigamesData::builtin().clone();
+    rules.pvp.countdown_s = 1;
+    rules.pvp.respawn_s = 0.5;
+    rules.pvp.least_s = 0.0;
+    rules.pvp.exit_s = 1.0;
     let options = Options {
         minigame_archive: Some(archive.path().to_owned()),
+        minigame_data: Some(rules),
         world_content: Some(Arc::new(content.with_pvp_mastery(battle))),
         ..Options::default()
     };
@@ -648,7 +654,7 @@ async fn pvp_match_pays_battle_xp() {
     }
 
     // Both are back in the hub after the match.
-    let deadline = Instant::now() + Duration::from_secs(90);
+    let deadline = Instant::now() + Duration::from_secs(30);
     loop {
         let (red, blue) = (
             status(&harness, red.id).await,

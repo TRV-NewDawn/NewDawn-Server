@@ -1,127 +1,217 @@
-//! The players' queue for a match (data/minigames.yaml's `pvp.queue`), with the feature
-//! `pvp_queue`: the match card's "Play again" and the welcome screen's button put a player in it, a
-//! second press takes it out.
+//! The public queue for PvP matches (data/minigames.yaml `pvp.queue`). Its players play on where they are, in any
+//! world, until enough are in for a match: one of the queue's modes and one of the archive's maps are drawn, and
+//! they are taken there. Who queues while that match still takes players goes into it. The hosts put players in
+//! and out and show them so (`crate::world::host`'s `pvp_queue`).
 
-use std::sync::{Arc, Mutex};
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use libretrv_admin::Feature;
-use libretrv_codec::RawMessage;
-use libretrv_store::AccountId;
-use tracing::info;
+use libretrv_store::{AccountId, WorldId};
+use tracing::{debug, info, warn};
 
 use crate::net::lock;
-use crate::protocol::pvp_queue as wire;
 use crate::server::Shared;
+use crate::travel::{self, Destination};
+use crate::world::content::{Minigames, PvpData, PvpMode};
+use crate::world::host::MatchSetup;
 
-/// How often the queue is looked at.
-const TICK: Duration = Duration::from_secs(1);
+/// How often the queue is looked through.
+const PASS: Duration = Duration::from_secs(1);
 
-/// The queued players, the first first.
+/// How long a queued player may be in no world, as while it changes worlds, before it is out.
+const AWAY: Duration = Duration::from_secs(60);
+
+/// The players waiting for a match, oldest first.
 #[derive(Debug, Default)]
-pub(crate) struct PvpQueue(Mutex<Vec<(AccountId, Instant)>>);
+pub(crate) struct PvpQueue {
+    queued: Vec<Queued>,
+    /// Since when there have been enough for the smallest match.
+    enough: Option<Instant>,
+    /// The match last opened for the queue.
+    current: Option<WorldId>,
+    /// Who left a match early, each until the queue takes it again.
+    barred: BTreeMap<AccountId, Instant>,
+}
+
+#[derive(Debug)]
+struct Queued {
+    account: AccountId,
+    /// Since when it has been in no world.
+    away: Option<Instant>,
+}
 
 impl PvpQueue {
-    /// Puts `account` in at `now`, or takes it out; whether it is in.
-    fn turn(&self, account: AccountId, now: Instant) -> bool {
-        if self.leave(account) {
-            return false;
+    pub(crate) fn holds(&self, account: AccountId) -> bool {
+        self.queued.iter().any(|queued| queued.account == account)
+    }
+
+    /// Puts `account` in, or takes it out when it is in; whether it is in now.
+    pub(crate) fn turn(&mut self, account: AccountId) -> bool {
+        let was = self.holds(account);
+        if was {
+            self.take(&[account]);
+        } else {
+            self.queued.push(Queued {
+                account,
+                away: None,
+            });
         }
-        lock(&self.0).push((account, now));
-        true
+        !was
     }
 
-    /// Takes `account` out; whether it was in.
-    fn leave(&self, account: AccountId) -> bool {
-        let mut queued = lock(&self.0);
-        let before = queued.len();
-        queued.retain(|(other, _)| *other != account);
-        queued.len() < before
+    /// Keeps `account`, which left a match early at `now`, out for `long`.
+    pub(crate) fn bar(&mut self, account: AccountId, now: Instant, long: Duration) {
+        self.barred.retain(|_, until| *until > now);
+        self.barred.insert(account, now + long);
     }
 
-    /// The players whose match opens at `now`: `size` at once, `least` or more once the first
-    /// waited `after`; none else.
-    fn ready(&self, now: Instant, size: usize, least: usize, after: Duration) -> Vec<AccountId> {
-        let mut queued = lock(&self.0);
-        let waited = |&(_, since): &(AccountId, Instant)| now.duration_since(since) >= after;
-        let due =
-            queued.len() >= size || (queued.len() >= least && queued.first().is_some_and(waited));
-        if !due {
+    /// How long from `now` `account` is still kept out ([`PvpQueue::bar`]); `None` when it isn't.
+    pub(crate) fn barred(&self, account: AccountId, now: Instant) -> Option<Duration> {
+        let left = self.barred.get(&account)?.checked_duration_since(now)?;
+        (!left.is_zero()).then_some(left)
+    }
+
+    pub(crate) fn take(&mut self, accounts: &[AccountId]) {
+        self.queued
+            .retain(|queued| !accounts.contains(&queued.account));
+    }
+
+    /// The queue at `now`, the players in no world for [`AWAY`] taken out: those `present`.
+    fn waiting(&mut self, now: Instant, present: impl Fn(AccountId) -> bool) -> Vec<AccountId> {
+        self.queued.retain_mut(|queued| {
+            let away = queued.away.filter(|_| !present(queued.account));
+            queued.away = (!present(queued.account)).then(|| away.unwrap_or(now));
+            queued
+                .away
+                .is_none_or(|since| now.saturating_duration_since(since) < AWAY)
+        });
+        let here = self.queued.iter().filter(|queued| queued.away.is_none());
+        here.map(|queued| queued.account).collect()
+    }
+
+    /// The modes of `data`'s queue that `waiting` players fill, once they have waited long enough for more: the
+    /// time runs from the moment the smallest is filled, and the largest needs none.
+    fn filled<'d>(
+        &mut self,
+        data: &'d PvpData,
+        waiting: usize,
+        now: Instant,
+    ) -> Vec<(&'d String, &'d PvpMode)> {
+        let modes = (data.queue.modes.iter())
+            .filter_map(|key| data.modes.get_key_value(key))
+            .filter(|(_, mode)| mode.min <= waiting);
+        let modes: Vec<_> = modes.collect();
+        if modes.is_empty() {
+            self.enough = None;
+            return modes;
+        }
+        let since = *self.enough.get_or_insert(now);
+        let most = modes.iter().map(|(_, mode)| mode.capacity).max();
+        let gather = Duration::from_secs_f64(data.queue.gather_s.max(0.0));
+        if now.saturating_duration_since(since) < gather && most.is_some_and(|most| waiting < most)
+        {
             return Vec::new();
         }
-        let taken = queued.len().min(size);
-        queued.drain(..taken).map(|(account, _)| account).collect()
+        self.enough = None;
+        modes
     }
 }
 
-/// `RequestPVPSession` or `RequestBomberRoyaleSession` of `account`'s player, `own` its entity: its
-/// answer; none while nobody may queue.
-pub(crate) fn asked(shared: &Shared, account: AccountId, own: u64) -> Vec<RawMessage> {
-    if shared.minigames.is_none() || !shared.feature_on(Feature::PvpQueue) {
-        return Vec::new();
-    }
-    if crate::delves::public::pvp_refused(shared, account, None) {
-        return Vec::new();
-    }
-    let queued = shared.pvp_queue.turn(account, Instant::now());
-    info!(%account, queued, "the match queue");
-    wire::turned(own, queued)
+/// One of `most` things, drawn; 0 for none.
+pub(crate) fn drawn(most: usize) -> usize {
+    let mut bytes = [0; 8];
+    // The system's randomness failing draws the first.
+    let _ = getrandom::fill(&mut bytes);
+    (u64::from_le_bytes(bytes) % (most.max(1) as u64)) as usize
 }
 
-/// The flag of `account`'s player, `own` its entity, on its arrival in a world.
-pub(crate) fn entered(shared: &Shared, account: AccountId, own: u64) -> Option<RawMessage> {
-    let queued = (lock(&shared.pvp_queue.0).iter()).any(|(other, _)| *other == account);
-    queued.then(|| wire::flag(own, true)).flatten()
-}
-
-/// `session`'s player logged out: out of the queue.
-pub(crate) fn logged_out(shared: &Shared, session: &crate::sessions::Session) {
-    shared.pvp_queue.leave(session.account.id);
-}
-
-/// Opens the matches of the queue until trvd shuts down.
+/// Looks through the queue every [`PASS`] until trvd shuts down; nothing without the archive's maps.
 pub(crate) fn serve(shared: &Arc<Shared>) {
+    let Some(minigames) = shared.minigames.clone() else {
+        return;
+    };
     let served = Arc::clone(shared);
     shared.tracker.spawn(async move {
-        let mut every = tokio::time::interval(TICK);
+        let mut every = tokio::time::interval(PASS);
         every.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
         loop {
             tokio::select! {
-                () = served.shutdown.cancelled() => return,
+                () = served.shutdown.cancelled() => break,
                 _ = every.tick() => {}
             }
-            open_match(&served).await;
+            pass(&served, &minigames).await;
         }
     });
 }
 
-async fn open_match(shared: &Arc<Shared>) {
-    let Some(minigames) = &shared.minigames else {
-        return;
-    };
-    let data = &minigames.data.pvp;
-    let after = Duration::from_secs_f64(data.queue.after_s.max(0.0));
+async fn pass(shared: &Arc<Shared>, minigames: &Minigames) {
     let now = Instant::now();
-    let players = (shared.pvp_queue).ready(now, data.queue.size, data.min_players, after);
-    let modes = data.queue_modes(players.len(), shared.feature_on(Feature::CaptureFlag));
-    let Some(mode) = pick(&modes) else {
-        return;
+    let present = |account| {
+        shared.registry.in_world(account).is_some() || shared.puppets.of_account(account).is_some()
     };
-    let maps = data.modes[*mode].maps.iter();
-    let maps: Vec<_> = maps
-        .filter(|map| minigames.pvp_map(map).is_some())
-        .collect();
-    let map = pick(&maps).map_or(&data.map, |map| *map).clone();
-    crate::travel::queued_match(shared, mode, map, &players).await;
+    let (mut waiting, current) = {
+        let mut queue = lock(&shared.pvp_queue);
+        (queue.waiting(now, present), queue.current)
+    };
+    if waiting.is_empty() {
+        return;
+    }
+    // The match that plays takes the first of them.
+    if let Some(world) = current {
+        let seats = travel::queue_seats(shared, world).await;
+        let late: Vec<AccountId> = waiting.drain(..seats.min(waiting.len())).collect();
+        bring(shared, world, &late).await;
+    }
+    let data = &minigames.data.pvp;
+    let filled = lock(&shared.pvp_queue).filled(data, waiting.len(), now);
+    if filled.is_empty() {
+        return;
+    }
+    let (key, mode) = filled[drawn(filled.len())];
+    let maps = minigames.pvp_maps();
+    let map = maps.get(drawn(maps.len())).unwrap_or(&data.map);
+    let mut world = Err(0);
+    // A drawn map without what the mode needs leaves the data's.
+    for map in [map, &data.map] {
+        let setup = MatchSetup {
+            mode: key.clone(),
+            map: map.clone(),
+            goal: mode.goal,
+            play_s: data.play_s,
+            public: true,
+        };
+        world = travel::made_match(shared, "a queue's PvP match", setup).await;
+        if world.is_ok() {
+            break;
+        }
+    }
+    let Ok(world) = world else {
+        return warn!(mode = key, "no match could be made for the PvP queue");
+    };
+    lock(&shared.pvp_queue).current = Some(world);
+    waiting.truncate(mode.capacity);
+    info!(world = %world, mode = key, map, players = waiting.len(), "a PvP match for the queue");
+    bring(shared, world, &waiting).await;
 }
 
-/// One of `from`, by chance.
-fn pick<T>(from: &[T]) -> Option<&T> {
-    let mut bytes = [0; 8];
-    // With no randomness to be had, the first.
-    let _ = crate::token::fill_random(&mut bytes);
-    let many = u64::try_from(from.len()).ok().filter(|&many| many > 0)?;
-    from.get(usize::try_from(u64::from_le_bytes(bytes) % many).ok()?)
+/// Takes `players` out of the queue and into the match of `world`, all at once.
+async fn bring(shared: &Arc<Shared>, world: WorldId, players: &[AccountId]) {
+    lock(&shared.pvp_queue).take(players);
+    let to = Destination::Pvp(world);
+    let trips = players.iter().map(|&account| async move {
+        if let Some(session) = shared.registry.in_world(account) {
+            if travel::change_world(shared, &session, to).await.is_err() {
+                debug!(
+                    session = session.id,
+                    "a queued player didn't come into its match"
+                );
+            }
+        } else if let Some(puppet) = shared.puppets.of_account(account) {
+            travel::move_puppet(shared, puppet, account, to).await;
+        }
+    });
+    futures::future::join_all(trips).await;
 }
 
 #[cfg(test)]
@@ -129,33 +219,33 @@ mod tests {
     use super::*;
     use crate::world::content::MinigamesData;
 
+    /// Two fill the smallest mode and wait for more; four open the team modes too; a full one waits no longer. A
+    /// second use takes a player out, and one gone for a minute is out.
     #[test]
-    fn a_match_opens_when_full_or_waited_for() {
-        let queue = PvpQueue::default();
-        let start = Instant::now();
-        let after = Duration::from_secs(20);
-        let ready = |seconds| queue.ready(start + Duration::from_secs(seconds), 3, 2, after);
-        assert!(queue.turn(AccountId(1), start));
-        assert!(ready(60).is_empty(), "nobody plays alone");
-        assert!(queue.turn(AccountId(2), start + Duration::from_secs(60)));
-        assert_eq!(ready(60), [AccountId(1), AccountId(2)]);
-        for account in 1..=4 {
-            assert!(queue.turn(AccountId(account), start));
-        }
-        assert!(!queue.turn(AccountId(2), start), "a second press leaves");
-        assert_eq!(ready(0), [1, 3, 4].map(AccountId));
-        assert!(ready(60).is_empty());
-    }
-
-    #[test]
-    fn every_number_of_players_has_a_mode() {
+    fn queue_fills_its_modes() {
         let data = &MinigamesData::builtin().pvp;
-        for players in data.min_players..=data.queue.size {
-            assert!(!data.queue_modes(players, false).is_empty(), "{players}");
-        }
-        assert_eq!(data.queue_modes(2, true), ["dm_2", "teamdm_3v3"]);
-        assert_eq!(data.queue_modes(9, false), ["dm_10", "teamdm_5v5"]);
-        let flags = ["ctf_5v5", "dm_10", "teamdm_5v5"];
-        assert_eq!(data.queue_modes(9, true), flags);
+        let (mut queue, now) = (PvpQueue::default(), Instant::now());
+        let names = |modes: Vec<(&String, &PvpMode)>| -> Vec<String> {
+            modes.into_iter().map(|(key, _)| key.clone()).collect()
+        };
+        assert!(names(queue.filled(data, 1, now)).is_empty());
+        assert!(
+            names(queue.filled(data, 2, now)).is_empty(),
+            "waits for more"
+        );
+        let later = now + Duration::from_secs_f64(data.queue.gather_s);
+        assert_eq!(names(queue.filled(data, 2, later)), ["dm_10"]);
+        assert!(
+            names(queue.filled(data, 4, later)).is_empty(),
+            "the wait begins anew"
+        );
+        assert_eq!(names(queue.filled(data, 10, later)), data.queue.modes);
+
+        let [ann, bea] = [AccountId(1), AccountId(2)];
+        assert!(queue.turn(ann) && queue.turn(bea) && !queue.turn(ann) && queue.turn(ann));
+        assert_eq!(queue.waiting(now, |_| true), [bea, ann]);
+        assert_eq!(queue.waiting(now, |account| account == ann), [ann]);
+        assert_eq!(queue.waiting(now + AWAY, |account| account == ann), [ann]);
+        assert!(!queue.holds(bea));
     }
 }

@@ -1099,10 +1099,12 @@ mod tests {
             spawn.prefabs.clear();
             spawn.flags[3] = true;
         }
-        let terror = [
-            modifier(11, op::NULLIFY, 0.0, "delvePlayerIncreaseIncomingDamage"),
-            modifier(11, op::SET, 1.55, "delvePlayerIncreaseIncomingDamage"),
-        ];
+        let terror = |grade: i32| {
+            let factor = 1.55f32.powi(grade);
+            let rows = [(op::NULLIFY, 0.0), (op::SET, factor)]
+                .map(|(op, value)| modifier(11, op, value, "delvePlayerIncreaseIncomingDamage"));
+            stats(&terror_effect(grade), f32::MIN, rows.to_vec(), false)
+        };
         let mut sign = bare(SIGN, f32::MIN);
         sign.effect = None;
         sign.kind = 0x4E;
@@ -1155,18 +1157,13 @@ mod tests {
             bare(PRESSURE, f32::MIN),
             sign,
             stats(
-                "abilities/delve/mutators/tier_player_set_incomingdamagemod_t01",
-                f32::MIN,
-                terror.to_vec(),
-                false,
-            ),
-            stats(
                 "abilities/delve/mutators/tier_player_sub_flasks_02",
                 f32::MIN,
                 vec![modifier(16, op::ADD, -2.0, "delveNoFlasks")],
                 false,
             ),
         ];
+        prefabs.extend((1..=13).map(terror));
         // berserkerHard's chain and a bee_taseroid's size.
         let splitter = ApplyEffects {
             effects: vec![STACKING_SCALEUP.to_owned(), STACKING_STATS.to_owned()],
@@ -1218,11 +1215,6 @@ mod tests {
                 ..Prefab::default()
             },
         ]);
-        for deco in ["02", "03"] {
-            let path =
-                format!("abilities/delve/mutators/tier_player_set_incomingdamagemod_t{deco}");
-            prefabs.push(stats(&path, f32::MIN, terror.to_vec(), false));
-        }
         for deco in ["01", "03"] {
             let path = format!("abilities/delve/mutators/tier_player_sub_flasks_{deco}");
             prefabs.push(stats(&path, f32::MIN, Vec::new(), false));
@@ -1270,6 +1262,10 @@ mod tests {
             .service_mut()
             .set_entity(EntityId(41));
         (store, registry, world)
+    }
+
+    fn terror_effect(grade: i32) -> String {
+        format!("abilities/delve/mutators/tier_player_set_incomingdamagemod_t{grade:02}")
     }
 
     /// The first tier at or past `from` whose plan `wants`.
@@ -1798,7 +1794,7 @@ mod tests {
 
     #[test]
     fn mutators_flask_and_pressure_as_observed() {
-        let (_store, mut registry, world) = world(159);
+        let (_store, mut registry, world) = world(23);
         let now = Instant::now();
         let instance = registry.instance_mut(world).unwrap();
         let player = instance.sim.players[&PLAYER].entity;
@@ -1833,19 +1829,15 @@ mod tests {
             plan.mutator.as_ref().is_some_and(|m| m.0 == "terror")
         });
         let out = mutator_on(instance, terror.n, now);
-        assert_eq!(stat(instance, 11), 1.55);
+        let deco = terror.mutator.as_ref().map_or("", |m| m.1.as_str());
+        let grade: i32 = deco[deco.len() - 2..].parse().unwrap();
+        assert_eq!(stat(instance, 11), 1.55f32.powi(grade));
         assert!(
             to(&out, 1)
                 .iter()
                 .any(|event| matches!(event, WorldEvent::EffectStatsChanged { .. }))
         );
-        assert!(
-            added_on(
-                &out,
-                "abilities/delve/mutators/tier_player_set_incomingdamagemod_t01"
-            )
-            .is_empty()
-        );
+        assert!(added_on(&out, &terror_effect(grade)).is_empty());
         let _ = boss_died(instance, terror.n, now);
         assert_eq!(stat(instance, 11), base);
 
@@ -1895,10 +1887,10 @@ mod tests {
         assert_eq!(later, Some(now + Duration::from_millis(40)));
 
         // Under Pressure: none at 159, on at 160 with the sheets' depth, once; off at the leave.
-        assert!(pressure(instance, PLAYER, 0, now).is_empty());
-        let out = pressure(instance, PLAYER, 1, now);
+        assert!(pressure(instance, PLAYER, 136, now).is_empty());
+        let out = pressure(instance, PLAYER, 137, now);
         assert_eq!(added_on(&out, PRESSURE).len(), 1);
-        assert!(pressure(instance, PLAYER, 1, now).is_empty());
+        assert!(pressure(instance, PLAYER, 137, now).is_empty());
         assert_eq!(registry.stats(PLAYER).unwrap().depth(), Some(160));
         let instance = registry.instance_mut(world).unwrap();
         let out = left(instance, PLAYER, now);

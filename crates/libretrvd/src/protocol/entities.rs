@@ -1013,6 +1013,13 @@ pub fn respawn_gate_held(own: u64) -> RawMessage {
     entity_update(own, &[respawn_gate(&[(1, Val::Bool(false))])])
 }
 
+/// `WORLD_ENTITY_UPDATE {0: own, 1: 0x36 {f2: opens}}`: the world's clock from which a dead player's client
+/// may ask to come back, a match's (seen 132 times, 15 s after the death).
+#[must_use]
+pub fn respawn_gate_opens(own: u64, opens: f64) -> RawMessage {
+    entity_update(own, &[respawn_gate(&[(2, Val::F64(opens))])])
+}
+
 /// `WORLD_ENTITY_UPDATE {0: own, 1: 0x36 {f0: 0.0}}`: the death's 0x36 f0 back, first in a
 /// respawn, in a frame of its own.
 #[must_use]
@@ -1027,6 +1034,7 @@ pub fn respawn_gate_reset(own: u64) -> RawMessage {
 /// 47 bytes of overrides).
 #[must_use]
 pub fn tombstone_spawn(
+    prefab: &str,
     tombstone: u64,
     owner: u64,
     position: [f32; 3],
@@ -1040,12 +1048,14 @@ pub fn tombstone_spawn(
     if let Some((wire, body)) = extra {
         run.push_raw(wire, body);
     }
-    object_spawn(tombstone, TOMBSTONE_PREFAB, run.bytes(), position)
+    object_spawn(tombstone, prefab, run.bytes(), position)
 }
 
 /// The tombstone's prefab, `prefabs/player_tombstone` (seen PC; in the install: its 0x4A
 /// `interactive_player_tombstone.blueprint`).
 pub const TOMBSTONE_PREFAB: &str = "player_tombstone";
+/// A PvP match's, which nobody revives (seen: every tombstone of three recorded matches).
+pub const MATCH_TOMBSTONE_PREFAB: &str = "player_tombstone_ctf";
 
 /// `WORLD_ENTITY_UPDATE {0: player, 1: 0x26 {0: effect, 1: kind, 2: data}}` with the fields that
 /// went from `was` to `now`: the player's liquid state, to it and the others (the ship

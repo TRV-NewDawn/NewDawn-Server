@@ -37,9 +37,8 @@ pub(crate) fn on(switch: Switch, config: &Config) -> bool {
         Switch::TinyQuests => config
             .features
             .contains(&libretrv_admin::Feature::TinyQuests),
-        Switch::GeodeSurface => config
-            .features
-            .contains(&libretrv_admin::Feature::GeodeSurface),
+        Switch::Igneous => config.world.igneous,
+        Switch::Topside => config.world.topside,
     }
 }
 
@@ -174,7 +173,7 @@ mod tests {
     use std::path::{Path, PathBuf};
     use std::sync::Arc;
 
-    use libretrv_content::dungeon::{KitLimits, load_lone, load_piece_cells, load_rooted};
+    use libretrv_content::dungeon::{KitLimits, load_piece_cells, load_rooted};
     use libretrv_content::tables::{AdventureSource, activity_category};
     use libretrv_world::ShellTemplate;
     use libretrv_world::adventure::AdventureGround;
@@ -274,8 +273,7 @@ mod tests {
             }
         }
         for (_, outpost) in Data::builtin().outposts() {
-            let path = archive.join(format!("{}.blueprint", outpost.kit));
-            let kit = load_lone(&path, &KitLimits::DEFAULT).expect("an outpost reads");
+            let kit = (outpost.read(archive, &KitLimits::DEFAULT)).expect("an outpost reads");
             for piece in &kit.pieces {
                 let cells = load_piece_cells(&piece.shape, &KitLimits::DEFAULT).unwrap();
                 always.extend(cells.objects.iter().map(|object| folded(&object.prefab)));

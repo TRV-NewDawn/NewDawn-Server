@@ -122,7 +122,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 251] = [
+pub const METHODS: [&str; 252] = [
     "status",
     "server.metrics",
     "server.net",
@@ -295,6 +295,7 @@ pub const METHODS: [&str; 251] = [
     "site.theme",
     "site.discord_app",
     "site.next_build",
+    "site.chat_links",
     "site.launcher_colours",
     "network.show",
     "network.set",
@@ -1175,6 +1176,10 @@ pub enum Request {
     /// [`ServerState`](crate::results::ServerState).
     #[serde(rename = "site.next_build")]
     SiteNextBuild(NextBuildParams),
+    /// `site.chat_links`: set the sites whose addresses players may write in chat, or the usual ones again; returns
+    /// [`ServerState`](crate::results::ServerState).
+    #[serde(rename = "site.chat_links")]
+    SiteChatLinks(ChatLinksParams),
     /// `site.launcher_colours`: set the two colours that the launcher takes for this server, or clear
     /// them; returns [`ServerState`](crate::results::ServerState).
     #[serde(rename = "site.launcher_colours")]
@@ -2047,6 +2052,16 @@ pub struct NextBuildParams {
     /// The build's name on the file host; absent, launchers download nothing ahead.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub build: Option<String>,
+}
+
+/// Parameters of `site.chat_links`.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChatLinksParams {
+    /// Like `example.org`, `example.org/folder` or, only for clubs, `club:example.org`, with spaces or lines between them; empty for none, absent for the
+    /// usual ones.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sites: Option<String>,
 }
 
 /// Parameters of `site.launcher_colours`: both colours, or neither.
@@ -3159,7 +3174,8 @@ pub struct PvpOpenParams {
     /// The PvP map, an archive file's stem (`e_g_pvp_arena[teekaym]`); the data's without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub map: Option<String>,
-    /// The kills that win, 1 to [`PVP_KILLS_MAX`]; the mode's without it.
+    /// The points that win at once (kills in a deathmatch, those of flags in Capture the Flag), 1 to
+    /// [`PVP_KILLS_MAX`]; the mode's without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kills: Option<u32>,
     /// The longest play, 1 to [`PVP_MINUTES_MAX`] minutes; the data's without it.
@@ -4216,6 +4232,7 @@ impl Request {
             Self::SiteTheme(_) => "site.theme",
             Self::SiteDiscordApp(_) => "site.discord_app",
             Self::SiteNextBuild(_) => "site.next_build",
+            Self::SiteChatLinks(_) => "site.chat_links",
             Self::SiteLauncherColours(_) => "site.launcher_colours",
             Self::NetworkShow => "network.show",
             Self::NetworkSet(_) => "network.set",
@@ -4527,6 +4544,7 @@ impl Request {
             | Self::SiteTheme(_)
             | Self::SiteDiscordApp(_)
             | Self::SiteNextBuild(_)
+            | Self::SiteChatLinks(_)
             | Self::SiteLauncherColours(_)
             | Self::NetworkSet(_)
             | Self::ModsBan(_)
@@ -6369,6 +6387,12 @@ mod tests {
                 json!({"method": "site.next_build", "params": {"build": "LIVE-1"}}),
             ),
             (
+                Request::SiteChatLinks(ChatLinksParams {
+                    sites: Some("example.org".to_owned()),
+                }),
+                json!({"method": "site.chat_links", "params": {"sites": "example.org"}}),
+            ),
+            (
                 Request::SiteLauncherColours(LauncherColoursParams {
                     accent: Some("#ffc526".to_owned()),
                     main: Some("#4a1fa3".to_owned()),
@@ -7033,6 +7057,7 @@ mod tests {
             "site.theme",
             "site.discord_app",
             "site.next_build",
+            "site.chat_links",
             "site.launcher_colours",
             "network.set",
             "mods.ban",

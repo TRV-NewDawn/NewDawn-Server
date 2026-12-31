@@ -19,7 +19,7 @@ use crate::columns::COLUMN_HEIGHT;
 use crate::combat::{HitForm, HitKind, MOB_HEIGHT, MeleeReach, TARGET_RADIUS, rotate};
 use crate::conveyance_forms::MARKER_RISE;
 use crate::effects::{EffectMap, NO_CASTER, Outcome, SpawnRequest, Via, shows};
-use crate::entities::{Birth, Chain, Entities};
+use crate::entities::{Birth, Entities};
 use crate::events::{EntityId, Outgoing, SessionId, WorldEvent};
 use crate::geom::BlockPos;
 use crate::instance::{Dealer, Hit, HitPath, Landing, Player, Rolls, Sim, Vitals};
@@ -782,10 +782,11 @@ impl Sim {
             .collect()
     }
 
-    /// The root of `caster`'s chain, and whether the chain is a mob's: `mob`, or its root is one.
+    /// The root of `caster`'s chain, and whether the chain is a mob's: `mob`, or as
+    /// [`crate::entities::Entities::mobs_chain`] says.
     pub(crate) fn side_of(&self, caster: EntityId, mob: bool) -> (EntityId, bool) {
         let root = root_of(&self.ents, caster);
-        (root, mob || self.ents.brain.contains_key(&root))
+        (root, mob || self.ents.mobs_chain(caster))
     }
 
     /// The live entities but `left` that the chain rooted at `root` may take, with where each
@@ -816,10 +817,11 @@ impl Sim {
             .filter(move |&&id| !self.ents.dead(id) && other(id))
             .filter_map(placed);
         // A prop and a fuse on the mob side are no one's friends: listed for a player's chain
-        // alone.
+        // alone. A mob's minion is among the minions.
         let player_chain = self.ents.session.contains_key(&root);
         let sided = (self.ents.sided.keys())
             .filter(move |&&id| player_chain && !self.ents.dead(id) && other(id))
+            .filter(|id| !self.ents.minion.contains_key(id))
             .filter_map(placed);
         let props = self
             .ents
@@ -1438,19 +1440,6 @@ impl Sim {
             debug!(entity = %id, "an ability entity that never goes lost its caster; removed");
             return self.despawn(id);
         }
-        // A minion a mob's chain cast goes with that mob, its lifetime left: the minions' side
-        // is read from its root's brain (`Sim::hostile`), so it would turn on the mobs
-        // (no shipped mob casts one).
-        let mobs_minion = ents.minion.contains_key(&id)
-            && ents.spawned.get(&id).is_some_and(|spawned| {
-                spawned.chain == Chain::Player
-                    && spawned.root != NO_CASTER
-                    && !present(&spawned.root)
-            });
-        if mobs_minion {
-            debug!(minion = %id, "a mob's minion lost its mob; removed");
-            return self.despawn(id);
-        }
         if ents.projectile.contains_key(&id) {
             self.fly(blocks, id, now, 0)
         } else if ents.blast.get(&id).is_some_and(|blast| !blast.spent) {
@@ -1621,7 +1610,7 @@ impl Sim {
             _ => at,
         };
         // A player's throw's piñata, which the world bears.
-        if let Some(pinata) = self.pinata_of(&impact.prefab, walk.caster) {
+        if let Some(pinata) = self.pinata_of(&impact.prefab, walk.caster, Some(walk.id)) {
             let (born_at, pinata) = ((at, yaw.unwrap_or(0.0)), (impact.prefab.as_str(), pinata));
             return self.pinata_born(walk.blocks, pinata, walk.caster, born_at, walk.now);
         }
@@ -1772,9 +1761,12 @@ impl Sim {
         now: Instant,
         depth: u8,
     ) -> Vec<Outgoing> {
-        // What a mob's chain cast deals nothing once that mob is gone.
+        // What a mob's chain cast deals nothing once that mob is gone, but for its minion's own
+        // (seen: a dead boss's turrets go on until they are broken or their time is over).
         let cast = self.ents.spawned.get(&entity).is_some_and(|s| s.mob());
-        if cast && !self.ents.brain.contains_key(&root_of(&self.ents, caster)) {
+        let orphan = !self.ents.brain.contains_key(&root_of(&self.ents, caster))
+            && !self.ents.minion.contains_key(&caster);
+        if cast && orphan {
             debug!(entity = %entity, "a mob's ability entity whose mob is gone deals nothing");
             return Vec::new();
         }
@@ -2039,7 +2031,7 @@ impl Sim {
                 let scattered = scatter.map(|scatter| self.scattered(blocks, at, scatter));
                 let (from, yaw) = scattered.map_or((from, yaw), |cell| (cell, Some(0.0)));
                 // A piñata in a player's chain: a Bobble Pod's.
-                if let Some(pinata) = self.pinata_of(prefab, caster) {
+                if let Some(pinata) = self.pinata_of(prefab, caster, Some(request.holder)) {
                     let (born, at) = ((prefab.as_str(), pinata), (from, yaw.unwrap_or(0.0)));
                     events.extend(self.pinata_born(blocks, born, caster, at, now));
                     continue;
@@ -2116,17 +2108,23 @@ impl Sim {
         let plan = (content.mob_kinds.get(&kind)).and_then(|kind| kind.zone_plan.as_ref());
         // A boss's clone (`spawnclonemultiple`) is recognised by its prefab's or its spawn's
         // `clone` tag, and is stronger where its prefab is an elite's; any other is ordinary, and an
-        // affix's creature and a small summon go by their prefab rows (mob_tiers.yaml).
-        let own = content.prefabs.get(prefab).map(|own| &own.tags);
-        let mut tags = (own.into_iter().flatten()).chain(&spawn.tags);
-        let elite = (own.into_iter().flatten()).any(|tag| tag.eq_ignore_ascii_case("elite"));
+        // affix's creature and a small summon go by their prefab rows (mob_tiers.yaml). One of a
+        // world boss's prefab is one, as on the open ground (a mana beast, seen in 3 births).
+        let own = content.prefabs.get(prefab).map_or(&[][..], |own| &own.tags);
+        let named = |tag: &str| own.iter().any(|own| own.eq_ignore_ascii_case(tag));
         let cloned = spawn.flags[3];
-        let role = if elite && (cloned || tags.any(|tag| tag.eq_ignore_ascii_case(CLONE_TAG))) {
+        let clone = (cloned || named(CLONE_TAG))
+            || (spawn.tags.iter()).any(|tag| tag.eq_ignore_ascii_case(CLONE_TAG));
+        let boss = !clone && named(crate::spawner::WORLD_BOSS_TAG);
+        let birth = (content.data.spawn_layers()).birth(crate::spawner::Rank::Plain, boss, level);
+        let role = if clone && named("elite") {
             MobRole::Clone
         } else {
-            MobRole::Normal
+            birth.role
         };
-        let mut seed = content.mob_seed(kind, level, role).zoned(plan);
+        let mut seed = (content.mob_seed(kind, level, role))
+            .zoned(plan)
+            .drawn(birth.scale);
         let ranked = spawn.spawn_type == NPC_RANKED;
         if let Some(level) = told {
             seed.level = Some(if ranked { -1 } else { i32::from(level) });
@@ -2221,7 +2219,7 @@ impl Sim {
     fn pinata_born(
         &mut self,
         blocks: &Blocks,
-        (prefab, pinata): (&str, Pinata),
+        (prefab, mut pinata): (&str, Pinata),
         caster: EntityId,
         (at, yaw): ([f32; 3], f32),
         now: Instant,
@@ -2234,10 +2232,41 @@ impl Sim {
         let cast = (caster, caster);
         let events = self.zone_born(blocks, (&born, prefab), cast, (at, yaw, [0.0; 3]), now);
         let mob = self.zone_born.get(before).copied();
+        if pinata.throw.is_some() {
+            let born = self.ents.brain.values_mut();
+            let born = born.filter_map(|mind| mind.pinata.as_mut());
+            for other in born.filter(|other| other.throw == pinata.throw) {
+                (other.one_of_many, pinata.one_of_many) = (true, true);
+            }
+        }
         if let Some(mind) = mob.and_then(|mob| self.ents.brain.get_mut(&mob)) {
             debug!(prefab, "a piñata born");
             self.thrown_pinatas.push(pinata.thrower);
             mind.pinata = Some(pinata);
+        }
+        events
+    }
+
+    /// The creature of `row` a chest broken at `at` leaves at `now` over `blocks` for the player `looter`, nobody's own.
+    /// It goes with no death where nobody made it burst in time.
+    pub(crate) fn brood_born(
+        &mut self,
+        blocks: &Blocks,
+        row: &crate::data::Brood,
+        looter: EntityId,
+        at: [f32; 3],
+        now: Instant,
+    ) -> Vec<Outgoing> {
+        let born = SpawnPrefabs {
+            spawn_type: NPC_ZONE,
+            lasts: Some(row.lasts.as_secs_f64()),
+            ..SpawnPrefabs::default()
+        };
+        let (cast, before) = ((looter, looter), self.zone_born.len());
+        let events = self.zone_born(blocks, (&born, &row.prefab), cast, (at, 0.0, [0.0; 3]), now);
+        let mob = self.zone_born.get(before);
+        if let Some(mind) = mob.and_then(|mob| self.ents.brain.get_mut(mob)) {
+            mind.bursts_at = row.bursts_ms.map(|ms| now + Duration::from_millis(ms));
         }
         events
     }
@@ -2253,7 +2282,7 @@ impl Sim {
         (at, yaw): ([f32; 3], f32),
         now: Instant,
     ) -> Vec<Outgoing> {
-        let Some(pinata) = self.pinata_of(prefab, player) else {
+        let Some(pinata) = self.pinata_of(prefab, player, None) else {
             debug!(prefab, "a piñata given that is no piñata; not born");
             return Vec::new();
         };
@@ -2341,9 +2370,9 @@ impl Sim {
     }
 
     /// Returns the piñata that the creature `prefab` cast by `caster` is: its first tag the rule
-    /// names, its thrower being the player at its chain's root, and its reach its 0x4E f19. `None`
-    /// for any other prefab, or one in a mob's chain.
-    fn pinata_of(&self, prefab: &str, caster: EntityId) -> Option<Pinata> {
+    /// names, its thrower being the player at its chain's root, and its reach its 0x4E f19. `throw`
+    /// bore it. `None` for any other prefab, or one in a mob's chain.
+    fn pinata_of(&self, prefab: &str, caster: EntityId, throw: Option<EntityId>) -> Option<Pinata> {
         let own = self.content.prefabs.get(prefab);
         let own = own.filter(|own| own.kind == CREATURE_KIND)?;
         let tag = self.content.lootboxes.pinata_tag(&own.tags)?.to_owned();
@@ -2354,6 +2383,8 @@ impl Sim {
             tag,
             hatted,
             reach: own.loot.map(|loot| loot.reach),
+            throw,
+            one_of_many: false,
         })
     }
 
@@ -2576,7 +2607,8 @@ impl Sim {
             let told = spawn.told.clone();
             told.unwrap_or_else(|| self.told_of_cast(spawn.caster))
         };
-        let sheet = prefab.is_body().then(|| minion::sheet_of(prefab));
+        let stands = prefab.is_body() || (mob && prefab.is_target());
+        let sheet = stands.then(|| minion::sheet_of(prefab));
         let birth = Birth::Ability {
             prefab,
             spawn: &spawn,

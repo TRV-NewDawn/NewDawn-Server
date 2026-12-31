@@ -101,6 +101,8 @@ pub(crate) struct Session {
     last_whisperer: Mutex<Option<AccountId>>,
     /// Whether its client asked for do-not-disturb (`/dnd`): whispers to it are refused.
     dnd: AtomicBool,
+    /// Its client shows refused addresses as toasts (`crate::chat_links`).
+    shows_toasts: AtomicBool,
     /// Whether its client marked itself offline (`/hide`, `SD_SET_PRESENCE {0: 0}`): it is
     /// offline to the others' whispers and channel lists.
     hidden: AtomicBool,
@@ -130,6 +132,8 @@ pub(crate) struct Social {
     /// The world invites it got and may still answer with a join: the inviter and when the
     /// invite lapses.
     pub(crate) invites: Vec<(AccountId, Instant)>,
+    /// Who invited it, and until when its client shows no other invite of theirs.
+    pub(crate) invited: std::collections::BTreeMap<AccountId, Instant>,
     /// The accounts it reported for spam: one report each per session.
     pub(crate) reported: std::collections::BTreeSet<AccountId>,
     /// When it may invite again.
@@ -444,6 +448,14 @@ impl Session {
     /// Notes which of the two its player left; whether that changed.
     pub(crate) fn set_left_chat(&self, left: Option<crate::chat::Lasting>) -> bool {
         std::mem::replace(&mut *lock(&self.left_chat), left) != left
+    }
+
+    pub(crate) fn shows_toasts(&self) -> bool {
+        self.shows_toasts.load(Ordering::Relaxed)
+    }
+
+    pub(crate) fn set_shows_toasts(&self) {
+        self.shows_toasts.store(true, Ordering::Relaxed);
     }
 
     /// Whether its client is joined to its world's world channel.
@@ -847,6 +859,7 @@ impl Registry {
             chat_recent: Mutex::default(),
             last_whisperer: Mutex::new(None),
             dnd: AtomicBool::new(false),
+            shows_toasts: AtomicBool::new(false),
             hidden: AtomicBool::new(false),
             language: Mutex::new(libretrv_world::words::WordList::builtin().language.clone()),
             revamps: Mutex::default(),

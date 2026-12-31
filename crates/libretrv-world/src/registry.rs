@@ -6,8 +6,9 @@ use std::fmt;
 use std::hash::BuildHasherDefault;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex};
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
+use libretrv_content::kiwi::Cell;
 use libretrv_content::tables::{DamageInfo, Modifier, SPROUT_KIND};
 use libretrv_store::{
     Aabb, AccountId, Actor, AreaId, AuditRecord, ItemRow, NewObject, NewWorld, ObjectId,
@@ -1042,15 +1043,21 @@ pub enum Act {
         /// The floor's depth.
         depth: u32,
     },
-    /// It completed a five-star (rank 5) dungeon, within its time limit or not. Nothing notes it
-    /// before trvd serves the five-star dungeons.
+    /// It stood in a five-star (rank 5) dungeon as its run was over, with a wave of it won
+    /// ([`crate::five_star`]).
     FiveStarCleared {
-        /// Whether it beat the time limit (`$Metrics_DungeonsRank5Bonus`, "Rank 5 Dungeons
-        /// Completed in Time Limit").
+        /// The dungeon's kind, land and zone level, by which it pays: its box reaches over the
+        /// lands beside it, so the player may stand in another.
+        kind: crate::five_star::Kind,
+        land: crate::worlds::Biome,
+        level: u8,
+        /// Whether the run was won within its time (`$Metrics_DungeonsRank5Bonus`, "Rank 5 Dungeons
+        /// Completed in Time Limit"), which a run without a last wave never is.
         in_time: bool,
+        /// The boss's waves it stood in the dungeon at the end of.
+        bosses: Vec<u32>,
     },
-    /// It completed a wave of a five-star dungeon's waves. Nothing notes it before trvd serves
-    /// them.
+    /// It stood in a five-star dungeon as a wave of it was won.
     FiveStarWave {
         /// The wave, from 1.
         wave: u32,
@@ -1079,6 +1086,8 @@ pub struct ServedWorlds {
     /// Each account's game day and its finds of the daily loot rolls that day, by item
     /// ([`crate::loot_tags::Roll::daily`]): counted across worlds, forgotten at a restart.
     finds: Arc<Mutex<BTreeMap<AccountId, DayFinds>>>,
+    /// What is left of the tiring loot rolls' chances for each account ([`crate::loot_tags::Tires`]), since trvd began.
+    tired: Arc<Mutex<BTreeMap<AccountId, crate::loot_tags::Tired>>>,
 }
 
 /// A game day and the finds of the daily loot rolls that day, by item ([`ServedWorlds`]).
@@ -1135,6 +1144,22 @@ impl ServedWorlds {
             (*on, *found) = (day, BTreeMap::new());
         }
         *found.entry(item.to_owned()).or_default() += 1;
+    }
+
+    /// What is left of the tiring loot rolls' chances for `account`.
+    pub(crate) fn tired(&self, account: AccountId) -> crate::loot_tags::Tired {
+        let tired = (self.tired.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+        tired.get(&account).cloned().unwrap_or_default()
+    }
+
+    /// `left` is what `account`'s tiring loot rolls leave it.
+    pub(crate) fn tire(&self, account: AccountId, left: &crate::loot_tags::Tired) {
+        if left.is_empty() {
+            return;
+        }
+        let mut tired = (self.tired.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
+        let own = tired.entry(account).or_default();
+        own.extend(left.iter().map(|(item, left)| (item.clone(), *left)));
     }
 }
 
@@ -2924,7 +2949,10 @@ impl Registry {
         instance.flush(store)?;
         // Its club's chests are written and let go: its next load reads them (crate::chests).
         if let Some(club) = instance.club() {
-            self.chests.release_club(store, club)?;
+            if let Some(error) = self.write_chests(store) {
+                return Err(error);
+            }
+            self.chests.release_club(club);
         }
         self.instances.remove(&world);
         self.initial_objects.remove(&world);
@@ -4096,7 +4124,8 @@ impl Registry {
         (rotation, tilt): (u8, u8),
     ) -> Result<ObjectPlacement, WorldError> {
         let at = self.held_slot(session, cell, &object.item)?;
-        let item = Some(object.item.as_str());
+        let cost = self.cost_of(session, at)?;
+        let item = Some((object.item.as_str(), cost));
         let mut placement =
             self.put_object(store, session, &object.spawn, cell, (rotation, tilt), item)?;
         let spent = self.spend(session, at);
@@ -4104,7 +4133,16 @@ impl Registry {
         Ok(placement)
     }
 
-    /// [`Registry::place_object`], the object keeping `item`, the one it was placed from.
+    /// The rows that store one of build bag slot `at` of `session`'s player as spent.
+    fn cost_of(&self, session: SessionId, at: usize) -> Result<crate::grants::Pending, WorldError> {
+        let player = self.player(session);
+        let player = player.ok_or(WorldError::UnknownSession(session))?;
+        let taken = (player.inventory.clone()).take(ContainerKind::Build, at, 1);
+        Ok(self.pending_with(player.account, &taken.unwrap_or_default()))
+    }
+
+    /// [`Registry::place_object`], the object keeping `item`, the one it was placed from, stored
+    /// with that item's cost.
     fn put_object(
         &mut self,
         store: &mut Store,
@@ -4112,8 +4150,10 @@ impl Registry {
         path: &str,
         cell: BlockPos,
         (rotation, tilt): (u8, u8),
-        item: Option<&str>,
+        item: Option<(&str, crate::grants::Pending)>,
     ) -> Result<ObjectPlacement, WorldError> {
+        let (item, cost) = item.unzip();
+        let cost = cost.unwrap_or_default();
         let (world, account) = self.account_in(session)?;
         let instance = self
             .instances
@@ -4135,17 +4175,15 @@ impl Registry {
                 .ok_or(CornerstoneRejection::NotPlaced)?;
             return Ok(ObjectPlacement { object, events });
         }
-        let stored = store.objects().place(
-            world,
-            &NewObject {
-                path: spec.path,
-                pos: cell.to_array(),
-                rotation,
-                tilt,
-                owner: Some(account),
-                item: item.map(str::to_owned),
-            },
-        )?;
+        let object = NewObject {
+            path: spec.path,
+            pos: cell.to_array(),
+            rotation,
+            tilt,
+            owner: Some(account),
+            item: item.map(str::to_owned),
+        };
+        let stored = cost.with(|held| store.objects().place_with(world, &object, held))?;
         let (object, events) = instance.add_object(ObjectView::from(stored));
         Ok(ObjectPlacement { object, events })
     }
@@ -4180,8 +4218,7 @@ impl Registry {
             None => {
                 // A chest's emptied slots go first, so that the store sees it empty
                 // (crate::chests).
-                let (_, failed) = self.chests.flush(store);
-                if let Some(error) = failed {
+                if let Some(error) = self.write_chests(store) {
                     return Err(error);
                 }
                 let removed = store.objects().remove(id)?;
@@ -4491,7 +4528,8 @@ impl Registry {
                 // A plugin chest's prefab is its device's.
                 let device = instance.sim.ents.device.get(&chest.entity);
                 let path = device.map_or(content.data.prop_prefab(prop), |device| &device.prefab);
-                let prefab = content.prefabs.get(path);
+                let path = path.to_owned();
+                let prefab = content.prefabs.get(&path);
                 let loot = prefab.and_then(|prefab| prefab.loot);
                 let reach = loot.map_or(near.reach, |loot| loot.reach);
                 let looters = instance.chest_looters(by, at, (reach, near.most));
@@ -4503,17 +4541,74 @@ impl Registry {
                     roll_at: (difficulty, zone_at(instance, at)),
                     biome: prop.chest_biome(),
                 };
-                (by, prop, fell, looters)
+                (by, prop, (path, fell), looters)
             })
             .collect();
         let mut events = paid;
-        for (by, prop, fell, looters) in chests {
+        for (by, prop, (path, fell), looters) in chests {
             let at = fell.at;
-            events.extend(self.drop_each(world, &fell, &looters, now, "a dungeon chest's"));
+            let items = content
+                .data
+                .chest_loot_items(content.data.prop_prefab(prop));
+            if items.is_empty() {
+                events.extend(self.drop_each(world, &fell, &looters, now, "a dungeon chest's"));
+            }
+            // A chest that pays by loot items: one of them for each looter.
+            for &looter in looters.iter().filter(|_| !items.is_empty()) {
+                let path = crate::gear::Dice(self.dice.roll()).pick(items);
+                let item = path.and_then(|item| content.prefabs.get(item));
+                // Its tags, and its own path as one more.
+                let tags = item.map_or(&[][..], |item| &item.tags);
+                let tags: Vec<String> = tags.iter().chain(path).cloned().collect();
+                let fell = Fell {
+                    tags: &tags,
+                    loot: item.and_then(|item| item.loot),
+                    ..fell
+                };
+                events.extend(self.drop_each(world, &fell, &[looter], now, "a chest's item's"));
+            }
+            events.extend(self.leave_brood(world, (&path, &fell), &looters, now));
             if let Some(role) = prop.chest_role() {
                 let biome = prop.chest_biome();
                 let broken = crate::WorldEvent::ChestBroken { role, at, biome };
                 events.push(Outgoing::new(by, broken));
+            }
+        }
+        events
+    }
+
+    /// The creatures the chest `path` leaves where it `fell` for those of its `looters` near it (loot.yaml's
+    /// `chest_brood`), each by its own roll of the registry's dice.
+    fn leave_brood(
+        &mut self,
+        world: WorldId,
+        (path, fell): (&str, &Fell<'_>),
+        looters: &[SessionId],
+        now: Instant,
+    ) -> Vec<Outgoing> {
+        let content = Arc::clone(&self.content);
+        let zone = fell.roll_at.1;
+        let rows = content.data.loot().chest_brood.iter().filter(|row| {
+            let [low, high] = row.zones;
+            (low..=high).contains(&zone) && row.chests.iter().any(|chest| chest == path)
+        });
+        let mut events = Vec::new();
+        let [x, y, z] = fell.at;
+        let chest = Position::new(x, y, z);
+        for row in rows {
+            let reach = f64::from(row.reach);
+            for &looter in looters {
+                let hit = crate::gear::Dice(self.dice.roll()).unit() * 100.0 < row.chance;
+                let near = self
+                    .player(looter)
+                    .filter(|player| player.position.distance_squared(chest) <= reach * reach);
+                let entity = near.map(|player| player.entity);
+                let instance = self.instances.get_mut(&world);
+                let Some((entity, instance)) = entity.zip(instance).filter(|_| hit) else {
+                    continue;
+                };
+                let (sim, blocks) = instance.sim_and_blocks();
+                events.extend(sim.brood_born(&blocks, row, entity, fell.at, now));
             }
         }
         events
@@ -4545,7 +4640,6 @@ impl Registry {
         source: &str,
     ) -> Vec<Outgoing> {
         let content = Arc::clone(&self.content);
-        let gear = &content.data.loot().gear;
         let ((difficulty, level), seed) = (fell.roll_at, self.dice.roll());
         let Some(kind) = self.instances.get(&world).map(Instance::kind) else {
             return Vec::new();
@@ -4564,42 +4658,23 @@ impl Registry {
             level,
             floor,
             biome,
-            source: Some(fell.source),
         };
+        let factor = fell.loot.map_or(1.0, |loot| loot.factor);
         let game_day = crate::crafting::game_day(self.wall_ms(now));
         let mut events = Vec::new();
         for (turn, &looter) in (1..).zip(looters) {
             let seed = crate::worldgen::mix(seed ^ turn);
-            let count = fell
-                .loot
-                .map_or(0, |loot| crate::drops::piece_count(&loot, gear, seed));
             let wearer = self.wearer(looter).ok();
-            let magic_find = self.player(looter).map_or(0.0, |player| {
-                player.stats.value(crate::drops::MAGIC_FIND_STAT)
-            });
-            let pieces = wearer.as_ref().map(|wearer| {
-                let seed = seed.rotate_left(13);
-                crate::drops::of_chest(&content, pieces_at, (wearer, magic_find), count, seed)
-            });
-            let (pieces, raised): (Vec<ItemStack>, Vec<bool>) =
-                pieces.unwrap_or_default().into_iter().unzip();
-            if let Ok(dealt @ 1..) = u32::try_from(raised.len()) {
-                let last = raised.iter().rposition(|&raised| raised);
-                let after = last.and_then(|last| u32::try_from(raised.len() - 1 - last).ok());
-                let after_raise = after;
-                self.acts.push((
-                    looter,
-                    Act::PiecesDealt {
-                        pieces: dealt,
-                        after_raise,
-                    },
-                ));
-            }
+            let (pieces, raised) =
+                self.deal_pieces((looter, wearer.as_ref()), fell.loot, pieces_at, seed);
             // The looter's day of the daily rolls, counted across worlds (`ServedWorlds::finds_on`).
             let account = self.player(looter).map(|player| player.account);
             let found = account.map(|account| self.served.finds_on(account, game_day));
+            let tired = account.map(|account| self.served.tired(account));
             let (days, patron) = self.loot_days(looter, now);
             let at_level = RollAt {
+                factor,
+                tired: tired.as_ref().map(|tired| (tired, now)),
                 wearer: wearer.as_ref(),
                 biome: fell.biome,
                 days,
@@ -4615,19 +4690,27 @@ impl Registry {
                 for item in &tagged.daily {
                     self.served.found(account, game_day, item);
                 }
+                self.served.tire(account, &tagged.tired);
             }
             let looter_entity = self.player(looter).map(|player| player.entity);
             let instance = self.instances.get(&world);
-            let added = (instance.zip(looter_entity))
+            let mut added = (instance.zip(looter_entity))
                 .map(|(instance, entity)| instance.modifier_tables(entity, fell.tags))
                 .unwrap_or_default();
+            if let Some((account, book)) = account.zip(self.clubs.as_ref()) {
+                let place = (kind, self.pvp_state(world));
+                let book = book
+                    .read()
+                    .unwrap_or_else(std::sync::PoisonError::into_inner);
+                let now = self.wall_ms(now);
+                let tables =
+                    crate::club_fixtures::loot_tables_of(&book, account, place, now, fell.tags);
+                added.extend(tables);
+            }
             let modified = tables.roll(&added, at_level, seed.rotate_left(53), &content);
             let holiday = Arc::clone(&self.holiday_loot);
             let holiday =
                 LootTags::roll_each(&holiday[..], at_level, seed.rotate_left(59), &content);
-            let raised = (raised.iter().enumerate())
-                .filter_map(|(at, &raised)| raised.then_some(at))
-                .collect();
             // The Gearcrafter's Vaults of a dungeon chest, by the looter's upgrades.
             let route = content.data.vault_route();
             let subject = crate::gearcraft::Subject::of(self, looter, route);
@@ -4651,6 +4734,43 @@ impl Registry {
             events.extend(self.drop_drawn(world, looter, fell.at, drawn, now, source));
         }
         events
+    }
+
+    /// The pieces that a source of 0x4E `loot` deals `looter`, who wears by its `wearer`, drawn
+    /// `at` from `seed` ([`crate::drops::of_chest`]), and the places among them of those its Magic
+    /// Find raised.
+    fn deal_pieces(
+        &mut self,
+        (looter, wearer): (SessionId, Option<&crate::gear::Wearer>),
+        loot: Option<libretrv_content::tables::LootSpec>,
+        at: crate::drops::PiecesAt,
+        seed: u64,
+    ) -> (Vec<ItemStack>, Vec<usize>) {
+        let Some((loot, wearer)) = loot.zip(wearer) else {
+            return Default::default();
+        };
+        let content = Arc::clone(&self.content);
+        let count = crate::drops::piece_count(&loot, &content.data.loot().gear, seed);
+        let magic_find = self.player(looter).map_or(0.0, |player| {
+            player.stats.value(crate::drops::MAGIC_FIND_STAT)
+        });
+        let seed = seed.rotate_left(13);
+        let pieces = crate::drops::of_chest(&content, at, (wearer, magic_find), count, seed);
+        let (pieces, raised): (Vec<ItemStack>, Vec<bool>) = pieces.into_iter().unzip();
+        if let Ok(dealt @ 1..) = u32::try_from(raised.len()) {
+            let last = raised.iter().rposition(|&raised| raised);
+            let after_raise = last.and_then(|last| u32::try_from(raised.len() - 1 - last).ok());
+            self.acts.push((
+                looter,
+                Act::PiecesDealt {
+                    pieces: dealt,
+                    after_raise,
+                },
+            ));
+        }
+        let raised = raised.iter().enumerate();
+        let raised = raised.filter_map(|(at, &raised)| raised.then_some(at));
+        (pieces, raised.collect())
     }
 
     /// Settles the mobs that died in `world` since the last call, each once. Each is settled for
@@ -4717,9 +4837,14 @@ impl Registry {
             }
             let room = instance.pads().and_then(|pads| pads.run_at(death.at[0]));
             let lootless = (death.tags.iter()).any(|tag| tag.eq_ignore_ascii_case(NO_LOOT));
-            let Some(loot) = loot.filter(|_| room.is_none() && !lootless && !death.pinata) else {
+            let Some(mut loot) = loot.filter(|_| room.is_none() && !lootless && !death.pinata)
+            else {
                 continue;
             };
+            let world_boss = crate::spawner::WORLD_BOSS_TAG;
+            if (death.tags.iter()).any(|tag| tag.eq_ignore_ascii_case(world_boss)) {
+                loot = content.data.loot().world_boss.over(loot);
+            }
             // The ground's biome where it fell, which a roll's `biomes` read (crate::loot_tags).
             let [x, y, z] = death.at;
             let ground = Position::new(x, y, z).block();
@@ -4943,7 +5068,6 @@ impl Registry {
             return Vec::new();
         };
         let due = instance.take_wave_loot();
-        self.acts.extend(instance.take_five_star_acts());
         let roll_at = |loot: &crate::skulls::WaveLoot| {
             RollAt::new(loot.difficulty as usize, zone_at(instance, loot.at))
         };
@@ -4994,11 +5118,18 @@ impl Registry {
         let Some(instance) = self.instances.get_mut(&world) else {
             return Vec::new();
         };
+        let (gem_world, kind) = (instance.adventure2(), instance.kind());
         let (mut events, through) = instance.tick_locks(now);
         let through: Vec<_> = (through.into_iter())
-            .map(|opened| (zone_at(instance, opened.at), opened))
+            .map(|opened| {
+                let [x, y, z] = opened.at;
+                let under = Position::new(x, y, z).block();
+                let biome = under.and_then(|at| biome_of(instance, at));
+                (zone_at(instance, opened.at), biome, opened)
+            })
             .collect();
-        for (zone, opened) in through {
+        let content = Arc::clone(&self.content);
+        for (zone, biome, opened) in through {
             let crate::locks::Opened { session, at, .. } = opened;
             let event = crate::WorldEvent::VaultOpened {
                 floor: opened.floor,
@@ -5016,17 +5147,31 @@ impl Registry {
                 events.extend(self.delve_vault_opened(world, session, (vault, owner), now));
                 continue;
             }
-            let item = self.content.prefabs.get(&opened.loot);
+            let item = content.prefabs.get(&opened.loot);
             let tags = item.map(|item| item.tags.as_slice()).unwrap_or_default();
-            // Its loot item's 0x4E f7 pieces, 7, one without.
-            let pieces = item
-                .and_then(|item| item.loot)
-                .map_or(1, |loot| loot.count as u32);
+            let loot = item.and_then(|item| item.loot);
+            // A Shadow Tower floor's vault deals its loot item's pieces, 7, by its tag's gear rows,
+            // whose rarities go by difficulty. Any other deals them as a broken chest does its own,
+            // and a gear row gives one more.
+            let (own, by_rows) = match loot {
+                Some(loot) if opened.floor > 0 => (None, loot.count as u32),
+                loot => (loot, 1),
+            };
+            let pieces_at = crate::drops::PiecesAt {
+                kind,
+                level: zone,
+                floor: own.map_or(0, |loot| loot.floor),
+                biome,
+            };
             let wearer = self.wearer(session).ok();
             let class = self.player(session).map(|player| player.class);
             let (days, patron) = self.loot_days(session, now);
+            let tired = self.served.tired(opened.account);
             let roll_at = RollAt {
-                pieces: pieces.max(1),
+                factor: loot.map_or(1.0, |loot| loot.factor),
+                tired: Some((&tired, now)),
+                world: gem_world.map(WorldKey::as_str),
+                pieces: by_rows.max(1),
                 wearer: wearer.as_ref(),
                 class: class.map(|class| self.class_block(class)),
                 days,
@@ -5034,10 +5179,16 @@ impl Registry {
                 source: Some(crate::loot_tags::Source::Vault),
                 ..RollAt::new(opened.difficulty as usize, zone)
             };
-            let drawn = self
-                .content
-                .loot_tags
-                .roll(tags, roll_at, self.dice.roll(), &self.content);
+            let seed = self.dice.roll();
+            let tagged = content.loot_tags.roll(tags, roll_at, seed, &content);
+            self.served.tire(opened.account, &tagged.tired);
+            let dealt_to = (session, wearer.as_ref());
+            let (pieces, raised) = self.deal_pieces(dealt_to, own, pieces_at, seed.rotate_left(31));
+            let drawn = Drawn {
+                items: [pieces, tagged.items].concat(),
+                raised,
+                ..tagged
+            };
             events.extend(self.drop_drawn(world, session, at, drawn, now, "a vault's"));
             events.push(souls);
         }
@@ -5525,6 +5676,23 @@ impl Registry {
             .respawn(session, now)
     }
 
+    /// The effect `effect` over `session`'s player at `now`, as an item it uses applies it: a match's power-up.
+    pub fn give_effect(&mut self, session: SessionId, effect: &str, now: Instant) -> Vec<Outgoing> {
+        let Ok(instance) = self.located_mut(session) else {
+            return Vec::new();
+        };
+        let Some(holder) = instance
+            .sim
+            .players
+            .get(&session)
+            .map(|player| player.entity)
+        else {
+            return Vec::new();
+        };
+        let who = (holder, holder, None);
+        instance.apply_effect(who, effect, crate::effects::Via::Applier, now)
+    }
+
     /// `session`'s player's click at `now` on the icon of its effect `effect`
     /// (`Instance::click_off`): what that tells every player of its world; nothing when it is in
     /// no world.
@@ -5648,6 +5816,7 @@ impl Registry {
             events.extend(crate::geode::gather::due(self, world, now));
             events.extend(self.lay_chosen(world));
             if let Some(instance) = self.instances.get_mut(&world) {
+                self.acts.append(&mut instance.runs.five_star_acts);
                 // The cave's first: the delve's lets the noted deaths go.
                 events.extend(crate::geode::hooks::tick(instance, now));
                 events.extend(crate::delves::hooks::tick(instance, now));
@@ -6815,18 +6984,6 @@ impl Registry {
         self.flush(store, Some(now))
     }
 
-    /// Writes the unsaved slots of the chests no loaded world reaches ([`crate::chests`]); a
-    /// world's own go with its players' ([`Registry::write_world_items`]).
-    fn write_chests(&mut self, store: &mut Store, failure: &mut Option<WorldError>) {
-        let reached: BTreeSet<crate::chests::Storage> = (self.instances.values())
-            .flat_map(|instance| crate::grants::holders(instance).1)
-            .collect();
-        let (_, failed) = (self.chests).flush_where(store, |key| !reached.contains(key));
-        if let Some(error) = failed {
-            failure.get_or_insert(error);
-        }
-    }
-
     /// Writes everything unsaved: every world's edits, every placed cornerstone that changed
     /// (the cornerstones stay placed), the pending saves and the inventory changes. Call it on
     /// shutdown. Every write is tried; the first error is returned.
@@ -6900,7 +7057,9 @@ impl Registry {
             }
         }
         self.write_all_items(store, &mut report, &mut failure);
-        self.write_chests(store, &mut failure);
+        if let Some(error) = self.write_chests(store) {
+            failure.get_or_insert(error);
+        }
         failure.map_or(Ok(report), Err)
     }
 
@@ -6954,11 +7113,19 @@ impl Registry {
         (self.unsaved_items.get(&account)).is_some_and(|unsaved| unsaved.refused)
     }
 
+    /// Notes that the store refused `account`'s noted slots ([`Registry::slots_refused`]).
+    pub(crate) fn mark_slots_refused(&mut self, account: AccountId) {
+        if let Some(unsaved) = self.unsaved_items.get_mut(&account) {
+            unsaved.refused = true;
+        }
+    }
+
     /// Forgets `account`'s noted slots, which another write stored ([`Registry::commit_held`]);
     /// its noted quick slots stay.
     pub(crate) fn mark_slots_written(&mut self, account: AccountId) {
         if let Some(unsaved) = self.unsaved_items.get_mut(&account) {
             unsaved.slots.clear();
+            unsaved.refused = false;
             if unsaved.quick_slots.is_none() {
                 self.unsaved_items.remove(&account);
             }
@@ -6977,26 +7144,10 @@ impl Registry {
         store: &mut Store,
         account: AccountId,
     ) -> Result<usize, WorldError> {
+        let written = self.write_slots(store, account)?;
         let Some(unsaved) = self.unsaved_items.get_mut(&account) else {
-            return Ok(0);
+            return Ok(written);
         };
-        let written = unsaved.slots.len();
-        if written > 0 {
-            let mut filled = Vec::new();
-            let mut emptied = Vec::new();
-            for (slot, row) in &unsaved.slots {
-                match row {
-                    Some(row) => filled.push(row.clone()),
-                    None => emptied.push(*slot),
-                }
-            }
-            if let Err(error) = store.items().write(account, &filled, &emptied) {
-                unsaved.refused = true;
-                return Err(error.into());
-            }
-            unsaved.slots.clear();
-            unsaved.refused = false;
-        }
         if let Some(quick_slots) = &unsaved.quick_slots {
             (store.profile()).set_extras(account, &[(QUICK_SLOTS_KEY, quick_slots)])?;
             unsaved.quick_slots = None;
@@ -7119,6 +7270,25 @@ impl Registry {
         if let Some(instance) = self.instances.get_mut(&world) {
             instance.set_pvp(on);
         }
+    }
+
+    /// The dead of `world` may come back `after` their deaths, a PvP match's; `None` for the world's usual wait.
+    pub fn hold_respawns(&mut self, world: WorldId, after: Option<Duration>) {
+        if let Some(instance) = self.instances.get_mut(&world) {
+            instance.respawn_after = after;
+        }
+    }
+
+    /// Shows `cell` at `pos` of `world` in place of its block to those there and those who come
+    /// ([`Instance::set_anchor`]), or the block again for `None`: a match's capture block.
+    pub fn show_cell(
+        &mut self,
+        world: WorldId,
+        pos: BlockPos,
+        cell: Option<Cell>,
+    ) -> Vec<Outgoing> {
+        let instance = self.instances.get_mut(&world);
+        instance.map_or_else(Vec::new, |instance| instance.set_anchor(pos, cell))
     }
 
     /// The player or mob whose chain the entity `entity` of `world` is (a turret's bullet its
@@ -7405,8 +7575,7 @@ impl Registry {
             note: Some(&note),
             ..AuditRecord::default()
         };
-        let (_, failed) = self.chests.flush(store);
-        if let Some(error) = failed {
+        if let Some(error) = self.write_chests(store) {
             return Err(error);
         }
         store
@@ -7490,7 +7659,7 @@ struct Fell<'a> {
 }
 
 /// The biome of the block `pos` of `instance`, an adventure world's or the Sky Realm's.
-fn biome_of(instance: &Instance, pos: BlockPos) -> Option<crate::worlds::Biome> {
+pub(crate) fn biome_of(instance: &Instance, pos: BlockPos) -> Option<crate::worlds::Biome> {
     let at = pos.to_array().map(|v| v as f32);
     Some(instance.sim.zone_at(at)?.biome)
 }
@@ -7568,6 +7737,7 @@ mod tests {
             loot: Some(LootSpec {
                 count: 2.0,
                 floor: 0,
+                factor: 1.0,
                 reach: 45.0,
             }),
             ..Prefab::default()

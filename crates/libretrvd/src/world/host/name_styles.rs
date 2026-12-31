@@ -95,6 +95,33 @@ impl WorldHost {
         }
     }
 
+    /// The client of `session` opens addresses in chat: it gets `told` now ([`protocol::CHAT_LINKS`]), and what changes
+    /// later.
+    pub(crate) fn chat_links_asked(&mut self, session: SessionId, told: RawMessage) {
+        if let Some(member) = self.members.get_mut(&session) {
+            member.asks_chat_links = true;
+            self.deliver_frame(session, vec![told], Delivery::Reliable);
+        }
+    }
+
+    /// Tells the client of `account` that an address was refused.
+    pub(crate) fn chat_link_refused(&mut self, account: AccountId, toast: RawMessage) {
+        if let Some(session) = self.session_of_account(account) {
+            self.deliver_frame(session, vec![toast], Delivery::Reliable);
+        }
+    }
+
+    pub(crate) fn chat_links_changed(&mut self, told: &RawMessage) {
+        let mut asked: Vec<SessionId> = (self.members.iter())
+            .filter(|(_, member)| member.asks_chat_links)
+            .map(|(session, _)| *session)
+            .collect();
+        asked.sort_unstable();
+        for session in asked {
+            self.deliver_frame(session, vec![told.clone()], Delivery::Reliable);
+        }
+    }
+
     /// Tells `changed` to every client that shows looks in its lists.
     pub(crate) fn named_styles_changed(&mut self, changed: &[RawMessage]) {
         let mut asked: Vec<SessionId> = (self.members.iter())

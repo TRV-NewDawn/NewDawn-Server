@@ -4,7 +4,7 @@ import {
   META, action, actions, activity, can, duration, el, empty, facts, field, form, link, load, nameOf, notice, number, page, people, playerLink, plural, quick, read, refresh, secret, section, table, tag, when, words,
 } from './ui.js';
 import { launcherColours } from './network.js';
-import { bannedMods, discordApp, news, nextBuild, pagePlaces, sitePages } from './pages.js';
+import { bannedMods, discordApp, linksInChat, news, nextBuild, pagePlaces, sitePages } from './pages.js';
 import { openSetup, ready } from './setup.js';
 import { mailPart } from './mail.js';
 
@@ -228,6 +228,7 @@ function settings() {
     launcherColours(),
     discordApp(),
     nextBuild(),
+    linksInChat(),
     sitePages(),
   ];
 }

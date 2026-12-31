@@ -17,6 +17,7 @@ pub(crate) struct ChatSpamData {
     pub(crate) repeat: RepeatData,
     pub(crate) invites: InvitesData,
     pub(crate) channels: ChannelsData,
+    pub(crate) links: LinksData,
 }
 
 /// The repeat filter (data/chat_spam.yaml `repeat`).
@@ -36,6 +37,7 @@ pub(crate) struct RepeatData {
 #[serde(deny_unknown_fields)]
 pub(crate) struct InvitesData {
     pub(crate) gap_s: u64,
+    pub(crate) same_player_s: u64,
 }
 
 /// The channels a session keeps (data/chat_spam.yaml `channels`).
@@ -43,6 +45,15 @@ pub(crate) struct InvitesData {
 #[serde(deny_unknown_fields)]
 pub(crate) struct ChannelsData {
     pub(crate) most: usize,
+}
+
+/// The addresses players may write (data/chat_spam.yaml `links`, `crate::chat_links`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LinksData {
+    pub(crate) sites: Vec<String>,
+    /// What who writes another one is told.
+    pub(crate) answer: String,
 }
 
 /// The built-in data/chat_spam.yaml.
@@ -57,6 +68,11 @@ pub(crate) fn invite_gap() -> Duration {
     Duration::from_secs(data().invites.gap_s)
 }
 
+/// The time between two invites of one player to the same other.
+pub(crate) fn same_player_gap() -> Duration {
+    Duration::from_secs(data().invites.same_player_s)
+}
+
 /// Why a chat line or join was refused, for telemetry (data/telemetry.yaml `refusals`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum SpamRefusal {
@@ -64,6 +80,8 @@ pub(crate) enum SpamRefusal {
     Repeated,
     /// A join past the channels a session keeps.
     TooManyChannels,
+    /// The line has an address players may not write (`crate::chat_links`).
+    Link,
 }
 
 /// A session's last relayed lines, as a hash of each text, case and spacing aside, and when it

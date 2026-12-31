@@ -121,6 +121,7 @@ fn dot(
             interval,
             modifiers: Vec::new(),
             growth: 0.0,
+            lifts_most: false,
             pvp_only: false,
         })),
     )

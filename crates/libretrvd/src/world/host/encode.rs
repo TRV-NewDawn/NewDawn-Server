@@ -16,6 +16,7 @@ use libretrv_world::ability_entities::{AbilityEntityView, BirthEffect, MinionVie
 use libretrv_world::allies::AllyView;
 use libretrv_world::battle_block::Blocked;
 use libretrv_world::delves::types::SpawnForm;
+use libretrv_world::five_star::FiveStarData;
 use libretrv_world::mobs::sheet::MobModifier;
 use libretrv_world::progress::Track;
 use libretrv_world::stats::Source;
@@ -442,7 +443,9 @@ impl WorldHost {
             | WorldEvent::LiquidChanged { .. }
             | WorldEvent::LootSpawned(_)
             | WorldEvent::LootCollected(_)
-            | WorldEvent::LootGone { .. } => None,
+            | WorldEvent::LootGone { .. }
+            | WorldEvent::DungeonsFound { .. }
+            | WorldEvent::DungeonsCleared => None,
             // A plant's stage goes only to those who hold its column ([`WorldHost::cell_changes`]).
             WorldEvent::BlocksChanged(changes) => {
                 let world = self.registry.world_of(to)?;
@@ -988,7 +991,12 @@ impl WorldHost {
                 one(spawn, world)
             }
             WorldEvent::KillQuestShown(quest) => {
-                let trigger = data.prop_prefab(libretrv_world::dungeon_runs::Prop::Skulls);
+                use libretrv_world::dungeon_runs::Prop;
+                use libretrv_world::five_star::Part;
+                let skulls = quest
+                    .five_star
+                    .map_or(Prop::Skulls, |part| Prop::FiveStar(part.kind, Part::Skull));
+                let trigger = data.prop_prefab(skulls);
                 let own = quest.chest_prefab.as_deref();
                 let chest = own.unwrap_or_else(|| data.prop_prefab(quest.chest));
                 one(protocol::kill_spawn(quest, chest, trigger), world)
@@ -998,6 +1006,30 @@ impl WorldHost {
                 frame.extend(self.quest_done_insert(to, quest.quest.0));
                 vec![(frame, world)]
             }
+            WorldEvent::KillQuestTurned(quest) => one(protocol::quest_turned(quest), world),
+            WorldEvent::MasterQuestShown(master) => {
+                let Some(row) = FiveStarData::builtin().kind(master.kind) else {
+                    return Vec::new();
+                };
+                let clock = self.five_star_clock(to, master);
+                one(protocol::master_spawn(master, row, clock), world)
+            }
+            WorldEvent::MasterQuestTurned(master) => {
+                let clock = self.five_star_clock(to, master);
+                vec![(protocol::master_turned(master, clock), world)]
+            }
+            WorldEvent::MasterQuestListed(master) => {
+                let service = self.service_holding(protocol::WORLD_QUESTS);
+                let listed = service.map(|service| {
+                    let clock = self.five_star_clock(to, master);
+                    protocol::master_listed(service, master, clock)
+                });
+                listed.map(|listed| one(listed, world)).unwrap_or_default()
+            }
+            WorldEvent::MasterQuestChanged { master, change } => self
+                .five_star_changed(to, master, *change)
+                .map(|changed| one(changed, world))
+                .unwrap_or_default(),
             WorldEvent::HeartShown(quest) => {
                 let trigger = data.prop_prefab(libretrv_world::dungeon_runs::Prop::DarkHeart);
                 let prism = data.prop_prefab(libretrv_world::dungeon_runs::Prop::Prism);
@@ -1052,51 +1084,6 @@ impl WorldHost {
                     titan: titan.as_ref(),
                 };
                 one(protocol::quest_spawn(quest.0, trigger, *at, &shown), world)
-            }
-            WorldEvent::MasterQuestChanged {
-                master,
-                bounds,
-                center,
-                quests,
-                done,
-                wave,
-                started,
-                duration_s,
-                remove,
-            } => {
-                let Some(service) = self.entry.service_holding(protocol::WORLD_QUESTS) else {
-                    warn!("MasterQuestChanged dropped: no service holds WORLD_QUESTS (0xC6)");
-                    return Vec::new();
-                };
-                let start_s = self.world_time_at(to, *started);
-                let end_s = start_s + *duration_s;
-                let quest_list: Vec<(u64, i64)> = quests.iter().map(|&(id, s)| (id.0, s)).collect();
-                let done_list: Vec<u64> = done.iter().map(|id| id.0).collect();
-                let update = protocol::world_master_quest(
-                    service,
-                    master.0,
-                    *bounds,
-                    *center,
-                    &quest_list,
-                    &done_list,
-                    *wave,
-                    start_s,
-                    end_s,
-                    *remove,
-                );
-                if *remove {
-                    let despawn = protocol::object_despawn(master.0, *center);
-                    vec![(vec![update, despawn], world)]
-                } else {
-                    let spawn = protocol::master_quest_spawn(
-                        master.0,
-                        *bounds,
-                        *center,
-                        &quest_list,
-                        start_s,
-                    );
-                    vec![(vec![spawn, update], world)]
-                }
             }
             WorldEvent::QuestChanged {
                 quest,
@@ -1222,11 +1209,11 @@ impl WorldHost {
                     protocol::player_dying_effects(victim.0, *away),
                     protocol::on_player_death(victim.0),
                 ];
-                // A delve's tombstone carries its epitaph (`delves::run`).
+                // A delve's tombstone carries its epitaph (`delves::run`), a match's its own.
                 frame.extend(tombstone.map(|stone| {
-                    let sign = self.delve_epitaph(to, *victim, *killer);
                     let (id, at) = (stone.entity.0, stone.position);
-                    protocol::tombstone_spawn(id, victim.0, at, stone.yaw, sign)
+                    let (prefab, sign) = self.grave(to, (*victim, *killer), id);
+                    protocol::tombstone_spawn(prefab, id, victim.0, at, stone.yaw, sign)
                 }));
                 frame.push(protocol::death_update(victim.0, own(*victim)));
                 vec![(frame, world)]
@@ -1236,10 +1223,10 @@ impl WorldHost {
                 killer,
                 tombstone: stone,
             } => {
-                let sign = self.delve_epitaph(to, *victim, *killer);
                 let (id, at) = (stone.entity.0, stone.position);
+                let (prefab, sign) = self.grave(to, (*victim, *killer), id);
                 one(
-                    protocol::tombstone_spawn(id, victim.0, at, stone.yaw, sign),
+                    protocol::tombstone_spawn(prefab, id, victim.0, at, stone.yaw, sign),
                     world,
                 )
             }

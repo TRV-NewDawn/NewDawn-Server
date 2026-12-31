@@ -109,6 +109,7 @@ mod collections;
 pub(crate) use collections::AllyLookKind;
 mod crafting;
 mod custom_emotes;
+mod ctf;
 mod daily_bonus;
 mod deals;
 mod deconstruct;
@@ -138,10 +139,12 @@ mod outbox;
 mod paragon;
 mod plots;
 mod pockets;
+mod powerups;
 mod prefs;
 mod progress;
 mod progression;
 mod pvp;
+mod pvp_queue;
 mod quest_ledger;
 mod rally_blade;
 mod rampages;
@@ -391,8 +394,8 @@ pub(crate) struct AdventureGrounds {
     /// kit) with the source of its cells. Without it the Sky Realm uses a stand-in
     /// (`libretrv_world::adventure::sky`).
     pub(crate) arrival: Option<(Arc<libretrv_content::dungeon::Kit>, Arc<dyn PieceSource>)>,
-    /// The blueprint stamped over a Sky Realm lair whose quest ends, and over a Large in a world
-    /// whose file asks for it (`libretrv_world::dungeon_runs::end_marks`).
+    /// The blueprint stamped over a dungeon whose quest ends
+    /// (`libretrv_world::dungeon_runs::end_marks`).
     pub(crate) marker: Option<Arc<libretrv_content::blueprint::Blueprint>>,
     /// The spawn pads of the starting zones (`libretrv_world::adventure::shrines`). Without them
     /// there are no shrines.
@@ -407,7 +410,7 @@ pub(crate) struct AdventureGrounds {
     /// (`geode::travel`).
     pub(crate) geode_caves: bool,
     /// The adventure2 worlds that placed portals lead into (`world.everdark`, `world.drowned`,
-    /// `world.skylands`; [`crate::travel::portal_destination`]).
+    /// `world.skylands`, `world.igneous`; [`crate::travel::portal_destination`]).
     pub(crate) adventure2: Vec<libretrv_world::worlds::WorldKey>,
     /// The event calendar. The events live when a world is made apply in its zones
     /// ([`AdventureGround::with_events`]) and in the draw of its dungeons.
@@ -501,9 +504,7 @@ impl AdventureGrounds {
                 }
             };
         }
-        let marked = world.realm == Realm::Sky
-            || libretrv_world::dungeon_runs::large_end_mark(world.realm).is_some();
-        if let Some(marker) = self.marker.as_ref().filter(|_| marked) {
+        if let Some(marker) = &self.marker {
             ground = ground.with_quest_marker(Arc::clone(marker));
         }
         if let Some(pads) = &self.shrines {
@@ -687,6 +688,8 @@ pub(crate) struct HostRecipe {
     pub(crate) challenge_override: Arc<Mutex<Override>>,
     /// The PvP match whose lobby the hub portal leads to; one cell shared by every host (`pvp`).
     pub(crate) pvp_open: Arc<Mutex<Option<OpenMatch>>>,
+    /// The public PvP queue, one for every host (`crate::pvp_queue`).
+    pub(crate) pvp_queue: Arc<Mutex<crate::pvp_queue::PvpQueue>>,
     /// The live events, built once at the start from the hub entry; `None` without them.
     pub(crate) live_events: Option<Arc<EventSchedule>>,
     /// The coin games trvd runs; `None` without the dungeon archive.
@@ -746,6 +749,7 @@ impl HostRecipe {
         host.set_schedule(Arc::clone(&self.schedule));
         host.share_challenge_override(Arc::clone(&self.challenge_override));
         host.pvp_open = Arc::clone(&self.pvp_open);
+        host.pvp_queue = Arc::clone(&self.pvp_queue);
         host.set_live_events(self.live_events.clone());
         host.set_minigames(self.minigames.clone());
         host.set_telemetry(Arc::clone(&self.telemetry));
@@ -849,8 +853,6 @@ pub(crate) struct GameMap {
     pub(crate) path: String,
     /// A PvP match's scenario key and display name; `None` for a coin game.
     pub(crate) pvp: Option<[String; 2]>,
-    /// How long after a death its player may come back.
-    pub(crate) respawn_s: f64,
     /// The `pvpteams` teams of the map.
     pub(crate) teams: Vec<crate::protocol::minigames::Team>,
 }
@@ -1080,6 +1082,8 @@ struct Member {
     name_style: name_styles::NameStyle,
     asks_name_styles: bool,
     asks_named_styles: bool,
+    /// Whether its client opens addresses in chat (`crate::chat_links`).
+    asks_chat_links: bool,
     /// Whether its client plays the emotes past the original's ([`custom_emotes`]).
     asks_custom_emotes: bool,
     /// The far land its client asked for, and when more may go ([`WorldHost::send_far`]).
@@ -1543,6 +1547,9 @@ pub(crate) struct WorldHost {
     delve_sign: Option<delves::public::Sign>,
     pvp_open: Arc<Mutex<Option<OpenMatch>>>,
     pvp_portals: HashMap<WorldId, Option<String>>,
+    /// The public PvP queue and the hubs here whose portal to it stands (`pvp_queue`).
+    pvp_queue: Arc<Mutex<crate::pvp_queue::PvpQueue>>,
+    queue_portals: BTreeSet<WorldId>,
     /// The yearly events whose daily adventures were last shown to the players and the hubs here
     /// (`adventures`).
     events_shown: adventures::EventsShown,
@@ -1577,9 +1584,9 @@ pub(crate) struct WorldHost {
     columns_at_copy: u64,
     /// The titles of the `TitleService` in the hub entry (`titles`).
     titles: Arc<libretrv_content::tables::TitleBook>,
-    /// The ended quests of each loaded world, by quest entity id: their cell and region shape, as
-    /// 0xC6 f6 lists them (`note_quest_end` in `golden_thread`).
-    quests_done: HashMap<libretrv_store::WorldId, BTreeMap<u64, ([i32; 3], i64)>>,
+    /// The ended quests of each loaded world, by quest entity id, as 0xC6 f6 lists them
+    /// (`note_quest_end` in `golden_thread`).
+    quests_done: HashMap<libretrv_store::WorldId, BTreeMap<u64, protocol::QuestDone>>,
 }
 
 /// A map by the ids trvd gives out, which need no defence against chosen keys.
@@ -2180,6 +2187,8 @@ impl WorldHost {
             delve_sign: None,
             pvp_open: Arc::default(),
             pvp_portals: HashMap::new(),
+            pvp_queue: Arc::default(),
+            queue_portals: BTreeSet::new(),
             events_shown: adventures::EventsShown::default(),
             givers_told: adventures::GiversTold::default(),
             caves_read: adventures::CavesRead::default(),
@@ -2456,8 +2465,13 @@ impl WorldHost {
         // column.
         let collected = self.stored_collected(store, join.account);
         let emblems = self.stored_emblems(store, join.account);
+        let saved_class = store
+            .profile()
+            .active_class(join.account)?
+            .and_then(|id| self.classes.wire(ClassId(id)));
+        let selected = self.stored_selections(store, join.account, saved_class);
         let owning = PlayerProfile::new(String::new(), 0, [0.0; 3])
-            .with_selected(self.stored_selections(store, join.account))
+            .with_selected(selected.clone())
             .with_emblems(emblems.clone())
             .with_collected(collected.clone());
         let seed = PlayerSeed::new(join.account)
@@ -2512,7 +2526,6 @@ impl WorldHost {
             .with_rested(rested_stats)
             .with_club_fixtures(club_buffs.clone())
             .with_crafting(self.stored_crafting(store, join.account));
-        let selected = self.stored_selections(store, join.account);
         let favorites = self.stored_extra(store, join.account, collections::FAVORITES_KEY);
         let styles: Styles = self.stored_extra(store, join.account, STYLES_KEY);
         let name_style = self.stored_name_style(store, join.account);
@@ -2551,6 +2564,15 @@ impl WorldHost {
         let seed = seed.with_revamps_known(revamps.len() == self.registry.content().revamps.len());
         let revamped = !revamps.is_empty();
         let events = self.registry.join(store, join.world, join.session, seed)?;
+        let actual = self
+            .active_class(join.session)
+            .and_then(|id| self.classes.wire(id));
+        let selected = if actual == saved_class {
+            selected
+        } else {
+            self.stored_selections(store, join.account, actual)
+        };
+        let refresh_choices = selected != owning.selected;
         let (follower, events) =
             libretrv_world::geode::companion::split_entry_spawn(events, join.session);
         let claims = self.listed_claims(store, join.account, join.started);
@@ -2593,6 +2615,7 @@ impl WorldHost {
                 name_style,
                 asks_name_styles: false,
                 asks_named_styles: false,
+                asks_chat_links: false,
                 asks_custom_emotes: false,
                 far: libretrv_world::far::FarView::default(),
                 far_next: Instant::now(),
@@ -2678,6 +2701,9 @@ impl WorldHost {
                 moves: motion::MoveCheck::default(),
             },
         );
+        if refresh_choices {
+            self.regrant(store, join.session);
+        }
         if revamped {
             self.keep_swaps(join.session, self.swap_ins(join.session));
         }
@@ -2727,6 +2753,9 @@ impl WorldHost {
         let before = self.route(follower, Some(join.session));
         let before = before.into_iter().filter_map(Direct::build).collect();
         let mut direct = self.route(events, Some(join.session));
+        // A Star Chart of another class than the one played: one stored before each class had its
+        // own, or a switch that a crash cut short. The spawn shows its spheres.
+        self.follow_chart(store, join.session);
         self.hold_grants(join.session);
         let (worn, bar) = (self.worn(join.session), self.bar(join.session));
         let effects = self.registry.entry_wear(join.session, worn, bar, now);
@@ -3219,8 +3248,11 @@ impl WorldHost {
         if self.delve_sign_use(session, prefab.as_deref()) {
             return;
         }
-        // A private PvP matchmaker queues its player (`duel`).
-        if self.private_queue_use(session, subject) {
+        // The hub's Battle Mode portal queues its player for a match (`pvp_queue`), as a private matchmaker does
+        // for its own (`duel`).
+        if self.queue_portal_use(session, prefab.as_deref())
+            || self.private_queue_use(session, subject)
+        {
             return self.cancel_interaction(session, entity, counter);
         }
         // The hub's PvP portal: the open match's world (`pvp`), none for a player in a delve
@@ -3619,7 +3651,7 @@ impl WorldHost {
     ) -> Option<crate::travel::Destination> {
         // A bottle world's portal, which an item's impact opened (libretrv_world::town_portal).
         if let Some(portal) = self.registry.opened_portal(session, subject) {
-            let served = &self.open_worlds();
+            let served = &self.adventure2;
             return crate::travel::portal_destination(&portal, self.serves_geode(), served);
         }
         let subject = EntityId(u64::try_from(subject).ok()?);
@@ -3635,12 +3667,7 @@ impl WorldHost {
                 spawn_portal(spawn, book).filter(|portal| portal.kind == HUB_PORTAL)?
             }
         };
-        crate::travel::portal_destination(&portal, self.serves_geode(), &self.open_worlds())
-    }
-
-    fn open_worlds(&self) -> Vec<libretrv_world::worlds::WorldKey> {
-        let on = &self.registry.content().geode_surface_on;
-        crate::features::open_worlds(&self.adventure2, on.load(Ordering::Relaxed))
+        crate::travel::portal_destination(&portal, self.serves_geode(), &self.adventure2)
     }
 
     /// Asks for the world change of `session`'s player to `to` ([`crate::travel::serve_trips`]) and
@@ -4445,7 +4472,6 @@ impl WorldHost {
         }
         self.tend_by_riding(session, position, rotation.yaw, arrived);
         self.minigame_moved(session, [position.x, position.y, position.z]);
-        self.flag_moved(session, [position.x, position.y, position.z]);
         self.walked(session, [position.x, position.y, position.z]);
         let period = self.transform_period;
         let actual = [position.x, position.y, position.z];
@@ -4692,6 +4718,7 @@ impl WorldHost {
                 debug!(session = %session, "the player is in play: its client has loaded");
                 self.minigame_joined(session);
                 self.pvp_joined(session);
+                self.show_pvp_queued(session);
                 self.quests_done_at_load(session);
                 self.garden_records_told(session);
                 self.welcome_loaded(store, session);
@@ -5255,7 +5282,9 @@ impl WorldHost {
         if due.is_empty() {
             return;
         }
-        match store.profile().upsert_progress_local(&due) {
+        let owners: Vec<AccountId> = due.iter().map(|(owner, ..)| *owner).collect();
+        let pending = self.registry.pending_of(&owners);
+        match pending.with(|held| store.profile().upsert_progress_with(&due, held)) {
             Ok(()) => {
                 for (owner, class, ..) in due {
                     self.progress_due.remove(&(owner, class));
@@ -5377,6 +5406,27 @@ impl WorldHost {
         }
     }
 
+    /// Tells `session` of its player's fight, and of its boss's.
+    pub(crate) fn damage_report(&mut self, session: SessionId) {
+        let world = self.registry.world_of(session);
+        let Some(instance) = world.and_then(|world| self.registry.instance(world)) else {
+            return;
+        };
+        let none = libretrv_world::DamageBoard {
+            kind: libretrv_world::DamageKind::Target,
+            elapsed_ms: 0,
+            peak: 0,
+            target: 0,
+            rows: Vec::new(),
+        };
+        let area = instance.damage_board(session, false).unwrap_or(none);
+        let told = std::iter::once(area)
+            .chain(instance.damage_board(session, true))
+            .map(|board| protocol::damage_report(&board, |class| self.classes.wire(class)))
+            .collect();
+        self.send_own(session, vec![told]);
+    }
+
     /// A class given free, as a puppet's switch to a class it lacks gives it (the store's purchase
     /// takes its price, [`WorldHost::buy_class`]). The class of file stem `key` is granted to the
     /// player of `session` with its starter weapon in its empty weapon slot
@@ -5451,9 +5501,22 @@ impl WorldHost {
         let starter = self.starter_weapon(class);
         let (events, started) =
             (self.registry).switch_class_starting(store, session, class, starter.as_slice())?;
+        let mut choices_changed = false;
+        if had != Some(class) {
+            let account = self.members[&session].account;
+            let selected = self.stored_selections(store, account, Some(wire));
+            if let Some(member) = self.members.get_mut(&session)
+                && selected != member.selected
+            {
+                member.selected = selected;
+                choices_changed = true;
+            }
+        }
         let mut granted = granted.clone();
         granted.merge(started);
         self.keep_trial(session, class, wire);
+        // Its Star Chart is the class's too, before what it wears is read.
+        let spheres = self.follow_chart(store, session);
         // Its fuel resets go before its update, as in the official switch frame. The official
         // frame holds both, but here the resets get a separate frame. An attached familiar goes
         // or comes after them in that frame.
@@ -5466,6 +5529,13 @@ impl WorldHost {
         self.end_pass();
         self.pass = Some(ById::default());
         self.route(fuel, None);
+        if let Some(spheres) = spheres {
+            self.route(spheres, None);
+            // Without the window's refresh, which would open the window.
+            let update = self.progression_update(session, entity.0);
+            self.deliver_frame(session, update.into_iter().collect(), Delivery::Reliable);
+            self.hold_grants(session);
+        }
         let worn = self.worn(session);
         let familiar = self
             .registry
@@ -5606,6 +5676,10 @@ impl WorldHost {
             self.route(refit, None);
             own.extend(self.end_fold(session, entity.0));
         }
+        if choices_changed {
+            self.regrant(store, session);
+            self.delve_rides_rechosen(store, session);
+        }
         // Its ally takes the new class's look (`collections`).
         if changed {
             self.sync_ally(store, session);
@@ -5706,11 +5780,6 @@ impl WorldHost {
         upgrades::follow(self, store, now);
         timed_loot::follow(self, store, now);
         tiny_quests::follow(self, store, now);
-        if (self.registry.content().geode_surface_on).load(Ordering::Relaxed) {
-            self.switches.insert(Switch::GeodeSurface);
-        } else {
-            self.switches.remove(&Switch::GeodeSurface);
-        }
         // An item its clock took is no use of it (`bag`).
         let decayed = self.moved_by(BagCause::Moved, |host| host.registry.decay(now));
         // A food used up by its clock is worn no more.
@@ -5953,6 +6022,17 @@ impl WorldHost {
             } = &mut input
             {
                 *slot_type = self.bar_slot_type(session, path);
+                // A dodge loses a carried flag (`ctf`).
+                if path == ctf::DODGE_PATH {
+                    self.drop_flag(session, at);
+                }
+                // A match's power-up (`powerups`).
+                let used = path
+                    .starts_with(crate::world::net_event::POWERUP_PREFIX)
+                    .then(|| path.clone());
+                if let Some(used) = used {
+                    self.use_powerup(session, &used, at);
+                }
             }
             // A failed take fires nothing, nor does a picked use's throw of another item; a throw
             // the engine does not await (its begin refused: a creature the world does not bear,
@@ -6658,9 +6738,19 @@ impl WorldHost {
     ) -> Result<(), EquipRefusal> {
         let member = self.members.get(&session).ok_or(EquipRefusal::NotInWorld)?;
         let (account, entity) = (member.account, member.entity);
-        let mut chosen: BTreeMap<String, String> =
-            self.stored_extra(store, account, COLLECTIONS_KEY);
-        chosen.insert(kind.to_string(), key.to_owned());
+        let mut chosen: BTreeMap<String, String> = self
+            .read_extra(store, account, COLLECTIONS_KEY)
+            .ok_or(EquipRefusal::Unknown)?;
+        let slot = if collections::by_class(kind) {
+            let class = self
+                .active_class(session)
+                .and_then(|id| self.classes.wire(id))
+                .ok_or(EquipRefusal::Unknown)?;
+            format!("{class}:{kind}")
+        } else {
+            kind.to_string()
+        };
+        chosen.insert(slot, key.to_owned());
         self.store_extra(store, account, COLLECTIONS_KEY, &chosen)?;
         let before = self
             .player_profile(store, session)
@@ -7422,24 +7512,46 @@ impl WorldHost {
         value: &T,
     ) -> Result<(), StoreError> {
         let value = serde_json::to_value(value).unwrap_or(serde_json::Value::Null);
-        store.profile().set_extras(account, &[(key, &value)])
+        self.store_extras(store, account, &[(key, &value)])
     }
 
-    /// The collectables `account` chose, by kind, as the store keeps them (`profile_meta`'s
-    /// `extra`, [`COLLECTIONS_KEY`]); none when it chose none or the store cannot be read.
-    fn stored_selections(&self, store: &mut Store, account: AccountId) -> BTreeMap<i64, String> {
-        let chosen = store
-            .profile()
-            .extra(account, COLLECTIONS_KEY)
-            .ok()
-            .flatten();
-        let Some(chosen) = chosen.as_ref().and_then(serde_json::Value::as_object) else {
-            return BTreeMap::new();
-        };
-        chosen
+    /// Writes `extras` of `account`'s `profile_meta` `extra` with the items it has waiting for the
+    /// store, all or none: what it used is gone wherever what that gave it is stored.
+    fn store_extras(
+        &self,
+        store: &mut Store,
+        account: AccountId,
+        extras: &[(&str, &serde_json::Value)],
+    ) -> Result<(), StoreError> {
+        let pending = self.registry.pending_of(&[account]);
+        pending.with(|held| store.profile().set_extras_with(account, extras, held))
+    }
+
+    /// Legacy kind-only entries remain defaults for classes without an explicit choice.
+    /// An empty class entry is intentional: that class took the item off.
+    fn stored_selections(
+        &self,
+        store: &mut Store,
+        account: AccountId,
+        wire: Option<i64>,
+    ) -> BTreeMap<i64, String> {
+        let saved: BTreeMap<String, String> = self.stored_extra(store, account, COLLECTIONS_KEY);
+        let mut selected: BTreeMap<i64, String> = saved
             .iter()
-            .filter_map(|(kind, key)| Some((kind.parse().ok()?, key.as_str()?.to_owned())))
-            .collect()
+            .filter_map(|(k, v)| Some((k.parse().ok()?, v.clone())))
+            .collect();
+        if let Some(class) = wire {
+            for (key, value) in saved {
+                if let Some((owner, kind)) = key.split_once(':')
+                    && owner.parse::<i64>() == Ok(class)
+                    && let Ok(kind) = kind.parse::<i64>()
+                    && collections::by_class(kind)
+                {
+                    selected.insert(kind, value);
+                }
+            }
+        }
+        selected
     }
 
     /// `session`'s player held its revive's channel whole on the tombstone `target`
@@ -7454,9 +7566,6 @@ impl WorldHost {
     /// libretrv-world brings it back at the spawn and every player who sees it is told; a request of
     /// a living player, or before the respawn is allowed, changes nothing (libretrv_world::combat).
     pub(crate) fn respawn(&mut self, session: SessionId) {
-        if self.pvp_must_wait(session, Instant::now()) {
-            return;
-        }
         match self.registry.respawn(session, Instant::now()) {
             Ok(events) => {
                 self.route(events, None);

@@ -16,12 +16,12 @@ fn kill_credits_killer_and_glim() {
     // The file's rows with dice that hit: Glim at 100 %, as the mushroom chunks are.
     let file = include_str!("../../../../../data/loot_tags.yaml");
     let sure = file.replace(
-        "commondrop_npc:\n  - {chance: 17,",
-        "commondrop_npc:\n  - {chance: 100,",
+        "commondrop_npc:\n  - {per_unit: 8,",
+        "commondrop_npc:\n  - {per_unit: 100,",
     );
     let tables = LootTags::parse(&sure).unwrap();
-    assert_eq!(tables.rolls("mushroomman")[0].chance, 100.0);
-    assert_eq!(tables.rolls("commondrop_npc")[0].chance, 100.0);
+    assert_eq!(tables.rolls("mushroomman")[0].chance_at(1.0), 100.0);
+    assert_eq!(tables.rolls("commondrop_npc")[0].chance_at(1.0), 100.0);
     // An ordinary mob's 0x4E: a piece at 15 % for each player within 45 blocks.
     let mob_prefab = |path: &str, tags: [&str; 2]| Prefab {
         path: path.into(),
@@ -29,6 +29,7 @@ fn kill_credits_killer_and_glim() {
         loot: Some(LootSpec {
             count: 0.15,
             floor: 0,
+            factor: 1.0,
             reach: 45.0,
         }),
         ..Default::default()
@@ -157,8 +158,11 @@ fn kill_credits_killer_and_glim() {
     now += Duration::from_millis(100);
     let told = strike(&mut t, now);
     let row = LootTags::builtin().rolls("lairchest");
-    let [low, high] = row
-        .iter()
+    let [low, high] = (row.iter())
+        .filter(|row| {
+            row.zones
+                .is_none_or(|[low, high]| (low..=high).contains(&8))
+        })
         .find_map(|row| row.items.get(VAULT))
         .copied()
         .unwrap();
@@ -226,17 +230,19 @@ fn drowned_boss_drops_gem_box() {
     use libretrv_world::loot_tags::LootTags;
     use libretrv_world::worlds::adventure2::WorldKey;
     let level = ZoneLevel::new(12).unwrap();
-    // The file's rows, the lair chest's gem box sure, as every world boss carries `lairchest`.
+    // The file's rows, the lair chest's generic gem boxes sure, as every world boss carries `lairchest`.
     let file = include_str!("../../../../../data/loot_tags.yaml");
-    let row = "{zones: [4, 14], chance: 65, gem_box: [1, 1]}";
+    let row = "coloured: false, per_unit: 8.4, gem_box: [1, 1]}";
     assert!(file.contains(row));
-    let tables = LootTags::parse(&file.replace(row, "{zones: [4, 14], gem_box: [1, 1]}")).unwrap();
+    let sure = file.replace(row, "coloured: false, gem_box: [1, 1]}");
+    let tables = LootTags::parse(&sure).unwrap();
     let boss = Prefab {
         path: "npc/zq_worldboss".into(),
         tags: ["lairchest", "worldboss"].map(String::from).to_vec(),
         loot: Some(LootSpec {
             count: 0.15,
             floor: 0,
+            factor: 1.0,
             reach: 45.0,
         }),
         ..Default::default()
@@ -306,13 +312,11 @@ fn drowned_boss_drops_gem_box() {
                 *found.entry(cube.prefab).or_insert(0) += cube.count;
             }
         }
-        found
-            .into_iter()
-            .map(|(prefab, count)| (prefab, count > 0))
-            .collect::<Vec<_>>()
+        found.into_iter().collect::<Vec<(String, u32)>>()
     };
-    assert_eq!(gem_boxes(true), [(boxes[0].to_owned(), true)]);
-    assert_eq!(gem_boxes(false), [(boxes[1].to_owned(), true)]);
+    // Its own colour's is sure, a generic one may come beside it; elsewhere both rolls are the generic's.
+    assert_eq!(gem_boxes(true)[0], (boxes[0].to_owned(), 1));
+    assert_eq!(gem_boxes(false), [(boxes[1].to_owned(), 2)]);
 }
 
 /// The weekday Daily Bonus and an event's loot at a kill (data/loot.yaml `daily_bonus`,
@@ -341,6 +345,7 @@ fn tuesday_kill_rolls_day_table() {
         loot: Some(LootSpec {
             count: 1.0,
             floor: 0,
+            factor: 1.0,
             reach: 45.0,
         }),
         ..Default::default()

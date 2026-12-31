@@ -185,6 +185,9 @@ impl AdventureGround {
             .zones
             .iter()
             .map(|zone| match zone.role {
+                // An adventure2 world's own starts have their biome's (the Everdark's and Geode
+                // Topside's none, seen).
+                ZoneRole::Start if zone.biome.is_adventure2() => data.lots(zone.biome),
                 ZoneRole::Start if self.recipe.realm != Realm::Sky => data.starting_lots(),
                 _ => data.lots(zone.biome),
             })

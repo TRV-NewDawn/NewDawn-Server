@@ -9,6 +9,7 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
+use crate::mobs::MobRole;
 use crate::worlds::Biome;
 
 const WORLD_QUESTS_YAML: &str = include_str!("../../../data/world_quests.yaml");
@@ -90,6 +91,15 @@ pub struct Kill {
     /// Its chest's prefab, 0xC0 f14, where it is not its role's.
     #[serde(default)]
     pub chest: Option<String>,
+    /// Its chest at a world's level where that is another than `chest`.
+    #[serde(default)]
+    pub chest_at: BTreeMap<u8, String>,
+    /// The levels of the worlds whose dungeons draw it, every one's where it lists none.
+    #[serde(default)]
+    pub levels: Vec<u8>,
+    /// The role its boss's strength is, where it is not its dungeon's ([`MobRole::boss_of`]).
+    #[serde(default)]
+    pub strength: Option<MobRole>,
 }
 
 impl Kill {
@@ -99,6 +109,15 @@ impl Kill {
         let adds = self.adds.iter();
         adds.flat_map(|(mob, &n)| std::iter::repeat_n(format!("npc/{mob}"), n.into()))
             .collect()
+    }
+
+    /// Its chest's prefab in a world of `level`.
+    #[must_use]
+    pub fn chest(&self, level: u8) -> Option<&str> {
+        self.chest_at
+            .get(&level)
+            .or(self.chest.as_ref())
+            .map(String::as_str)
     }
 }
 
@@ -124,11 +143,6 @@ impl Swarm {
     #[must_use]
     pub fn prefab(&self) -> String {
         format!("npc/{}", self.mob)
-    }
-
-    /// Whether it is a Sundered Uplands five-star's.
-    pub(crate) fn in_giantlands(&self) -> bool {
-        self.mob.starts_with("giantlands/")
     }
 }
 
@@ -223,6 +237,14 @@ impl WorldQuests {
             || self.swarm_named(quest).is_some()
     }
 
+    /// Whether a dungeon of a world of `level` may draw the quest `quest`, its events `live`
+    /// ([`Kill::levels`]).
+    #[must_use]
+    pub fn drawn_at(&self, quest: &str, live: &[&str], level: u8) -> bool {
+        let kill = self.kill_named(quest, live);
+        kill.is_none_or(|kill| kill.levels.is_empty() || kill.levels.contains(&level))
+    }
+
     /// The quests of the events `live`.
     fn live(&self, live: &[&str]) -> Vec<&EventQuests> {
         let events = self.events.iter();
@@ -235,11 +257,6 @@ impl WorldQuests {
     pub fn assault_names(&self) -> impl Iterator<Item = &str> {
         let quests = self.assaults.values().flatten();
         quests.filter_map(|assault| assault.quest.as_deref())
-    }
-
-    /// The names of the quests of the depths' and the Topside's five-star dungeons.
-    pub fn five_star_names() -> impl Iterator<Item = String> {
-        crate::depths_run::quest_names()
     }
 
     /// The names of the swarm quests trvd runs.

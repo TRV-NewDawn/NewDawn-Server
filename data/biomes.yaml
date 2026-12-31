@@ -1,6 +1,10 @@
 # Where the mobs live: each biome's open-ground mobs, its dungeons' mobs, and the dungeons' props.
 starting_lots: 0.092   # 60 of the 654 map columns of the captures' 5 starting zones
-dungeons: {lairs: [0.5, 0.5], large: 1, five_star: 0.68, from_tier: 0, density: 2.5, skulls: {lair: 0.26, lesser: 0.44}}   # today's: trvd's setting before the rows, no finding; large seen: 836 of the 841 hexes of two odd coordinates seen whole hold one, no other hex does; five_star, a land's share of depths five-stars among its large dungeons at Uber 12: 988 of 1,450 seen; density chosen here
+# How a land's hexes hold dungeons (libretrv_world::adventure::dungeons). `squares`: the share of a hex's free squares of 64
+# blocks that hold a lair, each square drawn for itself, as every official land of one level has them (seen in the map records
+# of 26 to 28 December 2026: 15,000 lairs); an outpost's `share` is of the same squares. A land of two levels, or without
+# `squares`, draws a hex's count by the weights `lairs` instead, `density` times, and an outpost's `per_hex`.
+dungeons: {lairs: [0.5, 0.5], large: 1, from_tier: 0, density: 2.5, skulls: {lair: 0.26, lesser: 0.44}}   # today's: trvd's setting before the rows, no finding; large seen: 836 of the 841 hexes of two odd coordinates seen whole hold one, no other hex does; density chosen here
 # How a biome's open-ground mobs live (libretrv_world::spawner). `share` is the map columns that
 # hold a group, of up to `most` mobs, none within `clear` blocks of a dungeon's footprint. A killed
 # one comes back `respawn_s` later, or never without it. `zone_tags` gives each its zone's tags
@@ -20,7 +24,7 @@ biomes:
     mini_bosses: {bee_waspider: 1, caterpillar_large: 1, bat_shearwing: 1, beetle_golden: 1, skeleton: 1, spider: 1}   # Wiki: the Medieval Highlands' one-star bosses of the roster (Dire Wasp, Hungry Faterpillar, Razorwing Shearfly, Golden Scarab, Restless Dreadbones, Forest Tarantula); the weights chosen here
     dungeon_mobs: {skeleton: 23, bee: 14, wraith: 13, mushroom: 12, firefly: 3}   # Seen aw: 65 lair residents
     lots: 0.016                                      # 47 of 2,971 map columns
-    dungeons: {lairs: [0, 1, 3, 6, 8, 2, 4], recipe: 0.21, from_tier: 1, five_star: 0.78, density: 1, skulls: {lair: 0.35}}   # lairs seen in 24 zones' map records; Lairs of 38 path hexes, mostly Novice, and 75 holding; recipe 6 of 28 lair-likes above Novice, event weeks; no Novice dungeon list or recipe lair; large today's (some 16 holding hexes above Novice); skulls seen aw and na: 11 of 31 lair quests
+    dungeons: {squares: 0.56, recipe: 0.21, from_tier: 1, density: 1, skulls: {lair: 0.35}}   # squares seen: 53 % of 309 whole ones hold a lair; recipe 6 of 28 lair-likes above Novice, event weeks; no Novice dungeon list or recipe lair; large today's (some 16 holding hexes above Novice); skulls seen aw and na: 11 of 31 lair quests
   peaceful:
     open_ground: [ladybug, mushroom, bee]
     bosses: {mushroom_cave_boss: 5, shadow_knight: 2}   # the highlands' (no peaceful lair seen)
@@ -28,7 +32,7 @@ biomes:
     mini_bosses: {bee_waspider: 1, caterpillar_large: 1, bat_shearwing: 1, beetle_golden: 1, skeleton: 1, spider: 1}   # the highlands'
     dungeon_mobs: {skeleton: 23, bee: 14, wraith: 13, mushroom: 12, firefly: 3}   # the highlands'
     lots: 0.024                                      # 3 of 124 map columns, outside the start
-    dungeons: {lairs: [0.82, 0.13, 0.03, 0.02, 0, 0], recipe: 0, density: 1}   # Seen the Lost Isles' (13 path hexes, 34 holding, 0 of 38 recipe), as a stand-in
+    dungeons: {lairs: [0.82, 0.13, 0.03, 0.02, 0, 0], recipe: 0, large: 0, density: 1}   # Seen the Lost Isles' (13 path hexes, 34 holding, 0 of 38 recipe), as a stand-in; no large one in 12 whole hexes of a zone without a dungeon list
   undead:
     open_ground: [skeleton, skeleton_knight, skeleton_noble]
     bosses: {death_knight_boss: 8, mushroom_cave_boss: 4, shadow_knight: 3, wraith_boneblade_boss: 2}   # Seen aw: 17 lair bosses at 2 to 10
@@ -36,7 +40,7 @@ biomes:
     mini_bosses: {skeleton_viking_king: 5}           # Seen aw
     dungeon_mobs: {wraith: 57, skeleton_noble: 33, skeleton_knight: 17, skeleton: 17, viking_skeleton: 12, wraith_boneblade: 11, beetle_cave: 6, wight_king: 3}   # Seen aw: 156 lair residents
     lots: 0.012                                      # Inferred: the captures' common layer, 59 of 4,812
-    dungeons: {lairs: [0, 1, 3, 4], density: 1, skulls: {lair: 0.19}}   # lairs seen in 8 zones' map records; today's: no capture of its own; skulls seen aw and na: 5 of 27 lair quests
+    dungeons: {squares: 0.59, density: 1, skulls: {lair: 0.19}}   # squares seen: 57 % of 90 whole ones hold a lair; today's: no capture of its own; skulls seen aw and na: 5 of 27 lair quests
   fae:
     open_ground: [wildfae, wildfae_fighter, fae_spider]
     bosses: {shadow_knight: 11, fae_darkfae_queen_boss: 10, fae_darkfae_king_boss: 7, pitcher_plant_boss: 3}   # Seen aw: 31 lair bosses at 4 and 6
@@ -44,7 +48,7 @@ biomes:
     mini_bosses: {fae_darkfae_king_boss: 1, fae_darkfae_queen_boss: 1, pitcher_plant_boss: 1, caterpillar_large: 1}   # Wiki: the Fae Wilds' one-star bosses; the weights chosen here
     dungeon_mobs: {fae_darkfae_mwarrior: 30, fae_darkfae_fwarrior: 26, fae_darkfae_mcaster: 25, wildfae: 21, wildfae_fighter: 18, fae_wildfae_mrogue: 14, fae_wildfae_fcaster: 10, fae_darkfae_frogue: 9}   # Seen aw: 153 lair residents
     lots: 0.012                                      # Inferred: the captures' common layer, 59 of 4,812
-    dungeons: {lairs: [5, 17, 19, 17, 10, 1, 1], five_star: 0.64, density: 1, skulls: {lair: 0.10}}   # lairs seen in the 70 zones of an Uber world's map records, every biome's; today's: its own sample under every line (3 path hexes, 4 holding, 6 lair-likes); skulls seen aw and na: 2 of 20 lair quests
+    dungeons: {squares: 0.56, density: 1, skulls: {lair: 0.10}}   # squares seen: 56 % of 663 whole ones hold a lair; today's: its own sample under every line (3 path hexes, 4 holding, 6 lair-likes); skulls seen aw and na: 2 of 20 lair quests
   frontier:
     open_ground: [scarab, spider]
     bosses: {punchbot_saloonbot_boss: 8}             # Seen aw: 8 lair bosses at 3 to 10
@@ -52,7 +56,7 @@ biomes:
     mini_bosses: {miner_foreman: 1, cactusking: 1, beetle_golden: 1, steambot_overseer: 1}   # Seen aw
     dungeon_mobs: {steambot: 32, miner_foreman: 23, miner_drudge: 13, iguana_gila: 6, wraith_boneblade: 5, cactusman: 5, crab_desert: 4, bat_shearwing: 4}   # Seen aw: 92 lair residents
     lots: 0.011                                      # 11 of 1,002 map columns
-    dungeons: {lairs: [5, 17, 19, 17, 10, 1, 1], recipe: 0.09, five_star: 0.64, density: 1, skulls: {lair: 0.09}}   # lairs seen in the 70 zones of an Uber world's map records, every biome's; Seen in event weeks, few hexes (15 path, 24 holding, 35 lair-likes); skulls seen aw and na: 1 of 11 lair quests
+    dungeons: {squares: 0.50, recipe: 0.09, density: 1, skulls: {lair: 0.09}}   # squares seen: 47 % of 58 whole ones hold a lair; Seen in event weeks, few hexes (15 path, 24 holding, 35 lair-likes); skulls seen aw and na: 1 of 11 lair quests
   tundra:
     open_ground: [frostfae, icebeetle, tundra_bee]
     bosses: {wraith_rimetalon_boss: 11, wight_king_boss: 2}   # Seen aw: 13 lair bosses at 1 and 2
@@ -60,7 +64,7 @@ biomes:
     mini_bosses: {dragon_ice: 8}                     # Seen aw
     dungeon_mobs: {crystal_spider: 50, caterpillar_polarworm_large: 42, wraith_strangler: 6, wraith_rimetalon: 5, wight_caster: 4, wight: 3, frostfae: 2}   # Seen aw: 112 lair residents
     lots: 0.011                                      # 2 of 186 map columns
-    dungeons: {lairs: [5, 17, 19, 17, 10, 1, 1], recipe: 0.20, five_star: 0.8, density: 1, skulls: {lair: 0.19}}   # lairs seen in the 70 zones of an Uber world's map records, every biome's; recipe seen (5 of 25 lair-likes, event weeks); the rest today's (2 path hexes, 12 holding); skulls seen aw and na: 6 of 31 lair quests
+    dungeons: {squares: 0.60, recipe: 0.20, density: 1, skulls: {lair: 0.19}}   # squares seen: 57 % of 356 whole ones hold a lair; recipe seen (5 of 25 lair-likes, event weeks); the rest today's (2 path hexes, 12 holding); skulls seen aw and na: 6 of 31 lair quests
   candy:
     open_ground: [candy_beetle, candy_bee]
     bosses: {shadow_knight: 3, candy_icecream_priest: 1}   # Seen aw: 4 lair bosses at 5 and 13
@@ -68,7 +72,7 @@ biomes:
     mini_bosses: {candy_icecream_priest: 10, candy_muffin_king: 3}   # Seen aw
     dungeon_mobs: {candy_ginger_man: 34, candy_beetle: 15, bat_candy: 15, candy_ginger_cultist: 9, candy_icecream_man: 5, candy_bee: 1}   # Seen aw: 79 lair residents
     lots: 0.009                                      # 7 of 743 map columns
-    dungeons: {lairs: [5, 17, 19, 17, 10, 1, 1], recipe: 0.11, five_star: 0.53, density: 1, skulls: {lair: 0.06}}   # lairs seen in the 70 zones of an Uber world's map records, every biome's; Seen in event weeks, few hexes (14 path, 23 holding, 46 lair-likes); skulls seen aw and na: 1 of 17 lair quests
+    dungeons: {squares: 0.585, recipe: 0.11, density: 1, skulls: {lair: 0.06}}   # squares seen: 59 % of 272 whole ones hold a lair; Seen in event weeks, few hexes (14 path, 23 holding, 46 lair-likes); skulls seen aw and na: 1 of 17 lair quests
   dragon:
     open_ground: [lava_skeleton, firebug]
     bosses: {lavaman_boss: 11, wraith_emberdrake_boss: 9, shadow_knight: 7, dragon_red: 1}   # Seen aw: 28 lair bosses at 8 and 13
@@ -76,7 +80,7 @@ biomes:
     mini_bosses: {dragon_red: 8}                     # Seen aw
     dungeon_mobs: {wraith_emberdrake: 68, skeleton_drak: 50, lavaman: 49, bee_magmito: 22}   # Seen aw: 189 lair residents
     lots: 0.012                                      # Inferred: the captures' common layer, 59 of 4,812
-    dungeons: {lairs: [5, 17, 19, 17, 10, 1, 1], recipe: 0.08, five_star: 0.57, density: 1, skulls: {lair: 0.30, lesser: 0.30}}   # lairs seen in the 70 zones of an Uber world's map records, every biome's; Seen in event weeks (33 holding hexes, 25 lair-likes) but the empty share, today's (9 path hexes); skulls seen aw and na: 10 of 33 lair quests, 3 of 10 lesser
+    dungeons: {squares: 0.61, recipe: 0.08, density: 1, skulls: {lair: 0.30, lesser: 0.30}}   # squares seen: 55 % of 51 whole ones hold a lair; Seen in event weeks (33 holding hexes, 25 lair-likes) but the empty share, today's (9 path hexes); skulls seen aw and na: 10 of 33 lair quests, 3 of 10 lesser
   radiant:
     open_ground: [radiant_fae, crystal_spider]
     bosses: {punchbot_boss: 1}
@@ -90,7 +94,7 @@ biomes:
     mini_bosses: {trog_frogboss: 5, trog_apeboss: 4, trog_dinoboss: 3, trog_birdboss: 2}   # Seen aw
     dungeon_mobs: {trog_dino: 20, trog_frog: 9, trog: 5, trog_bird: 3}   # Seen aw: 37 lair residents
     lots: 0.012                                      # Inferred: the captures' common layer, 59 of 4,812
-    dungeons: {lairs: [5, 17, 19, 17, 10, 1, 1], five_star: 0.51, density: 1, skulls: {lair: 0.22}}   # lairs seen in the 70 zones of an Uber world's map records, every biome's; today's: 5 holding hexes; skulls seen aw and na: 4 of 18 lair quests
+    dungeons: {squares: 0.41, lairs: [5, 17, 19, 17, 10, 1, 1], density: 1, skulls: {lair: 0.22}}   # squares seen: 36 % of 128 whole ones hold a lair, in the swamps; `lairs` in the forest, of two levels; today's: 5 holding hexes; skulls seen aw and na: 4 of 18 lair quests
   giantlands:
     open_ground: [viking_skeleton, trog]
     bosses: {shadow_knight: 10, beetle_ashen: 1, boot_radiant: 1, golem_ashen_caster: 1}   # Seen aw: 13 lair bosses at 10 and 13
@@ -100,7 +104,6 @@ biomes:
     lots: 0.0                                        # No cornerstones layer, none of 121
     dungeons:
       lairs: [2, 12, 12, 13, 6, 1]   # Seen in 46 zones' map records
-      five_star: 0                   # its own are among its large kits
       density: 1
       skulls: {lair: 0.22, lesser: 0.82}   # today's: 4 path hexes, 9 holding, 11 lair-likes; skulls seen aw and na: 11 of 50 lair quests, 18 of 22 lesser
       # The shroom outposts (the archive's lone blueprints; seen aw, 28 whole Uplands hexes of a level-10
@@ -115,7 +118,7 @@ biomes:
     mini_bosses: {pirate_captain: 9, tail_shark_caster: 1, tail_shark_basic: 1, pirate_undead_cannoneer: 1, pirate_undead_captain: 1}   # Seen aw
     dungeon_mobs: {pirate_melee: 59, tail_shark_basic: 33, tail_shark_caster: 29, crab_blue: 28, pirate_cannoneer: 24, crab_coralshell: 12, pirate_undead_melee: 11, pirate_undead_cannoneer: 6, viking_skeleton: 5, skeleton: 2, wight_king: 2}   # Seen aw: 211 residents of ships and towers, and deep
     lots: 0.0                                        # No cornerstones layer in its zones (aw)
-    dungeons: {lairs: [0.82, 0.13, 0.03, 0.02, 0, 0], recipe: 0, five_star: 0.92, density: 1, skulls: {lair: 0.23, lesser: 0.25}}   # Seen the Lost Isles' (13 path hexes, 34 holding, 0 of 38 recipe); density chosen here as the cap: the gap leaves the sea's squares no room past about 1.5 times; skulls seen in the captures: 3 of 13 lair quests, 5 of 20 lesser
+    dungeons: {squares: 1, recipe: 0, density: 1, skulls: {lair: 0.23, lesser: 0.25}}   # squares seen: 5 % of 766 whole ones hold a lair, most the sea's, which takes none here either; no recipe lair in 38; skulls seen in the captures: 3 of 13 lair quests, 5 of 20 lesser
   spires:
     open_ground: [spider, mushroom, fae, skeleton]   # as the highlands' until a row of its own
     bosses: {beetle_jade_boss: 3}                    # Seen aw: 3 lair bosses at 0 and 9
@@ -123,7 +126,7 @@ biomes:
     mini_bosses: {soulthief_jade: 2}                 # Seen aw
     dungeon_mobs: {terracotta: 31, jade_beetle: 25, soulthief_jade: 8}   # Seen aw: 64 lair residents
     lots: 0.012                                      # Inferred: its zones' cornerstones01, the captures' common layer, 59 of 4,812
-    dungeons: {lairs: [5, 17, 19, 17, 10, 1, 1], five_star: 0.68, density: 1, skulls: {lair: 0.68}}   # lairs seen in the 70 zones of an Uber world's map records, every biome's; today's: no count of its own; skulls seen aw and na: 15 of 22 lair quests
+    dungeons: {squares: 0.40, from_tier: 1, density: 1, skulls: {lair: 0.68}}   # squares seen: 37 % of 38 whole ones hold a lair; the novice zones list no dungeons and held none; today's: no count of its own; skulls seen aw and na: 15 of 22 lair quests
   neoncity:
     open_ground: [radiant_fae, crystal_spider]       # as the radiant ruins' until a row of its own
     bosses: {punchbot_boss: 4, shadow_knight: 2}     # Seen aw: 6 lair bosses at 6 to 8
@@ -132,19 +135,18 @@ biomes:
     dungeon_mobs: {robowraith: 26, robot_cannon_biped_amperium: 11, punchbot: 6, golem_ampcannon: 5, robot: 2, bee_cyberdrone: 2, amperiumbot: 2, bee_amperiumdrone: 2, robowraith_amperium: 1}   # Seen aw: 57 lair residents, Data Spires' and Luminopolis'
     lots: 0.012                                      # Inferred: its zones' cornerstones01, the captures' common layer, 59 of 4,812
     dungeons:
-      lairs: [0, 6, 5, 1, 2]         # Seen in 14 zones' map records
-      five_star: 0.7
+      squares: 0.44                  # Seen: 46 % of 334 whole ones hold a lair, 9 % an outpost
       density: 1
       skulls: {lair: 0.38}                           # Seen aw and na: 8 of 21 lair quests
       # Luminopolis' five kami outposts, in the Luminopolis zones alone. They're the archive's lone
       # blueprints shrine/luminopolis/outpost/*, each with its kami Agency giver; Luminopolis agents
-      # hold 0x336 in official worlds. per_hex is a guess: about one outpost a Luminopolis hex.
+      # hold 0x336 in official worlds. The five share the outposts seen in Neon City's squares evenly.
       outposts:
-        - {kit: shrine/luminopolis/outpost/heavenearth/env_luminopolis_shrine_outpost_heavenearth_00, upper: false, per_hex: 0.2, lists: [dungeonlist_neoncity_luminopolis]}
-        - {kit: shrine/luminopolis/outpost/pinktowers/env_luminopolis_shrine_outpost_pinktowers_00, upper: false, per_hex: 0.2, lists: [dungeonlist_neoncity_luminopolis]}
-        - {kit: shrine/luminopolis/outpost/redjinja/env_luminopolis_shrine_outpost_redjinja_00, upper: false, per_hex: 0.2, lists: [dungeonlist_neoncity_luminopolis]}
-        - {kit: shrine/luminopolis/outpost/rivergarden/env_luminopolis_shrine_outpost_rivergarden_00, upper: false, per_hex: 0.2, lists: [dungeonlist_neoncity_luminopolis]}
-        - {kit: shrine/luminopolis/outpost/turtletree/env_luminopolis_shrine_outpost_turtletree_00, upper: false, per_hex: 0.2, lists: [dungeonlist_neoncity_luminopolis]}
+        - {kit: shrine/luminopolis/outpost/heavenearth/env_luminopolis_shrine_outpost_heavenearth_00, upper: false, share: 0.015, lists: [dungeonlist_neoncity_luminopolis]}
+        - {kit: shrine/luminopolis/outpost/pinktowers/env_luminopolis_shrine_outpost_pinktowers_00, upper: false, share: 0.015, lists: [dungeonlist_neoncity_luminopolis]}
+        - {kit: shrine/luminopolis/outpost/redjinja/env_luminopolis_shrine_outpost_redjinja_00, upper: false, share: 0.015, lists: [dungeonlist_neoncity_luminopolis]}
+        - {kit: shrine/luminopolis/outpost/rivergarden/env_luminopolis_shrine_outpost_rivergarden_00, upper: false, share: 0.015, lists: [dungeonlist_neoncity_luminopolis]}
+        - {kit: shrine/luminopolis/outpost/turtletree/env_luminopolis_shrine_outpost_turtletree_00, upper: false, share: 0.015, lists: [dungeonlist_neoncity_luminopolis]}
   # The Sky Realm's two biomes (libretrv_world::worlds::Recipe::sky). The islands' Dark Heart lairs
   # stand in the air (`air`: their records' heights as deciles) and hold no mob (`mobs`). The Dark
   # Heart stands at the boss spot. The islands' only mob is the Radiant Giant, alone on island
@@ -199,34 +201,6 @@ biomes:
     dungeon_mobs: {shadow_knight: 1}
     lots: 0.0
     dungeons: {lairs: [1], large: 0}
-  # The Geode surface's six biomes (data/adventure2/geode_surface.yaml).
-  geode_vug_startzone: &geode_bare
-    open_ground: []
-    bosses: {biped_crabwarrior: 1}                   # no dungeon stands here
-    dungeon_mobs: {biped_crabwarrior: 1}
-    lots: 0.0
-    dungeons: {lairs: [1], large: 0}
-  geode_vug_worldboss: *geode_bare
-  endofthevug: *geode_bare
-  geode_vug_cerise_sandsea: &geode_land
-    open_ground: []
-    bosses: {moray_shadowmage: 377, pentapod_shadowcaster: 326}      # 703 births
-    large_bosses: {moray_shadowmage: 14, pentapod_shadowcaster: 6}   # 20 births
-    mini_bosses: {moray_shadowmage: 2, pentapod_shadowcaster: 1}     # 12 births
-    dungeon_mobs: {biped_crabwarrior: 3196, pentapod_shadowcaster: 2604, foxspirit_shadowfish: 1752, moray_shadowmage: 934}   # 8,486 residents
-    lots: 0.0
-    dungeons:
-      lairs: [6, 24, 21, 24, 24, 20, 3, 1]   # 123 whole hexes at Uber 8 to 11
-      recipe: 0
-      large: 1.0                     # every hex of two odd coordinates seen whole
-      five_star: 0.41                # the depths': 1,422 of 1,647 larges are five-stars at Uber 12, 176 of 371 consoles there the depths'
-      own_five_star: [0.63, 0.77]    # the Topside's own: 231 of 367 at Uber 8 to 11; the rest of Uber 12's
-      density: 1
-      skulls: {lair: 0, lesser: 0}
-      outposts:
-        - {kit: geode/shrine/outpost/e_geode_outpost_00, upper: false, per_hex: 0.23}   # 76 in 331 whole hexes
-  geode_vug_weathered_wastelands: *geode_land
-  geode_vug_hollow_dunes: *geode_land
   # The Drowned World's seven biomes (data/adventure2/drowned.yaml). The open sea places nothing of its own: its mobs
   # a draw needing one (no ocean dungeon seen).
   flood_ocean: &flood_placeholder
@@ -286,6 +260,17 @@ biomes:
   # so places none. The dragons are their lairs'.
   flood_dragonlair: *flood_isles
   flood_regret: *flood_placeholder
+  # The Igneous Islands' three (data/adventure2/igneous.yaml): their seas place nothing, and the
+  # land's lairs, Larges and outposts go by that file's rules.
+  flood_lava: *flood_placeholder
+  flood_ocean_lava_02: *flood_placeholder
+  flood_dragon:
+    open_ground: []
+    bosses: {lavaman_boss: 114, wraith_emberdrake_boss: 80, dragon_red: 65}   # Seen: the lairs' and rooms' kill quests, 4 visits
+    large_bosses: {wraith_emberdrake_boss: 28, dragon_red_boss: 9}   # Seen: 37 Larges' boss quests
+    dungeon_mobs: {wraith_emberdrake: 484, skeleton_drak: 393, bee_magmito: 220, shadow_knight: 109, bat_dragonwhelp: 48}   # Seen: the residents of 266 lairs held whole
+    lots: 0.0
+    dungeons: {lairs: [1], large: 0, density: 1, skulls: {lair: 0, lesser: 0}}
   # The Cursed Skylands' own seven biomes (data/adventure2/skylands.yaml): nothing of their own until their units fill
   # them; density 1 and no skulls, as in every gem world.
   islands_highlands_bigisland_01: &islands_inert
@@ -310,6 +295,53 @@ biomes:
     dungeons: {lairs: [1], large: 0, density: 1, skulls: {lair: 0, lesser: 0}}
   islands_undead_small_01: *islands_undead_lairs
   empty: *islands_inert
+  # Geode Topside (data/adventure2/topside.yaml). Its open ground's creatures are its spawn layers'. Seen: 1,169 sites of large
+  # dungeons, every one in a hex of two odd coordinates; 76 % of them hold a five-star dungeon (data/five_star.yaml).
+  endofthevug: &vug_inert
+    open_ground: []
+    bosses: {pentapod_shadowcaster: 1}              # no dungeon
+    dungeon_mobs: {crabwarrior: 1}
+    lots: 0.0                                        # No cornerstones layer in its zones
+    dungeons: {lairs: [1], large: 0, density: 1, skulls: {lair: 0, lesser: 0}}
+  geode_vug_startzone: *vug_inert
+  # The vale of the leviathans: one arena in its one hex (seen in 5 of 5), one of the three in it.
+  geode_vug_worldboss:
+    open_ground: []
+    bosses: {leviathan_jellyfish: 1}
+    large_bosses: {leviathan_jellyfish: 1, leviathan_lobster: 1, leviathan_manta: 1}   # Seen the jellyfish and the manta; the lobster by its sign; the weights chosen here
+    dungeon_mobs: {foxspirit_shadowfish: 1}
+    lots: 0.0
+    dungeons:
+      lairs: [1]
+      large: 1
+      large_anywhere: true
+      density: 1
+      skulls: {lair: 0, lesser: 0}
+      outposts:                              # the arena, by the sign of the world's leviathans (data/world_quests.yaml)
+        # On the vale's own ground whatever its neighbours' (seen: its leviathan at 35 in three of four, at 34 in one).
+        - {kit: geode/dungeon_worldboss/vug_world_boss_dungeon, pieces: [sign_lobster], floor: 98, upper: false, per_hex: 0, levels: [11, 11]}
+        - {kit: geode/dungeon_worldboss/vug_world_boss_dungeon, pieces: [sign_manta], floor: 98, upper: false, per_hex: 0, levels: [12, 12]}
+        - {kit: geode/dungeon_worldboss/vug_world_boss_dungeon, pieces: [sign_jellyfish], floor: 98, upper: false, per_hex: 0, levels: [13, 13]}
+        - {kit: geode/dungeon_worldboss/vug_world_boss_dungeon, pieces: [sign_all], floor: 98, upper: false, per_hex: 0, levels: [14, 15]}
+  geode_vug_cerise_sandsea: &vug_land
+    open_ground: []
+    bosses: {moray_shadowmage: 214, pentapod_shadowcaster: 202}
+    large_bosses: {moray_shadowmage: 50, pentapod_shadowcaster: 24}
+    dungeon_mobs: {crabwarrior: 1850, pentapod_shadowcaster: 1328, foxspirit_shadowfish: 893, moray_shadowmage: 416}   # Seen: its lairs' residents, alike in the three lands
+    lots: 0.0
+    dungeons: 
+      # Seen: every one of its three lands' squares (libretrv_world::adventure::dungeons::LAIR_SQUARE) that a hex holds whole
+      # has a lair at 0.60 and a landing pad at 0.073, each drawn for itself, 3,886 squares at 11 to 15. A hex has 2.7 lairs so,
+      # one of two odd coordinates 1.3, whose large dungeon takes four of its squares.
+      squares: 0.63
+      skulls: {lair: 0, lesser: 0}
+      # The landing pads, record type 6: at 11 to 14 the Geodians' (46 matched), at 15 the Depths' (36, no other).
+      outposts:
+        - {kit: geode/shrine/outpost/e_geode_outpost_00, upper: false, share: 0.072, levels: [11, 14]}
+        - {kit: geode/shrine/outpost/landingpad/e_geode_outpost_landingpad_00, upper: false, share: 0.006, levels: [11, 14]}
+        - {kit: shrine/maxuber/spawn_pad_01_land, upper: false, share: 0.078, levels: [15, 15]}
+  geode_vug_weathered_wastelands: *vug_land
+  geode_vug_hollow_dunes: *vug_land
 props:
   chests:                                            # a dungeon boss's chest by its kit's class
     lair: gameplay/chest_quest_standard_small        # The chest S1's cleared lair left
@@ -318,7 +350,15 @@ props:
     # The chests a boss's kill row names in place of its class's (world_quests.yaml `chest`). Its
     # end places them with its class's credit (libretrv_world::dungeon_runs::Prop::OwnChest). Seen
     # DW c6, the sea dragon's egg chest at its Large's end and c5's Snowfest chest, the prefabs.
-    own: [gameplay/chest_quest_dragonegg_water, gameplay/chest_quest_snowfest]
+    own: [gameplay/chest_quest_dragonegg_water, gameplay/chest_quest_snowfest, gameplay/chest_quest_worldboss_all, gameplay/chest_quest_worldboss_jellyfish,
+      gameplay/chest_quest_worldboss_lobster, gameplay/chest_quest_worldboss_manta]   # The leviathans', seen but the manta's
+    # A chest of those that holds no loot itself: each looter gets the loot of one of these items. Seen: in 5 chests the item
+    # was born for each of 2 looters as the chest broke, at 14 and 15 any of the three.
+    loot_items:
+      gameplay/chest_quest_worldboss_all: [item/key/worldboss_jellyfish_loot, item/key/worldboss_lobster_loot, item/key/worldboss_manta_loot]
+      gameplay/chest_quest_worldboss_jellyfish: [item/key/worldboss_jellyfish_loot]
+      gameplay/chest_quest_worldboss_lobster: [item/key/worldboss_lobster_loot]
+      gameplay/chest_quest_worldboss_manta: [item/key/worldboss_manta_loot]
   chest_per_hit: 1                                   # S1's chest lost 1 a hit
   completion: portal_questcompleted                  # S1's lair; "Dungeon Exit Portal", a quest's kind 1 on tag 8
   outside: portal_questoutside                       # "Dungeon Complete Portal", a quest's kind 2 on tag 11 (FUN_14093d310)
@@ -787,55 +827,6 @@ worldgen:
     growth: {density: 0, kinds: []}
     caves: 0
     ore: []
-  # The Geode surface's six biomes (data/adventure2/geode_surface.yaml).
-  geode_vug_startzone:
-    look: {objective: $Geode_Surface, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff, sprite: 32, music: Set_State_mus_geode_HUB, clouds: prefabs/zoneclouds/geode_vug_01}
-    ground: {base: 98, relief: 0, wavelength: 128, surface: [1, 16], soil: [1, 16], stone: [1, 16],
-      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
-    plants: [[21, 61, 0.006], [21, 60, 0.003], [34, 39, 0.004], [107, 0, 0.004], [8, 27, 0.002]]
-    growth: {density: 0, kinds: []}
-    caves: 0
-    ore: []
-  geode_vug_cerise_sandsea:
-    look: {objective: $Objective_CeriseSandsea, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff, sprite: 32, music: Set_State_mus_geode_HUB, clouds: prefabs/zoneclouds/geode_vug_01}
-    ground: {base: 126, relief: 0, wavelength: 128, surface: [1, 16], soil: [1, 16], stone: [1, 16],
-      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
-    plants: [[21, 61, 0.008], [21, 60, 0.004], [34, 39, 0.004], [107, 0, 0.004], [8, 27, 0.002]]
-    growth: {density: 0, kinds: []}
-    caves: 0
-    ore: []
-  geode_vug_weathered_wastelands:
-    look: {objective: $Objective_WeatheredWastelands, lighting: prefabs/zonelighting/geode_vug, colour: 0x741a34ff, sprite: 34, music: Set_State_mus_geode_HUB, clouds: prefabs/zoneclouds/geode_vug_01}
-    ground: {base: 100, relief: 0, wavelength: 128, surface: [1, 16], soil: [1, 16], stone: [1, 16],
-      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
-    plants: [[21, 61, 0.008], [21, 60, 0.005], [34, 39, 0.004], [107, 0, 0.004], [8, 27, 0.002]]
-    growth: {density: 0, kinds: []}
-    caves: 0
-    ore: []
-  geode_vug_hollow_dunes:
-    look: {objective: $Objective_HollowDunes, lighting: prefabs/zonelighting/geode_vug, colour: 0xae2447ff, sprite: 33, music: Set_State_mus_geode_HUB, clouds: prefabs/zoneclouds/geode_vug_01}
-    ground: {base: 103, relief: 0, wavelength: 128, surface: [1, 16], soil: [1, 16], stone: [1, 16],
-      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
-    plants: [[21, 61, 0.008], [21, 60, 0.005], [34, 39, 0.004], [107, 0, 0.004], [8, 27, 0.002]]
-    growth: {density: 0, kinds: []}
-    caves: 0
-    ore: []
-  geode_vug_worldboss:
-    look: {objective: $Objective_TopsideWorldboss, lighting: prefabs/zonelighting/geode_vug, weather: prefabs/zonefx/realitytearing, colour: 0x695f87ff, sprite: 31, music: '', clouds: prefabs/zoneclouds/geode_vug_01}
-    ground: {base: 98, relief: 0, wavelength: 128, surface: [1, 16], soil: [1, 16], stone: [1, 16],
-      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
-    plants: [[21, 61, 0.008], [21, 60, 0.003], [34, 39, 0.004], [107, 0, 0.004], [8, 27, 0.002]]
-    growth: {density: 0, kinds: []}
-    caves: 0
-    ore: []
-  endofthevug:
-    look: {objective: $Objective_CliffOfRegret, lighting: prefabs/zonelighting/geode_vug, colour: 0x303337ff, sprite: 4, music: Set_State_mus_geode_HUB}
-    ground: {base: 128, relief: 0, wavelength: 128, surface: [74, 0], soil: [74, 0], stone: [74, 0],
-      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
-    plants: []
-    growth: {density: 0, kinds: []}
-    caves: 0
-    ore: []
   # The Drowned World's seven biomes (data/adventure2/drowned.yaml).
   flood_ocean:
     look: {objective: $Objective_OpenSeas, lighting: prefabs/zonelighting/forest, colour: 0x45b7bf00, sprite: 0, music: Set_State_mus_biome_05,
@@ -922,6 +913,49 @@ worldgen:
     growth: {density: 0, kinds: []}
     caves: 0
     ore: []
+  # The Igneous Islands' three biomes (data/adventure2/igneous.yaml). The open lava's floor is sand 20:1 over dirt 1:0.
+  flood_lava:
+    look: {objective: $Objective_LavaEmpty, lighting: prefabs/zonelighting/dragon, weather: prefabs/zonefx/embers, colour: 0xff4a24ff, sprite: 0,
+      music: Set_State_mus_biome_06, clouds: prefabs/zoneclouds/adventure2_highlands}
+    ground: {base: 55, relief: 0, wavelength: 128, surface: [20, 1], soil: [20, 1], stone: [3, 0],
+      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
+    plants: []
+    growth: {density: 0, kinds: []}
+    caves: 0
+    ore: []
+  # The Lava Flows: grass 2:5 over dirt 1:9, stone 3:0 under the soil; sand and stone 3:4 by height.
+  flood_dragon:
+    look: {objective: $Objective_LavaFlows, lighting: prefabs/zonelighting/dragon, weather: prefabs/zonefx/embers, colour: 0xc2612dff, sprite: 26,
+      music: Set_State_mus_biome_06, clouds: prefabs/zoneclouds/adventure2_highlands}
+    ground: {base: 62, relief: 0, wavelength: 128, surface: [2, 5], soil: [1, 9], stone: [3, 0],
+      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
+    plants: []                      # its shape's own, by the top's cap (data/adventure2/igneous.yaml)
+    # Seen 3,214 objects on 40,192 map columns, 8.2 per 10k land and 3.1 per 10k of all. The spikes and the third pillar keep
+    # to stone and grass (seen 15, 16 and 2 % of 571, 775 and 122 on sand), the other pillars rather to the sand (61 and 56 %).
+    # The density, the first five's weights and `tops` are tuned to the counts (pillar_01 830, spike_02 794, spike_01 591,
+    # pillar_02 542, pillar_03 123), as more of the wide ones find no room, on stone and grass above all.
+    growth:
+      density: 36
+      kinds: [[e_dragon_pillar_01, 700], [e_dragon_spike_02, 2830], [e_dragon_spike_01, 2550], [e_dragon_pillar_02, 460],
+        [e_dragon_lava_pool_01, 137], [e_dragon_pillar_03, 205], [e_dragon_lava_pool_02, 115], [e_dragon_lava_pool_03, 74],
+        [e_dragon_med_rock_01, 5], [e_dragon_med_rock_02, 3]]
+      tops:        # sand 20:2, stone 3:4, grass 2:5
+        e_dragon_spike_01: [[20, 2, 0.077], [2, 5, 0.87]]
+        e_dragon_spike_02: [[20, 2, 0.12]]
+        e_dragon_pillar_01: [[3, 4, 0.67], [2, 5, 0.53]]
+        e_dragon_pillar_02: [[2, 5, 0.57]]
+        e_dragon_pillar_03: [[20, 2, 0.015], [3, 4, 0.36]]
+    caves: 0
+    ore: [ore_fire]
+  flood_ocean_lava_02:
+    look: {objective: $Objective_HabaneroSea, lighting: prefabs/zonelighting/dragon, colour: 0xffac38ff, sprite: 0, music: Set_State_mus_biome_05,
+      clouds: prefabs/zoneclouds/pirate}
+    ground: {base: 55, relief: 0, wavelength: 128, surface: [20, 1], soil: [20, 1], stone: [3, 0],
+      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
+    plants: []
+    growth: {density: 0, kinds: []}
+    caves: 0
+    ore: []
   # The Cursed Skylands' own seven biomes (data/adventure2/skylands.yaml). Each zone shows its WORLD_DATA look (the file's),
   # these the look of its first zone but its weather: the 103-457 install has no prefabs/zonefx/lightning. Their ground is the sky's (libretrv_world::adventure::sky), which takes
   # only the cells of `ground`: the highlands' grass 2:0, dirt 1:0 and stone 3:11, the undead's 2:1, 1:1 and 3:12;
@@ -956,5 +990,71 @@ worldgen:
       hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
     plants: []
     growth: {density: 0, kinds: []}
+    caves: 0
+    ore: []
+  # Geode Topside's six biomes (data/adventure2/topside.yaml `ground`, whose shapes read the cells here): earth 1:16 from the
+  # bedrock to the top, no soil over a stone.
+  endofthevug:
+    look: {objective: $Objective_CliffOfRegret, lighting: prefabs/zonelighting/geode_vug, colour: 0x303337ff, sprite: 4, music: Set_State_mus_geode_HUB}
+    ground: &vug_earth {base: 98, relief: 0, wavelength: 128, surface: [1, 16], soil: [1, 16], stone: [1, 16],
+      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
+    plants: []
+    growth: {density: 0, kinds: []}
+    caves: 0
+    ore: []
+  geode_vug_startzone:
+    look: {objective: $Geode_Surface, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff, sprite: 32, music: Set_State_mus_geode_HUB,
+      clouds: prefabs/zoneclouds/geode_vug_01}
+    ground: *vug_earth
+    plants: &vug_plants [[34, 39, 0.0046], [8, 27, 0.0023]]   # Seen 41 and 20 per 10,000 beside the dungeons, alike on all five grounds, 7.4 million natural tops, pools too
+    growth: &vug_growth
+      # Seen alike on all five grounds, 11,400 matched to their blueprints: 10.2 per 10,000 columns, each one's lowest cell on the ground.
+      density: 11.8       # Laid; what the dungeons leave of it is the 10.2
+      kinds: [[e_geode_rock_small_06, 262], [e_geode_crescentrock_small_02, 154], [e_geode_crescentrock_small_01, 154],
+        [e_geode_hubbiome_tree_small_01, 155], [e_geode_hubbiome_tree_small_02, 155], [e_geode_rock_small_05, 125], [e_geode_rock_small_04, 3],
+        [e_geode_crescentrock_small_03, 2]]
+      sunk: &vug_lift {e_geode_rock_small_06: -3, e_geode_rock_small_05: -3, e_geode_rock_small_04: -4, e_geode_crescentrock_small_01: -5,
+        e_geode_crescentrock_small_02: -5, e_geode_crescentrock_small_03: -4, e_geode_hubbiome_tree_small_01: -2, e_geode_hubbiome_tree_small_02: -2,
+        e_geode_vugscar_tree_01: -4, e_geode_vugscar_tree_02: -5, e_geode_vugscar_tree_03: -5, e_geode_vugscar_tree_04: -4}
+    caves: 0
+    ore: []
+  geode_vug_cerise_sandsea:
+    look: {objective: $Objective_CeriseSandsea, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff, sprite: 32, music: Set_State_mus_geode_HUB,
+      clouds: prefabs/zoneclouds/geode_vug_01}
+    ground: *vug_earth
+    plants: [[34, 39, 0.0046], [8, 27, 0.0023], [34, 16777273, 0.00018]]   # The third in this land alone, 1.6 per 10,000: its corkscrew_flower layer
+    growth: *vug_growth
+    caves: 0
+    ore: []
+  geode_vug_weathered_wastelands:
+    look: {objective: $Objective_WeatheredWastelands, lighting: prefabs/zonelighting/geode_vug, colour: 0x741a34ff, sprite: 34, music: Set_State_mus_geode_HUB,
+      clouds: prefabs/zoneclouds/geode_vug_01}
+    ground: *vug_earth
+    plants: *vug_plants
+    growth: *vug_growth
+    caves: 0
+    ore: []
+  geode_vug_hollow_dunes:
+    look: {objective: $Objective_HollowDunes, lighting: prefabs/zonelighting/geode_vug, colour: 0xae2447ff, sprite: 33, music: Set_State_mus_geode_HUB,
+      clouds: prefabs/zoneclouds/geode_vug_01}
+    ground: *vug_earth
+    plants: *vug_plants
+    growth:
+      density: 12.4
+      kinds: [[e_geode_rock_small_06, 262], [e_geode_crescentrock_small_02, 154], [e_geode_crescentrock_small_01, 154],
+        [e_geode_hubbiome_tree_small_01, 155], [e_geode_hubbiome_tree_small_02, 155], [e_geode_rock_small_05, 125], [e_geode_rock_small_04, 3],
+        [e_geode_crescentrock_small_03, 2]]
+      sunk: *vug_lift
+      cavern:                         # The glowing trees of the cavern's floor, 1,557 seen
+        density: 7.6
+        kinds: [[e_geode_vugscar_tree_02, 194], [e_geode_vugscar_tree_04, 191], [e_geode_vugscar_tree_01, 125], [e_geode_vugscar_tree_03, 84]]
+    caves: 0
+    ore: []
+  geode_vug_worldboss:
+    look: {objective: $Objective_TopsideWorldboss, lighting: prefabs/zonelighting/geode_vug, weather: prefabs/zonefx/realitytearing, colour: 0x695f87ff, sprite: 31,
+      clouds: prefabs/zoneclouds/geode_vug_01}
+    ground: *vug_earth
+    plants: *vug_plants
+    growth: *vug_growth
     caves: 0
     ore: []

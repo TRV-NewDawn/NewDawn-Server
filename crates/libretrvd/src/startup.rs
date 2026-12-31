@@ -1040,10 +1040,8 @@ pub fn load_spawn_shrines(config: &Config) -> Option<Arc<ShrinePads>> {
 }
 
 /// Step 6 too: the blueprint [`libretrv_world::adventure::sky::QUEST_MARKER_BLUEPRINT`] of the
-/// archive `world.dungeon_archive` names, read in place. A Sky Realm lair's quest end stamps it
-/// over the lair, and a gem world Large's on its quest box (its file's `end_mark`). `None` without
-/// the archive (then neither world has those dungeons either), and, with a warning, when it does
-/// not read.
+/// archive `world.dungeon_archive` names, read in place. A dungeon's quest end stamps it over
+/// the dungeon. `None` without the archive, and, with a warning, when it does not read.
 pub fn load_sky_marker(config: &Config) -> Option<Arc<libretrv_content::blueprint::Blueprint>> {
     use libretrv_world::adventure::sky::QUEST_MARKER_BLUEPRINT;
     if config.world.content == ContentSource::Placeholder {
@@ -1066,8 +1064,8 @@ pub fn load_sky_marker(config: &Config) -> Option<Arc<libretrv_content::blueprin
             warn!(
                 blueprint = QUEST_MARKER_BLUEPRINT,
                 %error,
-                "world.dungeon_archive's quest marker does not read: a Sky Realm lair's and a gem \
-                 world Large's ends mark nothing"
+                "world.dungeon_archive's quest marker does not read: a dungeon's end \
+                 marks nothing"
             );
             None
         }
@@ -1196,9 +1194,8 @@ fn kits_of_archive(
 fn outposts_of_archive(root: &Path, pieces: &Arc<FilePieces>) -> Kits {
     let mut kits = Vec::new();
     for (biome, outpost) in Data::builtin().outposts() {
-        let path = root.join(format!("{}.blueprint", outpost.kit));
-        match load_lone(&path, &KitLimits::DEFAULT) {
-            Ok(kit) => kits.push((outpost.kit.clone(), kit, biome)),
+        match outpost.read(root, &KitLimits::DEFAULT) {
+            Ok(kit) => kits.push((outpost.name(), kit, biome)),
             Err(error) => {
                 warn!(kit = outpost.kit, %error, "an outpost of world.dungeon_archive does not read: its biome stands none");
             }

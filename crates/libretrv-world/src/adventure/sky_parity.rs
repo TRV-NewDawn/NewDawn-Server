@@ -76,11 +76,17 @@ struct Row {
 
 /// The rows so far.
 #[derive(Default)]
-struct Report(Vec<Row>);
+pub(super) struct Report(Vec<Row>);
 
 impl Report {
     /// A number of the capture's `want` within `by`.
-    fn near(&mut self, note: &'static str, name: &str, (want, by): (f64, f64), ours: f64) {
+    pub(super) fn near(
+        &mut self,
+        note: &'static str,
+        name: &str,
+        (want, by): (f64, f64),
+        ours: f64,
+    ) {
         self.0.push(Row {
             note,
             name: name.to_owned(),
@@ -91,7 +97,13 @@ impl Report {
     }
 
     /// A rule the capture holds everywhere, `held` of trvd's `of` holding it.
-    fn rule(&mut self, note: &'static str, name: &str, capture: &str, (held, of): (usize, usize)) {
+    pub(super) fn rule(
+        &mut self,
+        note: &'static str,
+        name: &str,
+        capture: &str,
+        (held, of): (usize, usize),
+    ) {
         self.0.push(Row {
             note,
             name: name.to_owned(),
@@ -156,8 +168,16 @@ impl Report {
         });
     }
 
-    /// The table.
-    fn print(&self) {
+    /// The names of the rows that measured nothing.
+    pub(super) fn unmeasured(&self) -> Vec<&str> {
+        (self.0.iter())
+            .filter(|row| row.ours.contains("NaN") || row.ours.ends_with(" of 0"))
+            .map(|row| row.name.as_str())
+            .collect()
+    }
+
+    /// The table, under its world's `title`.
+    pub(super) fn print(&self, title: &str) {
         let width = |f: fn(&Row) -> usize| self.0.iter().map(f).max().unwrap_or(0);
         let (n, r, c, o) = (
             width(|row| row.note.len()),
@@ -165,7 +185,7 @@ impl Report {
             width(|row| row.capture.chars().count()),
             width(|row| row.ours.chars().count()),
         );
-        println!("The Cursed Skylands, seed {SEED}, level {LEVEL}: the capture against trvd");
+        println!("{title}: the capture against trvd");
         println!(
             "{:n$}  {:r$}  {:c$}  {:o$}  within",
             "group", "row", "capture", "ours"
@@ -202,6 +222,12 @@ fn number(v: f64) -> String {
 /// The capture's world as trvd serves it, or `None` without the install, the dungeons and the
 /// archive (printed).
 fn world() -> Option<AdventureGround> {
+    built(SKYLANDS, LEVEL, SEED)
+}
+
+/// The world of the file `key` at `level`, seeded `seed`, with everything the install and the
+/// archive give it; none, said aloud, where a path to them is not set.
+pub(super) fn built(key: &str, level: u8, seed: u32) -> Option<AdventureGround> {
     let var = |name| std::env::var_os(name).map(PathBuf::from);
     let (Some(install), Some(dungeons), Some(archive)) = (
         var("TRV_INSTALL"),
@@ -221,8 +247,8 @@ fn world() -> Option<AdventureGround> {
     let kits = Kits::new(larges, files(), &[]).join(Kits::archive(lairs, files(), &[]));
     let (pads, failed) = ShrinePads::load(&archive, &data.spawn_shrines, &limits);
     assert!(failed.is_empty(), "{failed:?}");
-    let key = WorldKey::of(SKYLANDS).unwrap();
-    let world = TierWorld::adventure2(key, ZoneLevel::new(LEVEL).unwrap(), SEED);
+    let key = WorldKey::of(key).unwrap();
+    let world = TierWorld::adventure2(key, ZoneLevel::new(level).unwrap(), seed);
     let ground = AdventureGround::new(world, super::tests::template()).unwrap();
     Some(
         ground
@@ -233,8 +259,76 @@ fn world() -> Option<AdventureGround> {
     )
 }
 
+/// The blocks, placeable items and fishing pools of the install `TRV_INSTALL` names.
+pub(super) fn blocks() -> Option<crate::block::BlockCatalog> {
+    let install = std::env::var_os("TRV_INSTALL").map(PathBuf::from)?;
+    let install = libretrv_content::Install::open(install).ok()?;
+    let palette = libretrv_content::tables::load_block_palette(&install).ok()?;
+    let items = libretrv_content::tables::load_placeable_items(&install).ok()?;
+    let pools: Vec<(&str, Vec<u8>)> = (items.items.iter())
+        .filter(|item| item.path.starts_with("placeable/fishingpools/"))
+        .map(|item| {
+            (
+                item.path.as_str(),
+                super::decorations::prefab_body(&item.path),
+            )
+        })
+        .collect();
+    let bodies = pools.iter().map(|(path, body)| (*path, &body[..]));
+    crate::block::BlockCatalog::from_palette(&palette)
+        .and_then(|blocks| blocks.with_items(&items)?.with_bodies(bodies, &items))
+        .ok()
+}
+
+/// The creatures' points of `hexes` in the ground `g` of `level` and `seed`, by their mobs' names.
+pub(super) fn points(
+    g: &AdventureGround,
+    level: u8,
+    seed: u32,
+    hexes: &[Hex],
+) -> std::collections::BTreeMap<String, usize> {
+    static SEARCH: fn(crate::data::MobId) -> Option<f32> = |_| Some(14.0);
+    let (data, recipe) = (Data::builtin(), g.recipe());
+    let [sx, sz] = g.spawn_column();
+    let laying = crate::spawner::Laying {
+        seed: u64::from(seed),
+        spawn: [
+            sx as f32 + 0.5,
+            g.top_solid(sx, sz) as f32 + 1.0,
+            sz as f32 + 0.5,
+        ],
+        level,
+        npc_tags: recipe.lists_npc_tags(),
+        quest_elites: recipe.promotes_quest_elites(),
+        world_boss: recipe.world_boss_share(),
+        invasion: recipe.lists_invasion(),
+        data,
+        search: &SEARCH,
+    };
+    let bounds = libretrv_store::Aabb::from_corners([-8_192, 0, -8_192], [8_192, 255, 8_192]);
+    let open = crate::spawner::OpenGround {
+        ground: g,
+        bounds: &bounds,
+    };
+    let mut names = std::collections::BTreeMap::new();
+    for hex in hexes {
+        let [cx, cz] = g.layout().site(*hex).map(|v| v.floor() as i32);
+        let span = |v: i32| ((v - 200).div_euclid(16)..=(v + 200).div_euclid(16)).map(|v| v * 16);
+        for (ox, oz) in span(cx).flat_map(|ox| span(cz).map(move |oz| (ox, oz))) {
+            for resident in crate::spawner::populate([ox, oz], &open, &laying) {
+                let [x, _, z] = resident.home;
+                if g.layout().column_hex(x, z) == *hex {
+                    let name = data.mob(resident.kind).name.clone();
+                    *names.entry(name).or_default() += 1;
+                }
+            }
+        }
+    }
+    names
+}
+
 /// The hexes within [`RINGS`] of the centre, nearest first, with what each holds.
-fn hexes(g: &AdventureGround) -> Vec<(Hex, ZoneOf)> {
+pub(super) fn hexes(g: &AdventureGround) -> Vec<(Hex, ZoneOf)> {
     (0..=RINGS)
         .flat_map(|ring| Hex::ORIGIN.ring(ring))
         .filter_map(|hex| Some((hex, g.recipe().zone_of_hex(g.layout(), hex)?)))
@@ -242,14 +336,14 @@ fn hexes(g: &AdventureGround) -> Vec<(Hex, ZoneOf)> {
 }
 
 /// The hexes whose ground is `biome`, nearest the centre first.
-fn of_ground(all: &[(Hex, ZoneOf)], biome: Biome) -> Vec<Hex> {
+pub(super) fn of_ground(all: &[(Hex, ZoneOf)], biome: Biome) -> Vec<Hex> {
     let hexes = all.iter().filter(|(_, of)| of.ground == biome);
     hexes.map(|&(hex, _)| hex).collect()
 }
 
 /// The block columns of `hex` within `reach` of its site (along x and z), every `stride`th each
 /// way: all of them at 200.
-fn columns(g: &AdventureGround, hex: Hex, reach: i32, stride: usize) -> Vec<(i32, i32)> {
+pub(super) fn columns(g: &AdventureGround, hex: Hex, reach: i32, stride: usize) -> Vec<(i32, i32)> {
     let [sx, sz] = g.layout().site(hex).map(|v| v.floor() as i32);
     let span = |v: i32| (v - reach..=v + reach).step_by(stride);
     span(sx)
@@ -259,7 +353,7 @@ fn columns(g: &AdventureGround, hex: Hex, reach: i32, stride: usize) -> Vec<(i32
 }
 
 /// `each` of `items`, each on a thread of its own, their results in their order.
-fn on_threads<T: Sync, R: Send>(items: &[T], each: impl Fn(&T) -> R + Sync) -> Vec<R> {
+pub(super) fn on_threads<T: Sync, R: Send>(items: &[T], each: impl Fn(&T) -> R + Sync) -> Vec<R> {
     std::thread::scope(|scope| {
         let each = &each;
         let running: Vec<_> = (items.iter())
@@ -273,7 +367,7 @@ fn on_threads<T: Sync, R: Send>(items: &[T], each: impl Fn(&T) -> R + Sync) -> V
 }
 
 /// The `p`th quantile of `values`, sorted.
-fn quantile(values: &mut [i32], p: f64) -> f64 {
+pub(super) fn quantile(values: &mut [i32], p: f64) -> f64 {
     values.sort_unstable();
     let at = ((values.len() as f64 - 1.0) * p).round() as usize;
     values.get(at).map_or(f64::NAN, |&v| f64::from(v))
@@ -285,7 +379,7 @@ fn mean(values: &[f64]) -> f64 {
 }
 
 /// `n` over `of`, as a share.
-fn share(n: usize, of: usize) -> f64 {
+pub(super) fn share(n: usize, of: usize) -> f64 {
     n as f64 / of as f64
 }
 
@@ -326,11 +420,8 @@ fn parity_report_prints_all_rows() {
                 .collect(),
         )
     });
-    report.print();
-    let unmeasured: Vec<&str> = (report.0.iter())
-        .filter(|row| row.ours.contains("NaN") || row.ours.ends_with(" of 0"))
-        .map(|row| row.name.as_str())
-        .collect();
+    report.print(&format!("The Cursed Skylands, seed {SEED}, level {LEVEL}"));
+    let unmeasured = report.unmeasured();
     assert!(unmeasured.is_empty(), "measured nothing: {unmeasured:?}");
 }
 

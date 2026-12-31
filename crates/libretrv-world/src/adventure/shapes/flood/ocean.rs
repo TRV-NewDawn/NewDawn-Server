@@ -1,5 +1,5 @@
-//! The open sea's ground, the start's and the open ocean's (`flood_ocean_01`, zones 0 and 5):
-//! nothing but a sea floor under the water to the sea level.
+//! The open sea's ground, the start's and the open ocean's (`flood_ocean_01`, zones 0 and 5; the
+//! Igneous Islands' two seas): nothing but a sea floor under the water to the sea level.
 
 use std::sync::Arc;
 
@@ -7,8 +7,9 @@ use libretrv_content::kiwi::Cell;
 use serde::Deserialize;
 
 use super::super::toolbox::quantiles::Quantiles;
+use super::super::toolbox::sea::Sea;
 use super::super::toolbox::soil;
-use super::super::{Build, ComposeAt, Layers, SettleAt, Settled, Shape, ShapeRow};
+use super::super::{Build, ComposeAt, Layers, LiquidKind, SettleAt, Settled, Shape, ShapeRow};
 use super::Pieces;
 use crate::adventure::solid;
 
@@ -23,6 +24,9 @@ struct Params {
     band: BandParams,
     /// The soil under the sand, `[kind, value]`.
     dirt: (u16, u32),
+    /// A liquid of its own in the sea's place, to the sea's level (the Habanero Sea's painlava).
+    #[serde(default)]
+    liquid: Option<OwnLiquid>,
     #[serde(rename = "src")]
     _src: String,
 }
@@ -34,6 +38,17 @@ struct Params {
 pub(super) struct FloorMaps {
     pub(super) open: Vec<(f64, f64)>,
     pub(super) capped: Vec<(f64, f64)>,
+    #[serde(rename = "src")]
+    _src: String,
+}
+
+/// A ground's own liquid ([`Params::liquid`]).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+struct OwnLiquid {
+    kind: LiquidKind,
+    /// How far inside the zone's border it begins, in blocks; the sea before it.
+    from: f64,
     #[serde(rename = "src")]
     _src: String,
 }
@@ -59,6 +74,8 @@ struct Ocean {
     pieces: Pieces,
     map: Quantiles,
     drop: i32,
+    /// Its own liquid and how far inside the border that begins.
+    liquid: Option<(Sea, f64)>,
     sand: Cell,
     dirt: Cell,
     stone: Cell,
@@ -70,10 +87,16 @@ impl Ocean {
         let params: Params = build.row.params()?;
         let map = pieces.floor.map(params.floor.open, params.floor.capped)?;
         let ground = &build.biome.ground;
+        let level = pieces.sea.level;
+        let liquid = (params.liquid).map(|own| {
+            let kind = own.kind;
+            (Sea { level, kind }, own.from)
+        });
         Ok(Self {
             row: build.row,
             pieces,
             map,
+            liquid,
             drop: params.band.drop,
             sand: ground.surface,
             dirt: solid(params.dirt.0, params.dirt.1),
@@ -96,7 +119,9 @@ impl Shape for Ocean {
             settled.height -= self.drop;
             settled.extra = BAND;
         }
-        settled.liquid = self.pieces.sea.over(settled.height);
+        let own = self.liquid.filter(|&(_, from)| at.border() >= from);
+        let sea = own.map_or(self.pieces.sea, |(sea, _)| sea);
+        settled.liquid = sea.over(settled.height);
         settled
     }
 
@@ -118,7 +143,7 @@ impl Shape for Ocean {
     }
 
     fn version(&self) -> u32 {
-        super::version()
+        super::VERSION
     }
 
     /// The sea level's water is the shape's own ([`super::super::toolbox::sea::Sea`]).

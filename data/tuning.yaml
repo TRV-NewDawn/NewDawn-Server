@@ -41,9 +41,9 @@ admin_spawn:
   offsets: [[3.0, 0.0, 0.0], [3.0, 0.0, 2.0], [3.0, 0.0, -2.0], [5.0, 0.0, 1.0], [5.0, 0.0, -1.0]]
   ahead: 15.0                 # a mob that never walks stands alone this far along the player's facing
 
-# Every world's mobs: the spawner's, the dungeons' and !spawn's together.
+# Every world's mobs but the open ground's, which `spawner` bounds: the dungeons', their waves and !spawn's.
 world:
-  max_mobs: 240               # the most one world keeps; the spawner's awake_cap and the dungeons' woken mobs
+  max_mobs: 768               # the most one world keeps besides the open ground's: twelve for each of 64 players in a dungeon of their own (a large one wakes 7 to 9, and its quests call more)
   titan_summons: 100          # and of the mobs a Titan's zone spawns bear, counted apart
   mob_view_enter: 86.0        # a player is shown a mob once it is this near on the ground plane (libretrv_world::instance's sight)
   mob_view_leave: 92.0        # and sent that it is gone once it is farther; 0 shows every mob to every player
@@ -54,20 +54,20 @@ spawner:
   wake_radius: 64.0           # a resident wakes with a player this near its home (3D)
   sleep_radius: 88.0          # and sleeps with none this near on the ground plane
   sleep_after_ms: 15000       # for this long
-  awake_per_player: 48        # the most awake a living player, the nearest first; the spires hold about 44 points within the wake radius, the giantlands far more
-  awake_cap: 192              # the most awake in one world; a few players in the densest zones, the mobs' AI cost bounded
+  awake_per_player: 48        # the most awake about each living player, shared by those who stand together (libretrv_world::spawner::shares); the spires hold about 44 points within the wake radius
+  awake_cap: 1024             # the most awake in one world: sixteen for each of 64 players who all stand apart. A small machine may take less: whoever has the fewest about them comes first
   populate_per_tick: 32       # columns of the stream circles laid ahead at once, nearest first, by a ground thread where there is one; a check lays what of the waking reach is still missing
 
 # Where a hex's lairs may stand (libretrv_world::adventure::dungeons), the dungeons' runs
 # (libretrv_world::dungeon_runs), and the cells of them a ground keeps.
 dungeons:
-  site_tries: 64              # the points a lair site on the ground tries before it holds none; enough that the lairs fill the room the gap leaves
+  site_tries: 64              # the points a lair site on the ground of a land without `squares` (biomes.yaml) tries before it holds none; enough that the lairs fill the room the gap leaves
   gap: 2                      # the least blocks between two lairs' or outposts' footprints on the ground, their hexes' or not; seen: the markers of 1,500 stand 24 to 31 blocks apart at least, 56 to 68 at the median
   larges_gap: 50              # the same between two large dungeons'
   air_tries: 8                # the points a lair site in the air (the Sky Realm's) tries before it holds none
   air_gap: 6                  # the blocks between a lair's footprint in the air and another's of its hex
   large_gap: 92               # the blocks from a lair's boss spot to a large dungeon's plug, its hex's or a neighbour's
-  site_spread: 16             # the most the natural ground may rise and fall under a lair and in the ring around it
+  site_spread: 16             # the most the natural ground may rise and fall under a lair and in the ring around it, in a land without `squares`
   recipe_most: 2              # the most recipe lairs in a hex
   wake_reach: 32              # a player this near a dungeon's pieces wakes it
   # A gem world's kit (data/adventure2 `kits`) wakes this near, its crew standing before a player
@@ -85,7 +85,7 @@ dungeons:
   teleporter_delay_ms: 118    # a teleporter's TeleportTo follows its use by this; seen the sea dragon's lair (DW c6): down its top portal 118 ms after the BeginOrQueueInteraction
   quest_portal_delay_ms: 101  # a quest portal's the same
   interact_reach: 6.0         # a player this near a Cursed Skulls totem, a Dark Heart, a Shadow Tower station or a tombstone it revives uses it; about a loot cube's 7 (the Loot key); their client checks no range (of the 64 CanInteract overrides only the portal's, the NPC store's and the adventure giver's test one, 5)
-  cells_budget: 8000000       # the cells of its placed dungeons a ground keeps, 8 bytes each, and always the one being read; two of the largest hold 5 million
+  cells_budget: 8000000       # the rows of its placed dungeons' cells a ground keeps, 8 bytes for each stretch of alike cells in a block column; those asked for in the last 10 s stay past it
   skull_reach: 3              # a wave's mobs stand on the free cells this many blocks or fewer around its totem, as shadow_tower.yaml's wave_reach
 
 # A Sky Realm lair's Dark Heart (libretrv_world::dark_hearts): the prism quest the Loot key or a hit starts.
@@ -151,17 +151,16 @@ loot:
   notice_after_ms: 1000       # the "+n" notice goes this after the first item
   notice_items: 5             # the most items a notice names
   notice_every_ms: 2025       # the hub's and a cave's notices, a fixed per-player cadence
-  lifetime_ms: 300000         # a cube waits this long for its owner; the official one is unknown
+  lifetime_ms: 180000         # a cube waits this long for its owner; seen: 20,163 cubes, December 2026
   chest_reach: 12.0           # a player this near a chest uses it; chosen here (the chest's CanInteract tests no range: see dungeons' interact_reach)
   pickup_after_ms: 527        # a drop's cube flies to its player this after its birth
   pickup_toss_out: 2.56       # the most a drop's cube is tossed to the side
-  # Magic Find on a dropped gear piece (libretrv_world::drops::magic_find): a step's chance is the
-  # looter's MagicFind (stat 13) times per_point, at most most_chance. Each step raises the piece
-  # one rarity and the next step may follow, up to its zone row's `most` (loot.yaml). wiki: a chance
-  # on every drop, several triggers stack.
+  # Magic Find on a dropped gear piece (libretrv_world::drops::magic_find): a step's chance is mf / (mf + half_at),
+  # mf the looter's MagicFind (stat 13). Each step raises the piece one rarity and the next step may follow, up to
+  # its zone row's `most` (loot.yaml). Seen in 34,900 pieces, some 100,000 steps, December 2026: at 1,020 28 %, 1,970
+  # 41 %, 3,350 54 %, 7,090 70 %, 23,200 89 %.
   magic_find:
-    per_point: 0.00025        # Inferred: na's 1 trigger in 30 dropped pieces at about 125 (the base 100 seen, wiki's kill bonus up to 50); aw's 29 in 108 then put that account near 1,100
-    most_chance: 0.75
+    half_at: 3000.0
 
 # Experience (libretrv_world::progress). A kill pays its zone level's `kill` to the killer and to
 # each player near (loot.yaml's near), a lair's or dungeon's boss `boss` kills. A cleared lair pays
@@ -174,14 +173,14 @@ xp:
   # By zone level (0x56 f10), all in one scale: 11/12 of the official amounts before a player's
   # boosts (0x0E stat 21, 120 at its base), which at 15 are 181.8 a kill and 8,750 a lair.
   # kill: seen at 0 to 6, 8, 12 and 15, linear between. lair: a lair's quest (its tags hold
-  # no `dungeon`), seen at 0 to 6, 8 (the Skylands'), 12 (twice a room's) and 15, linear
-  # between. (zones 0 to 2 the new-account capture's 10 clears, its Daily Bonus, 170 of 120, taken off: the
+  # no `dungeon`), seen at 0 to 13 and 15: 7 and 12 on delve floors and 9 to 11 by Titans too, 10 by a class of level 23
+  # to 24 in zone 12, whom its own zones cap. (zones 0 to 2 the new-account capture's 10 clears, its Daily Bonus, 170 of 120, taken off: the
   # tutorial's 24, zone 0 34 twice, zone 1 102 four times and 51 twice in Treasure Isles, zone 2 109)
   kill: [6, 12, 19, 28, 38, 54, 66, 80, 94, 102, 110, 118, 126, 140, 153, 167]
-  lair: [24, 72, 77, 276, 461, 756, 1056, 2166, 3276, 3717, 4158, 4599, 5040, 6034, 7027, 8021]
-  room_factor: 0.5      # a lesser quest inside a dungeon; seen 24 kills at 15 where a lair gives 48, and 2,520 at 12
+  lair: [24, 72, 77, 276, 461, 756, 1056, 1584, 3276, 4914, 5670, 6480, 7344, 8078, 8050, 8021]
+  room_factor: 0.5      # a lesser quest inside a dungeon; seen 24 kills at 15 where a lair gives 48, and 2,520 three times at 12, by a class whom another zone may have capped
   dungeon_factor: 2     # a dungeon's main boss; seen 17 of 96 kills at 15
-  colosseum_factor: 2.25   # the Shadow Colosseum's quest; seen 11,340 at 12
+  colosseum_factor: 2   # the Shadow Colosseum's quest; seen 11,340, zone 10's lair twice
   # A kill or a clear that pays `times`: seen 43 of 1,709 kills and 15 of some 575 clears, at a
   # JackpotExperience (stat 32, percent added to it) of 0.
   jackpot: {chance: 2.5, times: 4}
@@ -314,6 +313,15 @@ land_pools:
         flood_fae_shallow_01:       {rate: 0, src: "seen: none"}
         flood_isletreasure:         {rate: 1.3, spacing: 20, families: {normal_slug: 59, normal_frog: 56, normal_coral: 21, normal_shark_rare: 1}, src: capture}
         flood_dragonlair:           {rate: 1.3, spacing: 20, src: "inferred: zone 7 lists the layer (as the isles); zone 8 lists no layer, so none there"}
+    # The Igneous Islands': 1,124 pools at y 60, in the lava's top cell, 7 or more apart; none in the Habanero Sea.
+    fishingpools_lava_open:
+      liquid: lava
+      on: sea_top
+      families: {normal_slug: 516, normal_frog: 366, normal_coral: 229, normal_shark_rare: 13}
+      src: "seen, 4 visits"
+      rates:
+        flood_dragon_01:            {rate: 1.6, spacing: 8, src: "seen: 927 pools"}
+        flood_ocean_lava_01:        {rate: 1.8, spacing: 8, src: "seen: 197 pools"}
     fishingpools_chocolate: {liquid: chocolate, rate: 5.7}                                # Seen candy01-03: 37 over 64,631
     fishingpools_plasma: {liquid: plasma, rate: 11.8, reach: 1}                           # Seen neoncity01: 130 over 110,263, in bodies of any size
     fishingpools_lava: {liquid: lava, rate: 0.45}                                         # Seen dragon03: 6 over 134,948, all in covered lava

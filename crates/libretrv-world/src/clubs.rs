@@ -3081,7 +3081,10 @@ mod tests {
         let operator = Actor::Admin { uid: 1, pid: 1 };
         let mut allow = |glyph: &str| store.accounts().allow(operator, glyph, None).unwrap().id;
         let [a, b, c, d] = ["zq-a", "zq-b", "zq-c", "zq-d"].map(&mut allow);
-        let mut book = Book::new(Data::builtin().clubs().clone());
+        let mut data = Data::builtin().clubs().clone();
+        assert_eq!(data.primary_cooldown_s, 0, "no wait as shipped");
+        data.primary_cooldown_s = 86_400;
+        let mut book = Book::new(data);
         let (store, book) = (&mut store, &mut book);
 
         // Made by a card: its maker the Master, the club primary.
@@ -3121,7 +3124,7 @@ mod tests {
             ask(store, book, d, create("Zq D5")),
             Err(ClubRefusal::NeedPrimary)
         );
-        // A primary club again only a day after the last change (wiki 24 h).
+        // A primary club again only after the wait, where there is one.
         let first = book.clubs_of(d)[0];
         let primary = Command::MakePrimary { club: Some(first) };
         let early = ask_at(store, book, d, primary.clone(), 1_000 + 86_399);

@@ -90,7 +90,6 @@ pub mod dark_hearts;
 pub mod data;
 pub mod deconstruct;
 pub mod delves;
-mod depths_run;
 pub mod drops;
 pub mod dungeon_reach;
 pub mod dungeon_runs;
@@ -105,6 +104,7 @@ pub mod explored;
 pub mod far;
 pub mod finder;
 pub mod fishing;
+pub mod five_star;
 pub mod flask;
 pub mod flow;
 pub mod forge;
@@ -221,10 +221,11 @@ pub use gear::EquipRefusal;
 pub use geom::{
     BlockPos, ChunkGeometry, ChunkPos, InvalidChunkGeometry, MAX_CHUNK_EDGE, Position, Rotation,
 };
-pub use grants::{GrantError, HeldChange};
+pub use grants::{GrantError, HeldChange, Pending};
 pub use guard::{EditCause, EditTarget, PLACE_DAMAGE_TYPE, Protection};
 pub use instance::{
-    EditApplied, Health, InitialArea, Instance, InstanceConfig, InstanceSetup, Rest, StampedCell,
+    DamageBoard, DamageKind, DamageRow, EditApplied, Health, InitialArea, Instance, InstanceConfig,
+    InstanceSetup, Rest, StampedCell,
 };
 pub use inventory::{
     ContainerKind, FishData, Inventory, InventoryChange, InventoryRefusal, InventoryUpdate, Item,

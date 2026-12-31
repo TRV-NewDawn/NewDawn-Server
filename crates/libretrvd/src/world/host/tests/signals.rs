@@ -112,7 +112,7 @@ fn told(
 }
 
 /// The id of the first stack of `prefab` in `session`'s bag, and its container's index.
-fn stack_of(f: &Fixture, session: SessionId, prefab: &str) -> (i64, u32) {
+pub(super) fn stack_of(f: &Fixture, session: SessionId, prefab: &str) -> (i64, u32) {
     let inventory = f.host.registry.inventory(session).unwrap();
     let (kind, _, slot) = (inventory.items())
         .find(|(.., slot)| slot.item.prefab == prefab)
@@ -398,11 +398,10 @@ pub(super) fn served_worlds() -> Vec<(World, Option<ZoneLevel>)> {
             libretrv_world::worlds::WorldKey::of("drowned").expect("the Drowned World's file");
         libretrv_world::worlds::adventure2::world_name(key, ZoneLevel::new(n).unwrap())
     };
-    let topside = |n| {
-        let key =
-            libretrv_world::worlds::WorldKey::of("geode_surface").expect("the Topside's file");
-        libretrv_world::worlds::adventure2::world_name(key, ZoneLevel::new(n).unwrap())
-    };
+    let topside = libretrv_world::worlds::adventure2::world_name(
+        libretrv_world::worlds::WorldKey::of("topside").expect("Geode Topside's file"),
+        ZoneLevel::new(11).unwrap(),
+    );
     let rows = [
         world_row(WorldKind::Hub, "hub", None),
         world_row(WorldKind::GeodeHub, "geode_hub", None),
@@ -410,7 +409,7 @@ pub(super) fn served_worlds() -> Vec<(World, Option<ZoneLevel>)> {
         world_row(WorldKind::Adventure, &everdark(11), None),
         world_row(WorldKind::Adventure, &everdark(12), None),
         world_row(WorldKind::Adventure, &drowned(12), None),
-        world_row(WorldKind::Adventure, &topside(15), None),
+        world_row(WorldKind::Adventure, &topside, None),
         world_row(WorldKind::SkyRealm, "sky", None),
         world_row(WorldKind::Tutorial, "tutorial", None),
         world_row(WorldKind::TowerLobby, "shadowtower_lobby", None),
@@ -478,7 +477,7 @@ fn world_kinds_use_official_names() {
             ZoneLevel::new(12),
             Some("adventure2portal_flood"),
         ),
-        ("Adventure", ZoneLevel::new(15), Some("geode_vug")),
+        ("Adventure", ZoneLevel::new(11), Some("geode_vug")),
         (
             "Adventure",
             Some(libretrv_world::worlds::SKY_LEVEL),

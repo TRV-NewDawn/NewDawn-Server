@@ -235,8 +235,6 @@ pub struct WorldContent {
     pub long_days_on: Arc<std::sync::atomic::AtomicBool>,
     /// Whether names have the looks that admins gave them.
     pub name_styles_on: Arc<std::sync::atomic::AtomicBool>,
-    /// Whether players may enter the Geode surface ([`crate::worlds::adventure2::GEODE_SURFACE`]).
-    pub geode_surface_on: Arc<std::sync::atomic::AtomicBool>,
     /// The conveyances that put their rider in a form on foot
     /// ([`crate::conveyance_forms`]); none unless read or given.
     pub forms: crate::conveyance_forms::ConveyanceForms,
@@ -344,7 +342,6 @@ impl WorldContent {
             full_bags_on: Arc::default(),
             long_days_on: Arc::default(),
             name_styles_on: Arc::default(),
-            geode_surface_on: Arc::default(),
             forms: crate::conveyance_forms::ConveyanceForms::default(),
             visibility: Arc::default(),
             welcome_crates: BTreeMap::new(),
@@ -728,11 +725,22 @@ impl WorldContent {
             .into_iter()
             .chain(paragon_prefabs(&class_gear, &claims, &catalog))
             .chain(effects)
-            .chain(forms.roots());
+            .chain(forms.roots())
+            .chain(crate::subclass::unnamed_heals());
         let (mut abilities, mut prefabs) = AbilityUses::load(install, &catalog, roots)?;
         forms.apply(&mut abilities, &mut prefabs);
         forms.hide_banners(install, &mut prefabs);
+        crate::subclass::mend_last_tiers(&mut prefabs);
         crate::flask::use_cooldowns(&mut abilities, &data.tuning().flask.use_cooldowns)?;
+        // The boss modifications' auras, which no file holds.
+        for aura in data
+            .mob_tiers()
+            .mods()
+            .iter()
+            .filter_map(|row| row.aura.as_ref())
+        {
+            prefabs.add(aura.prefab());
+        }
         // What a wear leaves off of a flask the engine runs by its use alone
         // (`Instance::put_on_worn`).
         let partly = |item: &&AbilityUse| {
@@ -768,10 +776,11 @@ impl WorldContent {
         let tower = crate::tower::TowerData::builtin();
         let titans: Vec<&str> = tower.floors.iter().map(|f| f.titan.as_str()).collect();
         // And the mobs their chains bear, which swing and play by their brains, the players'
-        // turrets that throw their own, and the roster's mobs and the delves' path creatures and
+        // turrets that throw or hold their own, and the roster's mobs and the delves' path creatures and
         // bosses, which swing by their files (`crate::delves::births`).
         let borne = prefabs.reach_mob(titans.iter().copied()).borne.into_iter();
-        let turrets = (prefabs.iter()).filter(|p| prefabs.turret_throw(p).is_some());
+        let turrets = (prefabs.iter())
+            .filter(|p| prefabs.turret_throw(p).is_some() || prefabs.turret_channel(p).is_some());
         let roster = data.roster().map(|(_, mob)| mob.prefab.as_str());
         let delve = crate::delves::DelveData::builtin().plan.prefabs();
         let swung: Vec<&str> = (titans.iter().copied())
@@ -935,7 +944,6 @@ impl WorldContent {
             full_bags_on: Arc::default(),
             long_days_on: Arc::default(),
             name_styles_on: Arc::default(),
-            geode_surface_on: Arc::default(),
             forms: forms.clone(),
             visibility: Arc::new(VisibilityGates::load(install)?),
             welcome_crates: crate::welcome_back::crate_pools(install, WelcomeBack::builtin())?,
@@ -1009,8 +1017,9 @@ pub const CHALLENGE_REWARD: &str = "$ChallengeRewardFormat";
 
 /// The tags whose data/loot_tags.yaml rows are a mob's own drops, Glim, the families' materials,
 /// the Radiant Giant's and the gem worlds' mana mobs', checked against the served mobs at load.
-pub const MOB_DROPS: [&str; 12] = [
+pub const MOB_DROPS: [&str; 14] = [
     "commondrop_npc",
+    "smallcubits",
     "mushroomman",
     "skeleton",
     "bug",
@@ -1022,6 +1031,7 @@ pub const MOB_DROPS: [&str; 12] = [
     "moray_mana_water_trophy",
     "diatryma_mana_air_trophy",
     "beeniebot_mana_trophy",
+    "iguana_mana_fire_trophy",
 ];
 
 /// The texts and images a store product may show (trvd's store). They are every key of the
@@ -1107,20 +1117,8 @@ fn world_prefabs(
     fishing: &FishingBook,
 ) -> Vec<String> {
     use crate::dungeon_runs::Prop;
-    // The Shadow Colosseum's and Sundered Uplands five-star props not listed in biomes.yaml.
-    let props = [
-        Prop::InvasionVault,
-        Prop::Offer,
-        Prop::MasterConsole,
-        Prop::GiantlandsSkulls,
-        Prop::FiveStarSubChest,
-        Prop::FiveStarVault,
-        Prop::DepthsConsole,
-        Prop::DepthsSubChest,
-        Prop::TopsideConsole,
-        Prop::TopsideBossChest,
-        Prop::RuneVault,
-    ];
+    // The Shadow Colosseum's, which its world's own file names.
+    let props = [Prop::InvasionVault, Prop::Offer];
     let floors = crate::tower::TowerData::builtin().floors.iter();
     let colosseum = crate::worlds::adventure2::colosseum().into_iter();
     // The piñatas the auto-use items' picks birth (`crate::adventures::Bonus::spawns`).
@@ -1135,8 +1133,8 @@ fn world_prefabs(
             let loot = colosseum.lock.iter().map(|key| key.loot.clone());
             loot.chain([colosseum.explosion.clone()])
         }))
-        .chain([crate::locks::FIVE_STAR_VAULT_LOOT.to_owned()])
-        .chain(crate::locks::RUNE_VAULT_KEYS.map(crate::locks::loot_named))
+        // The five-star dungeons' (`crate::five_star`).
+        .chain(crate::five_star::FiveStarData::builtin().prefabs())
         .chain(crate::chests::COMMUNITY_CHESTS.map(str::to_owned))
         .chain(crate::chests::CLUB_CHESTS.map(str::to_owned))
         .chain(

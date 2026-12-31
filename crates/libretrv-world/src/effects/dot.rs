@@ -69,6 +69,13 @@ pub(crate) struct EffectHit {
 }
 
 impl EffectHit {
+    /// Whether its prefab lifts the clamp of a holder no one hits
+    /// ([`DamageOverTime::lifts_most`]).
+    pub(crate) fn lifts_most(&self, content: &WorldContent) -> bool {
+        let damage = content.prefabs.get(&self.prefab).and_then(of);
+        damage.is_some_and(|damage| damage.lifts_most)
+    }
+
     /// The `DamageParameters` of this hit in `content`, grown by its refreshes; `None` for a
     /// prefab that is no damage over time there.
     pub(crate) fn params<'c>(

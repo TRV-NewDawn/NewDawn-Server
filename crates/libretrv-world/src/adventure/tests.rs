@@ -63,7 +63,7 @@ fn lines(span: i32, apart: i32) -> Vec<Vec<(i32, i32)>> {
 fn every_biome_grows_the_installs_blocks() {
     // The install's `placeable/block/natural/` items: kind and
     // material value of the surface, the soil and the stone.
-    let expected: [(Biome, [(u16, u32); 3]); 41] = [
+    let expected: [(Biome, [(u16, u32); 3]); 44] = [
         (Biome::Sea, [(20, 1), (20, 1), (3, 0)]),
         (Biome::Highlands, [(2, 0), (1, 0), (3, 0)]),
         (Biome::Peaceful, [(2, 2), (1, 2), (3, 2)]),
@@ -108,13 +108,17 @@ fn every_biome_grows_the_installs_blocks() {
         (Biome::IslandsUndead, [(2, 1), (1, 1), (3, 12)]),
         (Biome::IslandsUndeadSmall, [(2, 1), (1, 1), (3, 12)]),
         (Biome::Empty, [(3, 0), (3, 0), (3, 0)]),
-        // The Geode surface: its lands all of dirt 1:16, the Cliff of Regret of 74:0.
-        (Biome::GeodeStart, [(1, 16), (1, 16), (1, 16)]),
-        (Biome::GeodeSandsea, [(1, 16), (1, 16), (1, 16)]),
-        (Biome::GeodeWastelands, [(1, 16), (1, 16), (1, 16)]),
-        (Biome::GeodeDunes, [(1, 16), (1, 16), (1, 16)]),
-        (Biome::GeodeBoss, [(1, 16), (1, 16), (1, 16)]),
-        (Biome::GeodeEdge, [(74, 0), (74, 0), (74, 0)]),
+        // The Igneous Islands': the land's grass 2:5 over dirt 1:9, the seas' floor sand.
+        (Biome::LavaSea, [(20, 1), (20, 1), (3, 0)]),
+        (Biome::LavaFlows, [(2, 5), (1, 9), (3, 0)]),
+        (Biome::LavaEdge, [(20, 1), (20, 1), (3, 0)]),
+        // Geode Topside's: its earth all the way down.
+        (Biome::VugCliff, [(1, 16), (1, 16), (1, 16)]),
+        (Biome::VugStart, [(1, 16), (1, 16), (1, 16)]),
+        (Biome::VugCerise, [(1, 16), (1, 16), (1, 16)]),
+        (Biome::VugWeathered, [(1, 16), (1, 16), (1, 16)]),
+        (Biome::VugHollow, [(1, 16), (1, 16), (1, 16)]),
+        (Biome::VugWorldBoss, [(1, 16), (1, 16), (1, 16)]),
     ];
     assert_eq!(expected.len(), Biome::ALL.len());
     for (biome, cells) in expected {
@@ -495,6 +499,32 @@ fn made_up_decorations() -> Arc<Decorations> {
 
 fn decorated(tier: u8, seed: u32) -> AdventureGround {
     ground(tier, seed).with_decorations(made_up_decorations())
+}
+
+/// The Lava Flows' spikes keep to stone and grass, its commonest pillar rather to the sand
+/// (biomes.yaml's `growth.tops`): seen 16 and 61 % of them on sand.
+#[test]
+fn lava_spikes_keep_off_sand() {
+    use crate::worlds::{WorldKey, adventure2::IGNEOUS};
+    let level = ZoneLevel::new(15).unwrap();
+    let world = TierWorld::adventure2(WorldKey::of(IGNEOUS).unwrap(), level, 7);
+    let g = AdventureGround::new(world, template()).unwrap();
+    let g = g.with_decorations(made_up_decorations());
+    // Those on sand and all, of the spikes and of the pillar.
+    let mut counts = [[0u32; 2]; 2];
+    for placed in g.decorations_in([-1_500, -1_500], [1_500, 1_500]) {
+        let kind = match placed.name.as_str() {
+            "e_dragon_spike_01" | "e_dragon_spike_02" => 0,
+            "e_dragon_pillar_01" => 1,
+            _ => continue,
+        };
+        let top = g.surface(placed.origin[0], placed.origin[2]);
+        counts[kind][0] += u32::from((top.kind, top.data) == (20, 2));
+        counts[kind][1] += 1;
+    }
+    let [spikes, pillars] = counts.map(|[sand, all]| f64::from(sand) / f64::from(all));
+    assert!(counts[0][1] > 100 && counts[1][1] > 40, "{counts:?}");
+    assert!(spikes < 0.3 && pillars > 0.4, "{counts:?}");
 }
 
 #[test]
@@ -1277,6 +1307,41 @@ fn zone_ore_comes_from_layers() {
     );
 }
 
+/// The Sugar Steppes list Uber 12's ore and plants twice, the Cocoa Craters once: there lies half
+/// as much. A row's `rates` give a path its own.
+#[test]
+fn layers_listed_twice_lie_twice() {
+    let g = ground(15, 0xdead_beef);
+    let ores = ore::OreTable::builtin().layer("ore_uber12_candy_levelbanded");
+    let plants = harvest::HarvestTable::builtin().layer("harvesting_uber12_candy_levelbanded");
+    let (ores, plants) = (ores.unwrap(), plants.unwrap());
+    let mut rates = BTreeMap::new();
+    for hex in (1..=20).flat_map(|ring| Hex::ORIGIN.ring(ring)) {
+        let [x, z] = g.layout().site(hex).map(|v| v as i32);
+        let Some(zone) = g.zone_at(x, z).map(|zone| &g.recipe().zones[zone]) else {
+            continue;
+        };
+        let most = OreGround::most_rate(&g, ores, &ores.kinds[0]);
+        let ore = OreGround::rate_at(&g, ores, &ores.kinds[0], x, z).map(|rate| rate / most);
+        let plant = HarvestGround::rate_at(&g, plants, x, z);
+        rates.insert(zone.official.unwrap().path.as_str(), (ore, plant));
+    }
+    let of = |path: &str| rates[&format!("biome/{path}")[..]];
+    let ((twice, more), (once, fewer)) = (of("candy01"), of("candy03"));
+    assert_eq!((twice, once), (Some(1.0), Some(0.5)));
+    assert!(more.unwrap() > fewer.unwrap() * 1.5);
+    assert_eq!(of("frontier02"), (None, None));
+    let own = "shapes: {s: {size: {cap: 4}, budget: 1, band: [0, 1], start: [0, 0], walk: 2, \
+               spacing: 6}}\nlayers: {a: [{shape: s, place: floor, rate: 1, rates: {zq: 3}, \
+               values: {0: 1}}]}";
+    let own = ore::OreTable::parse(own).unwrap();
+    let kind = &own.layer("a").unwrap().kinds[0];
+    assert_eq!(
+        (kind.rate_in("biome/zq"), kind.rate_in("biome/xy")),
+        (3.0, 1.0)
+    );
+}
+
 #[test]
 fn underground_cell_matches_column() {
     // Block columns with a cave and with ore, each cell from the floor to the surface.
@@ -1504,7 +1569,7 @@ fn nothing_floats_over_the_caves() {
 /// A world's nodes are its zones' layers' kinds. A seed lies only in a zone listing its layer,
 /// and its value is one of its kind's. A node has at most its cap of cells. Its other cells
 /// are its kind's mix-ins from their zone level (the golden soul from Adept). A floor node's
-/// seed is on a cave's floor under covered air.
+/// seed is on a cave's floor or a covered liquid's top, under covered air.
 #[test]
 fn node_matches_zone_kinds() {
     let table = ore::OreTable::builtin();
@@ -1549,13 +1614,60 @@ fn node_matches_zone_kinds() {
                         || above.kind == harvest::RESOURCE_KIND,
                     "{node:?} {above:?}"
                 );
-                assert!(g.solid(x, y, z), "{node:?}");
+                let wet = g.profile_alone(x, z).layers.over_water(y + 1);
+                assert!(wet || g.solid(x, y, z), "{node:?}");
             }
         }
     }
     // About one big node in ten holds a golden soul's cell from Adept (8 to 14 %).
     let share = golden[1] as f64 / golden[0] as f64;
     assert!((0.06..=0.15).contains(&share), "{golden:?}");
+}
+
+/// The original lays ore about its covered waters' tops too: in the Uncanny Valley's caverns, under
+/// Frigga's Fjord's vaults and in the Cocoa Craters' roofed lakes. The water keeps its cells, the
+/// ore over them stands on it, and a cell read alone is the column's.
+#[test]
+fn covered_waters_hold_ore() {
+    let g = ground(15, 0xdead_beef);
+    let mut seen =
+        BTreeMap::from(["faewilds03", "highlands_oxbow", "candy03"].map(|p| (p, [0; 2])));
+    for hex in (1..=20).flat_map(|ring| Hex::ORIGIN.ring(ring)) {
+        let [sx, sz] = g.layout().site(hex).map(|v| v as i32);
+        let zone = g.zone_at(sx, sz).map(|zone| &g.recipe().zones[zone]);
+        let path = zone.and_then(|zone| zone.official?.path.rsplit('/').next());
+        let Some([nodes, cells]) = path.and_then(|path| seen.get_mut(path)) else {
+            continue;
+        };
+        if *nodes >= 6 {
+            continue;
+        }
+        for node in g.ore_nodes_near([sx - 110, sz - 110], [sx + 110, sz + 110]) {
+            let [x, y, z] = node.seed;
+            if *nodes >= 6
+                || node.place != Place::Floor
+                || !g.profile_alone(x, z).layers.over_water(y + 1)
+            {
+                continue;
+            }
+            *nodes += 1;
+            assert!(crate::block_kinds::liquid(g.cell(x, y, z).kind), "{node:?}");
+            for ([cx, cy, cz], value) in node.cells() {
+                let cell = g.cell(cx, cy, cz);
+                let origin = column_origin(cx, cz);
+                let [dx, dz] = [cx - origin[0], cz - origin[1]].map(|v| v as usize);
+                let held = g.column(origin).unwrap().cell(dx, cy as usize, dz);
+                assert_eq!(held.unwrap_or(AIR_CELL), cell, "({cx}, {cy}, {cz})");
+                if cell == ore_cell(value) {
+                    *cells += 1;
+                    assert_ne!(g.cell(cx, cy - 1, cz).kind, 0, "{node:?}");
+                }
+            }
+        }
+    }
+    for (path, [nodes, cells]) in &seen {
+        assert!(*nodes >= 6 && *cells >= 6, "{path}: {seen:?}");
+    }
 }
 
 /// The biomes' names the made-up kits are named by, one kit each.
@@ -1911,9 +2023,19 @@ fn dungeon_underfloor_rooms_are_air() {
     );
 }
 
+/// `g`, its lairs drawn by a hex's count, as a land of two levels has them, and not by squares: on
+/// ground that rises and falls by the tuning's spread at most.
+pub(super) fn counted(g: AdventureGround) -> AdventureGround {
+    g.with_placing(|rows, _| {
+        for row in rows.values_mut() {
+            (row.squares, row.lairs) = (None, vec![1.0, 3.0, 4.0, 3.0, 2.0]);
+        }
+    })
+}
+
 #[test]
 fn dungeon_floor_at_median_ground() {
-    let g = ground(3, 77).with_dungeons(made_up_kits());
+    let g = counted(ground(3, 77).with_dungeons(made_up_kits()));
     let spread = crate::data::Data::builtin().tuning().dungeons.site_spread;
     let mapped = g.mapped_dungeons();
     assert!(!mapped.is_empty());
@@ -1982,7 +2104,7 @@ fn dungeon_edges_ease_to_ground() {
         );
     }
     // In a world, out from the middle of each footprint's side, where no other ramp or lot is.
-    let g = ground(3, 77).with_dungeons(made_up_kits());
+    let g = counted(ground(3, 77).with_dungeons(made_up_kits()));
     let (mut lines, mut steep) = (0, 0);
     for (_, d) in g.mapped_dungeons() {
         let (floor, ramp) = (d.floor(), d.ramp());
@@ -2070,16 +2192,6 @@ fn ground_reads_dungeon_pieces_once() {
         }
     }
     assert_eq!(reads(), 30, "each dungeon's pieces are read once");
-    // A ground keeping fewer cells than a room holds keeps the room being read, and drops it for
-    // the next.
-    let tight = g.with_cells_budget(1);
-    let (a, b) = (&mapped[0].1, &mapped[1].1);
-    ask(&tight, a);
-    ask(&tight, a);
-    assert_eq!(reads(), 31);
-    ask(&tight, b);
-    ask(&tight, a);
-    assert_eq!(reads(), 33);
 }
 
 #[test]
@@ -2131,12 +2243,11 @@ fn hex_places_dungeon_and_lairs() {
             let from_tier = ZoneLevel::new(1).unwrap();
             let lairs = vec![0.0, 0.0, 1.0];
             let row = DungeonRow {
+                squares: None,
                 lairs,
                 recipe: Some(1.0),
                 large: 1.0,
                 large_anywhere: true,
-                five_star: 0.0,
-                own_five_star: [0.0; 2],
                 from_tier,
                 air: None,
                 mobs: true,
@@ -2316,12 +2427,11 @@ fn ships_on_the_sea(
     let kits = Kits::with_biomes(vec![(ship, vec![biome])], Arc::clone(rooms.source()));
     let g = g.with_dungeons(kits).with_placing(|rows, _| {
         let row = DungeonRow {
+            squares: None,
             lairs: vec![1.0],
             recipe: None,
             large: 1.0,
             large_anywhere: true,
-            five_star: 0.0,
-            own_five_star: [0.0; 2],
             density: 1.0,
             from_tier: ZoneLevel::new(0).unwrap(),
             air: None,
@@ -3787,7 +3897,7 @@ fn harvest_layers_place_plants() {
                 }
                 *counts.entry(plant.layer).or_default() += 1;
                 match &plant.plant.form {
-                    Form::Resource => kinds[0] += 1,
+                    Form::Resource | Form::Mote => kinds[0] += 1,
                     Form::Wild { .. } => kinds[1] += 1,
                     Form::Entity { .. } => kinds[2] += 1,
                 }
@@ -3870,6 +3980,40 @@ fn harvest_layers_place_plants() {
         g.profile(),
         "the live layers are in the profile"
     );
+}
+
+/// A plant of the ground alone stands under the Dinosaur Forest's canopy, where one of the top
+/// stands on it. One of the land stands on the isles' sand too, where one of the top stands not.
+#[test]
+fn plants_stand_under_canopies_and_on_shores() {
+    let g = ground(15, 0xdead_beef);
+    let (mut under, mut sand) = (0, 0);
+    for hex in (1..=20).flat_map(|ring| Hex::ORIGIN.ring(ring)) {
+        let [sx, sz] = g.layout().site(hex).map(|v| v as i32);
+        for at in (-6..=6).flat_map(|i| (-6..=6).map(move |j| [sx + i * 9, sz + j * 9])) {
+            let seat = |spot| HarvestGround::seat(&g, spot, 0, at, None).map(|seat| seat.y);
+            let zone = g.zone_at(at[0], at[1]).map(|zone| &g.recipe().zones[zone]);
+            match zone.map(|zone| zone.biome) {
+                Some(Biome::Dino) => {
+                    if let (Some(low), Some(high)) = (seat(Spot::Ground), seat(Spot::Top)) {
+                        assert!(low <= high, "{at:?}: {low} {high}");
+                        under += usize::from(low + 20 < high);
+                    }
+                }
+                Some(Biome::Isles) if seat(Spot::Top).is_none() => {
+                    if let Some(y) = seat(Spot::Land) {
+                        assert_eq!(g.cell(at[0], y - 1, at[1]).kind, SAND.kind, "{at:?}");
+                        sand += 1;
+                    }
+                }
+                _ => {}
+            }
+        }
+        if under > 20 && sand > 20 {
+            return;
+        }
+    }
+    panic!("{under} under a canopy, {sand} on sand");
 }
 
 /// A family's props (`world.props`) stand in the zones of the paths data/harvest.yaml names, on

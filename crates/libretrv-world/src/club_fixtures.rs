@@ -74,6 +74,16 @@ pub struct FixtureDef {
     pub effects: Vec<String>,
     /// A generator's rent factors: the types it serves, and its factor by tier.
     pub upkeep: Option<(Vec<u8>, [f32; 3])>,
+    /// The table each tier adds to its members' loot from a source of one of the tags.
+    pub loot: Option<FixtureLoot>,
+}
+
+/// The loot modifier of a fixture's tiers (its 0x332 tiers' `loot`), in data/loot_tags.yaml's tables.
+#[derive(Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct FixtureLoot {
+    pub tags: Vec<String>,
+    pub tables: [String; 3],
 }
 
 impl FixtureDef {
@@ -129,6 +139,8 @@ struct FileFixture {
     effects: Vec<String>,
     #[serde(default)]
     upkeep: Option<FileUpkeep>,
+    #[serde(default)]
+    loot: Option<FixtureLoot>,
 }
 
 #[derive(Deserialize)]
@@ -176,6 +188,7 @@ impl FixtureData {
                     stats,
                     effects: fixture.effects,
                     upkeep: fixture.upkeep.map(|upkeep| (upkeep.types, upkeep.factors)),
+                    loot: fixture.loot,
                 })
             })
             .collect::<Result<_, String>>()?;
@@ -440,6 +453,20 @@ impl Fixtures {
             .collect()
     }
 
+    /// The tables the active fixtures add at `now` to loot from a source tagged `tags`, in slot
+    /// order ([`FixtureDef::loot`]).
+    #[must_use]
+    pub fn loot_tables(&self, now: i64, tags: &[String]) -> Vec<String> {
+        (self.owned.values())
+            .filter(|owned| self.active(owned, now))
+            .filter_map(|owned| {
+                let loot = data().get(&owned.prefab)?.loot.as_ref()?;
+                let heard = loot.tags.iter().any(|tag| tags.contains(tag));
+                heard.then(|| loot.tables.get(usize::from(owned.tier)).cloned())?
+            })
+            .collect()
+    }
+
     /// Whether the fixture `prefab` stands active at `now` (the `fixtureactive` requirement).
     #[must_use]
     pub fn is_active(&self, prefab: &str, now: i64) -> bool {
@@ -496,6 +523,25 @@ pub fn effects_of(
     let primary = book.badge(account).primary;
     let club = primary.and_then(|(club, _)| book.club(club));
     club.map(|club| club.fixtures.effects(now))
+        .unwrap_or_default()
+}
+
+/// The tables `account`'s primary club's active fixtures add at `now` to its loot from a source
+/// tagged `tags`, in a world of `kind`, PvP on or off: where [`buffs_of`] gives buffs.
+#[must_use]
+pub fn loot_tables_of(
+    book: &Book,
+    account: AccountId,
+    (kind, pvp): (libretrv_store::WorldKind, bool),
+    now: i64,
+    tags: &[String],
+) -> Vec<String> {
+    if pvp || NO_BUFF_WORLDS.contains(&crate::converters::world_type(kind)) {
+        return Vec::new();
+    }
+    let primary = book.badge(account).primary;
+    let club = primary.and_then(|(club, _)| book.club(club));
+    club.map(|club| club.fixtures.loot_tables(now, tags))
         .unwrap_or_default()
 }
 

@@ -24,7 +24,7 @@ pub const GENERATING: &str = "$Delve_WorldGenerating";
 pub const GENERATION_FAILED: &str = "$Matchmaker_Delve_WorldGenerationFailure";
 
 /// The player's queue flags (index 1003: f0 PvP queued, f1 delve queued).
-pub(crate) const QUEUE_FLAGS: u64 = 0x7D6;
+const QUEUE_FLAGS: u64 = 0x7D6;
 
 /// 0x7D6's delve flag.
 const DELVE_QUEUED: u64 = 1;

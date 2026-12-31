@@ -164,6 +164,20 @@ impl PlacedObjects<'_> {
         insert(&self.store.conn, world, object)
     }
 
+    /// [`PlacedObjects::place`] with `held`, its cost, in the same transaction.
+    pub fn place_with(
+        &mut self,
+        world: WorldId,
+        object: &NewObject,
+        held: &crate::Held<'_>,
+    ) -> Result<PlacedObject> {
+        let tx = self.store.conn.transaction()?;
+        crate::trades::write_held(&tx, held, crate::ItemSource::World)?;
+        let placed = insert(&tx, world, object)?;
+        tx.commit()?;
+        Ok(placed)
+    }
+
     /// Places `objects` in one transaction, all or none, with `audit`'s row when it is an admin
     /// action (a blueprint stamp), and returns them in order. Errors as [`PlacedObjects::place`].
     pub fn place_all(

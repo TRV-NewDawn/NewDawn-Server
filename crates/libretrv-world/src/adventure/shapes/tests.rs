@@ -122,6 +122,7 @@ fn family_files_build_rows() {
     // The adventure2 families' files are their worlds' `ground` blocks, their biomes theirs alone.
     assert_eq!(Family::of(Biome::FloodUndead), Some(Family::Flood));
     assert_eq!(Family::of(Biome::FloodRegret), Some(Family::Flood));
+    assert_eq!(Family::of(Biome::LavaFlows), Some(Family::Lava));
     for family in Family::ALL {
         let name = family.name();
         let biome = (Biome::ALL.into_iter())
@@ -735,9 +736,11 @@ fn flood_borders_blend_linearly() {
     );
     // On the outline a neighbour weighs as the column's own; from 16 in, nothing.
     assert_eq!((weight(0.0), weight(16.0), weight(30.0)), (1.0, 0.0, 0.0));
+    assert_eq!(data::file(Family::Lava).blend, flood);
     // Every other family keeps the exponential law bit for bit.
     assert_eq!(Blend::exponential(FALL), Blend::default());
-    for family in Family::ALL.into_iter().filter(|&f| f != Family::Flood) {
+    let linear = [Family::Flood, Family::Lava];
+    for family in Family::ALL.into_iter().filter(|f| !linear.contains(f)) {
         assert_eq!(
             data::file(family).blend,
             Blend::default(),

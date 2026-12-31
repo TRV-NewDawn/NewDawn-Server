@@ -403,6 +403,7 @@ pub struct ServerBuilder {
     /// The dungeon archive's `poi` folder the coin games' maps are read from
     /// (`world.dungeon_archive`).
     minigame_archive: Option<PathBuf>,
+    minigame_data: Option<crate::world::content::MinigamesData>,
     relaying: Relaying,
     budget: Option<Budget>,
     /// Where the accounting keeps its day totals (beside `store.db_path`); `None` keeps none.
@@ -521,6 +522,7 @@ impl ServerBuilder {
             budget: None,
             traffic_file: None,
             minigame_archive: None,
+            minigame_data: None,
             auth: crate::identity::AuthSettings::default(),
             data_dir: None,
             reload_from: None,
@@ -958,10 +960,18 @@ impl ServerBuilder {
         self.adventure2_served(libretrv_world::worlds::adventure2::SKYLANDS, on)
     }
 
-    /// The feature `geode_surface`: the atlas's Geode Topside items lead into it while it is on.
+    /// `world.topside`: the atlas's Geode Topside items and its placed portals lead into Geode
+    /// Topside (`crate::travel`); off by default.
     #[must_use]
-    pub fn geode_surface(self) -> Self {
-        self.adventure2_served(libretrv_world::worlds::adventure2::GEODE_SURFACE, true)
+    pub fn topside(self, on: bool) -> Self {
+        self.adventure2_served(libretrv_world::worlds::adventure2::TOPSIDE, on)
+    }
+
+    /// `world.igneous`: the atlas's Igneous Islands items and its placed portals lead into the
+    /// Igneous Islands (`crate::travel`); off by default.
+    #[must_use]
+    pub fn igneous(self, on: bool) -> Self {
+        self.adventure2_served(libretrv_world::worlds::adventure2::IGNEOUS, on)
     }
 
     /// The adventure2 world of the built-in file `key` served (`on`) or not; nothing for a file not
@@ -1012,6 +1022,13 @@ impl ServerBuilder {
     #[must_use]
     pub fn minigame_archive(mut self, root: PathBuf) -> Self {
         self.minigame_archive = Some(root);
+        self
+    }
+
+    /// The rules the coin games and matches run by in place of data/minigames.yaml's: a test's shorter times.
+    #[must_use]
+    pub fn minigame_data(mut self, data: crate::world::content::MinigamesData) -> Self {
+        self.minigame_data = Some(data);
         self
     }
 
@@ -1210,6 +1227,8 @@ impl ServerBuilder {
                     theme: site(libretrv_store::SiteSetting::Theme)?,
                     discord_app: site(libretrv_store::SiteSetting::DiscordApp)?,
                     next_build: site(libretrv_store::SiteSetting::NextBuild)?,
+                    chat_links: site(libretrv_store::SiteSetting::ChatLinks)?
+                        .and_then(|kept| crate::chat_links::sites(&kept).ok()),
                     launcher_colours: site(libretrv_store::SiteSetting::LauncherColours)?
                         .and_then(|kept| crate::admin::mods::colours(&kept)),
                     banned_mods: Arc::new(crate::admin::mods::read(site(
@@ -1672,7 +1691,8 @@ impl ServerBuilder {
         let served = libretrv_world::ServedWorlds::default();
         // Once, so its warnings are logged once. The coin games run only on the archive's maps.
         let minigames = self.minigame_archive.as_ref().map(|root| {
-            let data = crate::world::content::MinigamesData::builtin();
+            let builtin = crate::world::content::MinigamesData::builtin();
+            let data = self.minigame_data.as_ref().unwrap_or(builtin);
             let made = crate::world::content::Minigames::new(
                 data,
                 root,
@@ -1693,6 +1713,7 @@ impl ServerBuilder {
         ));
         let challenge_override: Arc<Mutex<crate::world::content::Override>> = Arc::default();
         let pvp_open: Arc<Mutex<Option<crate::world::host::OpenMatch>>> = Arc::default();
+        let pvp_queue: Arc<Mutex<crate::pvp_queue::PvpQueue>> = Arc::default();
         let telemetry = Telemetry::new(self.telemetry.clone(), self.build_profile.clone());
         let signals = crate::signals::Signals::new(self.signal_days);
         // The live clubs, one book for the club service and every world host (crate::clubs).
@@ -1737,6 +1758,7 @@ impl ServerBuilder {
             schedule: Arc::clone(&schedule),
             challenge_override: Arc::clone(&challenge_override),
             pvp_open: Arc::clone(&pvp_open),
+            pvp_queue: Arc::clone(&pvp_queue),
             live_events,
             minigames: minigames.clone(),
             telemetry: Arc::clone(&telemetry),
@@ -1949,7 +1971,6 @@ impl ServerBuilder {
             catalog,
             blueprints: self.blueprints.clone(),
             tower: self.tower.clone().map(crate::tower::Desk::new),
-            pvp_queue: crate::pvp_queue::PvpQueue::default(),
             delves: delve_desk,
             clubs: crate::clubs::Clubs::new(clubs),
             puppets: crate::world::puppets::Puppets::default(),
@@ -1973,6 +1994,7 @@ impl ServerBuilder {
             started: Instant::now(),
             daemon_uid,
             world_content: crate::reload::Live::shared(world_content),
+            chat_links: crate::chat_links::ChatLinks::default(),
             named_styles: crate::world::host::name_styles::NamedStyles::default(),
             hub_columns: column_world.is_some(),
             map_deflate: self.map_deflate,
@@ -1986,6 +2008,7 @@ impl ServerBuilder {
             challenge_override,
             open_minigame: Mutex::new(None),
             pvp_open,
+            pvp_queue,
             assignments: Mutex::new(std::collections::HashMap::new()),
             left_worlds: Mutex::new(std::collections::HashMap::new()),
             next_conn: AtomicU64::new(1),
@@ -2024,8 +2047,8 @@ impl ServerBuilder {
         crate::travel::watch_worlds(&shared);
         crate::tower::serve(&shared, asked);
         crate::delves::serve(&shared, delves_asked);
-        crate::travel::serve_trips(&shared, trips_asked);
         crate::pvp_queue::serve(&shared);
+        crate::travel::serve_trips(&shared, trips_asked);
         crate::clubs::serve_posts(&shared, club_posts_asked);
         crate::clubs::serve_fixture_news(&shared, club_news_heard);
         crate::club_hq::serve(&shared);
@@ -2337,8 +2360,6 @@ pub(crate) struct Shared {
     pub(crate) blueprints: Option<Arc<Blueprints>>,
     /// The Shadow Tower trvd serves (`crate::tower`).
     pub(crate) tower: Option<crate::tower::Desk>,
-    /// The players queued for a match (`crate::pvp_queue`).
-    pub(crate) pvp_queue: crate::pvp_queue::PvpQueue,
     /// The Delves' desk (`crate::delves`).
     pub(crate) delves: crate::delves::Desk,
     /// The clubs and their requests (`crate::clubs`).
@@ -2383,6 +2404,8 @@ pub(crate) struct Shared {
     /// The block palette, object items and class table the worlds run with.
     /// The worlds' content, whose data a reload may change (`crate::reload`).
     pub(crate) world_content: crate::reload::Live<WorldContent>,
+    /// Which addresses players may write in chat (`crate::features::serve_world` keeps them).
+    pub(crate) chat_links: crate::chat_links::ChatLinks,
     /// The looks of every styled name (`crate::features::serve_world` keeps them).
     pub(crate) named_styles: crate::world::host::name_styles::NamedStyles,
     /// Whether the hubs' terrain is the entry's map columns: their map-data connections ask the
@@ -2395,7 +2418,7 @@ pub(crate) struct Shared {
     /// How long a hub or an adventure world lives (`world.lifetime`; [`crate::travel`]).
     pub(crate) world_lifetime: Option<Duration>,
     /// The adventure2 worlds whose atlas items and placed portals lead in (`world.everdark`,
-    /// `world.drowned`, `world.skylands`; [`crate::travel`]).
+    /// `world.drowned`, `world.skylands`, `world.igneous`, `world.topside`; [`crate::travel`]).
     pub(crate) adventure2: Vec<libretrv_world::worlds::WorldKey>,
     /// How long an adventure world, the Sky Realm or the lobby may stay empty before it stops
     /// (`world.idle_stop`; [`crate::travel::end_idle_worlds`]).
@@ -2417,6 +2440,8 @@ pub(crate) struct Shared {
     /// The PvP match whose lobby the hub's portal leads to, one cell for every host
     /// (`crate::world::host::pvp`).
     pub(crate) pvp_open: Arc<Mutex<Option<crate::world::host::OpenMatch>>>,
+    /// The players waiting for a PvP match (`crate::pvp_queue`).
+    pub(crate) pvp_queue: Arc<Mutex<crate::pvp_queue::PvpQueue>>,
     /// The worlds `world.assign` sends accounts' logins to, in memory only
     /// ([`Shared::assigned`]).
     assignments: Mutex<std::collections::HashMap<AccountId, WorldId>>,

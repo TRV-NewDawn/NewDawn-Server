@@ -128,7 +128,7 @@ impl Shape for Shallows {
     }
 
     fn version(&self) -> u32 {
-        super::version()
+        super::VERSION
     }
 
     /// The sea level's water is the shape's own ([`super::super::toolbox::sea::Sea`]).

@@ -1,14 +1,15 @@
-//! The cells of a placed dungeon while its pieces write them ([`super::PlacedDungeon::cells`]).
+//! The cells of a placed dungeon: while its pieces write them ([`super::PlacedDungeon::cells`]), and
+//! as they are kept.
 
 use std::collections::HashMap;
 
 use libretrv_content::kiwi::Cell;
 
-use super::{CellColumn, STAMP_KEEPS};
+use super::STAMP_KEEPS;
 
-/// A block or a carve's air of a dungeon with its height, in 8 bytes: a ground keeps millions.
+/// A block or a carve's air of a dungeon with its height, in 8 bytes.
 #[derive(Clone, Copy, PartialEq, Eq)]
-pub(super) struct Held {
+struct Held {
     data: u32,
     /// Its block's kind, [`CARVED`] or, in a stamp, [`EMPTY`].
     kind: u16,
@@ -25,7 +26,7 @@ const EMPTY: u16 = u16::MAX - 1;
 
 impl Held {
     /// `cell` at the height `y`, `None` a carve's air; none past the world's height.
-    pub(super) fn of(y: i32, cell: Option<Cell>) -> Option<Self> {
+    fn of(y: i32, cell: Option<Cell>) -> Option<Self> {
         let y = u8::try_from(y).ok()?;
         Some(match cell {
             Some(cell) => Self {
@@ -43,25 +44,107 @@ impl Held {
         })
     }
 
+    /// Nothing at the height `y`.
+    fn nothing(y: u8) -> Self {
+        Self {
+            data: 0,
+            kind: EMPTY,
+            y,
+            light: 0,
+        }
+    }
+
     /// Its height.
-    pub(super) fn y(&self) -> i32 {
+    fn y(&self) -> i32 {
         i32::from(self.y)
     }
 
-    /// Its height and what is there: `None` a carve's air.
-    pub(super) fn cell(&self) -> (i32, Option<Cell>) {
+    /// What is there: `None` a carve's air.
+    fn cell(&self) -> Option<Cell> {
         let cell = Cell {
             kind: self.kind,
             data: self.data,
             light: u16::from(self.light),
         };
-        (self.y(), (self.kind != CARVED).then_some(cell))
+        (self.kind != CARVED).then_some(cell)
+    }
+
+    /// Whether the same is there as at `other`, whatever their heights.
+    fn alike(&self, other: &Self) -> bool {
+        (self.data, self.kind, self.light) == (other.data, other.kind, other.light)
     }
 }
 
-impl std::fmt::Debug for Held {
+/// How high a world is.
+const HEIGHT: i32 = 256;
+
+/// A block column of a dungeon's cells, a row for each stretch of alike ones: a wall or a room's
+/// air takes the 8 bytes of one cell. A row stands from its height up to the next row's, the last
+/// one up to the world's top; a row of [`EMPTY`] says that nothing is there.
+#[derive(Clone, Default, PartialEq, Eq)]
+pub(super) struct CellColumn(Vec<Held>);
+
+impl CellColumn {
+    /// The column of the rising `cells`, those past the world's height left out.
+    pub(super) fn of(cells: impl IntoIterator<Item = (i32, Option<Cell>)>) -> Self {
+        Self::rows(cells.into_iter().filter_map(|(y, cell)| Held::of(y, cell)))
+    }
+
+    fn rows(cells: impl IntoIterator<Item = Held>) -> Self {
+        let mut rows: Vec<Held> = Vec::new();
+        // The height past the last cell put in.
+        let mut top = 0;
+        for cell in cells {
+            if !rows.is_empty() && cell.y() > top {
+                rows.push(Held::nothing(top as u8));
+            }
+            if !rows.last().is_some_and(|row| row.alike(&cell)) {
+                rows.push(cell);
+            }
+            top = cell.y() + 1;
+        }
+        if !rows.is_empty() && top < HEIGHT {
+            rows.push(Held::nothing(top as u8));
+        }
+        rows.shrink_to_fit();
+        Self(rows)
+    }
+
+    /// Its cells, rising.
+    pub(super) fn cells(
+        &self,
+    ) -> impl DoubleEndedIterator<Item = (i32, Option<Cell>)> + Clone + '_ {
+        let rows = &self.0;
+        let held = (0..rows.len()).filter(|&index| rows[index].kind != EMPTY);
+        held.flat_map(move |index| {
+            let (row, next) = (&rows[index], rows.get(index + 1));
+            (row.y()..next.map_or(HEIGHT, Held::y)).map(|y| (y, row.cell()))
+        })
+    }
+
+    /// The cell at the height `y`, if it holds one there.
+    pub(super) fn at(&self, y: i32) -> Option<Option<Cell>> {
+        let above = self.0.partition_point(|row| row.y() <= y);
+        let row = self.0[..above].last().filter(|_| y < HEIGHT)?;
+        (row.kind != EMPTY).then(|| row.cell())
+    }
+
+    /// Its lowest and its highest cell's heights.
+    pub(super) fn span(&self) -> Option<[i32; 2]> {
+        let last = self.0.last()?;
+        let top = if last.kind == EMPTY { last.y() } else { HEIGHT };
+        Some([self.0.first()?.y(), top - 1])
+    }
+
+    /// How many rows it keeps, 8 bytes each.
+    pub(super) fn kept(&self) -> usize {
+        self.0.len()
+    }
+}
+
+impl std::fmt::Debug for CellColumn {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        self.cell().fmt(f)
+        f.debug_list().entries(self.cells()).finish()
     }
 }
 
@@ -162,13 +245,7 @@ impl Stamp {
             at += span.len();
         }
         // A slot's height is the write's.
-        let empty = Held {
-            data: 0,
-            kind: EMPTY,
-            y: 0,
-            light: 0,
-        };
-        self.slots = vec![empty; at];
+        self.slots = vec![Held::nothing(0); at];
     }
 
     fn slot(&mut self, [x, y, z]: [i32; 3]) -> Option<&mut Held> {
@@ -220,21 +297,15 @@ impl Stamp {
 
     /// The block written at the position.
     pub(super) fn block(&mut self, at: [i32; 3]) -> Option<Cell> {
-        let slot = self.slot(at).filter(|slot| slot.kind != EMPTY)?;
-        slot.cell().1
+        self.slot(at).filter(|slot| slot.kind != EMPTY)?.cell()
     }
 
     /// Its block columns, rising: those something was written in.
     pub(super) fn columns(&self) -> HashMap<(i32, i32), CellColumn> {
         let columns = (self.spans.iter().enumerate()).filter_map(|(n, span)| {
             let slots = &self.slots[span.at..span.at + span.len()];
-            let written = slots.iter().filter(|slot| slot.kind != EMPTY);
-            let count = written.clone().count();
-            if count == 0 {
-                return None;
-            }
-            let mut column = Vec::with_capacity(count);
-            column.extend(written);
+            let column = CellColumn::rows(slots.iter().filter(|s| s.kind != EMPTY).copied());
+            column.span()?;
             // Inside the box: the conversions are exact.
             let (x, z) = ((n / self.depth) as i32, (n % self.depth) as i32);
             Some(((self.low[0] + x, self.low[1] + z), column))
@@ -283,7 +354,7 @@ mod tests {
         stamp.clear([10, 6, 20]);
         stamp.clear([11, 3, 20]);
         let columns = stamp.columns();
-        let column = |x| columns[&(x, 20)].iter().map(Held::cell).collect::<Vec<_>>();
+        let column = |x| columns[&(x, 20)].cells().collect::<Vec<_>>();
         let filled = vec![
             (0, None),
             (1, cell(18)),
@@ -293,5 +364,27 @@ mod tests {
         ];
         assert_eq!(column(10), filled);
         assert_eq!(column(11), [(3, None)]);
+    }
+
+    /// A column keeps a row a stretch and gives back what was put in: up to the world's top, with a
+    /// gap, and read either way.
+    #[test]
+    fn a_column_keeps_stretches() {
+        let wall = (10..20).map(|y| (y, cell(3)));
+        let room = (20..60).map(|y| (y, None));
+        let roof = (200..256).map(|y| (y, cell(3)));
+        let put: Vec<_> = wall.chain(room).chain(roof).collect();
+        let column = CellColumn::of(put.iter().copied().chain([(256, cell(3))]));
+        // The wall, the room's air, the gap and the roof.
+        assert_eq!(column.kept(), 4);
+        assert_eq!(column.cells().collect::<Vec<_>>(), put);
+        assert!(column.cells().rev().eq(put.iter().rev().copied()));
+        assert_eq!(column.span(), Some([10, 255]));
+        for y in -3..300 {
+            let there = put.iter().find(|(at, _)| *at == y).map(|(_, cell)| *cell);
+            assert_eq!(column.at(y), there, "{y}");
+        }
+        assert_eq!(CellColumn::default().span(), None);
+        assert_eq!(CellColumn::default().at(0), None);
     }
 }

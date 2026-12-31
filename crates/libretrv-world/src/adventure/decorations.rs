@@ -832,12 +832,20 @@ pub struct Growth {
     /// Those hanging under its upper level's run, their top layer against its lowest cell.
     #[serde(default)]
     pub hanging: Option<GrowthLayer>,
-    /// The blueprints whose origin stands this many blocks lower on the ground than another's.
+    /// Those standing on the floor of the void under its ground (the Hollow Dunes' cavern).
+    #[serde(default)]
+    pub cavern: Option<GrowthLayer>,
+    /// The blueprints whose origin stands this many blocks lower on the ground than another's,
+    /// less than 0 for higher (Geode Topside's, whose lowest cell stands on the ground).
     #[serde(default)]
     pub sunk: BTreeMap<String, i32>,
+    /// The share of a blueprint's that stays on a ground's top, by the top's block kind and value:
+    /// all of them on a top it doesn't name.
+    #[serde(default)]
+    pub tops: BTreeMap<String, Vec<(u16, u32, f64)>>,
 }
 
-/// One level's growth ([`Growth::upper`], [`Growth::hanging`]): per 10,000 of the zone's block
+/// One level's growth ([`Growth::upper`], [`Growth::hanging`], [`Growth::cavern`]): per 10,000 of the zone's block
 /// columns, those drawn where the level is not losing theirs.
 #[derive(Debug, Clone, PartialEq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -859,6 +867,8 @@ pub enum GrowthLevel {
     Upper,
     /// Under the upper level's run.
     Hanging,
+    /// On the floor of the highest void under the ground.
+    Cavern,
 }
 
 impl Growth {
@@ -870,6 +880,15 @@ impl Growth {
         std::iter::once((GrowthLevel::Ground, self.density, &self.kinds[..]))
             .chain(level(GrowthLevel::Upper, self.upper.as_ref()))
             .chain(level(GrowthLevel::Hanging, self.hanging.as_ref()))
+            .chain(level(GrowthLevel::Cavern, self.cavern.as_ref()))
+    }
+
+    /// The share of the blueprint `name`'s that stays on a ground whose top is `cell`
+    /// ([`Growth::tops`]).
+    pub fn stays(&self, name: &str, cell: Cell) -> f64 {
+        let rows = self.tops.get(name).into_iter().flatten();
+        let mut own = rows.filter(|&&(kind, value, _)| (kind, value) == (cell.kind, cell.data));
+        own.next().map_or(1.0, |&(_, _, share)| share)
     }
 
     /// Every blueprint name of its layers.

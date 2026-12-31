@@ -8,10 +8,12 @@
 //! (what a dungeon kit is, [`KitData`]).
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
 use std::sync::{Arc, LazyLock};
 use std::time::Duration;
 
-use libretrv_content::tables::item_rarity;
+use libretrv_content::dungeon::{Kit, KitEntry, KitError, KitLimits, load_lone, with_pieces};
+use libretrv_content::tables::{LootSpec, item_rarity};
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -223,6 +225,9 @@ impl ResidentsRow {
 /// each value the biome's own row's, or else the file's top row's, today's.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DungeonRow {
+    /// The share of its free squares ([`crate::adventure::dungeons::LAIR_SQUARE`]) that hold a
+    /// lair, as the official lands have them; `None` draws a hex's count by `lairs`.
+    pub squares: Option<f64>,
     /// The weights of 0, 1, 2 and up to 5 lair sites in a hex.
     pub lairs: Vec<f64>,
     /// The share of its lair sites that are recipe lairs, from `from_tier` on; `None` draws the
@@ -233,11 +238,6 @@ pub struct DungeonRow {
     pub large: f64,
     /// Whether any hex may hold a large dungeon, as the Everdark's.
     pub large_anywhere: bool,
-    /// The share of its large dungeons that are a depths five-star at Uber 12.
-    pub five_star: f64,
-    /// The share of its other large dungeons that are one of its land's own five-stars, the
-    /// Topside's: below Uber 12, and there.
-    pub own_five_star: [f64; 2],
     /// The first tier with large dungeons and recipe lairs.
     pub from_tier: ZoneLevel,
     /// Where its lairs stand in the air, with no floor or ramp: the heights of their records
@@ -268,19 +268,55 @@ pub struct OutpostRow {
     /// Whether it stands on a two-level zone's upper level, else on the ground under it.
     pub upper: bool,
     /// How many a hex holds: the whole part each time, one more at the fraction's chance.
+    #[serde(default)]
     pub per_hex: f64,
+    /// The share of the free squares that hold it, in a land whose lairs stand by `squares`.
+    #[serde(default)]
+    pub share: f64,
     /// The dungeon lists (kits.yaml's `spawn_shrines.lists`, each a `lairs` one) of the zones it
     /// stands in; empty, every zone of its biome.
     #[serde(default)]
     pub lists: Vec<String>,
+    /// The zone levels it stands at, lowest and highest; every level where none is given.
+    #[serde(default)]
+    pub levels: Option<[u8; 2]>,
+    /// The pieces of its folder that fill its blueprint's sockets.
+    #[serde(default)]
+    pub pieces: Vec<String>,
+    /// The height of its ground whatever lies about it, of a large one that is its world's only
+    /// one: it gives way to no other.
+    #[serde(default)]
+    pub floor: Option<i32>,
 }
 
 impl OutpostRow {
-    /// Whether it stands in a zone of the dungeon list `list` (`biome/gen/` or not).
+    /// Its kit's name: its blueprint's path, its pieces after it.
     #[must_use]
-    pub fn stands_in(&self, list: &str) -> bool {
+    pub fn name(&self) -> String {
+        let pieces = self.pieces.iter();
+        pieces.fold(self.kit.clone(), |name, piece| name + "+" + piece)
+    }
+
+    /// Reads its blueprint, its pieces joined, from the dungeon archive's `poi` folder at `root`.
+    pub fn read(&self, root: &Path, limits: &KitLimits) -> Result<Kit, KitError> {
+        let kit = load_lone(&root.join(format!("{}.blueprint", self.kit)), limits)?;
+        let piece = |piece: &String| KitEntry {
+            section: format!("outpost piece {piece}"),
+            blueprint: piece.clone(),
+            quantity: Some(1),
+            weight: 1.0,
+        };
+        let pieces: Vec<KitEntry> = self.pieces.iter().map(piece).collect();
+        Ok(with_pieces(kit, &pieces, limits))
+    }
+
+    /// Whether it stands in a zone of the dungeon list `list` (`biome/gen/` or not) at `level`.
+    #[must_use]
+    pub fn stands_in(&self, list: &str, level: ZoneLevel) -> bool {
         let list = list.strip_prefix(GEN_LISTS).unwrap_or(list);
-        self.lists.is_empty() || self.lists.iter().any(|own| own == list)
+        let levels = self.levels.unwrap_or([0, ZoneLevel::MAX.get()]);
+        (levels[0]..=levels[1]).contains(&level.get())
+            && (self.lists.is_empty() || self.lists.iter().any(|own| own == list))
     }
 }
 
@@ -315,12 +351,11 @@ struct SkullsRow {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct DungeonsRow {
+    squares: Option<f64>,
     lairs: Option<Vec<f64>>,
     recipe: Option<f64>,
     large: Option<f64>,
     large_anywhere: Option<bool>,
-    five_star: Option<f64>,
-    own_five_star: Option<[f64; 2]>,
     from_tier: Option<u8>,
     air: Option<[f64; 11]>,
     mobs: Option<bool>,
@@ -344,11 +379,10 @@ impl DungeonsRow {
             .ok_or_else(|| missing("from_tier"))?;
         let lairs = self.lairs.or_else(|| today.lairs.clone());
         let row = DungeonRow {
+            squares: self.squares.or(today.squares),
             lairs: lairs.ok_or_else(|| missing("lairs"))?,
             recipe: self.recipe.or(today.recipe),
             large: self.large.or(today.large).ok_or_else(|| missing("large"))?,
-            five_star: self.five_star.or(today.five_star).unwrap_or(0.0),
-            own_five_star: (self.own_five_star.or(today.own_five_star)).unwrap_or_default(),
             large_anywhere: (self.large_anywhere.or(today.large_anywhere)).unwrap_or(false),
             from_tier: ZoneLevel::new(tier).ok_or_else(no_tier)?,
             air: self.air.or(today.air),
@@ -384,18 +418,27 @@ impl DungeonsRow {
             let what = format!("biomes.yaml: {biome} dungeons.density is no factor from 0 to 10");
             return Err(DataError(what));
         }
-        if ![
-            row.large,
-            row.five_star,
-            row.own_five_star[0],
-            row.own_five_star[1],
-        ]
-        .into_iter()
-        .all(share)
-            || !row.recipe.is_none_or(share)
-        {
-            let what =
-                format!("biomes.yaml: {biome} dungeons.large, five_star or recipe is not a share");
+        if !share(row.large) || !row.recipe.is_none_or(share) {
+            let what = format!("biomes.yaml: {biome} dungeons.large or recipe is not a share");
+            return Err(DataError(what));
+        }
+        // What a square holds is drawn once, its lairs' share and each outpost's end to end.
+        let outposts = row.outposts.iter().map(|outpost| outpost.share);
+        let shares = outposts.clone().all(share) && row.squares.is_none_or(share);
+        let levels = |level| {
+            let there = row.outposts.iter().filter(move |outpost| {
+                let levels = outpost.levels.unwrap_or([0, ZoneLevel::MAX.get()]);
+                (levels[0]..=levels[1]).contains(&level)
+            });
+            there.map(|outpost| outpost.share).sum::<f64>()
+        };
+        let whole = |level| row.squares.unwrap_or(0.0) + levels(level) <= 1.0;
+        if !shares || !(0..=ZoneLevel::MAX.get()).all(whole) {
+            let what = format!("biomes.yaml: {biome} dungeons.squares and shares pass the whole");
+            return Err(DataError(what));
+        }
+        if row.squares.is_none() && outposts.sum::<f64>() > 0.0 {
+            let what = format!("biomes.yaml: {biome} dungeons.outposts.share without squares");
             return Err(DataError(what));
         }
         if !share(row.skulls.lair) || !share(row.skulls.lesser) {
@@ -448,6 +491,9 @@ pub struct MobTier {
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct RoleFactors {
+    /// The factor on what the prefab and `health_add` make of its health; 1 where the row gives none.
+    #[serde(default = "one")]
+    pub health: f64,
     /// Added to the prefab's health factor.
     pub health_add: f64,
     /// The stat 12 factor.
@@ -470,6 +516,8 @@ fn no_factor() -> f32 {
 pub struct MobRoles {
     pub normal: RoleFactors,
     pub wave: RoleFactors,
+    pub swarm: RoleFactors,
+    pub wave_boss: RoleFactors,
     pub mini_boss: RoleFactors,
     pub boss: RoleFactors,
     pub dungeon_boss: RoleFactors,
@@ -477,11 +525,19 @@ pub struct MobRoles {
     pub clone: RoleFactors,
     pub elite: RoleFactors,
     pub boss_minion: RoleFactors,
-    pub five_star_boss: RoleFactors,
-    pub swarmer: RoleFactors,
-    pub depths_boss: RoleFactors,
-    pub depths_mini: RoleFactors,
-    pub depths_wave: RoleFactors,
+}
+
+/// What a prefab's own tag `elite` adds to its role's factors (mob_tiers.yaml's `elite_prefab`;
+/// [`crate::mobs::MobRole::adds_elite`]).
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ElitePrefab {
+    /// Added to the health factor.
+    pub health_add: f64,
+    /// Added to the stat 12 factor.
+    pub damage_add: f32,
+    /// Where the values come from.
+    pub source: String,
 }
 
 /// A prefab row of mob_tiers.yaml's `prefabs`: the prefabs it fits, by path (`*` any text) or by
@@ -642,6 +698,9 @@ pub struct BossMod {
     /// The effects it holds from its birth.
     #[serde(default)]
     pub held: Vec<String>,
+    /// The aura it stands in from its birth.
+    #[serde(default)]
+    pub aura: Option<ModAura>,
     /// The effects it puts on itself each so often while it chases a target.
     #[serde(default)]
     pub every: Vec<ModCast>,
@@ -693,6 +752,35 @@ pub struct ModEntry {
     pub s2: BTreeMap<u64, f64>,
 }
 
+/// A [`BossMod`]'s aura: `effect` on the players in the upright capsule of `radius` and `height`
+/// over its boss's feet, looked for each `seconds`, for as long as they stay in it.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ModAura {
+    pub effect: String,
+    pub seconds: f64,
+    pub radius: f32,
+    pub height: f32,
+}
+
+impl ModAura {
+    /// The path of the prefab it is held as ([`ModAura::prefab`]).
+    #[must_use]
+    pub fn path(&self) -> String {
+        format!("{}_held", self.effect)
+    }
+
+    /// The prefab it is held as, which the content adds to the install's.
+    #[must_use]
+    pub fn prefab(&self) -> libretrv_content::tables::Prefab {
+        let shape = libretrv_content::tables::MeleeShape::Upright {
+            radius: self.radius,
+            length: self.height,
+        };
+        libretrv_content::tables::Prefab::pulse(&self.path(), &self.effect, self.seconds, shape)
+    }
+}
+
 /// An effect a [`BossMod`] puts on its boss each `seconds`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -724,6 +812,8 @@ pub struct MobTiers {
     levels: Vec<MobTier>,
     /// The roles' factors.
     pub roles: MobRoles,
+    /// What a prefab's own tag `elite` adds to them.
+    pub elite_prefab: ElitePrefab,
     prefabs: Vec<PrefabFactors>,
     #[serde(default)]
     fixed: Vec<FixedMob>,
@@ -790,6 +880,8 @@ impl MobTiers {
         let roles = [
             ("normal", &roles.normal),
             ("wave", &roles.wave),
+            ("swarm", &roles.swarm),
+            ("wave_boss", &roles.wave_boss),
             ("mini_boss", &roles.mini_boss),
             ("boss", &roles.boss),
             ("dungeon_boss", &roles.dungeon_boss),
@@ -797,16 +889,17 @@ impl MobTiers {
             ("clone", &roles.clone),
             ("elite", &roles.elite),
             ("boss_minion", &roles.boss_minion),
-            ("five_star_boss", &roles.five_star_boss),
-            ("swarmer", &roles.swarmer),
-            ("depths_boss", &roles.depths_boss),
-            ("depths_mini", &roles.depths_mini),
-            ("depths_wave", &roles.depths_wave),
         ];
         for (name, role) in roles {
-            if !from_zero(role.health_add) || !above(role.damage.into()) {
+            if ![role.health, role.damage.into()].into_iter().all(above)
+                || !from_zero(role.health_add)
+            {
                 return Err(fault(format!("roles.{name}: a number out of range")));
             }
+        }
+        let elite = &tiers.elite_prefab;
+        if !from_zero(elite.health_add) || !from_zero(elite.damage_add.into()) {
+            return Err(fault("elite_prefab: a number out of range".to_owned()));
         }
         for (at, row) in tiers.prefabs.iter().enumerate() {
             if row.prefab.is_some() == row.host.is_some() {
@@ -814,7 +907,7 @@ impl MobTiers {
                     "prefabs row {at}: not one of prefab and host"
                 )));
             }
-            if !above(row.health) || !above(row.damage.into()) {
+            if ![row.health, row.damage.into()].into_iter().all(above) {
                 return Err(fault(format!("prefabs row {at}: a factor not above 0")));
             }
         }
@@ -851,7 +944,11 @@ impl MobTiers {
             let parts = [&row.tags, &row.held, &row.slots, &row.struck]
                 .into_iter()
                 .flatten()
-                .chain(row.every.iter().map(|cast| &cast.effect));
+                .chain(row.every.iter().map(|cast| &cast.effect))
+                .chain(row.aura.iter().map(|aura| &aura.effect));
+            let aura = row.aura.iter().all(|aura| {
+                above(aura.seconds) && above(aura.radius.into()) && above(aura.height.into())
+            });
             let trigger = row.trigger.is_none_or(|trigger| {
                 trigger.cooldown >= 0.0 && (0.0..=1.0).contains(&trigger.chance)
             });
@@ -866,6 +963,7 @@ impl MobTiers {
                 && parts.clone().all(|part| !part.trim().is_empty())
                 && row.slots.len() < MOD_SLOTS
                 && trigger
+                && aura
                 && entries
                 && row.apart.iter().all(|other| known.contains(other.as_str()));
             if !fits {
@@ -874,6 +972,7 @@ impl MobTiers {
         }
         let sources = (tiers.levels.iter().map(|row| &row.source))
             .chain(roles.iter().map(|(_, role)| &role.source))
+            .chain([&tiers.elite_prefab.source])
             .chain(tiers.prefabs.iter().map(|row| &row.source))
             .chain(tiers.fixed.iter().map(|row| &row.source))
             .chain(tiers.mods.iter().map(|row| &row.source));
@@ -997,6 +1096,7 @@ pub struct AdminSpawn {
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WorldMobs {
+    /// Besides the open ground's.
     pub max_mobs: usize,
     pub titan_summons: usize,
     pub mob_view_enter: f32,
@@ -1105,20 +1205,20 @@ pub struct Loot {
 }
 
 /// Magic Find's trigger on a dropped gear piece (tuning.yaml's `loot.magic_find`,
-/// [`crate::drops`]): each step's chance is the looter's MagicFind times `per_point`,
-/// at most `most_chance`.
+/// [`crate::drops`]): each step's chance is the looter's MagicFind over itself and `half_at`.
 #[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MagicFind {
-    pub per_point: f32,
-    pub most_chance: f32,
+    /// The MagicFind whose steps hit one time in two.
+    pub half_at: f32,
 }
 
 impl MagicFind {
-    /// The chance of each step for a looter of `magic_find`, from 0 to `most_chance`.
+    /// The chance of each step for a looter of `magic_find`, from 0 to under 1.
     #[must_use]
     pub fn chance(&self, magic_find: f32) -> f32 {
-        (magic_find * self.per_point).clamp(0.0, self.most_chance)
+        let magic_find = magic_find.max(0.0);
+        magic_find / (magic_find + self.half_at)
     }
 }
 
@@ -1709,6 +1809,9 @@ struct Chests {
     large: String,
     #[serde(default)]
     own: Vec<String>,
+    /// The loot items a chest of `own` with no loot itself pays by ([`Data::chest_loot_items`]).
+    #[serde(default)]
+    loot_items: BTreeMap<String, Vec<String>>,
 }
 
 /// data/loot.yaml: what loot gives.
@@ -1723,8 +1826,13 @@ pub struct LootRules {
     /// box, `tier<N>_generic`.
     pub gem_boxes: BTreeMap<u8, String>,
     /// A gem world's colour of its gem boxes, by its adventure2 file's key ([`LootRules::gem_box`]).
-    #[serde(default)]
+    #[serde(default, deserialize_with = "unique")]
     pub gem_box_colours: BTreeMap<String, String>,
+    /// What a world boss has over its prefab's 0x4E.
+    pub world_boss: WorldBossLoot,
+    /// The creatures broken quest chests leave.
+    #[serde(default)]
+    pub chest_brood: Vec<Brood>,
     /// The Gearcrafter's Vault's.
     pub vault: LootVault,
     /// What a broken block gives beside its own item.
@@ -1748,6 +1856,53 @@ impl LootRules {
             Some(colour) => format!("item/lootbox/gems/{tier}{colour}"),
             None => format!("item/lootbox/gems/{generic}"),
         })
+    }
+}
+
+/// A row of loot.yaml's `chest_brood`: a creature a broken quest chest leaves for each of its looters near it, by
+/// chance.
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Brood {
+    /// The lowest and highest zone level it holds at.
+    pub zones: [u8; 2],
+    /// The chests' prefabs.
+    pub chests: Vec<String>,
+    /// The creature's prefab, a mob of the roster.
+    pub prefab: String,
+    /// How far from the chest a looter stands at most to be left one, in blocks.
+    pub reach: f32,
+    /// Its percent chance for each of them.
+    pub chance: f32,
+    /// From when after its birth it bursts by itself, once it is after somebody; never when left out.
+    #[serde(default)]
+    pub bursts_ms: Option<u64>,
+    /// How long after its birth it goes, where nobody killed it or made it burst: a world that holds one never rests.
+    #[serde(rename = "lasts_ms", deserialize_with = "millis")]
+    pub lasts: Duration,
+    /// Where it comes from.
+    pub src: Marker,
+}
+
+/// loot.yaml's `world_boss`: what a mob tagged [`crate::spawner::WORLD_BOSS_TAG`] has over its prefab's 0x4E.
+#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WorldBossLoot {
+    /// Over its f7, its pieces.
+    pub count: f32,
+    /// Over its f13, its drop factor.
+    pub factor: f32,
+}
+
+impl WorldBossLoot {
+    /// A world boss's 0x4E whose prefab's is `loot`.
+    #[must_use]
+    pub fn over(&self, loot: LootSpec) -> LootSpec {
+        LootSpec {
+            count: loot.count + self.count,
+            factor: loot.factor + self.factor,
+            ..loot
+        }
     }
 }
 
@@ -1870,6 +2025,23 @@ pub enum DropRarity {
     Shadow,
 }
 
+impl DropRarity {
+    /// The rarity, a `KItemRarity`; none's for `Shadow`.
+    #[must_use]
+    pub fn level(self) -> i64 {
+        match self {
+            Self::Is(rarity) => rarity,
+            Self::Shadow => item_rarity::NONE,
+        }
+    }
+
+    /// Whether it is a Crystal level.
+    #[must_use]
+    pub fn is_crystal(self) -> bool {
+        (item_rarity::CRYSTAL1..=item_rarity::CRYSTAL5).contains(&self.level())
+    }
+}
+
 impl<'de> Deserialize<'de> for DropRarity {
     fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
         let name = String::deserialize(deserializer)?;
@@ -1943,8 +2115,8 @@ pub struct LootGear {
     pub crystal: LootCrystal,
 }
 
-/// loot.yaml's `gear.crystal`: the chance that a piece made in an adventure world is a Crystal
-/// piece instead ([`crate::drops`]), and the pieces it is one of.
+/// loot.yaml's `gear.crystal`: the Crystal pieces a roll gives ([`crate::loot_tags::Roll::crystal`]), and the chances
+/// the worlds' `crystal_gear_generator` service names to the client.
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct LootCrystal {
@@ -1954,26 +2126,20 @@ pub struct LootCrystal {
     pub slots: Vec<String>,
     /// The lowest zone level whose adventure worlds list the `crystal_gear_generator` service.
     pub service_from: u8,
-    /// The chances, each of one Crystal level.
+    /// The service's rows, each of one Crystal level.
     pub rows: Vec<CrystalRow>,
 }
 
-/// A row of loot.yaml's `gear.crystal.rows`: a percent chance per piece made where it holds.
+/// A row of loot.yaml's `gear.crystal.rows`.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct CrystalRow {
     /// Crystal1 to Crystal5.
     pub rarity: DropRarity,
-    /// Its percent chance per piece.
+    /// Its percent.
     pub chance: f32,
     /// Its lowest and highest zone level.
     pub zones: [u8; 2],
-    /// The biomes it holds in, any when left out.
-    #[serde(default)]
-    pub biomes: Vec<Biome>,
-    /// The sources it holds for, any when left out.
-    #[serde(default)]
-    pub from: Vec<crate::loot_tags::Source>,
     /// Where its chance comes from.
     pub src: Marker,
 }
@@ -1982,24 +2148,7 @@ impl CrystalRow {
     /// Its rarity, a `KItemRarity`.
     #[must_use]
     pub fn level(&self) -> i64 {
-        match self.rarity {
-            DropRarity::Is(rarity) => rarity,
-            DropRarity::Shadow => item_rarity::NONE,
-        }
-    }
-
-    /// Whether it holds for a piece of `source` made at zone level `level` in `biome`.
-    #[must_use]
-    pub fn holds(
-        &self,
-        level: u8,
-        biome: Option<Biome>,
-        source: Option<crate::loot_tags::Source>,
-    ) -> bool {
-        let [low, high] = self.zones;
-        let biome = self.biomes.is_empty() || biome.is_some_and(|b| self.biomes.contains(&b));
-        let from = self.from.is_empty() || source.is_some_and(|s| self.from.contains(&s));
-        (low..=high).contains(&level) && biome && from
+        self.rarity.level()
     }
 }
 
@@ -2015,11 +2164,10 @@ impl LootCrystal {
     /// The first fault: a row of no Crystal level, a chance off 0 to 100, zones past the highest
     /// or backwards, or rows with no piece.
     fn fault(&self) -> Option<String> {
-        let crystal = item_rarity::CRYSTAL1..=item_rarity::CRYSTAL5;
         let max = ZoneLevel::MAX.get();
         let fault = self.rows.iter().find_map(|row| {
             let [low, high] = row.zones;
-            if !crystal.contains(&row.level()) {
+            if !row.rarity.is_crystal() {
                 Some(format!("{:?} is no Crystal level", row.rarity))
             } else if !(0.0..=100.0).contains(&row.chance) {
                 Some(format!("chance {} is not from 0 to 100", row.chance))
@@ -2100,7 +2248,16 @@ impl LootGear {
             let row = self.rarity.iter().find(|row| row.zones[1] >= level);
             row.map(|row| &row.weights)
         });
-        match row?.draw(dice)? {
+        self.drawn(row?, dice)
+    }
+
+    /// The rarity a piece of `row` is drawn at with `dice`, a `Shadow` one's of `shadow`.
+    pub(crate) fn drawn(
+        &self,
+        row: &Weights<DropRarity>,
+        dice: &mut crate::gear::Dice,
+    ) -> Option<i64> {
+        match row.draw(dice)? {
             DropRarity::Is(rarity) => Some(rarity),
             DropRarity::Shadow => match self.shadow.draw(dice)? {
                 DropRarity::Is(rarity) => Some(rarity),
@@ -2753,15 +2910,9 @@ impl Data {
             Prop::ShadowChest => &self.props.shadow_chest,
             Prop::QuestChest => &self.props.quest_chest,
             Prop::Skulls => &self.props.skulls,
-            Prop::GiantlandsSkulls => "quest_trigger_giantlands",
-            Prop::MasterConsole => "quest_spawn_trigger_fivestar_gl",
-            Prop::FiveStarSubChest => "gameplay/chest_quest_gl_5star_sub",
-            Prop::FiveStarVault => "gameplay/chest_quest_giantlands_5star",
-            Prop::DepthsConsole => "quest_spawn_trigger_fivestar_depths",
-            Prop::DepthsSubChest => "gameplay/chest_quest_geode_5star_small",
-            Prop::TopsideConsole => "quest_spawn_trigger_fivestar",
-            Prop::TopsideBossChest => "gameplay/chest_quest_geode_5star_large",
-            Prop::RuneVault => "gameplay/chest_quest_rune_vault_01",
+            Prop::FiveStar(kind, part) => crate::five_star::FiveStarData::builtin()
+                .kind(kind)
+                .map_or("", |row| row.prefab(part)),
             Prop::DarkHeart => &self.props.dark_heart,
             Prop::Prism => &self.props.prism,
             Prop::Vault => &self.props.vault,
@@ -2929,6 +3080,13 @@ impl Data {
         &self.props.chests.own
     }
 
+    /// The loot items one of which each looter of the chest `prefab` gets the loot of, in place of
+    /// the chest's own (biomes.yaml's `props.chests.loot_items`); none for a chest that pays itself.
+    #[must_use]
+    pub fn chest_loot_items(&self, prefab: &str) -> &[String] {
+        (self.props.chests.loot_items.get(prefab)).map_or(&[], Vec::as_slice)
+    }
+
     /// The prefab of every dungeon prop biomes.yaml names, which the world reads for its tags, its
     /// hits and its body.
     pub fn prop_prefabs(&self) -> impl Iterator<Item = &String> {
@@ -2951,6 +3109,7 @@ impl Data {
             recipe,
             large,
             own,
+            loot_items,
         } = chests;
         let props = [
             lair,
@@ -2966,7 +3125,7 @@ impl Data {
             prism,
             vault,
         ];
-        props.into_iter().chain(own)
+        (props.into_iter().chain(own)).chain(loot_items.values().flatten())
     }
 }
 
@@ -3039,9 +3198,6 @@ pub struct KitData {
     /// ([`crate::dungeons::kit_biome`]).
     #[serde(deserialize_with = "unique")]
     pub kit_biomes: BTreeMap<String, Biome>,
-    /// An archive kit's biomes by its exact name, before `folders`.
-    #[serde(default, deserialize_with = "unique")]
-    pub kit_lands: BTreeMap<String, Biomes>,
     /// A captured lair's biome by its first word, where that names no biome of trvd's
     /// ([`crate::dungeons::lair_biome`]).
     pub lair_words: Vec<(String, Biome)>,
@@ -3580,8 +3736,11 @@ mod tests {
     #[test]
     fn builtin_data_refuses_broken_name() {
         let data = Data::builtin();
-        // Every prefab an `npc/` one but the Sawblade's, a creature filed among abilities.
-        let filed = |mob: &Mob| mob.prefab.starts_with("npc/") || mob.name == "moon_disk";
+        // Every prefab an `npc/` one but the Sawblade's and the Kraken Egg's, creatures filed among abilities and
+        // effects.
+        let elsewhere = ["moon_disk", "kraken_egg"];
+        let filed =
+            |mob: &Mob| mob.prefab.starts_with("npc/") || elsewhere.contains(&mob.name.as_str());
         assert!(data.roster().all(|(_, mob)| filed(mob)));
         assert_eq!(data.find("Fae"), None, "names are exact");
         let broken = BIOMES_YAML.replacen("trog_dinoboss: 3", "trog_dinosaur: 3", 1);
@@ -3619,7 +3778,7 @@ mod tests {
         let twice = MOBS_YAML.replacen("    6: 5.0", "    8: 5.0", 1);
         let refused = Data::parse(&twice, BIOMES_YAML, TUNING_YAML, TRAPS_YAML).unwrap_err();
         assert!(refused.0.contains("8 comes twice"), "{refused}");
-        let none = TUNING_YAML.replacen("awake_cap: 192", "awake_cap: 0", 1);
+        let none = TUNING_YAML.replacen("awake_cap: 1024", "awake_cap: 0", 1);
         let refused = Data::parse(MOBS_YAML, BIOMES_YAML, &none, TRAPS_YAML).unwrap_err();
         assert_eq!(refused.0, "tuning.yaml: spawner.awake_cap is not above 0");
         // xp: a row of 15 zone levels, a slowdown that would speed experience up.
@@ -3646,19 +3805,23 @@ mod tests {
         let refused = Data::parse(MOBS_YAML, &over, TUNING_YAML, TRAPS_YAML).unwrap_err();
         assert_eq!(
             refused.0,
-            "biomes.yaml: highlands dungeons.large, five_star or recipe is not a share"
+            "biomes.yaml: highlands dungeons.large or recipe is not a share"
         );
-        let eight = BIOMES_YAML.replacen("6, 8, 2, 4]", "6, 8, 2, 4, 1, 1]", 1);
+        let eight = BIOMES_YAML.replacen("12, 12, 13, 6, 1]", "12, 12, 13, 6, 1, 1, 1, 1]", 1);
         let refused = Data::parse(MOBS_YAML, &eight, TUNING_YAML, TRAPS_YAML).unwrap_err();
         assert_eq!(
             refused.0,
-            "biomes.yaml: highlands dungeons.lairs are no weights"
+            "biomes.yaml: giantlands dungeons.lairs are no weights"
         );
+        // A square's lairs and outposts together past all of them.
+        let full = BIOMES_YAML.replacen("squares: 0.63", "squares: 0.95", 1);
+        let refused = Data::parse(MOBS_YAML, &full, TUNING_YAML, TRAPS_YAML).unwrap_err();
+        assert!(refused.0.ends_with("pass the whole"), "{refused}");
         let typo = TRAPS_YAML.replacen("repeat_ms", "repeats_ms", 1);
         let refused = Data::parse(MOBS_YAML, BIOMES_YAML, TUNING_YAML, &typo).unwrap_err();
         assert!(refused.0.contains("repeats_ms"), "{refused}");
         // loot.yaml: a rarity that is none, a zone level with no row, weights that sum to 0.
-        let typo = LOOT_YAML.replacen("Rare: 15", "Rar: 15", 1);
+        let typo = LOOT_YAML.replacen("Rare: 49", "Rar: 49", 1);
         let refused = read::<LootRules>("loot.yaml", &typo).unwrap_err();
         assert!(refused.0.contains("Rar is not a rarity"), "{refused}");
         let mut gap = data.loot().clone();

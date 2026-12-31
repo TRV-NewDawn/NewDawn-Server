@@ -191,7 +191,7 @@ fn use_of(ability: &Prefab) -> Option<(f64, f32)> {
 
 /// Whether the engine runs the effect at `path` whole.
 fn ready(path: &str, prefabs: &Prefabs) -> bool {
-    Readiness::of_chain(path, prefabs).chain_ready()
+    Readiness::of_mob_chain(path, prefabs).chain_ready()
 }
 
 /// The swap of the teleport at `path`, if it is one.
@@ -251,7 +251,9 @@ fn runs(row: &BossMod, prefabs: &Prefabs) -> bool {
     let struck = row.struck.iter().map(String::as_str);
     let teleports = struck.clone().any(|path| teleport(path, prefabs).is_some());
     let effects = row.held.iter().map(String::as_str).chain(struck);
+    let aura = row.aura.as_ref().map(crate::data::ModAura::path);
     !row.tags.is_empty()
+        || aura.is_some_and(|path| ready(&path, prefabs))
         || !row.plain_numbers()
         || teleports
         || effects.chain(every).any(|path| ready(path, prefabs))
@@ -261,12 +263,6 @@ fn runs(row: &BossMod, prefabs: &Prefabs) -> bool {
 /// Whether `tags` hold `tag`.
 fn holds(tags: &[String], tag: &str) -> bool {
     tags.iter().any(|held| held.eq_ignore_ascii_case(tag))
-}
-
-/// Whether a birth of `tags` is affixed.
-#[must_use]
-pub fn affixed(tags: &[String]) -> bool {
-    holds(tags, AFFIXES_TAG) && !holds(tags, NO_AFFIX_TAG)
 }
 
 /// The mods a birth of `seed` takes among `mods`, with their rows, in draw order:
@@ -288,7 +284,10 @@ pub fn draw<'a>(
         .prefab
         .as_ref()
         .map_or(&[][..], |prefab| &prefab.tags[..]);
-    if !affixed(&seed.tags) || holds(own, NO_AFFIX_TAG) {
+    // By its birth's tags, or by its prefab's own where that is a world boss's (a mana beast's).
+    let boss = holds(own, crate::spawner::WORLD_BOSS_TAG) && holds(own, AFFIXES_TAG);
+    let kept = holds(&seed.tags, NO_AFFIX_TAG) || holds(own, NO_AFFIX_TAG);
+    if !(boss || holds(&seed.tags, AFFIXES_TAG)) || kept {
         return Vec::new();
     }
     let mut open: Vec<(usize, &BossMod)> = (mods.iter().enumerate())
@@ -354,12 +353,16 @@ impl Sim {
             .unwrap_or_default();
         let held = rows.iter().filter_map(|&row| mods.get(row));
         let mut out = Application::default();
-        for path in held.flat_map(|row| &row.held) {
-            if !ready(path, &content.prefabs) {
+        let held = held.flat_map(|row| {
+            let aura = row.aura.as_ref().map(crate::data::ModAura::path);
+            row.held.iter().cloned().chain(aura)
+        });
+        for path in held {
+            if !ready(&path, &content.prefabs) {
                 debug!(effect = %path, "a boss mod's effect the engine does not run whole");
                 continue;
             }
-            let applied = self.apply_untold(id, path, now);
+            let applied = self.apply_untold(id, &path, now);
             let own = |out: &Outgoing| matches!(out.event, WorldEvent::MobSheetChanged { mob, .. } if mob == id);
             out.events
                 .extend(applied.events.into_iter().filter(|out| !own(out)));

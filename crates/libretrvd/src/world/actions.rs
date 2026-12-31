@@ -1931,6 +1931,7 @@ impl Actions {
             true
         } else {
             path.starts_with(ABILITY_ITEM_PREFIX)
+                || path.starts_with(net_event::POWERUP_PREFIX.as_bytes())
         };
         if !served {
             let cancel = protocol::cancel_interaction(entity, counter);

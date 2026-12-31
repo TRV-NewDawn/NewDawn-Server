@@ -15,9 +15,32 @@ invites:
   # answered WORLD_JOIN_RESULT 3 with the seconds left. The wiki (12/6/16) mentions "an internal
   # cooldown to reduce /joinme spamming"; the gap of 3 is a guess.
   gap_s: 3
+  # The same player again, answered the same way: the client shows no other invite of one player
+  # for 31 seconds after it showed one.
+  same_player_s: 32
 channels:
   # The global chat channels and Trade a session keeps at once; one more is refused CHAT_ERROR 6,
   # $ChatError_TooManyChannels. The 4 is a guess: the official client joins one per login.
   most: 4
+links:
+  # The sites whose addresses players may write in chat while the feature chat_links is on, until an admin sets others
+  # (site.chat_links). All below a site counts, and with a folder only that. With club: before it, a site counts only in
+  # club chat and club messages.
+  sites:
+    - trovesaurus.com
+    - trove.aallyn.net
+    - trv-newdawn.com
+    - soruden.fr
+    - wolfkit.dev
+    - mystic-cave.com
+    - libretrv.com
+    - discord.gg/trv-newdawn
+    - discord.gg/libretrv
+    - discord.com/invite/trv-newdawn
+    - discord.com/invite/libretrv
+    - club:discord.gg
+    - club:discord.com/invite
+  # What who writes another one is told.
+  answer: That link isn't allowed here.
 # Mastery gates ($ChatError_MasteryRequiredToJoin, $ChatError_MasteryRequiredForChat; wiki Mastery Rank 5 to join a
 # custom channel) are off on a small server. trvd serves no custom channel.

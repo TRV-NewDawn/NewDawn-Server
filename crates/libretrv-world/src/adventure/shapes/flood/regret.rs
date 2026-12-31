@@ -159,7 +159,7 @@ impl Shape for Regret {
     }
 
     fn version(&self) -> u32 {
-        super::version()
+        super::VERSION
     }
 
     /// Its liquids are the shape's own.

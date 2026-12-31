@@ -369,39 +369,42 @@ fn orphan_child_end_is_told() {
     assert_eq!(changed(&ended), [buff], "{ended:?}");
 }
 
-/// NW14: a minion with a lifetime that a mob cast goes at the tick after its mob's removal, so it
-/// never turns on the mobs; a player's of the same prefab lives on.
+/// A minion with a lifetime that a mob cast lives out its time once its mob is gone, still of the
+/// mobs' side: hers is its foe, another mob isn't.
 #[test]
-fn lifetime_minion_dies_with_mob() {
+fn lifetime_minion_outlives_mob() {
     const PET: &str = "abilities/test/lifetime_pet";
     let pet = Prefab {
         path: prefab_key(PET),
-        lifetime: Some(20.0),
+        lifetime: Some(2.0),
         ..chicken()
     };
     let mut rig = Rig::new(vec![], vec![pet]);
     let alice = rig.join(1);
-    let mob = rig.mobs(1, standing_mob(), 1)[0];
+    let [mob, other] = rig.mobs(1, standing_mob(), 2)[..] else {
+        panic!("two mobs");
+    };
     let at = [4.5, GROUND, 4.5];
     let raised = |rig: &mut Rig, caster| {
         let events = rig.spawn(EntitySpawn::new(PET, at, caster), 0);
         sown(&events).first().map(|view| view.entity).unwrap()
     };
-    let (mobs, hers) = (raised(&mut rig, mob), raised(&mut rig, alice));
-    let mut went = Vec::new();
-    for ms in [40, 80] {
-        went.extend(gone(&rig.tick(ms)).into_iter().map(|(entity, _)| entity));
-    }
-    assert!(went.is_empty(), "both live while the mob does: {went:?}");
+    let (theirs, hers) = (raised(&mut rig, mob), raised(&mut rig, alice));
     rig.outside(100, |instance, now| instance.sim.remove_mob(mob, now));
-    for ms in [120, 160] {
+    let mut went = Vec::new();
+    for ms in (120..=1960).step_by(40) {
         went.extend(gone(&rig.tick(ms)).into_iter().map(|(entity, _)| entity));
     }
-    assert_eq!(
-        went,
-        [mobs],
-        "the mob's goes at the next tick, hers ({hers}) stays"
-    );
+    assert!(went.is_empty(), "{went:?}");
+    rig.outside(1980, |instance, _| {
+        let side = instance.sim.side_of(theirs, false);
+        let foes = [alice, hers, other].map(|id| instance.sim.hostile(side, id));
+        assert_eq!((side, foes), ((mob, true), [true, true, false]));
+    });
+    for ms in [2000, 2040] {
+        went.extend(gone(&rig.tick(ms)).into_iter().map(|(entity, _)| entity));
+    }
+    assert!(went.contains(&theirs), "{went:?}");
 }
 
 #[test]
