@@ -6,15 +6,11 @@ use libretrv_entity::{Body, BuildError, Delta, Obj, UpdateBuilder, Val};
 use super::entities::{asset_spawn, entity_update, transform_component};
 use super::events::net_event_message;
 use super::minigames::GAME_COMPONENT;
-use super::store::ABILITY_BAR_COMPONENT;
-use crate::world::content::BAR_SLOTS;
+use super::powerups::InSlot;
 use crate::world::net_event::{self, Param};
 
 /// The team id of the flag that is no team's; the teams' follow it.
 pub const NEUTRAL: i64 = super::minigames::GAME_TEAM - 1;
-
-/// The bar's slot a carried flag lies in.
-const FLAG_SLOT: u64 = 28;
 
 /// A carried flag's f1 in the game service, the same for each flag; what it says is not known.
 const CARRIED_KIND: i64 = 428;
@@ -90,19 +86,13 @@ pub fn event(entity: u64, event: FlagEvent, flag: u64) -> RawMessage {
     net_event_message(entity, name, &flag, net_event::ANNOUNCER_COMPONENT_ID)
 }
 
-/// The bar of the player `entity` now holds the flag of a team, `(item id, team)`, or none.
-pub fn held(entity: u64, flag: Option<(u64, i64)>) -> Result<RawMessage, BuildError> {
-    let slot = match flag {
-        Some((item, team)) => Obj::new()
-            .with(0, Val::prefab(&prefab(team), item.cast_signed()))
-            .with(1, Val::Int(1)),
-        None => Obj::new().with(0, Val::Null).with(1, Val::Int(0)),
-    };
-    let mut bar = Delta::new(ABILITY_BAR_COMPONENT)?;
-    bar.set_index(0, BAR_SLOTS as u64, FLAG_SLOT, Val::Obj(slot))?;
-    let mut run = UpdateBuilder::new();
-    run.push_delta(&bar);
-    Ok(entity_update(entity, &[run.bytes()]))
+/// The slot `slot` of the bar of the player `entity` now holds the flag of a team, `(item id, team)`, or
+/// nothing.
+pub fn held(entity: u64, slot: usize, flag: Option<(u64, i64)>) -> Result<RawMessage, BuildError> {
+    let prefab = flag.map(|(item, team)| (prefab(team), item));
+    let holds =
+        (prefab.as_ref()).map_or(InSlot::Empty, |(prefab, item)| InSlot::Item(prefab, *item));
+    super::powerups::bar(entity, &[(slot, holds)])
 }
 
 /// The game service `service` now tells where the flags are.
@@ -160,13 +150,13 @@ mod tests {
         ]);
         assert_eq!(bytes(&home), seen);
 
-        let empty = held(9, None).unwrap();
+        let empty = held(9, 28, None).unwrap();
         let seen = [
             0x94, 0x03, 0x0d, 0x3e, 0xae, 0x3c, 0xc4, 0x03, 0x5e, 0x01, 0x00, 0x10, 0x00, 0x1e,
             0x08, 0x1e,
         ];
         assert_eq!(bytes(&empty), seen);
-        assert!(held(9, Some((7, NEUTRAL))).is_ok());
+        assert!(held(9, 28, Some((7, NEUTRAL))).is_ok());
         let lies = Standing {
             entity: 5,
             cell: [1, 2, 3],

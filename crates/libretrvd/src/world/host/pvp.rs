@@ -1,6 +1,7 @@
 //! The PvP matches an admin opens (data/minigames.yaml's `pvp:`, "PvP match").
 
 mod flags;
+mod powerups;
 
 use std::collections::BTreeMap;
 use std::sync::{Arc, PoisonError};
@@ -17,12 +18,12 @@ use libretrv_world::pads::Pads;
 use libretrv_world::{EntityId, ObjectSpec, SessionId, WorldError};
 use tracing::{debug, error, info, warn};
 
-use super::minigame::centre_top;
+use super::minigame::{LONGEST_SWEEP, centre_top};
 use super::tally::PvpCount;
 use super::{Delivery, GameMap, HostedWorld, WorldHost};
 use crate::protocol;
 use crate::protocol::minigames::{self as wire, Board, GAME_TEAM, LONE_TEAMS, Row, State, Team};
-use crate::world::content::{PvpData, PvpMode};
+use crate::world::content::{BAR_SLOTS, PvpData, PvpMode};
 
 /// The label of a match's world, its name's stem.
 const LABEL: &str = "pvp";
@@ -134,6 +135,7 @@ struct Fighter {
     fought: bool,
     /// When it may come back from its death.
     back: Option<Instant>,
+    hand: powerups::Hand,
     /// Its arrival.
     since: Instant,
 }
@@ -179,6 +181,7 @@ pub(super) struct Match {
     barred: u8,
     /// Capture the Flag's.
     flags: Option<flags::Flags>,
+    powerups: Option<powerups::Powerups>,
     /// The scores of those who left, by team.
     left: BTreeMap<i64, i32>,
     game_service: u64,
@@ -222,6 +225,7 @@ impl Match {
             sides,
             barred: 0,
             flags: None,
+            powerups: None,
             left: BTreeMap::new(),
             game_service: 0,
             board: 0,
@@ -471,6 +475,10 @@ impl WorldHost {
                 "a map without the stands of Capture the Flag"
             );
         }
+        let on = &self.registry.content().pvp_powerups_on;
+        let powerups = (on.load(std::sync::atomic::Ordering::Relaxed))
+            .then(|| powerups::Powerups::of_map(&pads))
+            .flatten();
         if !room.tagged(CLASS_RULE_TAG).is_empty() {
             warn!(
                 map = setup.map,
@@ -521,6 +529,7 @@ impl WorldHost {
         let made = Match {
             barred,
             flags,
+            powerups,
             left: BTreeMap::new(),
             game_service,
             board,
@@ -603,6 +612,7 @@ impl WorldHost {
             last: None,
             fought: false,
             back: None,
+            hand: powerups::Hand::default(),
             since: now,
         };
         game.players.insert(session, fighter);
@@ -663,6 +673,7 @@ impl WorldHost {
         if state == State::Playing {
             own.extend(self.flags_for_newcomer(world));
         }
+        own.extend(self.powerups_for_newcomer(world));
         inbox.bar_rides(barred);
         self.deliver_frame(session, own, Delivery::Reliable);
         self.registry.set_stat_rescaler(session, wire::PVP_RANGES);
@@ -845,6 +856,48 @@ impl WorldHost {
         back.is_some_and(|back| back > now + Duration::from_secs(1))
     }
 
+    /// `session`'s player moved to `at`: in a match that plays it takes the flags and the powerups it
+    /// touches.
+    pub(super) fn match_moved(&mut self, session: SessionId, at: [f32; 3]) {
+        if self.matches.is_empty() {
+            return;
+        }
+        let Some(world) = self.registry.world_of(session) else {
+            return;
+        };
+        let now = Instant::now();
+        let Some(game) = self.matches.get_mut(&world) else {
+            return;
+        };
+        let (flags, powerups) = (game.flags.is_some(), game.powerups.is_some());
+        let Some(fighter) = game.players.get_mut(&session) else {
+            return;
+        };
+        let from = fighter.last.replace(at).unwrap_or(at);
+        let dead = fighter.back.is_some_and(|back| back > now);
+        if game.state != State::Playing || dead {
+            return;
+        }
+        let long = (0..3).any(|axis| (at[axis] - from[axis]).abs() > LONGEST_SWEEP);
+        let from = if long { at } else { from };
+        if flags {
+            self.touch_flags(world, session, (from, at), now);
+        }
+        if powerups {
+            self.take_powerups(world, session, (from, at), now);
+        }
+    }
+
+    /// The first slot free at `now` of the bar of `session`'s player in the match of `world`, where
+    /// the original put a flag or a powerup.
+    fn free_slot(&self, world: WorldId, session: SessionId, now: Instant) -> Option<usize> {
+        let mut taken = self.taken_slots(session)?;
+        let game = self.matches.get(&world)?;
+        taken.extend(game.players.get(&session)?.hand.slots(now));
+        taken.extend(game.flags.as_ref().and_then(|flags| flags.slot_of(session)));
+        (0..BAR_SLOTS).find(|slot| !taken.contains(slot))
+    }
+
     /// Queues `frame` for every player of the match of `world`.
     fn tell_match(&mut self, world: WorldId, frame: &[RawMessage]) {
         if frame.is_empty() {
@@ -980,6 +1033,7 @@ impl WorldHost {
             self.deliver_frame(session, vec![line], Delivery::Reliable);
         }
         self.follow_flags(world, now);
+        self.follow_powerups(world, now);
         loop {
             let Some(game) = self.matches.get_mut(&world) else {
                 return;
@@ -1276,6 +1330,16 @@ impl WorldHost {
         game.state = State::Playing;
         game.flags = Some(flags::Flags::at(stands, takes));
         self.follow_flags(world, Instant::now());
+    }
+
+    /// The match of `world` plays now, with a powerup's box at each of `cells`.
+    #[cfg(test)]
+    pub(crate) fn play_test_powerups(&mut self, world: WorldId, cells: &[[i32; 3]]) {
+        if let Some(game) = self.matches.get_mut(&world) {
+            game.state = State::Playing;
+            game.powerups = powerups::Powerups::at(cells);
+        }
+        self.follow_powerups(world, Instant::now());
     }
 
     /// The score of `session`'s player in the match of its world.

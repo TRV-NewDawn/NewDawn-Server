@@ -2123,6 +2123,24 @@ impl PlayerBuilder {
         bar.into_iter().map(|(path, id, _)| (path, id)).collect()
     }
 
+    /// The slots of the bar of [`PlayerBuilder::usable_bar_at`] that hold an item, a locked one too.
+    #[must_use]
+    pub fn taken_slots(
+        &self,
+        class: i64,
+        level: u64,
+        choices: Option<&PlayerProfile>,
+        swaps: &BTreeMap<String, Equippable>,
+        tiers: bool,
+    ) -> BTreeSet<usize> {
+        let ids = OwnIds {
+            entity: 0,
+            embedded: Vec::new(),
+        };
+        let layout = self.layout(class, level, self.chosen(choices), swaps, tiers, &ids);
+        layout.bar.into_iter().map(|(slot, ..)| slot).collect()
+    }
+
     /// [`PlayerBuilder::usable_bar_at`] with each item's slot type, its 0x82 f0 (a cave explorer's
     /// locks go by it, `host::WorldHost::usable_bar`).
     #[must_use]

@@ -116,7 +116,7 @@ async fn open_match(shared: &Arc<Shared>) {
 }
 
 /// One of `from`, by chance.
-fn pick<T>(from: &[T]) -> Option<&T> {
+pub(crate) fn pick<T>(from: &[T]) -> Option<&T> {
     let mut bytes = [0; 8];
     // With no randomness to be had, the first.
     let _ = crate::token::fill_random(&mut bytes);

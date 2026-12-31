@@ -233,6 +233,8 @@ pub struct WorldContent {
     pub full_bags_on: Arc<std::sync::atomic::AtomicBool>,
     /// Whether the sky's day is three times as long.
     pub long_days_on: Arc<std::sync::atomic::AtomicBool>,
+    /// Whether new PvP matches have powerups ([`crate::minigame::POWERUPS`]).
+    pub pvp_powerups_on: Arc<std::sync::atomic::AtomicBool>,
     /// Whether names have the looks that admins gave them.
     pub name_styles_on: Arc<std::sync::atomic::AtomicBool>,
     /// Whether players may enter the Geode surface ([`crate::worlds::adventure2::GEODE_SURFACE`]).
@@ -343,6 +345,7 @@ impl WorldContent {
             battle_block_on: Arc::default(),
             full_bags_on: Arc::default(),
             long_days_on: Arc::default(),
+            pvp_powerups_on: Arc::default(),
             name_styles_on: Arc::default(),
             geode_surface_on: Arc::default(),
             forms: crate::conveyance_forms::ConveyanceForms::default(),
@@ -934,6 +937,7 @@ impl WorldContent {
             battle_block_on: Arc::default(),
             full_bags_on: Arc::default(),
             long_days_on: Arc::default(),
+            pvp_powerups_on: Arc::default(),
             name_styles_on: Arc::default(),
             geode_surface_on: Arc::default(),
             forms: forms.clone(),
@@ -1168,6 +1172,7 @@ fn world_prefabs(
         // The harvest layers' live entities, with their chains (`crate::live_plants`).
         .chain(crate::adventure::harvest::HarvestTable::builtin().live_prefabs())
         .chain(data.player_place_effects().iter().cloned())
+        .chain(crate::minigame::POWERUPS.map(|(_, effect)| effect.to_owned()))
         .chain(recipes.iter().flat_map(|recipe| recipe.completion.clone()))
         .chain((recipes.iter()).flat_map(|recipe| recipe.station_completion.clone()))
         .chain(crate::gearcraft::splitters())

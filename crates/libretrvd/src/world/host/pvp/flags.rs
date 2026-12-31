@@ -11,7 +11,6 @@ use libretrv_world::minigame::{self, FLAG_STAND_TAGS, FLAG_TAKE_TAGS};
 use libretrv_world::pads::Pads;
 use tracing::{debug, error};
 
-use super::super::minigame::LONGEST_SWEEP;
 use super::{Match, SCORE_FIELD, WorldHost};
 use crate::protocol::flags::{self as wire, Carried, FlagEvent, NEUTRAL, Standing};
 use crate::protocol::minigames::{Board, Row, State};
@@ -33,6 +32,7 @@ enum At {
         session: SessionId,
         player: u64,
         item: u64,
+        slot: usize,
     },
     /// Nowhere until `due`.
     Gone { due: Instant },
@@ -130,6 +130,16 @@ impl Flags {
             |flag: &Flag| matches!(flag.at, At::Carried { session: s, .. } if s == session);
         self.flags.iter().position(carries)
     }
+
+    /// The bar's slot of the flag `session`'s player carries.
+    pub(super) fn slot_of(&self, session: SessionId) -> Option<usize> {
+        self.flags.iter().find_map(|flag| match flag.at {
+            At::Carried {
+                session: s, slot, ..
+            } if s == session => Some(slot),
+            _ => None,
+        })
+    }
 }
 
 /// Where a flag on the cell `cell` stands.
@@ -196,38 +206,27 @@ impl WorldHost {
         }
     }
 
-    /// `session`'s player moved to `at`: it takes a flag it touches, sends its own team's home and
-    /// scores with the one it carries.
-    pub(in crate::world::host) fn flag_moved(&mut self, session: SessionId, at: [f32; 3]) {
-        if self.matches.is_empty() {
-            return;
-        }
-        let Some(world) = self.registry.world_of(session) else {
-            return;
-        };
-        if (self.matches.get(&world)).is_none_or(|game| game.flags.is_none()) {
-            return;
-        }
-        let Some(data) = self.pvp_data().map(|data| data.flags) else {
+    /// `session`'s player, moving `from` one place `to` another, takes a flag it touches, sends its own
+    /// team's home and scores with the one it carries.
+    pub(super) fn touch_flags(
+        &mut self,
+        world: WorldId,
+        session: SessionId,
+        (from, to): ([f32; 3], [f32; 3]),
+        now: Instant,
+    ) {
+        let Some(data) = self.minigames.as_ref().map(|m| m.data.pvp.flags) else {
             return;
         };
-        let now = Instant::now();
+        let Some(slot) = self.free_slot(world, session, now) else {
+            return;
+        };
         let item = self.registry.next_entity_id().0;
         let Some(game) = self.matches.get_mut(&world) else {
             return;
         };
-        let Some(fighter) = game.players.get_mut(&session) else {
-            return;
-        };
-        let from = fighter.last.replace(at).unwrap_or(at);
-        let dead = fighter.back.is_some_and(|back| back > now);
-        if game.state != State::Playing || dead {
-            return;
-        }
-        let long = (0..3).any(|axis| (at[axis] - from[axis]).abs() > LONGEST_SWEEP);
-        let from = if long { at } else { from };
-        let touched = |cell: [i32; 3]| minigame::touches(&data.reach, from, at, cell);
-        let told = game.flag_touched(session, item, &data, now, &touched);
+        let touched = |cell: [i32; 3]| minigame::touches(&data.reach, from, to, cell);
+        let told = game.flag_touched(session, (item, slot), &data, now, &touched);
         self.tell_match(world, &told);
     }
 
@@ -257,7 +256,7 @@ impl WorldHost {
             return;
         };
         let flag = &mut flags.flags[index];
-        let At::Carried { player, .. } = flag.at else {
+        let At::Carried { player, slot, .. } = flag.at else {
             return;
         };
         let cell = cell.unwrap_or(flag.stand);
@@ -272,7 +271,7 @@ impl WorldHost {
         let spawned = |&other| wire::event(other, FlagEvent::Spawned, entity);
         told.0.extend(players.iter().map(spawned));
         told.0.push(wire::event(player, FlagEvent::Dropped, entity));
-        told.say(wire::held(player, None));
+        told.say(wire::held(player, slot, None));
         told.say(flags.places(service));
         debug!(world = %world, player, "a flag is dropped");
         self.tell_match(world, &told.0);
@@ -295,8 +294,10 @@ impl WorldHost {
                     standing_at(cell),
                     due.is_some(),
                 )),
-                At::Carried { player, item, .. } => {
-                    told.say(wire::held(player, Some((item, flag.team))));
+                At::Carried {
+                    player, item, slot, ..
+                } => {
+                    told.say(wire::held(player, slot, Some((item, flag.team))));
                 }
                 At::Gone { .. } => {}
             }
@@ -311,22 +312,22 @@ impl Match {
     pub(super) fn flags_down(&mut self) -> Vec<RawMessage> {
         let mut told = Told::default();
         for flag in self.flags.iter_mut().flat_map(|flags| &mut flags.flags) {
-            if let At::Carried { player, .. } = flag.at {
+            if let At::Carried { player, slot, .. } = flag.at {
                 flag.at = At::Gone {
                     due: Instant::now(),
                 };
-                told.say(wire::held(player, None));
+                told.say(wire::held(player, slot, None));
             }
         }
         told.0
     }
 
     /// What the player of `session` does with the flags whose cells it has `touched`: the
-    /// messages for all. `item` is a new id, for a flag it takes.
+    /// messages for all. `item` is a new id and `slot` a free one of its bar, for a flag it takes.
     fn flag_touched(
         &mut self,
         session: SessionId,
-        item: u64,
+        (item, slot): (u64, usize),
         data: &PvpFlags,
         now: Instant,
         touched: &dyn Fn([i32; 3]) -> bool,
@@ -367,10 +368,11 @@ impl Match {
                     session,
                     player,
                     item,
+                    slot,
                 };
                 told.0
                     .push(wire::event(player, FlagEvent::PickedUp, entity));
-                told.say(wire::held(player, Some((item, flag.team))));
+                told.say(wire::held(player, slot, Some((item, flag.team))));
             }
             told.0.push(despawn(entity, cell));
             changed = true;
@@ -378,7 +380,7 @@ impl Match {
         let takes = flags.takes.get(&team).map_or(&[][..], Vec::as_slice);
         let scored = carried.filter(|_| takes.iter().any(|&cell| touched(cell)));
         if let Some(index) = scored
-            && let At::Carried { item, .. } = flags.flags[index].at
+            && let At::Carried { item, slot, .. } = flags.flags[index].at
         {
             let flag = &mut flags.flags[index];
             let (points, back_s) = if flag.team == NEUTRAL {
@@ -397,7 +399,7 @@ impl Match {
                 .with(SCORE_FIELD, Val::Int(fighter.score.into()));
             let key = fighter.key();
             told.0.push(wire::event(player, FlagEvent::Captured, item));
-            told.say(wire::held(player, None));
+            told.say(wire::held(player, slot, None));
             changed = true;
             let score = self.team_score(team);
             let scored = Board::default()

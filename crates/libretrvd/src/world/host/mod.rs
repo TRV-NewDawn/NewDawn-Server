@@ -4445,7 +4445,7 @@ impl WorldHost {
         }
         self.tend_by_riding(session, position, rotation.yaw, arrived);
         self.minigame_moved(session, [position.x, position.y, position.z]);
-        self.flag_moved(session, [position.x, position.y, position.z]);
+        self.match_moved(session, [position.x, position.y, position.z]);
         self.walked(session, [position.x, position.y, position.z]);
         let period = self.transform_period;
         let actual = [position.x, position.y, position.z];
@@ -4768,13 +4768,7 @@ impl WorldHost {
         let class = self.classes.wire(view.class)?;
         let level = self.level(session);
         let (swaps, tiers) = (self.swap_ins(session), self.engine_class(session));
-        let choices = self.members.get(&session).map(|member| {
-            PlayerProfile::new(String::new(), class, [0.0; 3])
-                .with_selected(member.selected.clone())
-                .with_emblems(member.emblems.clone())
-                .with_collected(member.collected.clone())
-                .with_subclasses(self.wire_subclasses(session))
-        });
+        let choices = self.bar_choices(session, class);
         let ids = self.own_ids(view.entity);
         let players = self.entry.players();
         let bar = players.usable_bar_typed(class, level, choices.as_ref(), &swaps, tiers, &ids);
@@ -4786,6 +4780,29 @@ impl WorldHost {
         };
         let bar = bar.into_iter().filter(|(_, _, slot_type)| open(*slot_type));
         Some(bar.map(|(path, id, _)| (path, id)).collect())
+    }
+
+    /// The slots that the abilities and chosen collectables of `session`'s player take on its bar, its
+    /// locked ones too.
+    pub(super) fn taken_slots(&self, session: SessionId) -> Option<BTreeSet<usize>> {
+        let world = self.registry.world_of(session)?;
+        let class = self.registry.instance(world)?.player(session)?.class;
+        let class = self.classes.wire(class)?;
+        let (swaps, tiers) = (self.swap_ins(session), self.engine_class(session));
+        let choices = self.bar_choices(session, class);
+        let (level, players) = (self.level(session), self.entry.players());
+        Some(players.taken_slots(class, level, choices.as_ref(), &swaps, tiers))
+    }
+
+    /// What `session`'s player chose for its bar, in the class `class`.
+    fn bar_choices(&self, session: SessionId, class: i64) -> Option<PlayerProfile> {
+        self.members.get(&session).map(|member| {
+            PlayerProfile::new(String::new(), class, [0.0; 3])
+                .with_selected(member.selected.clone())
+                .with_emblems(member.emblems.clone())
+                .with_collected(member.collected.clone())
+                .with_subclasses(self.wire_subclasses(session))
+        })
     }
 
     /// The slot type at which `session`'s player's usable bar binds `path`

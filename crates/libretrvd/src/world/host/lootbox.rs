@@ -210,6 +210,9 @@ impl WorldHost {
         item: i64,
         counter: i64,
     ) {
+        if self.use_powerup(session, item, counter) {
+            return;
+        }
         if let Some(opened) = self.welcome_crate(store, session, item) {
             // One whose pool the player owns whole stays, its use cancelled (`welcome_back`).
             if !opened && let Some(member) = self.members.get(&session) {

@@ -18,6 +18,7 @@ use libretrv_world::ability_entities::ShotHit;
 use libretrv_world::fishing::FishInput;
 use libretrv_world::loot_tags::LootTags;
 use libretrv_world::lootbox::{LootboxBook, thrown_creatures};
+use libretrv_world::minigame::POWERUPS;
 use libretrv_world::{BlockCatalog, ObjectCatalog, SessionId, WorldContent};
 use libretrv_world::{baits, boosts, gearcraft};
 use tokio::time::Instant;
@@ -1862,9 +1863,10 @@ impl Actions {
                     || def.adventure.is_some()
                     || boosts::potion(def)
             });
-            used || gearcraft::item_roots(context.recipes, context.items, item).is_some()
+            let powerup = (POWERUPS.iter()).any(|(powerup, _)| powerup.eq_ignore_ascii_case(item));
+            used || powerup || gearcraft::item_roots(context.recipes, context.items, item).is_some()
         }) {
-            // A ring box, a donation or weekly net box, a boost, a mysticism potion, an item used
+            // A PvP match's powerup, a ring box, a donation or weekly net box, a boost, a mysticism potion, an item used
             // by its effects or a bait. Also an experience coin, a title item, an adventure
             // crystal or a gearcraft item. Its use alone uses it up. For the crystal see
             // `FUN_1405f6130`, for the effects `FUN_140675090`. The title item's use is the

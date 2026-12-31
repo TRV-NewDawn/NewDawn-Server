@@ -1818,6 +1818,10 @@ pub const FLAG_DROPPED: &str = "FlagDropped";
 pub const FLAG_RETURNED: &str = "FlagReturned";
 /// See [`FLAG_SPAWNED`], with the item id the flag had.
 pub const FLAG_CAPTURED: &str = "FlagCaptured";
+/// `NotifyPowerupChange (string)` on the player who took a PvP powerup, always seen with an empty text.
+pub const NOTIFY_POWERUP_CHANGE: &str = "NotifyPowerupChange";
+/// Field 4 of [`NOTIFY_POWERUP_CHANGE`].
+pub const POWERUP_COMPONENT_ID: u32 = component(NOTIFY_POWERUP_CHANGE);
 /// Field 4 of the minigame announcer's events: its component on the player's entity, 0x2B2's
 /// index (the set's component of `Waiting`).
 pub const ANNOUNCER_COMPONENT_ID: u32 = component(WAITING);

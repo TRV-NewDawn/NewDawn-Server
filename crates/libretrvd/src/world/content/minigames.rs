@@ -119,6 +119,8 @@ pub struct PvpData {
     pub private: BTreeMap<String, String>,
     /// Capture the Flag's.
     pub flags: PvpFlags,
+    /// The powerups'.
+    pub powerups: PvpPowerups,
     /// The teams' colours, team 0 first.
     pub colours: Vec<u32>,
     /// The colour of a player on a team of its own.
@@ -140,6 +142,16 @@ pub struct PvpFlags {
     /// How long a dropped flag lies.
     pub loose_s: f64,
     /// How near a player must come to a flag, or to its team's place for them.
+    pub reach: libretrv_world::minigame::Reach,
+}
+
+/// The powerups' boxes.
+#[derive(Debug, Clone, Copy, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct PvpPowerups {
+    /// How long after it was taken a box is back, in seconds.
+    pub back_s: f64,
+    /// How near a player must come to a box.
     pub reach: libretrv_world::minigame::Reach,
 }
 
@@ -252,12 +264,13 @@ impl PvpData {
             self.flags.neutral_back_s,
             self.flags.team_back_s,
             self.flags.loose_s,
+            self.powerups.back_s,
         ]
         .iter()
         .any(|&wait| wait < 0.0)
             || (self.modes.values()).any(|mode| mode.flags && mode.teams < 2)
         {
-            Some("a flag's waits must not be below 0, its match needs teams")
+            Some("a flag's and a powerup's waits must not be below 0, a flag's match needs teams")
         } else if self.min_players < 2 || self.open_s <= 0.0 {
             Some("a match needs two players and some time to find them")
         } else if (self.private.values())

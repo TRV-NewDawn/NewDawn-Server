@@ -322,6 +322,110 @@ fn flags_are_taken_scored_and_returned() {
     drain(&mut to_alice);
 }
 
+/// A powerup's box: Alice takes it and holds its item in the first free slot of her bar, the next one
+/// takes its place in the next slot, and only the one she holds can be used, once. The box is back
+/// after its time and goes to who still stands there.
+#[test]
+fn powerups_are_taken_swapped_and_used() {
+    use crate::protocol::ABILITY_BAR_COMPONENT;
+    use libretrv_entity::{Change, UpdateView, Val};
+
+    let mut f = Fixture::start(None);
+    let minigames = crate::world::content::Minigames::new(
+        crate::world::content::MinigamesData::builtin(),
+        std::path::Path::new("/nonexistent"),
+        &Default::default(),
+        &[],
+    );
+    f.host.set_minigames(Some(Arc::new(minigames)));
+    f.host.open_test_match(f.hub, "dm_2", 4, f.spawn);
+    let (alice, bob) = (f.account("Alice"), f.account("Bob"));
+    let (mut to_alice, _) = f.join(1, alice, 41);
+    let (mut to_bob, _) = f.join(2, bob, 42);
+    let cell = |x: i32| {
+        let at = [f.spawn[0] + x as f32, f.spawn[1], f.spawn[2]];
+        at.map(|v| v.floor() as i32)
+    };
+    f.host.play_test_powerups(f.hub, &[cell(6), cell(12)]);
+    // Each slot of the bars told, with the id of the item it now holds.
+    let slots = |messages: &[RawMessage]| -> Vec<(u64, Option<i64>)> {
+        let mut told = Vec::new();
+        for message in messages {
+            let run = message.field(1).and_then(|field| field.value.as_bytes());
+            let Some(Ok(update)) = run.map(|run| UpdateView::parse(run)) else {
+                continue;
+            };
+            let bar = update.component(ABILITY_BAR_COMPONENT);
+            for (slot, change) in bar
+                .and_then(|bar| bar.patch(0, 0))
+                .into_iter()
+                .flat_map(|p| p.entries)
+            {
+                let Change::Update(Val::Obj(held)) = change else {
+                    continue;
+                };
+                let id = match held.get(0, 0) {
+                    Some(Val::Entity(item)) => Some(item.id),
+                    Some(Val::Prefab { id, .. }) => Some(*id),
+                    _ => None,
+                };
+                told.push((slot, id));
+            }
+        }
+        told
+    };
+    let taken = f.host.taken_slots(SessionId(1)).unwrap();
+    let first = (0..).find(|slot| !taken.contains(slot)).unwrap() as u64;
+    let second = (first + 1..)
+        .find(|&slot| !taken.contains(&(slot as usize)))
+        .unwrap();
+
+    f.step(1, [1.0, 0.0, 0.0]);
+    drain(&mut to_alice);
+    drain(&mut to_bob);
+    f.step(1, [6.0, 0.0, 0.0]);
+    let own = drain(&mut to_alice);
+    assert!(names(&own).contains(&"NotifyPowerupChange".to_owned()));
+    let [(slot, Some(old))] = slots(&own)[..] else {
+        panic!("{:?}", slots(&own));
+    };
+    assert_eq!(slot, first);
+    let seen = drain(&mut to_bob);
+    assert_eq!(slots(&seen), [(first, Some(old))]);
+    assert!(!names(&seen).contains(&"NotifyPowerupChange".to_owned()));
+
+    f.step(1, [12.0, 0.0, 0.0]);
+    let [(emptied, None), (slot, Some(new))] = slots(&drain(&mut to_alice))[..] else {
+        panic!("one slot emptied, the next filled");
+    };
+    assert_eq!((emptied, slot), (first, second));
+
+    // The replaced item is not hers any more; nor is the new one Bob's.
+    assert!(!f.host.use_powerup(SessionId(1), old, 7));
+    assert!(!f.host.use_powerup(SessionId(2), new, 7));
+    f.host.use_box(&mut f.store, SessionId(1), new, 8);
+    let used = drain(&mut to_alice);
+    assert_eq!(slots(&used), [(second, None)]);
+    assert!(!names(&used).contains(&"CancelInteractionRPC".to_owned()));
+    assert!(!f.host.use_powerup(SessionId(1), new, 9));
+
+    let later = Instant::now() + Duration::from_secs(9);
+    f.host.follow_powerups(f.hub, later);
+    assert_eq!(slots(&drain(&mut to_alice)), [(second, None)]);
+    f.host
+        .follow_powerups(f.hub, later + Duration::from_secs(2));
+    let [(slot, Some(_))] = slots(&drain(&mut to_alice))[..] else {
+        panic!("the box came back where she stands");
+    };
+    assert_eq!(slot, first);
+
+    // A dead player neither takes nor uses one.
+    f.host.pvp_died(SessionId(2), EntityId(41));
+    drain(&mut to_bob);
+    f.step(2, [6.0, 0.0, 0.0]);
+    assert_eq!(slots(&drain(&mut to_bob)), []);
+}
+
 /// The only player of the first team leaves at 0 to 0: the one who stayed wins.
 #[test]
 fn a_left_team_does_not_win() {

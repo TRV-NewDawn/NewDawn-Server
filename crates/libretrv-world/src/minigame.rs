@@ -209,6 +209,26 @@ pub const FLAG_STAND_TAGS: [u8; 5] = [20, 21, 22, 23, 24];
 /// (`pvptag_ctf_flagcapture_*`).
 pub const FLAG_TAKE_TAGS: [u8; 4] = [12, 13, 14, 15];
 
+/// The gameplay tag of a powerup's box on a PvP map: every one of the 23, 6 and 32 marks of three maps
+/// had its box in a recorded match.
+pub const POWERUP_TAG: u8 = 25;
+
+/// The powerups, equally likely (`pvp/pvp_powerup_pickup`): the item, and the effect its use puts on.
+pub const POWERUPS: [(&str, &str); 3] = [
+    (
+        "pvp/pvp_consumable_heal_35",
+        "abilities/pvp/use_consumable_heal_35",
+    ),
+    (
+        "pvp/pvp_consumable_speed_boost",
+        "abilities/pvp/use_consumable_speed_boost",
+    ),
+    (
+        "pvp/pvp_consumable_juggernaut",
+        "abilities/pvp/use_consumable_juggernaut",
+    ),
+];
+
 /// The rule tags of a minigame map, each allowing a conveyance kind (`Mount` 0, `Cart` 1,
 /// `Wings` 2, `Boat` 3). The text: "Placing this in a minigame map allows mounts / mag riders
 /// / wings / boats to be used" (the `gametag_rule_mount|cart|wings|boat` prefabs and their
