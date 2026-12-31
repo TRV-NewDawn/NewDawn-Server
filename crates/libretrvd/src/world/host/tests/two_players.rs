@@ -426,6 +426,62 @@ fn powerups_are_taken_swapped_and_used() {
     assert_eq!(slots(&drain(&mut to_bob)), []);
 }
 
+/// A death no player dealt costs a lone player a point.
+#[test]
+fn an_undealt_death_costs_a_point() {
+    let mut f = Fixture::start(None);
+    let minigames = crate::world::content::Minigames::new(
+        crate::world::content::MinigamesData::builtin(),
+        std::path::Path::new("/nonexistent"),
+        &Default::default(),
+        &[],
+    );
+    f.host.set_minigames(Some(Arc::new(minigames)));
+    f.host.open_test_match(f.hub, "dm_2", 4, f.spawn);
+    let (alice, bob) = (f.account("Alice"), f.account("Bob"));
+    let (_to_alice, _) = f.join(1, alice, 41);
+    let (_to_bob, _) = f.join(2, bob, 42);
+    f.host.play_test_powerups(f.hub, &[]);
+    f.host.pvp_died(SessionId(1), EntityId(0));
+    assert_eq!(f.host.pvp_score(SessionId(1)), Some(-1));
+    assert_eq!(f.host.pvp_score(SessionId(2)), Some(0));
+}
+
+/// Capture the Flag ends at the capture that reaches the points that win.
+#[test]
+fn a_capture_wins_the_match() {
+    let mut f = Fixture::start(None);
+    let minigames = crate::world::content::Minigames::new(
+        crate::world::content::MinigamesData::builtin(),
+        std::path::Path::new("/nonexistent"),
+        &Default::default(),
+        &[],
+    );
+    f.host.set_minigames(Some(Arc::new(minigames)));
+    f.host.open_test_match(f.hub, "ctf_5v5", 4, f.spawn);
+    f.host.win_test_match_at(f.hub, 2);
+    let (alice, bob) = (f.account("Alice"), f.account("Bob"));
+    let (_to_alice, _) = f.join(1, alice, 41);
+    let (mut to_bob, _) = f.join(2, bob, 42);
+    let cell = |x: i32| {
+        let at = [f.spawn[0] + x as f32, f.spawn[1], f.spawn[2]];
+        at.map(|v| v.floor() as i32)
+    };
+    let (theirs, middle, home) = (cell(8), cell(4), cell(-6));
+    f.host
+        .play_test_flags(f.hub, &[(10, middle), (12, theirs)], &[(11, home)]);
+    let won = |reader: &mut _| names(&drain(reader)).contains(&"TeamVictory".to_owned());
+    for x in [4.0, 0.0, -6.0] {
+        f.step(1, [x, 0.0, 0.0]);
+    }
+    assert_eq!(f.host.pvp_score(SessionId(1)), Some(1));
+    assert!(!won(&mut to_bob), "one point does not win");
+    for x in [0.0, 8.0, 0.0, -6.0] {
+        f.step(1, [x, 0.0, 0.0]);
+    }
+    assert!(won(&mut to_bob), "four points do");
+}
+
 /// The only player of the first team leaves at 0 to 0: the one who stayed wins.
 #[test]
 fn a_left_team_does_not_win() {

@@ -227,7 +227,7 @@ pub struct PvpMode {
     pub teams: usize,
     /// The most players.
     pub capacity: usize,
-    /// The kills, of a player or a team, that win; 0 when only the time ends a match.
+    /// The points, of a player or a team, that win; 0 when only the time ends a match.
     pub kills: u32,
     /// The maps a queue's match takes one of; the data's `map` when empty.
     #[serde(default)]

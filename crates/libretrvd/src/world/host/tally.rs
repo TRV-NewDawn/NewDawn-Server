@@ -88,6 +88,11 @@ enum Feed {
     PvpDeath,
     PvpSeconds,
     PvpDamage,
+    PvpCapture,
+    PvpReturn,
+    PvpPoints,
+    PvpAfk,
+    PvpQuickWon,
     CaveMined,
     EggFound,
     ReliquaryFull,
@@ -98,7 +103,7 @@ enum Feed {
 
 impl Feed {
     /// Every feed, in declaration order: a new one is added here too.
-    const ALL: [Self; 56] = [
+    const ALL: [Self; 61] = [
         Self::Kill,
         Self::Death,
         Self::BlockBroken,
@@ -149,6 +154,11 @@ impl Feed {
         Self::PvpDeath,
         Self::PvpSeconds,
         Self::PvpDamage,
+        Self::PvpCapture,
+        Self::PvpReturn,
+        Self::PvpPoints,
+        Self::PvpAfk,
+        Self::PvpQuickWon,
         Self::CaveMined,
         Self::EggFound,
         Self::ReliquaryFull,
@@ -209,6 +219,11 @@ impl Feed {
             Self::PvpDeath => "pvp_death",
             Self::PvpSeconds => "pvp_seconds",
             Self::PvpDamage => "pvp_damage",
+            Self::PvpCapture => "pvp_capture",
+            Self::PvpReturn => "pvp_return",
+            Self::PvpPoints => "pvp_points",
+            Self::PvpAfk => "pvp_afk",
+            Self::PvpQuickWon => "pvp_quick_won",
             Self::CaveMined => "cave_mined",
             Self::EggFound => "egg_found",
             Self::ReliquaryFull => "reliquary_full",
@@ -274,8 +289,8 @@ struct MetricRow {
     flawless: bool,
     /// A `delve_cleared` or `delve_depth` row's delve kind; any without it.
     delve: Option<DelveKind>,
-    /// A PvP row's matches: a team match's (true) or a free-for-all's (false); any without it.
-    team: Option<bool>,
+    /// A PvP row's kind of match; any without it.
+    kind: Option<PvpKind>,
     #[serde(default, rename = "src")]
     _src: Option<String>,
 }
@@ -290,7 +305,7 @@ struct Counted {
     difficulty: Option<i64>,
     flawless: bool,
     delve: Option<DelveKind>,
-    team: Option<bool>,
+    kind: Option<PvpKind>,
 }
 
 /// data/metrics.yaml read: how often a world writes, and the counters each feed moves.
@@ -328,18 +343,18 @@ fn parse(text: &str) -> Result<MetricsData, String> {
             && row.difficulty.is_some() == boss
             && (!row.flawless || boss)
             && (row.delve.is_none() || delve)
-            && (row.team.is_none() || pvp);
+            && (row.kind.is_none() || pvp);
         if !fits {
             return Err(format!(
                 "{name}: roles go with quest_chest, categories with adventure_completed, an item \
                  with item_gained, cave_mined and module_upgraded, a boss, difficulty and flawless \
-                 with tower_boss, a delve with delve_cleared and delve_depth, a team with the pvp \
+                 with tower_boss, a delve with delve_cleared and delve_depth, a kind with the pvp \
                  feeds"
             ));
         }
         let (roles, item, boss, difficulty) = (row.roles, row.item, row.boss, row.difficulty);
-        let (categories, flawless, delve, team) =
-            (row.categories, row.flawless, row.delve, row.team);
+        let (categories, flawless, delve, kind) =
+            (row.categories, row.flawless, row.delve, row.kind);
         let counted = usize::try_from(metric).map(|slot| Counted {
             slot,
             roles,
@@ -349,7 +364,7 @@ fn parse(text: &str) -> Result<MetricsData, String> {
             difficulty,
             flawless,
             delve,
-            team,
+            kind,
         });
         feeds[row.feed as usize].extend(counted);
     }
@@ -376,6 +391,15 @@ fn parse(text: &str) -> Result<MetricsData, String> {
     })
 }
 
+/// The kinds of PvP match with counters of their own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub(super) enum PvpKind {
+    Deathmatch,
+    TeamDeathmatch,
+    CaptureFlag,
+}
+
 /// What a PvP match counts of a player ([`WorldHost::count_pvp`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum PvpCount {
@@ -389,16 +413,30 @@ pub(super) enum PvpCount {
     Seconds,
     /// Health taken from another player.
     Damage,
+    /// Flags captured.
+    Capture,
+    /// Flags of its own team sent home.
+    Return,
+    Points,
+    /// A match it did nothing in.
+    Afk,
+    /// A match of the queue won.
+    QuickWon,
 }
 
 impl PvpCount {
-    const ALL: [Self; 6] = [
+    const ALL: [Self; 11] = [
         Self::Played,
         Self::Won,
         Self::Kill,
         Self::Death,
         Self::Seconds,
         Self::Damage,
+        Self::Capture,
+        Self::Return,
+        Self::Points,
+        Self::Afk,
+        Self::QuickWon,
     ];
 
     fn feed(self) -> Feed {
@@ -409,6 +447,11 @@ impl PvpCount {
             Self::Death => Feed::PvpDeath,
             Self::Seconds => Feed::PvpSeconds,
             Self::Damage => Feed::PvpDamage,
+            Self::Capture => Feed::PvpCapture,
+            Self::Return => Feed::PvpReturn,
+            Self::Points => Feed::PvpPoints,
+            Self::Afk => Feed::PvpAfk,
+            Self::QuickWon => Feed::PvpQuickWon,
         }
     }
 }
@@ -869,19 +912,18 @@ impl WorldHost {
         }
     }
 
-    /// Counts `n` of `count` for `session`'s player in a PvP match, a team match's when `team`
-    /// (data/metrics.yaml's pvp rows).
-    /// `team` tells a team match's from a free-for-all's; `None` for one that is neither.
+    /// Counts `n` of `count` for `session`'s player in a PvP match (data/metrics.yaml's pvp rows), with
+    /// the counters of its `kind`.
     pub(super) fn count_pvp(
         &mut self,
         session: SessionId,
         count: PvpCount,
         n: i64,
-        team: Option<bool>,
+        kind: Option<PvpKind>,
     ) {
         if n > 0 {
             self.feed(session, count.feed(), n, |c| {
-                c.team.is_none_or(|t| team == Some(t))
+                c.kind.is_none_or(|k| kind == Some(k))
             });
         }
     }

@@ -36,12 +36,25 @@ impl WorldHost {
         let Some(data) = self.pvp_data() else {
             return;
         };
-        let (session, account, team) = (placing.session, placing.account, placing.counted);
-        self.count_pvp(session, PvpCount::Played, 1, team);
-        if placing.won {
-            self.count_pvp(session, PvpCount::Won, 1, team);
+        let (session, account, kind) = (placing.session, placing.account, Some(placing.kind));
+        // A winner who did nothing has no win of the kind, as recorded of two.
+        let won_kind = kind.filter(|_| placing.fought);
+        for (count, n, kind) in [
+            (PvpCount::Played, 1, kind),
+            (PvpCount::Won, placing.won.into(), won_kind),
+            (
+                PvpCount::QuickWon,
+                (placing.won && placing.queued).into(),
+                kind,
+            ),
+            (PvpCount::Seconds, placing.seconds, kind),
+            (PvpCount::Capture, placing.captures.into(), kind),
+            (PvpCount::Return, placing.returns.into(), kind),
+            (PvpCount::Points, placing.points.into(), kind),
+            (PvpCount::Afk, (!placing.fought).into(), kind),
+        ] {
+            self.count_pvp(session, count, n, kind);
         }
-        self.count_pvp(session, PvpCount::Seconds, placing.seconds, team);
         let content = Arc::clone(self.registry.content());
         let slowdown = content.data.tuning().mastery.slowdown;
         let placement = &data.placement;

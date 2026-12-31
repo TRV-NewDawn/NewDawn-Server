@@ -883,6 +883,7 @@ async fn private_match(shared: &Arc<Shared>, mode: u8, players: [AccountId; 2]) 
         map: data.map.clone(),
         kills: look.kills,
         play_s: data.play_s,
+        queued: false,
     };
     match_of(shared, setup, &players).await;
 }
@@ -904,6 +905,7 @@ pub(crate) async fn queued_match(
         map,
         kills: look.kills,
         play_s: data.play_s,
+        queued: true,
     };
     match_of(shared, setup, players).await;
 }
@@ -967,6 +969,7 @@ pub(crate) async fn open_pvp(
         play_s: params
             .minutes
             .map_or(data.play_s, |minutes| f64::from(minutes) * 60.0),
+        queued: false,
     };
     let portal = mode.portal.clone();
     let instance = {
