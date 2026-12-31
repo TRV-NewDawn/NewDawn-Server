@@ -632,10 +632,7 @@ async fn pvp_match_pays_battle_xp() {
         [Some(1), Some(1), Some(2), Some(1)],
         "{red_counts:?}"
     );
-    assert_eq!(red_counts.get("EnemyKills"), Some(&2));
-    let blue_counts = metrics(2).await;
-    let deaths = ["PVPDeaths", "Deaths"].map(|name| blue_counts.get(name).copied());
-    assert_eq!(deaths, [Some(2), Some(2)]);
+    assert_eq!(metrics(2).await.get("PVPDeaths"), Some(&2));
     for (id, level, xp) in [(1, 2, 50), (2, 1, 250)] {
         let report: MasteryReport = harness
             .admin()

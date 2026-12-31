@@ -1422,7 +1422,7 @@ pub enum PvpCommand {
         /// A PvP map of the dungeon archive, a file stem such as `e_g_pvp_arena[teekaym]`.
         #[arg(long, value_name = "MAP")]
         map: Option<String>,
-        /// The points that win, 1 to 500; the mode's without it.
+        /// The kills that win, 1 to 500; the mode's without it.
         #[arg(long, value_name = "N")]
         kills: Option<u32>,
         /// The longest play, 1 to 60 minutes; 5 without it.
@@ -2174,7 +2174,7 @@ pub enum TaskArg {
         /// A PvP map of the dungeon archive.
         #[arg(long, value_name = "MAP")]
         map: Option<String>,
-        /// The points that win, 1 to 500.
+        /// The kills that win, 1 to 500.
         #[arg(long, value_name = "N")]
         kills: Option<u32>,
         /// The longest play, 1 to 60 minutes.

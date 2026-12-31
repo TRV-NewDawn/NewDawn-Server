@@ -1,7 +1,7 @@
 # Which play moves which player counter, built into trvd.
 flush_every_s: 15
 metrics:
-  EnemyKills:      {feed: kill, src: "the kills of a strike's experience, and a PvP match's"}
+  EnemyKills:      {feed: kill, src: "the kills of a strike's experience"}
   # An invader's kill (libretrv_world::invasions, its tag).
   InvadersKilled:  {feed: invader_killed, src: "seen in aw: index 34 moved by 1 at the one invader kill"}
   # A world boss's kill (libretrv_world::spawner's worldboss tag), the killer's as an invader's.
@@ -136,7 +136,7 @@ metrics:
   DungeonsHighestRank5Wave:   {feed: five_star_best_wave}
   # The PvP matches (world/host/pvp.rs): a kill and a death as they come while a match plays, a hit's
   # health taken from another player, the rest at a match's end for each player still in, as 44
-  # recorded ends did (those raised a kind's own kills and damage at the end too, not as they came). `kind` takes one kind of match's alone. A winner who did nothing counts as AFK, with no
+  # recorded ends did. `kind` takes one kind of match's alone. A winner who did nothing counts as AFK, with no
   # win of the kind.
   PVPGamesPlayed:   {feed: pvp_played, src: "chosen here: each match a player is still in at its end"}
   PVPGamesWon:      {feed: pvp_won, src: "chosen here: the winner, or each player of the winning team; boards 6 and 10006"}

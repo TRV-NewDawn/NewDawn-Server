@@ -3159,7 +3159,7 @@ pub struct PvpOpenParams {
     /// The PvP map, an archive file's stem (`e_g_pvp_arena[teekaym]`); the data's without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub map: Option<String>,
-    /// The points that win, 1 to [`PVP_KILLS_MAX`]; the mode's without it.
+    /// The kills that win, 1 to [`PVP_KILLS_MAX`]; the mode's without it.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub kills: Option<u32>,
     /// The longest play, 1 to [`PVP_MINUTES_MAX`] minutes; the data's without it.
