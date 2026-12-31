@@ -1743,14 +1743,21 @@ mod tests {
                 };
                 let plan = TierPlan::of(data, &run, 0, &[]);
                 let boss = plan.boss_mods.clone();
-                plan.types.into_iter().flat_map(|kind| kind.mods).chain(boss)
+                plan.types
+                    .into_iter()
+                    .flat_map(|kind| kind.mods)
+                    .chain(boss)
             });
             plans.collect()
         };
         let has = |depth, id: &str| met(depth).contains(id);
         assert_eq!([95, 96].map(|depth| has(depth, "arena")), [false, true]);
         for id in ["PhysicalImmune", "SpellImmune", "debuffOnRangedDamage"] {
-            assert_eq!([128, 129].map(|depth| has(depth, id)), [false, true], "{id}");
+            assert_eq!(
+                [128, 129].map(|depth| has(depth, id)),
+                [false, true],
+                "{id}"
+            );
         }
         for id in ["icyGround", "antiSolo2", "slowPlayersOnHit"] {
             assert!(!has(200, id), "{id}");

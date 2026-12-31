@@ -390,7 +390,9 @@ pub fn make(
         return Err(GemRefusal::BothDamages);
     }
     let mut given: Vec<StatKind> = spec.stats.iter().map(|given| given.kind).collect();
-    let cosmic = def.path.contains(&format!("/{}_", GemElement::Cosmic.colour()));
+    let cosmic = def
+        .path
+        .contains(&format!("/{}_", GemElement::Cosmic.colour()));
     let lit = cosmic && record.range(LIGHT.stat, LIGHT.op).is_some();
     if lit && given.len() < count && !given.contains(&LIGHT) {
         given.push(LIGHT);
