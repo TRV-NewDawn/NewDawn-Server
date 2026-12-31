@@ -1,5 +1,6 @@
 //! The bot's configuration, a YAML file. The two secrets are in files of their own, which it names.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -78,6 +79,48 @@ pub struct Config {
     pub publish: Option<PublishConfig>,
     /// A role that everyone gets; absent, none.
     pub members: Option<MembersConfig>,
+    /// A role for those who wrote enough posts with a tag; absent, none.
+    pub reporters: Option<ReportersConfig>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReportersConfig {
+    pub role: Snowflake,
+    pub forum: Snowflake,
+    /// A post with any of these tags counts once.
+    pub tags: Vec<Snowflake>,
+    /// How many posts it takes.
+    pub posts: u32,
+    /// How often the bot counts.
+    #[serde(default = "five_minutes")]
+    pub every_seconds: u64,
+    /// How many exploits each user reported, counted by hand. Each counts as a post does.
+    #[serde(default)]
+    pub exploits: BTreeMap<Snowflake, u32>,
+    /// Where those with the most posts are shown; absent, nowhere.
+    pub board: Option<BoardConfig>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct BoardConfig {
+    /// A channel in which only the bot writes.
+    pub channel: Snowflake,
+    pub title: String,
+    pub text: String,
+    #[serde(default)]
+    pub color: u32,
+    #[serde(default = "ten")]
+    pub places: usize,
+}
+
+fn ten() -> usize {
+    10
+}
+
+fn five_minutes() -> u64 {
+    300
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -590,6 +633,22 @@ impl Config {
             && !(10..=3600).contains(&members.every_seconds)
         {
             return wrong("members.every_seconds is a number from 10 to 3600".to_owned());
+        }
+        if let Some(reporters) = &self.reporters {
+            if reporters.tags.is_empty() || reporters.posts == 0 {
+                return wrong("reporters needs tags, and posts of 1 or more".to_owned());
+            }
+            if !(60..=86400).contains(&reporters.every_seconds) {
+                return wrong("reporters.every_seconds is a number from 60 to 86400".to_owned());
+            }
+            if let Some(board) = &reporters.board
+                && !(1..=25).contains(&board.places)
+            {
+                return wrong("reporters.board.places is a number from 1 to 25".to_owned());
+            }
+            if reporters.exploits.values().any(|count| *count == 0) {
+                return wrong("reporters.exploits are numbers of 1 or more".to_owned());
+            }
         }
         // A sign-in that is not renewed for 30 days ends.
         if !(1..=168).contains(&self.roles.every_hours) {

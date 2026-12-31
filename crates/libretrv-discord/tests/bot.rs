@@ -18,6 +18,7 @@ use libretrv_discord::members::Members;
 use libretrv_discord::moderation::{self, Moderation};
 use libretrv_discord::posts::Posts;
 use libretrv_discord::publish::Publish;
+use libretrv_discord::reporters::Reporters;
 use libretrv_discord::state::{Link, State};
 use libretrv_discord::tickets::Tickets;
 use libretrv_discord::trove::Trove;
@@ -1747,12 +1748,112 @@ fn everyone_gets_the_members_role_once() {
     let config = Config::parse(&config.to_string()).unwrap().members.unwrap();
     let trove = StandIn::start(nothing);
     let bot = bot(&discord, &trove, json!({}));
-    Members::new(Arc::clone(&bot.discord), config).turn();
+    let members = Members::new(Arc::clone(&bot.discord), config);
+    // A stand-in's connection may break, and the next turn then does the rest.
+    (0..3).for_each(|_| members.turn());
     let given = discord.got("PUT /guilds/20/members/");
     let mut given: Vec<_> = given.into_iter().map(|asked| asked.line).collect();
+    given.sort();
     given.dedup();
     let line = |id: u64| format!("PUT /guilds/20/members/{id}/roles/65");
     assert_eq!(given, [line(2000), line(2004), line(2005)]);
+}
+
+#[test]
+fn who_reported_enough_gets_a_role_and_stands_on_the_board() {
+    let post = |id: u64, by: u64, tags: Value| {
+        json!({
+            "id": id.to_string(), "parent_id": "80", "owner_id": by.to_string(), "applied_tags": tags,
+            "thread_metadata": {"archive_timestamp": "2026-01-02T03:04:05+00:00"},
+        })
+    };
+    let mut elsewhere = post(9, 71, json!(["8"]));
+    elsewhere["parent_id"] = json!("81");
+    let open = json!([
+        post(1, 70, json!(["8"])),
+        post(2, 71, json!(["8", "9"])),
+        post(3, 72, json!(["8"])),
+        post(4, 99, json!(["8"])),
+        post(5, 73, json!(["8"])),
+        elsewhere,
+    ]);
+    // The first is in both lists, as one that closed in between.
+    let closed = json!([
+        post(2, 71, json!(["8", "9"])),
+        post(6, 70, json!(["7", "9"])),
+        post(7, 72, json!(["7"])),
+    ]);
+    let older = json!([
+        post(8, 99, json!(["8"])),
+        post(10, 73, json!(["8"])),
+        post(11, 74, json!(["8"])),
+        post(12, 74, json!(["8"])),
+    ]);
+    let archived = "GET /channels/80/threads/archived/public?limit=100";
+    let next = format!("{archived}&before=2026-01-02T03:04:05%2B00:00");
+    // 71 and 72 have one post each, and 74 is not in the server.
+    let one = |id: u64, roles: Value| json!({"user": {"id": id.to_string()}, "roles": roles});
+    let members = json!([
+        one(70, json!([])),
+        one(71, json!([])),
+        one(72, json!([])),
+        one(73, json!(["65"])),
+        one(99, json!([])),
+    ]);
+    let messages = Arc::new(Mutex::new(json!([])));
+    let shown = Arc::clone(&messages);
+    let discord = StandIn::start(move |asked| match asked.line.as_str() {
+        "GET /guilds/20/threads/active" => (200, json!({"threads": open})),
+        line if line == archived => (200, json!({"threads": closed, "has_more": true})),
+        line if line == next => (200, json!({"threads": older, "has_more": false})),
+        "GET /guilds/20/members?limit=1000&after=0" => (200, members.clone()),
+        "GET /channels/82/messages?limit=100" => (200, shown.lock().unwrap().clone()),
+        _ => (200, json!({})),
+    });
+    let config = json!({
+        "discord": {"application": "10", "guild": "20", "token_file": "t", "page": "https://trv.example.org", "commands": []},
+        "state": "s",
+        "reporters": {
+            "role": "65", "forum": "80", "tags": ["8", "9"], "posts": 2,
+            "board": {"channel": "82", "title": "Zq", "text": "Fixed.", "places": 4},
+            "exploits": {"70": 4, "72": 3, "75": 9},
+        },
+    });
+    let config = Config::parse(&config.to_string())
+        .unwrap()
+        .reporters
+        .unwrap();
+    let trove = StandIn::start(nothing);
+    let bot = bot(&discord, &trove, json!({}));
+    let reporters = Reporters::new(Arc::clone(&bot.discord), config);
+    // A stand-in's connection may break, and the next turn then does the rest.
+    (0..3).for_each(|_| reporters.turn());
+    let mut given: Vec<_> = discord.got("PUT /").into_iter().map(|a| a.line).collect();
+    given.dedup();
+    let role = |user: u64| format!("PUT /guilds/20/members/{user}/roles/65");
+    assert_eq!(given[..2], [role(70), role(72)]);
+    assert!(given.iter().all(|line| [role(70), role(72)].contains(line)));
+    let board = discord.got("POST /channels/82/messages")[0].json();
+    // 72 has enough only with its exploits, and 75 is not in the server.
+    let text = "Fixed.\n\n\u{1f947} <@70> **2** | **4** \u{2b50}\n\u{1f948} <@72> **1** | **3** \u{2b50}\n\
+                \u{1f949} <@73> **2**\n\u{1f949} <@99> **2**";
+    assert_eq!(board["embeds"][0]["description"], text);
+    assert_eq!(board["allowed_mentions"], json!({"parse": []}));
+
+    // Its message is changed only when the board did.
+    let mut own = json!({"id": "500", "author": {"id": "10"}, "embeds": board["embeds"]});
+    let others = json!({"id": "501", "author": {"id": "70"}, "embeds": []});
+    *messages.lock().unwrap() = json!([others, own]);
+    let posted = discord.got("POST /channels/82/messages").len();
+    (0..3).for_each(|_| reporters.turn());
+    assert!(discord.got("PATCH /channels/82/messages/").is_empty());
+    own["embeds"][0]["description"] = json!("old");
+    *messages.lock().unwrap() = json!([others, own]);
+    (0..3).for_each(|_| reporters.turn());
+    let changed = &discord.got("PATCH /channels/82/messages/")[0];
+    assert_eq!(changed.line, "PATCH /channels/82/messages/500");
+    assert_eq!(changed.json()["embeds"][0]["description"], text);
+    assert_eq!(discord.got("POST /channels/82/messages").len(), posted);
 }
 
 #[test]

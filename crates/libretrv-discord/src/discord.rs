@@ -345,6 +345,16 @@ impl Discord {
         self.ask("POST", &path, Some(made)).map(|_| ())
     }
 
+    pub(crate) fn edit_message(
+        &self,
+        channel: Snowflake,
+        message: Snowflake,
+        made: &Value,
+    ) -> Result<(), DiscordError> {
+        let path = format!("/channels/{channel}/messages/{message}");
+        self.ask("PATCH", &path, Some(made)).map(|_| ())
+    }
+
     /// Makes a thread of `channel` that only the staff sees and those who are added.
     pub(crate) fn private_thread(
         &self,
@@ -381,6 +391,28 @@ impl Discord {
         match open["threads"].take() {
             Value::Array(threads) => Ok(threads),
             _ => Err(DiscordError::Down("no list of threads".to_owned())),
+        }
+    }
+
+    /// Every post of `forum`, open or closed.
+    pub(crate) fn posts_of(&self, forum: Snowflake) -> Result<Vec<Value>, DiscordError> {
+        let mut all = self.open_threads()?;
+        all.retain(|post| post["parent_id"] == forum.to_string());
+        let mut before = String::new();
+        loop {
+            let path = format!("/channels/{forum}/threads/archived/public?limit=100{before}");
+            let mut page = self.ask("GET", &path, None)?;
+            let Value::Array(posts) = page["threads"].take() else {
+                return Err(DiscordError::Down("no list of threads".to_owned()));
+            };
+            let last = posts.last();
+            let last = last.and_then(|post| post["thread_metadata"]["archive_timestamp"].as_str());
+            let last = last.map(|at| format!("&before={}", at.replace('+', "%2B")));
+            all.extend(posts);
+            match last {
+                Some(last) if page["has_more"] == true => before = last,
+                _ => return Ok(all),
+            }
         }
     }
 

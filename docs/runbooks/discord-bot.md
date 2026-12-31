@@ -166,6 +166,23 @@ without it, those who were there before included. It leaves out bots, those in `
 accepted the server's rules yet. Who loses the role gets it again. The bot needs Manage Roles, a role of its own above this
 one, and the Server Members Intent.
 
+## A role for good reports
+
+Off until `reporters` in `bot.yaml` names a `role`, a `forum`, its `tags` and a number of `posts`. The bot counts every
+`reporters.every_seconds` how many posts of the forum with one of the tags each user wrote, open and closed ones, and gives
+the role to those who have that many. It never takes the role away, so one given by hand stays; who has enough posts and
+loses the role gets it again. It leaves out those in `discord.protected`. Let only moderators give the tags. The bot needs
+Manage Roles and a role of its own above this one, in the forum to see the posts and their history, and the Server Members
+Intent.
+
+With `reporters.board` it also keeps one message in `board.channel` that shows who wrote the most of those posts, `places`
+in all. Those with as many share a place, and who left the server is not on it. Give the board a channel in which only the
+bot writes; there it needs to see the channel and its history and send messages with embeds. When its message is deleted,
+it posts a new one.
+
+`reporters.exploits` holds how many exploits a user reported, counted by hand: a user id in quotes and a number. The board
+shows them after the posts, as in `4 | 8 ⭐`, and ranks by both together. Each counts for the role as a post does.
+
 ## Departures
 
 Off until `departures` in `bot.yaml` names a channel, one that only the staff sees. It tells of everyone who is no longer
