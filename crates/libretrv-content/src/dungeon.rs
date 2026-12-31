@@ -608,7 +608,7 @@ pub struct Kit {
     /// parts (`giantlands/larvaeparty`, `lair/candy/cookie`); empty for a kit read alone.
     pub folder: String,
     /// A lair cut from a captured official world ([`load_lairs`]): its air under the floor is all
-    /// carves already.
+    /// carves already. A lone blueprint of the archive's is none ([`load_lone`]).
     pub captured: bool,
 }
 
@@ -1061,7 +1061,10 @@ pub fn load_lairs(folder: &Path, limits: &KitLimits) -> Result<KitsRead, KitErro
     for (name, path) in lairs {
         let shape = read_shape(path, name, limits);
         match shape {
-            Ok(shape) if shape.plug.number == 0 => kits.push(lair_kit(shape)),
+            Ok(shape) if shape.plug.number == 0 => kits.push(Kit {
+                captured: true,
+                ..lair_kit(shape)
+            }),
             Ok(_) => failed.push((path.clone(), KitError::NoRoot)),
             Err(error) => failed.push((path.clone(), error)),
         }
@@ -1138,7 +1141,7 @@ fn lair_kit(shape: PieceShape) -> Kit {
         }),
         skipped: Vec::new(),
         folder: String::new(),
-        captured: true,
+        captured: false,
     }
 }
 

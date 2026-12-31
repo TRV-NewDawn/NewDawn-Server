@@ -497,6 +497,12 @@ fn starts_and_vale_lie_flat() {
             arena,
             ["geode/dungeon_worldboss/vug_world_boss_dungeon+sign_all"]
         );
+        // Its hall under the ground is clear of it (seen: no earth in four, some 1,950 cells of air
+        // in each layer from 35 to 71).
+        let [x, y, z] = g.dungeons_of(vale_hex)[0].boss_spot().unwrap().0;
+        let hall = (x - 12..=x + 12).flat_map(|x| (z - 12..=z + 12).map(move |z| (x, z)));
+        let air = |&(x, z): &(i32, i32)| (y + 5..y + 25).all(|y| g.cell(x, y, z).kind != 1);
+        assert!(hall.clone().all(|at| air(&at)));
     }
 }
 
