@@ -36,7 +36,6 @@ mod new_player;
 pub mod objectives;
 mod open_many;
 mod progression;
-pub(crate) mod pvp_queue;
 mod quests;
 mod rampages;
 mod social;

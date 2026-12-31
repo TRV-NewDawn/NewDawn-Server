@@ -1035,10 +1035,6 @@ async fn enter(
             .player_loaded_messages(&context),
     )
     .await?;
-    let queued = crate::pvp_queue::entered(shared, player.account, player.entity.0);
-    if let Some(queued) = queued {
-        conn.send(&queued).await?;
-    }
     // A delve's own 0x2F0, the frame after WORLD_LOCAL_PLAYER_LOADED.
     let touch = crate::delves::entry_touch(
         shared,
@@ -1635,15 +1631,6 @@ async fn net_event(
             if entry.joined && event.event_constant == Some(net_event::SOCIAL_COMPONENT_ID) =>
         {
             social_event(player, conn, entry, &event, &name).await
-        }
-        net_event::REQUEST_PVP_SESSION | net_event::REQUEST_BOMBER_ROYALE_SESSION
-            if entry.joined =>
-        {
-            let own = player.entity.0;
-            for message in crate::pvp_queue::asked(player.shared, player.account, own) {
-                conn.send(&message).await?;
-            }
-            Ok(())
         }
         net_event::INVITE_PLAYER_TO_PVP_TEAM
         | net_event::RESPOND_TO_PVP_INVITE
