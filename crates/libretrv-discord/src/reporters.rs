@@ -72,7 +72,18 @@ impl Reporters {
             }
         }
         match &self.config.board {
-            Some(board) => self.show(board, &written),
+            Some(board) => {
+                let mut counts: BTreeMap<_, _> = written
+                    .iter()
+                    .map(|(&user, &count)| (user, (count, 0)))
+                    .collect();
+                for (&user, &exploits) in &board.exploits {
+                    if roles.contains_key(&user) {
+                        counts.entry(user).or_insert((0, 0)).1 = exploits;
+                    }
+                }
+                self.show(board, &counts)
+            }
             None => Ok(()),
         }
     }
@@ -81,10 +92,10 @@ impl Reporters {
     fn show(
         &self,
         board: &BoardConfig,
-        written: &BTreeMap<Snowflake, u32>,
+        counts: &BTreeMap<Snowflake, (u32, u32)>,
     ) -> Result<(), DiscordError> {
         let said = json!({
-            "embeds": [{ "title": board.title, "description": places(board, written), "color": board.color }],
+            "embeds": [{ "title": board.title, "description": places(board, counts), "color": board.color }],
             "allowed_mentions": { "parse": [] },
         });
         let messages = self.discord.last_messages(board.channel)?;
@@ -110,20 +121,29 @@ impl Reporters {
     }
 }
 
-/// The board's text; those with as many posts share a place.
-fn places(board: &BoardConfig, written: &BTreeMap<Snowflake, u32>) -> String {
-    let mut order: Vec<_> = written.iter().collect();
-    order.sort_by_key(|&(user, count)| (Reverse(*count), *user));
+/// The board's text, from each user's posts and exploits; those with as many of both together share a place.
+fn places(board: &BoardConfig, counts: &BTreeMap<Snowflake, (u32, u32)>) -> String {
+    let total = |&(posts, exploits): &(u32, u32)| posts.saturating_add(exploits);
+    let mut order: Vec<_> = counts.iter().collect();
+    order.sort_by_key(|&(user, count)| (Reverse(total(count)), *user));
     let mut lines = vec![board.text.clone(), String::new()];
     for (user, count) in order.iter().take(board.places) {
-        let place = 1 + order.iter().filter(|(_, more)| more > count).count();
+        let place = 1 + order
+            .iter()
+            .filter(|(_, more)| total(more) > total(count))
+            .count();
         let shown = match place {
             1 => "\u{1f947}".to_owned(),
             2 => "\u{1f948}".to_owned(),
             3 => "\u{1f949}".to_owned(),
             place => format!("**{place}.**"),
         };
-        lines.push(format!("{shown} <@{user}> **{count}**"));
+        let (posts, exploits) = count;
+        let starred = match exploits {
+            0 => String::new(),
+            exploits => format!(" | **{exploits}** \u{2b50}"),
+        };
+        lines.push(format!("{shown} <@{user}> **{posts}**{starred}"));
     }
     lines.join("\n")
 }

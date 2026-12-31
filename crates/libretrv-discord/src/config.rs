@@ -1,5 +1,6 @@
 //! The bot's configuration, a YAML file. The two secrets are in files of their own, which it names.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -109,6 +110,9 @@ pub struct BoardConfig {
     pub color: u32,
     #[serde(default = "ten")]
     pub places: usize,
+    /// How many exploits each user reported, counted by hand. They count for the place, not for the role.
+    #[serde(default)]
+    pub exploits: BTreeMap<Snowflake, u32>,
 }
 
 fn ten() -> usize {
@@ -641,6 +645,11 @@ impl Config {
                 && !(1..=25).contains(&board.places)
             {
                 return wrong("reporters.board.places is a number from 1 to 25".to_owned());
+            }
+            if let Some(board) = &reporters.board
+                && board.exploits.values().any(|count| *count == 0)
+            {
+                return wrong("reporters.board.exploits are numbers of 1 or more".to_owned());
             }
         }
         // A sign-in that is not renewed for 30 days ends.

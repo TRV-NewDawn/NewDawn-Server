@@ -180,6 +180,9 @@ in all. Those with as many share a place, and who left the server is not on it. 
 bot writes; there it needs to see the channel and its history and send messages with embeds. When its message is deleted,
 it posts a new one.
 
+`board.exploits` holds how many exploits a user reported, counted by hand: a user id in quotes and a number. The board
+shows them after the posts, as in `4 | 8 ⭐`, and ranks by both together. They do not count for the role.
+
 ## Departures
 
 Off until `departures` in `bot.yaml` names a channel, one that only the staff sees. It tells of everyone who is no longer

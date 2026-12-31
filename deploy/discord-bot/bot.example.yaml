@@ -106,6 +106,8 @@ alerts:
 #     text: Who reported the most bugs that were fixed.
 #     color: 0xFFC526
 #     places: 10
+#     # Exploits that a user reported, counted by hand and shown after the posts with a star.
+#     exploits: { "100000000000000020": 3 }
 
 # What keeps spammers and raids out of the Discord server. Each part is on when it is there.
 # guard:
