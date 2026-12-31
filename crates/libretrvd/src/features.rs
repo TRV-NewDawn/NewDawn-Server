@@ -9,6 +9,7 @@ use libretrv_admin::{Feature, Need};
 use libretrv_codec::RawMessage;
 use tracing::{debug, warn};
 
+use crate::chat_links::{ChatLinks, Rules};
 use crate::server::Shared;
 use crate::store_actor::WorldHandle;
 use crate::world::host::name_styles::NamedStyles;
@@ -116,6 +117,29 @@ pub(crate) fn serve_world(shared: &Arc<Shared>) {
                     _ = host.post_world(|_, world| world.name_styles_switched());
                 }
             }
+            let on = task.feature_on(Feature::ChatLinks);
+            let developers = match on {
+                true => task.store.call(ChatLinks::developers).await,
+                false => Ok(Ok(Vec::new())),
+            };
+            match developers {
+                Ok(Ok(developers)) => {
+                    let sites = task.moderation.site().chat_links;
+                    let sites = sites.unwrap_or_else(crate::chat_links::usual_sites);
+                    if let Some(told) = task
+                        .chat_links
+                        .change(on.then_some(Rules { sites, developers }))
+                    {
+                        for host in hosts(&task) {
+                            let told = told.clone();
+                            _ = host.post_world(move |_, world| world.chat_links_changed(&told));
+                        }
+                    }
+                }
+                Ok(Err(error)) => warn!(%error, "the developers did not read"),
+                Err(gone) => debug!(%gone, "the developers did not read"),
+            }
+            let on = task.feature_on(Feature::NameStyles);
             let named = match on {
                 true => task.store.call(NamedStyles::read).await,
                 false => Ok(Ok(BTreeMap::new())),

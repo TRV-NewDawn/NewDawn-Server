@@ -5,8 +5,8 @@ use std::sync::Arc;
 
 use libretrv_admin::results::{BannedMod, BannedMods};
 use libretrv_admin::{
-    AdminError, DiscordAppParams, LauncherColoursParams, ModAllowParams, ModBanParams,
-    NextBuildParams, to_result,
+    AdminError, ChatLinksParams, DiscordAppParams, LauncherColoursParams, ModAllowParams,
+    ModBanParams, NextBuildParams, to_result,
 };
 use libretrv_store::moderation::BANNED_MODS_MAX;
 use libretrv_store::{Actor, SiteSetting, Store, StoreError};
@@ -159,6 +159,26 @@ impl Backend {
         })
         .await?;
         (self.shared.moderation).set_site(|site| site.next_build = build);
+        to_result(&self.server_state().await?)
+    }
+
+    /// `site.chat_links`.
+    pub(super) async fn chat_links(
+        &self,
+        actor: Actor,
+        params: ChatLinksParams,
+    ) -> Result<Value, AdminError> {
+        let sites = (params.sites.as_deref())
+            .map(crate::chat_links::sites)
+            .transpose()
+            .map_err(AdminError::invalid_params)?;
+        let kept = sites.as_ref().map(|sites| sites.join(" "));
+        self.store(move |store| {
+            let settings = [(SiteSetting::ChatLinks, kept.as_deref())];
+            Ok(store.moderation().set_site_settings(actor, &settings)?)
+        })
+        .await?;
+        (self.shared.moderation).set_site(|site| site.chat_links = sites);
         to_result(&self.server_state().await?)
     }
 

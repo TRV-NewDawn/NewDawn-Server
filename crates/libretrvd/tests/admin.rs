@@ -545,6 +545,12 @@ async fn changes_leave_an_audit_entry() {
             "set",
         ),
         (
+            "site.chat_links",
+            json!({"sites": "example.org"}),
+            "server",
+            "set",
+        ),
+        (
             "mods.ban",
             json!({"name": "Walls", "path": "ui/a.swf"}),
             "server",

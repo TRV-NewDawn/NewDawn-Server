@@ -17,6 +17,7 @@ pub(crate) struct ChatSpamData {
     pub(crate) repeat: RepeatData,
     pub(crate) invites: InvitesData,
     pub(crate) channels: ChannelsData,
+    pub(crate) links: LinksData,
 }
 
 /// The repeat filter (data/chat_spam.yaml `repeat`).
@@ -46,6 +47,15 @@ pub(crate) struct ChannelsData {
     pub(crate) most: usize,
 }
 
+/// The addresses players may write (data/chat_spam.yaml `links`, `crate::chat_links`).
+#[derive(Debug, Clone, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct LinksData {
+    pub(crate) sites: Vec<String>,
+    /// The system line for who writes another one.
+    pub(crate) answer: String,
+}
+
 /// The built-in data/chat_spam.yaml.
 pub(crate) fn data() -> &'static ChatSpamData {
     static DATA: LazyLock<ChatSpamData> =
@@ -70,6 +80,8 @@ pub(crate) enum SpamRefusal {
     Repeated,
     /// A join past the channels a session keeps.
     TooManyChannels,
+    /// The line has an address players may not write (`crate::chat_links`).
+    Link,
 }
 
 /// A session's last relayed lines, as a hash of each text, case and spacing aside, and when it

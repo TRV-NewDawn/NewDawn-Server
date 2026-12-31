@@ -1414,6 +1414,18 @@ pub(crate) async fn relay(
     }
 }
 
+/// The answer to a line with an address its speaker may not write (`crate::chat_links`).
+fn link_refusal(shared: &Shared, session: &Session, text: &str) -> Option<RawMessage> {
+    if !shared.chat_links.refuses(session.account.id, text) {
+        return None;
+    }
+    debug!(session = session.id, "a chat line with a link; refused");
+    let refusal = crate::chat_spam::SpamRefusal::Link;
+    shared.telemetry.refused(&refusal);
+    let answer = &crate::chat_spam::data().links.answer;
+    Some(protocol::system_line(session.id, answer))
+}
+
 /// [`relay`]'s line to those who hear it; returns the speaker's copy, `None` for a line not
 /// relayed.
 pub(crate) async fn spread(
@@ -1430,6 +1442,9 @@ pub(crate) async fn spread(
         debug!("a chat line on a channel trvd does not relay");
         return None;
     };
+    if let Some(answer) = link_refusal(shared, session, text) {
+        return Some(answer);
+    }
     if !shared.chat_accounts.contains(session.account.id) && session.repeats_line(text) {
         debug!(session = session.id, "a chat line repeated; refused");
         let refusal = crate::chat_spam::SpamRefusal::Repeated;
@@ -1546,7 +1561,7 @@ pub(crate) fn whisper(shared: &Shared, session: &Session, to: &str, text: &str) 
     let named = |other: &Arc<Session>| shown_name(other).eq_ignore_ascii_case(to.trim());
     let addressee = shared.registry.in_world_sessions().into_iter().find(named);
     match addressee {
-        Some(addressee) => whisper_to(session, &addressee, text),
+        Some(addressee) => whisper_to(shared, session, &addressee, text),
         None => {
             debug!(session = session.id, "a whisper to nobody online");
             protocol::chat_error(session.id, protocol::CHAT_PLAYER_OFFLINE)
@@ -1561,7 +1576,7 @@ pub(crate) fn reply(shared: &Shared, session: &Session, text: &str) -> RawMessag
     let addressee =
         (session.last_whisperer()).and_then(|account| shared.registry.in_world(account));
     match addressee {
-        Some(addressee) => whisper_to(session, &addressee, text),
+        Some(addressee) => whisper_to(shared, session, &addressee, text),
         None => {
             debug!(session = session.id, "a reply to nobody online");
             protocol::chat_error(session.id, protocol::CHAT_PLAYER_OFFLINE)
@@ -1569,10 +1584,13 @@ pub(crate) fn reply(shared: &Shared, session: &Session, text: &str) -> RawMessag
     }
 }
 
-fn whisper_to(session: &Session, addressee: &Session, text: &str) -> RawMessage {
+fn whisper_to(shared: &Shared, session: &Session, addressee: &Session, text: &str) -> RawMessage {
     if session.muted(MuteChannel::Whisper).is_some() {
         debug!(session = session.id, "a muted player's whisper; refused");
         return protocol::chat_error(session.id, protocol::CHAT_MUTED);
+    }
+    if let Some(answer) = link_refusal(shared, session, text) {
+        return answer;
     }
     let own = shown_name(session);
     let name = shown_name(addressee);

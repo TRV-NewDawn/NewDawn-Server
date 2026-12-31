@@ -22,5 +22,20 @@ channels:
   # The global chat channels and Trade a session keeps at once; one more is refused CHAT_ERROR 6,
   # $ChatError_TooManyChannels. The 4 is a guess: the official client joins one per login.
   most: 4
+links:
+  # The sites whose addresses players may write in chat while the feature chat_links is on, until an admin sets others
+  # (site.chat_links). All below a site counts, and with a folder only that.
+  sites:
+    - trovesaurus.com
+    - trove.aallyn.net
+    - trv-newdawn.com
+    - soruden.fr
+    - wolfkit.dev
+    - mystic-cave.com
+    - libretrv.com
+    - discord.gg
+    - discord.com/invite
+  # The system line for who writes another one.
+  answer: You can't send links to that site in chat.
 # Mastery gates ($ChatError_MasteryRequiredToJoin, $ChatError_MasteryRequiredForChat; wiki Mastery Rank 5 to join a
 # custom channel) are off on a small server. trvd serves no custom channel.

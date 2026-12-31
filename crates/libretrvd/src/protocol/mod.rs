@@ -9,6 +9,7 @@ mod boards;
 mod broadcasts;
 mod buy_many;
 pub mod challenges;
+mod chat_links;
 mod claims;
 mod club_log;
 pub mod clubs;
@@ -89,6 +90,7 @@ pub(crate) use boards::{
 };
 pub(crate) use broadcasts::{level_broadcast, loot_announcement, packed_colour, phone_line};
 pub use buy_many::{BUY_MANY_REQUEST, buy_many_answer};
+pub use chat_links::{CHAT_LINKS, CHAT_LINKS_REQUEST, chat_links, chat_links_request};
 pub(crate) use claims::{
     ADHOC_CLASS, GIFT_TEXTS, PURCHASE_TEXT, adhoc_element, claim_all_answer, claim_answer,
     claim_id, claims_body, claims_delta, claims_update, delta_update,

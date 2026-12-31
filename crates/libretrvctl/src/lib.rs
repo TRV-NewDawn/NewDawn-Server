@@ -1014,6 +1014,11 @@ fn server_request(verb: ServerCommand) -> Result<Request, Failure> {
         ServerCommand::NextBuild { build, .. } => {
             Request::SiteNextBuild(libretrv_admin::NextBuildParams { build })
         }
+        ServerCommand::ChatLinks { sites, usual, .. } => {
+            Request::SiteChatLinks(libretrv_admin::ChatLinksParams {
+                sites: (!usual).then(|| sites.join(" ")),
+            })
+        }
         ServerCommand::LauncherColours { accent, main, .. } => {
             Request::SiteLauncherColours(libretrv_admin::LauncherColoursParams { accent, main })
         }
@@ -2781,6 +2786,7 @@ fn print_result(
         | Request::SiteTheme(_)
         | Request::SiteDiscordApp(_)
         | Request::SiteNextBuild(_)
+        | Request::SiteChatLinks(_)
         | Request::SiteLauncherColours(_)
         | Request::ServerLock(_)
         | Request::ServerShutdown(_)
@@ -3347,6 +3353,9 @@ mod tests {
             "server theme lunar" => {"method": "site.theme", "params": {"theme": "lunar"}},
             "server discord-app 123456789012345678" => {"method": "site.discord_app", "params": {"app": "123456789012345678"}},
             "server next-build LIVE-1" => {"method": "site.next_build", "params": {"build": "LIVE-1"}},
+            "server chat-links a.org b.org/x" => {"method": "site.chat_links", "params": {"sites": "a.org b.org/x"}},
+            "server chat-links --none" => {"method": "site.chat_links", "params": {"sites": ""}},
+            "server chat-links --usual" => {"method": "site.chat_links", "params": {}},
             "server next-build --clear" => {"method": "site.next_build", "params": {}},
             "server launcher-colours #ffc526 #4a1fa3" => {"method": "site.launcher_colours", "params": {"accent": "#ffc526", "main": "#4a1fa3"}},
             "server launcher-colours --clear" => {"method": "site.launcher_colours", "params": {}},

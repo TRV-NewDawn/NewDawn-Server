@@ -298,6 +298,8 @@ pub enum SiteSetting {
     DiscordApp,
     /// The build that launchers may download ahead, by its name on the file host.
     NextBuild,
+    /// The sites whose addresses players may write in chat, with spaces between them.
+    ChatLinks,
     /// The banned mods, as trvd writes them ([`Moderation::set_banned_mods`]).
     BannedMods,
     /// `"1"` while the gravest actions wait for a second admin ([`crate::Admins::ask_second`],
@@ -370,6 +372,7 @@ impl SiteSetting {
             Self::Theme => "theme",
             Self::DiscordApp => "discord_app",
             Self::NextBuild => "next_build",
+            Self::ChatLinks => "chat_links",
             Self::BannedMods => "banned_mods",
             Self::SecondAdmin => "second_admin",
             Self::InviteReward => "invite_reward",
@@ -394,6 +397,7 @@ impl SiteSetting {
             Self::Theme => "site.theme",
             Self::DiscordApp => "site.discord_app",
             Self::NextBuild => "site.next_build",
+            Self::ChatLinks => "site.chat_links",
             Self::BannedMods => "mods.ban",
             Self::SecondAdmin => "admins.second",
             Self::InviteReward => "invite.reward_set",
@@ -425,7 +429,10 @@ impl SiteSetting {
             }
             Self::BannedMods => check_text("the list of banned mods", value, BANNED_MODS_MAX),
             Self::InviteReward => check_text("a reward", value, REWARD_MAX),
-            Self::MailServer
+            // Empty when no site is allowed.
+            Self::ChatLinks if value.is_empty() => Ok(()),
+            Self::ChatLinks
+            | Self::MailServer
             | Self::MailProven
             | Self::CaptchaKey
             | Self::WebSignup

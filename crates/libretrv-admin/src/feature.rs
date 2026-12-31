@@ -245,6 +245,9 @@ features! {
     /// Emotes past the original's.
     CustomEmotes, "custom_emotes", "Custom emotes",
         "Players whose game has them can play the server's own dances, each with the name of who made it. Others see the plain dance.", [];
+    /// Addresses in chat.
+    ChatLinks, "chat_links", "Links in chat",
+        "Players can only write links to the sites you list. Developers can write any.", [];
     /// Every bag slot from the start.
     FullBags, "full_bags", "Full bags",
         "Every player has all bag slots, new and old players alike. Bags grow at the next time they enter a world.", [];
@@ -300,6 +303,7 @@ impl Feature {
                 "showcase.decide",
             ],
             Self::NetworkList => &["network.show", "network.set"],
+            Self::ChatLinks => &["site.chat_links"],
             Self::LauncherColours => &["site.launcher_colours"],
             Self::NameStyles => &[
                 "account.name_style",

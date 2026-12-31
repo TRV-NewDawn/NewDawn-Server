@@ -1227,6 +1227,8 @@ impl ServerBuilder {
                     theme: site(libretrv_store::SiteSetting::Theme)?,
                     discord_app: site(libretrv_store::SiteSetting::DiscordApp)?,
                     next_build: site(libretrv_store::SiteSetting::NextBuild)?,
+                    chat_links: site(libretrv_store::SiteSetting::ChatLinks)?
+                        .and_then(|kept| crate::chat_links::sites(&kept).ok()),
                     launcher_colours: site(libretrv_store::SiteSetting::LauncherColours)?
                         .and_then(|kept| crate::admin::mods::colours(&kept)),
                     banned_mods: Arc::new(crate::admin::mods::read(site(
@@ -1992,6 +1994,7 @@ impl ServerBuilder {
             started: Instant::now(),
             daemon_uid,
             world_content: crate::reload::Live::shared(world_content),
+            chat_links: crate::chat_links::ChatLinks::default(),
             named_styles: crate::world::host::name_styles::NamedStyles::default(),
             hub_columns: column_world.is_some(),
             map_deflate: self.map_deflate,
@@ -2401,6 +2404,8 @@ pub(crate) struct Shared {
     /// The block palette, object items and class table the worlds run with.
     /// The worlds' content, whose data a reload may change (`crate::reload`).
     pub(crate) world_content: crate::reload::Live<WorldContent>,
+    /// Which addresses players may write in chat (`crate::features::serve_world` keeps them).
+    pub(crate) chat_links: crate::chat_links::ChatLinks,
     /// The looks of every styled name (`crate::features::serve_world` keeps them).
     pub(crate) named_styles: crate::world::host::name_styles::NamedStyles,
     /// Whether the hubs' terrain is the entry's map columns: their map-data connections ask the

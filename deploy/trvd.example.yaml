@@ -570,7 +570,7 @@ api:
 # player_mail, account_links, webhooks, live_feed, api_try, world_map,
 # stream_overlay, community_goals, showcase, collection_tracker, languages, server_version,
 # launcher_colours, network_list, network_accounts, launcher_sign_up, far_land, tiny_quests, battle_block,
-# name_styles
+# name_styles, chat_links
 features: []
 
 # The front page at auth.public_url, for a visitor who is not signed in.

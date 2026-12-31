@@ -110,7 +110,22 @@ export function nextBuild() {
   return can('site.next_build') && can('server.state') ? section({ title: 'Next build', text: 'Launchers download this build ahead while their game is not running.' }, load(() => read('server.state'), upcoming)) : null;
 }
 
+function chatLinks({ chat_links: sites }) {
+  return el('div', { class: 'described' },
+    form({
+      title: 'Save the sites', method: 'site.chat_links', submit: 'Save',
+      fields: [{ name: 'sites', type: 'long', label: 'Sites', value: (sites || []).join('\n') || undefined, max: 2000, help: 'One on each line, like example.org for all of it or example.org/folder for a part.' }],
+      done: () => 'Chat follows the new list in a few seconds.', then: refresh,
+      extra: quick({ title: 'Use the usual sites', method: 'site.chat_links', fixed: {}, done: () => 'Chat follows the usual list in a few seconds.', then: refresh }),
+    }));
+}
+
+export function linksInChat() {
+  return can('site.chat_links') && can('server.state') ? section({ title: 'Links in chat', text: 'Players can only write links to these sites. Developers can write any, and club messages can have any.' }, load(() => read('server.state'), chatLinks)) : null;
+}
+
 export const pagePlaces = [
+  { title: 'Links in chat', words: 'whitelist url address website domain chat allow', href: '#/access', method: 'site.chat_links' },
   { title: 'Launcher colours', words: 'brand theme accent look launcher', href: '#/access', method: 'site.launcher_colours' },
   { title: 'Next build', words: 'update download ahead early launcher files', href: '#/access', method: 'site.next_build' },
   { title: 'Banned mods', words: 'mod tmod tpack file hash cheat block launcher', href: '#/access', method: 'mods.ban' },

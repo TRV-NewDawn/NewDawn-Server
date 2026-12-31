@@ -286,6 +286,8 @@ struct Entry {
     asks_name_styles: bool,
     /// And of the names in lists.
     asks_named_styles: bool,
+    /// Its client asked which addresses in chat it may open.
+    asks_chat_links: bool,
     /// When its damage meter may ask again.
     damage_due: Option<Instant>,
     /// When it may ask for a club's whole log again.
@@ -768,6 +770,13 @@ async fn handle(
                 ask_name_styles(player, entry.asks_named_styles);
             }
         }
+        protocol::CHAT_LINKS_REQUEST => {
+            let fits = protocol::chat_links_request(&message);
+            let first = fits && !std::mem::replace(&mut entry.asks_chat_links, true);
+            if first && entry.joined {
+                ask_chat_links(player);
+            }
+        }
         protocol::CUSTOM_EMOTES_REQUEST => {
             let on = player
                 .shared
@@ -826,6 +835,14 @@ fn custom_emote(player: &Player<'_>, name: &str, params: &[net_event::Param]) ->
     let known = (protocol::custom_emotes().iter()).any(|emote| emote.number == number);
     let on = known && (player.shared).feature_on(libretrv_admin::Feature::CustomEmotes);
     on.then_some(number)
+}
+
+fn ask_chat_links(player: &Player<'_>) {
+    let session = player.session;
+    let shared = Arc::clone(player.shared);
+    _ = (player.instance.host).post_world(move |_, world| {
+        world.chat_links_asked(session, shared.chat_links.told());
+    });
 }
 
 fn ask_name_styles(player: &Player<'_>, named: bool) {
@@ -1070,6 +1087,9 @@ async fn enter(
     }
     if entry.asks_name_styles {
         ask_name_styles(player, entry.asks_named_styles);
+    }
+    if entry.asks_chat_links {
+        ask_chat_links(player);
     }
     if entry.asks_custom_emotes {
         ask_custom_emotes(player);
