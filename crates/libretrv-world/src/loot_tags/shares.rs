@@ -406,7 +406,7 @@ fn pieces_have_the_seen_rarities() {
             share(rarity)
         );
     }
-    assert!((0..=15).all(|zone| rules.most_at(zone) == item_rarity::STELLAR1));
+    assert!((0..=15).all(|zone| rules.most_at(zone) == item_rarity::STELLAR3));
     let find = &content.data.tuning().loot.magic_find;
     for (magic_find, seen) in [
         (1_010.0, 0.285),

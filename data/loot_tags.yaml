@@ -954,10 +954,10 @@ buoyshell: [{items: {item/crafting/seashell: [5, 5]}}]
 # The two keys of the Everdark Vault, after the Shadow Colosseum (data/adventure2/everdark.yaml `lock`).
 # The Class Gem Key: a gem bound to the class its user plays. The patch of 2022-06-28 (the wiki, Sunrise): Radiant and
 # Stellar at Uber 8, Stellar and Crystal at Uber 9. The install has none that is Radiant any more, and Mystic ones that
-# no source gives a place; the weights and Mystic at Uber 9 are chosen here.
+# no source gives a place. Seen at Uber 9: 13, 7 and 1 in 21 openings, December 2026.
 classgemkey:
   - {zones: [0, 11], class_gem: {Stellar: 1}}
-  - {zones: [12, 12], class_gem: {Stellar: 60, Crystal: 35, Mystic: 5}}
+  - {zones: [12, 12], class_gem: {Stellar: 13, Crystal: 7, Mystic: 1}}
 # The Shaper's Star Key: 2 stars at Uber 8, 3 at Uber 9 (the wiki). The install names the star stellarsoul.
 titankey:
   - {zones: [0, 11], items: {item/crafting/stellarsoul: [2, 2]}}

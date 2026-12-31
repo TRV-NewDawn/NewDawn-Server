@@ -776,7 +776,7 @@ fn recipe_lair_gives_biome_recipe() {
 
 /// Magic Find raises a dropped piece past its zone's draw. At zone 1, whose row draws Rare
 /// and Epic, a looter of a huge Magic Find gets pieces raised one or more rarities. They never go
-/// past the row's Stellar 1. Each raised piece's cube carries the find's particles and sound and
+/// past the row's Stellar 3. Each raised piece's cube carries the find's particles and sound and
 /// comes right after the owner's `MagicFindTriggered`. An unraised piece has neither.
 #[test]
 fn magic_find_raises_rarity() {
@@ -848,7 +848,7 @@ fn magic_find_raises_rarity() {
             };
             pieces += 1;
             let found = gear.rarity > item_rarity::EPIC;
-            assert!(gear.rarity <= item_rarity::STELLAR1, "{gear:?}");
+            assert!(gear.rarity <= item_rarity::STELLAR3, "{gear:?}");
             let fx = (cube.particles.as_str(), cube.sound.as_str());
             let said =
                 place > 0 && told[place - 1] == WorldEvent::MagicFindTriggered { player: alice };

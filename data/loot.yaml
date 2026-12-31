@@ -10,16 +10,17 @@ gear:
   # A dropped piece's rarity: a draw by weight from the row of the world's zone level (a Shadow Tower room's floor's),
   # then Magic Find's steps up to the row's `most` (libretrv_world::drops::magic_find). Seen in 34,900 pieces of 26 to
   # 28 December 2026, chests' and creatures' alike, a cube naming both its drawn and its final rarity. Some 985 of them
-  # stop at Stellar 1, from zone 4 on, and none goes past it. Zones 3 and 5 were not seen.
+  # stop at Stellar 3, from zone 4 on, and none goes past it (a step goes from Radiant 1 to Stellar 1 to Radiant 2, as
+  # the client numbers them). Zones 3 and 5 were not seen.
   rarity:
-    - {zones: [0, 0], src: capture, most: Stellar1, Uncommon: 7}                       # na: zone 0's 4, the tutorial's 3
-    - {zones: [1, 1], src: capture, most: Stellar1, Rare: 49, Epic: 4}
-    - {zones: [2, 2], src: capture, most: Stellar1, Epic: 32, Legendary: 2}
-    - {zones: [3, 6], src: capture, most: Stellar1, Legendary: 326, Relic: 6, Resplendent: 3, Shadow1: 3}
-    - {zones: [7, 10], src: capture, most: Stellar1, Legendary: 163, Relic: 1, Resplendent: 9, Shadow1: 6, Shadow2: 1}
-    - {zones: [11, 14], src: capture, most: Stellar1, Legendary: 21717, Resplendent: 2928, Shadow1: 1627, Shadow2: 597,
+    - {zones: [0, 0], src: capture, most: Stellar3, Uncommon: 7}                       # na: zone 0's 4, the tutorial's 3
+    - {zones: [1, 1], src: capture, most: Stellar3, Rare: 49, Epic: 4}
+    - {zones: [2, 2], src: capture, most: Stellar3, Epic: 32, Legendary: 2}
+    - {zones: [3, 6], src: capture, most: Stellar3, Legendary: 326, Relic: 6, Resplendent: 3, Shadow1: 3}
+    - {zones: [7, 10], src: capture, most: Stellar3, Legendary: 163, Relic: 1, Resplendent: 9, Shadow1: 6, Shadow2: 1}
+    - {zones: [11, 14], src: capture, most: Stellar3, Legendary: 21717, Resplendent: 2928, Shadow1: 1627, Shadow2: 597,
        Shadow3: 258}
-    - {zones: [15, 15], src: capture, most: Stellar1, Legendary: 2335, Relic: 2404, Resplendent: 1170, Shadow1: 481,
+    - {zones: [15, 15], src: capture, most: Stellar3, Legendary: 2335, Relic: 2404, Resplendent: 1170, Shadow1: 481,
        Shadow2: 226, Shadow3: 125, Shadow4: 49, Shadow5: 12}
   # A world kind's own row, by its store name, in place of its zone level's (its zone level's `most` still holds).
   worlds:
