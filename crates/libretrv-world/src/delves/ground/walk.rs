@@ -15,6 +15,8 @@ pub struct WalkRule {
     pub straight: f64,
     pub turn: f64,
     pub down: f64,
+    /// The share of the walks that never go down.
+    pub flat: f64,
     pub gy: [i32; 2],
     pub gx: [i32; 2],
     pub gz: [i32; 2],
@@ -71,17 +73,27 @@ fn free(rule: &WalkRule, cells: &[[i32; 3]], cell: [i32; 3]) -> bool {
 /// The chain of `rule` drawn with `dice`.
 #[must_use]
 pub fn walk(rule: &WalkRule, dice: &mut Dice) -> Chain {
+    let down = if dice.unit() < rule.flat {
+        0.0
+    } else {
+        rule.down
+    };
     for _ in 0..rule.tries.max(1) {
-        if let Some(chain) = try_walk(rule, dice) {
+        if let Some(chain) = try_walk(rule, down, dice) {
             return chain;
         }
     }
-    // Never captured: a straight run east, then north into the lair.
+    // Never captured: a straight run east to the last cell, then north into the lair.
     let mut cells = vec![rule.start];
     let mut moves = Vec::new();
     for k in 0..=rule.moves {
-        let face = if k == rule.moves { Face::N } else { Face::E };
-        let next = add(*cells.last().unwrap_or(&rule.start), face.step());
+        let here = *cells.last().unwrap_or(&rule.start);
+        let face = if k == rule.moves || here[0] == rule.gx[1] {
+            Face::N
+        } else {
+            Face::E
+        };
+        let next = add(here, face.step());
         cells.push(next);
         moves.push(face);
     }
@@ -89,7 +101,7 @@ pub fn walk(rule: &WalkRule, dice: &mut Dice) -> Chain {
 }
 
 /// One try: `None` when the walk traps itself.
-fn try_walk(rule: &WalkRule, dice: &mut Dice) -> Option<Chain> {
+fn try_walk(rule: &WalkRule, down: f64, dice: &mut Dice) -> Option<Chain> {
     let mut cells = vec![rule.start, add(rule.start, Face::E.step())];
     let mut moves = vec![Face::E];
     let mut heading = Face::E;
@@ -101,11 +113,11 @@ fn try_walk(rule: &WalkRule, dice: &mut Dice) -> Option<Chain> {
             (heading, rule.straight),
             (heading.turned(), side),
             (heading.turned().turned().turned(), side),
-            (Face::D, rule.down),
+            (Face::D, down),
         ];
         let open: Vec<(Face, f64)> = options
             .into_iter()
-            .filter(|&(face, _)| !(last && matches!(face, Face::D | Face::W)))
+            .filter(|&(face, _)| !(last && face == Face::D))
             .filter(|&(face, _)| free(rule, &cells, add(here, face.step())))
             .collect();
         let k = dice.weighted(&open)?;
