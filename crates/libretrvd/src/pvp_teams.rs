@@ -214,6 +214,15 @@ pub(crate) async fn respond(shared: &Arc<Shared>, session: &Arc<Session>, invite
         social.pvp_mates.extend(team);
         social.pvp_accepted = Some((invite, inviter));
     }
+    // Its client says "accepted your invitation" to the player the message names, so the inviter's
+    // own copy has the inviter (`FUN_140255610`).
+    let told = wire::PvpInvite {
+        code: Some(ACCEPTED),
+        name: Some(Secret::new(mine)),
+        player: Some(social_id(inviter)),
+        ..wire::PvpInvite::default()
+    };
+    other.post_line(protocol::net_nm(other.id, told));
     let theirs = friends::own_name(shared, &other).await;
     let accepted = wire::PvpInvite {
         code: Some(ACCEPTED),

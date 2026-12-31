@@ -95,6 +95,13 @@ async fn pvp_team_forms_by_invite() {
         (accepted.invite, accepted.player),
         (Some(id), Some(beta_id as i64))
     );
+    // Alpha is told who joined, for itself.
+    let wire::NetNmInner::PvpInvite(joined) = as_inner(&mut alpha.as_conn).await else {
+        panic!("not a PvP invite's answer");
+    };
+    assert_eq!(joined.code, Some(0));
+    assert_eq!(joined.name.unwrap().expose(), "Beta");
+    assert_eq!(joined.player, Some(alpha_id as i64));
 
     // Beta is on a team now: Gamma's invite finds it busy.
     gamma.world.send(&invite(gamma.entity, "Beta")).await;
