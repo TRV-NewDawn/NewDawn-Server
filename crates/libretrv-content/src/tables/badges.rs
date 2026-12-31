@@ -333,6 +333,20 @@ mod tests {
         let flags = (weekly.reset, weekly.contest_only, weekly.tracking);
         let kills = BoardSource::PlayerMetric { metric: 1 };
         assert_eq!((&weekly.source, flags), (&kills, (2, true, 1)));
+        // Capture the Flag's: games won, flags captured and flags returned, each gained in the week.
+        for (id, name) in [
+            (30_032, "PVPCTFGamesWon"),
+            (30_033, "PVPFlagsCaptured"),
+            (30_035, "PVPFlagsReturned"),
+        ] {
+            let board = &boards[&id];
+            let metric = crate::tables::player_metric(name).unwrap();
+            let source = BoardSource::PlayerMetric { metric };
+            assert_eq!(
+                (&board.source, board.reset, board.tracking),
+                (&source, 2, 1)
+            );
+        }
         // Every metric has its `$Metrics_<name>` text but five: the exe's text of 131 is
         // `$Metrics_CommunityLuxionVote`, 138, 139 have none (`FUN_1408136d0`), nor the
         // 475 exe's Luxion Lands' 147, 148.

@@ -480,6 +480,10 @@ fn a_capture_wins_the_match() {
         f.step(1, [x, 0.0, 0.0]);
     }
     assert!(won(&mut to_bob), "four points do");
+    for x in [0.0, 8.0, 0.0, -6.0] {
+        f.step(1, [x, 0.0, 0.0]);
+    }
+    assert!(!won(&mut to_bob), "a match is won once");
 }
 
 /// The only player of the first team leaves at 0 to 0: the one who stayed wins.

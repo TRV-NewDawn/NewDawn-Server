@@ -1337,7 +1337,7 @@ pub struct PvpReport {
     pub map: String,
     /// Where it is: `lobby`, `starting`, `playing`, `over` or `going home`.
     pub phase: String,
-    /// The kills that win.
+    /// The points that win.
     pub kills: u32,
     /// Its longest play, in seconds.
     pub seconds: u32,
