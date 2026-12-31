@@ -528,7 +528,7 @@ fn chest_pieces_wear_one_style() {
         told.extend(to(&struck.unwrap().events, 1));
     }
     // Each piece's group, by its style's model.
-    let mut worn = std::collections::BTreeMap::new();
+    let (mut worn, mut pieces) = (std::collections::BTreeMap::new(), Vec::new());
     for event in &told {
         if let WorldEvent::LootSpawned(cube) = event
             && cube.owner == alice
@@ -536,6 +536,12 @@ fn chest_pieces_wear_one_style() {
         {
             let look = gear.look.as_ref().expect("a piece with no style");
             let group = look.blueprint.trim_end_matches(".blueprint").to_owned();
+            let rarity = looks
+                .rarities
+                .iter()
+                .rev()
+                .find(|(r, _)| r.level() <= gear.rarity);
+            pieces.push((group.clone(), rarity.map(|(_, group)| group.clone())));
             *worn.entry(group).or_insert(0) += 1;
         }
     }
@@ -548,8 +554,10 @@ fn chest_pieces_wear_one_style() {
         .biomes
         .get(&biome)
         .expect("a chest in a biome with no styles");
-    let seen: std::collections::BTreeSet<&str> = worn.keys().map(String::as_str).collect();
-    assert_eq!(seen, [biome.as_str(), "Legendary"].into(), "{worn:?}");
+    for (group, of_rarity) in &pieces {
+        let own = group == biome || Some(group) == of_rarity.as_ref();
+        assert!(own, "{group} on a piece of {of_rarity:?}");
+    }
     assert_eq!(worn.values().sum::<i32>(), 40, "{worn:?}");
     assert!((10..=30).contains(&worn[biome]), "{worn:?}");
 }
