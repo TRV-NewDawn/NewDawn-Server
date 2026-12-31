@@ -1,6 +1,6 @@
 # The delve rooms of the dungeon archive: the folder of `world.dungeon_archive` the ground reads its room sets from, a
 # set per biome, and the props it stamps at slots.
-src: the dungeon archive's blueprints and the delve capture (10 chains of 14 blocks)
+src: the dungeon archive's blueprints, the delve capture (10 chains of 14 blocks) and 262 whole depths of other recordings
 
 folder: geode/delve        # The archive's delve rooms: 102 blueprints under its poi folder
 props: geode/delve/props   # Its 33 props: stalactites and the castle plugins
@@ -32,47 +32,49 @@ sets:
       private: delve_entrance_east_private
       challenge: delve_entrance_east_challenge
     lairs:
-      - [delve_south_lair_cubic, 1]        # Seen the only lair of 10 tiers
+      - [delve_south_lair_cubic, 206]      # Seen, of 232 lairs
+      - [delve_south_lair_shadow, 22]
+      - [delve_south_lair_square, 2]
       - [delve_south_lair_crystaltree, 0]  # never seen live
       - [delve_south_lair_orb, 0]
       - [delve_south_lair_magiclotus_flat, 0]
-    # Every path room seen live, evenly.
+    # Every path room seen live, as often as in 233 whole depths.
     rooms:
-      - [delve_north_south, 1]
-      - [delve_north_south_donut, 1]
-      - [delve_north_south_steep, 1]
-      - [delve_north_south_echo, 1]
-      - [delve_north_south_pillars, 1]
-      - [delve_north_south_bottleneck, 1]
-      - [delve_east_west, 1]
-      - [delve_north_south_splitlevel, 1]
-      - [delve_north_south_spiral, 1]
-      - [delve_north_south_drop, 1]
-      - [delve_north_south_wiggle, 1]
-      - [delve_north_south_trick, 1]
-      - [delve_north_south_loop, 0]        # Inferred unused: an even draw would show it (p 0.01 to miss in 57)
-      - [delve_north_east_zigzag, 1]
-      - [delve_east_south_ledge, 1]
-      - [delve_north_east_lesspillars, 1]
-      - [delve_west_south_pit, 1]
-      - [delve_east_south, 1]
-      - [delve_west_south_hang, 1]
-      - [delve_west_south_climb, 1]
-      - [delve_north_east_skybridge, 1]
-      - [delve_north_east_twist, 1]
-      - [delve_west_south_bend, 1]
-      - [delve_south_down_cavern, 1]
-      - [delve_north_down_shell, 1]
-      - [delve_south_down_perch, 1]
-      - [delve_south_down, 1]
-      - [delve_south_up, 1]
-      - [delve_north_up_spire, 1]
-      - [delve_south_up_bend, 1]
-      - [delve_south_up_wide, 1]
-      - [delve_up_down_easy, 1]
-      - [delve_up_down, 1]
-      - [delve_up_down_spiral, 1]
-      - [delve_up_down_claustrophobic, 0]  # Inferred unused (p 0.05 to miss in 6 shafts)
+      - [delve_north_south, 94]
+      - [delve_north_south_donut, 77]
+      - [delve_north_south_steep, 52]
+      - [delve_north_south_echo, 67]
+      - [delve_north_south_pillars, 76]
+      - [delve_north_south_bottleneck, 42]
+      - [delve_east_west, 81]
+      - [delve_north_south_splitlevel, 74]
+      - [delve_north_south_spiral, 42]
+      - [delve_north_south_drop, 82]
+      - [delve_north_south_wiggle, 41]
+      - [delve_north_south_trick, 31]
+      - [delve_north_south_loop, 43]
+      - [delve_north_east_zigzag, 77]
+      - [delve_east_south_ledge, 105]
+      - [delve_north_east_lesspillars, 92]
+      - [delve_west_south_pit, 131]
+      - [delve_east_south, 96]
+      - [delve_west_south_hang, 106]
+      - [delve_west_south_climb, 108]
+      - [delve_north_east_skybridge, 76]
+      - [delve_north_east_twist, 103]
+      - [delve_west_south_bend, 99]
+      - [delve_south_down_cavern, 93]
+      - [delve_north_down_shell, 109]
+      - [delve_south_down_perch, 102]
+      - [delve_south_down, 107]
+      - [delve_south_up, 82]
+      - [delve_north_up_spire, 114]
+      - [delve_south_up_bend, 103]
+      - [delve_south_up_wide, 110]
+      - [delve_up_down_easy, 45]
+      - [delve_up_down, 48]
+      - [delve_up_down_spiral, 41]
+      - [delve_up_down_claustrophobic, 1]
       - [delve_up_down_lab, 0]
   # CastleCatastra: the castle rooms. Its steppers carry the path modifier flat and its decorated
   # rooms hold no vertical class, so its walk is presumably flat. The greyboxes (black shell,
