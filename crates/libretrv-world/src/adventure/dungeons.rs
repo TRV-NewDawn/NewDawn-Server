@@ -254,8 +254,7 @@ impl DungeonPlan {
         let mut digest = FNV_START;
         fnv(&mut digest, &PLACING_VERSION.to_le_bytes());
         fnv(&mut digest, &self.kits.digest().to_le_bytes());
-        let elsewhere = |biome: &Biome| !Biome::GEODE.contains(biome);
-        for (biome, row) in self.rows.iter().filter(|(biome, _)| elsewhere(biome)) {
+        for (biome, row) in &self.rows {
             fnv(&mut digest, biome.name().as_bytes());
             let recipe = row.recipe.unwrap_or(-1.0);
             let shares = [&recipe, &row.large, &row.five_star, &row.density];

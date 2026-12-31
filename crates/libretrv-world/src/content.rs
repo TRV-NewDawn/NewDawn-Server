@@ -235,8 +235,6 @@ pub struct WorldContent {
     pub long_days_on: Arc<std::sync::atomic::AtomicBool>,
     /// Whether names have the looks that admins gave them.
     pub name_styles_on: Arc<std::sync::atomic::AtomicBool>,
-    /// Whether players may enter the Geode surface ([`crate::worlds::adventure2::GEODE_SURFACE`]).
-    pub geode_surface_on: Arc<std::sync::atomic::AtomicBool>,
     /// The conveyances that put their rider in a form on foot
     /// ([`crate::conveyance_forms`]); none unless read or given.
     pub forms: crate::conveyance_forms::ConveyanceForms,
@@ -344,7 +342,6 @@ impl WorldContent {
             full_bags_on: Arc::default(),
             long_days_on: Arc::default(),
             name_styles_on: Arc::default(),
-            geode_surface_on: Arc::default(),
             forms: crate::conveyance_forms::ConveyanceForms::default(),
             visibility: Arc::default(),
             welcome_crates: BTreeMap::new(),
@@ -935,7 +932,6 @@ impl WorldContent {
             full_bags_on: Arc::default(),
             long_days_on: Arc::default(),
             name_styles_on: Arc::default(),
-            geode_surface_on: Arc::default(),
             forms: forms.clone(),
             visibility: Arc::new(VisibilityGates::load(install)?),
             welcome_crates: crate::welcome_back::crate_pools(install, WelcomeBack::builtin())?,

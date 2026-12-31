@@ -185,8 +185,7 @@ fn run(cli: &Cli) -> ExitCode {
         builder = builder
             .everdark(config.world.everdark)
             .drowned(config.world.drowned)
-            .skylands(config.world.skylands)
-            .geode_surface();
+            .skylands(config.world.skylands);
         if let Some(kits) = prepared.cave_kits {
             builder = builder.cave_kits(kits);
         }

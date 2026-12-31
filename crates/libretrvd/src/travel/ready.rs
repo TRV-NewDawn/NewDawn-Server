@@ -195,7 +195,7 @@ impl Ready {
 /// Every place a visit makes the world of and `shared` serves, from the lowest level up.
 fn places(shared: &Shared) -> Vec<Destination> {
     let tiers = ZoneLevel::all().map(Destination::Tier);
-    let adventure2 = shared.open_worlds().into_iter().flat_map(|key| {
+    let adventure2 = shared.adventure2.iter().flat_map(|&key| {
         let levels = ZoneLevel::all().filter(move |&level| key.file().serves(level));
         levels.map(move |level| Destination::Adventure2(key, level))
     });

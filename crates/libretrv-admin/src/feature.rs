@@ -251,9 +251,6 @@ features! {
     /// A slower sky.
     LongDays, "long_days", "Long days",
         "Day and night take 24 minutes in place of 8. Players see it at the next time they enter a world.", [];
-    /// The Geode Topside.
-    GeodeSurface, "geode_surface", "Geode Topside",
-        "Players travel from the atlas to the Geode Topside, at Uber 8 to 12.", [];
 }
 
 impl Feature {
@@ -343,7 +340,6 @@ impl Feature {
             | Self::CustomEmotes
             | Self::FullBags
             | Self::LongDays
-            | Self::GeodeSurface
             | Self::DiscordConnect => &[],
         }
     }

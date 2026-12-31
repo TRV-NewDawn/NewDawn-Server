@@ -59,11 +59,6 @@ fn called(biome: Biome) -> Option<&'static str> {
         Biome::IslandsUndead => "Fractured Land",
         Biome::IslandsUndeadSmall => "Cursed Islands",
         Biome::Empty => "Abyss",
-        Biome::GeodeStart => "Geode Topside",
-        Biome::GeodeSandsea => "Cerise Sandsea",
-        Biome::GeodeWastelands => "Weathered Wastelands",
-        Biome::GeodeDunes => "Hollow Dunes",
-        Biome::GeodeEdge => "Cliff of Regret",
         _ => return None,
     })
 }

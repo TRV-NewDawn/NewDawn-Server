@@ -21,9 +21,6 @@ plants:
   # Uber 12's plants, one a biome.
   plant/harvesting_maxuber_plant_01: {kind: 63}
   plant/harvesting_maxuber_plant_02: {kind: 63}
-  plant/harvesting_maxuber_plant_03: {kind: 63}
-  plant/harvesting_maxuber_plant_04: {kind: 63}
-  plant/harvesting_maxuber_plant_05: {kind: 63}
   plant/harvesting_maxuber_plant_06: {kind: 63}
   plant/harvesting_maxuber_plant_07: {kind: 63}
   plant/harvesting_maxuber_plant_08: {kind: 63}
@@ -223,11 +220,6 @@ layers:
   harvesting_uber12_spires_levelbanded: {place: top, rate: 14.5, plants: [[plant/harvesting_maxuber_plant_02, 1]]}   # Cinnabark
   harvesting_uber12_neon_levelbanded: {place: top, rate: 25.2, plants: [[plant/harvesting_maxuber_plant_07, 1]]}   # Depths Coolant
   harvesting_uber12_giantlands_levelbanded: {place: top, rate: 15, plants: [[plant/harvesting_maxuber_plant_12, 1]]}   # Irradiated Rune Fragment
-  # The Geode surface's: moon bulbs in every land, 648 in 42,382 map columns, and Uber 12's coral, one a land.
-  geode_vug_harvesting: {place: top, rate: 0.5, plants: [[plant/bulb_moon, 1]]}
-  harvesting_uber12_cerise_sandsea_levelbanded: {place: top, rate: 24.5, plants: [[plant/harvesting_maxuber_plant_04, 1]]}
-  harvesting_uber12_weathered_wastelands_levelbanded: {place: top, rate: 25.6, plants: [[plant/harvesting_maxuber_plant_03, 1]]}
-  harvesting_uber12_hollow_dunes_levelbanded: {place: top, rate: 19.4, plants: [[plant/harvesting_maxuber_plant_05, 1]]}
   # The Everdark's bombplants grow in shadow_01 alone, 7.5 per 10,000 land columns. None grow in
   # the start biome or the sea. The nearest neighbour stands 9.1 away at least, 20.6 at the
   # median.

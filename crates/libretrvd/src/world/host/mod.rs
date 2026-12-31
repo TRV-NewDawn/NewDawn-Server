@@ -3645,7 +3645,7 @@ impl WorldHost {
     ) -> Option<crate::travel::Destination> {
         // A bottle world's portal, which an item's impact opened (libretrv_world::town_portal).
         if let Some(portal) = self.registry.opened_portal(session, subject) {
-            let served = &self.open_worlds();
+            let served = &self.adventure2;
             return crate::travel::portal_destination(&portal, self.serves_geode(), served);
         }
         let subject = EntityId(u64::try_from(subject).ok()?);
@@ -3661,12 +3661,7 @@ impl WorldHost {
                 spawn_portal(spawn, book).filter(|portal| portal.kind == HUB_PORTAL)?
             }
         };
-        crate::travel::portal_destination(&portal, self.serves_geode(), &self.open_worlds())
-    }
-
-    fn open_worlds(&self) -> Vec<libretrv_world::worlds::WorldKey> {
-        let on = &self.registry.content().geode_surface_on;
-        crate::features::open_worlds(&self.adventure2, on.load(Ordering::Relaxed))
+        crate::travel::portal_destination(&portal, self.serves_geode(), &self.adventure2)
     }
 
     /// Asks for the world change of `session`'s player to `to` ([`crate::travel::serve_trips`]) and
@@ -5768,11 +5763,6 @@ impl WorldHost {
         upgrades::follow(self, store, now);
         timed_loot::follow(self, store, now);
         tiny_quests::follow(self, store, now);
-        if (self.registry.content().geode_surface_on).load(Ordering::Relaxed) {
-            self.switches.insert(Switch::GeodeSurface);
-        } else {
-            self.switches.remove(&Switch::GeodeSurface);
-        }
         // An item its clock took is no use of it (`bag`).
         let decayed = self.moved_by(BagCause::Moved, |host| host.registry.decay(now));
         // A food used up by its clock is worn no more.

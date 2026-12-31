@@ -142,30 +142,6 @@ layers:
     density: 0.09
     place: sea_floor
     mobs: {fish_wanderer_water: 4133, biped_tail_depths_water: 3630, crab_depths_water: 2913, fae_depths_water: 2141, floateye_depths_water: 1407}
-  # The Geode surface's, from 73 recorded visits of levels 11 to 15. A third of the points of the Cerise
-  # Sandsea and the Weathered Wastelands name `foxspirite_shadowfish`, which no install prefab is and
-  # which never births, so they are left out of the densities.
-  geode_topside_cerise_sandsea_spawns:       # 3,810 points on 6,588 columns below Uber 12
-    density: 0.54
-    mobs: {biped_crabwarrior: 1941, moray_shadowmage: 1436, crab_mana_opal: 345, beeniebot_mana: 88}
-  geode_topside_weathered_wasteland_spawns:  # 4,686 points on 7,401 columns
-    density: 0.589
-    mobs: {stiltstitcher_undertow: 2336, pentapod_shadowcaster: 1382, crab_mana_opal: 793, beeniebot_mana: 175}
-  geode_topside_hollow_dunes_spawns:         # 3,496 points on 3,158 columns
-    density: 1.03
-    mobs: {biped_crabwarrior: 1178, clam_shadow: 1116, pentapod_shadowcaster: 715, crab_mana_opal: 394, beeniebot_mana: 93}
-  spawns_uber12_cerise_sandsea_levelbanded:  # 7,040 points on 11,111 columns
-    density: 0.589
-    mobs: {fish_wanderer_fire: 1848, pentapod_depths_fire: 1761, soulthief_depths_fire: 1418, dragonfly_depths_fire: 1010, biped_tail_depths_fire: 626,
-           blastflower_depths_fire: 377}
-  spawns_uber12_weathered_wastelands_levelbanded:   # 9,759 points on 15,089 columns
-    density: 0.601
-    mobs: {fish_wanderer_fire: 2282, pentapod_depths_fire: 2112, soulthief_depths_fire: 1742, dragonfly_depths_fire: 1462, biped_tail_depths_fire: 1098,
-           blastflower_depths_fire: 653, fae: 410}
-  spawns_uber12_hollow_dunes_levelbanded:    # 4,504 points on 9,035 columns
-    density: 0.464
-    mobs: {fish_wanderer_fire: 1052, pentapod_depths_fire: 945, soulthief_depths_fire: 800, dragonfly_depths_fire: 665, biped_tail_depths_fire: 532,
-           blastflower_depths_fire: 316, fae: 194}
   # Snowfest's, beside each land's own: 4,741 points on 13,402 columns; the mix of 795 recorded visits' points.
   event_december_2024_snowvader_spawns:
     density: 0.05

@@ -199,33 +199,6 @@ biomes:
     dungeon_mobs: {shadow_knight: 1}
     lots: 0.0
     dungeons: {lairs: [1], large: 0}
-  # The Geode surface's six biomes (data/adventure2/geode_surface.yaml).
-  geode_vug_startzone: &geode_bare
-    open_ground: []
-    bosses: {biped_crabwarrior: 1}                   # no dungeon stands here
-    dungeon_mobs: {biped_crabwarrior: 1}
-    lots: 0.0
-    dungeons: {lairs: [1], large: 0}
-  geode_vug_worldboss: *geode_bare
-  endofthevug: *geode_bare
-  geode_vug_cerise_sandsea: &geode_land
-    open_ground: []
-    bosses: {moray_shadowmage: 377, pentapod_shadowcaster: 326}      # 703 births
-    large_bosses: {moray_shadowmage: 14, pentapod_shadowcaster: 6}   # 20 births
-    mini_bosses: {moray_shadowmage: 2, pentapod_shadowcaster: 1}     # 12 births
-    dungeon_mobs: {biped_crabwarrior: 3196, pentapod_shadowcaster: 2604, foxspirit_shadowfish: 1752, moray_shadowmage: 934}   # 8,486 residents
-    lots: 0.0
-    dungeons:
-      lairs: [6, 24, 21, 24, 24, 20, 3, 1]   # 123 whole hexes at Uber 8 to 11
-      recipe: 0
-      large: 1.0                     # every hex of two odd coordinates seen whole
-      five_star: 0.67                # 429 of 642 at Uber 12
-      density: 1
-      skulls: {lair: 0, lesser: 0}
-      outposts:
-        - {kit: geode/shrine/outpost/e_geode_outpost_00, upper: false, per_hex: 0.23}   # 76 in 331 whole hexes
-  geode_vug_weathered_wastelands: *geode_land
-  geode_vug_hollow_dunes: *geode_land
   # The Drowned World's seven biomes (data/adventure2/drowned.yaml). The open sea places nothing of its own: its mobs
   # a draw needing one (no ocean dungeon seen).
   flood_ocean: &flood_placeholder
@@ -781,55 +754,6 @@ worldgen:
       clouds: prefabs/zoneclouds/adventure2_highlands}
     # Never in view (unknown): stone under lava.
     ground: {base: 76, relief: 0, wavelength: 128, surface: [3, 0], soil: [3, 0], stone: [3, 0],
-      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
-    plants: []
-    growth: {density: 0, kinds: []}
-    caves: 0
-    ore: []
-  # The Geode surface's six biomes (data/adventure2/geode_surface.yaml).
-  geode_vug_startzone:
-    look: {objective: $Geode_Surface, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff, sprite: 32, music: Set_State_mus_geode_HUB, clouds: prefabs/zoneclouds/geode_vug_01}
-    ground: {base: 98, relief: 0, wavelength: 128, surface: [1, 16], soil: [1, 16], stone: [1, 16],
-      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
-    plants: [[21, 61, 0.006], [21, 60, 0.003], [34, 39, 0.004], [107, 0, 0.004], [8, 27, 0.002]]
-    growth: {density: 0, kinds: []}
-    caves: 0
-    ore: []
-  geode_vug_cerise_sandsea:
-    look: {objective: $Objective_CeriseSandsea, lighting: prefabs/zonelighting/geode_vug, colour: 0xef7372ff, sprite: 32, music: Set_State_mus_geode_HUB, clouds: prefabs/zoneclouds/geode_vug_01}
-    ground: {base: 126, relief: 0, wavelength: 128, surface: [1, 16], soil: [1, 16], stone: [1, 16],
-      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
-    plants: [[21, 61, 0.008], [21, 60, 0.004], [34, 39, 0.004], [107, 0, 0.004], [8, 27, 0.002]]
-    growth: {density: 0, kinds: []}
-    caves: 0
-    ore: []
-  geode_vug_weathered_wastelands:
-    look: {objective: $Objective_WeatheredWastelands, lighting: prefabs/zonelighting/geode_vug, colour: 0x741a34ff, sprite: 34, music: Set_State_mus_geode_HUB, clouds: prefabs/zoneclouds/geode_vug_01}
-    ground: {base: 100, relief: 0, wavelength: 128, surface: [1, 16], soil: [1, 16], stone: [1, 16],
-      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
-    plants: [[21, 61, 0.008], [21, 60, 0.005], [34, 39, 0.004], [107, 0, 0.004], [8, 27, 0.002]]
-    growth: {density: 0, kinds: []}
-    caves: 0
-    ore: []
-  geode_vug_hollow_dunes:
-    look: {objective: $Objective_HollowDunes, lighting: prefabs/zonelighting/geode_vug, colour: 0xae2447ff, sprite: 33, music: Set_State_mus_geode_HUB, clouds: prefabs/zoneclouds/geode_vug_01}
-    ground: {base: 103, relief: 0, wavelength: 128, surface: [1, 16], soil: [1, 16], stone: [1, 16],
-      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
-    plants: [[21, 61, 0.008], [21, 60, 0.005], [34, 39, 0.004], [107, 0, 0.004], [8, 27, 0.002]]
-    growth: {density: 0, kinds: []}
-    caves: 0
-    ore: []
-  geode_vug_worldboss:
-    look: {objective: $Objective_TopsideWorldboss, lighting: prefabs/zonelighting/geode_vug, weather: prefabs/zonefx/realitytearing, colour: 0x695f87ff, sprite: 31, music: '', clouds: prefabs/zoneclouds/geode_vug_01}
-    ground: {base: 98, relief: 0, wavelength: 128, surface: [1, 16], soil: [1, 16], stone: [1, 16],
-      hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
-    plants: [[21, 61, 0.008], [21, 60, 0.003], [34, 39, 0.004], [107, 0, 0.004], [8, 27, 0.002]]
-    growth: {density: 0, kinds: []}
-    caves: 0
-    ore: []
-  endofthevug:
-    look: {objective: $Objective_CliffOfRegret, lighting: prefabs/zonelighting/geode_vug, colour: 0x303337ff, sprite: 4, music: Set_State_mus_geode_HUB}
-    ground: {base: 128, relief: 0, wavelength: 128, surface: [74, 0], soil: [74, 0], stone: [74, 0],
       hills: {height: 0, dells: 0, wavelength: 128, level: 1, rise: 1, ridges: 0, terrace: 0, cliffs: 0}}
     plants: []
     growth: {density: 0, kinds: []}

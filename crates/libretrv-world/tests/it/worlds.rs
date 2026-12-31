@@ -348,13 +348,7 @@ fn recipes_use_install_assets() {
     assert!(has_key(START_OBJECTIVE), "{START_OBJECTIVE}");
     for biome in Biome::ALL {
         let row = &biome.row().look;
-        // The Geode surface's start alone shows its world's name.
-        let zone = row.objective != "$Geode_Surface";
-        assert!(
-            !zone || has_key(&row.objective),
-            "{biome}: {}",
-            row.objective
-        );
+        assert!(has_key(&row.objective), "{biome}: {}", row.objective);
         assert!(has_prefab(&row.lighting), "{biome}: {}", row.lighting);
         if let Some(weather) = &row.weather {
             assert!(has_prefab(weather), "{biome}: {weather}");
@@ -395,10 +389,8 @@ fn ground_uses_natural_blocks() {
         for cell in [ground.surface, ground.soil, ground.stone] {
             // The Lost Isles' grass and dirt: no item of the 103-457 install, seen in the
             // official worlds' ground (the adventure worlds' capture, client 103-473); the Cursed
-            // Skylands' highland and undead stone so too (its capture, client 103-475), and the Geode
-            // surface's Cliff of Regret.
-            let observed =
-                [(2, 10), (1, 9), (3, 11), (3, 12), (74, 0)].contains(&(cell.kind, cell.data));
+            // Skylands' highland and undead stone so too (its capture, client 103-475).
+            let observed = [(2, 10), (1, 9), (3, 11), (3, 12)].contains(&(cell.kind, cell.data));
             assert!(
                 has(cell) || observed,
                 "{name}: kind {} value {}",

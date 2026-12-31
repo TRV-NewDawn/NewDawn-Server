@@ -130,21 +130,17 @@ pub enum Switch {
     /// The feature `tiny_quests`: the machines finished dungeons leave.
     #[serde(rename = "features.tiny_quests")]
     TinyQuests,
-    /// The feature `geode_surface`: the Geode Topside and its outposts.
-    #[serde(rename = "features.geode_surface")]
-    GeodeSurface,
 }
 
 impl Switch {
     /// Every switch.
-    pub const ALL: [Self; 7] = [
+    pub const ALL: [Self; 6] = [
         Self::GeodeHub,
         Self::Dungeons,
         Self::Everdark,
         Self::Drowned,
         Self::Skylands,
         Self::TinyQuests,
-        Self::GeodeSurface,
     ];
 
     /// Its config key.
@@ -157,7 +153,6 @@ impl Switch {
             Self::Drowned => "world.drowned",
             Self::Skylands => "world.skylands",
             Self::TinyQuests => "features.tiny_quests",
-            Self::GeodeSurface => "features.geode_surface",
         }
     }
 }

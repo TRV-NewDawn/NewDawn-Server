@@ -3030,9 +3030,6 @@ pub struct KitData {
     /// ([`crate::dungeons::kit_biome`]).
     #[serde(deserialize_with = "unique")]
     pub kit_biomes: BTreeMap<String, Biome>,
-    /// An archive kit's biomes by its exact name, before `folders`.
-    #[serde(default, deserialize_with = "unique")]
-    pub kit_lands: BTreeMap<String, Biomes>,
     /// A captured lair's biome by its first word, where that names no biome of trvd's
     /// ([`crate::dungeons::lair_biome`]).
     pub lair_words: Vec<(String, Biome)>,

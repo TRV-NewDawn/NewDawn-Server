@@ -63,10 +63,7 @@ assaults:
     - {quest: quest_assault_spider_amperium, waves: [{spider_amperium: 3}, {spider_amperium: 4}]}   # Seen aw
     - {quest: quest_assault_punchbot_amperium, waves: [{punchbot_amperium: 3}, {punchbot_amperium: 4}]}   # Seen aw
     - {quest: ~, waves: [{biped_shadow_armored_01: 4}, {shadow_knight: 2}]}   # Seen aw; the name unknown (27 characters, none of the objectives')
-  geode_vug_cerise_sandsea:
-    - {quest: quest_assault_crabwarrior, waves: [{biped_crabwarrior: 2, foxspirit_shadowfish: 1}, {biped_crabwarrior: 2, foxspirit_shadowfish: 2}]}   # Seen in the captures
-    - {quest: quest_assault_foxspirit_shadowfish, waves: [{foxspirit_shadowfish: 3}, {foxspirit_shadowfish: 4}]}   # Seen in the captures
-same_as: {peaceful: highlands, sea: pirate, geode_vug_weathered_wastelands: geode_vug_cerise_sandsea, geode_vug_hollow_dunes: geode_vug_cerise_sandsea}   # the Peaceful Hills' dungeons are the highlands', the sea's the isles'
+same_as: {peaceful: highlands, sea: pirate}   # the Peaceful Hills' dungeons are the highlands', the sea's the isles'
 # A dungeon boss's kill quest by its role and its boss (libretrv_world::kill_quests). `small` a
 # lair's boss or a large dungeon's room boss (`chest_quest_standard_small`, `offer_standard`),
 # `large` a large dungeon's boss (`chest_quest_standard_large`, `offer_3star`), `any` either. Its
@@ -91,10 +88,6 @@ kills:
   - {role: small, boss: biped_skeleton_viking_king, quest: quest_kill_biped_skeleton_viking, adds: {biped_skeleton_viking: 2}}   # Seen DW
   - {role: small, boss: wraith_boneblade_boss, quest: quest_kill_wraith_boneblade, adds: {bat_shearwing: 2}}   # Seen DW
   - {role: small, boss: wraith_rimetalon_boss, quest: quest_kill_wraith_rimetalon, adds: {wraith: 2}}   # Seen DW
-  - {role: small, boss: moray_shadowmage, quest: quest_kill_moraymage, adds: {biped_crabwarrior: 2}}   # Seen in the captures
-  - {role: small, boss: pentapod_shadowcaster, quest: quest_kill_pentapod, adds: {biped_crabwarrior: 2}}   # Seen in the captures
-  - {role: large, boss: moray_shadowmage, quest: quest_kill_moraymage_dungeon, adds: {foxspirit_shadowfish: 2}}   # Seen in the captures
-  - {role: large, boss: pentapod_shadowcaster, quest: quest_kill_pentapod_dungeon, adds: {foxspirit_shadowfish: 2}}   # Seen in the captures
   - {role: large, boss: biped_mushroom_boss, quest: quest_kill_biped_mushroom_dungeon, adds: {spider_brown: 2}}   # Seen DW
   - {role: large, boss: biped_death_knight_boss, quest: quest_kill_death_knight_dungeon, adds: {wraith_boneblade: 2}}   # Seen DW
   - {role: large, boss: biped_pirate_captain_boss, quest: quest_kill_pirate_captain_dungeon, adds: {biped_pirate_cannoneer: 2}}   # Seen DW
@@ -121,7 +114,6 @@ swarms:
   - {quest: quest_swarm_sharkmen, mob: biped_tail_shark_basic, kills: 30, live: 10, call: 10}   # Seen DW
   - {quest: quest_swarm_bats, mob: bat_brown, kills: 10, live: 4, call: 4}   # Seen DW
   - {quest: quest_swarm_ladybugs, mob: beetle_ladybug, kills: 30, live: 10, call: 10}   # Seen DW
-  - {quest: quest_swarm_crabwarrior, mob: biped_crabwarrior, kills: 30, live: 10, call: 10}   # Seen in the captures
   - {quest: quest_swarm_wraiths, mob: wraith, kills: 30, live: 10, call: 10}   # Seen DW
 # A gem world's lair quests by its zones' biome (libretrv_world::dungeon_runs::KitPlan): a lair's controller draws one by
 # weight where its kit's row (data/adventure2/drowned.yaml `kits`) names none trvd runs.
@@ -144,11 +136,6 @@ pools:
   islands_undead_01: &skylands_undead {quest_kill_biped_mushroom_cave: 10, quest_kill_biped_skeleton_viking: 7, quest_kill_death_knight: 5,
     quest_assault_wraiths: 2, quest_assault_skeletons_02: 1}
   islands_undead_small_01: *skylands_undead
-  # The Geode surface's, 2,068 lair quests of 73 visits, the same in its three lands.
-  geode_vug_cerise_sandsea: &geode_lairs {quest_kill_moraymage: 572, quest_kill_pentapod: 511, quest_assault_crabwarrior: 394,
-    quest_assault_foxspirit_shadowfish: 309, quest_swarm_crabwarrior: 282}
-  geode_vug_weathered_wastelands: *geode_lairs
-  geode_vug_hollow_dunes: *geode_lairs
 # An event's quests, run while its event is (events.yaml): its kill quests as `kills`, its assaults as `assaults`' rows.
 events:
   snowfest:
@@ -162,11 +149,11 @@ events:
 # The quest names the install's objectives filter on that trvd does not produce, by what each waits for.
 blocked:
   - waits: "a world that draws them: trvd draws a swarm only from a gem world's kits and zone pools, which name none of these, and no capture gives most of their counts. Seen: forms: quest_swarm_lavaskeletons biped_skeleton_drak 30 (10 at once), quest_gl_swarm_foxspirit_irradiant giantlands/foxspirit_radiantfish 30 (10), quest_gl_swarm_caterpillar_ashen giantlands/caterpillar_ashen_large 30 (10)"
-    names: [quest_swarm_cyberdrones, quest_swarm_icespiders, quest_swarm_lavamen, quest_swarm_lavaskeletons,
+    names: [quest_swarm_crabwarrior, quest_swarm_cyberdrones, quest_swarm_icespiders, quest_swarm_lavamen, quest_swarm_lavaskeletons,
             quest_swarm_robomen, quest_swarm_robospiders, quest_swarm_skeleton_vikings, quest_swarm_wights, quest_swarm_yetis,
             quest_gl_swarm_caterpillar_ashen, quest_gl_swarm_foxspirit_irradiant]
   - waits: "an assault's waves: no capture or wiki row gives them"
-    names: [quest_assault, quest_assault_bats, quest_assault_rams,
+    names: [quest_assault, quest_assault_bats, quest_assault_crabwarrior, quest_assault_foxspirit_shadowfish, quest_assault_rams,
             quest_assault_robospiders, quest_assault_robots, quest_assaut_bee_amperiumdrone]
   - waits: "a five-star run: no capture holds one, and its waves are the server's"
     names: [quest_assault_crabwarrior_5star, quest_assault_foxspirit_shadowfish_5star, quest_swarm_crabwarrior_5star,
@@ -175,7 +162,7 @@ blocked:
     names: [quest_maxuber_fivestar_colosseum, quest_maxuber_fivestar_kraken, delve_boss_biped_tail_depths_air,
             delve_boss_clam_depths_fire, delve_boss_crab_depths_water, delve_boss_golem_depths_water,
             delve_boss_jellyfish_depths_fire, delve_boss_manta_depths_air]
-  - waits: "the Geode Topside's world boss arena, which trvd does not run"
+  - waits: "Geode Topside, which trvd does not serve"
     names: [geode_worldboss_jellyfish, geode_worldboss_lobster, geode_worldboss_manta]
   - waits: "the Unity Shrine's crowd quest (0xC4): 13 spawns seen, none fought"
     names: [quest_crowd3]
