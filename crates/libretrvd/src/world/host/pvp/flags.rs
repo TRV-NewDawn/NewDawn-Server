@@ -162,6 +162,13 @@ impl Told {
             Err(error) => error!(%error, "a flag could not be shown"),
         }
     }
+
+    /// The flag `entity` of `team` comes into being on the cell `cell`.
+    fn stand(&mut self, entity: u64, team: i64, cell: [i32; 3], away: bool) {
+        let at = standing_at(cell);
+        self.say(wire::spawn(entity, team, at, away));
+        self.0.push(wire::hop(entity, at));
+    }
 }
 
 impl WorldHost {
@@ -196,7 +203,7 @@ impl WorldHost {
                 due: None,
                 since: clock,
             };
-            told.say(wire::spawn(entity, flag.team, standing_at(cell), false));
+            told.stand(entity, flag.team, cell, false);
             let spawned = |&player| wire::event(player, FlagEvent::Spawned, entity);
             told.0.extend(players.iter().map(spawned));
         }
@@ -267,7 +274,7 @@ impl WorldHost {
             since: clock,
         };
         let mut told = Told::default();
-        told.say(wire::spawn(entity, flag.team, standing_at(cell), true));
+        told.stand(entity, flag.team, cell, true);
         let spawned = |&other| wire::event(other, FlagEvent::Spawned, entity);
         told.0.extend(players.iter().map(spawned));
         told.0.push(wire::event(player, FlagEvent::Dropped, entity));
@@ -288,12 +295,7 @@ impl WorldHost {
             match flag.at {
                 At::Ground {
                     entity, cell, due, ..
-                } => told.say(wire::spawn(
-                    entity,
-                    flag.team,
-                    standing_at(cell),
-                    due.is_some(),
-                )),
+                } => told.stand(entity, flag.team, cell, due.is_some()),
                 At::Carried {
                     player, item, slot, ..
                 } => {

@@ -72,6 +72,20 @@ pub fn spawn(entity: u64, team: i64, at: [f32; 3], away: bool) -> Result<RawMess
     Ok(asset_spawn(entity, &prefab(team), run, at, None))
 }
 
+/// The flag `entity` hops half a block above its birth at `at`, as all 270 recorded flags did right after
+/// it. A dropped one's speed was a different one each time, 0.4 to 9.6 upwards.
+#[must_use]
+pub fn hop(entity: u64, at: [f32; 3]) -> RawMessage {
+    let params = [
+        Param::Vec3f([at[0], at[1] + 0.5, at[2]]),
+        Param::Matrix([1.0, 0.0, 0.0, 0.0, 1.0, 0.0, 0.0, 0.0, 1.0]),
+        Param::Vec3f([0.01, 5.0, 0.01]),
+        Param::Vec3f([0.0; 3]),
+    ];
+    let id = net_event::RIGID_BODY_COMPONENT_ID;
+    net_event_message(entity, net_event::UPDATE_RIGID_BODY, &params, id)
+}
+
 /// `event` of `flag` on the player `entity`: the flag's entity, for a captured one its item id.
 #[must_use]
 pub fn event(entity: u64, event: FlagEvent, flag: u64) -> RawMessage {
@@ -137,6 +151,15 @@ mod tests {
         message.field(1).unwrap().value.as_bytes().unwrap().to_vec()
     }
 
+    fn net_event_params(message: &RawMessage) -> Vec<u8> {
+        use libretrv_codec::{Message, generated::exe_103_457::WorldNetEvent};
+        WorldNetEvent::from_raw(message)
+            .unwrap()
+            .params
+            .bytes
+            .to_vec()
+    }
+
     #[test]
     fn flags_go_as_recorded() {
         let home = spawn(9, 12, [15.5, 131.0, 53.5], false).unwrap();
@@ -149,6 +172,26 @@ mod tests {
             0x3c, 0x34, 0, 0, 0, 0, 0x48, 0xe1, 0xfa, 0xbe, 0, 0, 0, 0, 0x1e,
         ]);
         assert_eq!(bytes(&home), seen);
+
+        let hop = net_event_params(&hop(9, [45.5, 49.5, 30.5]));
+        let mut seen = vec![
+            0x0e, 0, 0, 0x36, 0x42, 0, 0, 0x48, 0x42, 0, 0, 0xf4, 0x41, 0x18,
+        ];
+        for row in 0..3 {
+            for column in 0..3 {
+                seen.extend(if row == column {
+                    [0, 0, 0x80, 0x3f]
+                } else {
+                    [0; 4]
+                });
+            }
+        }
+        seen.extend([
+            0x0e, 0x0a, 0xd7, 0x23, 0x3c, 0, 0, 0xa0, 0x40, 0x0a, 0xd7, 0x23, 0x3c,
+        ]);
+        seen.push(0x0e);
+        seen.extend([0; 12]);
+        assert_eq!(hop, seen);
 
         let empty = held(9, 28, None).unwrap();
         let seen = [
