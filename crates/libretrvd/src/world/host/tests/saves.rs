@@ -147,3 +147,40 @@ fn craft_is_stored_with_its_cost() {
     assert_eq!(held(&mut f, alice, ZQ_ORE), 3);
     assert_eq!(held(&mut f, alice, ZQ_RING), 1);
 }
+
+#[test]
+fn refused_items_hold_back_their_owner_alone() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("trvd.db");
+    let (mut store, mut host, hub) = unsaved::host_on(&path, true);
+    let admin = Actor::Admin { uid: 1, pid: 1 };
+    let [alice, bob] = ["alice", "bob"].map(|name| {
+        let glyph = format!("test-glyph-{name}");
+        (store.accounts().allow(admin, &glyph, Some(name)))
+            .unwrap()
+            .id
+    });
+    for (session, account) in [(1, alice), (2, bob)] {
+        unsaved::join(&mut host, &mut store, hub.unwrap(), session, account);
+        unsaved::swap(&mut host, session, 0, 53);
+        let progress = libretrv_world::Progress {
+            level: 7,
+            ..Default::default()
+        };
+        host.progress_later(account, 1, progress);
+    }
+    let refuse = format!(
+        "CREATE TRIGGER zq_refuse BEFORE INSERT ON items WHEN NEW.account_id = {} \
+         BEGIN SELECT RAISE(ABORT, 'zq refused'); END;",
+        alice.0
+    );
+    let side = rusqlite::Connection::open(&path).unwrap();
+    side.execute_batch(&refuse).unwrap();
+    host.write_progress(&mut store, None);
+    let mut kept = |account| {
+        let classes = store.profile().characters(account).unwrap();
+        classes.iter().any(|class| class.level == 7)
+    };
+    assert!(kept(bob));
+    assert!(!kept(alice));
+}

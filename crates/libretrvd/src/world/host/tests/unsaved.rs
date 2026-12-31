@@ -77,7 +77,7 @@ pub(super) fn join(
     host.join(store, join).unwrap();
 }
 
-fn swap(host: &mut WorldHost, session: u64, from: usize, to: usize) {
+pub(super) fn swap(host: &mut WorldHost, session: u64, from: usize, to: usize) {
     let request = InventoryRequest::Swap {
         container: ContainerKind::Build,
         from,

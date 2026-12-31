@@ -5290,6 +5290,13 @@ impl WorldHost {
                     self.progress_due.remove(&(owner, class));
                 }
             }
+            // One whose items the store refuses keeps nobody else's waiting.
+            Err(_) if account.is_none() => {
+                let owners: BTreeSet<AccountId> = owners.into_iter().collect();
+                for owner in owners {
+                    self.write_progress(store, Some(owner));
+                }
+            }
             Err(error) => {
                 warn!(%error, "the classes' progress could not be stored; it is tried again")
             }
