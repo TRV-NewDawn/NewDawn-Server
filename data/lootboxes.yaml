@@ -1147,29 +1147,9 @@ tables:
       - {p: 45, item: item/wings/pegasus_shadow}
       - {p: 45, item: item/dragon/egg/darkshield_notrade_fragment}
       - {p: 10, item: item/mount/pegasus_shadow_notrade}    # Princey McEvilface
-  # The Tiny Quests' boxes (their three tiers' tag is one): "Usually contains a random consumable item for your Allies"
-  # (text). By 11, 1 and 2 openings of the standard ones and 6 and 3 of the three-star ones, December 2026: a bronze box
-  # gives one, a silver one two, a gold one three. That the silver and gold ones draw the bronze one's items, and the
-  # three-star ones one list, is inferred.
-  lockbox_tinyquest_standard_bronze:
-    src: capture
-    rows:
-      - {p: 6, item: item/consumable/tinyquest/stat_maxhealth_01, n: [1, 1]}
-      - {p: 3, item: item/consumable/tinyquest/stat_jump_01, n: [1, 1]}
-      - {p: 2, item: item/consumable/tinyquest/stat_mining_01, n: [1, 1]}
-  lockbox_tinyquest_standard_silver:
-    src: inferred
-    rows:
-      - {p: 6, item: item/consumable/tinyquest/stat_maxhealth_01, n: [2, 2]}
-      - {p: 3, item: item/consumable/tinyquest/stat_jump_01, n: [2, 2]}
-      - {p: 2, item: item/consumable/tinyquest/stat_mining_01, n: [2, 2]}
-  lockbox_tinyquest_standard_gold:
-    src: inferred
-    rows:
-      - {p: 6, item: item/consumable/tinyquest/stat_maxhealth_01, n: [3, 3]}
-      - {p: 3, item: item/consumable/tinyquest/stat_jump_01, n: [3, 3]}
-      - {p: 2, item: item/consumable/tinyquest/stat_mining_01, n: [3, 3]}
-      - {p: 1, item: item/currency/tinyquest/store_token_uncommon, n: [1, 1], src: capture}   # one of the two
+  # The Tiny Quests' three-star boxes (their three tiers' tag is one): "Usually contains a random consumable item for
+  # your Allies" (text). By 6 and 3 openings, December 2026: a bronze box gives one, a silver one two, a gold one three.
+  # That they draw one list is inferred.
   lockbox_tinyquest_3star_bronze:
     src: capture
     rows:
@@ -1343,7 +1323,7 @@ tables:
       - {p: 16, item: item/consumable/tinyquest/stat_jump_01, n: [3, 3]}
       - {p: 9, item: item/consumable/tinyquest/key_basic, n: [3, 3]}
       - {p: 3, item: item/consumable/tinyquest/key_basic, n: [1, 1]}
-  # Equipment Pouch and Ally Equipment Cache, none seen opened: "Contains Tiny, consumable items" (their text). Chosen
+  # Equipment Pouch, none seen opened: "Contains Tiny, consumable items" (its text). Chosen
   # here: the first of each Tiny item the Frogpack does not give, alike, one to three by the metal.
   lockbox_tinyquest_biome_bronze:
     src: chosen
@@ -1396,57 +1376,6 @@ tables:
       - {p: 1, item: item/consumable/tinyquest/stat_stability_01, n: [3, 3]}
       - {p: 1, item: item/consumable/tinyquest/tag_flying_01, n: [3, 3]}
       - {p: 1, item: item/consumable/tinyquest/tag_waterbreathing_01, n: [3, 3]}
-  lockbox_tinyquest_3star_bronze:
-    src: chosen
-    rows:
-      - {p: 1, item: item/consumable/tinyquest/stat_attackspeed_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_crit_both_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_energyregen_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_experienceboost_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_flaskcapacity_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_healthregen_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_magicfind_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_maxenergy_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_movementspeed_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_physicaldamage_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_spelldamage_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/stat_stability_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/tag_flying_01, n: [1, 1]}
-      - {p: 1, item: item/consumable/tinyquest/tag_waterbreathing_01, n: [1, 1]}
-  lockbox_tinyquest_3star_silver:
-    src: chosen
-    rows:
-      - {p: 1, item: item/consumable/tinyquest/stat_attackspeed_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_crit_both_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_energyregen_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_experienceboost_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_flaskcapacity_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_healthregen_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_magicfind_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_maxenergy_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_movementspeed_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_physicaldamage_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_spelldamage_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/stat_stability_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/tag_flying_01, n: [2, 2]}
-      - {p: 1, item: item/consumable/tinyquest/tag_waterbreathing_01, n: [2, 2]}
-  lockbox_tinyquest_3star_gold:
-    src: chosen
-    rows:
-      - {p: 1, item: item/consumable/tinyquest/stat_attackspeed_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_crit_both_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_energyregen_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_experienceboost_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_flaskcapacity_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_healthregen_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_magicfind_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_maxenergy_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_movementspeed_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_physicaldamage_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_spelldamage_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/stat_stability_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/tag_flying_01, n: [3, 3]}
-      - {p: 1, item: item/consumable/tinyquest/tag_waterbreathing_01, n: [3, 3]}
   # Mining Trunk, none seen opened: "Often contains a Tiny amount of ore" (its text). Chosen here.
   lockbox_tinyquest_mining_bronze:
     src: chosen
@@ -1472,22 +1401,6 @@ tables:
       - {p: 3, item: item/crafting/ore_cinnabar, n: [12, 12]}
       - {p: 2, item: item/crafting/ore_rare, n: [9, 9]}
       - {p: 3, item: item/consumable/tinyquest/stat_mining_01, n: [3, 3]}
-  # Tiny Stellar Chest, none seen opened: "a tiny amount of a random, valuable currency" (its text). Chosen here.
-  lockbox_tinyquest_5star_common:
-    src: chosen
-    rows:
-      - {p: 1, item: item/crafting/flux, n: [250, 250]}
-      - {p: 1, item: item/crafting/dragoncoin, n: [1, 1]}
-  lockbox_tinyquest_5star_uncommon:
-    src: chosen
-    rows:
-      - {p: 1, item: item/crafting/flux, n: [750, 750]}
-      - {p: 1, item: item/crafting/dragoncoin, n: [3, 3]}
-  lockbox_tinyquest_5star_rare:
-    src: chosen
-    rows:
-      - {p: 1, item: item/crafting/flux, n: [2500, 2500]}
-      - {p: 1, item: item/crafting/dragoncoin, n: [10, 10]}
   # Snowfest Mystery Box (holiday/snowfest): Chestnut, Snowball, Snowfest Surprise / Winter Warden, Resolute Redsnout,
   # Frigid Fiend, rolled / Snug Snowman, Laden Sleigh.
   lockbox_snowfestcommon:
