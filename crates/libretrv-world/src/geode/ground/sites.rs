@@ -48,7 +48,7 @@ pub struct TurretSite {
 pub struct RoomSite {
     /// Its slot (block position / 64).
     pub slot: [i32; 3],
-    /// Its role: `entrance`, `main`, `spoke`, `branch` or `end`.
+    /// Its role: `entrance`, `main`, `branch` or `end`.
     pub role: String,
     pub tier: u8,
     /// Its kit (`cave_a_north_south`); empty when none fits.

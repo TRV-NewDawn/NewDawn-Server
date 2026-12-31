@@ -39,108 +39,129 @@ fn fixture_kits(dir: &Path, letter: char) -> CaveKits {
 
 /// The structure every tree keeps.
 fn check_tree(layout: &Layout, data: &CaveData) {
-    assert_eq!(layout.steps.first(), Some(&Face::S), "the first step is +z");
-    assert!(
-        !layout.steps.contains(&Face::N),
-        "the main path never steps −z"
-    );
     let last = data.tier.last;
-    for tier in 1..=last {
-        let rooms = (layout.main.iter())
-            .filter(|&&k| layout.rooms[k].tier == tier && layout.rooms[k].role != Role::End)
-            .count();
-        assert!((15..=16).contains(&rooms), "tier {tier}: {rooms} rooms");
-    }
-    let end = layout.rooms[*layout.main.last().unwrap()].clone();
-    assert_eq!((end.role, end.tier), (Role::End, last));
-    let tiers: Vec<_> = layout
-        .airlocks
-        .iter()
-        .filter(|a| a.tier.is_some())
-        .collect();
-    assert_eq!(tiers.len(), usize::from(last - 1));
-    for airlock in tiers {
-        assert_eq!(airlock.step, Face::S, "a tier airlock on a +z step");
-        let near = layout.rooms[layout.at[&airlock.near]].tier;
-        let far = layout.rooms[layout.at[&walk::next(airlock.near, Face::S)]].tier;
-        assert_eq!(
-            (near + 1, far),
-            (airlock.tier.unwrap(), airlock.tier.unwrap())
-        );
-    }
-    for room in &layout.rooms {
-        let [low, high] = layout.band(room.tier);
+    let headings: Vec<Face> = layout.paths.iter().map(|path| path.heading).collect();
+    assert_eq!(headings, walk::HEADINGS);
+    assert_eq!(layout.rooms.len(), layout.at.len(), "two rooms in a slot");
+    for path in &layout.paths {
+        let heading = path.heading;
+        assert_eq!(path.steps.first(), Some(&heading));
         assert!(
-            (low..=high).contains(&room.slot[2]),
-            "{room:?} outside its band"
+            !path.steps.contains(&heading.opposite()),
+            "a path steps back"
         );
-        assert!((layout.cy[0]..=layout.cy[1]).contains(&room.slot[1]));
-    }
-    let spokes: Vec<_> = layout.arms.iter().filter(|arm| arm.from == 0).collect();
-    let headings: BTreeSet<Face> = spokes.iter().map(|arm| arm.steps[0]).collect();
-    assert_eq!(headings, BTreeSet::from([Face::W, Face::N, Face::E]));
-    for arm in &spokes {
-        assert!(
-            !arm.steps.contains(&arm.steps[0].opposite()),
-            "a spoke steps back"
-        );
-    }
-    for arm in &layout.arms {
-        let junction = &layout.rooms[arm.from];
-        let end = &layout.rooms[*arm.rooms.last().unwrap()];
-        assert_eq!(end.role, Role::End);
-        assert_eq!(end.faces.len(), 1, "an end has one exit");
-        assert!(
-            arm.rooms
-                .iter()
-                .all(|&k| layout.rooms[k].tier == junction.tier)
-        );
-        if arm.signed {
-            assert!(arm.steps[0].is_side(), "a branch leaves by a side face");
-            assert!(
-                layout
-                    .airlocks
-                    .iter()
-                    .any(|a| a.tier.is_none() && a.near == junction.slot && a.step == arm.steps[0])
-            );
+        for tier in 1..=last {
+            let rooms = (path.rooms.iter())
+                .filter(|&&k| layout.rooms[k].tier == tier && layout.rooms[k].role != Role::End)
+                .count();
+            assert!((15..=16).contains(&rooms), "tier {tier}: {rooms} rooms");
         }
-    }
-    for tier in 1..=last {
-        let signed = (layout.arms.iter())
-            .filter(|arm| arm.signed && layout.rooms[arm.from].role != Role::Spoke)
-            .filter(|arm| layout.rooms[arm.from].tier == tier)
-            .count();
-        assert!(signed <= 5, "tier {tier}: {signed} branches");
-    }
-}
-
-/// Over 200 seeds of cave `data`'s tree, each checked: the main path's P(+z | +z) and P(+z | another
-/// step), its airlock steps included, each within 0.06 of the cave's targets.
-fn check_walk(data: &CaveData) {
-    let (mut after_z, mut z_after_z, mut after_other, mut z_after_other) = (0.0, 0.0, 0.0, 0.0);
-    for seed in 0..200 {
-        let layout = walk::layout(data, seed);
-        check_tree(&layout, data);
-        for pair in layout.steps.windows(2) {
-            let z = f64::from(u8::from(pair[1] == Face::S));
-            if pair[0] == Face::S {
-                (after_z, z_after_z) = (after_z + 1.0, z_after_z + z);
-            } else {
-                (after_other, z_after_other) = (after_other + 1.0, z_after_other + z);
+        let end = &layout.rooms[*path.rooms.last().unwrap()];
+        assert_eq!((end.role, end.tier), (Role::End, last));
+        for (pair, &step) in path.rooms.windows(2).zip(&path.steps) {
+            let [near, far] = [pair[0], pair[1]].map(|k| &layout.rooms[k]);
+            assert_eq!(walk::next(near.slot, step), far.slot);
+            let airlock = (layout.airlocks.iter())
+                .find(|a| a.tier.is_some() && a.near == near.slot && a.step == step);
+            assert_eq!(airlock.is_some(), near.tier != far.tier);
+            if let Some(airlock) = airlock {
+                assert_eq!(step, heading, "a tier airlock on a step ahead");
+                assert_eq!((near.tier + 1, Some(far.tier)), (far.tier, airlock.tier));
             }
         }
     }
-    let targets = &data.walk.targets;
-    let shares = [z_after_z / after_z, z_after_other / after_other];
-    let letter = &data.letter;
+    for (k, room) in layout.rooms.iter().enumerate().skip(1) {
+        let [low, high] = layout.band(room.heading, room.tier);
+        let [ahead, beside] = layout.along(room.slot, room.heading);
+        assert!((low..=high).contains(&ahead), "{room:?} outside its band");
+        assert!(
+            beside == 0 || ahead - beside >= data.walk.inside,
+            "{room:?} outside its quarter"
+        );
+        assert!((layout.cy[0]..=layout.cy[1]).contains(&room.slot[1]));
+        for face in [Face::E, Face::W, Face::U, Face::D, Face::S, Face::N] {
+            let near = layout.at.get(&walk::next(room.slot, face));
+            assert_eq!(
+                near.is_some(),
+                room.faces.contains(&face),
+                "room {k} touches one"
+            );
+        }
+    }
+    for branch in &layout.branches {
+        let junction = &layout.rooms[branch.from];
+        assert_eq!(junction.role, Role::Main);
+        let end = &layout.rooms[*branch.rooms.last().unwrap()];
+        assert_eq!(end.role, Role::End);
+        assert_eq!(end.faces.len(), 1, "an end has one exit");
+        let own = |&k: &usize| {
+            let room = &layout.rooms[k];
+            room.signed && (room.tier, room.heading) == (junction.tier, junction.heading)
+        };
+        assert!(branch.rooms.iter().all(own));
+        assert!(branch.steps[0].is_side(), "a branch leaves by a side face");
+        assert!(
+            (layout.airlocks.iter())
+                .any(|a| a.tier.is_none() && a.near == junction.slot && a.step == branch.steps[0])
+        );
+    }
+    for path in &layout.paths {
+        for tier in 1..=last {
+            let branches = (layout.branches.iter())
+                .map(|branch| &layout.rooms[branch.from])
+                .filter(|room| (room.heading, room.tier) == (path.heading, tier))
+                .count();
+            assert!(branches <= 5, "tier {tier}: {branches} branches");
+        }
+    }
+}
+
+/// Over 200 seeds of cave `data`'s tree, each checked: the shares of the paths' steps past tier 1,
+/// each within 0.04 of the cave's.
+fn check_walk(data: &CaveData) {
+    let mut seen = [0.0; 4];
+    for seed in 0..200 {
+        let layout = walk::layout(data, seed);
+        check_tree(&layout, data);
+        for path in &layout.paths {
+            for (&k, step) in path.rooms.iter().skip(1).zip(&path.steps) {
+                if layout.rooms[k].tier == 1 {
+                    continue;
+                }
+                let step = match step {
+                    Face::U => 2,
+                    Face::D => 3,
+                    step => usize::from(*step != path.heading),
+                };
+                seen[step] += 1.0;
+            }
+        }
+    }
+    let all: f64 = seen.iter().sum();
+    let shares = seen.map(|n| n / all);
+    let want = &data.walk.shares;
+    let want = [want.ahead, 2.0 * want.side, want.up, want.down];
     assert!(
-        (shares[0] - targets.z_after_z).abs() <= 0.06,
-        "{letter}: {shares:?}"
+        shares.iter().zip(want).all(|(a, b)| (a - b).abs() <= 0.04),
+        "{}: {shares:?}",
+        data.letter
     );
-    assert!(
-        (shares[1] - targets.z_after_other).abs() <= 0.06,
-        "{letter}: {shares:?}"
-    );
+}
+
+/// The tier airlocks of the paths but +z, turned with their slots, stand where they were seen.
+#[test]
+fn tier_airlocks_turn_with_the_path() {
+    let place = data().airlocks.tier_at;
+    let seen = [
+        (Face::S, [32, 24, 63], 3),
+        (Face::W, [0, 24, 32], 0),
+        (Face::N, [31, 24, 0], 1),
+        (Face::E, [63, 24, 31], 2),
+    ];
+    for (heading, origin, turns) in seen {
+        let at = airlocks::turned(place, Face::S, heading);
+        assert_eq!((at.origin, at.turns), (origin, turns), "{heading:?}");
+    }
 }
 
 #[test]
@@ -305,10 +326,7 @@ fn fixture_rooms_are_dressed() {
         assert!(behind.kind != 0, "a turret's wall behind it");
     }
     // Every site's room is a dressed one; the per-room quotas hold.
-    let normal = (built.sites.rooms.iter())
-        .filter(|room| matches!(room.role.as_str(), "main" | "spoke" | "branch"))
-        .count();
-    assert!(built.sites.spawners.len() <= normal * 52 + 52 * 60);
+    assert!(built.sites.spawners.len() <= built.sites.rooms.len() * 52);
     assert!(
         built
             .sites
@@ -651,7 +669,7 @@ fn sunken_sunvault_grows() {
 #[test]
 fn verdant_veins_grows() {
     own_terms('c');
-    // C's main and spoke rooms are lit by the dim white taglight; it names no plain white one.
+    // C's main rooms are lit by the dim white taglight; it names no plain white one.
     let data = GeodeData::builtin().cave('c').unwrap();
     assert_eq!(data.roles.main.prefab, "placeable/deco/taglight_white_dim");
     assert!(

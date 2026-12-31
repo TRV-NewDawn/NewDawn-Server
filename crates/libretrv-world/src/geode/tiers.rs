@@ -1,8 +1,10 @@
 //! The tier of each place of a cave: by room slot, 64 blocks a side, and past the rooms by
-//! the main path's tier planes (the airlocks' faces: the tier changes past the face).
+//! the tier planes of the path ahead there (the airlocks' faces: the tier changes past the face).
 
 use std::collections::BTreeMap;
 
+use super::ground::walk;
+use crate::delves::ground::templates::Face;
 use crate::instance::Instance;
 
 /// A room slot's edge, in blocks (the kits' 64^3 frame).
@@ -13,8 +15,10 @@ pub const SLOT_EDGE: i32 = 64;
 pub struct CaveTiers {
     /// Each room slot's tier, by slot (block position / [`SLOT_EDGE`], floored).
     slots: BTreeMap<[i32; 3], u8>,
-    /// The slot z where each tier from 2 begins, in order.
-    planes: Vec<i32>,
+    /// The entrance's slot.
+    entrance: [i32; 3],
+    /// How many slots ahead of the entrance each tier from 2 begins, by the path's heading.
+    planes: Vec<(Face, Vec<i32>)>,
 }
 
 impl CaveTiers {
@@ -23,14 +27,23 @@ impl CaveTiers {
     pub fn fixed(slots: BTreeMap<[i32; 3], u8>) -> Self {
         Self {
             slots,
-            planes: Vec::new(),
+            ..Self::default()
         }
     }
 
-    /// The rooms' tiers `slots` and the slot z where each tier from 2 begins, `planes`.
+    /// The rooms' tiers `slots`, the entrance's slot and how far ahead of it each tier from 2
+    /// begins by heading, `planes`.
     #[must_use]
-    pub fn new(slots: BTreeMap<[i32; 3], u8>, planes: Vec<i32>) -> Self {
-        Self { slots, planes }
+    pub fn new(
+        slots: BTreeMap<[i32; 3], u8>,
+        entrance: [i32; 3],
+        planes: Vec<(Face, Vec<i32>)>,
+    ) -> Self {
+        Self {
+            slots,
+            entrance,
+            planes,
+        }
     }
 
     /// The tier at `p`: its room's, else by the tier planes, else 1.
@@ -44,7 +57,16 @@ impl CaveTiers {
     #[must_use]
     pub fn slot_tier(&self, slot: [i32; 3]) -> u8 {
         self.slots.get(&slot).copied().unwrap_or_else(|| {
-            let past = self.planes.iter().filter(|&&z| z <= slot[2]).count();
+            let past = (self.planes.iter())
+                .map(|(heading, planes)| {
+                    let [ahead, _] = walk::ahead_and_beside(self.entrance, slot, *heading);
+                    (
+                        ahead,
+                        planes.iter().filter(|&&plane| plane <= ahead).count(),
+                    )
+                })
+                .max_by_key(|&(ahead, _)| ahead)
+                .map_or(0, |(_, past)| past);
             u8::try_from(past + 1).unwrap_or(u8::MAX)
         })
     }

@@ -18,19 +18,21 @@ blocks:
 entrance: {slot: [0, 3, 0], src: "seen B1, B2: slot (0, 3, 0), o0, bits 0, every cell protected"}
 rooms_cy: {range: [0, 3], src: "seen B1, B2: layers L0-L3, tiers on every layer"}
 walk:
-  # First-order steps on the main path, airlock steps included (B1 + B2, 62 steps); `n` the steps counted.
-  rows:
-    "+z": {to: {"+z": 0.21, "-x": 0.31, "+x": 0.24, "-y": 0.14, "+y": 0.10}, n: 29, src: seen B}
-    "-x": {to: {"+z": 0.56, "-x": 0.38, "-y": 0.06}, n: 16, src: seen B}
-    # B's own small rows, not the pooled ones. The pooled +x, -y and +y rows (+z 0.74, 0.81, 0.67)
-    # walk B at P(+z | other) 0.68 against its own 23/31 = 0.74 (a share test). B's own rows keep
-    # its aggregate.
-    "+x": {to: {"+z": 1.0}, n: 7, src: "seen B (small: n 7)"}
-    "-y": {to: {"+z": 0.80, "-x": 0.20}, n: 5, src: "seen B (small: n 5)"}
-    "+y": {to: {"+z": 1.0}, n: 3, src: "seen B (small: n 3)"}
-  airlock_scale: 0.96    # B's +z share of the non-+z rows without the airlock steps over with them: 0.71 / 0.74
-  targets: {z_after_z: 0.21, z_after_other: 0.74}   # with the airlocks: the share test's
-  src: "seen (B: P(+z | +z) 6/29, P(+z | other) 23/31); inferred the scale"
+  # The four paths out of the entrance, each through every tier. After a step, the weights of the next among the
+  # steps the rules leave: never back, never next to a room it is not joined to, never out of its quarter.
+  inside: 2              # ahead less beside, at least, off the path's line
+  path:
+    ahead: {ahead: 1, side: 2.7, up: 0.95, down: 1.4}
+    side: {ahead: 1, side: 1, up: 0.15, down: 0.1}
+    up: {ahead: 1, side: 0.6, up: 0.4, down: 0}
+    down: {ahead: 1, side: 0.75, up: 0, down: 0.9}
+  branch:                # in the frame of its last level step
+    ahead: {ahead: 1, side: 1, up: 1.4, down: 1.4}
+    side: {ahead: 1, side: 1, up: 1.4, down: 1.4}
+    up: {ahead: 1, side: 1, back: 1, up: 0.7, down: 0}
+    down: {ahead: 1, side: 1, back: 1, up: 0, down: 0.4}
+  shares: {ahead: 0.40, side: 0.23, up: 0.07, down: 0.07}   # past tier 1, the airlock steps included: the share test's
+  src: "seen, pooled A+B+C: 740 path and 573 branch steps, every one within the rules; -z seen to room 12, -x and +x to tiers 4 and 3"
 tier:
   rooms: 15
   force_at: 16
@@ -44,21 +46,15 @@ airlocks:
   tier_at: {origin: [32, 24, 63], turns: 3}
   branch_at: {origin: [0, 24, 32], turns: 0}
   src: "the install blueprints (2N - 1 led_yellow_01_1_second LEDs); seen B1 tier 2 at (32, 152, 575) turned 3, stamp hi 0x40 and the branch places and turns, the same in A, B and C"
-spokes:
-  headings: ["-x", "-z", "+x"]
-  length: [10, 16]
-  fork: 0.1
-  branches: 0.44
-  src: "seen: headings (B1, B2); seen: pooled A+B+C the branch rate (8 in 18 spokes; B alone 4 in 6); chosen here: the length (B1 saw 10, every spoke clipped) and the fork (one seen, in B2's -x spoke)"
 branches:
-  per_tier: [3, 5]
-  junction: [2, 13]
-  double: 0.12
-  faces: {"+x": 22, "-x": 16, "+z": 12, "-z": 6}
-  length: {1: 6, 2: 4, 3: 5, 4: 4, 5: 23}
-  src: "seen: pooled A+B+C (B alone 3, 3, 5, 5 a tier, B2's 12 whole branches 9 of 5 rooms)"
+  per_tier: {2: 3, 3: 6, 4: 12, 5: 8}
+  junction: [2, 14]      # the junction's room in its tier, the entrance the first of tier 1
+  double: 0.11           # a junction with two
+  faces: {ahead: 1, side: 0.75, back: 1, up: 0, down: 0}
+  length: {1: 6, 2: 16, 3: 13, 4: 15, 5: 94}   # rooms, the end included; some run out of room before it
+  src: "seen: pooled A+B+C (29 whole tiers, 144 whole branches, none forks; 19 of 173 junctions double)"
 ends:
-  kits: {up: 9, south: 7, down: 1, deadend: 8, lair: 17}
+  kits: {up: 97, south: 10, down: 37, deadend: 26, lair: 52}   # drawn among those that fit the step in
   lairs: [south_lair_walltemple_00, south_lair_ruins, down_lair_ruins, up_lair_ruins, "south_lair_gears@gears_00",
           "south_lair_gears@gears_01", south_lair_gears_00, down_lair_tunnelbridges_00, south_lair_orb]
   hoards: {ore: 10, crystals: 3, plants: 2}
@@ -83,7 +79,7 @@ hoard:
 roles:
   main: {marker: 0x49, prefab: placeable/deco/taglight_white, value: 0xEEE}
   branch: {marker: 0x4A, prefab: placeable/deco/taglight_yellow, value: 0xC84, trail: {kind: 34, value: 57, count: 10}}
-  src: "seen B per room, no crossover: main and spoke taglight_white 8.1-9.9, branch taglight_yellow 4.6-5.3 and trail 34/57 x10; seen in the map values 0xEEE (819 cells) and 0xC84 (317 cells) in B1+B2"
+  src: "seen B per room, no crossover: main taglight_white 8.1-9.9, branch taglight_yellow 4.6-5.3 and trail 34/57 x10; seen in the map values 0xEEE (819 cells) and 0xC84 (317 cells) in B1+B2"
 markers:
   glow: {marker: 0x45, share: 0.63, bits: 0x20,
          stamps: [e_geode_cave_b_rock_aqua_001, e_geode_cave_b_rock_aqua_002, e_geode_cave_b_rock_aqua_003, e_geode_cave_b_rock_aqua_004]}

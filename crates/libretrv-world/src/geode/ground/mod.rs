@@ -1,5 +1,5 @@
 //! Builds a cave's ground: the kits the walk lays room by room, the airlocks, the
-//! spokes, branches and ends, the air and plates, the dressing and the sites. [`CaveGround`] is
+//! branches and ends, the air and plates, the dressing and the sites. [`CaveGround`] is
 //! what `crate::columns` asks for a column ([`column()`], [`cell()`], [`body()`]).
 
 pub mod air;
@@ -13,7 +13,6 @@ pub mod fixture;
 pub mod kits;
 pub mod plates;
 pub mod sites;
-pub mod spokes;
 pub mod walk;
 
 use std::collections::{BTreeMap, HashMap};
@@ -68,7 +67,6 @@ pub struct CaveData {
     pub walk: walk::WalkData,
     pub tier: walk::TierData,
     pub airlocks: airlocks::AirlockData,
-    pub spokes: spokes::SpokeData,
     pub branches: branches::BranchData,
     pub ends: ends::EndsData,
     pub hoard: ends::HoardData,
@@ -413,7 +411,8 @@ fn lay(
             },
         );
     }
-    let tiers = CaveTiers::new(tiers, layout.planes.clone());
+    let planes = layout.paths.iter().map(|p| (p.heading, p.planes.clone()));
+    let tiers = CaveTiers::new(tiers, data.entrance.slot, planes.collect());
     laid.layout = layout;
     (laid, sites, tiers)
 }
