@@ -1488,7 +1488,7 @@ fn rally_holds_three_heroes() {
     f.host.banish_hero(&mut f.store, SessionId(MASTER), 1);
     let found = clubs.read().unwrap().club(club).unwrap().clone();
     assert_eq!(found.fixtures.clubits, 50);
-    assert_eq!(logs_posted(&mut posted), [(club, 35, master.0, 200)]);
+    assert_eq!(logs_posted(&mut posted), [(club, 34, master.0, 200)]);
     let heroes = found.heroes;
     assert_eq!(heroes.keys().copied().collect::<Vec<_>>(), [0, 2]);
     let instance = f.host.registry().instance(world).unwrap();

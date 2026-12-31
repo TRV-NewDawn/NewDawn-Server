@@ -10,23 +10,17 @@ use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use libretrv_store::{Actor, ClubChange, FixtureChange, Store};
 use libretrv_world::club_heroes::{HeroLog, HeroRefusal, RallyChange};
-use libretrv_world::clubs::{ClubId, LogEntry, LogKind, Plan, SharedClubs};
+use libretrv_world::clubs::{ClubId, LogEntry, Plan, SharedClubs};
 use libretrv_world::{EntityId, SessionId};
 use tracing::{debug, error, warn};
 
 use super::{Delivery, WorldHost};
 use crate::protocol::clubs::{ADVENTURES, adventure_board_body, adventure_row_delta, club_notice};
 
-/// `entry` as a club log entry at `now` (Unix ms): types 33 and 35, f3 the actor (0 for a hero
-/// that came by itself), f5 a banish's Clubits, f7 the hero's name key
-/// `$prefabs_npc_fixtures_adventure_*_name`.
+/// `entry` as a club log entry at `now` (Unix ms): f3 the actor (0 for a hero that came by itself),
+/// f5 a banish's Clubits, f7 the hero's name key `$prefabs_npc_fixtures_adventure_*_name`.
 fn log_entry(entry: &HeroLog, now: i64) -> LogEntry {
-    let kind = if entry.kind == 35 {
-        LogKind::NpcChanged
-    } else {
-        LogKind::NpcAdded
-    };
-    let mut logged = kind.at(now).text(hero_name_key(&entry.prefab));
+    let mut logged = entry.kind.at(now).text(hero_name_key(&entry.prefab));
     if let Some(actor) = entry.actor {
         logged = logged.by(actor);
     }
