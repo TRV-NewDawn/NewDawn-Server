@@ -26,25 +26,47 @@ chests:
   caches: {item: item/lootbox/delve_cache, per: 10}                       # Inferred 3 of 3, heavy only: floor(d/10)
   warpseed: {item: item/crafting/warpseed, count: 1}                      # Seen 10 of 10
   # Chance rolls in percent, standard (and personal) and heavy; kept only for a player present > `presence.least`.
-  trophy_case: {item: item/lootbox/trophy, standard: 29, heavy: 50}       # seen 5 of 17, 3 of 6
-  banner: {prefix: item/crafting/delvebanner/, standard: 29, heavy: 66}   # seen 5 of 17, 4 of 6; the part even
-  boss_unlock: {prefix: item/unlocker/delve/boss/, chance: 6}             # seen 1 of 17, its boss's
-  boss_banner: {prefix: item/recipe/equipmentappearance_banner_, chance: 10}  # chosen here from seen 1 of 7, its boss's
+  # Shares counted over the recorded chests' 478 standard and 226 heavy looters.
+  trophy_case: {item: item/lootbox/trophy, standard: 20, heavy: 14}       # 94 and 32
+  # Each part rolls by itself. The first rows' parts are the only ones seen (307 and 432 flags, 0 and 26 poles);
+  # `rest`, every other part of the game, is chosen here to keep them findable.
+  banner:
+    prefix: item/crafting/delvebanner/banner_
+    parts:
+      - standard: 2.4
+        heavy: 7.1
+        names: [flag_dragon_firebird_001, flag_dragon_firestar_001, flag_dragon_lavaman_001, flag_fae_sunmoon_001, flag_fae_wings_001, flag_frontier_bones_001, flag_frontier_cactote_001, flag_frontier_sabreskull_001, flag_highlands_bee_001, flag_highlands_mushroom_001, flag_isletreasure_pirate_001, flag_isletreasure_pirrot_001, flag_isletreasure_seahorse_001, flag_neoncity_blue_001, flag_neoncity_green_001, flag_radiant_bands_001, flag_radiant_bands_002, flag_radiant_crest_001, flag_shadow_bugeyes_001, flag_shadow_goldedge_001, flag_shadow_purpedge_001, flag_shadow_simple_001, flag_shadow_writhe_002, flag_tundra_diamond_001, flag_tundra_snowflake_001, flag_undead_darkshroom_001, flag_undead_skull]
+      - standard: 0
+        heavy: 3.8
+        names: [pole_assassin_001, pole_gunner_001, pole_tank_002]
+    rest: {standard: 0.6, heavy: 1.3}
+  boss_unlock: {prefix: item/unlocker/delve/boss/, chance: 5}             # 18 and 14, its boss's
+  boss_banner: {prefix: item/recipe/equipmentappearance_banner_, chance: 4}  # 21 and 5, its boss's
+  path_unlock: {prefix: item/unlocker/delve/path/, chance: 7}             # 49 of 50 a creature of its tier's path
+  decor_unlock: {prefix: item/unlocker/delve/decor/, standard: 0, heavy: 2}  # 3 heavy, its tier's decor
+  # A Library chest gives one Samplebook: 21 of 21 standard. The weights are the counts; _003, unseen, is chosen.
+  samples:
+    biome: Library
+    count: [15, 32]
+    items: {item/lootbox/delve_carpet_001: 1, item/lootbox/delve_carpet_002: 10, item/lootbox/delve_carpet_003: 1, item/lootbox/delve_carpet_004: 1, item/lootbox/delve_carpet_005: 1, item/lootbox/delve_carpet_006: 8}
   # What the items' texts place in the Delves: the Hexed Dragon Egg Fragment "rarely in Delves from Amperia and the
   # Neon Underground", the Ironclad "from the Volcanic Vaults", the Heirloom Gemerald "rarely from within the halls
   # of the Castle Catastra", the Soul of the Depths "within THE DEPTHS Delve biome", the Carpet Talisman "very
   # rarely in The Understacks" from depth 120, the bronze Q-mento "very rarely in Heavy Pressurized Chests at Depth
-  # 160 or deeper". The chances are guesses, in percent.
+  # 160 or deeper". The chances are guesses, in percent, but
+  # the Ironclad's (9 of 27 and 10 of 20); the Hexed one fell in none of 25 and 15.
   finds:
-    - {item: item/dragon/egg/data_notrade_fragment, biomes: [Amperium, Neon], standard: 10, heavy: 30}
-    - {item: item/dragon/egg/steampunk_notrade_fragment, biomes: [Volcano], standard: 10, heavy: 30}
+    - {item: item/dragon/egg/data_notrade_fragment, biomes: [Amperium, Neon], standard: 2, heavy: 5}
+    - {item: item/dragon/egg/steampunk_notrade_fragment, biomes: [Volcano], standard: 33, heavy: 50}
     - {item: item/crafting/delve_castle_catastrophe_heirloom_gemerald, biomes: [CastleCatastra], standard: 15, heavy: 45}
     - {item: item/crafting/depths_soul, biomes: [TheDepths], standard: 0, heavy: 50}
     - {item: item/crafting/talisman_carpet, biomes: [Library], from: 120, standard: 1, heavy: 3}
     - {item: item/unlocker/memento_random_uncommon, from: 160, standard: 0, heavy: 3}
-    # Condensed Cave Milk 27 and 15 and a Samplebook 32 in three heavy chests at 105 to 111; from 100 is chosen.
-    - {item: item/food/delve/tier_02, from: 100, standard: 0, heavy: 66, count: [15, 32]}
-    - {item: item/lootbox/delve_carpet_006, from: 100, standard: 0, heavy: 33, count: [15, 32]}
+    # The snacks fell in 136 of 221 heavy shares from depth 100: tier_02 to 119, tier_03 from 120. tier_01 was
+    # seen at 25 and 28, tier_02 at 85; 50 between them is chosen. The counts are of three heavy chests.
+    - {item: item/food/delve/tier_01, to: 49, standard: 0, heavy: 62, count: [15, 32]}
+    - {item: item/food/delve/tier_02, from: 50, to: 119, standard: 0, heavy: 62, count: [15, 32]}
+    - {item: item/food/delve/tier_03, from: 120, standard: 0, heavy: 62, count: [15, 32]}
   presence:
     least: 0.5              # chosen here: a share above it keeps the chance rolls
     absent: $Delve_Loot_WasntPresentForMajorityOfBossBattle  # Key; once per chest to each absent looter
