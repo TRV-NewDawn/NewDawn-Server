@@ -292,7 +292,7 @@ biomes:
   islands_undead_small_01: *islands_undead_lairs
   empty: *islands_inert
   # Geode Topside (data/adventure2/topside.yaml). Its open ground's creatures are its spawn layers'. Seen: 1,169 sites of large
-  # dungeons, every one in a hex of two odd coordinates; 76 % of them hold a five-star dungeon, whose sites stay empty here.
+  # dungeons, every one in a hex of two odd coordinates; 76 % of them hold a five-star dungeon (data/five_star.yaml).
   endofthevug: &vug_inert
     open_ground: []
     bosses: {pentapod_shadowcaster: 1}              # no dungeon
@@ -327,7 +327,6 @@ biomes:
     lots: 0.0
     dungeons: 
       lairs: [0, 11, 18, 18, 22, 11, 1, 1]   # Seen: 77 whole hexes but those of two odd coordinates; none without a lair
-      large: 0.24
       density: 1
       skulls: {lair: 0, lesser: 0}
       # The landing pads, record type 6, seen in 10 of 48 whole hexes: at 11 to 14 the Geodians' (46 matched), at 15 the Depths'
@@ -344,7 +343,6 @@ biomes:
     lots: 0.0
     dungeons:
       lairs: [0, 11, 18, 18, 22, 11, 1, 1]
-      large: 0.24
       density: 1
       skulls: {lair: 0, lesser: 0}
       outposts:                              # Seen in 14 of 38 whole hexes, and 7 of 20 of the Hollow Dunes'

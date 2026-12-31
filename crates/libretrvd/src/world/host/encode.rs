@@ -1019,11 +1019,10 @@ impl WorldHost {
                 vec![(protocol::master_turned(master, clock), world)]
             }
             WorldEvent::MasterQuestListed(master) => {
-                let row = FiveStarData::builtin().kind(master.kind);
                 let service = self.service_holding(protocol::WORLD_QUESTS);
-                let listed = row.zip(service).map(|(row, service)| {
+                let listed = service.map(|service| {
                     let clock = self.five_star_clock(to, master);
-                    protocol::master_listed(service, master, row.wave_s as f64, clock)
+                    protocol::master_listed(service, master, clock)
                 });
                 listed.map(|listed| one(listed, world)).unwrap_or_default()
             }

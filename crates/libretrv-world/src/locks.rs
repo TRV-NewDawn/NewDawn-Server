@@ -150,7 +150,10 @@ pub(crate) fn keys(content: &WorldContent) -> Vec<String> {
     let everdark = crate::worlds::adventure2::colosseum().into_iter();
     own.chain(TowerData::builtin().keys.iter().cloned())
         .chain(everdark.flat_map(|colosseum| colosseum.lock.iter().map(|key| key.key.clone())))
-        .chain(five_stars.flat_map(|row| row.vault.keys.iter().map(|key| key.key.clone())))
+        .chain(
+            (five_stars.filter_map(|row| row.vault.as_ref()))
+                .flat_map(|vault| vault.keys.iter().map(|key| key.key.clone())),
+        )
         .collect()
 }
 

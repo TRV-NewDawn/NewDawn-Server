@@ -9,7 +9,9 @@ use libretrv_content::binfab::{Field, Object, Value, encode_sections};
 use libretrv_content::varint::zigzag;
 use libretrv_entity::{Body, Delta, EntityBuilder, Obj, UpdateBuilder, Val};
 use libretrv_world::EntityId;
-use libretrv_world::five_star::{FiveStarRow, LeftBy, MasterChange, MasterQuest, Phase};
+use libretrv_world::five_star::{
+    FIVE_STAR_TAG, FiveStarData, FiveStarRow, Kind, LeftBy, MasterChange, MasterQuest, Phase,
+};
 use libretrv_world::kill_quests::{KillQuest, Objective, REWARDS, quest_uuid};
 
 use super::entities::{cell_fields, entity_update, transform};
@@ -36,8 +38,15 @@ const MASTER_MARKER: &str = "poi/red_x_dungeon";
 /// A five-star dungeon's quest's region shape (0xC0 f9 f2, 0xC6 f6 f1), `DungeonMaster`.
 pub const MASTER_SHAPE: i64 = 6;
 
-/// The tags of a five-star quest's 0xD4 f1.
-pub(super) const FIVE_STAR_TAGS: [&str; 2] = ["dungeon", libretrv_world::five_star::FIVE_STAR_TAG];
+/// The tags of a five-star quest's 0xD4 f1, of the kind `kind`.
+pub(super) fn five_star_tags(kind: Kind) -> Vec<&'static str> {
+    let own = FiveStarData::builtin().kind(kind);
+    let own = own.into_iter().flat_map(|row| &row.tags);
+    std::iter::once("dungeon")
+        .chain(own.map(String::as_str))
+        .chain([FIVE_STAR_TAG])
+        .collect()
+}
 
 /// The world times of a run's clock, its start and its end; `None` where none runs.
 pub type Clock = Option<(f64, f64)>;
@@ -107,7 +116,8 @@ pub fn master_spawn(master: &MasterQuest, row: &FiveStarRow, clock: Clock) -> Ra
         (21, Val::Str(master.name.clone())),
     ];
     // The chest of a run won, seen in the depths' alone.
-    let left = (row.vault.left_by == LeftBy::Run).then(|| (14, chest_left(&row.vault.chest)));
+    let left = (row.vault.iter()).find(|vault| vault.left_by == LeftBy::Run);
+    let left = left.map(|vault| (14, chest_left(&vault.chest)));
     for (num, value) in fields.into_iter().chain(left) {
         controller.set(num, value).expect(IN_SCHEMA);
     }
@@ -116,7 +126,7 @@ pub fn master_spawn(master: &MasterQuest, row: &FiveStarRow, clock: Clock) -> Ra
         (0, Val::Str(row.console.clone())),
         (1, Val::Str(CONSOLE_SOUND.to_owned())),
         (5, Val::Floats(vec![0.0; 3])),
-        (7, Val::F64(row.wave_s as f64)),
+        (7, Val::F64(master.wave_s as f64)),
     ];
     let [active, before, paused] = row.texts.clone().map(Val::Str);
     let second = [
@@ -151,7 +161,7 @@ pub fn master_spawn(master: &MasterQuest, row: &FiveStarRow, clock: Clock) -> Ra
         .push(&objective)
         .push_default(0x0c)
         .expect(IN_SCHEMA)
-        .push(&quest_tags(&[], &FIVE_STAR_TAGS))
+        .push(&quest_tags(&[], &five_star_tags(master.kind)))
         .push(&shown)
         .push(&record);
     let mut fields = vec![
@@ -268,14 +278,14 @@ fn ids(quests: &[EntityId]) -> Val {
 }
 
 /// The run `master` listed by the world quest service `service` for the first time: its 0xC6 f5
-/// entry, whole. `limit` is a wave's seconds.
+/// entry, whole.
 #[must_use]
-pub fn master_listed(service: u64, master: &MasterQuest, limit: f64, clock: Clock) -> RawMessage {
+pub fn master_listed(service: u64, master: &MasterQuest, clock: Clock) -> RawMessage {
     let info = Obj::new()
         .with(0, region(master))
         .with(3, shapes(master))
         .with(4, id(master.quest))
-        .with(6, Val::F64(limit));
+        .with(6, Val::F64(master.wave_s as f64));
     // One never begun leaves the rest to the client's own.
     let info = if master.phase == Phase::Idle {
         info
@@ -386,6 +396,7 @@ mod tests {
             quests: quests.collect(),
             wave: 0,
             phase: Phase::Idle,
+            wave_s: 120,
             won: false,
             active: Vec::new(),
             done: Vec::new(),
@@ -471,7 +482,7 @@ mod tests {
         let row = row.kind("uplands").unwrap();
         let spawn = master_spawn(&run, row, None);
         assert_eq!(spawn.type_id, wire::WorldSpawnEntity::TYPE_ID);
-        let listed = service(&master_listed(1, &run, 120.0, None));
+        let listed = service(&master_listed(1, &run, None));
         // Its six quests of f3 and its limit of f6, as in the recorded listing of a run never
         // begun.
         let quests = "be03ae0600040651f8040000000000100a1e140652f804000000000010081e";

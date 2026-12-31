@@ -4229,6 +4229,9 @@ impl Instance {
                 roster.enemies = spots;
             }
         }
+        let own_tags = (five_star.zip(ground))
+            .map(|((_, row), ground)| row.creature_tags(ground, &dungeon))
+            .unwrap_or_default();
         let mobless = room.is_none() && !self.crewed(ground, &dungeon);
         if mobless {
             heart = self.raise_heart(origin, &dungeon);
@@ -4246,7 +4249,7 @@ impl Instance {
         let cleared = self.runs.cleared.contains(&origin);
         // A gem world's kit places its own residents and controllers
         // (crate::dungeon_runs::KitPlan).
-        let plan = (room.is_none() && self.crewed(ground, &dungeon))
+        let plan = (room.is_none() && five_star.is_none() && self.crewed(ground, &dungeon))
             .then(|| zone.and_then(|(ground, _)| KitPlan::of_ground(ground, &dungeon, biome)))
             .flatten();
         if let Some(plan) = &plan {
@@ -4393,6 +4396,7 @@ impl Instance {
                     crate::five_star::FIVE_STAR_TAG,
                 ];
                 seed.tags.extend(tags.map(str::to_owned));
+                seed.tags.extend(own_tags.iter().cloned());
             }
             wanted.push((seed, at, Spot::Enemy));
         }

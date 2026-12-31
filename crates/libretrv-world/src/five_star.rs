@@ -1,7 +1,7 @@
 //! The five-star dungeons (data/five_star.yaml): a console starts waves, each over once all its
 //! quests are done and lost once its time is up. The Uplands' ordinary wave has a quest in each of
 //! the run's rooms and a boss's wave the boss alone. Between two waves the console waits to be used
-//! again. Uber 12's has one wave, its bosses beside its rooms.
+//! again. Uber 12's and Geode Topside's have one wave, their bosses beside its rooms.
 //!
 //! A run is over for good when a wave's time is up, or, where its row counts its waves, with the
 //! last of them. Its clock runs on whether anybody is there (seen: a run ended with its players
@@ -41,20 +41,6 @@ pub type Kind = &'static str;
 #[serde(deny_unknown_fields)]
 pub struct FiveStarData {
     pub kinds: BTreeMap<String, FiveStarRow>,
-    /// The kinds of the worlds that trvd doesn't make yet. Nothing reads them.
-    #[serde(default)]
-    pub waiting: BTreeMap<String, WaitingRow>,
-}
-
-/// A kind that waits for its world.
-#[derive(Debug, Clone, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct WaitingRow {
-    pub lands: Vec<String>,
-    /// From which zone level to which.
-    pub levels: [u8; 2],
-    /// The share of their large sites that hold one.
-    pub share: f64,
 }
 
 /// A kind of five-star dungeon (the file's comments say what each key is).
@@ -75,7 +61,12 @@ pub struct FiveStarRow {
     pub console: String,
     pub skull: String,
     pub chest: String,
-    pub vault: VaultRow,
+    #[serde(default)]
+    pub boss_chest: Option<String>,
+    #[serde(default)]
+    pub vault: Option<VaultRow>,
+    #[serde(default)]
+    pub tags: Vec<String>,
     pub waves: Waves,
     pub bosses: BossWaves,
     pub wave_s: u64,
@@ -99,6 +90,9 @@ pub struct KitRow {
     pub quest: String,
     #[serde(default)]
     pub residents: Option<usize>,
+    /// Its waves' seconds, where they are not its kind's.
+    #[serde(default)]
+    pub wave_s: Option<u64>,
 }
 
 /// The locked chest.
@@ -235,6 +229,7 @@ pub struct SwarmRow {
 #[serde(deny_unknown_fields)]
 pub struct DarkRow {
     pub swarm: f64,
+    pub assault: f64,
     pub kill: f64,
     #[serde(default)]
     pub steps: Vec<f64>,
@@ -272,6 +267,17 @@ impl FiveStarData {
             if row.waves == Waves::Of(0) || row.rooms == 0 || row.wave_s == 0 {
                 return refused("a run has waves, rooms and time");
             }
+            if row.vault.is_some() && row.boss_chest.is_some() {
+                return refused("a boss leaves the locked chest or its own");
+            }
+            let shared = |(land, levels): (&Biome, &BTreeMap<u8, f64>)| {
+                let kinds = || data.kinds.values().filter_map(|row| row.shares.get(land));
+                let sum = |level| kinds().filter_map(|own| own.get(level)).sum::<f64>();
+                levels.keys().all(|level| sum(level) <= 1.0)
+            };
+            if !row.shares.iter().all(shared) {
+                return refused("a land's kinds share more than its large sites");
+            }
             let mut others = data.kinds.iter().filter(|(other, _)| *other != kind);
             if others.any(|(_, other)| other.kits.keys().any(|kit| row.kits.contains_key(kit))) {
                 return refused("a kit is of one kind");
@@ -283,9 +289,13 @@ impl FiveStarData {
     /// The prefabs its rows name but for its creatures, which mobs.yaml lists.
     pub(crate) fn prefabs(&self) -> impl Iterator<Item = String> {
         self.kinds.values().flat_map(|row| {
-            let props = [&row.console, &row.skull, &row.chest, &row.vault.chest];
-            let loot = row.vault.keys.iter().map(|key| &key.loot);
-            props.into_iter().chain(loot).cloned()
+            let props = [&row.console, &row.skull, &row.chest];
+            let vault = row.vault.iter().flat_map(|vault| {
+                let loot = vault.keys.iter().map(|key| &key.loot);
+                std::iter::once(&vault.chest).chain(loot)
+            });
+            let props = props.into_iter().chain(&row.boss_chest).chain(vault);
+            props.cloned()
         })
     }
 
@@ -303,15 +313,15 @@ impl FiveStarData {
         Some((kind, row))
     }
 
-    /// The kind that `biome` holds at zone level `level`, by its row and its share of the large
-    /// sites.
+    /// The kind that a large site of `biome` holds at zone level `level`, the fraction `unit`
+    /// drawn for it among their shares; `None` for an ordinary large dungeon.
     #[must_use]
-    pub fn at(&self, biome: Biome, level: ZoneLevel) -> Option<(&FiveStarRow, f64)> {
-        let shares = self
-            .kinds
-            .values()
-            .map(|row| (row, row.share(biome, level)));
-        shares.into_iter().find(|&(_, share)| share > 0.0)
+    pub fn at(&self, biome: Biome, level: ZoneLevel, unit: f64) -> Option<&FiveStarRow> {
+        let mut left = unit;
+        self.kinds.values().find(|row| {
+            left -= row.share(biome, level);
+            left < 0.0
+        })
     }
 
     /// What decides where they stand, for the ground's digest.
@@ -345,6 +355,21 @@ impl FiveStarRow {
         let levels = self.shares.get(&biome);
         let share = levels.and_then(|levels| levels.get(&level.get()));
         share.copied().unwrap_or(0.0)
+    }
+
+    /// The seconds of a wave in the kit `kit`.
+    #[must_use]
+    pub fn wave_s(&self, kit: &str) -> u64 {
+        let own = self.kits.get(kit).and_then(|kit| kit.wave_s);
+        own.unwrap_or(self.wave_s)
+    }
+
+    /// Whether `dungeon`'s layout has a console and a place for each of a run's quests.
+    pub(crate) fn fits(&self, dungeon: &PlacedDungeon) -> bool {
+        let spots = dungeon.spots();
+        let rooms = spots.iter().filter(|(spot, _)| *spot == Spot::Quest);
+        let places = rooms.count() + usize::from(dungeon.boss_spot().is_some());
+        places >= self.boss_quests.len() + self.rooms && dungeon.master_spot().is_some()
     }
 
     /// The mob spots of `dungeon` that hold a resident, as many as its kit's row says, by the draws
@@ -382,6 +407,18 @@ impl FiveStarRow {
             .chain(self.boss_quests.iter().flatten())
     }
 
+    /// The tags its creatures have beside their quests' in `dungeon`: its own and its zone's.
+    pub(crate) fn creature_tags(
+        &self,
+        ground: &crate::AdventureGround,
+        dungeon: &PlacedDungeon,
+    ) -> Vec<String> {
+        let zone = ground.zone_at(dungeon.origin[0], dungeon.origin[2]);
+        let zone = zone.map_or(&[][..], |zone| &ground.recipe().zones[zone].tags);
+        let zone = zone.iter().map(|tag| (*tag).to_owned());
+        self.tags.iter().cloned().chain(zone).collect()
+    }
+
     /// The prefab of `part`.
     #[must_use]
     pub fn prefab(&self, part: Part) -> &str {
@@ -389,19 +426,24 @@ impl FiveStarRow {
             Part::Console => &self.console,
             Part::Skull => &self.skull,
             Part::Chest => &self.chest,
-            Part::Vault => &self.vault.chest,
+            Part::BossChest => self.boss_chest.as_ref().unwrap_or(&self.chest),
+            Part::Vault => self.vault.as_ref().map_or("", |vault| &vault.chest),
         }
     }
 
-    /// The factor on the level's Dark of a creature born in the wave `wave`, one of a swarm or an
-    /// assault (`swarm`) or not.
+    /// What a boss leaves.
+    fn boss_part(&self) -> Part {
+        match &self.vault {
+            Some(vault) if vault.left_by == LeftBy::Boss => Part::Vault,
+            _ if self.boss_chest.is_some() => Part::BossChest,
+            _ => Part::Chest,
+        }
+    }
+
+    /// The factor on the level's Dark of a creature born in the wave `wave`, of `base` as its
+    /// quest's form has it ([`DarkRow`]).
     #[must_use]
-    pub fn dark_at(&self, wave: u32, swarm: bool) -> f64 {
-        let base = if swarm {
-            self.dark.swarm
-        } else {
-            self.dark.kill
-        };
+    pub fn dark_at(&self, wave: u32, base: f64) -> f64 {
         let last = self.dark.steps.last().copied().unwrap_or(0.0);
         let steps = self.dark.steps.iter().copied();
         let steps = steps.chain(std::iter::repeat(last));
@@ -418,7 +460,9 @@ pub enum Part {
     Skull,
     /// A room's chest.
     Chest,
-    /// The boss's.
+    /// A boss's, where its kind has one of its own that is not locked.
+    BossChest,
+    /// The locked one.
     Vault,
 }
 
@@ -477,6 +521,8 @@ pub struct MasterQuest {
     /// The waves begun.
     pub wave: u32,
     pub phase: Phase,
+    /// The seconds of a wave.
+    pub wave_s: u64,
     /// Whether it was won, once it is over.
     pub won: bool,
     /// The quests of the wave that runs, and those of them done.
@@ -532,6 +578,9 @@ impl Asked {
 pub(crate) struct FiveStarRun {
     row: &'static FiveStarRow,
     level: u8,
+    land: Biome,
+    /// Its creatures' tags beside their quest's: its kind's and its zone's (seen on every one).
+    tags: Vec<String>,
     console_at: ([i32; 3], f32),
     pub(crate) console: Option<EntityId>,
     master: MasterQuest,
@@ -575,6 +624,7 @@ impl FiveStarRun {
         ([quest].into_iter())
             .chain([DUNGEON_TAG, FIVE_STAR_TAG, "quest"])
             .map(str::to_owned)
+            .chain(self.tags.iter().cloned())
             .chain(steps.map(|step| format!("{}{step:02}", self.row.dark.tag)))
             .collect()
     }
@@ -680,12 +730,10 @@ impl Instance {
             rests: true,
             portals: false,
         };
-        let vault = row.vault.left_by == LeftBy::Boss;
         let mut asked = Vec::new();
         for (at, asks, boss) in asks {
             let (role, chest, region, portals) = if boss {
-                let chest = if vault { Part::Vault } else { Part::Chest };
-                (QuestRole::Boss, chest, region, portals.clone())
+                (QuestRole::Boss, row.boss_part(), region, portals.clone())
             } else {
                 let room = dungeon.part_box(at).unwrap_or(region);
                 (QuestRole::Lesser, Part::Chest, room, Vec::new())
@@ -728,6 +776,7 @@ impl Instance {
                 .collect(),
             wave: 0,
             phase: Phase::Idle,
+            wave_s: row.wave_s(&dungeon.kit.name),
             won: false,
             active: Vec::new(),
             done: Vec::new(),
@@ -736,6 +785,8 @@ impl Instance {
         Some(FiveStarRun {
             row,
             level,
+            land: ground.recipe().zones[ground.zone_at(x, z)?].biome,
+            tags: row.creature_tags(&ground, dungeon),
             console_at,
             console: None,
             master,
@@ -878,18 +929,21 @@ impl Instance {
         let wave = run.master.wave + 1;
         let boss = run.row.bosses.holds(wave);
         run.master.wave = wave;
-        run.master.phase = Phase::Wave(now, Duration::from_secs(run.row.wave_s));
+        run.master.phase = Phase::Wave(now, Duration::from_secs(run.master.wave_s));
         run.master.done.clear();
         run.master.active.clear();
         let mut skulls = Vec::new();
         let [swarm_tags, assault_tags] = [SWARM_TAG, ASSAULT_TAG].map(|tag| run.tags(wave, tag));
-        let (bosses, dark) = (run.row.bosses, run.row.dark_at(wave, true));
+        let (row, bosses) = (run.row, run.row.bosses);
         let asked = run.asked.iter_mut();
         for asked in asked.filter(|asked| bosses.asks(wave, asked.boss())) {
             asked.rests(false);
             run.master.active.push(asked.quest.quest);
-            let (tags, swarm, waves) = match &asked.quest.objective {
-                Objective::Swarm(swarm) => (&swarm_tags, Some(swarm.clone()), Vec::new()),
+            let (tags, dark, swarm, waves) = match &asked.quest.objective {
+                Objective::Swarm(swarm) => {
+                    let swarm = Some(swarm.clone());
+                    (&swarm_tags, row.dark.swarm, swarm, Vec::new())
+                }
                 Objective::Skulls(waves) => {
                     let wave = |mobs: &Vec<String>| Wave {
                         mobs: mobs.clone(),
@@ -897,13 +951,14 @@ impl Instance {
                         loot: Vec::new(),
                         titan: None,
                     };
-                    (&assault_tags, None, waves.iter().map(wave).collect())
+                    let waves = waves.iter().map(wave).collect();
+                    (&assault_tags, row.dark.assault, None, waves)
                 }
                 _ => continue,
             };
             let own = Skulls {
                 tags: tags.clone(),
-                dark: Some(dark),
+                dark: Some(row.dark_at(wave, dark)),
                 swarm,
                 ..Skulls::of_spot(asked.quest.name.clone(), waves, reach)
             };
@@ -948,7 +1003,8 @@ impl Instance {
             return Vec::new();
         }
         let (wave, level) = (run.master.wave, run.level);
-        let (tags, dark) = (run.tags(wave, "killquest"), run.row.dark_at(wave, false));
+        let dark = run.row.dark_at(wave, run.row.dark.kill);
+        let tags = run.tags(wave, "killquest");
         let due = run.asked.iter().enumerate();
         let due = due.filter(|(_, asked)| asked.open() && asked.target.is_none());
         let due: Vec<_> = due
@@ -1157,8 +1213,8 @@ impl Instance {
         }
         let granted = quest.rewards();
         let chest = self.five_star_prop(origin, kind, part, granted);
-        if part == Part::Vault {
-            self.lock_five_star(origin, chest, &row.vault, &present, now);
+        if let Some(vault) = row.vault.as_ref().filter(|_| part == Part::Vault) {
+            self.lock_five_star(origin, chest, vault, &present, now);
         } else if let Some(run) = self.runs.five_stars.get_mut(&origin)
             && let Some(old) = run.asked[index].chest.replace(chest)
         {
@@ -1313,7 +1369,7 @@ impl Instance {
         }
         let (name, stood) = (run.master.name.clone(), std::mem::take(&mut run.stood));
         let (row, kind, at) = (run.row, run.master.kind, run.master.at);
-        let (land, level) = (run.master.land, run.level);
+        let (land, level) = (run.land, run.level);
         debug!(world = %self.id(), waves, won, "a five-star run is over");
         let mut events = Vec::new();
         // Nothing for a run without a wave won (chosen here: no recording shows one with its
@@ -1334,6 +1390,7 @@ impl Instance {
                 };
                 events.push(Outgoing::new(session, done));
                 let act = crate::Act::FiveStarCleared {
+                    kind,
                     land,
                     level,
                     in_time: won,
@@ -1345,12 +1402,13 @@ impl Instance {
         if let Some(console) = console {
             events.extend(self.five_star_gone(console));
         }
-        if won && row.vault.left_by == LeftBy::Run {
+        let vault = row.vault.as_ref();
+        if let Some(row) = vault.filter(|vault| won && vault.left_by == LeftBy::Run) {
             let [x, y, z] = at.map(|v| v as f32);
             let [dx, dy, dz] = REWARDS;
             let left = [x + dx, y + dy, z + dz];
             let vault = self.five_star_prop(origin, kind, Part::Vault, left);
-            self.lock_five_star(origin, vault, &row.vault, &present, now);
+            self.lock_five_star(origin, vault, row, &present, now);
             events.extend(self.portal_shown(vault));
         }
         events.extend(self.sim.take_away(gone, now));
@@ -1435,11 +1493,13 @@ mod tests {
         let row = FiveStarData::builtin().kind("uplands").unwrap();
         let bosses: Vec<u32> = (1..=30).filter(|&wave| row.bosses.holds(wave)).collect();
         assert_eq!(bosses, [2, 3, 5, 7, 11, 13, 17, 19, 23, 29]);
-        let dark = |wave, swarm| (row.dark_at(wave, swarm) * 1000.0).round() / 1000.0;
+        let dark = |wave, base| (row.dark_at(wave, base) * 1000.0).round() / 1000.0;
         let swarms = [(1, 1.03), (4, 1.07), (10, 1.13), (30, 1.43), (100, 2.97)];
-        assert!(swarms.iter().all(|&(wave, seen)| dark(wave, true) == seen));
+        let swarm = |&(wave, seen): &(u32, f64)| dark(wave, row.dark.swarm) == seen;
+        assert!(swarms.iter().all(swarm));
         let kills = [(1, 1.08), (2, 1.10), (13, 1.26), (89, 2.88), (101, 3.16)];
-        assert!(kills.iter().all(|&(wave, seen)| dark(wave, false) == seen));
+        let kill = |&(wave, seen): &(u32, f64)| dark(wave, row.dark.kill) == seen;
+        assert!(kills.iter().all(kill));
     }
 
     /// Uber 12's as the recordings give it: one wave that asks two bosses beside three rooms, an
@@ -1456,7 +1516,8 @@ mod tests {
             .map(|quest| quest.assault.iter().map(Vec::len).collect())
             .collect();
         assert_eq!(waves, [[2, 3, 4, 6], [3, 3, 3, 6]]);
-        assert_eq!((row.dark_at(1, true), row.dark_at(1, false)), (1.06, 1.08));
+        let dark = [row.dark.swarm, row.dark.assault, row.dark.kill];
+        assert_eq!(dark.map(|base| row.dark_at(1, base)), [1.03, 1.06, 1.08]);
         let data = crate::data::Data::builtin();
         let strength = |prefab: &str, role| {
             // A host's own row, a shooter's, would come after the prefab's.
@@ -1480,6 +1541,41 @@ mod tests {
         assert_eq!(strength(tail, MobRole::Wave), [1.0, 0.5]);
     }
 
+    /// Geode Topside's as the recordings give it: its own time in two of its kits, a boss's own
+    /// chest and none that is locked, and at Uber 12 the depths' beside it.
+    #[test]
+    fn topside_as_recorded() {
+        let five_stars = FiveStarData::builtin();
+        let row = five_stars.kind("topside").unwrap();
+        assert_eq!((row.waves, row.rooms, row.kits.len()), (Waves::Of(1), 3, 9));
+        let times = ["flower", "biodomes", "ancientsrest"];
+        let times = times.map(|kit| row.wave_s(&format!("geode/dungeon_fivestar/{kit}")));
+        assert_eq!(times, [180, 200, 210]);
+        assert_eq!(
+            (row.boss_part(), row.vault.is_none()),
+            (Part::BossChest, true)
+        );
+        let assaults = row.room_quests.iter().filter(|q| !q.assault.is_empty());
+        let sizes = assaults.map(|quest| quest.assault.iter().map(Vec::len).collect());
+        assert_eq!(sizes.collect::<Vec<Vec<usize>>>(), [[3, 4], [3, 4]]);
+        let depths = five_stars.kind("depths").unwrap();
+        let shares = |level| {
+            let level = ZoneLevel::new(level).unwrap();
+            [row, depths].map(|row| row.share(Biome::VugHollow, level))
+        };
+        assert_eq!(shares(10), [0.0, 0.0]);
+        assert_eq!(shares(14), [0.67, 0.0]);
+        assert_eq!(shares(15), [0.30, 0.51]);
+        let drawn = |unit| {
+            let level = ZoneLevel::new(15).unwrap();
+            let drawn = five_stars.at(Biome::VugHollow, level, unit)?;
+            Some(std::ptr::eq(drawn, depths))
+        };
+        let units = [0.0, 0.5, 0.52, 0.80, 0.82, 0.99].map(drawn);
+        let (deep, own) = (Some(true), Some(false));
+        assert_eq!(units, [deep, deep, own, own, None, None]);
+    }
+
     /// Every creature the rows ask is in the roster, and a kind takes each land's level alone.
     #[test]
     fn creatures_and_lands() {
@@ -1495,6 +1591,9 @@ mod tests {
                 quest.quest
             );
         }
+        let residents = (five_stars.kinds.values()).flat_map(|row| row.residents.keys());
+        assert!(residents.clone().count() >= 18);
+        assert!((residents.clone()).all(|mob| data.by_prefab(mob).is_some()));
         for level in 0..=15 {
             let level = ZoneLevel::new(level).unwrap();
             let kinds = five_stars.kinds.values();
@@ -1503,12 +1602,14 @@ mod tests {
         }
     }
 
-    /// A row whose quest asks nothing, and a kit of two kinds, refuse the file.
+    /// A row whose quest asks nothing, a kit of two kinds and shares over the whole refuse the file.
     #[test]
     fn rows_refused() {
         let empty = FIVE_STAR_YAML.replace("kill: npc/giantlands/boot_radiant", "");
         assert!(FiveStarData::parse(&empty).is_err());
         let twice = FIVE_STAR_YAML.replace("kraken_zephyr:", "fivestar_spacecraft:");
         assert!(FiveStarData::parse(&twice).is_err());
+        let whole = FIVE_STAR_YAML.replace("15: 0.30}", "15: 0.50}");
+        assert!(FiveStarData::parse(&whole).is_err());
     }
 }

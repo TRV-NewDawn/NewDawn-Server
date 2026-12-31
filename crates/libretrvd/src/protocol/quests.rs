@@ -17,7 +17,7 @@ use libretrv_world::world_quests::Swarm;
 
 use super::entities::{cell_fields, entity_update, transform};
 use super::events::action_event;
-use super::five_star::FIVE_STAR_TAGS;
+use super::five_star::five_star_tags;
 use crate::world::net_event::{self, Param};
 
 /// The kind byte of a quest's entity, its totem's (the totem's prefab).
@@ -794,12 +794,12 @@ pub fn kill_spawn(quest: &KillQuest, chest: &str, trigger: &str) -> RawMessage {
         Objective::Invasion(_) => None,
     };
     if let Some(tags) = tags {
-        let added = match quest.role {
-            _ if quest.five_star.is_some() => &FIVE_STAR_TAGS[..],
-            QuestRole::Lair => &[],
-            QuestRole::Lesser | QuestRole::Boss => &[DUNGEON_TAG],
+        let added = match (quest.five_star, quest.role) {
+            (Some(part), _) => five_star_tags(part.kind),
+            (None, QuestRole::Lair) => Vec::new(),
+            (None, QuestRole::Lesser | QuestRole::Boss) => vec![DUNGEON_TAG],
         };
-        entity.push(&quest_tags(tags, added));
+        entity.push(&quest_tags(tags, &added));
     }
     if let Some(marker) = marker {
         let mut shown = Body::new(MARKER).expect(IN_SCHEMA);

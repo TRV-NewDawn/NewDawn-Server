@@ -919,9 +919,8 @@ impl AdventureGround {
         if !ranked || !holds || unit(draw(1)) >= row.large {
             return None;
         }
-        if let Some((five_star, share)) = FiveStarData::builtin().at(biome, self.world.tier)
-            && unit(draw(0x5F00)) < share
-        {
+        let five_star = FiveStarData::builtin();
+        if let Some(five_star) = five_star.at(biome, self.world.tier, unit(draw(0x5F00))) {
             let kits = plan.drawn(biome, KitClass::FiveStar).iter();
             let (weights, mut kits): (Vec<f64>, Vec<&Arc<Kit>>) = kits
                 .filter_map(|kit| Some((five_star.kits.get(&kit.name)?.weight, kit)))
@@ -992,7 +991,8 @@ impl AdventureGround {
 
     /// Returns a kit of `kits` as `hex`'s large dungeon in its square
     /// ([`AdventureGround::large_square`]), with its root's plug over the square's middle: the
-    /// first of the hex's layouts that stays inside the square.
+    /// first of the hex's layouts that stays inside the square, and that has a place for each of a
+    /// five-star run's quests.
     fn at_site(
         &self,
         hex: Hex,
@@ -1009,6 +1009,7 @@ impl AdventureGround {
         let inside = |placed: &PlacedDungeon| {
             let (from, to) = placed.extent();
             (0..2).all(|a| from[a] >= low[a] && to[a] < low[a] + LARGE_SQUARE)
+                && FiveStarRow::of(placed).is_none_or(|(_, row)| row.fits(placed))
         };
         let placed = (0..ASSEMBLY_TRIES)
             .filter_map(|n| assemble(kit, draw(3 + n)))

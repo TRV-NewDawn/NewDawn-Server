@@ -1046,8 +1046,9 @@ pub enum Act {
     /// It stood in a five-star (rank 5) dungeon as its run was over, with a wave of it won
     /// ([`crate::five_star`]).
     FiveStarCleared {
-        /// The dungeon's land and zone level, by which it pays: its box reaches over the lands
-        /// beside it, so the player may stand in another.
+        /// The dungeon's kind, land and zone level, by which it pays: its box reaches over the
+        /// lands beside it, so the player may stand in another.
+        kind: crate::five_star::Kind,
         land: crate::worlds::Biome,
         level: u8,
         /// Whether the run was won within its time (`$Metrics_DungeonsRank5Bonus`, "Rank 5 Dungeons

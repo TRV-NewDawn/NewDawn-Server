@@ -70,7 +70,7 @@ impl Prop {
                 | Self::OwnChest(..)
                 | Self::ShadowChest
                 | Self::QuestChest
-                | Self::FiveStar(_, Part::Chest)
+                | Self::FiveStar(_, Part::Chest | Part::BossChest)
         )
     }
 
@@ -149,6 +149,7 @@ impl Prop {
             Self::ShadowChest => Some(ChestRole::ShadowChest),
             Self::QuestChest => Some(ChestRole::QuestChest),
             Self::FiveStar(_, Part::Chest) => Some(ChestRole::Room),
+            Self::FiveStar(_, Part::BossChest) => Some(ChestRole::Large),
             Self::Vault | Self::InvasionVault | Self::FiveStar(_, Part::Vault) => {
                 Some(ChestRole::Vault)
             }

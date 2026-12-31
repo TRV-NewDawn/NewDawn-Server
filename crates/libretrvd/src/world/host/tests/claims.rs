@@ -338,6 +338,7 @@ fn five_star_end_pays_by_its_own_land() {
     let mut paid = |level: u8, bosses: &[u32]| {
         let before = f.store.claims().list(alice).unwrap().len();
         let act = Act::FiveStarCleared {
+            kind: "uplands",
             land: Biome::Giantlands,
             level,
             in_time: false,

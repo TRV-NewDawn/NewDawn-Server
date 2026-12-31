@@ -44,16 +44,17 @@ kinds:
         - {quest: quest_gl_5star_sub_boss_luna_stars, weight: 1, kill: npc/giantlands/luna_stars}
         - {quest: quest_gl_5star_sub_boss_dream_monster_ultrafrost, weight: 1, kill: npc/giantlands/dream_monster_ultrafrost}
     # What grows from wave to wave: Dark alone, never health or damage (seen in some 55,000 births). A creature's is its
-    # level's times `swarm` or `kill`, and each boss's wave begun so far adds its step to that factor and its tag.
+    # level's times `swarm`, `assault` or `kill`, and each boss's wave begun so far adds its step to that factor and its tag.
     dark:
       swarm: 1.03
+      assault: 1.06               # none seen here; the other kinds'
       kill: 1.08
       # Seen for the first 26, exact in every birth; the rest by the same rule. Past the last, the last.
       steps: [0.02, 0.02, 0.03, 0.03, 0.04, 0.04, 0.05, 0.05, 0.06, 0.06, 0.07, 0.07, 0.08, 0.08, 0.09, 0.09, 0.10, 0.10,
         0.11, 0.11, 0.12, 0.12, 0.13, 0.13, 0.14, 0.14, 0.15, 0.15, 0.16, 0.16]
       tag: gl_5star_wavebuff_prime_
-  # Uber 12's (Long Shade), in every land: the Lure of the Deep, one run of five quests, all at once and all needed. Its two
-  # bosses stand in rooms like the others.
+  # Uber 12's (Long Shade), in every land, Geode Topside's too: the Lure of the Deep, one run of five quests, all at once and all
+  # needed. Its two bosses stand in rooms like the others.
   depths:
     shares:
       giantlands: {15: 0.70}      # Seen: 62 of 89 large sites
@@ -69,6 +70,10 @@ kinds:
       pirate: *others
       spires: *others
       neoncity: *others
+      # Geode Topside's, seen: some 408 of 801 sites, told apart from its own by their records' places.
+      geode_vug_cerise_sandsea: &others_topside {15: 0.51}
+      geode_vug_weathered_wastelands: *others_topside
+      geode_vug_hollow_dunes: *others_topside
     lowest_y: 0                   # Seen: 4 of 42 colosseums with their lowest cell at 0, 2, 2 and 3. Without it, 4
     # `residents`: how many of the kit's mob spots hold a creature, seen in 24 of 30, the others left early.
     kits:
@@ -126,14 +131,52 @@ kinds:
            adds: [npc/depths/fae_depths_water, npc/depths/fae_depths_water]}
       - *depths_bosses
     portals: true                 # Seen: each boss's end places the dungeon's quest portals
-    dark: {swarm: 1.06, kill: 1.08}   # Seen: exact in every birth; nothing grows
-# Kinds whose world trvd doesn't make here yet, by what is known of them; nothing reads them. Each becomes a kind once its lands
-# are in libretrv_world::worlds.
-waiting:
-  # Geode Topside's, in the three lands' large sites: its own eleven kits (geode/dungeon_fivestar), two bosses and three rooms at
-  # once in 180 s, no locked chest, and at level 15 the depths' beside them. The end of either pays claims by the day: the first
-  # geode_surface_5star_gold, _silver and _bronze, the second the last two, any other _bronze (seen: 13 ends of 5 players).
+    dark: {swarm: 1.03, assault: 1.06, kill: 1.08}   # Seen: exact in every birth, but no swarm; nothing grows
+  # Geode Topside's, in its three lands: one run of two bosses and three rooms at once, all five needed, in the time of its kit,
+  # and no locked chest. Seen in 47 dungeons met and 27 runs: 26 won in 29 to 135 s, one lost at 180.0 s with four of five done.
   topside:
-    lands: [geode_vug_cerise_sandsea, geode_vug_weathered_wastelands, geode_vug_hollow_dunes]
-    levels: [11, 15]
-    share: 0.76                   # Seen: 1,169 large sites
+    shares:                       # Seen: 236 of 351 large sites at 11 to 14, and some 242 of 801 at 15, beside the depths' 408
+      geode_vug_cerise_sandsea: &topside {11: 0.67, 12: 0.67, 13: 0.67, 14: 0.67, 15: 0.30}
+      geode_vug_weathered_wastelands: *topside
+      geode_vug_hollow_dunes: *topside
+    # `weight`: 478 map records told apart by their place in the square and their height. The archive's walledkeep and
+    # shatteredobservatory were among none of the 47 met, so they are not drawn. `residents` seen in every one stayed in.
+    kits:
+      geode/dungeon_fivestar/flower: {weight: 82, quest: quest_geode_fivestar_flower, residents: 40}
+      geode/dungeon_fivestar/biodomes: {weight: 64, quest: quest_geode_fivestar_biodomes, residents: 30, wave_s: 200}
+      geode/dungeon_fivestar/geosky: {weight: 62, quest: quest_geode_fivestar_geosky, residents: 30}
+      geode/dungeon_fivestar/timeprison: {weight: 60, quest: quest_geode_fivestar_timeprison, residents: 30}
+      geode/dungeon_fivestar/crownkeep: {weight: 57, quest: quest_geode_fivestar_crownkeep, residents: 40}
+      geode/dungeon_fivestar/ancientsrest: {weight: 44, quest: quest_geode_fivestar_ancientrest, residents: 30, wave_s: 210}
+      geode/dungeon_fivestar/forge: {weight: 43, quest: quest_geode_fivestar_forge, residents: 40}
+      geode/dungeon_fivestar/hangcave: {weight: 35, quest: quest_geode_fivestar_hangcave, residents: 30}
+      geode/dungeon_fivestar/undertowkraken: {weight: 31, quest: quest_geode_fivestar_undertowkraken, residents: 40}
+    residents: {npc/foxspirit_shadowfish: 650, npc/pentapod_shadowcaster: 499, npc/moray_shadowmage: 306, npc/biped_crabwarrior: 136}
+    reward: ""                    # Seen: empty
+    texts: [$Quest_Master_Active, $Quest_Master_Inactive, $Quest_Master_Paused]
+    console: quest_spawn_trigger_fivestar
+    skull: quest_assault_trigger
+    chest: gameplay/chest_quest_geode_5star_small
+    boss_chest: gameplay/chest_quest_geode_5star_large   # what a boss leaves, open to all
+    tags: [topsideFivestarNPC]    # its creatures' and quests' own, seen on all 2,970
+    waves: 1
+    bosses: beside
+    wave_s: 180                   # Seen: in seven kits; 200 and 210 in the two above
+    rooms: 3
+    room_quests:                  # Seen in 128 rooms
+      - {quest: quest_assault_crabwarrior_5star, weight: 72, assault: [
+          [npc/biped_crabwarrior, npc/biped_crabwarrior, npc/foxspirit_shadowfish],
+          [npc/biped_crabwarrior, npc/biped_crabwarrior, npc/foxspirit_shadowfish, npc/foxspirit_shadowfish]]}
+      - {quest: quest_assault_foxspirit_shadowfish_5star, weight: 33, assault: [
+          [npc/foxspirit_shadowfish, npc/foxspirit_shadowfish, npc/foxspirit_shadowfish],
+          [npc/foxspirit_shadowfish, npc/foxspirit_shadowfish, npc/foxspirit_shadowfish, npc/foxspirit_shadowfish]]}
+      - {quest: quest_swarm_crabwarrior_5star, weight: 23, swarm: {mob: npc/biped_crabwarrior, kills: 30, live: 10, call: 10}}
+    boss_quests:                  # Seen: 62 and 26 of 88, each drawn for itself
+      - &topside_bosses
+        - {quest: quest_kill_moraymage_dungeon_5star, weight: 62, kill: npc/moray_shadowmage,
+           adds: [npc/foxspirit_shadowfish, npc/foxspirit_shadowfish]}
+        - {quest: quest_kill_pentapod_dungeon_5star, weight: 26, kill: npc/pentapod_shadowcaster,
+           adds: [npc/foxspirit_shadowfish, npc/foxspirit_shadowfish]}
+      - *topside_bosses
+    portals: true
+    dark: {swarm: 1.03, assault: 1.06, kill: 1.08}   # Seen: exact in all 1,050

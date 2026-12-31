@@ -43,12 +43,13 @@ paragon:   # what Paragon levels pay besides their class's claims (the class pre
     src: "the welcome text: All Paragon Levels have a chance to grant Primal Loops or Mystic Loops for your
       active class, the Mystic when in Long Shade Difficulty (15) worlds; the rolls chosen here"
   src: the rollover from the wiki; the client's HUD shows the level modulo 1,000
-# The claims a five-star dungeon's run pays at its end to those in the dungeon (world/host/five_star.rs), by the biome it is
-# in: its completion's, and each boss's beaten, once a week. Seen in 8 ends: ten lesser boxes each, and to a new account,
+# The claims a five-star dungeon's run pays at its end to those in the dungeon (world/host/five_star.rs), by its kind
+# (data/five_star.yaml), or by its land where a row has `lands`: its completion's, `a_day` with a day's first ones alone,
+# and each boss's beaten, once a week. Seen in 8 ends of the Uplands': ten lesser boxes each, and to a new account,
 # after 80 waves at Uber 10, the bosses' of waves 2 to 71 at once, while seven others who had them got no second.
 five_star:
-  giantlands:
-    cleared: giantlands_5star_default   # each completion ("Awarded an unlimited number of times each day")
+  uplands:
+    cleared: [{claim: giantlands_5star_default}]   # each completion ("Awarded an unlimited number of times each day")
     deep: {wave: 73, level: 14}         # their texts say "Deep Fallow"; nobody got one at Uber 10 (8 runs past wave 73)
     boss_waves: {2: giantlands_5star_p01, 3: giantlands_5star_p02, 5: giantlands_5star_p03, 7: giantlands_5star_p04,
       11: giantlands_5star_p05, 13: giantlands_5star_p06, 17: giantlands_5star_p07, 19: giantlands_5star_p08,
@@ -60,6 +61,8 @@ five_star:
       109: giantlands_5star_p29, 113: giantlands_5star_p30}
     src: "prefabs/claim/dungeon and their tooltips: $gl_5star_default_description 'Sundered Uplands 5-Star Dungeon
       Completion Reward', $giantlands_5star_sundercharge_crystal_tooltip_pNN 'Sundered Uplands 5-Star Boss (Wave W)',
-      the waves the primes 2 to 113 ('Deep Fallow' from 73). Left: Geode's bronze, silver and gold completion claims,
-      as trvd serves no Geode Topside: in the captures the first completion gives all three, the second bronze and
-      silver, each later one bronze"
+      the waves the primes 2 to 113"
+  topside:
+    lands: [geode_vug_cerise_sandsea, geode_vug_weathered_wastelands, geode_vug_hollow_dunes]   # Uber 12's kind too there; elsewhere it pays no claim
+    cleared: [{claim: geode_surface_5star_bronze}, {claim: geode_surface_5star_silver, a_day: 2}, {claim: geode_surface_5star_gold, a_day: 1}]
+    src: "seen: 37 ends in 11 recordings, December 2026: the first of a day 7 times, the second 4, another 26"

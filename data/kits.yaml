@@ -1,7 +1,7 @@
 # What trvd makes of a kit folder (libretrv_world::dungeons): which folders of the dungeon archive
 # it reads, the biome of a land folder and the class of an archive path. Also the kits out of the
 # draw, the events, and how a captured lair finds the kit it was cut from.
-kinds: [lair, shrine, geode/lair, geode/dungeon_threestar]   # the folders of the archive's poi folder trvd reads
+kinds: [lair, shrine, geode/lair, geode/dungeon_threestar, geode/dungeon_fivestar]   # the folders of the archive's poi folder trvd reads
 folders:                             # a land word (an archive path's second part, else its first; a world.dungeons kit's parent folder): its biome, or its biomes
   highlands: highlands               # Its kits were in highlands02 zones
   undead: undead                     # Inferred by name: no capture
@@ -76,6 +76,7 @@ classes:                             # an archive path: its class
   - {path: "lair/*", class: lair}                 # Type 2
   - {path: "geode/lair/*", class: lair}           # Geode Topside's: type 2
   - {path: "geode/dungeon_threestar/*", class: large}   # Type 1
+  - {path: "geode/dungeon_fivestar/*", class: large}   # Type 7: those data/five_star.yaml names are its kind's, the others not drawn
   - {path: "geode/dungeon_worldboss/*", class: large}   # Type 1: the leviathans' arena, a lone blueprint (data/biomes.yaml geode_vug_worldboss)
 left_out:                            # never drawn, placeable by name; why: owner or test
   shrine/unity: owner                # a lair holding an install blueprint whole is not cut (shrine_unity_three)

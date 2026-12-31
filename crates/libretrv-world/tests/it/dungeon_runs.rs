@@ -290,6 +290,19 @@ fn harness_streamed(
     kits: fn() -> Kits,
     stream: Option<StreamSettings>,
 ) -> Harness {
+    harness_made(store, content, (|world| world, kits), stream)
+}
+
+/// What an adventure world is made anew as, and its dungeons' kits.
+type Made = (fn(TierWorld) -> TierWorld, fn() -> Kits);
+
+/// [`harness_streamed`], each adventure world as `made` has it.
+fn harness_made(
+    store: Store,
+    content: Arc<libretrv_world::WorldContent>,
+    (made, kits): Made,
+    stream: Option<StreamSettings>,
+) -> Harness {
     let flat = flat_worlds(&content.blocks);
     let blocks = content.blocks.clone();
     let factory: Box<dyn WorldFactory> = Box::new(move |spec: &WorldSpec<'_>| {
@@ -297,7 +310,7 @@ fn harness_streamed(
         if spec.kind == WorldKind::Adventure
             && let Some(world) = spec.tier
         {
-            let ground = ground_of(world, kits()).with_quest_marker(marker());
+            let ground = ground_of(made(world), kits()).with_quest_marker(marker());
             let spawn = ground.spawn_column();
             let set =
                 ColumnSet::adventure(ground, [libretrv_world::column_origin(spawn[0], spawn[1])])?;

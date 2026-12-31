@@ -124,6 +124,35 @@ fn topside_dungeons_are_lived_in() {
     assert_eq!(kinds.keys().collect::<Vec<_>>(), seen, "{kinds:?}");
 }
 
+/// Its own five-star kits, of the archive, stand with the crew seen in each, thirty or forty, of
+/// its four kinds, each creature with the kind's tag and the zone's.
+#[test]
+fn five_star_kits_have_their_crews() {
+    let Some((mut t, world, dungeons)) = topside(13) else {
+        return;
+    };
+    let row = libretrv_world::five_star::FiveStarData::builtin().kind("topside");
+    let kits = &row.unwrap().kits;
+    let mut now = Instant::now();
+    let mut met = std::collections::BTreeSet::new();
+    for dungeon in dungeons.iter().filter(|d| d.class == KitClass::FiveStar) {
+        if !met.insert(dungeon.kit.name.clone()) {
+            continue;
+        }
+        now += Duration::from_secs(1);
+        let mobs = woken(&mut t, world, dungeon, now);
+        let tagged = |mob: &&MobView| mob.tags.iter().any(|tag| tag == "5star_npc");
+        let crew: Vec<_> = mobs.iter().filter(tagged).collect();
+        let seen = kits[&dungeon.kit.name].residents;
+        assert_eq!(Some(crew.len()), seen, "{}", dungeon.kit.name);
+        for tag in ["topsideFivestarNPC", "geode_surface"] {
+            let has = |mob: &&MobView| mob.tags.iter().any(|own| own == tag);
+            assert!(crew.iter().all(has), "{tag} in {}", dungeon.kit.name);
+        }
+    }
+    assert!(met.len() >= 6, "{met:?}");
+}
+
 /// The leviathan of a level 13 vale is born with the damage seen, bare of boss
 /// modifications. Its chest, which has no loot of its own, pays by the leviathan's loot item.
 #[test]

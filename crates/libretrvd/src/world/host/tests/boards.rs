@@ -354,6 +354,7 @@ fn new_feeds_count_acts() {
     };
     let delve = |kind, depth| Act::DelveCleared { kind, depth };
     let five_star = |in_time| Act::FiveStarCleared {
+        kind: "uplands",
         land: libretrv_world::worlds::Biome::Giantlands,
         level: 13,
         in_time,

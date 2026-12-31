@@ -1,7 +1,7 @@
 //! A five-star dungeon's run (`libretrv_world::five_star`), played whole: won waves, a lost one,
 //! one left alone and one come back to. A made-up kit under the ship's name, its console in the
-//! middle, its boss's place and six rooms around it, and one under the name of Uber 12's colosseum,
-//! whose bosses stand in its rooms.
+//! middle, its boss's place and six rooms around it, and one under the name of Uber 12's colosseum
+//! and of Geode Topside's flower each, whose bosses stand in their rooms.
 
 use std::collections::BTreeMap;
 
@@ -40,6 +40,19 @@ fn colosseum() -> Kits {
     five_star_kit(COLOSSEUM, &tags)
 }
 
+const FLOWER: &str = "geode/dungeon_fivestar/flower";
+
+fn flower() -> Kits {
+    let spots: Vec<_> = (0..SPOTS).map(|n| (1, [-21 + n, 1, 10])).collect();
+    five_star_kit(FLOWER, &spots)
+}
+
+/// The world of Geode Topside at the zone level of `world`.
+fn topside(world: TierWorld) -> TierWorld {
+    use libretrv_world::worlds::adventure2::{TOPSIDE, WorldKey};
+    TierWorld::adventure2(WorldKey::of(TOPSIDE).unwrap(), world.tier, world.seed)
+}
+
 fn five_star_kit(name: &str, tags: &[(u8, [i32; 3])]) -> Kits {
     let console = [(77, [0, 1, 0])];
     let tags: Vec<_> = console.iter().chain(tags).copied().collect();
@@ -47,7 +60,7 @@ fn five_star_kit(name: &str, tags: &[(u8, [i32; 3])]) -> Kits {
 }
 
 /// The five-star kits `fives`, each with how far it reaches below its plug, and a large dungeon for
-/// each ordinary land, which no console makes a five-star's.
+/// each ordinary land and Geode Topside's, which no console makes a five-star's.
 fn with_larges(fives: &[(&str, i32)]) -> Kits {
     let lands = [
         "highlands",
@@ -62,6 +75,7 @@ fn with_larges(fives: &[(&str, i32)]) -> Kits {
         "isletreasure",
         "neoncity",
         "spires",
+        "geode",
     ];
     let larges = lands.map(|land| {
         let name = format!("large_{land}");
@@ -76,10 +90,10 @@ fn with_larges(fives: &[(&str, i32)]) -> Kits {
 }
 
 /// A kit, its folder, how far its box reaches below its plug, and its tags beside its six rooms'.
-type Made = (String, String, i32, Vec<(u8, [i32; 3])>);
+type MadeUp = (String, String, i32, Vec<(u8, [i32; 3])>);
 
 /// `kits`, each one floor with six rooms' places.
-fn made(kits: &[Made]) -> Kits {
+fn made(kits: &[MadeUp]) -> Kits {
     let path = PathBuf::from("floor.blueprint");
     let floor = (-24..=24).flat_map(|x| (-24..=24).map(move |z| (x, z)));
     let cells = floor.filter(|&at| at != (0, 0)).map(|(x, z)| PieceCell {
@@ -171,13 +185,18 @@ impl Played {
         Self::of("uplands", 13, ship)
     }
 
-    /// Alice by the console, Bob in the dungeon's far corner and Carol outside its box.
     fn of(kind: &'static str, level: u8, kits: fn() -> Kits) -> Self {
-        let mut t = harness_of(Store::open_in_memory().unwrap(), keyed(), kits);
+        Self::made(kind, level, (|world| world, kits))
+    }
+
+    /// Alice by the console, Bob in the dungeon's far corner and Carol outside its box, in the
+    /// world `made.0` makes of an adventure one.
+    fn made(kind: &'static str, level: u8, made: Made) -> Self {
+        let mut t = harness_made(Store::open_in_memory().unwrap(), keyed(), made, None);
         let level = ZoneLevel::new(level).unwrap();
         let world = t.registry.fixed_tier_world(&mut t.store, level).unwrap();
         let row = t.store.worlds().get(world).unwrap().unwrap();
-        let ground = ground_of(TierWorld::of_row(&row).unwrap(), kits());
+        let ground = ground_of(made.0(TierWorld::of_row(&row).unwrap()), made.1());
         let mut mapped = ground.mapped_dungeons().into_iter();
         let found = mapped.find(|(_, dungeon)| dungeon.class == KitClass::FiveStar);
         let (_, dungeon) = found.expect("the world holds a five-star dungeon");
@@ -209,6 +228,14 @@ impl Played {
 
     fn console_at(&self) -> [i32; 3] {
         self.dungeon.master_spot().unwrap().0
+    }
+
+    /// The land the dungeon stands in.
+    fn land(&self) -> Biome {
+        let ground = self.t.registry.instance(self.world).unwrap();
+        let ground = ground.adventure_ground().unwrap();
+        let [x, _, z] = self.dungeon.origin;
+        ground.recipe().zones[ground.zone_at(x, z).unwrap()].biome
     }
 
     fn put(&mut self, session: u64, at: [f32; 3]) {
@@ -463,7 +490,8 @@ fn run_won_and_lost() {
         .filter(|(_, act)| is_five_star(act))
         .collect();
     let over = Act::FiveStarCleared {
-        land: Biome::Giantlands,
+        kind: "uplands",
+        land: p.land(),
         level: 13,
         in_time: false,
         bosses: vec![2],
@@ -742,6 +770,9 @@ fn lure_won() {
     assert_eq!(lock.reserved.len(), 2);
     assert_eq!(p.portals(), 2);
     let over = Act::FiveStarCleared {
+        kind: "depths",
+        land: p.land(),
+        level: 15,
         in_time: true,
         bosses: Vec::new(),
     };
@@ -983,4 +1014,119 @@ fn archive_lures_as_recorded() {
     assert!(at_sea > 10, "{at_sea} at sea");
     // Seen: 4 of 42 colosseums with their lowest cell at 0, 2, 2 and 3.
     assert!(low_down > 0);
+}
+
+/// The seconds of a run of Geode Topside's flower.
+const PETALS: u64 = 180;
+
+/// Geode Topside's: two bosses and three rooms at once in its own time, forty of its four kinds in
+/// its mob spots. All five done win it: a boss leaves a large chest and a room a small one, open to
+/// all, nothing is locked, and each of its creatures and quests has its kind's tag and its zone's.
+#[test]
+fn flower_won() {
+    let mut p = Played::made("topside", 13, (topside, flower));
+    let quests = p.quests();
+    let bosses = quests.iter().filter(|q| q.role == QuestRole::Boss);
+    assert_eq!((quests.len(), bosses.count()), (5, 2));
+    assert_eq!((p.standing(Part::Console), p.creatures()), (1, 40));
+    assert!(p.uses(p.console_at()));
+    let Phase::Wave(_, lasts) = p.run().phase else {
+        panic!("{:?}", p.run());
+    };
+    assert_eq!((lasts.as_secs(), p.run().wave_s), (PETALS, PETALS));
+    let instance = p.t.registry.instance(p.world).unwrap();
+    let mut kinds = BTreeMap::new();
+    for mob in instance.mobs() {
+        let tagged = |tag: &str| mob.tags.iter().any(|own| own == tag);
+        if tagged("5star_npc") {
+            assert!(tagged("topsideFivestarNPC") && tagged("geode_surface"));
+            *kinds.entry(mob.kind.clone()).or_insert(0) += 1;
+        }
+    }
+    assert!(
+        kinds.len() == 4 && kinds.values().sum::<i32>() == 42,
+        "{kinds:?}"
+    );
+    for quest in p.asked() {
+        if let Objective::Kill { adds, .. } = &quest.objective {
+            assert_eq!(adds, &["npc/foxspirit_shadowfish"; 2]);
+        }
+        p.does(&quest);
+    }
+    let run = p.run();
+    assert!(run.won && matches!(run.phase, Phase::Over(..)), "{run:?}");
+    let left = [Part::Chest, Part::BossChest, Part::Vault, Part::Console];
+    assert_eq!(left.map(|part| p.standing(part)), [3, 2, 0, 0]);
+    let over = Act::FiveStarCleared {
+        kind: "topside",
+        land: p.land(),
+        level: 13,
+        in_time: true,
+        bosses: Vec::new(),
+    };
+    let paid = cleared_acts(&mut p);
+    assert_eq!(paid, [(SessionId(1), over.clone()), (SessionId(2), over)]);
+    p.pass(1);
+    assert!(p.cleared() && !p.uses(p.console_at()));
+}
+
+/// A run whose time is up is lost for good and pays nobody (seen once, at 180.0 s, with four of its
+/// five quests done).
+#[test]
+fn flower_lost() {
+    let mut p = Played::made("topside", 13, (topside, flower));
+    assert!(p.uses(p.console_at()));
+    let asked = p.asked();
+    for quest in asked.iter().filter(|quest| quest.role != QuestRole::Boss) {
+        p.does(quest);
+    }
+    p.put(1, stand(p.console_at()));
+    p.pass(PETALS);
+    let run = p.run();
+    assert!(!run.won && matches!(run.phase, Phase::Over(..)), "{run:?}");
+    assert_eq!((run.done.len(), p.cleared()), (3, true));
+    assert_eq!(
+        (p.standing(Part::BossChest), p.standing(Part::Console)),
+        (0, 0)
+    );
+    assert!(cleared_acts(&mut p).is_empty());
+}
+
+/// Geode Topside's large sites by the recordings: 236 of 351 at 11 to 14 hold one of its own kits,
+/// and at 15 some 242 of 801 one and 408 one of the depths'. No large site stays empty.
+#[test]
+fn topside_stands_by_its_share() {
+    let kits = || with_larges(&[(FLOWER, 0), (COLOSSEUM, 0)]);
+    let share = |level: u8| {
+        let mut sites = [0.0; 3];
+        for seed in 0..60 {
+            let world = TierWorld::new(ZoneLevel::new(level).unwrap(), 7_919 * (seed + 1));
+            let ground = ground_of(topside(world), kits());
+            for (_, dungeon) in ground.mapped_dungeons() {
+                let [x, _, z] = dungeon.origin;
+                let zone = ground.zone_at(x, z).unwrap();
+                if ground.recipe().zones[zone].biome == Biome::VugWorldBoss {
+                    continue;
+                }
+                match dungeon.kit.name.as_str() {
+                    FLOWER => sites[0] += 1.0,
+                    COLOSSEUM => sites[1] += 1.0,
+                    _ if dungeon.class == KitClass::Large => sites[2] += 1.0,
+                    _ => {}
+                }
+            }
+        }
+        let all: f64 = sites.iter().sum();
+        assert!(all > 800.0, "{sites:?}");
+        sites.map(|n| n / all)
+    };
+    let near = |ours: [f64; 3], seen: [f64; 3]| {
+        let far = ours
+            .iter()
+            .zip(seen)
+            .any(|(ours, seen)| (ours - seen).abs() > 0.04);
+        assert!(!far, "{ours:?} for {seen:?}");
+    };
+    near(share(13), [236.0 / 351.0, 0.0, 115.0 / 351.0]);
+    near(share(15), [242.0 / 801.0, 408.0 / 801.0, 149.0 / 801.0]);
 }
