@@ -111,10 +111,12 @@ const ROWS: [(&str, [Want; 3]); 25] = [
         "rocks and trees, per 10,000",
         [(10.2, None), (10.2, None), (15.7, None)],
     ),
-    ("lairs a hex", [(2.9, None), (3.1, None), (2.9, None)]),
+    // Of 519, 315 and 450 hexes well inside a player's map; six are too few to hold ours to
+    // ([`lairs_as_recorded`]).
+    ("lairs a hex", [(2.7, None), (2.7, None), (2.7, None)]),
     (
         "landing pads a hex",
-        [(0.39, None), (0.21, None), (0.35, None)],
+        [(0.36, None), (0.36, None), (0.35, None)],
     ),
     (
         "creatures' points, per 100 map columns at 15",
@@ -465,6 +467,108 @@ fn topside_ground_as_recorded() {
         println!("{line}");
     }
     assert!(off.is_empty(), "{off:#?}");
+}
+
+/// Its lairs, and Uber 12's in four lands, stand as many to a hex and as far from one another as the
+/// recorded ones (26 to 28 December 2026: 1,290 hexes and 5,400 lairs of Geode Topside well inside
+/// what a player's map holds, some 560 hexes of the four lands). The hexes of two odd coordinates
+/// have about half, their large dungeon standing on four of their squares.
+#[test]
+fn lairs_as_recorded() {
+    if !built() {
+        eprintln!("TRV_INSTALL or TRV_DUNGEON_ARCHIVE is not set: skipped");
+        return;
+    }
+    let topside = SEEDS.map(ground);
+    let uber_12 = |turn: u32| {
+        let world = TierWorld {
+            turn,
+            ..TierWorld::new(ZoneLevel::new(LEVEL).unwrap(), 7_919 * (turn + 1))
+        };
+        let ground = AdventureGround::new(world, super::tests::template()).unwrap();
+        ground.with_dungeons(topside[0].kits().clone())
+    };
+    let uber_12: Vec<_> = [5, 7, 8, 13].map(uber_12).into();
+    let seen = [
+        (Biome::VugWeathered, 2.74),
+        (Biome::VugCerise, 2.70),
+        (Biome::VugHollow, 2.70),
+        (Biome::Highlands, 2.36),
+        (Biome::Fae, 2.41),
+        (Biome::Tundra, 2.67),
+        (Biome::Candy, 2.58),
+    ];
+    let mut far = Vec::new();
+    for (grounds, odd) in [(&topside[..], Some(1.34)), (&uber_12[..], None)] {
+        // Lairs by land and parity, and each one's record with the ground it is of.
+        let mut counts: BTreeMap<(Biome, bool), Vec<f64>> = BTreeMap::new();
+        let mut nearest = Vec::new();
+        for g in grounds {
+            let mut records = Vec::new();
+            for hex in (1..=12).flat_map(|ring| Hex::ORIGIN.ring(ring)) {
+                let Some(zone) = g.zone_of(hex).map(|zone| &g.recipe().zones[zone]) else {
+                    continue;
+                };
+                let lairs = g.dungeons_of(hex);
+                let lairs = lairs
+                    .iter()
+                    .filter(|kit| matches!(kit.class, KitClass::Lair | KitClass::Recipe));
+                let before = records.len();
+                records.extend(lairs.map(|kit| kit.record_spot()));
+                if zone.role == crate::worlds::ZoneRole::Biome {
+                    let held = counts.entry((zone.biome, super::dungeons::odd(hex)));
+                    held.or_default().push((records.len() - before) as f64);
+                }
+            }
+            let between =
+                |a: &[i32; 3], b: &[i32; 3]| f64::from(a[0] - b[0]).hypot(f64::from(a[2] - b[2]));
+            nearest.extend((records.iter().enumerate()).map(|(n, at)| {
+                let others = records.iter().enumerate().filter(|&(m, _)| m != n);
+                let near = others.map(|(_, other)| between(at, other));
+                near.fold(f64::INFINITY, f64::min) as i32
+            }));
+        }
+        let mean = |counts: &[f64]| counts.iter().sum::<f64>() / counts.len().max(1) as f64;
+        for (land, want) in seen {
+            let Some(held) = counts.get(&(land, false)).filter(|held| held.len() >= 60) else {
+                continue;
+            };
+            let ours = mean(held);
+            println!(
+                "{land:?}: {want} lairs a hex seen, {ours:.2} ours in {}",
+                held.len()
+            );
+            if (ours - want).abs() > 0.35 {
+                far.push(format!("{land:?}: {want} seen, {ours:.2} ours"));
+            }
+        }
+        if let Some(want) = odd {
+            let held = counts
+                .iter()
+                .filter(|((land, odd), _)| *odd && LANDS.contains(land));
+            let held: Vec<f64> = held.flat_map(|(_, held)| held.clone()).collect();
+            let ours = mean(&held);
+            println!(
+                "beside a large dungeon: {want} seen, {ours:.2} ours in {}",
+                held.len()
+            );
+            if (ours - want).abs() > 0.2 {
+                far.push(format!("beside a large one: {want} seen, {ours:.2} ours"));
+            }
+        }
+        // The nearest other lair at 5, 25, 50 and 75 %; none nearer than the recorded ones.
+        let wants = [33.0, 48.0, 63.0, 74.0];
+        let ours = [0.05, 0.25, 0.5, 0.75].map(|p| quantile(&mut nearest, p));
+        println!("nearest other lair: {wants:?} seen, {ours:?} ours");
+        let off = wants
+            .iter()
+            .zip(ours)
+            .any(|(want, ours)| (ours - want).abs() > 14.0);
+        if off || quantile(&mut nearest, 0.0) < 20.0 {
+            far.push(format!("nearest other lair: {ours:?}"));
+        }
+    }
+    assert!(far.is_empty(), "{far:#?}");
 }
 
 /// The starts and the leviathans' vale are flat at 98, and the vale is one hex, three to six

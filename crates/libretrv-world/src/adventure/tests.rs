@@ -2023,9 +2023,19 @@ fn dungeon_underfloor_rooms_are_air() {
     );
 }
 
+/// `g`, its lairs drawn by a hex's count, as a land of two levels has them, and not by squares: on
+/// ground that rises and falls by the tuning's spread at most.
+pub(super) fn counted(g: AdventureGround) -> AdventureGround {
+    g.with_placing(|rows, _| {
+        for row in rows.values_mut() {
+            (row.squares, row.lairs) = (None, vec![1.0, 3.0, 4.0, 3.0, 2.0]);
+        }
+    })
+}
+
 #[test]
 fn dungeon_floor_at_median_ground() {
-    let g = ground(3, 77).with_dungeons(made_up_kits());
+    let g = counted(ground(3, 77).with_dungeons(made_up_kits()));
     let spread = crate::data::Data::builtin().tuning().dungeons.site_spread;
     let mapped = g.mapped_dungeons();
     assert!(!mapped.is_empty());
@@ -2094,7 +2104,7 @@ fn dungeon_edges_ease_to_ground() {
         );
     }
     // In a world, out from the middle of each footprint's side, where no other ramp or lot is.
-    let g = ground(3, 77).with_dungeons(made_up_kits());
+    let g = counted(ground(3, 77).with_dungeons(made_up_kits()));
     let (mut lines, mut steep) = (0, 0);
     for (_, d) in g.mapped_dungeons() {
         let (floor, ramp) = (d.floor(), d.ramp());
@@ -2233,6 +2243,7 @@ fn hex_places_dungeon_and_lairs() {
             let from_tier = ZoneLevel::new(1).unwrap();
             let lairs = vec![0.0, 0.0, 1.0];
             let row = DungeonRow {
+                squares: None,
                 lairs,
                 recipe: Some(1.0),
                 large: 1.0,
@@ -2416,6 +2427,7 @@ fn ships_on_the_sea(
     let kits = Kits::with_biomes(vec![(ship, vec![biome])], Arc::clone(rooms.source()));
     let g = g.with_dungeons(kits).with_placing(|rows, _| {
         let row = DungeonRow {
+            squares: None,
             lairs: vec![1.0],
             recipe: None,
             large: 1.0,

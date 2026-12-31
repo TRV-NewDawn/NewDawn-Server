@@ -61,13 +61,13 @@ spawner:
 # Where a hex's lairs may stand (libretrv_world::adventure::dungeons), the dungeons' runs
 # (libretrv_world::dungeon_runs), and the cells of them a ground keeps.
 dungeons:
-  site_tries: 64              # the points a lair site on the ground tries before it holds none; enough that the lairs fill the room the gap leaves
+  site_tries: 64              # the points a lair site on the ground of a land without `squares` (biomes.yaml) tries before it holds none; enough that the lairs fill the room the gap leaves
   gap: 2                      # the least blocks between two lairs' or outposts' footprints on the ground, their hexes' or not; seen: the markers of 1,500 stand 24 to 31 blocks apart at least, 56 to 68 at the median
   larges_gap: 50              # the same between two large dungeons'
   air_tries: 8                # the points a lair site in the air (the Sky Realm's) tries before it holds none
   air_gap: 6                  # the blocks between a lair's footprint in the air and another's of its hex
   large_gap: 92               # the blocks from a lair's boss spot to a large dungeon's plug, its hex's or a neighbour's
-  site_spread: 16             # the most the natural ground may rise and fall under a lair and in the ring around it
+  site_spread: 16             # the most the natural ground may rise and fall under a lair and in the ring around it, in a land without `squares`
   recipe_most: 2              # the most recipe lairs in a hex
   wake_reach: 32              # a player this near a dungeon's pieces wakes it
   # A gem world's kit (data/adventure2 `kits`) wakes this near, its crew standing before a player

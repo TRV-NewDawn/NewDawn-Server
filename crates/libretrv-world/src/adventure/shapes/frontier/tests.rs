@@ -14,6 +14,7 @@ use crate::adventure::shapes::harness::metrics::Metrics;
 use crate::adventure::shapes::harness::sample::{BLOCK_COLUMNS, Run, Sample};
 use crate::adventure::shapes::harness::{self, Extra};
 use crate::adventure::shapes::toolbox::soil;
+use crate::adventure::tests::counted;
 use crate::adventure::tests::{ground, made_up_kits};
 
 /// The kinds the checker counts as ground: dirt, grass, stone, bedrock, sand, desert rock and the
@@ -626,7 +627,8 @@ const KEEP_OUT: i32 = 8;
 fn no_mesa_stands_by_a_dungeon() {
     let mut by = 0;
     for (tier, seed) in [(3, 7), (4, 11), (7, 5), (3, 23)] {
-        let g = ground(tier, seed).with_dungeons(made_up_kits());
+        // Where no floor is cut so deep that the stratum's rock comes out.
+        let g = counted(ground(tier, seed).with_dungeons(made_up_kits()));
         for (_, dungeon) in g.mapped_dungeons() {
             let ([x0, z0], [x1, z1]) = dungeon.extent();
             for x in x0 - 12..=x1 + 12 {

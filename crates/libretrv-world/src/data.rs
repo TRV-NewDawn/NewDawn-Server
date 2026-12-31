@@ -225,6 +225,9 @@ impl ResidentsRow {
 /// each value the biome's own row's, or else the file's top row's, today's.
 #[derive(Debug, Clone, PartialEq)]
 pub struct DungeonRow {
+    /// The share of its free squares ([`crate::adventure::dungeons::LAIR_SQUARE`]) that hold a
+    /// lair, as the official lands have them; `None` draws a hex's count by `lairs`.
+    pub squares: Option<f64>,
     /// The weights of 0, 1, 2 and up to 5 lair sites in a hex.
     pub lairs: Vec<f64>,
     /// The share of its lair sites that are recipe lairs, from `from_tier` on; `None` draws the
@@ -265,7 +268,11 @@ pub struct OutpostRow {
     /// Whether it stands on a two-level zone's upper level, else on the ground under it.
     pub upper: bool,
     /// How many a hex holds: the whole part each time, one more at the fraction's chance.
+    #[serde(default)]
     pub per_hex: f64,
+    /// The share of the free squares that hold it, in a land whose lairs stand by `squares`.
+    #[serde(default)]
+    pub share: f64,
     /// The dungeon lists (kits.yaml's `spawn_shrines.lists`, each a `lairs` one) of the zones it
     /// stands in; empty, every zone of its biome.
     #[serde(default)]
@@ -344,6 +351,7 @@ struct SkullsRow {
 #[derive(Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 struct DungeonsRow {
+    squares: Option<f64>,
     lairs: Option<Vec<f64>>,
     recipe: Option<f64>,
     large: Option<f64>,
@@ -371,6 +379,7 @@ impl DungeonsRow {
             .ok_or_else(|| missing("from_tier"))?;
         let lairs = self.lairs.or_else(|| today.lairs.clone());
         let row = DungeonRow {
+            squares: self.squares.or(today.squares),
             lairs: lairs.ok_or_else(|| missing("lairs"))?,
             recipe: self.recipe.or(today.recipe),
             large: self.large.or(today.large).ok_or_else(|| missing("large"))?,
@@ -411,6 +420,25 @@ impl DungeonsRow {
         }
         if !share(row.large) || !row.recipe.is_none_or(share) {
             let what = format!("biomes.yaml: {biome} dungeons.large or recipe is not a share");
+            return Err(DataError(what));
+        }
+        // What a square holds is drawn once, its lairs' share and each outpost's end to end.
+        let outposts = row.outposts.iter().map(|outpost| outpost.share);
+        let shares = outposts.clone().all(share) && row.squares.is_none_or(share);
+        let levels = |level| {
+            let there = row.outposts.iter().filter(move |outpost| {
+                let levels = outpost.levels.unwrap_or([0, ZoneLevel::MAX.get()]);
+                (levels[0]..=levels[1]).contains(&level)
+            });
+            there.map(|outpost| outpost.share).sum::<f64>()
+        };
+        let whole = |level| row.squares.unwrap_or(0.0) + levels(level) <= 1.0;
+        if !shares || !(0..=ZoneLevel::MAX.get()).all(whole) {
+            let what = format!("biomes.yaml: {biome} dungeons.squares and shares pass the whole");
+            return Err(DataError(what));
+        }
+        if row.squares.is_none() && outposts.sum::<f64>() > 0.0 {
+            let what = format!("biomes.yaml: {biome} dungeons.outposts.share without squares");
             return Err(DataError(what));
         }
         if !share(row.skulls.lair) || !share(row.skulls.lesser) {
@@ -3722,12 +3750,16 @@ mod tests {
             refused.0,
             "biomes.yaml: highlands dungeons.large, five_star or recipe is not a share"
         );
-        let eight = BIOMES_YAML.replacen("6, 8, 2, 4]", "6, 8, 2, 4, 1, 1]", 1);
+        let eight = BIOMES_YAML.replacen("12, 12, 13, 6, 1]", "12, 12, 13, 6, 1, 1, 1, 1]", 1);
         let refused = Data::parse(MOBS_YAML, &eight, TUNING_YAML, TRAPS_YAML).unwrap_err();
         assert_eq!(
             refused.0,
-            "biomes.yaml: highlands dungeons.lairs are no weights"
+            "biomes.yaml: giantlands dungeons.lairs are no weights"
         );
+        // A square's lairs and outposts together past all of them.
+        let full = BIOMES_YAML.replacen("squares: 0.63", "squares: 0.95", 1);
+        let refused = Data::parse(MOBS_YAML, &full, TUNING_YAML, TRAPS_YAML).unwrap_err();
+        assert!(refused.0.ends_with("pass the whole"), "{refused}");
         let typo = TRAPS_YAML.replacen("repeat_ms", "repeats_ms", 1);
         let refused = Data::parse(MOBS_YAML, BIOMES_YAML, TUNING_YAML, &typo).unwrap_err();
         assert!(refused.0.contains("repeats_ms"), "{refused}");

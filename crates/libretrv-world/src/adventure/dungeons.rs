@@ -35,6 +35,25 @@ pub const CLEAR_MARGIN: i32 = 3;
 /// 100, 64) (`FUN_140528540`, `FUN_140529ee0`).
 pub const LARGE_SQUARE: i32 = 128;
 
+/// The side of a lair's or an outpost's square, in blocks: a quarter of a large dungeon's, which
+/// takes the place of four. The official ones stand on the ring through the four squares' middles,
+/// 32 blocks from the middle of the large square along x or z: 89 % of the 11,400 lairs recorded in
+/// Geode Topside and of the 10,000 in the ordinary lands of one level, by their boss spots, which
+/// most of their kits have in line with their plug. So a lair's plug is up to [`LAIR_SLIDE`] from its
+/// square's middle toward one of the two next squares of its four. A hex has the squares whose
+/// middles it holds, and each is drawn for itself (a hex's count has a binomial's spread).
+pub const LAIR_SQUARE: i32 = 64;
+
+/// How far a lair slides from its square's middle at most, in blocks (seen: any distance alike).
+const LAIR_SLIDE: u64 = 32;
+
+/// How far around its middle, in blocks along x and z, a lair's square lies in its hex, or holds
+/// none. Chosen here: the official ones thin out from some 32 to none at 0, and this holds as many.
+const SQUARE_HELD: i32 = 20;
+
+/// The places, each with a layout of its own, a lair tries in its square before it holds none.
+const SQUARE_TRIES: u64 = 16;
+
 /// The farthest a large dungeon square's middle lies from its hex's site, in blocks (the official
 /// ones lay 16 to 83 blocks from it). A large dungeon then reaches no map column whose hex lies
 /// past the two rings around its own that [`AdventureGround::dungeons_by_column`] reads.
@@ -75,7 +94,7 @@ pub const NEAR_MARGIN: i32 = 64;
 /// The version of how a ground places its dungeons and makes room for them: a change bumps it,
 /// since stored edits sit on the ground it makes. A ground with dungeons names it in its profile
 /// ([`AdventureGround::profile`]).
-pub const PLACING_VERSION: u32 = 14;
+pub const PLACING_VERSION: u32 = 15;
 
 /// The hexes the map's dungeon list covers from the world's load: this many rings around the
 /// spawn's hex. The dungeons past them join it as players come near
@@ -258,7 +277,9 @@ impl DungeonPlan {
         for (biome, row) in &self.rows {
             fnv(&mut digest, biome.name().as_bytes());
             let recipe = row.recipe.unwrap_or(-1.0);
-            for value in row.lairs.iter().chain([&recipe, &row.large, &row.density]) {
+            let squares = row.squares.unwrap_or(-1.0);
+            let shares = [&recipe, &row.large, &row.density, &squares];
+            for value in row.lairs.iter().chain(shares) {
                 fnv(&mut digest, &value.to_le_bytes());
             }
             fnv(&mut digest, &[row.from_tier.get(), u8::from(row.mobs)]);
@@ -270,6 +291,7 @@ impl DungeonPlan {
                 fnv(&mut digest, outpost.name().as_bytes());
                 fnv(&mut digest, &[u8::from(outpost.upper)]);
                 fnv(&mut digest, &outpost.per_hex.to_le_bytes());
+                fnv(&mut digest, &outpost.share.to_le_bytes());
                 for list in &outpost.lists {
                     fnv(&mut digest, list.as_bytes());
                 }
@@ -671,11 +693,33 @@ impl AdventureGround {
             .official
             .map_or("", |official| official.dungeon_list.as_str());
         let outposts = if starting { &[][..] } else { &row.outposts };
-        for (n, outpost) in outposts.iter().enumerate() {
-            let kit = plan
-                .kits
-                .named(&outpost.name())
-                .filter(|_| outpost.stands_in(list, self.world.tier));
+        let outposts: Vec<Option<&Arc<Kit>>> = (outposts.iter())
+            .map(|outpost| {
+                (plan.kits.named(&outpost.name()))
+                    .filter(|_| outpost.stands_in(list, self.world.tier))
+            })
+            .collect();
+        // What each free square holds, in a land that has its lairs by them. The recorded ones of two
+        // levels don't.
+        let squares = row.squares.filter(|_| !two_levels).map(|share| {
+            let mut held = vec![Vec::new(); outposts.len() + 1];
+            for at in self.free_squares(hex) {
+                let shares = row.outposts.iter().map(|outpost| outpost.share);
+                let shares = shares.zip(&outposts);
+                let shares = shares.map(|(share, kit)| kit.map_or(0.0, |_| share));
+                let mut left = unit(draw(mix(0x5A0A) ^ at.0));
+                let taken = std::iter::once(share).chain(shares).position(|share| {
+                    left -= share;
+                    left < 0.0
+                });
+                if let Some(taken) = taken {
+                    held[taken].push(at);
+                }
+            }
+            held
+        });
+        let square = |at: &(u64, [i32; 2])| (at.0, Some(at.1));
+        for (n, (outpost, kit)) in row.outposts.iter().zip(&outposts).enumerate() {
             let Some(kit) = kit else {
                 continue;
             };
@@ -683,10 +727,14 @@ impl AdventureGround {
             // A few at most: the conversion is exact.
             let whole = outpost.per_hex.floor() as u64;
             let count = whole + u64::from(unit(draw(0)) < outpost.per_hex.fract());
+            let sites: Vec<(u64, Option<[i32; 2]>)> = match &squares {
+                Some(held) => held[n + 1].iter().map(square).collect(),
+                None => (0..count).map(|k| (k, None)).collect(),
+            };
             let upper = two_levels && outpost.upper;
-            for k in 0..count {
+            for (k, at) in sites {
                 let draw = |salt: u64| draw(mix(0x5172 ^ k) ^ salt);
-                let site = self.lair_site(hex, kit, draw, &placed, upper, &mut drawn.refused);
+                let site = self.lair_site(hex, kit, draw, (at, upper), &placed, &mut drawn.refused);
                 if let Some(site) = site.map(Arc::new) {
                     drawn.lairs.push((draw(0x4A4E), Arc::clone(&site)));
                     placed.push(site);
@@ -695,7 +743,13 @@ impl AdventureGround {
         }
         // A few at most: the conversion is exact.
         let recipe_most = (plan.tuning.recipe_most as f64 * row.density).ceil() as usize;
-        for site in 0..site_count(row, draw) {
+        let sites: Vec<(u64, Option<[i32; 2]>)> = match &squares {
+            Some(held) => held[0].iter().map(square).collect(),
+            None => (0..site_count(row, draw))
+                .map(|site| (site, None))
+                .collect(),
+        };
+        for (site, at) in sites {
             let draw = |salt: u64| draw(mix(0x517E ^ site) ^ salt);
             let upper = two_levels && unit(draw(0x1E7E)) < UPPER_LAIRS;
             // A recipe lair at the row's share while a recipe design is left, else a lair.
@@ -717,7 +771,7 @@ impl AdventureGround {
                 continue;
             };
             used.insert(plan.kits.design_of(kit));
-            let lair = self.lair_site(hex, kit, draw, &placed, upper, &mut drawn.refused);
+            let lair = self.lair_site(hex, kit, draw, (at, upper), &placed, &mut drawn.refused);
             if let Some(lair) = lair.map(Arc::new) {
                 recipe_lairs += usize::from(lair.class == KitClass::Recipe);
                 drawn.lairs.push((draw(0x4A4E), Arc::clone(&lair)));
@@ -1205,22 +1259,81 @@ impl AdventureGround {
         Ok(())
     }
 
+    /// The squares of [`LAIR_SQUARE`] blocks whose middle `hex` holds ([`SQUARE_HELD`]) and no large
+    /// dungeon's square near covers, each its key and its middle, in the order of the keys.
+    fn free_squares(&self, hex: Hex) -> Vec<(u64, [i32; 2])> {
+        // Within a few hundred blocks of a site of the layout: the conversions are exact.
+        let site = self.layout.site(hex).map(f64::from);
+        let [i0, j0] = site.map(|v| (v / f64::from(LAIR_SQUARE)).floor() as i32);
+        // A cell of the layout reaches at most its size and its site's jitter from the site.
+        let [wx, wz] = self.layout.hex_size().map(f64::from);
+        let reach = (2.0 * wx.max(wz) / f64::from(LAIR_SQUARE)).ceil() as i32;
+        let around = (-reach..=reach).flat_map(|i| (-reach..=reach).map(move |j| [i0 + i, j0 + j]));
+        let held = |[x, z]: [i32; 2]| {
+            let d = SQUARE_HELD;
+            let mut corners = [[-d, -d], [-d, d], [d, -d], [d, d]].into_iter();
+            corners.all(|[a, b]| {
+                let at = [x + a, z + b].map(|v| v as f32 + 0.5);
+                self.layout.cell_at(at[0], at[1]) == hex
+            })
+        };
+        let mut squares: Vec<[i32; 2]> = around
+            .map(|square| square.map(|v| v * LAIR_SQUARE + LAIR_SQUARE / 2))
+            .filter(|&middle| held(middle))
+            .collect();
+        for other in hex.within_two() {
+            let Some(low) = self.large_square(other) else {
+                continue;
+            };
+            let under = |middle: &[i32; 2]| {
+                (0..2).all(|axis| (low[axis]..low[axis] + LARGE_SQUARE).contains(&middle[axis]))
+            };
+            if squares.iter().any(under) && self.large_of(other).is_some() {
+                squares.retain(|middle| !under(middle));
+            }
+        }
+        let key = |[x, z]: [i32; 2]| mix(self.seed ^ mix(x as u64 ^ mix(z as u64)));
+        let mut squares: Vec<_> = (squares.into_iter()).map(|at| (key(at), at)).collect();
+        squares.sort_unstable();
+        squares
+    }
+
     /// `kit` as a lair site of `hex` beside `others`, the hex's dungeons so far, on its upper
-    /// level where `upper`: assembled once by `draw`'s seeds and tried at the site's points,
-    /// each point refused counted in `refused`.
+    /// level where `upper`: on the ring through the middle `at` of its square ([`LAIR_SQUARE`]), or
+    /// without one assembled once by `draw`'s seeds and tried at the site's points. Each point
+    /// refused is counted in `refused`, a square's last alone.
     fn lair_site(
         &self,
         hex: Hex,
         kit: &Arc<Kit>,
         draw: impl Fn(u64) -> u64,
+        (at, upper): (Option<[i32; 2]>, bool),
         others: &[Arc<PlacedDungeon>],
-        upper: bool,
         refused: &mut BTreeMap<Refusal, usize>,
     ) -> Option<PlacedDungeon> {
+        if let Some(at) = at {
+            let mut last = None;
+            let lair = (0..SQUARE_TRIES).find_map(|n| {
+                let layout = assemble(kit, draw(3 + n))?;
+                let slide = draw(0x100 + n);
+                let axis = (slide & 1) as usize;
+                // At most the slide: the conversion is exact.
+                let by = ((slide >> 1) % (LAIR_SLIDE + 1)) as i32;
+                let mut point = at;
+                let first = at[axis].rem_euclid(LARGE_SQUARE) < LAIR_SQUARE;
+                point[axis] += if first { by } else { -by };
+                let lair = self.lair_at(hex, kit, &layout, point, others, (upper, true));
+                lair.map_err(|refusal| last = Some(refusal)).ok()
+            });
+            if let Some(refusal) = last.filter(|_| lair.is_none()) {
+                *refused.entry(refusal).or_default() += 1;
+            }
+            return lair;
+        }
         let layout = (0..ASSEMBLY_TRIES).find_map(|n| assemble(kit, draw(3 + n)))?;
         (0..u64::from(self.dungeons.tuning.site_tries)).find_map(|n| {
             let point = self.point_in(hex, [0, 1, 2].map(|k| draw(0x100 + 3 * n + k)));
-            match self.lair_at(hex, kit, &layout, point, others, upper) {
+            match self.lair_at(hex, kit, &layout, point, others, (upper, false)) {
                 Ok(lair) => Some(lair),
                 Err(refusal) => {
                     *refused.entry(refusal).or_default() += 1;
@@ -1233,7 +1346,8 @@ impl AdventureGround {
     /// `layout` of `kit` as a lair of `hex` at `point`. Its plug sits one cell above the median
     /// natural ground around its footprints, on the upper level where `upper`, else on the lower
     /// ground. It goes beside `others`, the hex's dungeons so far, and the large dungeons near, if
-    /// the point holds it.
+    /// the point holds it: in a square (`square`) however steep the ground is, as a large dungeon
+    /// (seen: as many on the Cerise Sandsea's hills as on the Wastelands' plain).
     fn lair_at(
         &self,
         hex: Hex,
@@ -1241,7 +1355,7 @@ impl AdventureGround {
         layout: &Layout,
         [x, z]: [i32; 2],
         others: &[Arc<PlacedDungeon>],
-        upper: bool,
+        (upper, square): (bool, bool),
     ) -> Result<PlacedDungeon, Refusal> {
         let lair = PlacedDungeon::new(Arc::clone(kit), layout.clone(), [x, 0, z])
             .with_class(self.dungeons.kits.class_of(kit));
@@ -1278,8 +1392,7 @@ impl AdventureGround {
             .collect();
         let spread = |heights: &[i32]| {
             let (low, high) = (heights.iter().min(), heights.iter().max());
-            low.zip(high)
-                .is_some_and(|(low, high)| high - low > tuning.site_spread)
+            !square && (low.zip(high)).is_some_and(|(low, high)| high - low > tuning.site_spread)
         };
         if spread(&heights) {
             return Err(Refusal::Spread);
