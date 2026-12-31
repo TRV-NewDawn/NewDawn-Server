@@ -226,12 +226,14 @@ impl TierPlan {
         let objective_kind = choose_objective(data, row, earlier, &mut draw);
         for kind in &mut types {
             if !kind.mini_boss {
-                kind.mods = choose_mods(data, run, level, vault, &[], &mut draw);
+                let wanted = mods_wanted(data, level, vault, &mut draw);
+                kind.mods = choose_mods(data, run, level, wanted, &[], &mut draw);
             }
         }
         if let Some(mini) = types.iter_mut().find(|kind| kind.mini_boss) {
             let mini_mod = data.mod_by(|m| m.tag.is_some()).map(|m| m.id.clone());
-            let other = choose_mods(data, run, 1, false, &["placebo"], &mut draw);
+            let wanted = data.mods_per_type.normal;
+            let other = choose_mods(data, run, level, wanted, &[PLACEBO], &mut draw);
             mini.mods = mini_mod.into_iter().chain(other).collect();
         }
         dark_mods(data, level, &mut types, &mut draw);
@@ -606,24 +608,17 @@ fn choose_mods(
     data: &PlanData,
     run: &Run,
     level: u32,
-    vault: bool,
+    wanted: u32,
     without: &[&str],
     draw: &mut Draw,
 ) -> Vec<String> {
-    let rules = &data.mods_per_type;
-    let wanted = if level >= rules.high_from {
-        1 + u32::from(draw.chance(rules.high_two))
-    } else if vault {
-        draw.between(rules.vault[0], rules.vault[1])
-    } else {
-        rules.normal
-    };
     let mut mods: Vec<String> = Vec::new();
     for _ in 0..wanted {
         let weights: Vec<f64> = (data.creature_mods.iter())
             .map(|row| {
                 let usable = row.pool
                     && (!row.challenge || run.challenge)
+                    && level >= row.from
                     && !without.contains(&row.id.as_str())
                     && !mods.contains(&row.id)
                     && (mods.is_empty() || row.id != PLACEBO);
@@ -639,6 +634,18 @@ fn choose_mods(
         }
     }
     mods
+}
+
+/// How many mods a path type of `level` takes.
+fn mods_wanted(data: &PlanData, level: u32, vault: bool, draw: &mut Draw) -> u32 {
+    let rules = &data.mods_per_type;
+    if level >= rules.high_from {
+        1 + u32::from(draw.chance(rules.high_two))
+    } else if vault {
+        draw.between(rules.vault[0], rules.vault[1])
+    } else {
+        rules.normal
+    }
 }
 
 /// The no-mod mod's id.
@@ -887,11 +894,7 @@ fn boss_mods(data: &PlanData, run: &Run, level: u32, vault: bool, draw: &mut Dra
     let mut mods = Vec::new();
     for _ in 0..wanted {
         let without: Vec<&str> = mods.iter().map(String::as_str).chain([PLACEBO]).collect();
-        mods.extend(
-            choose_mods(data, run, 0, false, &without, draw)
-                .into_iter()
-                .take(1),
-        );
+        mods.extend(choose_mods(data, run, level, 1, &without, draw));
     }
     if data.dark_mods.at(level).is_some() && !mods.is_empty() {
         let slot = usize::try_from(draw.next() % mods.len() as u64).unwrap_or(0);
@@ -1323,6 +1326,9 @@ pub struct CreatureMod {
     pub add: BTreeMap<usize, f32>,
     #[serde(default = "one")]
     pub weight: f64,
+    /// The zone level it is first drawn at.
+    #[serde(default)]
+    pub from: u32,
     #[serde(default = "yes")]
     pub pool: bool,
     #[serde(default)]
@@ -1721,6 +1727,34 @@ mod tests {
                 max: [origin + 64 * k + 64, 64, 192],
             })
             .collect()
+    }
+
+    /// The immunities come from depth 129 (level 14) on, and arena from 96 (11).
+    #[test]
+    fn rare_mods_keep_to_their_depths() {
+        let data = &DelveData::builtin().plan;
+        let met = |depth: u32| -> std::collections::BTreeSet<String> {
+            let plans = (0..60).flat_map(|seed| {
+                let run = Run {
+                    seed,
+                    depth,
+                    challenge: false,
+                    forced: Vec::new(),
+                };
+                let plan = TierPlan::of(data, &run, 0, &[]);
+                let boss = plan.boss_mods.clone();
+                plan.types.into_iter().flat_map(|kind| kind.mods).chain(boss)
+            });
+            plans.collect()
+        };
+        let has = |depth, id: &str| met(depth).contains(id);
+        assert_eq!([95, 96].map(|depth| has(depth, "arena")), [false, true]);
+        for id in ["PhysicalImmune", "SpellImmune", "debuffOnRangedDamage"] {
+            assert_eq!([128, 129].map(|depth| has(depth, id)), [false, true], "{id}");
+        }
+        for id in ["icyGround", "antiSolo2", "slowPlayersOnHit"] {
+            assert!(!has(200, id), "{id}");
+        }
     }
 
     /// A seeded private run from 23: the vault every third tier, the objective rotation, the

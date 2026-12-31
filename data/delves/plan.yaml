@@ -46,7 +46,7 @@ prefab_tags:
 creature_mods:
   - {id: placebo, label: Placebo, count: 1.0, weight: 2.0}                       # Seen T23 T24 T63 T64 T65 T116
   - {id: berserker, label: berserker, deco: berserker, count: 0.85}              # Seen T23
-  - {id: berserkerHard, label: berserkerHard, deco: berserkerstacking, count: 0.85}  # Seen T114
+  - {id: berserkerHard, label: berserkerHard, deco: berserkerstacking, count: 0.85, from: 11}
   - {id: spitsFire, label: SummonTurret, deco: spawnturret, count: 0.85}         # Seen T23 T126 T114
   - {id: buffOnDeath, label: buffOnDeath, deco: buffondeath, count: 1.1}         # Seen T23 T25 T64 T126 T115 T116
   - {id: spellResistant, label: SpellResistant, deco: spellresistant, count: 0.85}  # Seen T24 T25
@@ -66,15 +66,17 @@ creature_mods:
   # On the official server a T115 fae_wildfae_mwarrior had MaxHealth 1.5534e9 (f32 1,553,400,064) of
   # 13e6, outgoing 8,500 of 6,000, scale 1.2 and tag delveMiniBoss12.
   - {id: miniBoss, label: MiniBoss, deco: deltalith_miniBoss, count: 1.0, health: 119.49231, outgoing: 1.4166667, scale: 1.2, tag: delveMiniBoss, pool: false}
-  # Rare or never seen; an id never seen is its label's suffix. slowPlayersOnHit T202 T204, debuffOnRangedDamage T203.
+  # `from` is the zone level a mod is first drawn at. In 872 recorded path types arena and berserkerHard come from
+  # depths 109 and 104 on, debuffOnRangedDamage and the immunities from 130 and none before, each then as often as any
+  # other; icyGround and antiSolo2 never.
   # Seen T106 T118 (3.5 times the row's health, 1.2 its outgoing) and the T110 boss.
-  - {id: arena, label: Arena, deco: arena, count: 0.85, weight: 0.25, health: 3.5, outgoing: 1.2, boss_health: 1.8333333, boss_outgoing: 1.1818182, add: {6: 212.0}}
-  - {id: icyGround, label: icyGround, deco: icyground_onaggro, count: 0.85, weight: 0.25}
-  - {id: antiSolo2, label: antiSolo2, deco: antisolo2, count: 0.85, weight: 0.25}
-  - {id: slowPlayersOnHit, label: slowPlayersOnHit, deco: slowplayersonhit, count: 0.85, weight: 0.25, challenge: true}  # Wiki Challenge-only
-  - {id: debuffOnRangedDamage, label: debuffOnRangedDamage, deco: debuffonranged, count: 0.85, weight: 0.25}
-  - {id: SpellImmune, label: SpellImmune, deco: spellimmune, count: 0.85, weight: 0.25}
-  - {id: PhysicalImmune, label: PhysicalImmune, deco: physicalimmune, count: 0.85, weight: 0.25}
+  - {id: arena, label: Arena, deco: arena, count: 0.85, from: 11, health: 3.5, outgoing: 1.2, boss_health: 1.8333333, boss_outgoing: 1.1818182, add: {6: 212.0}}
+  - {id: icyGround, label: icyGround, deco: icyground_onaggro, count: 0.85, weight: 0.0}
+  - {id: antiSolo2, label: antiSolo2, deco: antisolo2, count: 0.85, weight: 0.0}
+  - {id: slowPlayersOnHit, label: slowPlayersOnHit, deco: slowplayersonhit, count: 0.85, from: 11, challenge: true}  # Wiki Challenge-only
+  - {id: debuffOnRangedDamage, label: debuffOnRangedDamage, deco: debuffonranged, count: 0.85, from: 14}
+  - {id: SpellImmune, label: SpellImmune, deco: spellimmune, count: 0.85, from: 14}
+  - {id: PhysicalImmune, label: PhysicalImmune, deco: physicalimmune, count: 0.85, from: 14}
 
 # Mods per path type (fitted to the capture's 10 tiers): from level `high_from` 1 or 2 (P(2) `high_two`); below it a
 # vault tier 0-2 uniform, any other exactly 1. A type never takes a mod twice.
@@ -160,7 +162,8 @@ path_mods:
     - {id: spikeCovered, weight: 0.0}                                                # Lang; no deco found
 
 # Lair mods: none below `from_depth`; Vulnerable
-# I-III and Trigger Finger weight 1, others 0.25. `tag` goes on the boss (unknown for the unseen ones).
+# I-III and Trigger Finger weight 1, others 0.25. `tag` goes on the boss (down_60 and _75 by the seen
+# 15 to 45, unknown for the others without one).
 lair_mods:
   from_depth: 25
   rows:
@@ -168,11 +171,11 @@ lair_mods:
     - {id: increaseIncDmg_30, deco: deltalith_bossIncreaseDamage_30, tag: dlv_lair_incdmg_up_30, weight: 1.0}  # Seen * 2
     - {id: increaseIncDmg_45, deco: deltalith_bossIncreaseDamage_45, tag: dlv_lair_incdmg_up_45, weight: 1.0}  # Seen * 2
     - {id: stopDpsStun, deco: deltalith_stopDpsStun, tag: dlv_lair_stopdps_stun, weight: 1.0}                 # Seen T65
-    - {id: reduceIncDmg_15, deco: deltalith_bossreduceincdmg_15, weight: 0.25}
-    - {id: reduceIncDmg_30, deco: deltalith_bossreduceincdmg_30, weight: 0.25}
-    - {id: reduceIncDmg_45, deco: deltalith_bossreduceincdmg_45, weight: 0.25}
-    - {id: reduceIncDmg_60, deco: deltalith_bossreduceincdmg_60, weight: 0.25}
-    - {id: reduceIncDmg_75, deco: deltalith_bossreduceincdmg_75, weight: 0.25}
+    - {id: reduceIncDmg_15, deco: deltalith_bossreduceincdmg_15, tag: dlv_lair_incdmg_down_15, weight: 0.25}
+    - {id: reduceIncDmg_30, deco: deltalith_bossreduceincdmg_30, tag: dlv_lair_incdmg_down_30, weight: 0.25}
+    - {id: reduceIncDmg_45, deco: deltalith_bossreduceincdmg_45, tag: dlv_lair_incdmg_down_45, weight: 0.25}
+    - {id: reduceIncDmg_60, deco: deltalith_bossreduceincdmg_60, tag: dlv_lair_incdmg_down_60, weight: 0.25}
+    - {id: reduceIncDmg_75, deco: deltalith_bossreduceincdmg_75, tag: dlv_lair_incdmg_down_75, weight: 0.25}
     - {id: bossBerserker, deco: berserkerboss, weight: 0.25}
     - {id: floorToLavaShort, deco: deltalith_bossfloorlavashort, weight: 0.25}
     - {id: floorToLavaLong, deco: deltalith_bossfloorlavalong, weight: 0.25}
