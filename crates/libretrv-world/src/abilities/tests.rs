@@ -37,6 +37,8 @@ const WARD_EFFECT: &str = "abilities/test/ward_effect";
 const STILL: &str = "abilities/test/still";
 const ROLL: &str = "abilities/test/roll";
 const HOLD: &str = "abilities/test/hold";
+/// The summon with f13 0, releasing at its animation's event 5.
+const QUICK: &str = "abilities/test/quick";
 const GUARD: &str = "abilities/test/guard";
 const GUARD_EFFECT: &str = "abilities/test/guard_effect";
 const BRAND: &str = "abilities/test/brand";
@@ -116,6 +118,7 @@ const SOFT_LEAP_ITEM: u64 = 9_025;
 const KEEN_ITEM: u64 = 9_026;
 const GLOW_ITEM: u64 = 9_027;
 const ROOMY_ITEM: u64 = 9_028;
+const QUICK_ITEM: u64 = 9_029;
 
 const VOLLEY: &str = "abilities/test/volley";
 /// The volley's bullets, in turn; the second faces its flight (0xAE f14).
@@ -163,6 +166,16 @@ fn crash() -> AbilityUse {
         }),
         ..AbilityUse::default()
     }
+}
+
+/// [`crash`] with f13 0, releasing at its animation's event 5, not at its end.
+fn quick() -> AbilityUse {
+    let mut quick = crash();
+    quick.path = prefab_key(QUICK);
+    if let UseKind::Summon(summon) = &mut quick.kind {
+        summon.release = 0;
+    }
+    quick
 }
 
 /// The summon with an f13 neither 0 nor 1, which summons at a point the note does not give.
@@ -771,6 +784,7 @@ fn content() -> (AbilityUses, Prefabs) {
         roomy,
         crash(),
         hold(),
+        quick(),
         shards(),
         volley(),
         ward(),
@@ -1365,6 +1379,61 @@ fn other_cancels_each_queued_begin() {
         let ran = |o: &Outgoing| is_start(&o.event) || is_icicle(&o.event);
         assert!(!events.iter().any(ran), "{millis}");
     }
+}
+
+#[test]
+fn summon_zero_releases_without_end() {
+    let mut rig = Rig::new(100.0);
+    let began = rig.begin(10, QUICK_ITEM, 1, QUICK);
+    assert!(began.iter().any(|outgoing| matches!(
+        outgoing.event,
+        WorldEvent::InteractionStarted { item, .. } if item == QUICK_ITEM
+    )));
+    // Its release is due 120 ms after its begin: nothing before 130 ms.
+    for (millis, events) in rig.ticks(40, 120) {
+        assert!(
+            !events.iter().any(|outgoing| is_icicle(&outgoing.event)),
+            "{millis}"
+        );
+    }
+    assert!(rig.interaction().live().is_some());
+    // One release at the tick past its due, alone.
+    let released = rig.tick(160);
+    let icicles = to(&released, VIEWER)
+        .into_iter()
+        .filter(|event| is_icicle(event))
+        .count();
+    assert_eq!(icicles, 1);
+    // A later end releases nothing more.
+    let ended = rig.end(170, 1, QUICK);
+    assert!(!ended.iter().any(|outgoing| is_icicle(&outgoing.event)));
+    for (millis, events) in rig.ticks(200, 400) {
+        assert!(
+            !events.iter().any(|outgoing| is_icicle(&outgoing.event)),
+            "{millis}"
+        );
+    }
+}
+
+#[test]
+fn summon_release_one_waits_for_end() {
+    let mut rig = Rig::new(100.0);
+    let began = rig.begin(10, CRASH_ITEM, 1, CRASH);
+    assert!(to(&began, VIEWER).contains(&&started()));
+    // No end, no release, past its event's delay and long after.
+    for (millis, events) in rig.ticks(40, 400) {
+        assert!(
+            !events.iter().any(|outgoing| is_icicle(&outgoing.event)),
+            "{millis}"
+        );
+    }
+    assert!(rig.interaction().live().is_some());
+    let released = rig.end(420, 1, CRASH);
+    let icicles = to(&released, VIEWER)
+        .into_iter()
+        .filter(|event| is_icicle(event))
+        .count();
+    assert_eq!(icicles, 1);
 }
 
 #[test]

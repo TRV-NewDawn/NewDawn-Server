@@ -71,6 +71,11 @@ pub(crate) const QUEUE_HELD_LIMIT: usize = 9;
 /// so the engine begins none.
 pub(crate) const RELEASE_AT_END: [i64; 2] = [0, 1];
 
+/// How long a 0x16E's f13 0 waits for its animation's event 5 before releasing without an end:
+/// its client does not send `EndOrQueueInteraction` for one (measured on `energy_blast_melee`),
+/// so the release the exe makes at that event must be timed here instead.
+pub(crate) const SUMMON_EVENT_DELAY: Duration = Duration::from_millis(120);
+
 /// The charges of a launcher's f6 cooldown, which has no charges field of its own (`FUN_140659d10`
 /// passes 1 to `FUN_14065ca10`).
 pub(crate) const LAUNCHER_CHARGES: i32 = 1;
@@ -410,6 +415,9 @@ pub enum RunningKind {
     Summon {
         /// Its latest aim, from `SetDirection`.
         aim: Option<Aim>,
+        /// When its release is due without an end: an f13 0 releases at its animation's event 5,
+        /// [`SUMMON_EVENT_DELAY`] after its begin; an f13 1 waits for its end's release.
+        due: Option<Instant>,
     },
     /// A 0x10E's cast.
     SelfCast {
@@ -1762,7 +1770,10 @@ impl Player {
                 let max = charges(summon.charges);
                 self.start_cooldown(scene, path, summon.cooldown, strings, max);
                 self.set_cast(scene, begin.item, summon.cast_modifiers.clone());
-                RunningKind::Summon { aim: None }
+                RunningKind::Summon {
+                    aim: None,
+                    due: (summon.release == 0).then(|| now + SUMMON_EVENT_DELAY),
+                }
             }
             // A toggle's off press pays, starts and applies nothing (`FUN_140742d50`).
             UseKind::SelfCast(_) if off => RunningKind::SelfCast { off: true },
@@ -2176,7 +2187,7 @@ impl Player {
             .filter(|until| *until > now && running.kind == RunningKind::Swings)
             .map(|until| (item, until.min(now + MAX_SWING_OUT)));
         let (aim, dash) = match running.kind {
-            RunningKind::Summon { aim } => (Some(aim), None),
+            RunningKind::Summon { aim, .. } => (Some(aim), None),
             RunningKind::Dash { target }
             | RunningKind::Rush { target, .. }
             | RunningKind::Leap { target, .. } => (None, target),
@@ -2438,6 +2449,22 @@ impl Player {
         }));
     }
 
+    /// Ends the running summon's cast when its release is due: an f13 0 releases at its
+    /// animation's event 5, [`SUMMON_EVENT_DELAY`] after its begin, and its client may send no
+    /// end for it. An f13 1 waits for its end.
+    fn summon_due(&mut self, scene: &mut Scene<'_>) {
+        let Some(running) = self.interaction().live() else {
+            return;
+        };
+        let RunningKind::Summon { due: Some(due), .. } = &running.kind else {
+            return;
+        };
+        if scene.now >= *due {
+            let counter = running.counter;
+            self.end_now(scene, counter, None);
+        }
+    }
+
     /// The running grapple's miss when due: no origin within [`GRAPPLE_WAIT`] of its
     /// release, or no hold within f15 of
     /// its fire (`FUN_1406e40d0`).
@@ -2585,7 +2612,7 @@ impl Player {
             return;
         };
         match (rpc, &mut running.kind) {
-            (ItemRpc::Aim(latest), RunningKind::Summon { aim }) if !running.ended => {
+            (ItemRpc::Aim(latest), RunningKind::Summon { aim, .. }) if !running.ended => {
                 *aim = Some(latest);
             }
             // Stored clamped, relayed to the others as it came (`FUN_14075cb10`), the first
@@ -2888,6 +2915,7 @@ impl Player {
         }
         self.blast(scene, false);
         self.grapple_due(scene);
+        self.summon_due(scene);
         if self
             .interaction()
             .swing_out
