@@ -288,11 +288,13 @@ impl WorldHost {
                 }
             })
         } else if self.registry.potion_of(session, item) {
-            self.registry.use_potion(session, item, now)
+            let used = self.registry.use_potion(session, item, now);
+            used.inspect(|_| self.keep_boosts(store, session, now))
         } else if self.registry.bait_of(session, item).is_some() {
             self.registry.use_bait(session, item, now)
         } else if self.registry.effect_use_of(session, item) {
-            self.registry.use_effect_item(session, item, now)
+            let used = self.registry.use_effect_item(session, item, now);
+            used.inspect(|_| self.keep_boosts(store, session, now))
         } else {
             self.registry.use_ring_box(session, item, seed, now)
         };

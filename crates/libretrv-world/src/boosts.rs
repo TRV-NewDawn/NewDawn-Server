@@ -432,9 +432,23 @@ impl Registry {
             debug!(prefab = %path, "a potion's use refused");
             return Ok(vec![blocked]);
         }
+        let before = self.timed_effects(session);
         let effect_events = self.use_effects(session, &spawns, now);
+        let put_on = self.timed_effects(session);
         let instance = (self.located_mut(session)).map_err(|_| InventoryError::NotInWorld)?;
         instance.keep_offline(session, now);
+        if let Some(player) = instance.player_mut(session) {
+            // One the potion took off comes back no more.
+            for (path, _) in &before {
+                if put_on.iter().all(|(held, _)| held != path)
+                    && let Some(end) = player.boosts.get_mut(path)
+                {
+                    *end = now;
+                }
+            }
+            let new = put_on.into_iter().filter(|held| !before.contains(held));
+            player.boosts.extend(new);
+        }
         let others = instance.sessions().filter(|&to| to != session).collect();
         let player = instance
             .player_mut(session)
@@ -512,6 +526,17 @@ impl Registry {
             Some((path.clone(), u64::try_from(left).ok().filter(|ms| *ms > 0)?))
         });
         Some(left.collect())
+    }
+
+    /// The effects `session`'s player holds that end by themselves, each with its end.
+    fn timed_effects(&self, session: SessionId) -> Vec<(String, Instant)> {
+        let Ok((_, instance)) = self.located(session) else {
+            return Vec::new();
+        };
+        let holder = instance.player_state(session).map(|player| player.entity);
+        let held = holder.map(|holder| instance.sim.effects.on(holder));
+        let timed = |effect: &crate::effects::Effect| Some((effect.prefab.clone(), effect.end?));
+        held.into_iter().flatten().filter_map(timed).collect()
     }
 
     /// The claim modifiers `session`'s player holds, in the order they went on (the exe runs

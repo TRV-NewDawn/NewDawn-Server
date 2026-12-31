@@ -1651,6 +1651,14 @@ fn mysticism_potion_applies_effect() {
         .any(|out| matches!(&out.event, WorldEvent::EffectAdded { prefab, .. } if prefab == BREW));
     assert!(brewed, "{events:?}");
     assert_eq!(t.registry.inventory(at).unwrap().count_of(POTION), 2);
+    // Its brew is what the host keeps for her next world.
+    let kept = t.registry.boosts(at, start).unwrap();
+    assert!(kept.get(BREW).is_some_and(|left| *left > 0), "{kept:?}");
+    // One a world does not put on is kept all the same.
+    let absent = [("effects/zq_absent".to_owned(), 5_000)].into();
+    t.registry.resume_boosts(at, &absent, start);
+    let kept = t.registry.boosts(at, start).unwrap();
+    assert_eq!(kept.get("effects/zq_absent"), Some(&5_000));
     // Dead by the time the use is carried out, she keeps the potion.
     let later = start + Duration::from_secs(1);
     t.registry.kill_player(at, later).unwrap();
