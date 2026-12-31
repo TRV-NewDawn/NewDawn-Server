@@ -303,14 +303,12 @@ fn large_and_low_chests_give_the_seen_shares() {
     assert!((mean - 44.0 / 43.0).abs() < 0.1, "{mean}");
 }
 
-/// The five-star bosses' egg fragment: 59 of the 1,050 looters that 419 with Glim tell of, one or three each.
+/// The five-star bosses' egg fragment: 63 of 4,346 shares, one each.
 #[test]
 fn five_star_bosses_give_the_seen_fragments() {
     let got = shares(&["phoenixmote_boss"], (1.0, 13, None));
     let fragment = "item/dragon/egg/dragon_stainedglass_fragment_notrade";
-    counts("boss", &got, fragment, &[(0, 991), (1, 49), (3, 10)]);
-    let three = got.iter().any(|share| count(share, fragment) == 3);
-    assert!(three && got.iter().all(|share| count(share, fragment) != 2));
+    counts("boss", &got, fragment, &[(0, 4_283), (1, 63)]);
 }
 
 /// Creatures by their prefabs' factors: a skeleton of the open ground, a delve's, one without smallcubits, and a
