@@ -889,7 +889,9 @@ pub(crate) fn club_event(name: &str, params: &[Param]) -> Option<ClubEvent> {
 
 /// `StartPlacement (int type, int place, int slot)`: a fixture of the club's `clubfixtures` slot
 /// set in the place of that `KFixtureType`'s group (the layout and permission 18); answered with
-/// `StartedPlacement (bool)`.
+/// `StartedPlacement (bool)`. It goes up in front of the player. OpenTRV has the player choose where,
+/// with two forms of its own: with a fourth, `(bool)`, it asks whether it may be placed at all, and with
+/// `(vec3 origin, int turns)` in that one's place it has it set down there. Each has the same answer.
 pub(crate) const START_PLACEMENT: &str = "StartPlacement";
 /// `StartedPlacement (bool)`, the server's answer to [`START_PLACEMENT`] (the client's
 /// handler).
@@ -921,6 +923,8 @@ pub(crate) enum FixtureEvent {
         index: u8,
         /// The fixture's slot.
         slot: u32,
+        /// Where.
+        site: FixtureSite,
     },
     /// [`REMOVE_FIXTURE`].
     Remove {
@@ -943,6 +947,17 @@ pub(crate) enum FixtureEvent {
     },
 }
 
+/// Where a fixture is to go ([`START_PLACEMENT`]).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum FixtureSite {
+    /// In front of the player.
+    Ahead,
+    /// The player has yet to choose.
+    Unchosen,
+    /// Its blueprint's origin here, with that many quarter turns.
+    At([i32; 3], u8),
+}
+
 /// The fixture event `name` with `params`, in the forms of [`FIXTURE_EVENTS`]; `None` for any
 /// other name or layout.
 #[must_use]
@@ -950,10 +965,19 @@ pub(crate) fn fixture_event(name: &str, params: &[Param]) -> Option<FixtureEvent
     let small = |param: &Param| u8::try_from(param.as_i64()?).ok();
     let slot = |param: &Param| u32::try_from(param.as_i64()?).ok();
     Some(match (name, params) {
-        (START_PLACEMENT, [kind, index, at]) => FixtureEvent::Place {
+        (START_PLACEMENT, [kind, index, at, site @ ..]) => FixtureEvent::Place {
             kind: small(kind)?,
             index: small(index)?,
             slot: slot(at)?,
+            site: match site {
+                [] => FixtureSite::Ahead,
+                [Param::Uint(_)] => FixtureSite::Unchosen,
+                [origin @ Param::Vec3(_), turns] => {
+                    let turns = small(turns).filter(|turns| *turns < 4)?;
+                    FixtureSite::At(crate::world::build::block_of(origin)?, turns)
+                }
+                _ => return None,
+            },
         },
         (REMOVE_FIXTURE, [kind, index, _]) => FixtureEvent::Remove {
             kind: small(kind)?,

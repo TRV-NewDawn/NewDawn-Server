@@ -754,8 +754,11 @@ async fn serve_club(shared: &Arc<Shared>, club: ClubId) -> Result<Arc<Instance>,
     let instance = match served_club(shared, club) {
         Some(instance) => instance,
         None => {
+            let standing = crate::clubs::standing_fixtures(shared, club).await;
             let made = serve_made(shared, "a club's world", move |store, host| {
-                host.serve_club_world(store, club)
+                let hosted = host.serve_club_world(store, club)?;
+                host.mend_fixtures(club, hosted.world.id, &standing);
+                Ok(hosted)
             });
             let instance = made.await?;
             info!(world = %instance.world.id, %club, port = instance.port, "a club's world is served");

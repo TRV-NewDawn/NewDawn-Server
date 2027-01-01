@@ -23,8 +23,8 @@ use crate::abilities::{Interaction, Prediction};
 use crate::ability_entities::{NO_AGGRO, Target};
 use crate::class::ClassId;
 use crate::columns::{
-    COLUMN_CELLS, COLUMN_EDGE, ColumnTerrain, EncodedColumn, block_cell, column_origin,
-    index_in_column, is_protected_cell, pos_in_column,
+    COLUMN_CELLS, COLUMN_EDGE, ColumnTerrain, EncodedColumn, PROTECTED_CELL_BIT, block_cell,
+    column_origin, index_in_column, is_protected_cell, pos_in_column,
 };
 use crate::combat::{
     CombatStats, Dice, EngineMelee, HitForm, HitKind, PreferredType, RespawnRefusal,
@@ -2703,8 +2703,9 @@ impl Instance {
 
     /// Checks an admin stamp of `cells` (the last block of a position named twice wins): each
     /// block must be air or in the catalog and pass [`guard::authorize_stamp`]; a position that
-    /// already shows its block is left alone. Nothing changes.
-    pub(crate) fn check_stamp(&self, cells: &[BlockChange]) -> StampCheck {
+    /// already shows its block is left alone, unless it is to have a word of its own (`worded`).
+    /// Nothing changes.
+    pub(crate) fn check_stamp(&self, cells: &[BlockChange], worded: bool) -> StampCheck {
         let wanted: BTreeMap<BlockPos, Block> =
             cells.iter().map(|cell| (cell.pos, cell.block)).collect();
         let rules = self.rules();
@@ -2719,7 +2720,7 @@ impl Instance {
                 Ok(_) if !block.is_air() && self.object_cells.contains_key(&pos) => {
                     check.refused += 1;
                 }
-                Ok(_) if self.world_block_at(pos) == block => check.unchanged += 1,
+                Ok(_) if !worded && self.world_block_at(pos) == block => check.unchanged += 1,
                 Ok(permit) => {
                     let cell = StampedCell {
                         pos,
@@ -2735,11 +2736,19 @@ impl Instance {
     }
 
     /// Carries a checked stamp out: the world's edits take its blocks (written by the next
-    /// flush), and every player present learns of them. Returns what changed, for taking it back.
-    pub(crate) fn apply_stamp(&mut self, check: StampCheck) -> (Vec<StampedCell>, Vec<Outgoing>) {
+    /// flush), with the data words that `words` has for their cells, and every player present learns
+    /// of them. Returns what changed, for taking it back.
+    pub(crate) fn apply_stamp(
+        &mut self,
+        check: StampCheck,
+        words: &BTreeMap<BlockPos, u32>,
+    ) -> (Vec<StampedCell>, Vec<Outgoing>) {
         let mut stamped = Vec::with_capacity(check.writes.len());
         for (permit, cell) in check.writes {
             if self.edits.apply(&permit, cell.placed) {
+                if let Some(&word) = words.get(&cell.pos) {
+                    self.edits.set_word(cell.pos, Some(word));
+                }
                 stamped.push(cell);
             }
         }
@@ -2765,6 +2774,58 @@ impl Instance {
             .collect();
         let events = self.tell_replaced(changes, &were, None);
         (stamped, events)
+    }
+
+    /// Gives those of `cells` that the world's edits still hold the data words that
+    /// [`Instance::apply_stamp`] would have; how many had others.
+    pub(crate) fn word_stamped(
+        &mut self,
+        cells: &[BlockChange],
+        words: &BTreeMap<BlockPos, u32>,
+    ) -> usize {
+        let mut changed = 0;
+        for cell in cells {
+            let wanted = words.get(&cell.pos).copied();
+            let holds = self.edits.get(cell.pos) == Some(cell.block);
+            if holds && wanted.is_some() && self.edits.word(cell.pos) != wanted {
+                changed += usize::from(self.edits.set_word(cell.pos, wanted));
+            }
+        }
+        changed
+    }
+
+    /// Whether `editor` may set a club's fixture down on `cells`, as the client's own check of a
+    /// blueprint has it (`FUN_14062d0d0`): it may build on each, none is another fixture's or too hard
+    /// for anything, and nobody stands there. The client has it go over what members placed, trvd
+    /// doesn't.
+    pub(crate) fn fixture_fits(&self, editor: AccountId, cells: &[BlockPos]) -> bool {
+        /// The power the client takes blocks away with for a blueprint.
+        const POWER: u32 = 900;
+        let cells: HashSet<BlockPos> = cells.iter().copied().collect();
+        let stands = |at: Position| {
+            let feet = BlockPos::new(
+                at.x.floor() as i32,
+                at.y.floor() as i32,
+                at.z.floor() as i32,
+            );
+            [0, 1].map(|up| BlockPos::new(feet.x, feet.y + up, feet.z))
+        };
+        let mut players = self.sim.players.values();
+        if players.any(|player| stands(player.position).iter().any(|at| cells.contains(at))) {
+            return false;
+        }
+        let (rules, open) = (self.rules(), self.is_open());
+        cells.iter().all(|&pos| {
+            let shown = self.cell_at(pos, open);
+            let barred = shown.is_some_and(|cell| {
+                let hardness = block_kinds::hardness(cell.kind, block_kinds::variant(cell.data));
+                let hard = hardness >= POWER && !block_kinds::liquid(cell.kind);
+                cell.data & PROTECTED_CELL_BIT != 0 || cell.is_solid() && hard
+            });
+            !barred
+                && !self.object_cells.contains_key(&pos)
+                && guard::authorize_block(&rules, editor, pos, EditCause::Place).is_ok()
+        })
     }
 
     /// Checks taking back the stamp that changed `cells`. A position that still holds what the

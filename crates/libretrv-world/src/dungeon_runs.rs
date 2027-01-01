@@ -714,10 +714,10 @@ impl crate::instance::Instance {
         let ground = self.adventure_ground();
         let marker = ground.as_ref().and_then(|ground| ground.quest_marker());
         let cells = end_marks(dungeon, marker, at, &self.content().blocks);
-        let check = self.check_stamp(&cells);
+        let check = self.check_stamp(&cells, false);
         let marked = check.changes();
         tracing::debug!(world = %self.id(), kit = %dungeon.kit.name, marked, "a quest's end marked its dungeon");
-        self.apply_stamp(check).1
+        self.apply_stamp(check, &BTreeMap::new()).1
     }
 }
 

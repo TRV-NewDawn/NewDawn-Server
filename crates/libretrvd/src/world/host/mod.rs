@@ -92,7 +92,10 @@ mod club_hq;
 mod club_progress;
 mod clubs;
 pub(crate) use claims::{AdHoc, Gift, GiftRefusal, REDEEMED};
-pub(crate) use club_fixtures::{FixtureBlueprints, wanted_blueprints as wanted_fixture_blueprints};
+pub(crate) use club_fixtures::{
+    FixtureBlueprints, standing_blueprints as standing_fixture_blueprints,
+    wanted_blueprints as wanted_fixture_blueprints,
+};
 pub(crate) use clubs::CardTake;
 pub(crate) use renames::ItemRename;
 mod contests;

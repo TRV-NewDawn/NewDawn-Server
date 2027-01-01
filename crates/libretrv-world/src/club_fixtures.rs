@@ -582,6 +582,9 @@ pub enum FixtureRefusal {
     InternalError = 12,
     /// The place holds another fixture.
     NoOpenSlot = 13,
+    /// It can't stand there: something is in the way, or the player may not build there. The client
+    /// has no number for it.
+    BadSite = 14,
 }
 
 impl FixtureRefusal {
@@ -607,6 +610,7 @@ impl FixtureRefusal {
             Self::BadFixtureType => "$ClubUI_FixtureFailure_BadFixtureType",
             Self::SlotLocked => "$ClubUI_FixtureFailure_SlotLocked",
             Self::NoOpenSlot => "$ClubUI_FixtureFailure_NoOpenSlot",
+            Self::BadSite => "$ClubUI_PlaceFixture_Failed",
         }
     }
 }

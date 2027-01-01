@@ -519,6 +519,7 @@ refusals:
   club_fixtures::FixtureRefusal::BadFixtureType: misuse
   club_fixtures::FixtureRefusal::SlotLocked: admission
   club_fixtures::FixtureRefusal::NoOpenSlot: misuse
+  club_fixtures::FixtureRefusal::BadSite: misuse
   # A world like or unlike: a like twice or an unlike of a world not liked, a like outside a club's world, an unlike
   # too soon after the last, a store failure.
   likes::LikeRefusal: misuse

@@ -779,6 +779,16 @@ pub struct ObjectsRemoved {
 /// more than this.
 pub const MAX_STAMP_CELLS: usize = 65_536;
 
+/// What the data words of a club fixture's blocks say besides their colour ([`Registry::stamp_fixture`]).
+const FIXTURE_MARKS: u32 = crate::columns::PROTECTED_CELL_BIT | crate::columns::NO_ITEM_CELL_BIT;
+
+/// A fixture's cells, and their data words with [`FIXTURE_MARKS`].
+fn fixture_cells(blocks: &[(BlockChange, u32)]) -> (Vec<BlockChange>, BTreeMap<BlockPos, u32>) {
+    let cells = blocks.iter().map(|(cell, _)| *cell).collect();
+    let words = (blocks.iter()).map(|(cell, word)| (cell.pos, word | FIXTURE_MARKS));
+    (cells, words.collect())
+}
+
 /// The result of an admin stamp.
 #[derive(Clone, Debug, PartialEq)]
 pub struct StampOutcome {
@@ -7473,6 +7483,53 @@ impl Registry {
         cells: &[BlockChange],
         note: Option<&str>,
     ) -> Result<StampOutcome, WorldError> {
+        self.stamp(store, actor, world, (cells, note), &BTreeMap::new())
+    }
+
+    /// Stamps a club's fixture as [`Registry::admin_stamp`] does, each of its `blocks` with the data
+    /// word its blueprint has for it, kept from everybody's tools and giving nothing
+    /// (`FUN_14067ad90` has the blueprint's builder set both bits, `FUN_1408ae270` and
+    /// `FUN_1408ae290`).
+    pub fn stamp_fixture(
+        &mut self,
+        store: &mut Store,
+        world: WorldId,
+        blocks: &[(BlockChange, u32)],
+        note: &str,
+    ) -> Result<StampOutcome, WorldError> {
+        let (cells, words) = fixture_cells(blocks);
+        let what = (cells.as_slice(), Some(note));
+        self.stamp(store, Actor::server(), world, what, &words)
+    }
+
+    /// Gives the `blocks` of a fixture that stands in `world` the data words that
+    /// [`Registry::stamp_fixture`] does, where they have others: fixtures were once stamped like
+    /// any blueprint. How many had.
+    pub fn mend_fixture(&mut self, world: WorldId, blocks: &[(BlockChange, u32)]) -> usize {
+        let (cells, words) = fixture_cells(blocks);
+        let instance = self.instances.get_mut(&world);
+        instance.map_or(0, |instance| instance.word_stamped(&cells, &words))
+    }
+
+    /// Whether `session`'s player may set a club's fixture down on `cells` of its world
+    /// (`Instance::fixture_fits`).
+    #[must_use]
+    pub fn fixture_fits(&self, session: SessionId, cells: &[BlockPos]) -> bool {
+        self.located(session).is_ok_and(|(_, instance)| {
+            let player = instance.player(session);
+            player.is_some_and(|player| instance.fixture_fits(player.account, cells))
+        })
+    }
+
+    /// [`Registry::admin_stamp`], the cells `words` has given those data words.
+    fn stamp(
+        &mut self,
+        store: &mut Store,
+        actor: Actor,
+        world: WorldId,
+        (cells, note): (&[BlockChange], Option<&str>),
+        words: &BTreeMap<BlockPos, u32>,
+    ) -> Result<StampOutcome, WorldError> {
         if cells.len() > MAX_STAMP_CELLS {
             return Err(WorldError::StampTooLarge {
                 cells: cells.len(),
@@ -7483,7 +7540,7 @@ impl Registry {
             .instances
             .get_mut(&world)
             .ok_or(WorldError::UnknownWorld(world))?;
-        let check = instance.check_stamp(cells);
+        let check = instance.check_stamp(cells, !words.is_empty());
         let counts = format!(
             "{} changed, {} unchanged, {} refused",
             check.changes(),
@@ -7492,7 +7549,7 @@ impl Registry {
         );
         audit_world(store, actor, "world.stamp", world, note, &counts)?;
         let (unchanged, refused) = (check.unchanged, check.refused);
-        let (previous, events) = instance.apply_stamp(check);
+        let (previous, events) = instance.apply_stamp(check, words);
         Ok(StampOutcome {
             changed: previous.len(),
             unchanged,

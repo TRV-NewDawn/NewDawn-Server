@@ -8,6 +8,7 @@ use std::sync::{Arc, Mutex, PoisonError, Weak};
 use libretrv_content::Install;
 use libretrv_content::blueprint::{self, Blueprint};
 use libretrv_content::tables::ANCHOR_TYPES;
+use libretrv_world::adventure::decorations::raw_word;
 use libretrv_world::{Block, BlockCatalog, BlockChange, BlockPos, ObjectSpec, voxel_material};
 
 /// Most blocks one stamp places: libretrv-world's [`libretrv_world::MAX_STAMP_CELLS`], 65,536.
@@ -83,6 +84,16 @@ impl QuarterTurn {
         }
     }
 
+    /// How many quarters of a circle it is.
+    pub(crate) fn quarters(self) -> u8 {
+        match self {
+            Self::R0 => 0,
+            Self::R90 => 1,
+            Self::R180 => 2,
+            Self::R270 => 3,
+        }
+    }
+
     /// `pos` turned about the vertical axis through the origin.
     pub(crate) fn apply(self, [x, y, z]: [i64; 3]) -> [i64; 3] {
         match self {
@@ -99,6 +110,9 @@ impl QuarterTurn {
 pub(crate) struct StampPlan {
     /// Where each block goes, in the blueprint's voxel order.
     pub(crate) cells: Vec<BlockChange>,
+    /// The data word the blueprint has for each, as the client builds one (`FUN_1408ae5b0`): its
+    /// colour, and its fourth byte, whose turn goes along.
+    pub(crate) words: Vec<u32>,
     /// Anchor and marker voxels left out.
     pub(crate) skipped: usize,
     /// Voxels no catalog block stands for, left out.
@@ -172,6 +186,9 @@ pub(crate) fn plan_stamp(
             pos,
             block: Block::Palette(nearest.id),
         });
+        let word = raw_word(voxel);
+        let turn = (word >> 27).wrapping_add(rotation.quarters().into()) & 3;
+        plan.words.push(word & 0x07FF_FFFF | turn << 27);
     }
     // The anchors' `w` bytes, for the objects' turns.
     let anchors: HashMap<[i32; 3], u8> = blueprint

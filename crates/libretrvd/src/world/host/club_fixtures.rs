@@ -22,7 +22,7 @@ use super::{Delivery, WorldHost, block_of};
 use crate::protocol;
 use crate::protocol::clubs::FixtureServices;
 use crate::world::inventory::{self, ChestTransfer};
-use crate::world::net_event::{self, FixtureEvent, Param};
+use crate::world::net_event::{self, FixtureEvent, FixtureSite, Param};
 use crate::world::stamp::{self, QuarterTurn};
 
 /// The donation box, which the Union's blueprint stands: its window is the client's, the
@@ -32,6 +32,11 @@ const DONATION_BOX: &str = "placeable/chest_club_vault_interactive";
 /// The Clubit Stand of each market tier, `<this><tier from 0>_interactive` (the market's
 /// blueprints).
 const STAND: &str = "placeable/block/fixture/market_bonus_";
+
+/// How far from the player a fixture may be set down, in blocks between it and the nearest cell of
+/// its box. The client's own measure is 10 to where it's pointed at (`FUN_14062d980`), and no player
+/// stands still while it's on its way.
+const REACH: i64 = 16;
 
 /// The fixture blueprints a request may stamp or take away, read off the world thread
 /// (`crate::clubs::fixture_blueprints`), each with the prefabs of its entities the install lacks,
@@ -80,6 +85,15 @@ pub(crate) fn wanted_blueprints(
     tiers.into_iter().map(|tier| def.blueprint(tier)).collect()
 }
 
+/// The blueprints of the fixtures that stand in `club`'s world ([`WorldHost::mend_fixtures`]).
+pub(crate) fn standing_blueprints(club: &libretrv_world::clubs::Club) -> Vec<String> {
+    let owned = club.fixtures.owned.values();
+    let standing = owned.filter(|held| held.place.is_some());
+    let blueprints =
+        standing.filter_map(|held| Some(fixtures::data().get(&held.prefab)?.blueprint(held.tier)));
+    blueprints.collect()
+}
+
 /// A fixture request planned: the club's plan, and the blueprints it takes away and stamps.
 struct Planned {
     plan: Plan,
@@ -87,6 +101,20 @@ struct Planned {
     stamp: Option<Stamp>,
     /// Its club log entries, posted once it is stored (`WorldHost::club_log`).
     log: Vec<LogEntry>,
+}
+
+/// Whether a blueprint of `extent` with its origin at `at` is within a player's [`REACH`].
+fn near(feet: [i32; 3], at: [i32; 3], (min, max): ([i64; 3], [i64; 3])) -> bool {
+    (0..3).all(|axis| {
+        let (feet, at) = (i64::from(feet[axis]), i64::from(at[axis]));
+        (at + min[axis] - REACH..=at + max[axis] + REACH).contains(&feet)
+    })
+}
+
+/// The blocks of `plan`, each with its data word.
+fn blocks_of(plan: &stamp::StampPlan) -> Vec<(BlockChange, u32)> {
+    let words = plan.words.iter().copied();
+    plan.cells.iter().copied().zip(words).collect()
 }
 
 /// The turn of a fixture placed with `turns` quarter turns.
@@ -105,9 +133,15 @@ impl WorldHost {
         event: FixtureEvent,
         blueprints: &FixtureBlueprints,
     ) {
-        let done = self
-            .fixture_request_of(session, event, blueprints)
-            .and_then(|request| self.fixture_request(store, session, &request, blueprints));
+        let request = self.fixture_request_of(session, event, blueprints);
+        let done = match event {
+            FixtureEvent::Place {
+                site: FixtureSite::Unchosen,
+                ..
+            } => request.and_then(|request| self.may_request(session, &request)),
+            _ => request
+                .and_then(|request| self.fixture_request(store, session, &request, blueprints)),
+        };
         if let Err(refusal) = done {
             debug!(?refusal, ?event, "a fixture request refused");
             self.count_refused(&refusal);
@@ -139,8 +173,14 @@ impl WorldHost {
         self.deliver_frame(session, frame, Delivery::Reliable);
     }
 
-    /// The request `event` of `session`'s player: a placement's blueprint origin in front of it,
-    /// facing its way, as `!stamp` puts one.
+    /// Whether `session`'s player may make `request` as things are, the site aside.
+    fn may_request(&self, session: SessionId, request: &Request) -> Result<(), FixtureRefusal> {
+        let (account, _, club) = self.club_world_of(session)?;
+        self.fixture_plan(club, account, request).map(|_| ())
+    }
+
+    /// The request `event` of `session`'s player: a placement's blueprint origin where the player
+    /// chose it, or in front of it, looking at it.
     fn fixture_request_of(
         &self,
         session: SessionId,
@@ -148,8 +188,23 @@ impl WorldHost {
         blueprints: &FixtureBlueprints,
     ) -> Result<Request, FixtureRefusal> {
         Ok(match event {
-            FixtureEvent::Place { kind, index, slot } => {
+            FixtureEvent::Place {
+                kind,
+                index,
+                slot,
+                site,
+            } => {
                 let (_, world, club) = self.club_world_of(session)?;
+                let placed = |at, turns| Request::Place {
+                    kind,
+                    index,
+                    slot,
+                    at,
+                    turns,
+                };
+                if site == FixtureSite::Unchosen {
+                    return Ok(placed([0; 3], 0));
+                }
                 let wanted = {
                     let book = self.club_book()?;
                     let book = book.read().unwrap_or_else(PoisonError::into_inner);
@@ -165,19 +220,19 @@ impl WorldHost {
                 let view = instance
                     .player(session)
                     .ok_or(FixtureRefusal::InternalError)?;
+                let feet = block_of(view.position);
                 let facing = QuarterTurn::of_yaw(view.rotation.yaw);
-                let extent =
-                    stamp::turned_extent(blueprint, facing).ok_or(FixtureRefusal::InternalError)?;
-                let at = stamp::front_origin(block_of(view.position), facing, extent)
+                let (site, turns) = match site {
+                    FixtureSite::At(at, turns) => (Some(at), turns),
+                    _ => (None, (facing.quarters() + 2) % 4),
+                };
+                let extent = stamp::turned_extent(blueprint, turn_of(turns))
                     .ok_or(FixtureRefusal::InternalError)?;
-                let turns = u8::try_from(facing.degrees() / 90).unwrap_or(0);
-                Request::Place {
-                    kind,
-                    index,
-                    slot,
-                    at,
-                    turns,
-                }
+                let at = match site {
+                    Some(at) => Some(at).filter(|at| near(feet, *at, extent)),
+                    None => stamp::front_origin(feet, facing, extent),
+                };
+                placed(at.ok_or(FixtureRefusal::BadSite)?, turns)
             }
             FixtureEvent::Remove { kind, index } => Request::Remove { kind, index },
             FixtureEvent::LevelUp { slot } => Request::LevelUp { slot },
@@ -459,6 +514,16 @@ impl WorldHost {
             warn!("a fixture's blueprint was not read; the request is refused");
             return Err(FixtureRefusal::InternalError);
         }
+        if let (None, Some(stamped)) = (&unstamp, &stamp) {
+            let plan = self.fixture_stamp_plan(stamped, blueprints);
+            let plan = plan.ok_or(FixtureRefusal::BadSite)?;
+            let blocks = plan.cells.iter().map(|cell| cell.pos);
+            let objects = plan.objects.iter().map(|object| object.cell);
+            let cells: Vec<_> = blocks.chain(objects).collect();
+            if !self.registry.fixture_fits(session, &cells) {
+                return Err(FixtureRefusal::BadSite);
+            }
+        }
         if let Err(error) = store
             .clubs()
             .write(Actor::server(), Some(account), &plan.changes)
@@ -515,10 +580,12 @@ impl WorldHost {
         };
         let note = format!("club fixture {} at {:?}", stamped.blueprint, stamped.at);
         let server = Actor::server();
-        match self
-            .registry
-            .admin_stamp(store, server, world, &plan.cells, Some(&note))
-        {
+        let blocks = blocks_of(&plan);
+        debug!(
+            plan.stand_ins,
+            plan.unmapped, stamped.blueprint, "a club's fixture stamped"
+        );
+        match self.registry.stamp_fixture(store, world, &blocks, &note) {
             Ok(outcome) => {
                 for cell in &outcome.previous {
                     self.registry.forget_wear(world, cell.pos);
@@ -598,6 +665,43 @@ impl WorldHost {
                 self.route(outcome.events, None);
             }
             Err(error) => warn!(%error, "a fixture's blocks could not be cleared"),
+        }
+    }
+
+    /// Gives the blocks of the fixtures of `club` that stand in `world`, just loaded, their own
+    /// colours and keeps them from everybody's tools, where they were placed before fixtures had that.
+    pub(crate) fn mend_fixtures(
+        &mut self,
+        club: ClubId,
+        world: WorldId,
+        blueprints: &FixtureBlueprints,
+    ) {
+        let standing: Vec<Stamp> = {
+            let Ok(book) = self.club_book() else {
+                return;
+            };
+            let book = book.read().unwrap_or_else(PoisonError::into_inner);
+            let owned = book.club(club).into_iter();
+            let owned = owned.flat_map(|found| found.fixtures.owned.values());
+            owned
+                .filter_map(|held| {
+                    let (place, def) = (held.place?, fixtures::data().get(&held.prefab)?);
+                    Some(Stamp {
+                        blueprint: def.blueprint(held.tier),
+                        at: place.at,
+                        turns: place.turns,
+                    })
+                })
+                .collect()
+        };
+        for stamped in standing {
+            if let Some(plan) = self.fixture_stamp_plan(&stamped, blueprints) {
+                let blocks = blocks_of(&plan);
+                let mended = self.registry.mend_fixture(world, &blocks);
+                if mended > 0 {
+                    info!(%club, blueprint = stamped.blueprint, mended, "a club's fixture made as its blueprint has it");
+                }
+            }
         }
     }
 

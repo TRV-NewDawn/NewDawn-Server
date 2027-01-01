@@ -1615,10 +1615,8 @@ pub(crate) async fn disband_by_admin(
     Ok(())
 }
 
-/// The blueprints the fixture event `event` in `club`'s world may stamp or take away. They are
-/// read off the async runtime with the prefabs each names that the game files lack (`!stamp`'s
-/// reading). None without blueprints, outside a club's world, or for one that doesn't read (the
-/// host then refuses the event).
+/// The blueprints the fixture event `event` in `club`'s world may stamp or take away
+/// ([`read_blueprints`]); none outside a club's world. The host refuses the event without them.
 pub(crate) async fn fixture_blueprints(
     shared: &Shared,
     club: Option<ClubId>,
@@ -1631,6 +1629,22 @@ pub(crate) async fn fixture_blueprints(
             crate::world::host::wanted_fixture_blueprints(found, event)
         })
     });
+    read_blueprints(shared, wanted).await
+}
+
+/// The blueprints of the fixtures that stand in `club`'s world ([`read_blueprints`]).
+pub(crate) async fn standing_fixtures(shared: &Shared, club: ClubId) -> FixtureBlueprints {
+    let standing = {
+        let book = shared.clubs.read();
+        let found = book.club(club);
+        found.map_or_else(Vec::new, crate::world::host::standing_fixture_blueprints)
+    };
+    read_blueprints(shared, standing).await
+}
+
+/// The blueprints `wanted`, read off the async runtime with the prefabs each names that the game
+/// files lack (`!stamp`'s reading). None without blueprints, nor one that doesn't read.
+async fn read_blueprints(shared: &Shared, wanted: Vec<String>) -> FixtureBlueprints {
     let Some(blueprints) = shared.blueprints.clone().filter(|_| !wanted.is_empty()) else {
         return FixtureBlueprints::default();
     };

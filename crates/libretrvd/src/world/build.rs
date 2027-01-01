@@ -151,7 +151,7 @@ pub(crate) fn payload_params(payload: &[u8]) -> Option<Vec<Param>> {
 }
 
 /// A kind-8 vec3 as block coordinates, when each fits an `i32`.
-fn block_of(value: &Param) -> Option<[i32; 3]> {
+pub(crate) fn block_of(value: &Param) -> Option<[i32; 3]> {
     let Param::Vec3([x, y, z]) = value else {
         return None;
     };
