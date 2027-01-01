@@ -191,10 +191,14 @@ pub fn club_object(
             object.set(num, value).expect(IN_SCHEMA);
         }
     }
-    // f20, the heroes at its Rally.
-    if !club.heroes.is_empty() {
-        let heroes = club.heroes.values().map(|hero| {
+    // f20, the heroes at its Rally by their points, the place of one in the list being the point a
+    // `BanishNpc` names: a free point before the last hero's has no prefab.
+    if let Some(last) = club.heroes.keys().next_back() {
+        let heroes = (0..=*last).map(|point| {
             let mut info = ObjectBuilder::new(NPC_INFO_CLASS).expect(IN_SCHEMA);
+            let Some(hero) = club.heroes.get(&point) else {
+                return info.into_val();
+            };
             info.set(0, Val::Str(hero.prefab.clone()))
                 .and_then(|info| info.set(1, timepoint(hero.summoned_ms)))
                 .and_then(|info| info.set(2, Val::F32(0.0)))

@@ -1350,8 +1350,8 @@ fn hero_content() -> libretrv_world::WorldContent {
     content
 }
 
-/// A club's Rally of Heroes, tier 1 until fixtures are placed: three points from the spawn as
-/// data/clubs.yaml puts them. A Member's use is refused (its rank lacks ControlNPC). The Master's
+/// A club's Rally of Heroes, tier 1: three points from its origin as data/clubs.yaml puts them,
+/// none before it is placed. A Member's use is refused (its rank lacks ControlNPC). The Master's
 /// summons a hero into each point at once (kept by the club, its f20 and the store, standing on
 /// its point, each row told to the world). A hero's adventure taken by the Member is its club's
 /// to its completion. A banish frees its point. At the stays' end new heroes come by themselves.
@@ -1364,25 +1364,61 @@ fn rally_holds_three_heroes() {
     use crate::world::net_event::FixtureEvent;
 
     let (mut f, [master, member, _], club, world, _) = clubs_fixture_over(Arc::new(hero_content()));
-    let instance = f.host.registry().instance(world).unwrap();
-    let spawn = instance.spawn();
-    let points: BTreeMap<u8, (BlockPos, i64)> = (instance.objects())
-        .filter_map(|object| {
+    let data = f.host.registry().content().data.clubs().heroes.clone();
+    let clubs = Arc::clone(f.host.clubs.as_ref().unwrap());
+    let points_now = |f: &Fixture| -> BTreeMap<u8, (BlockPos, i64)> {
+        let instance = f.host.registry().instance(world).unwrap();
+        let point = |object: &libretrv_world::ObjectView| {
             let entity = i64::try_from(object.entity?.0).ok()?;
             Some((point_of(&object.path)?, (object.cell, entity)))
-        })
-        .collect();
-    assert_eq!(points.len(), 3);
-    let data = f.host.registry().content().data.clubs().heroes.clone();
-    let [sx, sy, sz] = [spawn.x, spawn.y, spawn.z].map(|v| v.floor() as i32);
-    let [x, y, z] = turned(data.points[0][1], data.rally.turns);
-    let [ax, ay, az] = data.rally.at;
-    assert_eq!(
-        points[&1].0,
-        BlockPos::new(sx + ax + x, sy + ay + y, sz + az + z)
-    );
+        };
+        instance.objects().filter_map(point).collect()
+    };
     let mut to_master = join_in(&mut f, world, MASTER, master);
     let mut to_member = join_in(&mut f, world, MEMBER, member);
+    assert!(points_now(&f).is_empty(), "no Rally is placed");
+    let level = libretrv_store::ProgressRow {
+        club,
+        experience: 0,
+        level: 1,
+        experience_today: 0,
+        day_ends: 0,
+    };
+    let levelled = vec![libretrv_store::ClubChange::Progress(level)];
+    (f.store.clubs())
+        .write(Actor::server(), None, &levelled)
+        .unwrap();
+    let plan = libretrv_world::clubs::Plan {
+        changes: levelled,
+        ..libretrv_world::clubs::Plan::default()
+    };
+    clubs.write().unwrap().apply(&plan);
+    let floor = libretrv_content::blueprint::Voxel {
+        pos: [0, 0, 0],
+        block_type: 21,
+        colour: libretrv_content::blueprint::Colour { r: 9, g: 9, b: 9 },
+        flags: 0,
+    };
+    let blueprint = Blueprint {
+        version: 5,
+        origin: Some([0, 0, 0]),
+        bounds: None,
+        voxels: vec![floor],
+        entities: Vec::new(),
+    };
+    let mut blueprints = crate::world::host::FixtureBlueprints::default();
+    let name = "fixtures/fixture_adventure_01".to_owned();
+    blueprints.insert(name, Arc::new(blueprint), std::collections::HashSet::new());
+    let base = libretrv_world::club_fixtures::kind::BASE;
+    let place = FixtureEvent::Place {
+        kind: base,
+        index: 0,
+        slot: 0,
+    };
+    f.host
+        .club_fixture_event(&mut f.store, SessionId(MASTER), 9, place, &blueprints);
+    let points = points_now(&f);
+    assert_eq!(points.len(), 3);
     drain(&mut to_master);
     drain(&mut to_member);
     let (posts, mut posted) = tokio::sync::mpsc::unbounded_channel();
@@ -1399,7 +1435,6 @@ fn rally_holds_three_heroes() {
     // The Master's use fills every point: three heroes of the Rally's weights.
     f.host
         .world_interaction(&mut f.store, SessionId(MASTER), points[&1].1, 8);
-    let clubs = Arc::clone(f.host.clubs.as_ref().unwrap());
     let heroes = clubs.read().unwrap().club(club).unwrap().heroes.clone();
     let summoned = (club, 33, master.0, -1);
     assert_eq!(logs_posted(&mut posted), [summoned; 3], "log 33 a hero");
@@ -1491,6 +1526,26 @@ fn rally_holds_three_heroes() {
     assert_eq!(logs_posted(&mut posted), [(club, 34, master.0, 200)]);
     let heroes = found.heroes;
     assert_eq!(heroes.keys().copied().collect::<Vec<_>>(), [0, 2]);
+    // Its place in f20 stays, without a prefab, so that the third hero keeps the number 2.
+    let book = clubs.read().unwrap();
+    let state = club_object(book.club(club).unwrap(), book.data(), |_| true, 0);
+    drop(book);
+    let view = libretrv_entity::ObjectView::parse(CLUB_CLASS, &state).unwrap();
+    let Some(Val::List(infos)) = view.get(0, 20) else {
+        panic!("f20");
+    };
+    let named = infos.iter().map(|info| match info {
+        Val::Obj(info) => match info.get(0, 0) {
+            Some(Val::Str(prefab)) => prefab.clone(),
+            _ => String::new(),
+        },
+        other => panic!("{other:?}"),
+    });
+    let wanted = [0, 1, 2].map(|slot| {
+        let hero = heroes.get(&slot);
+        hero.map_or(String::new(), |hero| hero.prefab.clone())
+    });
+    assert_eq!(named.collect::<Vec<_>>(), wanted);
     let instance = f.host.registry().instance(world).unwrap();
     assert!(instance.objects().all(|object| object.path != hero.prefab));
     assert_eq!(
@@ -1507,48 +1562,8 @@ fn rally_holds_three_heroes() {
     assert_eq!(heroes.len(), 3);
     assert!(heroes.values().all(|hero| hero.summoner.is_none()));
 
-    // A Rally of Heroes placed, its club at level 1: the points and the heroes move to its
-    // origin and turns; holding heroes, it is not taken up (code 6).
-    let level = libretrv_store::ProgressRow {
-        club,
-        experience: 0,
-        level: 1,
-        experience_today: 0,
-        day_ends: 0,
-    };
-    let levelled = vec![libretrv_store::ClubChange::Progress(level)];
-    (f.store.clubs())
-        .write(Actor::server(), None, &levelled)
-        .unwrap();
-    let plan = libretrv_world::clubs::Plan {
-        changes: levelled,
-        ..libretrv_world::clubs::Plan::default()
-    };
-    clubs.write().unwrap().apply(&plan);
-    let floor = libretrv_content::blueprint::Voxel {
-        pos: [0, 0, 0],
-        block_type: 21,
-        colour: libretrv_content::blueprint::Colour { r: 9, g: 9, b: 9 },
-        flags: 0,
-    };
-    let blueprint = Blueprint {
-        version: 5,
-        origin: Some([0, 0, 0]),
-        bounds: None,
-        voxels: vec![floor],
-        entities: Vec::new(),
-    };
-    let mut blueprints = crate::world::host::FixtureBlueprints::default();
-    let name = "fixtures/fixture_adventure_01".to_owned();
-    blueprints.insert(name, Arc::new(blueprint), std::collections::HashSet::new());
-    let base = libretrv_world::club_fixtures::kind::BASE;
-    let place = FixtureEvent::Place {
-        kind: base,
-        index: 0,
-        slot: 0,
-    };
-    f.host
-        .club_fixture_event(&mut f.store, SessionId(MASTER), 9, place, &blueprints);
+    // The points and the heroes stand at the Rally's origin and turns; holding heroes, it is not
+    // taken up (code 6).
     let found = clubs.read().unwrap().club(club).unwrap().clone();
     let placed = found.fixtures.owned[&0].place.expect("the Rally placed");
     let instance = f.host.registry().instance(world).unwrap();

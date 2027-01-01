@@ -32,37 +32,19 @@ pub struct HeroData {
     /// Each Rally tier's Hero Rally Points, by number: their cells from the Rally's anchor before
     /// any turn.
     pub points: Vec<Vec<[i32; 3]>>,
-    /// Where the Rally stands until fixtures are placed.
-    pub rally: RallySpot,
     /// The least and the most seconds from a batch's roll to each hero's coming.
     pub arrival_s: [i64; 2],
     /// Whether a hero whose stay ended is followed at once by a new one.
     pub refill_after_stay: bool,
 }
 
-/// Where a club world's Rally stands until fixtures are placed.
-#[derive(Clone, Debug, PartialEq, Eq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct RallySpot {
-    /// Its anchor from the spawn's cell.
-    pub at: [i32; 3],
-    /// Its quarter turns.
-    #[serde(default)]
-    pub turns: u8,
-    /// Its tier, 1 to 3.
-    pub tier: u8,
-}
-
 impl HeroData {
-    /// The data, checked: three tiers of 1 to [`MAX_POINTS`] points, the spot's tier one of them,
-    /// the arrival's bounds in order.
+    /// The data, checked: three tiers of 1 to [`MAX_POINTS`] points, the arrival's bounds in
+    /// order.
     pub(crate) fn checked(self) -> Result<Self, String> {
         let points_fit = (self.points.iter()).all(|tier| (1..=MAX_POINTS).contains(&tier.len()));
         if self.points.len() != 3 || !points_fit {
             return Err("heroes.points: three tiers of 1 to 5 points".to_owned());
-        }
-        if !(1..=3).contains(&self.rally.tier) {
-            return Err("heroes.rally.tier: 1 to 3".to_owned());
         }
         if self.arrival_s[0] < 0 || self.arrival_s[0] > self.arrival_s[1] {
             return Err("heroes.arrival_s: the least, then the most".to_owned());
@@ -369,11 +351,13 @@ impl Registry {
 
     /// Moves `world`'s Rally to where its club's fixtures put it now, after its Rally of Heroes
     /// fixture was placed, taken up or upgraded: its points and heroes taken away and
-    /// raised again there, every point's row in the change. `None` for a world with no Rally.
+    /// raised again there, every point's row in the change. `None` for a world no club holds.
     pub fn move_rally(&mut self, world: WorldId) -> Option<RallyChange> {
-        let old = self.rallies.remove(&world)?;
-        let mut change = RallyChange::new(old.club, world);
-        if let Some(instance) = self.instance_mut(world) {
+        let club = self.instance(world)?.club()?;
+        let mut change = RallyChange::new(club, world);
+        if let Some(old) = self.rallies.remove(&world)
+            && let Some(instance) = self.instance_mut(world)
+        {
             for id in old.heroes.values().chain(old.points.values()) {
                 if let Some((_, events)) = instance.take_object(*id) {
                     change.events.extend(events);
@@ -387,7 +371,8 @@ impl Registry {
         Some(change)
     }
 
-    /// Raises `world`'s Rally (`Registry::raise_rally`): the spawns of its points and heroes.
+    /// Raises `world`'s Rally (`Registry::raise_rally`): the spawns of its points and heroes; none
+    /// while its club has placed none.
     fn raise(&mut self, world: WorldId) -> Vec<Outgoing> {
         let Some(instance) = self.instance(world) else {
             return Vec::new();
@@ -397,26 +382,15 @@ impl Registry {
         else {
             return Vec::new();
         };
-        let spawn = instance.spawn();
-        let data = self.content().data.clubs().heroes.clone();
-        let (anchor, turns, tier) = match self.placed_rally(club) {
-            Some((place, tier)) => (
-                BlockPos::new(place.at[0], place.at[1], place.at[2]),
-                place.turns,
-                tier.saturating_add(1),
-            ),
-            None => {
-                let spot = &data.rally;
-                let [sx, sy, sz] = [spawn.x, spawn.y, spawn.z].map(|v| v.floor() as i32);
-                let at = BlockPos::new(sx + spot.at[0], sy + spot.at[1], sz + spot.at[2]);
-                (at, spot.turns, spot.tier)
-            }
+        let Some((place, tier)) = self.placed_rally(club) else {
+            return Vec::new();
         };
+        let data = self.content().data.clubs().heroes.clone();
         let mut rally = Rally {
             club,
-            anchor,
-            turns,
-            tier,
+            anchor: BlockPos::new(place.at[0], place.at[1], place.at[2]),
+            turns: place.turns,
+            tier: tier.saturating_add(1),
             points: BTreeMap::new(),
             heroes: BTreeMap::new(),
         };
