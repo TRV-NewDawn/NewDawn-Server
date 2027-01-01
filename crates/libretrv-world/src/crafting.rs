@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 use tracing::debug;
 
 use crate::WorldContent;
+use crate::clubs::{Permission, Rank};
 use crate::effects::Via;
 use crate::events::{EntityId, EntityIds, Outgoing, SessionId, WorldEvent};
 use crate::gearcraft::Subject as Crafter;
@@ -44,6 +45,9 @@ pub enum CraftRefusal {
     /// A recipe that needs a station, without one that lists it within reach.
     #[error("NotAllowed: no station within reach that lists it")]
     NotAllowed,
+    /// At a station of the player's club, whose rank may not craft there (`Permission::Craft`).
+    #[error("the rank may not craft at the club's stations")]
+    ClubRank,
     /// A recipe the player does not know, or one whose event the world's schedule does not hold
     /// ([`CraftRequest::scheduled`]).
     #[error("Unavailable: not known, or its event is not on")]
@@ -78,6 +82,7 @@ impl CraftRefusal {
             Self::NotInWorld | Self::Busy | Self::LimitReached => return None,
             Self::NotFound => "$Crafting_FailureReason_NotFound",
             Self::NotAllowed => "$Crafting_FailureReason_NotAllowed",
+            Self::ClubRank => "$ClubZone_InsufficientRank",
             Self::Unavailable => "$Crafting_FailureReason_Unavailable",
             Self::InsufficientSkill => "$Crafting_FailureReason_InsufficientSkill",
             Self::CannotCollect => "$Crafting_FailureReason_CannotCollect",
@@ -890,6 +895,10 @@ fn check(
     let profession = content.professions.of(&recipe.id);
     if recipe.needs_station || profession.is_some() {
         station_allows(subject, recipe, profession.map(|(of, _)| of), request)?;
+        let member = (subject.club).filter(|standing| standing.rank >= Rank::MEMBER);
+        if member.is_some_and(|standing| !standing.has(Permission::Craft)) {
+            return Err(CraftRefusal::ClubRank);
+        }
     }
     if let Some((of, tier)) = profession
         && i64::from(player.crafting.skill(of)) < tier.skill
