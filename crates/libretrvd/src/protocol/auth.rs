@@ -355,17 +355,17 @@ pub fn login_notices(notices: &LoginNotices<'_>) -> Vec<Vec<RawMessage>> {
 /// `AUTH_RESP2` field 0's code for a banned account: the client shows `$LoginBanned`, "Your
 /// account has been banned. ...", as "text\n(#14)" and ends the login (`FUN_1400fb800`: 4
 /// shows `$CSOpenedCharacter`, any other non-zero code `$LoginAccessDenied`; the result's text is
-/// not shown).
+/// not shown). New Dawn's client shows the result's text instead, when it has one.
 pub const LOGIN_BANNED: i64 = 14;
 
 /// A banned account's `AUTH_RESP2`: the throwaway follow-up and constant as a refused login's,
-/// with field 0 the result [`LOGIN_BANNED`] (its text the key, which the client does not show).
+/// with field 0 the result [`LOGIN_BANNED`] and `text`, why and until when.
 #[must_use]
-pub fn auth_resp2_banned(followup: u64, constant: u64) -> RawMessage {
+pub fn auth_resp2_banned(followup: u64, constant: u64, text: &str) -> RawMessage {
     let mut message = auth_resp2(followup, constant);
     let result = ResultValue {
         code: LOGIN_BANNED,
-        text: b"$LoginBanned".to_vec().into(),
+        text: text.as_bytes().to_vec().into(),
     };
     message
         .fields

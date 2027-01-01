@@ -16,6 +16,7 @@ use libretrv_admin::results::HealthReport;
 use libretrv_codec::RawMessage;
 use libretrv_store::{
     AccountId, AddressBanRow, MuteChannel, SanctionKind, Store, StoreError, backup,
+    network_players::PlayerBan,
 };
 use time::OffsetDateTime;
 use tokio_util::sync::CancellationToken;
@@ -25,6 +26,7 @@ use crate::net::lock;
 use crate::protocol;
 use crate::server::Shared;
 use crate::sessions::Session;
+use crate::texts::t;
 use crate::web::pages::SitePages;
 use libretrv_admin::results::{BannedMod, NewsPost};
 
@@ -261,13 +263,33 @@ impl Moderation {
     }
 }
 
-/// Whether `account` is banned now (`account.ban`); a login of it gets `$LoginBanned`.
+/// Whether `account` is banned now (`account.ban`), itself or by another character of its
+/// player of the Network; a login of it gets `$LoginBanned`.
 pub(crate) fn banned(store: &mut Store, account: AccountId) -> Result<bool, StoreError> {
+    store.auth().is_banned(account, OffsetDateTime::now_utc())
+}
+
+/// What the client of a banned `account` shows, in its player's language: that they are banned,
+/// why and until when.
+pub(crate) async fn ban_text(shared: &Shared, account: AccountId) -> String {
     let now = OffsetDateTime::now_utc();
-    let bans = store
-        .moderation()
-        .in_force(account, SanctionKind::Ban, now)?;
-    Ok(!bans.is_empty())
+    let read = (shared.store).call(move |store| store.auth().ban_of(account, now));
+    let ban = read.await.ok().and_then(Result::ok).flatten();
+    let language = shared.language_of(account).await;
+    crate::texts::speak(language, || worded(ban.as_ref()))
+}
+
+fn worded(ban: Option<&PlayerBan>) -> String {
+    let mut lines = vec![t!("network.banned").to_owned()];
+    if let Some(ban) = ban {
+        let told = ban.told.iter();
+        lines.extend(told.map(|told| format!("{}: {told}", t!("bans.reason"))));
+        let until = ban.ends_at.map(crate::texts::moment);
+        let until = until.unwrap_or_else(|| t!("bans.no_end").to_owned());
+        lines.push(format!("{}: {until}", t!("bans.until")));
+    }
+    lines.push(t!("network.banned_wrongly").to_owned());
+    lines.join("\n")
 }
 
 /// Whether a login of `account` passes the maintenance lock: a chat admin's or moderator's
@@ -667,7 +689,22 @@ pub(crate) async fn logged_in_from(shared: &Shared, account: AccountId, ip: IpAd
     }
 }
 
-/// Deletes the login addresses older than `admin.address_days` (all of them when it is 0) and the
+/// Keeps that `account` logged in on the PC with the mark `pc` now, unless `admin.address_days` is 0.
+pub(crate) async fn logged_in_on(shared: &Shared, account: AccountId, pc: String) {
+    if shared.moderation.address_days == 0 {
+        return;
+    }
+    let now = OffsetDateTime::now_utc();
+    let kept = shared
+        .store
+        .call(move |store| store.moderation().logged_in_on(account, &pc, now))
+        .await;
+    if !matches!(kept, Ok(Ok(()))) {
+        warn!(%account, "the PC of a login was not kept");
+    }
+}
+
+/// Deletes the login addresses and PCs older than `admin.address_days` (all of them when it is 0) and the
 /// bug reports past their age, now and then every hour while trvd runs.
 pub(crate) fn serve_address_pruning(shared: &Arc<Shared>) {
     const EVERY: Duration = Duration::from_secs(3600);

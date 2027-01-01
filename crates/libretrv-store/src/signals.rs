@@ -188,16 +188,21 @@ impl Signals<'_> {
         row.ok_or(StoreError::AccountNotFound(account))
     }
 
-    /// The accounts that logged in from an address of an account banned at `now`, each with that
+    /// The accounts that logged in from an address or on a PC of an account of another player banned at `now`, each with that
     /// account; of the addresses still kept.
     pub fn beside_banned(&self, now: OffsetDateTime) -> Result<Vec<(AccountId, AccountId)>> {
         let mut statement = self.store.conn.prepare_cached(
-            "SELECT DISTINCT other.account_id, own.account_id
+            "WITH used (account_id, place) AS (
+                 SELECT account_id, address FROM login_addresses
+                 UNION ALL SELECT account_id, pc FROM login_pcs)
+             SELECT DISTINCT other.account_id, own.account_id
              FROM sanctions ban
-             JOIN login_addresses own ON own.account_id = ban.account_id
-             JOIN login_addresses other
-               ON other.address = own.address AND other.account_id != own.account_id
-             WHERE ban.kind = 'ban' AND ban.lifted_at IS NULL
+             JOIN used own ON own.account_id = ban.account_id
+             JOIN used other ON other.place = own.place AND other.account_id != own.account_id
+             WHERE NOT EXISTS (SELECT 1 FROM network_players a
+                 JOIN network_players b ON b.player = a.player
+                 WHERE a.account_id = own.account_id AND b.account_id = other.account_id)
+               AND ban.kind = 'ban' AND ban.lifted_at IS NULL
                AND (ban.ends_at IS NULL OR ban.ends_at > ?1)
              ORDER BY 1, 2",
         )?;

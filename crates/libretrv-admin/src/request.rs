@@ -122,7 +122,7 @@ pub const PVP_KILLS_MAX: u32 = 500;
 pub const PVP_MINUTES_MAX: u32 = 60;
 
 /// Every method name, as it appears on the wire.
-pub const METHODS: [&str; 252] = [
+pub const METHODS: [&str; 255] = [
     "status",
     "server.metrics",
     "server.net",
@@ -305,6 +305,9 @@ pub const METHODS: [&str; 252] = [
     "news.list",
     "news.save",
     "news.delete",
+    "updates.list",
+    "updates.save",
+    "updates.delete",
     "server.lock",
     "server.shutdown",
     "server.state",
@@ -378,7 +381,7 @@ pub const METHODS: [&str; 252] = [
 ];
 
 /// Methods without parameters: `params` may be absent, `null` or `{}`.
-const PARAMLESS: [&str; 38] = [
+const PARAMLESS: [&str; 39] = [
     "invite.reward",
     "feature.list",
     "mods.banned",
@@ -410,6 +413,7 @@ const PARAMLESS: [&str; 38] = [
     "site.pages",
     "network.show",
     "news.list",
+    "updates.list",
     "server.backup",
     "admin.role",
     "schedule.list",
@@ -1213,6 +1217,18 @@ pub enum Request {
     /// `news.delete`: delete a post; returns [`NewsPosts`](crate::results::NewsPosts).
     #[serde(rename = "news.delete")]
     NewsDelete(NewsDeleteParams),
+    /// `updates.list`: the update log that launchers show; returns
+    /// [`UpdateLog`](crate::updates::UpdateLog).
+    #[serde(rename = "updates.list")]
+    UpdatesList,
+    /// `updates.save`: add updates to it, or replace those of the same part and version; returns
+    /// [`UpdateLog`](crate::updates::UpdateLog).
+    #[serde(rename = "updates.save")]
+    UpdatesSave(crate::updates::UpdatesSaveParams),
+    /// `updates.delete`: take an update out of it; returns
+    /// [`UpdateLog`](crate::updates::UpdateLog).
+    #[serde(rename = "updates.delete")]
+    UpdatesDelete(crate::updates::UpdatesDeleteParams),
     /// `server.banner`: set the picture that the launcher shows and the page it opens, or clear
     /// both when `picture` is absent; returns [`ServerState`](crate::results::ServerState).
     #[serde(rename = "server.banner")]
@@ -4242,6 +4258,9 @@ impl Request {
             Self::NewsList => "news.list",
             Self::NewsSave(_) => "news.save",
             Self::NewsDelete(_) => "news.delete",
+            Self::UpdatesList => "updates.list",
+            Self::UpdatesSave(_) => "updates.save",
+            Self::UpdatesDelete(_) => "updates.delete",
             Self::ServerBanner(_) => "server.banner",
             Self::ServerLock(_) => "server.lock",
             Self::ServerShutdown(_) => "server.shutdown",
@@ -4336,6 +4355,7 @@ impl Request {
             | Self::SitePages
             | Self::ModsBanned
             | Self::NewsList
+            | Self::UpdatesList
             | Self::TelemetryReport(_)
             | Self::TelemetryExport(_)
             | Self::AccountList
@@ -4551,6 +4571,8 @@ impl Request {
             | Self::ModsAllow(_)
             | Self::NewsSave(_)
             | Self::NewsDelete(_)
+            | Self::UpdatesSave(_)
+            | Self::UpdatesDelete(_)
             | Self::ServerBanner(_)
             | Self::ServerLock(_)
             | Self::ServerShutdown(_)
@@ -4597,6 +4619,7 @@ impl Request {
             Self::ScheduleSave(params) => params.check(),
             Self::WebhookSave(params) => params.check(),
             Self::NetworkSet(card) => card.check(),
+            Self::UpdatesSave(params) => params.check(),
             Self::WorldMapLink(params) => params.check(),
             Self::GoalsSave(params) => params.check(),
             Self::ShowcaseOpen(params) => params.check(),
@@ -6374,6 +6397,27 @@ mod tests {
                 Request::NewsDelete(NewsDeleteParams { number: 2 }),
                 json!({"method": "news.delete", "params": {"number": 2}}),
             ),
+            (Request::UpdatesList, json!({"method": "updates.list"})),
+            (
+                Request::UpdatesSave(crate::UpdatesSaveParams {
+                    updates: vec![crate::Update {
+                        of: crate::UpdatePart::Game,
+                        version: "1.2".to_owned(),
+                        title: "Winter".to_owned(),
+                        at: None,
+                        changes: [("Added".to_owned(), vec!["Snow".to_owned()])].into(),
+                    }],
+                }),
+                json!({"method": "updates.save", "params": {"updates": [{"of": "game",
+                    "version": "1.2", "title": "Winter", "changes": {"Added": ["Snow"]}}]}}),
+            ),
+            (
+                Request::UpdatesDelete(crate::UpdatesDeleteParams {
+                    of: crate::UpdatePart::Launcher,
+                    version: "1.2".to_owned(),
+                }),
+                json!({"method": "updates.delete", "params": {"of": "launcher", "version": "1.2"}}),
+            ),
             (
                 Request::SiteDiscordApp(DiscordAppParams {
                     app: Some("123456789012345678".to_owned()),
@@ -6410,11 +6454,13 @@ mod tests {
                     tags: vec!["PvE".to_owned()],
                     room: 50,
                     files: crate::network::GameFiles::Own,
+                    characters: 3,
+                    together: false,
                 }),
                 json!({"method": "network.set", "params": {
                     "network": "https://network.example.org", "description": "A calm place.",
                     "region": "europe", "language": "en", "tags": ["PvE"], "room": 50,
-                    "files": "own"}}),
+                    "files": "own", "characters": 3, "together": false}}),
             ),
             (
                 Request::ModsBan(ModBanParams {
@@ -7064,6 +7110,8 @@ mod tests {
             "mods.allow",
             "news.save",
             "news.delete",
+            "updates.save",
+            "updates.delete",
             "server.banner",
             "server.lock",
             "server.shutdown",

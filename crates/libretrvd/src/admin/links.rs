@@ -1,10 +1,9 @@
-//! `watch.links`: the map of what accounts have in common.
+//! `watch.links`: the map of what players have in common.
 
 use libretrv_admin::links::{
     AccountLink, LINKED_ACCOUNTS_MAX, LinkKind, LinkMap, LinkedAccount, WatchLinksParams,
 };
 use libretrv_admin::{AdminError, to_result};
-use libretrv_store::SanctionKind;
 use libretrv_store::links::{self, ADDRESS_ACCOUNTS_MAX, ONE_SIDED_MIN};
 use serde_json::Value;
 use time::OffsetDateTime;
@@ -24,7 +23,8 @@ impl Backend {
                     Some(account) => {
                         let account = resolve_account(store, account)?;
                         existing(store, account)?;
-                        Some(account)
+                        let first = store.auth().first_characters()?.remove(&account);
+                        Some(first.unwrap_or(account))
                     }
                     None => None,
                 };
@@ -34,12 +34,9 @@ impl Backend {
                 let shown = found.select(around, LINKED_ACCOUNTS_MAX);
                 let mut accounts = Vec::with_capacity(shown.accounts.len());
                 for account in shown.accounts {
-                    let bans = store
-                        .moderation()
-                        .in_force(account, SanctionKind::Ban, now)?;
                     accounts.push(LinkedAccount {
                         account: label_of(store, account)?,
-                        banned: !bans.is_empty(),
+                        banned: store.auth().is_banned(account, now)?,
                     });
                 }
                 let link = |link: links::Link| AccountLink {
@@ -49,6 +46,7 @@ impl Backend {
                         links::LinkKind::Address => LinkKind::Address,
                         links::LinkKind::Invite => LinkKind::Invite,
                         links::LinkKind::Gifts => LinkKind::Gifts,
+                        links::LinkKind::Pc => LinkKind::Pc,
                     },
                     count: link.count,
                 };

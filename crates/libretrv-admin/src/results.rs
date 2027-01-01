@@ -88,6 +88,13 @@ pub struct AccountSummary {
     /// Whether a Network account plays it (`account.list`); absent on a server that takes none.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub on_network: Option<bool>,
+    /// The first account of the Network player whom it belongs to (`account.list`): their accounts
+    /// have the same one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub first_character: Option<AccountId>,
+    /// Whether its player played on a PC that another player did too (`account.list`).
+    #[serde(default)]
+    pub shares_pc: bool,
 }
 
 impl AccountSummary {
@@ -3146,13 +3153,16 @@ pub struct NoteInfo {
     pub created_at: Timestamp,
 }
 
-/// Another account that logged in from an address the account did.
+/// Another player who logged in from an address or on a PC that the account's player did.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct AltInfo {
-    /// The other account.
+    /// The other account; the first one of a player of the Network.
     pub account: AccountLabel,
     /// How many addresses the two share.
     pub shared: u32,
+    /// How many PCs they share.
+    #[serde(default)]
+    pub pcs: u32,
     /// Its last login from one of them.
     pub last_seen: Timestamp,
 }
@@ -3289,7 +3299,7 @@ pub struct AccountRecord {
     /// The notes on it, newest first.
     #[serde(default)]
     pub notes: Vec<NoteInfo>,
-    /// The accounts that logged in from one of its addresses within the days kept.
+    /// The players who logged in from one of its player's addresses or PCs within the days kept.
     #[serde(default)]
     pub alts: Vec<AltInfo>,
     /// The days a login's address is kept (`admin.address_days`); 0 keeps none.

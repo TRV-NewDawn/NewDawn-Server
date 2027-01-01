@@ -1,6 +1,7 @@
 //! Puts this server on the Network, the list of servers that launchers show. The server makes a
 //! UUID and an Ed25519 key once; the Network knows it by them, and nobody else sees either.
 
+use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use std::time::Duration;
 
@@ -8,18 +9,24 @@ use ed25519_dalek::{Signer, SigningKey};
 use libretrv_admin::Feature;
 use libretrv_admin::http::Response;
 use libretrv_admin::network::{GameFiles, NetworkCard, NetworkState};
-use libretrv_store::{SiteSecret, SiteSetting, Store, StoreError};
+use libretrv_store::{AccountId, SiteSecret, SiteSetting, Store, StoreError};
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use tokio::time::MissedTickBehavior;
-use tracing::{info, warn};
+use tracing::{debug, info, warn};
 use zeroize::Zeroizing;
 
 use crate::server::Shared;
 
 /// How often the Network hears from the server.
 const AGAIN: Duration = Duration::from_secs(60);
+/// How often it is told of the bans that it knows, for it may have lost them.
+const TOLD_AGAIN: Duration = Duration::from_secs(60 * 60);
+/// The most banned players that it is told of.
+const BANS_MOST: u32 = 20_000;
+/// The most updates of the log, and bytes of it, that a Network takes.
+const UPDATES_MOST: (i64, usize) = (50, 500 * 1024);
 /// How long trvd waits at its stop to take itself off the list.
 const FAREWELL: Duration = Duration::from_secs(3);
 /// The largest picture that the Network takes.
@@ -98,6 +105,16 @@ impl Kept {
         &self.card.network
     }
 
+    /// How many characters one Network account may have here.
+    pub(crate) fn characters(&self) -> u32 {
+        self.card.characters
+    }
+
+    /// Whether they may be in the game at the same time.
+    pub(crate) fn together(&self) -> bool {
+        self.card.together
+    }
+
     fn host(&self) -> &str {
         self.card.network.trim_start_matches("https://")
     }
@@ -161,6 +178,10 @@ pub(crate) struct Network {
     now: Mutex<Now>,
     agent: OnceLock<ureq::Agent>,
     telling: tokio::sync::Mutex<()>,
+    changed: tokio::sync::Notify,
+    /// The mark of the PC that each account last came from. A restart forgets them, and ends the
+    /// games that they are for.
+    pcs: Mutex<HashMap<AccountId, String>>,
 }
 
 impl Network {
@@ -174,6 +195,26 @@ impl Network {
 
     pub(crate) fn keep(&self, kept: Kept) {
         self.now().kept = Some(kept);
+    }
+
+    pub(crate) fn came_from(&self, account: AccountId, pc: &str) {
+        crate::net::lock(&self.pcs).insert(account, pc.to_owned());
+    }
+
+    pub(crate) fn pc_of(&self, account: AccountId) -> Option<String> {
+        crate::net::lock(&self.pcs).get(&account).cloned()
+    }
+
+    /// The accounts that last came from `pc`.
+    pub(crate) fn on_pc(&self, pc: &str) -> Vec<AccountId> {
+        let pcs = crate::net::lock(&self.pcs);
+        let there = pcs.iter().filter(|(_, last)| *last == pc);
+        there.map(|(account, _)| *account).collect()
+    }
+
+    /// Has the Network told soon of a ban, its end or a change of the update log.
+    pub(crate) fn something_changed(&self) {
+        self.changed.notify_one();
     }
 
     pub(crate) fn state(&self) -> NetworkState {
@@ -358,6 +399,114 @@ pub(crate) async fn tell(shared: &Arc<Shared>) {
     }
 }
 
+/// The bans that a Network was told of.
+struct ToldBans {
+    network: String,
+    players: Vec<String>,
+    at: tokio::time::Instant,
+}
+
+/// Tells the Network which of its players are banned here, by the ids that this server knows them
+/// by, when that changed. It gives them no passes to play with; the server refuses them itself too.
+async fn tell_bans(shared: &Arc<Shared>, told: &mut Option<ToldBans>) {
+    let Some(kept) = (shared.network.kept()).filter(|_| shared.plays_by_network()) else {
+        return;
+    };
+    let now = time::OffsetDateTime::now_utc();
+    let read = shared
+        .store
+        .call(move |store| store.auth().banned_players(now, BANS_MOST));
+    let Ok(Ok(players)) = read.await else {
+        warn!("the bans for the Network were not read");
+        return;
+    };
+    let network = kept.address().to_owned();
+    if let Some(told) = told
+        && told.at.elapsed() < TOLD_AGAIN
+        && told.network == network
+        && told.players == players
+    {
+        return;
+    }
+    let body = json!({ "players": players }).to_string();
+    match ask(shared, kept, ("bans", "bans"), body).await {
+        Ok(_) => {
+            info!(players = players.len(), "the Network knows who is banned");
+            let at = tokio::time::Instant::now();
+            *told = Some(ToldBans {
+                network,
+                players,
+                at,
+            });
+        }
+        Err(why) => debug!(%why, "the Network did not take the bans"),
+    }
+}
+
+/// The newest of `updates` that a Network takes, as it wants them.
+fn log(updates: &[libretrv_admin::Update]) -> String {
+    let mut size = 0;
+    let updates = updates.iter().map(|one| {
+        let at = one.at.map(time::OffsetDateTime::from);
+        json!({
+            "of": one.of,
+            "version": one.version,
+            "title": one.title,
+            "at": at.map_or(0, |at| at.unix_timestamp() * 1000),
+            "changes": one.changes,
+        })
+    });
+    let updates = updates.take_while(|one| {
+        size += one.to_string().len() + 1;
+        size <= UPDATES_MOST.1
+    });
+    json!({ "updates": updates.collect::<Vec<_>>() }).to_string()
+}
+
+/// The update log that a Network was given.
+struct ToldUpdates {
+    network: String,
+    log: String,
+    at: tokio::time::Instant,
+}
+
+/// Gives the Network the update log for launchers when that changed; an empty one while the feature
+/// is off.
+async fn tell_updates(shared: &Arc<Shared>, told: &mut Option<ToldUpdates>) {
+    let Some(kept) = shared.network.kept() else {
+        return;
+    };
+    let mut log_now = log(&[]);
+    if shared.feature_on(Feature::UpdateLog) {
+        let load = |store: &mut Store| crate::admin::updates::load(store, UPDATES_MOST.0);
+        let Ok(Ok(updates)) = shared.store.call(load).await else {
+            warn!("the update log was not read");
+            return;
+        };
+        log_now = log(&updates);
+    }
+    let network = kept.address().to_owned();
+    if let Some(told) = told
+        && told.at.elapsed() < TOLD_AGAIN
+        && told.network == network
+        && told.log == log_now
+    {
+        return;
+    }
+    match ask(shared, kept, ("updates", "updates"), log_now.clone()).await {
+        Ok(_) => {
+            info!(bytes = log_now.len(), "the Network has the update log");
+            let at = tokio::time::Instant::now();
+            *told = Some(ToldUpdates {
+                network,
+                log: log_now,
+                at,
+            });
+        }
+        Err(why) => debug!(%why, "the Network did not take the update log"),
+    }
+}
+
 async fn leave(shared: &Arc<Shared>) {
     let Some(kept) = shared.network.kept() else {
         return;
@@ -380,11 +529,13 @@ pub(crate) fn serve(shared: &Arc<Shared>) {
         let mut looks = tokio::time::interval(Duration::from_secs(5));
         looks.set_missed_tick_behavior(MissedTickBehavior::Delay);
         let mut told: Option<tokio::time::Instant> = None;
+        let (mut told_bans, mut told_updates) = (None, None);
         loop {
-            tokio::select! {
+            let mut changed = tokio::select! {
                 () = task.shutdown.cancelled() => return,
-                _ = looks.tick() => {}
-            }
+                () = task.network.changed.notified() => true,
+                _ = looks.tick() => false,
+            };
             let on = task.feature_on(Feature::NetworkList);
             if !on && told.take().is_some() {
                 leave(&task).await;
@@ -393,7 +544,16 @@ pub(crate) fn serve(shared: &Arc<Shared>) {
                 told = Some(tokio::time::Instant::now());
                 tokio::select! {
                     () = task.shutdown.cancelled() => return,
-                    () = tell(&task) => {}
+                    () = tell(&task) => changed = true,
+                }
+            }
+            if on && changed {
+                tokio::select! {
+                    () = task.shutdown.cancelled() => return,
+                    () = async {
+                        tell_bans(&task, &mut told_bans).await;
+                        tell_updates(&task, &mut told_updates).await;
+                    } => {}
                 }
             }
         }
@@ -450,8 +610,21 @@ mod tests {
             tags: vec!["PvE".into()],
             room: 50,
             files: GameFiles::Own,
+            characters: 6,
+            together: true,
         })
         .unwrap()
+    }
+
+    #[test]
+    fn what_was_kept_before_characters_is_read() {
+        let kept = kept();
+        let old = kept
+            .text()
+            .replace(",\"characters\":6,\"together\":true", "");
+        assert_ne!(old, kept.text());
+        let card = Kept::read(&old, &kept.secret()).unwrap().card;
+        assert_eq!((card.characters, card.together), (6, true));
     }
 
     #[test]

@@ -3,6 +3,7 @@ import { can, el, form, load, notice, quick, read, refresh, section, tag, when }
 
 const REGIONS = [['africa', 'Africa'], ['asia', 'Asia'], ['europe', 'Europe'], ['middle-east', 'Middle East'], ['north-america', 'North America'], ['oceania', 'Oceania'], ['south-america', 'South America']];
 const FILES = [['official', 'The official files of the version played here'], ['own', 'This server, with a warning to players']];
+const TOGETHER = [['yes', 'May play at the same time'], ['no', 'Play one at a time']];
 
 function place({ card, state, verified, trouble, at, uuid }) {
   if (!card) return notice('plain', 'Fill in the form below and save it. Your server then goes to the list by itself.');
@@ -25,11 +26,13 @@ function cardForm({ card, usual }) {
       { name: 'language', label: 'Language', max: 8, value: card?.language || 'en', help: 'Two letters, such as en or fr, or pt-PT.' },
       { name: 'room', type: 'int', label: 'Room for players (0 for no limit)', min: 0, max: 5000, value: card?.room ?? 0 },
       { name: 'files', type: 'select', label: 'Players get the game from', options: FILES, value: card?.files || 'own' },
+      { name: 'characters', type: 'int', label: 'Characters for one Network account', min: 1, max: 50, value: card?.characters ?? 6, help: 'Counts with Network accounts on. Who has more already keeps them.' },
+      { name: 'together', type: 'select', label: 'Characters of one Network account', options: TOGETHER, value: card?.together === false ? 'no' : 'yes' },
     ],
-    build: ({ tags, description, ...rest }) => {
+    build: ({ tags, description, together, ...rest }) => {
       const list = (tags || '').split(',').map((one) => one.trim()).filter(Boolean);
       if (list.length > 5) throw new Error('At most 5 tags.');
-      return { ...rest, description: description || '', tags: list };
+      return { ...rest, description: description || '', tags: list, together: together === 'yes' };
     },
     done: (now) => (now.trouble ? `Saved, but the list did not take it: ${now.trouble}` : 'Saved. The list knows it now.'), then: refresh,
   });

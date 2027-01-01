@@ -104,6 +104,7 @@ impl Backend {
         .await?;
         (self.shared.web_sign_ups).set_setup(|setup| setup.features = switches);
         info!(on, ?features, "an admin switched features");
+        self.shared.network.something_changed();
         self.feature_list()
     }
 

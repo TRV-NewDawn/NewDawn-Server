@@ -109,6 +109,9 @@ const MIGRATIONS: &[Migration] = &[
     migration!(85, "0085_discord_accounts.sql"),
     migration!(86, "0086_network_players.sql"),
     migration!(87, "0087_cornerstone_slot_five.sql"),
+    migration!(88, "0088_network_characters.sql"),
+    migration!(89, "0089_updates.sql"),
+    migration!(90, "0090_login_pcs.sql"),
 ];
 
 /// Schema version produced by the newest embedded migration.
@@ -263,6 +266,7 @@ mod tests {
                 "lb_state",
                 "load_samples",
                 "login_addresses",
+                "login_pcs",
                 "mailing_receivers",
                 "mailings",
                 "mails",
@@ -313,6 +317,7 @@ mod tests {
                 "tower_arrivals",
                 "trade_log",
                 "two_factor",
+                "updates",
                 "wallet_ledger",
                 "wallets",
                 "webhooks",

@@ -70,6 +70,7 @@ mod schedule;
 mod showcase;
 mod site;
 mod timeline;
+pub(crate) mod updates;
 mod watch;
 mod webhooks;
 mod world_map;
@@ -1037,6 +1038,8 @@ fn summary(account: &Account) -> AccountSummary {
         last_login: account.last_login.map(timestamp),
         banned: false,
         on_network: None,
+        first_character: None,
+        shares_pc: false,
     }
 }
 
@@ -1586,18 +1589,24 @@ impl Backend {
             }
             Request::AccountList => {
                 let now = time::OffsetDateTime::now_utc();
-                let (accounts, logins, banned, players) = self
+                let (accounts, logins, banned, players, sharing) = self
                     .store(move |store| {
                         store.auth().purge_provisional(now)?;
                         let held = store.moderation().all_in_force(now)?;
                         let bans = held.iter().filter(|held| held.kind == SanctionKind::Ban);
-                        let banned: BTreeSet<AccountId> = bans.map(|ban| ban.account).collect();
-                        let players = store.auth().network_players()?;
+                        let mut banned: BTreeSet<AccountId> = bans.map(|ban| ban.account).collect();
+                        let players = store.auth().first_characters()?;
+                        // A ban holds for every character of its player.
+                        let out: BTreeSet<_> =
+                            banned.iter().filter_map(|id| players.get(id)).collect();
+                        let theirs = players.iter().filter(|(_, player)| out.contains(player));
+                        banned.extend(theirs.map(|(id, _)| *id));
                         Ok((
                             store.accounts().list()?,
                             store.auth().logins()?,
                             banned,
                             players,
+                            store.sharing_a_pc()?,
                         ))
                     })
                     .await?;
@@ -1615,7 +1624,12 @@ impl Backend {
                     AccountSummary {
                         login: login.map(shown),
                         banned: banned.contains(&account.id),
-                        on_network: by_network.then(|| players.contains(&account.id)),
+                        on_network: by_network.then(|| players.contains_key(&account.id)),
+                        first_character: players
+                            .get(&account.id)
+                            .map(|first| admin_account(*first)),
+                        shares_pc: sharing
+                            .contains(players.get(&account.id).unwrap_or(&account.id)),
                         ..summary(account)
                     }
                 });
@@ -1790,6 +1804,9 @@ impl Backend {
             Request::NewsList => self.news(),
             Request::NewsSave(params) => self.save_news(actor, params).await,
             Request::NewsDelete(params) => self.delete_news(actor, params).await,
+            Request::UpdatesList => self.updates().await,
+            Request::UpdatesSave(params) => self.save_updates(actor, params).await,
+            Request::UpdatesDelete(params) => self.delete_update(actor, params).await,
             Request::SitePageSet(params) => self.site_page_set(actor, params).await,
             Request::ServerBanner(params) => self.banner(actor, params).await,
             Request::ServerLock(params) => self.lock(actor, params).await,

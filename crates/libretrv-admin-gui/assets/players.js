@@ -191,6 +191,139 @@ async function everyone() {
     .sort((a, b) => (!a.session - !b.session) || a.name.localeCompare(b.name));
 }
 
+// The characters of each player in `all`, with those of one Network account together.
+function byPlayer(all) {
+  const players = new Map();
+  for (const p of all) {
+    const key = p.first_character ?? p.id;
+    players.set(key, [...(players.get(key) || []), p]);
+  }
+  return [...players].map(([id, characters]) => ({ id, characters: characters.sort((a, b) => a.id - b.id) }));
+}
+
+// A player goes by their first character that has a name.
+function accountName({ id, characters }) {
+  const first = characters.find((p) => p.id === id);
+  return (first && first.label ? first : characters.find((p) => p.label) || characters[0]).name;
+}
+
+// The player of the account `ref` in `all`, with all their characters.
+function playerOf(all, ref) {
+  const { id } = typeof ref === 'object' ? ref : { id: ref };
+  return byPlayer(all.map((p) => ({ ...p, name: called(p) }))).find((player) => player.characters.some((p) => p.id === id));
+}
+
+// A player of the Network by their first character, and anyone else by their own name.
+export function playerName(all, ref) {
+  const player = playerOf(all, ref);
+  if (!player) return nameOf(named(all, ref));
+  return player.characters[0].on_network ? `${accountName(player)}'s account` : player.characters[0].name;
+}
+
+export function playerLinkOf(all, ref) {
+  const player = playerOf(all, ref);
+  if (!player) return playerLink(named(all, ref));
+  return link(player.characters[0].on_network ? `#/players/of/${player.id}` : `#/players/${player.characters[0].id}`, playerName(all, ref));
+}
+
+// Why `alt` may be the same person.
+function shares(alt) {
+  return [alt.pcs ? (alt.pcs > 1 ? `${number(alt.pcs)} shared PCs` : 'the same PC') : null, alt.shared ? plural(alt.shared, 'shared address', 'shared addresses') : null].filter(Boolean).join(', ');
+}
+
+const latest = (times) => times.filter(Boolean).sort().pop() || null;
+
+// The list of players, each with all their characters.
+function playersTable(all) {
+  const rows = byPlayer(all).map((player) => ({ ...player, name: `${accountName(player)}'s account`, session: player.characters.some((p) => p.session) }))
+    .sort((a, b) => (!a.session - !b.session) || a.name.localeCompare(b.name));
+  const any = (test) => (player) => player.characters.some(test);
+  const last = (player) => latest(player.characters.map((p) => p.last_login));
+  const joined = (player) => player.characters.map((p) => p.created_at).filter(Boolean).sort()[0] || null;
+  return table({
+    rows, filter: true, compact: true, open: (player) => `#/players/of/${player.id}`,
+    none: 'Nobody has an account yet. Players show here once they have signed up.',
+    views: [
+      ['In now', any((p) => p.session)],
+      ['Banned', any((p) => p.banned)],
+      ['Shares a PC with another player', any((p) => p.shares_pc)],
+      [`New in the last ${NEW_DAYS} days`, (player) => daysSince(joined(player)) <= NEW_DAYS],
+      [`Away for ${AWAY_DAYS} days or more`, (player) => !player.session && daysSince(last(player) || joined(player)) >= AWAY_DAYS],
+    ],
+    columns: [
+      { title: 'Player', main: true, value: (player) => (player.characters.some((p) => p.shares_pc) ? el('span', { class: 'part-actions' }, lit(player), tag('Shares a PC')) : lit(player)), raw: (player) => player.name },
+      { title: 'Characters', value: (player) => player.characters.map((p) => p.name).join(', ') },
+      { title: 'Where', value: (player) => player.characters.filter((p) => p.session).map((p) => `${p.name}: ${p.session.world || 'on the way'}`).join(', ') || 'Out' },
+      { title: 'Last login', wide: true, value: (player) => when(last(player)), raw: (player) => last(player) && new Date(last(player)) },
+      { title: 'Joined', wide: true, value: (player) => when(joined(player)) },
+      { title: 'State', side: true, value: (player) => stateOf(player.characters.find((p) => p.banned || !p.allowed || p.waiting || importHolds(p)) || player.characters[0]) },
+    ],
+  });
+}
+
+// One player of the Network: every character they have here. What they sign in with is the
+// Network's alone.
+function accountPage({ id }) {
+  const get = async () => {
+    const all = await everyone();
+    const player = byPlayer(all).find((one) => one.id === Number(id));
+    if (!player) return null;
+    const about = can('account.about') ? await Promise.all(player.characters.map((p) => read('account.about', { account: p.id }).catch(() => null))) : [];
+    const record = can('account.record') ? await read('account.record', { account: player.id }).catch(() => null) : null;
+    return { ...player, all, record, characters: player.characters.map((p, i) => ({ ...p, about: about[i] || null })) };
+  };
+  const draw = (player) => {
+    if (!player) {
+      view.querySelector('h1').textContent = 'No such player';
+      return empty(`No player has the number ${id}.`, link('#/players', 'See everyone'));
+    }
+    const title = `${accountName(player)}'s account`;
+    view.querySelector('h1').textContent = title;
+    if (view.isConnected) document.title = `${title}, New Dawn admin`;
+    const { characters } = player;
+    const sum = (of) => characters.reduce((all, p) => all + (p.about ? p.about[of] : 0), 0);
+    const known = characters.some((p) => p.about);
+    const best = (p) => p.about && p.about.classes[0];
+    return el('div', { class: 'page' },
+      section({}, facts([
+        ['Characters', number(characters.length)],
+        ['In the game', characters.filter((p) => p.session).map((p) => p.name).join(', ') || 'nobody'],
+        ['Last login', when(latest(characters.map((p) => p.last_login)))],
+        known ? ['Credits in all', number(sum('credits'))] : null,
+        known ? ['Cubits in all', number(sum('cubits'))] : null,
+        ['Banned', characters.some((p) => p.banned) ? tagged('Banned, with every character', 'bad') : 'no'],
+      ])),
+      section({ title: 'Characters' }, table({
+        rows: characters, open: (p) => `#/players/${p.id}`,
+        columns: [
+          { title: 'Character', main: true, value: lit },
+          { title: 'Where', value: (p) => (p.session ? `${p.session.world || 'On the way'}, ${since(p.session)}` : 'Out') },
+          known ? { title: 'Highest class', value: (p) => (best(p) ? `${progress.className(best(p).class)} ${best(p).level}` : 'none yet'), raw: (p) => (best(p) ? best(p).level : 0) } : null,
+          known ? { title: 'Credits', end: true, value: (p) => (p.about ? number(p.about.credits) : ''), raw: (p) => p.about && p.about.credits } : null,
+          known ? { title: 'Cubits', end: true, value: (p) => (p.about ? number(p.about.cubits) : ''), raw: (p) => p.about && p.about.cubits } : null,
+          { title: 'Last login', wide: true, value: (p) => when(p.last_login), raw: (p) => p.last_login && new Date(p.last_login) },
+          { title: 'Joined', wide: true, value: (p) => when(p.created_at) },
+          { title: 'State', side: true, value: stateOf },
+        ].filter(Boolean),
+      })),
+      player.record ? section({ title: 'Maybe the same person', text: 'Other players who were on the same PC or address. This is a hint, not proof: families share both.' },
+        table({
+          rows: player.record.alts, none: player.record.address_days ? 'Nobody else was on their PC or address.' : 'Not known, addresses and PCs are not kept.',
+          columns: [
+            { title: 'Player', main: true, value: (alt) => playerLinkOf(player.all, alt.account) },
+            { title: 'Why', value: shares },
+            { title: 'Last there', value: (alt) => when(alt.last_seen), raw: (alt) => new Date(alt.last_seen) },
+          ],
+        }),
+        can('watch.links') ? el('p', {}, mapLink(player.id)) : null) : null);
+  };
+  const view = page({
+    title: 'Player', lead: 'All characters of one Network account on this server. A ban of one holds for all of them.',
+    back: { href: '#/players', label: 'Players' },
+  }, load(get, draw, { lines: 5 }));
+  return view;
+}
+
 function listPage({ section: part } = {}) {
   const wanted = part && SECTIONS.find((s) => s.key === part);
   const draw = (all) => table({
@@ -214,9 +347,12 @@ function listPage({ section: part } = {}) {
   });
   const drawAll = (all) => {
     const local = all.filter((p) => p.on_network === false);
-    if (!local.length) return draw(all);
+    const theirs = all.filter((p) => p.on_network !== false);
+    // Where one character has to be chosen, each stands for itself.
+    const shown = !wanted && theirs.some((p) => p.on_network) ? playersTable(theirs) : draw(theirs);
+    if (!local.length) return shown;
     return el('div', { class: 'page' },
-      draw(all.filter((p) => p.on_network !== false)),
+      shown,
       section({ title: 'Not on the Network', text: 'Accounts made here. Nobody can play them until their player connects a Network account in the launcher.' }, draw(local)));
   };
   return areaPage('Players', wanted ? `Choose whose ${wanted.label.toLowerCase()} page to open.` : null, '#/players',
@@ -538,13 +674,18 @@ function ends(sanction) {
 
 function glance(p, [record, all]) {
   const held = record.sanctions.filter((s) => s.in_force);
-  const others = record.alts.map((alt, i) => [i ? ', ' : '', playerLink(named(all, alt.account))]);
+  const same = (test) => {
+    const others = record.alts.filter(test).map((alt, i) => [i ? ', ' : '', playerLinkOf(all, alt.account)]);
+    if (!record.address_days) return 'not known, addresses and PCs are not kept';
+    return others.length ? el('span', {}, others) : 'nobody';
+  };
   return facts([
     ['Last login', when(record.last_login)],
     ['In force against them', held.length ? lines(...held.map((s) => [`${KINDS[s.kind].is}, `, ends(s)])) : 'nothing'],
     ['Spam reports', record.reports_all ? `${number(record.reports_open)} open, ${number(record.reports_all)} in all` : 'none'],
     ['Notes', record.notes.length ? link(`#/players/${p.id}/moderation`, plural(record.notes.length, 'note')) : 'none'],
-    ['Same address as', !record.address_days ? 'not known, addresses are not kept' : others.length ? el('span', {}, others) : 'nobody'],
+    p.on_network ? ['Same PC as', same((alt) => alt.pcs)] : null,
+    ['Same address as', same((alt) => alt.shared)],
   ]);
 }
 
@@ -780,7 +921,7 @@ function moderation(p, record) {
       } : null),
     actions(
       timed({
-        title: 'Ban', text: 'They leave the game at once and cannot log in.', method: 'account.ban', fixed, fields: [reason('Kept insulting others'), toldField('on the website, where they can send one appeal')],
+        title: 'Ban', text: 'They leave the game at once and cannot log in.', method: 'account.ban', fixed, fields: [reason('Kept insulting others'), toldField('in the launcher and on the website, where they can send one appeal')],
         confirm: ({ minutes }) => ({ title: `Ban ${p.name} ${spanText(minutes)}?`, text: `They leave the game at once and cannot log in ${minutes === undefined ? 'until someone lifts the ban' : 'until it ends'}.`, button: 'Ban' }),
         done: settled(p, (r, { minutes }) => `${p.name} is banned ${spanText(minutes)}.`), then: refresh,
       }, '10080'),
@@ -1067,6 +1208,7 @@ function playerPage({ id, section: part = '' }) {
       ...tags.map(([text, tone]) => tag(text, tone)),
       session ? `In for ${since(session)}.` : null,
       `Account ${p.id}${p.label ? '' : ', no name yet'}${loginName(p) ? `, login name ${loginName(p)}` : ''}${p.on_network ? ', played with a Network account' : ''}.`,
+      p.others && p.others.length ? el('span', {}, 'Same player: ', p.others.map((one, i) => [i ? ', ' : '', link(`#/players/${one.id}`, one.name)]), '. ', link(`#/players/of/${p.first_character}`, 'All their characters')) : null,
     ].filter(Boolean).flatMap((piece) => [piece, ' ']));
     const move = session && can('world.tp') ? el('button', { type: 'button', class: 'quiet', 'aria-expanded': String(!panel.hidden), onclick: () => {
       panel.hidden = !panel.hidden;
@@ -1084,8 +1226,10 @@ function playerPage({ id, section: part = '' }) {
   };
 
   const get = async () => {
-    const p = (await everyone()).find((one) => one.id === Number(id));
+    const all = await everyone();
+    const p = all.find((one) => one.id === Number(id));
     if (!p) return null;
+    p.others = p.first_character ? all.filter((one) => one.first_character === p.first_character && one.id !== p.id) : [];
     if (view.isConnected) document.title = `${p.name}, New Dawn admin`;
     head(p, held ? held.tags : []);
     return p;
@@ -1122,6 +1266,7 @@ function playerPage({ id, section: part = '' }) {
 export const routes = {
   players: listPage,
   'players/to/:section': listPage,
+  'players/of/:id': accountPage,
   'players/held': heldPage,
   'players/reports/:show?': inboxPage,
   'players/bugs/:show?': bugsPage,

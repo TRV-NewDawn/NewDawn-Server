@@ -19,6 +19,7 @@ use libretrv_admin::{
     ReportResolveParams, ReportsListParams, SHUTDOWN_SECONDS_DEFAULT, SanctionLiftParams,
     ServerSayParams, ShutdownParams, SiteThemeParams, UndenyParams, to_result,
 };
+use libretrv_codec::RawMessage;
 use libretrv_store::{
     AccountId, Actor, AddressBanRow, MuteChannel, NewSanction, NoteRow, ReportRow, SanctionKind,
     SanctionRow, ServerSetting, SiteSetting, Store,
@@ -29,9 +30,10 @@ use time::OffsetDateTime;
 use super::{Backend, JobError, audit, existing, label, resolve_world, timestamp};
 use crate::moderation::{self as moderation, muted_line};
 use crate::protocol;
+use crate::sessions::Session;
 use crate::world::classes::CLASS_NUMBERS;
 
-/// How long a kicked player's client has to show its line before its session ends.
+/// How long a kicked or banned player's client has to show why before its session ends.
 const KICK_LINE_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
 
 fn mute_channel(name: MuteChannelName) -> MuteChannel {
@@ -165,9 +167,17 @@ impl Backend {
         let ends_at = minutes.map(|minutes| now + time::Duration::minutes(i64::from(minutes)));
         let channel = channel.map(mute_channel);
         let author = self.author(actor).await?;
-        let (glyph, sanction) = self
+        let (leave, sanction) = self
             .store(move |store| {
-                let glyph = existing(store, id)?.glyph_account_id().parse::<u64>().ok();
+                let mut leave = vec![id];
+                if kind == SanctionKind::Ban {
+                    leave.extend(store.auth().other_characters(id)?);
+                }
+                let leave = leave.into_iter().map(|id| {
+                    let glyph = existing(store, id)?.glyph_account_id().parse::<u64>().ok();
+                    Ok((glyph, id))
+                });
+                let leave = leave.collect::<Result<Vec<_>, JobError>>()?;
                 let new = NewSanction {
                     kind,
                     channel,
@@ -176,15 +186,22 @@ impl Backend {
                     told: told.as_deref(),
                 };
                 let row = (store.moderation()).sanction_by(actor, Some(&author), id, &new)?;
-                Ok((glyph, sanction_info(store, &row, now)?))
+                Ok((leave, sanction_info(store, &row, now)?))
             })
             .await?;
         let online = match kind {
             SanctionKind::Ban => {
-                self.shared
-                    .registry
-                    .deny(glyph, id, "an admin banned the account")
-                    > 0
+                self.shared.network.something_changed();
+                let mut online = false;
+                for (glyph, id) in leave {
+                    self.shared.registry.stop_login(glyph);
+                    if let Some(session) = self.shared.registry.of_account(id) {
+                        online = true;
+                        session.post_line(self.banned_line(id).await);
+                        self.end_soon(session, "an admin banned the account");
+                    }
+                }
+                online
             }
             // Its trade or listing at a post ends, and its player is told
             // (`crate::world::host::trade`).
@@ -209,8 +226,25 @@ impl Backend {
         to_result(&Sanctioned { sanction, online })
     }
 
-    /// `account.unban` and `account.unmute`: every one in force lifted; an unmuted player
-    /// online is told.
+    /// What tells a client in the game that `account` was just banned: the answer that a login
+    /// of it gets, which New Dawn's client takes at any time.
+    async fn banned_line(&self, account: AccountId) -> RawMessage {
+        let why = moderation::ban_text(&self.shared, account).await;
+        let constant = self.shared.resp2_constant.as_u64();
+        protocol::auth_resp2_banned(protocol::RESP2_TOKEN_MIN, constant, &why)
+    }
+
+    /// Ends `session` once its client had [`KICK_LINE_WAIT`] to show why.
+    fn end_soon(&self, session: Arc<Session>, why: &'static str) {
+        let shared = Arc::clone(&self.shared);
+        self.shared.tracker.spawn(async move {
+            tokio::time::sleep(KICK_LINE_WAIT).await;
+            shared.registry.end(&session, why);
+        });
+    }
+
+    /// `account.unban` and `account.unmute`: every one in force lifted, a ban for all characters
+    /// of a player of the Network; an unmuted player online is told.
     pub(super) async fn lift(
         &self,
         actor: Actor,
@@ -221,7 +255,13 @@ impl Backend {
         let (account, lifted) = self
             .store(move |store| {
                 let account = label_of(store, id)?;
-                Ok((account, store.moderation().lift(actor, id, kind)?))
+                let mut lifted = store.moderation().lift(actor, id, kind)?;
+                if kind == SanctionKind::Ban {
+                    for other in store.auth().other_characters(id)? {
+                        lifted += store.moderation().lift(actor, other, kind)?;
+                    }
+                }
+                Ok((account, lifted))
             })
             .await?;
         if lifted > 0 {
@@ -235,6 +275,9 @@ impl Backend {
 
     /// Puts a lifted mute or trade block of `id` in force on its session, and tells its player.
     async fn tell_lifted(&self, id: AccountId, kind: SanctionKind) {
+        if kind == SanctionKind::Ban {
+            self.shared.network.something_changed();
+        }
         let line = match kind {
             SanctionKind::Mute => "An admin lifted your chat mute.",
             SanctionKind::Trade => "An admin lifted your trade block.",
@@ -327,6 +370,7 @@ impl Backend {
                         Ok(AltInfo {
                             account: label_of(store, alt.account)?,
                             shared: alt.shared,
+                            pcs: alt.pcs,
                             last_seen: timestamp(alt.last_seen),
                         })
                     })
@@ -564,12 +608,7 @@ impl Backend {
         session.post_line(line);
         match params.to {
             KickTo::Off => {
-                let shared = Arc::clone(&self.shared);
-                let session = Arc::clone(&session);
-                self.shared.tracker.spawn(async move {
-                    tokio::time::sleep(KICK_LINE_WAIT).await;
-                    shared.registry.end(&session, "an admin kicked the player");
-                });
+                self.end_soon(Arc::clone(&session), "an admin kicked the player");
             }
             KickTo::Hub => {
                 crate::travel::change_world(

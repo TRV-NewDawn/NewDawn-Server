@@ -1153,13 +1153,16 @@ impl Registry {
     /// Glyph account `glyph` that is past its store check, then ends every session of `account`.
     /// Returns how many sessions ended.
     pub(crate) fn deny(&self, glyph: Option<u64>, account: AccountId, reason: &str) -> usize {
-        if let Some(glyph) = glyph {
-            let mut slots = lock(&self.inner.slots);
-            if let Some(slot) = slots.get_mut(&glyph) {
-                slot.authenticating = None;
-            }
-        }
+        self.stop_login(glyph);
         self.end_account(account, reason)
+    }
+
+    /// Stops a login of `glyph` that is on its way in.
+    pub(crate) fn stop_login(&self, glyph: Option<u64>) {
+        let mut slots = lock(&self.inner.slots);
+        if let Some(slot) = glyph.and_then(|glyph| slots.get_mut(&glyph)) {
+            slot.authenticating = None;
+        }
     }
 
     /// Ends every session of local account `account`; returns how many there were.

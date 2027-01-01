@@ -1,4 +1,5 @@
-//! What accounts have in common: addresses they logged in from, invites, and trades in which one side gave nothing.
+//! What players have in common: addresses they logged in from, PCs, invites, and trades in which one side gave nothing.
+//! The characters of a player of the Network count as one, by the first of them.
 
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -10,7 +11,14 @@ use crate::error::Result;
 use crate::ids::AccountId;
 use crate::ts::Ts;
 
-/// An address that more accounts than this used says nothing: a school's or a phone network's.
+/// The account and the player that it stands for, for a `WITH`.
+pub(crate) const WHO: &str = "who (account, player) AS (
+    SELECT a.id, coalesce(n.first, a.id) FROM accounts a LEFT JOIN
+        (SELECT account_id, first_value(account_id) OVER (
+            PARTITION BY player ORDER BY connected_at, account_id) AS first FROM network_players) n
+        ON n.account_id = a.id)";
+
+/// An address or a PC that more players than this used says nothing: a school's or a phone network's.
 pub const ADDRESS_ACCOUNTS_MAX: u32 = 8;
 /// How many trades one way, and none the other way in return, make a link.
 pub const ONE_SIDED_MIN: u32 = 3;
@@ -26,9 +34,11 @@ pub enum LinkKind {
     Invite,
     /// The first gave the second something for nothing; the count says how often.
     Gifts,
+    /// They played on the same PC; the count says on how many.
+    Pc,
 }
 
-/// A link of two accounts.
+/// A link of two players.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Link {
     pub from: AccountId,
@@ -127,40 +137,78 @@ impl Store {
             }
             Ok(())
         };
+        for (kind, table, place) in [
+            (LinkKind::Address, "login_addresses", "address"),
+            (LinkKind::Pc, "login_pcs", "pc"),
+        ] {
+            let sql = format!(
+                "WITH {WHO}, {},
+                 shared AS (SELECT place FROM used GROUP BY place HAVING count(*) BETWEEN 2 AND ?1)
+                 SELECT a.player, b.player, count(*) FROM shared
+                 JOIN used a ON a.place = shared.place
+                 JOIN used b ON b.place = shared.place AND b.player > a.player
+                 GROUP BY 1, 2",
+                used(table, place)
+            );
+            add(&sql, kind, params![ADDRESS_ACCOUNTS_MAX])?;
+        }
         add(
-            "SELECT a.account_id, b.account_id, count(*)
-             FROM (SELECT address FROM login_addresses GROUP BY address HAVING count(*) BETWEEN 2 AND ?1) shared
-             JOIN login_addresses a ON a.address = shared.address
-             JOIN login_addresses b ON b.address = shared.address AND b.account_id > a.account_id
-             GROUP BY 1, 2",
-            LinkKind::Address,
-            params![ADDRESS_ACCOUNTS_MAX],
-        )?;
-        add(
-            "SELECT inviter_id, account_id, 1 FROM referrals",
+            &format!(
+                "WITH {WHO} SELECT a.player, b.player, count(*) FROM referrals
+                 JOIN who a ON a.account = inviter_id JOIN who b ON b.account = account_id
+                 WHERE a.player <> b.player GROUP BY 1, 2"
+            ),
             LinkKind::Invite,
             &[],
         )?;
         add(
-            "WITH given (giver, taker) AS (
-                 SELECT account_a, account_b FROM trade_log
-                     WHERE at >= ?1 AND json_array_length(gave_b) = 0 AND json_array_length(gave_a) > 0
-                 UNION ALL
-                 SELECT account_b, account_a FROM trade_log
-                     WHERE at >= ?1 AND json_array_length(gave_a) = 0 AND json_array_length(gave_b) > 0)
-             SELECT giver, taker, count(*) FROM given g
-             WHERE NOT EXISTS (SELECT 1 FROM given back WHERE back.giver = g.taker AND back.taker = g.giver)
-             GROUP BY 1, 2 HAVING count(*) >= ?2",
+            &format!(
+                "WITH {WHO}, given (giver, taker) AS (
+                     SELECT a.player, b.player FROM (
+                         SELECT account_a AS gave, account_b AS got FROM trade_log
+                             WHERE at >= ?1 AND json_array_length(gave_b) = 0 AND json_array_length(gave_a) > 0
+                         UNION ALL
+                         SELECT account_b, account_a FROM trade_log
+                             WHERE at >= ?1 AND json_array_length(gave_a) = 0 AND json_array_length(gave_b) > 0)
+                     JOIN who a ON a.account = gave JOIN who b ON b.account = got
+                     WHERE a.player <> b.player)
+                 SELECT giver, taker, count(*) FROM given g
+                 WHERE NOT EXISTS (SELECT 1 FROM given back WHERE back.giver = g.taker AND back.taker = g.giver)
+                 GROUP BY 1, 2 HAVING count(*) >= ?2"
+            ),
             LinkKind::Gifts,
             params![Ts(since), ONE_SIDED_MIN],
         )?;
-        let sql = "SELECT count(*) FROM
-             (SELECT 1 FROM login_addresses GROUP BY address HAVING count(*) > ?1)";
+        let sql = format!(
+            "WITH {WHO}, {} SELECT count(*) FROM
+             (SELECT 1 FROM used GROUP BY place HAVING count(*) > ?1)",
+            used("login_addresses", "address")
+        );
         let crowded = self
             .conn
-            .query_row(sql, [ADDRESS_ACCOUNTS_MAX], |row| row.get(0))?;
+            .query_row(&sql, [ADDRESS_ACCOUNTS_MAX], |row| row.get(0))?;
         Ok(Links { links, crowded })
     }
+
+    /// The players, by their first accounts, who played on a PC that another player did too.
+    pub fn sharing_a_pc(&self) -> Result<BTreeSet<AccountId>> {
+        let sql = format!(
+            "WITH {WHO}, {} SELECT DISTINCT player FROM used WHERE place IN
+             (SELECT place FROM used GROUP BY place HAVING count(*) BETWEEN 2 AND ?1)",
+            used("login_pcs", "pc")
+        );
+        let mut read = self.conn.prepare(&sql)?;
+        let players = read.query_map([ADDRESS_ACCOUNTS_MAX], |row| row.get(0))?;
+        Ok(players.collect::<rusqlite::Result<_>>()?)
+    }
+}
+
+/// Each `place` of `table` with every player who used it once, for a `WITH`.
+fn used(table: &str, place: &str) -> String {
+    format!(
+        "used (player, place) AS (SELECT DISTINCT who.player, {place} FROM {table}
+         JOIN who ON who.account = account_id)"
+    )
 }
 
 #[cfg(test)]
@@ -232,6 +280,57 @@ mod tests {
             ]
         );
         assert_eq!(found.crowded, 1);
+    }
+
+    #[test]
+    fn the_characters_of_a_player_count_as_one() {
+        let mut store = Store::open_in_memory().unwrap();
+        let now = ts::now();
+        let ids: Vec<_> = (0..14)
+            .map(|n| {
+                let name = format!("8{n:02}");
+                let made = store.accounts().allow(Actor::server(), &name, None);
+                made.unwrap().id
+            })
+            .collect();
+        for (n, id) in ids[..12].iter().enumerate() {
+            let player = if n < 6 { "anna" } else { "bert" };
+            store.auth().connect_network(*id, player, 6, now).unwrap();
+        }
+        let (same, other) = ("a".repeat(64), "b".repeat(64));
+        for id in &ids[..12] {
+            let mut kept = store.moderation();
+            kept.logged_in_from(*id, "192.0.2.1", now).unwrap();
+            kept.logged_in_on(*id, &same, now).unwrap();
+        }
+        let mut kept = store.moderation();
+        kept.logged_in_from(ids[12], "192.0.2.1", now).unwrap();
+        kept.logged_in_on(ids[13], &other, now).unwrap();
+        let (anna, bert, carl) = (ids[0], ids[6], ids[12]);
+        let found = store.links(now).unwrap();
+        let mut links = found.links.clone();
+        links.sort_unstable();
+        let one = |from: AccountId, to: AccountId, kind| link(from.0, to.0, kind, 1);
+        assert_eq!(
+            links,
+            [
+                one(anna, bert, LinkKind::Address),
+                one(anna, bert, LinkKind::Pc),
+                one(anna, carl, LinkKind::Address),
+                one(bert, carl, LinkKind::Address),
+            ]
+        );
+        assert_eq!(found.crowded, 0);
+        assert_eq!(store.sharing_a_pc().unwrap(), BTreeSet::from([anna, bert]));
+
+        let alts = store.moderation().alts(ids[3]).unwrap();
+        let alts: Vec<_> = (alts.iter())
+            .map(|alt| (alt.account, alt.shared, alt.pcs))
+            .collect();
+        assert_eq!(alts, [(bert, 1, 1), (carl, 1, 0)], "none of her own");
+        let later = now + time::Duration::DAY;
+        assert_eq!(store.moderation().forget_addresses(later).unwrap(), 26);
+        assert!(store.sharing_a_pc().unwrap().is_empty());
     }
 
     #[test]

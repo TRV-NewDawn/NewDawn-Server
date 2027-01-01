@@ -2677,6 +2677,7 @@ pub(crate) fn links(out: &mut dyn Write, map: &libretrv_admin::links::LinkMap) -
                 LinkKind::Address => "shares addresses with",
                 LinkKind::Invite => "invited",
                 LinkKind::Gifts => "gave for nothing to",
+                LinkKind::Pc => "shares PCs with",
             };
             table.row([
                 who(link.from),
@@ -2781,15 +2782,16 @@ pub(crate) fn record(
     if record.alts.is_empty() {
         return writeln!(
             out,
-            "no other account logged in from its addresses (last {} days)",
+            "no other player logged in from its addresses or PCs (last {} days)",
             record.address_days
         );
     }
-    let mut table = Table::new(["ALT", "SHARED", "LAST SEEN"]).right_aligned(&[1]);
+    let mut table = Table::new(["ALT", "SHARED", "PCS", "LAST SEEN"]).right_aligned(&[1, 2]);
     for alt in &record.alts {
         table.row([
             alt.account.to_string(),
             alt.shared.to_string(),
+            alt.pcs.to_string(),
             alt.last_seen.to_string(),
         ]);
     }
@@ -3320,9 +3322,18 @@ pub(crate) fn network(
         clean(&card.language)
     )?;
     match card.room {
-        0 => writeln!(out, "room: no limit"),
-        room => writeln!(out, "room: {room}"),
+        0 => writeln!(out, "room: no limit")?,
+        room => writeln!(out, "room: {room}")?,
     }
+    let together = match card.together {
+        true => "at the same time too",
+        false => "one at a time",
+    };
+    writeln!(
+        out,
+        "characters of a Network account: {}, {together}",
+        card.characters
+    )
 }
 
 /// `server banned-mods`, `ban-mod` and `allow-mod`.
@@ -3365,6 +3376,22 @@ pub(crate) fn news(
         };
         let title = clean(&post.title);
         writeln!(out, "#{} {}  {kind}: {title}", post.number, post.posted_at)?;
+    }
+    Ok(())
+}
+
+/// `server updates`, `post-updates` and `delete-update`.
+pub(crate) fn updates(out: &mut dyn Write, log: &libretrv_admin::UpdateLog) -> io::Result<()> {
+    if log.updates.is_empty() {
+        return writeln!(out, "the update log is empty");
+    }
+    for one in &log.updates {
+        let (version, title) = (clean(&one.version), clean(&one.title));
+        let at = one.at.map(|at| at.to_string()).unwrap_or_default();
+        writeln!(out, "{} {version}  {at}  {title}", one.of.name())?;
+        for (kind, lines) in &one.changes {
+            writeln!(out, "  {}: {}", clean(kind), lines.len())?;
+        }
     }
     Ok(())
 }

@@ -212,15 +212,24 @@ features! {
     /// The server's version in the launcher.
     ServerVersion, "server_version", "Server version in the launcher",
         "The launcher shows which version of the server is running.", [Need::Site];
+    /// How many launchers are open.
+    LauncherCount, "launcher_count", "Open launchers",
+        "The launcher shows how many players have it open with this server. Only the number is told, and nothing is kept.", [Need::Site];
     /// The colours that the launcher takes for this server.
     LauncherColours, "launcher_colours", "Own colours in the launcher",
         "The launcher takes this server's two colours while a player has it selected.", [Need::Site];
     /// The Network's list of servers.
     NetworkList, "network_list", "Server list",
         "Shows this server in the list that every New Dawn Launcher has, with its name, tags and number of players.", [Need::Site, Need::PublicUrl];
+    /// The update log in the launcher.
+    UpdateLog, "update_log", "Update log",
+        "Launchers show what each version of the game, the launcher and this server changed. The Network passes it on to them.", [Need::Site, Need::Feature(Feature::NetworkList)];
     /// One account of the Network's for many servers.
     NetworkAccounts, "network_accounts", "Network accounts",
         "Players play only with an account of the Network, which works on every server that takes it. Sign-up here closes, and a player who has an account here connects it.", [Need::Site, Need::Feature(Feature::NetworkList)];
+    /// The marks by which second Network accounts of one person are found.
+    OnePlayerPerPc, "one_player_per_pc", "One Network account on a PC",
+        "Characters of two Network accounts cannot be in the game on one PC at the same time, and the admin pages show which players share a PC. The launcher sends a mark of the PC for it, made for this server alone, that says nothing else of it. It is kept as long as login addresses are.", [Need::Feature(Feature::NetworkAccounts)];
     /// The sign-up in the launcher.
     LauncherSignUp, "launcher_sign_up", "Sign-up in the launcher",
         "Players make their account in the launcher. It cannot show the human check, so the mailed code and the limits for each address stand alone.", [Need::Site];
@@ -304,6 +313,7 @@ impl Feature {
             ],
             Self::NetworkList => &["network.show", "network.set"],
             Self::ChatLinks => &["site.chat_links"],
+            Self::UpdateLog => &["updates.list", "updates.save", "updates.delete"],
             Self::LauncherColours => &["site.launcher_colours"],
             Self::NameStyles => &[
                 "account.name_style",
@@ -333,8 +343,10 @@ impl Feature {
             | Self::CollectionTracker
             | Self::Languages
             | Self::ServerVersion
+            | Self::LauncherCount
             | Self::DiscordBot
             | Self::NetworkAccounts
+            | Self::OnePlayerPerPc
             | Self::LauncherSignUp
             | Self::FarLand
             | Self::TinyQuests

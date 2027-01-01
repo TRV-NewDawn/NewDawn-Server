@@ -431,8 +431,8 @@ dialog::backdrop { background: rgb(8 20 15 / .55); }
 }
 
 /* Charts */
-:root { --chart-0: #0f8a63; --chart-1: #b85a14; --chart-2: #5a55b5; }
-@media (prefers-color-scheme: dark) { :root { --chart-0: #1fa07a; --chart-1: #d4752a; --chart-2: #9a94ea; } }
+:root { --chart-0: #0f8a63; --chart-1: #b85a14; --chart-2: #5a55b5; --chart-3: #b3365b; }
+@media (prefers-color-scheme: dark) { :root { --chart-0: #1fa07a; --chart-1: #d4752a; --chart-2: #9a94ea; --chart-3: #e8658a; } }
 .charts { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); gap: 16px; align-items: start; }
 .chart { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; padding: 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--r); }
 .charts + .hint { margin-top: 12px; }
@@ -453,6 +453,7 @@ dialog::backdrop { background: rgb(8 20 15 / .55); }
 .links .plot svg { width: 100%; min-width: 620px; height: auto; }
 .links .line { stroke-width: 2; }
 .links .s0 .line { stroke: var(--chart-0); }
+.links .s3 .line, .key.s3 path { stroke: var(--chart-3); stroke-width: 3; }
 .links .s1 .line { stroke: var(--chart-1); stroke-dasharray: 7 5; }
 .links .s2 .line { stroke: var(--chart-2); stroke-dasharray: 1 5; }
 .links .s1 .arrow { fill: var(--chart-1); }

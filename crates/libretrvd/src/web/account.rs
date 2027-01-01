@@ -611,7 +611,7 @@ pub(super) async fn prove(
         && network::on(shared)
     {
         return match network::known(shared, web, client, pass).await {
-            Ok(network::Known::Player(login)) if login.account == mine.account => Ok(*login),
+            Ok(player) if player.has(mine.account) => Ok(mine.clone()),
             Ok(_) => Err(refusal(401, form, Some("password"), wrong_password())),
             Err((status, why)) => Err(refusal(status, form, None, why)),
         };

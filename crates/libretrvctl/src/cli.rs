@@ -484,6 +484,12 @@ pub enum ServerCommand {
         /// Players get the official files of the version played here, not this server's own.
         #[arg(long, requires = "network")]
         official: bool,
+        /// How many characters one Network account may have here.
+        #[arg(long, default_value_t = 6, requires = "network")]
+        characters: u32,
+        /// Characters of one Network account do not play at the same time.
+        #[arg(long, requires = "network")]
+        one_at_a_time: bool,
     },
     /// Show the mods that the launcher keeps out of the game.
     BannedMods,
@@ -531,6 +537,22 @@ pub enum ServerCommand {
     DeleteNews {
         /// Its number in the list.
         number: i64,
+    },
+    /// Show the update log that launchers have.
+    Updates,
+    /// Add updates to that log from a JSON file, or replace those of the same part and version.
+    PostUpdates {
+        /// One update, a list of them, or {"updates": [...]}. Each has "of" (game, launcher or
+        /// server), "version", "changes" ({"Added": ["..."], "Fixed": ["..."]}, the names are
+        /// yours), and perhaps "title" and "at" (2026-12-31T18:00:00Z). - reads the standard input.
+        file: PathBuf,
+    },
+    /// Take an update out of that log.
+    DeleteUpdate {
+        /// What it is of.
+        of: UpdatePartArg,
+        /// Its version.
+        version: String,
     },
     /// Set the picture that the launcher shows, or clear it.
     Banner {
@@ -717,7 +739,7 @@ pub enum ModCommand {
         #[arg(long, conflicts_with = "account")]
         all: bool,
     },
-    /// List what accounts have in common: addresses, invites and one-sided trades. A hint, not proof.
+    /// List what players have in common: PCs, addresses, invites and one-sided trades. A hint, not proof.
     Links {
         /// Only what is within two steps of this account.
         #[arg(value_parser = quiet::<AccountRef>())]
@@ -3566,6 +3588,27 @@ where
                 format!("invalid {what}: {invalid}"),
             )
         })
+    }
+}
+
+/// What an update is of.
+#[derive(Clone, Copy, Debug, ValueEnum)]
+pub enum UpdatePartArg {
+    /// The game.
+    Game,
+    /// The launcher.
+    Launcher,
+    /// The server.
+    Server,
+}
+
+impl From<UpdatePartArg> for libretrv_admin::UpdatePart {
+    fn from(part: UpdatePartArg) -> Self {
+        match part {
+            UpdatePartArg::Game => Self::Game,
+            UpdatePartArg::Launcher => Self::Launcher,
+            UpdatePartArg::Server => Self::Server,
+        }
     }
 }
 

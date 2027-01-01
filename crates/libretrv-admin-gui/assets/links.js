@@ -1,16 +1,20 @@
-// The map of what accounts have in common, drawn as SVG, with the same as a table.
-import { can, el, go, link, load, nameOf, notice, number, people, plural, read, section, table, tag } from './ui.js';
+// The map of what players have in common, drawn as SVG, with the same as a table.
+import { can, el, go, link, load, notice, number, people, plural, read, section, table, tag } from './ui.js';
 import { svg } from './chart.js';
-import { areaPage, named } from './players.js';
+import { areaPage, playerLinkOf, playerName } from './players.js';
 
 const WIDE = 900;
 const HIGH = 560;
 const EDGE = 60;
 const KINDS = {
+  pc: { key: 3, title: 'Same PC', says: (l) => `played on ${plural(l.count, 'shared PC')}` },
   address: { key: 0, title: 'Same address', says: (l) => `logged in from ${plural(l.count, 'shared address', 'shared addresses')}` },
   invite: { key: 1, title: 'Invite', says: () => 'invited them' },
   gifts: { key: 2, title: 'One-sided trades', says: (l) => `gave them something for nothing in ${plural(l.count, 'trade')}` },
 };
+
+// What both did, so that it has no arrow.
+const BOTH = ['pc', 'address'];
 
 // Where each account goes: all push each other away and links pull. It starts from a ring, so the same map is
 // drawn the same way each time.
@@ -66,7 +70,7 @@ function line(l, side, at) {
   const middle = far / 2;
   return svg('g', { class: `link s${kind.key}` },
     svg('path', { class: 'line', d: `M${point(0, 0)}L${point(far, 0)}` }),
-    ...(l.kind === 'address' ? [] : [svg('path', { class: 'arrow', d: `M${point(middle + 6, 0)}L${point(middle - 5, 5)}L${point(middle - 5, -5)}Z` })]));
+    ...(BOTH.includes(l.kind) ? [] : [svg('path', { class: 'arrow', d: `M${point(middle + 6, 0)}L${point(middle - 5, 5)}L${point(middle - 5, -5)}Z` })]));
 }
 
 const key = (kind) => svg('svg', { class: `key s${kind.key}`, width: 26, height: 10, 'aria-hidden': 'true' }, svg('path', { d: 'M1 5H25' }));
@@ -78,11 +82,11 @@ function drawing({ accounts, links }, all, chosen) {
     const pair = [Math.min(l.from, l.to), Math.max(l.from, l.to)].join();
     const nth = beside.get(pair) || 0;
     beside.set(pair, nth + 1);
-    return line(l, [0, 6, -6][nth], at);
+    return line(l, [0, 6, -6, 12][nth], at);
   });
   const dots = accounts.map(({ account, banned }) => {
     const { x, y } = at.get(account.id);
-    const name = nameOf(named(all, account));
+    const name = playerName(all, account);
     const dot = svg('g', { class: `account${banned ? ' banned' : ''}${account.id === chosen ? ' chosen' : ''}`, transform: `translate(${x.toFixed(1)} ${y.toFixed(1)})` },
       svg('title', {}, banned ? `${name}, banned` : name),
       banned ? svg('rect', { x: -7, y: -7, width: 14, height: 14 }) : svg('circle', { r: 7 }),
@@ -98,21 +102,21 @@ function drawing({ accounts, links }, all, chosen) {
 function draw([map, all], chosen) {
   const { accounts, links } = map;
   const by = new Map(accounts.map((a) => [a.account.id, a]));
-  const who = (id) => { const one = by.get(id); return el('span', {}, link(`#/players/${id}/moderation`, nameOf(named(all, one.account))), one.banned ? [' ', tag('banned', 'bad')] : null); };
+  const who = (id) => { const one = by.get(id); return el('span', {}, playerLinkOf(all, one.account), one.banned ? [' ', tag('banned', 'bad')] : null); };
   const left = [
     map.left_out ? `${plural(map.left_out, 'linked player')} more found no room here. Open the map of one player to see theirs.` : null,
     map.crowded ? `${plural(map.crowded, 'address', 'addresses')} used by more than ${map.address_accounts_max} players ${map.crowded === 1 ? 'is' : 'are'} left out.` : null,
   ].filter(Boolean).join(' ');
   return el('div', { class: 'page' },
-    notice('plain', 'This is a hint, not proof. Families, schools and friends share an address, invite each other and give things away.'),
+    notice('plain', 'This is a hint, not proof. Families share a PC and an address, and friends invite each other and give things away.'),
     links.length ? drawing(map, all, chosen) : null,
     left ? el('p', { class: 'hint' }, left) : null,
-    section({ title: 'The links', text: `Shared addresses as long as they are kept, all invites, and trades of the last ${plural(map.gift_days, 'day')} in which one side gave nothing at least ${number(map.gifts_min)} times.` }, table({
+    section({ title: 'The links', text: `Shared PCs and addresses as long as they are kept, all invites, and trades of the last ${plural(map.gift_days, 'day')} in which one side gave nothing at least ${number(map.gifts_min)} times.` }, table({
       rows: links, filter: true, none: chosen ? 'Nothing links this player to another.' : 'No players are linked.', caption: 'What links which players',
       columns: [
-        { title: 'Player', main: true, value: (l) => who(l.from), raw: (l) => nameOf(named(all, by.get(l.from).account)) },
-        { title: 'Link', value: (l) => (l.kind === 'address' ? `both ${KINDS.address.says(l)}` : KINDS[l.kind].says(l)) },
-        { title: 'Other player', value: (l) => who(l.to), raw: (l) => nameOf(named(all, by.get(l.to).account)) },
+        { title: 'Player', main: true, value: (l) => who(l.from), raw: (l) => playerName(all, by.get(l.from).account) },
+        { title: 'Link', value: (l) => (BOTH.includes(l.kind) ? `both ${KINDS[l.kind].says(l)}` : KINDS[l.kind].says(l)) },
+        { title: 'Other player', value: (l) => who(l.to), raw: (l) => playerName(all, by.get(l.to).account) },
       ],
       buttons: (l) => (chosen === l.to ? [] : [link(`#/players/links/${l.to}`, 'Their map')]),
     })));
@@ -120,7 +124,7 @@ function draw([map, all], chosen) {
 
 export function linksPage({ account }) {
   const id = account ? Number(account) : null;
-  return areaPage('Links', id ? 'What links this player to others, up to two steps away.' : 'What players have in common: addresses, invites and one-sided trades.', '#/players/links',
+  return areaPage('Links', id ? 'What links this player to others, up to two steps away.' : 'What players have in common: PCs, addresses, invites and one-sided trades. All characters of a Network account count as one player.', '#/players/links',
     id ? el('p', {}, link('#/players/links', 'All players'), ' | ', link(`#/players/${id}/moderation`, 'This player')) : null,
     load(() => Promise.all([read('watch.links', id ? { account: id } : {}), people()]), (got) => draw(got, id), { lines: 8 }));
 }
