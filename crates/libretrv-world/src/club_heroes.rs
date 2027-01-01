@@ -39,8 +39,7 @@ pub struct HeroData {
 }
 
 impl HeroData {
-    /// The data, checked: three tiers of 1 to [`MAX_POINTS`] points, the arrival's bounds in
-    /// order.
+    /// The data, checked: three tiers of 1 to [`MAX_POINTS`] points, the arrival's bounds in order.
     pub(crate) fn checked(self) -> Result<Self, String> {
         let points_fit = (self.points.iter()).all(|tier| (1..=MAX_POINTS).contains(&tier.len()));
         if self.points.len() != 3 || !points_fit {
@@ -239,7 +238,8 @@ pub fn yaw(turns: u8) -> f32 {
     f32::from(turns % 4) * std::f32::consts::FRAC_PI_2
 }
 
-/// A Rally of Heroes standing in a loaded club world (`Registry::raise_rally`).
+/// A Rally of Heroes standing in a loaded club world (`Registry::raise_rally`). One that isn't
+/// placed has no points.
 #[derive(Clone, Debug)]
 pub(crate) struct Rally {
     club: ClubId,
@@ -351,13 +351,11 @@ impl Registry {
 
     /// Moves `world`'s Rally to where its club's fixtures put it now, after its Rally of Heroes
     /// fixture was placed, taken up or upgraded: its points and heroes taken away and
-    /// raised again there, every point's row in the change. `None` for a world no club holds.
+    /// raised again there, every point's row in the change. `None` for a world with no Rally.
     pub fn move_rally(&mut self, world: WorldId) -> Option<RallyChange> {
-        let club = self.instance(world)?.club()?;
-        let mut change = RallyChange::new(club, world);
-        if let Some(old) = self.rallies.remove(&world)
-            && let Some(instance) = self.instance_mut(world)
-        {
+        let old = self.rallies.remove(&world)?;
+        let mut change = RallyChange::new(old.club, world);
+        if let Some(instance) = self.instance_mut(world) {
             for id in old.heroes.values().chain(old.points.values()) {
                 if let Some((_, events)) = instance.take_object(*id) {
                     change.events.extend(events);
@@ -371,8 +369,7 @@ impl Registry {
         Some(change)
     }
 
-    /// Raises `world`'s Rally (`Registry::raise_rally`): the spawns of its points and heroes; none
-    /// while its club has placed none.
+    /// Raises `world`'s Rally (`Registry::raise_rally`): the spawns of its points and heroes.
     fn raise(&mut self, world: WorldId) -> Vec<Outgoing> {
         let Some(instance) = self.instance(world) else {
             return Vec::new();
@@ -382,19 +379,23 @@ impl Registry {
         else {
             return Vec::new();
         };
-        let Some((place, tier)) = self.placed_rally(club) else {
-            return Vec::new();
-        };
         let data = self.content().data.clubs().heroes.clone();
+        let placed = self.placed_rally(club);
+        let [x, y, z] = placed.map_or([0; 3], |(place, _)| place.at);
         let mut rally = Rally {
             club,
-            anchor: BlockPos::new(place.at[0], place.at[1], place.at[2]),
-            turns: place.turns,
-            tier: tier.saturating_add(1),
+            anchor: BlockPos::new(x, y, z),
+            turns: placed.map_or(0, |(place, _)| place.turns),
+            tier: placed.map_or(1, |(_, tier)| tier.saturating_add(1)),
             points: BTreeMap::new(),
             heroes: BTreeMap::new(),
         };
         let mut events = Vec::new();
+        if placed.is_none() {
+            // The heroes it held wait for it to stand again.
+            self.rallies.insert(world, rally);
+            return events;
+        }
         let points = data.points_of(rally.tier).len();
         for slot in (0..points).filter_map(|slot| u8::try_from(slot).ok()) {
             let Some(cell) = rally.cell(slot, &data) else {
@@ -503,8 +504,7 @@ impl Registry {
         let content = std::sync::Arc::clone(self.content());
         let data = &content.data.clubs().heroes;
         let held = self.club_heroes(club).unwrap_or_default();
-        let empty: Vec<u8> = (0..data.points_of(tier).len())
-            .filter_map(|slot| u8::try_from(slot).ok())
+        let empty: Vec<u8> = (rally.points.keys().copied())
             .filter(|slot| !held.contains_key(slot))
             .collect();
         let present: BTreeSet<String> = held.values().map(|hero| hero.prefab.clone()).collect();
