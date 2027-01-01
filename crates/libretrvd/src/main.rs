@@ -203,10 +203,11 @@ fn run(cli: &Cli) -> ExitCode {
         if let Some(geode) = prepared.geode_hub {
             builder = builder.geode_hub(geode);
         }
+        let shutdown = shutdown_signal();
         let server = builder.start().await?;
         drop(grace);
         let restart = server.restart_flag();
-        let stopped = server.run_until(shutdown_signal()).await;
+        let stopped = server.run_until(shutdown).await;
         Ok::<_, libretrvd::StartError>(stopped.map(|()| restart.load(Ordering::Relaxed)))
     });
     match outcome {
@@ -226,24 +227,27 @@ fn run(cli: &Cli) -> ExitCode {
     }
 }
 
-/// Completes at SIGTERM or SIGINT.
-async fn shutdown_signal() {
+/// Completes at SIGTERM or SIGINT; a SIGTERM counts from the call on, before the first poll.
+fn shutdown_signal() -> impl Future<Output = ()> {
     use tokio::signal::unix::{SignalKind, signal};
-    match signal(SignalKind::terminate()) {
-        Ok(mut terminate) => {
-            tokio::select! {
-                _ = terminate.recv() => info!("SIGTERM received"),
-                result = tokio::signal::ctrl_c() => match result {
-                    Ok(()) => info!("SIGINT received"),
-                    Err(error) => error!(%error, "cannot wait for SIGINT"),
-                },
+    let terminate = signal(SignalKind::terminate());
+    async move {
+        match terminate {
+            Ok(mut terminate) => {
+                tokio::select! {
+                    _ = terminate.recv() => info!("SIGTERM received"),
+                    result = tokio::signal::ctrl_c() => match result {
+                        Ok(()) => info!("SIGINT received"),
+                        Err(error) => error!(%error, "cannot wait for SIGINT"),
+                    },
+                }
             }
-        }
-        Err(error) => {
-            error!(%error, "cannot listen for SIGTERM; only SIGINT stops trvd");
-            if let Err(error) = tokio::signal::ctrl_c().await {
-                error!(%error, "cannot wait for SIGINT either");
-                std::future::pending::<()>().await;
+            Err(error) => {
+                error!(%error, "cannot listen for SIGTERM; only SIGINT stops trvd");
+                if let Err(error) = tokio::signal::ctrl_c().await {
+                    error!(%error, "cannot wait for SIGINT either");
+                    std::future::pending::<()>().await;
+                }
             }
         }
     }
