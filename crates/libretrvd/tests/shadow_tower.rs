@@ -335,6 +335,27 @@ fn cleared(store: &mut libretrv_store::Store, account: libretrv_store::AccountId
     profile.unwrap();
 }
 
+/// The blocks of the lobby and of a run, their stations' too, say that nothing breaks them.
+#[test]
+fn tower_blocks_are_protected() {
+    let tower = tower(1);
+    let run = tower.run(1, Difficulty::Normal, 0, &[]).unwrap();
+    for pads in [&**tower.lobby(), &run] {
+        for room in 0..pads.rooms().len() {
+            let cells = pads.cells(room).unwrap();
+            let columns = cells.spans().flat_map(|((x, z), _)| cells.column(x, z));
+            let mut solid = columns
+                .filter_map(|(_, cell)| cell.filter(|cell| cell.is_solid()))
+                .peekable();
+            assert!(solid.peek().is_some());
+            let marked = |cell: libretrv_content::kiwi::Cell| {
+                cell.data & libretrvd::world::columns::PROTECTED_CELL_BIT != 0
+            };
+            assert!(solid.all(marked), "room {room}");
+        }
+    }
+}
+
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn station_opens_floor_for_flux() {
     const ALICE: u64 = 900_000_000_000_811;

@@ -32,6 +32,20 @@ fn count(room: &Room, spot: Spot) -> usize {
         .count()
 }
 
+/// The tower of the kits `TRV_DUNGEONS` names, its floors' levels `sets`, and the kits.
+fn real_tower(sets: &FloorSets) -> Option<(Tower, Kits)> {
+    let dir = std::env::var("TRV_DUNGEONS").ok()?;
+    let dir = Path::new(&dir);
+    let (kits, _) = load_kits(dir, &KitLimits::DEFAULT).unwrap();
+    let kits = Kits::new(kits, Arc::new(FilePieces::new(KitLimits::DEFAULT)), &[]);
+    let read = |rooted: &libretrv_world::tower::Rooted| {
+        let folder = dir.join(&rooted.kit);
+        load_rooted(&folder, &rooted.root, &KitLimits::DEFAULT).map_err(|error| error.to_string())
+    };
+    let tower = Tower::new(TowerData::builtin().clone(), sets, &kits, read).unwrap();
+    Some((tower, kits))
+}
+
 #[test]
 fn hard_floor_plans_three_dungeons() {
     let data = TowerData::builtin();
@@ -162,17 +176,9 @@ fn hard_floor_plans_three_dungeons() {
     let fragments = fragments.map(|fragment| format!("item/crafting/{fragment}"));
     assert_eq!(dropped.collect::<Vec<_>>(), fragments);
     assert!(fragments.iter().all(|fragment| item(fragment).is_some()));
-    let Ok(dir) = std::env::var("TRV_DUNGEONS") else {
+    let Some((tower, kits)) = real_tower(&sets) else {
         return;
     };
-    let dir = Path::new(&dir);
-    let (kits, _) = load_kits(dir, &KitLimits::DEFAULT).unwrap();
-    let kits = Kits::new(kits, Arc::new(FilePieces::new(KitLimits::DEFAULT)), &[]);
-    let read = |rooted: &libretrv_world::tower::Rooted| {
-        let folder = dir.join(&rooted.kit);
-        load_rooted(&folder, &rooted.root, &KitLimits::DEFAULT).map_err(|error| error.to_string())
-    };
-    let tower = Tower::new(data.clone(), &sets, &kits, read).unwrap();
     assert_eq!(tower.pool().len(), data.kits.len());
     // The lobby places the Shadowy Market, route B's soul trades.
     let mut objects = tower.lobby_objects().iter();
@@ -189,6 +195,7 @@ fn hard_floor_plans_three_dungeons() {
         let [x, y, z] = station.cell.to_array();
         let cell = lobby.cell(x, y, z);
         assert_eq!((cell.kind, cell.data & 0xFF_FFFF), (77, 0));
+        assert_ne!(cell.data & libretrv_world::PROTECTED_CELL_BIT, 0);
         let records = lobby.cells(0).unwrap().records(x, z);
         assert!(records.iter().any(|(at, _)| *at == y));
         let mut objects = tower.lobby_objects().iter();
@@ -2541,4 +2548,61 @@ fn minibosses_drop_key_fragments() {
     assert_eq!(held(registry), [6, 6, 0]);
     let normal = registry.inventory(SessionId(1)).unwrap();
     assert_eq!(normal.count_of(NORMAL_FRAGMENT), 0);
+}
+
+/// A blast wears nothing of a run's rooms, whose blocks tell the client so themselves: it shows the
+/// blasts of its player before the server does. Their barricades still open
+/// ([`barricades_clear_with_quest`]).
+#[test]
+fn blast_leaves_a_run_whole() {
+    use libretrv_world::{PROTECTED_CELL_BIT, wear::BlockTool};
+
+    let blast = BlockTool {
+        power: 500,
+        damage: 3_000,
+        damage_type: 1,
+    };
+    let (mut t, world) = run(sealed_pads());
+    let pos = block(&t, world, 0, [5, 0, 5]);
+    let [x, y, z] = pos.to_array();
+    let cell = t.instance(world).pads().unwrap().cell(x, y, z);
+    assert!(cell.is_solid());
+    assert_ne!(cell.data & PROTECTED_CELL_BIT, 0);
+    let hits = (t.registry).hit_blocks(SessionId(1), &[pos], blast, Instant::now());
+    let hits = hits.unwrap();
+    assert!(
+        hits.events.is_empty() && hits.worn_out.is_empty(),
+        "{hits:?}"
+    );
+}
+
+/// Nobody digs a way through a run, so each of the kits' rooms is passed without.
+#[test]
+fn real_rooms_need_no_digging() {
+    let Some(root) = crate::common::install_root() else {
+        return;
+    };
+    let install = libretrv_content::Install::open(&root).unwrap();
+    let Some((tower, _)) = real_tower(&FloorSets::load(&install).unwrap()) else {
+        return;
+    };
+    let data = libretrv_world::data::Data::builtin();
+    let mut shut = BTreeMap::new();
+    for kit in tower.pool() {
+        for seed in 0..2 {
+            let run = tower.kit_floor_run(&kit.name, 1, Difficulty::Normal, seed, &[]);
+            let why = run.unwrap().check(0, data).unwrap().why;
+            if !why.is_empty() {
+                shut.insert((kit.name.as_str(), seed), why);
+            }
+        }
+    }
+    for floor in 1..=tower.data().floors.len() {
+        let run = tower.run(floor, Difficulty::Normal, 0, &[]).unwrap();
+        let why = run.check(run.rooms().len() - 1, data).unwrap().why;
+        if !why.is_empty() {
+            shut.insert(("a Pinnacle", floor as u64), why);
+        }
+    }
+    assert!(shut.is_empty(), "{shut:#?}");
 }

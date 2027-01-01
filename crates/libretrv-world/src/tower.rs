@@ -580,6 +580,7 @@ impl Tower {
         let layout = assemble(&lobby, 0).ok_or_else(|| invalid("its lobby".into()))?;
         let lobby =
             Pads::new([(lobby, layout)], source.as_ref())?.with_stations(source.as_ref(), 0)?;
+        let lobby = lobby.protected();
         let lobby_objects = lobby.objects();
         Ok(Self {
             data,

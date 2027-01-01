@@ -8,7 +8,9 @@ use libretrv_content::dungeon::{Kit, KitKind};
 use libretrv_content::kiwi::Cell;
 use libretrv_store::{Aabb, TowerArrival};
 
-use crate::columns::{AIR_CELL, COLUMN_EDGE, COLUMN_HEIGHT, ColumnData, ShellTemplate};
+use crate::columns::{
+    AIR_CELL, COLUMN_EDGE, COLUMN_HEIGHT, ColumnData, PROTECTED_CELL_BIT, ShellTemplate,
+};
 use crate::dungeon_reach::{DungeonReach, RoomWalk};
 use crate::dungeon_runs::{Portal, PortalPlan, Prop, boss_of, stand, start_of};
 use crate::dungeons::{Bounds, DungeonCells, Layout, PieceSource, Placed, PlacedDungeon, Spot};
@@ -421,6 +423,11 @@ impl Pads {
                     continue;
                 };
                 let open = std::mem::replace(&mut object.path, closed.clone());
+                // The lobby and the Pinnacles, where stations stand, are protected whole.
+                let cell = Cell {
+                    data: cell.data | PROTECTED_CELL_BIT,
+                    ..cell
+                };
                 Arc::make_mut(cells).stand(at, cell, switch.record.clone());
                 self.stations.push(Station {
                     cell: object.cell,
@@ -431,6 +438,16 @@ impl Pads {
             }
         }
         Ok(self)
+    }
+
+    /// These rooms with every block marked so that nothing wears it down. The client knows a protected world by nothing else: it shows the blasts of
+    /// its player before trvd refuses them.
+    #[must_use]
+    pub fn protected(mut self) -> Self {
+        for cells in &mut self.cells {
+            Arc::make_mut(cells).protect();
+        }
+        self
     }
 
     /// Its stations ([`Pads::with_stations`]).
@@ -505,7 +522,8 @@ impl Pads {
     /// These rooms as a Shadow Tower run's of `tower`'s data ([`RoomRun`]), at zone level
     /// `level`. Room `i` is of the kind `kinds[i]`. A dungeon's enemy spots take its floor
     /// type's mobs in turn, each as many times as its count, with its Cursed Skulls. Its objects
-    /// of a prefab the data leaves out go, and its first open next portal is the closed one.
+    /// of a prefab the data leaves out go, and its first open next portal is the closed one. Its
+    /// blocks are protected ([`Pads::protected`]).
     #[must_use]
     pub fn with_runs(
         mut self,
@@ -514,6 +532,8 @@ impl Pads {
         tower: &TowerData,
         marks: &[TowerArrival],
     ) -> Self {
+        // Before the walks that find the portals each room needs: nobody digs a way in a run.
+        self = self.protected();
         let Next { closed, open } = &tower.next;
         let rooms = self.rooms.iter().zip(&self.cells);
         let rooms = rooms.zip(&mut self.objects).zip(kinds);
