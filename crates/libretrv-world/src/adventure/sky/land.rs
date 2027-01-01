@@ -153,12 +153,6 @@ pub(super) trait Shape: std::fmt::Debug + Send + Sync {
     /// The natural cells of the block column `(x, z)` of `land`'s ground `ground`, not air,
     /// rising.
     fn column(&self, land: &Land, ground: usize, x: i32, z: i32) -> Vec<(i32, Cell)>;
-
-    /// Whether a pond plate covers the block column `(x, z)`: its top is the plate's, and no
-    /// ore, tree, rock or lot stands on it.
-    fn plated(&self, _land: &Land, _ground: usize, _x: i32, _z: i32) -> bool {
-        false
-    }
 }
 
 /// What a Skylands ground's model is made from: its biome and its file's `ground` block (its
@@ -388,19 +382,6 @@ impl Land {
         Some((y, top == cells.grass || top == cells.dirt))
     }
 
-    /// Whether a pond plate covers the block column `(x, z)`: no ore, tree, rock or lot stands
-    /// on its top.
-    #[must_use]
-    pub fn plated(&self, x: i32, z: i32) -> bool {
-        match self
-            .ground_at(x, z)
-            .map(|ground| (ground, &self.grounds[ground]))
-        {
-            Some((ground, ZoneLand::Shaped(shape, _))) => shape.plated(self, ground, x, z),
-            _ => false,
-        }
-    }
-
     /// The natural cells of the block column `(x, z)` that are not air, rising.
     #[must_use]
     pub fn column(&self, x: i32, z: i32) -> Vec<(i32, Cell)> {
@@ -616,7 +597,7 @@ impl OreGround for Land {
             return None;
         }
         let (y, natural) = self.natural_top(x, z)?;
-        (natural && !self.plated(x, z)).then_some(y)
+        natural.then_some(y)
     }
 
     fn extra_mix(&self, layer: &OreLayer, x: i32, z: i32) -> &[super::super::ore::MixIn] {

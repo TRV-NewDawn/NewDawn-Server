@@ -884,8 +884,8 @@ fn shrine_merchant_takes_adventurine() {
 }
 
 /// A Novice world's Good Karma monkeys stand in its highlands hexes as their prefab's givers
-/// (`libretrv_world::npcs`), once a player is near: a monkey's begin stands for the client's dialog, and its
-/// `RequestAdventure` takes its adventure with the monkey as the giver.
+/// (`libretrv_world::npcs`), once a player is near: a monkey's begin stands for the client's
+/// dialog, and its `RequestAdventure` takes its adventure with the monkey as the giver.
 #[test]
 fn karma_monkey_gives_adventure() {
     use libretrv_world::worlds::ZoneLevel;

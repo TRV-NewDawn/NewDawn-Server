@@ -49,7 +49,8 @@ The `lighthouse`, `rainbow` and `skystones` kits, which stood in the Peaceful Hi
 | Drowned World | reaches twice as far, with larger, hilly, wooded islands; eight of each dragon lair instead of two |
 | Igneous Islands | reach twice as far, with larger islands, volcanoes and no ring of sand |
 | Tutorial | the village stands as high as before, on the new relief |
-| Sky Realm, Skylands, Everdark, Geode Topside's own world, hub, Shadow Tower, Delves | the same |
+| Cursed Skylands | no ponds in the air; the small islands lie closer, 8 blocks apart at least; the land slopes to the dungeons, and rock hangs around what reaches under it |
+| Sky Realm, Everdark, Geode Topside's own world, hub, Shadow Tower, Delves | the same |
 | Clubs' worlds | the same: `club_lands_keep_their_ground` pins every terraformer's ground as it was before |
 
 ### How long a world lives

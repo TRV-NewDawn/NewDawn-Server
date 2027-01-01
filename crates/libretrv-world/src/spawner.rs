@@ -1797,7 +1797,7 @@ impl Ground for OpenGround<'_> {
             Some(sky) => {
                 let height = self.ground.height(x, z);
                 (place == Place::Ground)
-                    .then(|| sky.land().natural_top(x, z) == Some((height, true)))
+                    .then(|| self.ground.fitted_top(sky, x, z) == Some((height, true)))
                     .and_then(|top| top.then_some(height + 1))
             }
             None => {

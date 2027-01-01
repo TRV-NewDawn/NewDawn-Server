@@ -123,7 +123,7 @@ pub const NEAR_MARGIN: i32 = 64;
 /// The version of how a ground places its dungeons and makes room for them: a change bumps it,
 /// since stored edits sit on the ground it makes. A ground with dungeons names it in its profile
 /// ([`AdventureGround::profile`]).
-pub const PLACING_VERSION: u32 = 36;
+pub const PLACING_VERSION: u32 = 37;
 
 /// The hexes the map's dungeon list covers from the world's load: this many rings around the
 /// spawn's hex. The dungeons past them join it as players come near
@@ -1454,6 +1454,13 @@ impl AdventureGround {
         Footing::new(&kits.feet, kits.source(), (kit, layout), [island, hangs])
     }
 
+    /// Where `kit`'s `layout` stands on an island of the sky, or with `hangs` what of it lies under
+    /// the island ([`Footing`]).
+    pub(super) fn sky_foot(&self, kit: &Kit, layout: &Layout, hangs: bool) -> Option<Footing> {
+        let kits = &self.dungeons.kits;
+        Footing::new(&kits.feet, kits.source(), (kit, layout), [false, hangs])
+    }
+
     /// Whether the ground under what hangs of `placed` would have to be dug away deeper than
     /// [`LARGE_STEP`]: it would hang in a pit.
     fn in_a_pit(&self, placed: &PlacedDungeon) -> bool {
@@ -2177,7 +2184,7 @@ impl AdventureGround {
     /// The highest the ground may stand in the block column `(x, z)` beside an open pit of
     /// `dungeon`'s ([`PlacedDungeon::pit`]): a flank from the pit's floor up, here steep and there
     /// gentle, with lumps on it, its foot round at the box's corners.
-    fn pit_flank(&self, dungeon: &PlacedDungeon, x: i32, z: i32) -> Option<i32> {
+    pub(super) fn pit_flank(&self, dungeon: &PlacedDungeon, x: i32, z: i32) -> Option<i32> {
         use super::shapes::toolbox::relief::Swell;
         let reach = dungeon.reach(x, z);
         if reach > RELIEF_RAMP_MOST {
@@ -2261,7 +2268,7 @@ impl AdventureGround {
     /// How far down the rock around the rooms of `dungeon`, on a plate, hangs in the block column
     /// `(x, z)` ([`PlacedDungeon::root`]): its outline wanders, and lumps and spikes hang from it,
     /// all of it outward and down, so that it bares no room.
-    fn ragged_root(&self, dungeon: &PlacedDungeon, x: i32, z: i32) -> Option<i32> {
+    pub(super) fn ragged_root(&self, dungeon: &PlacedDungeon, x: i32, z: i32) -> Option<i32> {
         use super::shapes::toolbox::relief::Swell;
         /// The side of the squares that may hold a spike, in blocks.
         const SPIKES: i32 = 9;

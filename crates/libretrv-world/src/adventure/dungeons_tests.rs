@@ -947,7 +947,7 @@ fn skylands(seed: u32) -> AdventureGround {
 }
 
 /// With the archive, against the capture. In the capture's seed, every odd-odd hex of zones 6-10
-/// holds one Large on its square's centre, its plug 82 to 95 over land. Lairs come from their
+/// holds one Large on its square's centre, its plug on the land around it, 78 to 108. Lairs come from their
 /// host layer's pool alone, none in zones 0-5, 11 or 13. Their anchors are 31 or more apart (the
 /// larger of x and z). A land lair's anchor is over land, and an air lair's record within the
 /// deciles' 54 to 181. There is no outpost but the pads, and lots only where a cornerstones row
@@ -987,7 +987,7 @@ fn the_skylands_structures_keep_its_rules() {
             let [x, y, z] = large.origin;
             assert_eq!([x, z], square_centre(g.layout().site(hex)), "{hex:?}");
             assert!(
-                (82..=95).contains(&y) && land.natural_top(x, z).is_some(),
+                (78..=108).contains(&y) && land.natural_top(x, z).is_some(),
                 "{hex:?} {y}"
             );
             larges += 1;
@@ -1227,4 +1227,51 @@ fn dungeons_in_use_stay_past_the_budget() {
     assert_eq!(memo.entries.len(), 21);
     let rows: usize = memo.entries.values().map(|(cells, _)| cells.kept()).sum();
     assert_eq!(memo.rows, rows);
+}
+
+/// With the archive: on the Skylands' land no kit's lowest block hangs over nothing, rock covers
+/// it, and the land comes to its walls without one of its own: of the steps between two columns
+/// within 10 blocks of a kit under a hundredth is 3 high or more.
+#[test]
+fn skylands_land_fits_its_kits() {
+    let Some((kits, pads)) = gem_kits() else {
+        return;
+    };
+    let g = skylands(SKY)
+        .with_shrines(&pads)
+        .with_dungeons(kits)
+        .with_lots(Data::builtin());
+    let sky = g.sky().unwrap();
+    let top = |x: i32, z: i32| g.fitted_top(sky, x, z).map(|(y, _)| y);
+    let (mut stood, mut steps, mut walls) = (0, 0, 0);
+    for hex in (0..=2).flat_map(|ring| Hex::ORIGIN.ring(ring)) {
+        for kit in g.dungeons_of(hex).iter().filter(|kit| !kit.in_air()) {
+            stood += 1;
+            let cells = g.dungeon_cells(kit);
+            for ((x, z), _) in cells.spans() {
+                let block = |(_, cell): &(i32, Option<libretrv_content::kiwi::Cell>)| {
+                    cell.is_some_and(|c| c.kind != 0)
+                };
+                let lowest = cells.column(x, z).find(block).map(|(y, _)| y);
+                if let Some(y) = lowest.filter(|y| *y <= kit.floor()) {
+                    let name = &kit.kit.name;
+                    assert_ne!(g.cell(x, y - 1, z).kind, 0, "{name} at {x} {y} {z}");
+                }
+            }
+            let ([x0, z0], [x1, z1]) = kit.extent();
+            for (x, z) in (x0 - 10..=x1 + 10).flat_map(|x| (z0 - 10..=z1 + 10).map(move |z| (x, z)))
+            {
+                if !(1..=10).contains(&kit.reach(x, z)) {
+                    continue;
+                }
+                if let (Some(a), Some(b)) = (top(x, z), top(x + 1, z)) {
+                    steps += 1;
+                    // Farther apart they are two islands.
+                    walls += usize::from((3..24).contains(&(a - b).abs()));
+                }
+            }
+        }
+    }
+    eprintln!("{stood} kits, {walls} walls of {steps} steps");
+    assert!(stood >= 30 && walls * 100 < steps);
 }

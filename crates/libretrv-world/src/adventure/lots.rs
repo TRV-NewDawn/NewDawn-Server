@@ -137,9 +137,6 @@ pub struct IslandRow {
     /// The least share of its ring on land.
     #[serde(default)]
     pub ring_land: f64,
-    /// Whether its lots lie on the low ground under a pond plate.
-    #[serde(default)]
-    pub through_plates: bool,
     #[serde(rename = "src")]
     _src: String,
 }
@@ -355,24 +352,17 @@ impl AdventureGround {
         let land = sky.land();
         let (last, middle) = (COLUMN_EDGE - 1, COLUMN_EDGE / 2);
         let own = land.ground_at(x + middle, z + middle);
-        // The ground's top at a block column of its own ground, liquids aside. Where the row lays
-        // through plates, it is the low ground's under a plate (the plate's lowest cell over the
-        // first gap down). None over the void, on another ground (a lot stands in its own, and
-        // reads no other's) or on a plate otherwise.
+        // The ground's top at a block column of its own ground, liquids aside. None over the void
+        // or on another ground (a lot stands in its own, and reads no other's).
         let ground = |x: i32, z: i32| -> Option<i32> {
             if land.ground_at(x, z) != own {
                 return None;
             }
             let column = land.column(x, z);
-            let solid = column
+            let mut solid = column
                 .iter()
                 .filter(|(_, cell)| !crate::block_kinds::liquid(cell.kind));
-            let solid: Vec<i32> = solid.map(|&(y, _)| y).collect();
-            if !land.plated(x, z) {
-                return solid.last().copied();
-            }
-            let gap = solid.windows(2).rev().find(|pair| pair[1] > pair[0] + 1);
-            gap.filter(|_| row.through_plates).map(|pair| pair[0])
+            solid.next_back().map(|&(y, _)| y)
         };
         let inside = SAMPLES
             .iter()
