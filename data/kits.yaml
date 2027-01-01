@@ -30,10 +30,10 @@ name_words:                          # a world.dungeons kit kit_biomes lacks: it
   [cactus, frontier], [desert, frontier], [gulch, frontier], [pueblo, frontier], [wildwest, frontier],
   [sandworm, frontier], [cityofstone, frontier], [castle, highlands],
   [highlands, highlands], [mansion, highlands],
-  [cottage, highlands], [coliseum, highlands], [colosseum, highlands], [rainbow, peaceful],
-  [skystones, peaceful], [crescentisle, pirate], [krakenepic, pirate],
+  [cottage, highlands], [coliseum, highlands], [colosseum, highlands], [rainbow, highlands],
+  [skystones, highlands], [crescentisle, pirate], [krakenepic, pirate],
   [jellyfish, pirate], [floatingdock, pirate], [warship, pirate], [piratecove, pirate], [lighthouseisland, pirate],
-  [lighthouse, peaceful], [pirate, pirate],
+  [lighthouse, highlands], [pirate, pirate],
   [luminopolis, neoncity], [luminsquare, neoncity], [cybercore, neoncity], [giantlands, giantlands]]
 kit_biomes:                          # a world.dungeons kit's biome by its exact name, before name_words: its official land, wiki (trovesaurus's page of the dungeon, by its title) or seen (dgarchive's captures)
   alligatorisland: pirate            # Wiki "Alligator Island", Treasure Isles

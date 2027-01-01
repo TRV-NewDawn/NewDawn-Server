@@ -481,6 +481,14 @@ pub enum WorldEvent {
         /// The role of the chest its end left, which the counters go by; `None` for none.
         chest: Option<crate::dungeon_runs::ChestRole>,
     },
+    /// How many players are on the Unity shrine the recipient stands on, and how many it takes
+    /// ([`crate::unity`]): when it comes onto it and at each change after that.
+    Gathering {
+        /// Those on it now.
+        here: usize,
+        /// How many it takes.
+        needed: usize,
+    },
     /// A dungeon the recipient stood in was cleared, a lair too but not a run's
     /// room, after its [`WorldEvent::QuestCompleted`] and experience: nothing goes on the wire
     /// for it; the host pays the recipient's Chaos Factor (`libretrvd`'s `chaos_factor`).

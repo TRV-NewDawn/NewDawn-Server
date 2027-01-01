@@ -746,7 +746,8 @@ pub fn load_dungeons(
             out_of_the_draw = %out,
             "the adventure worlds hold the kits of world.dungeon_archive"
         );
-        kits = kits.join(outposts_of_archive(root, &pieces));
+        let outposts = outposts_of_archive(root, &pieces, &kits);
+        kits = kits.join(outposts);
         // Joining the sources reads pieces to find copies; the worlds read what they place again.
         pieces.forget();
     }
@@ -1191,10 +1192,14 @@ fn kits_of_archive(
 
 /// The outposts biomes.yaml's `dungeons.outposts` names, lone blueprints read in place from the
 /// archive at `root` (`libretrv_world::adventure::dungeons`); one that does not read is warned of
-/// and its biome stands none.
-fn outposts_of_archive(root: &Path, pieces: &Arc<FilePieces>) -> Kits {
+/// and its biome stands none. A kit of the archive `known` has by that name is no outpost (the
+/// Unity shrine, `libretrv_world::unity`).
+fn outposts_of_archive(root: &Path, pieces: &Arc<FilePieces>, known: &Kits) -> Kits {
     let mut kits = Vec::new();
     for (biome, outpost) in Data::builtin().outposts() {
+        if known.named(&outpost.name()).is_some() {
+            continue;
+        }
         match outpost.read(root, &KitLimits::DEFAULT) {
             Ok(kit) => kits.push((outpost.name(), kit, biome)),
             Err(error) => {

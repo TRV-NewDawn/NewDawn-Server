@@ -32,7 +32,16 @@ biomes:
     mini_bosses: {bee_waspider: 1, caterpillar_large: 1, bat_shearwing: 1, beetle_golden: 1, skeleton: 1, spider: 1}   # the highlands'
     dungeon_mobs: {skeleton: 23, bee: 14, wraith: 13, mushroom: 12, firefly: 3}   # the highlands'
     lots: 0.024                                      # 3 of 124 map columns, outside the start
-    dungeons: {lairs: [0.82, 0.13, 0.03, 0.02, 0, 0], recipe: 0, large: 0, density: 1}   # Seen the Lost Isles' (13 path hexes, 34 holding, 0 of 38 recipe), as a stand-in; no large one in 12 whole hexes of a zone without a dungeon list
+    # None: the official Peaceful Hills hold no lair and no large dungeon, their Unity shrines aside, which
+    # reward three players who stand on one together (the team's outline of the original generation:
+    # no big dungeon; libretrv_world::unity). How many a hex holds is chosen here.
+    dungeons:
+      lairs: [1]
+      recipe: 0
+      large: 0
+      density: 1
+      outposts:
+        - {kit: shrine/unity, upper: false, per_hex: 0.19}
   undead:
     open_ground: [skeleton, skeleton_knight, skeleton_noble]
     bosses: {death_knight_boss: 8, mushroom_cave_boss: 4, shadow_knight: 3, wraith_boneblade_boss: 2}   # Seen aw: 17 lair bosses at 2 to 10

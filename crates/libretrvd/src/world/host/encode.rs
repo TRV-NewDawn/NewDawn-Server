@@ -1143,6 +1143,15 @@ impl WorldHost {
             WorldEvent::QuestCompleted { player, .. } if own(*player) => {
                 one(protocol::world_line(protocol::QUEST_COMPLETE_LINE), world)
             }
+            WorldEvent::Gathering { here, needed } => {
+                // The quest's own line, in the player's language, and how many there are.
+                let line =
+                    protocol::keyed_world_line("$Quest_CrowdDescription", &[needed.to_string()]);
+                vec![(
+                    vec![line, protocol::world_line(&format!("{here} / {needed}"))],
+                    world,
+                )]
+            }
             WorldEvent::MagicFindTriggered { player } if own(*player) => {
                 one(protocol::magic_find_line(), world)
             }

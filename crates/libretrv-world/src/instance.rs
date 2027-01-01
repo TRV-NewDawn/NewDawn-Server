@@ -4035,6 +4035,7 @@ impl Instance {
             events.extend(self.bear_adds(origin, now));
             events.extend(self.end_lesser_quests(origin, now));
             events.extend(self.open_gates(origin));
+            events.extend(self.tick_unity(origin, now));
             events.extend(self.clear_if_won(origin, now));
         }
         self.runs.fallen.clear();
@@ -4275,14 +4276,15 @@ impl Instance {
 
     /// Whether mobs are placed at the spots of `dungeon`, of the adventure ground `ground`: as its
     /// biome's row says (`dungeons.mobs` in biomes.yaml; [`crate::dungeon_runs`]), and never in an
-    /// outpost or on a trader ship.
+    /// outpost, on a trader ship or at a Unity shrine ([`crate::unity`]).
     fn crewed(
         &self,
         ground: Option<&crate::AdventureGround>,
         dungeon: &crate::dungeons::PlacedDungeon,
     ) -> bool {
         use crate::dungeons::KitClass;
-        if dungeon.class == KitClass::Outpost || dungeon.class.unmapped() {
+        if matches!(dungeon.class, KitClass::Outpost | KitClass::Crowd) || dungeon.class.unmapped()
+        {
             return false;
         }
         let [x, _, z] = dungeon.origin;
@@ -4641,6 +4643,7 @@ impl Instance {
             .filter(|totem| totem.skulls.invasion.is_some())
             .map(|totem| (totem.at, totem.prop))
             .collect();
+        let gathering = crate::unity::Gathering::of(&dungeon);
         self.runs.runs.insert(
             origin,
             Run {
@@ -4651,6 +4654,7 @@ impl Instance {
                 mobs,
                 totems,
                 ended_quests: Vec::new(),
+                gathering,
                 heart,
                 traps,
                 gates,
@@ -5297,6 +5301,17 @@ impl Instance {
                 let rewards = |at| room.map_or(stand(at), |room| room.skulls.rewards_at(at));
                 (roster.boss.map_or(exit, rewards), next)
             }
+            // Once enough players stood on it together (crate::unity).
+            None if run.gathering.is_some() => {
+                let won = run
+                    .gathering
+                    .as_ref()
+                    .is_some_and(|gathering| gathering.won);
+                if !won || self.runs.cleared.contains(&origin) {
+                    return Vec::new();
+                }
+                (crate::unity::reward_at(&run.dungeon), None)
+            }
             // Once its boss spot's Cursed Skulls ended (crate::skulls), else at its boss's death.
             None if ended && !self.runs.cleared.contains(&origin) => {
                 (roster.boss.map_or([0.0; 3], stand), None)
@@ -5334,6 +5349,7 @@ impl Instance {
         // dungeon's boss quest, or a room's boss spot quest.
         let quest = match room_run {
             Some(room_run) => room_run.skulls.name(true).map(str::to_owned),
+            None if run.gathering.is_some() => Some(crate::unity::QUEST.to_owned()),
             None => quest_end.as_ref().and_then(|(name, ..)| name.clone()),
         };
         let chest = run.chest.chest_role();

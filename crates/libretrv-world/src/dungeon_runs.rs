@@ -781,6 +781,8 @@ pub(crate) struct Run {
     pub(crate) totems: Vec<crate::skulls::Totem>,
     /// A run's room's totems gone whose quests ended, the quests kept.
     pub(crate) ended_quests: Vec<crate::skulls::Totem>,
+    /// A Unity shrine's gathering ([`crate::unity`]).
+    pub(crate) gathering: Option<crate::unity::Gathering>,
     /// A mob-less lair's Dark Heart ([`crate::dark_hearts`]).
     pub(crate) heart: Option<crate::dark_hearts::Heart>,
     /// The positions of its trap cells ([`crate::dungeons::DungeonCells::traps`]).
