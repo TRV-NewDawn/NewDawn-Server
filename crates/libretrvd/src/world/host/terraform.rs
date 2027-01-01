@@ -179,7 +179,8 @@ impl WorldHost {
     }
 
     /// The zone `key` of the world of `club` that `session`'s player is in, made anew as its biome made
-    /// it first (`/club resetzone`, `TerraformZone`): what was built there goes, and it costs nothing.
+    /// it first (`/club resetzone`, `TerraformZone`): what was built there goes. It costs nothing, so the
+    /// ore and the plants that were taken don't come again.
     pub(crate) fn reset_zone(
         &mut self,
         store: &mut Store,

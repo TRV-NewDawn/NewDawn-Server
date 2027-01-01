@@ -2280,7 +2280,8 @@ fn terraformer_changes_zone() {
 }
 
 /// `/club resetzone` gives a zone its first ground back: who holds Terraform may, where it may build
-/// too (`FUN_1407ce4c0`), and nothing built there is left, in the store either.
+/// too (`FUN_1407ce4c0`), and nothing built there is left, in the store either. The ore that was dug
+/// stays away, or a club would have it without end for nothing.
 #[test]
 fn zone_reset_by_who_may_build() {
     use libretrv_world::terraform::TerraformRefusal::{
@@ -2296,6 +2297,24 @@ fn zone_reset_by_who_may_build() {
     f.host.set_club_posts(posts);
     let (at, _) = beside_spawn(&f, world, 3);
     assert_eq!(place(&mut f, MASTER, at), Ok(()));
+    let ore = {
+        let instance = f.host.registry().instance(world).unwrap();
+        let zones = instance.club_template().unwrap().zone_grid(club);
+        let columns = (-60..60).flat_map(|x| (-60..60).map(move |z| [at.x + x, at.z + z]));
+        let inside = |&[x, z]: &[i32; 2]| {
+            zones.warped_cell_at(x as f32 + 0.5, z as f32 + 0.5) == Hex::ORIGIN
+        };
+        let columns = columns.filter(inside);
+        let mut cells = columns.flat_map(|[x, z]| (20..140).map(move |y| [x, y, z]));
+        let is_ore = |&[x, y, z]: &[i32; 3]| {
+            let cell = instance.cell_at(BlockPos::new(x, y, z), false);
+            cell.is_some_and(|cell| cell.kind == libretrv_world::adventure::ORE_KIND)
+        };
+        let [x, y, z] = cells.find(is_ore).expect("an ore by the spawn");
+        BlockPos::new(x, y, z)
+    };
+    let dug = (f.host).edit_block(SessionId(MASTER), ore, Block::Air);
+    assert!(dug.is_ok());
     let zone = Hex::ORIGIN.key();
     let reset = |f: &mut Fixture, session: u64, club: ClubId| {
         (f.host).reset_zone(&mut f.store, SessionId(session), club.0, zone)
@@ -2328,8 +2347,10 @@ fn zone_reset_by_who_may_build() {
     drain(f.maps.get_mut(&MEMBER).unwrap());
 
     assert_eq!(reset(&mut f, MASTER, club), Ok(()));
-    assert!(!solid(&f, world, at));
-    assert_eq!(f.host.registry().instance(world).unwrap().edits().len(), 0);
+    assert!(!solid(&f, world, at) && !solid(&f, world, ore));
+    let edits = f.host.registry().instance(world).unwrap().edits();
+    let edits: Vec<BlockPos> = edits.into_iter().map(|edit| edit.pos).collect();
+    assert_eq!(edits, [ore]);
     assert_eq!(logs_posted(&mut posted), [(club, 11, master.0, -1)]);
     let shown = drain(f.maps.get_mut(&MEMBER).unwrap());
     let shown = (shown.iter()).filter_map(|message| wire::WorldMapData::from_raw(message).ok());

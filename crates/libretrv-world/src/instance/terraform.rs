@@ -1,12 +1,14 @@
 //! A club's world's side of a terraform (`crate::terraform`): its zone's area, what stands in it,
 //! and the zone made anew.
 
+use std::collections::HashSet;
 use std::time::Instant;
 
 use libretrv_store::{ObjectId, Store};
 use tracing::warn;
 
 use super::Instance;
+use crate::adventure::ORE_KIND;
 use crate::club_world::{ClubTemplate, ClubZone};
 use crate::clubs::SharedClubs;
 use crate::columns::block_cell;
@@ -73,7 +75,8 @@ impl Instance {
 
     /// The terraform of `area`'s zone at `now` (`crate::Registry::terraformed`, its objects gone
     /// already). With `made`, its new zone and what makes the ground, the template and the zone grid
-    /// take the zone, and the ground is that generator's from now on. Without, both stay. The block edits whose column is
+    /// take the zone, and the ground is that generator's from now on. Without, both stay, and what the ground gave
+    /// doesn't grow again ([`Instance::ground_gives`]), as that costs nothing. The block edits whose column is
     /// the zone's go and are written at once. The area's flowed liquid goes, and what still feeds
     /// one runs again. The followers in the area come back under new ids.
     pub(crate) fn make_terraform(
@@ -85,6 +88,13 @@ impl Instance {
     ) -> Result<(Vec<Outgoing>, usize), WorldError> {
         // Off the ground they lie on, while it still stands.
         let flowed = self.unlay_ground(&area.columns);
+        let given: HashSet<BlockPos> = match made {
+            Some(_) => HashSet::new(),
+            None => (area.columns.iter())
+                .flat_map(|&origin| self.edits.positions_in_column(origin))
+                .filter(|&pos| self.ground_gives(pos))
+                .collect(),
+        };
         let Some(world) = self.club.as_mut() else {
             return Ok((Vec::new(), 0));
         };
@@ -111,7 +121,11 @@ impl Instance {
             .filter(|pos| !area.holds(zones, pos.x, pos.z))
             .collect();
         for &pos in &edited {
-            self.edits.remove(pos);
+            if given.contains(&pos) {
+                self.edits.hollow(pos);
+            } else {
+                self.edits.remove(pos);
+            }
             self.sim.pools.remove(pos);
         }
         // A neighbouring zone's flow in the area, and its liquids beside the new ground.
@@ -134,6 +148,14 @@ impl Instance {
         };
         let events = self.sim.remake_followers_in(inside, now);
         Ok((events, edited.len()))
+    }
+
+    /// Whether the ground as it was made holds something at `pos` that gives more than its block: an ore or a plant.
+    fn ground_gives(&self, pos: BlockPos) -> bool {
+        let terrain = self.generator.columns();
+        let made = terrain.and_then(|terrain| terrain.shown_cell(pos, false));
+        let plants = &self.content.data.loot().blocks.plant_kinds;
+        made.is_some_and(|cell| cell.kind == ORE_KIND || plants.contains(&cell.kind))
     }
 
     /// Each player with a column view, and the map columns of `area` it holds.

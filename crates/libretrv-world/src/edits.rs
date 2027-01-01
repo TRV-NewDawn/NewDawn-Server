@@ -214,6 +214,12 @@ impl EditLayer {
         true
     }
 
+    /// Leaves air at `pos`, in place of the edit that stands there.
+    pub(crate) fn hollow(&mut self, pos: BlockPos) {
+        let cell = self.insert(pos, Block::Air);
+        self.dirty.insert(cell);
+    }
+
     /// Takes the edit at `pos` away, so the generated terrain shows there again, and marks its
     /// cell unsaved: the next flush writes the cell without it. No permit is needed, as for an
     /// admin reset (module `guard`). Returns whether there was an edit.
