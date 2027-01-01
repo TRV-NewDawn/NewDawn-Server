@@ -3203,7 +3203,8 @@ pub struct KitData {
     pub lair_words: Vec<(String, Biome)>,
     /// An archive path's class, by pattern, the first that matches winning.
     pub classes: Vec<ClassRow>,
-    /// The kits never drawn, by pattern, with why: [`OutOfDraw::Owner`] or [`OutOfDraw::Test`].
+    /// The kits never drawn, by pattern, with why: [`OutOfDraw::Owner`],
+    /// [`OutOfDraw::Test`] or [`OutOfDraw::Unseen`]. A pattern may name the kit's folder.
     #[serde(deserialize_with = "unique")]
     pub left_out: BTreeMap<String, OutOfDraw>,
     /// The events trvd knows, each with its kits, by pattern, drawn only while it is live.
@@ -3591,7 +3592,8 @@ impl KitData {
                 "kits.yaml: spawn_shrines.targets.{word} is no list's"
             )));
         }
-        let reason = |why: &OutOfDraw| matches!(why, OutOfDraw::Owner | OutOfDraw::Test);
+        let reason =
+            |why: &OutOfDraw| matches!(why, OutOfDraw::Owner | OutOfDraw::Test | OutOfDraw::Unseen);
         if let Some((kit, why)) = data.left_out.iter().find(|(_, why)| !reason(why)) {
             return Err(DataError(format!("kits.yaml: left_out.{kit} is {why:?}")));
         }

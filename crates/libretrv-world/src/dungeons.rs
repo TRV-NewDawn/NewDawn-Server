@@ -616,6 +616,8 @@ pub enum OutOfDraw {
     /// No layout can be assembled from it ([`may_assemble`]). Listed last for
     /// [`Kits::digest`]'s bytes.
     NoLayout,
+    /// In none of the recorded worlds, by data/kits.yaml.
+    Unseen,
 }
 
 /// The master quest's tag, which marks a five-star kit (the exe's tag names).
@@ -674,7 +676,7 @@ impl KitDraw {
         } else if !may_assemble(kit) {
             Some(OutOfDraw::NoLayout)
         } else {
-            Self::chosen(&kit.name, live)
+            Self::chosen(kit, live)
         };
         Self {
             biomes,
@@ -685,17 +687,19 @@ impl KitDraw {
         }
     }
 
-    /// The draw rules of data/kits.yaml for the kit `name`: left out, or an event's that `live`
+    /// The draw rules of data/kits.yaml for `kit`: left out by its name or folder, or an event's that `live`
     /// does not name.
-    fn chosen(name: &str, live: &[String]) -> Option<OutOfDraw> {
+    fn chosen(kit: &Kit, live: &[String]) -> Option<OutOfDraw> {
         let data = KitData::builtin();
         let off = |event: &str| !live.iter().any(|on| on == event);
         let event = || {
-            data.event_of(name)
+            data.event_of(&kit.name)
                 .is_some_and(off)
                 .then_some(OutOfDraw::Event)
         };
-        data.left_out_of(name).or_else(event)
+        (data.left_out_of(&kit.name))
+            .or_else(|| data.left_out_of(&kit.folder))
+            .or_else(event)
     }
 
     /// A kit of `world.dungeons` or trvd's own: a lair by its type, else a large dungeon.
@@ -952,7 +956,7 @@ impl Kits {
                     let (kit, of) = (&kits.kits[i], &kits.draws[i]);
                     draw.design.clone_from(&of.design);
                     draw.class = of.class;
-                    draw.out = draw.out.or_else(|| KitDraw::chosen(&kit.name, live));
+                    draw.out = draw.out.or_else(|| KitDraw::chosen(kit, live));
                     draw.event = KitData::builtin().event_of(&kit.name).map(str::to_owned);
                     Some((kit.name.clone(), share))
                 }

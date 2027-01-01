@@ -65,6 +65,9 @@ kit_biomes:                          # a world.dungeons kit's biome by its exact
   thorvianmound: undead              # Wiki "Thorvian's Burial Mound", Cursed Vale
   treefort: highlands                # Seen a part in highlands02 (wiki's "Tree Fort" is another builder's Jurassic Jungle lair)
   geode/lair/crystal_harmonizer: geode_vug_cerise_sandsea   # Seen: 12 of 12 in the Cerise Sandsea
+  skyfortress: highlands             # Seen: the highlands of the Drowned World, twice
+  treasure_kraken: pirate            # Seen: the isles of the Drowned World, twice
+  ziggurat: fae                      # Seen: the Fae Wilds
   trovestation2600: neoncity         # Wiki "Trovestation 2600", Neon City
 lair_words: []                      # a captured lair's first word that names no biome of trvd's, with the biome it is in; none today
 classes:                             # an archive path: its class
@@ -78,7 +81,7 @@ classes:                             # an archive path: its class
   - {path: "geode/dungeon_threestar/*", class: large}   # Type 1
   - {path: "geode/dungeon_fivestar/*", class: large}   # Type 7: those data/five_star.yaml names are its kind's, the others not drawn
   - {path: "geode/dungeon_worldboss/*", class: large}   # Type 1: the leviathans' arena, a lone blueprint (data/biomes.yaml geode_vug_worldboss)
-left_out:                            # never drawn, placeable by name; why: owner or test
+left_out:                            # never drawn, placeable by name; why: owner, test or unseen
   shrine/unity: owner                # a lair holding an install blueprint whole is not cut (shrine_unity_three)
   lair/shadow/shadowrocket: owner    # None was in the Everdark's shadow_01 (c1101b), where its folder would draw it
   lair/candy/gumballmachine: owner   # the same (fw_candy_lair_gumball, 100 %)
@@ -86,6 +89,112 @@ left_out:                            # never drawn, placeable by name; why: owne
   lair/candy/popsicle: owner         # the same (fw_candy_lair_popsicle, 99.6 %)
   "*_test": test                     # developer copies (dragonpalace/dragonpalace_test)
   "*_debug": test                    # chosen here (fivestar_miningdrones/dungeon_miningdrones_debug)
+  # unseen: in none of the recorded worlds (counted January 2027); take a row out to draw it again
+  "archive/*": unseen                # the archive's own folder of old drafts
+  alligatorisland: unseen
+  ancienttemple: unseen
+  arcanium: unseen
+  ashentower: unseen
+  bitcastle: unseen
+  bonefortress: unseen
+  cactus: unseen
+  candycake: unseen
+  candycarnival: unseen
+  candyicecream: unseen
+  cityofstone: unseen
+  cloudislands: unseen
+  coliseum: unseen
+  cottage: unseen
+  craterisland: unseen
+  cybercore: unseen
+  d_mkii_annihilation_vessel: unseen
+  desertfortress: unseen
+  dino_arena: unseen
+  dino_city: unseen
+  dino_fallingmeteor: unseen
+  dino_forestsanctuary: unseen
+  dino_greatwyrm: unseen
+  dino_island: unseen
+  dino_meteorcrater: unseen
+  dino_tarpit: unseen
+  dino_temple: unseen
+  dino_volcano: unseen
+  dino_waterfallgorge: unseen
+  dragoncastle: unseen
+  dragonlair_pirate: unseen
+  dragonlair_sea: unseen
+  dragonpalace: unseen
+  dragonrock: unseen
+  dragontemple: unseen
+  drygulch: unseen
+  factory: unseen
+  fae_twocastle: unseen
+  faecastle: unseen
+  faecathedral: unseen
+  faecitadel: unseen
+  faeflower: unseen
+  faegrotto: unseen
+  faemadtemple: unseen
+  faesanctuary: unseen
+  faestatue: unseen
+  faetemple: unseen
+  frozenmines: unseen
+  giantlollipop: unseen
+  hauntedmansion: unseen
+  hedgemaze: unseen
+  highlands_tower: unseen
+  icetowers: unseen
+  kingtomb: unseen
+  lair/candy/chocolatedomino: unseen
+  lair/candy/gummybear: unseen
+  lair/candy/icecreamsandwich: unseen
+  lair/candy/pemblockpez: unseen
+  lair/dino/fort: unseen
+  lair/dino/mask_ape: unseen
+  lair/dino/mask_bird: unseen
+  lair/fae/entrellianruins: unseen
+  lair/fae/gemtree: unseen
+  lair/fae/spiderden: unseen
+  lair/frontier/critters: unseen
+  lair/frontier/dustylode: unseen
+  lair/frontier/hourglass: unseen
+  lair/highlands/flowerpot: unseen
+  lair/highlands/liferift: unseen
+  lair/isletreasure/cannon: unseen
+  lair/isletreasure/lighthouse: unseen
+  lair/ncn/combat/tank: unseen
+  lair/ncn/conquest/bsodtower: unseen
+  lair/ncn/dimension/deadturtle: unseen
+  lair/neoncity/robowalker: unseen
+  lair/neoncity/staticstorage: unseen
+  lair/spires/lair_lantern: unseen
+  lair/tundra/snowlair: unseen
+  lair/undead/endoftime: unseen
+  lair/undead/graveyard: unseen
+  lair/undead/ziggurat: unseen
+  lostcove: unseen
+  luminopolis_communitycenter: unseen
+  meteor: unseen
+  muffinminaret: unseen
+  naturatemple: unseen
+  nighttemple: unseen
+  piratetower: unseen
+  powergenerator: unseen
+  pueblo: unseen
+  regaltower: unseen
+  rubikscube: unseen
+  sandworm: unseen
+  shadowdungeon_cityofbones: unseen
+  shadowdungeon_frozencavern: unseen
+  skystones: unseen
+  spires_chinese_palace: unseen
+  spires_flying_dragon: unseen
+  spires_forbidden_cave: unseen
+  spires_market: unseen
+  thornthicket: unseen
+  trovestation2600: unseen
+  undeadziggurat: unseen
+  volcano: unseen
 events:                              # an event's kits are placed only while world.live_events names it
   shadowseve: ["lair/*/shadowseve_pumpkin"]                    # The October worlds' lair layers
   snowfest: ["lair/holiday/snowfest", "snowfest_tree_*"]       # "Present Dungeons", "Snowfest Tree Dungeons"
@@ -237,6 +346,5 @@ layer_pools:
   adventure2/lair_undead: {lair/undead/ghosthouse: 11, lair/undead/shadowgiant: 8, lair/undead/altar: 5, lair/undead/thor_crypt: 5,
     lair/undead/tall_station: 3, lair/undead/crypt: 4, lair/undead/watchtower: 3, lair/undead/darkorb: 2, lair/undead/notmjolnir: 3,
     lair/undead/devourer: 2, lair/fae/cauldron: 3, lair/undead/darkcrypt: 1, lair/undead/mushroom: 1, lair/undead/tombstone: 1,
-    lair/undead/angel: 2, lair/undead/templecrypt: 1, lair/undead/tomb: 1, lair/undead/endoftime: 0.5, lair/undead/graveyard: 0.5,
-    lair/undead/taintedlord: 0.5, lair/undead/wizardtower: 0.5, lair/undead/ziggurat: 0.5}
+    lair/undead/angel: 2, lair/undead/templecrypt: 1, lair/undead/tomb: 1, lair/undead/taintedlord: 0.5, lair/undead/wizardtower: 0.5}
   adventure2/lair_radiant: {lair/radiant/water: 1}

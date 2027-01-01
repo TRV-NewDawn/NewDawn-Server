@@ -474,7 +474,7 @@ fn unassemblable_kit_never_drawn() {
         }
     };
     let kits = vec![
-        root("cactus", 2, vec![]),
+        root("wildwest", 2, vec![]),
         root("desert", 2, vec![joint(16, 0, [0, 1, 0])]),
         root("gulch", 70, vec![]),
     ];
@@ -482,9 +482,9 @@ fn unassemblable_kit_never_drawn() {
     let drawn: Vec<&str> = (kits.in_draw(Biome::Frontier, KitClass::Large))
         .map(|kit| kit.name.as_str())
         .collect();
-    assert_eq!(drawn, ["cactus"]);
+    assert_eq!(drawn, ["wildwest"]);
     for (kit, draw) in kits.draws() {
-        let none = kit.name != "cactus";
+        let none = kit.name != "wildwest";
         assert_eq!(draw.out == Some(OutOfDraw::NoLayout), none, "{}", kit.name);
     }
 }
@@ -505,7 +505,7 @@ fn five_star_kit_never_drawn() {
     let boss = joint(4, 0, [1, 1, 0]);
     let master = joint(MASTER_QUEST, 0, [2, 1, 0]);
     let kits = vec![
-        root("cactus", vec![boss]),
+        root("wildwest", vec![boss]),
         root("fivestar_cactus", vec![boss, master]),
     ];
     let kits = Kits::new(kits, Arc::new(source), &[]);
@@ -591,17 +591,37 @@ fn kit_biome_by_name_first() {
         .draws()
         .map(|(kit, draw)| (kit.name.as_str(), draw.biomes.as_slice(), draw.out))
         .collect();
+    let unseen = Some(OutOfDraw::Unseen);
     assert_eq!(
         draws,
         [
-            ("arcanium", &[Biome::Frontier][..], None),
-            ("cloudislands", &[Biome::Tundra], None),
+            ("arcanium", &[Biome::Frontier][..], unseen),
+            ("cloudislands", &[Biome::Tundra], unseen),
             ("dino_rock", &[Biome::Dino], None),
             ("hydrotechlab", &[Biome::NeonCity], None),
             ("neonpagoda", &[], Some(OutOfDraw::NoBiome)),
             ("spires_dragon_castle", &[Biome::Spires], None),
         ]
     );
+}
+
+/// A kit of the archive's folder of old drafts is never drawn, a kit of the same name elsewhere is.
+#[test]
+fn old_drafts_are_not_drawn() {
+    let out = |folder: &str| {
+        let mut source = MemoryPieces::new();
+        let tags = vec![joint(4, 0, [1, 1, 0])];
+        let root = piece("a", joint(0, 0, [0, 0, 0]), 2, vec![], tags, &mut source);
+        let kit = Kit {
+            name: "castle".into(),
+            folder: folder.into(),
+            ..kit(KitKind::Dungeon, vec![(root, 1, 1.0)])
+        };
+        let kits = Kits::new(vec![kit], Arc::new(source), &[]);
+        kits.draws().next().unwrap().1.out
+    };
+    assert_eq!(out("archive/castle"), Some(OutOfDraw::Unseen));
+    assert_eq!(out("castle"), None);
 }
 
 #[test]
@@ -660,7 +680,7 @@ fn shadow_tower_kit_never_drawn() {
     let mut source = MemoryPieces::new();
     let kits: Vec<Kit> = tower
         .iter()
-        .chain(&["frozenmines"])
+        .chain(&["iceglobe"])
         .map(|name| {
             let tags = vec![joint(4, 0, [1, 1, 0])];
             let root = piece(name, joint(0, 0, [0, 0, 0]), 2, vec![], tags, &mut source);
@@ -682,7 +702,7 @@ fn shadow_tower_kit_never_drawn() {
         );
     }
     let tundra = names(kits.in_draw(Biome::Tundra, KitClass::Large).collect());
-    assert_eq!(tundra, ["frozenmines"]);
+    assert_eq!(tundra, ["iceglobe"]);
     for (kit, draw) in kits.draws() {
         let (out, tower_kit) = (draw.out, tower.contains(&kit.name.as_str()));
         assert_eq!(out == Some(OutOfDraw::Tower), tower_kit, "{}", kit.name);
