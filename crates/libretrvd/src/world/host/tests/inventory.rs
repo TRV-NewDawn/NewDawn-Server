@@ -41,6 +41,15 @@ fn held_block_and_gear_bound() {
     assert_eq!(bound[9], Val::Int(201));
     assert_eq!(bound[0], Val::Int(700 + class * 6 + 3));
     assert_eq!(f.host.equipment(&mut f.store, SessionId(9), None), None);
+    // It keeps what the player's client set for its slots.
+    f.host.hide_slot(session, 13, 1 << 24);
+    let body = f.host.equipment(&mut f.store, session, None).unwrap();
+    let equipment = ComponentView::parse(0x84, &body).unwrap();
+    let Some(Val::List(hidden)) = equipment.get(0, 2) else {
+        panic!("the hide masks");
+    };
+    assert_eq!(hidden[13], Val::Int(1 << 24));
+    assert_eq!(hidden[33], Val::Int(0));
 }
 
 #[test]

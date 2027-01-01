@@ -1175,6 +1175,8 @@ struct Member {
     seen: Mutex<Option<Arc<SeenLook>>>,
     /// The hide mask of the weapon slot, as the client last set it ([`WorldHost::hide_weapon`]).
     weapon_hidden: i64,
+    /// The same of its other slots, by slot type ([`WorldHost::hide_slot`]).
+    slots_hidden: BTreeMap<u64, i64>,
     /// The rides it made delve usable, as the store keeps them ([`delves::rules::RIDES_KEY`]).
     delve_rides: BTreeSet<String>,
     /// The item and interaction counter of the use waiting for the client's answer
@@ -2673,6 +2675,7 @@ impl WorldHost {
                 heads: (heads, None),
                 seen: Mutex::default(),
                 weapon_hidden: 0,
+                slots_hidden: BTreeMap::new(),
                 delve_rides,
                 asking: None,
                 played_asked: false,
@@ -3009,6 +3012,11 @@ impl WorldHost {
                         .unwrap_or_default(),
                 )
                 .with_weapon_hidden(member.map_or(0, |member| member.weapon_hidden))
+                .with_slots_hidden(
+                    member
+                        .map(|member| member.slots_hidden.clone())
+                        .unwrap_or_default(),
+                )
                 .with_delve_rides(
                     member
                         .map(|member| member.delve_rides.clone())
@@ -7186,6 +7194,14 @@ impl WorldHost {
         let update = class_switch_update(entity.0, vec![(0x50, rig)]);
         self.deliver_frame(session, vec![update.clone()], Delivery::Reliable);
         self.deliver_to_mates(session, &[update], Delivery::Reliable);
+    }
+
+    /// The hide mask of another slot of `session`'s player, as its client set it, kept for its
+    /// whole equipment and for who sees the player from now on. The others were told.
+    pub(crate) fn hide_slot(&mut self, session: SessionId, slot: u64, mask: i64) {
+        if let Some(member) = self.members.get_mut(&session) {
+            member.slots_hidden.insert(slot, mask);
+        }
     }
 
     /// `session`'s player put the style `name` over its gear (`Equip (0, name)` from its

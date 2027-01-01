@@ -646,6 +646,9 @@ pub(super) struct Answer {
     /// The weapon slot's hide mask after a change, for the world host to take the weapon off the
     /// model or put it back.
     pub(super) weapon_hidden: Option<i64>,
+    /// Other slots' hide masks after a change, by slot type, for the world host to show to who
+    /// comes later ([`super::host::WorldHost::hide_slot`]).
+    pub(super) slots_hidden: Vec<(u64, i64)>,
     /// What the player rides after a change, for the world host ([`Actions::carry_out`]); the
     /// conveyance's updates ([`Actions::ride_on`]) are then the last of `own` and `others`.
     pub(super) riding: Option<Riding>,
@@ -705,6 +708,7 @@ impl Answer {
         self.respawn |= other.respawn;
         self.click_off.extend(other.click_off);
         self.weapon_hidden = other.weapon_hidden.or(self.weapon_hidden);
+        self.slots_hidden.extend(other.slots_hidden);
         self.riding = other.riding.or(self.riding);
         self.interactive = other.interactive.or(self.interactive);
         self.key_end = other.key_end.or(self.key_end);
@@ -1627,6 +1631,7 @@ impl Actions {
         let slot = u64::try_from(slot)
             .ok()
             .filter(|slot| *slot < EQUIPMENT_SLOTS)?;
+        let mut slots_hidden = Vec::new();
         let update = if slot == 0 {
             if blocked && reason == protocol::CONVEYANCE_HIDE_REASON {
                 let update = protocol::hide_mask_update(entity, self.hide_mask);
@@ -1641,11 +1646,13 @@ impl Actions {
             } else {
                 *mask &= !reason;
             }
+            slots_hidden.push((slot, *mask));
             protocol::slot_hide_update(entity, slot, *mask)
         };
         Some(Answer {
             own: vec![vec![update.clone()]],
             others: vec![(vec![update], Delivery::Reliable)],
+            slots_hidden,
             ..Answer::default()
         })
     }
@@ -2844,6 +2851,7 @@ impl Actions {
             respawn,
             click_off,
             weapon_hidden,
+            slots_hidden,
             riding,
             interactive,
             key_end,
@@ -2952,6 +2960,11 @@ impl Actions {
         }
         if let Some(mask) = weapon_hidden {
             self.post_weapon_hidden(shared, host, session, mask);
+        }
+        for (slot, mask) in slots_hidden {
+            post_bounded!(self, host, shared, "a slot's hide mask", |_, world| {
+                world.hide_slot(session, slot, mask);
+            });
         }
         own
     }
@@ -4082,6 +4095,7 @@ mod tests {
             )
             .unwrap();
         assert_eq!(banner.weapon_hidden, None);
+        assert_eq!(banner.slots_hidden, [(33, 1)]);
         assert_eq!(banner.own[0][0], protocol::slot_hide_update(ENTITY, 33, 1));
         assert!(
             f.on(

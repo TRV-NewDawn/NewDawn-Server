@@ -1408,7 +1408,7 @@ impl WorldHost {
                 ),
                 world,
             )],
-            // The face's element also holds a helmet's hide, which the look keeps, and the weapon's
+            // The face's element also holds a helmet's hide, which the look keeps, and every
             // element holds the hides the player's own client set.
             WorldEvent::SlotHidden { player, slot, mask } => {
                 let member = self.member_of(*player);
@@ -1420,10 +1420,9 @@ impl WorldHost {
                     _ => None,
                 };
                 let slot = u64::try_from(*slot).unwrap_or(0);
-                one(
-                    protocol::slot_hide_update(player.0, slot, *mask | own.unwrap_or(0)),
-                    world,
-                )
+                let set = member.and_then(|member| member.slots_hidden.get(&slot).copied());
+                let mask = *mask | own.unwrap_or(0) | set.unwrap_or(0);
+                one(protocol::slot_hide_update(player.0, slot, mask), world)
             }
             WorldEvent::RideBlocked { player, on } => {
                 let barred = if *on {
@@ -2005,6 +2004,11 @@ impl WorldHost {
                     .unwrap_or_default(),
             )
             .with_weapon_hidden(member.map_or(0, |member| member.weapon_hidden))
+            .with_slots_hidden(
+                member
+                    .map(|member| member.slots_hidden.clone())
+                    .unwrap_or_default(),
+            )
             .with_pole(session.map_or("", |session| self.pole_in_hand(session)))
             .with_costumes(
                 member

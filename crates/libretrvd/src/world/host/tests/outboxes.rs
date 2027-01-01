@@ -258,4 +258,8 @@ fn kept_look_follows_player() {
     let (hidden, whole) = shown(&f);
     assert_eq!(hidden, whole);
     assert_ne!(hidden, moved);
+    f.host.hide_slot(SessionId(1), 13, 1 << 24);
+    let (winged, whole) = shown(&f);
+    assert_eq!(winged, whole);
+    assert_ne!(winged, hidden);
 }

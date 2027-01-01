@@ -3839,7 +3839,7 @@ fn ability_bar(
 }
 
 /// The equipment of the player of `profile`: its [`bindings`], the chosen block (`placeable`) at
-/// the Placeable slot type; all 53 flag words 0.
+/// the Placeable slot type, and the 53 flag words of what it hides.
 fn equipment(
     layout: &Layout<'_>,
     profile: &PlayerProfile,
@@ -3859,12 +3859,12 @@ fn equipment(
     hidden[0] = profile.weapon_hidden;
     hidden[slot_type::FACE.unsigned_abs() as usize] = face_hide;
     let form = profile.form.iter().flat_map(Polymorph::slot_hides);
-    for hide in form {
-        if let Some(flags) = usize::try_from(hide.slot)
-            .ok()
-            .and_then(|t| hidden.get_mut(t))
-        {
-            *flags |= hide.reason;
+    let form = form.filter_map(|hide| Some((usize::try_from(hide.slot).ok()?, hide.reason)));
+    let own = profile.slots_hidden.iter();
+    let own = own.filter_map(|(slot, mask)| Some((usize::try_from(*slot).ok()?, *mask)));
+    for (slot, mask) in form.chain(own) {
+        if let Some(flags) = hidden.get_mut(slot) {
+            *flags |= mask;
         }
     }
     body.set(2, Val::List(hidden.into_iter().map(Val::Int).collect()))?;
