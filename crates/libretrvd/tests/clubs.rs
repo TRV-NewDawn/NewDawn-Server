@@ -849,6 +849,19 @@ async fn club_world_entered_from_window() {
     for object in objects {
         assert!(placed.contains(&object.prefab), "{placed:?}");
     }
+
+    // Zq Crew ends: its visitor goes back to the hub.
+    let club = "Zq Crew".to_owned();
+    let end = Request::ClubDisband(libretrv_admin::ClubParams { club });
+    admin.call(&end).await.unwrap();
+    let sent = b.wait_for_event(wait, answer).await.unwrap();
+    let to_hub = Event::WorldTransfer {
+        from_kind: Some(11),
+        to_kind: Some(10),
+        hub: None,
+        portal_key: String::new(),
+    };
+    assert_eq!(sent, to_hub);
     a.close().await;
     b.close().await;
 }

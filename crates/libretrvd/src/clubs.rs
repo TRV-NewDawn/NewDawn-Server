@@ -1082,6 +1082,7 @@ fn tell(shared: &Arc<Shared>, plan: &Plan) {
                     .for_each(|instance| instance.reshow_club(shared));
             }
             C::Block { club, account } => blocked_out(shared, *account, *club),
+            C::Disband { club } => world_ended(shared, *club),
             _ => {}
         }
     }
@@ -1089,10 +1090,13 @@ fn tell(shared: &Arc<Shared>, plan: &Plan) {
         send_state(shared, &online, club, |_| true);
     }
     for &(club, account) in &plan.removed {
-        if let Some(session) = online.get(&account) {
+        // One still on its way into its first world has the club from its login.
+        if let Some(session) = shared.registry.of_account(account) {
             session.post_line(wire::club_removed(session.id, club));
         }
-        removed_from_world(shared, account, club);
+        if shared.clubs.read().club(club).is_some() {
+            removed_from_world(shared, account, club);
+        }
     }
     for &(club, zone) in &plan.zoned {
         zone_changed(shared, club, zone);
@@ -1395,20 +1399,33 @@ pub(crate) async fn restore_by_admin(
     Ok(club)
 }
 
-/// `account` left `club` or was removed from it, or the club went, or blocked it. Standing in the
-/// club's world, it goes to the hub unless the world still admits it, as a visitor of a club's
-/// world (the entry's rule, [`Book::admits`]).
+/// `account` left `club` or was removed from it, or the club blocked it. Standing in the club's
+/// world, it goes to the hub unless the world still admits it, as a visitor of a club's world
+/// (the entry's rule, [`Book::admits`]).
 fn removed_from_world(shared: &Arc<Shared>, account: AccountId, club: ClubId) {
     let Some(session) = shared.registry.in_world(account) else {
         return;
     };
-    let world = session.assignment().world;
-    let in_club_world = (shared.worlds.all().into_iter())
-        .any(|instance| instance.world.id == world && instance.club == Some(club));
-    if !in_club_world || shared.clubs.read().admits(club, account, 0).is_ok() {
+    if standing_in(shared, &session) != Some(club)
+        || shared.clubs.read().admits(club, account, 0).is_ok()
+    {
         return;
     }
     info!(account = %account, %club, "out of the club, out of its world: to the hub");
+    to_hub(shared, session);
+}
+
+/// `club` ended: everyone in its world goes to the hub, visitors too.
+fn world_ended(shared: &Arc<Shared>, club: ClubId) {
+    for session in shared.registry.in_world_sessions() {
+        if standing_in(shared, &session) == Some(club) {
+            info!(account = %session.account.id, %club, "the club ended, and its world: to the hub");
+            to_hub(shared, session);
+        }
+    }
+}
+
+fn to_hub(shared: &Arc<Shared>, session: Arc<Session>) {
     let shared = Arc::clone(shared);
     tokio::spawn(async move {
         let to = crate::travel::Destination::Hub;
@@ -1422,10 +1439,7 @@ fn blocked_out(shared: &Arc<Shared>, account: AccountId, club: ClubId) {
     let Some(session) = shared.registry.in_world(account) else {
         return;
     };
-    let world = session.assignment().world;
-    let in_club_world = (shared.worlds.all().into_iter())
-        .any(|instance| instance.world.id == world && instance.club == Some(club));
-    if in_club_world {
+    if standing_in(shared, &session) == Some(club) {
         session.post_line(wire::club_answer(session.id, lines::BLOCKED_OUT, &[]));
         removed_from_world(shared, account, club);
     }
