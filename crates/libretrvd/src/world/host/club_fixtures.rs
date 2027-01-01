@@ -12,10 +12,10 @@ use libretrv_store::{AccountId, Actor, ClubId, Store, WorldId};
 use libretrv_world::abilities::FIXTURE_WORN;
 use libretrv_world::club_fixtures::{self as fixtures, FixtureRefusal, Request, Stamp};
 use libretrv_world::club_heroes;
-use libretrv_world::clubs::{LogEntry, Plan};
+use libretrv_world::clubs::{LogEntry, Permission, Plan};
 use libretrv_world::inventory::ContainerKind;
 use libretrv_world::stats::Granted;
-use libretrv_world::{Block, BlockChange, EntityId, GrantError, ObjectId, SessionId};
+use libretrv_world::{Block, BlockChange, EntityId, GrantError, ObjectId, ObjectSpec, SessionId};
 use tracing::{debug, info, warn};
 
 use super::{Delivery, WorldHost, block_of};
@@ -32,6 +32,17 @@ const DONATION_BOX: &str = "placeable/chest_club_vault_interactive";
 /// The Clubit Stand of each market tier, `<this><tier from 0>_interactive` (the market's
 /// blueprints).
 const STAND: &str = "placeable/block/fixture/market_bonus_";
+
+/// The Beacon of Heroes' switches, `<this><tier from 1>`: each use puts the next beam on the beacon
+/// (their trigger `abilities/fixture/spotlight_vfx_cycle_0N`, 0x1F4 PrefabCycle).
+const SWITCH: &str = "placeable/block/fixture/spotlight_vfxswitch_interactive_0";
+
+/// The beams, `<this>none` and `<this><number from 01>`, and how many more each tier has.
+const BEAM: &str = "placeable/block/fixture/spotlight_vfx_";
+const BEAMS_A_TIER: usize = 4;
+
+/// How far from its switch a beacon is looked for, in blocks (the trigger's s3 f2).
+const BEACON_REACH: i64 = 100;
 
 /// How far from the player a fixture may be set down, in blocks between it and the nearest cell of
 /// its box. The client's own measure is 10 to where it's pointed at (`FUN_14062d980`), and no player
@@ -109,6 +120,15 @@ fn near(feet: [i32; 3], at: [i32; 3], (min, max): ([i64; 3], [i64; 3])) -> bool 
         let (feet, at) = (i64::from(feet[axis]), i64::from(at[axis]));
         (at + min[axis] - REACH..=at + max[axis] + REACH).contains(&feet)
     })
+}
+
+/// The beam after `path` on a beacon of `tier`, from 1, and none again after the last.
+fn next_beam(path: &str, tier: usize) -> String {
+    let shown = path.strip_prefix(BEAM).and_then(|name| name.parse().ok());
+    match (shown.unwrap_or(0) + 1) % (tier * BEAMS_A_TIER + 1) {
+        0 => format!("{BEAM}none"),
+        next => format!("{BEAM}{next:02}"),
+    }
 }
 
 /// The blocks of `plan`, each with its data word.
@@ -273,10 +293,32 @@ impl WorldHost {
     ) {
         if let Err(refusal) = self.donate(store, session, Some(vault), (from, at, count)) {
             debug!(?refusal, "a donation refused");
-            self.count_refused(&refusal);
-            let notice = protocol::clubs::club_notice(refusal.key(), &[]);
-            self.deliver_frame(session, vec![notice], Delivery::Reliable);
+            self.fixture_notice(session, refusal);
         }
+    }
+
+    /// The Clubits in the vault of the club whose world `session`'s player is in.
+    fn vault_of(&self, session: SessionId) -> i64 {
+        let club = self.club_world_of(session).map(|(_, _, club)| club);
+        let (Ok(club), Ok(book)) = (club, self.club_book()) else {
+            return 0;
+        };
+        let book = book.read().unwrap_or_else(PoisonError::into_inner);
+        (book.club(club)).map_or(0, |found| found.fixtures.clubits)
+    }
+
+    /// Counts `refusal` and tells `session`'s client why, of a full vault how much it holds.
+    fn fixture_notice(&mut self, session: SessionId, refusal: FixtureRefusal) {
+        self.count_refused(&refusal);
+        let full = (refusal == FixtureRefusal::VaultFull).then(|| {
+            let (_, _, club) = self.club_world_of(session).ok()?;
+            let book = self.club_book().ok()?;
+            let book = book.read().unwrap_or_else(PoisonError::into_inner);
+            book.club(club)?.fixtures.cap()
+        });
+        let with: Vec<String> = full.flatten().iter().map(i64::to_string).collect();
+        let notice = protocol::clubs::club_notice(refusal.key(), &with);
+        self.deliver_frame(session, vec![notice], Delivery::Reliable);
     }
 
     /// `session`'s player's chest transfer event on its 0x82A ([`ChestTransfer`]). A check is
@@ -399,26 +441,99 @@ impl WorldHost {
         let object = instance
             .objects()
             .find(|object| object.entity.is_some() && object.entity == named)?;
-        let path = object.path.to_ascii_lowercase();
+        let (path, cell) = (object.path.to_ascii_lowercase(), object.cell);
         if path == DONATION_BOX {
             return Some(Ok(()));
+        }
+        let switch = path.strip_prefix(SWITCH).and_then(|tier| tier.parse().ok());
+        if let Some(tier) = switch {
+            let turned = self.turn_beacon(store, session, tier, cell);
+            if let Err(refusal) = turned {
+                debug!(?refusal, "a beacon's switch refused");
+                self.fixture_notice(session, refusal);
+            }
+            return Some(turned);
         }
         if !(path.starts_with(STAND) && path.ends_with("_interactive")) {
             return None;
         }
+        let held = self.vault_of(session);
         let paid = self.fixture_request(
             store,
             session,
             &Request::Stand,
             &FixtureBlueprints::default(),
         );
-        if let Err(refusal) = paid {
-            debug!(?refusal, "a Clubit Stand's use refused");
-            self.count_refused(&refusal);
-            let notice = protocol::clubs::club_notice(refusal.key(), &[]);
-            self.deliver_frame(session, vec![notice], Delivery::Reliable);
+        match paid {
+            // The player is told how many came (`FUN_14023f9a0`).
+            Ok(()) => {
+                let came = self.vault_of(session) - held;
+                let key = "$ClubVault_Added_Message";
+                let notice = protocol::clubs::club_notice(key, &[came.to_string()]);
+                self.deliver_frame(session, vec![notice], Delivery::Reliable);
+            }
+            Err(refusal) => {
+                debug!(?refusal, "a Clubit Stand's use refused");
+                self.fixture_notice(session, refusal);
+            }
         }
         Some(paid)
+    }
+
+    /// `session`'s player uses a beacon's switch of `tier` at `cell`: its beam gives way to the next.
+    fn turn_beacon(
+        &mut self,
+        store: &mut Store,
+        session: SessionId,
+        tier: usize,
+        cell: libretrv_world::BlockPos,
+    ) -> Result<(), FixtureRefusal> {
+        let (account, world, club) = self.club_world_of(session)?;
+        let may = {
+            let book = self.club_book()?;
+            let book = book.read().unwrap_or_else(PoisonError::into_inner);
+            let standing = book.standing(club, account);
+            standing.is_some_and(|standing| standing.has(Permission::FixtureInteract))
+        };
+        if !may {
+            return Err(FixtureRefusal::InsufficientPrivilege);
+        }
+        let away = |at: libretrv_world::BlockPos| {
+            let (at, from) = (at.to_i64(), cell.to_i64());
+            (0..3)
+                .map(|axis| (at[axis] - from[axis]).pow(2))
+                .sum::<i64>()
+        };
+        let instance = (self.registry.instance(world)).ok_or(FixtureRefusal::InternalError)?;
+        let beams = instance.objects().filter(|object| {
+            object.path.starts_with(BEAM) && away(object.cell) <= BEACON_REACH.pow(2)
+        });
+        let beam = (beams.min_by_key(|object| away(object.cell)).cloned())
+            .ok_or(FixtureRefusal::NoFixtureInThatSlot)?;
+        let next = ObjectSpec {
+            path: next_beam(&beam.path, tier),
+            cell: beam.cell,
+            rotation: beam.rotation,
+            tilt: beam.tilt,
+        };
+        let (server, note) = (Actor::server(), Some("a beacon's beam"));
+        let gone = (self.registry).admin_remove_objects(store, server, world, &[beam.id], note);
+        let gone = gone.map_err(|error| {
+            warn!(%error, "a beacon's beam could not be taken away");
+            FixtureRefusal::InternalError
+        })?;
+        self.route(gone.events, None);
+        let specs = [next];
+        match (self.registry).admin_place_objects(store, server, world, &specs, None, note) {
+            Ok(placed) => {
+                self.route(placed.events, None);
+                Ok(())
+            }
+            Err(error) => {
+                warn!(%error, "a beacon's beam could not be shown");
+                Err(FixtureRefusal::InternalError)
+            }
+        }
     }
 
     /// The account, world and club of `session`'s player standing in a club's world.
@@ -632,9 +747,11 @@ impl WorldHost {
                 .map_or_else(Vec::new, |instance| {
                     (plan.objects.iter())
                         .filter_map(|spec| {
-                            instance
-                                .object_at(spec.cell)
-                                .filter(|object| object.path == spec.path)
+                            // The beacon's beam is another than at first once it was switched.
+                            let beam = |path: &str| path.starts_with(BEAM);
+                            instance.object_at(spec.cell).filter(|object| {
+                                object.path == spec.path || beam(&spec.path) && beam(&object.path)
+                            })
                         })
                         .map(|object| object.id)
                         .collect()
@@ -852,16 +969,17 @@ impl WorldHost {
         }
     }
 
-    /// At the end of each rent period (the next Monday 11:00 UTC), every player of this host is
-    /// given the buffs it is due and every club's world served here its services.
+    /// At the end of each game day, when the Clubit Stands pay again, and on Mondays of the rent
+    /// period, every player of this host is given the buffs it is due and every club's world served
+    /// here its services.
     pub(super) fn follow_fixture_periods(&mut self, now: Instant) {
         let wall = self.registry.wall_ms(now);
-        match self.fixture_period_end {
+        match self.fixture_day_end {
             Some(end) if wall < end => return,
             Some(_) => {}
-            None => return self.fixture_period_end = Some(fixtures::period_end(wall)),
+            None => return self.fixture_day_end = Some(fixtures::day_end(wall)),
         }
-        self.fixture_period_end = Some(fixtures::period_end(wall));
+        self.fixture_day_end = Some(fixtures::day_end(wall));
         self.give_club_buffs();
         let worlds: Vec<WorldId> = (self.registry.instances())
             .filter(|instance| instance.club().is_some())
@@ -882,5 +1000,22 @@ impl WorldHost {
             self.show_club_fixtures(world);
         }
         self.give_club_buffs();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn beacon_shows_its_beams_in_turn() {
+        let mut path = format!("{BEAM}none");
+        let mut shown = Vec::new();
+        for _ in 0..6 {
+            path = next_beam(&path, 1);
+            shown.push(path.trim_start_matches(BEAM).to_owned());
+        }
+        assert_eq!(shown, ["01", "02", "03", "04", "none", "01"]);
+        assert_eq!(next_beam(&format!("{BEAM}04"), 3), format!("{BEAM}05"));
     }
 }

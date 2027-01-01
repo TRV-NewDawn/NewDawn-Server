@@ -1733,8 +1733,15 @@ fn rally_holds_three_heroes() {
     });
     let named = |slot: u8| Some(Val::Str(found.heroes[&slot].prefab.clone()));
     let names: Vec<Option<Val>> = names.collect();
-    assert_eq!((names.len(), &names[0], &names[2]), (3, &named(0), &named(2)));
-    assert!(names[1].as_ref().is_none_or(|name| *name == Val::Str(String::new())));
+    assert_eq!(
+        (names.len(), &names[0], &names[2]),
+        (3, &named(0), &named(2))
+    );
+    assert!(
+        names[1]
+            .as_ref()
+            .is_none_or(|name| *name == Val::Str(String::new()))
+    );
     let heroes = found.heroes;
     assert_eq!(heroes.keys().copied().collect::<Vec<_>>(), [0, 2]);
     let instance = f.host.registry().instance(world).unwrap();

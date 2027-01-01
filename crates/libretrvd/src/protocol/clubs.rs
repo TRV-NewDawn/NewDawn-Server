@@ -786,7 +786,8 @@ fn club_fixtures_body(
 /// The fixture places of `fixtures` at `level` and `now` (Unix ms). Per `KFixtureType`, its
 /// group's places, each `{0: the fixture's slot (-1 none), 1: its blueprint's origin (i32::MAX
 /// thrice none), 2: its quarter turns, 3: the placed tier's blueprint ("" none), 4: locked at the
-/// level, 5: its placer (0 none)}`. f2 is empty, and f3 and f4 are the period's start and end (a
+/// level, 5: its placer (0 none)}`. f2 names the daily bonuses the club had today, by which the
+/// Clubit Stand's words and its use go (`FUN_14067d0d0`), and f3 and f4 are the period's start and end (a
 /// new club's and a mature club's; module docs of `libretrv_world::club_fixtures`).
 pub fn fixture_placements_body(
     fixtures: &Fixtures,
@@ -825,9 +826,11 @@ pub fn fixture_placements_body(
         let places = (0u8..).take(size).map(|index| place(kind, index)).collect();
         Val::Obj(Obj::new().with(0, Val::List(places)))
     });
+    // The Clubit Stand's 0x34A f0 calls its bonus so.
+    let had = (fixtures.stand_paid(now)).then(|| Val::Str("marketplace_bonus".to_owned()));
     let mut body = Body::new(FIXTURE_PLACEMENTS)?;
     body.set(0, Val::List(groups.collect()))?
-        .set(2, Val::List(Vec::new()))?
+        .set(2, Val::List(had.into_iter().collect()))?
         .set(3, timepoint(period_start(now)))?
         .set(4, timepoint(period_end(now)))?;
     Ok(body.encode())

@@ -1578,8 +1578,8 @@ pub(crate) struct WorldHost {
     club_news: Option<UnboundedSender<libretrv_store::ClubId>>,
     /// Where the lines for every player go ([`WorldHost::set_shouts`]); none in a test.
     shouts: Option<crate::broadcasts::Shouts>,
-    /// The end of the rent period the fixture buffs were last given for (`club_fixtures`).
-    fixture_period_end: Option<i64>,
+    /// The end of the game day the fixture buffs were last given for (`club_fixtures`).
+    fixture_day_end: Option<i64>,
     /// The last think's phases (inbox, worlds, route, flush) and the engine events it routed,
     /// for a slow think's sample ([`WorldHost::after_think`]).
     last_think: ([std::time::Duration; 4], usize),
@@ -2142,7 +2142,7 @@ impl WorldHost {
             trips: None,
             club_news: None,
             shouts: None,
-            fixture_period_end: None,
+            fixture_day_end: None,
             terraforms: terraform::Terraforms::default(),
             catalog: None,
             flash: false,

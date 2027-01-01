@@ -259,6 +259,12 @@ pub fn period_start(now: i64) -> i64 {
     crate::crafting::next_reset(1, now).unwrap_or(now) - DAY_MS
 }
 
+/// The end of the game day counting at `now` (Unix ms): the next 11:00 UTC.
+#[must_use]
+pub fn day_end(now: i64) -> i64 {
+    period_start(now) + DAY_MS
+}
+
 /// The game day counting at `now`, days since the 1970-01-01 11:00 UTC reset.
 #[must_use]
 pub fn game_day(now: i64) -> i64 {
@@ -363,6 +369,12 @@ impl Fixtures {
                     .is_some_and(|p| p.kind == kind && p.index == index)
             })
             .map(|(slot, owned)| (*slot, owned))
+    }
+
+    /// Whether the Clubit Stand has paid in the game day of `now`.
+    #[must_use]
+    pub fn stand_paid(&self, now: i64) -> bool {
+        self.stand_day >= game_day(now)
     }
 
     /// The vault's cap: the Union's tier's ([`FixtureData::vault_caps`]).
@@ -559,7 +571,7 @@ pub fn club_level(club: &Club) -> u32 {
 pub enum FixtureRefusal {
     /// The rank lacks the permission.
     InsufficientPrivilege = 1,
-    /// The vault is short, or full for a donation.
+    /// The vault is short.
     InsufficientCurrency = 2,
     /// The club's level is too low for the fixture.
     InsufficientClubLevel = 3,
@@ -583,8 +595,12 @@ pub enum FixtureRefusal {
     /// The place holds another fixture.
     NoOpenSlot = 13,
     /// It can't stand there: something is in the way, or the player may not build there. The client
-    /// has no number for it.
+    /// has no number for this and those below.
     BadSite = 14,
+    /// The vault holds as many Clubits as the Union lets it.
+    VaultFull = 15,
+    /// The Clubit Stand has paid today.
+    Claimed = 16,
 }
 
 impl FixtureRefusal {
@@ -611,6 +627,8 @@ impl FixtureRefusal {
             Self::SlotLocked => "$ClubUI_FixtureFailure_SlotLocked",
             Self::NoOpenSlot => "$ClubUI_FixtureFailure_NoOpenSlot",
             Self::BadSite => "$ClubUI_PlaceFixture_Failed",
+            Self::VaultFull => "$ClubVault_Full_Message",
+            Self::Claimed => "$DailyBonusInteractable_unusable",
         }
     }
 }
@@ -929,8 +947,11 @@ pub fn plan(
             let room = fixtures
                 .cap()
                 .map_or(i64::MAX, |cap| cap - fixtures.clubits);
-            if *clubits <= 0 || *clubits > room {
+            if *clubits <= 0 {
                 return Err(FixtureRefusal::InsufficientCurrency);
+            }
+            if *clubits > room {
+                return Err(FixtureRefusal::VaultFull);
             }
             pay(&mut plan, *clubits);
             let donated = FixtureChange::Donated {
@@ -951,15 +972,15 @@ pub fn plan(
                 return Err(FixtureRefusal::NoFixtureInThatSlot);
             }
             let day = game_day(now);
-            if fixtures.stand_day >= day {
-                return Err(FixtureRefusal::AlreadyActive);
+            if fixtures.stand_paid(now) {
+                return Err(FixtureRefusal::Claimed);
             }
             let room = fixtures
                 .cap()
                 .map_or(i64::MAX, |cap| cap - fixtures.clubits);
             let paid = table.stand[usize::from(market.tier.min(2))].min(room);
             if paid <= 0 {
-                return Err(FixtureRefusal::InsufficientCurrency);
+                return Err(FixtureRefusal::VaultFull);
             }
             plan.changes
                 .push(ClubChange::Fixture(FixtureChange::StandPaid { club, day }));
