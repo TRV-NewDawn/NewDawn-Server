@@ -54,8 +54,7 @@ pub use self::catalog::{CREDITS, CUBITS, Catalog, StoreData};
 pub(crate) use self::catalog::{
     Claiming, Cost, GRANT_AUCTION_SLOT, GRANT_COLLECTABLE, GRANT_EXPANSION, GRANT_ITEM,
     GRANT_ITEM_LIMIT_EXPANSION, GRANT_RECIPE, GRANT_SKIN, GRANT_UNLOCK, Product, chest_unlocked,
-    collection_of,
-    granted_collectable, item_refusal,
+    collection_of, granted_collectable, item_refusal,
 };
 pub(crate) use self::challenges::splitmix64;
 pub use self::challenges::{ChallengesData, Override, Run, Schedule};

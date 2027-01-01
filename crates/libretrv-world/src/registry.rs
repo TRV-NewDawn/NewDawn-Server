@@ -4834,7 +4834,9 @@ impl Registry {
             return Vec::new();
         };
         let (pvp, now) = (self.pvp_state(world), self.wall_ms(now));
-        let book = book.read().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let book = book
+            .read()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
         let mut added = crate::club_fixtures::loot_of(&book, account, pvp, now);
         added.retain(|(loot, _)| tags.iter().any(|tag| tag.eq_ignore_ascii_case(&loot.on)));
         added

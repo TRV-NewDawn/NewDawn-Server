@@ -740,7 +740,6 @@ trophyGeodePentapodShadowcaster: [{per_unit: 0.6, items: {placeable/deco/trophy_
 trophyGeodeMorayShadowmage: [{per_unit: 0.6, items: {placeable/deco/trophy_geode_moray_shadowmage: [1, 1]}}]
 trophyGeodeFoxspiritShadowfish: [{per_unit: 0.6, items: {placeable/deco/trophy_geode_foxspirit_shadowfish: [1, 1]}}]
 trophyGeodeClamShadow: [{per_unit: 0.6, items: {placeable/deco/trophy_geode_clam_shadow: [1, 1]}}]
-# The depths' creatures': 84 of 32,701 recorded kills, and 40 of 2,756 for the last four (2026-12-30).
 biped_tail_depths_air_boss_trophy: [{per_unit: 0.6, items: {placeable/deco/depths/deco_trophy_biped_tail_depths_air_boss: [1, 1]}}]
 clam_depths_fire_boss_trophy: [{per_unit: 0.6, items: {placeable/deco/depths/deco_trophy_clam_depths_fire_boss: [1, 1]}}]
 crab_depths_water_boss_trophy: [{per_unit: 0.6, items: {placeable/deco/depths/deco_trophy_crab_depths_water_boss: [1, 1]}}]

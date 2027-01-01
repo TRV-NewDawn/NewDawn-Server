@@ -605,11 +605,7 @@ impl LootTags {
         let generic_box = rules.gem_box(at.zone, None);
         let mut drawn = Drawn::default();
         for roll in rolls {
-            let gem_box = if roll.generic {
-                &generic_box
-            } else {
-                &own_box
-            };
+            let gem_box = if roll.generic { &generic_box } else { &own_box };
             let base = roll.chance_at(at.factor);
             // The Daily Bonus's chance factor, the most of the roll's items'.
             let named =
