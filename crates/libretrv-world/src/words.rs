@@ -87,6 +87,14 @@ impl WordList {
     #[must_use]
     pub fn refuses_name(&self, name: &str) -> bool {
         let lower = name.to_ascii_lowercase();
+        let mut reserved = self.reserved.iter().map(|tag| tag.to_ascii_lowercase());
+        self.refuses_words(name) || reserved.any(|tag| lower.contains(&tag))
+    }
+
+    /// [`WordList::refuses_name`] but for the staff tags, for a name that is nobody's.
+    #[must_use]
+    pub fn refuses_words(&self, name: &str) -> bool {
+        let lower = name.to_ascii_lowercase();
         let letters: String = lower.chars().filter(char::is_ascii_alphabetic).collect();
         let listed = |part: &str| {
             !part.is_empty()
@@ -95,13 +103,11 @@ impl WordList {
                     .any(|list| list.iter().any(|word| word.eq_ignore_ascii_case(part)))
         };
         let inside = self.inside.iter().filter(|word| word.len() >= INSIDE_MIN);
-        let reserved = self.reserved.iter().map(|tag| tag.to_ascii_lowercase());
         parts(name).iter().any(|part| listed(part))
             || listed(&letters)
             || inside
                 .map(|word| word.to_ascii_lowercase())
                 .any(|word| letters.contains(&word))
-            || reserved.into_iter().any(|tag| lower.contains(&tag))
     }
 }
 

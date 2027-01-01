@@ -1916,9 +1916,10 @@ impl Book {
         }
     }
 
-    /// A rank a rank-permission command may change: a rank, below the asker's.
+    /// A rank a rank-permission command may change: a member's, below the asker's. Who is only
+    /// invited has no rights, which no window would show.
     fn editable_rank(standing: Standing, rank: u8) -> Ruled<Rank> {
-        let rank = Rank::new(rank).ok_or(ClubRefusal::BadRank)?;
+        let rank = (Rank::new(rank).filter(|rank| rank.is_member())).ok_or(ClubRefusal::BadRank)?;
         if rank >= standing.rank || rank == Rank::MASTER {
             return Err(ClubRefusal::RankTooLow);
         }
@@ -1963,10 +1964,18 @@ impl Book {
     /// Whether `name` passes the name rule: 1 to `name_most` of `[A-Za-z0-9 ]`, a letter or digit
     /// among them (the card prompt's rule, `0x141351bd0`), and no bad word, as a player's name.
     fn named(&self, name: &str) -> Ruled<String> {
+        if crate::words::WordList::builtin().refuses_name(name) {
+            return Err(ClubRefusal::BadName);
+        }
+        self.rank_named(name)
+    }
+
+    /// [`Book::named`] for a rank, which may be called what the staff is: a club has its own.
+    fn rank_named(&self, name: &str) -> Ruled<String> {
         let name = name.trim();
         let fits = name.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ');
         let length = name.chars().count();
-        let bad = crate::words::WordList::builtin().refuses_name(name);
+        let bad = crate::words::WordList::builtin().refuses_words(name);
         if !fits || bad || !(1..=self.data.name_most).contains(&length) {
             return Err(ClubRefusal::BadName);
         }
@@ -2429,7 +2438,7 @@ impl Book {
                 let rank = Self::editable_rank(standing, rank)?;
                 let name = match name.as_deref().map(str::trim) {
                     None | Some("") => None,
-                    Some(name) => Some(self.named(name)?),
+                    Some(name) => Some(self.rank_named(name)?),
                 };
                 let named = LogKind::RankNameChanged.at(at).by(actor);
                 let named = named.text(name.clone().unwrap_or_default());
@@ -3285,6 +3294,15 @@ mod tests {
         }
         let admin = ask(store, book, b, create("Zq Moderators"));
         assert_eq!(admin, Err(ClubRefusal::BadName));
+        // A rank may be called so, if it's one that members have.
+        let called = |rank| Command::SetRankName {
+            club: clubs[5],
+            rank,
+            name: Some("Moderator".to_owned()),
+        };
+        assert!(ask(store, book, b, called(6)).is_ok());
+        let invited = ask(store, book, b, called(Rank::INVITED.get()));
+        assert_eq!(invited, Err(ClubRefusal::BadRank));
     }
 
     #[test]
