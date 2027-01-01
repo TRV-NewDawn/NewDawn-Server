@@ -687,8 +687,10 @@ async fn club_line_reaches_listeners() {
     loop {
         let message = b.as_conn.expect(wire::NetNm::TYPE_ID).await;
         assert_eq!(parse_player_line(&message), None, "B's line went");
-        if let Some(text) = libretrvd::reading::parse_system_line(&message) {
-            assert_eq!(text, "$ClubCommand_InsufficientPrivileges");
+        let inner = wire::NetNm::from_raw(&message).unwrap().inner();
+        if let Ok(wire::NetNmInner::ChatError(error)) = inner {
+            // `$ChatError_MuteInChannel`.
+            assert_eq!(error.code, Some(9));
             break;
         }
     }

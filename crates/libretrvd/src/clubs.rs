@@ -129,26 +129,6 @@ fn online(shared: &Shared) -> BTreeMap<AccountId, Arc<Session>> {
     sessions.map(|s| (s.account.id, s)).collect()
 }
 
-/// Whether the club list of `viewer` shows `member` online: who marked itself offline (`/hide`)
-/// shows so to everyone else.
-fn shown_online(
-    online: &BTreeMap<AccountId, Arc<Session>>,
-    viewer: AccountId,
-    member: AccountId,
-) -> bool {
-    member == viewer || online.get(&member).is_some_and(|session| !session.hidden())
-}
-
-/// `session`'s player marked itself offline or online again: its clubs' online members are sent
-/// them again.
-pub(crate) fn presence_changed(shared: &Shared, session: &Session) {
-    let online = online(shared);
-    let held = shared.clubs.read().clubs_of(session.account.id);
-    for club in held {
-        send_state(shared, &online, club, None);
-    }
-}
-
 /// A name as typed: quotes around it taken off.
 fn unquote(name: &str) -> String {
     name.trim().trim_matches('"').trim().to_owned()
@@ -726,7 +706,7 @@ pub(crate) fn serve_posts(shared: &Arc<Shared>, mut posts: UnboundedReceiver<Clu
                     experience(&served, club, by, amount).await;
                 }
                 Some(ClubPost::State { club }) => {
-                    send_state(&served, &online(&served), club, None);
+                    send_state(&served, &online(&served), club, |_| true);
                 }
             }
         }
@@ -970,7 +950,7 @@ pub(crate) fn member_renamed(shared: &Shared, account: AccountId, name: Option<&
     }
     let online = online(shared);
     for club in changed {
-        send_state(shared, &online, club, None);
+        send_state(shared, &online, club, |_| true);
     }
 }
 
@@ -1024,12 +1004,24 @@ async fn ask_book(
     let _gate = clubs.gate.lock().await;
     let ask = command.ask();
     let account = session.account.id;
+    let shown_early = match command {
+        Command::SetMotd { club, .. }
+        | Command::SetRankPermission { club, .. }
+        | Command::ResetRankPermissions { club, .. } => Some(club),
+        _ => None,
+    };
     let plan = clubs
         .read()
         .plan(account, command, crate::travel::unix_now());
     let plan = match plan {
         Ok(plan) => plan,
-        Err(refusal) if loud == Loud::Yes => return refuse(shared, session, refusal, ask, named),
+        Err(refusal) if loud == Loud::Yes => {
+            // The window shows these as done once they are asked for.
+            if let Some(club) = shown_early {
+                send_state(shared, &online(shared), club, |to| to == account);
+            }
+            return refuse(shared, session, refusal, ask, named);
+        }
         Err(refusal) => {
             shared.telemetry.refused(&refusal);
             return debug!(%refusal, "a club window event refused; nothing answers it");
@@ -1094,7 +1086,7 @@ fn tell(shared: &Arc<Shared>, plan: &Plan) {
         }
     }
     for &club in &plan.touched {
-        send_state(shared, &online, club, None);
+        send_state(shared, &online, club, |_| true);
     }
     for &(club, account) in &plan.removed {
         if let Some(session) = online.get(&account) {
@@ -1150,7 +1142,7 @@ fn sync_channels(shared: &Shared, session: &Session) {
 
 /// Who hears `session`'s player's line on `club`'s chat channel, besides itself: every session
 /// in a world joined to the channel whose player's rank holds Listen. `None`, the
-/// refusal counted and its line sent, when the speaker's rank lacks Speak.
+/// refusal counted and told as a muted player's, when the speaker's rank lacks Speak.
 pub(crate) fn chat_listeners(
     shared: &Shared,
     session: &Session,
@@ -1159,9 +1151,8 @@ pub(crate) fn chat_listeners(
     let book = shared.clubs.read();
     if !book.chats(club, session.account.id, Permission::ClubChatSpeak) {
         drop(book);
-        let named = Named::club(&club_name(shared, club));
-        let refusal = ClubRefusal::NoPermission;
-        refuse(shared, session, refusal, Ask::Other, &named);
+        shared.telemetry.refused(&ClubRefusal::NoPermission);
+        session.post_line(protocol::chat_error(session.id, protocol::CHAT_MUTED));
         return None;
     }
     let hears = |listener: &Arc<Session>| {
@@ -1173,27 +1164,45 @@ pub(crate) fn chat_listeners(
     Some(sessions.filter(hears).collect())
 }
 
-/// Sends `club`'s state to each of its online members and invites but `besides`, every member
-/// shown online by [`shown_online`].
+/// Sends `club`'s state to each of its online members and invites that `told` names.
 fn send_state(
     shared: &Shared,
     online: &BTreeMap<AccountId, Arc<Session>>,
     club: ClubId,
-    besides: Option<AccountId>,
+    told: impl Fn(AccountId) -> bool,
 ) {
     let book = shared.clubs.read();
     let Some(found) = book.club(club) else {
         return;
     };
     let world = protocol::wire_world_id(found.world.0);
-    for account in found.members.keys().filter(|&&a| Some(a) != besides) {
+    for account in found.members.keys().filter(|&&account| told(account)) {
         if let Some(session) = online.get(account) {
-            let is_online = |member: AccountId| shown_online(online, *account, member);
+            let is_online = |member| shows_online(online, session, member);
             let state = wire::club_state(session.id, found, book.data(), is_online, world);
             if !session.post_line(state) {
                 debug!("a club state could not be queued; the next one carries it");
             }
         }
+    }
+}
+
+/// Whether `to`'s player is shown `member` online: itself, and who is in a world and did not mark
+/// itself offline, as its friends see it (`crate::friends`).
+fn shows_online(
+    online: &BTreeMap<AccountId, Arc<Session>>,
+    to: &Session,
+    member: AccountId,
+) -> bool {
+    member == to.account.id || online.get(&member).is_some_and(|session| !session.hidden())
+}
+
+/// `session`'s player marked itself offline, or online again: its clubs' members see it.
+pub(crate) fn presence_changed(shared: &Shared, session: &Session) {
+    let held = shared.clubs.read().clubs_of(session.account.id);
+    let online = online(shared);
+    for club in held {
+        send_state(shared, &online, club, |_| true);
     }
 }
 
@@ -1226,7 +1235,7 @@ fn badge_changed(shared: &Shared, account: AccountId, badge: Badge) {
 pub(crate) fn login_states(shared: &Shared, session: &Session) -> Vec<libretrv_codec::RawMessage> {
     let account = session.account.id;
     let online = online(shared);
-    let is_online = |member: AccountId| shown_online(&online, account, member);
+    let is_online = |member: AccountId| shows_online(&online, session, member);
     let book = shared.clubs.read();
     let joined = |club: &&libretrv_world::clubs::Club| {
         (club.members.get(&account)).is_some_and(|member| member.rank > Rank::INVITED)
@@ -1252,7 +1261,7 @@ pub(crate) fn entered_world(shared: &Arc<Shared>, session: &Arc<Session>) {
     let held = {
         let book = shared.clubs.read();
         let held = book.clubs_of(account);
-        let is_online = |member: AccountId| shown_online(&online, account, member);
+        let is_online = |member: AccountId| shows_online(&online, session, member);
         for club in held.iter().filter_map(|&club| book.club(club)) {
             let world = protocol::wire_world_id(club.world.0);
             let state = wire::club_state(session.id, club, book.data(), is_online, world);
@@ -1263,7 +1272,7 @@ pub(crate) fn entered_world(shared: &Arc<Shared>, session: &Arc<Session>) {
     if first {
         sync_channels(shared, session);
         for &club in &held {
-            send_state(shared, &online, club, Some(account));
+            send_state(shared, &online, club, |to| to != account);
         }
         if !held.is_empty() {
             tokio::spawn(awol(Arc::clone(shared), held));
@@ -1331,7 +1340,7 @@ pub(crate) fn logged_out(shared: &Shared, session: &Session) {
         }
     }
     for club in held {
-        send_state(shared, &online, club, Some(account));
+        send_state(shared, &online, club, |to| to != account);
     }
 }
 
