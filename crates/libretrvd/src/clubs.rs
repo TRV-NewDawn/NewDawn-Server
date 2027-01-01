@@ -95,6 +95,15 @@ impl Named {
         }
     }
 
+    /// `<player> <club>` as most words have them.
+    fn player_first(rest: &str) -> Self {
+        let (player, club) = first_word(rest);
+        Self {
+            club: unquote(club),
+            player: unquote(player),
+        }
+    }
+
     /// `{0}` of `refusal`'s line: the player for the lines about a player, the cooldown's seconds,
     /// else the club.
     fn argument(&self, refusal: ClubRefusal, book: &Book) -> String {
@@ -102,6 +111,8 @@ impl Named {
         match refusal {
             R::TargetNotFound
             | R::TargetOffline
+            | R::TargetUndisturbed
+            | R::TargetIgnores
             | R::TargetNotMember
             | R::AlreadyMember
             | R::AlreadyRank
@@ -193,6 +204,19 @@ fn rank_name(rest: &str) -> (String, Option<u8>, String) {
     (unquote(club), rank.parse().ok(), unquote(name))
 }
 
+/// How `/club <word>` is typed, for one about a player that lacks the player or the club.
+fn how_to(word: i32, named: &Named) -> Option<&'static str> {
+    let key = match word {
+        words::INVITE => "$PlayerCommand_Club_Invite_HowTo",
+        words::PROMOTE => "$PlayerCommand_Club_Promote_HowTo",
+        words::DEMOTE => "$PlayerCommand_Club_Demote_HowTo",
+        words::KICK => "$PlayerCommand_Club_Kick_HowTo",
+        words::BLOCK | words::UNBLOCK => "$PlayerCommand_Club_Block_HowTo",
+        _ => return None,
+    };
+    (named.player.is_empty() || named.club.is_empty()).then_some(key)
+}
+
 /// A `CLUB_COMMAND` of `session`'s player: `/club <word> <rest>`.
 pub(crate) async fn command(shared: &Arc<Shared>, session: &Arc<Session>, word: i32, rest: &str) {
     let account = session.account.id;
@@ -221,12 +245,8 @@ pub(crate) async fn command(shared: &Arc<Shared>, session: &Arc<Session>, word: 
         }
         words::NEW => return create(shared, session, None, &unquote(rest)).await,
         words::INVITE => {
-            let (player, club) = first_word(rest);
-            let named = Named {
-                club: unquote(club),
-                player: player.to_owned(),
-            };
-            let target = invitee(shared, player).await;
+            let named = Named::player_first(rest);
+            let target = invitee(shared, account, &named.player).await;
             let club = found(&named.club);
             (
                 club.map(|club| Command::Invite { club, target }),
@@ -235,15 +255,11 @@ pub(crate) async fn command(shared: &Arc<Shared>, session: &Arc<Session>, word: 
             )
         }
         words::PROMOTE | words::DEMOTE | words::KICK => {
-            let (player, club) = first_word(rest);
-            let named = Named {
-                club: unquote(club),
-                player: player.to_owned(),
-            };
+            let named = Named::player_first(rest);
             let asked = found(&named.club).and_then(|club| {
                 let book = shared.clubs.read();
                 let target =
-                    member_named(&book, club, player).ok_or(ClubRefusal::TargetNotMember)?;
+                    member_named(&book, club, &named.player).ok_or(ClubRefusal::TargetNotMember)?;
                 Ok(match word {
                     words::KICK => Command::Kick { club, target },
                     up => {
@@ -302,9 +318,9 @@ pub(crate) async fn command(shared: &Arc<Shared>, session: &Arc<Session>, word: 
             let (club, player) = rest.rsplit_once(char::is_whitespace).unwrap_or(("", rest));
             let named = Named {
                 club: unquote(club),
-                player: player.to_owned(),
+                player: unquote(player),
             };
-            let target = account_named(shared, player).await;
+            let target = account_named(shared, &named.player).await;
             let asked = found(&named.club).and_then(|club| {
                 let target = target.ok_or(ClubRefusal::TargetNotMember)?;
                 Ok(if word == words::BLOCK {
@@ -320,6 +336,9 @@ pub(crate) async fn command(shared: &Arc<Shared>, session: &Arc<Session>, word: 
             (Err(ClubRefusal::Unsupported), Ask::Other, Named::club(rest))
         }
     };
+    if let Some(key) = how_to(word, &named) {
+        return answer(shared, session, ask, &[Line::bare(key)]);
+    }
     match asked {
         Ok(asked) => ask_book(shared, session, asked, &named, Loud::Yes).await,
         // A club named by name that names none: the plain "does not exist" line.
@@ -351,7 +370,7 @@ pub(crate) async fn window_event(shared: &Arc<Shared>, session: &Arc<Session>, e
             Loud::No,
         ),
         E::Invite(club, player) => {
-            let target = invitee(shared, &player).await;
+            let target = invitee(shared, session.account.id, &player).await;
             let command = Command::Invite {
                 club: club_of(club),
                 target,
@@ -790,9 +809,9 @@ pub(crate) async fn experience(
 /// for {1}.").
 const GRANT_LINE: &str = "$GrantClubActivityXp";
 
-/// Who `name` names for an invite: an online account of that name without regard to case, else
-/// whether any account holds it.
-async fn invitee(shared: &Shared, name: &str) -> Invitee {
+/// Who `name` names for an invite by `asker`: an online account of that name without regard to
+/// case, if it wants to be asked, else whether any account holds it.
+async fn invitee(shared: &Shared, asker: AccountId, name: &str) -> Invitee {
     let named = |label: Option<&str>, id: AccountId| {
         protocol::account_name(label, id.0).eq_ignore_ascii_case(name)
     };
@@ -801,7 +820,13 @@ async fn invitee(shared: &Shared, name: &str) -> Invitee {
     if let Some(session) = found {
         let account = session.account.id;
         let name = session.label().map(str::to_owned);
-        return Invitee::Online { account, name };
+        return if crate::friends::ignores(&session, asker) {
+            Invitee::Ignoring
+        } else if session.dnd() {
+            Invitee::Undisturbed
+        } else {
+            Invitee::Online { account, name }
+        };
     }
     if account_named(shared, name).await.is_some() {
         Invitee::Offline
@@ -1289,16 +1314,18 @@ pub(crate) fn logged_out(shared: &Shared, session: &Session) {
         // stored beside, not audited.
         let now = crate::tower::now_ms();
         let book = &shared.clubs.book;
-        let changed =
-            (book.write().unwrap_or_else(PoisonError::into_inner)).seen(account, None, Some(now));
+        let mut book = book.write().unwrap_or_else(PoisonError::into_inner);
+        let changed = book.seen(account, None, Some(now));
+        let power_rank = Some(book.power_rank_of(account)).filter(|&rank| rank > 0);
+        drop(book);
         if changed {
             let store = shared.store.clone();
             shared.tracker.spawn(async move {
                 let stored = store
-                    .call(move |store| store.clubs().seen(account, None, Some(now)))
+                    .call(move |store| store.clubs().seen(account, power_rank, Some(now)))
                     .await;
                 if !matches!(stored, Ok(Ok(()))) {
-                    warn!(%account, "a member's last time online could not be stored");
+                    warn!(%account, "how a member was last seen could not be stored");
                 }
             });
         }

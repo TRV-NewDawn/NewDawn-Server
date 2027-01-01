@@ -490,6 +490,8 @@ refusals:
   clubs::ClubRefusal::TargetNotFound: data_miss
   clubs::ClubRefusal::Unsupported: data_miss
   clubs::ClubRefusal::TargetOffline: admission
+  clubs::ClubRefusal::TargetUndisturbed: admission
+  clubs::ClubRefusal::TargetIgnores: admission
   clubs::ClubRefusal::ClubFull: admission
   clubs::ClubRefusal::TooManyClubs: admission
   clubs::ClubRefusal::TargetTooManyClubs: admission

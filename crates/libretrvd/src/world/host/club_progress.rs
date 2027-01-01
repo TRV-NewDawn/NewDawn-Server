@@ -158,6 +158,18 @@ impl WorldHost {
         self.send_own(session, parts.into_iter().map(|part| vec![part]).collect());
     }
 
+    /// Notes the new power rank of `session`'s player in its clubs' book, which the clubs' next
+    /// states show. Its logout stores it.
+    pub(super) fn club_power_rank(&self, session: SessionId, power_rank: i64) {
+        let (Some(clubs), Some(member)) = (&self.clubs, self.members.get(&session)) else {
+            return;
+        };
+        let mut book = clubs
+            .write()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        book.seen(member.account, Some(power_rank), None);
+    }
+
     /// Notes `session`'s player's power rank in its clubs at its world entry: the book's
     /// members and the store's (`libretrv_store::Clubs::seen`), not audited.
     pub(crate) fn club_member_seen(&self, store: &mut Store, session: SessionId) {

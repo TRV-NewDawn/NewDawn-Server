@@ -516,7 +516,7 @@ async fn the_window_ranks_kicks_and_disbands() {
     assert_eq!(made, ("$Club_Create_Response_Success".into(), named, true));
     a.world.send(&card_named(a.entity, held, "Zq Two")).await;
     let refused = notice(&mut a.world, a.entity).await;
-    assert_eq!(refused.0, "$ClubCommand_InsufficientPrivileges");
+    assert_eq!(refused.0, "$Club_CreateOrJoin");
 
     // The window's Invite reaches B, whose accept makes it a Member; PromoteMember an Enforcer.
     let invite = [Param::Int64(club), Param::text("zqb")];

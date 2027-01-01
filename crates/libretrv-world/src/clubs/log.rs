@@ -139,12 +139,13 @@ impl ClubLog {
 /// A member event of the record's f5.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MemberEvent {
-    /// 1 an invite, 2 a join or the club's making.
+    /// What it was (`FUN_140232db0`).
     pub kind: i64,
     /// The member's account.
     pub account: AccountId,
     /// Its display name, `None` for one without.
     pub name: Option<String>,
+    /// Its rank from now on, or the one it had.
     pub rank: Rank,
 }
 
@@ -153,6 +154,12 @@ impl MemberEvent {
     pub(crate) const INVITED: i64 = 1;
     /// A join, or the club's making.
     pub(crate) const JOINED: i64 = 2;
+    /// A member left or was kicked.
+    pub(crate) const LEFT: i64 = 3;
+    pub(crate) const PROMOTED: i64 = 4;
+    pub(crate) const DEMOTED: i64 = 5;
+    /// An invite declined.
+    pub(crate) const DECLINED: i64 = 6;
 }
 
 /// A rank permission event of the record's f12.
@@ -267,16 +274,12 @@ impl Book {
             ],
             now,
         )?;
-        let name = (self.club(club))
-            .and_then(|found| found.members.get(&creator))
-            .and_then(|member| member.name.clone());
-        let joined = MemberEvent {
-            kind: MemberEvent::JOINED,
-            account: creator,
-            name,
-            rank: Rank::MASTER,
-        };
-        plan.member_event(club, joined);
+        let found = self.live(club)?;
+        let power_rank = self.power_rank_of(creator);
+        plan.changes.push(Self::changed(found, creator, |member| {
+            member.power_rank = power_rank;
+        }));
+        plan.member_changed(found, creator, (MemberEvent::JOINED, Rank::MASTER));
         Ok(plan)
     }
 }
@@ -285,6 +288,23 @@ impl Plan {
     /// Shows `event` in `club`'s f5 with this plan's state.
     pub(crate) fn member_event(&mut self, club: ClubId, event: MemberEvent) {
         self.events.entry(club).or_default().0.push(event);
+    }
+
+    /// [`Plan::member_event`] of `account`, by its name in `club` as it was before this plan.
+    pub(crate) fn member_changed(
+        &mut self,
+        club: &super::Club,
+        account: AccountId,
+        (kind, rank): (i64, Rank),
+    ) {
+        let member = club.members.get(&account);
+        let event = MemberEvent {
+            kind,
+            account,
+            name: member.and_then(|member| member.name.clone()),
+            rank,
+        };
+        self.member_event(club.id, event);
     }
 
     /// Shows `event` in `club`'s f12 with this plan's state.

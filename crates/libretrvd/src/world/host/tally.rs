@@ -866,6 +866,7 @@ impl WorldHost {
             WorldEvent::PowerRankChanged { player, power_rank } => {
                 if self.members.get(&to).is_some_and(|m| m.entity == *player) {
                     self.follow_class(to);
+                    self.club_power_rank(to, *power_rank);
                     let total = libretrv_world::adventures::Event::StatTotal {
                         stat: libretrv_world::stats::POWER_RANK as i64,
                         total: *power_rank,

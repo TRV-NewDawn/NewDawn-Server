@@ -893,6 +893,10 @@ pub enum Invitee {
     },
     /// An account that is not online.
     Offline,
+    /// An online account in do-not-disturb mode.
+    Undisturbed,
+    /// An online account that ignores the asker.
+    Ignoring,
     /// No account of that name.
     Unknown,
 }
@@ -1222,9 +1226,18 @@ pub enum ClubRefusal {
     /// The player is not online.
     #[error("player offline")]
     TargetOffline,
+    /// The player is in do-not-disturb mode.
+    #[error("player not to be disturbed")]
+    TargetUndisturbed,
+    /// The player ignores the asker.
+    #[error("player ignores the asker")]
+    TargetIgnores,
     /// The target holds no place in the club.
     #[error("target not in the club")]
     TargetNotMember,
+    /// The target has not accepted its invite yet.
+    #[error("target only invited")]
+    TargetInvited,
     /// The target is in the club already.
     #[error("already a member")]
     AlreadyMember,
@@ -1415,14 +1428,17 @@ pub mod lines {
 
 impl ClubRefusal {
     /// Every refusal.
-    pub const ALL: [Self; 31] = [
+    pub const ALL: [Self; 34] = [
         Self::NoSuchClub,
         Self::NotMember,
         Self::NoPermission,
         Self::RankTooLow,
         Self::TargetNotFound,
         Self::TargetOffline,
+        Self::TargetUndisturbed,
+        Self::TargetIgnores,
         Self::TargetNotMember,
+        Self::TargetInvited,
         Self::AlreadyMember,
         Self::AlreadyInvited,
         Self::NotInvited,
@@ -1478,15 +1494,19 @@ impl ClubRefusal {
                 Self::NoPermission | Self::RankTooLow,
                 A::RankPermissions | A::RankGrid | A::RankName,
             ) => "$ClubCommand_InsufficientPrivilegesRankChange",
-            (Self::NoPermission | Self::RankTooLow | Self::NoCard, _) => {
-                "$ClubCommand_InsufficientPrivileges"
-            }
+            (Self::NoPermission | Self::RankTooLow, _) => "$ClubCommand_InsufficientPrivileges",
+            // "... To create your own Club, craft a Club Card at the Builder's Crafting Bench".
+            (Self::NoCard, _) => "$Club_CreateOrJoin",
             (Self::TargetNotFound | Self::TargetOffline, _) => "$ClubCommand_NotOnline",
+            (Self::TargetUndisturbed, _) => "$ClubCommand_DoNotDisturb",
+            (Self::TargetInvited, _) => "$ClubComand_CantPromoteNonMembers",
             (Self::TargetNotMember, A::Zone) => {
                 "$ClubZone_AccountPermissions_FailedToFindClubMember"
             }
             (Self::TargetNotMember, _) => "$ClubCommand_TargetNotInClub",
-            (Self::AlreadyMember | Self::Blocked, _) => "$ClubCommand_MayNotInvite",
+            (Self::AlreadyMember | Self::Blocked | Self::TargetIgnores, _) => {
+                "$ClubCommand_MayNotInvite"
+            }
             (Self::AlreadyInvited, _) => "$ClubCommand_Invite_AlreadyInvited",
             (Self::NotInvited, _) => "$ClubCommand_YouWerentInvited",
             (Self::TooManyClubs, A::CreateByCard) => "$Club_Create_Response_TooManyClubs",
@@ -1592,6 +1612,8 @@ pub struct Book {
     invited_at: BTreeMap<(ClubId, AccountId), i64>,
     /// The last primary change of each account (0x188 f2; the store keeps it, migration 0031).
     primary_at: BTreeMap<AccountId, i64>,
+    /// Each account's power rank as last seen, for a place it gets later.
+    power_ranks: BTreeMap<AccountId, i64>,
     /// The club levels ([`Book::set_levels`]).
     levels: libretrv_content::tables::ClubLevels,
 }
@@ -1607,6 +1629,7 @@ impl Book {
             data,
             invited_at: BTreeMap::new(),
             primary_at: BTreeMap::new(),
+            power_ranks: BTreeMap::new(),
             levels: libretrv_content::tables::ClubLevels::default(),
         }
     }
@@ -1786,14 +1809,17 @@ impl Book {
     }
 
     /// Notes what was seen of `account` in each club it holds a place in: its power rank at a
-    /// world entry, when it was last online at a logout (Unix ms); each left as it is when
-    /// `None`. Whether a club's record changed.
+    /// world entry and when it changes, when it was last online at a logout (Unix ms); each left
+    /// as it is when `None`. Whether a club's record changed.
     pub fn seen(
         &mut self,
         account: AccountId,
         power_rank: Option<i64>,
         last_online: Option<i64>,
     ) -> bool {
+        if let Some(rank) = power_rank {
+            self.power_ranks.insert(account, rank);
+        }
         let mut changed = false;
         for club in self.clubs.values_mut() {
             let Some(member) = club.members.get_mut(&account) else {
@@ -1845,10 +1871,19 @@ impl Book {
             .map(|club| club.id)
     }
 
+    /// How many clubs `account` is in. An invite is none yet: else whoever invites could keep a
+    /// player from making a club.
     fn count_of(&self, account: AccountId) -> usize {
         (self.clubs.values())
-            .filter(|club| club.members.contains_key(&account))
+            .filter_map(|club| club.members.get(&account))
+            .filter(|member| member.rank > Rank::INVITED)
             .count()
+    }
+
+    /// `account`'s power rank as last seen ([`Book::seen`]), 0 for one not seen since trvd's start.
+    #[must_use]
+    pub fn power_rank_of(&self, account: AccountId) -> i64 {
+        self.power_ranks.get(&account).copied().unwrap_or(0)
     }
 
     fn next_position(&self, account: AccountId, besides: Option<ClubId>) -> i64 {
@@ -1929,12 +1964,13 @@ impl Book {
     }
 
     /// Whether `name` passes the name rule: 1 to `name_most` of `[A-Za-z0-9 ]`, a letter or digit
-    /// among them (the card prompt's rule, `0x141351bd0`).
+    /// among them (the card prompt's rule, `0x141351bd0`), and no bad word, as a player's name.
     fn named(&self, name: &str) -> Ruled<String> {
         let name = name.trim();
         let fits = name.chars().all(|c| c.is_ascii_alphanumeric() || c == ' ');
         let length = name.chars().count();
-        if !fits || !(1..=self.data.name_most).contains(&length) {
+        let bad = crate::words::WordList::builtin().refuses_name(name);
+        if !fits || bad || !(1..=self.data.name_most).contains(&length) {
             return Err(ClubRefusal::BadName);
         }
         Ok(name.to_owned())
@@ -2001,6 +2037,8 @@ impl Book {
                 let (account, name) = match target {
                     Invitee::Online { account, name } => (account, name),
                     Invitee::Offline => return Err(ClubRefusal::TargetOffline),
+                    Invitee::Undisturbed => return Err(ClubRefusal::TargetUndisturbed),
+                    Invitee::Ignoring => return Err(ClubRefusal::TargetIgnores),
                     Invitee::Unknown => return Err(ClubRefusal::TargetNotFound),
                 };
                 match found.members.get(&account) {
@@ -2034,7 +2072,7 @@ impl Book {
                     join_chat: true,
                     position: self.next_position(account, None),
                     primary: false,
-                    power_rank: 0,
+                    power_rank: self.power_rank_of(account),
                     last_online: None,
                 };
                 plan.changes
@@ -2055,11 +2093,14 @@ impl Book {
                 let found = self.live(club)?;
                 match found.members.get(&actor) {
                     Some(member) if member.rank == Rank::INVITED => {}
-                    Some(_) => return Err(ClubRefusal::AlreadyMember),
-                    None => return Err(ClubRefusal::NotInvited),
+                    _ => return Err(ClubRefusal::NotInvited),
                 }
                 let primary = self.primary_of(actor);
-                if self.count_of(actor) >= data.clubs_most && primary.is_none() {
+                let held = self.count_of(actor) + 1;
+                if held > data.clubs_most {
+                    return Err(ClubRefusal::TooManyClubs);
+                }
+                if held == data.clubs_most && primary.is_none() {
                     return Err(ClubRefusal::NeedPrimary);
                 }
                 let position = self.next_position(actor, Some(club));
@@ -2068,17 +2109,13 @@ impl Book {
                     m.joined_at = now;
                     m.position = position;
                     m.primary = primary.is_none();
+                    m.power_rank = self.power_rank_of(actor);
                 }));
                 plan.touched.insert(club);
                 plan.badges.insert(actor);
                 self.log(&mut plan, club, LogKind::MemberAdded.at(at).by(actor));
-                let event = MemberEvent {
-                    kind: MemberEvent::JOINED,
-                    account: actor,
-                    name: found.members.get(&actor).and_then(|m| m.name.clone()),
-                    rank: data.joined_rank,
-                };
-                plan.member_event(club, event);
+                let joined = (MemberEvent::JOINED, data.joined_rank);
+                plan.member_changed(found, actor, joined);
                 plan.say(lines::ACCEPTED);
             }
             Command::Decline { club } => {
@@ -2087,10 +2124,14 @@ impl Book {
                     return Err(ClubRefusal::NotInvited);
                 }
                 plan.take_place(found, actor);
+                plan.member_changed(found, actor, (MemberEvent::DECLINED, Rank::INVITED));
             }
             Command::Leave { club } => {
                 let found = self.live(club)?;
                 let leaving = found.members.get(&actor).ok_or(ClubRefusal::NotMember)?;
+                if leaving.rank == Rank::INVITED {
+                    return self.plan(actor, Command::Decline { club }, now);
+                }
                 if leaving.rank == Rank::MASTER {
                     // The highest other member, then the earliest joined, then the lowest id; one
                     // holding PresidentialCandidate first.
@@ -2111,10 +2152,14 @@ impl Book {
                     };
                     plan.changes
                         .push(Self::changed(found, heir, |m| m.rank = Rank::MASTER));
+                    let promoted = LogKind::MemberPromoted.at(at).by(actor).on(heir);
+                    self.log(&mut plan, club, promoted);
+                    plan.member_changed(found, heir, (MemberEvent::PROMOTED, Rank::MASTER));
                 }
                 plan.take_place(found, actor);
                 plan.badges.insert(actor);
                 self.log(&mut plan, club, LogKind::MemberLeft.at(at).by(actor));
+                plan.member_changed(found, actor, (MemberEvent::LEFT, leaving.rank));
             }
             Command::Kick { club, target } => {
                 let (found, standing) = self.place(club, actor)?;
@@ -2134,6 +2179,9 @@ impl Book {
                 plan.badges.insert(target);
                 let kicked = LogKind::MemberKicked.at(at).by(actor).on(target);
                 self.log(&mut plan, club, kicked);
+                if member.rank.is_member() {
+                    plan.member_changed(found, target, (MemberEvent::LEFT, member.rank));
+                }
                 plan.say(lines::KICKED);
             }
             Command::SetRank {
@@ -2143,9 +2191,10 @@ impl Book {
                 way,
             } => {
                 let (found, standing) = self.place(club, actor)?;
-                let member = (found.members.get(&target))
-                    .filter(|m| m.rank >= Rank::INITIATE)
-                    .ok_or(ClubRefusal::TargetNotMember)?;
+                let member = (found.members.get(&target)).ok_or(ClubRefusal::TargetNotMember)?;
+                if member.rank == Rank::INVITED {
+                    return Err(ClubRefusal::TargetInvited);
+                }
                 let current = member.rank.get();
                 let asked = match (rank, way) {
                     (Some(rank), _) => rank,
@@ -2192,9 +2241,16 @@ impl Book {
                     LogKind::MemberDemoted
                 };
                 self.log(&mut plan, club, kind.at(at).by(actor).on(target));
+                let event = if up {
+                    MemberEvent::PROMOTED
+                } else {
+                    MemberEvent::DEMOTED
+                };
+                plan.member_changed(found, target, (event, new));
                 if hand_over {
                     let stepped = LogKind::MemberDemoted.at(at).by(actor).on(actor);
                     self.log(&mut plan, club, stepped);
+                    plan.member_changed(found, actor, (MemberEvent::DEMOTED, Rank::LEADER));
                 }
                 plan.say(if up { lines::PROMOTED } else { lines::DEMOTED });
             }
@@ -2297,9 +2353,14 @@ impl Book {
                 on,
             } => {
                 let (found, standing) = self.holding(club, actor, Permission::EditPermissions)?;
-                let rank = Self::editable_rank(standing, rank)?;
                 let permission =
                     Permission::from_id(permission).ok_or(ClubRefusal::BadPermission)?;
+                // The one tick of its own rank that the window leaves a Master.
+                let own = permission == Permission::PresidentialCandidate;
+                let rank = match Rank::new(rank) {
+                    Some(Rank::MASTER) if own && standing.rank == Rank::MASTER => Rank::MASTER,
+                    _ => Self::editable_rank(standing, rank)?,
+                };
                 let held = found.permissions(data, rank);
                 let now_held = held.with(permission, on);
                 plan.changes.push(Self::rank_change(found, rank, |setting| {
@@ -2619,8 +2680,13 @@ impl Book {
             .push(Self::changed(found, heir, |m| m.rank = Rank::MASTER));
         plan.touched.insert(club);
         let at = now.saturating_mul(1_000);
-        self.log(&mut plan, club, LogKind::MemberPromoted.at(at).on(heir));
-        self.log(&mut plan, club, LogKind::MemberDemoted.at(at).on(master));
+        // By the absent Master: the lines of the log have a place for who did it, and nobody else did.
+        let promoted = LogKind::MemberPromoted.at(at).by(master).on(heir);
+        self.log(&mut plan, club, promoted);
+        let demoted = LogKind::MemberDemoted.at(at).by(master).on(master);
+        self.log(&mut plan, club, demoted);
+        plan.member_changed(found, heir, (MemberEvent::PROMOTED, Rank::MASTER));
+        plan.member_changed(found, master, (MemberEvent::DEMOTED, Rank::LEADER));
         Some(plan)
     }
 
@@ -2912,8 +2978,8 @@ mod tests {
     }
 
     /// A Master away `president_awol_s` by its roster's last time online hands the club to a
-    /// candidate online within that time. The old Master becomes a Leader, logged 9 and 10 by no
-    /// one. A Master online or seen within the time keeps it.
+    /// candidate online within that time. The old Master becomes a Leader, logged 9 and 10 by
+    /// itself. A Master online or seen within the time keeps it.
     #[test]
     fn absent_master_hands_over_club() {
         let mut store = Store::open_in_memory().unwrap();
@@ -2940,7 +3006,7 @@ mod tests {
             .map(|(_, entry)| (entry.kind, entry.actor, entry.target))
             .collect();
         let (promoted, demoted) = (LogKind::MemberPromoted.id(), LogKind::MemberDemoted.id());
-        assert!(logged.ends_with(&[(promoted, 0, b.0), (demoted, 0, a.0)]));
+        assert!(logged.ends_with(&[(promoted, a.0, b.0), (demoted, a.0, a.0)]));
         assert!(
             book.plan_awol(club, |_| false, now).is_none(),
             "b was seen a day ago"
@@ -3073,6 +3139,86 @@ mod tests {
         ask(store, book, c, Command::Accept { club }).unwrap();
         assert_eq!(builds(book), [false, false]);
         assert_eq!(builds(&reloaded(store)), [false, false]);
+    }
+
+    /// What the members are told of each other (the record's f5), and how a hand-over is logged.
+    #[test]
+    fn members_hear_who_rises_falls_and_goes() {
+        let mut store = Store::open_in_memory().unwrap();
+        let operator = Actor::Admin { uid: 1, pid: 1 };
+        let mut allow = |glyph: &str| store.accounts().allow(operator, glyph, None).unwrap().id;
+        let [a, b, c] = ["zq-a", "zq-b", "zq-c"].map(&mut allow);
+        let mut book = Book::new(Data::builtin().clubs().clone());
+        let (store, book) = (&mut store, &mut book);
+        ask(store, book, a, create("Zq Crew")).unwrap();
+        let club = book.clubs_of(a)[0];
+        // Seen in a world before, its power rank is there from its first day in the club on.
+        book.seen(b, Some(2_077), None);
+        let told = |store: &mut Store, book: &mut Book, actor, asked| {
+            ask(store, book, actor, asked).unwrap();
+            let found = book.club(club).unwrap();
+            let events = found.recent.members.iter().map(|(_, event)| event);
+            let events: Vec<_> = events
+                .map(|event| (event.kind, event.account, event.rank.get()))
+                .collect();
+            events
+        };
+        assert_eq!(told(store, book, a, invite(club, b)), [(1, b, 1)]);
+        let accept = Command::Accept { club };
+        assert_eq!(told(store, book, b, accept.clone()), [(2, b, 3)]);
+        let shown = book.club(club).unwrap().members[&b].power_rank;
+        assert_eq!(shown, 2_077);
+        // One who is only invited declines, whichever way it goes.
+        assert_eq!(told(store, book, a, invite(club, c)), [(1, c, 1)]);
+        let left = Command::Leave { club };
+        assert_eq!(told(store, book, c, left.clone()), [(6, c, 1)]);
+        let up = rank(club, b, 7, RankWay::Promote);
+        assert_eq!(told(store, book, a, up), [(4, b, 7)]);
+        let down = rank(club, b, 3, RankWay::Demote);
+        assert_eq!(told(store, book, a, down), [(5, b, 3)]);
+        // The Master goes: the one who takes over is named first.
+        assert_eq!(told(store, book, a, left), [(4, b, 8), (3, a, 8)]);
+        let entries = &book.club(club).unwrap().log.entries;
+        let logged = entries.iter().rev().take(2).map(|(_, entry)| entry);
+        let logged: Vec<_> = logged.map(|e| (e.kind, e.actor, e.target)).collect();
+        assert_eq!(logged, [(7, a.0, 0), (9, a.0, b.0)]);
+    }
+
+    /// An invite takes no place of the five clubs, and who doesn't want to be asked isn't.
+    #[test]
+    fn an_invite_is_no_club_yet() {
+        let mut store = Store::open_in_memory().unwrap();
+        let operator = Actor::Admin { uid: 1, pid: 1 };
+        let mut allow = |glyph: &str| store.accounts().allow(operator, glyph, None).unwrap().id;
+        let [a, b, c] = ["zq-a", "zq-b", "zq-c"].map(&mut allow);
+        let mut book = Book::new(Data::builtin().clubs().clone());
+        let (store, book) = (&mut store, &mut book);
+        for (n, maker) in [a, a, a, a, a, b].into_iter().enumerate() {
+            ask(store, book, maker, create(&format!("Zq {n}"))).unwrap();
+        }
+        let clubs: Vec<ClubId> = book.clubs().map(|club| club.id).collect();
+        for &club in &clubs[..5] {
+            ask(store, book, a, invite(club, c)).unwrap();
+        }
+        ask(store, book, b, invite(clubs[5], c)).unwrap();
+        for &club in &clubs[..5] {
+            ask(store, book, c, Command::Accept { club }).unwrap();
+        }
+        let sixth = ask(store, book, c, Command::Accept { club: clubs[5] });
+        assert_eq!(sixth, Err(ClubRefusal::TooManyClubs));
+        ask(store, book, c, Command::Decline { club: clubs[5] }).unwrap();
+        let again = ask(store, book, b, invite(clubs[5], c));
+        assert_eq!(again, Err(ClubRefusal::TargetTooManyClubs));
+        for (target, refusal) in [
+            (Invitee::Undisturbed, ClubRefusal::TargetUndisturbed),
+            (Invitee::Ignoring, ClubRefusal::TargetIgnores),
+        ] {
+            let club = clubs[5];
+            let asked = ask(store, book, b, Command::Invite { club, target });
+            assert_eq!(asked, Err(refusal));
+        }
+        let admin = ask(store, book, b, create("Zq Moderators"));
+        assert_eq!(admin, Err(ClubRefusal::BadName));
     }
 
     #[test]
