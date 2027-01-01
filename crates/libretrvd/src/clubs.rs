@@ -302,7 +302,7 @@ pub(crate) async fn command(shared: &Arc<Shared>, session: &Arc<Session>, word: 
             };
             let target = account_named(shared, &named.player).await;
             let asked = found(&named.club).and_then(|club| {
-                let target = target.ok_or(ClubRefusal::TargetNotMember)?;
+                let target = target.ok_or(ClubRefusal::TargetNotFound)?;
                 Ok(if word == words::BLOCK {
                     Command::Block { club, target }
                 } else {

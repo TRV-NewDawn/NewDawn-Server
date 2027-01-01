@@ -1486,9 +1486,6 @@ impl ClubRefusal {
             (Self::NoPermission | Self::RankTooLow, A::Hq) => {
                 "$CmdClub_PortalsOptOut_InsufficientPermissions"
             }
-            (Self::NoPermission | Self::RankTooLow, A::Block) => {
-                "$PlayerCommand_Club_AddToBlocklist_Failure"
-            }
             (Self::NoPermission | Self::RankTooLow, A::Rename) => "$ClubCommand_ClubRenameFail",
             (
                 Self::NoPermission | Self::RankTooLow,
