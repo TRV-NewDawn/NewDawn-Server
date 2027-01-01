@@ -72,13 +72,18 @@ impl FixtureBlueprints {
 }
 
 /// The blueprints `event` may stamp or take away in `club`'s world: the fixture's at its tier,
-/// and for an upgrade of a placed one at the next tier too.
+/// and for an upgrade of a placed one at the next tier too. Who only asks whether it may be placed gets
+/// the answer without the wait for them: OpenTRV takes a late one for an older trvd's.
 pub(crate) fn wanted_blueprints(
     club: &libretrv_world::clubs::Club,
     event: &FixtureEvent,
 ) -> Vec<String> {
     let owned = &club.fixtures;
     let held = match *event {
+        FixtureEvent::Place {
+            site: FixtureSite::Unchosen,
+            ..
+        } => None,
         FixtureEvent::Place { slot, .. } | FixtureEvent::LevelUp { slot } => owned.owned.get(&slot),
         FixtureEvent::Remove { kind, index } => owned.at_place(kind, index).map(|(_, held)| held),
         FixtureEvent::Pay { .. } => None,
