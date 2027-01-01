@@ -5,7 +5,8 @@
 //! server had them so in seven recordings (40 kinds): every decision came by the prefab's clock, each
 //! walk began where the creature stood and was no longer than its radius, and none went home.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::{Duration, Instant};
 
 use libretrv_content::tables::Wander;
@@ -18,6 +19,7 @@ use crate::geom::BlockPos;
 use crate::instance::Instance;
 use crate::objects::{ObjectSpec, ObjectView};
 use crate::spawner::{Ground, OpenGround, Place};
+use crate::zones::Hex;
 
 /// The brain of a placed creature that walks (the prefabs' 0xDE).
 pub const WANDERER: &str = "wanderer";
@@ -339,73 +341,138 @@ impl Registry {
     }
 }
 
-/// The Good Karma NPCs the adventure world of `ground` within `bounds` places, drawn from its seed.
-/// They go in each hex within the map's rings of a start players arrive on
-/// (`AdventureGround::arrival_hexes`) whose zone lists a spawn layer of a row
-/// of `data`, with the chance of tuning.yaml's `good_karma.share`. Each is one of those rows at a point within
-/// its `reach` of the hex's site where the open ground holds one, turned by a draw.
-#[must_use]
-pub fn good_karma(
+/// The Good Karma NPCs of an adventure world ([`crate::InstanceConfig::good_karma`]). They go in
+/// each hex within the map's rings of a start players arrive on (`AdventureGround::arrival_hexes`)
+/// that bears one ([`good_karma_at`]). Ground for one takes longest of all that a world is made of,
+/// so a hex's is looked for once in a world, when the first player comes within two hexes of it
+/// and the ground threads have nothing else to do: nobody who enters waits for it, however many
+/// players are on the move.
+pub(crate) struct GoodKarma {
+    /// The starts players arrive on.
+    starts: Vec<Hex>,
+    /// The hex each player was last seen in.
+    players: BTreeMap<SessionId, Hex>,
+    /// The hexes looked at, or about to be.
+    seen: HashSet<Hex>,
+    /// Those found, for the registry to place ([`Registry::place_standing_objects`]).
+    found: Arc<Mutex<Vec<ObjectSpec>>>,
+}
+
+impl GoodKarma {
+    pub(crate) fn new(ground: &crate::AdventureGround) -> Self {
+        Self {
+            starts: ground.arrival_hexes(),
+            players: BTreeMap::new(),
+            seen: HashSet::new(),
+            found: Arc::default(),
+        }
+    }
+
+    /// Whether a hex may bear one.
+    fn covers(&self, hex: Hex) -> bool {
+        // Six: the conversion is exact.
+        let rings = 1..=crate::adventure::dungeons::MAP_RINGS as i32;
+        (self.starts.iter()).any(|start| rings.contains(&hex.distance(*start)))
+    }
+
+    /// Has the NPCs looked for around the `players` that came into another hex.
+    pub(crate) fn follow(
+        &mut self,
+        terrain: &crate::ColumnTerrain,
+        bounds: &libretrv_store::Aabb,
+        content: &Arc<crate::WorldContent>,
+        players: impl Iterator<Item = (SessionId, [f32; 2])>,
+    ) {
+        let Some(ground) = terrain.set().and_then(|set| set.adventure_ground()) else {
+            return;
+        };
+        // Not by the cells' borders, which are some way off: two hexes are far enough.
+        let size = ground.layout().hex_size();
+        let players = players.map(|(session, [x, z])| (session, Hex::at(x, z, size)));
+        let before = std::mem::replace(&mut self.players, players.collect());
+        let moved = (self.players.iter()).filter(|(session, hex)| before.get(session) != Some(hex));
+        let near: Vec<Hex> = moved.flat_map(|(_, hex)| hex.within_two()).collect();
+        for hex in near {
+            if !self.covers(hex) || !self.seen.insert(hex) {
+                continue;
+            }
+            let (found, content) = (Arc::clone(&self.found), Arc::clone(content));
+            let bounds = *bounds;
+            terrain.when_idle(move |terrain| {
+                let ground = terrain.set().and_then(|set| set.adventure_ground());
+                if let Some(npc) =
+                    ground.and_then(|g| good_karma_at(g, &bounds, &content.data, hex))
+                {
+                    found
+                        .lock()
+                        .unwrap_or_else(PoisonError::into_inner)
+                        .push(npc);
+                }
+            });
+        }
+    }
+
+    /// Those found since the last call.
+    pub(crate) fn take(&self) -> Vec<ObjectSpec> {
+        std::mem::take(&mut self.found.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Looks at every hex anew: a reset took them.
+    pub(crate) fn forget(&mut self) {
+        self.seen.clear();
+        self.players.clear();
+    }
+}
+
+/// The Good Karma NPC the hex `hex` of the adventure world of `ground` within `bounds` bears, drawn
+/// from its seed: where its zone lists a spawn layer of a row of `data`, with the chance of
+/// tuning.yaml's `good_karma.share`. It is one of those rows at a point within its `reach` of the
+/// hex's site where the open ground holds one, turned by a draw.
+fn good_karma_at(
     ground: &crate::AdventureGround,
     bounds: &libretrv_store::Aabb,
     data: &crate::data::Data,
-) -> Vec<ObjectSpec> {
-    use crate::adventure::dungeons::MAP_RINGS;
+    hex: Hex,
+) -> Option<ObjectSpec> {
     let open = OpenGround { ground, bounds };
-    let recipe = ground.recipe();
-    let starts = ground.arrival_hexes();
-    let rings =
-        (1..=MAP_RINGS).flat_map(|ring| starts.iter().flat_map(move |start| start.ring(ring)));
-    let mut seen = std::collections::HashSet::new();
-    let mut placed = Vec::new();
     let rules = data.tuning().good_karma;
-    for hex in rings.filter(|&hex| seen.insert(hex)) {
-        let zone = ground
-            .layout()
-            .zone_of(hex)
-            .and_then(|at| recipe.zones.get(at));
-        let Some(zone) = zone else {
-            continue;
-        };
-        // A zone names its layers under `biome/gen/` (WORLD_DATA f9).
-        let lists = |layer: &String| {
-            let listed = zone.layers.iter();
-            listed
-                .map(|of| of.trim_start_matches("biome/gen/"))
-                .any(|of| of == layer)
-        };
-        let rows: Vec<&crate::data::GoodKarma> = (data.good_karma().iter())
-            .filter(|row| row.layers.iter().any(lists))
-            .collect();
-        if rows.is_empty() {
-            continue;
-        }
-        let [q, r] = [hex.q, hex.r].map(|v| u64::from(v.cast_unsigned()));
-        let mut draws = Draws(u64::from(ground.world().seed) ^ (q << 32) ^ r ^ 0x600D_CA72);
-        if draws.unit() >= rules.share {
-            continue;
-        }
-        let row = rows[(draws.unit() * rows.len() as f32) as usize % rows.len()];
-        // On the ground, or where its layer's points stand when that is a spawn layer (the
-        // pirate-hat pebble's sea floor).
-        let layer = row.layers.iter().find(|layer| lists(layer));
-        let stand = layer.and_then(|layer| data.spawn_layers().stand(layer));
-        let (place, band) = stand.unwrap_or((Place::Ground, [i32::MIN, i32::MAX]));
-        let [sx, sz] = ground.layout().site(hex);
-        for _ in 0..rules.tries {
-            let (bearing, reach) = (draws.unit() * std::f32::consts::TAU, draws.unit());
-            let x = (sx + bearing.sin() * reach * rules.reach).floor() as i32;
-            let z = (sz + bearing.cos() * reach * rules.reach).floor() as i32;
-            if let Some(y) = open.floor(x, z, rules.clear, place, band) {
-                placed.push(ObjectSpec {
-                    path: row.prefab.clone(),
-                    cell: BlockPos::new(x, y, z),
-                    rotation: (draws.unit() * 4.0) as u8 % 4,
-                    tilt: 0,
-                });
-                break;
-            }
-        }
+    let zone = ground.layout().zone_of(hex)?;
+    let zone = ground.recipe().zones.get(zone)?;
+    // A zone names its layers under `biome/gen/` (WORLD_DATA f9).
+    let lists = |layer: &String| {
+        let listed = zone.layers.iter();
+        listed
+            .map(|of| of.trim_start_matches("biome/gen/"))
+            .any(|of| of == layer)
+    };
+    let rows: Vec<&crate::data::GoodKarma> = (data.good_karma().iter())
+        .filter(|row| row.layers.iter().any(lists))
+        .collect();
+    if rows.is_empty() {
+        return None;
     }
-    placed
+    let [q, r] = [hex.q, hex.r].map(|v| u64::from(v.cast_unsigned()));
+    let mut draws = Draws(u64::from(ground.world().seed) ^ (q << 32) ^ r ^ 0x600D_CA72);
+    if draws.unit() >= rules.share {
+        return None;
+    }
+    let row = rows[(draws.unit() * rows.len() as f32) as usize % rows.len()];
+    // On the ground, or where its layer's points stand when that is a spawn layer (the
+    // pirate-hat pebble's sea floor).
+    let layer = row.layers.iter().find(|layer| lists(layer));
+    let stand = layer.and_then(|layer| data.spawn_layers().stand(layer));
+    let (place, band) = stand.unwrap_or((Place::Ground, [i32::MIN, i32::MAX]));
+    let [sx, sz] = ground.layout().site(hex);
+    (0..rules.tries).find_map(|_| {
+        let (bearing, reach) = (draws.unit() * std::f32::consts::TAU, draws.unit());
+        let x = (sx + bearing.sin() * reach * rules.reach).floor() as i32;
+        let z = (sz + bearing.cos() * reach * rules.reach).floor() as i32;
+        let y = open.floor(x, z, rules.clear, place, band)?;
+        Some(ObjectSpec {
+            path: row.prefab.clone(),
+            cell: BlockPos::new(x, y, z),
+            rotation: (draws.unit() * 4.0) as u8 % 4,
+            tilt: 0,
+        })
+    })
 }

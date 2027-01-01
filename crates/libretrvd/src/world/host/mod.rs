@@ -47,7 +47,7 @@ use libretrv_world::{
     PlayerSeed, Position, Progress, Registry, RegistryOptions, Rotation, SessionId, ShellTemplate,
     StreamSettings, WorldContent, WorldError, WorldEvent, WorldFactory, WorldSpec,
 };
-use libretrv_world::{InitialArea, InstanceSetup, RejectReason, Rest, npcs};
+use libretrv_world::{InitialArea, InstanceSetup, RejectReason, Rest};
 use tokio::sync::mpsc::UnboundedSender;
 use tracing::{debug, error, info, trace, warn};
 
@@ -2075,14 +2075,11 @@ impl WorldHost {
                 Realm::Sky => columns::SKY_STREAM_BOUNDS,
             };
             config.bounds = Aabb::from_corners(min, max);
-            // The Good Karma NPCs go beside the shrines (libretrv_world::npcs).
+            config.good_karma = ground.is_some_and(|ground| ground.sky().is_none());
             let initial_objects = ground
                 .map(|ground| match ground.sky() {
                     Some(sky) => sky.objects().to_vec(),
-                    None => {
-                        let karma = npcs::good_karma(ground, &config.bounds, &content.data);
-                        [ground.shrine_objects(), &karma].concat()
-                    }
+                    None => ground.shrine_objects().to_vec(),
                 })
                 .unwrap_or_default();
             config.column_views = true;

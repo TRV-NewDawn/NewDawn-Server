@@ -115,6 +115,9 @@ pub struct InstanceConfig {
     pub stream: Option<StreamSettings>,
     /// The captured entry's creatures that go about ([`crate::npcs`]). None by default.
     pub entry_walkers: Vec<crate::npcs::EntryWalker>,
+    /// Whether Good Karma NPCs stand on its adventure ground ([`crate::npcs`]), placed as players
+    /// come near. None by default.
+    pub good_karma: bool,
 }
 
 impl InstanceConfig {
@@ -131,6 +134,7 @@ impl InstanceConfig {
             column_views: true,
             stream: None,
             entry_walkers: Vec::new(),
+            good_karma: false,
         }
     }
 
@@ -719,6 +723,8 @@ pub struct Instance {
     object_cells: HashMap<BlockPos, ObjectId>,
     /// The placed creatures that walk about ([`crate::npcs`]).
     pub(crate) walkers: crate::npcs::Walkers,
+    /// Where its Good Karma NPCs are looked for, in a world that has them.
+    karma: Option<crate::npcs::GoodKarma>,
     /// The Origin Portal Potion's open portals ([`crate::town_portal`]).
     pub(crate) town_portals: crate::town_portal::TownPortals,
     /// The cell a player's object holds under it, its item's material (crate::objects): what the
@@ -1010,6 +1016,8 @@ impl Instance {
         );
         let plots = Plots::new(world.id, &specs, &areas, &ids);
         let views = ColumnViews::new(config.stream);
+        let karma = ground_of(&*generator).filter(|_| config.good_karma);
+        let karma = karma.map(|ground| crate::npcs::GoodKarma::new(ground));
         let walkers =
             crate::npcs::Walkers::with_entry(&config.entry_walkers, objects.keys().copied());
         let spawner =
@@ -1044,6 +1052,7 @@ impl Instance {
             objects,
             object_cells,
             walkers,
+            karma,
             town_portals: crate::town_portal::TownPortals::default(),
             anchors,
             in_range: BTreeSet::new(),
@@ -3249,6 +3258,9 @@ impl Instance {
     /// Takes every placed object away (after the store discarded them) for everyone present, but
     /// the cornerstones' fixtures.
     pub(crate) fn clear_objects(&mut self) -> Vec<Outgoing> {
+        if let Some(karma) = &mut self.karma {
+            karma.forget();
+        }
         let world = self.objects.values().filter(|object| !object.is_fixture());
         let ids: Vec<ObjectId> = world.map(|object| object.id).collect();
         ids.into_iter()
@@ -4866,10 +4878,17 @@ impl Instance {
         events
     }
 
-    /// The stations of the mob-less dungeons woken since the last call
-    /// ([`crate::Registry::place_standing_objects`]).
+    /// The stations of the mob-less dungeons woken since the last call, and the Good Karma NPCs
+    /// found near players ([`crate::Registry::place_standing_objects`]).
     pub(crate) fn take_standing(&mut self) -> Vec<ObjectSpec> {
-        std::mem::take(&mut self.runs.standing)
+        let mut standing = std::mem::take(&mut self.runs.standing);
+        if let Some((karma, terrain)) = self.karma.as_mut().zip(self.generator.columns()) {
+            let players = self.sim.players.iter();
+            let players = players.map(|(&of, player)| (of, [player.position.x, player.position.z]));
+            karma.follow(terrain, &self.config.bounds, &self.content, players);
+            standing.extend(karma.take());
+        }
+        standing
     }
 
     /// The spawner's part of the tick ([`crate::spawner`]). The residents killed are gone for

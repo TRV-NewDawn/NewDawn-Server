@@ -77,6 +77,8 @@ are from a state some hours before this one and have not been taken again. CPU i
 | Memory | | some 10 MB more a world |
 | Zones in WORLD_DATA | 13 to 74 | some 1,600, 1,757 at most in 668 worlds: a longer message at each join |
 
+- Since these numbers, a world is made in 1.0 to 1.2 s where it took 4.3 to 5.6 on the same (other) PC: its seed is
+  chosen faster, and its Good Karma NPCs are looked for once a player comes near (`npcs.rs`), not at its making.
 - With a lifetime of 20 minutes the worlds kept ready (`world.keep_ready`) are made anew every 10 minutes instead of
   every hour: with 4 of them some 14 s of CPU in 10 minutes.
 - At most three atlases are made at once, each taking some 150 MB while it is. What is kept between worlds is bounded:

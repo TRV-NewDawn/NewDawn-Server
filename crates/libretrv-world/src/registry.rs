@@ -5348,7 +5348,7 @@ impl Registry {
     }
 
     /// Places the stations of the mob-less dungeons woken since the last call
-    /// ([`crate::dungeon_runs`]).
+    /// ([`crate::dungeon_runs`]), and the Good Karma NPCs found near players ([`crate::npcs`]).
     pub fn place_standing_objects(&mut self, store: &mut Store) -> Vec<Outgoing> {
         let mut events = Vec::new();
         for (&world, instance) in &mut self.instances {
@@ -5368,7 +5368,7 @@ impl Registry {
                 };
                 match store.objects().place(world, &new) {
                     Ok(placed) => events.extend(instance.add_object(ObjectView::from(placed)).1),
-                    Err(error) => warn!(world = %world, %error, "a dungeon's station is left out"),
+                    Err(error) => warn!(world = %world, %error, "a standing object is left out"),
                 }
             }
         }

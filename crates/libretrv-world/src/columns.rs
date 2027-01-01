@@ -3509,6 +3509,21 @@ impl ColumnTerrain {
         }
     }
 
+    /// Has the pool do `work` on the terrain while it has nothing else to do, one such at a time
+    /// ([`Need::Idle`]), or does it here without one; not at all once the terrain is gone.
+    pub(crate) fn when_idle(&self, work: impl FnOnce(&Self) + Send + 'static) {
+        let Some(pool) = self.inner.pool.get() else {
+            work(self);
+            return;
+        };
+        let terrain = Arc::downgrade(&self.inner);
+        pool.queue(Need::Idle, move || {
+            if let Some(inner) = terrain.upgrade() {
+                work(&ColumnTerrain { inner });
+            }
+        });
+    }
+
     /// Has the pool make the outlines of `columns` ahead of anyone's asking, the last first, while it has nothing else
     /// to do; nothing without a pool. Only one is on its way at a time, so that who asks for others waits for none.
     pub(crate) fn make_outlines_ahead(&self, mut columns: far::Built) {
