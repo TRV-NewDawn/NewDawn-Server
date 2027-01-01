@@ -3566,8 +3566,12 @@ impl Instance {
     }
 
     /// Has the ground threads make the outlines of the land around the spawn before anyone asks for them
-    /// ([`ColumnTerrain::make_outlines_ahead`]).
+    /// ([`ColumnTerrain::make_outlines_ahead`]). Not where players come to any of several starts: most
+    /// of that land would be drawn for nobody, in each world anew.
     pub fn outline_ahead(&self) {
+        if (self.adventure_ground()).is_some_and(|ground| ground.arrival_hexes().len() > 1) {
+            return;
+        }
         let (Some(terrain), Some(spawn)) = (self.generator.columns(), self.spawn().block()) else {
             return;
         };
