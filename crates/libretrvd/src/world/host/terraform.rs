@@ -389,7 +389,11 @@ impl WorldHost {
                         WorldEvent::ColumnsDue { origins, .. } => origins.len(),
                         _ => 0,
                     });
-                    member.streamed += sent.sum::<usize>() as u64;
+                    let sent = sent.sum::<usize>() as u64;
+                    member.streamed += sent;
+                    if sent > 0 {
+                        member.moves.excuse(now);
+                    }
                 }
                 self.route_joined(columns);
                 self.route_joined(shown);
