@@ -1567,6 +1567,7 @@ mod tests {
     /// full.
     #[test]
     fn archive_tiers_match_capture() {
+        type Tier = (&'static str, u32, bool, usize, usize, usize, usize, usize);
         let Some(root) = std::env::var_os("TRV_DUNGEON_ARCHIVE") else {
             return eprintln!("TRV_DUNGEON_ARCHIVE is not set: skipped");
         };
@@ -1597,7 +1598,7 @@ mod tests {
             .flat_map(|tier| (0..3).map(move |salt| (tier, salt)))
             .collect();
         let count = |&(&(biome, depth, vault, ores, showing, plants, k59, flowing), salt): &(
-            &(&str, u32, bool, usize, usize, usize, usize, usize),
+            &Tier,
             u64,
         )| {
             // Sheet cells (flowing, not falling) and those of level 2 or more beside dry cave air

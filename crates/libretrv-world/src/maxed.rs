@@ -316,7 +316,6 @@ fn gem(
             .into(),
         // The plain cosmic gems' own list lacks light, though their tier has a range of it.
         unchecked: cosmic,
-        ..GemSpec::default()
     };
     let made = gems::make(def, own.tier, Some(tier), &spec, seed);
     let made = made.inspect_err(|error| tracing::warn!(%error, gem = %def.path, "a set's gem"));

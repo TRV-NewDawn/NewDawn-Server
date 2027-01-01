@@ -252,7 +252,7 @@ fn club_fixtures_add_their_tables() {
                 prefab: "placeable/fixture/hoard".into(),
                 tier,
                 paid_until,
-                place: Some(place.clone()),
+                place: Some(place),
             },
         )]),
         ..Fixtures::default()
