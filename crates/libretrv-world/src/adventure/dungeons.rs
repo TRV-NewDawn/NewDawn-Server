@@ -123,7 +123,7 @@ pub const NEAR_MARGIN: i32 = 64;
 /// The version of how a ground places its dungeons and makes room for them: a change bumps it,
 /// since stored edits sit on the ground it makes. A ground with dungeons names it in its profile
 /// ([`AdventureGround::profile`]).
-pub const PLACING_VERSION: u32 = 37;
+pub const PLACING_VERSION: u32 = 38;
 
 /// The hexes the map's dungeon list covers from the world's load: this many rings around the
 /// spawn's hex. The dungeons past them join it as players come near
@@ -2207,7 +2207,8 @@ impl AdventureGround {
 
     /// The ground of the islet that a dungeon of `near` which stands in the isles' sea has about
     /// it, in the block column `(x, z)`: sand a few blocks out from its walls, then shallows down
-    /// to the sea's floor, so that it stands on something. None elsewhere, or by a ship.
+    /// to the sea's floor, so that it stands on something. None elsewhere, by a ship, or over and
+    /// beside one that stands on the sea's floor (the sea dragon's lair).
     fn islet_about(
         &self,
         near: &[Arc<PlacedDungeon>],
@@ -2227,8 +2228,17 @@ impl AdventureGround {
         {
             return None;
         }
-        let stands =
-            |dungeon: &&Arc<PlacedDungeon>| dungeon.afloat() && dungeon.class != KitClass::Ship;
+        // One on the sea has its floor at the sea's top.
+        let sunken = |dungeon: &PlacedDungeon| dungeon.floor() < level;
+        let stands = |dungeon: &&Arc<PlacedDungeon>| {
+            dungeon.afloat() && dungeon.class != KitClass::Ship && !sunken(dungeon)
+        };
+        let over = |dungeon: &Arc<PlacedDungeon>| {
+            dungeon.afloat() && sunken(dungeon) && dungeon.reach(x, z) <= CLEAR_AROUND
+        };
+        if near.iter().any(over) {
+            return None;
+        }
         // How far out of a rounded plot about each, whatever its box: no islet is square.
         let round = |dungeon: &Arc<PlacedDungeon>| {
             let (low, high) = dungeon.extent();

@@ -46,7 +46,7 @@ The `lighthouse`, `rainbow` and `skystones` kits, which stood in the Peaceful Hi
 
 | World | |
 |---|---|
-| Drowned World | reaches twice as far, with larger, hilly, wooded islands; eight of each dragon lair instead of two |
+| Drowned World | reaches twice as far, with larger, hilly, wooded islands; eight of each dragon lair instead of two; open sea over the sea dragon's; no trader ship on a hill |
 | Igneous Islands | reach twice as far, with larger islands, volcanoes and no ring of sand |
 | Tutorial | the village stands as high as before, on the new relief |
 | Cursed Skylands | no ponds in the air; the small islands lie closer, 8 blocks apart at least; the land slopes to the dungeons, and rock hangs around what reaches under it |

@@ -301,6 +301,9 @@ pub(crate) fn lone_layout(kit: &Kit, turns: u8) -> Option<Layout> {
     })
 }
 
+/// How far over the sea's top a trader ship lies at most, in blocks (official ones ride 101 to 103).
+const ASHORE: i32 = 2;
+
 /// How far over or under a lair's floor the land around it lies at most where it holds the lair up
 /// ([`LairRules::land_ring`]).
 const LEVEL_WITH: i32 = 8;
@@ -766,7 +769,12 @@ impl AdventureGround {
                     .map(|[x, z]| self.sea_top(x, z))
                     .collect();
                 tops.sort_unstable();
-                let ship = ship.on_sea(*tops.get(tops.len() / 2)?).with_whole_spans();
+                let top = *tops.get(tops.len() / 2)?;
+                // None lies on an island's hill, but for a beach.
+                if top > self.sea_level() + ASHORE {
+                    return None;
+                }
+                let ship = ship.on_sea(top).with_whole_spans();
                 self.in_height(&ship).ok()?;
                 let (low, high) = ship.extent();
                 let clear = placed.iter().all(|other| !other.meets(low, high, 1));

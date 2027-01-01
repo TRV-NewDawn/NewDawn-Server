@@ -600,21 +600,20 @@ fn drowned_structures_keep_rules() {
             }
         }
         assert!(counts[0] >= 8 && counts[1] >= 60, "{counts:?}");
-        if seed == C6 {
-            // The sea dragon's lair: `_base_pinzo` alone, its record the box's centre, 23 under
-            // its plug (plug y 64, record (-2496, 41, -2370); the blueprint 91 x 51 x
-            // 91).
-            let found = g.dungeons_of(Hex::new(-4, -9));
-            let [lair] = &found[..] else {
-                panic!("{found:?}")
-            };
+        // The sea dragon's lairs: `_base_pinzo` alone on its square's centre, its record the box's
+        // centre, 23 under its plug (captured: plug y 64, record (-2496, 41, -2370); the blueprint
+        // 91 x 51 x 91).
+        let lairs = dragon_lairs(&g);
+        assert!(!lairs.is_empty(), "{seed}");
+        for (hex, lair) in &lairs {
             let shape = &lair.kit.pieces[0].shape;
             assert!(shape.name.ends_with("_base_pinzo"), "{}", shape.name);
             let (low, high) = lair.union_box();
             let size: Vec<i32> = (0..3).map(|a| high[a] - low[a]).collect();
             assert_eq!(size, [91, 51, 91]);
             let ([x, y, z], record) = (lair.origin, lair.record_spot());
-            assert_eq!(([x, z], record[1] - y), ([-2496, -2368], -23));
+            assert_eq!([x, z], super::gem::square_centre(g.layout().site(*hex)));
+            assert_eq!(record[1] - y, -23);
             // On the map as a Large once a player comes near (its record 250 away).
             let near = g.dungeons_near(x, z);
             assert!(near.iter().any(|(_, d)| d.kit.name == lair.kit.name));
@@ -855,29 +854,14 @@ fn drowned_props_avoid_larges() {
 /// 100 where it covers), many of them on land. The Larges of the squares captured as land
 /// (medians 115 to 137) plug at 105, and those captured as sea (59 to 90) at 101. c6's sea dragon
 /// lair is buried at the seabed + 1, 64 (5 and 6). c6's (-5,-7), frogpond at 105 over a captured
-/// median of 108, is no pin: the ground is a statistical fit, and trvd's lies lower there.
+/// median of 108, is no pin: the ground is a statistical fit, and trvd's lies lower there. The
+/// captured hexes are no pins either since the world reaches twice as far: others lie there.
 #[test]
 fn drowned_plugs_sit_on_ground() {
-    /// A Large's hex and its captured plug.
-    type Pin = ((i32, i32), i32);
     let Some((kits, pads)) = gem_kits() else {
         return;
     };
-    let larges: [(u32, &[Pin]); 2] = [
-        (
-            C4,
-            &[
-                ((-3, -1), 101),
-                ((-3, 1), 105),
-                ((-5, 5), 105),
-                ((-7, 9), 101),
-                ((-9, 13), 105),
-                ((-9, 15), 105),
-            ],
-        ),
-        (C6, &[((-5, -1), 101), ((-7, -1), 101), ((-7, -3), 101)]),
-    ];
-    for (seed, observed) in larges {
+    for seed in [C4, C6] {
         let g = drowned(seed)
             .with_shrines(&pads)
             .with_dungeons(kits.clone());
@@ -924,16 +908,86 @@ fn drowned_plugs_sit_on_ground() {
             land[0] >= 1 && land[1] >= 10,
             "{seed}: land Larges, lairs {land:?}"
         );
-        for &((q, r), plug) in observed {
-            let found = g.dungeons_of(Hex::new(q, r));
-            let large = found.iter().find(|d| d.class == KitClass::Large);
-            let large = large.unwrap_or_else(|| panic!("{seed} ({q},{r}): no Large"));
-            assert_eq!(large.origin[1], plug, "{seed} ({q},{r}) {}", large.kit.name);
+        // The sea dragon's lairs are buried at the sea's floor + 1 (captured at 64).
+        for (hex, lair) in dragon_lairs(&g) {
+            let ring = g.rings_of(&lair, &[2, 4]).into_iter();
+            let mut floors: Vec<i32> = ring.map(|[x, z]| g.natural_at(x, z).height).collect();
+            floors.sort_unstable();
+            let y = lair.origin[1];
+            assert_eq!(y, floors[floors.len() / 2] + 1, "{seed} {hex:?}");
+            assert!(y <= g.sea_level(), "{seed} {hex:?} {y}");
         }
     }
-    let g = drowned(C6).with_dungeons(kits);
-    let found = g.dungeons_of(Hex::new(-4, -9));
-    assert_eq!(found[0].origin, [-2496, 64, -2368], "the sea dragon's lair");
+}
+
+/// The sea dragon's lairs of the Drowned World `g`, each with its hex.
+fn dragon_lairs(g: &AdventureGround) -> Vec<(Hex, Arc<PlacedDungeon>)> {
+    (0..=30)
+        .flat_map(|ring| Hex::ORIGIN.ring(ring))
+        .filter(|&hex| g.gem_dragon_column(hex).is_some())
+        .map(|hex| {
+            let found = g.dungeons_of(hex);
+            let [lair] = &found[..] else {
+                panic!("{hex:?}: {found:?}")
+            };
+            (hex, Arc::clone(lair))
+        })
+        .collect()
+}
+
+/// With the archive: open sea lies over the sea dragon's lairs and around them, no sand of an islet,
+/// its own or a neighbour's. What stands on the sea has an islet about it, which reaches no higher
+/// under it than the sea.
+#[test]
+fn no_islet_buries_a_dungeon() {
+    let Some((kits, pads)) = gem_kits() else {
+        return;
+    };
+    for seed in [C6, C4] {
+        let g = drowned(seed)
+            .with_shrines(&pads)
+            .with_dungeons(kits.clone());
+        let level = g.sea_level();
+        for (hex, lair) in dragon_lairs(&g) {
+            let (low, high) = lair.extent();
+            let top = lair.bounds().1[1];
+            for x in (low[0] - 8..=high[0] + 8).step_by(5) {
+                for z in (low[1] - 8..=high[1] + 8).step_by(5) {
+                    for y in top + 1..=level {
+                        let kind = g.cell(x, y, z).kind;
+                        let natural = g.natural_at(x, z).height;
+                        assert!(
+                            crate::block_kinds::liquid(kind) || y <= natural,
+                            "{seed} {hex:?}: {kind} at {x} {y} {z}"
+                        );
+                    }
+                }
+            }
+        }
+        let (mut stood, mut islets) = (0, 0);
+        for hex in (0..=6).flat_map(|ring| Hex::ORIGIN.ring(ring)) {
+            let found = g.dungeons_of(hex);
+            for kit in found.iter().filter(|d| d.afloat() && !d.class.unmapped()) {
+                if g.gem_dragon_column(hex).is_some() || kit.class == KitClass::Ship {
+                    continue;
+                }
+                stood += 1;
+                let (low, high) = kit.extent();
+                for x in (low[0]..=high[0]).step_by(3) {
+                    for z in (low[1]..=high[1]).step_by(3) {
+                        let (natural, ground) = (g.natural_at(x, z).height, g.height(x, z));
+                        islets += usize::from(ground > natural);
+                        // On land the ground also makes room for the kits beside it.
+                        let isles = g.recipe().zones[g.zone_at(x, z).unwrap()].biome;
+                        let under = isles == Biome::FloodIsles && kit.reach(x, z) == 0;
+                        let most = natural.max(level);
+                        assert!(!under || ground <= most, "{} {x} {z}", kit.kit.name);
+                    }
+                }
+            }
+        }
+        assert!(stood >= 20 && islets > 0, "{seed}: {stood}, {islets}");
+    }
 }
 
 /// The Cursed Skylands' capture seed.
