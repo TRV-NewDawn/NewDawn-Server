@@ -1700,13 +1700,14 @@ impl Lasting {
     /// Which of the two `channel` names: by the name a client is joined under, by the class's key
     /// or by its English name, as somebody types it.
     fn named(channel: &str) -> Option<Self> {
-        let is = |class: &str, name: &str| channel == class || channel.eq_ignore_ascii_case(name);
-        let world = channel.split_once('#').map_or(channel, |(class, _)| class);
+        let class = channel.split_once('#').map_or(channel, |(class, _)| class);
+        let typed = |name: &str| channel.eq_ignore_ascii_case(name);
         if channel.starts_with(protocol::GLOBAL_CHANNEL_PREFIX)
-            || is(protocol::GLOBAL_CHANNEL, "global")
+            || channel == protocol::GLOBAL_CHANNEL
+            || typed("global")
         {
             Some(Self::Global)
-        } else if world == protocol::WORLD_CHANNEL || is(world, "world") {
+        } else if class == protocol::WORLD_CHANNEL || typed("world") {
             Some(Self::World)
         } else {
             None
@@ -1938,6 +1939,20 @@ mod tests {
             mob: Data::builtin().find(name).unwrap(),
             count,
         }))
+    }
+
+    #[test]
+    fn a_word_that_names_no_channel_is_not_the_worlds() {
+        let named = [
+            "world",
+            "$Channel_World#-80001",
+            "Global",
+            "Zephyr Hold",
+            "",
+        ];
+        let named = named.map(Lasting::named);
+        let (world, global) = (Some(Lasting::World), Some(Lasting::Global));
+        assert_eq!(named, [world, world, global, None, None]);
     }
 
     fn usage(command: &'static str) -> Option<Result<Command, CommandError>> {
