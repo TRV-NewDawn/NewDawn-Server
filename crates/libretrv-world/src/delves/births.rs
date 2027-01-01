@@ -680,8 +680,7 @@ mod tests {
     }
 
     /// The observed births come out of the level fit, the curve, the prefab tags and the mod
-    /// factors. The tags go in the official order. With `dark.apply` off, no Dark reaches the
-    /// sheet or the hit.
+    /// factors. The tags go in the official order. Its Dark reaches the sheet and the hit.
     #[test]
     fn delve_births_match_capture() {
         let data = &DelveData::builtin().plan;
@@ -953,7 +952,7 @@ mod tests {
         assert_eq!(born(&melee, Role::Path, 114, &[]).health, 13e6);
 
         // The wire's stats: the delta over the prefab's own (a boss's 24, 45, 46 and 11 left out),
-        // no Dark while `apply` is off, so a hit is the plain one; with it on the Dark cuts it.
+        // its Dark with them, which cuts a hit.
         let content = WorldContent::new(
             crate::BlockCatalog::from_palette(&crate::test_rig::palette()).unwrap(),
             crate::ClassCatalog::from_classes(&[crate::test_rig::class("knight")]).unwrap(),
@@ -969,14 +968,14 @@ mod tests {
             SpawnForm::Asset,
         );
         let told: Vec<usize> = boss.told.iter().copied().collect();
-        assert_eq!(told, [0, 1, 2, 6, 8, 12, 18, 27]);
+        assert_eq!(told, [0, 1, 2, 6, 8, 12, 18, 27, DARK]);
         let mob = seed(
             &content,
             None,
             &birth(&melee.path, Role::Path, 114, &[]),
             SpawnForm::Asset,
         );
-        assert!(!mob.told.contains(&DARK) && mob.stats.stat(DARK) == 0.0);
+        assert!(mob.told.contains(&DARK) && mob.stats.stat(DARK) == 6_000.0);
         assert_eq!(
             mob.delve.as_ref().map(|delve| (delve.dark, delve.context)),
             Some((6_000.0, 51))
@@ -1012,11 +1011,9 @@ mod tests {
         let attacker = base_stats();
         let hit =
             |target: &CombatStats| damage_taken(&Dealt::flat(1_000), Some(&attacker), Some(target));
-        assert_eq!(hit(&mob.stats), 1_000);
-        let mut lit = data.clone();
-        lit.dark.apply = true;
+        assert!(hit(&mob.stats) < 1_000);
         let applied = numbers(
-            &lit,
+            data,
             mobs,
             Some(&melee),
             &birth(&melee.path, Role::Path, 114, &[]),
