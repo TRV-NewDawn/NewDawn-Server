@@ -7415,7 +7415,7 @@ impl Registry {
     }
 
     /// Shows `cell` at `pos` of `world` in place of its block to those there and those who come
-    /// ([`Instance::set_anchor`]), or the block again for `None`: a match's capture block.
+    /// (`Instance::set_anchor`), or the block again for `None`: a match's capture block.
     pub fn show_cell(
         &mut self,
         world: WorldId,

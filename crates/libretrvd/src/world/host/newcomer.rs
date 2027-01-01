@@ -1,6 +1,7 @@
 //! "Have you played Trove before?" (`world.tutorial_skip`): asked of a new account in the tutorial's
-//! world once it has picked its class, and at each login there until it answers. OpenTRV's box tells
-//! trvd a yes alone, so who completes a step of the tutorial after it was asked has said no.
+//! world once it has picked its class, and at each login there until it answers. An OpenTRV older than
+//! January 2027 tells trvd a yes alone, so who completes a step of the tutorial after it was asked has
+//! said no, too.
 //!
 //! A yes completes the steps left up to the hub's arrival as play does, each paid by its own claim,
 //! and the hub's arrival completes the last. What the account answered and how far the skip is lie

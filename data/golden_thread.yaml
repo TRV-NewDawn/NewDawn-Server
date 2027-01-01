@@ -37,9 +37,9 @@ start: golden_thread_adventureworld_hub
 tutorial_done: golden_thread_adventureworld_hub
 
 # What a new account is asked once it has picked its class (world.tutorial_skip), and its yes skips the tutorial. It is
-# put as an invitation to another player's world, the one box the server can open with words of its own. OpenTRV says
-# "You were invited to join {name}!" over JOIN and STAY, and `name` makes a sentence of that. `question` goes along for
-# a client that shows it in place of the invitation, over Yes and No. `told` is the chat line after a yes.
+# put as an invitation to another player's world, the one box the server can open with words of its own. OpenTRV shows
+# `question` over Yes and No. One older than January 2027 says "You were invited to join {name}!" over JOIN and STAY,
+# and `name` makes a sentence of that. `told` is the chat line after a yes.
 skip:
   name: the Hub! Have you played Trove before? Then skip the tutorial
   question: Have you played Trove before? Yes takes you to the Hub with all that the tutorial gives.

@@ -39,7 +39,7 @@ pub const LARGE_SQUARE: i32 = 128;
 /// takes the place of four. The official ones stand on the ring through the four squares' middles,
 /// 32 blocks from the middle of the large square along x or z: 89 % of the 11,400 lairs recorded in
 /// Geode Topside and of the 10,000 in the ordinary lands of one level, by their boss spots, which
-/// most of their kits have in line with their plug. So a lair's plug is up to [`LAIR_SLIDE`] from its
+/// most of their kits have in line with their plug. So a lair's plug is up to `LAIR_SLIDE` from its
 /// square's middle toward one of the two next squares of its four. A hex has the squares whose
 /// middles it holds, and each is drawn for itself (a hex's count has a binomial's spread).
 pub const LAIR_SQUARE: i32 = 64;
