@@ -1718,6 +1718,23 @@ fn rally_holds_three_heroes() {
     let found = clubs.read().unwrap().club(club).unwrap().clone();
     assert_eq!(found.fixtures.clubits, 50);
     assert_eq!(logs_posted(&mut posted), [(club, 34, master.0, 200)]);
+    // The others keep their places, by which the window banishes.
+    let state = {
+        let book = clubs.read().unwrap();
+        club_object(&found, book.data(), |_| true, 0)
+    };
+    let view = libretrv_entity::ObjectView::parse(CLUB_CLASS, &state).unwrap();
+    let Some(Val::List(infos)) = view.get(0, 20) else {
+        panic!("f20");
+    };
+    let names = infos.iter().map(|info| match info {
+        Val::Obj(info) => info.get(0, 0).cloned(),
+        _ => None,
+    });
+    let named = |slot: u8| Some(Val::Str(found.heroes[&slot].prefab.clone()));
+    let names: Vec<Option<Val>> = names.collect();
+    assert_eq!((names.len(), &names[0], &names[2]), (3, &named(0), &named(2)));
+    assert!(names[1].as_ref().is_none_or(|name| *name == Val::Str(String::new())));
     let heroes = found.heroes;
     assert_eq!(heroes.keys().copied().collect::<Vec<_>>(), [0, 2]);
     let instance = f.host.registry().instance(world).unwrap();
