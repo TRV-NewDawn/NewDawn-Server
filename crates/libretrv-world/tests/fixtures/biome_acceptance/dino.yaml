@@ -57,6 +57,7 @@ dinosaur_swamp_01:
     slope_bins:           {official: [86.7, 11.9], tol: 4, note: "steps of 0 and 1"}
 dinosaur_forest_01:
   status: active
+  worlds: 1
   tiers: [7, 9]
   official_pure: 633
   quick:

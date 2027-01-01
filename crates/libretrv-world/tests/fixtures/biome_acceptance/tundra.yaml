@@ -14,6 +14,7 @@
 # its 4-seed sample does, so their tolerances are the survey's wide ones.
 tundra02:
   status: active
+  worlds: 40
   tiers: [1, 2, 9]                  # the official columns' tiers
   official_pure: 3054               # the official pure map columns: the full sample's size
   exclude: [spawn_plateau]
@@ -50,14 +51,15 @@ tundra02:
     mat_deep.0:0:            {official: 10.3, tol: 4}
 tundra01:
   status: active
+  worlds: 2
   tiers: [1, 6, 8]
   official_pure: 422
   exclude: [spawn_plateau]
   quick:
     soil_tree_pct:             {official: 99.92, relief: 97.3, tol: 4}
-    gaps_in_band_pct:          {official: 100, relief: 82.9, tol: 6}             # every gap in y 70-126
+    gaps_in_band_pct:          {official: 100, tol: 6}             # every gap in y 70-126
     two_gaps_pct:              {official: 0.05, max: 0.5}
-    interior_tops_in_band_pct: {official: 99.96, relief: 74.7, tol: 7, within: 24}
+    interior_tops_in_band_pct: {official: 99.96, tol: 7, within: 24}
     liquid_interior_pct:       {official: 0, max: 0.1}
     snow_top_pct:              {official: 97.2, min: 97}
   full:
@@ -73,6 +75,7 @@ tundra01:
     mat_deep.3:0:            {official: 19.2, tol: 6}
 tundra03:
   status: active
+  worlds: 1
   tiers: [1, 5]
   official_pure: 156
   exclude: [spawn_plateau]

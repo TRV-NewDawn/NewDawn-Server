@@ -30,7 +30,7 @@ same too.
 | Frigga's Fjord | columns of hexes, its own channels | a fjord with the world's river in it, no columns |
 | Grass and leaves | one tint | each land's own, passing slowly into the next |
 | Uber 12 | its three lands side by side | a sea parts them where two of them clash |
-| Peaceful Hills | dungeons | none; Unity shrines: three players stand on one for 5 seconds, and it pays as a dungeon |
+| Peaceful Hills | dungeons | a third as many patches, half as large; no dungeons; Unity shrines: three players stand on one for 5 seconds, and it pays as a dungeon |
 
 The `lighthouse`, `rainbow` and `skystones` kits, which stood in the Peaceful Hills, stand in the Medieval Highlands.
 

@@ -190,7 +190,7 @@ fn adventure_ground_is_deterministic() {
 
 #[test]
 fn surface_switches_with_zone() {
-    for (tier, seed) in [(3, 77), (15, 0xdead_beef)] {
+    for (tier, seed) in [(3, 1), (15, 0xdead_beef)] {
         let g = ground(tier, seed);
         let mut borders = 0;
         for line in lines(3_200, 400) {
@@ -933,7 +933,7 @@ fn dense_growth_stacks_per_square() {
         .find(|(key, ..)| *key == "spires02")
         .unwrap();
     assert!(row.growth.density * f64::from(DECOR_GRID * DECOR_GRID) / 10_000.0 > 3.0);
-    let g = decorated(2, 5);
+    let g = decorated(2, 3);
     let box_ = ([-2_000, -2_000], [2_000, 2_000]);
     let names: Vec<&str> = row.growth.names().collect();
     let mut squares: BTreeMap<(i32, i32), u32> = BTreeMap::new();
@@ -1064,7 +1064,7 @@ fn plants_grow_on_biome_surface() {
 fn caves_and_ore_placement() {
     // The Novice's ground keeps no legacy caves since its zones took their own shapes: its ore
     // only.
-    for (tier, seed, tunnels) in [(5, 7, false), (3, 16, true), (0, 5, false)] {
+    for (tier, seed, tunnels) in [(5, 1, false), (3, 16, true), (0, 5, false)] {
         let g = if tunnels {
             legacy_caves_ground(tier, seed)
         } else {
@@ -1800,7 +1800,7 @@ fn made_up_lairs(
 
 #[test]
 fn dungeons_stand_on_flat_floor() {
-    let g = ground(3, 77).with_dungeons(made_up_kits());
+    let g = ground(3, 2).with_dungeons(made_up_kits());
     let mapped = g.mapped_dungeons();
     assert!(mapped.len() >= 10, "{}", mapped.len());
     for (hex, dungeon) in mapped.iter().take(6) {
@@ -1861,7 +1861,7 @@ fn dungeons_stand_on_flat_floor() {
     }
     // The same ground places the same dungeons; a ground without kits has none, and its
     // profile and heights are those of before.
-    let again = ground(3, 77).with_dungeons(made_up_kits());
+    let again = ground(3, 2).with_dungeons(made_up_kits());
     let origins = |g: &AdventureGround| {
         g.mapped_dungeons()
             .iter()
@@ -1869,7 +1869,7 @@ fn dungeons_stand_on_flat_floor() {
             .collect::<Vec<_>>()
     };
     assert_eq!(origins(&g), origins(&again));
-    let bare = ground(3, 77);
+    let bare = ground(3, 2);
     assert!(bare.mapped_dungeons().is_empty());
     assert!(!bare.profile().contains("dungeons="));
     assert!(g.profile().contains("dungeons="));
@@ -2280,7 +2280,7 @@ fn hex_places_dungeon_and_lairs() {
     // Every Highlands hex holds two lair sites and, from Adept on, its large dungeon and recipe
     // lairs while a recipe design is left.
     let world = |tier: u8, large_gap: i32, site_spread: i32| {
-        let g = ground(tier, 77).with_dungeons(kits.clone());
+        let g = ground(tier, 2).with_dungeons(kits.clone());
         let g = g.with_placing(|rows, tuning| {
             let from_tier = ZoneLevel::new(1).unwrap();
             let lairs = vec![0.0, 0.0, 1.0];

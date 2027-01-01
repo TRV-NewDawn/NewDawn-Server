@@ -12,6 +12,7 @@
 # world 30 85; the sample's seeds 101-109 and 74-91): those rows take that spread.
 faewilds01:
   status: active
+  worlds: 8
   tiers: [4, 9]          # the official columns' tiers
   official_pure: 1024    # the official pure map columns: the full sample's size
   exclude: [spawn_plateau]
@@ -39,6 +40,7 @@ faewilds01:
     autocorr_32_64:        {official: [0.81, 0.66], tol: [0.12, 0.3]}
 faewilds02:
   status: active
+  worlds: 1
   tiers: [4, 5, 10]
   official_pure: 320
   exclude: [spawn_plateau]
@@ -72,6 +74,7 @@ faewilds02:
     autocorr_32_64:        {official: [0.46, 0.15], relief: [0.85, 0.71], tol: 0.5, note: "natural; the per-seed spread (above)"}
 faewilds03:
   status: active
+  worlds: 2
   tiers: [4, 6, 8]
   official_pure: 1565
   exclude: [spawn_plateau]

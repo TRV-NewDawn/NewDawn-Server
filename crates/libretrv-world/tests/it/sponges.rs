@@ -122,8 +122,8 @@ fn generated(content: Arc<WorldContent>) -> Harness {
     Harness::with_factory(Store::open_in_memory().unwrap(), content, factory)
 }
 
-/// How far the test's adventure worlds reach from the origin, in blocks.
-const WIDE: i32 = 2_560;
+/// How far the test's adventure worlds reach from the origin, in blocks: past the farthest start.
+const WIDE: i32 = 4_096;
 
 /// A sponge thrown into water takes its top block into the build bag, and at dry ground nothing.
 #[test]

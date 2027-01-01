@@ -423,7 +423,8 @@ fn lair_boss_adds_pay_nothing() {
         .join(&mut t.store, world, SessionId(1), PlayerSeed::new(alice))
         .unwrap();
     let alice = joined_entity(&joined, 1);
-    let (_, dungeon) = ground(tier_world).mapped_dungeons().remove(0);
+    // The first lair's boss, the Wight King, has no adds.
+    let (_, dungeon) = ground(tier_world).mapped_dungeons().remove(1);
     let (boss_at, _) = dungeon.boss_spot().unwrap();
     let here = stand(boss_at);
     step(&mut t, [here[0] + 1.5, here[1], here[2]]);

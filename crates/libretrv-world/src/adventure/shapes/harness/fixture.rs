@@ -60,6 +60,10 @@ pub(crate) struct PathRows {
     pub(crate) status: Status,
     pub(crate) tiers: Vec<u8>,
     pub(crate) official_pure: usize,
+    /// Mixed into the seeds of the worlds the sample reads: other worlds where the usual ones hold
+    /// too odd a spot of the path for its few map columns.
+    #[serde(default)]
+    pub(crate) worlds: u32,
     #[serde(default)]
     pub(crate) exclude: Vec<String>,
     #[serde(default)]

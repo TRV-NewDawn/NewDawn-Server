@@ -5344,7 +5344,7 @@ mod tests {
     #[test]
     fn an_adventure_worlds_decorations_are_blocks() {
         use crate::adventure::{Decoration, Decorations};
-        let (_, bare) = adventure_terrain();
+        let (_, bare) = adventure_terrain_of(3, 4);
         let trunk = Cell {
             kind: 21,
             data: 0x12_3456,

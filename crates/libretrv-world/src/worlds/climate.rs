@@ -5,7 +5,7 @@
 //! natural map is taken ([`best_seed`]); and what is left over, small patches and biomes no
 //! climate puts side by side, is mended hex by hex ([`settle`]).
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::{Biome, Recipe, ZoneRole};
 use crate::ground_pool::share_out;
@@ -32,6 +32,13 @@ const MOST_ENCLOSED: usize = 24;
 /// The share of its weight the Lost Isles' sea keeps, so that the land hangs together in
 /// continents.
 pub(super) const SEA_SHARE: f64 = 0.55;
+
+/// The share of its weight the Peaceful Hills keep: the official lists weigh them up to four times
+/// as much as any other land. With it a world holds a third as many patches of them.
+pub(super) const PEACEFUL_SHARE: f64 = 0.25;
+
+/// The share of its hexes a patch of the Peaceful Hills keeps ([`Map::given_up`]).
+const PEACEFUL_SIZE: f64 = 0.5;
 
 /// The most hexes a world is changed in: each is a zone more in what the client is sent.
 const MOST_MENDED: usize = 2_200;
@@ -420,6 +427,57 @@ impl<'a> Map<'a> {
         found
     }
 
+    /// The hexes the patches of the Peaceful Hills give up to the lands around them: all but
+    /// [`PEACEFUL_SIZE`] of each. The rest stays in one piece, grown unevenly from the starts in it
+    /// or else from its innermost hex.
+    fn given_up(&self, seed: u32) -> Vec<Place> {
+        let patches = self.patches();
+        let peaceful =
+            |patch: &&Patch| self.recipe.zones[self.zones[patch.hexes[0]]].biome == Biome::Peaceful;
+        let mut given = Vec::new();
+        for patch in patches.all.iter().filter(peaceful) {
+            let own = patches.of(patch.hexes[0]);
+            let within = |at: Place| self.around(at).filter(|&next| patches.of(next) == own);
+            // A patch has some hundred hexes: the conversions are exact.
+            let keeps = ((patch.hexes.len() as f64 * PEACEFUL_SIZE).ceil() as usize).max(LEAST);
+            let mut from: Vec<Place> = (patch.hexes.iter().copied())
+                .filter(|&at| self.starts(at))
+                .collect();
+            if from.is_empty() {
+                // Its border peeled off hex by hex, the last one left.
+                let mut left: BTreeSet<Place> = patch.hexes.iter().copied().collect();
+                while let Some(&first) = left.first() {
+                    let inner: BTreeSet<Place> = (left.iter().copied())
+                        .filter(|&at| {
+                            self.beside[at]
+                                .iter()
+                                .all(|&n| left.contains(&(n as usize)))
+                        })
+                        .collect();
+                    if inner.is_empty() {
+                        from.push(first);
+                        break;
+                    }
+                    left = inner;
+                }
+            }
+            // The nearest first, each step of a length of its own.
+            let step = |at: Place| 10 + (mix(u64::from(seed) ^ mix(0x9EAC ^ at as u64)) % 14);
+            let mut next: BTreeSet<(u64, Place)> = from.iter().map(|&at| (0, at)).collect();
+            let mut kept: BTreeSet<Place> = BTreeSet::new();
+            while let Some((far, at)) = next.pop_first() {
+                if kept.len() >= keeps.max(from.len()) {
+                    break;
+                }
+                if kept.insert(at) {
+                    next.extend(within(at).map(|near| (far + step(near), near)));
+                }
+            }
+            given.extend(patch.hexes.iter().filter(|&at| !kept.contains(at)));
+        }
+        given
+    }
+
     /// How far it is from a natural map: its clashing hexes, those of its small patches and its
     /// land off the continents.
     fn faults(&self) -> usize {
@@ -480,6 +538,23 @@ impl<'a> Map<'a> {
             .map(|(zone, _)| zone)
     }
 
+    /// The zone that the hex `at` of the Peaceful Hills takes of those of `lands`, hexes around it:
+    /// the one of the most of them that clashes with none.
+    fn taken_by(&self, at: Place, lands: &[Place]) -> Option<usize> {
+        let around: Vec<Climate> = self.around(at).map(|next| self.climate(next)).collect();
+        let mut sides: BTreeMap<usize, usize> = BTreeMap::new();
+        for &land in lands {
+            let zone = self.zones[land];
+            let grows = self.recipe.zones[zone].role == ZoneRole::Biome;
+            if grows && !around.iter().any(|&c| self.climates[zone].clashes(c)) {
+                *sides.entry(zone).or_default() += 1;
+            }
+        }
+        (sides.into_iter())
+            .max_by_key(|&(zone, n)| (n, std::cmp::Reverse(zone)))
+            .map(|(zone, _)| zone)
+    }
+
     /// The weighted zone of the starting zone `zone`'s path, or of its biome.
     fn kin(&self, zone: usize) -> Option<usize> {
         let zones = &self.recipe.zones;
@@ -526,6 +601,25 @@ fn mended(recipe: &Recipe, seed: u32) -> (Vec<(Hex, usize)>, Map<'_>) {
             let about = map.about_start(start, seed);
             change(&mut map, &about, zone, MOST_JOINED);
         }
+    }
+    // What the Peaceful Hills give up goes to the lands around them, from outside in.
+    let mut given = map.given_up(seed);
+    while !given.is_empty() {
+        let takes = |&at: &Place| {
+            let others = map.around(at).filter(|next| !given.contains(next));
+            let lands: Vec<Place> = others
+                .filter(|&next| map.recipe.zones[map.zones[next]].biome != Biome::Peaceful)
+                .collect();
+            map.taken_by(at, &lands).map(|zone| (at, zone))
+        };
+        let taken: Vec<(Place, usize)> = given.iter().filter_map(takes).collect();
+        if taken.is_empty() {
+            break;
+        }
+        for &(at, zone) in &taken {
+            change(&mut map, &[at], zone, MOST_JOINED);
+        }
+        given.retain(|at| !taken.iter().any(|(other, _)| other == at));
     }
     for (at, zone) in map.bent(seed) {
         change(&mut map, &[at], zone, MOST_BENT);
