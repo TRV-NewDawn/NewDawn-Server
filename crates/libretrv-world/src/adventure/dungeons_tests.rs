@@ -30,6 +30,8 @@ fn row(lairs: Vec<f64>, large: f64, density: f64) -> DungeonRow {
         density,
         skulls: SkullShares::NONE,
         outposts: Vec::new(),
+        upper: Vec::new(),
+        lower: Vec::new(),
     }
 }
 
@@ -287,6 +289,48 @@ fn uplands_shroom_outposts_on_levels() {
         unders * 4 >= hexes && unders * 2 <= hexes + 4,
         "{unders} underside of {hexes}"
     );
+}
+
+/// Each of the Uplands' designs stands on its own level, and no mob of the other level or Shadow
+/// Knight of the recipe lairs is among its crew's.
+#[test]
+fn uplands_designs_keep_their_level() {
+    let data = crate::data::Data::builtin();
+    let mobs = data.biome(Biome::Giantlands);
+    let names = |class, upper| -> Vec<&str> {
+        let draws = mobs.crew(class, upper);
+        let mobs = draws.into_iter().flat_map(|draw| draw.mobs());
+        mobs.map(|id| data.mob(id).name.as_str()).collect()
+    };
+    let crews = [false, true].map(|upper| names(KitClass::Lair, upper));
+    assert!(
+        crews[0].iter().all(|name| name.contains("ashen")),
+        "{crews:?}"
+    );
+    assert!(
+        crews[1].iter().all(|name| name.contains("radiant")),
+        "{crews:?}"
+    );
+    for upper in [false, true] {
+        assert_eq!(
+            names(KitClass::Recipe, upper),
+            ["shadow_knight", "fae", "fae"]
+        );
+    }
+
+    let uppers = ["giantlands/blockremover", "giantlands/charge"];
+    let lowers = ["giantlands/relic", "giantlands/corkscrew"];
+    let kits = made_up_kits_named(&[uppers, lowers].concat());
+    let g = ground(15, 0xdead_beef).with_dungeons(kits);
+    let (mut above, mut below) = (0, 0);
+    for hex in (1..=8).flat_map(|ring| g.spawn_hex().ring(ring)) {
+        for dungeon in g.dungeons_of(hex).iter() {
+            let upper = uppers.contains(&dungeon.kit.name.as_str());
+            assert_eq!(dungeon.upper(), upper, "{}", dungeon.kit.name);
+            (above, below) = (above + usize::from(upper), below + usize::from(!upper));
+        }
+    }
+    assert!(above >= 5 && below >= 5, "{above} above, {below} below");
 }
 
 /// A hex holds a Large by its zone's flags and its parity alone, on its square's centre.

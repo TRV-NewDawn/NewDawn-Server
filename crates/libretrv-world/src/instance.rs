@@ -4282,12 +4282,7 @@ impl Instance {
         }
         // Each with the kind of spot it is at, for its role.
         let large = dungeon.class == crate::dungeons::KitClass::Large;
-        let bosses = if large {
-            kinds.large_bosses.or(&kinds.bosses)
-        } else {
-            &kinds.bosses
-        };
-        let mini_bosses = kinds.mini_bosses.or(&kinds.dungeon_mobs);
+        let [bosses, mini_bosses, dungeon_mobs] = kinds.crew(dungeon.class, dungeon.upper());
         // An adventure dungeon's spots that hold Cursed Skulls in place of a boss (crate::skulls).
         let skull_spots = if let Some(plan) = &plan {
             let zone_tags =
@@ -4367,7 +4362,7 @@ impl Instance {
                     let unit = spot_draw(at, ENEMY_DRAW);
                     let own = five_star.and_then(|(_, row)| row.resident(unit));
                     own.map_or_else(
-                        || kinds.dungeon_mobs.pick(unit),
+                        || dungeon_mobs.pick(unit),
                         |own| content.data.by_prefab(own),
                     )
                 }

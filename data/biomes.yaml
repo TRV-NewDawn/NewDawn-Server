@@ -97,15 +97,23 @@ biomes:
     dungeons: {squares: 0.41, lairs: [5, 17, 19, 17, 10, 1, 1], density: 1, skulls: {lair: 0.22}}   # squares seen: 36 % of 128 whole ones hold a lair, in the swamps; `lairs` in the forest, of two levels; today's: 5 holding hexes; skulls seen aw and na: 4 of 18 lair quests
   giantlands:
     open_ground: [viking_skeleton, trog]
-    bosses: {shadow_knight: 10, beetle_ashen: 1, boot_radiant: 1, golem_ashen_caster: 1}   # Seen aw: 13 lair bosses at 10 and 13
+    # The lower level's, `upper` the upper's. Seen: 69 worlds, 106 lairs below and 113 above, none with a mob of the other's.
+    bosses: {beetle_ashen: 1, golem_ashen_caster: 1}   # Seen aw: lair bosses at 10 and 13
     large_bosses: {shadow_knight: 3}                 # Seen aw
-    mini_bosses: {beetle_ashen: 1, boot_radiant: 1, golem_ashen_caster: 1}   # its lair bosses but the recipe lairs' Shadow Knight
-    dungeon_mobs: {golem_ashen_basic: 10, crab_ashen: 5, caterpillar_ashen_large: 5, golem_ashen_caster: 4, pentapod_radiant: 4}   # Inferred aw: the 28 mobs within 30 blocks of a lair boss
+    mini_bosses: {beetle_ashen: 1, golem_ashen_caster: 1}   # its lair bosses
+    dungeon_mobs: {golem_ashen_basic: 190, crab_ashen: 180, caterpillar_ashen_large: 59, golem_ashen_caster: 57}   # Seen: the mobs within 14 blocks of its lairs' records, the bosses' share of the casters taken off
+    upper:
+      bosses: {boot_radiant: 36, golem_radiant: 18}    # Inferred: the boot seen at three of the four designs, the golem alone beside the pentapods at the fourth
+      mini_bosses: {boot_radiant: 1}
+      mobs: {pentapod_radiant: 347, golem_radiant: 72, tripod_radiant: 56, airfish_radiant: 24, robot_cannon_biped_radiant: 7}   # Seen: as below
     lots: 0.0                                        # No cornerstones layer, none of 121
     dungeons:
       lairs: [2, 12, 12, 13, 6, 1]   # Seen in 46 zones' map records
       density: 1
       skulls: {lair: 0.22, lesser: 0.82}   # today's: 4 path hexes, 9 holding, 11 lair-likes; skulls seen aw and na: 11 of 50 lair quests, 18 of 22 lesser
+      # Each design's level. Seen: 828 dungeons of 69 worlds, every design on one level alone.
+      upper: [blockremover, charge, extractor, landlifter, supplyship, fivestar_miningdrones, fivestar_spacecraft, recipe_shuttle]
+      lower: [corkscrew, dangerdonut, drillingdevice, miningarray, relic, larvaeparty, recipe_grub]
       # The shroom outposts (the archive's lone blueprints; seen aw, 28 whole Uplands hexes of a level-10
       # world: 7 records on the plates, 15 on the floor; their merchants stand in them).
       outposts:
@@ -342,6 +350,8 @@ biomes:
         - {kit: shrine/maxuber/spawn_pad_01_land, upper: false, share: 0.078, levels: [15, 15]}
   geode_vug_weathered_wastelands: *vug_land
   geode_vug_hollow_dunes: *vug_land
+# A recipe lair's mobs in every land. Seen: 32 recipe lairs in four lands, `fae` the shadow warrior.
+recipe_lairs: {bosses: {shadow_knight: 1}, mobs: {fae: 1}}
 props:
   chests:                                            # a dungeon boss's chest by its kit's class
     lair: gameplay/chest_quest_standard_small        # The chest S1's cleared lair left

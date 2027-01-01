@@ -1672,7 +1672,7 @@ fn covered_waters_hold_ore() {
 
 /// The biomes' names the made-up kits are named by, one kit each.
 const MADE_UP_KIT_NAMES: [&str; 9] = [
-    "castle", "candy", "dino", "fae", "dragon", "frigid", "lich", "cactus", "rainbow",
+    "castle", "candy", "dino", "fae", "dragon", "frigid", "lich", "wildwest", "rainbow",
 ];
 
 /// A made-up lair kit of every biome's name it stands in: one room, 9 * 4 * 9 with hollow walls on
@@ -2254,6 +2254,8 @@ fn hex_places_dungeon_and_lairs() {
                 density: 1.0,
                 skulls: SkullShares::NONE,
                 outposts: Vec::new(),
+                upper: Vec::new(),
+                lower: Vec::new(),
             };
             rows.insert(Biome::Highlands, row);
             (tuning.large_gap, tuning.site_spread) = (large_gap, site_spread);
@@ -2438,6 +2440,8 @@ fn ships_on_the_sea(
             mobs: true,
             skulls: SkullShares::NONE,
             outposts: Vec::new(),
+            upper: Vec::new(),
+            lower: Vec::new(),
         };
         rows.insert(biome, row);
     });

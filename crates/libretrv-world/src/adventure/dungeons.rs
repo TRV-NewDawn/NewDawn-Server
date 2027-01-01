@@ -287,6 +287,12 @@ impl DungeonPlan {
             for height in row.air.iter().flatten() {
                 fnv(&mut digest, &height.to_le_bytes());
             }
+            for (level, folders) in [(1, &row.upper), (0, &row.lower)] {
+                for folder in folders {
+                    fnv(&mut digest, folder.as_bytes());
+                    fnv(&mut digest, &[level]);
+                }
+            }
             for outpost in &row.outposts {
                 fnv(&mut digest, outpost.name().as_bytes());
                 fnv(&mut digest, &[u8::from(outpost.upper)]);
@@ -754,15 +760,16 @@ impl AdventureGround {
             let upper = two_levels && unit(draw(0x1E7E)) < UPPER_LAIRS;
             // A recipe lair at the row's share while a recipe design is left, else a lair.
             let recipe_ok = ranked && recipe_lairs < recipe_most;
-            let recipe_left = || {
-                recipes
-                    .iter()
-                    .any(|kit| !used.contains(plan.kits.design_of(kit)))
+            let on_level = |kit: &&Arc<Kit>| {
+                !two_levels || row.level_of(&kit.name).is_none_or(|level| level == upper)
             };
-            let lairs = plan.drawn(biome, KitClass::Lair).iter();
+            let recipes = recipes.iter().filter(on_level);
+            let recipe_left =
+                || (recipes.clone()).any(|kit| !used.contains(plan.kits.design_of(kit)));
+            let lairs = (plan.drawn(biome, KitClass::Lair).iter()).filter(on_level);
             let kits: Vec<&Arc<Kit>> = match row.recipe {
                 Some(share) if recipe_ok && recipe_left() && unit(draw(0)) < share => {
-                    recipes.iter().collect()
+                    recipes.collect()
                 }
                 None if recipe_ok => lairs.chain(recipes).collect(),
                 _ => lairs.collect(),
@@ -999,7 +1006,14 @@ impl AdventureGround {
             .filter(at_level)
             .cloned()
             .collect();
-        self.at_site(hex, &kits, draw)
+        let first = self.at_site(hex, &kits, draw)?;
+        if row.level_of(&first.kit.name).is_none() || self.grounded(first.clone()).is_some() {
+            return Some(first);
+        }
+        // Another where its own level does not reach under it.
+        let others = kits.iter().filter(|kit| kit.name != first.kit.name);
+        let mut sited = others.filter_map(|kit| self.at_site(hex, std::slice::from_ref(kit), draw));
+        sited.find(|sited| self.grounded(sited.clone()).is_some())
     }
 
     /// Returns the lowest corner of the world-aligned square of [`LARGE_SQUARE`] blocks that
@@ -1128,13 +1142,20 @@ impl AdventureGround {
 
     /// Places `placed` on the ground ([`AdventureGround::placed_on`]): on the upper level in a
     /// two-level zone where [`UPPER_SHARE`] of the ring around it has one that its shape places
-    /// floors on, otherwise on the lower ground.
+    /// floors on, otherwise on the lower ground; a kit of one level alone on that level or nowhere
+    /// ([`DungeonRow::level_of`]).
     pub(super) fn on_ground(&self, placed: PlacedDungeon) -> Option<(PlacedDungeon, Vec<i32>)> {
         let around = self.levels_around(&placed);
         let [x, _, z] = placed.origin;
-        let two_levels =
-            (self.zone_at(x, z)).is_some_and(|zone| self.recipe.zones[zone].two_levels());
-        let upper = two_levels && self.stands_upper(&placed, &around);
+        let zone = self.zone_at(x, z).map(|zone| &self.recipe.zones[zone]);
+        let zone = zone.filter(|zone| zone.two_levels());
+        let level =
+            zone.and_then(|zone| self.dungeons.rows[&zone.biome].level_of(&placed.kit.name));
+        let stands_upper = zone.is_some() && self.stands_upper(&placed, &around);
+        if level == Some(true) && !stands_upper {
+            return None;
+        }
+        let upper = level.unwrap_or(stands_upper);
         self.placed_on(placed, upper, around)
     }
 

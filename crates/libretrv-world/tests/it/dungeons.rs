@@ -853,11 +853,11 @@ fn quest_mobs_use_english_keys() {
     let content = libretrv_world::WorldContent::from_install(&install, "en").unwrap();
     let english = LanguageTable::load(&install, "en").unwrap();
     let data = &content.data;
-    let mut dungeons: BTreeSet<(Biome, bool)> = BTreeSet::new();
+    let mut dungeons: BTreeSet<(Biome, KitClass)> = BTreeSet::new();
     for biome in Biome::ALL {
-        dungeons.insert((biome, false));
+        dungeons.insert((biome, KitClass::Lair));
         if data.dungeon_row(biome).large > 0.0 {
-            dungeons.insert((biome, true));
+            dungeons.insert((biome, KitClass::Large));
         }
     }
     if let Ok(root) = std::env::var("TRV_DUNGEON_ARCHIVE") {
@@ -866,23 +866,20 @@ fn quest_mobs_use_english_keys() {
         let files = Arc::new(FilePieces::new(KitLimits::DEFAULT));
         let kits = Kits::archive(archive, files, &[]);
         for (_, draw) in kits.draws().filter(|(_, draw)| draw.out.is_none()) {
-            let large = draw.class == KitClass::Large;
-            dungeons.extend(draw.biomes.iter().map(|&biome| (biome, large)));
+            dungeons.extend(draw.biomes.iter().map(|&biome| (biome, draw.class)));
         }
     }
     let mut unnamed = BTreeSet::new();
-    for (biome, large) in dungeons {
+    for (biome, class) in dungeons {
+        let large = class == KitClass::Large;
         let mobs = data.biome(biome);
         // The boss's quest, then a large dungeon's lesser bosses' (`Instance::wake`'s draws).
-        let bosses = if large {
-            mobs.large_bosses.or(&mobs.bosses)
-        } else {
-            &mobs.bosses
-        };
-        let mut quarries: Vec<_> = bosses.mobs().map(|kind| (kind, large)).collect();
-        if large {
-            let lesser = mobs.mini_bosses.or(&mobs.dungeon_mobs);
-            quarries.extend(lesser.mobs().map(|kind| (kind, false)));
+        let mut quarries = Vec::new();
+        for [bosses, lesser, _] in [false, true].map(|upper| mobs.crew(class, upper)) {
+            quarries.extend(bosses.mobs().map(|kind| (kind, large)));
+            if large {
+                quarries.extend(lesser.mobs().map(|kind| (kind, false)));
+            }
         }
         for (kind, as_large) in quarries {
             let key = content.mob_name(kind, as_large);

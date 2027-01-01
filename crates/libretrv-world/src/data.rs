@@ -100,7 +100,7 @@ pub struct Shot {
 pub struct BiomeMobs {
     /// Its open ground's mobs, which the spawner draws by index.
     pub open_ground: Vec<MobId>,
-    /// A lair's boss, and a recipe lair's.
+    /// A lair's boss.
     pub bosses: MobDraw,
     /// A large dungeon's boss: `bosses` where the row names none.
     pub large_bosses: MobDraw,
@@ -108,8 +108,45 @@ pub struct BiomeMobs {
     pub mini_bosses: MobDraw,
     /// The mobs at a dungeon's enemy spots.
     pub dungeon_mobs: MobDraw,
+    /// Its mobs in the dungeons of a two-level zone's upper level, the lists above then the lower
+    /// level's: a large dungeon's boss alone is the same on both.
+    pub upper: Option<Crew>,
+    /// A recipe lair's mobs, the same in every biome.
+    pub recipe: Crew,
     /// How its open-ground mobs live.
     pub residents: Residents,
+}
+
+/// The mobs of one kind of dungeon.
+#[derive(Debug, Clone, PartialEq, Default)]
+pub struct Crew {
+    pub bosses: MobDraw,
+    /// `mobs` where the row names none.
+    pub mini_bosses: MobDraw,
+    pub mobs: MobDraw,
+}
+
+impl BiomeMobs {
+    /// The draws of a dungeon of `class` on a zone's upper level (`upper`) or its ground: its
+    /// boss's, its lesser bosses' and its mobs'.
+    #[must_use]
+    pub fn crew(&self, class: crate::dungeons::KitClass, upper: bool) -> [&MobDraw; 3] {
+        use crate::dungeons::KitClass;
+        let [bosses, mini, mobs] = match &self.upper {
+            _ if class == KitClass::Recipe => {
+                let crew = &self.recipe;
+                [&crew.bosses, &crew.mini_bosses, &crew.mobs]
+            }
+            Some(crew) if upper => [&crew.bosses, &crew.mini_bosses, &crew.mobs],
+            _ => [&self.bosses, &self.mini_bosses, &self.dungeon_mobs],
+        };
+        let bosses = if class == KitClass::Large {
+            self.large_bosses.or(bosses)
+        } else {
+            bosses
+        };
+        [bosses, mini.or(mobs), mobs]
+    }
 }
 
 /// Mobs drawn by weight (biomes.yaml's `bosses`, `large_bosses`, `mini_bosses` and
@@ -254,6 +291,25 @@ pub struct DungeonRow {
     pub skulls: SkullShares,
     /// The outposts its hexes stand, each on its level, before their lairs.
     pub outposts: Vec<OutpostRow>,
+    /// The kit folders that stand on a two-level zone's upper level alone.
+    pub upper: Vec<String>,
+    /// Those that stand on its lower level alone.
+    pub lower: Vec<String>,
+}
+
+impl DungeonRow {
+    /// Whether the kit `name` stands on a two-level zone's upper level alone, or on its lower;
+    /// `None` for one that may stand on either.
+    #[must_use]
+    pub fn level_of(&self, name: &str) -> Option<bool> {
+        let held = |folders: &[String]| {
+            (name.split('/')).any(|part| folders.iter().any(|folder| folder == part))
+        };
+        if held(&self.upper) {
+            return Some(true);
+        }
+        held(&self.lower).then_some(false)
+    }
 }
 
 /// An outpost a biome's hexes stand (biomes.yaml's `dungeons.outposts`;
@@ -362,6 +418,8 @@ struct DungeonsRow {
     density: Option<f64>,
     skulls: Option<SkullsRow>,
     outposts: Option<Vec<OutpostRow>>,
+    upper: Option<Vec<String>>,
+    lower: Option<Vec<String>>,
 }
 
 impl DungeonsRow {
@@ -398,6 +456,8 @@ impl DungeonsRow {
             },
             // A biome's own: the top row's would stand one biome's outposts in every one.
             outposts: self.outposts.unwrap_or_default(),
+            upper: self.upper.unwrap_or_default(),
+            lower: self.lower.unwrap_or_default(),
         };
         let rising = |air: &[f64; 11]| {
             let inside = air.iter().all(|y| (4.0..=255.0).contains(y));
@@ -2414,10 +2474,22 @@ struct BiomesFile {
     residents: ResidentsRow,
     #[serde(deserialize_with = "unique")]
     biomes: BTreeMap<String, BiomeRow>,
+    recipe_lairs: CrewRow,
     props: Props,
     /// Read by [`Biome::row`].
     #[serde(rename = "worldgen")]
     _worldgen: serde::de::IgnoredAny,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CrewRow {
+    #[serde(deserialize_with = "unique")]
+    bosses: BTreeMap<String, u32>,
+    #[serde(default, deserialize_with = "unique")]
+    mini_bosses: BTreeMap<String, u32>,
+    #[serde(deserialize_with = "unique")]
+    mobs: BTreeMap<String, u32>,
 }
 
 #[derive(Deserialize)]
@@ -2432,6 +2504,7 @@ struct BiomeRow {
     mini_bosses: BTreeMap<String, u32>,
     #[serde(deserialize_with = "unique")]
     dungeon_mobs: BTreeMap<String, u32>,
+    upper: Option<CrewRow>,
     lots: f64,
     dungeons: DungeonsRow,
     #[serde(default)]
@@ -2588,12 +2661,23 @@ impl Data {
                 }
                 MobDraw::from_weights("biomes.yaml", &key, names, &by_name)
             };
+            let crew = |name: &str, crew: &CrewRow| {
+                Ok::<_, DataError>(Crew {
+                    bosses: draw(&format!("{name}.bosses"), &crew.bosses, true)?,
+                    mini_bosses: draw(&format!("{name}.mini_bosses"), &crew.mini_bosses, false)?,
+                    mobs: draw(&format!("{name}.mobs"), &crew.mobs, true)?,
+                })
+            };
             let mobs = BiomeMobs {
                 open_ground: row.open_ground.iter().map(find).collect::<Result<_, _>>()?,
                 bosses: draw("bosses", &row.bosses, true)?,
                 large_bosses: draw("large_bosses", &row.large_bosses, false)?,
                 mini_bosses: draw("mini_bosses", &row.mini_bosses, false)?,
                 dungeon_mobs: draw("dungeon_mobs", &row.dungeon_mobs, true)?,
+                upper: (row.upper.as_ref())
+                    .map(|own| crew("upper", own))
+                    .transpose()?,
+                recipe: crew("recipe_lairs", &biomes.recipe_lairs)?,
                 residents: row.residents.or(&biomes.residents, biome.name())?,
             };
             by_biome.insert(biome, mobs);
