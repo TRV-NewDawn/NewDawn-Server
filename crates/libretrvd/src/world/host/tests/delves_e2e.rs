@@ -85,6 +85,12 @@ async fn server(
         let stream = crate::MapStreamSettings { radius: 96 };
         builder = builder.map_columns(Arc::new(columns)).map_stream(stream);
     }
+    if let Some(archive) = std::env::var_os("TRV_DUNGEON_ARCHIVE") {
+        use libretrv_world::delves::{DelveData, ground::archive};
+        let data = DelveData::builtin();
+        let read = archive::read(archive.as_ref(), &data.rooms, &data.ground.contract).unwrap();
+        builder = builder.delve_rooms(Arc::new(read.rooms));
+    }
     builder.delves = true;
     builder.gateway_kinds = Arc::new(crate::delves::private::GatewayKinds::from_install(root));
     (builder.start().await.unwrap(), accounts)
@@ -576,6 +582,90 @@ async fn puppet_runs_private_delve() {
     let home = world_of(&shared, alice).unwrap();
     assert_eq!(home.world.kind, WorldKind::Hub);
     assert!(shared.worlds.get(delve).is_some(), "the delve lingers");
+    server.shutdown().await;
+}
+
+/// A puppet in a private delve of each land whose floor was first read off the recordings of
+/// December 2026, on the archive's rooms where they are given: from its start through its X to its
+/// boss's death. Its creatures are its land's.
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn puppet_clears_each_new_land() {
+    use libretrv_world::delves::{DelveData, DelveOrder, ForcedEntry};
+    let Some(root) = install() else {
+        return eprintln!("TRV_INSTALL or TRV_PRIVATE_ENTRY is not set: skipped");
+    };
+    let (server, accounts) = server(&root, &["test-glyph-a"]).await;
+    let shared = Arc::clone(&server.shared);
+    let alice = accounts[0];
+    let (id, session) = puppet(&shared, alice).await;
+    let data = DelveData::builtin();
+    for (land, depth) in [
+        ("BeeHive", 23),
+        ("Amperium", 25),
+        ("Toxic", 35),
+        ("Underwater", 103),
+        ("Terracotta", 116),
+        ("Library", 121),
+        ("CastleCatastra", 127),
+        ("TheDepths", 165),
+    ] {
+        let row = (data.plan.biomes.iter())
+            .find(|row| row.key == land)
+            .unwrap();
+        let hub = world_of(&shared, alice).unwrap().world.id;
+        let mut order = DelveOrder::private(&data.world, depth, vec![alice]);
+        order.hub = Some(hub);
+        order.forced = vec![ForcedEntry {
+            name: row.key.clone(),
+            location: data.plan.forced.decor_location,
+            frequency: 2,
+        }];
+        let instance = crate::travel::serve_delve(&shared, order).await.unwrap();
+        let world = instance.world.id;
+        crate::travel::move_puppet(&shared, id, alice, Destination::Delve(world)).await;
+        assert_eq!(world_of(&shared, alice).unwrap().world.id, world, "{land}");
+        let (dressed, creatures) = on(&shared, alice, move |_, host| {
+            let instance = host.registry.instance(world).unwrap();
+            let ground = instance.column_terrain().and_then(ColumnTerrain::set);
+            let look = ground
+                .unwrap()
+                .beyond()
+                .delve()
+                .unwrap()
+                .dressing(0)
+                .unwrap()
+                .look
+                .clone();
+            let service = instance.delve().unwrap().service().state();
+            let rows = service.spawns.iter().map(|row| row.prefab.clone());
+            (look.biome, rows.collect::<Vec<_>>())
+        })
+        .await;
+        assert_eq!(dressed, land);
+        let own = |prefab: &String| {
+            let name = prefab.strip_prefix("npc/delve/path/");
+            name.is_none_or(|name| row.pool.iter().any(|own| own.0 == name))
+        };
+        let paths = creatures
+            .iter()
+            .filter(|p| p.starts_with("npc/delve/path/"));
+        assert!(
+            paths.count() > 0 && creatures.iter().all(own),
+            "{land}: {creatures:?}"
+        );
+        let began = Instant::now();
+        clear_tier(&shared, alice, id, 0).await;
+        eprintln!(
+            "{land} at {depth}: cleared in {:.1} s, {creatures:?}",
+            began.elapsed().as_secs_f32()
+        );
+        crate::travel::move_puppet(&shared, id, alice, Destination::Hub).await;
+        let home = async || {
+            world_of(&shared, alice).is_some_and(|instance| instance.world.kind == WorldKind::Hub)
+        };
+        wait(&shared, "home", home).await;
+        assert_eq!(session, session_of(id));
+    }
     server.shutdown().await;
 }
 

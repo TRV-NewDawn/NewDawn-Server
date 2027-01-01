@@ -7,7 +7,7 @@ colour: 0x473529          # Seen the chunk colour (its varint is RGB << 8)
 tint: [[0.422, 0.543], [0.946, 0.999]]   # Seen the two fields' ranges
 liquid: {still: 95, flowing: 96, bits: 0, flowed: 914}   # Seen milk 95/96: 42 still, 914 flowing
 ornaments:            # tag 9: a hanger of a set, grown down from the slot
-  fill: 0.47             # Seen 53 of 112; ~24 cells a stamp
+  fill: 0.55             # Seen 52 of 94, some 24 cells a hanger
   size: [10, 38]
   hangers:
     - {weight: 0.3, parts: [{kind: 21, colours: [0xE52222, 0xE44949, 0x9D3DAD, 0x79361A, 0xF8BEBE], high: 2}]}   # Seen colours: fae_shroom

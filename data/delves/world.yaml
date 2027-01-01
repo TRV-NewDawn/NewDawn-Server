@@ -50,6 +50,7 @@ creation:
   f10: 0                   # Seen in every record, meaning unknown
   private_f4: 0.5          # Seen private runs 1-3 (the schema default); public is the order's share
   score_per_depth: 50      # Seen f0 = 50 * depth (runs 1, 2); depth = floor(f0/50) (4 of 4)
+  challenge_over: 1.0      # Seen a Challenge Delve's f0 so much over it (8 of 8 of December 2026, at 115 to 215)
   types: {public: 0, private: 1}  # KDelveCreationType Public 0, Private 1 (f28 f2 and 0x3ac f12)
 
 # The world definition's fields the delve writes as the official server did.

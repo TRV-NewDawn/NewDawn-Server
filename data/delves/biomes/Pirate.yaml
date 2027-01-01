@@ -7,7 +7,7 @@ colour: 0x241F0D          # Seen the chunk colour (its varint is RGB << 8)
 tint: [[0.778, 0.804], [0.551, 0.578]]   # Seen the two fields' ranges
 liquid: {still: 19, flowing: 65, bits: 32, flowed: 1004}   # Seen water 19/65, bit 5 on every cell (32-40, 56): 50 still, 1,004 flowing
 ornaments:            # tag 9: a hanger of a set, grown down from the slot
-  fill: 0.32             # Seen 32 of 101; ~18 cells a stamp
+  fill: 0.53             # Seen 93 of 178, some 18 cells a hanger
   size: [8, 28]
   hangers:
     - {weight: 0.58, parts: [{kind: 55, colours: [0xF0F0F0, 0xE5E5E5, 0xF9F9F9, 0xFFFFFF, 0xD6D6D6], high: 1}]}   # Seen colours: rock_white

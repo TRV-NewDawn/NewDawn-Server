@@ -18,13 +18,10 @@ impl Registry {
         let Some(instance) = self.instance_mut(world) else {
             return false;
         };
-        let object = instance.object(id);
-        let Some((owner, cell)) = object.and_then(|object| Some((object.owner?, object.cell)))
-        else {
+        let Some(owner) = instance.object(id).and_then(|object| object.owner) else {
             return false;
         };
-        let lot = instance.plots.own_at_mut(owner, cell);
-        lot.is_some_and(|stone| stone.set_live(id, keep_item))
+        (instance.cornerstone_mut(owner)).is_some_and(|stone| stone.set_live(id, keep_item))
     }
 
     /// Sets the used bit (`objects::ANCHOR_USED`) in the cell of the object on `cell` in `world`, shown to every player

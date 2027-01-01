@@ -418,6 +418,18 @@ impl Delve {
         self.service.state().scalars.depth
     }
 
+    /// The zone level of that depth in a delve of its kind; `None` for a depth below 0.
+    #[must_use]
+    pub fn level(&self) -> Option<u32> {
+        let depth = u32::try_from(self.depth()).ok()?;
+        let challenge = self.plans.run().challenge;
+        Some(births::level_in(
+            &DelveData::builtin().plan,
+            depth,
+            challenge,
+        ))
+    }
+
     /// Its delve_service 0x3AC model.
     #[must_use]
     pub fn service(&self) -> &service::DelveService {
@@ -746,6 +758,7 @@ pub struct Creation {
     pub f10: i64,
     pub private_f4: f32,
     pub score_per_depth: f32,
+    pub challenge_over: f32,
     pub types: CreationTypes,
 }
 

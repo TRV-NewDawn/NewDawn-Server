@@ -1,54 +1,40 @@
 # Terracotta: its delve tier dressing, its own row; the rules every row shares are data/delves/dressing.yaml.
-# Measured on recorded rooms; the counts are a tier's (14 rooms).
-src: 168 recorded rooms of 10 depths
+# Counted over the first copy of each map column; the comment beside a value says what was seen.
+src: 60 recordings of December 2026, its tiers at depth 127, 116
 key: Terracotta
 dressing: observed
 colour: 0xE2725B          # Seen the chunk colour (its varint is RGB << 8)
 tint: [[0.051, 0.112], [0.455, 0.528]]   # Seen the two fields' ranges
-liquid: {still: 19, flowing: 65, bits: 64, flowed: 1105}   # Seen 619 of 621 sources
+liquid: {still: 19, flowing: 65, bits: 64, flowed: 1044}   # Seen water: 50 still and 1044 flowing a tier
 ornaments:            # tag 9: a hanger of a set, grown down from the slot
-  fill: 0.42             # Seen 485 of 1147
+  fill: 0.58             # Seen 112 of 193
   size: [14, 42]
   hangers:
-    - {weight: 0.82, parts: [{kind: 21, colours: [0xFAB592, 0xFDB292, 0xFCC08F, 0xB7521D, 0xC55920]}]}
-    - {weight: 0.18, parts: [{kind: 21, colours: [0xFCC08F, 0xFDB292, 0xFAB592, 0xFFC78E, 0x6F3812]}]}
-sources: 0.98            # tag 10: seen 621 of 633
+    - {weight: 0.62, size: [20, 42], parts: [{kind: 21, colours: [0xFAB592, 0xFDB292, 0xFCC08F, 0xFFC78E, 0xFAAF98]}]}   # Seen 69
+    - {weight: 0.38, size: [14, 40], parts: [{kind: 21, colours: [0xB7521D, 0xC55920, 0x773D14, 0x6F3812]}]}   # Seen 43
+sources: 0.97            # tag 10: seen 102 of 105
 lights:               # tag 11
-  fill: 0.95             # Seen 2078 of 2188
+  fill: 0.95             # Seen 382 of 400
   pick:
-    - {taglight: white_dim, weight: 2078}
+    - {taglight: white_dim, weight: 382}
+ores: {extra: [9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9, 9]}   # Seen 1396 of value 9 of 2189 ore cells
 # decor: seen cells (stacks) a tier, mount, rotation and high bits
 decor:
-  - {at: floor, kind: 4, high: 2, stack: [deco/cubit], mids: [0, 2], n: 18}
-  - {at: wall, kind: 34, value: 0xA9, rot: 1, n: 14}
-  - {at: wall, kind: 34, value: 0xA4, rot: 1, n: 14}
-  - {at: wall, kind: 34, value: 0xAA, rot: 1, n: 14}
+  - {at: wall, kind: 34, value: 0xA4, rot: 1, n: 22}
+  - {at: wall, kind: 34, value: 0xA2, rot: 1, n: 20}
+  - {at: wall, kind: 34, value: 0xA9, rot: 1, n: 20}
+  - {at: wall, kind: 34, value: 0xAA, rot: 1, n: 20}
+  - {at: wall, kind: 34, value: 0xA3, rot: 1, n: 16}
+  - {at: wall, kind: 34, value: 0xAC, rot: 1, n: 16}
+  - {at: floor, kind: 34, value: 0xAD, n: 14}
   - {at: floor, kind: 63, plant: geode_cave_cogwine, n: 13}
-  - {at: floor, kind: 63, plant: geode_cave_cavebirds_red, n: 13}
-  - {at: wall, kind: 34, value: 0xAC, rot: 1, n: 12}
-  - {at: wall, kind: 34, value: 0xA2, rot: 1, n: 12}
+  - {at: floor, kind: 63, plant: geode_cave_cavebirds_red, n: 12}
   - {at: wall, kind: 34, value: 0xAB, rot: 1, n: 12}
-  - {at: ceiling, kind: 34, value: 0xA1, n: 12}
-  - {at: wall, kind: 34, value: 0xA3, rot: 1, n: 12}
-  - {at: floor, kind: 34, value: 0xAD, n: 8}
-  - {at: floor, kind: 34, value: 0xA5, n: 7}
-  - {at: floor, kind: 34, value: 0xAF, n: 7}
-  - {at: floor, kind: 34, value: 0xA8, n: 7}
-  - {at: floor, kind: 34, value: 0xA6, n: 7}
-  - {at: floor, kind: 34, value: 0xAE, n: 7}
-  - {at: floor, kind: 34, value: 0xB0, n: 6}
-  - {at: wall, kind: 4, rot: 1, high: 2, prefab: deco/dragon_coins, n: 6}
-  - {at: floor, kind: 34, value: 0xA7, n: 6}
-  - {at: wall, kind: 34, value: 0xA4, rot: 1, high: 2, n: 3}
-  - {at: wall, kind: 4, rot: 1, high: 2, prefab: deco/pot_gold, n: 3}
-  - {at: wall, kind: 34, value: 0xAA, rot: 1, high: 2, n: 3}
-  - {at: wall, kind: 34, value: 0xAB, rot: 1, high: 2, n: 3}
-  - {at: wall, kind: 59, rot: 1, high: 2, prefab: deco/wallcubit, n: 3}
-  - {at: wall, kind: 34, value: 0xAC, rot: 1, high: 2, n: 3}
-  - {at: wall, kind: 4, rot: 1, high: 2, prefab: deco/coin, n: 3}
-  - {at: wall, kind: 4, rot: 1, high: 2, prefab: deco/cubitsack, n: 3}
-  - {at: wall, kind: 34, value: 0xA2, rot: 1, high: 2, n: 3}
-  - {at: wall, kind: 34, value: 0xA3, rot: 1, high: 2, n: 3}
-  - {at: wall, kind: 34, value: 0xA9, rot: 1, high: 2, n: 2}
-  - {at: wall, kind: 34, value: 0xAD, rot: 1, high: 2, n: 2}
-  - {at: wall, kind: 34, value: 0xA6, rot: 1, high: 2, n: 2}
+  - {at: floor, kind: 34, value: 0xA6, n: 10}
+  - {at: ceiling, kind: 34, value: 0xA1, n: 10}
+  - {at: floor, kind: 34, value: 0xAE, n: 9}
+  - {at: floor, kind: 34, value: 0xAF, n: 9}
+  - {at: floor, kind: 34, value: 0xA7, n: 9}
+  - {at: floor, kind: 34, value: 0xA8, n: 8}
+  - {at: floor, kind: 34, value: 0xA5, n: 8}
+  - {at: floor, kind: 34, value: 0xB0, n: 5}

@@ -1,49 +1,51 @@
 # TheDepths: its delve tier dressing, its own row; the rules every row shares are data/delves/dressing.yaml.
-# Measured on recorded rooms; the counts are a tier's (14 rooms).
-src: 427 recorded rooms of 12 depths
+# Counted over the first copy of each map column; the comment beside a value says what was seen.
+src: 60 recordings of December 2026, its tiers at depth 165, 165, 166, 166, 167, 167
 key: TheDepths
 dressing: observed
 colour: 0xA0B1B3          # Seen the chunk colour (its varint is RGB << 8)
 tint: [[0.102, 0.109], [0.969, 0.976]]   # Seen the two fields' ranges
-liquid: {still: 19, flowing: 65, bits: 0, flowed: 1004}   # chosen here: seen none in its rooms
-ornaments:            # tag 9: a hanger of a set, grown down from the slot
-  fill: 0.36             # Seen 2539 of 6980
-  size: [59, 150]
+liquid: {still: 86, flowing: 87, bits: 0, flowed: 0}   # Seen none: its rooms hold no slot for one
+ornaments:            # tag 9: the archive's own hangers (data/delves/rooms.yaml, stamps)
+  fill: 1.00             # Seen every one of 902, two in three of them a hole
+  size: [30, 60]
+  # Grown ones, on trvd's own rooms alone, of the archive's hangers' colours.
   hangers:
-    - {weight: 0.51, parts: [{kind: 21, colours: [0x454A4C, 0x4B5053, 0x32393E, 0x595E60, 0x363E43]}]}
-    - {weight: 0.49, parts: [{kind: 21, colours: [0x32393E, 0x363E43, 0x3D464C, 0x454A4C, 0x4B5053]}]}
-sources: 0.94            # chosen here: its own rooms have no tag 10
+    - {weight: 1.0, parts: [{kind: 21, colours: [0x32393E, 0x363E43, 0x3D464C, 0x454A4C, 0x4B5053]}]}
+sources: 0.0
+ores: {only: [31, 31, 31, 31, 31, 31, 31, 31, 32, 32, 33], host: 21, density: 0.0024}   # Seen 2,722 of 31, 662 of 32 and 303 of 33 in 4 tiers, some 1,100 cells a tier in the rock (kind 21)
 lights:               # tag 11
-  fill: 0.98             # Seen 6184 of 6291
+  fill: 0.98             # Seen 1278 of 1307
   pick:
-    - {taglight: white_dim, weight: 6184}
+    - {taglight: white_dim, weight: 1278}
 # decor: seen cells (stacks) a tier, mount, rotation and high bits
 decor:
-  - {at: ceiling, kind: 4, high: 1, stack: [deco/depths_chain, deco/depths_chain, deco/depths_lamp], mids: [2, 8], n: 29}
-  - {at: floor, kind: 34, value: 0xF5, high: 1, n: 128}
-  - {at: floor, kind: 8, value: 0x23, high: 1, n: 81}
-  - {at: ceiling, kind: 34, value: 0xFB, high: 1, n: 76}
-  - {at: floor, kind: 8, value: 0x21, high: 1, n: 70}
-  - {at: floor, kind: 8, value: 0x22, high: 1, n: 70}
-  - {at: floor, kind: 8, value: 0x20, high: 1, n: 69}
-  - {at: wall, kind: 34, value: 0xFD, n: 68}
-  - {at: wall, kind: 34, value: 0xF1, n: 67}
-  - {at: wall, kind: 34, value: 0xF7, n: 67}
-  - {at: wall, kind: 34, value: 0xF6, n: 67}
-  - {at: wall, kind: 34, value: 0xF8, n: 66}
-  - {at: floor, kind: 34, value: 0xF3, high: 1, n: 66}
-  - {at: floor, kind: 34, value: 0xFC, high: 1, n: 59}
-  - {at: wall, kind: 63, rot: 1, plant: harvesting_maxuber_plant_15_delve_wall, n: 54}
-  - {at: wall, kind: 34, value: 0xFD, rot: 1, n: 50}
-  - {at: wall, kind: 34, value: 0xF1, rot: 1, n: 50}
-  - {at: floor, kind: 106, value: 0x8, high: 1, n: 49}
-  - {at: floor, kind: 34, value: 0xF2, high: 1, n: 48}
-  - {at: floor, kind: 106, value: 0x9, high: 1, n: 47}
-  - {at: floor, kind: 106, value: 0x7, high: 1, n: 47}
+  - {at: ceiling, kind: 5, object: true, prefab: deco/depths_bubbler_big_ceiling_interactive, n: 39}
+  - {at: floor, kind: 5, object: true, prefab: deco/depths_bubbler_floor_interactive, n: 18}
+  - {at: floor, kind: 5, object: true, prefab: deco/depths_bubbler_big_floor_interactive, n: 18}
+  - {at: ceiling, kind: 4, high: 1, stack: [deco/depths_chain, deco/depths_chain, deco/depths_lamp], mids: [1, 7], n: 28}
+  - {at: floor, kind: 34, value: 0xF5, high: 1, n: 137}
+  - {at: wall, kind: 34, value: 0xFD, n: 126}
+  - {at: wall, kind: 34, value: 0xF1, n: 123}
+  - {at: ceiling, kind: 34, value: 0xFB, high: 1, n: 87}
+  - {at: floor, kind: 8, value: 0x21, high: 1, n: 75}
+  - {at: floor, kind: 8, value: 0x20, high: 1, n: 75}
+  - {at: floor, kind: 8, value: 0x23, high: 1, n: 75}
+  - {at: floor, kind: 34, value: 0xF3, high: 1, n: 72}
+  - {at: floor, kind: 34, value: 0xFC, high: 1, n: 66}
+  - {at: wall, kind: 34, value: 0xF6, n: 65}
+  - {at: wall, kind: 34, value: 0xF8, n: 65}
+  - {at: floor, kind: 8, value: 0x22, high: 1, n: 63}
+  - {at: wall, kind: 34, value: 0xF7, n: 62}
+  - {at: wall, kind: 63, rot: 1, plant: harvesting_maxuber_plant_15_delve_wall, n: 60}
+  - {at: floor, kind: 106, value: 0x7, high: 1, n: 53}
+  - {at: floor, kind: 106, value: 0x9, high: 1, n: 52}
+  - {at: floor, kind: 34, value: 0xF2, high: 1, n: 50}
+  - {at: floor, kind: 106, value: 0x8, high: 1, n: 48}
   - {at: floor, kind: 106, value: 0x6, high: 1, n: 46}
-  - {at: floor, kind: 34, value: 0xF4, high: 1, n: 39}
-  - {at: wall, kind: 34, value: 0xF9, n: 38}
-  - {at: wall, kind: 34, value: 0xFA, n: 37}
-  - {at: ceiling, kind: 63, plant: harvesting_maxuber_plant_15_delve_ceiling, n: 29}
-  - {at: wall, kind: 34, value: 0xFE, n: 28}
+  - {at: wall, kind: 34, value: 0xFA, n: 44}
+  - {at: wall, kind: 34, value: 0xF9, n: 43}
+  - {at: floor, kind: 34, value: 0xF4, high: 1, n: 40}
+  - {at: ceiling, kind: 63, plant: harvesting_maxuber_plant_15_delve_ceiling, n: 31}
+  - {at: wall, kind: 34, value: 0xFE, n: 27}
   - {at: floor, kind: 63, plant: harvesting_maxuber_plant_15, n: 13}

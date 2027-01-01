@@ -551,16 +551,17 @@ async fn wadd(ask: &Ask<'_>) -> Answer {
 }
 
 /// `delve`'s answer to a line it cannot read.
-pub(crate) const DELVE_USAGE: &str = "Usage: /delve <depth> [public]";
+pub(crate) const DELVE_USAGE: &str = "Usage: /delve <depth> [public|challenge] [land]";
 
 /// `delve`'s answer when the delve could not be made.
 pub(crate) const DELVE_NOT_MADE: &str = "The delve could not be made.";
 
-/// An admin's `delve <depth> [public]`: the desk launches it and takes the player in.
+/// An admin's `delve <depth> [public|challenge] [land]`: the desk launches it and takes the player
+/// in, every tier of `land` (data/delves/plan.yaml's key, `BeeHive`) when one is named.
 /// `delve rating ...` goes to [`delve_rating`].
 async fn delve(ask: &Ask<'_>) -> Answer {
     use libretrv_world::DelveKind;
-    use libretrv_world::delves::{DelveOrder, Refusal};
+    use libretrv_world::delves::{DelveOrder, ForcedEntry, Refusal};
 
     let account = ask.session.account.id;
     if !ask.shared.chat_accounts.contains(account) {
@@ -573,18 +574,42 @@ async fn delve(ask: &Ask<'_>) -> Answer {
     }
     let mut words = ask.args.split_whitespace();
     let depth = words.next().and_then(|depth| depth.parse::<u32>().ok());
-    let mode = match words.next() {
-        None => Some(DelveKind::Private),
-        Some(word) if word.eq_ignore_ascii_case("public") => Some(DelveKind::Public),
-        Some(_) => None,
+    let mut words = words.peekable();
+    let mode = match words.peek() {
+        Some(word) if word.eq_ignore_ascii_case("public") => DelveKind::Public,
+        Some(word) if word.eq_ignore_ascii_case("challenge") => DelveKind::Challenge,
+        _ => DelveKind::Private,
     };
-    let (Some(depth), Some(mode), None) = (depth.filter(|depth| *depth > 0), mode, words.next())
-    else {
+    if mode != DelveKind::Private {
+        words.next();
+    }
+    let plan = &libretrv_world::delves::DelveData::builtin().plan;
+    let named = |key: &str| {
+        let mut rows = plan.biomes.iter();
+        rows.find(|row| row.key.eq_ignore_ascii_case(key))
+    };
+    let land = words.next().map(named);
+    let (Some(depth), Some(land), None) = (
+        depth.filter(|depth| *depth > 0),
+        land.map_or(Some(None), |land| land.map(Some)),
+        words.next(),
+    ) else {
         return line(DELVE_USAGE);
     };
     let data = crate::world::host::delves::data();
     let mut order = DelveOrder::private(data, depth, vec![account]);
     order.mode = mode;
+    if mode == DelveKind::Challenge {
+        order.score += data.creation.challenge_over;
+    }
+    order.forced = (land.into_iter())
+        .map(|land| ForcedEntry {
+            name: land.key.clone(),
+            location: plan.forced.decor_location,
+            // Always, as a stepper of the depths forces them.
+            frequency: 2,
+        })
+        .collect();
     order.hub = (ask.world.world.kind == WorldKind::Hub).then_some(ask.world.world.id);
     let (done, made) = tokio::sync::oneshot::channel();
     let launch = crate::delves::Launch {

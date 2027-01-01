@@ -316,23 +316,11 @@ pub struct Lines {
     pub postpath: String,
     pub complete: String,
     pub challenge_mode: i64,
-    pub deeper: Shown,
-    pub late_on_path: Shown,
-    pub late_in_lair: Shown,
-}
-
-/// An on-screen notice: its key and field 3, its colour.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-pub struct Shown(pub String, pub i32);
-
-impl Shown {
-    pub(crate) fn event(&self) -> WorldEvent {
-        WorldEvent::Delve(DelveEvent::Loc {
-            key: self.0.clone(),
-            f0: self.1,
-            args: Vec::new(),
-        })
-    }
+    pub late_on_path: String,
+    pub late_in_lair: String,
+    /// At a Challenge Delve's boss's death, before `complete`: in time, or past a deadline.
+    pub deeper: String,
+    pub missed: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Deserialize)]
@@ -357,7 +345,8 @@ impl Sets {
     }
 }
 
-/// A boss-death prop: a device or an NPC, its ring and its yaw in degrees.
+/// A boss-death prop: a device or an NPC, its ring and its yaw in degrees, and the one land it
+/// stands in where it is a land's own.
 #[derive(Debug, Clone, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct PropRow {
@@ -367,6 +356,8 @@ pub struct PropRow {
     pub npc: Option<String>,
     #[serde(default)]
     pub prefab: Option<String>,
+    #[serde(default)]
+    pub land: Option<String>,
     pub ring: Ring,
     #[serde(default)]
     pub yaw: Option<f32>,
@@ -385,6 +376,8 @@ pub enum PropDevice {
     Deconstructor,
     StorageChest,
     Shadowkey,
+    /// A bench or a store the host serves, by its row's prefab.
+    Hosted,
 }
 
 impl PropDevice {
@@ -401,6 +394,7 @@ impl PropDevice {
             Self::Deconstructor => DeviceKind::Deconstructor,
             Self::StorageChest => DeviceKind::PersonalChest,
             Self::Shadowkey => DeviceKind::ShadowkeyStation,
+            Self::Hosted => DeviceKind::PluginStation,
         }
     }
 }
@@ -1218,9 +1212,22 @@ pub(crate) fn died(instance: &mut Instance, mob: EntityId, now: Instant) -> Vec<
     }
     let mut events = ring_spawns(instance, n, lair.sets.of(outcome), now);
     events.extend(super::hooks::on_boss_death(instance, n, mob, now));
-    let mode = (instance.delve()).map(|delve| delve.service().state().scalars.mode);
-    if mode == Some(lair.lines.challenge_mode) && outcome != Outcome::Timeout {
-        events.extend(instance.to_all(&lair.lines.deeper.event()));
+    // A Challenge Delve's step: deeper for a boss killed in time.
+    let mode = instance
+        .delve()
+        .map(|delve| delve.service().state().scalars.mode);
+    if mode == Some(lair.lines.challenge_mode) {
+        let key = if tier.late {
+            &lair.lines.missed
+        } else {
+            &lair.lines.deeper
+        };
+        let line = WorldEvent::Delve(DelveEvent::Loc {
+            key: key.clone(),
+            f0: 0,
+            args: Vec::new(),
+        });
+        events.extend(instance.to_all(&line));
     }
     events.extend(instance.to_all(&info(&lair.lines.complete)));
     let point = tier.point;
@@ -1325,7 +1332,8 @@ fn ring_spawns(instance: &mut Instance, n: u32, set: &[String], now: Instant) ->
     let mut placed: Vec<[f32; 3]> = Vec::new();
     let mut events = Vec::new();
     for (i, name) in set.iter().enumerate() {
-        let Some(row) = lair.props.get(name) else {
+        let here = |row: &&PropRow| row.land.as_ref().is_none_or(|land| *land == plan.biome);
+        let Some(row) = lair.props.get(name).filter(here) else {
             continue;
         };
         let draw = path::draw(seed, &[u64::from(n), 0x51, i as u64]);
@@ -1342,7 +1350,8 @@ fn ring_spawns(instance: &mut Instance, n: u32, set: &[String], now: Instant) ->
 /// A spot on the ring `[start, end]` around `centre`. At a uniform angle, it is the first radius
 /// from `start` by `step` whose cell offset is at least `start` long. That spot stands on lair
 /// floor and is `apart` from every spot in `placed`. Where none to `end` is, it tries another
-/// angle (up to 64). Where none is, it is the last tried.
+/// angle, and after each 64 of them 2 blocks farther out (seen: 11 props, the last up to 16.6 off).
+/// Where none is after 256, it is the last tried.
 #[must_use]
 pub fn ring_spot(
     instance: &Instance,
@@ -1354,11 +1363,12 @@ pub fn ring_spot(
     let ring = &data().ring;
     let mut draw = draw;
     let mut last = centre;
-    for _ in 0..64 {
+    for tried in 0..256 {
+        let end = f64::from(end) + 2.0 * f64::from(tried / 64);
         let unit = (draw >> 11) as f64 / (1_u64 << 53) as f64;
         let angle = unit * std::f64::consts::TAU;
         let mut r = f64::from(start);
-        while r <= f64::from(end) + 1e-6 {
+        while r <= end + 1e-6 {
             let (dx, dz) = ((r * angle.cos()).round(), (r * angle.sin()).round());
             let spot = [centre[0] + dx as f32, centre[1], centre[2] + dz as f32];
             last = spot;
@@ -1932,7 +1942,51 @@ pub(crate) mod tests {
         assert!(delve.service().state().scalars.boss_phase);
     }
 
-    /// The boss's death and the timers. The ring's spots hold over 50 draws. The postpath's f4
+    /// Castle Catastra's boss dead in a vault tier, its bench and Griff stand in the lair with the
+    /// rest, 8 blocks and more from all else there.
+    #[test]
+    fn castle_lair_ends_with_bench_and_griff() {
+        let (_store, mut registry, world) = world();
+        let mut now = Instant::now();
+        let lair = to_second(&mut registry, world, 0, &mut now);
+        let delve = instance(&mut registry, world).delve.as_mut().unwrap();
+        let castle = TierPlan {
+            vault: true,
+            biome: "CastleCatastra".to_owned(),
+            ..delve.plans.made(0).unwrap().clone()
+        };
+        delve.plans.set(&DelveData::builtin().plan, castle);
+        let _ = registry.delve_interaction(ALICE, lair.second.unwrap(), 1, now);
+        let _ = until(&mut registry, &mut now, 400, |registry, _| {
+            tier(registry, world, 0).boss.is_some()
+        });
+        let boss = tier(&registry, world, 0).boss.unwrap();
+        let sim = &mut instance(&mut registry, world).sim;
+        let mut events = sim.admin_kill(boss, ALICE, now);
+        events.extend(registry.tick(now));
+        let stood: Vec<(String, [f32; 3])> = (told(&events, ALICE).iter())
+            .filter_map(|event| match event {
+                WorldEvent::Delve(DelveEvent::Spawn { record, .. }) => {
+                    Some((record.prefab.clone(), record.at))
+                }
+                _ => None,
+            })
+            .collect();
+        for name in [
+            "workbench_standard_interactive",
+            "merchant_catastrophe_postboss",
+        ] {
+            let found = stood.iter().find(|(prefab, _)| prefab.ends_with(name));
+            let (_, at) = found.unwrap_or_else(|| panic!("{name}: {stood:?}"));
+            let near = |other: &&(String, [f32; 3])| {
+                (other.1[0] - at[0]).hypot(other.1[2] - at[2]) < data().ring.apart
+            };
+            assert_eq!(stood.iter().filter(near).count(), 1, "{name}: {stood:?}");
+        }
+    }
+
+    /// The boss's death and the timers. The ring's spots hold over 50 draws, each on its own ring
+    /// but for the ones a land adds, which push the later ones out. The postpath's f4
     /// and f14 track the clock, and the bossphase's are fixed. The death frame comes in order
     /// with the continue set, `QuestRewardsGranted` at P + (1.5, 0, 0.5), T.f9 = P, T.f10 and no
     /// f4/f14. The next record has its music, with f4 and f14 tracking. For a lair past its
@@ -1947,14 +2001,21 @@ pub(crate) mod tests {
         // The ring's rules over 50 draws, the vault set's spots.
         let instance_ref = instance(&mut registry, world);
         let centre = add(lair_point(0), ring.centre);
-        for draw in 0..50_u64 {
+        for (draw, own) in (0..50_u64).flat_map(|draw| [(draw, false), (draw, true)]) {
             let mut placed = vec![centre];
             for name in data().sets.vault.iter().skip(1) {
+                if data().props[name].land.is_some() && !own {
+                    continue;
+                }
                 let radii = ring.radii(data().props[name].ring).unwrap();
                 let spot = ring_spot(instance_ref, centre, radii, &placed, path::draw(1, &[draw]));
                 let (dx, dz) = (spot[0] - centre[0], spot[2] - centre[2]);
                 let r = dx.hypot(dz);
-                assert!(r >= radii[0] && r <= radii[1] + 0.75, "{name} {draw}: {r}");
+                let out = if own { 6.0 } else { 0.0 };
+                assert!(
+                    r >= radii[0] && r <= radii[1] + out + 0.75,
+                    "{name} {draw}: {r}"
+                );
                 assert!(on_floor(instance_ref, spot));
                 for other in &placed {
                     let apart = (other[0] - spot[0]).hypot(other[2] - spot[2]);
@@ -1992,12 +2053,7 @@ pub(crate) mod tests {
             assert!(scalar(&alice, 14).is_none() && scalar(&alice, 4).is_none());
         }
 
-        // The death frame, in a challenge.
-        let challenge = |registry: &mut Registry| {
-            let delve = instance(registry, world).delve.as_mut().unwrap();
-            delve.service_mut().state_mut().scalars.mode = data().lines.challenge_mode;
-        };
-        challenge(&mut registry);
+        // The death frame.
         let mut events = instance(&mut registry, world)
             .sim
             .admin_kill(boss, ALICE, now);
@@ -2033,8 +2089,6 @@ pub(crate) mod tests {
         });
         let complete = at(&alice, |event| info_of(event, &data().lines.complete));
         let p = lair_point(0);
-        let deeper = at(&alice, |event| *event == data().lines.deeper.event());
-        assert!(deeper < complete);
         let rewards = at(&alice, |event| {
             matches!(event, WorldEvent::Delve(DelveEvent::Net { entity, part: Part::Lair(LairPart::Rewards(at)) })
                 if *entity == controller && *at == [p[0] + 1.5, p[1], p[2] + 0.5])
@@ -2114,6 +2168,8 @@ pub(crate) mod tests {
         });
 
         // Tier 1: its lair past its deadline in a challenge, its boss killed late.
+        let delve = instance(&mut registry, world).delve.as_mut().unwrap();
+        delve.service_mut().state_mut().scalars.mode = data().lines.challenge_mode;
         let lair = to_second(&mut registry, world, 1, &mut now);
         let _ = registry.delve_interaction(ALICE, lair.second.unwrap(), 1, now);
         let _ = until(&mut registry, &mut now, 400, |registry, _| {
@@ -2127,18 +2183,12 @@ pub(crate) mod tests {
         let alice = told(&events, ALICE);
         assert_eq!(scalar(&alice, 18), Some(SVal::Bool(false)));
         let late = &data().lines.late_in_lair;
-        assert_eq!(
-            alice
-                .iter()
-                .filter(|event| ***event == late.event())
-                .count(),
-            1
-        );
+        assert_eq!(alice.iter().filter(|event| info_of(event, late)).count(), 1);
         for _ in 0..80 {
             let events = tick(&mut registry, &mut now);
             let alice = told(&events, ALICE);
             assert!(scalar(&alice, 18).is_none() && scalar(&alice, 14).is_none());
-            assert!(!alice.iter().any(|event| **event == late.event()));
+            assert!(!alice.iter().any(|event| info_of(event, late)));
         }
         let mut events = instance(&mut registry, world)
             .sim
@@ -2159,8 +2209,6 @@ pub(crate) mod tests {
             None,
             Some(DeviceKind::Deconstructor),
         ];
-        let deeper = data().lines.deeper.event();
-        assert!(!alice.iter().any(|event| **event == deeper));
         assert_eq!(kinds, want);
         let npc = alice.iter().find_map(|event| match event {
             WorldEvent::MobSpawned(view) => Some(view),

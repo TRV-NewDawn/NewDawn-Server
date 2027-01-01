@@ -358,13 +358,13 @@ mod tests {
                             members.insert(mob, k);
                         }
                     }
-                    // Alice on each member in turn, a hit of 40 % its health at a time, cut by its Dark.
+                    // Alice on each member in turn, a hit of 40 % its health at a time.
                     let ours: Vec<EntityId> = (members.iter())
                         .filter(|&(_, &room)| room == k)
                         .map(|(&mob, _)| mob)
                         .collect();
                     for mob in ours {
-                        for _ in 0..400 {
+                        for _ in 0..40 {
                             if !alive(&registry, world, mob) {
                                 break;
                             }
@@ -394,7 +394,7 @@ mod tests {
                         }
                         if alive(&registry, world, mob) {
                             faults.push(format!(
-                                "seed {seed} tier {n} room {k}: a member 400 hits left alive"
+                                "seed {seed} tier {n} room {k}: a member 40 hits left alive"
                             ));
                         }
                     }

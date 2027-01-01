@@ -40,8 +40,8 @@ pub struct RoomsData {
 pub enum ObjectRole {
     /// A crafting station the host serves.
     Station,
-    /// A chest that breaks and pays as a dungeon chest.
-    Chest,
+    /// A thing that only stands and moves by itself (the depths' bubblers).
+    Deco,
 }
 
 /// rooms.yaml `anchors`: the anchor kind, its codes (the colour's blue byte) by tag, the plugin's.
@@ -81,6 +81,12 @@ pub struct StampRow {
     pub biomes: Vec<String>,
     pub slot: Slot,
     pub names: Vec<String>,
+    /// At a plugin slot: what one slot of a tier takes in place of `names`.
+    #[serde(default)]
+    pub once: Vec<String>,
+    /// The quarter turns every one of them stands at; none, a random one.
+    #[serde(default)]
+    pub turned: Option<u8>,
     #[serde(default)]
     pub high: Vec<u16>,
 }
@@ -172,14 +178,16 @@ pub fn read(root: &Path, data: &RoomsData, contract: &Contract) -> Result<Archiv
     let mut stamps = Vec::with_capacity(data.stamps.len());
     for row in &data.stamps {
         let props = root.join(&data.props);
-        let mut set = Vec::with_capacity(row.names.len());
-        for name in &row.names {
-            set.push(Arc::new(stamp(name, &load(&props, name, data)?, data)));
-        }
+        let read = |names: &[String]| {
+            let one = |name: &String| Ok(Arc::new(stamp(name, &load(&props, name, data)?, data)));
+            names.iter().map(one).collect::<Result<Vec<_>, String>>()
+        };
         stamps.push(StampSet {
             biomes: row.biomes.clone(),
             slot: row.slot,
-            stamps: set,
+            stamps: read(&row.names)?,
+            once: read(&row.once)?,
+            turned: row.turned,
             high: row.high.clone(),
         });
     }

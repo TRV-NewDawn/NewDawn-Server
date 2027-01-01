@@ -6,7 +6,11 @@ src: chosen here, fitted to the delve capture
 # 8.59166]. max 20: lang has $DelveZAD_13..20. `starts` holds a level back to the depth it was seen to start at: 103
 # to 112 are 11 by their label and health, 113 is 12, 128 is 13 (3 runs) and 129 is 14. A level never comes later than
 # its start: 198 to 215 are 20, and the run that began at 193 was told 20 there.
-levels: {a: 2.0, b: 8.56, max: 20, starts: {12: 113, 14: 129, 20: 193}}
+# `dips`, a depth's level outside of a Challenge Delve: 120 is 12 again in private delves, both as a run's first tier and
+# between 119 and 121 at 13 (2 of 2), and 13 in a Challenge Delve (1 of 1). It is a depth of its own in the official
+# server's table; 100, 130 and 200 aren't. `told_max`: the most a creature's frame (0x56 f10) and WORLD_DATA f14 say,
+# seen at 17 and 20.
+levels: {a: 2.0, b: 8.56, max: 20, told_max: 15, starts: {12: 113, 14: 129, 20: 193}, dips: {120: 12}}
 
 # The zone label 0x3ac f6 sends: below `delve_from` the adventure table's $ZoneLevel_* (exe names; seen Adept,
 # Uber_4, Uber_9), from it $DelveZAD_<L>.
@@ -46,7 +50,7 @@ prefab_tags:
 creature_mods:
   - {id: placebo, label: Placebo, count: 1.0, weight: 2.0}                       # Seen T23 T24 T63 T64 T65 T116
   - {id: berserker, label: berserker, deco: berserker, count: 0.85}              # Seen T23
-  - {id: berserkerHard, label: berserkerHard, deco: berserkerstacking, count: 0.85, from: 11}
+  - {id: berserkerHard, label: berserkerHard, deco: berserkerstacking, count: 0.85}  # Seen T114
   - {id: spitsFire, label: SummonTurret, deco: spawnturret, count: 0.85}         # Seen T23 T126 T114
   - {id: buffOnDeath, label: buffOnDeath, deco: buffondeath, count: 1.1}         # Seen T23 T25 T64 T126 T115 T116
   - {id: spellResistant, label: SpellResistant, deco: spellresistant, count: 0.85}  # Seen T24 T25
@@ -66,37 +70,40 @@ creature_mods:
   # On the official server a T115 fae_wildfae_mwarrior had MaxHealth 1.5534e9 (f32 1,553,400,064) of
   # 13e6, outgoing 8,500 of 6,000, scale 1.2 and tag delveMiniBoss12.
   - {id: miniBoss, label: MiniBoss, deco: deltalith_miniBoss, count: 1.0, health: 119.49231, outgoing: 1.4166667, scale: 1.2, tag: delveMiniBoss, pool: false}
-  # `from` is the zone level a mod is first drawn at. In 872 recorded path types arena and berserkerHard come from
-  # depths 109 and 104 on, debuffOnRangedDamage and the immunities from 130 and none before, each then as often as any
-  # other; icyGround and antiSolo2 never.
+  # Rare or never seen in 278 types; an id never seen is its label's suffix. slowPlayersOnHit in 10 of 104 types of
+  # Challenge Delves and in none of 158 private ones; debuffOnRangedDamage in 8 of 91 types from level 15, 1 of 187 below.
   # Seen T106 T118 (3.5 times the row's health, 1.2 its outgoing) and the T110 boss.
-  - {id: arena, label: Arena, deco: arena, count: 0.85, from: 11, health: 3.5, outgoing: 1.2, boss_health: 1.8333333, boss_outgoing: 1.1818182, add: {6: 212.0}}
-  - {id: icyGround, label: icyGround, deco: icyground_onaggro, count: 0.85, weight: 0.0}
-  - {id: antiSolo2, label: antiSolo2, deco: antisolo2, count: 0.85, weight: 0.0}
-  - {id: slowPlayersOnHit, label: slowPlayersOnHit, deco: slowplayersonhit, count: 0.85, from: 11, challenge: true}  # Wiki Challenge-only
-  - {id: debuffOnRangedDamage, label: debuffOnRangedDamage, deco: debuffonranged, count: 0.85, from: 14}
-  - {id: SpellImmune, label: SpellImmune, deco: spellimmune, count: 0.85, from: 14}
-  - {id: PhysicalImmune, label: PhysicalImmune, deco: physicalimmune, count: 0.85, from: 14}
+  - {id: arena, label: Arena, deco: arena, count: 0.85, weight: 0.8, from: 11, health: 3.5, outgoing: 1.2, boss_health: 1.8333333, boss_outgoing: 1.1818182, add: {6: 212.0}}
+  - {id: icyGround, label: icyGround, deco: icyground_onaggro, count: 0.85, weight: 0.03}
+  - {id: antiSolo2, label: antiSolo2, deco: antisolo2, count: 0.85, weight: 0.03}
+  - {id: slowPlayersOnHit, label: slowPlayersOnHit, deco: slowplayersonhit, count: 0.85, weight: 1.0, challenge: true}
+  - {id: debuffOnRangedDamage, label: debuffOnRangedDamage, deco: debuffonranged, count: 0.85, weight: 1.0, from: 15}
+  - {id: SpellImmune, label: SpellImmune, deco: spellimmune, count: 0.85, weight: 0.03}
+  - {id: PhysicalImmune, label: PhysicalImmune, deco: physicalimmune, count: 0.85, weight: 0.03}
 
 # Mods per path type (fitted to the capture's 10 tiers): from level `high_from` 1 or 2 (P(2) `high_two`); below it a
 # vault tier 0-2 uniform, any other exactly 1. A type never takes a mod twice.
-mods_per_type: {high_from: 12, high_two: 0.75, vault: [0, 2], normal: 1}
+# December 2026: 197 of 237 types of levels 13 to 20 had two, 37 one, 3 none; of 21 types of 11 and 12 two had two.
+mods_per_type: {high_from: 13, high_two: 0.83, vault: [0, 2], normal: 1}
 
-# The Dark mods, each a share of the tiers by level (the nearest row below): seen in 6 of 10 tiers with an antumbral
-# type at 11, 12 of 14 at 12 and 13, 1 of 3 at 20; a tenebrous one in none at 11, about half at 12 and 13, 2 of 3 at 20.
-# Each other type takes antumbral with P `antumbral_more` (a guess). The tenebrous kind is drawn evenly among the row's.
+# The Dark mods, each a share of the tiers by level (the nearest row below): seen in 7 of 18 tiers with an antumbral
+# type at 11 and 12, 31 of 47 at 13, 9 of 13 at 14 to 17, 3 of 9 at 20; a tenebrous one in 1 of 18, 15 of 47, 5 of 13 and
+# 5 of 9. Each other type takes antumbral with P `antumbral_more` (seen 10 more types over 19 such tiers). The tenebrous
+# kind is drawn evenly among the row's.
 # Each fills one of its type's mod slots, at a drawn place in its list.
 dark_mods:
   antumbral: delveAntumbral
   antumbral_more: 0.2
   levels:
-    11: {antumbral: 0.6, tenebrous: 0.0, kinds: []}
-    12: {antumbral: 0.85, tenebrous: 0.5, kinds: [delveTenebrous]}
-    20: {antumbral: 0.33, tenebrous: 0.67, kinds: [delveTenebrous, delveTenebrous2, delveTenebrous3]}
+    11: {antumbral: 0.4, tenebrous: 0.05, kinds: [delveTenebrous]}
+    13: {antumbral: 0.66, tenebrous: 0.33, kinds: [delveTenebrous]}
+    20: {antumbral: 0.33, tenebrous: 0.55, kinds: [delveTenebrous, delveTenebrous2, delveTenebrous3]}
 
 # Dark, stat 40, by zone level (seen at 11 to 14, 17 and 20, even steps between them; `step_above` a level beyond), and
-# each grade's own where seen, else `step` from it.
+# each grade's own where seen, else `step` from it. `apply` off, only the tags are sent:
+# no Dark reaches the creatures' stats, so players without Light deal as much as anywhere.
 dark:
+  apply: true
   from_level: 11
   pre_tag: delvePreDark
   tag: delveDark
@@ -148,40 +155,42 @@ objectives:
       - {key: crystals, name: "$DelveRequirement_Goal_Crystals", per_player: 15,
          items: [item/crafting/crystal, item/currency/delve_crystal_catastrophe]}
 
-# Path mods: P by zone level (0 to 3: 0; 4-11: 0.33; 12+: 0.75), then a weighted draw. id is the
+# Path mods: P by zone level, then a weighted draw. Of 72 tiers of depths 10 to 208 in December 2026 11 had the flask
+# refiller, 8 the speed blocks and 1 no chevrons, as often deep as not; the other three weren't seen. id is the
 # $DelvePathMod_ suffix (lang). `mob_tag` goes on every path mob. `marker` is how the ground
 # marks the tier's exits: chevrons (default), chroma or no_chevrons.
 path_mods:
-  chance: [[0, 0.0], [4, 0.33], [12, 0.75]]
+  chance: [[0, 0.28]]
   rows:
-    - {id: FlaskRefiller, deco: flaskrefiller, weight: 2.0, mob_tag: flaskRefiller}  # Seen T65 T126 T115
+    - {id: FlaskRefiller, deco: flaskrefiller, weight: 1.4, mob_tag: flaskRefiller}  # Seen T65 T126 T115
     - {id: SpeedBlocks, deco: deltalith_speedblocks, weight: 1.0, marker: chroma}    # Seen T114 (chevrons painted)
-    - {id: noChevrons, deco: pathnochevrons, weight: 1.0, marker: no_chevrons}       # Deco; not seen
-    - {id: explosions, deco: pathexplosions, weight: 1.0}                            # Deco; not seen
+    - {id: noChevrons, deco: pathnochevrons, weight: 0.12, marker: no_chevrons}      # Seen once
+    - {id: explosions, deco: pathexplosions, weight: 0.05}                           # Deco; not seen
     - {id: smokey, weight: 0.0}                                                      # Lang; no deco found
     - {id: spikeCovered, weight: 0.0}                                                # Lang; no deco found
 
-# Lair mods: none below `from_depth`; Vulnerable
-# I-III and Trigger Finger weight 1, others 0.25. `tag` goes on the boss (down_60 and _75 by the seen
-# 15 to 45, unknown for the others without one).
+# Lair mods, by weight, `none` the share of bosses without. Of 63 bosses of depths 10 to 208 in December 2026 14, 16 and
+# 15 had Vulnerable I to III, 4 Trigger Finger, 1 was tougher by 15 and 13 had none; the others weigh next to nothing.
+# `tag` goes on the boss (inferred for the unseen ones).
 lair_mods:
-  from_depth: 25
+  from_depth: 1
+  none: 0.9
   rows:
     - {id: increaseIncDmg_15, deco: deltalith_bossIncreaseDamage_15, tag: dlv_lair_incdmg_up_15, weight: 1.0}  # Seen * 3
     - {id: increaseIncDmg_30, deco: deltalith_bossIncreaseDamage_30, tag: dlv_lair_incdmg_up_30, weight: 1.0}  # Seen * 2
     - {id: increaseIncDmg_45, deco: deltalith_bossIncreaseDamage_45, tag: dlv_lair_incdmg_up_45, weight: 1.0}  # Seen * 2
-    - {id: stopDpsStun, deco: deltalith_stopDpsStun, tag: dlv_lair_stopdps_stun, weight: 1.0}                 # Seen T65
-    - {id: reduceIncDmg_15, deco: deltalith_bossreduceincdmg_15, tag: dlv_lair_incdmg_down_15, weight: 0.25}
-    - {id: reduceIncDmg_30, deco: deltalith_bossreduceincdmg_30, tag: dlv_lair_incdmg_down_30, weight: 0.25}
-    - {id: reduceIncDmg_45, deco: deltalith_bossreduceincdmg_45, tag: dlv_lair_incdmg_down_45, weight: 0.25}
-    - {id: reduceIncDmg_60, deco: deltalith_bossreduceincdmg_60, tag: dlv_lair_incdmg_down_60, weight: 0.25}
-    - {id: reduceIncDmg_75, deco: deltalith_bossreduceincdmg_75, tag: dlv_lair_incdmg_down_75, weight: 0.25}
-    - {id: bossBerserker, deco: berserkerboss, weight: 0.25}
-    - {id: floorToLavaShort, deco: deltalith_bossfloorlavashort, weight: 0.25}
-    - {id: floorToLavaLong, deco: deltalith_bossfloorlavalong, weight: 0.25}
-    - {id: floorToIce, deco: deltalith_bossfloorice, weight: 0.25}
-    - {id: Gravity, deco: deltalith_bossantigrav, weight: 0.25}
-    - {id: graveyardAoeRoot, deco: deltalith_graveyard_creaturaoeroot, weight: 0.25}
+    - {id: stopDpsStun, deco: deltalith_stopDpsStun, tag: dlv_lair_stopdps_stun, weight: 0.27}                # Seen T65, 5
+    - {id: reduceIncDmg_15, deco: deltalith_bossreduceincdmg_15, tag: dlv_lair_incdmg_down_15, weight: 0.07}  # Seen T104
+    - {id: reduceIncDmg_30, deco: deltalith_bossreduceincdmg_30, tag: dlv_lair_incdmg_down_30, weight: 0.02}
+    - {id: reduceIncDmg_45, deco: deltalith_bossreduceincdmg_45, tag: dlv_lair_incdmg_down_45, weight: 0.02}
+    - {id: reduceIncDmg_60, deco: deltalith_bossreduceincdmg_60, tag: dlv_lair_incdmg_down_60, weight: 0.02}
+    - {id: reduceIncDmg_75, deco: deltalith_bossreduceincdmg_75, tag: dlv_lair_incdmg_down_75, weight: 0.02}
+    - {id: bossBerserker, deco: berserkerboss, weight: 0.02}
+    - {id: floorToLavaShort, deco: deltalith_bossfloorlavashort, weight: 0.02}
+    - {id: floorToLavaLong, deco: deltalith_bossfloorlavalong, weight: 0.02}
+    - {id: floorToIce, deco: deltalith_bossfloorice, weight: 0.02}
+    - {id: Gravity, deco: deltalith_bossantigrav, weight: 0.02}
+    - {id: graveyardAoeRoot, deco: deltalith_graveyard_creaturaoeroot, weight: 0.02}
 
 # Tier mutators: P `chance`, then a weighted draw, the weights the depths each was recorded at (terror 38, vampirism 22,
 # thirsty 10); from depth `terror_from` terror alone, always (9 of 9 depths). A row's deco is drawn from the last
@@ -210,7 +219,7 @@ mutators:
         - [220, {increaseplayerdamage_11: 1}]
         - [224, {increaseplayerdamage_12: 1}]
         - [228, {increaseplayerdamage_13: 1}]
-    - {id: thirsty, weight: 10, decos: [flasks_0, flasks_n01, flasks_n02, flasks_n03]}
+    - {id: thirsty, weight: 10, decos: [flasks_0, flasks_n01, flasks_n02, flasks_n02, flasks_n03, flasks_n03, flasks_n03]}  # Seen 2, 1, 4 and 8 times
 
 # The vault (Shadowy Soul Vault, loot tag `lootlevel`): every `every`th consecutive boss of a run, tier index 2, 5, 8 ...;
 # its births carry tier2, the others tier1.
@@ -222,7 +231,7 @@ biome_rules: {exclude_last: 3, family_weight: 2.0, family_from: 112}
 
 # Biomes. key: $DelveTier_<key> (lang). decor: the TierDecor name and delveDecorLoot_<decor>.
 # random/stepper: the least depth of a random pick (wiki) and of a stepper. enabled: in the random
-# rotation (the 8 dressed biomes plus Trovian and Extreme). stepper_only: kept out of random picks
+# rotation (the lands whose floors were seen; TheDepths' too, whose two runs a stepper opened). stepper_only: kept out of random picks
 # (a switch). music: T.f11. pool: [path prefab under npc/delve/path/, its $DelvePathCreature_ suffix
 # (lang), grade O observed here | W wiki | T family tag | N name]. themed: its guardians. mini_boss:
 # the creature a killMiniBoss tier puts in room 0. A forced entry (gateway) may pick a row that is
@@ -234,7 +243,7 @@ biomes:
     stepper: 23
     enabled: true
     music: Set_State_mus_biome_05   # Seen T23, T116
-    pool: [[bat_brown, BatBrown, O], [bat_dragonwhelp, BatDragonwhelp, O], [floateye_pumpkin, FloateyePumpkin, O], [wraith_boneblade, WraithBoneblade, O]]
+    pool: [[bat_brown, BatBrown, O], [bat_dragonwhelp, BatDragonwhelp, O], [floateye_pumpkin, FloateyePumpkin, O], [wraith_boneblade, WraithBoneblade, O], [spider_brown, SpiderBrown, O], [wraith, Wraith, O]]
     themed: [graveyard_wraith_boneblade_boss]
   - key: Pirate
     decor: pirate
@@ -242,7 +251,7 @@ biomes:
     stepper: 23
     enabled: true
     music: Set_State_mus_biome_00   # Seen T24
-    pool: [[biped_pirate_cannoneer, pirate_cannoneer, O], [biped_pirate_undead_cannoneer, pirate_undead_cannoneer, O], [crab_blue, CrabBlue, O], [crab_coralshell, CrabCoralshell, O], [biped_pirate_melee, pirate_melee, N], [biped_pirate_undead_melee, pirate_undead_melee, N], [biped_crabwarrior, Crabwarrior, N]]
+    pool: [[biped_pirate_cannoneer, pirate_cannoneer, O], [biped_pirate_undead_cannoneer, pirate_undead_cannoneer, O], [crab_blue, CrabBlue, O], [crab_coralshell, CrabCoralshell, O], [biped_pirate_melee, pirate_melee, O], [biped_pirate_undead_melee, pirate_undead_melee, O], [biped_crabwarrior, Crabwarrior, O]]
     themed: [dragon_pirate]
   - key: Volcano
     decor: volcano
@@ -250,7 +259,7 @@ biomes:
     stepper: 25
     enabled: true
     music: Set_State_mus_biome_06   # Seen T25
-    pool: [[bee_magmito, BeeMagmito, O], [crab_lava, CrabLava, O], [biped_lavaman, BipedLavaman, O], [dragon_red, DragonRed, O], [beetle_firebug, BeetleFirebug, N], [blastflower_orangecave, BlastflowerOrangecave, N]]
+    pool: [[bee_magmito, BeeMagmito, O], [crab_lava, CrabLava, O], [biped_lavaman, BipedLavaman, O], [dragon_red, DragonRed, O], [beetle_firebug, BeetleFirebug, O], [blastflower_orangecave, BlastflowerOrangecave, N]]
   - key: Neon
     decor: neonUnderground
     random: 45
@@ -264,7 +273,7 @@ biomes:
     stepper: 45
     enabled: true
     music: Set_State_mus_biome_10   # Seen T64
-    pool: [[trog_bird, TrogBird, O], [trog_ape, TrogApe, O], [dimetrodon, Dimetrodon, O], [trog_dino, TrogDino, O], [trog_frog, TrogFrog, N], [archeoceratops, Archeoceratops, N], [dragonfly_jade, Dragonfly_jade, N]]
+    pool: [[trog_bird, TrogBird, O], [trog_ape, TrogApe, O], [dimetrodon, Dimetrodon, O], [trog_dino, TrogDino, O], [trog_frog, TrogFrog, O], [archeoceratops, Archeoceratops, O], [dragonfly_jade, Dragonfly_jade, O]]
     themed: [saurianSwamp_diatryma, saurianSwamp_quetzalcoatlus, saurianSwamp_scissorhand, saurianSwamp_trex, saurianSwamp_triceratops]
   - key: Candoria
     decor: candyland
@@ -272,7 +281,7 @@ biomes:
     stepper: 65
     enabled: true
     music: Set_State_mus_dungeon_shadow_arena   # Seen T65
-    pool: [[biped_candy_ginger_man, BipedCandyGingerMan, O], [biped_candy_lollipop_red, BipedCandyLollipopRed, O], [biped_candy_muffin_man, BipedCandyMuffinMan, O], [bee_candy, BeeCandy, O], [punchbot_candy_cake, PunchbotCandyCake, T]]
+    pool: [[biped_candy_ginger_man, BipedCandyGingerMan, O], [biped_candy_lollipop_red, BipedCandyLollipopRed, O], [biped_candy_muffin_man, BipedCandyMuffinMan, O], [bee_candy, BeeCandy, O], [punchbot_candy_cake, PunchbotCandyCake, O]]
   - key: FaeWild
     decor: faeWild
     random: 1    # Wiki crafted biome
@@ -291,66 +300,72 @@ biomes:
     music: Set_State_mus_dungeon_shadow_arena   # Seen T126 at join
     pool: [[iguana_green, IguanaGreen, O]]       # Seen T126, no other home seen
   - key: Trovian
-    decor: colorful   # on Outrageous' dressing ; its own decor key unknown
+    decor: colorful   # Seen 8 tiers
     random: 100
     enabled: true
     family: true
     music: Set_State_mus_dungeon_shadow_arena   # Seen the prepared record 117
     pool: [[iguana_green, IguanaGreen, O]]
   - key: Extreme
-    decor: colorful   # as Trovian
+    decor: colorful   # Seen 3 tiers
     random: 112
     enabled: true
     family: true
     music: Set_State_mus_dungeon_shadow_arena   # Seen the prepared record 127
     pool: [[iguana_green, IguanaGreen, O]]
-  # Placeholder rows: off in the rotation, a forced entry's only (dressing unknown).
   - key: BeeHive
     decor: beeHive
+    enabled: true
     random: 5
     stepper: 23
-    music: Set_State_mus_biome_01   # Seen the prepared record 26
-    pool: [[bee_vesracna, BeeVesracna, W], [bee, Bee, N], [bee_firefly, BeeFirefly, N], [bee_stingdrake, BeeStingdrake, N], [spider_brown, SpiderBrown, N], [beetle_cave, BeetleCave, N]]
+    music: Set_State_mus_biome_01   # Seen 6 tiers
+    pool: [[bee, Bee, O], [bee_magmito, BeeMagmito, O], [bee_candy, BeeCandy, O], [bee_firefly, BeeFirefly, O], [bee_stingdrake, BeeStingdrake, N]]   # Seen 6 tiers of these four alone
     themed: [beehive_bee_waspspider]
   - key: Library
     decor: library
     random: 55
     stepper: 55
-    music: Set_State_mus_dungeon_shadow_arena   # Seen the prepared record 66
-    pool: [[bat_book, BatBook, W], [golem_ice, GolemIce, W], [stiltstitcher_undertow, Stiltstitcher, W], [biped_yeti, Yeti, N]]
+    enabled: true
+    music: Set_State_mus_dungeon_shadow_arena   # Seen a tier
+    # Two have no key of their own in the lang: the key is the prefab's name's, as the depths creatures'.
+    pool: [[biped_tail_shark_caster, BipedTailSharkCaster, O], [pentapod_shadowcaster, pentapod_shadowcaster, O], [stiltstitcher, Stiltstitcher, O], [stiltstitcher_undertow, stiltstitcher_undertow, O], [golem_ice, GolemIce, N], [biped_yeti, Yeti, N], [bat_book, BatBook, N]]
   - key: Amperium
     decor: amperium
+    enabled: true
     random: 1
     stepper: 23
-    music: Set_State_mus_biome_07b
-    pool: [[bee_amperiumdrone, BeeAmperiumdrone, T], [biped_amperiumbot, BipedAmperiumbot, T], [crab_amplauncher, CrabAmplauncher, T], [punchbot_amperium, PunchbotAmperium, T], [robot_cannon_biped_amperium, RobotCannonBipidAmperium, T], [robowraith_amperium, RobowraithAmperium, T], [spider_amperium, SpiderAmperium, T]]
+    music: Set_State_mus_biome_07b   # Seen 4 tiers
+    pool: [[bee_amperiumdrone, BeeAmperiumdrone, O], [biped_amperiumbot, BipedAmperiumbot, O], [punchbot_amperium, PunchbotAmperium, O], [robot_cannon_biped_amperium, RobotCannonBipidAmperium, O], [spider_amperium, SpiderAmperium, O], [crab_amplauncher, CrabAmplauncher, N], [robowraith_amperium, RobowraithAmperium, N]]
     themed: [golem_ampcannon]
   - key: Toxic
     decor: toxic
+    enabled: true
     random: 35
     stepper: 35
-    music: Set_State_mus_geode_caves_B
-    pool: [[biped_mushroom_cave, BipedMushroomCave, N], [blastflower_greencave, BlastflowerGreencave, N], [blastflower_purplecave, BlastflowerPurplecave, N], [beetle_cave, BeetleCave, N], [foxspirit_smoky, FoxspiritSmoky, N]]
+    music: Set_State_mus_biome_07b   # Seen 5 tiers
+    pool: [[biped_mushroom_cave, BipedMushroomCave, O], [blastflower_greencave, BlastflowerGreencave, O], [beetle_jade, BeetleJade, O], [iguana_green, IguanaGreen, O], [trog_frog, TrogFrog, O], [blastflower_purplecave, BlastflowerPurplecave, N], [beetle_cave, BeetleCave, N], [foxspirit_smoky, FoxspiritSmoky, N]]
   - key: Terracotta
     decor: terracotta
+    enabled: true
     random: 75
     stepper: 75
-    music: Set_State_mus_biome_11
-    pool: [[biped_terracotta, BipedTerracotta, N], [biped_tail_dragoni_purple, BipedTailDragoniPurple, N], [biped_tail_dragoni_red, BipedTailDragoniRed, N], [beetle_jade, BeetleJade, N], [soulthief_jade, SoulthiefJade, N]]
+    music: Set_State_mus_dungeon_shadow_arena   # Seen 2 tiers
+    pool: [[biped_terracotta, BipedTerracotta, O], [biped_tail_dragoni_purple, BipedTailDragoniPurple, O], [beetle_jade, BeetleJade, O], [soulthief_jade, SoulthiefJade, O], [foxspirit_smoky, FoxspiritSmoky, O], [biped_tail_dragoni_red, BipedTailDragoniRed, N]]
   - key: CastleCatastra
     decor: castle_catastrophe
-    random: 110        # the item text's depth; random picks only with stepper_only off
+    enabled: true
+    random: 110        # The item text's depth; seen drawn at 127 and 209, both in Challenge Delves
     stepper: 75
-    stepper_only: true
-    music: Set_State_mus_dungeon_shadow_arena
-    pool: [[biped_tail_cat_caster, biped_tail_cat_caster, T], [biped_tail_cat_reaper, biped_tail_cat_reaper, T], [cat_skeleton, cat_skeleton, T], [crab_catskull, crab_catskull, T], [floateye_catskull, floateye_catskull, T], [nautilus_catskull, nautilus_catskull, T], [soulthief_balefire, soulthief_balefire, T]]
+    music: Set_State_mus_biome_05   # Seen a tier
+    pool: [[biped_tail_cat_caster, biped_tail_cat_caster, O], [biped_tail_cat_reaper, biped_tail_cat_reaper, O], [cat_skeleton, cat_skeleton, O], [bee_vesracna, BeeVesracna, O], [floateye_catskull, floateye_catskull, O], [nautilus_catskull, nautilus_catskull, O], [soulthief_balefire, soulthief_balefire, O], [crab_catskull, crab_catskull, N]]
     themed: [castle_catastrophe_fiona]
   - key: Underwater
     decor: underwater
+    enabled: true
     random: 85
     stepper: 85
-    music: Set_State_mus_ocean_00
-    pool: [[biped_tail_shark_basic, BipedTailSharkBasic, N], [biped_tail_shark_caster, BipedTailSharkCaster, N], [biped_tail_shark_spear, BipedTailSharkSpear, N]]
+    music: Set_State_mus_dungeon_shadow_arena   # Seen 3 tiers
+    pool: [[trog_frog, TrogFrog, O], [iguana_green, IguanaGreen, O], [biped_crabwarrior, Crabwarrior, O], [crab_coralshell, CrabCoralshell, O], [crab_blue, CrabBlue, O], [biped_tail_shark_basic, BipedTailSharkBasic, N], [biped_tail_shark_caster, BipedTailSharkCaster, N], [biped_tail_shark_spear, BipedTailSharkSpear, N]]
     themed: [jellyfish, lobster, manta]
   - key: Qbthulhu
     decor: qbthulhu
@@ -363,10 +378,10 @@ biomes:
     random: 165
     stepper: 165
     stepper_only: true
-    music: Set_State_mus_ocean_00
+    music: Set_State_mus_biome_05   # Seen 9 tiers of two runs a stepper opened
     # The depths_* prefabs have no $DelvePathCreature_ key, the unresolved key of the prefab's name.
-    pool: [[biped_tail_depths_air, biped_tail_depths_air, T], [biped_tail_depths_fire, biped_tail_depths_fire, T], [biped_tail_depths_water, biped_tail_depths_water, T], [blastflower_depths_fire, blastflower_depths_fire, T], [clam_depths_air, clam_depths_air, T], [crab_depths_water, crab_depths_water, T], [dragonfly_depths_fire, dragonfly_depths_fire, T], [fae_depths_water, fae_depths_water, T], [floateye_depths_water, floateye_depths_water, T], [iguana_depths_air, iguana_depths_air, T], [observer_depths_air, observer_depths_air, T], [pentapod_depths_fire, pentapod_depths_fire, T], [soulthief_depths_fire, soulthief_depths_fire, T]]
-    themed: [depths_kraken]
+    pool: [[biped_tail_depths_air, biped_tail_depths_air, O], [biped_tail_depths_fire, biped_tail_depths_fire, O], [biped_tail_depths_water, biped_tail_depths_water, O], [blastflower_depths_fire, blastflower_depths_fire, O], [clam_depths_air, clam_depths_air, O], [crab_depths_water, crab_depths_water, N], [dragonfly_depths_fire, dragonfly_depths_fire, N], [fae_depths_water, fae_depths_water, N], [floateye_depths_water, floateye_depths_water, O], [iguana_depths_air, iguana_depths_air, O], [observer_depths_air, observer_depths_air, N], [pentapod_depths_fire, pentapod_depths_fire, O], [soulthief_depths_fire, soulthief_depths_fire, O]]
+    themed: [crab_depths_water, depths_kraken]
   # Event biomes: only while their event's switch turns them on (none is live).
   - key: Bunfest
     decor: bunfest
@@ -400,13 +415,19 @@ biomes:
     pool: [[events/biped_tail_werewolf_basic, events_biped_tail_werewolf_basic, N], [events/biped_tail_werewolf_caster, events_biped_tail_werewolf_caster, N], [events/biped_tail_werewolf_spear, events_biped_tail_werewolf_spear, N], [events/wolf_brown, events_wolf_brown, N], [events/wolf_grey, events_wolf_Grey, N], [events/wolf_white, events_wolf_White, N], [events/quetzalcoatlus_owl, events_quetzalcoatlus_owl, N], [events/quetzalcoatlus_crow, events_quetzalcoatlus_crow, N]]
 
 # Bosses: the lair entry delve_boss_<name> (the gateways' 0x3da names, case kept) and its prefab
-# under npc/delve/boss/. Then its class (gateway frequency: 7/9 generic, 7/8 guardian). The prefabs
-# of castle_catastrophe_fiona and depths_kraken are guesses.
+# under npc/delve/boss/. Then its class (gateway frequency: 7/9 generic, 7/8 guardian). The prefab
+# of depths_kraken is a guess, castle_catastrophe_fiona's is seen at 127.
 bosses:
   vault_themed: 0.5
   generic: 0.6
   themed: 0.4
-  mods: {normal: 1, vault: 2}
+  # Each boss: from the Dark level an antumbral mod with P `dark`, else placebo; and one of `pool`, [mod, weight, least
+  # level], or with the weight `none` no second. Seen on 63 bosses of December 2026: antumbral on 52 of 59, chickens 20,
+  # turrets 13, agile 7, placebo 6, ranged debuffs 3 of 17 from level 15, arena 2, no second 12; never another.
+  mods:
+    dark: 0.88
+    none: 12.0
+    pool: [[spawnShadowChickens, 20.0, 0], [spitsFire, 13.0, 0], [agile, 7.0, 0], [placebo, 6.0, 11], [arena, 2.0, 11], [debuffOnRangedDamage, 10.0, 15]]
   rows:
     - [generic_baleking_boss, generic/baleking_boss, generic]
     - [generic_dragon_balefire, generic/dragon_balefire, generic]
@@ -422,6 +443,7 @@ bosses:
     - [generic_wight_king_boss, generic/wight_king_boss, generic]      # Seen T23
     - [beehive_bee_waspspider, beehive_bee_waspspider, guardian]
     - [castle_catastrophe_fiona, castle_catastra_generic_biped_tail_cat_caster, guardian]
+    - [crab_depths_water, crab_depths_water, guardian]                 # Seen at 167, the vault's, 2 of 2; its name is ours
     - [depths_kraken, hydra_depths, guardian]
     - [dragon_pirate, dragon_pirate, guardian]
     - [dreadnought, dreadnought, guardian]
@@ -460,7 +482,11 @@ boss:
     - {level: 17, health: 2.51613e10, outgoing: 66825.0, stability: 21409.88, speed: 68.0}   # Seen 7, at 165 to 168
     - {level: 20, health: 4.727273e10, outgoing: 225534.1, stability: 21409.88, speed: 68.0} # Seen 5, at 198 to 208
   untold: [11]
-  tag_factors: [{tag: ranged, health: 0.9166667}]
+  # By its prefab's tags, as prefab_tags does for the path. A shooter: Castle Catastra's own alone, seen once at 127
+  # with 10,800 where the others of its level have 19,800.
+  tag_factors:
+    - {tag: ranged, health: 0.9166667}
+    - {tag: delveShooter, outgoing: 0.54545455, set: {0: 36.0, 1: 36.0}}
 
 # A delve prefab outside mobs.yaml's roster takes these for its kind (mobs.yaml's defaults, seen; a shooter's
 # and a thrower's attack state by its brain, FUN_14074f380): its ability is its brain's first, else `ability`.

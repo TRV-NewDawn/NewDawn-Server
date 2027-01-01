@@ -62,19 +62,19 @@ taglights:
     - [yellow, 0xC84]
     - [red, 0xE11]
     - [green, 0x1E1]
-    - [blue, 0x1EE]          # Seen in Underwater tiers
+    - [blue, 0x22E]          # by name
     - [chartreuse_yellow, 0xBE1]  # by name
     - [pink, 0xE6A]          # by name
-    - [sail_blue, 0xABE]     # Seen in Underwater tiers
+    - [sail_blue, 0x6AE]     # by name
     - [white, 0xDDD]         # by name
     - [white_bright, 0xFFF]  # by name
 
 light:
-  through: [0, 4, 8, 34, 59, 63, 105, 106, 107, 160]  # air, decor and coins pass light (the liquids too)
+  through: [0, 4, 5, 8, 34, 59, 63, 105, 106, 107, 160]  # air, decor and coins pass light (the liquids too)
   sky: 15                    # Seen open air's sky nibble
 
 tint_wave: 3.0               # the noise's wavelength in chunk corners (the capture's fields vary over ~4)
-empty_body: [8, 34, 106]     # Seen these kinds carry an empty block entity body (1e)
+empty_body: [8, 9, 34, 106]  # Seen these kinds carry an empty block entity body (1e)
 wall_rotation: 1             # Seen a decor cell of rotation 1 (bits 24-26) stands against a wall and faces away from it
                              # (every one in the 10 tiers); so does any decor at a wall end (bits 27-28: wall +x 3, -x 1, +z 2, -z 0)
 # The trophies of a tier's four creatures, on the walls of its start by the deltaliths: seen in all 69 tiers of December

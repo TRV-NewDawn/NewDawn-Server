@@ -294,24 +294,6 @@ pub struct ByChestPrefix {
     pub prefix: String,
     pub standard: f32,
     pub heavy: f32,
-    /// The most a hit gives, from one on, each as often.
-    #[serde(default = "single")]
-    pub most: Most,
-}
-
-/// [`ByChestPrefix::most`], by the chest.
-#[derive(Debug, Clone, Copy, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct Most {
-    pub standard: u32,
-    pub heavy: u32,
-}
-
-fn single() -> Most {
-    Most {
-        standard: 1,
-        heavy: 1,
-    }
 }
 
 /// A creature's own item, `prefix` + its prefab's name, at a percent.

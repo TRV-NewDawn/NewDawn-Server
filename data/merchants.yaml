@@ -771,6 +771,27 @@ placed:
           - {item: placeable/deco/catastrophe_goblet, count: 4, price: item/crafting/bones, cost: 100}
           - {item: placeable/deco/catastrophe_tombstone, price: item/crafting/bones, cost: 50}
           - {item: placeable/frameworks/catastrophe_crypt, price: item/crafting/bones, cost: 1250}
+  - prefab: npc/delve/merchant_catastrophe
+    reason: "Griff, Field Merchant, at the stall of a Castle Catastra delve (seen December 2026, 103-475, at depth 127;
+      his season's offer by the key of 2027-3-1)"
+    catalogs:
+      - shown: true
+        price: item/currency/delve_crystal_catastrophe
+        offers:
+          - {item: item/consumable/delveusable/delve_usable_mount, cost: 6000, key: purchase_castle_catastra_mount_unlocker_onetime, limit: 3}
+          - {item: item/consumable/delveusable/delve_usable_mount, cost: 9999, key: purchase_castle_catastra_mount_unlocker_seasonal, reset: season, limit: 1}
+          - {item: item/unlocker/delve/delve_basic_currency_size_expansion_npcstore_catastrophe, cost: 9999, key: purchase_castle_catastra_inert_geode_wallet, limit: 1}
+          - {item: item/currency/delve_crystal_catastrophe, count: 99, price: item/currency/delve_basic, cost: 999, key: purchase_castle_catastra_crystal_weekly, reset: weekly, limit: 5}
+          - {item: item/crafting/delve_castle_catastrophe_heirloom_gemerald, price: item/currency/delve_basic, cost: 999, key: purchase_castle_catastra_heirloom_gemerald, reset: daily, limit: 2}
+          - {item: item/recipe/castle_catastrophe_tombstone, price: item/crafting/delve_castle_catastrophe_heirloom_gemerald, cost: 1, key: purchase_castle_catastra_deco_tombstone, limit: 18}
+  - prefab: npc/delve/merchant_catastrophe_postboss
+    reason: "Griff again, in the lair once its boss is dead (seen December 2026, 103-475, at depth 127)"
+    catalogs:
+      - shown: true
+        price: item/currency/delve_crystal_catastrophe
+        offers:
+          - {item: item/consumable/delveusable/delve_usable_mount, cost: 6000, key: purchase_castle_catastra_mount_unlocker_onetime, limit: 3}
+          - {item: item/crafting/delve_castle_catastrophe_heirloom_gemerald, price: item/currency/delve_basic, cost: 999, key: purchase_castle_catastra_heirloom_gemerald, reset: daily, limit: 2}
   - prefab: placeable/armorforge_interactive
     reason: "The outposts' armor forge: armor refills for credits or cubits and armor for elemental blocks, each
       wanting a maximum armor (sold with the feature battle_block on; the forge itself always)"

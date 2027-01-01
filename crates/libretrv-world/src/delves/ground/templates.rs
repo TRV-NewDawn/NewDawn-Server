@@ -699,6 +699,10 @@ pub struct StampSet {
     pub slot: Slot,
     /// The stamps, drawn evenly.
     pub stamps: Vec<Arc<Stamp>>,
+    /// What one slot of a tier takes in their place, drawn evenly.
+    pub once: Vec<Arc<Stamp>>,
+    /// The quarter turns every one of them stands at; none, a random one.
+    pub turned: Option<u8>,
     /// The kinds that take bit 29 where they are written.
     pub high: Vec<u16>,
 }
@@ -824,6 +828,12 @@ impl Rooms {
         (self.stamps.iter())
             .find(|set| set.slot == slot && set.biomes.iter().any(|b| b == biome))
             .map_or(&[], |set| &set.stamps)
+    }
+
+    /// `biome`'s stamp set at `slot`, if it has one.
+    #[must_use]
+    pub fn stamp_set(&self, biome: &str, slot: Slot) -> Option<&StampSet> {
+        (self.stamps.iter()).find(|set| set.slot == slot && set.biomes.iter().any(|b| b == biome))
     }
 
     /// The kinds `biome`'s stamps at `slot` write with bit 29.

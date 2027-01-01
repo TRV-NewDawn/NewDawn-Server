@@ -35,25 +35,33 @@ pub struct Band {
 #[derive(Debug, Clone, Default, PartialEq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct OreRow {
+    /// Values beside its band's; one listed more often is drawn so much more often.
     #[serde(default)]
     pub extra: Vec<u32>,
+    /// Its values in place of its band's.
+    #[serde(default)]
+    pub only: Vec<u32>,
+    /// The kind its nodes stand in, where not the rules'.
+    #[serde(default)]
+    pub host: Option<u16>,
     #[serde(default)]
     pub density: Option<f64>,
 }
 
 impl OreRules {
-    /// The values a tier at `depth` draws its nodes from: its band's, then `row`'s extras.
+    /// The values a tier at `depth` draws its nodes from: its band's, then `row`'s extras, or
+    /// `row`'s own alone.
     #[must_use]
     pub fn values(&self, depth: u32, row: &OreRow) -> Vec<u32> {
+        if !row.only.is_empty() {
+            return row.only.clone();
+        }
         let mut values: Vec<u32> = (self.bands.iter())
             .filter(|band| (band.depth[0]..=band.depth[1]).contains(&depth))
             .flat_map(|band| band.values.iter().copied())
             .collect();
-        for &extra in &row.extra {
-            if !values.contains(&extra) {
-                values.push(extra);
-            }
-        }
+        let held = values.clone();
+        values.extend(row.extra.iter().filter(|extra| !held.contains(extra)));
         values
     }
 

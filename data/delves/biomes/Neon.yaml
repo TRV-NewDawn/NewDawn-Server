@@ -6,8 +6,8 @@ dressing: observed
 colour: 0x1E5E73          # Seen the chunk colour (its varint is RGB << 8)
 tint: [[0.926, 0.987], [0.935, 0.995]]   # Seen the two fields' ranges
 liquid: {still: 70, flowing: 71, bits: 0, flowed: 1026}   # Seen plasma 70/71: 51/50 still, 1,040/1,012 flowing
-ornaments:            # tag 9: a hanger of a set, grown down from the slot
-  fill: 0.16             # Seen 16 of 100; ~29 cells a stamp; no blueprint matched (U)
+ornaments:            # tag 9: Amperium's hangers from the archive (data/delves/rooms.yaml, stamps); grown ones on trvd's own rooms
+  fill: 0.24             # Seen 38 of 157
   size: [12, 46]
   hangers:
     - {weight: 0.95, parts: [{kind: 55, colours: [0x00D7CA, 0x00D7CA, 0x00D7CA, 0x0, 0x0, 0x6C1AFF, 0xFF1A70], high: 1}]}   # Seen colours: glowing 55

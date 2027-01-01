@@ -247,7 +247,6 @@ pub fn view_parts(instance: &Instance, entity: EntityId, awake: bool, woke: bool
     parts.extend(super::mods::view_parts(instance, entity));
     parts.extend(super::lair::view_parts(instance, entity, awake, woke));
     parts.extend(super::chests::view_parts(instance, entity));
-    parts.extend(super::objects::view_parts(instance, entity));
     parts.extend(super::station::view_parts(instance, entity));
     parts
 }

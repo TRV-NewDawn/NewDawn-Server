@@ -39,10 +39,13 @@ pub(crate) fn data() -> &'static WorldData {
     &DelveData::builtin().world
 }
 
-/// The first tier's zone level, WORLD_DATA f14: its depth's (the fit of
-/// [`libretrv_world::delves::births::level`]).
-pub(crate) fn first_level(depth: u32) -> i32 {
-    i32::try_from(libretrv_world::delves::births::level(depth)).unwrap_or(i32::MAX)
+/// The first tier's zone level, WORLD_DATA f14: its depth's, as far as it is told
+/// ([`libretrv_world::delves::births::level_in`], plan.yaml `levels.told_max`).
+pub(crate) fn first_level(order: &DelveOrder) -> i32 {
+    let plan = &DelveData::builtin().plan;
+    let challenge = order.mode == libretrv_world::DelveKind::Challenge;
+    let level = libretrv_world::delves::births::level_in(plan, order.depth, challenge);
+    i32::try_from(level.min(plan.levels.told_max)).unwrap_or(i32::MAX)
 }
 
 /// A delve's world's setup from its order (the factory's delve line, `WorldHost::empty`). Its
@@ -144,7 +147,7 @@ pub(crate) fn install(
     let definition = DelveDefinition {
         id: instance.wire_world_id(),
         seed,
-        level: first_level(order.depth),
+        level: first_level(order),
         record: entry::matchmaking(data(), order, hub_id),
     };
     let made = entry(hub, &definition, order, (w0, started_ms));
@@ -321,7 +324,7 @@ impl WorldHost {
         Some(DelveDefinition {
             id: crate::protocol::wire_world_id(world.0),
             seed: u32::try_from(delve.seed()).unwrap_or_default(),
-            level: first_level(order.depth),
+            level: first_level(order),
             record: entry::matchmaking(data(), order, hub),
         })
     }

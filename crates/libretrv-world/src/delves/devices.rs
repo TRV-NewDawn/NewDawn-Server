@@ -44,13 +44,11 @@ pub enum DeviceKind {
     CannotAdvanceSign,
     /// A castle plugin's crafting station ([`super::objects`]).
     PluginStation,
-    /// A castle plugin's small chest, which pays as a dungeon chest ([`super::objects`]).
-    PluginChest,
 }
 
 impl DeviceKind {
     /// Every kind (a chest's two).
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 18] = [
         Self::Controller,
         Self::Trigger1,
         Self::Trigger2,
@@ -69,14 +67,12 @@ impl DeviceKind {
         Self::Deconstructor,
         Self::CannotAdvanceSign,
         Self::PluginStation,
-        Self::PluginChest,
     ];
 
-    /// Whether hits break it: a lair chest (3 hits standard, 5 heavy, from its prefab), or
-    /// a plugin's chest.
+    /// Whether hits break it: a lair chest (3 hits standard, 5 heavy, from its prefab).
     #[must_use]
     pub const fn breaks(self) -> bool {
-        matches!(self, Self::Chest { .. } | Self::PluginChest)
+        matches!(self, Self::Chest { .. })
     }
 
     /// Whether the world host's station code serves its use, not the delve's: the storage
@@ -94,14 +90,10 @@ impl DeviceKind {
         )
     }
 
-    /// Whether it is a reward its players take: a lair chest, the vault or its key, a plugin's
-    /// chest.
+    /// Whether it is a reward its players take: a lair chest, the vault or its key.
     #[must_use]
     pub const fn is_reward(self) -> bool {
-        matches!(
-            self,
-            Self::Chest { .. } | Self::ShadowChest | Self::KeyLoot | Self::PluginChest
-        )
+        matches!(self, Self::Chest { .. } | Self::ShadowChest | Self::KeyLoot)
     }
 
     /// The prefab the official server spawned for the kind, where one prefab serves every tier.
@@ -123,11 +115,7 @@ impl DeviceKind {
             Self::Armorforge => Some("placeable/armorforge_interactive"),
             Self::Deconstructor => Some("placeable/crafting/deconstructor_interactive"),
             Self::CannotAdvanceSign => Some("placeable/deco/delve/cannotadvance_sign"),
-            Self::Controller
-            | Self::Deltalith
-            | Self::Chest { .. }
-            | Self::PluginStation
-            | Self::PluginChest => None,
+            Self::Controller | Self::Deltalith | Self::Chest { .. } | Self::PluginStation => None,
         }
     }
 }
@@ -238,7 +226,7 @@ impl DeviceState {
             DeviceKind::Armorforge => Self::Armorforge(Default::default()),
             DeviceKind::Deconstructor => Self::Deconstructor(Default::default()),
             DeviceKind::CannotAdvanceSign => Self::CannotAdvanceSign(Default::default()),
-            DeviceKind::PluginStation | DeviceKind::PluginChest => Self::Plugin(Default::default()),
+            DeviceKind::PluginStation => Self::Plugin(Default::default()),
         }
     }
 }

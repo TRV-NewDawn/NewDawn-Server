@@ -60,8 +60,7 @@ impl WorldHost {
         let world = self.registry.world_of(session)?;
         let instance = self.registry.instance(world)?;
         let delve = self.registry.delve(world).and_then(|delve| {
-            let depth = u32::try_from(delve.depth()).ok()?;
-            let level = libretrv_world::delves::births::level(depth);
+            let level = delve.level()?;
             Some(ZoneLevel::clamped(i64::from(level)))
         });
         Some(world_identity(instance.world(), delve))

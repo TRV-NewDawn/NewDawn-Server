@@ -1,51 +1,52 @@
 # Amperium: its delve tier dressing, its own row; the rules every row shares are data/delves/dressing.yaml.
-# Measured on recorded rooms; the counts are a tier's (14 rooms).
-src: 145 recorded rooms of 12 depths
+# Counted over the first copy of each map column; the comment beside a value says what was seen.
+src: 60 recordings of December 2026, its tiers at depth 11, 117
 key: Amperium
 dressing: observed
 colour: 0xB33600          # Seen the chunk colour (its varint is RGB << 8)
-tint: [[0.853, 0.89], [0.95, 0.987]]   # Seen the two fields' ranges
-liquid: {still: 70, flowing: 71, bits: 0, flowed: 1132}   # Seen 531 of 532 sources
-ornaments:            # tag 9: a hanger of a set, grown down from the slot
-  fill: 0.21             # Seen 195 of 928
+tint: [[0.853, 0.890], [0.950, 0.987]]   # Seen the two fields' ranges
+liquid: {still: 70, flowing: 71, bits: 0, flowed: 1101}   # Seen plasma: 50 still and 1101 flowing a tier
+ornaments:            # tag 9: the archive's own hangers (data/delves/rooms.yaml, stamps)
+  fill: 0.25             # Seen 41 of 164, never turned
   size: [25, 45]
+  # Grown ones, on trvd's own rooms alone, of the archive's hangers' colours.
   hangers:
-    - {weight: 0.45, parts: [{kind: 55, colours: [0x00D7CA, 0x000000], high: 1}]}
-    - {weight: 0.30, parts: [{kind: 24, colours: [0xFF1A70], high: 1}, {kind: 55, colours: [0xFF1A70, 0x000000], high: 1}, {kind: 55, colours: [0xFF1A70, 0x000000], high: 1}]}
-    - {weight: 0.25, parts: [{kind: 55, colours: [0x6C1AFF, 0x000000], high: 1}]}
-sources: 0.98            # tag 10: seen 532 of 543
+    - {weight: 0.5, parts: [{kind: 55, colours: [0x00D7CA, 0x00D7CA, 0x000000], high: 1}]}
+    - {weight: 0.25, parts: [{kind: 55, colours: [0x6C1AFF, 0x6C1AFF, 0x000000], high: 1}]}
+    - {weight: 0.25, parts: [{kind: 55, colours: [0xFF1A70], high: 1}, {kind: 24, colours: [0xFF1A70], high: 1}]}
+sources: 0.97            # tag 10: seen 101 of 104
 lights:               # tag 11
-  fill: 0.64             # Seen 1158 of 1821
+  fill: 0.67             # Seen 218 of 324
   pick:
-    - {taglight: orange, weight: 575}
-    - {taglight: white_dim, weight: 321}
-    - {taglight: yellow, weight: 262}
+    - {taglight: orange, weight: 112}
+    - {taglight: white_dim, weight: 54}
+    - {taglight: yellow, weight: 52}
 # decor: seen cells (stacks) a tier, mount, rotation and high bits
 decor:
-  - {at: wall, kind: 34, value: 0xDA, rot: 1, n: 40}
-  - {at: wall, kind: 34, value: 0xD9, rot: 1, n: 40}
-  - {at: wall, kind: 34, value: 0xD0, rot: 1, n: 37}
-  - {at: wall, kind: 34, value: 0xD1, rot: 1, n: 37}
-  - {at: wall, kind: 34, value: 0xD3, rot: 1, n: 24}
-  - {at: wall, kind: 34, value: 0xD8, rot: 1, n: 23}
-  - {at: wall, kind: 34, value: 0xD4, rot: 1, n: 22}
+  - {at: wall, kind: 34, value: 0xD1, rot: 1, n: 40}
+  - {at: wall, kind: 34, value: 0xDA, rot: 1, n: 38}
+  - {at: wall, kind: 34, value: 0xD9, rot: 1, n: 38}
+  - {at: wall, kind: 34, value: 0xD0, rot: 1, n: 36}
+  - {at: wall, kind: 34, value: 0xD3, rot: 1, n: 26}
+  - {at: wall, kind: 34, value: 0xD8, rot: 1, n: 26}
+  - {at: wall, kind: 34, value: 0xD4, rot: 1, n: 24}
+  - {at: wall, kind: 34, value: 0xD6, rot: 1, n: 23}
+  - {at: wall, kind: 34, value: 0xD5, rot: 1, n: 21}
   - {at: wall, kind: 34, value: 0xD2, rot: 1, n: 20}
-  - {at: wall, kind: 34, value: 0xD5, rot: 1, n: 20}
-  - {at: wall, kind: 34, value: 0xD6, rot: 1, n: 19}
-  - {at: wall, kind: 34, value: 0xD7, rot: 1, n: 18}
-  - {at: ceiling, kind: 34, value: 0xCB, n: 16}
-  - {at: ceiling, kind: 34, value: 0xCD, n: 15}
-  - {at: ceiling, kind: 34, value: 0xCE, n: 15}
-  - {at: ceiling, kind: 34, value: 0xCC, n: 14}
-  - {at: ceiling, kind: 34, value: 0xCA, n: 13}
-  - {at: ceiling, kind: 34, value: 0xC9, n: 13}
+  - {at: wall, kind: 34, value: 0xD7, rot: 1, n: 19}
+  - {at: ceiling, kind: 34, value: 0xCE, n: 18}
+  - {at: ceiling, kind: 34, value: 0xCC, n: 17}
+  - {at: ceiling, kind: 34, value: 0xCD, n: 16}
+  - {at: ceiling, kind: 34, value: 0xCF, n: 15}
+  - {at: ceiling, kind: 34, value: 0xCA, n: 14}
+  - {at: ceiling, kind: 34, value: 0xCB, n: 14}
   - {at: floor, kind: 63, plant: geode_cave_buildersblossom, n: 13}
-  - {at: ceiling, kind: 34, value: 0xCF, n: 12}
+  - {at: floor, kind: 34, value: 0x16, n: 12}
   - {at: floor, kind: 63, plant: geode_cave_moonlitmoss, n: 12}
   - {at: ceiling, kind: 34, value: 0xC8, n: 12}
   - {at: ceiling, kind: 34, value: 0xC7, n: 12}
-  - {at: floor, kind: 34, value: 0x12, n: 11}
   - {at: floor, kind: 34, value: 0x13, n: 10}
-  - {at: floor, kind: 34, value: 0x16, n: 10}
-  - {at: floor, kind: 34, value: 0x15, n: 10}
-  - {at: floor, kind: 34, value: 0x14, n: 9}
+  - {at: floor, kind: 34, value: 0x14, n: 10}
+  - {at: floor, kind: 34, value: 0x12, n: 10}
+  - {at: ceiling, kind: 34, value: 0xC9, n: 10}
+  - {at: floor, kind: 34, value: 0x15, n: 8}

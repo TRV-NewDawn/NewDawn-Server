@@ -32,6 +32,11 @@ lair_mods:
   increaseIncDmg_15: {incoming: 1.15}                                            # Seen T25 T64 T116
   increaseIncDmg_30: {incoming: 1.30}                                            # Seen T63 T114
   increaseIncDmg_45: {incoming: 1.45}                                            # Seen T126 T115
+  reduceIncDmg_15: {incoming: 0.85}                                              # Seen T104
+  reduceIncDmg_30: {incoming: 0.70}                                              # The rest by their names
+  reduceIncDmg_45: {incoming: 0.55}
+  reduceIncDmg_60: {incoming: 0.40}
+  reduceIncDmg_75: {incoming: 0.25}
   stopDpsStun: {effects: [abilities/delve/mutators/stunondamage_periodic]}  # Tag seen T65
   bossBerserker: {effects: [abilities/delve/boss/mutators/berserker_onhealthpercent]}  # Not seen
   floorToLavaShort: {effects: [abilities/delve/mutators/floorlava_short_periodic]}  # Not seen
@@ -58,7 +63,7 @@ mutators:
   increaseplayerdamage_11: {effect: abilities/delve/mutators/tier_player_set_incomingdamagemod_t11, stats: true}
   increaseplayerdamage_12: {effect: abilities/delve/mutators/tier_player_set_incomingdamagemod_t12, stats: true}
   increaseplayerdamage_13: {effect: abilities/delve/mutators/tier_player_set_incomingdamagemod_t13, stats: true}
-  flasks_0: {effect: abilities/delve/mutators/tier_player_set_flasks_0, stats: true}
+  flasks_0: {effect: abilities/delve/mutators/tier_player_set_flasks_0, stats: true}  # Deco seen twice
   flasks_n01: {effect: abilities/delve/mutators/tier_player_sub_flasks_01, stats: true}  # -1
   flasks_n02: {effect: abilities/delve/mutators/tier_player_sub_flasks_02, stats: true}  # Seen -2
   flasks_n03: {effect: abilities/delve/mutators/tier_player_sub_flasks_03, stats: true}  # -3

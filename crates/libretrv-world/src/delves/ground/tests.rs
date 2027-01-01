@@ -96,7 +96,7 @@ fn check_region(ground: &DelveGround, n: u32) -> BTreeSet<Face> {
             _ => Class::of_faces(p.inward.unwrap(), p.out.unwrap()),
         };
         assert_eq!(p.template.class, class, "block {i}");
-        // The room point: air, air above, path under it (any ground in the lair).
+        // The room point: air, air above, path (the shadow lair's glowing rock) under it.
         let [x, y, z] = p.anchors().find(|(tag, _)| *tag == 15).unwrap().1;
         assert_eq!(shown([x, y, z]).kind, 0, "block {i} room point");
         assert_eq!(
@@ -804,7 +804,8 @@ fn archive_rooms_cover_every_biome() {
                 );
                 assert!(slots >= 12, "{slots} plugin slots");
             }
-            assert_eq!(dressing.objects.len(), slots, "a game object a plugin");
+            let plugins = (dressing.objects.iter()).filter(|o| !o.prefab.contains("_bubbler_"));
+            assert_eq!(plugins.count(), slots, "a game object a plugin");
             // Its stalactites over the tag-9 slots: some slot cell stamped.
             let stamped = (region.placements.iter())
                 .flat_map(|p| p.anchors())

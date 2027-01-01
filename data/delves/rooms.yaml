@@ -76,9 +76,9 @@ sets:
       - [delve_up_down_spiral, 41]
       - [delve_up_down_claustrophobic, 1]
       - [delve_up_down_lab, 0]
-  # CastleCatastra: the castle rooms. Its steppers carry the path modifier flat and its decorated
-  # rooms hold no vertical class, so its walk is presumably flat. The greyboxes (black shell,
-  # explicit air and stone) back the vertical classes.
+  # CastleCatastra: the castle rooms. Its walk is flat: a tier of depth 127 was drawn of the crypt, these six rooms and
+  # the summoning lair alone, all on one level. The greyboxes (black shell, explicit air and stone) back the vertical
+  # classes.
   - key: castle
     biomes: [CastleCatastra]
     down: 0.0
@@ -101,7 +101,7 @@ sets:
       - [castle_south_down, 1]             # never drawn on a flat walk
       - [castle_south_up, 1]
       - [castle_up_down, 1]
-  # TheDepths: the depths rooms, one a class.
+  # TheDepths: the depths rooms, one a class. Seen: 9 tiers, every room one of these.
   - key: depths
     biomes: [TheDepths]
     starts:
@@ -118,8 +118,10 @@ sets:
       - [depths_up_down_platform, 1]
 
 # The props stand at the tag-9 slots of their biomes, in place of the grown hangers; the biome row's
-# ornaments.fill says how many. They also stand at the castle rooms' plugin slots. Both placements
-# are guesses. `high`: the kinds written with bit 29.
+# ornaments.fill says how many. They also stand at the castle rooms' plugin slots. Both are seen, cell for cell, in
+# the recordings of December 2026. `names` are drawn evenly, one named twice twice as often. `once`: what one plugin
+# slot of a tier takes in their place. `turned`: the quarter turns all of them stand at, else a random one each.
+# `high`: the kinds written with bit 29.
 stamps:
   - biomes: [CastleCatastra]
     slot: hanger
@@ -132,34 +134,37 @@ stamps:
     names: [stalactite_depths_stone_01, stalactite_depths_stone_02, stalactite_depths_stone_03,
       stalactite_depths_stone_04, stalactite_depths_stone_05, stalactite_depths_stone_06,
       stalactite_depths_hole_01, stalactite_depths_hole_02, stalactite_depths_hole_03, stalactite_depths_hole_04,
-      stalactite_depths_hole_05, stalactite_depths_hole_06]
-  - biomes: [Amperium]
+      stalactite_depths_hole_05, stalactite_depths_hole_06,
+      stalactite_depths_hole_01, stalactite_depths_hole_02, stalactite_depths_hole_03, stalactite_depths_hole_04,
+      stalactite_depths_hole_05, stalactite_depths_hole_06]   # Seen 605 holes and 297 stones
+  - biomes: [Amperium, Neon]
     slot: hanger
     names: [amperium_stalactite_01, amperium_stalactite_02, amperium_stalactite_03, amperium_stalactite_04]
+    turned: 3              # Seen 79 of 79, 38 of them in Neon
     high: [18, 24, 55, 56]
   - biomes: [CastleCatastra]
     slot: plugin
-    names: [plugin_castle_balefire, plugin_castle_coffin, plugin_castle_ribcage, plugin_castle_skull,
-      plugin_castle_stall]
+    # Seen in the one tier recorded: 11 ribcages and one stall on its 12 slots. That the others take the stall's
+    # place in other tiers is inferred.
+    names: [plugin_castle_ribcage]
+    once: [plugin_castle_stall, plugin_castle_balefire, plugin_castle_coffin, plugin_castle_skull]
 
 # The castle plugins' game objects (their kind-5 records, Dressing::objects; the archive: balefire
 # the keyed chest, coffin the workbench, ribcage and skull a small chest, stall the merchant), by
 # prefab. Each is stood at its tier's start on its cell, faced as its anchor turns it. Each is sent
 # by the column view as its column comes into view (as the path rooms' checkpoints and monoliths
-# are; no capture holds a Castle Catastra tier):
+# are):
 # - station: served by the host's crafting stations (its 0x98/0x7A: Fi's Key, the weekly Castle Catastra
-#   crystals, the season's mount);
-# - chest: breaks at its prefab's MaxHealth in hits (3) and pays as a dungeon chest. It gives its
-#   0x4E f7 pieces (2) to each player within its f19 (45), and its 0xD4 tags' rolls. loot_tags.yaml
-#   has lairchest, raredrop and the fluxrocks, not smallchest nor
-#   delve_castle_catastrophe_crystals_chest: unknown. That is a dungeon chest's way, its prefab
-#   being one. Not stood: the Reinforced Gemerald Cache
-#   (gameplay/chest_delve_castle_catastra_keyed), a lock one Fi's Key opens for every player near it
-#   (its sign and 0x172). No lock here models it (the vault's opens per member, its members fixed at
-#   its birth), and its loot item's own tag is unknown. Also not stood: Griff, Field Merchant
-#   (npc/delve/merchant_catastrophe), whose prefab names the catalog delve_castle_catastrophe and
-#   holds no offer. No capture holds its offers, and a store shown with none ends the client's game
-#   (merchants.yaml).
+#   crystals, the season's mount), or as a store by its row of merchants.yaml's `placed` (Griff, Field Merchant,
+#   seen at the stall of depth 127);
+# - deco: only stands (the depths' bubblers, their dressing's).
+# Not stood: the ribcage's and the skull's small chest (gameplay/chest_delve_castle_catastra_small), as the one tier
+# recorded has 11 ribcages and neither a chest nor a chest's cell at any; and the Reinforced Gemerald Cache
+# (gameplay/chest_delve_castle_catastra_keyed), a lock one Fi's Key opens for every player near it (its sign and 0x172),
+# which no lock here models, and whose loot item's own tag is unknown.
 objects:
+  npc/delve/merchant_catastrophe: station
+  placeable/deco/depths_bubbler_floor_interactive: deco
+  placeable/deco/depths_bubbler_big_floor_interactive: deco
+  placeable/deco/depths_bubbler_big_ceiling_interactive: deco
   placeable/crafting/delve/catastrophe_workbench_mini_interactive: station
-  gameplay/chest_delve_castle_catastra_small: chest

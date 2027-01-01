@@ -1,37 +1,36 @@
 # BeeHive: its delve tier dressing, its own row; the rules every row shares are data/delves/dressing.yaml.
-# Measured on recorded rooms; the counts are a tier's (14 rooms).
-src: 216 recorded rooms of 16 depths
+# Counted over the first copy of each map column; the comment beside a value says what was seen.
+src: 60 recordings of December 2026, its tiers at depth 104, 12, 23, 123, 128
 key: BeeHive
 dressing: observed
 colour: 0x75643B          # Seen the chunk colour (its varint is RGB << 8)
-tint: [[0.628, 0.766], [0.589, 0.761]]   # Seen the two fields' ranges
-liquid: {still: 80, flowing: 81, bits: 32, flowed: 971}   # Seen 645 of 685 sources
+tint: [[0.627, 0.767], [0.589, 0.763]]   # Seen the two fields' ranges
+liquid: {still: 80, flowing: 81, bits: 32, flowed: 943}   # Seen honey and chocolate: 42 still and 943 flowing a tier
 ornaments:            # tag 9: a hanger of a set, grown down from the slot
-  fill: 0.62             # Seen 864 of 1393
-  size: [19, 62]
+  fill: 0.62             # Seen 264 of 423
+  size: [19, 70]
   hangers:
-    - {weight: 0.68, parts: [{kind: 56, colours: [0xE5BA39], rot: 4, high: 1}, {kind: 56, colours: [0xDCB239], rot: 5, high: 1}, {kind: 56, colours: [0xD1A82B], rot: 6, high: 1}, {kind: 56, colours: [0xD1A82B], rot: 6, high: 1}]}
-    - {weight: 0.32, parts: [{kind: 21, colours: [0xF7E1A2, 0xF1D78D]}, {kind: 21, colours: [0xF7E1A2, 0xF1D78D]}, {kind: 56, colours: [0xDCB239], rot: 5, high: 1}, {kind: 56, colours: [0xD1A82B], rot: 6, high: 1}]}
-sources: 0.84            # tag 10: seen 685 of 819
+    - {weight: 1.00, size: [19, 70], parts: [{kind: 56, colours: [0xD1A82B], rot: 6, high: 1}, {kind: 56, colours: [0xDCB239], rot: 5, high: 1}, {kind: 21, colours: [0xF7E1A2, 0xF1D78D]}, {kind: 56, colours: [0xE5BA39], rot: 4, high: 1}]}   # Seen 263
+sources: 0.81            # tag 10: seen 210 of 258
 lights:               # tag 11
-  fill: 0.73             # Seen 2021 of 2756
+  fill: 0.73             # Seen 614 of 840
   pick:
-    - {kind: 107, prefab: block/particles/env_placeable_club_bees_01, weight: 668}
-    - {taglight: yellow, weight: 663}
-    - {taglight: orange, weight: 347}
-    - {taglight: white_dim, weight: 343}
+    - {kind: 107, prefab: block/particles/env_placeable_club_bees_01, weight: 212}
+    - {taglight: yellow, weight: 192}
+    - {taglight: orange, weight: 106}
+    - {taglight: white_dim, weight: 104}
 # decor: seen cells (stacks) a tier, mount, rotation and high bits
 decor:
-  - {at: wall, kind: 34, value: 0x4C, rot: 1, n: 76}
-  - {at: wall, kind: 63, rot: 1, plant: geode_cave_honeyhex, n: 76}
-  - {at: wall, kind: 34, value: 0x4A, rot: 1, n: 75}
-  - {at: wall, kind: 34, value: 0x4B, rot: 1, n: 74}
+  - {at: wall, kind: 34, value: 0x4C, rot: 1, n: 82}
+  - {at: wall, kind: 34, value: 0x4B, rot: 1, n: 76}
+  - {at: wall, kind: 63, rot: 1, plant: geode_cave_honeyhex, n: 74}
+  - {at: wall, kind: 34, value: 0x4A, rot: 1, n: 71}
   - {at: ceiling, kind: 105, prefab: block/particles/env_caves_milk_drip_01, n: 30}
-  - {at: ceiling, kind: 63, plant: geode_cave_daydrop, n: 24}
-  - {at: floor, kind: 34, value: 0x4E, n: 19}
-  - {at: floor, kind: 34, value: 0x48, n: 19}
-  - {at: floor, kind: 34, value: 0x4D, n: 18}
-  - {at: floor, kind: 34, value: 0x49, n: 17}
+  - {at: ceiling, kind: 63, plant: geode_cave_daydrop, n: 23}
+  - {at: floor, kind: 34, value: 0x4E, n: 21}
+  - {at: floor, kind: 34, value: 0x4D, n: 19}
+  - {at: floor, kind: 34, value: 0x48, n: 18}
+  - {at: floor, kind: 34, value: 0x49, n: 15}
   - {at: floor, kind: 63, plant: geode_cave_sunsap, n: 12}
-  - {at: floor, kind: 63, plant: geode_cave_queentrumpets, n: 12}
-  - {at: ceiling, kind: 63, plant: geode_cave_acrobatbark, n: 6}
+  - {at: floor, kind: 63, plant: geode_cave_queentrumpets, n: 11}
+  - {at: ceiling, kind: 63, plant: geode_cave_acrobatbark, n: 8}
